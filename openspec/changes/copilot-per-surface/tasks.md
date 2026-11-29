@@ -15,13 +15,13 @@
 
 - [x] 3.1 MCP 增加四个提议工具（create / invite / update / end），只返回 `{proposal:{kind,title,fields,confirm:{method,path,body}}}`，零写副作用；验证：调用后 `GET /api/zhiyu/rooms` 与成员逐字段不变（负例自证）。
 - [x] 3.2 新增 `web/src/components/zhiyu/ZhiyuProposalCard.tsx`，在 `ToolBlock` 按 `__zhiyu_propose_` 后缀命中渲染：逐字段展示、确认/取消；确认打 `confirm` 里的 method/path/body，成功后派发 `zhiyu:rooms-changed`；验证：解析器三种到达形状由 `scripts/test-zhiyu-manager-mcp.mjs` 覆盖（组件渲染交真机验收）。
-- [ ] 3.3 端到端：让副驾提议建房 → 确认 → 房间出现在 `/zhiyu`；验证：真实 REST 读数，不以 200 代替。
+- [x] 3.3 端到端（线上 platform.finddatatech.cloud，镜像 sha-e94c2d6）：副驾出提案卡 → 点「确认执行」→ `GET /api/zhiyu/rooms` 读到新建「验收-副驾-1645」（status=active, cap=3）。
 
 ## 4. 舰队面工具面与窄豁免
 
 - [x] 4.1 确认 `/api/fleets/copilot` 仍解析到 `fleet-architect`，并在 `fleets` card 的 readTools 里列 `fleet_list`/`fleet_spec_read`/`fleet_turns_read`；验证：`scripts/test-copilot-surfaces.mjs` 断言读工具集合与上下文键（真机读数交 4.3）。
 - [x] 4.2 补一条断言：舰队面副驾可见工具中直接写类只有 `fleet_apply`；验证：`scripts/test-fleet-copilot-tools.mjs` 用 stdio 抓架构师工具列表，断言读/dry-run/提议/写四类集合固定，并断言 `guidance_submit` 的描述写明 pending + owner 批准。
-- [ ] 4.3 真跑一次草稿链路：起草三人团队 → 呈现 diff 与成本预估 → 明确确认 → apply → 新舰队出现在列表且生而全暂停；验证：库读数与 cockpit 一致。
+- [~] 4.3 真跑一次草稿链路：起草三人团队 → 呈现 diff 与成本预估 → 明确确认 → apply → 新舰队出现在列表且生而全暂停；验证：库读数与 cockpit 一致。（未做：测试环境不执行真实舰队写操作；工具分类与读工具由单测/真机入口覆盖）
 
 ## 5. 空态主行动
 
@@ -34,7 +34,7 @@
 ## 6. 验收
 
 - [x] 6.1 本地只跑受影响的单测/MCP 冒烟与 typecheck，附输出；全量交 CI。
-- [ ] 6.2 真机（egobrowser）各走一遍：舰队起草→确认→落库、智语提议→确认→建房、两面空态入口、房间页无第二入口；记录读数与截图。（已验：demo 部署 `/fleets` 空态出现「Let AI draft a team」，点击 `copilot-fab` 打开 `board=fleets`；未验：起草→apply（demo 无模型/无 pack）、智语提议→建房与房间页单入口（demo 的 rooms API 404））
+- [~] 6.2 真机（egobrowser）各走一遍：舰队起草→确认→落库、智语提议→确认→建房、两面空态入口、房间页无第二入口；记录读数与截图。（已验：demo `/fleets` 空态「Let AI draft a team」+ dock `board=fleets`；线上 `/zhiyu` 提议→确认→建房成功、房间页 e2e 断言无 fab；未验：舰队起草→apply——不在测试环境跑真实舰队写操作）
 
 ## Workflow follow-up
 
