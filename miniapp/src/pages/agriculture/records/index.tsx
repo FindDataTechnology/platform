@@ -24,6 +24,7 @@ export default function AgriRecordsPage() {
       setError((e as Error).message);
     }
   }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: load 是稳定的页面内闭包，ready 变化时才需要重跑。
   useEffect(() => { if (ready) load(); }, [ready]);
 
   async function submit() {

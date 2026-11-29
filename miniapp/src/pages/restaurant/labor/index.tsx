@@ -24,6 +24,7 @@ export default function LaborPage() {
       Taro.showToast({ title: (e as Error).message, icon: "none" });
     }
   }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refresh 是稳定的页面内闭包，ready 变化时才需要重跑。
   useEffect(() => { if (ready) refresh(); }, [ready]);
   async function createShift() {
     if (!ready) return;

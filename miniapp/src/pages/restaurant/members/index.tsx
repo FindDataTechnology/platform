@@ -17,6 +17,7 @@ export default function MembersPage() {
   async function load() {
     try { setRows(await restApi.members()); } catch (e) { Taro.showToast({ title: (e as Error).message, icon: "none" }); }
   }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: load 是稳定的页面内闭包，ready 变化时才需要重跑。
   useEffect(() => { if (ready) load(); }, [ready]);
   async function create() {
     if (!ready) return;

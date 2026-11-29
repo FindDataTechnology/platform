@@ -19,6 +19,7 @@ export default function AgriBatchesPage() {
     try { setRows(await agriApi.batches()); setError(""); }
     catch (e) { setError((e as Error).message); }
   }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: load 是稳定的页面内闭包，ready 变化时才需要重跑。
   useEffect(() => { if (ready) load(); }, [ready]);
   const set = (k: keyof typeof form) => (e: { detail: { value: string } }) => setForm((f) => ({ ...f, [k]: e.detail.value }));
 
