@@ -219,7 +219,9 @@ export async function handleApproval({
   emitOverlay({ type: "agent_start", roomId, memberId, display, visibility });
   let text = "";
   try {
-    const r = await approveAndResumeImpl({ url: agentUrl, threadId, interruptId,
+    // cfg.url 是 /agui/agent 端点；approve 走同源 /agui/approve。
+    const approveUrl = agentUrl.replace(/\/agui\/agent\/?$/, "/agui/approve");
+    const r = await approveAndResumeImpl({ url: approveUrl, threadId, interruptId,
       approved, state, fetchImpl,
       onDelta: (d) => emitOverlay({ type: "agent_delta", roomId, memberId, display, delta: d, visibility }) });
     text = String(r?.text ?? "");

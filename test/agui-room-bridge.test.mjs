@@ -206,3 +206,14 @@ test("handleApproval failure broadcasts failed and persists nothing", async () =
   assert.equal(events.at(-1).outcome, "failed");
   assert.equal(appends.length, 0);
 });
+
+test("handleApproval derives /agui/approve from the /agui/agent url", async () => {
+  let seen = null;
+  const impl = async ({ url }) => { seen = url; return { text: "x" }; };
+  await handleApproval({
+    roomId: "r", interruptId: "approve-accept-quote-t", approved: true,
+    memberId: "m", display: "d", agentUrl: "http://ip/agui/agent",
+    store: { messageAppend() {} }, emitOverlay() {}, approveAndResumeImpl: impl,
+  });
+  assert.equal(seen, "http://ip/agui/approve");
+});
