@@ -295,7 +295,44 @@ export function buildFlowDeclaration(draft: DeclarationDraft) {
 export interface CompletionReadout {
   duration_s: number | null;
   quality: "pass" | "fail" | "unknown";
-  cost: { usd: number | null; tokens: number | null; reason: string | null };
+  cost: {
+    usd: number | null;
+    value_usd: number | null;
+    tokens: number | null;
+    tokens_input: number | null;
+    tokens_output: number | null;
+    cache_read_tokens: number | null;
+    cache_write_tokens: number | null;
+    basis: string | null;
+    reason: string | null;
+  };
+}
+
+function historyBreakdown(history: FlowCard["history"] = []) {
+  const sum = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  let seen = false;
+  for (const entry of history ?? []) {
+    const tokens = entry?.tokens;
+    if (!tokens || typeof tokens !== "object") continue;
+    const pick = (names: string[]) => {
+      for (const name of names) {
+        const value = (tokens as Record<string, unknown>)[name];
+        if (typeof value === "number" && Number.isFinite(value) && value >= 0) return value;
+      }
+      return 0;
+    };
+    const input = pick(["input", "inputTokens", "prompt", "promptTokens"]);
+    const output = pick(["output", "outputTokens", "completion", "completionTokens"]);
+    const cacheRead = pick(["cacheReadTokens", "cacheRead"]);
+    const cacheWrite = pick(["cacheWriteTokens", "cacheWrite", "cacheCreationTokens"]);
+    if (input + output + cacheRead + cacheWrite === 0) continue;
+    seen = true;
+    sum.input += input;
+    sum.output += output;
+    sum.cacheRead += cacheRead;
+    sum.cacheWrite += cacheWrite;
+  }
+  return seen ? sum : null;
 }
 
 function totalTokens(history: FlowCard["history"] = []): number | null {
@@ -333,12 +370,20 @@ export function completionReadout(card: FlowCard): CompletionReadout {
   // window to sub2api usage rows. Otherwise it stays null with the server's
   // reason; tokens remain the objective fallback.
   const usd = Number.isFinite(card.cost_usd) ? (card.cost_usd as number) : null;
+  const valueUsd = Number.isFinite(card.cost_value_usd) ? (card.cost_value_usd as number) : null;
+  const breakdown = historyBreakdown(card.history);
   return {
     duration_s,
     quality,
     cost: {
       usd,
-      tokens: totalTokens(card.history),
+      value_usd: valueUsd,
+      tokens: card.cost_tokens_total ?? totalTokens(card.history),
+      tokens_input: card.cost_tokens_input ?? breakdown?.input ?? null,
+      tokens_output: card.cost_tokens_output ?? breakdown?.output ?? null,
+      cache_read_tokens: card.cost_cache_read_tokens ?? breakdown?.cacheRead ?? null,
+      cache_write_tokens: card.cost_cache_write_tokens ?? breakdown?.cacheWrite ?? null,
+      basis: card.cost_basis ?? null,
       reason: usd !== null ? null : card.cost_unknown_reason ?? "usd not attributed",
     },
   };

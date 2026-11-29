@@ -1,17 +1,45 @@
 // ── 萬星词元 usage attribution (run-card-bridge) ─────────────────────────────
 //
-// The billing truth for a turn is sub2api's `usage_logs.actual_cost`, read
-// through the authenticated GET /api/v1/usage face. A task card has no run id,
-// so attribution is by execution window: each usage row is assigned to the one
-// card whose [first history time, last history time] contains it. If a row
-// falls in more than one card's window, it is NOT attributed to either — a
-// double count is worse than an unknown.
+// The billing truth for a turn is sub2api's `usage_logs.actual_cost`. The admin
+// door is GET /api/v1/admin/usage with `x-api-key: admin-…`; the user door
+// (/api/v1/usage) is JWT-scoped and is only a fallback for deployments where
+// the platform holds a user session token.
 //
-// Failures (no key, unreachable, non-200) return an empty map; the board then
+// A task card has no run id, so attribution is by execution window: each usage
+// row is assigned to the one card whose [first history time, last history
+// time] contains it. If a row falls in more than one card's window, it is NOT
+// attributed to either — a double count is worse than an unknown.
+//
+// The board must never wait on this read: fresh cache returns immediately, a
+// stale cache returns the old rows and refreshes in the background, and a cold
+// read waits at most `maxWaitMs` (default 1.5s) before returning unknown. The
+// in-flight fetch continues and fills the cache for the next poll.
+//
+// Failures (no key, unreachable, non-200) leave the cache empty; the board then
 // shows USD as unknown. This module never invents a number.
 
 const DAY_MS = 86_400_000;
+const DEFAULT_TTL_MS = Number(process.env.USAGE_CACHE_TTL_MS) > 0 ? Number(process.env.USAGE_CACHE_TTL_MS) : 5 * 60_000;
+const DEFAULT_MAX_WAIT_MS = Number(process.env.USAGE_MAX_WAIT_MS) > 0 ? Number(process.env.USAGE_MAX_WAIT_MS) : 1500;
 
+// Attribution by execution window is only sound when the deployment meters its
+// LLM calls through sub2api. A BYO-provider deployment has no rows to read, and
+// a mixed deployment could attribute someone else's calls to a card. The mode
+// is explicit: `USAGE_METERING=none` always wins; otherwise the admin key is
+// the signal that this process can see the billing plane.
+export function meteringMode(env = process.env) {
+  if (env.USAGE_METERING === "none") return "none";
+  if (env.USAGE_METERING === "sub2api") return "sub2api";
+  return env.SUB2API_ADMIN_KEY ? "sub2api" : "none";
+}
+
+export function adminUsageEndpoint(env = process.env) {
+  const base = String(env.SUB2API_BASE_URL || "http://127.0.0.1:32080").replace(/\/+$/, "");
+  return `${base}/api/v1/admin/usage`;
+}
+
+// User-session door; kept for deployments that authenticate as a user rather
+// than with the admin key.
 export function usageEndpoint(llmBase) {
   const url = new URL(llmBase);
   return `${url.origin}/api/v1/usage`;
@@ -33,7 +61,7 @@ export function attributeUsage(rows, cards) {
     .map((card) => ({ id: card.id, window: cardWindow(card) }))
     .filter((entry) => entry.window);
   const out = new Map();
-  for (const { id } of windows) out.set(id, { usd: 0, rows: 0, ambiguous: false });
+  for (const { id } of windows) out.set(id, { usd: 0, rows: 0, ambiguous: false, models: new Set() });
 
   for (const row of rows ?? []) {
     const at = Date.parse(row?.created_at ?? "");
@@ -44,23 +72,35 @@ export function attributeUsage(rows, cards) {
       const entry = out.get(hits[0].id);
       entry.usd += cost;
       entry.rows += 1;
+      if (typeof row?.model === "string" && row.model) entry.models.add(row.model);
     } else if (hits.length > 1) {
       // Ambiguous: refuse to attribute rather than count it twice.
       for (const { id } of hits) out.get(id).ambiguous = true;
     }
   }
 
+  for (const entry of out.values()) {
+    entry.model = entry.models.size === 1 ? [...entry.models][0] : null;
+    delete entry.models;
+  }
   for (const [id, entry] of out) {
     if (entry.rows === 0 && !entry.ambiguous) out.delete(id);
   }
   return out;
 }
 
+function usageRequest(env) {
+  if (env.SUB2API_ADMIN_KEY) {
+    return { url: adminUsageEndpoint(env), headers: { "x-api-key": env.SUB2API_ADMIN_KEY } };
+  }
+  if (env.LLM_BASE_URL && env.LLM_API_KEY) {
+    return { url: usageEndpoint(env.LLM_BASE_URL), headers: { authorization: `Bearer ${env.LLM_API_KEY}` } };
+  }
+  throw new Error("no usage credentials: set SUB2API_ADMIN_KEY (preferred) or LLM_BASE_URL+LLM_API_KEY");
+}
+
 export async function readUsageWindow({ start, end, env = process.env, fetchImpl = fetch, maxPages = 10 } = {}) {
-  const base = env.LLM_BASE_URL;
-  const key = env.LLM_API_KEY;
-  if (!base || !key) throw new Error("LLM_BASE_URL / LLM_API_KEY not configured");
-  const endpoint = usageEndpoint(base);
+  const request = usageRequest(env);
   const startDate = new Date(start).toISOString().slice(0, 10);
   const endDate = new Date(end + DAY_MS).toISOString().slice(0, 10);
 
@@ -74,8 +114,8 @@ export async function readUsageWindow({ start, end, env = process.env, fetchImpl
       sort_by: "created_at",
       sort_order: "asc",
     });
-    const response = await fetchImpl(`${endpoint}?${params}`, {
-      headers: { authorization: `Bearer ${key}`, accept: "application/json" },
+    const response = await fetchImpl(`${request.url}?${params}`, {
+      headers: { ...request.headers, accept: "application/json" },
       signal: AbortSignal.timeout(15_000),
     });
     if (!response.ok) throw new Error(`usage HTTP ${response.status}`);
@@ -89,4 +129,58 @@ export async function readUsageWindow({ start, end, env = process.env, fetchImpl
     const at = Date.parse(row?.created_at ?? "");
     return Number.isFinite(at) && at >= start && at <= end;
   });
+}
+
+// ── read cache ───────────────────────────────────────────────────────────────
+//
+// Keyed by day span. Fresh → immediate. Stale → old rows now, refresh in the
+// background. Cold → wait at most `maxWaitMs`, then return unknown while the
+// in-flight fetch keeps going. Concurrent callers share one promise. Failures
+// are not cached, so a transient outage recovers on the next read.
+const usageCache = new Map();
+
+export function clearUsageCacheForTests() {
+  usageCache.clear();
+}
+
+function timeoutValue(ms) {
+  return new Promise((resolve) => setTimeout(() => resolve([]), ms));
+}
+
+export async function readUsageWindowCached({
+  start,
+  end,
+  env = process.env,
+  fetchImpl = fetch,
+  ttlMs = DEFAULT_TTL_MS,
+  maxWaitMs = DEFAULT_MAX_WAIT_MS,
+} = {}) {
+  const key = `${new Date(start).toISOString().slice(0, 10)}:${new Date(end).toISOString().slice(0, 10)}`;
+  const now = Date.now();
+  const hit = usageCache.get(key);
+
+  if (hit?.rows && now - hit.at < ttlMs) return hit.rows;
+  if (hit?.rows) {
+    // Stale: serve what we have, refresh in the background.
+    refresh(key, { start, end, env, fetchImpl });
+    return hit.rows;
+  }
+  if (hit?.pending) return Promise.race([hit.pending, timeoutValue(maxWaitMs)]);
+
+  const pending = refresh(key, { start, end, env, fetchImpl });
+  return Promise.race([pending, timeoutValue(maxWaitMs)]);
+}
+
+function refresh(key, opts) {
+  const pending = readUsageWindow(opts)
+    .then((rows) => {
+      usageCache.set(key, { at: Date.now(), rows });
+      return rows;
+    })
+    .catch(() => {
+      usageCache.delete(key);
+      return [];
+    });
+  usageCache.set(key, { at: Date.now(), pending });
+  return pending;
 }

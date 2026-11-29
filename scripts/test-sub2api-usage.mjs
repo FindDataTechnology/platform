@@ -9,7 +9,10 @@ import { test } from "node:test";
 import {
   attributeUsage,
   cardWindow,
+  clearUsageCacheForTests,
+  meteringMode,
   readUsageWindow,
+  readUsageWindowCached,
   usageEndpoint,
 } from "../server/sub2api-usage.js";
 
@@ -17,6 +20,23 @@ const card = (id, times) => ({ id, history: times.map((time) => ({ time })), flo
 
 test("endpoint is derived from the LLM origin", () => {
   assert.equal(usageEndpoint("https://token.example.com/v1"), "https://token.example.com/api/v1/usage");
+});
+
+test("the admin key selects the admin usage door", async () => {
+  let seenUrl = null;
+  let seenKey = null;
+  await readUsageWindow({
+    start: Date.parse("2026-01-01T00:00:00.000Z"),
+    end: Date.parse("2026-01-01T00:01:00.000Z"),
+    env: { SUB2API_BASE_URL: "https://billing.example.com", SUB2API_ADMIN_KEY: "admin-x" },
+    fetchImpl: async (url, init) => {
+      seenUrl = url;
+      seenKey = init.headers["x-api-key"];
+      return { ok: true, status: 200, async json() { return { items: [], pages: 1 }; } };
+    },
+  });
+  assert.match(seenUrl, /\/api\/v1\/admin\/usage\?/);
+  assert.equal(seenKey, "admin-x");
 });
 
 test("a card window spans its history times", () => {
@@ -85,6 +105,13 @@ test("readUsageWindow authenticates, pages, and filters to the exact window", as
   assert.match(seenUrl, /start_date=2026-01-01/);
 });
 
+test("metering mode: explicit none wins; admin key implies sub2api", () => {
+  assert.equal(meteringMode({ USAGE_METERING: "none", SUB2API_ADMIN_KEY: "x" }), "none");
+  assert.equal(meteringMode({ USAGE_METERING: "sub2api" }), "sub2api");
+  assert.equal(meteringMode({ SUB2API_ADMIN_KEY: "x" }), "sub2api");
+  assert.equal(meteringMode({}), "none", "a BYO deployment has no billing rows to read");
+});
+
 test("a non-200 usage read throws (caller then reports unknown)", async () => {
   await assert.rejects(
     () => readUsageWindow({
@@ -95,4 +122,43 @@ test("a non-200 usage read throws (caller then reports unknown)", async () => {
     }),
     /503/,
   );
+});
+
+const okFetch = (counter) => async () => {
+  counter.calls += 1;
+  return {
+    ok: true,
+    status: 200,
+    async json() {
+      return { items: [{ created_at: "2026-01-01T00:00:30.000Z", actual_cost: 0.1 }], pages: 1 };
+    },
+  };
+};
+
+const windowOpts = (fetchImpl) => ({
+  start: Date.parse("2026-01-01T00:00:00.000Z"),
+  end: Date.parse("2026-01-01T00:01:00.000Z"),
+  env: { LLM_BASE_URL: "https://token.example.com/v1", LLM_API_KEY: "sk" },
+  fetchImpl,
+});
+
+test("cached reader fetches once within the TTL", async () => {
+  clearUsageCacheForTests();
+  const counter = { calls: 0 };
+  const fetchImpl = okFetch(counter);
+  await readUsageWindowCached({ ...windowOpts(fetchImpl), ttlMs: 60_000 });
+  await readUsageWindowCached({ ...windowOpts(fetchImpl), ttlMs: 60_000 });
+  assert.equal(counter.calls, 1);
+});
+
+test("concurrent reads share one in-flight fetch", async () => {
+  clearUsageCacheForTests();
+  const counter = { calls: 0 };
+  const fetchImpl = okFetch(counter);
+  const [a, b] = await Promise.all([
+    readUsageWindowCached(windowOpts(fetchImpl)),
+    readUsageWindowCached(windowOpts(fetchImpl)),
+  ]);
+  assert.equal(counter.calls, 1);
+  assert.deepEqual(a, b);
 });

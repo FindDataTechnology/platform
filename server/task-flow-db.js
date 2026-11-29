@@ -62,6 +62,55 @@ export function createTaskFlowDatabase({ file } = {}) {
   )`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_task_flow_reassign_task ON task_flow_reassignments(task_id, at)`);
 
+  // Completion cost, stamped by the background stamper (never on the board
+  // read path). USD is the billing truth when a metered usage row was
+  // attributed; otherwise it is NULL and `reason` says why. Token components
+  // are stored so a price table can value a card even without gateway billing.
+  db.exec(`CREATE TABLE IF NOT EXISTS task_costs (
+    task_id TEXT PRIMARY KEY,
+    usd REAL,
+    value_usd REAL,
+    basis TEXT NOT NULL,
+    source TEXT,
+    window_start INTEGER,
+    window_end INTEGER,
+    reason TEXT,
+    input_tokens INTEGER,
+    output_tokens INTEGER,
+    cache_read_tokens INTEGER,
+    cache_write_tokens INTEGER,
+    tokens_total INTEGER,
+    updated_at INTEGER NOT NULL
+  )`);
+  // Existing databases: add the token/value columns without a migration chain.
+  for (const column of [
+    "value_usd REAL",
+    "input_tokens INTEGER",
+    "output_tokens INTEGER",
+    "cache_read_tokens INTEGER",
+    "cache_write_tokens INTEGER",
+    "tokens_total INTEGER",
+  ]) {
+    try { db.exec(`ALTER TABLE task_costs ADD COLUMN ${column}`); } catch { /* already present */ }
+  }
+
+  const rowToCost = (row) => ({
+    taskId: row.task_id,
+    usd: row.usd === null ? null : Number(row.usd),
+    valueUsd: row.value_usd === null || row.value_usd === undefined ? null : Number(row.value_usd),
+    basis: row.basis,
+    source: row.source,
+    windowStart: row.window_start,
+    windowEnd: row.window_end,
+    reason: row.reason,
+    inputTokens: row.input_tokens ?? null,
+    outputTokens: row.output_tokens ?? null,
+    cacheReadTokens: row.cache_read_tokens ?? null,
+    cacheWriteTokens: row.cache_write_tokens ?? null,
+    tokensTotal: row.tokens_total ?? null,
+    updatedAt: row.updated_at,
+  });
+
   const rowToFlow = (row) => ({
     flowId: row.flow_id,
     name: row.name,
@@ -145,11 +194,57 @@ export function createTaskFlowDatabase({ file } = {}) {
         reason: r.reason,
       }));
     },
+
+    /** Stamped completion cost for a set of cards (board read path: no IO beyond this). */
+    costsOf(taskIds = []) {
+      const ids = taskIds.filter(Boolean);
+      if (ids.length === 0) return new Map();
+      const rows = db.prepare(`SELECT * FROM task_costs WHERE task_id IN (${ids.map(() => "?").join(",")})`).all(...ids);
+      return new Map(rows.map((r) => [r.task_id, rowToCost(r)]));
+    },
+
+    getCost(taskId) {
+      const row = db.prepare("SELECT * FROM task_costs WHERE task_id = ?").get(taskId);
+      return row ? rowToCost(row) : null;
+    },
+
+    putCost({
+      taskId,
+      usd = null,
+      valueUsd = null,
+      basis = "unknown",
+      source = null,
+      windowStart = null,
+      windowEnd = null,
+      reason = null,
+      inputTokens = null,
+      outputTokens = null,
+      cacheReadTokens = null,
+      cacheWriteTokens = null,
+      tokensTotal = null,
+    }) {
+      db.prepare(
+        `INSERT INTO task_costs (
+           task_id, usd, value_usd, basis, source, window_start, window_end, reason,
+           input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, tokens_total, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(task_id) DO UPDATE SET
+           usd = excluded.usd, value_usd = excluded.value_usd, basis = excluded.basis,
+           source = excluded.source, window_start = excluded.window_start,
+           window_end = excluded.window_end, reason = excluded.reason,
+           input_tokens = excluded.input_tokens, output_tokens = excluded.output_tokens,
+           cache_read_tokens = excluded.cache_read_tokens, cache_write_tokens = excluded.cache_write_tokens,
+           tokens_total = excluded.tokens_total, updated_at = excluded.updated_at`,
+      ).run(
+        taskId, usd, valueUsd, basis, source, windowStart, windowEnd, reason,
+        inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, tokensTotal, Date.now(),
+      );
+      return this.getCost(taskId);
+    },
   };
 }
 
-function safeParse(raw, fallback) {
-  try {
+function safeParse(raw, fallback) {  try {
     const v = JSON.parse(raw);
     return v ?? fallback;
   } catch {

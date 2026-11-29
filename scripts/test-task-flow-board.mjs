@@ -332,9 +332,33 @@ test("8.5 a server-attributed USD is read as the billing truth", () => {
     id: "c1",
     prompt: "p",
     cost_usd: 0.0421,
+    cost_value_usd: 0.05,
     cost_basis: "sub2api_actual_cost",
+    cost_tokens_total: 1200,
+    cost_tokens_input: 1000,
+    cost_tokens_output: 200,
     flow: { flowId: "f", stationId: "s" },
   });
   assert.equal(got.cost.usd, 0.0421);
+  assert.equal(got.cost.value_usd, 0.05);
   assert.equal(got.cost.reason, null);
+  assert.equal(got.cost.basis, "sub2api_actual_cost");
+  assert.equal(got.cost.tokens_input, 1000);
+  assert.equal(got.cost.tokens_output, 200);
+});
+
+test("8.6 token components are summed from history when the server has no breakdown", () => {
+  const got = mod.completionReadout({
+    id: "c1",
+    prompt: "p",
+    history: [
+      { state: "done", tokens: { input: 10, output: 5, cacheReadTokens: 100, cacheWriteTokens: 10 } },
+      { state: "done", tokens: { input: 2, output: 1 } },
+    ],
+    flow: { flowId: "f", stationId: "s" },
+  });
+  assert.equal(got.cost.tokens_input, 12);
+  assert.equal(got.cost.tokens_output, 6);
+  assert.equal(got.cost.cache_read_tokens, 100);
+  assert.equal(got.cost.cache_write_tokens, 10);
 });
