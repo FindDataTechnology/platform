@@ -292,6 +292,7 @@ test.describe("team directory", () => {
     await mockApp(page, { directory: () => directoryPayload(), calls });
 
     await page.goto(`/fleets/${FLEET_ID}`);
+    await page.getByTestId("cockpit-more").locator("summary").click();
     await page.getByTestId("fleet-publish-card").click();
     const dialog = page.getByTestId("publish-card-dialog");
     await expect(dialog).toBeVisible();
@@ -416,6 +417,7 @@ test.describe("team directory", () => {
     });
 
     await page.goto(`/fleets/${FLEET_ID}`);
+    await page.getByTestId("cockpit-more").locator("summary").click();
     await page.getByTestId("fleet-call-approvals").click();
     const dialog = page.getByTestId("team-approvals-dialog");
     await expect(dialog).toBeVisible();

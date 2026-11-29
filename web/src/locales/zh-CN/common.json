@@ -3705,6 +3705,22 @@
       "empty": "还没有岗位，点「建岗」开始组建",
       "structure": "结构视图"
     },
+    "rail": {
+      "title": "团队档案",
+      "structure": "结构",
+      "collab": "协作",
+      "resources": "共有资源",
+      "showcase": "表现",
+      "sectionFailed": "这一节暂时读不到",
+      "noOrchestration": "未声明编排",
+      "memory": "团队记忆",
+      "notPublished": "尚未发布团队卡",
+      "console": "控制台"
+    },
+    "more": "更多",
+    "cockpitFooter": "回合与产出",
+    "expand": "展开",
+    "collapse": "收起",
     "addMember": "建岗",
     "member": {
       "titleLabel": "岗位名",
@@ -3783,6 +3799,7 @@
     "decisions": {
       "waitingBadge": "等你 {{count}} 件",
       "queueEmpty": "审批队列",
+      "cleared": "队列已清空",
       "drawerTitle": "审批队列",
       "showAll": "显示全部（含已裁/过期）",
       "empty": "没有待你审批的事项",

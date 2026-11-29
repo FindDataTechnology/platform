@@ -3705,6 +3705,22 @@
       "empty": "Aún no hay puestos: crea el primero",
       "structure": "Vista de estructura"
     },
+    "rail": {
+      "title": "Perfil del equipo",
+      "structure": "Estructura",
+      "collab": "Colaboración",
+      "resources": "Recursos compartidos",
+      "showcase": "Presentación",
+      "sectionFailed": "Esta sección no está disponible ahora",
+      "noOrchestration": "Sin orquestación declarada",
+      "memory": "Memoria del equipo",
+      "notPublished": "Tarjeta del equipo sin publicar",
+      "console": "Consola"
+    },
+    "more": "Más",
+    "cockpitFooter": "Turnos e informes",
+    "expand": "Expandir",
+    "collapse": "Contraer",
     "addMember": "Añadir puesto",
     "member": {
       "titleLabel": "Puesto",
@@ -3783,6 +3799,7 @@
     "decisions": {
       "waitingBadge": "{{count}} te esperan",
       "queueEmpty": "Aprobaciones",
+      "cleared": "Cola vacía",
       "drawerTitle": "Aprobaciones",
       "showAll": "Mostrar todo (resueltas/caducadas)",
       "empty": "Nada pendiente de tu aprobación",

@@ -3705,6 +3705,22 @@
       "empty": "ポストがありません。編成を始めましょう",
       "structure": "構造ビュー"
     },
+    "rail": {
+      "title": "チームプロファイル",
+      "structure": "構造",
+      "collab": "連携",
+      "resources": "共有リソース",
+      "showcase": "見せ方",
+      "sectionFailed": "このセクションは現在読み込めません",
+      "noOrchestration": "連携は未宣言です",
+      "memory": "チームメモリ",
+      "notPublished": "チームカード未公開",
+      "console": "コンソール"
+    },
+    "more": "その他",
+    "cockpitFooter": "ターンとレポート",
+    "expand": "展開",
+    "collapse": "折りたたむ",
     "addMember": "ポスト追加",
     "member": {
       "titleLabel": "ポスト名",
@@ -3783,6 +3799,7 @@
     "decisions": {
       "waitingBadge": "あなたの判断を{{count}}件待つ",
       "queueEmpty": "承認キュー",
+      "cleared": "キューは空です",
       "drawerTitle": "承認キュー",
       "showAll": "すべて表示（裁定済み・期限切れ含む）",
       "empty": "承認待ちなし",

@@ -3705,6 +3705,22 @@
       "empty": "No posts yet — start staffing one",
       "structure": "Structure view"
     },
+    "rail": {
+      "title": "Team profile",
+      "structure": "Structure",
+      "collab": "Collaboration",
+      "resources": "Shared resources",
+      "showcase": "Showcase",
+      "sectionFailed": "This section is unavailable right now",
+      "noOrchestration": "No orchestration declared",
+      "memory": "Team memory",
+      "notPublished": "Team card not published",
+      "console": "Console"
+    },
+    "more": "More",
+    "cockpitFooter": "Turns & reports",
+    "expand": "Expand",
+    "collapse": "Collapse",
     "addMember": "Add post",
     "member": {
       "titleLabel": "Post title",
@@ -3783,6 +3799,7 @@
     "decisions": {
       "waitingBadge": "{{count}} awaiting you",
       "queueEmpty": "Approvals",
+      "cleared": "Queue clear",
       "drawerTitle": "Approvals",
       "showAll": "Show all (resolved/expired too)",
       "empty": "Nothing awaiting your approval",

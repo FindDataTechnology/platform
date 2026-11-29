@@ -36,6 +36,10 @@ import { FleetCredentialPack } from "@/components/fleet/FleetCredentialPack";
 import { FleetGeneralView } from "@/components/fleet/FleetGeneralView";
 import { FleetRoleTrail } from "@/components/fleet/FleetRoleTrail";
 import { FleetCapabilityPanel } from "@/components/fleet/FleetCapabilityPanel";
+import { TeamProfileRail } from "@/components/fleet/TeamProfileRail";
+import { FleetStructureTree } from "@/components/fleet/FleetStructureTree";
+import { FleetOrchestrationPanel } from "@/components/fleet/FleetOrchestrationPanel";
+import { AgentSpecSheet } from "@/components/packs/AgentSpecSheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -185,6 +189,18 @@ interface FleetDetail {
   template?: { packId: string; instantiatedVersion: string | null; latestVersion: string; updateAvailable: boolean } | null;
 }
 
+// The published team card as the directory drew it (add-agent-team-directory).
+// Read-only — the cockpit's 表现 section renders the SAME fields in the SAME
+// shared sheet (AgentSpecSheet compact), so one team has one look.
+interface PublishedTeamCard {
+  name: string;
+  description: string;
+  skills: { id: string; name: string }[];
+  posts: { id: string; title: string }[];
+  pricing?: { callsPerDay: number; tokensPerDay: number; usdPerDay: number; currency: string } | null;
+  availability?: { state: string; accepting: boolean } | null;
+}
+
 // The live canvas rides its own lazy chunk (@xyflow/react is canvas-only).
 const FleetCanvas = lazy(() => import("@/components/fleet/FleetCanvas"));
 // The run timeline (face 2) rides its own chunk too (trace join + waterfall).
@@ -257,40 +273,6 @@ const STATUS_STYLES: Record<MemberView["status"], string> = {
   passive: "bg-muted text-muted-foreground",
 };
 
-// Orchestration edge badges (agent-fleet-orchestration): six kinds, one tone
-// each — read-only semantics, no interaction.
-// Edge categories are carried by their TEXT labels; color only marks the two
-// that map onto the discipline (dispatch = live work → lamp; handoff = waiting
-// → status-waiting). The rest stay neutral — no invented category hues.
-const EDGE_STYLES: Record<string, string> = {
-  trigger: "bg-muted text-muted-foreground",
-  report: "bg-success/15 text-success",
-  dispatch: "bg-primary/15 text-primary",
-  handoff: "bg-status-waiting/15 text-status-waiting",
-  fanout: "bg-muted text-muted-foreground",
-  event: "bg-muted text-muted-foreground",
-};
-
-function memberById(members: MemberView[], id?: string): MemberView | undefined {
-  return id ? members.find((m) => m.id === id) : undefined;
-}
-
-function fmtTime(v: string | null, locale: string): string {
-  if (!v) return "—";
-  const ms = Date.parse(v);
-  if (!Number.isFinite(ms)) return "—";
-  return new Date(ms).toLocaleString(locale, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
-}
-
-// Human-readable cadence for a card line (nobody reads raw cron comfortably).
-function cadenceText(t: (k: string, opts?: Record<string, unknown>) => string, cadence: Cadence): string {
-  const m = cadence.cron.match(/^(\d+) (\d+) \* \* \*$/);
-  if (m) return t("fleets.cadence.daily", { hour: m[2], minute: m[1] });
-  const h = cadence.cron.match(/^(\d+) \* \* \* \*$/);
-  if (h) return t("fleets.cadence.hourly", { minute: h[1] });
-  return cadence.cron;
-}
-
 const LAST_FLEET_KEY = "fleets.lastSelectedId";
 
 function rememberFleet(id: string | null): void {
@@ -309,8 +291,7 @@ async function fetchFleets(): Promise<{ fleets?: FleetRow[] }> {
 }
 
 export function FleetsPage() {
-  const { t, i18n } = useTranslation();
-  const locale = i18n.language;
+  const { t } = useTranslation();
   // Cached list read (openspec: polish-web-surfaces, web-list-surfaces): the
   // list paints from cache on re-entry and revalidates in the background, so a
   // revisit never flashes「还没有集群」. The selection is remembered across
@@ -342,6 +323,13 @@ export function FleetsPage() {
   // same cockpit action row as publishing.
   const [approvalsOpen, setApprovalsOpen] = useState(false);
   const [publishedHandle, setPublishedHandle] = useState<string | null>(null);
+  const [publishedCard, setPublishedCard] = useState<PublishedTeamCard | null>(null);
+  // Footer (回合/报数) folds to one summary line by default; the cockpit's
+  // first screen belongs to the canvas and the team profile.
+  const [cockpitFooterOpen, setCockpitFooterOpen] = useState(false);
+  // Team-scope memory (d/<packId> shared project): the same drawer, scoped to
+  // the pack instead of one member.
+  const [teamMemoryOpen, setTeamMemoryOpen] = useState(false);
   // 4.1: export the live fleet as a template manifest (the endpoint has
   // existed since agent-fleet-templates; nothing in the UI ever called it).
   const exportTemplate = useCallback(async (fleetId: string) => {
@@ -434,14 +422,18 @@ export function FleetsPage() {
   // handle, and the owner must not have to open the publish dialog first.
   useEffect(() => {
     setPublishedHandle(null);
+    setPublishedCard(null);
     if (!selectedId) return;
     let alive = true;
     void (async () => {
       try {
         const r = await fetch(`/api/teams/cards/for-fleet/${encodeURIComponent(selectedId)}`);
         if (!r.ok) return;
-        const body = (await r.json()) as { publication?: { handle?: string } | null };
-        if (alive) setPublishedHandle(body.publication?.handle ?? null);
+        const body = (await r.json()) as { publication?: { handle?: string } | null; card?: PublishedTeamCard | null };
+        if (alive) {
+          setPublishedHandle(body.publication?.handle ?? null);
+          setPublishedCard(body.card ?? null);
+        }
       } catch {
         /* no directory face (single-process deployment) — the queue stays empty */
       }
@@ -1040,403 +1032,247 @@ export function FleetsPage() {
             )
           ) : (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-base font-semibold">{detail.fleet.name}</h2>
-                  <span className={`rounded-full px-2 py-0.5 text-xs ${STATE_STYLES[detail.fleet.state]}`}>
-                    {t(`fleets.state.${detail.fleet.state}`)}
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant={detail.openDecisions ? "default" : "outline"}
-                    size="sm"
-                    data-testid="decisions-open"
-                    onClick={() => setDecisionsOpen(true)}
-                  >
-                    {detail.openDecisions
-                      ? t("fleets.decisions.waitingBadge", { count: detail.openDecisions })
-                      : t("fleets.decisions.queueEmpty")}
-                  </Button>
-                  {detail.fleet.state === "active" ? (
-                    <Button variant="outline" size="sm" onClick={() => patchFleet(selected.id, { state: "paused" })}>
-                      {t("fleets.ops.pause")}
-                    </Button>
-                  ) : detail.fleet.state === "paused" ? (
-                    <Button variant="outline" size="sm" onClick={() => patchFleet(selected.id, { state: "active" })}>
-                      {t("fleets.ops.resume")}
-                    </Button>
-                  ) : null}
-                  {detail.fleet.state !== "archived" ? (
-                    <>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        data-testid="member-create"
-                        onClick={() => setComposerFor(selected.id)}
-                      >
-                        {t("fleets.addMember")}
-                      </Button>
-                      {/* Publishing puts the team in the cross-user directory.
-                          Read-only discovery only — the call path is another
-                          capability, and the dialog says so. */}
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        data-testid="fleet-publish-card"
-                        onClick={() => setPublishOpen(true)}
-                      >
-                        {t("teamCard.open")}
-                      </Button>
-                      {/* Team console (add-pack-console): the team's own face —
-                          the blocks its pack declared, read-only. Separate from
-                          the cockpit: this row manages, the console shows. */}
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        data-testid="fleet-console-open"
-                        onClick={() => navigate(`/fleets/${encodeURIComponent(selected.id)}/console`)}
-                      >
-                        {t("console.title")}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        data-testid="fleet-call-approvals"
-                        onClick={() => setApprovalsOpen(true)}
-                      >
-                        {t("teamApprovals.open")}
-                      </Button>
-                      {/* 4.1/4.2: both endpoints have existed for months with
-                          ZERO callers in web/src — the 用—养—传 loop stopped at
-                          "用". Wiring only: no new endpoint, no new contract. */}
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        data-testid="fleet-export-template"
-                        onClick={() => void exportTemplate(selected.id)}
-                      >
-                        {t("fleets.ops.export")}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        data-testid="fleet-promote-to-studio"
-                        onClick={() => setPromoteOpen(true)}
-                      >
-                        {t("fleets.ops.promote")}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setConfirmOps({ kind: "archive", id: selected.id, label: selected.name ?? selected.id })}
-                      >
-                        {t("fleets.ops.archive")}
-                      </Button>
-                      <Button variant="destructive" size="sm" onClick={() => setConfirmOps({ kind: "dissolve", id: selected.id, label: selected.name ?? selected.id })}>
-                        {t("fleets.ops.dissolve")}
-                      </Button>
-                    </>
-                  ) : null}
-                </div>
-              </div>
-
-              {/* Template birth banner: all-paused fleet from a template awaits
-                  the owner's explicit start (install never auto-runs, D3). */}
-              {detail.fleet.state === "paused" && detail.fleet.sourceTemplate ? (
-                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-warning/50 bg-warning/10 p-3" data-testid="fleet-await-start">
-                  <span className="text-sm">{t("fleets.tpl.awaitStart")}</span>
-                  <Button size="sm" data-testid="fleet-start" onClick={() => void memberAction(`/api/fleets/${selected.id}/start`, "POST")}>
-                    {t("fleets.tpl.start")}
-                  </Button>
-                </div>
-              ) : null}
-              {/* 7.2: source-blueprint chip — back to the workspace document the
-                  pack was cast from (D7 回链; rides the casting provenance). */}
-              {detail.blueprintId ? (
-                <Link
-                  to={studioDocHref(detail.blueprintId)}
-                  {...(isCrossOrigin(studioDocHref(detail.blueprintId))
-                    ? { target: "_blank", rel: "noopener" }
-                    : {})}
-                  className="mt-2 inline-flex items-center gap-1 rounded-full border border-border inline-flex h-7 items-center px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-                  data-testid="fleet-source-blueprint"
-                >
-                  <Blocks className="h-3.5 w-3.5" />
-                  {t("fleets.sourceBlueprint")}
-                </Link>
-              ) : null}
-              {detail.template?.updateAvailable ? (
-                <p className="mt-2 text-xs text-warning" data-testid="fleet-template-newer">
-                  {t("fleets.tpl.newer", { v: detail.template.latestVersion })}
-                </p>
-              ) : null}
-
-              {/* Decision banner: the queue's top items inline (severity first),
-                  one click from 刀3's operations in the drawer. */}
-              {detail.decisions && detail.decisions.length > 0 ? (
-                <button
-                  type="button"
-                  className="mt-3 flex w-full flex-wrap items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-left"
-                  data-testid="fleet-decision-banner"
-                  onClick={() => {
-                    // 直达批复 (v2): the banner opens the top item's post on the
-                    // inspector's 审批 tab; the fleet-wide queue drawer stays one
-                    // click deeper for the multi-post view.
-                    const top = detail.decisions?.[0];
-                    const member = top ? detail.members.find((m) => m.id === top.memberId) : null;
-                    if (member) openInspector(member, "decisions");
-                    else setDecisionsOpen(true);
-                  }}
-                >
-                  <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-xs text-destructive">
-                    {t("fleets.decisions.waitingBadge", { count: detail.openDecisions ?? detail.decisions.length })}
-                  </span>
-                  {detail.decisions.slice(0, 2).map((d) => (
-                    <span key={d.id} className="truncate text-xs text-muted-foreground">
-                      [{d.severity}] {d.question}
-                    </span>
-                  ))}
-                </button>
-              ) : null}
-
-              {/* Health chips. */}
-              {detail.health ? (
-                <div className="mt-3 flex flex-wrap gap-2 text-xs" data-testid="fleet-health">
-                  <span title={t("fleets.hints.on_duty")} className="rounded-full bg-success/15 px-2 py-0.5 text-success">{t("fleets.health.onDuty")}: {detail.health.onDuty}</span>
-                  <span title={t("fleets.hints.paused")} className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">{t("fleets.health.paused")}: {detail.health.paused}</span>
-                  <span title={t("fleets.hints.missing")} className="rounded-full bg-warning/15 px-2 py-0.5 text-warning">{t("fleets.health.missing")}: {detail.health.missing}</span>
-                  <span title={t("fleets.hints.vacant")} className="rounded-full bg-destructive/15 px-2 py-0.5 text-destructive">{t("fleets.health.vacant")}: {detail.health.vacant}</span>
-                  <span title={t("fleets.hints.passive")} className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">{t("fleets.health.passive")}: {detail.health.passive}</span>
-                  {detail.health.failing ? (
-                    <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-destructive" data-testid="fleet-health-failing">
-                      {t("fleets.health.failing")}: {detail.health.failing}
-                    </span>
-                  ) : null}
-                </div>
-              ) : null}
-
-              {/* Budget pressure (fix-fleet-failure-visibility D6): the one
-                  outage that used to be invisible — 441 turns failed in a day
-                  across several posts and nothing said so. Rendered only when
-                  the aggregate is present, and it names the count, the posts
-                  and how long it has been dark, so the owner's action (top up,
-                  or narrow the chains) is obvious from the card. */}
-              {detail.health?.budgetPressure ? (
-                <div
-                  className="mt-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-                  data-testid="fleet-budget-pressure"
-                >
-                  {t("fleets.health.budgetPressure", {
-                    members: detail.health.budgetPressure.members,
-                    failures: detail.health.budgetPressure.failures,
-                    hours: detail.health.budgetPressure.windowHours,
-                  })}
-                  {detail.health.budgetPressure.since ? (
-                    <span className="ml-1 text-destructive/80">
-                      {t("fleets.health.budgetSince", { time: new Date(detail.health.budgetPressure.since).toLocaleString() })}
-                    </span>
-                  ) : null}
-                </div>
-              ) : null}
-
-              {/* Failure groups (fleet-failure-diagnosis): the other 55% of
-                  failures had no outlet. Four named groups, their sum is the
-                  window total, and the two actions an owner can take (top up,
-                  or declare a fallback) are each named where they belong. */}
-              {detail.health?.failureGroups ? (
-                <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs" data-testid="fleet-failure-groups">
-                  <span className="font-medium">{t("fleets.health.failureGroups.title")}</span>
-                  {(["model_upstream", "timeout", "budget", "other"] as const).map((k) =>
-                    detail.health!.failureGroups![k] > 0 ? (
-                      <span key={k} data-testid={`failure-group-${k}`} className="rounded-full bg-muted px-2 py-0.5">
-                        {t(`fleets.health.failureGroups.${k}`)} {detail.health!.failureGroups![k]}
-                      </span>
-                    ) : null,
-                  )}
-                  {detail.health.failureGroups.total > 0 ? (
-                    <span className="text-muted-foreground">
-                      {t("fleets.health.failureGroups.total", { total: detail.health.failureGroups.total })}
-                    </span>
-                  ) : null}
-                  {detail.health.failureGroups.fallbackGap && detail.health.failureGroups.fallbackGap.missingFallback > 0 ? (
-                    <span className="text-warning" data-testid="failure-group-fallback-gap">
-                      {t("fleets.health.failureGroups.fallbackGap", {
-                        missing: detail.health.failureGroups.fallbackGap.missingFallback,
-                        members: detail.health.failureGroups.fallbackGap.members,
-                      })}
-                    </span>
-                  ) : null}
-                </div>
-              ) : null}
-
-              {/* Terminology card (vocabulary policy): old term → current
-                  term, bridging users who learned the original words. */}
-              <details className="mt-3">
-                <summary className="cursor-pointer select-none text-xs text-muted-foreground">
-                  {t("fleets.terms.title")} · {t("fleets.terms.intro")}
-                </summary>
-                <div className="mt-2 grid grid-cols-[auto_auto_auto] items-center gap-x-3 gap-y-1 text-xs">
-                  {(t("fleets.terms.rows", { returnObjects: true }) as Array<[string, string]>).map(([from, to]) => (
-                    <span key={`${from}-${to}`} className="contents">
-                      <span className="text-muted-foreground line-through decoration-muted">{from}</span>
-                      <span className="text-muted-foreground">→</span>
-                      <span>{to}</span>
-                    </span>
-                  ))}
-                </div>
-              </details>
-
-                      {/* 舰队级凭据包（converge-line-identity-and-keys 4.1）：
-                          这个团队还要属主填几次凭据、填在哪。没有可答的问题时
-                          组件自己不渲染（空团队 / 已齐且无异常），所以这里不加
-                          条件——判据在组件里，别两处各说一套。 */}
-                      <FleetCredentialPack fleetId={detail.fleet.id} />
-                      {/* 普通人视图（agent-as-employee-model 5.5）：报告/进度/困难/成本/成果/约定。 */}
-                      <FleetGeneralView fleetId={detail.fleet.id} />
-                      <FleetRoleTrail fleetId={detail.fleet.id} />
-                      <FleetCapabilityPanel fleetId={detail.fleet.id} />
-              {/* Orchestration panel (agent-fleet-orchestration): the declared
-                  edges as a read-only list — the owner SEES the shape they
-                  declared. Undeclared fleets render nothing. */}
-              {detail.orchestration && detail.orchestration.edges.length > 0 ? (
-                <div className="mt-3 flex flex-col gap-1.5 rounded-md border border-border bg-card p-3 text-xs" data-testid="fleet-orchestration">
+              <div className="flex h-full flex-col gap-3" data-testid="cockpit">
+                {/* ── ① 身份与状态 ─────────────────────────────────────── */}
+                <header className="flex flex-wrap items-center justify-between gap-2" data-testid="cockpit-header">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium">{t("fleets.orch.title")}</span>
-                    {detail.orchestration.mode ? (
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">
-                        {t(`fleets.orch.mode.${detail.orchestration.mode}`)}
-                      </span>
+                    <h2 className="text-base font-semibold">{detail.fleet.name}</h2>
+                    <span className={`rounded-full px-2 py-0.5 text-xs ${STATE_STYLES[detail.fleet.state]}`}>
+                      {t(`fleets.state.${detail.fleet.state}`)}
+                    </span>
+                    {detail.fleet.defaultModel ? (
+                      <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{detail.fleet.defaultModel}</span>
                     ) : null}
-                    {detail.orchestration.constraints?.maxChainDepth ? (
-                      <span className="text-muted-foreground">
-                        {t("fleets.orch.chainDepth")}: {detail.orchestration.constraints.maxChainDepth}
-                      </span>
+                    <span className="text-xs text-muted-foreground">{t("fleets.membersCount", { count: detail.members.length })}</span>
+                    <button
+                      type="button"
+                      data-testid="decisions-open"
+                      className={`rounded-md border px-2 py-1 text-xs ${detail.openDecisions ? "border-destructive/40 bg-destructive/5 text-destructive" : "border-border text-muted-foreground hover:bg-muted"}`}
+                      onClick={() => setDecisionsOpen(true)}
+                    >
+                      {detail.openDecisions ? t("fleets.decisions.waitingBadge", { count: detail.openDecisions }) : t("fleets.decisions.cleared")}
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {detail.fleet.state === "active" ? (
+                      <Button variant="outline" size="sm" onClick={() => patchFleet(selected.id, { state: "paused" })}>
+                        {t("fleets.ops.pause")}
+                      </Button>
+                    ) : detail.fleet.state === "paused" ? (
+                      <Button variant="outline" size="sm" onClick={() => patchFleet(selected.id, { state: "active" })}>
+                        {t("fleets.ops.resume")}
+                      </Button>
                     ) : null}
-                    {detail.orchestration.constraints?.budgetPerEdgeMin ? (
-                      <span className="text-muted-foreground">
-                        {t("fleets.orch.budget")}: {detail.orchestration.constraints.budgetPerEdgeMin}min
+                    {detail.fleet.state !== "archived" ? (
+                      <>
+                        <Button variant="outline" size="sm" data-testid="member-create" onClick={() => setComposerFor(selected.id)}>
+                          {t("fleets.addMember")}
+                        </Button>
+                        <details className="relative" data-testid="cockpit-more">
+                          <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-md border border-border px-3 text-xs hover:bg-muted">
+                            {t("fleets.more")}
+                          </summary>
+                          <div className="absolute right-0 z-30 mt-1 flex w-56 flex-col rounded-md border border-border bg-background p-1 shadow-lg">
+                            <button type="button" className="rounded px-2 py-1.5 text-left text-xs hover:bg-muted" data-testid="fleet-publish-card" onClick={() => setPublishOpen(true)}>
+                              {t("teamCard.open")}
+                            </button>
+                            <button type="button" className="rounded px-2 py-1.5 text-left text-xs hover:bg-muted" data-testid="fleet-console-open" onClick={() => navigate(`/fleets/${encodeURIComponent(selected.id)}/console`)}>
+                              {t("console.title")}
+                            </button>
+                            <button type="button" className="rounded px-2 py-1.5 text-left text-xs hover:bg-muted" data-testid="fleet-call-approvals" onClick={() => setApprovalsOpen(true)}>
+                              {t("teamApprovals.open")}
+                            </button>
+                            <button type="button" className="rounded px-2 py-1.5 text-left text-xs hover:bg-muted" data-testid="fleet-export-template" onClick={() => void exportTemplate(selected.id)}>
+                              {t("fleets.ops.export")}
+                            </button>
+                            <button type="button" className="rounded px-2 py-1.5 text-left text-xs hover:bg-muted" data-testid="fleet-promote-to-studio" onClick={() => setPromoteOpen(true)}>
+                              {t("fleets.ops.promote")}
+                            </button>
+                            <button type="button" className="rounded px-2 py-1.5 text-left text-xs hover:bg-muted" onClick={() => setConfirmOps({ kind: "archive", id: selected.id, label: selected.name ?? selected.id })}>
+                              {t("fleets.ops.archive")}
+                            </button>
+                            <button type="button" className="rounded px-2 py-1.5 text-left text-xs text-destructive hover:bg-muted" onClick={() => setConfirmOps({ kind: "dissolve", id: selected.id, label: selected.name ?? selected.id })}>
+                              {t("fleets.ops.dissolve")}
+                            </button>
+                          </div>
+                        </details>
+                      </>
+                    ) : null}
+                  </div>
+                </header>
+
+                {/* Template birth banner: an all-paused fleet from a template awaits
+                    the owner's explicit start (install never auto-runs, D3). */}
+                {detail.fleet.state === "paused" && detail.fleet.sourceTemplate ? (
+                  <div className="flex flex-wrap items-center gap-2 rounded-md border border-warning/50 bg-warning/10 p-3" data-testid="fleet-await-start">
+                    <span className="text-sm">{t("fleets.tpl.awaitStart")}</span>
+                    <Button size="sm" data-testid="fleet-start" onClick={() => void memberAction(`/api/fleets/${selected.id}/start`, "POST")}>
+                      {t("fleets.tpl.start")}
+                    </Button>
+                  </div>
+                ) : null}
+                {detail.blueprintId ? (
+                  <Link
+                    to={studioDocHref(detail.blueprintId)}
+                    {...(isCrossOrigin(studioDocHref(detail.blueprintId)) ? { target: "_blank", rel: "noopener" } : {})}
+                    className="inline-flex w-fit items-center gap-1 rounded-full border border-border px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                    data-testid="fleet-source-blueprint"
+                  >
+                    <Blocks className="h-3.5 w-3.5" />
+                    {t("fleets.sourceBlueprint")}
+                  </Link>
+                ) : null}
+                {detail.template?.updateAvailable ? (
+                  <p className="text-xs text-warning" data-testid="fleet-template-newer">
+                    {t("fleets.tpl.newer", { v: detail.template.latestVersion })}
+                  </p>
+                ) : null}
+
+                {/* Decision banner: the queue's top items inline (severity first),
+                    one click from 刀3's operations in the drawer. */}
+                {detail.decisions && detail.decisions.length > 0 ? (
+                  <button
+                    type="button"
+                    className="flex w-full flex-wrap items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-left"
+                    data-testid="fleet-decision-banner"
+                    onClick={() => {
+                      const top = detail.decisions?.[0];
+                      const member = top ? detail.members.find((m) => m.id === top.memberId) : null;
+                      if (member) openInspector(member, "decisions");
+                      else setDecisionsOpen(true);
+                    }}
+                  >
+                    <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-xs text-destructive">
+                      {t("fleets.decisions.waitingBadge", { count: detail.openDecisions ?? detail.decisions.length })}
+                    </span>
+                    {detail.decisions.slice(0, 2).map((d) => (
+                      <span key={d.id} className="truncate text-xs text-muted-foreground">
+                        [{d.severity}] {d.question}
+                      </span>
+                    ))}
+                  </button>
+                ) : null}
+
+                {/* Health chips. */}
+                {detail.health ? (
+                  <div className="flex flex-wrap gap-2 text-xs" data-testid="fleet-health">
+                    <span title={t("fleets.hints.on_duty")} className="rounded-full bg-success/15 px-2 py-0.5 text-success">{t("fleets.health.onDuty")}: {detail.health.onDuty}</span>
+                    <span title={t("fleets.hints.paused")} className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">{t("fleets.health.paused")}: {detail.health.paused}</span>
+                    <span title={t("fleets.hints.missing")} className="rounded-full bg-warning/15 px-2 py-0.5 text-warning">{t("fleets.health.missing")}: {detail.health.missing}</span>
+                    <span title={t("fleets.hints.vacant")} className="rounded-full bg-destructive/15 px-2 py-0.5 text-destructive">{t("fleets.health.vacant")}: {detail.health.vacant}</span>
+                    <span title={t("fleets.hints.passive")} className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">{t("fleets.health.passive")}: {detail.health.passive}</span>
+                    {detail.health.failing ? (
+                      <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-destructive" data-testid="fleet-health-failing">
+                        {t("fleets.health.failing")}: {detail.health.failing}
                       </span>
                     ) : null}
                   </div>
-                  {(() => {
-                    const implicitDispatch = detail.orchestration!.edges.filter((e) => e.kind === "dispatch" && e.implicit);
-                    const visible = detail.orchestration!.edges.filter((e) => !(e.kind === "dispatch" && e.implicit));
-                    return (
-                      <>
-                      {implicitDispatch.length > 0 ? (
-                        <div className="flex items-center gap-2">
-                          <span className="rounded-full px-2 py-0.5 bg-primary/15 text-primary">{t("fleets.orch.edge.dispatch")}</span>
-                          <span className="min-w-0 flex-1 truncate text-muted-foreground">
-                            {t("fleets.orch.implicitAll", { pairs: implicitDispatch.length })}
+                ) : null}
+
+                {detail.health?.budgetPressure ? (
+                  <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive" data-testid="fleet-budget-pressure">
+                    {t("fleets.health.budgetPressure", {
+                      members: detail.health.budgetPressure.members,
+                      failures: detail.health.budgetPressure.failures,
+                      hours: detail.health.budgetPressure.windowHours,
+                    })}
+                    {detail.health.budgetPressure.since ? (
+                      <span className="ml-1 text-destructive/80">
+                        {t("fleets.health.budgetSince", { time: new Date(detail.health.budgetPressure.since).toLocaleString() })}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {detail.health?.failureGroups ? (
+                  <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs" data-testid="fleet-failure-groups">
+                    <span className="font-medium">{t("fleets.health.failureGroups.title")}</span>
+                    {(["model_upstream", "timeout", "budget", "other"] as const).map((k) =>
+                      detail.health!.failureGroups![k] > 0 ? (
+                        <span key={k} data-testid={`failure-group-${k}`} className="rounded-full bg-muted px-2 py-0.5">
+                          {t(`fleets.health.failureGroups.${k}`)} {detail.health!.failureGroups![k]}
+                        </span>
+                      ) : null,
+                    )}
+                    {detail.health.failureGroups.total > 0 ? (
+                      <span className="text-muted-foreground">
+                        {t("fleets.health.failureGroups.total", { total: detail.health.failureGroups.total })}
+                      </span>
+                    ) : null}
+                    {detail.health.failureGroups.fallbackGap && detail.health.failureGroups.fallbackGap.missingFallback > 0 ? (
+                      <span className="text-warning" data-testid="failure-group-fallback-gap">
+                        {t("fleets.health.failureGroups.fallbackGap", {
+                          missing: detail.health.failureGroups.fallbackGap.missingFallback,
+                          members: detail.health.failureGroups.fallbackGap.members,
+                        })}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {/* ── ② 运行主位 + 团队档案 ─────────────────────────────── */}
+                <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
+                  <div className="min-w-0 flex-1 overflow-y-auto" data-testid="cockpit-main">
+                    {/* Design mode controls (v2 face 4): draft edges ride the
+                        architect dry-run lane — nothing lands before an explicit
+                        confirm on a passing draft. The entry lives in the rail's
+                        协作 section; the controls render here, above the canvas. */}
+                    {design ? (
+                      <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-primary/40 bg-primary/5 p-2 text-xs" data-testid="design-panel">
+                        <span className="rounded-full bg-primary/15 px-2 py-0.5 text-primary">{t("fleets.design.on")}</span>
+                        <select
+                          aria-label={t("fleets.design.edgeKind")}
+                          className="rounded-md border border-border bg-card px-2 py-1"
+                          value={newEdgeKind}
+                          onChange={(e) => setNewEdgeKind(e.target.value)}
+                          data-testid="design-kind"
+                        >
+                          {["handoff", "dispatch", "report"].map((k) => (
+                            <option key={k} value={k}>
+                              {t(`fleets.orch.edge.${k}`)}
+                            </option>
+                          ))}
+                        </select>
+                        {removedEdgeKeys.length > 0 ? (
+                          <span className="text-muted-foreground">{t("fleets.design.removed", { n: removedEdgeKeys.length })}</span>
+                        ) : null}
+                        <input
+                          type="number"
+                          min={1}
+                          placeholder={t("fleets.inspector.concurrency")}
+                          aria-label={t("fleets.inspector.concurrency")}
+                          className="w-28 rounded-md border border-border bg-card px-2 py-1"
+                          value={fleetConcDraft ?? ""}
+                          onChange={(e) => setFleetConcDraft(e.target.value)}
+                          data-testid="design-concurrency"
+                        />
+                        <select
+                          aria-label={t("fleets.inspector.workbench")}
+                          className="rounded-md border border-border bg-card px-2 py-1"
+                          value={fleetWbDraft ?? detail.orchestration?.constraints?.workbench ?? ""}
+                          onChange={(e) => setFleetWbDraft(e.target.value || null)}
+                          data-testid="design-workbench"
+                        >
+                          <option value="">{t("fleets.inspector.concurrencyInherit")}</option>
+                          <option value="off">{t("fleets.inspector.workbenchOff")}</option>
+                          <option value="auto">{t("fleets.inspector.workbenchAuto")}</option>
+                        </select>
+                        {dryRun && !dryRun.ok ? (
+                          <span className="text-destructive" data-testid="design-errors">
+                            {(dryRun.errors ?? []).map((e) => e.error).join("; ")}
                           </span>
-                        </div>
-                      ) : null}
-                      {/* Design mode (v2 face 4): draft edges ride the architect
-                          dry-run lane — toggle on, drag a connection (kind
-                          picked below), the draft lands only on explicit
-                          confirm of a passing dry-run; exit discards. */}
-                      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs" data-testid="design-panel">
-                        {design ? (
-                          <>
-                            <span className="rounded-full bg-primary/15 px-2 py-0.5 text-primary">{t("fleets.design.on")}</span>
-                            <select
-                              aria-label={t("fleets.design.edgeKind")}
-                              className="rounded-md border border-border bg-card px-2 py-1"
-                              value={newEdgeKind}
-                              onChange={(e) => setNewEdgeKind(e.target.value)}
-                              data-testid="design-kind"
-                            >
-                              {["handoff", "dispatch", "report"].map((k) => (
-                                <option key={k} value={k}>
-                                  {t(`fleets.orch.edge.${k}`)}
-                                </option>
-                              ))}
-                            </select>
-                            {removedEdgeKeys.length > 0 ? (
-                              <span className="text-muted-foreground">
-                                {t("fleets.design.removed", { n: removedEdgeKeys.length })}
-                              </span>
-                            ) : null}
-                            {/* 舰队级并行默认（fleet-run-concurrency 5.2）：留空 =
-                                不改动该字段；两个值都走同一条 dry-run → confirm 闸。 */}
-                            <input
-                              type="number"
-                              min={1}
-                              placeholder={t("fleets.inspector.concurrency")}
-                              aria-label={t("fleets.inspector.concurrency")}
-                              className="w-28 rounded-md border border-border bg-card px-2 py-1"
-                              value={fleetConcDraft ?? ""}
-                              onChange={(e) => setFleetConcDraft(e.target.value)}
-                              data-testid="design-concurrency"
-                            />
-                            <select
-                              aria-label={t("fleets.inspector.workbench")}
-                              className="rounded-md border border-border bg-card px-2 py-1"
-                              value={fleetWbDraft ?? (detail?.orchestration?.constraints?.workbench ?? "")}
-                              onChange={(e) => setFleetWbDraft(e.target.value || null)}
-                              data-testid="design-workbench"
-                            >
-                              <option value="">{t("fleets.inspector.concurrencyInherit")}</option>
-                              <option value="off">{t("fleets.inspector.workbenchOff")}</option>
-                              <option value="auto">{t("fleets.inspector.workbenchAuto")}</option>
-                            </select>
-                            {dryRun && !dryRun.ok ? (
-                              <span className="text-destructive" data-testid="design-errors">
-                                {(dryRun.errors ?? []).map((e) => e.error).join("; ")}
-                              </span>
-                            ) : null}
-                            {designError ? <span className="text-destructive">{designError}</span> : null}
-                            <Button
-                              size="sm"
-                              className="ml-auto"
-                              disabled={!hasDraftOps || !dryRun?.ok || applying}
-                              onClick={() => void confirmDesign()}
-                              data-testid="design-confirm"
-                            >
-                              {t("fleets.design.confirm")}
-                            </Button>
-                            <Button size="sm" variant="outline" onClick={exitDesign} data-testid="design-exit">
-                              {t("fleets.design.exit")}
-                            </Button>
-                          </>
-                        ) : (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="ml-auto"
-                            onClick={() => setDesign(true)}
-                            data-testid="design-toggle"
-                          >
-                            {t("fleets.design.enter")}
-                          </Button>
-                        )}
+                        ) : null}
+                        {designError ? <span className="text-destructive">{designError}</span> : null}
+                        <Button size="sm" className="ml-auto" disabled={!hasDraftOps || !dryRun?.ok || applying} onClick={() => void confirmDesign()} data-testid="design-confirm">
+                          {t("fleets.design.confirm")}
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={exitDesign} data-testid="design-exit">
+                          {t("fleets.design.exit")}
+                        </Button>
                       </div>
-                      {/* Fleet config bar (fleet-config-overview): read-only
-                          aggregate above the canvas — model/effort/budget
-                          histograms + 24h edge traffic heatmap, all deriving
-                          from this same cockpit aggregate. */}
-                      {detail.orchestration ? (
-                        <Suspense fallback={null}>
-                          <FleetConfigBar
-                            members={detail.members.map((m) => ({
-                              id: m.id,
-                              title: m.title,
-                              effectiveModel: m.effectiveModel,
-                              effort: m.effort,
-                              contextBudget: m.contextBudget,
-                              latestTurnUsage: m.latestTurnUsage ?? null,
-                            }))}
-                            edges={detail.orchestration.edges.filter((e) => !(e.kind === "dispatch" && (e as { implicit?: boolean }).implicit))}
-                            traffic={detail.edgeTraffic ?? []}
-                          />
-                        </Suspense>
-                      ) : null}
-                      {/* The live canvas (agent-fleet-cockpit v2): posts as
-                          cards, declared edges as kind-colored curves, cron /
-                          signal sources as dashed virtual nodes; in-flight
-                          turns pulse their node and animate the igniting
-                          edge; edge weight rides the 24h traffic. */}
+                    ) : null}
+
+                    {detail.orchestration ? (
                       <Suspense
                         fallback={
                           <div className="space-y-2 py-4" data-testid="fleet-canvas-loading" aria-busy="true">
@@ -1471,7 +1307,7 @@ export function FleetsPage() {
                             skippedRounds: m.skippedRounds ?? 0,
                             botType: m.target.kind === "bot" ? (m.bot?.type ?? null) : null,
                           }))}
-                          edges={detail.orchestration!.edges.filter((e) => !(e.kind === "dispatch" && e.implicit))}
+                          edges={detail.orchestration.edges.filter((e) => !(e.kind === "dispatch" && e.implicit))}
                           traffic={detail.edgeTraffic ?? []}
                           liveTurns={liveTurns}
                           recentResults={recentResults}
@@ -1487,263 +1323,180 @@ export function FleetsPage() {
                           }}
                         />
                       </Suspense>
-                      {visible.map((e) => {
-                    const name = (id?: string) => memberById(detail.members, id)?.title ?? id ?? "?";
-                    const badge = EDGE_STYLES[e.kind] ?? "bg-muted text-muted-foreground";
-                    let desc = "";
-                    if (e.kind === "trigger") desc = `${e.cron ?? t("fleets.orch.cron")} → ${name(e.to)}`;
-                    else if (e.kind === "report") desc = `${name(e.from)} ↑ ${t("fleets.orch.phrase.report")}`;
-                    else if (e.kind === "dispatch") desc = `${name(e.from)} → ${name(e.to)} · ${t("fleets.orch.phrase.dispatch")}`;
-                    else if (e.kind === "handoff") desc = `${name(e.from)} → ${name(e.to)} · ${t("fleets.orch.phrase.handoff")}`;
-                    else if (e.kind === "fanout")
-                      desc = `${name(e.from)} ⇒ ${(e.targets ?? []).map(name).join(", ")} · ${
-                        e.aggregate?.kind === "judge"
-                          ? `${t("fleets.orch.phrase.judge")}: ${name(e.aggregate.judge)}`
-                          : `${t("fleets.orch.phrase.aggregate")}: ${e.aggregate?.kind ?? "all"}`
-                      }`;
-                    else if (e.kind === "event") desc = `${e.from ?? "?"} → ${name(e.to)} · ${t("fleets.orch.phrase.event")}`;
-                    return (
-                      <div key={`${e.kind}-${e.from ?? "*"}-${e.to}`} className="flex items-center gap-2">
-                        <span className={`rounded-full px-2 py-0.5 ${badge}`}>{t(`fleets.orch.edge.${e.kind}`)}</span>
-                        <span className="min-w-0 flex-1 truncate text-muted-foreground">{desc}</span>
-                        {e.implicit ? (
-                          <span className="rounded-full bg-muted px-1.5 py-px text-[10px] text-muted-foreground">
-                            {t("fleets.orch.implicit")}
-                          </span>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                      </>
-                    );
-                  })()}
-                </div>
-              ) : null}
+                    ) : null}
 
-              {/* Run timeline (agent-fleet-cockpit v2 face 2): the execution
-                  instance ledger — run list, waterfall replay, cursor-driven
-                  canvas playback. Present for every fleet (empty state is the
-                  honest "nothing has run yet"). */}
-              <Suspense
-                fallback={
-                  <div className="py-2" data-testid="fleet-runs-loading" aria-busy="true">
-                    <SkeletonList rows={2} />
+                    <details className="mt-3">
+                      <summary className="cursor-pointer select-none text-xs text-muted-foreground">
+                        {t("fleets.terms.title")} · {t("fleets.terms.intro")}
+                      </summary>
+                      <div className="mt-2 grid grid-cols-[auto_auto_auto] items-center gap-x-3 gap-y-1 text-xs">
+                        {(t("fleets.terms.rows", { returnObjects: true }) as Array<[string, string]>).map(([from, to]) => (
+                          <span key={`${from}-${to}`} className="contents">
+                            <span className="text-muted-foreground line-through decoration-muted">{from}</span>
+                            <span className="text-muted-foreground">→</span>
+                            <span>{to}</span>
+                          </span>
+                        ))}
+                      </div>
+                    </details>
                   </div>
-                }
-              >
-                <RunTimeline fleetId={detail.fleet.id} memberTitles={memberTitles} />
-              </Suspense>
 
-              <details className="mt-4" open>
-                <summary className="cursor-pointer select-none text-sm font-medium text-muted-foreground">
-                  {t("fleets.tree.structure")}
-                </summary>
-              <div className="mt-2 flex flex-col gap-2" data-testid="fleets-tree">
-                {tree.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">{t("fleets.tree.empty")}</p>
-                ) : (
-                  tree.map(({ member, depth }) => (
-                    <div
-                      key={member.id}
-                      data-testid={`member-card-${member.id}`}
-                      className="rounded-md border border-border bg-card p-3"
-                      style={{ marginLeft: depth * 20 }}
-                    >
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_STYLES[member.status]}`}
-                          data-testid={`member-status-${member.id}`}
-                          title={`${member.statusReason} · ${t("fleets.evidence.lastRun")}: ${fmtTime(member.evidence.lastRunAt, locale)} · ${t("fleets.evidence.staleWindow")}: ${Math.round((member.evidence.staleWindowMs ?? 0) / 3_600_000)}h`}
-                        >
-                          {t(`fleets.status.${member.status}`)}
-                        </span>
-                        <span className="text-sm font-medium">{member.title}</span>
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                          {t(`fleets.kind.${member.target.kind}`)}
-                        </span>
-                        <span className="text-sm text-muted-foreground" data-testid={`member-target-${member.id}`}>
-                          {member.target.label}
-                        </span>
-                        {member.target.kind === "persona" && member.effectiveModel ? (
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-xs ${
-                              member.modelNotice
-                                ? "bg-status-waiting/15 text-status-waiting"
-                                : "bg-muted text-muted-foreground"
-                            }`}
-                            data-testid={`member-model-${member.id}`}
-                            title={member.modelNotice ?? `${t("fleets.member.model")}: ${member.effectiveModel}`}
-                          >
-                            {member.modelNotice ? `${t("fleets.member.modelFallback")} · ` : ""}
-                            {member.effectiveModel}
-                          </span>
-                        ) : null}
-                        <span className="text-xs text-muted-foreground">
-                          {member.cadence ? cadenceText(t, member.cadence) : <span title={t("fleets.hints.passive")}>{t("fleets.member.passive")}</span>}
-                        </span>
-                        {/* Turn outcome (add-fleet-turn-events): failure facts
-                            ride alongside the presence badge — never replace
-                            it. Interrupted reads warning-tone, failed reads
-                            destructive; the reason sits in the title. A skipped
-                            round (fix-fleet-turn-veracity) is its own chip —
-                            muted, never destructive: nothing ran, nothing
-                            failed, and the badge says which time this is. */}
-                        {member.lastTurn && member.lastTurn.status === "skipped" ? (
-                          <span
-                            className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
-                            data-testid={`member-turn-skipped-${member.id}`}
-                            title={member.lastTurn.error ?? undefined}
-                          >
-                            {t("fleets.turn.skipped")}
-                            {member.lastTurn.errorKind ? ` · ${member.lastTurn.errorKind}` : ""}
-                            {(member.skippedRounds ?? 0) > 0 ? ` ×${member.skippedRounds}` : ""}
-                          </span>
-                        ) : null}
-                        {member.lastTurn && member.lastTurn.status !== "ok" && member.lastTurn.status !== "skipped" ? (
-                          <>
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                                member.lastTurn.status === "interrupted"
-                                  ? "bg-warning/15 text-warning"
-                                  : "bg-destructive/15 text-destructive"
-                              }`}
-                              data-testid={`member-turn-${member.id}`}
-                              title={member.lastTurn.error ?? undefined}
-                            >
-                              {member.lastTurn.status === "interrupted"
-                                ? t("fleets.turn.interrupted")
-                                : t("fleets.turn.failed")}
-                              {member.lastTurn.errorKind ? ` · ${member.lastTurn.errorKind}` : ""}
-                            </span>
-                            {member.lastTurn.sessionId ? (
-                              <button
-                                type="button"
-                                className="rounded-sm border border-border px-1.5 py-px text-xs hover:bg-muted"
-                                onClick={() => navigate(`/chat/${encodeURIComponent(member.lastTurn!.sessionId!)}`)}
-                              >
-                                {t("fleets.report.openSession")}
-                              </button>
-                            ) : null}
-                          </>
-                        ) : null}
-                        {(member.consecutiveFailures ?? 0) >= 3 ? (
-                          <span
-                            className="rounded-full bg-destructive/15 px-2 py-0.5 text-xs font-semibold text-destructive"
-                            data-testid={`member-consecutive-${member.id}`}
-                          >
-                            {t("fleets.turn.consecutive")} ×{member.consecutiveFailures}
-                          </span>
-                        ) : null}
-                        {member.status === "passive" && !member.lastTurn ? (
-                          <span className="text-xs text-muted-foreground" data-testid={`member-never-run-${member.id}`}>
-                            {t("fleets.turn.neverRun")}
-                          </span>
-                        ) : null}
-                        {member.latestReport?.source === "derived" ? (
-                          <span
-                            className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
-                            data-testid={`member-derived-badge-${member.id}`}
-                          >
-                            {t("fleets.report.derivedBadge")}
-                          </span>
-                        ) : null}
-                        <button
-                          type="button"
-                          className="ml-auto rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted"
-                          data-testid={`member-memory-drawer-${member.id}`}
-                          onClick={() => setMemoryFor(member)}
-                          title={t("memory.deployer.openHint")}
-                        >
-                          {t("memory.deployer.open")}
-                        </button>
-                        <button
-                          type="button"
-                          className="rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted"
-                          data-testid={`member-report-drawer-${member.id}`}
-                          onClick={() => setDrawerFor(member)}
-                        >
-                          {t("fleets.report.drawerOpen")}
-                        </button>
-                      </div>
-                      {member.latestReport && member.latestReport.slots.length > 0 ? (
-                        <div className="mt-2 flex flex-wrap gap-2" data-testid={`member-kpi-${member.id}`}>
-                          {member.latestReport.slots.map((slot) => (
-                            <span
-                              key={slot.key}
-                              className="inline-flex h-7 items-center gap-1 rounded-md bg-muted px-2 text-xs"
-                              data-testid={`kpi-slot-${member.id}-${slot.key}`}
-                              title={slot.note ? `${t("fleets.report.note")}: ${slot.note}` : undefined}
-                            >
-                              <span className="text-muted-foreground">{slot.label}</span>
-                              <span className="font-medium">{String(slot.value)}{slot.unit || ""}</span>
-                              {slot.trend ? (
-                                <span
-                                  className={
-                                    slot.trend.direction === "up"
-                                      ? "text-success"
-                                      : slot.trend.direction === "down"
-                                        ? "text-destructive"
-                                        : "text-muted-foreground"
-                                  }
-                                >
-                                  {slot.trend.direction === "up" ? "↑" : slot.trend.direction === "down" ? "↓" : slot.trend.direction === "changed" ? "±" : "→"}
-                                  {slot.trend.deltaValue != null && slot.trend.direction !== "flat"
-                                    ? `${slot.trend.deltaValue > 0 ? "+" : ""}${slot.trend.deltaValue}`
-                                    : ""}
-                                </span>
-                              ) : null}
-                            </span>
-                          ))}
-                        </div>
-                      ) : null}
-                      {member.latestReport ? (
-                        <p className="mt-1 line-clamp-1 text-xs text-muted-foreground" data-testid={`member-summary-${member.id}`}>
-                          {member.latestReport.summary}
+                  <TeamProfileRail
+                    sections={{
+                      structure: (
+                        <>
+                          <FleetStructureTree
+                            tree={tree}
+                            fleetState={detail.fleet.state}
+                            onInspect={(m) => openInspector(m as MemberView)}
+                            onMemory={(m) => setMemoryFor(m as MemberView)}
+                            onReport={(m) => setDrawerFor(m as MemberView)}
+                            onOpenSession={(sid) => navigate(`/chat/${encodeURIComponent(sid)}`)}
+                          />
+                          <FleetRoleTrail fleetId={detail.fleet.id} />
+                        </>
+                      ),
+                      collab: detail.orchestration ? (
+                        <>
+                          <FleetOrchestrationPanel
+                            orchestration={detail.orchestration}
+                            members={detail.members.map((m) => ({ id: m.id, title: m.title }))}
+                            canDesign={detail.fleet.state !== "archived"}
+                            onEnterDesign={() => setDesign(true)}
+                          />
+                          <Suspense fallback={null}>
+                            <FleetConfigBar
+                              members={detail.members.map((m) => ({
+                                id: m.id,
+                                title: m.title,
+                                effectiveModel: m.effectiveModel,
+                                effort: m.effort,
+                                contextBudget: m.contextBudget,
+                                latestTurnUsage: m.latestTurnUsage ?? null,
+                              }))}
+                              edges={detail.orchestration.edges.filter((e) => !(e.kind === "dispatch" && (e as { implicit?: boolean }).implicit))}
+                              traffic={detail.edgeTraffic ?? []}
+                            />
+                          </Suspense>
+                        </>
+                      ) : (
+                        <p className="text-xs text-muted-foreground" data-testid="fleet-orchestration-empty">
+                          {t("fleets.rail.noOrchestration")}
                         </p>
-                      ) : null}
-                        <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                          {detail.fleet.state !== "archived" ? (
-                            <Button variant="outline" size="sm" data-testid={`member-inspect-${member.id}`} onClick={() => openInspector(member)}>
-                              {t("fleets.inspector.open")}
-                            </Button>
-                          ) : null}
-                        </div>
-                    </div>
-                  ))
-                )}
-              </div>
-              </details>
-
-              {/* Daily stream (報数史 IS the daily report — grill ruling): each
-                  post's latest, missing posts first, a2a honestly badged. */}
-              {detail.stream && detail.stream.length > 0 ? (
-                <div className="mt-5" data-testid="fleet-stream">
-                  <h3 className="text-sm font-semibold" title={t("fleets.hints.stream")}>{t("fleets.stream.title")}</h3>
-                  <div className="mt-2 flex flex-col gap-1.5">
-                    {detail.stream.map((row) => (
-                      <div key={row.memberId} className="flex flex-wrap items-center gap-2 rounded-md border border-border px-2 py-1.5 text-xs" data-testid={`stream-${row.memberId}`}>
-                        <span className={`rounded-full px-2 py-0.5 ${STATUS_STYLES[row.status]}`}>{t(`fleets.status.${row.status}`)}</span>
-                        <span className="font-medium">{row.title}</span>
-                        {row.latestReport?.source === "derived" ? (
-                          <span className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">{t("fleets.report.derivedBadge")}</span>
-                        ) : null}
-                        <span className="min-w-0 flex-1 truncate text-muted-foreground">
-                          {row.latestReport ? row.latestReport.summary : t("fleets.stream.noReport")}
-                        </span>
-                        {row.latestReport?.sessionId ? (
+                      ),
+                      resources: (
+                        <>
+                          <FleetCapabilityPanel fleetId={detail.fleet.id} />
+                          <FleetCredentialPack fleetId={detail.fleet.id} />
                           <button
                             type="button"
-                            className="rounded-sm border border-border px-1.5 py-px hover:bg-muted"
-                            onClick={() => navigate(`/chat/${encodeURIComponent(row.latestReport!.sessionId!)}`)}
+                            className="w-full rounded-md border border-border px-2 py-1.5 text-left text-xs hover:bg-muted disabled:opacity-50"
+                            data-testid="cockpit-team-memory"
+                            disabled={!detail.fleet.sourceTemplate?.packId}
+                            title={detail.fleet.sourceTemplate?.packId ? t("fleets.rail.memory") : t("fleets.rail.notPublished")}
+                            onClick={() => setTeamMemoryOpen(true)}
                           >
-                            {t("fleets.report.openSession")}
+                            {t("fleets.rail.memory")}
                           </button>
-                        ) : null}
-                      </div>
-                    ))}
-                  </div>
+                        </>
+                      ),
+                      showcase: (
+                        <>
+                          <FleetGeneralView fleetId={detail.fleet.id} />
+                          {publishedCard ? (
+                            <div className="space-y-2" data-testid="cockpit-team-card">
+                              {publishedCard.description ? (
+                                <p className="line-clamp-2 text-xs text-muted-foreground">{publishedCard.description}</p>
+                              ) : null}
+                              <AgentSpecSheet
+                                variant="compact"
+                                testIdPrefix="cockpit-team-card-sheet"
+                                roles={publishedCard.posts.map((p) => ({ id: p.id, name: p.title }))}
+                                skillCount={publishedCard.skills.length}
+                              />
+                              {publishedCard.pricing ? (
+                                <span className="block text-[11px] text-muted-foreground">
+                                  {t("teamDirectory.pricing.compact", {
+                                    calls: publishedCard.pricing.callsPerDay,
+                                    usd: publishedCard.pricing.usdPerDay,
+                                  })}
+                                </span>
+                              ) : null}
+                            </div>
+                          ) : (
+                            <p className="text-xs text-muted-foreground" data-testid="cockpit-team-card-unpublished">
+                              {t("fleets.rail.notPublished")}
+                            </p>
+                          )}
+                          <button
+                            type="button"
+                            className="w-full rounded-md border border-border px-2 py-1.5 text-left text-xs hover:bg-muted"
+                            data-testid="cockpit-console-link"
+                            onClick={() => navigate(`/fleets/${encodeURIComponent(detail.fleet.id)}/console`)}
+                          >
+                            {t("fleets.rail.console")}
+                          </button>
+                        </>
+                      ),
+                    }}
+                  />
                 </div>
-              ) : null}
+
+                {/* ── ③ 回合与产出（默认折叠为一行摘要） ───────────────── */}
+                <footer className="shrink-0 border-t border-border pt-2" data-testid="cockpit-footer">
+                  <button
+                    type="button"
+                    className="flex w-full items-center justify-between text-left text-xs text-muted-foreground"
+                    data-testid="cockpit-footer-toggle"
+                    aria-expanded={cockpitFooterOpen}
+                    onClick={() => setCockpitFooterOpen((v) => !v)}
+                  >
+                    <span>{t("fleets.cockpitFooter")}</span>
+                    <span>{cockpitFooterOpen ? t("fleets.collapse") : t("fleets.expand")}</span>
+                  </button>
+                  {cockpitFooterOpen ? (
+                    <div className="mt-2 space-y-3">
+                      <Suspense
+                        fallback={
+                          <div className="py-2" data-testid="fleet-runs-loading" aria-busy="true">
+                            <SkeletonList rows={2} />
+                          </div>
+                        }
+                      >
+                        <RunTimeline fleetId={detail.fleet.id} memberTitles={memberTitles} />
+                      </Suspense>
+                      {detail.stream && detail.stream.length > 0 ? (
+                        <div data-testid="fleet-stream">
+                          <h3 className="text-sm font-semibold" title={t("fleets.hints.stream")}>{t("fleets.stream.title")}</h3>
+                          <div className="mt-2 flex flex-col gap-1.5">
+                            {detail.stream.map((row) => (
+                              <div key={row.memberId} className="flex flex-wrap items-center gap-2 rounded-md border border-border px-2 py-1.5 text-xs" data-testid={`stream-${row.memberId}`}>
+                                <span className={`rounded-full px-2 py-0.5 ${STATUS_STYLES[row.status]}`}>{t(`fleets.status.${row.status}`)}</span>
+                                <span className="font-medium">{row.title}</span>
+                                {row.latestReport?.source === "derived" ? (
+                                  <span className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">{t("fleets.report.derivedBadge")}</span>
+                                ) : null}
+                                <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                                  {row.latestReport ? row.latestReport.summary : t("fleets.stream.noReport")}
+                                </span>
+                                {row.latestReport?.sessionId ? (
+                                  <button
+                                    type="button"
+                                    className="rounded-sm border border-border px-1.5 py-px hover:bg-muted"
+                                    onClick={() => navigate(`/chat/${encodeURIComponent(row.latestReport!.sessionId!)}`)}
+                                  >
+                                    {t("fleets.report.openSession")}
+                                  </button>
+                                ) : null}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </footer>
+              </div>
             </>
           )}
         </div>
@@ -1843,6 +1596,15 @@ export function FleetsPage() {
             await refresh();
           }}
         />
+      ) : null}
+      {teamMemoryOpen ? (
+        <Suspense fallback={<div className="fixed inset-y-0 right-0 z-40 w-96 max-w-[90vw] border-l border-border bg-card p-4"><Skeleton className="mb-3 h-5 w-2/5" /><Skeleton className="mb-2 h-3 w-full" /><Skeleton className="mb-2 h-3 w-5/6" /><Skeleton className="h-3 w-4/6" /></div>}>
+          <FleetMemoryDrawer
+            agentId={null}
+            packId={((detail?.fleet as unknown as { sourceTemplate?: { packId?: string } | null } | null)?.sourceTemplate?.packId) ?? null}
+            onClose={() => setTeamMemoryOpen(false)}
+          />
+        </Suspense>
       ) : null}
       {memoryFor ? (
         <Suspense fallback={<div className="fixed inset-y-0 right-0 z-40 w-96 max-w-[90vw] border-l border-border bg-card p-4"><Skeleton className="mb-3 h-5 w-2/5" /><Skeleton className="mb-2 h-3 w-full" /><Skeleton className="mb-2 h-3 w-5/6" /><Skeleton className="h-3 w-4/6" /></div>}>

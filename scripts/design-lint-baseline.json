@@ -140,6 +140,12 @@
   "web/src/components/fleet/FleetCredentialPack.tsx": {
     "tiny-control": 1
   },
+  "web/src/components/fleet/FleetOrchestrationPanel.tsx": {
+    "tiny-control": 4
+  },
+  "web/src/components/fleet/FleetStructureTree.tsx": {
+    "tiny-control": 9
+  },
   "web/src/components/fleet/InspectorDrawer.tsx": {
     "tiny-control": 6
   },
