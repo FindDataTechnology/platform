@@ -144,10 +144,16 @@ export async function runAguiTurn({ url, member, opts = {}, fetchImpl = fetch })
     signal,
   });
   if (!res.ok || !res.body) throw new Error(`agui_agent_http_${res.status}`);
-  const reader = res.body.getReader();
+  return consumeAguiStream(res.body, onDelta);
+}
+
+/** 消费一次 AG-UI 事件流：TEXT_MESSAGE_CONTENT→onDelta，RUN_FINISHED 的 interrupt→approval。 */
+export async function consumeAguiStream(body, onDelta) {
+  const reader = body.getReader();
   const decoder = new TextDecoder();
   let buf = "";
   let acc = "";
+  let approval = null;
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;
@@ -165,10 +171,28 @@ export async function runAguiTurn({ url, member, opts = {}, fetchImpl = fetch })
         const delta = ev.delta ?? "";
         acc += delta;
         if (typeof onDelta === "function") onDelta(delta, false);
+      } else if (ev.type === "RUN_FINISHED") {
+        const a = approvalFromEvent(ev);
+        if (a) approval = a;
       }
     }
   }
-  return { text: acc };
+  return { text: acc, approval };
+}
+
+/** 人对 interrupt 的决定 → 调 /agui/approve 起 resume run，返回 { text, approval }。 */
+export async function approveAndResume({ url, threadId, interruptId, approved,
+                                         state, onDelta, fetchImpl = fetch, signal }) {
+  const res = await fetchImpl(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json",
+               Accept: "application/x-ndjson, text/event-stream" },
+    body: JSON.stringify({ threadId, interruptId, approved: Boolean(approved),
+                           state: state || {} }),
+    signal,
+  });
+  if (!res.ok || !res.body) throw new Error(`agui_approve_http_${res.status}`);
+  return consumeAguiStream(res.body, onDelta);
 }
 
 /** 包一层 callAgent：配置里的 AG-UI 座位走 AG-UI，其余委托 base。空配置原样返回。 */

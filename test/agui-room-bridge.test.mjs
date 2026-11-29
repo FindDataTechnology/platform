@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import {
   translateAguiEvent, approvalFromEvent, framesFromEvents, parseSseChunk,
   runAguiTurn, wrapAguiCallAgent, parseAguiAgents,
+  approveAndResume, consumeAguiStream,
 } from "../gateway/zhiyu/agui-room-bridge.js";
 
 const opts = { memberId: "seat1", display: "交易员" };
@@ -124,4 +125,43 @@ test("parseAguiAgents tolerates bad input", () => {
   assert.deepEqual(parseAguiAgents("nope"), {});
   assert.deepEqual(parseAguiAgents("[1,2]"), {});
   assert.deepEqual(parseAguiAgents('{"a":{"url":"u"}}'), { a: { url: "u" } });
+});
+
+// ── group3：interrupt 审批带出 + approveAndResume ────────────────────────────
+
+const streamOf = (events) => {
+  const bytes = new TextEncoder().encode(events.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  return { getReader() { let s = false; return { read: async () => { if (s) return { done: true }; s = true; return { done: false, value: bytes }; } }; } };
+};
+
+test("runAguiTurn surfaces interrupt approval alongside text", async () => {
+  const fetchImpl = async () => ({ ok: true, status: 200, body: streamOf([
+    { type: "RUN_STARTED" },
+    { type: "TEXT_MESSAGE_CONTENT", delta: "准备" },
+    { type: "RUN_FINISHED", outcome: { type: "interrupt", interrupts: [{ id: "i1", action: "accept_quote", reason: "r", payload: { q: 1 } }] } },
+  ]) });
+  const r = await runAguiTurn({ url: "http://x", member: { id: "m" }, opts: { text: "hi" }, fetchImpl });
+  assert.equal(r.text, "准备");
+  assert.deepEqual(r.approval, { kind: "approval", state: "pending", interruptId: "i1", action: "accept_quote", reason: "r", payload: { q: 1 } });
+});
+
+test("consumeAguiStream leaves approval null on plain success", async () => {
+  const r = await consumeAguiStream(streamOf([{ type: "RUN_STARTED" }, { type: "TEXT_MESSAGE_CONTENT", delta: "ok" }, { type: "RUN_FINISHED", outcome: { type: "success" } }]));
+  assert.equal(r.text, "ok");
+  assert.equal(r.approval, null);
+});
+
+test("approveAndResume streams the resumed result", async () => {
+  const seen = [];
+  const fetchImpl = async (_url, init) => {
+    assert.match(String(init.body), /"approved":true/);
+    return { ok: true, status: 200, body: streamOf([
+      { type: "RUN_STARTED" },
+      { type: "TEXT_MESSAGE_CONTENT", delta: "已下单" },
+      { type: "RUN_FINISHED", outcome: { type: "success", result: { order_ref: "SO-1" } } },
+    ]) };
+  };
+  const r = await approveAndResume({ url: "http://x/agui/approve", threadId: "t", interruptId: "i1", approved: true, state: {}, onDelta: (d) => seen.push(d), fetchImpl });
+  assert.equal(r.text, "已下单");
+  assert.deepEqual(seen, ["已下单"]);
 });
