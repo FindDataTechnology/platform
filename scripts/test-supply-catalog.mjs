@@ -726,3 +726,53 @@ test("data-anchors 路由必须报出 dropped/coerced（坏行不能悄悄消失
     assert.equal(body.coerced, 3, "name/kind/summary 三个非字符串各计一次");
   } finally { close(); }
 });
+
+test("buildGraph: dedups nodes, aggregates edges, honest empty", () => {
+  const payload = {
+    entities: [
+      { external_key: "a", kind: "clause", body: "A" },
+      { external_key: "b", kind: "law", body: "B" },
+      { external_key: "c", kind: "concept", body: "C" },
+    ],
+    relationships: [
+      { from_key: "a", to_key: "b", kind: "cites_law" },
+      { from_key: "a", to_key: "b", kind: "cites_law" },
+      { from_key: "b", to_key: "c", kind: "defines" },
+      { from_key: "missing", to_key: "a", kind: "defines" },
+    ],
+  };
+  const g = mod.buildGraph(payload);
+  assert.equal(g.nodes.length, 4);
+  const ab = g.edges.find((e) => e.from === "a" && e.to === "b");
+  assert.equal(ab.count, 2);
+  assert.equal(g.edges.length, 3);
+  assert.equal(g.nodes.find((n) => n.key === "missing").kind, null);
+  const empty = mod.buildGraph({ entities: [], relationships: [] });
+  assert.deepEqual(empty.nodes, []);
+  assert.equal(empty.edges.length, 0);
+});
+
+test("bench-asset-graph: login-gated and aggregates subgraph", async () => {
+  const realFetch = globalThis.fetch;
+  process.env.BENCH_ASSET_API_URL = "http://up.example";
+  process.env.BENCH_ASSET_TOKEN = "tok";
+  globalThis.fetch = async () => ({
+    ok: true, status: 200,
+    json: async () => ({ publication_version: 1, entities: [{ external_key: "a", kind: "clause", body: "A" }, { external_key: "b", kind: "law", body: "B" }], relationships: [{ from_key: "a", to_key: "b", kind: "defines" }] }),
+  });
+  const { base, close } = await listen(app({ facadeSource: fakeSource({ configured: false }), anchorSource: fakeSource({ configured: false }) }));
+  try {
+    const anon = await realFetch(`${base}/api/bench-asset-graph?domain=testdom3`);
+    assert.equal(anon.status, 401);
+    const r = await realFetch(`${base}/api/bench-asset-graph?domain=testdom3`, { headers: { "x-test-user": "1" } });
+    const body = await r.json();
+    assert.equal(body.available, true);
+    assert.equal(body.nodes.length, 2);
+    assert.equal(body.edges[0].kind, "defines");
+  } finally {
+    close();
+    globalThis.fetch = realFetch;
+    delete process.env.BENCH_ASSET_API_URL;
+    delete process.env.BENCH_ASSET_TOKEN;
+  }
+});

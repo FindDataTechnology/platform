@@ -434,6 +434,49 @@ export function shapeGoldExport(expPayload, { cap = 100 } = {}) {
 }
 
 /** 按类型过滤 + 关键字子串搜索（键/正文/别名）+ 分页。纯函数。 */
+/** 从本体清单聚合关系图：只含参与关系的子图；节点去重，边按 (from,to,kind) 计数。纯函数。 */
+export function buildGraph(payload, { maxEdges = 400, maxNodes = 400 } = {}) {
+  const ents = Array.isArray(payload && payload.entities) ? payload.entities : [];
+  const rels = Array.isArray(payload && payload.relationships) ? payload.relationships : [];
+  const idx = new Map();
+  for (const e of ents) {
+    const k = e && e.external_key != null ? String(e.external_key) : null;
+    if (k != null) idx.set(k, e);
+  }
+  const nodeMap = new Map();
+  const edgeMap = new Map();
+  let truncated = false;
+  for (const r of rels) {
+    const from = r && r.from_key != null ? String(r.from_key) : null;
+    const to = r && r.to_key != null ? String(r.to_key) : null;
+    if (from == null || to == null) continue;
+    const kind = r && r.kind != null ? String(r.kind) : "—";
+    const ek = `${from}\u0000${to}\u0000${kind}`;
+    const cur = edgeMap.get(ek);
+    if (cur) {
+      cur.count += 1;
+      continue;
+    }
+    if (edgeMap.size >= maxEdges) {
+      truncated = true;
+      break;
+    }
+    edgeMap.set(ek, { from, to, kind, count: 1 });
+    for (const key of [from, to]) {
+      if (!nodeMap.has(key) && nodeMap.size < maxNodes) {
+        const e = idx.get(key);
+        nodeMap.set(key, {
+          key,
+          kind: e && e.kind != null ? e.kind : null,
+          body: e && e.body != null ? e.body : null,
+          attrs: e && e.attrs != null ? e.attrs : null,
+        });
+      }
+    }
+  }
+  return { nodes: [...nodeMap.values()], edges: [...edgeMap.values()], truncated };
+}
+
 export function filterInstances(items, { type = "", q = "", offset = 0, limit = 20 } = {}) {
   const typeWant = typeof type === "string" ? type.trim() : "";
   const qWant = typeof q === "string" ? q.trim().toLowerCase() : "";
@@ -907,6 +950,32 @@ export function registerSupplyCatalogRoutes(app, {
     const items = Array.isArray(payload[which]) ? payload[which] : [];
     const out = filterInstances(items, { type, q, offset, limit });
     return res.json({ available: true, which, ...out, publication_version: payload.publication_version ?? null });
+  });
+
+  // 本体关系图（bench-asset-graph）：登录门内，从缓存的清单聚合「只含参与关系的子图」。
+  app.get("/api/bench-asset-graph", async (req, res) => {
+    const viewer = resolveUser(req);
+    if (!viewer) return res.status(401).json({ available: false, reason: "login_required" });
+    const domain = typeof req.query.domain === "string" ? req.query.domain.trim() : "";
+    if (!domain) return res.status(400).json({ available: false, reason: "domain_required" });
+    const base = (process.env.BENCH_ASSET_API_URL || "").trim().replace(/\/+$/, "");
+    const token = (process.env.BENCH_ASSET_TOKEN || "").trim();
+    if (!base || !token) return res.json({ available: false, reason: "credential_missing" });
+    let payload = _benchManifestGet(domain);
+    if (!payload) {
+      try {
+        const r = await _benchFetchJson(base, token, `/api/v1/distribution/${encodeURIComponent(domain)}/ontology`, 25_000);
+        if (r.status === 401) return res.json({ available: false, reason: "unauthorized" });
+        if (r.status === 403) return res.json({ available: false, reason: "forbidden_domain" });
+        if (!r.ok || !r.json) return res.json({ available: false, reason: "upstream_error", status: r.status });
+        payload = r.json;
+        _benchManifestSet(domain, payload);
+      } catch {
+        return res.json({ available: false, reason: "upstream_unreachable" });
+      }
+    }
+    const graph = buildGraph(payload);
+    return res.json({ available: true, ...graph, publication_version: payload.publication_version ?? null });
   });
 
   return { deploymentBySlug };

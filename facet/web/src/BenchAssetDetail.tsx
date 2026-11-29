@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { CatalogItem } from "./catalog-model";
+import { OntologyGraph } from "./OntologyGraph";
 
 type Dict = Record<string, unknown>;
 type TypeRow = { type: string; count: number };
@@ -301,7 +302,7 @@ function OntologyInstances({ domain, entityTypes }: { domain: string; entityType
                     {x.tier != null && <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{String(x.tier)}</span>}
                     {x.sensitivity != null && <span className="text-[11px] text-muted-foreground">{String(x.sensitivity)}</span>}
                   </div>
-                  {x.body != null && <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground break-words">{String(x.body)}</p>}
+                  {x.body != null && <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground break-words"><Highlight text={String(x.body)} query={q} /></p>}
                 </>
               ) : (
                 <>
@@ -310,7 +311,7 @@ function OntologyInstances({ domain, entityTypes }: { domain: string; entityType
                     <span className="mx-1 text-muted-foreground">──{String(x.kind ?? "")}──▶</span>
                     <span className="font-mono">{String(x.to_key ?? "—")}</span>
                   </p>
-                  {x.body != null && <p className="mt-1 text-xs text-muted-foreground break-words">{String(x.body)}</p>}
+                  {x.body != null && <p className="mt-1 text-xs text-muted-foreground break-words"><Highlight text={String(x.body)} query={q} /></p>}
                 </>
               )}
             </li>
@@ -322,6 +323,10 @@ function OntologyInstances({ domain, entityTypes }: { domain: string; entityType
           {t("catalog.benchDetail.loadMore")}
         </button>
       )}
+      <div className="space-y-2 border-t border-border pt-4">
+        <h3 className="text-sm font-semibold">{t("catalog.benchDetail.graph")}</h3>
+        <OntologyGraph domain={domain} />
+      </div>
     </section>
   );
 }
@@ -436,6 +441,20 @@ function FallbackDetail({ data }: { data: DetailData }) {
         ))}
       </ul>
     </div>
+  );
+}
+
+function Highlight({ text, query }: { text: string; query: string }) {
+  const q = query.trim();
+  if (!q) return <>{text}</>;
+  const i = text.toLowerCase().indexOf(q.toLowerCase());
+  if (i < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, i)}
+      <mark className="rounded-sm bg-warning/25 px-0.5 text-foreground">{text.slice(i, i + q.length)}</mark>
+      {text.slice(i + q.length)}
+    </>
   );
 }
 
