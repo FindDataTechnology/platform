@@ -63,8 +63,8 @@ export function DomainDetailPage() {
                 <section className="space-y-2">
                   <h2 className="font-mono text-xs uppercase tracking-wide text-muted-foreground">{zh ? "你会得到什么" : "What you get"}</h2>
                   <ul className="space-y-2">
-                    {d.dossier.outcomes.map((o, i) => (
-                      <li key={i} className="rounded-lg border border-border bg-muted/30 p-3 text-sm">{pick(o.zh, o.en)}</li>
+                    {d.dossier.outcomes.map((o) => (
+                      <li key={o.zh} className="rounded-lg border border-border bg-muted/30 p-3 text-sm">{pick(o.zh, o.en)}</li>
                     ))}
                   </ul>
                 </section>
