@@ -15,9 +15,9 @@
 ## 3. 探针与验收
 
 - [x] 3.1 `scripts/probe-pack-verification.mjs`：写入一条真实记录并读回断言，四态退出。
-- [~] 3.2 上产后在集群内跑探针：确认写入落库、市场 deeds 出现「确定性验证」实绩。
+- [x] 3.2 上产后在集群内跑探针：确认写入落库、市场 deeds 出现「确定性验证」实绩。
 - [x] 3.3 负例：对无记录 pack 读 deeds，验证不出现「已验证」字样。
 
 ## 归档备注
 
-- 3.2 未完成：市场注册服务（facet）当前跑更旧镜像 `sha-5c2cc4a`，新路由尚未生效；本地已用真实 registry 逻辑验证写入+读回+`deriveDeeds` 投影（2 条记录→两条验证实绩，空→0）。待 facet 下次发版后补集群内探针。
+- 3.2 已完成：facet 发到 `sha-04d35b1`（源 7efedb1c1 含本变更）后，在 facet pod 内探针 POST 201 / GET 200 通过；为使真实 pack 不被自测记录冒充「已验证」，随即删除该 probe 行，市场 deeds 复验只含 adoption、无 verification（诚实负例）。`deriveDeeds` 投影另由本地真实 registry 验证（2 条→两条验证实绩，空→0）。
