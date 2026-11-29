@@ -30,6 +30,7 @@ export function FirstResultGuidance({ mode, onDone }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [state, setState] = useState<InstallState>("idle");
+  const [error, setError] = useState<string | null>(null);
   // Desktop-only: whether the local-cluster step applies (desktop shell, a
   // preset exists, and no cluster yet). Same predicate the old tour used.
   const [fleet, setFleet] = useState(false);
@@ -81,6 +82,8 @@ export function FirstResultGuidance({ mode, onDone }: Props) {
         setState("done");
       } catch (e) {
         const code = (e as { body?: { code?: string } })?.body?.code;
+        const detail = (e as { body?: { error?: string } })?.body?.error || (e as Error)?.message;
+        setError(detail ? String(detail).slice(0, 240) : null);
         setState(code === "script-confirm-required" ? "confirm" : "failed");
       }
     },
@@ -155,9 +158,13 @@ export function FirstResultGuidance({ mode, onDone }: Props) {
       ) : null}
 
       {state === "failed" ? (
-        <p className="mt-2 text-xs text-muted-foreground" data-testid="guidance-unavailable">
-          {t("onboarding.guidance.unavailable")}
-        </p>
+        <div role="alert" className="mt-2 rounded-md border border-destructive/40 bg-destructive/5 p-2" data-testid="guidance-unavailable">
+          <p className="text-xs font-medium text-destructive">{t("onboarding.guidance.unavailable")}</p>
+          {error ? <p className="mt-1 break-words font-mono text-[0.7rem] text-muted-foreground">{error}</p> : null}
+          <p className="mt-1 text-xs text-muted-foreground">
+            {t("onboarding.guidance.retryHint", { defaultValue: "Check the connection above, then press the button again to retry." })}
+          </p>
+        </div>
       ) : null}
       {state === "done" ? (
         <p className="mt-2 flex items-center gap-1 text-xs text-muted-foreground" data-testid="guidance-result">

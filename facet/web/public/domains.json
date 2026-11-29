@@ -194,7 +194,50 @@
         "quickstart": "列出数据本体域，并展示「证券业线监控快照」实体的主键与显示列。",
         "quickstart_en": "List the data-ontology domains and show the keys and display columns of the securities-line monitoring snapshot entity."
       },
-      "demo": null,
+      "demo": {
+        "kind": "web",
+        "prompt": "列出数据本体域，并展示「证券业线监控快照」实体的主键与显示列。",
+        "prompt_en": "List the data-ontology domains and show the keys and display columns of the securities-line monitoring snapshot entity.",
+        "channels": [
+          "product"
+        ],
+        "agent": {
+          "name": "本体域助手",
+          "name_en": "Ontology assistant",
+          "blurb": "读领域、实体与关系声明，展示主键与显示列。",
+          "blurb_en": "Reads domain, entity and relation declarations, with keys and display columns."
+        },
+        "steps": [
+          {
+            "zh": "登录 law-bench（页面会跳转统一登录）。",
+            "en": "Sign in to law-bench (it redirects to the unified login)."
+          },
+          {
+            "zh": "在控制台按域查看；下面的样例就是你会看到的字段。",
+            "en": "Browse by domain in the console; the sample below shows the fields you will see."
+          },
+          {
+            "zh": "需要批量数据时经 MCP 调 domain_list / domain_units。",
+            "en": "For batch reads, call domain_list / domain_units over MCP."
+          }
+        ],
+        "expected": {
+          "zh": "[{\"external_key\":\"securities_industry_monitor\",\"kind\":\"entity\",\"tier\":\"silver\",\"preview\":\"数据集 securities_industry_monitor，49 行 12 列；主键 (code, metric, period)；显示列 code, name, metric, period\"},{\"external_key\":\"securities_company_financials\",\"kind\":\"entity\",\"tier\":\"silver\",\"preview\":\"90 行 12 列；主键 (code,item,period)；显示列 name,label\"}]",
+          "en": "[{\"external_key\":\"securities_industry_monitor\",\"kind\":\"entity\",\"tier\":\"silver\",\"preview\":\"Dataset securities_industry_monitor, 49 rows x 12 cols; key (code, metric, period); display columns code, name, metric, period\"},{\"external_key\":\"securities_company_financials\",\"kind\":\"entity\",\"tier\":\"silver\",\"preview\":\"90 rows x 12 cols; key (code,item,period); display columns name,label\"}]",
+          "source": "law-bench MCP · domain_units(data-ontology)",
+          "as_of": "2026-11-29"
+        },
+        "cold_start": {
+          "typical_sec": 60,
+          "message_zh": "登录后即可查看；样例已带来源与日期。",
+          "message_en": "Sign in to use it; the sample below carries its source and date."
+        },
+        "entry": {
+          "kind": "product",
+          "label": "打开数据本体控制台",
+          "url": "https://lawbench.finddatatech.cloud/"
+        }
+      },
       "evidence": {
         "present": true,
         "checked_at": "2026-11-28T13:15:27+00:00",
@@ -357,7 +400,50 @@
         "quickstart": "列出 law-bench 的评测批次，并按领域分组说明每批覆盖什么。",
         "quickstart_en": "List law-bench evaluation batches and explain what each covers, grouped by domain."
       },
-      "demo": null,
+      "demo": {
+        "kind": "web",
+        "prompt": "列出最近的评测批次，并按领域分组说明每批覆盖什么。",
+        "prompt_en": "List the recent evaluation batches and explain what each covers, grouped by domain.",
+        "channels": [
+          "product"
+        ],
+        "agent": {
+          "name": "评测助手",
+          "name_en": "Benchmark assistant",
+          "blurb": "读评测批次与领域单元，按域看覆盖。",
+          "blurb_en": "Reads evaluation batches and domain units, grouped by domain."
+        },
+        "steps": [
+          {
+            "zh": "登录 law-bench（页面会跳转统一登录）。",
+            "en": "Sign in to law-bench (it redirects to the unified login)."
+          },
+          {
+            "zh": "在控制台按域查看；下面的样例就是你会看到的字段。",
+            "en": "Browse by domain in the console; the sample below shows the fields you will see."
+          },
+          {
+            "zh": "需要批量数据时经 MCP 调 domain_list / domain_units。",
+            "en": "For batch reads, call domain_list / domain_units over MCP."
+          }
+        ],
+        "expected": {
+          "zh": "[{\"id\":6,\"contract_type\":\"sale\",\"rubric_name\":\"contract_sale_v2\",\"score\":0.0,\"max_score\":1.0,\"n_passed\":0,\"n_criteria\":0,\"iteration\":1,\"created_at\":\"2026-11-11T04:57:25Z\"},{\"id\":5,\"contract_type\":\"sale\",\"rubric_name\":\"contract_sale_v2\",\"score\":1.0,\"max_score\":1.0,\"n_passed\":2,\"n_criteria\":2,\"iteration\":1,\"created_at\":\"2026-11-11T04:57:14Z\"}]",
+          "en": "[{\"id\":6,\"contract_type\":\"sale\",\"rubric_name\":\"contract_sale_v2\",\"score\":0.0,\"max_score\":1.0,\"n_passed\":0,\"n_criteria\":0,\"iteration\":1,\"created_at\":\"2026-11-11T04:57:25Z\"},{\"id\":5,\"contract_type\":\"sale\",\"rubric_name\":\"contract_sale_v2\",\"score\":1.0,\"max_score\":1.0,\"n_passed\":2,\"n_criteria\":2,\"iteration\":1,\"created_at\":\"2026-11-11T04:57:14Z\"}]",
+          "source": "law-bench MCP · pipeline_list",
+          "as_of": "2026-11-29"
+        },
+        "cold_start": {
+          "typical_sec": 60,
+          "message_zh": "登录后即可查看；样例已带来源与日期。",
+          "message_en": "Sign in to use it; the sample below carries its source and date."
+        },
+        "entry": {
+          "kind": "product",
+          "label": "打开 law-bench",
+          "url": "https://lawbench.finddatatech.cloud/"
+        }
+      },
       "evidence": {
         "present": true,
         "checked_at": "2026-11-28T13:15:59+00:00",
@@ -420,10 +506,11 @@
         "sample": {
           "kind": "report",
           "title": "个股深度投研报告（节选）",
-          "source": "柏讯投研 e2e 报告 · 2026-10-17",
-          "as_of": "2026-10-17",
-          "body": "通道 A（柏讯服务端 · 财务与披露）已连接：get_financials 返回 2018–2025 完整三表科目；get_indicator（computed）取得计算型比率。通道 Q（fd-quant）全部调用成功，报告中的估值、增速与敏感性数字均由算子返回，正文未自算。",
-          "body_en": "Channel A (Wire server: financials and filings) connected: get_financials returned complete 2018–2025 statements; get_indicator (computed) returned computed ratios. Channel Q (fd-quant) succeeded for every call; all valuation, growth and sensitivity figures came from quant operators, none were computed in the report body."
+          "source": "fd-quant 决策账本 + 柏讯通道实测 · 2026-11-29",
+          "as_of": "2026-11-29",
+          "body": "投研结论已进入决策账本并可归因：14 条决策中 2 条已结算（600519.SS 超额 −3.6%、000858.SZ 超额 −2.7%，基准 000300.SS 显式），链探针 state=ok、0 条未归因；其余 12 条因通道 B 暂无对应价格序列如实标 pending。取数走通道 A（财务/披露）与通道 B（价格），估值与统计数字由通道 Q（fd-quant 50 工具）产出，正文不自算。",
+          "body_en": "Research conclusions now enter an attributable decision ledger: of 14 decisions, 2 are settled (600519.SS −3.6%, 000858.SZ −2.7% excess, explicit 000300.SS benchmark); the chain probe is state=ok with 0 unattributable. The other 12 are marked pending because channel B has no matching price series yet. Data comes from channel A (financials/filings) and channel B (prices); valuation and statistics are produced by channel Q (fd-quant's 50 tools), never computed in the report body.",
+          "title_en": "Equity research report (excerpt)"
         },
         "entry": {
           "kind": "workspace",
@@ -445,10 +532,10 @@
           "workspace"
         ],
         "expected": {
-          "zh": "通道 A（柏讯服务端 · 财务与披露）已连接：get_financials 返回 2018–2025 完整三表科目；get_indicator（computed）取得计算型比率。通道 Q（fd-quant）全部调用成功，报告中的估值、增速与敏感性数字均由算子返回，正文未自算。",
-          "en": "Channel A (Wire server: financials and filings) connected: get_financials returned complete 2018–2025 statements; get_indicator (computed) returned computed ratios. Channel Q (fd-quant) succeeded for every call; all valuation, growth and sensitivity figures came from quant operators, none were computed in the report body.",
-          "source": "柏讯投研 e2e 报告 · 2026-10-17",
-          "as_of": "2026-10-17"
+          "zh": "经网关 M2M 授权后，fd-daas-mcp 的 alerts_list_series 返回在册投研数据系列清单及各自告警状态；这条无人值守调用已由探针在 2026-11-29 实测通过。若顺带看个股投研，账本会给出可归因的决策与结算记录（基准、持有期、超额）；当前 2 条已结算均为未命中（miss），尚无可展示的命中比例。",
+          "en": "After gateway M2M authorization, fd-daas-mcp's alerts_list_series returns the registered data series and each series' alert state; this unattended call passed a probe on 2026-11-29. If you also look at single-stock research, the ledger yields attributable decisions and settlements (benchmark, horizon, excess); both settled records so far are misses, so no success ratio is shown yet.",
+          "source": "fd-quant 决策账本 + 网关 M2M 探针实测 · 2026-11-29",
+          "as_of": "2026-11-29"
         },
         "steps": [
           {
@@ -536,7 +623,8 @@
           "source": "paper.finddatatech.cloud · 演示账户 pt-trial",
           "as_of": "2026-10-26",
           "body": "{\"symbol\":\"007355\",\"side\":\"BUY\",\"order_type\":\"MARKET\",\"status\":\"FILLED\",\"filled_quantity\":\"7894\",\"avg_fill_price\":\"3.81000000\",\"fill_ts\":\"2026-10-26T07:04:06Z\",\"position_after\":{\"symbol\":\"007355\",\"quantity\":\"7904\",\"avg_price\":\"3.81020243\"}}",
-          "body_en": "{\"symbol\":\"007355\",\"side\":\"BUY\",\"order_type\":\"MARKET\",\"status\":\"FILLED\",\"filled_quantity\":\"7894\",\"avg_fill_price\":\"3.81000000\",\"fill_ts\":\"2026-10-26T07:04:06Z\",\"position_after\":{\"symbol\":\"007355\",\"quantity\":\"7904\",\"avg_price\":\"3.81020243\"}}"
+          "body_en": "{\"symbol\":\"007355\",\"side\":\"BUY\",\"order_type\":\"MARKET\",\"status\":\"FILLED\",\"filled_quantity\":\"7894\",\"avg_fill_price\":\"3.81000000\",\"fill_ts\":\"2026-10-26T07:04:06Z\",\"position_after\":{\"symbol\":\"007355\",\"quantity\":\"7904\",\"avg_price\":\"3.81020243\"}}",
+          "title_en": "Real fill (demo account)"
         },
         "screens": [
           {
@@ -871,7 +959,8 @@
           "source": "facet.finddatatech.cloud /api/packs · 2026-11-29",
           "as_of": "2026-11-29",
           "body": "{\"total\":143,\"packs\":[{\"name\":\"柏讯 · 投研交易舱\",\"category\":\"fleet\"},{\"name\":\"柏讯 · 策略工坊\",\"category\":\"wire\"},{\"name\":\"柏讯 · 模拟交易套件\",\"category\":\"wire\"}]}",
-          "body_en": "{\"total\":143,\"packs\":[{\"name\":\"Wire · Research Trading Cockpit\",\"category\":\"fleet\"},{\"name\":\"Wire · Strategy Workshop\",\"category\":\"wire\"},{\"name\":\"Wire · Paper Trading Suite\",\"category\":\"wire\"}]}"
+          "body_en": "{\"total\":143,\"packs\":[{\"name\":\"Wire · Research Trading Cockpit\",\"category\":\"fleet\"},{\"name\":\"Wire · Strategy Workshop\",\"category\":\"wire\"},{\"name\":\"Wire · Paper Trading Suite\",\"category\":\"wire\"}]}",
+          "title_en": "Public market catalog (first 3 of 143)"
         },
         "screens": [
           {
@@ -1382,7 +1471,8 @@
           "source": "platform.finddatatech.cloud /shop/acme/products · 2026-11-29",
           "as_of": "2026-11-29",
           "body": "{\"ok\":true,\"rows_returned\":3,\"data\":[{\"productId\":\"SKU-DEMO-001\",\"title\":\"矿泉水 550ml\",\"category\":\"饮品\",\"unit_price\":\"128\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-002\",\"title\":\"苏打水 380ml\",\"category\":\"饮品\",\"unit_price\":\"66\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-003\",\"title\":\"纸杯 200 只\",\"category\":\"耗材\",\"unit_price\":\"299\",\"currency\":\"CNY\"}],\"day\":\"2026-11-29\",\"channel\":\"retail-online\"}",
-          "body_en": "{\"ok\":true,\"rows_returned\":3,\"data\":[{\"productId\":\"SKU-DEMO-001\",\"title\":\"Mineral water 550ml\",\"category\":\"Drinks\",\"unit_price\":\"128\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-002\",\"title\":\"Soda water 380ml\",\"category\":\"Drinks\",\"unit_price\":\"66\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-003\",\"title\":\"Paper cups (200)\",\"category\":\"Supplies\",\"unit_price\":\"299\",\"currency\":\"CNY\"}],\"day\":\"2026-11-29\",\"channel\":\"retail-online\"}"
+          "body_en": "{\"ok\":true,\"rows_returned\":3,\"data\":[{\"productId\":\"SKU-DEMO-001\",\"title\":\"Mineral water 550ml\",\"category\":\"Drinks\",\"unit_price\":\"128\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-002\",\"title\":\"Soda water 380ml\",\"category\":\"Drinks\",\"unit_price\":\"66\",\"currency\":\"CNY\"},{\"productId\":\"SKU-DEMO-003\",\"title\":\"Paper cups (200)\",\"category\":\"Supplies\",\"unit_price\":\"299\",\"currency\":\"CNY\"}],\"day\":\"2026-11-29\",\"channel\":\"retail-online\"}",
+          "title_en": "acme storefront catalog (live)"
         },
         "entry": {
           "kind": "web",
