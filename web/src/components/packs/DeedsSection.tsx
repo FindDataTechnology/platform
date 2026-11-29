@@ -72,22 +72,38 @@ export function DeedsSection({ deeds, anchor, testId = "pack-deeds" }: {
   anchor?: string;
   testId?: string;
 }) {
+/** The deeds list alone (rows or an honest empty line), without the section
+ *  heading. Reused by the spec sheet's team dual view so both surfaces render
+ *  the same content from the same projection. */
+export function DeedsList({ deeds, testId = "deeds-list" }: { deeds: PackDeeds | null; testId?: string }) {
   const { t } = useTranslation();
   const rows = deeds?.deeds ?? [];
+  if (rows.length === 0) {
+    return (
+      <p className="text-sm text-muted-foreground" data-testid={`${testId}-empty`}>
+        {deeds?.mode === "template" ? t("packDeeds.templateNote") : t("packDeeds.empty")}
+      </p>
+    );
+  }
+  return (
+    <ul className="space-y-1.5">
+      {rows.map((deed) => (
+        <DeedRow key={`${deed.kind}-${deed.postId ?? deed.at ?? "na"}`} deed={deed} />
+      ))}
+    </ul>
+  );
+}
+
+export function DeedsSection({ deeds, anchor, testId = "pack-deeds" }: {
+  deeds: PackDeeds | null;
+  anchor?: string;
+  testId?: string;
+}) {
+  const { t } = useTranslation();
   return (
     <section data-section={anchor} data-testid={testId} className="mt-8">
       <h2 className="mb-2 text-lg font-semibold">{t("packDeeds.title")}</h2>
-      {rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground" data-testid={`${testId}-empty`}>
-          {deeds?.mode === "template" ? t("packDeeds.templateNote") : t("packDeeds.empty")}
-        </p>
-      ) : (
-        <ul className="space-y-1.5">
-          {rows.map((deed) => (
-            <DeedRow key={`${deed.kind}-${deed.postId ?? deed.at ?? "na"}`} deed={deed} />
-          ))}
-        </ul>
-      )}
+      <DeedsList deeds={deeds} testId={`${testId}-list`} />
     </section>
   );
 }

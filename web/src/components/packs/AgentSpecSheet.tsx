@@ -27,7 +27,7 @@ import { ConnectorTable } from "@/components/packs/ConnectorTable";
 import { AcceptanceSection, MonitoringSection } from "@/components/packs/ContractSections";
 import { cn } from "@/lib/utils";
 import type { PackManifest, PackDeeds, SpecPillars, SpecTeam } from "@/lib/packs-api";
-import { DeedsSection } from "./DeedsSection";
+import { DeedsSection, DeedsList } from "./DeedsSection";
 // 重新导出：PackPillarsEditor 一直从这里取这两个类型（它们原本就定义在本文件里）。
 export type { SpecPillars, SpecTeam };
 
@@ -289,7 +289,7 @@ function PillarDashboardSection({
  * 节奏列必须带「未在本宿主注册」的含义：这一段的读者会以为装完就按那个 cron 跑，
  * 而市场详情页不是执行面。
  */
-function RosterSection({ team, testId }: { team: SpecTeam; testId: string }) {
+function RosterSection({ team, testId, deeds }: { team: SpecTeam; testId: string; deeds?: PackDeeds | null }) {
   const { t } = useTranslation();
 
   if (team.state === "undeclared") {
@@ -327,56 +327,69 @@ function RosterSection({ team, testId }: { team: SpecTeam; testId: string }) {
   return (
     <section data-testid={testId}>
       <h2 className="mb-2 font-medium">{t("packs.specSheet.roster")}</h2>
-      {notInstantiated && (
-        <p className="mb-2 text-xs text-muted-foreground" data-testid={`${testId}-not-instantiated`}>
-          {t("packs.specSheet.rosterNotInstantiated", { n: roster.length })}
-        </p>
-      )}
-      <ul className="space-y-2" data-testid={`${testId}-list`}>
-        {roster.map((r) => {
-          // 槽位标签是作者写的中文名；键只是机器标识。同一对象里两者都有时取标签。
-          const slots = r.kpiSlots
-            .map((s) => (s.label ?? "").trim() || (s.key ?? "").trim())
-            .filter(Boolean);
-          return (
-            <li
-              key={r.ref}
-              className="rounded-md border border-border/60 bg-background/60 px-3 py-1.5"
-              data-testid={`${testId}-post-${r.ref}`}
-            >
-              <div className="flex flex-wrap items-baseline gap-2">
-                <span className="text-sm">{r.title}</span>
-                {r.parentRef && (
-                  <span className="text-xs text-muted-foreground">
-                    {t("packs.specSheet.rosterReportsTo", { ref: r.parentRef })}
-                  </span>
-                )}
-                <span className="text-xs text-muted-foreground">
-                  {r.cadence.declared
-                    ? t("packs.specSheet.rosterCadence", { cron: r.cadence.cron })
-                    : t("packs.specSheet.rosterOnDemand")}
-                </span>
-              </div>
-              {slots.length > 0 && (
-                <div className="mt-1 flex flex-wrap gap-1.5" data-testid={`${testId}-post-${r.ref}-slots`}>
-                  {slots.map((s) => (
-                    <span key={s} className="rounded bg-muted px-1.5 py-0.5 text-xs">
-                      {s}
+      {/* 双栏（surface-abilities-and-deeds）：左=模板能力（岗位与 KPI 槽位），
+          右=运行实绩（同一 pack 的 deeds 投影）。只在这是真团队且调用方给了
+          deeds 时出现——非团队不给右栏，保持老形状。窄屏堆叠。 */}
+      <div className={deeds !== undefined ? "grid gap-4 md:grid-cols-2" : undefined}>
+        <div>
+          {notInstantiated && (
+            <p className="mb-2 text-xs text-muted-foreground" data-testid={`${testId}-not-instantiated`}>
+              {t("packs.specSheet.rosterNotInstantiated", { n: roster.length })}
+            </p>
+          )}
+          <ul className="space-y-2" data-testid={`${testId}-list`}>
+            {roster.map((r) => {
+              // 槽位标签是作者写的中文名；键只是机器标识。同一对象里两者都有时取标签。
+              const slots = r.kpiSlots
+                .map((s) => (s.label ?? "").trim() || (s.key ?? "").trim())
+                .filter(Boolean);
+              return (
+                <li
+                  key={r.ref}
+                  className="rounded-md border border-border/60 bg-background/60 px-3 py-1.5"
+                  data-testid={`${testId}-post-${r.ref}`}
+                >
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <span className="text-sm">{r.title}</span>
+                    {r.parentRef && (
+                      <span className="text-xs text-muted-foreground">
+                        {t("packs.specSheet.rosterReportsTo", { ref: r.parentRef })}
+                      </span>
+                    )}
+                    <span className="text-xs text-muted-foreground">
+                      {r.cadence.declared
+                        ? t("packs.specSheet.rosterCadence", { cron: r.cadence.cron })
+                        : t("packs.specSheet.rosterOnDemand")}
                     </span>
-                  ))}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {edges.length > 0 && (
-        <p className="mt-2 text-xs text-muted-foreground" data-testid={`${testId}-edges`}>
-          {handoffs.length > 0
-            ? t("packs.specSheet.rosterEdgesList", { list: handoffs.join(" · ") })
-            : t("packs.specSheet.rosterEdgesEmpty")}
-        </p>
-      )}
+                  </div>
+                  {slots.length > 0 && (
+                    <div className="mt-1 flex flex-wrap gap-1.5" data-testid={`${testId}-post-${r.ref}-slots`}>
+                      {slots.map((s) => (
+                        <span key={s} className="rounded bg-muted px-1.5 py-0.5 text-xs">
+                          {s}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {edges.length > 0 && (
+            <p className="mt-2 text-xs text-muted-foreground" data-testid={`${testId}-edges`}>
+              {handoffs.length > 0
+                ? t("packs.specSheet.rosterEdgesList", { list: handoffs.join(" · ") })
+                : t("packs.specSheet.rosterEdgesEmpty")}
+            </p>
+          )}
+        </div>
+        {deeds !== undefined && (
+          <div data-testid={`${testId}-deeds`}>
+            <h3 className="mb-2 text-xs font-medium text-muted-foreground">{t("packDeeds.title")}</h3>
+            <DeedsList deeds={deeds ?? null} testId={`${testId}-deeds-list`} />
+          </div>
+        )}
+      </div>
     </section>
   );
 }
@@ -531,6 +544,10 @@ export function AgentSpecSheet({
   const roleRows: SpecAgentRole[] = roles ?? (persona ? [{ id: "persona", name: "", persona }] : []);
   const skillRows = skills ?? [];
   const mcpRows = mcp ?? [];
+  // A real team carries a roster; an undeclared/invalid team is not one. Team
+  // packs get the dual view inside the roster (abilities | runtime deeds), so
+  // the standalone deeds block is for non-team packs only — one deeds render.
+  const isTeam = Boolean(team && team.state !== "undeclared" && team.state !== "invalid" && (team.roster?.length ?? 0) > 0);
 
   // Compact mode (conversation picker): one line — badge (when supplied) +
   // bucket chips. Undefined counts stay hidden (unknown ≠ zero); zero renders
@@ -614,7 +631,7 @@ export function AgentSpecSheet({
 
       {/* 实绩块（surface-abilities-and-deeds）：由服务端投影驱动，位于三个桶之前，
           让「做过什么」先于「声明了什么」。缺省不渲染，保持老面形状不变。 */}
-      {deeds ? <DeedsSection deeds={deeds} testId={`${testIdPrefix}-deeds`} /> : null}
+      {deeds && !isTeam ? <DeedsSection deeds={deeds} testId={`${testIdPrefix}-deeds`} /> : null}
 
       {/* ── Bucket 1 · 角色 ── */}
       <BucketSection
@@ -789,7 +806,7 @@ export function AgentSpecSheet({
 
       {/* 团队编制（openspec: team-derivation）。渲染服务端 `deriveTeam()` 的结果，
           不在这一层重新派生——「编制只在一处派生」是本模块存在的理由。 */}
-      {team && <RosterSection team={team} testId={`${testIdPrefix}-roster`} />}
+      {team && <RosterSection team={team} testId={`${testIdPrefix}-roster`} deeds={isTeam ? deeds : undefined} />}
 
       {/* 验收断言（overhaul-pack-detail-presentation D5）。整段只在声明时出现：
           一个不声明验收的纯技能包不该长出一段「暂无验收」。 */}
