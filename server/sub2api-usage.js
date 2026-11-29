@@ -45,15 +45,31 @@ export function usageEndpoint(llmBase) {
   return `${url.origin}/api/v1/usage`;
 }
 
+// ── settlement lag ───────────────────────────────────────────────────────────
+//
+// A usage row is written when the provider REQUEST completes, which is after
+// the turn's last history entry — the card's window ends too early to contain
+// it. `SETTLE_GRACE_MS` extends each window's end so those rows can still be
+// attributed, without extending it so far that a later card's rows leak in.
+// Overlap between two cards is still refused (ambiguous), so the grace can
+// never turn into a double count.
+const SETTLE_GRACE_MS = Number(process.env.USAGE_SETTLE_GRACE_MS) > 0
+  ? Number(process.env.USAGE_SETTLE_GRACE_MS)
+  : 5 * 60_000;
+
 export function cardWindow(card) {
   const times = (card.history ?? [])
     .map((entry) => Date.parse(entry?.time ?? ""))
     .filter((t) => Number.isFinite(t));
-  if (times.length) return { start: Math.min(...times), end: Math.max(...times) };
-  const start = Date.parse(card.flow?.stakedAt ?? "");
-  const end = Date.parse(card.flow?.verdict?.at ?? "");
-  if (Number.isFinite(start) && Number.isFinite(end) && end >= start) return { start, end };
-  return null;
+  let window = null;
+  if (times.length) window = { start: Math.min(...times), end: Math.max(...times) };
+  else {
+    const start = Date.parse(card.flow?.stakedAt ?? "");
+    const end = Date.parse(card.flow?.verdict?.at ?? "");
+    if (Number.isFinite(start) && Number.isFinite(end) && end >= start) window = { start, end };
+  }
+  if (!window) return null;
+  return { start: window.start, end: window.end + SETTLE_GRACE_MS };
 }
 
 export function attributeUsage(rows, cards) {
@@ -101,10 +117,16 @@ function usageRequest(env) {
 
 export async function readUsageWindow({ start, end, env = process.env, fetchImpl = fetch, maxPages = 10 } = {}) {
   const request = usageRequest(env);
-  const startDate = new Date(start).toISOString().slice(0, 10);
-  const endDate = new Date(end + DAY_MS).toISOString().slice(0, 10);
+  // The server's day filter uses the deployment's own timezone (rows come back
+  // with a +08:00 offset), so a UTC day boundary silently drops a whole day.
+  // Send a padded range and filter on the exact instants below instead.
+  const pad = 2 * DAY_MS;
+  const startDate = new Date(start - pad).toISOString().slice(0, 10);
+  const endDate = new Date(end + pad).toISOString().slice(0, 10);
 
   const rows = [];
+  // Newest first: the rows we want are the recent ones, and an ascending crawl
+  // that stops at maxPages would return the OLDEST page and never reach them.
   for (let page = 1; page <= maxPages; page += 1) {
     const params = new URLSearchParams({
       start_date: startDate,
@@ -112,7 +134,7 @@ export async function readUsageWindow({ start, end, env = process.env, fetchImpl
       page: String(page),
       page_size: "100",
       sort_by: "created_at",
-      sort_order: "asc",
+      sort_order: "desc",
     });
     const response = await fetchImpl(`${request.url}?${params}`, {
       headers: { ...request.headers, accept: "application/json" },
@@ -122,8 +144,15 @@ export async function readUsageWindow({ start, end, env = process.env, fetchImpl
     const doc = await response.json().catch(() => ({}));
     const data = doc?.data ?? doc;
     const items = Array.isArray(data?.items) ? data.items : [];
+    // Stop as soon as this page has walked past the window's start — anything
+    // older cannot fall inside it.
+    let passedStart = false;
+    for (const item of items) {
+      const at = Date.parse(item?.created_at ?? "");
+      if (Number.isFinite(at) && at < start) passedStart = true;
+    }
     rows.push(...items);
-    if (items.length < 100 || page >= Number(data?.pages ?? 1)) break;
+    if (items.length < 100 || passedStart || page >= Number(data?.pages ?? 1)) break;
   }
   return rows.filter((row) => {
     const at = Date.parse(row?.created_at ?? "");
