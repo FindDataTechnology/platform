@@ -223,6 +223,14 @@ export class ChildManager {
     // until the pack's composition identity changes (reconcile clears on drain),
     // so one old runtime never loops a pack through pod spawn failures.
     this.podCapRefused = new Set();
+    // Residency metering (add-residency-resource-billing): every minute,
+    // attribute each resident child's RSS to its member agents. The bill reads
+    // hourly aggregates; this emitter is the replaceable collection half — at
+    // large scale it moves to host/cgroup attribution and this loop goes away.
+    if (this.config.residencyMetering !== false) {
+      this.residencyTimer = setInterval(() => { try { this.#emitResidencySample(); } catch { /* never breaks serving */ } }, 60_000);
+      this.residencyTimer.unref?.();
+    }
   }
 
   // Delegation-originated (depth ≥ 1) concurrency bound per agent
@@ -1512,6 +1520,36 @@ export class ChildManager {
       );
     } catch (e) {
       this.log.warn(`[agent-runner] meter write failed: ${e.message}`);
+    }
+  }
+
+  // Residency metering (add-residency-resource-billing): one sample per resident
+  // child per minute, attributed to its member agents. A shared pod's footprint
+  // is split equally and marked `shared` — transparent approximation, never a
+  // silent one. Unknown RSS is skipped (absent), never booked as zero.
+  #emitResidencySample() {
+    if (!this.events) return;
+    const windowMs = 60_000;
+    const byChild = new Map();
+    for (const [agentKey, route] of this.groups) {
+      const entry = this.entries.get(agentKey);
+      if (!entry) continue;
+      const arr = byChild.get(route.childKey) ?? [];
+      arr.push(entry);
+      byChild.set(route.childKey, arr);
+    }
+    for (const [childKey, members] of byChild) {
+      const child = this.children.get(childKey);
+      if (!child) continue;
+      const rss = sampleRssBytes(child.pid);
+      if (rss == null) continue;
+      const memMbMs = ((rss / 1_048_576) * windowMs) / members.length;
+      for (const entry of members) {
+        this.#fleetEmit("resident_sample", entry, {
+          mem_mb_ms: memMbMs, window_ms: windowMs,
+          ...(members.length > 1 ? { shared: true, members: members.length } : {}),
+        });
+      }
     }
   }
 
