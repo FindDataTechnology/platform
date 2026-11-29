@@ -502,16 +502,7 @@
       },
       "demo": {
         "kind": "tool",
-        "prompt": "列出最近的投研数据系列，并指出其中一个当前带告警的系列。",
-        "sample": {
-          "kind": "report",
-          "title": "个股深度投研报告（节选）",
-          "source": "fd-quant 决策账本 + 柏讯通道实测 · 2026-11-29",
-          "as_of": "2026-11-29",
-          "body": "投研结论已进入决策账本并可归因：14 条决策中 2 条已结算（600519.SS 超额 −3.6%、000858.SZ 超额 −2.7%，基准 000300.SS 显式），链探针 state=ok、0 条未归因；其余 12 条因通道 B 暂无对应价格序列如实标 pending。取数走通道 A（财务/披露）与通道 B（价格），估值与统计数字由通道 Q（fd-quant 50 工具）产出，正文不自算。",
-          "body_en": "Research conclusions now enter an attributable decision ledger: of 14 decisions, 2 are settled (600519.SS −3.6%, 000858.SZ −2.7% excess, explicit 000300.SS benchmark); the chain probe is state=ok with 0 unattributable. The other 12 are marked pending because channel B has no matching price series yet. Data comes from channel A (financials/filings) and channel B (prices); valuation and statistics are produced by channel Q (fd-quant's 50 tools), never computed in the report body.",
-          "title_en": "Equity research report (excerpt)"
-        },
+        "prompt": "列出最近的投研数据系列，取其中三个说明指标、行数与最新日期。",
         "entry": {
           "kind": "workspace",
           "label": "登录进演示工作区",
@@ -527,15 +518,15 @@
           "blurb": "取真实数据系列、订阅告警、拉看板数据。",
           "blurb_en": "Pulls live data series, subscribes to alerts, and reads dashboards."
         },
-        "prompt_en": "List the recent investment-research data series and point out one that currently has an alert.",
+        "prompt_en": "List the recent investment-research data series and pick three to show indicator, row count and latest date.",
         "channels": [
           "workspace"
         ],
         "expected": {
-          "zh": "经网关 M2M 授权后，fd-daas-mcp 的 alerts_list_series 返回在册投研数据系列清单及各自告警状态；这条无人值守调用已由探针在 2026-11-29 实测通过。若顺带看个股投研，账本会给出可归因的决策与结算记录（基准、持有期、超额）；当前 2 条已结算均为未命中（miss），尚无可展示的命中比例。",
-          "en": "After gateway M2M authorization, fd-daas-mcp's alerts_list_series returns the registered data series and each series' alert state; this unattended call passed a probe on 2026-11-29. If you also look at single-stock research, the ledger yields attributable decisions and settlements (benchmark, horizon, excess); both settled records so far are misses, so no success ratio is shown yet.",
-          "source": "fd-quant 决策账本 + 网关 M2M 探针实测 · 2026-11-29",
-          "as_of": "2026-11-29"
+          "zh": "[{\"indicator\":\"000001_close\",\"source\":\"astock\",\"rows\":8476,\"latest\":\"2026-11-18\"},{\"indicator\":\"000001_ma10\",\"source\":\"astock\",\"rows\":8459,\"latest\":\"2026-11-06\"},{\"indicator\":\"000300_close\",\"source\":\"astock\",\"rows\":5304,\"latest\":\"2026-11-06\"}]",
+          "en": "[{\"indicator\":\"000001_close\",\"source\":\"astock\",\"rows\":8476,\"latest\":\"2026-11-18\"},{\"indicator\":\"000001_ma10\",\"source\":\"astock\",\"rows\":8459,\"latest\":\"2026-11-06\"},{\"indicator\":\"000300_close\",\"source\":\"astock\",\"rows\":5304,\"latest\":\"2026-11-06\"}]",
+          "source": "fd-daas-mcp · alerts_list_series",
+          "as_of": "2026-11-30"
         },
         "steps": [
           {
@@ -901,6 +892,112 @@
         "checked_at": "2026-11-28T13:14:19+00:00",
         "public_ok": true,
         "click_ok": true,
+        "reset_ok": null,
+        "fresh": false
+      },
+      "backing": {
+        "kind": "none",
+        "packs": [],
+        "recipe": null
+      }
+    },
+    {
+      "id": "education",
+      "label": "教育（启材 · 许可素材目录与课程组装）",
+      "label_en": "Education (Qicai · licensed material catalog and course assembly)",
+      "tagline": "判过许可的教育素材目录：人和智能体查得到、可订阅、可回访来源",
+      "tagline_en": "A licensed education-material catalog: searchable by people and agents, subscribable, every item traceable",
+      "line": "wire",
+      "lineLabel": "柏讯 Wire",
+      "lineLabel_en": "Wire",
+      "entry": {
+        "kind": "web",
+        "name": "启材 · 教育素材目录",
+        "name_en": "Qicai · education material catalog",
+        "url": "https://qicai.finddatatech.cloud/"
+      },
+      "access": "none",
+      "intro": "教育不缺内容，缺可信来源：每条素材带许可层、可回访来源与采集时间。人可在网页检索与订阅；智能体经匿名只读 MCP 取同一份记录。商业平台只存元数据与外链，不取正文。",
+      "intro_en": "Education does not lack content; it lacks trustworthy sources. Every item carries a license tier, a re-checkable source and an ingestion time. People search and subscribe on the web; agents get the same records through the anonymous read-only MCP. Commercial platforms are catalogued as metadata plus external link only — no body text is taken.",
+      "state": "absent",
+      "externalLinkAllowed": false,
+      "dossier": {
+        "problem": "教育不缺内容，缺的是可信来源：素材的许可层、来源与采集时间散落各处，人和智能体都难以判断能不能用。",
+        "problem_en": "Education does not lack content; it lacks trustworthy sourcing. License tier, provenance and ingestion time are scattered, so neither people nor agents can tell what is safe to use.",
+        "outcomes": [
+          {
+            "zh": "每条素材带许可层、可回访来源与采集时间",
+            "en": "Every item carries a license tier, a re-checkable source and an ingestion time"
+          },
+          {
+            "zh": "人可在网页检索与订阅，智能体经匿名只读 MCP 取同一份记录",
+            "en": "People search and subscribe on the web; agents read the same records via the anonymous read-only MCP"
+          },
+          {
+            "zh": "商业平台只存元数据与外链，不取正文",
+            "en": "Commercial platforms are catalogued as metadata plus external link, with no body text taken"
+          }
+        ],
+        "quickstart": "在启材检索「初中物理」的许可素材，给出来源与许可层。",
+        "quickstart_en": "Search Qicai for licensed junior-high physics materials and show the source and license tier."
+      },
+      "demo": {
+        "kind": "web",
+        "prompt": "在启材检索「初中物理」的许可素材，给出来源与许可层。",
+        "prompt_en": "Search Qicai for licensed junior-high physics materials and show the source and license tier.",
+        "channels": [
+          "product"
+        ],
+        "agent": {
+          "name": "启材目录助手",
+          "name_en": "Qicai catalog assistant",
+          "blurb": "按许可层检索素材，回访来源并订阅。",
+          "blurb_en": "Searches materials by license tier, re-checks provenance and subscribes."
+        },
+        "steps": [
+          {
+            "zh": "打开启材，直接检索（匿名可读）。",
+            "en": "Open Qicai and search; anonymous reading works."
+          },
+          {
+            "zh": "输入上面的检索词，查看每条素材的许可层与来源。",
+            "en": "Run the query above and inspect each item's license tier and source."
+          },
+          {
+            "zh": "需要订阅时登录后建立订阅；智能体走匿名只读 MCP。",
+            "en": "Sign in to subscribe; agents use the anonymous read-only MCP."
+          }
+        ],
+        "expected": {
+          "zh": "你会看到带许可层、来源与采集时间的素材列表。",
+          "en": "You should see a result list with license tier, source and ingestion time for each item.",
+          "source": "qicai.finddatatech.cloud 首页截图",
+          "as_of": "2026-11-30"
+        },
+        "cold_start": {
+          "typical_sec": 0,
+          "message_zh": "网页直接可读，无需等待。",
+          "message_en": "The web catalog is readable immediately; no warm-up."
+        },
+        "screens": [
+          {
+            "src": "/domain-demo/education/page.png",
+            "alt": "启材 · 判过许可的教育素材目录",
+            "alt_en": "Qicai — licensed education material catalog",
+            "captured_at": "2026-11-30"
+          }
+        ],
+        "entry": {
+          "kind": "product",
+          "label": "打开启材",
+          "url": "https://qicai.finddatatech.cloud/"
+        }
+      },
+      "evidence": {
+        "present": false,
+        "checked_at": null,
+        "public_ok": null,
+        "click_ok": null,
         "reset_ok": null,
         "fresh": false
       },
