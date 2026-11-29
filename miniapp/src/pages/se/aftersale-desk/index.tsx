@@ -141,8 +141,8 @@ export default function SeAftersaleDeskPage() {
                     {ln.applied_total ? `（累计申请 ${ln.applied_total}）` : ""}
                   </Text>
                 ))}
-                {(selected.timeline ?? []).map((t, i) => (
-                  <Text key={`${t.status}-${i}`} className="ue-note-line">
+                {(selected.timeline ?? []).map((t) => (
+                  <Text key={`${t.status}-${t.at}`} className="ue-note-line">
                     {STATUS_LABEL[t.status ?? ""] ?? t.status} · {t.at}
                     {t.reason ? ` · ${t.reason}` : ""}
                   </Text>
