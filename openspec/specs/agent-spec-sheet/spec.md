@@ -156,3 +156,40 @@ Each rendered segment SHALL be reachable from the detail page's section navigati
 
 - **WHEN** the sheet is rendered inside a host that already shows the pack's badges
 - **THEN** the page carries one badge group, not two, and no anchor identifier appears twice on the page
+
+### Requirement: 能力块由声明推导，位于规格书之前
+
+共享规格书 SHALL 增加一个能力块，取该智能体或团队声明的能力陈述（pack 的 `outcomes`、岗位的 persona 与 KPI 槽位标签）以「能做 + 产出」的动词句呈现，并在阅读顺序上先于三个桶（persona / skills / MCP 工具面）。条目未声明任何能力陈述时 SHALL 整块省略，MUST NOT 用描述、技能名或工具名拼凑能力句。能力块与三个桶 SHALL 共用同一份规格书契约，壹座与谦面渲染一致。
+
+#### Scenario: 有能力陈述时前置渲染
+
+- **WHEN** 一个 pack 声明了 `outcomes`
+- **THEN** 规格书先渲染能力块，再渲染三个桶
+
+#### Scenario: 无能力陈述时省略
+
+- **WHEN** 一个 pack 既无 `outcomes` 也无岗位级能力声明
+- **THEN** 规格书不渲染能力块，MUST NOT 用技能名冒充能力
+
+### Requirement: 实绩块区分模板与运行实例
+
+当规格书用于团队或可服务的智能体时，它 SHALL 增加一个实绩块，遵循 `pack-deeds-evidence`：模板形态只呈现**模板能力**，实绩区渲染「尚未实例化运行」；运行实例形态才呈现该实例的**运行实绩**并标明实例归属。实绩块 MUST NOT 把模板声明渲染成已执行的事实，也 MUST NOT 把实例实绩记到模板名下。
+
+#### Scenario: 模板团队
+
+- **WHEN** 读者打开一个从未实例化的团队模板
+- **THEN** 规格书呈现模板能力，实绩区显示「尚未实例化运行」，不出现任何实绩
+
+#### Scenario: 运行中的团队
+
+- **WHEN** 读者打开一个已实例化且有岗位报数的团队实例
+- **THEN** 规格书呈现该实例的最近报数与回合实绩，并标明该实例
+
+### Requirement: 声明值与生效值在能力与实绩上同样可区分
+
+能力块与实绩块 SHALL 沿用既有「声明值 vs 生效值」纪律：作者声明了某项能力但平台未使其生效时，二者 SHALL 呈现为可区分状态；平台推定或运行时产生而作者未声明的能力/实绩 SHALL 标注其来源，MUST NOT 渲染成作者声明的样子。
+
+#### Scenario: 声明了但未生效
+
+- **WHEN** 某能力在 manifest 中声明但平台未使其生效
+- **THEN** 能力块把声明值与生效值呈现为两个可区分状态，并标注差异

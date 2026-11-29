@@ -981,11 +981,11 @@ For pack listings, admission SHALL remain: public, non-unlisted, and curated (`c
 
 ### Requirement: 市场卡片按五槽位呈现
 
-市场列表的每个条目 SHALL 按五个固定槽位呈现:身份(印章标识、名称、结构徽章、来源徽章、版本)、一句话承诺、可得信号(技能数、角色数、工具面数)、适用人群、边界行。未知的可得信号计数 SHALL 省略该段而不是显示 0。卡片 SHALL 是单一可点区域,SHALL NOT 在可点区域内嵌套第二个独立可点目标。
+市场列表的每个条目 SHALL 按五个固定槽位呈现:身份(印章标识、名称、结构徽章、来源徽章、版本)、**能力**(该条目声明的 `outcomes` 前 2-3 条,以动词能力句呈现)、一句话承诺、**一条实绩徽标**(仅当存在 `pack-deeds-evidence` 的可读实绩时出现)、边界行。可得信号(技能数、角色数、工具面数)SHALL 降为次级「构成」行,不占据主位;未知计数 SHALL 省略该段而不是显示 0,真实零 SHALL 显式呈现。卡片 SHALL 是单一可点区域,SHALL NOT 在可点区域内嵌套第二个独立可点目标。
 
 身份槽位的**名称 SHALL 优先占用可用宽度**:结构徽章、来源徽章、安装状态与更新提示 SHALL 另起一行,SHALL NOT 与名称争抢同一行导致名称被截断到不可辨认。条目声明了 v2 的 `identity.mark` 时,印章标识 SHALL 渲染该声明的字块;未声明时退回按名称推导的字块。
 
-承诺位之下 MAY 追加**一行**「你会得到什么」摘要:取该条目声明的 `outcomes` 前两条,以分隔符连成单行并截断到一行高度。**卡片高度随是否有这一行变化,但不随条数变化**——三条 outcome 与两条 outcome 的卡片等高,因为该行恒定 clamp 到一行。条目未声明 `outcomes` 时 SHALL 整行不渲染,SHALL NOT 占位、SHALL NOT 用描述或其它字段填充。
+能力槽位 SHALL 取该条目声明的 `outcomes` 的标题,以「能做 + 产出」的动词能力句呈现,不做客户收益语气改写;**卡片高度随是否有这一行变化,但不随条数变化**——三条 outcome 与两条 outcome 的卡片等高,因为该行恒定 clamp。条目未声明 `outcomes` 时 SHALL 整段不渲染,SHALL NOT 占位、SHALL NOT 用描述或其它字段填充。实绩徽标 SHALL 只由读数派生并携带来源语义(如「已验证」「近 7 天被使用」),无读数时 SHALL 整段不渲染。
 
 #### Scenario: 长描述不再撑爆卡片
 
@@ -995,7 +995,7 @@ For pack listings, admission SHALL remain: public, non-unlisted, and curated (`c
 #### Scenario: 可得信号来自结构
 
 - **WHEN** 一个条目声明 4 条技能、1 个角色、3 个 MCP 引用
-- **THEN** 卡片显示技能 4、角色 1、工具面 3 三项信号
+- **THEN** 卡片显示技能 4、角色 1、工具面 3 三项信号(作为次级构成行)
 
 #### Scenario: 未知计数省略而非归零
 
@@ -1010,7 +1010,7 @@ For pack listings, admission SHALL remain: public, non-unlisted, and curated (`c
 #### Scenario: 声明的成果显示为一行
 
 - **WHEN** 一个条目声明了三条 `outcomes`
-- **THEN** 卡片在承诺位下方显示其中前两条连成的一行,且该行高度等于只有两条 `outcomes` 的同类卡片的该行高度
+- **THEN** 卡片呈现其中前两条组成的能力行,且该行高度等于只有两条 `outcomes` 的同类卡片的该行高度
 
 #### Scenario: 未声明成果不占位
 
@@ -1027,9 +1027,21 @@ For pack listings, admission SHALL remain: public, non-unlisted, and curated (`c
 - **WHEN** 一个条目的最新版本声明了 `identity.mark`
 - **THEN** 卡片渲染该声明的字块,而不是由名称推导的字块
 
+#### Scenario: 能力优先于计数
+
+- **WHEN** 一个条目声明了 4 条技能、1 个角色、3 个 MCP 引用与 3 条 outcomes
+- **THEN** 卡片主位呈现能力句与一条实绩徽标(若有读数),技能/角色/工具面计数降为次级构成行
+
+#### Scenario: 无实绩时不显示徽标
+
+- **WHEN** 一个条目没有任何可读实绩
+- **THEN** 卡片不渲染实绩徽标,SHALL NOT 显示「已验证」或任何暗示做过的字样
+
 ### Requirement: 详情按七段式信息架构呈现
 
-详情视图 SHALL 按固定顺序呈现七个段落:首屏承诺与主动作、你会得到、三步上手、示例指令、角色/技能/工具面、边界与诚实声明、版本时间线与安装动作。缺数据的段落 SHALL 整段省略,SHALL NOT 渲染空段或占位文案。示例指令的每一条 SHALL 可直接带着其 `prompt` 进入对话或复制,SHALL NOT 只是展示文本。
+详情视图 SHALL 按固定顺序呈现七个段落:首屏承诺与能力、实绩、三步上手、示例指令、构成(角色/技能/工具面)、边界与诚实声明、版本时间线与安装动作。缺数据的段落 SHALL 整段省略,SHALL NOT 渲染空段或占位文案。示例指令的每一条 SHALL 可直接带着其 `prompt` 进入对话或复制,SHALL NOT 只是展示文本。
+
+实绩段 SHALL 遵循 `pack-deeds-evidence`:只由读数派生,按确定性验证 → 团队报数 → 使用聚合三路可信分级呈现,无读数时渲染「尚无实测记录」。构成段 SHALL 承载角色/技能/工具面的全量规格书,并在有实绩与能力前置的情况下可折叠,使「它能做什么、做过什么」先于「它声明了什么」。
 
 在上述七段之内，凡是描述团队或团队的运行方式的条目，详情 SHALL 额外呈现以下读者事实，且每条事实只在其被声明时出现:
 
@@ -1041,7 +1053,7 @@ For pack listings, admission SHALL remain: public, non-unlisted, and curated (`c
 - **验收**：声明的每条验收断言以「种类 + 目标岗位」呈现；
 - **监控与升级**：声明的异常判据与升级条件。
 
-首屏 SHALL 在阅读顺序上先回答「装了这个能得到什么」，再回答「它声明了什么」：承诺、可数信号（岗位 / 技能 / 工具 / 看板块 / 外部系统）与运行节奏 SHALL 出现在角色正文之前。
+首屏 SHALL 在阅读顺序上先回答「装了这个能得到什么」，再回答「它声明了什么」：承诺、能力与实绩、可数信号（岗位 / 技能 / 工具 / 看板块 / 外部系统）与运行节奏 SHALL 出现在角色正文之前。
 
 #### Scenario: 有示例的条目可一键带走
 
@@ -1066,7 +1078,7 @@ For pack listings, admission SHALL remain: public, non-unlisted, and curated (`c
 #### Scenario: 承诺先于声明
 
 - **WHEN** 用户打开任意条目详情
-- **THEN** 承诺文本与可数信号出现在岗位正文之前，岗位正文处于折叠态
+- **THEN** 承诺文本、能力与实绩出现在岗位正文之前，岗位正文处于折叠态
 
 #### Scenario: 外部系统以表格呈现
 
@@ -1077,6 +1089,16 @@ For pack listings, admission SHALL remain: public, non-unlisted, and curated (`c
 
 - **WHEN** 一个条目声明的某项记忆设置当前没有任何执行者
 - **THEN** 详情把该项标为「已声明 · 未执行」，而不是让它看起来已经生效
+
+#### Scenario: 能力与实绩先于规格书
+
+- **WHEN** 读者打开一个既声明了 outcomes、又有可读实绩、且声明了技能与工具的条目
+- **THEN** 详情按承诺 → 能力 → 实绩 → 试法/示例 → 构成规格书的顺序呈现,规格书可折叠
+
+#### Scenario: 无实绩时实绩段如实为空
+
+- **WHEN** 条目没有任何可读实绩
+- **THEN** 实绩段渲染「尚无实测记录」,不渲染空壳徽标或编造数字
 
 ### Requirement: 搜索跨越语言轨道
 
