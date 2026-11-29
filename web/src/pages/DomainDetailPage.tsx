@@ -61,7 +61,7 @@ export function DomainDetailPage() {
                   <p className="text-sm leading-7">{pick(d.dossier.problem, d.dossier.problem_en)}</p>
                 </section>
                 <section className="space-y-2">
-                  <h2 className="font-mono text-xs uppercase tracking-wide text-muted-foreground">{zh ? "你会得到什么" : "What you get"}</h2>
+                  <h2 className="font-mono text-xs uppercase tracking-wide text-muted-foreground">{zh ? "能做什么" : "What it can do"}</h2>
                   <ul className="space-y-2">
                     {d.dossier.outcomes.map((o) => (
                       <li key={o.zh} className="rounded-lg border border-border bg-muted/30 p-3 text-sm">{pick(o.zh, o.en)}</li>
@@ -80,6 +80,45 @@ export function DomainDetailPage() {
                 </section>
               </>
             ) : null}
+
+            {/* 实际产出（surface-abilities-and-deeds 领域侧）：把目录里已策展、带来源与
+                as-of 的证据样张（expected / sample / screens）呈现出来——读者看到的是
+                「真跑出来过什么」，不是又一段声明。任一项都没有就整段不渲染。 */}
+            {(() => {
+              const dm = d.demo;
+              const expected = dm?.expected;
+              const sample = dm?.sample;
+              const screens = dm?.screens ?? [];
+              if (!expected && !sample && screens.length === 0) return null;
+              return (
+                <section className="space-y-3" data-testid="domain-demo-evidence">
+                  <h2 className="font-mono text-xs uppercase tracking-wide text-muted-foreground">{zh ? "实际产出" : "What it has produced"}</h2>
+                  {expected ? (
+                    <p className="text-sm leading-7">
+                      <span className="text-muted-foreground">{zh ? "最近实测：" : "Last verified: "}</span>
+                      {pick(expected.zh, expected.en)}
+                      <span className="ml-1 font-mono text-[0.75rem] text-muted-foreground">({expected.source} · {expected.as_of})</span>
+                    </p>
+                  ) : null}
+                  {sample ? (
+                    <div className="space-y-1">
+                      <p className="font-mono text-[0.75rem] text-muted-foreground">{zh ? "产出样张" : "Sample output"} · {sample.source} · {sample.as_of}</p>
+                      <pre className="max-h-72 overflow-auto rounded-lg border border-border bg-muted/30 p-3 font-mono text-xs leading-5 whitespace-pre-wrap">{pick(sample.body, sample.body_en)}</pre>
+                    </div>
+                  ) : null}
+                  {screens.length > 0 ? (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {screens.map((s) => (
+                        <figure key={s.src} className="space-y-1">
+                          <img src={s.src} alt={pick(s.alt, s.alt_en)} loading="lazy" className="w-full rounded-lg border border-border" />
+                          <figcaption className="font-mono text-[0.7rem] text-muted-foreground">{s.captured_at}</figcaption>
+                        </figure>
+                      ))}
+                    </div>
+                  ) : null}
+                </section>
+              );
+            })()}
 
             <section className="space-y-2">
               <h2 className="font-mono text-xs uppercase tracking-wide text-muted-foreground">{zh ? "最近实测" : "Last verification"}</h2>
