@@ -16,10 +16,17 @@ test("a finished turn lands a usage row the ops aggregate reads back", async ({ 
   // Dead-gateway turns settle via the retry ladder (~15-20s). Wait for the
   // turn to START (isStreaming flips true on dispatch) before waiting for the
   // settle — waitForIdle alone would pass before the turn began.
+  //
+  // 30s, not 10s: the same comment already says the ladder takes 15-20s, so a
+  // 10s cap was waiting for the START of work that the note itself says begins
+  // late. Measured red on run 46197328520 (`failed/passed`, retry cleared it)
+  // and green 3× standalone (5.4s / 5.1s / 4.4s) — the flip is fast when the
+  // child is already warm and late when it is not, which is exactly what a cap
+  // below the settle window turns into a flake.
   await page.waitForFunction(
     () => window.__chatStore && window.__chatStore.getState().isStreaming === true,
     null,
-    { timeout: 10_000 },
+    { timeout: 30_000 },
   );
   await waitForIdle(page, 60_000);
 
