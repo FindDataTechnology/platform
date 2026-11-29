@@ -1,7 +1,7 @@
 {
   "name": "@platform/app",
   "main": "expo-router/entry",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "dependencies": {
     "@expo/ui": "~57.0.22",
     "@noble/curves": "^1.9.7",
