@@ -53,6 +53,12 @@ export function ChatPage({ send, onToggleNav }: Props) {
     preset: searchParams.get("preset"),
     cluster: searchParams.get("cluster"),
   }));
+  // Domain entry (domain-demo-core-flow): the demo site hands us the domain id
+  // and its one-line request. They ride the URL so the SSO redirect preserves
+  // them; the guide renders before any generic onboarding.
+  const domainParam = searchParams.get("domain");
+  const promptParam = searchParams.get("prompt");
+  const autoSend = searchParams.get("autosend") === "1";
   const presetAgent = deeplink.preset || null;
   // Cluster binding is the install-guidory story; the dock has none.
   const presetCluster = !embedMode ? deeplink.cluster || null : null;
@@ -241,6 +247,22 @@ export function ChatPage({ send, onToggleNav }: Props) {
     setDraft(text);
     setFocusTick((n) => n + 1);
   };
+
+  // Domain prompt: prefill once, and auto-send once when the socket is ready
+  // and the demo site asked for it. The ref prevents a reconnect from sending
+  // the same prompt twice.
+  const autoSentRef = useRef(false);
+  useEffect(() => {
+    if (promptParam) prefillComposer(promptParam);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [promptParam]);
+  useEffect(() => {
+    if (!autoSend || !promptParam || autoSentRef.current) return;
+    if (status !== "connected") return;
+    autoSentRef.current = true;
+    sendWithContext({ type: "prompt", text: promptParam });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSend, promptParam, status]);
 
   // Cross-page handoff in: a page that parked a draft (library "Start
   // conversation") navigates here with the WS store carrying it. Consume
@@ -484,7 +506,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
               {recall && recall.sessionId === currentSessionId && (
                 <MemoryRecallCard key={currentSessionId} block={recall.block} />
               )}
-              <ChatWelcome onPrefill={prefillComposer} send={sendWithContext} />
+              <ChatWelcome onPrefill={prefillComposer} send={sendWithContext} domainId={domainParam} />
               <Composer send={sendWithContext} value={draft} onChange={setDraft} focusTick={focusTick} />
             </>
           ) : (

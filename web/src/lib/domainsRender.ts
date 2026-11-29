@@ -28,6 +28,13 @@ export type Domain = {
   dossier?: DomainDossier | null;
   evidence?: DomainEvidence | null;
   backing?: DomainBacking | null;
+  demo?: {
+    kind: string; prompt: string;
+    sample?: { kind: string; title?: string; title_en?: string; source: string; as_of: string; body: string };
+    screens?: { src: string; alt: string; captured_at: string }[];
+    entry?: { kind: string; label: string; url: string };
+    account?: { email: string; password: string };
+  } | null;
 };
 export type DomainPayload = { lines: DomainLine[]; domains: Domain[] };
 

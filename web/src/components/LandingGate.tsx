@@ -10,7 +10,7 @@
 // that check is the client's, and it is the only one.
 
 import { useEffect, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { useAppConfig } from "@/hooks/useAppConfig";
 import { BOARD_CREDENTIAL, boardAvailable, hasBoard } from "@/lib/appCatalog";
 import { boardLineOf, resolveLandingTarget } from "@/lib/landing";
@@ -18,6 +18,8 @@ import { boardLineOf, resolveLandingTarget } from "@/lib/landing";
 const CHAT = "/chat";
 
 export function LandingGate() {
+  const location = useLocation();
+  const domain = new URLSearchParams(location.search).get("domain");
   const { lineBoardsEnabled, resolvedLayout } = useAppConfig();
   // A null layout means an older server or a config fetch that never landed:
   // both go to /chat, exactly as before this change.
@@ -58,6 +60,9 @@ export function LandingGate() {
     };
   }, [needsCredentials]);
 
+  // A domain entry is an explicit intent; never replace it with the role's
+  // default landing.
+  if (domain) return <Navigate to={`/chat${location.search}`} replace />;
   if (!settled) return null;
 
   const target = resolveLandingTarget({
