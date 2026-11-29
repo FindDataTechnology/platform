@@ -127,6 +127,7 @@ const EXPECTED_ROUTES = [
   "GET /api/packs/billing/me",
   "GET /api/packs/billing/snapshot",
   "GET /api/packs/:id/billing-bindings",
+  "GET /api/packs/:id/deeds",
   "GET /api/packs/:id/secret-bindings",
   "GET /api/packs/billing/board",
   "GET /api/packs/internal/llm-key/:keyRef",
