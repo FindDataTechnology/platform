@@ -125,6 +125,13 @@ export function DomainGuide({ domainId, onPrefill }: { domainId: string; onPrefi
         </div>
       ) : null}
 
+      {d.dossier?.audience?.fit?.length ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          <b>{zh ? "适合" : "Fit"}：</b>{pick(d.dossier.audience.fit[0]?.zh, d.dossier.audience.fit[0]?.en)}
+          {d.dossier.boundaries?.[0] ? <> · <b>{zh ? "边界" : "Boundary"}：</b>{pick(d.dossier.boundaries[0].zh, d.dossier.boundaries[0].en)}</> : null}
+        </p>
+      ) : null}
+
       {demo?.steps?.length ? (
         <ol className="mt-3 space-y-1.5">
           {demo.steps.map((s, i) => (
