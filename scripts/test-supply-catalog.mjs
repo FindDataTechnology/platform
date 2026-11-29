@@ -148,6 +148,42 @@ test("shapeBenchDetail: entries capped with truncated flag", () => {
   assert.equal(shaped.entries.length, 50);
 });
 
+test("shapeBenchDetail: rubric summary -> criteria rows", () => {
+  const summary = "contract\nparty_identification：是否清晰识别全部合同主体？\ngoverning_law_present：是否明确约定适用法律？";
+  const shaped = mod.shapeBenchDetail("rubric", {
+    domain: "legal", publication_version: 1, digest: "d",
+    entries: [{ asset_key: "contract_bailment_v1", name: "contract_bailment_v1", summary }],
+  });
+  assert.equal(shaped.group, "contract");
+  assert.equal(shaped.criteria.length, 2);
+  assert.equal(shaped.criteria[0].key, "party_identification");
+  assert.match(shaped.criteria[0].question, /识别/);
+});
+
+test("shapeBenchDetail: gold summary -> columns", () => {
+  const summary = "2014-12-17 · neutral · neutral · 940f83cdd3a943b5c52c4cc4b8bf1c6ba08b992d605b959d0cca57d7bcd8ef1d · gold-v9";
+  const shaped = mod.shapeBenchDetail("fact", {
+    domain: "finance", publication_version: 1, digest: "d",
+    entries: [{ asset_key: "1200474144", name: "neutral · 1200474144", summary }],
+  });
+  assert.equal(shaped.items.length, 1);
+  const it = shaped.items[0];
+  assert.equal(it.date, "2014-12-17");
+  assert.equal(it.sentiment, "neutral");
+  assert.equal(it.tier, "gold-v9");
+  assert.match(it.hash, /^940f83/);
+});
+
+test("shapeBenchDetail: gold drift -> raw fallback parsed:false", () => {
+  const shaped = mod.shapeBenchDetail("fact", {
+    domain: "finance", publication_version: 1, digest: "d",
+    entries: [{ asset_key: "k1", name: "n", summary: "not a structured line" }],
+  });
+  assert.equal(shaped.parsed, false);
+  assert.equal(shaped.items[0].parsed, false);
+  assert.ok(Array.isArray(shaped.entries));
+});
+
 test("bench-asset-detail: anonymous 401, no content", async () => {
   const { base, close } = await listen(app({ facadeSource: fakeSource({ configured: false }), anchorSource: fakeSource({ configured: false }) }));
   try {

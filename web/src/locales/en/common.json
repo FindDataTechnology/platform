@@ -5821,6 +5821,11 @@
   "catalog": {
     "openBenchDetail": "View details",
     "benchDetail": {
+      "criteriaTitle": "Criteria",
+      "rawFallback": "Unrecognized format; showing raw text.",
+      "copyAsset": "Copy asset",
+      "openLawbench": "Open in lawbench",
+      "copyRef": "Copy reference",
       "loginHint": "Sign in to view this asset's details inside Facet.",
       "template": "Template",
       "entityTypes": "Entity types",

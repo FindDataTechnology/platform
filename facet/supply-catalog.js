@@ -308,6 +308,47 @@ export function projectBenchEntries(assets, { asOf = null } = {}) {
 }
 
 // 已发布资产详情形状（bench-asset-detail）：把 law-bench 机器面
+// rubric 的 summary 是「分类词 + 多行 key：问题」。解析成结构化判据；首行非
+// key：question 的孤立分类词记为 group。解析失败回退原文（调用方保留 entries）。
+function _parseCriteria(entries) {
+  const text = entries.length ? String(entries[0]?.summary ?? "") : "";
+  const lines = text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const criteria = [];
+  let group = null;
+  for (const line of lines) {
+    const m = line.match(/^([A-Za-z][\w.-]*)\s*[：:]\s*(.+)$/);
+    if (m) criteria.push({ key: m[1], question: m[2].trim() });
+    else if (group === null) group = line;
+  }
+  return { criteria, group };
+}
+
+// gold 的 summary 形如 `date · sentiment · sentiment2 · hash · tier`。解析成列；
+// 段数不足则整条回退 raw（parsed=false），绝不猜。
+function _parseGold(entries) {
+  const items = [];
+  let parsedAll = true;
+  for (const e of entries) {
+    const s = e && typeof e.summary === "string" ? e.summary : null;
+    const parts = s ? s.split(/\s*·\s*/).map((x) => x.trim()).filter(Boolean) : [];
+    if (parts.length >= 4) {
+      items.push({
+        key: e.asset_key ?? null,
+        name: e.name ?? null,
+        date: parts[0],
+        sentiment: parts[1],
+        hash: parts[parts.length - 2],
+        tier: parts[parts.length - 1],
+        parsed: true,
+      });
+    } else {
+      items.push({ key: e?.asset_key ?? null, name: e?.name ?? null, raw: s, parsed: false });
+      parsedAll = false;
+    }
+  }
+  return { items, parsedAll };
+}
+
 // /api/v1/distribution/{domain}/{kind} 的载荷压成谦面详情面板要的紧凑结构。
 // - ontology：按实体类型/关系种类计数成词表（不逐条吐 5000+ 实体）；
 // - ruler/fact 等：条目截断到 cap 条（fact 有 100+ 条，不能整包回）。
@@ -341,7 +382,7 @@ export function shapeBenchDetail(kind, upstream, { cap = 50 } = {}) {
   }
   const entries = Array.isArray(upstream.entries) ? upstream.entries : [];
   const n = Number.isFinite(cap) ? cap : 50;
-  return {
+  const base = {
     available: true,
     kind,
     domain: upstream.domain ?? null,
@@ -350,12 +391,24 @@ export function shapeBenchDetail(kind, upstream, { cap = 50 } = {}) {
     label_key: upstream.label_key ?? null,
     entry_count: entries.length,
     truncated: entries.length > n,
-    entries: entries.slice(0, n).map((e) => ({
-      key: e && e.asset_key != null ? e.asset_key : null,
-      name: e && e.name != null ? e.name : null,
-      summary: e && e.summary != null ? e.summary : null,
-    })),
   };
+  const rawEntries = entries.slice(0, n).map((e) => ({
+    key: e && e.asset_key != null ? e.asset_key : null,
+    name: e && e.name != null ? e.name : null,
+    summary: e && e.summary != null ? e.summary : null,
+  }));
+  const kl = String(kind || "").toLowerCase();
+  if (kl === "rubric" || kl === "ruler") {
+    const { criteria, group } = _parseCriteria(entries);
+    if (criteria.length > 0) return { ...base, group, criteria };
+    return { ...base, entries: rawEntries, parsed: false };
+  }
+  if (kl === "fact" || kl === "gold") {
+    const { items, parsedAll } = _parseGold(entries.slice(0, n));
+    if (parsedAll && items.length > 0) return { ...base, items };
+    return { ...base, items, entries: rawEntries, parsed: false };
+  }
+  return { ...base, entries: rawEntries };
 }
 
 // Synthesize the production annotation shape from raw text (zh in all five

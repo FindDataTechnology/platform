@@ -5821,6 +5821,11 @@
   "catalog": {
     "openBenchDetail": "查看详情",
     "benchDetail": {
+      "criteriaTitle": "判据",
+      "rawFallback": "格式未识别，以下为原文。",
+      "copyAsset": "复制资产",
+      "openLawbench": "在 lawbench 打开",
+      "copyRef": "复制引用",
       "loginHint": "登录后可在谦面内查看该资产的详情。",
       "template": "模板",
       "entityTypes": "实体类型",

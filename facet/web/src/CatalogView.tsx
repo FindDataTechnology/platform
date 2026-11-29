@@ -449,6 +449,51 @@ function TabButton({
   );
 }
 
+// kind 身份图标：一眼区分本体（节点图）/评分规则（清单）/金标事实（星）。
+// authored SVG，统一 1.6 线宽、currentColor（不用 emoji/Unicode 代图标）。
+function KindIcon({ kind, className }: { kind: string; className?: string }) {
+  const common = {
+    className,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.6,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true,
+  };
+  if (kind === "ontology") {
+    return (
+      <svg {...common}>
+        <circle cx="6" cy="7" r="2" />
+        <circle cx="18" cy="7" r="2" />
+        <circle cx="12" cy="18" r="2" />
+        <path d="M8 8l3 8M16 8l-3 8" />
+      </svg>
+    );
+  }
+  if (kind === "rubric") {
+    return (
+      <svg {...common}>
+        <path d="M4 6h16M4 12h16M4 18h10" />
+        <path d="M18 16l2 2 3-3" />
+      </svg>
+    );
+  }
+  if (kind === "fact") {
+    return (
+      <svg {...common}>
+        <path d="M12 3l2.9 5.9 6.1.9-4.4 4.3 1 6.1L12 17.8 6.4 20.2l1-6.1L3 9.8l6.1-.9z" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <rect x="4" y="4" width="16" height="16" rx="2" />
+    </svg>
+  );
+}
+
 function Card({
   item,
   onOpenDepth,
@@ -461,7 +506,10 @@ function Card({
   const { t } = useTranslation();
   return (
     <article className="flex flex-col gap-2 rounded-lg border border-border bg-muted/30 p-4" data-testid={`catalog-card-${item.key}`}>
-      <h3 className="text-sm font-medium leading-snug">{item.title}</h3>
+      <div className="flex items-center gap-2">
+        {item.kindKey && <KindIcon kind={item.kindKey} className="h-4 w-4 shrink-0 text-primary" />}
+        <h3 className="text-sm font-medium leading-snug">{item.title}</h3>
+      </div>
       {/* 未上线的分身显式标出来（facet-catalog-species-curation 3.2）：
           它仍被列出（既有 spec 要求 undeployed 必须出现），但和「正在服务」
           长得一样会让访客点开才发现聊不了。中性措辞，不是「故障」。 */}
@@ -512,7 +560,21 @@ function Card({
           )}
         </div>
       )}
-      <div className="mt-auto">
+      <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1">
+        {item.species === "bench-asset" && (
+          <button
+            type="button"
+            onClick={() => {
+              const ref = JSON.stringify({ kind: item.kindKey, id: item.id, title: item.title });
+              const clip = navigator.clipboard;
+              if (clip && typeof clip.writeText === "function") clip.writeText(ref).catch(() => {});
+            }}
+            className="text-xs text-muted-foreground hover:text-foreground hover:underline"
+            data-testid={`catalog-card-copyref-${item.id}`}
+          >
+            {t("catalog.benchDetail.copyRef")}
+          </button>
+        )}
         {item.detail ? (
           <button
             type="button"

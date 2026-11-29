@@ -5821,6 +5821,11 @@
   "catalog": {
     "openBenchDetail": "詳細を見る",
     "benchDetail": {
+      "criteriaTitle": "評価基準",
+      "rawFallback": "形式を認識できません。原文を表示します。",
+      "copyAsset": "アセットをコピー",
+      "openLawbench": "lawbench で開く",
+      "copyRef": "参照をコピー",
       "loginHint": "ログインすると Facet 内でこのアセットの詳細を表示できます。",
       "template": "テンプレート",
       "entityTypes": "エンティティ種別",

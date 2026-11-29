@@ -3,6 +3,11 @@ import { useTranslation } from "react-i18next";
 
 import type { CatalogItem } from "./catalog-model";
 
+type TypeRow = { type: string; count: number };
+type Criterion = { key: string; question: string };
+type GoldItem = { key: string | null; name: string | null; date?: string; sentiment?: string; tier?: string; hash?: string; raw?: string | null; parsed?: boolean };
+type RawEntry = { key: string | null; name: string | null; summary: string | null };
+
 type DetailData = {
   kind?: string;
   domain?: string | null;
@@ -10,13 +15,17 @@ type DetailData = {
   digest?: string | null;
   template_name?: string | null;
   template_version?: number | null;
-  entity_types?: { type: string; count: number }[];
-  relationship_kinds?: { type: string; count: number }[];
+  entity_types?: TypeRow[];
+  relationship_kinds?: TypeRow[];
   total_entities?: number;
   total_relationships?: number;
   entry_count?: number;
   truncated?: boolean;
-  entries?: { key: string | null; name: string | null; summary: string | null }[];
+  group?: string | null;
+  criteria?: Criterion[];
+  items?: GoldItem[];
+  parsed?: boolean;
+  entries?: RawEntry[];
 };
 
 type State =
@@ -64,17 +73,32 @@ export function BenchAssetDetail({
     };
   }, [base, fetchImpl, domain, kind]);
 
-  const version = state.kind === "ready" ? state.data.version : null;
-  const digest = state.kind === "ready" ? state.data.digest : null;
-  const sub = [domain, version != null ? `v${version}` : "", digest ? digest.slice(0, 8) : ""]
+  const data = state.kind === "ready" ? state.data : null;
+  const sub = [domain, data?.version != null ? `v${data.version}` : "", data?.digest ? data.digest.slice(0, 8) : ""]
     .filter(Boolean)
     .join(" · ");
 
   return (
-    <div className="space-y-6" data-testid={`catalog-bench-detail-${item.id}`}>
-      <button type="button" onClick={onBack} className="text-sm text-primary hover:underline" data-testid="catalog-bench-back">
-        ← {t("catalog.back")}
-      </button>
+    <div className="max-w-3xl space-y-6" data-testid={`catalog-bench-detail-${item.id}`}>
+      <div className="flex items-center justify-between gap-3">
+        <button type="button" onClick={onBack} className="text-sm text-primary hover:underline" data-testid="catalog-bench-back">
+          ← {t("catalog.back")}
+        </button>
+        {data && (
+          <div className="flex items-center gap-3">
+            <CopyLink text={JSON.stringify(data, null, 2)} label={t("catalog.benchDetail.copyAsset")} testid="catalog-bench-copy-asset" />
+            <a
+              href="https://lawbench.finddatatech.cloud/"
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs text-muted-foreground hover:text-foreground hover:underline"
+            >
+              {t("catalog.benchDetail.openLawbench")} ↗
+            </a>
+          </div>
+        )}
+      </div>
+
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">{item.title}</h1>
         <p className="text-xs text-muted-foreground">{sub || item.summary}</p>
@@ -85,13 +109,11 @@ export function BenchAssetDetail({
       {state.kind === "unavailable" && (
         <div className="rounded-md border border-border bg-card p-4 text-sm" role="status">
           <p className="text-foreground">{t(`catalog.benchDetail.reason.${state.reason}`, { defaultValue: t("catalog.benchDetail.reason.unavailable") })}</p>
-          {state.reason === "login_required" && (
-            <p className="mt-1 text-muted-foreground">{t("catalog.benchDetail.loginHint")}</p>
-          )}
+          {state.reason === "login_required" && <p className="mt-1 text-muted-foreground">{t("catalog.benchDetail.loginHint")}</p>}
         </div>
       )}
 
-      {state.kind === "ready" && <DetailBody data={state.data} />}
+      {data && <DetailBody data={data} />}
     </div>
   );
 }
@@ -101,7 +123,7 @@ function DetailBody({ data }: { data: DetailData }) {
   const isOntology = data.template_name != null || Array.isArray(data.entity_types) || Array.isArray(data.relationship_kinds);
   if (isOntology) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-7">
         {data.template_name && (
           <dl className="grid grid-cols-[max-content_1fr] gap-x-5 gap-y-1 text-sm">
             <dt className="text-muted-foreground">{t("catalog.benchDetail.template")}</dt>
@@ -111,8 +133,65 @@ function DetailBody({ data }: { data: DetailData }) {
             </dd>
           </dl>
         )}
-        <VocabSection title={t("catalog.benchDetail.entityTypes")} rows={data.entity_types ?? []} total={data.total_entities} />
-        <VocabSection title={t("catalog.benchDetail.relationships")} rows={data.relationship_kinds ?? []} total={data.total_relationships} />
+        <VocabList title={t("catalog.benchDetail.entityTypes")} rows={data.entity_types ?? []} total={data.total_entities} />
+        <VocabList title={t("catalog.benchDetail.relationships")} rows={data.relationship_kinds ?? []} total={data.total_relationships} />
+      </div>
+    );
+  }
+  if (Array.isArray(data.criteria) && data.criteria.length > 0) {
+    return (
+      <div className="space-y-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="text-sm font-semibold">
+            {t("catalog.benchDetail.criteriaTitle")}
+            {data.group ? <span className="ml-2 font-mono text-xs font-normal text-muted-foreground">{data.group}</span> : null}
+          </h2>
+          <span className="text-xs text-muted-foreground tabular-nums">{data.criteria.length}</span>
+        </div>
+        <ol className="space-y-2">
+          {data.criteria.map((c, i) => (
+            <li key={c.key} className="flex items-start gap-3 rounded-md border border-border px-3 py-2">
+              <span className="mt-0.5 shrink-0 text-xs tabular-nums text-muted-foreground">{i + 1}.</span>
+              <div className="min-w-0 flex-1">
+                <p className="font-mono text-xs text-muted-foreground">{c.key}</p>
+                <p className="mt-0.5 text-sm leading-relaxed break-words">{c.question}</p>
+              </div>
+              <CopyLink text={JSON.stringify(c)} label={t("catalog.benchDetail.copy")} />
+            </li>
+          ))}
+        </ol>
+      </div>
+    );
+  }
+  if (Array.isArray(data.items) && data.items.length > 0) {
+    const parsed = data.parsed !== false;
+    return (
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-sm font-semibold">{t("catalog.benchDetail.entries", { n: data.entry_count ?? data.items.length })}</h2>
+          {data.truncated && <span className="text-xs text-muted-foreground">{t("catalog.benchDetail.truncated", { shown: data.items.length, total: data.entry_count ?? data.items.length })}</span>}
+        </div>
+        {!parsed && <p className="text-xs text-muted-foreground">{t("catalog.benchDetail.rawFallback")}</p>}
+        <ul className="divide-y divide-border rounded-md border border-border">
+          {data.items.map((it, i) => (
+            <li key={it.key ?? i} className="flex items-start gap-3 px-3 py-2 text-sm">
+              {parsed ? (
+                <div className="grid min-w-0 flex-1 grid-cols-[1fr_auto] gap-x-3 gap-y-1 sm:grid-cols-[9rem_6rem_5rem_1fr]">
+                  <span className="font-mono text-xs break-all">{it.key ?? "—"}</span>
+                  <span className="text-xs text-muted-foreground tabular-nums">{it.date ?? "—"}</span>
+                  <span className="text-xs">{it.sentiment ?? "—"}</span>
+                  <span className="min-w-0 text-xs text-muted-foreground">
+                    <span className="mr-2 rounded-sm bg-muted px-1.5 py-0.5">{it.tier ?? "—"}</span>
+                    <span className="font-mono break-all">{it.hash ? it.hash.slice(0, 12) : "—"}</span>
+                  </span>
+                </div>
+              ) : (
+                <p className="min-w-0 flex-1 whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground break-words">{it.raw ?? "—"}</p>
+              )}
+              <CopyLink text={JSON.stringify(it)} label={t("catalog.benchDetail.copy")} />
+            </li>
+          ))}
+        </ul>
       </div>
     );
   }
@@ -120,28 +199,20 @@ function DetailBody({ data }: { data: DetailData }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold">
-          {t("catalog.benchDetail.entries", { n: data.entry_count ?? entries.length })}
-        </h2>
-        {data.truncated && (
-          <span className="text-xs text-muted-foreground">
-            {t("catalog.benchDetail.truncated", { shown: entries.length, total: data.entry_count ?? entries.length })}
-          </span>
-        )}
+        <h2 className="text-sm font-semibold">{t("catalog.benchDetail.entries", { n: data.entry_count ?? entries.length })}</h2>
+        {data.truncated && <span className="text-xs text-muted-foreground">{t("catalog.benchDetail.truncated", { shown: entries.length, total: data.entry_count ?? entries.length })}</span>}
       </div>
       {entries.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("catalog.benchDetail.empty")}</p>
       ) : (
         <ul className="divide-y divide-border rounded-md border border-border">
           {entries.map((e, i) => (
-            <li key={e.key ?? i} className="px-4 py-3">
+            <li key={e.key ?? i} className="px-4 py-2.5">
               <div className="flex items-start justify-between gap-3">
                 <p className="text-sm font-medium break-words">{e.name ?? e.key ?? "—"}</p>
-                {e.summary && <CopyButton text={e.summary} />}
+                {e.summary && <CopyLink text={e.summary} label={t("catalog.benchDetail.copy")} />}
               </div>
-              {e.summary && (
-                <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground break-words">{e.summary}</p>
-              )}
+              {e.summary && <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground break-words">{e.summary}</p>}
             </li>
           ))}
         </ul>
@@ -150,9 +221,10 @@ function DetailBody({ data }: { data: DetailData }) {
   );
 }
 
-function VocabSection({ title, rows, total }: { title: string; rows: { type: string; count: number }[]; total?: number }) {
+function VocabList({ title, rows, total }: { title: string; rows: TypeRow[]; total?: number }) {
+  const sum = total != null && total > 0 ? total : rows.reduce((a, r) => a + r.count, 0);
   return (
-    <section className="space-y-3">
+    <section className="space-y-2">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-sm font-semibold">{title}</h2>
         {total != null && <span className="text-xs text-muted-foreground tabular-nums">{total}</span>}
@@ -160,37 +232,43 @@ function VocabSection({ title, rows, total }: { title: string; rows: { type: str
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">—</p>
       ) : (
-        <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-          {rows.map((r) => (
-            <li key={r.type} className="flex items-baseline justify-between gap-3 rounded-sm px-2 py-1 text-sm hover:bg-muted/40">
-              <span className="break-all font-mono text-xs">{r.type}</span>
-              <span className="tabular-nums text-muted-foreground">{r.count}</span>
-            </li>
-          ))}
+        <ul className="space-y-1.5">
+          {rows.map((r) => {
+            const pct = sum > 0 ? Math.max(2, Math.round((r.count / sum) * 100)) : 0;
+            return (
+              <li key={r.type} className="grid grid-cols-[8rem_1fr_auto] items-center gap-3">
+                <span className="truncate font-mono text-xs text-muted-foreground" title={r.type}>{r.type}</span>
+                <span className="h-1.5 rounded-full bg-muted" aria-hidden>
+                  <span className="block h-1.5 rounded-full bg-primary/60" style={{ width: `${pct}%` }} />
+                </span>
+                <span className="text-xs tabular-nums text-foreground">{r.count.toLocaleString()}</span>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>
   );
 }
 
-function CopyButton({ text }: { text: string }) {
+function CopyLink({ text, label, testid }: { text: string; label: string; testid?: string }) {
   const { t } = useTranslation();
   const [done, setDone] = useState(false);
   return (
     <button
       type="button"
+      data-testid={testid}
       onClick={() => {
         const clip = navigator.clipboard;
-        if (clip && typeof clip.writeText === "function") {
-          clip.writeText(text).then(() => {
-            setDone(true);
-            setTimeout(() => setDone(false), 1500);
-          }).catch(() => {});
-        }
+        if (!clip || typeof clip.writeText !== "function") return;
+        clip.writeText(text).then(() => {
+          setDone(true);
+          setTimeout(() => setDone(false), 1500);
+        }).catch(() => {});
       }}
-      className="shrink-0 text-xs text-primary hover:underline"
+      className="shrink-0 whitespace-nowrap text-xs text-primary hover:underline"
     >
-      {done ? t("catalog.benchDetail.copied") : t("catalog.benchDetail.copy")}
+      {done ? t("catalog.benchDetail.copied") : label}
     </button>
   );
 }

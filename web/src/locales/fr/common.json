@@ -5821,6 +5821,11 @@
   "catalog": {
     "openBenchDetail": "Voir les détails",
     "benchDetail": {
+      "criteriaTitle": "Critères",
+      "rawFallback": "Format non reconnu ; affichage du texte brut.",
+      "copyAsset": "Copier l'actif",
+      "openLawbench": "Ouvrir dans lawbench",
+      "copyRef": "Copier la référence",
       "loginHint": "Connectez-vous pour voir les détails de cet actif dans Facet.",
       "template": "Modèle",
       "entityTypes": "Types d'entité",

@@ -5821,6 +5821,11 @@
   "catalog": {
     "openBenchDetail": "Ver detalles",
     "benchDetail": {
+      "criteriaTitle": "Criterios",
+      "rawFallback": "Formato no reconocido; se muestra el texto original.",
+      "copyAsset": "Copiar activo",
+      "openLawbench": "Abrir en lawbench",
+      "copyRef": "Copiar referencia",
       "loginHint": "Inicia sesión para ver los detalles de este activo dentro de Facet.",
       "template": "Plantilla",
       "entityTypes": "Tipos de entidad",

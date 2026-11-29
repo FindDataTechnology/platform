@@ -86,6 +86,8 @@ export type CatalogItem = {
   /** 作者声明的印章字块（pack 的 `display.identity.mark`）。有则用它，
    *  没有则由 UI 按名称推导 —— 与市场卡同一条规则。 */
   mark?: string;
+  /** bench-asset 的 kind（ontology/rubric/fact…），供卡片渲染身份图标。 */
+  kindKey?: string;
   /** 源里确实没有一句话说明（不是取数失败）。渲染层据此用当前语言写
    *  「还没人写说明」，而不是留一块空白让人读成「查过了是空的」。 */
   undescribed?: boolean;
@@ -277,38 +279,34 @@ export function toCatalogItem(
     }
     case "bench-asset": {
       // 已发布资产的身份投影：domain × kind 的最新版本。只读，不入交易流。
-      // 缺失的字段一律 null/省略，绝不补默认值（「源没给」≠「源给了空」）。
+      // 卡片以 **domain 为主角**、kind 作本地化身份 chip（4 张「本体」卡因此可区分）。
       const id = firstStr(raw.id);
       if (!id) return null;
       const kind = firstStr(raw.kind);
       const domain = firstStr(raw.domain_key);
-      const version = Number.isFinite(raw.version) ? (raw.version as number) : null;
       const entries = Number.isFinite(raw.entry_count) ? (raw.entry_count as number) : null;
       const missing = raw.status === "missing";
-      // ontology 行由俯面（facet）合并自 ontology_versions，不带 label；这里本地化
-      // 一个「本体」标题。其余种类用服务端 label（见 bench 侧 _kind_label），缺则 kind。
-      const ontologyTitle = ({ zh: "本体", en: "Ontology", ja: "オントロジー", es: "Ontología", fr: "Ontologie" } as Record<string, string>)[
-        normalizeLocaleForRead(locale)
-      ] ?? "Ontology";
-      const unit =
-        ({ zh: "条目", en: "items", ja: "件", es: "elementos", fr: "éléments" } as Record<string, string>)[
-          normalizeLocaleForRead(locale)
-        ] ?? "items";
-      const parts = [
-        domain,
-        version != null ? `v${version}` : "",
-        entries != null ? `${entries} ${unit}` : "",
-      ].filter(Boolean);
+      const loc = normalizeLocaleForRead(locale);
+      const kindLabel =
+        ({
+          ontology: { zh: "本体", en: "Ontology", ja: "オントロジー", es: "Ontología", fr: "Ontologie" },
+          rubric: { zh: "评分规则", en: "Rubric", ja: "ルーブリック", es: "Rúbrica", fr: "Rubrique" },
+          fact: { zh: "金标事实", en: "Gold facts", ja: "ゴールド事実", es: "Hechos gold", fr: "Faits gold" },
+        } as Record<string, Record<string, string>>)[kind]?.[loc] ||
+        firstStr(raw.label) ||
+        kind;
+      const unit = ({ zh: "条目", en: "items", ja: "件", es: "entradas", fr: "entrées" } as Record<string, string>)[loc] ?? "items";
       return {
         key: `bench-asset:${id}`,
         species,
         id,
-        title: firstStr(kind === "ontology" ? ontologyTitle : "", raw.label, kind, id),
-        summary: parts.join(" · "),
-        // 篡改/缺记录已在投影端判 missing：如实作为角标，不冒充正常资产。
-        badges: [kind, missing ? firstStr(raw.reason) || "missing" : ""].filter(Boolean),
-        // 就地开谦面内详情（登录门内取内容），不再外链知验台官网——外链正是
-        // 「点开是 503」的来源（bench-asset-detail）。
+        // domain 当标题（真正的区分）；空域回退 kind 名。
+        title: domain || kindLabel,
+        summary: entries != null ? `${entries.toLocaleString("en-US")} ${unit}` : "",
+        // kind 作本地化身份 chip；缺/篡改如实标，不冒充正常资产。
+        badges: [kindLabel, missing ? firstStr(raw.reason) || "missing" : ""].filter(Boolean),
+        kindKey: kind,
+        // 就地开谦面内详情（登录门内取内容），不再外链知验台官网。
         href: null,
         depth: true,
         detail: false,
