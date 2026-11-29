@@ -70,40 +70,34 @@ test("zhiyu first frame is a skeleton, then the (empty) answer, and the empty st
 });
 
 test("a lazy route paints the same-shape RouteSkeleton, never a bare text line", async ({ page }) => {
+  // A stubbed zhiyu read keeps the page independent of the store.
+  await page.route("**/api/zhiyu/**", (route) => route.fulfill({ json: {} }));
+
+  await gotoChat(page);
+
+  // Install the gate AFTER boot: the first .js request from here on is the
+  // /zhiyu page chunk (the shell is already loaded).
   let releaseChunk;
   const chunkGate = new Promise((resolve) => {
     releaseChunk = resolve;
   });
-  let heldOnce = false;
-
-  // Hold only the page chunk (anything that is not the already-loaded shell).
-  await page.route("**/assets/**", async (route) => {
-    const url = route.request().url();
-    if (!heldOnce && /Zhiyu/i.test(url) && url.endsWith(".js")) {
-      heldOnce = true;
+  let held = false;
+  await page.route("**/*.js", async (route) => {
+    if (!held) {
+      held = true;
       await chunkGate;
     }
     await route.continue();
   });
-  // A stubbed zhiyu read keeps the test independent of the store.
-  await page.route("**/api/zhiyu/**", (route) => route.fulfill({ json: {} }));
 
-  await gotoChat(page);
   const nav = page.goto("/zhiyu");
-
-  const skeleton = page.getByTestId("route-skeleton");
-  const seenSkeleton = await skeleton.isVisible().catch(() => false);
-  if (!seenSkeleton) {
-    // The chunk can be warm in a reused browser context; the claim still holds
-    // only when the frame was observable, so say so instead of passing silently.
-    test.skip(!heldOnce, "lazy chunk was already resident — no in-flight frame to observe");
-  }
-  await expect(skeleton).toBeVisible();
+  await expect(page.getByTestId("route-skeleton")).toBeVisible({ timeout: 15_000 });
   await expect(page.locator("text=Loading…")).toHaveCount(0);
+  expect(held).toBe(true);
 
   releaseChunk();
   await nav.catch(() => {});
-  await expect(skeleton).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByTestId("route-skeleton")).toHaveCount(0, { timeout: 20_000 });
 });
 
 test("a room page keeps exactly one conversation entry (no copilot fab)", async ({ page }) => {
