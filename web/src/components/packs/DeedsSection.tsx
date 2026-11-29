@@ -67,11 +67,6 @@ function DeedRow({ deed }: { deed: PackDeed }) {
   );
 }
 
-export function DeedsSection({ deeds, anchor, testId = "pack-deeds" }: {
-  deeds: PackDeeds | null;
-  anchor?: string;
-  testId?: string;
-}) {
 /** The deeds list alone (rows or an honest empty line), without the section
  *  heading. Reused by the spec sheet's team dual view so both surfaces render
  *  the same content from the same projection. */

@@ -631,8 +631,8 @@
           "url": "https://paper.finddatatech.cloud/register"
         },
         "account": {
-          "email": "platform-test@findmail.com",
-          "password": "fNtX4eda"
+          "email": "pt-trial@findmail.com",
+          "password": "Pt-Trial#2026"
         },
         "agent": {
           "name": "模拟交易助手",
