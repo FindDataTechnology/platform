@@ -2462,6 +2462,14 @@ export function registerPackRoutes(app, {
     // Every serving agent MUST end up bound: no shared-quota fallback. The
     // platform never holds a sub2api password.
     const sub2api = cfg.sub2api ? createSub2apiClient(cfg.sub2api) : null;
+    // Scoped mint credential (users.api_keys): when configured, minting and
+    // cleanup use a narrower admin key; the full key still handles balance and
+    // user reads. Absent = previous single-key behavior.
+    if (sub2api && process.env.SUB2API_MINT_KEY) {
+      const mint = createSub2apiClient({ baseUrl: cfg.sub2api.baseUrl, adminKey: process.env.SUB2API_MINT_KEY });
+      sub2api.createUserApiKey = mint.createUserApiKey.bind(mint);
+      sub2api.deleteUserApiKey = mint.deleteUserApiKey.bind(mint);
+    }
     const panelUrl = process.env.SUB2API_PANEL_URL || "https://token.finddatatech.cloud";
     let billing = { linked: false };
     let billingKeys = {}; // agentId → pk_ reference (descriptor carries these)
