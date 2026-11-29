@@ -1603,8 +1603,8 @@ export function FleetsPage() {
         />
       ) : null}
       {teamMemoryOpen ? (
-        <Suspense fallback={<div className="fixed inset-y-0 right-0 z-50 w-96 max-w-full border-l border-border bg-card p-4"><Skeleton className="mb-3 h-5 w-2/5" /><Skeleton className="mb-2 h-3 w-full" /><Skeleton className="mb-2 h-3 w-5/6" /><Skeleton className="h-3 w-4/6" /></div>}>
-          <div className="fixed inset-y-0 right-0 z-50 flex w-96 max-w-full flex-col overflow-y-auto border-l border-border bg-card">
+        <Suspense fallback={<div className="fixed inset-y-0 right-0 z-50 w-[25rem] max-w-[calc(100vw-2px)] border-l border-border bg-card p-4"><Skeleton className="mb-3 h-5 w-2/5" /><Skeleton className="mb-2 h-3 w-full" /><Skeleton className="mb-2 h-3 w-5/6" /><Skeleton className="h-3 w-4/6" /></div>}>
+          <div className="fixed inset-y-0 right-0 z-50 flex w-[25rem] max-w-[calc(100vw-2px)] flex-col overflow-y-auto border-l border-border bg-card">
             <FleetMemoryDrawer
               agentId={null}
               packId={((detail?.fleet as unknown as { sourceTemplate?: { packId?: string } | null } | null)?.sourceTemplate?.packId) ?? null}
@@ -1614,8 +1614,8 @@ export function FleetsPage() {
         </Suspense>
       ) : null}
       {memoryFor ? (
-        <Suspense fallback={<div className="fixed inset-y-0 right-0 z-50 w-96 max-w-full border-l border-border bg-card p-4"><Skeleton className="mb-3 h-5 w-2/5" /><Skeleton className="mb-2 h-3 w-full" /><Skeleton className="mb-2 h-3 w-5/6" /><Skeleton className="h-3 w-4/6" /></div>}>
-          <div className="fixed inset-y-0 right-0 z-50 flex w-96 max-w-full flex-col overflow-y-auto border-l border-border bg-card">
+        <Suspense fallback={<div className="fixed inset-y-0 right-0 z-50 w-[25rem] max-w-[calc(100vw-2px)] border-l border-border bg-card p-4"><Skeleton className="mb-3 h-5 w-2/5" /><Skeleton className="mb-2 h-3 w-full" /><Skeleton className="mb-2 h-3 w-5/6" /><Skeleton className="h-3 w-4/6" /></div>}>
+          <div className="fixed inset-y-0 right-0 z-50 flex w-[25rem] max-w-[calc(100vw-2px)] flex-col overflow-y-auto border-l border-border bg-card">
             <FleetMemoryDrawer
               agentId={memoryFor.target?.id ?? null}
               packId={((detail?.fleet as unknown as { sourceTemplate?: { packId?: string } | null } | null)?.sourceTemplate?.packId) ?? null}
@@ -1639,7 +1639,7 @@ export function FleetsPage() {
         />
       ) : null}
       {inspectorFor && selected ? (
-        <Suspense fallback={<div className="fixed inset-y-0 right-0 z-40 w-96 max-w-full border-l border-border bg-card p-4"><Skeleton className="mb-3 h-5 w-2/5" /><Skeleton className="mb-2 h-3 w-full" /><Skeleton className="mb-2 h-3 w-5/6" /><Skeleton className="h-3 w-4/6" /></div>}>
+        <Suspense fallback={<div className="fixed inset-y-0 right-0 z-40 w-[25rem] max-w-[calc(100vw-2px)] border-l border-border bg-card p-4"><Skeleton className="mb-3 h-5 w-2/5" /><Skeleton className="mb-2 h-3 w-full" /><Skeleton className="mb-2 h-3 w-5/6" /><Skeleton className="h-3 w-4/6" /></div>}>
           <MemberInspector
             member={inspectorFor}
             initialTab={inspectorTab}
@@ -1654,7 +1654,7 @@ export function FleetsPage() {
         </Suspense>
       ) : null}
       {edgeInspectorFor ? (
-        <Suspense fallback={<div className="fixed inset-y-0 right-0 z-40 w-96 max-w-full border-l border-border bg-card p-4"><Skeleton className="mb-3 h-5 w-2/5" /><Skeleton className="mb-2 h-3 w-full" /><Skeleton className="mb-2 h-3 w-5/6" /><Skeleton className="h-3 w-4/6" /></div>}>
+        <Suspense fallback={<div className="fixed inset-y-0 right-0 z-40 w-[25rem] max-w-[calc(100vw-2px)] border-l border-border bg-card p-4"><Skeleton className="mb-3 h-5 w-2/5" /><Skeleton className="mb-2 h-3 w-full" /><Skeleton className="mb-2 h-3 w-5/6" /><Skeleton className="h-3 w-4/6" /></div>}>
           <EdgeInspector
             edge={edgeInspectorFor}
             memberTitles={memberTitles}
