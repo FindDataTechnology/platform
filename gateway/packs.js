@@ -2443,7 +2443,16 @@ export function registerPackRoutes(app, {
         // agents only, a serving key can only be replaced; omission keeps the
         // existing binding (revalidated below); bindings for agents that no
         // longer serve are dropped with the redeploy.
-        const existing = new Map(registry.deploymentKeysForPack(id).map((k) => [k.agentId, k]));
+        // Scope kept bindings to THIS deployer (add-deploy-tenancy): the table
+        // is keyed (pack, agent, deployer), and a foreign greenfield deploy
+        // must never inherit the author's key — live 2026-11-30: platform-test's
+        // deploy of a greenfield pack reused aloadtree's pk_ ref.
+        const deployerEmail = String(user.email || "").toLowerCase();
+        const existing = new Map(
+          registry.deploymentKeysForPack(id)
+            .filter((k) => String(k.deployer || "").toLowerCase() === deployerEmail)
+            .map((k) => [k.agentId, k]),
+        );
         for (const [agentId, value] of Object.entries(providedKeys ?? {})) {
           if (!servingIds.has(agentId)) {
             if (value === null && existing.has(agentId)) {
