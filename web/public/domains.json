@@ -61,6 +61,9 @@
         "name_en": "Lex",
         "url": "https://lex.finddatatech.cloud/"
       },
+      "access": "public",
+      "intro": "识律处理法律/政务文本：检索、预设与按文书口径取数。打开即可浏览；深度用数经 MCP 工具面。",
+      "intro_en": "Lex handles legal and government text: retrieval, presets and document-caliber data. Open to browse; deeper data via the MCP tool face.",
       "state": "clickable",
       "externalLinkAllowed": true
     },
@@ -79,6 +82,9 @@
         "name_en": "Ontology console",
         "url": "https://lawbench.finddatatech.cloud/"
       },
+      "access": "auth",
+      "intro": "数据本体与法律知识图谱：实体与关系可机读。控制台在 lawbench，登录后可用。",
+      "intro_en": "Data ontology and a legal knowledge graph, entities and relations machine-readable. The console lives in lawbench; sign in to use.",
       "state": "clickable",
       "externalLinkAllowed": true
     },
@@ -97,6 +103,9 @@
         "name_en": "Zhiyu",
         "url": "https://zhiyu.finddatatech.cloud/"
       },
+      "access": "public",
+      "intro": "智语做批量情感评分，结果带来源可核。",
+      "intro_en": "Zhiyu does batch sentiment scoring with traceable sources.",
       "state": "clickable",
       "externalLinkAllowed": true
     },
@@ -115,6 +124,9 @@
         "name_en": "law-bench",
         "url": "https://lawbench.finddatatech.cloud/"
       },
+      "access": "auth",
+      "intro": "law-bench 评测法律/政务/数据本体三域，可列评测批次与领域。登录后可用。",
+      "intro_en": "law-bench evaluates legal, government and ontology domains, listing batches by domain. Sign in to use.",
       "state": "clickable",
       "externalLinkAllowed": true
     },
@@ -133,6 +145,9 @@
         "name_en": "Data series · research series and alerts",
         "url": "https://mcp.finddatatech.cloud/fd-daas-mcp/"
       },
+      "access": "tool",
+      "intro": "投研把数据系列、告警与看板统一到一个 MCP 工具面：AI 智能体可直接查指标、订阅告警、拉看板数据。这是机器接口不是网页——最快在 /demo 用一句话试。",
+      "intro_en": "Investment research unifies data series, alerts and dashboards behind one MCP tool surface; an agent queries indicators, subscribes and pulls dashboards. Machine interface — try it in one line at /demo.",
       "state": "clickable",
       "externalLinkAllowed": true
     },
@@ -151,6 +166,9 @@
         "name_en": "Paper trading",
         "url": "https://paper.finddatatech.cloud/"
       },
+      "access": "public",
+      "intro": "模拟盘可直接注册、下单并成交，52 个确定性量化工具经客户面可调，结果带证据。适合验证交易与量化链路。",
+      "intro_en": "A paper account registers, places and fills orders for real; 52 deterministic quant tools are callable with evidence. Try the trading and quant path end to end.",
       "state": "clickable",
       "externalLinkAllowed": true
     },
@@ -169,6 +187,9 @@
         "name_en": "Zhengxin",
         "url": "https://zhengxin.finddatatech.cloud/"
       },
+      "access": "public",
+      "intro": "政心提供政务信息流与来源水位，健康状态可实时查看。",
+      "intro_en": "Zhengxin offers government info streams with source-level health, visible live.",
       "state": "clickable",
       "externalLinkAllowed": true
     },
@@ -187,6 +208,9 @@
         "name_en": "Marketing",
         "url": "https://marketing.finddatatech.cloud/"
       },
+      "access": "public",
+      "intro": "营销把信号→线索→战役串成一条链路：公开页是真实产品落地页，含客服台入口。",
+      "intro_en": "Marketing runs signal → lead → campaign on one path; the public page is the real product landing with a support desk entry.",
       "state": "clickable",
       "externalLinkAllowed": true
     },
@@ -205,6 +229,9 @@
         "name_en": "Facet market",
         "url": "https://facet.finddatatech.cloud/"
       },
+      "access": "public",
+      "intro": "谦面是智能体市场：143 个 pack 匿名可浏览，是整套 pack 生态唯一免登窗口。",
+      "intro_en": "Facet is the agent marketplace: 143 packs anonymously browsable — the only no-login window into the pack ecosystem.",
       "state": "clickable",
       "externalLinkAllowed": true
     },
@@ -223,6 +250,9 @@
         "name_en": "Juchuang",
         "url": "https://juchuang.finddatatech.cloud/"
       },
+      "access": "login",
+      "intro": "剧创经 MCP 调 24 个生成工具（图/视频/渲染）。生成需登录，入口页可直接打开。",
+      "intro_en": "Juchuang drives 24 MCP generation tools (image/video/render). Generation needs sign-in; the entry page opens directly.",
       "state": "clickable",
       "externalLinkAllowed": true
     },
@@ -241,6 +271,9 @@
         "name_en": "Wanxing",
         "url": "https://wanxing.finddatatech.cloud/"
       },
+      "access": "login",
+      "intro": "萬星是 agent 服务目录与运行时：部署、驻留、门面与计费。控制台需登录。",
+      "intro_en": "Wanxing is the agent-service catalog and runtime: deploy, host, facade, metering. Console needs sign-in.",
       "state": "clickable",
       "externalLinkAllowed": true
     },
@@ -259,6 +292,9 @@
         "name_en": "Platform",
         "url": "https://platform.finddatatech.cloud/"
       },
+      "access": "login",
+      "intro": "壹座是 AI 执行底座：组建、管理、运行智能体团队与工作面。需登录（当前无自助注册/只读演示 workspace）。",
+      "intro_en": "Base is the AI execution base: build, manage and run agent teams and work surfaces. Needs sign-in (no self-serve signup / read-only demo workspace yet).",
       "state": "surface-only",
       "externalLinkAllowed": false
     },
@@ -277,6 +313,9 @@
         "name_en": "ERP board",
         "url": "https://erp.finddatatech.cloud/"
       },
+      "access": "public",
+      "intro": "ERP 板块：行业无关的复式账本内核 + 行业对账模板（跨境/餐饮），订单·收款·库存三方可对账。",
+      "intro_en": "ERP board: industry-agnostic double-entry ledger core + reconciliation templates (cross-border / restaurant); order · payment · inventory reconcilable.",
       "state": "clickable",
       "externalLinkAllowed": true
     },
@@ -295,6 +334,9 @@
         "name_en": "Demo storefront",
         "url": "https://platform.finddatatech.cloud/shop/acme/products"
       },
+      "access": "tool",
+      "intro": "电商店面是匿名可读的 API：商品目录经接口直取（当前无店面前端）。返回 JSON，适合程序或 agent 调用。",
+      "intro_en": "The e-commerce storefront is an anonymous-readable API: product catalog via endpoint (no storefront UI yet). Returns JSON — for programs or agents.",
       "state": "clickable",
       "externalLinkAllowed": true
     }
