@@ -328,6 +328,7 @@ export function createRoomRouter({
       let sawOutput = false;
       let lastErr = null;
       let text = null;
+      let approval = null; // AG-UI 座位 interrupt 时的审批载荷（wire-agui-into-zhiyu-room）
       for (let attempt = 0; attempt <= RETRY_MAX; attempt += 1) {
         sawOutput = false;
         try {
@@ -343,6 +344,7 @@ export function createRoomRouter({
             },
           });
           text = res?.text;
+          approval = res?.approval ?? null;
           lastErr = null;
           break;
         } catch (err) {
@@ -358,6 +360,16 @@ export function createRoomRouter({
         }
       }
       if (lastErr) throw lastErr;
+      // 审批走持久事件行（带 seq，可重连），不靠 seq-less overlay；只有 AG-UI 座位会带 approval。
+      if (approval) {
+        store.messageAppend({
+          roomId: room.id,
+          kind: "event",
+          content: "",
+          visibility,
+          meta: { event: "approval_pending", memberId: target.id, display, ...approval },
+        });
+      }
       const trimmed = String(text ?? "").trim();
       if (!trimmed || isPass(trimmed)) {
         store.messageAppend({
