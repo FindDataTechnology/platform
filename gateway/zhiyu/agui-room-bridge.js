@@ -104,11 +104,80 @@ export async function createRoomBridge({ url, memberId, display = "Agent",
       const { frames, rest } = parseSseChunk(buf);
       buf = rest;
       for (const f of frames) {
-        if (f.event === "approval") { onApproval && onApproval(f.data); continue; }
-        if (f.event === "overlay" && f.data && f.data.type) emit && emit(f.data);
+        if (f.event === "approval") { if (typeof onApproval === "function") onApproval(f.data); continue; }
+        if (f.event === "overlay" && f.data && f.data.type) { if (typeof emit === "function") emit(f.data); }
       }
     }
   };
   pump().catch(() => { /* 连接断，由调用方重连 */ });
   return { stop: () => reader.cancel().catch(() => {}) };
+}
+
+// ── 接线：把房间的 callAgent 包一层，AG-UI 座位走 AG-UI 流，其余原样 ──────────
+// ZHIYU_AGUI_AGENTS = JSON: { "<memberRef>": { "url": "http://fd-erp-agui/agui/agent" } }
+// **空/缺省 → 原样返回 baseCallAgent（同一函数引用），默认零行为变化。**
+
+export function parseAguiAgents(spec) {
+  if (!spec) return {};
+  try {
+    const o = typeof spec === "string" ? JSON.parse(spec) : spec;
+    return o && typeof o === "object" && !Array.isArray(o) ? o : {};
+  } catch {
+    return {};
+  }
+}
+
+/** 跑一次 AG-UI /agui/agent，流式把 TEXT_MESSAGE_CONTENT 交给 onDelta，返回累计文本。 */
+export async function runAguiTurn({ url, member, opts = {}, fetchImpl = fetch }) {
+  const { text = "", onDelta, signal } = opts;
+  const body = {
+    threadId: `zy-${member?.id ?? member?.ref ?? "seat"}-${Date.now()}`,
+    runId: `run-${Date.now()}`,
+    messages: [{ role: "user", content: String(text) }],
+    state: { text: String(text) },
+  };
+  const res = await fetchImpl(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json",
+               Accept: "application/x-ndjson, text/event-stream" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok || !res.body) throw new Error(`agui_agent_http_${res.status}`);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  let acc = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    const lines = buf.split("\n");
+    buf = lines.pop() ?? "";
+    for (const raw of lines) {
+      let line = raw.trim();
+      if (!line || line.startsWith("event:") || line.startsWith(":")) continue;
+      if (line.startsWith("data:")) line = line.slice(5).trim();
+      if (!line) continue;
+      let ev;
+      try { ev = JSON.parse(line); } catch { continue; }
+      if (ev.type === "TEXT_MESSAGE_CONTENT") {
+        const delta = ev.delta ?? "";
+        acc += delta;
+        if (typeof onDelta === "function") onDelta(delta, false);
+      }
+    }
+  }
+  return { text: acc };
+}
+
+/** 包一层 callAgent：配置里的 AG-UI 座位走 AG-UI，其余委托 base。空配置原样返回。 */
+export function wrapAguiCallAgent(baseCallAgent, { env = {}, fetchImpl = fetch } = {}) {
+  const map = parseAguiAgents(env.ZHIYU_AGUI_AGENTS);
+  if (!Object.keys(map).length) return baseCallAgent; // 默认零变化（同一函数引用）
+  return async function callAgent(member, opts = {}) {
+    const cfg = map[member?.ref];
+    if (!cfg || !cfg.url) return baseCallAgent(member, opts);
+    return runAguiTurn({ url: cfg.url, member, opts, fetchImpl });
+  };
 }
