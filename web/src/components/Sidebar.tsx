@@ -932,8 +932,12 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
           families plus the build-family shortcuts, a tall viewport is not a
           given — and an unbounded region used to overflow over the session
           list and the footer (the settings button became unclickable). */}
+      {/* 14 entries + 4 family headers need ~580px after the row compaction
+          below. A 52% cap clipped SIX entries on a 781px-tall window (measured
+          2026-11-29 with the new glyphs) — the surfaces existed but were never
+          on screen. Leave the session region a floor instead of a percentage. */}
       <div
-        className="flex max-h-[52%] min-h-0 shrink flex-col gap-0.5 overflow-y-auto overscroll-contain p-2 [scrollbar-color:var(--color-border)_transparent] [scrollbar-width:thin]"
+        className="flex max-h-[calc(100%-8rem)] min-h-0 shrink flex-col overflow-y-auto overscroll-contain p-2 [scrollbar-color:var(--color-border)_transparent] [scrollbar-width:thin]"
         data-testid="nav-region"
       >
         {navRender.map((entry) => {
@@ -947,7 +951,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
                 onClick={() => onNavigate?.()}
                 className={({ isActive }) =>
                   cn(
-                    "flex items-center gap-2 rounded-md py-2 pr-3 text-left text-sm text-muted-foreground",
+                    "flex items-center gap-2 rounded-md py-1.5 pr-3 text-left text-sm text-muted-foreground",
                     indented ? "pl-6" : "pl-3",
                     "hover:bg-muted hover:text-foreground",
                     isActive && "bg-primary-deep text-primary-foreground hover:bg-primary-deep hover:text-primary-foreground",
