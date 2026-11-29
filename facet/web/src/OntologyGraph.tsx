@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { Maximize2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 type Dict = Record<string, unknown>;
@@ -102,6 +102,17 @@ export function OntologyGraph({ domain }: { domain: string }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [override, setOverride] = useState<Record<string, { x: number; y: number }>>({});
+  const [view, setView] = useState({ x: 0, y: 0, w: W, h: H });
+  const bgDragRef = useRef<{ sx: number; sy: number; vx: number; vy: number; vw: number; vh: number } | null>(null);
+  function zoomBy(f: number) {
+    setView((v) => {
+      const nw = Math.max(W / 4, Math.min(W * 2.5, v.w * f));
+      const nh = nw * (H / W);
+      const cx = v.x + v.w / 2;
+      const cy = v.y + v.h / 2;
+      return { x: cx - nw / 2, y: cy - nh / 2, w: nw, h: nh };
+    });
+  }
   const dragRef = useRef<{ key: string } | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
@@ -163,12 +174,36 @@ export function OntologyGraph({ domain }: { domain: string }) {
   const selectedEdges = selected ? edges.filter((e) => e.from === selected || e.to === selected) : [];
 
   function onPointerMove(e: React.PointerEvent<SVGSVGElement>) {
-    const d = dragRef.current;
-    if (!d || !svgRef.current) return;
-    const rect = svgRef.current.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * W;
-    const y = ((e.clientY - rect.top) / rect.height) * H;
-    setOverride((o) => ({ ...o, [d.key]: { x, y } }));
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const nd = dragRef.current;
+    if (nd) {
+      const x = view.x + ((e.clientX - rect.left) / rect.width) * view.w;
+      const y = view.y + ((e.clientY - rect.top) / rect.height) * view.h;
+      setOverride((o) => ({ ...o, [nd.key]: { x, y } }));
+      return;
+    }
+    const bd = bgDragRef.current;
+    if (bd) {
+      const dx = ((e.clientX - bd.sx) / rect.width) * bd.vw;
+      const dy = ((e.clientY - bd.sy) / rect.height) * bd.vh;
+      setView((v) => ({ ...v, x: bd.vx - dx, y: bd.vy - dy }));
+    }
+  }
+  function onWheel(e: React.WheelEvent<SVGSVGElement>) {
+    e.preventDefault();
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const sx = (e.clientX - rect.left) / rect.width;
+    const sy = (e.clientY - rect.top) / rect.height;
+    const factor = e.deltaY < 0 ? 0.85 : 1.18;
+    setView((v) => {
+      const nw = Math.max(W / 4, Math.min(W * 2.5, v.w * factor));
+      const nh = nw * (H / W);
+      const cx = v.x + sx * v.w;
+      const cy = v.y + sy * v.h;
+      return { x: cx - sx * nw, y: cy - sy * nh, w: nw, h: nh };
+    });
   }
 
   if (error) return <p className="text-sm text-muted-foreground">{t(`catalog.benchDetail.reason.${error}`, { defaultValue: t("catalog.benchDetail.reason.unavailable") })}</p>;
@@ -197,13 +232,24 @@ export function OntologyGraph({ domain }: { domain: string }) {
           {graph.truncated ? ` · ${t("catalog.benchDetail.truncatedShort")}` : ""}
         </span>
       </div>
+      <div className="flex items-center justify-end gap-1">
+        <button type="button" onClick={() => zoomBy(0.8)} aria-label={t("catalog.benchDetail.zoomOut")} className="rounded border border-border p-1 text-muted-foreground hover:bg-muted"><ZoomOut size={14} /></button>
+        <button type="button" onClick={() => zoomBy(1.25)} aria-label={t("catalog.benchDetail.zoomIn")} className="rounded border border-border p-1 text-muted-foreground hover:bg-muted"><ZoomIn size={14} /></button>
+        <button type="button" onClick={() => setView({ x: 0, y: 0, w: W, h: H })} aria-label={t("catalog.benchDetail.fit")} className="rounded border border-border p-1 text-muted-foreground hover:bg-muted"><Maximize2 size={14} /></button>
+      </div>
       <svg
         ref={svgRef}
-        viewBox={`0 0 ${W} ${H}`}
-        className="w-full rounded-md border border-border bg-card"
+        viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
+        className="w-full touch-none rounded-md border border-border bg-card"
         onPointerMove={onPointerMove}
-        onPointerUp={() => (dragRef.current = null)}
-        onPointerLeave={() => (dragRef.current = null)}
+        onPointerUp={() => { dragRef.current = null; bgDragRef.current = null; }}
+        onPointerLeave={() => { dragRef.current = null; bgDragRef.current = null; }}
+        onPointerDown={(e) => {
+          if (e.target === e.currentTarget) {
+            bgDragRef.current = { sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, vw: view.w, vh: view.h };
+          }
+        }}
+        onWheel={onWheel}
       >
         {edges.map((e, i) => {
           const fi = nodes.findIndex((n) => n.key === e.from);
@@ -259,15 +305,15 @@ export function OntologyGraph({ domain }: { domain: string }) {
         })}
       </svg>
       {selectedNode && (
-        <EntityPanel node={selectedNode} edges={selectedEdges} onClose={() => setSelected(null)} />
+        <EntityPanel node={selectedNode} edges={selectedEdges} onClose={() => setSelected(null)} onSelect={(k) => setSelected(k)} />
       )}
     </div>
   );
 }
 
-function EntityPanel({ node, edges, onClose }: { node: GNode; edges: GEdge[]; onClose: () => void }) {
+function EntityPanel({ node, edges, onClose, onSelect }: { node: GNode; edges: GEdge[]; onClose: () => void; onSelect: (key: string) => void }) {
   const { t } = useTranslation();
-  const attrs = node.attrs ? Object.entries(node.attrs).slice(0, 10) : [];
+  const attrs = node.attrs ? Object.entries(node.attrs) : [];
   return (
     <div className="rounded-md border border-border p-3 text-sm" data-testid="catalog-bench-entity-panel">
       <div className="flex items-start justify-between gap-2">
@@ -292,13 +338,16 @@ function EntityPanel({ node, edges, onClose }: { node: GNode; edges: GEdge[]; on
         <div className="mt-2">
           <p className="text-xs text-muted-foreground">{t("catalog.benchDetail.neighbors")}</p>
           <ul className="mt-1 space-y-0.5 text-xs">
-            {edges.map((e, i) => (
-              <li key={`${e.from}|${e.to}|${e.kind}`} className="break-words">
-                <span className="font-mono">{e.from === node.key ? e.to : e.from}</span>
-                <span className="mx-1 text-muted-foreground">—{e.kind}—</span>
-                <span className="font-mono text-muted-foreground">{e.from === node.key ? t("catalog.benchDetail.outgoing") : t("catalog.benchDetail.incoming")}</span>
-              </li>
-            ))}
+            {edges.map((e) => {
+              const nb = e.from === node.key ? e.to : e.from;
+              return (
+                <li key={`${e.from}|${e.to}|${e.kind}`} className="break-words">
+                  <button type="button" onClick={() => onSelect(nb)} className="font-mono text-primary hover:underline">{nb}</button>
+                  <span className="mx-1 text-muted-foreground">—{e.kind}—</span>
+                  <span className="font-mono text-muted-foreground">{e.from === node.key ? t("catalog.benchDetail.outgoing") : t("catalog.benchDetail.incoming")}</span>
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}

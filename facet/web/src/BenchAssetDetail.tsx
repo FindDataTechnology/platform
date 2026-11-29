@@ -310,7 +310,7 @@ function OntologyInstances({ domain, entityTypes }: { domain: string; entityType
                   {x.body != null && <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground break-words"><Highlight text={String(x.body)} query={q} /></p>}
                   {sel === String(x.key) && x.attrs && typeof x.attrs === "object" && (
                     <dl className="mt-2 grid grid-cols-[max-content_1fr] gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground" data-testid="catalog-bench-entity-inline">
-                      {Object.entries(x.attrs as Dict).slice(0, 12).map(([k, v]) => (
+                      {Object.entries(x.attrs as Dict).map(([k, v]) => (
                         <div key={k} className="contents">
                           <dt className="font-mono">{k}</dt>
                           <dd className="break-words">{typeof v === "object" && v !== null ? JSON.stringify(v) : String(v)}</dd>
@@ -424,7 +424,7 @@ function GoldDetail({ units, entryCount }: { units: Dict[]; entryCount?: number 
 
 function GoldBody({ text, id }: { text: string; id: string }) {
   const { t } = useTranslation();
-  const LONG = 220;
+  const LONG = 160;
   const [open, setOpen] = useState(false);
   const long = text.length > LONG;
   const shown = open || !long ? text : `${text.slice(0, LONG)}…`;
