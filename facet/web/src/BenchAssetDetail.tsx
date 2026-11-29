@@ -417,7 +417,7 @@ function OntologyInstances({ domain, entityTypes, tiers, sens }: { domain: strin
       <div ref={sentinelRef} aria-hidden />
       <div className="space-y-2 border-t border-border pt-4">
         <h3 className="text-sm font-semibold">{t("catalog.benchDetail.graph")}</h3>
-        <OntologyGraph domain={domain} />
+        <OntologyGraph domain={domain} highlight={q} />
       </div>
     </section>
   );

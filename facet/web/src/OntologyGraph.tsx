@@ -95,7 +95,7 @@ function layout(nodes: GNode[], edges: GEdge[]): { x: number; y: number }[] {
   return pos;
 }
 
-export function OntologyGraph({ domain }: { domain: string }) {
+export function OntologyGraph({ domain, highlight }: { domain: string; highlight?: string }) {
   const { t } = useTranslation();
   const [graph, setGraph] = useState<Graph | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -108,6 +108,15 @@ export function OntologyGraph({ domain }: { domain: string }) {
   const [hoverEdge, setHoverEdge] = useState<string | null>(null);
   const [colorMode, setColorMode] = useState<"kind" | "tier">("kind");
   const bgDragRef = useRef<{ sx: number; sy: number; vx: number; vy: number; vw: number; vh: number } | null>(null);
+  function focusNode(key: string) {
+    const i = nodes.findIndex((n) => n.key === key);
+    if (i < 0) return;
+    const p = posOf(i);
+    const w = W / 2.5;
+    const h = w * (H / W);
+    setView({ x: p.x - w / 2, y: p.y - h / 2, w, h });
+    setSelected(key);
+  }
   function zoomBy(f: number) {
     setView((v) => {
       const nw = Math.max(W / 4, Math.min(W * 2.5, v.w * f));
@@ -166,6 +175,16 @@ export function OntologyGraph({ domain }: { domain: string }) {
   const edgeKinds = useMemo(() => [...new Set(edges.map((e) => e.kind))].sort(), [edges]);
   const kindByKey = useMemo(() => new Map(nodes.map((n) => [n.key, n.kind ?? "—"])), [nodes]);
   const active = hover ?? selected;
+  const hl = (highlight ?? "").trim().toLowerCase();
+  const matchSet = useMemo(() => {
+    if (!hl) return null;
+    const set = new Set<string>();
+    for (const n of nodes) {
+      const hay = `${n.key} ${n.body ?? ""} ${JSON.stringify(n.attrs ?? {})}`.toLowerCase();
+      if (hay.includes(hl)) set.add(n.key);
+    }
+    return set;
+  }, [hl, nodes]);
   const neighbors = useMemo(() => {
     if (!active) return null;
     const s = new Set<string>([active]);
@@ -215,6 +234,7 @@ export function OntologyGraph({ domain }: { domain: string }) {
   if (error) return <p className="text-sm text-muted-foreground">{t(`catalog.benchDetail.reason.${error}`, { defaultValue: t("catalog.benchDetail.reason.unavailable") })}</p>;
   if (!graph) return <p className="text-sm text-muted-foreground">{t("catalog.loading")}</p>;
   if (nodes.length === 0) return <p className="text-sm text-muted-foreground">{t("catalog.benchDetail.graphEmpty")}</p>;
+  if (matchSet && matchSet.size === 0) return <p className="text-sm text-muted-foreground">{t("catalog.benchDetail.graphNoMatch")}</p>;
 
   return (
     <div className="space-y-3">
@@ -281,6 +301,7 @@ export function OntologyGraph({ domain }: { domain: string }) {
           const incidentNode = nodeFocus ? kindByKey.get(e.from) === nodeFocus || kindByKey.get(e.to) === nodeFocus : false;
           const matchesEdge = edgeFocus ? e.kind === edgeFocus : false;
           const eFiltered = (nodeFocus || edgeFocus) ? !(matchesEdge || incidentNode) : false;
+          const eMatchDim = matchSet ? !(matchSet.has(e.from) || matchSet.has(e.to)) : false;
           const ekey = `${e.from}|${e.to}|${e.kind}`;
           const showLabel = hoverEdge === ekey;
           const mx = (a.x + b.x) / 2;
@@ -296,7 +317,7 @@ export function OntologyGraph({ domain }: { domain: string }) {
                 className={hot || showLabel ? "text-primary" : "text-muted-foreground/40"}
                 stroke="currentColor"
                 strokeWidth={hot || showLabel ? 1.8 : 1}
-                strokeOpacity={eFiltered ? 0.1 : neighbors && !hot ? 0.25 : 0.8}
+                strokeOpacity={eFiltered || eMatchDim ? 0.1 : neighbors && !hot ? 0.25 : 0.8}
                 pointerEvents="none"
               >
                 <title>{`${e.from} —${e.kind}→ ${e.to}`}</title>
@@ -317,7 +338,8 @@ export function OntologyGraph({ domain }: { domain: string }) {
           const matchesNode = nodeFocus ? nk === nodeFocus : false;
           const incidentEdge = edgeFocus ? edges.some((e) => e.kind === edgeFocus && (e.from === n.key || e.to === n.key)) : false;
           const filteredOut = (nodeFocus || edgeFocus) ? !(matchesNode || incidentEdge) : false;
-          const dim = (neighbors && !neighbors.has(n.key)) || filteredOut;
+          const matchDim = matchSet ? !matchSet.has(n.key) : false;
+          const dim = (neighbors && !neighbors.has(n.key)) || filteredOut || matchDim;
           const label = n.key.length > 14 ? `${n.key.slice(0, 13)}…` : n.key;
           const ly = p.y + (i % 2 === 0 ? r + 10 : -r - 4);
           return (
@@ -330,6 +352,7 @@ export function OntologyGraph({ domain }: { domain: string }) {
               onPointerDown={(e) => { dragRef.current = { key: n.key }; e.stopPropagation(); }}
               onPointerUp={(e) => e.stopPropagation()}
             >
+              <title>{n.key}</title>
               <circle
                 cx={p.x}
                 cy={p.y}
@@ -352,13 +375,13 @@ export function OntologyGraph({ domain }: { domain: string }) {
         })}
       </svg>
       {selectedNode && (
-        <EntityPanel node={selectedNode} edges={selectedEdges} domain={domain} onClose={() => setSelected(null)} onSelect={(k) => setSelected(k)} />
+        <EntityPanel node={selectedNode} edges={selectedEdges} domain={domain} onClose={() => setSelected(null)} onSelect={(k) => setSelected(k)} onFocus={focusNode} />
       )}
     </div>
   );
 }
 
-function EntityPanel({ node, edges, domain, onClose, onSelect }: { node: GNode; edges: GEdge[]; domain: string; onClose: () => void; onSelect: (key: string) => void }) {
+function EntityPanel({ node, edges, domain, onClose, onSelect, onFocus }: { node: GNode; edges: GEdge[]; domain: string; onClose: () => void; onSelect: (key: string) => void; onFocus: (key: string) => void }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const attrs = node.attrs ? Object.entries(node.attrs) : [];
@@ -368,6 +391,7 @@ function EntityPanel({ node, edges, domain, onClose, onSelect }: { node: GNode; 
         <p className="font-mono text-xs break-all">{node.key}</p>
         <div className="flex items-center gap-3">
           {node.kind && <span className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">{node.kind}</span>}
+          <button type="button" onClick={() => onFocus(node.key)} className="text-xs text-primary hover:underline">{t("catalog.benchDetail.focusInGraph")}</button>
           <a href={`https://lawbench.finddatatech.cloud/d/${encodeURIComponent(domain)}/ontology`} target="_blank" rel="noreferrer" className="text-xs text-muted-foreground hover:text-foreground hover:underline">
             {t("catalog.benchDetail.openLawbench")} ↗
           </a>

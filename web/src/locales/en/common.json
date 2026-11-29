@@ -5827,6 +5827,8 @@
       "copyAsset": "Copy asset",
       "openLawbench": "Open in lawbench",
       "copyRef": "Copy reference",
+      "graphNoMatch": "No matching nodes",
+      "focusInGraph": "Focus in graph",
       "exportJson": "Export JSON",
       "exportCsv": "Export CSV",
       "exportDone": "Exported {{n}}",
