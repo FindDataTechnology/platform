@@ -1,0 +1,28 @@
+# Tasks
+
+## 1. 抽取派生函数
+
+- [ ] 1.1 从 `server.js` 的 boot 段抽出 `rebuildScopedSkillDirs()`（遍历
+  `knownPresetIds()` → `personaSkillDirs`），boot 与装包路径共用。验证：现有单测/e2e 全绿；
+  boot 日志与改动前逐项一致。
+- [ ] 1.2 单测：给定 stub 的 `personaSkillDirs`，函数返回完整 map；某 preset 抛错时该项为
+  `[]` 且记录告警。验证：`node --test` 通过。
+
+## 2. 装包/升级路径接线
+
+- [ ] 2.1 `installPack` 的 `onCatalogChanged`（或等价钩子）在 scoped 模式下调用重建并重写
+  presets patch，然后按既有 `dshUpdateSkills` 机制重载子进程。验证：装包后日志出现
+  「scoped skills rebuilt」。
+- [ ] 2.2 重建失败时 catch + warn，保留旧面。验证：注入一个抛错的 preset id，装包仍成功、
+  日志点名失败项。
+
+## 3. 真实验收
+
+- [ ] 3.1 不重启 platform，安装/升级一个带 `agent.resources.skills` 的包（本轮用轮动 v21），
+  在聚焦角色里问技能清单。验证：清单含该包的 4 个技能（此前只有 baseline 5 个）。
+- [ ] 3.2 再升级一次（v22 或等价），验证无需重启仍然生效。
+
+## Workflow follow-up
+
+- MCP 软限（27/22）与硬顶（~30）单独治理：装包预算拒绝与提示是否要在 UI 前置。
+- 本 change 不解决「cell 重启后前端选择态丢失」的现象，那是另一个问题。
