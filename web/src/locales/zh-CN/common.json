@@ -6074,5 +6074,9 @@
     "adoptionDeploy": "已被部署 {{deployments}} 次",
     "adoptionSubs": "{{subscribers}} 人订阅",
     "adoption": "已被部署 {{deployments}} 次、{{subscribers}} 人订阅"
+  },
+  "packCard": {
+    "ability": "能做",
+    "composition": "构成"
   }
 }

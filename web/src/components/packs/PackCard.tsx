@@ -242,7 +242,7 @@ export function PackCard({
               className="mt-1 line-clamp-1 text-xs text-muted-foreground"
               data-testid={`pack-outcomes-${pack.id}`}
             >
-              {outcomeLine}
+              <span className="font-medium text-foreground">{t("packCard.ability")}</span> {outcomeLine}
             </p>
           ) : null}
 
@@ -261,7 +261,10 @@ export function PackCard({
 
           {/* Slot 3 · obtainable signals — unknown counts omit the segment. */}
           {(pack.skillCount !== undefined || pack.agentCount !== undefined || pack.mcpCount !== undefined) && (
-            <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">{signals}</div>
+            <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">
+              <span className="opacity-70">{t("packCard.composition")}</span>
+              {signals}
+            </div>
           )}
 
           {/* Slot 4 · audience — the declared v2 audience renders when every

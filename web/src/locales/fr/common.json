@@ -6074,5 +6074,9 @@
     "adoptionDeploy": "Déployé {{deployments}} fois",
     "adoptionSubs": "{{subscribers}} abonné(s)",
     "adoption": "Déployé {{deployments}} fois, {{subscribers}} abonné(s)"
+  },
+  "packCard": {
+    "ability": "Sait faire",
+    "composition": "Composition"
   }
 }

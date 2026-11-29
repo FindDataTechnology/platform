@@ -23,7 +23,7 @@
 
 ## 4. 详情重排（`pack-marketplace`）
 
-- [ ] 4.1 `pack-sections.ts`：新增 `deeds` 段；把 roles/skills/mcp 归入可折叠「构成」组；导航与渲染锚点一一对应。
+- [x] 4.1 `pack-sections.ts`：新增 `deeds` 段；把 roles/skills/mcp 归入可折叠「构成」组；导航与渲染锚点一一对应。
 - [x] 4.2 `PackDetailPage` 按 承诺与能力 → 实绩 → 三步上手 → 示例 → 构成（折叠）→ 边界 → 版本 渲染。
 - [ ] 4.3 折叠展开后 IntersectionObserver 高亮重算，点击抑制窗口沿用现有手法。
 

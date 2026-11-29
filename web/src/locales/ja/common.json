@@ -6074,5 +6074,9 @@
     "adoptionDeploy": "{{deployments}} 回デプロイ済み",
     "adoptionSubs": "{{subscribers}} 人が購読",
     "adoption": "{{deployments}} 回デプロイ済み、{{subscribers}} 人が購読"
+  },
+  "packCard": {
+    "ability": "できること",
+    "composition": "構成"
   }
 }
