@@ -136,10 +136,12 @@ test.describe("fleets board", () => {
     await expect(page.getByTestId("fleets-page")).toBeVisible({ timeout: 15000 });
     // In flight: placeholders stand in; the empty copy must not appear.
     await expect(page.getByTestId("fleets-loading")).toBeVisible();
+    await expect(page.getByTestId("fleets-overview-loading")).toBeVisible();
     await expect(page.getByTestId("fleets-empty")).toHaveCount(0);
     // Once it lands: the list replaces the placeholders.
     await expect(page.getByTestId("fleet-card-fleet_demo")).toBeVisible({ timeout: 15000 });
     await expect(page.getByTestId("fleets-loading")).toHaveCount(0);
+    await expect(page.getByTestId("fleets-overview-loading")).toHaveCount(0);
   });
 
   test("org tree renders depth-ordered posts with derived badges", async ({ page }) => {

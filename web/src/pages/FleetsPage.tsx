@@ -1001,7 +1001,19 @@ export function FleetsPage() {
         {/* detail — cockpit when a fleet is selected; otherwise the hub face
             (overview default, manage table, owner board) by query switch */}
         <div ref={detailPaneRef} className="min-w-0 flex-1 overflow-y-auto p-4" data-testid="fleet-detail">
-          {hubView === "manage" && !selected ? (
+          {!selected && fleetsLoading && fleets.length === 0 ? (
+            // Cold load with no cache: the hub faces would otherwise render
+            // their empty copy ("还没有智能体团队") while the list is still in
+            // flight — a false state when teams do exist (loading-state-sweep).
+            <div className="space-y-3" data-testid="fleets-overview-loading" aria-busy="true">
+              <Skeleton className="h-7 w-48" />
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {[0, 1, 2].map((i) => (
+                  <Skeleton key={i} className="h-28 w-full" />
+                ))}
+              </div>
+            </div>
+          ) : hubView === "manage" && !selected ? (
             <TeamsManagementView
               fleets={fleets}
               modelRoster={modelRoster ?? []}
