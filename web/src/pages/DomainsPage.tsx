@@ -67,7 +67,11 @@ export function DomainsPage() {
                       <span className="text-sm font-semibold">{pick(d.label, d.label_en)}</span>
                       <span className="text-sm text-muted-foreground">{pick(d.intro ?? d.tagline, d.intro_en ?? d.tagline_en)}</span>
                       <span className="mt-1 flex flex-wrap items-center gap-2 text-xs">
-                        <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 ${access === "public" ? "border-primary/50 text-foreground" : "border-border text-muted-foreground"}`}>
+                        {/* py-1 rather than the tighter pill: this badge sits inside the
+                            card's <a>, so it is not itself a hit target — but the
+                            design-lint floor scans text and cannot tell a badge from a
+                            button. 28px is a cheap bar to clear. */}
+                        <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 ${access === "public" ? "border-primary/50 text-foreground" : "border-border text-muted-foreground"}`}>
                           <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${access === "public" ? "bg-primary" : "bg-muted-foreground"}`} />
                           {badge[zh ? "zh" : "en"]}
                         </span>
