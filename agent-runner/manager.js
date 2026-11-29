@@ -230,6 +230,12 @@ export class ChildManager {
     if (this.config.residencyMetering !== false) {
       this.residencyTimer = setInterval(() => { try { this.#emitResidencySample(); } catch { /* never breaks serving */ } }, 60_000);
       this.residencyTimer.unref?.();
+      // Storage is a daily fact, not a per-turn one: measure once a day (and
+      // once after boot, delayed so a rollout never storms the disk).
+      this.storageTimer = setInterval(() => { try { this.#emitStorageSample(); } catch { /* never breaks serving */ } }, 86_400_000);
+      this.storageTimer.unref?.();
+      const storageBoot = setTimeout(() => { try { this.#emitStorageSample(); } catch { /* ignore */ } }, 300_000);
+      storageBoot.unref?.();
     }
   }
 
@@ -1547,6 +1553,40 @@ export class ChildManager {
       for (const entry of members) {
         this.#fleetEmit("resident_sample", entry, {
           mem_mb_ms: memMbMs, window_ms: windowMs,
+          ...(members.length > 1 ? { shared: true, members: members.length } : {}),
+        });
+      }
+    }
+  }
+
+  // Storage metering (add-residency-resource-billing): one sample per agent per
+  // day, measured from its materialized home. A pod's directory is shared by
+  // its members and split equally. Measurement failure skips the day — never 0.
+  #emitStorageSample() {
+    if (!this.events || !this.config.homeRoot) return;
+    const byChild = new Map();
+    for (const [agentKey, route] of this.groups) {
+      const entry = this.entries.get(agentKey);
+      if (!entry) continue;
+      const arr = byChild.get(route.childKey) ?? [];
+      arr.push({ entry, agentKey });
+      byChild.set(route.childKey, arr);
+    }
+    for (const [childKey, members] of byChild) {
+      // Solo/pod homes live at <homeRoot>/<childKey>; ACP workspaces at
+      // <homeRoot>/ws/<agentKey>. Take whichever exists (largest wins).
+      let bytes = null;
+      for (const p of [path.join(this.config.homeRoot, childKey), ...members.map((m) => path.join(this.config.homeRoot, "ws", m.agentKey))]) {
+        try {
+          const kb = Number(String(execSync(`du -sk ${JSON.stringify(p)}`, { encoding: "utf8" })).trim().split(/\s+/)[0]);
+          if (Number.isFinite(kb) && (bytes == null || kb * 1024 > bytes)) bytes = kb * 1024;
+        } catch { /* missing dir or no du: try the next candidate */ }
+      }
+      if (bytes == null) continue;
+      const share = Math.round(bytes / members.length);
+      for (const { entry } of members) {
+        this.#fleetEmit("storage_sample", entry, {
+          bytes: share,
           ...(members.length > 1 ? { shared: true, members: members.length } : {}),
         });
       }
