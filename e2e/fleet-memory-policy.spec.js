@@ -82,11 +82,19 @@ async function openDrawer(page) {
 
   await page.goto(`/fleets/${FLEET_ID}`);
   await expect(page.getByTestId("fleets-page")).toBeVisible({ timeout: 15000 });
+  // The cockpit aggregate renders after the hub shell; wait for it so the
+  // first click is not racing the loading frame.
+  await expect(page.getByTestId("cockpit-header")).toBeVisible({ timeout: 20000 });
   // Narrow screens fold the team profile (which carries the structure tree)
   // into a drawer — open it before reaching the per-post memory button.
   const railOpen = page.getByTestId("team-profile-rail-open");
-  if (await railOpen.isVisible()) await railOpen.click();
-  await page.getByTestId("member-memory-drawer-ceo").click();
+  if (await railOpen.isVisible()) {
+    await railOpen.click();
+    await expect(page.getByTestId("team-profile-rail")).toBeVisible();
+  }
+  const memoryBtn = page.getByTestId("member-memory-drawer-ceo");
+  await expect(memoryBtn).toBeVisible({ timeout: 10000 });
+  await memoryBtn.click();
   await expect(page.getByTestId("fleet-memory-drawer")).toBeVisible({ timeout: 15000 });
   // The panel starts collapsed — the entries list is the drawer's primary job.
   await page.getByTestId("fleet-memory-policy-toggle").click();
