@@ -174,6 +174,31 @@ export function createPackRegistry({ file }) {
         Date.now(),
       );
   }
+  // Fleet rows from the deployment repo (2026-11-30): the table used to be
+  // hand-edited, and a stale base_url sent the registry proxy to the wrong
+  // host (405 on a live deploy). AGENT_RUNNER_ROWS is now the declared truth:
+  // on boot every listed row is upserted, so the manifest is the single source
+  // and a node/IP move is a one-line deploy change.
+  if (process.env.AGENT_RUNNER_ROWS) {
+    try {
+      const rows = JSON.parse(process.env.AGENT_RUNNER_ROWS);
+      if (Array.isArray(rows)) {
+        const up = db.prepare(`INSERT INTO agent_runners (id, base_url, port_base, port_span, note, created_at)
+          VALUES (?, ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET base_url = excluded.base_url, port_base = excluded.port_base,
+            port_span = excluded.port_span, note = excluded.note`);
+        for (const r of rows) {
+          if (!r?.id || !r?.baseUrl) continue;
+          const base = Number.isInteger(r.portBase) && r.portBase > 0 ? r.portBase : 8791;
+          const span = Number.isInteger(r.portSpan) && r.portSpan > 0 ? r.portSpan : 32;
+          up.run(String(r.id), String(r.baseUrl).replace(/\/+$/, ""), base, span, String(r.note || ""), Date.now());
+        }
+      }
+    } catch (e) {
+      console.warn(`[packs] AGENT_RUNNER_ROWS invalid — fleet rows unchanged: ${e?.message || e}`);
+    }
+  }
+
   db.exec(`CREATE TABLE IF NOT EXISTS deployment_keys (
     pack_id TEXT NOT NULL,
     agent_id TEXT NOT NULL,
