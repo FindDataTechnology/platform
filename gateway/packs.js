@@ -141,6 +141,24 @@ export function createPackRegistry({ file }) {
     PRIMARY KEY (pack_id, agent_id, deployed_by)
   )`);
 
+  // Verification runs (surface-abilities-and-deeds): an append-only record of
+  // real, replayable checks a pack's assets went through (e.g. a run-card /
+  // evidence-bundle verdict). The market deeds face reads these; nothing here
+  // is authored copy — a row exists only because a check actually ran. Kept
+  // central (next to the pack registry) so a verdict outlives any one cell.
+  db.exec(`CREATE TABLE IF NOT EXISTS pack_verification_runs (
+    id TEXT PRIMARY KEY,
+    pack_id TEXT NOT NULL,
+    version INTEGER,
+    kind TEXT NOT NULL DEFAULT 'verification',
+    passed INTEGER NOT NULL,
+    total INTEGER,
+    source TEXT NOT NULL DEFAULT 'run-card',
+    evidence_ref TEXT,
+    ran_at INTEGER NOT NULL
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_pack_verification_pack ON pack_verification_runs(pack_id, ran_at)`);
+
   // Platform billing (add-agent-platform-ops D1/D2; revised by
   // revise-billing-key-acquisition): the deployer→sub2api account mapping is
   // identity + account id only — the legacy password column is kept for
@@ -1155,6 +1173,29 @@ export function createPackRegistry({ file }) {
       return out;
     },
 
+    // Verification runs (surface-abilities-and-deeds). Append-only: one row per
+    // real check. `passed` is 0/1; `total`/`evidence_ref` are optional context.
+    recordVerificationRun({ packId, version = null, kind = "verification", passed, total = null, source = "run-card", evidenceRef = null, ranAt = null }) {
+      const id = randomBytes(12).toString("hex");
+      const at = Number.isFinite(ranAt) ? ranAt : now();
+      db.prepare(
+        `INSERT INTO pack_verification_runs (id, pack_id, version, kind, passed, total, source, evidence_ref, ran_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(id, packId, version == null ? null : Number(version), String(kind), passed ? 1 : 0, total == null ? null : Number(total), String(source), evidenceRef == null ? null : String(evidenceRef), at);
+      return { id, packId, version, kind, passed: Boolean(passed), total, source, evidenceRef, ranAt: at };
+    },
+
+    /** Latest N runs for a pack, newest first, shaped for `deriveDeeds`. */
+    verificationRuns(packId, { limit = 5 } = {}) {
+      return db.prepare(
+        `SELECT id, pack_id AS packId, version, kind, passed, total, source, evidence_ref AS evidenceRef, ran_at AS ranAt
+         FROM pack_verification_runs WHERE pack_id = ? ORDER BY ran_at DESC, id DESC LIMIT ?`,
+      ).all(packId, Math.min(Math.max(Number(limit) || 5, 1), 50)).map((r) => ({
+        ...r,
+        passed: r.passed === 1,
+      }));
+    },
+
     authorEmail(id) {
       return packRow(id)?.author_email ?? null;
     },
@@ -2034,9 +2075,21 @@ export function registerPackRoutes(app, {
       console.warn(`[packs] deeds deployment read degraded for ${id}: ${e?.message || e}`);
     }
     const lastAt = deals.reduce((max, d) => (typeof d.deployedAt === "number" && d.deployedAt > max ? d.deployedAt : max), 0);
+    let benchRuns = [];
+    try {
+      benchRuns = registry.verificationRuns(id).map((r) => ({
+        passed: r.passed,
+        total: r.total ?? undefined,
+        at: r.ranAt,
+        source: r.source,
+      }));
+    } catch (e) {
+      console.warn(`[packs] deeds verification read degraded for ${id}: ${e?.message || e}`);
+    }
     res.json(
       deriveDeeds({
         mode: DEED_MODE.template,
+        benchRuns,
         adoption: {
           deployments: deals.length,
           subscribers: registry.subscriberCount(id),

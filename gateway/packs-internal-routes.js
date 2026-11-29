@@ -54,6 +54,25 @@ app.get("/api/packs/internal/author/:id", (req, res) => {
   res.json({ authorEmail: registry.authorEmail(req.params.id) });
 });
 
+// Verification runs (surface-abilities-and-deeds): the 知验台 / a run-card
+// verifier records a real check outcome here; the market deeds face reads it.
+// Append-only, service-credential gated. `passed` is required; everything else
+// is context. Nothing is fabricated by the platform — this only stores what a
+// caller actually ran.
+app.post("/api/packs/internal/verifications", express.json({ limit: "8kb" }), (req, res) => {
+  if (!internalAuth(req, res)) return;
+  const { packId, version = null, kind = "verification", passed, total = null, source = "run-card", evidenceRef = null, ranAt = null } = req.body || {};
+  if (!packId || typeof passed !== "boolean") {
+    return res.status(400).json({ error: "packId and boolean passed are required" });
+  }
+  const run = registry.recordVerificationRun({ packId: String(packId), version, kind, passed, total, source, evidenceRef, ranAt });
+  res.status(201).json({ run });
+});
+app.get("/api/packs/internal/verifications/:id", (req, res) => {
+  if (!internalAuth(req, res)) return;
+  res.json({ runs: registry.verificationRuns(req.params.id, { limit: req.query.limit }) });
+});
+
 // Internal: the runner fleet (add-runner-fleet-sharding D2) — placement
 // surfaces (console deploy picker, facade) read the machines and their
 // port geometry over the same service-credential gate as the deployments.

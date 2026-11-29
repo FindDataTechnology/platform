@@ -135,6 +135,8 @@ const EXPECTED_ROUTES = [
   "GET /api/packs/internal/deployments",
   "GET /api/packs/internal/deployments/:id",
   "GET /api/packs/internal/author/:id",
+  "POST /api/packs/internal/verifications",
+  "GET /api/packs/internal/verifications/:id",
   "GET /api/packs/internal/runners",
   "POST /api/packs/internal/deployments/:packId/:agentId/host-settle",
   "POST /api/packs/internal/matters/:packId/:agentId/open",
