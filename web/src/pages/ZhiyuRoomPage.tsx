@@ -1012,6 +1012,15 @@ export function ZhiyuRoomPage() {
     }
   });
   const privateRows = rows.filter((r) => myMemberId && r.visibility === `private:${myMemberId}`);
+  // Resolved approvals (wire-agui-into-zhiyu-room): a pending card hides its
+  // 批准/拒绝 once a sibling approval_resolved for the same interrupt exists.
+  const resolvedApprovals = new Map<string, boolean>();
+  for (const r of rows) {
+    const m = r.meta as Record<string, unknown> | null;
+    if (m && m.event === "approval_resolved" && m.interruptId) {
+      resolvedApprovals.set(String(m.interruptId), Boolean(m.approved));
+    }
+  }
 
   return (
     <div className="flex h-full min-h-0" data-testid="zhiyu-room">
@@ -1175,13 +1184,15 @@ export function ZhiyuRoomPage() {
                 return (
                   <div key={row.seq} className="my-2 rounded-md border border-border/70 bg-muted/30 px-3 py-2 text-xs" data-testid={`zy-approval-${row.seq}`}>
                     <div className="text-foreground">{row.content?.trim() || String(row.meta?.reason ?? "")}</div>
-                    {interruptId && active && (
+                    {resolvedApprovals.has(interruptId) ? (
+                      <div className="mt-1 text-muted-foreground">{resolvedApprovals.get(interruptId) ? "已批准" : "已拒绝"}</div>
+                    ) : interruptId && active ? (
                       <div className="mt-1.5 flex flex-wrap items-center gap-2">
                         <Button size="sm" className="h-6 px-2 text-xs" disabled={approvalBusy === interruptId} data-testid={`zy-approve-${row.seq}`} onClick={() => void decideApproval(interruptId, true)}>批准</Button>
                         <Button size="sm" variant="outline" className="h-6 px-2 text-xs" disabled={approvalBusy === interruptId} data-testid={`zy-reject-${row.seq}`} onClick={() => void decideApproval(interruptId, false)}>拒绝</Button>
                         {approvalError && <span className="text-status-failed">{approvalError}</span>}
                       </div>
-                    )}
+                    ) : null}
                   </div>
                 );
               }

@@ -118,6 +118,20 @@ export function registerZhiyuRoutes(app, {
   // `agent_failed` events — an unconfigured deployment still has fully
   // functional human-only rooms rather than a silent void.
   const bus = new EventEmitter();
+  // Late-join convergence (wire-agui-into-zhiyu-room 2.3): remember the in-flight
+  // overlay text per room so a client connecting MID-run still sees the bubble.
+  // Updated ONCE per emit (by wrapping the shared bus), so N connections do not
+  // multiply the append; tracking is wrapped so it can never break a broadcast.
+  const activeRuns = new Map(); // roomId -> { memberId, display, text }
+  const trackRun = (roomId, ev) => {
+    if (!ev || typeof ev.type !== "string") return;
+    const cur = activeRuns.get(roomId);
+    if (ev.type === "agent_start") activeRuns.set(roomId, { memberId: ev.memberId, display: ev.display, text: "" });
+    else if (ev.type === "agent_delta" && cur && cur.memberId === ev.memberId) cur.text += ev.delta || "";
+    else if (ev.type === "agent_done") activeRuns.delete(roomId);
+  };
+  const _busEmit = bus.emit.bind(bus);
+  bus.emit = (roomId, ev) => { try { trackRun(roomId, ev); } catch { /* never break broadcast */ } return _busEmit(roomId, ev); };
   const missingLane = async () => {
     throw new Error("agent lane not configured on this deployment");
   };
@@ -1496,6 +1510,15 @@ export function registerZhiyuRoutes(app, {
     });
     res.flushHeaders?.();
     res.write(`retry: 1000\n\n`);
+    { // 2.3: a client connecting mid-run gets the in-flight bubble first.
+      const snap = activeRuns.get(roomId);
+      if (snap && snap.text) {
+        try {
+          res.write(`event: overlay\ndata: ${JSON.stringify({ type: "agent_start", roomId, memberId: snap.memberId, display: snap.display, visibility: "shared" })}\n\n`);
+          res.write(`event: overlay\ndata: ${JSON.stringify({ type: "agent_delta", roomId, memberId: snap.memberId, display: snap.display, delta: snap.text, visibility: "shared" })}\n\n`);
+        } catch { /* client gone */ }
+      }
+    }
     const pump = () => {
       try {
         const rows = readWindow({ roomId, viewerMemberId: auth.myUser?.id ?? null, after: last });
