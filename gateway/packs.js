@@ -2525,6 +2525,26 @@ export function registerPackRoutes(app, {
           agentKeyValues.set(agentId, key);
         }
 
+        // Auto-mint (auto-billing-key): a selected agent without a pasted key
+        // gets one minted under the deployer's own account via the admin
+        // credential — the deployer never has to paste anything. One key per
+        // agent keeps model cost attributable. Falls back to the paste
+        // requirement when upstream minting is unavailable.
+        const mintGroup = Number.parseInt(String(process.env.CIYUAN_MINT_GROUP_ID ?? ""), 10) || 3;
+        for (const agentId of deployIds) {
+          if (billingKeys[agentId] != null) continue;
+          if (typeof sub2api.createUserApiKey !== "function") continue;
+          try {
+            const minted = await sub2api.createUserApiKey({ userId: account.userId, name: `wanxing:${id}:${agentId}`, groupId: mintGroup });
+            const ref = `pk_${randomBytes(12).toString("hex")}`;
+            billingKeys[agentId] = ref;
+            billingKeyValues.set(ref, minted.key);
+            agentKeyValues.set(agentId, minted.key);
+          } catch (e) {
+            console.warn(`[packs] auto-mint failed for ${agentId}: ${e?.message || e}`);
+          }
+        }
+
         // Every deployed agent must end up with a key — the paste flow's
         // admission rule, aligned with "the deployer pays for what serves".
         // Unselected serving agents are exempt this round (add-deploy-agent-
@@ -2533,7 +2553,7 @@ export function registerPackRoutes(app, {
         for (const agentId of deployIds) {
           if (billingKeys[agentId] == null) {
             return res.status(400).json({
-              error: `agent '${agentId}' is a serving agent and needs a sub2api key — create one in your billing panel (Logto sign-in) and paste it here`,
+              error: `agent '${agentId}' is a serving agent and needs a sub2api key — auto-mint was unavailable, paste a key from your billing panel (Logto sign-in) or check the 词元 minting config`,
               code: "BILLING_KEY_REQUIRED",
               panelUrl,
             });

@@ -69,6 +69,9 @@ function billingStub() {
       if (u.includes("/api/v1/admin/users?")) {
         return { ok: true, status: 200, json: async () => ({ data: { items: [{ id: 42, email: "author@x" }] } }) };
       }
+      if (/\/api\/v1\/admin\/users\/\d+\/api-keys$/.test(u)) {
+        return { ok: true, status: 200, json: async () => ({ data: { id: 9001, key: "sk-minted-auto", name: "wanxing" } }) };
+      }
       if (/\/api\/v1\/admin\/users\/\d+$/.test(u)) {
         return { ok: true, status: 200, json: async () => ({ data: { id: 42, email: "author@x", balance: 5, status: "active" } }) };
       }
@@ -117,7 +120,7 @@ function withGlobalFetch(board, fn) {
   };
 }
 
-async function deployOnce({ board, declaredHarness = null, declaredHarnesses = null, harnesses = null }) {
+async function deployOnce({ board, declaredHarness = null, declaredHarnesses = null, harnesses = null, autoMint = false }) {
   const file = path.join(tmpRoot, `packs-${Math.random().toString(36).slice(2)}.db`);
   const registry = createPackRegistry({ file });
   const { id } = registry.publish({ email: "author@x", manifest: manifestFor(declaredHarness, declaredHarnesses) });
@@ -145,7 +148,7 @@ async function deployOnce({ board, declaredHarness = null, declaredHarnesses = n
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        billingKeys: { "gate-agent": "sk-testkey-00000000000000000000000001" },
+        ...(autoMint ? {} : { billingKeys: { "gate-agent": "sk-testkey-00000000000000000000000001" } }),
         ...(harnesses ? { harnesses } : {}),
       }),
     });
@@ -203,6 +206,11 @@ test("a declared but unhosted harness is refused by the runner gate", async () =
 
 test("a declared and hosted override passes", async () => {
   const out = await deployOnce({ board: boardWith(["dsh", "acp-codex"]), declaredHarnesses: ["dsh", "acp-codex"], harnesses: { "gate-agent": "acp-codex" } });
+  assert.ok(out.status < 400, JSON.stringify(out.body).slice(0, 200));
+});
+
+test("no pasted key: the deploy auto-mints one under the deployer account", async () => {
+  const out = await deployOnce({ board: boardWith(["dsh"]), declaredHarness: null, autoMint: true });
   assert.ok(out.status < 400, JSON.stringify(out.body).slice(0, 200));
 });
 
