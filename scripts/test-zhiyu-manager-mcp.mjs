@@ -22,7 +22,7 @@ registerHooks({
 
 const { proposalCreateRoom, proposalInvite, proposalUpdateRoom, proposalEndRoom, zhiyuBase, zhiyuIdentity } =
   await import("../server/zhiyu-manager-mcp.js");
-const { parseZhiyuProposal } = await import("../web/src/lib/zhiyu-proposal.ts");
+const { parseZhiyuProposal, isZhiyuProposalTool } = await import("../web/src/lib/zhiyu-proposal.ts");
 
 test("create-room proposal targets the human REST with the drafted values", () => {
   const { proposal } = proposalCreateRoom({ title: " 法务小组 ", replyCap: 3, dailyBudgetTurns: 40 });
@@ -62,4 +62,11 @@ test("the client parses all three real arrival shapes", () => {
     assert.equal(parsed?.confirm.path, "/api/zhiyu/rooms");
   }
   assert.equal(parseZhiyuProposal({ content: [{ type: "text", text: "not json" }] }), null);
+});
+
+test("ToolBlock dispatch matches the real wire tool name", () => {
+  assert.equal(isZhiyuProposalTool("mcp__zhiyu-manager__zhiyu_propose_create_room"), true);
+  assert.equal(isZhiyuProposalTool("mcp__zhiyu-manager__zhiyu_propose_invite"), true);
+  assert.equal(isZhiyuProposalTool("mcp__zhiyu-manager__zhiyu_rooms_read"), false);
+  assert.equal(isZhiyuProposalTool("mcp__actions__propose_action"), false);
 });

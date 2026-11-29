@@ -9,6 +9,7 @@ import { QuestionCard } from "@/components/QuestionCard";
 import { InputRequestCard } from "@/components/InputRequestCard";
 import { ActionCard } from "@/components/ActionCard";
 import { ZhiyuProposalCard } from "@/components/zhiyu/ZhiyuProposalCard";
+import { isZhiyuProposalTool } from "@/lib/zhiyu-proposal";
 import { ConnectCta } from "@/components/ConnectCta";
 import { baseName, fileUrl, producedFilePaths, resolveRef } from "@/lib/file-preview";
 import { memo, useEffect, useId, useState } from "react";
@@ -140,7 +141,7 @@ function ToolBlockBase({ block, onToggle }: Props) {
     return <InputRequestCard block={block} />;
   }
 
-  if (name.endsWith("__zhiyu_propose_")) {
+  if (isZhiyuProposalTool(name)) {
     return <ZhiyuProposalCard block={{ name, state, result }} />;
   }
 

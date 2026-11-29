@@ -47,3 +47,10 @@ export function parseZhiyuProposal(result: unknown): ZhiyuProposal | null {
   }
   return fromObject(result);
 }
+
+/** ToolBlock dispatch: the wire name is `mcp__zhiyu-manager__zhiyu_propose_<verb>`.
+ *  Match on the `<server>__<leaf-prefix>` seam, not a trailing underscore — the
+ *  first version ended with `__zhiyu_propose_` and silently never fired. */
+export function isZhiyuProposalTool(name: string): boolean {
+  return name.includes("__zhiyu_propose_");
+}
