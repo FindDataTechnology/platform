@@ -62,8 +62,8 @@
         "url": "https://lex.finddatatech.cloud/"
       },
       "access": "public",
-      "intro": "识律处理法律/政务文本：检索、预设与按文书口径取数。打开即可浏览；深度用数经 MCP 工具面。",
-      "intro_en": "Lex handles legal and government text: retrieval, presets and document-caliber data. Open to browse; deeper data via the MCP tool face.",
+      "intro": "法律与政务检索常只给关键词，不给文书口径和出处。你会拿到：按文书口径检索的条文/决定书/公文、可引用的出处、直接可用的检索预设。",
+      "intro_en": "Legal and government search often returns keywords without caliber or provenance. You get statutes, decisions and official documents by document caliber, citable provenance, and ready retrieval presets.",
       "state": "surface-only",
       "externalLinkAllowed": false,
       "dossier": {
@@ -225,8 +225,8 @@
         "url": "https://zhiyu.finddatatech.cloud/"
       },
       "access": "public",
-      "intro": "智语做批量情感评分，结果带来源可核。",
-      "intro_en": "Zhiyu does batch sentiment scoring with traceable sources.",
+      "intro": "批量情感评分只给分数，复核时找不到依据。你会拿到：按条返回的评分、每条带来源、可按批次回看的页面。",
+      "intro_en": "Batch sentiment often returns a score with no way to audit it. You get per-item scores, a source on every result, and batch review.",
       "state": "surface-only",
       "externalLinkAllowed": false,
       "dossier": {
@@ -390,8 +390,8 @@
         "url": "https://mcp.finddatatech.cloud/fd-daas-mcp/"
       },
       "access": "tool",
-      "intro": "投研把数据系列、告警与看板统一到一个 MCP 工具面：AI 智能体可直接查指标、订阅告警、拉看板数据。这是机器接口不是网页——最快在 /demo 用一句话试。",
-      "intro_en": "Investment research unifies data series, alerts and dashboards behind one MCP tool surface; an agent queries indicators, subscribes and pulls dashboards. Machine interface — try it in one line at /demo.",
+      "intro": "要引一条数据，得自己凑工具、口径和来源。你会拿到：一句话问到的指标值与来源、按系列订阅的告警、与取数同源的看板。先用一句「列出最近的投研数据系列」试。",
+      "intro_en": "Getting one citable row means assembling the tool, caliber and source yourself. You get an indicator value with its source in one line, per-series alerts, and dashboards on the same caliber. Try “list the recent research data series”.",
       "state": "clickable",
       "externalLinkAllowed": true,
       "dossier": {
@@ -503,8 +503,8 @@
         "url": "https://paper.finddatatech.cloud/"
       },
       "access": "public",
-      "intro": "模拟盘可直接注册、下单并成交，52 个确定性量化工具经客户面可调，结果带证据。适合验证交易与量化链路。",
-      "intro_en": "A paper account registers, places and fills orders for real; 52 deterministic quant tools are callable with evidence. Try the trading and quant path end to end.",
+      "intro": "回测和真实交易之间缺一个能安全折腾的地方。你会拿到：注册即用的模拟账户、真实成交价与持仓、52 个带计算证据的量化工具。先用一句「买入 100 股 600519」试。",
+      "intro_en": "There is no safe place between backtest and a real broker. You get a paper account on signup, real fills and positions, and 52 quant tools with computation evidence. Try “buy 100 shares of 600519”.",
       "state": "surface-only",
       "externalLinkAllowed": false,
       "dossier": {
@@ -623,8 +623,8 @@
         "url": "https://zhengxin.finddatatech.cloud/"
       },
       "access": "public",
-      "intro": "政心提供政务信息流与来源水位，健康状态可实时查看。",
-      "intro_en": "Zhengxin offers government info streams with source-level health, visible live.",
+      "intro": "政务信息源多、口径不一，某个源停更几天后才发现。你会拿到：按来源看的信息流与水位、实时来源健康、政体指标与实体档案。",
+      "intro_en": "Government streams are many and uneven; a stopped source is noticed days later. You get per-source streams and volume, live source health, and regime indicators with entity profiles.",
       "state": "surface-only",
       "externalLinkAllowed": false,
       "dossier": {
@@ -732,8 +732,8 @@
         "url": "https://marketing.finddatatech.cloud/"
       },
       "access": "public",
-      "intro": "营销把信号→线索→战役串成一条链路：公开页是真实产品落地页，含客服台入口。",
-      "intro_en": "Marketing runs signal → lead → campaign on one path; the public page is the real product landing with a support desk entry.",
+      "intro": "信号、线索、战役各在一套系统，来了没人接、跟丢、复盘对不上。你会拿到：一条链路上的信号→线索→战役、经出口层取回的境外采购信号、能承接咨询的客服台。",
+      "intro_en": "Signals, leads and campaigns sit in separate systems. You get one signal-to-lead-to-campaign path, overseas procurement signals through the egress layer, and a support desk that takes inquiries.",
       "state": "surface-only",
       "externalLinkAllowed": false,
       "dossier": {
@@ -838,8 +838,8 @@
         "url": "https://facet.finddatatech.cloud/"
       },
       "access": "public",
-      "intro": "谦面是智能体市场：143 个 pack 匿名可浏览，是整套 pack 生态唯一免登窗口。",
-      "intro_en": "Facet is the agent marketplace: 143 packs anonymously browsable — the only no-login window into the pack ecosystem.",
+      "intro": "技能、MCP 和角色散在配置里，客户没有免登的市场先看。你会拿到：143 个可匿名浏览的 pack、按物种与分类筛选、可订阅安装的套装。",
+      "intro_en": "Skills, MCP servers and personas are scattered; customers have no no-login market to browse. You get 143 anonymously browsable packs, filters by species and category, and installable bundles.",
       "state": "surface-only",
       "externalLinkAllowed": false,
       "dossier": {
@@ -954,8 +954,8 @@
         "url": "https://juchuang.finddatatech.cloud/"
       },
       "access": "login",
-      "intro": "剧创经 MCP 调 24 个生成工具（图/视频/渲染）。生成需登录，入口页可直接打开。",
-      "intro_en": "Juchuang drives 24 MCP generation tools (image/video/render). Generation needs sign-in; the entry page opens directly.",
+      "intro": "做一条图生视频要串多个服务、处理鉴权和轮询。你会拿到：剧本→分镜→提示词的结构化路径、图/视频生成工具、可轮询取回的产物。",
+      "intro_en": "Image-to-video means stitching services, auth and polling. You get a structured script-to-shot-to-prompt path, image/video generation tools, and retrievable outputs.",
       "state": "surface-only",
       "externalLinkAllowed": false,
       "dossier": {
@@ -1062,8 +1062,8 @@
         "url": "https://wanxing.finddatatech.cloud/"
       },
       "access": "login",
-      "intro": "萬星是 agent 服务目录与运行时：部署、驻留、门面与计费。控制台需登录。",
-      "intro_en": "Wanxing is the agent-service catalog and runtime: deploy, host, facade, metering. Console needs sign-in.",
+      "intro": "把 agent 变成可调用服务，要自己处理部署、驻留、门面、鉴权和计费。你会拿到：服务目录与语音模型、按调用计量的部署、控制台的用量与结算。",
+      "intro_en": "Turning an agent into a callable service means deployment, hosting, facade, auth and metering. You get a service catalog and voice models, metered deployment, and usage/settlement in the console.",
       "state": "surface-only",
       "externalLinkAllowed": false,
       "dossier": {
@@ -1227,8 +1227,8 @@
         "url": "https://erp.finddatatech.cloud/"
       },
       "access": "public",
-      "intro": "ERP 板块：行业无关的复式账本内核 + 行业对账模板（跨境/餐饮），订单·收款·库存三方可对账。",
-      "intro_en": "ERP board: industry-agnostic double-entry ledger core + reconciliation templates (cross-border / restaurant); order · payment · inventory reconcilable.",
+      "intro": "订单、收款、库存各记各的账，月底对不上；换行业又要重做科目。你会拿到：可查的科目余额、跨境/餐饮/仓配对账模板、三方同口径对账。",
+      "intro_en": "Orders, payments and inventory are booked separately and fail to reconcile; a new industry means rebuilding the chart of accounts. You get queryable balances, reconciliation templates, and one caliber across the three.",
       "state": "surface-only",
       "externalLinkAllowed": false,
       "dossier": {
@@ -1349,8 +1349,8 @@
         "url": "https://erp.finddatatech.cloud/shop/"
       },
       "access": "web",
-      "intro": "电商店面是匿名可读、可下单的公开页：浏览商品、提交预付单、读付款指引、凭订单号查状态。钱进商家自有账户，平台不经手资金。",
-      "intro_en": "The e-commerce storefront is a public page you can browse and order from anonymously: catalog, prepaid checkout, payment instructions, and order lookup by opaque order number. Money goes to the merchant's own account; the platform never handles funds.",
+      "intro": "自有店面要么绑死平台，要么没有匿名可读的商品面。你会拿到：匿名可读的商品目录 API、真实在售 SKU 与价格、按精确路径隔离的租户读面。",
+      "intro_en": "A self-owned storefront is either locked to a platform or has no anonymous product surface. You get an anonymous catalog API with live SKUs and prices, isolated per tenant.",
       "state": "surface-only",
       "externalLinkAllowed": false,
       "dossier": {
