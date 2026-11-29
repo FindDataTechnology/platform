@@ -288,6 +288,26 @@ test("the companion / shapes / windows sections carry identical key sets in all 
   }
 });
 
+// The one-sentence install section is what makes "just ask your AI" true, so its
+// copy must exist in every locale — a missing key renders the raw path on the
+// page and reads like broken UI.
+test("the one-sentence install section carries identical keys in all five locales", async () => {
+  const fs = await import("node:fs/promises");
+  const repoRoot = path.resolve(new URL("..", import.meta.url).pathname);
+  const expected = ["title", "body", "how", "skillHint", "skillFacet", "skillYongyi"];
+  for (const locale of ["en", "zh-CN", "es", "fr", "ja"]) {
+    const bundle = JSON.parse(
+      await fs.readFile(path.join(repoRoot, "web/src/locales", locale, "common.json"), "utf8"),
+    );
+    const node = bundle.facetDocs.install.oneSentence;
+    assert.ok(node, `${locale}: facetDocs.install.oneSentence missing`);
+    assert.deepEqual(Object.keys(node).sort(), expected.slice().sort(), `${locale}: oneSentence keys differ`);
+    for (const [k, v] of Object.entries(node)) {
+      assert.ok(typeof v === "string" && v.trim().length > 0, `${locale}: oneSentence.${k} is empty`);
+    }
+  }
+});
+
 // Markdown emphasis does not render in React text nodes: `**bold**` ships as two
 // literal asterisks on the page. This survived a code review and two test runs
 // and was only caught by looking at the deployed site (2026-11-28), so it gets a

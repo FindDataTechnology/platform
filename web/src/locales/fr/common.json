@@ -2029,6 +2029,14 @@
     "install": {
       "title": "Installer un agent",
       "lead": "Abonnez-vous sur le marché, puis installez l'instantané d'une version dans l'outil que vous utilisez. 壹座 est la voie de première classe — sans ligne de commande. La CLI couvre cinq éditeurs.",
+      "oneSentence": {
+        "title": "Une phrase, n'importe quel client IA",
+        "body": "Pas besoin de retenir la commande. Demandez à votre assistant IA d'installer un agent du marché : il lira la compétence d'installation publiée ici — la commande, les étapes par client et les pièges qui échouent en silence.",
+        "how": "Ce que l'assistant exécute :",
+        "skillHint": "Les deux compétences d'installation que l'assistant récupère :",
+        "skillFacet": "facet-install-anywhere — installe un agent du marché dans n'importe quel client",
+        "skillYongyi": "yongyi-install-anywhere — connecte le plan de mémoire longue durée à n'importe quel client"
+      },
       "marketNote": "Marché : parcourez et copiez l'id de l'agent sur",
       "yizuoTab": "壹座 (sans CLI)",
       "yizuo": {

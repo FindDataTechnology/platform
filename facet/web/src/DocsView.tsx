@@ -201,6 +201,37 @@ function InstallSection() {
         </div>
       )}
 
+      <div className="mt-5 rounded-lg border border-border p-4" data-testid="docs-install-one-sentence">
+        <h3 className="text-sm font-semibold">{t("facetDocs.install.oneSentence.title")}</h3>
+        <p className="mt-2 text-sm text-muted-foreground leading-6">
+          {t("facetDocs.install.oneSentence.body")}
+        </p>
+        <p className="mt-3 text-xs text-muted-foreground">
+          {t("facetDocs.install.oneSentence.how")}
+        </p>
+        <Command>{FACET_INSTALL_COMMAND}</Command>
+        <p className="mt-3 text-xs text-muted-foreground">
+          {t("facetDocs.install.oneSentence.skillHint")}
+        </p>
+        <div className="mt-2 flex flex-wrap gap-3">
+          {[
+            ["facet-install-anywhere", "facetDocs.install.oneSentence.skillFacet"],
+            ["yongyi-install-anywhere", "facetDocs.install.oneSentence.skillYongyi"],
+          ].map(([slug, key]) => (
+            <a
+              key={slug}
+              className="text-xs text-primary underline break-all"
+              href={`https://mcp.finddatatech.cloud/api/public/skills/${slug}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid={`docs-install-skill-${slug}`}
+            >
+              {t(key)}
+            </a>
+          ))}
+        </div>
+      </div>
+
       <p className="mt-3 text-xs text-muted-foreground" data-testid="docs-install-market">
         {t("facetDocs.install.marketNote")}{" "}
         <code className="rounded bg-muted px-1 py-0.5 font-mono">{FACET_MARKET_URL}</code>
