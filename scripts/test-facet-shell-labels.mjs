@@ -46,6 +46,9 @@ const ZH_ENTRIES = {
   // 2026-11-22: the material catalog entry (2d5c0f19a, "one material catalog, six
   // species") added a shell entry; the decided set predated it.
   catalog: "素材目录",
+  // 2026-11-29: 谦面/壹座 接入领域方案页（与官网 /domains 同源）加了这一格。
+  // 五语都已就位（Domains/Dominios/Domaines/領域）；这里补的是断言，不是文案。
+  domains: "领域方案",
 };
 const ZH_ACCOUNT = { menuLabel: "账号", mine: "我的发布", curate: "内容运营" };
 
