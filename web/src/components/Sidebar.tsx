@@ -951,7 +951,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
                 onClick={() => onNavigate?.()}
                 className={({ isActive }) =>
                   cn(
-                    "flex items-center gap-2 rounded-md py-1.5 pr-3 text-left text-sm text-muted-foreground",
+                    "flex items-center gap-2 rounded-md py-1 pr-3 text-left text-sm text-muted-foreground",
                     indented ? "pl-6" : "pl-3",
                     "hover:bg-muted hover:text-foreground",
                     isActive && "bg-primary-deep text-primary-foreground hover:bg-primary-deep hover:text-primary-foreground",
