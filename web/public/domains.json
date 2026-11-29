@@ -84,7 +84,78 @@
           }
         ],
         "quickstart": "检索「行政处罚决定书」里关于罚款幅度的段落，给出来源与文书类型。",
-        "quickstart_en": "Find passages about penalty ranges in administrative penalty decisions, with source and document type."
+        "quickstart_en": "Find passages about penalty ranges in administrative penalty decisions, with source and document type.",
+        "audience": {
+          "fit": [
+            {
+              "zh": "律师与研究人员",
+              "en": "Lawyers and researchers"
+            },
+            {
+              "zh": "需要该领域结果而非通用聊天的人",
+              "en": "People who need this domain's result, not generic chat"
+            }
+          ],
+          "not_fit": [
+            {
+              "zh": "只需要通用聊天的人",
+              "en": "People who only need generic chat"
+            },
+            {
+              "zh": "要求平台替代专业判断的人",
+              "en": "People expecting the platform to replace professional judgment"
+            }
+          ]
+        },
+        "how_it_works": [
+          {
+            "zh": "提出一句该领域的请求",
+            "en": "Ask one domain request"
+          },
+          {
+            "zh": "agent 调用该领域登记的工具",
+            "en": "The agent calls the domain's registered tools"
+          },
+          {
+            "zh": "返回带出处/来源的结果",
+            "en": "A result returns with provenance"
+          }
+        ],
+        "included": {
+          "packs": [
+            "识律 · 法律检索套件"
+          ],
+          "skills": [],
+          "mcp": [
+            "fd-text-core",
+            "fd-lex"
+          ],
+          "tools": null
+        },
+        "boundaries": [
+          {
+            "zh": "检索结果不是法律意见；引用前需人工复核",
+            "en": "Results are not legal advice; verify before citing"
+          },
+          {
+            "zh": "能力边界以实际返回与凭据为准",
+            "en": "The actual return and credentials define the boundary"
+          }
+        ],
+        "faq": [
+          {
+            "q_zh": "怎么试？",
+            "q_en": "How to try?",
+            "a_zh": "按页面的「发这句话」入口；首次约 1–3 分钟",
+            "a_en": "Use the page's request entry; first warm-up about 1–3 minutes"
+          },
+          {
+            "q_zh": "需要凭据吗？",
+            "q_en": "Are credentials needed?",
+            "a_zh": "视通道而定；缺凭据时页面不显示该入口",
+            "a_en": "Depends on the channel; the entry is hidden without credentials"
+          }
+        ]
       },
       "demo": {
         "kind": "web",
@@ -137,6 +208,11 @@
           "body": "《中华人民共和国行政处罚法》（status=有效，publish=2021-01-22，provenance.stable_id=18922）第三十二条：当事人有下列情形之一，应当从轻或者减轻行政处罚：（一）主动消除或者减轻违法行为危害后果的；（二）受他人胁迫或者诱骗实施违法行为的；（三）主动供述行政机关尚未掌握的违法行为的；（四）配合行政机关查处违法行为有立功表现的；（五）法律、法规、规章规定其他应当从轻或者减轻行政处罚的。provenance.source=law_db.law_chunks_v2，stable_id=18922:9，as_of=2026-09-09。",
           "body_en": "Administrative Penalty Law of the PRC (status=effective, published 2021-01-22, provenance.stable_id=18922), Article 32: a party shall be given a lighter or mitigated penalty under any of five circumstances — actively eliminating or mitigating the harm, acting under coercion or deception, voluntarily confessing conduct not yet known to the authority, meritorious cooperation in investigation, or other circumstances provided by law. Provenance: law_db.law_chunks_v2, stable_id=18922:9, as_of=2026-09-09."
         }
+      },
+      "status": {
+        "kind": "available",
+        "last_verified": "2026-11-30",
+        "time_to_try_sec": 120
       },
       "evidence": {
         "present": true,
@@ -192,7 +268,75 @@
           }
         ],
         "quickstart": "列出数据本体域，并展示「证券业线监控快照」实体的主键与显示列。",
-        "quickstart_en": "List the data-ontology domains and show the keys and display columns of the securities-line monitoring snapshot entity."
+        "quickstart_en": "List the data-ontology domains and show the keys and display columns of the securities-line monitoring snapshot entity.",
+        "audience": {
+          "fit": [
+            {
+              "zh": "知识图谱团队",
+              "en": "Knowledge-graph teams"
+            },
+            {
+              "zh": "需要该领域结果而非通用聊天的人",
+              "en": "People who need this domain's result, not generic chat"
+            }
+          ],
+          "not_fit": [
+            {
+              "zh": "只需要通用聊天的人",
+              "en": "People who only need generic chat"
+            },
+            {
+              "zh": "要求平台替代专业判断的人",
+              "en": "People expecting the platform to replace professional judgment"
+            }
+          ]
+        },
+        "how_it_works": [
+          {
+            "zh": "提出一句该领域的请求",
+            "en": "Ask one domain request"
+          },
+          {
+            "zh": "agent 调用该领域登记的工具",
+            "en": "The agent calls the domain's registered tools"
+          },
+          {
+            "zh": "返回带出处/来源的结果",
+            "en": "A result returns with provenance"
+          }
+        ],
+        "included": {
+          "packs": [],
+          "skills": [],
+          "mcp": [
+            "law-bench"
+          ],
+          "tools": null
+        },
+        "boundaries": [
+          {
+            "zh": "控制台需登录；没有公开 demo",
+            "en": "The console needs sign-in; no public demo"
+          },
+          {
+            "zh": "能力边界以实际返回与凭据为准",
+            "en": "The actual return and credentials define the boundary"
+          }
+        ],
+        "faq": [
+          {
+            "q_zh": "怎么试？",
+            "q_en": "How to try?",
+            "a_zh": "按页面的「发这句话」入口；首次约 1–3 分钟",
+            "a_en": "Use the page's request entry; first warm-up about 1–3 minutes"
+          },
+          {
+            "q_zh": "需要凭据吗？",
+            "q_en": "Are credentials needed?",
+            "a_zh": "视通道而定；缺凭据时页面不显示该入口",
+            "a_en": "Depends on the channel; the entry is hidden without credentials"
+          }
+        ]
       },
       "demo": {
         "kind": "web",
@@ -237,6 +381,11 @@
           "label": "打开数据本体控制台",
           "url": "https://lawbench.finddatatech.cloud/"
         }
+      },
+      "status": {
+        "kind": "available",
+        "last_verified": "2026-11-30",
+        "time_to_try_sec": 60
       },
       "evidence": {
         "present": true,
@@ -290,14 +439,84 @@
           }
         ],
         "quickstart": "对这三条评论做批量情感评分，并给每条标出来源。",
-        "quickstart_en": "Score these three comments in a batch and attach a source to each result."
+        "quickstart_en": "Score these three comments in a batch and attach a source to each result.",
+        "audience": {
+          "fit": [
+            {
+              "zh": "舆情与评论分析团队",
+              "en": "Sentiment and comment analysts"
+            },
+            {
+              "zh": "需要该领域结果而非通用聊天的人",
+              "en": "People who need this domain's result, not generic chat"
+            }
+          ],
+          "not_fit": [
+            {
+              "zh": "只需要通用聊天的人",
+              "en": "People who only need generic chat"
+            },
+            {
+              "zh": "要求平台替代专业判断的人",
+              "en": "People expecting the platform to replace professional judgment"
+            }
+          ]
+        },
+        "how_it_works": [
+          {
+            "zh": "提出一句该领域的请求",
+            "en": "Ask one domain request"
+          },
+          {
+            "zh": "agent 调用该领域登记的工具",
+            "en": "The agent calls the domain's registered tools"
+          },
+          {
+            "zh": "返回带出处/来源的结果",
+            "en": "A result returns with provenance"
+          }
+        ],
+        "included": {
+          "packs": [
+            "情报舆情团队"
+          ],
+          "skills": [],
+          "mcp": [
+            "fd-sentiment"
+          ],
+          "tools": null
+        },
+        "boundaries": [
+          {
+            "zh": "评分是模型输出，不是事实判断",
+            "en": "Scores are model output, not factual judgments"
+          },
+          {
+            "zh": "能力边界以实际返回与凭据为准",
+            "en": "The actual return and credentials define the boundary"
+          }
+        ],
+        "faq": [
+          {
+            "q_zh": "怎么试？",
+            "q_en": "How to try?",
+            "a_zh": "按页面的「发这句话」入口；首次约 1–3 分钟",
+            "a_en": "Use the page's request entry; first warm-up about 1–3 minutes"
+          },
+          {
+            "q_zh": "需要凭据吗？",
+            "q_en": "Are credentials needed?",
+            "a_zh": "视通道而定；缺凭据时页面不显示该入口",
+            "a_en": "Depends on the channel; the entry is hidden without credentials"
+          }
+        ]
       },
       "demo": {
         "kind": "web",
         "prompt": "对这三条评论做批量情感评分，并给每条标出来源。",
         "screens": [
           {
-            "src": "/domain-demo/serious-social/page.png",
+            "src": "/domain-demo/serious-social/page.webp",
             "alt": "智语 Zhiyu 官网",
             "captured_at": "2026-11-29",
             "alt_en": "Zhiyu homepage"
@@ -343,6 +562,11 @@
           "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
           "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         }
+      },
+      "status": {
+        "kind": "available",
+        "last_verified": "2026-11-30",
+        "time_to_try_sec": 120
       },
       "evidence": {
         "present": true,
@@ -398,7 +622,77 @@
           }
         ],
         "quickstart": "列出 law-bench 的评测批次，并按领域分组说明每批覆盖什么。",
-        "quickstart_en": "List law-bench evaluation batches and explain what each covers, grouped by domain."
+        "quickstart_en": "List law-bench evaluation batches and explain what each covers, grouped by domain.",
+        "audience": {
+          "fit": [
+            {
+              "zh": "评测与研究者",
+              "en": "Evaluation teams and researchers"
+            },
+            {
+              "zh": "需要该领域结果而非通用聊天的人",
+              "en": "People who need this domain's result, not generic chat"
+            }
+          ],
+          "not_fit": [
+            {
+              "zh": "只需要通用聊天的人",
+              "en": "People who only need generic chat"
+            },
+            {
+              "zh": "要求平台替代专业判断的人",
+              "en": "People expecting the platform to replace professional judgment"
+            }
+          ]
+        },
+        "how_it_works": [
+          {
+            "zh": "提出一句该领域的请求",
+            "en": "Ask one domain request"
+          },
+          {
+            "zh": "agent 调用该领域登记的工具",
+            "en": "The agent calls the domain's registered tools"
+          },
+          {
+            "zh": "返回带出处/来源的结果",
+            "en": "A result returns with provenance"
+          }
+        ],
+        "included": {
+          "packs": [
+            "评测团队"
+          ],
+          "skills": [],
+          "mcp": [
+            "law-bench"
+          ],
+          "tools": null
+        },
+        "boundaries": [
+          {
+            "zh": "需要登录；没有公开 demo",
+            "en": "Sign-in required; no public demo"
+          },
+          {
+            "zh": "能力边界以实际返回与凭据为准",
+            "en": "The actual return and credentials define the boundary"
+          }
+        ],
+        "faq": [
+          {
+            "q_zh": "怎么试？",
+            "q_en": "How to try?",
+            "a_zh": "按页面的「发这句话」入口；首次约 1–3 分钟",
+            "a_en": "Use the page's request entry; first warm-up about 1–3 minutes"
+          },
+          {
+            "q_zh": "需要凭据吗？",
+            "q_en": "Are credentials needed?",
+            "a_zh": "视通道而定；缺凭据时页面不显示该入口",
+            "a_en": "Depends on the channel; the entry is hidden without credentials"
+          }
+        ]
       },
       "demo": {
         "kind": "web",
@@ -443,6 +737,11 @@
           "label": "打开 law-bench",
           "url": "https://lawbench.finddatatech.cloud/"
         }
+      },
+      "status": {
+        "kind": "available",
+        "last_verified": "2026-11-30",
+        "time_to_try_sec": 60
       },
       "evidence": {
         "present": true,
@@ -498,7 +797,94 @@
           }
         ],
         "quickstart": "查一下最近的投研数据系列，并指出其中一个当前带告警的系列。",
-        "quickstart_en": "List the recent investment-research data series and point out one that currently has an alert."
+        "quickstart_en": "List the recent investment-research data series and point out one that currently has an alert.",
+        "audience": {
+          "fit": [
+            {
+              "zh": "需要可引用数据行与告警的研究/投研团队",
+              "en": "Research teams needing citable rows and alerts"
+            },
+            {
+              "zh": "要把数据系列接进 agent 的分析师",
+              "en": "Analysts wiring data series into agents"
+            }
+          ],
+          "not_fit": [
+            {
+              "zh": "只需要静态报告、不需要实时系列的团队",
+              "en": "Teams that only need static reports"
+            },
+            {
+              "zh": "要求平台给出买卖建议的团队",
+              "en": "Teams asking the platform for buy/sell advice"
+            }
+          ]
+        },
+        "how_it_works": [
+          {
+            "zh": "数据系列按指标登记，带来源与最新日期",
+            "en": "Series are registered per indicator with source and latest date"
+          },
+          {
+            "zh": "agent 经 MCP 查询系列与告警状态",
+            "en": "An agent queries series and alert state over MCP"
+          },
+          {
+            "zh": "结果带出处，看板与取数同源",
+            "en": "Results carry provenance; dashboards share the caliber"
+          }
+        ],
+        "included": {
+          "packs": [
+            "柏讯 · 投研三镜头",
+            "数据 · 自助分析"
+          ],
+          "skills": [],
+          "mcp": [
+            "fd-daas-mcp"
+          ],
+          "tools": null
+        },
+        "boundaries": [
+          {
+            "zh": "不做投资建议、不给买卖指令或仓位时点",
+            "en": "No investment advice, buy/sell instructions or position timing"
+          },
+          {
+            "zh": "系列覆盖取决于上游采集；最新日期以返回为准",
+            "en": "Coverage depends on upstream collection; the returned latest date is authoritative"
+          }
+        ],
+        "faq": [
+          {
+            "q_zh": "数据从哪来？",
+            "q_en": "Where does the data come from?",
+            "a_zh": "fd-daas-mcp 登记的 observations，带 source 与 latest_date",
+            "a_en": "Observations registered in fd-daas-mcp, with source and latest_date"
+          },
+          {
+            "q_zh": "可以只读吗？",
+            "q_en": "Is it read-only?",
+            "a_zh": "查询与告警读取只读；写入需要单独授权",
+            "a_en": "Queries and alert reads are read-only; writes need authorization"
+          }
+        ],
+        "example_exchange": {
+          "source": "platform.finddatatech.cloud · fd-daas-mcp alerts_list_series · 2026-11-30",
+          "as_of": "2026-11-30",
+          "turns": [
+            {
+              "role": "user",
+              "zh": "列出最近的投研数据系列，取其中三个说明指标、行数与最新日期。",
+              "en": "List recent research data series and pick three to show indicator, rows and latest date."
+            },
+            {
+              "role": "agent",
+              "zh": "共 310 个 observations 系列，240 个最新到 2026-11-27。示例：000001_close 8476 行（2026-11-18）、000001_ma10 8459 行（2026-11-06）、000300_close 5304 行（2026-11-06）。",
+              "en": "310 observation series, 240 with latest date 2026-11-27. Examples: 000001_close 8476 rows (2026-11-18), 000001_ma10 8459 rows (2026-11-06), 000300_close 5304 rows (2026-11-06)."
+            }
+          ]
+        }
       },
       "demo": {
         "kind": "tool",
@@ -547,6 +933,11 @@
           "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
           "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         }
+      },
+      "status": {
+        "kind": "available",
+        "last_verified": "2026-11-30",
+        "time_to_try_sec": 120
       },
       "evidence": {
         "present": true,
@@ -603,7 +994,98 @@
           }
         ],
         "quickstart": "登录模拟盘演示账户，查出账户摘要、持仓与最近成交。",
-        "quickstart_en": "Sign in to the paper-trading demo account and read the account summary, positions and latest fill."
+        "quickstart_en": "Sign in to the paper-trading demo account and read the account summary, positions and latest fill.",
+        "audience": {
+          "fit": [
+            {
+              "zh": "想验证下单→成交→持仓链路的团队",
+              "en": "Teams validating order → fill → position"
+            },
+            {
+              "zh": "要可复核量化计算口径的开发者",
+              "en": "Developers needing auditable quant calibers"
+            }
+          ],
+          "not_fit": [
+            {
+              "zh": "需要真实券商交易或实盘资金的团队",
+              "en": "Teams needing a real broker or live funds"
+            },
+            {
+              "zh": "依赖实时行情做高频决策的团队",
+              "en": "Teams relying on live quotes for high-frequency decisions"
+            }
+          ]
+        },
+        "how_it_works": [
+          {
+            "zh": "注册或登录模拟账户，资金与持仓隔离",
+            "en": "Register or sign in to an isolated paper account"
+          },
+          {
+            "zh": "市价单进入撮合，返回成交与 fills",
+            "en": "Market orders match and return fills"
+          },
+          {
+            "zh": "量化工具按确定性口径计算并返回证据",
+            "en": "Quant tools compute on deterministic calibers and return evidence"
+          }
+        ],
+        "included": {
+          "packs": [
+            "柏讯 · 模拟交易套件"
+          ],
+          "skills": [],
+          "mcp": [
+            "fd-paper-trading",
+            "fd-quant"
+          ],
+          "tools": 52
+        },
+        "boundaries": [
+          {
+            "zh": "当前没有实时行情，下单会返回 no_quote；只读账户/持仓/成交可用",
+            "en": "No live quote feed right now; orders return no_quote — account/position/fill reads work"
+          },
+          {
+            "zh": "不接真实券商、不动真实资金",
+            "en": "No real broker and no real funds"
+          },
+          {
+            "zh": "量化结果不构成投资建议",
+            "en": "Quant results are not investment advice"
+          }
+        ],
+        "faq": [
+          {
+            "q_zh": "能真的下单吗？",
+            "q_en": "Can I place a real order?",
+            "a_zh": "当前无实时行情，下单会失败；可读账户、持仓与历史成交",
+            "a_en": "No live quotes, so orders fail; account, positions and historical fills are readable"
+          },
+          {
+            "q_zh": "用什么账号？",
+            "q_en": "Which account?",
+            "a_zh": "页面公开 pt-trial@findmail.com 演示账号，或自行注册",
+            "a_en": "The page lists pt-trial@findmail.com, or register your own"
+          }
+        ],
+        "example_exchange": {
+          "source": "paper.finddatatech.cloud API · pt-trial · 2026-11-30",
+          "as_of": "2026-11-30",
+          "turns": [
+            {
+              "role": "user",
+              "zh": "登录模拟盘演示账户，查出账户摘要、持仓与最近成交。",
+              "en": "Sign in to the paper demo account and read the summary, positions and latest fill."
+            },
+            {
+              "role": "agent",
+              "zh": "账户 USD：现金 69,884.16，权益 100,000，持仓 1；007355 持仓 7904，均价 3.8102；最近成交 7894 @ 3.81（2026-10-26）。",
+              "en": "USD account: cash 69,884.16, equity 100,000, 1 position; 007355 quantity 7904, avg 3.8102; latest fill 7894 @ 3.81 (2026-10-26)."
+            }
+          ]
+        }
       },
       "demo": {
         "kind": "web",
@@ -619,7 +1101,7 @@
         },
         "screens": [
           {
-            "src": "/domain-demo/securities-trading/paper.png",
+            "src": "/domain-demo/securities-trading/paper.webp",
             "alt": "模拟盘交易台：账户、持仓与订单票",
             "captured_at": "2026-11-29",
             "alt_en": "Paper-trading desk: account, positions and order ticket"
@@ -669,6 +1151,11 @@
           "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
           "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         }
+      },
+      "status": {
+        "kind": "available",
+        "last_verified": "2026-11-30",
+        "time_to_try_sec": 120
       },
       "evidence": {
         "present": true,
@@ -724,14 +1211,85 @@
           }
         ],
         "quickstart": "列出最近的政务信息流来源，并指出哪个来源当前水位异常。",
-        "quickstart_en": "List the recent government stream sources and flag any source whose volume looks abnormal."
+        "quickstart_en": "List the recent government stream sources and flag any source whose volume looks abnormal.",
+        "audience": {
+          "fit": [
+            {
+              "zh": "政务信息流分析师",
+              "en": "Government stream analysts"
+            },
+            {
+              "zh": "需要该领域结果而非通用聊天的人",
+              "en": "People who need this domain's result, not generic chat"
+            }
+          ],
+          "not_fit": [
+            {
+              "zh": "只需要通用聊天的人",
+              "en": "People who only need generic chat"
+            },
+            {
+              "zh": "要求平台替代专业判断的人",
+              "en": "People expecting the platform to replace professional judgment"
+            }
+          ]
+        },
+        "how_it_works": [
+          {
+            "zh": "提出一句该领域的请求",
+            "en": "Ask one domain request"
+          },
+          {
+            "zh": "agent 调用该领域登记的工具",
+            "en": "The agent calls the domain's registered tools"
+          },
+          {
+            "zh": "返回带出处/来源的结果",
+            "en": "A result returns with provenance"
+          }
+        ],
+        "included": {
+          "packs": [
+            "识律政心监测团队"
+          ],
+          "skills": [],
+          "mcp": [
+            "fd-info",
+            "virtual/zhengxin"
+          ],
+          "tools": null
+        },
+        "boundaries": [
+          {
+            "zh": "来源覆盖取决于上游站点与网络",
+            "en": "Coverage depends on upstream sites and network"
+          },
+          {
+            "zh": "能力边界以实际返回与凭据为准",
+            "en": "The actual return and credentials define the boundary"
+          }
+        ],
+        "faq": [
+          {
+            "q_zh": "怎么试？",
+            "q_en": "How to try?",
+            "a_zh": "按页面的「发这句话」入口；首次约 1–3 分钟",
+            "a_en": "Use the page's request entry; first warm-up about 1–3 minutes"
+          },
+          {
+            "q_zh": "需要凭据吗？",
+            "q_en": "Are credentials needed?",
+            "a_zh": "视通道而定；缺凭据时页面不显示该入口",
+            "a_en": "Depends on the channel; the entry is hidden without credentials"
+          }
+        ]
       },
       "demo": {
         "kind": "web",
         "prompt": "列出最近的政务信息流来源，并指出哪个来源当前水位异常。",
         "screens": [
           {
-            "src": "/domain-demo/gov-politics/page.png",
+            "src": "/domain-demo/gov-politics/page.webp",
             "alt": "政心 Zhengxin 官网",
             "captured_at": "2026-11-29",
             "alt_en": "Zhengxin homepage"
@@ -777,6 +1335,11 @@
           "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
           "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         }
+      },
+      "status": {
+        "kind": "available",
+        "last_verified": "2026-11-30",
+        "time_to_try_sec": 120
       },
       "evidence": {
         "present": true,
@@ -833,14 +1396,83 @@
           }
         ],
         "quickstart": "从营销信号里找出最近的境外采购信号，列出来源与时间。",
-        "quickstart_en": "Find the latest overseas procurement signals in marketing and list their sources and dates."
+        "quickstart_en": "Find the latest overseas procurement signals in marketing and list their sources and dates.",
+        "audience": {
+          "fit": [
+            {
+              "zh": "营销运营团队",
+              "en": "Marketing ops teams"
+            },
+            {
+              "zh": "需要该领域结果而非通用聊天的人",
+              "en": "People who need this domain's result, not generic chat"
+            }
+          ],
+          "not_fit": [
+            {
+              "zh": "只需要通用聊天的人",
+              "en": "People who only need generic chat"
+            },
+            {
+              "zh": "要求平台替代专业判断的人",
+              "en": "People expecting the platform to replace professional judgment"
+            }
+          ]
+        },
+        "how_it_works": [
+          {
+            "zh": "提出一句该领域的请求",
+            "en": "Ask one domain request"
+          },
+          {
+            "zh": "agent 调用该领域登记的工具",
+            "en": "The agent calls the domain's registered tools"
+          },
+          {
+            "zh": "返回带出处/来源的结果",
+            "en": "A result returns with provenance"
+          }
+        ],
+        "included": {
+          "packs": [],
+          "skills": [],
+          "mcp": [
+            "market-public",
+            "marketing-signals"
+          ],
+          "tools": null
+        },
+        "boundaries": [
+          {
+            "zh": "境外信号依赖出口层，可能延迟或失败",
+            "en": "Overseas signals depend on the egress layer and may fail"
+          },
+          {
+            "zh": "能力边界以实际返回与凭据为准",
+            "en": "The actual return and credentials define the boundary"
+          }
+        ],
+        "faq": [
+          {
+            "q_zh": "怎么试？",
+            "q_en": "How to try?",
+            "a_zh": "按页面的「发这句话」入口；首次约 1–3 分钟",
+            "a_en": "Use the page's request entry; first warm-up about 1–3 minutes"
+          },
+          {
+            "q_zh": "需要凭据吗？",
+            "q_en": "Are credentials needed?",
+            "a_zh": "视通道而定；缺凭据时页面不显示该入口",
+            "a_en": "Depends on the channel; the entry is hidden without credentials"
+          }
+        ]
       },
       "demo": {
         "kind": "web",
         "prompt": "从营销信号里找出最近的境外采购信号，列出来源与时间。",
         "screens": [
           {
-            "src": "/domain-demo/marketing/page.png",
+            "src": "/domain-demo/marketing/page.webp",
             "alt": "寻数·营销官网（营业历书）",
             "captured_at": "2026-11-29",
             "alt_en": "FindData Marketing homepage (almanac)"
@@ -886,6 +1518,11 @@
           "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
           "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         }
+      },
+      "status": {
+        "kind": "available",
+        "last_verified": "2026-11-30",
+        "time_to_try_sec": 120
       },
       "evidence": {
         "present": true,
@@ -939,7 +1576,77 @@
           }
         ],
         "quickstart": "在启材检索「初中物理」的许可素材，给出来源与许可层。",
-        "quickstart_en": "Search Qicai for licensed junior-high physics materials and show the source and license tier."
+        "quickstart_en": "Search Qicai for licensed junior-high physics materials and show the source and license tier.",
+        "audience": {
+          "fit": [
+            {
+              "zh": "教师与教研团队",
+              "en": "Teachers and curriculum teams"
+            },
+            {
+              "zh": "需要该领域结果而非通用聊天的人",
+              "en": "People who need this domain's result, not generic chat"
+            }
+          ],
+          "not_fit": [
+            {
+              "zh": "只需要通用聊天的人",
+              "en": "People who only need generic chat"
+            },
+            {
+              "zh": "要求平台替代专业判断的人",
+              "en": "People expecting the platform to replace professional judgment"
+            }
+          ]
+        },
+        "how_it_works": [
+          {
+            "zh": "提出一句该领域的请求",
+            "en": "Ask one domain request"
+          },
+          {
+            "zh": "agent 调用该领域登记的工具",
+            "en": "The agent calls the domain's registered tools"
+          },
+          {
+            "zh": "返回带出处/来源的结果",
+            "en": "A result returns with provenance"
+          }
+        ],
+        "included": {
+          "packs": [],
+          "skills": [],
+          "mcp": [
+            "edu_search",
+            "edu_item_detail",
+            "edu_overview"
+          ],
+          "tools": 3
+        },
+        "boundaries": [
+          {
+            "zh": "商业平台只存元数据与外链，不取正文",
+            "en": "Commercial platforms are metadata plus external link only, no body text"
+          },
+          {
+            "zh": "能力边界以实际返回与凭据为准",
+            "en": "The actual return and credentials define the boundary"
+          }
+        ],
+        "faq": [
+          {
+            "q_zh": "怎么试？",
+            "q_en": "How to try?",
+            "a_zh": "按页面的「发这句话」入口；首次约 1–3 分钟",
+            "a_en": "Use the page's request entry; first warm-up about 1–3 minutes"
+          },
+          {
+            "q_zh": "需要凭据吗？",
+            "q_en": "Are credentials needed?",
+            "a_zh": "视通道而定；缺凭据时页面不显示该入口",
+            "a_en": "Depends on the channel; the entry is hidden without credentials"
+          }
+        ]
       },
       "demo": {
         "kind": "web",
@@ -981,7 +1688,7 @@
         },
         "screens": [
           {
-            "src": "/domain-demo/education/page.png",
+            "src": "/domain-demo/education/page.webp",
             "alt": "启材 · 判过许可的教育素材目录",
             "alt_en": "Qicai — licensed education material catalog",
             "captured_at": "2026-11-30"
@@ -992,6 +1699,11 @@
           "label": "打开启材",
           "url": "https://qicai.finddatatech.cloud/"
         }
+      },
+      "status": {
+        "kind": "available",
+        "last_verified": "2026-11-30",
+        "time_to_try_sec": 0
       },
       "evidence": {
         "present": false,
@@ -1045,7 +1757,77 @@
           }
         ],
         "quickstart": "在谦面市场找一个投研相关的套装，说明它包含哪些技能与 MCP。",
-        "quickstart_en": "Find an investment-research pack in the Facet market and describe the skills and MCP servers it bundles."
+        "quickstart_en": "Find an investment-research pack in the Facet market and describe the skills and MCP servers it bundles.",
+        "audience": {
+          "fit": [
+            {
+              "zh": "找套装与发布者",
+              "en": "Bundle seekers and authors"
+            },
+            {
+              "zh": "需要该领域结果而非通用聊天的人",
+              "en": "People who need this domain's result, not generic chat"
+            }
+          ],
+          "not_fit": [
+            {
+              "zh": "只需要通用聊天的人",
+              "en": "People who only need generic chat"
+            },
+            {
+              "zh": "要求平台替代专业判断的人",
+              "en": "People expecting the platform to replace professional judgment"
+            }
+          ]
+        },
+        "how_it_works": [
+          {
+            "zh": "提出一句该领域的请求",
+            "en": "Ask one domain request"
+          },
+          {
+            "zh": "agent 调用该领域登记的工具",
+            "en": "The agent calls the domain's registered tools"
+          },
+          {
+            "zh": "返回带出处/来源的结果",
+            "en": "A result returns with provenance"
+          }
+        ],
+        "included": {
+          "packs": [
+            "谦面市场助手"
+          ],
+          "skills": [],
+          "mcp": [
+            "facet-market"
+          ],
+          "tools": null
+        },
+        "boundaries": [
+          {
+            "zh": "pack 由第三方作者提供，策展状态不同",
+            "en": "Packs are third-party authored; curation states differ"
+          },
+          {
+            "zh": "能力边界以实际返回与凭据为准",
+            "en": "The actual return and credentials define the boundary"
+          }
+        ],
+        "faq": [
+          {
+            "q_zh": "怎么试？",
+            "q_en": "How to try?",
+            "a_zh": "按页面的「发这句话」入口；首次约 1–3 分钟",
+            "a_en": "Use the page's request entry; first warm-up about 1–3 minutes"
+          },
+          {
+            "q_zh": "需要凭据吗？",
+            "q_en": "Are credentials needed?",
+            "a_zh": "视通道而定；缺凭据时页面不显示该入口",
+            "a_en": "Depends on the channel; the entry is hidden without credentials"
+          }
+        ]
       },
       "demo": {
         "kind": "web",
@@ -1061,7 +1843,7 @@
         },
         "screens": [
           {
-            "src": "/domain-demo/facet/page.png",
+            "src": "/domain-demo/facet/page.webp",
             "alt": "谦面 Facet 官网",
             "captured_at": "2026-11-29",
             "alt_en": "Facet homepage"
@@ -1107,6 +1889,11 @@
           "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
           "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         }
+      },
+      "status": {
+        "kind": "available",
+        "last_verified": "2026-11-30",
+        "time_to_try_sec": 120
       },
       "evidence": {
         "present": true,
@@ -1162,14 +1949,84 @@
           }
         ],
         "quickstart": "生成一张赛博朋克风格的城市图，再把它做成 5 秒视频并取回产物地址。",
-        "quickstart_en": "Generate a cyberpunk city image, turn it into a 5-second video, and return the output URL."
+        "quickstart_en": "Generate a cyberpunk city image, turn it into a 5-second video, and return the output URL.",
+        "audience": {
+          "fit": [
+            {
+              "zh": "内容创作者",
+              "en": "Content creators"
+            },
+            {
+              "zh": "需要该领域结果而非通用聊天的人",
+              "en": "People who need this domain's result, not generic chat"
+            }
+          ],
+          "not_fit": [
+            {
+              "zh": "只需要通用聊天的人",
+              "en": "People who only need generic chat"
+            },
+            {
+              "zh": "要求平台替代专业判断的人",
+              "en": "People expecting the platform to replace professional judgment"
+            }
+          ]
+        },
+        "how_it_works": [
+          {
+            "zh": "提出一句该领域的请求",
+            "en": "Ask one domain request"
+          },
+          {
+            "zh": "agent 调用该领域登记的工具",
+            "en": "The agent calls the domain's registered tools"
+          },
+          {
+            "zh": "返回带出处/来源的结果",
+            "en": "A result returns with provenance"
+          }
+        ],
+        "included": {
+          "packs": [
+            "萬星 · 本地内容发布套件"
+          ],
+          "skills": [],
+          "mcp": [
+            "vaas-wanxing"
+          ],
+          "tools": 24
+        },
+        "boundaries": [
+          {
+            "zh": "生成需要登录与额度；不是所有车道都常开",
+            "en": "Generation needs sign-in and quota; not every lane is always up"
+          },
+          {
+            "zh": "能力边界以实际返回与凭据为准",
+            "en": "The actual return and credentials define the boundary"
+          }
+        ],
+        "faq": [
+          {
+            "q_zh": "怎么试？",
+            "q_en": "How to try?",
+            "a_zh": "按页面的「发这句话」入口；首次约 1–3 分钟",
+            "a_en": "Use the page's request entry; first warm-up about 1–3 minutes"
+          },
+          {
+            "q_zh": "需要凭据吗？",
+            "q_en": "Are credentials needed?",
+            "a_zh": "视通道而定；缺凭据时页面不显示该入口",
+            "a_en": "Depends on the channel; the entry is hidden without credentials"
+          }
+        ]
       },
       "demo": {
         "kind": "web",
         "prompt": "生成一张赛博朋克风格的城市图，再把它做成 5 秒视频并取回产物地址。",
         "screens": [
           {
-            "src": "/domain-demo/video-creation/page.png",
+            "src": "/domain-demo/video-creation/page.webp",
             "alt": "剧创 Juchuang 官网",
             "captured_at": "2026-11-29",
             "alt_en": "Juchuang homepage"
@@ -1215,6 +2072,11 @@
           "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
           "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         }
+      },
+      "status": {
+        "kind": "available",
+        "last_verified": "2026-11-30",
+        "time_to_try_sec": 120
       },
       "evidence": {
         "present": true,
@@ -1270,14 +2132,84 @@
           }
         ],
         "quickstart": "列出萬星可用的语音模型，并说明其中一个服务的调用方式。",
-        "quickstart_en": "List Wanxing's available voice models and explain how to call one of the services."
+        "quickstart_en": "List Wanxing's available voice models and explain how to call one of the services.",
+        "audience": {
+          "fit": [
+            {
+              "zh": "部署 agent 服务的团队",
+              "en": "Teams deploying agent services"
+            },
+            {
+              "zh": "需要该领域结果而非通用聊天的人",
+              "en": "People who need this domain's result, not generic chat"
+            }
+          ],
+          "not_fit": [
+            {
+              "zh": "只需要通用聊天的人",
+              "en": "People who only need generic chat"
+            },
+            {
+              "zh": "要求平台替代专业判断的人",
+              "en": "People expecting the platform to replace professional judgment"
+            }
+          ]
+        },
+        "how_it_works": [
+          {
+            "zh": "提出一句该领域的请求",
+            "en": "Ask one domain request"
+          },
+          {
+            "zh": "agent 调用该领域登记的工具",
+            "en": "The agent calls the domain's registered tools"
+          },
+          {
+            "zh": "返回带出处/来源的结果",
+            "en": "A result returns with provenance"
+          }
+        ],
+        "included": {
+          "packs": [
+            "萬星机群运营团队"
+          ],
+          "skills": [],
+          "mcp": [
+            "vaas-wanxing"
+          ],
+          "tools": null
+        },
+        "boundaries": [
+          {
+            "zh": "控制台需登录；可用性取决于上游账号与配额",
+            "en": "Console needs sign-in; availability depends on upstream accounts and quota"
+          },
+          {
+            "zh": "能力边界以实际返回与凭据为准",
+            "en": "The actual return and credentials define the boundary"
+          }
+        ],
+        "faq": [
+          {
+            "q_zh": "怎么试？",
+            "q_en": "How to try?",
+            "a_zh": "按页面的「发这句话」入口；首次约 1–3 分钟",
+            "a_en": "Use the page's request entry; first warm-up about 1–3 minutes"
+          },
+          {
+            "q_zh": "需要凭据吗？",
+            "q_en": "Are credentials needed?",
+            "a_zh": "视通道而定；缺凭据时页面不显示该入口",
+            "a_en": "Depends on the channel; the entry is hidden without credentials"
+          }
+        ]
       },
       "demo": {
         "kind": "web",
         "prompt": "列出萬星可用的语音模型，并说明其中一个服务的调用方式。",
         "screens": [
           {
-            "src": "/domain-demo/wanxing/page.png",
+            "src": "/domain-demo/wanxing/page.webp",
             "alt": "萬星 Agent 服务目录官网",
             "captured_at": "2026-11-29",
             "alt_en": "Wanxing agent service catalog"
@@ -1323,6 +2255,11 @@
           "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
           "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         }
+      },
+      "status": {
+        "kind": "available",
+        "last_verified": "2026-11-30",
+        "time_to_try_sec": 120
       },
       "evidence": {
         "present": true,
@@ -1378,9 +2315,82 @@
           }
         ],
         "quickstart": "在壹座里用「法律」角色开一个 workspace，看看首配装了什么。",
-        "quickstart_en": "Open a workspace with the legal role in Base and show what the first-run setup provisions."
+        "quickstart_en": "Open a workspace with the legal role in Base and show what the first-run setup provisions.",
+        "audience": {
+          "fit": [
+            {
+              "zh": "内部智能体团队",
+              "en": "Internal agent teams"
+            },
+            {
+              "zh": "需要该领域结果而非通用聊天的人",
+              "en": "People who need this domain's result, not generic chat"
+            }
+          ],
+          "not_fit": [
+            {
+              "zh": "只需要通用聊天的人",
+              "en": "People who only need generic chat"
+            },
+            {
+              "zh": "要求平台替代专业判断的人",
+              "en": "People expecting the platform to replace professional judgment"
+            }
+          ]
+        },
+        "how_it_works": [
+          {
+            "zh": "提出一句该领域的请求",
+            "en": "Ask one domain request"
+          },
+          {
+            "zh": "agent 调用该领域登记的工具",
+            "en": "The agent calls the domain's registered tools"
+          },
+          {
+            "zh": "返回带出处/来源的结果",
+            "en": "A result returns with provenance"
+          }
+        ],
+        "included": {
+          "packs": [
+            "平台指南"
+          ],
+          "skills": [],
+          "mcp": [],
+          "tools": null
+        },
+        "boundaries": [
+          {
+            "zh": "内部试用，需邀请；没有公开 demo",
+            "en": "Internal trial by invitation; no public demo"
+          },
+          {
+            "zh": "能力边界以实际返回与凭据为准",
+            "en": "The actual return and credentials define the boundary"
+          }
+        ],
+        "faq": [
+          {
+            "q_zh": "怎么试？",
+            "q_en": "How to try?",
+            "a_zh": "按页面的「发这句话」入口；首次约 1–3 分钟",
+            "a_en": "Use the page's request entry; first warm-up about 1–3 minutes"
+          },
+          {
+            "q_zh": "需要凭据吗？",
+            "q_en": "Are credentials needed?",
+            "a_zh": "视通道而定；缺凭据时页面不显示该入口",
+            "a_en": "Depends on the channel; the entry is hidden without credentials"
+          }
+        ]
       },
       "demo": null,
+      "status": {
+        "kind": "internal",
+        "last_verified": null,
+        "time_to_try_sec": null
+      },
       "evidence": {
         "present": true,
         "checked_at": "2026-11-28T13:16:09+00:00",
@@ -1435,14 +2445,109 @@
           }
         ],
         "quickstart": "查一下演示租户的科目余额，并解释订单、收款、库存三方如何对上。",
-        "quickstart_en": "Query the demo tenant's account balances and explain how orders, payments and inventory reconcile."
+        "quickstart_en": "Query the demo tenant's account balances and explain how orders, payments and inventory reconcile.",
+        "audience": {
+          "fit": [
+            {
+              "zh": "有订单/收款/库存对账需求的财务与运营团队",
+              "en": "Finance/ops teams reconciling orders, payments and inventory"
+            },
+            {
+              "zh": "要按行业模板落地复式账本的实施方",
+              "en": "Implementers landing a double-entry ledger by industry template"
+            }
+          ],
+          "not_fit": [
+            {
+              "zh": "只需要开票/报税工具的团队",
+              "en": "Teams that only need invoicing or tax filing"
+            },
+            {
+              "zh": "期望平台代收代付或执行资金的团队",
+              "en": "Teams expecting the platform to move funds"
+            }
+          ]
+        },
+        "how_it_works": [
+          {
+            "zh": "订单与外部事实进入事件流，缺过账规则就挂待补",
+            "en": "Orders and external facts enter the event stream; missing rules park them in a gap list"
+          },
+          {
+            "zh": "规则确认后生成复式分录，借贷平衡由数据库约束",
+            "en": "Confirmed rules generate postings, with balance enforced by DB constraints"
+          },
+          {
+            "zh": "余额由分录重算，对账滩头只读对齐三方",
+            "en": "Balances are recomputed from entries; reconciliation aligns the three sides read-only"
+          }
+        ],
+        "included": {
+          "packs": [
+            "ERP 账本内核能力包",
+            "ERP 订单到收款团队"
+          ],
+          "skills": [
+            "erp-order-to-cash-discipline",
+            "erp-posting-discipline"
+          ],
+          "mcp": [
+            "fd-erp-ledger-mcp",
+            "fd-erp-vertical-api"
+          ],
+          "tools": null
+        },
+        "boundaries": [
+          {
+            "zh": "不提供资金池、代收代付或分账执行；资金走持牌通道",
+            "en": "No cash pooling, agency payment or split settlement; funds stay with licensed channels"
+          },
+          {
+            "zh": "开票/税务申报不自研、当前不提供",
+            "en": "Invoicing/tax filing is not self-built and not offered"
+          },
+          {
+            "zh": "行业模板只覆盖跨境/餐饮/仓配",
+            "en": "Industry templates cover cross-border, restaurant and warehousing only"
+          }
+        ],
+        "faq": [
+          {
+            "q_zh": "需要什么凭据？",
+            "q_en": "What credentials are needed?",
+            "a_zh": "账本 MCP 的只读凭据；演示账号已配好",
+            "a_en": "A read-only ledger MCP credential; the demo account is configured"
+          },
+          {
+            "q_zh": "多久能看到结果？",
+            "q_en": "How long until a result?",
+            "a_zh": "登录后首次准备约 1–3 分钟；之后一句话查余额",
+            "a_en": "First warm-up takes about 1–3 minutes; one line then returns balances"
+          }
+        ],
+        "example_exchange": {
+          "source": "platform.finddatatech.cloud · fd-erp-ledger-mcp · 2026-11-30",
+          "as_of": "2026-11-30",
+          "turns": [
+            {
+              "role": "user",
+              "zh": "查一下演示租户的科目余额。",
+              "en": "Query the demo tenant's account balances."
+            },
+            {
+              "role": "agent",
+              "zh": "acme 租户：1300 借 50 / 贷 50 / 余额 0（2 笔），4000 同；额度 100,000，AR 0，占用 7.50，可用 99,992.50。",
+              "en": "Tenant acme: 1300 debit 50 / credit 50 / balance 0 (2 entries); 4000 the same. Limit 100,000, AR 0, reserved 7.50, available 99,992.50."
+            }
+          ]
+        }
       },
       "demo": {
         "kind": "web",
         "prompt": "查一下演示租户的科目余额，并解释订单、收款、库存三方如何对上。",
         "screens": [
           {
-            "src": "/domain-demo/erp/board.png",
+            "src": "/domain-demo/erp/board.webp",
             "alt": "ERP 板块的能力与集成说明页",
             "captured_at": "2026-11-29",
             "alt_en": "ERP board: capabilities and integration notes"
@@ -1502,6 +2607,11 @@
           "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         }
       },
+      "status": {
+        "kind": "available",
+        "last_verified": "2026-11-30",
+        "time_to_try_sec": 120
+      },
       "evidence": {
         "present": true,
         "checked_at": "2026-11-28T13:14:07+00:00",
@@ -1557,7 +2667,73 @@
           }
         ],
         "quickstart": "读取演示店面 acme 的商品目录，挑一个 SKU 说明价格与库存。",
-        "quickstart_en": "Read the acme demo storefront catalog and pick one SKU to explain its price and stock."
+        "quickstart_en": "Read the acme demo storefront catalog and pick one SKU to explain its price and stock.",
+        "audience": {
+          "fit": [
+            {
+              "zh": "店面目录开发者",
+              "en": "Storefront catalog developers"
+            },
+            {
+              "zh": "需要该领域结果而非通用聊天的人",
+              "en": "People who need this domain's result, not generic chat"
+            }
+          ],
+          "not_fit": [
+            {
+              "zh": "只需要通用聊天的人",
+              "en": "People who only need generic chat"
+            },
+            {
+              "zh": "要求平台替代专业判断的人",
+              "en": "People expecting the platform to replace professional judgment"
+            }
+          ]
+        },
+        "how_it_works": [
+          {
+            "zh": "提出一句该领域的请求",
+            "en": "Ask one domain request"
+          },
+          {
+            "zh": "agent 调用该领域登记的工具",
+            "en": "The agent calls the domain's registered tools"
+          },
+          {
+            "zh": "返回带出处/来源的结果",
+            "en": "A result returns with provenance"
+          }
+        ],
+        "included": {
+          "packs": [],
+          "skills": [],
+          "mcp": [],
+          "tools": null
+        },
+        "boundaries": [
+          {
+            "zh": "当前只有 API，没有店面前端",
+            "en": "API only, no storefront UI"
+          },
+          {
+            "zh": "能力边界以实际返回与凭据为准",
+            "en": "The actual return and credentials define the boundary"
+          }
+        ],
+        "faq": [
+          {
+            "q_zh": "怎么试？",
+            "q_en": "How to try?",
+            "a_zh": "按页面的「发这句话」入口；首次约 1–3 分钟",
+            "a_en": "Use the page's request entry; first warm-up about 1–3 minutes"
+          },
+          {
+            "q_zh": "需要凭据吗？",
+            "q_en": "Are credentials needed?",
+            "a_zh": "视通道而定；缺凭据时页面不显示该入口",
+            "a_en": "Depends on the channel; the entry is hidden without credentials"
+          }
+        ]
       },
       "demo": {
         "kind": "tool",
@@ -1611,6 +2787,11 @@
           "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
           "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         }
+      },
+      "status": {
+        "kind": "available",
+        "last_verified": "2026-11-30",
+        "time_to_try_sec": 120
       },
       "evidence": {
         "present": true,
