@@ -438,6 +438,7 @@ export interface PackDeed {
   slotValues?: Record<string, unknown>;
   blockers?: string[];
   postId?: string;
+  postTitle?: string;
   turns?: number;
   activeUsers?: number;
   windowDays?: number;
