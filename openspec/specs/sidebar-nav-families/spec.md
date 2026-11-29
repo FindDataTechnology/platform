@@ -151,3 +151,26 @@ The 构建 family SHALL additionally render a footer of secondary shortcut rows 
 
 - **WHEN** the user activates the 模型 shortcut row
 - **THEN** the Settings dialog opens on the models section and the sidebar route is unchanged
+
+### Requirement: 折叠图标轨保留家族分段
+
+侧栏收起为图标轨时，家族分组 SHALL 仍然可读：每个多成员家族 SHALL 在其首个成员之前渲染一条细分隔线（该家族位于轨道最顶端时除外），分隔线 SHALL 携带该家族名作为可访问名称与悬停提示。单成员家族（展开态压平为普通条目者）MUST NOT 产生分隔线。
+
+分隔线 SHALL 只表达分组，MUST NOT 成为可点击控件、MUST NOT 改变轨道宽度，也 MUST NOT 引入展开态没有的新分组。
+
+#### Scenario: 收起后仍能看出四个家族
+
+- **WHEN** 侧栏在出厂预设下收起为图标轨
+- **THEN** 知识、构建、运行、接入四个家族之间各有一条分隔线
+- **AND** 每条分隔线的悬停提示是该家族名
+
+#### Scenario: 单成员家族不画线
+
+- **WHEN** 某预设使一个家族只剩一个存活成员
+- **THEN** 该成员按既有规则压平为普通条目
+- **AND** 它所在位置不出现分隔线
+
+#### Scenario: 分隔线不改变交互
+
+- **WHEN** 用户点击或悬停一条家族分隔线
+- **THEN** 不发生导航、不展开轨道、也不改变折叠状态
