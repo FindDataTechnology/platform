@@ -2278,6 +2278,30 @@ export function registerPackRoutes(app, {
         if (typeof harnessName !== "string" || !harnessName.trim() || harnessName.length > 64) {
           return res.status(400).json({ error: `harnesses.${agentId}: harness must be a harness name (non-empty string, at most 64 chars)` });
         }
+        // Declared-set gate (add-harness-selection): a pack author names the
+        // harnesses a role can run on; a deploy override outside that set is
+        // refused. Absent declaration = platform default only. The ops probe is
+        // the one exception, and it is trusted only because it arrives on the
+        // facet-internal credential (a browser cannot set x-facet-token).
+        const opsProbe = String(req.headers["x-wanxing-ops"] || "") === "1"
+          && Boolean(process.env.FACET_INTERNAL_TOKEN)
+          && req.headers["x-facet-token"] === process.env.FACET_INTERNAL_TOKEN;
+        if (!opsProbe) {
+          const agentManifest = (version.manifest.agents ?? []).find((a) => a.id === agentId);
+          const declaredSet = Array.isArray(agentManifest?.serving?.harnesses) && agentManifest.serving.harnesses.length
+            ? agentManifest.serving.harnesses
+            : null;
+          const declaredDefault = typeof agentManifest?.serving?.harness === "string" && agentManifest.serving.harness
+            ? agentManifest.serving.harness
+            : "dsh";
+          const allowed = declaredSet ?? [declaredDefault];
+          if (!allowed.includes(harnessName)) {
+            return res.status(400).json({
+              error: `harnesses.${agentId}: harness '${harnessName}' is not declared by this agent (declared: ${allowed.join(", ")})`,
+              code: "HARNESS_NOT_DECLARED",
+            });
+          }
+        }
       }
     }
     // ── Platform billing linkage (add-agent-platform-ops D1–D3; revised by

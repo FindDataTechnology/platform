@@ -82,7 +82,7 @@ function billingStub() {
 
 // One manifest per test: the serving declaration's harness is what the gate
 // reads when no deploy-time override is present.
-const manifestFor = (declaredHarness) => ({
+const manifestFor = (declaredHarness, declaredHarnesses = null) => ({
   name: "harness-gate probe",
   skills: [],
   agents: [
@@ -90,7 +90,7 @@ const manifestFor = (declaredHarness) => ({
       id: "gate-agent",
       name: "G",
       persona: "p",
-      serving: { protocol: "a2a", ...(declaredHarness ? { harness: declaredHarness } : {}) },
+      serving: { protocol: "a2a", ...(declaredHarness ? { harness: declaredHarness } : {}), ...(declaredHarnesses ? { harnesses: declaredHarnesses } : {}) },
     },
   ],
 });
@@ -117,10 +117,10 @@ function withGlobalFetch(board, fn) {
   };
 }
 
-async function deployOnce({ board, declaredHarness = null, harnesses = null }) {
+async function deployOnce({ board, declaredHarness = null, declaredHarnesses = null, harnesses = null }) {
   const file = path.join(tmpRoot, `packs-${Math.random().toString(36).slice(2)}.db`);
   const registry = createPackRegistry({ file });
-  const { id } = registry.publish({ email: "author@x", manifest: manifestFor(declaredHarness) });
+  const { id } = registry.publish({ email: "author@x", manifest: manifestFor(declaredHarness, declaredHarnesses) });
   const app = express();
   registerPackRoutes(app, {
     registry,
@@ -189,11 +189,21 @@ test("a hosted harness passes the gate", async () => {
   assert.ok(out.status < 400, `deploy should pass (got ${out.status}: ${JSON.stringify(out.body).slice(0, 200)})`);
 });
 
-test("a deploy-time harness override is what the gate checks", async () => {
-  // Declaration says dsh (hosted); the override says otherwise → refused.
+test("an override outside the pack's declared set is refused (add-harness-selection)", async () => {
+  // No declaration = platform default only; the override says otherwise → refused.
   const out = await deployOnce({ board: boardWith(["dsh"]), declaredHarness: null, harnesses: { "gate-agent": "acp-codex" } });
-  assert.equal(out.body.code, "HARNESS_NOT_HOSTED", JSON.stringify(out.body));
+  assert.equal(out.body.code, "HARNESS_NOT_DECLARED", JSON.stringify(out.body));
   assert.match(out.body.error, /harnesses\.gate-agent/);
+});
+
+test("a declared but unhosted harness is refused by the runner gate", async () => {
+  const out = await deployOnce({ board: boardWith(["dsh"]), declaredHarnesses: ["dsh", "acp-codex"], harnesses: { "gate-agent": "acp-codex" } });
+  assert.equal(out.body.code, "HARNESS_NOT_HOSTED", JSON.stringify(out.body));
+});
+
+test("a declared and hosted override passes", async () => {
+  const out = await deployOnce({ board: boardWith(["dsh", "acp-codex"]), declaredHarnesses: ["dsh", "acp-codex"], harnesses: { "gate-agent": "acp-codex" } });
+  assert.ok(out.status < 400, JSON.stringify(out.body).slice(0, 200));
 });
 
 test("an unknown harness set degrades open (older runner / board down)", async () => {
