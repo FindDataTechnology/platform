@@ -220,6 +220,72 @@
         "status_as_of": {
           "type": "string",
           "description": "The snapshot instant the status was derived from — lets a consumer tell a fresh 'idle' from a frozen 'unknown'."
+        },
+        "toolFace": {
+          "type": "object",
+          "description": "Per-role narrowed tool names, projected from the registry entry metadata.mcpTools (openspec unify-pillar-surfaces 3.2). Absent when the entry declares none. Contract facts only — never prose."
+        },
+        "memory": {
+          "type": "object",
+          "description": "Declared memory axes (store/read/write/process), projected from registry entry metadata.memory. Absent when undeclared; the `guidance` charter text is deliberately stripped — this face is anonymous."
+        },
+        "console": {
+          "type": "object",
+          "description": "Team console DECLARATION projected from registry entry metadata.console: {headline, blocks:[blockId]} (design D8 — a single-agent face says whether the pack declares a team console; it never renders runtime values). Absent when the pack declares none. Block params/surfaces and any prose are deliberately not projected.",
+          "properties": {
+            "headline": {
+              "type": "string"
+            },
+            "blocks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "external_systems": {
+          "type": "object",
+          "description": "External-system requirements (surface-connector-requirements-in-wanxing): the pack's `connector_bindings` declaration joined against what this deployment actually minted (registry entry metadata.connector_bindings). Absent when the pack declares none — an undeclared pack must not read as 'needs zero systems', and a failed declaration read is absent too, never an empty gap list. Carries binding keys and the optional flag only; never a token, secret name or connector URL.",
+          "required": [
+            "declared",
+            "required",
+            "wired",
+            "missing"
+          ],
+          "properties": {
+            "declared": {
+              "type": "number",
+              "description": "Bindings the pack version declares."
+            },
+            "required": {
+              "type": "number",
+              "description": "Declared bindings that are not optional. paas never mints an optional binding, so this is the number that can actually be closed."
+            },
+            "wired": {
+              "type": "number",
+              "description": "Declared bindings this deployment minted; counted against the declaration so it can never exceed it."
+            },
+            "missing": {
+              "type": "array",
+              "description": "Declared keys that were not minted. `optional` rides along because the repair differs: an optional gap closes by nothing.",
+              "items": {
+                "type": "object",
+                "required": [
+                  "key",
+                  "optional"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "optional": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -774,6 +840,22 @@
             "message": {
               "type": "object",
               "description": "The A2A alternative where the Message is wrapped: {result:{message:{parts,…}}}. Consumers must read parts from result OR result.message."
+            },
+            "metadata": {
+              "type": "object",
+              "description": "Per-turn resource echo (wanxing resource billing). Present only when the harness reported usage; absent means unknown, never zero. Consumed by wanxing-facade to record the turn's tokens beside its billed minutes.",
+              "properties": {
+                "usage": {
+                  "type": "object",
+                  "properties": {
+                    "input_tokens": { "type": ["number", "null"], "description": "Prompt/input tokens." },
+                    "output_tokens": { "type": ["number", "null"], "description": "Completion/output tokens." },
+                    "cache_read_tokens": { "type": ["number", "null"], "description": "Cache-hit input tokens, when the harness reports them." },
+                    "cache_write_tokens": { "type": ["number", "null"], "description": "Cache-write input tokens, when the harness reports them." },
+                    "total_tokens": { "type": "number", "description": "Total tokens; the only field guaranteed when the harness reports a total without a split." }
+                  }
+                }
+              }
             }
           }
         },

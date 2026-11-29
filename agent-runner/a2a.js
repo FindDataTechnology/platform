@@ -20,6 +20,7 @@ import { sessionKeyFor } from "./child.js";
 import { agentKeyFor } from "./compose.js";
 import { agentPortFor } from "../lib/agent-serving.js";
 import { createTaskRegistry } from "./tasks.js";
+import { usageOf } from "./usage.js";
 
 function jsonRpcError(id, code, message) {
   return { jsonrpc: "2.0", id: id ?? null, error: { code, message } };
@@ -43,13 +44,18 @@ function visitorScopeOf(message) {
   return typeof v === "string" && /^[0-9a-f]{32}$/.test(v) ? v : null;
 }
 
-function assistantMessage(contextId, text) {
+function assistantMessage(contextId, text, usage = null) {
   return {
     role: "assistant",
     message_id: `m-${Date.now().toString(36)}`,
     context_id: contextId,
     kind: "message",
     parts: [{ kind: "text", text }],
+    // Per-turn resource fact (wanxing resource billing): the facade settles the
+    // turn and needs the tokens it cost to make the bill resource-aware. Present
+    // only when the harness actually reported usage — absent means unknown, not
+    // zero (the empty-turn finding: a null usage proves nothing).
+    ...(usage ? { metadata: { usage } } : {}),
   };
 }
 
@@ -239,10 +245,10 @@ export function createAgentApp({ entry, getEntry, manager, config, log = console
             return res.json({
               jsonrpc: "2.0",
               id,
-              result: { ...assistantMessage(contextId ?? sessionId, ""), state: "cancelled", cancelled_by: settled.cancelled_by, task_id: taskId },
+              result: { ...assistantMessage(contextId ?? sessionId, "", usageOf(out?.usage)), state: "cancelled", cancelled_by: settled.cancelled_by, task_id: taskId },
             });
           }
-          const reply = assistantMessage(contextId ?? sessionId, out.text);
+          const reply = assistantMessage(contextId ?? sessionId, out.text, usageOf(out?.usage));
           tasks.settle(taskId, { state: "done", result: reply });
           return res.json({ jsonrpc: "2.0", id, result: { ...reply, task_id: taskId } });
         } catch (e) {
@@ -360,8 +366,9 @@ export function createAgentApp({ entry, getEntry, manager, config, log = console
         res.write(`event: done\ndata: ${JSON.stringify({ task_id: taskId, state: "cancelled" })}\n\n`);
         return res.end();
       }
-      send("message", assistantMessage(contextId ?? sessionId, out.text));
-      tasks.settle(taskId, { state: "done", result: assistantMessage(contextId ?? sessionId, out.text) });
+      const finalMsg = assistantMessage(contextId ?? sessionId, out.text, usageOf(out?.usage));
+      send("message", finalMsg);
+      tasks.settle(taskId, { state: "done", result: finalMsg });
       res.write(`event: done\ndata: ${JSON.stringify({ task_id: taskId })}\n\n`);
       return res.end();
     } catch (e) {
