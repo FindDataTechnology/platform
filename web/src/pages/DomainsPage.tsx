@@ -2,18 +2,10 @@
 // `access` 是浏览器能到什么（public/login/auth/tool），不是探针读数；只有 public/login 是真链接。
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import { PageShell } from "@/components/ui/page-shell";
+import { groupDomains, type DomainPayload } from "@/lib/domainsRender";
 
-type Entry = { kind: string; name: string; name_en?: string; url: string };
-type Line = { id: string; label: string; label_en?: string; note?: string; note_en?: string };
-type Domain = {
-  id: string; label: string; label_en?: string; tagline: string; tagline_en?: string;
-  intro?: string; intro_en?: string; line: string; entry: Entry; state: string;
-  access?: string; externalLinkAllowed: boolean;
-};
-type Payload = { lines: Line[]; domains: Domain[] };
-
-const DEMO = "https://demo.finddatatech.cloud";
 const ACCESS: Record<string, { zh: string; en: string }> = {
   public: { zh: "可直接打开", en: "Open" },
   login: { zh: "需登录", en: "Sign-in" },
@@ -25,14 +17,14 @@ const ACCESS: Record<string, { zh: string; en: string }> = {
 export function DomainsPage() {
   const { i18n } = useTranslation();
   const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
-  const [data, setData] = useState<Payload | null>(null);
+  const [data, setData] = useState<DomainPayload | null>(null);
   const [err, setErr] = useState(false);
   useEffect(() => {
     fetch("/domains.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((d) => setData(d)).catch(() => setErr(true));
   }, []);
   const pick = (z: string, e?: string) => (zh ? z : e || z);
-  const groups = (data?.lines ?? []).map((l) => ({ line: l, items: (data?.domains ?? []).filter((d) => d.line === l.id) })).filter((g) => g.items.length > 0);
+  const groups = data ? groupDomains(data) : [];
 
   return (
     <PageShell
@@ -60,8 +52,7 @@ export function DomainsPage() {
                 {g.items.map((d) => {
                   const access = d.access ?? "login";
                   const clickable = access === "public" || access === "login";
-                  const isTool = access === "tool";
-                  const badge = ACCESS[access] ?? ACCESS.login;
+                  const badge = ACCESS[access] ?? ACCESS.login!;
                   const body = (
                     <>
                       <span className="text-sm font-semibold">{pick(d.label, d.label_en)}</span>
@@ -75,23 +66,13 @@ export function DomainsPage() {
                           <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${access === "public" ? "bg-primary" : "bg-muted-foreground"}`} />
                           {badge[zh ? "zh" : "en"]}
                         </span>
-                        {clickable ? (
-                          <span className="font-mono text-[0.75rem] text-primary">{pick(d.entry.name, d.entry.name_en)} ↗</span>
-                        ) : isTool ? (
-                          <a href={DEMO} target="_blank" rel="noopener noreferrer" className="font-mono text-[0.75rem] text-primary no-underline">{zh ? "在 demo 试 ↗" : "try at demo ↗"}</a>
-                        ) : (
-                          <span className="font-mono text-[0.75rem] text-muted-foreground">{pick(d.entry.name, d.entry.name_en)}</span>
-                        )}
+                        <span className="font-mono text-[0.75rem] text-primary">{zh ? "看完整方案 →" : "Read the solution →"}</span>
                       </span>
                     </>
                   );
                   return (
                     <li key={d.id} className={`rounded-lg border p-4 ${clickable ? "border-border hover:border-primary/50" : "border-border bg-muted/30"}`}>
-                      {clickable ? (
-                        <a href={d.entry.url} target="_blank" rel="noopener noreferrer" className="flex flex-col gap-1 text-inherit no-underline">{body}</a>
-                      ) : (
-                        <div className="flex flex-col gap-1">{body}</div>
-                      )}
+                      <Link to={`/domains/${d.id}`} className="flex flex-col gap-1 text-inherit no-underline">{body}</Link>
                     </li>
                   );
                 })}

@@ -18,6 +18,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { CurateView } from "./CurateView";
 import { DocsView } from "./DocsView";
 import { DomainsView } from "./DomainsView";
+import { DomainDetailView } from "./DomainDetailView";
 import { FleetsView } from "./FleetsView";
 import { EntryView } from "./EntryView";
 import { CatalogView } from "./CatalogView";
@@ -34,7 +35,7 @@ import { SiteMark } from "./SiteMark";
 // studio (add-supply-studio-migration 1.6): the supply-domain creation face —
 // signed-in only (documents are owner-scoped; anonymous deep links fall back
 // to the intro landing, same gate as #/mine).
-type View = "intro" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "mine" | "curate" | "studio" | "fleets";
+type View = "intro" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "mine" | "curate" | "studio" | "fleets";
 
 /** Identity probe result, in THREE states, and the difference matters:
  *    undefined — the probe has not answered yet (paint nothing identity-gated)
@@ -56,6 +57,8 @@ const VIEW_HASH: Record<View, string> = {
   catalog: "#/catalog",
   docs: "#/docs",
   domains: "#/domains",
+  // 领域详情是 `<id>` 地址，同 packDetail：go("domainDetail") 不该被调用。
+  domainDetail: "#/domains",
   mine: "#/mine",
   curate: "#/curate",
   studio: "#/studio",
@@ -79,6 +82,15 @@ function hashPackId(hash: string): string | null {
 }
 
 /** 目录页的物种预选：`#/catalog?species=mcp` 或旧地址 `#/mcp`。 */
+/** 领域详情的 id：`#/domains/<id>` → `<id>`；不是详情地址则 null。 */
+function hashDomainId(hash: string): string | null {
+  const path = hash.split("?")[0];
+  const prefix = "#/domains/";
+  if (!path.startsWith(prefix)) return null;
+  const id = path.slice(prefix.length);
+  return id ? decodeURIComponent(id) : null;
+}
+
 function hashSpecies(hash: string): string {
   const path = hash.split("?")[0];
   if (path === "#/mcp") return "mcp";
@@ -96,6 +108,7 @@ function viewFromHash(hash: string, user: WhoamiUser): View {
   // #/mcp 退役（unify-material-catalog-page 2.2）：旧地址不断，落到目录页的 MCP 页签。
   if (path === "#/mcp") return "catalog";
   if (path === "#/catalog") return "catalog";
+  if (path.startsWith("#/domains/") && path.length > "#/domains/".length) return "domainDetail";
   if (path === "#/domains") return "domains";
   if (path === "#/docs") return "docs";
   if (path === "#/mine") return user ? "mine" : "intro";
@@ -309,6 +322,7 @@ export function App() {
   const [catalogSpecies, setCatalogSpecies] = useState<string>(() => hashSpecies(window.location.hash));
   // 详情页的 pack id 来自 hash 路径（`#/packs/<id>`），与视图一起更新。
   const [packDetailId, setPackDetailId] = useState<string | null>(() => hashPackId(window.location.hash));
+  const [domainDetailId, setDomainDetailId] = useState<string | null>(() => hashDomainId(window.location.hash));
   // 详情页的「返回来处」（pack-detail-as-page 5.2）：进入详情时把**当时**的 hash
   // 记下来，返回就回那一条——目录的 ?species=&q= 因此完整保留。
   // 不用 history.length 判：ego/SPA 常从 >1 起（实测 2），会把直开深链退到空白页。
@@ -350,6 +364,7 @@ export function App() {
       setView(viewFromHash(hash, user));
       setCatalogSpecies(hashSpecies(window.location.hash));
       setPackDetailId(hashPackId(window.location.hash));
+      setDomainDetailId(hashDomainId(window.location.hash));
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -580,6 +595,11 @@ export function App() {
           )}
           {view === "docs" && <DocsView />}
           {view === "domains" && <DomainsView />}
+          {view === "domainDetail" && (
+            <Container>
+              <DomainDetailView id={domainDetailId ?? ""} />
+            </Container>
+          )}
           {view === "mine" && (
             <Container>
               <MineView />

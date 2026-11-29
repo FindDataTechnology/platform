@@ -1,0 +1,71 @@
+// Pure domain-payload shaping shared by the platform and facet SPAs (facet
+// aliases @ -> ../../web/src). No React here: node --test runs this file
+// directly, and the workspace parity gate imports it to prove the rendered id
+// set equals the payload's visible set.
+export type DomainEntry = { kind: string; name: string; name_en?: string; url: string };
+export type DomainLine = { id: string; label: string; label_en?: string; note?: string; note_en?: string };
+export type DomainOutcome = { zh: string; en: string };
+export type DomainDossier = {
+  problem: string; problem_en?: string;
+  outcomes: DomainOutcome[];
+  quickstart: string; quickstart_en?: string;
+};
+export type DomainEvidence = {
+  present: boolean;
+  checked_at: string | null;
+  public_ok: boolean | null;
+  click_ok: boolean | null;
+  reset_ok: boolean | null;
+  fresh: boolean;
+};
+export type DomainBacking = { kind: "pack" | "recipe" | "none"; packs: string[]; recipe: string | null };
+export type Domain = {
+  id: string; label: string; label_en?: string;
+  tagline: string; tagline_en?: string;
+  intro?: string; intro_en?: string;
+  line: string; lineLabel?: string; lineLabel_en?: string; entry: DomainEntry;
+  state: string; access?: string; externalLinkAllowed: boolean;
+  dossier?: DomainDossier | null;
+  evidence?: DomainEvidence | null;
+  backing?: DomainBacking | null;
+};
+export type DomainPayload = { lines: DomainLine[]; domains: Domain[] };
+
+export const FRESH_HOURS = 24;
+const OTHER_LINE: DomainLine = { id: "__other", label: "Other", label_en: "Other", note: "", note_en: "" };
+
+/** Group domains by product line, in payload order. A domain whose line is not
+ *  declared is NOT dropped: it lands in an `__other` group so the parity gate
+ *  can see it. (A silent drop is exactly the failure the gate exists for.) */
+export function groupDomains(payload: DomainPayload): { line: DomainLine; items: Domain[] }[] {
+  const groups = payload.lines.map((line) => ({ line, items: [] as Domain[] }));
+  const orphans: Domain[] = [];
+  for (const d of payload.domains) {
+    const g = groups.find((x) => x.line.id === d.line);
+    if (g) g.items.push(d);
+    else orphans.push(d);
+  }
+  if (orphans.length) groups.push({ line: OTHER_LINE, items: orphans });
+  return groups.filter((g) => g.items.length > 0);
+}
+
+export function domainById(payload: DomainPayload, id: string): Domain | null {
+  return payload.domains.find((d) => d.id === id) ?? null;
+}
+
+/** Evidence freshness at render time. The payload's `fresh` is a snapshot-time
+ *  hint; a page opened a day later must not keep showing green, so this
+ *  recomputes from checked_at against the caller's clock. */
+export function evidenceState(e: DomainEvidence | null | undefined, nowMs = Date.now()): "fresh" | "stale" | "none" {
+  if (!e || !e.present || !e.checked_at) return "none";
+  const t = Date.parse(e.checked_at);
+  if (Number.isNaN(t)) return "none";
+  return nowMs - t <= FRESH_HOURS * 3600_000 ? "fresh" : "stale";
+}
+
+export function backingKind(b: DomainBacking | null | undefined): "pack" | "recipe" | "none" {
+  if (!b) return "none";
+  if (b.kind === "pack" && b.packs.length > 0) return "pack";
+  if (b.kind === "recipe" && b.recipe) return "recipe";
+  return "none";
+}
