@@ -2512,7 +2512,7 @@
       "boardOpenShare": "公開ボードを見る",
       "boardNeedsTeam": "このパックのボードはチームとして構築すると開けます。",
       "boundary": "境界と誠実さ",
-      "outcomes": "何が得られるか",
+      "outcomes": "できること",
       "coverage": "本エントリの {{locale}} 組織面カバー：{{covered}}/{{total}}",
       "coverageFull": "{{locale}} の組織面はすべてカバー済み",
       "coverageMissing": "未カバー項目",
@@ -6042,5 +6042,21 @@
     "micOff": "マイクをオン",
     "leave": "退出",
     "noUrl": "会議サービスのURLが未設定です"
+  },
+  "packAbilities": {
+    "title": "できること"
+  },
+  "packDeeds": {
+    "title": "主な実績",
+    "empty": "実測記録はまだありません",
+    "templateNote": "テンプレート — 追跡できる実行実績はまだありません",
+    "verificationPassed": "決定的検証に合格",
+    "verificationFailed": "決定的検証に不合格",
+    "report": "ポスト報告",
+    "usageWithUsers": "直近 {{days}} 日間 {{turns}} ターン · {{users}} ユーザー",
+    "usage": "直近 {{days}} 日間 {{turns}} ターン",
+    "adoptionDeploy": "{{deployments}} 回デプロイ済み",
+    "adoptionSubs": "{{subscribers}} 人が購読",
+    "adoption": "{{deployments}} 回デプロイ済み、{{subscribers}} 人が購読"
   }
 }

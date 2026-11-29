@@ -23,7 +23,7 @@ import { Badge } from "@/components/packs/Badge";
 import { AgentSpecSheet, type SpecPillars, type SpecTeam } from "@/components/packs/AgentSpecSheet";
 import { PackVersionSection } from "./PackVersionSection";
 import { CapabilitySection } from "./CapabilitySection";
-import type { PackCapability } from "@/lib/packs-api";
+import type { PackCapability, PackDeeds } from "@/lib/packs-api";
 import { PackDeployPanel } from "./PackDeployPanel";
 import { PackInstallReport } from "./PackInstallReport";
 import { FacadeMattersPanel } from "./FacadeMattersPanel";
@@ -183,6 +183,20 @@ export function PackDetailPage({
   // Report lives here now (D-report): subscribe happens on this page, so the
   // result must land on this page.
   const [report, setReport] = useState<PackReport | null>(null);
+  // Deeds (surface-abilities-and-deeds): read separately so a slow/absent deeds
+  // endpoint never blocks the pack itself. `null` = not loaded; [] = honest empty.
+  const [deeds, setDeeds] = useState<PackDeeds | null>(null);
+  useEffect(() => {
+    if (!packId) {
+      setDeeds(null);
+      return;
+    }
+    let alive = true;
+    api.getPackDeeds(packId, { cell: installSurface }).then((d) => alive && setDeeds(d)).catch(() => alive && setDeeds(null));
+    return () => {
+      alive = false;
+    };
+  }, [packId, installSurface]);
 
   const packIdRef = useRef(packId);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `language` is the TRIGGER, not an input — getPack appends the locale itself
@@ -386,6 +400,7 @@ export function PackDetailPage({
 
         <OutcomesGuideExamples pack={pack} onUsePrompt={onUsePrompt} />
 
+
         {/* 章节锚点分在 sheet 自己的各桶上（sectionAnchors）：左栏列的每一段
             必须能在内容里一步跳到，套一个大容器会让 Skills/Tools/Memory/Board
             全落到「角色」上。 */}
@@ -394,6 +409,7 @@ export function PackDetailPage({
             variant="full"
             sectionAnchors
             testIdPrefix="pack"
+            deeds={deeds}
             badge={pack.badge ?? null}
             facade={pack.facade === true}
             official={pack.official === true}

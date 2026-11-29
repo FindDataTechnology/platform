@@ -26,6 +26,9 @@ import {
 } from "../pack-projection.js";
 import { defaultBakedRoots, readBakedVersions } from "../../lib/pack-plugins.js";
 import { installBudgetVerdict } from "../../lib/cell-mcp-budget.js";
+import { deriveDeeds, DEED_MODE } from "../../lib/pack-deeds.js";
+import { packUsageWindow } from "../usage-telemetry.js";
+import { getFleetDatabase } from "./fleets-db.js";
 import express from "express";
 
 // Locale track (add-pack-locale-tracks B): installed-pack cards render under
@@ -393,7 +396,61 @@ export function registerPackRoutes(ctx) {
     }));
   });
 
-  // Materialize a pack version snapshot. Two accepted request shapes
+  // ── Deeds (surface-abilities-and-deeds) ───────────────────────────────────
+  //
+  // The cell knows what actually ran here: the pack's own turns over the usage
+  // table. That is the honest "做过什么" for an INSTALLED pack; an un-installed
+  // pack has no cell-side runtime truth, so it falls back to template shape
+  // with no deeds. Fleet report rows live behind the fleet store and are
+  // deliberately NOT read here yet — a missing source degrades to "no deed",
+  // never to a fabricated one (spec: pack-deeds-evidence, independent degrade).
+  app.get("/api/mypacks/:packId/deeds", (req, res) => {
+    if (!requireGate(req, res)) return;
+    const packId = req.params.packId;
+    const installed = db.listInstalledPacks().find((p) => p.packId === packId);
+    const mode = installed ? DEED_MODE.instance : DEED_MODE.template;
+    const owner = req.user?.email ?? (ctx.authEnabled ? null : ctx.cellUserEmail);
+    respond(res, () => {
+      let usage = null;
+      const fleetReports = [];
+      let instanceId = installed ? packId : null;
+      if (installed) {
+        try {
+          usage = packUsageWindow(packId, 30);
+        } catch (e) {
+          // A usage read failing must not sink the deeds surface.
+          console.warn(`[packs] deeds usage read degraded for ${packId}: ${e?.message || e}`);
+          usage = null;
+        }
+        // Fleet reports: a team instantiated from this pack (or staffed with a
+        // post bound to it) contributes each post's latest report. Missing
+        // store / no linked fleet simply yields none — never a fabricated deed.
+        try {
+          const fdb = getFleetDatabase();
+          const fleets = owner ? fdb.listFleets({ ownerEmail: owner }) : fdb.listFleets();
+          for (const fleet of fleets) {
+            const linked =
+              fleet.sourceTemplate?.packId === packId ||
+              fdb.listMembers(fleet.id).some((m) => m.packId === packId);
+            if (!linked) continue;
+            instanceId = instanceId ?? fleet.id;
+            for (const report of fdb.latestReports(fleet.id).values()) {
+              fleetReports.push({
+                slotValues: report.metrics,
+                blockers: report.blockers,
+                at: report.createdAt,
+                postId: report.memberId,
+                source: "fleet_report",
+              });
+            }
+          }
+        } catch (e) {
+          console.warn(`[packs] deeds fleet read degraded for ${packId}: ${e?.message || e}`);
+        }
+      }
+      return deriveDeeds({ mode, instanceId, usage, fleetReports });
+    });
+  });
   // (pack-install-server-side-manifest):
   //   - {packId, version} — the manifest is retrieved HERE, server-side, over
   //     the market channel (the same facet request/identity construction as

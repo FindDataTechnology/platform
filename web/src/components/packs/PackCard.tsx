@@ -246,6 +246,19 @@ export function PackCard({
             </p>
           ) : null}
 
+          {/* Card-level deed (surface-abilities-and-deeds): adoption only — the
+              market cannot see runtime work, so this says "已被部署/订阅", never
+              "做过". Absent when zero (unknown ≠ zero, and a bare 0 is noise). */}
+          {(pack.deploymentCount || pack.subscriberCount) ? (
+            <p className="mt-1 text-xs text-primary" data-testid={`pack-deeds-badge-${pack.id}`}>
+              {pack.deploymentCount && pack.subscriberCount
+                ? t("packDeeds.adoption", { deployments: pack.deploymentCount, subscribers: pack.subscriberCount })
+                : pack.deploymentCount
+                  ? t("packDeeds.adoptionDeploy", { deployments: pack.deploymentCount })
+                  : t("packDeeds.adoptionSubs", { subscribers: pack.subscriberCount })}
+            </p>
+          ) : null}
+
           {/* Slot 3 · obtainable signals — unknown counts omit the segment. */}
           {(pack.skillCount !== undefined || pack.agentCount !== undefined || pack.mcpCount !== undefined) && (
             <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">{signals}</div>

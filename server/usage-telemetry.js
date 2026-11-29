@@ -117,6 +117,27 @@ export function packUsageAggregate(days = 7) {
   return { windowDays, weeklyActivePacks, rows };
 }
 
+// One pack's usage over a window (surface-abilities-and-deeds): the SAME rows
+// and same bounds as packUsageAggregate, scoped to one pack_id. Returns null
+// when the pack has no turns in the window — the deeds projection must see
+// "no reading" as absence, not as zero.
+export function packUsageWindow(packId, days = 30) {
+  if (!packId) return null;
+  const windowDays = Math.min(Math.max(Number(days) || 30, 1), 365);
+  const since = Date.now() - windowDays * 86_400_000;
+  const row = getDb()
+    .prepare(
+      `SELECT COUNT(*) AS turns,
+          COUNT(DISTINCT user_email) AS activeUsers,
+          MAX(ts) AS lastUsedAt
+       FROM pack_usage_events
+       WHERE ts >= ? AND pack_id = ?`,
+    )
+    .get(since, packId);
+  if (!row || !row.turns) return null;
+  return { turns: row.turns, activeUsers: row.activeUsers, lastUsedAt: row.lastUsedAt, windowDays };
+}
+
 // Per-agent aggregate for the role's own owner (add-agent-roster-management D6):
 // the same rows, grouped by agent_id, scoped to ONE requester. `ownerEmail` null
 // means the auth-off requester IS the machine owner, so the whole table is

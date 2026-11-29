@@ -2512,7 +2512,7 @@
       "boardOpenShare": "查看对外看板",
       "boardNeedsTeam": "这个包的看板需要先一键装作成团队后才能打开。",
       "boundary": "边界与诚实声明",
-      "outcomes": "你会得到",
+      "outcomes": "能做什么",
       "coverage": "本条目 {{locale}} 覆盖 {{covered}}/{{total}} 组织面",
       "coverageFull": "本条目 {{locale}} 组织面已全覆盖",
       "coverageMissing": "缺项",
@@ -6042,5 +6042,21 @@
     "micOff": "打开麦克风",
     "leave": "离开会议",
     "noUrl": "会议服务地址未配置"
+  },
+  "packAbilities": {
+    "title": "能做什么"
+  },
+  "packDeeds": {
+    "title": "关键实绩",
+    "empty": "尚无实测记录",
+    "templateNote": "模板：尚无可追溯的运行实绩",
+    "verificationPassed": "确定性验证通过",
+    "verificationFailed": "确定性验证未通过",
+    "report": "岗位报数",
+    "usageWithUsers": "近 {{days}} 天 {{turns}} 轮 · {{users}} 位使用者",
+    "usage": "近 {{days}} 天 {{turns}} 轮",
+    "adoptionDeploy": "已被部署 {{deployments}} 次",
+    "adoptionSubs": "{{subscribers}} 人订阅",
+    "adoption": "已被部署 {{deployments}} 次、{{subscribers}} 人订阅"
   }
 }

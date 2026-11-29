@@ -2512,7 +2512,7 @@
       "boardOpenShare": "View public board",
       "boardNeedsTeam": "This pack's board opens once you instantiate it as a team.",
       "boundary": "Boundaries & honesty",
-      "outcomes": "What you get",
+      "outcomes": "What it can do",
       "coverage": "This entry covers {{covered}}/{{total}} org-surface fields in {{locale}}",
       "coverageFull": "All org-surface fields are covered in {{locale}}",
       "coverageMissing": "Missing fields",
@@ -6042,5 +6042,21 @@
     "micOff": "Unmute",
     "leave": "Leave",
     "noUrl": "Meeting service URL not configured"
+  },
+  "packAbilities": {
+    "title": "What it can do"
+  },
+  "packDeeds": {
+    "title": "What it has done",
+    "empty": "No verified activity yet",
+    "templateNote": "Template — no traceable runtime activity yet",
+    "verificationPassed": "Deterministic check passed",
+    "verificationFailed": "Deterministic check failed",
+    "report": "Post status report",
+    "usageWithUsers": "{{turns}} turns · {{users}} users in last {{days}} days",
+    "usage": "{{turns}} turns in last {{days}} days",
+    "adoptionDeploy": "Deployed {{deployments}} time(s)",
+    "adoptionSubs": "{{subscribers}} subscriber(s)",
+    "adoption": "Deployed {{deployments}} time(s), {{subscribers}} subscriber(s)"
   }
 }

@@ -46,6 +46,9 @@ export interface PackSummary {
   tags: string[];
   publishedAt: number;
   subscriberCount?: number;
+  /** Adopted-as-service count (surface-abilities-and-deeds): how many roles of
+   *  this pack are deployed as services. Present only when > 0. */
+  deploymentCount?: number;
   visibility?: "public" | "private";
   unlisted?: boolean;
   category?: string;
@@ -421,6 +424,35 @@ export interface PackCapability {
   note?: string | null;
 }
 
+/** One derived deed (surface-abilities-and-deeds). Strictly reading-derived:
+ *  an entry exists only because a reading exists, never because a description
+ *  said so. `level` sets trust; `kind` sets the phrasing. */
+export interface PackDeed {
+  kind: "verification" | "report" | "usage" | "adoption";
+  level: "verification" | "report" | "usage";
+  status?: "passed" | "failed";
+  passed?: boolean;
+  total?: number;
+  at?: number;
+  source?: string;
+  slotValues?: Record<string, unknown>;
+  blockers?: string[];
+  postId?: string;
+  turns?: number;
+  activeUsers?: number;
+  windowDays?: number;
+  deployments?: number;
+  subscribers?: number;
+}
+
+/** The deeds projection for one subject. `mode` separates a template (adoption
+ *  / verification only) from a running instance (runtime deeds apply). */
+export interface PackDeeds {
+  mode: "template" | "instance";
+  instanceId: string | null;
+  deeds: PackDeed[];
+}
+
 export interface PackDetail extends PackSummary {
   manifest: PackManifest;
   coverage?: PackLocaleCoverage;
@@ -737,6 +769,19 @@ export function getPackFacets() {
 
 export function getPack(id: string) {
   return fetch(`/api/packs/${encodeURIComponent(id)}${localeQuery()}`).then(json) as Promise<PackDetail>;
+}
+
+// Deeds (surface-abilities-and-deeds). Two hosts answer it differently: the
+// 壹座 cell knows the pack's local turns (`/api/mypacks/:id/deeds`), the facet
+// market only knows adoption (`/api/packs/:id/deeds`). Any failure resolves to
+// an empty projection — a missing reading is "no deed", never an error page.
+export function getPackDeeds(id: string, opts: { cell?: boolean } = {}): Promise<PackDeeds> {
+  const base = opts.cell
+    ? `/api/mypacks/${encodeURIComponent(id)}/deeds`
+    : `/api/packs/${encodeURIComponent(id)}/deeds`;
+  return fetch(base)
+    .then((r) => (r.ok ? (r.json() as Promise<PackDeeds>) : Promise.reject(new Error(String(r.status)))))
+    .catch(() => ({ mode: "template" as const, instanceId: null, deeds: [] }));
 }
 
 // Deploy the version's serving-contract roles as Agent Services

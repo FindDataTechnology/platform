@@ -26,7 +26,8 @@ import { MemoryAxes } from "@/components/packs/MemoryAxes";
 import { ConnectorTable } from "@/components/packs/ConnectorTable";
 import { AcceptanceSection, MonitoringSection } from "@/components/packs/ContractSections";
 import { cn } from "@/lib/utils";
-import type { PackManifest, SpecPillars, SpecTeam } from "@/lib/packs-api";
+import type { PackManifest, PackDeeds, SpecPillars, SpecTeam } from "@/lib/packs-api";
+import { DeedsSection } from "./DeedsSection";
 // 重新导出：PackPillarsEditor 一直从这里取这两个类型（它们原本就定义在本文件里）。
 export type { SpecPillars, SpecTeam };
 
@@ -128,6 +129,10 @@ export interface AgentSpecSheetProps {
    *  `undeclared` DOES render — "this pack is not a team" is an answer worth
    *  showing on a detail page, and it is different from "we didn't load it". */
   team?: SpecTeam | null;
+  /** Deeds projection (surface-abilities-and-deeds). Present ⇒ the sheet renders
+   *  the 实绩块 above the buckets, so "做过什么" precedes "声明了什么".
+   *  Absent ⇒ nothing renders (a host without the read keeps its old shape). */
+  deeds?: PackDeeds | null;
   /** 三支柱派生（openspec: pillar-surfaces）。服务端 `derivePillars()` 的结果原样
    *  传入——本组件只渲染，不二次派生。Absent ⇒ 记忆/看板段不渲染（调用方没有数据
    *  时保持沉默，而不是画一个空表让人以为「查过了是空的」）。 */
@@ -515,6 +520,7 @@ export function AgentSpecSheet({
   mcpCount,
   personaPresent,
   team,
+  deeds,
   pillars,
   sectionAnchors = false,
   board,
@@ -605,6 +611,10 @@ export function AgentSpecSheet({
           )}
         </div>
       )}
+
+      {/* 实绩块（surface-abilities-and-deeds）：由服务端投影驱动，位于三个桶之前，
+          让「做过什么」先于「声明了什么」。缺省不渲染，保持老面形状不变。 */}
+      {deeds ? <DeedsSection deeds={deeds} testId={`${testIdPrefix}-deeds`} /> : null}
 
       {/* ── Bucket 1 · 角色 ── */}
       <BucketSection

@@ -35,6 +35,7 @@ import { safePackagePath } from "../lib/skill-files.js";
 import { deriveTeam } from "../lib/team-derivation.js";
 import { derivePillars } from "../lib/pack-pillars.js";
 import { deriveCapabilities, projectForAudience } from "../lib/capability-layer.js";
+import { deriveDeeds, DEED_MODE } from "../lib/pack-deeds.js";
 import { deriveBadge, badgeFromFlags } from "../lib/pack-badge.js";
 import { describeProvenance, PROVENANCE_SOURCE } from "../lib/pack-provenance.js";
 import { localeCoverage } from "../lib/pack-locale-coverage.js";
@@ -1108,6 +1109,27 @@ export function createPackRegistry({ file }) {
       ).get(id).n;
     },
 
+    // Bulk adoption counts for the listing (surface-abilities-and-deeds): the
+    // card's deeds badge needs every row's numbers without one query per card.
+    // Returns a Map packId -> { subscribers, deployments, lastAt }.
+    adoptionCounts() {
+      const out = new Map();
+      for (const r of db
+        .prepare(`SELECT pack_id AS id, COUNT(*) AS n FROM subscriptions WHERE unsubscribed_at IS NULL GROUP BY pack_id`)
+        .all()) {
+        out.set(r.id, { subscribers: r.n, deployments: 0, lastAt: 0 });
+      }
+      for (const r of db
+        .prepare(`SELECT pack_id AS id, COUNT(*) AS n, MAX(deployed_at) AS lastAt FROM pack_deployments GROUP BY pack_id`)
+        .all()) {
+        const cur = out.get(r.id) ?? { subscribers: 0, deployments: 0, lastAt: 0 };
+        cur.deployments = r.n;
+        cur.lastAt = Math.max(cur.lastAt || 0, r.lastAt || 0);
+        out.set(r.id, cur);
+      }
+      return out;
+    },
+
     authorEmail(id) {
       return packRow(id)?.author_email ?? null;
     },
@@ -1713,6 +1735,19 @@ export function registerPackRoutes(app, {
       locale: resolveLocale({ locale: req.query.locale, acceptLanguage: req.headers["accept-language"] }),
     });
     payload.packs = withOfficial(payload.packs);
+    // Adoption as a card-level deed (surface-abilities-and-deeds): one grouped
+    // read, merged onto the rows. Absent when zero — the card renders nothing
+    // rather than a fabricated "0".
+    const adoption = registry.adoptionCounts();
+    payload.packs = payload.packs.map((p) => {
+      const a = adoption.get(p.id);
+      if (!a) return p;
+      return {
+        ...p,
+        ...(a.subscribers > 0 ? { subscriberCount: a.subscribers } : {}),
+        ...(a.deployments > 0 ? { deploymentCount: a.deployments } : {}),
+      };
+    });
     res.json(payload);
   });
 
@@ -1950,6 +1985,40 @@ export function registerPackRoutes(app, {
       pack.coverage = localeCoverage(pack.manifest, displayLocale);
     }
     res.json(pack);
+  });
+
+  // Deeds for a market entry (surface-abilities-and-deeds). The market registry
+  // does not see cell runtimes, so the only central readings are adoption
+  // records: how many roles are deployed as services and how many subscribers.
+  // That is a weak, honest signal — labeled as adoption, never as runtime work.
+  // Visibility mirrors the detail route so an invisible pack answers not-found.
+  app.get("/api/packs/:id/deeds", (req, res) => {
+    const user = authRead(req);
+    if (!user) return rejectUnauthenticated(req, res);
+    const id = req.params.id;
+    const isAuthor = registry.authorEmail(id) === user.email;
+    const isSubscriber = Boolean(registry.subscription(user.email, id));
+    const pack = registry.get(id, { includeUnlisted: isAuthor || isSubscriber });
+    if (!pack || !registry.visibleTo({ visibility: pack.visibility, author_email: pack.authorEmail }, user, { admin: isAdmin(user) })) {
+      return res.status(404).json({ error: "Pack not found" });
+    }
+    let deals = [];
+    try {
+      deals = registry.deployments(id);
+    } catch (e) {
+      console.warn(`[packs] deeds deployment read degraded for ${id}: ${e?.message || e}`);
+    }
+    const lastAt = deals.reduce((max, d) => (typeof d.deployedAt === "number" && d.deployedAt > max ? d.deployedAt : max), 0);
+    res.json(
+      deriveDeeds({
+        mode: DEED_MODE.template,
+        adoption: {
+          deployments: deals.length,
+          subscribers: registry.subscriberCount(id),
+          lastAt: lastAt || undefined,
+        },
+      }),
+    );
   });
 
   // A stored version is always retrievable, listed or not — but only under

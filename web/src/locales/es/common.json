@@ -2512,7 +2512,7 @@
       "boardOpenShare": "Ver tablero público",
       "boardNeedsTeam": "El tablero de este pack se abre al instanciarlo como equipo.",
       "boundary": "Límites y honestidad",
-      "outcomes": "Qué obtienes",
+      "outcomes": "Qué sabe hacer",
       "coverage": "Esta entrada cubre {{covered}}/{{total}} campos de superficie en {{locale}}",
       "coverageFull": "Superficie completamente cubierta en {{locale}}",
       "coverageMissing": "Campos faltantes",
@@ -6042,5 +6042,21 @@
     "micOff": "Activar micrófono",
     "leave": "Salir",
     "noUrl": "URL del servicio de reuniones no configurada"
+  },
+  "packAbilities": {
+    "title": "Qué sabe hacer"
+  },
+  "packDeeds": {
+    "title": "Logros clave",
+    "empty": "Aún no hay actividad verificada",
+    "templateNote": "Plantilla — aún no hay actividad de ejecución rastreable",
+    "verificationPassed": "Verificación determinista superada",
+    "verificationFailed": "Verificación determinista fallida",
+    "report": "Informe de puesto",
+    "usageWithUsers": "{{turns}} turnos · {{users}} usuarios en {{days}} días",
+    "usage": "{{turns}} turnos en {{days}} días",
+    "adoptionDeploy": "Desplegado {{deployments}} vez/veces",
+    "adoptionSubs": "{{subscribers}} suscriptor(es)",
+    "adoption": "Desplegado {{deployments}} vez/veces, {{subscribers}} suscriptor(es)"
   }
 }
