@@ -252,17 +252,19 @@ export function ChatPage({ send, onToggleNav }: Props) {
   // and the demo site asked for it. The ref prevents a reconnect from sending
   // the same prompt twice.
   const autoSentRef = useRef(false);
+  // prefillComposer is a stable composer-store setter; re-running on its identity
+  // would re-prefill every render. (Was an eslint-disable comment — this repo
+  // lints with Biome, so that line did nothing and the rule fired.)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: promptParam is the trigger; prefillComposer is a stable setter and must not retrigger.
   useEffect(() => {
     if (promptParam) prefillComposer(promptParam);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [promptParam]);
   useEffect(() => {
     if (!autoSend || !promptParam || autoSentRef.current) return;
     if (status !== "connected") return;
     autoSentRef.current = true;
     sendWithContext({ type: "prompt", text: promptParam });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoSend, promptParam, status]);
+  }, [autoSend, promptParam, sendWithContext, status]);
 
   // A domain entry should start from the standard tool surface, not whatever
   // focused pack the browser last used: the guide's request needs the domain's
