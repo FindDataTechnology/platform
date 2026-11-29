@@ -7,8 +7,12 @@
 ## 2. 发布接力
 
 - [x] 2.1 新增 `scripts/mobile-release-sync.mjs`：取指定 GitHub Release 的 APK、算 sha256、rsync 到 `/dl/app/<version>/`、合并写 `/dl/app/app-releases.json`、对清单内 URL 做 HEAD 校验；`--dry-run` 输出清单且 sha256 与本地计算一致
-- [ ] 2.2 `.github/workflows/app-build.yml` 已加「tag 构建把 APK 挂到 GitHub Release」步骤（产物名改带 `app.json` 版本）。
-  **未做**：`workflow_dispatch` 实跑确认 release 资产存在——本条依赖一次真实的 tag 发布，留待首个正式移动版本。
+- [ ] 2.2 「tag 构建把 APK 挂到 GitHub Release」**步骤本身早就在文件里，但它从来不可能执行**——
+  `app-build.yml` 当时没有 tag 触发（只有 `branches: main` + `paths`）。已修：加 `tags: ["app-v*"]`。
+  为什么不是 `v*`：那个命名空间属于桌面 `release.yml`，实测推 `v0.2.0` 触发了一个 `Platform 0.2.0`
+  桌面安装包构建（已取消，无产物）。`app-v0.2.0` 实测**能**触发 app-build（`paths`+`tags` 组合不阻断）。
+  **未完成**：APK 构建跑到 `Gradle assembleRelease` 后长时间未结束（多次超 25 分钟，历史成功约 20 分钟），
+  因此「release 资产存在」这一步仍无证据。本条保持未勾。
 
 ## 3. App 内查新
 
