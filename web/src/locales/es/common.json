@@ -3330,7 +3330,8 @@
       "fleetTitle": "Luego levanta tu primera flota local",
       "fleetBody": "Instala el paquete de inicio incluido, abre el panel de flota y despliega agentes, y míralos correr en esta máquina.",
       "fleetInstall": "Instalar paquete de inicio",
-      "fleetInstalled": "Instalado — ver el panel de flota"
+      "fleetInstalled": "Instalado — ver el panel de flota",
+      "retryHint": "Comprueba la conexión de arriba y vuelve a pulsar el botón para reintentar."
     }
   },
   "mcp": {
@@ -5826,6 +5827,24 @@
       "copyAsset": "Copiar activo",
       "openLawbench": "Abrir en lawbench",
       "copyRef": "Copiar referencia",
+      "schema": "Esquema de plantilla",
+      "schemaUnavailable": "Esquema no disponible",
+      "layer": "Capa",
+      "authority": "Autoridad",
+      "tiers": "Niveles",
+      "sensitivity": "Sensibilidad",
+      "corpus": "Corpus",
+      "rubricRefs": "Rúbricas vinculadas",
+      "actualContent": "Contenido real",
+      "entities": "Entidades",
+      "relShort": "Relaciones",
+      "allTypes": "Todos los tipos",
+      "search": "Buscar",
+      "searchPlaceholder": "Buscar clave o texto…",
+      "itemsUnit": "entradas",
+      "noResults": "No hay entradas coincidentes.",
+      "loadMore": "Cargar más",
+      "exportFallback": "Endpoint de contenido no disponible; se muestra el resumen.",
       "sentiment": {
         "neutral": "Neutral",
         "bullish": "Alcista",

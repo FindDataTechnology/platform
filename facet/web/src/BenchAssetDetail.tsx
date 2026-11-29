@@ -1,12 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { CatalogItem } from "./catalog-model";
 
+type Dict = Record<string, unknown>;
 type TypeRow = { type: string; count: number };
-type Criterion = { key: string; question: string };
-type GoldItem = { key: string | null; name: string | null; date?: string; sentiment?: string; tier?: string; hash?: string; raw?: string | null; parsed?: boolean };
-type RawEntry = { key: string | null; name: string | null; summary: string | null };
 
 type DetailData = {
   kind?: string;
@@ -21,11 +19,17 @@ type DetailData = {
   total_relationships?: number;
   entry_count?: number;
   truncated?: boolean;
+  schema?: Dict | null;
+  schema_error?: string | null;
+  export_error?: string | null;
+  rubrics?: Dict[];
+  units?: Dict[];
+  // 回退形状（export 不可用时）
   group?: string | null;
-  criteria?: Criterion[];
-  items?: GoldItem[];
+  criteria?: Dict[];
+  items?: Dict[];
+  entries?: Dict[];
   parsed?: boolean;
-  entries?: RawEntry[];
 };
 
 type State =
@@ -33,7 +37,7 @@ type State =
   | { kind: "unavailable"; reason: string }
   | { kind: "ready"; data: DetailData };
 
-/** 资产详情（bench-asset-detail）：登录门内，经 facet 后端取 law-bench 机器面内容。 */
+/** 资产详情（bench-asset-deep-content）：登录门内，取 true content（schema/guidance/body）。 */
 export function BenchAssetDetail({
   item,
   base = "",
@@ -59,9 +63,7 @@ export function BenchAssetDetail({
       .then(async (r) => {
         if (r.status === 401) return { kind: "unavailable", reason: "login_required" } as State;
         const body = await r.json().catch(() => ({}));
-        if (!body || body.available !== true) {
-          return { kind: "unavailable", reason: (body && body.reason) || "unavailable" } as State;
-        }
+        if (!body || body.available !== true) return { kind: "unavailable", reason: (body && body.reason) || "unavailable" } as State;
         return { kind: "ready", data: body as DetailData } as State;
       })
       .catch(() => ({ kind: "unavailable", reason: "upstream_unreachable" }) as State)
@@ -74,9 +76,7 @@ export function BenchAssetDetail({
   }, [base, fetchImpl, domain, kind]);
 
   const data = state.kind === "ready" ? state.data : null;
-  const sub = [domain, data?.version != null ? `v${data.version}` : "", data?.digest ? data.digest.slice(0, 8) : ""]
-    .filter(Boolean)
-    .join(" · ");
+  const sub = [domain, data?.version != null ? `v${data.version}` : "", data?.digest ? data.digest.slice(0, 8) : ""].filter(Boolean).join(" · ");
 
   return (
     <div className="max-w-3xl space-y-6" data-testid={`catalog-bench-detail-${item.id}`}>
@@ -87,12 +87,7 @@ export function BenchAssetDetail({
         {data && (
           <div className="flex items-center gap-3">
             <CopyLink text={JSON.stringify(data, null, 2)} label={t("catalog.benchDetail.copyAsset")} testid="catalog-bench-copy-asset" />
-            <a
-              href="https://lawbench.finddatatech.cloud/"
-              target="_blank"
-              rel="noreferrer"
-              className="text-xs text-muted-foreground hover:text-foreground hover:underline"
-            >
+            <a href="https://lawbench.finddatatech.cloud/" target="_blank" rel="noreferrer" className="text-xs text-muted-foreground hover:text-foreground hover:underline">
               {t("catalog.benchDetail.openLawbench")} ↗
             </a>
           </div>
@@ -113,145 +108,337 @@ export function BenchAssetDetail({
         </div>
       )}
 
-      {data && <DetailBody data={data} />}
+      {data && <DetailBody data={data} domain={domain} />}
     </div>
   );
 }
 
-function DetailBody({ data }: { data: DetailData }) {
-  const { t } = useTranslation();
-  const isOntology = data.template_name != null || Array.isArray(data.entity_types) || Array.isArray(data.relationship_kinds);
+function DetailBody({ data, domain }: { data: DetailData; domain: string }) {
+  const isOntology = data.schema != null || Array.isArray(data.entity_types) || Array.isArray(data.relationship_kinds);
   if (isOntology) {
     return (
-      <div className="space-y-7">
-        {data.template_name && (
-          <dl className="grid grid-cols-[max-content_1fr] gap-x-5 gap-y-1 text-sm">
-            <dt className="text-muted-foreground">{t("catalog.benchDetail.template")}</dt>
-            <dd className="font-medium">
-              {data.template_name}
-              {data.template_version != null ? ` v${data.template_version}` : ""}
-            </dd>
-          </dl>
-        )}
-        <VocabList title={t("catalog.benchDetail.entityTypes")} rows={data.entity_types ?? []} total={data.total_entities} />
-        <VocabList title={t("catalog.benchDetail.relationships")} rows={data.relationship_kinds ?? []} total={data.total_relationships} />
+      <div className="space-y-8">
+        <OntologySchema data={data} />
+        <OntologyInstances domain={domain} entityTypes={data.entity_types ?? []} />
       </div>
     );
   }
-  if (Array.isArray(data.criteria) && data.criteria.length > 0) {
-    return (
-      <div className="space-y-3">
-        <div className="flex items-baseline justify-between gap-2">
-          <h2 className="text-sm font-semibold">
-            {t("catalog.benchDetail.criteriaTitle")}
-            {data.group ? <span className="ml-2 font-mono text-xs font-normal text-muted-foreground">{data.group}</span> : null}
-          </h2>
-          <span className="text-xs text-muted-foreground tabular-nums">{data.criteria.length}</span>
+  if (Array.isArray(data.rubrics) && data.rubrics.length > 0) return <RubricDetail rubrics={data.rubrics} />;
+  if (Array.isArray(data.units) && data.units.length > 0) return <GoldDetail units={data.units} entryCount={data.entry_count} />;
+  return <FallbackDetail data={data} />;
+}
+
+function OntologySchema({ data }: { data: DetailData }) {
+  const { t } = useTranslation();
+  const s = data.schema;
+  const arr = (k: string): string[] => (s && Array.isArray(s[k]) ? (s[k] as unknown[]).map(String) : []);
+  const corpus = s && s.corpus && typeof s.corpus === "object" ? (s.corpus as Dict) : null;
+  const locations = corpus && corpus.locations && typeof corpus.locations === "object" ? (corpus.locations as Dict) : null;
+  const authority = s && s.authority && typeof s.authority === "object" ? (s.authority as Dict) : null;
+  return (
+    <section className="space-y-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold">{t("catalog.benchDetail.schema")}</h2>
+        {data.schema_error && <span className="text-xs text-muted-foreground">{t("catalog.benchDetail.schemaUnavailable")}</span>}
+      </div>
+      {data.template_name && (
+        <dl className="grid grid-cols-[max-content_1fr] gap-x-5 gap-y-1 text-sm">
+          <dt className="text-muted-foreground">{t("catalog.benchDetail.template")}</dt>
+          <dd className="font-medium">
+            {data.template_name}
+            {data.template_version != null ? ` v${data.template_version}` : ""}
+          </dd>
+          {s && s.layer != null && (
+            <>
+              <dt className="text-muted-foreground">{t("catalog.benchDetail.layer")}</dt>
+              <dd className="font-mono text-xs">{String(s.layer)}</dd>
+            </>
+          )}
+          {authority && authority.kind != null && (
+            <>
+              <dt className="text-muted-foreground">{t("catalog.benchDetail.authority")}</dt>
+              <dd className="font-mono text-xs">{String(authority.kind)}</dd>
+            </>
+          )}
+        </dl>
+      )}
+      {s ? (
+        <div className="space-y-3">
+          <ChipRow label={t("catalog.benchDetail.entityTypes")} values={arr("entity_types")} />
+          <ChipRow label={t("catalog.benchDetail.relationships")} values={arr("relationship_kinds")} />
+          <ChipRow label={t("catalog.benchDetail.tiers")} values={arr("tier_vocabulary")} />
+          <ChipRow label={t("catalog.benchDetail.sensitivity")} values={arr("sensitivity_vocabulary")} />
+          <ChipRow label={t("catalog.benchDetail.rubricRefs")} values={arr("rubric_refs")} />
+          {locations && (
+            <div className="text-xs text-muted-foreground">
+              <span className="mr-2 text-foreground">{t("catalog.benchDetail.corpus")}</span>
+              {Object.entries(locations).map(([k, v]) => (
+                <span key={k} className="mr-3 font-mono">
+                  {k}={String(v)}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
-        <ol className="space-y-2">
-          {data.criteria.map((c, i) => (
-            <li key={c.key} className="flex items-start gap-3 rounded-md border border-border px-3 py-2">
-              <span className="mt-0.5 shrink-0 text-xs tabular-nums text-muted-foreground">{i + 1}.</span>
-              <div className="min-w-0 flex-1">
-                <p className="font-mono text-xs text-muted-foreground">{c.key}</p>
-                <p className="mt-0.5 text-sm leading-relaxed break-words">{c.question}</p>
+      ) : null}
+    </section>
+  );
+}
+
+function ChipRow({ label, values }: { label: string; values: string[] }) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+      <span className="w-24 shrink-0 text-xs text-muted-foreground">{label}</span>
+      {values.length === 0 ? (
+        <span className="text-xs text-muted-foreground">—</span>
+      ) : (
+        values.map((v) => (
+          <span key={v} className="rounded border border-border px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+            {v}
+          </span>
+        ))
+      )}
+    </div>
+  );
+}
+
+type InstState = { loading: boolean; error: string | null; items: Dict[]; total: number; offset: number };
+function OntologyInstances({ domain, entityTypes }: { domain: string; entityTypes: TypeRow[] }) {
+  const { t } = useTranslation();
+  const [which, setWhich] = useState<"entities" | "relationships">("entities");
+  const [type, setType] = useState("");
+  const [qInput, setQInput] = useState("");
+  const [q, setQ] = useState("");
+  const [st, setSt] = useState<InstState>({ loading: true, error: null, items: [], total: 0, offset: 0 });
+
+  const load = useCallback(
+    async (off: number, append: boolean) => {
+      setSt((s) => ({ ...s, loading: true, error: null }));
+      const url = `/api/bench-asset-instances?domain=${encodeURIComponent(domain)}&which=${which}&type=${encodeURIComponent(type)}&q=${encodeURIComponent(q)}&offset=${off}&limit=20`;
+      try {
+        const r = await fetch(url, { headers: { accept: "application/json" }, credentials: "include" });
+        if (r.status === 401) {
+          setSt({ loading: false, error: "login_required", items: [], total: 0, offset: 0 });
+          return;
+        }
+        const b = await r.json();
+        if (!b || b.available !== true) {
+          setSt({ loading: false, error: (b && b.reason) || "unavailable", items: [], total: 0, offset: 0 });
+          return;
+        }
+        const items = Array.isArray(b.items) ? b.items : [];
+        setSt((s) => ({
+          loading: false,
+          error: null,
+          items: append ? [...s.items, ...items] : items,
+          total: Number.isFinite(b.total) ? b.total : items.length,
+          offset: off + items.length,
+        }));
+      } catch {
+        setSt({ loading: false, error: "upstream_unreachable", items: [], total: 0, offset: 0 });
+      }
+    },
+    [domain, which, type, q],
+  );
+
+  useEffect(() => {
+    load(0, false);
+  }, [load]);
+
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="mr-auto text-sm font-semibold">{t("catalog.benchDetail.actualContent")}</h2>
+        <div className="flex rounded-md border border-border text-xs">
+          <button type="button" onClick={() => setWhich("entities")} className={which === "entities" ? "bg-muted px-2 py-1" : "px-2 py-1 text-muted-foreground"}>
+            {t("catalog.benchDetail.entities")}
+          </button>
+          <button type="button" onClick={() => setWhich("relationships")} className={which === "relationships" ? "bg-muted px-2 py-1" : "px-2 py-1 text-muted-foreground"}>
+            {t("catalog.benchDetail.relShort")}
+          </button>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {which === "entities" && entityTypes.length > 0 && (
+          <select value={type} onChange={(e) => setType(e.target.value)} className="rounded-md border border-border bg-background px-2 py-1 text-xs">
+            <option value="">{t("catalog.benchDetail.allTypes")}</option>
+            {entityTypes.map((e) => (
+              <option key={e.type} value={e.type}>
+                {e.type} ({e.count})
+              </option>
+            ))}
+          </select>
+        )}
+        <input
+          value={qInput}
+          onChange={(e) => setQInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") setQ(qInput);
+          }}
+          placeholder={t("catalog.benchDetail.searchPlaceholder")}
+          className="min-w-[12rem] flex-1 rounded-md border border-border bg-background px-2 py-1 text-xs"
+        />
+        <button type="button" onClick={() => setQ(qInput)} className="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted">
+          {t("catalog.benchDetail.search")}
+        </button>
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {st.total} {t("catalog.benchDetail.itemsUnit")}
+        </span>
+      </div>
+
+      {st.error && <p className="text-sm text-muted-foreground">{t(`catalog.benchDetail.reason.${st.error}`, { defaultValue: t("catalog.benchDetail.reason.unavailable") })}</p>}
+      {st.loading && st.items.length === 0 && <p className="text-sm text-muted-foreground">{t("catalog.loading")}</p>}
+      {!st.loading && !st.error && st.items.length === 0 && <p className="text-sm text-muted-foreground">{t("catalog.benchDetail.noResults")}</p>}
+      {st.items.length > 0 && (
+        <ul className="divide-y divide-border rounded-md border border-border">
+          {st.items.map((x, i) => (
+            <li key={String(x.key ?? i)} className="px-3 py-2.5">
+              {which === "entities" ? (
+                <>
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <span className="font-mono text-xs break-all text-foreground">{String(x.key ?? "—")}</span>
+                    {x.kind != null && <span className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">{String(x.kind)}</span>}
+                    {x.tier != null && <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{String(x.tier)}</span>}
+                    {x.sensitivity != null && <span className="text-[11px] text-muted-foreground">{String(x.sensitivity)}</span>}
+                  </div>
+                  {x.body != null && <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground break-words">{String(x.body)}</p>}
+                </>
+              ) : (
+                <>
+                  <p className="text-xs break-words">
+                    <span className="font-mono">{String(x.from_key ?? "—")}</span>
+                    <span className="mx-1 text-muted-foreground">──{String(x.kind ?? "")}──▶</span>
+                    <span className="font-mono">{String(x.to_key ?? "—")}</span>
+                  </p>
+                  {x.body != null && <p className="mt-1 text-xs text-muted-foreground break-words">{String(x.body)}</p>}
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {st.items.length > 0 && st.offset < st.total && (
+        <button type="button" onClick={() => load(st.offset, true)} className="text-xs text-primary hover:underline" disabled={st.loading}>
+          {t("catalog.benchDetail.loadMore")}
+        </button>
+      )}
+    </section>
+  );
+}
+
+function RubricDetail({ rubrics }: { rubrics: Dict[] }) {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-6">
+      {rubrics.map((r, ri) => {
+        const criteria = Array.isArray(r.criteria) ? (r.criteria as Dict[]) : [];
+        return (
+          <section key={String(r.name ?? ri)} className="space-y-2">
+            <div className="flex flex-wrap items-baseline gap-2">
+              <h2 className="text-sm font-semibold">{String(r.name ?? "—")}</h2>
+              {r.context != null && <span className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">{String(r.context)}</span>}
+              <span className="ml-auto text-xs text-muted-foreground tabular-nums">{criteria.length}</span>
+            </div>
+            {r.description != null && <p className="text-xs leading-relaxed text-muted-foreground">{String(r.description)}</p>}
+            <ol className="space-y-2">
+              {criteria.map((c, i) => (
+                <li key={String(c.name ?? i)} className="rounded-md border border-border px-3 py-2">
+                  <div className="flex items-start gap-3">
+                    <span className="mt-0.5 shrink-0 text-xs tabular-nums text-muted-foreground">{i + 1}.</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-mono text-xs text-muted-foreground">{String(c.name ?? "—")}</p>
+                      {c.description != null && <p className="mt-0.5 text-sm leading-relaxed break-words">{String(c.description)}</p>}
+                      {c.guidance != null && <p className="mt-1 text-xs leading-relaxed text-muted-foreground break-words">{String(c.guidance)}</p>}
+                    </div>
+                    <CopyLink text={JSON.stringify(c)} label={t("catalog.benchDetail.copy")} />
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function GoldDetail({ units, entryCount }: { units: Dict[]; entryCount?: number }) {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-3">
+      <h2 className="text-sm font-semibold">
+        {t("catalog.benchDetail.entries", { n: entryCount ?? units.length })}
+      </h2>
+      <ul className="space-y-2">
+        {units.map((u, i) => {
+          const attrs = u.attrs && typeof u.attrs === "object" ? (u.attrs as Dict) : null;
+          const direction = attrs && attrs.direction != null ? String(attrs.direction) : null;
+          return (
+            <li key={String(u.key ?? i)} className="rounded-md border border-border px-3 py-2.5">
+              <div className="flex flex-wrap items-baseline gap-2">
+                <span className="font-mono text-xs break-all text-foreground">{String(u.key ?? "—")}</span>
+                {direction && <Sentiment value={direction} />}
+                {u.tier != null && <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{String(u.tier)}</span>}
+                <span className="ml-auto">
+                  <CopyLink text={JSON.stringify(u)} label={t("catalog.benchDetail.copy")} />
+                </span>
               </div>
-              <CopyLink text={JSON.stringify(c)} label={t("catalog.benchDetail.copy")} />
+              {u.body != null && <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground break-words">{String(u.body)}</p>}
+              {attrs && (
+                <dl className="mt-2 grid grid-cols-[max-content_1fr] gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
+                  {Object.entries(attrs).slice(0, 8).map(([k, v]) => (
+                    <div key={k} className="contents">
+                      <dt className="font-mono">{k}</dt>
+                      <dd className="break-words">{typeof v === "object" ? JSON.stringify(v) : String(v)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function FallbackDetail({ data }: { data: DetailData }) {
+  const { t } = useTranslation();
+  const criteria = Array.isArray(data.criteria) ? data.criteria : [];
+  const items = Array.isArray(data.items) ? data.items : [];
+  const entries = Array.isArray(data.entries) ? data.entries : [];
+  if (criteria.length > 0) {
+    return (
+      <div className="space-y-2">
+        <p className="text-xs text-muted-foreground">{t("catalog.benchDetail.exportFallback")}</p>
+        <ol className="space-y-2">
+          {criteria.map((c, i) => (
+            <li key={String(c.key ?? c.name ?? i)} className="rounded-md border border-border px-3 py-2 text-sm">
+              <span className="mr-2 text-xs tabular-nums text-muted-foreground">{i + 1}.</span>
+              <span className="font-mono text-xs text-muted-foreground">{String(c.key ?? "")}</span>
+              <p className="mt-0.5 text-sm break-words">{String(c.question ?? "")}</p>
             </li>
           ))}
         </ol>
       </div>
     );
   }
-  if (Array.isArray(data.items) && data.items.length > 0) {
-    const parsed = data.parsed !== false;
-    return (
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-sm font-semibold">{t("catalog.benchDetail.entries", { n: data.entry_count ?? data.items.length })}</h2>
-          {data.truncated && <span className="text-xs text-muted-foreground">{t("catalog.benchDetail.truncated", { shown: data.items.length, total: data.entry_count ?? data.items.length })}</span>}
-        </div>
-        {!parsed && <p className="text-xs text-muted-foreground">{t("catalog.benchDetail.rawFallback")}</p>}
-        <ul className="divide-y divide-border rounded-md border border-border">
-          {data.items.map((it, i) => (
-            <li key={it.key ?? i} className="flex items-start gap-3 px-3 py-2 text-sm">
-              {parsed ? (
-                <div className="grid min-w-0 flex-1 grid-cols-[1fr_auto] gap-x-3 gap-y-1 sm:grid-cols-[9rem_6rem_5rem_1fr]">
-                  <span className="font-mono text-xs break-all">{it.key ?? "—"}</span>
-                  <span className="text-xs text-muted-foreground tabular-nums">{it.date ?? "—"}</span>
-                  <Sentiment value={it.sentiment} />
-                  <span className="min-w-0 text-xs text-muted-foreground">
-                    <span className="mr-2 rounded-sm bg-muted px-1.5 py-0.5">{it.tier ?? "—"}</span>
-                    <span className="font-mono break-all">{it.hash ? it.hash.slice(0, 12) : "—"}</span>
-                  </span>
-                </div>
-              ) : (
-                <p className="min-w-0 flex-1 whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground break-words">{it.raw ?? "—"}</p>
-              )}
-              <CopyLink text={JSON.stringify(it)} label={t("catalog.benchDetail.copy")} />
-            </li>
-          ))}
-        </ul>
-      </div>
-    );
-  }
-  const entries = data.entries ?? [];
+  const rows = items.length > 0 ? items : entries;
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold">{t("catalog.benchDetail.entries", { n: data.entry_count ?? entries.length })}</h2>
-        {data.truncated && <span className="text-xs text-muted-foreground">{t("catalog.benchDetail.truncated", { shown: entries.length, total: data.entry_count ?? entries.length })}</span>}
-      </div>
-      {entries.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("catalog.benchDetail.empty")}</p>
-      ) : (
-        <ul className="divide-y divide-border rounded-md border border-border">
-          {entries.map((e, i) => (
-            <li key={e.key ?? i} className="px-4 py-2.5">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-sm font-medium break-words">{e.name ?? e.key ?? "—"}</p>
-                {e.summary && <CopyLink text={e.summary} label={t("catalog.benchDetail.copy")} />}
-              </div>
-              {e.summary && <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground break-words">{e.summary}</p>}
-            </li>
-          ))}
-        </ul>
-      )}
+    <div className="space-y-2">
+      <p className="text-xs text-muted-foreground">{t("catalog.benchDetail.exportFallback")}</p>
+      <ul className="divide-y divide-border rounded-md border border-border">
+        {rows.map((e, i) => (
+          <li key={String(e.key ?? i)} className="px-3 py-2 text-xs text-muted-foreground break-words">
+            <span className="font-mono">{String(e.key ?? e.name ?? "—")}</span>
+            {(e.raw ?? e.summary) != null && <p className="mt-0.5 whitespace-pre-wrap">{String(e.raw ?? e.summary)}</p>}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
 
-function VocabList({ title, rows, total }: { title: string; rows: TypeRow[]; total?: number }) {
-  const sum = total != null && total > 0 ? total : rows.reduce((a, r) => a + r.count, 0);
-  return (
-    <section className="space-y-2">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold">{title}</h2>
-        {total != null && <span className="text-xs text-muted-foreground tabular-nums">{total}</span>}
-      </div>
-      {rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">—</p>
-      ) : (
-        <ul className="space-y-1.5">
-          {rows.map((r) => {
-            const pct = sum > 0 ? Math.max(2, Math.round((r.count / sum) * 100)) : 0;
-            return (
-              <li key={r.type} className="grid grid-cols-[8rem_1fr_auto] items-center gap-3">
-                <span className="truncate font-mono text-xs text-muted-foreground" title={r.type}>{r.type}</span>
-                <span className="h-1.5 rounded-full bg-muted" aria-hidden>
-                  <span className="block h-1.5 rounded-full bg-primary/60" style={{ width: `${pct}%` }} />
-                </span>
-                <span className="text-xs tabular-nums text-foreground">{r.count.toLocaleString()}</span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-// 情绪：本地化名 + 方向语义色（看多 success / 看空 destructive / 其它次要前景）。
 function Sentiment({ value }: { value?: string }) {
   const { t } = useTranslation();
   const raw = String(value ?? "");

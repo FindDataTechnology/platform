@@ -3330,7 +3330,8 @@
       "fleetTitle": "再跑起你的第一支本地机群",
       "fleetBody": "装上随附的入门包，打开机群面板部署 agent，看它们在这台机器上跑起来。",
       "fleetInstall": "装上入门包",
-      "fleetInstalled": "已装好——去机群面板看看"
+      "fleetInstalled": "已装好——去机群面板看看",
+      "retryHint": "检查上方的连接，然后再次点击按钮重试。"
     }
   },
   "mcp": {
@@ -5826,6 +5827,24 @@
       "copyAsset": "复制资产",
       "openLawbench": "在 lawbench 打开",
       "copyRef": "复制引用",
+      "schema": "模板结构",
+      "schemaUnavailable": "结构暂不可得",
+      "layer": "层",
+      "authority": "权威",
+      "tiers": "档位",
+      "sensitivity": "敏感度",
+      "corpus": "语料",
+      "rubricRefs": "关联判据",
+      "actualContent": "实际内容",
+      "entities": "实体",
+      "relShort": "关系",
+      "allTypes": "全部类型",
+      "search": "搜索",
+      "searchPlaceholder": "搜索键或正文…",
+      "itemsUnit": "条",
+      "noResults": "没有匹配条目。",
+      "loadMore": "加载更多",
+      "exportFallback": "内容端点未开启，显示摘要。",
       "sentiment": {
         "neutral": "中性",
         "bullish": "看多",

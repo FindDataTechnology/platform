@@ -54,6 +54,31 @@ function _benchDetailCacheSet(key, value) {
   _benchDetailCache.set(key, value);
 }
 
+// 本体分布清单缓存（逐域，TTL 300s，最多 4 域）。legal 清单约 3.6MB，缓存在进程内
+// 供实例分页/搜索；绝不整包下发浏览器。
+const _benchManifestCache = new Map();
+const _BENCH_MANIFEST_TTL_MS = 300_000;
+function _benchManifestGet(domain) {
+  const hit = _benchManifestCache.get(domain);
+  if (hit && Date.now() - hit.at < _BENCH_MANIFEST_TTL_MS) return hit.payload;
+  return null;
+}
+function _benchManifestSet(domain, payload) {
+  if (_benchManifestCache.size >= 4 && !_benchManifestCache.has(domain)) {
+    // 淘汰最旧的一域，限制内存上界。
+    let oldestKey = null;
+    let oldestAt = Infinity;
+    for (const [k, v] of _benchManifestCache) {
+      if (v.at < oldestAt) {
+        oldestAt = v.at;
+        oldestKey = k;
+      }
+    }
+    if (oldestKey) _benchManifestCache.delete(oldestKey);
+  }
+  _benchManifestCache.set(domain, { at: Date.now(), payload });
+}
+
 // The public route slug of a deployed agent — pinned by
 // the vendored `facet/contract/agent-identity.fixture.json` (owner:
 // fd-wanxing/contracts/, all 12 cases; see scripts/test-agent-runner-identity.mjs)
@@ -353,6 +378,107 @@ function _parseGold(entries) {
 // - ontology：按实体类型/关系种类计数成词表（不逐条吐 5000+ 实体）；
 // - ruler/fact 等：条目截断到 cap 条（fact 有 100+ 条，不能整包回）。
 // 源里没有的字段就是 null，绝不补默认值；截断如实标 truncated。
+// ── 深度内容整形（bench-asset-deep-content）─────────────────────────────────
+// 摘要分布（distribution）缺真实内容；export 信封才是全量。下面是纯函数，
+// 供 detail 与 instances 路由复用，也便于单测。
+
+export function tallyKinds(items) {
+  const m = new Map();
+  for (const x of Array.isArray(items) ? items : []) {
+    const k = x && typeof x.kind === "string" ? x.kind : "—";
+    m.set(k, (m.get(k) || 0) + 1);
+  }
+  return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([type, count]) => ({ type, count }));
+}
+
+export function shapeOntologySchema(expPayload) {
+  const p = expPayload && typeof expPayload === "object" ? expPayload : {};
+  return {
+    layer: p.layer ?? null,
+    authority: p.authority ?? null,
+    entity_types: Array.isArray(p.entity_types) ? p.entity_types : [],
+    relationship_kinds: Array.isArray(p.relationship_kinds) ? p.relationship_kinds : [],
+    tier_vocabulary: Array.isArray(p.tier_vocabulary) ? p.tier_vocabulary : [],
+    sensitivity_vocabulary: Array.isArray(p.sensitivity_vocabulary) ? p.sensitivity_vocabulary : [],
+    rubric_refs: Array.isArray(p.rubric_refs) ? p.rubric_refs : [],
+    corpus: p.corpus_declaration ?? null,
+  };
+}
+
+export function shapeRubricExport(expPayload, { cap = 50 } = {}) {
+  const rubrics = expPayload && expPayload.payload && Array.isArray(expPayload.payload.rubrics) ? expPayload.payload.rubrics : [];
+  return rubrics.slice(0, cap).map((r) => ({
+    name: r && r.name != null ? r.name : null,
+    context: r && r.context != null ? r.context : null,
+    description: r && r.description != null ? r.description : null,
+    criteria: (Array.isArray(r && r.criteria) ? r.criteria : []).map((c) => ({
+      name: c && c.name != null ? c.name : null,
+      description: c && c.description != null ? c.description : null,
+      guidance: c && c.guidance != null ? c.guidance : null,
+      ordinal: c && Number.isFinite(c.ordinal) ? c.ordinal : null,
+    })),
+  }));
+}
+
+export function shapeGoldExport(expPayload, { cap = 100 } = {}) {
+  const units = expPayload && expPayload.payload && Array.isArray(expPayload.payload.units) ? expPayload.payload.units : [];
+  return units.slice(0, cap).map((u) => ({
+    key: u && u.external_key != null ? u.external_key : null,
+    kind: u && u.kind != null ? u.kind : null,
+    body: u && u.body != null ? u.body : null,
+    tags: u && u.tags != null ? u.tags : null,
+    attrs: u && u.attrs != null ? u.attrs : null,
+    tier: u && u.tier != null ? u.tier : null,
+    provenance: u && u.provenance != null ? u.provenance : null,
+  }));
+}
+
+/** 按类型过滤 + 关键字子串搜索（键/正文/别名）+ 分页。纯函数。 */
+export function filterInstances(items, { type = "", q = "", offset = 0, limit = 20 } = {}) {
+  const typeWant = typeof type === "string" ? type.trim() : "";
+  const qWant = typeof q === "string" ? q.trim().toLowerCase() : "";
+  const list = Array.isArray(items) ? items : [];
+  const filtered = list.filter((x) => {
+    if (!x || typeof x !== "object") return false;
+    if (typeWant && x.kind !== typeWant) return false;
+    if (!qWant) return true;
+    const hay = `${x.external_key ?? ""} ${x.body ?? ""} ${JSON.stringify(x.attrs ?? {})}`.toLowerCase();
+    return hay.includes(qWant);
+  });
+  const off = Number.isFinite(offset) && offset > 0 ? Math.floor(offset) : 0;
+  const lim = Number.isFinite(limit) && limit > 0 ? Math.min(Math.floor(limit), 50) : 20;
+  return {
+    total: filtered.length,
+    offset: off,
+    limit: lim,
+    items: filtered.slice(off, off + lim).map((x) => ({
+      key: x.external_key ?? null,
+      kind: x.kind ?? null,
+      tier: x.tier ?? null,
+      sensitivity: x.sensitivity ?? null,
+      body: x.body ?? null,
+      attrs: x.attrs ?? null,
+      from_key: x.from_key ?? null,
+      to_key: x.to_key ?? null,
+    })),
+  };
+}
+
+async function _benchFetchJson(base, token, path, timeoutMs = 15_000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const r = await fetch(`${base}${path}`, {
+      signal: ctrl.signal,
+      headers: { "X-Consumer-Token": token, accept: "application/json" },
+    });
+    const body = r.ok ? await r.json().catch(() => null) : null;
+    return { ok: r.ok, status: r.status, json: body };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function shapeBenchDetail(kind, upstream, { cap = 50 } = {}) {
   if (!upstream || typeof upstream !== "object") return null;
   if (kind === "ontology") {
@@ -664,34 +790,123 @@ export function registerSupplyCatalogRoutes(app, {
     if (!viewer) return res.status(401).json({ available: false, reason: "login_required" });
     const domain = typeof req.query.domain === "string" ? req.query.domain.trim() : "";
     const kind = typeof req.query.kind === "string" ? req.query.kind.trim() : "";
-    if (!domain || !kind) {
-      return res.status(400).json({ available: false, reason: "domain_and_kind_required" });
-    }
+    if (!domain || !kind) return res.status(400).json({ available: false, reason: "domain_and_kind_required" });
     const base = (process.env.BENCH_ASSET_API_URL || "").trim().replace(/\/+$/, "");
     const token = (process.env.BENCH_ASSET_TOKEN || "").trim();
     if (!base || !token) return res.json({ available: false, reason: "credential_missing" });
     const cacheKey = `${domain}|${kind}`;
     const hit = _benchDetailCache.get(cacheKey);
     if (hit && Date.now() - hit.at < 60_000) return res.json(hit.value);
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 8_000);
+    const kl = kind.toLowerCase();
+    const distPath = `/api/v1/distribution/${encodeURIComponent(domain)}/${encodeURIComponent(kind)}`;
     try {
-      const upstream = await fetch(
-        `${base}/api/v1/distribution/${encodeURIComponent(domain)}/${encodeURIComponent(kind)}`,
-        { signal: ctrl.signal, headers: { "X-Consumer-Token": token, accept: "application/json" } },
-      );
-      if (upstream.status === 401) return res.json({ available: false, reason: "unauthorized" });
-      if (upstream.status === 403) return res.json({ available: false, reason: "forbidden_domain" });
-      if (!upstream.ok) return res.json({ available: false, reason: "upstream_error", status: upstream.status });
-      const payload = await upstream.json();
-      const shaped = shapeBenchDetail(kind, payload) ?? { available: false, reason: "empty" };
+      const dist = await _benchFetchJson(base, token, distPath, 20_000);
+      if (dist.status === 401) return res.json({ available: false, reason: "unauthorized" });
+      if (dist.status === 403) return res.json({ available: false, reason: "forbidden_domain" });
+      if (!dist.ok || !dist.json) return res.json({ available: false, reason: "upstream_error", status: dist.status });
+      const dp = dist.json;
+      let shaped;
+      if (kl === "ontology") {
+        const tmpl = dp.template_name;
+        const exp = tmpl
+          ? await _benchFetchJson(base, token, `/api/v1/assets/ontology/export?name=${encodeURIComponent(tmpl)}`, 15_000).catch(() => null)
+          : null;
+        shaped = {
+          available: true,
+          kind,
+          domain,
+          version: dp.publication_version ?? null,
+          digest: dp.digest ?? null,
+          template_name: dp.template_name ?? null,
+          template_version: dp.template_version ?? null,
+          entity_types: tallyKinds(dp.entities),
+          relationship_kinds: tallyKinds(dp.relationships),
+          total_entities: Array.isArray(dp.entities) ? dp.entities.length : 0,
+          total_relationships: Array.isArray(dp.relationships) ? dp.relationships.length : 0,
+          schema: exp && exp.ok && exp.json ? shapeOntologySchema(exp.json.payload) : null,
+        };
+        if (exp && !exp.ok) shaped.schema_error = exp.status === 403 ? "export_forbidden" : "export_error";
+      } else if (kl === "rubric" || kl === "ruler") {
+        const exp = await _benchFetchJson(
+          base,
+          token,
+          `/api/v1/assets/ruler/export?name=${encodeURIComponent(domain)}&domain_key=${encodeURIComponent(domain)}`,
+          20_000,
+        ).catch(() => null);
+        shaped = {
+          available: true,
+          kind,
+          domain,
+          version: dp.publication_version ?? null,
+          digest: dp.digest ?? null,
+          entry_count: Array.isArray(dp.entries) ? dp.entries.length : 0,
+        };
+        if (exp && exp.ok && exp.json) shaped.rubrics = shapeRubricExport(exp.json);
+        else {
+          shaped.export_error = !exp ? "export_unreachable" : exp.status === 403 ? "export_forbidden" : "export_error";
+          Object.assign(shaped, shapeBenchDetail(kind, dp));
+        }
+      } else if (kl === "fact" || kl === "gold") {
+        const exp = await _benchFetchJson(
+          base,
+          token,
+          `/api/v1/assets/gold/export?name=${encodeURIComponent(domain)}&domain_key=${encodeURIComponent(domain)}`,
+          20_000,
+        ).catch(() => null);
+        shaped = {
+          available: true,
+          kind,
+          domain,
+          version: dp.publication_version ?? null,
+          digest: dp.digest ?? null,
+          entry_count: Array.isArray(dp.entries) ? dp.entries.length : 0,
+        };
+        if (exp && exp.ok && exp.json) shaped.units = shapeGoldExport(exp.json);
+        else {
+          shaped.export_error = !exp ? "export_unreachable" : exp.status === 403 ? "export_forbidden" : "export_error";
+          Object.assign(shaped, shapeBenchDetail(kind, dp));
+        }
+      } else {
+        shaped = shapeBenchDetail(kind, dp) ?? { available: false, reason: "empty" };
+      }
       if (shaped.available) _benchDetailCacheSet(cacheKey, { at: Date.now(), value: shaped });
       return res.json(shaped);
     } catch {
       return res.json({ available: false, reason: "upstream_unreachable" });
-    } finally {
-      clearTimeout(timer);
     }
+  });
+
+  // 本体实例浏览（bench-asset-deep-content）：登录门内、按类型过滤 + 关键字搜索 +
+  // 分页。服务端缓存 distribution 清单（逐域 3.6MB 级），只下发当前页。
+  app.get("/api/bench-asset-instances", async (req, res) => {
+    const viewer = resolveUser(req);
+    if (!viewer) return res.status(401).json({ available: false, reason: "login_required" });
+    const domain = typeof req.query.domain === "string" ? req.query.domain.trim() : "";
+    if (!domain) return res.status(400).json({ available: false, reason: "domain_required" });
+    const base = (process.env.BENCH_ASSET_API_URL || "").trim().replace(/\/+$/, "");
+    const token = (process.env.BENCH_ASSET_TOKEN || "").trim();
+    if (!base || !token) return res.json({ available: false, reason: "credential_missing" });
+    const which = req.query.which === "relationships" ? "relationships" : "entities";
+    const type = typeof req.query.type === "string" ? req.query.type : "";
+    const q = typeof req.query.q === "string" ? req.query.q : "";
+    const offset = Number.parseInt(String(req.query.offset ?? "0"), 10);
+    const limit = Number.parseInt(String(req.query.limit ?? "20"), 10);
+    let payload = _benchManifestGet(domain);
+    if (!payload) {
+      try {
+        const r = await _benchFetchJson(base, token, `/api/v1/distribution/${encodeURIComponent(domain)}/ontology`, 25_000);
+        if (r.status === 401) return res.json({ available: false, reason: "unauthorized" });
+        if (r.status === 403) return res.json({ available: false, reason: "forbidden_domain" });
+        if (!r.ok || !r.json) return res.json({ available: false, reason: "upstream_error", status: r.status });
+        payload = r.json;
+        _benchManifestSet(domain, payload);
+      } catch {
+        return res.json({ available: false, reason: "upstream_unreachable" });
+      }
+    }
+    const items = Array.isArray(payload[which]) ? payload[which] : [];
+    const out = filterInstances(items, { type, q, offset, limit });
+    return res.json({ available: true, which, ...out, publication_version: payload.publication_version ?? null });
   });
 
   return { deploymentBySlug };

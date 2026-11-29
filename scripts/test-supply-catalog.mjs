@@ -207,21 +207,82 @@ test("bench-asset-detail: no token -> credential_missing", async () => {
   }
 });
 
-test("bench-asset-detail: shapes upstream, login-gated", async () => {
+test("bench-asset-detail: rubric pulls export guidance, login-gated", async () => {
+  const realFetch = globalThis.fetch;
+  process.env.BENCH_ASSET_API_URL = "http://up.example";
+  process.env.BENCH_ASSET_TOKEN = "tok";
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("/api/v1/assets/ruler/export")) {
+      return {
+        ok: true, status: 200,
+        json: async () => ({ payload: { rubrics: [{ name: "r1", context: "contract", description: "d", criteria: [{ name: "c1", description: "q", guidance: "PASS if…", ordinal: 0 }] }] } }),
+      };
+    }
+    return { ok: true, status: 200, json: async () => ({ domain: "testdom1", publication_version: 1, digest: "d", entries: [{ asset_key: "a", name: "n", summary: "s" }] }) };
+  };
+  const { base, close } = await listen(app({ facadeSource: fakeSource({ configured: false }), anchorSource: fakeSource({ configured: false }) }));
+  try {
+    const r = await realFetch(`${base}/api/bench-asset-detail?domain=testdom1&kind=rubric`, { headers: { "x-test-user": "1" } });
+    const body = await r.json();
+    assert.equal(body.available, true);
+    assert.equal(body.rubrics[0].name, "r1");
+    assert.equal(body.rubrics[0].criteria[0].guidance, "PASS if…");
+  } finally {
+    close();
+    globalThis.fetch = realFetch;
+    delete process.env.BENCH_ASSET_API_URL;
+    delete process.env.BENCH_ASSET_TOKEN;
+  }
+});
+
+test("shape exports: rubric guidance, gold body, ontology schema", () => {
+  const rub = mod.shapeRubricExport({ payload: { rubrics: [{ name: "r", context: "c", description: "d", criteria: [{ name: "x", description: "q", guidance: "g", ordinal: 2 }] }] } });
+  assert.equal(rub[0].criteria[0].guidance, "g");
+  assert.equal(rub[0].criteria[0].ordinal, 2);
+  const gold = mod.shapeGoldExport({ payload: { units: [{ kind: "fact", external_key: "k", body: "全文", tags: {}, attrs: { doc_id: "k" }, tier: "gold" }] } });
+  assert.equal(gold[0].body, "全文");
+  assert.equal(gold[0].attrs.doc_id, "k");
+  const schema = mod.shapeOntologySchema({ layer: "domain", authority: { kind: "platform" }, entity_types: ["clause", "law"], relationship_kinds: ["defines"], tier_vocabulary: ["raw"], sensitivity_vocabulary: ["public"], rubric_refs: ["r1"], corpus_declaration: { locations: {} } });
+  assert.deepEqual(schema.entity_types, ["clause", "law"]);
+  assert.equal(schema.layer, "domain");
+});
+
+test("filterInstances: type filter, substring search, pagination", () => {
+  const items = [
+    { external_key: "a", kind: "clause", body: "劳动合同条款" },
+    { external_key: "b", kind: "law", body: "中华人民共和国刑法" },
+    { external_key: "c", kind: "clause", body: "竞业限制" },
+  ];
+  const all = mod.filterInstances(items, { limit: 2 });
+  assert.equal(all.total, 3);
+  assert.equal(all.items.length, 2);
+  const clauses = mod.filterInstances(items, { type: "clause" });
+  assert.equal(clauses.total, 2);
+  const search = mod.filterInstances(items, { q: "刑法" });
+  assert.equal(search.total, 1);
+  assert.equal(search.items[0].key, "b");
+  const page2 = mod.filterInstances(items, { offset: 2, limit: 2 });
+  assert.equal(page2.items.length, 1);
+});
+
+test("bench-asset-instances: login-gated, filters distribution entities", async () => {
   const realFetch = globalThis.fetch;
   process.env.BENCH_ASSET_API_URL = "http://up.example";
   process.env.BENCH_ASSET_TOKEN = "tok";
   globalThis.fetch = async () => ({
     ok: true, status: 200,
-    json: async () => ({ domain: "legal", publication_version: 1, digest: "d", label_key: "k", entries: [{ asset_key: "a", name: "n", summary: "s" }] }),
+    json: async () => ({ publication_version: 2, entities: [{ external_key: "a", kind: "clause", body: "劳动合同" }, { external_key: "b", kind: "law", body: "刑法" }], relationships: [] }),
   });
   const { base, close } = await listen(app({ facadeSource: fakeSource({ configured: false }), anchorSource: fakeSource({ configured: false }) }));
   try {
-    const r = await realFetch(`${base}/api/bench-asset-detail?domain=legal&kind=rubric`, { headers: { "x-test-user": "1" } });
+    const anon = await realFetch(`${base}/api/bench-asset-instances?domain=testdom2`);
+    assert.equal(anon.status, 401);
+    const r = await realFetch(`${base}/api/bench-asset-instances?domain=testdom2&type=law`, { headers: { "x-test-user": "1" } });
     const body = await r.json();
     assert.equal(body.available, true);
-    assert.equal(body.entry_count, 1);
-    assert.equal(body.entries[0].key, "a");
+    assert.equal(body.total, 1);
+    assert.equal(body.items[0].key, "b");
   } finally {
     close();
     globalThis.fetch = realFetch;

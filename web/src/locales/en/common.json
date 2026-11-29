@@ -3330,7 +3330,8 @@
       "fleetTitle": "Then bring up your first local fleet",
       "fleetBody": "Install the bundled starter pack, open the fleet panel and deploy agents, and watch them run on this machine.",
       "fleetInstall": "Install starter pack",
-      "fleetInstalled": "Installed — check the fleet panel"
+      "fleetInstalled": "Installed — check the fleet panel",
+      "retryHint": "Check the connection above, then press the button again to retry."
     }
   },
   "mcp": {
@@ -5826,6 +5827,24 @@
       "copyAsset": "Copy asset",
       "openLawbench": "Open in lawbench",
       "copyRef": "Copy reference",
+      "schema": "Template schema",
+      "schemaUnavailable": "Schema unavailable",
+      "layer": "Layer",
+      "authority": "Authority",
+      "tiers": "Tiers",
+      "sensitivity": "Sensitivity",
+      "corpus": "Corpus",
+      "rubricRefs": "Rubric refs",
+      "actualContent": "Actual content",
+      "entities": "Entities",
+      "relShort": "Relations",
+      "allTypes": "All types",
+      "search": "Search",
+      "searchPlaceholder": "Search key or text…",
+      "itemsUnit": "items",
+      "noResults": "No matching entries.",
+      "loadMore": "Load more",
+      "exportFallback": "Content endpoint unavailable; showing summary.",
       "sentiment": {
         "neutral": "Neutral",
         "bullish": "Bullish",

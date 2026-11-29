@@ -3330,7 +3330,8 @@
       "fleetTitle": "次に最初のローカル機群を起動",
       "fleetBody": "同梱のスターターパックを入れ、機群パネルで agent を配備し、このマシンで動くのを見てください。",
       "fleetInstall": "スターターパックを入れる",
-      "fleetInstalled": "インストール済み — 機群パネルを確認"
+      "fleetInstalled": "インストール済み — 機群パネルを確認",
+      "retryHint": "上の接続を確認してから、もう一度ボタンを押して再試行してください。"
     }
   },
   "mcp": {
@@ -5826,6 +5827,24 @@
       "copyAsset": "アセットをコピー",
       "openLawbench": "lawbench で開く",
       "copyRef": "参照をコピー",
+      "schema": "テンプレート構造",
+      "schemaUnavailable": "構造は取得不可",
+      "layer": "レイヤー",
+      "authority": "権威",
+      "tiers": "階層",
+      "sensitivity": "機密度",
+      "corpus": "コーパス",
+      "rubricRefs": "関連ルーブリック",
+      "actualContent": "実際の内容",
+      "entities": "エンティティ",
+      "relShort": "関係",
+      "allTypes": "すべての型",
+      "search": "検索",
+      "searchPlaceholder": "キーまたは本文を検索…",
+      "itemsUnit": "件",
+      "noResults": "一致する項目はありません。",
+      "loadMore": "さらに読み込む",
+      "exportFallback": "内容エンドポイント未提供。概要を表示します。",
       "sentiment": {
         "neutral": "ニュートラル",
         "bullish": "強気",
