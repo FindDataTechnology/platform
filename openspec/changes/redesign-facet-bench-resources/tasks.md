@@ -36,5 +36,8 @@
 
 ## Workflow follow-up
 
+- **2026-11-30 状态**：已完成——(a) 数据同步根因修复：prod `publish_domain(standards/erp/gov)`，`/api/public/overview` 现列 standards（谦面目录动态可见，无需出片）；(b) law-bench 后端已部署验证：镜像 `cedb3c4` 主 pod 运行，`GET /api/v1/distribution/{domain}/standards` 返回 401（在线、需鉴权），`/ontology` 保持冻结契约；(c) facet 前端代码已提交并本地 vite build 通过（BenchAssetDetail 显示标准对齐+覆盖率条/徽章，五语键，11px→text-xs），`shapeBenchDetail` 合并 /standards。
+- **仍待**：谦面 UI 出片需 paas **platform 镜像**发布链（GHA→hkccr→relay→ccr→bump）。爆炸半径=整平台；facet.yaml 现钉 `law-bench/platform:sha-*` 旧命名空间而新构建走 `yizuo/platform`，发布前须核命名空间与预览。law-bench ns 的 copilot/render 辅助 pod 当前 ImagePull/Evicted（节点层面，不阻塞知验台数据与主服务）。
+
 - 上线后 `/opsx:archive`。
 - 默认 public 需上线前确认无敏感域被误公开；`login` 域匿名摘要字段边界按 design Open Question 定。
