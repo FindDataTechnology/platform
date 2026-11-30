@@ -106,6 +106,25 @@ test("the transport asks the documented window endpoints", async () => {
   transport.close();
 });
 
+test("endpoint override is honoured (guest widget lane)", async () => {
+  const fake = fakeRequest([]);
+  const es = fakeEventSource();
+  const transport = createEventSourceTransport({
+    roomId: "w1",
+    request: fake.request,
+    eventSource: es.factory,
+    endpoints: {
+      messages: (q) => `/widget/m?${q}`,
+      events: (after) => `/widget/e${after ? `?after=${after}` : ""}`,
+    },
+  });
+  await transport.page({ tail: 5 });
+  assert.match(fake.calls[0], /^\/widget\/m\?tail=5$/);
+  await transport.increment(0, 1);
+  assert.equal(es.opened[0], "/widget/e");
+  transport.close();
+});
+
 test("the stream opens at the cursor the state machine gives it", async () => {
   const es = fakeEventSource();
   const transport = createEventSourceTransport({ roomId: "r1", request: fakeRequest([]).request, eventSource: es.factory });
