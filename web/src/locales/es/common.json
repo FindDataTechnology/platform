@@ -3048,7 +3048,8 @@
           "skills": "Habilidades",
           "fleet": "Estructura de equipo (fleet)"
         },
-        "skillsNote": "Las habilidades del boceto con IA aún no se pueden adoptar: edítalas en el cubo de habilidades del documento."
+        "skillsNote": "Las habilidades del boceto con IA aún no se pueden adoptar: edítalas en el cubo de habilidades del documento.",
+        "history": "Borradores anteriores"
       },
       "library": {
         "search": "Buscar documentos",
@@ -4346,7 +4347,10 @@
     "room": {
       "menu": "Menú de la sala",
       "deck": "Panel de control",
-      "view": { "talk": "Conversación", "run": "Ejecución" },
+      "view": {
+        "talk": "Conversación",
+        "run": "Ejecución"
+      },
       "back": "Volver a Zhiyu",
       "headerMeta": "Límite {{cap}} · {{status}}",
       "roster": "Presentes ({{count}})",

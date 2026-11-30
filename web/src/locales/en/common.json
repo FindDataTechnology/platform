@@ -3048,7 +3048,8 @@
           "skills": "Skills",
           "fleet": "Team structure (fleet)"
         },
-        "skillsNote": "Skills from AI drafting can't be adopted yet — edit them in the document's skills bucket."
+        "skillsNote": "Skills from AI drafting can't be adopted yet — edit them in the document's skills bucket.",
+        "history": "Earlier drafts"
       },
       "library": {
         "search": "Search documents",
@@ -4346,7 +4347,10 @@
     "room": {
       "menu": "Room menu",
       "deck": "Control deck",
-      "view": { "talk": "Talk", "run": "Run" },
+      "view": {
+        "talk": "Talk",
+        "run": "Run"
+      },
       "back": "Back to Zhiyu",
       "headerMeta": "Reply cap {{cap}} · {{status}}",
       "roster": "Present ({{count}})",

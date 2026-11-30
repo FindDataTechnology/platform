@@ -3048,7 +3048,8 @@
           "skills": "スキル",
           "fleet": "チーム構造（fleet）"
         },
-        "skillsNote": "AI 起草のスキルはまだ直接採用できません — 文書のスキル欄で編集してください。"
+        "skillsNote": "AI 起草のスキルはまだ直接採用できません — 文書のスキル欄で編集してください。",
+        "history": "以前の起草"
       },
       "library": {
         "search": "ドキュメント検索",
@@ -4346,7 +4347,10 @@
     "room": {
       "menu": "ルームメニュー",
       "deck": "コントロール",
-      "view": { "talk": "会話", "run": "実行" },
+      "view": {
+        "talk": "会話",
+        "run": "実行"
+      },
       "back": "Zhiyu へ戻る",
       "headerMeta": "応答上限 {{cap}} · {{status}}",
       "roster": "在席（{{count}}）",
