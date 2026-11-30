@@ -4451,7 +4451,9 @@
       "spaceEmpty": {
         "title": "空间还是空的",
         "hint": "说点什么开始；@ 一个智能体名字可点名发言。"
-      }
+      },
+      "activity": "活动 · {{n}}",
+      "activityAbnormal": "含异常"
     },
     "invite": {
       "title": "邀请进空间",

@@ -4451,7 +4451,9 @@
       "spaceEmpty": {
         "title": "まだ何もありません",
         "hint": "発言して始めましょう。@で智能体を指名できます。"
-      }
+      },
+      "activity": "アクティビティ · {{n}}",
+      "activityAbnormal": "要確認"
     },
     "invite": {
       "title": "ルームへ招待",

@@ -755,6 +755,17 @@ export function ZhiyuRoomPage() {
     // 对话: bubbles + system-event rows. Fleet run rows are the owner's ops lane.
     return !report;
   });
+  // Activity band (redesign-zhiyu-conversation): plain system events + receipts
+  // collapse into one expandable band so the conversation is the main flow.
+  // Actionable rows (approvals, route decisions) stay inline — they must not hide.
+  const isPlainEvent = (row: StreamRow) =>
+    isNonChatRow(row) &&
+    !readReportData(row.meta) &&
+    !["approval_pending", "approval_resolved", "route_decision"].includes(
+      String((row.meta as Record<string, unknown> | null)?.event ?? ""),
+    );
+  const activityRows = runView ? [] : visibleRows.filter(isPlainEvent);
+  const inlineRows = runView ? visibleRows : visibleRows.filter((r) => !isPlainEvent(r));
   const privateRows = rows.filter((r) => myMemberId && r.visibility === `private:${myMemberId}`);
   // Resolved approvals (wire-agui-into-zhiyu-room): a pending card hides its
   // 批准/拒绝 once a sibling approval_resolved for the same interrupt exists.
@@ -766,168 +777,7 @@ export function ZhiyuRoomPage() {
     }
   }
 
-  return (
-    <div className="flex h-full min-h-0" data-testid="zhiyu-room">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <span
-              aria-hidden="true"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/12 text-sm font-semibold text-primary"
-            >
-              {(room?.title || roomId || "·").trim().slice(0, 1).toUpperCase()}
-            </span>
-            <div className="min-w-0">
-              <h1 className="truncate text-[15px] font-semibold leading-tight text-foreground">{room?.title || roomId}</h1>
-              <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${active ? "bg-status-running" : "bg-muted-foreground"}`} aria-hidden="true" />
-                <span className="truncate">
-                  {t("zhiyu.room.headerMeta", { cap: room?.effectiveReplyCap ?? "—", status: t(`zhiyu.status.${room?.status ?? "active"}`) })}
-                </span>
-              </div>
-            </div>
-          </div>
-          {/* One header entry point; actions live inside (D3). Testids preserved. */}
-          <div className="relative shrink-0">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setMenuOpen((v) => !v)}
-              aria-expanded={menuOpen}
-              aria-haspopup="menu"
-              aria-label={t("zhiyu.room.menu")}
-              data-testid="zhiyu-room-menu"
-            >
-              ⋯
-            </Button>
-            {menuOpen && (
-              <>
-                <button type="button" className="fixed inset-0 z-40 cursor-default" aria-hidden="true" tabIndex={-1} onClick={() => setMenuOpen(false)} />
-                <div className="absolute right-0 top-full z-50 mt-1 w-48 rounded-md border bg-popover p-1 text-popover-foreground shadow-md" role="menu" data-testid="zhiyu-room-menu-panel">
-                  <button type="button" role="menuitem" className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-testid="zhiyu-voice-toggle" data-state={voiceOn ? "on" : "off"} onClick={() => { toggleVoiceOn(); setMenuOpen(false); }}>
-                    {voiceOn ? t("zhiyu.room.voiceOn") : t("zhiyu.room.voiceOff")}
-                  </button>
-                  <button type="button" role="menuitem" className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-testid="zhiyu-private-toggle" onClick={() => { setPrivateOpen((v) => !v); setMenuOpen(false); }}>
-                    {t("zhiyu.room.privateWindow")}{privateRows.length ? ` (${privateRows.length})` : ""}
-                  </button>
-                  {active && (
-                    <button type="button" role="menuitem" className="w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-testid="zhiyu-invite-open" onClick={() => { setInviteOpen(true); setMenuOpen(false); }}>
-                      {t("zhiyu.room.invite")}
-                    </button>
-                  )}
-                  {isOwner && (
-                    <button type="button" role="menuitem" className="w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-testid="zhiyu-settings-open" onClick={() => { setSettingsOpen(true); setMenuOpen(false); }}>
-                      {t("zhiyu.room.settings")}
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
-        </header>
-
-        {error && <div className="mx-4 mt-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
-
-        {/* Connection honesty (fix-zhiyu-room-live-stream 3.1). A room that
-            silently stops receiving looks exactly like a room where nobody is
-            talking — that ambiguity is what turned a stream bug into "my
-            message didn't arrive". Say it, quietly, above the flow. */}
-        {active && !streamOpen && (
-          <div className="mx-4 mt-2 rounded-md border border-border bg-muted px-3 py-1.5 text-xs text-muted-foreground" data-testid="zhiyu-stream-offline">
-            {t("zhiyu.room.streamOffline")}
-          </div>
-        )}
-
-        {/* The window is bounded (zhiyu-room-session-scope 3.4). Saying so is the
-            difference between "the agent forgot" and "the agent was never given
-            that part" — the reader deserves to know which. Quiet, above the
-            flow: it is a fact about the room, not an error. */}
-        {rows.length > (room?.contextWindow ?? 40) && (
-          <div className="mx-4 mt-2 text-center text-xs text-muted-foreground" data-testid="zhiyu-window-hint">
-            {t("zhiyu.room.windowTruncated")}
-          </div>
-        )}
-
-        {/* Stream view switch (redesign-zhiyu-room-surfaces 4.1). A room this
-            size mixes 150+ work records with a handful of spoken lines; without
-            a cut the reader has to scroll past the machinery to find a person.
-            Sits above the flow, quiet — it filters, it does not announce. */}
-        {/* Owner view switch (D2): 对话 | 运行. Members get no switch. */}
-        <div className="flex items-center gap-1 px-4 pt-2 text-xs" data-testid="zhiyu-stream-filter">
-          {isOwner
-            ? (runAvailable ? (["talk", "run"] as const) : (["talk"] as const)).map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => chooseView(k)}
-                  data-testid={`zhiyu-view-${k}`}
-                  data-state={viewMode === k ? "on" : "off"}
-                  className={`inline-flex h-7 items-center rounded px-2 ${
-                    viewMode === k ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {t(`zhiyu.room.view.${k}`)}
-                </button>
-              ))
-            : null}
-          {runView ? (
-            <label className="ml-1 flex cursor-pointer items-center gap-1 text-muted-foreground" data-testid="zhiyu-filter-abnormal-only">
-              <input type="checkbox" className="h-3 w-3" checked={abnormalOnly} onChange={(e) => setAbnormalOnly(e.target.checked)} />
-              {t("zhiyu.room.filter.abnormalOnly")}
-            </label>
-          ) : null}
-          {runView ? (
-            <span className="ml-auto tabular-nums text-muted-foreground/60" data-testid="zhiyu-filter-count">
-              {visibleRows.length}/{baseRows.filter((r) => readReportData(r.meta)).length}
-            </span>
-          ) : null}
-        </div>
-
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-testid="zhiyu-stream">
-          {hasOlder && (
-            <div className="mb-2 flex justify-center">
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => void loadEarlier()}
-                disabled={loadingOlder}
-                data-testid="zhiyu-load-earlier"
-              >
-                {loadingOlder ? t("zhiyu.room.loadingEarlier") : t("zhiyu.room.loadEarlier")}
-              </Button>
-            </div>
-          )}
-          {!streamOpen && visibleRows.length === 0 && (
-            <div className="flex flex-col gap-2 py-4" data-testid="zhiyu-stream-loading">
-              <Skeleton className="h-10 w-3/5" />
-              <Skeleton className="ml-auto h-10 w-2/5" />
-              <Skeleton className="h-10 w-1/2" />
-            </div>
-          )}
-          {/* A filter that hides everything must SAY so (redesign-zhiyu-room-
-              surfaces 7.5). Measured on the live room 2026-11-25: switching to
-              「运行」 in a room with no fleet reports left the stream completely
-              blank while the counter read 0/4 — indistinguishable from a broken
-              stream. The message depends on WHY it is empty: nothing of that
-              kind at all, versus everything filtered out by 「只看异常」. */}
-          {visibleRows.length === 0 &&
-          baseRows.some((r) => (runView ? Boolean(readReportData(r.meta)) : !readReportData(r.meta))) ? (
-            <p className="py-6 text-center text-xs text-muted-foreground" data-testid="zhiyu-stream-empty">
-              {runView && abnormalOnly
-                ? t("zhiyu.room.empty.noAbnormal")
-                : t(`zhiyu.room.empty.${runView ? "run" : "talk"}`)}
-            </p>
-          ) : null}
-          {streamOpen && visibleRows.length === 0 && baseRows.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-3 py-20 text-center" data-testid="zhiyu-stream-welcome">
-              <span aria-hidden="true" className="grid h-14 w-14 place-items-center rounded-2xl bg-primary/10 text-primary">
-                <MessagesSquare className="h-6 w-6" />
-              </span>
-              <p className="text-base font-semibold text-foreground">{t("zhiyu.room.spaceEmpty.title")}</p>
-              <p className="max-w-xs text-sm leading-6 text-muted-foreground">{t("zhiyu.room.spaceEmpty.hint")}</p>
-            </div>
-          ) : null}
-          {visibleRows.map((row) => {
+  const renderRow = (row: StreamRow) => {
             // A fleet report, when the bridge stamped its structured facts onto
             // the row (redesign-zhiyu-room-surfaces 3.1). Checked BEFORE the
             // non-chat branch: both are `kind=system`, but one is a scannable
@@ -1141,8 +991,187 @@ export function ZhiyuRoomPage() {
                   ) : null}
                 </MessageBubble>
               </div>
-            );
-          })}
+            );  };
+
+  return (
+    <div className="flex h-full min-h-0" data-testid="zhiyu-room">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/12 text-sm font-semibold text-primary"
+            >
+              {(room?.title || roomId || "·").trim().slice(0, 1).toUpperCase()}
+            </span>
+            <div className="min-w-0">
+              <h1 className="truncate text-[15px] font-semibold leading-tight text-foreground">{room?.title || roomId}</h1>
+              <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${active ? "bg-status-running" : "bg-muted-foreground"}`} aria-hidden="true" />
+                <span className="truncate">
+                  {t("zhiyu.room.headerMeta", { cap: room?.effectiveReplyCap ?? "—", status: t(`zhiyu.status.${room?.status ?? "active"}`) })}
+                </span>
+              </div>
+            </div>
+          </div>
+          {/* One header entry point; actions live inside (D3). Testids preserved. */}
+          <div className="relative shrink-0">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              aria-label={t("zhiyu.room.menu")}
+              data-testid="zhiyu-room-menu"
+            >
+              ⋯
+            </Button>
+            {menuOpen && (
+              <>
+                <button type="button" className="fixed inset-0 z-40 cursor-default" aria-hidden="true" tabIndex={-1} onClick={() => setMenuOpen(false)} />
+                <div className="absolute right-0 top-full z-50 mt-1 w-48 rounded-md border bg-popover p-1 text-popover-foreground shadow-md" role="menu" data-testid="zhiyu-room-menu-panel">
+                  <button type="button" role="menuitem" className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-testid="zhiyu-voice-toggle" data-state={voiceOn ? "on" : "off"} onClick={() => { toggleVoiceOn(); setMenuOpen(false); }}>
+                    {voiceOn ? t("zhiyu.room.voiceOn") : t("zhiyu.room.voiceOff")}
+                  </button>
+                  <button type="button" role="menuitem" className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-testid="zhiyu-private-toggle" onClick={() => { setPrivateOpen((v) => !v); setMenuOpen(false); }}>
+                    {t("zhiyu.room.privateWindow")}{privateRows.length ? ` (${privateRows.length})` : ""}
+                  </button>
+                  {active && (
+                    <button type="button" role="menuitem" className="w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-testid="zhiyu-invite-open" onClick={() => { setInviteOpen(true); setMenuOpen(false); }}>
+                      {t("zhiyu.room.invite")}
+                    </button>
+                  )}
+                  {isOwner && (
+                    <button type="button" role="menuitem" className="w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-testid="zhiyu-settings-open" onClick={() => { setSettingsOpen(true); setMenuOpen(false); }}>
+                      {t("zhiyu.room.settings")}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </header>
+
+        {error && <div className="mx-4 mt-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
+
+        {/* Connection honesty (fix-zhiyu-room-live-stream 3.1). A room that
+            silently stops receiving looks exactly like a room where nobody is
+            talking — that ambiguity is what turned a stream bug into "my
+            message didn't arrive". Say it, quietly, above the flow. */}
+        {active && !streamOpen && (
+          <div className="mx-4 mt-2 rounded-md border border-border bg-muted px-3 py-1.5 text-xs text-muted-foreground" data-testid="zhiyu-stream-offline">
+            {t("zhiyu.room.streamOffline")}
+          </div>
+        )}
+
+        {/* The window is bounded (zhiyu-room-session-scope 3.4). Saying so is the
+            difference between "the agent forgot" and "the agent was never given
+            that part" — the reader deserves to know which. Quiet, above the
+            flow: it is a fact about the room, not an error. */}
+        {rows.length > (room?.contextWindow ?? 40) && (
+          <div className="mx-4 mt-2 text-center text-xs text-muted-foreground" data-testid="zhiyu-window-hint">
+            {t("zhiyu.room.windowTruncated")}
+          </div>
+        )}
+
+        {/* Stream view switch (redesign-zhiyu-room-surfaces 4.1). A room this
+            size mixes 150+ work records with a handful of spoken lines; without
+            a cut the reader has to scroll past the machinery to find a person.
+            Sits above the flow, quiet — it filters, it does not announce. */}
+        {/* Owner view switch (D2): 对话 | 运行. Members get no switch. */}
+        <div className="flex items-center gap-1 px-4 pt-2 text-xs" data-testid="zhiyu-stream-filter">
+          {isOwner
+            ? (runAvailable ? (["talk", "run"] as const) : (["talk"] as const)).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => chooseView(k)}
+                  data-testid={`zhiyu-view-${k}`}
+                  data-state={viewMode === k ? "on" : "off"}
+                  className={`inline-flex h-7 items-center rounded px-2 ${
+                    viewMode === k ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {t(`zhiyu.room.view.${k}`)}
+                </button>
+              ))
+            : null}
+          {runView ? (
+            <label className="ml-1 flex cursor-pointer items-center gap-1 text-muted-foreground" data-testid="zhiyu-filter-abnormal-only">
+              <input type="checkbox" className="h-3 w-3" checked={abnormalOnly} onChange={(e) => setAbnormalOnly(e.target.checked)} />
+              {t("zhiyu.room.filter.abnormalOnly")}
+            </label>
+          ) : null}
+          {runView ? (
+            <span className="ml-auto tabular-nums text-muted-foreground/60" data-testid="zhiyu-filter-count">
+              {visibleRows.length}/{baseRows.filter((r) => readReportData(r.meta)).length}
+            </span>
+          ) : null}
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-testid="zhiyu-stream">
+          {hasOlder && (
+            <div className="mb-2 flex justify-center">
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => void loadEarlier()}
+                disabled={loadingOlder}
+                data-testid="zhiyu-load-earlier"
+              >
+                {loadingOlder ? t("zhiyu.room.loadingEarlier") : t("zhiyu.room.loadEarlier")}
+              </Button>
+            </div>
+          )}
+          {!streamOpen && visibleRows.length === 0 && (
+            <div className="flex flex-col gap-2 py-4" data-testid="zhiyu-stream-loading">
+              <Skeleton className="h-10 w-3/5" />
+              <Skeleton className="ml-auto h-10 w-2/5" />
+              <Skeleton className="h-10 w-1/2" />
+            </div>
+          )}
+          {/* A filter that hides everything must SAY so (redesign-zhiyu-room-
+              surfaces 7.5). Measured on the live room 2026-11-25: switching to
+              「运行」 in a room with no fleet reports left the stream completely
+              blank while the counter read 0/4 — indistinguishable from a broken
+              stream. The message depends on WHY it is empty: nothing of that
+              kind at all, versus everything filtered out by 「只看异常」. */}
+          {visibleRows.length === 0 &&
+          baseRows.some((r) => (runView ? Boolean(readReportData(r.meta)) : !readReportData(r.meta))) ? (
+            <p className="py-6 text-center text-xs text-muted-foreground" data-testid="zhiyu-stream-empty">
+              {runView && abnormalOnly
+                ? t("zhiyu.room.empty.noAbnormal")
+                : t(`zhiyu.room.empty.${runView ? "run" : "talk"}`)}
+            </p>
+          ) : null}
+          {streamOpen && visibleRows.length === 0 && baseRows.length === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-3 py-20 text-center" data-testid="zhiyu-stream-welcome">
+              <span aria-hidden="true" className="grid h-14 w-14 place-items-center rounded-2xl bg-primary/10 text-primary">
+                <MessagesSquare className="h-6 w-6" />
+              </span>
+              <p className="text-base font-semibold text-foreground">{t("zhiyu.room.spaceEmpty.title")}</p>
+              <p className="max-w-xs text-sm leading-6 text-muted-foreground">{t("zhiyu.room.spaceEmpty.hint")}</p>
+            </div>
+          ) : null}
+          {runView ? (
+            visibleRows.map(renderRow)
+          ) : (
+            <>
+              {activityRows.length > 0 ? (
+                <details className="mb-3 rounded-lg border border-border/70 bg-card/60 px-3 py-1.5" data-testid="zhiyu-activity">
+                  <summary className="flex cursor-pointer select-none items-center gap-2 text-xs text-muted-foreground">
+                    <span className="font-medium">{t("zhiyu.room.activity", { n: activityRows.length })}</span>
+                    {activityRows.some((r) => /异常|失败|error|fail/i.test(String(r.content ?? ""))) ? (
+                      <span className="rounded-full bg-warning/15 px-1.5 text-[10px] text-warning">{t("zhiyu.room.activityAbnormal")}</span>
+                    ) : null}
+                  </summary>
+                  <div className="mt-1 space-y-0.5">{activityRows.map(renderRow)}</div>
+                </details>
+              ) : null}
+              {inlineRows.map(renderRow)}
+            </>
+          )}
           {!runView && Object.values(overlays).map((o) => (
             <div key={o.memberId} className="mb-3 flex" data-testid="zy-overlay">
               <MessageBubble role="assistant" className="max-w-[75%] px-3.5 py-2 opacity-80">

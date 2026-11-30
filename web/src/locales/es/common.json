@@ -4451,7 +4451,9 @@
       "spaceEmpty": {
         "title": "Este espacio está vacío",
         "hint": "Di algo para empezar; @ un nombre de agente para llamarlo."
-      }
+      },
+      "activity": "Actividad · {{n}}",
+      "activityAbnormal": "con problemas"
     },
     "invite": {
       "title": "Invitar a la sala",
