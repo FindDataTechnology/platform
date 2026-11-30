@@ -25,7 +25,7 @@ try {
   await page.getByRole("button", { name: "注册" }).click(); await page.waitForTimeout(3_000);
   // Email verification code screen — a real user reads their inbox; this
   // drill stops here and reports the state (the code itself is in the mail).
-  const body = (await page.locator("body").innerText()).slice(0, 200).replace(/\n+/g, " | ");
+  const body = (await page.locator("body").textContent()).slice(0, 200).replace(/\n+/g, " | ");
   console.log("state:", body);
   const pw = page.locator('input[name="password"]');
   await pw.fill(PASSWORD); await pw.press("Enter");

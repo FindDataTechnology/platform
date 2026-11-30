@@ -26,8 +26,8 @@ test("无解析器的双花括号占位符 ⇒ 单独一类报错", async () => 
   assert.match(f[0].error, /no resolver/);
 });
 
-test("有解析器的 ${param} 仍然豁免", async () => {
+test("有解析器的占位参数仍然豁免", async () => {
   const { memberClosureFindings } = await import("../server/blueprint-validate.js");
-  const f = memberClosureFindings({ agents: [{ id: "a1" }], fleet: { members: [{ target: { kind: "existing-persona", id: "${chosen}" } }] } });
+  const f = memberClosureFindings({ agents: [{ id: "a1" }], fleet: { members: [{ target: { kind: "existing-persona", id: "$" + "{chosen}" } }] } });
   assert.deepEqual(f, []);
 });
