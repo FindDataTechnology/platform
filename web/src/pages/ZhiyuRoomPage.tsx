@@ -968,7 +968,7 @@ export function ZhiyuRoomPage() {
                   role={row.kind === "agent" ? "assistant" : "user"}
                   className={`max-w-[min(75%,40rem)] px-3.5 py-2 ${
                     row.kind === "agent"
-                      ? "[&_p]:my-1 [&_p]:leading-relaxed [&_p:empty]:hidden [&_li]:my-0.5 [&_h1]:my-1 [&_h2]:my-1 [&_h3]:my-1"
+                      ? "[&_p]:my-1 [&_p]:whitespace-normal [&_p]:leading-relaxed [&_p:empty]:hidden [&_li]:my-0.5 [&_h1]:my-1 [&_h2]:my-1 [&_h3]:my-1"
                       : ""
                   }`}
                 >
