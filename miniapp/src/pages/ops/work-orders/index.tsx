@@ -10,7 +10,7 @@ export default function WorkOrdersPage() {
   const identity = useSurfaceIdentity("restaurant.ops");
   const ready = identity.value !== null;
   const [f, setF] = useState({ product: "", qty: "1", ref: "" });
-  const [out, setOut] = useState<any>(null);
+  const [out, setOut] = useState<{ batches?: number; requirements?: unknown } | null>(null);
   const set = (k: keyof typeof f) => (e: { detail: { value: string } }) => setF((v) => ({ ...v, [k]: e.detail.value }));
   async function submit() {
     if (!ready) return;
