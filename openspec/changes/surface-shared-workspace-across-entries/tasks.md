@@ -21,7 +21,7 @@
 ## 4. 三入口复用（同协议，不重复实现）
 
 - [x] 4.1 谦面 fleet 声明工作区（`facet/fleets-db.js` 加 `workspace {root,members}` 列 + create/land/update/read 全链；`fleets-routes.js` POST/PATCH/fleetDetail 透传）；验证：`test-facet-fleets` 11/0（含集成：两成员在真盘认领一成一败 200/409）。运行时落盘属 agent-runner 收敛环，声明层已就绪。
-- [ ] 4.2 萬星托管盘：部署时选平台卷，认领打到平台 `fd-workspace-service`（借萬星借用契约 env + 计量）；验证：托管盘认领正确、计量可读。
+- [~] 4.2 萬星托管盘（**部分**）：**认领打到平台 fd-workspace-service 已由组 2 完成**（runner 读 `WORKSPACE_SERVICE_URL`/`_TOKEN`，env 即"借萬星借用契约"；平台部署的该服务就是"托管盘"）。**计量未做**——需新增"工作区盘"计费维度（存储 GB·月 / 认领次数 / 其他），属**产品决定**（收什么费），且要动萬星 `residency-metering`/计费面；待口径确定后另起实现。
 
 ## 5. 验收
 
