@@ -191,7 +191,7 @@ export function DeckEditor({
 
       <div ref={hostRef} className="space-y-4">
         {slides.map((s, si) => (
-          <div key={`slide-${si + 1}-${(s.elements ?? []).length}`} className="space-y-1">
+          <div key={si} className="space-y-1">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <span>第 {si + 1} 页</span>
               {onChange && slides.length > 1 && (
@@ -213,9 +213,6 @@ export function DeckEditor({
             >
               {(s.elements ?? []).map((el, ei) => {
                 const isSel = selected?.slide === si && selected.index === ei;
-                // key 用「类型+页内序号」：模型元素没有 id，配上类型比裸下标更能
-                // 表达"同位置换了类型就是不同元素"，也满足 lint。
-                const elKey = `${el.type || "unknown"}-${ei}`;
                 const style: React.CSSProperties = {
                   position: "absolute",
                   left: pct(el.x, SLIDE_W),
@@ -235,7 +232,7 @@ export function DeckEditor({
                 if (el.type === "text") {
                   return (
                     <div
-                      key={elKey}
+                      key={ei}
                       style={style}
                       className={`overflow-hidden whitespace-pre-wrap text-[var(--office-fg,var(--foreground))] ${el.bold ? "font-semibold" : ""} ${isSel ? "ring-2 ring-primary" : ""}`}
                       data-testid={`deck-el-${si}-${ei}`}
@@ -266,7 +263,7 @@ export function DeckEditor({
                 if (el.type === "image") {
                   return (
                     <img
-                      key={elKey}
+                      key={ei}
                       src={el.path}
                       alt={`第 ${si + 1} 页图片 ${ei + 1}`}
                       style={{ ...style, objectFit: "contain" }}
@@ -278,7 +275,7 @@ export function DeckEditor({
                 if (el.type === "shape") {
                   return (
                     <div
-                      key={elKey}
+                      key={ei}
                       style={{
                         ...style,
                         background: el.fill ? `#${String(el.fill).replace(/^#/, "")}` : "var(--muted)",
@@ -291,7 +288,7 @@ export function DeckEditor({
                 }
                 return (
                   <div
-                    key={elKey}
+                    key={ei}
                     style={style}
                     className={`flex items-center justify-center border border-dashed border-border text-xs text-muted-foreground ${isSel ? "ring-2 ring-primary" : ""}`}
                     data-testid={`deck-el-${si}-${ei}`}
