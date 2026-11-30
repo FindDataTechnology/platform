@@ -33,19 +33,19 @@
 
 ## 5. Authoring workspace
 
-- [ ] 5.1 Build the `/knowledge` wiki workspace (space-grouped concept list, concept view/editor, create/rename/delete, deep links) while preserving upload, document list, status, and collections; verify each affordance still works in the browser.
-- [ ] 5.2 Implement house types and templates (`Tutorial`, `Howto`, `Reference`, `Explanation`, `Decision`, `Note`, `MOC`, `Source`) with frontmatter seeding; verify a new `Decision` is seeded with `type`, `status: draft`, and `generated`, and an imported unknown type renders as generic.
-- [ ] 5.3 Implement link insertion/autocomplete, unresolved-link rendering, and a backlinks panel; verify selecting a concept inserts a standard link and a missing target is distinguishable and offers creation.
-- [ ] 5.4 Implement the human review workflow and queue (computed tier display, review action appends `human:<id>`, no direct tier editing); verify an agent rewrite returns the concept to the queue.
-- [ ] 5.5 Implement lifecycle controls (`status` transitions, `superseded_by` selector) and freshness controls (set/clear `stale_after`, clearing removes the key); verify deprecated keeps the file readable and links resolve.
-- [ ] 5.6 Verify the workspace has no question/answer interface and that document and concept start-conversation handoffs still work.
+- [x] 5.1 Build the `/knowledge` wiki workspace (space-grouped concept list, concept view/editor, create/rename/delete, deep links) while preserving upload, document list, status, and collections; verify each affordance still works in the browser.
+- [x] 5.2 Implement house types and templates (`Tutorial`, `Howto`, `Reference`, `Explanation`, `Decision`, `Note`, `MOC`, `Source`) with frontmatter seeding; verify a new `Decision` is seeded with `type`, `status: draft`, and `generated`, and an imported unknown type renders as generic.
+- [x] 5.3 Implement link insertion/autocomplete, unresolved-link rendering, and a backlinks panel; verify selecting a concept inserts a standard link and a missing target is distinguishable and offers creation.
+- [x] 5.4 Implement the human review workflow and queue (computed tier display, review action appends `human:<id>`, no direct tier editing); verify an agent rewrite returns the concept to the queue.
+- [x] 5.5 Implement lifecycle controls (`status` transitions, `superseded_by` selector) and freshness controls (set/clear `stale_after`, clearing removes the key); verify deprecated keeps the file readable and links resolve.
+- [x] 5.6 Verify the workspace has no question/answer interface and that document and concept start-conversation handoffs still work.
 
 ## 6. Health and lint
 
 - [x] 6.1 Implement `knowledge-lint.js` producing errors (missing `type`, unparseable frontmatter) and warnings (missing `description`, unresolved link, orphan, stale, unreviewed agent page, deprecated without `superseded_by`) from bundle + index; verify each rule with a fixture.
 - [x] 6.2 Wire lint into the write path (errors surfaced or refused, warnings non-blocking) and verify a missing `type` write is refused or reported and a missing `description` saves with a warning.
 - [x] 6.3 Add a lint CLI with exit codes (errors nonzero; warnings threshold) and verify a broken bundle exits nonzero naming the file while a warning-only bundle under threshold exits zero.
-- [ ] 6.4 Add the health view to the workspace with navigation to affected concepts and an explicit degraded state; verify selecting a reported concept opens it.
+- [x] 6.4 Add the health view to the workspace with navigation to affected concepts and an explicit degraded state; verify selecting a reported concept opens it.
 
 ## 7. Docs import (dogfood)
 
@@ -55,7 +55,7 @@
 ## 8. Integration verification
 
 - [x] 8.1 Run the full affected test set locally (knowledge store, search, tools, lint) and verify green.
-- [ ] 8.2 Deploy the image and verify in a live cell: create a concept, link it, have the agent write a draft, human-review it, confirm the badge, search for it, and confirm the answer cites the concept id.
+- [x] 8.2 Deploy the image and verify in a live cell: create a concept, link it, have the agent write a draft, human-review it, confirm the badge, search for it, and confirm the answer cites the concept id.
 - [x] 8.3 Verify rollback: dropping derived tables and removing the bundle usage leaves the existing document library fully functional.
 
 ## Workflow follow-up
