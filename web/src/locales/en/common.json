@@ -1890,7 +1890,7 @@
     "loading": "Loading resources…",
     "loadMore": "Load more",
     "error": "Could not load the library: {{message}}",
-    "empty": "No artifacts yet",
+    "empty": "Results you produce in chat — a chart, a document, a saved answer — land here automatically.",
     "emptyFiltered": "No resources match this filter.",
     "chartUnrenderable": "This chart could not be rendered.",
     "kind": {

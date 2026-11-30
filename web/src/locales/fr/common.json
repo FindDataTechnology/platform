@@ -1890,7 +1890,7 @@
     "loading": "Chargement des ressources…",
     "loadMore": "Charger plus",
     "error": "Impossible de charger la bibliothèque : {{message}}",
-    "empty": "Aucun livrable pour l'instant",
+    "empty": "Les résultats produits dans le chat — un graphique, un document, une réponse enregistrée — apparaissent ici automatiquement.",
     "emptyFiltered": "Aucune ressource ne correspond à ce filtre.",
     "chartUnrenderable": "Ce graphique n'a pas pu être affiché.",
     "kind": {
