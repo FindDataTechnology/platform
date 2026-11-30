@@ -387,7 +387,7 @@ app.get("/api/auth/me", (req, res, next) => {
       authenticated: true,
       adminGroups: ADMIN_GROUPS,
       isAdmin: groups.some((g) => ADMIN_GROUPS.includes(g)),
-      roles: null,
+      roles: roleStore.assignmentFor(user.email),
       loginUrl: "/auth/login",
       logoutUrl: "/api/auth/logout",
       ssoConfigured: false,
