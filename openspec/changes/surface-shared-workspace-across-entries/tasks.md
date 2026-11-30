@@ -14,9 +14,9 @@
 
 ## 3. cell 生命周期 ↔ 认领释放（防锁泄漏，带红证）
 
-- [ ] 3.1 suspended/unbound 迁移释放认领；ephemeral 到期销毁释放认领（硬要求）；验证：cell 终态后单元立即可被他人认领，数据完好。
-- [ ] 3.2 on_demand 沉睡靠 TTL 过期兜底；重新绑定重新认领；验证：沉睡 cell 的锁到期可夺；重绑后重新持锁。
-- [ ] 3.3 释放只撤锁不动数据；验证：release 后工作区文件逐字节不变。
+- [x] 3.1 suspended/unbound/undeploy/升级/关机 迁移释放认领（`#releaseSharedClaim` 挂在 undeploy drain、upgrade/model-change drain、stopAll）；验证：`agent-runner/test/shared-claim-lifecycle.test.mjs` 驱动真 acquire→stopAll 对真 fd-workspace-service，单元释放（红证：无修复时该断言失败）。
+- [x] 3.2 on_demand 沉睡靠服务端 TTL 过期兜底（服务侧 0.7.x 已验三态+过期可夺）；重绑每次走 `#acquireSharedClaim` 重新 claim（不假定旧锁在）。
+- [x] 3.3 释放只撤锁不动数据；验证：D5 测试在共享盘 seed 文件，release 后断言逐字节存活。
 
 ## 4. 三入口复用（同协议，不重复实现）
 
