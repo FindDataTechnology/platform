@@ -487,8 +487,7 @@
     "backToBottom": "Volver abajo",
     "trialContext": "Desde",
     "trialContextLine": "Contexto de prueba",
-    "trialClearContext": "Borrar",
-    "trialToBuild": "Construir sobre esto"
+    "trialClearContext": "Borrar"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -3175,11 +3174,6 @@
       "fleet_preset_unresolved": "Un puesto apunta a un agente que este paquete no declara: el presetId de un miembro debe coincidir con un agente declarado en este documento, o el puesto se instala en silencio sin persona",
       "handoff_cycle": "Las relaciones padre-hijo forman un ciclo",
       "handoff_unknown_parent": "El padre de un miembro no existe"
-    },
-    "build": {
-      "draftNamed": "Borrador actualizado: {{name}}",
-      "draftUpdated": "Borrador actualizado",
-      "multiTurnHint": "Describe qué cambiar; cada turno lleva el borrador actual."
     }
   },
   "overlay": {
@@ -4229,8 +4223,7 @@
       }
     },
     "searchPlaceholder": "Buscar equipos…",
-    "searchEmpty": "Ningún equipo coincide",
-    "aiDraftPrompt": "Redacta un equipo de agentes: empieza por el objetivo y yo afino miembros y roles."
+    "searchEmpty": "Ningún equipo coincide"
   },
   "facetCurate": {
     "gaps": {
@@ -4323,8 +4316,7 @@
       "meta": "{{status}} · límite {{cap}} · {{at}}",
       "empty": "Aún no hay salas — abre una y trae personas, apoderados y agentes.",
       "aiDraft": "Deja que la IA redacte una sala",
-      "ended": "Finalizadas ({{count}})",
-      "aiDraftPrompt": "Abre una sala Zhiyu: empieza por el tema y yo redacto la agenda y las invitaciones."
+      "ended": "Finalizadas ({{count}})"
     },
     "status": {
       "active": "En curso",
@@ -4444,7 +4436,11 @@
         "all": "Aún no hay nada",
         "noAbnormal": "Sin problemas: todos los informes están limpios"
       },
-      "runAnomalies": "{{n}} anomalías"
+      "runAnomalies": "{{n}} anomalías",
+      "spaceEmpty": {
+        "title": "Este espacio está vacío",
+        "hint": "Di algo para empezar; @ un nombre de agente para llamarlo."
+      }
     },
     "invite": {
       "title": "Invitar a la sala",

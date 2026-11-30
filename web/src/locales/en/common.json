@@ -487,8 +487,7 @@
     "backToBottom": "Back to bottom",
     "trialContext": "From",
     "trialContextLine": "Trial context",
-    "trialClearContext": "Clear",
-    "trialToBuild": "Build on this"
+    "trialClearContext": "Clear"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -3175,11 +3174,6 @@
       "fleet_preset_unresolved": "A post points at an agent this pack does not declare — a member's presetId must match an agent declared in this document, or the post installs silently with no persona",
       "handoff_cycle": "Member parent relations form a cycle",
       "handoff_unknown_parent": "A member's parent names no existing member"
-    },
-    "build": {
-      "draftNamed": "Draft updated: {{name}}",
-      "draftUpdated": "Draft updated",
-      "multiTurnHint": "Describe what to change; each turn carries the current draft."
     }
   },
   "overlay": {
@@ -4229,8 +4223,7 @@
       }
     },
     "searchPlaceholder": "Search teams…",
-    "searchEmpty": "No matching teams",
-    "aiDraftPrompt": "Draft an agent team: start with the goal and I'll refine members and roles."
+    "searchEmpty": "No matching teams"
   },
   "facetCurate": {
     "gaps": {
@@ -4323,8 +4316,7 @@
       "meta": "{{status}} · cap {{cap}} · {{at}}",
       "empty": "No rooms yet — open one and bring people, proxies and agents in.",
       "aiDraft": "Let AI draft a room",
-      "ended": "Ended ({{count}})",
-      "aiDraftPrompt": "Open a Zhiyu room: start with the topic and I'll draft the agenda and invites."
+      "ended": "Ended ({{count}})"
     },
     "status": {
       "active": "Active",
@@ -4444,7 +4436,11 @@
         "all": "Nothing here yet",
         "noAbnormal": "No problems — every report is clean"
       },
-      "runAnomalies": "{{n}} anomalies"
+      "runAnomalies": "{{n}} anomalies",
+      "spaceEmpty": {
+        "title": "This space is empty",
+        "hint": "Say something to start; @ an agent’s name to call it in."
+      }
     },
     "invite": {
       "title": "Invite into room",

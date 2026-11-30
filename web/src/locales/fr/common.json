@@ -487,8 +487,7 @@
     "backToBottom": "Revenir en bas",
     "trialContext": "Depuis",
     "trialContextLine": "Contexte d'essai",
-    "trialClearContext": "Effacer",
-    "trialToBuild": "Continuer à partir de ceci"
+    "trialClearContext": "Effacer"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -3175,11 +3174,6 @@
       "fleet_preset_unresolved": "Un post pointe vers un agent que ce pack ne déclare pas — le presetId d'un membre doit correspondre à un agent déclaré dans ce document, sinon le post s'installe silencieusement sans persona",
       "handoff_cycle": "Les relations parent-enfant forment un cycle",
       "handoff_unknown_parent": "Le parent d'un membre n'existe pas"
-    },
-    "build": {
-      "draftNamed": "Brouillon mis à jour : {{name}}",
-      "draftUpdated": "Brouillon mis à jour",
-      "multiTurnHint": "Décrivez quoi changer ; chaque tour porte le brouillon courant."
     }
   },
   "overlay": {
@@ -4229,8 +4223,7 @@
       }
     },
     "searchPlaceholder": "Rechercher des équipes…",
-    "searchEmpty": "Aucune équipe correspondante",
-    "aiDraftPrompt": "Rédige une équipe d'agents : commence par l'objectif, j'affinerai les membres et les rôles."
+    "searchEmpty": "Aucune équipe correspondante"
   },
   "facetCurate": {
     "gaps": {
@@ -4323,8 +4316,7 @@
       "meta": "{{status}} · plafond {{cap}} · {{at}}",
       "empty": "Aucun salon pour l'instant — ouvrez-en un et réunissez humains, mandataires et agents.",
       "aiDraft": "Laisser l’IA rédiger un salon",
-      "ended": "Terminés ({{count}})",
-      "aiDraftPrompt": "Ouvre une salle Zhiyu : commence par le sujet, je rédige l'ordre du jour et les invitations."
+      "ended": "Terminés ({{count}})"
     },
     "status": {
       "active": "En cours",
@@ -4444,7 +4436,11 @@
         "all": "Rien pour l'instant",
         "noAbnormal": "Aucun problème — tous les rapports sont propres"
       },
-      "runAnomalies": "{{n}} anomalies"
+      "runAnomalies": "{{n}} anomalies",
+      "spaceEmpty": {
+        "title": "Cet espace est vide",
+        "hint": "Dites quelque chose pour commencer ; @ un nom d’agent pour l’interpeller."
+      }
     },
     "invite": {
       "title": "Inviter dans le salon",

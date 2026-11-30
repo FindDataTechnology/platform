@@ -767,7 +767,7 @@ export function ZhiyuRoomPage() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between border-b px-4 py-2.5">
           <div className="min-w-0">
-            <h1 className="truncate text-base font-semibold">{room?.title ?? roomId}</h1>
+            <h1 className="truncate text-base font-semibold">{room?.title || roomId}</h1>
             <p className="text-xs text-muted-foreground">
               {t("zhiyu.room.headerMeta", { cap: room?.effectiveReplyCap ?? "—", status: t(`zhiyu.status.${room?.status ?? "active"}`) })}
             </p>
@@ -902,6 +902,12 @@ export function ZhiyuRoomPage() {
                 ? t("zhiyu.room.empty.noAbnormal")
                 : t(`zhiyu.room.empty.${runView ? "run" : "talk"}`)}
             </p>
+          ) : null}
+          {streamOpen && visibleRows.length === 0 && baseRows.length === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-2 py-16 text-center" data-testid="zhiyu-stream-welcome">
+              <p className="text-sm font-medium text-foreground">{t("zhiyu.room.spaceEmpty.title")}</p>
+              <p className="max-w-sm text-xs leading-5 text-muted-foreground">{t("zhiyu.room.spaceEmpty.hint")}</p>
+            </div>
           ) : null}
           {visibleRows.map((row) => {
             // A fleet report, when the bridge stamped its structured facts onto

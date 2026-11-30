@@ -487,8 +487,7 @@
     "backToBottom": "回到底部",
     "trialContext": "来自",
     "trialContextLine": "试用来源",
-    "trialClearContext": "清除",
-    "trialToBuild": "基于这个继续构建"
+    "trialClearContext": "清除"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -3175,11 +3174,6 @@
       "fleet_preset_unresolved": "岗位指向的智能体不在本包内——成员指向的 presetId 必须命中本文档声明的智能体，否则装机后该岗位会静默缺岗",
       "handoff_cycle": "成员父子关系成环",
       "handoff_unknown_parent": "成员的父级引用了不存在的成员"
-    },
-    "build": {
-      "draftNamed": "草稿已更新：{{name}}",
-      "draftUpdated": "草稿已更新",
-      "multiTurnHint": "继续描述要改的地方；每次都会带着当前草稿。"
     }
   },
   "overlay": {
@@ -4229,8 +4223,7 @@
       }
     },
     "searchPlaceholder": "搜索团队…",
-    "searchEmpty": "没有匹配的团队",
-    "aiDraftPrompt": "帮我起草一个智能体团队：先说目标，我来细化成员与分工。"
+    "searchEmpty": "没有匹配的团队"
   },
   "facetCurate": {
     "gaps": {
@@ -4323,8 +4316,7 @@
       "meta": "{{status}} · 上限 {{cap}} · {{at}}",
       "empty": "还没有空间 — 开一间，把人、分身和智能体拉进来。",
       "aiDraft": "让 AI 起草一个空间",
-      "ended": "已结束（{{count}}）",
-      "aiDraftPrompt": "帮我开一个智语房间：先说主题，我来拟议题与邀请对象。"
+      "ended": "已结束（{{count}}）"
     },
     "status": {
       "active": "进行中",
@@ -4444,7 +4436,11 @@
         "all": "这里还是空的",
         "noAbnormal": "没有异常——每条汇报都是干净的"
       },
-      "runAnomalies": "异常 {{n}}"
+      "runAnomalies": "异常 {{n}}",
+      "spaceEmpty": {
+        "title": "空间还是空的",
+        "hint": "说点什么开始；@ 一个智能体名字可点名发言。"
+      }
     },
     "invite": {
       "title": "邀请进空间",

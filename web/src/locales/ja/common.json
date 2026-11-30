@@ -487,8 +487,7 @@
     "backToBottom": "最下部へ",
     "trialContext": "提供元",
     "trialContextLine": "試用の出所",
-    "trialClearContext": "クリア",
-    "trialToBuild": "これを元に構築"
+    "trialClearContext": "クリア"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -3175,11 +3174,6 @@
       "fleet_preset_unresolved": "ポストが指すエージェントがこのパックに存在しません——メンバーの presetId は本文書で宣言されたエージェントに一致する必要があります。一致しない場合、インストール後にそのポストは人設なしで静かに立ちます",
       "handoff_cycle": "メンバーの親子関係が循環しています",
       "handoff_unknown_parent": "メンバーの親が存在しません"
-    },
-    "build": {
-      "draftNamed": "下書きを更新：{{name}}",
-      "draftUpdated": "下書きを更新しました",
-      "multiTurnHint": "変更したい点を続けてください。毎回現在の下書きを引き継ぎます。"
     }
   },
   "overlay": {
@@ -4229,8 +4223,7 @@
       }
     },
     "searchPlaceholder": "チームを検索…",
-    "searchEmpty": "一致するチームがありません",
-    "aiDraftPrompt": "エージェントチームを起草します：まず目標を。メンバーと役割は私が詰めます。"
+    "searchEmpty": "一致するチームがありません"
   },
   "facetCurate": {
     "gaps": {
@@ -4323,8 +4316,7 @@
       "meta": "{{status}} · 上限 {{cap}} · {{at}}",
       "empty": "まだルームがありません——作って、人・代理人・エージェントを呼びましょう。",
       "aiDraft": "AI にルームを起草させる",
-      "ended": "終了済み（{{count}}）",
-      "aiDraftPrompt": "智語ルームを開きます：まずテーマを。議題と招待相手は私がまとめます。"
+      "ended": "終了済み（{{count}}）"
     },
     "status": {
       "active": "進行中",
@@ -4444,7 +4436,11 @@
         "all": "まだ何もありません",
         "noAbnormal": "異常なし——すべて正常です"
       },
-      "runAnomalies": "異常 {{n}}"
+      "runAnomalies": "異常 {{n}}",
+      "spaceEmpty": {
+        "title": "まだ何もありません",
+        "hint": "発言して始めましょう。@で智能体を指名できます。"
+      }
     },
     "invite": {
       "title": "ルームへ招待",
