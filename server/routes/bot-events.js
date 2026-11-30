@@ -135,8 +135,28 @@ export function registerBotEventRoutes(ctx) {
     }
 
     const assignee = envelope.assignee ?? null;
-    if (assignee?.type === "User") {
-      console.log(`[bot-events] bot "${bot.name}" skipped: conversation assigned to a human (${assignee.id})`);
+    const humanOwned = assignee?.type === "User";
+    const platform = String(envelope.platform ?? bot.type ?? "unknown");
+    const threadKey = String(envelope.chatKey ?? "");
+    let ownership = { ownerKind: humanOwned ? "human" : "ai", ownerRef: null };
+    try {
+      const threads = await import("../../lib/conversation-thread.js");
+      threads.upsertThread(db, {
+        surface: platform,
+        threadKey,
+        ownerKind: humanOwned ? "human" : "ai",
+        ownerRef: humanOwned ? String(assignee?.id ?? "") || null : null,
+        window: { platform, chatType: envelope.chatType ?? null },
+      });
+      ownership = threads.ownershipOf(db, platform, threadKey);
+    } catch (e) {
+      // A thread-write failure must not make the bot drop the message; the
+      // Chatwoot assignee guard below still protects the human.
+      console.warn(`[bot-events] thread upsert failed for bot "${bot.name}": ${e?.message || e}`);
+      if (humanOwned) ownership = { ownerKind: "human", ownerRef: String(assignee?.id ?? "") || null };
+    }
+    if (ownership.ownerKind === "human") {
+      console.log(`[bot-events] bot "${bot.name}" skipped: conversation owned by a human (${ownership.ownerRef ?? assignee?.id ?? "?"})`);
       return res.status(200).json({ ok: true, note: "handed-off" });
     }
 
