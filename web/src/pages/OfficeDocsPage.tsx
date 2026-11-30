@@ -214,6 +214,7 @@ export function OfficeDocsPage() {
                   <div className="text-sm font-medium">AI 提议的改动</div>
                   <ul className="mt-1 list-disc pl-5 text-xs text-muted-foreground">
                     {proposal.summary.map((s, i) => (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: 提议摘要允许重复句子，索引是唯一稳定身份
                       <li key={`${i}-${s}`}>{s}</li>
                     ))}
                   </ul>
