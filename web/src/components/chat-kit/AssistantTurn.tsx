@@ -241,7 +241,17 @@ function AssistantTurnBase({
           )}
         </div>
       </div>
-      <div className="flex flex-col gap-2 border-l border-border pl-4">
+      <div
+        className={cn(
+          "flex flex-col gap-2",
+          // The left rail is the dress for tool/thinking/skill activity. A plain
+          // text answer has no machinery to hang, so it sits flush — a lone line
+          // inside a 1px rail read like a stray quotation.
+          turn.blocks.some((b) => b.kind === "tool" || b.kind === "thinking" || b.kind === "skill")
+            ? "border-l border-border/70 pl-4"
+            : "",
+        )}
+      >
         {turn.blocks.map((b, i) => {
           if (grouped.has(i)) return null;
           const group = groupByStart.get(i);
