@@ -9,6 +9,7 @@
 
 import { Router } from "express";
 import { readdir, stat } from "node:fs/promises";
+import { timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import { fetchLexUsageFor, fetchWireUsageFor } from "../../lib/board-adapters.js";
 // Authorization policy is configuration, not constants (add-personal-staff-fleet
@@ -2369,6 +2370,59 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   };
 
   router.get("/:id/console", (req, res) => serveConsole(req, res, getFleetDatabase().getFleet(req.params.id)));
+
+  // Read-only run-fact readout for the supply domain (facet-fleet-run-readout).
+  // A service channel (x-facet-token, timing-safe — same credential and shape as
+  // /api/trial-exec): the facet asks "for this owner's fleet landed from pack X,
+  // what does its console say", and gets the SAME ConsoleViewModel its own
+  // /console returns. STRICTLY read-only: resolves by (owner, packId), builds a
+  // console view, never writes/dispatches. No surface=share path, no mutation.
+  router.get("/run-readout", (req, res) => {
+    const expected = String(process.env.FACET_INTERNAL_TOKEN || "");
+    const got = String(req.headers["x-facet-token"] || "");
+    if (!expected || !got || got.length !== expected.length || !timingSafeEqual(Buffer.from(got), Buffer.from(expected))) {
+      return res.status(401).json({ error: "run-readout is a service channel (x-facet-token required)", code: "run_readout_unauthorized" });
+    }
+    const packId = typeof req.query?.packId === "string" ? req.query.packId.trim() : "";
+    const ownerEmail = typeof req.query?.owner === "string" ? req.query.owner.trim() : "";
+    if (!packId || !ownerEmail) return res.status(400).json({ error: "packId and owner are required", code: "run_readout_params" });
+    try {
+      const db = getFleetDatabase();
+      const fleet = db.findFleetByTemplate(packId, ownerEmail);
+      if (!fleet) return res.status(404).json({ error: "no fleet for this owner+pack", code: "run_readout_no_fleet" });
+      const templatePackId = fleet.sourceTemplate?.packId ?? null;
+      const installed = templatePackId ? dbModule.getInstalledPack(templatePackId) : null;
+      const section = installed?.manifest?.console ?? null;
+      const installedManifest = installed?.manifest ?? null;
+      if (!section && !installedManifest) {
+        return res.json({
+          v: 1,
+          fleet: { id: fleet.id, name: fleet.name, state: fleet.state, published: Boolean(fleet.consoleSlug) },
+          surface: "platform",
+          headline: null,
+          blocks: [],
+          sampledAt: Date.now(),
+        });
+      }
+      const view = buildConsoleViewModel({
+        section,
+        surface: "platform",
+        db,
+        fleet,
+        tasks: taskIndexFor(fleet.id),
+        model: modelCtx(),
+        memberView,
+        installedManifest,
+      });
+      view.fleet.published = Boolean(fleet.consoleSlug);
+      view.fleet.slug = fleet.consoleSlug ?? null;
+      res.json(view);
+    } catch (err) {
+      console.error("[fleets] run-readout error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
   // Publish / unpublish (owner or admin). Publishing requires the fleet to
   // actually carry a console declaration — a slug for a team with no declared
   // blocks would be a link to an empty page.

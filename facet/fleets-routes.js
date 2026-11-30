@@ -158,6 +158,42 @@ function buildFleetConsoleView({ db, fleet, surface }) {
   };
 }
 
+// Overlay the run domain's runtime blocks onto the locally-built org view
+// (facet-fleet-run-readout). The facet keeps its own organization blocks (team,
+// orchestration); the RUN blocks (decisions, kpi, spend, stream) come from the
+// run domain's console for the SAME (owner, pack) fleet. Honest failure: if the
+// run domain is unreachable/unconfigured or has no such fleet, the run blocks
+// carry an explicit absentReason — never a 0, never "running". Read-only.
+const RUN_BLOCK_IDS = new Set(["decisions", "kpi", "spend", "stream"]);
+const RUN_ABSENT_REASON = {
+  unconfigured: "run_domain_unconfigured",
+  no_fleet: "no_run_domain_fleet",
+  unreachable: "run_domain_unreachable",
+};
+export async function overlayRunBlocks({ view, fleet, runClient }) {  // Share surface stays organization-only (a visitor sees no run facts).
+  if (!runClient || view.surface === "share") return view;
+  const res = await runClient.read({ ownerEmail: fleet.ownerEmail, packId: fleet.sourcePackId });
+  if (res?.ok && res.view?.blocks) {
+    const runById = new Map(res.view.blocks.map((b) => [b.block, b]));
+    view.blocks = view.blocks.map((b) =>
+      RUN_BLOCK_IDS.has(b.block) && runById.has(b.block) ? runById.get(b.block) : b,
+    );
+    // A run block the local view lacks (e.g. stream) still rides through.
+    for (const b of res.view.blocks) {
+      if (RUN_BLOCK_IDS.has(b.block) && !view.blocks.some((x) => x.block === b.block)) view.blocks.push(b);
+    }
+    view.runDomain = { linked: true };
+    return view;
+  }
+  // Honest absence: mark every local run block absent with the reason class.
+  const reason = RUN_ABSENT_REASON[res?.reason] ?? "run_domain_unreachable";
+  view.blocks = view.blocks.map((b) =>
+    RUN_BLOCK_IDS.has(b.block) ? { block: b.block, state: "absent", absentReason: reason } : b,
+  );
+  view.runDomain = { linked: false, reason };
+  return view;
+}
+
 // Resolve the source blueprint id of a fleet's pack (facet-fleet-source-tracking
 // D4 back-link): read the pack's latest manifest `_casting.blueprintId`. Returns
 // null when there is no pack, no registry, or the pack was not cast from a
@@ -215,7 +251,7 @@ function fleetDetail({ db, fleet, registry = null }) {
  * @param {object} [opts.fleetDb] test seam
  * @param {string[]} [opts.adminGroups]
  */
-export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null, adminGroups = [], registry = null }) {
+export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null, adminGroups = [], registry = null, runClient = null }) {
   const db = fleetDb ?? createFleetDatabase({ file: path.join(dataRoot, "fleets.db") });
   const router = Router();
 
@@ -262,14 +298,15 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     res.json(buildFleetConsoleView({ db, fleet, surface: "share" }));
   });
 
-  router.get("/:id/console", (req, res) => {
+  router.get("/:id/console", async (req, res) => {
     const user = resolveUser(req);
     if (!user) return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
     const fleet = db.getFleet(req.params.id);
     if (!canSee(user, fleet)) return res.status(404).json({ error: "Fleet not found" });
     if (req.query?.surface === "share" && !fleet.consoleSlug) return res.status(404).json({ error: "Not published" });
     const surface = req.query?.surface === "share" ? "share" : "platform";
-    res.json(buildFleetConsoleView({ db, fleet, surface }));
+    const view = buildFleetConsoleView({ db, fleet, surface });
+    res.json(await overlayRunBlocks({ view, fleet, runClient }));
   });
 
   // Reverse lookup for the source document (facet-fleet-iteration-depth D5):

@@ -40,6 +40,7 @@ import { createFacetPairing, registerPairingRoutes, withAppBearer } from "./pair
 import { registerSameNamePublishGate } from "./publish-gate.js";
 import { registerStudioRoutes } from "./studio.js";
 import { registerFleetRoutes } from "./fleets-routes.js";
+import { createRunDomainClient } from "./run-domain-client.js";
 import { machineSurfaceGuard } from "./machine-paths.js";
 import { startExportSchedule, plazaExportState } from "./plaza-export-schedule.js";
 import { getAgentEntries as getBridgeAgentEntries } from "../registry-bridge.js";
@@ -182,7 +183,7 @@ registerStudioRoutes(app, { resolveUser, registry, dataRoot: DATA_ROOT });
 // fleets.db — no platform proxy. Organization only: nothing here dispatches a
 // turn or starts an executor. Mounted BEFORE registerPackRoutes so the more
 // specific `/api/fleets/*` paths match first.
-registerFleetRoutes(app, { resolveUser, dataRoot: DATA_ROOT, adminGroups, registry });
+registerFleetRoutes(app, { resolveUser, dataRoot: DATA_ROOT, adminGroups, registry, runClient: createRunDomainClient() });
 // In-service plaza export (unify-supply-spine-lineage D2): one run shortly
 // after boot, a bounded periodic run, and a debounced publish trigger. The
 // exporter is the same scripts/plaza-export.mjs the retired cron used; this
