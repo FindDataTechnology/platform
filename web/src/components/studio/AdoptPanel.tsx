@@ -55,7 +55,7 @@ export function AdoptPanel({
                 onClick={() => toggle(f.key)}
                 aria-pressed={picked.has(f.key)}
                 className={cn(
-                  "rounded-full border px-2 py-0.5 text-[11px]",
+                  "rounded-full border px-2 py-1 text-xs",
                   picked.has(f.key) ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-muted",
                 )}
               >
@@ -63,7 +63,7 @@ export function AdoptPanel({
               </button>
             ) : (
               <Tooltip content={t(f.disabledReasonKey ?? "")}>
-                <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">{t("studio.workspace.draft.inert")}</span>
+                <span className="rounded-full border border-border px-2 py-1 text-xs text-muted-foreground">{t("studio.workspace.draft.inert")}</span>
               </Tooltip>
             )}
           </div>
