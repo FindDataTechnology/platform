@@ -324,6 +324,12 @@ jobs:
       - name: Committed tree completeness
         run: node scripts/check-committed-tree.mjs
 
+      # Facet 角色靠逐文件 COPY：index.js 新 import 一个未上清单的模块，平台角色
+      # 照常起、只有 facet 角色 CrashLoop（2026-12-01 sha-e96eb10 实撞：
+      # run-domain-client.js 漏进 COPY 行 → /app/facet/index.js ERR_MODULE_NOT_FOUND）。
+      - name: Facet image modules shipped
+        run: node scripts/check-facet-image-modules.mjs
+
       # facets 的可选数组字段（lines/domains）读成必填 = 一个残缺响应白屏整个目录
       # （2026-11-25：unlinedCount 的 effect 直接 facets.lines.reduce，三条 e2e 因
       # mock 缺该字段整页崩）。规则窄、无依赖、读仓即判。
