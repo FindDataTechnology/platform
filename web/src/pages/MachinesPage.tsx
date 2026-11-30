@@ -16,6 +16,9 @@
 // pool as Settings), DELETE /api/machines/:id (unbind).
 
 import { PageShell } from "@/components/ui/page-shell";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/states-kit";
+import { Laptop } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { QrCode } from "@/components/settings/QrCode";
@@ -314,7 +317,7 @@ function PairingDialog({ onClose, t }: { onClose: () => void; t: (k: string, o?:
   const secondsLeft = expiresAt ? Math.max(0, Math.ceil((expiresAt - tick) / 1000)) : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose} data-testid="machine-pair-overlay">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim backdrop-blur-sm" onClick={onClose} data-testid="machine-pair-overlay">
       <div className="w-full max-w-md space-y-4 rounded-lg border border-border bg-background p-6" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-base font-semibold">{t("machines.pair.title")}</h2>
         {mintState === "signed-out" ? (
@@ -517,33 +520,24 @@ export function MachinesPage() {
       actions={
         <div className="flex items-center gap-2">
           {isAdminView && <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">{t("machines.adminView")}</span>}
-          <button
-            type="button"
-            className="rounded bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-            onClick={() => setPairing(true)}
-            data-testid="machine-add"
-          >
+          <Button onClick={() => setPairing(true)} data-testid="machine-add">
             {t("machines.pair.add")}
-          </button>
+          </Button>
         </div>
       }
     >
 
       {rosterCode ? (
-        <div className="rounded border border-border p-6 text-sm text-muted-foreground" data-testid="machines-error">
+        <div className="rounded-lg border border-border bg-muted/40 p-4 text-sm text-muted-foreground" data-testid="machines-error">
           {t("machines.rosterError")}
         </div>
       ) : !machines || machines.length === 0 ? (
-        <div className="rounded border border-border p-6 text-sm text-muted-foreground" data-testid="machines-empty">
-          <p>{t("machines.empty")}</p>
-          <button
-            type="button"
-            className="mt-3 rounded bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-            onClick={() => setPairing(true)}
-            data-testid="machines-empty-pair"
-          >
-            {t("machines.pair.emptyCta")}
-          </button>
+        <div data-testid="machines-empty">
+          <EmptyState
+            icon={<Laptop className="h-6 w-6" aria-hidden="true" />}
+            title={t("machines.empty")}
+            action={<Button onClick={() => setPairing(true)} data-testid="machines-empty-pair">{t("machines.pair.emptyCta")}</Button>}
+          />
         </div>
       ) : (
         <ul className="space-y-2" data-testid="machines-list">
