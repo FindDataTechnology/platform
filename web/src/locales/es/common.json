@@ -487,7 +487,8 @@
     "backToBottom": "Volver abajo",
     "trialContext": "Desde",
     "trialContextLine": "Contexto de prueba",
-    "trialClearContext": "Borrar"
+    "trialClearContext": "Borrar",
+    "trialToBuild": "Construir sobre esto"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -3174,6 +3175,11 @@
       "fleet_preset_unresolved": "Un puesto apunta a un agente que este paquete no declara: el presetId de un miembro debe coincidir con un agente declarado en este documento, o el puesto se instala en silencio sin persona",
       "handoff_cycle": "Las relaciones padre-hijo forman un ciclo",
       "handoff_unknown_parent": "El padre de un miembro no existe"
+    },
+    "build": {
+      "draftNamed": "Borrador actualizado: {{name}}",
+      "draftUpdated": "Borrador actualizado",
+      "multiTurnHint": "Describe qué cambiar; cada turno lleva el borrador actual."
     }
   },
   "overlay": {
@@ -4223,7 +4229,8 @@
       }
     },
     "searchPlaceholder": "Buscar equipos…",
-    "searchEmpty": "Ningún equipo coincide"
+    "searchEmpty": "Ningún equipo coincide",
+    "aiDraftPrompt": "Redacta un equipo de agentes: empieza por el objetivo y yo afino miembros y roles."
   },
   "facetCurate": {
     "gaps": {

@@ -487,7 +487,8 @@
     "backToBottom": "Back to bottom",
     "trialContext": "From",
     "trialContextLine": "Trial context",
-    "trialClearContext": "Clear"
+    "trialClearContext": "Clear",
+    "trialToBuild": "Build on this"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -3174,6 +3175,11 @@
       "fleet_preset_unresolved": "A post points at an agent this pack does not declare — a member's presetId must match an agent declared in this document, or the post installs silently with no persona",
       "handoff_cycle": "Member parent relations form a cycle",
       "handoff_unknown_parent": "A member's parent names no existing member"
+    },
+    "build": {
+      "draftNamed": "Draft updated: {{name}}",
+      "draftUpdated": "Draft updated",
+      "multiTurnHint": "Describe what to change; each turn carries the current draft."
     }
   },
   "overlay": {
@@ -4223,7 +4229,8 @@
       }
     },
     "searchPlaceholder": "Search teams…",
-    "searchEmpty": "No matching teams"
+    "searchEmpty": "No matching teams",
+    "aiDraftPrompt": "Draft an agent team: start with the goal and I'll refine members and roles."
   },
   "facetCurate": {
     "gaps": {

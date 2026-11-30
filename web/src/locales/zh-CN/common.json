@@ -487,7 +487,8 @@
     "backToBottom": "回到底部",
     "trialContext": "来自",
     "trialContextLine": "试用来源",
-    "trialClearContext": "清除"
+    "trialClearContext": "清除",
+    "trialToBuild": "基于这个继续构建"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -3174,6 +3175,11 @@
       "fleet_preset_unresolved": "岗位指向的智能体不在本包内——成员指向的 presetId 必须命中本文档声明的智能体，否则装机后该岗位会静默缺岗",
       "handoff_cycle": "成员父子关系成环",
       "handoff_unknown_parent": "成员的父级引用了不存在的成员"
+    },
+    "build": {
+      "draftNamed": "草稿已更新：{{name}}",
+      "draftUpdated": "草稿已更新",
+      "multiTurnHint": "继续描述要改的地方；每次都会带着当前草稿。"
     }
   },
   "overlay": {
@@ -4223,7 +4229,8 @@
       }
     },
     "searchPlaceholder": "搜索团队…",
-    "searchEmpty": "没有匹配的团队"
+    "searchEmpty": "没有匹配的团队",
+    "aiDraftPrompt": "帮我起草一个智能体团队：先说目标，我来细化成员与分工。"
   },
   "facetCurate": {
     "gaps": {

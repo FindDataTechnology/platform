@@ -487,7 +487,8 @@
     "backToBottom": "Revenir en bas",
     "trialContext": "Depuis",
     "trialContextLine": "Contexte d'essai",
-    "trialClearContext": "Effacer"
+    "trialClearContext": "Effacer",
+    "trialToBuild": "Continuer à partir de ceci"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -3174,6 +3175,11 @@
       "fleet_preset_unresolved": "Un post pointe vers un agent que ce pack ne déclare pas — le presetId d'un membre doit correspondre à un agent déclaré dans ce document, sinon le post s'installe silencieusement sans persona",
       "handoff_cycle": "Les relations parent-enfant forment un cycle",
       "handoff_unknown_parent": "Le parent d'un membre n'existe pas"
+    },
+    "build": {
+      "draftNamed": "Brouillon mis à jour : {{name}}",
+      "draftUpdated": "Brouillon mis à jour",
+      "multiTurnHint": "Décrivez quoi changer ; chaque tour porte le brouillon courant."
     }
   },
   "overlay": {
@@ -4223,7 +4229,8 @@
       }
     },
     "searchPlaceholder": "Rechercher des équipes…",
-    "searchEmpty": "Aucune équipe correspondante"
+    "searchEmpty": "Aucune équipe correspondante",
+    "aiDraftPrompt": "Rédige une équipe d'agents : commence par l'objectif, j'affinerai les membres et les rôles."
   },
   "facetCurate": {
     "gaps": {
