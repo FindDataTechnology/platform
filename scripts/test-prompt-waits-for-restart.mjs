@@ -12,7 +12,6 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import http from "node:http";
 import { EventEmitter } from "node:events";
 import { attachTurnStateModule } from "../server/context.js";
 import { attachWebSocket } from "../server/ws.js";
