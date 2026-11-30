@@ -484,7 +484,10 @@
       "composeLocked": "このセッションは既に開始済みのためモードは固定です。新しいチャットで切り替えられます。"
     },
     "loadingEarlier": "読み込み中…",
-    "backToBottom": "最下部へ"
+    "backToBottom": "最下部へ",
+    "trialContext": "提供元",
+    "trialContextLine": "試用の出所",
+    "trialClearContext": "クリア"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -2547,6 +2550,7 @@
       "files": "補助ファイル {{count}} 件",
       "filesWithScripts": "補助ファイル {{count}} 件（スクリプト：{{scripts}}）",
       "nextHintCluster": "インストール完了。グループ全体でチャットへ——リード役が自動選択済みです。",
+      "trialContext": "パック {{id}} から",
       "openChatCluster": "チャットを開いてグループを読み込む",
       "bot": "ボット",
       "connector": {
@@ -3049,7 +3053,7 @@
           "fleet": "チーム構造（fleet）"
         },
         "skillsNote": "AI 起草のスキルはまだ直接採用できません — 文書のスキル欄で編集してください。",
-        "history": "以前の起草"
+        "history": "以前の草稿"
       },
       "library": {
         "search": "ドキュメント検索",
@@ -4347,10 +4351,7 @@
     "room": {
       "menu": "ルームメニュー",
       "deck": "コントロール",
-      "view": {
-        "talk": "会話",
-        "run": "実行"
-      },
+      "view": { "talk": "会話", "run": "実行" },
       "back": "Zhiyu へ戻る",
       "headerMeta": "応答上限 {{cap}} · {{status}}",
       "roster": "在席（{{count}}）",

@@ -252,7 +252,7 @@ export function AgentMarketPage() {
               </h2>
               <PackDraftsView
                 onPublished={() => tabs.includes("agents") && selectTab("agents")}
-                onOpenChat={() => navigate("/chat")}
+                onOpenChat={(target) => navigate(target ?? "/chat")}
               />
             </section>
           </div>

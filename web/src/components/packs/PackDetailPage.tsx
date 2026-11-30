@@ -14,6 +14,7 @@
 // 出处/结果/引导/示例、动作栏与脚本确认门）全部迁到这里——删弹窗不是删能力。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { buildTrialHandoff } from "@/lib/trialHandoff";
 
 import * as api from "@/lib/packs-api";
 import { sectionsFor } from "./pack-sections";
@@ -1013,12 +1014,15 @@ function NextStepsFooter({
     (a) => a.status === "installed" || a.status === "reused" || a.status === "replaced",
   );
   const clusterMode = installed.length >= 2;
-  const target =
-    installed.length === 0
-      ? "/chat"
-      : clusterMode
-        ? `/chat?preset=${encodeURIComponent(installed[0]!.id)}&cluster=${encodeURIComponent(packId)}`
-        : `/chat?preset=${encodeURIComponent(installed[0]!.id)}`;
+  // One handoff model (conversational-build-and-trial 3.3): the next step is a
+  // trial conversation that knows which pack it was opened for.
+  const handoff = installed.length
+    ? buildTrialHandoff(
+        clusterMode ? { kind: "team", id: packId } : { kind: "pack", id: installed[0]!.id },
+        t("packs.report.trialContext", { defaultValue: "功能包 {{id}}", id: packId }),
+      )
+    : null;
+  const target = handoff?.ok ? handoff.path : "/chat";
   return (
     <div
       className="mt-3 flex items-center justify-between gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2"

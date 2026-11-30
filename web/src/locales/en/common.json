@@ -484,7 +484,10 @@
       "composeLocked": "This session already started, so its mode is fixed; start a new chat to switch."
     },
     "loadingEarlier": "Loading…",
-    "backToBottom": "Back to bottom"
+    "backToBottom": "Back to bottom",
+    "trialContext": "From",
+    "trialContextLine": "Trial context",
+    "trialClearContext": "Clear"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -2547,6 +2550,7 @@
       "files": "{{count}} auxiliary files",
       "filesWithScripts": "{{count}} auxiliary files (scripts: {{scripts}})",
       "nextHintCluster": "Installed. Jump into the chat with the whole group — the lead role is already selected for you.",
+      "trialContext": "From pack {{id}}",
       "openChatCluster": "Open chat & load group",
       "bot": "Bot",
       "connector": {
@@ -4347,10 +4351,7 @@
     "room": {
       "menu": "Room menu",
       "deck": "Control deck",
-      "view": {
-        "talk": "Talk",
-        "run": "Run"
-      },
+      "view": { "talk": "Talk", "run": "Run" },
       "back": "Back to Zhiyu",
       "headerMeta": "Reply cap {{cap}} · {{status}}",
       "roster": "Present ({{count}})",

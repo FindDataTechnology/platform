@@ -61,6 +61,9 @@ export function ChatPage({ send, onToggleNav }: Props) {
   const domainParam = domainEntry.domain;
   const promptParam = domainEntry.prompt;
   const autoSend = domainEntry.autosend;
+  // Trial handoff context (conversational-build-and-trial 3.5): the host page
+  // declares it in the URL; it rides every prompt until the user clears it.
+  const [entryCtx, setEntryCtx] = useState<string | null>(domainEntry.context);
   const presetAgent = deeplink.preset || null;
   // Opt-in specialist offered by the dock (embed): not switched until clicked.
   const [manualAgent, setManualAgent] = useState<string | null>(null);
@@ -145,7 +148,9 @@ export function ChatPage({ send, onToggleNav }: Props) {
         viewSummary: hostCtx?.viewSummary,
         selection,
       }
-    : null;
+    : entryCtx
+      ? { line: t("chat.trialContextLine", { defaultValue: "试用来源" }), page: entryCtx }
+      : null;
   const hostContextRef = useRef(promptHostContext);
   hostContextRef.current = promptHostContext;
   // Every prompt leaving this page carries the current host context (B1). One
@@ -525,6 +530,30 @@ export function ChatPage({ send, onToggleNav }: Props) {
               {t("copilot.clearContext", { defaultValue: "清除" })}
             </button>
           )}
+        </div>
+      )}
+      {/* Trial context bar (conversational-build-and-trial 3.5): what the host
+          page told us, visible and clearable; clearing stops the prefix on the
+          very next prompt (the ref above reads this state). */}
+      {!embedMode && entryCtx && (
+        <div
+          data-testid="trial-context-bar"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-muted px-3 py-1.5 text-xs text-muted-foreground"
+        >
+          <span>{t("chat.trialContext", { defaultValue: "来自" })}: {entryCtx}</span>
+          <button
+            type="button"
+            data-testid="trial-clear-context"
+            onClick={() => {
+              setEntryCtx(null);
+              const url = new URL(window.location.href);
+              url.searchParams.delete("ctx");
+              window.history.replaceState({}, "", url.toString());
+            }}
+            className="ml-auto rounded px-2 py-0.5 hover:bg-background hover:text-foreground"
+          >
+            {t("chat.trialClearContext", { defaultValue: "清除" })}
+          </button>
         </div>
       )}
       {/* A dropped socket used to be legible only in the sidebar's 6px status

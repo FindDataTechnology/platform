@@ -484,7 +484,10 @@
       "composeLocked": "Esta sesión ya comenzó y su modo está fijado; abre un chat nuevo para cambiar."
     },
     "loadingEarlier": "Cargando…",
-    "backToBottom": "Volver abajo"
+    "backToBottom": "Volver abajo",
+    "trialContext": "Desde",
+    "trialContextLine": "Contexto de prueba",
+    "trialClearContext": "Borrar"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -2547,6 +2550,7 @@
       "files": "{{count}} archivos auxiliares",
       "filesWithScripts": "{{count}} archivos auxiliares (scripts: {{scripts}})",
       "nextHintCluster": "Instalado. Ve al chat con todo el grupo: el rol principal ya está seleccionado.",
+      "trialContext": "Del paquete {{id}}",
       "openChatCluster": "Abrir chat y cargar grupo",
       "bot": "Bot",
       "connector": {
@@ -4347,10 +4351,7 @@
     "room": {
       "menu": "Menú de la sala",
       "deck": "Panel de control",
-      "view": {
-        "talk": "Conversación",
-        "run": "Ejecución"
-      },
+      "view": { "talk": "Conversación", "run": "Ejecución" },
       "back": "Volver a Zhiyu",
       "headerMeta": "Límite {{cap}} · {{status}}",
       "roster": "Presentes ({{count}})",

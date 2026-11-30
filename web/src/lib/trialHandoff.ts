@@ -37,3 +37,43 @@ export function trialHandoffHref(runOrigin: string, packId: string): string {
   const qs = new URLSearchParams({ deployCastPack: packId, trial: "1" });
   return `${base}/packs?${qs.toString()}`;
 }
+
+// ── The unified trial handoff (conversational-build-and-trial D3) ──────────
+//
+// Every "try it" entry reduces to `Try(target, context, firstPrompt)`. The
+// destination is ALWAYS the one chat page — `preset`/`domain`/`cluster` select
+// the runtime surface, `prompt` prefills, `autosend=1` is the only way a first
+// turn sends itself. An unknown target is refused by name, never silently
+// dropped onto a bare /chat (that is how entries used to lose their context).
+
+export type TryTarget =
+  | { kind: "agent" | "preset" | "pack" | "deployment"; id: string }
+  | { kind: "domain"; id: string }
+  | { kind: "team"; id: string };
+
+export type TryHandoff =
+  | { ok: true; path: string }
+  | { ok: false; reason: "unknown-target" | "missing-id" };
+
+const PRESET_KINDS = new Set(["agent", "preset", "pack", "deployment"]);
+
+export function buildTrialHandoff(
+  target: TryTarget,
+  context?: string | null,
+  firstPrompt?: string | null,
+  opts: { autosend?: boolean } = {},
+): TryHandoff {
+  if (!target || typeof target !== "object") return { ok: false, reason: "unknown-target" };
+  const kind = target.kind as string;
+  const id = typeof target.id === "string" ? target.id.trim() : "";
+  const param = PRESET_KINDS.has(kind) ? "preset" : kind === "domain" ? "domain" : kind === "team" ? "cluster" : null;
+  if (!param) return { ok: false, reason: "unknown-target" };
+  if (!id) return { ok: false, reason: "missing-id" };
+  const qs = new URLSearchParams({ [param]: id });
+  const ctx = String(context ?? "").trim();
+  if (ctx) qs.set("ctx", ctx);
+  const prompt = String(firstPrompt ?? "").trim();
+  if (prompt) qs.set("prompt", prompt);
+  if (opts.autosend === true) qs.set("autosend", "1");
+  return { ok: true, path: `/chat?${qs.toString()}` };
+}

@@ -484,7 +484,10 @@
       "composeLocked": "Cette session a déjà commencé, son mode est fixé ; ouvrez un nouveau chat pour changer."
     },
     "loadingEarlier": "Chargement…",
-    "backToBottom": "Revenir en bas"
+    "backToBottom": "Revenir en bas",
+    "trialContext": "Depuis",
+    "trialContextLine": "Contexte d'essai",
+    "trialClearContext": "Effacer"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -2547,6 +2550,7 @@
       "files": "{{count}} fichiers auxiliaires",
       "filesWithScripts": "{{count}} fichiers auxiliaires (scripts : {{scripts}})",
       "nextHintCluster": "Installé. Passez au chat avec tout le groupe — le rôle principal est déjà sélectionné.",
+      "trialContext": "Depuis le pack {{id}}",
       "openChatCluster": "Ouvrir le chat et charger le groupe",
       "bot": "Bot",
       "connector": {
@@ -4347,10 +4351,7 @@
     "room": {
       "menu": "Menu du salon",
       "deck": "Pupitre",
-      "view": {
-        "talk": "Discussion",
-        "run": "Exécution"
-      },
+      "view": { "talk": "Discussion", "run": "Exécution" },
       "back": "Retour à Zhiyu",
       "headerMeta": "Plafond {{cap}} · {{status}}",
       "roster": "Présents ({{count}})",

@@ -45,3 +45,68 @@ test("the handoff makes no quality claim", () => {
     assert.equal(href.includes(word), false, `${word} must not appear in a trial link`);
   }
 });
+
+// ── The unified handoff (conversational-build-and-trial 3.1/3.2) ───────────
+//
+// Every "try it" entry reduces to Try(target, context, firstPrompt) and lands
+// on the ONE chat page: each target kind maps onto that page's existing
+// deep-link params; an unknown target or empty id is REFUSED by name (never
+// silently dropped onto a bare /chat); the first turn is prefilled, never
+// auto-sent unless the handoff says so.
+
+import { buildTrialHandoff } from "../web/src/lib/trialHandoff.ts";
+import { parseDomainEntry } from "../web/src/lib/domainEntry.ts";
+
+const params = (path) => new URLSearchParams(path.split("?")[1] || "");
+
+test("a domain handoff carries domain, context and the prompt", () => {
+  const h = buildTrialHandoff({ kind: "domain", id: "legal" }, "法律领域页", "帮我起草一份起诉状");
+  assert.equal(h.ok, true);
+  if (!h.ok) return;
+  const q = params(h.path);
+  assert.equal(q.get("domain"), "legal");
+  assert.equal(q.get("ctx"), "法律领域页");
+  assert.equal(q.get("prompt"), "帮我起草一份起诉状");
+  assert.equal(q.get("autosend"), null, "no auto-send unless asked");
+});
+
+test("agent/preset/pack/deployment ride the preset param", () => {
+  for (const kind of ["agent", "preset", "pack", "deployment"]) {
+    const h = buildTrialHandoff({ kind, id: "x1" });
+    assert.equal(h.ok, true, kind);
+    if (h.ok) assert.equal(params(h.path).get("preset"), "x1", kind);
+  }
+});
+
+test("a team handoff rides the cluster param", () => {
+  const h = buildTrialHandoff({ kind: "team", id: "legal-team" });
+  assert.equal(h.ok, true);
+  if (h.ok) assert.equal(params(h.path).get("cluster"), "legal-team");
+});
+
+test("auto-send only when explicitly declared", () => {
+  const on = buildTrialHandoff({ kind: "domain", id: "d" }, null, "hi", { autosend: true });
+  const off = buildTrialHandoff({ kind: "domain", id: "d" }, null, "hi", { autosend: false });
+  assert.equal(on.ok && params(on.path).get("autosend"), "1");
+  assert.equal(off.ok && params(off.path).get("autosend"), null);
+});
+
+test("an unknown target is refused, not silently landed on /chat", () => {
+  assert.deepEqual(buildTrialHandoff({ kind: "wand", id: "x" }), { ok: false, reason: "unknown-target" });
+  assert.deepEqual(buildTrialHandoff(null), { ok: false, reason: "unknown-target" });
+});
+
+test("an empty id is refused", () => {
+  assert.deepEqual(buildTrialHandoff({ kind: "domain", id: "  " }), { ok: false, reason: "missing-id" });
+});
+
+test("the chat page parses the same params back", () => {
+  const h = buildTrialHandoff({ kind: "domain", id: "legal" }, "法律领域页", "起草", { autosend: true });
+  assert.equal(h.ok, true);
+  if (!h.ok) return;
+  const entry = parseDomainEntry(h.path.split("?")[1]);
+  assert.equal(entry.domain, "legal");
+  assert.equal(entry.context, "法律领域页");
+  assert.equal(entry.prompt, "起草");
+  assert.equal(entry.autosend, true);
+});
