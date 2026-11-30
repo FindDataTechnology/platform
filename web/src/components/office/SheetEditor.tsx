@@ -134,7 +134,7 @@ export function SheetEditor({
       } catch { /* dispose 失败不应影响卸载 */ }
       handlesRef.current = null;
     };
-    // 只在挂载/模型身份变化时重建；持续编辑不该把编辑器拆了重装
+    // biome-ignore lint/correctness/useExhaustiveDependencies: 编辑器只在挂载时建一次；后续 model 变化由编辑器自身状态接管，重建会丢掉用户正在编辑的内容
   }, []);
 
   const emitChange = useCallback(() => {

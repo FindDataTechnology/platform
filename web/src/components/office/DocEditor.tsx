@@ -129,7 +129,7 @@ export function DocEditor({
       try { editorRef.current?.destroy(); } catch { /* 卸载失败不影响 */ }
       editorRef.current = null;
     };
-    // 只在挂载时建一次：之后沿用编辑器自己的状态；每次 model 变化就重建会把正在编辑的内容丢掉。
+    // biome-ignore lint/correctness/useExhaustiveDependencies: 编辑器只在挂载时建一次；后续 model 变化由编辑器自身状态接管，重建会丢掉用户正在编辑的内容
   }, []);
 
   const emitChange = useCallback(() => {
