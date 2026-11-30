@@ -2627,11 +2627,18 @@ export function registerPackRoutes(app, {
         // agent keeps model cost attributable. Falls back to the paste
         // requirement when upstream minting is unavailable.
         const mintGroup = Number.parseInt(String(process.env.CIYUAN_MINT_GROUP_ID ?? ""), 10) || 3;
+        // Harness-aware mint group (add-harness-selection): a non-default harness
+        // needs a group whose lanes allow it (ACP → Anthropic /v1/messages).
+        const acpMintGroup = Number.parseInt(String(process.env.SUB2API_MINT_GROUP_ID_ACP ?? ""), 10) || null;
         for (const agentId of deployIds) {
           if (billingKeys[agentId] != null) continue;
           if (typeof sub2api.createUserApiKey !== "function") continue;
+          const agentManifest = (version.manifest.agents ?? []).find((a) => a.id === agentId);
+          const effectiveHarness = (harnesses && Object.hasOwn(harnesses, agentId) ? harnesses[agentId] : null)
+            ?? (typeof agentManifest?.serving?.harness === "string" && agentManifest.serving.harness ? agentManifest.serving.harness : "dsh");
+          const groupForAgent = effectiveHarness !== "dsh" && acpMintGroup ? acpMintGroup : mintGroup;
           try {
-            const minted = await sub2api.createUserApiKey({ userId: account.userId, name: `wanxing:${id}:${agentId}`, groupId: mintGroup });
+            const minted = await sub2api.createUserApiKey({ userId: account.userId, name: `wanxing:${id}:${agentId}`, groupId: groupForAgent });
             const ref = `pk_${randomBytes(12).toString("hex")}`;
             billingKeys[agentId] = ref;
             billingKeyValues.set(ref, minted.key);
