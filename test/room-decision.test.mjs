@@ -108,3 +108,21 @@ test("3.x 不合形状的答案被拒，决策不关闭（answerToResume 不产 
   const s = { kind: "choice", options: ["A", "B"] };
   assert.throws(() => validateAnswer(s, "Z"), (e) => e.code === "BAD_ANSWER");
 });
+
+// ── 显式 affirmative：不靠标签顺序猜「哪个是同意」────────────────────────────
+test("默认 affirmative = 第一个标签（兼容已落库的老决策）", () => {
+  const s = validateSchema({ kind: "approve", approve: ["批准", "拒绝"] });
+  assert.equal(s.affirmative, "批准");
+  assert.equal(answerToResume("i", s, "拒绝").status, "rejected");
+});
+
+test("标签顺序反了也不会判错（显式声明 affirmative）", () => {
+  const s = validateSchema({ kind: "approve", approve: ["拒绝", "批准"], affirmative: ["批准"] });
+  assert.equal(s.affirmative, "批准", "不靠位置猜");
+  assert.equal(answerToResume("i", s, "批准").status, "approved");
+  assert.equal(answerToResume("i", s, "拒绝").status, "rejected");
+});
+
+test("affirmative 不在标签里就拒绝（不静默取第一个）", () => {
+  assert.throws(() => validateSchema({ kind: "approve", approve: ["A", "B"], affirmative: ["C"] }), /affirmative/);
+});
