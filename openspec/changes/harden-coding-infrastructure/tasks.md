@@ -13,8 +13,12 @@
 
 ## 3. 真实性验证闸（跨边界必须真跑）
 
-- [ ] 3.1 写验证真实性判据模板（改动面 → 是否真跑）；验证：descriptor/服务启动/协议适配/落盘 类改动的验收条目必须点名真跑测试名，纯函数类豁免。
-- [ ] 3.2 用今天 `composeDescriptor 丢 workspace.shared` 的红证校准判据：mock-only 时 bug 不被捕获、真跑路径可捕获；验证：该红证在模板里作为范例。
+- [~] 3.1 验证真实性判据（改动面 → 是否真跑）：判据已写进 spec `verification-authenticity`（3 条 requirement：跨边界必须真跑 / 按改动面判定不全量 / 具名证据）。落地成**动作前证前提**的具象工具见 3.3。模板化到 review checklist 留作后续（无自动强制，避免假阳性卡纯逻辑改动）。
+- [x] 3.2 红证范式：`composeDescriptor 丢 workspace.shared`——mock-only 全绿、真 ChildManager+真盘捕获；已作为 spec 的范例场景 + 记忆 [[collab-dev-workspace-shipped]] 记录。
+
+## 3b. stale-ref 守卫（组 3 具象化，本事故驱动）
+
+- [x] 3.3 `fd-infra-deploy/tools/verify_ref_fresh.py`（提交 `54adcab0`）：rebase/push 前证明 ref 含已知最新 sha（`--must-contain`），缺则退 1「过期基线别覆盖」、读不到退 2。验证：绿（含 0aa16c9b）exit 0 / 红（虚构 sha）exit 1。根因见记忆 [[stale-ref-rebase-clobbers-parallel-commit]]（2026-12-01 我用过期 ref 覆盖了并行提交 3157d096，已恢复）。
 
 ## 4. fd-workspace 纳卫生链
 
