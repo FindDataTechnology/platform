@@ -741,8 +741,11 @@ export function ZhiyuRoomPage() {
   // the thing you did not think to ask for.
   // Role-scoped view (D1/D2): run view is owner-only; anyone else is pinned to
   // talk and never sees run rows. A FILTER over loaded rows, never a re-fetch.
-  const runView = isOwner && viewMode === "run";
   const baseRows = rows.filter(nonChatVisible);
+  // A room with no fleet reports has nothing in the run view; a persisted "run"
+  // must not make a talk-only room (e.g. an ended room) look empty.
+  const runAvailable = baseRows.some((r) => readReportData(r.meta));
+  const runView = isOwner && viewMode === "run" && runAvailable;
   const visibleRows = baseRows.filter((row) => {
     const report = readReportData(row.meta);
     if (runView) {
@@ -852,7 +855,7 @@ export function ZhiyuRoomPage() {
         {/* Owner view switch (D2): 对话 | 运行. Members get no switch. */}
         <div className="flex items-center gap-1 px-4 pt-2 text-xs" data-testid="zhiyu-stream-filter">
           {isOwner
-            ? (["talk", "run"] as const).map((k) => (
+            ? (runAvailable ? (["talk", "run"] as const) : (["talk"] as const)).map((k) => (
                 <button
                   key={k}
                   type="button"
@@ -1076,6 +1079,7 @@ export function ZhiyuRoomPage() {
                     >
                       {clockOf(row.createdAt)}
                     </time>
+                    <span aria-hidden="true" className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-muted-foreground/40" />
                     {isReceipt ? <span aria-hidden="true" className="shrink-0 opacity-60">·</span> : null}
                     {isLong && !expanded ? (
                       <button
@@ -1106,7 +1110,7 @@ export function ZhiyuRoomPage() {
             return (
               <div key={row.seq} className={`group mb-3 flex ${row.kind === "agent" ? "" : "flex-row-reverse"}`} data-testid={`zy-msg-${row.seq}`}>
                 <MessageBubble role={row.kind === "agent" ? "assistant" : "user"} className="max-w-[75%] px-3.5 py-2">
-                  <div className={`mb-0.5 text-xs ${row.kind === "agent" ? "text-muted-foreground" : "text-primary-foreground/70"}`}>{label(row)}</div>
+                  <div className={`mb-0.5 text-[10px] ${row.kind === "agent" ? "text-muted-foreground" : "text-primary-foreground/60"}`}>{label(row)}</div>
                   {/* Markdown, not pre-wrap: agents answer in Markdown and the
                       room used to show its raw syntax (zhiyu-room-attachments). */}
                   <RoomMessageBody text={row.content} />
