@@ -4,7 +4,7 @@
 // the workspace host (the HTTP service), never here.
 //
 // Config (env, on the runner):
-//   FD_WORKSPACE_SERVICE   base URL, e.g. http://100.64.0.2:15730
+//   FD_WORKSPACE_SERVICE   base URL, e.g. http://127.0.0.1:15730
 //   FD_WORKSPACE_TOKEN     bearer token for that service (tenant-scoped)
 // A missing service disables claiming entirely (private-home deployments unchanged).
 
