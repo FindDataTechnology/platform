@@ -122,8 +122,8 @@ function QuestionCardBase({ block }: Props) {
         data-testid="question-card"
         data-pending="false"
         className={cn(
-          "overflow-hidden rounded-md border border-border border-l-2 bg-muted/40",
-          block.state === "error" ? "border-l-destructive" : "border-l-success",
+          "overflow-hidden rounded-md border border-border bg-muted/40",
+          block.state === "error" ? "border-destructive/50" : "border-success/50",
         )}
       >
         <div className="flex items-center gap-2 px-3 py-1.5 text-xs">
@@ -161,7 +161,7 @@ function QuestionCardBase({ block }: Props) {
     <div
       data-testid="question-card"
       data-pending="true"
-      className="overflow-hidden rounded-md border border-border border-l-2 border-l-primary bg-card"
+      className="overflow-hidden rounded-md border border-primary/50 bg-card"
     >
       <div className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-xs">
         <Loader2 className="h-3 w-3 shrink-0 animate-spin text-primary" aria-hidden="true" />
