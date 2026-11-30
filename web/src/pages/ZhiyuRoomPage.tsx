@@ -7,6 +7,7 @@
 // message row arrives over the pump. Duty circuit (take over / hand back /
 // call) acts on the roster; posting is itself a take-over.
 
+import { MessagesSquare } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Skeleton } from "@/components/ui/states-kit";
 import { useTranslation } from "react-i18next";
@@ -765,12 +766,23 @@ export function ZhiyuRoomPage() {
   return (
     <div className="flex h-full min-h-0" data-testid="zhiyu-room">
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b px-4 py-2.5">
-          <div className="min-w-0">
-            <h1 className="truncate text-base font-semibold">{room?.title || roomId}</h1>
-            <p className="text-xs text-muted-foreground">
-              {t("zhiyu.room.headerMeta", { cap: room?.effectiveReplyCap ?? "—", status: t(`zhiyu.status.${room?.status ?? "active"}`) })}
-            </p>
+        <header className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/12 text-sm font-semibold text-primary"
+            >
+              {(room?.title || roomId || "·").trim().slice(0, 1).toUpperCase()}
+            </span>
+            <div className="min-w-0">
+              <h1 className="truncate text-[15px] font-semibold leading-tight text-foreground">{room?.title || roomId}</h1>
+              <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${active ? "bg-status-running" : "bg-muted-foreground"}`} aria-hidden="true" />
+                <span className="truncate">
+                  {t("zhiyu.room.headerMeta", { cap: room?.effectiveReplyCap ?? "—", status: t(`zhiyu.status.${room?.status ?? "active"}`) })}
+                </span>
+              </div>
+            </div>
           </div>
           {/* One header entry point; actions live inside (D3). Testids preserved. */}
           <div className="relative shrink-0">
@@ -904,9 +916,12 @@ export function ZhiyuRoomPage() {
             </p>
           ) : null}
           {streamOpen && visibleRows.length === 0 && baseRows.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 py-16 text-center" data-testid="zhiyu-stream-welcome">
-              <p className="text-sm font-medium text-foreground">{t("zhiyu.room.spaceEmpty.title")}</p>
-              <p className="max-w-sm text-xs leading-5 text-muted-foreground">{t("zhiyu.room.spaceEmpty.hint")}</p>
+            <div className="flex flex-col items-center justify-center gap-3 py-20 text-center" data-testid="zhiyu-stream-welcome">
+              <span aria-hidden="true" className="grid h-14 w-14 place-items-center rounded-2xl bg-primary/10 text-primary">
+                <MessagesSquare className="h-6 w-6" />
+              </span>
+              <p className="text-base font-semibold text-foreground">{t("zhiyu.room.spaceEmpty.title")}</p>
+              <p className="max-w-xs text-sm leading-6 text-muted-foreground">{t("zhiyu.room.spaceEmpty.hint")}</p>
             </div>
           ) : null}
           {visibleRows.map((row) => {
