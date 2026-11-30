@@ -42,7 +42,6 @@ function fakeCtx({ prompts, broadcasts, readyAfterMs }) {
     broadcast: (m) => broadcasts.push(m),
     sendToViewers: (_sid, m) => broadcasts.push(m),
     finishTurn: () => {},
-    planMessage: () => ({ type: "plan", steps: [] }),
     isStreamingFor: () => false,
     setStreaming: () => {},
     dshBridge: { isReady: () => Date.now() >= startedAt + readyAfterMs },
