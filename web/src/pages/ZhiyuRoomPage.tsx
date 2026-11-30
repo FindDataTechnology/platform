@@ -8,7 +8,6 @@
 // call) acts on the roster; posting is itself a take-over.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/states-kit";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
@@ -16,7 +15,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { PollDriver, ZhiyuRoomClient } from "@platform/core";
 import { MeetingPanel } from "@/components/zhiyu/MeetingPanel";
 import { CaptureSession } from "@/components/voice/CaptureSession";
@@ -24,25 +22,10 @@ import { createEventSourceTransport, type EventSourceLike } from "@/lib/zhiyu-ro
 import { isNonChatRow, nonChatLabelKey, nonChatLabelParams, nonChatVisible } from "@/lib/zhiyu-events";
 import { fetchVoiceCatalog, speechPlayer, VoiceError, type VoiceCatalog } from "@/lib/voice";
 import { RoomComposer, RoomMessageBody, AttachmentRowCard } from "@/components/zhiyu/RoomComposer";
+import { RoomRoster, type MemberRow } from "@/components/zhiyu/RoomRoster";
+import { ControlDeck, type FleetSub, type SummonPlan, type RoomMemoryEntry } from "@/components/zhiyu/ControlDeck";
 import { clockOf, isAbnormalReport, readReportData, RunRow } from "@/components/zhiyu/RoomRun";
 import { MessageBubble } from "@/components/chat-kit/MessageBubble";
-
-interface MemberRow {
-  id: string;
-  // `guest` is a real seat kind (IM group members and widget visitors) and was
-  // missing from this union — which is exactly why the roster rendered the raw
-  // key `zhiyu.kind.guest` for six visitors: the template literal bypassed the
-  // type check, and the locale bundle had no `guest` entry either.
-  kind: "user" | "facade" | "agent" | "guest";
-  ref: string;
-  onBehalfOf: string | null;
-  display: string;
-  presence: "active" | "away" | "on_duty" | "listening";
-  state: string;
-  // 座席音色（add-room-voice-and-catalog）：本场对这一席的指定，null = 未指定
-  // （按岗位/部署回落）。与 display/presence 同级，属房间自己的事实。
-  voice?: { model: string; voice: string } | null;
-}
 
 interface RoomDetail {
   id: string;
@@ -189,7 +172,6 @@ export function ZhiyuRoomPage() {
   // 5.2). A live room had 13 visitor seats against 1 human and 6 agents — the
   // people you are actually talking to were pushed below the fold by probe and
   // test residue. Collapsed by default, one click to see them.
-  const [guestsOpen, setGuestsOpen] = useState(false);
   const [inviteForm, setInviteForm] = useState({ kind: "user", ref: "", onBehalfOf: "", display: "", historyGrant: "join_from" });
   const [capForm, setCapForm] = useState("");
   const [budgetForm, setBudgetForm] = useState("");
@@ -510,8 +492,6 @@ export function ZhiyuRoomPage() {
   // Fleet bridge state (add-zhiyu-team-memory 刀B). Subscriptions are event
   // sources, not members; the summon plan separates serving members (can be
   // invited) from cockpit-only posts (named honestly, never fake-invited).
-  interface FleetSub { id: string; fleetId: string; fleetName: string }
-  interface SummonPlan { fleetId: string; fleetName: string; summonable: { ref: string; title?: string }[]; cockpitOnly: string[] }
   const [fleetSubs, setFleetSubs] = useState<FleetSub[] | null>(null);
   const [fleetIdDraft, setFleetIdDraft] = useState("");
   const [summonPlan, setSummonPlan] = useState<SummonPlan | null>(null);
@@ -534,13 +514,6 @@ export function ZhiyuRoomPage() {
   // with the room's project (the owner person token only ever reaches their
   // own root — the proxy IS the permission boundary, D4). Members and guests
   // get zero render (hard privacy spec: not rendered, not greyed out).
-  interface RoomMemoryEntry {
-    path: string;
-    title: string;
-    layer?: string;
-    ts?: string;
-    metadata?: { lane?: string; harness?: string } | null;
-  }
   const [memOpen, setMemOpen] = useState(false);
   const [memEntries, setMemEntries] = useState<RoomMemoryEntry[] | null>(null);
   const [memLoading, setMemLoading] = useState(false);
@@ -751,68 +724,6 @@ export function ZhiyuRoomPage() {
   // One roster member. Extracted so the grouped roster (humans / agents /
   // guests) renders the SAME row the flat list did — grouping is presentation,
   // and every action below keeps its original gating.
-  const renderMember = (m: MemberRow) => (
-    <li key={m.id} className="rounded-md border px-2.5 py-1.5 text-sm">
-      <div className="flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate font-medium">{m.display}</span>
-        <span className="shrink-0 text-xs text-muted-foreground">{t(`zhiyu.kind.${m.kind}`)}</span>
-      </div>
-      <div className="mt-0.5 flex items-center justify-between gap-2">
-        <span className="text-xs text-muted-foreground">{presenceLabel(m)}</span>
-        <span className="flex gap-1">
-          {m.kind === "user" && me && m.ref !== me.ref && active && (
-            <button type="button" className="inline-action text-primary" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/call`, { target: m.ref })} data-testid={`zy-call-${m.ref}`}>
-              {t("zhiyu.room.call")}
-            </button>
-          )}
-          {m.kind === "facade" && me && m.onBehalfOf === me.ref && active && (
-            m.presence === "on_duty" ? (
-              <button type="button" className="inline-action text-primary" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/takeover`)} data-testid="zy-takeover">
-                {t("zhiyu.room.takeOver")}
-              </button>
-            ) : (
-              <button type="button" className="inline-action text-primary" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/handback`)} data-testid="zy-handback">
-                {t("zhiyu.room.handBack")}
-              </button>
-            )
-          )}
-          {(m.kind === "agent" || m.kind === "facade") && isOwner && seatCatalog && active && (
-            <select
-              className="h-7 max-w-[7rem] rounded border border-input bg-background px-1 text-xs"
-              data-testid={`zy-seat-voice-${m.id}`}
-              value={m.voice ? `${m.voice.model}|${m.voice.voice}` : ""}
-              onChange={(e) => {
-                const [model, voice] = e.target.value.split("|");
-                void act(`/api/zhiyu/rooms/${roomId}/seat-voice`, {
-                  memberId: m.id,
-                  voice: e.target.value ? { model, voice } : null,
-                });
-              }}
-            >
-              <option value="">{t("zhiyu.room.voiceSeatInherit")}</option>
-              {(seatCatalog.entries ?? []).map((e) => (
-                <option key={`${e.model}|${e.voice}`} value={`${e.model}|${e.voice}`}>
-                  {e.label}
-                </option>
-              ))}
-            </select>
-          )}
-          {isOwner && m.id !== myMemberId && active && (
-            <button type="button" className="inline-action text-destructive" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/remove`, { memberId: m.id })}>
-              {t("zhiyu.room.remove")}
-            </button>
-          )}
-        </span>
-      </div>
-    </li>
-  );
-
-  const presenceLabel = (m: MemberRow) => {
-    if (m.kind === "user") return t(`zhiyu.room.presence.${m.presence}`);
-    if (m.kind === "facade") return t(`zhiyu.room.presence.${m.presence}`);
-    return t("zhiyu.room.presence.seated");
-  };
-
   if (error && !room) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-sm text-muted-foreground">
@@ -1303,50 +1214,7 @@ export function ZhiyuRoomPage() {
         )}
       </div>
 
-      <aside className="hidden w-64 shrink-0 border-l p-3 md:block" data-testid="zhiyu-roster">
-        <h3 className="mb-2 text-xs font-medium">{t("zhiyu.room.roster", { count: members.filter((m) => m.state === "active").length })}</h3>
-        <ul className="space-y-1.5">
-          {(() => {
-            const live = members.filter((m) => m.state === "active");
-            const humans = live.filter((m) => m.kind === "user");
-            const agents = live.filter((m) => m.kind === "agent" || m.kind === "facade");
-            const guests = live.filter((m) => m.kind === "guest");
-            // Three groups so the first screen answers "who is here that I
-            // actually talk to". The grouping is presentation only — every
-            // action below is unchanged and still gated the same way.
-            const group = (label: string, list: MemberRow[], testid: string) =>
-              list.length === 0 ? null : (
-                <li key={`grp-${testid}`} className="pt-1 first:pt-0">
-                  <div className="mb-1 text-xs text-muted-foreground/70" data-testid={testid}>
-                    {label} · {list.length}
-                  </div>
-                  <ul className="space-y-1.5">{list.map((m) => renderMember(m))}</ul>
-                </li>
-              );
-            return (
-              <>
-                {group(t("zhiyu.room.group.humans"), humans, "zy-roster-humans")}
-                {group(t("zhiyu.room.group.agents"), agents, "zy-roster-agents")}
-                {guests.length ? (
-                  <li key="grp-guests" className="pt-1">
-                    <button
-                      type="button"
-                      className="mb-1 flex w-full items-center gap-1 text-xs text-muted-foreground/70 hover:text-foreground"
-                      onClick={() => setGuestsOpen((v) => !v)}
-                      data-testid="zy-roster-guests-toggle"
-                      aria-expanded={guestsOpen}
-                    >
-                      <span aria-hidden="true">{guestsOpen ? "▾" : "▸"}</span>
-                      {t("zhiyu.room.group.guests", { n: guests.length })}
-                    </button>
-                    {guestsOpen ? <ul className="space-y-1.5">{guests.map((m) => renderMember(m))}</ul> : null}
-                  </li>
-                ) : null}
-              </>
-            );
-          })()}
-        </ul>
-      </aside>
+      <RoomRoster members={members} myMemberId={myMemberId} me={me} isOwner={isOwner} active={active} seatCatalog={seatCatalog} roomId={roomId} act={act} />
 
       <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
         <DialogContent>
@@ -1392,314 +1260,7 @@ export function ZhiyuRoomPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("zhiyu.settings.title")}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>{t("zhiyu.settings.cap")}</Label>
-                <Input type="number" min={1} max={20} value={capForm} onChange={(e) => setCapForm(e.target.value)} />
-              </div>
-              <div className="space-y-1.5">
-                <Label>{t("zhiyu.settings.budget")}</Label>
-                <Input type="number" min={1} value={budgetForm} onChange={(e) => setBudgetForm(e.target.value)} placeholder={t("zhiyu.settings.budgetPlaceholder")} />
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label>{t("zhiyu.settings.billingMode")}</Label>
-              <select
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-                value={billingModeForm}
-                onChange={(e) => setBillingModeForm(e.target.value as "billed" | "showcase")}
-                data-testid="zhiyu-settings-billing-mode"
-              >
-                <option value="billed">{t("zhiyu.settings.billingModeBilled")}</option>
-                <option value="showcase">{t("zhiyu.settings.billingModeShowcase")}</option>
-              </select>
-              <p className="text-xs text-muted-foreground">{t("zhiyu.settings.billingModeHint")}</p>
-            </div>
-            {/* Who shares the agent's memory (zhiyu-room-session-scope). The
-                message stream stays shared either way — this only decides
-                whether one seat remembers everyone's words or just its
-                interlocutor's. */}
-            <div className="space-y-1.5">
-              <Label>{t("zhiyu.settings.sessionScope")}</Label>
-              <select
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-                value={sessionScopeForm}
-                onChange={(e) => setSessionScopeForm(e.target.value as "shared" | "per-sender")}
-                data-testid="zhiyu-settings-session-scope"
-              >
-                <option value="shared">{t("zhiyu.settings.sessionScopeShared")}</option>
-                <option value="per-sender">{t("zhiyu.settings.sessionScopePerSender")}</option>
-              </select>
-              <p className="text-xs text-muted-foreground">{t("zhiyu.settings.sessionScopeHint")}</p>
-            </div>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                onClick={() =>
-                  void (async () => {
-                    try {
-                      await jcall("PATCH", `/api/zhiyu/rooms/${roomId}`, {
-                        ...(capForm.trim() ? { replyCap: Number(capForm) } : { replyCap: null }),
-                        ...(budgetForm.trim() ? { dailyBudgetTurns: Number(budgetForm) } : { dailyBudgetTurns: null }),
-                        ...(billingModeForm ? { billingMode: billingModeForm } : {}),
-                        sessionScope: sessionScopeForm,
-                      });
-                      await load();
-                    } catch (err) {
-                      setError((err as Error).message);
-                    }
-                  })()
-                }
-                data-testid="zhiyu-settings-save"
-              >
-                {t("zhiyu.settings.save")}
-              </Button>
-              <Button variant="destructive" onClick={() => setEndOpen(true)}>
-                {t("zhiyu.settings.end")}
-              </Button>
-              <ConfirmDialog
-                open={endOpen}
-                onOpenChange={setEndOpen}
-                title={t("zhiyu.settings.end")}
-                description={t("zhiyu.settings.endConfirm")}
-                confirmLabel={t("zhiyu.settings.end")}
-                cancelLabel={t("common.cancel")}
-                variant="danger"
-                onConfirm={() => {
-                  void (async () => {
-                    await act(`/api/zhiyu/rooms/${roomId}/end`);
-                    navigate("/zhiyu");
-                  })();
-                }}
-              />
-            </div>
-
-            {/* Website embed (add-zhiyu-website-embed). Owner-only surface; the
-                public lane reports separately whether it is deployment-open. */}
-            <div className="border-t pt-4">
-              <h3 className="mb-2 text-sm font-medium">{t("zhiyu.widget.title")}</h3>
-              {widgetStatus && !widgetStatus.publicOpen && (
-                <p className="mb-2 rounded-md bg-muted px-2.5 py-1.5 text-xs text-muted-foreground">{t("zhiyu.widget.publicClosed")}</p>
-              )}
-              <p className="mb-2 text-xs text-muted-foreground">
-                {widgetStatus?.enabled
-                  ? t("zhiyu.widget.statusOn", { fp: widgetStatus.token?.fingerprint ?? "" })
-                  : t("zhiyu.widget.statusOff")}
-              </p>
-              <div className="space-y-2">
-                <Label className="text-xs">{t("zhiyu.widget.allowlist")}</Label>
-                <Textarea
-                  value={widgetDomainInput}
-                  onChange={(e) => setWidgetDomainInput(e.target.value)}
-                  placeholder={"shop.example.com\n*.partner.com"}
-                  className="min-h-[64px] text-xs"
-                />
-                <div className="flex flex-wrap gap-2">
-                  {!widgetStatus?.enabled ? (
-                    <Button size="sm" disabled={widgetBusy} onClick={() => void widgetEnable()} data-testid="zy-widget-enable">
-                      {t("zhiyu.widget.enable")}
-                    </Button>
-                  ) : (
-                    <>
-                      <Button size="sm" variant="outline" disabled={widgetBusy} onClick={() => void widgetAction("patch")}>
-                        {t("zhiyu.widget.saveAllowlist")}
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => void copyText(`<script src="${location.origin}/zhiyu/widget.js" data-room="${widgetIssued?.token ?? ""}" async></script>`, "已复制 snippet")}>
-                        {t("zhiyu.widget.copySnippet")}
-                      </Button>
-                      <Button size="sm" variant="outline" disabled={widgetBusy} onClick={() => void widgetAction("rotate-secret")}>
-                        {t("zhiyu.widget.rotate")}
-                      </Button>
-                      <Button size="sm" variant="destructive" disabled={widgetBusy} onClick={() => void widgetAction("revoke")}>
-                        {t("zhiyu.widget.revoke")}
-                      </Button>
-                    </>
-                  )}
-                </div>
-                {widgetIssued?.token && (
-                  <div className="rounded-md border border-warning/40 bg-warning/10 px-2.5 py-2 text-xs text-warning">
-                    <div className="font-medium">{t("zhiyu.widget.onceOnly")}</div>
-                    <code className="mt-1 block break-all">{widgetIssued.snippet}</code>
-                    <code className="mt-1 block break-all">site-secret: {widgetIssued.siteSecret}</code>
-                  </div>
-                )}
-                {/* Current link status (harden-zhiyu-outbound-lanes 1.2). The
-                    status was already being fetched into widgetStatus and then
-                    never rendered, so re-opening this panel told an operator
-                    nothing about whether a link exists or how old it is — the
-                    only way to know was to remember the last session. */}
-                <p className="text-xs text-muted-foreground" data-testid="zy-link-status">
-                  {widgetStatus?.linkToken
-                    ? t("zhiyu.widget.linkStatusOn", {
-                        fp: widgetStatus.linkToken.fingerprint,
-                        at: new Date(widgetStatus.linkToken.createdAt).toLocaleString(),
-                      })
-                    : t("zhiyu.widget.linkStatusNone")}
-                </p>
-                <div className="flex items-center gap-2">
-                  <Button size="sm" variant="outline" disabled={widgetBusy} onClick={() => void widgetAction("share-link")}>
-                    {t("zhiyu.widget.makeLink")}
-                  </Button>
-                  {shareUrl && (
-                    <button type="button" className="truncate text-xs text-primary hover:underline" onClick={() => void copyText(shareUrl, "链接已复制")}>
-                      {shareUrl}
-                    </button>
-                  )}
-                </div>
-                {/* The one fact that cannot be discovered after the fact. */}
-                <p className="text-xs text-muted-foreground">{t("zhiyu.widget.linkSecretHint")}</p>
-                {widgetNote && <p className="text-xs text-muted-foreground">{widgetNote}</p>}
-                <p className="border-t pt-3 text-xs text-muted-foreground">
-                  老客服台（Chatwoot）商家两条线可并行：既有会话继续走{" "}
-                  <a className="text-primary hover:underline" href="/external/crm-desk/sso">客服台</a>
-                  ，新接待访客可从本房间的嵌入或进房链接起线，分期迁移互不打断。
-                </p>
-              </div>
-            </div>
-        {/* Fleet bridge (add-zhiyu-team-memory 刀B): owner-facing subscription
-            list + summon. Subscriptions are event sources, NOT members — the
-            section names that distinction itself. */}
-        {isOwner && active && (
-          <div className="mt-4 border-t pt-3" data-testid="zy-fleet-bridge">
-            <h3 className="mb-1.5 text-xs font-medium">{t("zhiyu.fleet.title")}</h3>
-            <ul className="space-y-1" data-testid="zy-fleet-subs">
-              {(fleetSubs ?? []).map((s) => (
-                <li key={s.id} className="flex items-center justify-between gap-2 rounded-md border px-2 py-1 text-xs">
-                  <span className="min-w-0 truncate">{s.fleetName}</span>
-                  <button
-                    type="button"
-                    className="inline-action shrink-0 text-destructive"
-                    onClick={async () => {
-                      await jcall("DELETE", `/api/zhiyu/rooms/${roomId}/fleet-subscriptions/${s.id}`);
-                      await reloadFleetSubs();
-                    }}
-                    data-testid={`zy-fleet-unsub-${s.id}`}
-                  >
-                    {t("zhiyu.fleet.unsubscribe")}
-                  </button>
-                </li>
-              ))}
-              {(fleetSubs ?? []).length === 0 && <li className="text-xs text-muted-foreground">{t("zhiyu.fleet.none")}</li>}
-            </ul>
-            <div className="mt-2">
-              <input
-                className="h-7 w-full rounded-md border border-border bg-background px-2 text-xs"
-                placeholder={t("zhiyu.fleet.fleetIdPlaceholder")}
-                value={fleetIdDraft}
-                onChange={(e) => setFleetIdDraft(e.target.value)}
-                data-testid="zy-fleet-id-input"
-              />
-              <div className="mt-1 flex gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-7 flex-1 px-2 text-xs"
-                  onClick={async () => {
-                    setSummonPlan(null);
-                    const r = await jcall<{ plan: SummonPlan }>("POST", `/api/zhiyu/rooms/${roomId}/fleet-summon`, { fleetId: fleetIdDraft, dryRun: true });
-                    setSummonPlan(r.plan);
-                  }}
-                  data-testid="zy-fleet-preview"
-                >
-                  {t("zhiyu.fleet.preview")}
-                </Button>
-                <Button
-                  size="sm"
-                  className="h-7 flex-1 px-2 text-xs"
-                  disabled={!summonPlan || !summonPlan.summonable.length}
-                  onClick={async () => {
-                    const r = await jcall<{ results: { ref: string; ok: boolean; error?: string; admitted?: boolean; already?: boolean }[] }>("POST", `/api/zhiyu/rooms/${roomId}/fleet-summon`, { fleetId: fleetIdDraft });
-                    setSummonResult(r.results);
-                    setFleetIdDraft("");
-                    await reloadFleetSubs();
-                    // Seats that were admitted change the roster, so the room
-                    // must re-read it — otherwise the summon "worked" but the
-                    // member list (and @-completion) still shows the old one.
-                    await load();
-                  }}
-                  data-testid="zy-fleet-summon"
-                >
-                  {t("zhiyu.fleet.summon")}
-                </Button>
-              </div>
-              {summonPlan && (
-                <div className="mt-1.5 space-y-0.5 text-xs text-muted-foreground" data-testid="zy-fleet-plan">
-                  {summonPlan.summonable.map((m) => (
-                    <div key={m.ref}>✓ {m.title ?? m.ref}</div>
-                  ))}
-                  {summonPlan.cockpitOnly.map((title) => (
-                    <div key={title} className="text-warning">• {t("zhiyu.fleet.cockpitOnly", { title })}</div>
-                  ))}
-                </div>
-              )}
-              {summonResult && (
-                <div className="mt-1.5 space-y-0.5 text-xs" data-testid="zy-fleet-summon-result">
-                  {summonResult.map((r) => (
-                    <div key={r.ref} className={r.ok ? "text-primary" : "text-destructive"}>
-                      {r.ok ? "✓" : "✗"} {r.ref}
-                      {r.admitted ? `：${t("zhiyu.fleet.admitted")}` : r.already ? `：${t("zhiyu.fleet.alreadySeated")}` : r.ok ? `：${t("zhiyu.fleet.pendingAccept")}` : ""}
-                      {r.error ? `：${r.error}` : ""}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Room memory (add-memory-visible-ux 任务 4): owner-gated zero-render —
-            the whole subtree exists only under isOwner, members/guests never
-            even get a disabled shell (spec: 不渲染，非置灰). */}
-        {isOwner && (
-          <div className="mt-4 border-t pt-3" data-testid="zy-room-memory">
-            <button
-              type="button"
-              className="flex w-full items-center justify-between text-left text-xs font-medium"
-              onClick={() => setMemOpen((v) => !v)}
-              data-testid="zy-room-memory-toggle"
-            >
-              {t("zhiyu.room.memory.title")}
-              <span className="text-muted-foreground">{memOpen ? "−" : "+"}</span>
-            </button>
-            {memOpen && (
-              <div className="mt-1.5" data-testid="zy-room-memory-body">
-                {memLoading && <p className="text-xs text-muted-foreground">…</p>}
-                {!memLoading && memOff && (
-                  <p className="text-xs text-muted-foreground">{t("zhiyu.room.memory.off")}</p>
-                )}
-                {!memLoading && !memOff && memEntries != null && memEntries.length === 0 && (
-                  <p className="text-xs text-muted-foreground">{t("zhiyu.room.memory.empty")}</p>
-                )}
-                {!memLoading && !memOff && memEntries != null && memEntries.length > 0 && (
-                  <ul className="space-y-1">
-                    {memEntries.map((e) => (
-                      <li key={e.path} className="rounded-md border px-2 py-1 text-xs" data-testid="zy-room-memory-entry">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="min-w-0 truncate font-medium">{e.title}</span>
-                          <span className="shrink-0 text-muted-foreground">{String(e.ts ?? "").slice(0, 10)}</span>
-                        </div>
-                        {e.metadata?.lane === "zhiyu" && (
-                          <span className="mt-0.5 inline-block rounded-full bg-muted px-2 py-1 text-xs text-muted-foreground">
-                            {t("zhiyu.room.memory.turnBadge")}
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-          </div>
-        </DialogContent>
-      </Dialog>
+      <ControlDeck open={settingsOpen} onOpenChange={setSettingsOpen} roomId={roomId} navigate={navigate} isOwner={isOwner} active={active} jcall={jcall} act={act} load={load} setError={setError} capForm={capForm} setCapForm={setCapForm} budgetForm={budgetForm} setBudgetForm={setBudgetForm} billingModeForm={billingModeForm} setBillingModeForm={setBillingModeForm} sessionScopeForm={sessionScopeForm} setSessionScopeForm={setSessionScopeForm} endOpen={endOpen} setEndOpen={setEndOpen} widgetStatus={widgetStatus} widgetDomainInput={widgetDomainInput} setWidgetDomainInput={setWidgetDomainInput} widgetBusy={widgetBusy} widgetEnable={widgetEnable} widgetAction={widgetAction} widgetIssued={widgetIssued} shareUrl={shareUrl} copyText={copyText} widgetNote={widgetNote} fleetSubs={fleetSubs} fleetIdDraft={fleetIdDraft} setFleetIdDraft={setFleetIdDraft} summonPlan={summonPlan} setSummonPlan={setSummonPlan} summonResult={summonResult} setSummonResult={setSummonResult} reloadFleetSubs={reloadFleetSubs} memOpen={memOpen} setMemOpen={setMemOpen} memLoading={memLoading} memOff={memOff} memEntries={memEntries} />
     </div>
   );
 }
