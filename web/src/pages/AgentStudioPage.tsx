@@ -146,6 +146,11 @@ export function AgentStudioPage({
   const [verifying, setVerifying] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [trialRunning, setTrialRunning] = useState(false);
+  // Reverse navigation (facet-fleet-iteration-depth 3.3): teams this document's
+  // pack has been deployed into. null = not yet queried; [] = none; string =
+  // query failed (e.g. cross-domain host) — shown honestly, never as 0.
+  const [deployedFleets, setDeployedFleets] = useState<{ id: string; name: string; state: string }[] | null>(null);
+  const [deployedErr, setDeployedErr] = useState(false);
 
   // ── writable team graph (6.2, design D6) ──────────────────────────────────
   // Explicit design toggle; the draft lives in component state only — exit
@@ -308,6 +313,28 @@ export function AgentStudioPage({
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
   }, [content, doc, saveNow]);
+
+  // Reverse lookup (facet-fleet-iteration-depth 3.3): when a cast document is
+  // open, ask which teams its pack has been deployed into. Same-origin facet
+  // endpoint; a failed/cross-domain query shows honestly, never "0 deployed".
+  useEffect(() => {
+    const packId = doc?.castPackId;
+    setDeployedErr(false);
+    setDeployedFleets(null);
+    if (!packId) return;
+    let cancelled = false;
+    fetch(`/api/fleets/by-source?packId=${encodeURIComponent(packId)}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((b) => {
+        if (!cancelled && Array.isArray(b?.fleets)) setDeployedFleets(b.fleets);
+      })
+      .catch(() => {
+        if (!cancelled) setDeployedErr(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [doc?.castPackId]);
 
   const patchContent = useCallback((p: Partial<BlueprintContent>) => {
     dirtyRef.current = true;
@@ -834,6 +861,29 @@ export function AgentStudioPage({
                   {t("studio.blueprint.castRef", { packId: doc.castPackId, version: doc.castPackVersion ?? "?" })}
                 </span>
               )}
+              {/* Reverse navigation (facet-fleet-iteration-depth 3.3): teams this
+                  document's pack has been deployed into. Honest states: loading,
+                  none, failed (cross-domain) — never a fabricated 0. */}
+              {doc.castPackId ? (
+                <span className="shrink-0 text-[11px]" data-testid="ws-deployed-fleets">
+                  {deployedErr ? (
+                    <span className="text-muted-foreground">部署情况无法查询</span>
+                  ) : deployedFleets === null ? (
+                    <span className="text-muted-foreground">…</span>
+                  ) : deployedFleets.length === 0 ? (
+                    <span className="text-muted-foreground">尚未部署</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="text-primary underline-offset-4 hover:underline"
+                      onClick={() => { const f = deployedFleets[0]; if (f) go(`/fleets/${encodeURIComponent(f.id)}`); }}
+                      data-testid="ws-deployed-fleets-link"
+                    >
+                      已部署到 {deployedFleets.length} 支舰队 →
+                    </button>
+                  )}
+                </span>
+              ) : null}
             </div>
             <span className="text-[11px] text-muted-foreground" data-testid="ws-save-state">{saveStateLabel}</span>
           </>

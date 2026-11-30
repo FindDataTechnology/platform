@@ -35,7 +35,7 @@ interface FleetSummary {
 interface FleetDetailPayload {
   fleet: FleetSummary;
   executor: null;
-  members: Array<{ id: string; title: string; cadence: unknown; kpiSlots: unknown[]; harness: string | null }>;
+  members: Array<{ id: string; title: string; cadence: unknown; kpiSlots: unknown[]; harness: string | null; ref?: string | null; sourceRemoved?: boolean }>;
   edges: Array<{ id: string; kind: string; from: string; to: string }>;
   decisions: Array<{ id: string; question: string; severity: string; state: string }>;
   // Present when a re-cast left the source ahead of this fleet.
@@ -202,12 +202,33 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
   // Rebuild structure from the source pack's newest version (facet-fleet-source-
   // tracking D2): explicit, destructive — replaces members/edges, keeps id/
   // state/slug. Only offered when the detail carries a staleSource.
+  // Rebuild = ref-aligned merge (facet-fleet-iteration-depth): dry-run first to
+  // show what changes, then the owner confirms. Keeps their post edits, adds new
+  // posts, marks dropped posts "removed from source" (never silently deletes).
   const rebuildFromSource = async (fleetId: string) => {
     if (!detail?.fleet.sourcePackId) return;
-    const ok = window.confirm("按源包最新版本重建结构？将用新版岗位与编排边替换你在此处的成员/边修改（舰队名称、状态、分享链接不变）。");
-    if (!ok) return;
     setBusy(true);
     try {
+      const preview = await fetch("/api/fleets/from-pack", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ packId: detail.fleet.sourcePackId, rebuild: true, dryRun: true }),
+      });
+      const pv = await preview.json().catch(() => ({}));
+      if (!preview.ok) {
+        setDetailError(pv.error ?? "preview failed");
+        return;
+      }
+      const d = pv.preview ?? { added: [], removed: [], keptEdits: [] };
+      const line = (arr: unknown[]) => (arr.length ? arr.join("、") : "无");
+      const ok = window.confirm(
+        `按源包最新版本重建结构（合并，保留你的修改）：\n\n` +
+          `· 新增岗位：${line(d.added)}\n` +
+          `· 你改过、将保留：${line(d.keptEdits)}\n` +
+          `· 源已移除（保留但标记）：${line(d.removed)}\n\n` +
+          `确定=按此合并；取消=不改动。`,
+      );
+      if (!ok) return;
       const r = await fetch("/api/fleets/from-pack", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -429,7 +450,14 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                     return (
                       <li key={m.id} className="py-2 first:pt-0 last:pb-0" data-testid={`facet-fleet-member-${m.id}`}>
                         <div className="flex items-center justify-between gap-3">
-                          <span className="min-w-0 truncate text-sm text-foreground">{m.title}</span>
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span className="min-w-0 truncate text-sm text-foreground">{m.title}</span>
+                            {m.sourceRemoved ? (
+                              <span className="shrink-0 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-600" data-testid={`facet-fleet-member-removed-${m.id}`}>
+                                已从源移除
+                              </span>
+                            ) : null}
+                          </span>
                           <div className="flex shrink-0 items-center gap-2">
                             <span className="text-[11px] text-muted-foreground">
                               {m.harness ? t("fleetPlane.members.harness", { name: m.harness }) : t("fleetPlane.members.noHarness")}

@@ -308,3 +308,159 @@ describe("POST /api/fleets/from-pack — drift + rebuild", () => {
     assert.equal(b.members.length, 3);
   });
 });
+
+// ── facet-fleet-iteration-depth: merge keeps owner edits, dry-run, reverse lookup ──
+import { mergeStructure } from "../facet/fleets-db.js";
+
+describe("mergeStructure (pure)", () => {
+  it("keeps owner edits on a ref present in both, flags kept-edits", () => {
+    const oldMembers = [{ id: "m-b", ref: "b", title: "乙岗", cadence: { cron: "0 8 * * *" }, kpiSlots: [{ key: "k", label: "主人改" }], harness: null }];
+    const newMembers = [{ ref: "b", title: "乙岗", cadence: { cron: "0 9 * * *" }, kpiSlots: [{ key: "k", label: "新版" }], harness: null }];
+    const out = mergeStructure({ oldMembers, oldEdges: [], newMembers, newEdges: [] });
+    const b = out.members.find((m) => m.ref === "b");
+    assert.equal(b.id, "m-b"); // same identity row
+    assert.deepEqual(b.cadence, { cron: "0 8 * * *" }); // owner's kept
+    assert.equal(b.kpiSlots[0].label, "主人改");
+    assert.deepEqual(out.diff.keptEdits, ["b"]);
+    assert.equal(b.sourceRemoved, false);
+  });
+
+  it("adds new refs and flags old-only refs as sourceRemoved (never drops)", () => {
+    const oldMembers = [{ id: "m-b", ref: "b", title: "乙岗" }];
+    const newMembers = [{ ref: "a", title: "甲岗" }, { ref: "b", title: "乙岗" }];
+    const out = mergeStructure({ oldMembers, oldEdges: [], newMembers, newEdges: [] });
+    const a = out.members.find((m) => m.ref === "a");
+    const b = out.members.find((m) => m.ref === "b");
+    assert.equal(a.id, null); // fresh id assigned by caller
+    assert.equal(b.id, "m-b");
+    assert.deepEqual(out.diff.added, ["a"]);
+    assert.deepEqual(out.diff.removed, []);
+  });
+
+  it("marks a dropped ref sourceRemoved and keeps its row", () => {
+    const oldMembers = [{ id: "m-d", ref: "d", title: "丁岗", cadence: { cron: "1 1 * * *" } }];
+    const newMembers = [{ ref: "a", title: "甲岗" }];
+    const out = mergeStructure({ oldMembers, oldEdges: [], newMembers, newEdges: [] });
+    const d = out.members.find((m) => m.ref === "d");
+    assert.ok(d, "removed post row must still exist");
+    assert.equal(d.sourceRemoved, true);
+    assert.deepEqual(d.cadence, { cron: "1 1 * * *" }); // owner edit preserved
+    assert.deepEqual(out.diff.removed, ["d"]);
+  });
+
+  it("anchorless old rows are kept untouched", () => {
+    const oldMembers = [{ id: "m-x", ref: null, title: "旧岗无ref" }];
+    const out = mergeStructure({ oldMembers, oldEdges: [], newMembers: [{ ref: "a", title: "甲岗" }], newEdges: [] });
+    assert.ok(out.members.find((m) => m.id === "m-x"));
+  });
+
+  it("aligns edges by (kind,from,to), keeping live, adding new", () => {
+    const oldEdges = [{ id: "e1", kind: "handoff", from: "a", to: "b" }];
+    const newEdges = [{ kind: "handoff", from: "a", to: "b" }, { kind: "handoff", from: "a", to: "c" }];
+    const oldMembers = [{ id: "m-a", ref: "a" }, { id: "m-b", ref: "b" }];
+    const newMembers = [{ ref: "a" }, { ref: "b" }, { ref: "c" }];
+    const out = mergeStructure({ oldMembers, oldEdges, newMembers, newEdges });
+    assert.equal(out.edges.length, 2);
+    assert.equal(out.edges.find((e) => e.to === "b").id, "e1"); // kept
+    assert.equal(out.edges.find((e) => e.to === "c").id, null); // new
+  });
+});
+
+describe("listFleetsBySourcePack", () => {
+  it("returns all fleets one owner landed from a pack", () => {
+    const tdb = createFleetDatabase({ file: path.join(fs.mkdtempSync(path.join(os.tmpdir(), "idb-")), "f.db") });
+    tdb.createFleet({ id: "f1", name: "A", ownerEmail: "o@x", origin: "facet", sourcePackId: "p1" });
+    tdb.createFleet({ id: "f2", name: "B", ownerEmail: "o@x", origin: "facet", sourcePackId: "p1" });
+    tdb.createFleet({ id: "f3", name: "C", ownerEmail: "other@x", origin: "facet", sourcePackId: "p1" });
+    const got = tdb.listFleetsBySourcePack({ ownerEmail: "o@x", packId: "p1" });
+    assert.equal(got.length, 2);
+    assert.deepEqual(got.map((f) => f.id).sort(), ["f1", "f2"]);
+    tdb.close();
+  });
+});
+
+// ── facet-fleet-iteration-depth: route-level dry-run + merge write + by-source ──
+describe("from-pack merge rebuild (route)", () => {
+  let server, base, rdb;
+  const v1 = { name: "mt", fleet: { name: "合并团队", members: [
+    { ref: "a", title: "甲岗", target: { kind: "existing-persona", id: "p-a" } },
+    { ref: "b", title: "乙岗", target: { kind: "existing-persona", id: "p-b" }, cadence: { cron: "0 9 * * *", promptTemplate: "x" } },
+  ], orchestration: { edges: [{ kind: "handoff", from: "a", to: "b" }] } } };
+  const v2 = { name: "mt", fleet: { name: "合并团队", members: [
+    { ref: "a", title: "甲岗", target: { kind: "existing-persona", id: "p-a" } },
+    { ref: "b", title: "乙岗", target: { kind: "existing-persona", id: "p-b" }, cadence: { cron: "0 10 * * *", promptTemplate: "x" } },
+    { ref: "c", title: "丙岗", target: { kind: "existing-persona", id: "p-c" } },
+  ], orchestration: { edges: [{ kind: "handoff", from: "a", to: "b" }] } } };
+  const v3 = { name: "mt", fleet: { name: "合并团队", members: [
+    { ref: "a", title: "甲岗", target: { kind: "existing-persona", id: "p-a" } },
+    { ref: "c", title: "丙岗", target: { kind: "existing-persona", id: "p-c" } },
+  ], orchestration: { edges: [] } } }; // drops b, keeps a,c
+  const st = { latest: 1, m: { 1: v1, 2: v2, 3: v3 } };
+  const reg = {
+    packRowPublic: (id) => (id === "pack_m" ? { id } : null),
+    versions: (id) => (id === "pack_m" ? [{ version: st.latest }] : { error: "nf" }),
+    getVersion: (id, v) => (id === "pack_m" && st.m[v] ? { id, version: v, manifest: st.m[v] } : null),
+  };
+  before(async () => {
+    const rt = fs.mkdtempSync(path.join(os.tmpdir(), "merge-route-"));
+    rdb = createFleetDatabase({ file: path.join(rt, "fleets.db") });
+    const app = express(); app.use(express.json());
+    registerFleetRoutes(app, { resolveUser: () => ({ email: "mo@x", groups: [] }), dataRoot: rt, fleetDb: rdb, registry: reg });
+    await new Promise((r) => { server = app.listen(0, r); });
+    base = `http://127.0.0.1:${server.address().port}`;
+  });
+  after(() => { server?.close(); rdb.close(); });
+  const post = (b) => fetch(`${base}/api/fleets/from-pack`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
+  const get = (qs) => fetch(`${base}/api/fleets/by-source?${qs}`);
+
+  it("land v1, owner edits b's cadence, upgrade to v2", async () => {
+    const r = await post({ packId: "pack_m" });
+    assert.equal(r.status, 201);
+    const fid = rdb.getFleetBySourcePack({ ownerEmail: "mo@x", packId: "pack_m" }).id;
+    const b = rdb.listMembers(fid).find((m) => m.ref === "b");
+    rdb.updateMember(b.id, { cadence: { cron: "30 7 * * *", promptTemplate: "OWNER" } });
+    st.latest = 2;
+  });
+
+  it("dry-run preview reports added/removed/kept-edits WITHOUT writing", async () => {
+    const fid = rdb.getFleetBySourcePack({ ownerEmail: "mo@x", packId: "pack_m" }).id;
+    const before = rdb.listMembers(fid).length;
+    const r = await post({ packId: "pack_m", rebuild: true, dryRun: true });
+    assert.equal(r.status, 200);
+    const b = await r.json();
+    assert.ok(b.preview, "preview present");
+    assert.deepEqual(b.preview.added, ["c"]);
+    assert.deepEqual(b.preview.keptEdits, ["b"]);
+    assert.equal(rdb.listMembers(fid).length, before); // NOT written
+  });
+
+  it("confirmed merge keeps owner cadence, adds c, identity preserved", async () => {
+    const fid = rdb.getFleetBySourcePack({ ownerEmail: "mo@x", packId: "pack_m" }).id;
+    const r = await post({ packId: "pack_m", rebuild: true });
+    assert.equal(r.status, 200);
+    const members = rdb.listMembers(fid);
+    const b = members.find((m) => m.ref === "b");
+    const c = members.find((m) => m.ref === "c");
+    assert.equal(b.cadence.cron, "30 7 * * *"); // OWNER value survived v2's 0 10
+    assert.equal(b.cadence.promptTemplate, "OWNER");
+    assert.ok(c, "new post c added");
+    assert.equal(rdb.getFleet(fid).id, fid); // identity
+  });
+
+  it("upgrade to v3 drops b: b marked sourceRemoved, not deleted", async () => {
+    st.latest = 3;
+    const fid = rdb.getFleetBySourcePack({ ownerEmail: "mo@x", packId: "pack_m" }).id;
+    await post({ packId: "pack_m", rebuild: true });
+    const b = rdb.listMembers(fid).find((m) => m.ref === "b");
+    assert.ok(b, "dropped post still exists");
+    assert.equal(b.sourceRemoved, true);
+  });
+
+  it("by-source reverse lookup returns the owner's fleets for the pack", async () => {
+    const r = await get("packId=pack_m");
+    assert.equal(r.status, 200);
+    const b = await r.json();
+    assert.ok(b.fleets.length >= 1);
+    assert.ok(b.fleets.every((f) => f.id));
+  });
+});

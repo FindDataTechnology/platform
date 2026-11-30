@@ -17,7 +17,7 @@
 
 import path from "node:path";
 import { Router } from "express";
-import { createFleetDatabase, staleSourceOf } from "./fleets-db.js";
+import { createFleetDatabase, staleSourceOf, mergeStructure } from "./fleets-db.js";
 import { parseFleetTemplate } from "../server/fleet-template.js";
 
 const CONSOLE_SLUG_MAX = 40;
@@ -261,6 +261,17 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     res.json(buildFleetConsoleView({ db, fleet, surface }));
   });
 
+  // Reverse lookup for the source document (facet-fleet-iteration-depth D5):
+  // "which teams did I deploy from this pack/document". Owner-scoped, list only.
+  router.get("/by-source", (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+    const packId = typeof req.query?.packId === "string" ? req.query.packId.trim() : "";
+    if (!packId) return res.status(400).json({ error: "packId is required" });
+    const fleets = db.listFleetsBySourcePack({ ownerEmail: user.email, packId });
+    res.json({ fleets: fleets.map((f) => ({ id: f.id, name: f.name, state: f.state, sourcePackVersion: f.sourcePackVersion ?? null })) });
+  });
+
   router.get("/:id", (req, res) => {
     const user = resolveUser(req);
     if (!user) return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
@@ -290,6 +301,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       if (typeof m.ref === "string" && m.ref) idByRef.set(m.ref, id);
       memberRows.push({
         id,
+        ref: typeof m.ref === "string" && m.ref ? m.ref : null,
         title: m.title.trim(),
         // parentRef resolves within the same payload; a forward reference is
         // left null rather than guessed.
@@ -336,6 +348,58 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     for (const m of memberRows) db.createMember({ ...m, fleetId: fleet.id });
     for (const e of edgeRows) db.createEdge({ ...e, fleetId: fleet.id });
     return db.getFleet(fleet.id);
+  }
+
+  // Merge a fleet's current structure with a new source version
+  // (facet-fleet-iteration-depth). Reads the current rows, projects the new
+  // template into ref-space rows, runs the pure mergeStructure, then resolves
+  // ids + ref→id edges. dryRun=true computes the diff without writing.
+  function mergeIntoFleet({ fleet, template, sourcePackVersion, dryRun }) {
+    const oldMembers = db.listMembers(fleet.id).map((m) => ({ ...m })); // includes ref/parentId
+    const idByRef = new Map();
+    for (const m of oldMembers) if (m.ref) idByRef.set(m.ref, m.id);
+    // memberId → ref, to express old edges in ref space
+    const refById = new Map(oldMembers.filter((m) => m.ref).map((m) => [m.id, m.ref]));
+    const oldEdges = db.listEdges(fleet.id).map((e) => ({ kind: e.kind, from: refById.get(e.from) ?? e.from, to: refById.get(e.to) ?? e.to }));
+    const { memberRows, edgeRows } = buildStructure(template.members, template.orchestration ?? null);
+    // New members in ref space (buildStructure kept ref on each row).
+    const newMembers = memberRows.map((m) => ({ ref: m.ref, title: m.title, cadence: m.cadence, kpiSlots: m.kpiSlots, harness: m.harness }));
+    // New edges still carry refs? buildStructure already rewrote refs→new ids.
+    // Re-express them in ref space via the reverse of buildStructure's mapping.
+    const newIdToRef = new Map(memberRows.filter((m) => m.ref).map((m) => [m.id, m.ref]));
+    const newEdges = edgeRows.map((e) => ({ kind: e.kind, from: newIdToRef.get(e.from) ?? e.from, to: newIdToRef.get(e.to) ?? e.to }));
+
+    const merged = mergeStructure({ oldMembers, oldEdges, newMembers, newEdges });
+
+    // Resolve merged members: existing ids keep; new ones get fresh ids.
+    const finalById = new Map();
+    const membersToWrite = merged.members.map((m) => {
+      const id = m.id ?? newId("fm");
+      if (m.ref) finalById.set(m.ref, id);
+      return {
+        id,
+        ref: m.ref ?? null,
+        title: m.title,
+        parentId: m.parentId ?? null,
+        cadence: m.cadence ?? null,
+        kpiSlots: m.kpiSlots ?? [],
+        harness: m.harness ?? null,
+        sourceRemoved: !!m.sourceRemoved,
+        sortKey: m.sortKey,
+      };
+    });
+    const memberIdSet = new Set(membersToWrite.map((m) => m.id));
+    const edgesToWrite = [];
+    for (const [i, e] of merged.edges.entries()) {
+      const from = finalById.get(e.from) ?? e.from;
+      const to = finalById.get(e.to) ?? e.to;
+      if (!memberIdSet.has(from) || !memberIdSet.has(to)) continue;
+      edgesToWrite.push({ id: newId("fe"), kind: e.kind, from, to, sortKey: i });
+    }
+
+    if (dryRun) return { diff: merged.diff };
+    const fleet2 = db.replaceStructure(fleet.id, { members: membersToWrite, edges: edgesToWrite, sourcePackVersion });
+    return { fleet: fleet2, diff: merged.diff };
   }
 
   router.post("/", (req, res) => {
@@ -397,9 +461,18 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
         if (!manifest.fleet) return res.status(400).json({ error: `pack '${packId}' carries no fleet template` });
         const parsed = parseFleetTemplate(manifest);
         if (!parsed.ok) return res.status(400).json({ error: `invalid fleet template: ${parsed.error}` });
-        const { memberRows, edgeRows } = buildStructure(parsed.template.members, parsed.template.orchestration ?? null);
-        const fleet = db.replaceStructure(existing.id, { members: memberRows, edges: edgeRows, sourcePackVersion: resolvedVersion });
-        return res.status(200).json({ ...fleetDetail({ db, fleet, registry }), rebuilt: true, staleSource: stale });
+        // reset:true = the old full replace (opt-in "align from scratch").
+        if (req.body?.reset === true) {
+          const { memberRows, edgeRows } = buildStructure(parsed.template.members, parsed.template.orchestration ?? null);
+          const fleet = db.replaceStructure(existing.id, { members: memberRows, edges: edgeRows, sourcePackVersion: resolvedVersion });
+          return res.status(200).json({ ...fleetDetail({ db, fleet, registry }), rebuilt: true, reset: true, staleSource: stale });
+        }
+        // Default: ref-aligned merge that keeps the owner's edits. dryRun only
+        // computes the preview; no write.
+        const dryRun = req.body?.dryRun === true;
+        const out = mergeIntoFleet({ fleet: existing, template: parsed.template, sourcePackVersion: resolvedVersion, dryRun });
+        if (dryRun) return res.status(200).json({ preview: out.diff, staleSource: stale });
+        return res.status(200).json({ ...fleetDetail({ db, fleet: out.fleet, registry }), rebuilt: true, diff: out.diff, staleSource: stale });
       }
       return res.status(200).json({
         ...fleetDetail({ db, fleet: existing, registry }),

@@ -37,6 +37,115 @@ export function staleSourceOf({ fleetPackVersion, latestPackVersion } = {}) {
   return null;
 }
 
+// Pure merge of a fleet's current structure with a new source version
+// (facet-fleet-iteration-depth D2). Aligns posts by `ref`:
+//   - ref in both  -> KEEP the owner's edits (cadence/kpiSlots/harness/title),
+//                     adopt the new sortKey/ref; not flagged removed.
+//   - ref only new -> added.
+//   - ref only old -> kept with sourceRemoved:true (never silently deleted).
+// Old rows with no ref (pre-ref fleets) are treated as "anchorless, keep as-is"
+// — conservative: never dropped, never matched (can't safely align them).
+// Edges align by (kind, fromRef, toRef): kept when both endpoints still exist
+// (a sourceRemoved post still exists), else dropped; new ones added.
+// Members/edges are plain objects; returns fresh arrays + a diff for the
+// dry-run preview. No db, no IO.
+export function mergeStructure({ oldMembers = [], oldEdges = [], newMembers = [], newEdges = [] } = {}) {
+  const oldByRef = new Map();
+  const anchorless = [];
+  for (const m of oldMembers) {
+    if (m?.ref) oldByRef.set(m.ref, m);
+    else anchorless.push(m);
+  }
+  const kept = [];
+  const keptEdits = [];
+  const added = [];
+  const liveRefs = new Set(); // refs present in the merged result (incl. sourceRemoved)
+  const now = Date.now();
+
+  for (const [i, nm] of newMembers.entries()) {
+    const ref = nm?.ref;
+    const old = ref ? oldByRef.get(ref) : null;
+    if (old) {
+      // Keep the owner's declared edits; take the new structure's ordering/ref.
+      const merged = {
+        id: old.id, // stable identity — updates the existing row, not a new one
+        ref,
+        title: old.title ?? nm.title, // owner may have renamed; keep theirs
+        parentId: old.parentId ?? null,
+        cadence: old.cadence ?? null,
+        kpiSlots: old.kpiSlots ?? [],
+        harness: old.harness ?? null,
+        sortKey: i,
+        sourceRemoved: false,
+      };
+      const edited = (nm.cadence != null && JSON.stringify(old.cadence) !== JSON.stringify(nm.cadence)) ||
+        (nm.kpiSlots != null && JSON.stringify(old.kpiSlots ?? []) !== JSON.stringify(nm.kpiSlots)) ||
+        (nm.harness != null && old.harness !== nm.harness) ||
+        (nm.title != null && old.title !== nm.title);
+      if (edited) keptEdits.push(ref);
+      kept.push(merged);
+      liveRefs.add(ref);
+    } else {
+      added.push(ref ?? null);
+      kept.push({
+        id: null, // caller assigns a fresh id
+        ref: ref ?? null,
+        title: nm.title,
+        parentId: null,
+        cadence: nm.cadence ?? null,
+        kpiSlots: nm.kpiSlots ?? [],
+        harness: nm.harness ?? null,
+        sortKey: i,
+        sourceRemoved: false,
+      });
+      if (ref) liveRefs.add(ref);
+    }
+  }
+  // Old posts not referenced by the new version: keep, flag sourceRemoved.
+  const removed = [];
+  for (const om of oldByRef.values()) {
+    if (liveRefs.has(om.ref)) continue;
+    removed.push(om.ref);
+    kept.push({
+      id: om.id,
+      ref: om.ref,
+      title: om.title,
+      parentId: om.parentId ?? null,
+      cadence: om.cadence ?? null,
+      kpiSlots: om.kpiSlots ?? [],
+      harness: om.harness ?? null,
+      sortKey: kept.length,
+      sourceRemoved: true,
+    });
+  }
+  // Anchorless old rows: keep untouched (conservative).
+  for (const am of anchorless) {
+    kept.push({ ...am, sourceRemoved: false, sortKey: kept.length });
+  }
+
+  // Edges: key by (kind, fromRef, toRef); keep when both endpoints live.
+  const edgeKey = (e) => `${e.kind}\u0000${e.from}\u0000${e.to}`;
+  const oldEdgeByKey = new Map(oldEdges.map((e) => [edgeKey(e), e]));
+  const newEdgeKeys = new Set(newEdges.map(edgeKey));
+  const edges = [];
+  for (const [i, ne] of newEdges.entries()) {
+    const old = oldEdgeByKey.get(edgeKey(ne));
+    if (old) {
+      edges.push({ id: old.id, kind: ne.kind, from: ne.from, to: ne.to, sortKey: i });
+    } else if (liveRefs.has(ne.from) && liveRefs.has(ne.to)) {
+      edges.push({ id: null, kind: ne.kind, from: ne.from, to: ne.to, sortKey: i });
+    }
+  }
+  // Old edges not in the new version are dropped (they reference a structure
+  // the new source no longer declares) — this is the one thing merge prunes,
+  // and only edges, never posts.
+  return {
+    members: kept,
+    edges,
+    diff: { added, removed, keptEdits },
+  };
+}
+
 export function createFleetDatabase({ file } = {}) {
   if (!file) throw new Error("createFleetDatabase needs { file }");
   const dir = path.dirname(file);
@@ -85,6 +194,15 @@ export function createFleetDatabase({ file } = {}) {
     updated_at INTEGER NOT NULL
   )`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_fleet_members_fleet ON fleet_members(fleet_id, sort_key)`);
+  // Merge anchors (facet-fleet-iteration-depth D1/D4): `ref` is the template
+  // member's stable ref — the key a re-cast merge aligns old↔new posts by
+  // (facet never stored it before, only a generated id). `source_removed` marks
+  // a post the NEW source version dropped: kept (with the owner's edits) and
+  // shown as "removed from source", never silently deleted. Both nullable/0 on
+  // old rows. Idempotent — CREATE TABLE won't add them to an existing db.
+  for (const [col, ddl] of [["ref", "ALTER TABLE fleet_members ADD COLUMN ref TEXT"], ["source_removed", "ALTER TABLE fleet_members ADD COLUMN source_removed INTEGER DEFAULT 0"]]) {
+    if (!db.prepare("PRAGMA table_info(fleet_members)").all().some((c) => c.name === col)) db.exec(ddl);
+  }
 
   db.exec(`CREATE TABLE IF NOT EXISTS fleet_edges (
     id TEXT PRIMARY KEY,
@@ -144,6 +262,8 @@ export function createFleetDatabase({ file } = {}) {
       kpiSlots: json(row.kpi_slots, []),
       harness: row.harness,
       sortKey: row.sort_key,
+      ref: row.ref ?? null,
+      sourceRemoved: !!row.source_removed,
     };
 
   const toEdge = (row) =>
@@ -209,6 +329,17 @@ export function createFleetDatabase({ file } = {}) {
     );
   }
 
+  // All fleets one owner landed from a pack (facet-fleet-iteration-depth D5:
+  // the source document's reverse lookup — "which teams did I deploy from this
+  // document"). Multiple rows are possible across re-lands/resets.
+  function listFleetsBySourcePack({ ownerEmail, packId } = {}) {
+    if (!ownerEmail || !packId) return [];
+    return db
+      .prepare("SELECT * FROM fleets WHERE owner_email = ? AND source_pack_id = ? ORDER BY created_at DESC")
+      .all(ownerEmail, packId)
+      .map(toFleet);
+  }
+
   function listFleets({ ownerEmail = null } = {}) {
     const rows = ownerEmail
       ? db.prepare("SELECT * FROM fleets WHERE owner_email = ? ORDER BY created_at DESC").all(ownerEmail)
@@ -261,8 +392,8 @@ export function createFleetDatabase({ file } = {}) {
       db.prepare("DELETE FROM fleet_members WHERE fleet_id = ?").run(fleetId);
       for (const m of members) {
         db.prepare(`
-          INSERT INTO fleet_members (id, fleet_id, title, parent_id, cadence, kpi_slots, harness, sort_key, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO fleet_members (id, fleet_id, title, parent_id, cadence, kpi_slots, harness, ref, source_removed, sort_key, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
           m.id,
           fleetId,
@@ -271,6 +402,8 @@ export function createFleetDatabase({ file } = {}) {
           m.cadence ? JSON.stringify(m.cadence) : null,
           JSON.stringify(m.kpiSlots ?? []),
           m.harness ?? null,
+          m.ref ?? null,
+          m.sourceRemoved ? 1 : 0,
           Number.isFinite(m.sortKey) ? m.sortKey : now,
           now,
           now,
@@ -298,8 +431,8 @@ export function createFleetDatabase({ file } = {}) {
   function createMember(member) {
     const now = Date.now();
     db.prepare(`
-      INSERT INTO fleet_members (id, fleet_id, title, parent_id, cadence, kpi_slots, harness, sort_key, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO fleet_members (id, fleet_id, title, parent_id, cadence, kpi_slots, harness, ref, source_removed, sort_key, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       member.id,
       member.fleetId,
@@ -308,6 +441,8 @@ export function createFleetDatabase({ file } = {}) {
       member.cadence ? JSON.stringify(member.cadence) : null,
       JSON.stringify(member.kpiSlots ?? []),
       member.harness ?? null,
+      member.ref ?? null,
+      member.sourceRemoved ? 1 : 0,
       Number.isFinite(member.sortKey) ? member.sortKey : now,
       now,
       now,
@@ -424,6 +559,7 @@ export function createFleetDatabase({ file } = {}) {
     getFleet,
     getFleetByConsoleSlug,
     getFleetBySourcePack,
+    listFleetsBySourcePack,
     listFleets,
     updateFleet,
     deleteFleet,
