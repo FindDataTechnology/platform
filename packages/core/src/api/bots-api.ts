@@ -60,6 +60,17 @@ export interface Bot {
   allowedSenders: string[];
   /** Server-computed effective posture + reason. */
   toolPosture: BotToolPosture;
+  /**
+   * Channel lifecycle, decided by the server (self-serve-channel-onboarding 4.2):
+   * "online" only after a REAL inbound message, never because saving succeeded.
+   * Absent on older servers → treat as unknown.
+   */
+  status?: "legacy" | "pending" | "online";
+  activity?: {
+    lastInboundAt?: string | null;
+    lastOutboundAt?: string | null;
+    lastError?: string | null;
+  };
 }
 
 // GET /api/bots/:id/qr — exactly one of the panel states, derived in the UI:
@@ -92,6 +103,22 @@ const send = (url: string, method: string, body?: unknown) =>
 
 export async function listBots(): Promise<{ bots: Bot[]; types: BotType[] }> {
   return jsonOrThrow(await http("/api/bots"));
+}
+
+/**
+ * Ask the transport what it knows about this channel (binding present? transport
+ * connected?). This is NOT proof that the customer pasted the right URL into
+ * their IM console — only a real message proves that.
+ */
+export async function verifyBot(id: string): Promise<{
+  ok: boolean;
+  callbackUrl?: string;
+  available?: boolean;
+  reason?: string;
+  detail?: string;
+  health?: unknown;
+}> {
+  return jsonOrThrow(await send(`/api/bots/${encodeURIComponent(id)}/verify`, "POST", {}));
 }
 
 export async function createBot(input: {

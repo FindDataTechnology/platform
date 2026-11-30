@@ -34,6 +34,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   listBots,
   createBot,
+  verifyBot,
   updateBot,
   deleteBot,
   getBotDispositions,
@@ -67,6 +68,7 @@ export function BotsPage() {
   const [loaded, setLoaded] = useState(false);
   const [types, setTypes] = useState<BotType[]>([]);
   const [form, setForm] = useState<FormState>({ mode: "closed" });
+  const [verifying, setVerifying] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<Bot | null>(null);
 
   const refresh = useCallback(async () => {
@@ -110,6 +112,23 @@ export function BotsPage() {
       showToast({ severity: "error", title: t("botsPage.webhookCopied") });
     } catch {
       showToast({ severity: "error", title: t("botsPage.copyFailed") });
+    }
+  };
+
+  // Ask the transport about one channel. It answers "is this binding live in
+  // fd-bot", not "did the customer paste the URL correctly" — only a real
+  // message proves the latter, which is why the row stays `pending` until one
+  // arrives.
+  const verifyChannel = async (bot: Bot) => {
+    setVerifying(bot.id);
+    try {
+      const r = await verifyBot(bot.id);
+      if (r.ok) showToast({ severity: "success", title: t("botsPage.verifyOk") });
+      else showToast({ severity: "error", title: t("botsPage.verifyFail"), description: r.detail ?? r.reason });
+    } catch (e) {
+      showToast({ severity: "error", title: (e as Error).message });
+    } finally {
+      setVerifying(null);
     }
   };
 
@@ -173,8 +192,21 @@ export function BotsPage() {
                       </span>
                       <div className="min-w-0">
                         <div className="truncate font-medium text-foreground">{bot.name}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {t(`botsPage.types.${bot.type}`, bot.type)}
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <span>{t(`botsPage.types.${bot.type}`, bot.type)}</span>
+                          {bot.status && bot.status !== "legacy" && (
+                            <span
+                              data-testid="bot-status"
+                              title={bot.activity?.lastInboundAt ?? undefined}
+                              className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
+                                bot.status === "online"
+                                  ? "bg-emerald-500/10 text-emerald-600"
+                                  : "bg-amber-500/10 text-amber-600"
+                              }`}
+                            >
+                              {t(`botsPage.status.${bot.status}`)}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -196,6 +228,15 @@ export function BotsPage() {
                       </Button>
                       <Button variant="outline" size="sm" onClick={() => setForm({ mode: "edit", bot })}>
                         <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => verifyChannel(bot)}
+                        disabled={verifying === bot.id}
+                        data-testid="bot-verify"
+                      >
+                        {verifying === bot.id ? t("botsPage.verifying") : t("botsPage.verify")}
                       </Button>
                       <Button variant="outline" size="sm" onClick={() => setToDelete(bot)} data-testid="bot-delete">
                         <Trash2 className="h-4 w-4" />
