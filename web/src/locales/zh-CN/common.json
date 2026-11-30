@@ -3699,7 +3699,7 @@
     "create": "创建智能体团队",
     "empty": "还没有智能体团队，点右上角创建第一个",
     "aiDraft": "让 AI 起草一个团队",
-    "aiDraftPrompt": "帮我开一个智语房间：先说主题，我来拟议题与邀请对象。",
+    "aiDraftPrompt": "帮我起草一个智能体团队：先说目标，我来细化成员与分工。",
     "archivedGroup": "已归档（{{count}}）",
     "nameLabel": "智能体团队名称",
     "namePlaceholder": "如：内容工作室",
@@ -4232,8 +4232,7 @@
       }
     },
     "searchPlaceholder": "搜索团队…",
-    "searchEmpty": "没有匹配的团队",
-    "aiDraftPrompt": "帮我起草一个智能体团队：先说目标，我来细化成员与分工。"
+    "searchEmpty": "没有匹配的团队"
   },
   "facetCurate": {
     "gaps": {
@@ -4950,6 +4949,19 @@
       "confirm": "确认解除",
       "cancel": "取消",
       "error": "解除失败，请重试"
+    },
+    "workspace": {
+      "title": "共享工作区",
+      "root": "盘",
+      "members": "成员",
+      "none": "此机器未配置共享工作区",
+      "noClaims": "当前无认领",
+      "claimState": {
+        "running": "进行中",
+        "stalled": "停滞",
+        "dead": "失效",
+        "unknown": "未知"
+      }
     }
   },
   "agentTeams": {

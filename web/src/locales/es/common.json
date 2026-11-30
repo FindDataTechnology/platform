@@ -3699,7 +3699,7 @@
     "create": "Crear equipo",
     "empty": "Aún no hay equipos de agentes: crea el primero",
     "aiDraft": "Deja que la IA redacte un equipo",
-    "aiDraftPrompt": "Abramos una sala de Zhiyu: diga el tema y yo propongo la agenda e invitados.",
+    "aiDraftPrompt": "Redacta un equipo de agentes: empieza por el objetivo y yo afino miembros y roles.",
     "archivedGroup": "Archivados ({{count}})",
     "nameLabel": "Nombre",
     "namePlaceholder": "p. ej. Estudio de contenido",
@@ -4232,8 +4232,7 @@
       }
     },
     "searchPlaceholder": "Buscar equipos…",
-    "searchEmpty": "Ningún equipo coincide",
-    "aiDraftPrompt": "Redacta un equipo de agentes: empieza por el objetivo y yo afino miembros y roles."
+    "searchEmpty": "Ningún equipo coincide"
   },
   "facetCurate": {
     "gaps": {
@@ -4950,6 +4949,19 @@
       "confirm": "Desvincular",
       "cancel": "Cancelar",
       "error": "No se pudo desvincular. Inténtalo de nuevo."
+    },
+    "workspace": {
+      "title": "Espacio compartido",
+      "root": "Disco",
+      "members": "Miembros",
+      "none": "Sin espacio compartido en esta máquina",
+      "noClaims": "Sin reclamaciones activas",
+      "claimState": {
+        "running": "activa",
+        "stalled": "atascada",
+        "dead": "caída",
+        "unknown": "desconocida"
+      }
     }
   },
   "agentTeams": {

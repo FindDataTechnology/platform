@@ -70,6 +70,10 @@ interface MachineDetail {
     deployments: DeploymentRow[];
     agents: { key: string; state: string; port: number | null; version: number | null }[];
     merge: { desiredVersionSeen: number | null; rejects?: { agentPath: string; code: string }[] } | null;
+    // Shared workspace (openspec: shared-agent-workspace 2.3): the effective
+    // workspace this machine converged on, and the claim snapshot it reported.
+    workspace?: { root: string; members: string[] } | null;
+    workspace_claims?: { unit: string; holder: string | null; state: string; age: number | null }[];
   } | null;
   desired: { version: number; entries: DesiredEntry[]; updatedAt: number | null };
   health: Health;
@@ -649,6 +653,35 @@ export function MachinesPage() {
                             </li>
                           ))}
                         </ul>
+                      )}
+                    </section>
+
+                    <section data-testid="machine-workspace">
+                      <h3 className="mb-2 text-sm font-medium">{t("machines.workspace.title")}</h3>
+                      {detail.detail.workspace ? (
+                        <>
+                          <p className="text-xs text-muted-foreground" data-testid="machine-workspace-root">
+                            {t("machines.workspace.root")}: <span className="font-mono">{detail.detail.workspace.root}</span>
+                            {detail.detail.workspace.members.length > 0 ? ` · ${t("machines.workspace.members")}: ${detail.detail.workspace.members.join(", ")}` : ""}
+                          </p>
+                          {detail.detail.workspace_claims && detail.detail.workspace_claims.length > 0 ? (
+                            <ul className="mt-2 space-y-1" data-testid="machine-workspace-claims">
+                              {detail.detail.workspace_claims.map((c) => (
+                                <li key={c.unit} className="flex items-center justify-between rounded border border-border px-3 py-2 text-sm" data-state={c.state}>
+                                  <span className="truncate font-mono text-xs">{c.unit}</span>
+                                  <span className="text-xs text-muted-foreground">
+                                    {c.holder ?? "—"} · <span className={c.state === "running" ? "" : "text-warning"}>{t(`machines.workspace.claimState.${c.state}`)}</span>
+                                    {c.age != null ? ` · ${clock(c.age)}` : ""}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="mt-2 text-xs text-muted-foreground">{t("machines.workspace.noClaims")}</p>
+                          )}
+                        </>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">{t("machines.workspace.none")}</p>
                       )}
                     </section>
 

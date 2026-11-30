@@ -3699,7 +3699,7 @@
     "create": "Créer une équipe",
     "empty": "Aucune équipe d'agents — créez la première",
     "aiDraft": "Laisser l’IA rédiger une équipe",
-    "aiDraftPrompt": "Ouvrons une salle Zhiyu : donnez le thème, je propose l'ordre du jour et les invités.",
+    "aiDraftPrompt": "Rédige une équipe d'agents : commence par l'objectif, j'affinerai les membres et les rôles.",
     "archivedGroup": "Archivées ({{count}})",
     "nameLabel": "Nom",
     "namePlaceholder": "ex. Studio de contenu",
@@ -4232,8 +4232,7 @@
       }
     },
     "searchPlaceholder": "Rechercher des équipes…",
-    "searchEmpty": "Aucune équipe correspondante",
-    "aiDraftPrompt": "Rédige une équipe d'agents : commence par l'objectif, j'affinerai les membres et les rôles."
+    "searchEmpty": "Aucune équipe correspondante"
   },
   "facetCurate": {
     "gaps": {
@@ -4950,6 +4949,19 @@
       "confirm": "Dissocier",
       "cancel": "Annuler",
       "error": "Échec de la dissociation. Réessayez."
+    },
+    "workspace": {
+      "title": "Espace partagé",
+      "root": "Disque",
+      "members": "Membres",
+      "none": "Aucun espace partagé sur cette machine",
+      "noClaims": "Aucune revendication active",
+      "claimState": {
+        "running": "en cours",
+        "stalled": "bloquée",
+        "dead": "morte",
+        "unknown": "inconnue"
+      }
     }
   },
   "agentTeams": {

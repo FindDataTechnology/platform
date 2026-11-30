@@ -3699,7 +3699,7 @@
     "create": "Create team",
     "empty": "No agent teams yet — create your first one",
     "aiDraft": "Let AI draft a team",
-    "aiDraftPrompt": "Open a Zhiyu room with me: state the topic, and I'll draft the agenda and invitees.",
+    "aiDraftPrompt": "Draft an agent team: start with the goal and I'll refine members and roles.",
     "archivedGroup": "Archived ({{count}})",
     "nameLabel": "Team name",
     "namePlaceholder": "e.g. Content Studio",
@@ -4232,8 +4232,7 @@
       }
     },
     "searchPlaceholder": "Search teams…",
-    "searchEmpty": "No matching teams",
-    "aiDraftPrompt": "Draft an agent team: start with the goal and I'll refine members and roles."
+    "searchEmpty": "No matching teams"
   },
   "facetCurate": {
     "gaps": {
@@ -4950,6 +4949,19 @@
       "confirm": "Unbind",
       "cancel": "Cancel",
       "error": "Unbind failed. Try again."
+    },
+    "workspace": {
+      "title": "Shared workspace",
+      "root": "Disk",
+      "members": "Members",
+      "none": "No shared workspace on this machine",
+      "noClaims": "No active claims",
+      "claimState": {
+        "running": "running",
+        "stalled": "stalled",
+        "dead": "dead",
+        "unknown": "unknown"
+      }
     }
   },
   "agentTeams": {

@@ -3699,7 +3699,7 @@
     "create": "エージェントチームを作成",
     "empty": "エージェントチームがありません。右上から作成してください",
     "aiDraft": "AI にチームを起草させる",
-    "aiDraftPrompt": "智語ルームを一緒に開きます。テーマを教えてください。議題と招待先は私が作ります。",
+    "aiDraftPrompt": "エージェントチームを起草します：まず目標を。メンバーと役割は私が詰めます。",
     "archivedGroup": "アーカイブ済み（{{count}}）",
     "nameLabel": "エージェントチーム名",
     "namePlaceholder": "例：コンテンツスタジオ",
@@ -4232,8 +4232,7 @@
       }
     },
     "searchPlaceholder": "チームを検索…",
-    "searchEmpty": "一致するチームがありません",
-    "aiDraftPrompt": "エージェントチームを起草します：まず目標を。メンバーと役割は私が詰めます。"
+    "searchEmpty": "一致するチームがありません"
   },
   "facetCurate": {
     "gaps": {
@@ -4950,6 +4949,19 @@
       "confirm": "解除する",
       "cancel": "キャンセル",
       "error": "解除に失敗しました。再試行してください。"
+    },
+    "workspace": {
+      "title": "共有ワークスペース",
+      "root": "ディスク",
+      "members": "メンバー",
+      "none": "このマシンに共有ワークスペースはありません",
+      "noClaims": "有効なクレームなし",
+      "claimState": {
+        "running": "実行中",
+        "stalled": "停滞",
+        "dead": "停止",
+        "unknown": "不明"
+      }
     }
   },
   "agentTeams": {
