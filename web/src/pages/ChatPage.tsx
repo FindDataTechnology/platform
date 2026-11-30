@@ -496,11 +496,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
                 {t("copilot.focusPending", { defaultValue: "正在切换到聚焦预设…" })}
               </span>
             )
-          ) : (
-            <span data-testid="copilot-focus" data-state="unfocused">
-              {t("copilot.unfocused", { defaultValue: "未聚焦：该线助手 pack 未安装" })}
-            </span>
-          )}
+          ) : null}
           {boardLine && (
             <button
               type="button"
