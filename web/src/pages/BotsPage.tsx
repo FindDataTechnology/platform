@@ -169,7 +169,7 @@ export function BotsPage() {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span data-testid="bot-card-icon" className="shrink-0">
-                        <BotPlatformIcon type={bot.type} className="h-6 w-6" />
+                        <BotPlatformIcon type={bot.type} className="h-7 w-7" />
                       </span>
                       <div className="min-w-0">
                         <div className="truncate font-medium text-foreground">{bot.name}</div>

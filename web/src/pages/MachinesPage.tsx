@@ -534,7 +534,7 @@ export function MachinesPage() {
       ) : !machines || machines.length === 0 ? (
         <div data-testid="machines-empty">
           <EmptyState
-            icon={<Laptop className="h-6 w-6" aria-hidden="true" />}
+            icon={<Laptop className="h-7 w-7" aria-hidden="true" />}
             title={t("machines.empty")}
             action={<Button onClick={() => setPairing(true)} data-testid="machines-empty-pair">{t("machines.pair.emptyCta")}</Button>}
           />
