@@ -7,6 +7,7 @@ import { Chat, ChatHeader, ChatWelcome, Composer, PendingLane, PlanPanel, WakeSt
 import { useBranding } from "@/hooks/useAppConfig";
 import { parseDomainEntry } from "@/lib/domainEntry";
 import { studioHref } from "@/lib/studio-origin";
+import { useRuntimeReady } from "@/lib/runtime-ready";
 import { MemoryRecallCard } from "@/components/MemoryRecallCard";
 import type { ClientMessage } from "@platform/core";
 
@@ -211,6 +212,8 @@ export function ChatPage({ send, onToggleNav }: Props) {
   // its bubble and the wake state too.
   const pendingPrompts = useChatStore((s) => s.pendingPrompts);
   const awaitingRuntimeSince = useChatStore((s) => s.awaitingRuntimeSince);
+  // Server-side readiness (not mere socket state) gates flushing and sending.
+  const runtimeReady = useRuntimeReady(status);
 
   // Send the focus switch once per attempt, only when the runtime is known to
   // be on another agent: switching to the current agent returns without an
@@ -319,10 +322,10 @@ export function ChatPage({ send, onToggleNav }: Props) {
     // Flush only when the runtime has actually answered its connect burst —
     // a bare socket-up is not readiness: the cell may still be starting dsh and
     // a prompt sent then comes back as a failure (observed live on a cold pod).
-    if (status !== "connected" || currentAgent === null || currentPreset === null) return;
+    if (status !== "connected" || !runtimeReady) return;
     const texts = useChatStore.getState().flushQueuedPrompts();
     for (const text of texts) sendWithContext({ type: "prompt", text });
-  }, [status, currentAgent, currentPreset, sendWithContext]);
+  }, [status, runtimeReady, sendWithContext]);
   // A queued prompt that never gets a socket expires visibly, not silently.
   useEffect(() => {
     const QUERY_TTL_MS = 10 * 60_000;
@@ -642,7 +645,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
                 <PendingLane pending={pendingPrompts} />
                 <WakeStrip since={awaitingRuntimeSince} />
               </div>
-              <Composer send={sendWithContext} value={draft} onChange={setDraft} focusTick={focusTick} />
+              <Composer send={sendWithContext} value={draft} onChange={setDraft} focusTick={focusTick} ready={runtimeReady} />
             </>
           ) : (
             <>
@@ -674,7 +677,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
                 <MemoryRecallCard key={currentSessionId} block={recall.block} />
               )}
               <Chat send={sendWithContext} onPrefill={prefillComposer} />
-              <Composer send={sendWithContext} value={draft} onChange={setDraft} focusTick={focusTick} />
+              <Composer send={sendWithContext} value={draft} onChange={setDraft} focusTick={focusTick} ready={runtimeReady} />
             </>
           )}
         </div>

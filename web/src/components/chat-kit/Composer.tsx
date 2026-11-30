@@ -57,6 +57,8 @@ interface Props {
   onChange: (v: string) => void;
   // Bumped by ChatPage to focus the composer (e.g. after a card prefill).
   focusTick?: number;
+  /** Server-confirmed runtime readiness (/api/ready): queue prompts until true. */
+  ready?: boolean;
 }
 
 // Command tokens (identifiers, not translated) paired with i18n keys for their
@@ -68,7 +70,7 @@ const CMD_META = [
   { label: "/help", descKey: "composer.cmd.help" },
 ];
 
-export function Composer({ send, value, onChange, focusTick = 0 }: Props) {
+export function Composer({ send, value, onChange, focusTick = 0, ready: readyProp = true }: Props) {
   const { t } = useTranslation();
   const { assistant } = useBranding();
   const status = useChatStore((s) => s.status);
@@ -222,10 +224,10 @@ export function Composer({ send, value, onChange, focusTick = 0 }: Props) {
   // stays closed until the card is answered or cancelled, so the ask's answer
   // never competes with a parallel prompt in the same turn.
   const pendingQuestion = useChatStore((s) => s.pendingQuestion);
-  // Runtime readiness, not mere socket state: a prompt sent during a cold
-  // start (socket up, dsh still booting) comes back as a failure. Until the
-  // connect burst lands, submits queue and the page flushes them.
-  const runtimeReady = useChatStore((s) => s.currentAgent !== null && s.currentPreset !== null);
+  // Readiness comes from the page (it polls /api/ready). A prompt sent while
+  // the socket is up but dsh is still booting comes back as a failure, so until
+  // then submits queue and the page flushes them once ready.
+  const runtimeReady = readyProp;
   const canSend =
     !!trimmed &&
     !isUploading &&
