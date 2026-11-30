@@ -136,6 +136,7 @@ function buildFleetConsoleView({ db, fleet, surface }) {
       origin: fleet.origin,
       published: Boolean(fleet.consoleSlug),
       slug: fleet.consoleSlug ?? null,
+      ...(fleet.workspace ? { workspace: fleet.workspace } : {}),
     },
     surface,
     // Explicit "no executor attached" — the renderer MUST NOT read this as a
@@ -240,7 +241,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
   // cadence/kpiSlots/harness; edges[] with kind/from/to by ref). Used by both
   // POST / (owner-typed) and POST /from-pack (pack-derived) — one write path,
   // one idByRef discipline, no second format.
-  function landFleet({ ownerEmail, name, members, edges, state = "paused", sourcePackId = null, orchestration = null }) {
+  function landFleet({ ownerEmail, name, members, edges, state = "paused", sourcePackId = null, orchestration = null, workspace = null }) {
     const fleet = db.createFleet({
       id: newId("flt"),
       name,
@@ -248,6 +249,9 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       state,
       origin: "facet",
       sourcePackId,
+      // Shared workspace (openspec: shared-agent-workspace 4.1): a fleet MAY
+      // declare { root, members }; posts share that disk. Absent => null.
+      workspace: workspace && typeof workspace === "object" && typeof workspace.root === "string" && workspace.root ? workspace : null,
     });
 
     const idByRef = new Map();
@@ -293,6 +297,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       name,
       members: req.body?.members,
       edges: req.body?.edges,
+      workspace: req.body?.workspace,
     });
     res.status(201).json(fleetDetail({ db, fleet }));
   });
@@ -353,6 +358,12 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     const updates = {};
     if (typeof req.body?.name === "string" && req.body.name.trim()) updates.name = req.body.name.trim();
     if (typeof req.body?.state === "string") updates.state = req.body.state;
+    // Shared workspace (openspec: shared-agent-workspace 4.1): set/replace with
+    // {root,members}, or clear with null.
+    if (Object.hasOwn(req.body ?? {}, "workspace")) {
+      const w = req.body.workspace;
+      updates.workspace = w && typeof w === "object" && typeof w.root === "string" && w.root ? w : null;
+    }
     // Publishing is part of the same row edit: an explicit act that derives the
     // share slug (mirrors the platform's publish gate without a second route).
     if (req.body?.published === true && !fleet.consoleSlug) {
