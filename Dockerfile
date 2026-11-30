@@ -295,7 +295,7 @@ COPY --chown=node:node --from=builder /app/facet/web/dist ./facet/web/dist
 # FACET_SITE_ROOT，让根路径直接是素材广场而不是 SPA 介绍页。
 # 只带页面资产——generated/（运行时导出产物）与 deploy/（部署手册，含雷池 IP）
 # 不进镜像。
-COPY --chown=node:node --from=builder /app/site-plaza/index.html /app/site-plaza/style.css /app/site-plaza/script.js /app/site-plaza/favicon.svg /app/site-plaza/og.png ./site-plaza/
+COPY --chown=node:node --from=builder /app/site-plaza/index.html /app/site-plaza/style.css /app/site-plaza/script.js /app/site-plaza/capability-domains.json /app/site-plaza/favicon.svg /app/site-plaza/og.png ./site-plaza/
 COPY --chown=node:node --from=builder /app/site-plaza/locales ./site-plaza/locales
 
 # Application source: all root .js (server.js, paths.js, local-services.js,
