@@ -20,6 +20,7 @@
 
 ## 3. 历史与验收
 
-- [ ] 3.1 人工期间消息落 thread；交还注入摘要+最近 N 条；断言不重述
+- [x] 3.1 人工期间消息落 `thread_messages`（visitor/human）；交还 AI 时注入「非用户指令」历史前缀（最近 10 条）；单测覆盖 trim/前缀
+- [ ] 3.1b 真实交还后 AI 不重述的行为验收
 - [ ] 3.2 WeCom 与 Telegram 各真跑：AI→请人→Chatwoot 指派→真人回复→原通道收到
 - [ ] 3.3 接管期 AI 静音；usage 按同一 chatKey；归属事件可查
