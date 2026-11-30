@@ -220,8 +220,6 @@ export function DeckEditor({
                   width: pct(el.w, SLIDE_W),
                   height: pct(el.h, SLIDE_H),
                   cursor: onChange ? "move" : undefined,
-                  outline: isSel ? "2px solid var(--ring, #3b82f6)" : undefined,
-                  outlineOffset: isSel ? "1px" : undefined,
                 };
                 const handlers = onChange
                   ? {
@@ -236,7 +234,7 @@ export function DeckEditor({
                     <div
                       key={`e-${si}-${ei}`}
                       style={style}
-                      className={`overflow-hidden whitespace-pre-wrap text-[var(--office-fg,var(--foreground))] ${el.bold ? "font-semibold" : ""}`}
+                      className={`overflow-hidden whitespace-pre-wrap text-[var(--office-fg,var(--foreground))] ${el.bold ? "font-semibold" : ""} ${isSel ? "ring-2 ring-primary" : ""}`}
                       data-testid={`deck-el-${si}-${ei}`}
                       {...handlers}
                     >
@@ -292,7 +290,7 @@ export function DeckEditor({
                   <div
                     key={`e-${si}-${ei}`}
                     style={style}
-                    className="flex items-center justify-center border border-dashed border-border text-xs text-muted-foreground"
+                    className={`flex items-center justify-center border border-dashed border-border text-xs text-muted-foreground ${isSel ? "ring-2 ring-primary" : ""}`}
                     data-testid={`deck-el-${si}-${ei}`}
                     {...handlers}
                   >
