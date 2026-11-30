@@ -717,6 +717,27 @@ ctx.wss.on("connection", (ws, req) => {
                   ctx.sendToViewers(sid, { type: "error", message: "Agent is still initializing" });
                   return;
                 }
+                // Persona composition for the chat lane (fix-chat-persona-park).
+                //
+                // This lane never parked the selected persona on its session, so
+                // every web turn ran the composition the child was spawned with
+                // — the boot default. The cron, worker and gateway lanes have
+                // parked since add-cell-session-persona; the chat lane was the
+                // one channel left out, and the symptom is narrow and confusing:
+                // the persona's PROMPT shows (it rides the preset roster the
+                // picker reads) while its SKILLS and MCP face do not, because
+                // those compose per session from the park. Measured 2026-11-30:
+                // a focused "启材 · 备课套件" session listed the rotation suite's
+                // skills — the last writer of the process-level skills patch.
+                //
+                // Park is per (session, preset) and idempotent per generation;
+                // an unsupported child or a refused park leaves the turn running
+                // on the current composition exactly as before (the fallback is
+                // recorded, never silent).
+                const parked = await ctx.parkChatPersona?.(sid);
+                if (parked?.legacy) {
+                  console.warn(`[ws] chat persona park unavailable (${parked.legacy}); continuing on the current composition`);
+                }
                 try {
                   await ctx.session.prompt(turnPrompt, sid);
                 } catch (err) {
