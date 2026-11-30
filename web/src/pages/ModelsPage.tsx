@@ -19,6 +19,8 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { PageShell } from "@/components/ui/page-shell";
+import { EmptyState, SkeletonList } from "@/components/ui/states-kit";
 import { ProviderCard } from "@/components/llm/ProviderCard";
 import { ProviderForm, type ProviderFormValue } from "@/components/llm/ProviderForm";
 import { VoiceCard } from "@/components/llm/VoiceCard";
@@ -52,6 +54,7 @@ export function ModelsPage() {
   // identity. A platform-default provider still needs admin.
   const signedIn = Boolean(auth.email) || !authOn;
   const [providers, setProviders] = useState<LlmProvider[]>([]);
+  const [loading, setLoading] = useState(true);
   const [form, setForm] = useState<FormState>({ mode: "closed" });
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -59,12 +62,15 @@ export function ModelsPage() {
   const [defaultModelId, setDefaultModelId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
+    setLoading(true);
     try {
       const [list, def] = await Promise.all([listProviders(), getDefault()]);
       setProviders(list);
       setDefaultModelId(def.modelId);
     } catch (e) {
       showToast({ severity: "error", title: (e as Error).message });
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -132,55 +138,54 @@ export function ModelsPage() {
     return defaultModelId;
   })();
 
+  const addAction = (isAdmin || signedIn) ? (
+    <Button onClick={openAdd} data-testid="llm-add-provider">
+      <Plus className="mr-1 h-4 w-4" />
+      {t("modelsPage.addProvider")}
+    </Button>
+  ) : undefined;
+
   return (
-    <main
-      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
-      data-testid="models-page"
-    >
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-6">
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-semibold text-foreground">{t("modelsPage.title")}</h1>
-            {currentDefaultName && (
-              <p className="mt-1 text-sm text-muted-foreground">
-                {t("modelsPage.defaultLabel")}: <span className="font-medium text-foreground">{currentDefaultName}</span>
-              </p>
-            )}
-          </div>
-          {/* Personal provider management is per-identity now; the admin
-              surface remains for the platform-default layer. */}
-          {(isAdmin || signedIn) && (
-            <Button onClick={openAdd} data-testid="llm-add-provider">
-              <Plus className="mr-1 h-4 w-4" />
-              {t("modelsPage.addProvider")}
-            </Button>
+    <>
+      <PageShell
+        title={t("modelsPage.title")}
+        subtitle={
+          currentDefaultName ? (
+            <>
+              {t("modelsPage.defaultLabel")}:{" "}
+              <span className="font-medium text-foreground">{currentDefaultName}</span>
+            </>
+          ) : undefined
+        }
+        actions={addAction}
+        data-testid="models-page"
+      >
+        <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 pb-6 pt-4">
+          {loading && providers.length === 0 ? (
+            <SkeletonList rows={4} />
+          ) : providers.length === 0 ? (
+            <EmptyState title={t("modelsPage.empty")} action={addAction} />
+          ) : (
+            <div className="flex flex-col gap-4">
+              {providers.map((p) => (
+                <ProviderCard
+                  key={p.id}
+                  provider={p}
+                  isAdmin={isAdmin}
+                  onEdit={openEdit}
+                  onDelete={setToDelete}
+                  onModelsChanged={refresh}
+                />
+              ))}
+            </div>
           )}
-        </header>
 
-        {providers.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
-            {t("modelsPage.empty")}
-          </div>
-        ) : (
-          <div className="flex flex-col gap-4">
-            {providers.map((p) => (
-              <ProviderCard
-                key={p.id}
-                provider={p}
-                isAdmin={isAdmin}
-                onEdit={openEdit}
-                onDelete={setToDelete}
-                onModelsChanged={refresh}
-              />
-            ))}
-          </div>
-        )}
-
-        {/* Voice lane settings (voice-lane): the deployment's ASR/TTS block,
-            after the providers — the same "models" surface, the admin gate
-            mirrors the provider actions above. */}
-        <VoiceCard isAdmin={isAdmin} />
-      </div>
+          {/* Voice lane settings (voice-lane): the deployment's ASR/TTS block,
+              after the providers — the same "models" surface, the admin gate
+              mirrors the provider actions above. */}
+          <VoiceCard isAdmin={isAdmin} />
+        </div>
+      </PageShell>
 
       <ProviderForm
         open={form.mode !== "closed"}
@@ -214,6 +219,6 @@ export function ModelsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </main>
+    </>
   );
 }

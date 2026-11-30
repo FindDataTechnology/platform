@@ -6,6 +6,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import { listTraceTurns, getTraceTurn, type TraceTurnSummary, type TraceEvent } from "@platform/core";
+import { PageShell } from "@/components/ui/page-shell";
+import { SkeletonList, EmptyState, ErrorState } from "@/components/ui/states-kit";
 
 function fmtTime(ts: number): string {
   return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -47,25 +49,26 @@ function TurnList() {
   const filtered = errorsOnly ? turns.filter((t) => t.hasError) : turns;
 
   return (
-    <div className="flex flex-col h-full bg-background" data-testid="trace-page">
-      <div className="border-b border-border px-6 py-4 flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-foreground">{t("trace.title")}</h1>
-          <p className="text-sm text-muted-foreground mt-1">{t("trace.description")}</p>
-        </div>
+    <PageShell
+      title={t("trace.title")}
+      subtitle={t("trace.description")}
+      filters={
         <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer">
           <input type="checkbox" checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)} />
           {t("trace.errorsOnly")}
         </label>
-      </div>
-
-      <div className="flex-1 overflow-auto px-6 py-4">
-        {loading && <p className="text-sm text-muted-foreground">{t("trace.loading")}</p>}
-        {error && <p className="text-sm text-destructive">{error}</p>}
+      }
+      data-testid="trace-page"
+      bodyClassName="py-4"
+    >
+      <div className="flex flex-col gap-3">
+        {loading && <SkeletonList rows={5} />}
+        {error && <ErrorState message={error} />}
         {!loading && !error && filtered.length === 0 && (
-          <p className="text-sm text-muted-foreground">{t("trace.empty")}</p>
+          <EmptyState title={t("trace.empty")} />
         )}
         {filtered.length > 0 && (
+          <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-muted-foreground border-b border-border">
@@ -117,6 +120,7 @@ function TurnList() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
         {offset > 0 && (
           <button className="mt-3 mr-3 text-sm underline text-muted-foreground" onClick={() => load(Math.max(offset - PAGE, 0))}>
@@ -129,7 +133,7 @@ function TurnList() {
           </button>
         )}
       </div>
-    </div>
+    </PageShell>
   );
 }
 
@@ -188,29 +192,35 @@ function TurnDetail() {
     }, 0);
 
   return (
-    <div className="flex flex-col h-full bg-background" data-testid="trace-detail-page">
-      <div className="border-b border-border px-6 py-4">
-        <button className="text-sm text-muted-foreground underline" onClick={() => navigate("/trace")}>
-          ← {t("trace.back")}
-        </button>
-        <h1 className="text-lg font-semibold text-foreground mt-2 font-mono break-all">{decodeURIComponent(turnId)}</h1>
-        {events.length > 0 && (
-          <p className="text-sm text-muted-foreground mt-1">
+    <PageShell
+      title={<span className="font-mono break-all">{decodeURIComponent(turnId)}</span>}
+      subtitle={
+        events.length > 0 ? (
+          <>
             {events.length} {t("trace.col.events")}
             {toolCalls > 0 && ` · ${toolCalls} ${t("trace.toolCalls")}`}
             {retries > 0 && ` · ${retries} ${t("trace.retries")}`}
             {textChars > 0 && ` · ${textChars} ${t("trace.textChars")}`}
-          </p>
-        )}
-      </div>
-      <div className="flex-1 overflow-auto px-6 py-2">
-        {loading && <p className="text-sm text-muted-foreground">{t("trace.loading")}</p>}
-        {error && <p className="text-sm text-destructive">{error}</p>}
-        {events.map((ev) => (
-          <TraceEventRow key={ev.seq} ev={ev} />
-        ))}
-      </div>
-    </div>
+          </>
+        ) : undefined
+      }
+      actions={
+        <button
+          className="text-sm text-muted-foreground hover:text-foreground"
+          onClick={() => navigate("/trace")}
+        >
+          ← {t("trace.back")}
+        </button>
+      }
+      data-testid="trace-detail-page"
+      bodyClassName="py-2"
+    >
+      {loading && <SkeletonList rows={6} />}
+      {error && <ErrorState message={error} />}
+      {events.map((ev) => (
+        <TraceEventRow key={ev.seq} ev={ev} />
+      ))}
+    </PageShell>
   );
 }
 
