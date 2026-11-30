@@ -54,6 +54,8 @@ test("the auto-read switch is OFF by default and the agent row gets a 朗读 con
   const speech = [];
   await mountRoom(page, { speechRoutes: speech });
   await expect(page.getByTestId("zy-speak-2")).toBeVisible();
+  // The voice switch now lives in the room menu (redesign-zhiyu-surfaces-by-role).
+  await page.getByTestId("zhiyu-room-menu").click();
   await expect(page.getByTestId("zhiyu-voice-toggle")).toHaveAttribute("data-state", "off");
   expect(speech).toHaveLength(0);
 });

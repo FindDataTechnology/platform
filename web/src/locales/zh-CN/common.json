@@ -4344,6 +4344,9 @@
       "submit": "开空间"
     },
     "room": {
+      "menu": "房间菜单",
+      "deck": "控台",
+      "view": { "talk": "对话", "run": "运行" },
       "back": "回到智语",
       "headerMeta": "应答上限 {{cap}} · {{status}}",
       "roster": "在场（{{count}}）",

@@ -4344,6 +4344,9 @@
       "submit": "Create"
     },
     "room": {
+      "menu": "Room menu",
+      "deck": "Control deck",
+      "view": { "talk": "Talk", "run": "Run" },
       "back": "Back to Zhiyu",
       "headerMeta": "Reply cap {{cap}} · {{status}}",
       "roster": "Present ({{count}})",

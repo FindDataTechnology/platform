@@ -24,6 +24,7 @@ import { createEventSourceTransport, type EventSourceLike } from "@/lib/zhiyu-ro
 import { isNonChatRow, nonChatLabelKey, nonChatLabelParams, nonChatVisible } from "@/lib/zhiyu-events";
 import { fetchVoiceCatalog, speechPlayer, VoiceError, type VoiceCatalog } from "@/lib/voice";
 import { RoomComposer, RoomMessageBody, AttachmentRowCard } from "@/components/zhiyu/RoomComposer";
+import { clockOf, isAbnormalReport, readReportData, RunRow } from "@/components/zhiyu/RoomRun";
 import { MessageBubble } from "@/components/chat-kit/MessageBubble";
 
 interface MemberRow {
@@ -102,191 +103,6 @@ async function jcall<T>(method: string, path: string, body?: unknown): Promise<T
  * hour cycle, not `toLocaleTimeString()`, so the format does not follow the
  * machine's 12/24-hour setting and change width mid-column.
  */
-function clockOf(ts: number): string {
-  const d = new Date(ts);
-  if (!Number.isFinite(d.getTime())) return "";
-  const sameDay = new Date().toDateString() === d.toDateString();
-  const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
-  if (sameDay) return time;
-  const date = new Intl.DateTimeFormat(undefined, { month: "2-digit", day: "2-digit" }).format(d);
-  return `${date} ${time}`;
-}
-
-/**
- * The structured facts a fleet report row carries, or null.
- *
- * Deliberately strict: a row is a run record only if the bridge stamped a real
- * `reportData` object. Rows written before that existed fall through to the
- * timeline — degraded, but never wrong. Guessing from `content` is what this
- * type exists to prevent.
- */
-interface ReportData {
-  memberTitle: string | null;
-  metrics: Record<string, string>;
-  blockers: string[];
-  summary: string;
-}
-
-function readReportData(meta: Record<string, unknown> | null): ReportData | null {
-  const raw = meta?.reportData as Record<string, unknown> | undefined;
-  if (!raw || typeof raw !== "object") return null;
-  const metrics: Record<string, string> = {};
-  if (raw.metrics && typeof raw.metrics === "object") {
-    for (const [k, v] of Object.entries(raw.metrics as Record<string, unknown>)) {
-      metrics[k] = String(v ?? "");
-    }
-  }
-  return {
-    memberTitle: typeof raw.memberTitle === "string" ? raw.memberTitle : null,
-    metrics,
-    blockers: Array.isArray(raw.blockers) ? raw.blockers.map(String) : [],
-    summary: typeof raw.summary === "string" ? raw.summary : "",
-  };
-}
-
-/**
- * One fleet report, as a scannable line (redesign-zhiyu-room-surfaces 3.1-3.3).
- *
- * A report used to arrive as a 60-100 character sentence in the same grey as
- * every other event. The facts a reader actually scans — which post, which
- * dimension, did it pass, what blocked it — were inside that sentence, so they
- * could only be recovered by reading every row. This renders them as columns.
- *
- * Dimensions come from `metrics` KEYS: that is where the real field lives, not
- * in the prose (D3). A blocked window is the only thing worth colour, and it
- * takes the existing warning/destructive tokens — no new hue (D6).
- */
-/**
- * Whether a run row is abnormal. ONE definition — the row's colour and the
- * 「只看异常」 filter both go through it, because two copies of a judgement
- * always drift and a filter showing a row that is not red is indistinguishable
- * from a broken filter (measured live 2026-11-25).
- *
- * Decided by the METRICS, not by `blockers.length`: posts use `blockers` to say
- * what they did and why ("v3.1 硬禁", "单次取数成功即止"), so a non-empty list is
- * normal. Live data: 5 of 9 rows had blockers, only 7 had any anomaly, and two
- * with `anomalies_found: 0` were being coloured red.
- */
-function isAbnormalReport(data: ReportData, deliveryOk?: boolean): boolean {
-  const n = Number(data.metrics.anomalies_found ?? 0);
-  return (Number.isFinite(n) && n > 0) || deliveryOk === false;
-}
-
-function RunRow({
-  seq,
-  createdAt,
-  data,
-  deliveryOk,
-  expanded,
-  onToggle,
-}: {
-  seq: number;
-  createdAt: number;
-  data: ReportData;
-  deliveryOk?: boolean;
-  expanded: boolean;
-  onToggle: () => void;
-}) {
-  const { t } = useTranslation();
-  // What counts as abnormal — decided by the METRICS, not by `blockers.length`
-  // (redesign-zhiyu-room-surfaces 3.2, corrected against live data 2026-11-25).
-  //
-  // The first version treated any non-empty `blockers` as a problem. Real rows
-  // disproved it: a post fills `blockers` with what it did and why —
-  //   「fleet_turns_read_banned: 全程未调用（v3.1 硬禁）」
-  //   「single_call_no_retry: 单次取数成功即止，非 partial」
-  // — so 4 of 5 rows on the live room read as abnormal while only 3 had any
-  // anomaly at all, and one had none. A false alarm is worse than a missing one:
-  // it teaches the reader to ignore the colour.
-  //
-  // `blockers` still renders, expanded, as context. It just does not colour the
-  // row. The two facts that DO mean something went wrong:
-  //   · the report says it found anomalies (`anomalies_found` > 0)
-  //   · the row never reached the reader (delivery failed)
-  const anomalyCount = Number(data.metrics.anomalies_found ?? 0);
-  const hasAnomalies = Number.isFinite(anomalyCount) && anomalyCount > 0;
-  const undelivered = deliveryOk === false;
-  const abnormal = isAbnormalReport(data, deliveryOk);
-  const dims = Object.keys(data.metrics);
-  // The anomalous dimension leads; everything else collapses to "+N". A report
-  // with four slots rendered in full is a paragraph again.
-  const headDim = dims.includes("anomalies_found") && hasAnomalies ? "anomalies_found" : (dims[0] ?? null);
-  const rest = Math.max(0, dims.length - 1);
-
-  return (
-    <div
-      className={`my-0.5 rounded-md border px-2 py-1 text-xs ${
-        abnormal
-          ? "border-warning/50 bg-warning/5"
-          : "border-transparent hover:border-border/60 hover:bg-muted/30"
-      }`}
-      data-testid={`zy-run-${seq}`}
-      data-abnormal={abnormal ? "true" : "false"}
-    >
-      <button
-        type="button"
-        className="flex w-full items-center gap-2 text-left"
-        onClick={onToggle}
-        aria-expanded={expanded}
-        data-testid={`zy-run-toggle-${seq}`}
-      >
-        <time className="shrink-0 tabular-nums text-muted-foreground/60" dateTime={new Date(createdAt).toISOString()}>
-          {clockOf(createdAt)}
-        </time>
-        <span className="shrink-0 font-medium">{data.memberTitle || t("zhiyu.room.runUnknownPost")}</span>
-        {headDim ? (
-          <span className="shrink-0 text-muted-foreground">
-            {headDim}
-            {data.metrics[headDim] ? ` ${data.metrics[headDim]}` : ""}
-          </span>
-        ) : null}
-        {rest > 0 ? (
-          <span className="shrink-0 text-muted-foreground/60">{t("zhiyu.room.runMoreDims", { n: rest })}</span>
-        ) : null}
-        {abnormal ? (
-          <span
-            className={`ml-auto inline-flex h-7 shrink-0 items-center rounded px-1.5 text-xs ${
-              undelivered && !hasAnomalies ? "bg-destructive/10 text-destructive" : "bg-warning/15 text-warning"
-            }`}
-            data-testid={`zy-run-badge-${seq}`}
-          >
-            {undelivered && !hasAnomalies
-              ? t("zhiyu.room.runUndelivered")
-              : t("zhiyu.room.runAnomalies", { n: anomalyCount })}
-          </span>
-        ) : null}
-      </button>
-      {expanded ? (
-        <div className="mt-1 space-y-1 border-t border-border/50 pt-1 text-muted-foreground">
-          {dims.length ? (
-            <dl className="flex flex-wrap gap-x-3 gap-y-0.5">
-              {dims.map((k) => (
-                <div key={k} className="flex gap-1">
-                  <dt className="opacity-60">{k}</dt>
-                  <dd className="tabular-nums">{data.metrics[k]}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : null}
-          {data.blockers.length ? (
-            // Context, not alarm: posts use this field for what they did and why
-            // (see isAbnormalReport). Plain colour, so a genuinely red row stands out.
-            <ul className="list-disc pl-4" data-testid={`zy-run-blockers-${seq}`}>
-              {/* Keyed by the text, not the index: a blocker list can change
-                  between renders (the server keeps the first 5), and an index
-                  key would make React reuse a row for different text. */}
-              {data.blockers.map((b) => (
-                <li key={b}>{b}</li>
-              ))}
-            </ul>
-          ) : null}
-          {data.summary ? <p className="whitespace-pre-wrap break-words">{data.summary}</p> : null}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 export function ZhiyuRoomPage() {
   const { t } = useTranslation();
   const { roomId = "" } = useParams();
@@ -348,8 +164,27 @@ export function ZhiyuRoomPage() {
   // exceptions the reader asked for. Keyed by seq — stable across re-renders.
   const [expandedEvents, setExpandedEvents] = useState<Set<number>>(() => new Set());
   // Stream view + the "only abnormal" cut (4.2). Deliberately client-side only.
-  const [streamFilter, setStreamFilter] = useState<"all" | "run" | "event" | "talk">("all");
+  // Owner-only view switch (redesign-zhiyu-surfaces-by-role): two densities,
+  // not four filters. 对话 = bubbles + system-event rows; 运行 = the scannable
+  // run table. Members are pinned to 对话 and never render run rows; the owner
+  // remembers their last choice per room.
+  const [viewMode, setViewMode] = useState<"talk" | "run">(() => {
+    try {
+      return localStorage.getItem(`zhiyu:view:${roomId}`) === "run" ? "run" : "talk";
+    } catch {
+      return "talk";
+    }
+  });
+  const chooseView = (v: "talk" | "run") => {
+    setViewMode(v);
+    try {
+      localStorage.setItem(`zhiyu:view:${roomId}`, v);
+    } catch {
+      /* private mode: the choice just does not persist */
+    }
+  };
   const [abnormalOnly, setAbnormalOnly] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   // Guests are default-collapsed in the roster (redesign-zhiyu-room-surfaces
   // 5.2). A live room had 13 visitor seats against 1 human and 6 agents — the
   // people you are actually talking to were pushed below the fold by probe and
@@ -992,25 +827,18 @@ export function ZhiyuRoomPage() {
   // visibility rules stay exactly what the server sent, and switching views
   // costs no request. "All" is the default because filtering by default hides
   // the thing you did not think to ask for.
+  // Role-scoped view (D1/D2): run view is owner-only; anyone else is pinned to
+  // talk and never sees run rows. A FILTER over loaded rows, never a re-fetch.
+  const runView = isOwner && viewMode === "run";
   const baseRows = rows.filter(nonChatVisible);
   const visibleRows = baseRows.filter((row) => {
-    switch (streamFilter) {
-      case "run": {
-        const rd = readReportData(row.meta);
-        if (!rd) return false;
-        // Same predicate as the row's colour — see isAbnormalReport. Using
-        // `blockers.length` here instead is exactly the drift that makes a
-        // filter show rows that are not red (measured live 2026-11-25: it
-        // returned a `data-abnormal="false"` row).
-        return !abnormalOnly || isAbnormalReport(rd, (row.meta?.delivery as { ok?: boolean } | undefined)?.ok);
-      }
-      case "event":
-        return isNonChatRow(row) && !readReportData(row.meta);
-      case "talk":
-        return !isNonChatRow(row);
-      default:
-        return true;
+    const report = readReportData(row.meta);
+    if (runView) {
+      if (!report) return false;
+      return !abnormalOnly || isAbnormalReport(report, (row.meta?.delivery as { ok?: boolean } | undefined)?.ok);
     }
+    // 对话: bubbles + system-event rows. Fleet run rows are the owner's ops lane.
+    return !report;
   });
   const privateRows = rows.filter((r) => myMemberId && r.visibility === `private:${myMemberId}`);
   // Resolved approvals (wire-agui-into-zhiyu-room): a pending card hides its
@@ -1033,28 +861,41 @@ export function ZhiyuRoomPage() {
               {t("zhiyu.room.headerMeta", { cap: room?.effectiveReplyCap ?? "—", status: t(`zhiyu.status.${room?.status ?? "active"}`) })}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          {/* One header entry point; actions live inside (D3). Testids preserved. */}
+          <div className="relative shrink-0">
             <Button
               size="sm"
-              variant={voiceOn ? "default" : "outline"}
-              onClick={toggleVoiceOn}
-              data-testid="zhiyu-voice-toggle"
-              data-state={voiceOn ? "on" : "off"}
+              variant="outline"
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              aria-label={t("zhiyu.room.menu")}
+              data-testid="zhiyu-room-menu"
             >
-              {voiceOn ? t("zhiyu.room.voiceOn") : t("zhiyu.room.voiceOff")}
+              ⋯
             </Button>
-            <Button size="sm" variant="outline" onClick={() => setPrivateOpen((v) => !v)} data-testid="zhiyu-private-toggle">
-              {t("zhiyu.room.privateWindow")}{privateRows.length ? ` (${privateRows.length})` : ""}
-            </Button>
-            {active && (
-              <Button size="sm" variant="outline" onClick={() => setInviteOpen(true)} data-testid="zhiyu-invite-open">
-                {t("zhiyu.room.invite")}
-              </Button>
-            )}
-            {isOwner && (
-              <Button size="sm" variant="outline" onClick={() => setSettingsOpen(true)} data-testid="zhiyu-settings-open">
-                {t("zhiyu.room.settings")}
-              </Button>
+            {menuOpen && (
+              <>
+                <button type="button" className="fixed inset-0 z-40 cursor-default" aria-hidden="true" tabIndex={-1} onClick={() => setMenuOpen(false)} />
+                <div className="absolute right-0 top-full z-50 mt-1 w-48 rounded-md border bg-popover p-1 text-popover-foreground shadow-md" role="menu" data-testid="zhiyu-room-menu-panel">
+                  <button type="button" role="menuitem" className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-testid="zhiyu-voice-toggle" data-state={voiceOn ? "on" : "off"} onClick={() => { toggleVoiceOn(); setMenuOpen(false); }}>
+                    {voiceOn ? t("zhiyu.room.voiceOn") : t("zhiyu.room.voiceOff")}
+                  </button>
+                  <button type="button" role="menuitem" className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-testid="zhiyu-private-toggle" onClick={() => { setPrivateOpen((v) => !v); setMenuOpen(false); }}>
+                    {t("zhiyu.room.privateWindow")}{privateRows.length ? ` (${privateRows.length})` : ""}
+                  </button>
+                  {active && (
+                    <button type="button" role="menuitem" className="w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-testid="zhiyu-invite-open" onClick={() => { setInviteOpen(true); setMenuOpen(false); }}>
+                      {t("zhiyu.room.invite")}
+                    </button>
+                  )}
+                  {isOwner && (
+                    <button type="button" role="menuitem" className="w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-testid="zhiyu-settings-open" onClick={() => { setSettingsOpen(true); setMenuOpen(false); }}>
+                      {t("zhiyu.room.settings")}
+                    </button>
+                  )}
+                </div>
+              </>
             )}
           </div>
         </header>
@@ -1085,35 +926,35 @@ export function ZhiyuRoomPage() {
             size mixes 150+ work records with a handful of spoken lines; without
             a cut the reader has to scroll past the machinery to find a person.
             Sits above the flow, quiet — it filters, it does not announce. */}
+        {/* Owner view switch (D2): 对话 | 运行. Members get no switch. */}
         <div className="flex items-center gap-1 px-4 pt-2 text-xs" data-testid="zhiyu-stream-filter">
-          {(["all", "run", "event", "talk"] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setStreamFilter(k)}
-              data-testid={`zhiyu-filter-${k}`}
-              data-state={streamFilter === k ? "on" : "off"}
-              className={`inline-flex h-7 items-center rounded px-2 ${
-                streamFilter === k ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {t(`zhiyu.room.filter.${k}`)}
-            </button>
-          ))}
-          {streamFilter === "run" ? (
+          {isOwner
+            ? (["talk", "run"] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => chooseView(k)}
+                  data-testid={`zhiyu-view-${k}`}
+                  data-state={viewMode === k ? "on" : "off"}
+                  className={`inline-flex h-7 items-center rounded px-2 ${
+                    viewMode === k ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {t(`zhiyu.room.view.${k}`)}
+                </button>
+              ))
+            : null}
+          {runView ? (
             <label className="ml-1 flex cursor-pointer items-center gap-1 text-muted-foreground" data-testid="zhiyu-filter-abnormal-only">
-              <input
-                type="checkbox"
-                className="h-3 w-3"
-                checked={abnormalOnly}
-                onChange={(e) => setAbnormalOnly(e.target.checked)}
-              />
+              <input type="checkbox" className="h-3 w-3" checked={abnormalOnly} onChange={(e) => setAbnormalOnly(e.target.checked)} />
               {t("zhiyu.room.filter.abnormalOnly")}
             </label>
           ) : null}
-          <span className="ml-auto tabular-nums text-muted-foreground/60" data-testid="zhiyu-filter-count">
-            {visibleRows.length}/{baseRows.length}
-          </span>
+          {runView ? (
+            <span className="ml-auto tabular-nums text-muted-foreground/60" data-testid="zhiyu-filter-count">
+              {visibleRows.length}/{baseRows.filter((r) => readReportData(r.meta)).length}
+            </span>
+          ) : null}
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3" data-testid="zhiyu-stream">
@@ -1143,11 +984,12 @@ export function ZhiyuRoomPage() {
               blank while the counter read 0/4 — indistinguishable from a broken
               stream. The message depends on WHY it is empty: nothing of that
               kind at all, versus everything filtered out by 「只看异常」. */}
-          {visibleRows.length === 0 && baseRows.length > 0 ? (
+          {visibleRows.length === 0 &&
+          baseRows.some((r) => (runView ? Boolean(readReportData(r.meta)) : !readReportData(r.meta))) ? (
             <p className="py-6 text-center text-xs text-muted-foreground" data-testid="zhiyu-stream-empty">
-              {abnormalOnly && streamFilter === "run"
+              {runView && abnormalOnly
                 ? t("zhiyu.room.empty.noAbnormal")
-                : t(`zhiyu.room.empty.${streamFilter}`)}
+                : t(`zhiyu.room.empty.${runView ? "run" : "talk"}`)}
             </p>
           ) : null}
           {visibleRows.map((row) => {
@@ -1360,7 +1202,7 @@ export function ZhiyuRoomPage() {
               </div>
             );
           })}
-          {Object.values(overlays).map((o) => (
+          {!runView && Object.values(overlays).map((o) => (
             <div key={o.memberId} className="mb-3 flex" data-testid="zy-overlay">
               <MessageBubble role="assistant" className="max-w-[75%] px-3.5 py-2 opacity-80">
                 <div className="mb-0.5 text-xs text-muted-foreground">
@@ -1379,11 +1221,9 @@ export function ZhiyuRoomPage() {
           <div ref={bottomRef} />
         </div>
 
-        <MeetingPanel
-          roomId={roomId}
-          onError={(m) => setError(m)}
-          onRecordMine={(ctx) => setRecordCtx(ctx)}
-        />
+        {!runView && (
+          <MeetingPanel roomId={roomId} onError={(m) => setError(m)} onRecordMine={(ctx) => setRecordCtx(ctx)} />
+        )}
 
         {/* Meeting mode of the capture lane (meeting-capture-client-wiring, D4):
             the panel gives the entry, the lane still owns recording, slicing and
@@ -1397,7 +1237,7 @@ export function ZhiyuRoomPage() {
           meetingRoomId={recordCtx?.roomId}
         />
 
-        {privateOpen && (
+        {!runView && privateOpen && (
           <div className="border-t bg-muted/30 px-4 py-3" data-testid="zhiyu-private-panel">
             <h3 className="mb-2 text-xs font-medium">{t("zhiyu.room.privateWindow")}</h3>
             {privateRows.length === 0 ? (
@@ -1434,7 +1274,7 @@ export function ZhiyuRoomPage() {
           </div>
         )}
 
-        {active && (
+        {active && !runView && (
           <div className="relative border-t p-3">
             {mentionCandidates.length > 0 && (
               <div className="absolute bottom-full left-3 mb-1 w-64 rounded-md border bg-popover p-1 shadow-md" data-testid="zy-mentions">
@@ -1506,141 +1346,6 @@ export function ZhiyuRoomPage() {
             );
           })()}
         </ul>
-        {/* Fleet bridge (add-zhiyu-team-memory 刀B): owner-facing subscription
-            list + summon. Subscriptions are event sources, NOT members — the
-            section names that distinction itself. */}
-        {isOwner && active && (
-          <div className="mt-4 border-t pt-3" data-testid="zy-fleet-bridge">
-            <h3 className="mb-1.5 text-xs font-medium">{t("zhiyu.fleet.title")}</h3>
-            <ul className="space-y-1" data-testid="zy-fleet-subs">
-              {(fleetSubs ?? []).map((s) => (
-                <li key={s.id} className="flex items-center justify-between gap-2 rounded-md border px-2 py-1 text-xs">
-                  <span className="min-w-0 truncate">{s.fleetName}</span>
-                  <button
-                    type="button"
-                    className="inline-action shrink-0 text-destructive"
-                    onClick={async () => {
-                      await jcall("DELETE", `/api/zhiyu/rooms/${roomId}/fleet-subscriptions/${s.id}`);
-                      await reloadFleetSubs();
-                    }}
-                    data-testid={`zy-fleet-unsub-${s.id}`}
-                  >
-                    {t("zhiyu.fleet.unsubscribe")}
-                  </button>
-                </li>
-              ))}
-              {(fleetSubs ?? []).length === 0 && <li className="text-xs text-muted-foreground">{t("zhiyu.fleet.none")}</li>}
-            </ul>
-            <div className="mt-2">
-              <input
-                className="h-7 w-full rounded-md border border-border bg-background px-2 text-xs"
-                placeholder={t("zhiyu.fleet.fleetIdPlaceholder")}
-                value={fleetIdDraft}
-                onChange={(e) => setFleetIdDraft(e.target.value)}
-                data-testid="zy-fleet-id-input"
-              />
-              <div className="mt-1 flex gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-7 flex-1 px-2 text-xs"
-                  onClick={async () => {
-                    setSummonPlan(null);
-                    const r = await jcall<{ plan: SummonPlan }>("POST", `/api/zhiyu/rooms/${roomId}/fleet-summon`, { fleetId: fleetIdDraft, dryRun: true });
-                    setSummonPlan(r.plan);
-                  }}
-                  data-testid="zy-fleet-preview"
-                >
-                  {t("zhiyu.fleet.preview")}
-                </Button>
-                <Button
-                  size="sm"
-                  className="h-7 flex-1 px-2 text-xs"
-                  disabled={!summonPlan || !summonPlan.summonable.length}
-                  onClick={async () => {
-                    const r = await jcall<{ results: { ref: string; ok: boolean; error?: string; admitted?: boolean; already?: boolean }[] }>("POST", `/api/zhiyu/rooms/${roomId}/fleet-summon`, { fleetId: fleetIdDraft });
-                    setSummonResult(r.results);
-                    setFleetIdDraft("");
-                    await reloadFleetSubs();
-                    // Seats that were admitted change the roster, so the room
-                    // must re-read it — otherwise the summon "worked" but the
-                    // member list (and @-completion) still shows the old one.
-                    await load();
-                  }}
-                  data-testid="zy-fleet-summon"
-                >
-                  {t("zhiyu.fleet.summon")}
-                </Button>
-              </div>
-              {summonPlan && (
-                <div className="mt-1.5 space-y-0.5 text-xs text-muted-foreground" data-testid="zy-fleet-plan">
-                  {summonPlan.summonable.map((m) => (
-                    <div key={m.ref}>✓ {m.title ?? m.ref}</div>
-                  ))}
-                  {summonPlan.cockpitOnly.map((title) => (
-                    <div key={title} className="text-warning">• {t("zhiyu.fleet.cockpitOnly", { title })}</div>
-                  ))}
-                </div>
-              )}
-              {summonResult && (
-                <div className="mt-1.5 space-y-0.5 text-xs" data-testid="zy-fleet-summon-result">
-                  {summonResult.map((r) => (
-                    <div key={r.ref} className={r.ok ? "text-primary" : "text-destructive"}>
-                      {r.ok ? "✓" : "✗"} {r.ref}
-                      {r.admitted ? `：${t("zhiyu.fleet.admitted")}` : r.already ? `：${t("zhiyu.fleet.alreadySeated")}` : r.ok ? `：${t("zhiyu.fleet.pendingAccept")}` : ""}
-                      {r.error ? `：${r.error}` : ""}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Room memory (add-memory-visible-ux 任务 4): owner-gated zero-render —
-            the whole subtree exists only under isOwner, members/guests never
-            even get a disabled shell (spec: 不渲染，非置灰). */}
-        {isOwner && (
-          <div className="mt-4 border-t pt-3" data-testid="zy-room-memory">
-            <button
-              type="button"
-              className="flex w-full items-center justify-between text-left text-xs font-medium"
-              onClick={() => setMemOpen((v) => !v)}
-              data-testid="zy-room-memory-toggle"
-            >
-              {t("zhiyu.room.memory.title")}
-              <span className="text-muted-foreground">{memOpen ? "−" : "+"}</span>
-            </button>
-            {memOpen && (
-              <div className="mt-1.5" data-testid="zy-room-memory-body">
-                {memLoading && <p className="text-xs text-muted-foreground">…</p>}
-                {!memLoading && memOff && (
-                  <p className="text-xs text-muted-foreground">{t("zhiyu.room.memory.off")}</p>
-                )}
-                {!memLoading && !memOff && memEntries != null && memEntries.length === 0 && (
-                  <p className="text-xs text-muted-foreground">{t("zhiyu.room.memory.empty")}</p>
-                )}
-                {!memLoading && !memOff && memEntries != null && memEntries.length > 0 && (
-                  <ul className="space-y-1">
-                    {memEntries.map((e) => (
-                      <li key={e.path} className="rounded-md border px-2 py-1 text-xs" data-testid="zy-room-memory-entry">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="min-w-0 truncate font-medium">{e.title}</span>
-                          <span className="shrink-0 text-muted-foreground">{String(e.ts ?? "").slice(0, 10)}</span>
-                        </div>
-                        {e.metadata?.lane === "zhiyu" && (
-                          <span className="mt-0.5 inline-block rounded-full bg-muted px-2 py-1 text-xs text-muted-foreground">
-                            {t("zhiyu.room.memory.turnBadge")}
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
-          </div>
-        )}
       </aside>
 
       <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
@@ -1857,6 +1562,141 @@ export function ZhiyuRoomPage() {
                 </p>
               </div>
             </div>
+        {/* Fleet bridge (add-zhiyu-team-memory 刀B): owner-facing subscription
+            list + summon. Subscriptions are event sources, NOT members — the
+            section names that distinction itself. */}
+        {isOwner && active && (
+          <div className="mt-4 border-t pt-3" data-testid="zy-fleet-bridge">
+            <h3 className="mb-1.5 text-xs font-medium">{t("zhiyu.fleet.title")}</h3>
+            <ul className="space-y-1" data-testid="zy-fleet-subs">
+              {(fleetSubs ?? []).map((s) => (
+                <li key={s.id} className="flex items-center justify-between gap-2 rounded-md border px-2 py-1 text-xs">
+                  <span className="min-w-0 truncate">{s.fleetName}</span>
+                  <button
+                    type="button"
+                    className="inline-action shrink-0 text-destructive"
+                    onClick={async () => {
+                      await jcall("DELETE", `/api/zhiyu/rooms/${roomId}/fleet-subscriptions/${s.id}`);
+                      await reloadFleetSubs();
+                    }}
+                    data-testid={`zy-fleet-unsub-${s.id}`}
+                  >
+                    {t("zhiyu.fleet.unsubscribe")}
+                  </button>
+                </li>
+              ))}
+              {(fleetSubs ?? []).length === 0 && <li className="text-xs text-muted-foreground">{t("zhiyu.fleet.none")}</li>}
+            </ul>
+            <div className="mt-2">
+              <input
+                className="h-7 w-full rounded-md border border-border bg-background px-2 text-xs"
+                placeholder={t("zhiyu.fleet.fleetIdPlaceholder")}
+                value={fleetIdDraft}
+                onChange={(e) => setFleetIdDraft(e.target.value)}
+                data-testid="zy-fleet-id-input"
+              />
+              <div className="mt-1 flex gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 flex-1 px-2 text-xs"
+                  onClick={async () => {
+                    setSummonPlan(null);
+                    const r = await jcall<{ plan: SummonPlan }>("POST", `/api/zhiyu/rooms/${roomId}/fleet-summon`, { fleetId: fleetIdDraft, dryRun: true });
+                    setSummonPlan(r.plan);
+                  }}
+                  data-testid="zy-fleet-preview"
+                >
+                  {t("zhiyu.fleet.preview")}
+                </Button>
+                <Button
+                  size="sm"
+                  className="h-7 flex-1 px-2 text-xs"
+                  disabled={!summonPlan || !summonPlan.summonable.length}
+                  onClick={async () => {
+                    const r = await jcall<{ results: { ref: string; ok: boolean; error?: string; admitted?: boolean; already?: boolean }[] }>("POST", `/api/zhiyu/rooms/${roomId}/fleet-summon`, { fleetId: fleetIdDraft });
+                    setSummonResult(r.results);
+                    setFleetIdDraft("");
+                    await reloadFleetSubs();
+                    // Seats that were admitted change the roster, so the room
+                    // must re-read it — otherwise the summon "worked" but the
+                    // member list (and @-completion) still shows the old one.
+                    await load();
+                  }}
+                  data-testid="zy-fleet-summon"
+                >
+                  {t("zhiyu.fleet.summon")}
+                </Button>
+              </div>
+              {summonPlan && (
+                <div className="mt-1.5 space-y-0.5 text-xs text-muted-foreground" data-testid="zy-fleet-plan">
+                  {summonPlan.summonable.map((m) => (
+                    <div key={m.ref}>✓ {m.title ?? m.ref}</div>
+                  ))}
+                  {summonPlan.cockpitOnly.map((title) => (
+                    <div key={title} className="text-warning">• {t("zhiyu.fleet.cockpitOnly", { title })}</div>
+                  ))}
+                </div>
+              )}
+              {summonResult && (
+                <div className="mt-1.5 space-y-0.5 text-xs" data-testid="zy-fleet-summon-result">
+                  {summonResult.map((r) => (
+                    <div key={r.ref} className={r.ok ? "text-primary" : "text-destructive"}>
+                      {r.ok ? "✓" : "✗"} {r.ref}
+                      {r.admitted ? `：${t("zhiyu.fleet.admitted")}` : r.already ? `：${t("zhiyu.fleet.alreadySeated")}` : r.ok ? `：${t("zhiyu.fleet.pendingAccept")}` : ""}
+                      {r.error ? `：${r.error}` : ""}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Room memory (add-memory-visible-ux 任务 4): owner-gated zero-render —
+            the whole subtree exists only under isOwner, members/guests never
+            even get a disabled shell (spec: 不渲染，非置灰). */}
+        {isOwner && (
+          <div className="mt-4 border-t pt-3" data-testid="zy-room-memory">
+            <button
+              type="button"
+              className="flex w-full items-center justify-between text-left text-xs font-medium"
+              onClick={() => setMemOpen((v) => !v)}
+              data-testid="zy-room-memory-toggle"
+            >
+              {t("zhiyu.room.memory.title")}
+              <span className="text-muted-foreground">{memOpen ? "−" : "+"}</span>
+            </button>
+            {memOpen && (
+              <div className="mt-1.5" data-testid="zy-room-memory-body">
+                {memLoading && <p className="text-xs text-muted-foreground">…</p>}
+                {!memLoading && memOff && (
+                  <p className="text-xs text-muted-foreground">{t("zhiyu.room.memory.off")}</p>
+                )}
+                {!memLoading && !memOff && memEntries != null && memEntries.length === 0 && (
+                  <p className="text-xs text-muted-foreground">{t("zhiyu.room.memory.empty")}</p>
+                )}
+                {!memLoading && !memOff && memEntries != null && memEntries.length > 0 && (
+                  <ul className="space-y-1">
+                    {memEntries.map((e) => (
+                      <li key={e.path} className="rounded-md border px-2 py-1 text-xs" data-testid="zy-room-memory-entry">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="min-w-0 truncate font-medium">{e.title}</span>
+                          <span className="shrink-0 text-muted-foreground">{String(e.ts ?? "").slice(0, 10)}</span>
+                        </div>
+                        {e.metadata?.lane === "zhiyu" && (
+                          <span className="mt-0.5 inline-block rounded-full bg-muted px-2 py-1 text-xs text-muted-foreground">
+                            {t("zhiyu.room.memory.turnBadge")}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+        )}
           </div>
         </DialogContent>
       </Dialog>

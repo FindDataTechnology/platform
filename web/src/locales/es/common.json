@@ -4344,6 +4344,9 @@
       "submit": "Crear"
     },
     "room": {
+      "menu": "Menú de la sala",
+      "deck": "Panel de control",
+      "view": { "talk": "Conversación", "run": "Ejecución" },
       "back": "Volver a Zhiyu",
       "headerMeta": "Límite {{cap}} · {{status}}",
       "roster": "Presentes ({{count}})",

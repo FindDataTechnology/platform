@@ -4344,6 +4344,9 @@
       "submit": "Créer"
     },
     "room": {
+      "menu": "Menu du salon",
+      "deck": "Pupitre",
+      "view": { "talk": "Discussion", "run": "Exécution" },
       "back": "Retour à Zhiyu",
       "headerMeta": "Plafond {{cap}} · {{status}}",
       "roster": "Présents ({{count}})",
