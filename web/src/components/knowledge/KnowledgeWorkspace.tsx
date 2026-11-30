@@ -23,6 +23,7 @@ import {
 } from "@platform/core";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -75,6 +76,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
   const [healthError, setHealthError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<KnowledgeDraft>({});
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [linkTarget, setLinkTarget] = useState("");
   const [onlyReview, setOnlyReview] = useState(false);
   const [creating, setCreating] = useState({ type: "Note", title: "", space: "notes" });
@@ -194,7 +196,6 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
 
   const remove = useCallback(async () => {
     if (!selected) return;
-    if (!window.confirm(`删除 ${selected.id}？文件会从 bundle 中移除。`)) return;
     try {
       await deleteKnowledgePage(selected.id);
       setSelected(null);
@@ -271,11 +272,11 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate">{p.title}</span>
-                        <span className={cn("rounded px-1 py-0.5 text-[10px]", TRUST_CLASS[p.trust])}>
+                        <span className={cn("rounded px-1 py-1 text-xs", TRUST_CLASS[p.trust])}>
                           {TRUST_LABEL[p.trust]}
                         </span>
                       </div>
-                      <div className="truncate text-[10px] text-muted-foreground">
+                      <div className="truncate text-xs text-muted-foreground">
                         {p.type} · {STATUS_LABEL[p.status] || p.status}{p.stale ? " · 过期" : ""}
                       </div>
                     </button>
@@ -324,7 +325,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-2">
-                <span className={cn("rounded px-2 py-0.5 text-xs", TRUST_CLASS[selected.trust])}>
+                <span className={cn("rounded px-2 py-1 text-xs", TRUST_CLASS[selected.trust])}>
                   {TRUST_LABEL[selected.trust]}
                 </span>
                 <span className="text-xs text-muted-foreground">
@@ -338,7 +339,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                   {onConverse && (
                     <Button size="sm" variant="secondary" onClick={() => onConverse(selected.id)} disabled={busy}>开启对话</Button>
                   )}
-                  <Button size="sm" variant="ghost" onClick={remove} disabled={busy}>删除</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(true)} disabled={busy}>删除</Button>
                 </div>
               </div>
 
@@ -446,7 +447,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                 <div className="font-medium">反向链接</div>
                 <div className="flex flex-wrap gap-1">
                   {(selected.backlinks || []).map((b) => (
-                    <button key={b.fromId} className="rounded bg-muted px-2 py-0.5 hover:underline" onClick={() => open(b.fromId)}>
+                    <button key={b.fromId} className="rounded bg-muted px-2 py-1 hover:underline" onClick={() => open(b.fromId)}>
                       {b.title || b.fromId}
                     </button>
                   ))}
@@ -470,6 +471,19 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
           )}
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title="删除知识页"
+        description={selected ? `删除 ${selected.id}？文件会从 bundle 中移除。` : ""}
+        confirmLabel="删除"
+        cancelLabel="取消"
+        variant="danger"
+        onConfirm={() => {
+          setConfirmDelete(false);
+          void remove();
+        }}
+      />
     </Card>
   );
 }
