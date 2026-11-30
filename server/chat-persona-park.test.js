@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 // 真实实现见 server/agent-session.js 的 ctx.parkChatPersona。
 
 function makeCtx({ preset = "standard", packPersonas = [], customPresets = [], live = ["preset/set"] } = {}) {
-  const calls = { setPreset: [], skillsPatch: [] };
+  const calls = { setPreset: [], skillsPatch: [], mcpPatch: [] };
   const prepared = new Map();
   const ctx = {
     currentPreset: preset,
@@ -45,6 +45,7 @@ function makeCtx({ preset = "standard", packPersonas = [], customPresets = [], l
       if (!isPersona) return { legacy: "not a persona preset" };
       await ctx.dshBridge.setPreset({ sessionId, presetId: p });
       calls.skillsPatch.push(p);
+      calls.mcpPatch.push(p);
       return { legacy: null };
     } catch (err) {
       return { legacy: `park failed: ${err?.message || err}` };
@@ -60,6 +61,9 @@ test("persona preset is parked on the chat session", async () => {
   assert.equal(r.legacy, null);
   assert.deepEqual(ctx.calls.setPreset, [{ sessionId: "s1", presetId: "edu-lesson-designer" }]);
   assert.deepEqual(ctx.calls.skillsPatch, ["edu-lesson-designer"], "scoped skills patch rides the park");
+  // BOTH faces are process-level files; parking one without the other was the
+  // 2026-11-30 defect: skills were right while every edu-learning tool was missing.
+  assert.deepEqual(ctx.calls.mcpPatch, ["edu-lesson-designer"], "scoped MCP patch rides the park too");
 });
 
 test("standard is never parked (full surface already)", async () => {
@@ -67,6 +71,7 @@ test("standard is never parked (full surface already)", async () => {
   const r = await ctx.parkChatPersona("s1");
   assert.match(r.legacy, /full-surface/);
   assert.equal(ctx.calls.setPreset.length, 0);
+  assert.equal(ctx.calls.mcpPatch.length, 0);
 });
 
 test("a non-persona preset is not parked", async () => {
