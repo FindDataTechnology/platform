@@ -24,7 +24,9 @@ function conceptView(concept) {
 export function registerKnowledgeRoutes(ctx) {
   const { app } = ctx;
   app.get("/api/knowledge/types", (_req, res) => {
-    res.json({ types: HOUSE_TYPES });
+    // HOUSE_TYPES is a Set: JSON.stringify(Set) is `{}`, which left the create form
+    // with only its Note fallback (2026-12-01 验收实撞: /api/knowledge/types → {"types":{}}).
+    res.json({ types: [...HOUSE_TYPES] });
   });
 
   app.get("/api/knowledge/pages", (_req, res) => {
