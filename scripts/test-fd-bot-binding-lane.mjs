@@ -60,9 +60,26 @@ test("ensureFdBotBinding posts the binding and stores the returned id", async ()
   assert.equal(seen.body.subscriberUrl, "https://platform.example.com/api/bots/events", "id-free subscriber path, trailing slash normalized");
   assert.equal(seen.body.deliveryToken, "events-token");
   assert.equal(seen.body.label, bot.id);
+  assert.equal(seen.body.tenantId, null, "no CELL_ID outside a hosted cell — fd-bot keeps it unowned rather than guessing");
   assert.deepEqual(seen.body.credentials, { botToken: "xoxb-live", signingSecret: "ss" });
   assert.equal(updated.transport, "fd-bot");
   assert.equal(updated.fdBotBindingId, "b_created_1");
+});
+
+test("inside a hosted cell the binding carries that cell as its tenant", async () => {
+  const bot = newBot();
+  let seen = null;
+  const fetchImpl = async (url, init) => {
+    seen = { body: JSON.parse(init.body) };
+    return new Response(JSON.stringify({ id: "b_created_2" }), { status: 200 });
+  };
+  await ensureFdBotBinding({
+    bot,
+    publicBaseUrl: "https://platform.example.com",
+    env: { CELL_ID: "abc123", BOTS_EVENTS_TOKEN: "events-token" },
+    fetchImpl,
+  });
+  assert.equal(seen.body.tenantId, "cell:abc123");
 });
 
 test("an fd-bot refusal leaves the row on legacy and never throws", async () => {

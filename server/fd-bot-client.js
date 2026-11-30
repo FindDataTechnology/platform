@@ -47,12 +47,12 @@ export async function capabilityFromFdBot(bot, { fetchImpl = null } = {}) {
 }
 
 /** Create a binding on fd-bot for a bot row; returns the binding id. */
-export async function createBinding({ platform, credentials, subscriberUrl, deliveryToken, inboundMode = null, label = null, fetchImpl = null }) {
+export async function createBinding({ platform, tenantId = null, credentials, subscriberUrl, deliveryToken, inboundMode = null, label = null, fetchImpl = null }) {
   const doFetch = (url, init) => fetchWithTimeout(url, init, { fetchImpl, timeoutMs: 5_000 });
   const r = await doFetch(`${FD_BOT_URL()}/v1/bindings`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${FD_BOT_SECRET()}` },
-    body: JSON.stringify({ platform, credentials, subscriberUrl, deliveryToken, inboundMode, label }),
+    body: JSON.stringify({ platform, tenantId, credentials, subscriberUrl, deliveryToken, inboundMode, label }),
   });
   const text = await r.text();
   if (!r.ok) throw new Error(`fd-bot refused the binding: ${r.status} ${text.slice(0, 200)}`);
