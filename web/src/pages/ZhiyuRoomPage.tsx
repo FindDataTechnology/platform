@@ -54,14 +54,6 @@ interface StreamRow {
   createdAt: number;
 }
 
-interface ToolEntry {
-  toolCallId?: string;
-  toolCallName: string;
-  phase: "start" | "result";
-  failed?: boolean;
-  result?: unknown;
-}
-
 interface Overlay {
   memberId: string;
   display: string;
@@ -69,8 +61,6 @@ interface Overlay {
   startedAt: number;
   /** True while the model is reasoning (a pulse arrived, no text yet). */
   thinking?: boolean;
-  /** unify-room-decisions 2.3：这一轮里 agent 调过的工具（与气泡同生命周期）。 */
-  tools?: ToolEntry[];
 }
 
 async function jcall<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -350,18 +340,6 @@ export function ZhiyuRoomPage() {
             const cur = prev[o.memberId!];
             if (!cur) return prev;
             return { ...prev, [o.memberId!]: { ...cur, thinking: true, startedAt: cur.text ? cur.startedAt : Date.now() } };
-          });
-        } else if (o.type === "tool" && o.memberId) {
-          // 工具是房间里能看见的东西：按 toolCallId 合并两次帧（start → result）。
-          setOverlays((prev) => {
-            const cur = prev[o.memberId!];
-            if (!cur) return prev;
-            const t = payload as ToolEntry & { memberId: string };
-            const list = cur.tools ? [...cur.tools] : [];
-            const i = t.toolCallId ? list.findIndex((x) => x.toolCallId === t.toolCallId) : -1;
-            if (i >= 0) list[i] = { ...list[i], ...t };
-            else list.push({ toolCallName: t.toolCallName ?? "工具", phase: t.phase ?? "start", ...t });
-            return { ...prev, [o.memberId!]: { ...cur, tools: list } };
           });
         } else if (o.type === "agent_delta" && o.memberId) {
           setOverlays((prev) => {
@@ -1130,8 +1108,13 @@ export function ZhiyuRoomPage() {
               );
             }
             return (
-              <div key={row.seq} className={`group mb-3 flex ${row.kind === "agent" ? "" : "flex-row-reverse"}`} data-testid={`zy-msg-${row.seq}`}>
-                <MessageBubble role={row.kind === "agent" ? "assistant" : "user"} className="max-w-[75%] px-3.5 py-2">
+              <div key={row.seq} className={`group mb-3 flex items-end gap-2 ${row.kind === "agent" ? "" : "flex-row-reverse"}`} data-testid={`zy-msg-${row.seq}`}>
+                {row.kind === "agent" ? (
+                  <span aria-hidden="true" className="mb-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground">
+                    {(label(row) || "·").trim().slice(0, 1).toUpperCase()}
+                  </span>
+                ) : null}
+                <MessageBubble role={row.kind === "agent" ? "assistant" : "user"} className="max-w-[min(75%,40rem)] px-3.5 py-2">
                   <div className={`mb-0.5 text-[10px] ${row.kind === "agent" ? "text-muted-foreground" : "text-primary-foreground/60"}`}>{label(row)}</div>
                   {/* Markdown, not pre-wrap: agents answer in Markdown and the
                       room used to show its raw syntax (zhiyu-room-attachments). */}
@@ -1173,35 +1156,6 @@ export function ZhiyuRoomPage() {
                   })()}
                 </div>
                 <div className="whitespace-pre-wrap break-words">{o.text || "…"}</div>
-                {/* unify-room-decisions 2.3：工具条目。默认一行摘要，点开看参数/结果。 */}
-                {o.tools && o.tools.length > 0 && (
-                  <div className="mt-1.5 space-y-1" data-testid="zy-overlay-tools">
-                    {o.tools.map((tool, ti) => {
-                      const done = tool.phase === "result";
-                      const key = tool.toolCallId ?? `t-${ti}`;
-                      return (
-                        <details
-                          key={key}
-                          className={`rounded border px-2 py-1 text-xs ${tool.failed ? "border-status-failed/50 bg-status-failed/5" : "border-border/60 bg-muted/30"}`}
-                          data-testid={`zy-tool-${ti}`}
-                          data-failed={tool.failed ? "true" : "false"}
-                        >
-                          <summary className="cursor-pointer list-none">
-                            <span className="font-mono">{tool.toolCallName}</span>
-                            <span className="ml-1 text-muted-foreground">
-                              {tool.failed ? "· 失败" : done ? "· 完成" : "· 进行中"}
-                            </span>
-                          </summary>
-                          {done && tool.result !== undefined && (
-                            <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all text-[11px] text-muted-foreground">
-                              {typeof tool.result === "string" ? tool.result : JSON.stringify(tool.result, null, 1)}
-                            </pre>
-                          )}
-                        </details>
-                      );
-                    })}
-                  </div>
-                )}
               </MessageBubble>
             </div>
           ))}

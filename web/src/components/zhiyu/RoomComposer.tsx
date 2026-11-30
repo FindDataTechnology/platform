@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePreviewStore } from "@/hooks/usePreviewStore";
 import { Button } from "@/components/ui/button";
+import { Paperclip, Mic, AudioLines } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { Markdown } from "@/components/chat-kit/Markdown";
@@ -320,39 +321,41 @@ export function RoomComposer({
           }}
         />
       )}
-      <div className="flex items-end gap-2">
-        <button
-          type="button"
-          aria-label={t("composer.attach")}
-          data-testid="zhiyu-attach"
-          className="mb-1.5 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-          onClick={() => fileInputRef.current?.click()}
-        >
-          +
-        </button>
-        {voiceAvailable && micSupported && (
+      <div className="flex items-end gap-1.5 rounded-2xl border border-border bg-background px-2 py-1.5 transition-colors focus-within:border-primary">
+        <div className="mb-0.5 flex shrink-0 items-center gap-0.5">
           <button
             type="button"
-            aria-label={t("composer.voice.record")}
-            data-testid="zhiyu-record"
-            data-state={voiceState}
-            className={cn("mb-1.5 rounded-md p-1.5 text-muted-foreground hover:bg-muted", voiceState === "recording" && "text-destructive")}
-            onClick={() => void toggleRecord()}
+            aria-label={t("composer.attach")}
+            data-testid="zhiyu-attach"
+            className="grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            onClick={() => fileInputRef.current?.click()}
           >
-            ●
+            <Paperclip className="h-4 w-4" />
           </button>
-        )}
-        {voiceAvailable && (
-          <button
-            type="button"
-            aria-label={t("composer.voice.file")}
-            data-testid="zhiyu-audio"
-            className="mb-1.5 rounded-md p-1.5 text-muted-foreground hover:bg-muted"
-            onClick={() => audioInputRef.current?.click()}
-          >
-            ♪
-          </button>
-        )}
+          {voiceAvailable && micSupported && (
+            <button
+              type="button"
+              aria-label={t("composer.voice.record")}
+              data-testid="zhiyu-record"
+              data-state={voiceState}
+              className={cn("grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground", voiceState === "recording" && "text-destructive")}
+              onClick={() => void toggleRecord()}
+            >
+              <Mic className="h-4 w-4" />
+            </button>
+          )}
+          {voiceAvailable && (
+            <button
+              type="button"
+              aria-label={t("composer.voice.file")}
+              data-testid="zhiyu-audio"
+              className="grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+              onClick={() => audioInputRef.current?.click()}
+            >
+              <AudioLines className="h-4 w-4" />
+            </button>
+          )}
+        </div>
         <Textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -363,10 +366,10 @@ export function RoomComposer({
             }
           }}
           placeholder={placeholder}
-          className="min-h-[44px] flex-1"
+          className="min-h-[40px] flex-1 resize-none border-0 bg-transparent px-1 py-1.5 text-sm shadow-none focus-visible:ring-0"
           data-testid={testId}
         />
-        <Button onClick={() => void submit()} disabled={!canSend} data-testid={`${testId}-send`}>
+        <Button onClick={() => void submit()} disabled={!canSend} className="mb-0.5 shrink-0" data-testid={`${testId}-send`}>
           {sendLabel}
         </Button>
       </div>
