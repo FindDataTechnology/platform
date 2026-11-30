@@ -7,7 +7,7 @@
 ## 0b. 壹座只读端点（来自 0.1）
 
 - [x] 0b.1 新增 `server/routes/fleet-run-readout.js`（`createFleetRunReadoutRoutes`）：`GET /api/fleet-run-readout?packId=&owner=`，`x-facet-token` 时序安全校验（缺/错 401）；按 (owner, packId) 找该 owner 的舰队（`sourceTemplate.packId===packId`，多队取最近活跃一支），复用 `buildConsoleViewModel` 返回 `ConsoleViewModel`；找不到 → 404 `no_fleet`。**只读 GET，不写不派发**。在 `server.js` 装配。
-- [ ] 0b.2 单测：无/错 token → 401；无匹配 → 404；有匹配 → 返回 console（数字对得上）；**断言该路由无任何写/派发调用**。
+- [x] 0b.2 单测：无/错 token → 401；无匹配 → 404；有匹配 → 返回 console（数字对得上）；**断言该路由无任何写/派发调用**。
 
 ## 1. 跨域只读客户端
 
@@ -18,7 +18,7 @@
 
 - [x] 2.1 `buildFleetConsoleView` 接受 `runClient`：先造本地组织块（team/orchestration 不变）+ 本地空决策块；若解析到壹座 fleetId 且拉到 console → 用其运行块(decisions/kpi/spend/stream)覆盖对应块；不可达 → 运行块 absent + 分类 absentReason(`run_domain_unconfigured|run_domain_unreachable|no_run_domain_fleet`)。
 - [x] 2.2 形状仍是 `ConsoleViewModel`（同 block 集），前端零改。
-- [ ] 2.3 单测：可达有数据→运行块来自运行域数值吻合；不可达→absent+正确 reason；无 pack→no_run_domain_fleet；组织块始终本地。
+- [x] 2.3 单测：可达有数据→运行块来自运行域数值吻合；不可达→absent+正确 reason；无 pack→no_run_domain_fleet；组织块始终本地。
 
 ## 3. 装配 + 只读边界
 
