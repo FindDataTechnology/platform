@@ -236,3 +236,63 @@ test("desired-fleet door: steward-gated, empty by default, self-scoped populated
   assert.equal(populated.code, 200);
   assert.deepEqual(populated.body, { version: 4, entries: desired.entries, updatedAt: desired.at });
 });
+
+// ── Shared-workspace claim snapshot (openspec: shared-agent-workspace D4/2.2) ─
+test("detail payload: workspace_claims keeps ONLY {unit,holder,state,age}; content keys are dropped", async () => {
+  const machines = fakeMachines();
+  const { door } = makeDoor({ machines });
+  await report(door, {
+    kind: "detail",
+    payload: {
+      at: 1,
+      workspace_claims: [
+        { unit: "u1", holder: "alice", state: "running", age: 3, content: "secret file body", prompt: "x", toolResult: "y" },
+        { unit: "u2", holder: "bob", state: "stalled", age: 40, fileBytes: "raw" },
+        { unit: "u3", holder: "carol", state: "garbage-state", age: 9 },
+        { holder: "no-unit", state: "running" },
+      ],
+    },
+  });
+  const detail = machines.calls.recordDetail[0].detail;
+  assert.ok(Array.isArray(detail.workspace_claims));
+  // the unit-less row is dropped; the rest survive
+  assert.equal(detail.workspace_claims.length, 3);
+  // an unknown state is coerced, never passed through
+  assert.equal(detail.workspace_claims[2].state, "unknown");
+  // no content-shaped field can appear on any claim
+  for (const c of detail.workspace_claims) {
+    assert.deepEqual(Object.keys(c).sort(), ["age", "holder", "state", "unit"]);
+  }
+});
+
+test("detail payload: no workspace_claims present → field absent (byte-identical to legacy)", async () => {
+  const machines = fakeMachines();
+  const { door } = makeDoor({ machines });
+  await report(door, { kind: "detail", payload: { at: 1, agents: [] } });
+  assert.equal(machines.calls.recordDetail[0].detail.workspace_claims, undefined);
+});
+
+// ── Desired workspace passthrough (openspec: shared-agent-workspace 2.1) ─────
+test("desired door echoes the workspace {root,members}; malformed members are sanitized", async () => {
+  const desired = {
+    version: 7,
+    at: 123,
+    entries: [],
+    workspace: { root: "/srv/ws", members: ["cellA", "cellB", 42, ""] },
+  };
+  const store = { get: (did) => (did === WHO.did ? { desired } : null) };
+  const door = createDesiredFleetDoor({ appAuth: { stewardFromToken: () => WHO }, machines: store });
+  const res = fakeRes();
+  await door.handle(fakeReq({}), res);
+  assert.equal(res.body.version, 7);
+  assert.deepEqual(res.body.workspace, { root: "/srv/ws", members: ["cellA", "cellB"] });
+});
+
+test("desired door with no workspace → field absent (byte-identical)", async () => {
+  const desired = { version: 2, at: 1, entries: [] };
+  const store = { get: (did) => (did === WHO.did ? { desired } : null) };
+  const door = createDesiredFleetDoor({ appAuth: { stewardFromToken: () => WHO }, machines: store });
+  const res = fakeRes();
+  await door.handle(fakeReq({}), res);
+  assert.equal(res.body.workspace, undefined);
+});
