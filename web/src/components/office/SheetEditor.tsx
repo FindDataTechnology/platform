@@ -95,7 +95,6 @@ export function SheetEditor({
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [error, setError] = useState<string | null>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the sheet is built ONCE from the initial document; re-running on model/readOnly change would destroy the live editing session
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -135,7 +134,6 @@ export function SheetEditor({
       } catch { /* dispose 失败不应影响卸载 */ }
       handlesRef.current = null;
     };
-    // biome-ignore lint/correctness/useExhaustiveDependencies: 编辑器只在挂载时建一次；后续 model 变化由编辑器自身状态接管，重建会丢掉用户正在编辑的内容
   }, []);
 
   const emitChange = useCallback(() => {
