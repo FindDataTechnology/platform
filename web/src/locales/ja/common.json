@@ -5966,7 +5966,8 @@
     "detail": {
       "domains": "能力領域",
       "techDetails": "技術的な詳細",
-      "agentSkillCount": "スキル {{n}} 件"
+      "agentSkillCount": "スキル {{n}} 件",
+      "goal": "目標"
     },
     "back": "マーケットに戻る",
     "loading": "読み込み中…",

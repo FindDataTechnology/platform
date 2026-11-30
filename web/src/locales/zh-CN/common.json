@@ -5966,7 +5966,8 @@
     "detail": {
       "domains": "能力域",
       "techDetails": "技术细节",
-      "agentSkillCount": "{{n}} 项技能"
+      "agentSkillCount": "{{n}} 项技能",
+      "goal": "目标"
     },
     "back": "返回智能体市场",
     "loading": "读取中…",

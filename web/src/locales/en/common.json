@@ -5966,7 +5966,8 @@
     "detail": {
       "domains": "Capability areas",
       "techDetails": "Technical details",
-      "agentSkillCount": "{{n}} skills"
+      "agentSkillCount": "{{n}} skills",
+      "goal": "Goal"
     },
     "back": "Back to the market",
     "loading": "Loading…",

@@ -5966,7 +5966,8 @@
     "detail": {
       "domains": "Áreas de capacidad",
       "techDetails": "Detalles técnicos",
-      "agentSkillCount": "{{n}} habilidades"
+      "agentSkillCount": "{{n}} habilidades",
+      "goal": "Objetivo"
     },
     "back": "Volver al mercado",
     "loading": "Cargando…",
