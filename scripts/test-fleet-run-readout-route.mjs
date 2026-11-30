@@ -55,7 +55,7 @@ test("run-readout: auth gate, lookup, and zero writes", async () => {
     assert.equal(r.status, 401);
 
     // missing params → 400
-    r = await fetch(url("packId=pack-readout"), { headers: { "x-facet-token": "tok-0123456789" } });
+    r = await fetch(url("packId=pack-readout"), { headers: { "x-facet-token": "facet-internal-token-abc" } });
     assert.equal(r.status, 400);
 
     // no matching (owner, pack) → 404 no_fleet
