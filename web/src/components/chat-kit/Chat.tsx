@@ -399,7 +399,7 @@ function SessionSkeleton() {
 // Bubbles for prompts the server has not echoed yet. A cold start can take
 // 12-50s; the message the user just sent must be visible the whole time, and a
 // failure must leave it in place with a state, never delete it.
-function PendingLane({ pending }: { pending: { id: string; text: string; state: "queued" | "sent" | "failed" }[] }) {
+export function PendingLane({ pending }: { pending: { id: string; text: string; state: "queued" | "sent" | "failed" }[] }) {
   const { t } = useTranslation();
   if (pending.length === 0) return null;
   return (
@@ -422,7 +422,7 @@ function PendingLane({ pending }: { pending: { id: string; text: string; state: 
 }
 
 /** "Waking the workspace… (Ns)" — a submitted prompt with no runtime signal yet. */
-function WakeStrip({ since }: { since: number | null }) {
+export function WakeStrip({ since }: { since: number | null }) {
   const { t } = useTranslation();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {

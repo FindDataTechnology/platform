@@ -206,6 +206,11 @@ export function ChatPage({ send, onToggleNav }: Props) {
   // leaves (perf-session-open), and that pending view belongs to the
   // transcript's skeleton, not the welcome.
   const isEmpty = useChatStore((s) => s.turns.length === 0 && s.pendingSession === null);
+  // The welcome branch does not mount <Chat>, so the optimistic lane is rendered
+  // here as well — the FIRST message (the coldest, most common one) must show
+  // its bubble and the wake state too.
+  const pendingPrompts = useChatStore((s) => s.pendingPrompts);
+  const awaitingRuntimeSince = useChatStore((s) => s.awaitingRuntimeSince);
 
   // Send the focus switch once per attempt, only when the runtime is known to
   // be on another agent: switching to the current agent returns without an
@@ -630,6 +635,10 @@ export function ChatPage({ send, onToggleNav }: Props) {
                 <MemoryRecallCard key={currentSessionId} block={recall.block} />
               )}
               <ChatWelcome onPrefill={prefillComposer} send={sendWithContext} domainId={domainParam} />
+              <div className="mx-auto w-full max-w-3xl px-4">
+                <PendingLane pending={pendingPrompts} />
+                <WakeStrip since={awaitingRuntimeSince} />
+              </div>
               <Composer send={sendWithContext} value={draft} onChange={setDraft} focusTick={focusTick} />
             </>
           ) : (
