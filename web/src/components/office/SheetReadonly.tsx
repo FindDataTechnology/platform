@@ -23,7 +23,7 @@ function parseRef(ref: string): [number, number] | null {
   const m = /^([A-Z]+)(\d+)$/.exec(ref);
   if (!m) return null;
   let col = 0;
-  for (const ch of m[1]) col = col * 26 + (ch.charCodeAt(0) - 64);
+  for (const ch of m[1]!) col = col * 26 + (ch.charCodeAt(0) - 64);
   return [col, Number(m[2])];
 }
 

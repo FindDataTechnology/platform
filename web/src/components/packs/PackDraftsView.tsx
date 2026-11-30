@@ -47,7 +47,7 @@ export function PackDraftsView({
   /** Set only when this view is hosted by the facet shell (cross-domain trial). */
   runOrigin?: string;
   /** In-domain trial's last step: open a conversation. */
-  onOpenChat?: () => void;
+  onOpenChat?: (target?: string) => void;
 }) {
   const { t } = useTranslation();
   const [drafts, setDrafts] = useState<PackDraft[]>([]);

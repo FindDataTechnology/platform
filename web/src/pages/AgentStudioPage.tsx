@@ -684,7 +684,7 @@ export function AgentStudioPage({
           kind: docKind === "agent" ? "agent-doc" : "blueprint",
           // Multi-turn: the bridge is stateless, so the previous draft rides the
           // prompt as marked machine state (never as user words).
-          prompt: composeDraftPrompt(ai.prompt, ai.history.length ? ai.history[ai.history.length - 1] : null),
+          prompt: composeDraftPrompt(ai.prompt, ai.history.length ? (ai.history[ai.history.length - 1] ?? null) : null),
         }),
       });
       const d = await r.json().catch(() => ({}));

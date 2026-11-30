@@ -25,13 +25,14 @@ export function modelToUniverSnapshot(model: SheetModel): Record<string, unknown
       const m = /^([A-Z]+)(\d+)$/.exec(ref);
       if (!m) continue;
       let col = 0;
-      for (const ch of m[1]) col = col * 26 + (ch.charCodeAt(0) - 64);
+      for (const ch of m[1]!) col = col * 26 + (ch.charCodeAt(0) - 64);
       const row = Number(m[2]);
       if (!cellData[row - 1]) cellData[row - 1] = {};
+      const rowCells = cellData[row - 1]!;
       const out: Record<string, unknown> = {};
       if (cell.f !== undefined) out.f = cell.f;
       if (cell.v !== undefined) out.v = cell.v;
-      cellData[row - 1][col - 1] = out;
+      rowCells[col - 1] = out;
     }
     workbook[id] = { id, name: s.name, cellData, rowCount: 1000, columnCount: 50 };
   });
@@ -107,10 +108,12 @@ export function SheetEditor({
         ]);
         const localeModule = await import("@univerjs/preset-sheets-core/locales/zh-CN");
         if (cancelled || !hostRef.current) return;
+        // Univer's LocaleType is not exported by the preset package; "zhCN" is
+        // the documented runtime value, so the two option slots are cast.
         const locale = "zhCN";
         const { univer, univerAPI } = presets.createUniver({
-          locale,
-          locales: { [locale]: (localeModule as { default: unknown }).default },
+          locale: locale as never,
+          locales: { [locale]: (localeModule as { default: unknown }).default as never },
           presets: [core.UniverSheetsCorePreset({ container: hostRef.current })],
         });
         handlesRef.current = { univer, univerAPI } as unknown as UniverHandles;
