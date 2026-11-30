@@ -33,6 +33,8 @@ import { DocumentLibrary, DOC_STATUS_TONE } from "@/components/studio/DocumentLi
 import { LifecycleRibbon } from "@/components/studio/LifecycleRibbon";
 import { ValidationPanel } from "@/components/studio/ValidationPanel";
 import { AiDraftOverlay, type DraftField } from "@/components/studio/AiDraftOverlay";
+import { BuildConversation } from "@/components/studio/BuildConversation";
+import { buildConversationEnabled } from "@/lib/build-conversation-flag";
 import { composeDraftPrompt } from "@/lib/studio-draft-thread";
 import { PostDrawer } from "@/components/studio/PostDrawer";
 import { AcceptanceEditor, type AcceptanceRow } from "@/components/studio/AcceptanceEditor";
@@ -1273,7 +1275,22 @@ export function AgentStudioPage({
       </div>
 
       {/* ── AI drafting overlay (right-docked; the canvas never squeezes) ── */}
-      {aiOpen && (
+      {aiOpen && (buildConversationEnabled() ? (
+        <BuildConversation
+          prompt={ai.prompt}
+          onPrompt={(v) => setAi((s) => ({ ...s, prompt: v }))}
+          busy={ai.busy}
+          error={ai.error}
+          draft={ai.draft}
+          onRun={() => void runAiDraft()}
+          history={ai.history}
+          onClose={() => {
+            setAiOpen(false);
+            setAi({ prompt: "", busy: false, draft: null, error: null, history: [] });
+          }}
+          onAdopt={adoptAi}
+        />
+      ) : (
         <AiDraftOverlay
           prompt={ai.prompt}
           onPrompt={(v) => setAi((s) => ({ ...s, prompt: v }))}
@@ -1288,7 +1305,7 @@ export function AgentStudioPage({
           }}
           onAdopt={adoptAi}
         />
-      )}
+      ))}
     </div>
   );
 }

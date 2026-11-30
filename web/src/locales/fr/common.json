@@ -2912,6 +2912,11 @@
     }
   },
   "studio": {
+    "build": {
+      "draftNamed": "Brouillon mis à jour : {{name}}",
+      "draftUpdated": "Brouillon mis à jour",
+      "multiTurnHint": "Décrivez la suite des changements ; chaque tour repart du brouillon actuel."
+    },
     "aiDraft": {
       "title": "Brouillon IA",
       "promptLabel": "Décrivez en une phrase ce que cet agent doit faire…",

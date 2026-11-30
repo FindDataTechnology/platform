@@ -7,7 +7,7 @@ import { agriApi } from "@/pagesets/ops-api-wire";
 import PageHeader from "@/components/PageHeader";
 
 // biome-ignore lint/suspicious/noExplicitAny: 行数据来自租户自建表单，字段由运行时定义
- type Row = Record<string, any>;
+type Row = Record<string, any>;
 
 export default function AgriRecordsPage() {
   const identity = useSurfaceIdentity("agriculture.entry");

@@ -2912,6 +2912,11 @@
     }
   },
   "studio": {
+    "build": {
+      "draftNamed": "草稿已更新：{{name}}",
+      "draftUpdated": "草稿已更新",
+      "multiTurnHint": "继续描述要改的地方；每次都会带着当前草稿。"
+    },
     "aiDraft": {
       "title": "AI 起草",
       "promptLabel": "用一句话描述这个 agent 要做什么…",

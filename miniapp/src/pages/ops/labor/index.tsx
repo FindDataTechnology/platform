@@ -10,9 +10,9 @@ export default function LaborPage() {
   const identity = useSurfaceIdentity("restaurant.ops");
   const ready = identity.value !== null;
   const [store, setStore] = useState("S1");
-  const [shift, setShift] = useState<any>(null);
-  const [roster, setRoster] = useState<any[]>([]);
-  const [hours, setHours] = useState<any>(null);
+  const [shift, setShift] = useState<{ ref: string } | null>(null);
+  const [roster, setRoster] = useState<{ ref: string; payload?: { staff?: string; date?: string } }[]>([]);
+  const [hours, setHours] = useState<{ total_hours?: number } | null>(null);
   const [f, setF] = useState({ name: "早班", start: "09:00", end: "17:00", staff: "E1", date: "" });
   const set = (k: keyof typeof f) => (e: { detail: { value: string } }) => setF((v) => ({ ...v, [k]: e.detail.value }));
 

@@ -2912,6 +2912,11 @@
     }
   },
   "studio": {
+    "build": {
+      "draftNamed": "Borrador actualizado: {{name}}",
+      "draftUpdated": "Borrador actualizado",
+      "multiTurnHint": "Describe los próximos cambios; cada turno parte del borrador actual."
+    },
     "aiDraft": {
       "title": "Borrador IA",
       "promptLabel": "Describe en una frase lo que debe hacer este agente…",

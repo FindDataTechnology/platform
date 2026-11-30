@@ -2912,6 +2912,11 @@
     }
   },
   "studio": {
+    "build": {
+      "draftNamed": "草稿を更新しました：{{name}}",
+      "draftUpdated": "草稿を更新しました",
+      "multiTurnHint": "変更点を続けて説明してください。毎回現在の草稿を引き継ぎます。"
+    },
     "aiDraft": {
       "title": "AI 下書き",
       "promptLabel": "このエージェントの仕事を一文で説明…",

@@ -2912,6 +2912,11 @@
     }
   },
   "studio": {
+    "build": {
+      "draftNamed": "Draft updated: {{name}}",
+      "draftUpdated": "Draft updated",
+      "multiTurnHint": "Describe what to change next; each turn carries the current draft."
+    },
     "aiDraft": {
       "title": "AI draft",
       "promptLabel": "Describe in one sentence what this agent should do…",

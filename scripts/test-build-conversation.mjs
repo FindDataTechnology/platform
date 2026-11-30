@@ -1,0 +1,67 @@
+// The build-conversation grammar (openspec: conversational-build-and-trial
+// 1.1/1.2/1.4). What is pinned:
+//   • the adopt gate is per field and only a click writes — rendering (or a
+//     draft arriving) never calls onAdopt;
+//   • a pick is narrowed to fields that still exist and are adoptable;
+//   • the deploy switch selects one shape, with the old panel as fallback.
+//
+//   node --test scripts/test-build-conversation.mjs
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const read = (p) => fs.readFileSync(path.join(here, "..", p), "utf8");
+
+const { draftFields, adoptedKeys } = await import("../web/src/lib/draft-fields.ts");
+const { buildConversationEnabled } = await import("../web/src/lib/build-conversation-flag.ts");
+
+test("the deploy switch is on by default and only 0 falls back", () => {
+  assert.equal(buildConversationEnabled(undefined), true);
+  assert.equal(buildConversationEnabled(""), true);
+  assert.equal(buildConversationEnabled("1"), true);
+  assert.equal(buildConversationEnabled("0"), false);
+  assert.equal(buildConversationEnabled(" 0 "), false);
+});
+
+test("draft fields are derived, never invented", () => {
+  assert.deepEqual(draftFields(null), []);
+  const fields = draftFields({ name: "法务", persona: "严谨", junk: 1, skills: [{ name: "s1" }] });
+  assert.deepEqual(
+    fields.map((f) => f.key),
+    ["name", "persona", "skills"],
+  );
+  assert.equal(fields.find((f) => f.key === "skills").preview, "s1");
+});
+
+test("a pick only writes fields that still exist and are adoptable", () => {
+  const fields = draftFields({ name: "a", description: "b" });
+  const picked = new Set(["name", "skills"]);
+  assert.deepEqual([...adoptedKeys(fields, picked)], ["name"]);
+  assert.deepEqual([...adoptedKeys([], new Set(["name"]))], []);
+});
+
+test("the adopt panel writes only from click handlers", () => {
+  const src = read("web/src/components/studio/AdoptPanel.tsx");
+  const calls = src.split("\n").filter((l) => l.includes("onAdopt(") && !l.trim().startsWith("*"));
+  assert.ok(calls.length >= 2, "both adopt buttons call the gate");
+  for (const line of calls) {
+    assert.match(line, /onClick=/, `onAdopt must sit inside a click handler: ${line.trim()}`);
+  }
+});
+
+test("the conversation shell never writes the document itself", () => {
+  const src = read("web/src/components/studio/BuildConversation.tsx");
+  assert.ok(!/fetch\(|patchContent|updateBlueprint|createPackDraft/.test(src), "the shell only presents; the host adopts");
+  assert.match(src, /<AdoptPanel/, "the adopt gate is the one write affordance");
+});
+
+test("the studio picks one shape by the switch, and the old one stays as fallback", () => {
+  const page = read("web/src/pages/AgentStudioPage.tsx");
+  assert.match(page, /buildConversationEnabled\(\)\s*\?/, "the flag selects the shape");
+  assert.match(page, /<BuildConversation/);
+  assert.match(page, /<AiDraftOverlay/, "the fallback path is still reachable");
+});

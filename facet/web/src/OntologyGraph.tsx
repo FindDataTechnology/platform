@@ -291,7 +291,7 @@ export function OntologyGraph({ domain, highlight }: { domain: string; highlight
         }}
         onWheel={onWheel}
       >
-        {edges.map((e, i) => {
+        {edges.map((e) => {
           const fi = nodes.findIndex((n) => n.key === e.from);
           const ti = nodes.findIndex((n) => n.key === e.to);
           if (fi < 0 || ti < 0) return null;
