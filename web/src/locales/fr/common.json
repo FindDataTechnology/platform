@@ -487,7 +487,8 @@
     "backToBottom": "Revenir en bas",
     "trialContext": "Depuis",
     "trialContextLine": "Contexte d'essai",
-    "trialClearContext": "Effacer"
+    "trialClearContext": "Effacer",
+    "trialToBuild": "Continuer à construire à partir de cela"
   },
   "turn": {
     "assistantName": "{{assistant}}",

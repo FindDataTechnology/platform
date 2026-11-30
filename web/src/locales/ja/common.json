@@ -487,7 +487,8 @@
     "backToBottom": "最下部へ",
     "trialContext": "提供元",
     "trialContextLine": "試用の出所",
-    "trialClearContext": "クリア"
+    "trialClearContext": "クリア",
+    "trialToBuild": "これをもとに構築を続ける"
   },
   "turn": {
     "assistantName": "{{assistant}}",

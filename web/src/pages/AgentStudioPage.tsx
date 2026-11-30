@@ -160,16 +160,19 @@ export function AgentStudioPage({
   const [graphApplying, setGraphApplying] = useState(false);
 
   // ── AI drafting (overlay) ─────────────────────────────────────────────────
-  const [aiOpen, setAiOpen] = useState(false);
+  // A trial can hand its context here (`?prompt=`): the build conversation
+  // opens with that text prefilled. Nothing is drafted or adopted by arriving.
+  const seedAiPrompt = (searchParams.get("prompt") ?? "").trim();
+  const [aiOpen, setAiOpen] = useState(seedAiPrompt.length > 0);
   const [ai, setAi] = useState<{
     prompt: string;
     busy: boolean;
     draft: Record<string, unknown> | null;
     error: string | null;
     history: { prompt: string; draft: Record<string, unknown>; at: number }[];
-  }>({
-    prompt: "", busy: false, draft: null, error: null, history: [],
-  });
+  }>(() => ({
+    prompt: seedAiPrompt, busy: false, draft: null, error: null, history: [],
+  }));
 
   // ── canvas support data (collections for dataSources, judge default) ─────
   const [collections, setCollections] = useState<{ id: string; name: string }[]>([]);

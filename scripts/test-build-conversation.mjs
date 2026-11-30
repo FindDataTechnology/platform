@@ -86,3 +86,12 @@ test("the dock delivers the prompt as a prefill, never a send", () => {
   assert.match(page, /copilot_prefill/);
   assert.match(page, /prefillRef\.current\(text\)/, "the embed prefills through the composer, not a send");
 });
+
+test("a trial can continue as a build draft without writing anything", () => {
+  const page = read("web/src/pages/ChatPage.tsx");
+  assert.match(page, /data-testid="trial-to-build"/);
+  assert.match(page, /\/studio\?new=agent&prompt=/, "the trial context seeds the build conversation");
+  const studio = read("web/src/pages/AgentStudioPage.tsx");
+  assert.match(studio, /searchParams\.get\("prompt"\)/, "the studio reads the seed from the URL");
+  assert.equal(/adoptAi\(/.test(studio.split("const runAiDraft")[1]?.split("const adoptAi")?.[0] ?? ""), false, "arriving drafts nothing");
+});

@@ -33,6 +33,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
   const { brand } = useBranding();
   const { sessionId: urlSessionId } = useParams();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   // Embed mode (add-line-boards-and-action-gate): the copilot dock mounts this
   // page inside a same-origin iframe. It hides the sidebar/header chrome but
   // keeps the transcript, composer and action cards.
@@ -551,6 +552,16 @@ export function ChatPage({ send, onToggleNav }: Props) {
           className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-muted px-3 py-1.5 text-xs text-muted-foreground"
         >
           <span>{t("chat.trialContext", { defaultValue: "来自" })}: {entryCtx}</span>
+          {!isEmpty && (
+            <button
+              type="button"
+              data-testid="trial-to-build"
+              onClick={() => navigate(`/studio?new=agent&prompt=${encodeURIComponent(entryCtx)}`)}
+              className="rounded px-2 py-0.5 hover:bg-background hover:text-foreground"
+            >
+              {t("chat.trialToBuild", { defaultValue: "基于这个继续构建" })}
+            </button>
+          )}
           <button
             type="button"
             data-testid="trial-clear-context"
