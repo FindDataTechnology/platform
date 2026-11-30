@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Menu } from "lucide-react";
 import { useChatStore } from "@platform/core";
@@ -34,7 +34,6 @@ export function ChatPage({ send, onToggleNav }: Props) {
   const { brand } = useBranding();
   const { sessionId: urlSessionId } = useParams();
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
   // Embed mode (add-line-boards-and-action-gate): the copilot dock mounts this
   // page inside a same-origin iframe. It hides the sidebar/header chrome but
   // keeps the transcript, composer and action cards.
