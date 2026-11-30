@@ -5,7 +5,7 @@
 // the shipped 壹座 chat presentation; later phases decouple the store-bound
 // pieces (Composer/ControlStrip/ChatHeader) behind ConversationController so
 // facet and 萬星 can consume the same kit.
-export { Chat } from "./Chat";
+export { Chat, PendingLane, WakeStrip } from "./Chat";
 export { ChatHeader } from "./ChatHeader";
 export { ChatWelcome } from "./ChatWelcome";
 export { Composer } from "./Composer";

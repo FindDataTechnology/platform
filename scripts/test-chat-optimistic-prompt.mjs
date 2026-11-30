@@ -132,3 +132,13 @@ test("ChatPage renders the optimistic lane in the welcome branch", () => {
   assert.match(welcome, /<PendingLane/, "pending lane sits under the welcome");
   assert.match(welcome, /<WakeStrip/, "wake strip sits under the welcome");
 });
+
+test("ChatPage imports the lane identifiers it renders (a silent replace once left them unimported)", () => {
+  const page = fs.readFileSync(path.resolve(import.meta.dirname, "..", "web/src/pages/ChatPage.tsx"), "utf8");
+  const importLine = page.split("\n").find((l) => l.includes('from "@/components/chat-kit"')) || "";
+  for (const name of ["PendingLane", "WakeStrip"]) {
+    assert.ok(importLine.includes(name), `${name} is imported from the barrel`);
+  }
+  const barrel = fs.readFileSync(path.resolve(import.meta.dirname, "..", "web/src/components/chat-kit/index.ts"), "utf8");
+  assert.match(barrel, /export \{ Chat, PendingLane, WakeStrip \} from "\.\/Chat"/);
+});

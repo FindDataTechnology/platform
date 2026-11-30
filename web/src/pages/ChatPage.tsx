@@ -3,7 +3,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Menu } from "lucide-react";
 import { useChatStore } from "@platform/core";
-import { Chat, ChatHeader, ChatWelcome, Composer, PlanPanel } from "@/components/chat-kit";
+import { Chat, ChatHeader, ChatWelcome, Composer, PendingLane, PlanPanel, WakeStrip } from "@/components/chat-kit";
 import { useBranding } from "@/hooks/useAppConfig";
 import { parseDomainEntry } from "@/lib/domainEntry";
 import { studioHref } from "@/lib/studio-origin";
