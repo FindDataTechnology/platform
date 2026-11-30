@@ -367,7 +367,34 @@ app.get("/api/config", (req, res, next) => {
 // session falls through to the cell: the first authenticated request is what
 // boots a user's cell, so short-circuiting here would leave it unstarted.
 app.get("/api/auth/me", (req, res, next) => {
-  if (resolveUser(req)?.email) return next();
+  const user = resolveUser(req);
+  if (user?.email) {
+    // Answer from the verified headers, NOT by proxying to the cell
+    // (openspec: copilot-wake-latency 3.x). Proxying made the SPA's FIRST
+    // request wait for a 12–50s cold start before anything rendered — the
+    // page looked dead long before the user could even type. Identity here
+    // is exactly the header-derived truth the cell would echo; the cell still
+    // boots, but in the background (the same ensure the warm endpoint uses).
+    Promise.resolve()
+      .then(() => registry.ensure(user))
+      .catch((err) => console.log(`[auth/me] warm ${user.email}: ${err?.message || err}`));
+    const groups = Array.isArray(user.groups) ? user.groups : [];
+    return res.json({
+      mode: "logto",
+      email: user.email,
+      groups,
+      authenticated: true,
+      adminGroups: ADMIN_GROUPS,
+      isAdmin: groups.some((g) => ADMIN_GROUPS.includes(g)),
+      roles: null,
+      loginUrl: "/auth/login",
+      logoutUrl: "/api/auth/logout",
+      ssoConfigured: false,
+      ssoAuthenticated: false,
+      ssoEmail: null,
+      ssoGroups: null,
+    });
+  }
   res.json({
     mode: "logto",
     email: null,
