@@ -11,7 +11,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import { isNonChatRow, nonChatLabelKey, nonChatLabelParams, nonChatVisible } from "@/lib/zhiyu-events";
-import { RoomComposer } from "@/components/zhiyu/RoomComposer";
+import { RoomComposer, RoomMessageBody } from "@/components/zhiyu/RoomComposer";
+import { ZhiyuRoomClient, PollDriver } from "@platform/core";
+import { createEventSourceTransport } from "@/lib/zhiyu-room-transport";
 import { MessageBubble } from "@/components/chat-kit/MessageBubble";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
@@ -130,79 +132,72 @@ export function ZhiyuEmbedPage() {
     };
   }, [token, ttyKey]);
 
-  // SSE stream + overlay (answering bubble and live deltas). The visitor's
-  // first screen is the TAIL window too: a busy reception room opens on the
-  // recent conversation instead of replaying every row since creation.
+  // One shared room state machine for the visitor window too (same client as
+  // the in-app room): tail-first open, dedupe on reconnect, catch-up and page
+  // back all come from @platform/core, not a hand-rolled loop here.
   useEffect(() => {
     if (!tty) return;
     let cancelled = false;
-    let es: EventSource | null = null;
-    void (async () => {
-      let lastSeq = 0;
-      try {
-        const r = await fetch(withTty(`/api/zhiyu/widget/${encodeURIComponent(token)}/messages?tail=200`));
-        if (r.ok) {
-          const d = (await r.json()) as { messages?: EmbedRow[] };
-          if (cancelled) return;
-          const msgs = d.messages ?? [];
-          if (msgs.length) {
-            setRows(msgs);
-            const last = msgs[msgs.length - 1];
-            if (last) lastSeq = last.seq;
-          }
-        }
-      } catch { /* best-effort: the stream still delivers the tail */ }
-      if (cancelled) return;
-      es = new EventSource(withTty(`/api/zhiyu/widget/${encodeURIComponent(token)}/events${lastSeq ? `?after=${lastSeq}` : ""}`));
-      es.onmessage = (ev) => {
-        try {
-          const row = JSON.parse(ev.data) as EmbedRow;
-          if (row.kind === "system" && row.meta?.event === "room_ended") setEnded(true);
-          setRows((prev) => (prev.some((r) => r.seq === row.seq) ? prev : [...prev, row]));
-          if (row.kind === "agent" && row.senderMemberId) {
-            const sid = row.senderMemberId;
-            setOverlays((prev) => {
-              if (!prev[sid]) return prev;
-              const next = { ...prev };
-              delete next[sid];
-              return next;
-            });
-          }
-        } catch { /* malformed frame */ }
-      };
-      es.addEventListener("overlay", (ev) => {
-        try {
-          const o = JSON.parse((ev as MessageEvent).data) as { type: string; memberId: string; display?: string; delta?: string };
+    const transport = createEventSourceTransport({
+      roomId: `widget:${token}`,
+      request: (p) => fetch(p) as never,
+      eventSource: (url) => new EventSource(url) as never,
+      endpoints: {
+        messages: (query) => withTty(`/api/zhiyu/widget/${encodeURIComponent(token)}/messages?${query}`),
+        events: (after) =>
+          withTty(`/api/zhiyu/widget/${encodeURIComponent(token)}/events${after ? `?after=${after}` : ""}`),
+      },
+      onOverlay: (payload) => {
+        const o = payload as { type: string; memberId: string; display?: string; delta?: string };
+        setOverlays((prev) => {
           if (o.type === "agent_start") {
-            setOverlays((prev) => ({ ...prev, [o.memberId]: { display: o.display ?? "", text: "", startedAt: Date.now() } }));
-          } else if (o.type === "agent_thinking") {
-            // The model is reasoning (3.5–13s before any text). Keeps the bubble
-            // clock honest so the animation never reads as frozen.
-            setOverlays((prev) => {
-              const cur = prev[o.memberId];
-              if (!cur) return prev;
-              return { ...prev, [o.memberId]: { ...cur, thinking: true, startedAt: cur.text ? cur.startedAt : Date.now() } };
-            });
-          } else if (o.type === "agent_delta") {
-            setOverlays((prev) => {
-              const cur = prev[o.memberId];
-              if (!cur) return prev;
-              return { ...prev, [o.memberId]: { ...cur, text: cur.text + (o.delta ?? "") } };
-            });
-          } else if (o.type === "agent_done") {
-            setOverlays((prev) => {
-              if (!prev[o.memberId]) return prev;
-              const next = { ...prev };
-              delete next[o.memberId];
-              return next;
-            });
+            return { ...prev, [o.memberId]: { display: o.display ?? "", text: "", startedAt: Date.now() } };
           }
-        } catch { /* malformed overlay */ }
-      });
-    })();
+          const cur = prev[o.memberId];
+          if (!cur) return prev;
+          if (o.type === "agent_thinking") {
+            return {
+              ...prev,
+              [o.memberId]: { ...cur, thinking: true, startedAt: cur.text ? cur.startedAt : Date.now() },
+            };
+          }
+          if (o.type === "agent_delta") {
+            return { ...prev, [o.memberId]: { ...cur, text: cur.text + (o.delta ?? "") } };
+          }
+          if (o.type === "agent_done") {
+            const next = { ...prev };
+            delete next[o.memberId];
+            return next;
+          }
+          return prev;
+        });
+      },
+    });
+    const client = new ZhiyuRoomClient({ transport, roomId: `widget:${token}`, tailCount: 200, pageSize: 200 });
+    const driver = new PollDriver({ client, holdMs: 0 });
+    const unsubscribe = client.subscribe((state) => {
+      if (cancelled) return;
+      setRows(state.messages as unknown as EmbedRow[]);
+      for (const row of state.messages) {
+        const meta = row.meta as { event?: string } | null;
+        if (row.kind === "system" && meta?.event === "room_ended") setEnded(true);
+        if (row.kind === "agent" && row.senderMemberId) {
+          const sid = row.senderMemberId;
+          setOverlays((prev) => {
+            if (!prev[sid]) return prev;
+            const next = { ...prev };
+            delete next[sid];
+            return next;
+          });
+        }
+      }
+    });
+    void driver.start();
     return () => {
       cancelled = true;
-      es?.close();
+      unsubscribe();
+      driver.stop();
+      transport.close();
     };
   }, [tty, token, withTty]);
 
@@ -355,7 +350,7 @@ export function ZhiyuEmbedPage() {
             <div key={row.seq} className={`mb-3 flex ${mine ? "flex-row-reverse" : ""}`}>
               <MessageBubble role={mine ? "user" : "assistant"} className="max-w-[85%] px-3.5 py-2">
                 <div className={`mb-0.5 text-xs ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}>{senderLabel}</div>
-                <div className="whitespace-pre-wrap break-words">{row.content}</div>
+                <RoomMessageBody text={row.content} />
               </MessageBubble>
             </div>
           );

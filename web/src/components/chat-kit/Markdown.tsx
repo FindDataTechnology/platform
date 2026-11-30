@@ -88,7 +88,7 @@ async function getHighlighter() {
 
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
-    <div className="text-sm leading-relaxed text-foreground">
+    <div className="text-[15px] leading-7 text-foreground">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{

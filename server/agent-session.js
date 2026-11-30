@@ -1452,13 +1452,29 @@ function listWorkspaces() {
         || (await dshProfile.isCustomPreset(preset));
       if (!isPersona) return { legacy: "not a persona preset" };
       await bridge.setPreset({ sessionId, presetId: preset });
-      // The scoped skills row is per preset and process-wide (one cell, one
-      // child), so the park must carry it too — same pairing parkPersonaForTurn
-      // does for the scheduled lanes.
+      // Both faces are process-level files in a cell, and parking only the
+      // preset leaves BOTH stale: the skills row keeps the previous persona's
+      // roots and the MCP patch keeps the previous persona's servers. Measured
+      // 2026-11-30: after parking the teacher persona, the skills list was
+      // right while every edu-classroom / edu-learning tool was missing — the
+      // mcp patch still named the rotation suite. So the park carries both
+      // writers, exactly like parkPersonaForTurn does for the scheduled lanes.
       try {
         await dshProfile.writeSkillsPatch({ agentPreset: preset });
       } catch (e) {
         console.warn(`[chat] focused skills patch for ${preset} failed (turn continues): ${e?.message || e}`);
+      }
+      try {
+        await dshProfile.writeMcpPatch({
+          mcpOverlay: ctx.runtimeMcpOverlay ?? null,
+          userGroups: ctx.runtimeOwnerGroups ?? null,
+          ownerEmail: ctx.runtimeOwnerEmail,
+          agentPreset: preset,
+          enrichmentEnabled: ctx.db?.getPreference?.("tool.description.enrichment") !== "false",
+          workspace: bridge.getCwd?.() ?? null,
+        });
+      } catch (e) {
+        console.warn(`[chat] focused mcp patch for ${preset} failed (turn continues): ${e?.message || e}`);
       }
       return { legacy: null };
     } catch (err) {

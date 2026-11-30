@@ -18,7 +18,7 @@
 
 ## 3. 真实验收
 
-- [ ] 3.1 不重启 platform，安装/升级一个带 `agent.resources.skills` 的包（本轮用轮动 v21），
+- [x] 3.1 不重启 platform，安装/升级一个带 `agent.resources.skills` 的包（本轮用轮动 v21），
   在聚焦角色里问技能清单。验证：清单含该包的 4 个技能（此前只有 baseline 5 个）。
 - [ ] 3.2 再升级一次（v22 或等价），验证无需重启仍然生效。
 
@@ -33,3 +33,12 @@
 （B6 的有界等待 + 一次重试）**之前**就按 `!ctx.ready.dsh` 早退，于是计划内重启的
 17–37s 窗口里整段报错——一轮长回合里出现 8 次。已删该早退（`server/ws.js`），等待仍在、
 超预算仍如实报错；回归测试 `scripts/test-prompt-waits-for-restart.mjs`（先红后绿）。
+
+## 真根因补记（2026-11-30，同一缺陷的第二层）
+
+重启后技能仍不可见，真因不在「重建」而在**注册**：
+`@deepseek-ai/dsh-skill` 按 `providerName` 注册 provider，同名 first-wins；
+`dsh-base` 的全局 skill-filesystem 用默认名 `filesystem` 且先注册，而
+`appendPersonaSkillRow()` 的 scoped 行也用默认名 → 每个 preset 的 scoped 根被静默丢弃。
+修复：scoped 行显式 `providerName: "persona-filesystem"`。
+**线上验证（fc86182）**：聚焦轮动会话的技能清单含四个 `rotation-*`，且不再串入其它 pack 的技能。

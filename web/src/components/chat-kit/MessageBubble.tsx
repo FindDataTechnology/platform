@@ -19,7 +19,7 @@ export function MessageBubble({
     <div
       className={cn(
         "max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-4 py-2 text-sm",
-        role === "user" ? "bg-primary-deep text-primary-foreground" : "bg-muted text-foreground",
+        role === "user" ? "bg-secondary text-secondary-foreground ring-1 ring-border/70" : "bg-muted text-foreground",
         className,
       )}
     >

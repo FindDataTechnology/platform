@@ -67,7 +67,7 @@ export function Tabs({ items, value, onChange, className, idPrefix, ariaLabel, i
           className={cn(
             "rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-50",
             item.id === value
-              ? "bg-primary-deep text-primary-foreground"
+              ? "bg-primary/12 font-medium text-primary"
               : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
             itemProps?.(item.id)?.className as string | undefined
           )}

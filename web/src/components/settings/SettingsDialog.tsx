@@ -233,7 +233,7 @@ export function SettingsDialog({ backgroundPath }: { backgroundPath: string }) {
                         "flex items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-muted-foreground",
                         "hover:bg-muted hover:text-foreground",
                         isActive &&
-                          "bg-primary-deep text-primary-foreground hover:bg-primary-deep hover:text-primary-foreground",
+                          "bg-primary/12 font-medium text-primary hover:bg-primary/15 hover:text-primary",
                       )}
                     >
                       <Icon className="h-4 w-4 shrink-0" />
