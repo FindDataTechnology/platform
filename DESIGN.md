@@ -330,6 +330,8 @@ Centered, `max-w-lg`, 8px radius, 1px border, Worktop fill, 24px padding, Floati
 - **ConfirmDialog** (`confirm-dialog.tsx`): wraps `ui/dialog` (focus trap / Escape / restore are reused verbatim); cancel precedes confirm in DOM order so the dialog's first-focus lands on the safe side; `danger` paints the confirm button with the destructive fill. The designated replacement for native `confirm()` (batch ③).
 - **PageShell** (`page-shell.tsx`): the fixed heading hierarchy — title is always the first reading point, actions right-anchored, filters below the header, body scrolls in-shell. It exists because audited pages let filter bars outrank titles.
 - **StatesKit** (`states-kit.tsx`): `Skeleton`/`SkeletonList` (shape-matched placeholders — loading keeps the real layout's silhouette, never a void), `EmptyState` (reason + next-step action; a bare 「暂无数据」 is the failure mode this replaces), `ErrorState` (problem named + retry offered).
+- **BuildConversation** (`components/studio/BuildConversation.tsx`): the one build grammar — a conversation over a STRUCTURED artifact. Host slots carry the target and the current draft; the transcript uses the normal bubble grammar; the composer is always the bottom bar. It never writes: the only write affordance is **AdoptPanel** (`components/studio/AdoptPanel.tsx`, pure helpers in `lib/draft-fields.ts`), where adoption is per field and a skipped field leaves the document untouched. `VITE_BUILD_CONVERSATION=0` restores the old docked panel (the rollback path).
+- **Trial handoff** (`lib/trialHandoff.ts`): every 「试一试」 reduces to `buildTrialHandoff(target, context, firstPrompt)`. Agent/preset/pack/deployment ride `preset=`, domain rides `domain=`, team rides `cluster=`; `ctx=` shows a clearable context bar above the chat and rides every prompt until cleared. Unknown targets are refused by name — never a silent bare `/chat`. First turns are prefilled, never auto-sent unless `autosend=1` is explicit.
 
 ## Do's and Don'ts
 
@@ -354,5 +356,6 @@ Centered, `max-w-lg`, 8px radius, 1px border, Worktop fill, 24px padding, Floati
 - **Don't** let markdown or panel headings exceed 18px, or add entrance/parallax/decorative motion.
 - **Don't** hard-code hex colors in components — extend the `@theme` tokens instead. `scripts/design-lint.mjs` counts the debt per file and blocks new ones (The Ratchet Rule).
 - **Don't** put a colored side-tab (`border-l-2`+) on cards, list rows, or callouts — the one-sided accent border is the most recognizable tell of assembled-not-authored UI; state rides on the StatusPill vocabulary or a leading icon.
+- **Don't** add a second adoption path or a direct write beside the adopt gate — a build surface presents, the human adopts, and nothing else writes the document.
 - **Don't** call `window.confirm` / `confirm()` from UI code — ConfirmDialog is the themed, locale-checked, safe-side-focus replacement (batch ③ migrates the existing sites).
 - **Don't** design a second navigation pattern for mobile — the below-`md` drawer is the same rail, floating.
