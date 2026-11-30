@@ -2960,7 +2960,17 @@ function appendPersonaSkillRow(rows, skillDirs) {
     rows.push({
       id: "persona-skills",
       name: "@deepseek-ai/dsh-skill-filesystem",
-      config: { includeDefaultRoots: false, customSkillDirs: [...skillDirs] },
+      config: {
+        // A DISTINCT provider name is what makes this row do anything at all
+        // (measured 2026-11-30): the plugin registers one provider per
+        // `providerName` on ctx.skills, and a duplicate name is first-wins —
+        // the global skill-filesystem (dsh-base, default name "filesystem")
+        // always registers first, so a persona row reusing that default was
+        // silently discarded and the pack's skills never reached the model.
+        providerName: "persona-filesystem",
+        includeDefaultRoots: false,
+        customSkillDirs: [...skillDirs],
+      },
     });
   }
   return rows;
