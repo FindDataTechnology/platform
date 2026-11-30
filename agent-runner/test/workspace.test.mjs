@@ -372,6 +372,38 @@ await test("external-context reap: stale srv-wx-* session reaped, data/ untouche
   assert.ok(existsSync(path.join(homeRoot, key, "data", "keep.db")), "data/ never touched by reaping");
 });
 
+// ── Hosted workspace disk billing decision (openspec: meter-hosted-workspace-disk)
+const { hostedWorkspaceDisks } = await import("../manager.js");
+const entryWithWs = (ws, deployer) => ({ metadata: { workspace: ws, deployer_email: deployer } });
+
+await test("hosted disks: an absolute shared root with a deployer is billable; deduped by root", () => {
+  const entries = [
+    entryWithWs({ enabled: true, shared: { root: "/srv/ws-a" } }, "a@t"),
+    entryWithWs({ enabled: true, shared: { root: "/srv/ws-a" } }, "a@t"), // same disk
+    entryWithWs({ enabled: true, shared: { root: "/srv/ws-b" } }, "b@t"),
+  ];
+  assert.deepEqual(hostedWorkspaceDisks(entries), [
+    { root: "/srv/ws-a", deployer: "a@t" },
+    { root: "/srv/ws-b", deployer: "b@t" },
+  ]);
+});
+
+await test("hosted disks: BYO relative root, none, and unattributable are NOT billed", () => {
+  // relative root = not a fixed hosted disk we can measure
+  assert.deepEqual(hostedWorkspaceDisks([entryWithWs({ enabled: true, shared: { root: "rel/ws" } }, "a@t")]), []);
+  // no declaration
+  assert.deepEqual(hostedWorkspaceDisks([{ metadata: {} }]), []);
+  // disabled
+  assert.deepEqual(hostedWorkspaceDisks([entryWithWs({ enabled: false, shared: { root: "/srv/ws" } }, "a@t")]), []);
+  // absolute + no deployer anywhere => dropped (never bill "someone")
+  assert.deepEqual(hostedWorkspaceDisks([entryWithWs({ enabled: true, shared: { root: "/srv/ws" } }, "")], ""), []);
+});
+
+await test("hosted disks: feed owner is the fallback deployer when the member has none", () => {
+  const entries = [entryWithWs({ enabled: true, shared: { root: "/srv/ws-c" } }, "")];
+  assert.deepEqual(hostedWorkspaceDisks(entries, "feed-owner@t"), [{ root: "/srv/ws-c", deployer: "feed-owner@t" }]);
+});
+
 // ── Cleanup + summary ────────────────────────────────────────────────────────
 
 for (const dir of tmpRoots) rmSync(dir, { recursive: true, force: true });

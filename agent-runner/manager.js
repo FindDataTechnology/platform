@@ -101,6 +101,31 @@ import { MEMORY_DISCIPLINE, dshMemoryMount, acpMemoryMount, memoryNamespaceFor, 
 const RESPAWN_ATTEMPTS = 3;
 const RESPAWN_BACKOFF_MS = [2_000, 4_000, 8_000];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Which hosted shared-workspace disks to bill, and to whom (openspec:
+// meter-hosted-workspace-disk). Pure — unit-tested without spawning children.
+// A disk is billable only when: a member declares a shared workspace with an
+// ABSOLUTE root (a relative/unknown root is not a hosted disk we can measure),
+// and a deployer is attributable (the member's deployer_email, else the runner's
+// feed owner). Unattributable disks are dropped — never billed to "someone".
+// Deduped by root: N members of one disk yield one entry, not N.
+export function hostedWorkspaceDisks(entries, feedOwner = "") {
+  const byRoot = new Map(); // root -> deployer (first non-empty wins, then dedup)
+  for (const entry of entries) {
+    const ws = entry?.metadata?.workspace;
+    const shared = ws?.shared;
+    if (ws?.enabled !== true || !shared || typeof shared !== "object") continue;
+    const root = typeof shared.root === "string" ? shared.root : "";
+    if (!root || !path.isAbsolute(root)) continue;
+    if (byRoot.has(root) && byRoot.get(root)) continue; // already have a deployer
+    const deployer = String(entry?.metadata?.deployer_email || feedOwner || "").toLowerCase();
+    byRoot.set(root, deployer);
+  }
+  return [...byRoot.entries()]
+    .filter(([, deployer]) => deployer)
+    .map(([root, deployer]) => ({ root, deployer }));
+}
+
 import { scrubbedChildEnv } from "./child.js";
 import { DshHarnessAdapter } from "./harness/dsh.js";
 import { createHarnessRegistry, DEFAULT_HARNESS } from "./harness/registry.js";
@@ -1653,6 +1678,29 @@ export class ChildManager {
         });
       }
     }
+    // Hosted shared-workspace disks are billed as their own storage roots
+    // (openspec: meter-hosted-workspace-disk). The decision of WHICH disks to
+    // bill (and to whom) is a pure function, unit-tested; this loop just
+    // measures and emits.
+    for (const { root, deployer } of hostedWorkspaceDisks(this.entries.values(), this.registryClient?.feedOwner)) {
+      let bytes = null;
+      try {
+        const kb = Number(String(execSync(`du -sk ${JSON.stringify(root)}`, { encoding: "utf8" })).trim().split(/\s+/)[0]);
+        if (Number.isFinite(kb)) bytes = kb * 1024;
+      } catch { /* disk unreachable now: skip today's sample, never 0 */ }
+      if (bytes == null) continue;
+      const id = path.basename(root) || root;
+      this.#fleetEmitRaw({ kind: "storage_sample", agent: `workspace:${id}`, payload: { bytes, deployer } });
+    }
+  }
+
+  // Emit a fleet event with an explicit agent key (not an entry). Used for
+  // synthetic targets like `workspace:<id>` that have no registry entry.
+  #fleetEmitRaw(ev) {
+    if (!this.events) return;
+    try {
+      this.events(ev);
+    } catch { /* observability must never break a turn */ }
   }
 
   // Fleet event emit (add-fleet-event-backbone): the reporter slugifies the
