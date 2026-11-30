@@ -906,6 +906,10 @@ export function registerSupplyCatalogRoutes(app, {
         const exp = tmpl
           ? await _benchFetchJson(base, token, `/api/v1/assets/ontology/export?name=${encodeURIComponent(tmpl)}`, 15_000).catch(() => null)
           : null;
+        // Standards alignment + coverage ride a separate additive endpoint (the
+        // /ontology pull payload is a frozen contract); absent -> empty/null.
+        const std = await _benchFetchJson(base, token, `/api/v1/distribution/${encodeURIComponent(domain)}/standards`, 15_000).catch(() => null);
+        const stdJson = std && std.ok && std.json && typeof std.json === "object" ? std.json : null;
         shaped = {
           available: true,
           kind,
@@ -919,6 +923,10 @@ export function registerSupplyCatalogRoutes(app, {
           total_entities: Array.isArray(dp.entities) ? dp.entities.length : 0,
           total_relationships: Array.isArray(dp.relationships) ? dp.relationships.length : 0,
           schema: exp && exp.ok && exp.json ? shapeOntologySchema(exp.json.payload) : null,
+          standards: stdJson && Array.isArray(stdJson.standards) ? stdJson.standards : [],
+          coverage: stdJson && stdJson.coverage && typeof stdJson.coverage === "object"
+            ? { ...stdJson.coverage, as_of: stdJson.as_of ?? null }
+            : null,
         };
         if (exp && !exp.ok) shaped.schema_error = exp.status === 403 ? "export_forbidden" : "export_error";
       } else if (kl === "rubric" || kl === "ruler") {
