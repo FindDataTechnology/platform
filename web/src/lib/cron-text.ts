@@ -52,7 +52,8 @@ export function describeJobSchedule(t: TFunction, job: CronJob, locale: string):
       : "—";
     return t("tasks.schedule.once", { when });
   }
-  const text = describeCron(t, job.cron || "");
+  const cron = (job.cron || "").trim();
+  const text = cron ? describeCron(t, cron) : t("tasks.schedule.onDemand");
   return job.tz ? `${text} · ${job.tz}` : text;
 }
 

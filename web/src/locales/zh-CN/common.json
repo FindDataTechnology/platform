@@ -1718,7 +1718,8 @@
       "everyNMinutes": "每 {{n}} 分钟",
       "everyMinute": "每分钟",
       "custom": "按表达式 {{expr}}",
-      "once": "{{when}} 一次"
+      "once": "{{when}} 一次",
+      "onDemand": "按需触发"
     },
     "form": {
       "title": "新建任务",
@@ -4351,7 +4352,10 @@
     "room": {
       "menu": "房间菜单",
       "deck": "控台",
-      "view": { "talk": "对话", "run": "运行" },
+      "view": {
+        "talk": "对话",
+        "run": "运行"
+      },
       "back": "回到智语",
       "headerMeta": "应答上限 {{cap}} · {{status}}",
       "roster": "在场（{{count}}）",

@@ -1718,7 +1718,8 @@
       "everyNMinutes": "{{n}} 分ごと",
       "everyMinute": "毎分",
       "custom": "cron「{{expr}}」",
-      "once": "{{when}} に 1 回"
+      "once": "{{when}} に 1 回",
+      "onDemand": "オンデマンド"
     },
     "form": {
       "title": "新規タスク",
@@ -4351,7 +4352,10 @@
     "room": {
       "menu": "ルームメニュー",
       "deck": "コントロール",
-      "view": { "talk": "会話", "run": "実行" },
+      "view": {
+        "talk": "会話",
+        "run": "実行"
+      },
       "back": "Zhiyu へ戻る",
       "headerMeta": "応答上限 {{cap}} · {{status}}",
       "roster": "在席（{{count}}）",

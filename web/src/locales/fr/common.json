@@ -1718,7 +1718,8 @@
       "everyNMinutes": "toutes les {{n}} minutes",
       "everyMinute": "chaque minute",
       "custom": "cron « {{expr}} »",
-      "once": "une fois, {{when}}"
+      "once": "une fois, {{when}}",
+      "onDemand": "À la demande"
     },
     "form": {
       "title": "Nouvelle tâche",
@@ -4351,7 +4352,10 @@
     "room": {
       "menu": "Menu du salon",
       "deck": "Pupitre",
-      "view": { "talk": "Discussion", "run": "Exécution" },
+      "view": {
+        "talk": "Discussion",
+        "run": "Exécution"
+      },
       "back": "Retour à Zhiyu",
       "headerMeta": "Plafond {{cap}} · {{status}}",
       "roster": "Présents ({{count}})",

@@ -1718,7 +1718,8 @@
       "everyNMinutes": "every {{n}} minutes",
       "everyMinute": "every minute",
       "custom": "cron “{{expr}}”",
-      "once": "once at {{when}}"
+      "once": "once at {{when}}",
+      "onDemand": "On demand"
     },
     "form": {
       "title": "New task",
@@ -4351,7 +4352,10 @@
     "room": {
       "menu": "Room menu",
       "deck": "Control deck",
-      "view": { "talk": "Talk", "run": "Run" },
+      "view": {
+        "talk": "Talk",
+        "run": "Run"
+      },
       "back": "Back to Zhiyu",
       "headerMeta": "Reply cap {{cap}} · {{status}}",
       "roster": "Present ({{count}})",

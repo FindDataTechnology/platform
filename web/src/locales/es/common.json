@@ -1718,7 +1718,8 @@
       "everyNMinutes": "cada {{n}} minutos",
       "everyMinute": "cada minuto",
       "custom": "cron “{{expr}}”",
-      "once": "una vez, {{when}}"
+      "once": "una vez, {{when}}",
+      "onDemand": "Bajo demanda"
     },
     "form": {
       "title": "Nueva tarea",
@@ -4351,7 +4352,10 @@
     "room": {
       "menu": "Menú de la sala",
       "deck": "Panel de control",
-      "view": { "talk": "Conversación", "run": "Ejecución" },
+      "view": {
+        "talk": "Conversación",
+        "run": "Ejecución"
+      },
       "back": "Volver a Zhiyu",
       "headerMeta": "Límite {{cap}} · {{status}}",
       "roster": "Presentes ({{count}})",
