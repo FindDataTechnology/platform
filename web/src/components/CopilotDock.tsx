@@ -479,6 +479,14 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
   }`;
 
   const closeDock = () => {
+    // The embed keeps its opt-in target otherwise; clear it so reopening on
+    // the restored agent does not render a stale "switching…" bar.
+    try {
+      const frame = document.querySelector<HTMLIFrameElement>("[data-testid=copilot-frame]");
+      frame?.contentWindow?.postMessage({ type: "copilot_clear_focus" }, window.location.origin);
+    } catch {
+      /* a dead frame must not block closing */
+    }
     setOpen(false);
     const injected = injectedAgentRef.current;
     const current = useChatStore.getState().currentAgent;

@@ -97,6 +97,13 @@ export function ChatPage({ send, onToggleNav }: Props) {
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== window.location.origin) return;
       if (e.data?.type === "copilot_pack") setPackCtx(e.data.pack ?? null);
+      // The host closed the dock: drop the opt-in target so the next render is
+      // the neutral state (a stale focusSent would otherwise show "switching…"
+      // forever after the close-time restore).
+      if (e.data?.type === "copilot_clear_focus") {
+        setManualAgent(null);
+        setFocusSent(null);
+      }
       if (e.data?.type === "copilot_context") {
         const d = e.data ?? {};
         const next = {
