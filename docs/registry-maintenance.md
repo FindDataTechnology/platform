@@ -8883,3 +8883,29 @@ UI_TITLE = 壹座·Packs
 再 `rollout restart`。**注意**：这个 Secret 不在 GitOps，所以它是「下一次重建集群会丢」
 的状态；要长期可靠，应把 `UI_TITLE` 迁进 `registry.yaml` 的 env 段（有出处、可审）。
 本次未迁，只做了值修正——迁是独立的一件事。
+
+## 2026-11-30 技能正文 504：85 条死 Gitee 镜像，改为内联正文
+
+症状：`GET /api/skills/<name>/content` 对带技能的 pack 冷启动稳定 504（nginx 30s 超时），
+agent-runner 日志 `registry GET /api/skills/decision-review-portfolio/content failed (504)`。
+另有 8 个技能 `content_integrity.drift_detected=true` 且 `is_enabled=false`。
+
+根因：这 85 条技能的 `skill_md_url` / `skill_md_raw_url` 指向
+`https://gitee.com/FindDataTechnology/finddata-skills/raw/master/...`，该 Gitee 镜像已 404
+（本地 `curl` 同样 404）。registry 每次读正文都回源到死链，卡满后再超时；漂移检查把
+不可达误判成漂移并自动停用。
+
+处置（数据修正，无代码改动）：
+1. 用 `~/finddata/finddata-skills`（GitHub `main` 的权威副本）把 85 条的正文写入
+   `agent_skills_default.skill_md_content`（`/skills/<rel>` 与 URL 路径一一对应，85/85 全部命中）；
+2. 重算 `content_integrity`（`composite_hash` = sha256(`SKILL.md:<full sha>`)，与
+   `skill_service._compute_content_integrity` 同构），`drift_detected=false`；
+3. 恢复 `is_enabled=true`；
+4. `kubectl rollout restart deployment/registry -n mcp-registry` 清掉积压的挂起回源。
+
+验证：`/api/skills/{decision-review-portfolio,earnings-analysis,decision-review-log,rotation-ranking}/content`
+全部 200（1.4s 到 7.3s）；带技能 pack 在 `acp-claude-code` 上部署 200 / 23.7s 真回合通过。
+
+遗留：另外 154 条技能仍指向 `raw.githubusercontent.com`，跨境的取法偶尔慢或超时；
+`agent_skills_default` 的 26 条本来就是内联。后续可把 GitHub 侧的也批量内联，本文未做。
+备份：受影响 85 条的原文档在 `fd-wanxing/.scratchpad/skill-docs-backup-2026-11-30.json`（gitignored）。
