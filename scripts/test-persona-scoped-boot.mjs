@@ -61,8 +61,6 @@ test("flag on: a preset carries its scoped skill-filesystem row", async () => {
   // dsh-skill keys providers by name and a duplicate is first-wins, so reusing
   // the global default ("filesystem") made this row a silent no-op — the pack's
   // skills never reached a focused session (measured 2026-11-30). Pin it.
-  const row = (doc?.find?.((r) => r?.id?.startsWith?.("preset-test-alt")) ?? doc?.[0])?.config?.plugins
-    ?.find?.((p) => p?.id === "persona-skills");
   const scoped = JSON.stringify(doc).match(/"providerName":\s*"([^"]+)"/)?.[1];
   assert.equal(scoped, "persona-filesystem", "scoped skill row must use a distinct providerName");
   assert.notEqual(
