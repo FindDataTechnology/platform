@@ -1731,6 +1731,23 @@ const MIGRATIONS = [
       `CREATE INDEX IF NOT EXISTS idx_thread_bridges_target ON thread_bridges(platform, chat_key)`,
     ],
   },
+  {
+    version: 138,
+    // Human-takeover history (unify-channel-conversations P3): the recent tail
+    // of a thread's messages (visitor/ai/human), injected into the AI when the
+    // conversation returns to it. Trimmed per thread by the helper.
+    statements: [
+      `CREATE TABLE IF NOT EXISTS thread_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        surface TEXT NOT NULL,
+        thread_key TEXT NOT NULL,
+        role TEXT NOT NULL,
+        text TEXT NOT NULL,
+        at INTEGER NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_thread_messages_tail ON thread_messages(surface, thread_key, id)`,
+    ],
+  },
 
 ];
 
