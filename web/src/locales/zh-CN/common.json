@@ -4316,7 +4316,8 @@
       "meta": "{{status}} · 上限 {{cap}} · {{at}}",
       "empty": "还没有空间 — 开一间，把人、分身和智能体拉进来。",
       "aiDraft": "让 AI 起草一个空间",
-      "ended": "已结束（{{count}}）"
+      "ended": "已结束（{{count}}）",
+      "noActive": "当前没有进行中的空间，可点右上角「开空间」新建。"
     },
     "status": {
       "active": "进行中",

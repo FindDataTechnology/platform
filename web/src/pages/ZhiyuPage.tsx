@@ -306,24 +306,13 @@ export function ZhiyuPage() {
               className="m-4 border-0 bg-transparent"
               title={t("zhiyu.rooms.empty")}
               action={
-                <div className="flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    data-testid="zhiyu-empty-ai-draft"
-                    onClick={() =>
-                      window.dispatchEvent(
-                        new CustomEvent("copilot-dock:open", {
-                          detail: { prompt: t("zhiyu.rooms.aiDraftPrompt", { defaultValue: "帮我开一个智语房间：先说主题，我来拟议题与邀请对象。" }) },
-                        }),
-                      )
-                    }
-                  >
-                    {t("zhiyu.rooms.aiDraft")}
-                  </Button>
-                  <Button variant="outline" size="sm" data-testid="zhiyu-empty-manual" onClick={() => setCreateOpen(true)}>
-                    {t("zhiyu.createRoom")}
-                  </Button>
-                </div>
+                <Button
+                  size="sm"
+                  data-testid="zhiyu-empty-ai-draft"
+                  onClick={() => window.dispatchEvent(new CustomEvent("copilot-dock:open"))}
+                >
+                  {t("zhiyu.rooms.aiDraft")}
+                </Button>
               }
             />
           ) : (
@@ -332,6 +321,11 @@ export function ZhiyuPage() {
                 {activeRooms.map((room) => (
                   <li key={room.id}>{roomRow(room)}</li>
                 ))}
+                {activeRooms.length === 0 ? (
+                  <li className="px-4 py-3 text-xs text-muted-foreground" data-testid="zhiyu-no-active">
+                    {t("zhiyu.rooms.noActive")}
+                  </li>
+                ) : null}
               </ul>
               {endedRooms.length > 0 ? (
                 <div className="border-t border-border" data-testid="zhiyu-ended-group">

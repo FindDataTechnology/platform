@@ -4316,7 +4316,8 @@
       "meta": "{{status}} · plafond {{cap}} · {{at}}",
       "empty": "Aucun salon pour l'instant — ouvrez-en un et réunissez humains, mandataires et agents.",
       "aiDraft": "Laisser l’IA rédiger un salon",
-      "ended": "Terminés ({{count}})"
+      "ended": "Terminés ({{count}})",
+      "noActive": "Aucun espace actif. Utilisez « Créer un espace » (en haut à droite)."
     },
     "status": {
       "active": "En cours",

@@ -4316,7 +4316,8 @@
       "meta": "{{status}} · cap {{cap}} · {{at}}",
       "empty": "No rooms yet — open one and bring people, proxies and agents in.",
       "aiDraft": "Let AI draft a room",
-      "ended": "Ended ({{count}})"
+      "ended": "Ended ({{count}})",
+      "noActive": "No active spaces. Use “Create space” (top right) to start one."
     },
     "status": {
       "active": "Active",

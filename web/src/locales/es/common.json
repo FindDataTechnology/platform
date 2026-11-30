@@ -4316,7 +4316,8 @@
       "meta": "{{status}} · límite {{cap}} · {{at}}",
       "empty": "Aún no hay salas — abre una y trae personas, apoderados y agentes.",
       "aiDraft": "Deja que la IA redacte una sala",
-      "ended": "Finalizadas ({{count}})"
+      "ended": "Finalizadas ({{count}})",
+      "noActive": "No hay espacios activos. Usa «Crear espacio» (arriba a la derecha)."
     },
     "status": {
       "active": "En curso",
