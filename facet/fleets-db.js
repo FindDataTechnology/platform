@@ -37,8 +37,24 @@ export function staleSourceOf({ fleetPackVersion, latestPackVersion } = {}) {
   return null;
 }
 
-// Pure merge of a fleet's current structure with a new source version
-// (facet-fleet-iteration-depth D2). Aligns posts by `ref`:
+// Pure cycle check (facet-fleet-integrity D2): would setting `memberId`'s parent
+// to `proposedParentId` create a parent cycle? Walks up from the proposed parent
+// through the current members' parentId chain; if it reaches `memberId` (or a
+// visited node), it's a cycle. No db, no IO — unit-tested directly.
+export function parentChainHasCycle({ members = [], memberId, proposedParentId } = {}) {
+  if (!proposedParentId) return false;
+  if (proposedParentId === memberId) return true; // self-parent
+  const byId = new Map(members.map((m) => [m.id, m]));
+  const seen = new Set();
+  let cursor = proposedParentId;
+  while (cursor && !seen.has(cursor)) {
+    if (cursor === memberId) return true;
+    seen.add(cursor);
+    const node = byId.get(cursor);
+    cursor = node ? node.parentId ?? null : null;
+  }
+  return false;
+}
 //   - ref in both  -> KEEP the owner's edits (cadence/kpiSlots/harness/title),
 //                     adopt the new sortKey/ref; not flagged removed.
 //   - ref only new -> added.
@@ -49,8 +65,7 @@ export function staleSourceOf({ fleetPackVersion, latestPackVersion } = {}) {
 // (a sourceRemoved post still exists), else dropped; new ones added.
 // Members/edges are plain objects; returns fresh arrays + a diff for the
 // dry-run preview. No db, no IO.
-export function mergeStructure({ oldMembers = [], oldEdges = [], newMembers = [], newEdges = [] } = {}) {
-  const oldByRef = new Map();
+export function mergeStructure({ oldMembers = [], oldEdges = [], newMembers = [], newEdges = [] } = {}) {  const oldByRef = new Map();
   const anchorless = [];
   const ownerPosts = []; // origin==='owner': local instance posts, never merged against source
   for (const m of oldMembers) {
@@ -281,6 +296,7 @@ export function createFleetDatabase({ file } = {}) {
       // 'source' (from the pack template) vs 'owner' (added by the owner in
       // facet). Owner posts are local instance edits — merge never removes them.
       origin: row.origin ?? "source",
+      updatedAt: row.updated_at ?? null,
     };
 
   const toEdge = (row) =>
@@ -524,8 +540,11 @@ export function createFleetDatabase({ file } = {}) {
     if (!member) return { ok: false, changes: 0 };
     const tx = db.transaction(() => {
       const edgeChanges = db.prepare("DELETE FROM fleet_edges WHERE fleet_id = ? AND (from_ref = ? OR to_ref = ?)").run(member.fleetId, id, id).changes;
+      // Re-parent children to root (facet-fleet-integrity D1): a deleted post's
+      // reports must not keep a dangling parentId — they become roots, not lost.
+      const childrenReparented = db.prepare("UPDATE fleet_members SET parent_id = NULL WHERE fleet_id = ? AND parent_id = ?").run(member.fleetId, id).changes;
       const memberChanges = db.prepare("DELETE FROM fleet_members WHERE id = ?").run(id).changes;
-      return { ok: true, changes: memberChanges, edgesRemoved: edgeChanges };
+      return { ok: true, changes: memberChanges, edgesRemoved: edgeChanges, childrenReparented };
     });
     return tx();
   }

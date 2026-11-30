@@ -17,7 +17,7 @@
 
 import path from "node:path";
 import { Router } from "express";
-import { createFleetDatabase, staleSourceOf, mergeStructure } from "./fleets-db.js";
+import { createFleetDatabase, staleSourceOf, mergeStructure, parentChainHasCycle } from "./fleets-db.js";
 import { parseFleetTemplate } from "../server/fleet-template.js";
 import { EDGE_KINDS } from "../server/fleet-orchestration.js";
 
@@ -570,11 +570,19 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       else {
         const p = db.getMember(String(pid));
         if (!p || p.fleetId !== owned.fleet.id) return res.status(400).json({ error: "parentId names no post in this fleet" });
-        if (String(pid) === member.id) return res.status(400).json({ error: "a post cannot be its own parent" });
+        if (parentChainHasCycle({ members: db.listMembers(owned.fleet.id), memberId: member.id, proposedParentId: String(pid) })) {
+          return res.status(400).json({ error: "this parent would form a cycle (A→…→A)" });
+        }
         updates.parentId = String(pid);
       }
     }
     if (Number.isFinite(req.body?.sortKey)) updates.sortKey = req.body.sortKey;
+    // Optimistic lock (facet-fleet-integrity D5): when the caller sends the
+    // updatedAt it last saw, a mismatch means someone else changed this post —
+    // refuse rather than silently overwrite.
+    if (req.body?.expectUpdatedAt != null && Number(req.body.expectUpdatedAt) !== member.updatedAt) {
+      return res.status(409).json({ error: "post changed since you loaded it", currentUpdatedAt: member.updatedAt });
+    }
     res.json({ member: db.updateMember(member.id, updates) });
   });
 
@@ -636,6 +644,10 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     }
     if (from === to) return res.status(400).json({ error: "from and to must differ" });
     const existing = db.listEdges(owned.fleet.id);
+    // Dedupe (facet-fleet-integrity D4): same (kind, from, to) is idempotent —
+    // return the existing edge instead of minting an identical second row.
+    const dup = existing.find((e) => e.kind === kind && e.from === from && e.to === to);
+    if (dup) return res.status(200).json({ edge: dup, deduped: true });
     const edge = db.createEdge({
       id: newId("fe"),
       fleetId: owned.fleet.id,

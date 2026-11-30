@@ -833,13 +833,17 @@ export function FleetsPage() {
       byParent.set(m.parentId, list);
     }
     const out: { member: MemberView; depth: number }[] = [];
-    const walk = (parent: string | null, depth: number) => {
+    const walk = (parent: string | null, depth: number, seen: Set<string>) => {
       for (const m of byParent.get(parent) ?? []) {
+        // facet-fleet-integrity D3: a parent cycle (legacy corrupt data) must not
+        // recurse forever — skip a node already placed in this walk.
+        if (seen.has(m.id)) continue;
+        seen.add(m.id);
         out.push({ member: m, depth });
-        walk(m.id, depth + 1);
+        walk(m.id, depth + 1, seen);
       }
     };
-    walk(null, 0);
+    walk(null, 0, new Set());
     return out;
   }, [detail]);
 

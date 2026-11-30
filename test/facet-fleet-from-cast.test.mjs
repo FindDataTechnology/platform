@@ -532,7 +532,8 @@ describe("staffing routes: add/delete post, add/delete edge", () => {
     const fid2 = rdb.getFleetBySourcePack({ ownerEmail: "so@x", packId: "p_st2" }).id;
     const ms = rdb.listMembers(fid2);
     const a = ms[0], b = ms[1];
-    const r = await fetch(`${base}/api/fleets/${fid2}/edges`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "handoff", from: a.id, to: b.id }) });
+    // the template already declares a→b; add the reverse b→a so this is a NEW edge (not deduped)
+    const r = await fetch(`${base}/api/fleets/${fid2}/edges`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "handoff", from: b.id, to: a.id }) });
     assert.equal(r.status, 201);
     assert.equal((await r.json()).edge.kind, "handoff");
   });
@@ -589,5 +590,104 @@ describe("merge keeps origin=owner (route write path)", () => {
     assert.ok(own, "owner post survived merge");
     assert.equal(own.origin, "owner", "origin preserved through replaceStructure");
     assert.equal(own.sourceRemoved, false);
+  });
+});
+
+// ── facet-fleet-integrity: reparent on delete, cycle guard, edge dedupe, lock ──
+import { parentChainHasCycle } from "../facet/fleets-db.js";
+
+describe("parentChainHasCycle (pure)", () => {
+  const M = (id, parentId) => ({ id, parentId });
+  it("self-parent is a cycle", () => {
+    assert.equal(parentChainHasCycle({ members: [M("a", null)], memberId: "a", proposedParentId: "a" }), true);
+  });
+  it("A→B→A is a cycle", () => {
+    // setting a.parent = b, while b.parent = a? here members: b.parent=a; we set a.parent=b
+    const members = [M("a", null), M("b", "a")];
+    assert.equal(parentChainHasCycle({ members, memberId: "a", proposedParentId: "b" }), true);
+  });
+  it("a valid chain is not a cycle", () => {
+    const members = [M("a", null), M("b", null)];
+    assert.equal(parentChainHasCycle({ members, memberId: "a", proposedParentId: "b" }), false);
+  });
+  it("null parent is never a cycle", () => {
+    assert.equal(parentChainHasCycle({ members: [M("a", null)], memberId: "a", proposedParentId: null }), false);
+  });
+});
+
+describe("integrity routes: reparent-on-delete, cycle, dedupe, optimistic lock", () => {
+  let server, base, rdb;
+  const manifest = { name: "ig", fleet: { name: "完整性团队", members: [
+    { ref: "a", title: "甲", target: { kind: "existing-persona", id: "p-a" } },
+    { ref: "b", title: "乙", target: { kind: "existing-persona", id: "p-b" }, parentRef: "a" },
+  ], orchestration: { edges: [{ kind: "handoff", from: "a", to: "b" }] } } };
+  const reg = { packRowPublic: (id) => ({ id }), versions: () => [{ version: 1 }], getVersion: () => ({ manifest }) };
+  before(async () => {
+    const rt = fs.mkdtempSync(path.join(os.tmpdir(), "ig-"));
+    rdb = createFleetDatabase({ file: path.join(rt, "fleets.db") });
+    const app = express(); app.use(express.json());
+    registerFleetRoutes(app, { resolveUser: () => ({ email: "ig@x", groups: [] }), dataRoot: rt, fleetDb: rdb, registry: reg });
+    await new Promise((r) => { server = app.listen(0, r); });
+    base = `http://127.0.0.1:${server.address().port}`;
+    await fetch(`${base}/api/fleets/from-pack`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ packId: "p_ig" }) });
+  });
+  after(() => { server?.close(); rdb.close(); });
+  const fid = () => rdb.getFleetBySourcePack({ ownerEmail: "ig@x", packId: "p_ig" }).id;
+  const j = (m, u, b) => fetch(`${base}/api/fleets/${fid()}${u}`, { method: m, headers: { "content-type": "application/json" }, body: b ? JSON.stringify(b) : undefined });
+
+  it("deleting a parent re-parents children to root (kept, not dangling)", async () => {
+    const ms = rdb.listMembers(fid());
+    const a = ms.find((m) => m.ref === "a");
+    const b = ms.find((m) => m.ref === "b");
+    assert.equal(b.parentId, a.id); // b is under a
+    const r = await j("DELETE", `/members/${a.id}`);
+    assert.equal(r.status, 200);
+    const bAfter = rdb.getMember(b.id);
+    assert.ok(bAfter, "child survived");
+    assert.equal(bAfter.parentId, null, "child re-parented to root, not dangling");
+  });
+
+  it("rejects a parent that would form a cycle", async () => {
+    // re-land clean
+    await fetch(`${base}/api/fleets/from-pack`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ packId: "p_ig2" }) });
+    const f2 = rdb.getFleetBySourcePack({ ownerEmail: "ig@x", packId: "p_ig2" }).id;
+    const ms = rdb.listMembers(f2);
+    const a = ms.find((m) => m.ref === "a"); // a is parent of b
+    const b = ms.find((m) => m.ref === "b");
+    // set a.parent = b  → would be cycle (a→b? no; b.parent=a). Setting a.parent=b makes a child of b, b child of a → cycle
+    const r = await fetch(`${base}/api/fleets/${f2}/members/${a.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ parentId: b.id }) });
+    assert.equal(r.status, 400);
+    assert.equal(rdb.getMember(a.id).parentId, null, "a's parent unchanged");
+  });
+
+  it("dedupes an identical edge", async () => {
+    await fetch(`${base}/api/fleets/from-pack`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ packId: "p_ig_d" }) });
+    const f = rdb.getFleetBySourcePack({ ownerEmail: "ig@x", packId: "p_ig_d" }).id;
+    const ms = rdb.listMembers(f);
+    const a = ms.find((m) => m.ref === "a"), b = ms.find((m) => m.ref === "b");
+    // template already has a→b handoff; adding again should dedupe
+    const r = await fetch(`${base}/api/fleets/${f}/edges`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "handoff", from: a.id, to: b.id }) });
+    assert.equal(r.status, 200);
+    assert.equal((await r.json()).deduped, true);
+    const sameKind = rdb.listEdges(f).filter((e) => e.kind === "handoff" && e.from === a.id && e.to === b.id);
+    assert.equal(sameKind.length, 1);
+  });
+
+  it("optimistic lock: wrong expectUpdatedAt → 409", async () => {
+    await fetch(`${base}/api/fleets/from-pack`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ packId: "p_ig_l" }) });
+    const f = rdb.getFleetBySourcePack({ ownerEmail: "ig@x", packId: "p_ig_l" }).id;
+    const a = rdb.listMembers(f).find((m) => m.ref === "a");
+    const r = await fetch(`${base}/api/fleets/${f}/members/${a.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "新名", expectUpdatedAt: 1 }) });
+    assert.equal(r.status, 409);
+    assert.notEqual(rdb.getMember(a.id).title, "新名");
+  });
+
+  it("optimistic lock: correct expectUpdatedAt → allowed", async () => {
+    await fetch(`${base}/api/fleets/from-pack`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ packId: "p_ig_ok" }) });
+    const f = rdb.getFleetBySourcePack({ ownerEmail: "ig@x", packId: "p_ig_ok" }).id;
+    const a = rdb.getMember(rdb.listMembers(f).find((m) => m.ref === "a").id);
+    const r = await fetch(`${base}/api/fleets/${f}/members/${a.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "改过的名", expectUpdatedAt: a.updatedAt }) });
+    assert.equal(r.status, 200);
+    assert.equal(rdb.getMember(a.id).title, "改过的名");
   });
 });

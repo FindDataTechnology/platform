@@ -35,7 +35,7 @@ interface FleetSummary {
 interface FleetDetailPayload {
   fleet: FleetSummary;
   executor: null;
-  members: Array<{ id: string; title: string; cadence: unknown; kpiSlots: unknown[]; harness: string | null; ref?: string | null; sourceRemoved?: boolean; origin?: string; parentId?: string | null }>;
+  members: Array<{ id: string; title: string; cadence: unknown; kpiSlots: unknown[]; harness: string | null; ref?: string | null; sourceRemoved?: boolean; origin?: string; parentId?: string | null; updatedAt?: number | null }>;
   edges: Array<{ id: string; kind: string; from: string; to: string }>;
   decisions: Array<{ id: string; question: string; severity: string; state: string }>;
   // Present when a re-cast left the source ahead of this fleet.
@@ -72,6 +72,9 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
   // staffing (facet-fleet-staffing): title/parent drafts + add-post input.
   const [titleDraft, setTitleDraft] = useState("");
   const [parentDraft, setParentDraft] = useState<string>("");
+  // remember the updatedAt of the member whose editor is open, for the
+  // optimistic-lock token (facet-fleet-integrity D5).
+  const [openedUpdatedAt, setOpenedUpdatedAt] = useState<number | null>(null);
   const [newPostTitle, setNewPostTitle] = useState("");
   // edge add form: kind + from + to (post ids)
   const [edgeKind, setEdgeKind] = useState("handoff");
@@ -173,7 +176,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
 
   // A post's declaration edits (cadence/kpiSlots/harness/title). organization
   // only — same routes the fleet PATCH uses, one member row at a time.
-  const patchMember = async (fleetId: string, memberId: string, updates: Record<string, unknown>) => {
+  const patchMember = async (fleetId: string, memberId: string, updates: Record<string, unknown>): Promise<boolean> => {
     setBusy(true);
     try {
       const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/members/${encodeURIComponent(memberId)}`, {
@@ -183,10 +186,16 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
       });
       const body = await r.json().catch(() => ({}));
       if (r.status === 409) {
-        setDetailError(body.error ?? "readonly");
-        return;
+        // A lock conflict carries currentUpdatedAt; a readonly fleet does not.
+        if (body.currentUpdatedAt != null) {
+          setEditErr("这个岗位已被别处改动，请收起重开后再改（你的输入未保存）");
+        } else {
+          setDetailError(body.error ?? "readonly");
+        }
+        return false;
       }
-      if (r.ok) await loadDetail(fleetId);
+      if (r.ok) { await loadDetail(fleetId); return true; }
+      return false;
     } finally {
       setBusy(false);
     }
@@ -547,6 +556,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                                   setHarnessDraft(m.harness ?? "");
                                   setTitleDraft(m.title ?? "");
                                   setParentDraft(m.parentId ?? "");
+                                  setOpenedUpdatedAt(m.updatedAt ?? null);
                                 }}
                                 data-testid={`facet-fleet-member-edit-${m.id}`}
                               >
@@ -630,8 +640,9 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                                   updates.harness = harnessDraft.trim() || null;
                                   if (titleDraft.trim()) updates.title = titleDraft.trim();
                                   updates.parentId = parentDraft || null;
-                                  await patchMember(detail.fleet.id, m.id, updates);
-                                  setEditingMember(null);
+                                  if (openedUpdatedAt != null) updates.expectUpdatedAt = openedUpdatedAt;
+                                  const ok = await patchMember(detail.fleet.id, m.id, updates);
+                                  if (ok) setEditingMember(null);
                                 }}
                                 data-testid={`facet-fleet-member-save-${m.id}`}
                               >
