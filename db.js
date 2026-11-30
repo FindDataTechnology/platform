@@ -1748,6 +1748,17 @@ const MIGRATIONS = [
       `CREATE INDEX IF NOT EXISTS idx_thread_messages_tail ON thread_messages(surface, thread_key, id)`,
     ],
   },
+  {
+    version: 139,
+    // Public callback URL of this bot's fd-bot binding
+    // (self-serve-channel-onboarding 3.x). The URL carries a per-binding secret
+    // minted by fd-bot, so it cannot be derived here — it is captured when the
+    // binding is created. Without it the UI kept handing out the LEGACY webhook
+    // path, which fd-bot-transported bots answer with 410.
+    statements: [
+      `ALTER TABLE bots ADD COLUMN fd_bot_callback_url TEXT`,
+    ],
+  },
 
 ];
 
@@ -4459,7 +4470,7 @@ export function deleteUserPreset(id) {
 // server/bots.js — never hand a row straight to res.json().
 
 const BOT_COLS =
-  "id, type, name, enabled, secret, credentials, effort, context_budget AS contextBudget, zhi_room_id AS zhiRoomId, zhi_account_id AS zhiAccountId, zhi_bridge_cursor AS zhiBridgeCursor, zhi_outbound_bot_id AS zhiOutboundBotId, owner_email AS ownerEmail, persona, allow_tools AS allowTools, allowed_senders AS allowedSenders, transport, fd_bot_binding_id AS fdBotBindingId, created_at AS createdAt";
+  "id, type, name, enabled, secret, credentials, effort, context_budget AS contextBudget, zhi_room_id AS zhiRoomId, zhi_account_id AS zhiAccountId, zhi_bridge_cursor AS zhiBridgeCursor, zhi_outbound_bot_id AS zhiOutboundBotId, owner_email AS ownerEmail, persona, allow_tools AS allowTools, allowed_senders AS allowedSenders, transport, fd_bot_binding_id AS fdBotBindingId, fd_bot_callback_url AS fdBotCallbackUrl, created_at AS createdAt";
 
 function hydrateBot(row) {
   if (!row) return null;
@@ -4545,13 +4556,14 @@ export function updateBot(id, { name, credentials, enabled, effort, contextBudge
 // Judge for this class: every named export a caller imports must exist — the
 // files look fine and the failure only lands at import time.
 
-export function setBotTransport(botId, transport, fdBotBindingId = null) {
+export function setBotTransport(botId, transport, fdBotBindingId = null, fdCallbackUrl = null) {
   if (!dbReady) return null;
   if (transport !== "legacy" && transport !== "fd-bot") return null;
-  stmt("UPDATE bots SET transport = @transport, fd_bot_binding_id = @binding WHERE id = @id").run({
+  stmt("UPDATE bots SET transport = @transport, fd_bot_binding_id = @binding, fd_bot_callback_url = @callback WHERE id = @id").run({
     id: botId,
     transport: transport === "legacy" ? null : "fd-bot",
     binding: transport === "legacy" ? null : fdBotBindingId || null,
+    callback: transport === "legacy" ? null : fdCallbackUrl || null,
   });
   return getBot(botId);
 }

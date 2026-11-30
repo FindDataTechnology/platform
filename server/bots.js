@@ -248,6 +248,15 @@ export function sessionIdFor(botId, chatKey) {
 }
 
 export function webhookUrlFor(bot) {
+  // A bot on the fd-bot transport answers the legacy path with 410 ("this is no
+  // longer its door"). Hand out the address fd-bot actually serves; it carries a
+  // per-binding secret that only fd-bot can mint, so it is captured when the
+  // binding is created rather than derived here.
+  if (bot.transport === "fd-bot" && bot.fdBotCallbackUrl) {
+    const origin = String(process.env.FD_BOT_PUBLIC_BASE_URL || "https://bot.finddatatech.cloud").replace(/\/+$/, "");
+    const path = String(bot.fdBotCallbackUrl);
+    return path.startsWith("http") ? path : `${origin}${path.startsWith("/") ? "" : "/"}${path}`;
+  }
   const base = publicBaseUrl() ?? "";
   return `${base}/api/bots/webhook/${bot.id}/${bot.secret}`;
 }
