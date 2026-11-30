@@ -118,7 +118,12 @@ function TaskCard({
               {describeJobSchedule(t, job, locale)}
             </span>
           </div>
-          <p className="mt-2 line-clamp-2 text-sm text-foreground" data-testid="cron-job-prompt">
+          <p
+            className="mt-2 text-sm text-foreground"
+            data-testid="cron-job-prompt"
+            title={job.prompt}
+            style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}
+          >
             {job.prompt}
           </p>
           {(job.state === "failed" || job.state === "interrupted") && job.error ? (
