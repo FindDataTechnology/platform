@@ -52,7 +52,7 @@ export function studioQueryFromHash(hash: string): string {
   return s ? `?${s}` : "";
 }
 
-export function StudioView({ onExit, onOpenFleets }: { onExit?: () => void; onOpenFleets?: () => void } = {}) {
+export function StudioView({ onExit, onOpenFleets }: { onExit?: () => void; onOpenFleets?: (fleetId?: string) => void } = {}) {
   // Hook call (add-supply-studio-migration 1.6): the shim mirrors the facet
   // session into the shared auth store. It was previously rendered as
   // `<useAuthStoreShim />` — lowercase JSX is a DOM tag to React, so the
@@ -63,6 +63,35 @@ export function StudioView({ onExit, onOpenFleets }: { onExit?: () => void; onOp
   // stay in this domain and offer "进入团队管理". The platform exit below is a
   // SECONDARY action the user must click — casting never opens a window.
   const [cast, setCast] = useState<{ castPackId: string; castPackVersion: number | null } | null>(null);
+  // from-pack landing state (facet-fleet-from-cast): "进入团队管理" no longer
+  // lands on an empty shell — it lands the pack's编制 as this domain's fleet
+  // first, then navigates to it. A failure is shown in place, never a silent
+  // empty fleet.
+  const [landing, setLanding] = useState(false);
+  const [landErr, setLandErr] = useState<string | null>(null);
+
+  const enterFleet = async () => {
+    if (!cast) return;
+    setLandErr(null);
+    setLanding(true);
+    try {
+      const r = await fetch("/api/fleets/from-pack", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ packId: cast.castPackId, version: cast.castPackVersion ?? undefined }),
+      });
+      const body = (await r.json().catch(() => ({}))) as { fleet?: { id?: string }; error?: string };
+      if (!r.ok || !body.fleet?.id) {
+        setLandErr(body.error || `落地失败（HTTP ${r.status}）`);
+        return;
+      }
+      onOpenFleets?.(body.fleet.id);
+    } catch (err) {
+      setLandErr((err as Error).message || "落地失败");
+    } finally {
+      setLanding(false);
+    }
+  };
 
   /** Host-owned exit (4.1): the cast lands here. No window, no fleet mutation —
    *  management happens in this domain's own team surface, the platform is a
@@ -103,9 +132,14 @@ export function StudioView({ onExit, onOpenFleets }: { onExit?: () => void; onOp
       {cast ? (
         <div className="flex flex-wrap items-center gap-3 border-b border-border bg-muted/40 px-4 py-2" data-testid="facet-cast-landed">
           <span className="text-sm text-foreground">已铸造。团队在本域管理。</span>
-          <Button size="sm" onClick={() => onOpenFleets?.()} data-testid="facet-cast-manage">
-            进入团队管理
+          <Button size="sm" onClick={() => void enterFleet()} disabled={landing} data-testid="facet-cast-manage">
+            {landing ? "落地中…" : "进入团队管理"}
           </Button>
+          {landErr ? (
+            <span className="text-xs text-destructive" data-testid="facet-cast-manage-error">
+              {landErr}
+            </span>
+          ) : null}
           <Button
             size="sm"
             variant="ghost"

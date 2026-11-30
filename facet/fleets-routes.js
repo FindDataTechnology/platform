@@ -18,6 +18,7 @@
 import path from "node:path";
 import { Router } from "express";
 import { createFleetDatabase } from "./fleets-db.js";
+import { parseFleetTemplate } from "../server/fleet-template.js";
 
 const CONSOLE_SLUG_MAX = 40;
 
@@ -166,7 +167,7 @@ function fleetDetail({ db, fleet }) {
  * @param {object} [opts.fleetDb] test seam
  * @param {string[]} [opts.adminGroups]
  */
-export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null, adminGroups = [] }) {
+export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null, adminGroups = [], registry = null }) {
   const db = fleetDb ?? createFleetDatabase({ file: path.join(dataRoot, "fleets.db") });
   const router = Router();
 
@@ -234,15 +235,23 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
   // ── create ────────────────────────────────────────────────────────────────
   // A facet-created fleet is born with origin='facet' (writable) and, unless
   // asked otherwise, unpublished — a share link is an explicit act.
-  router.post("/", (req, res) => {
-    const user = resolveUser(req);
-    if (!user) return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
-    const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
-    if (!name) return res.status(400).json({ error: "name is required" });
-    const fleet = db.createFleet({ id: newId("flt"), name, ownerEmail: user.email, state: "paused", origin: "facet" });
+  // Shared landing of a fleet + its members + edges from a payload that speaks
+  // the same shapes as the template (members[] with ref/title/parentRef/
+  // cadence/kpiSlots/harness; edges[] with kind/from/to by ref). Used by both
+  // POST / (owner-typed) and POST /from-pack (pack-derived) — one write path,
+  // one idByRef discipline, no second format.
+  function landFleet({ ownerEmail, name, members, edges, state = "paused", sourcePackId = null, orchestration = null }) {
+    const fleet = db.createFleet({
+      id: newId("flt"),
+      name,
+      ownerEmail,
+      state,
+      origin: "facet",
+      sourcePackId,
+    });
 
     const idByRef = new Map();
-    for (const [i, m] of (Array.isArray(req.body?.members) ? req.body.members : []).entries()) {
+    for (const [i, m] of (Array.isArray(members) ? members : []).entries()) {
       if (!m || typeof m.title !== "string" || !m.title.trim()) continue;
       const id = newId("fm");
       if (typeof m.ref === "string" && m.ref) idByRef.set(m.ref, id);
@@ -260,14 +269,80 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       });
     }
     const memberIds = new Set(db.listMembers(fleet.id).map((m) => m.id));
-    for (const [i, e] of (Array.isArray(req.body?.edges) ? req.body.edges : []).entries()) {
+    // Orchestration edges (trigger/handoff/... speak member REFS): rewrite to
+    // the landed member ids. A ref that did not become a member drops the edge
+    // rather than stashing a dangling reference.
+    const edgeSource = Array.isArray(orchestration?.edges) ? orchestration.edges : Array.isArray(edges) ? edges : [];
+    for (const [i, e] of edgeSource.entries()) {
       if (!e || typeof e.kind !== "string" || !e.kind) continue;
       const from = idByRef.get(e.from) ?? e.from;
       const to = idByRef.get(e.to) ?? e.to;
       if (!memberIds.has(from) || !memberIds.has(to)) continue;
       db.createEdge({ id: newId("fe"), fleetId: fleet.id, kind: e.kind, from, to, sortKey: i });
     }
-    res.status(201).json(fleetDetail({ db, fleet: db.getFleet(fleet.id) }));
+    return db.getFleet(fleet.id);
+  }
+
+  router.post("/", (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+    const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+    if (!name) return res.status(400).json({ error: "name is required" });
+    const fleet = landFleet({
+      ownerEmail: user.email,
+      name,
+      members: req.body?.members,
+      edges: req.body?.edges,
+    });
+    res.status(201).json(fleetDetail({ db, fleet }));
+  });
+
+  // Land a fleet from a published team pack's fleet section (facet-fleet-
+  // from-cast): the missing link between 铸造 and organization. Pure
+  // organization — origin=facet, all paused, no executor. Idempotent by
+  // (owner, packId). The template is validated by the SAME shared parser the
+  // 壹座 provisioner uses, so the landed shape is identical across hosts.
+  router.post("/from-pack", async (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+    if (!registry) return res.status(501).json({ error: "pack registry unavailable in this deployment" });
+    const packId = typeof req.body?.packId === "string" ? req.body.packId.trim() : "";
+    if (!packId) return res.status(400).json({ error: "packId is required" });
+
+    const existing = db.getFleetBySourcePack({ ownerEmail: user.email, packId });
+    if (existing) return res.status(200).json({ ...fleetDetail({ db, fleet: existing }), deduped: true });
+
+    // Read the published manifest from the in-process registry (same accessor
+    // studio.js uses). Missing pack or version => honest 404/400, never a stub.
+    let manifest = null;
+    try {
+      const pack = registry.packRowPublic?.(packId);
+      if (!pack) return res.status(404).json({ error: `pack '${packId}' not found` });
+      const v = Number(req.body?.version);
+      const versionList = registry.versions?.(packId);
+      const version = Number.isFinite(v) ? v : Array.isArray(versionList) && versionList.length ? versionList[0]?.version : null;
+      const row = version == null ? null : registry.getVersion?.(packId, version);
+      manifest = row?.manifest ?? (pack.manifest ?? null);
+    } catch (err) {
+      return res.status(502).json({ error: `registry read failed: ${err.message}` });
+    }
+    if (!manifest) return res.status(404).json({ error: `pack '${packId}' has no published manifest` });
+    if (!manifest.fleet) return res.status(400).json({ error: `pack '${packId}' carries no fleet template` });
+
+    // Validate with the shared parser BEFORE any write (zero residue on reject).
+    const parsed = parseFleetTemplate(manifest);
+    if (!parsed.ok) return res.status(400).json({ error: `invalid fleet template: ${parsed.error}` });
+    const template = parsed.template;
+
+    const fleet = landFleet({
+      ownerEmail: user.email,
+      name: template.name,
+      members: template.members,
+      edges: template.orchestration?.edges,
+      orchestration: template.orchestration ?? null,
+      sourcePackId: packId,
+    });
+    res.status(201).json(fleetDetail({ db, fleet }));
   });
 
   // ── write face ────────────────────────────────────────────────────────────

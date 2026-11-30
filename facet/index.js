@@ -182,7 +182,7 @@ registerStudioRoutes(app, { resolveUser, registry, dataRoot: DATA_ROOT });
 // fleets.db — no platform proxy. Organization only: nothing here dispatches a
 // turn or starts an executor. Mounted BEFORE registerPackRoutes so the more
 // specific `/api/fleets/*` paths match first.
-registerFleetRoutes(app, { resolveUser, dataRoot: DATA_ROOT, adminGroups });
+registerFleetRoutes(app, { resolveUser, dataRoot: DATA_ROOT, adminGroups, registry });
 // In-service plaza export (unify-supply-spine-lineage D2): one run shortly
 // after boot, a bounded periodic run, and a debounced publish trigger. The
 // exporter is the same scripts/plaza-export.mjs the retired cron used; this

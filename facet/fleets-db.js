@@ -45,6 +45,13 @@ export function createFleetDatabase({ file } = {}) {
     updated_at INTEGER NOT NULL
   )`);
   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_fleets_console_slug ON fleets(console_slug)`);
+  // Source-pack anchor (facet-fleet-from-cast D3): a fleet landed from a
+  // published team pack records that pack id, so from-pack is idempotent by
+  // (owner, packId) instead of guessing by name. Existing rows keep null.
+  // Added idempotently — CREATE TABLE IF NOT EXISTS won't add it to an old db.
+  if (!db.prepare("PRAGMA table_info(fleets)").all().some((c) => c.name === "source_pack_id")) {
+    db.exec("ALTER TABLE fleets ADD COLUMN source_pack_id TEXT");
+  }
 
   db.exec(`CREATE TABLE IF NOT EXISTS fleet_members (
     id TEXT PRIMARY KEY,
@@ -102,6 +109,7 @@ export function createFleetDatabase({ file } = {}) {
       origin: row.origin,
       consoleSlug: row.console_slug,
       consolePublishedAt: row.console_published_at,
+      sourcePackId: row.source_pack_id ?? null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -140,8 +148,8 @@ export function createFleetDatabase({ file } = {}) {
     const now = Date.now();
     const origin = FLEET_ORIGINS.includes(fleet.origin) ? fleet.origin : "facet";
     db.prepare(`
-      INSERT INTO fleets (id, name, owner_email, state, origin, console_slug, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO fleets (id, name, owner_email, state, origin, console_slug, source_pack_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       fleet.id,
       String(fleet.name),
@@ -149,6 +157,7 @@ export function createFleetDatabase({ file } = {}) {
       FLEET_STATES.includes(fleet.state) ? fleet.state : "active",
       origin,
       fleet.consoleSlug ?? null,
+      fleet.sourcePackId ?? null,
       now,
       now,
     );
@@ -162,6 +171,21 @@ export function createFleetDatabase({ file } = {}) {
   function getFleetByConsoleSlug(slug) {
     if (!slug) return null;
     return toFleet(db.prepare("SELECT * FROM fleets WHERE console_slug = ?").get(slug));
+  }
+
+  // from-pack idempotency anchor (facet-fleet-from-cast D3): the same owner
+  // re-landing the same pack returns the existing fleet, not a twin. Deleted
+  // fleets leave no row, so deletion frees the pack to be re-landed.
+  function getFleetBySourcePack({ ownerEmail, packId } = {}) {
+    if (!ownerEmail || !packId) return null;
+    return (
+      toFleet(
+        db.prepare("SELECT * FROM fleets WHERE owner_email = ? AND source_pack_id = ? ORDER BY created_at DESC LIMIT 1").get(
+          ownerEmail,
+          packId,
+        ),
+      ) ?? null
+    );
   }
 
   function listFleets({ ownerEmail = null } = {}) {
@@ -332,6 +356,7 @@ export function createFleetDatabase({ file } = {}) {
     createFleet,
     getFleet,
     getFleetByConsoleSlug,
+    getFleetBySourcePack,
     listFleets,
     updateFleet,
     deleteFleet,

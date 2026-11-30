@@ -317,6 +317,9 @@ export function App() {
   // `viewFromHash` takes the SETTLED identity; during the probe it must not
   // grant gated views, so it reads `null` until the answer is in.
   const [view, setView] = useState<View>(() => viewFromHash(window.location.hash, null));
+  // The fleet a cast lands (facet-fleet-from-cast): passed from StudioView so
+  // the fleets view opens ON the newly-landed team, not the first in the list.
+  const [pendingFleetId, setPendingFleetId] = useState<string | null>(null);
   // 目录页的物种预选来自 hash 的 query（`#/catalog?species=mcp`；旧 `#/mcp`
   // 也靠这条走 MCP 页签）。跟着 hashchange 一起更新，否则从导航切进来会丢预选。
   const [catalogSpecies, setCatalogSpecies] = useState<string>(() => hashSpecies(window.location.hash));
@@ -610,10 +613,18 @@ export function App() {
               <CurateView />
             </Container>
           )}
-          {view === "studio" && <StudioView onExit={() => go("packs")} onOpenFleets={() => go("fleets")} />}
+          {view === "studio" && (
+            <StudioView
+              onExit={() => go("packs")}
+              onOpenFleets={(fleetId) => {
+                setPendingFleetId(fleetId ?? null);
+                go("fleets");
+              }}
+            />
+          )}
           {view === "fleets" && (
             <Container>
-              <FleetsView />
+              <FleetsView initialFleetId={pendingFleetId} />
             </Container>
           )}
             </>

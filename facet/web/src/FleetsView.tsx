@@ -51,6 +51,16 @@ export function FleetsView({ initialFleetId = null }: { initialFleetId?: string 
   const [consoleView, setConsoleView] = useState<ConsoleViewModel | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Fleet rename (facet-fleet-from-cast 4.1): inline edit, committed on 保存.
+  const [renaming, setRenaming] = useState(false);
+  const [nameDraft, setNameDraft] = useState("");
+  // Member edit (4.2): which post is expanded, and its JSON drafts. Drafts are
+  // parsed before send — a malformed JSON is refused in place, never sent.
+  const [editingMember, setEditingMember] = useState<string | null>(null);
+  const [cadenceDraft, setCadenceDraft] = useState("");
+  const [slotsDraft, setSlotsDraft] = useState("");
+  const [harnessDraft, setHarnessDraft] = useState("");
+  const [editErr, setEditErr] = useState<string | null>(null);
 
   const loadList = useCallback(async () => {
     setListError(null);
@@ -80,6 +90,9 @@ export function FleetsView({ initialFleetId = null }: { initialFleetId?: string 
     setDetailError(null);
     setDetail(null);
     setConsoleView(null);
+    setEditingMember(null);
+    setRenaming(false);
+    setEditErr(null);
     try {
       const [detailRes, consoleRes] = await Promise.all([
         fetch(`/api/fleets/${encodeURIComponent(id)}`),
@@ -142,7 +155,41 @@ export function FleetsView({ initialFleetId = null }: { initialFleetId?: string 
     }
   };
 
-  if (listError === "forbidden") {
+  // A post's declaration edits (cadence/kpiSlots/harness/title). organization
+  // only — same routes the fleet PATCH uses, one member row at a time.
+  const patchMember = async (fleetId: string, memberId: string, updates: Record<string, unknown>) => {
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/members/${encodeURIComponent(memberId)}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(updates),
+      });
+      const body = await r.json().catch(() => ({}));
+      if (r.status === 409) {
+        setDetailError(body.error ?? "readonly");
+        return;
+      }
+      if (r.ok) await loadDetail(fleetId);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Answer a decision item (records the ruling; nothing dispatches).
+  const answerDecision = async (fleetId: string, decisionId: string, choice: string) => {
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/decisions/${encodeURIComponent(decisionId)}/answer`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ choice }),
+      });
+      if (r.ok) await loadDetail(fleetId);
+    } finally {
+      setBusy(false);
+    }
+  };
     return <EmptyState title={t("console.states.forbidden")} />;
   }
   if (listError === "unavailable") {
@@ -213,6 +260,18 @@ export function FleetsView({ initialFleetId = null }: { initialFleetId?: string 
                         size="xs"
                         variant="outline"
                         disabled={busy}
+                        onClick={() => {
+                          setNameDraft(detail.fleet.name);
+                          setRenaming((v) => !v);
+                        }}
+                        data-testid="facet-fleet-rename-toggle"
+                      >
+                        重命名
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        disabled={busy}
                         onClick={() =>
                           void patchFleet(detail.fleet.id, { state: detail.fleet.state === "active" ? "paused" : "active" })
                         }
@@ -229,6 +288,15 @@ export function FleetsView({ initialFleetId = null }: { initialFleetId?: string 
                       >
                         {detail.fleet.consoleSlug ? t("console.publish.unpublish") : t("console.publish.action")}
                       </Button>
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        disabled={busy || detail.fleet.state === "archived"}
+                        onClick={() => void patchFleet(detail.fleet.id, { state: "archived" })}
+                        data-testid="facet-fleet-archive"
+                      >
+                        归档
+                      </Button>
                     </>
                   )}
                 </div>
@@ -239,6 +307,27 @@ export function FleetsView({ initialFleetId = null }: { initialFleetId?: string 
               <p className="text-xs text-muted-foreground" data-testid="facet-fleet-executor">
                 {t("fleetPlane.executor.none")}
               </p>
+              {renaming && detail.fleet.origin !== "platform" ? (
+                <div className="mt-2 flex items-center gap-2" data-testid="facet-fleet-rename">
+                  <input
+                    className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-sm"
+                    value={nameDraft}
+                    onChange={(e) => setNameDraft(e.target.value)}
+                    aria-label="团队名称"
+                  />
+                  <Button
+                    size="xs"
+                    disabled={busy || !nameDraft.trim()}
+                    onClick={async () => {
+                      await patchFleet(detail.fleet.id, { name: nameDraft.trim() });
+                      setRenaming(false);
+                    }}
+                    data-testid="facet-fleet-rename-save"
+                  >
+                    保存
+                  </Button>
+                </div>
+              ) : null}
               {detail.fleet.consoleSlug ? (
                 <a
                   className="mt-1 inline-block text-xs text-primary underline-offset-4 hover:underline"
@@ -256,17 +345,152 @@ export function FleetsView({ initialFleetId = null }: { initialFleetId?: string 
                 <EmptyState title={t("console.absent.no_members")} />
               ) : (
                 <ul className="divide-y divide-border/60" data-testid="facet-fleet-members">
-                  {detail.members.map((m) => (
-                    <li key={m.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
-                      <span className="min-w-0 truncate text-sm text-foreground">{m.title}</span>
-                      <span className="shrink-0 text-[11px] text-muted-foreground">
-                        {m.harness ? t("fleetPlane.members.harness", { name: m.harness }) : t("fleetPlane.members.noHarness")}
-                      </span>
-                    </li>
-                  ))}
+                  {detail.members.map((m) => {
+                    const editorOpen = editingMember === m.id;
+                    const canEdit = detail.fleet.origin !== "platform";
+                    return (
+                      <li key={m.id} className="py-2 first:pt-0 last:pb-0" data-testid={`facet-fleet-member-${m.id}`}>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="min-w-0 truncate text-sm text-foreground">{m.title}</span>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="text-[11px] text-muted-foreground">
+                              {m.harness ? t("fleetPlane.members.harness", { name: m.harness }) : t("fleetPlane.members.noHarness")}
+                            </span>
+                            {canEdit ? (
+                              <Button
+                                size="xs"
+                                variant="ghost"
+                                disabled={busy}
+                                onClick={() => {
+                                  if (editorOpen) {
+                                    setEditingMember(null);
+                                    return;
+                                  }
+                                  setEditErr(null);
+                                  setEditingMember(m.id);
+                                  setCadenceDraft(m.cadence ? JSON.stringify(m.cadence, null, 2) : "");
+                                  setSlotsDraft(JSON.stringify(m.kpiSlots ?? [], null, 2));
+                                  setHarnessDraft(m.harness ?? "");
+                                }}
+                                data-testid={`facet-fleet-member-edit-${m.id}`}
+                              >
+                                {editorOpen ? "收起" : "编辑"}
+                              </Button>
+                            ) : null}
+                          </div>
+                        </div>
+                        {editorOpen && canEdit ? (
+                          <div className="mt-2 space-y-2 rounded border border-border/60 bg-muted/20 p-2" data-testid={`facet-fleet-member-editor-${m.id}`}>
+                            <label className="block text-[11px] font-medium text-muted-foreground">
+                              cadence（JSON）
+                              <textarea
+                                className="mt-1 block h-20 w-full rounded border border-border bg-background p-1 font-mono text-xs"
+                                value={cadenceDraft}
+                                onChange={(e) => setCadenceDraft(e.target.value)}
+                              />
+                            </label>
+                            <label className="block text-[11px] font-medium text-muted-foreground">
+                              kpiSlots（JSON 数组）
+                              <textarea
+                                className="mt-1 block h-16 w-full rounded border border-border bg-background p-1 font-mono text-xs"
+                                value={slotsDraft}
+                                onChange={(e) => setSlotsDraft(e.target.value)}
+                              />
+                            </label>
+                            <label className="block text-[11px] font-medium text-muted-foreground">
+                              execution harness 声明
+                              <input
+                                className="mt-1 block w-full rounded border border-border bg-background px-2 py-1 text-xs"
+                                value={harnessDraft}
+                                onChange={(e) => setHarnessDraft(e.target.value)}
+                                placeholder="任意 harness 名，留空=未声明"
+                              />
+                            </label>
+                            {editErr ? <p className="text-xs text-destructive">{editErr}</p> : null}
+                            <div className="flex items-center gap-2">
+                              <Button
+                                size="xs"
+                                disabled={busy}
+                                onClick={async () => {
+                                  setEditErr(null);
+                                  const updates: Record<string, unknown> = {};
+                                  try {
+                                    updates.cadence = cadenceDraft.trim() ? JSON.parse(cadenceDraft) : null;
+                                  } catch {
+                                    setEditErr("cadence 不是合法 JSON，未提交");
+                                    return;
+                                  }
+                                  try {
+                                    updates.kpiSlots = slotsDraft.trim() ? JSON.parse(slotsDraft) : [];
+                                  } catch {
+                                    setEditErr("kpiSlots 不是合法 JSON，未提交");
+                                    return;
+                                  }
+                                  if (!Array.isArray(updates.kpiSlots)) {
+                                    setEditErr("kpiSlots 必须是数组，未提交");
+                                    return;
+                                  }
+                                  updates.harness = harnessDraft.trim() || null;
+                                  await patchMember(detail.fleet.id, m.id, updates);
+                                  setEditingMember(null);
+                                }}
+                                data-testid={`facet-fleet-member-save-${m.id}`}
+                              >
+                                保存
+                              </Button>
+                              <Button size="xs" variant="ghost" onClick={() => setEditingMember(null)}>
+                                取消
+                              </Button>
+                            </div>
+                          </div>
+                        ) : null}
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </Card>
+
+            {detail.edges.length > 0 ? (
+              <Card title="编排边">
+                <ul className="space-y-1" data-testid="facet-fleet-edges">
+                  {detail.edges.map((e) => {
+                    const fromTitle = detail.members.find((m) => m.id === e.from)?.title ?? e.from;
+                    const toTitle = detail.members.find((m) => m.id === e.to)?.title ?? e.to;
+                    return (
+                      <li key={e.id} className="text-xs text-muted-foreground" data-testid={`facet-fleet-edge-${e.id}`}>
+                        <code className="font-mono text-foreground">{e.kind}</code> · {fromTitle} → {toTitle}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Card>
+            ) : null}
+
+            {detail.decisions.length > 0 ? (
+              <Card title="待决事项">
+                <ul className="space-y-2" data-testid="facet-fleet-decisions">
+                  {detail.decisions.map((d) => (
+                    <li key={d.id} className="rounded border border-border/60 p-2" data-testid={`facet-fleet-decision-${d.id}`}>
+                      <p className="text-sm text-foreground">{d.question}</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {d.severity} · {d.state}
+                      </p>
+                      {d.state === "open" && detail.fleet.origin !== "platform" ? (
+                        <div className="mt-1 flex gap-2">
+                          <Button size="xs" disabled={busy} onClick={() => void answerDecision(detail.fleet.id, d.id, "approve")}>
+                            批准
+                          </Button>
+                          <Button size="xs" variant="outline" disabled={busy} onClick={() => void answerDecision(detail.fleet.id, d.id, "reject")}>
+                            驳回
+                          </Button>
+                        </div>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            ) : null}
           </>
         )}
       </div>
