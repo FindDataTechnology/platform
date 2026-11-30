@@ -25,7 +25,7 @@ test("web gates both entries on /api/voice/status", () => {
   assert.match(hook, /\/api\/voice\/status/, "the hook must read the server status");
   assert.match(hook, /available:\s*!deploymentOff\s*&&\s*s\.status\?\.available === true/, "available comes from the status, never a default true");
 
-  const composer = read("web/src/components/Composer.tsx");
+  const composer = read("web/src/components/chat-kit/Composer.tsx");
   assert.match(composer, /const canRecord = voice\.available && browserRecordingSupported\(\)/, "mic is gated on availability AND the recorder");
   assert.match(composer, /onVoiceFile=\{voice\.available \?/, "the audio-file entry is gated on availability alone");
 });
