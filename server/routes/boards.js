@@ -31,6 +31,7 @@ import {
 } from "../../lib/board-adapters.js";
 import * as db from "../../db.js";
 import { copilotPresetForLine } from "../../lib/copilot-presets.js";
+import { familyManagerCopilot } from "../family-manager.js";
 
 // ── Chart blocks (unify-copilot-workbench 2.6) ──────────────────────────────
 //
@@ -89,7 +90,9 @@ export function registerBoardRoutes(ctx) {
         availableLines: listBoardLines(),
       });
     }
-    const copilot = await copilotPresetForLine(line);
+    // A line without its own focused pack falls back to the family manager
+    // (opt-in switch in the embed), never to a silent "nothing is installed".
+    const copilot = (await copilotPresetForLine(line)) || familyManagerCopilot(db, line);
     return res.json({ line, copilot });
   });
 

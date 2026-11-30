@@ -115,6 +115,7 @@ import { createConfigChangeProposal, runIterationCast, retryIterationCast } from
 import { provisionFleetFromTemplate } from "../fleet-provisioner.js";
 import { fleetBindingHealth } from "../../lib/fleet-binding-health.js";
 import * as dbModule from "../../db.js";
+import { familyManagerCopilot } from "../family-manager.js";
 import { resolveStore, storeToken, enrollFleet } from "../../lib/bench-store.js";
 import { resolveInputPolicy } from "../fleet-input-policy.js";
 import { facetRequest } from "../../gateway/facet-proxy.js";
@@ -1853,7 +1854,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           return res.json({ line: "fleets", copilot: { agentId: "fleet-architect", packId: p.packId ?? p.id ?? null } });
         }
       }
-      return res.json({ line: "fleets", copilot: null });
+      return res.json({ line: "fleets", copilot: familyManagerCopilot(dbModule, "fleets") });
     } catch (err) {
       console.error("[fleets] copilot resolve error:", err.message);
       return res.json({ line: "fleets", copilot: null });

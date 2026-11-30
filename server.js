@@ -955,7 +955,25 @@ async function initDshAgent() {
   // preset (add-pack-agent-scoping): a pack persona composes focused with no
   // user action, so a crash-stale full patch cannot survive a restart. A
   // correction is persisted so the picker agrees with the runtime.
-  const persistedPreset = ctx.db.getPreference("agent.preset") || DEFAULT_AGENT_PRESET;
+  // Seed the built-in family manager (a custom preset, so no market install).
+  // Making it the DEFAULT only when the current roster already knows it keeps
+  // the boot honest: on the first boot after seeding, the catalog snapshot does
+  // not list it yet, so we fall back to the shipped default and adopt the
+  // manager on the next boot (still opt-out via FAMILY_MANAGER_DEFAULT=0).
+  let managerPreset = null;
+  if (process.env.FAMILY_MANAGER !== "0") {
+    try {
+      const { ensureFamilyManager } = await import("./server/family-manager.js");
+      managerPreset = ensureFamilyManager(ctx.db);
+    } catch (e) {
+      console.warn(`[dsh] family manager seed failed: ${e?.message || e}`);
+    }
+  }
+  const managerDefault =
+    process.env.FAMILY_MANAGER_DEFAULT === "1" && managerPreset && knownPresetIds().has(managerPreset.id)
+      ? managerPreset.id
+      : null;
+  const persistedPreset = ctx.db.getPreference("agent.preset") || managerDefault || DEFAULT_AGENT_PRESET;
   const knownPresets = knownPresetIds();
   ctx.currentPreset = knownPresets.has(persistedPreset)
     ? persistedPreset
