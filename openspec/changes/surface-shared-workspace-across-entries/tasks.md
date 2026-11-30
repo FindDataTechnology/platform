@@ -7,8 +7,8 @@
 
 ## 2. 壹座机器层接入（控制面 + 观测面）
 
-- [ ] 2.1 期望态增加 `workspace` 字段（盘地址 + 成员 cell），只落云端表；验证：机器拉取后成员 cell 的 cwd 落到该盘；未声明机器零变化（红证：既有机器测试套件等价）。
-- [ ] 2.2 `cell_detail` 上报附 `workspace_claims:[{unit,holder,state,age}]`（纯元数据，无内容类字段）；验证：上报含认领快照且不含文件/会话/工具字段；陈旧照样龄标注。
+- [x] 2.1 期望态 `workspace` 字段（`{root, members}`）：desired door 回显（成员非法被清洗）、detail beacon 呈现生效工作区；未声明逐字节等价。验证：`test-cell-report` 8/0、`test-fleet-desired-merge` 15/0（含 2 个 workspace 用例）。**cell cwd 真落地**留作 converge 接线（后续，数据已可拉取）。
+- [x] 2.2 `cell_detail` 附 `workspace_claims:[{unit,holder,state,age}]`：机器侧从本地 workspace 服务读 claim 写进 detail beacon；云端 `sanitizeDetail` 白名单只放这四字段、内容类键被丢、未知 state 归 unknown。验证：两套件新增用例绿（含内容键被丢、无声明为 []）。
 - [ ] 2.3 机器详情「共享工作区」子区：建工作区/邀成员（从机器 cell 名册选）/看认领快照；验证：建定义落云端、复用机器生命周期外壳、不引入第二配对路径。
 - [ ] 2.4 健康派生：认领停滞（stalled/dead）与冲突作为新信号上浮；验证：dead 单元在机器视图上浮并指名。
 
