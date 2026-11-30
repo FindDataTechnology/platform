@@ -26,6 +26,7 @@ export function ComposerShell({
   className?: string;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: value is the TRIGGER (the textarea re-measures after each change); the effect body only reads the DOM node
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
