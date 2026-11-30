@@ -440,6 +440,9 @@ export class ChildManager {
       this.#stopListener(key);
       if (child) {
         this.log.log(`[agent-runner] ${key} left the registry; draining`);
+        // Undeploy = a cell leaving existence: it MUST drop its shared-workspace
+        // claim or a dead cell would hold the unit forever (openspec D5).
+        this.#releaseSharedClaim(child);
         child.drainAndStop(this.config.drainMs).catch((e) => this.log.warn(`[agent-runner] drain failed for ${key}: ${e.message}`));
       } else {
         this.log.log(`[agent-runner] ${key} left the registry`);
@@ -486,6 +489,7 @@ export class ChildManager {
         this.log.log(`[agent-runner] ${childKey} descriptor changed; draining old runtime for in-place upgrade`);
         this.versions.set(childKey, identity);
         this.children.delete(childKey);
+        this.#releaseSharedClaim(existing); // old runtime dies; new one re-claims (D5)
         existing.drainAndStop(this.config.drainMs).catch((e) => this.log.warn(`[agent-runner] upgrade drain failed for ${childKey}: ${e.message}`));
         // A rebuilt composition gets a fresh pod-capabilities probe (the
         // refusal marked the RUNTIME generation, not the pack forever).
@@ -538,6 +542,7 @@ export class ChildManager {
           // re-spawns on the new model, the pre-hot-swap semantics verbatim.
           this.log.log(`[agent-runner] ${childKey} model changed (${current.model} → ${desired}); draining — harness '${adapter?.name ?? "?"}' has no session-boundary surface`);
           this.children.delete(childKey);
+          this.#releaseSharedClaim(child); // model-change respawn re-claims (D5)
           child.drainAndStop(this.config.drainMs).catch((e) => this.log.warn(`[agent-runner] upgrade drain failed for ${childKey}: ${e.message}`));
           // A re-materialization clears the billing park, same as an identity
           // change (the next spawn re-pins from the new descriptor).
@@ -2412,7 +2417,7 @@ export class ChildManager {
   async stopAll() {
     for (const timer of this.#slotWaiters ?? []) clearInterval(timer);
     for (const timer of this.#podLaneWaiters ?? []) clearInterval(timer);
-    await Promise.allSettled([...this.children.values()].map((c) => c.drainAndStop(2000)));
+    await Promise.allSettled([...this.children.values()].map((c) => { this.#releaseSharedClaim(c); return c.drainAndStop(2000); }));
     this.children.clear();
     for (const key of [...this.#listeners.keys()]) this.#stopListener(key);
   }
