@@ -126,6 +126,12 @@ export function registerBotEventRoutes(ctx) {
           .prepare("SELECT platform, chat_key, bot_id FROM thread_bridges WHERE chatwoot_account = ? AND conversation_id = ?")
           .get(account, conversation);
         if (row?.bot_id && row?.chat_key) {
+          try {
+            const { appendMessage } = await import("../../lib/thread-history.js");
+            appendMessage(db, { surface: row.platform, threadKey: row.chat_key, role: "human", text });
+          } catch (e) {
+            console.warn(`[bot-events] human history write failed: ${e?.message || e}`);
+          }
           await sendTo(row.bot_id, row.chat_key, text);
           relayed = true;
         }
@@ -164,8 +170,10 @@ export function registerBotEventRoutes(ctx) {
     const platform = String(envelope.platform ?? bot.type ?? "unknown");
     const threadKey = String(envelope.chatKey ?? "");
     let ownership = { ownerKind: humanOwned ? "human" : "ai", ownerRef: null };
+    let before = { ownerKind: "unassigned", ownerRef: null };
     try {
       const threads = await import("../../lib/conversation-thread.js");
+      before = threads.ownershipOf(db, platform, threadKey);
       threads.upsertThread(db, {
         surface: platform,
         threadKey,
@@ -180,6 +188,12 @@ export function registerBotEventRoutes(ctx) {
       console.warn(`[bot-events] thread upsert failed for bot "${bot.name}": ${e?.message || e}`);
       if (humanOwned) ownership = { ownerKind: "human", ownerRef: String(assignee?.id ?? "") || null };
     }
+    try {
+      const { appendMessage } = await import("../../lib/thread-history.js");
+      appendMessage(db, { surface: platform, threadKey, role: "visitor", text });
+    } catch (e) {
+      console.warn(`[bot-events] visitor history write failed: ${e?.message || e}`);
+    }
     if (ownership.ownerKind === "human") {
       console.log(`[bot-events] bot "${bot.name}" skipped: conversation owned by a human (${ownership.ownerRef ?? assignee?.id ?? "?"})`);
       return res.status(200).json({ ok: true, note: "handed-off" });
@@ -189,10 +203,22 @@ export function registerBotEventRoutes(ctx) {
     // that takes minutes must not hold the delivery confirmation open. A failed
     // turn is THIS cell's problem to log, not a reason to redeliver a message
     // that already reached us.
+    let wireText = text;
+    if (before.ownerKind === "human" && ownership.ownerKind !== "human") {
+      // The conversation came back from a human: give the AI what was said so
+      // it does not repeat or contradict the person.
+      try {
+        const { recentMessages, formatHistoryPrefix } = await import("../../lib/thread-history.js");
+        const prefix = formatHistoryPrefix(recentMessages(db, platform, threadKey, 10));
+        if (prefix) wireText = `${prefix}\n\n${text}`;
+      } catch (e) {
+        console.warn(`[bot-events] history prefix failed: ${e?.message || e}`);
+      }
+    }
     void runTurn(bot.id, {
       chatKey: String(envelope.chatKey ?? ""),
       senderName: envelope.senderName ?? envelope.senderId ?? null,
-      text,
+      text: wireText,
     }).catch((err) => console.warn(`[bot-events] turn failed for bot "${bot.name}": ${err.message}`));
 
     return res.status(200).json({ ok: true });
