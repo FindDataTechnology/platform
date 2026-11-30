@@ -89,7 +89,7 @@ export function DashboardPage() {
       </div>
 
       {error && (
-        <div className="mt-4 rounded-md border border-destructive/40 p-3 text-sm text-destructive" data-testid="system-status-error">
+        <div className="mt-4 rounded-md border border-border bg-muted/40 p-3 text-sm text-foreground" data-testid="system-status-error">
           {t("systemStatus.loadFailed", { error })}
           <button onClick={refresh} className="ml-2 underline">{t("systemStatus.retry")}</button>
         </div>
@@ -197,13 +197,15 @@ function ConfigRow({
   manageLabel: string;
 }) {
   return (
-    <div className="flex items-center gap-2">
-      <dt className="min-w-0 flex-1 text-xs text-muted-foreground">{label}</dt>
-      <dd className="truncate text-sm" data-testid="config-row-value">{value}</dd>
+    <div className="flex items-start justify-between gap-2">
+      <div className="flex min-w-0 flex-col">
+        <dt className="truncate text-xs text-muted-foreground">{label}</dt>
+        <dd className="truncate text-sm text-foreground" data-testid="config-row-value">{value}</dd>
+      </div>
       <Link
         to={to}
         state={state}
-        className="text-xs text-primary hover:underline"
+        className="shrink-0 pt-0.5 text-xs text-primary hover:underline"
         data-testid="config-row-manage"
       >
         {manageLabel} →
