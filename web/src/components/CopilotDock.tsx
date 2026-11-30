@@ -467,27 +467,6 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
     return () => window.removeEventListener(OPEN_EVENT, onOpen);
   }, [copilotEnabled, embedded]);
 
-  // Warm the iframe while the user is still reading the page, so the FIRST
-  // open is instant too. Waits for the specialist resolution (a second load
-  // after the answer lands would cost more than it saves) and only prerenders
-  // one document per page.
-  useEffect(() => {
-    if (!copilotEnabled || embedded || !boardLine || mounted || !resolved) return;
-    let cancelled = false;
-    const mount = () => {
-      if (!cancelled) setMounted(true);
-    };
-    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number })
-      .requestIdleCallback;
-    const id = ric ? ric(mount, { timeout: 2500 }) : window.setTimeout(mount, 1500);
-    return () => {
-      cancelled = true;
-      const cic = (window as unknown as { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
-      if (ric && cic) cic(id);
-      else window.clearTimeout(id);
-    };
-  }, [copilotEnabled, embedded, boardLine, mounted, resolved]);
-
   if (!copilotEnabled || embedded) return null;
 
   // No automatic preset: the cell runtime is the user's main chat too, and

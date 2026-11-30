@@ -130,17 +130,21 @@ test("focused assistant: URL carries preset, the embed sends set_agent once and 
 });
 
 test("closing the dock restores the agent the main chat was on", async ({ page }) => {
-  await openDockOn(page, ASSISTANT);
-  // The broadcast the host would receive after the embed's switch.
-  await seedAgent(page, "facet-assistant", { pendingConfig: null });
+  const frame = await openDockOn(page, ASSISTANT);
+  // Opt-in specialist (no auto switch): the user asks for it, the embed focuses.
+  await frame.getByTestId("copilot-specialist-switch").click();
+  await seedAgent(frame, "facet-assistant", { pendingConfig: null });
+  await expect(frame.getByTestId("copilot-focus")).toHaveAttribute("data-state", "focused", { timeout: 15000 });
   await page.getByTestId("copilot-close").click();
   await expect(page.getByTestId("copilot-dock")).toHaveCount(0);
   await expect.poll(() => sentAgents(page)).toEqual([{ type: "set_agent", id: "local" }]);
 });
 
 test("a manual switch while the dock is open is kept: close restores nothing", async ({ page }) => {
-  await openDockOn(page, ASSISTANT);
-  await seedAgent(page, "facet-assistant", { pendingConfig: null });
+  const frame = await openDockOn(page, ASSISTANT);
+  await frame.getByTestId("copilot-specialist-switch").click();
+  await seedAgent(frame, "facet-assistant", { pendingConfig: null });
+  await expect(frame.getByTestId("copilot-focus")).toHaveAttribute("data-state", "focused", { timeout: 15000 });
   // The user picks another agent in the main chat meanwhile.
   await seedAgent(page, "lex-assistant", { pendingConfig: null });
   await page.getByTestId("copilot-close").click();
@@ -151,6 +155,7 @@ test("a manual switch while the dock is open is kept: close restores nothing", a
 
 test("rejected switch: the bar offers a retry and a retry sends once more", async ({ page }) => {
   const frame = await openDockOn(page, ASSISTANT);
+  await frame.getByTestId("copilot-specialist-switch").click();
   await expect(frame.getByTestId("copilot-focus")).toHaveAttribute("data-state", "pending", { timeout: 15000 });
   await expect.poll(() => sentAgents(frame)).toHaveLength(1);
   // The runtime's refusal ("Cannot switch agent while the agent is
@@ -165,10 +170,13 @@ test("rejected switch: the bar offers a retry and a retry sends once more", asyn
   await expect.poll(() => sentAgents(frame)).toHaveLength(2);
 });
 
-test("no assistant installed: URL has no preset, the embed sends nothing and says unfocused", async ({ page }) => {
+test("no assistant installed: no preset, no specialist offer, nothing sent", async ({ page }) => {
   const frame = await openDockOn(page, NO_ASSISTANT);
   expect(frame.url()).not.toContain("preset=");
-  await expect(frame.getByTestId("copilot-focus")).toHaveAttribute("data-state", "unfocused", { timeout: 15000 });
+  expect(frame.url()).not.toContain("specialist=");
+  // No auto switch and no "unfocused" scolding: the current assistant is used.
+  await expect(frame.getByTestId("copilot-focus")).toHaveCount(0, { timeout: 15000 });
+  await expect(frame.getByTestId("copilot-specialist-bar")).toHaveCount(0);
   await page.waitForTimeout(300);
   expect(await sentAgents(frame)).toEqual([]);
   // Closing a dock that injected nothing restores nothing.
@@ -259,7 +267,8 @@ test("market tab without the assistant pack: honest hint, no preset", async ({ p
   // a frame that is merely queued behind the run's other work.
   await expect.poll(() => frame?.url() ?? "", { timeout: 30_000 }).toContain("board=facet");
   expect(frame.url()).not.toContain("preset=");
-  await expect(frame.getByTestId("copilot-focus")).toHaveAttribute("data-state", "unfocused", { timeout: 15000 });
+  await expect(frame.getByTestId("copilot-focus")).toHaveCount(0, { timeout: 15000 });
+  await expect(frame.getByTestId("copilot-specialist-bar")).toHaveCount(0);
 });
 
 test("no line context, no dock entry: /chat and /knowledge render no trigger", async ({ page }) => {
