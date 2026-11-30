@@ -478,7 +478,7 @@ export function MemoryPage() {
                       </span>
                     ) : null}
                     <span className="min-w-0 flex-1 truncate text-sm" data-testid="memory-timeline-title">{it.title}</span>
-                    <span className="text-xs text-muted-foreground">{String(it.ts ?? "").slice(0, 10)}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{String(it.ts ?? "").slice(0, 10)}</span>
                   </div>
                 </div>
               );
@@ -487,7 +487,7 @@ export function MemoryPage() {
         ) : (
           <div className="space-y-2">
             {items.map((it) => (
-              <div key={it.path} className="rounded-md border border-border px-3 py-2" data-testid="memory-entry">
+              <div key={it.path} className="rounded-md border border-border px-3 py-2 transition-colors hover:bg-muted/40" data-testid="memory-entry">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
                     {it.layer}·{it.type ?? "page"}
@@ -500,7 +500,7 @@ export function MemoryPage() {
                     </span>
                   ) : null}
                   <span className="min-w-0 flex-1 truncate text-sm" data-testid="memory-entry-title">{it.title}</span>
-                  <span className="text-xs text-muted-foreground">{String(it.ts ?? "").slice(0, 10)}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{String(it.ts ?? "").slice(0, 10)}</span>
                 </div>
                 {(it.tags?.length ?? 0) > 0 || it.source_ref ? (
                   <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
