@@ -143,6 +143,27 @@ export function CopilotDockTrigger({ className = "" }: { className?: string }) {
     (typeof window !== "undefined" && window.self !== window.top) ||
     (typeof window !== "undefined" &&
       new URLSearchParams(window.location.search).get("embed") === "copilot");
+  // Warm the iframe while the user is still reading the page, so the FIRST
+  // open is instant too. Waits for the specialist resolution (a second load
+  // after the answer lands would cost more than it saves) and only prerenders
+  // one document per page.
+  useEffect(() => {
+    if (!copilotEnabled || embedded || !boardLine || mounted || !resolved) return;
+    let cancelled = false;
+    const mount = () => {
+      if (!cancelled) setMounted(true);
+    };
+    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number })
+      .requestIdleCallback;
+    const id = ric ? ric(mount, { timeout: 2500 }) : window.setTimeout(mount, 1500);
+    return () => {
+      cancelled = true;
+      const cic = (window as unknown as { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+      if (ric && cic) cic(id);
+      else window.clearTimeout(id);
+    };
+  }, [copilotEnabled, embedded, boardLine, mounted, resolved]);
+
   if (!copilotEnabled || embedded) return null;
   const label = t("copilot.open");
   return (
@@ -180,6 +201,11 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
   // Mount the iframe once and keep it: reopening the dock must not reload a
   // whole second SPA (measured 1.4s to composer on every open).
   const [mounted, setMounted] = useState(false);
+  // Who is actually answering right now (the dock no longer switches on open).
+  // Shown in the header so "副驾" is never an anonymous second voice.
+  const currentAgentId = useChatStore((s) => s.currentAgent);
+  const knownAgents = useChatStore((s) => s.agents);
+  const currentAgentName = knownAgents.find((a) => a.id === currentAgentId)?.name ?? null;
   // A one-line summary of what the board surface is showing, so the embed can
   // tell the model "what you see here" without a second fetch (B1). The board
   // page publishes it; nothing publishes → undefined, and the prefix omits the
@@ -536,7 +562,10 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
       }}
     >
       <div className="flex items-center justify-between border-b border-border bg-card px-3 py-2">
-        <span className="text-sm font-medium">{t("copilot.title", { defaultValue: "副驾" })}</span>
+        <span className="text-sm font-medium">
+          {t("copilot.title", { defaultValue: "副驾" })}
+          {currentAgentName ? ` · ${currentAgentName}` : ""}
+        </span>
         <div className="flex items-center gap-1">
           <button
             type="button"
