@@ -1931,8 +1931,8 @@
       "visibility": "public",
       "label": "视频创作",
       "label_en": "Video creation",
-      "tagline": "剧创经 MCP 调 24 个生成工具，图/视频产出可跑",
-      "tagline_en": "Juchuang drives 24 MCP generation tools — images / video",
+      "tagline": "剧创把剧本转成分镜与生成提示词，出片经 VAAS render_video 渲染",
+      "tagline_en": "Juchuang turns a script into shots and generation prompts; video is rendered via VAAS render_video",
       "line": "constellation",
       "lineLabel": "萬星 Constellation",
       "lineLabel_en": "Constellation",
@@ -1943,8 +1943,8 @@
         "url": "https://juchuang.finddatatech.cloud/"
       },
       "access": "login",
-      "intro": "做一条图生视频要串多个服务、处理鉴权和轮询。你会拿到：剧本→分镜→提示词的结构化路径、图/视频生成工具、可轮询取回的产物。",
-      "intro_en": "Image-to-video means stitching services, auth and polling. You get a structured script-to-shot-to-prompt path, image/video generation tools, and retrievable outputs.",
+      "intro": "做一条图生视频要串多个服务、处理鉴权和轮询。你会拿到：剧本→分镜→生成提示词的结构化路径，真实渲染出片，以及可核的产物与提示词。",
+      "intro_en": "Image-to-video means stitching services, auth and polling. You get a structured script-to-shot-to-prompt path, a real rendered video, and verifiable outputs and prompts.",
       "state": "surface-only",
       "externalLinkAllowed": false,
       "dossier": {
@@ -1964,8 +1964,8 @@
             "en": "Capability probes are read-only and do not trigger billing, so lanes can be checked first"
           }
         ],
-        "quickstart": "生成一张赛博朋克风格的城市图，再把它做成 5 秒视频并取回产物地址。",
-        "quickstart_en": "Generate a cyberpunk city image, turn it into a 5-second video, and return the output URL.",
+        "quickstart": "把这个剧本拆成分镜与生成提示词，再把分镜渲染成一段短视频并取回产物。",
+        "quickstart_en": "Turn this script into shots and generation prompts, then render the shots into a short video and return the output.",
         "audience": {
           "fit": [
             {
@@ -2039,19 +2039,19 @@
       },
       "demo": {
         "kind": "web",
-        "prompt": "生成一张赛博朋克风格的城市图，再把它做成 5 秒视频并取回产物地址。",
+        "prompt": "把这个剧本拆成分镜和生成提示词，并渲染一段短视频取回产物",
         "screens": [
           {
             "src": "/domain-demo/video-creation/page.webp",
-            "alt": "剧创 Juchuang 官网",
-            "captured_at": "2026-11-29",
-            "alt_en": "Juchuang homepage"
+            "alt": "剧创工作台界面示意",
+            "alt_en": "Juchuang workbench interface (illustrative)",
+            "captured_at": "2026-11-30"
           }
         ],
         "entry": {
           "kind": "product",
-          "label": "打开剧创",
-          "url": "https://juchuang.finddatatech.cloud/"
+          "label": "打开剧创工作台",
+          "url": "https://juchuang.finddatatech.cloud/workbench"
         },
         "agent": {
           "name": "剧创",
@@ -2059,34 +2059,40 @@
           "blurb": "把剧本拆成分镜与提示词，再生成图与视频。",
           "blurb_en": "Turns a script into shots and prompts, then generates images and video."
         },
-        "prompt_en": "Generate a cyberpunk city image, turn it into a 5-second video, and return the output URL.",
+        "prompt_en": "Turn this script into shots and generation prompts, then render a short video and return the output.",
         "channels": [
           "product"
         ],
         "expected": {
-          "zh": "你会看到「剧创 Juchuang 官网」这样的产品界面；登录后进入对应工作台。",
-          "en": "You should see the product surface shown here (\"Juchuang homepage\"); sign in to reach its workspace.",
-          "source": "官网产品页截图",
-          "as_of": "2026-11-29"
+          "zh": "分镜 4 镜（全景定场 / 全景台词 / 特写台词 / 全景收尾），生成计划为每镜产出 image 提示词。出片实测：VAAS render_video 产出 kinetic-quote 6.19s mp4（engine hyperframes@0.9.26，asset 3a1cec0f…，file_path video/demo-video-creation/demo-video-creation.mp4）。",
+          "en": "4 shots (wide establishing / wide line / close-up line / wide closer), with a per-shot image prompt plan. Render proof: VAAS render_video produced a kinetic-quote 6.19s mp4 (engine hyperframes@0.9.26, asset 3a1cec0f…, file_path video/demo-video-creation/demo-video-creation.mp4).",
+          "source": "fd-juchuang · POST /api/v1/pipeline/storyboard+prompts / VAAS render_video",
+          "as_of": "2026-11-30"
         },
         "steps": [
           {
-            "zh": "打开「打开剧创」，按页面提示浏览或登录。",
-            "en": "Open \"打开剧创\" and browse or sign in as the page explains."
+            "zh": "打开「打开剧创工作台」，新建项目与场次，录入台词（首次约 1–3 分钟）。",
+            "en": "Open the workbench, create a project and scene, add lines (about 1–3 minutes on first use)."
           },
           {
-            "zh": "把上面的现场请求粘贴到输入框并发送。",
-            "en": "Paste the request above into the composer and send it."
+            "zh": "一键生成分镜，再产出每镜生成提示词；对照右侧镜头表与提示词。",
+            "en": "Generate the storyboard in one click, then derive per-shot generation prompts; compare with the shot table."
           },
           {
-            "zh": "对照「你应该看到」的真实结果；字段一致就说明这条路通了。",
-            "en": "Compare with the real result under “What you should see”; matching fields mean the path works."
+            "zh": "对「你应该看到」的真实产物（分镜/提示词/渲染成片）核对字段；一致即这条路通了。",
+            "en": "Check the real outputs (shots/prompts/rendered video) against “What you should see”; matching fields mean it works."
           }
         ],
         "cold_start": {
           "typical_sec": 120,
           "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
           "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
+        },
+        "sample": {
+          "source": "fd-juchuang · POST /api/v1/pipeline/storyboard+prompts / VAAS render_video",
+          "as_of": "2026-11-30",
+          "body": "【第 0 镜·全景·生成提示词】电影感写实画风，柔和自然光影，35mm 胶片质感，构图克制｜赛博夜航；航拍者穿行霓虹夜色中的城市上空。（定场）｜走位：俯视图铺陈空间关系｜关键帧：空镜定场，先立住空间与光影｜art_bible〔场景 1·赛博夜航〕锁定：环境=赛博夜航；场景描述=雨夜，霓虹映在湿滑街道上。",
+          "body_en": "Shot 0 (wide) generation prompt: cinematic realistic style, soft natural light, 35mm film texture, restrained composition | cyberpunk night flight over a neon city (establishing) | staging: top-view spatial blocking | keyframe: empty establishing shot | art bible locked: scene 1 cyber-night-flight, rainy neon street."
         }
       },
       "status": {
