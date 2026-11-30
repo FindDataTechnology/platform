@@ -2400,6 +2400,12 @@ export class ChildManager {
     for (const [key, entry] of members) {
       this.onSpawnHook?.(key, entry);
     }
+    // Shared workspace (openspec: shared-agent-workspace): the pod writes to a
+    // common root; claim it on the pod's behalf and keep it warm. Release rides
+    // every stop path via #releaseSharedClaim(child).
+    if (spec.sharedWorkspace && spec.sharedWorkspace.tenant) {
+      await this.#acquireSharedClaim(route.childKey, child, spec.sharedWorkspace);
+    }
     return child;
   }
 

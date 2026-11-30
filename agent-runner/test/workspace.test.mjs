@@ -15,7 +15,7 @@ import path from "node:path";
 
 import { composeDescriptor } from "../../lib/agent-serving.js";
 import { validatePackManifest } from "../../lib/pack-manifest.js";
-import { materializeAgentHome, workspaceChildEnv } from "../compose.js";
+import { materializeAgentHome, materializePackHome, workspaceChildEnv } from "../compose.js";
 import { ChildManager } from "../manager.js";
 
 const tmpRoots = [];
@@ -197,6 +197,34 @@ await test("composeDescriptor: shared workspace points dataDir at the shared roo
     assert.equal(spec.dataDir, sharedRoot, "shared dataDir is the common root");
     assert.deepEqual(spec.sharedWorkspace, { root: sharedRoot, tenant: "alice", unit: "u1" });
     assert.equal(existsSync(path.join(home, "data")), false, "no private data/ dir is created for a shared workspace");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+await test("materializePackHome: a shared-declaring member points the pod dataDir at the shared root", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "fdws-pod-"));
+  try {
+    const homeRoot = path.join(root, "home");
+    mkdirSync(homeRoot, { recursive: true });
+    const sharedRoot = path.join(root, "shared");
+    mkdirSync(sharedRoot, { recursive: true });
+    const memberSpecs = [
+      {
+        entry: {
+          metadata: {
+            packId: "p1", agentId: "m1", persona: "x",
+            workspace: { enabled: true, shared: { root: sharedRoot, tenant: "alice", unit: "pod-unit" } },
+          },
+        },
+      },
+      { entry: { metadata: { packId: "p1", agentId: "m2", persona: "y" } } },
+    ];
+    const spec = await materializePackHome({
+      homeRoot, packId: "p1", memberSpecs, mcpServers: [], seedHome: null,
+    });
+    assert.equal(spec.dataDir, sharedRoot, "pod writes to the shared root");
+    assert.deepEqual(spec.sharedWorkspace, { root: sharedRoot, tenant: "alice", unit: "pod-unit" });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

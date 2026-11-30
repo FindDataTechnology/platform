@@ -807,12 +807,30 @@ export async function materializePackHome({ homeRoot, packId: _packId, memberSpe
   //    on (one pod = one cwd/env); the quota bound is the strictest declared.
   let dataDir = null;
   let dataQuotaMb = null;
+  let sharedWorkspace = null;
   const quotas = [];
   for (const spec of memberSpecs) {
     const ws = spec.entry.metadata?.workspace;
     if (ws?.enabled === true && Number.isInteger(ws.quotaMb) && ws.quotaMb > 0) quotas.push(ws.quotaMb);
   }
-  if (memberSpecs.some((s) => s.entry.metadata?.workspace?.enabled === true)) {
+  // Shared workspace (openspec: shared-agent-workspace): if any member declares
+  // a shared workspace, the pod writes to that common root instead of its own
+  // `<home>/data` — members of the same workspace converge on one directory.
+  const sharedMember = memberSpecs.find(
+    (s) => s.entry.metadata?.workspace?.enabled === true
+      && s.entry.metadata?.workspace?.shared && typeof s.entry.metadata.workspace.shared === "object"
+      && String(s.entry.metadata.workspace.shared.root || ""),
+  );
+  if (sharedMember) {
+    const sw = sharedMember.entry.metadata.workspace.shared;
+    dataDir = String(sw.root);
+    sharedWorkspace = {
+      root: dataDir,
+      tenant: String(sw.tenant || ""),
+      unit: String(sw.unit || sharedMember.entry.metadata?.agentId || sharedMember.entry.metadata?.packId || ""),
+    };
+    if (quotas.length) dataQuotaMb = Math.max(...quotas);
+  } else if (memberSpecs.some((s) => s.entry.metadata?.workspace?.enabled === true)) {
     dataDir = path.join(home, "data");
     mkdirSync(dataDir, { recursive: true });
     if (quotas.length) dataQuotaMb = Math.max(...quotas);
@@ -834,5 +852,5 @@ export async function materializePackHome({ homeRoot, packId: _packId, memberSpe
     toolAllowlist: Object.keys(union).length || Object.keys(byPreset).length ? { mcpTools: union, byPreset } : null,
   });
 
-  return { home, presetIds, patchPaths, skillsRoot, dataDir, dataQuotaMb, runtimeFingerprint };
+  return { home, presetIds, patchPaths, skillsRoot, dataDir, dataQuotaMb, sharedWorkspace, runtimeFingerprint };
 }
