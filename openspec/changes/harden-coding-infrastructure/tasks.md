@@ -18,8 +18,8 @@
 
 ## 4. fd-workspace 纳卫生链
 
-- [ ] 4.1 加卫生项调 `fd-workspace --root <ws> doctor`，机检共享工作区可用性（盘/认领/配置）；验证：doctor 绿时卫生项绿、盘缺失/认领残留时红。
-- [ ] 4.2 登记进 `fd_hygiene_check.sh` 条目 + `chain-probes.json`（若适用）；验证：跑一遍卫生链，该条目出结果。
+- [x] 4.1 卫生链第 56 项 `check_workspace_health`（`fd-infra-deploy/tools/fd_hygiene_check.sh`，提交 `09044a2e`）：对 `$ROOT` 跑 `fd-workspace doctor`；绿=盘在可写无过期认领，退1=红，模块缺失/跑不动=退2 判不出。验证：`--only 56` 绿；不可写盘 doctor exit=1→卫生红；模块缺失→判不出。
+- [x] 4.2 登记进卫生链 `run 56`（自动进整链与 `--only`）；无需 chain-probes.json（那是链探针，卫生链是另一套）。验证：`--only 56` 出结果。
 
 ## 5. 验收
 
