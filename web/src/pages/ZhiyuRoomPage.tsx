@@ -975,7 +975,7 @@ export function ZhiyuRoomPage() {
                   <div className={`mb-0.5 text-[10px] ${row.kind === "agent" ? "text-muted-foreground" : "text-primary-foreground/60"}`}>{label(row)}</div>
                   {/* Markdown, not pre-wrap: agents answer in Markdown and the
                       room used to show its raw syntax (zhiyu-room-attachments). */}
-                  <RoomMessageBody text={row.content} />
+                  <RoomMessageBody text={row.kind === "agent" ? row.content.replace(/\r\n/g, "\n").replace(/\n{2,}/g, "\n\n") : row.content} />
                   {row.kind === "agent" && String(row.content ?? "").trim() ? (
                     <div className="mt-1 flex justify-start">
                       <button
