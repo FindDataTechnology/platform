@@ -305,6 +305,7 @@ export function FleetsPage() {
   // Archived teams are history, not workload: they collapse under their own
   // header in the list rail so they never crowd the teams still running.
   const [archivedOpen, setArchivedOpen] = useState(false);
+  const [fleetQuery, setFleetQuery] = useState("");
   const [detail, setDetail] = useState<FleetDetail | null>(null);
   // No remembered init (agent-teams-first-class D1): with no deep link the
   // overview board IS the face; the remembered localStorage value stays
@@ -846,6 +847,10 @@ export function FleetsPage() {
 
   const liveFleets = fleets.filter((f) => f.state !== "archived");
   const archivedFleets = fleets.filter((f) => f.state === "archived");
+  const fleetQ = fleetQuery.trim().toLowerCase();
+  const matchFleet = (f: FleetRow) => !fleetQ || f.name.toLowerCase().includes(fleetQ);
+  const visibleLive = liveFleets.filter(matchFleet);
+  const visibleArchived = archivedFleets.filter(matchFleet);
   // A deep link into an archived team opens the group, so the selected card is
   // never hidden by the default fold.
   const archivedShown = archivedOpen || selected?.state === "archived";
@@ -861,8 +866,8 @@ export function FleetsPage() {
       }`}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-sm font-medium">{f.name}</span>
-        <span className={`rounded-full px-2 py-0.5 text-xs ${STATE_STYLES[f.state] ?? ""}`}>
+        <span className="min-w-0 flex-1 truncate text-sm font-medium">{f.name}</span>
+        <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs ${STATE_STYLES[f.state] ?? ""}`}>
           {t(`fleets.state.${f.state}`)}
         </span>
       </div>
@@ -954,8 +959,19 @@ export function FleetsPage() {
         >
           {fleets.length > 0 ? (
             <>
-              {liveFleets.map((f) => fleetCard(f))}
-              {archivedFleets.length > 0 ? (
+              <input
+                value={fleetQuery}
+                onChange={(e) => setFleetQuery(e.target.value)}
+                placeholder={t("fleets.searchPlaceholder")}
+                aria-label={t("fleets.searchPlaceholder")}
+                data-testid="fleet-search"
+                className="mb-2 w-full rounded-md border border-border bg-background px-2 py-1 text-xs outline-none focus:border-primary"
+              />
+              {visibleLive.map((f) => fleetCard(f))}
+              {fleetQ && visibleLive.length === 0 && visibleArchived.length === 0 ? (
+                <p className="px-1 py-4 text-xs text-muted-foreground" data-testid="fleet-search-empty">{t("fleets.searchEmpty")}</p>
+              ) : null}
+              {visibleArchived.length > 0 ? (
                 <div className="mt-2 border-t border-border pt-2" data-testid="fleets-archived-group">
                   <button
                     type="button"
@@ -969,9 +985,9 @@ export function FleetsPage() {
                     ) : (
                       <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
                     )}
-                    <span className="truncate">{t("fleets.archivedGroup", { count: archivedFleets.length })}</span>
+                    <span className="truncate">{t("fleets.archivedGroup", { count: visibleArchived.length })}</span>
                   </button>
-                  {archivedShown ? <div className="mt-2">{archivedFleets.map((f) => fleetCard(f))}</div> : null}
+                  {archivedShown ? <div className="mt-2">{visibleArchived.map((f) => fleetCard(f))}</div> : null}
                 </div>
               ) : null}
             </>
@@ -986,25 +1002,13 @@ export function FleetsPage() {
           ) : (
             <div className="px-1 py-4" data-testid="fleets-empty">
               <p className="text-sm text-muted-foreground">{t("fleets.empty")}</p>
-              {/* Main action = build through a conversation (with the page
-                  context the dock already sends); manual creation stays as the
-                  secondary path rather than the only one. */}
               <Button
                 size="sm"
                 className="mt-2"
                 data-testid="fleets-empty-ai-draft"
-                onClick={() =>
-                  window.dispatchEvent(
-                    new CustomEvent("copilot-dock:open", {
-                      detail: { prompt: t("fleets.aiDraftPrompt", { defaultValue: "帮我起草一个智能体团队：先说目标，我来细化成员与分工。" }) },
-                    }),
-                  )
-                }
+                onClick={() => window.dispatchEvent(new CustomEvent("copilot-dock:open"))}
               >
                 {t("fleets.aiDraft")}
-              </Button>
-              <Button variant="outline" size="sm" className="ml-2 mt-2" data-testid="fleets-empty-manual" onClick={() => setCreateOpen(true)}>
-                {t("fleets.create")}
               </Button>
             </div>
           )}

@@ -487,8 +487,7 @@
     "backToBottom": "回到底部",
     "trialContext": "来自",
     "trialContextLine": "试用来源",
-    "trialClearContext": "清除",
-    "trialToBuild": "基于这个继续构建"
+    "trialClearContext": "清除"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -2913,11 +2912,6 @@
     }
   },
   "studio": {
-    "build": {
-      "draftNamed": "草稿已更新：{{name}}",
-      "draftUpdated": "草稿已更新",
-      "multiTurnHint": "继续描述要改的地方；每次都会带着当前草稿。"
-    },
     "aiDraft": {
       "title": "AI 起草",
       "promptLabel": "用一句话描述这个 agent 要做什么…",
@@ -3697,7 +3691,6 @@
     "create": "创建智能体团队",
     "empty": "还没有智能体团队，点右上角创建第一个",
     "aiDraft": "让 AI 起草一个团队",
-    "aiDraftPrompt": "帮我起草一个智能体团队：先说目标，我来细化成员与分工。",
     "archivedGroup": "已归档（{{count}}）",
     "nameLabel": "智能体团队名称",
     "namePlaceholder": "如：内容工作室",
@@ -4228,7 +4221,9 @@
         "mcp": "MCP 连接",
         "bench": "知验台"
       }
-    }
+    },
+    "searchPlaceholder": "搜索团队…",
+    "searchEmpty": "没有匹配的团队"
   },
   "facetCurate": {
     "gaps": {
@@ -4321,7 +4316,6 @@
       "meta": "{{status}} · 上限 {{cap}} · {{at}}",
       "empty": "还没有空间 — 开一间，把人、分身和智能体拉进来。",
       "aiDraft": "让 AI 起草一个空间",
-      "aiDraftPrompt": "帮我开一个智语房间：先说主题，我来拟议题与邀请对象。",
       "ended": "已结束（{{count}}）"
     },
     "status": {

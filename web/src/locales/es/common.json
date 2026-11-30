@@ -487,8 +487,7 @@
     "backToBottom": "Volver abajo",
     "trialContext": "Desde",
     "trialContextLine": "Contexto de prueba",
-    "trialClearContext": "Borrar",
-    "trialToBuild": "Seguir construyendo desde esto"
+    "trialClearContext": "Borrar"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -2913,11 +2912,6 @@
     }
   },
   "studio": {
-    "build": {
-      "draftNamed": "Borrador actualizado: {{name}}",
-      "draftUpdated": "Borrador actualizado",
-      "multiTurnHint": "Describe los próximos cambios; cada turno parte del borrador actual."
-    },
     "aiDraft": {
       "title": "Borrador IA",
       "promptLabel": "Describe en una frase lo que debe hacer este agente…",
@@ -3697,7 +3691,6 @@
     "create": "Crear equipo",
     "empty": "Aún no hay equipos de agentes: crea el primero",
     "aiDraft": "Deja que la IA redacte un equipo",
-    "aiDraftPrompt": "Creemos un equipo de agentes: diga el objetivo y yo propongo miembros y roles.",
     "archivedGroup": "Archivados ({{count}})",
     "nameLabel": "Nombre",
     "namePlaceholder": "p. ej. Estudio de contenido",
@@ -4228,7 +4221,9 @@
         "mcp": "Servidores MCP",
         "bench": "Banco de pruebas"
       }
-    }
+    },
+    "searchPlaceholder": "Buscar equipos…",
+    "searchEmpty": "Ningún equipo coincide"
   },
   "facetCurate": {
     "gaps": {
@@ -4321,7 +4316,6 @@
       "meta": "{{status}} · límite {{cap}} · {{at}}",
       "empty": "Aún no hay salas — abre una y trae personas, apoderados y agentes.",
       "aiDraft": "Deja que la IA redacte una sala",
-      "aiDraftPrompt": "Abramos una sala de Zhiyu: diga el tema y yo propongo la agenda e invitados.",
       "ended": "Finalizadas ({{count}})"
     },
     "status": {

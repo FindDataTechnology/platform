@@ -487,8 +487,7 @@
     "backToBottom": "Revenir en bas",
     "trialContext": "Depuis",
     "trialContextLine": "Contexte d'essai",
-    "trialClearContext": "Effacer",
-    "trialToBuild": "Continuer à construire à partir de cela"
+    "trialClearContext": "Effacer"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -2913,11 +2912,6 @@
     }
   },
   "studio": {
-    "build": {
-      "draftNamed": "Brouillon mis à jour : {{name}}",
-      "draftUpdated": "Brouillon mis à jour",
-      "multiTurnHint": "Décrivez la suite des changements ; chaque tour repart du brouillon actuel."
-    },
     "aiDraft": {
       "title": "Brouillon IA",
       "promptLabel": "Décrivez en une phrase ce que cet agent doit faire…",
@@ -3697,7 +3691,6 @@
     "create": "Créer une équipe",
     "empty": "Aucune équipe d'agents — créez la première",
     "aiDraft": "Laisser l’IA rédiger une équipe",
-    "aiDraftPrompt": "Créons une équipe d'agents : donnez l'objectif, je propose les membres et les rôles.",
     "archivedGroup": "Archivées ({{count}})",
     "nameLabel": "Nom",
     "namePlaceholder": "ex. Studio de contenu",
@@ -4228,7 +4221,9 @@
         "mcp": "Serveurs MCP",
         "bench": "Banc d'essai"
       }
-    }
+    },
+    "searchPlaceholder": "Rechercher des équipes…",
+    "searchEmpty": "Aucune équipe correspondante"
   },
   "facetCurate": {
     "gaps": {
@@ -4321,7 +4316,6 @@
       "meta": "{{status}} · plafond {{cap}} · {{at}}",
       "empty": "Aucun salon pour l'instant — ouvrez-en un et réunissez humains, mandataires et agents.",
       "aiDraft": "Laisser l’IA rédiger un salon",
-      "aiDraftPrompt": "Ouvrons une salle Zhiyu : donnez le thème, je propose l'ordre du jour et les invités.",
       "ended": "Terminés ({{count}})"
     },
     "status": {
