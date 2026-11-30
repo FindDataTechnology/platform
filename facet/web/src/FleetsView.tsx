@@ -190,6 +190,8 @@ export function FleetsView({ initialFleetId = null }: { initialFleetId?: string 
       setBusy(false);
     }
   };
+
+  if (listError === "forbidden") {
     return <EmptyState title={t("console.states.forbidden")} />;
   }
   if (listError === "unavailable") {
