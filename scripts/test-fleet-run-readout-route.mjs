@@ -13,7 +13,7 @@ process.env.CRON_STORAGE_PATH = tmpRoot;
 process.env.DB_PATH = path.join(tmpRoot, "app.db");
 process.env.PLATFORM_DATA_DIR = tmpRoot;
 process.env.DSH_HOME = path.join(tmpRoot, "dsh");
-process.env.FACET_INTERNAL_TOKEN = "tok-0123456789";
+process.env.FACET_INTERNAL_TOKEN = "facet-internal-token-abc";
 fs.mkdirSync(process.env.DSH_HOME, { recursive: true });
 
 const { initDb } = await import("../db.js");
@@ -59,12 +59,12 @@ test("run-readout: auth gate, lookup, and zero writes", async () => {
     assert.equal(r.status, 400);
 
     // no matching (owner, pack) → 404 no_fleet
-    r = await fetch(url("packId=other-pack&owner=owner%40test"), { headers: { "x-facet-token": "tok-0123456789" } });
+    r = await fetch(url("packId=other-pack&owner=owner%40test"), { headers: { "x-facet-token": "facet-internal-token-abc" } });
     assert.equal(r.status, 404);
     assert.equal((await r.json()).code, "run_readout_no_fleet");
 
     // matching → 200 with the same console shape, fleet id matches
-    r = await fetch(url("packId=pack-readout&owner=owner%40test"), { headers: { "x-facet-token": "tok-0123456789" } });
+    r = await fetch(url("packId=pack-readout&owner=owner%40test"), { headers: { "x-facet-token": "facet-internal-token-abc" } });
     assert.equal(r.status, 200);
     const view = await r.json();
     assert.equal(view.v, 1);
