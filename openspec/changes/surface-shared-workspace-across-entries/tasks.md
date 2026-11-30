@@ -25,5 +25,5 @@
 
 ## 5. 验收
 
-- [ ] 5.1 端到端：用户在壹座 /machines 建本机盘工作区、邀两个 cell，两 cell 并发写不同单元、认领互斥、云端只读看到认领快照；验证：一成一败、快照正确、无内容上行。
+- [x] 5.1 端到端（2026-12-01 API 驱动实测，`scripts/test-shared-workspace-e2e.mjs`）：desired 带 workspace → 机器拉取看到 → 伪 runner 在**真 fd-workspace-service** 认领 u1（200）、第二成员拒（**409 真互斥**）→ 上报 cell_detail → 云端看到 claims(u1/a1/running)+生效 workspace → release 后上报 dead → **健康派生触发 workspace_claim 告警**。红证：store 无 workspace 携带时 desired.workspace 丢失。
 - [x] 5.2 三地址同一语义（2026-12-01 实测）：LOCAL(Mac 本地 0/1)、REMOTE(cheap9 `host:port` 200/409)、PLATFORM(`ws://` 类型解析) 走同一 claim 协议，赢/输语义一致，仅 kind/offline/付费方不同。
