@@ -39,7 +39,9 @@
     "prepare": "git config core.hooksPath .githooks || true",
     "lint:changed": "node scripts/lint-changed.mjs",
     "design:lint": "node scripts/design-lint.mjs",
-    "design:lint:changed": "node scripts/design-lint.mjs --changed"
+    "design:lint:changed": "node scripts/design-lint.mjs --changed",
+    "knowledge:lint": "node knowledge-lint.js",
+    "knowledge:import": "node scripts/knowledge-import.mjs ."
   },
   "dependencies": {
     "@deepseek-ai/cordis": "4.1.0",

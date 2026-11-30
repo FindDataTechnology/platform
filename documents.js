@@ -17,6 +17,7 @@ import { randomUUID } from "node:crypto";
 import * as db from "./db.js";
 import * as readers from "./readers.js";
 import * as search from "./documents-search.js";
+import * as knowledge from "./knowledge-store.js";
 import { fetchUrlAsText } from "./server/web-fetch.js";
 import { PDFParse } from "pdf-parse";
 
@@ -74,6 +75,13 @@ export async function initStore({ broadcast: broadcastFn }) {
     }
     // Idempotent chunk backfill for pre-upgrade rows (local CPU, no LLM).
     search.backfillChunks();
+    // Knowledge Source projections follow the document lifecycle. Best-effort:
+    // a read-only bundle must not disable the library.
+    try {
+      knowledge.reconcileSourceProjections(db.listDocuments());
+    } catch (err) {
+      console.warn(`[documents] source projection reconcile skipped: ${err?.message || err}`);
+    }
   }
 }
 
@@ -99,6 +107,11 @@ export async function addDocument({ type, name, buffer, content, url }) {
     search.indexDocumentChunks(id, docName, sourceText);
     db.updateDocumentStatus(id, "ready");
     emitStatus({ id, name: docName }, "ready");
+    try {
+      knowledge.projectDocument({ id, name: docName, addedAt: now });
+    } catch (err) {
+      console.warn(`[documents] source projection failed for ${id}: ${err?.message || err}`);
+    }
     // Semantic rung is a post-ready enhancement: it never gates the ingest, and
     // a lane failure only costs this document its vector (it stays missing, so
     // the next pass retries it). Deliberately not awaited.
@@ -131,6 +144,11 @@ export async function getDocumentContent(id) {
 // Idempotent: a missing id succeeds.
 export async function removeDocument(id) {
   db.deleteDocument(id);
+  try {
+    knowledge.removeDocumentProjection(id);
+  } catch (err) {
+    console.warn(`[documents] source projection removal skipped for ${id}: ${err?.message || err}`);
+  }
   return true;
 }
 

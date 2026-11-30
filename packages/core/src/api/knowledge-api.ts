@@ -1,0 +1,130 @@
+// Client wrappers for the knowledge wiki REST endpoints (openspec:
+// knowledge-wiki-okf). Concept ids are bundle paths, so each segment is
+// encoded and the server route captures the rest of the path.
+
+import { http, type HttpResponse } from "./http";
+
+export type TrustTier = "unverified" | "machine-confirmed" | "human-reviewed";
+
+export interface KnowledgePage {
+  id: string;
+  rel?: string;
+  title: string;
+  description: string;
+  type: string;
+  status: string;
+  trust: TrustTier;
+  stale: boolean;
+  generatedAt?: string | null;
+  generatedBy?: string | null;
+  verifiedAt?: string | null;
+  verifiedBy?: string | null;
+  supersededBy?: string | null;
+  tags?: string[];
+  backlinks?: { fromId: string; title?: string }[];
+  body?: string;
+  frontmatter?: Record<string, unknown>;
+}
+
+export interface KnowledgeDiagnostic {
+  severity: "error" | "warning";
+  ruleId: string;
+  rel: string;
+  message: string;
+}
+
+export interface KnowledgeHealth {
+  diagnostics: KnowledgeDiagnostic[];
+  errorCount: number;
+  warningCount: number;
+  conceptCount: number;
+  report?: string;
+}
+
+const JSON_HEADERS = { "Content-Type": "application/json" };
+
+function pagePath(id: string): string {
+  return id
+    .replace(/\.md$/i, "")
+    .split("/")
+    .map((s) => encodeURIComponent(s))
+    .join("/");
+}
+
+async function jsonOrThrow<T>(res: HttpResponse): Promise<T> {
+  if (!res.ok) {
+    let msg = `HTTP ${res.status}`;
+    try {
+      const j = await res.json();
+      if (j?.error) msg = j.error;
+    } catch { /* ignore */ }
+    throw new Error(msg);
+  }
+  return res.json() as Promise<T>;
+}
+
+export async function listKnowledgePages(): Promise<KnowledgePage[]> {
+  const j = await jsonOrThrow<{ pages: KnowledgePage[] }>(await http("/api/knowledge/pages"));
+  return j.pages ?? [];
+}
+
+export async function getKnowledgePage(id: string): Promise<KnowledgePage> {
+  const j = await jsonOrThrow<{ page: KnowledgePage }>(await http(`/api/knowledge/pages/${pagePath(id)}`));
+  return j.page;
+}
+
+export async function createKnowledgePage(input: {
+  id?: string;
+  type: string;
+  title: string;
+  description?: string;
+  body?: string;
+  space?: string;
+  status?: string;
+}): Promise<KnowledgePage> {
+  const j = await jsonOrThrow<{ page: KnowledgePage }>(
+    await http("/api/knowledge/pages", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(input) }),
+  );
+  return j.page;
+}
+
+export async function updateKnowledgePage(
+  id: string,
+  input: { type?: string; title?: string; description?: string; body?: string; status?: string; stale_after?: string; superseded_by?: string },
+): Promise<KnowledgePage> {
+  const j = await jsonOrThrow<{ page: KnowledgePage }>(
+    await http(`/api/knowledge/pages/${pagePath(id)}`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(input) }),
+  );
+  return j.page;
+}
+
+export async function deleteKnowledgePage(id: string): Promise<void> {
+  await jsonOrThrow<{ ok: boolean }>(await http(`/api/knowledge/pages/${pagePath(id)}`, { method: "DELETE" }));
+}
+
+export async function verifyKnowledgePage(id: string): Promise<KnowledgePage> {
+  const j = await jsonOrThrow<{ page: KnowledgePage }>(
+    await http(`/api/knowledge/pages/${pagePath(id)}/verify`, { method: "POST" }),
+  );
+  return j.page;
+}
+
+export async function linkKnowledgePages(from: string, to: string, remove = false): Promise<KnowledgePage> {
+  const j = await jsonOrThrow<{ page: KnowledgePage }>(
+    await http(`/api/knowledge/pages/${pagePath(from)}/links`, {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ to, remove }),
+    }),
+  );
+  return j.page;
+}
+
+export async function getKnowledgeHealth(): Promise<KnowledgeHealth> {
+  return jsonOrThrow<KnowledgeHealth>(await http("/api/knowledge/health"));
+}
+
+export async function listKnowledgeTypes(): Promise<string[]> {
+  const j = await jsonOrThrow<{ types: string[] }>(await http("/api/knowledge/types"));
+  return j.types ?? [];
+}

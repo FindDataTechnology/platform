@@ -1773,6 +1773,58 @@ const MIGRATIONS = [
       )`,
     ],
   },
+  {
+    version: 141,
+    // Knowledge wiki (openspec: knowledge-wiki-okf). Markdown is the source of
+    // truth in the bundle directory; these tables are a rebuildable index. The
+    // trigram twin exists for the same reason as document_chunks_v2: unicode61
+    // cannot MATCH a sub-phrase of a CJK run.
+    statements: [
+      `CREATE TABLE IF NOT EXISTS knowledge_pages (
+        id TEXT PRIMARY KEY,
+        rel TEXT NOT NULL,
+        type TEXT,
+        title TEXT,
+        description TEXT,
+        status TEXT NOT NULL DEFAULT 'stable',
+        trust TEXT NOT NULL DEFAULT 'unverified',
+        stale INTEGER NOT NULL DEFAULT 0,
+        generated_by TEXT,
+        generated_at TEXT,
+        verified_by TEXT,
+        verified_at TEXT,
+        superseded_by TEXT,
+        body TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS knowledge_links (
+        from_id TEXT NOT NULL,
+        to_id TEXT NOT NULL,
+        resolved INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (from_id, to_id)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_knowledge_links_to ON knowledge_links(to_id)`,
+      `CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts USING fts5(
+        text,
+        id UNINDEXED,
+        title UNINDEXED
+      )`,
+      `CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts_v2 USING fts5(
+        text,
+        id UNINDEXED,
+        title UNINDEXED,
+        tokenize='trigram'
+      )`,
+      `CREATE TABLE IF NOT EXISTS knowledge_vectors (
+        id TEXT NOT NULL,
+        loc INTEGER NOT NULL,
+        vector BLOB NOT NULL,
+        model TEXT,
+        dim INTEGER,
+        PRIMARY KEY (id, loc)
+      )`,
+    ],
+  },
 
 ];
 
@@ -5821,5 +5873,149 @@ export function deleteBenchStore(id) {
     return stmt("DELETE FROM bench_stores WHERE id = ?").run(String(id)).changes > 0;
   } catch {
     return false;
+  }
+}
+
+// ── Knowledge wiki index (openspec: knowledge-wiki-okf) ─────────────────────
+// Derived only: the bundle's Markdown is the source of truth, so the whole
+// index is replaced atomically on each rebuild. No FK cascades — knowledge has
+// no binary rows to keep in sync.
+
+const KNOWLEDGE_PAGE_COLUMNS =
+  "id, rel, type, title, description, status, trust, stale, generated_by, " +
+  "generated_at, verified_by, verified_at, superseded_by, body, updated_at";
+
+export function replaceKnowledgeIndex(pages = [], links = []) {
+  if (!dbReady) return 0;
+  const now = nowIso();
+  const insertPage = db.prepare(
+    `INSERT INTO knowledge_pages (${KNOWLEDGE_PAGE_COLUMNS})
+     VALUES (@id, @rel, @type, @title, @description, @status, @trust, @stale,
+             @generatedBy, @generatedAt, @verifiedBy, @verifiedAt, @supersededBy, @body, @updatedAt)`,
+  );
+  const insertFts = db.prepare("INSERT INTO knowledge_fts (text, id, title) VALUES (?, ?, ?)");
+  const insertFtsV2 = db.prepare("INSERT INTO knowledge_fts_v2 (text, id, title) VALUES (?, ?, ?)");
+  const insertLink = db.prepare(
+    "INSERT OR REPLACE INTO knowledge_links (from_id, to_id, resolved) VALUES (?, ?, ?)",
+  );
+  const tx = db.transaction(() => {
+    db.exec("DELETE FROM knowledge_pages");
+    db.exec("DELETE FROM knowledge_links");
+    db.exec("DELETE FROM knowledge_fts");
+    db.exec("DELETE FROM knowledge_fts_v2");
+    for (const p of pages) {
+      insertPage.run({
+        id: p.id,
+        rel: p.rel,
+        type: p.type ?? null,
+        title: p.title ?? null,
+        description: p.description ?? null,
+        status: p.status ?? "stable",
+        trust: p.trust ?? "unverified",
+        stale: p.stale ? 1 : 0,
+        generatedBy: p.generatedBy ?? null,
+        generatedAt: p.generatedAt ?? null,
+        verifiedBy: p.verifiedBy ?? null,
+        verifiedAt: p.verifiedAt ?? null,
+        supersededBy: p.supersededBy ?? null,
+        body: p.body ?? "",
+        updatedAt: now,
+      });
+      const text = [p.title, p.description, p.body].filter(Boolean).join("\n");
+      insertFts.run(text, p.id, p.title ?? "");
+      insertFtsV2.run(text, p.id, p.title ?? "");
+    }
+    for (const l of links) {
+      insertLink.run(l.fromId, l.toId, l.resolved ? 1 : 0);
+    }
+    return pages.length;
+  });
+  return tx();
+}
+
+export function getKnowledgePageRow(id) {
+  if (!dbReady || !id) return null;
+  try {
+    return stmt(`SELECT ${KNOWLEDGE_PAGE_COLUMNS} FROM knowledge_pages WHERE id = ?`).get(String(id)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function listKnowledgePageRows() {
+  if (!dbReady) return [];
+  try {
+    return stmt(`SELECT ${KNOWLEDGE_PAGE_COLUMNS} FROM knowledge_pages ORDER BY id`).all();
+  } catch {
+    return [];
+  }
+}
+
+export function getKnowledgeBacklinks(id) {
+  if (!dbReady || !id) return [];
+  try {
+    return db
+      .prepare(
+        `SELECT l.from_id AS fromId, p.title AS title
+           FROM knowledge_links l LEFT JOIN knowledge_pages p ON p.id = l.from_id
+          WHERE l.to_id = ? ORDER BY l.from_id`,
+      )
+      .all(String(id));
+  } catch {
+    return [];
+  }
+}
+
+// Result shape mirrors searchDocumentChunks: id/title/snippet plus the
+// lifecycle/trust metadata the caller needs to rank and cite.
+export function searchKnowledgeFts(matchExpr, { limit = 10 } = {}) {
+  if (!dbReady || !matchExpr) return [];
+  try {
+    return db
+      .prepare(
+        `SELECT id, title,
+                snippet(knowledge_fts, 0, '<mark>', '</mark>', ' … ', 24) AS snippet
+           FROM knowledge_fts
+          WHERE knowledge_fts MATCH ?
+          ORDER BY bm25(knowledge_fts)
+          LIMIT ?`,
+      )
+      .all(matchExpr, limit);
+  } catch {
+    return [];
+  }
+}
+
+export function searchKnowledgeFtsTrigram(matchExpr, { limit = 10 } = {}) {
+  if (!dbReady || !matchExpr) return [];
+  try {
+    return db
+      .prepare(
+        `SELECT id, title,
+                snippet(knowledge_fts_v2, 0, '<mark>', '</mark>', ' … ', 24) AS snippet
+           FROM knowledge_fts_v2
+          WHERE knowledge_fts_v2 MATCH ?
+          ORDER BY bm25(knowledge_fts_v2)
+          LIMIT ?`,
+      )
+      .all(matchExpr, limit);
+  } catch {
+    return [];
+  }
+}
+
+export function likeKnowledgePages(likeExpr, { limit = 10 } = {}) {
+  if (!dbReady || !likeExpr) return [];
+  try {
+    return db
+      .prepare(
+        `SELECT id, title, substr(body, 1, 220) AS snippet
+           FROM knowledge_pages
+          WHERE body LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\'
+          LIMIT ?`,
+      )
+      .all(likeExpr, likeExpr, limit);
+  } catch {
+    return [];
   }
 }

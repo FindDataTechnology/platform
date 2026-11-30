@@ -12,6 +12,7 @@
 // them.
 
 import * as db from "./db.js";
+import * as knowledge from "./knowledge-store.js";
 
 // Chunk shaping: paragraphs packed toward ~1200 chars with a 150-char tail
 // overlap. Paragraphs are the natural coherence unit; the overlap keeps a
@@ -164,24 +165,48 @@ export function searchLibrary(query, { collectionId = null, docId = null, limit 
   const nonAscii = hasNonAscii(q);
   const useTrigram = nonAscii && [...q].length >= TRIGRAM_MIN_CHARS;
 
+  let docHits = [];
   if (expr && useTrigram) {
     const trigramHits = db.searchDocumentChunksTrigram(expr, filters);
-    if (trigramHits && trigramHits.length) return shape(trigramHits, "trigram");
-    // Trigram index absent, or genuinely nothing matched at trigram granularity:
-    // fall through to the v1 path rather than returning a misleading empty set.
+    if (trigramHits && trigramHits.length) docHits = shape(trigramHits, "trigram");
   }
-
-  if (expr) {
-    const hits = shape(db.searchDocumentChunks(expr, filters), "fts");
-    if (hits.length || !nonAscii) return hits;
+  if (!docHits.length && expr) {
+    const ftsHits = shape(db.searchDocumentChunks(expr, filters), "fts");
+    if (ftsHits.length || !nonAscii) docHits = ftsHits;
   }
-  if (nonAscii) {
+  if (!docHits.length && nonAscii) {
     const like = `%${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
     // Unranked escape hatch: row order is chunk insertion order. Tagged so a
     // caller can tell it apart from a ranked result.
-    return shape(db.likeDocumentChunks(like, filters), "like");
+    docHits = shape(db.likeDocumentChunks(like, filters), "like");
   }
-  return [];
+
+  // Concepts are account-wide, so a collection/document filter keeps the
+  // pre-change document-only behavior (no concept hits leak into a scope).
+  if (collectionId || docId) return docHits;
+  const conceptHits = knowledge.searchConcepts(q, { limit });
+  if (!conceptHits.length) return docHits;
+  return mergeConceptHits(docHits, conceptHits, limit);
+}
+
+// RRF over positions: a concept and a document chunk that both rank highly
+// both surface, without inventing a comparable score across two indexes.
+export function mergeConceptHits(docHits, conceptHits, limit) {
+  const K = 60;
+  const acc = new Map();
+  const add = (rows, keyOf) =>
+    rows.forEach((r, i) => {
+      const key = keyOf(r);
+      const cur = acc.get(key) || { hit: r, score: 0 };
+      cur.score += 1 / (K + i + 1);
+      acc.set(key, cur);
+    });
+  add(docHits, (r) => `doc:${r.docId}:${r.loc}`);
+  add(conceptHits, (r) => `concept:${r.id}`);
+  return [...acc.values()]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, Math.max(1, Math.min(20, limit)))
+    .map((x) => x.hit);
 }
 
 // Page through a document's full text. `cursor` is the next page's start

@@ -182,6 +182,7 @@ export * from "./api/chat-history";
 export * from "./api/share-api";
 export { httpPublic } from "./api/http";
 export * from "./api/documents-api";
+export * from "./api/knowledge-api";
 export * from "./api/extensions-api";
 export * from "./api/llm-api";
 export * from "./api/resources-api";

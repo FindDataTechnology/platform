@@ -12,6 +12,7 @@
 // then a card per collection. Each section is a Card primitive so the page
 // reads as a stack of distinct actions rather than a flat form.
 import { PageShell } from "@/components/ui/page-shell";
+import { KnowledgeWorkspace } from "@/components/knowledge/KnowledgeWorkspace";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { showToast } from "@/components/ui/toast";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -142,6 +143,10 @@ export function DocumentsPage({ send }: { send: (m: ClientMessage) => void }) {
         </div>
       }
     >
+      <div className="mt-6">
+        <KnowledgeWorkspace />
+      </div>
+
       <div className="mt-6">
         <IngestSection onAdded={() => refreshDocs()} />
       </div>

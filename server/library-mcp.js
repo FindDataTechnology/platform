@@ -23,6 +23,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import * as db from "../db.js";
 import * as search from "../documents-search.js";
+import * as knowledge from "../knowledge-store.js";
 import { storeDir } from "../paths.js";
 import {
   OriginalNotRetainedError,
@@ -111,6 +112,68 @@ const TOOLS = [
       required: ["doc_id"],
     },
   },
+  {
+    name: "read_page",
+    description:
+      "Read one knowledge concept (a wiki page) by id: frontmatter, trust metadata, " +
+      "backlinks, and full Markdown body. Use it after search_library returns a " +
+      "concept hit (kind=\"concept\").",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Concept id, e.g. decisions/refund (from a search hit)." },
+      },
+      required: ["id"],
+    },
+  },
+  {
+    name: "write_page",
+    description:
+      "Create or update a knowledge concept. New pages are written as drafts with " +
+      "generated.by set to the agent actor. You cannot record human verification; " +
+      "a human must review the page. Include the full Markdown body — this replaces " +
+      "the existing body.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Concept id to update. Omit to create a new page." },
+        type: { type: "string", description: "House type: Tutorial, Howto, Reference, Explanation, Decision, Note, MOC, Source." },
+        title: { type: "string" },
+        description: { type: "string", description: "One-line summary." },
+        body: { type: "string", description: "Full Markdown body." },
+        space: { type: "string", description: "Directory for a new page, e.g. decisions." },
+        status: { type: "string", description: "draft | stable | deprecated. New pages default to draft." },
+      },
+    },
+  },
+  {
+    name: "verify_page",
+    description:
+      "Record a human review of a knowledge concept. Only callable with a human " +
+      "identity supplied by the host; agent and process identities are refused.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Concept id to verify." },
+      },
+      required: ["id"],
+    },
+  },
+  {
+    name: "link_pages",
+    description:
+      "Add or remove a Markdown link from one knowledge concept to another. " +
+      "Backlinks update automatically. Use absolute concept ids.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        from: { type: "string", description: "Source concept id." },
+        to: { type: "string", description: "Target concept id." },
+        remove: { type: "boolean", description: "Remove the link instead of adding it." },
+      },
+      required: ["from", "to"],
+    },
+  },
 ];
 
 // ── Tool implementations (plain strings — the model reads text) ─────────────
@@ -157,6 +220,114 @@ function isDocInBoundary(docId) {
     .map((c) => c.id);
   if (memberships.length === 0) return true;
   return memberships.some((id) => allowed.has(id));
+}
+
+// Knowledge has no collections, so its boundary uses an explicit frontmatter
+// `project`. Under a boundary, shared concepts (no project) are visible and
+// another project's concepts answer "does not exist".
+function conceptInBoundary(concept) {
+  if (!PROJECT_ID && COLLECTION_IDS.length === 0) return true;
+  const project =
+    concept?.frontmatter?.project ??
+    (concept?.id ? knowledge.getConcept(concept.id)?.frontmatter?.project : undefined);
+  if (!project) return true;
+  return Boolean(PROJECT_ID) && project === PROJECT_ID;
+}
+
+const AGENT_ACTOR = (process.env.LIBRARY_AGENT_ACTOR || "agent:library-mcp/1.0").trim();
+const HUMAN_ACTOR = (process.env.LIBRARY_HUMAN_ACTOR || "").trim();
+
+function conceptLine(h) {
+  return `- ${JSON.stringify(h.title)} [id: ${h.id}] type=${h.type} status=${h.status} ` +
+    `trust=${h.trust}${h.stale ? " stale" : ""}${h.supersededBy ? ` superseded_by=${h.supersededBy}` : ""}` +
+    `${h.expansion ? " (linked context)" : ""}: ${h.snippet}`;
+}
+
+function toolReadPage({ id } = {}) {
+  const conceptId = String(id || "").trim();
+  if (!conceptId) return errOut("id is required");
+  const concept = knowledge.getConcept(conceptId);
+  if (!concept || !conceptInBoundary(concept)) {
+    return errOut(`concept ${JSON.stringify(conceptId)} does not exist`);
+  }
+  const backlinks = (concept.backlinks || []).map((b) => `${b.title || b.fromId} (${b.fromId})`);
+  return textOut(
+    [
+      `Concept ${concept.id}`,
+      `type=${concept.type} status=${concept.status} trust=${concept.trust}` +
+        `${concept.stale ? " stale" : ""}` +
+        `${concept.generatedBy ? ` generated_by=${concept.generatedBy} at=${concept.generatedAt}` : ""}` +
+        `${concept.verifiedBy ? ` verified_by=${concept.verifiedBy} at=${concept.verifiedAt}` : ""}` +
+        `${concept.supersededBy ? ` superseded_by=${concept.supersededBy}` : ""}`,
+      `backlinks: ${backlinks.length ? backlinks.join(", ") : "none"}`,
+      "",
+      concept.body,
+    ].join("\n"),
+  );
+}
+
+function toolWritePage(args = {}) {
+  if (args.verified !== undefined) {
+    return errOut("write_page cannot record verification; a human must review the page");
+  }
+  const id = typeof args.id === "string" ? args.id.trim() : "";
+  const existing = id ? knowledge.getConcept(id) : null;
+  if (id && existing && !conceptInBoundary(existing)) {
+    return errOut(`concept ${JSON.stringify(id)} does not exist`);
+  }
+  const at = new Date().toISOString();
+  const body = typeof args.body === "string" ? args.body : existing?.body ?? "";
+  if (!existing) {
+    const created = knowledge.createConcept({
+      id: id || undefined,
+      type: args.type || "Note",
+      title: args.title || id || "Untitled",
+      description: args.description,
+      body,
+      by: AGENT_ACTOR,
+      space: args.space,
+    });
+    return textOut(`Wrote ${created.id} (status=${created.status}, trust=${created.trust}).`);
+  }
+  const frontmatter = {
+    ...existing.frontmatter,
+    ...(args.type ? { type: args.type } : {}),
+    ...(args.title ? { title: args.title } : {}),
+    ...(args.description !== undefined ? { description: args.description } : {}),
+    ...(args.status ? { status: args.status } : {}),
+    ...(PROJECT_ID ? { project: existing.frontmatter.project || PROJECT_ID } : {}),
+    generated: { by: AGENT_ACTOR, at },
+  };
+  const written = knowledge.writeConcept({ id: existing.id, frontmatter, body });
+  return textOut(`Wrote ${written.id} (status=${written.status}, trust=${written.trust}).`);
+}
+
+function toolVerifyPage({ id } = {}) {
+  if (!HUMAN_ACTOR.startsWith("human:")) {
+    return errOut("verify_page requires a human identity; this session has none");
+  }
+  const conceptId = String(id || "").trim();
+  const existing = conceptId ? knowledge.getConcept(conceptId) : null;
+  if (!existing || !conceptInBoundary(existing)) {
+    return errOut(`concept ${JSON.stringify(conceptId)} does not exist`);
+  }
+  const verified = knowledge.verifyConcept(conceptId, HUMAN_ACTOR);
+  return textOut(`Verified ${verified.id} as ${HUMAN_ACTOR} (trust=${verified.trust}).`);
+}
+
+function toolLinkPages({ from, to, remove } = {}) {
+  const fromId = String(from || "").trim();
+  const toId = String(to || "").trim();
+  if (!fromId || !toId) return errOut("from and to are required");
+  const source = knowledge.getConcept(fromId);
+  if (!source || !conceptInBoundary(source)) {
+    return errOut(`concept ${JSON.stringify(fromId)} does not exist`);
+  }
+  const linked = knowledge.addLink(fromId, toId, { remove: Boolean(remove) });
+  return textOut(
+    `${remove ? "Removed" : "Added"} link ${fromId} -> ${toId}. ` +
+      `Target exists: ${knowledge.getConcept(toId) ? "yes" : "no (unresolved)"}.`,
+  );
 }
 
 function toolListLibrary({ collection } = {}) {
@@ -214,11 +385,17 @@ async function toolSearchLibrary({ query, collection, doc, limit } = {}) {
   if (doc && !isDocInBoundary(String(doc))) {
     return errOut(`document ${JSON.stringify(String(doc))} does not exist`);
   }
+  const scoped = collection || doc;
   const lexical = search.searchLibrary(String(query ?? ""), {
     collectionId: collection || null,
     docId: doc || null,
     limit: Number(limit) || 10,
   });
+  // Concepts are account-wide; a collection/document filter stays document-only.
+  const conceptHits = scoped
+    ? []
+    : lexical.filter((h) => h.kind === "concept" && conceptInBoundary(h));
+  const docLexical = lexical.filter((h) => h.kind !== "concept");
   // Semantic rung: opt-in, and it can only ever ADD candidates or be absent —
   // never replace the lexical answer. A lane failure downgrades the label, it
   // does not turn a working search into an error.
@@ -227,12 +404,16 @@ async function toolSearchLibrary({ query, collection, doc, limit } = {}) {
     docId: doc || null,
     limit: Number(limit) || 10,
   });
-  const hits = semantic.ok
-    ? search.fuseRrf(lexical, semantic.hits, Number(limit) || 10)
-    : lexical;
-  // Post-filter hits that landed outside the boundary: search spans the whole
-  // index, the boundary decides what this caller may see.
-  const visible = allowed ? hits.filter((h) => isDocInBoundary(String(h.docId))) : hits;
+  const fused = semantic.ok
+    ? search.fuseRrf(docLexical, semantic.hits, Number(limit) || 10)
+    : docLexical;
+  // Post-filter document hits that landed outside the boundary: search spans the
+  // whole index, the boundary decides what this caller may see.
+  const visibleDocs = allowed ? fused.filter((h) => isDocInBoundary(String(h.docId))) : fused;
+  const hits = conceptHits.length
+    ? search.mergeConceptHits(visibleDocs, conceptHits, Number(limit) || 10)
+    : visibleDocs;
+  const visible = hits;
   // Which rung answered, stated rather than implied. This build has no semantic
   // tier, so the rung is always `keyword`; `via` says whether that was the
   // ranked trigram/unicode61 path or the unranked LIKE escape hatch — an
@@ -249,8 +430,10 @@ async function toolSearchLibrary({ query, collection, doc, limit } = {}) {
   return textOut(
     [header]
       .concat(
-        visible.map(
-          (h) => `- ${JSON.stringify(h.name)} [doc_id: ${h.docId}, loc: ${h.loc}]: ${h.snippet}`,
+        visible.map((h) =>
+          h.kind === "concept"
+            ? conceptLine(h)
+            : `- ${JSON.stringify(h.name)} [doc_id: ${h.docId}, loc: ${h.loc}]: ${h.snippet}`,
         ),
       )
       .join("\n"),
@@ -322,6 +505,14 @@ function buildServer() {
           return toolReadDocument(args);
         case "fetch_document_file":
           return await toolFetchDocumentFile(args);
+        case "read_page":
+          return toolReadPage(args);
+        case "write_page":
+          return toolWritePage(args);
+        case "verify_page":
+          return toolVerifyPage(args);
+        case "link_pages":
+          return toolLinkPages(args);
         default:
           return errOut(`unknown tool: ${name}`);
       }

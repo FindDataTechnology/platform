@@ -68,12 +68,19 @@ test.describe("library index + tools", () => {
   test("ingest chunks are searchable through the MCP tools", async () => {
     const mcp = await McpChild.start(dbDir);
     const tools = await mcp.call("tools/list", {});
-    expect(tools.result.tools.map((t) => t.name)).toEqual([
-      "list_library",
-      "search_library",
-      "read_document",
-      "fetch_document_file",
-    ]);
+    const toolNames = tools.result.tools.map((t) => t.name);
+    expect(toolNames).toEqual(
+      expect.arrayContaining([
+        "list_library",
+        "search_library",
+        "read_document",
+        "fetch_document_file",
+        "read_page",
+        "write_page",
+        "verify_page",
+        "link_pages",
+      ]),
+    );
 
     const list = await mcp.call("tools/call", { name: "list_library", arguments: {} });
     expect(list.result.content[0].text).toContain("searchable.md");
