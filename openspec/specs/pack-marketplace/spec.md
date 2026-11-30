@@ -572,20 +572,6 @@ The facet service SHALL gate publishes whose manifests carry auxiliary file sets
 - **WHEN** `PACK_FILES_ENABLED` is off and a publish carries no auxiliary file sets
 - **THEN** the publish proceeds exactly as before
 
-### Requirement: Tree skills are never served as a degraded single document
-
-The facet's public single-document skill endpoint (the anonymous per-skill raw markdown route that registry skill registration validates against) SHALL refuse a skill whose entry carries auxiliary files, with an explicit error stating that the skill contains auxiliary files and is not registrable as a single document. Per-file reads under the detail view's visibility rules remain the inspection path for tree skills. A silently degraded, files-dropped twin SHALL never be produced by any marketplace read surface.
-
-#### Scenario: Raw-md endpoint refuses a tree skill
-
-- **WHEN** an anonymous caller fetches the raw markdown route of a skill whose entry carries auxiliary files
-- **THEN** the endpoint returns an explicit error naming the auxiliary-files cause, not a body-only document
-
-#### Scenario: Single-file skill keeps serving raw markdown
-
-- **WHEN** an anonymous caller fetches the raw markdown route of a skill without auxiliary files
-- **THEN** the endpoint serves the body with synthesized frontmatter exactly as before
-
 ### Requirement: Manifests can be validated without publishing
 
 The facet service SHALL expose a manifest validation endpoint that accepts the same request body as publishing a pack and returns the verdict publishing would return, without performing the publish. Validation SHALL be available to any authenticated caller regardless of creator-group membership; lack of publish eligibility SHALL be reported as a caller finding, not as a rejection. A validation call SHALL NOT mint a pack id or version, SHALL NOT persist any record, and SHALL NOT consume any publish-rate budget.
@@ -1248,3 +1234,22 @@ For pack listings, admission SHALL remain: public, non-unlisted, and curated (`c
 
 - **WHEN** 所有条目都属于某个已声明分类线
 - **THEN** 未归类筛选项不渲染
+
+### Requirement: Tree skills are served as an announced single document
+
+The facet's public single-document skill endpoint (the anonymous per-skill raw markdown route that registry skill registration validates against) SHALL serve the skill's synthesized SKILL.md body for every pack skill, whether or not its entry carries auxiliary files. For a skill that carries auxiliary files the response SHALL announce their count in the `X-Skill-Auxiliary-Files` header (`0` or absent for a files-free skill), so no caller can mistake a tree skill's document for the whole skill. Per-file reads under the detail view's visibility rules remain the inspection path for auxiliary files. No marketplace read surface SHALL drop body content it could serve.
+
+#### Scenario: Raw-md endpoint serves a tree skill's body with the files announced
+
+- **WHEN** an anonymous caller fetches the raw markdown route of a skill whose entry carries auxiliary files
+- **THEN** the endpoint returns the synthesized SKILL.md body with `X-Skill-Auxiliary-Files` set to the file count
+
+#### Scenario: Single-file skill keeps serving raw markdown
+
+- **WHEN** an anonymous caller fetches the raw markdown route of a skill without auxiliary files
+- **THEN** the endpoint serves the body with synthesized frontmatter exactly as before
+
+#### Scenario: Registry registration validates a tree skill's document
+
+- **WHEN** pack deploy registers a skill that carries auxiliary files with its single-document `skill_md_url`
+- **THEN** the registry's anonymous fetch succeeds and the skill is registered with its body

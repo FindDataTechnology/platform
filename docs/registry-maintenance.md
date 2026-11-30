@@ -8908,4 +8908,13 @@ agent-runner 日志 `registry GET /api/skills/decision-review-portfolio/content 
 
 遗留：另外 154 条技能仍指向 `raw.githubusercontent.com`，跨境的取法偶尔慢或超时；
 `agent_skills_default` 的 26 条本来就是内联。后续可把 GitHub 侧的也批量内联，本文未做。
+
+### 跟进：带辅助文件的技能不再挡部署（同日，change serve-tree-skill-bodies）
+
+上一节之后暴露的第二个断点：技能条目带 `files`（如 `LICENSE.txt`）的 pack 部署时，
+registry 回源市场单文档路由得到 400（「不能当单文档」），注册失败、整包不可部署。
+已按 change `serve-tree-skill-bodies` 放行：单文档路由对树技能返回合成正文，并带
+`X-Skill-Auxiliary-Files: <n>` 头（单文件技能无此头）；文件仍走按文件端点。
+现网验收（2026-11-30，platform/facet `sha-4b38661`）：canvas-design raw `200` + 头 `28`，
+ops 部署 `acp-claude-code` 200/26s，A2A 真回合 200/35s。
 备份：受影响 85 条的原文档在 `fd-wanxing/.scratchpad/skill-docs-backup-2026-11-30.json`（gitignored）。
