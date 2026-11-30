@@ -79,7 +79,6 @@ export function SheetReadonly({ model, sheetIndex = 0 }: { model: SheetModel | n
           <tr>
             <th className="sticky left-0 bg-muted px-2 py-1 text-muted-foreground" />
             {Array.from({ length: maxCol }, (_, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: 列没有稳定 id，列号即身份
               <th key={`h${i}`} className="bg-muted px-2 py-1 font-normal text-muted-foreground">
                 {colName(i + 1)}
               </th>
@@ -88,7 +87,6 @@ export function SheetReadonly({ model, sheetIndex = 0 }: { model: SheetModel | n
         </thead>
         <tbody>
           {rows.map((row, ri) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: 行没有稳定 id，行号即身份
             <tr key={`r${ri}`}>
               <th className="sticky left-0 bg-muted px-2 py-1 font-normal text-muted-foreground">{ri + 1}</th>
               {row.map(({ ref, cell }) => (

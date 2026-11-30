@@ -102,6 +102,7 @@ export function DocEditor({
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [error, setError] = useState<string | null>(null);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the editor is built ONCE from the initial document; re-running on model change would destroy the live editing session
   useEffect(() => {
     let cancelled = false;
     (async () => {
