@@ -43,6 +43,7 @@ export function DeckReadonly({ model }: { model: DeckModel | null }) {
   return (
     <div className="space-y-4" data-testid="office-deck-readonly">
       {slides.map((s, si) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: 幻灯片没有稳定 id，文档顺序即身份
         <div key={si} className="space-y-1">
           <div className="text-xs text-muted-foreground">第 {si + 1} 页</div>
           <div
@@ -60,7 +61,8 @@ export function DeckReadonly({ model }: { model: DeckModel | null }) {
               };
               if (el.type === "text") {
                 return (
-                  <div key={ei} style={style} className={`overflow-hidden whitespace-pre-wrap text-[var(--office-fg,#111)] ${el.bold ? "font-semibold" : ""}`}>
+                  // biome-ignore lint/suspicious/noArrayIndexKey: 元素没有稳定 id，文档顺序即身份
+                  <div key={ei} style={{ ...style, color: "var(--office-fg, var(--foreground))" }} className={`overflow-hidden whitespace-pre-wrap ${el.bold ? "font-semibold" : ""}`}>
                     <span style={{ fontSize: el.fontSize ? `${el.fontSize / 2}px` : undefined, textAlign: (el.align as React.CSSProperties["textAlign"]) || undefined, display: "block" }}>
                       {el.text}
                     </span>
@@ -69,6 +71,7 @@ export function DeckReadonly({ model }: { model: DeckModel | null }) {
               }
               if (el.type === "image") {
                 return (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: 图片元素无稳定 id
                   <img
                     key={ei}
                     src={el.path}
@@ -79,15 +82,17 @@ export function DeckReadonly({ model }: { model: DeckModel | null }) {
               }
               if (el.type === "shape") {
                 return (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: 形状元素无稳定 id
                   <div
                     key={ei}
-                    style={{ ...style, background: el.fill ? `#${el.fill.replace(/^#/, "")}` : "var(--muted, #e5e7eb)", borderRadius: el.shape === "ellipse" ? "50%" : undefined }}
+                    style={{ ...style, background: el.fill ? `#${el.fill.replace(/^#/, "")}` : "var(--muted)", borderRadius: el.shape === "ellipse" ? "50%" : undefined }}
                   />
                 );
               }
               // 认不得的元素：不静默吞掉，留一个可辨认的占位，人能看出来这里少了东西
               return (
-                <div key={ei} style={style} className="flex items-center justify-center border border-dashed border-border text-[10px] text-muted-foreground">
+                // biome-ignore lint/suspicious/noArrayIndexKey: 未知元素占位无稳定 id
+                <div key={ei} style={style} className="flex items-center justify-center border border-dashed border-border text-xs text-muted-foreground">
                   {el.type || "未知元素"}
                 </div>
               );

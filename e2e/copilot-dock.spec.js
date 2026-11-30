@@ -325,6 +325,7 @@ test("host context follows the line while the dock is open, and the clear button
   // opened — the dock's postMessage had no receiver (ChatPage only consumed
   // copilot_pack). This drives the SECOND line, so a passing result cannot be
   // the mount-time value.
+  await page.route("**/api/boards/wire/copilot", (route) => route.fulfill(json(NO_ASSISTANT)));
   await page.route("**/api/boards/wire", (route) =>
     route.fulfill(
       json({
