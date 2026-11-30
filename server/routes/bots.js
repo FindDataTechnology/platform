@@ -19,7 +19,7 @@ import { GENERIC_BOT_TYPES } from "../../lib/generic-bot-types.js";
 import { escalateToHuman } from "../../lib/escalate.js";
 import { handoffToChatwoot } from "../../lib/chatwoot-bridge.js";
 import { notifyHandoff } from "../../lib/handoff-notify.js";
-import { sendThrough } from "../../server/fd-bot-client.js";
+import { sendThrough, capabilityFromFdBot } from "../../server/fd-bot-client.js";
 import { validateConfigDims, effortUnionFrom } from "../fleet-model.js";
 import { summarizeDispositions } from "../fleet-turn-mandate.js";
 import { ensureFdBotBinding } from "../../lib/fd-bot-binding.js";
@@ -404,8 +404,19 @@ export function registerBotRoutes(ctx) {
 
   app.get("/api/bots", (_req, res) => {
     if (!requireDb(res)) return;
+    // `status` is the honest lifecycle (self-serve-channel-onboarding 4.2):
+    // a configured channel is only "online" after a REAL inbound message, not
+    // because saving credentials succeeded. "legacy" bots carry the in-cell
+    // adapter and have no binding lifecycle to report.
+    const withStatus = (bot) => {
+      const activity = db.botActivitySummary(bot.id);
+      const status = bot.transport !== "fd-bot"
+        ? "legacy"
+        : activity?.lastInboundAt ? "online" : "pending";
+      return { ...bots.maskBot(bot), status, activity };
+    };
     res.json({
-      bots: db.listBots().map(bots.maskBot),
+      bots: db.listBots().map(withStatus),
       types: BOT_TYPES.map((type) => ({
         type,
         credentialFields: credentialFieldsFor(type),
@@ -453,6 +464,21 @@ export function registerBotRoutes(ctx) {
     bots.reload(saved);
     feedBotIndex(saved);
     res.json(bots.maskBot(saved));
+  });
+
+  // Liveness check for one channel. It asks fd-bot what IT knows (binding
+  // present? transport connected?) — not whether the customer pasted the right
+  // URL into their console, which only a real message can prove.
+  app.post("/api/bots/:id/verify", async (req, res) => {
+    if (!ctx.requireAdmin(req, res) || !requireDb(res)) return;
+    const bot = db.getBot(req.params.id);
+    if (!bot) return res.status(404).json({ error: "Bot not found" });
+    if (bot.transport !== "fd-bot" || !bot.fdBotBindingId) {
+      return res.status(409).json({ ok: false, reason: "not-on-fd-bot", detail: "this bot still uses the in-cell adapter" });
+    }
+    const cap = await capabilityFromFdBot(bot);
+    const ok = Boolean(cap.available);
+    res.json({ ok, callbackUrl: bots.webhookUrlFor(bot), ...cap });
   });
 
   app.patch("/api/bots/:id", async (req, res) => {
