@@ -17,7 +17,7 @@ import { EventEmitter } from "node:events";
 import { attachTurnStateModule } from "../server/context.js";
 import { attachWebSocket } from "../server/ws.js";
 
-function fakeCtx({ prompts, replies, broadcasts, readyAfterMs }) {
+function fakeCtx({ prompts, broadcasts, readyAfterMs }) {
   const ctx = {
     server: new EventEmitter(),
     wss: new EventEmitter(),
@@ -60,7 +60,7 @@ test("a prompt during a restart waits for readiness instead of erroring", async 
   const replies = [];
   const broadcasts = [];
   startedAt = Date.now();
-  const ctx = fakeCtx({ prompts, replies, broadcasts, readyAfterMs: 1200 });
+  const ctx = fakeCtx({ prompts, broadcasts, readyAfterMs: 1200 });
 
   const ws = new EventEmitter();
   ws.readyState = 1;
