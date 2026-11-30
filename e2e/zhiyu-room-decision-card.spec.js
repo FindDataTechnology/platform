@@ -64,6 +64,18 @@ async function mountRoom(page, { rows = decisionRows(), answerDelay = 0 } = {}) 
   await expect(page.getByTestId("zhiyu-room")).toBeVisible({ timeout: 15_000 });
 }
 
+// 防覆盖闸（2026-12-01）：并行会话曾基于旧版改同一文件，把 DecisionCard 接线整段回退，
+// 导致"后端支持三形状、前端仍硬编码两按钮"且无人察觉。这条断言只看**页面是否真的
+// 按形状渲染**——一旦被覆盖成旧的 zy-approval-{seq}，它先红。
+test("页面必须按形状渲染决策卡（防接线被静默回退）", async ({ page }) => {
+  await mountRoom(page);
+  // 旧实现只有 zy-approval-{seq}；新实现必须有 zy-decision-{seq} 与形状专属控件。
+  await expect(page.getByTestId("zy-decision-1")).toBeVisible();
+  await expect(page.getByTestId("zy-choice-submit-2")).toBeVisible();
+  await expect(page.getByTestId("zy-text-3")).toBeVisible();
+  await expect(page.getByTestId("zy-approval-1")).toHaveCount(0);
+});
+
 test("approve 形状：只给声明的两个标签，点一个就提交", async ({ page }) => {
   const posted = [];
   await mountRoom(page);
