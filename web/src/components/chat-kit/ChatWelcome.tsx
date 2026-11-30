@@ -156,7 +156,7 @@ export function ChatWelcome({ onPrefill, send, domainId }: Props) {
           (fully scrollable) when it does not. */}
       <div className="mx-auto my-auto flex w-full max-w-4xl flex-col gap-8">
         {/* Greeting */}
-        <h1 className="text-2xl font-semibold text-foreground">
+        <h1 className="text-[1.75rem] font-semibold tracking-tight text-foreground">
           {t("chat.welcome.greeting")}
         </h1>
 

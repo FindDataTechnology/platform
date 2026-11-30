@@ -40,7 +40,7 @@ export function PageShell({
           lost its 材). Desktop keeps the normal padding. */}
       <header className="flex shrink-0 items-start justify-between gap-4 px-4 pb-3 pl-12 pt-4 md:px-6 md:pl-6">
         <div className="min-w-0">
-          <h1 className="text-lg font-semibold leading-7 text-foreground" data-testid={titleTestId}>
+          <h1 className="text-xl font-semibold leading-8 tracking-tight text-foreground" data-testid={titleTestId}>
             {title}
           </h1>
           {subtitle != null && <p className="mt-1 text-sm leading-5 text-muted-foreground">{subtitle}</p>}

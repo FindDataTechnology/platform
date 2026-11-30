@@ -127,7 +127,7 @@ components:
 
 **Creative North Star: "The Night Workbench"**
 
-Platform is a workbench with one lamp on. The interface is the surface the owner keeps open all day: quiet neutral surfaces, hairline borders, and a single blue accent that means exactly one thing — *work is happening here*. When the assistant streams, when a field takes focus, when the user speaks (the blue bubble), the lamp is on. Everything else recedes so the work is the brightest thing on screen.
+Platform is a workbench with one lamp on. The interface is the surface the owner keeps open all day: quiet neutral surfaces, hairline borders, and a single blue accent that means exactly one thing — *work is happening here*. When the assistant streams or a field takes focus, the lamp is on. The user's own words sit in a quiet neutral bubble — blue is reserved for what is happening right now, so the accent stays scarce. Everything else recedes so the work is the brightest thing on screen.
 
 The room now has windows: every color token is a `light-dark()` pair and `color-scheme` decides which half applies — follow the OS by default (no JavaScript, no flash), or one `data-theme` attribute on `<html>` for an explicit choice. The dark half is the original palette, unchanged; the light half is its daylight translation, with `card` above `background` in both themes so a raised surface reads raised anywhere. Contrast is enforced, not eyeballed: `scripts/test-palette-contrast.mjs` parses the token file and fails the pairing that drops below WCAG AA in either theme. The lamp logic survives the daylight unchanged — one blue, tonal layering, shadows only on detached layers.
 
@@ -191,7 +191,7 @@ Three roles, three tiers — each color choice must name its tier first. The 202
 
 ### Named Rules
 
-**The One Lamp Rule.** Workbench Blue appears on ≤10% of any screen and always means live work: streaming, focus, selection, active navigation, or the user's own words. If blue is used decoratively, the lamp goes out — the accent dies.
+**The One Lamp Rule.** Workbench Blue appears on ≤10% of any screen and always means live work: streaming, focus, selection, active navigation. The user's own words are neutral, never blue. If blue is used decoratively, the lamp goes out — the accent dies.
 
 **The Color Speaks Twice Rule.** Color never carries meaning alone. Every status distinguished by hue also carries the state in text (and an icon where the surface scrolls by shape). A red dot plus the word 「失败」 is the unit of status; a bare dot is a violation.
 
@@ -295,7 +295,7 @@ Compact and certain: state changes are decisive color swaps with no travel.
 
 ### Navigation
 
-240px left rail on Card Surface (wide viewports) / the same rail as an overlay drawer over the scrim (below `md`). Nav items: 6px radius, 8px/12px padding, 12px type; resting Dim Gray, hover Quiet Surface fill, **active = Deep Workbench Blue fill** (the only blue in the rail). Below the nav, a Workspaces header groups the session list by the workspace sessions ran in. Session rows: 12px type with 10px Dim Gray timestamps, current row Quiet Surface fill, right-click (or Shift+F10) context menu, unread dot. Footer stacks selects, the read-only model chip (navigates to Settings → models), the status dot (green/amber/red), and the locale picker. The rail collapses on desktop behind a keyboard shortcut, leaving a pinned restore tab exactly where its edge was.
+240px left rail on Card Surface (wide viewports) / the same rail as an overlay drawer over the scrim (below `md`). Nav items: 6px radius, 8px/12px padding, 12px type; resting Dim Gray, hover Quiet Surface fill, **active = a soft Workbench Blue tint** — primary/12 fill with blue text (the only blue in the rail), never a heavy solid block. Below the nav, a Workspaces header groups the session list by the workspace sessions ran in. Session rows: 12px type with 10px Dim Gray timestamps, current row Quiet Surface fill, right-click (or Shift+F10) context menu, unread dot. Footer stacks selects, the read-only model chip (navigates to Settings → models), the status dot (green/amber/red), and the locale picker. The rail collapses on desktop behind a keyboard shortcut, leaving a pinned restore tab exactly where its edge was.
 
 ### Composer (signature)
 
@@ -335,7 +335,7 @@ Centered, `max-w-lg`, 8px radius, 1px border, Worktop fill, 24px padding, Floati
 
 ### Do:
 
-- **Do** use Workbench Blue for exactly five things: streaming, focus/selection, active nav, running tools, and the user bubble (The One Lamp Rule).
+- **Do** use Workbench Blue for exactly four things: streaming, focus/selection, active nav, and running tools (The One Lamp Rule). User bubbles stay neutral.
 - **Do** paint runtime states from the four `status-*` aliases via `StatusPill`/`StatusToken`, and multi-series visuals from `series-1..4` in order — no invented state colors, no per-page ramps (The Status Vocabulary / Series Ramp Rules).
 - **Do** theme every new color as a `light-dark()` pair in the `@theme` block, and run `scripts/test-palette-contrast.mjs` after touching any value — AA in both halves or it doesn't ship (The One Mechanism Rule).
 - **Do** build depth with the neutral steps and 1px hairlines — a raised surface is a lighter (dark) or whiter (light) surface.
