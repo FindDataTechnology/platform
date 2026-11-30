@@ -67,4 +67,4 @@
 ## Open Questions
 
 - runner 的 `shared` 变体是否需要 schema 级的新字段名，还是复用既有 data-workspace 声明的布尔位？（实现前定，不影响 spec 行为）
-- 底座服务是否复用 runner 的 service credential 走内部鉴权，还是独立签发的 workspace token？（实现前定）
+- ~~底座服务鉴权方式~~ **已定（实现时）**：独立签发的工作区 token（HMAC、按租户、`*`=平台级），设 `FD_WORKSPACE_SECRET` 时强制；以后可把平台侧接到 runner service credential。
