@@ -35,6 +35,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const PLAZA_NAME = {
   zh: "壹座·智能体素材广场",
@@ -47,6 +48,45 @@ const CATEGORY_ENUM_VERSION = 1;
 // extend this with a version bump, never overload an existing value).
 const CATEGORY_ENUM = ["pack", "skill", "mcp", "facade", "official-data"];
 const SKILLS_PAGE_SIZE = 500;
+
+// ── capability-domain map (add-capability-domain-overview) ──────────────────
+// Curated, platform-capability-axis data (整体解决方案), orthogonal to the pack
+// subject axis. Read from the site's single source so the human face and both
+// machine faces (llms.txt, infrastructure.md) carry the same set of domains.
+const CAPABILITY_DOMAINS_PATH = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "site-plaza",
+  "capability-domains.json",
+);
+let _capabilityDomains = null;
+export function loadCapabilityDomains() {
+  if (!_capabilityDomains) _capabilityDomains = JSON.parse(fs.readFileSync(CAPABILITY_DOMAINS_PATH, "utf8"));
+  return _capabilityDomains;
+}
+
+export function buildCapabilityDomainsMarkdown(domains = loadCapabilityDomains()) {
+  const pick = (o, l) => (o && (o[l] ?? o["zh-CN"] ?? o.en)) || "";
+  const lines = [
+    "## 能力域（整体解决方案）/ Capability domains",
+    "",
+    "The platform's infrastructure capability planes, each with a truthful entry and an explicit boundary. Orthogonal to the marketplace subject axis; curated data, not derived from the material catalog.",
+    "",
+  ];
+  for (const cl of domains.clusters ?? []) {
+    const ds = (domains.domains ?? []).filter((d) => d.cluster === cl.id);
+    if (ds.length === 0) continue;
+    lines.push(`### ${pick(cl.labels, "en")} / ${pick(cl.labels, "zh-CN")}`, "");
+    for (const d of ds) {
+      const url = d.entry && d.entry.kind !== "internal" ? d.entry.url : "(internal)";
+      lines.push(
+        `- **${pick(d.labels, "en")} / ${pick(d.labels, "zh-CN")}** — ${pick(d.summary, "en")} · Boundary: ${pick(d.boundary, "en")} · Entry: ${url}`,
+      );
+    }
+    lines.push("");
+  }
+  return lines.join("\n");
+}
 
 // ── admission predicate — mirror of facet/marketplace-json.js loadListedPacks ──
 // Admission is VISIBILITY, not curation (pack-marketplace spec: "Curation state
@@ -718,6 +758,7 @@ Provenance: ${m.provenance.source} · As of: ${m.provenance.updatedAt}
 }
 
 export function buildInfrastructurePage(generatedAt, base) {
+  const capabilities = buildCapabilityDomainsMarkdown();
   const zh = `# 壹座·智能体素材广场 —— 基础设施说明（zh 镜像见文末）
 
 壹座·智能体素材广场（Yizuo Agent Materials Plaza）是面向人与 AI 的素材总览面。它呈现三件事：平台提供了哪些素材、这些素材如何被供给、此刻有哪些素材在场。
@@ -735,6 +776,8 @@ export function buildInfrastructurePage(generatedAt, base) {
 
 - 人：壹座 web（${base}）、谦面市场（${base}/#/packs）、五编辑器 CLI（npx @finddatatechnology/facet install <packId>）。
 - AI：本文件、catalog.json、每素材一页的 materials/*.md（稳定地址），以及 A2A 服务端点。
+
+${capabilities}
 
 ---
 zh 镜像：上表即全文；本页自足，不依赖站点其他章节。Provenance: facet market · As of: ${generatedAt}
@@ -793,6 +836,7 @@ export function buildLlmsTxt(catalog, base, generatedAt) {
   lines.push("", "## For humans", "");
   lines.push(`- [The plaza site](${base}/): five-locale narrative face — what materials exist, how they are supplied, live inventory.`);
   lines.push(`- [Market actions](${base}/#/packs): browse, subscribe, install — the action layer on the same truth.`);
+  lines.push("", buildCapabilityDomainsMarkdown());
   return `${lines.join("\n")}\n`;
 }
 

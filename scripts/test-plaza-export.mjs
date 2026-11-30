@@ -16,6 +16,9 @@ import {
   annotateDataAnchor,
   buildCatalog,
   buildInfrastructurePage,
+  buildCapabilityDomainsMarkdown,
+  buildLlmsTxt,
+  loadCapabilityDomains,
   buildMaterialPages,
   lintAiReadable,
   lintAnnotationShape,
@@ -527,4 +530,17 @@ test("G1 facade count mismatch fails the build with zero artifacts", async () =>
     (err) => err.message.includes("G1 facades"),
   );
   assert.equal(fs.existsSync(path.join(dir, "gen", "catalog.json")), false);
+});
+
+test("capability-domain map rides both machine faces from one curated source", () => {
+  const domains = loadCapabilityDomains();
+  const md = buildCapabilityDomainsMarkdown(domains);
+  const HEAD = "## 能力域（整体解决方案）/ Capability domains";
+  assert.ok(md.includes(HEAD), "section builder emits the heading");
+  for (const d of domains.domains) assert.ok(md.includes(d.labels["zh-CN"]), `markdown carries ${d.slug}`);
+  const infra = buildInfrastructurePage(genAt, "https://x").content;
+  assert.ok(infra.includes(HEAD), "infrastructure.md carries capability domains");
+  assert.ok(/\| Action \|/.test(infra), "the input–action–output table is still present");
+  const llms = buildLlmsTxt({ materials: [], counts: { tools: 0 } }, "https://x", genAt);
+  assert.ok(llms.includes(HEAD), "llms.txt carries capability domains");
 });
