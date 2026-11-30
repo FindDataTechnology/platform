@@ -73,8 +73,12 @@ test("empty states: the main action opens the build conversation with a first pr
   ]) {
     const src = read(file);
     assert.match(src, new RegExp(`${id}-ai-draft`), `${file}: the AI action exists`);
-    assert.match(src, new RegExp(`${id}-manual`), `${file}: manual creation stays as the secondary path`);
-    assert.match(src, /new CustomEvent\("copilot-dock:open", \{\s*detail: \{ prompt:/, `${file}: the trigger carries a first prompt`);
+    // The fleets hub's manual path moved out of the empty state (it lives in
+    // the page header now); the zhiyu hub still offers both.
+    if (file.endsWith("ZhiyuPage.tsx")) {
+      assert.match(src, new RegExp(`${id}-manual`), `${file}: manual creation stays as the secondary path`);
+    }
+    assert.match(src, /new CustomEvent\("copilot-dock:open", \{\s*detail: \{\s*prompt:/, `${file}: the trigger carries a first prompt`);
   }
 });
 

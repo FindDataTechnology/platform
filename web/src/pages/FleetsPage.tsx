@@ -1006,7 +1006,17 @@ export function FleetsPage() {
                 size="sm"
                 className="mt-2"
                 data-testid="fleets-empty-ai-draft"
-                onClick={() => window.dispatchEvent(new CustomEvent("copilot-dock:open"))}
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent("copilot-dock:open", {
+                      detail: {
+                        prompt: t("fleets.aiDraftPrompt", {
+                          defaultValue: "帮我起草一个智能体团队：先说目标，我来细化成员与分工。",
+                        }),
+                      },
+                    }),
+                  )
+                }
               >
                 {t("fleets.aiDraft")}
               </Button>
