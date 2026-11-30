@@ -35,6 +35,7 @@ import { createMpBindings } from "./gateway/mp-bindings.js";
 import { storeDir } from "./paths.js";
 import { cellMemoryConfig, memberTokenFor } from "@finddatatechnology/yongyi-client";
 import { registerDocumentRoutes } from "./server/routes/documents.js";
+import { registerOfficeDocRoutes } from "./server/routes/office-docs.js";
 import { registerMiscRoutes, registerStaticAndFallback } from "./server/routes/misc.js";
 import { registerLlmRoutes } from "./server/routes/llm.js";
 import { registerExtensionRoutes } from "./server/routes/extensions.js";
@@ -340,6 +341,7 @@ registerAuth(ctx);
 // Route registration. Order is semantic: app /api routes first, then the
 // static SPA + deep-link fallback and /external/:appId.
 registerDocumentRoutes(ctx);
+registerOfficeDocRoutes(ctx);
 // ERP 代理必须早于静态 SPA 兜底（registerMiscRoutes 里挂 express.static +
 // 深链 fallback）：否则 GET /erp/... 会被前端 fallback 抢走返回 index.html。
 // 它自带会话闸（无会话 401），不依赖全局闸对 /erp 的判断。

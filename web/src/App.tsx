@@ -30,6 +30,7 @@ import { ToastHost } from "@/components/Toast";
 import { ToastV2Host } from "@/components/ui/toast";
 import { buildGMap, gKeyStep, type NavTarget } from "@/lib/gNav";
 import { ChatPage } from "@/pages/ChatPage";
+import { OfficeDocsPage } from "@/pages/OfficeDocsPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { SettingsDialog } from "@/components/settings/SettingsDialog";
 import { useSearchParams } from "react-router-dom";
@@ -505,6 +506,7 @@ export default function App() {
                 a board for each integrated product line (facet/wanxing). */}
             <Route path="/boards/:line" element={<BoardsPage />} />
 
+            <Route path="/office" element={<OfficeDocsPage />} />
             <Route path="/documents" element={<Navigate to="/knowledge" replace />} />
             <Route path="/external/:appId" element={<ExternalServicePage />} />
 
