@@ -263,6 +263,7 @@ export function PackDetailPage({
   // that publisher, so the market tab's context bar silently lost the pack.
   // Publish while this page is mounted, clear on leave (or when the pack
   // changes) — the bus is one-way by contract.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: deps 即意图——只随三个字段变化重发；pack 每次响应都是新对象，按身份重发会无故刷屏
   useEffect(() => {
     if (!pack) return;
     publishPackInspection({ id: pack.id, name: pack.name, version: pack.version });
