@@ -1020,6 +1020,9 @@ export function FleetsPage() {
               >
                 {t("fleets.aiDraft")}
               </Button>
+              <Button variant="outline" size="sm" className="ml-2 mt-2" data-testid="fleets-empty-manual" onClick={() => setCreateOpen(true)}>
+                {t("fleets.create")}
+              </Button>
             </div>
           )}
         </div>
