@@ -1715,6 +1715,23 @@ export function registerPackRoutes(app, {
         // the export is a follow-up, never part of the publish's success
       }
     }
+    // Verification record (pack-verification-deeds): a publish that cleared the
+    // gate sequence IS a real deterministic check, so record it as one — the
+    // market deeds face surfaces 'publish-gate passed'. Fire-and-forget: a
+    // bookkeeping failure must not fail the publish.
+    try {
+      registry.recordVerificationRun({
+        packId: result?.id ?? packId,
+        version: result?.version ?? null,
+        kind: "publish-gate",
+        passed: true,
+        total: 1,
+        source: "publish-gate",
+        evidenceRef: `validate:v${result?.version ?? "?"}`,
+      });
+    } catch (e) {
+      console.warn(`[packs] verification record failed after publish: ${e?.message || e}`);
+    }
     res.json(result);
   });
 
