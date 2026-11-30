@@ -120,3 +120,15 @@ test("the first streamed signal folds the waking strip into the turn", () => {
   apply({ type: "agent_start" });
   assert.equal(state().awaitingRuntimeSince, null);
 });
+
+// The welcome branch renders instead of <Chat> while the chat is empty — the
+// exact state a first (coldest) message is sent from. The lane must be there
+// too, or the bubble is invisible precisely when the wait is longest.
+import fs from "node:fs";
+import path from "node:path";
+test("ChatPage renders the optimistic lane in the welcome branch", () => {
+  const page = fs.readFileSync(path.resolve(import.meta.dirname, "..", "web/src/pages/ChatPage.tsx"), "utf8");
+  const welcome = page.slice(page.indexOf("<ChatWelcome"), page.indexOf("<Composer", page.indexOf("<ChatWelcome")));
+  assert.match(welcome, /<PendingLane/, "pending lane sits under the welcome");
+  assert.match(welcome, /<WakeStrip/, "wake strip sits under the welcome");
+});
