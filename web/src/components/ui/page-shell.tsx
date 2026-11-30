@@ -38,7 +38,7 @@ export function PageShell({
           the header reserves that gutter — otherwise the button covers the first
           glyph of every page title (measured 2026-11-09 at 640px: 「素材市场」
           lost its 材). Desktop keeps the normal padding. */}
-      <header className="flex shrink-0 items-start justify-between gap-4 px-4 pb-3 pl-12 pt-4 md:px-6 md:pl-6">
+      <header className="flex shrink-0 items-start justify-between gap-4 border-b border-border/70 px-4 pb-3 pl-12 pt-4 md:px-6 md:pl-6">
         <div className="min-w-0">
           <h1 className="text-xl font-semibold leading-8 tracking-tight text-foreground" data-testid={titleTestId}>
             {title}

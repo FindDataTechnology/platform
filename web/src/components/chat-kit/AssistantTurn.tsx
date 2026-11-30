@@ -168,7 +168,7 @@ function AssistantTurnBase({
         <span aria-hidden="true" className="grid h-6 w-6 place-items-center rounded-full bg-primary/20">
           <span className="h-2 w-2 rounded-full bg-primary" />
         </span>
-        <span>{t("turn.assistantName", { assistant })}</span>
+        <span className="font-medium text-foreground">{t("turn.assistantName", { assistant })}</span>
         {/* Retry status (add-llm-retry-resilience): the open turn's model
             request is waiting in bounded backoff after a transient gateway
             rejection. Resolves on the retried attempt's first text delta or
