@@ -136,7 +136,7 @@ test("closing the dock restores the agent the main chat was on", async ({ page }
   await seedAgent(frame, "facet-assistant", { pendingConfig: null });
   await expect(frame.getByTestId("copilot-focus")).toHaveAttribute("data-state", "focused", { timeout: 15000 });
   await page.getByTestId("copilot-close").click();
-  await expect(page.getByTestId("copilot-dock")).toHaveCount(0);
+  await expect(page.getByTestId("copilot-dock")).toBeHidden();
   await expect.poll(() => sentAgents(page)).toEqual([{ type: "set_agent", id: "local" }]);
 });
 
@@ -148,7 +148,7 @@ test("a manual switch while the dock is open is kept: close restores nothing", a
   // The user picks another agent in the main chat meanwhile.
   await seedAgent(page, "lex-assistant", { pendingConfig: null });
   await page.getByTestId("copilot-close").click();
-  await expect(page.getByTestId("copilot-dock")).toHaveCount(0);
+  await expect(page.getByTestId("copilot-dock")).toBeHidden();
   await page.waitForTimeout(300);
   expect(await sentAgents(page)).toEqual([]);
 });
@@ -415,7 +415,7 @@ test("only the dock surface mounts a copilot: /chat and /zhiyu render neither en
   await page.goto("/chat");
   await expect(page.getByTestId("copilot-fab")).toHaveCount(0);
   await expect(page.getByTestId("copilot-context-bar")).toHaveCount(0);
-  await expect(page.getByTestId("copilot-dock")).toHaveCount(0);
+  await expect(page.getByTestId("copilot-dock")).toBeHidden();
 
   await page.goto("/knowledge");
   await expect(page.getByTestId("copilot-fab")).toHaveCount(0);

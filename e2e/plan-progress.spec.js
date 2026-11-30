@@ -48,13 +48,14 @@ test.describe("Plan progress", () => {
     await expect(page.getByTestId("plan-item")).toHaveCount(3);
 
     // Status treatments: completed is struck through, in-progress carries the
-    // emphasis border, pending neither.
+    // emphasis fill (the decorative side-tabs were removed site-wide), pending
+    // neither.
     await expect(
       page.locator('[data-testid="plan-item"][data-status="completed"] span').last(),
     ).toHaveClass(/line-through/);
     await expect(
       page.locator('[data-testid="plan-item"][data-status="in_progress"]'),
-    ).toHaveClass(/border-l-primary/);
+    ).toHaveClass(/bg-primary\/5/);
 
     // The panel sits beside the chat column, not over it. Needs the in-session
     // state (the log only exists once there is a turn to log).

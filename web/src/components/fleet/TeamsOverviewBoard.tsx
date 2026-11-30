@@ -154,7 +154,7 @@ function CrossLineSpendSection({
                 </div>
                 <div className="mt-1 flex items-center justify-between gap-1">
                   {l.status === "degraded" ? (
-                    <span className="text-destructive" data-testid={`teams-xline-${l.line}-error`}>
+                    <span className="text-muted-foreground" data-testid={`teams-xline-${l.line}-error`}>
                       {l.error ? l.error.slice(0, 80) : t("agentTeams.overview.sourceUnavailable")}
                     </span>
                   ) : unconnected ? (
@@ -369,7 +369,7 @@ export function TeamsOverviewBoard({
       </div>
 
       {rosterError ? (
-        <div className="flex items-center justify-between rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive" data-testid="teams-roster-error">
+        <div className="flex items-center justify-between rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground" data-testid="teams-roster-error">
           <span>{rosterError}</span>
           <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={onRetryRoster}>
             {t("agentTeams.overview.retry")}

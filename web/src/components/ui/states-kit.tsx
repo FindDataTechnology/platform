@@ -1,5 +1,6 @@
 import * as React from "react"
 import { Button } from "@/components/ui/button"
+import { CircleAlert } from "lucide-react"
 import { useMemo } from "react";
 import { cn } from "@/lib/utils"
 
@@ -76,11 +77,12 @@ export function ErrorState({ message, onRetry, retryLabel, className }: ErrorSta
     <div
       role="alert"
       className={cn(
-        "flex flex-col items-center justify-center gap-2 rounded-md border border-status-failed/40 bg-card px-6 py-8 text-center",
+        "flex flex-col items-center justify-center gap-2 rounded-md border border-border bg-muted/40 px-6 py-8 text-center",
         className
       )}
     >
-      <div className="text-sm font-medium text-status-failed">{message}</div>
+      <CircleAlert className="h-5 w-5 text-status-failed" aria-hidden="true" />
+      <div className="max-w-[46ch] text-sm text-foreground">{message}</div>
       {onRetry && retryLabel && (
         <Button type="button" size="sm" variant="outline" className="mt-1" onClick={onRetry}>
           {retryLabel}

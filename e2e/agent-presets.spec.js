@@ -198,12 +198,19 @@ test.describe("agent presets", () => {
     expect(pending).toBe("agent");
     await expect(page.getByTestId("agent-preset-picker")).toHaveAttribute("data-pending", "true");
 
-    // The server restarts the child and confirms with current_preset.
+    // The server restarts the child and confirms: the AGENT settles first,
+    // and the preset speaks the roster's language — a dotted catalog id
+    // (custom preset) becomes a dash dir, the same mapping the server applies.
+    await expect
+      .poll(() => page.evaluate(() => window.__chatStore.getState().currentAgent), {
+        timeout: 60_000,
+      })
+      .toBe(other.id);
     await expect
       .poll(() => page.evaluate(() => window.__chatStore.getState().currentPreset), {
         timeout: 60_000,
       })
-      .toBe(other.id);
+      .toBe(other.id.toLowerCase().replace(/[^a-z0-9-]+/g, "-"));
     await expect
       .poll(() => page.evaluate(() => window.__chatStore.getState().pendingConfig))
       .toBe(null);
