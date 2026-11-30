@@ -22,6 +22,7 @@ import { GATEWAY_SECRET_HEADER } from "../../server/auth.js";
 import { cellDoorAuthorized } from "../cell-credential.js";
 import { createRoomRouter } from "./room-router.js";
 import { wrapAguiCallAgent, handleApproval, parseAguiAgents } from "./agui-room-bridge.js";
+import { validateContext } from "./agui-room-context.js";
 import { createCommander } from "./commander.js";
 import { createAttachmentStore, buildAttachmentBlock, isAudio, canExtract } from "./attachments.js";
 import { createVoiceForwarder } from "./voice-forward.js";
@@ -1124,6 +1125,9 @@ export function registerZhiyuRoutes(app, {
     if (!auth.myUser) return res.status(403).json({ error: "active user seat required" });
     const content = String(req.body?.content ?? "").trim();
     if (!content) return res.status(400).json({ error: "content required" });
+    // 可选执行上下文（carry-trade-context-into-room-turns）：白名单 + 尺寸上限，进消息历史。
+    const ctxCheck = validateContext(req.body?.context);
+    if (!ctxCheck.ok) return res.status(400).json({ error: ctxCheck.error });
     if (content.length > 16_000) return res.status(400).json({ error: "content too long" });
     const facade = store
       .membersOf(auth.room.id)
@@ -1357,6 +1361,9 @@ export function registerZhiyuRoutes(app, {
     if (!auth.myUser) return res.status(403).json({ error: "active user seat required" });
     const content = String(req.body?.content ?? "").trim();
     if (!content) return res.status(400).json({ error: "content required" });
+    // 可选执行上下文（carry-trade-context-into-room-turns）：白名单 + 尺寸上限，进消息历史。
+    const ctxCheck = validateContext(req.body?.context);
+    if (!ctxCheck.ok) return res.status(400).json({ error: ctxCheck.error });
     if (content.length > 16_000) return res.status(400).json({ error: "content too long" });
     const replyToSeq = Number.isInteger(req.body?.replyToSeq) ? req.body.replyToSeq : null;
     // Speaking is implicit take-over; the explicit button below rides the
@@ -1368,6 +1375,7 @@ export function registerZhiyuRoutes(app, {
       senderMemberId: auth.myUser.id,
       content,
       replyToSeq,
+      meta: ctxCheck.value ? { context: ctxCheck.value } : null,
     });
     // The round router rides this seam; fire-and-forget with a loud failure
     // so a router bug never eats the human's message silently.
@@ -2226,6 +2234,9 @@ export function registerZhiyuRoutes(app, {
     if (!takeToken(`msg:${seat.member.id}`, 8, 60_000)) return res.status(429).json({ error: "rate limited, slow down" });
     const content = String(req.body?.content ?? "").trim();
     if (!content) return res.status(400).json({ error: "content required" });
+    // 可选执行上下文（carry-trade-context-into-room-turns）：白名单 + 尺寸上限，进消息历史。
+    const ctxCheck = validateContext(req.body?.context);
+    if (!ctxCheck.ok) return res.status(400).json({ error: ctxCheck.error });
     if (content.length > 16_000) return res.status(400).json({ error: "content too long" });
     const { row: appended } = store.messageAppend({ roomId: room.id, kind: "human", senderMemberId: seat.member.id, content });
     void Promise.resolve(humanMessageHook({ room, member: seat.member, message: appended })).catch((err) =>

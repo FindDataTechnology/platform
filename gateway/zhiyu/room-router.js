@@ -334,6 +334,8 @@ export function createRoomRouter({
         try {
           const res = await callAgent(target, {
             text: await promptWithMemory({ room, target, sender, message, mode }),
+            // 消息携带的执行上下文（carry-trade-context-into-room-turns）；无则 undefined。
+            context: message?.meta?.context || undefined,
             contextId: roomContextId(room.id, target, speakerFor(room, sender)),
             scopeSeed: `room:${room.id}:${sender.ref}`,
             onDelta: (delta, thinking) => {

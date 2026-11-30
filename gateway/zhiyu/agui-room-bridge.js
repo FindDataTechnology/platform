@@ -1,3 +1,4 @@
+import { mergeContext, missingRequired } from "./agui-room-context.js";
 // gateway/zhiyu/agui-room-bridge.js
 //
 // AG-UI run events → 知语房间 overlay 帧（openspec: wire-agui-into-zhiyu-room）。
@@ -128,13 +129,21 @@ export function parseAguiAgents(spec) {
 }
 
 /** 跑一次 AG-UI /agui/agent，流式把 TEXT_MESSAGE_CONTENT 交给 onDelta，返回累计文本。 */
-export async function runAguiTurn({ url, member, opts = {}, fetchImpl = fetch }) {
+export async function runAguiTurn({ url, member, opts = {}, seatCfg = null, fetchImpl = fetch }) {
   const { text = "", onDelta, signal } = opts;
+  // 执行上下文（carry-trade-context-into-room-turns）：座位缺省 ← 消息
+  const state = mergeContext(seatCfg && seatCfg.context, opts.context);
+  const missing = missingRequired(state, seatCfg);
+  if (missing.length) {
+    const err = new Error(`MISSING_CONTEXT: ${missing.join(",")}`);
+    err.code = "MISSING_CONTEXT";
+    throw err;
+  }
   const body = {
     threadId: `zy-${member?.id ?? member?.ref ?? "seat"}-${Date.now()}`,
     runId: `run-${Date.now()}`,
     messages: [{ role: "user", content: String(text) }],
-    state: { text: String(text) },
+    state: { text: String(text), ...(state || {}) },
   };
   const res = await fetchImpl(url, {
     method: "POST",
@@ -202,7 +211,7 @@ export function wrapAguiCallAgent(baseCallAgent, { env = {}, fetchImpl = fetch }
   return async function callAgent(member, opts = {}) {
     const cfg = map[member?.ref];
     if (!cfg || !cfg.url) return baseCallAgent(member, opts);
-    return runAguiTurn({ url: cfg.url, member, opts, fetchImpl });
+    return runAguiTurn({ url: cfg.url, member, opts, seatCfg: cfg, fetchImpl });
   };
 }
 
