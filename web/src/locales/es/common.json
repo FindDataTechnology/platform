@@ -1017,7 +1017,10 @@
     "verifying": "Comprobando…",
     "verifyOk": "El servicio de transporte confirma este canal.",
     "verifyFail": "El servicio de transporte no pudo confirmar este canal.",
-    "status": { "online": "En línea", "pending": "Esperando el primer mensaje" },
+    "status": {
+      "online": "En línea",
+      "pending": "Esperando el primer mensaje"
+    },
     "webhookCopied": "URL del webhook copiada",
     "copyFailed": "No se pudo copiar la URL del webhook",
     "save": "Guardar",
@@ -6152,5 +6155,19 @@
   "packCard": {
     "ability": "Sabe hacer",
     "composition": "Composición"
+  },
+  "commandPalette": {
+    "title": "Paleta de comandos",
+    "placeholder": "Busca lugares, acciones o escribe un comando…",
+    "groupActions": "Acciones",
+    "groupNav": "Ir a",
+    "groupSettings": "Ajustes",
+    "groupRecent": "Conversaciones recientes",
+    "empty": "Sin resultados",
+    "actNewChat": "Nueva conversación",
+    "actNewDoc": "Nuevo documento",
+    "actNewRoom": "Nuevo espacio",
+    "actCopilot": "Abrir copiloto",
+    "actSettings": "Abrir ajustes"
   }
 }

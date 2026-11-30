@@ -1017,7 +1017,10 @@
     "verifying": "Checking…",
     "verifyOk": "The transport reports this channel is connected.",
     "verifyFail": "The transport could not confirm this channel.",
-    "status": { "online": "Live", "pending": "Awaiting first message" },
+    "status": {
+      "online": "Live",
+      "pending": "Awaiting first message"
+    },
     "webhookCopied": "Webhook URL copied",
     "copyFailed": "Could not copy the webhook URL",
     "save": "Save",
@@ -6152,5 +6155,19 @@
   "packCard": {
     "ability": "Can do",
     "composition": "Build"
+  },
+  "commandPalette": {
+    "title": "Command palette",
+    "placeholder": "Search places, actions, or type a command…",
+    "groupActions": "Actions",
+    "groupNav": "Go to",
+    "groupSettings": "Settings",
+    "groupRecent": "Recent chats",
+    "empty": "No matching results",
+    "actNewChat": "New chat",
+    "actNewDoc": "New document",
+    "actNewRoom": "New space",
+    "actCopilot": "Open copilot",
+    "actSettings": "Open settings"
   }
 }

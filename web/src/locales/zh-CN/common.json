@@ -1017,7 +1017,10 @@
     "verifying": "检测中…",
     "verifyOk": "传输服务已确认这条通道可用。",
     "verifyFail": "传输服务没能确认这条通道。",
-    "status": { "online": "已上线", "pending": "等待第一条消息" },
+    "status": {
+      "online": "已上线",
+      "pending": "等待第一条消息"
+    },
     "webhookCopied": "已复制 Webhook 地址",
     "copyFailed": "无法复制 Webhook 地址",
     "save": "保存",
@@ -6152,5 +6155,19 @@
   "packCard": {
     "ability": "能做",
     "composition": "构成"
+  },
+  "commandPalette": {
+    "title": "命令面板",
+    "placeholder": "搜索去处、动作，或输入命令…",
+    "groupActions": "动作",
+    "groupNav": "前往",
+    "groupSettings": "设置",
+    "groupRecent": "最近对话",
+    "empty": "没有匹配的结果",
+    "actNewChat": "新建对话",
+    "actNewDoc": "新建文档",
+    "actNewRoom": "新建空间",
+    "actCopilot": "打开副驾",
+    "actSettings": "打开设置"
   }
 }

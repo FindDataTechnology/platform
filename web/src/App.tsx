@@ -24,6 +24,7 @@ import { RouteSkeleton } from "@/components/ui/route-skeleton";
 import { useAuthStore } from "@/hooks/useAuth";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { Sidebar } from "@/components/Sidebar";
+import { CommandPalette } from "@/components/CommandPalette";
 import { ShellErrorBoundary } from "@/components/ShellErrorBoundary";
 import { LandingGate } from "@/components/LandingGate";
 import { ToastHost } from "@/components/Toast";
@@ -365,6 +366,7 @@ export default function App() {
 
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
+      <CommandPalette />
       {/* md+: the permanent rail (240px) or, collapsed, a 56px icon rail.
           Hovering the icon rail only offers the entry's label as a tooltip —
           expansion is explicit (the rail's pin or Ctrl/Cmd+B), so a pointer

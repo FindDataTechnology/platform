@@ -1017,7 +1017,10 @@
     "verifying": "確認中…",
     "verifyOk": "転送サービスがこのチャンネルを確認しました。",
     "verifyFail": "転送サービスがこのチャンネルを確認できませんでした。",
-    "status": { "online": "稼働中", "pending": "最初のメッセージ待ち" },
+    "status": {
+      "online": "稼働中",
+      "pending": "最初のメッセージ待ち"
+    },
     "webhookCopied": "Webhook URL をコピーしました",
     "copyFailed": "Webhook URL をコピーできませんでした",
     "save": "保存",
@@ -6152,5 +6155,19 @@
   "packCard": {
     "ability": "できること",
     "composition": "構成"
+  },
+  "commandPalette": {
+    "title": "コマンドパレット",
+    "placeholder": "行き先・操作を検索、またはコマンド入力…",
+    "groupActions": "操作",
+    "groupNav": "移動",
+    "groupSettings": "設定",
+    "groupRecent": "最近の会話",
+    "empty": "一致する結果がありません",
+    "actNewChat": "新しい会話",
+    "actNewDoc": "新しいドキュメント",
+    "actNewRoom": "新しいスペース",
+    "actCopilot": "コパイロットを開く",
+    "actSettings": "設定を開く"
   }
 }

@@ -77,6 +77,13 @@ export function ZhiyuPage() {
   // Ended rooms are history: grouped under a collapsed header so they never
   // compete with the rooms that still take turns.
   const [endedOpen, setEndedOpen] = useState(false);
+  // Command palette can ask this list to open its create dialog (openspec:
+  // add-workbench-command-palette) — the same dialog, no second create path.
+  useEffect(() => {
+    const onCreate = () => setCreateOpen(true);
+    window.addEventListener("zhiyu:create-open", onCreate);
+    return () => window.removeEventListener("zhiyu:create-open", onCreate);
+  }, []);
 
   const refresh = useCallback(async () => {
     try {
