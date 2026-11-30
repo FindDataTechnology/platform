@@ -20,6 +20,7 @@ import { useTranslation } from "react-i18next";
 import { Container } from "./Container";
 import { ProductIntroSection } from "./EntrySections";
 import { resolvePreviewRow, type PreviewRow } from "./catalog-model";
+import { CapabilityDomainsSection } from "./CapabilityDomainsSection";
 
 const SPECIES = ["pack", "skill", "mcp", "facade", "data-anchor"] as const;
 
@@ -82,6 +83,10 @@ export function EntryView({ signedIn = false }: { signedIn?: boolean } = {}) {
           </p>
           <p className="mt-2 text-xs text-muted-foreground">{t("entryPlaza.hero.actions")}</p>
         </section>
+
+        {/* 0.5 能力域 · 整体解决方案（add-capability-domain-overview）—— 平台能做什么
+            的首章，先给全貌再拆素材。静态、无取数。 */}
+        <CapabilityDomainsSection />
 
         {/* 1. 素材有什么 */}
         <section className="rounded-lg border border-border p-6" data-testid="entry-materials">
