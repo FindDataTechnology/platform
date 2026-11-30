@@ -3638,7 +3638,9 @@
     "open": "コパイロット",
     "title": "コパイロット",
     "closeLabel": "コパイロットを閉じる",
-    "loading": "コパイロットを読み込み中…"
+    "loading": "コパイロットを読み込み中…",
+    "specialistAvailable": "この面には専用アシスタントがあります",
+    "specialistSwitch": "切り替え"
   },
   "action": {
     "pending": "提案中...",

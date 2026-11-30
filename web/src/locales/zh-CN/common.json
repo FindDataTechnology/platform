@@ -3478,7 +3478,9 @@
     "open": "副驾",
     "title": "副驾",
     "closeLabel": "关闭副驾",
-    "loading": "正在加载副驾…"
+    "loading": "正在加载副驾…",
+    "specialistAvailable": "该面有专属助手",
+    "specialistSwitch": "切换"
   },
   "action": {
     "pending": "提议中...",

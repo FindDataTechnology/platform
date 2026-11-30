@@ -99,7 +99,8 @@ test.beforeEach(async ({ page }) => {
 
 test("focused assistant: URL carries preset, the embed sends set_agent once and reports focused on agent_changed", async ({ page }) => {
   const frame = await openDockOn(page, ASSISTANT);
-  expect(frame.url()).toContain("preset=facet-assistant");
+  expect(frame.url()).toContain("specialist=facet-assistant");
+  await frame.getByTestId("copilot-specialist-switch").click();
 
   // Connected + current agent known (local) + differs → exactly one set_agent.
   const bar = frame.getByTestId("copilot-context-bar");
@@ -216,7 +217,8 @@ test("market tab: the dock carries the facet line and the pack context flows int
   // already correct by then, so a tighter budget reports "no board context" for
   // a frame that is merely queued behind the run's other work.
   await expect.poll(() => frame?.url() ?? "", { timeout: 30_000 }).toContain("board=facet");
-  expect(frame.url()).toContain("preset=facet-assistant");
+  expect(frame.url()).toContain("specialist=facet-assistant");
+  await frame.getByTestId("copilot-specialist-switch").click();
   // The embed applies the focused preset: wait for the app to mount (the bar
   // implies the store is wired), then simulate the runtime's agent_changed.
   const bar = frame.getByTestId("copilot-context-bar");

@@ -49,6 +49,10 @@ export function ChatPage({ send, onToggleNav }: Props) {
   const [deeplink] = useState(() => ({
     preset: searchParams.get("preset"),
     cluster: searchParams.get("cluster"),
+    // The dock no longer auto-switches the cell runtime (it is the user's main
+    // chat too). It offers the surface specialist as an explicit opt-in.
+    specialist: searchParams.get("specialist"),
+    specialistName: searchParams.get("specialistName"),
   }));
   // Domain entry (domain-demo-core-flow): the demo site hands us the domain id
   // and its one-line request. They ride the URL so the SSO redirect preserves
@@ -58,6 +62,10 @@ export function ChatPage({ send, onToggleNav }: Props) {
   const promptParam = domainEntry.prompt;
   const autoSend = domainEntry.autosend;
   const presetAgent = deeplink.preset || null;
+  // Opt-in specialist offered by the dock (embed): not switched until clicked.
+  const [manualAgent, setManualAgent] = useState<string | null>(null);
+  const specialistAgent = embedMode && !presetAgent ? deeplink.specialist || null : null;
+  const specialistName = deeplink.specialistName || specialistAgent;
   // Cluster binding is the install-guidory story; the dock has none.
   const presetCluster = !embedMode ? deeplink.cluster || null : null;
   const currentAgent = useChatStore((s) => s.currentAgent);
@@ -159,7 +167,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
   // degrades to the plain agent switch.
   const clusterGroup = presetCluster ? agents.filter((a) => a.clusterId === presetCluster) : [];
   const clusterLead = clusterGroup.find((a) => a.isDefaultAgent) ?? clusterGroup[0] ?? null;
-  const focusTarget = clusterLead?.id ?? presetAgent;
+  const focusTarget = clusterLead?.id ?? manualAgent ?? presetAgent;
   // Honest degradation (spec: web-chat-ui, 非 embed 导航的预设深链): with the
   // runtime live and the roster loaded, a target nothing carries is "this
   // assistant is gone" — say so and never send the switch. Embed (the dock)
@@ -197,6 +205,18 @@ export function ChatPage({ send, onToggleNav }: Props) {
   const focusRejected =
     !!focusTarget && !focused && focusSent?.attempt === focusAttempt && configErrorSeq > focusSent.errorSeq;
   const focusedName = agents.find((a) => a.id === focusTarget)?.name ?? focusTarget;
+
+  // The dock needs to know whether its focus request actually landed: it must
+  // restore the main agent on close only when it really changed it. A rejected
+  // switch must not leave the host thinking it injected a persona.
+  useEffect(() => {
+    if (!embedMode || window.parent === window) return;
+    const state = !focusTarget ? "none" : focused ? "focused" : focusRejected ? "rejected" : "pending";
+    window.parent.postMessage(
+      { type: "copilot_focus", state, agentId: focusTarget, agentName: focusedName },
+      window.location.origin,
+    );
+  }, [embedMode, focusTarget, focused, focusRejected, focusedName]);
 
   // Cluster bind (install guidance, 整组载入): the dynamic-cluster contract
   // binds to a session, and a deep link usually lands on the welcome state —
@@ -420,6 +440,25 @@ export function ChatPage({ send, onToggleNav }: Props) {
           focus segment names the preset the dock injected (or why it did
           not). Clearing the board context leaves the preset alone — the
           preset is restored by closing the dock, not by this bar. */}
+      {embedMode && specialistAgent && !focused && (
+        <div
+          data-testid="copilot-specialist-bar"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-muted px-3 py-1.5 text-xs text-muted-foreground"
+        >
+          <span>{t("copilot.specialistAvailable")}: {specialistName}</span>
+          <button
+            type="button"
+            data-testid="copilot-specialist-switch"
+            onClick={() => {
+              setManualAgent(specialistAgent);
+              setFocusAttempt((n) => n + 1);
+            }}
+            className="rounded border border-border px-2 py-1 hover:bg-background hover:text-foreground"
+          >
+            {t("copilot.specialistSwitch")}
+          </button>
+        </div>
+      )}
       {embedMode && (boardLine || presetAgent || packCtx) && (
         <div
           data-testid="copilot-context-bar"
@@ -435,7 +474,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
               {t("copilot.pack")}: {packCtx.name} v{packCtx.version}
             </span>
           )}
-          {presetAgent ? (
+          {focusTarget ? (
             focused ? (
               <span data-testid="copilot-focus" data-state="focused">
                 {t("copilot.focused", { defaultValue: "聚焦预设" })}: {focusedName}

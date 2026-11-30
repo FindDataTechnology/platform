@@ -3478,7 +3478,9 @@
     "open": "Copilot",
     "title": "Copilot",
     "closeLabel": "Close copilot",
-    "loading": "Loading copilot…"
+    "loading": "Loading copilot…",
+    "specialistAvailable": "This surface has a dedicated assistant",
+    "specialistSwitch": "Switch"
   },
   "action": {
     "pending": "Proposing...",

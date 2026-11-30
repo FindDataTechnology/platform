@@ -177,6 +177,9 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
     return { ...card.shell, size };
   }, [copilotCards, userSize]);
   const [open, setOpen] = useState(false);
+  // Mount the iframe once and keep it: reopening the dock must not reload a
+  // whole second SPA (measured 1.4s to composer on every open).
+  const [mounted, setMounted] = useState(false);
   // A one-line summary of what the board surface is showing, so the embed can
   // tell the model "what you see here" without a second fetch (B1). The board
   // page publishes it; nothing publishes → undefined, and the prefix omits the
@@ -420,18 +423,30 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
   const resolved = !boardLine || (boardLine !== "fleets" && !lineBoardsEnabled) || preset?.line === boardLine;
   const copilot = preset?.line === boardLine ? preset.copilot : null;
 
-  // What the open dock last injected. Kept while the dock navigates to a route
-  // without a board, so closing there still restores the main chat's agent.
-  useEffect(() => {
-    if (open && resolved && copilot?.agentId) injectedAgentRef.current = copilot.agentId;
-  }, [open, resolved, copilot]);
-
   // The dock's own iframe runs this same App: without this guard the embed
   // would grow a second dock inside the dock. Any framed document is a guest,
   // never a host.
   const embedded =
     new URLSearchParams(location.search).get("embed") === "copilot" ||
     (typeof window !== "undefined" && window.self !== window.top);
+
+  // The embed reports whether the OPT-IN specialist switch actually landed.
+  // Only a focused state may count as "we changed the runtime" — recording the
+  // request is what made closing restore an agent that was never switched.
+  useEffect(() => {
+    if (!copilotEnabled || embedded) return;
+    const onFocus = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin) return;
+      const frame = document.querySelector<HTMLIFrameElement>("[data-testid=copilot-frame]");
+      if (!frame || e.source !== frame.contentWindow) return;
+      const d = e.data;
+      if (d?.type !== "copilot_focus") return;
+      injectedAgentRef.current =
+        d.state === "focused" && typeof d.agentId === "string" && d.agentId ? d.agentId : null;
+    };
+    window.addEventListener("message", onFocus);
+    return () => window.removeEventListener("message", onFocus);
+  }, [copilotEnabled, embedded]);
 
   // Page-held triggers open the dock (scope-copilot-dock-to-line-surfaces).
   // Capture the main chat's agent here rather than in the trigger so the
@@ -440,6 +455,7 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
     if (!copilotEnabled || embedded) return;
     const onOpen = () => {
       agentBeforeOpenRef.current = useChatStore.getState().currentAgent;
+      setMounted(true);
       setOpen(true);
     };
     window.addEventListener(OPEN_EVENT, onOpen);
@@ -448,8 +464,13 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
 
   if (!copilotEnabled || embedded) return null;
 
+  // No automatic preset: the cell runtime is the user's main chat too, and
+  // switching it on open costs a restart and is refused while streaming. The
+  // specialist is offered as an explicit opt-in inside the embed.
   const src = `/chat?embed=copilot${boardLine ? `&board=${encodeURIComponent(boardLine)}` : ""}${
-    copilot ? `&preset=${encodeURIComponent(copilot.agentId)}` : ""
+    copilot
+      ? `&specialist=${encodeURIComponent(copilot.agentId)}&specialistName=${encodeURIComponent(copilot.agentName ?? copilot.agentId)}`
+      : ""
   }`;
 
   const closeDock = () => {
@@ -466,7 +487,7 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
     }
   };
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   // Geometry from the resolved shell (unify-copilot-workbench 3.3). The
   // browser's own resize handle stays — a hand-written drag buys nothing — but
@@ -484,6 +505,7 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
   return (
     <aside
       data-testid="copilot-dock"
+      aria-hidden={!open}
       data-maximized={maximized ? "on" : "off"}
       data-placement={shell.placement}
       // Sits beside the 240px rail so opening the dock never covers nav.
@@ -491,6 +513,7 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
         shell.placement === "left" && !navCollapsed ? "md:left-[240px]" : ""
       }`}
       style={{
+        display: open ? undefined : "none",
         resize: "both",
         width: `min(${widthPx}px, 92vw)`,
         height: `${heightVh}dvh`,

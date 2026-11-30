@@ -3638,7 +3638,9 @@
     "open": "Copilote",
     "title": "Copilote",
     "closeLabel": "Fermer le copilote",
-    "loading": "Chargement du copilote…"
+    "loading": "Chargement du copilote…",
+    "specialistAvailable": "Cette surface a un assistant dédié",
+    "specialistSwitch": "Basculer"
   },
   "action": {
     "pending": "Proposition...",
