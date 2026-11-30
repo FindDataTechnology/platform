@@ -684,6 +684,7 @@ export function registerBotRoutes(ctx) {
           platform: bot.type,
           chatKey,
           supportBot: support,
+          sourceBotId: bot.id,
           reason,
           note,
           summary,

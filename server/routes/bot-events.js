@@ -44,6 +44,7 @@ export function registerBotEventRoutes(ctx) {
   // production binding and gives the suite a seam that does not need to reach
   // into a frozen ESM namespace.
   const runTurn = (botId, args) => (ctx.botTurnRunner ?? bots.handleMessage)(botId, args);
+  const sendTo = (botId, chatKey, text) => (ctx.botSendTo ?? bots.sendTo)(botId, chatKey, text);
 
   app.post([EVENTS_PREFIX, `${EVENTS_PREFIX}/:bindingId`], express.json({ limit: "64kb" }), async (req, res) => {
     const expected = eventsToken();
@@ -109,6 +110,30 @@ export function registerBotEventRoutes(ctx) {
       console.warn(`[bot-events] bot "${bot.name}" got a media-only message (${media.map((m) => m.kind).join(",")}); no media consumer on this path yet`);
     }
     if (!text.trim() && !media.length) return res.status(200).json({ ok: true, note: "empty" });
+
+    // Human agent reply coming back from Chatwoot (unify-channel-conversations
+    // P1): relay it to the originating channel, never to the AI. Only threads
+    // this cell bridged are relayed; an unrelated Chatwoot conversation is
+    // ignored (the human console serves more than our channels).
+    if (String(envelope.platform) === "chatwoot" && envelope.direction === "outgoing") {
+      const key = String(envelope.chatKey ?? "");
+      const i = key.indexOf(":");
+      const account = i === -1 ? "" : key.slice(0, i);
+      const conversation = i === -1 ? "" : key.slice(i + 1);
+      let relayed = false;
+      try {
+        const row = db
+          .prepare("SELECT platform, chat_key, bot_id FROM thread_bridges WHERE chatwoot_account = ? AND conversation_id = ?")
+          .get(account, conversation);
+        if (row?.bot_id && row?.chat_key) {
+          await sendTo(row.bot_id, row.chat_key, text);
+          relayed = true;
+        }
+      } catch (e) {
+        console.warn(`[bot-events] human reply relay failed: ${e?.message || e}`);
+      }
+      return res.status(200).json({ ok: true, note: relayed ? "relayed" : "outgoing ignored" });
+    }
 
     // Human-in-the-loop guard: the AI must go silent exactly when a HUMAN owns
     // the conversation. The ONLY trustworthy signal for that is the assignee:
