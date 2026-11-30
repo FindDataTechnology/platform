@@ -6,7 +6,8 @@ import { IdentityMissing, useSurfaceIdentity } from "@/pagesets/surface-gate";
 import { agriApi } from "@/pagesets/ops-api-wire";
 import PageHeader from "@/components/PageHeader";
 
-type Row = Record<string, any>;
+// biome-ignore lint/suspicious/noExplicitAny: 行数据来自租户自建表单，字段由运行时定义
+ type Row = Record<string, any>;
 
 export default function AgriBatchesPage() {
   const identity = useSurfaceIdentity("agriculture.entry");

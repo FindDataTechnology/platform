@@ -95,6 +95,7 @@ export function SheetEditor({
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [error, setError] = useState<string | null>(null);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the sheet is built ONCE from the initial document; re-running on model/model/readOnly change would destroy the live editing session
   useEffect(() => {
     let cancelled = false;
     (async () => {
