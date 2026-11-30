@@ -56,6 +56,7 @@ A persona's resource declaration SHALL distinguish **explicitly empty** from **a
 
 - **WHEN** a pack persona carries no resource declaration at all
 - **THEN** its composition is unchanged from before this change, and the injection-surface record names the reason as an absent declaration rather than an empty one
+
 ### Requirement: Focused mode loads the baseline plus the pack's resource set
 
 In focused mode the runtime SHALL load only the deployment baseline together with the selected persona's resource set — the subset of the pack's resources that the persona's declaration names, defaulting to the whole pack's set when the persona declares none — with the preset's overlay applied after the derivation: additions drawn from the enabled universe, removals of any member of the derived set (spec: focus-overlay). The baseline SHALL be: every server in the operator's mcp.json layer, every server named in `PACK_BASELINE_MCP` that is installed and visible, and the deployment's bundled skills; operators own the baseline and pack manifests cannot extend it (an overlay removal narrows the user's own runtime; it does not edit the baseline definition). A pack's resources SHALL be its pack-owned skills (the rows the install recorded as owned by that pack) and its MCP references that are installed in the cell; a manifest entry skipped at install (name collision with foreign content) is NOT part of any persona's set — the install report, not the manifest, is the record of what the pack owns here. A persona's declaration SHALL name only skills and MCP references within the pack's own lists, and each dimension (skills, MCP) SHALL scope independently: an absent dimension keeps the whole-pack set for that dimension, while a present-but-empty dimension yields none. The user's personal availability settings intersect with the scope: focusing can only remove servers from what the user has enabled, an overlay addition SHALL NOT re-enable a server the user disabled, and a persona whose effective set is empty focuses to the baseline alone.
@@ -378,3 +379,27 @@ A tool call denied by a pack allowlist SHALL name the server, the tool, and this
 #### Scenario: 空声明与未声明可区分
 - **WHEN** 角色 `resources.skills` 是显式空数组
 - **THEN** `resolved` 为空且 `unresolved` 为空，推导结果标记该维度为「显式无能力」而非「未声明」
+
+### Requirement: Pack changes re-derive the focused surface without a process restart
+
+装包或升级改变了某个 agent 的资源声明（技能/服务器）后，系统 SHALL 在不重启进程的前提下
+重新派生该 preset 的聚焦面（技能根目录与工具范围），并让运行中的子进程拿到新面。
+派生 SHALL 复用与启动时相同的函数，不得出现「boot 一套、装包另一套」。派生失败 SHALL
+可观测（warn + 保留旧面），不得静默让包技能持续不可见。
+
+#### Scenario: Installing a pack exposes its skills immediately
+
+- **WHEN** 安装一个带技能的新包，且部署启用了 scoped skills
+- **THEN** 不重启进程，聚焦该包角色时技能清单包含包内技能
+- **AND** 运行中的会话无需用户手动重启
+
+#### Scenario: Upgrading a pack that adds resources takes effect
+
+- **WHEN** 升级的包版本给 agent 新增了 `resources.skills` / `resources.mcpServers`
+- **THEN** 聚焦面按新声明重建，技能与服务器范围随之更新
+
+#### Scenario: Rebuild failure is visible
+
+- **WHEN** 重建 scoped 面失败
+- **THEN** 日志给出失败原因并保留旧面
+- **AND** 诊断接口能看出该 preset 仍处于旧面

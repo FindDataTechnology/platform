@@ -1420,6 +1420,9 @@ function listWorkspaces() {
   ctx.startNewSession = startNewSession;
   ctx.handleNewCommand = handleNewCommand;
   ctx.switchWorkspaceTo = switchWorkspaceTo;
+  // Path validation is readiness-independent: a read-only dir is refused by
+  // name even while the runtime is still booting (workspace-boot e2e pins it).
+  ctx.validateWorkspace = validateWorkspace;
   ctx.listWorkspaces = listWorkspaces;
   ctx.getAgentPresets = getAgentPresets;
   ctx.switchPresetTo = switchPresetTo;
