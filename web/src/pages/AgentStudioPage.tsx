@@ -33,7 +33,6 @@ import { DocumentLibrary, DOC_STATUS_TONE } from "@/components/studio/DocumentLi
 import { LifecycleRibbon } from "@/components/studio/LifecycleRibbon";
 import { ValidationPanel } from "@/components/studio/ValidationPanel";
 import { AiDraftOverlay, type DraftField } from "@/components/studio/AiDraftOverlay";
-import { composeDraftPrompt } from "@/lib/studio-draft-thread";
 import { PostDrawer } from "@/components/studio/PostDrawer";
 import { AcceptanceEditor, type AcceptanceRow } from "@/components/studio/AcceptanceEditor";
 import { addPost, removePost, type DocAgent, type DocMember } from "@/lib/member-agents-projection";
@@ -159,14 +158,8 @@ export function AgentStudioPage({
 
   // ── AI drafting (overlay) ─────────────────────────────────────────────────
   const [aiOpen, setAiOpen] = useState(false);
-  const [ai, setAi] = useState<{
-    prompt: string;
-    busy: boolean;
-    draft: Record<string, unknown> | null;
-    error: string | null;
-    history: { prompt: string; draft: Record<string, unknown>; at: number }[];
-  }>({
-    prompt: "", busy: false, draft: null, error: null, history: [],
+  const [ai, setAi] = useState<{ prompt: string; busy: boolean; draft: Record<string, unknown> | null; error: string | null }>({
+    prompt: "", busy: false, draft: null, error: null,
   });
 
   // ── canvas support data (collections for dataSources, judge default) ─────
@@ -680,22 +673,11 @@ export function AgentStudioPage({
         headers: { "content-type": "application/json" },
         // 7.3: team documents ride the EXISTING blueprint drafting lane (same
         // bridge, same whitelist — the kind param was left open for this).
-        body: JSON.stringify({
-          kind: docKind === "agent" ? "agent-doc" : "blueprint",
-          // Multi-turn: the bridge is stateless, so the previous draft rides the
-          // prompt as marked machine state (never as user words).
-          prompt: composeDraftPrompt(ai.prompt, ai.history.length ? ai.history[ai.history.length - 1] : null),
-        }),
+        body: JSON.stringify({ kind: docKind === "agent" ? "agent-doc" : "blueprint", prompt: ai.prompt }),
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || `draft failed (${r.status})`);
-      setAi((s) => ({
-        ...s,
-        busy: false,
-        draft: d.draft,
-        history: d.draft ? [...s.history, { prompt: s.prompt, draft: d.draft, at: Date.now() }] : s.history,
-        prompt: "",
-      }));
+      setAi((s) => ({ ...s, busy: false, draft: d.draft }));
     } catch (err) {
       setAi((s) => ({ ...s, busy: false, error: (err as Error).message }));
     }
@@ -743,7 +725,7 @@ export function AgentStudioPage({
     }
     patchContent(next);
     setAiOpen(false);
-    setAi({ prompt: "", busy: false, draft: null, error: null, history: [] });
+    setAi({ prompt: "", busy: false, draft: null, error: null });
   };
 
   // ── ribbon projection ─────────────────────────────────────────────────────
@@ -1281,10 +1263,9 @@ export function AgentStudioPage({
           error={ai.error}
           draft={ai.draft}
           onRun={() => void runAiDraft()}
-          history={ai.history}
           onClose={() => {
             setAiOpen(false);
-            setAi({ prompt: "", busy: false, draft: null, error: null, history: [] });
+            setAi({ prompt: "", busy: false, draft: null, error: null });
           }}
           onAdopt={adoptAi}
         />

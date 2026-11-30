@@ -484,10 +484,7 @@
       "composeLocked": "Cette session a déjà commencé, son mode est fixé ; ouvrez un nouveau chat pour changer."
     },
     "loadingEarlier": "Chargement…",
-    "backToBottom": "Revenir en bas",
-    "trialContext": "Depuis",
-    "trialContextLine": "Contexte d'essai",
-    "trialClearContext": "Effacer"
+    "backToBottom": "Revenir en bas"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -1890,7 +1887,7 @@
     "loading": "Chargement des ressources…",
     "loadMore": "Charger plus",
     "error": "Impossible de charger la bibliothèque : {{message}}",
-    "empty": "Les résultats produits dans le chat — un graphique, un document, une réponse enregistrée — apparaissent ici automatiquement.",
+    "empty": "Aucun livrable pour l'instant",
     "emptyFiltered": "Aucune ressource ne correspond à ce filtre.",
     "chartUnrenderable": "Ce graphique n'a pas pu être affiché.",
     "kind": {
@@ -2550,7 +2547,6 @@
       "files": "{{count}} fichiers auxiliaires",
       "filesWithScripts": "{{count}} fichiers auxiliaires (scripts : {{scripts}})",
       "nextHintCluster": "Installé. Passez au chat avec tout le groupe — le rôle principal est déjà sélectionné.",
-      "trialContext": "Depuis le pack {{id}}",
       "openChatCluster": "Ouvrir le chat et charger le groupe",
       "bot": "Bot",
       "connector": {
@@ -3052,8 +3048,7 @@
           "skills": "Compétences",
           "fleet": "Structure d'équipe (fleet)"
         },
-        "skillsNote": "Les compétences du brouillon IA ne peuvent pas encore être adoptées — éditez-les dans le compartiment compétences du document.",
-        "history": "Brouillons précédents"
+        "skillsNote": "Les compétences du brouillon IA ne peuvent pas encore être adoptées — éditez-les dans le compartiment compétences du document."
       },
       "library": {
         "search": "Rechercher des documents",

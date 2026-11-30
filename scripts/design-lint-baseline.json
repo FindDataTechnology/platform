@@ -180,9 +180,6 @@
   "web/src/components/login/OfficialShowcaseStrip.tsx": {
     "tiny-control": 2
   },
-  "web/src/components/office/DeckReadonly.tsx": {
-    "hex-color": 1
-  },
   "web/src/components/packs/AgentSpecSheet.tsx": {
     "tiny-control": 9
   },

@@ -484,10 +484,7 @@
       "composeLocked": "会话已开始，运行模式固定；新建对话可换。"
     },
     "loadingEarlier": "载入中…",
-    "backToBottom": "回到底部",
-    "trialContext": "来自",
-    "trialContextLine": "试用来源",
-    "trialClearContext": "清除"
+    "backToBottom": "回到底部"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -2550,7 +2547,6 @@
       "files": "{{count}} 个辅助文件",
       "filesWithScripts": "{{count}} 个辅助文件（含脚本：{{scripts}}）",
       "nextHintCluster": "装好了。去对话整组开工——已为你自动切换到带头角色。",
-      "trialContext": "来自功能包 {{id}}",
       "openChatCluster": "去对话并载入整组",
       "bot": "机器人",
       "connector": {
@@ -3052,8 +3048,7 @@
           "skills": "技能",
           "fleet": "团队结构（fleet）"
         },
-        "skillsNote": "AI 起草的技能暂不支持直接采用——请在文档的技能桶里编辑。",
-        "history": "此前草稿"
+        "skillsNote": "AI 起草的技能暂不支持直接采用——请在文档的技能桶里编辑。"
       },
       "library": {
         "search": "搜索文档",

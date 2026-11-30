@@ -27,7 +27,7 @@ import { Switch } from "@/components/ui/switch";
 import { Upload } from "lucide-react";
 import { PublishChecklist } from "./PublishChecklist";
 import { buildChecklist, rowsFromRefusal } from "@/lib/publishChecklist";
-import { trialTarget, trialHandoffHref, buildTrialHandoff } from "@/lib/trialHandoff";
+import { trialTarget, trialHandoffHref } from "@/lib/trialHandoff";
 import { draftRelation } from "@/lib/draftRelation";
 
 const emptyEntries = { skills: [], mcpServers: [], agents: [] };
@@ -260,9 +260,8 @@ function PackDraftEditor({
    *  a draft surface on the facet shell must hand the trial off rather than
    *  pretend to execute. Delete it only together with that decision. */
   runOrigin?: string;
-  /** Opens the conversation after an in-domain install (the shipped next step).
-   *  Receives the trial-handoff path so the conversation knows the pack. */
-  onOpenChat?: (target?: string) => void;
+  /** Opens the conversation after an in-domain install (the shipped next step). */
+  onOpenChat?: () => void;
 }) {
   const { t } = useTranslation();
   const { marketCatalog, refreshMarketCatalog } = useExtensionsStore();
@@ -594,12 +593,7 @@ function PackDraftEditor({
       const sub = await api.subscribePack(target.packId);
       await api.installPack(sub.packId, sub.version);
       setTrialNote(t("packs.trial.started", { version: sub.version }));
-      const handoff = buildTrialHandoff(
-        { kind: "pack", id: target.packId },
-        t("packs.report.trialContext", { defaultValue: "功能包 {{id}}", id: target.packId }),
-      );
-      if (onOpenChat && handoff.ok) onOpenChat(handoff.path);
-      else onOpenChat?.();
+      onOpenChat?.();
     } catch (err) {
       setTrialNote((err as Error).message);
     } finally {

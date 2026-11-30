@@ -484,10 +484,7 @@
       "composeLocked": "Esta sesión ya comenzó y su modo está fijado; abre un chat nuevo para cambiar."
     },
     "loadingEarlier": "Cargando…",
-    "backToBottom": "Volver abajo",
-    "trialContext": "Desde",
-    "trialContextLine": "Contexto de prueba",
-    "trialClearContext": "Borrar"
+    "backToBottom": "Volver abajo"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -1890,7 +1887,7 @@
     "loading": "Cargando recursos…",
     "loadMore": "Cargar más",
     "error": "No se pudo cargar la biblioteca: {{message}}",
-    "empty": "Los resultados que produces en el chat — un gráfico, un documento, una respuesta guardada — aparecen aquí automáticamente.",
+    "empty": "Aún no hay entregables",
     "emptyFiltered": "Ningún recurso coincide con este filtro.",
     "chartUnrenderable": "No se pudo representar este gráfico.",
     "kind": {
@@ -2550,7 +2547,6 @@
       "files": "{{count}} archivos auxiliares",
       "filesWithScripts": "{{count}} archivos auxiliares (scripts: {{scripts}})",
       "nextHintCluster": "Instalado. Ve al chat con todo el grupo: el rol principal ya está seleccionado.",
-      "trialContext": "Del paquete {{id}}",
       "openChatCluster": "Abrir chat y cargar grupo",
       "bot": "Bot",
       "connector": {
@@ -3052,8 +3048,7 @@
           "skills": "Habilidades",
           "fleet": "Estructura de equipo (fleet)"
         },
-        "skillsNote": "Las habilidades del boceto con IA aún no se pueden adoptar: edítalas en el cubo de habilidades del documento.",
-        "history": "Borradores anteriores"
+        "skillsNote": "Las habilidades del boceto con IA aún no se pueden adoptar: edítalas en el cubo de habilidades del documento."
       },
       "library": {
         "search": "Buscar documentos",

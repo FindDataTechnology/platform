@@ -29,15 +29,13 @@ function Block({ title, className = "", children }: { title: string; className?:
   );
 }
 
-function DemoBand({ d, zh, trialHref }: { d: Domain; zh: boolean; trialHref?: string }) {
+function DemoBand({ d, zh }: { d: Domain; zh: boolean }) {
   const demo = d.demo!;
   const pick = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
   const screens = demo.screens ?? [];
   const shotScreen = screens[0];
   const shot = shotScreen?.src ? `${shotScreen.src}?v=${SHOT_VERSION}` : "";
-  // In-domain hosts (壹座) hand the reader a real trial conversation; hosts
-  // without a chat surface (facet shell) keep the anonymous demo link.
-  const sandboxHref = trialHref ?? `${DEMO}/chat?domain=${encodeURIComponent(d.id)}&prompt=${encodeURIComponent(demo.prompt ?? "")}`;
+  const sandboxHref = `${DEMO}/chat?domain=${encodeURIComponent(d.id)}&prompt=${encodeURIComponent(demo.prompt ?? "")}`;
   const [copied, setCopied] = useState(false);
   const expected = pick(demo.expected?.zh, demo.expected?.en);
   const sampleBody = demo.sample ? pretty(pick(demo.sample.body, demo.sample.body_en)) : "";
@@ -47,7 +45,7 @@ function DemoBand({ d, zh, trialHref }: { d: Domain; zh: boolean; trialHref?: st
       : `${demo.sample.source} · ${demo.sample.as_of}`
     : "";
   const channelLabel = (c: string) =>
-    c === "workspace" ? (zh ? "进入演示工作区" : "Open the demo workspace") : c === "sandbox" ? (trialHref ? (zh ? "进入试用对话" : "Try it in a conversation") : zh ? "免登录沙箱试" : "Try in the sandbox (no login)") : (zh ? "打开产品页" : "Open the product");
+    c === "workspace" ? (zh ? "进入演示工作区" : "Open the demo workspace") : c === "sandbox" ? (zh ? "免登录沙箱试" : "Try in the sandbox (no login)") : (zh ? "打开产品页" : "Open the product");
 
   return (
     <section className="border-t border-border pt-6" data-testid="domain-demo-walkthrough">
@@ -99,8 +97,8 @@ function DemoBand({ d, zh, trialHref }: { d: Domain; zh: boolean; trialHref?: st
               <a
                 key={c}
                 href={c === "sandbox" ? sandboxHref : demo.entry?.url}
-                target={c === "sandbox" && trialHref ? undefined : "_blank"}
-                rel={c === "sandbox" && trialHref ? undefined : "noopener noreferrer"}
+                target="_blank"
+                rel="noopener noreferrer"
                 className={
                   c === "sandbox"
                     ? "inline-flex rounded-lg border border-border px-4 py-2 text-[0.86rem] no-underline hover:border-primary/60"
@@ -167,14 +165,11 @@ export function DomainSolutionView({
   zh,
   onBack,
   related = [],
-  trialHref,
 }: {
   d: Domain;
   zh: boolean;
   onBack?: () => void;
   related?: Related[];
-  /** A real in-domain trial conversation for this domain (hosts with chat). */
-  trialHref?: string;
 }) {
   const pick = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
   const dossier = d.dossier ?? null;
@@ -297,7 +292,7 @@ export function DomainSolutionView({
       </div>
 
       <div id="domain-demo" className="scroll-mt-20">
-        {d.demo ? <DemoBand d={d} zh={zh} trialHref={trialHref} /> : (
+        {d.demo ? <DemoBand d={d} zh={zh} /> : (
           <section className="border-t border-border pt-6 text-[0.9rem] text-muted-foreground">
             {zh ? "这个领域暂不提供公开 demo——需要登录或属于内部能力；下面的介绍与入口仍然如实。" : "No public demo for this domain yet — it needs sign-in or is internal. The details here are still the honest entry."}
           </section>

@@ -484,10 +484,7 @@
       "composeLocked": "このセッションは既に開始済みのためモードは固定です。新しいチャットで切り替えられます。"
     },
     "loadingEarlier": "読み込み中…",
-    "backToBottom": "最下部へ",
-    "trialContext": "提供元",
-    "trialContextLine": "試用の出所",
-    "trialClearContext": "クリア"
+    "backToBottom": "最下部へ"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -1890,7 +1887,7 @@
     "loading": "リソースを読み込み中…",
     "loadMore": "さらに読み込む",
     "error": "ライブラリを読み込めませんでした：{{message}}",
-    "empty": "チャットで作った図やドキュメント、保存した回答はここに自動で保存されます。",
+    "empty": "成果はまだありません",
     "emptyFiltered": "この条件に一致するリソースはありません。",
     "chartUnrenderable": "このグラフを描画できませんでした。",
     "kind": {
@@ -2550,7 +2547,6 @@
       "files": "補助ファイル {{count}} 件",
       "filesWithScripts": "補助ファイル {{count}} 件（スクリプト：{{scripts}}）",
       "nextHintCluster": "インストール完了。グループ全体でチャットへ——リード役が自動選択済みです。",
-      "trialContext": "パック {{id}} から",
       "openChatCluster": "チャットを開いてグループを読み込む",
       "bot": "ボット",
       "connector": {
@@ -3052,8 +3048,7 @@
           "skills": "スキル",
           "fleet": "チーム構造（fleet）"
         },
-        "skillsNote": "AI 起草のスキルはまだ直接採用できません — 文書のスキル欄で編集してください。",
-        "history": "以前の草稿"
+        "skillsNote": "AI 起草のスキルはまだ直接採用できません — 文書のスキル欄で編集してください。"
       },
       "library": {
         "search": "ドキュメント検索",

@@ -583,9 +583,8 @@ export function App() {
                 // facet 匿名壳没有安装面：部署/计费探测不在这里发。
                 installSurface={false}
                 studioOrigin="https://platform.finddatatech.cloud"
-                // facet 壳没有对话面，但下一步不能消失（conversational-build-and-trial
-                // 3.3「无运行面时说明去向」）：交给壹座的真实对话，与 fork 深链同法。
-                onOpenChat={(target) => window.open(`https://platform.finddatatech.cloud${target ?? "/chat"}`, "_blank", "noopener")}
+                // facet 壳没有对话面：装的下一步在壹座（onOpenChat=null 抑制向导）。
+                onOpenChat={null}
                 // 返回来处（pack-detail-as-page 5.2）：从目录进来的回目录，页签与
                 // 搜索词都在记下的那条 hash 里。深链直开（没记到来处）回市场。
                 onBack={() => {
