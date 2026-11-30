@@ -66,6 +66,21 @@ export async function createBinding({ platform, tenantId = null, credentials, su
  * "unreachable", not as a platform failure. Spec: never disguise unreachable
  * as a quiet empty success.
  */
+/** Read one binding (callback URL included). Returns null when unreachable. */
+export async function getBinding(bindingId, { fetchImpl = null } = {}) {
+  if (!fdBotConfigured() || !bindingId) return null;
+  const doFetch = (url, init) => fetchWithTimeout(url, init, { fetchImpl, timeoutMs: 5_000 });
+  try {
+    const r = await doFetch(`${FD_BOT_URL()}/v1/bindings/${encodeURIComponent(bindingId)}`, {
+      headers: { authorization: `Bearer ${FD_BOT_SECRET()}` },
+    });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch {
+    return null;
+  }
+}
+
 export async function sendThrough({ bindingId, chatKey, text, fetchImpl = null }) {
   const doFetch = (url, init) => fetchWithTimeout(url, init, { fetchImpl, timeoutMs: 15_000 });
   const r = await doFetch(`${FD_BOT_URL()}/v1/send`, {

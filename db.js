@@ -4567,6 +4567,14 @@ export function setBotTransport(botId, transport, fdBotBindingId = null, fdCallb
   });
   return getBot(botId);
 }
+// Persist the callback URL fd-bot handed us for a binding. Existing bots were
+// bound before the column existed; the list route heals them lazily.
+export function setBotCallbackUrl(botId, url) {
+  if (!dbReady || !botId) return false;
+  stmt("UPDATE bots SET fd_bot_callback_url = ? WHERE id = ?").run(url || null, String(botId));
+  return true;
+}
+
 export function deleteBotReplyWindow(chatKey) {
   if (!dbReady || !chatKey) return false;
   return stmt(`DELETE FROM bot_reply_windows WHERE chat_key = ?`).run(String(chatKey)).changes > 0;

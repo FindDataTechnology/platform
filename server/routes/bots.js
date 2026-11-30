@@ -19,7 +19,7 @@ import { GENERIC_BOT_TYPES } from "../../lib/generic-bot-types.js";
 import { escalateToHuman } from "../../lib/escalate.js";
 import { handoffToChatwoot } from "../../lib/chatwoot-bridge.js";
 import { notifyHandoff } from "../../lib/handoff-notify.js";
-import { sendThrough, capabilityFromFdBot } from "../../server/fd-bot-client.js";
+import { sendThrough, capabilityFromFdBot, getBinding } from "../../server/fd-bot-client.js";
 import { validateConfigDims, effortUnionFrom } from "../fleet-model.js";
 import { summarizeDispositions } from "../fleet-turn-mandate.js";
 import { ensureFdBotBinding } from "../../lib/fd-bot-binding.js";
@@ -402,8 +402,19 @@ export function registerBotRoutes(ctx) {
 
   // ── Config CRUD (admin-gated; credentials masked in every response) ────────
 
-  app.get("/api/bots", (_req, res) => {
+  app.get("/api/bots", async (_req, res) => {
     if (!requireDb(res)) return;
+    // Heal bots bound before fd_bot_callback_url existed: ask fd-bot once for
+    // the address it actually serves. Failures leave the legacy fallback, which
+    // is honest ("we do not know this binding's URL").
+    await Promise.all(
+      db.listBots()
+        .filter((b) => b.transport === "fd-bot" && b.fdBotBindingId && !b.fdBotCallbackUrl)
+        .map(async (b) => {
+          const bound = await getBinding(b.fdBotBindingId);
+          if (bound?.callbackUrl) db.setBotCallbackUrl(b.id, bound.callbackUrl);
+        }),
+    );
     // `status` is the honest lifecycle (self-serve-channel-onboarding 4.2):
     // a configured channel is only "online" after a REAL inbound message, not
     // because saving credentials succeeded. "legacy" bots carry the in-cell
