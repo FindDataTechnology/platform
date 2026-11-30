@@ -59,6 +59,19 @@ export function registerOfficeDocRoutes(ctx) {
     }
   });
 
+  // 人改：整体替换模型（编辑器的拖动/改字直接落库，不走提案）。仍需过模型校验。
+  app.post("/api/office/docs/:id/replace", (req, res) => {
+    const doc = docs.read(req.params.id);
+    if (!doc) return res.status(404).json({ error: "文档不存在" });
+    try {
+      const model = req.body?.model;
+      const saved = docs.save({ id: doc.id, kind: doc.kind, title: doc.title, model });
+      res.json({ rev: saved.rev });
+    } catch (e) {
+      res.status(400).json({ error: (e && e.message) || "写入失败" });
+    }
+  });
+
   // AI 提案：不落库，只回预览 + 摘要
   app.post("/api/office/docs/:id/propose", (req, res) => {
     try {

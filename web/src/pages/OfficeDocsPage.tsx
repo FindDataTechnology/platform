@@ -9,7 +9,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DocOutline, type DocModel } from "@/components/office/DocOutline";
 import { SheetReadonly, type SheetModel } from "@/components/office/SheetReadonly";
-import { DeckReadonly, type DeckModel } from "@/components/office/DeckReadonly";
+import { type DeckModel } from "@/components/office/DeckReadonly";
+import { DeckEditor } from "@/components/office/DeckEditor";
 
 type Kind = "sheet" | "doc" | "deck";
 
@@ -129,6 +130,18 @@ export function OfficeDocsPage() {
     }
   };
 
+  /** 人在幻灯片里拖动/改字 → 直接落库（人改不需要 AI 提案那套审批）。 */
+  const saveDeck = useCallback(async (next: DeckModel) => {
+    if (!active) return;
+    try {
+      const r = await jcall<{ rev: number }>("POST", `/api/office/docs/${encodeURIComponent(active.id)}/replace`, { model: next });
+      setActive((cur) => (cur ? { ...cur, model: next, rev: r.rev } : cur));
+      setErr(null);
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  }, [active]);
+
   const exportDoc = async () => {
     if (!active) return;
     setBusy(true);
@@ -214,7 +227,6 @@ export function OfficeDocsPage() {
                   <div className="text-sm font-medium">AI 提议的改动</div>
                   <ul className="mt-1 list-disc pl-5 text-xs text-muted-foreground">
                     {proposal.summary.map((s, i) => (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: 提议摘要允许重复句子，索引是唯一稳定身份
                       <li key={`${i}-${s}`}>{s}</li>
                     ))}
                   </ul>
@@ -229,7 +241,12 @@ export function OfficeDocsPage() {
               <div className="rounded border border-border/60 p-3">
                 {active.kind === "sheet" && <SheetReadonly model={active.model as SheetModel} />}
                 {active.kind === "doc" && <DocOutline model={active.model as DocModel} />}
-                {active.kind === "deck" && <DeckReadonly model={active.model as DeckModel} />}
+                {active.kind === "deck" && (
+                  <DeckEditor
+                    model={active.model as DeckModel}
+                    onChange={(next) => void saveDeck(next)}
+                  />
+                )}
               </div>
             </div>
           )}
