@@ -40,7 +40,9 @@ test("interrupt finish → readable delta + agent_done (approval is separate)", 
   assert.deepEqual(f[1], { type: "agent_done", memberId: "seat1" });
   const approval = approvalFromEvent(ev);
   assert.deepEqual(approval, { kind: "approval", state: "pending", interruptId: "i1",
-    action: "accept_quote", reason: "下单需批准", payload: { q: 1 } });
+    action: "accept_quote", reason: "下单需批准", payload: { q: 1 },
+    // unify-room-decisions: 无 responseSchema 时退化为 approve（与既有行为等价）
+    decision: { schema: { kind: "approve", approve: ["批准", "拒绝"] }, shapeError: null } });
 });
 
 test("non-interrupt events yield no approval", () => {
@@ -142,7 +144,8 @@ test("runAguiTurn surfaces interrupt approval alongside text", async () => {
   ]) });
   const r = await runAguiTurn({ url: "http://x", member: { id: "m" }, opts: { text: "hi" }, fetchImpl });
   assert.equal(r.text, "准备");
-  assert.deepEqual(r.approval, { kind: "approval", state: "pending", interruptId: "i1", action: "accept_quote", reason: "r", payload: { q: 1 } });
+  assert.deepEqual(r.approval, { kind: "approval", state: "pending", interruptId: "i1", action: "accept_quote", reason: "r", payload: { q: 1 },
+    decision: { schema: { kind: "approve", approve: ["批准", "拒绝"] }, shapeError: null } });
 });
 
 test("consumeAguiStream leaves approval null on plain success", async () => {

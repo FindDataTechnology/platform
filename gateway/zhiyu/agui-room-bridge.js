@@ -1,4 +1,5 @@
 import { mergeContext, missingRequired } from "./agui-room-context.js";
+import { schemaFromInterrupt } from "../../lib/room-decision.js";
 // gateway/zhiyu/agui-room-bridge.js
 //
 // AG-UI run events → 知语房间 overlay 帧（openspec: wire-agui-into-zhiyu-room）。
@@ -42,14 +43,33 @@ export function translateAguiEvent(ev, { memberId, display = "Agent" } = {}) {
 }
 
 /** 从 interrupt 事件抽出「持久审批」载荷（overlay 不承载审批）。 */
+function schemaFromInterruptSafe(it) {
+  try {
+    schemaFromInterrupt(it);
+    return null;
+  } catch (e) {
+    return String(e && e.message);
+  }
+}
+
 export function approvalFromEvent(ev) {
   if (!ev || ev.type !== "RUN_FINISHED") return null;
   const outcome = ev.outcome || {};
   if (outcome.type !== "interrupt") return null;
   const it = (outcome.interrupts || [])[0];
   if (!it) return null;
+  // 决策形状（unify-room-decisions D2）：interrupt 自带 responseSchema 就用它，
+  // 没有则退化为 approve —— 与既有行为**逐字节等价**（多个 schema 字段，其余不变）。
+  let schema;
+  try {
+    schema = schemaFromInterrupt(it);
+  } catch {
+    // 提议方给的形状非法：不猜，按现状的 approve 处理，另在 shapeError 里交代
+    schema = { kind: "approve", approve: ["批准", "拒绝"] };
+  }
   return { kind: "approval", state: "pending", interruptId: it.id,
-           action: it.action, reason: it.reason, payload: it.payload || {} };
+           action: it.action, reason: it.reason, payload: it.payload || {},
+           decision: { schema, shapeError: schemaFromInterruptSafe(it) } };
 }
 
 /** 一串 AG-UI 事件 → 帧列表（纯，便于测）。 */
