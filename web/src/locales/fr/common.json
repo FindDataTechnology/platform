@@ -4846,6 +4846,7 @@
       "crashLoop": "Garde anti-crash",
       "pullFailures": "Échecs répétés de récupération",
       "mergeRejects": "Fusion refusée",
+      "workspaceClaim": "Revendication d'espace de travail bloquée",
       "other": "Anormale"
     },
     "summary": {

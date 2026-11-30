@@ -4846,6 +4846,7 @@
       "crashLoop": "Crash guard",
       "pullFailures": "Desired pulls failing",
       "mergeRejects": "Merge rejected",
+      "workspaceClaim": "Drafting lane claim stuck",
       "other": "Unhealthy"
     },
     "summary": {

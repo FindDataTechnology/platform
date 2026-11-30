@@ -113,6 +113,7 @@ const ALERT_KEYS: Record<string, string> = {
   crash_loop: "machines.alerts.crashLoop",
   pull_failures: "machines.alerts.pullFailures",
   merge_rejects: "machines.alerts.mergeRejects",
+  workspace_claim: "machines.alerts.workspaceClaim",
 };
 
 function clock(seconds: number): string {

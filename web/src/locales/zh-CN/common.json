@@ -4846,6 +4846,7 @@
       "crashLoop": "崩溃保护",
       "pullFailures": "期望拉取连续失败",
       "mergeRejects": "合并被拒",
+      "workspaceClaim": "共享工作区认领停滞/失效",
       "other": "异常"
     },
     "summary": {

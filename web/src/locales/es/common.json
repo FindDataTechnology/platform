@@ -4846,6 +4846,7 @@
       "crashLoop": "Protección contra fallos",
       "pullFailures": "Fallos al obtener lo deseado",
       "mergeRejects": "Fusión rechazada",
+      "workspaceClaim": "Reclamación de espacio de trabajo atascada",
       "other": "Anómala"
     },
     "summary": {
