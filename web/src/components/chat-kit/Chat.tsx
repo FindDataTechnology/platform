@@ -428,10 +428,13 @@ function WakeStrip({ since }: { since: number | null }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (since === null) return;
+    setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [since]);
-  if (since === null) return null;
+  // A warm runtime answers in ~1s; flashing "waking…" for 300ms would be noise.
+  // The spec's threshold: only a prompt that has NOT started executing shows it.
+  if (since === null || now - since < 300) return null;
   const secs = Math.max(0, Math.round((now - since) / 1000));
   return (
     <p data-testid="wake-strip" className="text-center text-xs text-muted-foreground">
