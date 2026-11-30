@@ -3119,6 +3119,7 @@
       "deployOk": "Equipo aprovisionado (nace en pausa)",
       "deployFailed": "Fallo al desplegar",
       "deployNeedsParams": "Esta plantilla de equipo necesita que se rellenen sus parámetros — se abrió el asistente en la página del paquete",
+      "draftNeedsDoc": "Crea o abre un documento primero y luego adopta este borrador",
       "sourceDoc": "Doc fuente",
       "softLock": "Este documento también está abierto en otra ventana — las guardas siguen protegidas por el aviso de conflicto 409",
       "softLockDismiss": "Entendido"

@@ -130,3 +130,9 @@ test("供给域没有运行域时如实说去向，不假成功", () => {
   assert.match(src, /runOrigin\) \{[\s\S]{0,220}window\.open\(/, "the hand-off is a navigation, not a fake success");
   assert.match(src, /deployNeedsParams/, "a params-invalid deploy navigates to the form that can satisfy it");
 });
+
+test("采用需要一份打开的文档；没有就如实说，不静默吞掉", () => {
+  const src = read("web/src/pages/AgentStudioPage.tsx");
+  assert.match(src, /draftNeedsDoc/, "the no-document adopt names the next step");
+  assert.match(src, /if \(!content \|\| !doc\) \{[\s\S]{0,200}showToast/, "and it does so before any write");
+});

@@ -707,7 +707,12 @@ export function AgentStudioPage({
   };
 
   const adoptAi = (picked: Set<DraftField["key"]>, draft: Record<string, unknown>) => {
-    if (!content || !doc) return;
+    // Nothing to adopt INTO: a draft can be produced with no document open.
+    // Say what to do instead of a silent no-op (the click looked broken live).
+    if (!content || !doc) {
+      showToast({ severity: "info", title: t("studio.workspace.draftNeedsDoc") });
+      return;
+    }
     // 8.4 telemetry — the two `emit` points (preset vs prose), dropped by the
     // 7ed99c804 page rewrite. Time-to-first-emit counts the moment the user
     // adopts AI output; the split tells a persona adoption from a prose one.
