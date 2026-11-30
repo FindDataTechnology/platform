@@ -136,3 +136,11 @@ test("采用需要一份打开的文档；没有就如实说，不静默吞掉",
   assert.match(src, /draftNeedsDoc/, "the no-document adopt names the next step");
   assert.match(src, /if \(!content \|\| !doc\) \{[\s\S]{0,200}showToast/, "and it does so before any write");
 });
+
+test("采用口显示草稿来源（provenance），不是靠暗示", () => {
+  const panel = read("web/src/components/studio/AdoptPanel.tsx");
+  assert.match(panel, /data-testid=\{`\$\{idPrefix\}-provenance`\}/);
+  for (const f of ["web/src/components/studio/BuildConversation.tsx", "web/src/components/studio/AiDraftOverlay.tsx"]) {
+    assert.match(read(f), /provenance=\{t\("studio\.build\.provenance"/, `${f} passes provenance`);
+  }
+});
