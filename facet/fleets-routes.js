@@ -136,6 +136,7 @@ function buildFleetConsoleView({ db, fleet, surface }) {
       origin: fleet.origin,
       published: Boolean(fleet.consoleSlug),
       slug: fleet.consoleSlug ?? null,
+      ...(fleet.workspace ? { workspace: fleet.workspace } : {}),
     },
     surface,
     // Explicit "no executor attached" — the renderer MUST NOT read this as a
@@ -327,7 +328,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     return { memberRows, edgeRows };
   }
 
-  function landFleet({ ownerEmail, name, members, edges, state = "paused", sourcePackId = null, sourcePackVersion = null, orchestration = null }) {
+  function landFleet({ ownerEmail, name, members, edges, state = "paused", sourcePackId = null, sourcePackVersion = null, orchestration = null, workspace = null }) {
     const fleet = db.createFleet({
       id: newId("flt"),
       name,
@@ -336,6 +337,8 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       origin: "facet",
       sourcePackId,
       sourcePackVersion,
+      // Shared workspace (openspec: shared-agent-workspace 4.1).
+      workspace: workspace && typeof workspace === "object" && typeof workspace.root === "string" && workspace.root ? workspace : null,
     });
     // Edges may arrive as `edges[]` (owner-typed POST /) or as
     // `orchestration.edges` (pack template) — normalise to the latter shape.
@@ -412,6 +415,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       name,
       members: req.body?.members,
       edges: req.body?.edges,
+      workspace: req.body?.workspace,
     });
     res.status(201).json(fleetDetail({ db, fleet, registry }));
   });
@@ -509,6 +513,11 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     const updates = {};
     if (typeof req.body?.name === "string" && req.body.name.trim()) updates.name = req.body.name.trim();
     if (typeof req.body?.state === "string") updates.state = req.body.state;
+    // Shared workspace (4.1): set/replace with {root,members}, or clear with null.
+    if (Object.hasOwn(req.body ?? {}, "workspace")) {
+      const w = req.body.workspace;
+      updates.workspace = w && typeof w === "object" && typeof w.root === "string" && w.root ? w : null;
+    }
     // Publishing is part of the same row edit: an explicit act that derives the
     // share slug (mirrors the platform's publish gate without a second route).
     if (req.body?.published === true && !fleet.consoleSlug) {

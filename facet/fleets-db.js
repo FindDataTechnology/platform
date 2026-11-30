@@ -180,6 +180,12 @@ export function createFleetDatabase({ file } = {}) {
   if (!db.prepare("PRAGMA table_info(fleets)").all().some((c) => c.name === "source_pack_version")) {
     db.exec("ALTER TABLE fleets ADD COLUMN source_pack_version INTEGER");
   }
+  // Shared workspace (openspec: shared-agent-workspace 4.1): a fleet MAY declare
+  // one workspace { root, members } its posts share. JSON text; absent => no
+  // shared workspace (byte-identical to legacy fleets).
+  if (!db.prepare("PRAGMA table_info(fleets)").all().some((c) => c.name === "workspace")) {
+    db.exec("ALTER TABLE fleets ADD COLUMN workspace TEXT");
+  }
 
   db.exec(`CREATE TABLE IF NOT EXISTS fleet_members (
     id TEXT PRIMARY KEY,
@@ -248,6 +254,7 @@ export function createFleetDatabase({ file } = {}) {
       consolePublishedAt: row.console_published_at,
       sourcePackId: row.source_pack_id ?? null,
       sourcePackVersion: row.source_pack_version ?? null,
+      workspace: json(row.workspace, null),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -288,8 +295,8 @@ export function createFleetDatabase({ file } = {}) {
     const now = Date.now();
     const origin = FLEET_ORIGINS.includes(fleet.origin) ? fleet.origin : "facet";
     db.prepare(`
-      INSERT INTO fleets (id, name, owner_email, state, origin, console_slug, source_pack_id, source_pack_version, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO fleets (id, name, owner_email, state, origin, console_slug, source_pack_id, source_pack_version, workspace, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       fleet.id,
       String(fleet.name),
@@ -299,6 +306,7 @@ export function createFleetDatabase({ file } = {}) {
       fleet.consoleSlug ?? null,
       fleet.sourcePackId ?? null,
       Number.isFinite(fleet.sourcePackVersion) ? fleet.sourcePackVersion : null,
+      fleet.workspace ? JSON.stringify(fleet.workspace) : null,
       now,
       now,
     );
@@ -353,6 +361,7 @@ export function createFleetDatabase({ file } = {}) {
       state: "state",
       consoleSlug: "console_slug",
       consolePublishedAt: "console_published_at",
+      workspace: "workspace",
     };
     const setParts = [];
     const values = [];
@@ -360,7 +369,7 @@ export function createFleetDatabase({ file } = {}) {
       if (!Object.hasOwn(updates, key)) continue;
       if (key === "state" && !FLEET_STATES.includes(updates.state)) continue;
       setParts.push(`${col} = ?`);
-      values.push(updates[key] ?? null);
+      values.push(key === "workspace" ? (updates.workspace ? JSON.stringify(updates.workspace) : null) : updates[key] ?? null);
     }
     if (!setParts.length) return getFleet(id);
     setParts.push("updated_at = ?");
