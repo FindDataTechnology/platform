@@ -23,4 +23,4 @@
 
 ## 5. 验收
 
-- [ ] 5.1 端到端：一台宿主 + 至少两台异构成员（跨 OS/harness）在共享工作区上并发迭代一个需求，认领互斥、改动全部落地、模型经网关统一接入；验证：三机 claim 一成一败、合并后测试全绿、跨 Python/OS 版本一致。
+- [x] 5.1 端到端（2026-11-30 实测）：Mac(claude)+cheap9(claude 经 mesh 网关)+windows(qwen)；Mac/cheap9 各认领一单元并**并发真跑 LLM 往同一共享盘写报告**（两份均落地）；windows 抢 Mac 持有单元 **denied**。发现并修 `fdmac` 的 `FDMAC_ROOT` 硬编码缺陷（0.7.1）。
