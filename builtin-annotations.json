@@ -702,7 +702,7 @@
     },
     "provenance": {
      "source": "platform-builtin",
-     "updatedAt": "2026-11-24"
+     "updatedAt": "2026-12-01"
     },
     "tools": {
      "fetch_document_file": {
@@ -750,6 +750,54 @@
        "zh": {
         "name": "在资料库里全文检索",
         "summary": "按关键词找内容片段时用；返回带排序的命中片段。"
+       }
+      }
+     },
+     "read_page": {
+      "human": {
+       "en": {
+        "name": "Read a knowledge page",
+        "summary": "One OKF concept: frontmatter, trust tier, lifecycle, backlinks and body."
+       },
+       "zh": {
+        "name": "读一个知识页",
+        "summary": "需要知识页的元数据（信任档/生命周期）与正文、反向链接时用。"
+       }
+      }
+     },
+     "write_page": {
+      "human": {
+       "en": {
+        "name": "Write (or draft) a knowledge page",
+        "summary": "Create or update an OKF concept; new pages land as draft with generated.by."
+       },
+       "zh": {
+        "name": "写知识页（默认草稿）",
+        "summary": "新增或改写知识页时用；新页默认 draft，并记录生成者。"
+       }
+      }
+     },
+     "verify_page": {
+      "human": {
+       "en": {
+        "name": "Human-verify a knowledge page",
+        "summary": "Append a human verification event; agent identities are refused."
+       },
+       "zh": {
+        "name": "人工审核知识页",
+        "summary": "只有人能调用；给页面追加 human:<id> 审核事件。"
+       }
+      }
+     },
+     "link_pages": {
+      "human": {
+       "en": {
+        "name": "Link two knowledge pages",
+        "summary": "Add or remove a concept link; backlinks follow the change."
+       },
+       "zh": {
+        "name": "在知识页之间加/去链接",
+        "summary": "建立或移除概念链接时用；反向链接随之更新。"
        }
       }
      }
