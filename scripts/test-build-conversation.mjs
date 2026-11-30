@@ -108,3 +108,11 @@ test("domain pages lead with the trial conversation, channel links demote", () =
   assert.match(src, /trialHref && demo\.prompt/, "the trial CTA only exists for a host with a chat surface and a prompt");
   assert.match(src, /c === "sandbox" \|\| \(trialHref && demo\.prompt\)/, "channel links become secondary when the trial is primary");
 });
+
+test("facet domain pages hand the same trial contract to 壹座", () => {
+  const facet = read("facet/web/src/DomainDetailView.tsx");
+  assert.match(facet, /buildTrialHandoff/);
+  assert.match(facet, /platform\.finddatatech\.cloud/);
+  const view = read("web/src/components/domain/DomainSolutionView.tsx");
+  assert.match(view, /\^https\?:/, "an absolute handoff opens in its own tab rather than navigating the host away");
+});

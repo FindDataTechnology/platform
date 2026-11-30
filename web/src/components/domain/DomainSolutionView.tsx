@@ -101,6 +101,8 @@ function DemoBand({ d, zh, trialHref }: { d: Domain; zh: boolean; trialHref?: st
               <a
                 href={trialHref}
                 data-testid="domain-trial-cta"
+                target={/^https?:/i.test(trialHref) ? "_blank" : undefined}
+                rel={/^https?:/i.test(trialHref) ? "noopener noreferrer" : undefined}
                 className="inline-flex rounded-lg bg-primary px-4 py-2 text-[0.88rem] font-semibold text-primary-foreground no-underline hover:brightness-105"
               >
                 {zh ? "进入试用对话" : "Try it in a conversation"}
@@ -110,8 +112,8 @@ function DemoBand({ d, zh, trialHref }: { d: Domain; zh: boolean; trialHref?: st
               <a
                 key={c}
                 href={c === "sandbox" ? sandboxHref : demo.entry?.url}
-                target={c === "sandbox" && trialHref ? undefined : "_blank"}
-                rel={c === "sandbox" && trialHref ? undefined : "noopener noreferrer"}
+                target={c === "sandbox" && trialHref && !/^https?:/i.test(trialHref) ? undefined : "_blank"}
+                rel={c === "sandbox" && trialHref && !/^https?:/i.test(trialHref) ? undefined : "noopener noreferrer"}
                 className={
                   c === "sandbox" || (trialHref && demo.prompt)
                     ? "inline-flex rounded-lg border border-border px-4 py-2 text-[0.86rem] no-underline hover:border-primary/60"

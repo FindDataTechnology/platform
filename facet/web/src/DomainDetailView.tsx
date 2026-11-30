@@ -4,6 +4,12 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DomainSolutionView } from "@/components/domain/DomainSolutionView";
 import { domainById, type DomainPayload } from "@/lib/domainsRender";
+import { buildTrialHandoff } from "@/lib/trialHandoff";
+
+// The run domain (壹座) is where a facet reader actually gets a conversation
+// (conversational-build-and-trial 4.3): a facet page hands off with the same
+// trial contract instead of inventing a local chat it cannot run.
+const RUN_ORIGIN = "https://platform.finddatatech.cloud";
 
 export function DomainDetailView({ id }: { id: string }) {
   const { i18n } = useTranslation();
@@ -28,5 +34,18 @@ export function DomainDetailView({ id }: { id: string }) {
   if (!data) return <p className="p-6 text-sm text-muted-foreground">{zh ? "加载中…" : "Loading…"}</p>;
   if (!d) return <p className="p-6 text-sm text-muted-foreground">{zh ? "找不到这个领域。" : "Domain not found."}</p>;
 
-  return <DomainSolutionView d={d} zh={zh} onBack={() => { window.location.hash = "#/domains"; }} related={related} />;
+  const handoff = buildTrialHandoff(
+    { kind: "domain", id: d.id },
+    zh ? `领域：${pick(d.label, d.label_en)}` : `Domain: ${pick(d.label, d.label_en)}`,
+    d.demo?.prompt ?? null,
+  );
+  return (
+    <DomainSolutionView
+      d={d}
+      zh={zh}
+      onBack={() => { window.location.hash = "#/domains"; }}
+      related={related}
+      trialHref={handoff.ok ? `${RUN_ORIGIN}${handoff.path}` : undefined}
+    />
+  );
 }
