@@ -404,6 +404,55 @@ await test("hosted disks: feed owner is the fallback deployer when the member ha
   assert.deepEqual(hostedWorkspaceDisks(entries, "feed-owner@t"), [{ root: "/srv/ws-c", deployer: "feed-owner@t" }]);
 });
 
+// ── Hosted disk: REAL runner measures a REAL disk and emits workspace:<id> ────
+// The observer→resources→bill half is proven in fd-wanxing with a real observer;
+// here we prove the RUNNER side for real: a real ChildManager spawns a member on
+// a shared workspace pointing at a REAL directory with REAL bytes, and
+// sampleStorageNow() runs the real `du -sk` and emits a storage_sample carrying
+// the real size + deployer. (No simulated payload — the bytes come from disk.)
+await test("hosted disk (real): runner du-measures a real shared dir and emits workspace:<id> with deployer", async () => {
+  const { mkdtempSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const sharedRoot = mkdtempSync(path.join(tmpdir(), "realdisk-"));
+  // Write ~2MB of real bytes into the shared disk.
+  writeFileSync(path.join(sharedRoot, "blob.bin"), Buffer.alloc(2 * 1024 * 1024, 7));
+  const homeRoot = tmpDir("home-real");
+  const events = [];
+  const manager = new ChildManager({
+    config: { homeRoot, cwd: "/srv/app", maxChildren: 4, turnTimeoutMs: 180_000 },
+    registryClient: { feedOwner: "" },
+    clientFactory: () => () => ({
+      start() {}, ready: true, activeTurns: 0, agentActiveTurns: () => 0,
+      initialize: async () => ({ serverInfo: { name: "stub", version: "0" } }),
+      subscribe: () => ({ next: () => new Promise(() => {}) }), stop() {}, drainAndStop: () => Promise.resolve(),
+    }),
+    log: { log: () => {}, warn: () => {}, error: () => {} },
+    events: (ev) => events.push(ev),
+  });
+  const entry = {
+    path: "/packs/p/analyst", name: "分析师",
+    metadata: {
+      ...descriptorOf({ enabled: true, shared: { root: sharedRoot, tenant: "t1", unit: "u" } }),
+      deployer_email: "Owner@Team.io",
+    },
+  };
+  await manager.acquire(entry);
+  // The reconcile/poll path is what populates `entries` in the real runner;
+  // acquire alone does not. Set it as the runner's poll would, then run the
+  // storage pass.
+  manager.entries.set(entry.metadata.agentPath ?? "/packs/p/analyst", entry);
+  events.length = 0; // drop spawn-time events; we only care about the storage pass
+  manager.sampleStorageNow();
+
+  const ws = events.find((e) => e.kind === "storage_sample" && String(e.agent).startsWith("workspace:"));
+  assert.ok(ws, "runner emitted a storage_sample for the workspace disk");
+  assert.equal(ws.agent, `workspace:${path.basename(sharedRoot)}`);
+  assert.equal(ws.payload.deployer, "owner@team.io", "deployer carried (lowercased)");
+  // The size is the REAL du of a ~2MB file (allow KB rounding slack).
+  assert.ok(ws.payload.bytes >= 2 * 1024 * 1024, `bytes reflect the real disk (${ws.payload.bytes} >= 2MB)`);
+  await manager.stopAll().catch(() => {});
+});
+
 // ── Cleanup + summary ────────────────────────────────────────────────────────
 
 for (const dir of tmpRoots) rmSync(dir, { recursive: true, force: true });

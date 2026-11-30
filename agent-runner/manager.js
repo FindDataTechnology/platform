@@ -1649,6 +1649,13 @@ export class ChildManager {
   // Storage metering (add-residency-resource-billing): one sample per agent per
   // day, measured from its materialized home. A pod's directory is shared by
   // its members and split equally. Measurement failure skips the day — never 0.
+  // Public trigger for the daily storage sample pass (openspec:
+  // meter-hosted-workspace-disk). The timer calls this on its cadence; tests and
+  // ops can invoke it directly. Emits nothing without an events sink/homeRoot.
+  sampleStorageNow() {
+    this.#emitStorageSample();
+  }
+
   #emitStorageSample() {
     if (!this.events || !this.config.homeRoot) return;
     const byChild = new Map();
