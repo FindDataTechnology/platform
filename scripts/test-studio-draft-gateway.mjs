@@ -103,3 +103,32 @@ test("honesty: no lane configured → 503, never a fabricated draft", async () =
   assert.match(r.body?.error ?? "", /no LLM lane/);
   assert.equal(r.body?.draft, undefined, "no draft is ever fabricated");
 });
+
+// Regression (found live 2026-12-01): the facet host has no auth middleware to
+// fill `req.user`; it hands the route its own resolver — the one /api/whoami
+// uses. Reading only `req.user` made every signed-in facet draft a 401.
+test("host resolver: a facet-style ctx authenticates without req.user", async () => {
+  const { createStudioDraftRoutes } = await import("../server/routes/studio-draft.js");
+  const app = express();
+  app.use(express.json());
+  createStudioDraftRoutes(app, {
+    authEnabled: true,
+    resolveUser: (req) => (req.headers["x-facet-user"] ? USER : null),
+  });
+  const srv = app.listen(0, "127.0.0.1");
+  await new Promise((r) => srv.once("listening", r));
+  const url = `http://127.0.0.1:${srv.address().port}/api/studio/draft`;
+  try {
+    const anon = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "agent-doc", prompt: "x" }) });
+    assert.equal(anon.status, 401, "no identity is still refused");
+    const signed = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-facet-user": USER.email },
+      body: JSON.stringify({ kind: "agent-doc", prompt: "x" }),
+    });
+    assert.notEqual(signed.status, 401, "the host resolver authenticates the caller");
+    assert.equal(signed.status, 503, "…and lands on the honest no-lane answer");
+  } finally {
+    await new Promise((r) => srv.close(r));
+  }
+});
