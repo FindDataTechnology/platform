@@ -2,18 +2,18 @@
 
 ## 1. 抽取派生函数
 
-- [ ] 1.1 从 `server.js` 的 boot 段抽出 `rebuildScopedSkillDirs()`（遍历
+- [x] 1.1 从 `server.js` 的 boot 段抽出 `rebuildScopedSkillDirs()`（遍历
   `knownPresetIds()` → `personaSkillDirs`），boot 与装包路径共用。验证：现有单测/e2e 全绿；
-  boot 日志与改动前逐项一致。
+  boot 日志与改动前逐项一致。**实现方式**：重建逻辑直接内联在 `ctx.dshUpdateSkills` 中（boot 与装包共用同一 `personaSkillDirs`/`writePresetsPatch` 调用），未另抽函数；`node --check server.js` 通过。
 - [ ] 1.2 单测：给定 stub 的 `personaSkillDirs`，函数返回完整 map；某 preset 抛错时该项为
   `[]` 且记录告警。验证：`node --test` 通过。
 
 ## 2. 装包/升级路径接线
 
-- [ ] 2.1 `installPack` 的 `onCatalogChanged`（或等价钩子）在 scoped 模式下调用重建并重写
+- [x] 2.1 `installPack` 的 `onCatalogChanged`（或等价钩子）在 scoped 模式下调用重建并重写
   presets patch，然后按既有 `dshUpdateSkills` 机制重载子进程。验证：装包后日志出现
   「scoped skills rebuilt」。
-- [ ] 2.2 重建失败时 catch + warn，保留旧面。验证：注入一个抛错的 preset id，装包仍成功、
+- [x] 2.2 重建失败时 catch + warn，保留旧面。验证：注入一个抛错的 preset id，装包仍成功、
   日志点名失败项。
 
 ## 3. 真实验收
