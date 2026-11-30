@@ -394,6 +394,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
         kpiSlots: m.kpiSlots ?? [],
         harness: m.harness ?? null,
         sourceRemoved: !!m.sourceRemoved,
+        origin: m.origin === "owner" ? "owner" : "source",
         sortKey: m.sortKey,
       };
     });

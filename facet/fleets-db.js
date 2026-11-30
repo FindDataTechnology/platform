@@ -411,8 +411,8 @@ export function createFleetDatabase({ file } = {}) {
       db.prepare("DELETE FROM fleet_members WHERE fleet_id = ?").run(fleetId);
       for (const m of members) {
         db.prepare(`
-          INSERT INTO fleet_members (id, fleet_id, title, parent_id, cadence, kpi_slots, harness, ref, source_removed, sort_key, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO fleet_members (id, fleet_id, title, parent_id, cadence, kpi_slots, harness, ref, source_removed, origin, sort_key, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
           m.id,
           fleetId,
@@ -423,6 +423,7 @@ export function createFleetDatabase({ file } = {}) {
           m.harness ?? null,
           m.ref ?? null,
           m.sourceRemoved ? 1 : 0,
+          m.origin === "owner" ? "owner" : "source",
           Number.isFinite(m.sortKey) ? m.sortKey : now,
           now,
           now,

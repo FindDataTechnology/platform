@@ -551,3 +551,43 @@ describe("staffing routes: add/delete post, add/delete edge", () => {
     assert.equal(r.status, 400);
   });
 });
+
+// ── regression: merge preserves origin=owner through the route write path ──
+describe("merge keeps origin=owner (route write path)", () => {
+  let server, base, rdb;
+  const v1 = { name: "om", fleet: { name: "origin团队", members: [
+    { ref: "a", title: "甲", target: { kind: "existing-persona", id: "p-a" } },
+    { ref: "b", title: "乙", target: { kind: "existing-persona", id: "p-b" } },
+  ], orchestration: { edges: [] } } };
+  const v2 = { name: "om", fleet: { name: "origin团队", members: [
+    { ref: "a", title: "甲", target: { kind: "existing-persona", id: "p-a" } },
+  ], orchestration: { edges: [] } } }; // drops b
+  const st = { latest: 1, m: { 1: v1, 2: v2 } };
+  const reg = { packRowPublic: (id) => ({ id }), versions: () => [{ version: st.latest }], getVersion: (id, v) => ({ manifest: st.m[v] }) };
+  before(async () => {
+    const rt = fs.mkdtempSync(path.join(os.tmpdir(), "om-"));
+    rdb = createFleetDatabase({ file: path.join(rt, "fleets.db") });
+    const app = express(); app.use(express.json());
+    registerFleetRoutes(app, { resolveUser: () => ({ email: "om@x", groups: [] }), dataRoot: rt, fleetDb: rdb, registry: reg });
+    await new Promise((r) => { server = app.listen(0, r); });
+    base = `http://127.0.0.1:${server.address().port}`;
+    await fetch(`${base}/api/fleets/from-pack`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ packId: "p_om" }) });
+  });
+  after(() => { server?.close(); rdb.close(); });
+  const fid = () => rdb.getFleetBySourcePack({ ownerEmail: "om@x", packId: "p_om" }).id;
+
+  it("owner post keeps origin=owner and is not removed after a source version drops a ref", async () => {
+    // add an owner post
+    const add = await fetch(`${base}/api/fleets/${fid()}/members`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "本地" }) });
+    const ownId = (await add.json()).member.id;
+    assert.equal(rdb.getMember(ownId).origin, "owner");
+    // bump source to v2 (drops b)
+    st.latest = 2;
+    const r = await fetch(`${base}/api/fleets/from-pack`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ packId: "p_om", rebuild: true }) });
+    assert.equal(r.status, 200);
+    const own = rdb.getMember(ownId);
+    assert.ok(own, "owner post survived merge");
+    assert.equal(own.origin, "owner", "origin preserved through replaceStructure");
+    assert.equal(own.sourceRemoved, false);
+  });
+});
