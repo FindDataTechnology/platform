@@ -1423,6 +1423,48 @@ function listWorkspaces() {
   ctx.listWorkspaces = listWorkspaces;
   ctx.getAgentPresets = getAgentPresets;
   ctx.switchPresetTo = switchPresetTo;
+
+  // Park the CURRENT persona on a chat turn's session (fix-chat-persona-park).
+  //
+  // The chat lane never parked, so a web turn ran whatever composition the
+  // child was spawned with. The persona's prompt still showed (the picker
+  // reads the preset roster), which is why the symptom read as "the skills are
+  // missing" rather than "the persona never applied". Cron / worker / gateway
+  // have parked since add-cell-session-persona; this is the chat lane joining
+  // them.
+  //
+  // Skipped for `standard` and shipped presets (they compose the full surface —
+  // parking them narrows nothing and would cost a round-trip per session), and
+  // for remote-agent forks (they never reach the local child). Any failure is
+  // returned, never thrown: a persona surface that could not be parked must not
+  // cost the user their turn.
+  ctx.parkChatPersona = async (sessionId) => {
+    const preset = ctx.currentPreset;
+    if (!sessionId || !preset || preset === "standard") return { legacy: "full-surface preset" };
+    const bridge = ctx.dshBridge;
+    if (!bridge?.hasLiveMethod?.("preset/set")) return { legacy: "preset/set unsupported by this child" };
+    if (typeof bridge.preparedPreset === "function" && bridge.preparedPreset(sessionId) === preset) {
+      return { legacy: null, already: true };
+    }
+    try {
+      const dshProfile = await import("../dsh-profile.js");
+      const isPersona = (await dshProfile.isPackPersonaPreset(preset))
+        || (await dshProfile.isCustomPreset(preset));
+      if (!isPersona) return { legacy: "not a persona preset" };
+      await bridge.setPreset({ sessionId, presetId: preset });
+      // The scoped skills row is per preset and process-wide (one cell, one
+      // child), so the park must carry it too — same pairing parkPersonaForTurn
+      // does for the scheduled lanes.
+      try {
+        await dshProfile.writeSkillsPatch({ agentPreset: preset });
+      } catch (e) {
+        console.warn(`[chat] focused skills patch for ${preset} failed (turn continues): ${e?.message || e}`);
+      }
+      return { legacy: null };
+    } catch (err) {
+      return { legacy: `park failed: ${err?.message || err}` };
+    }
+  };
   ctx.getPermissionPresets = getPermissionPresets;
   ctx.switchPermissionTo = switchPermissionTo;
   ctx.getPluginBundles = getPluginBundles;
