@@ -138,6 +138,8 @@ interface State {
   settlePendingEcho: (text: string) => void;
   /** The oldest dispatched prompt failed (error event). */
   failOldestPending: () => void;
+  /** The runtime was not up yet: put the oldest dispatched prompt back in the queue. */
+  requeueOldestPending: () => void;
   /** Queued entries older than ttlMs are marked failed (never silently dropped). */
   expireQueuedPrompts: (now: number, ttlMs: number) => void;
   sessions: SessionMeta[];
@@ -660,6 +662,17 @@ export const useChatStore = create<State>((set) => ({
     });
   },
 
+  requeueOldestPending: () => {
+    set((state) => {
+      const idx = state.pendingPrompts.findIndex((p) => p.state === "sent");
+      if (idx < 0) return {};
+      const next = state.pendingPrompts.slice();
+      // `at` moves to now: the retry window restarts, the TTL still bounds it.
+      next[idx] = { ...next[idx], state: "queued", at: Date.now() };
+      return { pendingPrompts: next };
+    });
+  },
+
   expireQueuedPrompts: (now, ttlMs) => {
     set((state) => {
       let changed = false;
@@ -874,7 +887,18 @@ export const useChatStore = create<State>((set) => ({
     // Optimistic-lane reconciliation (copilot-wake-latency D1): the echo retires
     // its pending bubble; a failure marks it failed instead of dropping it.
     if (m.type === "user") useChatStore.getState().settlePendingEcho(m.text);
-    if (m.type === "error") useChatStore.getState().failOldestPending();
+    if (m.type === "error") {
+      // "still initializing"/"runtime not ready" are CONFIG-lane retries the
+      // server emits while the child boots (a preset switch retries behind the
+      // scenes) — they say nothing about a prompt. Marking the prompt failed on
+      // them flipped a perfectly good cold-start message to 未送达 (live
+      // 2026-12-01). Such an error means "retry when ready", so the prompt goes
+      // back to the queue and the page re-flushes; anything else is a real
+      // failure of the oldest dispatched prompt.
+      const msg = String((m as { message?: string }).message ?? "");
+      if (/still initializing|runtime not ready/i.test(msg)) useChatStore.getState().requeueOldestPending();
+      else useChatStore.getState().failOldestPending();
+    }
     if (m.type === "done" || m.type === "session_loaded" || m.type === "user") {
       if (useChatStore.getState().awaitingRuntimeSince !== null) {
         useChatStore.setState({ awaitingRuntimeSince: null });

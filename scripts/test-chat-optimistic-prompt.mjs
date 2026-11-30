@@ -142,3 +142,18 @@ test("ChatPage imports the lane identifiers it renders (a silent replace once le
   const barrel = fs.readFileSync(path.resolve(import.meta.dirname, "..", "web/src/components/chat-kit/index.ts"), "utf8");
   assert.match(barrel, /export \{ Chat, PendingLane, WakeStrip \} from "\.\/Chat"/);
 });
+
+test("a still-initializing error requeues instead of failing the prompt", () => {
+  reset();
+  state().submitPrompt("冷启动那句话", true);
+  apply({ type: "error", message: "Agent is still initializing" });
+  assert.equal(state().pendingPrompts.length, 1, "the message stays");
+  assert.equal(state().pendingPrompts[0].state, "queued", "it goes back to the queue for retry");
+});
+
+test("a real error still fails the prompt", () => {
+  reset();
+  state().submitPrompt("真失败", true);
+  apply({ type: "error", message: "quota exceeded" });
+  assert.equal(state().pendingPrompts[0].state, "failed");
+});

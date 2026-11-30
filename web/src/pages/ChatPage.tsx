@@ -326,6 +326,18 @@ export function ChatPage({ send, onToggleNav }: Props) {
     const texts = useChatStore.getState().flushQueuedPrompts();
     for (const text of texts) sendWithContext({ type: "prompt", text });
   }, [status, runtimeReady, sendWithContext]);
+  // A prompt put back in the queue (the runtime answered "still initializing"
+  // mid-boot) retries as soon as the runtime is ready — the user never has to
+  // press anything twice.
+  useEffect(() => {
+    if (!runtimeReady) return;
+    const timer = setInterval(() => {
+      if (!useChatStore.getState().pendingPrompts.some((p) => p.state === "queued")) return;
+      const texts = useChatStore.getState().flushQueuedPrompts();
+      for (const text of texts) sendWithContext({ type: "prompt", text });
+    }, 1500);
+    return () => clearInterval(timer);
+  }, [runtimeReady, sendWithContext]);
   // A queued prompt that never gets a socket expires visibly, not silently.
   useEffect(() => {
     const QUERY_TTL_MS = 10 * 60_000;
