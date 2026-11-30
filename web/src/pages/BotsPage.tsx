@@ -127,7 +127,7 @@ export function BotsPage() {
       }
     >
         <section className="flex flex-col gap-2" data-testid="bot-platform-grid">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
             {types.map((x) => (
               <button
                 key={x.type}
@@ -135,10 +135,10 @@ export function BotsPage() {
                 onClick={() => setForm({ mode: "add", fixedType: x.type })}
                 data-testid="bot-platform-tile"
                 data-platform={x.type}
-                className="flex flex-col items-center gap-2 rounded-lg border border-border bg-card p-5 text-foreground transition-colors hover:border-primary/50 hover:bg-accent/50"
+                className="flex items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2.5 text-left text-foreground transition-colors hover:border-primary/50 hover:bg-accent/50"
               >
-                <BotPlatformIcon type={x.type} className="h-9 w-9" />
-                <span className="text-sm font-medium">{t(`botsPage.types.${x.type}`, x.type)}</span>
+                <BotPlatformIcon type={x.type} className="h-5 w-5 shrink-0" />
+                <span className="min-w-0 truncate text-sm font-medium">{t(`botsPage.types.${x.type}`, x.type)}</span>
               </button>
             ))}
           </div>
