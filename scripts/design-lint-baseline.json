@@ -1,34 +1,12 @@
 {
-  "web/src/components/ActionCard.tsx": {
-    "side-tab-border": 1,
-    "tiny-control": 1
-  },
   "web/src/components/AssistantPicker.tsx": {
     "tiny-control": 8
-  },
-  "web/src/components/AssistantTurn.tsx": {
-    "tiny-control": 7
-  },
-  "web/src/components/Chat.tsx": {
-    "tiny-control": 2
-  },
-  "web/src/components/ChatHeader.tsx": {
-    "tiny-control": 1
   },
   "web/src/components/ChatSessionMenu.tsx": {
     "tiny-control": 2
   },
-  "web/src/components/ChatWelcome.tsx": {
-    "tiny-control": 1
-  },
-  "web/src/components/Composer.tsx": {
-    "tiny-control": 2
-  },
   "web/src/components/ConnectCta.tsx": {
     "tiny-control": 1
-  },
-  "web/src/components/ControlStrip.tsx": {
-    "tiny-control": 9
   },
   "web/src/components/CronToolCard.tsx": {
     "side-tab-border": 1,
@@ -44,28 +22,14 @@
   "web/src/components/HelpDialog.tsx": {
     "tiny-control": 6
   },
-  "web/src/components/Markdown.tsx": {
-    "side-tab-border": 1,
-    "tiny-control": 3,
-    "tw-arbitrary-color": 1
-  },
   "web/src/components/OverlayPanel.tsx": {
     "tiny-control": 3
-  },
-  "web/src/components/PlanPanel.tsx": {
-    "side-tab-border": 1
-  },
-  "web/src/components/QuestionCard.tsx": {
-    "side-tab-border": 2
   },
   "web/src/components/ShellErrorBoundary.tsx": {
     "tiny-control": 1
   },
   "web/src/components/Sidebar.tsx": {
     "tiny-control": 13
-  },
-  "web/src/components/SkillBlock.tsx": {
-    "tiny-control": 1
   },
   "web/src/components/TaskCard.tsx": {
     "side-tab-border": 1,
@@ -74,22 +38,58 @@
   "web/src/components/TeamBuildingDoor.tsx": {
     "tiny-control": 1
   },
-  "web/src/components/ToolBlock.tsx": {
-    "side-tab-border": 1,
-    "tiny-control": 2
-  },
-  "web/src/components/TurnArtifactStrip.tsx": {
-    "tiny-control": 3
-  },
-  "web/src/components/UserTurn.tsx": {
-    "side-tab-border": 1,
-    "tiny-control": 1
-  },
   "web/src/components/WorkbenchPanel.tsx": {
     "tiny-control": 1
   },
   "web/src/components/bots/BotPlatformIcons.tsx": {
     "hex-color": 23
+  },
+  "web/src/components/chat-kit/ActionCard.tsx": {
+    "side-tab-border": 1,
+    "tiny-control": 1
+  },
+  "web/src/components/chat-kit/AssistantTurn.tsx": {
+    "tiny-control": 7
+  },
+  "web/src/components/chat-kit/Chat.tsx": {
+    "tiny-control": 2
+  },
+  "web/src/components/chat-kit/ChatHeader.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/components/chat-kit/ChatWelcome.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/components/chat-kit/Composer.tsx": {
+    "tiny-control": 2
+  },
+  "web/src/components/chat-kit/ControlStrip.tsx": {
+    "tiny-control": 9
+  },
+  "web/src/components/chat-kit/Markdown.tsx": {
+    "side-tab-border": 1,
+    "tiny-control": 3,
+    "tw-arbitrary-color": 1
+  },
+  "web/src/components/chat-kit/PlanPanel.tsx": {
+    "side-tab-border": 1
+  },
+  "web/src/components/chat-kit/QuestionCard.tsx": {
+    "side-tab-border": 2
+  },
+  "web/src/components/chat-kit/SkillBlock.tsx": {
+    "tiny-control": 1
+  },
+  "web/src/components/chat-kit/ToolBlock.tsx": {
+    "side-tab-border": 1,
+    "tiny-control": 2
+  },
+  "web/src/components/chat-kit/TurnArtifactStrip.tsx": {
+    "tiny-control": 3
+  },
+  "web/src/components/chat-kit/UserTurn.tsx": {
+    "side-tab-border": 1,
+    "tiny-control": 1
   },
   "web/src/components/clusters/ClusterComposerModal.tsx": {
     "tiny-control": 1

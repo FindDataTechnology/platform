@@ -24,6 +24,7 @@ import { createEventSourceTransport, type EventSourceLike } from "@/lib/zhiyu-ro
 import { isNonChatRow, nonChatLabelKey, nonChatLabelParams, nonChatVisible } from "@/lib/zhiyu-events";
 import { fetchVoiceCatalog, speechPlayer, VoiceError, type VoiceCatalog } from "@/lib/voice";
 import { RoomComposer, RoomMessageBody, AttachmentRowCard } from "@/components/zhiyu/RoomComposer";
+import { MessageBubble } from "@/components/chat-kit/MessageBubble";
 
 interface MemberRow {
   id: string;
@@ -1330,7 +1331,7 @@ export function ZhiyuRoomPage() {
             }
             return (
               <div key={row.seq} className={`group mb-3 flex ${row.kind === "agent" ? "" : "flex-row-reverse"}`} data-testid={`zy-msg-${row.seq}`}>
-                <div className={`max-w-[75%] rounded-2xl px-3.5 py-2 text-sm ${row.kind === "agent" ? "bg-muted" : "bg-primary text-primary-foreground"}`}>
+                <MessageBubble role={row.kind === "agent" ? "assistant" : "user"} className="max-w-[75%] px-3.5 py-2">
                   <div className={`mb-0.5 text-xs ${row.kind === "agent" ? "text-muted-foreground" : "text-primary-foreground/70"}`}>{label(row)}</div>
                   {/* Markdown, not pre-wrap: agents answer in Markdown and the
                       room used to show its raw syntax (zhiyu-room-attachments). */}
@@ -1355,13 +1356,13 @@ export function ZhiyuRoomPage() {
                       meta={row.meta.attachment as { id: string; name: string; mime?: string; bytes?: number; status?: "ready" | "extracting" | "opaque" | "failed" }}
                     />
                   ) : null}
-                </div>
+                </MessageBubble>
               </div>
             );
           })}
           {Object.values(overlays).map((o) => (
             <div key={o.memberId} className="mb-3 flex" data-testid="zy-overlay">
-              <div className="max-w-[75%] rounded-2xl bg-muted px-3.5 py-2 text-sm opacity-80">
+              <MessageBubble role="assistant" className="max-w-[75%] px-3.5 py-2 opacity-80">
                 <div className="mb-0.5 text-xs text-muted-foreground">
                   {o.display} · {t("zhiyu.room.answering")}
                   {/* A room seat can take 5–30s; silence reads as broken. */}
@@ -1372,7 +1373,7 @@ export function ZhiyuRoomPage() {
                   })()}
                 </div>
                 <div className="whitespace-pre-wrap break-words">{o.text || "…"}</div>
-              </div>
+              </MessageBubble>
             </div>
           ))}
           <div ref={bottomRef} />

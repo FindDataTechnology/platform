@@ -4,6 +4,7 @@
   "version": "0.2.0",
   "dependencies": {
     "@expo/ui": "~57.0.22",
+    "@finddatatechnology/fd-conversation-kit": "^0.1.1",
     "@noble/curves": "^1.9.7",
     "@platform/core": "file:../packages/core",
     "@react-native-async-storage/async-storage": "2.2.0",

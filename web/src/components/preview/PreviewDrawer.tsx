@@ -17,7 +17,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Download, FolderPlus, Loader2, X } from "lucide-react";
 import { saveErrorKey, saveResource, useChatStore } from "@platform/core";
-import { Markdown } from "@/components/Markdown";
+import { Markdown } from "@/components/chat-kit/Markdown";
 import { showToast } from "@/components/ui/toast";
 import { usePreviewStore, type PreviewTarget } from "@/hooks/usePreviewStore";
 import { baseName, kindOf } from "@/lib/file-preview";

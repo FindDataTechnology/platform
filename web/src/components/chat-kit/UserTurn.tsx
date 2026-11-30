@@ -8,6 +8,7 @@
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { ListChecks, Pencil } from "lucide-react";
+import { MessageBubble } from "./MessageBubble";
 
 function UserTurnBase({ text, onEdit, taskSummary }: { text: string; onEdit?: () => void; taskSummary?: boolean }) {
   const { t } = useTranslation();
@@ -38,9 +39,7 @@ function UserTurnBase({ text, onEdit, taskSummary }: { text: string; onEdit?: ()
           <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       )}
-      <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl bg-primary-deep px-4 py-2 text-sm text-primary-foreground">
-        {text}
-      </div>
+      <MessageBubble role="user">{text}</MessageBubble>
     </div>
   );
 }

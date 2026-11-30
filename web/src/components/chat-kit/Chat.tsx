@@ -8,9 +8,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Clock } from "lucide-react";
 import { useChatStore } from "@platform/core";
-import { ChatOutline } from "@/components/ChatOutline";
-import { UserTurn } from "@/components/UserTurn";
-import { AssistantTurn } from "@/components/AssistantTurn";
+import { ChatOutline } from "./ChatOutline";
+import { UserTurn } from "./UserTurn";
+import { AssistantTurn } from "./AssistantTurn";
 import type { ClientMessage } from "@platform/core";
 
 interface Props {

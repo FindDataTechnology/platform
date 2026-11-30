@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@babel/runtime": "^7.24.4",
+    "@finddatatechnology/fd-conversation-kit": "^0.1.1",
     "@platform/core": "file:../packages/core",
     "@tarojs/components": "4.2.1",
     "@tarojs/helper": "4.2.1",

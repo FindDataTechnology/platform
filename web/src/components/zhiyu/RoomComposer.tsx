@@ -13,7 +13,7 @@ import { usePreviewStore } from "@/hooks/usePreviewStore";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { Markdown } from "@/components/Markdown";
+import { Markdown } from "@/components/chat-kit/Markdown";
 // The SAME recorder machine the 1:1 composer uses (voice-lane): cancel,
 // container gate, honest error states and the 去连接 CTA all come for free.
 // A hand-rolled MediaRecorder here would be a second voice implementation that

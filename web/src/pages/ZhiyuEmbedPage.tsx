@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import { isNonChatRow, nonChatLabelKey, nonChatLabelParams, nonChatVisible } from "@/lib/zhiyu-events";
 import { RoomComposer } from "@/components/zhiyu/RoomComposer";
+import { MessageBubble } from "@/components/chat-kit/MessageBubble";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 interface EmbedSender {
@@ -352,16 +353,16 @@ export function ZhiyuEmbedPage() {
                 : "访客";
           return (
             <div key={row.seq} className={`mb-3 flex ${mine ? "flex-row-reverse" : ""}`}>
-              <div className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm ${mine ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
+              <MessageBubble role={mine ? "user" : "assistant"} className="max-w-[85%] px-3.5 py-2">
                 <div className={`mb-0.5 text-xs ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}>{senderLabel}</div>
                 <div className="whitespace-pre-wrap break-words">{row.content}</div>
-              </div>
+              </MessageBubble>
             </div>
           );
         })}
         {Object.entries(overlays).map(([memberId, o]) => (
           <div key={memberId} className="mb-3 flex">
-            <div className="max-w-[85%] rounded-2xl bg-muted px-3.5 py-2 text-sm opacity-80">
+            <MessageBubble role="assistant" className="max-w-[85%] px-3.5 py-2 opacity-80">
               <div className="mb-0.5 text-xs text-muted-foreground">
                 {o.display} · {o.text ? "正在作答" : "正在思考"}
                 {(() => {
@@ -377,7 +378,7 @@ export function ZhiyuEmbedPage() {
               <div className="whitespace-pre-wrap break-words">
                 {o.text || <BouncingDots />}
               </div>
-            </div>
+            </MessageBubble>
           </div>
         ))}
         <div ref={bottomRef} />

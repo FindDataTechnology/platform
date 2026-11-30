@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import { getSharedSession } from "@platform/core";
-import { Markdown } from "@/components/Markdown";
+import { Markdown } from "@/components/chat-kit/Markdown";
 import type { ChatMessage } from "@platform/core";
 
 type State =

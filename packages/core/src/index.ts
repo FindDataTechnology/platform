@@ -14,6 +14,22 @@ export type { WsStatus, SocketFactory, SocketHandle, WsClientOptions } from "./w
 // Chat state machine + wiring seams (platform UI injects the sink).
 export { useChatStore, setChatErrorSink, setStoreExposer } from "./store/chat-store";
 export type { ConnStatus, Block, Turn } from "./store/chat-store";
+// Conversation contract (openspec: unify-conversation-surface): the shared
+// block/turn model, host context, transport adapters and controller seam.
+export { semanticKindOf, renderHostContext, HOST_CONTEXT_PREFIX } from "./conversation/model";
+export type { HostContext, SemanticKind, ToolBlock } from "./conversation/model";
+export { emptyAssistantTurn, applyTurnEvent, foldTurnEvents, openAssistantTurn } from "./conversation/turn-stream";
+export { reduceA2aFrame, a2aTurnBlocks, a2aTurn, textOfFrame, EMPTY_A2A_TURN } from "./conversation/a2a";
+export type { A2aFrame, A2aAsk, A2aTurnState } from "./conversation/a2a";
+export { createMemoryController } from "./conversation/controller";
+export type {
+  ConversationController,
+  ConversationSnapshot,
+  ConversationStatus,
+  SendOptions,
+  MemoryController,
+  MemoryControllerOptions,
+} from "./conversation/controller";
 // Activity-group derivation for the master collapse (shared by web + MP).
 export {
   groupTurnBlocks,

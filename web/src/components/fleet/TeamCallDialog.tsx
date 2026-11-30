@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Markdown } from "@/components/chat-kit/Markdown";
 import {
   fetchApprovalState,
   fetchTeamCallSurface,
@@ -207,7 +208,7 @@ export function TeamCallDialog({ open, onOpenChange, target }: Props) {
             {answer && (
               <div className="rounded-md border border-border p-3" data-testid="team-call-answer">
                 <div className="mb-1 text-xs font-medium text-foreground">{t("teamCall.answerTitle")}</div>
-                <p className="whitespace-pre-wrap text-sm leading-6 text-foreground">{answer}</p>
+                <Markdown text={answer} />
               </div>
             )}
 

@@ -18,8 +18,8 @@ import { ArrowUp, Loader2, Mic, Paperclip, Square, TriangleAlert, X } from "luci
 import { useTranslation } from "react-i18next";
 import { useChatStore } from "@platform/core";
 import { SlashCommandPicker, type SlashCommand } from "@/components/SlashCommandPicker";
-import { ControlStrip } from "@/components/ControlStrip";
-import { PlanDock } from "@/components/PlanPanel";
+import { ControlStrip } from "./ControlStrip";
+import { PlanDock } from "./PlanPanel";
 import { HelpDialog } from "@/components/HelpDialog";
 import { ConnectCta } from "@/components/ConnectCta";
 import { useBranding } from "@/hooks/useAppConfig";

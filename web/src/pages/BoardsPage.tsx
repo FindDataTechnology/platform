@@ -21,7 +21,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { ExternalLink, Loader2, AlertCircle, Plug, Clock } from "lucide-react";
 import { EChart } from "@/components/EChart";
 import { useAppConfig } from "@/hooks/useAppConfig";
-import { ActionCard, type ActionProposal } from "@/components/ActionCard";
+import { ActionCard, type ActionProposal } from "@/components/chat-kit/ActionCard";
 import { CopilotDockTrigger, BOARD_VIEW_EVENT } from "@/components/CopilotDock";
 const BOARD_VIEW_REQUEST = "copilot-dock:view-summary-request";
 import { PageShell } from "@/components/ui/page-shell";

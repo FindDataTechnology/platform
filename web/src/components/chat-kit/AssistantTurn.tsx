@@ -13,13 +13,13 @@ import { useBranding } from "@/hooks/useAppConfig";
 import { useVoice } from "@/hooks/useVoice";
 import { speechPlayer, synthesizeSpeech, VoiceError } from "@/lib/voice";
 import { showToast } from "@/components/ui/toast";
-import { Markdown } from "@/components/Markdown";
-import { ActivityGroup } from "@/components/ActivityGroup";
-import { ThinkingBlock } from "@/components/ThinkingBlock";
-import { ToolBlock } from "@/components/ToolBlock";
+import { Markdown } from "./Markdown";
+import { ActivityGroup } from "./ActivityGroup";
+import { ThinkingBlock } from "./ThinkingBlock";
+import { ToolBlock } from "./ToolBlock";
 import { ConnectCta } from "@/components/ConnectCta";
-import { SkillBlock } from "@/components/SkillBlock";
-import { TurnArtifactStrip } from "@/components/TurnArtifactStrip";
+import { SkillBlock } from "./SkillBlock";
+import { TurnArtifactStrip } from "./TurnArtifactStrip";
 import { cn } from "@/lib/utils";
 
 function AssistantTurnBase({

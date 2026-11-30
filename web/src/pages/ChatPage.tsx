@@ -3,13 +3,9 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Menu } from "lucide-react";
 import { useChatStore } from "@platform/core";
-import { Chat } from "@/components/Chat";
-import { ChatHeader } from "@/components/ChatHeader";
+import { Chat, ChatHeader, ChatWelcome, Composer, PlanPanel } from "@/components/chat-kit";
 import { useBranding } from "@/hooks/useAppConfig";
-import { ChatWelcome } from "@/components/ChatWelcome";
 import { parseDomainEntry } from "@/lib/domainEntry";
-import { Composer } from "@/components/Composer";
-import { PlanPanel } from "@/components/PlanPanel";
 import { MemoryRecallCard } from "@/components/MemoryRecallCard";
 import type { ClientMessage } from "@platform/core";
 

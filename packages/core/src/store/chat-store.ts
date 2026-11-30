@@ -31,6 +31,11 @@ import type {
   AskQuestionItem,
   InputRequestView,
 } from "../types/ws";
+// The block/turn types moved to the shared conversation model
+// (openspec: unify-conversation-surface).
+import type { Turn } from "../conversation/model";
+import { applyTurnEvent } from "../conversation/turn-stream";
+export type { Block, Turn } from "../conversation/model";
 
 const NO_TODOS: TodoCounts = { pending: 0, inProgress: 0, completed: 0 };
 
@@ -44,71 +49,7 @@ export function setChatErrorSink(fn: (message: string) => void) {
   chatErrorSink = fn;
 }
 
-export type Block =
-  | { kind: "text"; text: string }
-  | { kind: "thinking"; text: string; open: boolean }
-  | {
-      kind: "tool";
-      id: string;
-      name: string;
-      args: unknown;
-      state: "running" | "done" | "error";
-      result?: unknown;
-      partial?: unknown;
-      open: boolean;
-      connect?: { panel: string };
-    }
-  | { kind: "skill"; name: string; args?: string; open: boolean }
-  | { kind: "command"; name: string; args?: string; message?: string; open: boolean }
-  // `connect` (chat-connect-guidance): credential-shaped failures carry the
-  // panel whose connect card repairs them; absent blocks render no CTA.
-  | { kind: "error"; message: string; connect?: { panel: string } };
-
-export type Turn =
-  | { id: string; role: "user"; text: string; taskSummary?: boolean }
-  | {
-      id: string;
-      role: "assistant";
-      blocks: Block[];
-      streaming: boolean;
-      interrupted?: boolean;
-      // Transient socket-drop marker (add-reconnect-resync): the turn is NOT
-      // dead — the server keeps running it — but this client's view went
-      // stale when the socket dropped. Set on disconnect while streaming,
-      // cleared by the first live event (currentAssistant strips it on the
-      // clone), the sync answer, or `done`. Rendered as "connection lost,
-      // resuming…" while the WS status is disconnected, and "resumed, content
-      // may lag" after a buffer-miss re-sync. Never persisted.
-      connectionLost?: boolean;
-      // Transient model-request retry status (add-llm-retry-resilience): set
-      // while a failed request waits in bounded backoff, cleared when the
-      // retried attempt produces text or the turn ends. Never persisted —
-      // like `streaming`, it is live-run state only.
-      retry?: {
-        retryId: string | null;
-        provider: string | null;
-        retry: number;
-        maxRetries: number | null;
-        code: string | null;
-        message: string | null;
-        started: boolean;
-      };
-      // User overrides per activity group (key = the group's start block
-      // index; see activity-groups.ts). Absent = the derived default
-      // (collapsed, except a group holding an errored tool). Ephemeral UI
-      // state — never persisted.
-      groupState?: Record<number, boolean>;
-      // Client-side activity clock: set when the first non-text block is
-      // pushed, closed when the first text block lands or the turn finalizes.
-      // Powers the group header's duration; history-loaded turns have neither
-      // and render the step count only.
-      activityStartedAt?: number;
-      activityEndedAt?: number;
-      // Turn token usage (chat-usage-display): the done payload's LAST finish
-      // chunk numbers. Absent when the runtime reported none — the footer
-      // omits rather than renders a zero. Never persisted.
-      usage?: { inputTokens: number; outputTokens: number };
-    };
+// Block/Turn are imported and re-exported at the top of this file.
 
 interface State {
   status: ConnStatus;
@@ -347,23 +288,17 @@ function appendText(turns: Turn[], delta: string) {
   // (started=false) has no concurrent text by construction.
   if (a.retry?.started) a.retry = undefined;
   const last = a.blocks[a.blocks.length - 1];
-  if (last?.kind === "text") {
-    last.text += delta;
-  } else {
-    markActivityEnd(a);
-    a.blocks.push({ kind: "text", text: delta });
-  }
+  if (last?.kind !== "text") markActivityEnd(a);
+  // Block folding is the shared conversation reducer (unify-conversation-
+  // surface); the store only keeps its own UI state (activity clock, retry).
+  a.blocks = applyTurnEvent(a, { type: "text", delta }).blocks;
 }
 
 function appendThinking(turns: Turn[], delta: string) {
   const a = currentAssistant(turns);
   const last = a.blocks[a.blocks.length - 1];
-  if (last?.kind === "thinking") {
-    last.text += delta;
-  } else {
-    markActivityStart(a);
-    a.blocks.push({ kind: "thinking", text: delta, open: true });
-  }
+  if (last?.kind !== "thinking") markActivityStart(a);
+  a.blocks = applyTurnEvent(a, { type: "thinking", delta }).blocks;
 }
 
 // ── Streamed-delta batching ─────────────────────────────────────────────────
@@ -910,52 +845,28 @@ export const useChatStore = create<State>((set) => ({
         case "tool_start": {
           const a = currentAssistant(turns);
           markActivityStart(a);
-          a.blocks.push({
-            kind: "tool",
-            id: m.toolCallId,
-            name: m.name,
-            args: m.args,
-            state: "running",
-            open: false,
-          });
+          a.blocks = applyTurnEvent(a, m).blocks;
           return { turns };
         }
 
         case "tool_update": {
           const a = currentAssistant(turns);
-          const b = a.blocks.find(
-            (x): x is Extract<Block, { kind: "tool" }> =>
-              x.kind === "tool" && x.id === m.toolCallId,
-          );
-          if (b) b.partial = m.partialResult;
+          a.blocks = applyTurnEvent(a, m).blocks;
           return { turns };
         }
 
         case "tool_end": {
           const a = currentAssistant(turns);
-          const b = a.blocks.find(
-            (x): x is Extract<Block, { kind: "tool" }> =>
-              x.kind === "tool" && x.id === m.toolCallId,
-          );
-          if (b) {
-            b.state = m.isError ? "error" : "done";
-            b.result = m.result;
-            // Credential-shaped failures keep the connect pointer the server
-            // classified (chat-connect-guidance); done calls clear any stale
-            // pointer left by an earlier failed attempt of the same call.
-            if (m.isError && m.connect) b.connect = m.connect;
-            else delete b.connect;
-            if (m.isError) {
-              b.open = true;
-              // The enclosing activity group must not hide the failure: mark
-              // it open (an explicit user collapse later still wins, since
-              // this writes the same override it reads).
-              const idx = a.blocks.indexOf(b);
-              const containing = groupTurnBlocks(a.blocks).find(
-                (g) => g.startIndex <= idx && idx < g.startIndex + g.blocks.length,
-              );
-              if (containing) a.groupState = { ...a.groupState, [containing.startIndex]: true };
-            }
+          const idx = a.blocks.findIndex((x) => x.kind === "tool" && x.id === m.toolCallId);
+          a.blocks = applyTurnEvent(a, m).blocks;
+          // The enclosing activity group must not hide a failure: mark it open
+          // (an explicit user collapse later still wins, since this writes the
+          // same override it reads).
+          if (idx >= 0 && m.isError) {
+            const containing = groupTurnBlocks(a.blocks).find(
+              (g) => g.startIndex <= idx && idx < g.startIndex + g.blocks.length,
+            );
+            if (containing) a.groupState = { ...a.groupState, [containing.startIndex]: true };
           }
           // A resolved ask closes the pending card (add-user-questions): its
           // own tool result — answer, cancellation, or failure — is the card's
@@ -971,7 +882,7 @@ export const useChatStore = create<State>((set) => ({
         case "skill_use": {
           const a = currentAssistant(turns);
           markActivityStart(a);
-          a.blocks.push({ kind: "skill", name: m.name, args: m.args, open: false });
+          a.blocks = applyTurnEvent(a, m).blocks;
           return { turns };
         }
 
@@ -979,13 +890,7 @@ export const useChatStore = create<State>((set) => ({
           // A command echo is the user-invoked action's whole feedback — it
           // renders outside activity groups and opens no activity clock.
           const a = currentAssistant(turns);
-          a.blocks.push({
-            kind: "command",
-            name: m.name,
-            args: m.args,
-            message: m.message,
-            open: true,
-          });
+          a.blocks = applyTurnEvent(a, m).blocks;
           return { turns };
         }
 
