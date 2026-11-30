@@ -17,6 +17,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, Loader2, Mic, Paperclip, Square, TriangleAlert, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useChatStore } from "@platform/core";
+import { warmWorkspace } from "@/lib/warm";
 import { SlashCommandPicker, type SlashCommand } from "@/components/SlashCommandPicker";
 import { ControlStrip } from "./ControlStrip";
 import { PlanDock } from "./PlanPanel";
@@ -208,6 +209,9 @@ export function Composer({ send, value, onChange, focusTick = 0 }: Props) {
     })();
   };
 
+  // Connectedness no longer gates SENDING (copilot-wake-latency D3): a prompt
+  // typed while the cell is waking enters the local queue and leaves as soon as
+  // the socket is up. `disabled` still drives the connection affordances.
   const disabled = status !== "connected";
   const trimmed = value.trim();
   // Send is blocked while any upload is in flight — a prompt must never leave
@@ -220,7 +224,6 @@ export function Composer({ send, value, onChange, focusTick = 0 }: Props) {
   const pendingQuestion = useChatStore((s) => s.pendingQuestion);
   const canSend =
     !!trimmed &&
-    !disabled &&
     !isUploading &&
     pendingConfig === null &&
     pendingQuestion === null &&
@@ -296,11 +299,13 @@ export function Composer({ send, value, onChange, focusTick = 0 }: Props) {
       .join(" ");
     const text = refs ? `${trimmed} ${refs}` : trimmed;
 
-    // The server echoes the user turn back as a `user` event - no optimistic
-    // append here, or it renders twice. The latch arms now so the blind window
-    // between "prompt left" and "agent_start" cannot produce a re-send.
-    chat.beginPromptSubmit();
-    send({ type: "prompt", text });
+    // The bubble renders immediately from the optimistic lane; the server's
+    // `user` echo retires that entry instead of creating a second one. When the
+    // socket is not up yet the prompt is QUEUED and the page flushes it on
+    // connect (copilot-wake-latency D1/D3) — a waking cell must never swallow
+    // what the user typed.
+    chat.submitPrompt(text, status === "connected");
+    if (status === "connected") send({ type: "prompt", text });
     onChange("");
     setAttachments([]);
   };
@@ -621,6 +626,9 @@ export function Composer({ send, value, onChange, focusTick = 0 }: Props) {
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={onKeyDown}
+          // Focus is the strongest "about to type" signal (copilot-wake-latency
+          // 3.2); fire-and-forget, deduped per 30s.
+          onFocus={() => warmWorkspace()}
           rows={1}
           data-testid="composer-input"
           placeholder={t("composer.placeholder", { assistant })}

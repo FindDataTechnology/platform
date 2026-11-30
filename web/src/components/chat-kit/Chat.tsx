@@ -34,6 +34,11 @@ export function Chat({ send, onPrefill }: Props) {
   const { t } = useTranslation();
   const turns = useChatStore((s) => s.turns);
   const isStreaming = useChatStore((s) => s.isStreaming);
+  // Optimistic prompt lane (copilot-wake-latency D1/D2): bubbles render before
+  // the echo, and the waiting strip names the wake so a 12-50s start never
+  // reads as a dead UI.
+  const pendingPrompts = useChatStore((s) => s.pendingPrompts);
+  const awaitingRuntimeSince = useChatStore((s) => s.awaitingRuntimeSince);
   // A prompt waiting behind another session's turn (concurrent-chat-sessions).
   // Not a transcript turn — a queued prompt has no history row until it
   // dispatches — so it renders as its own pending bubble.
@@ -245,6 +250,13 @@ export function Chat({ send, onPrefill }: Props) {
             <div className="mx-auto flex max-w-4xl flex-col gap-6">
               <QueuedBubble queued={queuedTurn} send={send} />
             </div>
+          ) : pendingPrompts.length > 0 || awaitingRuntimeSince !== null ? (
+            // First prompt before any transcript exists: the optimistic bubble
+            // is the whole conversation so far.
+            <div className="mx-auto flex max-w-4xl flex-col gap-6">
+              <PendingLane pending={pendingPrompts} />
+              <WakeStrip since={awaitingRuntimeSince} />
+            </div>
           ) : (
             <div className="flex h-full items-center justify-center text-center text-sm text-muted-foreground">
               {t("chat.empty")}
@@ -282,7 +294,10 @@ export function Chat({ send, onPrefill }: Props) {
                       turn={t}
                       onRegenerate={
                         isLastAssistant && lastUserText
-                          ? () => send({ type: "prompt", text: lastUserText })
+                          ? () => {
+                              useChatStore.getState().submitPrompt(lastUserText, true);
+                              send({ type: "prompt", text: lastUserText });
+                            }
                           : undefined
                       }
                     />
@@ -291,6 +306,8 @@ export function Chat({ send, onPrefill }: Props) {
               );
             })}
             {queuedTurn && <QueuedBubble queued={queuedTurn} send={send} />}
+            <PendingLane pending={pendingPrompts} />
+            <WakeStrip since={awaitingRuntimeSince} />
           </div>
         )}
       </div>
@@ -376,5 +393,49 @@ function SessionSkeleton() {
         <div className="h-4 w-1/2 rounded bg-muted" />
       </div>
     </div>
+  );
+}
+
+// ── Optimistic prompt lane (copilot-wake-latency 1.x) ───────────────────────
+// Bubbles for prompts the server has not echoed yet. A cold start can take
+// 12-50s; the message the user just sent must be visible the whole time, and a
+// failure must leave it in place with a state, never delete it.
+function PendingLane({ pending }: { pending: { id: string; text: string; state: "queued" | "sent" | "failed" }[] }) {
+  const { t } = useTranslation();
+  if (pending.length === 0) return null;
+  return (
+    <>
+      {pending.map((p) => (
+        <div key={p.id} data-testid="turn-pending" data-state={p.state} className="flex flex-col items-end gap-1">
+          <UserTurn text={p.text} />
+          {p.state !== "sent" && (
+            <p
+              data-testid="pending-state"
+              className={`text-[11px] ${p.state === "failed" ? "text-destructive" : "text-muted-foreground"}`}
+            >
+              {p.state === "queued" ? t("chat.pendingQueued", { defaultValue: "连接恢复后自动发送" }) : t("chat.pendingFailed", { defaultValue: "未送达：请重试" })}
+            </p>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** "Waking the workspace… (Ns)" — a submitted prompt with no runtime signal yet. */
+function WakeStrip({ since }: { since: number | null }) {
+  const { t } = useTranslation();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (since === null) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [since]);
+  if (since === null) return null;
+  const secs = Math.max(0, Math.round((now - since) / 1000));
+  return (
+    <p data-testid="wake-strip" className="text-center text-xs text-muted-foreground">
+      {t("chat.wakingWorkspace", { defaultValue: "正在唤醒工作区…（{{secs}}s）", secs })}
+    </p>
   );
 }

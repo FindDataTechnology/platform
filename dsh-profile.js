@@ -25,7 +25,7 @@ import { homedir, tmpdir } from "node:os";
 import { join, dirname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import yaml from "js-yaml";
-import { atomicWriteTextSync, normalizeBaseUrl } from "./lib/persistence.js";
+import { atomicWriteTextSync, atomicWriteTextIfChanged, normalizeBaseUrl } from "./lib/persistence.js";
 import { effectiveMcpTools } from "./lib/pack-manifest.js";
 import { findRouteExclusivityViolations, throwRouteViolations } from "./lib/llm-route-exclusivity.js";
 import { applyRouteExceptions, loadRouteExceptions } from "./lib/route-exceptions.js";
@@ -1979,14 +1979,14 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
   // Mode 0600 is the atomic-write default now — the patch carries resolved
   // credential values (Authorization headers, per-cell env) and is readable
   // by the cell owner alone (add-mcp-credential-hygiene D4).
-  atomicWriteTextSync(patchPath, yaml.dump([{ insert: fileEntries }]));
+  const mcpPatchChanged = atomicWriteTextIfChanged(patchPath, yaml.dump([{ insert: fileEntries }]));
   // The host's spawn list, written next to the patch (share-mcp-satellites
   // 2.4 / the 2026-11-09 A/B defect): this file — not a re-derivation from the
   // patch — is what the satellite host obeys. It is emitted on EVERY write,
   // including the boot write that happens before MCP_SATELLITE_HOST_URL is set,
   // because "who is shareable" does not depend on whether a host exists yet.
   try {
-    atomicWriteTextSync(
+    atomicWriteTextIfChanged(
       join(dirname(patchPath), "mcp.shared.json"),
       JSON.stringify({ sharedSatelliteNames }, null, 2),
     );
@@ -1994,7 +1994,7 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     console.warn(`[dsh-profile] could not write mcp.shared.json: ${err?.message || err}`);
   }
   console.log(
-    `[dsh-profile] wrote ${fileEntries.length} MCP server(s): ${fileEntries.map((e) => e.config.serverName).join(", ")} → ${patchPath}`,
+    `[dsh-profile] ${mcpPatchChanged ? "wrote" : "reused (unchanged)"} ${fileEntries.length} MCP server(s): ${fileEntries.map((e) => e.config.serverName).join(", ")} → ${patchPath}`,
   );
   // Injection-surface accounting (trim-mcp-injection-per-post 1.1): the server
   // count above IS every turn's schema bill, because one patch serves all
@@ -2373,13 +2373,13 @@ export function writeToolFilterPatch(mcpTools, { dirs = null, denyTools = null }
   if (Array.isArray(denyTools) && denyTools.length) {
     doc.denyTools = [...new Set(denyTools.filter((n) => typeof n === "string" && n.trim()))].sort();
   }
-  atomicWriteTextSync(join(profileDir, TOOL_FILTER_FILE), JSON.stringify(doc, null, 2) + "\n");
+  atomicWriteTextIfChanged(join(profileDir, TOOL_FILTER_FILE), JSON.stringify(doc, null, 2) + "\n");
   try {
-    atomicWriteTextSync(join(profileDir, "platform-tool-scope.js"), readFileSync(TOOL_SCOPE_BRIDGE_SOURCE, "utf8"));
+    atomicWriteTextIfChanged(join(profileDir, "platform-tool-scope.js"), readFileSync(TOOL_SCOPE_BRIDGE_SOURCE, "utf8"));
     // The description module rides the same refresh (the preset bridge imports
     // it — add-tool-description-enrichment); a stale copy keeps the prior
     // briefs serving, same degraded-window posture as the scope module.
-    atomicWriteTextSync(join(profileDir, "platform-tool-description.js"), readFileSync(TOOL_DESCRIPTION_BRIDGE_SOURCE, "utf8"));
+    atomicWriteTextIfChanged(join(profileDir, "platform-tool-description.js"), readFileSync(TOOL_DESCRIPTION_BRIDGE_SOURCE, "utf8"));
   } catch (err) {
     // A stale copy from an earlier materialization keeps the guard alive; the
     // warning names the degraded window instead of failing composition.
@@ -2426,7 +2426,7 @@ export function writeToolDescriptionOverlay(briefs, { dirs = null } = {}) {
   }
   mkdirSync(profileDir, { recursive: true });
   const doc = { descriptions, meta: { enriched, source: "annotations", generatedAt: new Date().toISOString() } };
-  atomicWriteTextSync(target, JSON.stringify(doc, null, 2) + "\n");
+  atomicWriteTextIfChanged(target, JSON.stringify(doc, null, 2) + "\n");
   console.log(`[dsh-profile] tool-description overlay: ${enriched} tool(s) enriched → ${TOOL_DESCRIPTION_FILE}`);
   return target;
 }
@@ -2530,7 +2530,7 @@ export async function writeSkillsPatch({ agentPreset = null, extraDirs = [], noO
     name: "@deepseek-ai/dsh-skill-filesystem",
     config: { customSkillDirs: dirs },
   };
-  atomicWriteTextSync(SKILLS_PATCH_PATH, yaml.dump([entry]));
+  atomicWriteTextIfChanged(SKILLS_PATCH_PATH, yaml.dump([entry]));
   const focusLabel = scope.source === "custom"
     ? `focused: ${scope.customPresetId}`
     : scope.packId
@@ -2999,7 +2999,7 @@ export function writePresetsPatchSync({ dirs, default: defaultPreset = DEFAULT_A
   // imports this file — skipping it here leaves a dangling import that
   // crashes dsh at boot.
   const bridgeTarget = join(dirname(presetsPatchPath), PRESET_BRIDGE_FILE);
-  atomicWriteTextSync(bridgeTarget, readFileSync(BRIDGE_SOURCE, "utf8"));
+  atomicWriteTextIfChanged(bridgeTarget, readFileSync(BRIDGE_SOURCE, "utf8"));
   // The preset bridge imports the tool-scope module (add-mcp-tool-scoping
   // D2) — same unconditional-copy discipline as the bridge itself. The
   // tool-description module rides for the same reason (add-tool-description-
@@ -3068,7 +3068,7 @@ export function writePresetsPatchSync({ dirs, default: defaultPreset = DEFAULT_A
       ],
     },
   ];
-  atomicWriteTextSync(presetsPatchPath, yaml.dump(patch));
+  atomicWriteTextIfChanged(presetsPatchPath, yaml.dump(patch));
   // Delivery contract (enforce-report-contract): the persona text is RIGHT HERE
   // (defs[].persona) at the only moment it is authoritative. Publish the verdict
   // into the process that will later settle these very turns, so settlement
@@ -3420,7 +3420,7 @@ export function writeCatalogAgentPresets(entries = []) {
   const changed = JSON.stringify(defs) !== JSON.stringify(catalogPresetDefinitions());
   if (changed) {
     catalogPresetDefs = defs;
-    atomicWriteTextSync(CATALOG_PRESET_DEFS_PATH, `${JSON.stringify(defs, null, 2)}\n`);
+    atomicWriteTextIfChanged(CATALOG_PRESET_DEFS_PATH, `${JSON.stringify(defs, null, 2)}\n`);
     // Stale 0.1.1 materialization dirs are inert under 0.2.0 (nothing
     // discovers directories anymore); prune the ones we generated so
     // $DSH_HOME stays honest.
@@ -3463,7 +3463,7 @@ const PERMISSION_BRIDGE_FILE = "platform-permission-bridge.js";
 export async function writePermissionsPatch() {
   mkdirSync(dirname(PERMISSIONS_PATCH_PATH), { recursive: true });
   const bridgeTarget = join(dirname(PERMISSIONS_PATCH_PATH), PERMISSION_BRIDGE_FILE);
-  atomicWriteTextSync(bridgeTarget, readFileSync(PERMISSION_BRIDGE_SOURCE, "utf8"));
+  atomicWriteTextIfChanged(bridgeTarget, readFileSync(PERMISSION_BRIDGE_SOURCE, "utf8"));
   const patch = [
     { id: "platform-sdk-server", disabled: true },
     {

@@ -305,8 +305,23 @@ export function ChatPage({ send, onToggleNav }: Props) {
     if (!autoSend || !promptParam || autoSentRef.current) return;
     if (status !== "connected") return;
     autoSentRef.current = true;
+    useChatStore.getState().submitPrompt(promptParam, true);
     sendWithContext({ type: "prompt", text: promptParam });
   }, [autoSend, promptParam, sendWithContext, status]);
+
+  // Queued prompts leave the moment the socket comes up (copilot-wake-latency
+  // D3): typing while a waking cell is still starting must not lose the text.
+  useEffect(() => {
+    if (status !== "connected") return;
+    const texts = useChatStore.getState().flushQueuedPrompts();
+    for (const text of texts) sendWithContext({ type: "prompt", text });
+  }, [status, sendWithContext]);
+  // A queued prompt that never gets a socket expires visibly, not silently.
+  useEffect(() => {
+    const QUERY_TTL_MS = 10 * 60_000;
+    const timer = setInterval(() => useChatStore.getState().expireQueuedPrompts(Date.now(), QUERY_TTL_MS), 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
   // A domain entry should start from the standard tool surface, not whatever
   // focused pack the browser last used: the guide's request needs the domain's

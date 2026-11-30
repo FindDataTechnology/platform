@@ -35,6 +35,14 @@ import type {
 // (openspec: unify-conversation-surface).
 import type { Turn } from "../conversation/model";
 import { applyTurnEvent } from "../conversation/turn-stream";
+
+export interface PendingPrompt {
+  id: string;
+  text: string;
+  at: number;
+  /** queued = waiting for a connection; sent = dispatched, awaiting the echo. */
+  state: "queued" | "sent" | "failed";
+}
 export type { Block, Turn } from "../conversation/model";
 
 const NO_TODOS: TodoCounts = { pending: 0, inProgress: 0, completed: 0 };
@@ -114,6 +122,24 @@ interface State {
   // turn end) — Enter-repeat and double-click duplicates die here.
   promptInFlight: boolean;
   beginPromptSubmit: () => void;
+  // ── Optimistic prompt lane (copilot-wake-latency D1/D2/D3) ──────────────
+  // A submitted prompt renders BEFORE the server echoes it back: a wake that
+  // takes 12-50s must not look like a dead UI. These entries are UI-only —
+  // the `user` echo is still what creates the transcript turn; the echo
+  // retires its matching entry here.
+  pendingPrompts: PendingPrompt[];
+  // Set when a prompt has left and the runtime has not produced any signal
+  // yet; the chat surface renders "waking the workspace… (Ns)" off it.
+  awaitingRuntimeSince: number | null;
+  submitPrompt: (text: string, connected: boolean) => string;
+  /** Queued entries become dispatched; returns their texts for the caller to send. */
+  flushQueuedPrompts: () => string[];
+  /** The `user` echo for `text` landed: retire the oldest matching entry. */
+  settlePendingEcho: (text: string) => void;
+  /** The oldest dispatched prompt failed (error event). */
+  failOldestPending: () => void;
+  /** Queued entries older than ttlMs are marked failed (never silently dropped). */
+  expireQueuedPrompts: (now: number, ttlMs: number) => void;
   sessions: SessionMeta[];
   currentSessionId: string | null;
   // ── Cluster session binding (agent-cluster-platform) ─────────────────────
@@ -584,6 +610,67 @@ export const useChatStore = create<State>((set) => ({
     }, 8000);
     set({ promptInFlight: true });
   },
+
+  pendingPrompts: [],
+  awaitingRuntimeSince: null,
+
+  submitPrompt: (text, connected) => {
+    const id = nextId();
+    const entry: PendingPrompt = { id, text, at: Date.now(), state: connected ? "sent" : "queued" };
+    set((state) => ({
+      pendingPrompts: [...state.pendingPrompts, entry],
+      awaitingRuntimeSince: connected ? (state.awaitingRuntimeSince ?? entry.at) : state.awaitingRuntimeSince,
+    }));
+    // Same latch as before: a duplicate Enter cannot produce two turns.
+    useChatStore.getState().beginPromptSubmit();
+    return id;
+  },
+
+  flushQueuedPrompts: () => {
+    const now = Date.now();
+    const queued = useChatStore.getState().pendingPrompts.filter((p) => p.state === "queued");
+    if (queued.length === 0) return [];
+    const ids = new Set(queued.map((p) => p.id));
+    set((state) => ({
+      pendingPrompts: state.pendingPrompts.map((p) => (ids.has(p.id) ? { ...p, state: "sent" } : p)),
+      awaitingRuntimeSince: state.awaitingRuntimeSince ?? now,
+    }));
+    return queued.map((p) => p.text);
+  },
+
+  settlePendingEcho: (text) => {
+    set((state) => {
+      const idx = state.pendingPrompts.findIndex((p) => p.text === text && p.state !== "failed");
+      if (idx < 0) return {};
+      const next = state.pendingPrompts.slice();
+      next.splice(idx, 1);
+      return { pendingPrompts: next };
+    });
+  },
+
+  failOldestPending: () => {
+    set((state) => {
+      const idx = state.pendingPrompts.findIndex((p) => p.state === "sent");
+      if (idx < 0) return { awaitingRuntimeSince: null };
+      const next = state.pendingPrompts.slice();
+      next[idx] = { ...next[idx], state: "failed" };
+      return { pendingPrompts: next, awaitingRuntimeSince: null };
+    });
+  },
+
+  expireQueuedPrompts: (now, ttlMs) => {
+    set((state) => {
+      let changed = false;
+      const next = state.pendingPrompts.map((p) => {
+        if (p.state === "queued" && now - p.at > ttlMs) {
+          changed = true;
+          return { ...p, state: "failed" as const };
+        }
+        return p;
+      });
+      return changed ? { pendingPrompts: next } : {};
+    });
+  },
   sessions: [],
   currentSessionId: null,
   boundCluster: null,
@@ -767,6 +854,11 @@ export const useChatStore = create<State>((set) => ({
     // Streamed deltas are buffered (see DELTA_FLUSH_MS above) — no commit
     // per token.
     if (m.type === "text" || m.type === "thinking") {
+      // First streamed signal proves the runtime woke: the waiting strip folds
+      // into the normal turn state.
+      if (useChatStore.getState().awaitingRuntimeSince !== null) {
+        useChatStore.setState({ awaitingRuntimeSince: null });
+      }
       queueDelta(m.type, m.delta);
       return;
     }
@@ -776,6 +868,15 @@ export const useChatStore = create<State>((set) => ({
     if (m.type === "user" || m.type === "done" || m.type === "error" || m.type === "session_loaded") {
       clearPromptInFlightTimer();
       if (useChatStore.getState().promptInFlight) useChatStore.setState({ promptInFlight: false });
+    }
+    // Optimistic-lane reconciliation (copilot-wake-latency D1): the echo retires
+    // its pending bubble; a failure marks it failed instead of dropping it.
+    if (m.type === "user") useChatStore.getState().settlePendingEcho(m.text);
+    if (m.type === "error") useChatStore.getState().failOldestPending();
+    if (m.type === "done" || m.type === "session_loaded" || m.type === "user") {
+      if (useChatStore.getState().awaitingRuntimeSince !== null) {
+        useChatStore.setState({ awaitingRuntimeSince: null });
+      }
     }
     // A session swap discards buffered deltas (previous conversation); every
     // other message folds them in first, preserving event order exactly.
@@ -816,6 +917,8 @@ export const useChatStore = create<State>((set) => ({
         case "agent_start":
           // Fresh assistant turn only when there isn't already an open one.
           currentAssistant(turns);
+          // The runtime is awake and the turn owns the floor now.
+          useChatStore.setState({ awaitingRuntimeSince: null });
           // The dispatch handoff (concurrent-chat-sessions): a queued prompt
           // that starts running is a normal turn from here on, so the pending
           // bubble yields to the stream. `dequeued` normally cleared it first —

@@ -24,8 +24,10 @@ import { meetingCapability } from "../server/meeting-capability.js";
 import { applySpaHeaders, SHELL_CACHE_CONTROL } from "../lib/spa-static-headers.js";
 const sessionHelpers = { verifyEmbedToken };
 import { createCellRegistry, userIdFor } from "./spawner.js";
+import { createWarmHandler } from "./warm.js";
 import { createCellRegistryDb } from "./cell-registry.js";
 import { createDutyRing } from "./duty-ring.js";
+import { createPrewarmPass } from "./prewarm.js";
 import { unwakeableCells } from "../lib/cell-lifecycle.js";
 import { createCellReportDoor, createDesiredFleetDoor } from "./cell-report.js";
 import { createFleetMachinesStore } from "./fleet-machines-store.js";
@@ -203,6 +205,19 @@ const dutyRing = cellRegistryDb
   : null;
 dutyRing?.start();
 
+// Post-roll pre-warm (openspec: copilot-wake-latency 5.1): a roll parks every
+// cell as `suspended`, so the first human to type eats the cold start. Warm the
+// recently-active, on-demand, owned cells once, bounded and after boot settles.
+if (cellRegistryDb) {
+  const prewarm = createPrewarmPass({
+    list: () => cellRegistryDb.all(),
+    ensure: (user) => registry.ensure(user),
+    log: (line) => console.log(line),
+  });
+  const timer = setTimeout(() => void prewarm.run(), 5_000);
+  timer.unref?.();
+}
+
 // Cell fleet telemetry (unify-wanxing-management-plane): read-only short-term
 // execution visibility for the 萬星 board. The gateway samples each live
 // cell's task stats and relays cell_stats to the fleet ingest — inert without
@@ -367,6 +382,19 @@ app.get("/api/auth/me", (req, res, next) => {
     ssoGroups: null,
   });
 });
+
+// Intent pre-warm (openspec: copilot-wake-latency 3.1): the page asks the
+// gateway to start this user's cell while the human is still reading, so a
+// cold start (12–50s) overlaps their reading time instead of eating the first
+// message. Best-effort by contract — 202, deduped per email, never blocking.
+app.post(
+  "/api/warm",
+  createWarmHandler({
+    resolveUser,
+    ensure: (user) => registry.ensure(user),
+    log: (line) => console.log(line),
+  }),
+);
 
 // ── ERP 纵向服务面同源入口（add-erp-supply-chain-gateway-proxy）──────────────
 // 产上 origin 端口 3100 由**本网关**持有（Deployment 里 command 是

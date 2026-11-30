@@ -111,8 +111,13 @@ export async function probeOne(serverName, { url, headers = {} }, { fetchImpl = 
 export async function probeHttpServers(entries, opts = {}) {
   const httpEntries = (entries || []).filter((e) => e?.config?.transport === "streamable-http" && e?.config?.url);
   if (httpEntries.length === 0) return [];
-  await Promise.allSettled(
-    httpEntries.map((e) => probeOne(e.config.serverName, { url: e.config.url, headers: e.config.headers }, opts)),
+  // Bounded pool (openspec: copilot-wake-latency 4.2). A wake composes ~15
+  // servers; firing every probe at once turned the wake into a burst against
+  // the same hosts the runtime is about to connect to. Four at a time keeps
+  // the signals while the child is starting; failures stay per-server.
+  const limit = Math.max(1, Number(opts.concurrency) || 4);
+  await runBounded(httpEntries, limit, (e) =>
+    probeOne(e.config.serverName, { url: e.config.url, headers: e.config.headers }, opts),
   );
   persist();
   for (const e of httpEntries) {
@@ -127,4 +132,21 @@ export function getPreflightStatus() {
   return [...state.entries()]
     .map(([name, s]) => ({ name, ...s }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Run `fn` over `items` with at most `limit` in flight; never rejects. */
+async function runBounded(items, limit, fn) {
+  const queue = [...items];
+  const workers = Array.from({ length: Math.min(limit, queue.length) }, async () => {
+    for (;;) {
+      const item = queue.shift();
+      if (item === undefined) return;
+      try {
+        await fn(item);
+      } catch {
+        /* probeOne already classifies its own failures */
+      }
+    }
+  });
+  await Promise.all(workers);
 }

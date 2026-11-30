@@ -1,0 +1,122 @@
+// Optimistic prompt lane (openspec: copilot-wake-latency 1.1–1.3 / 2.2).
+//
+// The lived problem: a cold cell takes 12–50s to accept the first prompt, and
+// the transcript only ever renders the server's `user` echo — so the message
+// the user just sent did not exist on screen. This pins the lane that fixes it:
+//   * submit renders a pending bubble at once, before any echo;
+//   * the echo retires that bubble and creates exactly ONE turn;
+//   * a failure keeps the bubble and marks it failed (never deletes it);
+//   * a submit while disconnected queues, and flush hands the texts back;
+//   * a queued entry past its TTL is marked failed, not dropped;
+//   * the "waking" signal clears on the first runtime signal.
+//
+//   node --test scripts/test-chat-optimistic-prompt.mjs
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    try {
+      return nextResolve(specifier, context);
+    } catch (err) {
+      if (specifier.startsWith(".") && !/\.[cm]?[jt]s$/.test(specifier)) {
+        return nextResolve(`${specifier}.ts`, context);
+      }
+      throw err;
+    }
+  },
+});
+
+const { useChatStore, setChatErrorSink } = await import("../packages/core/src/store/chat-store.ts");
+setChatErrorSink(() => {});
+
+const state = () => useChatStore.getState();
+const apply = (m) => state().apply(m);
+
+function reset() {
+  useChatStore.setState({
+    status: "connected",
+    sessions: [],
+    currentSessionId: null,
+    turns: [],
+    pendingSession: null,
+    pendingNewSession: false,
+    optimisticSessions: false,
+    sessionSwitchBackup: null,
+    sessionCache: new Map(),
+    sessionWindowMeta: new Map(),
+    transcriptTotal: 0,
+    transcriptHasMore: false,
+    transcriptOldestSeq: null,
+    isStreaming: false,
+    todos: [],
+    todoCounts: { pending: 0, inProgress: 0, completed: 0 },
+    suppressed: false,
+    promptInFlight: false,
+    pendingPrompts: [],
+    awaitingRuntimeSince: null,
+  });
+}
+
+test("submit renders at once; the echo retires it and creates exactly one turn", () => {
+  reset();
+  state().submitPrompt("你好", true);
+  assert.equal(state().pendingPrompts.length, 1, "pending bubble before any echo");
+  assert.equal(state().pendingPrompts[0].state, "sent");
+  assert.equal(state().turns.length, 0, "the transcript waits for the echo");
+  assert.ok(state().awaitingRuntimeSince !== null, "the wake timer is armed");
+
+  apply({ type: "user", text: "你好" });
+  assert.equal(state().pendingPrompts.length, 0, "the echo retires the pending bubble");
+  assert.equal(state().turns.filter((t) => t.role === "user").length, 1, "exactly one user turn");
+  assert.equal(state().awaitingRuntimeSince, null, "the echo is a runtime signal");
+});
+
+test("a failure keeps the bubble and marks it failed", () => {
+  reset();
+  state().submitPrompt("巡检一下", true);
+  apply({ type: "error", message: "boom" });
+  assert.equal(state().pendingPrompts.length, 1, "the message is not deleted");
+  assert.equal(state().pendingPrompts[0].state, "failed");
+  assert.equal(state().awaitingRuntimeSince, null);
+});
+
+test("a second echo with no pending entry is server truth, not a duplicate bubble", () => {
+  reset();
+  state().submitPrompt("再试", true);
+  apply({ type: "user", text: "再试" });
+  apply({ type: "user", text: "再试" });
+  assert.equal(state().pendingPrompts.length, 0);
+  // The optimistic lane never adds anything of its own here; both turns come
+  // from the server's own echoes.
+  assert.equal(state().turns.filter((t) => t.role === "user").length, 2);
+});
+
+test("a submit while disconnected queues; flush hands the text back", () => {
+  reset();
+  state().submitPrompt("先排队", false);
+  assert.equal(state().pendingPrompts[0].state, "queued");
+  const texts = state().flushQueuedPrompts();
+  assert.deepEqual(texts, ["先排队"], "the page gets the texts to send");
+  assert.equal(state().pendingPrompts[0].state, "sent");
+  assert.deepEqual(state().flushQueuedPrompts(), [], "flush is idempotent");
+});
+
+test("a queued entry past its TTL is marked failed, not dropped", () => {
+  reset();
+  state().submitPrompt("过期了", false);
+  const at = state().pendingPrompts[0].at;
+  state().expireQueuedPrompts(at + 11 * 60_000, 10 * 60_000);
+  assert.equal(state().pendingPrompts.length, 1);
+  assert.equal(state().pendingPrompts[0].state, "failed");
+});
+
+test("the first streamed signal folds the waking strip into the turn", () => {
+  reset();
+  state().submitPrompt("说话", true);
+  assert.ok(state().awaitingRuntimeSince !== null);
+  apply({ type: "agent_start" });
+  assert.equal(state().awaitingRuntimeSince, null);
+});

@@ -905,6 +905,11 @@ function computeAuditorFaces() {
 }
 
 async function initDshAgent() {
+  // Wake accounting (openspec: copilot-wake-latency 4.3): everything from the
+  // first profile read to a ready child is one "wake"; splitting it tells a
+  // slow DISK/config apart from a slow spawn/handshake.
+  const wakeStart = Date.now();
+  ctx.wakeStart = wakeStart;
   const { DshBridge } = await import("./dsh-bridge.js");
   const { writeLlmProfile, writeMcpPatch, writeSkillsPatch, writePresetsPatch, writePermissionsPatch, writeToolSearchPatch, writeChartBindPatch, writeUserQuestionsPatch, writePluginSupplyPatch, writeSaveLibraryPatch, writeCostAttributionPatch, ensureCredentialsStore, ensureDshHome, buildScrubbedEnv, knownPresetIds, DEFAULT_AGENT_PRESET, readPatchAuthorizations, authorizationHeadersChanged, personaScopedSkillsEnabled, personaSkillDirs } = await import("./dsh-profile.js");
 
@@ -1489,7 +1494,13 @@ chatHistory.setActivityProbe((id) => ({
 }
 
 async function startDshRuntime() {
+  const spawnStart = Date.now();
+  ctx.wakeProfileMs = spawnStart - (ctx.wakeStart ?? spawnStart);
   await ctx.dshBridge.start();
+  const total = Date.now() - (ctx.wakeStart ?? spawnStart);
+  console.log(
+    `[wake] total=${total}ms profile=${ctx.wakeProfileMs}ms spawn+handshake=${Date.now() - spawnStart}ms`,
+  );
   // Warm the preset roster cache so the ready sync can answer list_presets
   // without a second bridge round-trip (best-effort: empty roster on failure).
   await ctx.getAgentPresets();

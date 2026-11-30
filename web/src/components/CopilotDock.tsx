@@ -32,6 +32,7 @@ import { Bot, Maximize2, Minimize2, X } from "lucide-react";
 import { useChatStore } from "@platform/core";
 import type { ClientMessage } from "@platform/core";
 import { useAppConfig } from "@/hooks/useAppConfig";
+import { warmWorkspace } from "@/lib/warm";
 import { subscribePackInspection, type CopilotPackContext } from "@/lib/copilot-pack-context";
 import { resolveCopilotCard, type CopilotCardPatch } from "@platform/core";
 
@@ -480,6 +481,8 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
       const prompt = (e as CustomEvent<{ prompt?: string }>).detail?.prompt;
       if (prompt) pendingPromptRef.current = prompt;
       agentBeforeOpenRef.current = useChatStore.getState().currentAgent;
+      // Opening the dock IS the intent signal: wake while the panel paints.
+      warmWorkspace();
       setMounted(true);
       setOpen(true);
     };
