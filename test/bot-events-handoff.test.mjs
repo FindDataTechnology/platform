@@ -121,3 +121,13 @@ test("an outgoing reply for an unbridged conversation is ignored", async () => {
   assert.deepEqual(await res.json(), { ok: true, note: "outgoing ignored" });
   assert.deepEqual(sent, []);
 });
+
+test("a booting cell answers 503 so fd-bot retries instead of losing the message", async () => {
+  // 2026-12-01 20:11: a real WeCom message landed ~12s into boot, the platform
+  // answered 200, fd-bot marked it delivered, and nothing ever answered. The
+  // honest answer while the runtime is not up is 503 — fd-bot has retry/backoff.
+  const url = await start({ ctx: { ready: { dsh: false } } });
+  const res = await post(url, { text: "你好" });
+  assert.equal(res.status, 503);
+  assert.equal(turns.length, 0, "no turn may start on a cell that is still booting");
+});

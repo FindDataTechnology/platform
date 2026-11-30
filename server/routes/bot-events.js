@@ -75,6 +75,17 @@ export function registerBotEventRoutes(ctx) {
     }
     if (!bot.enabled) return res.status(200).json({ ok: true, note: "bot disabled" });
 
+    // A cell that is still booting cannot run a turn. Acknowledging here would
+    // make fd-bot mark the delivery done and the message would vanish with no
+    // trace — 2026-12-01 20:11: a real WeCom message landed ~12s into boot and
+    // was never answered. 503 is the honest answer: fd-bot retries with its own
+    // backoff, and the sender eventually gets a reply or a visible failure.
+    const booting = ctx.ready?.dsh === false && ctx.dshBridge?.isReady?.() !== true;
+    if (booting) {
+      console.log(`[bot-events] cell still booting; asking the sender to retry for "${bot.name}"`);
+      return res.status(503).json({ error: "cell booting", retry: true });
+    }
+
     // The bridge takes precedence exactly as it does on the legacy path: a bot
     // bound to a room/team account hands the message to the room instead of
     // starting a per-chat agent session.
