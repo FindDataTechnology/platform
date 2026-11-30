@@ -10,7 +10,7 @@
 - [x] 2.1 期望态 `workspace` 字段（`{root, members}`）：desired door 回显（成员非法被清洗）、detail beacon 呈现生效工作区；未声明逐字节等价。验证：`test-cell-report` 8/0、`test-fleet-desired-merge` 15/0（含 2 个 workspace 用例）。**cell cwd 真落地**留作 converge 接线（后续，数据已可拉取）。
 - [x] 2.2 `cell_detail` 附 `workspace_claims:[{unit,holder,state,age}]`：机器侧从本地 workspace 服务读 claim 写进 detail beacon；云端 `sanitizeDetail` 白名单只放这四字段、内容类键被丢、未知 state 归 unknown。验证：两套件新增用例绿（含内容键被丢、无声明为 []）。
 - [ ] 2.3 机器详情「共享工作区」子区：建工作区/邀成员（从机器 cell 名册选）/看认领快照；验证：建定义落云端、复用机器生命周期外壳、不引入第二配对路径。
-- [ ] 2.4 健康派生：认领停滞（stalled/dead）与冲突作为新信号上浮；验证：dead 单元在机器视图上浮并指名。
+- [x] 2.4 健康派生：`deriveMachineHealth` 读 `row.detail.workspace_claims`（已上报、纯元数据），stalled/dead 单元触发 `workspace_claim` 告警（含 counts + 单元名），零出站探测；前端 ALERT_KEYS + 5 语言 i18n 呈现。验证：`test-fleet-machines` 27/0（running 不告警、无 claim 不告警）。冲突（非本持有者写入）当前无独立上报字段，暂不作信号。
 
 ## 3. cell 生命周期 ↔ 认领释放（防锁泄漏，带红证）
 
