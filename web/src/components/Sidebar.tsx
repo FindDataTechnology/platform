@@ -786,7 +786,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
                 className={({ isActive }) =>
                   cn(
                     "relative flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground",
-                    isActive && "bg-primary-deep text-primary-foreground hover:bg-primary-deep hover:text-primary-foreground",
+                    isActive && "bg-primary/12 font-medium text-primary hover:bg-primary/15 hover:text-primary",
                   )
                 }
               >
@@ -954,7 +954,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
                     "flex items-center gap-2 rounded-md py-1 pr-3 text-left text-sm text-muted-foreground",
                     indented ? "pl-6" : "pl-3",
                     "hover:bg-muted hover:text-foreground",
-                    isActive && "bg-primary-deep text-primary-foreground hover:bg-primary-deep hover:text-primary-foreground",
+                    isActive && "bg-primary/12 font-medium text-primary hover:bg-primary/15 hover:text-primary",
                   )
                 }
               >
