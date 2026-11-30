@@ -493,6 +493,7 @@ const EXCLUDE_PREFIXES = [
   "services/ops-console/", // internal operator dashboard
   "docs/vertical-packs/", // sample pack registration data (Logto org ids)
   ".claude/",
+  ".githooks/", // repo-local hooks reference private deploy paths (public repo dropped them)
   ".pi/",
   ".impeccable/",
   "docs/adr/", // internal decision records: cluster names, registries, ops
