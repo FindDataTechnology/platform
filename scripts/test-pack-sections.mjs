@@ -15,9 +15,10 @@ import { sectionsFor } from "../web/src/components/packs/pack-sections.ts";
 
 const wrap = (manifest) => ({ id: "p", name: "n", version: 1, manifest });
 
-test("a bare pack shows only overview and versions", () => {
+test("a bare pack shows overview, deeds and versions", () => {
+  // 实绩段恒存在（空态如实），所以裸包也有它；版本恒在最后。
   const ids = sectionsFor(wrap({})).map((s) => s.id);
-  assert.deepEqual(ids, ["overview", "versions"]);
+  assert.deepEqual(ids, ["overview", "deeds", "versions"]);
 });
 
 test("roles / skills / mcp appear only when declared", () => {
@@ -41,7 +42,7 @@ test("board appears only when console is declared", () => {
 
 test("order is reading order and versions is last", () => {
   const ids = sectionsFor(wrap({ agents: [{ id: "a", name: "A", persona: "p" }], skills: [{ name: "s" }], mcpServers: [{ registryName: "m" }], memory: {}, console: {} })).map((s) => s.id);
-  assert.deepEqual(ids, ["overview", "roles", "skills", "mcp", "memory", "board", "versions"]);
+  assert.deepEqual(ids, ["overview", "roles", "deeds", "skills", "mcp", "memory", "board", "versions"]);
 });
 
 test("a null pack yields no sections (not a crash)", () => {

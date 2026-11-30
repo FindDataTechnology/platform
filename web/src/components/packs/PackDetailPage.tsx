@@ -181,7 +181,7 @@ export function PackDetailPage({
   useEffect(() => {
     let alive = true;
     api
-      .getPackFacets()
+      .getPackFacets(language)
       .then((f) => alive && setFacets(f))
       .catch(() => {
         /* 词表不可得：chips 省略，主内容不受影响 */
@@ -448,14 +448,14 @@ export function PackDetailPage({
             <div className="flex flex-wrap items-center gap-1.5" data-testid="pack-detail-domains">
               <span className="text-xs font-medium text-muted-foreground">{t("packPage.detail.domains")}</span>
               {pack.lineLabel && (
-                <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground" data-testid="pack-detail-line-chip">
+                <span className="rounded-full border border-border px-2 py-1 text-xs text-muted-foreground" data-testid="pack-detail-line-chip">
                   {pack.lineLabel}
                 </span>
               )}
               {domainChips.map((c) => (
                 <span
                   key={c.slug}
-                  className="rounded-full border border-primary/30 bg-primary/5 px-2 py-0.5 text-xs text-primary"
+                  className="rounded-full border border-primary/30 bg-primary/5 px-2 py-1 text-xs text-primary"
                   data-testid={`pack-detail-domain-${c.slug}`}
                 >
                   {c.label}
@@ -701,7 +701,7 @@ function AgentRoster({ pack }: { pack: PackDetail }) {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium text-foreground">{a.name}</span>
                 {a.serving && (
-                  <span className="rounded-md border border-primary/40 bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-primary" data-testid={`pack-roster-serving-${a.id}`}>
+                  <span className="rounded-md border border-primary/40 bg-primary/10 px-1.5 py-1 font-mono text-xs font-medium text-primary" data-testid={`pack-roster-serving-${a.id}`}>
                     A2A
                   </span>
                 )}

@@ -764,8 +764,11 @@ export function getPackDisplayGaps(): Promise<{ fields: string[]; packs: PackDis
   }>;
 }
 
-export function getPackFacets() {
-  return fetch(`/api/packs/facets${localeQuery()}`).then(json) as Promise<PackFacets>;
+export function getPackFacets(locale?: string) {
+  // 明确传入 locale 时用它：调用方（详情页）以语言为 effect 触发器，索引依赖必须
+  // 真实出现在请求里，否则 lint 会判「多余依赖」，而删掉它又会让切语言不重取。
+  const query = locale ? `?locale=${encodeURIComponent(locale)}` : localeQuery();
+  return fetch(`/api/packs/facets${query}`).then(json) as Promise<PackFacets>;
 }
 
 export function getPack(id: string) {
