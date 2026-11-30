@@ -111,14 +111,16 @@ const TOOLS = [
 export function httpDriver({ botId, sessionId }) {
   return {
     async handoff({ reason, note, summary } = {}) {
-      if (!botId) throw new Error("handoff: no bot identity was injected");
-      if (!sessionId) throw new Error("handoff: no session identity was injected");
-      return call("POST", `/api/bots/${encodeURIComponent(botId)}/escalate`, {
-        sessionId,
+      const body = {
+        sessionId: sessionId ?? null,
         reason: String(reason ?? ""),
         note: String(note ?? ""),
         summary: String(summary ?? ""),
-      });
+      };
+      // No per-bot env is injectable (one profile serves many bots): the
+      // session-resolved route finds the bot + chat from the running turn.
+      if (!botId) return call("POST", "/api/bots/escalate", body);
+      return call("POST", `/api/bots/${encodeURIComponent(botId)}/escalate`, body);
     },
   };
 }
@@ -141,21 +143,9 @@ export async function createServer({
     }
     const who = identity();
     const botId = who?.botId ?? null;
-    if (!botId) {
-      // 没有归属就没有可交的会话。宁可让模型看到一条可解释的失败，
-      // 也不要调一条必然被拒的请求、把失败伪装成平台问题。
-      return {
-        content: [
-          {
-            type: "text",
-            text:
-              "handoff_to_human is not available on this surface: no bot identity was injected " +
-              `(${BOT_ID_ENV} is empty). Tell the visitor in your reply that a person will follow up.`,
-          },
-        ],
-        isError: true,
-      };
-    }
+    // No per-bot env is injectable (one profile serves many bots). The driver's
+    // session-resolved route finds the bot + chat from the running turn; only a
+    // genuinely unresolvable session turns into a tool error.
     const driver = driverFactory({ botId, sessionId: who?.sessionId ?? null });
     let result;
     try {

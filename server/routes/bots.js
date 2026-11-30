@@ -649,6 +649,45 @@ export function registerBotRoutes(ctx) {
   // assignment (Conversations::AssignmentService → status open, ai_assignee
   // cleared). Operator-triggered today; an agent tool that decides to escalate
   // reuses the same lib function (see tasks.md 4.1).
+  // Shared escalation body (both the operator/bot-id route and the
+  // session-resolved route below): one implementation, two addresses.
+  const escalateResolved = async (res, bot, chatKey, { reason, note, summary } = {}) => {
+    try {
+      const result = await escalateToHuman(bot, chatKey, { reason, note, summary });
+      if (result.ok) {
+        // Best-effort page; the assignment already landed.
+        void notifyHandoff(bot, { chatKey, reason, note, summary, assigneeId: result.assigneeId }, { send: sendThrough })
+          .then((n) => { if (!n.sent) console.log(`[bots] handoff alert not sent: ${n.why}`); });
+      }
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  };
+
+  // Session-resolved escalation (unify-channel-conversations P1): the handoff
+  // MCP child knows only the running dsh session — it may hold multiple bots,
+  // so no per-bot env can be injected. Resolve bot + chat from the session.
+  app.post("/api/bots/escalate", async (req, res) => {
+    if (req.user?.email !== "handoff-bridge@internal") return ctx.requireAdmin(req, res);
+    if (!requireDb(res)) return;
+    const { sessionId: rawSession, reason, note, summary } = req.body || {};
+    let sessionId = rawSession;
+    if (!sessionId) {
+      const streaming = [];
+      for (const [sid, turn] of ctx.turnStateBySession ?? []) {
+        if (sid && turn?.isStreaming === true) streaming.push(sid);
+      }
+      if (streaming.length === 1) sessionId = streaming[0];
+    }
+    const found = sessionId ? bots.botChatForSession(sessionId) : null;
+    if (!found) return res.status(400).json({ error: "Missing or unresolvable sessionId" });
+    const bot = db.getBot(found.botId);
+    if (!bot) return res.status(404).json({ error: "Bot not found" });
+    if (bot.type !== "chatwoot") return res.status(400).json({ error: "escalate is only supported for chatwoot bots" });
+    return escalateResolved(res, bot, found.chatKey, { reason, note, summary });
+  });
+
   app.post("/api/bots/:id/escalate", async (req, res) => {
     // Two legitimate callers: an operator (admin identity, via requireAdmin) and
     // the bot's OWN handoff MCP child (loopback, no forwarded email — auth.js
@@ -665,12 +704,8 @@ export function registerBotRoutes(ctx) {
     const bot = db.getBot(req.params.id);
     if (!bot) return res.status(404).json({ error: "Bot not found" });
     if (bot.type !== "chatwoot") return res.status(400).json({ error: "escalate is only supported for chatwoot bots" });
-    const { chatKey: rawChatKey, sessionId: rawSession } = req.body || {};
+    const { chatKey: rawChatKey, sessionId: rawSession, reason, note, summary } = req.body || {};
     let chatKey = rawChatKey;
-    // The handoff MCP child has no DSH_SESSION_ID (one profile = one process), so
-    // it reports none. Resolve it the same way the input-request lane does: the
-    // single streaming turn in this cell IS the turn that called the tool. Then
-    // the chat (and its chatKey) comes from botChatForSession.
     if (!chatKey) {
       let sessionId = rawSession;
       if (!sessionId) {
@@ -686,21 +721,6 @@ export function registerBotRoutes(ctx) {
       }
     }
     if (!chatKey) return res.status(400).json({ error: "Missing chatKey (or an unresolvable sessionId)" });
-    const { reason, note, summary } = req.body || {};
-    try {
-      const result = await escalateToHuman(bot, chatKey, { reason, note, summary });
-      if (result.ok) {
-        // Tell a human it is waiting. Best-effort: the assignment already landed,
-        // so a failed page must not turn a success into an error. Fire-and-forget
-        // so the caller is not held open by an IM round-trip.
-        void notifyHandoff(bot, { chatKey, reason, note, summary, assigneeId: result.assigneeId }, { send: sendThrough })
-          .then((n) => { if (!n.sent) console.log(`[bots] handoff alert not sent: ${n.why}`); });
-      }
-      // A platform verdict (ok:false) is a real outcome, not a server error — 200
-      // with the classified result, matching fd-bot's send discipline.
-      res.json(result);
-    } catch (err) {
-      res.status(400).json({ error: err.message });
-    }
+    return escalateResolved(res, bot, chatKey, { reason, note, summary });
   });
 }

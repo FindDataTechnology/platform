@@ -124,6 +124,16 @@ export function registerBotEventRoutes(ctx) {
     // pending means "the AI is serving", so gating on it silenced the AI on
     // every first message. Verified 2026-11-23 against the live 4.19.0 source,
     // the conversations table, and a replay through fd-bot's parseCallback.
+    // Identity crosswalk producer (unify-channel-conversations P0): every
+    // inbound address gets a row so usage/history resolve by the same key even
+    // when it never maps to a room. Never overwrites an existing mapping.
+    try {
+      const { ensureIdentity } = await import("../../lib/channel-identity.js");
+      ensureIdentity(db, { platform: String(envelope.platform ?? bot.type ?? ""), chatKey: String(envelope.chatKey ?? "") });
+    } catch (e) {
+      console.warn(`[bot-events] identity bind failed for bot "${bot.name}": ${e?.message || e}`);
+    }
+
     const assignee = envelope.assignee ?? null;
     if (assignee?.type === "User") {
       console.log(`[bot-events] bot "${bot.name}" skipped: conversation assigned to a human (${assignee.id})`);
