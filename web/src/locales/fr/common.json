@@ -450,7 +450,7 @@
     "titleTooLong": "Le titre doit comporter 200 caractères ou moins",
     "connectionLost": "Connexion perdue — reconnexion en cours…",
     "ariaStreaming": "Génération de la réponse…",
-    "pendingQueued": "Envoi automatique dès le retour de la connexion",
+    "pendingQueued": "Espace en préparation — envoi automatique dès qu'il est prêt",
     "pendingFailed": "Non remis — réessayez",
     "wakingWorkspace": "Réveil de l'espace de travail… ({{secs}}s)",
     "ariaDone": "Réponse terminée",

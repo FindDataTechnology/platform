@@ -450,7 +450,7 @@
     "titleTooLong": "标题不能超过 200 个字符",
     "connectionLost": "连接已断开，正在自动重连…",
     "ariaStreaming": "回答生成中…",
-    "pendingQueued": "连接恢复后自动发送",
+    "pendingQueued": "工作区准备中，就绪后自动发送",
     "pendingFailed": "未送达：请重试",
     "wakingWorkspace": "正在唤醒工作区…（{{secs}}s）",
     "ariaDone": "回答完成",

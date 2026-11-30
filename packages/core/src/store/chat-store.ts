@@ -619,7 +619,9 @@ export const useChatStore = create<State>((set) => ({
     const entry: PendingPrompt = { id, text, at: Date.now(), state: connected ? "sent" : "queued" };
     set((state) => ({
       pendingPrompts: [...state.pendingPrompts, entry],
-      awaitingRuntimeSince: connected ? (state.awaitingRuntimeSince ?? entry.at) : state.awaitingRuntimeSince,
+      // Armed for BOTH lanes: a queued submit is also "waiting for the
+      // workspace", so the strip's seconds start at the click, not at flush.
+      awaitingRuntimeSince: state.awaitingRuntimeSince ?? entry.at,
     }));
     // Same latch as before: a duplicate Enter cannot produce two turns.
     useChatStore.getState().beginPromptSubmit();
