@@ -341,8 +341,10 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
   const contextPayloadRef = useRef({ boardLine, page: location.pathname, viewSummary: boardViewSummary });
   contextPayloadRef.current = { boardLine, page: location.pathname, viewSummary: boardViewSummary };
   const pendingPromptRef = useRef<string | null>(null);
-  // A message posted before the embed's listener exists is dropped silently;
-  // the first prompt must not be one of those, so it waits for load/hello.
+  // A message posted before the embed's listener exists is dropped silently.
+  // `load` is NOT that signal — the document can finish loading before React
+  // registers the listener — so the first prompt waits for the embed's own
+  // `copilot-context-hello`, the one delivery that proves the listener exists.
   const frameReadyRef = useRef(false);
   const sendContext = useCallback(() => {
     const frame = frameRef.current;
@@ -603,10 +605,7 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
           title={t("copilot.title", { defaultValue: "副驾" })}
           ref={frameRef}
           src={src}
-          onLoad={() => {
-            frameReadyRef.current = true;
-            sendContext();
-          }}
+          onLoad={() => sendContext()}
           className="min-h-0 flex-1 border-0"
         />
       ) : (

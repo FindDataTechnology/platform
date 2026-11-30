@@ -99,7 +99,10 @@ test("a trial can continue as a build draft without writing anything", () => {
 test("the first prompt waits for the embed to be listening", () => {
   const dock = read("web/src/components/CopilotDock.tsx");
   assert.match(dock, /pending && frameReadyRef\.current/, "a prompt posted before the listener exists is not consumed");
-  assert.match(dock, /frameReadyRef\.current = true/, "load and hello both mark readiness");
+  assert.match(dock, /frameReadyRef\.current = true/, "the embed's hello marks readiness");
+  const ready = dock.split("frameReadyRef.current = true").length - 1;
+  assert.equal(ready, 1, "load alone must not clear the pending prompt — only hello does");
+  assert.match(dock, /onLoad=\{\(\) => sendContext\(\)\}/, "load may re-send context but cannot consume the prompt");
 });
 
 test("domain pages lead with the trial conversation, channel links demote", () => {
