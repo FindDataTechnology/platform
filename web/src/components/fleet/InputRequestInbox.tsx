@@ -64,7 +64,7 @@ export function InputRequestInbox() {
       </div>
 
       {error && (
-        <div role="alert" className="mt-2 text-xs text-destructive">
+        <div role="alert" className="mt-2 text-xs text-muted-foreground">
           {t("inputInbox.error", { message: error })}
         </div>
       )}

@@ -146,7 +146,7 @@ function CrossLineSpendSection({
               <div
                 key={l.line}
                 data-testid={`teams-xline-${l.line}`}
-                className={`rounded-md border p-2 text-xs ${l.status === "degraded" ? "border-destructive/40" : "border-border"}`}
+                className={`rounded-lg border p-2 text-xs ${l.status === "degraded" ? "border-warning/40 bg-warning/5" : "border-border/70"}`}
               >
                 <div className="flex items-center justify-between gap-1">
                   <span className="font-medium">{t(`agentTeams.overview.xline.${l.line}`)}</span>
@@ -325,23 +325,26 @@ export function TeamsOverviewBoard({
     <div className="space-y-4" data-testid="teams-overview">
       {/* 待填表的收件箱（add-input-request-cards 4.6）：与待拍板并列的一格。 */}
       <InputRequestInbox />
-      <div className="flex flex-wrap items-center gap-3 rounded-md border border-border bg-muted/30 px-4 py-3" data-testid="teams-summary-strip">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-border/70 bg-card px-4 py-3" data-testid="teams-summary-strip">
         <span className="text-sm font-medium">{t("agentTeams.overview.summaryTitle")}</span>
-        <span className="text-sm" data-testid="teams-summary-total">
+        <span className="text-sm text-muted-foreground" data-testid="teams-summary-total">
           {t("agentTeams.overview.total", { count: totals.total })}
         </span>
-        <span className="text-sm" data-testid="teams-summary-running">
+        <span className="text-sm text-muted-foreground" data-testid="teams-summary-running">
           {t("agentTeams.overview.running", { count: totals.running })}
         </span>
-        <span className="text-sm" data-testid="teams-summary-abnormal">
+        <span
+          className={`text-sm ${totals.overviewKnown && totals.abnormal > 0 ? "font-medium text-warning" : "text-muted-foreground"}`}
+          data-testid="teams-summary-abnormal"
+        >
           {totals.overviewKnown
             ? t("agentTeams.overview.abnormal", { count: totals.abnormal })
             : t("agentTeams.overview.abnormalUnknown")}
         </span>
-        <span className="text-sm" data-testid="teams-summary-decisions">
+        <span className="text-sm text-muted-foreground" data-testid="teams-summary-decisions">
           {t("agentTeams.overview.decisions", { count: totals.decisions })}
         </span>
-        <span className="text-sm" data-testid="teams-summary-runs">
+        <span className="text-sm text-muted-foreground" data-testid="teams-summary-runs">
           {t("agentTeams.overview.runs24h", { count: totals.runs24h })}
         </span>
         <span className="ml-auto flex items-center gap-2">
@@ -453,15 +456,15 @@ export function TeamsOverviewBoard({
               type="button"
               data-testid={`teams-card-${f.id}`}
               onClick={() => onSelect(f.id)}
-              className={`rounded-md border p-3 text-left transition-colors hover:bg-muted/50 ${
-                abnormal ? "border-destructive/50" : "border-border"
+              className={`group flex h-full flex-col gap-2 rounded-lg border p-3.5 text-left transition-colors hover:bg-muted/40 ${
+                abnormal ? "border-destructive/40" : "border-border/70"
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-sm font-medium">{f.name}</span>
-                <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs">{f.state}</span>
+              <div className="flex items-start justify-between gap-2">
+                <span className="min-w-0 truncate text-sm font-semibold text-foreground">{f.name}</span>
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${f.state === "active" ? "bg-status-running/12 text-status-running" : "bg-muted text-muted-foreground"}`}>{f.state}</span>
               </div>
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                 <span>{t("agentTeams.overview.members", { count: f.memberCount ?? 0 })}</span>
                 <span data-testid={`teams-card-decisions-${f.id}`}>
                   {t("agentTeams.overview.decisions", { count: f.openDecisions ?? 0 })}
@@ -473,7 +476,7 @@ export function TeamsOverviewBoard({
                   <span>{t("agentTeams.overview.runs24h", { count: f.spend.windows["24h"].runs })}</span>
                 ) : null}
               </div>
-              <div className="mt-2">
+              <div className="mt-auto pt-1">
                 {o ? (
                   <div className="flex flex-wrap gap-1 text-xs" data-testid={`teams-card-states-${f.id}`}>
                     {ABNORMAL_KEYS.filter((k) => (o.counts[k] ?? 0) > 0).map((k) => (
