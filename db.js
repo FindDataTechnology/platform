@@ -1759,6 +1759,20 @@ const MIGRATIONS = [
       `ALTER TABLE bots ADD COLUMN fd_bot_callback_url TEXT`,
     ],
   },
+  {
+    version: 140,
+    // Inbound idempotency: fd-bot replays a message whose delivery outcome was
+    // unknown (it crashed mid-delivery), carrying an Idempotency-Key. Without
+    // this table a replay starts a SECOND turn and the visitor gets two answers.
+    statements: [
+      `CREATE TABLE IF NOT EXISTS bot_event_dedupe (
+        binding_id TEXT NOT NULL,
+        platform_message_id TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        PRIMARY KEY (binding_id, platform_message_id)
+      )`,
+    ],
+  },
 
 ];
 
@@ -4852,6 +4866,15 @@ export function botActivitySummary(botId) {
     lastOutboundAt: relayOk?.ts ?? null,
     lastError: relayErr ? (relayErr.error ?? relayErr.outcome) : null,
   };
+}
+
+/** First sighting of (binding, platform message) returns true; a repeat false. */
+export function claimBotEvent(bindingId, platformMessageId) {
+  if (!dbReady || !bindingId || !platformMessageId) return true; // no id → cannot dedupe, let it through;
+  const { changes } = stmt(
+    "INSERT OR IGNORE INTO bot_event_dedupe (binding_id, platform_message_id, at) VALUES (?, ?, ?)",
+  ).run(String(bindingId), String(platformMessageId), Date.now());
+  return changes > 0;
 }
 
 // ── Resource library ────────────────────────────────────────────────────────
