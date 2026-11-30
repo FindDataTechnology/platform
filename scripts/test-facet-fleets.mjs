@@ -281,7 +281,7 @@ test("4.1 fleet workspace: create carries {root,members}, update sets/clears, re
   const made = db.createFleet({ id: "f-ws", name: "WS", ownerEmail: "o@t", workspace: ws });
   assert.deepEqual(made.workspace, ws);
   assert.deepEqual(db.getFleet("f-ws").workspace, ws);
-  const ws2 = { root: "100.64.0.2:15730/srv", members: ["a1"] };
+  const ws2 = { root: "host.example:15730/srv", members: ["a1"] };
   db.updateFleet("f-plain", { workspace: ws2 });
   assert.deepEqual(db.getFleet("f-plain").workspace, ws2);
   db.updateFleet("f-ws", { workspace: null });
