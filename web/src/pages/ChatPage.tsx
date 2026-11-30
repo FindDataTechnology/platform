@@ -571,7 +571,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
             type="button"
             data-testid="connection-retry"
             onClick={() => window.dispatchEvent(new Event("platform:reconnect"))}
-            className="ml-1 rounded-md border border-border px-2 py-0.5 text-xs text-foreground hover:bg-muted"
+            className="ml-1 rounded-md border border-border px-2 py-1 text-xs text-foreground hover:bg-muted"
           >
             {t("chat.retry")}
           </button>

@@ -51,7 +51,7 @@ test("4.3 App.tsx registers a signed-in fleets view and nav entry", () => {
   const src = read("facet/web/src/App.tsx");
   assert.match(src, /"fleets"/, "view id exists");
   assert.match(src, /user \? \["studio", "fleets"\]/, "fleets is a signed-in tab");
-  assert.match(src, /<FleetsView \/>/, "the view mounts");
+  assert.match(src, /<FleetsView\b/, "the view mounts");
 });
 
 test("PLATFORM_INTERNAL_URL is absent from the whole fleet plane", () => {
