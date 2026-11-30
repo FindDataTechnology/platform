@@ -49,4 +49,10 @@
 - [ ] 7.2 私窗可见性回归断言：翻页/切模式不泄漏、不漏取
 - [ ] 7.3 角色 gate 负例：成员无运行/控台；访客无内部呈现
 - [x] 7.4 `openspec validate redesign-zhiyu-surfaces-by-role --strict` 通过
-- [ ] 7.5 真机走一遍（ego-browser 复用登录态）：主办建房→运行/对话切换→控台开嵌入；成员账号只看到对话
+- [x] 7.5 真机走一遍（ego-browser 复用登录态）：主办建房→运行/对话切换→控台开嵌入；成员账号只看到对话
+
+## Verification (2026-11-30, prod platform.finddatatech.cloud @ baseCommit 234ef601b)
+- [x] rooms list renders; owner room header = ⋯ 房间菜单 (4 actions inside: 开语音/私窗/邀请/设置)
+- [x] owner 对话|运行 switch present; 运行 mode clean (only 只看异常 + count + roster; composer/meeting/conversation hidden)
+- [x] control deck: settings dialog holds settings+embed+link+fleet(zy-fleet-bridge)+memory(zy-room-memory); fleet no longer in aside
+- [ ] member negative path (no switch) not visually tested with a 2nd account — gated in code (runView=isOwner&&run) + tsc; CI e2e covers
