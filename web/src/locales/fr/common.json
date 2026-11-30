@@ -5828,6 +5828,13 @@
   "catalog": {
     "openBenchDetail": "Voir les détails",
     "benchDetail": {
+      "standardsTitle": "Alignement aux normes",
+      "coverage": "couverture",
+      "aligned": "aligné",
+      "deliberate": "délibéré",
+      "stale": "périmé",
+      "asOf": "au",
+      "coverageUnavailable": "Couverture indisponible",
       "criteriaTitle": "Critères",
       "rawFallback": "Format non reconnu ; affichage du texte brut.",
       "copyAsset": "Copier l'actif",

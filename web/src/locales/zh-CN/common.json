@@ -5828,6 +5828,13 @@
   "catalog": {
     "openBenchDetail": "查看详情",
     "benchDetail": {
+      "standardsTitle": "标准对齐",
+      "coverage": "覆盖率",
+      "aligned": "已对齐",
+      "deliberate": "有意不对齐",
+      "stale": "待核实",
+      "asOf": "截至",
+      "coverageUnavailable": "覆盖率暂不可得",
       "criteriaTitle": "判据",
       "rawFallback": "格式未识别，以下为原文。",
       "copyAsset": "复制资产",

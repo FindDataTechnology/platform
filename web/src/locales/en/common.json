@@ -5828,6 +5828,13 @@
   "catalog": {
     "openBenchDetail": "View details",
     "benchDetail": {
+      "standardsTitle": "Standard alignment",
+      "coverage": "coverage",
+      "aligned": "aligned",
+      "deliberate": "deliberate",
+      "stale": "stale",
+      "asOf": "as of",
+      "coverageUnavailable": "Coverage unavailable",
       "criteriaTitle": "Criteria",
       "rawFallback": "Unrecognized format; showing raw text.",
       "copyAsset": "Copy asset",

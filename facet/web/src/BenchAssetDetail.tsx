@@ -6,6 +6,17 @@ import { OntologyGraph } from "./OntologyGraph";
 
 type Dict = Record<string, unknown>;
 type TypeRow = { type: string; count: number };
+type StandardRow = { id: string; edition?: string | null; alignments: number };
+type CoverageSummary = {
+  ratio?: number;
+  aligned?: number;
+  denominator?: number;
+  unaligned?: number;
+  deliberate_unanchored?: number;
+  stale?: number;
+  unregistered?: number;
+  as_of?: string | null;
+};
 
 type DetailData = {
   kind?: string;
@@ -18,6 +29,8 @@ type DetailData = {
   relationship_kinds?: TypeRow[];
   total_entities?: number;
   total_relationships?: number;
+  standards?: StandardRow[];
+  coverage?: CoverageSummary | null;
   entry_count?: number;
   truncated?: boolean;
   schema?: Dict | null;
@@ -120,6 +133,7 @@ function DetailBody({ data, domain }: { data: DetailData; domain: string }) {
     return (
       <div className="space-y-8">
         <OntologySchema data={data} />
+        <OntologyStandards data={data} />
         <OntologyInstances domain={domain} entityTypes={data.entity_types ?? []} tiers={(data.schema && Array.isArray(data.schema.tier_vocabulary) ? (data.schema.tier_vocabulary as string[]) : [])} sens={(data.schema && Array.isArray(data.schema.sensitivity_vocabulary) ? (data.schema.sensitivity_vocabulary as string[]) : [])} />
       </div>
     );
@@ -186,6 +200,56 @@ function OntologySchema({ data }: { data: DetailData }) {
   );
 }
 
+function OntologyStandards({ data }: { data: DetailData }) {
+  const { t } = useTranslation();
+  const cov = data.coverage ?? null;
+  const stds = data.standards ?? [];
+  if (!cov && stds.length === 0) return null;
+  const pct = cov && typeof cov.ratio === "number" ? Math.round(cov.ratio * 1000) / 10 : null;
+  return (
+    <section className="space-y-3">
+      <h2 className="text-sm font-semibold">{t("catalog.benchDetail.standardsTitle")}</h2>
+      {cov ? (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+            <span className="text-2xl font-semibold tracking-tight">
+              {pct != null ? `${pct}%` : "—"}
+              <span className="ml-2 align-middle text-xs font-normal text-muted-foreground">{t("catalog.benchDetail.coverage")}</span>
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {t("catalog.benchDetail.aligned")} {cov.aligned ?? 0}/{cov.denominator ?? 0}
+            </span>
+            {(cov.deliberate_unanchored ?? 0) > 0 && (
+              <span className="text-xs text-muted-foreground">{t("catalog.benchDetail.deliberate")} {cov.deliberate_unanchored}</span>
+            )}
+            {(cov.stale ?? 0) > 0 && (
+              <span className="text-xs text-muted-foreground">{t("catalog.benchDetail.stale")} {cov.stale}</span>
+            )}
+            {cov.as_of && (
+              <span className="text-xs text-muted-foreground">{t("catalog.benchDetail.asOf")} {String(cov.as_of).slice(0, 10)}</span>
+            )}
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded bg-muted" role="img" aria-label={`${pct ?? 0}%`}>
+            <div className="h-full bg-primary" style={{ width: `${pct ?? 0}%` }} />
+          </div>
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">{t("catalog.benchDetail.coverageUnavailable")}</p>
+      )}
+      {stds.length > 0 && (
+        <div className="flex flex-wrap items-baseline gap-2">
+          {stds.map((s) => (
+            <span key={s.id} className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-xs">
+              <span className="font-mono">{s.id}</span>
+              <span className="text-muted-foreground">{s.alignments}</span>
+            </span>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function ChipRow({ label, values }: { label: string; values: string[] }) {
   return (
     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -194,7 +258,7 @@ function ChipRow({ label, values }: { label: string; values: string[] }) {
         <span className="text-xs text-muted-foreground">—</span>
       ) : (
         values.map((v) => (
-          <span key={v} className="rounded border border-border px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+          <span key={v} className="rounded border border-border px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
             {v}
           </span>
         ))

@@ -5828,6 +5828,13 @@
   "catalog": {
     "openBenchDetail": "詳細を見る",
     "benchDetail": {
+      "standardsTitle": "標準アラインメント",
+      "coverage": "カバレッジ",
+      "aligned": "整合済み",
+      "deliberate": "意図的不整合",
+      "stale": "要確認",
+      "asOf": "時点",
+      "coverageUnavailable": "カバレッジは取得できません",
       "criteriaTitle": "評価基準",
       "rawFallback": "形式を認識できません。原文を表示します。",
       "copyAsset": "アセットをコピー",
