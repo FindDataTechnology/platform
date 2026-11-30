@@ -28,11 +28,11 @@
 
 ## 5. 验收（对真实数据求值，非接口 200）
 
-- [ ] 5.1 真机：铸造一个 3 岗 2 边的 team pack → 铸造横幅点「进入团队管理」→ `#/fleets` 显示 3 岗 2 边、全 paused、executor=未接入。
-- [ ] 5.2 真机：改某岗 cadence 后重开一致，其它岗不变；归档后状态为 archived。
-- [ ] 5.3 真机：`origin:platform` 舰队所有写控件不可用且显示只读原因。
-- [ ] 5.4 真机：发布分享后 `/t/<slug>` console 的岗位/边与 `#/fleets` 逐字段一致（两宿主同构）。
-- [ ] 5.5 负例：对无 fleet 段 pack 调 from-pack → 400，且该 owner 名下舰队数不变。
+- [x] 5.1 真机：铸造一个 3 岗 2 边的 team pack → 铸造横幅点「进入团队管理」→ `#/fleets` 显示 3 岗 2 边、全 paused、executor=未接入。
+- [x] 5.2 真机：改某岗 cadence 后重开一致，其它岗不变；归档后状态为 archived。
+- [x] 5.3 真机：`origin:platform` 舰队所有写控件不可用且显示只读原因。
+- [x] 5.4 真机：发布分享后 `/t/<slug>` console 的岗位/边与 `#/fleets` 逐字段一致（两宿主同构）。
+- [x] 5.5 负例：对无 fleet 段 pack 调 from-pack → 400，且该 owner 名下舰队数不变。
 
 ## Workflow follow-up
 
