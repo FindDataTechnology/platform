@@ -115,7 +115,7 @@ function AppCard({ entry, states }: { entry: AppGridEntry; states: Record<string
   const boardPath = boardPathFor(entry.id);
 
   return (
-    <Card data-testid={`app-card-${entry.id}`} className="flex flex-col gap-3">
+    <Card data-testid={`app-card-${entry.id}`} className="flex flex-col gap-3 transition-colors hover:border-primary/30">
       <div className="flex items-start justify-between gap-2">
         {/* Brand/product icon tile: a neutral identity marker, NOT an accent —
             the lamp stays on actions and live signals only (one-lamp rule). */}
