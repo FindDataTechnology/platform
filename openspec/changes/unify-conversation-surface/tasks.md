@@ -1,5 +1,7 @@
 # Tasks
 
+> 状态（2026-12-01，暂停·非废弃）：§1 契约层 5/5、§7.1/7.2 已完成（`@finddatatechnology/chat-kit` 0.1.1 已发 npm；`packages/core` 已改为转发）；§2 的呈现组件已抽到 `web/src/components/chat-kit/`（UserTurn/AssistantTurn/ToolBlock/ThinkingBlock/SkillBlock/ActivityGroup/ActionCard/QuestionCard/InputRequestCard/Composer/ChatWelcome/Markdown/ControlStrip 均在）。未完成的是「接线层」：部署开关 `CHAT_KIT`、`/chat` 与 `CopilotDock` 实迁、智语站内/访客、谦面 alias、§8 的传输/渲染/设计/同形四条门。续作前置：先在 CI 跑一次全量 e2e 作为 parity 基线（本机 8GB 不跑）。
+
 ## 1. 契约层（packages/core）
 
 - [x] 1.1 在 `packages/core` 定义统一 `Turn/Block` 类型（`ask`/`input_request`/`proposal`/`action` 以 tool 块 + `semanticKindOf` 承载，`artifact` 为回合级派生），并让现有 WS 事件投影复用同一类型；`node --test` 断言既有事件序列产出的块序列不变

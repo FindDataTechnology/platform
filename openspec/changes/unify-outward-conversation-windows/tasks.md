@@ -1,5 +1,7 @@
 # Tasks
 
+> 状态（2026-12-01，暂停·非废弃）：§1 的发布包已落地（`packages/chat-kit` → npm `@finddatatechnology/chat-kit@0.1.1`，行为零变化的前提未验）。其余未开始：萬星 `EmbedView`/`ChatView` 重写、四条线删 `SiteCopilot` 副本、AG-UI adapter、`WindowSession` 信封。续作前置：`unify-conversation-surface` 的 `CHAT_KIT` 部署开关先落地——否则外窗重写没有可回退的实现。
+
 ## 1. 发布 ChatKit
 
 - [ ] 1.1 从 `web/src/components/chat-kit` 抽出与宿主无关的组件与 controller，发布包 CI 通过
