@@ -8,7 +8,7 @@
 // server-resolved layout — no second hand-written list, and nothing the user
 // cannot already see in the rail. Actions reuse existing routes / global
 // events; recent sessions come from the chat store. No backend surface added.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Search } from "lucide-react";
@@ -26,6 +26,21 @@ interface PaletteItem {
   run: () => void;
 }
 
+// Object sources (continue-iteration): rooms / documents / fleets come from the
+// existing light list endpoints, fetched once per ~30s and merged into the
+// palette WITHOUT blocking first paint or stealing the input focus. Sessions
+// already ride the chat store.
+interface RawRoom { id: string; title?: string; status?: string }
+interface RawDoc { id: string; name?: string }
+interface RawFleet { id: string; name?: string }
+const OBJ_TTL_MS = 30_000;
+const objCache: { at: number; rooms: RawRoom[]; docs: RawDoc[]; fleets: RawFleet[] } = {
+  at: 0,
+  rooms: [],
+  docs: [],
+  fleets: [],
+};
+
 export function CommandPalette() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -33,17 +48,53 @@ export function CommandPalette() {
   const config = useAppConfig();
   const sessions = useChatStore((s) => s.sessions);
 
+  const [objs, setObjs] = useState<{ rooms: RawRoom[]; docs: RawDoc[]; fleets: RawFleet[] }>({
+    rooms: [],
+    docs: [],
+    fleets: [],
+  });
+
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const close = () => {
+  // Lazy object load on open; short-cached so repeated opens never re-fetch.
+  // Progressive: the palette renders actions/nav instantly, these merge in after.
+  useEffect(() => {
+    if (!open) return;
+    if (Date.now() - objCache.at < OBJ_TTL_MS) {
+      setObjs({ rooms: objCache.rooms, docs: objCache.docs, fleets: objCache.fleets });
+      return;
+    }
+    let alive = true;
+    (async () => {
+      const [r, d, f] = await Promise.allSettled([
+        fetch("/api/zhiyu/rooms").then((x) => (x.ok ? x.json() : null)),
+        fetch("/api/documents").then((x) => (x.ok ? x.json() : null)),
+        fetch("/api/fleets").then((x) => (x.ok ? x.json() : null)),
+      ]);
+      if (!alive) return;
+      const rooms: RawRoom[] = r.status === "fulfilled" && Array.isArray(r.value?.rooms) ? r.value.rooms : [];
+      const docs: RawDoc[] = d.status === "fulfilled" && Array.isArray(d.value?.documents) ? d.value.documents : [];
+      const fleets: RawFleet[] = f.status === "fulfilled" && Array.isArray(f.value?.fleets) ? f.value.fleets : [];
+      objCache.at = Date.now();
+      objCache.rooms = rooms;
+      objCache.docs = docs;
+      objCache.fleets = fleets;
+      setObjs({ rooms, docs, fleets });
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [open]);
+
+  const close = useCallback(() => {
     setOpen(false);
     setQuery("");
     setActive(0);
-  };
+  }, []);
 
   // Global toggle: ⌘K / Ctrl-K. Never steal it while the user is typing in a
   // field (the browser/field owns ⌘K there); when open, ⌘K closes.
@@ -61,7 +112,7 @@ export function CommandPalette() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, [open, close]);
 
   useEffect(() => {
     if (open) {
@@ -70,11 +121,11 @@ export function CommandPalette() {
     }
   }, [open]);
 
-  const resolveSettings = (slug: string) => {
+  const resolveSettings = useCallback((slug: string) => {
     const id = settingsPath(slug);
     navigate(id, { state: { backgroundLocation: location } });
     close();
-  };
+  }, [navigate, location, close]);
 
   const items = useMemo<PaletteItem[]>(() => {
     const navVisible = config.resolvedLayout?.nav ?? null; // null = older server: show all
@@ -176,15 +227,39 @@ export function CommandPalette() {
       }
     }
     return out;
-  }, [config.resolvedLayout, sessions, t, location, navigate]);
+  }, [config.resolvedLayout, sessions, t, location, navigate, close, resolveSettings]);
+
+  // Objects merge AFTER actions/nav, so a slow list never blocks first paint.
+  // Each group is capped and typed with its own micro-label.
+  const objectItems = useMemo<PaletteItem[]>(() => {
+    const out: PaletteItem[] = [];
+    const gRoom = t("commandPalette.groupRooms");
+    const gDoc = t("commandPalette.groupDocs");
+    const gFleet = t("commandPalette.groupFleets");
+    const rooms = [...objs.rooms]
+      .sort((a, b) => Number(b.status === "active") - Number(a.status === "active"))
+      .slice(0, 6);
+    for (const r of rooms) {
+      out.push({ id: `room-${r.id}`, group: gRoom, label: r.title || r.id, keywords: `room 房间 ${r.id}`, run: () => { navigate(`/zhiyu/${r.id}`); close(); } });
+    }
+    for (const d of objs.docs.slice(0, 6)) {
+      out.push({ id: `doc-${d.id}`, group: gDoc, label: d.name || d.id, keywords: `document 文档 ${d.id}`, run: () => { navigate("/knowledge"); close(); } });
+    }
+    for (const f of objs.fleets.slice(0, 6)) {
+      out.push({ id: `fleet-${f.id}`, group: gFleet, label: f.name || f.id, keywords: `fleet 舰队 ${f.id}`, run: () => { navigate(`/fleets/${f.id}`); close(); } });
+    }
+    return out;
+  }, [objs, t, navigate, close]);
+
+  const allItems = useMemo(() => [...items, ...objectItems], [items, objectItems]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter((it) =>
+    if (!q) return allItems;
+    return allItems.filter((it) =>
       `${it.label} ${it.keywords ?? ""} ${it.group}`.toLowerCase().includes(q),
     );
-  }, [items, query]);
+  }, [allItems, query]);
 
   // Keep the active index in range as the result set changes.
   useEffect(() => {
