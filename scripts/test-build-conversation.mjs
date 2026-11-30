@@ -65,3 +65,24 @@ test("the studio picks one shape by the switch, and the old one stays as fallbac
   assert.match(page, /<BuildConversation/);
   assert.match(page, /<AiDraftOverlay/, "the fallback path is still reachable");
 });
+
+test("empty states: the main action opens the build conversation with a first prompt", () => {
+  for (const [file, id] of [
+    ["web/src/pages/FleetsPage.tsx", "fleets-empty"],
+    ["web/src/pages/ZhiyuPage.tsx", "zhiyu-empty"],
+  ]) {
+    const src = read(file);
+    assert.match(src, new RegExp(`${id}-ai-draft`), `${file}: the AI action exists`);
+    assert.match(src, new RegExp(`${id}-manual`), `${file}: manual creation stays as the secondary path`);
+    assert.match(src, /new CustomEvent\("copilot-dock:open", \{\s*detail: \{ prompt:/, `${file}: the trigger carries a first prompt`);
+  }
+});
+
+test("the dock delivers the prompt as a prefill, never a send", () => {
+  const dock = read("web/src/components/CopilotDock.tsx");
+  assert.match(dock, /type: "copilot_prefill"/);
+  assert.equal(/type: "prompt"/.test(dock), false, "the dock never sends a turn by itself");
+  const page = read("web/src/pages/ChatPage.tsx");
+  assert.match(page, /copilot_prefill/);
+  assert.match(page, /prefillRef\.current\(text\)/, "the embed prefills through the composer, not a send");
+});

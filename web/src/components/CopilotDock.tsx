@@ -340,6 +340,7 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const contextPayloadRef = useRef({ boardLine, page: location.pathname, viewSummary: boardViewSummary });
   contextPayloadRef.current = { boardLine, page: location.pathname, viewSummary: boardViewSummary };
+  const pendingPromptRef = useRef<string | null>(null);
   const sendContext = useCallback(() => {
     const frame = frameRef.current;
     const { boardLine: line, page, viewSummary } = contextPayloadRef.current;
@@ -347,6 +348,13 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
       { type: "copilot_context", board: line, page, viewSummary },
       window.location.origin,
     );
+    // An empty-state entry asked for a build turn: deliver it with the context
+    // (prefill only — the embed never sends it on its own).
+    const pending = pendingPromptRef.current;
+    if (pending) {
+      frame?.contentWindow?.postMessage({ type: "copilot_prefill", text: pending }, window.location.origin);
+      pendingPromptRef.current = null;
+    }
   }, []);
 
   // The embed asks for context once its listener is registered
@@ -458,7 +466,9 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
   // restore-on-close contract keeps exactly one writer.
   useEffect(() => {
     if (!copilotEnabled || embedded) return;
-    const onOpen = () => {
+    const onOpen = (e: Event) => {
+      const prompt = (e as CustomEvent<{ prompt?: string }>).detail?.prompt;
+      if (prompt) pendingPromptRef.current = prompt;
       agentBeforeOpenRef.current = useChatStore.getState().currentAgent;
       setMounted(true);
       setOpen(true);

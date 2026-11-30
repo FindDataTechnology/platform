@@ -3696,6 +3696,7 @@
     "create": "Create team",
     "empty": "No agent teams yet — create your first one",
     "aiDraft": "Let AI draft a team",
+    "aiDraftPrompt": "Draft an agent team with me: state the goal, and I'll work out members and roles.",
     "archivedGroup": "Archived ({{count}})",
     "nameLabel": "Team name",
     "namePlaceholder": "e.g. Content Studio",
@@ -4319,6 +4320,7 @@
       "meta": "{{status}} · cap {{cap}} · {{at}}",
       "empty": "No rooms yet — open one and bring people, proxies and agents in.",
       "aiDraft": "Let AI draft a room",
+      "aiDraftPrompt": "Open a Zhiyu room with me: state the topic, and I'll draft the agenda and invitees.",
       "ended": "Ended ({{count}})"
     },
     "status": {

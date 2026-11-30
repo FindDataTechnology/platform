@@ -107,6 +107,12 @@ export function ChatPage({ send, onToggleNav }: Props) {
         setManualAgent(null);
         setFocusSent(null);
       }
+      // The host asked for a first turn (empty-state build entries). Prefill,
+      // never auto-send — the same rule as every other trial handoff.
+      if (e.data?.type === "copilot_prefill") {
+        const text = typeof e.data.text === "string" ? e.data.text : "";
+        if (text) prefillRef.current(text);
+      }
       if (e.data?.type === "copilot_context") {
         const d = e.data ?? {};
         const next = {
@@ -277,6 +283,10 @@ export function ChatPage({ send, onToggleNav }: Props) {
     setDraft(text);
     setFocusTick((n) => n + 1);
   };
+  // The message listener above predates the composer; it reaches the setter
+  // through this ref so its effect never has to resubscribe.
+  const prefillRef = useRef(prefillComposer);
+  prefillRef.current = prefillComposer;
 
   // Domain prompt: prefill once, and auto-send once when the socket is ready
   // and the demo site asked for it. The ref prevents a reconnect from sending
