@@ -2012,6 +2012,7 @@
       "noHarness": "実行主体の宣言なし"
     },
     "detail": {
+      "goal": "目標",
       "empty": "チームを選択または作成してください"
     },
     "shareLink": "共有リンク"
@@ -5962,6 +5963,11 @@
     "undescribed": "登録済みですが、まだ説明が書かれていません。"
   },
   "packPage": {
+    "detail": {
+      "domains": "能力領域",
+      "techDetails": "技術的な詳細",
+      "agentSkillCount": "スキル {{n}} 件"
+    },
     "back": "マーケットに戻る",
     "loading": "読み込み中…",
     "missing": "このエージェントは存在しません",
@@ -5977,7 +5983,7 @@
     "castTeam": "チームとして編成",
     "sections": {
       "overview": "概要",
-      "roles": "ロール",
+      "roles": "エージェント",
       "skills": "スキル",
       "mcp": "ツール",
       "memory": "メモリ",

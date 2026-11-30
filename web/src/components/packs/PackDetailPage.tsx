@@ -17,7 +17,9 @@ import { useTranslation } from "react-i18next";
 
 import * as api from "@/lib/packs-api";
 import { sectionsFor } from "./pack-sections";
-import type { PackDetail, PackManifest, PackReport } from "@/lib/packs-api";
+import type { PackDetail, PackFacets, PackManifest, PackReport } from "@/lib/packs-api";
+import { firstSentence } from "@/lib/packIdentity";
+import { DeedsSection } from "./DeedsSection";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/packs/Badge";
 import { AgentSpecSheet, type SpecPillars, type SpecTeam } from "@/components/packs/AgentSpecSheet";
@@ -173,6 +175,21 @@ export function PackDetailPage({
     };
   }, []);
   const [pack, setPack] = useState<PackDetail | null>(null);
+  // 领域词表（标签唯一真源）：chip 的文案来自 facet 声明词表，读不到就省略 chip，
+  // 不回显原始 slug（pack-display-format「详情读面呈现目标与能力域」）。
+  const [facets, setFacets] = useState<PackFacets | null>(null);
+  useEffect(() => {
+    let alive = true;
+    api
+      .getPackFacets()
+      .then((f) => alive && setFacets(f))
+      .catch(() => {
+        /* 词表不可得：chips 省略，主内容不受影响 */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [language]);
   const [state, setState] = useState<"loading" | "ready" | "missing" | "error">("loading");
   const [err, setErr] = useState<string | null>(null);
   const [active, setActive] = useState("overview");
@@ -309,7 +326,26 @@ export function PackDetailPage({
     );
   }
 
-  const m = pack.manifest ?? {};
+  const m = (pack.manifest ?? {}) as PackManifest & {
+    promise?: string;
+    outcomes?: { title: string; detail?: string }[];
+    domain?: string[];
+  };
+  // 首屏目标：声明优先，缺失回落到 description 首句（与市场卡片同一降级链）。
+  const goal = (m.promise ?? "").trim() || firstSentence(pack.description);
+  const heroOutcomes = Array.isArray(m.outcomes) ? m.outcomes.filter((o) => (o?.title ?? "").trim() !== "") : [];
+  // 能力域：manifest.domain 优先，回落到 pack 行的 domains；标签只取声明词表，
+  // 词表读不到就省略该 chip（不显示原始 slug）。
+  const domainSlugs = (Array.isArray(m.domain) ? m.domain : pack.domains) ?? [];
+  const domainChips = domainSlugs
+    .map((slug) => ({
+      slug,
+      label:
+        facets?.domains?.find((d) => d.slug === slug)?.label ??
+        facets?.vocabulary?.find((d) => d.slug === slug)?.label ??
+        null,
+    }))
+    .filter((c): c is { slug: string; label: string } => !!c.label);
   const fork = onFork ?? ((id: string) => window.open(`${studioOrigin ?? ""}/studio?fork=${encodeURIComponent(id)}`, "_self"));
 
   return (
@@ -377,7 +413,14 @@ export function PackDetailPage({
             {pack.publishedAt ? ` · ${new Date(pack.publishedAt).toLocaleDateString()}` : ""}
           </p>
           <div className="flex items-start justify-between gap-2">
-            <p className="max-w-3xl text-sm leading-relaxed">{pack.description}</p>
+            <div className="min-w-0 space-y-1">
+              {/* 首屏目标（pack-marketplace「详情按七段式信息架构呈现」1）：承诺位
+                  永远有内容——声明缺失时是 description 首句，不出现空槽位。 */}
+              <p className="text-xs font-medium text-muted-foreground">{t("packPage.detail.goal")}</p>
+              <p className="max-w-3xl text-base leading-relaxed" data-testid="pack-detail-goal">
+                {goal}
+              </p>
+            </div>
             <a
               href={`/api/packs/${pack.id}/versions/${pack.version}`}
               target="_blank"
@@ -388,6 +431,43 @@ export function PackDetailPage({
               {t("packs.detail.manifestJson")}
             </a>
           </div>
+          {heroOutcomes.length > 0 && (
+            <div data-testid="pack-detail-outcomes">
+              <p className="text-xs font-medium text-muted-foreground">{t("packs.detail.outcomes")}</p>
+              <ul className="mt-1 space-y-1">
+                {heroOutcomes.slice(0, 5).map((o) => (
+                  <li key={o.title} className="text-sm leading-6">
+                    <span className="font-medium text-foreground">{o.title}</span>
+                    {o.detail ? <span className="text-muted-foreground"> — {o.detail}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {(domainChips.length > 0 || pack.lineLabel) && (
+            <div className="flex flex-wrap items-center gap-1.5" data-testid="pack-detail-domains">
+              <span className="text-xs font-medium text-muted-foreground">{t("packPage.detail.domains")}</span>
+              {pack.lineLabel && (
+                <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground" data-testid="pack-detail-line-chip">
+                  {pack.lineLabel}
+                </span>
+              )}
+              {domainChips.map((c) => (
+                <span
+                  key={c.slug}
+                  className="rounded-full border border-primary/30 bg-primary/5 px-2 py-0.5 text-xs text-primary"
+                  data-testid={`pack-detail-domain-${c.slug}`}
+                >
+                  {c.label}
+                </span>
+              ))}
+            </div>
+          )}
+          {pack.description && (
+            <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground" data-testid="pack-detail-description">
+              {pack.description}
+            </p>
+          )}
           {!!pack.tags?.length && (
             <div className="flex gap-1.5 flex-wrap">
               {pack.tags.map((tag) => (
@@ -411,6 +491,20 @@ export function PackDetailPage({
           )}
         </header>
 
+        {/* 智能体名单（pack-marketplace 首屏顺序 2）：首屏之后先看「谁在干活」，
+            逐项规格书留到构成段。纯技能包整段不渲染。 */}
+        <AgentRoster pack={pack} />
+
+        {/* 能力（首屏顺序 3）：人话分组在上，技术三轴折叠。 */}
+        <CapabilitySection
+          capabilities={(pack as { capabilities?: PackCapability[] | null }).capabilities ?? null}
+          anchor="capabilities"
+        />
+
+        {/* 实绩（首屏顺序 4）：只由读数派生，空态也如实。 */}
+        <DeedsSection deeds={deeds} anchor="deeds" />
+
+        {/* 试法（首屏顺序 5）：三步上手 + 示例问题。 */}
         <OutcomesGuideExamples pack={pack} onUsePrompt={onUsePrompt} />
 
 
@@ -434,7 +528,7 @@ export function PackDetailPage({
             variant="full"
             sectionAnchors
             testIdPrefix="pack"
-            deeds={deeds}
+            deeds={undefined}
             badge={pack.badge ?? null}
             facade={pack.facade === true}
             official={pack.official === true}
@@ -464,13 +558,6 @@ export function PackDetailPage({
           />
           </div>
         </div>
-
-        {/* 能力视图（capability-layer）：把后端已推导的三轴条目表呈现出来。
-            放在 AgentSpecSheet 之后——那一份是「逐项细看」，这一份是「一眼看全」。 */}
-        <CapabilitySection
-          capabilities={(pack as { capabilities?: PackCapability[] | null }).capabilities ?? null}
-          anchor="capabilities"
-        />
 
         {m.facade && (
           <section data-section="facade" className="mt-8" data-testid="pack-facade-info">
@@ -593,19 +680,51 @@ export function PackDetailPage({
   );
 }
 
-/** ② 你会得到 / 引导卡 / 示例问题 —— 三段只在有内容时出现，各自独立。 */
+/** 智能体名单（pack-marketplace 首屏顺序 2）：名称 + 一句话角色简介。
+ *  简介优先取 manifest 的 `description`（spec 的「一句话角色简介」），缺失时
+ *  截 persona 首句——persona 是写给模型的指令，不是给读者的介绍。纯技能包
+ *  没有智能体，整段不渲染。 */
+function AgentRoster({ pack }: { pack: PackDetail }) {
+  const { t } = useTranslation();
+  const agents = pack.manifest?.agents ?? [];
+  if (agents.length === 0) return null;
+  return (
+    <section data-section="roles" className="mt-8" data-testid="pack-agents">
+      <h2 className="mb-2 text-lg font-semibold">{t("packs.detail.agents")}</h2>
+      <div className="space-y-2">
+        {agents.map((a) => {
+          const blurb = (a.description ?? "").trim() || firstSentence(a.persona);
+          // 未知 ≠ 零：只有声明了 resources.skills 才报数。
+          const skillCount = Array.isArray(a.resources?.skills) ? a.resources.skills.length : null;
+          return (
+            <div key={a.id} className="rounded-md border border-border p-3" data-testid={`pack-agent-${a.id}`}>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium text-foreground">{a.name}</span>
+                {a.serving && (
+                  <span className="rounded-md border border-primary/40 bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-primary" data-testid={`pack-agent-serving-${a.id}`}>
+                    A2A
+                  </span>
+                )}
+                {skillCount !== null && skillCount > 0 && (
+                  <span className="text-xs text-muted-foreground">{t("packPage.detail.agentSkillCount", { n: skillCount })}</span>
+                )}
+              </div>
+              {blurb && <p className="mt-1 text-sm leading-6 text-muted-foreground">{blurb}</p>}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/** 引导卡 + 示例问题 —— 首屏已承载「你会得到」，这里只留试法。 */
 function OutcomesGuideExamples({ pack, onUsePrompt }: { pack: PackDetail; onUsePrompt?: (p: string) => void }) {
   const { t } = useTranslation();
   const m = pack.manifest;
   const [copied, setCopied] = useState<number | null>(null);
   const manifestGuide = (m as { guide?: { steps: { title: string; body: string }[]; examples?: { title: string; text: string }[] } } | undefined)?.guide;
   const guide: PackGuide | null = manifestGuide ? { name: pack.name, steps: manifestGuide.steps as PackGuide["steps"] } : null;
-  // ② 你会得到 (specs/pack-display-format 缺省降级链): the v2 outcomes win;
-  // otherwise three step TITLES from the guide compose the promise list.
-  const outcomes: { title: string; detail?: string }[] =
-    Array.isArray((m as { outcomes?: { title: string; detail?: string }[] }).outcomes) && (m as { outcomes?: { title: string; detail?: string }[] }).outcomes!.length > 0
-      ? (m as { outcomes?: { title: string; detail?: string }[] }).outcomes ?? []
-      : (manifestGuide?.steps ?? []).slice(0, 3).map((st) => ({ title: st.title }));
   const v2Examples = Array.isArray((m as { examples?: { title: string; prompt: string }[] }).examples)
     ? ((m as { examples?: { title: string; prompt: string }[] }).examples ?? []).map((e) => ({ title: e.title, text: e.prompt }))
     : [];
@@ -613,19 +732,6 @@ function OutcomesGuideExamples({ pack, onUsePrompt }: { pack: PackDetail; onUseP
     v2Examples.length > 0 ? v2Examples : manifestGuide?.examples && manifestGuide.examples.length > 0 ? manifestGuide.examples : promptsFor(pack.id) ?? [];
   return (
     <>
-      {outcomes.length > 0 && (
-        <section className="mt-6 rounded-md border border-border p-3" data-testid="pack-detail-outcomes">
-          <h2 className="mb-2 font-medium">{t("packs.detail.outcomes")}</h2>
-          <ul className="space-y-1">
-            {outcomes.slice(0, 5).map((o) => (
-              <li key={o.title} className="text-xs leading-5">
-                <span className="font-medium text-foreground">{o.title}</span>
-                {o.detail ? <span className="text-muted-foreground"> — {o.detail}</span> : null}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
       {guide && (
         <section className="mt-4 rounded-md border border-primary/30 bg-primary/5 p-3" data-testid="pack-guide-card">
           <h2 className="mb-2 font-medium">{t("packs.guide.title")}</h2>

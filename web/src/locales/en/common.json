@@ -2012,6 +2012,7 @@
       "noHarness": "No executor declared"
     },
     "detail": {
+      "goal": "Goal",
       "empty": "Pick or create a team"
     },
     "shareLink": "Share link"
@@ -5962,6 +5963,11 @@
     "undescribed": "Listed in the registry, but nobody has written a description yet."
   },
   "packPage": {
+    "detail": {
+      "domains": "Capability areas",
+      "techDetails": "Technical details",
+      "agentSkillCount": "{{n}} skills"
+    },
     "back": "Back to the market",
     "loading": "Loading…",
     "missing": "No such agent",
@@ -5977,7 +5983,7 @@
     "castTeam": "Cast as a team",
     "sections": {
       "overview": "Overview",
-      "roles": "Roles",
+      "roles": "Agents",
       "skills": "Skills",
       "mcp": "Tools",
       "memory": "Memory",

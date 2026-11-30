@@ -639,7 +639,7 @@ export function AgentSpecSheet({
         empty={t("packs.specSheet.emptyPersona")}
         count={roleRows.length}
         testId={`${testIdPrefix}-persona`}
-        anchor={sectionAnchors ? "roles" : undefined}
+        anchor={undefined}
       >
         <div className="space-y-2">
           {roleRows.map((a) => (

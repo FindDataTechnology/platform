@@ -51,7 +51,7 @@ function Axis({ axis, value }: { axis: keyof typeof AXIS_LABEL_KEY; value?: stri
   const { t } = useTranslation();
   const key = value ? AXIS_VALUES[axis]?.[value] : null;
   return (
-    <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
       <span className="opacity-70">{t(AXIS_LABEL_KEY[axis])}</span>
       <span className="rounded-sm bg-muted px-1 py-px">
         {/* 未知取值原样显示：把没见过的值映射成「未知」会掩盖服务端新增的轴值 */}
@@ -92,33 +92,50 @@ export function CapabilitySection({
       <div className="space-y-4">
         {[...groups.entries()].map(([kind, list]) => (
           <div key={kind}>
-            <div className="mb-1.5 flex items-baseline gap-2 text-xs font-medium">
+            <div className="mb-1.5 flex items-baseline gap-2 text-sm font-medium">
               <span>{KIND_LABEL_KEY[kind] ? t(KIND_LABEL_KEY[kind]) : kind}</span>
-              <span className="font-mono text-[11px] text-muted-foreground">{list.length}</span>
+              <span className="font-mono text-xs text-muted-foreground">{list.length}</span>
             </div>
             <ul className="space-y-1">
-              {list.map((c, i) => (
-                <li
-                  key={`${kind}:${c.name ?? `opaque-${i}`}`}
-                  className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-border px-2.5 py-1.5"
-                  data-testid={`${testId}-row-${c.opaque ? `opaque-${i}` : c.name}`}
-                >
-                  {c.opaque ? (
-                    // 占位：有这个能力但当前读者看不见。如实说「由提供方维护」，
-                    // 不显示名字（服务端也不给），更不整行删掉。
-                    <span className="text-xs italic text-muted-foreground">
-                      {c.note ?? t("packPage.capability.opaque")}
-                    </span>
-                  ) : (
-                    <>
-                      <span className="font-mono text-xs text-foreground">{c.name}</span>
-                      <Axis axis="origin" value={c.origin} />
-                      <Axis axis="visibility" value={c.visibility} />
-                      <Axis axis="scope" value={c.scope} />
-                    </>
-                  )}
-                </li>
-              ))}
+              {list.map((c, i) => {
+                // 技能行带服务端已给的一句话说明（pack-marketplace 首屏顺序 3）：
+                // 读者先看「这是什么能力」，三轴技术细节折叠在行内。
+                const description = typeof c.detail?.description === "string" ? c.detail.description.trim() : "";
+                return (
+                  <li
+                    key={`${kind}:${c.name ?? `opaque-${i}`}`}
+                    className="rounded-md border border-border px-2.5 py-1.5"
+                    data-testid={`${testId}-row-${c.opaque ? `opaque-${i}` : c.name}`}
+                  >
+                    {c.opaque ? (
+                      // 占位：有这个能力但当前读者看不见。如实说「由提供方维护」，
+                      // 不显示名字（服务端也不给），更不整行删掉。
+                      <span className="text-xs italic text-muted-foreground">
+                        {c.note ?? t("packPage.capability.opaque")}
+                      </span>
+                    ) : (
+                      <div className="space-y-1">
+                        <span className="font-mono text-xs text-foreground">{c.name}</span>
+                        {description && (
+                          <p className="text-sm leading-6 text-muted-foreground" data-testid={`${testId}-desc-${c.name}`}>
+                            {description}
+                          </p>
+                        )}
+                        <details className="text-xs text-muted-foreground">
+                          <summary className="cursor-pointer hover:text-foreground">
+                            {t("packPage.detail.techDetails")}
+                          </summary>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <Axis axis="origin" value={c.origin} />
+                            <Axis axis="visibility" value={c.visibility} />
+                            <Axis axis="scope" value={c.scope} />
+                          </div>
+                        </details>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </div>
         ))}

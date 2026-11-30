@@ -25,7 +25,7 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import express from "express";
-import { PACK_LIMITS, packLimits, validatePackManifest as validateManifest, validateRhythm, budgetMinutesError, modelIdError, DISPLAY_FIELDS } from "../lib/pack-manifest.js";
+import { PACK_LIMITS, packLimits, validatePackManifest as validateManifest, validateRhythm, budgetMinutesError, modelIdError, DISPLAY_FIELDS, missingDisplayFields } from "../lib/pack-manifest.js";
 import { collectPublishVerdict, CREATOR_GROUP_REQUIRED } from "./pack-publish-gates.js";
 import * as connectorBindingsModule from "../connector-bindings.js";
 import { mintDeploymentBindings, mintableBindings, pruneDeploymentBindings } from "../deployment-bindings.js";
@@ -823,7 +823,7 @@ export function createPackRegistry({ file }) {
         } catch {
           /* unreadable manifest: every field reads as absent, which is true */
         }
-        const missing = DISPLAY_FIELDS.filter((f) => (manifest && manifest[f]) === undefined);
+        const missing = missingDisplayFields(manifest);
         const present = DISPLAY_FIELDS.filter((f) => (manifest && manifest[f]) !== undefined);
         return { id: r.id, name: r.name, present, missing, gapCount: missing.length };
       });
@@ -1732,7 +1732,10 @@ export function registerPackRoutes(app, {
     } catch (e) {
       console.warn(`[packs] verification record failed after publish: ${e?.message || e}`);
     }
-    res.json(result);
+    // 显示字段缺口（pack-display-format「显示字段完整性在发布面给出可对账告警」）：
+    // 非阻断——发布已成功，响应只报告最新版本缺哪些字段，供作者补齐；
+    // 不生成、不预填任何文本。
+    res.json({ ...result, displayGaps: missingDisplayFields(manifest) });
   });
 
   // Dry-run validation (creator-pack-forge-support): the same gate sequence

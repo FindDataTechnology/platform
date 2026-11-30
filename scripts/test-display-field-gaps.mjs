@@ -104,3 +104,17 @@ test("两个对账视图的标题不同词（五语各自）", () => {
     assert.notEqual(gapsTitle, covTitle, `${loc}: 两个视图标题相同（${gapsTitle}）——读者会以为是同一件事`);
   }
 });
+
+test("发布告警与对账台共用同一判定（missingDisplayFields）", async () => {
+  // 发布响应里的 displayGaps 与运营面对账台必须是同一个判定函数：两处各写
+  // 一遍 `manifest[f] === undefined` 会在日后出现「发布说齐了、对账台说缺」。
+  const { missingDisplayFields } = await import("../lib/pack-manifest.js");
+  const dir = mkdtempSync(join(tmpdir(), "fd-gaps-"));
+  const registry = createPackRegistry({ file: join(dir, "packs.db") });
+  const { id } = registry.publish({ email: "a@b.c", manifest: BARE });
+  const row = registry.displayFieldGaps().find((r) => r.id === id);
+  assert.deepEqual(row.missing, missingDisplayFields(BARE));
+  assert.deepEqual(missingDisplayFields(BARE), DISPLAY_FIELDS, "裸 manifest 六个字段全缺");
+  assert.deepEqual(missingDisplayFields(FULL), [], "全声明时告警为空");
+  rmSync(dir, { recursive: true, force: true });
+});

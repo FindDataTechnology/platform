@@ -2012,6 +2012,7 @@
       "noHarness": "Sin ejecutor declarado"
     },
     "detail": {
+      "goal": "Objetivo",
       "empty": "Elige o crea un equipo"
     },
     "shareLink": "Enlace para compartir"
@@ -5962,6 +5963,11 @@
     "undescribed": "Registrado en el catálogo, pero nadie ha escrito una descripción todavía."
   },
   "packPage": {
+    "detail": {
+      "domains": "Áreas de capacidad",
+      "techDetails": "Detalles técnicos",
+      "agentSkillCount": "{{n}} habilidades"
+    },
     "back": "Volver al mercado",
     "loading": "Cargando…",
     "missing": "Este agente no existe",
@@ -5977,7 +5983,7 @@
     "castTeam": "Crear un equipo",
     "sections": {
       "overview": "Resumen",
-      "roles": "Roles",
+      "roles": "Agentes",
       "skills": "Habilidades",
       "mcp": "Herramientas",
       "memory": "Memoria",

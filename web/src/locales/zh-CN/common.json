@@ -2012,6 +2012,7 @@
       "noHarness": "未声明执行方"
     },
     "detail": {
+      "goal": "目标",
       "empty": "选择或新建一个团队"
     },
     "shareLink": "分享链接"
@@ -5962,6 +5963,11 @@
     "undescribed": "条目已登记，但还没有人写过说明。"
   },
   "packPage": {
+    "detail": {
+      "domains": "能力域",
+      "techDetails": "技术细节",
+      "agentSkillCount": "{{n}} 项技能"
+    },
     "back": "返回智能体市场",
     "loading": "读取中…",
     "missing": "没有找到这个智能体",
@@ -5977,7 +5983,7 @@
     "castTeam": "一键装成团队",
     "sections": {
       "overview": "概览",
-      "roles": "角色",
+      "roles": "智能体",
       "skills": "技能",
       "mcp": "工具",
       "memory": "记忆",

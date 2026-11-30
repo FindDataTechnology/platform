@@ -2012,6 +2012,7 @@
       "noHarness": "Aucun exécuteur déclaré"
     },
     "detail": {
+      "goal": "Objectif",
       "empty": "Choisissez ou créez une équipe"
     },
     "shareLink": "Lien de partage"
@@ -5962,6 +5963,11 @@
     "undescribed": "Référencé, mais personne n'a encore rédigé de description."
   },
   "packPage": {
+    "detail": {
+      "domains": "Domaines de compétence",
+      "techDetails": "Détails techniques",
+      "agentSkillCount": "{{n}} compétences"
+    },
     "back": "Retour au marché",
     "loading": "Chargement…",
     "missing": "Cet agent n’existe pas",
@@ -5977,7 +5983,7 @@
     "castTeam": "Créer une équipe",
     "sections": {
       "overview": "Aperçu",
-      "roles": "Rôles",
+      "roles": "Agents",
       "skills": "Compétences",
       "mcp": "Outils",
       "memory": "Mémoire",
