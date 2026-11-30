@@ -218,20 +218,27 @@ export function MeetingPanel({
         ) : null}
       </div>
       <div className="flex items-center gap-2" data-testid="zhiyu-meeting-controls">
-        <Label htmlFor="meeting-title" className="text-xs text-muted-foreground">
-          {t("zhiyu.meeting.titleLabel")}
-        </Label>
-        <Input
-          id="meeting-title"
-          className="h-7 max-w-48"
-          value={title}
-          placeholder={t("zhiyu.meeting.titlePlaceholder")}
-          onChange={(e) => setTitle(e.target.value)}
-          data-testid="zhiyu-meeting-title"
-        />
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => void open()} data-testid="zhiyu-meeting-open">
-          {t("zhiyu.meeting.open")}
-        </Button>
+        {/* Start controls appear only when there is no live meeting — you
+            cannot start a second one, so leaving them on a running meeting just
+            adds a dead row. (No-meeting and just-ended rooms keep the entry.) */}
+        {(!meeting || meeting.status === "ended") && (
+          <>
+            <Label htmlFor="meeting-title" className="text-xs text-muted-foreground">
+              {t("zhiyu.meeting.titleLabel")}
+            </Label>
+            <Input
+              id="meeting-title"
+              className="h-7 max-w-48"
+              value={title}
+              placeholder={t("zhiyu.meeting.titlePlaceholder")}
+              onChange={(e) => setTitle(e.target.value)}
+              data-testid="zhiyu-meeting-title"
+            />
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => void open()} data-testid="zhiyu-meeting-open">
+              {t("zhiyu.meeting.open")}
+            </Button>
+          </>
+        )}
         {meeting && meeting.status === "open" && (
           <>
             <span className="text-xs text-muted-foreground" data-testid="zhiyu-meeting-running">
