@@ -372,7 +372,7 @@ export function ZhiyuPage() {
 
         {notices.length > 0 && (
           <Card data-testid="zhiyu-notices" title={t("zhiyu.notices.title")}>
-            <ul className="space-y-1.5 text-sm text-muted-foreground">
+            <ul className="divide-y divide-border/50 text-sm text-muted-foreground">
               {notices.map((n) => {
                 // A broadcast carries a title AND a body, so it gets a block of
                 // its own rather than the one-line ambient template every other
@@ -380,12 +380,12 @@ export function ZhiyuPage() {
                 // server payload verbatim — the client never re-derives them.
                 if (n.type === "broadcast") {
                   return (
-                    <li key={n.id} className="space-y-1 border-l border-primary/40 pl-2" data-testid="zhiyu-notice-broadcast">
+                    <li key={n.id} className="space-y-1 py-1.5" data-testid="zhiyu-notice-broadcast">
                       <div className="flex items-baseline justify-between gap-3">
-                        <span className="text-xs uppercase tracking-wide text-primary">
+                        <span className="text-[11px] uppercase tracking-wide text-primary">
                           {t("zhiyu.notices.broadcastTitle")}
                         </span>
-                        <span className="shrink-0 text-xs">{new Date(n.createdAt).toLocaleString()}</span>
+                        <span className="shrink-0 text-[11px] tabular-nums opacity-60">{new Date(n.createdAt).toLocaleString()}</span>
                       </div>
                       <p className="text-sm font-medium text-foreground">
                         {String(n.payload?.title ?? "")}
@@ -397,14 +397,14 @@ export function ZhiyuPage() {
                   );
                 }
                 return (
-                  <li key={n.id} className="flex justify-between gap-3">
+                  <li key={n.id} className="flex items-baseline justify-between gap-3 py-1.5">
                     <span className="truncate">
                       {t(`zhiyu.notices.${n.type}`, {
                         room: String(n.payload?.roomTitle ?? ""),
                         from: String(n.payload?.from ?? n.payload?.invitedBy ?? ""),
                       })}
                     </span>
-                    <span className="shrink-0 text-xs">{new Date(n.createdAt).toLocaleString()}</span>
+                    <span className="shrink-0 text-[11px] tabular-nums opacity-60">{new Date(n.createdAt).toLocaleString()}</span>
                   </li>
                 );
               })}

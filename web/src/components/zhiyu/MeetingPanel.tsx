@@ -297,35 +297,33 @@ export function MeetingPanel({
       </div>
 
       {view && (
-        <div className="flex flex-col gap-1 text-xs text-muted-foreground" data-testid="zhiyu-meeting-view">
-          <div className="flex flex-wrap gap-3">
-            <span>
-              {t("zhiyu.meeting.participants", { count: view.participants.length })}
-            </span>
-            <span data-testid="zhiyu-meeting-delivered">
-              {t("zhiyu.meeting.delivered", { count: view.delivered })}
-            </span>
-            <span data-testid="zhiyu-meeting-awaiting">
-              {t("zhiyu.meeting.awaiting", { count: view.awaitingConfirmation })}
-            </span>
-            {/* Stated, not implied: phones have no shared clock. */}
-            <span data-testid="zhiyu-meeting-order">{t("zhiyu.meeting.orderArrival")}</span>
+        <details className="group text-xs text-muted-foreground" data-testid="zhiyu-meeting-view">
+          <summary className="flex cursor-pointer list-none items-center gap-2 tabular-nums [&::-webkit-details-marker]:hidden">
+            <span data-testid="zhiyu-meeting-delivered">{t("zhiyu.meeting.delivered", { count: view.delivered })}</span>
+            <span className="opacity-50">·</span>
+            <span data-testid="zhiyu-meeting-awaiting">{t("zhiyu.meeting.awaiting", { count: view.awaitingConfirmation })}</span>
+            <span className="ml-auto text-[11px] opacity-60 group-open:hidden">{t("zhiyu.meeting.participants", { count: view.participants.length })}</span>
+          </summary>
+          <div className="mt-1 flex flex-col gap-1">
+            <div className="flex flex-wrap gap-3">
+              <span data-testid="zhiyu-meeting-order">{t("zhiyu.meeting.orderArrival")}</span>
+            </div>
+            <ul className="flex flex-col gap-0.5">
+              {view.participants.map((p) => (
+                <li key={p.memberRef} className="flex gap-2" data-testid={`zhiyu-meeting-participant-${p.memberRef}`}>
+                  <span>{p.memberRef}</span>
+                  <span>
+                    {p.state === "finished"
+                      ? t("zhiyu.meeting.streamFinished")
+                      : p.state === "abandoned"
+                        ? t("zhiyu.meeting.streamAbandoned")
+                        : t("zhiyu.meeting.streamJoined")}
+                  </span>
+                </li>
+              ))}
+            </ul>
           </div>
-          <ul className="flex flex-col gap-0.5">
-            {view.participants.map((p) => (
-              <li key={p.memberRef} className="flex gap-2" data-testid={`zhiyu-meeting-participant-${p.memberRef}`}>
-                <span>{p.memberRef}</span>
-                <span>
-                  {p.state === "finished"
-                    ? t("zhiyu.meeting.streamFinished")
-                    : p.state === "abandoned"
-                      ? t("zhiyu.meeting.streamAbandoned")
-                      : t("zhiyu.meeting.streamJoined")}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
+        </details>
       )}
     </div>
   );
