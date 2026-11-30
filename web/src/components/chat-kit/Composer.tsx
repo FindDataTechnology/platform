@@ -222,6 +222,10 @@ export function Composer({ send, value, onChange, focusTick = 0 }: Props) {
   // stays closed until the card is answered or cancelled, so the ask's answer
   // never competes with a parallel prompt in the same turn.
   const pendingQuestion = useChatStore((s) => s.pendingQuestion);
+  // Runtime readiness, not mere socket state: a prompt sent during a cold
+  // start (socket up, dsh still booting) comes back as a failure. Until the
+  // connect burst lands, submits queue and the page flushes them.
+  const runtimeReady = useChatStore((s) => s.currentAgent !== null && s.currentPreset !== null);
   const canSend =
     !!trimmed &&
     !isUploading &&
@@ -304,8 +308,9 @@ export function Composer({ send, value, onChange, focusTick = 0 }: Props) {
     // socket is not up yet the prompt is QUEUED and the page flushes it on
     // connect (copilot-wake-latency D1/D3) — a waking cell must never swallow
     // what the user typed.
-    chat.submitPrompt(text, status === "connected");
-    if (status === "connected") send({ type: "prompt", text });
+    const ready = status === "connected" && runtimeReady;
+    chat.submitPrompt(text, ready);
+    if (ready) send({ type: "prompt", text });
     onChange("");
     setAttachments([]);
   };

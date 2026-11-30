@@ -316,10 +316,13 @@ export function ChatPage({ send, onToggleNav }: Props) {
   // Queued prompts leave the moment the socket comes up (copilot-wake-latency
   // D3): typing while a waking cell is still starting must not lose the text.
   useEffect(() => {
-    if (status !== "connected") return;
+    // Flush only when the runtime has actually answered its connect burst —
+    // a bare socket-up is not readiness: the cell may still be starting dsh and
+    // a prompt sent then comes back as a failure (observed live on a cold pod).
+    if (status !== "connected" || currentAgent === null || currentPreset === null) return;
     const texts = useChatStore.getState().flushQueuedPrompts();
     for (const text of texts) sendWithContext({ type: "prompt", text });
-  }, [status, sendWithContext]);
+  }, [status, currentAgent, currentPreset, sendWithContext]);
   // A queued prompt that never gets a socket expires visibly, not silently.
   useEffect(() => {
     const QUERY_TTL_MS = 10 * 60_000;
