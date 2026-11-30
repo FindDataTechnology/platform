@@ -94,7 +94,8 @@ test("the dock delivers the prompt as a prefill, never a send", () => {
 test("a trial can continue as a build draft without writing anything", () => {
   const page = read("web/src/pages/ChatPage.tsx");
   assert.match(page, /data-testid="trial-to-build"/);
-  assert.match(page, /\/studio\?new=agent&prompt=/, "the trial context seeds the build conversation");
+  assert.match(page, /studioHref\(`\?new=agent&prompt=/, "the handoff carries the context in the supply-domain deep link");
+  assert.match(page, /window\.open\(studioHref/, "…opened in its own tab, not routed to a retired local /studio");
   const studio = read("web/src/pages/AgentStudioPage.tsx");
   assert.match(studio, /searchParams\.get\("prompt"\)/, "the studio reads the seed from the URL");
   assert.equal(/adoptAi\(/.test(studio.split("const runAiDraft")[1]?.split("const adoptAi")?.[0] ?? ""), false, "arriving drafts nothing");

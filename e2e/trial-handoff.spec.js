@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { pinLocaleEn } from "./helpers.js";
+import { gotoChat, pinLocaleEn } from "./helpers.js";
 
 // The unified trial handoff at its landing point (openspec:
 // conversational-build-and-trial — 试用交接是唯一入口模型 / 首句预填但不擅自发送 /
@@ -61,13 +61,34 @@ test("a domain page leads with a trial conversation, context included", async ({
   expect(u.searchParams.get("autosend"), "prefilled, not auto-sent").toBeNull();
 });
 
-test("a trial continues as a build draft and lands unadopted", async ({ page }) => {
-  // The chat-side handoff lands here (conversational-build-and-trial 3.6):
-  // the build conversation opens with the context prefilled, NO draft exists
-  // and nothing is adopted until a human runs and picks fields.
-  await page.goto(`/studio?new=agent&prompt=${encodeURIComponent("法律领域页")}`);
-  await expect(page.getByTestId("build-conversation")).toBeVisible({ timeout: 15000 });
-  await expect(page.getByTestId("ws-ai-draft-prompt")).toHaveValue("法律领域页");
-  await expect(page.getByTestId("ws-ai-draft-review")).toHaveCount(0);
-  await expect(page.getByTestId("ws-ai-draft-adopt-picked")).toHaveCount(0);
+test("a finished trial hands off to the supply-domain build conversation, unadopted", async ({ page }) => {
+  // 3.6: the handoff carries the trial context into the studio deep link in its
+  // OWN tab (the creation surface lives on the supply domain; a 壹座-local
+  // /studio is retired). Nothing is drafted or adopted by the handoff itself.
+  await page.addInitScript(() => {
+    window.__opened = [];
+    window.open = (url) => {
+      window.__opened.push(String(url));
+      return null;
+    };
+  });
+  await gotoChat(page);
+  await page.goto(`/chat?ctx=${encodeURIComponent("法律领域页")}&prompt=${encodeURIComponent("你好")}`);
+  const input = page.getByTestId("composer-input");
+  await expect(input).toHaveValue("你好", { timeout: 15000 });
+  await expect(page.getByTestId("trial-to-build")).toHaveCount(0, { timeout: 5000 });
+
+  // One real turn gives the trial something to continue from.
+  await input.press("Enter");
+  await expect(page.getByTestId("turn-user")).toHaveCount(1, { timeout: 20000 });
+  const handoff = page.getByTestId("trial-to-build");
+  await expect(handoff).toBeVisible({ timeout: 30000 });
+
+  await handoff.click();
+  const opened = await page.evaluate(() => window.__opened);
+  expect(opened, "the handoff opens in its own tab").toHaveLength(1);
+  const u = new URL(opened[0]);
+  expect(u.pathname).toContain("/#/studio");
+  expect(new URLSearchParams(u.hash.split("?")[1] || "").get("new")).toBe("agent");
+  expect(new URLSearchParams(u.hash.split("?")[1] || "").get("prompt")).toBe("法律领域页");
 });

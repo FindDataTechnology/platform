@@ -27,7 +27,7 @@ import { AgentStudioPage } from "@/pages/AgentStudioPage";
 import { Button } from "@/components/ui/button";
 import { useAuthStoreShim } from "./studioAuthShim";
 
-const QUERY_KEYS = ["new", "doc", "fork"];
+const QUERY_KEYS = ["new", "doc", "fork", "prompt"];
 
 // The run domain (壹座) origin for the optional "open on platform" exit
 // (facet-owns-its-fleets D5). Casting no longer opens it automatically: the
@@ -35,7 +35,7 @@ const QUERY_KEYS = ["new", "doc", "fork"];
 // as a secondary action.
 const RUN_ORIGIN = import.meta.env.VITE_RUN_ORIGIN ?? "https://platform.finddatatech.cloud";
 
-/** Extract the studio deep-link query (?new=agent&doc=&fork=) from the hash
+/** Extract the studio deep-link query (?new=agent&doc=&fork=&prompt=) from the hash
  * fragment: `#/studio?doc=bp_x` → `?doc=bp_x`. Unknown keys are dropped —
  * the page's own deep-link contract (supply-studio 深链契约) is the only
  * surface this host forwards. */

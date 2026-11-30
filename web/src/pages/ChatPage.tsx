@@ -6,6 +6,7 @@ import { useChatStore } from "@platform/core";
 import { Chat, ChatHeader, ChatWelcome, Composer, PlanPanel } from "@/components/chat-kit";
 import { useBranding } from "@/hooks/useAppConfig";
 import { parseDomainEntry } from "@/lib/domainEntry";
+import { studioHref } from "@/lib/studio-origin";
 import { MemoryRecallCard } from "@/components/MemoryRecallCard";
 import type { ClientMessage } from "@platform/core";
 
@@ -556,7 +557,12 @@ export function ChatPage({ send, onToggleNav }: Props) {
             <button
               type="button"
               data-testid="trial-to-build"
-              onClick={() => navigate(`/studio?new=agent&prompt=${encodeURIComponent(entryCtx)}`)}
+              onClick={() => {
+                // The creation surface lives on the supply domain (studio-origin):
+                // a 壹座-local /studio is retired. Hand the context over in the
+                // supply-studio deep link, in its own tab.
+                window.open(studioHref(`?new=agent&prompt=${encodeURIComponent(entryCtx)}`), "_blank", "noopener");
+              }}
               className="rounded px-2 py-1 hover:bg-background hover:text-foreground"
             >
               {t("chat.trialToBuild", { defaultValue: "基于这个继续构建" })}
