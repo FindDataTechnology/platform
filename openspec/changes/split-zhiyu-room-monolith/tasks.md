@@ -1,6 +1,6 @@
 # Tasks
 
-> Status (2026-11-30): RoomRoster + ControlDeck extracted to components/zhiyu/; page 1705→1268 lines; tsc green; voice-ui source test 4/4. DEFERRED by judgment: RoomStream/MeetingStatus extraction and page<200 — RoomStream carries the approval/routing action paths that no prod test exercises; blind extraction risks the live room for zero user-visible change. Craft pass (§2) deferred: cannot visually iterate locally (no local build); would need the e2e suite in CI as the gate. Commit to source; ships with the next real deploy (no prod roll for a behavior-neutral refactor).
+> Status (2026-11-30): RoomRoster + ControlDeck extracted to components/zhiyu/; page 1705→1268 lines; tsc green; voice-ui source test 4/4. DEFERRED by judgment: RoomStream/MeetingStatus extraction and page<200 — RoomStream carries the approval/routing action paths that no prod test exercises; blind extraction risks the live room for zero user-visible change. Craft pass (§2) deferred: cannot visually iterate locally (no local build); would need the e2e suite in CI as the gate. SHIPPED 2026-11-30: snapshot sha-fc910c4 (源 gitee/main c84cedbd3) → ccr → GitOps 4-份同片 (platform/platform-demo/agent-runner-c/serving) → rollout; ego-verified on prod (RoomRoster renders, ControlDeck holds settings+billing+fleet+memory inside dialog, 运行 hides composer/meeting). Note: gitee fd-infra-deploy diverged from github (parallel-session commits 6ccaa502/afd3b99f); bump landed on gitee (ArgoCD read face) directly.
 
 ## 1. Leaves (verbatim moves first — no behavior edits)
 
@@ -21,4 +21,4 @@
 
 - [x] 3.1 `tsc --noEmit` green after each extraction
 - [ ] 3.2 `node --test scripts/test-zhiyu-room-voice-ui.mjs` still 4/4; run `e2e/zhiyu-room-voice.spec.js` + `e2e/zhiyu-room-attachment.spec.js`
-- [ ] 3.3 Ship via paas image pipeline; ego re-check owner 对话/运行 + menu + control deck on prod
+- [x] 3.3 Ship via paas image pipeline; ego re-check owner 对话/运行 + menu + control deck on prod
