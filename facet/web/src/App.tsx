@@ -625,7 +625,15 @@ export function App() {
           )}
           {view === "fleets" && (
             <Container>
-              <FleetsView initialFleetId={pendingFleetId} />
+              <FleetsView
+                initialFleetId={pendingFleetId}
+                // 来源回链 (facet-fleet-source-tracking 3.2): open the source
+                // document in the studio; with an unknown blueprint, land on the
+                // studio home honestly (no fabricated deep link).
+                onOpenStudio={(blueprintId) => {
+                  window.location.hash = blueprintId ? `#/studio?doc=${encodeURIComponent(blueprintId)}` : "#/studio";
+                }}
+              />
             </Container>
           )}
             </>

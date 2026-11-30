@@ -25,6 +25,18 @@ import path from "node:path";
 export const FLEET_STATES = ["active", "paused", "archived"];
 export const FLEET_ORIGINS = ["facet", "platform"];
 
+// Pure drift comparison (facet-fleet-source-tracking D1): does the source pack
+// have a newer version than the one the fleet was landed from? Returns null
+// when there is nothing to say — either side unknown (old rows, unreadable
+// latest), equal, or the fleet is not behind. Pure so it is unit-tested
+// without a db. `latest <= fleetPackVersion` (fleet ahead / equal) is NOT
+// stale — a fleet can only lag its source, never lead it via a normal cast.
+export function staleSourceOf({ fleetPackVersion, latestPackVersion } = {}) {
+  if (!Number.isFinite(fleetPackVersion) || !Number.isFinite(latestPackVersion)) return null;
+  if (latestPackVersion > fleetPackVersion) return { fleetPackVersion, latestPackVersion };
+  return null;
+}
+
 export function createFleetDatabase({ file } = {}) {
   if (!file) throw new Error("createFleetDatabase needs { file }");
   const dir = path.dirname(file);
@@ -51,6 +63,13 @@ export function createFleetDatabase({ file } = {}) {
   // Added idempotently — CREATE TABLE IF NOT EXISTS won't add it to an old db.
   if (!db.prepare("PRAGMA table_info(fleets)").all().some((c) => c.name === "source_pack_id")) {
     db.exec("ALTER TABLE fleets ADD COLUMN source_pack_id TEXT");
+  }
+  // Source-pack VERSION (facet-fleet-source-tracking D3): the cast version the
+  // fleet was landed from, so a re-cast (which appends a new version to the
+  // SAME packId) is detectable instead of silently deduped. Nullable — old
+  // rows have no version and are treated as "unknown", never as stale/latest.
+  if (!db.prepare("PRAGMA table_info(fleets)").all().some((c) => c.name === "source_pack_version")) {
+    db.exec("ALTER TABLE fleets ADD COLUMN source_pack_version INTEGER");
   }
 
   db.exec(`CREATE TABLE IF NOT EXISTS fleet_members (
@@ -110,6 +129,7 @@ export function createFleetDatabase({ file } = {}) {
       consoleSlug: row.console_slug,
       consolePublishedAt: row.console_published_at,
       sourcePackId: row.source_pack_id ?? null,
+      sourcePackVersion: row.source_pack_version ?? null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -148,8 +168,8 @@ export function createFleetDatabase({ file } = {}) {
     const now = Date.now();
     const origin = FLEET_ORIGINS.includes(fleet.origin) ? fleet.origin : "facet";
     db.prepare(`
-      INSERT INTO fleets (id, name, owner_email, state, origin, console_slug, source_pack_id, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO fleets (id, name, owner_email, state, origin, console_slug, source_pack_id, source_pack_version, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       fleet.id,
       String(fleet.name),
@@ -158,6 +178,7 @@ export function createFleetDatabase({ file } = {}) {
       origin,
       fleet.consoleSlug ?? null,
       fleet.sourcePackId ?? null,
+      Number.isFinite(fleet.sourcePackVersion) ? fleet.sourcePackVersion : null,
       now,
       now,
     );
@@ -225,6 +246,52 @@ export function createFleetDatabase({ file } = {}) {
       return db.prepare("DELETE FROM fleets WHERE id = ?").run(id);
     });
     return { ok: true, deleted: tx().changes };
+  }
+
+  // Replace a fleet's members + edges wholesale (facet-fleet-source-tracking D2:
+  // "rebuild from the new pack version"). One transaction — either the whole
+  // new structure lands or nothing changes. Fleet identity (id/state/slug) is
+  // untouched; the caller lands members/edges with the SAME shapes createMember/
+  // createEdge write. Decision items are kept (they reference posts by id and
+  // are the owner's queue, not the structure).
+  function replaceStructure(fleetId, { members = [], edges = [], sourcePackVersion = undefined } = {}) {
+    const now = Date.now();
+    const tx = db.transaction(() => {
+      db.prepare("DELETE FROM fleet_edges WHERE fleet_id = ?").run(fleetId);
+      db.prepare("DELETE FROM fleet_members WHERE fleet_id = ?").run(fleetId);
+      for (const m of members) {
+        db.prepare(`
+          INSERT INTO fleet_members (id, fleet_id, title, parent_id, cadence, kpi_slots, harness, sort_key, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+          m.id,
+          fleetId,
+          String(m.title),
+          m.parentId ?? null,
+          m.cadence ? JSON.stringify(m.cadence) : null,
+          JSON.stringify(m.kpiSlots ?? []),
+          m.harness ?? null,
+          Number.isFinite(m.sortKey) ? m.sortKey : now,
+          now,
+          now,
+        );
+      }
+      for (const e of edges) {
+        db.prepare(`INSERT INTO fleet_edges (id, fleet_id, kind, from_ref, to_ref, sort_key) VALUES (?, ?, ?, ?, ?, ?)`).run(
+          e.id,
+          fleetId,
+          String(e.kind),
+          e.from ?? null,
+          e.to ?? null,
+          Number.isFinite(e.sortKey) ? e.sortKey : now,
+        );
+      }
+      if (Number.isFinite(sourcePackVersion)) {
+        db.prepare("UPDATE fleets SET source_pack_version = ?, updated_at = ? WHERE id = ?").run(sourcePackVersion, now, fleetId);
+      }
+    });
+    tx();
+    return getFleet(fleetId);
   }
 
   // ── members (posts) ───────────────────────────────────────────────────────
@@ -360,6 +427,7 @@ export function createFleetDatabase({ file } = {}) {
     listFleets,
     updateFleet,
     deleteFleet,
+    replaceStructure,
     createMember,
     getMember,
     listMembers,

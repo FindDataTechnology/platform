@@ -203,3 +203,108 @@ describe("POST /api/fleets/from-pack", () => {
     assert.equal(r.status, 404);
   });
 });
+
+// ── facet-fleet-source-tracking: drift + rebuild ────────────────────────────
+import { staleSourceOf } from "../facet/fleets-db.js";
+
+describe("staleSourceOf (pure)", () => {
+  it("null when either side unknown", () => {
+    assert.equal(staleSourceOf({ fleetPackVersion: null, latestPackVersion: 2 }), null);
+    assert.equal(staleSourceOf({ fleetPackVersion: 1, latestPackVersion: null }), null);
+    assert.equal(staleSourceOf({}), null);
+  });
+  it("null when equal or fleet ahead", () => {
+    assert.equal(staleSourceOf({ fleetPackVersion: 2, latestPackVersion: 2 }), null);
+    assert.equal(staleSourceOf({ fleetPackVersion: 3, latestPackVersion: 2 }), null);
+  });
+  it("stale when latest > fleet", () => {
+    assert.deepEqual(staleSourceOf({ fleetPackVersion: 1, latestPackVersion: 2 }), { fleetPackVersion: 1, latestPackVersion: 2 });
+  });
+});
+
+describe("POST /api/fleets/from-pack — drift + rebuild", () => {
+  let server, base, rdb;
+  // A mutable registry: bump `latest` and mutate the manifest between calls.
+  const v1 = {
+    name: "drift-team",
+    fleet: {
+      name: "漂移团队",
+      members: [
+        { ref: "a", title: "甲岗", target: { kind: "existing-persona", id: "p-a" }, kpiSlots: [{ key: "k1", label: "指标一" }] },
+        { ref: "b", title: "乙岗", target: { kind: "existing-persona", id: "p-b" } },
+      ],
+      orchestration: { edges: [{ kind: "handoff", from: "a", to: "b" }] },
+    },
+  };
+  const v2 = {
+    name: "drift-team",
+    fleet: {
+      name: "漂移团队",
+      members: [
+        { ref: "a", title: "甲岗(新)", target: { kind: "existing-persona", id: "p-a" } },
+        { ref: "b", title: "乙岗", target: { kind: "existing-persona", id: "p-b" } },
+        { ref: "c", title: "丙岗", target: { kind: "existing-persona", id: "p-c" } },
+      ],
+      orchestration: { edges: [{ kind: "handoff", from: "a", to: "c" }] },
+    },
+  };
+  const state = { latest: 1, manifests: { 1: v1, 2: v2 } };
+  const reg = {
+    packRowPublic: (id) => (id === "pack_drift" ? { id } : null),
+    versions: (id) => (id === "pack_drift" ? [{ version: state.latest }] : { error: "not_found" }),
+    getVersion: (id, v) => (id === "pack_drift" && state.manifests[v] ? { id, version: v, manifest: state.manifests[v] } : null),
+  };
+
+  before(async () => {
+    const rtmp = fs.mkdtempSync(path.join(os.tmpdir(), "facet-drift-route-"));
+    rdb = createFleetDatabase({ file: path.join(rtmp, "fleets.db") });
+    const app = express();
+    app.use(express.json());
+    registerFleetRoutes(app, { resolveUser: () => ({ email: "owner2@x", groups: [] }), dataRoot: rtmp, fleetDb: rdb, registry: reg });
+    await new Promise((res) => { server = app.listen(0, res); });
+    base = `http://127.0.0.1:${server.address().port}`;
+  });
+  after(() => { server?.close(); rdb.close(); });
+
+  const post = (body) =>
+    fetch(`${base}/api/fleets/from-pack`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+  it("records source version on first land", async () => {
+    const r = await post({ packId: "pack_drift" });
+    assert.equal(r.status, 201);
+    const b = await r.json();
+    assert.equal(b.fleet.sourcePackVersion, 1);
+    assert.equal(b.members.length, 2);
+  });
+
+  it("after re-cast to v2, a non-rebuild re-land reports staleSource and does NOT change structure", async () => {
+    state.latest = 2;
+    const r = await post({ packId: "pack_drift" });
+    assert.equal(r.status, 200);
+    const b = await r.json();
+    assert.equal(b.deduped, true);
+    assert.deepEqual(b.staleSource, { fleetPackVersion: 1, latestPackVersion: 2 });
+    assert.equal(b.members.length, 2); // still v1 structure
+    assert.equal(b.fleet.sourcePackVersion, 1);
+  });
+
+  it("explicit rebuild replaces structure with v2, keeps identity/state", async () => {
+    const beforeId = rdb.getFleetBySourcePack({ ownerEmail: "owner2@x", packId: "pack_drift" }).id;
+    const r = await post({ packId: "pack_drift", rebuild: true });
+    assert.equal(r.status, 200);
+    const b = await r.json();
+    assert.equal(b.rebuilt, true);
+    assert.equal(b.members.length, 3); // v2 has 3 members
+    assert.equal(b.edges.length, 1);
+    assert.equal(b.fleet.id, beforeId); // identity kept
+    assert.equal(b.fleet.sourcePackVersion, 2);
+  });
+
+  it("rebuild without staleness is a no-op (same version)", async () => {
+    const r = await post({ packId: "pack_drift", rebuild: true });
+    assert.equal(r.status, 200);
+    const b = await r.json();
+    assert.equal(b.deduped, true); // not stale now (fleet=v2=latest)
+    assert.equal(b.members.length, 3);
+  });
+});

@@ -80,10 +80,37 @@ export function StudioView({ onExit, onOpenFleets }: { onExit?: () => void; onOp
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ packId: cast.castPackId, version: cast.castPackVersion ?? undefined }),
       });
-      const body = (await r.json().catch(() => ({}))) as { fleet?: { id?: string }; error?: string };
+      const body = (await r.json().catch(() => ({}))) as {
+        fleet?: { id?: string; sourcePackVersion?: number | null };
+        error?: string;
+        deduped?: boolean;
+        staleSource?: { fleetPackVersion: number; latestPackVersion: number } | null;
+      };
       if (!r.ok || !body.fleet?.id) {
         setLandErr(body.error || `落地失败（HTTP ${r.status}）`);
         return;
+      }
+      // Drift (facet-fleet-source-tracking 3.4): re-deploy hit an existing fleet
+      // whose source pack moved ahead. Do NOT silently jump — the source has a
+      // newer version; ask the owner to keep their edits (default) or rebuild
+      // structure from the new version (explicit, destructive).
+      if (body.staleSource) {
+        const { fleetPackVersion, latestPackVersion } = body.staleSource;
+        const rebuild = window.confirm(
+          `你的团队由源包 v${fleetPackVersion} 落成，源包已更新到 v${latestPackVersion}。\n\n确定=按新版重建结构（替换岗位与编排边，名称/状态/分享链接不变）；\n取消=保留你在谦面所做的修改，稍后再定。`,
+        );
+        if (rebuild) {
+          const rr = await fetch("/api/fleets/from-pack", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ packId: cast.castPackId, rebuild: true }),
+          });
+          const rb = await rr.json().catch(() => ({}));
+          if (!rr.ok) {
+            setLandErr(rb.error || `重建失败（HTTP ${rr.status}）`);
+            return;
+          }
+        }
       }
       onOpenFleets?.(body.fleet.id);
     } catch (err) {

@@ -26,6 +26,10 @@ interface FleetSummary {
   state: string;
   origin: "facet" | "platform";
   consoleSlug?: string | null;
+  // facet-fleet-source-tracking: where the fleet came from (pack id + the cast
+  // version it was landed from; null version = unknown for old rows).
+  sourcePackId?: string | null;
+  sourcePackVersion?: number | null;
 }
 
 interface FleetDetailPayload {
@@ -34,6 +38,10 @@ interface FleetDetailPayload {
   members: Array<{ id: string; title: string; cadence: unknown; kpiSlots: unknown[]; harness: string | null }>;
   edges: Array<{ id: string; kind: string; from: string; to: string }>;
   decisions: Array<{ id: string; question: string; severity: string; state: string }>;
+  // Present when a re-cast left the source ahead of this fleet.
+  staleSource?: { fleetPackVersion: number; latestPackVersion: number } | null;
+  // Back-link target: the blueprint the fleet's pack was cast from, if known.
+  sourceBlueprintId?: string | null;
 }
 
 const STATE_KIND: Record<string, "running" | "paused" | "neutral"> = {
@@ -42,7 +50,7 @@ const STATE_KIND: Record<string, "running" | "paused" | "neutral"> = {
   archived: "neutral",
 };
 
-export function FleetsView({ initialFleetId = null }: { initialFleetId?: string | null } = {}) {
+export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFleetId?: string | null; onOpenStudio?: (blueprintId: string | null) => void } = {}) {
   const { t } = useTranslation();
   const [fleets, setFleets] = useState<FleetSummary[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
@@ -186,6 +194,31 @@ export function FleetsView({ initialFleetId = null }: { initialFleetId?: string 
         body: JSON.stringify({ choice }),
       });
       if (r.ok) await loadDetail(fleetId);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Rebuild structure from the source pack's newest version (facet-fleet-source-
+  // tracking D2): explicit, destructive — replaces members/edges, keeps id/
+  // state/slug. Only offered when the detail carries a staleSource.
+  const rebuildFromSource = async (fleetId: string) => {
+    if (!detail?.fleet.sourcePackId) return;
+    const ok = window.confirm("按源包最新版本重建结构？将用新版岗位与编排边替换你在此处的成员/边修改（舰队名称、状态、分享链接不变）。");
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const r = await fetch("/api/fleets/from-pack", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ packId: detail.fleet.sourcePackId, rebuild: true }),
+      });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setDetailError(body.error ?? "rebuild failed");
+        return;
+      }
+      await loadDetail(fleetId);
     } finally {
       setBusy(false);
     }
@@ -337,6 +370,49 @@ export function FleetsView({ initialFleetId = null }: { initialFleetId?: string 
                 >
                   {t("fleetPlane.shareLink")}: /t/{detail.fleet.consoleSlug}
                 </a>
+              ) : null}
+              {/* 来源回链 (facet-fleet-source-tracking 3.1/3.2): where this fleet
+                  came from, and a path back to the source document. Unknown
+                  version / no blueprint renders honestly, never a fake link. */}
+              {detail.fleet.sourcePackId ? (
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs" data-testid="facet-fleet-source">
+                  <span className="text-muted-foreground">
+                    来源：pack <code className="font-mono text-foreground">{detail.fleet.sourcePackId}</code>{" "}
+                    {Number.isFinite(detail.fleet.sourcePackVersion) ? `v${detail.fleet.sourcePackVersion}` : "v未知"}
+                  </span>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() => onOpenStudio?.(detail.sourceBlueprintId ?? null)}
+                    data-testid="facet-fleet-open-studio"
+                  >
+                    在创作台打开
+                  </Button>
+                </div>
+              ) : null}
+              {/* 漂移提示 (3.3): the source has a newer version; the owner chooses
+                  explicitly — keep edits (default) or rebuild. Never silent. */}
+              {detail.staleSource ? (
+                <div
+                  className="mt-2 rounded border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-foreground"
+                  data-testid="facet-fleet-stale"
+                >
+                  <p>
+                    源包已更新到 v{detail.staleSource.latestPackVersion}，本团队仍是 v{detail.staleSource.fleetPackVersion}。
+                  </p>
+                  <div className="mt-1 flex gap-2">
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => void rebuildFromSource(detail.fleet.id)}
+                      data-testid="facet-fleet-rebuild"
+                    >
+                      按新版重建结构
+                    </Button>
+                    <span className="self-center text-muted-foreground">（保持不动可继续用当前编辑）</span>
+                  </div>
+                </div>
               ) : null}
             </Card>
 

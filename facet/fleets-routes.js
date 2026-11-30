@@ -17,7 +17,7 @@
 
 import path from "node:path";
 import { Router } from "express";
-import { createFleetDatabase } from "./fleets-db.js";
+import { createFleetDatabase, staleSourceOf } from "./fleets-db.js";
 import { parseFleetTemplate } from "../server/fleet-template.js";
 
 const CONSOLE_SLUG_MAX = 40;
@@ -147,13 +147,50 @@ function buildFleetConsoleView({ db, fleet, surface }) {
   };
 }
 
-function fleetDetail({ db, fleet }) {
+// Resolve the source blueprint id of a fleet's pack (facet-fleet-source-tracking
+// D4 back-link): read the pack's latest manifest `_casting.blueprintId`. Returns
+// null when there is no pack, no registry, or the pack was not cast from a
+// blueprint — the caller then falls back to the studio home (never a fake link).
+function sourceBlueprintIdOf({ registry, fleet }) {
+  if (!registry || !fleet?.sourcePackId) return null;
+  try {
+    const pack = registry.packRowPublic?.(fleet.sourcePackId);
+    if (!pack) return null;
+    const v = fleet.sourcePackVersion;
+    const row = Number.isFinite(v) ? registry.getVersion?.(fleet.sourcePackId, v) : null;
+    const manifest = row?.manifest ?? pack.manifest ?? null;
+    const id = manifest?._casting?.blueprintId;
+    return typeof id === "string" && id ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+// Latest published version of a fleet's source pack, or null when unknown.
+// Read once per fleetDetail so drift is visible on the plain GET, not only on a
+// from-pack response — the owner must see "your source moved ahead" whenever
+// they open the team, not only when they re-deploy.
+function latestPackVersionOf({ registry, fleet }) {
+  if (!registry || !fleet?.sourcePackId) return null;
+  try {
+    if (!registry.packRowPublic?.(fleet.sourcePackId)) return null;
+    const list = registry.versions?.(fleet.sourcePackId);
+    const v = Array.isArray(list) && list.length ? list[0]?.version : null;
+    return Number.isFinite(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function fleetDetail({ db, fleet, registry = null }) {
   return {
     fleet,
     executor: null,
     members: db.listMembers(fleet.id),
     edges: db.listEdges(fleet.id),
     decisions: db.listDecisions({ fleetId: fleet.id }),
+    sourceBlueprintId: sourceBlueprintIdOf({ registry, fleet }),
+    staleSource: staleSourceOf({ fleetPackVersion: fleet.sourcePackVersion, latestPackVersion: latestPackVersionOf({ registry, fleet }) }),
   };
 }
 
@@ -229,7 +266,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     if (!user) return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
     const fleet = db.getFleet(req.params.id);
     if (!canSee(user, fleet)) return res.status(404).json({ error: "Fleet not found" });
-    res.json(fleetDetail({ db, fleet }));
+    res.json(fleetDetail({ db, fleet, registry }));
   });
 
   // ── create ────────────────────────────────────────────────────────────────
@@ -240,7 +277,45 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
   // cadence/kpiSlots/harness; edges[] with kind/from/to by ref). Used by both
   // POST / (owner-typed) and POST /from-pack (pack-derived) — one write path,
   // one idByRef discipline, no second format.
-  function landFleet({ ownerEmail, name, members, edges, state = "paused", sourcePackId = null, orchestration = null }) {
+  // Build the member row objects + edge rows (with fresh ids, refs resolved to
+  // those ids) from a template's members/orchestration. Shared by first landing
+  // (createFleet + createMember/createEdge) and rebuild (replaceStructure) so
+  // the two paths can never drift in shape.
+  function buildStructure(members, orchestration) {
+    const idByRef = new Map();
+    const memberRows = [];
+    for (const [i, m] of (Array.isArray(members) ? members : []).entries()) {
+      if (!m || typeof m.title !== "string" || !m.title.trim()) continue;
+      const id = newId("fm");
+      if (typeof m.ref === "string" && m.ref) idByRef.set(m.ref, id);
+      memberRows.push({
+        id,
+        title: m.title.trim(),
+        // parentRef resolves within the same payload; a forward reference is
+        // left null rather than guessed.
+        parentId: null, // filled below once all ids are known
+        _parentRef: typeof m.parentRef === "string" ? m.parentRef : null,
+        cadence: m.cadence && typeof m.cadence === "object" ? m.cadence : null,
+        kpiSlots: Array.isArray(m.kpiSlots) ? m.kpiSlots : [],
+        harness: typeof m.harness === "string" && m.harness ? m.harness : null,
+        sortKey: i,
+      });
+    }
+    for (const row of memberRows) { row.parentId = row._parentRef ? (idByRef.get(row._parentRef) ?? null) : null; delete row._parentRef; }
+    const memberIds = new Set(memberRows.map((m) => m.id));
+    const edgeSource = Array.isArray(orchestration?.edges) ? orchestration.edges : [];
+    const edgeRows = [];
+    for (const [i, e] of edgeSource.entries()) {
+      if (!e || typeof e.kind !== "string" || !e.kind) continue;
+      const from = idByRef.get(e.from) ?? e.from;
+      const to = idByRef.get(e.to) ?? e.to;
+      if (!memberIds.has(from) || !memberIds.has(to)) continue;
+      edgeRows.push({ id: newId("fe"), kind: e.kind, from, to, sortKey: i });
+    }
+    return { memberRows, edgeRows };
+  }
+
+  function landFleet({ ownerEmail, name, members, edges, state = "paused", sourcePackId = null, sourcePackVersion = null, orchestration = null }) {
     const fleet = db.createFleet({
       id: newId("flt"),
       name,
@@ -248,38 +323,18 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       state,
       origin: "facet",
       sourcePackId,
+      sourcePackVersion,
     });
-
-    const idByRef = new Map();
-    for (const [i, m] of (Array.isArray(members) ? members : []).entries()) {
-      if (!m || typeof m.title !== "string" || !m.title.trim()) continue;
-      const id = newId("fm");
-      if (typeof m.ref === "string" && m.ref) idByRef.set(m.ref, id);
-      db.createMember({
-        id,
-        fleetId: fleet.id,
-        title: m.title.trim(),
-        // parentRef resolves within the same payload; a forward reference is
-        // left null rather than guessed.
-        parentId: typeof m.parentRef === "string" ? (idByRef.get(m.parentRef) ?? null) : null,
-        cadence: m.cadence && typeof m.cadence === "object" ? m.cadence : null,
-        kpiSlots: Array.isArray(m.kpiSlots) ? m.kpiSlots : [],
-        harness: typeof m.harness === "string" && m.harness ? m.harness : null,
-        sortKey: i,
-      });
-    }
-    const memberIds = new Set(db.listMembers(fleet.id).map((m) => m.id));
-    // Orchestration edges (trigger/handoff/... speak member REFS): rewrite to
-    // the landed member ids. A ref that did not become a member drops the edge
-    // rather than stashing a dangling reference.
-    const edgeSource = Array.isArray(orchestration?.edges) ? orchestration.edges : Array.isArray(edges) ? edges : [];
-    for (const [i, e] of edgeSource.entries()) {
-      if (!e || typeof e.kind !== "string" || !e.kind) continue;
-      const from = idByRef.get(e.from) ?? e.from;
-      const to = idByRef.get(e.to) ?? e.to;
-      if (!memberIds.has(from) || !memberIds.has(to)) continue;
-      db.createEdge({ id: newId("fe"), fleetId: fleet.id, kind: e.kind, from, to, sortKey: i });
-    }
+    // Edges may arrive as `edges[]` (owner-typed POST /) or as
+    // `orchestration.edges` (pack template) — normalise to the latter shape.
+    const orch = orchestration && (Array.isArray(orchestration.edges) || orchestration.edges == null)
+      ? orchestration
+      : Array.isArray(edges)
+        ? { edges }
+        : null;
+    const { memberRows, edgeRows } = buildStructure(members, orch);
+    for (const m of memberRows) db.createMember({ ...m, fleetId: fleet.id });
+    for (const e of edgeRows) db.createEdge({ ...e, fleetId: fleet.id });
     return db.getFleet(fleet.id);
   }
 
@@ -294,7 +349,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       members: req.body?.members,
       edges: req.body?.edges,
     });
-    res.status(201).json(fleetDetail({ db, fleet }));
+    res.status(201).json(fleetDetail({ db, fleet, registry }));
   });
 
   // Land a fleet from a published team pack's fleet section (facet-fleet-
@@ -310,22 +365,49 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     if (!packId) return res.status(400).json({ error: "packId is required" });
 
     const existing = db.getFleetBySourcePack({ ownerEmail: user.email, packId });
-    if (existing) return res.status(200).json({ ...fleetDetail({ db, fleet: existing }), deduped: true });
-
     // Read the published manifest from the in-process registry (same accessor
     // studio.js uses). Missing pack or version => honest 404/400, never a stub.
     let manifest = null;
+    let resolvedVersion = null;
     try {
       const pack = registry.packRowPublic?.(packId);
       if (!pack) return res.status(404).json({ error: `pack '${packId}' not found` });
       const v = Number(req.body?.version);
       const versionList = registry.versions?.(packId);
-      const version = Number.isFinite(v) ? v : Array.isArray(versionList) && versionList.length ? versionList[0]?.version : null;
+      const latestVersion = Array.isArray(versionList) && versionList.length ? versionList[0]?.version : null;
+      const version = Number.isFinite(v) ? v : latestVersion;
+      resolvedVersion = Number.isFinite(version) ? version : null;
       const row = version == null ? null : registry.getVersion?.(packId, version);
       manifest = row?.manifest ?? (pack.manifest ?? null);
     } catch (err) {
       return res.status(502).json({ error: `registry read failed: ${err.message}` });
     }
+
+    // Drift detection (facet-fleet-source-tracking D1): a fleet already exists
+    // for this (owner, pack). A re-cast appends a NEW version to the SAME packId
+    // — so "deduped" must not silently pretend the fleet is up to date. Compare
+    // the fleet's recorded source version with the pack's latest and say so.
+    if (existing) {
+      const stale = staleSourceOf({ fleetPackVersion: existing.sourcePackVersion, latestPackVersion: resolvedVersion });
+      // Explicit rebuild (D2): the owner chose to replace structure with the new
+      // version. Rebuild only makes sense when there IS a newer version; without
+      // one this is a no-op return (never a destructive surprise).
+      if (req.body?.rebuild === true && stale) {
+        if (!manifest) return res.status(404).json({ error: `pack '${packId}' has no published manifest` });
+        if (!manifest.fleet) return res.status(400).json({ error: `pack '${packId}' carries no fleet template` });
+        const parsed = parseFleetTemplate(manifest);
+        if (!parsed.ok) return res.status(400).json({ error: `invalid fleet template: ${parsed.error}` });
+        const { memberRows, edgeRows } = buildStructure(parsed.template.members, parsed.template.orchestration ?? null);
+        const fleet = db.replaceStructure(existing.id, { members: memberRows, edges: edgeRows, sourcePackVersion: resolvedVersion });
+        return res.status(200).json({ ...fleetDetail({ db, fleet, registry }), rebuilt: true, staleSource: stale });
+      }
+      return res.status(200).json({
+        ...fleetDetail({ db, fleet: existing, registry }),
+        deduped: true,
+        ...(stale ? { staleSource: stale } : {}),
+      });
+    }
+
     if (!manifest) return res.status(404).json({ error: `pack '${packId}' has no published manifest` });
     if (!manifest.fleet) return res.status(400).json({ error: `pack '${packId}' carries no fleet template` });
 
@@ -341,8 +423,9 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       edges: template.orchestration?.edges,
       orchestration: template.orchestration ?? null,
       sourcePackId: packId,
+      sourcePackVersion: resolvedVersion,
     });
-    res.status(201).json(fleetDetail({ db, fleet }));
+    res.status(201).json(fleetDetail({ db, fleet, registry }));
   });
 
   // ── write face ────────────────────────────────────────────────────────────
@@ -364,7 +447,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       updates.consolePublishedAt = null;
     }
     const next = db.updateFleet(fleet.id, updates);
-    res.json(fleetDetail({ db, fleet: next }));
+    res.json(fleetDetail({ db, fleet: next, registry }));
   });
 
   router.delete("/:id", (req, res) => {
