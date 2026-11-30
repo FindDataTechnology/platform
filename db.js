@@ -1682,6 +1682,38 @@ const MIGRATIONS = [
       `CREATE INDEX IF NOT EXISTS idx_bench_stores_home ON bench_stores(home)`,
     ],
   },
+  {
+    version: 136,
+    // Conversation thread (unify-channel-conversations P0): one address per
+    // (surface, thread_key) for windows and IM channels, with ownership as a
+    // first-class fact and an append-only transition log. Additive only.
+    statements: [
+      `CREATE TABLE IF NOT EXISTS conversation_threads (
+        surface TEXT NOT NULL,
+        thread_key TEXT NOT NULL,
+        owner_kind TEXT NOT NULL DEFAULT 'unassigned',
+        owner_ref TEXT,
+        window_json TEXT,
+        history_ref TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (surface, thread_key)
+      )`,
+      `CREATE TABLE IF NOT EXISTS thread_ownership_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        surface TEXT NOT NULL,
+        thread_key TEXT NOT NULL,
+        from_kind TEXT,
+        to_kind TEXT NOT NULL,
+        to_ref TEXT,
+        actor TEXT,
+        reason TEXT,
+        at INTEGER NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_thread_events_key ON thread_ownership_events(surface, thread_key, at)`,
+    ],
+  },
+
 ];
 
 function nowIso() {
