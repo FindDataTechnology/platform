@@ -18,7 +18,7 @@ export default function LaborPage() {
 
   async function refresh() {
     try {
-      setRoster(await restApi.roster(store));
+      setRoster((await restApi.roster(store)) as { ref: string; payload?: { staff?: string; date?: string } }[]);
       setHours(await restApi.hours(store, "2026-01-01", "2026-12-31"));
     } catch (e) {
       Taro.showToast({ title: (e as Error).message, icon: "none" });
@@ -29,7 +29,7 @@ export default function LaborPage() {
   async function createShift() {
     if (!ready) return;
     try {
-      setShift(await restApi.createShift({ store, name: f.name, start: f.start, end: f.end }));
+      setShift((await restApi.createShift({ store, name: f.name, start: f.start, end: f.end })) as { ref: string } | null);
       Taro.showToast({ title: "班次已建", icon: "success" });
     } catch (e) { Taro.showToast({ title: (e as Error).message, icon: "none" }); }
   }
