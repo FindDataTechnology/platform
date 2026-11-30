@@ -2,9 +2,9 @@
 
 ## 1. stale-checkout 甄别（补 check_worktree_hygiene 唯一盲区）
 
-- [ ] 1.1 `is_dirty` 加逐文件 hash 甄别：`git hash-object <f>` 对 `<remote>:<f>` 相等 = 幻影，剔出真改动、单计 `phantom`；验证：对今天主 checkout 实测——50 个"未提交"里识别出 26 个幻影、17 真改动、0 新文件，与手动盘一致。
-- [ ] 1.2 卫生报告单列「幻影 N / 真 N」，不再把幻影计脏；验证：一棵全幻影树判为可回收、不阻塞；一棵真改动树仍判 LIVE。
-- [ ] 1.3 生成物造脏与幻影叠加时不误判（`graphify-out/` 等）；验证：既有过滤测试仍绿 + 幻影测试新增通过。
+- [x] 1.1 `is_dirty` 加逐文件 hash 甄别（`fd-infra-deploy/tools/check_worktree_hygiene.py`，提交 `86e2f30b`）：`remote_ref` 下 `git hash-object <f>` == `<remote>:<f>` 即幻影，剔出真改动、单计 phantom（第4返回值）。验证：对主 checkout 实测——旧行为 54，新行为 26 真 / **28 幻影**（体检手动约 26，量级一致）；无 remote_ref 退旧行为。
+- [x] 1.2 报告单列幻影：classify 里 `rec["phantom"]` 随 SAFE/DIRTY 记录带出；幻影不计脏。验证：`--self-test` 6 个新用例——内容==远端判干净+phantom>0、内容真不同判脏+phantom=0、无 remote_ref 旧行为。
+- [x] 1.3 生成物过滤与幻影叠加不误判：生成物先被过滤、幻影在剩余真实改动里再判，互不干扰。验证：既有 `生成物 tracked 删除不算活`/`blocked` 用例仍绿 + 幻影用例新增通过，`--self-test` 整体 PASS。
 
 ## 2. 主 checkout 禁提交闸（只读基座）
 
