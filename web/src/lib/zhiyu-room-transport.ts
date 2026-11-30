@@ -43,6 +43,15 @@ export interface EventSourceTransportOptions {
   onOverlay?: (payload: unknown) => void;
   /** Open/close notifications for a "connection changed" hint. */
   onConnectionChange?: (open: boolean) => void;
+  /**
+   * Endpoint override for a host that serves the same room protocol under a
+   * different path (the guest widget: token + tty, not /api/zhiyu/rooms/:id).
+   * Absent = the room page's paths.
+   */
+  endpoints?: {
+    messages: (query: string) => string;
+    events: (after: number) => string;
+  };
 }
 
 export interface EventSourceTransport extends RoomTransport {
@@ -62,6 +71,9 @@ export interface EventSourceTransport extends RoomTransport {
  */
 export function createEventSourceTransport(opts: EventSourceTransportOptions): EventSourceTransport {
   const room = encodeURIComponent(opts.roomId);
+  const messagesPath = opts.endpoints?.messages ?? ((query: string) => `/api/zhiyu/rooms/${room}/messages?${query}`);
+  const eventsPath =
+    opts.endpoints?.events ?? ((after: number) => `/api/zhiyu/rooms/${room}/events${after ? `?after=${after}` : ""}`);
   const buffer: RoomMessage[] = [];
   let waiters: Array<() => void> = [];
   let stream: EventSourceLike | null = null;
@@ -76,7 +88,7 @@ export function createEventSourceTransport(opts: EventSourceTransportOptions): E
 
   const ensureStream = () => {
     if (stream || closed) return;
-    stream = opts.eventSource(`/api/zhiyu/rooms/${room}/events${positionedAt ? `?after=${positionedAt}` : ""}`);
+    stream = opts.eventSource(eventsPath(positionedAt));
     stream.onopen = () => opts.onConnectionChange?.(true);
     stream.onmessage = (ev) => {
       let row: RoomMessage;
@@ -123,7 +135,7 @@ export function createEventSourceTransport(opts: EventSourceTransportOptions): E
           : before !== undefined
             ? `before=${before}&limit=${limit}`
             : `after=${after ?? 0}&limit=${limit}`;
-      const res = await opts.request(`/api/zhiyu/rooms/${room}/messages?${query}`);
+      const res = await opts.request(messagesPath(query));
       if (!res.ok) throw new Error(`messages_${res.status}`);
       const body = (await res.json()) as { messages?: RoomMessage[] };
       return { messages: Array.isArray(body?.messages) ? body.messages : [] };
