@@ -3,15 +3,20 @@
 // for the life of the member's runtime child; the atomic resolution happens on
 // the workspace host (the HTTP service), never here.
 //
-// Config (env, on the runner):
-//   FD_WORKSPACE_SERVICE   base URL, e.g. http://127.0.0.1:15730
-//   FD_WORKSPACE_TOKEN     bearer token for that service (tenant-scoped)
+// Config (env, on the runner). The borrowed-contract names (wanxing
+// wanxing-borrowed-contracts) are WORKSPACE_SERVICE_URL / WORKSPACE_SERVICE_TOKEN;
+// the FD_-prefixed names are accepted as aliases so BYO/local deployments that
+// used the earlier name keep working. One upstream must not have two rules on one
+// code path — the contract names win, aliases are pure fallback.
+//   WORKSPACE_SERVICE_URL   (alias: FD_WORKSPACE_SERVICE)  base URL
+//   WORKSPACE_SERVICE_TOKEN (alias: FD_WORKSPACE_TOKEN)    bearer token (tenant-scoped)
 // A missing service disables claiming entirely (private-home deployments unchanged).
 
 function cfg() {
-  const base = process.env.FD_WORKSPACE_SERVICE;
+  const base = process.env.WORKSPACE_SERVICE_URL || process.env.FD_WORKSPACE_SERVICE;
   if (!base) return null;
-  return { base: base.replace(/\/+$/, ""), token: process.env.FD_WORKSPACE_TOKEN || "" };
+  const token = process.env.WORKSPACE_SERVICE_TOKEN || process.env.FD_WORKSPACE_TOKEN || "";
+  return { base: base.replace(/\/+$/, ""), token };
 }
 
 function authHeaders(token) {

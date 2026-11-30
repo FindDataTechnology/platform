@@ -164,7 +164,11 @@ await test("workspaceChildEnv: enabled → AGENT_DATA_DIR (+ AGENT_DATA_QUOTA_MB
 // ── Shared workspace (openspec: shared-agent-workspace) ─────────────────────
 await test("workspaceChildEnv: shared workspace adds FD_WORKSPACE_TENANT/UNIT only when a service is configured", () => {
   const spec = { dataDir: "/shared/root", sharedWorkspace: { root: "/shared/root", tenant: "alice", unit: "u1" } };
-  // service configured → tenant/unit ride along
+  // contract env name (WORKSPACE_SERVICE_URL) also arms the member env
+  const withContract = workspaceChildEnv(spec, { WORKSPACE_SERVICE_URL: "http://h:1" });
+  assert.equal(withContract.FD_WORKSPACE_TENANT, "alice");
+  assert.equal(withContract.FD_WORKSPACE_UNIT, "u1");
+  // legacy FD_ alias still works (BYO deployments)
   const withSvc = workspaceChildEnv(spec, { FD_WORKSPACE_SERVICE: "http://h:1" });
   assert.equal(withSvc.AGENT_DATA_DIR, "/shared/root");
   assert.equal(withSvc.FD_WORKSPACE_TENANT, "alice");

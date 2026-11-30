@@ -387,7 +387,7 @@ export function workspaceChildEnv(spec, env = {}) {
   // the runner holds (openspec: shared-agent-workspace). The service address
   // comes from runner config; absent ⇒ no keys (private-data deployments
   // unchanged, not even empty markers).
-  if (spec.sharedWorkspace && env.FD_WORKSPACE_SERVICE) {
+  if (spec.sharedWorkspace && (env.WORKSPACE_SERVICE_URL || env.FD_WORKSPACE_SERVICE)) {
     extra.FD_WORKSPACE_TENANT = spec.sharedWorkspace.tenant || "";
     extra.FD_WORKSPACE_UNIT = spec.sharedWorkspace.unit || "";
   }

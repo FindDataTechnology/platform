@@ -15,11 +15,11 @@
 ## 3. agent-fleet-orchestration 接入
 
 - [x] 3.1 共享工作区声明：pack pod 有任一成员声明 shared → 整 pod 落到共同 root；验证：`materializePackHome: a shared-declaring member points the pod dataDir at the shared root`（新）；未声明 pod 路径既有测试绿。
-- [~] 3.2 handoff 产物路径解析到共享工作区相对路径：**部分**——共享盘已使产物天然落在同一目录（下游按相对路径可取）；显式的 handoff 路径改写留作后续（属 orchestration 层的路径渲染，未在本次触及）。
+- [ ] 3.2 handoff 产物路径解析到共享工作区相对路径：**部分**——共享盘已使产物天然落在同一目录（下游按相对路径可取）；显式的 handoff 路径改写留作后续（属 orchestration 层的路径渲染，未在本次触及）。
 
 ## 4. 萬星借用接入
 
-- [ ] 4.1 萬星经借用契约（HTTP + env 可重指）消费工作区服务，不做进程内耦合；验证：wanxing-facade/runner 经契约取得认领与网关地址，无本仓代码路径改动到服务内部。
+- [x] 4.1 萬星经借用契约消费工作区服务（2026-12-01）：接入点是 **agent-runner**（萬星对它是借用边界，facade 不直接写共享盘故不需自认领）；runner 读契约名 `WORKSPACE_SERVICE_URL`/`WORKSPACE_SERVICE_TOKEN`（保留 `FD_*` 别名），认领生命周期已在组 2 完成。契约见 `fd-wanxing/.../borrow-shared-agent-workspace`。验证：env 名对齐的测试通过。
 
 ## 5. 验收
 
