@@ -32,6 +32,7 @@ import { PackInstallReport } from "./PackInstallReport";
 import { FacadeMattersPanel } from "./FacadeMattersPanel";
 import { FleetTemplateWizard } from "./FleetTemplateWizard";
 import { promptsFor, type PackGuide } from "@/lib/packGuides";
+import { publishPackInspection } from "@/lib/copilot-pack-context";
 import { useExtensionsStore } from "@/hooks/useExtensionsStore";
 import { fetchConsoleHandle, type ConsoleHandle } from "@/lib/fleet-owner-api";
 
@@ -256,6 +257,17 @@ export function PackDetailPage({
   }, [packId, language]);
 
   const sections = useMemo(() => sectionsFor(pack, { installSurface }), [pack, installSurface]);
+
+  // Copilot dock pack context (add-facet-copilot D2): the detail DIALOG used to
+  // publish the inspected pack while it was open; the page migration dropped
+  // that publisher, so the market tab's context bar silently lost the pack.
+  // Publish while this page is mounted, clear on leave (or when the pack
+  // changes) — the bus is one-way by contract.
+  useEffect(() => {
+    if (!pack) return;
+    publishPackInspection({ id: pack.id, name: pack.name, version: pack.version });
+    return () => publishPackInspection(null);
+  }, [pack?.id, pack?.name, pack?.version]);
 
   // 当前章节高亮：IntersectionObserver 而不是自己算 scrollTop —— sticky 左栏、
   // 长短不一的段落让手工计算很容易漂。
