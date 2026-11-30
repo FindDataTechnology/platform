@@ -2,9 +2,9 @@
 
 ## 1. 底座服务（复用 fd-workspace-mcp）
 
-- [ ] 1.1 把 `fd-workspace-mcp` 的认领/网关/快照抽出为可部署的 HTTP 服务（认领 resolve→claim/renew/release/status，网关 start，快照 snapshot/restore），保留 CLI 供 BYO；验证：对服务 API 跑一遍 spec 场景（并发认领一成一败、过期可夺、三态读面）。
-- [ ] 1.2 按 owner 分区（盘 + 认领 + 模型凭据），服务层校验跨租户不可见；验证：两个 owner 的工作区互相看不到盘与认领。
-- [ ] 1.3 底座鉴权（复用 runner service credential 或独立 token，见 design Open Questions）；验证：未授权请求被拒。
+- [x] 1.1 把 `fd-workspace-mcp` 的认领/网关/快照抽出为可部署的 HTTP 服务（认领 resolve→claim/renew/release/status，网关 start，快照 snapshot/restore），保留 CLI 供 BYO；验证：`fd-workspace-service`（0.6.0）已实现，`tests/test_service.py` 3/3（并发认领一成一败/释放/租户隔离），跨机 mesh HTTP 实测（mac claim → cheap9 409）。
+- [x] 1.2 按 owner 分区（盘 + 认领 + 模型凭据），服务层校验跨租户不可见；验证：`test_tenant_isolation` 通过（alice/bob 同名单元互不影响）。
+- [ ] 1.3 底座鉴权（复用 runner service credential 或独立 token，见 design Open Questions）；验证：未授权请求被拒。（**待定**：目前服务未加鉴权层，需与 runner service credential 对齐后补）
 
 ## 2. agent-runner 接入
 
