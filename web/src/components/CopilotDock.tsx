@@ -115,6 +115,10 @@ function lineForLocation(pathname: string, search: string): string | null {
   if (pathname === "/packs" || (pathname === "/agents" && isMarketTab(new URLSearchParams(search).get("tab")))) {
     return "facet";
   }
+  // The pack DETAIL is a page under /agents/:packId — the facet line must
+  // survive the drill-in, or the dock drops the inspected pack the moment it
+  // opens (the market-tab context bar's whole contract).
+  if (pathname.startsWith("/agents/")) return "facet";
   if (pathname === "/fleets" || pathname.startsWith("/fleets/")) return "fleets";
   // 智语首页 only (openspec: copilot-per-surface). `/zhiyu/:roomId` has its own
   // conversation and MUST NOT get a second entry.
