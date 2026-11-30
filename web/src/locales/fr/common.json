@@ -3048,7 +3048,8 @@
           "skills": "Compétences",
           "fleet": "Structure d'équipe (fleet)"
         },
-        "skillsNote": "Les compétences du brouillon IA ne peuvent pas encore être adoptées — éditez-les dans le compartiment compétences du document."
+        "skillsNote": "Les compétences du brouillon IA ne peuvent pas encore être adoptées — éditez-les dans le compartiment compétences du document.",
+        "history": "Brouillons précédents"
       },
       "library": {
         "search": "Rechercher des documents",
@@ -4346,7 +4347,10 @@
     "room": {
       "menu": "Menu du salon",
       "deck": "Pupitre",
-      "view": { "talk": "Discussion", "run": "Exécution" },
+      "view": {
+        "talk": "Discussion",
+        "run": "Exécution"
+      },
       "back": "Retour à Zhiyu",
       "headerMeta": "Plafond {{cap}} · {{status}}",
       "roster": "Présents ({{count}})",

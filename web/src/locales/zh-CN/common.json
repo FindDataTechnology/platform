@@ -3048,7 +3048,8 @@
           "skills": "技能",
           "fleet": "团队结构（fleet）"
         },
-        "skillsNote": "AI 起草的技能暂不支持直接采用——请在文档的技能桶里编辑。"
+        "skillsNote": "AI 起草的技能暂不支持直接采用——请在文档的技能桶里编辑。",
+        "history": "之前的起草"
       },
       "library": {
         "search": "搜索文档",
@@ -4346,7 +4347,10 @@
     "room": {
       "menu": "房间菜单",
       "deck": "控台",
-      "view": { "talk": "对话", "run": "运行" },
+      "view": {
+        "talk": "对话",
+        "run": "运行"
+      },
       "back": "回到智语",
       "headerMeta": "应答上限 {{cap}} · {{status}}",
       "roster": "在场（{{count}}）",
