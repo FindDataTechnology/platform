@@ -23,6 +23,7 @@ import { cellDoorAuthorized } from "../cell-credential.js";
 import { createRoomRouter } from "./room-router.js";
 import { wrapAguiCallAgent, handleApproval, parseAguiAgents } from "./agui-room-bridge.js";
 import { validateContext } from "./agui-room-context.js";
+import { schemaFromInterrupt, validateAnswer, answerToResume } from "../../lib/room-decision.js";
 import { createCommander } from "./commander.js";
 import { createAttachmentStore, buildAttachmentBlock, isAudio, canExtract } from "./attachments.js";
 import { createVoiceForwarder } from "./voice-forward.js";
@@ -1086,6 +1087,51 @@ export function registerZhiyuRoutes(app, {
 
   // 人审决定（wire-agui-into-zhiyu-room 3.2）：批准/拒绝一条 approval_pending →
   // 调 /agui/approve 起 resume run，落结果消息 + 广播 overlay。审批在房间内，不走 Inbox。
+  // 统一决策路由（unify-room-decisions 3.x）：answer 可以是 approve / choice / text。
+  // 与 /approvals 并存——前者通用，后者保留给已有调用方（approve 语义等价）。
+  app.post("/api/zhiyu/rooms/:id/decisions/:interruptId", express.json({ limit: "8kb" }), async (req, res) => {
+    const auth = authorize(req, res, req.params.id);
+    if (!auth) return;
+    if (auth.room.status !== "active") return res.status(409).json({ error: "room ended" });
+    const interruptId = String(req.params.interruptId || "");
+    const rows = store.messagesAfter(auth.room.id, 0, { limit: 2000 });
+    const row = rows.find((r) => r?.meta && r.meta.event === "approval_pending" && r.meta.interruptId === interruptId);
+    if (!row) return res.status(404).json({ error: "decision not found" });
+    const agents = parseAguiAgents(env.ZHIYU_AGUI_AGENTS);
+    const cfg = agents[row.meta.ref] || agents[row.meta.display] || agents[row.meta.memberId];
+    if (!cfg || !cfg.url) return res.status(400).json({ error: "no agui endpoint for this seat" });
+
+    // 形状：优先用提议时声明的；没声明则退化为 approve（与既有行为一致）。
+    let schema;
+    try {
+      schema = schemaFromInterrupt({ id: interruptId, responseSchema: row.meta.decision?.schema });
+    } catch (e) {
+      return res.status(400).json({ error: String(e.message || e) });
+    }
+    let answer, resume;
+    try {
+      answer = validateAnswer(schema, req.body?.answer ?? req.body?.value);
+      resume = answerToResume(interruptId, schema, answer);
+    } catch (e) {
+      // 答案不合形状：明确拒绝，且**不关闭决策**（人还能重选）
+      return res.status(400).json({ error: String(e.message || e), code: e.code });
+    }
+    try {
+      const out = await handleApproval({
+        roomId: auth.room.id, interruptId,
+        approved: resume.status === "approved",
+        memberId: row.meta.memberId, display: row.meta.display,
+        visibility: row.visibility || "shared", agentUrl: cfg.url,
+        state: row.meta.payload || {}, store,
+        emitOverlay: (ev) => bus.emit(auth.room.id, ev),
+        decisionAnswer: answer, decisionShape: schema,
+      });
+      res.json({ ok: true, text: out.text, answer });
+    } catch (err) {
+      res.status(502).json({ error: "decision failed", detail: String(err?.message || err) });
+    }
+  });
+
   app.post("/api/zhiyu/rooms/:id/approvals/:interruptId", express.json({ limit: "4kb" }), async (req, res) => {
     const auth = authorize(req, res, req.params.id);
     if (!auth) return;

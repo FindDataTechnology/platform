@@ -88,3 +88,23 @@ test("isAnswered", () => {
   assert.equal(isAnswered({}), false);
   assert.equal(isAnswered(null), false);
 });
+// ── 3.x：从落库的 meta 恢复 schema 并校验答案（路由层用的同一套）────────────
+import { schemaFromInterrupt as _sfi } from "../lib/room-decision.js";
+
+test("3.x 从 approval_pending.meta.decision.schema 恢复形状", () => {
+  const meta = { decision: { schema: { kind: "choice", options: ["A", "B"], multiple: false } } };
+  const s = _sfi({ id: "i", responseSchema: meta.decision?.schema });
+  assert.equal(s.kind, "choice");
+  assert.deepEqual(s.options, ["A", "B"]);
+});
+
+test("3.x 未声明 schema 的旧行退化为 approve（兼容已存在的房间消息）", () => {
+  const meta = { memberId: "m", ref: "r" }; // 老数据没有 decision
+  const s = _sfi({ id: "i", responseSchema: meta.decision?.schema });
+  assert.deepEqual(s, { kind: "approve", approve: ["批准", "拒绝"] });
+});
+
+test("3.x 不合形状的答案被拒，决策不关闭（answerToResume 不产 status）", () => {
+  const s = { kind: "choice", options: ["A", "B"] };
+  assert.throws(() => validateAnswer(s, "Z"), (e) => e.code === "BAD_ANSWER");
+});
