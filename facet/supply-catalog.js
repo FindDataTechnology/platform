@@ -594,6 +594,11 @@ export function shapeBenchDetail(kind, upstream, { cap = 50 } = {}) {
       relationship_kinds: tally(rels),
       total_entities: ents.length,
       total_relationships: rels.length,
+      // Public-standard alignment + coverage projection (redesign-facet-bench-
+      // resources): passed through from the law-bench machine face; absent ->
+      // empty/null so the UI shows "未取得" rather than inventing numbers.
+      standards: Array.isArray(upstream.standards) ? upstream.standards : [],
+      coverage: upstream.coverage && typeof upstream.coverage === "object" ? upstream.coverage : null,
     };
   }
   const entries = Array.isArray(upstream.entries) ? upstream.entries : [];
