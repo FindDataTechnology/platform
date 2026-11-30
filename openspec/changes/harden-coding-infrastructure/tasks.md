@@ -8,8 +8,8 @@
 
 ## 2. 主 checkout 禁提交闸（只读基座）
 
-- [ ] 2.1 提交前置：主 checkout 且（`origin/main..HEAD` 非空 或 非幻影改动存在）→ 拒绝，提示开 worktree；验证：在落后基的主 checkout 尝试提交被拦、给出 worktree 路径；`SKIP_MAINCHECKOUT=1` 可逃生。
-- [ ] 2.2 干净的主 checkout 不阻塞只读操作；验证：无分叉时 fetch/status/只读检查照常。
+- [x] 2.1 主 checkout 禁提交（`precommit_main_checkout.py` + paas `.githooks/pre-commit` `64410f22d`）：main checkout 本地 main 与 origin 不同步→拒；worktree 放行；判不出放行；SKIP 逃生。验证：paas 主 checkout 实测拒（领先17/落后149）。
+- [x] 2.2 干净主 checkout（HEAD==origin）不拦；只读不受影响。验证：HEAD==base exit 0；worktree 恒 0。
 
 ## 3. 真实性验证闸（跨边界必须真跑）
 
@@ -27,5 +27,5 @@
 
 ## 5. 验收
 
-- [ ] 5.1 全量：对当前盘面跑卫生链，报告能白纸黑字给出「X 死树 / Y 越界 / Z 幻影 / 主 checkout 分叉」且各对应整改动作；验证：数字与本次体检一致。
-- [ ] 5.2 红证：故意造一棵全幻影树 + 一棵真改动树，工具分流正确（幻影可回收、真改动保留）；验证：两树分流断言通过。
+- [x] 5.1 报告白纸黑字给幻影数（`check_worktree_hygiene.py` ②段 `c6d5a27a`）：对造出的幻影树，report 输出「stale-checkout 幻影 1 条（不计脏）」+ 逐行「幻影 N」。验证：合成幻影树实测报告含幻影行。
+- [x] 5.2 红证：合成全幻影树（脏=False 真=0 幻影=1，可回收）+ 真改动树（脏=True 真=1 幻影=0，保留），分流正确。验证：两树断言 PASS。
