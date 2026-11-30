@@ -166,12 +166,15 @@ test("3.1+3.3 gate on: a >1mb files-bearing publish passes the raised jsonLimit 
     const foreign = await h.call(`/api/packs/${id}/versions/1/skills/doc-skill/files/any.md`);
     assert.equal(foreign.status, 404, "single-doc skill has no files surface");
 
-    // 3.4 Raw-md: the tree skill refuses fail-loud; the single-doc skill serves.
+    // 3.4 Raw-md: the tree skill serves its body and announces the files
+    // (serve-tree-skill-bodies); the single-doc skill serves as before.
     const treeRaw = await h.call(`/api/packs/${id}/versions/1/skills/tree-skill.md`);
-    assert.equal(treeRaw.status, 400);
-    assert.match(treeRaw.text, /auxiliary files/);
+    assert.equal(treeRaw.status, 200);
+    assert.equal(treeRaw.headers.get("x-skill-auxiliary-files"), "6");
+    assert.match(treeRaw.text, /^---\nname: "tree-skill"/);
     const docRaw = await h.call(`/api/packs/${id}/versions/1/skills/doc-skill.md`);
     assert.equal(docRaw.status, 200);
+    assert.equal(docRaw.headers.get("x-skill-auxiliary-files"), null);
     assert.match(docRaw.text, /# 纯文稿/);
   } finally {
     delete process.env.PACK_FILES_ENABLED;

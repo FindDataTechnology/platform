@@ -2165,16 +2165,16 @@ export function registerPackRoutes(app, {
     const wanted = String(req.params.skill).replace(/\.md$/, "");
     const skill = version?.manifest?.skills?.find((s) => s.name === wanted);
     if (!skill) return res.status(404).type("text/plain").send("skill not found");
-    // Fail-loud (add-packaged-skills D6): a tree skill must never be served
-    // as a body-only twin — registry skill registration validates
-    // skill_md_url against this route and would register a degraded copy.
-    // The multi-file registry shape is a future change; per-file reads above
-    // are the inspection path until then.
-    if (skill.files && typeof skill.files === "object" && Object.keys(skill.files).length > 0) {
-      return res.status(400)
-        .type("text/plain")
-        .send("this skill carries auxiliary files and cannot be served as a single document; read its files through the pack's per-file endpoints");
-    }
+    // Serve the body for tree skills too (serve-tree-skill-bodies): refusing
+    // them (the old add-packaged-skills D6 rule) made every pack whose skill
+    // ships auxiliary files undeployable, because registry skill registration
+    // validates this URL anonymously and a 400 fails the deploy. The files
+    // stay in the pack and remain readable per-file; the header keeps the
+    // response from being a SILENT files-dropped twin.
+    const fileCount = skill.files && typeof skill.files === "object" && !Array.isArray(skill.files)
+      ? Object.keys(skill.files).length
+      : 0;
+    if (fileCount > 0) res.set("X-Skill-Auxiliary-Files", String(fileCount));
     const fm = [`---`, `name: ${JSON.stringify(skill.name)}`, `description: ${JSON.stringify(skill.description)}`, `---`, ""].join("\n");
     res.type("text/markdown").send(`${fm}${skill.content}`);
   });
