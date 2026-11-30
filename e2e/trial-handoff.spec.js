@@ -60,3 +60,14 @@ test("a domain page leads with a trial conversation, context included", async ({
   expect(u.searchParams.get("prompt"), "the demo prompt rides as the first turn").toBeTruthy();
   expect(u.searchParams.get("autosend"), "prefilled, not auto-sent").toBeNull();
 });
+
+test("a trial continues as a build draft and lands unadopted", async ({ page }) => {
+  // The chat-side handoff lands here (conversational-build-and-trial 3.6):
+  // the build conversation opens with the context prefilled, NO draft exists
+  // and nothing is adopted until a human runs and picks fields.
+  await page.goto(`/studio?new=agent&prompt=${encodeURIComponent("法律领域页")}`);
+  await expect(page.getByTestId("build-conversation")).toBeVisible({ timeout: 15000 });
+  await expect(page.getByTestId("ws-ai-draft-prompt")).toHaveValue("法律领域页");
+  await expect(page.getByTestId("ws-ai-draft-review")).toHaveCount(0);
+  await expect(page.getByTestId("ws-ai-draft-adopt-picked")).toHaveCount(0);
+});

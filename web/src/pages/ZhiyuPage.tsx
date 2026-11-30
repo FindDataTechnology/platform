@@ -306,13 +306,24 @@ export function ZhiyuPage() {
               className="m-4 border-0 bg-transparent"
               title={t("zhiyu.rooms.empty")}
               action={
-                <Button
-                  size="sm"
-                  data-testid="zhiyu-empty-ai-draft"
-                  onClick={() => window.dispatchEvent(new CustomEvent("copilot-dock:open"))}
-                >
-                  {t("zhiyu.rooms.aiDraft")}
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    data-testid="zhiyu-empty-ai-draft"
+                    onClick={() =>
+                      window.dispatchEvent(
+                        new CustomEvent("copilot-dock:open", {
+                          detail: { prompt: t("zhiyu.rooms.aiDraftPrompt", { defaultValue: "帮我开一个智语房间：先说主题，我来拟议题与邀请对象。" }) },
+                        }),
+                      )
+                    }
+                  >
+                    {t("zhiyu.rooms.aiDraft")}
+                  </Button>
+                  <Button variant="outline" size="sm" data-testid="zhiyu-empty-manual" onClick={() => setCreateOpen(true)}>
+                    {t("zhiyu.createRoom")}
+                  </Button>
+                </div>
               }
             />
           ) : (

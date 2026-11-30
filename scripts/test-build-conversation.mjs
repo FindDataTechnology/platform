@@ -123,3 +123,10 @@ test("facet domain pages hand the same trial contract to 壹座", () => {
   const view = read("web/src/components/domain/DomainSolutionView.tsx");
   assert.match(view, /\^https\?:/, "an absolute handoff opens in its own tab rather than navigating the host away");
 });
+
+test("供给域没有运行域时如实说去向，不假成功", () => {
+  const src = read("web/src/pages/AgentStudioPage.tsx");
+  assert.match(src, /castExits\.trialNoRunDomain/);
+  assert.match(src, /runOrigin\) \{[\s\S]{0,220}window\.open\(/, "the hand-off is a navigation, not a fake success");
+  assert.match(src, /deployNeedsParams/, "a params-invalid deploy navigates to the form that can satisfy it");
+});
