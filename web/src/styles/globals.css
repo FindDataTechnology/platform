@@ -289,3 +289,50 @@
     text-decoration: none;
   }
 }
+
+/*
+ * Browser-surface craft (impeccable pass 1). Selection, caret, scrollbars and
+ * text wrapping are the parts no page draws, yet they belong to no design system
+ * and ship as browser defaults — the cheapest tell of a page that was assembled
+ * rather than built. Theme them from the palette; no literal colors (the
+ * design-lint ratchet still holds).
+ */
+@layer base {
+  ::selection {
+    background: color-mix(in oklch, var(--color-primary) 24%, transparent);
+    color: var(--color-foreground);
+  }
+  :root {
+    caret-color: var(--color-primary);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--color-muted-foreground) 32%, transparent) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in oklch, var(--color-muted-foreground) 30%, transparent);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in oklch, var(--color-muted-foreground) 52%, transparent);
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  /* Headings balance, body copy avoids orphans — the two text-wrap rules that
+   * do the most work once the type scale is deliberate. */
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+}
+

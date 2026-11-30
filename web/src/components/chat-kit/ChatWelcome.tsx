@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Database, Sparkles, Search, PenLine, Wand2, type LucideIcon } from "lucide-react";
+import { Database, Sparkles, Search, PenLine, Wand2, ArrowRight, type LucideIcon } from "lucide-react";
 import { useChatStore } from "@platform/core";
 import { AssistantPicker } from "@/components/AssistantPicker";
 import { IntentOnboarding } from "@/components/IntentOnboarding";
@@ -200,30 +200,37 @@ export function ChatWelcome({ onPrefill, send, domainId }: Props) {
           <h2 id="welcome-prompts-heading" className="text-sm font-medium text-muted-foreground">
             {t("chat.welcome.suggestedPrompts")}
           </h2>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {/* Was a 2x2 grid of identical bordered cards — the "card scaffold"
+              the craft floor flags. A single command-list reads denser, ranks
+              the titles cleanly, and turns the whole block into one surface. */}
+          <ul className="flex flex-col overflow-hidden rounded-xl border border-border bg-card/60">
             {cards.map(({ key, icon: Icon, title, text }) => {
               return (
-                <button
-                  key={key}
-                  type="button"
-                  data-testid="welcome-prompt-card"
-                  data-prompt-key={key}
-                  onClick={() => onPrefill(text)}
-                  className="group flex items-start gap-3 rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-primary/40 hover:bg-muted/50"
-                >
-                  <Icon className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground group-hover:text-foreground" />
-                  <div className="flex min-w-0 flex-col">
-                    <span className="text-sm font-medium text-foreground">{title}</span>
-                    {/* Preview collapses the multi-line starter template to its
-                        first sentence — the prefill keeps the full text. */}
-                    <span className="line-clamp-2 text-xs text-muted-foreground">
-                      {text.replace(/\s*\n+\s*/g, " ")}
+                <li key={key}>
+                  <button
+                    type="button"
+                    data-testid="welcome-prompt-card"
+                    data-prompt-key={key}
+                    onClick={() => onPrefill(text)}
+                    className="group flex w-full items-center gap-3 border-b border-border/60 px-4 py-3 text-left transition-colors last:border-b-0 hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none"
+                  >
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-colors group-hover:bg-primary/10 group-hover:text-primary">
+                      <Icon className="h-4 w-4" />
                     </span>
-                  </div>
-                </button>
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="text-sm font-medium text-foreground">{title}</span>
+                      {/* Preview collapses the multi-line starter template to its
+                          first line — the prefill keeps the full text. */}
+                      <span className="truncate text-xs text-muted-foreground">
+                        {text.replace(/\s*\n+\s*/g, " ")}
+                      </span>
+                    </span>
+                    <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground/0 transition-colors group-hover:text-muted-foreground" />
+                  </button>
+                </li>
               );
             })}
-          </div>
+          </ul>
         </section>
 
         {/* The build door (add-team-building-first-run): a secondary entry BELOW
