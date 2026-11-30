@@ -52,8 +52,10 @@ export function staleSourceOf({ fleetPackVersion, latestPackVersion } = {}) {
 export function mergeStructure({ oldMembers = [], oldEdges = [], newMembers = [], newEdges = [] } = {}) {
   const oldByRef = new Map();
   const anchorless = [];
+  const ownerPosts = []; // origin==='owner': local instance posts, never merged against source
   for (const m of oldMembers) {
-    if (m?.ref) oldByRef.set(m.ref, m);
+    if (m?.origin === "owner") ownerPosts.push(m);
+    else if (m?.ref) oldByRef.set(m.ref, m);
     else anchorless.push(m);
   }
   const kept = [];
@@ -121,6 +123,11 @@ export function mergeStructure({ oldMembers = [], oldEdges = [], newMembers = []
   // Anchorless old rows: keep untouched (conservative).
   for (const am of anchorless) {
     kept.push({ ...am, sourceRemoved: false, sortKey: kept.length });
+  }
+  // Owner posts: always kept verbatim (origin='owner'), never merged against
+  // source, never flagged removed. They are the owner's local staffing.
+  for (const op of ownerPosts) {
+    kept.push({ ...op, sourceRemoved: false, origin: "owner", sortKey: kept.length });
   }
 
   // Edges: key by (kind, fromRef, toRef); keep when both endpoints live.
@@ -206,7 +213,7 @@ export function createFleetDatabase({ file } = {}) {
   // a post the NEW source version dropped: kept (with the owner's edits) and
   // shown as "removed from source", never silently deleted. Both nullable/0 on
   // old rows. Idempotent — CREATE TABLE won't add them to an existing db.
-  for (const [col, ddl] of [["ref", "ALTER TABLE fleet_members ADD COLUMN ref TEXT"], ["source_removed", "ALTER TABLE fleet_members ADD COLUMN source_removed INTEGER DEFAULT 0"]]) {
+  for (const [col, ddl] of [["ref", "ALTER TABLE fleet_members ADD COLUMN ref TEXT"], ["source_removed", "ALTER TABLE fleet_members ADD COLUMN source_removed INTEGER DEFAULT 0"], ["origin", "ALTER TABLE fleet_members ADD COLUMN origin TEXT DEFAULT 'source'"]]) {
     if (!db.prepare("PRAGMA table_info(fleet_members)").all().some((c) => c.name === col)) db.exec(ddl);
   }
 
@@ -271,6 +278,9 @@ export function createFleetDatabase({ file } = {}) {
       sortKey: row.sort_key,
       ref: row.ref ?? null,
       sourceRemoved: !!row.source_removed,
+      // 'source' (from the pack template) vs 'owner' (added by the owner in
+      // facet). Owner posts are local instance edits — merge never removes them.
+      origin: row.origin ?? "source",
     };
 
   const toEdge = (row) =>
@@ -440,8 +450,8 @@ export function createFleetDatabase({ file } = {}) {
   function createMember(member) {
     const now = Date.now();
     db.prepare(`
-      INSERT INTO fleet_members (id, fleet_id, title, parent_id, cadence, kpi_slots, harness, ref, source_removed, sort_key, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO fleet_members (id, fleet_id, title, parent_id, cadence, kpi_slots, harness, ref, source_removed, origin, sort_key, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       member.id,
       member.fleetId,
@@ -452,6 +462,7 @@ export function createFleetDatabase({ file } = {}) {
       member.harness ?? null,
       member.ref ?? null,
       member.sourceRemoved ? 1 : 0,
+      member.origin === "owner" ? "owner" : "source",
       Number.isFinite(member.sortKey) ? member.sortKey : now,
       now,
       now,
@@ -503,6 +514,23 @@ export function createFleetDatabase({ file } = {}) {
       Number.isFinite(edge.sortKey) ? edge.sortKey : Date.now(),
     );
     return toEdge(db.prepare("SELECT * FROM fleet_edges WHERE id = ?").get(edge.id));
+  }
+
+  // Delete a post and every edge that references it (facet-fleet-staffing D3):
+  // deleting a post must not leave dangling edges. One transaction.
+  function deleteMember(id) {
+    const member = getMember(id);
+    if (!member) return { ok: false, changes: 0 };
+    const tx = db.transaction(() => {
+      const edgeChanges = db.prepare("DELETE FROM fleet_edges WHERE fleet_id = ? AND (from_ref = ? OR to_ref = ?)").run(member.fleetId, id, id).changes;
+      const memberChanges = db.prepare("DELETE FROM fleet_members WHERE id = ?").run(id).changes;
+      return { ok: true, changes: memberChanges, edgesRemoved: edgeChanges };
+    });
+    return tx();
+  }
+
+  function deleteEdge(id) {
+    return { ok: true, changes: db.prepare("DELETE FROM fleet_edges WHERE id = ?").run(id).changes };
   }
 
   function listEdges(fleetId) {
@@ -577,7 +605,9 @@ export function createFleetDatabase({ file } = {}) {
     getMember,
     listMembers,
     updateMember,
+    deleteMember,
     createEdge,
+    deleteEdge,
     listEdges,
     createDecision,
     getDecision,

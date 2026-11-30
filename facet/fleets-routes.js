@@ -19,8 +19,14 @@ import path from "node:path";
 import { Router } from "express";
 import { createFleetDatabase, staleSourceOf, mergeStructure } from "./fleets-db.js";
 import { parseFleetTemplate } from "../server/fleet-template.js";
+import { EDGE_KINDS } from "../server/fleet-orchestration.js";
 
 const CONSOLE_SLUG_MAX = 40;
+// Edge kinds the facet can actually express (facet-fleet-staffing D4): the edge
+// table has only kind/from/to. trigger/fanout/event need cron/targets/external
+// sources — execution config that belongs to the run domain, so the facet
+// refuses them honestly instead of faking a row.
+const FACET_EDGE_KINDS = ["handoff", "dispatch"];
 
 function newId(prefix) {
   return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -555,7 +561,97 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     if (Object.hasOwn(req.body ?? {}, "harness")) {
       updates.harness = typeof req.body.harness === "string" && req.body.harness ? req.body.harness : null;
     }
+    // facet-fleet-staffing: reparent. null clears; a non-null value must name a
+    // live post in THIS fleet (no dangling parent).
+    if (Object.hasOwn(req.body ?? {}, "parentId")) {
+      const pid = req.body.parentId;
+      if (pid == null || pid === "") updates.parentId = null;
+      else {
+        const p = db.getMember(String(pid));
+        if (!p || p.fleetId !== owned.fleet.id) return res.status(400).json({ error: "parentId names no post in this fleet" });
+        if (String(pid) === member.id) return res.status(400).json({ error: "a post cannot be its own parent" });
+        updates.parentId = String(pid);
+      }
+    }
+    if (Number.isFinite(req.body?.sortKey)) updates.sortKey = req.body.sortKey;
     res.json({ member: db.updateMember(member.id, updates) });
+  });
+
+  // Add a post (facet-fleet-staffing 2.1). origin='owner': a local instance
+  // post, not part of any source template — the merge never touches it.
+  router.post("/:id/members", (req, res) => {
+    const owned = ownFleet(req, res);
+    if (!owned) return;
+    const title = typeof req.body?.title === "string" ? req.body.title.trim() : "";
+    if (!title) return res.status(400).json({ error: "title is required" });
+    const parentId = typeof req.body?.parentId === "string" && req.body.parentId ? req.body.parentId : null;
+    if (parentId) {
+      const p = db.getMember(parentId);
+      if (!p || p.fleetId !== owned.fleet.id) return res.status(400).json({ error: "parentId names no post in this fleet" });
+    }
+    const existing = db.listMembers(owned.fleet.id);
+    const member = db.createMember({
+      id: newId("fm"),
+      fleetId: owned.fleet.id,
+      title,
+      parentId,
+      cadence: req.body?.cadence && typeof req.body.cadence === "object" ? req.body.cadence : null,
+      kpiSlots: Array.isArray(req.body?.kpiSlots) ? req.body.kpiSlots : [],
+      harness: typeof req.body?.harness === "string" && req.body.harness ? req.body.harness : null,
+      origin: "owner",
+      sortKey: existing.length ? Math.max(...existing.map((m) => m.sortKey ?? 0)) + 1 : 0,
+    });
+    res.status(201).json({ member });
+  });
+
+  // Delete a post and any edges referencing it (facet-fleet-staffing 2.2).
+  router.delete("/:id/members/:memberId", (req, res) => {
+    const owned = ownFleet(req, res);
+    if (!owned) return;
+    const member = db.getMember(req.params.memberId);
+    if (!member || member.fleetId !== owned.fleet.id) return res.status(404).json({ error: "Member not found" });
+    res.json(db.deleteMember(member.id));
+  });
+
+  // Add an orchestration edge (facet-fleet-staffing 2.3). Only the kinds the
+  // facet can express; the rest are refused honestly (run-domain config).
+  router.post("/:id/edges", (req, res) => {
+    const owned = ownFleet(req, res);
+    if (!owned) return;
+    const kind = typeof req.body?.kind === "string" ? req.body.kind : "";
+    if (!EDGE_KINDS.includes(kind)) return res.status(400).json({ error: `unknown edge kind '${kind}' (one of ${EDGE_KINDS.join("|")})` });
+    if (!FACET_EDGE_KINDS.includes(kind)) {
+      return res.status(400).json({
+        error: `'${kind}' 类编排依赖调度/外部源，属运行域配置，需在平台设置；谦面只能声明 ${FACET_EDGE_KINDS.join(" / ")}。`,
+        code: "EDGE_KIND_RUN_DOMAIN",
+        supported: FACET_EDGE_KINDS,
+      });
+    }
+    const from = typeof req.body?.from === "string" ? req.body.from : "";
+    const to = typeof req.body?.to === "string" ? req.body.to : "";
+    for (const [pos, id] of [["from", from], ["to", to]]) {
+      const m = id ? db.getMember(id) : null;
+      if (!m || m.fleetId !== owned.fleet.id) return res.status(400).json({ error: `${pos} names no post in this fleet` });
+    }
+    if (from === to) return res.status(400).json({ error: "from and to must differ" });
+    const existing = db.listEdges(owned.fleet.id);
+    const edge = db.createEdge({
+      id: newId("fe"),
+      fleetId: owned.fleet.id,
+      kind,
+      from,
+      to,
+      sortKey: existing.length,
+    });
+    res.status(201).json({ edge });
+  });
+
+  router.delete("/:id/edges/:edgeId", (req, res) => {
+    const owned = ownFleet(req, res);
+    if (!owned) return;
+    const edge = db.listEdges(owned.fleet.id).find((e) => e.id === req.params.edgeId);
+    if (!edge) return res.status(404).json({ error: "Edge not found" });
+    res.json(db.deleteEdge(edge.id));
   });
 
   // Records the owner's ruling. Nothing is dispatched: the answer is a row,

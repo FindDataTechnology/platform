@@ -464,3 +464,90 @@ describe("from-pack merge rebuild (route)", () => {
     assert.ok(b.fleets.every((f) => f.id));
   });
 });
+
+// ── facet-fleet-staffing: owner posts survive merge; staffing CRUD routes ──
+describe("mergeStructure keeps owner posts (origin=owner)", () => {
+  it("owner post is never sourceRemoved even when source drops its ref", () => {
+    const oldMembers = [
+      { id: "m-src", ref: "s", title: "源岗", origin: "source" },
+      { id: "m-own", ref: null, title: "本地岗", origin: "owner", cadence: { cron: "9 9 * * *" } },
+    ];
+    // new source drops ref "s"
+    const newMembers = [{ ref: "t", title: "新源岗" }];
+    const out = mergeStructure({ oldMembers, oldEdges: [], newMembers, newEdges: [] });
+    const own = out.members.find((m) => m.id === "m-own");
+    assert.ok(own, "owner post kept");
+    assert.equal(own.origin, "owner");
+    assert.equal(own.sourceRemoved, false);
+    assert.deepEqual(own.cadence, { cron: "9 9 * * *" }); // owner edit intact
+    // the source post that dropped is flagged removed
+    assert.ok(out.members.find((m) => m.id === "m-src" && m.sourceRemoved));
+  });
+});
+
+describe("staffing routes: add/delete post, add/delete edge", () => {
+  let server, base, rdb;
+  const manifest = { name: "st", fleet: { name: "编队团队", members: [
+    { ref: "a", title: "甲岗", target: { kind: "existing-persona", id: "p-a" } },
+    { ref: "b", title: "乙岗", target: { kind: "existing-persona", id: "p-b" } },
+  ], orchestration: { edges: [{ kind: "handoff", from: "a", to: "b" }] } } };
+  const reg = { packRowPublic: (id) => ({ id }), versions: () => [{ version: 1 }], getVersion: () => ({ manifest }) };
+  before(async () => {
+    const rt = fs.mkdtempSync(path.join(os.tmpdir(), "staff-"));
+    rdb = createFleetDatabase({ file: path.join(rt, "fleets.db") });
+    const app = express(); app.use(express.json());
+    registerFleetRoutes(app, { resolveUser: () => ({ email: "so@x", groups: [] }), dataRoot: rt, fleetDb: rdb, registry: reg });
+    await new Promise((r) => { server = app.listen(0, r); });
+    base = `http://127.0.0.1:${server.address().port}`;
+    // land a fleet
+    await fetch(`${base}/api/fleets/from-pack`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ packId: "p_st" }) });
+  });
+  after(() => { server?.close(); rdb.close(); });
+  const fid = () => rdb.getFleetBySourcePack({ ownerEmail: "so@x", packId: "p_st" }).id;
+  const j = (m, u, b) => fetch(`${base}/api/fleets/${fid()}${u}`, { method: m, headers: { "content-type": "application/json" }, body: b ? JSON.stringify(b) : undefined });
+
+  it("adds an owner post (origin=owner)", async () => {
+    const r = await j("POST", "/members", { title: "本地岗" });
+    assert.equal(r.status, 201);
+    const b = await r.json();
+    assert.equal(b.member.origin, "owner");
+    assert.ok(rdb.listMembers(fid()).find((m) => m.id === b.member.id && m.origin === "owner"));
+  });
+
+  it("deletes a post and cascades its edges", async () => {
+    const members = rdb.listMembers(fid());
+    const a = members.find((m) => m.ref === "a");
+    const beforeEdges = rdb.listEdges(fid()).length; // 1 handoff a->b
+    const r = await j("DELETE", `/members/${a.id}`);
+    assert.equal(r.status, 200);
+    assert.equal(rdb.listMembers(fid()).length, members.length - 1);
+    assert.equal(rdb.listEdges(fid()).length, 0); // a->b edge gone, no dangling
+    assert.equal(beforeEdges, 1);
+  });
+
+  it("adds a handoff edge between existing posts", async () => {
+    // re-land a fresh fleet for clean state
+    const r0 = await fetch(`${base}/api/fleets/from-pack`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ packId: "p_st2" }) });
+    assert.equal(r0.status, 201);
+    const fid2 = rdb.getFleetBySourcePack({ ownerEmail: "so@x", packId: "p_st2" }).id;
+    const ms = rdb.listMembers(fid2);
+    const a = ms[0], b = ms[1];
+    const r = await fetch(`${base}/api/fleets/${fid2}/edges`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "handoff", from: a.id, to: b.id }) });
+    assert.equal(r.status, 201);
+    assert.equal((await r.json()).edge.kind, "handoff");
+  });
+
+  it("refuses trigger/fanout/event kinds honestly", async () => {
+    const ms = rdb.listMembers(fid());
+    const r = await j("POST", "/edges", { kind: "trigger", from: ms[0]?.id, to: ms[1]?.id });
+    assert.equal(r.status, 400);
+    const b = await r.json();
+    assert.equal(b.code, "EDGE_KIND_RUN_DOMAIN");
+  });
+
+  it("rejects an edge with a nonexistent endpoint", async () => {
+    const ms = rdb.listMembers(fid());
+    const r = await j("POST", "/edges", { kind: "handoff", from: ms[0]?.id ?? "nope", to: "ghost" });
+    assert.equal(r.status, 400);
+  });
+});
