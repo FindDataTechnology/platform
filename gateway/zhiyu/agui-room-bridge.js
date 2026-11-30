@@ -20,8 +20,21 @@ export function translateAguiEvent(ev, { memberId, display = "Agent" } = {}) {
     case "TEXT_MESSAGE_CONTENT":
       return [{ type: "agent_delta", memberId, delta: ev.delta ?? "" }];
     case "TOOL_CALL_START":
-      return [{ type: "agent_delta", memberId,
-                delta: `\n（调用 ${ev.toolCallName || "工具"}…）\n` }];
+      // unify-room-decisions 2.1：不再折叠成一行文字——工具是房间里能看见的东西。
+      return [{ type: "tool", memberId, phase: "start",
+                toolCallName: ev.toolCallName || "工具", toolCallId: ev.toolCallId }];
+    case "TOOL_CALL_RESULT": {
+      // 2.2：失败的工具必须看得出来，不能伪装成功。
+      const content = ev.content;
+      let parsed = null;
+      try { parsed = typeof content === "string" ? JSON.parse(content) : content; } catch { parsed = null; }
+      const failed = ev.failed === true
+        || (parsed && typeof parsed === "object" && (parsed.ok === false || parsed.error !== undefined));
+      return [{ type: "tool", memberId, phase: "result", failed: Boolean(failed),
+                toolCallId: ev.toolCallId, result: content }];
+    }
+    case "TOOL_CALL_END":
+      return [];
     case "RUN_FINISHED": {
       const outcome = ev.outcome || {};
       if (outcome.type === "interrupt") {

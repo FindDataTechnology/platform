@@ -20,10 +20,10 @@ test("text delta → agent_delta", () => {
   assert.deepEqual(f, [{ type: "agent_delta", memberId: "seat1", delta: "你好" }]);
 });
 
-test("tool call folds to a readable delta", () => {
+test("tool call is a first-class frame, not folded prose（unify-room-decisions 2.1 改）", () => {
   const f = translateAguiEvent({ type: "TOOL_CALL_START", toolCallName: "accept_quote" }, opts);
-  assert.equal(f[0].type, "agent_delta");
-  assert.match(f[0].delta, /accept_quote/);
+  assert.equal(f[0].type, "tool", "工具不再被折叠成 agent_delta");
+  assert.equal(f[0].toolCallName, "accept_quote");
 });
 
 test("success finish → agent_done", () => {
@@ -272,4 +272,33 @@ test("1.3 无答案时退化为原有「已批准/已拒绝」（与既有行为
     assert.equal(resolved.content, want);
     assert.equal(resolved.meta.answer, want);
   }
+});
+
+// ── unify-room-decisions 2.1/2.2：工具成为一等帧，失败看得出来 ───────────────
+import { translateAguiEvent as _t } from "../gateway/zhiyu/agui-room-bridge.js";
+
+test("2.1 工具不再折叠成文字：TOOL_CALL_START 产 tool 帧", () => {
+  const f = _t({ type: "TOOL_CALL_START", toolCallName: "accept_quote", toolCallId: "c1" }, { memberId: "m" });
+  assert.equal(f.length, 1);
+  assert.equal(f[0].type, "tool");
+  assert.equal(f[0].phase, "start");
+  assert.equal(f[0].toolCallName, "accept_quote");
+  assert.ok(!f.some((x) => x.type === "agent_delta"), "不得再产出 delta 文字");
+});
+
+test("2.1 工具结果也是 tool 帧，带 result 原文", () => {
+  const f = _t({ type: "TOOL_CALL_RESULT", toolCallId: "c1", content: '{"accepted":true,"order_ref":"SO-1"}' }, { memberId: "m" });
+  assert.equal(f[0].type, "tool");
+  assert.equal(f[0].phase, "result");
+  assert.equal(f[0].failed, false);
+  assert.match(String(f[0].result), /SO-1/);
+});
+
+test("2.2 失败的工具必须标 failed，不能伪装成功", () => {
+  const errContent = _t({ type: "TOOL_CALL_RESULT", toolCallId: "c2", content: '{"ok":false,"error":"MOQ"}' }, { memberId: "m" });
+  assert.equal(errContent[0].failed, true);
+  const errFlag = _t({ type: "TOOL_CALL_RESULT", toolCallId: "c3", content: "x", failed: true }, { memberId: "m" });
+  assert.equal(errFlag[0].failed, true);
+  const ok = _t({ type: "TOOL_CALL_RESULT", toolCallId: "c4", content: '{"ok":true}' }, { memberId: "m" });
+  assert.equal(ok[0].failed, false);
 });
