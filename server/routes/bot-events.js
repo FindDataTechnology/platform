@@ -56,6 +56,10 @@ export function registerBotEventRoutes(ctx) {
     }
 
     const db = ctx.db;
+    // ctx.db is the db MODULE namespace (`import * as db`), which exposes
+    // listBots() but no prepare(). The lib helpers run prepared statements, so
+    // they need the raw handle — same fallback other routes use.
+    const rawDb = db.getDb?.() ?? db;
     const envelope = req.body ?? {};
     // A path id (when a deployment points the subscriber URL at it) is the
     // authority; the body field is the contract fd-bot ships today.
@@ -122,13 +126,13 @@ export function registerBotEventRoutes(ctx) {
       const conversation = i === -1 ? "" : key.slice(i + 1);
       let relayed = false;
       try {
-        const row = db
+        const row = rawDb
           .prepare("SELECT platform, chat_key, bot_id FROM thread_bridges WHERE chatwoot_account = ? AND conversation_id = ?")
           .get(account, conversation);
         if (row?.bot_id && row?.chat_key) {
           try {
             const { appendMessage } = await import("../../lib/thread-history.js");
-            appendMessage(db, { surface: row.platform, threadKey: row.chat_key, role: "human", text });
+            appendMessage(rawDb, { surface: row.platform, threadKey: row.chat_key, role: "human", text });
           } catch (e) {
             console.warn(`[bot-events] human history write failed: ${e?.message || e}`);
           }
@@ -160,7 +164,7 @@ export function registerBotEventRoutes(ctx) {
     // when it never maps to a room. Never overwrites an existing mapping.
     try {
       const { ensureIdentity } = await import("../../lib/channel-identity.js");
-      ensureIdentity(db, { platform: String(envelope.platform ?? bot.type ?? ""), chatKey: String(envelope.chatKey ?? "") });
+      ensureIdentity(rawDb, { platform: String(envelope.platform ?? bot.type ?? ""), chatKey: String(envelope.chatKey ?? "") });
     } catch (e) {
       console.warn(`[bot-events] identity bind failed for bot "${bot.name}": ${e?.message || e}`);
     }
@@ -173,15 +177,15 @@ export function registerBotEventRoutes(ctx) {
     let before = { ownerKind: "unassigned", ownerRef: null };
     try {
       const threads = await import("../../lib/conversation-thread.js");
-      before = threads.ownershipOf(db, platform, threadKey);
-      threads.upsertThread(db, {
+      before = threads.ownershipOf(rawDb, platform, threadKey);
+      threads.upsertThread(rawDb, {
         surface: platform,
         threadKey,
         ownerKind: humanOwned ? "human" : "ai",
         ownerRef: humanOwned ? String(assignee?.id ?? "") || null : null,
         window: { platform, chatType: envelope.chatType ?? null },
       });
-      ownership = threads.ownershipOf(db, platform, threadKey);
+      ownership = threads.ownershipOf(rawDb, platform, threadKey);
     } catch (e) {
       // A thread-write failure must not make the bot drop the message; the
       // Chatwoot assignee guard below still protects the human.
@@ -190,7 +194,7 @@ export function registerBotEventRoutes(ctx) {
     }
     try {
       const { appendMessage } = await import("../../lib/thread-history.js");
-      appendMessage(db, { surface: platform, threadKey, role: "visitor", text });
+      appendMessage(rawDb, { surface: platform, threadKey, role: "visitor", text });
     } catch (e) {
       console.warn(`[bot-events] visitor history write failed: ${e?.message || e}`);
     }
