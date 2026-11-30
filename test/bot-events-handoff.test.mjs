@@ -131,3 +131,25 @@ test("a booting cell answers 503 so fd-bot retries instead of losing the message
   assert.equal(res.status, 503);
   assert.equal(turns.length, 0, "no turn may start on a cell that is still booting");
 });
+
+test("a replayed platform message is acknowledged without running a second turn", async () => {
+  // fd-bot resends when it cannot tell if the first delivery landed. The same
+  // (binding, platform message) must not produce two answers.
+  const seen = new Set();
+  const url = await start({
+    db: {
+      claimBotEvent: (_binding, id) => {
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      },
+    },
+  });
+  const first = await post(url, { platformMessageId: "m-1", text: "你好" });
+  assert.equal(first.status, 200);
+  assert.equal(turns.length, 1);
+  const second = await post(url, { platformMessageId: "m-1", text: "你好" });
+  assert.equal(second.status, 200);
+  assert.deepEqual(await second.json(), { ok: true, note: "duplicate" });
+  assert.equal(turns.length, 1, "the replay must not start a second turn");
+});

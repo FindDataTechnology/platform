@@ -86,6 +86,15 @@ export function registerBotEventRoutes(ctx) {
       return res.status(503).json({ error: "cell booting", retry: true });
     }
 
+    // Replay guard: fd-bot resends a message whose delivery outcome was
+    // unknown (it crashed mid-delivery). Same (binding, platform message) means
+    // the same event — acknowledge without running it twice.
+    const messageId = String(envelope.platformMessageId ?? "").trim();
+    if (messageId && typeof ctx.db?.claimBotEvent === "function" && !ctx.db.claimBotEvent(bot.id, messageId)) {
+      console.log(`[bot-events] duplicate ${messageId} for "${bot.name}"; acknowledged without re-running`);
+      return res.status(200).json({ ok: true, note: "duplicate" });
+    }
+
     // The bridge takes precedence exactly as it does on the legacy path: a bot
     // bound to a room/team account hands the message to the room instead of
     // starting a per-chat agent session.
