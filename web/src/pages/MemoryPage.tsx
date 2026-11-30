@@ -255,9 +255,7 @@ export function MemoryPage() {
           {/* Who said what, for a finished recording (openspec:
               add-speaker-attribution 7.1). Sits beside the capture entry because
               the transcript and its attribution are one artifact seen two ways. */}
-          <div className="mt-3 rounded-md border border-border p-3">
-            <AttributionSection />
-          </div>
+          <AttributionSection />
           <div className="mt-3 flex flex-wrap items-center gap-2" data-testid="memory-filters">
             <span className="text-xs text-muted-foreground">{t("memory.layerLabel")}</span>
             {([null, ...LAYERS] as const).map((l) => (
@@ -512,7 +510,19 @@ export function MemoryPage() {
                       {t(`resources.memory.tier.${it.tier}`)}
                     </span>
                   ) : null}
-                  <span className="min-w-0 flex-1 truncate text-sm" data-testid="memory-entry-title">{it.title}</span>
+                  {(() => {
+                    const title = String(it.title ?? "").trim();
+                    const idLike = !title || /^[a-z][a-z0-9_]*-[0-9a-f]{6,}/i.test(title);
+                    return (
+                      <span
+                        className={`min-w-0 flex-1 truncate ${idLike ? "font-mono text-xs text-muted-foreground" : "text-sm"}`}
+                        data-testid="memory-entry-title"
+                        title={title || undefined}
+                      >
+                        {title || "—"}
+                      </span>
+                    );
+                  })()}
                   <span className="shrink-0 text-xs text-muted-foreground">{String(it.ts ?? "").slice(0, 10)}</span>
                 </div>
                 {(it.tags?.length ?? 0) > 0 || it.source_ref ? (
