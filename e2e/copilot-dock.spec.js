@@ -135,6 +135,11 @@ test("closing the dock restores the agent the main chat was on", async ({ page }
   await frame.getByTestId("copilot-specialist-switch").click();
   await seedAgent(frame, "facet-assistant", { pendingConfig: null });
   await expect(frame.getByTestId("copilot-focus")).toHaveAttribute("data-state", "focused", { timeout: 15000 });
+  // The switch happens on the shared runtime, so the HOST store receives the
+  // agent_changed broadcast too — that is the signal the restore-on-close
+  // guard reads ("the runtime is still on the injected assistant"). The
+  // harness seeds the frame's store, so seed the host's the same way.
+  await seedAgent(page, "facet-assistant", { pendingConfig: null });
   await page.getByTestId("copilot-close").click();
   await expect(page.getByTestId("copilot-dock")).toBeHidden();
   await expect.poll(() => sentAgents(page)).toEqual([{ type: "set_agent", id: "local" }]);
@@ -208,6 +213,24 @@ test("market tab: the dock carries the facet line and the pack context flows int
   // The gateway plane (browse) + the focused-preset endpoint.
   await page.route("**/api/packs**", (route) =>
     route.fulfill(json({ total: 1, page: 1, pageSize: 50, packs: [MARKET_PACK] })),
+  );
+  // The detail is a PAGE now and fetches `/api/packs/:id` (+ facets); the
+  // broad route above would answer those with the LIST payload and the page
+  // would render its "missing" state. Specific routes registered later win.
+  await page.route("**/api/packs/facets**", (route) =>
+    route.fulfill(json({ lines: [], domains: [], vocabulary: [] })),
+  );
+  await page.route("**/api/packs/pack-market-1**", (route) =>
+    route.fulfill(
+      json({
+        ...MARKET_PACK,
+        version: 3,
+        authorEmail: "a@b.c",
+        publishedAt: Date.now(),
+        createdAt: Date.now(),
+        manifest: { name: MARKET_PACK.name, description: "d", visibility: "public" },
+      }),
+    ),
   );
   await page.route("**/api/boards/facet/copilot", (route) => route.fulfill(json(ASSISTANT)));
   await page.goto("/packs");

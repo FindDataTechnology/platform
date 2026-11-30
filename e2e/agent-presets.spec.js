@@ -296,7 +296,14 @@ test.describe("agent presets", () => {
     // platform" pattern matched nothing and this kill was a silent no-op.
     // Scope to this run's store root so a developer's concurrently-running
     // dsh (profile platform too) is never hit.
-    execSync(`pkill -f "dsh.*--profile platform.*e2e-store-${E2E_PORT}/dsh-home" || true`);
+    // Best-effort teardown: pkill's exit status (or a missing binary on a
+    // stripped runner) must never fail the test — the respawn poll below is
+    // the real assertion.
+    try {
+      execSync(`pkill -f "dsh.*--profile platform.*e2e-store-${E2E_PORT}/dsh-home" || true`);
+    } catch {
+      /* best-effort */
+    }
     await expect(async () => {
       const r = await page.evaluate(
         () =>

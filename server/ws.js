@@ -1010,6 +1010,16 @@ ctx.wss.on("connection", (ws, req) => {
       }
 
       case "set_workspace": {
+        // Writability is a property of the PATH, not of the runtime's boot
+        // state: validate first so a read-only target is named as such even
+        // while the child is still initializing (workspace-boot e2e).
+        if (ctx.validateWorkspace) {
+          const v = await ctx.validateWorkspace(data.path);
+          if (!v.ok) {
+            ws.send(JSON.stringify({ type: "error", message: v.error }));
+            break;
+          }
+        }
         if (!ctx.ready.dsh) {
           ws.send(JSON.stringify({ type: "error", message: "Agent is still initializing" }));
           break;
