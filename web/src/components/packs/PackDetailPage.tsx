@@ -690,7 +690,7 @@ function AgentRoster({ pack }: { pack: PackDetail }) {
   if (agents.length === 0) return null;
   return (
     <section data-section="roles" className="mt-8" data-testid="pack-agents">
-      <h2 className="mb-2 text-lg font-semibold">{t("packs.detail.agents")}</h2>
+      <h2 className="mb-2 text-lg font-semibold">{t("packPage.sections.roles")}</h2>
       <div className="space-y-2">
         {agents.map((a) => {
           const blurb = (a.description ?? "").trim() || firstSentence(a.persona);
@@ -701,7 +701,7 @@ function AgentRoster({ pack }: { pack: PackDetail }) {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium text-foreground">{a.name}</span>
                 {a.serving && (
-                  <span className="rounded-md border border-primary/40 bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-primary" data-testid={`pack-agent-serving-${a.id}`}>
+                  <span className="rounded-md border border-primary/40 bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-primary" data-testid={`pack-roster-serving-${a.id}`}>
                     A2A
                   </span>
                 )}
