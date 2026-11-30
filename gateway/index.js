@@ -40,6 +40,7 @@ import { decideMandateDoor, MANDATE_OWNER_HEADER, MANDATE_VERDICT_PATH } from ".
 import { decideInputRequestDoor, INPUT_REQUEST_MCP_PATH, INPUT_REQUEST_OWNER_HEADER } from "./input-request-door.js";
 import { decideRunnerFleetDoor, FLEET_OWNER_HEADER, RUNNER_FLEET_PATH_RE } from "./runner-fleet-door.js";
 import { decideMarketingCollectDoor, MARKETING_COLLECT_PATH as MARKETING_COLLECT_DOOR_PATH } from "./marketing-collect-door.js";
+import { decideRunReadoutDoor, RUN_READOUT_PATH, RUN_READOUT_TOKEN_HEADER } from "./run-readout-door.js";
 import { createMpAuth } from "./mp-auth.js";
 import { createMpBindings } from "./mp-bindings.js";
 import { renderBindCodePage } from "./mp-bind-page.js";
@@ -1662,6 +1663,31 @@ app.all("/api/trial-exec", async (req, res) => {
     console.error(`[gateway] trial-exec cell start failed for ${ownerEmail}: ${err.message}`);
     res.status(503).json({ error: "trial-exec owner workspace failed to start" });
   }
+});
+
+// ── Run-readout machine door (facet-fleet-run-readout) ──────────────────────
+// The facet reads a fleet's console from the run domain over x-facet-token and
+// holds no session, so the cell-proxy catch-all below would 401 it before the
+// cell's own route (measured 2026-12-01 on the live pod: correct token → 401
+// from the gateway). Same three rules as the mandate door: token first, the
+// owner query names a RUNNING cell, never a default cell. The cell-side route
+// re-verifies the same token; this door only routes. Decision lives in
+// gateway/run-readout-door.js (pure, contract-tested).
+const RUN_READOUT_TOKEN = String(process.env.FACET_INTERNAL_TOKEN || "");
+
+app.all(RUN_READOUT_PATH, (req, res) => {
+  const verdict = decideRunReadoutDoor({
+    configuredToken: RUN_READOUT_TOKEN,
+    token: req.headers[RUN_READOUT_TOKEN_HEADER],
+    owner: req.query.owner,
+    runningCells: registry.status(),
+  });
+  if (verdict.status !== 200) return res.status(verdict.status).json({ error: verdict.error });
+  proxyHttp(req, res, {
+    host: "127.0.0.1",
+    port: verdict.cell.port,
+    headers: machineHeaders(req, credentialForEmail(verdict.owner)),
+  });
 });
 
 app.all(/^\/api\/bots\/relay\//, async (req, res) => {

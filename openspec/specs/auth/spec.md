@@ -167,6 +167,7 @@ The bridge table SHALL NOT be the only ledger. Every entry by which a request ca
 | `/api/ops/` | bearer (`PACK_USAGE_TOKEN`) | 503 unconfigured, 401 wrong |
 | `/local-registry/` | bearer (`WANXING_LOCAL_FEED_TOKEN`); loopback-only when never minted | 401 |
 | `/api/trial-exec` | `x-facet-token` (internal service credential) | 401 |
+| `/api/fleets/run-readout` | `x-facet-token` (internal service credential, timing-safe in the route) | 401 wrong, 503 unconfigured |
 | `/api/trade/grant` | none at the gate — the route itself admits only a loopback caller and mints only `aud=erp-vertical-api` grants with an `act`, inside the operator's budget (trade-grant.js) | 403 non-loopback, 503 unconfigured |
 | `/shop/` | the delegation Grant carried in the `Authorization: Bearer` (verified by the shop handler, which then injects `x-erp-grant-*`) | 401 unverified / absent grant; anonymous reads stay open by design |
 | `/api/actions/mandate-verdict` | bearer (`MANDATE_VERDICT_TOKEN`, constant-time) | 503 unconfigured, 401 wrong |
@@ -177,6 +178,7 @@ The bridge table SHALL NOT be the only ledger. Every entry by which a request ca
 | Door | Its own credential | Target cell resolved from | Fail posture |
 | --- | --- | --- | --- |
 | `POST /api/actions/mandate-verdict` at the gateway | bearer (`MANDATE_VERDICT_TOKEN`, constant-time) | the deployment-named owner header, read only after the bearer passes | 503 unconfigured, 401 wrong, 404 unknown target — never a default cell |
+| `GET /api/fleets/run-readout` at the gateway | `x-facet-token` (`FACET_INTERNAL_TOKEN`, constant-time) | the `owner` query value, read only after the token passes; must name a RUNNING cell | 503 unconfigured or no running cell, 401 wrong, 400 missing owner — never a default cell |
 
 A door in this table SHALL NOT be replaced by widening `AUTH_EXEMPT_PREFIXES`: that table is a cell-process gate and never runs for a request the gateway has already refused.
 

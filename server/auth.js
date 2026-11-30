@@ -90,6 +90,12 @@ export const AUTH_EXEMPT_PREFIXES = [
   "/api/trade/grant",
   "/shop/",
   "/api/trial-exec",
+  // Run-readout service channel (facet-fleet-run-readout): the facet asks the
+  // run domain for a fleet's console over x-facet-token, timing-safe in the
+  // route, exactly like /api/trial-exec. Also has a gateway machine door
+  // (gateway/run-readout-door.js) because this cell-side array never runs for a
+  // request the gateway catch-all has already refused.
+  "/api/fleets/run-readout",
   // Mandate verdict channel (add-principal-disclosure-gate 1.5): the runner asks
   // the cell "may this outbound text be sent", over a deployment-injected bearer
   // compared in constant time in the route. Deliberately NOT an internal bridge:
