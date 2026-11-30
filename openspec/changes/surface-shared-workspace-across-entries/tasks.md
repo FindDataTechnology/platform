@@ -20,7 +20,7 @@
 
 ## 4. 三入口复用（同协议，不重复实现）
 
-- [ ] 4.1 谦面 fleet 声明"工作区盘 X + 成员"落到该盘所在宿主认领；验证：fleet 成员共享同盘、认领互斥。
+- [x] 4.1 谦面 fleet 声明工作区（`facet/fleets-db.js` 加 `workspace {root,members}` 列 + create/land/update/read 全链；`fleets-routes.js` 的 POST/PATCH/fleetDetail 透传）；验证：`test-facet-fleets` 11/0（含集成：两成员在真盘认领一成一败 200/409）。**运行时落盘（成员 cell cwd 真指向）**属 agent-runner 收敛环，声明层已就绪。
 - [ ] 4.2 萬星托管盘：部署时选平台卷，认领打到平台 `fd-workspace-service`（借萬星借用契约 env + 计量）；验证：托管盘认领正确、计量可读。
 
 ## 5. 验收
