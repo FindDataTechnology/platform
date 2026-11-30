@@ -968,14 +968,14 @@ export function ZhiyuRoomPage() {
                   role={row.kind === "agent" ? "assistant" : "user"}
                   className={`max-w-[min(75%,40rem)] px-3.5 py-2 ${
                     row.kind === "agent"
-                      ? "[&_p]:my-1 [&_p]:whitespace-normal [&_p]:leading-relaxed [&_p:empty]:hidden [&_li]:my-0.5 [&_h1]:my-1 [&_h2]:my-1 [&_h3]:my-1"
+                      ? "[&_p]:my-1 [&_p]:leading-relaxed [&_p:empty]:hidden [&_li]:my-0.5 [&_h1]:my-1 [&_h2]:my-1 [&_h3]:my-1"
                       : ""
                   }`}
                 >
                   <div className={`mb-0.5 text-[10px] ${row.kind === "agent" ? "text-muted-foreground" : "text-primary-foreground/60"}`}>{label(row)}</div>
                   {/* Markdown, not pre-wrap: agents answer in Markdown and the
                       room used to show its raw syntax (zhiyu-room-attachments). */}
-                  <RoomMessageBody text={row.kind === "agent" ? row.content.replace(/\r\n/g, "\n").replace(/\n{2,}/g, "\n\n") : row.content} />
+                  <RoomMessageBody text={row.kind === "agent" ? row.content.replace(/\r\n/g, "\n").replace(/\n{2,}/g, "\n") : row.content} />
                   {row.kind === "agent" && String(row.content ?? "").trim() ? (
                     <div className="mt-1 flex justify-start">
                       <button
