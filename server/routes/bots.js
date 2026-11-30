@@ -17,6 +17,7 @@ import { BOT_TYPES, credentialFieldsFor, qrCapabilityFor, adapterForBot, isOutbo
 import { qrSvg } from "../bots/qr.js";
 import { GENERIC_BOT_TYPES } from "../../lib/generic-bot-types.js";
 import { escalateToHuman } from "../../lib/escalate.js";
+import { handoffToChatwoot } from "../../lib/chatwoot-bridge.js";
 import { notifyHandoff } from "../../lib/handoff-notify.js";
 import { sendThrough } from "../../server/fd-bot-client.js";
 import { validateConfigDims, effortUnionFrom } from "../fleet-model.js";
@@ -651,8 +652,45 @@ export function registerBotRoutes(ctx) {
   // reuses the same lib function (see tasks.md 4.1).
   // Shared escalation body (both the operator/bot-id route and the
   // session-resolved route below): one implementation, two addresses.
+  // The single human console (design B): non-Chatwoot channels bridge into one
+  // support Chatwoot bot. Fails closed when none is configured.
+  const supportChatwootBot = () => {
+    const envId = String(process.env.HANDOFF_CHATWOOT_BOT_ID || "").trim();
+    if (envId) return db.getBot(envId) ?? null;
+    return (
+      db
+        .listBots()
+        .find(
+          (b) =>
+            b.type === "chatwoot" &&
+            b.enabled !== false &&
+            Number(b.credentials?.inboxId) > 0 &&
+            Number(b.credentials?.assigneeId) > 0,
+        ) ?? null
+    );
+  };
+
   const escalateResolved = async (res, bot, chatKey, { reason, note, summary } = {}) => {
     try {
+      if (bot.type !== "chatwoot") {
+        const support = supportChatwootBot();
+        if (!support) {
+          return res.status(400).json({
+            error: "no_support_console",
+            detail: "No Chatwoot support bot with inboxId + assigneeId is configured",
+          });
+        }
+        const bridged = await handoffToChatwoot(db, {
+          platform: bot.type,
+          chatKey,
+          supportBot: support,
+          sourceBotId: bot.id,
+          reason,
+          note,
+          summary,
+        });
+        return res.json(bridged);
+      }
       const result = await escalateToHuman(bot, chatKey, { reason, note, summary });
       if (result.ok) {
         // Best-effort page; the assignment already landed.
@@ -684,7 +722,6 @@ export function registerBotRoutes(ctx) {
     if (!found) return res.status(400).json({ error: "Missing or unresolvable sessionId" });
     const bot = db.getBot(found.botId);
     if (!bot) return res.status(404).json({ error: "Bot not found" });
-    if (bot.type !== "chatwoot") return res.status(400).json({ error: "escalate is only supported for chatwoot bots" });
     return escalateResolved(res, bot, found.chatKey, { reason, note, summary });
   });
 
@@ -703,7 +740,6 @@ export function registerBotRoutes(ctx) {
     if (!requireDb(res)) return;
     const bot = db.getBot(req.params.id);
     if (!bot) return res.status(404).json({ error: "Bot not found" });
-    if (bot.type !== "chatwoot") return res.status(400).json({ error: "escalate is only supported for chatwoot bots" });
     const { chatKey: rawChatKey, sessionId: rawSession, reason, note, summary } = req.body || {};
     let chatKey = rawChatKey;
     if (!chatKey) {

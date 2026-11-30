@@ -57,4 +57,15 @@ test("flag on: a preset carries its scoped skill-filesystem row", async () => {
   // The ALT preset's dirs must ride a scoped skill-filesystem row in its composition.
   assert.ok(text.includes("persona-skills"), "expected a persona-skills row in the preset overlay");
   assert.ok(text.includes("/tmp/persona-extra-root"), "expected the ALT preset's skillDirs to ride its scoped row");
+  // The row is only DELIVERED when it registers under its own provider name:
+  // dsh-skill keys providers by name and a duplicate is first-wins, so reusing
+  // the global default ("filesystem") made this row a silent no-op — the pack's
+  // skills never reached a focused session (measured 2026-11-30). Pin it.
+  const scoped = JSON.stringify(doc).match(/"providerName":\s*"([^"]+)"/)?.[1];
+  assert.equal(scoped, "persona-filesystem", "scoped skill row must use a distinct providerName");
+  assert.notEqual(
+    JSON.stringify(doc).includes('"providerName":"filesystem"'),
+    true,
+    "scoped row must not reuse the global provider name (first-wins drops it silently)",
+  );
 });

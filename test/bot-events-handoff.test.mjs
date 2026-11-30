@@ -33,12 +33,13 @@ afterEach(async () => {
   delete process.env.BOTS_EVENTS_TOKEN;
 });
 
-async function start() {
+async function start(extra = {}) {
   turns = [];
   const app = express();
   registerBotEventRoutes({
     app,
-    db: { listBots: () => [BOT] },
+    db: { listBots: () => [BOT], ...(extra.db ?? {}) },
+    ...(extra.ctx ?? {}),
     botTurnRunner: (botId, args) => {
       turns.push({ botId, args });
       return Promise.resolve();
@@ -89,4 +90,34 @@ test("assignee AgentBot → turn runs as today", async () => {
   const res = await post(url, { assignee: { id: 7, type: "AgentBot" } });
   assert.deepEqual(await res.json(), { ok: true });
   assert.equal(turns.length, 1);
+});
+test("a human agent's outgoing Chatwoot reply relays to the originating channel", async () => {
+  const sent = [];
+  const url = await start({
+    db: {
+      prepare: () => ({ get: () => ({ platform: "wecom", chat_key: "chat-9", bot_id: "wecom-bot" }) }),
+    },
+    ctx: { botSendTo: (botId, chatKey, text) => { sent.push({ botId, chatKey, text }); return Promise.resolve(); } },
+  });
+  const res = await post(url, {
+    platform: "chatwoot",
+    chatKey: "3:12",
+    direction: "outgoing",
+    text: "人工回复：已退款",
+    senderName: "Agent",
+  });
+  assert.deepEqual(await res.json(), { ok: true, note: "relayed" });
+  assert.deepEqual(sent, [{ botId: "wecom-bot", chatKey: "chat-9", text: "人工回复：已退款" }]);
+  assert.equal(turns.length, 0, "a human reply never runs an AI turn");
+});
+
+test("an outgoing reply for an unbridged conversation is ignored", async () => {
+  const sent = [];
+  const url = await start({
+    db: { prepare: () => ({ get: () => undefined }) },
+    ctx: { botSendTo: (...a) => { sent.push(a); return Promise.resolve(); } },
+  });
+  const res = await post(url, { platform: "chatwoot", chatKey: "9:99", direction: "outgoing", text: "hi" });
+  assert.deepEqual(await res.json(), { ok: true, note: "outgoing ignored" });
+  assert.deepEqual(sent, []);
 });

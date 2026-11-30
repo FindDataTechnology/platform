@@ -223,15 +223,15 @@ function ProposalCard({ proposal, onResolved }: { proposal: ActionProposal; onRe
       data-testid={`action-card-${state}`}
       data-proposal-id={proposal.proposalId}
       className={cn(
-        "rounded-md border border-l-2 bg-muted px-3 py-2 text-sm",
-        state === "pending" && "border-l-primary",
+        "rounded-md border bg-muted px-3 py-2 text-sm",
+        state === "pending" && "border-primary/50",
         state === "approved" || state === "executed"
-          ? "border-l-success"
+          ? "border-success/50"
           : state === "rejected" || state === "failed"
-            ? "border-l-destructive"
+            ? "border-destructive/50"
             : state === "expired"
-              ? "border-l-warning"
-              : "border-l-muted",
+              ? "border-warning/50"
+              : "border-border",
       )}
     >
       <div className="flex items-start gap-2">

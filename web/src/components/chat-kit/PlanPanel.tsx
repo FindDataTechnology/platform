@@ -57,7 +57,7 @@ export function TodoList({ todos }: { todos: TodoItem[] }) {
           data-status={todo.status}
           className={cn(
             "flex items-start gap-2 rounded-md px-2 py-1.5 text-xs",
-            todo.status === "in_progress" && "border-l-2 border-l-primary bg-primary/5",
+            todo.status === "in_progress" && "bg-primary/5",
             todo.status === "completed" && "text-muted-foreground",
           )}
         >

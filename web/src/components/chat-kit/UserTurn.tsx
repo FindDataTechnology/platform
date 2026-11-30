@@ -15,7 +15,7 @@ function UserTurnBase({ text, onEdit, taskSummary }: { text: string; onEdit?: ()
   if (taskSummary) {
     return (
       <div
-        className="flex items-start gap-2 rounded-md border border-border border-l-2 border-l-primary bg-muted/40 px-3 py-2"
+        className="flex items-start gap-2 rounded-md border border-border bg-muted/40 px-3 py-2"
         data-testid="turn-task-summary"
       >
         <ListChecks className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />

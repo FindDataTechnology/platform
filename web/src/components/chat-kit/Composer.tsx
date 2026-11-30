@@ -501,7 +501,7 @@ export function Composer({ send, value, onChange, focusTick = 0 }: Props) {
         onPick={handlePick}
         commands={commands}
       />
-      <div className="mx-auto flex max-w-4xl flex-col gap-2 rounded-2xl border border-border bg-background px-3 py-2 focus-within:border-primary">
+      <div className="mx-auto flex max-w-4xl flex-col gap-2 rounded-2xl border border-border bg-background px-3 py-2 shadow-sm transition-[border-color,box-shadow] duration-150 focus-within:border-primary focus-within:shadow-md">
         {/* Narrow-viewport plan line (≥ lg it lives in the right-hand panel
             instead). Inside the pinned composer card, so expanding it consumes
             message-log height rather than moving the composer. */}

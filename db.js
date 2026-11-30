@@ -1713,6 +1713,24 @@ const MIGRATIONS = [
       `CREATE INDEX IF NOT EXISTS idx_thread_events_key ON thread_ownership_events(surface, thread_key, at)`,
     ],
   },
+  {
+    version: 137,
+    // Cross-channel -> Chatwoot bridge (unify-channel-conversations P1): the
+    // Chatwoot conversation a non-Chatwoot thread was handed into, so a human
+    // reply can be routed back to the originating platform/chat.
+    statements: [
+      `CREATE TABLE IF NOT EXISTS thread_bridges (
+        chatwoot_account TEXT NOT NULL,
+        conversation_id TEXT NOT NULL,
+        platform TEXT NOT NULL,
+        chat_key TEXT NOT NULL,
+        bot_id TEXT,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (chatwoot_account, conversation_id)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_thread_bridges_target ON thread_bridges(platform, chat_key)`,
+    ],
+  },
 
 ];
 

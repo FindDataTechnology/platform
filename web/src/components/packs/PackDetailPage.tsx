@@ -346,6 +346,10 @@ export function PackDetailPage({
         null,
     }))
     .filter((c): c is { slug: string; label: string } => !!c.label);
+  // 线 chip 的标签同样走词表：pack.line 是 zh 主轨线词，facets.lines 带该 locale 的
+  // label；只回退到服务端投影的 lineLabel（未投影时它仍是 zh）。
+  const lineChipLabel =
+    (pack.line ? facets?.lines?.find((l) => l.word === pack.line)?.label : null) ?? pack.lineLabel ?? null;
   const fork = onFork ?? ((id: string) => window.open(`${studioOrigin ?? ""}/studio?fork=${encodeURIComponent(id)}`, "_self"));
 
   return (
@@ -444,12 +448,12 @@ export function PackDetailPage({
               </ul>
             </div>
           )}
-          {(domainChips.length > 0 || pack.lineLabel) && (
+          {(domainChips.length > 0 || lineChipLabel) && (
             <div className="flex flex-wrap items-center gap-1.5" data-testid="pack-detail-domains">
               <span className="text-xs font-medium text-muted-foreground">{t("packPage.detail.domains")}</span>
-              {pack.lineLabel && (
+              {lineChipLabel && (
                 <span className="rounded-full border border-border px-2 py-1 text-xs text-muted-foreground" data-testid="pack-detail-line-chip">
-                  {pack.lineLabel}
+                  {lineChipLabel}
                 </span>
               )}
               {domainChips.map((c) => (
