@@ -63,8 +63,9 @@ export function RoomRoster({
       title={`${t(`zhiyu.kind.${m.kind}`)} · ${presenceLabel(m)}`}
     >
       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${presenceDot(m)}`} aria-hidden="true" />
+      {/* kind is already the group header (人类/智能体/访客) — repeating it per
+          row truncated every name to one glyph. The tooltip still names it. */}
       <span className="min-w-0 flex-1 truncate">{m.display}</span>
-      <span className="shrink-0 text-[11px] text-muted-foreground">{t(`zhiyu.kind.${m.kind}`)}</span>
       <span className="flex shrink-0 items-center gap-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
         {m.kind === "user" && me && m.ref !== me.ref && active && (
           <button type="button" className="text-[11px] text-primary hover:underline" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/call`, { target: m.ref })} data-testid={`zy-call-${m.ref}`}>
