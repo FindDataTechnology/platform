@@ -509,7 +509,15 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
               ) : null}
             </Card>
 
-            {consoleView ? <ConsoleBody view={consoleView} /> : null}
+            {consoleView ? (
+              <ConsoleBody
+                // facet-fleet-console-cards: the team + orchestration blocks are
+                // rendered exactly once below by the rich (editable, badge-aware)
+                // cards. Filter them out of the shared console view so it does
+                // NOT render a second read-only copy of the same posts/edges.
+                view={{ ...consoleView, blocks: consoleView.blocks.filter((b) => b.block !== "team" && b.block !== "orchestration") }}
+              />
+            ) : null}
 
             <Card title={t("fleetPlane.members.title")}>
               {detail.members.length === 0 ? (

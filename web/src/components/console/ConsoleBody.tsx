@@ -63,7 +63,15 @@ function TeamBlock({ block }: { block: ConsoleBlockView }) {
         return (
           <li key={m.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
             <div className="min-w-0">
-              <div className="truncate text-sm font-medium text-foreground">{m.title}</div>
+              <div className="flex items-center gap-2">
+                <span className="truncate text-sm font-medium text-foreground">{m.title}</span>
+                {m.sourceRemoved ? (
+                  <span className="shrink-0 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-600">已从源移除</span>
+                ) : null}
+                {m.origin === "owner" ? (
+                  <span className="shrink-0 rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary">本地</span>
+                ) : null}
+              </div>
               <div className="truncate text-xs text-muted-foreground">
                 {t("console.team.lastReport")} {time(m.latestReportAt, i18n.language)}
               </div>

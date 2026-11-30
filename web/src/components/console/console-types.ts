@@ -80,6 +80,11 @@ export interface ConsoleMemberRow {
   latestReportAt?: number | null;
   missedRounds?: number;
   skippedRounds?: number;
+  // Provenance badges (facet-fleet-console-cards D2): 'source' | 'owner', and
+  // whether the current source dropped this post. The shared renderer shows
+  // these so both hosts (facet + 壹座 cockpit) look the same.
+  origin?: string;
+  sourceRemoved?: boolean;
 }
 
 export interface ConsoleTeamData {

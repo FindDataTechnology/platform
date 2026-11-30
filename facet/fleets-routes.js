@@ -94,6 +94,10 @@ function buildFleetConsoleView({ db, fleet, surface }) {
               latestReportAt: null,
               missedRounds: 0,
               skippedRounds: 0,
+              // Provenance badges (facet-fleet-console-cards D2): the shared
+              // renderer shows 本地/已从源移除 in BOTH hosts.
+              origin: m.origin ?? "source",
+              sourceRemoved: !!m.sourceRemoved,
             })),
             sampledAt: now,
           },
