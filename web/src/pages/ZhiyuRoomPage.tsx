@@ -20,6 +20,7 @@ import { PollDriver, ZhiyuRoomClient } from "@platform/core";
 import { MeetingPanel } from "@/components/zhiyu/MeetingPanel";
 import { CaptureSession } from "@/components/voice/CaptureSession";
 import { createEventSourceTransport, type EventSourceLike } from "@/lib/zhiyu-room-transport";
+import { DecisionCard } from "@/components/zhiyu/DecisionCard";
 import { isNonChatRow, nonChatLabelKey, nonChatLabelParams, nonChatVisible } from "@/lib/zhiyu-events";
 import { fetchVoiceCatalog, speechPlayer, VoiceError, type VoiceCatalog } from "@/lib/voice";
 import { RoomComposer, RoomMessageBody, AttachmentRowCard } from "@/components/zhiyu/RoomComposer";
@@ -413,11 +414,11 @@ export function ZhiyuRoomPage() {
 
   /** Approve/reject one AG-UI approval from the room (wire-agui-into-zhiyu-room). */
   const decideApproval = useCallback(
-    async (interruptId: string, approved: boolean) => {
+    async (interruptId: string, answer: unknown) => {
       setApprovalBusy(interruptId);
       setApprovalError(null);
       try {
-        await jcall("POST", `/api/zhiyu/rooms/${roomId}/approvals/${encodeURIComponent(interruptId)}`, { approved });
+        await jcall("POST", `/api/zhiyu/rooms/${roomId}/decisions/${encodeURIComponent(interruptId)}`, { answer });
         await load();
       } catch (err) {
         setApprovalError((err as Error).message);
@@ -769,11 +770,16 @@ export function ZhiyuRoomPage() {
   const privateRows = rows.filter((r) => myMemberId && r.visibility === `private:${myMemberId}`);
   // Resolved approvals (wire-agui-into-zhiyu-room): a pending card hides its
   // 批准/拒绝 once a sibling approval_resolved for the same interrupt exists.
-  const resolvedApprovals = new Map<string, boolean>();
+  // 已决答案：优先用 meta.answer（后端 1.3 落的原答案，choice/text 才有意义），
+  // 老数据只有 approved:bool 时退化成人话标签——不让旧房间消息白屏。
+  const resolvedApprovals = new Map<string, unknown>();
   for (const r of rows) {
     const m = r.meta as Record<string, unknown> | null;
     if (m && m.event === "approval_resolved" && m.interruptId) {
-      resolvedApprovals.set(String(m.interruptId), Boolean(m.approved));
+      const ans = m.answer !== undefined && m.answer !== null
+        ? m.answer
+        : (m.approved ? "已批准" : "已拒绝");
+      resolvedApprovals.set(String(m.interruptId), ans);
     }
   }
 
@@ -809,19 +815,21 @@ export function ZhiyuRoomPage() {
               // 审批卡（wire-agui-into-zhiyu-room）：待批给「批准/拒绝」，已决显示结果。
               if (row.meta?.event === "approval_pending") {
                 const interruptId = String(row.meta?.interruptId ?? "");
+                // render-room-decisions-by-shape：形状由提议方声明，卡片按形状渲染。
+                // 已决答案来自 approval_resolved.meta.answer（老数据无则退化为布尔）。
+                const shape = (row.meta?.decision as { schema?: Parameters<typeof DecisionCard>[0]["schema"] } | undefined)?.schema ?? null;
+                const settledAnswer = resolvedApprovals.get(interruptId);
                 return (
-                  <div key={row.seq} className="my-2 rounded-md border border-border/70 bg-muted/30 px-3 py-2 text-xs" data-testid={`zy-approval-${row.seq}`}>
-                    <div className="text-foreground">{row.content?.trim() || String(row.meta?.reason ?? "")}</div>
-                    {resolvedApprovals.has(interruptId) ? (
-                      <div className="mt-1 text-muted-foreground">{resolvedApprovals.get(interruptId) ? "已批准" : "已拒绝"}</div>
-                    ) : interruptId && active ? (
-                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                        <Button size="sm" className="h-7 px-2 text-xs" disabled={approvalBusy === interruptId} data-testid={`zy-approve-${row.seq}`} onClick={() => void decideApproval(interruptId, true)}>批准</Button>
-                        <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={approvalBusy === interruptId} data-testid={`zy-reject-${row.seq}`} onClick={() => void decideApproval(interruptId, false)}>拒绝</Button>
-                        {approvalError && <span className="text-status-failed">{approvalError}</span>}
-                      </div>
-                    ) : null}
-                  </div>
+                  <DecisionCard
+                    key={row.seq}
+                    seq={row.seq}
+                    schema={shape}
+                    prompt={row.content?.trim() || String(row.meta?.reason ?? "")}
+                    answer={settledAnswer}
+                    busy={approvalBusy === interruptId}
+                    error={approvalError}
+                    onAnswer={(a) => void decideApproval(interruptId, a)}
+                  />
                 );
               }
               if (row.meta?.event === "approval_resolved") {
