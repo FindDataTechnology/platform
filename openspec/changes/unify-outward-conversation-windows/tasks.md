@@ -14,7 +14,7 @@
 
 ## 3. 智语与 law-bench/ERP
 
-- [ ] 3.1 智语访客接共享 `ZhiyuRoomClient` + ChatKit 消息渲染（补 Markdown）
+- [x] 3.1 智语访客接共享 `ZhiyuRoomClient`/`PollDriver`（transport 支持 token+tty endpoint override），消息改用 `RoomMessageBody`（Markdown）；新增 endpoint override 单测
 - [ ] 3.2 law-bench assistant-ui 用 ChatKit 连接 `/copilotkit`（AG-UI），保留 runtime/工具面
 - [ ] 3.3 ERP AG-UI interrupt → Ask/Proposal 卡
 
