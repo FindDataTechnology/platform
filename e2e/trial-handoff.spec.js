@@ -88,7 +88,7 @@ test("a finished trial hands off to the supply-domain build conversation, unadop
   const opened = await page.evaluate(() => window.__opened);
   expect(opened, "the handoff opens in its own tab").toHaveLength(1);
   const u = new URL(opened[0]);
-  expect(u.pathname).toContain("/#/studio");
+  expect(u.hash.startsWith("#/studio"), u.href).toBe(true);
   expect(new URLSearchParams(u.hash.split("?")[1] || "").get("new")).toBe("agent");
   expect(new URLSearchParams(u.hash.split("?")[1] || "").get("prompt")).toBe("法律领域页");
 });
