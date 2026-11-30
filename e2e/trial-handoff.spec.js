@@ -47,3 +47,16 @@ test.describe("trial handoff", () => {
     await expect(input).toHaveValue("帮我起草一份起诉状", { timeout: 5000 });
   });
 });
+
+test("a domain page leads with a trial conversation, context included", async ({ page }) => {
+  await page.goto("/domains/serious-text");
+  const cta = page.getByTestId("domain-trial-cta");
+  await expect(cta).toBeVisible({ timeout: 15000 });
+  const href = await cta.getAttribute("href");
+  const u = new URL(href, "http://x");
+  expect(u.pathname).toBe("/chat");
+  expect(u.searchParams.get("domain")).toBe("serious-text");
+  expect(u.searchParams.get("ctx"), "the host page says where the reader came from").toBeTruthy();
+  expect(u.searchParams.get("prompt"), "the demo prompt rides as the first turn").toBeTruthy();
+  expect(u.searchParams.get("autosend"), "prefilled, not auto-sent").toBeNull();
+});

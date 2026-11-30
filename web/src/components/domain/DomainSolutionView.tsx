@@ -95,6 +95,17 @@ function DemoBand({ d, zh, trialHref }: { d: Domain; zh: boolean; trialHref?: st
             </button>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
+            {/* Main action = the trial conversation (conversational-build-and-trial
+                3.4); the channel links below demote to secondary when it exists. */}
+            {trialHref && demo.prompt ? (
+              <a
+                href={trialHref}
+                data-testid="domain-trial-cta"
+                className="inline-flex rounded-lg bg-primary px-4 py-2 text-[0.88rem] font-semibold text-primary-foreground no-underline hover:brightness-105"
+              >
+                {zh ? "进入试用对话" : "Try it in a conversation"}
+              </a>
+            ) : null}
             {(demo.channels ?? []).map((c) => (
               <a
                 key={c}
@@ -102,7 +113,7 @@ function DemoBand({ d, zh, trialHref }: { d: Domain; zh: boolean; trialHref?: st
                 target={c === "sandbox" && trialHref ? undefined : "_blank"}
                 rel={c === "sandbox" && trialHref ? undefined : "noopener noreferrer"}
                 className={
-                  c === "sandbox"
+                  c === "sandbox" || (trialHref && demo.prompt)
                     ? "inline-flex rounded-lg border border-border px-4 py-2 text-[0.86rem] no-underline hover:border-primary/60"
                     : "inline-flex rounded-lg bg-primary px-4 py-2 text-[0.88rem] font-semibold text-primary-foreground no-underline hover:brightness-105"
                 }

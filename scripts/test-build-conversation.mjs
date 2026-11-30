@@ -101,3 +101,10 @@ test("the first prompt waits for the embed to be listening", () => {
   assert.match(dock, /pending && frameReadyRef\.current/, "a prompt posted before the listener exists is not consumed");
   assert.match(dock, /frameReadyRef\.current = true/, "load and hello both mark readiness");
 });
+
+test("domain pages lead with the trial conversation, channel links demote", () => {
+  const src = read("web/src/components/domain/DomainSolutionView.tsx");
+  assert.match(src, /data-testid="domain-trial-cta"/);
+  assert.match(src, /trialHref && demo\.prompt/, "the trial CTA only exists for a host with a chat surface and a prompt");
+  assert.match(src, /c === "sandbox" \|\| \(trialHref && demo\.prompt\)/, "channel links become secondary when the trial is primary");
+});
