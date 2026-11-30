@@ -516,10 +516,16 @@ ctx.wss.on("connection", (ws, req) => {
       }
 
       case "prompt": {
-        if (!ctx.ready.dsh) {
-          ws.send(JSON.stringify({ type: "error", message: "Agent is still initializing" }));
-          break;
-        }
+        // NO early `!ctx.ready.dsh` bail here (measured 2026-11-30): a planned
+        // restart (pack install, preset switch, catalog roster sync) clears the
+        // flag for the ~17-37s the child takes to come back, and this guard
+        // answered "Agent is still initializing" for the whole window — the
+        // bounded wait + single retry further down (fix-external-team-chat-lane
+        // B6) never ran because the handler returned before reaching it. Long
+        // autonomous turns tripped it repeatedly ("still initializing" ×8 in one
+        // round). Waiting is what the B6 fix is FOR; an unready runtime here is a
+        // wait, not an error. The downstream wait still fails honestly when the
+        // restart outlives its budget.
         const text = data.text?.trim();
         if (!text) return;
 
