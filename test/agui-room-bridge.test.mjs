@@ -220,3 +220,56 @@ test("handleApproval derives /agui/approve from the /agui/agent url", async () =
   });
   assert.equal(seen, "http://ip/agui/approve");
 });
+
+// ── unify-room-decisions 1.3：决策与答案都要落库，重连可读 ──────────────────
+import { handleApproval as _ha13 } from "../gateway/zhiyu/agui-room-bridge.js";
+
+function mkStore13() {
+  const appends = [];
+  return { store: { messageAppend: (m) => appends.push(m) }, appends };
+}
+
+test("1.3 选择类答案落库：内容是人话、meta 带原答案与形状", async () => {
+  const { store, appends } = mkStore13();
+  const impl = async () => ({ text: "" });
+  await _ha13({
+    roomId: "r", interruptId: "approve-accept-quote-t9", approved: true,
+    memberId: "m", display: "d", agentUrl: "http://x", visibility: "shared",
+    store, emitOverlay: () => {}, approveAndResumeImpl: impl,
+    decisionAnswer: { kind: "choice", values: ["方案B"] },
+    decisionShape: { kind: "choice", options: ["方案A", "方案B"] },
+  });
+  const resolved = appends.find((a) => a.meta && a.meta.event === "approval_resolved");
+  assert.ok(resolved, "必须有 resolved 行");
+  assert.equal(resolved.content, "方案B", "人能看到选了哪个");
+  assert.deepEqual(resolved.meta.answer, { kind: "choice", values: ["方案B"] });
+  assert.equal(resolved.meta.shape, "choice");
+});
+
+test("1.3 文本答案落库：原文进 content", async () => {
+  const { store, appends } = mkStore13();
+  await _ha13({
+    roomId: "r", interruptId: "approve-accept-quote-ta", approved: true,
+    memberId: "m", display: "d", agentUrl: "http://x", store,
+    emitOverlay: () => {}, approveAndResumeImpl: async () => ({ text: "" }),
+    decisionAnswer: { kind: "text", text: "按季度拆" },
+    decisionShape: { kind: "text" },
+  });
+  const resolved = appends.find((a) => a.meta?.event === "approval_resolved");
+  assert.equal(resolved.content, "按季度拆");
+});
+
+test("1.3 无答案时退化为原有「已批准/已拒绝」（与既有行为等价）", async () => {
+  const { store, appends } = mkStore13();
+  for (const [approved, want] of [[true, "已批准"], [false, "已拒绝"]]) {
+    appends.length = 0;
+    await _ha13({
+      roomId: "r", interruptId: `approve-accept-quote-${want}`, approved,
+      memberId: "m", display: "d", agentUrl: "http://x", store,
+      emitOverlay: () => {}, approveAndResumeImpl: async () => ({ text: "" }),
+    });
+    const resolved = appends.find((a) => a.meta?.event === "approval_resolved");
+    assert.equal(resolved.content, want);
+    assert.equal(resolved.meta.answer, want);
+  }
+});

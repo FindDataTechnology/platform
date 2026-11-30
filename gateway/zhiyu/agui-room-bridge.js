@@ -236,9 +236,21 @@ export function wrapAguiCallAgent(baseCallAgent, { env = {}, fetchImpl = fetch }
 }
 
 /** 处理一次人审决定：resume + 落结果消息 + 广播 overlay（纯，依赖注入，便于测）。 */
+/** 把答案写成人能读的一行（落库的 content）。 */
+function describeAnswer(answer, approved) {
+  if (answer == null) return approved ? "已批准" : "已拒绝";
+  if (typeof answer === "string") return answer;
+  if (Array.isArray(answer)) return answer.join("、");
+  if (answer && Array.isArray(answer.values)) return answer.values.join("、");
+  if (answer && typeof answer.text === "string") return answer.text;
+  if (answer && answer.value != null) return String(answer.value);
+  return approved ? "已批准" : "已拒绝";
+}
+
 export async function handleApproval({
   roomId, interruptId, approved, memberId, display, visibility = "shared",
   agentUrl, state = {}, store, emitOverlay,
+  decisionAnswer = null, decisionShape = null,
   approveAndResumeImpl = approveAndResume, fetchImpl = fetch,
 }) {
   const prefix = "approve-accept-quote-";
@@ -260,10 +272,16 @@ export async function handleApproval({
     }
     emitOverlay({ type: "agent_done", roomId, memberId, display,
       outcome: approved ? "approved" : "rejected", visibility });
+    // unify-room-decisions 1.3：答案本身也要落库——只记一个布尔的话，重连后
+    // 人看不到「当时选了哪个 / 填了什么」，选择类决策就退化成是否题。
+    // content 与 meta.answer 必须是同一句话，否则重连后两处显示打架。
+    const summary = describeAnswer(decisionAnswer, approved);
+    const answer = decisionAnswer != null ? decisionAnswer : summary;
     store.messageAppend({ roomId, kind: "event",
-      content: approved ? "已批准" : "已拒绝", visibility,
+      content: summary, visibility,
       meta: { event: "approval_resolved", interruptId,
-              approved: Boolean(approved), memberId, display } });
+              approved: Boolean(approved), memberId, display,
+              answer, ...(decisionShape ? { shape: decisionShape.kind } : {}) } });
   } catch (err) {
     emitOverlay({ type: "agent_done", roomId, memberId, display, outcome: "failed", visibility });
     throw err;
