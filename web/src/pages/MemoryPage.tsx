@@ -296,6 +296,17 @@ export function MemoryPage() {
         </>
       }
     >
+        {/* Overview (list-first): funnel + weekly rhythm collapse into one
+            glanceable bar so the memory list this page is FOR sits at the top.
+            Native <details> keeps it accessible and needs no state. */}
+        <details className="mb-4 rounded-lg border border-border/70 bg-card px-3 py-2" data-testid="memory-overview">
+          <summary className="cursor-pointer select-none py-1 text-xs font-medium text-muted-foreground">
+            {t("memory.overview.title")}
+            {!degraded && !loading && funnel.total > 0
+              ? ` · L0 ${funnel.counts.L0} · L1 ${funnel.counts.L1} · L2 ${funnel.counts.L2}`
+              : ""}
+          </summary>
+          <div className="space-y-3 pt-2">
         {/* Distillation funnel (add-knowledge-memory-surface 4.2) — the primary
             view: L0→L1→L2 counts + shares over the current filter result.
             Clicking a segment applies that layer filter. Degraded state shows
@@ -377,6 +388,8 @@ export function MemoryPage() {
             </div>
           </div>
         ) : null}
+          </div>
+        </details>
         {/* Promotion box sits above the list (spec: 晋升箱第一区块). */}
         {!degraded && promotions.length > 0 ? (
           <div className="mb-4 rounded-md border border-primary/30 bg-primary/5 p-3" data-testid="memory-promotions">

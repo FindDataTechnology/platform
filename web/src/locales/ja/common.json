@@ -4674,6 +4674,9 @@
       },
       "unset": "未設定",
       "notExecuted": "未実行"
+    },
+    "overview": {
+      "title": "概要 · 蒸留ファネルと今週のリズム"
     }
   },
   "blueprints": {

@@ -4674,6 +4674,9 @@
       },
       "unset": "sin definir",
       "notExecuted": "no ejecutado"
+    },
+    "overview": {
+      "title": "Resumen · embudo y ritmo semanal"
     }
   },
   "blueprints": {

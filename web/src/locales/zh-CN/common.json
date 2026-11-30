@@ -4674,6 +4674,9 @@
       },
       "unset": "未声明",
       "notExecuted": "未执行"
+    },
+    "overview": {
+      "title": "概览 · 蒸馏漏斗与本周节奏"
     }
   },
   "blueprints": {

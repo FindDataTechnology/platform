@@ -4674,6 +4674,9 @@
       },
       "unset": "non défini",
       "notExecuted": "non exécuté"
+    },
+    "overview": {
+      "title": "Aperçu · entonnoir et rythme de la semaine"
     }
   },
   "blueprints": {

@@ -4674,6 +4674,9 @@
       },
       "unset": "not set",
       "notExecuted": "not executed"
+    },
+    "overview": {
+      "title": "Overview · funnel & this week"
     }
   },
   "blueprints": {
