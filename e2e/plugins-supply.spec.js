@@ -190,7 +190,7 @@ test("evidence state renders beside supply state and never replaces it", async (
 
   // the lapsed one says so, and it is not silently reported as reviewed
   await expect(page.getByTestId("plugin-evidence-@e2e/cat-available")).toHaveAttribute("data-evidence", "stale");
-  await expect(page.getByTestId("plugin-evidence-@e2e/cat-available")).toContainText("Re-review due");
+  await expect(page.getByTestId("plugin-evidence-@e2e/cat-available")).toContainText("Review lapsed");
 
   // an entry with no evidence block invents nothing: no pill at all
   await expect(page.getByTestId("plugin-evidence-@e2e/cat-unsupplied")).toHaveCount(0);

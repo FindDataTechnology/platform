@@ -182,27 +182,28 @@ test("记忆未配置 503：CELL_MEMORY_ENABLED 缺失仍降级开门", async ()
 
 // ── 3) 隐私红线：房主独占（源码级静态断言——web 无组件测试设施） ──────────
 
-test("ZhiyuRoomPage：房间记忆区块整体包在 {isOwner && (...)} 内（成员/访客零渲染）", () => {
-  const src = readFileSync(join(ROOT, "web/src/pages/ZhiyuRoomPage.tsx"), "utf8");
-  const idx = src.indexOf('data-testid="zy-room-memory"');
+test("房间记忆区块整体包在 {isOwner && (...)} 内（成员/访客零渲染）", () => {
+  // redesign-zhiyu-room-surfaces 把运行/控制面抽成组件：区块渲染搬到
+  // ControlDeck，门卫仍是 isOwner；拉取 effect 留在页面里。两条判据分别断言。
+  const deck = readFileSync(join(ROOT, "web/src/components/zhiyu/ControlDeck.tsx"), "utf8");
+  const page = readFileSync(join(ROOT, "web/src/pages/ZhiyuRoomPage.tsx"), "utf8");
+
+  const idx = deck.indexOf('data-testid="zy-room-memory"');
   assert.ok(idx !== -1, "房间记忆折叠区存在");
   assert.equal(
-    [...src.matchAll(/data-testid="zy-room-memory"/g)].length, 1,
+    [...deck.matchAll(/data-testid="zy-room-memory"/g)].length, 1,
     "区块根 testid 唯一（toggle/body/entry 用派生名）",
   );
-  const guard = src.lastIndexOf("{isOwner && (", idx);
+  const guard = deck.lastIndexOf("{isOwner && (", idx);
   assert.ok(guard !== -1, "区块被 isOwner 门卫包裹");
-  const between = src.slice(guard, idx);
+  assert.ok(!deck.slice(guard, idx).includes(")}"), "区块确实整体在该门卫作用域内（不渲染，非置灰）");
+
   assert.ok(
-    !between.includes(")}"),
-    "门卫与区块之间无闭合——区块确实整体在该门卫作用域内（不渲染，非置灰）",
-  );
-  assert.ok(
-    src.includes("if (!isOwner || !memOpen) return;"),
+    page.includes("if (!isOwner || !memOpen) return;"),
     "拉取 effect 以 isOwner 前置：非房主不发 project 请求",
   );
   assert.ok(
-    /\/api\/memory\/entries\?project=\$\{encodeURIComponent\(`room-\$\{roomId\}`\)\}/.test(src),
+    /\/api\/memory\/entries\?project=\$\{encodeURIComponent\(`room-\$\{roomId\}`\)\}/.test(page),
     "拉取走既有 entries 代理的 room-<roomId> project 参数化",
   );
 });

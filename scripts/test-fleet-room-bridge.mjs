@@ -652,15 +652,18 @@ test("the abnormality judgement exists once, and both consumers use it", async (
   // Two copies of a judgement always drift. This pins the single definition and
   // that the filter goes THROUGH it rather than repeating the expression.
   const { readFileSync } = await import("node:fs");
-  const src = readFileSync(new URL("../web/src/pages/ZhiyuRoomPage.tsx", import.meta.url), "utf8");
+  // 判据住在 RoomRun（redesign-zhiyu-room-surfaces 把运行行抽成组件）：
+  // 定义处与「行颜色」同文件；筛选器在页面里仍必须调用它。
+  const runSrc = readFileSync(new URL("../web/src/components/zhiyu/RoomRun.tsx", import.meta.url), "utf8");
+  const pageSrc = readFileSync(new URL("../web/src/pages/ZhiyuRoomPage.tsx", import.meta.url), "utf8");
 
-  const defs = src.match(/function isAbnormalReport\(/g) ?? [];
+  const defs = runSrc.match(/function isAbnormalReport\(/g) ?? [];
   assert.equal(defs.length, 1, "exactly one definition of the judgement");
+  assert.equal((pageSrc.match(/function isAbnormalReport\(/g) ?? []).length, 0, "页面不得再定义一份");
 
-  const runCase = src.slice(src.indexOf('case "run":'), src.indexOf('case "event":'));
-  assert.match(runCase, /isAbnormalReport\(/, "the run filter must call the shared judgement");
-  assert.doesNotMatch(runCase, /blockers\.length\s*>/, "the filter must not re-derive abnormality from blockers");
+  assert.match(pageSrc, /isAbnormalReport\(report,/, "the run filter must call the shared judgement");
+  assert.doesNotMatch(pageSrc, /blockers\.length\s*>/, "the filter must not re-derive abnormality from blockers");
 
   // and the row itself
-  assert.match(src, /const abnormal = isAbnormalReport\(/, "the row colour uses it too");
+  assert.match(runSrc, /const abnormal = isAbnormalReport\(/, "the row colour uses it too");
 });
