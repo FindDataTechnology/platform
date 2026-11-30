@@ -8,7 +8,8 @@
 
 ## 2. 萬星外窗
 
-- [ ] 2.1 EmbedView/ChatView 改用 ChatKit + A2A adapter；`wx-md`/`?mode=dark` 退役
+- [x] 2.0a 先统一窗口语法（不等 ChatKit 包）：嵌入件默认强调色=印章红（删藏青）、暗色随系统（删 `?mode=dark`）、ask 摘要两端同条、气泡/输入 2xl；已上线 `wanxing-web sha-0d33582`（run 46373404514 绿）
+- [ ] 2.1 EmbedView/ChatView 改用 ChatKit + A2A adapter；`wx-md` 退役
 - [ ] 2.2 loader 回归：宿主零改动、未绑定零注入、上下文/意图不变
 - [ ] 2.3 四条线站点删 `SiteCopilot` 副本，改发布包一行挂载
 
