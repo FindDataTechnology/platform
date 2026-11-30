@@ -341,6 +341,9 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
   const contextPayloadRef = useRef({ boardLine, page: location.pathname, viewSummary: boardViewSummary });
   contextPayloadRef.current = { boardLine, page: location.pathname, viewSummary: boardViewSummary };
   const pendingPromptRef = useRef<string | null>(null);
+  // A message posted before the embed's listener exists is dropped silently;
+  // the first prompt must not be one of those, so it waits for load/hello.
+  const frameReadyRef = useRef(false);
   const sendContext = useCallback(() => {
     const frame = frameRef.current;
     const { boardLine: line, page, viewSummary } = contextPayloadRef.current;
@@ -351,7 +354,7 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
     // An empty-state entry asked for a build turn: deliver it with the context
     // (prefill only — the embed never sends it on its own).
     const pending = pendingPromptRef.current;
-    if (pending) {
+    if (pending && frameReadyRef.current) {
       frame?.contentWindow?.postMessage({ type: "copilot_prefill", text: pending }, window.location.origin);
       pendingPromptRef.current = null;
     }
@@ -370,6 +373,7 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
       if (e.origin !== window.location.origin) return;
       if (e.data?.type !== "copilot-context-hello") return;
       if (e.source !== frameRef.current?.contentWindow) return;
+      frameReadyRef.current = true;
       sendContext();
     };
     window.addEventListener("message", onHello);
@@ -599,7 +603,10 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
           title={t("copilot.title", { defaultValue: "副驾" })}
           ref={frameRef}
           src={src}
-          onLoad={sendContext}
+          onLoad={() => {
+            frameReadyRef.current = true;
+            sendContext();
+          }}
           className="min-h-0 flex-1 border-0"
         />
       ) : (

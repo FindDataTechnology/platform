@@ -95,3 +95,9 @@ test("a trial can continue as a build draft without writing anything", () => {
   assert.match(studio, /searchParams\.get\("prompt"\)/, "the studio reads the seed from the URL");
   assert.equal(/adoptAi\(/.test(studio.split("const runAiDraft")[1]?.split("const adoptAi")?.[0] ?? ""), false, "arriving drafts nothing");
 });
+
+test("the first prompt waits for the embed to be listening", () => {
+  const dock = read("web/src/components/CopilotDock.tsx");
+  assert.match(dock, /pending && frameReadyRef\.current/, "a prompt posted before the listener exists is not consumed");
+  assert.match(dock, /frameReadyRef\.current = true/, "load and hello both mark readiness");
+});
