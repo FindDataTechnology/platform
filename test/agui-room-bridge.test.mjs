@@ -302,3 +302,33 @@ test("2.2 失败的工具必须标 failed，不能伪装成功", () => {
   const ok = _t({ type: "TOOL_CALL_RESULT", toolCallId: "c4", content: '{"ok":true}' }, { memberId: "m" });
   assert.equal(ok[0].failed, false);
 });
+
+// ── 真 bug：编排用途（commander）不该被业务必备字段挡住 ─────────────────────
+import { runAguiTurn as _rt } from "../gateway/zhiyu/agui-room-bridge.js";
+const streamOf13 = (evs) => {
+  const b = new TextEncoder().encode(evs.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  return { getReader() { let done = false; return { read: async () => { if (done) return { done: true }; done = true; return { done: false, value: b }; } }; } };
+};
+
+test("purpose=orchestration 时跳过必备字段检查（commander 曾因此让整间房 agent_failed）", async () => {
+  let called = false;
+  const fetchImpl = async () => { called = true; return { ok: true, status: 200, body: streamOf13([]) }; };
+  // 座位要求 quoteRef，但这是编排用途 → 不应抛 MISSING_CONTEXT
+  await _rt({
+    url: "http://x", member: { id: "m" },
+    opts: { text: "派活", purpose: "orchestration" },
+    seatCfg: { requires: ["quoteRef"] }, fetchImpl,
+  });
+  assert.equal(called, true, "编排请求必须真的发出去，而不是被业务字段挡住");
+});
+
+test("业务回合仍要求必备字段（修复不能放松原有的约束）", async () => {
+  let called = false;
+  const fetchImpl = async () => { called = true; return { ok: true, status: 200, body: streamOf13([]) }; };
+  await assert.rejects(
+    () => _rt({ url: "http://x", member: { id: "m" }, opts: { text: "下单" },
+      seatCfg: { requires: ["quoteRef"] }, fetchImpl }),
+    (e) => e.code === "MISSING_CONTEXT",
+  );
+  assert.equal(called, false, "业务回合缺字段必须拦住");
+});

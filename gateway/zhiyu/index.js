@@ -206,7 +206,8 @@ export function registerZhiyuRoutes(app, {
       if (!host) throw new Error("no seat available to host the commander");
       const { text } = await effectiveCallAgent(
         { ref: host.ref, display: host.display || "指挥官", kind: host.kind ?? "agent" },
-        { text: prompt, contextId: `room-commander:${host.ref}` },
+        // purpose: 编排用途——不是业务回合，不要求 quoteRef 等业务上下文
+        { text: prompt, contextId: `room-commander:${host.ref}`, purpose: "orchestration" },
       );
       return text;
     },

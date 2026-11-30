@@ -166,7 +166,9 @@ export async function runAguiTurn({ url, member, opts = {}, seatCfg = null, fetc
   const { text = "", onDelta, signal } = opts;
   // 执行上下文（carry-trade-context-into-room-turns）：座位缺省 ← 消息
   const state = mergeContext(seatCfg && seatCfg.context, opts.context);
-  const missing = missingRequired(state, seatCfg);
+  // 编排用途（commander 等）不是业务回合：它不该被交易座位的必备字段挡住。
+  // 这是真 bug 的修复——commander 复用 callAgent，曾因此整间房 agent_failed。
+  const missing = opts.purpose === "orchestration" ? [] : missingRequired(state, seatCfg);
   if (missing.length) {
     const err = new Error(`MISSING_CONTEXT: ${missing.join(",")}`);
     err.code = "MISSING_CONTEXT";
