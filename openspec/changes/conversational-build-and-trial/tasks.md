@@ -2,7 +2,7 @@
 
 ## 1. 构建对话基础
 
-- [x] 1.0 工作室 AI 起草升级为多轮：每轮携带上一版草稿（condensed、标注机器状态）；overlay 显示最近提示；逐字段采用门不变；`composeDraftPrompt` 纯函数 + 单测
+- [x] 1.0 工作室 AI 起草升级为多轮（已上线 `sha-e461c7a`）：每轮携带上一版草稿（condensed、标注机器状态）；overlay 显示最近提示；逐字段采用门不变；`composeDraftPrompt` 纯函数 + 单测
 
 - [ ] 1.1 从 `AiDraftOverlay` 抽出共享「采用面板」（逐字段接受/跳过、全部采用、provenance 显示），工作室现有行为不变；现有单测/组件测试通过
 - [ ] 1.2 实现 `BuildConversation` 外壳：`chat-kit` 呈现 + 宿主槽（目标产物、采用面板、当前草稿）；单测断言未采用前目标对象不变
