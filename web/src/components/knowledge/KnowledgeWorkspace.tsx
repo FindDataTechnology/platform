@@ -67,7 +67,7 @@ function groupBySpace(pages: KnowledgePage[]) {
   return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
 }
 
-export function KnowledgeWorkspace() {
+export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: string) => void }) {
   const [pages, setPages] = useState<KnowledgePage[]>([]);
   const [types, setTypes] = useState<string[]>([]);
   const [selected, setSelected] = useState<KnowledgePage | null>(null);
@@ -335,6 +335,9 @@ export function KnowledgeWorkspace() {
                 <div className="ml-auto flex gap-2">
                   <Button size="sm" onClick={save} disabled={busy}>保存</Button>
                   <Button size="sm" variant="secondary" onClick={review} disabled={busy}>审核通过</Button>
+                  {onConverse && (
+                    <Button size="sm" variant="secondary" onClick={() => onConverse(selected.id)} disabled={busy}>开启对话</Button>
+                  )}
                   <Button size="sm" variant="ghost" onClick={remove} disabled={busy}>删除</Button>
                 </div>
               </div>

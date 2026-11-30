@@ -144,7 +144,7 @@ export function DocumentsPage({ send }: { send: (m: ClientMessage) => void }) {
       }
     >
       <div className="mt-6">
-        <KnowledgeWorkspace />
+        <KnowledgeWorkspace onConverse={(id) => startConversation(`@concept:${id}`)} />
       </div>
 
       <div className="mt-6">
