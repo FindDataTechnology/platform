@@ -3179,7 +3179,8 @@
     "build": {
       "draftNamed": "草稿已更新：{{name}}",
       "draftUpdated": "草稿已更新",
-      "multiTurnHint": "继续描述要改的地方；每次都会带着当前草稿。"
+      "multiTurnHint": "继续描述要改的地方；每次都会带着当前草稿。",
+      "provenance": "AI 起草 · 第 {{n}} 轮"
     }
   },
   "overlay": {
@@ -3697,6 +3698,7 @@
     "create": "创建智能体团队",
     "empty": "还没有智能体团队，点右上角创建第一个",
     "aiDraft": "让 AI 起草一个团队",
+    "aiDraftPrompt": "帮我开一个智语房间：先说主题，我来拟议题与邀请对象。",
     "archivedGroup": "已归档（{{count}}）",
     "nameLabel": "智能体团队名称",
     "namePlaceholder": "如：内容工作室",
@@ -4323,6 +4325,7 @@
       "meta": "{{status}} · 上限 {{cap}} · {{at}}",
       "empty": "还没有空间 — 开一间，把人、分身和智能体拉进来。",
       "aiDraft": "让 AI 起草一个空间",
+      "aiDraftPrompt": "帮我开一个智语房间：先说主题，我来拟议题与邀请对象。",
       "ended": "已结束（{{count}}）",
       "noActive": "当前没有进行中的空间，可点右上角「开空间」新建。"
     },

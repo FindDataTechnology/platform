@@ -3179,7 +3179,8 @@
     "build": {
       "draftNamed": "Brouillon mis à jour : {{name}}",
       "draftUpdated": "Brouillon mis à jour",
-      "multiTurnHint": "Décrivez quoi changer ; chaque tour porte le brouillon courant."
+      "multiTurnHint": "Décrivez quoi changer ; chaque tour porte le brouillon courant.",
+      "provenance": "Brouillon IA · tour {{n}}"
     }
   },
   "overlay": {
@@ -3697,6 +3698,7 @@
     "create": "Créer une équipe",
     "empty": "Aucune équipe d'agents — créez la première",
     "aiDraft": "Laisser l’IA rédiger une équipe",
+    "aiDraftPrompt": "Ouvrons une salle Zhiyu : donnez le thème, je propose l'ordre du jour et les invités.",
     "archivedGroup": "Archivées ({{count}})",
     "nameLabel": "Nom",
     "namePlaceholder": "ex. Studio de contenu",
@@ -4323,6 +4325,7 @@
       "meta": "{{status}} · plafond {{cap}} · {{at}}",
       "empty": "Aucun salon pour l'instant — ouvrez-en un et réunissez humains, mandataires et agents.",
       "aiDraft": "Laisser l’IA rédiger un salon",
+      "aiDraftPrompt": "Ouvrons une salle Zhiyu : donnez le thème, je propose l'ordre du jour et les invités.",
       "ended": "Terminés ({{count}})",
       "noActive": "Aucun espace actif. Utilisez « Créer un espace » (en haut à droite)."
     },

@@ -3179,7 +3179,8 @@
     "build": {
       "draftNamed": "Borrador actualizado: {{name}}",
       "draftUpdated": "Borrador actualizado",
-      "multiTurnHint": "Describe qué cambiar; cada turno lleva el borrador actual."
+      "multiTurnHint": "Describe qué cambiar; cada turno lleva el borrador actual.",
+      "provenance": "Borrador IA · ronda {{n}}"
     }
   },
   "overlay": {
@@ -3697,6 +3698,7 @@
     "create": "Crear equipo",
     "empty": "Aún no hay equipos de agentes: crea el primero",
     "aiDraft": "Deja que la IA redacte un equipo",
+    "aiDraftPrompt": "Abramos una sala de Zhiyu: diga el tema y yo propongo la agenda e invitados.",
     "archivedGroup": "Archivados ({{count}})",
     "nameLabel": "Nombre",
     "namePlaceholder": "p. ej. Estudio de contenido",
@@ -4323,6 +4325,7 @@
       "meta": "{{status}} · límite {{cap}} · {{at}}",
       "empty": "Aún no hay salas — abre una y trae personas, apoderados y agentes.",
       "aiDraft": "Deja que la IA redacte una sala",
+      "aiDraftPrompt": "Abramos una sala de Zhiyu: diga el tema y yo propongo la agenda e invitados.",
       "ended": "Finalizadas ({{count}})",
       "noActive": "No hay espacios activos. Usa «Crear espacio» (arriba a la derecha)."
     },

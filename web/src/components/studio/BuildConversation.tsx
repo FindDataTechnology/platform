@@ -83,7 +83,16 @@ export function BuildConversation({
           </div>
         ))}
         {error && <p className="text-xs text-destructive" data-testid={`${idPrefix}-error`}>{error}</p>}
-        {draft && <AdoptPanel draft={draft} fields={draftFields(draft)} onAdopt={onAdopt} onDiscard={onClose} idPrefix={idPrefix} />}
+        {draft && (
+          <AdoptPanel
+            draft={draft}
+            fields={draftFields(draft)}
+            onAdopt={onAdopt}
+            onDiscard={onClose}
+            idPrefix={idPrefix}
+            provenance={t("studio.build.provenance", { defaultValue: "AI 起草 · 第 {{n}} 轮", n: history.length })}
+          />
+        )}
       </div>
       <div className="space-y-2 border-t border-border p-3">
         <textarea

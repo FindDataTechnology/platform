@@ -19,12 +19,15 @@ export function AdoptPanel({
   fields,
   onAdopt,
   onDiscard,
+  provenance,
   idPrefix = "ws-ai-draft",
 }: {
   draft: Record<string, unknown>;
   fields?: DraftField[];
   onAdopt: (picked: Set<DraftField["key"]>, draft: Record<string, unknown>) => void;
   onDiscard?: () => void;
+  /** Where this draft came from (e.g. "AI 起草 · 第 2 轮") — shown, not implied. */
+  provenance?: string;
   idPrefix?: string;
 }) {
   const { t } = useTranslation();
@@ -44,6 +47,11 @@ export function AdoptPanel({
 
   return (
     <div className="space-y-2" data-testid={`${idPrefix}-review`}>
+      {provenance && (
+        <p className="text-[11px] text-muted-foreground" data-testid={`${idPrefix}-provenance`}>
+          {provenance}
+        </p>
+      )}
       {list.map((f) => (
         <div key={f.key} className="rounded-md border border-border p-2" data-testid={`${idPrefix}-row-${f.key}`}>
           <div className="flex items-center justify-between gap-2">

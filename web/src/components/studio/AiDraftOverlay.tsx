@@ -78,7 +78,15 @@ export function AiDraftOverlay({
           {busy ? "…" : t("studio.aiDraft.action")}
         </Button>
         {error && <p className="text-xs text-destructive" data-testid="ws-ai-draft-error">{error}</p>}
-        {draft && <AdoptPanel draft={draft} fields={draftFields(draft)} onAdopt={onAdopt} onDiscard={onClose} />}
+        {draft && (
+          <AdoptPanel
+            draft={draft}
+            fields={draftFields(draft)}
+            onAdopt={onAdopt}
+            onDiscard={onClose}
+            provenance={t("studio.build.provenance", { defaultValue: "AI 起草 · 第 {{n}} 轮", n: history.length })}
+          />
+        )}
       </div>
     </div>
   );

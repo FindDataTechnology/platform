@@ -3179,7 +3179,8 @@
     "build": {
       "draftNamed": "Draft updated: {{name}}",
       "draftUpdated": "Draft updated",
-      "multiTurnHint": "Describe what to change; each turn carries the current draft."
+      "multiTurnHint": "Describe what to change; each turn carries the current draft.",
+      "provenance": "AI draft · round {{n}}"
     }
   },
   "overlay": {
@@ -3697,6 +3698,7 @@
     "create": "Create team",
     "empty": "No agent teams yet — create your first one",
     "aiDraft": "Let AI draft a team",
+    "aiDraftPrompt": "Open a Zhiyu room with me: state the topic, and I'll draft the agenda and invitees.",
     "archivedGroup": "Archived ({{count}})",
     "nameLabel": "Team name",
     "namePlaceholder": "e.g. Content Studio",
@@ -4323,6 +4325,7 @@
       "meta": "{{status}} · cap {{cap}} · {{at}}",
       "empty": "No rooms yet — open one and bring people, proxies and agents in.",
       "aiDraft": "Let AI draft a room",
+      "aiDraftPrompt": "Open a Zhiyu room with me: state the topic, and I'll draft the agenda and invitees.",
       "ended": "Ended ({{count}})",
       "noActive": "No active spaces. Use “Create space” (top right) to start one."
     },
