@@ -323,7 +323,7 @@ function toolLinkPages({ from, to, remove } = {}) {
   if (!source || !conceptInBoundary(source)) {
     return errOut(`concept ${JSON.stringify(fromId)} does not exist`);
   }
-  const linked = knowledge.addLink(fromId, toId, { remove: Boolean(remove) });
+  knowledge.addLink(fromId, toId, { remove: Boolean(remove) });
   return textOut(
     `${remove ? "Removed" : "Added"} link ${fromId} -> ${toId}. ` +
       `Target exists: ${knowledge.getConcept(toId) ? "yes" : "no (unresolved)"}.`,

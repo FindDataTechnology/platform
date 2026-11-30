@@ -102,9 +102,8 @@ export function resolveLink(fromRel, target) {
 export function extractLinks(body) {
   const out = [];
   const text = String(body ?? "");
-  let m;
   LINK_RE.lastIndex = 0;
-  while ((m = LINK_RE.exec(text))) {
+  for (let m = LINK_RE.exec(text); m; m = LINK_RE.exec(text)) {
     if (m[1] === "!") continue;
     out.push({ text: m[0], target: m[2] });
   }

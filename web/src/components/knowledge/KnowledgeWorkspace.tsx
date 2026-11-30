@@ -300,7 +300,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
               <div className="mt-1 max-h-32 overflow-auto space-y-0.5">
                 {health.diagnostics.slice(0, 12).map((d, i) => (
                   <button
-                    key={`${d.rel}-${d.ruleId}-${i}`}
+                    key={`${d.rel}:${d.ruleId}:${d.message}`}
                     className={cn(
                       "block w-full truncate text-left hover:underline",
                       d.severity === "error" ? "text-destructive" : "text-muted-foreground",
