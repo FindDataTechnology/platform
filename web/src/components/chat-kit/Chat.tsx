@@ -250,13 +250,6 @@ export function Chat({ send, onPrefill }: Props) {
             <div className="mx-auto flex max-w-4xl flex-col gap-6">
               <QueuedBubble queued={queuedTurn} send={send} />
             </div>
-          ) : pendingPrompts.length > 0 || awaitingRuntimeSince !== null ? (
-            // First prompt before any transcript exists: the optimistic bubble
-            // is the whole conversation so far.
-            <div className="mx-auto flex max-w-4xl flex-col gap-6">
-              <PendingLane pending={pendingPrompts} />
-              <WakeStrip since={awaitingRuntimeSince} />
-            </div>
           ) : (
             <div className="flex h-full items-center justify-center text-center text-sm text-muted-foreground">
               {t("chat.empty")}
@@ -306,10 +299,16 @@ export function Chat({ send, onPrefill }: Props) {
               );
             })}
             {queuedTurn && <QueuedBubble queued={queuedTurn} send={send} />}
-            <PendingLane pending={pendingPrompts} />
-            <WakeStrip since={awaitingRuntimeSince} />
           </div>
         )}
+        {/* Optimistic lane lives OUTSIDE the empty/skeleton/transcript branch:
+            a submitted prompt must be visible while the session is still
+            resolving, being restored, or empty — every state a cold start can
+            land in (copilot-wake-latency 1.4). */}
+        <div className="mx-auto flex max-w-4xl flex-col gap-6">
+          <PendingLane pending={pendingPrompts} />
+          <WakeStrip since={awaitingRuntimeSince} />
+        </div>
       </div>
       {outlineEntries.length >= OUTLINE_MIN_USER_TURNS ? (
         <ChatOutline entries={outlineEntries} onJump={jumpToTurn} />
