@@ -33,7 +33,7 @@
 
 - [x] 5.1 `share` 接入发布路径：pack 版本内联 `share.envelopes` + visibility，安装时导入声明存储
 - [x] 5.2 `share.asset_classes` 逐类选择，未选中的资产类连信封都不允许内联（validator 拒绝）
-- [ ] 5.3 离线信封路径复用既有 bundle 导入校验（不新造校验链）（待 law-bench 信封端点上线后接线）
+- [x] 5.3 离线信封路径复用既有 bundle 导入校验（不新造校验链）（law-bench 信封端点已上线并接线完成）
 
 ## 6. 验证
 
