@@ -367,7 +367,7 @@ app.get("/api/config", (req, res, next) => {
 // the login page renders with its SSO entry. A request that DOES carry a
 // session falls through to the cell: the first authenticated request is what
 // boots a user's cell, so short-circuiting here would leave it unstarted.
-app.get("/api/auth/me", (req, res, next) => {
+app.get("/api/auth/me", (req, res, _next) => {
   const user = resolveUser(req);
   if (user?.email) {
     // Answer from the verified headers, NOT by proxying to the cell

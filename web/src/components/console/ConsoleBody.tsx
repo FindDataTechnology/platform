@@ -66,10 +66,10 @@ function TeamBlock({ block }: { block: ConsoleBlockView }) {
               <div className="flex items-center gap-2">
                 <span className="truncate text-sm font-medium text-foreground">{m.title}</span>
                 {m.sourceRemoved ? (
-                  <span className="shrink-0 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-600">已从源移除</span>
+                  <span className="shrink-0 rounded border border-warning/40 bg-warning/10 px-1.5 py-1 text-xs text-warning">已从源移除</span>
                 ) : null}
                 {m.origin === "owner" ? (
-                  <span className="shrink-0 rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary">本地</span>
+                  <span className="shrink-0 rounded border border-primary/40 bg-primary/10 px-1.5 py-1 text-xs text-primary">本地</span>
                 ) : null}
               </div>
               <div className="truncate text-xs text-muted-foreground">
@@ -211,7 +211,7 @@ function OrchestrationBlock({ block }: { block: ConsoleBlockView }) {
         {chips.map(({ edge: e, key }) => (
           <li
             key={key}
-            className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground"
+            className="rounded-full border border-border px-2 py-1 text-[11px] text-muted-foreground"
           >
             {e.kind ?? "—"}
             {e.derived ? ` · ${t("console.orchestration.derived")}` : ""}

@@ -156,7 +156,7 @@ export function BotsPage() {
                 data-platform={x.type}
                 className="flex items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2.5 text-left text-foreground transition-colors hover:border-primary/50 hover:bg-accent/50"
               >
-                <BotPlatformIcon type={x.type} className="h-5 w-5 shrink-0" />
+                <BotPlatformIcon type={x.type} className="size-5 shrink-0" />
                 <span className="min-w-0 truncate text-sm font-medium">{t(`botsPage.types.${x.type}`, x.type)}</span>
               </button>
             ))}
@@ -198,10 +198,10 @@ export function BotsPage() {
                             <span
                               data-testid="bot-status"
                               title={bot.activity?.lastInboundAt ?? undefined}
-                              className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
+                              className={`rounded-full px-1.5 py-1 text-xs font-medium ${
                                 bot.status === "online"
-                                  ? "bg-emerald-500/10 text-emerald-600"
-                                  : "bg-amber-500/10 text-amber-600"
+                                  ? "bg-success/10 text-success"
+                                  : "bg-warning/10 text-warning"
                               }`}
                             >
                               {t(`botsPage.status.${bot.status}`)}

@@ -36,7 +36,7 @@ page.on("pageerror", (e) => { console.log("✗ pageerror:", e.message); failures
 // ── 1. hero counts + tab clicks on agent. ──
 await page.goto(`${BASE}/?lang=zh-CN`, { waitUntil: "networkidle" });
 await page.waitForTimeout(1500);
-const hero = await page.locator("#counters").innerText();
+const hero = await page.locator("#counters").textContent();
 ok(/75/.test(hero) && /197/.test(hero) && /13/.test(hero) && /649/.test(hero), `hero four counts (75/197/13/649): ${hero.replace(/\n/g, " ")}`);
 
 const cardCount = async () => page.locator("#invGrid article.inv-card").count();
@@ -58,7 +58,7 @@ await page.waitForTimeout(300);
 const mcpN = await cardCount();
 ok(mcpN === 13, `MCP 服务 tab: ${mcpN} cards (13)`);
 
-const badgeOnMcp = await page.locator("#invGrid article.inv-card").first().innerText();
+const badgeOnMcp = await page.locator("#invGrid article.inv-card").first().textContent();
 ok(/MCP/.test(badgeOnMcp), "mcp tab first card carries the MCP species badge");
 
 await page.screenshot({ path: `${SHOT}/agent-tabs-mcp.png`, fullPage: false });
@@ -100,9 +100,9 @@ const expectTabs = { "zh-CN": "技能", en: "Skills", es: "Habilidades", fr: "Co
 for (const loc of ["zh-CN", "en", "es", "fr", "ja"]) {
   await page.goto(`${BASE}/?lang=${loc}`, { waitUntil: "networkidle" });
   await page.waitForTimeout(1000);
-  const brand = await page.locator(".brand-name").first().innerText();
+  const brand = await page.locator(".brand-name").first().textContent();
   ok(brand.includes(expectBrand[loc]), `${loc} brand reads: ${brand}`);
-  const tabText = await page.locator('[data-tab="skills"]').innerText();
+  const tabText = await page.locator('[data-tab="skills"]').textContent();
   ok(tabText === expectTabs[loc], `${loc} skills tab label: ${tabText}`);
   // mobile width pass on zh and en only (two-client evidence)
   if (loc === "zh-CN" || loc === "en") {

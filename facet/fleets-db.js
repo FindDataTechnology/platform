@@ -77,7 +77,6 @@ export function mergeStructure({ oldMembers = [], oldEdges = [], newMembers = []
   const keptEdits = [];
   const added = [];
   const liveRefs = new Set(); // refs present in the merged result (incl. sourceRemoved)
-  const now = Date.now();
 
   for (const [i, nm] of newMembers.entries()) {
     const ref = nm?.ref;
@@ -148,7 +147,6 @@ export function mergeStructure({ oldMembers = [], oldEdges = [], newMembers = []
   // Edges: key by (kind, fromRef, toRef); keep when both endpoints live.
   const edgeKey = (e) => `${e.kind}\u0000${e.from}\u0000${e.to}`;
   const oldEdgeByKey = new Map(oldEdges.map((e) => [edgeKey(e), e]));
-  const newEdgeKeys = new Set(newEdges.map(edgeKey));
   const edges = [];
   for (const [i, ne] of newEdges.entries()) {
     const old = oldEdgeByKey.get(edgeKey(ne));

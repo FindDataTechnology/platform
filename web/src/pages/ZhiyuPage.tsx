@@ -382,7 +382,7 @@ export function ZhiyuPage() {
                   return (
                     <li key={n.id} className="space-y-1 py-1.5" data-testid="zhiyu-notice-broadcast">
                       <div className="flex items-baseline justify-between gap-3">
-                        <span className="text-[11px] uppercase tracking-wide text-primary">
+                        <span className="micro-label text-primary">
                           {t("zhiyu.notices.broadcastTitle")}
                         </span>
                         <span className="shrink-0 text-[11px] tabular-nums opacity-60">{new Date(n.createdAt).toLocaleString()}</span>

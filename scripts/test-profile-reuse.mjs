@@ -6,7 +6,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, stat, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import os from "node:os";
 import path from "node:path";
 
 const { atomicWriteTextIfChanged } = await import("../lib/persistence.js");

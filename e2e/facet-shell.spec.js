@@ -1357,7 +1357,7 @@ test("技能卡片在目录内打开自己的详情（polish-facet-mcp-surface 4
 
   // Read the title BEFORE clicking: opening the panel replaces the grid, so a
   // locator captured now would be detached and innerText() would hang.
-  const title = await card.locator("h3").innerText();
+  const title = await card.locator("h3").textContent();
 
   // The button that used to send the reader to another tab now opens the
   // skill's own panel in place.
@@ -1371,7 +1371,7 @@ test("技能卡片在目录内打开自己的详情（polish-facet-mcp-surface 4
   await expect(panel).toContainText(title);
 
   // Absent fields say so explicitly — the stub skill declares no author/license.
-  const body = await panel.innerText();
+  const body = await panel.textContent();
   expect(body).toMatch(/未标注|not declared|未申告|non déclaré|no declarado/i);
 
   // Back returns to the same species tab, not to a blank first visit.
@@ -1401,7 +1401,7 @@ test("入口页显示 3 张真实缩略卡，取数失败退回灰底 chip", asy
   await page.goto(`${base}/#/`);
   await expect(page.getByTestId("entry-catalog-species-chips")).toBeVisible({ timeout: 20000 });
   await expect(page.getByTestId("entry-catalog-preview")).toHaveCount(0);
-  const body = await page.locator("body").innerText();
+  const body = await page.locator("body").textContent();
   expect(body).not.toMatch(/boom|error|失败/i);
 });
 

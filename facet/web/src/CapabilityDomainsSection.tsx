@@ -9,8 +9,6 @@
 // 改动须同步（en 全量；es/fr/ja 回填 zh 源，遵守平台不机翻纪律）。
 import { useTranslation } from "react-i18next";
 
-type Bilingual = { zh: string; en: string };
-
 const CHROME = {
   zh: {
     title: "能力域 · 整体解决方案",

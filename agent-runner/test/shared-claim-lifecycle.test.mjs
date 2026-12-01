@@ -70,7 +70,7 @@ await test("D5: cell stop releases its shared-workspace claim (unit frees for ot
     const manager = new ChildManager({
       config: { homeRoot: mkdtempSync(path.join(tmpdir(), "fdws-home-")), cwd: "/srv/app", maxChildren: 4, turnTimeoutMs: 180_000 },
       registryClient: {},
-      clientFactory: () => (inner) => ({
+      clientFactory: () => (_inner) => ({
         start() {}, drainAndStop: () => Promise.resolve(),
         initialize: async () => ({ serverInfo: { name: "stub", version: "0" } }),
         subscribe: () => ({ next: () => new Promise(() => {}) }), stop() {},

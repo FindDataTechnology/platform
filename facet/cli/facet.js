@@ -1498,7 +1498,7 @@ async function keyProvision(opts) {
 // on exit code (spec 4.2 / harness-delivery-matrix "配置存在≠能力成立"). A
 // harness whose binary is absent is honestly "未验证" (not a pass), matching the
 // consumption-probe ladder.
-async function verifyHarnessRound(target, key, router, files) {
+async function verifyHarnessRound(target, key, router, _files) {
   const { spawn } = await import("node:child_process");
   const os = await import("node:os");
   const { mkdtemp, rm } = await import("node:fs/promises");

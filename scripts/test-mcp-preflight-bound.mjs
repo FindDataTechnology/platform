@@ -13,7 +13,6 @@ const entry = (i) => ({
 test("never runs more probes than the cap, and probes every server", async () => {
   let inFlight = 0;
   let maxInFlight = 0;
-  const probed = [];
   const fetchImpl = async () => {
     inFlight += 1;
     maxInFlight = Math.max(maxInFlight, inFlight);

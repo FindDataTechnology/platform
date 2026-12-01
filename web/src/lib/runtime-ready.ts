@@ -10,7 +10,7 @@
 import { useEffect, useState } from "react";
 import type { ConnStatus } from "@platform/core";
 
-export function useRuntimeReady(status: ConnStatus, resetKey: unknown = null): boolean {
+export function useRuntimeReady(status: ConnStatus, _resetKey: unknown = null): boolean {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     // A config switch (preset/model/agent) restarts the child AFTER readiness
@@ -38,6 +38,6 @@ export function useRuntimeReady(status: ConnStatus, resetKey: unknown = null): b
       alive = false;
       if (timer) clearTimeout(timer);
     };
-  }, [status, resetKey]);
+  }, [status]);
   return ready;
 }

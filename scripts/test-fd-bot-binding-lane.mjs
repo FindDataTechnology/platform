@@ -69,7 +69,7 @@ test("ensureFdBotBinding posts the binding and stores the returned id", async ()
 test("inside a hosted cell the binding carries that cell as its tenant", async () => {
   const bot = newBot();
   let seen = null;
-  const fetchImpl = async (url, init) => {
+  const fetchImpl = async (_url, init) => {
     seen = { body: JSON.parse(init.body) };
     return new Response(JSON.stringify({ id: "b_created_2" }), { status: 200 });
   };

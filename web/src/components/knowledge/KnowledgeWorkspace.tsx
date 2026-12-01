@@ -299,7 +299,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                 {health.conceptCount} 页 · {health.errorCount} 错误 · {health.warningCount} 警告
               </div>
               <div className="mt-1 max-h-32 overflow-auto space-y-0.5">
-                {health.diagnostics.slice(0, 12).map((d, i) => (
+                {health.diagnostics.slice(0, 12).map((d) => (
                   <button
                     key={`${d.rel}:${d.ruleId}:${d.message}`}
                     className={cn(

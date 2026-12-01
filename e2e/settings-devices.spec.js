@@ -66,7 +66,7 @@ let bootLog = "";
 const stores = prepareTempStoreDirs({ subdir: "app-devices" });
 
 async function shownCode(page) {
-  const text = await page.getByTestId("devices-binding-code").innerText();
+  const text = await page.getByTestId("devices-binding-code").textContent();
   expect(text.trim()).toMatch(/^\d{6}$/);
   return text.trim();
 }

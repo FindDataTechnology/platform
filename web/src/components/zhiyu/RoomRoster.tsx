@@ -85,7 +85,7 @@ export function RoomRoster({
         )}
         {(m.kind === "agent" || m.kind === "facade") && isOwner && seatCatalog && active && (
           <select
-            className="h-6 max-w-[6rem] rounded border border-input bg-background px-1 text-[11px]"
+            className="h-7 max-w-[6rem] rounded border border-input bg-background px-1 text-[11px]"
             data-testid={`zy-seat-voice-${m.id}`}
             value={m.voice ? `${m.voice.model}|${m.voice.voice}` : ""}
             onChange={(e) => {

@@ -226,8 +226,8 @@ export function OfficeDocsPage() {
                 <div className="rounded border border-border bg-muted/30 px-3 py-2" data-testid="office-proposal">
                   <div className="text-sm font-medium">AI 提议的改动</div>
                   <ul className="mt-1 list-disc pl-5 text-xs text-muted-foreground">
-                    {proposal.summary.map((s, i) => (
-                      <li key={`${i}-${s}`}>{s}</li>
+                    {proposal.summary.map((s) => (
+                      <li key={s}>{s}</li>
                     ))}
                   </ul>
                   {proposal.stale && <div className="mt-1 text-xs text-status-warn">文档在你审查前已变动，批准时会按最新版本重放</div>}

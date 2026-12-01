@@ -323,7 +323,7 @@ export function CommandPalette() {
             data-testid="command-palette-input"
             className="h-11 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           />
-          <kbd className="shrink-0 rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">esc</kbd>
+          <kbd className="shrink-0 rounded border border-border px-1.5 py-1 text-xs text-muted-foreground">esc</kbd>
         </div>
         <div ref={listRef} id="command-palette-list" role="listbox" className="max-h-[52vh] overflow-y-auto p-1.5" data-testid="command-palette-list">
           {filtered.length === 0 ? (
@@ -339,7 +339,7 @@ export function CommandPalette() {
               return (
                 <div key={it.id}>
                   {heading ? (
-                    <div className="px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground/70">{heading}</div>
+                    <div className="micro-label px-2 pb-1 pt-2 font-medium text-muted-foreground/70">{heading}</div>
                   ) : null}
                   <button
                     type="button"

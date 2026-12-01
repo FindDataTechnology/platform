@@ -267,7 +267,7 @@ test.describe("intent onboarding", () => {
     // planPack slot never appears. That key is covered by
     // scripts/test-intent-onboarding.mjs (the plan carries `name`) plus the
     // hosted suite's live market.
-    const panelText = await page.getByTestId("intent-questionnaire").innerText();
+    const panelText = await page.getByTestId("intent-questionnaire").textContent();
     expect(panelText).not.toContain("{name}");
     expect(panelText).not.toContain("{role}");
     expect(panelText).toContain("Legal");
