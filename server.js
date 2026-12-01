@@ -1006,6 +1006,18 @@ async function initDshAgent() {
           console.warn(`[llm-guard] boot probe skipped: ${err.message}`);
         }
       }
+      // Self-heal a stored default the roster no longer carries (2026-12-01:
+      // the global default pointed at a model the gateway stopped serving, so
+      // every boot "kept the configured default" and the lane stayed dark).
+      // Persisting the resolved pick keeps the Models page honest.
+      if (saved.modelId && !ctx.dshModels.some((m) => m.id === saved.modelId)) {
+        try {
+          llmProviders.setDefault({ providerId: pick.provider, modelId: pick.id });
+          console.log(`[dsh] stored default ${saved.modelId} is not in the roster; default is now ${pick.provider}/${pick.id}`);
+        } catch (err) {
+          console.warn(`[dsh] could not repair the stored default: ${err?.message || err}`);
+        }
+      }
       provider = pick.provider;
       model = pick.id;
       if (boundModel) console.log(`[dsh] cell binding: starting on ${provider}/${model}`);
