@@ -108,7 +108,7 @@ export function FirstRunCard({
             </ul>
           ) : null}
           {data.gap?.text ? (
-            <p className="text-xs text-amber-600 dark:text-amber-400">卡点：{data.gap.text}</p>
+            <p className="text-xs text-warning">卡点：{data.gap.text}</p>
           ) : null}
 
           <div className="mt-1 flex flex-wrap gap-2">
