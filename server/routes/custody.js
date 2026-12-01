@@ -14,6 +14,8 @@ import { PLATFORM_DATA_DIR } from "../../paths.js";
 import { buildCustodyArchive } from "../custody-export.js";
 import { KINDS, readPolicy, writePolicy, planPrune, applyPrune, readAudit } from "../custody-retention.js";
 import { runBackup, listBackups, readBackupSettings, writeBackupSettings, backupConfigured, backupTarget } from "../custody-backup.js";
+import { restoreArchive, runRestoreDrill, backupUsable } from "../custody-restore.js";
+import { s3GetObject } from "../../lib/s3.js";
 
 const LINK_TTL_MS = 60 * 60 * 1000;
 
@@ -155,6 +157,7 @@ export function registerCustodyRoutes(ctx) {
         ...b,
         startedAt: new Date(b.started_at).toISOString(),
         finishedAt: b.finished_at ? new Date(b.finished_at).toISOString() : null,
+        usable: b.status === "ready" ? backupUsable(db, b.id) : false,
       })),
     });
   });
@@ -171,6 +174,43 @@ export function registerCustodyRoutes(ctx) {
     if (!backupConfigured()) return res.status(409).json({ error: "backup target not configured (RustFS)" });
     const result = await runBackup({ db: ctx.db?.getDb?.() ?? ctx.db, cellId: cellId(), dataDir: cellRoot() });
     res.status(result.status === "ready" ? 200 : 502).json(result);
+  });
+
+  // ── Restore + drill (P4) ─────────────────────────────────────────────────
+  const fetchObject = async (key) => {
+    const target = backupTarget();
+    if (!backupConfigured(target)) throw new Error("backup target not configured (RustFS)");
+    const got = await s3GetObject({ ...target, key });
+    if (!got?.ok) throw new Error(`RustFS read failed: ${got?.status ?? "unknown"} ${got?.error ?? ""}`.trim());
+    return got.body;
+  };
+
+  app.post("/api/custody/restore", async (req, res) => {
+    if (!ctx.requireAdmin(req, res)) return;
+    const db = ctx.db?.getDb?.() ?? ctx.db;
+    const backupId = String(req.body?.backupId ?? "");
+    if (!backupId) return res.status(400).json({ error: "backupId is required" });
+    const row = listBackups(db, 200).find((b) => b.id === backupId);
+    if (!row || row.status !== "ready" || !row.object_key) return res.status(404).json({ error: "no ready backup with that id" });
+    try {
+      const buf = await fetchObject(row.object_key);
+      const counts = await restoreArchive({ db, archiveBuf: buf, dataDir: cellRoot() });
+      res.json({ ok: true, ...counts });
+    } catch (err) {
+      res.status(502).json({ ok: false, error: String(err?.message || err) });
+    }
+  });
+
+  app.post("/api/custody/drill", async (req, res) => {
+    if (!ctx.requireAdmin(req, res)) return;
+    const db = ctx.db?.getDb?.() ?? ctx.db;
+    const wanted = req.body?.backupId ? String(req.body.backupId) : null;
+    const row = wanted
+      ? listBackups(db, 200).find((b) => b.id === wanted)
+      : listBackups(db, 200).find((b) => b.status === "ready");
+    if (!row || row.status !== "ready") return res.status(404).json({ error: "no ready backup to drill" });
+    const result = await runRestoreDrill({ db, backup: row, getObject: fetchObject });
+    res.status(result.ok ? 200 : 502).json({ backupId: row.id, ...result });
   });
 
   app.get("/api/custody/exports", (req, res) => {

@@ -12,7 +12,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { buildCustodyArchive } from "./custody-export.js";
-import { s3PutObject } from "../lib/s3.js";
+import { s3PutObject, s3GetObject } from "../lib/s3.js";
+import { runRestoreDrill } from "./custody-restore.js";
 
 export const BACKUP_PREFIX = "customer-backups";
 
@@ -143,9 +144,28 @@ export function startCustodyBackupTimer({ db, cellId, dataDir, intervalMs = DAY_
       }
       return;
     }
-    void runBackup({ db, cellId, dataDir }).then((r) => {
-      if (r.status !== "ready") log.warn(`[custody-backup] failed: ${r.error}`);
-      else log.log(`[custody-backup] ready ${r.key} (${r.bytes} bytes)`);
+    void runBackup({ db, cellId, dataDir }).then(async (r) => {
+      if (r.status !== "ready") {
+        log.warn(`[custody-backup] failed: ${r.error}`);
+        return;
+      }
+      log.log(`[custody-backup] ready ${r.key} (${r.bytes} bytes)`);
+      // A backup only counts as usable once a restore of it has succeeded.
+      try {
+        const t = backupTarget();
+        const drill = await runRestoreDrill({
+          db,
+          backup: { id: r.id, object_key: r.key },
+          getObject: async (key) => {
+            const got = await s3GetObject({ ...t, key });
+            if (!got?.ok) throw new Error(`RustFS read failed: ${got?.status ?? "unknown"}`);
+            return got.body;
+          },
+        });
+        log.log(`[custody-backup] drill ${drill.ok ? "ok" : "FAILED"} for ${r.id}${drill.detail ? `: ${drill.detail}` : ""}`);
+      } catch (err) {
+        log.warn(`[custody-backup] drill errored: ${err?.message || err}`);
+      }
     });
   };
   bootTimer = setTimeout(tick, bootDelayMs);
