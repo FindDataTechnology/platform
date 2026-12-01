@@ -315,12 +315,23 @@ export function CatalogView({
           {/* 「空物种」这句在工具级检索接管时不渲染：同屏一句「没有条目」加
               一组工具结果，读者会以为下面那些也是空的。 */}
           {state.kind === "ready" && !toolSearchOn && visible.length === 0 && !(anchorSplit && anchorSplit.indicators.length > 0) && (
-            <p className="text-sm text-muted-foreground" data-testid={state.sourceAbsent ? "catalog-source-absent" : "catalog-empty"}>
-              {/* 「源没接入」是部署缺配置，「0 条」是内容为空 —— 两句话不能混。 */}
-              {state.sourceAbsent
-                ? t("catalog.sourceAbsent", { species: t(`catalog.species.${tab}`, tab) })
-                : t("catalog.empty")}
-            </p>
+            <div className="space-y-1">
+              <p className="text-sm text-muted-foreground" data-testid={state.sourceAbsent ? "catalog-source-absent" : "catalog-empty"}>
+                {/* 「源没接入」是部署缺配置，「0 条」是内容为空 —— 两句话不能混。 */}
+                {state.sourceAbsent
+                  ? t("catalog.sourceAbsent", { species: t(`catalog.species.${tab}`, tab) })
+                  : t("catalog.empty")}
+              </p>
+              {/* An empty species names where its next action happens, not
+                  only that it is empty (facet-platform: actionable empty). */}
+              <a
+                href={tab === "pack" ? "#/packs" : "#/docs"}
+                className="inline-block text-xs underline underline-offset-2 hover:text-foreground"
+                data-testid="catalog-empty-next"
+              >
+                {tab === "pack" ? t("catalog.emptyNextMarket") : t("catalog.emptyNextGuide")}
+              </a>
+            </div>
           )}
 
           {/* 工具级检索结果（polish-facet-mcp-surface）：条目层面没命中时，往下

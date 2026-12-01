@@ -2016,7 +2016,9 @@
     "origin": {
       "facet": "Created here",
       "platform": "From platform"
-    }
+    },
+    "emptyNext": "Find a team template in the market",
+    "emptyNextHint": "A team template declares its roles and schedule; instantiate one to start a team."
   },
   "fleetPlane": {
     "executor": {
@@ -4329,7 +4331,8 @@
     "publishFailed": "Publish failed: {{message}}",
     "notJson": "not valid JSON",
     "packIdWord": "agent id",
-    "visibility": "Visibility"
+    "visibility": "Visibility",
+    "emptyNext": "Open the studio to create your first pack"
   },
   "zhiyu": {
     "title": "Zhiyu · Rooms",
@@ -5666,17 +5669,11 @@
     "unevaluatedHint": "Not evaluated: accepting is unavailable (a missing verdict is never a pass)"
   },
   "inbox": {
-
     "now": {
-
       "running": "Running",
-
       "waiting": "For me",
-
       "blocked": "Blocked",
-
       "asOf": "as of {time}"
-
     },
     "badge": "{{count}} waiting",
     "title": "Inbox",
@@ -5800,7 +5797,7 @@
   "entryPlaza": {
     "materials": {
       "title": "What materials exist",
-      "lead": "Everything the plaza offers is a material. Material is the genus — the five species below differ in shape and share one supply mechanism.",
+      "lead": "Each ready-made capability here is a material. There are five kinds — packs, skills, MCP services, AI facades and official data — shaped differently but obtained the same way.",
       "species": {
         "pack": {
           "title": "Pack",
@@ -5851,27 +5848,45 @@
     },
     "audience": {
       "title": "Who it is for",
-      "lead": "This site is itself two-way: every piece of content speaks to humans and to AI agents at once.",
+      "lead": "Browsing is open to everyone; anything that involves keeping or publishing asks you to sign in.",
       "human": {
-        "title": "If you are human",
-        "body": "Editor user (Claude Code, Cursor, Codex, Gemini CLI, ZCode): one command installs it into your editor. Yizuo user: subscribe and install from the built-in market, credentials pre-wired. Creator: organize your knowledge into a manifest and publish — the Facade Builder interviews you and generates it.",
-        "cta": "Subscribe and install ↗"
+        "title": "If you are here to use it",
+        "body": "Browse the catalog, open a pack, and install it inside 壹座 with one click — your credentials are already wired, so there is nothing to set up. If you would rather build your own, sign in and open the studio.",
+        "cta": "Go to the catalog ↗"
       },
       "ai": {
         "title": "If you are an AI agent",
         "body": "Start at /generated/llms.txt: the site index, every section self-contained. Structured data at /generated/catalog.json: canonical brief + five-locale summaries + whenToUse + provenance. One self-contained Markdown page per material (materials/<slug>.md), addresses stable across content updates. To turn a material into a live service: the A2A endpoint — see the Serve row in infrastructure.md.",
         "cta": "Start at /llms.txt →"
+      },
+      "developer": {
+        "title": "If you use a coding editor",
+        "body": "The CLI installs a pack's skills into Claude Code, Cursor, Codex, Gemini CLI or ZCode with one command. This is the developer path; 壹座 remains the no-command-line way to run it."
       }
     },
     "hero": {
-      "title": "Every material an agent needs, laid out in one plaza.",
-      "lead": "Packs, ecosystem skills, MCP servers, AI facades, official data anchors — every one of them something a human or an AI agent can understand, obtain, and run. This site shows what exists, how it is supplied, and what is here right now.",
-      "actions": "Human: read on, or jump to the inventory"
+      "title": "The capabilities an agent needs, ready to install.",
+      "lead": "For anyone who wants their AI assistant to do real work, not just chat. No coding needed: browse what is ready, install it in one click, and put it to work.",
+      "actions": "Human: read on, or jump to the inventory",
+      "ctaBrowse": "Browse the catalog",
+      "ctaStudio": "Open the studio"
     },
     "catalogEntry": {
       "title": "Material catalog",
       "lead": "Packs, skills, MCP services, facades and official data anchors — all in the catalog page, one species at a time.",
       "cta": "Open the catalog"
+    },
+    "startHere": {
+      "title": "Start here",
+      "step1": "Browse the catalog to see what is available",
+      "step2": "Open a material and read what is inside",
+      "step3": "Install it in 壹座 — one click, no command line",
+      "step4": "Sign in to create and publish your own",
+      "signInNote": "Sign-in required"
+    },
+    "machine": {
+      "title": "For AI readers",
+      "body": "This site also serves machines. Start from /generated/llms.txt for the site index; read /generated/catalog.json for structured entries with five-language summaries and when-to-use; each material is also a self-contained Markdown page at materials/<slug>.md. To turn a material into a running service, see the A2A endpoint in infrastructure.md."
     }
   },
   "entryGallery": {
@@ -6044,7 +6059,9 @@
       "tags": "Tags"
     },
     "openSkill": "View skill details",
-    "undescribed": "Listed in the registry, but nobody has written a description yet."
+    "undescribed": "Listed in the registry, but nobody has written a description yet.",
+    "emptyNextMarket": "Go to the agent market",
+    "emptyNextGuide": "See the guide"
   },
   "packPage": {
     "detail": {

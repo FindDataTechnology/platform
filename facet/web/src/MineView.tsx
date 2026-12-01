@@ -88,6 +88,15 @@ export function MineView() {
               docs/creating-packs.md
             </a>
           </p>
+          {/* The empty state names where the next action happens, not just
+              that there is nothing here (facet-platform: actionable empty). */}
+          <a
+            href="#/studio"
+            className="inline-block text-xs underline underline-offset-2 hover:text-foreground"
+            data-testid="facet-mine-empty-next"
+          >
+            {t("facetMine.emptyNext")}
+          </a>
         </div>
       )}
 

@@ -2016,7 +2016,9 @@
     "origin": {
       "facet": "Créée ici",
       "platform": "Depuis la plateforme"
-    }
+    },
+    "emptyNext": "Trouver un modèle d'équipe sur le marché",
+    "emptyNextHint": "Un modèle d'équipe déclare ses rôles et son calendrier ; créez une équipe à partir de lui pour démarrer."
   },
   "fleetPlane": {
     "executor": {
@@ -4329,7 +4331,8 @@
     "publishFailed": "Échec de la publication : {{message}}",
     "notJson": "JSON invalide",
     "packIdWord": "id de l'agent",
-    "visibility": "Visibilité"
+    "visibility": "Visibilité",
+    "emptyNext": "Ouvrez le studio pour créer votre premier pack"
   },
   "zhiyu": {
     "title": "Zhiyu · Salons",
@@ -5666,17 +5669,11 @@
     "unevaluatedHint": "Non évalué : l'acceptation est indisponible (non évalué n'est jamais réussi)"
   },
   "inbox": {
-
     "now": {
-
       "running": "En cours",
-
       "waiting": "Pour moi",
-
       "blocked": "Bloqué",
-
       "asOf": "à {time}"
-
     },
     "badge": "{{count}} en attente",
     "title": "Boîte",
@@ -5800,7 +5797,7 @@
   "entryPlaza": {
     "materials": {
       "title": "Quels matériaux existent",
-      "lead": "Tout ce que la place offre est un matériau. Matériau est le genre : les cinq espèces ci-dessous diffèrent par leur forme et partagent un même mécanisme de fourniture.",
+      "lead": "Chaque capacité déjà prête ici est un matériau. Il en existe cinq sortes : packs, compétences, services MCP, personnages IA et données officielles — de formes différentes, obtenues de la même façon.",
       "species": {
         "pack": {
           "title": "Pack",
@@ -5851,27 +5848,45 @@
     },
     "audience": {
       "title": "Pour qui",
-      "lead": "Ce site est lui-même bidirectionnel : chaque contenu s'adresse aux humains et aux agents IA à la fois.",
+      "lead": "La navigation est ouverte à tous ; tout ce qui implique de conserver ou de publier vous demande de vous connecter.",
       "human": {
-        "title": "Si vous êtes humain",
-        "body": "Utilisateur d'éditeur (Claude Code, Cursor, Codex, Gemini CLI, ZCode) : une commande l'installe dans votre éditeur. Utilisateur de Yizuo : abonnez-vous et installez depuis le marché intégré, identifiants déjà câblés. Créateur : organisez vos connaissances en manifest et publiez — l'Atelier de Façades vous interviewe et le génère.",
-        "cta": "S'abonner et installer ↗"
+        "title": "Si vous venez l'utiliser",
+        "body": "Parcourez le catalogue, ouvrez un pack et installez-le dans 壹座 en un clic : les identifiants sont déjà reliés, rien à configurer. Pour créer le vôtre, connectez-vous et ouvrez le studio.",
+        "cta": "Aller au catalogue ↗"
       },
       "ai": {
         "title": "Si vous êtes un agent IA",
         "body": "Commencez à /generated/llms.txt : l'index du site, chaque section autosuffisante. Données structurées à /generated/catalog.json : brief canonique + résumés en cinq langues + whenToUse + provenance. Une page Markdown autosuffisante par matériau (materials/<slug>.md), adresses stables malgré les mises à jour. Pour transformer un matériau en service en ligne : le point d'accès A2A — voir la ligne Servir dans infrastructure.md.",
         "cta": "Commencer à /llms.txt →"
+      },
+      "developer": {
+        "title": "Si vous utilisez un éditeur de code",
+        "body": "La CLI installe les compétences du pack dans Claude Code, Cursor, Codex, Gemini CLI ou ZCode en une commande. C'est la voie développeur ; 壹座 reste la façon de l'exécuter sans commande."
       }
     },
     "hero": {
-      "title": "Chaque matériau dont un agent a besoin, est posé sur cette place.",
-      "lead": "Packs, compétences de l'écosystème, serveurs MCP, façades IA et ancres de données officielles — chacun est quelque chose qu'un humain ou un agent IA peut comprendre, obtenir et exécuter. Ce site montre ce qui existe, comment c'est fourni, et ce qui est présent maintenant.",
-      "actions": "Humain : continuez la lecture, ou allez au catalogue"
+      "title": "Les capacités dont un agent a besoin, prêtes à installer.",
+      "lead": "Pour ceux qui veulent que leur assistant IA fasse un vrai travail, pas seulement discuter. Sans coder : parcourez ce qui est prêt, installez-le en un clic et utilisez-le.",
+      "actions": "Humain : continuez la lecture, ou allez au catalogue",
+      "ctaBrowse": "Parcourir le catalogue",
+      "ctaStudio": "Ouvrir le studio"
     },
     "catalogEntry": {
       "title": "Catalogue des matériaux",
       "lead": "Packs, compétences, services MCP, façades et ancres de données officielles : tout dans le catalogue, espèce par espèce.",
       "cta": "Ouvrir le catalogue"
+    },
+    "startHere": {
+      "title": "Commencez ici",
+      "step1": "Parcourez le catalogue pour voir ce qui existe",
+      "step2": "Ouvrez un matériau et lisez ce qu'il contient",
+      "step3": "Installez-le dans 壹座 en un clic, sans ligne de commande",
+      "step4": "Connectez-vous pour créer et publier le vôtre",
+      "signInNote": "Connexion requise"
+    },
+    "machine": {
+      "title": "Pour les lecteurs IA",
+      "body": "Ce site sert aussi les machines. Commencez par /generated/llms.txt pour l'index du site ; lisez /generated/catalog.json pour des entrées structurées avec résumés en cinq langues et cas d'usage ; chaque matériau est aussi une page Markdown autonome à materials/<slug>.md. Pour transformer un matériau en service, voir le point de terminaison A2A dans infrastructure.md."
     }
   },
   "entryGallery": {
@@ -6044,7 +6059,9 @@
       "tags": "Étiquettes"
     },
     "openSkill": "Voir les détails de la compétence",
-    "undescribed": "Référencé, mais personne n'a encore rédigé de description."
+    "undescribed": "Référencé, mais personne n'a encore rédigé de description.",
+    "emptyNextMarket": "Aller au marché des agents",
+    "emptyNextGuide": "Voir le guide"
   },
   "packPage": {
     "detail": {

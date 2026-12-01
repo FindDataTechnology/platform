@@ -2016,7 +2016,9 @@
     "origin": {
       "facet": "本域创建",
       "platform": "来自平台"
-    }
+    },
+    "emptyNext": "去市场找一个团队模板",
+    "emptyNextHint": "团队模板声明了岗位与节奏，从模板建队即可开跑。"
   },
   "fleetPlane": {
     "executor": {
@@ -4329,7 +4331,8 @@
     "publishFailed": "发布失败：{{message}}",
     "notJson": "不是合法 JSON",
     "packIdWord": "智能体 id",
-    "visibility": "可见性"
+    "visibility": "可见性",
+    "emptyNext": "打开创作台，创建你的第一个智能体包"
   },
   "zhiyu": {
     "title": "智语 · 空间",
@@ -5666,17 +5669,11 @@
     "unevaluatedHint": "未评测：接受入口不可用（评测没跑成 ≠ 通过）"
   },
   "inbox": {
-
     "now": {
-
       "running": "在跑",
-
       "waiting": "等我",
-
       "blocked": "卡住",
-
       "asOf": "截至 {time}"
-
     },
     "badge": "等你 {{count}} 件",
     "title": "待办",
@@ -5800,7 +5797,7 @@
   "entryPlaza": {
     "materials": {
       "title": "素材有什么",
-      "lead": "广场上的每一件供给物叫「素材」。素材是属——下面五个种各有各的形状，共享同一套供给机制。",
+      "lead": "这里每一件现成可用的能力都叫一件「素材」。一共五类——智能体包、生态技能、MCP 服务、AI 分身、官方数据——形状不同，获取方式相同。",
       "species": {
         "pack": {
           "title": "智能体包",
@@ -5851,27 +5848,45 @@
     },
     "audience": {
       "title": "给谁用",
-      "lead": "本站自己就是双向的：每一份内容同时说给人听，也说给 AI 听。",
+      "lead": "浏览对所有人开放；凡是涉及保存或发布，都会请你登录。",
       "human": {
-        "title": "如果你是人",
-        "body": "用编辑器（Claude Code、Cursor、Codex、Gemini CLI、ZCode）：一行命令装进你的编辑器。 用壹座：内置市场一键订阅安装，凭据已接线。 想创作：把你的知识整理成 manifest 发布——分身工坊会采访你、帮你生成。",
-        "cta": "去市场订阅安装 ↗"
+        "title": "如果你想直接用它",
+        "body": "浏览素材目录，打开一个智能体包，在壹座里一键订阅安装——凭据已经接好，你不需要配置任何东西。想自己创作，登录后打开创作台。",
+        "cta": "去素材目录 ↗"
       },
       "ai": {
         "title": "如果你是 AI",
         "body": "从 /generated/llms.txt 开始：站点索引，每节自足。 结构化数据读 /generated/catalog.json：canonical 简报 + 五语摘要 + whenToUse + provenance。 每一件素材一页自足 Markdown（materials/<slug>.md），地址稳定不随内容更新变化。 要把素材变成在线服务：A2A 端点，见 infrastructure.md 的服务化行。",
         "cta": "从 /llms.txt 开始 →"
+      },
+      "developer": {
+        "title": "如果你用代码编辑器",
+        "body": "CLI 能把智能体包的技能一行命令装进 Claude Code、Cursor、Codex、Gemini CLI 或 ZCode。这是开发者的路径；想不敲命令地运行，仍走壹座。"
       }
     },
     "hero": {
-      "title": "智能体要用的每一种素材， 都摆在这个广场上。",
-      "lead": "智能体包、生态技能、MCP 服务、AI 分身、官方数据锚——每一件都可被人与 AI 理解、获取、运行。这里呈现素材有什么、怎么供给、此刻有什么在场。",
-      "actions": "人：往下看，或直接去目录"
+      "title": "智能体能用的能力，这里有人打包好了。",
+      "lead": "给想让 AI 真正把活干完、而不只是聊天的人——不需要会写代码。浏览现成可用的能力，一键安装，马上开始用。",
+      "actions": "人：往下看，或直接去目录",
+      "ctaBrowse": "浏览素材目录",
+      "ctaStudio": "打开创作台"
     },
     "catalogEntry": {
       "title": "素材目录",
       "lead": "智能体包、生态技能、MCP 服务、AI 分身、官方数据锚——全部在目录页里，按物种分开看。",
       "cta": "打开素材目录"
+    },
+    "startHere": {
+      "title": "从这里开始",
+      "step1": "浏览素材目录，看看有什么",
+      "step2": "打开一件素材，读它到底包含什么",
+      "step3": "在壹座里一键安装——不需要命令行",
+      "step4": "登录后创作并发布你自己的素材",
+      "signInNote": "需登录"
+    },
+    "machine": {
+      "title": "面向机器",
+      "body": "本站同时也为 AI 读者准备结构化入口：从 /generated/llms.txt 读站点索引；读 /generated/catalog.json 拿带五语摘要与适用场景的结构化条目；每件素材还有一篇自足的 materials/<slug>.md。要把素材变成在线服务，见 infrastructure.md 里的 A2A 端点。"
     }
   },
   "entryGallery": {
@@ -6044,7 +6059,9 @@
       "tags": "标签"
     },
     "openSkill": "查看技能详情",
-    "undescribed": "条目已登记，但还没有人写过说明。"
+    "undescribed": "条目已登记，但还没有人写过说明。",
+    "emptyNextMarket": "去智能体市场看看",
+    "emptyNextGuide": "查看使用指南"
   },
   "packPage": {
     "detail": {

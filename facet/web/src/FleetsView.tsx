@@ -336,7 +336,19 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
         }
       >
         {fleets.length === 0 ? (
-          <EmptyState title={t("facetFleets.empty")} />
+          <EmptyState
+            title={t("facetFleets.empty")}
+            hint={t("facetFleets.emptyNextHint")}
+            action={
+              <a
+                href="#/packs"
+                className="text-xs underline underline-offset-2 hover:text-foreground"
+                data-testid="facet-fleets-empty-next"
+              >
+                {t("facetFleets.emptyNext")}
+              </a>
+            }
+          />
         ) : (
           <ul className="space-y-1" data-testid="facet-fleets-list">
             {fleets.map((f) => (
