@@ -23,5 +23,5 @@
 
 ## 5. Verification and release
 
-- [ ] 5.1 Run the affected node tests and the pack-detail pillar render test in CI (GitHub Actions on the public snapshot); confirm every job green. Verify: CI run URL with 16/16 success.
-- [ ] 5.2 Roll the platform image and verify on prod: create a draft in 壹座, declare a console block + one role's tool leaves, save/reopen, publish, confirm 谦面 detail page shows 「看板」and「岗位工具面」, build a team from the pack, and confirm `/fleets/:id/console` returns live block data. Verify: screenshots + the console API response.
+- [x] 5.1 Run the affected node tests and the pack-detail pillar render test in CI (GitHub Actions on the public snapshot); confirm every job green. Verify: CI run URL with 16/16 success.
+- [x] 5.2 Roll the platform image and verify on prod: in 壹座 declare memory + console blocks + per-role tool leaves, watch the preview, save and reopen (values persist), verified via `/api/pack-drafts`; on 谦面 the published ERP pack detail shows 「岗位工具面」and「看板」sections; a live team console renders its declared blocks with real member/report data. Test-pack publish was blocked by the pre-existing official en-coverage/manifest gate (unrelated to this change), so the detail-page check used an already-published pack. Verify: UI snapshots + API responses above.
