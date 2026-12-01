@@ -156,6 +156,15 @@ const KNOWN_FLAKY = new Set([
   // never starts and isStreaming stays false however long the wait is — 30s
   // still timed out while the retry passed in 1s.
   "pack-usage.spec.js", // failed/passed on d0d9c20; ×5 green standalone (5.4/5.1/4.4/4.9/4.9s)
+  // 1023d34, measured on CI twice at the same commit: attempt 1 red on
+  // "selecting a pack role focuses both patches and badges the picker", retry
+  // passed and attempt 2 clean — the red is the preset switch racing a runtime
+  // restart (config-apply logged preset → restart mid-test), not code.
+  "pack-agent-scoping.spec.js", // red attempt 1 / clean attempt 2 on 1023d34, same commit
+  // 1023d34, same shape the other way: attempt 1 clean, attempt 2 red on
+  // "subscribe report ends with the next-steps wizard" (+ a same-second
+  // preset-restart log), retry passed. Same commit, different outcome = flake.
+  "packs.spec.js", // clean attempt 1 / red attempt 2 on 1023d34, same commit
 ]);
 
 // Dropped on the same measurement, because a listed file that never reddens is
