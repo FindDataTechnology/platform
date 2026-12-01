@@ -191,6 +191,12 @@ test("1.4 lex 上游 401 → 凭据翻面 unconnected/expired；上游 500 → �
   assert.equal(degraded.status, "degraded");
 
   up.close();
+  // Drop the lex credential this test stored: 1.5/1.6 assert "other lines ok"
+  // against a clean room, but a live lex credential makes getLines() call the
+  // real LEX_ORIGIN — fast-401 locally, a hang in the CI runner's egress → lex
+  // reports degraded and "其余线照常" fails only in CI. Clean up the state this
+  // test created instead of leaking it into the next one.
+  lc.disconnect(EMAIL, "lex");
 });
 
 test("1.5 萬星代读：mock facade → 按主人 email 过滤聚合；无 caller 行 → 字段如实缺席（非 0 填充）", async () => {
