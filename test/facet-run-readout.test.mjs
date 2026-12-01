@@ -28,7 +28,7 @@ describe("run-domain client", () => {
 
   it("ok → view; caches (second call no request); only GET sent", async () => {
     let calls = 0; const methods = [];
-    const fetchImpl = (url, opts) => { calls++; methods.push(opts.method); return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve({ blocks: [{ block: "decisions", state: "ready", data: { open: 2 } }] }) }); };
+    const fetchImpl = (_url, opts) => { calls++; methods.push(opts.method); return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve({ blocks: [{ block: "decisions", state: "ready", data: { open: 2 } }] }) }); };
     const c = createRunDomainClient({ env: { RUN_DOMAIN_BASE_URL: "http://rd", FACET_INTERNAL_TOKEN: "t" }, fetchImpl });
     const r1 = await c.read({ ownerEmail: "o@x", packId: "p" });
     assert.equal(r1.ok, true);

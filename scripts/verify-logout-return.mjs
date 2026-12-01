@@ -47,7 +47,7 @@ console.log("\n  → 点 Sign out 后最终停在:", finalUrl);
 const onOurDomain = finalUrl.startsWith(BASE);
 ok("登出后最终回到我们的域名（非停在 Logto 成功页）", onOurDomain, `host=${new URL(finalUrl).host}`);
 
-const text = await page.innerText("body").catch(() => "");
+const text = await page.textContent("body").catch(() => "");
 const onLanding = text.includes("三步上手") || text.includes("壹座·Packs");
 ok("最终落点是产品首页（落地页），不是登录墙", onLanding && !finalUrl.includes("/login"), `url=${finalUrl}`);
 
@@ -58,7 +58,7 @@ ok("会话 cookie 已清除", !cookies.some((c) => c.name === "mcp_gateway_sessi
 // ── 再进首页 ────────────────────────────────────────────────────────────────
 await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
 await page.waitForTimeout(1500);
-const t2 = await page.innerText("body").catch(() => "");
+const t2 = await page.textContent("body").catch(() => "");
 ok("退出后访问 / 显示落地页（不跳登录）", t2.includes("三步上手") && !page.url().includes("/login"), `url=${page.url()}`);
 await page.screenshot({ path: "/tmp/verify-after-signout-root.png" });
 

@@ -213,8 +213,7 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
 
   // Connectedness no longer gates SENDING (copilot-wake-latency D3): a prompt
   // typed while the cell is waking enters the local queue and leaves as soon as
-  // the socket is up. `disabled` still drives the connection affordances.
-  const disabled = status !== "connected";
+  // the socket is up.
   const trimmed = value.trim();
   // Send is blocked while any upload is in flight — a prompt must never leave
   // with its document half-ingested (the exact "did my file reach the agent?"

@@ -564,7 +564,7 @@ describe("merge keeps origin=owner (route write path)", () => {
     { ref: "a", title: "甲", target: { kind: "existing-persona", id: "p-a" } },
   ], orchestration: { edges: [] } } }; // drops b
   const st = { latest: 1, m: { 1: v1, 2: v2 } };
-  const reg = { packRowPublic: (id) => ({ id }), versions: () => [{ version: st.latest }], getVersion: (id, v) => ({ manifest: st.m[v] }) };
+  const reg = { packRowPublic: (id) => ({ id }), versions: () => [{ version: st.latest }], getVersion: (_id, v) => ({ manifest: st.m[v] }) };
   before(async () => {
     const rt = fs.mkdtempSync(path.join(os.tmpdir(), "om-"));
     rdb = createFleetDatabase({ file: path.join(rt, "fleets.db") });

@@ -106,7 +106,7 @@ try {
     let seen = "";
     if (appeared) {
       for (let i = 0; i < 30 && !ok; i += 1) {
-        seen = (await pane.innerText().catch(() => "")) || "";
+        seen = (await pane.textContent().catch(() => "")) || "";
         ok = anchor.test(seen);
         if (!ok) await page.waitForTimeout(1000);
       }
