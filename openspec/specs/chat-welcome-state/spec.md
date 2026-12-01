@@ -70,3 +70,22 @@ The greeting text SHALL be resolved from the active locale. Changing the languag
 #### Scenario: greeting follows locale
 - **WHEN** the user changes the language from en to zh-CN
 - **THEN** the greeting SHALL update to the Simplified-Chinese value without a page reload
+
+### Requirement: Welcome state hosts the first-run observation card
+In the `first-run` stages the welcome state SHALL host a first-run observation card (per `first-run-steward`) in its own slot without displacing existing elements: it MUST NOT change the 4 suggested prompt cards' count or follow-the-expert behavior, MUST NOT hide or replace the team-building door (per `team-building-first-run`), and SHALL be able to render alongside the door without overlap. The card SHALL render honest states — generating, read-failure-with-retry, or no-observation-yet — and MUST NOT show placeholder content as if computed. Once dismissed (after a start choice or close), the welcome state MUST be item-for-item as before the card was added.
+
+#### Scenario: coexists with prompts and door
+- **WHEN** a first-run user opens the welcome state and the observation card is ready
+- **THEN** the card, the 4 suggested prompt cards, and the build door are all visible without overlap and without changing each other's behavior
+
+#### Scenario: honest generating / failure states
+- **WHEN** the card is generating or its data read fails
+- **THEN** it shows "generating" or "read failed + retry" respectively, never a fake observation
+
+#### Scenario: dismissed returns to baseline
+- **WHEN** the user dismisses the card or completes a start choice
+- **THEN** the welcome state is item-for-item as before, with no unapproved install or switch
+
+#### Scenario: not shown outside first run
+- **WHEN** the user has advanced past the first-run stage and reopens chat
+- **THEN** the observation card does not appear as the foreground first-run surface
