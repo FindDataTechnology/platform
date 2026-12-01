@@ -1,5 +1,64 @@
 {
  "entries": {
+    "steward": {
+      "annotation": {
+        "human": {
+          "zh": {
+            "name": "业务管家",
+            "summary": "读/记用户的业务画像（目标/约束/痛点/已有），并按画像粗配市场货架，只推荐不安装。",
+            "whenToUse": "用户描述自己的生意、需要建议或找可用的市场货时。"
+          },
+          "en": {
+            "name": "Business steward",
+            "summary": "Read/write the user's business profile (goals/constraints/pains/assets) and coarsely match the market shelf; recommend, never install."
+          }
+        },
+        "provenance": {
+          "source": "platform-builtin",
+          "updatedAt": "2026-12-01"
+        },
+        "tools": {
+          "steward_profile_read": {
+            "human": {
+              "zh": {
+                "name": "读取业务画像",
+                "summary": "读管家记住的用户业务（目标/约束/痛点/资产）与未采集字段；未采集如实说未采集，不臆填。",
+                "whenToUse": "用户来了先了解背景时。"
+              },
+              "en": {
+                "name": "Read the business profile",
+                "summary": "What the steward remembers (goals/constraints/pains/assets) + fields never captured — state those as 未采集, never fill in."
+              }
+            }
+          },
+          "steward_remember": {
+            "human": {
+              "zh": {
+                "name": "记住业务事实",
+                "summary": "把用户陈述的业务事实并入记忆（列表去重、封顶）。",
+                "whenToUse": "用户说清目标/约束/痛点/资产时。"
+              },
+              "en": {
+                "name": "Merge stated business facts into memory",
+                "summary": "Facts the user stated, merged into memory (deduped, capped)."
+              }
+            }
+          },
+          "steward_market_search": {
+            "human": {
+              "zh": {
+                "name": "粗配市场货架",
+                "summary": "按业务画像与可选自由查询，对市场（公开、排除已装）做粗略匹配；结果只是粗略重叠，去说明，只推荐不安装。"
+              },
+              "en": {
+                "name": "Coarsely match the market shelf",
+                "summary": "Coarse token-overlap match of the public market (installed excluded). Say it is coarse. Recommend, never install."
+              }
+            }
+          }
+        }
+      }
+    },
   "actions": {
    "annotation": {
     "human": {
