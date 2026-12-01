@@ -20,7 +20,9 @@ export function createPrewarmPass({
   ensure,
   now = () => Date.now(),
   freshnessMs = 6 * 3600_000,
-  concurrency = 4,
+  // 1-CPU pod 上 4 个 cell 同时冷启把 profile 段拉到 90s+（2026-12-01 [wake-sub]）；
+  // 2 是默认值，部署可用 PREWARM_CONCURRENCY 覆盖。
+  concurrency = Number(process.env.PREWARM_CONCURRENCY) || 2,
   cooldownMs = 10 * 60_000,
   log = (line) => console.log(line),
 }) {
