@@ -77,7 +77,7 @@ test("submit renders at once; the echo retires it and creates exactly one turn",
 test("a failure keeps the bubble and marks it failed", () => {
   reset();
   state().submitPrompt("巡检一下", true);
-  apply({ type: "error", message: "boom" });
+  apply({ type: "error", message: "quota exceeded — 额度用尽" });
   assert.equal(state().pendingPrompts.length, 1, "the message is not deleted");
   assert.equal(state().pendingPrompts[0].state, "failed");
   assert.equal(state().awaitingRuntimeSince, null);
@@ -156,4 +156,11 @@ test("a real error still fails the prompt", () => {
   state().submitPrompt("真失败", true);
   apply({ type: "error", message: "quota exceeded" });
   assert.equal(state().pendingPrompts[0].state, "failed");
+});
+
+test("an unrecognized error requeues rather than declaring the prompt undeliverable", () => {
+  reset();
+  state().submitPrompt("未知错误", true);
+  apply({ type: "error", message: "something odd from the cell" });
+  assert.equal(state().pendingPrompts[0].state, "queued", "retry bounded by the TTL, not a false 未送达");
 });

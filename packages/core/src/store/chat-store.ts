@@ -896,8 +896,17 @@ export const useChatStore = create<State>((set) => ({
       // back to the queue and the page re-flushes; anything else is a real
       // failure of the oldest dispatched prompt.
       const msg = String((m as { message?: string }).message ?? "");
-      if (/still initializing|runtime not ready/i.test(msg)) useChatStore.getState().requeueOldestPending();
-      else useChatStore.getState().failOldestPending();
+      // Fail ONLY on an error that names a terminal condition for this prompt.
+      // Everything else (runtime still booting, a config-lane retry, a transient
+      // server state) requeues it: a cold-start message must not be declared
+      // undeliverable because the CELL was not up yet. The 10-minute TTL still
+      // bounds a genuinely doomed prompt (it expires visibly).
+      const terminal =
+        /quota|额度|credit|balance|insufficient|unauthor|forbidden|invalid|paused|suspend|refus|reject|not allowed|too long|budget/i.test(
+          msg,
+        );
+      if (terminal) useChatStore.getState().failOldestPending();
+      else useChatStore.getState().requeueOldestPending();
     }
     if (m.type === "done" || m.type === "session_loaded" || m.type === "user") {
       if (useChatStore.getState().awaitingRuntimeSince !== null) {
