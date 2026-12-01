@@ -1025,9 +1025,9 @@ test("switching views lands at the top of the new view", async ({ page }) => {
 test("every public view carries exactly one page heading", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
   const EXPECTED = [
-    // 入口页的 h1 在 2026-11-21 随 hero 迁移改成主标语（entryPlaza.hero.title）；
-    // 「千人千面」是旧站点标题，已不在 facet 入口上。
-    ["#/", "智能体要用的每一种素材"],
+    // 入口页的 h1 = entryPlaza.hero.title。2026-12-01 首屏文案随「面向新人」重写为
+    // 「智能体能用的能力，这里有人打包好了。」（web/src/locales/<l>/common.json）；测试跟文案走。
+    ["#/", "智能体能用的能力"],
     ["#/packs", "智能体市场"],
     // #/mcp 已并入素材目录（unify-material-catalog-page）：旧地址仍解析，
     // 落到目录页并带上它自己的标题与 h1。
