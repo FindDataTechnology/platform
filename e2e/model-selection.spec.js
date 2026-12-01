@@ -276,13 +276,21 @@ test.describe("model selection", () => {
     const ciyuanIds = models.filter((m) => m.provider === "ciyuan").map((m) => m.id);
     // The 2026-09-30 roster refresh had 13 probe-verified ids, deepseek lane
     // first; every dead id (unauthorized / upstream-down / revoked free tier)
-    // must be gone from the env route's roster. It is 12 since 2026-11-11, when
-    // deepseek-v4-pro was dropped after 48h of zero successful calls — the
-    // roster shrinking is itself the assertion, so pin the count.
-    expect(ciyuanIds.length, `expected 12 ciyuan models; got ${JSON.stringify(ciyuanIds)}`).toBe(12);
+    // must be gone from the env route's roster. It is 6 since 2026-12-01, when
+    // six `:free` models probed 404「no provider serves this model anymore」and
+    // were pruned (318635d5c) — the roster shrinking is itself the assertion,
+    // so pin the count. deepseek-v4-pro was already gone (2026-11-11).
+    expect(ciyuanIds.length, `expected 6 ciyuan models; got ${JSON.stringify(ciyuanIds)}`).toBe(6);
     expect(ciyuanIds[0]).toBe("deepseek-v4.1-flash");
     const deadIds = [
       "deepseek-v4-pro", // dropped 2026-11-11 — a re-add must show up here first
+      // pruned 2026-12-01 (318635d5c): 404「no provider serves this model anymore」
+      "cohere/north-mini-code:free",
+      "dots-studio/dots-3-note-preview:free",
+      "liquid/lfm-2.5-2.6b:free",
+      "nvidia/nemotron-3-super-120b-a12b:free",
+      "poolside/laguna-s-2.1:free",
+      "poolside/laguna-xs-2.1:free",
       "deepseek/deepseek-v4.1-flash",
       "deepseek-v4-pro-0813",
       "deepseek-v4-flash-0731",
