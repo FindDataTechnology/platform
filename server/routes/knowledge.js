@@ -4,7 +4,9 @@
 // a `human:` verification event and it requires an authenticated identity under
 // forward_auth. Agents use the MCP tools instead (they cannot call verify).
 
+import express from "express";
 import * as knowledge from "../../knowledge-store.js";
+import { exportBundle, importBundle, MAX_ARCHIVE_BYTES } from "../../knowledge-bundle-io.js";
 import { lintBundle, formatReport } from "../../knowledge-lint.js";
 import { generateIndexMap } from "../../knowledge-map.js";
 import { runDigest, digestStatus } from "../../knowledge-digest.js";
@@ -27,6 +29,37 @@ function conceptView(concept) {
 
 export function registerKnowledgeRoutes(ctx) {
   const { app } = ctx;
+  app.get("/api/knowledge/export", (_req, res) => {
+    try {
+      const archive = exportBundle(knowledge.knowledgeDir());
+      res.setHeader("Content-Type", "application/gzip");
+      res.setHeader("Content-Disposition", 'attachment; filename="knowledge-bundle.tar.gz"');
+      res.send(archive);
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post(
+    "/api/knowledge/import",
+    express.raw({ type: "application/gzip", limit: MAX_ARCHIVE_BYTES }),
+    (req, res) => {
+      try {
+        const archive = Buffer.isBuffer(req.body) ? req.body : null;
+        if (!archive) return res.status(400).json({ error: "application/gzip body required" });
+        const mode = req.query?.mode === "overwrite" ? "overwrite" : "skip";
+        const report = importBundle(archive, { bundleDir: knowledge.knowledgeDir(), mode });
+        if (report.ok) {
+          knowledge.rebuildIndex();
+          generateIndexMap(knowledge.knowledgeDir());
+        }
+        res.status(report.ok ? 200 : 409).json(report);
+      } catch (err) {
+        res.status(500).json({ error: err.message });
+      }
+    },
+  );
+
   app.get("/api/knowledge/types", (_req, res) => {
     // HOUSE_TYPES is a Set: JSON.stringify(Set) is `{}`, which left the create form
     // with only its Note fallback (2026-12-01 验收实撞: /api/knowledge/types → {"types":{}}).

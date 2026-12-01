@@ -176,6 +176,35 @@ export async function runKnowledgeComputation(id: string, inputs: Record<string,
   );
 }
 
+export async function exportKnowledgeBundle(): Promise<Blob> {
+  const res = await fetch("/api/knowledge/export", { credentials: "same-origin" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.blob();
+}
+
+export interface KnowledgeImportReport {
+  ok: boolean;
+  reason?: string;
+  imported?: string[];
+  overwritten?: string[];
+  skipped?: string[];
+  refused?: string[];
+}
+
+export async function importKnowledgeBundle(file: Blob, mode: "skip" | "overwrite" = "skip"): Promise<KnowledgeImportReport> {
+  const res = await fetch(`/api/knowledge/import?mode=${mode}`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/gzip" },
+    body: file,
+  });
+  try {
+    return (await res.json()) as KnowledgeImportReport;
+  } catch {
+    return { ok: false, reason: `HTTP ${res.status}` };
+  }
+}
+
 export async function getKnowledgeHealth(): Promise<KnowledgeHealth> {
   return jsonOrThrow<KnowledgeHealth>(await http("/api/knowledge/health"));
 }

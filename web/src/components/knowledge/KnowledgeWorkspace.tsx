@@ -17,6 +17,8 @@ import {
   renameKnowledgePage,
   getKnowledgeGraph,
   listKnowledgeComputations,
+  exportKnowledgeBundle,
+  importKnowledgeBundle,
   getLatestAttestation,
   runKnowledgeComputation,
   listKnowledgePages,
@@ -130,6 +132,34 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
     void listKnowledgeTypes().then(setTypes).catch(() => setTypes([]));
     void listKnowledgeComputations().then(setComputationSpecs).catch(() => setComputationSpecs([]));
   }, []);
+
+  const doExport = useCallback(async () => {
+    try {
+      const blob = await exportKnowledgeBundle();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "knowledge-bundle.tar.gz";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      showToast({ title: "导出失败", description: (err as Error).message, severity: "error" });
+    }
+  }, []);
+
+  const doImport = useCallback(async (file: File) => {
+    try {
+      const report = await importKnowledgeBundle(file);
+      if (report.ok) {
+        showToast({ title: "导入完成", description: `新增 ${report.imported?.length ?? 0} · 跳过 ${report.skipped?.length ?? 0}` });
+        await refresh();
+      } else {
+        showToast({ title: "导入被拒绝", description: report.reason || "conflict", severity: "error" });
+      }
+    } catch (err) {
+      showToast({ title: "导入失败", description: (err as Error).message, severity: "error" });
+    }
+  }, [refresh]);
 
   const groups = useMemo(() => groupBySpace(onlyReview ? pages.filter((p) => p.trust !== "human-reviewed") : pages), [pages, onlyReview]);
 
@@ -312,6 +342,16 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
           <Button size="sm" variant={view === "graph" ? "secondary" : "outline"} onClick={toggleGraph}>
             图谱
           </Button>
+          <Button size="sm" variant="outline" onClick={doExport}>导出</Button>
+          <label className="inline-flex h-9 cursor-pointer items-center rounded-md border border-input bg-background px-3 text-sm hover:bg-accent">
+            导入
+            <input
+              type="file"
+              accept=".gz,application/gzip"
+              className="hidden"
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) void doImport(f); e.target.value = ""; }}
+            />
+          </label>
           <Button size="sm" variant="outline" onClick={refresh} disabled={busy}>
             刷新
           </Button>
