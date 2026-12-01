@@ -767,6 +767,19 @@ test("buildGraph: cross-domain refs render as external nodes", () => {
   assert.equal(ext.body, "stock:600519");
 });
 
+test("buildGraph: external edge survives past the edge/node cap", () => {
+  const relationships = [];
+  for (let i = 0; i < 10; i++) relationships.push({ from_key: `a${i}`, to_key: `b${i}`, kind: "x" });
+  // external edge placed last — a plain cap would have dropped it
+  relationships.push({ from_key: "c1", to_key: "finance/stock:600519", kind: "quoted_as" });
+  const entities = [{ external_key: "c1", kind: "company", body: "C" }];
+  const g = mod.buildGraph({ entities, relationships }, { maxEdges: 2, maxNodes: 2 });
+  assert.ok(g.edges.find((e) => e.to === "finance/stock:600519"), "external edge kept beyond cap");
+  const ext = g.nodes.find((n) => n.key === "finance/stock:600519");
+  assert.ok(ext && ext.external === true, "external node kept beyond node cap");
+  assert.equal(g.truncated, true, "local edges were dropped, so truncated is honest");
+});
+
 test("bench-asset-graph: login-gated and aggregates subgraph", async () => {
   const realFetch = globalThis.fetch;
   process.env.BENCH_ASSET_API_URL = "http://up.example";

@@ -446,6 +446,11 @@ export function buildGraph(payload, { maxEdges = 400, maxNodes = 400, domain = "
   const nodeMap = new Map();
   const edgeMap = new Map();
   let truncated = false;
+  // A qualified cross-domain ref ("<domain>/<key>") is external. Such nodes and
+  // their edges are kept even past the caps — they are rare and exactly what the
+  // reader should see; the plain edge cap otherwise hid every cross-domain node
+  // in a large domain (finance carries 6000+ edges, cap is 400).
+  const isQualifiedKey = (s) => typeof s === "string" && s.indexOf("/") > 0;
   for (const r of rels) {
     const from = r && r.from_key != null ? String(r.from_key) : null;
     const to = r && r.to_key != null ? String(r.to_key) : null;
@@ -457,30 +462,32 @@ export function buildGraph(payload, { maxEdges = 400, maxNodes = 400, domain = "
       cur.count += 1;
       continue;
     }
-    if (edgeMap.size >= maxEdges) {
+    const edgeExternal = isQualifiedKey(from) || isQualifiedKey(to);
+    if (edgeMap.size >= maxEdges && !edgeExternal) {
       truncated = true;
-      break;
+      continue;
     }
     edgeMap.set(ek, { from, to, kind, count: 1 });
     for (const key of [from, to]) {
-      if (!nodeMap.has(key) && nodeMap.size < maxNodes) {
-        const e = idx.get(key);
-        // Qualified cross-domain refs ("<domain>/<key>", change
-        // cross-domain-links) deliberately have no local entity: mark them
-        // external instead of rendering a ghost with kind=null.
-        const slash = key.indexOf("/");
-        const external = slash > 0;
-        const scope = external ? key.slice(0, slash) : null;
-        nodeMap.set(key, {
-          key,
-          external,
-          scope,
-          kind: e && e.kind != null ? e.kind : external ? "external" : null,
-          tier: e && e.tier != null ? e.tier : null,
-          body: e && e.body != null ? e.body : external ? key.slice(slash + 1) : null,
-          attrs: e && e.attrs != null ? e.attrs : null,
-        });
-      }
+      if (nodeMap.has(key)) continue;
+      const keyExternal = isQualifiedKey(key);
+      // Keep both endpoints of an external edge past the node cap so the edge renders.
+      if (nodeMap.size >= maxNodes && !(keyExternal || edgeExternal)) continue;
+      const e = idx.get(key);
+      // Qualified cross-domain refs ("<domain>/<key>", change cross-domain-links)
+      // deliberately have no local entity: mark them external, not a ghost.
+      const slash = key.indexOf("/");
+      const external = slash > 0;
+      const scope = external ? key.slice(0, slash) : null;
+      nodeMap.set(key, {
+        key,
+        external,
+        scope,
+        kind: e && e.kind != null ? e.kind : external ? "external" : null,
+        tier: e && e.tier != null ? e.tier : null,
+        body: e && e.body != null ? e.body : external ? key.slice(slash + 1) : null,
+        attrs: e && e.attrs != null ? e.attrs : null,
+      });
     }
   }
   return { nodes: [...nodeMap.values()], edges: [...edgeMap.values()], truncated };
