@@ -143,7 +143,23 @@ const isLogtoPublicRequest = (req) => {
   return p === "/api/auth/me" || p === "/api/config" || p === "/api/ready" || p === "/login" || p === "/auth/login" || p === "/auth/callback" || p.startsWith("/assets/");
 };
 
-const isExempt = (p) => AUTH_EXEMPT_PREFIXES.some((prefix) => p.startsWith(prefix));
+// Cross-domain service writes/stream (facet-agui-run-and-review): the facet
+// calls these over x-facet-token + x-facet-owner, so the session gate must not
+// intercept before the route. Method-precise — a PATCH to the fleet detail is
+// exempt, but a GET/PUT/DELETE to the same path is NOT (a browser still needs a
+// session; the route keeps enforcing via requireOwnedFleet/resolveUser).
+const AUTH_EXEMPT_SERVICE = [
+  { method: "GET", re: /^\/api\/fleet-bridge\/stream$/ },
+  { method: "POST", re: /^\/api\/fleets\/[^/]+\/decisions\/[^/]+\/(approve|reject|reopen|amend)$/ },
+  { method: "POST", re: /^\/api\/fleets\/[^/]+\/start$/ },
+  { method: "PATCH", re: /^\/api\/fleets\/[^/]+$/ },
+];
+
+const isExempt = (req) => {
+  const p = req.path;
+  if (AUTH_EXEMPT_PREFIXES.some((prefix) => p.startsWith(prefix))) return true;
+  return AUTH_EXEMPT_SERVICE.some(({ method, re }) => req.method === method && re.test(p));
+};
 
 // Loopback caller check for the in-cell internal bridge. The cron MCP child
 // (stdio, spawned by the dsh runtime inside this cell) drives the engine over
@@ -528,7 +544,7 @@ export function registerAuth(ctx) {  ctx.app.use((req, res, next) => {
     if (ctx.authMode === "logto") {
       // A verified MP Bearer token is a second door into the same identity:
       // cookie first (parity with the gateway's resolveUser), token fallback.
-      if (isLogtoPublicRequest(req) || isExempt(req.path)) {
+      if (isLogtoPublicRequest(req) || isExempt(req)) {
         const user = ctx.logtoAuth?.authenticate(req, res) || mpUserFromToken(ctx, req);
         if (user) req.user = withRoles(ctx, user);
         return next();
@@ -549,7 +565,7 @@ export function registerAuth(ctx) {  ctx.app.use((req, res, next) => {
       // without it, a forward_auth deployment can't serve the app at all —
       // first acceptance run, 2026-10-27).
       const user = headerUser ?? mpUserFromToken(ctx, req);
-      if (isPublicRequest(req) || isExempt(req.path)) {
+      if (isPublicRequest(req) || isExempt(req)) {
         if (user) req.user = withRoles(ctx, user);
         return next();
       }
