@@ -4311,6 +4311,19 @@
     "save": "Guardar",
     "saving": "Guardando…"
   },
+    "facetDomains": {
+      "title": "Soluciones por dominio",
+      "subtitle": "Cada dominio planificado como una entrada, agrupado por línea de producto. El acceso se etiqueta según lo que realmente obtiene un navegador; las tarjetas de interfaz de herramientas / API son invocables por agentes: pruébalas en una línea en el sandbox de demostración.",
+      "access": {
+        "public": "Abrir",
+        "login": "Iniciar sesión",
+        "tool": "Interfaz de herramientas / API",
+        "internal": "Interno"
+      },
+      "errorLoad": "El catálogo de dominios no está disponible ahora mismo.",
+      "notFound": "Dominio no encontrado.",
+      "backAll": "← Todas las soluciones por dominio"
+    },
   "facetMine": {
     "title": "Mis publicaciones",
     "subtitle": "Gestiona aquí lo que publicas: versiones, listado y visibilidad. La instalación en un entorno sigue siendo una función de 壹座 (Ajustes → Agentes → Míos). Los agentes públicos con contrato de servicio pasan al catálogo de 万星 — los desplegadores externos los ejecutan con turnos medidos y tu participación se acumula automáticamente.",

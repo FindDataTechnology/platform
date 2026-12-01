@@ -2,6 +2,7 @@
 // 版式由共享的 DomainSolutionView 负责；这里只做取数、hash 路由与返回。
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { EmptyState, ErrorState, Skeleton } from "@/components/ui/states-kit";
 import { DomainSolutionView } from "@/components/domain/DomainSolutionView";
 import { domainById, type DomainPayload } from "@/lib/domainsRender";
 import { buildTrialHandoff } from "@/lib/trialHandoff";
@@ -12,15 +13,21 @@ import { buildTrialHandoff } from "@/lib/trialHandoff";
 const RUN_ORIGIN = "https://platform.finddatatech.cloud";
 
 export function DomainDetailView({ id }: { id: string }) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
   const [data, setData] = useState<DomainPayload | null>(null);
   const [err, setErr] = useState(false);
-  useEffect(() => {
-    fetch("/domains.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then(setData).catch(() => setErr(true));
-  }, []);
+  const [nonce, setNonce] = useState(0);
 
+  useEffect(() => {
+    let alive = true;
+    setErr(false);
+    fetch("/domains.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((d) => { if (alive) setData(d); }).catch(() => { if (alive) setErr(true); });
+    return () => { alive = false; };
+  }, [nonce]);
+
+  const retry = () => { setData(null); setNonce((n) => n + 1); };
   const pick = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
   const d = data ? domainById(data, id) : null;
   const related = d && data
@@ -30,9 +37,24 @@ export function DomainDetailView({ id }: { id: string }) {
         .map((x) => ({ label: pick(x.label, x.label_en), href: `#/domains/${x.id}` }))
     : [];
 
-  if (err) return <p className="p-6 text-sm text-muted-foreground">{zh ? "领域目录暂时不可用。" : "The domain catalog is unavailable right now."}</p>;
-  if (!data) return <p className="p-6 text-sm text-muted-foreground">{zh ? "加载中…" : "Loading…"}</p>;
-  if (!d) return <p className="p-6 text-sm text-muted-foreground">{zh ? "找不到这个领域。" : "Domain not found."}</p>;
+  if (err) {
+    return (
+      <div className="p-6">
+        <ErrorState message={t("facetDomains.errorLoad")} onRetry={retry} retryLabel={t("common.retry")} />
+      </div>
+    );
+  }
+  if (!data) return <DomainDetailSkeleton />;
+  if (!d) {
+    return (
+      <div className="p-6">
+        <EmptyState
+          title={t("facetDomains.notFound")}
+          action={<a href="#/domains" className="text-sm text-primary hover:underline">{t("facetDomains.backAll")}</a>}
+        />
+      </div>
+    );
+  }
 
   const handoff = buildTrialHandoff(
     { kind: "domain", id: d.id },
@@ -47,5 +69,20 @@ export function DomainDetailView({ id }: { id: string }) {
       related={related}
       trialHref={handoff.ok ? `${RUN_ORIGIN}${handoff.path}` : undefined}
     />
+  );
+}
+
+function DomainDetailSkeleton() {
+  return (
+    <div className="space-y-6 p-1" aria-busy="true">
+      <Skeleton className="h-8 w-56" />
+      <Skeleton className="h-4 w-full max-w-3xl" />
+      <Skeleton className="h-4 w-2/3 max-w-2xl" />
+      <div className="grid gap-4 md:grid-cols-3">
+        {["a", "b", "c"].map((i) => (
+          <Skeleton key={i} className="h-32 w-full" />
+        ))}
+      </div>
+    </div>
   );
 }

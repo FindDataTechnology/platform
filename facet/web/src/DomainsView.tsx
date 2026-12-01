@@ -3,41 +3,46 @@
 // 与探针读数 state 不是一回事：只有 public/login 是真链接，绝不把卡片点进 401/JSON。
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ErrorState, Skeleton } from "@/components/ui/states-kit";
 import { groupDomains, type DomainPayload } from "@/lib/domainsRender";
 
-const ACCESS: Record<string, { zh: string; en: string }> = {
-  public: { zh: "可直接打开", en: "Open" },
-  login: { zh: "需登录", en: "Sign-in" },
-  auth: { zh: "需登录", en: "Sign-in" },
-  tool: { zh: "工具面 / API", en: "Tool face / API" },
-  internal: { zh: "内部", en: "Internal" },
-};
-
 export function DomainsView() {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
   const [data, setData] = useState<DomainPayload | null>(null);
   const [err, setErr] = useState(false);
+  const [nonce, setNonce] = useState(0);
+
   useEffect(() => {
+    let alive = true;
+    setErr(false);
     fetch("/domains.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((d) => setData(d)).catch(() => setErr(true));
-  }, []);
+      .then((d) => { if (alive) setData(d); }).catch(() => { if (alive) setErr(true); });
+    return () => { alive = false; };
+  }, [nonce]);
+
+  const retry = () => { setData(null); setNonce((n) => n + 1); };
+  // access 里 public/tool/internal 各自一义，auth 与 login 同义。
+  const accessLabel = (access: string) =>
+    t(`facetDomains.access.${access === "public" || access === "tool" || access === "internal" ? access : "login"}`);
   const pick = (z: string, e?: string) => (zh ? z : e || z);
 
-  if (err) return <p className="p-6 text-sm text-muted-foreground">{zh ? "领域目录暂时不可用。" : "The domain catalog is unavailable right now."}</p>;
-  if (!data) return <p className="p-6 text-sm text-muted-foreground">{zh ? "加载中…" : "Loading…"}</p>;
+  if (err) {
+    return (
+      <div className="p-6">
+        <ErrorState message={t("facetDomains.errorLoad")} onRetry={retry} retryLabel={t("common.retry")} />
+      </div>
+    );
+  }
+  if (!data) return <DomainsSkeleton />;
 
   const groups = groupDomains(data);
 
   return (
     <div className="space-y-10">
       <header className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">{zh ? "领域方案" : "Domain solutions"}</h1>
-        <p className="max-w-3xl text-sm text-muted-foreground">
-          {zh
-            ? "每个规划中的领域一条入口，按产品线分组。「能否直接用」按浏览器真实访问方式标注；工具面/API 是给 agent 调用的接口，最快用一句话在 demo 沙箱试。"
-            : "Each planned domain as one entry, grouped by product line. Access is labeled by what a browser really gets; Tool face / API cards are agent-callable — try them in one line at the demo sandbox."}
-        </p>
+        <h1 className="text-2xl font-semibold tracking-tight">{t("facetDomains.title")}</h1>
+        <p className="max-w-3xl text-sm text-muted-foreground">{t("facetDomains.subtitle")}</p>
       </header>
 
       {groups.map((g) => (
@@ -50,7 +55,6 @@ export function DomainsView() {
             {g.items.map((d) => {
               const access = d.access ?? "login";
               const clickable = access === "public" || access === "login";
-              const badge = ACCESS[access] ?? ACCESS.login;
               const body = (
                 <>
                   <span className="text-base font-semibold">{pick(d.label, d.label_en)}</span>
@@ -59,7 +63,7 @@ export function DomainsView() {
                   <span className="mt-1 flex flex-wrap items-center gap-2 text-xs">
                     <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 ${access === "public" ? "border-primary/50 text-foreground" : "border-border text-muted-foreground"}`}>
                       <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${access === "public" ? "bg-primary" : "bg-muted-foreground"}`} />
-                      {badge[zh ? "zh" : "en"]}
+                      {accessLabel(access)}
                     </span>
                     <span className="font-mono text-[0.75rem] text-primary" aria-hidden>→</span>
                   </span>
@@ -71,6 +75,33 @@ export function DomainsView() {
                 </li>
               );
             })}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function DomainsSkeleton() {
+  return (
+    <div className="space-y-10" aria-busy="true">
+      <header className="space-y-2">
+        <Skeleton className="h-7 w-40" />
+        <Skeleton className="h-4 w-full max-w-3xl" />
+        <Skeleton className="h-4 w-2/3 max-w-2xl" />
+      </header>
+      {["g1", "g2"].map((g) => (
+        <section key={g} className="space-y-4">
+          <Skeleton className="h-5 w-28" />
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {["a", "b", "c"].map((i) => (
+              <li key={i} className="space-y-2 rounded-lg border p-4">
+                <Skeleton className="h-4 w-1/2" />
+                <Skeleton className="h-3 w-full" />
+                <Skeleton className="h-3 w-4/5" />
+                <Skeleton className="h-5 w-24 rounded-full" />
+              </li>
+            ))}
           </ul>
         </section>
       ))}
