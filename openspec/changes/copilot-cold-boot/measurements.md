@@ -58,3 +58,18 @@
 - profile 剩下的 30–43s 主要是冷进程模块装载与 `mcp-compose`/`mcp-write` 的第二次组合（3fdc：boot-workspace 5.6s + compose 9.0s + write 13.9s + 其它 ≈ 14s），不再是卫星。
 - 真机（ego，platform-test = 3fdc）：发送即出用户气泡「工作区准备中，就绪后自动发送」+ 唤醒倒计时（19s 起跳），87s 时倒计时结束、prompt 自动发出，随后「思考中…」→ 1 秒后回答「收到」。全过程无「未送达」。
 - 观察到一次客户端闪现 `Cannot read properties of null (reading 'sessionManager')`（配置切换瞬间，随后自愈；字符串不在本仓源码里，来自 dsh 子进程错误事件），记为独立待查项。
+
+## pod CPU 与唤醒并发（2026-12-01 追加）
+
+同一批 cell 在「pod CPU limit=1、prewarm 并发 4」时，冷唤醒被拉回 93–98s（`mcp-compose` 22.7s、`mcp-write` 38.0s）——而同一个 pod 热起来后组合只要 4ms，说明瓶颈不是代码路径而是**1 核上的并发争抢**。
+
+| 配置 | 3fdc (42) total / profile | 1da5 (15) total / profile |
+|---|---|---|
+| 1 核 + prewarm 4 | 141.2s / 93.4s | 141.9s / 98.3s |
+| 4 核 + prewarm 4 | **60.1s / 45.7s** | **60.4s / 46.5s** |
+| 4 核 + prewarm 2（`12f4f23`） | 待测 | 待测 |
+
+- 部署：`platform` pod `limits.cpu: 1 -> 4`（request 仍 1、内存 7Gi 不动；cheap-7 8 核常年 15% 占用）。
+- 代码：`gateway/prewarm.js` 并发默认 4 -> 2，可用 `PREWARM_CONCURRENCY` 覆盖——滚动后所有 cell 同时被预热是最坏的冷缓存时刻。
+- 剩下的大头仍是 dsh 逐条 loader entry 的顺序握手（15–18s）与冷进程模块装载（`mcp-compose`/`mcp-write` 在 4 核、并发 3 个 cell 下仍有 5–9s）。
+- 未做（记录）：`llm-guard` 的 10s 网络探测仍串在 profile 之后；可前移为与 profile 写并行的 promise，约省 2–7s，改动在 `server.js` 的热启动路径，单独评估。
