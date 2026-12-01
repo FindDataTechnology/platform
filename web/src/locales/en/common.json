@@ -6169,6 +6169,8 @@
     "groupRooms": "Rooms",
     "groupDocs": "Documents",
     "groupFleets": "Fleets",
+    "groupCommands": "Commands",
+    "groupRecentObj": "Recent",
     "empty": "No matching results",
     "actNewChat": "New chat",
     "actNewDoc": "New document",

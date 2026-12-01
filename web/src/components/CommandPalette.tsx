@@ -23,6 +23,8 @@ interface PaletteItem {
   label: string;
   hint?: string;
   keywords?: string;
+  /** In-app path the item opens; when present ⌘↵/Ctrl-↵ opens it in a new tab. */
+  href?: string;
   run: () => void;
 }
 
@@ -41,6 +43,40 @@ const objCache: { at: number; rooms: RawRoom[]; docs: RawDoc[]; fleets: RawFleet
   fleets: [],
 };
 
+// Recently-opened objects (finish-palette-object-actions A1): local, capped, and
+// time-bounded so the "最近访问" group stays useful and never becomes a dead
+// list of deleted things.
+type RecentType = "room" | "doc" | "fleet";
+interface RecentObj { type: RecentType; id: string; label: string; at: number }
+const RECENT_KEY = "fd.palette.recents";
+const RECENT_CAP = 12;
+const RECENT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+function loadRecents(): RecentObj[] {
+  try {
+    const raw = localStorage.getItem(RECENT_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    const now = Date.now();
+    return arr
+      .filter((r): r is RecentObj => r && typeof r.id === "string" && typeof r.type === "string" && now - (Number(r.at) || 0) < RECENT_TTL_MS)
+      .slice(0, RECENT_CAP);
+  } catch {
+    return [];
+  }
+}
+function pushRecent(r: Omit<RecentObj, "at">) {
+  try {
+    const next: RecentObj[] = [
+      { ...r, at: Date.now() },
+      ...loadRecents().filter((x) => !(x.type === r.type && x.id === r.id)),
+    ].slice(0, RECENT_CAP);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+  } catch {
+    /* localStorage unavailable — recents are an enhancement, never load-bearing */
+  }
+}
+
 export function CommandPalette() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -53,6 +89,7 @@ export function CommandPalette() {
     docs: [],
     fleets: [],
   });
+  const [recents, setRecents] = useState<RecentObj[]>([]);
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -64,6 +101,7 @@ export function CommandPalette() {
   // Progressive: the palette renders actions/nav instantly, these merge in after.
   useEffect(() => {
     if (!open) return;
+    setRecents(loadRecents());
     if (Date.now() - objCache.at < OBJ_TTL_MS) {
       setObjs({ rooms: objCache.rooms, docs: objCache.docs, fleets: objCache.fleets });
       return;
@@ -203,27 +241,27 @@ export function CommandPalette() {
         const s = bySlug.get(slug);
         if (!s || !visible(slug)) continue;
         seen.add(slug);
-        out.push({ id: `nav-${slug}`, group: famLabel, label: t(s.i18nKey), hint: famLabel, keywords: slug, run: navTo(slug) });
+        out.push({ id: `nav-${slug}`, group: famLabel, label: t(s.i18nKey), hint: famLabel, keywords: slug, href: `/${slug}`, run: navTo(slug) });
       }
     }
     // Surfaces outside any family (inbox, chat).
     for (const s of NAV_SURFACES) {
       if (seen.has(s.slug) || !visible(s.slug)) continue;
-      out.push({ id: `nav-${s.slug}`, group: t("commandPalette.groupNav"), label: t(s.i18nKey), keywords: s.slug, run: navTo(s.slug) });
+      out.push({ id: `nav-${s.slug}`, group: t("commandPalette.groupNav"), label: t(s.i18nKey), keywords: s.slug, href: `/${s.slug}`, run: navTo(s.slug) });
     }
 
     // Settings sections.
     const gSet = t("commandPalette.groupSettings");
     for (const s of SETTINGS_SURFACES) {
       if (settingsVisible && !settingsVisible.includes(s.slug)) continue;
-      out.push({ id: `set-${s.slug}`, group: gSet, label: t(s.i18nKey), keywords: `setting ${s.slug}`, run: () => resolveSettings(s.slug) });
+      out.push({ id: `set-${s.slug}`, group: gSet, label: t(s.i18nKey), keywords: `setting ${s.slug}`, href: settingsPath(s.slug), run: () => resolveSettings(s.slug) });
     }
 
     // Recent sessions (optional enhancement) — absent when there are none.
     if (sessions.length > 0) {
       const gRec = t("commandPalette.groupRecent");
       for (const s of sessions.slice(0, 6)) {
-        out.push({ id: `recent-${s.id}`, group: gRec, label: s.title || s.id, keywords: s.id, run: () => { navigate(`/chat/${s.id}`); close(); } });
+        out.push({ id: `recent-${s.id}`, group: gRec, label: s.title || s.id, keywords: s.id, href: `/chat/${s.id}`, run: () => { navigate(`/chat/${s.id}`); close(); } });
       }
     }
     return out;
@@ -240,36 +278,72 @@ export function CommandPalette() {
       .sort((a, b) => Number(b.status === "active") - Number(a.status === "active"))
       .slice(0, 6);
     for (const r of rooms) {
-      out.push({ id: `room-${r.id}`, group: gRoom, label: r.title || r.id, keywords: `room 房间 ${r.id}`, run: () => { navigate(`/zhiyu/${r.id}`); close(); } });
+      const label = r.title || r.id;
+      out.push({ id: `room-${r.id}`, group: gRoom, label, keywords: `room 房间 ${r.id}`, href: `/zhiyu/${r.id}`, run: () => { pushRecent({ type: "room", id: r.id, label }); setRecents(loadRecents()); navigate(`/zhiyu/${r.id}`); close(); } });
     }
     for (const d of objs.docs.slice(0, 6)) {
-      out.push({ id: `doc-${d.id}`, group: gDoc, label: d.name || d.id, keywords: `document 文档 ${d.id}`, run: () => { navigate("/knowledge"); close(); } });
+      const label = d.name || d.id;
+      out.push({ id: `doc-${d.id}`, group: gDoc, label, keywords: `document 文档 ${d.id}`, href: `/knowledge?doc=${d.id}`, run: () => { pushRecent({ type: "doc", id: d.id, label }); setRecents(loadRecents()); navigate(`/knowledge?doc=${d.id}`); close(); } });
     }
     for (const f of objs.fleets.slice(0, 6)) {
-      out.push({ id: `fleet-${f.id}`, group: gFleet, label: f.name || f.id, keywords: `fleet 舰队 ${f.id}`, run: () => { navigate(`/fleets/${f.id}`); close(); } });
+      const label = f.name || f.id;
+      out.push({ id: `fleet-${f.id}`, group: gFleet, label, keywords: `fleet 舰队 ${f.id}`, href: `/fleets/${f.id}`, run: () => { pushRecent({ type: "fleet", id: f.id, label }); setRecents(loadRecents()); navigate(`/fleets/${f.id}`); close(); } });
     }
     return out;
   }, [objs, t, navigate, close]);
 
-  const allItems = useMemo(() => [...items, ...objectItems], [items, objectItems]);
+  // Recently-opened objects, intersected with still-visible ones so no dead links.
+  const recentItems = useMemo<PaletteItem[]>(() => {
+    const roomIds = new Set(objs.rooms.map((r) => r.id));
+    const docIds = new Set(objs.docs.map((d) => d.id));
+    const fleetIds = new Set(objs.fleets.map((f) => f.id));
+    const g = t("commandPalette.groupRecentObj");
+    const out: PaletteItem[] = [];
+    for (const r of recents) {
+      let href = "";
+      if (r.type === "room" && roomIds.has(r.id)) href = `/zhiyu/${r.id}`;
+      else if (r.type === "doc" && docIds.has(r.id)) href = `/knowledge?doc=${r.id}`;
+      else if (r.type === "fleet" && fleetIds.has(r.id)) href = `/fleets/${r.id}`;
+      if (!href) continue;
+      const h = href;
+      out.push({ id: `rec-${r.type}-${r.id}`, group: g, label: r.label, keywords: `recent 最近 ${r.type} ${r.id}`, href: h, run: () => { navigate(h); close(); } });
+    }
+    return out.slice(0, 6);
+  }, [recents, objs, t, navigate, close]);
+
+  // Verbs (/ slash mode): reuses the same actions, no new backend.
+  const commandItems = useMemo<PaletteItem[]>(() => {
+    const g = t("commandPalette.groupCommands");
+    return [
+      { id: "cmd-new-chat", group: g, label: t("commandPalette.actNewChat"), keywords: "new chat 新对话", href: "/chat", run: () => { navigate("/chat"); close(); } },
+      { id: "cmd-new-room", group: g, label: t("commandPalette.actNewRoom"), keywords: "new room 空间 房间", href: "/zhiyu", run: () => { navigate("/zhiyu"); setTimeout(() => window.dispatchEvent(new CustomEvent("zhiyu:create-open")), 0); close(); } },
+      { id: "cmd-new-doc", group: g, label: t("commandPalette.actNewDoc"), keywords: "new document 文档", href: "/knowledge", run: () => { navigate("/knowledge"); close(); } },
+      { id: "cmd-settings", group: g, label: t("commandPalette.actSettings"), keywords: "settings 设置", href: settingsPath("general"), run: () => { navigate(settingsPath("general"), { state: { backgroundLocation: location } }); close(); } },
+      { id: "cmd-copilot", group: g, label: t("commandPalette.actCopilot"), keywords: "copilot 副驾", run: () => { window.dispatchEvent(new CustomEvent("copilot-dock:open")); close(); } },
+      { id: "cmd-go-fleets", group: g, label: `→ ${t("nav.fleets")}`, keywords: "go fleets 去舰队", href: "/fleets", run: () => { navigate("/fleets"); close(); } },
+      { id: "cmd-go-inbox", group: g, label: `→ ${t("nav.inbox")}`, keywords: "go inbox 去待办", href: "/inbox", run: () => { navigate("/inbox"); close(); } },
+    ];
+  }, [t, navigate, location, close]);
+
+  const allItems = useMemo(() => [...recentItems, ...items, ...objectItems], [recentItems, items, objectItems]);
+  const isSlash = query.startsWith("/");
 
   const filtered = useMemo(() => {
+    if (isSlash) {
+      const q = query.slice(1).trim().toLowerCase();
+      return q ? commandItems.filter((it) => `${it.label} ${it.keywords ?? ""}`.toLowerCase().includes(q)) : commandItems;
+    }
     const q = query.trim().toLowerCase();
     if (!q) return allItems;
     return allItems.filter((it) =>
       `${it.label} ${it.keywords ?? ""} ${it.group}`.toLowerCase().includes(q),
     );
-  }, [allItems, query]);
+  }, [isSlash, query, commandItems, allItems]);
 
   // Keep the active index in range as the result set changes.
   useEffect(() => {
     setActive((i) => (filtered.length === 0 ? 0 : Math.min(i, filtered.length - 1)));
   }, [filtered.length]);
-
-  const runActive = () => {
-    const it = filtered[active];
-    if (it) it.run();
-  };
 
   const onInputKey = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") {
@@ -280,7 +354,15 @@ export function CommandPalette() {
       setActive((i) => (filtered.length ? (i - 1 + filtered.length) % filtered.length : 0));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      runActive();
+      const it = filtered[active];
+      if (!it) return;
+      // ⌘↵/Ctrl-↵ opens the target in a new tab when it has an in-app path.
+      if ((e.metaKey || e.ctrlKey) && it.href) {
+        window.open(it.href, "_blank", "noopener");
+        close();
+      } else {
+        it.run();
+      }
     } else if (e.key === "Escape") {
       e.preventDefault();
       close();

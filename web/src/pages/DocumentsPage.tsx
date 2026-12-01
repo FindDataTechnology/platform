@@ -16,7 +16,7 @@ import { KnowledgeWorkspace } from "@/components/knowledge/KnowledgeWorkspace";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { showToast } from "@/components/ui/toast";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { useDocumentsStore } from "@/hooks/useDocumentsStore";
@@ -28,6 +28,7 @@ import type { DocMeta, CollectionMeta } from "@platform/core";
 import { Icon } from "@/components/ui/icon";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { SkeletonList } from "@/components/ui/states-kit";
 import { cn } from "@/lib/utils";
 import type { ClientMessage } from "@platform/core";
 
@@ -65,6 +66,18 @@ export function DocumentsPage({ send }: { send: (m: ClientMessage) => void }) {
   // is one stray click away from an unrecoverable delete, so the row button
   // parks the pending id here and the dialog below performs the removal.
   const [deleteDocId, setDeleteDocId] = useState<string | null>(null);
+
+  // Deep link from ⌘K object search: /knowledge?doc=<id> focuses that document
+  // (selects it + scrolls it into view) once the list has loaded.
+  const [searchParams] = useSearchParams();
+  const focusDocId = searchParams.get("doc");
+  useEffect(() => {
+    if (!focusDocId || enabled === false) return;
+    if (!documents.some((d) => d.id === focusDocId)) return;
+    if (selectedDocId !== focusDocId) selectDoc(focusDocId);
+    const el = document.querySelector(`[data-doc-id="${focusDocId}"]`);
+    el?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [focusDocId, documents, enabled, selectedDocId, selectDoc]);
 
   useEffect(() => {
     let cancelled = false;
@@ -167,7 +180,7 @@ export function DocumentsPage({ send }: { send: (m: ClientMessage) => void }) {
             </div>
           </div>
           {loading ? (
-            <p className="mt-2 text-sm text-muted-foreground">{t("documents.loading")}</p>
+            <SkeletonList rows={4} className="mt-2" />
           ) : documents.length === 0 ? (
             <div className="mt-4 flex flex-col items-center gap-2 rounded-md border border-dashed border-border p-6 text-center" data-testid="doc-list-empty">
               <Icon name="file-text" size={28} className="text-muted-foreground" />

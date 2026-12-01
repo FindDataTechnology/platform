@@ -6169,6 +6169,8 @@
     "groupRooms": "ルーム",
     "groupDocs": "ドキュメント",
     "groupFleets": "フリート",
+    "groupCommands": "コマンド",
+    "groupRecentObj": "最近",
     "empty": "一致する結果がありません",
     "actNewChat": "新しい会話",
     "actNewDoc": "新しいドキュメント",
