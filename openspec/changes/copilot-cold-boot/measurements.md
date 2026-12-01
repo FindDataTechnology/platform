@@ -37,3 +37,8 @@
 
 - `[static-warm] read 2 first-paint asset(s) (1230696 bytes)`：每个新 pod 与每个 cell 启动都命中，首访不再付冷盘读。
 - mcp.patch 每次唤醒至多一行 `wrote|reused`；dry 组合（`dryRun`）不落盘，正式写只在 host URL 确定后发生一次。
+
+## 下一步（未做，另立 change）
+
+- 手写 `dsh-mcp-client` 的每条 loader entry 由 cordis 顺序 apply，41 条 = 44–68s 握手；`startupTimeoutMs` 只能砍掉「坏 server」，砍不掉「41 个都健康」的线性成本。dsh 0.2.2 已带 `@deepseek-ai/dsh-mcp-manager`（每个 server 一个实例、可运行时增删、自带 `startupTimeoutMs`），把 MCP 面切到 manager 行是让握手不随 server 数增长的正路；需要先在 dsh-matrix 里验证 manager 行的 compose 与工具命名不变。
+- 卫星群本身仍是「每 cell 41 个子进程」；若启动后健康面长期显示部分 up:false，再考虑按需连接（host 代理 tools/list 时懒连），而不是启动即全连。
