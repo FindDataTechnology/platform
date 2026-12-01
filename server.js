@@ -43,6 +43,7 @@ import { registerMiscRoutes, registerStaticAndFallback } from "./server/routes/m
 import { registerLlmRoutes } from "./server/routes/llm.js";
 import { registerExtensionRoutes } from "./server/routes/extensions.js";
 import { registerChatHistoryRoutes } from "./server/routes/chat-history.js";
+import { registerCustodyRoutes } from "./server/routes/custody.js";
 import { registerMarketingEventRoutes } from "./server/routes/marketing-events.js";
 import { registerTraceRoutes } from "./server/routes/trace.js";
 import { registerUserBindingRoutes } from "./server/routes/user-bindings.js";
@@ -364,6 +365,7 @@ registerGatewayTurnRoutes(app, ctx);
 registerLlmRoutes(ctx);
 registerExtensionRoutes(ctx);
 registerChatHistoryRoutes(ctx);
+registerCustodyRoutes(ctx);
 // 营销转化埋点（close-marketing-funnel）：两个事件 + 一个内部读数面。
 registerMarketingEventRoutes(ctx);
 registerTraceRoutes(ctx);
@@ -1091,6 +1093,8 @@ async function initDshAgent() {
   const finalMcp = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", returnEntries: true, coreOnly: tieredStartup });
   mcpPatchPath = finalMcp.patchPath;
   mcpEntries = finalMcp.entries;
+  // startDshRuntime lives in another function scope; it reads the entries here.
+  ctx.mcpEntries = mcpEntries;
   ctx.wakeMcp.tiered = tieredStartup;
   ctx.wakeMcp.deferred = tieredStartup
     ? mcpEntries.filter((e) => !mcpStartupCoreNames().includes(e?.config?.serverName)).length
@@ -1541,8 +1545,10 @@ async function startDshRuntime() {
   ctx.wakeProfileMs = spawnStart - (ctx.wakeStart ?? spawnStart);
   await ctx.dshBridge.start();
   const total = Date.now() - (ctx.wakeStart ?? spawnStart);
-  const wakeMcp = (ctx.wakeMcp ??= { declared: 0, unreachable: null });
-  wakeMcp.declared = Array.isArray(mcpEntries) ? mcpEntries.length : 0;
+  if (!ctx.wakeMcp) ctx.wakeMcp = { declared: 0, unreachable: null };
+  const wakeMcp = ctx.wakeMcp;
+  const mcpEntries = ctx.mcpEntries ?? [];
+  wakeMcp.declared = mcpEntries.length;
   let budget = 1500;
   try {
     const { mcpStartupBudget } = await import("./dsh-profile.js");
