@@ -164,3 +164,15 @@ test("an unrecognized error requeues rather than declaring the prompt undelivera
   apply({ type: "error", message: "something odd from the cell" });
   assert.equal(state().pendingPrompts[0].state, "queued", "retry bounded by the TTL, not a false 未送达");
 });
+
+test("cold-start sequence settles exactly once: queue → flush → initializing → requeue → flush → echo", () => {
+  reset();
+  state().submitPrompt("冷启动", false); // socket up but runtime not ready
+  state().flushQueuedPrompts();
+  apply({ type: "error", message: "Agent is still initializing" });
+  assert.equal(state().pendingPrompts[0].state, "queued", "requeued, not failed");
+  assert.deepEqual(state().flushQueuedPrompts(), ["冷启动"], "retry sends the same text");
+  apply({ type: "user", text: "冷启动" });
+  assert.equal(state().pendingPrompts.length, 0, "the echo retires it");
+  assert.equal(state().turns.filter((t) => t.role === "user").length, 1, "one turn, no duplicate");
+});
