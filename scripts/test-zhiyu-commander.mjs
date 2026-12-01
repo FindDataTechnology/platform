@@ -261,6 +261,20 @@ async function seedRoom(j, zhiyu, refs) {
   return roomId;
 }
 
+// The commander turn borrows a real seat's deployment and settles asynchronously;
+// a fixed sleep is a race under parallel CI load (shard 5 red'd here while the
+// same code passed locally). Poll the condition up to a generous ceiling instead:
+// the assertion is about WHICH seat settled, never about how fast.
+async function waitFor(predicate, { timeoutMs = 5000, stepMs = 50 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    if (predicate()) return true;
+    if (Date.now() >= deadline) return false;
+    await new Promise((r) => setTimeout(r, stepMs));
+  }
+}
+
+
 test("with the commander on, a task message reaches exactly the seat it chose", async () => {
   const { zhiyu, calls, j, close } = await boot({ commanderOn: true });
   const roomId = await seedRoom(j, zhiyu, ["advisor", "assessor"]);
@@ -311,7 +325,13 @@ test("a self-answer settles against the host seat that actually ran it", async (
   });
   const roomId = await seedRoom(j, zhiyu, ["advisor", "assessor"]);
   await j("POST", `/api/zhiyu/rooms/${roomId}/messages`, { content: "你好" });
-  await new Promise((r) => setTimeout(r, 900));
+  // Wait for the self-answer's settle rather than a fixed 900ms — the borrow-a-
+  // seat turn can exceed that under CI load (the assertion is about the seat,
+  // not the latency). Then a short grace so any (wrong) settle_unbilled row
+  // would have landed before the negative check below.
+  const settledInTime = await waitFor(() => settled.length >= 1);
+  assert.ok(settledInTime, "the answer settled within the ceiling");
+  await new Promise((r) => setTimeout(r, 150));
 
   const rows = zhiyu.store.messagesAfter(roomId, 0, {});
   assert.ok(rows.some((r) => r.kind === "agent" && r.meta?.mode === "commander"), "the commander answered");
