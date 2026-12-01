@@ -14,12 +14,12 @@ cell 从唤醒到「可对话就绪」的判定 SHALL 只要求运行时本体�
 
 ### Requirement: 唤醒分段必须覆盖 MCP 就绪
 
-唤醒的观测 SHALL 至少包含：profile 准备、子进程启动、运行时握手、最后一批 MCP server 就绪、首个可见回合信号；每段 SHALL 记录耗时，并 SHALL 记录启动期超时的 server 数量。系统 MUST NOT 只报告总耗时。
+唤醒的观测 SHALL 至少包含：profile 准备、子进程启动、运行时握手、最后一批 MCP server 就绪、首个可见回合信号；每段 SHALL 记录耗时，并 SHALL 记录启动期声明数与「父进程可观测的不可达数」（HTTP 预检）；子进程内的单 server 超时 SHALL 在 cell 日志可得。系统 MUST NOT 只报告总耗时。
 
 #### Scenario: 冷唤醒可归因
 - **WHEN** 一次冷唤醒发生
-- **THEN** 日志/观测面能读出各段耗时与 `mcp_timeout_count`，可直接判断慢在运行时握手还是某个 server
+- **THEN** 日志/观测面能读出各段耗时与 `mcp_unreachable`，可直接判断慢在运行时握手还是某个 server
 
-#### Scenario: 超时数量可观测
+#### Scenario: 不可达数量可观测
 - **WHEN** 启动期有 server 超时
-- **THEN** 该次唤醒的超时 server 数量出现在分段记录中，而不是只散落在各自的告警日志里
+- **THEN** 该次唤醒的不可达 server 数量出现在分段记录中，而不是只散落在各自的告警日志里

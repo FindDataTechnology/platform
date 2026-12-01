@@ -60,7 +60,7 @@ host 起不来时退回「无 host」的最终形态也只写一次（fail-open 
 
 ### D5 观测：`mcp_ready_ms` 与 `mcp_timeout_count`
 
-`[wake]` 增加两段：`mcp_ready_ms`（最后一批 server 激活完成的时间）、`mcp_timeout_count`（预算内未就绪的 server 数）；分级启用时再加 `tiered=1` 与 `deferred_servers=N`。
+`[wake]` 增加两段：`mcp_ready_ms`（最后一批 server 激活完成的时间）、`mcp_unreachable`（同一预算内预检不可达的 HTTP server 数；子进程内超时在 cell 日志）与 `mcp_budget_ms`；分级启用时再加 `tiered=1` 与 `deferred_servers=N`。
 
 ## Risks / Trade-offs
 

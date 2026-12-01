@@ -84,13 +84,37 @@ export function satelliteHostAllowedForCell(cellEmail, env = process.env) {
   return wanted.includes(String(cellEmail).trim().toLowerCase());
 }
 
-export async function startCellSatelliteHost({ patchPath, poolSize, logger = console, env = process.env, cellEmail = null }) {
+// Same mapping as satelliteSpecsFromPatch, but from the COMPOSED ENTRIES the
+// caller already holds (copilot-cold-boot D3): the boot flow computes entries
+// once, starts the host from them, and writes the patch ONCE afterwards — no
+// second write and no dependence on a file that is about to be replaced.
+export function satelliteSpecsFromEntries(entries, sharedNames) {
+  const authoritative = Array.isArray(sharedNames) ? new Set(sharedNames) : null;
+  const specs = [];
+  for (const row of entries || []) {
+    const name = row?.config?.serverName;
+    if (!name || !SHARED_SATELLITE_SERVERS.includes(name)) continue;
+    if (authoritative && !authoritative.has(name)) continue;
+    const command = row.config.command;
+    if (!command) continue; // already a url entry — nothing to spawn
+    specs.push({
+      name,
+      command: command === "node" ? process.execPath : command,
+      args: row.config.args ?? [],
+      env: { ...process.env, ...(row.config.env ?? {}) },
+      cwd: row.config.cwd,
+    });
+  }
+  return specs;
+}
+
+export async function startCellSatelliteHost({ patchPath = null, entries = null, sharedNames = null, poolSize, logger = console, env = process.env, cellEmail = null }) {
   if (!(Number(poolSize) > 0)) return { host: null, url: null, reason: "worker pool off" };
   if (String(env.MCP_SATELLITE_HOST ?? "") === "0") return { host: null, url: null, reason: "disabled by MCP_SATELLITE_HOST=0" };
   if (!satelliteHostAllowedForCell(cellEmail, env)) {
     return { host: null, url: null, reason: `cell ${cellEmail ?? "(unknown)"} is not in MCP_SATELLITE_HOST_CELLS` };
   }
-  const specs = satelliteSpecsFromPatch(patchPath);
+  const specs = entries ? satelliteSpecsFromEntries(entries, sharedNames) : satelliteSpecsFromPatch(patchPath);
   if (!specs.length) return { host: null, url: null, reason: "no shareable satellites in the composed patch" };
   const host = createMcpSatelliteHost({ satellites: specs, port: 0, logger });
   try {

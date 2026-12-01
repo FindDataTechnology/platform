@@ -59,3 +59,48 @@ test("a wake with unchanged inputs reuses the MCP patch instead of rewriting it"
     await rm(d, { recursive: true, force: true });
   }
 });
+
+test("every generated mcp entry carries a startup budget (default 1500ms, env-overridable)", async () => {
+  const d = await tmp();
+  const saved = process.env.MCP_STARTUP_TIMEOUT_MS;
+  try {
+    const dshHome = path.join(d, "dsh");
+    const mcpConfig = path.join(d, "mcp.json");
+    await writeFile(mcpConfig, JSON.stringify({ mcpServers: { demo: { command: "node", args: ["demo.js"] } } }), "utf8");
+    const dirs = { dshHome, profileName: "platform", mcpConfig };
+    const profile = await import("../dsh-profile.js");
+    const { entries } = await profile.writeMcpPatch({ dirs, returnEntries: true });
+    assert.ok(entries.length > 0);
+    for (const e of entries) assert.equal(e.config.startupTimeoutMs, 1500, `${e.config.serverName} has a budget`);
+    process.env.MCP_STARTUP_TIMEOUT_MS = "2500";
+    assert.equal(profile.mcpStartupBudget(), 2500, "env overrides the default");
+  } finally {
+    if (saved === undefined) delete process.env.MCP_STARTUP_TIMEOUT_MS;
+    else process.env.MCP_STARTUP_TIMEOUT_MS = saved;
+    await rm(d, { recursive: true, force: true });
+  }
+});
+
+test("dryRun computes the composition without touching disk", async () => {
+  const d = await tmp();
+  try {
+    const dshHome = path.join(d, "dsh");
+    const mcpConfig = path.join(d, "mcp.json");
+    await writeFile(mcpConfig, JSON.stringify({ mcpServers: { demo: { command: "node", args: ["demo.js"] } } }), "utf8");
+    const dirs = { dshHome, profileName: "platform", mcpConfig };
+    const { writeMcpPatch } = await import("../dsh-profile.js");
+    const out = await writeMcpPatch({ dirs, dryRun: true });
+    assert.ok(Array.isArray(out.entries) && out.entries.length > 0, "returns entries");
+    assert.ok(Array.isArray(out.shared), "returns the shareable set for the satellite host");
+    assert.equal(out.patchPath, null);
+    let exists = true;
+    try {
+      await stat(path.join(dshHome, "profiles", "platform", "mcp.patch.yml"));
+    } catch {
+      exists = false;
+    }
+    assert.equal(exists, false, "no patch written in dryRun");
+  } finally {
+    await rm(d, { recursive: true, force: true });
+  }
+});

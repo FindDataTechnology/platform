@@ -3,8 +3,8 @@
 ## 1. 每 server 启动预算 + 观测（先拿数据）
 
 - [ ] 1.1 `dsh-profile.js` 给每条 mcp-client entry 写 `startupTimeoutMs`（默认 1500ms，`MCP_STARTUP_TIMEOUT_MS` 覆盖，单 server 可覆盖）；单测断言每个生成的 entry 都带预算、默认值可配
-- [ ] 1.2 `server.js` 在唤醒路径累计 `mcp_ready_ms` 与 `mcp_timeout_count`，进 `[wake]` 行；单测断言两字段存在且为数字
-- [ ] 1.3 冷启动实测一次：记录握手前后对比（server 数、handshake、timeout_count），把数字写进 change 报告
+- [ ] 1.2 `server.js` 在唤醒路径累计 `mcp_declared`、`mcp_unreachable`（HTTP 预检）与 `mcp_budget_ms`，进 `[wake]` 行；单测断言两字段存在且为数字
+- [ ] 1.3 冷启动实测一次：记录握手前后对比（server 数、handshake、mcp_unreachable），把数字写进 change 报告
 
 ## 2. 单写
 

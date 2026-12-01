@@ -1041,12 +1041,39 @@ export function sharedCellAllowed(ownerEmail, env = process.env) {
 // a dsh-mcp-client cordis loader entry. Unknown shape → null (skipped, warned).
 // `scopedEnv` (optional name→value map) overrides process.env for envRefs
 // resolution — the per-cell scoped-credential injection point (below).
+// Per-server startup budget (openspec: copilot-cold-boot D1). dsh-mcp-client
+// awaits connect+tool-sync per server during initialize and has no whole-attempt
+// deadline by default; a cold wake with 20 servers measured 38s because of it
+// (≈2s/server). A budget turns "one dead server" into "one promptly-failed
+// server": activation resolves at the budget, the cell becomes ready, and the
+// existing reconnect policy picks the server up later.
+const MCP_STARTUP_TIMEOUT_DEFAULT_MS = 1500;
+export function mcpStartupBudget(env = process.env) {
+  const raw = Number(env?.MCP_STARTUP_TIMEOUT_MS);
+  return Number.isFinite(raw) && raw > 0 ? raw : MCP_STARTUP_TIMEOUT_DEFAULT_MS;
+}
+function applyMcpStartupBudget(entries, budget = mcpStartupBudget()) {
+  for (const e of entries || []) {
+    if (!e?.config || typeof e.config !== "object") continue;
+    if (e.config.startupTimeoutMs === undefined) e.config.startupTimeoutMs = budget;
+  }
+  return entries;
+}
+
 async function toMcpClientEntry(name, config, scopedEnv = null, ownerEmail = null) {
   if (!config || typeof config !== "object") return null;
   const entry = {
     id: `mcp-${name}`,
     name: "@deepseek-ai/dsh-mcp-client",
-    config: { serverName: name, failOnStartupError: false },
+    config: {
+      serverName: name,
+      failOnStartupError: false,
+      // Per-server override (mcp.json may declare its own budget); the global
+      // pass below fills the rest.
+      ...(Number.isFinite(config.startupTimeoutMs) && config.startupTimeoutMs > 0
+        ? { startupTimeoutMs: config.startupTimeoutMs }
+        : {}),
+    },
   };
   if (config.command) {
     entry.config.transport = "stdio";
@@ -1392,7 +1419,7 @@ export function authorizationHeadersChanged(prev, next) {
   return false;
 }
 
-export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false } = {}) {
+export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false, dryRun = false } = {}) {
   // `dirs` re-aims this writer at a private home — the same contract every
   // other writer here honors through targetPaths (settings/credentials/
   // presets/tool-filter/overlay). It is not cosmetic: without it the path
@@ -1955,6 +1982,13 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     }
   }
 
+  // Dry-run (copilot-cold-boot D3): compute the final composition WITHOUT
+  // touching disk. The caller starts the satellite host from `entries` first,
+  // then performs the single real write with MCP_SATELLITE_HOST_URL in place —
+  // the old flow wrote twice per wake (before and after the host existed), and
+  // the second write could never reuse the first because the URLs differ.
+  if (dryRun) return { patchPath: null, entries: fileEntries, shared: sharedSatelliteNames };
+
   // Preflight health signal (add-mcp-credential-hygiene D5): fire-and-forget
   // probe of every http entry with the exact URL+headers the patch carries —
   // a 401'd server must be VISIBLE instead of silently tool-less. Async on
@@ -1967,7 +2001,7 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
 
   if (fileEntries.length === 0) {
     console.log("[dsh-profile] no MCP servers configured; skipping --patch");
-    return returnEntries ? { patchPath: null, entries } : null;
+    return returnEntries ? { patchPath: null, entries, shared: sharedSatelliteNames } : null;
   }
   mkdirSync(dirname(patchPath), { recursive: true });
   // Wrap entries in an `insert` list — a bare `{id, config}` is treated by
@@ -1979,6 +2013,7 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
   // Mode 0600 is the atomic-write default now — the patch carries resolved
   // credential values (Authorization headers, per-cell env) and is readable
   // by the cell owner alone (add-mcp-credential-hygiene D4).
+  applyMcpStartupBudget(fileEntries);
   const mcpPatchChanged = atomicWriteTextIfChanged(patchPath, yaml.dump([{ insert: fileEntries }]));
   // The host's spawn list, written next to the patch (share-mcp-satellites
   // 2.4 / the 2026-11-09 A/B defect): this file — not a re-derivation from the
@@ -2021,7 +2056,7 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     // deliberately not inspected, and naming it made lint read it as an unused
     // variable — the intent was always an empty catch, not a swallowed one.)
   }
-  return returnEntries ? { patchPath, entries } : patchPath;
+  return returnEntries ? { patchPath, entries, shared: sharedSatelliteNames } : patchPath;
 }
 
 let benchSuppressedWarned = false;
@@ -2140,7 +2175,8 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
     console.warn(`[dsh-profile] member dedupe skipped (${e?.message || e}); keeping every entry`);
   }
   const memberPatch = join(memberDir, "mcp.patch.yml");
-  atomicWriteTextSync(memberPatch, yaml.dump([{ insert: finalEntries }]));
+  applyMcpStartupBudget(finalEntries);
+  atomicWriteTextIfChanged(memberPatch, yaml.dump([{ insert: finalEntries }]));
   // 注入面记账（injection-surface-accounting 2.1）：一行说清这次合成让这个岗
   // 每回合为多少 server / 多少技能付费。读面失败只让这行少一段，不影响合成。
   let surface = "";

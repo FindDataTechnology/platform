@@ -2026,6 +2026,14 @@ if (process.env.GATEWAY_ASSEMBLY_ONLY !== "1") {
   server.listen(PORT, HOST, () => {
     console.log(`[gateway] listening on http://${HOST}:${PORT} (cells under ${DATA_ROOT})`);
     console.log(`[gateway] idle reaping: ${IDLE_REAP_SECS > 0 ? `after ${IDLE_REAP_SECS}s` : "disabled (cells stay resident)"}`);
+    // Warm the shell's first-paint assets into the page cache (copilot-cold-boot
+    // D4): a just-scheduled pod otherwise pays a 12s disk-cold read on the
+    // first human's visit. Best-effort; never blocks the listener.
+    setImmediate(() => {
+      void import("../lib/static-warm.js")
+        .then(({ warmStaticAssets }) => warmStaticAssets(WEB_DIST, { log: (line) => console.log(line) }))
+        .catch(() => {});
+    });
   });
 }
 

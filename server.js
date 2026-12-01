@@ -1041,7 +1041,14 @@ async function initDshAgent() {
   // endpoint follow-up once it lands, in the background — boot never waits.
   ctx.firstMarketSync?.then(() => db.isDbReady() && extensionStore.syncMarketRowUrls(getMarketEntries()?.mcpServers ?? [])).catch(() => {});
 
-  let mcpPatchPath = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false" });
+  // Wake metrics (copilot-cold-boot D5): declared server count and, after the
+  // runtime is up, how many HTTP servers were unreachable within the same
+  // startup budget the runtime enforced. Child-side timeouts stay visible in the
+  // cell log; this is the part the parent can observe honestly.
+  const wakeMcp = { declared: 0, unreachable: null };
+  const dryMcp = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", dryRun: true });
+  let mcpEntries = dryMcp.entries;
+  let mcpPatchPath = null;
 
   // Shared MCP satellites (share-mcp-satellites-per-cell 2.1): with a worker
   // pool this cell runs MORE than one dsh runtime, and every runtime used to
@@ -1052,14 +1059,14 @@ async function initDshAgent() {
   try {
     const { startCellSatelliteHost } = await import("./server/mcp-satellite-wiring.js");
     const started = await startCellSatelliteHost({
-      patchPath: mcpPatchPath,
+      entries: mcpEntries,
+      sharedNames: dryMcp.shared,
       poolSize: process.env.TASK_WORKER_MAX,
       cellEmail: process.env.CELL_USER_EMAIL || ctx.runtimeOwnerEmail || null,
     });
     if (started.host && started.url) {
       process.env.MCP_SATELLITE_HOST_URL = started.url;
       ctx.mcpSatelliteHost = started.host;
-      mcpPatchPath = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false" });
     } else {
       console.log(`[satellite-host] not sharing satellite processes (${started.reason})`);
     }
@@ -1067,6 +1074,14 @@ async function initDshAgent() {
     // Fail-open: the patch keeps its stdio entries, exactly the pre-change shape.
     console.error(`[satellite-host] wiring failed, keeping per-dsh satellites: ${err?.message || err}`);
   }
+
+  // ONE write per wake (copilot-cold-boot D3): the satellite host URL (if any)
+  // is already in env, so this patch is the final shape. The old flow wrote a
+  // pre-host version first and a post-host version second; their bytes differ
+  // by construction, which is why profile reuse could never hit.
+  const finalMcp = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", returnEntries: true });
+  mcpPatchPath = finalMcp.patchPath;
+  mcpEntries = finalMcp.entries;
 
   // Write the skill-filesystem config override (customSkillDirs). The dir
   // list is the resource scope (add-pack-agent-scoping): the writer derives
@@ -1502,8 +1517,21 @@ async function startDshRuntime() {
   ctx.wakeProfileMs = spawnStart - (ctx.wakeStart ?? spawnStart);
   await ctx.dshBridge.start();
   const total = Date.now() - (ctx.wakeStart ?? spawnStart);
+  wakeMcp.declared = Array.isArray(mcpEntries) ? mcpEntries.length : 0;
+  let budget = 1500;
+  try {
+    const { mcpStartupBudget } = await import("./dsh-profile.js");
+    budget = mcpStartupBudget();
+    const { probeHttpServers } = await import("./mcp-preflight.js");
+    const probed = await probeHttpServers(mcpEntries, { timeoutMs: budget, concurrency: 4 });
+    wakeMcp.unreachable = probed.filter((r) => r && r.state && r.state !== "ok").length;
+  } catch (err) {
+    console.warn(`[wake] mcp metrics failed: ${err?.message || err}`);
+  }
+  ctx.wakeMcp = { ...wakeMcp, budget };
   console.log(
-    `[wake] total=${total}ms profile=${ctx.wakeProfileMs}ms spawn+handshake=${Date.now() - spawnStart}ms`,
+    `[wake] total=${total}ms profile=${ctx.wakeProfileMs}ms spawn+handshake=${Date.now() - spawnStart}ms ` +
+      `mcp_declared=${wakeMcp.declared} mcp_unreachable=${wakeMcp.unreachable ?? "?"} mcp_budget_ms=${budget}`,
   );
   // Warm the preset roster cache so the ready sync can answer list_presets
   // without a second bridge round-trip (best-effort: empty roster on failure).
@@ -1614,6 +1642,14 @@ function scheduleDshRuntimeRetry(err) {
 //      the dsh agent is ready (none can be prompted before then).
 server.listen(PORT, HOST, () => {
   console.log(`Platform listening at http://${HOST}:${PORT} (agent init in background)`);
+  // First-paint assets into the page cache before the first human arrives
+  // (copilot-cold-boot D4). Idle-scheduled; failure only logs.
+  const warm = () =>
+    import("./lib/static-warm.js").then(({ warmStaticAssets }) =>
+      warmStaticAssets(new URL("./web/dist", import.meta.url).pathname),
+    ).catch(() => {});
+  if (typeof setImmediate === "function") setImmediate(warm);
+  else void warm();
 });
 
 await chatHistory.initChatHistory();
