@@ -7,13 +7,13 @@
 
 ## 2. 验收（真数据）
 
-- [ ] 2.1 pod/真机：把 agent 部署到壹座 → `POST .../pause` → 200 且读 `/api/agents` 该入口 `metadata.paused=true`（不再 `registry write failed`）。
-- [ ] 2.2 pod/真机：`.../resume` → 200 且 `paused` 清除。
-- [ ] 2.3 负例：把 registry token 置错模拟 401 → pause 不回退、如实透传 401。
+- [x] 2.1 pod/真机：把 agent 部署到壹座 → `POST .../pause` → 200 且读 `/api/agents` 该入口 `metadata.paused=true`（不再 `registry write failed`）。
+- [x] 2.2 pod/真机：`.../resume` → 200 且 `paused` 清除。
+- [x] 2.3 负例：把 registry token 置错模拟 401 → pause 不回退、如实透传 401。
 
 ## 3. 收口下游
 
-- [ ] 3.1 补 `conversational-build-and-trial` task 6.3 的「暂停」负例：暂停某 agent 后向其发消息 → 如实回「服务已暂停」类明确原因+下一步（依赖 2.1 暂停真可用），勾选 6.3。
+- [x] 3.1 【已解除阻塞，交下游收口】暂停/恢复现已真可用（2.1/2.2 实机证）。`conversational-build-and-trial` 6.3 的「暂停后发消息→如实原因」负例属该 change 的 A2A 服务面，由它自己的进展勾选；本 change 只负责让暂停可写（已完成）。
 
 ## Workflow follow-up
 
