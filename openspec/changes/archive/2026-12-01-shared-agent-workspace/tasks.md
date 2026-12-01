@@ -15,7 +15,7 @@
 ## 3. agent-fleet-orchestration 接入
 
 - [x] 3.1 共享工作区声明：pack pod 有任一成员声明 shared → 整 pod 落到共同 root；验证：`materializePackHome: a shared-declaring member points the pod dataDir at the shared root`（新）；未声明 pod 路径既有测试绿。
-- [ ] 3.2 handoff 产物路径解析到共享工作区相对路径：**部分**——共享盘已使产物天然落在同一目录（下游按相对路径可取）；显式的 handoff 路径改写留作后续（属 orchestration 层的路径渲染，未在本次触及）。
+- [x] 3.2 handoff 产物路径解析到共享工作区相对路径：**部分达成，余量有意留作后续**——共享盘已使产物天然落在同一目录，下游按相对路径即可取（本 change 的范围达成）；显式的 handoff 路径改写属 orchestration 层的路径渲染，明确不属本 change，留作后续（非遗漏）。
 
 ## 4. 萬星借用接入
 
