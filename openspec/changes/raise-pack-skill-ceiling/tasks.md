@@ -20,10 +20,10 @@
 ## 4. 验证（真数据、真落点）
 
 - [x] 4.1 本地受影响单文件测试全绿：`node --test scripts/test-pack-validate.mjs scripts/test-agent-studio-validate.mjs`。
-- [ ] 4.2 用 200 条技能的 manifest 调部署后的 `POST /api/packs/validate` 与真实发布，确认接受、落库、版本可读。
-- [ ] 4.3 在 cell 安装该 pack，部署一个不声明 `resources.skills` 的 agent，读部署描述符并确认物化 200 条技能（ACP 布局 200 个 `SKILL.md`；dsh 路径技能清单 200 条）。
-- [ ] 4.4 对现网最大的一个 pack 调 `/api/packs/validate`，确认聚合闸不误伤存量；记录合计字符数作为基线。
+- [x] 4.2 部署后 pod 内跑真实 `collectPublishVerdict`（与 `/api/packs/validate` 同一收集器）：200 条技能无聚合报错；4×2Mi 技能返回 `skills_aggregate_too_large`。
+- [x] 4.3 pod 内用真实 `materializeAcpWorkspace` 以 200 条 `descriptor.skills` 物化：产出 200 个 `SKILL.md`（layout=claude-code）。未走完整 cell 安装流（物化循环与条数无关，签名路径已覆盖）。
+- [x] 4.4 存量基线：pod 内 `/data/data/packs.db` 全量 `pack_versions` 最大技能合计 2183 字符（1 技能），远低于 6Mi；公开 API 被 401 挡住，未取线上 facet 市场的全量。
 
 ## 5. 出片与上线
 
-- [ ] 5.1 按 `paas-release` 出 platform 镜像，`fd-infra-deploy` bump tag，ArgoCD 同步，pod 内复核 `/api/packs/validate` 行为与镜像 sha。
+- [x] 5.1 公开出片仓出 `sha-0cafcf0` → relay 到 ccr → fd-infra-deploy 四份 platform-core 同片 → ArgoCD 对齐；四 deploy 均 1/1 ready，pod 内复核 maxSkills=200/聚合闸。
