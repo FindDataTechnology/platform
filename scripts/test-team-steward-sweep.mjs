@@ -161,3 +161,16 @@ test("attachStewardSweep runs once per week per fleet", async () => {
   assert.ok(firstCount >= 1);
   assert.equal(second.proposed, 0);
 });
+
+// 5.2 「提议≠生效」的机器可核形态：周扫源码里没有 apply/写结构路径。审批在
+// human 侧，sweep 只往 decision 车道追加 pending 项——它若出现任何 .apply/
+// approve/.patch/.update 或直接写库，就越过了「人批才生效」这条线。
+test("the sweep has no apply path: source carries no structure write", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("../server/team-steward-sweep.js", import.meta.url), "utf8");
+  // Strip block + line comments so prose like "nothing here writes" doesn't trip.
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  for (const forbidden of [".apply(", "approve", ".patch(", ".update(", "writeFile", "INSERT INTO", "UPDATE ", "DELETE FROM", "setState(", ".publish("]) {
+    assert.equal(code.includes(forbidden), false, `sweep must not write/apply: found ${forbidden}`);
+  }
+});

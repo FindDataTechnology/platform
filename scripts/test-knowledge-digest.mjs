@@ -80,7 +80,12 @@ test("overlap guard skips a second run", async () => {
 });
 
 test("delivery failure is degraded, not success", async () => {
-  const r = await runDigest({ deliverFn: async () => ({ delivered: false, reason: "no_webhook" }) });
+  // A distinct, later `now` so this row is unambiguously the newest: the
+  // preceding tests write rows via the default Date.now(), and two back-to-back
+  // runs land in the same millisecond → identical ran_at strings → ORDER BY
+  // ran_at DESC can't order the tie, so ledger[0] could be the neighbour's
+  // delivered:true row (flaked in CI, not locally). +1h makes it strictly latest.
+  const r = await runDigest({ now: Date.now() + 3_600_000, deliverFn: async () => ({ delivered: false, reason: "no_webhook" }) });
   assert.equal(r.delivery.delivered, false);
   const ledger = db.listKnowledgeDigests(20);
   const latest = ledger[0];
