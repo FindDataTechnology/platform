@@ -2,20 +2,20 @@
 
 ## 1. 每 server 启动预算 + 观测（先拿数据）
 
-- [ ] 1.1 `dsh-profile.js` 给每条 mcp-client entry 写 `startupTimeoutMs`（默认 1500ms，`MCP_STARTUP_TIMEOUT_MS` 覆盖，单 server 可覆盖）；单测断言每个生成的 entry 都带预算、默认值可配
-- [ ] 1.2 `server.js` 在唤醒路径累计 `mcp_declared`、`mcp_unreachable`（HTTP 预检）与 `mcp_budget_ms`，进 `[wake]` 行；单测断言两字段存在且为数字
+- [x] 1.1 `dsh-profile.js` 给每条 mcp-client entry 写 `startupTimeoutMs`（默认 1500ms，`MCP_STARTUP_TIMEOUT_MS` 覆盖，单 server 可覆盖）；单测断言每个生成的 entry 都带预算、默认值可配
+- [x] 1.2 `server.js` 在唤醒路径累计 `mcp_declared`、`mcp_unreachable`（HTTP 预检）与 `mcp_budget_ms`，进 `[wake]` 行；单测断言两字段存在且为数字
 - [ ] 1.3 冷启动实测一次：记录握手前后对比（server 数、handshake、mcp_unreachable），把数字写进 change 报告
 
 ## 2. 单写
 
-- [ ] 2.1 `writeMcpPatch` 提供不落盘的计算模式（entries + 共享集合）；单测断言 dryRun 不写文件
-- [ ] 2.2 `startCellSatelliteHost` 接受 entries（而非 patch 文件）启动；既有 satellite 测试全绿
-- [ ] 2.3 `server.js` 启动顺序改为「compute → host → set env → 单次 write」；单测/日志断言一次唤醒只有一次 `wrote`（或一次 `reused`）
+- [x] 2.1 `writeMcpPatch` 提供不落盘的计算模式（entries + 共享集合）；单测断言 dryRun 不写文件
+- [x] 2.2 `startCellSatelliteHost` 接受 entries（而非 patch 文件）启动；既有 satellite 测试全绿
+- [x] 2.3 `server.js` 启动顺序改为「compute → host → set env → 单次 write」；单测/日志断言一次唤醒只有一次 `wrote`（或一次 `reused`）
 - [ ] 2.4 冷启动实测：profile 段耗时对比，写进报告
 
 ## 3. 静态预热
 
-- [ ] 3.1 服务启动后异步读 `web/dist/index.html` 与其引用的入口 JS/CSS；失败仅告警、不阻塞监听；单测覆盖缺失文件与正常文件
+- [x] 3.1 服务启动后异步读 `web/dist/index.html` 与其引用的入口 JS/CSS；失败仅告警、不阻塞监听；单测覆盖缺失文件与正常文件
 - [ ] 3.2 冷 pod 首访实测：记录首屏资产 TTFB 与总耗时（预热前后各一次）
 
 ## 4. 分级 spike → 决定
