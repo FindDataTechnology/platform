@@ -1429,7 +1429,7 @@ export function authorizationHeadersChanged(prev, next) {
   return false;
 }
 
-export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false, dryRun = false, coreOnly = false } = {}) {
+export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false, returnRawEntries = false, dryRun = false, coreOnly = false } = {}) {
   // `dirs` re-aims this writer at a private home — the same contract every
   // other writer here honors through targetPaths (settings/credentials/
   // presets/tool-filter/overlay). It is not cosmetic: without it the path
@@ -1999,6 +1999,18 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
   // the second write could never reuse the first because the URLs differ.
   const composedEntries = fileEntries;
   applyMcpStartupBudget(composedEntries);
+  // The member writer needs the WHOLE composition (before the shared-bench
+  // scope above dropped/stamped rows) so it can stamp its OWN fleet's
+  // credential on the bench rows — otherwise ≥2 holders drop the rows before
+  // member stamping ever sees them (fleet member loses its bench tools). The
+  // shared FILE (fileEntries) stays scoped; dryRun/卫星 keep the scoped set.
+  // Only a `returnRawEntries` caller gets the whole set. Budget is applied to
+  // the whole set too so the returned rows match what would be written.
+  let returnedEntries = composedEntries;
+  if (returnRawEntries) {
+    applyMcpStartupBudget(entries);
+    returnedEntries = entries;
+  }
   if (coreOnly) {
     // Only the startup patch is narrowed; the returned/entry list stays whole so
     // the caller can write the remainder after ready.
@@ -2019,7 +2031,7 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
 
   if (fileEntries.length === 0) {
     console.log("[dsh-profile] no MCP servers configured; skipping --patch");
-    return returnEntries ? { patchPath: null, entries: composedEntries, shared: sharedSatelliteNames } : null;
+    return returnEntries ? { patchPath: null, entries: returnedEntries, shared: sharedSatelliteNames } : null;
   }
   mkdirSync(dirname(patchPath), { recursive: true });
   // Wrap entries in an `insert` list — a bare `{id, config}` is treated by
@@ -2074,7 +2086,7 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     // deliberately not inspected, and naming it made lint read it as an unused
     // variable — the intent was always an empty catch, not a swallowed one.)
   }
-  return returnEntries ? { patchPath, entries: composedEntries, shared: sharedSatelliteNames } : patchPath;
+  return returnEntries ? { patchPath, entries: returnedEntries, shared: sharedSatelliteNames } : patchPath;
 }
 
 let benchSuppressedWarned = false;
@@ -2113,7 +2125,7 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
   // composition must never leave a process-level token sitting in that file),
   // while the RETURNED entries stay whole so the per-member stamp below has
   // rows to scope.
-  const composed = await writeMcpPatch({ ...writeOpts, returnEntries: true });
+  const composed = await writeMcpPatch({ ...writeOpts, returnEntries: true, returnRawEntries: true });
   if (!composed) return null;
   if (!composed.patchPath) {
     // No shared patch was written (zero servers) — there is nothing to scope.
