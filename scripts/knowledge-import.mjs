@@ -137,6 +137,10 @@ for (const rel of candidates) {
       generated: previous?.frontmatter?.generated || { by: "process:docs-import", at: new Date().toISOString() },
       sources: [{ id: slugFor(rel), resource: rel, title: rel }],
     };
+    // Curated fields survive a re-import: body links cannot carry them.
+    for (const key of ["related", "visibility"]) {
+      if (previous?.frontmatter?.[key] !== undefined) frontmatter[key] = previous.frontmatter[key];
+    }
     fs.mkdirSync(path.dirname(target), { recursive: true });
     const next = dumpPage({ frontmatter, body });
     if (fs.existsSync(target) && fs.readFileSync(target, "utf8") === next) {

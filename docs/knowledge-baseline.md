@@ -94,3 +94,20 @@ harness and diagnostics ship; no ranking change is deployed.
 Interpretation: the graph is not the bottleneck yet — only 5 questions have a
 linked answer at all. Improving link coverage (MOC/member links that actually
 connect question answers) must precede any expansion-ranking work.
+
+## v3 — curated `related` edges (2026-12-01)
+
+Added typed `related` edges (frontmatter), importer preservation, a curated seed
+map among knowledge capabilities, and a read-only link audit.
+
+- Seed: 242 concepts, **193 edges** (body + related), MOC-reachable 126/242,
+  orphans 116, 195 candidate pairs (≥2 shared title tokens).
+- Evaluation: unchanged — slots0 recall@5 0.4423, citation 0.4038,
+  structuralRecall 0; `reachableByLink` still 5/52, `expanded` 0.
+
+Decision: the curated set improves graph size but **not reachability of the
+evaluated answers**, because the top-3 hits for those questions are not the
+linked spec pages. The `related` capability and audit ship in the repo, but no
+ranking/index change is deployed and the map is not pushed to production.
+Link coverage remains a content-curation problem: the audit's 195 candidate
+pairs are the next human input, not an automatic link generator.

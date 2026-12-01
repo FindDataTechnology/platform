@@ -261,6 +261,9 @@ export function rebuildIndex() {
         if (r.kind !== "concept" || r.id === meta.id) continue;
         links.push({ fromId: meta.id, toId: r.id, resolved: false });
       }
+      for (const id of meta.related || []) {
+        if (id && id !== meta.id) links.push({ fromId: meta.id, toId: id, resolved: false });
+      }
     } catch {
       // skip unreadable page
     }
@@ -538,6 +541,7 @@ export function searchConcepts(query, { limit = 10, includeDeprecated = false } 
         .filter((r) => r.kind === "concept" && !seen.has(r.id))
         .map((r) => r.id),
       ...(concept.backlinks || []).map((b) => b.fromId).filter((id) => !seen.has(id)),
+      ...(concept.related || []).filter((id) => !seen.has(id)),
     ]);
     for (const id of targets) {
       if (expansions.length >= EXPAND_LIMIT) break;

@@ -99,6 +99,31 @@ for (const moc of config.mocs) {
   written++;
 }
 
+// Curated related edges: validated after import, idempotent writes.
+const known = new Set(ids.concat((config.mocs || []).map((m) => m.id)));
+let relatedChanged = 0;
+for (const [source, targets] of Object.entries(config.related || {})) {
+  if (!known.has(source)) {
+    console.error(`[knowledge-seed] related source not in bundle: ${source}`);
+    process.exit(2);
+  }
+  for (const t of targets) {
+    if (!known.has(t)) {
+      console.error(`[knowledge-seed] related target not in bundle: ${source} -> ${t}`);
+      process.exit(2);
+    }
+  }
+  const rel = `${source}.md`;
+  const abs = path.join(bundleDir, rel);
+  const page = splitFrontmatter(fs.readFileSync(abs, "utf8"));
+  const nextList = [...new Set(targets)].sort();
+  const current = Array.isArray(page.frontmatter.related) ? page.frontmatter.related : [];
+  if (current.length === nextList.length && current.every((v, i) => v === nextList[i])) continue;
+  const next = dumpPage({ frontmatter: { ...page.frontmatter, related: nextList }, body: page.body });
+  fs.writeFileSync(abs, next, "utf8");
+  relatedChanged++;
+}
+
 // Count resolved links across the bundle (provenance-independent).
 let links = 0;
 const allIds = new Set(ids.concat(config.mocs.map((m) => m.id)));
@@ -114,4 +139,4 @@ for (const rel of listConceptFiles(bundleDir)) {
   }
 }
 const map = generateIndexMap(bundleDir);
-console.log(`[knowledge-seed] MOC pages written ${written}; map lists ${map.count}; resolved links ${links}`);
+console.log(`[knowledge-seed] MOC pages written ${written}; related updated ${relatedChanged}; map lists ${map.count}; resolved links ${links}`);

@@ -65,5 +65,48 @@
         "prefix": "ecosystem/"
       }
     }
-  ]
+  ],
+  "related": {
+    "specs/knowledge-wiki": [
+      "specs/knowledge-authoring",
+      "specs/knowledge-health",
+      "specs/knowledge-portability"
+    ],
+    "specs/knowledge-authoring": [
+      "specs/knowledge-wiki",
+      "specs/knowledge-health"
+    ],
+    "specs/knowledge-health": [
+      "specs/knowledge-wiki",
+      "specs/knowledge-upkeep"
+    ],
+    "specs/knowledge-onboarding": [
+      "specs/knowledge-portability",
+      "specs/knowledge-wiki"
+    ],
+    "specs/knowledge-portability": [
+      "specs/knowledge-onboarding",
+      "specs/knowledge-sharing"
+    ],
+    "specs/knowledge-sharing": [
+      "specs/knowledge-portability",
+      "specs/knowledge-wiki"
+    ],
+    "specs/knowledge-upkeep": [
+      "specs/knowledge-health",
+      "specs/knowledge-wiki"
+    ],
+    "specs/attested-computation": [
+      "specs/knowledge-wiki",
+      "knowledge-baseline"
+    ],
+    "knowledge-baseline": [
+      "specs/knowledge-wiki",
+      "specs/attested-computation"
+    ],
+    "maps/platform": [
+      "specs/knowledge-wiki",
+      "specs/knowledge-authoring"
+    ]
+  }
 }

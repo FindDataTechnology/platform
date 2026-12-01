@@ -213,6 +213,7 @@ export function conceptMeta({ frontmatter = {}, body = "", rel }) {
     verifiedBy: last?.by ?? null,
     supersededBy: supersededBy(frontmatter),
     tags: Array.isArray(frontmatter.tags) ? frontmatter.tags : [],
+    related: Array.isArray(frontmatter.related) ? frontmatter.related.filter((x) => typeof x === "string") : [],
     body,
   };
 }

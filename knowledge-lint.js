@@ -89,6 +89,11 @@ export function lintBundle(bundleDir, { now = Date.now(), reviewAgeDays = 0 } = 
 
   for (const c of concepts) {
     diagnostics.push(...lintConcept(c));
+    for (const id of Array.isArray(c.frontmatter?.related) ? c.frontmatter.related : []) {
+      if (typeof id === "string" && id && !ids.has(id)) {
+        diagnostics.push(diag("warning", "unresolved-related", c.rel, `related id does not exist: ${id}`));
+      }
+    }
     for (const link of extractLinks(c.body)) {
       const r = resolveLink(c.rel, link.target);
       if (r.kind !== "concept") continue;
