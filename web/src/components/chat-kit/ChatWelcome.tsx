@@ -22,6 +22,7 @@ import { IntentOnboarding } from "@/components/IntentOnboarding";
 import { FirstResultGuidance } from "@/components/FirstResultGuidance";
 import { DomainGuide } from "@/components/DomainGuide";
 import { TeamBuildingDoor } from "@/components/TeamBuildingDoor";
+import { FirstRunCard } from "@/components/FirstRunCard";
 import { LocalFileButton } from "@/components/preview/LocalFileButton";
 import { useOnboardingStage } from "@/hooks/useOnboardingStage";
 import { promptsFor } from "@/lib/packGuides";
@@ -102,6 +103,9 @@ export function ChatWelcome({ onPrefill, send, domainId }: Props) {
   // first-result guidance owns the surface. It sits BELOW the prompts, so it
   // does not compete with the questionnaire's ask phase.
   const showDoor = !domainMode && !replay && !showGuidance && (stage === "new" || stage === "done");
+  // First-run observation card (first-agent-steward-default): independent slot,
+  // never while the questionnaire owns the surface; coexists with the door.
+  const showFirstRun = !domainMode && !replay && !questionnaireActive && !showGuidance && (stage === "new" || stage === "done");
 
   // Most-recently-updated first. updatedAt is string | number (legacy stores
   // used epoch ms); coerce to a string for the comparison.
@@ -188,6 +192,10 @@ export function ChatWelcome({ onPrefill, send, domainId }: Props) {
             }}
           />
         ) : null}
+
+        {/* First-run observation card — the "first agent" reads real state and
+            offers a start-here fork (reuses set_agent/prefill, nothing installs). */}
+        {showFirstRun ? <FirstRunCard onPrefill={onPrefill} send={send} /> : null}
 
         {/* The unified assistant picker (simplify-chat-and-agents-ia): who
             this conversation runs with — standard, pack roles, clusters, and
