@@ -7,6 +7,7 @@
 // .test.mjs 直测），后端零新增面。
 
 import { PageShell } from "@/components/ui/page-shell";
+import { SkeletonList, EmptyState } from "@/components/ui/states-kit";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -454,10 +455,10 @@ export function MemoryPage() {
             {degraded}
           </div>
         ) : loading ? (
-          <div className="text-sm text-muted-foreground">{t("memory.loading")}</div>
+          <SkeletonList rows={4} />
         ) : items.length === 0 ? (
-          <div className="rounded-md border border-border bg-muted/40 p-4 text-sm text-muted-foreground" data-testid="memory-empty">
-            {t("memory.empty")}
+          <div data-testid="memory-empty">
+            <EmptyState title={t("memory.empty")} />
           </div>
         ) : view === "timeline" ? (
           /* 时间线（add-memory-visible-ux 任务 3）：同一 entries 按 ts 倒序混排

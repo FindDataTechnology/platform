@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { PageShell } from "@/components/ui/page-shell";
+import { SkeletonList } from "@/components/ui/states-kit";
 import { groupDomains, type DomainPayload } from "@/lib/domainsRender";
 
 const ACCESS: Record<string, { zh: string; en: string }> = {
@@ -39,7 +40,7 @@ export function DomainsPage() {
       {err ? (
         <p className="text-sm text-muted-foreground">{zh ? "领域目录暂时不可用。" : "The domain catalog is unavailable right now."}</p>
       ) : !data ? (
-        <p className="text-sm text-muted-foreground">{zh ? "加载中…" : "Loading…"}</p>
+        <SkeletonList rows={3} />
       ) : (
         <div className="space-y-10">
           {groups.map((g) => (

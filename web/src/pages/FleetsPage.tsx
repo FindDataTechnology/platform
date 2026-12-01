@@ -1412,7 +1412,7 @@ export function FleetsPage() {
                             canDesign={detail.fleet.state !== "archived"}
                             onEnterDesign={() => setDesign(true)}
                           />
-                          <Suspense fallback={null}>
+                          <Suspense fallback={<div className="p-4"><SkeletonList rows={3} /></div>}>
                             <FleetConfigBar
                               members={detail.members.map((m) => ({
                                 id: m.id,
@@ -1456,7 +1456,7 @@ export function FleetsPage() {
                               {publishedCard.description ? (
                                 <p className="line-clamp-2 text-xs text-muted-foreground">{publishedCard.description}</p>
                               ) : null}
-                              <Suspense fallback={null}>
+                              <Suspense fallback={<div className="p-4"><SkeletonList rows={3} /></div>}>
                                 <AgentSpecSheet
                                   variant="compact"
                                   testIdPrefix="cockpit-team-card-sheet"
