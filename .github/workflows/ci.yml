@@ -117,15 +117,46 @@ jobs:
       # 9 facet suites red at once, including the ones that only spawn the CLI.
       # Local machines hid this because facet/cli/node_modules was installed by
       # hand once.
+      - name: Cache facet CLI deps
+        id: facet-cli-cache
+        uses: actions/cache@v4
+        with:
+          path: facet/cli/node_modules
+          key: facet-cli-${{ runner.os }}-node25-${{ hashFiles('facet/cli/package-lock.json') }}
+
       - name: Install facet CLI dependencies
+        if: steps.facet-cli-cache.outputs.cache-hit != 'true'
         run: npm --prefix facet/cli ci
 
       # One unit file needs the app's OWN expo-router: it asserts the RESOLVED
       # route tree (not files on disk — see scripts/test-app-zhiyu-routes.mjs),
       # so it calls `getRoutes()` from app/node_modules. `--ignore-scripts`
       # because nothing here builds a native project.
+      - name: Cache app deps
+        id: app-cache
+        uses: actions/cache@v4
+        with:
+          path: app/node_modules
+          key: app-${{ runner.os }}-node25-${{ hashFiles('app/package-lock.json') }}
+
       - name: Install app dependencies
+        if: steps.app-cache.outputs.cache-hit != 'true'
         run: npm --prefix app ci --ignore-scripts
+
+      # Cache the matrix dependency closure across shards and runs. This is the
+      # heaviest repeated install in the whole workflow (539 packages, 8 GB
+      # heap, once per shard — 8× in unit + 4× in e2e). The tree lives OUTSIDE
+      # the repo (~/.dsh-matrix), so it carries none of the public-snapshot
+      # symlink hazards the in-repo node_modules trees carry. Keyed on the
+      # matrix lock: any dependency change misses and rebuilds; a warm run
+      # reuses it. The install below is guarded by this hit, so a cold run
+      # behaves exactly as before.
+      - name: Cache dsh matrix deps
+        id: dsh-matrix-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.dsh-matrix/node_modules
+          key: dsh-matrix-${{ runner.os }}-node25-${{ hashFiles('dsh-matrix/package-lock.json') }}
 
       # Same preparation the old in-job unit step had: the matrix tree is
       # INSTALLED but not linked into the shared home, so dsh-dependent suites
@@ -148,7 +179,9 @@ jobs:
           # app, facet/web) passes a RELATIVE path and is unaffected. A runner's
           # npm floats, so the version that introduced this turns the step red
           # for a reason that reads like a corrupt lock file.
-          (cd "$HOME/.dsh-matrix" && NODE_OPTIONS=--max-old-space-size=8192 npm ci)
+          if [ "${{ steps.dsh-matrix-cache.outputs.cache-hit }}" != "true" ]; then
+            (cd "$HOME/.dsh-matrix" && NODE_OPTIONS=--max-old-space-size=8192 npm ci)
+          fi
           mkdir -p "$HOME/.dsh/profiles/platform"
           cp dsh-profile-template/package.json \
              dsh-profile-template/pnpm-workspace.yaml \
@@ -508,6 +541,17 @@ jobs:
       # never came up, /api/ready never answered, and the e2e suite could not
       # run on CI at all (run 42457279018, 2026-11-08). The matrix lock is the
       # single version truth (ADR-0007/0023) — never hand-pin here again.
+      # Cache the matrix closure across e2e shards too (4× here, shared shape
+      # with the unit job). Same reasoning as the unit job: ~/.dsh-matrix is a
+      # self-contained tree keyed on the matrix lock, so a warm run skips the
+      # 539-package / 8 GB-heap install and a cold run behaves as before.
+      - name: Cache dsh matrix deps
+        id: dsh-matrix-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.dsh-matrix/node_modules
+          key: dsh-matrix-${{ runner.os }}-node25-${{ hashFiles('dsh-matrix/package-lock.json') }}
+
       - name: Install dsh runtime + platform profile from the matrix
         run: |
           mkdir -p "$HOME/.dsh-matrix"
@@ -522,7 +566,9 @@ jobs:
           #
           # `cd`, not `--prefix`: an ABSOLUTE prefix breaks npm 11.20.0's lock
           # lookup (see the unit job's note for the three-way measurement).
-          (cd "$HOME/.dsh-matrix" && NODE_OPTIONS=--max-old-space-size=8192 npm ci)
+          if [ "${{ steps.dsh-matrix-cache.outputs.cache-hit }}" != "true" ]; then
+            (cd "$HOME/.dsh-matrix" && NODE_OPTIONS=--max-old-space-size=8192 npm ci)
+          fi
           # The profile keeps only its scaffold files and borrows the tree —
           # exactly the image's seedHome shape, so the hundreds-of-MB closure is
           # never duplicated per home.
