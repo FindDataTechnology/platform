@@ -18,6 +18,7 @@ import * as taskEngine from "../../task-engine.js";
 import { getFleetDatabase } from "./fleets-db.js";
 import { buildConcurrencyView } from "../fleet-concurrency-view.js";
 import { readInjectionSurface } from "../../dsh-profile.js";
+import { kernelSummary } from "../../lib/substrate-kernel.js";
 import { mcpBudgetCheck } from "../../lib/cell-mcp-budget.js";
 import { resolveWebsearchRelay, maskToken, getUserKey, setUserKey, clearUserKey } from "../../lib/websearch-relay.js";
 import * as registryCredentials from "../../registry-credentials.js";
@@ -602,6 +603,9 @@ export function registerMiscRoutes(ctx) {
     });
     res.json({
       documentsEnabled: db.isDbReady(),
+      // Substrate kernel seam status (facet-substrate-kernel): which of the four
+      // host-agnostic routes resolve. Summary only — no file paths leave the server.
+      kernel: kernelSummary(),
       // Pack marketplace surfaces (add-pack-marketplace): shown only on
       // gateway-fronted deployments — the market/publish APIs live on the
       // gateway, which a local single-process deployment does not have.
