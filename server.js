@@ -1058,7 +1058,10 @@ async function initDshAgent() {
   const tieredStartup =
     process.env.MCP_STARTUP_TIERING !== "0" && process.env.PLATFORM_MCP_HOTSWAP !== "0";
   const dryMcp = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", dryRun: true });
+  // Stored on ctx: startDshRuntime is a different scope (same class of bug as
+  // wakeMcp below — both were caught by `biome lint server.js`).
   let mcpEntries = dryMcp.entries;
+  ctx.mcpEntries = mcpEntries;
   let mcpPatchPath = null;
 
   // Shared MCP satellites (share-mcp-satellites-per-cell 2.1): with a worker
@@ -1093,7 +1096,6 @@ async function initDshAgent() {
   const finalMcp = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", returnEntries: true, coreOnly: tieredStartup });
   mcpPatchPath = finalMcp.patchPath;
   mcpEntries = finalMcp.entries;
-  // startDshRuntime lives in another function scope; it reads the entries here.
   ctx.mcpEntries = mcpEntries;
   ctx.wakeMcp.tiered = tieredStartup;
   ctx.wakeMcp.deferred = tieredStartup
@@ -1548,7 +1550,7 @@ async function startDshRuntime() {
   if (!ctx.wakeMcp) ctx.wakeMcp = { declared: 0, unreachable: null };
   const wakeMcp = ctx.wakeMcp;
   const mcpEntries = ctx.mcpEntries ?? [];
-  wakeMcp.declared = mcpEntries.length;
+  wakeMcp.declared = Array.isArray(mcpEntries) ? mcpEntries.length : 0;
   let budget = 1500;
   try {
     const { mcpStartupBudget } = await import("./dsh-profile.js");
