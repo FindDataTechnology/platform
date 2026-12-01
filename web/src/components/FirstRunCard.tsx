@@ -10,7 +10,7 @@
 // derivation's own empty/observations. The card NEVER invents an observation;
 // the text comes verbatim from the server derivation.
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Users, Bot, ArrowRight } from "lucide-react";
 import { useChatStore } from "@platform/core";
 import type { ClientMessage } from "@platform/core";
@@ -41,7 +41,7 @@ export function FirstRunCard({
   const [data, setData] = useState<Observation | null>(null);
   const [dismissed, setDismissed] = useState(false);
 
-  const load = () => {
+  const load = useCallback(() => {
     setState("loading");
     fetch("/api/steward/first-run", { headers: { accept: "application/json" } })
       .then(async (r) => {
@@ -51,12 +51,11 @@ export function FirstRunCard({
         setState("ready");
       })
       .catch(() => setState("error"));
-  };
+  }, []);
 
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [load]);
 
   if (dismissed) return null;
 
@@ -101,8 +100,8 @@ export function FirstRunCard({
         <div className="mt-2 flex flex-col gap-2">
           {data.observations?.length ? (
             <ul className="flex flex-col gap-1">
-              {data.observations.map((line, i) => (
-                <li key={i} className="text-xs text-foreground/90">
+              {data.observations.map((line) => (
+                <li key={line} className="text-xs text-foreground/90">
                   {line}
                 </li>
               ))}
