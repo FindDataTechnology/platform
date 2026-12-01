@@ -5666,6 +5666,18 @@
     "unevaluatedHint": "未评测：接受入口不可用（评测没跑成 ≠ 通过）"
   },
   "inbox": {
+
+    "now": {
+
+      "running": "在跑",
+
+      "waiting": "等我",
+
+      "blocked": "卡住",
+
+      "asOf": "截至 {time}"
+
+    },
     "badge": "等你 {{count}} 件",
     "title": "待办",
     "subtitle": "所有等你处置的事项收在一处：每条都先说明「批准后会发生什么」，再给动作。",

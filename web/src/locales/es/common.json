@@ -5666,6 +5666,18 @@
     "unevaluatedHint": "Sin evaluar: aceptar no está disponible (no evaluado nunca es aprobado)"
   },
   "inbox": {
+
+    "now": {
+
+      "running": "En marcha",
+
+      "waiting": "Para mí",
+
+      "blocked": "Bloqueado",
+
+      "asOf": "a las {time}"
+
+    },
     "badge": "{{count}} pendientes",
     "title": "Bandeja",
     "subtitle": "Todo lo que espera por ti, en un solo lugar. Cada fila dice qué hará aprobarla antes de ofrecer la acción.",

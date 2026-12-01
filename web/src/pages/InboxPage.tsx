@@ -34,6 +34,13 @@ import {
 
 type Segment = "waiting" | "inflight";
 
+// "此刻" aggregate (unify-run-now-view): inbox contributes waiting/inflight and
+// failed lanes; fleets contributes open decisions. No new backend — a client
+// aggregate over existing reads, short-cached. Degrades per source.
+interface FleetsNow { open: number; at: number }
+let fleetsNowCache: { at: number; data: FleetsNow } | null = null;
+const NOW_TTL_MS = 60_000;
+
 function severityClass(sev: string): string {
   if (sev === "high") return "bg-destructive/15 text-destructive";
   if (sev === "low") return "bg-muted text-muted-foreground";
@@ -136,6 +143,40 @@ export function InboxPage() {
 
   const counts = payload?.counts ?? { waiting: 0, inflight: 0 };
 
+  // "此刻": fleet open decisions, short-cached; on failure the waiting bucket
+  // just falls back to inbox-only (每源独立降级).
+  const [fleetsNow, setFleetsNow] = useState<FleetsNow | null>(null);
+  useEffect(() => {
+    if (fleetsNowCache && Date.now() - fleetsNowCache.at < NOW_TTL_MS) {
+      setFleetsNow(fleetsNowCache.data);
+      return;
+    }
+    let alive = true;
+    fetch("/api/fleets")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b) => {
+        if (!alive || !b) return;
+        const fs = Array.isArray(b.fleets) ? b.fleets : [];
+        const data: FleetsNow = {
+          open: fs.reduce((n: number, f: { openDecisions?: number }) => n + (Number(f.openDecisions) || 0), 0),
+          at: Date.now(),
+        };
+        fleetsNowCache = { at: data.at, data };
+        setFleetsNow(data);
+      })
+      .catch(() => {
+        /* fleet source unavailable — waiting falls back to inbox-only */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const nowRunning = counts.inflight;
+  const nowWaiting = counts.waiting + (fleetsNow?.open ?? 0);
+  const nowBlocked = failed.length;
+  const nowAsOf = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
   return (
     <PageShell
       title={t("inbox.title")}
@@ -183,6 +224,38 @@ export function InboxPage() {
           <SkeletonList rows={4} />
         ) : (
           <>
+            <div className="mb-4 grid grid-cols-3 gap-2" data-testid="inbox-now">
+              <button
+                type="button"
+                onClick={() => setSegment("inflight")}
+                className="flex flex-col items-start rounded-md border border-border bg-card px-3 py-2 text-left hover:bg-muted/60"
+                data-testid="inbox-now-running"
+              >
+                <span className="text-lg font-semibold tabular-nums text-foreground">{nowRunning}</span>
+                <span className="text-xs text-muted-foreground">{t("inbox.now.running")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSegment("waiting")}
+                className="flex flex-col items-start rounded-md border border-border bg-card px-3 py-2 text-left hover:bg-muted/60"
+                data-testid="inbox-now-waiting"
+              >
+                <span className="text-lg font-semibold tabular-nums text-foreground">{nowWaiting}</span>
+                <span className="text-xs text-muted-foreground">{t("inbox.now.waiting")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/fleets")}
+                className={`flex flex-col items-start rounded-md border bg-card px-3 py-2 text-left hover:bg-muted/60 ${nowBlocked > 0 ? "border-status-failed/40" : "border-border"}`}
+                data-testid="inbox-now-blocked"
+              >
+                <span className={`text-lg font-semibold tabular-nums ${nowBlocked > 0 ? "text-status-failed" : "text-foreground"}`}>{nowBlocked}</span>
+                <span className="text-xs text-muted-foreground">{t("inbox.now.blocked")}</span>
+              </button>
+              <span className="col-span-3 text-[11px] text-muted-foreground/60" data-testid="inbox-now-asof">
+                {t("inbox.now.asOf", { time: nowAsOf })}
+              </span>
+            </div>
             {failed.length > 0 ? (
               <div className="mb-4 rounded-md border border-status-failed/40 bg-card px-3 py-2 text-xs text-status-failed" data-testid="inbox-lane-errors">
                 {failed.map((l) => (

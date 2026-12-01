@@ -5666,6 +5666,18 @@
     "unevaluatedHint": "Non évalué : l'acceptation est indisponible (non évalué n'est jamais réussi)"
   },
   "inbox": {
+
+    "now": {
+
+      "running": "En cours",
+
+      "waiting": "Pour moi",
+
+      "blocked": "Bloqué",
+
+      "asOf": "à {time}"
+
+    },
     "badge": "{{count}} en attente",
     "title": "Boîte",
     "subtitle": "Tout ce qui vous attend, au même endroit. Chaque ligne indique l'effet d'une approbation avant de proposer l'action.",

@@ -5666,6 +5666,18 @@
     "unevaluatedHint": "Not evaluated: accepting is unavailable (a missing verdict is never a pass)"
   },
   "inbox": {
+
+    "now": {
+
+      "running": "Running",
+
+      "waiting": "For me",
+
+      "blocked": "Blocked",
+
+      "asOf": "as of {time}"
+
+    },
     "badge": "{{count}} waiting",
     "title": "Inbox",
     "subtitle": "Everything waiting on you, in one place. Each row states what approving it does before offering the action.",
