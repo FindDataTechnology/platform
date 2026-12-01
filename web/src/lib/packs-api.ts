@@ -212,7 +212,15 @@ export interface PackManifestAgent {
   // Optional per-role resource declaration (add-persona-resource-sets): a
   // subset of the draft's OWN skills / MCP references. Absent dimension =
   // whole-pack set for it; present-but-empty = none.
-  resources?: { skills?: string[]; mcpServers?: string[] };
+  resources?: {
+    skills?: string[];
+    mcpServers?: string[];
+    /** Per-role tool leaves: server → allowed tool names. Absent = inherit the
+     *  pack-level allowlist; present-but-empty for a server = no tools there. */
+    mcpTools?: Record<string, string[]>;
+  };
+  /** Per-role memory charter (openspec: pack-memory-declaration). */
+  memory?: { guidance?: string; [axis: string]: unknown };
 }
 
 // Usage guide (add-pack-tutorials-and-wizard): exactly three authored steps

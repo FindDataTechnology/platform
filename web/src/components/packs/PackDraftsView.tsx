@@ -16,6 +16,8 @@ import { takeBridgeHandoff } from "@/lib/pack-draft-bridge";
 import type { BridgeReport } from "@/lib/pack-draft-bridge";
 import { RhythmEditor } from "./RhythmEditor";
 import type { RhythmEntry } from "./RhythmEditor";
+import { PackPillarsEditor } from "./PackPillarsEditor";
+import { withPillarEntries, setAgentToolLeaves, toggleAgentTool } from "@/lib/packDraftPillars";
 import { useExtensionsStore } from "@/hooks/useExtensionsStore";
 import { seedSkillPackage, isMarketOrigin } from "@platform/core";
 import { Button } from "@/components/ui/button";
@@ -281,6 +283,15 @@ function PackDraftEditor({
     (draft as { visibility?: "public" | "private" }).visibility === "private" ? "private" : "public",
   );
   const [tags, setTags] = useState(draft.tags.join(", "));
+  // Pillar declarations (pillar-surfaces). Initialized from the draft so an
+  // imported declaration is edited, not silently replaced; empty objects are
+  // pruned by withPillarEntries at save.
+  const [pillarMemory, setPillarMemory] = useState<NonNullable<PackManifest["memory"]>>(
+    () => draft.entries.memory ?? {},
+  );
+  const [pillarConsole, setPillarConsole] = useState<PackManifest["console"] | undefined>(
+    () => draft.entries.console,
+  );
   const [skills, setSkills] = useState(() => withKeys(draft.entries.skills ?? []));
   const [mcpPicked, setMcpPicked] = useState<string[]>((draft.entries.mcpServers ?? []).map((m) => m.registryName));
   // Tool allowlists (add-mcp-tool-scoping): server name → selected tool leaf
@@ -411,6 +422,57 @@ function PackDraftEditor({
     return Object.keys(merged).length > 0 ? { i18n: { en: merged } } : {};
   };
 
+  // One assembly for save, publish-preview and the eventual publish. Pillar
+  // declarations are carried here (the save path used to rebuild entries and
+  // drop memory/console/fleet — a declaration evaporated on the first save).
+  const assembleEntries = () =>
+    withPillarEntries(
+      {
+        skills: skills.map((e) => e.value),
+        mcpServers: mcpPicked.map((registryName) => {
+          const tools = mcpTools[registryName] ?? [];
+          const zhDesc = mcpDescriptions[registryName]?.trim();
+          const base = { registryName, ...(zhDesc ? { description: zhDesc } : {}) };
+          if (tools.length > 0) return { ...base, allowTools: tools };
+          if (registryName in fullSurfaceReasons) {
+            return { ...base, fullSurface: true as const, fullSurfaceReason: fullSurfaceReasons[registryName] ?? "" };
+          }
+          return base;
+        }),
+        agents: agents.map((e) => e.value),
+        // Guide rides the entries JSON. SAVE keeps steps as authored (even
+        // partial — authors lose nothing across sessions); PUBLISH lifts a
+        // guide only when all three steps are complete (see publish()).
+        ...((steps: { title: string; body: string }[]) =>
+          steps.some((st) => st.title || st.body)
+            ? { guide: { steps } as { steps: { title: string; body: string }[] } }
+            : {})(
+          guideSteps.map((st) => ({ title: st.title.trim(), body: st.body.trim() })),
+        ),
+        // The en block is assembled by ONE pure rule (不写翻译不产生空 i18n
+        // 键): managed keys from workbench state (all-or-nothing groups
+        // included), everything else passthrough. Absent overlay = absent
+        // key = byte-identical drafts. (overhaul-market-catalog-presentation 4.7)
+        ...buildEnBlock(),
+        ...(domainPicks.length > 0 ? { domain: domainPicks } : {}),
+        ...(audiencePicks.length > 0 ? { audience: audiencePicks } : {}),
+      },
+      { memory: pillarMemory, console: pillarConsole, fleet: draft.entries.fleet },
+    );
+
+  // The preview shows what publish would freeze, not a second reading of the
+  // draft — same compiler, current editor state.
+  const previewManifest = compileDraftManifest(
+    {
+      ...draft,
+      name,
+      description,
+      tags: tags.split(",").map((s) => s.trim()).filter(Boolean),
+      entries: assembleEntries() as PackDraft["entries"],
+    },
+    visibility,
+  );
+
   const save = async () => {
     setSaving(true);
     setError(null);
@@ -419,36 +481,7 @@ function PackDraftEditor({
         name,
         description,
         tags: tags.split(",").map((s) => s.trim()).filter(Boolean),
-        entries: {
-          skills: skills.map((e) => e.value),
-          mcpServers: mcpPicked.map((registryName) => {
-            const tools = mcpTools[registryName] ?? [];
-            const zhDesc = mcpDescriptions[registryName]?.trim();
-            const base = { registryName, ...(zhDesc ? { description: zhDesc } : {}) };
-            if (tools.length > 0) return { ...base, allowTools: tools };
-            if (registryName in fullSurfaceReasons) {
-              return { ...base, fullSurface: true as const, fullSurfaceReason: fullSurfaceReasons[registryName] ?? "" };
-            }
-            return base;
-          }),
-          agents: agents.map((e) => e.value),
-          // Guide rides the entries JSON. SAVE keeps steps as authored (even
-          // partial — authors lose nothing across sessions); PUBLISH lifts a
-          // guide only when all three steps are complete (see publish()).
-          ...((steps: { title: string; body: string }[]) =>
-            steps.some((st) => st.title || st.body)
-              ? { guide: { steps } as { steps: { title: string; body: string }[] } }
-              : {})(
-            guideSteps.map((st) => ({ title: st.title.trim(), body: st.body.trim() })),
-          ),
-          // The en block is assembled by ONE pure rule (不写翻译不产生空 i18n
-          // 键): managed keys from workbench state (all-or-nothing groups
-          // included), everything else passthrough. Absent overlay = absent
-          // key = byte-identical drafts. (overhaul-market-catalog-presentation 4.7)
-          ...buildEnBlock(),
-          ...(domainPicks.length > 0 ? { domain: domainPicks } : {}),
-          ...(audiencePicks.length > 0 ? { audience: audiencePicks } : {}),
-        },
+        entries: assembleEntries(),
       });
       Object.assign(draft, updated);
       return updated;
@@ -1467,6 +1500,10 @@ function PackDraftEditor({
                 value={entry.value}
                 ownSkillNames={skills.map((s) => s.value.name.trim()).filter(Boolean)}
                 ownMcpNames={mcpPicked}
+                packTools={mcpTools}
+                toolLists={Object.fromEntries(
+                  mcpPicked.map((n) => [n, referencableMcp.find((s) => s.name === n)?.toolList ?? []]),
+                )}
                 onChange={(resources) =>
                   setAgents(agents.map((x, j) => (j === i ? { ...x, value: { ...x.value, resources } } : x)))
                 }
@@ -1477,6 +1514,32 @@ function PackDraftEditor({
             </div>
           ))}
         </div>
+      </section>
+      {/* 三支柱声明（pillar-surfaces）：记忆四轴 + 岗位纪律 + 看板块。
+          与发布后市场详情页共用同一份派生（预览走服务端 preview-pillars）。 */}
+      <section>
+        <PackPillarsEditor
+          agents={agents.map((e) => ({ id: e.value.id, memory: e.value.memory }))}
+          onGuidance={(agentId, text) =>
+            setAgents(
+              agents.map((e) => {
+                if (e.value.id !== agentId) return e;
+                const memory = { ...(e.value.memory ?? {}) };
+                if (text.trim()) memory.guidance = text;
+                else delete memory.guidance;
+                return {
+                  ...e,
+                  value: { ...e.value, memory: Object.keys(memory).length > 0 ? memory : undefined },
+                };
+              }),
+            )
+          }
+          memory={pillarMemory}
+          onMemory={setPillarMemory}
+          consoleDecl={pillarConsole}
+          onConsole={setPillarConsole}
+          previewManifest={previewManifest}
+        />
       </section>
     </section>
   );
@@ -1552,12 +1615,18 @@ function AgentResourcesPicker({
   value,
   ownSkillNames,
   ownMcpNames,
+  packTools,
+  toolLists,
   onChange,
 }: {
   index: number;
   value: PackManifestAgent;
   ownSkillNames: string[];
   ownMcpNames: string[];
+  /** Pack-level allowlist per reference — the face a role inherits. */
+  packTools: Record<string, string[]>;
+  /** Catalog-served tool list per reference (may be absent). */
+  toolLists: Record<string, string[]>;
   onChange: (resources: PackManifestAgent["resources"]) => void;
 }) {
   const { t } = useTranslation();
@@ -1583,6 +1652,12 @@ function AgentResourcesPicker({
       [dim]: current.includes(name) ? current.filter((n) => n !== name) : [...current, name],
     });
   };
+
+  // Servers this role actually mounts: the selected subset when the dimension
+  // is on, the whole pack face when absent. Tool leaves only make sense there.
+  const roleServers = (mcpOn ? (resources?.mcpServers ?? []) : ownMcpNames).filter((n) =>
+    ownMcpNames.includes(n),
+  );
 
   const chips = (dim: "skills" | "mcpServers", names: string[]) =>
     names.length === 0 ? (
@@ -1646,6 +1721,83 @@ function AgentResourcesPicker({
           </label>
           {mcpOn && chips("mcpServers", ownMcpNames)}
         </div>
+        {/* Per-role tool leaves (pack-authoring): narrow one server's tool
+            face for this role only. Absent = inherit the pack-level face. */}
+        {roleServers.length > 0 && (
+          <div className="border-t border-border pt-2" data-testid={`pack-agent-tool-leaves-${index}`}>
+            <p className="text-xs font-medium">{t("packs.editor.roleTools")}</p>
+            <p className="text-xs text-muted-foreground mt-0.5 mb-2">{t("packs.editor.roleToolsHint")}</p>
+            <div className="space-y-1.5">
+              {roleServers.map((server) => {
+                const declared = resources?.mcpTools?.[server];
+                const fallback = packTools[server] ?? toolLists[server] ?? [];
+                return (
+                  <details
+                    key={server}
+                    className="rounded border border-border px-2 py-1"
+                    data-testid={`pack-agent-tool-leaves-${index}-${server}`}
+                  >
+                    <summary className="cursor-pointer text-xs text-muted-foreground select-none">
+                      <span className="font-mono">{server}</span>
+                      <span className="ml-2">
+                        {declared === undefined
+                          ? t("packs.editor.toolsAll")
+                          : t("packs.editor.toolsN", { n: declared.length })}
+                      </span>
+                    </summary>
+                    {fallback.length === 0 ? (
+                      <p className="mt-1 text-xs text-muted-foreground">{t("packs.editor.toolsNoSnapshot")}</p>
+                    ) : (
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        {fallback.map((tool) => {
+                          const on = (declared ?? []).includes(tool);
+                          return (
+                            <button
+                              key={tool}
+                              type="button"
+                              aria-pressed={on}
+                              onClick={() => onChange(toggleAgentTool(resources, server, tool, fallback))}
+                              className={`border rounded-full px-2 py-0.5 font-mono text-[11px] transition-colors ${
+                                on ? "border-primary text-primary bg-primary/10" : "border-border text-muted-foreground"
+                              }`}
+                              data-testid={`pack-agent-tool-leaf-${index}-${server}-${tool}`}
+                            >
+                              {tool}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <div className="mt-1 flex justify-end">
+                      {declared === undefined ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-6 px-2 text-xs"
+                          disabled={fallback.length === 0}
+                          onClick={() => onChange(setAgentToolLeaves(resources, server, fallback))}
+                          data-testid={`pack-agent-tool-narrow-${index}-${server}`}
+                        >
+                          {t("packs.editor.roleToolsNarrow")}
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-6 px-2 text-xs"
+                          onClick={() => onChange(setAgentToolLeaves(resources, server, undefined))}
+                          data-testid={`pack-agent-tool-inherit-${index}-${server}`}
+                        >
+                          {t("packs.editor.roleToolsInherit")}
+                        </Button>
+                      )}
+                    </div>
+                  </details>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     </details>
   );
