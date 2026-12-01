@@ -13,9 +13,9 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import JSZip from "jszip";
-
-const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
+import os from "node:os";
+import { openZip } from "../lib/zip-stream.js";
+import { pipeline } from "node:stream/promises";
 
 function ensureTables(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS custody_drills (
@@ -30,17 +30,36 @@ function ensureTables(db) {
   )`);
 }
 
-function writeFileIdempotent(root, rel, buf) {
+async function streamToBuffer(stream) {
+  const chunks = [];
+  for await (const c of stream) chunks.push(c);
+  return Buffer.concat(chunks);
+}
+
+async function streamHash(stream) {
+  const hash = crypto.createHash("sha256");
+  let bytes = 0;
+  for await (const c of stream) { hash.update(c); bytes += c.length; }
+  return { digest: hash.digest("hex"), bytes };
+}
+
+async function fileHash(filePath) {
+  const hash = crypto.createHash("sha256");
+  for await (const c of fs.createReadStream(filePath)) hash.update(c);
+  return hash.digest("hex");
+}
+
+/** Stream one entry into the target path: identical → skip, different → conflict copy. */
+async function writeStreamIdempotent(root, rel, stream, incomingDigest) {
   const target = path.join(root, rel);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   if (fs.existsSync(target)) {
-    const existing = fs.readFileSync(target);
-    if (sha256(existing) === sha256(buf)) return "skipped";
-    const conflict = `${target}.conflict-${sha256(buf).slice(0, 8)}`;
-    fs.writeFileSync(conflict, buf);
+    if ((await fileHash(target)) === incomingDigest) return "skipped";
+    const conflict = `${target}.conflict-${incomingDigest.slice(0, 8)}`;
+    await pipeline(stream, fs.createWriteStream(conflict));
     return "conflict";
   }
-  fs.writeFileSync(target, buf);
+  await pipeline(stream, fs.createWriteStream(target));
   return "written";
 }
 
@@ -54,57 +73,75 @@ function writeFileIdempotent(root, rel, buf) {
  * @returns {Promise<object>} counts, or throws BEFORE writing anything if the
  *          archive does not match its own manifest
  */
-export async function restoreArchive({ db, archiveBuf, dataDir }) {
-  const zip = await JSZip.loadAsync(archiveBuf);
-  const manifestFile = zip.file("manifest.json");
-  if (!manifestFile) throw new Error("archive has no manifest — refusing to restore");
-  const manifest = JSON.parse(await manifestFile.async("string"));
-  if (manifest.schema !== "customer-custody-archive/v1") throw new Error(`unknown archive schema "${manifest.schema}"`);
-
-  // verify first
-  const verified = [];
-  for (const entry of manifest.entries ?? []) {
-    const f = zip.file(entry.name);
-    if (!f) throw new Error(`archive is missing ${entry.name}`);
-    const buf = await f.async("nodebuffer");
-    if (sha256(buf) !== entry.sha256) throw new Error(`hash mismatch for ${entry.name} — refusing to restore`);
-    verified.push({ entry, buf });
+export async function restoreArchive({ db, archiveBuf = null, archivePath = null, dataDir }) {
+  let tmpPath = null;
+  if (!archivePath) {
+    tmpPath = path.join(os.tmpdir(), `custody-restore-${process.pid}-${Date.now()}.zip`);
+    fs.writeFileSync(tmpPath, archiveBuf);
+    archivePath = tmpPath;
   }
+  const zip = await openZip(archivePath);
+  try {
+    let manifest;
+    try {
+      manifest = JSON.parse((await streamToBuffer(zip.open("manifest.json"))).toString("utf8"));
+    } catch {
+      throw new Error("archive has no manifest — refusing to restore");
+    }
+    if (manifest.schema !== "customer-custody-archive/v1") throw new Error(`unknown archive schema "${manifest.schema}"`);
 
-  const counts = { sessionsAdded: 0, messagesAdded: 0, files: { written: 0, skipped: 0, conflict: 0 } };
-  for (const { entry, buf } of verified) {
-    if (entry.name === "manifest.json") continue;
-    if (entry.name === "chat/sessions.jsonl") {
-      const insert = db.prepare("INSERT OR IGNORE INTO chat_sessions (id, title, created_at, updated_at, workspace) VALUES (?,?,?,?,?)");
-      for (const line of buf.toString("utf8").split("\n")) {
-        if (!line.trim()) continue;
-        const s = JSON.parse(line);
-        counts.sessionsAdded += insert.run(s.id, s.title ?? null, s.created_at ?? null, s.updated_at ?? null, s.workspace ?? null).changes;
-      }
-      continue;
+    // Verify every entry BEFORE writing anything (streaming, so size does not matter).
+    const digests = new Map();
+    for (const entry of manifest.entries ?? []) {
+      if (entry.name === "manifest.json") continue;
+      const { digest } = await streamHash(zip.open(entry.name));
+      if (digest !== entry.sha256) throw new Error(`hash mismatch for ${entry.name} — refusing to restore`);
+      digests.set(entry.name, digest);
     }
-    if (entry.name === "chat/messages.jsonl") {
-      const exists = db.prepare("SELECT 1 FROM chat_messages WHERE session_id = ? AND seq = ? LIMIT 1");
-      const insert = db.prepare("INSERT INTO chat_messages (session_id, role, content, seq, created_at, blocks) VALUES (?,?,?,?,?,?)");
-      for (const line of buf.toString("utf8").split("\n")) {
-        if (!line.trim()) continue;
-        const m = JSON.parse(line);
-        if (exists.get(m.session_id, m.seq)) continue;
-        insert.run(m.session_id, m.role, m.content, m.seq, m.created_at, m.blocks ?? null);
-        counts.messagesAdded += 1;
+
+    const counts = { sessionsAdded: 0, messagesAdded: 0, files: { written: 0, skipped: 0, conflict: 0 } };
+    const readline = await import("node:readline");
+    const forEachLine = async (stream, fn) => {
+      const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+      for await (const line of rl) if (line.trim()) fn(line);
+    };
+
+    for (const entry of manifest.entries ?? []) {
+      if (entry.name === "manifest.json") continue;
+      if (entry.name === "chat/sessions.jsonl") {
+        const insert = db.prepare("INSERT OR IGNORE INTO chat_sessions (id, title, created_at, updated_at, workspace) VALUES (?,?,?,?,?)");
+        await forEachLine(zip.open(entry.name), (line) => {
+          const s = JSON.parse(line);
+          counts.sessionsAdded += insert.run(s.id, s.title ?? null, s.created_at ?? null, s.updated_at ?? null, s.workspace ?? null).changes;
+        });
+        continue;
       }
-      continue;
+      if (entry.name === "chat/messages.jsonl") {
+        const exists = db.prepare("SELECT 1 FROM chat_messages WHERE session_id = ? AND seq = ? LIMIT 1");
+        const insert = db.prepare("INSERT INTO chat_messages (session_id, role, content, seq, created_at, blocks) VALUES (?,?,?,?,?,?)");
+        await forEachLine(zip.open(entry.name), (line) => {
+          const m = JSON.parse(line);
+          if (exists.get(m.session_id, m.seq)) return;
+          insert.run(m.session_id, m.role, m.content, m.seq, m.created_at, m.blocks ?? null);
+          counts.messagesAdded += 1;
+        });
+        continue;
+      }
+      const isTranscript = entry.name.startsWith("transcripts/");
+      const isResource = entry.name.startsWith("resources/");
+      if (!isTranscript && !isResource) continue;
+      const root = isTranscript
+        ? path.join(dataDir, "dsh", "sessions")
+        : path.join(dataDir, "data", "resources-store");
+      const rel = entry.name.slice(entry.name.indexOf("/") + 1);
+      const verdict = await writeStreamIdempotent(root, rel, zip.open(entry.name), digests.get(entry.name));
+      counts.files[verdict] += 1;
     }
-    const isTranscript = entry.name.startsWith("transcripts/");
-    const isResource = entry.name.startsWith("resources/");
-    if (!isTranscript && !isResource) continue;
-    const root = isTranscript
-      ? path.join(dataDir, "dsh", "sessions")
-      : path.join(dataDir, "data", "resources-store");
-    const rel = entry.name.slice(entry.name.indexOf("/") + 1);
-    counts.files[writeFileIdempotent(root, rel, buf)] += 1;
+    return counts;
+  } finally {
+    zip.close();
+    if (tmpPath) { try { fs.rmSync(tmpPath, { force: true }); } catch { /* best effort */ } }
   }
-  return counts;
 }
 
 /**
