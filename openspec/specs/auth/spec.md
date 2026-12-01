@@ -140,6 +140,7 @@ The table, as implemented (`INTERNAL_BRIDGES` in `server/auth.js` — every matc
 | `chart-bridge@internal` | any verb on `/api/resources/bind-declared` | acts on the current turn's chart only |
 | `delegation@internal` | any verb on `/api/delegation/*` | task engine's manual path, cell-scoped |
 | `fleet-architect@internal` | any verb on `/api/fleet-architect/*` | acting owner resolved server-side from the cell context |
+| `steward@internal` | any verb on `/api/steward/*` | acting owner resolved server-side; business memory + market read only |
 | `builder-author@internal` | any verb on `/api/blueprint-author/*` and `/api/pack-author/*` | draft landing only — no approve/publish/mint verb |
 | `skill-evolution@internal` | `POST /api/skill-evolution/propose` | propose verb only — evaluate/promote/reject need a real user |
 | `persona-evolution@internal` | `POST /api/persona-evolution/propose` | propose verb only, same rule as the skill lane |
