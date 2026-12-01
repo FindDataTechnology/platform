@@ -16,12 +16,16 @@ import {
   linkKnowledgePages,
   renameKnowledgePage,
   getKnowledgeGraph,
+  listKnowledgeComputations,
+  getLatestAttestation,
+  runKnowledgeComputation,
   listKnowledgePages,
   listKnowledgeTypes,
   updateKnowledgePage,
   verifyKnowledgePage,
   type KnowledgeHealth,
   type KnowledgeGraph,
+  type ComputationSpec,
   type KnowledgePage,
 } from "@platform/core";
 import { Button } from "@/components/ui/button";
@@ -96,6 +100,11 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
   const [onlyReview, setOnlyReview] = useState(false);
   const [view, setView] = useState<"list" | "graph" | "map">("list");
   const [graph, setGraph] = useState<KnowledgeGraph | null>(null);
+  const [computationSpecs, setComputationSpecs] = useState<ComputationSpec[]>([]);
+  const [computeInputs, setComputeInputs] = useState<Record<string, unknown>>({});
+  const [computeResult, setComputeResult] = useState<Record<string, unknown> | null>(null);
+  const [computeLatest, setComputeLatest] = useState<Record<string, unknown> | null>(null);
+  const [computing, setComputing] = useState(false);
   const [creating, setCreating] = useState({ type: "Note", title: "", space: "notes" });
 
   const refresh = useCallback(async () => {
@@ -112,6 +121,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
 
   useEffect(() => {
     void listKnowledgeTypes().then(setTypes).catch(() => setTypes([]));
+    void listKnowledgeComputations().then(setComputationSpecs).catch(() => setComputationSpecs([]));
   }, []);
 
   const groups = useMemo(() => groupBySpace(onlyReview ? pages.filter((p) => p.trust !== "human-reviewed") : pages), [pages, onlyReview]);
@@ -122,6 +132,12 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
     try {
       const page = await getKnowledgePage(id);
       setSelected(page);
+      setComputeResult(null);
+      if (page.type === "Attested Computation") {
+        void getLatestAttestation(page.id).then(setComputeLatest).catch(() => setComputeLatest(null));
+      } else {
+        setComputeLatest(null);
+      }
       setDraft({
         title: page.title,
         description: page.description,
@@ -221,6 +237,23 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
       showToast({ title: "删除失败", description: (err as Error).message, severity: "error" });
     }
   }, [selected, refresh]);
+
+  const runComputation = useCallback(async () => {
+    if (!selected) return;
+    setComputing(true);
+    try {
+      const result = await runKnowledgeComputation(selected.id, computeInputs);
+      setComputeResult(result);
+      setComputeLatest((result as { receipt?: Record<string, unknown> }).receipt
+        ? { verdict: result.verdict, computedAt: (result as { receipt?: { computed_at?: string } }).receipt?.computed_at }
+        : { verdict: result.verdict, reason: result.reason });
+      await refresh();
+    } catch (err) {
+      showToast({ title: "运行失败", description: (err as Error).message, severity: "error" });
+    } finally {
+      setComputing(false);
+    }
+  }, [selected, computeInputs, refresh]);
 
   const rename = useCallback(async () => {
     if (!selected) return;
@@ -427,6 +460,62 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                   <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(true)} disabled={busy}>删除</Button>
                 </div>
               </div>
+
+              {selected.type === "Attested Computation" && (
+                <div className="space-y-2 rounded border border-border p-2 text-xs">
+                  <div className="font-medium">可复核计算</div>
+                  <div className="text-muted-foreground">
+                    runtime={String(selected.frontmatter?.runtime ?? "—")} · computation=
+                    {String(selected.frontmatter?.computation ?? "—")}
+                    {computeLatest?.verdict ? ` · 最近=${String(computeLatest.verdict)}` : ""}
+                    {computeLatest?.computedAt ? ` @ ${String(computeLatest.computedAt)}` : ""}
+                  </div>
+                  {(() => {
+                    const spec = computationSpecs.find((s) => s.id === selected.frontmatter?.computation);
+                    if (!spec) return <div className="text-destructive">计算 id 不在注册表中</div>;
+                    return (
+                      <div className="flex flex-wrap items-end gap-2">
+                        {Object.entries(spec.params).map(([name, def]) => (
+                          <label key={name} className="flex flex-col gap-1">
+                            <span className="text-[11px] text-muted-foreground">{name} ({def.type})</span>
+                            {def.type === "enum" ? (
+                              <select
+                                className="h-8 rounded border border-input bg-background px-2"
+                                value={String(computeInputs[name] ?? "")}
+                                onChange={(e) => setComputeInputs((v) => ({ ...v, [name]: e.target.value }))}
+                              >
+                                <option value="">选择…</option>
+                                {(def.values || []).map((v) => <option key={v} value={v}>{v}</option>)}
+                              </select>
+                            ) : (
+                              <Input
+                                className="h-8 w-40"
+                                type={def.type === "number" ? "number" : "text"}
+                                value={String(computeInputs[name] ?? "")}
+                                onChange={(e) => setComputeInputs((v) => ({
+                                  ...v,
+                                  [name]: def.type === "number" ? Number(e.target.value) : e.target.value,
+                                }))}
+                              />
+                            )}
+                          </label>
+                        ))}
+                        <Button size="sm" onClick={runComputation} disabled={computing}>运行并核验</Button>
+                      </div>
+                    );
+                  })()}
+                  {computeResult && (
+                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded bg-muted p-2">
+                      {JSON.stringify({
+                        verdict: computeResult.verdict,
+                        reason: computeResult.reason,
+                        result: (computeResult.receipt as { result?: unknown } | undefined)?.result,
+                        digest: (computeResult.receipt as { digest?: string } | undefined)?.digest,
+                      }, null, 2)}
+                    </pre>
+                  )}
+                </div>
+              )}
 
               <div className="grid gap-2 sm:grid-cols-2">
                 <div className="space-y-1">

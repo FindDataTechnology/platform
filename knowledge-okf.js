@@ -26,6 +26,7 @@ export const HOUSE_TYPES = new Set([
   "MOC",
   "Runbook",
   "Index",
+  "Attested Computation",
   "Source",
 ]);
 

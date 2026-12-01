@@ -148,6 +148,34 @@ export async function runKnowledgeDigest(): Promise<Record<string, unknown>> {
   return jsonOrThrow<Record<string, unknown>>(await http("/api/knowledge/digest/run", { method: "POST" }));
 }
 
+export interface ComputationSpec {
+  id: string;
+  runtime: string;
+  params: Record<string, { type: string; required?: boolean; values?: string[] }>;
+}
+
+export async function listKnowledgeComputations(): Promise<ComputationSpec[]> {
+  const j = await jsonOrThrow<{ computations: ComputationSpec[] }>(await http("/api/knowledge/computations"));
+  return j.computations ?? [];
+}
+
+export async function getLatestAttestation(id: string): Promise<Record<string, unknown> | null> {
+  const j = await jsonOrThrow<{ latest: Record<string, unknown> | null }>(
+    await http(`/api/knowledge/pages/${pagePath(id)}/compute`),
+  );
+  return j.latest;
+}
+
+export async function runKnowledgeComputation(id: string, inputs: Record<string, unknown>): Promise<Record<string, unknown>> {
+  return jsonOrThrow<Record<string, unknown>>(
+    await http(`/api/knowledge/pages/${pagePath(id)}/compute`, {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ inputs }),
+    }),
+  );
+}
+
 export async function getKnowledgeHealth(): Promise<KnowledgeHealth> {
   return jsonOrThrow<KnowledgeHealth>(await http("/api/knowledge/health"));
 }

@@ -8,6 +8,7 @@ import * as knowledge from "../../knowledge-store.js";
 import { lintBundle, formatReport } from "../../knowledge-lint.js";
 import { generateIndexMap } from "../../knowledge-map.js";
 import { runDigest, digestStatus } from "../../knowledge-digest.js";
+import { runAndRecord, latestAttestation, listComputations } from "../../knowledge-attest.js";
 import * as db from "../../db.js";
 import { HOUSE_TYPES } from "../../knowledge-okf.js";
 
@@ -34,6 +35,12 @@ export function registerKnowledgeRoutes(ctx) {
 
   app.get("/api/knowledge/pages", (_req, res) => {
     res.json({ pages: knowledge.listConcepts({ includeBody: false }) });
+  });
+
+  app.get("/api/knowledge/pages/:id(*)/compute", (req, res) => {
+    const page = knowledge.getConcept(req.params.id);
+    if (!page) return res.status(404).json({ error: "Not found" });
+    res.json({ latest: latestAttestation(page.id) });
   });
 
   app.get("/api/knowledge/pages/:id(*)", (req, res) => {
@@ -151,6 +158,21 @@ export function registerKnowledgeRoutes(ctx) {
       res.json({ ...result, report: formatReport(result) });
     } catch (err) {
       res.status(500).json({ error: err.message, degraded: true });
+    }
+  });
+
+  app.get("/api/knowledge/computations", (_req, res) => {
+    res.json({ computations: listComputations() });
+  });
+
+  app.post("/api/knowledge/pages/:id(*)/compute", (req, res) => {
+    try {
+      const page = knowledge.getConcept(req.params.id);
+      if (!page) return res.status(404).json({ error: "Not found" });
+      const result = runAndRecord(page, req.body?.inputs || {});
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err.message });
     }
   });
 

@@ -45,6 +45,7 @@ const TEMPLATES = {
   MOC: "- [ ] \n",
   Runbook: "## 适用场景\n\n## 步骤\n\n1. \n\n## 回滚\n",
   Index: "- [ ] \n",
+  "Attested Computation": "## Computation\n\n见上方的运行结果。\n",
   Source: "",
 };
 
@@ -335,7 +336,7 @@ function lexicalConceptHits(query, { limit = 10 } = {}) {
 function decorate(hit, { expansion = false } = {}) {
   const row = db.getKnowledgePageRow(hit.id);
   if (!row) return null;
-  return {
+  const base = {
     kind: "concept",
     id: row.id,
     title: row.title || row.id,
@@ -348,6 +349,12 @@ function decorate(hit, { expansion = false } = {}) {
     via: hit.via,
     expansion,
   };
+  if (row.type === "Attested Computation") {
+    const latest = db.latestKnowledgeAttestation(row.id);
+    base.attested = latest?.verdict || "unknown";
+    base.computedAt = latest?.computedAt || null;
+  }
+  return base;
 }
 
 // Rank: deprecated resolves to its replacement; stale and low trust sort down.

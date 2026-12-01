@@ -1841,6 +1841,24 @@ const MIGRATIONS = [
       `CREATE INDEX IF NOT EXISTS idx_knowledge_digests_ok ON knowledge_digests(ok, ran_at)`,
     ],
   },
+  {
+    version: 143,
+    // Attested computation audit (openspec: attested-knowledge). Additive:
+    // every run appends a verdict; the latest row drives the read model.
+    statements: [
+      `CREATE TABLE IF NOT EXISTS knowledge_attestations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        concept_id TEXT NOT NULL,
+        computation TEXT,
+        digest TEXT,
+        verdict TEXT NOT NULL,
+        reason TEXT,
+        computed_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_knowledge_attestations_concept
+        ON knowledge_attestations(concept_id, computed_at DESC)`,
+    ],
+  },
 
 ];
 
@@ -6076,6 +6094,55 @@ export function listKnowledgeDigests(limit = 10) {
     return db
       .prepare("SELECT ran_at AS ranAt, ok, delivered, summary_json AS summaryJson FROM knowledge_digests ORDER BY ran_at DESC LIMIT ?")
       .all(limit);
+  } catch {
+    return [];
+  }
+}
+
+// ── Attested computation audit (openspec: attested-knowledge) ───────────────
+
+export function recordKnowledgeAttestation({ conceptId, computation, digest, verdict, reason, computedAt } = {}) {
+  if (!dbReady || !conceptId) return null;
+  try {
+    const info = db
+      .prepare(
+        "INSERT INTO knowledge_attestations (concept_id, computation, digest, verdict, reason, computed_at) VALUES (?, ?, ?, ?, ?, ?)",
+      )
+      .run(
+        String(conceptId),
+        computation ? String(computation) : null,
+        digest ? String(digest) : null,
+        String(verdict || "unknown"),
+        reason ? String(reason) : null,
+        String(computedAt || new Date().toISOString()),
+      );
+    return info.lastInsertRowid;
+  } catch {
+    return null;
+  }
+}
+
+export function latestKnowledgeAttestation(conceptId) {
+  if (!dbReady || !conceptId) return null;
+  try {
+    return db
+      .prepare(
+        "SELECT concept_id AS conceptId, computation, digest, verdict, reason, computed_at AS computedAt FROM knowledge_attestations WHERE concept_id = ? ORDER BY computed_at DESC, id DESC LIMIT 1",
+      )
+      .get(String(conceptId)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function listKnowledgeAttestations(conceptId, limit = 20) {
+  if (!dbReady || !conceptId) return [];
+  try {
+    return db
+      .prepare(
+        "SELECT concept_id AS conceptId, computation, digest, verdict, reason, computed_at AS computedAt FROM knowledge_attestations WHERE concept_id = ? ORDER BY computed_at DESC, id DESC LIMIT ?",
+      )
+      .all(String(conceptId), limit);
   } catch {
     return [];
   }

@@ -6,6 +6,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { COMPUTATION_RUNTIMES, COMPUTATION_SPECS } from "./knowledge-computations.js";
 import {
   splitFrontmatter,
   conceptIdFromRel,
@@ -94,6 +95,16 @@ export function lintBundle(bundleDir, { now = Date.now(), reviewAgeDays = 0 } = 
       addInbound(r.id, c.id);
       if (!ids.has(r.id)) {
         diagnostics.push(diag("warning", "unresolved-link", c.rel, `link target does not exist: ${link.target}`));
+      }
+    }
+    if (c.frontmatter?.type === "Attested Computation") {
+      if (!c.frontmatter.runtime) {
+        diagnostics.push(diag("error", "attested-missing-runtime", c.rel, "Attested Computation requires `runtime`"));
+      } else if (!COMPUTATION_RUNTIMES.includes(c.frontmatter.runtime)) {
+        diagnostics.push(diag("warning", "attested-unknown-runtime", c.rel, `unknown runtime: ${c.frontmatter.runtime}`));
+      }
+      if (c.frontmatter.computation && !COMPUTATION_SPECS[c.frontmatter.computation]) {
+        diagnostics.push(diag("warning", "attested-unknown-computation", c.rel, `unknown computation: ${c.frontmatter.computation}`));
       }
     }
     if (statusOf(c.frontmatter) === "deprecated" && !supersededBy(c.frontmatter)) {
