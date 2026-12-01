@@ -19,6 +19,7 @@ export function DomainDetailView({ id }: { id: string }) {
   const [err, setErr] = useState(false);
   const [nonce, setNonce] = useState(0);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: nonce is the retry trigger; the effect reads the URL, not the counter.
   useEffect(() => {
     let alive = true;
     setErr(false);
