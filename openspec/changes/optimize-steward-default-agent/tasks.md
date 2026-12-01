@@ -31,8 +31,12 @@
 
 ## 5. 集成验证
 
-- [ ] 5.1 端到端真机验收：**一半已过（ego 真机）**——装包→「与谁对话」可见可选中已验；**剩一半待滚新 platform 镜像**：周扫（`server/team-steward-sweep.js`）、默认开关（`STEWARD_DEFAULT`）、`steward` MCP 面均在本轮代码里，当前线上镜像是旧版，未部署前不生效
-- [ ] 5.2 造/评分离与「提议≠生效」回归：代码层周扫只落 decision（pending）、无 apply 路径、单测覆盖；**运行时回归待新镜像部署后跑**（需真 cell 跑一周扫 + 人批）
+- [ ] 5.1 端到端真机验收：**装包→「与谁对话」已验（ego 真机）；镜像已上产（2026-12-01）**：含 `team-steward-sweep` + `STEWARD_DEFAULT` + steward MCP 面的镜像 `sha-8b66565`（base `dcb983699`）已滚到 cheap fd-prod platform pod（pod 内 `team-steward-sweep.js` 在位、`server.js` 两处 `attachStewardSweep`）。**剩**：真 cell 开 `STEWARD_DEFAULT` 跑一次周扫取证据——现 prod pod `printenv STEWARD_DEFAULT` 空（默认关），需按 cell 开开关后验。
+- [ ] 5.2 造/评分离与「提议≠生效」回归：**代码层已核（本轮）**——周扫源码无 apply/approve/.patch/.update/INSERT 路径（`scripts/test-team-steward-sweep.mjs` 新加 source-property 用例固定「提议≠生效」，12/12 绿）；**运行时回归待**：真 cell 开 `STEWARD_DEFAULT` 跑一周扫 + 人批，确认只落 pending decision、无自动生效。
+
+## 收口（供下一位）
+
+5.1/5.2 的「代码 + 镜像 + 单测」三半均已就绪并上产；只差「真 cell 开开关跑一次周扫」这一运行时取证。开关是 per-cell env `STEWARD_DEFAULT=1`（或 `STEWARD_DEFAULT_PRESET`），在 cell 启动 env 里加，无需改代码。取一次：cell 起来后等首启观察 + 周扫落一条 `steward` 提案到 decision 车道（pending），人批前不生效。
 
 ## 本地证据
 
