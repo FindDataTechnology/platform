@@ -73,3 +73,13 @@
 - 代码：`gateway/prewarm.js` 并发默认 4 -> 2，可用 `PREWARM_CONCURRENCY` 覆盖——滚动后所有 cell 同时被预热是最坏的冷缓存时刻。
 - 剩下的大头仍是 dsh 逐条 loader entry 的顺序握手（15–18s）与冷进程模块装载（`mcp-compose`/`mcp-write` 在 4 核、并发 3 个 cell 下仍有 5–9s）。
 - 未做（记录）：`llm-guard` 的 10s 网络探测仍串在 profile 之后；可前移为与 profile 写并行的 promise，约省 2–7s，改动在 `server.js` 的热启动路径，单独评估。
+
+## 最终一组（4 核 + prewarm 并发 2，`sha-12f4f23`）
+
+| cell | total | profile | spawn+handshake |
+|---|---|---|---|
+| 3fdc (42 servers) | **55.5s**（1 核时 141.2s / 原始 119.4s） | 42.2s | 20.2s |
+| 1da519 (15) | **49.5s**（1 核时 141.9s / 原始 128.4s） | 37.8s | 11.9s |
+| 2b043c (20) | **14.5s**（原始 45.0s） | 2.0s | 12.7s |
+
+剩余 profile 42s 的构成（3fdc）：`boot-workspace` 0.2s + `mcp-compose` 10.0s + `satellite-host` 0.3s + `mcp-write` 8.5s + `llm-guard` 4.4s + 其它（冷模块装载/DB）≈ 19s。`mcp-compose/mcp-write` 是同一份组合被算两次（dry 一次、正式写一次），仍是下一步可砍的 18s。
