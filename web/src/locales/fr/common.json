@@ -411,13 +411,19 @@
           "keepRunning": "Cela doit surveiller en continu",
           "keepRunningBody": "Alors une équipe qui tourne selon un rythme",
           "oneOff": "Une réponse ponctuelle",
-          "oneOffBody": "Alors un expert dans le chat"
+          "oneOffBody": "Alors un expert dans le chat",
+          "steward": "Confier à l'intendant",
+          "stewardBody": "Que l'intendant surveille et propose régulièrement"
         },
         "missing": "Ce déploiement n'a pas encore {{name}}.",
         "gotoMarket": "Installer depuis le Marché d'Agents",
         "prefill": {
           "team": "Aide-moi à monter une équipe qui s'occupe de ",
-          "expert": "Aide-moi à créer un expert qui s'occupe de "
+          "expert": "Aide-moi à créer un expert qui s'occupe de ",
+          "steward": "Aide-moi à faire évoluer mon équipe ; mon contexte métier :  "
+        },
+        "steward": {
+          "expertName": "Intendant d'Équipe"
         }
       }
     },

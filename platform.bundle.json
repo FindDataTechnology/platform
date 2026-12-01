@@ -39,6 +39,13 @@
       ],
       "_comment": "团队架构师工具面(agent-fleet-architect):读态/草稿/落地三段五工具,bundled 种子自激活,loopback 桥身份=cell owner"
     },
+    "steward": {
+      "command": "node",
+      "args": [
+        "server/steward-mcp.js"
+      ],
+      "_comment": "团队主理人工具面(optimize-steward-default-agent):业务记忆读/记 + 市场粗搜,loopback 桥身份=cell owner;只写用户自己的业务记忆,不写团队/不装市场"
+    },
     "zhiyu-manager": {
       "command": "node",
       "args": [

@@ -227,6 +227,14 @@ export const INTERNAL_BRIDGES = [
     note: "acting owner resolved server-side from the cell context",
   },
   {
+    // The steward MCP child (optimize-steward-default-agent) reads/merges the
+    // user's own business memory and coarse-searches the market shelf; routes
+    // resolve the acting owner from the cell context. No team/market write.
+    email: "steward@internal",
+    match: (req) => req.path.startsWith("/api/steward/"),
+    note: "acting owner resolved server-side; business memory + market read only",
+  },
+  {
     // The blueprint-author and pack-author MCP children
     // (add-builder-team-templates) land VALIDATION-GREEN drafts into the owner's
     // pools; neither carries an approve/publish/mint verb — the owner's gates in

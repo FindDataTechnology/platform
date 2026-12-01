@@ -54,6 +54,7 @@ import { registerWanxingFleetRoutes } from "./server/routes/wanxing-fleet.js";
 import { convergeLocalCluster, createLocalAgentFeed, LOCAL_FEED_BASE } from "./server/local-agent-feed.js";
 import { registerDelegationRoutes } from "./server/routes/delegation.js";
 import { registerFleetArchitectRoutes } from "./server/fleet-architect.js";
+import { registerStewardRoutes } from "./server/routes/steward.js";
 import { attachDelegationAggregator } from "./server/delegation-aggregator.js";
 import { attachWorkerPool } from "./server/worker-slots.js";
 import { createRunWorkbenchHost } from "./server/run-workbench-host.js";
@@ -112,7 +113,7 @@ import { registerNotifyBridgeRoutes } from "./server/routes/notify-bridge.js";
 import { createBroadcastPuller } from "./lib/broadcast-pull.js";
 import { cellSourceFor } from "./lib/turn-claim.js";
 import { sendMail, smtpConfigFromEnv } from "./lib/mailer.js";
-import { getFleetDatabase } from "./server/routes/fleets-db.js";
+import { getFleetDatabase, isPersonaBackedTargetKind } from "./server/routes/fleets-db.js";
 import { reconcileAllFleets, deriveMemberStatus } from "./server/fleet-reconcile.js";
 import { buildFleetContext } from "./server/fleet-context.js";
 import { derivedReportFromTask, fleetIdentityFor, fleetModelFor } from "./server/fleet-reports.js";
@@ -429,6 +430,10 @@ startDesiredMergeLoop({ env: ctx.env ?? process.env });
 registerDelegationRoutes(ctx);
 registerFleetArchitectRoutes(ctx);
 registerFleetArchitectRoutes(ctx, { mount: "/api/runner-fleet/architect", readOnly: true });
+// Steward loopback bridge (optimize-steward-default-agent 2.2/2.3): business
+// memory read/merge + coarse market search for the steward MCP child. Writes
+// only the user's own business-memory doc — never team structure or installs.
+registerStewardRoutes(ctx);
 // Team directory, cell side (add-agent-team-directory): the owner's publish /
 // patch / withdraw face plus `GET /api/teams/cards`, the payload the platform
 // gateway samples. Truth stays here in `team_cards`; the gateway holds no copy.
@@ -1084,7 +1089,19 @@ async function initDshAgent() {
     process.env.FAMILY_MANAGER_DEFAULT === "1" && managerPreset && knownPresetIds().has(managerPreset.id)
       ? managerPreset.id
       : null;
-  const persistedPreset = ctx.db.getPreference("agent.preset") || managerDefault || DEFAULT_AGENT_PRESET;
+  // Resident steward as the resolved default (optimize-steward-default-agent
+  // 4.1/4.2): deploy-side switch only. It never overrides an explicit user
+  // pick, and it falls back honestly when the steward preset is not composeable
+  // (absent from the roster) — the roster already marks a broken preset, so we
+  // simply do not select it.
+  const stewardId = String(process.env.STEWARD_DEFAULT_PRESET || "team-steward").trim();
+  const stewardDefault =
+    (process.env.STEWARD_DEFAULT === "1" || process.env.STEWARD_DEFAULT_PRESET) &&
+    knownPresetIds().has(stewardId)
+      ? stewardId
+      : null;
+  const explicitPreset = ctx.db.getPreference("agent.preset");
+  const persistedPreset = explicitPreset || stewardDefault || managerDefault || DEFAULT_AGENT_PRESET;
   const knownPresets = knownPresetIds();
   ctx.currentPreset = knownPresets.has(persistedPreset)
     ? persistedPreset
@@ -2911,6 +2928,61 @@ try {
   });
 } catch (e) {
   console.warn(`[fleet-cost-digest] attach failed (degrade open): ${e?.message || e}`);
+}
+// Team steward weekly sweep (optimize-steward-default-agent P1): per active
+// fleet per ISO week, turn run evidence + the owner's business profile into a
+// SMALL number of evidence-backed proposals (axis-1 evolve team, axis-2 pick a
+// market product) and land them in the existing decision lane. The human still
+// approves; nothing here writes structure or installs. Degrade open; off-switch
+// STEWARD_SWEEP=off (default on).
+try {
+  if (String(process.env.STEWARD_SWEEP || "").toLowerCase() !== "off") {
+    const { attachStewardSweep } = await import("./server/team-steward-sweep.js");
+    const { loadLocalMarketItems } = await import("./server/team-steward-market.js");
+    const { effectiveIntent } = await import("./server/onboarding.js");
+    const fleetsDb = getFleetDatabase();
+    attachStewardSweep({
+      fleetsDb,
+      readProfile: () => effectiveIntent({ db, email: ctx.cellUserEmail ?? null }),
+      listMarket: () => loadLocalMarketItems(),
+      chooseMember: (members) => {
+        const persona = members.find((m) => isPersonaBackedTargetKind(m.target_kind));
+        return (persona ?? members[0])?.id ?? null;
+      },
+      // Land a proposal as an owner-routed decision item. memberId is a REAL
+      // member (the lane UI joins it); provenance lives in detail.proposedBy.
+      propose: async ({ fleetId, memberId, proposal, weekKey }) => {
+        const now = Date.now();
+        fleetsDb.appendDecision({
+          id: `p_${now}_${Math.random().toString(36).slice(2, 8)}`,
+          fleetId,
+          memberId,
+          question: proposal.summary,
+          options: [
+            { value: "approve", label: "采纳" },
+            { value: "reject", label: "驳回" },
+          ],
+          severity: "normal",
+          itemType: "steward-proposal",
+          route: "owner",
+          category: "steward",
+          topicKey: proposal.topicKey,
+          detail: {
+            proposedBy: "platform:steward",
+            kind: proposal.kind,
+            week: weekKey,
+            evidence: proposal.evidence ?? null,
+            why: proposal.why ?? null,
+            coarse: proposal.coarse ?? false,
+            steward: true,
+          },
+          submittedAt: now,
+        });
+      },
+    });
+  }
+} catch (e) {
+  console.warn(`[steward-sweep] attach failed (degrade open): ${e?.message || e}`);
 }
 // Model-surface budget gate (add-model-surface-budget-gate 4.1)：引擎挂 ctx
 // （walk 注记 probe + 结算缝消费都读它），reset 定时器管 UTC 日/月界翻页与

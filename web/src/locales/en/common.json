@@ -411,13 +411,19 @@
           "keepRunning": "It keeps watching",
           "keepRunningBody": "Then use a team that runs on a cadence",
           "oneOff": "A one-off answer",
-          "oneOffBody": "Then use an expert inside the chat"
+          "oneOffBody": "Then use an expert inside the chat",
+          "steward": "Hand it to the steward",
+          "stewardBody": "Let the steward watch and propose on a cadence"
         },
         "missing": "{{name}} is not installed on this deployment yet.",
         "gotoMarket": "Install from the Agent Market",
         "prefill": {
           "team": "Help me build a team that handles ",
-          "expert": "Help me build an expert that handles "
+          "expert": "Help me build an expert that handles ",
+          "steward": "Help me improve my team — my business context:  "
+        },
+        "steward": {
+          "expertName": "Team Steward"
         }
       }
     },

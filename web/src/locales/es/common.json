@@ -411,13 +411,19 @@
           "keepRunning": "Debe vigilar continuamente",
           "keepRunningBody": "Entonces usa un equipo con cadencia",
           "oneOff": "Una respuesta puntual",
-          "oneOffBody": "Entonces usa un experto en el chat"
+          "oneOffBody": "Entonces usa un experto en el chat",
+          "steward": "Déjalo al mayordomo",
+          "stewardBody": "Que el mayordomo vigile y proponga con cadencia"
         },
         "missing": "Este despliegue aún no tiene {{name}}.",
         "gotoMarket": "Instalar desde el Mercado de Agentes",
         "prefill": {
           "team": "Ayúdame a montar un equipo que se encargue de ",
-          "expert": "Ayúdame a crear un experto que se encargue de "
+          "expert": "Ayúdame a crear un experto que se encargue de ",
+          "steward": "Ayúdame a mejorar mi equipo; mi contexto de negocio:  "
+        },
+        "steward": {
+          "expertName": "Mayordomo de Equipos"
         }
       }
     },

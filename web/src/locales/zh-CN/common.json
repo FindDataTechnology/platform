@@ -411,13 +411,19 @@
           "keepRunning": "要一直盯着",
           "keepRunningBody": "那就用一支按节奏跑的团队",
           "oneOff": "一次性给我答案",
-          "oneOffBody": "那就用一个会话里的专家"
+          "oneOffBody": "那就用一个会话里的专家",
+          "steward": "交给主理人",
+          "stewardBody": "让主理人盯着，按节奏给你出提案"
         },
         "missing": "本部署还没装{{name}}。",
         "gotoMarket": "去智能体市场安装",
         "prefill": {
           "team": "帮我搭一支团队，负责",
-          "expert": "帮我做一个专家，专门处理"
+          "expert": "帮我做一个专家，专门处理",
+          "steward": "帮我看看我的团队该怎么进化，我的业务情况是："
+        },
+        "steward": {
+          "expertName": "团队主理人"
         }
       }
     },
