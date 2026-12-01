@@ -151,7 +151,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
     try {
       const report = await importKnowledgeBundle(file);
       if (report.ok) {
-        showToast({ title: "导入完成", description: `新增 ${report.imported?.length ?? 0} · 跳过 ${report.skipped?.length ?? 0}` });
+        showToast({ title: "导入完成", description: `新增 ${report.imported?.length ?? 0} · 跳过 ${report.skipped?.length ?? 0}`, severity: "success" });
         await refresh();
       } else {
         showToast({ title: "导入被拒绝", description: report.reason || "conflict", severity: "error" });

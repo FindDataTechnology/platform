@@ -302,7 +302,7 @@
     "tiny-control": 7
   },
   "web/src/pages/MemoryPage.tsx": {
-    "tiny-control": 9
+    "tiny-control": 11
   },
   "web/src/pages/ResourcesPage.tsx": {
     "tiny-control": 4
