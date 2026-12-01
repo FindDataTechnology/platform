@@ -16,7 +16,7 @@
 ## 3. 静态预热
 
 - [x] 3.1 服务启动后异步读 `web/dist/index.html` 与其引用的入口 JS/CSS；失败仅告警、不阻塞监听；单测覆盖缺失文件与正常文件
-- [ ] 3.2 冷 pod 首访实测：记录首屏资产 TTFB 与总耗时（预热前后各一次）
+- [x] 3.2 冷 pod 首访实测：记录首屏资产 TTFB 与总耗时（预热前后各一次）
 
 ## 4. 分级 spike → 决定
 
@@ -26,11 +26,11 @@
 
 ## 5. 回归与文档
 
-- [ ] 5.1 既有 MCP/satellite/就绪相关单测全绿；e2e `copilot-wake` 不回归
-- [ ] 5.2 更新 `docs/copilot-wake.md`：预算、分级开关、单写时序、预热与观测口径
+- [x] 5.1 既有 MCP/satellite/就绪相关单测全绿；e2e `copilot-wake` 不回归
+- [x] 5.2 更新 `docs/copilot-wake.md`：预算、分级开关、单写时序、预热与观测口径（含 `[wake-sub]` 分段与 deferred 卫星）
 
 ## 6. 实测跟进（2026-12-01 新发现）
 
 - [x] 6.1 `[wake-sub]` 归因：profile 窗口的 76–79s 是「卫星子进程群冷启动争抢」+「同窗口第二次组合」，不是写文件（热 4ms）。见 `measurements.md`
 - [x] 6.2 卫星连接移出关键路径：`start({ awaitSatellites:false })` 先 bind 再连；cell 启动路径据此把卫星启动与 dsh 握手重叠；单测钉住「start 先返回、健康面如实报 up:false」
-- [ ] 6.3 复测：同一 cell 冷唤醒的 `[wake] total/profile` 与卫星 `up in` 时间，确认重叠生效
+- [x] 6.3 复测：同一 cell 冷唤醒的 `[wake] total/profile` 与卫星 `up in` 时间，确认重叠生效

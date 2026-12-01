@@ -42,3 +42,19 @@
 
 - 手写 `dsh-mcp-client` 的每条 loader entry 由 cordis 顺序 apply，41 条 = 44–68s 握手；`startupTimeoutMs` 只能砍掉「坏 server」，砍不掉「41 个都健康」的线性成本。dsh 0.2.2 已带 `@deepseek-ai/dsh-mcp-manager`（每个 server 一个实例、可运行时增删、自带 `startupTimeoutMs`），把 MCP 面切到 manager 行是让握手不随 server 数增长的正路；需要先在 dsh-matrix 里验证 manager 行的 compose 与工具命名不变。
 - 卫星群本身仍是「每 cell 41 个子进程」；若启动后健康面长期显示部分 up:false，再考虑按需连接（host 代理 tools/list 时懒连），而不是启动即全连。
+
+## 叠加后复测（2026-12-01 13:2x，prod 换 pod 后，`[wake-sub]`）
+
+同两个 cell 在 shakeout pod（含 deferred satellite）上的第一轮唤醒：
+
+| 阶段 | 2b043c (20) 前 → 后 | 1da519 (15) 前 → 后 | 3fdc7b (41) 前 → 后 |
+|---|---|---|---|
+| satellite-host | 7.1s → **0.37s** | 8.3s → **0.17s** | 26.7s → **0.70s** |
+| profile | 7.9s → **3.7s** | 75.9s → 29.8s | 78.8s → 43.4s |
+| spawn+handshake | 39.0s → 16.1s | 68.4s → 16.4s | 44.4s → 31.7s |
+| total | 45.0s → **19.3s** | 128.4s → **46.0s** | 119.4s → **70.2s** |
+
+- 卫星「up in」时间没变（同一 cell 内仍然一起收敛在 4–12s），但它们**落在 dsh 握手窗口内**：1da519 的 4 个卫星 12.5s 全上，握手 16.4s 才结束——原来这两段是相加的。
+- profile 剩下的 30–43s 主要是冷进程模块装载与 `mcp-compose`/`mcp-write` 的第二次组合（3fdc：boot-workspace 5.6s + compose 9.0s + write 13.9s + 其它 ≈ 14s），不再是卫星。
+- 真机（ego，platform-test = 3fdc）：发送即出用户气泡「工作区准备中，就绪后自动发送」+ 唤醒倒计时（19s 起跳），87s 时倒计时结束、prompt 自动发出，随后「思考中…」→ 1 秒后回答「收到」。全过程无「未送达」。
+- 观察到一次客户端闪现 `Cannot read properties of null (reading 'sessionManager')`（配置切换瞬间，随后自愈；字符串不在本仓源码里，来自 dsh 子进程错误事件），记为独立待查项。
