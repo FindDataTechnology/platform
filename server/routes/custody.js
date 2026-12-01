@@ -13,6 +13,7 @@ import crypto from "node:crypto";
 import { PLATFORM_DATA_DIR } from "../../paths.js";
 import { buildCustodyArchive } from "../custody-export.js";
 import { KINDS, readPolicy, writePolicy, planPrune, applyPrune, readAudit } from "../custody-retention.js";
+import { runBackup, listBackups, readBackupSettings, writeBackupSettings, backupConfigured, backupTarget } from "../custody-backup.js";
 
 const LINK_TTL_MS = 60 * 60 * 1000;
 
@@ -139,6 +140,37 @@ export function registerCustodyRoutes(ctx) {
       }
     }
     res.json({ ok: true, sessions: result.sessions, transcriptsRemoved: removedTranscripts, planned: plan.sessions.length });
+  });
+
+  // ── RustFS backup (P3) ───────────────────────────────────────────────────
+  app.get("/api/custody/backups", (req, res) => {
+    if (!ctx.requireAdmin(req, res)) return;
+    const db = ctx.db?.getDb?.() ?? ctx.db;
+    const target = backupTarget();
+    res.json({
+      configured: backupConfigured(target),
+      target: { endpoint: target.endpoint || null, bucket: target.bucket || null },
+      settings: readBackupSettings(db),
+      backups: listBackups(db).map((b) => ({
+        ...b,
+        startedAt: new Date(b.started_at).toISOString(),
+        finishedAt: b.finished_at ? new Date(b.finished_at).toISOString() : null,
+      })),
+    });
+  });
+
+  app.put("/api/custody/backup/settings", (req, res) => {
+    if (!ctx.requireAdmin(req, res)) return;
+    if (typeof req.body?.enabled !== "boolean") return res.status(400).json({ error: "enabled must be boolean" });
+    writeBackupSettings({ enabled: req.body.enabled }, ctx.db?.getDb?.() ?? ctx.db);
+    res.json({ ok: true, ...readBackupSettings(ctx.db?.getDb?.() ?? ctx.db) });
+  });
+
+  app.post("/api/custody/backup", async (req, res) => {
+    if (!ctx.requireAdmin(req, res)) return;
+    if (!backupConfigured()) return res.status(409).json({ error: "backup target not configured (RustFS)" });
+    const result = await runBackup({ db: ctx.db?.getDb?.() ?? ctx.db, cellId: cellId(), dataDir: cellRoot() });
+    res.status(result.status === "ready" ? 200 : 502).json(result);
   });
 
   app.get("/api/custody/exports", (req, res) => {

@@ -18,6 +18,7 @@ import * as trace from "./server/trace.js";
 import { resolvePersistedEffort } from "./server/effort-gate.js";
 import { startUsagePruneTimer } from "./server/usage-telemetry.js";
 import { startChatRetentionTimer } from "./server/chat-retention.js";
+import { startCustodyBackupTimer } from "./server/custody-backup.js";
 import { matchPackListing } from "./server/pack-manifest-source.js";
 import * as bots from "./server/bots.js";
 import { attachCronRunner } from "./server/cron-runner.js";
@@ -34,7 +35,7 @@ import { resolveSessionSecret } from "./server/session.js";
 import { createMpAuth } from "./gateway/mp-auth.js";
 import { createAppAuth } from "./gateway/app-auth.js";
 import { createMpBindings } from "./gateway/mp-bindings.js";
-import { storeDir } from "./paths.js";
+import { PLATFORM_DATA_DIR, storeDir } from "./paths.js";
 import { cellMemoryConfig, memberTokenFor } from "@finddatatechnology/yongyi-client";
 import { registerDocumentRoutes } from "./server/routes/documents.js";
 import { registerKnowledgeRoutes } from "./server/routes/knowledge.js";
@@ -1747,6 +1748,13 @@ startUsagePruneTimer();
 // retain-chat-history 3.6: the session index is the one table that used to grow
 // without bound; its sweep runs on the same daily rhythm as usage telemetry.
 startChatRetentionTimer();
+// Custody backup: daily, only after the customer enables it. dataDir is the cell
+// root (PLATFORM_DATA_DIR is <root>/data).
+startCustodyBackupTimer({
+  db: ctx.db?.getDb?.() ?? ctx.db,
+  cellId: process.env.CELL_ID || "local",
+  dataDir: PLATFORM_DATA_DIR ? path.dirname(PLATFORM_DATA_DIR) : process.cwd(),
+});
 
 // Agent is live: flip readiness and sync any client that connected mid-boot.
 // Only flipped when initDshAgent resolved — a degraded agent stays 503 and
