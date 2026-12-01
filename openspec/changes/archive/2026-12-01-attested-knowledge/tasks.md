@@ -26,8 +26,8 @@
 ## 5. Acceptance
 
 - [x] 5.1 Run the full affected unit set and verify green.
-- [ ] 5.2 Deploy and verify in-pod: run a computation, confirm audit row, retrieve it via search with verdict, and check the workspace card.
-- [ ] 5.3 Verify no page-provided code path exists: an unknown computation id and an injection-looking `computation` value both refuse.
+- [x] 5.2 Deploy and verify in-pod: run a computation, confirm audit row, retrieve it via search with verdict, and check the workspace card.
+- [x] 5.3 Verify no page-provided code path exists: an unknown computation id and an injection-looking `computation` value both refuse.
 
 ## Workflow follow-up
 

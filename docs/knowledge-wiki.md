@@ -99,3 +99,21 @@ curl -X POST .../api/knowledge/digest/run
 - 周报：`KNOWLEDGE_DIGEST_CRON`（默认 `0 9 * * 1`）、`KNOWLEDGE_DIGEST_TZ`、`KNOWLEDGE_REVIEW_AGE_DAYS`（默认 14）、`KNOWLEDGE_DIGEST_WEBHOOK_URL`（Mattermost 兼容）；缺 webhook 只记 degraded，不算 delivered。
 - 运行台账在 `knowledge_digests`（ok/delivered/summary），基线取最后一次 `ok=1`。
 - 改名会重写全 bundle 指向旧 id 的 Markdown 链接（保留锚点与外链）。
+
+## 可复核计算（Attested Computation）
+
+```yaml
+---
+type: Attested Computation
+title: 知识库概念总数
+runtime: bundle-stats
+computation: bundle.concept-count
+generated: { by: "human:alice", at: "2026-12-01T00:00:00Z" }
+---
+值见下方运行结果。
+```
+
+- 页面只能引用服务端 registry 里的计算 id；不能提供 SQL/shell/URL/JS。
+- `runtime: daas` 是预留 seam，未配置连接器时返回 `runtime_unavailable`，不会把正文当值。
+- 运行会写 `knowledge_attestations` 审计；确定性 attester 重算并比对 digest，`attested` 才代表通过。
+- 检索命中会带 `attested` / `computedAt`。内置 runtime：`bundle.concept-count`、`bundle.type-count`、`bundle.trust-count`、`bundle.link-count`。
