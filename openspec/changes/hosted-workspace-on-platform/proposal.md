@@ -11,17 +11,14 @@
 - **认领协议复用**：`claim` / `renew` / `release` / 到期夺取的语义与 `fd-workspace-mcp` 逐条一致（同一 unit 同时只有一个持有者；持有者崩溃后租约过期可夺）。
 - 身份与计量复用：认领者身份走 `agent-principal-plane`，用量走萬星既有计量口径（调用者 token + CPU 秒），不新造第二套账。
 
-## 明确的外部依赖
+## 产品决定（2026-12-01 已定，非阻塞）
 
-本 change 的执行依赖一个尚未落地的产品决定：**托管 workspace 对谁开放** —— 「自助注册」还是「只读演示 workspace」。两条路的分歧点只在准入闸与写入权限，认领协议、托管卷、计量三段相同。
+**决定：自助注册。** 托管 workspace 对自助注册用户开放，准入走**租户级权限**（owner=自己的 tenant，租户隔离）。理由：本部署是测试环境、无真实用户包袱；自助注册是「只读演示」的超集（用户各自建 workspace、互不可见），且 2.4 准入中间件最简（不需要演示账号白名单分支）。原「只读演示 / 自助注册」二选一已收敛为前者。
 
-- 决定为「自助注册」：本 change 按现状执行，准入走租户级权限。
-- 决定为「只读演示」：认领仍实现，但写入路径只对演示账号开放，其余账号只读。
-
-在决定落地前，本 change 只完成设计与被 `openspec validate` 认可的契约，不动生产代码。
+（原两条供留档：「只读演示」=写入只对演示账号开、其余只读；已否决。）
 
 ## Impact
 
-- Code: 新增 `app/routes/hosted-workspace.js`（卷创建 + 认领转发）、复用 `fd-workspace-mcp` 的租约实现作为服务端库；不新增第二个认领协议。
+- Code: 新增 `server/routes/hosted-workspace.js`（卷创建 + 认领转发），与既有 `POST /api/projects` 同处 `server/routes/`（后者在 `misc.js`）；**不**在 `app/`（那是移动端 Expo 工程，无 server 路由）。租约实现复用 `fd-workspace-mcp`（独立 PyPI 仓 `FindDataTechnology/fd-workspace-mcp`，跨仓依赖）的语义；不新增第二个认领协议。
 - Specs: `project-workspace` 增加托管卷与认领两条 requirement。
 - Depends: `collab-dev-workspace`（工作区根 change，已交付）；`agent-principal-plane`（身份）；萬星计量。
