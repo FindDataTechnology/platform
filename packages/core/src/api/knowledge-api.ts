@@ -120,6 +120,34 @@ export async function linkKnowledgePages(from: string, to: string, remove = fals
   return j.page;
 }
 
+export interface KnowledgeGraph {
+  nodes: { id: string; title: string; type?: string; trust?: string; status?: string }[];
+  edges: { from: string; to: string }[];
+}
+
+export async function getKnowledgeGraph(): Promise<KnowledgeGraph> {
+  return jsonOrThrow<KnowledgeGraph>(await http("/api/knowledge/graph"));
+}
+
+export async function renameKnowledgePage(id: string, to: string, keepStub = false): Promise<KnowledgePage> {
+  const j = await jsonOrThrow<{ page: KnowledgePage }>(
+    await http(`/api/knowledge/pages/${pagePath(id)}/rename`, {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ to, keepStub }),
+    }),
+  );
+  return j.page;
+}
+
+export async function getKnowledgeDigest(): Promise<{ status: Record<string, unknown>; recent: unknown[] }> {
+  return jsonOrThrow(await http("/api/knowledge/digest"));
+}
+
+export async function runKnowledgeDigest(): Promise<Record<string, unknown>> {
+  return jsonOrThrow<Record<string, unknown>>(await http("/api/knowledge/digest/run", { method: "POST" }));
+}
+
 export async function getKnowledgeHealth(): Promise<KnowledgeHealth> {
   return jsonOrThrow<KnowledgeHealth>(await http("/api/knowledge/health"));
 }

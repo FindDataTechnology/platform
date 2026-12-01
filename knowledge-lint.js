@@ -14,10 +14,10 @@ import {
   extractLinks,
   resolveLink,
   trustTier,
+  generatedAt,
   statusOf,
   isStale,
   supersededBy,
-  actorKind,
 } from "./knowledge-okf.js";
 
 function walk(dir, base = dir, out = []) {
@@ -71,7 +71,7 @@ export function lintConcept({ rel, frontmatter = {}, parseError = false }) {
   return out;
 }
 
-export function lintBundle(bundleDir) {
+export function lintBundle(bundleDir, { now = Date.now(), reviewAgeDays = 0 } = {}) {
   const { concepts, indexLinks } = readBundle(bundleDir);
   const ids = new Set(concepts.map((c) => c.id));
   const inbound = new Map();
@@ -103,8 +103,19 @@ export function lintBundle(bundleDir) {
       diagnostics.push(diag("warning", "stale", c.rel, "concept is past `stale_after`"));
     }
     const genBy = c.frontmatter?.generated?.by;
-    if (genBy && actorKind(genBy) !== "human" && trustTier(c.frontmatter) !== "human-reviewed") {
+    // "Agent-generated" means a producer actor; team:/process: are not agents.
+    const isAgentActor = typeof genBy === "string" && !/^(human|team|process):/.test(genBy);
+    if (isAgentActor && trustTier(c.frontmatter) !== "human-reviewed") {
       diagnostics.push(diag("warning", "unreviewed-agent-page", c.rel, "agent-generated content has no current human verification"));
+      const at = generatedAt(c.frontmatter);
+      if (reviewAgeDays > 0 && at != null) {
+        const ageDays = (now - at) / 86_400_000;
+        if (ageDays > reviewAgeDays) {
+          diagnostics.push(
+            diag("warning", "review-age", c.rel, `awaiting human review for ${Math.floor(ageDays)} day(s)`),
+          );
+        }
+      }
     }
   }
 
@@ -115,8 +126,12 @@ export function lintBundle(bundleDir) {
   }
 
   diagnostics.sort((a, b) => a.rel.localeCompare(b.rel) || a.ruleId.localeCompare(b.ruleId));
+  const reviewDebt = diagnostics
+    .filter((d) => d.ruleId === "review-age")
+    .map((d) => ({ rel: d.rel, message: d.message }));
   return {
     diagnostics,
+    reviewDebt,
     errorCount: diagnostics.filter((d) => d.severity === "error").length,
     warningCount: diagnostics.filter((d) => d.severity === "warning").length,
     conceptCount: concepts.length,

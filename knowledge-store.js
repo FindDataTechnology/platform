@@ -43,6 +43,8 @@ const TEMPLATES = {
   Explanation: "## 背景\n\n## 为什么这样设计\n",
   Note: "",
   MOC: "- [ ] \n",
+  Runbook: "## 适用场景\n\n## 步骤\n\n1. \n\n## 回滚\n",
+  Index: "- [ ] \n",
   Source: "",
 };
 
@@ -237,6 +239,59 @@ export function addLink(fromId, toId, { remove = false } = {}) {
   if (concept.body.includes(marker)) return concept;
   const body = `${concept.body.trimEnd()}\n\n${marker}\n`;
   return writeConcept({ id: fromId, frontmatter: concept.frontmatter, body });
+}
+
+// ── Rename with full link rewrite ───────────────────────────────────────────
+//
+// A concept id is its path, so renaming is a move plus a rewrite of every
+// Markdown link that resolved to the old id. All writes happen synchronously
+// against one bundle, then the index is rebuilt once; readers never see a
+// half-renamed state between calls.
+
+function rewriteLinkTargets(body, fromRel, oldId, newRel) {
+  return String(body).replace(/\[([^\]]*)\]\(\s*([^)\s]+)([^)]*)\)/g, (whole, text, target) => {
+    const resolved = resolveLink(fromRel, target);
+    if (resolved.kind !== "concept" || resolved.id !== oldId) return whole;
+    const anchor = target.includes("#") ? `#${target.split("#").slice(1).join("#")}` : "";
+    return `[${text}](/${newRel}${anchor})`;
+  });
+}
+
+export function renameConcept(oldId, newId, { keepStub = false, by = "process:rename" } = {}) {
+  const oldRel = relFromConceptId(oldId);
+  const newRel = relFromConceptId(newId);
+  const oldAbs = path.join(ensureDir(), oldRel);
+  const newAbs = path.join(knowledgeDir(), newRel);
+  if (!fs.existsSync(oldAbs)) throw new Error("concept does not exist");
+  if (fs.existsSync(newAbs)) throw new Error("rename target already exists");
+  const moved = getConcept(oldId);
+  if (!moved) throw new Error("concept is not a valid concept");
+
+  const rewritten = [];
+  for (const rel of walkMarkdown(knowledgeDir())) {
+    if (rel === oldRel) continue;
+    const page = readRel(rel);
+    const body = rewriteLinkTargets(page.body, rel, oldId, newRel);
+    if (body !== page.body) rewritten.push({ rel, frontmatter: page.frontmatter, body });
+  }
+  const movedBody = rewriteLinkTargets(moved.body, oldRel, oldId, newRel);
+  for (const item of rewritten) {
+    atomicWrite(path.join(knowledgeDir(), item.rel), dumpPage({ frontmatter: item.frontmatter, body: item.body }));
+  }
+  atomicWrite(newAbs, dumpPage({ frontmatter: moved.frontmatter, body: movedBody }));
+  fs.rmSync(oldAbs);
+  if (keepStub) {
+    const stub = {
+      type: moved.type || "Note",
+      title: moved.title,
+      status: "deprecated",
+      superseded_by: `/${newRel}`,
+      generated: { by, at: new Date().toISOString() },
+    };
+    atomicWrite(oldAbs, dumpPage({ frontmatter: stub, body: `Moved to [${moved.title}](/${newRel}).\n` }));
+  }
+  rebuildIndex();
+  return getConcept(conceptIdFromRel(newRel));
 }
 
 // ── Search (structure-aware) ────────────────────────────────────────────────

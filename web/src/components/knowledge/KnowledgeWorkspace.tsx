@@ -5,7 +5,7 @@
 // controls, and the health report. Document upload/list/collections stay in
 // DocumentsPage below this panel.
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
@@ -14,11 +14,14 @@ import {
   getKnowledgeHealth,
   getKnowledgePage,
   linkKnowledgePages,
+  renameKnowledgePage,
+  getKnowledgeGraph,
   listKnowledgePages,
   listKnowledgeTypes,
   updateKnowledgePage,
   verifyKnowledgePage,
   type KnowledgeHealth,
+  type KnowledgeGraph,
   type KnowledgePage,
 } from "@platform/core";
 import { Button } from "@/components/ui/button";
@@ -29,6 +32,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { showToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+
+const KnowledgeGraphView = lazy(() => import("./KnowledgeGraphView"));
 
 const TRUST_LABEL: Record<string, string> = {
   "human-reviewed": "人审",
@@ -58,6 +63,16 @@ type KnowledgeDraft = {
   superseded_by?: string;
 };
 
+function groupByType(pages: KnowledgePage[]) {
+  const groups = new Map<string, KnowledgePage[]>();
+  for (const p of pages) {
+    const type = p.type || "Unknown";
+    if (!groups.has(type)) groups.set(type, []);
+    groups.get(type)!.push(p);
+  }
+  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
+}
+
 function groupBySpace(pages: KnowledgePage[]) {
   const groups = new Map<string, KnowledgePage[]>();
   for (const p of pages) {
@@ -79,6 +94,8 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [linkTarget, setLinkTarget] = useState("");
   const [onlyReview, setOnlyReview] = useState(false);
+  const [view, setView] = useState<"list" | "graph" | "map">("list");
+  const [graph, setGraph] = useState<KnowledgeGraph | null>(null);
   const [creating, setCreating] = useState({ type: "Note", title: "", space: "notes" });
 
   const refresh = useCallback(async () => {
@@ -205,6 +222,35 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
     }
   }, [selected, refresh]);
 
+  const rename = useCallback(async () => {
+    if (!selected) return;
+    const to = window.prompt("新的 concept id（不含 .md）", selected.id);
+    if (!to || to === selected.id) return;
+    const keepStub = window.confirm("在旧 id 保留 deprecated 跳转页？确定=保留，取消=不保留。");
+    try {
+      const renamed = await renameKnowledgePage(selected.id, to, keepStub);
+      setSelected(renamed);
+      await refresh();
+      await open(renamed.id);
+    } catch (err) {
+      showToast({ title: "改名失败", description: (err as Error).message, severity: "error" });
+    }
+  }, [selected, refresh, open]);
+
+  const toggleGraph = useCallback(async () => {
+    if (view === "graph") {
+      setView("list");
+      return;
+    }
+    try {
+      setGraph(await getKnowledgeGraph());
+      setView("graph");
+    } catch (err) {
+      showToast({ title: "图谱不可用，回到列表", description: (err as Error).message, severity: "error" });
+      setView("list");
+    }
+  }, [view]);
+
   return (
     <Card className="p-4 space-y-4">
       <div className="flex items-center justify-between">
@@ -214,9 +260,17 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
             Markdown 是真源；信任档由生成/审核事件现算，agent 改写会让人审失效。
           </p>
         </div>
-        <Button size="sm" variant="outline" onClick={refresh} disabled={busy}>
-          刷新
-        </Button>
+        <div className="flex gap-2">
+          <Button size="sm" variant={view === "map" ? "secondary" : "outline"} onClick={() => setView(view === "map" ? "list" : "map")}>
+            地图
+          </Button>
+          <Button size="sm" variant={view === "graph" ? "secondary" : "outline"} onClick={toggleGraph}>
+            图谱
+          </Button>
+          <Button size="sm" variant="outline" onClick={refresh} disabled={busy}>
+            刷新
+          </Button>
+        </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-[240px_1fr]">
@@ -252,10 +306,39 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
             </Button>
           </div>
 
+          {view === "map" && (
+            <div className="max-h-[420px] overflow-auto space-y-3 rounded border border-border p-2">
+              {groups.map(([space, list]) => (
+                <div key={space}>
+                  <div className="px-1 pb-1 text-[11px] font-medium">{space}</div>
+                  {groupByType(list).map(([type, items]) => (
+                    <div key={`${space}:${type}`} className="mb-1">
+                      <div className="px-1 text-[10px] text-muted-foreground">{type}</div>
+                      <div className="flex flex-wrap gap-1">
+                        {items.map((p) => (
+                          <button key={p.id} className="rounded bg-muted px-2 py-0.5 text-xs hover:underline" onClick={() => open(p.id)}>
+                            {p.title}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {view === "graph" && graph && (
+            <Suspense fallback={<div className="rounded border border-border p-4 text-xs text-muted-foreground">图谱加载中…</div>}>
+              <KnowledgeGraphView graph={graph} onOpen={open} />
+            </Suspense>
+          )}
+
           <label className="flex items-center gap-2 px-1 text-[11px] text-muted-foreground">
             <input type="checkbox" checked={onlyReview} onChange={(e) => setOnlyReview(e.target.checked)} />
             只看待审核（{pages.filter((p) => p.trust !== "human-reviewed").length}）
           </label>
+          {view === "list" && (
           <div className="max-h-[420px] overflow-auto space-y-3">
             {groups.map(([space, list]) => (
               <div key={space}>
@@ -286,6 +369,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
             ))}
             {!pages.length && <p className="px-1 text-xs text-muted-foreground">还没有知识页。</p>}
           </div>
+          )}
 
           {healthError && (
             <div className="rounded border border-destructive/40 p-2 text-[11px] text-destructive">
@@ -336,6 +420,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                 <div className="ml-auto flex gap-2">
                   <Button size="sm" onClick={save} disabled={busy}>保存</Button>
                   <Button size="sm" variant="secondary" onClick={review} disabled={busy}>审核通过</Button>
+                  <Button size="sm" variant="outline" onClick={rename} disabled={busy}>改名</Button>
                   {onConverse && (
                     <Button size="sm" variant="secondary" onClick={() => onConverse(selected.id)} disabled={busy}>开启对话</Button>
                   )}

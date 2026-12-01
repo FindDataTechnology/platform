@@ -6,6 +6,9 @@
 
 import * as knowledge from "../../knowledge-store.js";
 import { lintBundle, formatReport } from "../../knowledge-lint.js";
+import { generateIndexMap } from "../../knowledge-map.js";
+import { runDigest, digestStatus } from "../../knowledge-digest.js";
+import * as db from "../../db.js";
 import { HOUSE_TYPES } from "../../knowledge-okf.js";
 
 function humanActor(req) {
@@ -112,6 +115,25 @@ export function registerKnowledgeRoutes(ctx) {
     }
   });
 
+  app.post("/api/knowledge/pages/:id(*)/rename", (req, res) => {
+    try {
+      const { to, keepStub } = req.body || {};
+      if (!to) return res.status(400).json({ error: "to is required" });
+      const renamed = knowledge.renameConcept(req.params.id, String(to), { keepStub: Boolean(keepStub) });
+      res.json({ page: conceptView(renamed) });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.post("/api/knowledge/map", (_req, res) => {
+    try {
+      res.json(generateIndexMap(knowledge.knowledgeDir()));
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   app.post("/api/knowledge/pages/:id(*)/links", (req, res) => {
     try {
       const { to, remove } = req.body || {};
@@ -130,6 +152,27 @@ export function registerKnowledgeRoutes(ctx) {
     } catch (err) {
       res.status(500).json({ error: err.message, degraded: true });
     }
+  });
+
+  app.get("/api/knowledge/graph", (_req, res) => {
+    const nodes = db.listKnowledgePageRows().map((p) => ({
+      id: p.id,
+      title: p.title || p.id,
+      type: p.type,
+      trust: p.trust,
+      status: p.status,
+    }));
+    const edges = db.listKnowledgeLinks().filter((e) => e.resolved).map((e) => ({ from: e.fromId, to: e.toId }));
+    res.json({ nodes, edges });
+  });
+
+  app.get("/api/knowledge/digest", (_req, res) => {
+    res.json({ status: digestStatus(), recent: db.listKnowledgeDigests(10) });
+  });
+
+  app.post("/api/knowledge/digest/run", async (_req, res) => {
+    const result = await runDigest();
+    res.json(result);
   });
 
   app.post("/api/knowledge/reindex", (_req, res) => {

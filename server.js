@@ -11,6 +11,7 @@ import compression from "compression";
 import * as chatHistory from "./chat-history.js";
 import * as documents from "./documents.js";
 import * as knowledge from "./knowledge-store.js";
+import { startKnowledgeDigestScheduler } from "./knowledge-digest-scheduler.js";
 import * as resources from "./resources.js";
 import * as db from "./db.js";
 import * as trace from "./server/trace.js";
@@ -1631,6 +1632,7 @@ const documentsInit = (async () => {
   } catch (err) {
     console.warn(`[knowledge] index rebuild skipped: ${err?.message || err}`);
   }
+  startKnowledgeDigestScheduler();
 })();
 // Degrade, don't die: a failed agent init (e.g. the dsh binary missing in a
 // packaged install) must not take down the listen-first server — static,

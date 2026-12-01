@@ -1825,6 +1825,22 @@ const MIGRATIONS = [
       )`,
     ],
   },
+  {
+    version: 142,
+    // Knowledge upkeep digest ledger (openspec: knowledge-onboarding-upkeep).
+    // Additive: "new since last run" compares against the last ok=1 row, so a
+    // failed run never moves the baseline.
+    statements: [
+      `CREATE TABLE IF NOT EXISTS knowledge_digests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ran_at TEXT NOT NULL,
+        ok INTEGER NOT NULL,
+        delivered INTEGER NOT NULL DEFAULT 0,
+        summary_json TEXT
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_knowledge_digests_ok ON knowledge_digests(ok, ran_at)`,
+    ],
+  },
 
 ];
 
@@ -5951,6 +5967,15 @@ export function listKnowledgePageRows() {
   }
 }
 
+export function listKnowledgeLinks() {
+  if (!dbReady) return [];
+  try {
+    return db.prepare("SELECT from_id AS fromId, to_id AS toId, resolved FROM knowledge_links ORDER BY from_id, to_id").all();
+  } catch {
+    return [];
+  }
+}
+
 export function getKnowledgeBacklinks(id) {
   if (!dbReady || !id) return [];
   try {
@@ -6015,6 +6040,42 @@ export function likeKnowledgePages(likeExpr, { limit = 10 } = {}) {
           LIMIT ?`,
       )
       .all(likeExpr, likeExpr, limit);
+  } catch {
+    return [];
+  }
+}
+
+// ── Knowledge digest ledger (openspec: knowledge-onboarding-upkeep) ─────────
+
+export function recordKnowledgeDigest({ ranAt, ok, delivered = 0, summary = null } = {}) {
+  if (!dbReady) return null;
+  try {
+    const info = db
+      .prepare("INSERT INTO knowledge_digests (ran_at, ok, delivered, summary_json) VALUES (?, ?, ?, ?)")
+      .run(String(ranAt), ok ? 1 : 0, delivered ? 1 : 0, summary ? JSON.stringify(summary) : null);
+    return info.lastInsertRowid;
+  } catch {
+    return null;
+  }
+}
+
+export function lastSuccessfulKnowledgeDigest() {
+  if (!dbReady) return null;
+  try {
+    return db
+      .prepare("SELECT ran_at AS ranAt, delivered, summary_json AS summaryJson FROM knowledge_digests WHERE ok = 1 ORDER BY ran_at DESC LIMIT 1")
+      .get() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function listKnowledgeDigests(limit = 10) {
+  if (!dbReady) return [];
+  try {
+    return db
+      .prepare("SELECT ran_at AS ranAt, ok, delivered, summary_json AS summaryJson FROM knowledge_digests ORDER BY ran_at DESC LIMIT ?")
+      .all(limit);
   } catch {
     return [];
   }

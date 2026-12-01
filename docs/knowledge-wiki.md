@@ -81,3 +81,21 @@ node knowledge-lint.js <bundleDir> [--max-warnings N] [--json]
 - 云端：REST 审核要求登录身份；MCP `verify_page` 需要宿主注入 `LIBRARY_HUMAN_ACTOR`。
 - bundle 目录只读时写操作报错但读取/检索继续；不会拖垮文档库。
 - 删除派生表即可回滚索引；Markdown 与原始文档互不影响。
+
+## 策展导入、地图与周报（iteration 2）
+
+```bash
+# 只导入 docs/、docs/adr/、CONTEXT.md + 显式点名的 spec
+node scripts/knowledge-import.mjs . <bundleDir> --specs knowledge-wiki,knowledge-authoring
+
+# 改名（可选在旧 id 留 deprecated 跳转页）
+curl -X POST .../api/knowledge/pages/notes/a/rename -d '{"to":"notes/a2","keepStub":true}'
+
+# 手动跑一次周报（正常由 cell 内每周一 09:00 调度）
+curl -X POST .../api/knowledge/digest/run
+```
+
+- `index.md` 是生成物：按 space + type 列出全部 concept；不要手改。作者地图放普通页（type: Index）。
+- 周报：`KNOWLEDGE_DIGEST_CRON`（默认 `0 9 * * 1`）、`KNOWLEDGE_DIGEST_TZ`、`KNOWLEDGE_REVIEW_AGE_DAYS`（默认 14）、`KNOWLEDGE_DIGEST_WEBHOOK_URL`（Mattermost 兼容）；缺 webhook 只记 degraded，不算 delivered。
+- 运行台账在 `knowledge_digests`（ok/delivered/summary），基线取最后一次 `ok=1`。
+- 改名会重写全 bundle 指向旧 id 的 Markdown 链接（保留锚点与外链）。

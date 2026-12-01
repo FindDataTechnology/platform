@@ -24,6 +24,8 @@ export const HOUSE_TYPES = new Set([
   "Decision",
   "Note",
   "MOC",
+  "Runbook",
+  "Index",
   "Source",
 ]);
 
