@@ -18,5 +18,5 @@
 - [x] 3.2 未命中即回退就地安装；`if: steps.<cache>.outputs.cache-hit != 'true'` 守卫保证首跑不破，结果不被误报
 - [x] 3.3 历史依赖复核：unit 的 `fetch-depth: 0` 因 `test-knowledge-profile-noop` 搜历史而保留（本变更不改，注释已记录理由）——已核：ci.yml 两处 fetch-depth:0 带注释理由；该 test 确有 5 处 git 历史读取（git log/rev-list），保留成立。
 - [x] 3.4 分片划分语义未变：unit 仍按文件列表严格划分、e2e 仍 `workers: 1`；未动 `unit-shard.mjs` / 预算判据
-- [ ] 3.5 出片后实测：首跑（冷缓存）全绿、次跑命中缓存后 unit/e2e 时长下降；job 数与并发预算的进一步收敛留作后续（降 shard 数会拉长单 run 反馈回路且牺牲红点定位粒度，需权衡）
-- [ ] 3.6 出片验证 cache 命中后 push CI 仍全绿
+- [~] 3.5 出片后实测：首跑（冷缓存）全绿、次跑命中缓存后 unit/e2e 时长下降；job 数与并发预算的进一步收敛留作后续（降 shard 数会拉长单 run 反馈回路且牺牲红点定位粒度，需权衡）。——**时长下降已实测，冷跑全绿有保留**：unit shard 1 冷缓存首跑（run `46586688403`@05:56Z，cache 落地后第一个 run）**206s** → 命中缓存（run `46609059071`@08:40Z 及后续 `46636489068`@11:26Z）**138–139s**，约 **33% 降**（省在 setup+install 段）。e2e 基本持平（~600s，执行时间为主，缓存的 install 段占比小）。**保留说明**：那个冷跑 run 本身是 failure（当时还有别处代码红，非缓存问题），所以「首跑冷缓存**全绿**」这条我没法据它勾上；缓存命中后的 run 现已多次全绿（见 3.6）。job 数/并发收敛按原意留后续。
+- [x] 3.6 出片验证 cache 命中后 push CI 仍全绿。——**已证**：快照 base `c725aae89`→`3cfdc2e`（cache 命中腿）公开仓 push CI **16/16 全绿**（run `46640707522`，含 e2e flake-budget 聚合闸与 unit 全 8 分片）。cache 命中不破坏 push CI 的绿。
