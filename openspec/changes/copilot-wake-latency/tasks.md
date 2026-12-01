@@ -32,6 +32,6 @@
 
 ## 6. 验收与文档
 
-- [x] 6.1 全链演练：滚动一次 → 首个会话记录唤醒分段（目标 total < 15s）；打开副驾 5s 后再发送，首信号 < 3s —— `[wake] total/profile/spawn+handshake` 分段已在滚动后的 pod 日志出现；冷 pod 上页面 1.9s 可交互、气泡 18ms 出现；预热后的暖态首信号 2.7s。冷启动未预热时仍 >15s（dsh 握手 11.7s+profile），超预算会出现在日志里
+- [x] 6.1 全链演练：滚动一次 → 首个会话记录唤醒分段（目标 total < 15s）；打开副驾 5s 后再发送，首信号 < 3s —— `[wake] total/profile/spawn+handshake` 分段已在滚动后的 pod 日志出现；冷 pod 终验（sha-8a50003）：composer 2.0s、气泡 8ms、唤醒条 1.0s、无「未送达」、真实回答 130.7s 到达（该 pod 的 dsh 冷启动约 2 分钟，全程有倒计时）；预热后的暖态首信号 2.7s。冷启动未预热时仍 >15s（dsh 握手 11.7s+profile），超预算会出现在日志里
 - [x] 6.2 e2e 回归：既有 copilot-surfaces / loading-states / trial-handoff 全绿，新用例并入 flake 账本 —— f95b8a4 的 e2e 四片全绿；flake 账本新增 copilot-wake.spec.js
 - [x] 6.3 更新 `DESIGN.md`（唤醒反馈与排队语义）与部署文档（`/api/warm`、预算阈值、回滚开关）
