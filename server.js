@@ -916,6 +916,14 @@ async function initDshAgent() {
   // slow DISK/config apart from a slow spawn/handshake.
   const wakeStart = Date.now();
   ctx.wakeStart = wakeStart;
+  // Sub-phase timing (copilot-cold-boot): the whole profile window was one
+  // number; 41 servers measured 78s in it, so each writer names its own cost.
+  const timed = async (label, fn) => {
+    const startedAt = Date.now();
+    const out = await fn();
+    console.log(`[wake-sub] ${label} ${Date.now() - startedAt}ms`);
+    return out;
+  };
   const { DshBridge } = await import("./dsh-bridge.js");
   const { writeLlmProfile, writeMcpPatch, writeSkillsPatch, mcpStartupCore: mcpStartupCoreNames, writePresetsPatch, writePermissionsPatch, writeToolSearchPatch, writeChartBindPatch, writeUserQuestionsPatch, writePluginSupplyPatch, writeSaveLibraryPatch, writeCostAttributionPatch, ensureCredentialsStore, ensureDshHome, buildScrubbedEnv, knownPresetIds, DEFAULT_AGENT_PRESET, readPatchAuthorizations, authorizationHeadersChanged, personaScopedSkillsEnabled, personaSkillDirs } = await import("./dsh-profile.js");
 
@@ -933,7 +941,7 @@ async function initDshAgent() {
   // loads the Volces routes at initialize. The generator's declared
   // list IS the dsh model list (no stock listModels RPC); server.js sources
   // the selector from it (Task 3.3). Empty list = dormant (Task 3.6).
-  const { providers, models } = await writeLlmProfile();
+  const { providers, models } = await timed("llm-profile", () => writeLlmProfile());
   ctx.dshModels = models;
   // Lane lookup for the model-lane breaker (fix-fleet-turn-attribution D2):
   // model id → the provider route that serves it → the lane fingerprint. The
@@ -949,7 +957,7 @@ async function initDshAgent() {
 
   // Seed the dsh-credentials-local store from process.env (design D3) and build
   // a scrubbed child env so the file is the winning key-resolution layer.
-  try { await ensureCredentialsStore({ cellOwnerEmail: cellEmail || null }); } catch (e) { console.warn(`[dsh] credentials store init failed: ${e?.message || e}`); }
+  try { await timed("credentials-store", () => ensureCredentialsStore({ cellOwnerEmail: cellEmail || null })); } catch (e) { console.warn(`[dsh] credentials store init failed: ${e?.message || e}`); }
   const dshChildEnv = buildScrubbedEnv();
 
   // Seed startup MCP configs into the extensions DB so the UI "Installed" tab
@@ -1057,7 +1065,7 @@ async function initDshAgent() {
   // PLATFORM_MCP_HOTSWAP=0 this stays off and the full patch is written at boot.
   const tieredStartup =
     process.env.MCP_STARTUP_TIERING !== "0" && process.env.PLATFORM_MCP_HOTSWAP !== "0";
-  const dryMcp = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", dryRun: true });
+  const dryMcp = await timed("mcp-compose", () => writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", dryRun: true }));
   // Stored on ctx: startDshRuntime is a different scope (same class of bug as
   // wakeMcp below — both were caught by `biome lint server.js`).
   let mcpEntries = dryMcp.entries;
@@ -1072,12 +1080,12 @@ async function initDshAgent() {
   // that is both the byte-identical path and the rollback face.
   try {
     const { startCellSatelliteHost } = await import("./server/mcp-satellite-wiring.js");
-    const started = await startCellSatelliteHost({
+    const started = await timed("satellite-host", () => startCellSatelliteHost({
       entries: mcpEntries,
       sharedNames: dryMcp.shared,
       poolSize: process.env.TASK_WORKER_MAX,
       cellEmail: process.env.CELL_USER_EMAIL || ctx.runtimeOwnerEmail || null,
-    });
+    }));
     if (started.host && started.url) {
       process.env.MCP_SATELLITE_HOST_URL = started.url;
       ctx.mcpSatelliteHost = started.host;
@@ -1093,7 +1101,7 @@ async function initDshAgent() {
   // is already in env, so this patch is the final shape. The old flow wrote a
   // pre-host version first and a post-host version second; their bytes differ
   // by construction, which is why profile reuse could never hit.
-  const finalMcp = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", returnEntries: true, coreOnly: tieredStartup });
+  const finalMcp = await timed("mcp-write", () => writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", returnEntries: true, coreOnly: tieredStartup }));
   mcpPatchPath = finalMcp.patchPath;
   mcpEntries = finalMcp.entries;
   ctx.mcpEntries = mcpEntries;
@@ -1131,7 +1139,7 @@ async function initDshAgent() {
   } catch (e) {
     console.warn(`[skills] materialization dir unavailable: ${e?.message || e}`);
   }
-  const skillsPatchPath = await writeSkillsPatch({ agentPreset: ctx.currentPreset });
+  const skillsPatchPath = await timed("skills-patch", () => writeSkillsPatch({ agentPreset: ctx.currentPreset }));
 
   // Write the preset-roster patch overlay (agent-presets roster + preset
   // bridge plugin). Null = unresolvable shipped preset root; the bridge then
@@ -1149,12 +1157,12 @@ async function initDshAgent() {
       catch (e) { console.warn(`[dsh] scoped skills for ${pid} unavailable: ${e?.message || e}`); skillDirsByPreset[pid] = []; }
     }
   }
-  const presetsPatchPath = await writePresetsPatch({ skillDirsByPreset });
+  const presetsPatchPath = await timed("presets-patch", () => writePresetsPatch({ skillDirsByPreset }));
   // The permission-mode overlay swaps the bridge row to the subclass that
   // also serves permissions/list + permissions/set (add-permission-mode-
   // selector). Static; always written — an absent permission service inside
   // the child degrades to an empty roster (picker hidden, chat unaffected).
-  const permissionsPatchPath = await writePermissionsPatch();
+  const permissionsPatchPath = await timed("permissions-patch", () => writePermissionsPatch());
   // The tool-search overlay adds one read-only `tool_search` row
   // (add-tool-discovery-layer). Static; always written — its absence merely
   // removes the search tool, never breaks the runtime.
