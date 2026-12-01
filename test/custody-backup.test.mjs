@@ -83,3 +83,15 @@ test("target resolution prefers CUSTODY_S3_* and falls back to the recording sto
   assert.equal(backupConfigured(TARGET), true);
   void DAY;
 });
+
+test("a backup whose process died stops reading as 'running'", async () => {
+  // Found on a live cell: crash mid-run left rows stuck at running, which every
+  // surface shows as "in progress" and never as "failed".
+  const { db } = makeCell();
+  const { sweepStaleBackups, listBackups } = await import("../server/custody-backup.js");
+  db.exec(`CREATE TABLE custody_backups (id TEXT PRIMARY KEY, started_at INTEGER NOT NULL, finished_at INTEGER, status TEXT NOT NULL, object_key TEXT, bytes INTEGER, digest TEXT, entries INTEGER, error TEXT)`);
+  db.prepare("INSERT INTO custody_backups (id, started_at, status) VALUES (?,?, 'running')").run("old", Date.now() - 5 * 60 * 60 * 1000);
+  assert.equal(listBackups(db)[0].status, "failed");
+  assert.match(listBackups(db)[0].error, /stale/);
+  assert.equal(sweepStaleBackups(db), 0, "second sweep has nothing left to settle");
+});

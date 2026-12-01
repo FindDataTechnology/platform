@@ -149,7 +149,7 @@ export async function restoreArchive({ db, archiveBuf = null, archivePath = null
  * landed against the archive manifest. Records the outcome; never touches the
  * customer's live tree.
  */
-export async function runRestoreDrill({ db, backup, getObject, workspace = null, now = Date.now() }) {
+export async function runRestoreDrill({ db, backup, getObject = null, getArchiveFile = null, workspace = null, now = Date.now() }) {
   if (!db) throw new Error("database unavailable");
   ensureTables(db);
   const root = workspace ?? path.join(process.env.TMPDIR || "/tmp", `custody-drill-${now}`);
@@ -157,8 +157,10 @@ export async function runRestoreDrill({ db, backup, getObject, workspace = null,
   let ok = false;
   let counts = null;
   try {
-    const buf = await getObject(backup.object_key);
-    counts = await restoreArchive({ db: scratchDb(db), archiveBuf: buf, dataDir: root });
+    const input = getArchiveFile
+      ? { archivePath: await getArchiveFile(backup.object_key) }
+      : { archiveBuf: await getObject(backup.object_key) };
+    counts = await restoreArchive({ db: scratchDb(db), dataDir: root, ...input });
     ok = true;
   } catch (err) {
     detail = String(err?.message || err).slice(0, 300);

@@ -12,7 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { buildCustodyArchive } from "./custody-export.js";
-import { s3PutObject, s3GetObject } from "../lib/s3.js";
+import { s3PutFile, s3DownloadToFile } from "../lib/s3.js";
 import { runRestoreDrill } from "./custody-restore.js";
 
 export const BACKUP_PREFIX = "customer-backups";
@@ -52,6 +52,23 @@ export function backupConfigured(target = backupTarget()) {
   return Boolean(target.endpoint && target.bucket && target.accessKey && target.secretKey);
 }
 
+/**
+ * A backup whose process died mid-run would otherwise read "running" forever,
+ * which on every surface looks like "in progress" and never like "failed".
+ * Anything still running past the wall-clock bound is marked failed with a
+ * stable reason.
+ */
+export function sweepStaleBackups(db, { now = Date.now(), maxAgeMs = 2 * 60 * 60 * 1000 } = {}) {
+  if (!db) return 0;
+  ensureTables(db);
+  const { changes } = db
+    .prepare(
+      "UPDATE custody_backups SET status='failed', finished_at=?, error=COALESCE(error,'stale: process died mid-backup') WHERE status='running' AND started_at < ?",
+    )
+    .run(now, now - maxAgeMs);
+  return changes;
+}
+
 export function readBackupSettings(db) {
   if (!db) return { enabled: false };
   ensureTables(db);
@@ -71,6 +88,7 @@ export function writeBackupSettings({ enabled }, db) {
 export function listBackups(db, limit = 30) {
   if (!db) return [];
   ensureTables(db);
+  sweepStaleBackups(db);
   return db.prepare("SELECT * FROM custody_backups ORDER BY started_at DESC LIMIT ?").all(limit);
 }
 
@@ -90,12 +108,14 @@ export async function runBackup({
   cellId,
   dataDir,
   stagingDir = null,
-  putObject = s3PutObject,
+  putObject = null,
   target = backupTarget(),
   now = Date.now(),
+  kinds = null,
 }) {
   if (!db) throw new Error("database unavailable");
   ensureTables(db);
+  sweepStaleBackups(db, { now });
   const id = crypto.randomUUID();
   db.prepare("INSERT INTO custody_backups (id, started_at, status) VALUES (?,?, 'running')").run(id, now);
   const fail = (error) => {
@@ -106,11 +126,18 @@ export async function runBackup({
 
   const staging = stagingDir ?? path.join(os.tmpdir(), `custody-backup-${id}`);
   try {
-    const archive = await buildCustodyArchive({ db, cellId, dataDir, outDir: staging });
+    const archive = await buildCustodyArchive({
+      db, cellId, dataDir, outDir: staging,
+      ...(Array.isArray(kinds) && kinds.length ? { kinds } : {}),
+    });
     const day = new Date(now).toISOString().slice(0, 10);
     const key = `${BACKUP_PREFIX}/${cellId}/${day}/${path.basename(archive.path)}`;
-    const body = fs.readFileSync(archive.path);
-    const wrote = await putObject({ ...target, key, body, contentType: "application/zip" });
+    // Stream from disk: a full archive body in memory is both an OOM risk and,
+    // with one short request timeout, the difference between "backed up" and
+    // "operation was aborted" (measured 2026-12-01).
+    const wrote = putObject
+      ? await putObject({ ...target, key, body: fs.readFileSync(archive.path), contentType: "application/zip" })
+      : await s3PutFile({ ...target, key, filePath: archive.path, size: archive.bytes, sha256: archive.digest, contentType: "application/zip" });
     if (!wrote?.ok) return fail(`upload failed: ${wrote?.status ?? "unknown"} ${wrote?.error ?? ""}`.trim());
     db.prepare(
       "UPDATE custody_backups SET finished_at=?, status='ready', object_key=?, bytes=?, digest=?, entries=? WHERE id=?",
@@ -156,10 +183,11 @@ export function startCustodyBackupTimer({ db, cellId, dataDir, intervalMs = DAY_
         const drill = await runRestoreDrill({
           db,
           backup: { id: r.id, object_key: r.key },
-          getObject: async (key) => {
-            const got = await s3GetObject({ ...t, key });
+          getArchiveFile: async (key) => {
+            const file = path.join(os.tmpdir(), `custody-drill-${Date.now()}.zip`);
+            const got = await s3DownloadToFile({ ...t, key, filePath: file });
             if (!got?.ok) throw new Error(`RustFS read failed: ${got?.status ?? "unknown"}`);
-            return got.body;
+            return file;
           },
         });
         log.log(`[custody-backup] drill ${drill.ok ? "ok" : "FAILED"} for ${r.id}${drill.detail ? `: ${drill.detail}` : ""}`);

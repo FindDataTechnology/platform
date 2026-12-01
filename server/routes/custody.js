@@ -15,7 +15,9 @@ import { buildCustodyArchive } from "../custody-export.js";
 import { KINDS, readPolicy, writePolicy, planPrune, applyPrune, readAudit } from "../custody-retention.js";
 import { runBackup, listBackups, readBackupSettings, writeBackupSettings, backupConfigured, backupTarget } from "../custody-backup.js";
 import { restoreArchive, runRestoreDrill, backupUsable } from "../custody-restore.js";
-import { s3GetObject } from "../../lib/s3.js";
+import { s3DownloadToFile } from "../../lib/s3.js";
+import fs2 from "node:fs";
+import os2 from "node:os";
 
 const LINK_TTL_MS = 60 * 60 * 1000;
 
@@ -172,17 +174,21 @@ export function registerCustodyRoutes(ctx) {
   app.post("/api/custody/backup", async (req, res) => {
     if (!ctx.requireAdmin(req, res)) return;
     if (!backupConfigured()) return res.status(409).json({ error: "backup target not configured (RustFS)" });
-    const result = await runBackup({ db: ctx.db?.getDb?.() ?? ctx.db, cellId: cellId(), dataDir: cellRoot() });
+    const kinds = Array.isArray(req.body?.kinds) ? req.body.kinds : null;
+    const result = await runBackup({ db: ctx.db?.getDb?.() ?? ctx.db, cellId: cellId(), dataDir: cellRoot(), kinds });
     res.status(result.status === "ready" ? 200 : 502).json(result);
   });
 
   // ── Restore + drill (P4) ─────────────────────────────────────────────────
-  const fetchObject = async (key) => {
+  // Stream to a temp file: a custody archive can be hundreds of MB and the
+  // restore path must not hold it in memory.
+  const fetchArchiveFile = async (key) => {
     const target = backupTarget();
     if (!backupConfigured(target)) throw new Error("backup target not configured (RustFS)");
-    const got = await s3GetObject({ ...target, key });
+    const file = path.join(os2.tmpdir(), `custody-restore-${Date.now()}.zip`);
+    const got = await s3DownloadToFile({ ...target, key, filePath: file });
     if (!got?.ok) throw new Error(`RustFS read failed: ${got?.status ?? "unknown"} ${got?.error ?? ""}`.trim());
-    return got.body;
+    return file;
   };
 
   app.post("/api/custody/restore", async (req, res) => {
@@ -193,9 +199,13 @@ export function registerCustodyRoutes(ctx) {
     const row = listBackups(db, 200).find((b) => b.id === backupId);
     if (!row || row.status !== "ready" || !row.object_key) return res.status(404).json({ error: "no ready backup with that id" });
     try {
-      const buf = await fetchObject(row.object_key);
-      const counts = await restoreArchive({ db, archiveBuf: buf, dataDir: cellRoot() });
-      res.json({ ok: true, ...counts });
+      const file = await fetchArchiveFile(row.object_key);
+      try {
+        const counts = await restoreArchive({ db, archivePath: file, dataDir: cellRoot() });
+        res.json({ ok: true, ...counts });
+      } finally {
+        try { fs2.rmSync(file, { force: true }); } catch { /* best effort */ }
+      }
     } catch (err) {
       res.status(502).json({ ok: false, error: String(err?.message || err) });
     }
@@ -209,7 +219,7 @@ export function registerCustodyRoutes(ctx) {
       ? listBackups(db, 200).find((b) => b.id === wanted)
       : listBackups(db, 200).find((b) => b.status === "ready");
     if (!row || row.status !== "ready") return res.status(404).json({ error: "no ready backup to drill" });
-    const result = await runRestoreDrill({ db, backup: row, getObject: fetchObject });
+    const result = await runRestoreDrill({ db, backup: row, getArchiveFile: fetchArchiveFile });
     res.status(result.ok ? 200 : 502).json({ backupId: row.id, ...result });
   });
 
