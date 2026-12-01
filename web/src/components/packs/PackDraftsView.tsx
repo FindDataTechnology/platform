@@ -1757,7 +1757,7 @@ function AgentResourcesPicker({
                               type="button"
                               aria-pressed={on}
                               onClick={() => onChange(toggleAgentTool(resources, server, tool, fallback))}
-                              className={`border rounded-full px-2 py-0.5 font-mono text-[11px] transition-colors ${
+                              className={`border rounded-full px-2 py-1 font-mono text-[11px] transition-colors ${
                                 on ? "border-primary text-primary bg-primary/10" : "border-border text-muted-foreground"
                               }`}
                               data-testid={`pack-agent-tool-leaf-${index}-${server}-${tool}`}
@@ -1773,7 +1773,7 @@ function AgentResourcesPicker({
                         <Button
                           size="sm"
                           variant="ghost"
-                          className="h-6 px-2 text-xs"
+                          className="h-7 px-2 text-xs"
                           disabled={fallback.length === 0}
                           onClick={() => onChange(setAgentToolLeaves(resources, server, fallback))}
                           data-testid={`pack-agent-tool-narrow-${index}-${server}`}
@@ -1784,7 +1784,7 @@ function AgentResourcesPicker({
                         <Button
                           size="sm"
                           variant="ghost"
-                          className="h-6 px-2 text-xs"
+                          className="h-7 px-2 text-xs"
                           onClick={() => onChange(setAgentToolLeaves(resources, server, undefined))}
                           data-testid={`pack-agent-tool-inherit-${index}-${server}`}
                         >
