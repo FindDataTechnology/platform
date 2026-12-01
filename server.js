@@ -55,6 +55,7 @@ import { convergeLocalCluster, createLocalAgentFeed, LOCAL_FEED_BASE } from "./s
 import { registerDelegationRoutes } from "./server/routes/delegation.js";
 import { registerFleetArchitectRoutes } from "./server/fleet-architect.js";
 import { registerStewardRoutes } from "./server/routes/steward.js";
+import { registerHostedWorkspaceRoutes } from "./server/routes/hosted-workspace.js";
 import { attachDelegationAggregator } from "./server/delegation-aggregator.js";
 import { attachWorkerPool } from "./server/worker-slots.js";
 import { createRunWorkbenchHost } from "./server/run-workbench-host.js";
@@ -434,6 +435,12 @@ registerFleetArchitectRoutes(ctx, { mount: "/api/runner-fleet/architect", readOn
 // memory read/merge + coarse market search for the steward MCP child. Writes
 // only the user's own business-memory doc — never team structure or installs.
 registerStewardRoutes(ctx);
+// Hosted workspace volumes + claim forwarding (hosted-workspace-on-platform):
+// POST /api/workspaces/hosted creates a per-owner volume under WORKSPACE_ROOT;
+// claim/renew/release/status forward to the fd-workspace-mcp host. Both faces
+// return 501 when their env is unset, so an unconfigured deployment is
+// byte-identical to before this change.
+registerHostedWorkspaceRoutes(ctx);
 // Team directory, cell side (add-agent-team-directory): the owner's publish /
 // patch / withdraw face plus `GET /api/teams/cards`, the payload the platform
 // gateway samples. Truth stays here in `team_cards`; the gateway holds no copy.
