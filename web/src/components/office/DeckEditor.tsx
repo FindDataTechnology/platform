@@ -191,7 +191,11 @@ export function DeckEditor({
 
       <div ref={hostRef} className="space-y-4">
         {slides.map((s, si) => (
-          <div key={si} className="space-y-1">
+          <div
+            // biome-ignore lint/suspicious/noArrayIndexKey: 幻灯片模型无稳定 id，页序即身份
+            key={si}
+            className="space-y-1"
+          >
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <span>第 {si + 1} 页</span>
               {onChange && slides.length > 1 && (
@@ -232,6 +236,7 @@ export function DeckEditor({
                 if (el.type === "text") {
                   return (
                     <div
+                      // biome-ignore lint/suspicious/noArrayIndexKey: 元素无稳定 id，页内序即身份
                       key={ei}
                       style={style}
                       className={`overflow-hidden whitespace-pre-wrap text-[var(--office-fg,var(--foreground))] ${el.bold ? "font-semibold" : ""} ${isSel ? "ring-2 ring-primary" : ""}`}
@@ -263,6 +268,7 @@ export function DeckEditor({
                 if (el.type === "image") {
                   return (
                     <img
+                      // biome-ignore lint/suspicious/noArrayIndexKey: 元素无稳定 id，页内序即身份
                       key={ei}
                       src={el.path}
                       alt={`第 ${si + 1} 页图片 ${ei + 1}`}
@@ -275,6 +281,7 @@ export function DeckEditor({
                 if (el.type === "shape") {
                   return (
                     <div
+                      // biome-ignore lint/suspicious/noArrayIndexKey: 元素无稳定 id，页内序即身份
                       key={ei}
                       style={{
                         ...style,
@@ -288,7 +295,8 @@ export function DeckEditor({
                 }
                 return (
                   <div
-                    key={ei}
+                    // biome-ignore lint/suspicious/noArrayIndexKey: 元素无稳定 id，页内序即身份
+                      key={ei}
                     style={style}
                     className={`flex items-center justify-center border border-dashed border-border text-xs text-muted-foreground ${isSel ? "ring-2 ring-primary" : ""}`}
                     data-testid={`deck-el-${si}-${ei}`}
