@@ -171,8 +171,8 @@ export function createRunDomainClient({ env = process.env, fetchImpl = globalThi
         const { done, value } = await reader.read();
         if (done) break;
         buf += dec.decode(value, { stream: true });
-        let idx;
-        while ((idx = buf.indexOf("\n\n")) >= 0) {
+        let idx = buf.indexOf("\n\n");
+        while (idx >= 0) {
           const chunk = buf.slice(0, idx);
           buf = buf.slice(idx + 2);
           for (const line of chunk.split("\n")) {
@@ -184,6 +184,7 @@ export function createRunDomainClient({ env = process.env, fetchImpl = globalThi
               }
             }
           }
+          idx = buf.indexOf("\n\n");
         }
       }
       return { abort() { ctrl.abort(); } };
