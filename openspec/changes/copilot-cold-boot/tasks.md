@@ -34,3 +34,11 @@
 - [x] 6.1 `[wake-sub]` 归因：profile 窗口的 76–79s 是「卫星子进程群冷启动争抢」+「同窗口第二次组合」，不是写文件（热 4ms）。见 `measurements.md`
 - [x] 6.2 卫星连接移出关键路径：`start({ awaitSatellites:false })` 先 bind 再连；cell 启动路径据此把卫星启动与 dsh 握手重叠；单测钉住「start 先返回、健康面如实报 up:false」
 - [x] 6.3 复测：同一 cell 冷唤醒的 `[wake] total/profile` 与卫星 `up in` 时间，确认重叠生效
+
+## 7. 部署面与并发（2026-12-01 实测追加）
+
+- [x] 7.1 pod `limits.cpu` 1 -> 4：1 核下 4 个 cell 同时唤醒把 profile 拉到 93–98s（热态同路径 4ms），4 核后 42-server cell 141.2s -> 60.1s
+- [x] 7.2 `gateway/prewarm.js` 并发默认 4 -> 2（`PREWARM_CONCURRENCY` 可覆盖）：滚动后同时预热所有 cell 是最坏的冷缓存时刻
+- [x] 7.3 `llm-guard` 前移：模型路由解析与 10s 车道探测在 LLM profile 写完后立即开跑，与 mcp-compose/mcp-write/skills/presets 并行；实测 guard 20–26s 被完全重叠，profile 37.1s，真机 42-server 冷唤醒 21s 出倒计时结束、30s 出答案
+- [ ] 7.4 组合复用（未做）：`mcp-compose`+`mcp-write` 同一份组合算两次（~18s）。需把 `dsh-profile.js` 写入尾段抽成可复用函数；两次试做均切坏文件（已恢复），收益 ~8s、回归面全员 MCP patch，单独一程
+- [x] 7.5 顺手修复：`writeMcpPatch` 的 `composedEntries` 取在 bench 行丢弃之后导致成员补丁丢 bench 工具（CI unit shard 3 红）；`test-lint-changed-source` 的干净范围依赖 `--skip=20` 历史（公开仓 CI 红）
