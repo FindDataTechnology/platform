@@ -513,7 +513,75 @@ test("pack ceilings default to 6 MCP refs and are operator-overridable", async (
   assert.deepEqual(packLimits({ SOMETHING_ELSE: "99" }), { ...PACK_LIMITS });
 });
 
-// ── pack agent ceiling raised 3 → 50 (2026-10-30) ──────────────────────────
+// ── pack skill ceiling raised 10 → 200 (raise-pack-skill-ceiling) ──────────
+// The v1 marketplace default of 10 made the pack the accidental cap on every
+// agent's skill set (agents already reach 50). Count is policy; the structural
+// bound moved to the pack-wide content aggregate.
+test("pack skills ceiling defaults to 200 — the count is not the volume bound", async () => {
+  const { validatePackManifest, PACK_LIMITS, skillAggregateChars } = await import("../lib/pack-manifest.js");
+  const withSkills = (n) =>
+    manifest({ skills: Array.from({ length: n }, (_, i) => ({ name: `skill-${i}`, description: `技能${i}`, content: `# 技能${i}` })) });
+
+  assert.equal(PACK_LIMITS.maxSkills, 200, "default ceiling (raised from the v1 marketplace default 10)");
+  assert.equal(validatePackManifest(withSkills(200)).some((e) => /skills/.test(e.error)), false, "200 skills pass");
+  assert.ok(validatePackManifest(withSkills(201)).some((e) => /at most 200/.test(e.error)), "201 is rejected");
+
+  // Same accounting as validateSkillFiles: body + file texts + frontmatter.
+  assert.equal(skillAggregateChars({ skills: [] }), 0);
+  assert.equal(
+    skillAggregateChars({ skills: [{ content: "abc", frontmatter: { a: 1 }, files: { "x.md": "de" } }] }),
+    3 + JSON.stringify({ a: 1 }).length + 2,
+  );
+  assert.equal(PACK_LIMITS.maxSkillPackChars, 6 * 1024 * 1024, "pack-wide aggregate is fixed, not env-tunable");
+
+  // The shape validator (install path) deliberately does NOT carry the
+  // publish-side aggregate gate: an already-published version must keep
+  // installing after an upgrade.
+  const fatFiles = {
+    "a.md": "x".repeat(512 * 1024),
+    "b.md": "x".repeat(512 * 1024),
+    "c.md": "x".repeat(512 * 1024),
+    "d.md": "x".repeat(512 * 1024),
+  };
+  const fat = manifest({
+    name: "胖技能包",
+    skills: Array.from({ length: 4 }, (_, i) => ({ name: `fat-${i}`, description: "胖", content: "# 正文", files: fatFiles })),
+  });
+  const fatErrors = validatePackManifest(fat);
+  assert.equal(fatErrors.some((e) => /aggregate|skills_aggregate/.test(e.error)), false, "install path has no aggregate gate");
+  assert.ok(skillAggregateChars(fat) > PACK_LIMITS.maxSkillPackChars, "the fixture really crosses the aggregate bound");
+});
+
+
+test("publish gate rejects a pack whose skills exceed the pack-wide content aggregate", async () => {
+  const h = await boot();
+  try {
+    // Each skill is within its per-skill bounds (4 × 512Ki chars = exactly the
+    // 2Mi auxiliary cap); four of them cross the 6Mi pack-wide aggregate.
+    const fatFiles = {
+      "a.md": "x".repeat(512 * 1024),
+      "b.md": "x".repeat(512 * 1024),
+      "c.md": "x".repeat(512 * 1024),
+      "d.md": "x".repeat(512 * 1024),
+    };
+    const big = manifest({
+      name: "胖技能包",
+      skills: Array.from({ length: 4 }, (_, i) => ({ name: `fat-${i}`, description: "胖", content: "# 正文", files: fatFiles })),
+    });
+    const v = await h.as(CREATOR).validate(big);
+    assert.equal(v.status, 200, JSON.stringify(v.body).slice(0, 200));
+    assert.ok(
+      v.body.errors.some((e) => e.code === "skills_aggregate_too_large"),
+      JSON.stringify(v.body.errors).slice(0, 300),
+    );
+    const p = await h.as(CREATOR).publish(big);
+    assert.equal(p.status, 400, JSON.stringify(p.body).slice(0, 200));
+    assert.equal(p.body.code, "skills_aggregate_too_large");
+  } finally {
+    await h.close();
+  }
+});
+
 // The v1 marketplace default of 3 forced official seeds to split their teams
 // into self-carried posts + existing-persona reference posts. A pack can now
 // carry a whole team self-contained; the ceiling aligns with the fleet

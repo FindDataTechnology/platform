@@ -13,7 +13,7 @@
 // `projectManifestForDetail` deliberately stayed in packs.js — it is a read
 // projection, not a gate, and it shares nothing with this file.
 
-import { validatePackManifest as validateManifest } from "../lib/pack-manifest.js";
+import { PACK_LIMITS, skillAggregateChars, validatePackManifest as validateManifest } from "../lib/pack-manifest.js";
 import {
   declaredToolsByServer,
   toolGateErrors,
@@ -158,6 +158,19 @@ export async function collectPublishVerdict(manifest, { shortCircuit = false, pr
   const structural = validateManifest(manifest);
   if (structural.length > 0) {
     push("structural", 400, { error: "Invalid manifest", errors: structural });
+    if (shortCircuit) return items;
+  }
+  // Pack-wide skill-content aggregate (raise-pack-skill-ceiling D2): the skill
+  // COUNT is market policy (maxSkills, PACK_MAX_SKILLS); total inline content
+  // is the structural bound. Publish-side only — already-published versions
+  // must keep installing, so this deliberately does not ride
+  // validatePackManifest (the install path's shape validator).
+  const skillChars = skillAggregateChars(manifest);
+  if (skillChars > PACK_LIMITS.maxSkillPackChars) {
+    push("structural", 400, {
+      error: `skills carry ${skillChars} characters in total, exceeding the pack-wide limit of ${PACK_LIMITS.maxSkillPackChars}`,
+      code: "skills_aggregate_too_large",
+    });
     if (shortCircuit) return items;
   }
   // Official en-coverage publish gate (overhaul-market-catalog-presentation
