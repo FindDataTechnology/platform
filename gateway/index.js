@@ -22,6 +22,7 @@ import { createLogtoAuth } from "../server/logto-auth.js";
 import { resolveSessionSecret, verifyEmbedToken } from "../server/session.js";
 import { meetingCapability } from "../server/meeting-capability.js";
 import { applySpaHeaders, SHELL_CACHE_CONTROL } from "../lib/spa-static-headers.js";
+import { kernelSummary } from "../lib/substrate-kernel.js";
 const sessionHelpers = { verifyEmbedToken };
 import { createCellRegistry, userIdFor } from "./spawner.js";
 import { createWarmHandler } from "./warm.js";
@@ -331,6 +332,12 @@ app.get("/api/config", (req, res, next) => {
   if (resolveUser(req)?.email) return next();
   res.json({
     documentsEnabled: true,
+    // Substrate kernel seam status (facet-substrate-kernel). Declared HERE as
+    // well as in the cell's /api/config for the same multi-entrypoint reason as
+    // `ownerInbox` below: the web reads /api/config once at boot from the
+    // gateway before any cell exists, so a cell-only field is invisible on a
+    // hosted deployment. Summary only — no file paths leave the server.
+    kernel: kernelSummary(),
     packMarketplace: process.env.PACK_MARKETPLACE === "1",
     assistantName: brandingEnv("ASSISTANT_NAME"),
     companyName: brandingEnv("COMPANY_NAME"),
