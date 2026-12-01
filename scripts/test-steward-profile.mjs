@@ -3,7 +3,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mergeBusinessProfile, summarizeProfile, LIST_CAP, ITEM_CAP } from "../server/steward-profile.js";
+import { mergeBusinessProfile, summarizeProfile, mergeProfileForMatching, LIST_CAP, ITEM_CAP } from "../server/steward-profile.js";
 
 test("merge joins, dedups (case/space-insensitive), and keeps all fields", () => {
   const { profile, changed } = mergeBusinessProfile(
@@ -46,4 +46,19 @@ test("summarizeProfile marks empty fields as missing (未采集)", () => {
   const s = summarizeProfile({ goals: ["a"], pains: ["b"] });
   assert.equal(s.counts.goals, 1);
   assert.deepEqual(s.missing.sort(), ["assets", "constraints"]);
+});
+
+
+test("mergeProfileForMatching folds intent + remembered memory for the sweep", () => {
+  const m = mergeProfileForMatching({
+    intent: { roles: ["stock", "legal"], note: "做跨境电商" },
+    memory: { goals: ["盯汇率"], pains: ["合规不清"], constraints: [], note: "预算有限" },
+  });
+  assert.deepEqual(m.roles, ["stock", "legal"]);
+  for (const s of ["做跨境电商", "预算有限", "盯汇率", "合规不清"]) assert.ok(m.note.includes(s), s);
+});
+
+test("mergeProfileForMatching tolerates empty/missing inputs", () => {
+  assert.deepEqual(mergeProfileForMatching({}), { roles: [], note: "" });
+  assert.deepEqual(mergeProfileForMatching({ intent: { roles: "x" } }).roles, []);
 });

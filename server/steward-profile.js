@@ -68,3 +68,24 @@ export function summarizeProfile(profile = {}) {
     note: typeof profile.note === "string" ? profile.note : "",
   };
 }
+
+// Fold the onboarding intent profile AND what the steward remembered in chat
+// (steward_remember → business memory) into the coarse shape the weekly sweep's
+// market matching consumes. This closes the "越用越熟 → 周扫" loop: remembered
+// goals/constraints/pains now feed matching, not just the one-shot questionnaire.
+// Pure. Returns { roles, note }.
+export function mergeProfileForMatching({ intent = {}, memory = {} } = {}) {
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  const text = [
+    typeof intent.note === "string" ? intent.note : "",
+    typeof memory.note === "string" ? memory.note : "",
+    ...arr(memory.goals),
+    ...arr(memory.constraints),
+    ...arr(memory.pains),
+  ]
+    .map((s) => String(s).trim())
+    .filter(Boolean)
+    .join(" ");
+  return { roles: arr(intent.roles), note: text };
+}
+

@@ -20,6 +20,8 @@ import { effectiveIntent } from "../onboarding.js";
 import { loadLocalMarketItems } from "../team-steward-market.js";
 import { matchMarketGaps } from "../team-steward-sweep.js";
 import { mergeBusinessProfile, summarizeProfile } from "../steward-profile.js";
+import { deriveFirstRunObservation } from "../steward-first-run.js";
+import { getFleetDatabase } from "./fleets-db.js";
 
 const profileKey = (email) => `steward.profile:${String(email || "").toLowerCase()}`;
 
@@ -37,6 +39,12 @@ function writeStored(email, profile) {
   db.setPreference(profileKey(email), JSON.stringify(profile));
 }
 
+// Expose the steward's business memory to the weekly sweep so remembered facts
+// (goals/constraints/pains) feed market matching — the "越用越熟" loop.
+export function readStewardMemory(email) {
+  return readStored(email);
+}
+
 export function registerStewardRoutes(ctx, { mount = "/api/steward" } = {}) {
   const router = Router();
   const ownerEmail = () => {
@@ -44,6 +52,44 @@ export function registerStewardRoutes(ctx, { mount = "/api/steward" } = {}) {
     if (!email) throw new Error("no cell owner on this context");
     return email;
   };
+
+  // First-run observation (first-agent-steward-default 2.1 data path): a READ-ONLY
+  // derivation from real cell state (fleets/members/failed runs + business
+  // profile) for the welcome observation card. Degrade open — any read failure
+  // becomes an explicit `error` field (never a fake "all good").
+  router.get("/first-run", (_req, res) => {
+    try {
+      const email = ownerEmail();
+      let profile = {};
+      try { profile = effectiveIntent({ db, email }); } catch { profile = {}; }
+      let fleets = [];
+      const members = [];
+      const runsByMember = {};
+      try {
+        const fdb = getFleetDatabase();
+        fleets = (fdb.listFleets?.({ ownerEmail: email }) ?? fdb.listFleets?.() ?? [])
+          .map((f) => ({ id: f.id, name: f.name }));
+        for (const f of fleets) {
+          for (const m of (fdb.listMembers?.(f.id) ?? [])) {
+            members.push({ id: m.id, fleetId: f.id, title: m.title ?? m.id });
+          }
+        }
+        if (fleets.length > 0) {
+          const sinceDay = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
+          const raw = fdb.db ?? fdb;
+          const ph = fleets.map(() => "?").join(",");
+          const rows = raw.prepare(
+            `SELECT member_id, COALESCE(SUM(turns),0) AS turns, COALESCE(SUM(failed_count),0) AS failed
+             FROM member_turn_daily WHERE fleet_id IN (${ph}) AND day >= ? GROUP BY member_id`,
+          ).all(...fleets.map((f) => f.id), sinceDay);
+          for (const r of rows) runsByMember[r.member_id] = { turns: r.turns || 0, failed: r.failed || 0 };
+        }
+      } catch { /* degrade: treat as no team signal */ }
+      res.json(deriveFirstRunObservation({ fleets, members, runsByMember, assetsCount: 0, profile }));
+    } catch (err) {
+      res.status(500).json({ observations: [], gap: null, empty: false, error: err.message || "internal error" });
+    }
+  });
 
   router.get("/profile", (_req, res) => {
     try {

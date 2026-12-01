@@ -2947,10 +2947,22 @@ try {
     const { attachStewardSweep } = await import("./server/team-steward-sweep.js");
     const { loadLocalMarketItems } = await import("./server/team-steward-market.js");
     const { effectiveIntent } = await import("./server/onboarding.js");
+    const { readStewardMemory } = await import("./server/routes/steward.js");
+    const { mergeProfileForMatching } = await import("./server/steward-profile.js");
     const fleetsDb = getFleetDatabase();
+    // 周扫的业务画像 = 问卷 intent ⊕ 主理人对话中记住的业务（steward_remember）——
+    // 否则「越用越熟」只进了记忆，没进每周的选货/进化建议。degrade-open。
+    const readProfileForSweep = () => {
+      const email = ctx.cellUserEmail ?? null;
+      let intent = {};
+      try { intent = effectiveIntent({ db, email }); } catch { intent = {}; }
+      let memory = {};
+      try { memory = readStewardMemory(email); } catch { memory = {}; }
+      return mergeProfileForMatching({ intent, memory });
+    };
     attachStewardSweep({
       fleetsDb,
-      readProfile: () => effectiveIntent({ db, email: ctx.cellUserEmail ?? null }),
+      readProfile: readProfileForSweep,
       listMarket: () => loadLocalMarketItems(),
       chooseMember: (members) => {
         const persona = members.find((m) => isPersonaBackedTargetKind(m.target_kind));
