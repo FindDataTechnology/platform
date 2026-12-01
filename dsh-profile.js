@@ -62,8 +62,8 @@ const MCP_CONFIG_PATH = resolve(process.env.MCP_CONFIG_PATH || "mcp.json");
 // on every flip is what the discovery change (add-llm-model-discovery) fixes.
 // Order is policy: deepseek → glm → free pool (`:free` last), deepseek first
 // because dshModels[0] is the fallback default when no DEFAULT_MODEL binding
-// applies. gemma-4-26b and laguna-xs were rate-limited (not down) at probe
-// time; they keep their seats.
+// applies. gemma-4-26b was rate-limited (not down) at probe time and keeps its
+// seat; laguna-xs was 404 at the 2026-12-01 re-probe and is gone.
 //
 // 与词元能力快照（/v1/ciyuan/capabilities）的关系，2026-11-10 起明确：
 //   这张表仍是**生成 dsh profile 的种子目录**（选型/排序/元数据都来自它），
@@ -85,6 +85,16 @@ const MCP_CONFIG_PATH = resolve(process.env.MCP_CONFIG_PATH || "mcp.json");
 const DEEPSEEK_V4_CONTEXT_WINDOW = 1_000_000;
 
 const CIYUAN_MODELS = [
+  // 2026-12-01 上游实测（pod 内直接打词元网关 /v1/chat/completions，max_tokens=1）：
+  // 以下六条全部 404「no provider serves this model anymore」，已从种子目录移除——
+  // 留在册的后果是选择题里给出死模型，且存储的全局默认就指着 cohere：守卫探针
+  // 判 inconclusive 后「保留配置」，每回合都走一条暗车道（LLM 路由线另有
+  // add-llm-model-discovery 负责自动发现，这里只做当下的删死）：
+  //   cohere/north-mini-code:free, dots-studio/dots-3-note-preview:free,
+  //   liquid/lfm-2.5-2.6b:free, nvidia/nemotron-3-super-120b-a12b:free,
+  //   poolside/laguna-s-2.1:free, poolside/laguna-xs-2.1:free
+  // 同日仍 200 的：deepseek-v4.1-flash、glm-5.3-flash、gemma-4-26b-a4b-it、
+  // nemotron-3-nano-omni-30b、nemotron-3-ultra-550b、nemotron-3.5-lightning。
   { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", contextWindow: DEEPSEEK_V4_CONTEXT_WINDOW, maxTokens: 32768 },
   // deepseek-v4-pro dropped (2026-11-11). Not a transient flap this time: a
   // 48-hour usage_logs window had ZERO successful calls, and only one of six
@@ -94,16 +104,10 @@ const CIYUAN_MODELS = [
   // cell's generated profile roster were both pruned on the same day, so this
   // line is the last shape holding it. Re-adding it belongs to the discovery
   // mechanism (add-llm-model-discovery), not to a hand edit.
-  { id: "cohere/north-mini-code:free", name: "Cohere North Mini Code (free)", contextWindow: 128000, maxTokens: 8192 },
-  { id: "dots-studio/dots-3-note-preview:free", name: "Dots 3 Note Preview (free)", contextWindow: 128000, maxTokens: 8192 },
-  { id: "liquid/lfm-2.5-2.6b:free", name: "Liquid LFM 2.5 2.6B (free)", contextWindow: 128000, maxTokens: 8192 },
   { id: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", name: "Nemotron 3 Nano Omni 30B (free)", contextWindow: 128000, maxTokens: 8192 },
-  { id: "nvidia/nemotron-3-super-120b-a12b:free", name: "Nemotron 3 Super 120B (free)", contextWindow: 128000, maxTokens: 8192 },
   { id: "nvidia/nemotron-3-ultra-550b-a55b:free", name: "Nemotron 3 Ultra 550B (free)", contextWindow: 128000, maxTokens: 8192 },
   { id: "nvidia/nemotron-3.5-lightning:free", name: "Nemotron 3.5 Lightning (free)", contextWindow: 128000, maxTokens: 8192 },
-  { id: "poolside/laguna-s-2.1:free", name: "Poolside Laguna S 2.1 (free)", contextWindow: 128000, maxTokens: 8192 },
   { id: "google/gemma-4-26b-a4b-it:free", name: "Gemma 4 26B A4B (free)", contextWindow: 128000, maxTokens: 8192 },
-  { id: "poolside/laguna-xs-2.1:free", name: "Poolside Laguna XS 2.1 (free)", contextWindow: 128000, maxTokens: 8192 },
   // glm-5.3-flash is DEMOTED to the tail (2026-11-09 measurement, 24h): **2 ok / 55 failed
   // (96%)** while deepseek-v4.1-flash ran 147/92 (38%). It used to sit third, i.e. it was the
   // first fallback — and when the deepseek budget ran out (seen at 101% tonight) traffic
