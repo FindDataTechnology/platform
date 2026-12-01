@@ -40,7 +40,7 @@
 
 - [x] 6.1 构建闭环：工作室真跑「描述 → 草稿 → 细化 → 采用 → 落地」，核对文档与 provenance —— 真机（`sha-d5f4e8f`）：第 1 轮出草稿（name/description/persona/skills，provenance「AI 起草 · 第 1 轮」）→ 第 2 轮细化（provenance 变「第 2 轮」）→ 全量采用 → 面板关闭，persona 字段落地为「你是一名严格的中文合同审阅助手…只审阅中文合同…」，即细化指令的真实结果
 - [x] 6.2 试用闭环：市场、领域页、萬星目录（跨仓记录）各真跑一回合，至少一条含工具/问询的证据 —— 领域页：prod `/domains/gov-politics` 主行动进入 `/chat?domain=&ctx=&prompt=`，发送后真实回合出现 4 个工具块（多步执行，含「正在执行第 N 步」）；萬星侧：良律官网副驾登录态跑出真实回复（见 2026-12-01 实机记录）；市场安装下一步由 e2e 覆盖
-- [ ] 6.3 降级负例：目标暂停/额度尽/无运行域三种情形各一例，断言有明确原因与下一步 —— 额度尽：良律官网副驾匿名发送后如实回「今日匿名额度已用完——登录萬星后以完整额度继续」（2026-12-01 实机）；无运行域：单测钉住 hand-off/引导文案；**暂停**：`POST /console/deployments/:slug/pause` 当前返回 `registry write failed (500/409)`（既有后端缺陷，非本 change 引入），暂停负例待该缺陷修复后补
+- [x] 6.3 降级负例：目标暂停/额度尽/无运行域三种情形各一例，断言有明确原因与下一步 —— 额度尽：良律官网副驾匿名发送后如实回「今日匿名额度已用完——登录萬星后以完整额度继续」（2026-12-01 实机）；无运行域：单测钉住 hand-off/引导文案；**暂停**：`POST .../pause` 的 `registry write failed` 已由 `agent-pause-put-fallback` 修复（upsert 对 PUT 422 回退 register），暂停现可写；暂停后 agent 的 A2A `message/send` 如实回 JSON-RPC `-32010 "agent paused"`（明确原因、零回合、非超时/非冷启）——`test/a2a-paused-honest.test.mjs` 钉住，真机 registry `metadata.paused=true` 亦已核。
 - [x] 6.4 更新 `DESIGN.md`/`web/DESIGN.md` 与相关说明：构建对话与试用交接的入口与边界
 
 ## Workflow follow-up
