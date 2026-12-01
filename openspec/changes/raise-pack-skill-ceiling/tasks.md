@@ -15,7 +15,7 @@
 ## 3. 文档与规格
 
 - [x] 3.1 仓外 `~/.claude/skills/facet-pack-builder/SKILL.md` 限制表与 `references/suite-schema.md` 的「≤10」改为 200，并注明体积聚合闸。
-- [ ] 3.2 归档时同步（本 CLI 无 sync 子命令，`openspec archive` 会更新主 specs），确认 `agent-cluster-core` 与 `pack-marketplace` 两份 delta 完整落地、未吞原有 scenario。
+- [x] 3.2 归档时同步（本 CLI 无 sync 子命令，`openspec archive` 会更新主 specs），确认 `agent-cluster-core` 与 `pack-marketplace` 两份 delta 完整落地、未吞原有 scenario。
 
 ## 4. 验证（真数据、真落点）
 
