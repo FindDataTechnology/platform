@@ -14,9 +14,9 @@
 
 ## 3. Production seed and acceptance
 
-- [ ] 3.1 Seed the production bundle (documented command) and verify counts/links/MOC coverage in the cell.
-- [ ] 3.2 Run the harness on a production snapshot and record the report (may differ from the local baseline; both are honest).
-- [ ] 3.3 If the baseline reveals a concrete retrieval failure, file it as a follow-up change rather than silently tuning priors.
+- [x] 3.1 Seed the production bundle (documented command) and verify counts/links/MOC coverage in the cell.
+- [x] 3.2 Run the harness on a production snapshot and record the report (may differ from the local baseline; both are honest).
+- [x] 3.3 If the baseline reveals a concrete retrieval failure, file it as a follow-up change rather than silently tuning priors.
 
 ## Workflow follow-up
 

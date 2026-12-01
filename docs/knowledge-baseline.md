@@ -55,3 +55,15 @@ JSON.
   breakdown exists.
 - Seed review workflow: mark a starter set `human-reviewed` so trust priors are
   exercised.
+
+## Production run (same day)
+
+- Production cell bundle after seeding: **253 concepts, 177 resolved links**
+  (includes 11 pre-existing test pages; the seeded set is 242).
+- Evaluation on a pulled snapshot: identical metrics to the local baseline —
+  `recall@5=0.4231`, `citationHit=0.4615`, `structuralRecall=0`,
+  `expansionShare=0.2258`.
+- Every hit remains `unverified`; the seeded pages have not been human-reviewed.
+- The production bundle was seeded by extracting the staged bundle into the cell
+  knowledge directory and rebuilding the index; AppleDouble `._*` files from
+  macOS tar were removed before indexing.
