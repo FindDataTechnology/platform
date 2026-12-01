@@ -2945,7 +2945,10 @@
     },
     "agent": {
       "id": "ID (asignado según las reglas del portal)",
-      "name": "Nombre visible"
+      "name": "Nombre visible",
+      "persona": "Persona (rol)",
+      "personaPlaceholder": "Escribe en segunda persona: quién eres, para quién y dónde está el límite",
+      "personaHint": "Ej.: Eres un asistente paciente de revisión de contratos; habla solo de las cláusulas dadas y di cuando no estés seguro."
     },
     "doc": {
       "section": "Info del documento (envelope del manifiesto)",

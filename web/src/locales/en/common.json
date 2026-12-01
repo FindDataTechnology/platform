@@ -2945,7 +2945,10 @@
     },
     "agent": {
       "id": "ID (assigned by the gate's rules)",
-      "name": "Display name"
+      "name": "Display name",
+      "persona": "Persona",
+      "personaPlaceholder": "Write in the second person: who you are, for whom, and where the boundary is",
+      "personaHint": "e.g. You are a patient contract-review assistant; speak only to the clauses provided and say so when unsure."
     },
     "doc": {
       "section": "Document info (manifest envelope)",

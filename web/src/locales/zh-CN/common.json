@@ -2945,7 +2945,10 @@
     },
     "agent": {
       "id": "ID（自动分配，发布门规范）",
-      "name": "显示名"
+      "name": "显示名",
+      "persona": "角色设定",
+      "personaPlaceholder": "用第二人称写清：你是谁、为谁做什么、边界在哪",
+      "personaHint": "例：你是耐心的合同审阅助手，只就用户提供的条款发言，不确定时明说。"
     },
     "doc": {
       "section": "文档信息（manifest 信封）",

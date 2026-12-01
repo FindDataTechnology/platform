@@ -2945,7 +2945,10 @@
     },
     "agent": {
       "id": "ID (attribué selon les règles du portail)",
-      "name": "Nom affiché"
+      "name": "Nom affiché",
+      "persona": "Persona (rôle)",
+      "personaPlaceholder": "Écris à la deuxième personne : qui tu es, pour qui, et où se situe la limite",
+      "personaHint": "Ex. : Tu es un assistant patient de relecture de contrats ; parle uniquement des clauses fournies et signale l'incertitude."
     },
     "doc": {
       "section": "Infos du document (enveloppe du manifeste)",
