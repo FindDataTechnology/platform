@@ -39,6 +39,8 @@
 
 **替代**：把所有 server 都设成可选、懒连接。否决：`dsh-mcp-client` 没有懒连接语义（apply 时即连接），要实现等于自造一层代理。
 
+**实现状态（2026-12-01）**：分级代码已落（`MCP_STARTUP_TIERING`，需 `PLATFORM_MCP_HOTSWAP!=0`），但部署里 hot-swap 为 0 —— dsh 0.2.2 实测 MCP server-set 增删不热生效，补挂只能重启子进程并打断在途回合。因此本迭代**不启用**；等 dsh 热插拔可用或做「空闲后台重启」再开。
+
 ### D3 单写：先算共享集合，再起 host，再写一次
 
 把 `writeMcpPatch` 拆出「只计算 entries / 共享集合、不落盘」的模式（`dryRun` 或 `returnEntries`），流程改为：
