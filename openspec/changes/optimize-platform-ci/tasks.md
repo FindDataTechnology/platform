@@ -16,7 +16,7 @@
 
 - [x] 3.1 为三个独立锁文件依赖树加 `actions/cache`：`.dsh-matrix`（unit+e2e）、`facet/cli`（unit）、`app`（unit），键为对应 `package-lock.json` 哈希 + OS + node25；安装步骤按 `cache-hit` 守卫，未命中即就地安装（与原流程一致）
 - [x] 3.2 未命中即回退就地安装；`if: steps.<cache>.outputs.cache-hit != 'true'` 守卫保证首跑不破，结果不被误报
-- [ ] 3.3 历史依赖复核：unit 的 `fetch-depth: 0` 因 `test-knowledge-profile-noop` 搜历史而保留（本变更不改，注释已记录理由）
+- [x] 3.3 历史依赖复核：unit 的 `fetch-depth: 0` 因 `test-knowledge-profile-noop` 搜历史而保留（本变更不改，注释已记录理由）——已核：ci.yml 两处 fetch-depth:0 带注释理由；该 test 确有 5 处 git 历史读取（git log/rev-list），保留成立。
 - [x] 3.4 分片划分语义未变：unit 仍按文件列表严格划分、e2e 仍 `workers: 1`；未动 `unit-shard.mjs` / 预算判据
 - [ ] 3.5 出片后实测：首跑（冷缓存）全绿、次跑命中缓存后 unit/e2e 时长下降；job 数与并发预算的进一步收敛留作后续（降 shard 数会拉长单 run 反馈回路且牺牲红点定位粒度，需权衡）
 - [ ] 3.6 出片验证 cache 命中后 push CI 仍全绿
