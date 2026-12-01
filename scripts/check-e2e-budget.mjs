@@ -144,6 +144,7 @@ const KNOWN_FLAKY = new Set([
   "plugins-supply.spec.js", // 2 reds of 6 (43599124908, 43624475405: "the three supply states render")
   "session-navigation-streaming.spec.js", // 3 reds of 6 (43599124908, 43607929997, 43611482706: "new chat leaves the live turn running")
   "session-open.spec.js", // 3 reds of 6 (43602008389, 43607929997, 43624475405: "switch to an unknown session")
+  "session-ownership.spec.js", // 2026-12-01 run 46653388386 @ dc0e8b3: "a user's turn events never reach the other user's transcript" red attempt 1, passed retry #1 (flaky:2, same commit) — samples bob's turn count then asserts unchanged after a fixed 1500ms; bob's own view ticks under load, count grows with no real leak (REST disjointness still holds)
   // 2026-11-23, measured both ways on the same commit: red on snapshot
   // 463668c22 ("publish: preview never writes…") and green on the next one
   // (881adfe05) with no code change in between — plus 9/9 green standalone
