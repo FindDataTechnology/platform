@@ -13,13 +13,13 @@
 
 ## 3. Workspace
 
-- [ ] 3.1 Add export and import actions with the report and list refresh; verify a valid import and a refused import in the running app.
+- [x] 3.1 Add export and import actions with the report and list refresh; verify a valid import and a refused import in the running app.
 
 ## 4. Acceptance
 
 - [x] 4.1 Run the affected unit set and verify green.
-- [ ] 4.2 Deploy and verify in production: export a bundle, import it back (skip/identical), and confirm counts + search.
-- [ ] 4.3 Verify a refused import (divergent id without overwrite) changes nothing.
+- [x] 4.2 Deploy and verify in production: export a bundle, import it back (skip/identical), and confirm counts + search.
+- [x] 4.3 Verify a refused import (divergent id without overwrite) changes nothing.
 
 ## Workflow follow-up
 
