@@ -117,3 +117,12 @@ generated: { by: "human:alice", at: "2026-12-01T00:00:00Z" }
 - `runtime: daas` 是预留 seam，未配置连接器时返回 `runtime_unavailable`，不会把正文当值。
 - 运行会写 `knowledge_attestations` 审计；确定性 attester 重算并比对 digest，`attested` 才代表通过。
 - 检索命中会带 `attested` / `computedAt`。内置 runtime：`bundle.concept-count`、`bundle.type-count`、`bundle.trust-count`、`bundle.link-count`。
+
+## Bundle 导出 / 导入
+
+- `GET /api/knowledge/export`：确定性的 `.tar.gz`（同一 bundle 两次导出字节一致）。
+- `POST /api/knowledge/import?mode=skip|overwrite`，`Content-Type: application/gzip`：
+  - 先校验全部条目（绝对路径/`..`/非 `.md`/超限一律整包拒绝，零写入）；
+  - 默认 `skip`：同 id 同字节跳过；同 id 不同字节整包拒绝；`overwrite` 才替换；
+  - 成功后会重建索引并重新生成 `index.md`，返回 imported/skipped/refused 报告。
+- 工作区「导出 / 导入」按钮即这两个接口；导入被拒会显示原因，列表不变。
