@@ -13,6 +13,18 @@ fs.writeFileSync(path.join(bundle, "index.md"), "# Map\n");
 fs.writeFileSync(path.join(bundle, "notes/a.md"), "---\ntype: Note\ntitle: A\ndescription: x\n---\na\n");
 fs.writeFileSync(path.join(bundle, "notes/b.md"), "---\ntype: Note\ntitle: B\ndescription: x\n---\nb\n");
 
+test("long CJK paths use a PAX header and round-trip", () => {
+  const longRel = "notes/这是一个非常长的中文知识页标题用来超过一百字节的ustar限制并验证扩展头.md";
+  fs.writeFileSync(path.join(bundle, longRel), "---\ntype: Note\ntitle: 长\ndescription: x\n---\nlong\n");
+  const archive = exportBundle(bundle);
+  const dest = path.join(tmp, "pax-dest");
+  fs.mkdirSync(dest, { recursive: true });
+  const r = importBundle(archive, { bundleDir: dest });
+  assert.equal(r.ok, true);
+  assert.equal(fs.readFileSync(path.join(dest, longRel), "utf8").includes("long"), true);
+  fs.rmSync(path.join(bundle, longRel));
+});
+
 test("export is deterministic and round-trips", () => {
   const one = exportBundle(bundle);
   const two = exportBundle(bundle);

@@ -22,27 +22,38 @@ function octal(buf, offset, len, value) {
 
 function headerFor(name, size) {
   const buf = Buffer.alloc(512);
-  let prefix = "";
-  let base = name;
-  if (Buffer.byteLength(name) > 100) {
-    const slash = name.lastIndexOf("/");
-    prefix = name.slice(0, slash);
-    base = name.slice(slash + 1);
-    if (Buffer.byteLength(prefix) > 155 || Buffer.byteLength(base) > 100) {
-      throw new Error(`path too long for ustar: ${name}`);
-    }
-  }
-  buf.write(base, 0, 100, "utf8");
+  // The caller has already decided whether a PAX header carries the real
+  // path; this header holds either the full name or a truncated fallback.
+  const bytes = Buffer.from(name, "utf8");
+  buf.write(bytes.subarray(0, 100).toString("utf8"), 0, 100, "utf8");
   octal(buf, 100, 8, 0o644);
   octal(buf, 108, 8, 0);
   octal(buf, 116, 8, 0);
   octal(buf, 124, 12, size);
   octal(buf, 136, 12, 0); // mtime 0 → deterministic
-  buf.fill(0x20, 148, 156); // checksum field spaces while summing
+  buf.fill(0x20, 148, 156);
   buf.write("0", 156, 1, "ascii");
   buf.write("ustar\0", 257, 6, "ascii");
   buf.write("00", 263, 2, "ascii");
-  if (prefix) buf.write(prefix, 345, 155, "utf8");
+  let sum = 0;
+  for (const b of buf) sum += b;
+  buf.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148, 8, "ascii");
+  return buf;
+}
+
+function paxHeader(name, type, body) {
+  const buf = Buffer.alloc(512);
+  const headerName = `PaxHeaders/${name.slice(0, 80)}`;
+  Buffer.from(headerName, "utf8").subarray(0, 100).copy(buf, 0);
+  octal(buf, 100, 8, 0o644);
+  octal(buf, 108, 8, 0);
+  octal(buf, 116, 8, 0);
+  octal(buf, 124, 12, body.length);
+  octal(buf, 136, 12, 0);
+  buf.fill(0x20, 148, 156);
+  buf.write(type, 156, 1, "ascii");
+  buf.write("ustar\0", 257, 6, "ascii");
+  buf.write("00", 263, 2, "ascii");
   let sum = 0;
   for (const b of buf) sum += b;
   buf.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148, 8, "ascii");
@@ -57,7 +68,14 @@ export function tarEncode(entries) {
   const chunks = [];
   for (const { name, data } of [...entries].sort((a, b) => a.name.localeCompare(b.name))) {
     const bytes = Buffer.isBuffer(data) ? data : Buffer.from(data, "utf8");
-    chunks.push(headerFor(name, bytes.length), bytes, Buffer.alloc(pad512(bytes.length)));
+    if (Buffer.byteLength(name) > 100) {
+      // PAX extended header: the reader overrides the following entry's path.
+      const body = Buffer.from(`path=${name}\n`, "utf8");
+      chunks.push(paxHeader(name, "x", body), body, Buffer.alloc(pad512(body.length)));
+      chunks.push(headerFor(name.slice(0, 90), bytes.length), bytes, Buffer.alloc(pad512(bytes.length)));
+    } else {
+      chunks.push(headerFor(name, bytes.length), bytes, Buffer.alloc(pad512(bytes.length)));
+    }
   }
   chunks.push(Buffer.alloc(1024));
   return Buffer.concat(chunks);
@@ -73,6 +91,7 @@ function readString(buf, offset, len) {
 export function tarDecode(buf) {
   const entries = [];
   let off = 0;
+  let pendingPath = null;
   while (off + 512 <= buf.length) {
     const header = buf.subarray(off, off + 512);
     if (header.every((b) => b === 0)) break;
@@ -86,8 +105,15 @@ export function tarDecode(buf) {
     if (off + size > buf.length) throw new Error("truncated tar entry");
     const data = buf.subarray(off, off + size);
     off += size + pad512(size);
+    if (type === "x") {
+      const text = data.toString("utf8");
+      const m = text.match(/path=([^\n]+)\n/);
+      if (m) pendingPath = m[1];
+      continue;
+    }
     if (type !== "0" && type !== "\0") throw new Error(`unsupported tar entry type: ${type}`);
-    entries.push({ name: full, data: Buffer.from(data) });
+    entries.push({ name: pendingPath || full, data: Buffer.from(data) });
+    pendingPath = null;
   }
   return entries;
 }
