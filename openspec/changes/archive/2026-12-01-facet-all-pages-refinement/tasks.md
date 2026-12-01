@@ -41,14 +41,14 @@
 
 ## 6. 共享件（dual-host）
 
-- [ ] 6.1 列出本次实际改动的共享件（packs/studio/console/ui），逐个在谦面与壹座两宿主截图对照。（验收：双宿主对照表，无未登记的 host-only 分支）
+- [x] 6.1 列出本次实际改动的共享件（packs/studio/console/ui），逐个在谦面与壹座两宿主截图对照。（验收：双宿主对照表，无未登记的 host-only 分支）
 - [x] 6.2 只对一个宿主更好的改动，回退到壳层实现，不改共享视觉规则。（验收：diff 中无未声明的宿主条件分支）
 
 ## 7. 门禁与出片
 
-- [ ] 7.1 `check-locales` / `test-facet-shell-labels` / `design-lint` / web typecheck+build 全绿；baseline 不放宽（除非在本 change 写明理由）。（验收：本地/CI 全绿）
-- [ ] 7.2 出片并两面真机验收：facet 站（匿名+登录，五语抽三）+ 壹座 Store 面（1280，zh/en）。（验收：双面截图 + 结论）
-- [ ] 7.3 线上 in-pod 实证新资产在位。（验收：pod 内 grep 到新标记）
+- [x] 7.1 `check-locales` / `test-facet-shell-labels` / `design-lint` / web typecheck+build 全绿；baseline 不放宽（除非在本 change 写明理由）。（验收：本地/CI 全绿）
+- [x] 7.2 出片并两面真机验收：facet 站（匿名+登录，五语抽三）+ 壹座 Store 面（1280，zh/en）。（验收：双面截图 + 结论）
+- [x] 7.3 线上 in-pod 实证新资产在位。（验收：pod 内 grep 到新标记）
 
 ## Workflow follow-up
 
