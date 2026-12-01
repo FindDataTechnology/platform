@@ -10,9 +10,9 @@
 
 ## 3. 验收（真浏览器）
 
-- [ ] 3.1 真机：Studio 打开 agent 文档 →「角色」卡 persona 有标签「角色设定」+ 占位提示 + 一行 hint（非裸框）。
-- [ ] 3.2 输入照旧落 `agents[].persona`（保存/铸造不报错）；AI 起草采用 persona 后文本正确落入该框。
-- [ ] 3.3 五语切换：persona 三条文案齐全，无缺键。
+- [x] 3.1 真机：Studio 打开 agent 文档 →「角色」卡 persona 有标签「角色设定」+ 占位提示 + 一行 hint（非裸框）。
+- [x] 3.2 输入照旧落 `agents[].persona`（保存/铸造不报错）；AI 起草采用 persona 后文本正确落入该框。
+- [x] 3.3 五语切换：persona 三条文案齐全，无缺键。
 
 ## Workflow follow-up
 
