@@ -1045,7 +1045,10 @@ async function initDshAgent() {
   // runtime is up, how many HTTP servers were unreachable within the same
   // startup budget the runtime enforced. Child-side timeouts stay visible in the
   // cell log; this is the part the parent can observe honestly.
-  const wakeMcp = { declared: 0, unreachable: null };
+  // Stored on ctx: the log line lives in startDshRuntime (a different scope),
+  // and a bare local here made that line throw ReferenceError at ready —
+  // "agent init failed" for every cold cell (live 2026-12-01).
+  ctx.wakeMcp = { declared: 0, unreachable: null };
   // Tiered startup (copilot-cold-boot D2): activation is serial (~1.5s/server),
   // so boot writes only the core set and the rest join by the existing MCP HMR
   // hot-swap once the runtime is ready. Requires hot-swap; with
@@ -1088,8 +1091,8 @@ async function initDshAgent() {
   const finalMcp = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", returnEntries: true, coreOnly: tieredStartup });
   mcpPatchPath = finalMcp.patchPath;
   mcpEntries = finalMcp.entries;
-  wakeMcp.tiered = tieredStartup;
-  wakeMcp.deferred = tieredStartup
+  ctx.wakeMcp.tiered = tieredStartup;
+  ctx.wakeMcp.deferred = tieredStartup
     ? mcpEntries.filter((e) => !mcpStartupCoreNames().includes(e?.config?.serverName)).length
     : 0;
 
@@ -1289,7 +1292,7 @@ async function initDshAgent() {
     // has a workspace.
     try {
       const full = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", returnEntries: true });
-      console.log(`[mcp-tier] deferred ${wakeMcp.deferred} server(s) written for hot-swap (${full.entries.length} total)`);
+      console.log(`[mcp-tier] deferred ${ctx.wakeMcp.deferred} server(s) written for hot-swap (${full.entries.length} total)`);
     } catch (err) {
       console.warn(`[mcp-tier] deferred write failed: ${err?.message || err}`);
     }
@@ -1538,6 +1541,7 @@ async function startDshRuntime() {
   ctx.wakeProfileMs = spawnStart - (ctx.wakeStart ?? spawnStart);
   await ctx.dshBridge.start();
   const total = Date.now() - (ctx.wakeStart ?? spawnStart);
+  const wakeMcp = (ctx.wakeMcp ??= { declared: 0, unreachable: null });
   wakeMcp.declared = Array.isArray(mcpEntries) ? mcpEntries.length : 0;
   let budget = 1500;
   try {
