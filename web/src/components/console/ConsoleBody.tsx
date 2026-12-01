@@ -284,7 +284,7 @@ export function ConsoleBody({ view }: { view: ConsoleViewModel }) {
     view.blocks.length > 0 &&
     view.blocks.every((b) => b.state === "absent") &&
     new Set(view.blocks.map((b) => b.absentReason ?? "unknown")).size === 1
-      ? view.blocks[0].absentReason ?? "unknown"
+      ? view.blocks[0]?.absentReason ?? "unknown"
       : null;
   return (
     <div className="space-y-3" data-testid="console-body">

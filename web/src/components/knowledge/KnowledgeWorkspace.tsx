@@ -316,7 +316,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
     if (!selected) return;
     try {
       const page = await publishKnowledgePage(selected.id);
-      showToast({ title: "已共享到团队", description: `${selected.id} · ${page.unchanged ? "未变化" : "已发布"}` });
+      showToast({ severity: "success", title: "已共享到团队", description: `${selected.id} · ${page.unchanged ? "未变化" : "已发布"}` });
       await refresh();
     } catch (err) {
       showToast({ title: "共享失败", description: (err as Error).message, severity: "error" });
@@ -327,7 +327,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
     if (!selected) return;
     try {
       await unpublishKnowledgePage(selected.id);
-      showToast({ title: "已取消共享", description: selected.id });
+      showToast({ severity: "success", title: "已取消共享", description: selected.id });
       await refresh();
     } catch (err) {
       showToast({ title: "取消共享失败", description: (err as Error).message, severity: "error" });
