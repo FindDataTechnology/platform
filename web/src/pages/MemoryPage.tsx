@@ -12,10 +12,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import {
-  listMemoryEntries, listPromotions, acceptPromotion, ignorePromotion,
+  listMemoryEntries, listPromotions, acceptPromotion, ignorePromotion, promoteMemoryEntry,
   type MemoryEntry, type MemoryQuery, type PromotionProposal,
 } from "@/api/memory";
 import { Tabs } from "@/components/ui/tabs";
+import { showToast } from "@/components/ui/toast";
 // 语音采集入口（add-voice-capture-lane 5.1）：会议录音切片的产物是「记忆的
 // 上一步」——本页的本周节奏本就数 L0 捕获，入口放在这里与语义一致。入口自身
 // 读 /api/voice/status，车道不可用时整颗按钮不渲染（不留不可用的门）。
@@ -199,6 +200,15 @@ export function MemoryPage() {
       void load(); // 接受会翻 tier——列表/徽章取最新（5.2 复用既有 tier 渲染，不另造解析）
     }
   };
+
+  const promote = useCallback(async (path: string) => {
+    try {
+      const r = await promoteMemoryEntry(path);
+      showToast({ severity: "success", title: "已晋升为知识页", description: `${r.id}${r.created ? "" : "（已存在）"}` });
+    } catch (e) {
+      showToast({ severity: "error", title: "晋升失败", description: (e as Error).message });
+    }
+  }, []);
 
   const projects = useMemo(() => [...new Set(items.map((i) => i.project))].slice(0, 8), [items]);
 
@@ -491,6 +501,16 @@ export function MemoryPage() {
                     ) : null}
                     <span className="min-w-0 flex-1 truncate text-sm" data-testid="memory-timeline-title">{it.title}</span>
                     <span className="shrink-0 text-xs text-muted-foreground">{String(it.ts ?? "").slice(0, 10)}</span>
+                  {it.layer !== "L0" && (
+                    <button
+                      type="button"
+                      className="shrink-0 rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted"
+                      onClick={() => promote(it.path)}
+                      data-testid="memory-promote"
+                    >
+                      晋升为知识页
+                    </button>
+                  )}
                   </div>
                 </div>
               );
@@ -525,6 +545,16 @@ export function MemoryPage() {
                     );
                   })()}
                   <span className="shrink-0 text-xs text-muted-foreground">{String(it.ts ?? "").slice(0, 10)}</span>
+                  {it.layer !== "L0" && (
+                    <button
+                      type="button"
+                      className="shrink-0 rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted"
+                      onClick={() => promote(it.path)}
+                      data-testid="memory-promote"
+                    >
+                      晋升为知识页
+                    </button>
+                  )}
                 </div>
                 {(it.tags?.length ?? 0) > 0 || it.source_ref ? (
                   <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">

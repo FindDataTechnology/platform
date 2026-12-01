@@ -9,6 +9,7 @@ import { cellMemoryConfig, personTokenFor } from "@finddatatechnology/yongyi-cli
 import * as dbModule from "../../db.js";
 import { memoryRows, unexecutedMemory } from "../../lib/pack-memory.js";
 import { packMemoryRootKey } from "../../lib/pack-memory-policy.js";
+import { promoteMemoryPage, PromotionNotFound } from "../../memory-promote.js";
 
 /**
  * The declaration a preview must show, with `knowledge.memory` folded in as the
@@ -87,6 +88,29 @@ export function registerMemoryRoutes(ctx) {
     } catch (err) {
       // degrade-open：面板显示降级态，不影响其它功能。
       return res.status(503).json({ error: String(err?.message ?? err), code: "memory_unavailable" });
+    }
+  });
+
+  // POST /api/memory/promote — 把一条记忆页晋升为知识库草稿
+  // (openspec: memory-to-knowledge-promotion). 读用 person 令牌；越界/不存在
+  // 一律回 404，不确认存在性；记忆服务不可用时不写任何知识页。
+  app.post("/api/memory/promote", async (req, res) => {
+    try {
+      const cfg = cellMemoryConfig(process.env);
+      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_unavailable" });
+      const email = req.user?.email ?? null;
+      if (!email) return res.status(401).json({ error: "未登录", code: "unauthenticated" });
+      const path = typeof req.body?.path === "string" ? req.body.path.trim() : "";
+      if (!path) return res.status(400).json({ error: "path_required", code: "path_required" });
+      const token = await personTokenFor(cfg, email);
+      if (!token) return res.status(503).json({ error: "记忆令牌不可用", code: "memory_unavailable" });
+      const promoted = await promoteMemoryPage({ cfg, token, path });
+      res.json({ page: promoted, created: promoted.created });
+    } catch (err) {
+      if (err instanceof PromotionNotFound || /not_found|forbidden_project/.test(String(err?.message))) {
+        return res.status(404).json({ error: "memory page not found", code: "not_found" });
+      }
+      return res.status(503).json({ error: String(err?.message ?? err), code: "promotion_failed" });
     }
   });
 
