@@ -104,3 +104,26 @@ test("dryRun computes the composition without touching disk", async () => {
     await rm(d, { recursive: true, force: true });
   }
 });
+
+test("coreOnly writes just the core set while returning the whole composition", async () => {
+  const d = await tmp();
+  try {
+    const dshHome = path.join(d, "dsh");
+    const mcpConfig = path.join(d, "mcp.json");
+    await writeFile(
+      mcpConfig,
+      JSON.stringify({ mcpServers: { actions: { command: "node", args: ["a.js"] }, demo: { command: "node", args: ["d.js"] } } }),
+      "utf8",
+    );
+    const dirs = { dshHome, profileName: "platform", mcpConfig };
+    const { writeMcpPatch } = await import("../dsh-profile.js");
+    const out = await writeMcpPatch({ dirs, returnEntries: true, coreOnly: true });
+    const patch = await readFile(path.join(dshHome, "profiles", "platform", "mcp.patch.yml"), "utf8");
+    assert.match(patch, /serverName: actions/, "core server is in the startup patch");
+    assert.equal(/serverName: demo/.test(patch), false, "non-core server is deferred");
+    assert.deepEqual(out.entries.map((e) => e.config.serverName).sort(), ["actions", "demo"], "caller still gets the whole set");
+    assert.equal(out.entries.every((e) => e.config.startupTimeoutMs === 1500), true);
+  } finally {
+    await rm(d, { recursive: true, force: true });
+  }
+});

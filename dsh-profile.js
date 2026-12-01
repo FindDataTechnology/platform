@@ -1048,6 +1048,16 @@ export function sharedCellAllowed(ownerEmail, env = process.env) {
 // server": activation resolves at the budget, the cell becomes ready, and the
 // existing reconnect policy picks the server up later.
 const MCP_STARTUP_TIMEOUT_DEFAULT_MS = 1500;
+// Core startup set (copilot-cold-boot D2): the servers a conversation needs to
+// be useful. Activation is serial (~1.5s/server measured), so this list is the
+// difference between a ~10s ready and a ~30s one. Everything else is deferred to
+// the post-ready hot-swap.
+export const MCP_STARTUP_CORE_NAMES = ["actions", "fleet", "library", "cron", "delegation", "input-request", "fd-memory"];
+export function mcpStartupCore(env = process.env) {
+  const raw = String(env?.MCP_STARTUP_CORE || "").trim();
+  if (!raw) return MCP_STARTUP_CORE_NAMES;
+  return raw.split(/[,\s]+/).map((s) => s.trim()).filter(Boolean);
+}
 export function mcpStartupBudget(env = process.env) {
   const raw = Number(env?.MCP_STARTUP_TIMEOUT_MS);
   return Number.isFinite(raw) && raw > 0 ? raw : MCP_STARTUP_TIMEOUT_DEFAULT_MS;
@@ -1419,7 +1429,7 @@ export function authorizationHeadersChanged(prev, next) {
   return false;
 }
 
-export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false, dryRun = false } = {}) {
+export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false, dryRun = false, coreOnly = false } = {}) {
   // `dirs` re-aims this writer at a private home — the same contract every
   // other writer here honors through targetPaths (settings/credentials/
   // presets/tool-filter/overlay). It is not cosmetic: without it the path
@@ -1987,7 +1997,15 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
   // then performs the single real write with MCP_SATELLITE_HOST_URL in place —
   // the old flow wrote twice per wake (before and after the host existed), and
   // the second write could never reuse the first because the URLs differ.
-  if (dryRun) return { patchPath: null, entries: fileEntries, shared: sharedSatelliteNames };
+  const composedEntries = fileEntries;
+  applyMcpStartupBudget(composedEntries);
+  if (coreOnly) {
+    // Only the startup patch is narrowed; the returned/entry list stays whole so
+    // the caller can write the remainder after ready.
+    const core = new Set(mcpStartupCore());
+    fileEntries = fileEntries.filter((e) => core.has(e?.config?.serverName));
+  }
+  if (dryRun) return { patchPath: null, entries: composedEntries, shared: sharedSatelliteNames };
 
   // Preflight health signal (add-mcp-credential-hygiene D5): fire-and-forget
   // probe of every http entry with the exact URL+headers the patch carries —
@@ -2001,7 +2019,7 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
 
   if (fileEntries.length === 0) {
     console.log("[dsh-profile] no MCP servers configured; skipping --patch");
-    return returnEntries ? { patchPath: null, entries, shared: sharedSatelliteNames } : null;
+    return returnEntries ? { patchPath: null, entries: composedEntries, shared: sharedSatelliteNames } : null;
   }
   mkdirSync(dirname(patchPath), { recursive: true });
   // Wrap entries in an `insert` list — a bare `{id, config}` is treated by
@@ -2056,7 +2074,7 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
     // deliberately not inspected, and naming it made lint read it as an unused
     // variable — the intent was always an empty catch, not a swallowed one.)
   }
-  return returnEntries ? { patchPath, entries, shared: sharedSatelliteNames } : patchPath;
+  return returnEntries ? { patchPath, entries: composedEntries, shared: sharedSatelliteNames } : patchPath;
 }
 
 let benchSuppressedWarned = false;

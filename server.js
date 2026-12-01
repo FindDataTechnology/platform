@@ -915,7 +915,7 @@ async function initDshAgent() {
   const wakeStart = Date.now();
   ctx.wakeStart = wakeStart;
   const { DshBridge } = await import("./dsh-bridge.js");
-  const { writeLlmProfile, writeMcpPatch, writeSkillsPatch, writePresetsPatch, writePermissionsPatch, writeToolSearchPatch, writeChartBindPatch, writeUserQuestionsPatch, writePluginSupplyPatch, writeSaveLibraryPatch, writeCostAttributionPatch, ensureCredentialsStore, ensureDshHome, buildScrubbedEnv, knownPresetIds, DEFAULT_AGENT_PRESET, readPatchAuthorizations, authorizationHeadersChanged, personaScopedSkillsEnabled, personaSkillDirs } = await import("./dsh-profile.js");
+  const { writeLlmProfile, writeMcpPatch, writeSkillsPatch, mcpStartupCore: mcpStartupCoreNames, writePresetsPatch, writePermissionsPatch, writeToolSearchPatch, writeChartBindPatch, writeUserQuestionsPatch, writePluginSupplyPatch, writeSaveLibraryPatch, writeCostAttributionPatch, ensureCredentialsStore, ensureDshHome, buildScrubbedEnv, knownPresetIds, DEFAULT_AGENT_PRESET, readPatchAuthorizations, authorizationHeadersChanged, personaScopedSkillsEnabled, personaSkillDirs } = await import("./dsh-profile.js");
 
   // Scaffold $DSH_HOME if it is fresh — a hosted cell's per-user home always
   // is, and dsh refuses to boot a profile that was never materialized.
@@ -1046,6 +1046,12 @@ async function initDshAgent() {
   // startup budget the runtime enforced. Child-side timeouts stay visible in the
   // cell log; this is the part the parent can observe honestly.
   const wakeMcp = { declared: 0, unreachable: null };
+  // Tiered startup (copilot-cold-boot D2): activation is serial (~1.5s/server),
+  // so boot writes only the core set and the rest join by the existing MCP HMR
+  // hot-swap once the runtime is ready. Requires hot-swap; with
+  // PLATFORM_MCP_HOTSWAP=0 this stays off and the full patch is written at boot.
+  const tieredStartup =
+    process.env.MCP_STARTUP_TIERING !== "0" && process.env.PLATFORM_MCP_HOTSWAP !== "0";
   const dryMcp = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", dryRun: true });
   let mcpEntries = dryMcp.entries;
   let mcpPatchPath = null;
@@ -1079,9 +1085,13 @@ async function initDshAgent() {
   // is already in env, so this patch is the final shape. The old flow wrote a
   // pre-host version first and a post-host version second; their bytes differ
   // by construction, which is why profile reuse could never hit.
-  const finalMcp = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", returnEntries: true });
+  const finalMcp = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", returnEntries: true, coreOnly: tieredStartup });
   mcpPatchPath = finalMcp.patchPath;
   mcpEntries = finalMcp.entries;
+  wakeMcp.tiered = tieredStartup;
+  wakeMcp.deferred = tieredStartup
+    ? mcpEntries.filter((e) => !mcpStartupCoreNames().includes(e?.config?.serverName)).length
+    : 0;
 
   // Write the skill-filesystem config override (customSkillDirs). The dir
   // list is the resource scope (add-pack-agent-scoping): the writer derives
@@ -1273,6 +1283,17 @@ async function initDshAgent() {
     env: dshChildEnv,
   };
   await startDshRuntime();
+  if (tieredStartup) {
+    // Deferred servers join via the same HMR hot-swap the connector REST lanes
+    // use (mcp.patch.yml is watched). Off the critical path: the human already
+    // has a workspace.
+    try {
+      const full = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", returnEntries: true });
+      console.log(`[mcp-tier] deferred ${wakeMcp.deferred} server(s) written for hot-swap (${full.entries.length} total)`);
+    } catch (err) {
+      console.warn(`[mcp-tier] deferred write failed: ${err?.message || err}`);
+    }
+  }
   // MCP live-reload (design D1): the REST routes mutate the DB then call this to
   // rewrite mcp.patch.yml in place — cordis-plugin-include/hmr watches that file
   // (confirmed by source inspection; see design Open Question 1) and hot-swaps
@@ -1531,7 +1552,8 @@ async function startDshRuntime() {
   ctx.wakeMcp = { ...wakeMcp, budget };
   console.log(
     `[wake] total=${total}ms profile=${ctx.wakeProfileMs}ms spawn+handshake=${Date.now() - spawnStart}ms ` +
-      `mcp_declared=${wakeMcp.declared} mcp_unreachable=${wakeMcp.unreachable ?? "?"} mcp_budget_ms=${budget}`,
+      `mcp_declared=${wakeMcp.declared} mcp_unreachable=${wakeMcp.unreachable ?? "?"} mcp_budget_ms=${budget} ` +
+      `tiered=${wakeMcp.tiered ? 1 : 0} deferred=${wakeMcp.deferred ?? 0}`,
   );
   // Warm the preset roster cache so the ready sync can answer list_presets
   // without a second bridge round-trip (best-effort: empty roster on failure).
