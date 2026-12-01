@@ -33,6 +33,11 @@ const mock = await new Promise((resolve) => {
     req.on("end", () => {
       if (req.method === "POST" && req.url === "/v1/chat/completions") {
         const model = JSON.parse(Buffer.concat(chunks).toString()).model;
+        if (behavior[model] === "retired") {
+          res.writeHead(404, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: { message: `${model} is no longer available on OpenRouter: no provider serves this model anymore.`, type: "no_provider_available" } }));
+          return;
+        }
         if (behavior[model] === "ok") {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: "ok" } }] }));
@@ -169,4 +174,38 @@ test("user-provider default resolves its own credentials and falls back across r
   assert.equal(llm.getDefault().providerId, "volces");
   assert.equal(events[0].type, "model_fallback");
   llm.clearVolcesOverride();
+});
+
+// 2026-12-01: OpenRouter retired every `:free` id the roster carried; the 404
+// body is terminal but classified as a plain error, so boot "kept" the dead
+// lane forever. With the retirement shapes classified as unauthorized the
+// guard moves the default — and when no discovery map exists it uses the
+// deployment's declared DEFAULT_MODEL instead of keeping the corpse.
+test("retired-model 404 falls back, using the declared DEFAULT_MODEL when no discovery exists", async () => {
+  llm.setVolcesOverride({
+    baseUrl: mock.url,
+    models: [
+      { id: "cohere/north-mini-code:free", name: "Cohere", contextWindow: 128000, maxTokens: 8192 },
+      { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", contextWindow: 128000, maxTokens: 32768 },
+    ],
+  });
+  setBehavior({ "cohere/north-mini-code:free": "retired", "deepseek-v4.1-flash": "ok" });
+  process.env.DEFAULT_MODEL = "deepseek-v4.1-flash";
+  try {
+    const { ctx, events } = ctxFixture(
+      [
+        { id: "cohere/north-mini-code:free", name: "Cohere", provider: "volces" },
+        { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", provider: "volces" },
+      ],
+      { id: "cohere/north-mini-code:free", provider: "volces", name: "Cohere" }
+    );
+    const outcome = await guardDefaultLane(ctx, { reason: "boot" });
+    assert.equal(outcome.action, "fell_back");
+    assert.equal(outcome.to, "deepseek-v4.1-flash");
+    assert.equal(llm.getDefault().modelId, "deepseek-v4.1-flash");
+    assert.equal(events.length, 1);
+  } finally {
+    delete process.env.DEFAULT_MODEL;
+    llm.clearVolcesOverride();
+  }
 });

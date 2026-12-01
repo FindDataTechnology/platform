@@ -88,6 +88,15 @@ async function firstServingModel(ctx, skipId) {
     if (m.id === skipId) continue;
     if ((await discoveryStatusFor(m)) === "serving") return m;
   }
+  // No sync has classified anything (fresh cell, or the roster came from a
+  // persisted provider doc). A deployment that names DEFAULT_MODEL has asserted
+  // that model on purpose — use it rather than keeping a lane the upstream just
+  // retired (2026-12-01: every `:free` id 404'd and no discovery map existed).
+  const declared = String(process.env.DEFAULT_MODEL || "").trim();
+  if (declared && declared !== skipId) {
+    const m = (ctx.dshModels || []).find((x) => x.id === declared);
+    if (m) return m;
+  }
   return null;
 }
 
