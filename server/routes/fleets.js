@@ -730,8 +730,61 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   });
 
   // Audit attribution (add-fleet-row-update-audit): every fleet-row write
-  // from this router stamps who and through which route.
-  const auditMeta = (req, via) => ({ actor: resolveUser(req)?.email ?? null, via });
+  // Cross-domain service writes (facet-agui-run-and-review): 谦面 acts for the
+  // logged-in owner over the shared FACET_INTERNAL_TOKEN. The token alone can
+  // name any owner, so it is narrowed to an explicit verb allowlist AND the
+  // caller must state the owner (x-facet-owner); requireOwnedFleet then still
+  // enforces fleet.ownerEmail === that owner. Nothing wider than answer /
+  // start / pause — no execute-now, no dispatch, no member edits.
+  const SERVICE_WRITE_MATCHERS = [
+    (req) => req.method === "POST" && /^\/[^/]+\/decisions\/[^/]+\/(approve|reject|reopen|amend)$/.test(req.path),
+    (req) => req.method === "POST" && /^\/[^/]+\/start$/.test(req.path),
+    (req) =>
+      req.method === "PATCH" &&
+      /^\/[^/]+$/.test(req.path) &&
+      ["active", "paused"].includes(req.body?.state) &&
+      Object.keys(req.body ?? {}).every((k) => k === "state"),
+  ];
+  const serviceOwnerFor = (req) => {
+    if (req.__facetServiceOwner !== undefined) return req.__facetServiceOwner;
+    let owner = null;
+    const expected = String(process.env.FACET_INTERNAL_TOKEN || "");
+    const got = String(req.headers["x-facet-token"] || "");
+    if (expected && got && got.length === expected.length && timingSafeEqual(Buffer.from(got), Buffer.from(expected))) {
+      const named = String(req.headers["x-facet-owner"] || "").trim();
+      if (named && SERVICE_WRITE_MATCHERS.some((m) => m(req))) owner = named;
+    }
+    req.__facetServiceOwner = owner;
+    return owner;
+  };
+
+  // from this router stamps who and through which route. A cross-domain service
+  // write is attributed to the owner it names (`facet-owner:<email>`).
+  const auditMeta = (req, via) => {
+    const svc = serviceOwnerFor(req);
+    return { actor: svc ? `facet-owner:${svc}` : (resolveUser(req)?.email ?? null), via };
+  };
+
+  // Idempotent service writes (3.3): a repeated request with the same
+  // x-facet-idempotency-key replays the first response instead of applying the
+  // transition twice. Bounded FIFO. Only the service path is cached.
+  const serviceWriteIdem = new Map();
+  router.use((req, res, next) => {
+    if (!serviceOwnerFor(req)) return next();
+    const key = String(req.headers["x-facet-idempotency-key"] || "").trim();
+    if (!key) return next();
+    const hit = serviceWriteIdem.get(key);
+    if (hit) return res.status(hit.status).json(hit.body);
+    const origJson = res.json.bind(res);
+    res.json = (body) => {
+      if (res.statusCode < 500) {
+        serviceWriteIdem.set(key, { status: res.statusCode, body });
+        if (serviceWriteIdem.size > 1000) serviceWriteIdem.delete(serviceWriteIdem.keys().next().value);
+      }
+      return origJson(body);
+    };
+    next();
+  });
 
   // ── Post-model helpers (add-fleet-post-model) ─────────────────────────────
   //
@@ -841,7 +894,8 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   };
 
   const requireOwnedFleet = (req, res) => {
-    const user = resolveUser(req);
+    const svc = serviceOwnerFor(req);
+    const user = svc ? { email: svc, groups: [] } : resolveUser(req);
     if (!user) {
       res.status(401).json({ error: "Authentication required" });
       return null;

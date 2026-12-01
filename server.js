@@ -150,6 +150,7 @@ import { registerPackRoutes as registerCellPackRoutes } from "./server/routes/pa
 import { registerBindingMintRoutes } from "./server/routes/binding-mint.js";
 import { registerGatewayTurnRoutes } from "./server/routes/gateway-turn.js";
 import { createTrialExecRoutes } from "./server/routes/trial-exec.js";
+import { createFleetBridgeRoutes } from "./server/routes/fleet-bridge.js";
 import { registerOverlayRoutes } from "./server/routes/overlay.js";
 import { registerAgentRosterRoutes } from "./server/routes/agent-roster.js";
 import { registerCustomPresetRoutes } from "./server/routes/custom-presets.js";
@@ -600,6 +601,10 @@ registerCellPackRoutes(ctx);
 // here over the shared internal credential (x-facet-token); the report returns
 // in one body and the doc of record stays on the facet side (D1).
 createTrialExecRoutes(app);
+// Fleet bridge (facet-agui-run-and-review): 谦面's AG-UI-typed run lifecycle
+// SSE, resolved by (owner, packId). Same service credential as trial-exec.
+// Read-only — never a write, never a dispatch.
+createFleetBridgeRoutes(app, ctx);
 // Revision governance (harden-agent-runtime-spine, runtime-revision 5.3–5.5):
 // promote/rollback a deployment's running CONFIGURATION. The owner gate is the
 // same one the fleet surface uses; the fingerprint is never minted here — the

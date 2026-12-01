@@ -20,6 +20,7 @@ import { Router } from "express";
 import { createFleetDatabase, staleSourceOf, mergeStructure, parentChainHasCycle } from "./fleets-db.js";
 import { parseFleetTemplate } from "../server/fleet-template.js";
 import { EDGE_KINDS } from "../server/fleet-orchestration.js";
+import { validateSelections } from "./run-domain-client.js";
 
 const CONSOLE_SLUG_MAX = 40;
 // Edge kinds the facet can actually express (facet-fleet-staffing D4): the edge
@@ -80,25 +81,36 @@ function buildFleetConsoleView({ db, fleet, surface }) {
           data: {
             fleet: { id: fleet.id, name: fleet.name, state: fleet.state },
             statusCounts,
-            members: members.map((m) => ({
-              id: m.id,
-              title: m.title,
-              parentId: m.parentId,
-              targetKind: null,
-              // No executor is attached in the facet: the honest state is
-              // "vacant", with the machine-readable reason riding along.
-              status: "vacant",
-              statusReason: "no_executor",
-              kpiSlots: m.kpiSlots ?? [],
-              cadence: m.cadence ?? null,
-              latestReportAt: null,
-              missedRounds: 0,
-              skippedRounds: 0,
-              // Provenance badges (facet-fleet-console-cards D2): the shared
-              // renderer shows 本地/已从源移除 in BOTH hosts.
-              origin: m.origin ?? "source",
-              sourceRemoved: !!m.sourceRemoved,
-            })),
+            members: members.map((m) => {
+              const kind = m.targetKind ?? null;
+              const isA2a = typeof kind === "string" && kind.includes("a2a");
+              return {
+                id: m.id,
+                title: m.title,
+                parentId: m.parentId,
+                targetKind: kind,
+                // External A2A members: identity is known, but facet has no
+                // fresh health source (the MCP registry owns it), so the honest
+                // state is "unknown" — never "online". Other posts have no
+                // executor attached in the facet (vacant).
+                ...(isA2a
+                  ? {
+                      status: "unknown",
+                      statusReason: "a2a_health_unavailable",
+                      a2a: { ref: m.targetId ?? null, health: "unknown", lastCheckedAt: null },
+                    }
+                  : { status: "vacant", statusReason: "no_executor" }),
+                kpiSlots: m.kpiSlots ?? [],
+                cadence: m.cadence ?? null,
+                latestReportAt: null,
+                missedRounds: 0,
+                skippedRounds: 0,
+                // Provenance badges (facet-fleet-console-cards D2): the shared
+                // renderer shows 本地/已从源移除 in BOTH hosts.
+                origin: m.origin ?? "source",
+                sourceRemoved: !!m.sourceRemoved,
+              };
+            }),
             sampledAt: now,
           },
         }
@@ -358,6 +370,10 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
         cadence: m.cadence && typeof m.cadence === "object" ? m.cadence : null,
         kpiSlots: Array.isArray(m.kpiSlots) ? m.kpiSlots : [],
         harness: typeof m.harness === "string" && m.harness ? m.harness : null,
+        // Declared target (facet-agui-run-and-review 5.1): a2a/existing-persona
+        // etc. Kept so an external A2A member can be identified in the console.
+        targetKind: typeof m.target?.kind === "string" ? m.target.kind : null,
+        targetId: m.target?.presetId ?? m.target?.id ?? null,
         sortKey: i,
       });
     }
@@ -554,13 +570,27 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
   });
 
   // ── write face ────────────────────────────────────────────────────────────
-  router.patch("/:id", (req, res) => {
+  router.patch("/:id", async (req, res) => {
     const owned = ownFleet(req, res);
     if (!owned) return;
     const { fleet } = owned;
     const updates = {};
     if (typeof req.body?.name === "string" && req.body.name.trim()) updates.name = req.body.name.trim();
     if (typeof req.body?.state === "string") updates.state = req.body.state;
+    // State on a LINKED fleet reflects on the run domain (start/pause there),
+    // not only in the local row. Honest 502 on failure; a manual team keeps the
+    // local-only behaviour.
+    if (runClient && fleet.sourcePackId && (req.body?.state === "active" || req.body?.state === "paused")) {
+      const r = await runClient.setState({
+        ownerEmail: fleet.ownerEmail,
+        packId: fleet.sourcePackId,
+        state: req.body.state,
+        idempotencyKey: req.headers["x-facet-idempotency-key"] || null,
+      });
+      if (r.status === "error") {
+        return res.status(502).json({ error: "run domain state change failed", detail: r.error ?? r.status });
+      }
+    }
     // Shared workspace (4.1): set/replace with {root,members}, or clear with null.
     if (Object.hasOwn(req.body ?? {}, "workspace")) {
       const w = req.body.workspace;
@@ -710,11 +740,37 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
 
   // Records the owner's ruling. Nothing is dispatched: the answer is a row,
   // and the executor (when one exists) reads it out of band.
-  router.post("/:id/decisions/:decisionId/answer", (req, res) => {
+  router.post("/:id/decisions/:decisionId/answer", async (req, res) => {
     const owned = ownFleet(req, res);
     if (!owned) return;
+    const { fleet } = owned;
+    // A LINKED fleet's decision lives in the run domain (the console block is a
+    // readout), so the answer is forwarded there — facet never rules locally on
+    // a run-domain decision. Anchored selections fold into the note.
+    if (runClient && fleet.sourcePackId) {
+      const sel = validateSelections(req.body?.selections);
+      if (!sel.ok) return res.status(400).json({ error: sel.error });
+      const op = ["approve", "reject", "reopen", "amend"].includes(req.body?.op)
+        ? req.body.op
+        : req.body?.choice != null && req.body.choice !== ""
+          ? "approve"
+          : "reject";
+      const r = await runClient.answerDecision({
+        ownerEmail: fleet.ownerEmail,
+        packId: fleet.sourcePackId,
+        decisionId: req.params.decisionId,
+        op,
+        choice: req.body?.choice,
+        note: req.body?.note,
+        selections: sel.selections,
+        idempotencyKey: req.headers["x-facet-idempotency-key"] || req.body?.idempotencyKey || null,
+      });
+      if (r.status === "ok") return res.json({ decision: r.decision ?? null, forwarded: true, idempotent: r.idempotent === true });
+      if (r.status === "error") return res.status(r.httpStatus === 400 ? 400 : 502).json({ error: r.error ?? "run domain rejected the answer" });
+      // "unconfigured" / "no_run_domain_fleet": fall through to the local lane.
+    }
     const item = db.getDecision(req.params.decisionId);
-    if (!item || item.fleetId !== owned.fleet.id) return res.status(404).json({ error: "Decision not found" });
+    if (!item || item.fleetId !== fleet.id) return res.status(404).json({ error: "Decision not found" });
     const choice = req.body?.choice;
     if (choice == null || choice === "") return res.status(400).json({ error: "choice is required" });
     const answered = db.answerDecision(item.id, {
@@ -724,6 +780,51 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     });
     if (!answered) return res.status(409).json({ error: `only open decisions can be answered (state: ${db.getDecision(item.id)?.state})` });
     res.json({ decision: answered });
+  });
+
+  // Live run stream (facet-agui-run-and-review 2.1/2.2): proxy the run domain's
+  // AG-UI-typed lifecycle SSE to the logged-in owner. Read-only. A manual team
+  // or an unconfigured run domain answers honestly with 409.
+  router.get("/:id/stream", async (req, res) => {
+    const owned = ownFleet(req, res);
+    if (!owned) return;
+    const { fleet } = owned;
+    if (!(runClient && fleet.sourcePackId)) {
+      return res.status(409).json({ error: "no run domain linked", code: "no_run_domain_fleet" });
+    }
+    res.set({ "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive", "X-Accel-Buffering": "no" });
+    res.flushHeaders?.();
+    const ctrl = new AbortController();
+    const close = () => {
+      ctrl.abort();
+      try {
+        res.end();
+      } catch {
+        /* ignore */
+      }
+    };
+    req.on("close", close);
+    req.on("aborted", close);
+    await runClient.openStream({
+      ownerEmail: fleet.ownerEmail,
+      packId: fleet.sourcePackId,
+      signal: ctrl.signal,
+      onFrame: (f) => {
+        try {
+          res.write(`data: ${JSON.stringify(f)}\n\n`);
+        } catch {
+          /* ignore */
+        }
+      },
+      onError: (e) => {
+        try {
+          res.write(`event: error\ndata: ${JSON.stringify(e)}\n\n`);
+        } catch {
+          /* ignore */
+        }
+      },
+    });
+    close();
   });
 
   app.use("/api/fleets", router);
