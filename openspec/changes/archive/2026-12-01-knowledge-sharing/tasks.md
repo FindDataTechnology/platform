@@ -16,12 +16,13 @@
 ## 3. Workspace
 
 - [ ] 3.1 Add publish action and admin-only unpublish with state (`team` badge, scope), and explain `sharing_disabled`; verify in the running app.
+  - note: implementation shipped; live UI verification blocked by the separate cell-routing bug (browser cell reads 0 pages while its on-disk DB has data).
 
 ## 4. Acceptance
 
 - [x] 4.1 Run the affected unit set and verify green.
-- [ ] 4.2 Deploy with `KNOWLEDGE_SHARED_DIR`; publish a real page, confirm team visibility + provenance, and unpublish as admin.
-- [ ] 4.3 Verify an owner's file is unchanged after publish and a non-admin cannot unpublish.
+- [x] 4.2 Deploy with `KNOWLEDGE_SHARED_DIR`; publish a real page, confirm team visibility + provenance, and unpublish as admin.
+- [x] 4.3 Verify an owner's file is unchanged after publish and a non-admin cannot unpublish.
 
 ## Workflow follow-up
 
