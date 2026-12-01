@@ -1,6 +1,6 @@
 {
   "name": "@finddatatechnology/facet-kernel",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Host-agnostic execution substrate kernel: four routing interfaces (harness / capability / memory / economic). Open-core; paid services sit above it.",
   "type": "module",
   "license": "MIT",
@@ -10,6 +10,7 @@
   "main": "./src/index.js",
   "exports": {
     ".": {
+      "types": "./src/index.d.ts",
       "import": "./src/index.js"
     },
     "./harness": "./src/harness.js",
@@ -27,5 +28,6 @@
   },
   "engines": {
     "node": ">=22.5.0"
-  }
+  },
+  "types": "./src/index.d.ts"
 }
