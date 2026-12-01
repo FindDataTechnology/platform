@@ -396,7 +396,14 @@ export function createZhiyuStore({ file }) {
       `SELECT * FROM zy_room_members WHERE room_id = ? AND kind = ? AND ref = ?`,
     ),
     membersByRoom: db.prepare(
-      `SELECT * FROM zy_room_members WHERE room_id = ? ORDER BY joined_at, id`,
+      // ORDER BY joined_at, rowid — not `id`: members added in the same
+      // millisecond (seedRoom-style loops, batch joins) share joined_at, and
+      // `id` is a random text PK, so ordering ties by id made the roster order
+      // arbitrary. The commander's host seat is seats[0], so an arbitrary tie
+      // made a self-answer settle against a different seat run to run
+      // (test-zhiyu-commander flaked advisor↔assessor). rowid is insertion
+      // order: the first-added seat is the stable, intended host.
+      `SELECT * FROM zy_room_members WHERE room_id = ? ORDER BY joined_at, rowid`,
     ),
     inviteById: db.prepare(`SELECT * FROM zy_room_invites WHERE id = ?`),
     inviteByIdem: db.prepare(`SELECT * FROM zy_room_invites WHERE idem_key = ?`),
