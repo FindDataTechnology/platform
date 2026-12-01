@@ -183,6 +183,17 @@ test("an empty seat list never needs a commander, whatever the switch says", () 
   assert.equal(shouldRunCommander(ORDINARY, true), true);
 });
 
+test("a self-answer names its host from the candidate set, never a fixed-action seat", async () => {
+  const route = createCommander({
+    enabled: () => true,
+    callCommander: async () => JSON.stringify({ intent: "greeting", selfAnswer: true }),
+  });
+  // Same seats the wiring hands over: the AG-UI seat has already been filtered out.
+  const out = await route({ room: { id: "zy_1" }, member: { ref: "g@x" }, message: { content: "你好" }, agents: ORDINARY });
+  assert.equal(out.selfAnswer, true);
+  assert.deepEqual(out.host, { ref: "pack:advisor", display: "产品顾问", kind: "agent" });
+});
+
 // ── End-to-end through the real router ───────────────────────────────────────
 import { registerZhiyuRoutes } from "../gateway/zhiyu/index.js";
 import express from "express";
@@ -194,6 +205,10 @@ async function boot({ commanderOn, aguiAgents = {} }) {
   const app = express();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "zhiyu-cmd-"));
   const calls = []; // { ref, text }
+  // AG-UI seats are served by the bridge, not by this fake lane — an unreachable
+  // url would fail the turn, which is NOT what these tests are about. Booking the
+  // call and answering plainly keeps the seat's own behaviour out of the way.
+  const asAgui = (member) => Object.hasOwn(aguiAgents, member?.ref ?? "");
   const zhiyu = registerZhiyuRoutes(app, {
     dataRoot: tmp,
     env: { ...process.env, ZHIYU_ROOM_COMMANDER: commanderOn ? "1" : "", ZHIYU_AGUI_AGENTS: JSON.stringify(aguiAgents) },
@@ -201,6 +216,7 @@ async function boot({ commanderOn, aguiAgents = {} }) {
     rejectUnauthenticated: (_q, res) => res.status(401).json({ error: "auth" }),
     callAgent: async (member, { text, contextId }) => {
       calls.push({ ref: member.ref, text, contextId });
+      if (asAgui(member)) return { text: `${member.display}的 AG-UI 回复` };
       // The commander borrows a real seat's deployment (an invented ref has no
       // deployment behind it — production taught us that on the first live turn),
       // so it is recognised by its contextId, not by its ref.
@@ -326,6 +342,27 @@ test("mixing one ordinary seat back in restores the commander", async () => {
   assert.equal(commanderCalls.length, 1, "the ordinary seat still drives the commander");
   assert.equal(commanderCalls[0].ref, "advisor", "and the AG-UI seat is never borrowed as host");
   const rows = zhiyu.store.messagesAfter(roomId, 0, {});
+  assert.ok(!rows.some((r) => r.meta?.event === "commander_degraded"));
+  close();
+});
+
+test("a greeting in a mixed room is hosted by the ordinary seat, not the AG-UI one", async () => {
+  // The AG-UI seat is FIRST in the room. Borrowing agents[0] here would run the
+  // commander's answer on the trade agent's deployment and fail the round.
+  const { zhiyu, calls, j, close } = await boot({
+    commanderOn: true,
+    aguiAgents: { "agui-trade": { url: "http://127.0.0.1:1/agui/agent" } },
+  });
+  const roomId = await seedRoom(j, zhiyu, ["agui-trade", "advisor"]);
+  await j("POST", `/api/zhiyu/rooms/${roomId}/messages`, { content: "你好" });
+  await new Promise((r) => setTimeout(r, 600));
+
+  const commanderCalls = calls.filter((c) => String(c.contextId ?? "").startsWith("room-commander:"));
+  assert.equal(commanderCalls.length, 2, "one decision call, then one self-answer");
+  assert.deepEqual(commanderCalls.map((c) => c.ref), ["advisor", "advisor"], "both on the dispatchable seat");
+  const rows = zhiyu.store.messagesAfter(roomId, 0, {});
+  const answered = rows.find((r) => r.kind === "agent");
+  assert.equal(answered?.meta?.mode, "commander", "the greeting is still answered");
   assert.ok(!rows.some((r) => r.meta?.event === "commander_degraded"));
   close();
 });

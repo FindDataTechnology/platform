@@ -544,10 +544,11 @@ export function createRoomRouter({
       try {
         // Same deployment rule as the decision call: an invented ref has no
         // deployment behind it, so the lane would refuse ("agent seat has no live
-        // deployment"). The commander runs on the first present seat's deployment
-        // under its own contextId, and the row it writes is attributed to the
-        // commander — not to that seat.
-        const host = agents[0];
+        // deployment"). The commander runs on a dispatchable seat's deployment
+        // under its own contextId (the commander supplies it — a fixed-action
+        // AG-UI seat is excluded from the candidate set), and the row it writes
+        // is attributed to the commander — not to that seat.
+        const host = routeDecision.host ?? agents[0];
         if (!host) throw new Error("no seat available to host the commander");
         const { text } = await callAgent(
           { ref: host.ref, display: host.display || "指挥官", kind: host.kind ?? "agent" },

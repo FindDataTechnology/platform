@@ -186,7 +186,19 @@ export function createCommander({
     // REASON, which the router renders — that is how "nobody suitable" stops
     // being indistinguishable from "the bot is down".
     if (decision.selfAnswer) {
-      return { basis: "commander", reason: decision.noOneReason ?? null, recipients: [], selfAnswer: true, intent: decision.intent };
+      // The router has to run the commander's own answer on SOME seat's
+      // deployment. Hand it the host from the candidate set — a fixed-action
+      // (AG-UI) seat is not a candidate, so the router cannot borrow one by
+      // accident just because it happens to be first in the room.
+      const host = seats[0];
+      return {
+        basis: "commander",
+        reason: decision.noOneReason ?? null,
+        recipients: [],
+        selfAnswer: true,
+        intent: decision.intent,
+        host: host ? { ref: host.ref, display: host.display || "指挥官", kind: host.kind ?? "agent" } : null,
+      };
     }
     if (!decision.dispatch.length) {
       return { basis: "commander_none", reason: decision.noOneReason, recipients: [], selfAnswer: false, intent: decision.intent };
