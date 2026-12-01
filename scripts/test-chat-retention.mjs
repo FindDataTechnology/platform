@@ -45,13 +45,13 @@ test("fresh database opens with auto_vacuum=INCREMENTAL", () => {
   assert.equal(db.getDb().pragma("auto_vacuum", { simple: true }), 2);
 });
 
-test("resolveRetentionDays: default 90, 0 disables, junk falls back", () => {
-  assert.equal(retention.resolveRetentionDays({}), 90);
+test("resolveRetentionDays: unset means policy mode (null); explicit N is legacy", () => {
+  assert.equal(retention.resolveRetentionDays({}), null);
   assert.equal(retention.resolveRetentionDays({ CHAT_RETENTION_DAYS: "0" }), 0);
   assert.equal(retention.resolveRetentionDays({ CHAT_RETENTION_DAYS: "30" }), 30);
-  assert.equal(retention.resolveRetentionDays({ CHAT_RETENTION_DAYS: "nope" }), 90);
-  assert.equal(retention.resolveRetentionDays({ CHAT_RETENTION_DAYS: "-5" }), 90);
-  assert.equal(retention.resolveRetentionDays({ CHAT_RETENTION_DAYS: "" }), 90);
+  assert.equal(retention.resolveRetentionDays({ CHAT_RETENTION_DAYS: "nope" }), null);
+  assert.equal(retention.resolveRetentionDays({ CHAT_RETENTION_DAYS: "-5" }), null);
+  assert.equal(retention.resolveRetentionDays({ CHAT_RETENTION_DAYS: "" }), null);
 });
 
 test("0 disables the sweep entirely — no SQL, reports disabled", () => {
@@ -105,13 +105,13 @@ test("a sweep never throws, even when the DB is unavailable", () => {
   assert.doesNotThrow(() => retention.pruneChatHistory({ days: -1 }));
 });
 
-test("status read reports window, counts and the last sweep", () => {
+test("status read reports mode, counts and the last sweep", () => {
   mk("status-a", 1 * DAY);
   mk("status-b", 2 * DAY);
   retention.pruneChatHistory({ days: 90 });
   const s = retention.chatRetentionStatus();
-  assert.equal(s.enabled, true);
-  assert.equal(s.windowDays, 90);
+  assert.equal(s.mode, "policy");
+  assert.equal(s.windowDays, null);
   assert.ok(s.sessionsIndexed >= 2, `sessionsIndexed=${s.sessionsIndexed}`);
   assert.ok(s.messagesIndexed >= 4, `messagesIndexed=${s.messagesIndexed}`);
   assert.ok(s.lastSweep, "last swing must be recorded after a real sweep");

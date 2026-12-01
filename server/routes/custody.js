@@ -12,6 +12,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { PLATFORM_DATA_DIR } from "../../paths.js";
 import { buildCustodyArchive } from "../custody-export.js";
+import { KINDS, readPolicy, writePolicy, planPrune, applyPrune, readAudit } from "../custody-retention.js";
 
 const LINK_TTL_MS = 60 * 60 * 1000;
 
@@ -74,6 +75,70 @@ export function registerCustodyRoutes(ctx) {
         console.warn(`[custody] export ${id} failed: ${job.error}`);
       }
     })();
+  });
+
+  // ── Retention policy (P2) ────────────────────────────────────────────────
+  app.get("/api/custody/retention", (req, res) => {
+    if (!ctx.requireAdmin(req, res)) return;
+    const policy = readPolicy(ctx.db?.getDb?.() ?? ctx.db);
+    res.json({
+      kinds: KINDS,
+      policy: Object.fromEntries(KINDS.map((k) => [k, policy[k]])),
+      overrides: [...(policy.overrides ?? new Map())].map(([jobId, p]) => ({ jobId, ...p })),
+      audit: readAudit(ctx.db?.getDb?.() ?? ctx.db, 20).map((a) => ({ ...a, at: new Date(a.at).toISOString() })),
+      note: "windowDays=0 表示永久保留；keepLast 是每个定时任务至少保留的最近次数",
+    });
+  });
+
+  app.put("/api/custody/retention", (req, res) => {
+    if (!ctx.requireAdmin(req, res)) return;
+    const { kind, jobId, windowDays, keepLast } = req.body ?? {};
+    if (!jobId && !KINDS.includes(kind)) return res.status(400).json({ error: "kind must be one of cron, bot, chat" });
+    if (!Number.isFinite(Number(windowDays)) || Number(windowDays) < 0) return res.status(400).json({ error: "windowDays must be >= 0" });
+    try {
+      writePolicy({ kind, jobId, windowDays: Number(windowDays), keepLast: Number(keepLast) || 0 }, ctx.db?.getDb?.() ?? ctx.db);
+    } catch (err) {
+      return res.status(400).json({ error: String(err?.message || err) });
+    }
+    res.json({ ok: true });
+  });
+
+  app.post("/api/custody/retention/preview", (req, res) => {
+    if (!ctx.requireAdmin(req, res)) return;
+    const db = ctx.db?.getDb?.() ?? ctx.db;
+    const plan = planPrune(readPolicy(db), db);
+    res.json({
+      byKind: plan.byKind,
+      sessions: plan.sessions.length,
+      messages: plan.messages,
+      bytes: plan.bytes,
+      // transcripts only follow a cron delete; shown here so the number is not a surprise
+      transcripts: plan.transcripts.length,
+      sample: plan.sessions.slice(0, 10).map((s) => ({ id: s.id, kind: s.kind, updatedAt: s.updated_at })),
+    });
+  });
+
+  app.post("/api/custody/retention/apply", (req, res) => {
+    if (!ctx.requireAdmin(req, res)) return;
+    if (req.body?.confirm !== true) return res.status(400).json({ error: "confirm: true is required" });
+    const db = ctx.db?.getDb?.() ?? ctx.db;
+    const plan = planPrune(readPolicy(db), db);
+    const result = applyPrune(plan, { actor: req.user?.email ?? null, note: req.body?.note ?? null, db });
+    // Cron transcripts follow the index: leaving them behind would make the
+    // session list "rebuildable" into empty conversations.
+    let removedTranscripts = 0;
+    if (req.body?.includeTranscripts === true) {
+      const sessionsRoot = path.join(cellRoot(), "dsh", "sessions");
+      for (const id of result.transcripts) {
+        try {
+          for (const ws of fs.readdirSync(sessionsRoot)) {
+            const dir = path.join(sessionsRoot, ws, id);
+            if (fs.existsSync(dir)) { fs.rmSync(dir, { recursive: true, force: true }); removedTranscripts += 1; }
+          }
+        } catch { /* a missing sessions root is "nothing to remove" */ }
+      }
+    }
+    res.json({ ok: true, sessions: result.sessions, transcriptsRemoved: removedTranscripts, planned: plan.sessions.length });
   });
 
   app.get("/api/custody/exports", (req, res) => {

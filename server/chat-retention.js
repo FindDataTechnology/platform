@@ -17,7 +17,6 @@ import { getDb, isDbReady } from "../db.js";
 
 const DAY_MS = 86_400_000;
 const SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000;
-const DEFAULT_RETENTION_DAYS = 90;
 
 let sweepTimer = null;
 let bootSweepTimer = null;
@@ -32,11 +31,32 @@ let nextRunAt = null;
  * silently disabling or pruning everything.
  */
 export function resolveRetentionDays(env = process.env) {
+  // Unset means POLICY MODE (null): deletion is the customer's explicit choice
+  // (openspec customer-data-custody), so an untouched deployment deletes nothing.
   const raw = env?.CHAT_RETENTION_DAYS;
-  if (raw === undefined || raw === null || String(raw).trim() === "") return DEFAULT_RETENTION_DAYS;
+  if (raw === undefined || raw === null || String(raw).trim() === "") return null;
   const n = Number(raw);
-  if (!Number.isFinite(n) || n < 0) return DEFAULT_RETENTION_DAYS;
+  if (!Number.isFinite(n) || n < 0) return null;
   return n;
+}
+
+/** One policy sweep: plan from the stored policy, apply, let cron transcripts follow. */
+export async function pruneByPolicy({ actor = "scheduler", now = Date.now() } = {}) {
+  if (!isDbReady()) return { removed: 0, skipped: "db-unavailable" };
+  try {
+    const { readPolicy, planPrune, applyPrune } = await import("./custody-retention.js");
+    const plan = planPrune(readPolicy(), getDb(), now);
+    if (!plan.sessions.length) { lastSweep = { at: now, removed: 0, policy: true }; return { removed: 0 }; }
+    const result = applyPrune(plan, { actor, note: "scheduled policy sweep", now });
+    lastSweep = { at: now, removed: result.sessions, policy: true };
+    console.log(`[chat-retention] policy sweep removed ${result.sessions} session(s)`);
+    return { removed: result.sessions, transcripts: result.transcripts };
+  } catch (e) {
+    const msg = String(e?.message || e);
+    lastSweep = { at: now, removed: 0, error: msg };
+    console.warn(`[chat-retention] policy sweep failed: ${msg}`);
+    return { removed: 0, error: msg };
+  }
 }
 
 /**
@@ -50,6 +70,7 @@ export function resolveRetentionDays(env = process.env) {
  * takes each deleted session's messages with it.
  */
 export function pruneChatHistory({ days = resolveRetentionDays(), now = Date.now() } = {}) {
+  if (days === null) return { removed: 0, skipped: "policy-mode" };
   if (!(days > 0)) {
     lastSweep = { at: now, removed: 0, disabled: true };
     return { removed: 0, disabled: true };
@@ -106,7 +127,8 @@ export function chatRetentionStatus() {
     }
   }
   return {
-    enabled: days > 0,
+    mode: days === null ? "policy" : "legacy",
+    enabled: days === null ? true : days > 0,
     windowDays: days,
     sessionsIndexed,
     messagesIndexed,
@@ -131,8 +153,9 @@ export function startChatRetentionTimer() {
   if (sweepTimer) return;
   const tick = () => {
     const days = resolveRetentionDays();
-    pruneChatHistory({ days });
-    nextRunAt = days > 0 ? Date.now() + SWEEP_INTERVAL_MS : null;
+    if (days === null) void pruneByPolicy();
+    else pruneChatHistory({ days });
+    nextRunAt = days === 0 ? null : Date.now() + SWEEP_INTERVAL_MS;
   };
   bootSweepTimer = setTimeout(tick, 30_000);
   bootSweepTimer.unref?.();
