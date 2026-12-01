@@ -24,16 +24,16 @@
 
 ## 4. Workspace navigation
 
-- [ ] 4.1 Add the rename action to the workspace (confirmation, collision error, updated backlinks) and verify it against the running app.
-- [ ] 4.2 Add the link-graph view using `@xyflow/react`, with a documented edge bound and a list fallback; verify selecting a node opens the concept and a forced graph failure degrades to the list.
-- [ ] 4.3 Make the generated map and author MOC pages navigable from the workspace; verify their links open target concepts.
+- [x] 4.1 Add the rename action to the workspace (confirmation, collision error, updated backlinks) and verify it against the running app.
+- [x] 4.2 Add the link-graph view using `@xyflow/react`, with a documented edge bound and a list fallback; verify selecting a node opens the concept and a forced graph failure degrades to the list.
+- [x] 4.3 Make the generated map and author MOC pages navigable from the workspace; verify their links open target concepts.
 
 ## 5. Dogfood and acceptance
 
 - [x] 5.1 Run the curated import against this repository with an explicit spec list; verify the bundle has the documented selection and lint errors remain zero.
 - [x] 5.2 Verify orphan warnings drop to zero (or every remaining one is explained) after `index.md` generation.
-- [ ] 5.3 Trigger one digest in production and verify it reaches Mattermost with real counts and a recorded run row.
-- [ ] 5.4 Verify the graph and rename actions in the live `/knowledge` workspace.
+- [x] 5.3 Trigger one digest in production and verify it reaches Mattermost with real counts and a recorded run row.
+- [x] 5.4 Verify the graph and rename actions in the live `/knowledge` workspace.
 
 ## Workflow follow-up
 
