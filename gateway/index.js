@@ -42,6 +42,7 @@ import { decideInputRequestDoor, INPUT_REQUEST_MCP_PATH, INPUT_REQUEST_OWNER_HEA
 import { decideRunnerFleetDoor, FLEET_OWNER_HEADER, RUNNER_FLEET_PATH_RE } from "./runner-fleet-door.js";
 import { decideMarketingCollectDoor, MARKETING_COLLECT_PATH as MARKETING_COLLECT_DOOR_PATH } from "./marketing-collect-door.js";
 import { decideRunReadoutDoor, RUN_READOUT_PATH, RUN_READOUT_TOKEN_HEADER } from "./run-readout-door.js";
+import { decideFleetServiceDoor, FLEET_SERVICE_PATH_RE, FLEET_SERVICE_TOKEN_HEADER, FLEET_SERVICE_OWNER_HEADER } from "./fleet-service-door.js";
 import { createMpAuth } from "./mp-auth.js";
 import { createMpBindings } from "./mp-bindings.js";
 import { renderBindCodePage } from "./mp-bind-page.js";
@@ -1687,6 +1688,28 @@ app.all(RUN_READOUT_PATH, (req, res) => {
     configuredToken: RUN_READOUT_TOKEN,
     token: req.headers[RUN_READOUT_TOKEN_HEADER],
     owner: req.query.owner,
+    runningCells: registry.status(),
+  });
+  if (verdict.status !== 200) return res.status(verdict.status).json({ error: verdict.error });
+  proxyHttp(req, res, {
+    host: "127.0.0.1",
+    port: verdict.cell.port,
+    headers: machineHeaders(req, credentialForEmail(verdict.owner)),
+  });
+});
+
+// Fleet service door (facet-agui-run-and-review): the facet's controlled
+// answer/start/pause writes and its AG-UI lifecycle stream, over x-facet-token
+// + x-facet-owner. next() when the token header is absent so a browser request
+// to the same paths falls through to normal auth/proxy untouched.
+const FLEET_SERVICE_TOKEN = String(process.env.FACET_INTERNAL_TOKEN || "");
+
+app.all(FLEET_SERVICE_PATH_RE, (req, res, next) => {
+  if (!req.headers[FLEET_SERVICE_TOKEN_HEADER]) return next();
+  const verdict = decideFleetServiceDoor({
+    configuredToken: FLEET_SERVICE_TOKEN,
+    token: req.headers[FLEET_SERVICE_TOKEN_HEADER],
+    owner: req.headers[FLEET_SERVICE_OWNER_HEADER] || req.query.owner,
     runningCells: registry.status(),
   });
   if (verdict.status !== 200) return res.status(verdict.status).json({ error: verdict.error });
