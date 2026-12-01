@@ -226,7 +226,7 @@ export function createFleetDatabase({ file } = {}) {
   // a post the NEW source version dropped: kept (with the owner's edits) and
   // shown as "removed from source", never silently deleted. Both nullable/0 on
   // old rows. Idempotent — CREATE TABLE won't add them to an existing db.
-  for (const [col, ddl] of [["ref", "ALTER TABLE fleet_members ADD COLUMN ref TEXT"], ["source_removed", "ALTER TABLE fleet_members ADD COLUMN source_removed INTEGER DEFAULT 0"], ["origin", "ALTER TABLE fleet_members ADD COLUMN origin TEXT DEFAULT 'source'"]]) {
+  for (const [col, ddl] of [["ref", "ALTER TABLE fleet_members ADD COLUMN ref TEXT"], ["source_removed", "ALTER TABLE fleet_members ADD COLUMN source_removed INTEGER DEFAULT 0"], ["origin", "ALTER TABLE fleet_members ADD COLUMN origin TEXT DEFAULT 'source'"], ["target_kind", "ALTER TABLE fleet_members ADD COLUMN target_kind TEXT"], ["target_id", "ALTER TABLE fleet_members ADD COLUMN target_id TEXT"]]) {
     if (!db.prepare("PRAGMA table_info(fleet_members)").all().some((c) => c.name === col)) db.exec(ddl);
   }
 
@@ -294,6 +294,10 @@ export function createFleetDatabase({ file } = {}) {
       // 'source' (from the pack template) vs 'owner' (added by the owner in
       // facet). Owner posts are local instance edits — merge never removes them.
       origin: row.origin ?? "source",
+      // Declared target (facet-agui-run-and-review 5.1): lets an external A2A
+      // member be identified in the console.
+      targetKind: row.target_kind ?? null,
+      targetId: row.target_id ?? null,
       updatedAt: row.updated_at ?? null,
     };
 
@@ -465,8 +469,8 @@ export function createFleetDatabase({ file } = {}) {
   function createMember(member) {
     const now = Date.now();
     db.prepare(`
-      INSERT INTO fleet_members (id, fleet_id, title, parent_id, cadence, kpi_slots, harness, ref, source_removed, origin, sort_key, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO fleet_members (id, fleet_id, title, parent_id, cadence, kpi_slots, harness, ref, source_removed, origin, target_kind, target_id, sort_key, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       member.id,
       member.fleetId,
@@ -478,6 +482,8 @@ export function createFleetDatabase({ file } = {}) {
       member.ref ?? null,
       member.sourceRemoved ? 1 : 0,
       member.origin === "owner" ? "owner" : "source",
+      member.targetKind ?? null,
+      member.targetId ?? null,
       Number.isFinite(member.sortKey) ? member.sortKey : now,
       now,
       now,
