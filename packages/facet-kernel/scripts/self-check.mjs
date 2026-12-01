@@ -7,6 +7,7 @@ import {
   kernelSummary,
   kernelCapabilities,
   createKernel,
+  createHttpMemoryRoute,
   SUBSTRATE_ROUTES,
   harness,
   capability,
@@ -45,6 +46,8 @@ check("resolveCredential falls to serviceDefault", resolveCredential({}, { servi
 const kernel = createKernel();
 check("createKernel memory unavailable without client", kernel.memory.available === false);
 check("createKernel economic unavailable without provider", kernel.economic.available === false);
+check("http memory route unavailable without token", createHttpMemoryRoute({}).available === false);
+check("http memory route available with token", createHttpMemoryRoute({ baseUrl: "http://x", token: "t" }).available === true);
 
 console.log(JSON.stringify({ self_check_ok: ok, routes: SUBSTRATE_ROUTES }, null, 2));
 process.exit(ok ? 0 : 1);

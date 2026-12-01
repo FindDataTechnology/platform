@@ -1,6 +1,6 @@
 {
   "name": "@finddatatechnology/facet-kernel",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Host-agnostic execution substrate kernel: four routing interfaces (harness / capability / memory / economic). Open-core; paid services sit above it.",
   "type": "module",
   "license": "MIT",
@@ -19,7 +19,8 @@
   },
   "files": [
     "src",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "self-check": "node scripts/self-check.mjs"

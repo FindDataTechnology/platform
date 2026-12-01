@@ -9,10 +9,9 @@ import * as harness from "./harness.js";
 import * as capability from "./capability.js";
 import { createMemoryRoute } from "./memory.js";
 import { createEconomicRoute, resolveCredential } from "./economic.js";
-
 export * as harness from "./harness.js";
 export * as capability from "./capability.js";
-export { createMemoryRoute } from "./memory.js";
+export { createMemoryRoute, createHttpMemoryRoute } from "./memory.js";
 export { createEconomicRoute, resolveCredential, CREDENTIAL_RESOLUTION_ORDER } from "./economic.js";
 
 export const SUBSTRATE_ROUTES = Object.freeze({

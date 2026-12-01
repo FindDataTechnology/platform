@@ -10,7 +10,7 @@ AI harness are hosts that **consume** this package; the kernel never depends on 
 |---|---|---|
 | `harness` | adapter contract + registry (`ADAPTER_CAPABILITIES`, `assertAdapter`, `createHarnessRegistry`) | the adapters (dsh, ACP, …) |
 | `capability` | pack format + manifest validation (`resolvePackId`, `validatePackManifest`) | where a pack installs |
-| `memory` | user-root client seam (`createMemoryRoute`) | the memory client (e.g. `@finddatatechnology/yongyi-client`) |
+| `memory` | user-root client seam (`createMemoryRoute`) or direct HTTP to a memory server (`createHttpMemoryRoute`) | the client, or `{baseUrl, token}` |
 | `economic` | provider interface + fixed credential chain (`resolveCredential`, `createEconomicRoute`) | the provider / credential sources |
 
 ## Install and use
