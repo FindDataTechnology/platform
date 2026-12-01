@@ -1033,10 +1033,10 @@ async function initDshAgent() {
   // without a pin or a persisted switch every boot lands there and produced
   // files become unservable (/api/files and the resource save both key off
   // the runtime cwd). Rejections log loudly with the fallback actually used.
-  const bootWorkspace = await resolveBootWorkspace({
+  const bootWorkspace = await timed("boot-workspace", () => resolveBootWorkspace({
     env: process.env,
     getPreference: db.isDbReady() ? (k) => db.getPreference(k) : null,
-  });
+  }));
   for (const r of bootWorkspace.rejected) console.warn(`[workspace] ${r}; falling back`);
   console.log(`[workspace] boot workspace: ${bootWorkspace.path} (source=${bootWorkspace.source})`);
 
@@ -1120,6 +1120,7 @@ async function initDshAgent() {
   // per-pack root, which also migrates pre-scoping flat installs on this
   // boot (the DB is the durable store — no user action).
   try {
+    const rebuildSkills = async () => {
     const { rebuildFromDb, writeSkill } = await import("./skill-materialize.js");
     if (db.isDbReady()) {
       const { failures } = rebuildFromDb(extensionStore.listCustomSkills);
@@ -1136,6 +1137,8 @@ async function initDshAgent() {
         if (stillDirty.length) console.warn(`[skills] materialization still dirty after retry: ${stillDirty.join(", ")}`);
       }
     }
+    };
+    await timed("skills-materialize", rebuildSkills);
   } catch (e) {
     console.warn(`[skills] materialization dir unavailable: ${e?.message || e}`);
   }
@@ -1219,14 +1222,14 @@ async function initDshAgent() {
     if (!boundModel) {
       try {
         const { guardDefaultLane } = await import("./server/llm-guard.js");
-        const guardOutcome = await guardDefaultLane(
+        const guardOutcome = await timed("llm-guard", () => guardDefaultLane(
           {
             dshModels: ctx.dshModels,
             defaultModel: { id: pick.id, provider: pick.provider, name: pick.name },
             broadcast: () => {},
           },
           { reason: "boot" }
-        );
+        ));
         if (guardOutcome.action === "fell_back") {
           pick = ctx.dshModels.find((m) => m.id === guardOutcome.to) || pick;
         }
