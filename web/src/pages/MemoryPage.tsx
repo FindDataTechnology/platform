@@ -504,7 +504,7 @@ export function MemoryPage() {
                   {it.layer !== "L0" && (
                     <button
                       type="button"
-                      className="shrink-0 rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted"
+                      className="inline-flex h-7 shrink-0 items-center rounded-md border border-border px-2 text-xs hover:bg-muted"
                       onClick={() => promote(it.path)}
                       data-testid="memory-promote"
                     >
@@ -548,7 +548,7 @@ export function MemoryPage() {
                   {it.layer !== "L0" && (
                     <button
                       type="button"
-                      className="shrink-0 rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted"
+                      className="inline-flex h-7 shrink-0 items-center rounded-md border border-border px-2 text-xs hover:bg-muted"
                       onClick={() => promote(it.path)}
                       data-testid="memory-promote"
                     >

@@ -1997,7 +1997,10 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
   // then performs the single real write with MCP_SATELLITE_HOST_URL in place —
   // the old flow wrote twice per wake (before and after the host existed), and
   // the second write could never reuse the first because the URLs differ.
-  const composedEntries = fileEntries;
+  // The WHOLE set (pre bench-drop, pre coreOnly): the member writer stamps its
+  // own fleet's bench token on it, and the dry-run caller starts satellites from
+  // it — dropping bench rows here starves both (test-fleet-credential-store).
+  const composedEntries = entries;
   applyMcpStartupBudget(composedEntries);
   // The member writer needs the WHOLE composition (before the shared-bench
   // scope above dropped/stamped rows) so it can stamp its OWN fleet's
