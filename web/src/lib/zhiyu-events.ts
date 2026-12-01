@@ -30,6 +30,10 @@ export const NON_CHAT_EVENT_KEYS = [
   "budget_exhausted",
   "agent_busy",
   "agent_failed",
+  // A deployed-but-disabled seat has no registry route at all: retrying is
+  // wrong advice and "failed" reads as a bug. Own event so the copy can say
+  // what an operator can act on (2026-12-01).
+  "agent_unrouted",
   "agent_failed_retryable",
   "settle_unbilled",
   "settle_unbilled_expected",

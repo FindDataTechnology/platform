@@ -472,17 +472,26 @@ export function createRoomRouter({
         /(^|\D)429(\D|$)|(^|\D)5\d\d(\D|$)|ECONNRESET|ECONNREFUSED|ETIMEDOUT|socket hang up|Connection error|timed? ?out|aborted/i.test(
           message,
         );
+      // Unrouted vs broken (2026-12-01): the registry's gateway only mints an
+      // `/agent/...` route for an agent that is ENABLED and healthy, so a seat
+      // that is deployed but not enabled answers 405 Method Not Allowed — and a
+      // seat that HAS a route answers 401 without a token. Measured on the
+      // registry's own nginx (packs/<id>/<agent>/: 405 when no location block,
+      // 401 when one exists). "Retry" is the wrong advice for a disabled seat
+      // and "failed" reads as a bug, so the row says what an operator can act
+      // on: this seat is not switched on in this deployment.
+      const unrouted = /A2A HTTP 405\b/.test(message);
       store.messageAppend({
         roomId: room.id,
         kind: "event",
         content: "",
         visibility,
         meta: {
-          event: insolvent ? "agent_declined_insolvent" : "agent_failed",
+          event: insolvent ? "agent_declined_insolvent" : unrouted ? "agent_unrouted" : "agent_failed",
           memberId: target.id,
           display,
           reason: message.slice(0, 200),
-          ...(insolvent ? {} : { retryable }),
+          ...(insolvent || unrouted ? {} : { retryable }),
         },
       });
       overlay.emit(room.id, { type: "agent_done", roomId: room.id, memberId: target.id, outcome: "failed", visibility });

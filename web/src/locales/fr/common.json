@@ -4555,6 +4555,7 @@
       "settle_unbilled": "{{name}} a répondu sans facturation — ce siège n'a pas de clé de facturation (défaut de configuration)",
       "settle_unbilled_expected": "{{name}} a répondu sans facturation (salle de démonstration, attendu)",
       "agent_failed_retryable": "{{name}} est occupé (limitation/instabilité amont) — réessayez bientôt",
+      "agent_unrouted": "{{name}} n'a pas de route dans ce déploiement — activez-le dans le marché des agents",
       "agent_failed": "{{name}} n'a pas pu répondre",
       "agent_declined_insolvent": "{{name}} a décliné — clé de facturation insolvable",
       "pass": "{{name}} a passé",

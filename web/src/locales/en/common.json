@@ -4527,6 +4527,7 @@
       "settle_unbilled": "{{name}} answered without billing — that seat has no billing key (configuration gap)",
       "settle_unbilled_expected": "{{name}} answered without billing (showcase room — expected)",
       "agent_failed_retryable": "{{name}} is busy (upstream limiting/jitter) — try again shortly",
+      "agent_unrouted": "{{name}} has no route in this deployment — turn it on under the agent marketplace",
       "agent_failed": "{{name}} failed to answer",
       "agent_declined_insolvent": "{{name}} declined — billing key insolvent",
       "pass": "{{name}} passed",
