@@ -209,3 +209,42 @@ test("retired-model 404 falls back, using the declared DEFAULT_MODEL when no dis
     llm.clearVolcesOverride();
   }
 });
+
+test("a stale discovery map cannot point the fallback at another dead id", async () => {
+  // 2026-12-01: the sync map still ranked two retired `:free` models as
+  // serving, so "first known-serving" picked a second corpse. Candidates are
+  // probed; the first one that actually answers wins.
+  llm.setVolcesOverride({
+    baseUrl: mock.url,
+    models: [
+      { id: "cohere/north-mini-code:free", name: "Cohere", contextWindow: 128000, maxTokens: 8192 },
+      { id: "dots-studio/dots-3-note-preview:free", name: "Dots", contextWindow: 128000, maxTokens: 8192 },
+      { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", contextWindow: 128000, maxTokens: 32768 },
+    ],
+    discovery: {
+      "cohere/north-mini-code:free": { status: "serving" },
+      "dots-studio/dots-3-note-preview:free": { status: "serving" },
+    },
+  });
+  setBehavior({
+    "cohere/north-mini-code:free": "retired",
+    "dots-studio/dots-3-note-preview:free": "retired",
+    "deepseek-v4.1-flash": "ok",
+  });
+  try {
+    const { ctx } = ctxFixture(
+      [
+        { id: "cohere/north-mini-code:free", name: "Cohere", provider: "volces" },
+        { id: "dots-studio/dots-3-note-preview:free", name: "Dots", provider: "volces" },
+        { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", provider: "volces" },
+      ],
+      { id: "cohere/north-mini-code:free", provider: "volces", name: "Cohere" }
+    );
+    const outcome = await guardDefaultLane(ctx, { reason: "boot" });
+    assert.equal(outcome.action, "fell_back");
+    assert.equal(outcome.to, "deepseek-v4.1-flash");
+    assert.equal(llm.getDefault().modelId, "deepseek-v4.1-flash");
+  } finally {
+    llm.clearVolcesOverride();
+  }
+});

@@ -79,25 +79,26 @@ function isDefinitivelyDark(result) {
   return result?.status === "unauthorized";
 }
 
-// First model known to be serving per the most recent sync classification, in
-// ctx.dshModels (family-rank) order. Returns null when no sync has ever run —
-// the guard then keeps the configured default (surfaced, never silently
-// re-pointed at an unverified model).
-async function firstServingModel(ctx, skipId) {
-  for (const m of ctx.dshModels || []) {
-    if (m.id === skipId) continue;
-    if ((await discoveryStatusFor(m)) === "serving") return m;
-  }
-  // No sync has classified anything (fresh cell, or the roster came from a
-  // persisted provider doc). A deployment that names DEFAULT_MODEL has asserted
-  // that model on purpose — use it rather than keeping a lane the upstream just
-  // retired (2026-12-01: every `:free` id 404'd and no discovery map existed).
+// Ordered candidates for a dark default. The deployment's declared
+// DEFAULT_MODEL goes first (an operator assertion), then whatever the last
+// sync classified as serving, then the rest of the roster. The declared entry
+// leads because a stale discovery map is exactly the 2026-12-01 failure: it
+// still said `:free` ids were serving hours after upstream retired them, so
+// "first known-serving" pointed at another corpse.
+async function fallbackCandidates(ctx, skipId) {
+  const out = [];
+  const seen = new Set([skipId]);
+  const push = (m) => {
+    if (m && m.id && !seen.has(m.id)) {
+      seen.add(m.id);
+      out.push(m);
+    }
+  };
   const declared = String(process.env.DEFAULT_MODEL || "").trim();
-  if (declared && declared !== skipId) {
-    const m = (ctx.dshModels || []).find((x) => x.id === declared);
-    if (m) return m;
-  }
-  return null;
+  if (declared) push((ctx.dshModels || []).find((x) => x.id === declared));
+  for (const m of ctx.dshModels || []) if ((await discoveryStatusFor(m)) === "serving") push(m);
+  for (const m of ctx.dshModels || []) push(m);
+  return out;
 }
 
 // Probe the current default; on a definitive dark answer switch to the first
@@ -119,7 +120,18 @@ export async function guardDefaultLane(ctx, { reason, fetchImpl = global.fetch }
     return { action: "kept", probe: result.status };
   }
 
-  const fallback = await firstServingModel(ctx, target.id);
+  // Probe the candidates rather than trusting the discovery map: a fallback
+  // that is also dead just moves the outage to a new id (2026-12-01: the map
+  // still ranked two retired `:free` models as serving). Bounded: three probes.
+  let fallback = null;
+  for (const candidate of (await fallbackCandidates(ctx, target.id)).slice(0, 3)) {
+    const probe = await probeOnce(creds.baseUrl, creds.apiKey, candidate.id, { fetchImpl });
+    if (probe?.status === "serving") {
+      fallback = candidate;
+      break;
+    }
+    console.warn(`[llm-guard] fallback candidate ${candidate.id} is not serving (${probe?.status}) — trying the next`);
+  }
   if (!fallback) {
     console.warn(
       `[llm-guard] default ${target.id} is dark and no serving fallback is known — keeping it surfaced`
