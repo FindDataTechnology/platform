@@ -29,7 +29,9 @@ export default function KnowledgeGraphView({
         data: { label: `${n.title || n.id}\n${n.type || ""}` },
         position: positions.get(n.id)!,
         style: {
-          border: n.status === "deprecated" ? "1px dashed #999" : "1px solid #888",
+          border: n.status === "deprecated"
+            ? "1px dashed var(--color-muted-foreground)"
+            : "1px solid var(--color-border)",
           borderRadius: 8,
           padding: 6,
           fontSize: 11,

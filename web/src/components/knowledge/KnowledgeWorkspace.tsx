@@ -5,7 +5,7 @@
 // controls, and the health report. Document upload/list/collections stay in
 // DocumentsPage below this panel.
 
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
@@ -96,6 +96,13 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<KnowledgeDraft>({});
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // The rename flow asks one yes/no question ("keep a deprecated stub at the
+  // old id?") — a themed ConfirmDialog instead of window.confirm (design
+  // system forbids native dialogs). Confirm sets the ref, then the dialog's
+  // own close handler runs the rename with that flag; cancel/Esc closes with
+  // no flag, which the handler reads as "do not keep the stub".
+  const [pendingRename, setPendingRename] = useState<{ from: string; to: string } | null>(null);
+  const keepStubOnClose = useRef<boolean | null>(null);
   const [linkTarget, setLinkTarget] = useState("");
   const [onlyReview, setOnlyReview] = useState(false);
   const [view, setView] = useState<"list" | "graph" | "map">("list");
@@ -254,21 +261,26 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
       setComputing(false);
     }
   }, [selected, computeInputs, refresh]);
+  const doRename = useCallback(
+    async (from: string, to: string, keepStub: boolean) => {
+      try {
+        const renamed = await renameKnowledgePage(from, to, keepStub);
+        setSelected(renamed);
+        await refresh();
+        await open(renamed.id);
+      } catch (err) {
+        showToast({ title: "改名失败", description: (err as Error).message, severity: "error" });
+      }
+    },
+    [refresh, open],
+  );
 
   const rename = useCallback(async () => {
     if (!selected) return;
     const to = window.prompt("新的 concept id（不含 .md）", selected.id);
     if (!to || to === selected.id) return;
-    const keepStub = window.confirm("在旧 id 保留 deprecated 跳转页？确定=保留，取消=不保留。");
-    try {
-      const renamed = await renameKnowledgePage(selected.id, to, keepStub);
-      setSelected(renamed);
-      await refresh();
-      await open(renamed.id);
-    } catch (err) {
-      showToast({ title: "改名失败", description: (err as Error).message, severity: "error" });
-    }
-  }, [selected, refresh, open]);
+    setPendingRename({ from: selected.id, to });
+  }, [selected]);
 
   const toggleGraph = useCallback(async () => {
     if (view === "graph") {
@@ -346,10 +358,10 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                   <div className="px-1 pb-1 text-[11px] font-medium">{space}</div>
                   {groupByType(list).map(([type, items]) => (
                     <div key={`${space}:${type}`} className="mb-1">
-                      <div className="px-1 text-[10px] text-muted-foreground">{type}</div>
+                      <div className="px-1 text-xs text-muted-foreground">{type}</div>
                       <div className="flex flex-wrap gap-1">
                         {items.map((p) => (
-                          <button key={p.id} className="rounded bg-muted px-2 py-0.5 text-xs hover:underline" onClick={() => open(p.id)}>
+                          <button key={p.id} className="rounded bg-muted px-2 py-1 text-xs hover:underline" onClick={() => open(p.id)}>
                             {p.title}
                           </button>
                         ))}
@@ -656,6 +668,24 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
         onConfirm={() => {
           setConfirmDelete(false);
           void remove();
+        }}
+      />
+      <ConfirmDialog
+        open={pendingRename != null}
+        onOpenChange={(next) => {
+          if (next || !pendingRename) return;
+          const keep = keepStubOnClose.current === true;
+          keepStubOnClose.current = null;
+          const { from, to } = pendingRename;
+          setPendingRename(null);
+          void doRename(from, to, keep);
+        }}
+        title="在旧 id 保留跳转页？"
+        description={pendingRename ? `旧 id「${pendingRename.from}」将保留一个 deprecated 跳转页。` : ""}
+        confirmLabel="保留"
+        cancelLabel="不保留"
+        onConfirm={() => {
+          keepStubOnClose.current = true;
         }}
       />
     </Card>
