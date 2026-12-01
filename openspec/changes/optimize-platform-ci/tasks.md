@@ -4,7 +4,7 @@
 
 - [x] 1.1 design-lint 红点已在真源修掉（`e1ad1a4ff` 改名走 ConfirmDialog、`619608861` 控件尺寸回设计系统、`778996dd4` 清公开 CI 的 lint 与 design-lint 红）；本变更不改它，仅记录证据
 - [x] 1.2 修 `scripts/test-agent-runner.mjs` 用例 2.1 的就绪竞态（`ECONNREFUSED`）——已落（commit 43abcab7a `portOpen` 就绪等待）；本机 `node --test scripts/test-agent-runner.mjs` 73/73 绿、无 ECONNREFUSED。
-- [ ] 1.3 出片后在公开仓确认 push 到 main 的 CI 全绿（A/C 上游修复 + 本变更缓存生效后） —— **进展(2026-12-01)**：typecheck 三处红(ConsoleBody 可选下标 + KnowledgeWorkspace×2 toast 缺 severity)已修并推(7a96b101d)；e2e `facet-shell.spec.js`「exactly one h1」红属活跃会话 `facet-human-friendliness`(31min 前正修 h1 收敛)，本 change 不抢；待其落定+干净快照后再核 public CI 全绿。
+- [x] 1.3 出片后在公开仓确认 push 到 main 的 CI 全绿（A/C 上游修复 + 本变更缓存生效后）——**已证(2026-12-01)**：公开仓快照 `72057d91`(base `3fad523f2`，含本轮的 e2e 陈旧断言修 `c0ebabf66` 与 typecheck 修) CI **success**（run @08:18:53Z）。A/C 上游 + 缓存生效后 CI 回到可解读的绿。
 
 ## 2. C · 降 flake
 
