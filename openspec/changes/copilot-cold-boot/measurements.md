@@ -83,3 +83,19 @@
 | 2b043c (20) | **14.5s**（原始 45.0s） | 2.0s | 12.7s |
 
 剩余 profile 42s 的构成（3fdc）：`boot-workspace` 0.2s + `mcp-compose` 10.0s + `satellite-host` 0.3s + `mcp-write` 8.5s + `llm-guard` 4.4s + 其它（冷模块装载/DB）≈ 19s。`mcp-compose/mcp-write` 是同一份组合被算两次（dry 一次、正式写一次），仍是下一步可砍的 18s。
+
+## 最后一组（`sha-0cb5cba`：llm-guard 与 profile 写重叠）
+
+| cell | total | profile | 备注 |
+|---|---|---|---|
+| 3fdc (42) | **52.1s**（上一片 55.5s） | 37.1s | llm-guard 实测 26.1s，但全程与 mcp-compose(9.8s)/mcp-write(8.9s) 并行，不再相加 |
+| 1da519 (15) | **44.5s**（49.5s） | 31.8s | llm-guard 20.6s，同样被重叠 |
+| 2b043c (20) | 14.3s | 1.6s | guard 1.5s |
+
+真机（ego，platform-test，42-server cell 冷唤醒）：发送即出气泡 + 倒计时，**21s 倒计时结束自动发出，30s 内出「收到」**（同一 cell 最早是 87s 发出、130s 出答案）。
+
+副产物：这一轮的 guard 日志显示默认模型 `cohere/north-mini-code:free` 在 OpenRouter 已无 provider（HTTP 404），guard 判 inconclusive 保留了配置——道本身是暗的，值得单独立项换默认模型。
+
+## 仍未做
+
+`mcp-compose` + `mcp-write` 是同一份组合算两次（约 18s）：抽「组合一次、写一次」要动 `dsh-profile.js` 650 行共享写入尾段，两次试做都把文件切坏（已从 git 恢复），收益 ~8s、回归面是全员 MCP patch，留单独一程。
