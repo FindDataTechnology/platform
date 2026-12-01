@@ -1859,6 +1859,15 @@ const MIGRATIONS = [
         ON knowledge_attestations(concept_id, computed_at DESC)`,
     ],
   },
+  {
+    version: 144,
+    // 营销 booking_converted（openspec: hotel-vertical-end-to-end 5.1）：预订成交
+    // 转化以垂直订单事件（内核对 hotel.booking_recorded 的 order_ref）为引用，
+    // 落 order_ref 列；无 order_ref 的 booking_converted 在路由层拒收。
+    statements: [
+      `ALTER TABLE marketing_events ADD COLUMN order_ref TEXT`,
+    ],
+  },
 
 ];
 
