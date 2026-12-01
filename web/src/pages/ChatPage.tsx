@@ -213,7 +213,13 @@ export function ChatPage({ send, onToggleNav }: Props) {
   const pendingPrompts = useChatStore((s) => s.pendingPrompts);
   const awaitingRuntimeSince = useChatStore((s) => s.awaitingRuntimeSince);
   // Server-side readiness (not mere socket state) gates flushing and sending.
-  const runtimeReady = useRuntimeReady(status);
+  // A config switch (preset/model/agent) restarts the child AFTER /api/ready
+  // first reads true; flushing into that window reproduces the
+  // "still initializing" loop. pendingConfig is the client's own marker that a
+  // switch is in flight, so both the flush and the retry loop wait for it, and
+  // the readiness hook re-arms whenever it changes.
+  const pendingConfig = useChatStore((s) => s.pendingConfig);
+  const runtimeReady = useRuntimeReady(status, pendingConfig);
 
   // Send the focus switch once per attempt, only when the runtime is known to
   // be on another agent: switching to the current agent returns without an
@@ -322,22 +328,22 @@ export function ChatPage({ send, onToggleNav }: Props) {
     // Flush only when the runtime has actually answered its connect burst —
     // a bare socket-up is not readiness: the cell may still be starting dsh and
     // a prompt sent then comes back as a failure (observed live on a cold pod).
-    if (status !== "connected" || !runtimeReady) return;
+    if (status !== "connected" || !runtimeReady || pendingConfig !== null) return;
     const texts = useChatStore.getState().flushQueuedPrompts();
     for (const text of texts) sendWithContext({ type: "prompt", text });
-  }, [status, runtimeReady, sendWithContext]);
+  }, [status, runtimeReady, pendingConfig, sendWithContext]);
   // A prompt put back in the queue (the runtime answered "still initializing"
   // mid-boot) retries as soon as the runtime is ready — the user never has to
   // press anything twice.
   useEffect(() => {
-    if (!runtimeReady) return;
+    if (!runtimeReady || pendingConfig !== null) return;
     const timer = setInterval(() => {
       if (!useChatStore.getState().pendingPrompts.some((p) => p.state === "queued")) return;
       const texts = useChatStore.getState().flushQueuedPrompts();
       for (const text of texts) sendWithContext({ type: "prompt", text });
     }, 1500);
     return () => clearInterval(timer);
-  }, [runtimeReady, sendWithContext]);
+  }, [runtimeReady, pendingConfig, sendWithContext]);
   // A queued prompt that never gets a socket expires visibly, not silently.
   useEffect(() => {
     const QUERY_TTL_MS = 10 * 60_000;

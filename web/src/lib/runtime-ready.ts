@@ -10,13 +10,14 @@
 import { useEffect, useState } from "react";
 import type { ConnStatus } from "@platform/core";
 
-export function useRuntimeReady(status: ConnStatus): boolean {
+export function useRuntimeReady(status: ConnStatus, resetKey: unknown = null): boolean {
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    if (status !== "connected") {
-      setReady(false);
-      return;
-    }
+    // A config switch (preset/model/agent) restarts the child AFTER readiness
+    // first read true; `resetKey` re-arms the poll so a stale `true` never
+    // covers a restart window.
+    setReady(false);
+    if (status !== "connected") return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const tick = async () => {
@@ -37,6 +38,6 @@ export function useRuntimeReady(status: ConnStatus): boolean {
       alive = false;
       if (timer) clearTimeout(timer);
     };
-  }, [status]);
+  }, [status, resetKey]);
   return ready;
 }
