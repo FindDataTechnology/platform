@@ -21,6 +21,8 @@ import {
   importKnowledgeBundle,
   getLatestAttestation,
   runKnowledgeComputation,
+  publishKnowledgePage,
+  unpublishKnowledgePage,
   listKnowledgePages,
   listKnowledgeTypes,
   updateKnowledgePage,
@@ -114,6 +116,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
   const [computeResult, setComputeResult] = useState<Record<string, unknown> | null>(null);
   const [computeLatest, setComputeLatest] = useState<Record<string, unknown> | null>(null);
   const [computing, setComputing] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [creating, setCreating] = useState({ type: "Note", title: "", space: "notes" });
 
   const refresh = useCallback(async () => {
@@ -129,6 +132,10 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
   }, []);
 
   useEffect(() => {
+    void fetch("/api/auth/me", { credentials: "same-origin" })
+      .then((r) => r.json())
+      .then((me) => setIsAdmin(Array.isArray(me?.groups) && me.groups.includes("platform")))
+      .catch(() => setIsAdmin(false));
     void listKnowledgeTypes().then(setTypes).catch(() => setTypes([]));
     void listKnowledgeComputations().then(setComputationSpecs).catch(() => setComputationSpecs([]));
   }, []);
@@ -304,6 +311,28 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
     },
     [refresh, open],
   );
+
+  const publish = useCallback(async () => {
+    if (!selected) return;
+    try {
+      const page = await publishKnowledgePage(selected.id);
+      showToast({ title: "已共享到团队", description: `${selected.id} · ${page.unchanged ? "未变化" : "已发布"}` });
+      await refresh();
+    } catch (err) {
+      showToast({ title: "共享失败", description: (err as Error).message, severity: "error" });
+    }
+  }, [selected, refresh]);
+
+  const unpublish = useCallback(async () => {
+    if (!selected) return;
+    try {
+      await unpublishKnowledgePage(selected.id);
+      showToast({ title: "已取消共享", description: selected.id });
+      await refresh();
+    } catch (err) {
+      showToast({ title: "取消共享失败", description: (err as Error).message, severity: "error" });
+    }
+  }, [selected, refresh]);
 
   const rename = useCallback(async () => {
     if (!selected) return;
@@ -506,6 +535,11 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                   <Button size="sm" onClick={save} disabled={busy}>保存</Button>
                   <Button size="sm" variant="secondary" onClick={review} disabled={busy}>审核通过</Button>
                   <Button size="sm" variant="outline" onClick={rename} disabled={busy}>改名</Button>
+                  {selected.scope !== "team" ? (
+                    <Button size="sm" variant="outline" onClick={publish} disabled={busy}>共享到团队</Button>
+                  ) : isAdmin ? (
+                    <Button size="sm" variant="ghost" onClick={unpublish} disabled={busy}>取消共享</Button>
+                  ) : null}
                   {onConverse && (
                     <Button size="sm" variant="secondary" onClick={() => onConverse(selected.id)} disabled={busy}>开启对话</Button>
                   )}

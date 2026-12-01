@@ -97,7 +97,7 @@ export function listConcepts({ includeBody = true } = {}) {
       if (!isValidType(page.frontmatter)) continue;
       const meta = conceptMeta({ frontmatter: page.frontmatter, body: page.body, rel });
       if (!includeBody) delete meta.body;
-      out.push({ ...meta, frontmatter: page.frontmatter });
+      out.push({ ...meta, scope: "own", frontmatter: page.frontmatter });
     } catch {
       // one unreadable page never hides the rest
     }
@@ -114,12 +114,125 @@ export function getConcept(id) {
     const meta = conceptMeta({ frontmatter: page.frontmatter, body: page.body, rel });
     return {
       ...meta,
+      scope: "own",
       frontmatter: page.frontmatter,
       backlinks: db.getKnowledgeBacklinks(meta.id),
     };
   } catch {
+    return getSharedConcept(id);
+  }
+}
+
+// ── Shared bundle (openspec: knowledge-sharing) ─────────────────────────────
+//
+// Shared concepts are read by walking the configured directory, not indexed:
+// the owner index stays authoritative and cannot collide with a team copy.
+export function sharedDir() {
+  return (process.env.KNOWLEDGE_SHARED_DIR || "").trim() || null;
+}
+
+export function sharingEnabled() {
+  return Boolean(sharedDir());
+}
+
+function walkShared(dir, base = dir, out = []) {
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return out;
+  }
+  for (const ent of entries) {
+    if (ent.name.startsWith(".") || ent.name === "node_modules") continue;
+    const abs = path.join(dir, ent.name);
+    if (ent.isDirectory()) walkShared(abs, base, out);
+    else if (ent.isFile() && ent.name.endsWith(".md")) {
+      const rel = path.relative(base, abs).split(path.sep).join("/");
+      if (!isReservedRel(rel)) out.push(rel);
+    }
+  }
+  return out;
+}
+
+export function listSharedConcepts({ includeBody = false } = {}) {
+  const root = sharedDir();
+  if (!root) return [];
+  const out = [];
+  for (const rel of walkShared(root)) {
+    try {
+      const page = splitFrontmatter(fs.readFileSync(path.join(root, rel), "utf8"));
+      if (!isValidType(page.frontmatter) || page.frontmatter.visibility !== "team") continue;
+      const meta = { ...conceptMeta({ frontmatter: page.frontmatter, body: page.body, rel }), scope: "team" };
+      if (!includeBody) delete meta.body;
+      out.push({ ...meta, frontmatter: page.frontmatter });
+    } catch {
+      // unreadable shared page never hides the rest
+    }
+  }
+  return out;
+}
+
+export function getSharedConcept(id) {
+  const root = sharedDir();
+  if (!root) return null;
+  const rel = relFromConceptId(id);
+  try {
+    const page = splitFrontmatter(fs.readFileSync(path.join(root, rel), "utf8"));
+    if (!isValidType(page.frontmatter) || page.frontmatter.visibility !== "team") return null;
+    return {
+      ...conceptMeta({ frontmatter: page.frontmatter, body: page.body, rel }),
+      scope: "team",
+      frontmatter: page.frontmatter,
+      backlinks: [],
+    };
+  } catch {
     return null;
   }
+}
+
+// Own concepts win on id collision; the own page is authoritative for its owner.
+export function listAllConcepts(opts = {}) {
+  const own = listConcepts(opts);
+  const seen = new Set(own.map((c) => c.id));
+  return [...own, ...listSharedConcepts(opts).filter((c) => !seen.has(c.id))];
+}
+
+function insideShared(target) {
+  const root = path.resolve(sharedDir() || "") + path.sep;
+  return path.resolve(target).startsWith(root);
+}
+
+export function publishConcept(id, { by = "unknown" } = {}) {
+  const root = sharedDir();
+  if (!root) throw new Error("sharing_disabled");
+  const rel = relFromConceptId(id);
+  const target = path.join(root, rel);
+  if (!insideShared(target)) throw new Error("invalid shared path");
+  const own = getConcept(id);
+  if (!own || own.scope !== "own") throw new Error("concept does not exist");
+  const source = { id: "knowledge", resource: `knowledge:${by}/${id}`, title: own.title };
+  const sources = Array.isArray(own.frontmatter.sources) ? own.frontmatter.sources : [];
+  const hasSource = sources.some((s) => s?.resource === source.resource);
+  const next = { ...own.frontmatter, visibility: "team", sources: hasSource ? sources : [...sources, source] };
+  const text = dumpPage({ frontmatter: next, body: own.body });
+  if (fs.existsSync(target) && fs.readFileSync(target, "utf8") === text) {
+    return { ...getSharedConcept(id), published: false, unchanged: true };
+  }
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const tmp = `${target}.tmp-${process.pid}-${Date.now()}`;
+  fs.writeFileSync(tmp, text, "utf8");
+  fs.renameSync(tmp, target);
+  return { ...getSharedConcept(id), published: true, unchanged: false };
+}
+
+export function unpublishConcept(id) {
+  const root = sharedDir();
+  if (!root) throw new Error("sharing_disabled");
+  const target = path.join(root, relFromConceptId(id));
+  if (!insideShared(target)) throw new Error("invalid shared path");
+  if (!fs.existsSync(target)) return false;
+  fs.rmSync(target);
+  return true;
 }
 
 function atomicWrite(abs, text) {
@@ -339,6 +452,7 @@ function decorate(hit, { expansion = false } = {}) {
   const base = {
     kind: "concept",
     id: row.id,
+    scope: "own",
     title: row.title || row.id,
     type: row.type || "",
     status: row.status,
@@ -427,8 +541,31 @@ export function searchConcepts(query, { limit = 10, includeDeprecated = false } 
     if (expansions.length >= EXPAND_LIMIT) break;
   }
 
-  return [...hits, ...expansions]
-    .map((h) => ({ ...h, score: priorScore(h) }))
+  const q = String(query || "").toLowerCase();
+  const sharedHits = listSharedConcepts({ includeBody: true })
+    .filter((c) => !seen.has(c.id))
+    .filter((c) => {
+      const hay = `${c.title}\n${c.description}\n${c.body || ""}`.toLowerCase();
+      return q && hay.includes(q);
+    })
+    .slice(0, limit)
+    .map((c) => ({
+      kind: "concept",
+      id: c.id,
+      scope: "team",
+      title: c.title,
+      type: c.type,
+      status: c.status,
+      trust: c.trust,
+      stale: c.stale,
+      supersededBy: c.supersededBy,
+      snippet: String(c.body || "").slice(0, 160),
+      via: "shared",
+      expansion: false,
+    }));
+
+  return [...hits, ...expansions, ...sharedHits]
+    .map((h) => ({ ...h, score: priorScore(h) - (h.scope === "team" ? 0.2 : 0) }))
     .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
     .slice(0, Math.max(1, Math.min(20, limit)))
     .map(({ score, ...h }) => h);

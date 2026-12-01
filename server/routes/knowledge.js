@@ -67,7 +67,7 @@ export function registerKnowledgeRoutes(ctx) {
   });
 
   app.get("/api/knowledge/pages", (_req, res) => {
-    res.json({ pages: knowledge.listConcepts({ includeBody: false }) });
+    res.json({ pages: knowledge.listAllConcepts({ includeBody: false }) });
   });
 
   app.get("/api/knowledge/pages/:id(*)/compute", (req, res) => {
@@ -138,6 +138,18 @@ export function registerKnowledgeRoutes(ctx) {
     }
   });
 
+  app.delete("/api/knowledge/pages/:id(*)/publish", (req, res) => {
+    const groups = req.user?.groups || [];
+    if (!groups.includes("platform")) return res.status(403).json({ error: "platform admin required" });
+    try {
+      const removed = knowledge.unpublishConcept(req.params.id);
+      if (!removed) return res.status(404).json({ error: "Not found" });
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
   app.delete("/api/knowledge/pages/:id(*)", (req, res) => {
     const removed = knowledge.deleteConcept(req.params.id);
     if (!removed) return res.status(404).json({ error: "Not found" });
@@ -150,6 +162,15 @@ export function registerKnowledgeRoutes(ctx) {
     try {
       const verified = knowledge.verifyConcept(req.params.id, actor);
       res.json({ page: conceptView(verified) });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.post("/api/knowledge/pages/:id(*)/publish", (req, res) => {
+    try {
+      const by = req.user?.email || req.ssoUser?.email || "local";
+      res.json({ page: knowledge.publishConcept(req.params.id, { by }) });
     } catch (err) {
       res.status(400).json({ error: err.message });
     }

@@ -13,6 +13,8 @@ export interface KnowledgePage {
   description: string;
   type: string;
   status: string;
+  scope?: "own" | "team";
+  visibility?: "private" | "team";
   trust: TrustTier;
   stale: boolean;
   generatedAt?: string | null;
@@ -202,6 +204,22 @@ export async function importKnowledgeBundle(file: Blob, mode: "skip" | "overwrit
     return (await res.json()) as KnowledgeImportReport;
   } catch {
     return { ok: false, reason: `HTTP ${res.status}` };
+  }
+}
+
+export async function publishKnowledgePage(id: string): Promise<Record<string, unknown>> {
+  const j = await jsonOrThrow<{ page: Record<string, unknown> }>(
+    await http(`/api/knowledge/pages/${pagePath(id)}/publish`, { method: "POST", headers: JSON_HEADERS }),
+  );
+  return j.page;
+}
+
+export async function unpublishKnowledgePage(id: string): Promise<void> {
+  const res = await http(`/api/knowledge/pages/${pagePath(id)}/publish`, { method: "DELETE" });
+  if (!res.ok) {
+    let msg = `HTTP ${res.status}`;
+    try { const j = await res.json(); if (j?.error) msg = j.error; } catch { /* ignore */ }
+    throw new Error(msg);
   }
 }
 
