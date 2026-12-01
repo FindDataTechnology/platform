@@ -60,6 +60,7 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
   let httpServer = null;
   let boundPort = null;
   let stopping = false;
+  let satellitesSettled = Promise.resolve();
   let calls = 0;
 
   async function startSatellite(spec) {
@@ -249,6 +250,9 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
     get names() {
       return [...specs.keys()];
     },
+    whenSettled() {
+      return satellitesSettled;
+    },
     health() {
       return {
         ok: specs.size > 0 && [...specs.keys()].every((n) => clients.has(n)),
@@ -256,15 +260,31 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
         calls,
       };
     },
-    async start() {
+    async start({ awaitSatellites = true } = {}) {
       stopping = false;
+      // Bind FIRST, connect second. A request that arrives while a satellite is
+      // still connecting gets the declared-set "not running" answer (the same
+      // shape as a satellite that died), so the port is usable the moment this
+      // resolves regardless of how long the children take.
+      httpServer = createServer((req, res) => void handle(req, res));
+      await new Promise((resolve, reject) => {
+        httpServer.once("error", reject);
+        httpServer.listen(port, host, () => {
+          boundPort = httpServer.address().port;
+          resolve();
+        });
+      });
+      logger.log(
+        `[satellite-host] listening on ${host}:${boundPort} (${satellites.length} satellite(s) connecting; ` +
+          `one copy per cell, dsh generations attach by url)`,
+      );
       // Start the satellites CONCURRENTLY. Each is an independent stdio MCP
       // connect (startSatellite awaits client.connect); starting them serially
       // summed their handshakes into the cell's wake/boot time. cordis mounts
       // its plugin rows the same way (Promise.all). Fail-open per satellite is
       // preserved — one broken server must not take the rest down, and the
       // caller keeps its stdio fallback.
-      await Promise.all(
+      satellitesSettled = Promise.all(
         satellites.map(async (spec) => {
           const t0 = Date.now();
           try {
@@ -277,18 +297,11 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
           }
         }),
       );
-      httpServer = createServer((req, res) => void handle(req, res));
-      await new Promise((resolve, reject) => {
-        httpServer.once("error", reject);
-        httpServer.listen(port, host, () => {
-          boundPort = httpServer.address().port;
-          resolve();
-        });
-      });
-      logger.log(
-        `[satellite-host] ${[...clients.keys()].join(",") || "(none)"} on ${host}:${boundPort} ` +
-          `(one copy per cell; dsh generations attach by url)`,
-      );
+      // awaitSatellites=false is the cell-boot path: 41 satellite children take
+      // 6-27s under a cold pod, and the dsh child needs the URL (not the tools)
+      // to start. The dsh handshake reaches these endpoints seconds later and
+      // mcp-client's reconnect covers whichever are still connecting.
+      if (awaitSatellites) await satellitesSettled;
       return this;
     },
     async stop() {

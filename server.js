@@ -1081,7 +1081,7 @@ async function initDshAgent() {
   // that is both the byte-identical path and the rollback face.
   try {
     const { startCellSatelliteHost } = await import("./server/mcp-satellite-wiring.js");
-    const started = await timed("satellite-host", () => startCellSatelliteHost({
+    const started = await timed("satellite-host", () => startCellSatelliteHost({ awaitSatellites: false,
       entries: mcpEntries,
       sharedNames: dryMcp.shared,
       poolSize: process.env.TASK_WORKER_MAX,

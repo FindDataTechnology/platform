@@ -305,3 +305,37 @@ test("one satellite dying leaves its neighbour serving (failure domain)", async 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ── 启动不等卫星（copilot-cold-boot，2026-12-01）────────────────────────────────
+//
+// cell 唤醒时 41 个卫星子进程要 6-27s 才连上，而 dsh 子进程只需要 host 的 URL
+// 就能开跑。start({ awaitSatellites:false }) 必须先返回：此时健康面如实报
+// up:false，请求得到「未运行」，连接完成后 whenSettled() 解析且工具可用。
+test("start() can return before the satellites finish connecting", async () => {
+  const dir = tmp();
+  const slow = join(dir, "slow.mjs");
+  const base = writeSatellite(dir, "slow");
+  writeFileSync(
+    slow,
+    `await new Promise((r) => setTimeout(r, 1200));\n` + (await import("node:fs")).readFileSync(base.args[0], "utf8"),
+  );
+  const host = createMcpSatelliteHost({
+    satellites: [{ ...base, args: [slow] }],
+    port: 0,
+    logger: { log() {}, warn() {}, error() {} },
+  });
+  try {
+    const t0 = Date.now();
+    await host.start({ awaitSatellites: false });
+    assert.ok(Date.now() - t0 < 1000, "start() must not wait for the satellite connect");
+    assert.equal(host.health().satellites[0].up, false, "health must report the satellite as not-yet-up");
+    await host.whenSettled();
+    assert.equal(host.health().satellites[0].up, true, "after settling the satellite is up");
+    const c = await connect(`http://127.0.0.1:${host.port}/slow/mcp`);
+    assert.equal((await c.listTools()).tools[0].name, "slow_tool");
+    await c.close();
+  } finally {
+    await host.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

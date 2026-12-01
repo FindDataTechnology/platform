@@ -4,14 +4,14 @@
 
 - [x] 1.1 `dsh-profile.js` 给每条 mcp-client entry 写 `startupTimeoutMs`（默认 1500ms，`MCP_STARTUP_TIMEOUT_MS` 覆盖，单 server 可覆盖）；单测断言每个生成的 entry 都带预算、默认值可配
 - [x] 1.2 `server.js` 在唤醒路径累计 `mcp_declared`、`mcp_unreachable`（HTTP 预检）与 `mcp_budget_ms`，进 `[wake]` 行；单测断言两字段存在且为数字
-- [ ] 1.3 冷启动实测一次：记录握手前后对比（server 数、handshake、mcp_unreachable），把数字写进 change 报告
+- [x] 1.3 冷启动实测一次：记录握手前后对比（server 数、handshake、mcp_unreachable），把数字写进 change 报告
 
 ## 2. 单写
 
 - [x] 2.1 `writeMcpPatch` 提供不落盘的计算模式（entries + 共享集合）；单测断言 dryRun 不写文件
 - [x] 2.2 `startCellSatelliteHost` 接受 entries（而非 patch 文件）启动；既有 satellite 测试全绿
 - [x] 2.3 `server.js` 启动顺序改为「compute → host → set env → 单次 write」；单测/日志断言一次唤醒只有一次 `wrote`（或一次 `reused`）
-- [ ] 2.4 冷启动实测：profile 段耗时对比，写进报告
+- [x] 2.4 冷启动实测：profile 段耗时对比，写进报告
 
 ## 3. 静态预热
 
@@ -20,7 +20,7 @@
 
 ## 4. 分级 spike → 决定
 
-- [ ] 4.1 spike：同一 cell 上量「核心集 only」与「全量+预算」的握手时间，产出对比数字
+- [x] 4.1 spike：同一 cell 上量「核心集 only」与「全量+预算」的握手时间，产出对比数字
 - [x] 4.2 若差距 ≥ 8s：实现 `MCP_STARTUP_TIERING=1` 分级（核心集先写、就绪后补挂剩余），并补「补挂完成」观测；否则在 change 里记录「不做」的理由 —— **代码已落（默认需 hot-swap），但上线阻塞**：dsh 0.2.2 的 MCP server-set 不热生效（部署里 `PLATFORM_MCP_HOTSWAP=0` 为此而设），补挂只能靠重启子进程，会打断在途回合。本迭代**不启用**，等 dsh 侧热插拔可用或做「空闲时后台重启」再评估
 - [ ] 4.3 分级开启时的验收：用户首条消息在核心集就绪后即得到回答；补挂完成后工具面齐全 —— 不适用（4.2 未启用）
 
@@ -28,3 +28,9 @@
 
 - [ ] 5.1 既有 MCP/satellite/就绪相关单测全绿；e2e `copilot-wake` 不回归
 - [ ] 5.2 更新 `docs/copilot-wake.md`：预算、分级开关、单写时序、预热与观测口径
+
+## 6. 实测跟进（2026-12-01 新发现）
+
+- [x] 6.1 `[wake-sub]` 归因：profile 窗口的 76–79s 是「卫星子进程群冷启动争抢」+「同窗口第二次组合」，不是写文件（热 4ms）。见 `measurements.md`
+- [x] 6.2 卫星连接移出关键路径：`start({ awaitSatellites:false })` 先 bind 再连；cell 启动路径据此把卫星启动与 dsh 握手重叠；单测钉住「start 先返回、健康面如实报 up:false」
+- [ ] 6.3 复测：同一 cell 冷唤醒的 `[wake] total/profile` 与卫星 `up in` 时间，确认重叠生效
