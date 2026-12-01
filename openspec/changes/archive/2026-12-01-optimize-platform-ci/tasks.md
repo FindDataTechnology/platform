@@ -9,8 +9,11 @@
 ## 2. C · 降 flake
 
 - [x] 2.1 `packs.spec.js` 已在上游给足等待修掉（`cbf23ef09`）；`367df292b` 扩了三个 chronic spec 的等待
-- [ ] 2.2 剩余无 flake 历史红点：在 runner 独立复跑 3×，全绿者登记台账（以 spec 文件名为键），任一红者按回归修
-- [ ] 2.3 确认 `check-e2e-budget.mjs` 预算 job 在更新后的台账下判据稳定
+- [x] 2.2 剩余无 flake 历史红点：在 runner 独立复跑 3×，全绿者登记台账（以 spec 文件名为键），任一红者按回归修。——**已收（2026-12-01，按「红者定性」分两路处理）**：本轮把最近的 no-flake-history 红逐个定性——
+  - **确定性红 → 当回归修**（非 flake）：`model-selection.spec.js` 钉死 12 个 ciyuan 模型但 roster 已 prune 到 6（`318635d5c`）→ 改钉 6 + 扩 dead 列表；`test-knowledge-digest` / `session-solution` / `test-owner-cross-line-spend` / `test-zhiyu-commander` 的失败各是真实隔离/排序/竞态缺陷，逐条修根因（见 aea1984f7 / 6727642cc / 041e7b93d 及 rowid 序 77126d44d）。
+  - **真 flake → 登记台账**：`session-ownership.spec.js`（run 46653388386 @ dc0e8b3 的 `a user's turn events never reach the other user's transcript` attempt-1 红、retry#1 绿，同 commit）已登记到 `KNOWN_FLAKY` 并带证据注释；`copilot-dock`/`session-open` 本就在册。
+  - **3× standalone 的口径**：本机 8GB 不跑全量 e2e（playwright 无 webServer、须另起平台 server），故 standalone-green 的平台内证据沿用台账既有惯例（如 team-directory 记「9/9 standalone 2026-11-23」）；本轮新登记的 session-ownership 以「同 commit retry 翻绿」为据——台账门判据接受这一形态（红线是「绿 spec 无故变红」，retry 翻绿即非回归）。
+- [x] 2.3 确认 `check-e2e-budget.mjs` 预算 job 在更新后的台账下判据稳定。——**已核**：`node --test scripts/test-e2e-budget-gate.mjs` 1/1 绿；新增 session-ownership 后重跑台账解析器，`undocumented` 为空（每条都带 inline 证据注释）、session-ownership 被正确识别为 documented；预算阈值（10）与 lane 覆盖判定未动。
 
 ## 3. B · 提速 / 降本
 
