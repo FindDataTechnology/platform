@@ -435,7 +435,7 @@ export function shapeGoldExport(expPayload, { cap = 100 } = {}) {
 
 /** 按类型过滤 + 关键字子串搜索（键/正文/别名）+ 分页。纯函数。 */
 /** 从本体清单聚合关系图：只含参与关系的子图；节点去重，边按 (from,to,kind) 计数。纯函数。 */
-export function buildGraph(payload, { maxEdges = 400, maxNodes = 400 } = {}) {
+export function buildGraph(payload, { maxEdges = 400, maxNodes = 400, domain = "" } = {}) {
   const ents = Array.isArray(payload && payload.entities) ? payload.entities : [];
   const rels = Array.isArray(payload && payload.relationships) ? payload.relationships : [];
   const idx = new Map();
@@ -465,11 +465,19 @@ export function buildGraph(payload, { maxEdges = 400, maxNodes = 400 } = {}) {
     for (const key of [from, to]) {
       if (!nodeMap.has(key) && nodeMap.size < maxNodes) {
         const e = idx.get(key);
+        // Qualified cross-domain refs ("<domain>/<key>", change
+        // cross-domain-links) deliberately have no local entity: mark them
+        // external instead of rendering a ghost with kind=null.
+        const slash = key.indexOf("/");
+        const external = slash > 0;
+        const scope = external ? key.slice(0, slash) : null;
         nodeMap.set(key, {
           key,
-          kind: e && e.kind != null ? e.kind : null,
+          external,
+          scope,
+          kind: e && e.kind != null ? e.kind : external ? "external" : null,
           tier: e && e.tier != null ? e.tier : null,
-          body: e && e.body != null ? e.body : null,
+          body: e && e.body != null ? e.body : external ? key.slice(slash + 1) : null,
           attrs: e && e.attrs != null ? e.attrs : null,
         });
       }
@@ -1036,7 +1044,7 @@ export function registerSupplyCatalogRoutes(app, {
         return res.json({ available: false, reason: "upstream_unreachable" });
       }
     }
-    const graph = buildGraph(payload);
+    const graph = buildGraph(payload, { domain });
     return res.json({ available: true, ...graph, publication_version: payload.publication_version ?? null });
   });
 

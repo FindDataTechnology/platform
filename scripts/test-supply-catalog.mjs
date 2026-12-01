@@ -752,6 +752,21 @@ test("buildGraph: dedups nodes, aggregates edges, honest empty", () => {
   assert.equal(empty.edges.length, 0);
 });
 
+test("buildGraph: cross-domain refs render as external nodes", () => {
+  const payload = {
+    entities: [{ external_key: "c1", kind: "company", body: "C" }],
+    relationships: [{ from_key: "c1", to_key: "finance/stock:600519", kind: "quoted_as" }],
+  };
+  const g = mod.buildGraph(payload, { domain: "erp" });
+  const local = g.nodes.find((n) => n.key === "c1");
+  const ext = g.nodes.find((n) => n.key === "finance/stock:600519");
+  assert.equal(local.external, false);
+  assert.equal(ext.external, true);
+  assert.equal(ext.scope, "finance");
+  assert.equal(ext.kind, "external");
+  assert.equal(ext.body, "stock:600519");
+});
+
 test("bench-asset-graph: login-gated and aggregates subgraph", async () => {
   const realFetch = globalThis.fetch;
   process.env.BENCH_ASSET_API_URL = "http://up.example";
