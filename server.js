@@ -956,6 +956,83 @@ async function initDshAgent() {
     Object.fromEntries(models.filter((m) => m.reasoningEfforts?.length).map((m) => [m.id, m.reasoningEfforts])),
   );
 
+  // Cold-boot overlap (2026-12-01): resolving the default route and probing
+  // its lane is a bounded 10s NETWORK call. It used to run after every profile
+  // write; started here it overlaps mcp-compose (~10s) and the skills/presets
+  // writes, so the guard's 2-7s no longer sits on the wake critical path.
+  const modelRoutePromise = (async () => {
+    // Default model: in a cell the user's saved binding wins (it IS this
+    // runtime's configuration); otherwise the persisted Models-page pointer,
+    // else DEFAULT_MODEL env if declared, else the first declared model.
+    let provider = "deepseek-official";
+    let model = "deepseek-v4-flash";
+    if (ctx.dshModels.length) {
+      const llmProviders = await import("./llm-providers.js");
+      const saved = llmProviders.getDefault();
+      const bound = cellUser ? db.getUserModelBinding(cellUser) : null;
+      // bound.provider may carry the legacy id (`volces`) on cells bound before
+      // the rename; compare through the alias so the binding still resolves
+      // (retire-volces-naming D2).
+      const boundModel = bound && ctx.dshModels.find(
+        (m) => m.id === bound.id && m.provider === llmProviders.canonicalProviderId(bound.provider),
+      );
+      let pick =
+        boundModel ||
+        (saved.modelId && ctx.dshModels.find((m) => m.id === saved.modelId)) ||
+        (ctx.DEFAULT_MODEL && ctx.dshModels.find((m) => m.id === ctx.DEFAULT_MODEL)) ||
+        ctx.dshModels[0];
+      // Default-lane guard (add-editable-llm-route, design D5): probe the
+      // resolved default before the bridge bakes it into initialize — a dark
+      // lane here is the 2026-10-01 outage class (every new session fails its
+      // first turn after the re-anchor). Cell bindings are personal choices and
+      // stay unguarded in v1 (the open question in the design); every other
+      // resolution source passes through. Bounded 10s; inconclusive probes keep
+      // the configured default.
+      if (!boundModel) {
+        try {
+          const { guardDefaultLane } = await import("./server/llm-guard.js");
+          const guardOutcome = await timed("llm-guard", () => guardDefaultLane(
+            {
+              dshModels: ctx.dshModels,
+              defaultModel: { id: pick.id, provider: pick.provider, name: pick.name },
+              broadcast: () => {},
+            },
+            { reason: "boot" }
+          ));
+          if (guardOutcome.action === "fell_back") {
+            pick = ctx.dshModels.find((m) => m.id === guardOutcome.to) || pick;
+          }
+        } catch (err) {
+          console.warn(`[llm-guard] boot probe skipped: ${err.message}`);
+        }
+      }
+      provider = pick.provider;
+      model = pick.id;
+      if (boundModel) console.log(`[dsh] cell binding: starting on ${provider}/${model}`);
+      // Restore the persisted thinking level THROUGH THE GATE, never by reading a
+      // key directly (fix-effort-is-per-model-not-per-provider): the level is a
+      // property of one model, so the key is `llm.effort.<provider>.<model>`; the
+      // legacy provider-wide key is a one-shot migration source that this call
+      // also clears. Reading the route-wide key here is what used to restore
+      // model A's level onto model B — the live "does not support reasoning
+      // effort" failure. `declaredLevels` accepts both catalogue shapes.
+      const restored = resolvePersistedEffort({
+        provider,
+        model,
+        declaredEfforts: pick.reasoningEfforts,
+        get: (k) => ctx.db.getPreference(k),
+        set: (k, v) => ctx.db.setPreference(k, v),
+      });
+      ctx.currentEffort = restored.level;
+      if (restored.migrated) {
+        console.log(`[dsh] thinking level migrated to ${provider}/${model} addressing`);
+      }
+    } else {
+      console.warn("[dsh] no LLM keys configured; chat non-functional (static + REST still served)");
+    }
+    return { provider, model };
+  })();
+
   // Seed the dsh-credentials-local store from process.env (design D3) and build
   // a scrubbed child env so the file is the winning key-resolution layer.
   try { await timed("credentials-store", () => ensureCredentialsStore({ cellOwnerEmail: cellEmail || null })); } catch (e) { console.warn(`[dsh] credentials store init failed: ${e?.message || e}`); }
@@ -1193,75 +1270,9 @@ async function initDshAgent() {
   // "no bundles supplied", chat unaffected).
   const pluginSupplyPatchPath = writePluginSupplyPatch();
 
-  // Default model: in a cell the user's saved binding wins (it IS this
-  // runtime's configuration); otherwise the persisted Models-page pointer,
-  // else DEFAULT_MODEL env if declared, else the first declared model.
-  let provider = "deepseek-official";
-  let model = "deepseek-v4-flash";
-  if (ctx.dshModels.length) {
-    const llmProviders = await import("./llm-providers.js");
-    const saved = llmProviders.getDefault();
-    const bound = cellUser ? db.getUserModelBinding(cellUser) : null;
-    // bound.provider may carry the legacy id (`volces`) on cells bound before
-    // the rename; compare through the alias so the binding still resolves
-    // (retire-volces-naming D2).
-    const boundModel = bound && ctx.dshModels.find(
-      (m) => m.id === bound.id && m.provider === llmProviders.canonicalProviderId(bound.provider),
-    );
-    let pick =
-      boundModel ||
-      (saved.modelId && ctx.dshModels.find((m) => m.id === saved.modelId)) ||
-      (ctx.DEFAULT_MODEL && ctx.dshModels.find((m) => m.id === ctx.DEFAULT_MODEL)) ||
-      ctx.dshModels[0];
-    // Default-lane guard (add-editable-llm-route, design D5): probe the
-    // resolved default before the bridge bakes it into initialize — a dark
-    // lane here is the 2026-10-01 outage class (every new session fails its
-    // first turn after the re-anchor). Cell bindings are personal choices and
-    // stay unguarded in v1 (the open question in the design); every other
-    // resolution source passes through. Bounded 10s; inconclusive probes keep
-    // the configured default.
-    if (!boundModel) {
-      try {
-        const { guardDefaultLane } = await import("./server/llm-guard.js");
-        const guardOutcome = await timed("llm-guard", () => guardDefaultLane(
-          {
-            dshModels: ctx.dshModels,
-            defaultModel: { id: pick.id, provider: pick.provider, name: pick.name },
-            broadcast: () => {},
-          },
-          { reason: "boot" }
-        ));
-        if (guardOutcome.action === "fell_back") {
-          pick = ctx.dshModels.find((m) => m.id === guardOutcome.to) || pick;
-        }
-      } catch (err) {
-        console.warn(`[llm-guard] boot probe skipped: ${err.message}`);
-      }
-    }
-    provider = pick.provider;
-    model = pick.id;
-    if (boundModel) console.log(`[dsh] cell binding: starting on ${provider}/${model}`);
-    // Restore the persisted thinking level THROUGH THE GATE, never by reading a
-    // key directly (fix-effort-is-per-model-not-per-provider): the level is a
-    // property of one model, so the key is `llm.effort.<provider>.<model>`; the
-    // legacy provider-wide key is a one-shot migration source that this call
-    // also clears. Reading the route-wide key here is what used to restore
-    // model A's level onto model B — the live "does not support reasoning
-    // effort" failure. `declaredLevels` accepts both catalogue shapes.
-    const restored = resolvePersistedEffort({
-      provider,
-      model,
-      declaredEfforts: pick.reasoningEfforts,
-      get: (k) => ctx.db.getPreference(k),
-      set: (k, v) => ctx.db.setPreference(k, v),
-    });
-    ctx.currentEffort = restored.level;
-    if (restored.migrated) {
-      console.log(`[dsh] thinking level migrated to ${provider}/${model} addressing`);
-    }
-  } else {
-    console.warn("[dsh] no LLM keys configured; chat non-functional (static + REST still served)");
-  }
+  const routedModel = await modelRoutePromise;
+  let provider = routedModel.provider;
+  let model = routedModel.model;
 
   ctx.dshSessionId = "platform-" + randomUUID();
   ctx.dshBridge = new DshBridge({
