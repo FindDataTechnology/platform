@@ -41,7 +41,9 @@
     "design:lint": "node scripts/design-lint.mjs",
     "design:lint:changed": "node scripts/design-lint.mjs --changed",
     "knowledge:lint": "node knowledge-lint.js",
-    "knowledge:import": "node scripts/knowledge-import.mjs ."
+    "knowledge:import": "node scripts/knowledge-import.mjs .",
+    "knowledge:seed": "node scripts/knowledge-seed.mjs",
+    "knowledge:eval": "node scripts/knowledge-eval.mjs"
   },
   "dependencies": {
     "@deepseek-ai/cordis": "4.1.0",

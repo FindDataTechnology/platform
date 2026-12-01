@@ -2,15 +2,15 @@
 
 ## 1. Seed
 
-- [ ] 1.1 Add `knowledge-seed.config.json` (sources, spec list, MOC domains) and a seed script that reads it; verify a missing config fails before any write.
-- [ ] 1.2 Run the seed into a copy and verify: ≥50 concepts, ≥100 resolved links, `index.md` covers all, second run zero imports and byte-identical files.
-- [ ] 1.3 Add the curated MOC concepts and verify their links open member concepts, with `type: MOC` and provenance.
+- [x] 1.1 Add `knowledge-seed.config.json` (sources, spec list, MOC domains) and a seed script that reads it; verify a missing config fails before any write.
+- [x] 1.2 Run the seed into a copy and verify: ≥50 concepts, ≥100 resolved links, `index.md` covers all, second run zero imports and byte-identical files.
+- [x] 1.3 Add the curated MOC concepts and verify their links open member concepts, with `type: MOC` and provenance.
 
 ## 2. Evaluation
 
-- [ ] 2.1 Add `knowledge-eval.fixtures.json` with ≥20 questions and expected ids; verify every expected id exists and an invalid id fails loudly.
-- [ ] 2.2 Implement the harness (recall@5, citation hit, trust mix, expansion share, structural recall) over the bundle + rebuilt index; verify two runs produce identical reports.
-- [ ] 2.3 Commit `docs/knowledge-baseline.md` with corpus size, question count, metrics, and the exact command; verify rerunning reproduces it.
+- [x] 2.1 Add `knowledge-eval.fixtures.json` with ≥20 questions and expected ids; verify every expected id exists and an invalid id fails loudly.
+- [x] 2.2 Implement the harness (recall@5, citation hit, trust mix, expansion share, structural recall) over the bundle + rebuilt index; verify two runs produce identical reports.
+- [x] 2.3 Commit `docs/knowledge-baseline.md` with corpus size, question count, metrics, and the exact command; verify rerunning reproduces it.
 
 ## 3. Production seed and acceptance
 
