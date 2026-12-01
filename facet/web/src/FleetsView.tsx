@@ -326,9 +326,10 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
   if (fleets === null) return <SkeletonList rows={4} />;
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[18rem_1fr]" data-testid="facet-fleets-view">
+    <div className="space-y-4">
+      <h1 className="text-2xl font-semibold tracking-tight">{t("facetFleets.title")}</h1>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[18rem_1fr]" data-testid="facet-fleets-view">
       <Card
-        title={t("facetFleets.title")}
         actions={
           <Button size="xs" onClick={() => void createFleet()} disabled={busy} data-testid="facet-fleets-create">
             {t("facetFleets.create")}
@@ -799,6 +800,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
             ) : null}
           </>
         )}
+      </div>
       </div>
     </div>
   );

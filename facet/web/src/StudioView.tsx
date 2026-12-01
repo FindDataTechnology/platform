@@ -22,6 +22,7 @@
 // judge lane resolves through the deployment env route (LLM_BASE_URL route —
 // same posture the 壹座 cell processes already run with an empty roster).
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { AgentStudioPage } from "@/pages/AgentStudioPage";
 import { Button } from "@/components/ui/button";
@@ -58,6 +59,7 @@ export function StudioView({ onExit, onOpenFleets }: { onExit?: () => void; onOp
   // `<useAuthStoreShim />` — lowercase JSX is a DOM tag to React, so the
   // mount effect never ran; call it as the hook it is.
   useAuthStoreShim();
+  const { t } = useTranslation();
   const query = studioQueryFromHash(window.location.hash);
   // The cast handoff result (facet-owns-its-fleets D5): after "deploy team" we
   // stay in this domain and offer "进入团队管理". The platform exit below is a
@@ -156,6 +158,9 @@ export function StudioView({ onExit, onOpenFleets }: { onExit?: () => void; onOp
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="facet-studio-face">
+      {/* The workspace is full-bleed by contract (one chrome layer), so the
+          page title rides as an accessible heading rather than a second bar. */}
+      <h1 className="sr-only">{t("facetShell.entries.studio")}</h1>
       {cast ? (
         <div className="flex flex-wrap items-center gap-3 border-b border-border bg-muted/40 px-4 py-2" data-testid="facet-cast-landed">
           <span className="text-sm text-foreground">已铸造。团队在本域管理。</span>

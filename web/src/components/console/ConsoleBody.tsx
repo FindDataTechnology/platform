@@ -275,8 +275,17 @@ export function ConsoleBlock({ block }: { block: ConsoleBlockView }) {
 /** The whole console body: headline strip + the declared blocks in order, then
  *  the declared contract. */
 export function ConsoleBody({ view }: { view: ConsoleViewModel }) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const headline = view.headline?.value;
+  // When every declared block is absent for the same reason (typically "no run
+  // domain attached"), one notice reads better than N identical cards — the
+  // repetition was the loudest thing on a team with no executor.
+  const sharedAbsent =
+    view.blocks.length > 0 &&
+    view.blocks.every((b) => b.state === "absent") &&
+    new Set(view.blocks.map((b) => b.absentReason ?? "unknown")).size === 1
+      ? view.blocks[0].absentReason ?? "unknown"
+      : null;
   return (
     <div className="space-y-3" data-testid="console-body">
       {headline != null ? (
@@ -287,6 +296,12 @@ export function ConsoleBody({ view }: { view: ConsoleViewModel }) {
       ) : null}
       {view.blocks.length === 0 ? (
         <EmptyState title="" hint={undefined} />
+      ) : sharedAbsent ? (
+        <div data-testid="console-all-absent">
+          <EmptyState
+            title={t(`console.absent.${sharedAbsent}`, { defaultValue: t("console.absent.unknown") })}
+          />
+        </div>
       ) : (
         <div className="grid gap-3 lg:grid-cols-2">
           {view.blocks.map((block) => (

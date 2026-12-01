@@ -408,7 +408,7 @@ export function App() {
     // 详情页没有自己的入口名（它不是导航项，而是市场里的一张卡打开的面），
     // 沿用市场的名字，否则会拼出不存在的 key 并显示成裸串。
     const ns = view === "mine" || view === "curate" ? "account" : "entries";
-    const label = view === "packDetail" ? t("facetShell.entries.packs") : t(`facetShell.${ns}.${view}`);
+    const label = view === "packDetail" ? t("facetShell.entries.packs") : view === "domainDetail" ? t("facetShell.entries.domains") : t(`facetShell.${ns}.${view}`);
     document.title = `${label} · 谦面 Facet`;
   }, [view, t]);
 

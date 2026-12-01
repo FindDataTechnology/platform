@@ -53,7 +53,7 @@ export function DomainsView() {
               const badge = ACCESS[access] ?? ACCESS.login;
               const body = (
                 <>
-                  <span className="text-sm font-semibold">{pick(d.label, d.label_en)}</span>
+                  <span className="text-base font-semibold">{pick(d.label, d.label_en)}</span>
                   {d.demo?.agent ? <span className="font-mono text-[0.7rem] text-primary">{pick(d.demo.agent.name, d.demo.agent.name_en)}</span> : null}
                   <span className="text-sm text-muted-foreground">{pick(d.dossier?.outcomes?.[0]?.zh ?? d.intro ?? d.tagline, d.dossier?.outcomes?.[0]?.en ?? d.intro_en ?? d.tagline_en)}</span>
                   <span className="mt-1 flex flex-wrap items-center gap-2 text-xs">
@@ -61,7 +61,7 @@ export function DomainsView() {
                       <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${access === "public" ? "bg-primary" : "bg-muted-foreground"}`} />
                       {badge[zh ? "zh" : "en"]}
                     </span>
-                    <span className="font-mono text-[0.75rem] text-primary">{zh ? "看完整方案 →" : "Read the solution →"}</span>
+                    <span className="font-mono text-[0.75rem] text-primary" aria-hidden>→</span>
                   </span>
                 </>
               );
