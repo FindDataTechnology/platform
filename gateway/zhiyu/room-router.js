@@ -574,12 +574,19 @@ export function createRoomRouter({
           // speech. The `-commander` suffix keeps "spent on deciding" separable
           // from "spent on a seat answering" when someone later asks where the
           // money went (design D5).
+          //
+          // Settled against the HOST seat, not an invented `__commander__` ref:
+          // the answer ran on that seat's deployment, so that deployment's
+          // billing key is the one that paid. An invented ref has no deployment
+          // row, so every self-answer settled NO_BILLING_KEY — measured in
+          // production (live room, 03:08 and 03:58 on 2026-12-01: two answered
+          // greetings, two `settle_unbilled` rows, the room ran free).
           if (settleTurn) {
             const minutes = Math.max(1, Math.ceil((Date.now() - startedAt) / 60_000));
             const guestTag = member?.kind === "guest" ? "-guest" : "";
             try {
               await settleTurn(
-                { ref: "__commander__", display: "指挥官", kind: "agent" },
+                { ref: host.ref, display: host.display || "指挥官", kind: host.kind ?? "agent", onBehalfOf: host.onBehalfOf },
                 { usageId: `zyr-${room.id}-${row.seq}-commander${guestTag}`, minutes },
               );
             } catch (err) {
@@ -588,7 +595,7 @@ export function createRoomRouter({
                 kind: "event",
                 content: "",
                 visibility: "shared",
-                meta: { event: "settle_unbilled", display: "指挥官", reason: String(err?.message ?? "").slice(0, 160) },
+                meta: { event: "settle_unbilled", display: host.display || "指挥官", reason: String(err?.message ?? "").slice(0, 160) },
               });
             }
           }

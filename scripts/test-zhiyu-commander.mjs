@@ -201,7 +201,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-async function boot({ commanderOn, aguiAgents = {} }) {
+async function boot({ commanderOn, aguiAgents = {}, settleTurn = undefined }) {
   const app = express();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "zhiyu-cmd-"));
   const calls = []; // { ref, text }
@@ -212,6 +212,7 @@ async function boot({ commanderOn, aguiAgents = {} }) {
   const zhiyu = registerZhiyuRoutes(app, {
     dataRoot: tmp,
     env: { ...process.env, ZHIYU_ROOM_COMMANDER: commanderOn ? "1" : "", ZHIYU_AGUI_AGENTS: JSON.stringify(aguiAgents) },
+    ...(settleTurn ? { settleTurn } : {}),
     resolveUser: (req) => (req.headers["x-user"] ? { email: req.headers["x-user"], groups: [] } : null),
     rejectUnauthenticated: (_q, res) => res.status(401).json({ error: "auth" }),
     callAgent: async (member, { text, contextId }) => {
@@ -295,6 +296,30 @@ test("with the commander on, a greeting is answered by the commander, not by wak
   const answered = rows.find((r) => r.kind === "agent");
   assert.ok(answered, "the commander answered the greeting itself");
   assert.equal(answered.meta?.mode, "commander", "and the row says so");
+  close();
+});
+
+test("a self-answer settles against the host seat that actually ran it", async () => {
+  // Live evidence (2026-12-01 03:08/03:58 in the production 幕僚团 room): both
+  // answered greetings wrote `settle_unbilled — agent seat has no live
+  // deployment (__commander__)`. The answer ran on a real seat's deployment, so
+  // that seat's key is the one that paid; an invented ref can never resolve.
+  const settled = [];
+  const { zhiyu, j, close } = await boot({
+    commanderOn: true,
+    settleTurn: async (member, opts) => { settled.push({ member, opts }); },
+  });
+  const roomId = await seedRoom(j, zhiyu, ["advisor", "assessor"]);
+  await j("POST", `/api/zhiyu/rooms/${roomId}/messages`, { content: "你好" });
+  await new Promise((r) => setTimeout(r, 900));
+
+  const rows = zhiyu.store.messagesAfter(roomId, 0, {});
+  assert.ok(rows.some((r) => r.kind === "agent" && r.meta?.mode === "commander"), "the commander answered");
+  assert.ok(!rows.some((r) => r.meta?.event === "settle_unbilled"), "and did not settle unbilled");
+  assert.equal(settled.length, 1, "exactly one settle for the answer");
+  assert.equal(settled[0].member.ref, "advisor", "settled against the seat that hosted the answer");
+  assert.notEqual(settled[0].member.ref, "__commander__", "never the invented commander ref");
+  assert.match(settled[0].opts.usageId, /-commander$/, "the 'spent deciding' suffix survives");
   close();
 });
 
