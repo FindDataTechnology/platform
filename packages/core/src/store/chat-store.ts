@@ -10,7 +10,7 @@
 // (thinking, tools, skill, text) — this is what removes the "sibling blocks"
 // visual problem the vanilla app has.
 
-import { create } from "zustand";
+import { create, type StoreApi, type UseBoundStore } from "zustand";
 import { groupTurnBlocks, isGroupOpen } from "./activity-groups";
 import type {
   AgentInfo,
@@ -578,7 +578,11 @@ function firstSeq(messages: ChatMessage[] | undefined): number | null {
   return first?.seq ?? null;
 }
 
-export const useChatStore = create<State>((set) => ({
+// Explicit annotation breaks the self-reference cycle: queueDelta (above) calls
+// useChatStore.setState, so inferring the store's type from this initializer
+// makes the initializer depend on itself (TS7022, which turns every consumer's
+// selector parameter into implicit any).
+export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) => ({
   status: "connecting",
   models: [],
   currentModel: null,
@@ -657,7 +661,9 @@ export const useChatStore = create<State>((set) => ({
       const idx = state.pendingPrompts.findIndex((p) => p.state === "sent");
       if (idx < 0) return { awaitingRuntimeSince: null };
       const next = state.pendingPrompts.slice();
-      next[idx] = { ...next[idx], state: "failed" };
+      const cur = next[idx];
+      if (!cur) return { awaitingRuntimeSince: null };
+      next[idx] = { ...cur, state: "failed" };
       return { pendingPrompts: next, awaitingRuntimeSince: null };
     });
   },
@@ -667,8 +673,10 @@ export const useChatStore = create<State>((set) => ({
       const idx = state.pendingPrompts.findIndex((p) => p.state === "sent");
       if (idx < 0) return {};
       const next = state.pendingPrompts.slice();
+      const cur = next[idx];
+      if (!cur) return {};
       // `at` moves to now: the retry window restarts, the TTL still bounds it.
-      next[idx] = { ...next[idx], state: "queued", at: Date.now() };
+      next[idx] = { ...cur, state: "queued", at: Date.now() };
       return { pendingPrompts: next };
     });
   },
