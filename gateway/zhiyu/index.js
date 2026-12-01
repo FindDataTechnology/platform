@@ -24,7 +24,7 @@ import { createRoomRouter } from "./room-router.js";
 import { wrapAguiCallAgent, handleApproval, parseAguiAgents } from "./agui-room-bridge.js";
 import { validateContext } from "./agui-room-context.js";
 import { schemaFromInterrupt, validateAnswer, answerToResume } from "../../lib/room-decision.js";
-import { createCommander } from "./commander.js";
+import { createCommander, dispatchableSeats, shouldRunCommander } from "./commander.js";
 import { createAttachmentStore, buildAttachmentBlock, isAudio, canExtract } from "./attachments.js";
 import { createVoiceForwarder } from "./voice-forward.js";
 import { chatMemoryBlockFor } from "@finddatatechnology/yongyi-client";
@@ -174,6 +174,9 @@ export function registerZhiyuRoutes(app, {
   // Off by default: without the switch, `voiceRoute` stays exactly as injected
   // and the router behaves byte-for-byte as before.
   const commanderOn = () => ["1", "true", "yes"].includes(String(env.ZHIYU_ROOM_COMMANDER || "").toLowerCase());
+  // 固定动作座位（AG-UI）不在 commander 候选里：它是某个协议的固定动作，没有被派活的能力。
+  // 判据只取 ZHIYU_AGUI_AGENTS 这一处登记，因为桥接也是从它读的——两处各自猜会漂移。
+  const aguiAgents = parseAguiAgents(env.ZHIYU_AGUI_AGENTS);
   // 12s was measured against the WRONG baseline: a full seat turn takes 16-32s on
   // this deployment, and the commander shares the same ACP lane — connection setup
   // plus first token alone eats most of 12s. Every live turn hit `commander
@@ -214,7 +217,11 @@ export function registerZhiyuRoutes(app, {
   });
   const wiredVoiceRoute = async (ctx) => {
     if (!commanderOn()) return typeof voiceRoute === "function" ? voiceRoute(ctx) : null;
-    const decided = await commander(ctx);
+    // 只有固定动作座位可派发时，这一轮没有「挑谁接活」的问题——跳过就是正确答案，
+    // 不是降级：不调 agent、不写 commander_degraded（那会污染房间流并误导运维）。
+    const candidates = dispatchableSeats(ctx.agents, aguiAgents);
+    if (!shouldRunCommander(candidates, true)) return typeof voiceRoute === "function" ? voiceRoute(ctx) : null;
+    const decided = await commander({ ...ctx, agents: candidates });
     if (decided) return decided;
     // Commander failed → today's behaviour, with the degradation recorded so an
     // operator can tell "no commander" from "commander said nobody".
