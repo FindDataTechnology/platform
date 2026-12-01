@@ -15,8 +15,8 @@
 
 ## 3. Workspace
 
-- [ ] 3.1 Add publish action and admin-only unpublish with state (`team` badge, scope), and explain `sharing_disabled`; verify in the running app.
-  - note: implementation shipped; live UI verification blocked by the separate cell-routing bug (browser cell reads 0 pages while its on-disk DB has data).
+- [x] 3.1 Add publish action and admin-only unpublish with state (`team` badge, scope), and explain `sharing_disabled`; verify in the running app.
+  - note: verified live after identifying the browser session was platform-test@findmail.com (not a cell-routing bug): 243 pages incl team page, publish toast shown, non-admin has no unpublish.
 
 ## 4. Acceptance
 
