@@ -1,0 +1,233 @@
+{
+  "schema": "plaza-capability-domains/v1",
+  "generatedAt": "2026-12-01",
+  "note": "Curated capability-domain map (整体解决方案). Single source for the plaza's #capabilities chapter and both machine faces. Orthogonal to pack-domain-taxonomy (marketplace subject axis). es/fr/ja carry zh-CN source text per the platform's no-machine-translation rule; human translations are a follow-up.",
+  "clusters": [
+    { "id": "supply", "labels": { "zh-CN": "供给", "en": "Supply", "es": "供给", "fr": "供给", "ja": "供给" } },
+    { "id": "create", "labels": { "zh-CN": "创作", "en": "Creation", "es": "创作", "fr": "创作", "ja": "创作" } },
+    { "id": "collaborate", "labels": { "zh-CN": "协同与记忆", "en": "Collaboration & Memory", "es": "协同与记忆", "fr": "协同与记忆", "ja": "协同与记忆" } },
+    { "id": "run", "labels": { "zh-CN": "运行与市场", "en": "Runtime & Market", "es": "运行与市场", "fr": "运行与市场", "ja": "运行与市场" } }
+  ],
+  "domains": [
+    {
+      "slug": "data-intelligence",
+      "cluster": "supply",
+      "labels": { "zh-CN": "数据获取与分析", "en": "Data acquisition & analysis", "es": "数据获取与分析", "fr": "数据获取与分析", "ja": "数据获取与分析" },
+      "summary": {
+        "zh-CN": "把开放数据源落进一张统一语义表，人与 AI 都从同一个 MCP 取真实数据行。",
+        "en": "Open data sources land in one semantic schema; humans and AI read real data rows from the same MCP surface.",
+        "es": "把开放数据源落进一张统一语义表，人与 AI 都从同一个 MCP 取真实数据行。",
+        "fr": "把开放数据源落进一张统一语义表，人与 AI 都从同一个 MCP 取真实数据行。",
+        "ja": "把开放数据源落进一张统一语义表，人与 AI 都从同一个 MCP 取真实数据行。"
+      },
+      "boundary": {
+        "zh-CN": "只提供取数与语义面，不负责按源的抓取调度（归爬虫平台）。",
+        "en": "Provides the fetch and semantic surface only; per-source crawl scheduling belongs to the crawler platform.",
+        "es": "只提供取数与语义面，不负责按源的抓取调度（归爬虫平台）。",
+        "fr": "只提供取数与语义面，不负责按源的抓取调度（归爬虫平台）。",
+        "ja": "只提供取数与语义面，不负责按源的抓取调度（归爬虫平台）。"
+      },
+      "entry": { "kind": "web", "url": "https://mcp.finddatatech.cloud/" }
+    },
+    {
+      "slug": "crawl-platform",
+      "cluster": "supply",
+      "labels": { "zh-CN": "爬虫平台", "en": "Crawler platform", "es": "爬虫平台", "fr": "爬虫平台", "ja": "爬虫平台" },
+      "summary": {
+        "zh-CN": "按源声明即可上线的抓取运行面：每源一个调度，结果流式落进统一库。",
+        "en": "A crawl runtime that goes live from a per-source manifest: one schedule per source, results streamed into the shared store.",
+        "es": "按源声明即可上线的抓取运行面：每源一个调度，结果流式落进统一库。",
+        "fr": "按源声明即可上线的抓取运行面：每源一个调度，结果流式落进统一库。",
+        "ja": "按源声明即可上线的抓取运行面：每源一个调度，结果流式落进统一库。"
+      },
+      "boundary": {
+        "zh-CN": "不对外提供数据问答；只负责采集与落库。",
+        "en": "Does not answer data questions; it only collects and lands rows.",
+        "es": "不对外提供数据问答；只负责采集与落库。",
+        "fr": "不对外提供数据问答；只负责采集与落库。",
+        "ja": "不对外提供数据问答；只负责采集与落库。"
+      },
+      "entry": { "kind": "internal" }
+    },
+    {
+      "slug": "legal-text",
+      "cluster": "supply",
+      "labels": { "zh-CN": "法律文本（识律）", "en": "Legal text (Lex)", "es": "法律文本（识律）", "fr": "法律文本（识律）", "ja": "法律文本（识律）" },
+      "summary": {
+        "zh-CN": "法律与政务文本的检索与文书套件，按文书口径取数、结论带出处。",
+        "en": "Legal and government text retrieval and drafting suites, fetched by document caliber with sourced conclusions.",
+        "es": "法律与政务文本的检索与文书套件，按文书口径取数、结论带出处。",
+        "fr": "法律与政务文本的检索与文书套件，按文书口径取数、结论带出处。",
+        "ja": "法律与政务文本的检索与文书套件，按文书口径取数、结论带出处。"
+      },
+      "boundary": {
+        "zh-CN": "只做检索与文书，不替代通用数据取数面。",
+        "en": "Retrieval and drafting only; does not replace the general data-fetch surface.",
+        "es": "只做检索与文书，不替代通用数据取数面。",
+        "fr": "只做检索与文书，不替代通用数据取数面。",
+        "ja": "只做检索与文书，不替代通用数据取数面。"
+      },
+      "entry": { "kind": "web", "url": "https://lex.finddatatech.cloud/" }
+    },
+    {
+      "slug": "document-processing",
+      "cluster": "create",
+      "labels": { "zh-CN": "文档处理", "en": "Document processing", "es": "文档处理", "fr": "文档处理", "ja": "文档处理" },
+      "summary": {
+        "zh-CN": "让智能体读写可编辑的文档：文字、表格、幻灯片都能生成并原地修改。",
+        "en": "Agents read and write editable documents: text, sheets and slides are generated and edited in place.",
+        "es": "让智能体读写可编辑的文档：文字、表格、幻灯片都能生成并原地修改。",
+        "fr": "让智能体读写可编辑的文档：文字、表格、幻灯片都能生成并原地修改。",
+        "ja": "让智能体读写可编辑的文档：文字、表格、幻灯片都能生成并原地修改。"
+      },
+      "boundary": {
+        "zh-CN": "只处理文档，不做视频与图像生成。",
+        "en": "Documents only; no video or image generation.",
+        "es": "只处理文档，不做视频与图像生成。",
+        "fr": "只处理文档，不做视频与图像生成。",
+        "ja": "只处理文档，不做视频与图像生成。"
+      },
+      "entry": { "kind": "internal" }
+    },
+    {
+      "slug": "video-generation",
+      "cluster": "create",
+      "labels": { "zh-CN": "视频生成", "en": "Video generation", "es": "视频生成", "fr": "视频生成", "ja": "视频生成" },
+      "summary": {
+        "zh-CN": "用代码合成视频：分镜、动效、字幕到成片，可在自有算力上渲染。",
+        "en": "Compose video with code: storyboards, motion, captions to a finished cut, rendered on your own compute.",
+        "es": "用代码合成视频：分镜、动效、字幕到成片，可在自有算力上渲染。",
+        "fr": "用代码合成视频：分镜、动效、字幕到成片，可在自有算力上渲染。",
+        "ja": "用代码合成视频：分镜、动效、字幕到成片，可在自有算力上渲染。"
+      },
+      "boundary": {
+        "zh-CN": "只产出视频与渲染，不处理办公文档。",
+        "en": "Video and rendering only; does not process office documents.",
+        "es": "只产出视频与渲染，不处理办公文档。",
+        "fr": "只产出视频与渲染，不处理办公文档。",
+        "ja": "只产出视频与渲染，不处理办公文档。"
+      },
+      "entry": { "kind": "internal" }
+    },
+    {
+      "slug": "coding-workspace",
+      "cluster": "create",
+      "labels": { "zh-CN": "文件系统·编码工作区", "en": "Filesystem & coding workspace", "es": "文件系统·编码工作区", "fr": "文件系统·编码工作区", "ja": "文件系统·编码工作区" },
+      "summary": {
+        "zh-CN": "给智能体一个可读写的文件工作区，在其上写代码、跑任务、留产物。",
+        "en": "A readable and writable file workspace where agents write code, run tasks and keep artifacts.",
+        "es": "给智能体一个可读写的文件工作区，在其上写代码、跑任务、留产物。",
+        "fr": "给智能体一个可读写的文件工作区，在其上写代码、跑任务、留产物。",
+        "ja": "给智能体一个可读写的文件工作区，在其上写代码、跑任务、留产物。"
+      },
+      "boundary": {
+        "zh-CN": "只提供工作区，不承载集群编排与运行时。",
+        "en": "The workspace only; does not host cluster orchestration or runtime.",
+        "es": "只提供工作区，不承载集群编排与运行时。",
+        "fr": "只提供工作区，不承载集群编排与运行时。",
+        "ja": "只提供工作区，不承载集群编排与运行时。"
+      },
+      "entry": { "kind": "internal" }
+    },
+    {
+      "slug": "zhiyu-communication",
+      "cluster": "collaborate",
+      "labels": { "zh-CN": "智语·协同通信", "en": "Zhiyu communication", "es": "智语·协同通信", "fr": "智语·协同通信", "ja": "智语·协同通信" },
+      "summary": {
+        "zh-CN": "让智能体团队和人类同桌说话：站内空间、四平台 IM 群桥、可嵌入的网站接待。",
+        "en": "Agent teams and humans talk at one table: in-app space, a four-platform IM bridge, and embeddable web reception.",
+        "es": "让智能体团队和人类同桌说话：站内空间、四平台 IM 群桥、可嵌入的网站接待。",
+        "fr": "让智能体团队和人类同桌说话：站内空间、四平台 IM 群桥、可嵌入的网站接待。",
+        "ja": "让智能体团队和人类同桌说话：站内空间、四平台 IM 群桥、可嵌入的网站接待。"
+      },
+      "boundary": {
+        "zh-CN": "只负责说话与在场，不负责记忆持久化（归永忆）。",
+        "en": "Speaking and presence only; memory persistence belongs to Yongyi.",
+        "es": "只负责说话与在场，不负责记忆持久化（归永忆）。",
+        "fr": "只负责说话与在场，不负责记忆持久化（归永忆）。",
+        "ja": "只负责说话与在场，不负责记忆持久化（归永忆）。"
+      },
+      "entry": { "kind": "web", "url": "https://zhiyu.finddatatech.cloud/" }
+    },
+    {
+      "slug": "yongyi-memory",
+      "cluster": "collaborate",
+      "labels": { "zh-CN": "永忆·记忆", "en": "Yongyi memory", "es": "永忆·记忆", "fr": "永忆·记忆", "ja": "永忆·记忆" },
+      "summary": {
+        "zh-CN": "组织记得：会话会结束，记忆不结束——跨会话延续任务、成员共享事实与交接。",
+        "en": "The organization remembers: sessions end, memory does not — tasks continue across sessions, members share facts and handoffs.",
+        "es": "组织记得：会话会结束，记忆不结束——跨会话延续任务、成员共享事实与交接。",
+        "fr": "组织记得：会话会结束，记忆不结束——跨会话延续任务、成员共享事实与交接。",
+        "ja": "组织记得：会话会结束，记忆不结束——跨会话延续任务、成员共享事实与交接。"
+      },
+      "boundary": {
+        "zh-CN": "只管记忆，不负责会话接待与人机对话（归智语）。",
+        "en": "Memory only; it does not run reception or human conversation (that is Zhiyu).",
+        "es": "只管记忆，不负责会话接待与人机对话（归智语）。",
+        "fr": "只管记忆，不负责会话接待与人机对话（归智语）。",
+        "ja": "只管记忆，不负责会话接待与人机对话（归智语）。"
+      },
+      "entry": { "kind": "web", "url": "https://yongyi.finddatatech.cloud/" }
+    },
+    {
+      "slug": "service-desk",
+      "cluster": "collaborate",
+      "labels": { "zh-CN": "客服台（Chatwoot）", "en": "Service desk (Chatwoot)", "es": "客服台（Chatwoot）", "fr": "客服台（Chatwoot）", "ja": "客服台（Chatwoot）" },
+      "summary": {
+        "zh-CN": "人工客服的桌：收会话、分工、跟进工单，与智能体接待并存。",
+        "en": "The human service desk: receive conversations, assign, follow up tickets — alongside agent reception.",
+        "es": "人工客服的桌：收会话、分工、跟进工单，与智能体接待并存。",
+        "fr": "人工客服的桌：收会话、分工、跟进工单，与智能体接待并存。",
+        "ja": "人工客服的桌：收会话、分工、跟进工单，与智能体接待并存。"
+      },
+      "boundary": {
+        "zh-CN": "是人工客服面，不做智能体编排。",
+        "en": "A human service surface; it does not orchestrate agents.",
+        "es": "是人工客服面，不做智能体编排。",
+        "fr": "是人工客服面，不做智能体编排。",
+        "ja": "是人工客服面，不做智能体编排。"
+      },
+      "entry": { "kind": "web", "url": "https://desk.finddatatech.cloud/" }
+    },
+    {
+      "slug": "wanxing-runtime",
+      "cluster": "run",
+      "labels": { "zh-CN": "萬星·运行时与连接器", "en": "Wanxing runtime & connectors", "es": "萬星·运行时与连接器", "fr": "萬星·运行时与连接器", "ja": "萬星·运行时与连接器" },
+      "summary": {
+        "zh-CN": "把集群上线运行：驻留、门面、按量计费，连到外部工具与服务。",
+        "en": "Take clusters online: residency, facade, usage billing, connected to external tools and services.",
+        "es": "把集群上线运行：驻留、门面、按量计费，连到外部工具与服务。",
+        "fr": "把集群上线运行：驻留、门面、按量计费，连到外部工具与服务。",
+        "ja": "把集群上线运行：驻留、门面、按量计费，连到外部工具与服务。"
+      },
+      "boundary": {
+        "zh-CN": "负责运行，不负责素材发布与市场分发。",
+        "en": "Runs clusters; it does not publish or distribute materials.",
+        "es": "负责运行，不负责素材发布与市场分发。",
+        "fr": "负责运行，不负责素材发布与市场分发。",
+        "ja": "负责运行，不负责素材发布与市场分发。"
+      },
+      "entry": { "kind": "web", "url": "https://wanxing.finddatatech.cloud/" }
+    },
+    {
+      "slug": "yizuo-cluster",
+      "cluster": "run",
+      "labels": { "zh-CN": "壹座·集群编排与团队", "en": "Yizuo cluster orchestration", "es": "壹座·集群编排与团队", "fr": "壹座·集群编排与团队", "ja": "壹座·集群编排与团队" },
+      "summary": {
+        "zh-CN": "集群的主人在这里组队、管理与迭代：把能力域组合成持续运行的智能体团队。",
+        "en": "Cluster owners compose, manage and iterate here: combine capability domains into a continuously-running agent team.",
+        "es": "集群的主人在这里组队、管理与迭代：把能力域组合成持续运行的智能体团队。",
+        "fr": "集群的主人在这里组队、管理与迭代：把能力域组合成持续运行的智能体团队。",
+        "ja": "集群的主人在这里组队、管理与迭代：把能力域组合成持续运行的智能体团队。"
+      },
+      "boundary": {
+        "zh-CN": "负责编排，不负责跨机驻留与计费（归萬星）。",
+        "en": "Orchestrates; cross-machine residency and billing belong to Wanxing.",
+        "es": "负责编排，不负责跨机驻留与计费（归萬星）。",
+        "fr": "负责编排，不负责跨机驻留与计费（归萬星）。",
+        "ja": "负责编排，不负责跨机驻留与计费（归萬星）。"
+      },
+      "entry": { "kind": "web", "url": "https://agent.finddatatech.cloud/" }
+    }
+  ]
+}

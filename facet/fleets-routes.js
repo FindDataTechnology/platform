@@ -1,0 +1,731 @@
+// Facet fleet organization API (facet-owns-its-fleets 2.x).
+//
+// Everything here reads and writes the facet's OWN store (fleet-db.js →
+// FACET_DATA_ROOT/fleets.db). There is deliberately no outbound call: the
+// facet-platform spec's independence requirement means the fleet list and a
+// team's organization detail must answer with 壹座 entirely down (task 2.1's
+// check greps this file for a cross-domain URL).
+//
+// Boundaries kept here:
+//   · organization only — no dispatch, no runner, no turn. The console view
+//     model always carries `executor: null` and its posts are `vacant`
+//     ("no executor attached"), never a runtime status (spec: 只管不跑).
+//   · `origin` decides writability — a fleet mirrored from the platform
+//     ('platform') answers 409 for every write, with the reason in the body.
+//   · the shared console view model is the same wire shape the 壹座 console
+//     serves, so the same TeamConsole/ConsoleBody renderers mount unchanged.
+
+import path from "node:path";
+import { Router } from "express";
+import { createFleetDatabase, staleSourceOf, mergeStructure, parentChainHasCycle } from "./fleets-db.js";
+import { parseFleetTemplate } from "../server/fleet-template.js";
+import { EDGE_KINDS } from "../server/fleet-orchestration.js";
+
+const CONSOLE_SLUG_MAX = 40;
+// Edge kinds the facet can actually express (facet-fleet-staffing D4): the edge
+// table has only kind/from/to. trigger/fanout/event need cron/targets/external
+// sources — execution config that belongs to the run domain, so the facet
+// refuses them honestly instead of faking a row.
+const FACET_EDGE_KINDS = ["handoff", "dispatch"];
+
+function newId(prefix) {
+  return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}
+
+// Same derivation discipline as the platform's console slug: derived from the
+// team name (never user-typed), NFKD-folded, Chinese kept readable.
+function slugBase(name) {
+  return Array.from(
+    String(name ?? "")
+      .normalize("NFKD")
+      .replace(/[̀-ͯ]/g, "")
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
+      .replace(/^-+|-+$/g, ""),
+  )
+    .slice(0, CONSOLE_SLUG_MAX)
+    .join("");
+}
+
+function deriveConsoleSlug(db, fleet) {
+  const base = slugBase(fleet.name) || "team";
+  const tail = String(fleet.id).replace(/[^a-z0-9]/gi, "").slice(-4).toLowerCase() || "team";
+  for (const candidate of [base, `${base}-${tail}`]) {
+    const owner = db.getFleetByConsoleSlug(candidate);
+    if (!owner || owner.id === fleet.id) return candidate;
+  }
+  return `${base}-${tail}-${Date.now().toString(36)}`;
+}
+
+// ── Console view model ──────────────────────────────────────────────────────
+// The organization projection of the shared ConsoleViewModel. Blocks whose
+// data source is an execution plane (reports, runs, spend) are ABSENT with
+// their honest reason — never a zero and never a fabricated status.
+function buildFleetConsoleView({ db, fleet, surface }) {
+  const now = Date.now();
+  const members = db.listMembers(fleet.id);
+  const edges = db.listEdges(fleet.id);
+  // The owner's approval queue is an owner-side surface; a share page renders
+  // organization only.
+  const decisions = surface === "share" ? [] : db.listDecisions({ fleetId: fleet.id, state: "open" });
+
+  const statusCounts = {};
+  for (const _ of members) statusCounts.vacant = (statusCounts.vacant ?? 0) + 1;
+
+  const blocks = [
+    members.length
+      ? {
+          block: "team",
+          state: "ready",
+          data: {
+            fleet: { id: fleet.id, name: fleet.name, state: fleet.state },
+            statusCounts,
+            members: members.map((m) => ({
+              id: m.id,
+              title: m.title,
+              parentId: m.parentId,
+              targetKind: null,
+              // No executor is attached in the facet: the honest state is
+              // "vacant", with the machine-readable reason riding along.
+              status: "vacant",
+              statusReason: "no_executor",
+              kpiSlots: m.kpiSlots ?? [],
+              cadence: m.cadence ?? null,
+              latestReportAt: null,
+              missedRounds: 0,
+              skippedRounds: 0,
+              // Provenance badges (facet-fleet-console-cards D2): the shared
+              // renderer shows 本地/已从源移除 in BOTH hosts.
+              origin: m.origin ?? "source",
+              sourceRemoved: !!m.sourceRemoved,
+            })),
+            sampledAt: now,
+          },
+        }
+      : { block: "team", state: "absent", absentReason: "no_members" },
+    { block: "kpi", state: "absent", absentReason: "no_reported_kpis" },
+    decisions.length
+      ? {
+          block: "decisions",
+          state: "ready",
+          data: {
+            open: decisions.length,
+            items: decisions.map((d) => ({
+              id: d.id,
+              severity: d.severity,
+              memberId: d.memberId,
+              memberTitle: members.find((m) => m.id === d.memberId)?.title ?? null,
+              summary: d.question,
+              submittedAt: d.submittedAt,
+              expiresAt: null,
+            })),
+            sampledAt: now,
+          },
+        }
+      : { block: "decisions", state: "absent", absentReason: "no_open_decisions" },
+    edges.length
+      ? {
+          block: "orchestration",
+          state: "ready",
+          data: {
+            declared: { edges: edges.map((e) => ({ kind: e.kind, from: e.from, to: e.to })) },
+            expanded: edges.map((e) => ({ kind: e.kind, from: e.from, to: e.to })),
+            sampledAt: now,
+          },
+        }
+      : { block: "orchestration", state: "absent", absentReason: "not_declared" },
+    { block: "spend", state: "absent", absentReason: "no_run_records" },
+  ];
+
+  return {
+    v: 1,
+    fleet: {
+      id: fleet.id,
+      name: fleet.name,
+      state: fleet.state,
+      origin: fleet.origin,
+      published: Boolean(fleet.consoleSlug),
+      slug: fleet.consoleSlug ?? null,
+      ...(fleet.workspace ? { workspace: fleet.workspace } : {}),
+    },
+    surface,
+    // Explicit "no executor attached" — the renderer MUST NOT read this as a
+    // runtime state (spec: 未接入执行方 is its own state).
+    executor: null,
+    headline: null,
+    blocks,
+    sampledAt: now,
+  };
+}
+
+// Overlay the run domain's runtime blocks onto the locally-built org view
+// (facet-fleet-run-readout). The facet keeps its own organization blocks (team,
+// orchestration); the RUN blocks (decisions, kpi, spend, stream) come from the
+// run domain's console for the SAME (owner, pack) fleet. Honest failure: if the
+// run domain is unreachable/unconfigured or has no such fleet, the run blocks
+// carry an explicit absentReason — never a 0, never "running". Read-only.
+const RUN_BLOCK_IDS = new Set(["decisions", "kpi", "spend", "stream"]);
+const RUN_ABSENT_REASON = {
+  unconfigured: "run_domain_unconfigured",
+  no_fleet: "no_run_domain_fleet",
+  unreachable: "run_domain_unreachable",
+};
+export async function overlayRunBlocks({ view, fleet, runClient }) {  // Share surface stays organization-only (a visitor sees no run facts).
+  if (!runClient || view.surface === "share") return view;
+  const res = await runClient.read({ ownerEmail: fleet.ownerEmail, packId: fleet.sourcePackId });
+  if (res?.ok && res.view?.blocks) {
+    const runById = new Map(res.view.blocks.map((b) => [b.block, b]));
+    view.blocks = view.blocks.map((b) =>
+      RUN_BLOCK_IDS.has(b.block) && runById.has(b.block) ? runById.get(b.block) : b,
+    );
+    // A run block the local view lacks (e.g. stream) still rides through.
+    for (const b of res.view.blocks) {
+      if (RUN_BLOCK_IDS.has(b.block) && !view.blocks.some((x) => x.block === b.block)) view.blocks.push(b);
+    }
+    view.runDomain = { linked: true };
+    return view;
+  }
+  // Honest absence: mark every local run block absent with the reason class.
+  const reason = RUN_ABSENT_REASON[res?.reason] ?? "run_domain_unreachable";
+  view.blocks = view.blocks.map((b) =>
+    RUN_BLOCK_IDS.has(b.block) ? { block: b.block, state: "absent", absentReason: reason } : b,
+  );
+  view.runDomain = { linked: false, reason };
+  return view;
+}
+
+// Resolve the source blueprint id of a fleet's pack (facet-fleet-source-tracking
+// D4 back-link): read the pack's latest manifest `_casting.blueprintId`. Returns
+// null when there is no pack, no registry, or the pack was not cast from a
+// blueprint — the caller then falls back to the studio home (never a fake link).
+function sourceBlueprintIdOf({ registry, fleet }) {
+  if (!registry || !fleet?.sourcePackId) return null;
+  try {
+    const pack = registry.packRowPublic?.(fleet.sourcePackId);
+    if (!pack) return null;
+    const v = fleet.sourcePackVersion;
+    const row = Number.isFinite(v) ? registry.getVersion?.(fleet.sourcePackId, v) : null;
+    const manifest = row?.manifest ?? pack.manifest ?? null;
+    const id = manifest?._casting?.blueprintId;
+    return typeof id === "string" && id ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+// Latest published version of a fleet's source pack, or null when unknown.
+// Read once per fleetDetail so drift is visible on the plain GET, not only on a
+// from-pack response — the owner must see "your source moved ahead" whenever
+// they open the team, not only when they re-deploy.
+function latestPackVersionOf({ registry, fleet }) {
+  if (!registry || !fleet?.sourcePackId) return null;
+  try {
+    if (!registry.packRowPublic?.(fleet.sourcePackId)) return null;
+    const list = registry.versions?.(fleet.sourcePackId);
+    const v = Array.isArray(list) && list.length ? list[0]?.version : null;
+    return Number.isFinite(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function fleetDetail({ db, fleet, registry = null }) {
+  return {
+    fleet,
+    executor: null,
+    members: db.listMembers(fleet.id),
+    edges: db.listEdges(fleet.id),
+    decisions: db.listDecisions({ fleetId: fleet.id }),
+    sourceBlueprintId: sourceBlueprintIdOf({ registry, fleet }),
+    staleSource: staleSourceOf({ fleetPackVersion: fleet.sourcePackVersion, latestPackVersion: latestPackVersionOf({ registry, fleet }) }),
+  };
+}
+
+/**
+ * Mount `/api/fleets*` on an express app.
+ *
+ * @param {import("express").Express} app
+ * @param {object} opts
+ * @param {(req: any) => ({email: string, groups?: string[]} | null)} opts.resolveUser
+ * @param {string} opts.dataRoot  FACET_DATA_ROOT (fleets.db lives here)
+ * @param {object} [opts.fleetDb] test seam
+ * @param {string[]} [opts.adminGroups]
+ */
+export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null, adminGroups = [], registry = null, runClient = null }) {
+  const db = fleetDb ?? createFleetDatabase({ file: path.join(dataRoot, "fleets.db") });
+  const router = Router();
+
+  const isAdmin = (user) => adminGroups.some((g) => (user?.groups ?? []).includes(g));
+  const canSee = (user, fleet) => fleet && (fleet.ownerEmail === user.email || isAdmin(user));
+
+  // 401 for anonymous, 404 for a fleet the caller may not see (existence is not
+  // leaked), 403 never: "not yours" and "missing" look identical here.
+  const ownFleet = (req, res) => {
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return null;
+    }
+    const fleet = db.getFleet(req.params.id);
+    if (!canSee(user, fleet)) {
+      res.status(404).json({ error: "Fleet not found" });
+      return null;
+    }
+    // D2 origin gate: a platform-mirrored fleet is a read-only copy.
+    if (fleet.origin === "platform") {
+      res.status(409).json({
+        error: "该团队来自平台（origin=platform），谦面只保留只读镜像，不能在谦面修改。请在壹座里管理它，或在本域另建一支团队。",
+        code: "FLEET_ORIGIN_READONLY",
+      });
+      return null;
+    }
+    return { user, fleet };
+  };
+
+  // ── read face ─────────────────────────────────────────────────────────────
+  router.get("/", (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+    const fleets = isAdmin(user) && req.query.all === "1" ? db.listFleets() : db.listFleets({ ownerEmail: user.email });
+    res.json({ fleets, executor: null });
+  });
+
+  // Share page address: the slug is the only key a visitor has. An
+  // unpublished or unknown slug answers exactly the same 404.
+  router.get("/by-slug/:slug/console", (req, res) => {
+    const fleet = db.getFleetByConsoleSlug(String(req.params.slug ?? "").trim());
+    if (!fleet || !fleet.consoleSlug) return res.status(404).json({ error: "Not published" });
+    res.json(buildFleetConsoleView({ db, fleet, surface: "share" }));
+  });
+
+  router.get("/:id/console", async (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+    const fleet = db.getFleet(req.params.id);
+    if (!canSee(user, fleet)) return res.status(404).json({ error: "Fleet not found" });
+    if (req.query?.surface === "share" && !fleet.consoleSlug) return res.status(404).json({ error: "Not published" });
+    const surface = req.query?.surface === "share" ? "share" : "platform";
+    const view = buildFleetConsoleView({ db, fleet, surface });
+    res.json(await overlayRunBlocks({ view, fleet, runClient }));
+  });
+
+  // Reverse lookup for the source document (facet-fleet-iteration-depth D5):
+  // "which teams did I deploy from this pack/document". Owner-scoped, list only.
+  router.get("/by-source", (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+    const packId = typeof req.query?.packId === "string" ? req.query.packId.trim() : "";
+    if (!packId) return res.status(400).json({ error: "packId is required" });
+    const fleets = db.listFleetsBySourcePack({ ownerEmail: user.email, packId });
+    res.json({ fleets: fleets.map((f) => ({ id: f.id, name: f.name, state: f.state, sourcePackVersion: f.sourcePackVersion ?? null })) });
+  });
+
+  router.get("/:id", (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+    const fleet = db.getFleet(req.params.id);
+    if (!canSee(user, fleet)) return res.status(404).json({ error: "Fleet not found" });
+    res.json(fleetDetail({ db, fleet, registry }));
+  });
+
+  // ── create ────────────────────────────────────────────────────────────────
+  // A facet-created fleet is born with origin='facet' (writable) and, unless
+  // asked otherwise, unpublished — a share link is an explicit act.
+  // Shared landing of a fleet + its members + edges from a payload that speaks
+  // the same shapes as the template (members[] with ref/title/parentRef/
+  // cadence/kpiSlots/harness; edges[] with kind/from/to by ref). Used by both
+  // POST / (owner-typed) and POST /from-pack (pack-derived) — one write path,
+  // one idByRef discipline, no second format.
+  // Build the member row objects + edge rows (with fresh ids, refs resolved to
+  // those ids) from a template's members/orchestration. Shared by first landing
+  // (createFleet + createMember/createEdge) and rebuild (replaceStructure) so
+  // the two paths can never drift in shape.
+  function buildStructure(members, orchestration) {
+    const idByRef = new Map();
+    const memberRows = [];
+    for (const [i, m] of (Array.isArray(members) ? members : []).entries()) {
+      if (!m || typeof m.title !== "string" || !m.title.trim()) continue;
+      const id = newId("fm");
+      if (typeof m.ref === "string" && m.ref) idByRef.set(m.ref, id);
+      memberRows.push({
+        id,
+        ref: typeof m.ref === "string" && m.ref ? m.ref : null,
+        title: m.title.trim(),
+        // parentRef resolves within the same payload; a forward reference is
+        // left null rather than guessed.
+        parentId: null, // filled below once all ids are known
+        _parentRef: typeof m.parentRef === "string" ? m.parentRef : null,
+        cadence: m.cadence && typeof m.cadence === "object" ? m.cadence : null,
+        kpiSlots: Array.isArray(m.kpiSlots) ? m.kpiSlots : [],
+        harness: typeof m.harness === "string" && m.harness ? m.harness : null,
+        sortKey: i,
+      });
+    }
+    for (const row of memberRows) { row.parentId = row._parentRef ? (idByRef.get(row._parentRef) ?? null) : null; delete row._parentRef; }
+    const memberIds = new Set(memberRows.map((m) => m.id));
+    const edgeSource = Array.isArray(orchestration?.edges) ? orchestration.edges : [];
+    const edgeRows = [];
+    for (const [i, e] of edgeSource.entries()) {
+      if (!e || typeof e.kind !== "string" || !e.kind) continue;
+      const from = idByRef.get(e.from) ?? e.from;
+      const to = idByRef.get(e.to) ?? e.to;
+      if (!memberIds.has(from) || !memberIds.has(to)) continue;
+      edgeRows.push({ id: newId("fe"), kind: e.kind, from, to, sortKey: i });
+    }
+    return { memberRows, edgeRows };
+  }
+
+  function landFleet({ ownerEmail, name, members, edges, state = "paused", sourcePackId = null, sourcePackVersion = null, orchestration = null, workspace = null }) {
+    const fleet = db.createFleet({
+      id: newId("flt"),
+      name,
+      ownerEmail,
+      state,
+      origin: "facet",
+      sourcePackId,
+      sourcePackVersion,
+      // Shared workspace (openspec: shared-agent-workspace 4.1).
+      workspace: workspace && typeof workspace === "object" && typeof workspace.root === "string" && workspace.root ? workspace : null,
+    });
+    // Edges may arrive as `edges[]` (owner-typed POST /) or as
+    // `orchestration.edges` (pack template) — normalise to the latter shape.
+    const orch = orchestration && (Array.isArray(orchestration.edges) || orchestration.edges == null)
+      ? orchestration
+      : Array.isArray(edges)
+        ? { edges }
+        : null;
+    const { memberRows, edgeRows } = buildStructure(members, orch);
+    for (const m of memberRows) db.createMember({ ...m, fleetId: fleet.id });
+    for (const e of edgeRows) db.createEdge({ ...e, fleetId: fleet.id });
+    return db.getFleet(fleet.id);
+  }
+
+  // Merge a fleet's current structure with a new source version
+  // (facet-fleet-iteration-depth). Reads the current rows, projects the new
+  // template into ref-space rows, runs the pure mergeStructure, then resolves
+  // ids + ref→id edges. dryRun=true computes the diff without writing.
+  function mergeIntoFleet({ fleet, template, sourcePackVersion, dryRun }) {
+    const oldMembers = db.listMembers(fleet.id).map((m) => ({ ...m })); // includes ref/parentId
+    const idByRef = new Map();
+    for (const m of oldMembers) if (m.ref) idByRef.set(m.ref, m.id);
+    // memberId → ref, to express old edges in ref space
+    const refById = new Map(oldMembers.filter((m) => m.ref).map((m) => [m.id, m.ref]));
+    const oldEdges = db.listEdges(fleet.id).map((e) => ({ kind: e.kind, from: refById.get(e.from) ?? e.from, to: refById.get(e.to) ?? e.to }));
+    const { memberRows, edgeRows } = buildStructure(template.members, template.orchestration ?? null);
+    // New members in ref space (buildStructure kept ref on each row).
+    const newMembers = memberRows.map((m) => ({ ref: m.ref, title: m.title, cadence: m.cadence, kpiSlots: m.kpiSlots, harness: m.harness }));
+    // New edges still carry refs? buildStructure already rewrote refs→new ids.
+    // Re-express them in ref space via the reverse of buildStructure's mapping.
+    const newIdToRef = new Map(memberRows.filter((m) => m.ref).map((m) => [m.id, m.ref]));
+    const newEdges = edgeRows.map((e) => ({ kind: e.kind, from: newIdToRef.get(e.from) ?? e.from, to: newIdToRef.get(e.to) ?? e.to }));
+
+    const merged = mergeStructure({ oldMembers, oldEdges, newMembers, newEdges });
+
+    // Resolve merged members: existing ids keep; new ones get fresh ids.
+    const finalById = new Map();
+    const membersToWrite = merged.members.map((m) => {
+      const id = m.id ?? newId("fm");
+      if (m.ref) finalById.set(m.ref, id);
+      return {
+        id,
+        ref: m.ref ?? null,
+        title: m.title,
+        parentId: m.parentId ?? null,
+        cadence: m.cadence ?? null,
+        kpiSlots: m.kpiSlots ?? [],
+        harness: m.harness ?? null,
+        sourceRemoved: !!m.sourceRemoved,
+        origin: m.origin === "owner" ? "owner" : "source",
+        sortKey: m.sortKey,
+      };
+    });
+    const memberIdSet = new Set(membersToWrite.map((m) => m.id));
+    const edgesToWrite = [];
+    for (const [i, e] of merged.edges.entries()) {
+      const from = finalById.get(e.from) ?? e.from;
+      const to = finalById.get(e.to) ?? e.to;
+      if (!memberIdSet.has(from) || !memberIdSet.has(to)) continue;
+      edgesToWrite.push({ id: newId("fe"), kind: e.kind, from, to, sortKey: i });
+    }
+
+    if (dryRun) return { diff: merged.diff };
+    const fleet2 = db.replaceStructure(fleet.id, { members: membersToWrite, edges: edgesToWrite, sourcePackVersion });
+    return { fleet: fleet2, diff: merged.diff };
+  }
+
+  router.post("/", (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+    const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+    if (!name) return res.status(400).json({ error: "name is required" });
+    const fleet = landFleet({
+      ownerEmail: user.email,
+      name,
+      members: req.body?.members,
+      edges: req.body?.edges,
+      workspace: req.body?.workspace,
+    });
+    res.status(201).json(fleetDetail({ db, fleet, registry }));
+  });
+
+  // Land a fleet from a published team pack's fleet section (facet-fleet-
+  // from-cast): the missing link between 铸造 and organization. Pure
+  // organization — origin=facet, all paused, no executor. Idempotent by
+  // (owner, packId). The template is validated by the SAME shared parser the
+  // 壹座 provisioner uses, so the landed shape is identical across hosts.
+  router.post("/from-pack", async (req, res) => {
+    const user = resolveUser(req);
+    if (!user) return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+    if (!registry) return res.status(501).json({ error: "pack registry unavailable in this deployment" });
+    const packId = typeof req.body?.packId === "string" ? req.body.packId.trim() : "";
+    if (!packId) return res.status(400).json({ error: "packId is required" });
+
+    const existing = db.getFleetBySourcePack({ ownerEmail: user.email, packId });
+    // Read the published manifest from the in-process registry (same accessor
+    // studio.js uses). Missing pack or version => honest 404/400, never a stub.
+    let manifest = null;
+    let resolvedVersion = null;
+    try {
+      const pack = registry.packRowPublic?.(packId);
+      if (!pack) return res.status(404).json({ error: `pack '${packId}' not found` });
+      const v = Number(req.body?.version);
+      const versionList = registry.versions?.(packId);
+      const latestVersion = Array.isArray(versionList) && versionList.length ? versionList[0]?.version : null;
+      const version = Number.isFinite(v) ? v : latestVersion;
+      resolvedVersion = Number.isFinite(version) ? version : null;
+      const row = version == null ? null : registry.getVersion?.(packId, version);
+      manifest = row?.manifest ?? (pack.manifest ?? null);
+    } catch (err) {
+      return res.status(502).json({ error: `registry read failed: ${err.message}` });
+    }
+
+    // Drift detection (facet-fleet-source-tracking D1): a fleet already exists
+    // for this (owner, pack). A re-cast appends a NEW version to the SAME packId
+    // — so "deduped" must not silently pretend the fleet is up to date. Compare
+    // the fleet's recorded source version with the pack's latest and say so.
+    if (existing) {
+      const stale = staleSourceOf({ fleetPackVersion: existing.sourcePackVersion, latestPackVersion: resolvedVersion });
+      // Explicit rebuild (D2): the owner chose to replace structure with the new
+      // version. Rebuild only makes sense when there IS a newer version; without
+      // one this is a no-op return (never a destructive surprise).
+      if (req.body?.rebuild === true && stale) {
+        if (!manifest) return res.status(404).json({ error: `pack '${packId}' has no published manifest` });
+        if (!manifest.fleet) return res.status(400).json({ error: `pack '${packId}' carries no fleet template` });
+        const parsed = parseFleetTemplate(manifest);
+        if (!parsed.ok) return res.status(400).json({ error: `invalid fleet template: ${parsed.error}` });
+        // reset:true = the old full replace (opt-in "align from scratch").
+        if (req.body?.reset === true) {
+          const { memberRows, edgeRows } = buildStructure(parsed.template.members, parsed.template.orchestration ?? null);
+          const fleet = db.replaceStructure(existing.id, { members: memberRows, edges: edgeRows, sourcePackVersion: resolvedVersion });
+          return res.status(200).json({ ...fleetDetail({ db, fleet, registry }), rebuilt: true, reset: true, staleSource: stale });
+        }
+        // Default: ref-aligned merge that keeps the owner's edits. dryRun only
+        // computes the preview; no write.
+        const dryRun = req.body?.dryRun === true;
+        const out = mergeIntoFleet({ fleet: existing, template: parsed.template, sourcePackVersion: resolvedVersion, dryRun });
+        if (dryRun) return res.status(200).json({ preview: out.diff, staleSource: stale });
+        return res.status(200).json({ ...fleetDetail({ db, fleet: out.fleet, registry }), rebuilt: true, diff: out.diff, staleSource: stale });
+      }
+      return res.status(200).json({
+        ...fleetDetail({ db, fleet: existing, registry }),
+        deduped: true,
+        ...(stale ? { staleSource: stale } : {}),
+      });
+    }
+
+    if (!manifest) return res.status(404).json({ error: `pack '${packId}' has no published manifest` });
+    if (!manifest.fleet) return res.status(400).json({ error: `pack '${packId}' carries no fleet template` });
+
+    // Validate with the shared parser BEFORE any write (zero residue on reject).
+    const parsed = parseFleetTemplate(manifest);
+    if (!parsed.ok) return res.status(400).json({ error: `invalid fleet template: ${parsed.error}` });
+    const template = parsed.template;
+
+    const fleet = landFleet({
+      ownerEmail: user.email,
+      name: template.name,
+      members: template.members,
+      edges: template.orchestration?.edges,
+      orchestration: template.orchestration ?? null,
+      sourcePackId: packId,
+      sourcePackVersion: resolvedVersion,
+    });
+    res.status(201).json(fleetDetail({ db, fleet, registry }));
+  });
+
+  // ── write face ────────────────────────────────────────────────────────────
+  router.patch("/:id", (req, res) => {
+    const owned = ownFleet(req, res);
+    if (!owned) return;
+    const { fleet } = owned;
+    const updates = {};
+    if (typeof req.body?.name === "string" && req.body.name.trim()) updates.name = req.body.name.trim();
+    if (typeof req.body?.state === "string") updates.state = req.body.state;
+    // Shared workspace (4.1): set/replace with {root,members}, or clear with null.
+    if (Object.hasOwn(req.body ?? {}, "workspace")) {
+      const w = req.body.workspace;
+      updates.workspace = w && typeof w === "object" && typeof w.root === "string" && w.root ? w : null;
+    }
+    // Publishing is part of the same row edit: an explicit act that derives the
+    // share slug (mirrors the platform's publish gate without a second route).
+    if (req.body?.published === true && !fleet.consoleSlug) {
+      updates.consoleSlug = deriveConsoleSlug(db, fleet);
+      updates.consolePublishedAt = Date.now();
+    }
+    if (req.body?.published === false) {
+      updates.consoleSlug = null;
+      updates.consolePublishedAt = null;
+    }
+    const next = db.updateFleet(fleet.id, updates);
+    res.json(fleetDetail({ db, fleet: next, registry }));
+  });
+
+  router.delete("/:id", (req, res) => {
+    const owned = ownFleet(req, res);
+    if (!owned) return;
+    res.json(db.deleteFleet(owned.fleet.id));
+  });
+
+  // A post's declaration edits: cadence, KPI slots, execution harness (a
+  // declaration string, any value accepted — the facet never validates an
+  // executor), title.
+  router.patch("/:id/members/:memberId", (req, res) => {
+    const owned = ownFleet(req, res);
+    if (!owned) return;
+    const member = db.getMember(req.params.memberId);
+    if (!member || member.fleetId !== owned.fleet.id) return res.status(404).json({ error: "Member not found" });
+    const updates = {};
+    if (typeof req.body?.title === "string" && req.body.title.trim()) updates.title = req.body.title.trim();
+    if (Object.hasOwn(req.body ?? {}, "cadence")) {
+      updates.cadence = req.body.cadence && typeof req.body.cadence === "object" ? req.body.cadence : null;
+    }
+    if (Array.isArray(req.body?.kpiSlots)) updates.kpiSlots = req.body.kpiSlots;
+    if (Object.hasOwn(req.body ?? {}, "harness")) {
+      updates.harness = typeof req.body.harness === "string" && req.body.harness ? req.body.harness : null;
+    }
+    // facet-fleet-staffing: reparent. null clears; a non-null value must name a
+    // live post in THIS fleet (no dangling parent).
+    if (Object.hasOwn(req.body ?? {}, "parentId")) {
+      const pid = req.body.parentId;
+      if (pid == null || pid === "") updates.parentId = null;
+      else {
+        const p = db.getMember(String(pid));
+        if (!p || p.fleetId !== owned.fleet.id) return res.status(400).json({ error: "parentId names no post in this fleet" });
+        if (parentChainHasCycle({ members: db.listMembers(owned.fleet.id), memberId: member.id, proposedParentId: String(pid) })) {
+          return res.status(400).json({ error: "this parent would form a cycle (A→…→A)" });
+        }
+        updates.parentId = String(pid);
+      }
+    }
+    if (Number.isFinite(req.body?.sortKey)) updates.sortKey = req.body.sortKey;
+    // Optimistic lock (facet-fleet-integrity D5): when the caller sends the
+    // updatedAt it last saw, a mismatch means someone else changed this post —
+    // refuse rather than silently overwrite.
+    if (req.body?.expectUpdatedAt != null && Number(req.body.expectUpdatedAt) !== member.updatedAt) {
+      return res.status(409).json({ error: "post changed since you loaded it", currentUpdatedAt: member.updatedAt });
+    }
+    res.json({ member: db.updateMember(member.id, updates) });
+  });
+
+  // Add a post (facet-fleet-staffing 2.1). origin='owner': a local instance
+  // post, not part of any source template — the merge never touches it.
+  router.post("/:id/members", (req, res) => {
+    const owned = ownFleet(req, res);
+    if (!owned) return;
+    const title = typeof req.body?.title === "string" ? req.body.title.trim() : "";
+    if (!title) return res.status(400).json({ error: "title is required" });
+    const parentId = typeof req.body?.parentId === "string" && req.body.parentId ? req.body.parentId : null;
+    if (parentId) {
+      const p = db.getMember(parentId);
+      if (!p || p.fleetId !== owned.fleet.id) return res.status(400).json({ error: "parentId names no post in this fleet" });
+    }
+    const existing = db.listMembers(owned.fleet.id);
+    const member = db.createMember({
+      id: newId("fm"),
+      fleetId: owned.fleet.id,
+      title,
+      parentId,
+      cadence: req.body?.cadence && typeof req.body.cadence === "object" ? req.body.cadence : null,
+      kpiSlots: Array.isArray(req.body?.kpiSlots) ? req.body.kpiSlots : [],
+      harness: typeof req.body?.harness === "string" && req.body.harness ? req.body.harness : null,
+      origin: "owner",
+      sortKey: existing.length ? Math.max(...existing.map((m) => m.sortKey ?? 0)) + 1 : 0,
+    });
+    res.status(201).json({ member });
+  });
+
+  // Delete a post and any edges referencing it (facet-fleet-staffing 2.2).
+  router.delete("/:id/members/:memberId", (req, res) => {
+    const owned = ownFleet(req, res);
+    if (!owned) return;
+    const member = db.getMember(req.params.memberId);
+    if (!member || member.fleetId !== owned.fleet.id) return res.status(404).json({ error: "Member not found" });
+    res.json(db.deleteMember(member.id));
+  });
+
+  // Add an orchestration edge (facet-fleet-staffing 2.3). Only the kinds the
+  // facet can express; the rest are refused honestly (run-domain config).
+  router.post("/:id/edges", (req, res) => {
+    const owned = ownFleet(req, res);
+    if (!owned) return;
+    const kind = typeof req.body?.kind === "string" ? req.body.kind : "";
+    if (!EDGE_KINDS.includes(kind)) return res.status(400).json({ error: `unknown edge kind '${kind}' (one of ${EDGE_KINDS.join("|")})` });
+    if (!FACET_EDGE_KINDS.includes(kind)) {
+      return res.status(400).json({
+        error: `'${kind}' 类编排依赖调度/外部源，属运行域配置，需在平台设置；谦面只能声明 ${FACET_EDGE_KINDS.join(" / ")}。`,
+        code: "EDGE_KIND_RUN_DOMAIN",
+        supported: FACET_EDGE_KINDS,
+      });
+    }
+    const from = typeof req.body?.from === "string" ? req.body.from : "";
+    const to = typeof req.body?.to === "string" ? req.body.to : "";
+    for (const [pos, id] of [["from", from], ["to", to]]) {
+      const m = id ? db.getMember(id) : null;
+      if (!m || m.fleetId !== owned.fleet.id) return res.status(400).json({ error: `${pos} names no post in this fleet` });
+    }
+    if (from === to) return res.status(400).json({ error: "from and to must differ" });
+    const existing = db.listEdges(owned.fleet.id);
+    // Dedupe (facet-fleet-integrity D4): same (kind, from, to) is idempotent —
+    // return the existing edge instead of minting an identical second row.
+    const dup = existing.find((e) => e.kind === kind && e.from === from && e.to === to);
+    if (dup) return res.status(200).json({ edge: dup, deduped: true });
+    const edge = db.createEdge({
+      id: newId("fe"),
+      fleetId: owned.fleet.id,
+      kind,
+      from,
+      to,
+      sortKey: existing.length,
+    });
+    res.status(201).json({ edge });
+  });
+
+  router.delete("/:id/edges/:edgeId", (req, res) => {
+    const owned = ownFleet(req, res);
+    if (!owned) return;
+    const edge = db.listEdges(owned.fleet.id).find((e) => e.id === req.params.edgeId);
+    if (!edge) return res.status(404).json({ error: "Edge not found" });
+    res.json(db.deleteEdge(edge.id));
+  });
+
+  // Records the owner's ruling. Nothing is dispatched: the answer is a row,
+  // and the executor (when one exists) reads it out of band.
+  router.post("/:id/decisions/:decisionId/answer", (req, res) => {
+    const owned = ownFleet(req, res);
+    if (!owned) return;
+    const item = db.getDecision(req.params.decisionId);
+    if (!item || item.fleetId !== owned.fleet.id) return res.status(404).json({ error: "Decision not found" });
+    const choice = req.body?.choice;
+    if (choice == null || choice === "") return res.status(400).json({ error: "choice is required" });
+    const answered = db.answerDecision(item.id, {
+      choice,
+      note: typeof req.body?.note === "string" ? req.body.note : null,
+      by: owned.user.email,
+    });
+    if (!answered) return res.status(409).json({ error: `only open decisions can be answered (state: ${db.getDecision(item.id)?.state})` });
+    res.json({ decision: answered });
+  });
+
+  app.use("/api/fleets", router);
+  return { db };
+}

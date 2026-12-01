@@ -1,0 +1,26 @@
+// chat-kit — the one presentation layer every AI conversation surface renders
+// through (openspec: unify-conversation-surface).
+//
+// Hosts import from here instead of reaching into individual files. The set is
+// the shipped 壹座 chat presentation; later phases decouple the store-bound
+// pieces (Composer/ControlStrip/ChatHeader) behind ConversationController so
+// facet and 萬星 can consume the same kit.
+export { Chat, PendingLane, WakeStrip } from "./Chat";
+export { ChatHeader } from "./ChatHeader";
+export { ChatWelcome } from "./ChatWelcome";
+export { Composer } from "./Composer";
+export { ControlStrip } from "./ControlStrip";
+export { AssistantTurn } from "./AssistantTurn";
+export { UserTurn } from "./UserTurn";
+export { ToolBlock } from "./ToolBlock";
+export { ThinkingBlock } from "./ThinkingBlock";
+export { SkillBlock } from "./SkillBlock";
+export { ActivityGroup } from "./ActivityGroup";
+export { Markdown } from "./Markdown";
+export { ChatOutline } from "./ChatOutline";
+export { TurnArtifactStrip } from "./TurnArtifactStrip";
+export { ActionCard } from "./ActionCard";
+export type { ActionProposal, UserFilledArg } from "./ActionCard";
+export { QuestionCard } from "./QuestionCard";
+export { InputRequestCard, StandaloneInputRequestCard } from "./InputRequestCard";
+export { PlanPanel, PlanDock, TodoList } from "./PlanPanel";

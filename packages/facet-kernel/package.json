@@ -1,0 +1,33 @@
+{
+  "name": "@finddatatechnology/facet-kernel",
+  "version": "0.1.2",
+  "description": "Host-agnostic execution substrate kernel: four routing interfaces (harness / capability / memory / economic). Open-core; paid services sit above it.",
+  "type": "module",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "main": "./src/index.js",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js"
+    },
+    "./harness": "./src/harness.js",
+    "./capability": "./src/capability.js",
+    "./memory": "./src/memory.js",
+    "./economic": "./src/economic.js"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "self-check": "node scripts/self-check.mjs"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "types": "./src/index.d.ts"
+}

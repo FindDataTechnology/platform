@@ -1,0 +1,807 @@
+// FleetsView — the facet's own fleet organization surface (facet-owns-its-fleets
+// 3.2). Reads and writes the facet's own `/api/fleets*` (no platform proxy).
+//
+// Two panes: the fleet list (left) and one fleet's organization detail
+// (right). The detail reuses the SHARED `ConsoleBody` renderer over the facet
+// console view model, so a team's organization renders identically on both
+// hosts; the owner-side management actions (rename, pause, cadence edit,
+// publish, answer a decision) live in this file and nowhere else.
+//
+// Organization only: there is no start, no dispatch, no turn. A post's status
+// is "no executor attached" — the view model's `executor: null` is rendered
+// explicitly, never as a running state.
+
+import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ConsoleBody } from "@/components/console/ConsoleBody";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
+import { StatusPill } from "@/components/ui/status-pill";
+import type { ConsoleViewModel } from "@/components/console/console-types";
+
+interface FleetSummary {
+  id: string;
+  name: string;
+  state: string;
+  origin: "facet" | "platform";
+  consoleSlug?: string | null;
+  // facet-fleet-source-tracking: where the fleet came from (pack id + the cast
+  // version it was landed from; null version = unknown for old rows).
+  sourcePackId?: string | null;
+  sourcePackVersion?: number | null;
+}
+
+interface FleetDetailPayload {
+  fleet: FleetSummary;
+  executor: null;
+  members: Array<{ id: string; title: string; cadence: unknown; kpiSlots: unknown[]; harness: string | null; ref?: string | null; sourceRemoved?: boolean; origin?: string; parentId?: string | null; updatedAt?: number | null }>;
+  edges: Array<{ id: string; kind: string; from: string; to: string }>;
+  decisions: Array<{ id: string; question: string; severity: string; state: string }>;
+  // Present when a re-cast left the source ahead of this fleet.
+  staleSource?: { fleetPackVersion: number; latestPackVersion: number } | null;
+  // Back-link target: the blueprint the fleet's pack was cast from, if known.
+  sourceBlueprintId?: string | null;
+}
+
+const STATE_KIND: Record<string, "running" | "paused" | "neutral"> = {
+  active: "running",
+  paused: "paused",
+  archived: "neutral",
+};
+
+export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFleetId?: string | null; onOpenStudio?: (blueprintId: string | null) => void } = {}) {
+  const { t } = useTranslation();
+  const [fleets, setFleets] = useState<FleetSummary[] | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(initialFleetId);
+  const [detail, setDetail] = useState<FleetDetailPayload | null>(null);
+  const [consoleView, setConsoleView] = useState<ConsoleViewModel | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  // Fleet rename (facet-fleet-from-cast 4.1): inline edit, committed on 保存.
+  const [renaming, setRenaming] = useState(false);
+  const [nameDraft, setNameDraft] = useState("");
+  // Member edit (4.2): which post is expanded, and its JSON drafts. Drafts are
+  // parsed before send — a malformed JSON is refused in place, never sent.
+  const [editingMember, setEditingMember] = useState<string | null>(null);
+  const [cadenceDraft, setCadenceDraft] = useState("");
+  const [slotsDraft, setSlotsDraft] = useState("");
+  const [harnessDraft, setHarnessDraft] = useState("");
+  const [editErr, setEditErr] = useState<string | null>(null);
+  // staffing (facet-fleet-staffing): title/parent drafts + add-post input.
+  const [titleDraft, setTitleDraft] = useState("");
+  const [parentDraft, setParentDraft] = useState<string>("");
+  // remember the updatedAt of the member whose editor is open, for the
+  // optimistic-lock token (facet-fleet-integrity D5).
+  const [openedUpdatedAt, setOpenedUpdatedAt] = useState<number | null>(null);
+  const [newPostTitle, setNewPostTitle] = useState("");
+  // edge add form: kind + from + to (post ids)
+  const [edgeKind, setEdgeKind] = useState("handoff");
+  const [edgeFrom, setEdgeFrom] = useState("");
+  const [edgeTo, setEdgeTo] = useState("");
+
+  const loadList = useCallback(async () => {
+    setListError(null);
+    try {
+      const r = await fetch("/api/fleets");
+      if (r.status === 401) {
+        setListError("forbidden");
+        return;
+      }
+      if (!r.ok) {
+        setListError("unavailable");
+        return;
+      }
+      const body = (await r.json()) as { fleets: FleetSummary[] };
+      setFleets(body.fleets ?? []);
+      setSelected((cur) => cur ?? body.fleets?.[0]?.id ?? null);
+    } catch {
+      setListError("unavailable");
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadList();
+  }, [loadList]);
+
+  const loadDetail = useCallback(async (id: string) => {
+    setDetailError(null);
+    setDetail(null);
+    setConsoleView(null);
+    setEditingMember(null);
+    setRenaming(false);
+    setEditErr(null);
+    try {
+      const [detailRes, consoleRes] = await Promise.all([
+        fetch(`/api/fleets/${encodeURIComponent(id)}`),
+        fetch(`/api/fleets/${encodeURIComponent(id)}/console?surface=platform`),
+      ]);
+      if (!detailRes.ok) {
+        setDetailError(detailRes.status === 401 ? "forbidden" : "unavailable");
+        return;
+      }
+      const d = (await detailRes.json()) as FleetDetailPayload;
+      setDetail(d);
+      if (consoleRes.ok) setConsoleView((await consoleRes.json()) as ConsoleViewModel);
+    } catch {
+      setDetailError("unavailable");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (selected) void loadDetail(selected);
+  }, [selected, loadDetail]);
+
+  const createFleet = async () => {
+    setBusy(true);
+    try {
+      const r = await fetch("/api/fleets", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: t("facetFleets.newFleetName") }),
+      });
+      const body = await r.json().catch(() => ({}));
+      if (r.ok && body.fleet?.id) {
+        await loadList();
+        setSelected(body.fleet.id);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // PATCH a fleet row; a 409 is the platform-origin gate — surface its reason.
+  const patchFleet = async (id: string, updates: Record<string, unknown>) => {
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/fleets/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(updates),
+      });
+      const body = await r.json().catch(() => ({}));
+      if (r.status === 409) {
+        setDetailError(body.error ?? "readonly");
+        return;
+      }
+      if (r.ok) {
+        await loadList();
+        await loadDetail(id);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // A post's declaration edits (cadence/kpiSlots/harness/title). organization
+  // only — same routes the fleet PATCH uses, one member row at a time.
+  const patchMember = async (fleetId: string, memberId: string, updates: Record<string, unknown>): Promise<boolean> => {
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/members/${encodeURIComponent(memberId)}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(updates),
+      });
+      const body = await r.json().catch(() => ({}));
+      if (r.status === 409) {
+        // A lock conflict carries currentUpdatedAt; a readonly fleet does not.
+        if (body.currentUpdatedAt != null) {
+          setEditErr("这个岗位已被别处改动，请收起重开后再改（你的输入未保存）");
+        } else {
+          setDetailError(body.error ?? "readonly");
+        }
+        return false;
+      }
+      if (r.ok) { await loadDetail(fleetId); return true; }
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Staffing (facet-fleet-staffing): add/delete posts, add/delete edges.
+  const addMember = async (fleetId: string, title: string) => {
+    if (!title.trim()) return;
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/members`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title: title.trim() }),
+      });
+      const body = await r.json().catch(() => ({}));
+      if (r.status === 409) { setDetailError(body.error ?? "readonly"); return; }
+      if (r.ok) await loadDetail(fleetId);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const deleteMember = async (fleetId: string, memberId: string) => {
+    if (!window.confirm("删除这个岗位？引用它的编排边也会一并移除。")) return;
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/members/${encodeURIComponent(memberId)}`, { method: "DELETE" });
+      const body = await r.json().catch(() => ({}));
+      if (r.status === 409) { setDetailError(body.error ?? "readonly"); return; }
+      if (r.ok) await loadDetail(fleetId);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const addEdge = async (fleetId: string, kind: string, from: string, to: string) => {
+    if (!from || !to || from === to) return;
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/edges`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind, from, to }),
+      });
+      const body = await r.json().catch(() => ({}));
+      if (r.status === 409) { setDetailError(body.error ?? "readonly"); return; }
+      if (!r.ok) { setDetailError(body.error ?? "add edge failed"); return; }
+      await loadDetail(fleetId);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const deleteEdge = async (fleetId: string, edgeId: string) => {
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/edges/${encodeURIComponent(edgeId)}`, { method: "DELETE" });
+      if (r.ok) await loadDetail(fleetId);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Answer a decision item (records the ruling; nothing dispatches).
+  const answerDecision = async (fleetId: string, decisionId: string, choice: string) => {    setBusy(true);
+    try {
+      const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/decisions/${encodeURIComponent(decisionId)}/answer`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ choice }),
+      });
+      if (r.ok) await loadDetail(fleetId);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Rebuild structure from the source pack's newest version (facet-fleet-source-
+  // tracking D2): explicit, destructive — replaces members/edges, keeps id/
+  // state/slug. Only offered when the detail carries a staleSource.
+  // Rebuild = ref-aligned merge (facet-fleet-iteration-depth): dry-run first to
+  // show what changes, then the owner confirms. Keeps their post edits, adds new
+  // posts, marks dropped posts "removed from source" (never silently deletes).
+  const rebuildFromSource = async (fleetId: string) => {
+    if (!detail?.fleet.sourcePackId) return;
+    setBusy(true);
+    try {
+      const preview = await fetch("/api/fleets/from-pack", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ packId: detail.fleet.sourcePackId, rebuild: true, dryRun: true }),
+      });
+      const pv = await preview.json().catch(() => ({}));
+      if (!preview.ok) {
+        setDetailError(pv.error ?? "preview failed");
+        return;
+      }
+      const d = pv.preview ?? { added: [], removed: [], keptEdits: [] };
+      const line = (arr: unknown[]) => (arr.length ? arr.join("、") : "无");
+      const ok = window.confirm(
+        `按源包最新版本重建结构（合并，保留你的修改）：\n\n` +
+          `· 新增岗位：${line(d.added)}\n` +
+          `· 你改过、将保留：${line(d.keptEdits)}\n` +
+          `· 源已移除（保留但标记）：${line(d.removed)}\n\n` +
+          `确定=按此合并；取消=不改动。`,
+      );
+      if (!ok) return;
+      const r = await fetch("/api/fleets/from-pack", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ packId: detail.fleet.sourcePackId, rebuild: true }),
+      });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setDetailError(body.error ?? "rebuild failed");
+        return;
+      }
+      await loadDetail(fleetId);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (listError === "forbidden") {
+    return <EmptyState title={t("console.states.forbidden")} />;
+  }
+  if (listError === "unavailable") {
+    return <ErrorState message={t("console.states.unavailable")} onRetry={loadList} retryLabel={t("common.retry")} />;
+  }
+  if (fleets === null) return <SkeletonList rows={4} />;
+
+  return (
+    <div className="space-y-4">
+      <h1 className="text-2xl font-semibold tracking-tight">{t("facetFleets.title")}</h1>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[18rem_1fr]" data-testid="facet-fleets-view">
+      <Card
+        actions={
+          <Button size="xs" onClick={() => void createFleet()} disabled={busy} data-testid="facet-fleets-create">
+            {t("facetFleets.create")}
+          </Button>
+        }
+      >
+        {fleets.length === 0 ? (
+          <EmptyState
+            title={t("facetFleets.empty")}
+            hint={t("facetFleets.emptyNextHint")}
+            action={
+              <a
+                href="#/packs"
+                className="text-xs underline underline-offset-2 hover:text-foreground"
+                data-testid="facet-fleets-empty-next"
+              >
+                {t("facetFleets.emptyNext")}
+              </a>
+            }
+          />
+        ) : (
+          <ul className="space-y-1" data-testid="facet-fleets-list">
+            {fleets.map((f) => (
+              <li key={f.id}>
+                <button
+                  type="button"
+                  onClick={() => setSelected(f.id)}
+                  aria-current={selected === f.id ? "true" : undefined}
+                  data-testid={`facet-fleet-row-${f.id}`}
+                  className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-2 text-left text-sm transition-colors ${
+                    selected === f.id ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60"
+                  }`}
+                >
+                  <span className="min-w-0 truncate">{f.name}</span>
+                  <span className="shrink-0 text-[11px] text-muted-foreground">{t(`facetFleets.origin.${f.origin}`)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <div className="space-y-4" data-testid="facet-fleet-detail">
+        {!selected ? (
+          <EmptyState title={t("fleetPlane.detail.empty")} />
+        ) : detailError ? (
+          <ErrorState
+            message={detailError === "forbidden" ? t("console.states.forbidden") : detailError}
+            onRetry={() => selected && void loadDetail(selected)}
+            retryLabel={t("common.retry")}
+          />
+        ) : !detail ? (
+          <SkeletonList rows={3} />
+        ) : (
+          <>
+            <Card
+              title={detail.fleet.name}
+              actions={
+                <div className="flex items-center gap-2">
+                  <StatusPill
+                    status={STATE_KIND[detail.fleet.state] ?? "neutral"}
+                    label={t(`fleets.state.${detail.fleet.state}`, { defaultValue: detail.fleet.state })}
+                  />
+                  {detail.fleet.origin === "platform" ? (
+                    <span className="text-[11px] text-muted-foreground">{t("facetFleets.readonlyPlatform")}</span>
+                  ) : (
+                    <>
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => {
+                          setNameDraft(detail.fleet.name);
+                          setRenaming((v) => !v);
+                        }}
+                        data-testid="facet-fleet-rename-toggle"
+                      >
+                        重命名
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() =>
+                          void patchFleet(detail.fleet.id, { state: detail.fleet.state === "active" ? "paused" : "active" })
+                        }
+                        data-testid="facet-fleet-toggle-state"
+                      >
+                        {detail.fleet.state === "active" ? t("fleets.ops.pause") : t("fleets.ops.resume")}
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => void patchFleet(detail.fleet.id, { published: !detail.fleet.consoleSlug })}
+                        data-testid="facet-fleet-toggle-publish"
+                      >
+                        {detail.fleet.consoleSlug ? t("console.publish.unpublish") : t("console.publish.action")}
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        disabled={busy || detail.fleet.state === "archived"}
+                        onClick={() => void patchFleet(detail.fleet.id, { state: "archived" })}
+                        data-testid="facet-fleet-archive"
+                      >
+                        归档
+                      </Button>
+                    </>
+                  )}
+                </div>
+              }
+            >
+              {/* Explicit "no executor attached" (spec: 只管不跑) — never a
+                  running state. */}
+              <p className="text-xs text-muted-foreground" data-testid="facet-fleet-executor">
+                {t("fleetPlane.executor.none")}
+              </p>
+              {renaming && detail.fleet.origin !== "platform" ? (
+                <div className="mt-2 flex items-center gap-2" data-testid="facet-fleet-rename">
+                  <input
+                    className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-sm"
+                    value={nameDraft}
+                    onChange={(e) => setNameDraft(e.target.value)}
+                    aria-label="团队名称"
+                  />
+                  <Button
+                    size="xs"
+                    disabled={busy || !nameDraft.trim()}
+                    onClick={async () => {
+                      await patchFleet(detail.fleet.id, { name: nameDraft.trim() });
+                      setRenaming(false);
+                    }}
+                    data-testid="facet-fleet-rename-save"
+                  >
+                    保存
+                  </Button>
+                </div>
+              ) : null}
+              {detail.fleet.consoleSlug ? (
+                <a
+                  className="mt-1 inline-block text-xs text-primary underline-offset-4 hover:underline"
+                  href={`/t/${encodeURIComponent(detail.fleet.consoleSlug)}`}
+                >
+                  {t("fleetPlane.shareLink")}: /t/{detail.fleet.consoleSlug}
+                </a>
+              ) : null}
+              {/* 来源回链 (facet-fleet-source-tracking 3.1/3.2): where this fleet
+                  came from, and a path back to the source document. Unknown
+                  version / no blueprint renders honestly, never a fake link. */}
+              {detail.fleet.sourcePackId ? (
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs" data-testid="facet-fleet-source">
+                  <span className="text-muted-foreground">
+                    来源：pack <code className="font-mono text-foreground">{detail.fleet.sourcePackId}</code>{" "}
+                    {Number.isFinite(detail.fleet.sourcePackVersion) ? `v${detail.fleet.sourcePackVersion}` : "v未知"}
+                  </span>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() => onOpenStudio?.(detail.sourceBlueprintId ?? null)}
+                    data-testid="facet-fleet-open-studio"
+                  >
+                    在创作台打开
+                  </Button>
+                </div>
+              ) : null}
+              {/* 漂移提示 (3.3): the source has a newer version; the owner chooses
+                  explicitly — keep edits (default) or rebuild. Never silent. */}
+              {detail.staleSource ? (
+                <div
+                  className="mt-2 rounded border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-foreground"
+                  data-testid="facet-fleet-stale"
+                >
+                  <p>
+                    源包已更新到 v{detail.staleSource.latestPackVersion}，本团队仍是 v{detail.staleSource.fleetPackVersion}。
+                  </p>
+                  <div className="mt-1 flex gap-2">
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => void rebuildFromSource(detail.fleet.id)}
+                      data-testid="facet-fleet-rebuild"
+                    >
+                      按新版重建结构
+                    </Button>
+                    <span className="self-center text-muted-foreground">（保持不动可继续用当前编辑）</span>
+                  </div>
+                </div>
+              ) : null}
+            </Card>
+
+            {consoleView ? (
+              <ConsoleBody
+                // facet-fleet-console-cards: the team + orchestration blocks are
+                // rendered exactly once below by the rich (editable, badge-aware)
+                // cards. Filter them out of the shared console view so it does
+                // NOT render a second read-only copy of the same posts/edges.
+                view={{ ...consoleView, blocks: consoleView.blocks.filter((b) => b.block !== "team" && b.block !== "orchestration") }}
+              />
+            ) : null}
+
+            <Card title={t("fleetPlane.members.title")}>
+              {detail.members.length === 0 ? (
+                <EmptyState title={t("console.absent.no_members")} />
+              ) : (
+                <ul className="divide-y divide-border/60" data-testid="facet-fleet-members">
+                  {detail.members.map((m) => {
+                    const editorOpen = editingMember === m.id;
+                    const canEdit = detail.fleet.origin !== "platform";
+                    return (
+                      <li key={m.id} className="py-2 first:pt-0 last:pb-0" data-testid={`facet-fleet-member-${m.id}`}>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span className="min-w-0 truncate text-sm text-foreground">{m.title}</span>
+                            {m.sourceRemoved ? (
+                              <span className="shrink-0 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-600" data-testid={`facet-fleet-member-removed-${m.id}`}>
+                                已从源移除
+                              </span>
+                            ) : null}
+                            {m.origin === "owner" ? (
+                              <span className="shrink-0 rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary" data-testid={`facet-fleet-member-local-${m.id}`}>
+                                本地
+                              </span>
+                            ) : null}
+                          </span>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="text-[11px] text-muted-foreground">
+                              {m.harness ? t("fleetPlane.members.harness", { name: m.harness }) : t("fleetPlane.members.noHarness")}
+                            </span>
+                            {canEdit ? (
+                              <Button
+                                size="xs"
+                                variant="ghost"
+                                disabled={busy}
+                                onClick={() => {
+                                  if (editorOpen) {
+                                    setEditingMember(null);
+                                    return;
+                                  }
+                                  setEditErr(null);
+                                  setEditingMember(m.id);
+                                  setCadenceDraft(m.cadence ? JSON.stringify(m.cadence, null, 2) : "");
+                                  setSlotsDraft(JSON.stringify(m.kpiSlots ?? [], null, 2));
+                                  setHarnessDraft(m.harness ?? "");
+                                  setTitleDraft(m.title ?? "");
+                                  setParentDraft(m.parentId ?? "");
+                                  setOpenedUpdatedAt(m.updatedAt ?? null);
+                                }}
+                                data-testid={`facet-fleet-member-edit-${m.id}`}
+                              >
+                                {editorOpen ? "收起" : "编辑"}
+                              </Button>
+                            ) : null}
+                          </div>
+                        </div>
+                        {editorOpen && canEdit ? (
+                          <div className="mt-2 space-y-2 rounded border border-border/60 bg-muted/20 p-2" data-testid={`facet-fleet-member-editor-${m.id}`}>
+                            <label className="block text-[11px] font-medium text-muted-foreground">
+                              岗位名称
+                              <input
+                                className="mt-1 block w-full rounded border border-border bg-background px-2 py-1 text-xs"
+                                value={titleDraft}
+                                onChange={(e) => setTitleDraft(e.target.value)}
+                              />
+                            </label>
+                            <label className="block text-[11px] font-medium text-muted-foreground">
+                              上级岗位
+                              <select
+                                className="mt-1 block w-full rounded border border-border bg-background px-2 py-1 text-xs"
+                                value={parentDraft}
+                                onChange={(e) => setParentDraft(e.target.value)}
+                              >
+                                <option value="">（无）</option>
+                                {detail.members.filter((x) => x.id !== m.id).map((x) => (
+                                  <option key={x.id} value={x.id}>{x.title}</option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="block text-[11px] font-medium text-muted-foreground">
+                              cadence（JSON）
+                              <textarea
+                                className="mt-1 block h-20 w-full rounded border border-border bg-background p-1 font-mono text-xs"
+                                value={cadenceDraft}
+                                onChange={(e) => setCadenceDraft(e.target.value)}
+                              />
+                            </label>
+                            <label className="block text-[11px] font-medium text-muted-foreground">
+                              kpiSlots（JSON 数组）
+                              <textarea
+                                className="mt-1 block h-16 w-full rounded border border-border bg-background p-1 font-mono text-xs"
+                                value={slotsDraft}
+                                onChange={(e) => setSlotsDraft(e.target.value)}
+                              />
+                            </label>
+                            <label className="block text-[11px] font-medium text-muted-foreground">
+                              execution harness 声明
+                              <input
+                                className="mt-1 block w-full rounded border border-border bg-background px-2 py-1 text-xs"
+                                value={harnessDraft}
+                                onChange={(e) => setHarnessDraft(e.target.value)}
+                                placeholder="任意 harness 名，留空=未声明"
+                              />
+                            </label>
+                            {editErr ? <p className="text-xs text-destructive">{editErr}</p> : null}
+                            <div className="flex items-center gap-2">
+                              <Button
+                                size="xs"
+                                disabled={busy}
+                                onClick={async () => {
+                                  setEditErr(null);
+                                  const updates: Record<string, unknown> = {};
+                                  try {
+                                    updates.cadence = cadenceDraft.trim() ? JSON.parse(cadenceDraft) : null;
+                                  } catch {
+                                    setEditErr("cadence 不是合法 JSON，未提交");
+                                    return;
+                                  }
+                                  try {
+                                    updates.kpiSlots = slotsDraft.trim() ? JSON.parse(slotsDraft) : [];
+                                  } catch {
+                                    setEditErr("kpiSlots 不是合法 JSON，未提交");
+                                    return;
+                                  }
+                                  if (!Array.isArray(updates.kpiSlots)) {
+                                    setEditErr("kpiSlots 必须是数组，未提交");
+                                    return;
+                                  }
+                                  updates.harness = harnessDraft.trim() || null;
+                                  if (titleDraft.trim()) updates.title = titleDraft.trim();
+                                  updates.parentId = parentDraft || null;
+                                  if (openedUpdatedAt != null) updates.expectUpdatedAt = openedUpdatedAt;
+                                  const ok = await patchMember(detail.fleet.id, m.id, updates);
+                                  if (ok) setEditingMember(null);
+                                }}
+                                data-testid={`facet-fleet-member-save-${m.id}`}
+                              >
+                                保存
+                              </Button>
+                              <Button size="xs" variant="ghost" onClick={() => setEditingMember(null)}>
+                                取消
+                              </Button>
+                              <Button
+                                size="xs"
+                                variant="ghost"
+                                className="ml-auto text-destructive"
+                                disabled={busy}
+                                onClick={() => void deleteMember(detail.fleet.id, m.id)}
+                                data-testid={`facet-fleet-member-delete-${m.id}`}
+                              >
+                                删除岗位
+                              </Button>
+                            </div>
+                          </div>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {detail.fleet.origin !== "platform" ? (
+                <div className="mt-2 flex items-center gap-2" data-testid="facet-fleet-add-member">
+                  <input
+                    className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-xs"
+                    value={newPostTitle}
+                    onChange={(e) => setNewPostTitle(e.target.value)}
+                    placeholder="新增岗位名称"
+                    aria-label="新增岗位名称"
+                  />
+                  <Button
+                    size="xs"
+                    disabled={busy || !newPostTitle.trim()}
+                    onClick={async () => {
+                      await addMember(detail.fleet.id, newPostTitle);
+                      setNewPostTitle("");
+                    }}
+                    data-testid="facet-fleet-add-member-save"
+                  >
+                    + 新增岗位
+                  </Button>
+                </div>
+              ) : null}
+            </Card>
+
+            {/* 编排边 (facet-fleet-staffing): editable for the kinds the facet can
+                express (handoff/dispatch). trigger/fanout/event need cron/external
+                sources — run-domain config, shown as a footnote, not editable. */}
+            <Card title="编排边">
+              {detail.edges.length > 0 ? (
+                <ul className="space-y-1" data-testid="facet-fleet-edges">
+                  {detail.edges.map((e) => {
+                    const fromTitle = detail.members.find((m) => m.id === e.from)?.title ?? e.from;
+                    const toTitle = detail.members.find((m) => m.id === e.to)?.title ?? e.to;
+                    return (
+                      <li key={e.id} className="flex items-center justify-between gap-2 text-xs text-muted-foreground" data-testid={`facet-fleet-edge-${e.id}`}>
+                        <span>
+                          <code className="font-mono text-foreground">{e.kind}</code> · {fromTitle} → {toTitle}
+                        </span>
+                        {detail.fleet.origin !== "platform" ? (
+                          <Button size="xs" variant="ghost" className="text-destructive" disabled={busy} onClick={() => void deleteEdge(detail.fleet.id, e.id)}>
+                            删除
+                          </Button>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="text-xs text-muted-foreground">还没有编排边。</p>
+              )}
+              {detail.fleet.origin !== "platform" && detail.members.length >= 2 ? (
+                <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="facet-fleet-add-edge">
+                  <select className="rounded border border-border bg-background px-2 py-1 text-xs" value={edgeKind} onChange={(e) => setEdgeKind(e.target.value)} aria-label="边类型">
+                    <option value="handoff">handoff</option>
+                    <option value="dispatch">dispatch</option>
+                  </select>
+                  <select className="rounded border border-border bg-background px-2 py-1 text-xs" value={edgeFrom} onChange={(e) => setEdgeFrom(e.target.value)} aria-label="从">
+                    <option value="">从…</option>
+                    {detail.members.map((m) => (<option key={m.id} value={m.id}>{m.title}</option>))}
+                  </select>
+                  <span className="text-xs text-muted-foreground">→</span>
+                  <select className="rounded border border-border bg-background px-2 py-1 text-xs" value={edgeTo} onChange={(e) => setEdgeTo(e.target.value)} aria-label="到">
+                    <option value="">到…</option>
+                    {detail.members.map((m) => (<option key={m.id} value={m.id}>{m.title}</option>))}
+                  </select>
+                  <Button
+                    size="xs"
+                    disabled={busy || !edgeFrom || !edgeTo || edgeFrom === edgeTo}
+                    onClick={async () => {
+                      await addEdge(detail.fleet.id, edgeKind, edgeFrom, edgeTo);
+                      setEdgeFrom("");
+                      setEdgeTo("");
+                    }}
+                    data-testid="facet-fleet-add-edge-save"
+                  >
+                    + 添加边
+                  </Button>
+                </div>
+              ) : null}
+              <p className="mt-2 text-[11px] text-muted-foreground">
+                trigger / fanout / event 类编排依赖调度与外部源，属运行域配置，需在平台设置。
+              </p>
+            </Card>
+
+            {detail.decisions.length > 0 ? (
+              <Card title="待决事项">
+                <ul className="space-y-2" data-testid="facet-fleet-decisions">
+                  {detail.decisions.map((d) => (
+                    <li key={d.id} className="rounded border border-border/60 p-2" data-testid={`facet-fleet-decision-${d.id}`}>
+                      <p className="text-sm text-foreground">{d.question}</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {d.severity} · {d.state}
+                      </p>
+                      {d.state === "open" && detail.fleet.origin !== "platform" ? (
+                        <div className="mt-1 flex gap-2">
+                          <Button size="xs" disabled={busy} onClick={() => void answerDecision(detail.fleet.id, d.id, "approve")}>
+                            批准
+                          </Button>
+                          <Button size="xs" variant="outline" disabled={busy} onClick={() => void answerDecision(detail.fleet.id, d.id, "reject")}>
+                            驳回
+                          </Button>
+                        </div>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            ) : null}
+          </>
+        )}
+      </div>
+      </div>
+    </div>
+  );
+}

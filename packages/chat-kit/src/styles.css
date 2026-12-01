@@ -1,0 +1,83 @@
+/* Window primitives. Hosts set the variables; structure stays identical. */
+.fd-bubble {
+  max-width: 85%;
+  border-radius: var(--fd-chat-radius, 1rem);
+  padding: 0.625rem 0.875rem;
+  font-size: var(--fd-chat-font, 0.875rem);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.fd-bubble-user {
+  margin-left: auto;
+  background: var(--fd-chat-user-bg, #1d4ed8);
+  color: var(--fd-chat-user-fg, #fff);
+  white-space: pre-wrap;
+}
+.fd-bubble-assistant {
+  margin-right: auto;
+  background: var(--fd-chat-assistant-bg, #f1f5f9);
+  color: var(--fd-chat-assistant-fg, inherit);
+}
+.fd-bubble-quiet {
+  margin-right: auto;
+  border-left: 2px solid var(--fd-chat-border, #cbd5e1);
+  background: var(--fd-chat-quiet-bg, #f8fafc);
+  color: var(--fd-chat-quiet-fg, #475569);
+  font-size: calc(var(--fd-chat-font, 0.875rem) * 0.86);
+}
+.fd-composer {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-end;
+  border: 1px solid var(--fd-chat-border, #cbd5e1);
+  border-radius: var(--fd-chat-radius, 1rem);
+  background: var(--fd-chat-surface, #fff);
+  padding: 0.375rem;
+}
+.fd-composer:focus-within {
+  border-color: var(--fd-chat-accent, #1d4ed8);
+}
+.fd-composer-input {
+  flex: 1;
+  min-height: 2.25rem;
+  max-height: 10rem;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0.375rem 0.5rem;
+  font: inherit;
+}
+.fd-composer-send {
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: none;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--fd-chat-accent, #1d4ed8);
+  color: #fff;
+  cursor: pointer;
+}
+.fd-composer-send[data-stop="true"] {
+  background: var(--fd-chat-user-bg, #1d4ed8);
+}
+.fd-composer-send:disabled { opacity: 0.45; cursor: default; }
+.fd-welcome { display: grid; gap: 1rem; }
+.fd-welcome-suggestions { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
+.fd-welcome-card {
+  text-align: left;
+  border: 1px solid var(--fd-chat-border, #cbd5e1);
+  border-radius: var(--fd-chat-radius, 1rem);
+  background: var(--fd-chat-surface, #fff);
+  padding: 0.75rem;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.fd-welcome-card:hover { border-color: var(--fd-chat-accent, #1d4ed8); }
+.fd-status { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.75rem; color: var(--fd-chat-quiet-fg, #64748b); }
+.fd-status-dot { width: 0.5rem; height: 0.5rem; border-radius: 9999px; background: var(--fd-chat-status, #64748b); }
+.fd-status[data-state="running"] .fd-status-dot { background: var(--fd-chat-status-running, #16a34a); }
+.fd-status[data-state="failed"] .fd-status-dot { background: var(--fd-chat-status-failed, #dc2626); }
+.fd-status[data-state="waiting"] .fd-status-dot { background: var(--fd-chat-status-waiting, #d97706); }

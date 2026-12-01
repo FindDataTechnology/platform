@@ -1,0 +1,578 @@
+// ── Library MCP server (stdio) ───────────────────────────────────────────────
+//
+// Exposes the document library to the dsh agent as four MCP tools —
+// list_library, search_library, read_document, fetch_document_file — so a
+// conversation retrieves library content on demand instead of having it
+// injected wholesale (design D3/D4). Declared in mcp.json; dsh-profile.js
+// mounts it through dsh-mcp-client as mcp__library__<tool>.
+//
+// Read-only on the library side by construction: it goes through the shared
+// search module (documents-search.js) and never writes the database or the
+// uploads root. The one write it performs is fetch_document_file copying a
+// retained original INTO the agent workspace (add-doc-studio) — workspace
+// writes are the agent's home turf, not library state. It opens the same
+// SQLite file the platform server writes — safe under WAL because reads here
+// are short statements, and a crashed or killed child costs at most one tool
+// call (dsh-mcp-client reconnects; the platform server never depends on it).
+
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import {
+  ListToolsRequestSchema,
+  CallToolRequestSchema,
+} from "@modelcontextprotocol/sdk/types.js";
+import * as db from "../db.js";
+import * as search from "../documents-search.js";
+import * as knowledge from "../knowledge-store.js";
+import { storeDir } from "../paths.js";
+import {
+  OriginalNotRetainedError,
+  resolveWorkspaceDir,
+  storeOriginalInWorkspace,
+} from "./library-fetch.js";
+
+// The stdio channel IS the protocol: stdout must carry JSON-RPC and nothing
+// else. db.js logs its open line via console.log — reroute logging to stderr
+// before the DB opens (module side effects here run only at initDb below).
+console.log = (...args) => console.error(...args);
+
+// list_library keeps its answer bounded even against a large library: beyond
+// this many docs the listing truncates with a marker (agents should narrow
+// with search_library anyway).
+const LIST_CAP = 200;
+
+const TOOLS = [
+  {
+    name: "list_library",
+    description:
+      "List the documents in the platform's library, with id, name, type, and status. " +
+      "With no arguments, also lists collections with their member document ids. " +
+      "Use the ids with read_document/search_library.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        collection: {
+          type: "string",
+          description: "Restrict the listing to one collection's member documents (collection id).",
+        },
+      },
+    },
+  },
+  {
+    name: "search_library",
+    description:
+      "Full-text search over the library's documents. Returns ranked chunk hits with " +
+      "the document name, doc id, a locator (loc), and a snippet. Follow up with " +
+      "read_document (optionally starting near a hit's loc) for full context.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Free-text query (terms are OR'd)." },
+        collection: {
+          type: "string",
+          description: "Restrict the search to one collection's documents (collection id).",
+        },
+        doc: { type: "string", description: "Restrict the search to a single document id." },
+        limit: { type: "number", description: "Max hits (1-20, default 10)." },
+      },
+      required: ["query"],
+    },
+  },
+  {
+    name: "read_document",
+    description:
+      "Read one document's extracted text, one page at a time (~8000 characters). " +
+      "Pass the nextCursor from a previous call to continue reading.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        doc_id: { type: "string", description: "Document id from list_library or a search hit." },
+        cursor: {
+          type: "number",
+          description: "Start offset from a previous call's nextCursor (default 0).",
+        },
+      },
+      required: ["doc_id"],
+    },
+  },
+  {
+    name: "fetch_document_file",
+    description:
+      "Copy a document's ORIGINAL uploaded file (docx, xlsx, pdf, …) from the library " +
+      "into the agent workspace under its filename, and return the workspace-relative " +
+      "path. Use it when the task needs the real file — editing an uploaded document, " +
+      "reformatting, extracting tables — rather than the extracted text from " +
+      "read_document. Fails explicitly when the original was not retained (e.g. a " +
+      "URL-ingested source).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        doc_id: { type: "string", description: "Document id from list_library or a search hit." },
+      },
+      required: ["doc_id"],
+    },
+  },
+  {
+    name: "read_page",
+    description:
+      "Read one knowledge concept (a wiki page) by id: frontmatter, trust metadata, " +
+      "backlinks, and full Markdown body. Use it after search_library returns a " +
+      "concept hit (kind=\"concept\").",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Concept id, e.g. decisions/refund (from a search hit)." },
+      },
+      required: ["id"],
+    },
+  },
+  {
+    name: "write_page",
+    description:
+      "Create or update a knowledge concept. New pages are written as drafts with " +
+      "generated.by set to the agent actor. You cannot record human verification; " +
+      "a human must review the page. Include the full Markdown body — this replaces " +
+      "the existing body.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Concept id to update. Omit to create a new page." },
+        type: { type: "string", description: "House type: Tutorial, Howto, Reference, Explanation, Decision, Note, MOC, Source." },
+        title: { type: "string" },
+        description: { type: "string", description: "One-line summary." },
+        body: { type: "string", description: "Full Markdown body." },
+        space: { type: "string", description: "Directory for a new page, e.g. decisions." },
+        status: { type: "string", description: "draft | stable | deprecated. New pages default to draft." },
+      },
+    },
+  },
+  {
+    name: "verify_page",
+    description:
+      "Record a human review of a knowledge concept. Only callable with a human " +
+      "identity supplied by the host; agent and process identities are refused.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Concept id to verify." },
+      },
+      required: ["id"],
+    },
+  },
+  {
+    name: "link_pages",
+    description:
+      "Add or remove a Markdown link from one knowledge concept to another. " +
+      "Backlinks update automatically. Use absolute concept ids.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        from: { type: "string", description: "Source concept id." },
+        to: { type: "string", description: "Target concept id." },
+        remove: { type: "boolean", description: "Remove the link instead of adding it." },
+      },
+      required: ["from", "to"],
+    },
+  },
+];
+
+// ── Tool implementations (plain strings — the model reads text) ─────────────
+
+// Retrieval boundary (add-knowledge-memory-surface, design D2): the TOOL SERVER
+// enforces the turn's project boundary — prompt text is not a boundary. The
+// project id arrives as a server-set env var (the lane that spawns this child
+// stamps it); absent = no project context = the pre-change whole-account view.
+// Bounded view = this project's collections ∪ unattributed (NULL) collections.
+// Reads outside answer "does not exist" — never "forbidden", which would
+// confirm existence to a caller that must not know about it.
+const PROJECT_ID = (process.env.LIBRARY_PROJECT_ID || "").trim() || null;
+
+// Collection whitelist (add-knowledge-memory-surface 3.2): a KB-pinned agent
+// (blueprint dataSources `library:<id>`, materialized) gets EXACTLY those
+// collections ∪ shared — narrower than a project boundary. Takes precedence
+// over LIBRARY_PROJECT_ID when both are present.
+const COLLECTION_IDS = (process.env.LIBRARY_COLLECTIONS || "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+function boundedCollectionIds() {
+  if (COLLECTION_IDS.length > 0) {
+    // Spec: a pinned member sees the pinned collections ∪ SHARED (unattributed)
+    // — same shared bucket the project boundary unions with.
+    const shared = db.listCollections({ projectId: null }).map((c) => c.id);
+    return new Set([...COLLECTION_IDS, ...shared]);
+  }
+  if (!PROJECT_ID) return null; // null = unbounded (whole account library)
+  const mine = db.listCollections({ projectId: PROJECT_ID }).map((c) => c.id);
+  const shared = db.listCollections({ projectId: null }).map((c) => c.id);
+  return new Set([...mine, ...shared]);
+}
+
+function isDocInBoundary(docId) {
+  const allowed = boundedCollectionIds();
+  if (!allowed) return true;
+  // In-boundary = belongs to an allowed collection, OR belongs to no collection
+  // at all (a loose library doc is account-level, like the shared bucket).
+  const memberships = db
+    .listCollections()
+    .filter((c) => db.listCollectionDocuments(c.id).some((d) => d.id === docId))
+    .map((c) => c.id);
+  if (memberships.length === 0) return true;
+  return memberships.some((id) => allowed.has(id));
+}
+
+// Knowledge has no collections, so its boundary uses an explicit frontmatter
+// `project`. Under a boundary, shared concepts (no project) are visible and
+// another project's concepts answer "does not exist".
+function conceptInBoundary(concept) {
+  if (!PROJECT_ID && COLLECTION_IDS.length === 0) return true;
+  const project =
+    concept?.frontmatter?.project ??
+    (concept?.id ? knowledge.getConcept(concept.id)?.frontmatter?.project : undefined);
+  if (!project) return true;
+  return Boolean(PROJECT_ID) && project === PROJECT_ID;
+}
+
+const AGENT_ACTOR = (process.env.LIBRARY_AGENT_ACTOR || "agent:library-mcp/1.0").trim();
+const HUMAN_ACTOR = (process.env.LIBRARY_HUMAN_ACTOR || "").trim();
+
+function conceptLine(h) {
+  return `- ${JSON.stringify(h.title)} [id: ${h.id}] type=${h.type} status=${h.status} ` +
+    `trust=${h.trust}${h.stale ? " stale" : ""}${h.supersededBy ? ` superseded_by=${h.supersededBy}` : ""}` +
+    `${h.expansion ? " (linked context)" : ""}: ${h.snippet}`;
+}
+
+function toolReadPage({ id } = {}) {
+  const conceptId = String(id || "").trim();
+  if (!conceptId) return errOut("id is required");
+  const concept = knowledge.getConcept(conceptId);
+  if (!concept || !conceptInBoundary(concept)) {
+    return errOut(`concept ${JSON.stringify(conceptId)} does not exist`);
+  }
+  const backlinks = (concept.backlinks || []).map((b) => `${b.title || b.fromId} (${b.fromId})`);
+  return textOut(
+    [
+      `Concept ${concept.id}`,
+      `type=${concept.type} status=${concept.status} trust=${concept.trust}` +
+        `${concept.stale ? " stale" : ""}` +
+        `${concept.generatedBy ? ` generated_by=${concept.generatedBy} at=${concept.generatedAt}` : ""}` +
+        `${concept.verifiedBy ? ` verified_by=${concept.verifiedBy} at=${concept.verifiedAt}` : ""}` +
+        `${concept.supersededBy ? ` superseded_by=${concept.supersededBy}` : ""}`,
+      `backlinks: ${backlinks.length ? backlinks.join(", ") : "none"}`,
+      "",
+      concept.body,
+    ].join("\n"),
+  );
+}
+
+function toolWritePage(args = {}) {
+  if (args.verified !== undefined) {
+    return errOut("write_page cannot record verification; a human must review the page");
+  }
+  const id = typeof args.id === "string" ? args.id.trim() : "";
+  const existing = id ? knowledge.getConcept(id) : null;
+  if (id && existing && !conceptInBoundary(existing)) {
+    return errOut(`concept ${JSON.stringify(id)} does not exist`);
+  }
+  const at = new Date().toISOString();
+  const body = typeof args.body === "string" ? args.body : existing?.body ?? "";
+  if (!existing) {
+    const created = knowledge.createConcept({
+      id: id || undefined,
+      type: args.type || "Note",
+      title: args.title || id || "Untitled",
+      description: args.description,
+      body,
+      by: AGENT_ACTOR,
+      space: args.space,
+    });
+    return textOut(`Wrote ${created.id} (status=${created.status}, trust=${created.trust}).`);
+  }
+  const frontmatter = {
+    ...existing.frontmatter,
+    ...(args.type ? { type: args.type } : {}),
+    ...(args.title ? { title: args.title } : {}),
+    ...(args.description !== undefined ? { description: args.description } : {}),
+    ...(args.status ? { status: args.status } : {}),
+    ...(PROJECT_ID ? { project: existing.frontmatter.project || PROJECT_ID } : {}),
+    generated: { by: AGENT_ACTOR, at },
+  };
+  const written = knowledge.writeConcept({ id: existing.id, frontmatter, body });
+  return textOut(`Wrote ${written.id} (status=${written.status}, trust=${written.trust}).`);
+}
+
+function toolVerifyPage({ id } = {}) {
+  if (!HUMAN_ACTOR.startsWith("human:")) {
+    return errOut("verify_page requires a human identity; this session has none");
+  }
+  const conceptId = String(id || "").trim();
+  const existing = conceptId ? knowledge.getConcept(conceptId) : null;
+  if (!existing || !conceptInBoundary(existing)) {
+    return errOut(`concept ${JSON.stringify(conceptId)} does not exist`);
+  }
+  const verified = knowledge.verifyConcept(conceptId, HUMAN_ACTOR);
+  return textOut(`Verified ${verified.id} as ${HUMAN_ACTOR} (trust=${verified.trust}).`);
+}
+
+function toolLinkPages({ from, to, remove } = {}) {
+  const fromId = String(from || "").trim();
+  const toId = String(to || "").trim();
+  if (!fromId || !toId) return errOut("from and to are required");
+  const source = knowledge.getConcept(fromId);
+  if (!source || !conceptInBoundary(source)) {
+    return errOut(`concept ${JSON.stringify(fromId)} does not exist`);
+  }
+  knowledge.addLink(fromId, toId, { remove: Boolean(remove) });
+  return textOut(
+    `${remove ? "Removed" : "Added"} link ${fromId} -> ${toId}. ` +
+      `Target exists: ${knowledge.getConcept(toId) ? "yes" : "no (unresolved)"}.`,
+  );
+}
+
+function toolListLibrary({ collection } = {}) {
+  if (!db.isDbReady()) return errOut("library unavailable (database not open)");
+  const allowed = boundedCollectionIds();
+  if (collection && !db.getCollection(collection)) {
+    return errOut(`collection ${collection} does not exist`);
+  }
+  // Out-of-bound collection reads answer "does not exist" (no existence leak).
+  if (collection && allowed && !allowed.has(collection)) {
+    return errOut(`collection ${collection} does not exist`);
+  }
+  let docs = collection
+    ? db.listCollectionDocuments(collection)
+    : db.listDocuments().slice(0, LIST_CAP);
+  if (!collection && allowed) {
+    // Whole-library listing under a boundary: keep docs reachable through an
+    // allowed collection (plus loose docs), drop the rest.
+    const reachable = new Set();
+    for (const id of allowed) {
+      for (const d of db.listCollectionDocuments(id)) reachable.add(d.id);
+    }
+    const collected = new Set(
+      db.listCollections().flatMap((c) => db.listCollectionDocuments(c.id).map((d) => d.id)),
+    );
+    docs = docs.filter((d) => reachable.has(d.id) || !collected.has(d.id));
+  }
+  const truncated = !collection && db.listDocuments().length > LIST_CAP;
+  const lines = [
+    `Documents (${docs.length}${truncated ? ", listing truncated" : ""}):`,
+    ...docs.map(
+      (d) => `- ${JSON.stringify(d.name)} [id: ${d.id}] type=${d.type} status=${d.status}`,
+    ),
+  ];
+  if (!collection) {
+    const cols = db.listCollections().filter((c) => !allowed || allowed.has(c.id));
+    lines.push("", `Collections (${cols.length}):`);
+    for (const c of cols) {
+      const members = db
+        .listCollectionDocuments(c.id)
+        .map((m) => `${JSON.stringify(m.name)} (${m.id})`)
+        .join(", ");
+      lines.push(`- ${JSON.stringify(c.name)} [id: ${c.id}] (${c.documentCount} docs): ${members || "(empty)"}`);
+    }
+  }
+  return textOut(lines.join("\n"));
+}
+
+async function toolSearchLibrary({ query, collection, doc, limit } = {}) {
+  if (!db.isDbReady()) return errOut("library unavailable (database not open)");
+  const allowed = boundedCollectionIds();
+  if (collection && allowed && !allowed.has(collection)) {
+    return errOut(`collection ${collection} does not exist`);
+  }
+  if (doc && !isDocInBoundary(String(doc))) {
+    return errOut(`document ${JSON.stringify(String(doc))} does not exist`);
+  }
+  const scoped = collection || doc;
+  const lexical = search.searchLibrary(String(query ?? ""), {
+    collectionId: collection || null,
+    docId: doc || null,
+    limit: Number(limit) || 10,
+  });
+  // Concepts are account-wide; a collection/document filter stays document-only.
+  const conceptHits = scoped
+    ? []
+    : lexical.filter((h) => h.kind === "concept" && conceptInBoundary(h));
+  const docLexical = lexical.filter((h) => h.kind !== "concept");
+  // Semantic rung: opt-in, and it can only ever ADD candidates or be absent —
+  // never replace the lexical answer. A lane failure downgrades the label, it
+  // does not turn a working search into an error.
+  const semantic = await search.semanticHits(String(query ?? ""), {
+    collectionId: collection || null,
+    docId: doc || null,
+    limit: Number(limit) || 10,
+  });
+  const fused = semantic.ok
+    ? search.fuseRrf(docLexical, semantic.hits, Number(limit) || 10)
+    : docLexical;
+  // Post-filter document hits that landed outside the boundary: search spans the
+  // whole index, the boundary decides what this caller may see.
+  const visibleDocs = allowed ? fused.filter((h) => isDocInBoundary(String(h.docId))) : fused;
+  const hits = conceptHits.length
+    ? search.mergeConceptHits(visibleDocs, conceptHits, Number(limit) || 10)
+    : visibleDocs;
+  const visible = hits;
+  // Which rung answered, stated rather than implied. This build has no semantic
+  // tier, so the rung is always `keyword`; `via` says whether that was the
+  // ranked trigram/unicode61 path or the unranked LIKE escape hatch — an
+  // unranked answer must not look like a ranked one.
+  //
+  // The empty case keeps the label too (library-semantic-rung R3): "no matches"
+  // and "no matches BECAUSE the lane was down" must not read as the same thing.
+  // Dropping the header here made a degraded search indistinguishable from a
+  // clean one — the exact conflation the contract forbids.
+  const header = search.rungHeader(visible, semantic);
+  if (!visible.length) {
+    return textOut(`${header}\nNo matches for ${JSON.stringify(String(query))}.`);
+  }
+  return textOut(
+    [header]
+      .concat(
+        visible.map((h) =>
+          h.kind === "concept"
+            ? conceptLine(h)
+            : `- ${JSON.stringify(h.name)} [doc_id: ${h.docId}, loc: ${h.loc}]: ${h.snippet}`,
+        ),
+      )
+      .join("\n"),
+  );
+}
+
+function toolReadDocument({ doc_id, cursor } = {}) {
+  if (!db.isDbReady()) return errOut("library unavailable (database not open)");
+  const id = String(doc_id ?? "");
+  // Out-of-bound reads answer exactly like an unknown id (no existence leak).
+  if (!isDocInBoundary(id)) return errOut(`document ${JSON.stringify(id)} does not exist`);
+  const page = search.readDocumentPage(id, Number(cursor) || 0);
+  if (page.error) return errOut(page.error);
+  const header = `(${JSON.stringify(page.name)}, ${page.text.length} chars of ${page.total} total)`;
+  const next = page.nextCursor != null ? `\n[next_cursor: ${page.nextCursor}]` : "\n[end of document]";
+  return textOut(`${header}\n${page.text}${next}`);
+}
+
+// Not gated on db.isDbReady the way the readers are: the DB tiers in only as
+// the workspace-preference lookup, and an unavailable database degrades to the
+// cwd tier rather than disabling the tool.
+async function toolFetchDocumentFile({ doc_id } = {}) {
+  const id = String(doc_id ?? "").trim();
+  if (!id) return errOut("fetch_document_file requires doc_id");
+  if (!db.isDbReady()) return errOut("library unavailable (database not open)");
+  // Boundary applies here too — otherwise bytes become an existence oracle.
+  if (!isDocInBoundary(id)) return errOut(`document ${JSON.stringify(id)} does not exist`);
+  const doc = db.getDocument(id);
+  if (!doc) return errOut(`document ${JSON.stringify(id)} does not exist`);
+  try {
+    const ws = await resolveWorkspaceDir({ getPreference: (k) => db.getPreference(k) });
+    const rel = await storeOriginalInWorkspace({ doc, uploadsRoot: storeDir("uploads"), workspaceDir: ws.path });
+    return textOut(`Saved original (${doc.name}) into the workspace: ${rel} (workspace source=${ws.source})`);
+  } catch (err) {
+    if (err instanceof OriginalNotRetainedError) return errOut(err.message);
+    throw err;
+  }
+}
+
+function textOut(text) {
+  return { content: [{ type: "text", text }] };
+}
+function errOut(message) {
+  return { content: [{ type: "text", text: `Error: ${message}` }], isError: true };
+}
+
+// ── Server wiring ────────────────────────────────────────────────────────────
+
+// A fresh Server per transport: stdio uses one for the process lifetime; the
+// http mode below connects one per request (the SDK's stateless pattern — a
+// Server instance refuses a second connect).
+function buildServer() {
+  const server = new Server(
+    { name: "library", version: "1.0.0" },
+    { capabilities: { tools: {} } },
+  );
+
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
+
+  server.setRequestHandler(CallToolRequestSchema, async (req) => {
+    const { name, arguments: args = {} } = req.params ?? {};
+    try {
+      switch (name) {
+        case "list_library":
+          return toolListLibrary(args);
+        case "search_library":
+          return await toolSearchLibrary(args);
+        case "read_document":
+          return toolReadDocument(args);
+        case "fetch_document_file":
+          return await toolFetchDocumentFile(args);
+        case "read_page":
+          return toolReadPage(args);
+        case "write_page":
+          return toolWritePage(args);
+        case "verify_page":
+          return toolVerifyPage(args);
+        case "link_pages":
+          return toolLinkPages(args);
+        default:
+          return errOut(`unknown tool: ${name}`);
+      }
+    } catch (err) {
+      return errOut(err.message || "tool failed");
+    }
+  });
+
+  return server;
+}
+
+// Open the database read-side, then serve until stdio closes. A DB failure is
+// fatal for the child but never for the platform — the agent sees tool errors
+// and dsh-mcp-client handles restarts.
+await db.initDb();
+
+// Stdio is the default (dsh mounts it via mcp.json). With LIBRARY_MCP_HTTP_PORT
+// set, the same tools are also served over streamable-http at /mcp — used to
+// expose the library to external MCP clients (e.g. behind an
+// mcp-gateway-registry). Stateless: POST-only, one transport per request.
+const httpPort = Number(process.env.LIBRARY_MCP_HTTP_PORT || 0);
+if (httpPort > 0) {
+  const { StreamableHTTPServerTransport } = await import(
+    "@modelcontextprotocol/sdk/server/streamableHttp.js"
+  );
+  const http = await import("node:http");
+
+  const readBody = (req) =>
+    new Promise((resolve, reject) => {
+      const chunks = [];
+      req.on("data", (c) => chunks.push(c));
+      req.on("end", () => {
+        const raw = Buffer.concat(chunks).toString();
+        resolve(raw.length ? JSON.parse(raw) : undefined);
+      });
+      req.on("error", reject);
+    });
+
+  const serve = http.createServer(async (req, res) => {
+    if (req.url.split("?")[0] !== "/mcp") {
+      res.writeHead(404).end();
+      return;
+    }
+    if (req.method !== "POST") {
+      res.writeHead(405, { Allow: "POST" }).end();
+      return;
+    }
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    res.on("close", () => transport.close());
+    try {
+      const body = await readBody(req);
+      await buildServer().connect(transport);
+      await transport.handleRequest(req, res, body);
+    } catch (err) {
+      console.error(`[library-mcp] http request failed: ${err.message}`);
+      if (!res.headersSent) res.writeHead(500).end();
+    }
+  });
+  await new Promise((resolve) => serve.listen(httpPort, "0.0.0.0", resolve));
+  console.error(`[library-mcp] streamable-http listening on 0.0.0.0:${httpPort}/mcp`);
+} else {
+  await buildServer().connect(new StdioServerTransport());
+}
