@@ -1,8 +1,7 @@
-// Knowledge retrieval evaluation (openspec: knowledge-seed-and-eval).
+// Knowledge retrieval evaluation v2 (openspec: knowledge-retrieval-tuning).
 //
-// Runs the SAME structure-aware search over a bundle with the committed
-// question set. Deterministic: rebuilds the derived index for the bundle and
-// writes nothing into the bundle. Output is JSON plus a human summary.
+// Adds per-language metrics, structural reachability diagnostics, and a
+// slots=0 vs slots=1 comparison. Deterministic; writes nothing to the bundle.
 
 import fs from "node:fs";
 import os from "node:os";
@@ -34,7 +33,7 @@ process.env.KNOWLEDGE_DIR = bundleDir;
 const db = await import("../db.js");
 const store = await import("../knowledge-store.js");
 const { listConceptFiles } = await import("../knowledge-map.js");
-const { splitFrontmatter, conceptIdFromRel } = await import("../knowledge-okf.js");
+const { splitFrontmatter, conceptIdFromRel, extractLinks, resolveLink, relFromConceptId } = await import("../knowledge-okf.js");
 await db.initDb();
 store.rebuildIndex();
 
@@ -62,51 +61,99 @@ for (const q of fixtures) {
   }
 }
 
-const trust = { "human-reviewed": 0, "machine-confirmed": 0, unverified: 0, other: 0 };
-let recall5 = 0;
-let citation = 0;
-let expansionHits = 0;
-let totalHits = 0;
-let structuralRecall = 0;
-const perQuestion = [];
-
-for (const q of fixtures) {
-  const hits5 = store.searchConcepts(q.question, { limit: 5 });
-  const hits10 = store.searchConcepts(q.question, { limit: 10 });
-  const ids5 = hits5.map((h) => h.id);
-  const ids10 = hits10.map((h) => h.id);
-  const hit5 = (q.expected || []).some((id) => ids5.includes(id));
-  const cite = (q.expected || []).some((id) => ids10.includes(id));
-  if (hit5) recall5++;
-  if (cite) citation++;
-  const matched = hits5.filter((h) => (q.expected || []).includes(h.id));
-  if (hit5 && matched.length && matched.every((h) => h.expansion)) structuralRecall++;
-  for (const h of hits5) {
-    totalHits++;
-    if (h.expansion) expansionHits++;
-    trust[h.trust] = (trust[h.trust] || 0) + 1;
-  }
-  perQuestion.push({ id: q.id, expected: q.expected, top5: ids5, recall5: hit5, citation: cite });
+function neighboursOf(id) {
+  const concept = store.getConcept(id);
+  if (!concept) return new Set();
+  return new Set(
+    extractLinks(concept.body)
+      .map((l) => resolveLink(relFromConceptId(id), l.target))
+      .filter((r) => r.kind === "concept")
+      .map((r) => r.id)
+      .concat((concept.backlinks || []).map((b) => b.fromId)),
+  );
 }
 
-const n = fixtures.length;
-const report = {
-  bundle: bundleDir,
-  concepts: ids.size,
-  questions: n,
-  recall5: Number((recall5 / n).toFixed(4)),
-  citationHit: Number((citation / n).toFixed(4)),
-  structuralRecall: Number((structuralRecall / n).toFixed(4)),
-  expansionShare: totalHits ? Number((expansionHits / totalHits).toFixed(4)) : 0,
-  trustMix: trust,
-  perQuestion,
-};
-const summary = [
-  `[knowledge-eval] bundle=${bundleDir}`,
-  `[knowledge-eval] concepts=${report.concepts} questions=${n}`,
-  `[knowledge-eval] recall@5=${report.recall5} citationHit=${report.citationHit} structuralRecall=${report.structuralRecall}`,
-  `[knowledge-eval] expansionShare=${report.expansionShare} trust=${JSON.stringify(trust)}`,
-].join("\n");
-console.log(summary);
+function evaluate(questions, slots) {
+  process.env.KNOWLEDGE_EXPANSION_SLOTS = String(slots);
+  const trust = { "human-reviewed": 0, "machine-confirmed": 0, unverified: 0, other: 0 };
+  let recall5 = 0;
+  let citation = 0;
+  let expansionHits = 0;
+  let totalHits = 0;
+  let structuralRecall = 0;
+  const byLang = {};
+  const perQuestion = [];
+
+  for (const q of questions) {
+    const lang = q.lang || "unknown";
+    if (!byLang[lang]) byLang[lang] = { questions: 0, recall5: 0, citation: 0 };
+    byLang[lang].questions++;
+    const hits5 = store.searchConcepts(q.question, { limit: 5 });
+    const hits10 = store.searchConcepts(q.question, { limit: 10 });
+    const ids5 = hits5.map((h) => h.id);
+    const ids10 = hits10.map((h) => h.id);
+    const hit5 = (q.expected || []).some((id) => ids5.includes(id));
+    const cite = (q.expected || []).some((id) => ids10.includes(id));
+    if (hit5) { recall5++; byLang[lang].recall5++; }
+    if (cite) { citation++; byLang[lang].citation++; }
+
+    const matched = hits5.filter((h) => (q.expected || []).includes(h.id));
+    if (hit5 && matched.length && matched.every((h) => h.expansion)) structuralRecall++;
+
+    const directTop3 = hits5.filter((h) => !h.expansion && h.scope !== "team").slice(0, 3);
+    const reachable = new Set();
+    for (const h of directTop3) for (const n of neighboursOf(h.id)) reachable.add(n);
+    const reachableByLink = (q.expected || []).some((id) => reachable.has(id));
+    const expanded = (q.expected || []).some((id) => hits5.some((h) => h.id === id && h.expansion));
+    const expansionRank = (q.expected || [])
+      .map((id) => hits5.findIndex((h) => h.id === id && h.expansion))
+      .filter((i) => i >= 0);
+    const reachableButUnhit = reachableByLink && !hit5;
+
+    for (const h of hits5) {
+      totalHits++;
+      if (h.expansion) expansionHits++;
+      trust[h.trust] = (trust[h.trust] || 0) + 1;
+    }
+    perQuestion.push({
+      id: q.id,
+      lang,
+      expected: q.expected,
+      top5: ids5,
+      recall5: hit5,
+      citation: cite,
+      reachableByLink,
+      expanded,
+      expansionRank: expansionRank.length ? Math.min(...expansionRank) : null,
+      reachableButUnhit,
+    });
+  }
+
+  const round = (x) => Number(x.toFixed(4));
+  return {
+    slots,
+    questions: questions.length,
+    recall5: round(recall5 / questions.length),
+    citationHit: round(citation / questions.length),
+    structuralRecall: round(structuralRecall / questions.length),
+    expansionShare: totalHits ? round(expansionHits / totalHits) : 0,
+    trustMix: trust,
+    byLanguage: Object.fromEntries(
+      Object.entries(byLang).map(([lang, v]) => [
+        lang,
+        { questions: v.questions, recall5: round(v.recall5 / v.questions), citationHit: round(v.citation / v.questions) },
+      ]),
+    ),
+    perQuestion,
+  };
+}
+
+const slots0 = evaluate(fixtures, 0);
+const slots1 = evaluate(fixtures, 1);
+const report = { bundle: bundleDir, concepts: ids.size, questions: fixtures.length, slots0, slots1 };
+console.log(`[knowledge-eval] concepts=${report.concepts} questions=${fixtures.length}`);
+console.log(`[knowledge-eval] slots0 recall@5=${slots0.recall5} citation=${slots0.citationHit} structuralRecall=${slots0.structuralRecall}`);
+console.log(`[knowledge-eval] slots1 recall@5=${slots1.recall5} citation=${slots1.citationHit} structuralRecall=${slots1.structuralRecall}`);
+console.log(`[knowledge-eval] byLanguage=${JSON.stringify(slots1.byLanguage)}`);
 if (jsonOut) fs.writeFileSync(path.resolve(jsonOut), JSON.stringify(report, null, 2) + "\n");
 else console.log(JSON.stringify(report, null, 2));

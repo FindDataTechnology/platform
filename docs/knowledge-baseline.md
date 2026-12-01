@@ -67,3 +67,30 @@ JSON.
 - The production bundle was seeded by extracting the staged bundle into the cell
   knowledge directory and rebuilding the index; AppleDouble `._*` files from
   macOS tar were removed before indexing.
+
+## v2 — language split and structural diagnostics (2026-12-01)
+
+Question set expanded to 52 (26 zh + 26 en variants) and the harness now reports
+structural reachability plus a `slots=0` vs `slots=1` comparison.
+
+| | slots=0 | slots=1 |
+|---|---|---|
+| overall recall@5 | 0.4423 | 0.3846 |
+| overall citation hit | 0.4038 | 0.4038 |
+| structuralRecall | 0 | 0 |
+
+Per language (slots=0): zh recall@5 0.4231 / citation 0.4615; en recall@5 0.4615 /
+citation 0.3462.
+
+Structural diagnostics: only **5 / 52** questions have an expected id one hop
+from a top-3 direct hit; **2** are reachable-but-unhit; **0** expected ids ever
+appear as an expansion in the top 5, even with one reserved slot.
+
+Decision: reserved expansion slots do not help (`slots=1` lowers recall with no
+structural gain), so `KNOWLEDGE_EXPANSION_SLOTS` stays **0** and default search
+behavior is unchanged (`slots=0` zh recall reproduces v1's 0.4231 exactly). The
+harness and diagnostics ship; no ranking change is deployed.
+
+Interpretation: the graph is not the bottleneck yet — only 5 questions have a
+linked answer at all. Improving link coverage (MOC/member links that actually
+connect question answers) must precede any expansion-ranking work.

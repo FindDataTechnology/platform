@@ -472,9 +472,15 @@ function decorate(hit, { expansion = false } = {}) {
 }
 
 // Rank: deprecated resolves to its replacement; stale and low trust sort down.
+function overlapScore(text, query) {
+  const hay = String(text || "").toLowerCase();
+  const terms = String(query || "").split(/\s+/).filter(Boolean);
+  if (!hay || !terms.length) return 0;
+  return terms.filter((t) => hay.includes(t)).length / terms.length;
+}
+
 function priorScore(hit) {
   let s = 0;
-  if (hit.expansion) s -= 0.5;
   s += (TRUST_RANK[hit.trust] || 0) / 10;
   if (hit.stale) s -= 1;
   if (hit.status === "draft") s -= 0.1;
@@ -520,6 +526,8 @@ export function searchConcepts(query, { limit = 10, includeDeprecated = false } 
 
   // One-hop expansion over links/backlinks, bounded.
   const EXPAND_LIMIT = 5;
+  const q = String(query || "").toLowerCase();
+  const slots = Math.max(0, Number(process.env.KNOWLEDGE_EXPANSION_SLOTS) || 0);
   const expansions = [];
   for (const hit of hits.slice(0, 3)) {
     const concept = getConcept(hit.id);
@@ -536,12 +544,17 @@ export function searchConcepts(query, { limit = 10, includeDeprecated = false } 
       seen.add(id);
       const raw = { id, title: "", snippet: "", via: "link" };
       const hit = decorate(raw, { expansion: true });
-      if (hit) expansions.push(hit);
+      if (hit) {
+        if (slots > 0) {
+          const c = getConcept(id);
+          hit.overlap = overlapScore(`${c?.title || ""} ${c?.description || ""} ${c?.body || ""}`, q);
+        }
+        expansions.push(hit);
+      }
     }
     if (expansions.length >= EXPAND_LIMIT) break;
   }
 
-  const q = String(query || "").toLowerCase();
   const sharedHits = listSharedConcepts({ includeBody: true })
     .filter((c) => !seen.has(c.id))
     .filter((c) => {
@@ -564,11 +577,24 @@ export function searchConcepts(query, { limit = 10, includeDeprecated = false } 
       expansion: false,
     }));
 
-  return [...hits, ...expansions, ...sharedHits]
-    .map((h) => ({ ...h, score: priorScore(h) - (h.scope === "team" ? 0.2 : 0) }))
-    .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
-    .slice(0, Math.max(1, Math.min(20, limit)))
-    .map(({ score, ...h }) => h);
+  const n = Math.max(1, Math.min(20, limit));
+  const scored = [...hits, ...expansions, ...sharedHits]
+    .map((h) => {
+      const expPenalty = h.expansion ? (slots > 0 ? 0.2 * (h.overlap || 0) - 0.2 : -0.5) : 0;
+      return { ...h, score: priorScore(h) + expPenalty - (h.scope === "team" ? 0.2 : 0) };
+    })
+    .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+  let output = scored;
+  if (slots > 0) {
+    const direct = scored.filter((h) => !h.expansion);
+    const exp = scored.filter((h) => h.expansion && (h.overlap || 0) > 0);
+    const take = Math.min(slots, n);
+    const head = direct.slice(0, Math.max(0, n - take));
+    const chosen = exp.slice(0, take);
+    const rest = scored.filter((h) => !head.includes(h) && !chosen.includes(h));
+    output = [...head, ...chosen, ...rest];
+  }
+  return output.slice(0, n).map(({ score, ...h }) => h);
 }
 
 // ── Source projections ──────────────────────────────────────────────────────
