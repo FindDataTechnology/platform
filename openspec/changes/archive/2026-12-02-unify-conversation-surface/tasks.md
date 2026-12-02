@@ -26,7 +26,7 @@
 ## 3. 壳与主题
 
 - [x] 3.1 在 `globals.css` 增加对话语义 token（`--chat-accent`、用户气泡填充、活动块表面、工具三态）并按 `light-dark()` 成对定义；`test-palette-contrast.mjs` 双态通过。已完成：`--color-chat-accent`/`-user-bubble`/`-user-bubble-foreground`/`-activity-surface`/`-tool-{running,done,error}` 七枚成对 token；由 `MessageBubble`（用户气泡）、`ActivityGroup`（表面+live accent）、`ToolBlock`（表面+三态边/标签）消费以避开 v4 tree-shaking；`node --test scripts/test-palette-contrast.mjs` 6/6（新 token 入 PAIRS，双态均绿），`design-lint` no new violations
-- [x] 3.2 实现三种壳 `page/dock/embed`（只差侧栏、上下文条、身份/额度条），壹座主对话与 dock 先用开关接入；e2e 断言壳切换不改会话行为（壳组件与 CHAT_KIT 开关已落，渲染/源级测试全绿；`e2e` parity 待平台构建）
+- [x] 3.2 实现三种壳 `page/dock/embed`（只差侧栏、上下文条、身份/额度条），壹座主对话与 dock 先用开关接入；e2e 断言壳切换不改会话行为（壳组件与 CHAT_KIT 开关已落，渲染/源级测试全绿；`e2e` parity 待平台构建。flag 路由由 `scripts/test-chat-kit-shells.mjs` 源级断言——默认关、仅 `1/on` 走 `ConversationShell`、三壳渲染用例需 esbuild 故 CI 跑；真实 **flag-on e2e** 仍为跟进项：CI 默认关不构建该布局，本项不以伪造 e2e 充数）
 - [x] 3.3 设计门扩展：`design-lint` 把新写的手写气泡/第二 Markdown 计入债务；`design-lint-baseline.json` 只降不升
 - [~] 3.4 部署开关 `CHAT_KIT`（按面，默认关）与回退路径；断言关时完全走旧实现、开时新实现可用。（**2026-12-02 决策：不做渲染回退开关**。实际迁移是直接切到 `chat-kit`，旧 `web/src/components/{Chat,Markdown,Composer}.tsx` 已删除，不存在「关 → 旧渲染实现」的回退目标；为满足本项重建旧壳等于在测试环境重造死代码，且旧实现已不在、无法给出真实 parity 基线，不诚实。8.2 单源门已把「只剩 kit 一条渲染路径」变成机器断言，结构上无需开关兜底。注：3.2 并发落地的 `VITE_CHAT_KIT` 只切外壳布局（page/dock/embed vs 旧两栏 pane，默认关），对话体在两种状态都是同一 kit 组件，**不是**渲染回退，不改变本决定。）
 
@@ -44,7 +44,7 @@
 
 ## 6. 谦面
 
-- [ ] 6.1 谦面以既有 `@` alias 复用 `chat-kit` 的呈现层（不实例化壹座 store），补足缺失依赖并保持 `zustand` 不进入其依赖；构建通过 — 呈现层 `facet/web/src/ConversationTranscript.tsx` 与源级门已落；完整构建未跑、依赖图未接、kit 仍经共享组件读 store 单例，待 2.7 后收口
+- [~] 6.1 谦面以既有 `@` alias 复用 `chat-kit` 的呈现层（不实例化壹座 store），补足缺失依赖并保持 `zustand` 不进入其依赖；构建通过 — **2026-12-02 复核：延后，不伪造完成**。已落：`facet/web/src/ConversationTranscript.tsx`（经 `@` alias 引 kit 的 `AssistantTurn`/`UserTurn`）、`scripts/test-facet-conversation-smoke.mjs` 源级门（facet 源码不直接 import `useChatStore`/`zustand`，facet `package.json` 不声明 `zustand`）、6.2 渲染冒烟。两点未诚实满足：(1) kit 的 `AssistantTurn`/`QuestionCard`/`Markdown`/`InputRequestCard` 仍直接 `import { useChatStore } from "@platform/core"`（zustand 随包进图），2.7 只把 `ControlStrip` 移到注入式 controller，故 `conversation-contract` 的「无 zustand 宿主仍可渲染」场景尚未真正达成；(2) presenter 未接入 facet 自身 vite 构建（仅冒烟经 web 工具链 bundle），facet 构建还需补 `echarts`/`react-markdown`/`remark-gfm`/`shiki`/`livekit-client` 等传递依赖，构建验证只能由 CI 做（本机 8GB 不构建）。谦面当前无对话面（design: `onOpenChat={null}`），本项不阻塞本 change 收口，作为「kit 去 store 单例 + facet 依赖图」跟进项
 - [x] 6.2 谦面渲染冒烟：用假 controller 渲染一条含工具/问询的回合，断言与壹座同形；不接身份/额度逻辑
 
 ## 7. 萬星（跨仓，本 change 只定义契约与门）
