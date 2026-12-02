@@ -28,6 +28,8 @@ import { createCommander, dispatchableSeats, shouldRunCommander } from "./comman
 import { createAttachmentStore, buildAttachmentBlock, isAudio, canExtract } from "./attachments.js";
 import { createVoiceForwarder } from "./voice-forward.js";
 import { chatMemoryBlockFor } from "@finddatatechnology/yongyi-client";
+import { boundCollections, roomKnowledgeGroups, roomKnowledgeHits } from "./room-knowledge.js";
+import { promoteRoomConclusion } from "../../zhiyu-promote.js";
 import { newWidgetToken, newSiteSecret, verifyWidgetToken, hostAllowed, signGuestPass, verifyGuestPass, verifyIdentify, guestRefFor } from "./guest-auth.js";
 import { mintDeeplink, redeemDeeplink, verifyDeeplink, isDeeplinkPurpose, DEEPLINK_PURPOSES } from "./deeplink.js";
 import { registerZhiyuImBridge } from "./im-bridge.js";
@@ -57,6 +59,7 @@ export function registerZhiyuRoutes(app, {
   settleTurn = null, // (member, { usageId, minutes }) → void — per-deployment billing (group 7)
   onHumanMessage = null, // round-router override hook (whole-sale test seam)
   memoryBlock = null, // room-turn memory seam override (see the wired default below)
+  knowledgeBlock = null, // room-turn knowledge seam override (see the wired default below)
   voiceRoute = null, // voice-routing seam (add-voice-routing 3.1): null = legacy broadcast
   notify = null, // notification lanes hook (task group 8)
   onRoomEnded = null, // minutes generation hook (task group 8)
@@ -68,6 +71,9 @@ export function registerZhiyuRoutes(app, {
   // Seats a team account's serving members into the room it opens. One module
   // for the widget lane and the IM bridge — two copies would drift silently.
   accountRoomSeeder = null,
+  // Room→knowledge promotion seam. Defaults to the shared knowledge store;
+  // tests inject a fake so the route can be exercised without a bundle.
+  promoteRoom = null,
   ssePollMs = 1000,
   sweepMs = 30_000,
   startTimers = true,
@@ -164,6 +170,31 @@ export function registerZhiyuRoutes(app, {
       ]);
       return block;
     });
+  // Room-turn knowledge (room-knowledge-bridge): same searchConcepts face the
+  // library MCP calls, with the caller's room-derived groups and the member's
+  // library: collections. Env-off (default) keeps every prompt byte-identical.
+  // A failed lookup degrades to no block — knowledge is an aid, never a gate.
+  const roomKnowledgeOn = () => ["1", "true", "yes"].includes(String(env.ZHIYU_ROOM_KNOWLEDGE || "").toLowerCase());
+  const wiredKnowledgeBlock =
+    knowledgeBlock ??
+    (async ({ room, sender, query, members }) => {
+      if (!roomKnowledgeOn()) return { block: "", refs: [] };
+      try {
+        const knowledge = await import("../../knowledge-store.js");
+        const target = members.find((m) => (m.kind === "user" || m.kind === "facade") && m.ref === sender?.ref);
+        const groups = roomKnowledgeGroups({ room, sender, members });
+        const collections = boundCollections({ knowledge: target?.knowledge });
+        return await roomKnowledgeHits({
+          query, groups, collections,
+          searchConcepts: knowledge.searchConcepts,
+          getConcept: knowledge.getConcept,
+        });
+      } catch (err) {
+        console.warn(`[zhiyu-knowledge] search unavailable (degrade open): ${err?.message || err}`);
+        return { block: "", refs: [] };
+      }
+    });
+
   // ── The room commander (add-room-commander) ────────────────────────────────
   //
   // Supplied through the SAME `voiceRoute` seam the router has carried since
@@ -243,6 +274,7 @@ export function registerZhiyuRoutes(app, {
     callAgent: effectiveCallAgent,
     settleTurn,
     memoryBlock: wiredMemoryBlock,
+    knowledgeBlock: wiredKnowledgeBlock,
     voiceRoute: wiredVoiceRoute,
     onBudgetWarning: (room, dayTurns, budget) =>
       notifyUser("budget_warning", {
@@ -2386,6 +2418,37 @@ export function registerZhiyuRoutes(app, {
       return res.status(400).json({ error: "invalid multipart upload", code: "bad_upload" });
     });
 
+
+  // Explicit room conclusion → draft knowledge (room-knowledge-bridge). The
+  // actor must be able to READ the row in THIS room; everyone else gets the
+  // same 404 as a nonexistent room, so neither the room nor the row leaks.
+  app.post("/api/zhiyu/rooms/:id/messages/:seq/promote", (req, res) => {
+    const auth = authorize(req, res, req.params.id);
+    if (!auth) return;
+    const seq = Number(req.params.seq);
+    const row = store.messageAt(req.params.id, seq);
+    if (!row || !rowVisibleTo({ roomId: req.params.id, rowSeq: seq, viewerMemberId: auth.myUser?.id ?? auth.myFacade?.id ?? null })) {
+      return res.status(404).json({ error: "not found" });
+    }
+    const kinds = new Set(["agent", "human", "system", "event"]);
+    if (!kinds.has(row.kind) || !String(row.content || "").trim()) return res.status(404).json({ error: "not found" });
+    try {
+      const participants = store.membersOf(req.params.id)
+        .filter((m) => (m.kind === "user" || m.kind === "facade") && m.state === "active")
+        .map((m) => m.onBehalfOf || m.ref);
+      const result = promoteRoomConclusion({
+        roomId: req.params.id,
+        seq,
+        content: row.content,
+        participants,
+        by: `human:${auth.user.email}`,
+        ...(promoteRoom ? { bySource: promoteRoom.bySource, write: promoteRoom.write } : {}),
+      });
+      res.json({ page: result.page, created: result.created });
+    } catch (err) {
+      res.status(503).json({ error: String(err?.message ?? err), code: "promotion_failed" });
+    }
+  });
 
   const rowVisibleTo = ({ roomId, rowSeq, viewerMemberId }) => {
     const row = store.messageAt(roomId, rowSeq);

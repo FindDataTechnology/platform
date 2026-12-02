@@ -4592,6 +4592,7 @@
       "submit": "作成"
     },
     "room": {
+      "knowledgeRefs": "知識の出典",
       "menu": "ルームメニュー",
       "deck": "コントロール",
       "view": {
@@ -6426,6 +6427,17 @@
     "actSettings": "設定を開く"
   },
   "knowledge": {
+    "search": {
+      "placeholder": "タイトルや本文で概念を検索",
+      "action": "検索",
+      "results": "{{count}} 件",
+      "empty": "一致する概念がありません",
+      "unverified": "未審査",
+      "stale": "古い",
+      "supersededBy": "代替ページあり",
+      "team": "チーム",
+      "failed": "検索失敗"
+    },
     "bulk": {
       "selected": "選択 {{count}}",
       "selectAll": "すべて選択",

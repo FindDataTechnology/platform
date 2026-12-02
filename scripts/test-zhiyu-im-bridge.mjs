@@ -934,3 +934,70 @@ test("8.y startOutbounds enumerates account-bound bots too", async () => {
   const src = fs.readFileSync(path.resolve(import.meta.dirname, "..", "server/zhiyu-im-bridge.js"), "utf8");
   assert.match(src, /bot\.zhiRoomId \|\| bot\.zhiAccountId/, "startOutbounds admits account-bound bots");
 });
+
+test("4.1 account-bound bot surfaces delivery failure in the room its inbound resolved", async () => {
+  const posts = [];
+  const bot = {
+    id: "bAcct", name: "号绑", credentials: {}, type: "slack", ownerEmail: "alice@x",
+    zhiAccountId: "fd_acct", zhiRoomId: null, enabled: true, zhiBridgeCursor: 0,
+  };
+  const bridge = createZhiyuImBridge({
+    db: { setBotBridgeCursor: (_id, seq) => { bot.zhiBridgeCursor = seq; return true; }, listBotChats: () => [] },
+    env: { ZHIYU_IM_BRIDGE_ON: "1", CELL_GATEWAY_SECRET: SECRET, GATEWAY_INTERNAL_URL: "http://gw.local", ZHIYU_IM_BRIDGE_POLL_MS: 999_999 },
+    log: { warn: () => {}, info: () => {}, error: () => {} },
+    fetchImpl: async (url, init = {}) => {
+      const u = String(url);
+      // Inbound lane first: the events URL also contains "/rooms/".
+      if (!u.includes("/events") && u.includes("/team-accounts/")) {
+        return new Response(JSON.stringify({ seq: 1, roomId: "zy_acct_1" }), { status: 200 });
+      }
+      if (u.includes("/events")) {
+        return new Response(JSON.stringify({ rows: [{ seq: 1, kind: "agent", content: "答", sender: { display: "分身", kind: "agent" } }] }), { status: 200 });
+      }
+      if (u.endsWith("/delivery-failed")) {
+        posts.push({ url: u, body: JSON.parse(init.body) });
+        return new Response(JSON.stringify({ seq: 42 }), { status: 200 });
+      }
+      return new Response("{}", { status: 200 });
+    },
+    adapterForBotFn: () => ({ sendText: async () => { throw new Error("send refused"); } }),
+  });
+  bridge.noteInboundChat(bot.id, "C-acct");
+  assert.equal(await bridge.handleInbound({ bot, chatKey: "C-acct", senderName: "甲", text: "在吗" }), true);
+  await bridge.tickBot(bot);
+  await bridge.tickBot(bot);
+  await bridge.tickBot(bot);
+  assert.equal(posts.length, 1, "one surfaced failure after three attempts");
+  assert.ok(
+    posts[0].url.endsWith("/api/zhiyu/im-bridge/rooms/zy_acct_1/delivery-failed"),
+    `failure lands in the room the inbound resolved, not the bot's absent room: ${posts[0].url}`,
+  );
+  assert.ok(!/undefined|null/.test(posts[0].url), "no placeholder room id in the URL");
+  assert.equal(posts[0].body.seq, 1);
+});
+
+test("4.1 no-room account bot logs 无归属房间 instead of POSTing to a fake room", async () => {
+  const warns = [];
+  const posts = [];
+  const bot = {
+    id: "bNoRoom", name: "号绑", credentials: {}, type: "slack", ownerEmail: "alice@x",
+    zhiAccountId: "fd_acct", zhiRoomId: null, enabled: true, zhiBridgeCursor: 0,
+  };
+  const bridge = createZhiyuImBridge({
+    db: { setBotBridgeCursor: () => true, listBotChats: () => [] },
+    env: { ZHIYU_IM_BRIDGE_ON: "1", CELL_GATEWAY_SECRET: SECRET, GATEWAY_INTERNAL_URL: "http://gw.local", ZHIYU_IM_BRIDGE_POLL_MS: 999_999 },
+    log: { warn: (m) => warns.push(String(m)), info: () => {}, error: () => {} },
+    fetchImpl: async (url) => {
+      if (String(url).endsWith("/delivery-failed")) posts.push(String(url));
+      return new Response(JSON.stringify({ rows: [] }), { status: 200 });
+    },
+    adapterForBotFn: () => ({ sendText: async () => { throw new Error("send refused"); } }),
+  });
+  bridge.noteInboundChat(bot.id, "C-no-room");
+  await bridge.tickBot(bot);
+  assert.deepEqual(posts, [], "no misleading POST to a nonexistent room");
+  assert.ok(
+    warns.some((w) => w.includes("zhiyu-im-bridge.delivery-no-room") && w.includes("无归属房间")),
+    `structured log names the missing room: ${JSON.stringify(warns)}`,
+  );
+});

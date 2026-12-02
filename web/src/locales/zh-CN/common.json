@@ -4592,6 +4592,7 @@
       "submit": "开空间"
     },
     "room": {
+      "knowledgeRefs": "知识出处",
       "menu": "房间菜单",
       "deck": "控台",
       "view": {
@@ -6426,6 +6427,17 @@
     "actSettings": "打开设置"
   },
   "knowledge": {
+    "search": {
+      "placeholder": "按标题或正文检索概念",
+      "action": "搜索",
+      "results": "{{count}} 条结果",
+      "empty": "没有匹配的概念",
+      "unverified": "未审",
+      "stale": "已过期",
+      "supersededBy": "有替代页",
+      "team": "团队",
+      "failed": "检索失败"
+    },
     "bulk": {
       "selected": "已选 {{count}}",
       "selectAll": "全选",

@@ -47,6 +47,10 @@ export function createRoomRouter({
   // prompt is byte-identical to before this change, which is exactly what the
   // no-attachment guard pins (tasks 3.4 / 7.4).
   attachmentBlock = null,
+  // Knowledge seam (room-knowledge-bridge): ({ room, target, sender, query,
+  // message, members }) → { block, refs } | block string | null. Absent = the
+  // turn prompt is byte-identical to before this change.
+  knowledgeBlock = null,
 }) {
   const overlay = bus ?? new EventEmitter();
   const inFlight = new Set(); // `${roomId}:${memberId}`
@@ -88,14 +92,30 @@ export function createRoomRouter({
   // The prompt the seat is asked with = room context + the asking party's
   // memory block (when the wiring offers one). Memory never fails a turn.
   async function promptWithMemory({ room, target, sender, message, mode }) {
-    const base = buildPrompt({ room, agentMember: target, sender, message, mode });
-    if (!memoryBlock) return base;
+    let prompt = buildPrompt({ room, agentMember: target, sender, message, mode });
+    if (memoryBlock) {
+      try {
+        const block = await memoryBlock({ sender, query: message?.content ?? "", room, target });
+        if (block) prompt = `${prompt}\n\n${block}`;
+      } catch (e) {
+        console.warn(`[zhiyu-memory] injection failed (degrade open): ${e?.message || e}`);
+      }
+    }
+    if (!knowledgeBlock) return { text: prompt, refs: [] };
     try {
-      const block = await memoryBlock({ sender, query: message?.content ?? "", room, target });
-      return block ? `${base}\n\n${block}` : base;
+      const result = await knowledgeBlock({
+        room, target, sender, message,
+        query: message?.content ?? "",
+        members: store.membersOf(room.id),
+      });
+      const block = typeof result === "string" ? result : result?.block;
+      const refs = typeof result === "string" ? [] : result?.refs ?? [];
+      const seen = new Set();
+      const unique = refs.map((id) => String(id)).filter((id) => id && !seen.has(id) && seen.add(id)).slice(0, 10);
+      return { text: block ? `${prompt}\n\n${block}` : prompt, refs: unique };
     } catch (e) {
-      console.warn(`[zhiyu-memory] injection failed (degrade open): ${e?.message || e}`);
-      return base;
+      console.warn(`[zhiyu-knowledge] injection failed (degrade open): ${e?.message || e}`);
+      return { text: prompt, refs: [] };
     }
   }
 
@@ -329,11 +349,14 @@ export function createRoomRouter({
       let lastErr = null;
       let text = null;
       let approval = null; // AG-UI 座位 interrupt 时的审批载荷（wire-agui-into-zhiyu-room）
+      let knowledgeRefs = []; // refs actually used in the final attempt
       for (let attempt = 0; attempt <= RETRY_MAX; attempt += 1) {
         sawOutput = false;
         try {
+          const prompt = await promptWithMemory({ room, target, sender, message, mode });
+          knowledgeRefs = prompt.refs;
           const res = await callAgent(target, {
-            text: await promptWithMemory({ room, target, sender, message, mode }),
+            text: prompt.text,
             // 消息携带的执行上下文（carry-trade-context-into-room-turns）；无则 undefined。
             context: message?.meta?.context || undefined,
             contextId: roomContextId(room.id, target, speakerFor(room, sender)),
@@ -397,7 +420,7 @@ export function createRoomRouter({
         visibility,
         content: trimmed,
         replyToSeq: message.seq,
-        meta: { mode },
+        meta: { mode, ...(knowledgeRefs.length ? { knowledgeRefs } : {}) },
       });
       // Settle the answer against the SEAT'S deployment billing key (spec:
       // 计费与配额挂钩 — speech is billed, passes and failures are not).
@@ -450,6 +473,23 @@ export function createRoomRouter({
               detail: { unbilled: "no_billing_key", settleCode: err.code },
             });
           } else {
+            // Every settle failure is a room fact, not just a console line
+            // (NO_BILLING_KEY has its own row above). Stable code only — raw
+            // provider errors carry upstream URLs and internal details.
+            store.messageAppend({
+              roomId: room.id,
+              kind: "event",
+              content: "",
+              visibility: "shared",
+              meta: {
+                event: "settle_failed",
+                memberId: target.id,
+                display,
+                seq: row.seq,
+                code: typeof err?.code === "string" && err.code ? err.code : "SETTLE_FAILED",
+                minutes,
+              },
+            });
             console.warn(`[zhiyu] settle failed for ${target.ref} in ${room.id} (seq ${row.seq}): ${err.message}`);
           }
         }

@@ -127,3 +127,7 @@ generated: { by: "human:alice", at: "2026-12-01T00:00:00Z" }
   - 默认 `skip`：同 id 同字节跳过；同 id 不同字节整包拒绝；`overwrite` 才替换；
   - 成功后会重建索引并重新生成 `index.md`，返回 imported/skipped/refused 报告。
 - 工作区「导出 / 导入」按钮即这两个接口；导入被拒会显示原因，列表不变。
+
+## 智语房间来源（草稿待审）
+
+`POST /api/zhiyu/rooms/:id/messages/:seq/promote` 是一次**显式**人工动作：把房间的一条结论/报数行写成 `status: draft` 的概念，来源固定为 `zhiyu:<roomId>/<seq>`，正文记参与者；不写 `verified` 事件，直接进入待审队列（`unverified`，人审后才升级信任档）。重复提升同一来源且正文未变时文件字节不变；正文变化则原地更新并刷新生成时间。非房间成员对不可读行一律 404，不确认房间或结论存在。这里与 `/api/memory/promote` 的 `memory:<path>` 形状一致，只是读取面换成房间消息。

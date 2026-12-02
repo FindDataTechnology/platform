@@ -122,6 +122,7 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
   // conversation currently is", learned from the same inbound message, and
   // both die with the process (the next inbound re-learns them).
   const activeRoomFor = new Map(); // botId → roomId
+  const noRoomLogged = new Set(); // botId → already logged "无归属房间" for this chat
 
   // Inbound: attempt the bridge ingest. Returns true when the gateway
   // accepted the message; any failure returns false (legacy path takes it).
@@ -184,7 +185,10 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
       // bot row, because the account decides it per chat.
       if (bound.kind === "account") {
         const payload = await r.json().catch(() => null);
-        if (payload?.roomId) activeRoomFor.set(bot.id, payload.roomId);
+        if (payload?.roomId) {
+          activeRoomFor.set(bot.id, payload.roomId);
+          noRoomLogged.delete(bot.id);
+        }
       }
       return true;
     } catch (err) {
@@ -297,7 +301,16 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
     //                     inbound there is nothing to deliver, which is correct:
     //                     an account bot only speaks after someone spoke to it.
     const roomId = bot.zhiAccountId ? activeRoomFor.get(bot.id) : bot.zhiRoomId;
-    if (!roomId) return;
+    if (!roomId) {
+      // An account bot has no room until its inbound names one. Without that,
+      // a delivery failure has nowhere to land: log the fact instead of
+      // POSTing to a nonexistent room path and swallowing the 404.
+      if (bot.zhiAccountId && chatKey && !noRoomLogged.has(bot.id)) {
+        noRoomLogged.add(bot.id);
+        log.warn(JSON.stringify({ tag: "zhiyu-im-bridge.delivery-no-room", botId: bot.id, chatKey, message: "无归属房间" }));
+      }
+      return;
+    }
     let r;
     try {
       r = await doFetch(
@@ -404,7 +417,7 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
         if (surfaced) {
           const base = CLASS_REASON[klass] ?? surfaced.reason;
           void doFetch(
-            `${gatewayBase()}/api/zhiyu/im-bridge/rooms/${encodeURIComponent(bot.zhiRoomId)}/delivery-failed`,
+            `${gatewayBase()}/api/zhiyu/im-bridge/rooms/${encodeURIComponent(roomId)}/delivery-failed`,
             {
               method: "POST",
               headers: { ...machineHeaders(actorFor(bot)), "Content-Type": "application/json" },

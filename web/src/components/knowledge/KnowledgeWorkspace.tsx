@@ -28,6 +28,7 @@ import {
   unpublishKnowledgePage,
   listKnowledgePages,
   listKnowledgeTypes,
+  searchKnowledgePages,
   updateKnowledgePage,
   verifyKnowledgePage,
   type KnowledgeHealth,
@@ -36,6 +37,7 @@ import {
   type KnowledgePage,
   type KnowledgeBulkReport,
   type KnowledgeMetrics,
+  type KnowledgeSearchHit,
 } from "@platform/core";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -150,6 +152,10 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
   const [bulkStatus, setBulkStatus] = useState("stable");
   const [bulkTags, setBulkTags] = useState("");
   const [bulkReport, setBulkReport] = useState<KnowledgeBulkReport | null>(null);
+  const [conceptQuery, setConceptQuery] = useState("");
+  const [conceptHits, setConceptHits] = useState<KnowledgeSearchHit[]>([]);
+  const [conceptSearched, setConceptSearched] = useState(false);
+  const [conceptSearching, setConceptSearching] = useState(false);
   const [metrics, setMetrics] = useState<KnowledgeMetrics | null>(null);
   const [metricsError, setMetricsError] = useState(false);
 
@@ -240,6 +246,24 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
       setBusy(false);
     }
   }, []);
+
+  const runConceptSearch = useCallback(async () => {
+    const q = conceptQuery.trim();
+    if (!q) {
+      setConceptHits([]);
+      setConceptSearched(false);
+      return;
+    }
+    setConceptSearching(true);
+    try {
+      setConceptHits(await searchKnowledgePages(q));
+      setConceptSearched(true);
+    } catch (err) {
+      showToast({ title: t("knowledge.search.failed"), description: (err as Error).message, severity: "error" });
+    } finally {
+      setConceptSearching(false);
+    }
+  }, [conceptQuery, t]);
 
   useEffect(() => {
     void refresh().then(() => {
@@ -507,6 +531,47 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
           </Button>
         </div>
       </div>
+
+      <div className="flex flex-wrap items-center gap-2 rounded border border-border p-2">
+        <Input
+          data-testid="knowledge-concept-query-input"
+          className="h-8 min-w-[220px] flex-1 text-xs"
+          placeholder={t("knowledge.search.placeholder")}
+          value={conceptQuery}
+          onChange={(e) => setConceptQuery(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") void runConceptSearch(); }}
+        />
+        <Button
+          data-testid="knowledge-concept-search"
+          size="sm"
+          variant="outline"
+          onClick={() => void runConceptSearch()}
+          disabled={conceptSearching || !conceptQuery.trim()}
+        >
+          {t("knowledge.search.action")}
+        </Button>
+      </div>
+      {conceptSearched && (
+        <div data-testid="knowledge-concept-results" className="space-y-1 rounded border border-border p-2">
+          <div className="text-xs text-muted-foreground">{t("knowledge.search.results", { count: conceptHits.length })}</div>
+          {conceptHits.length === 0 && <div className="text-xs text-muted-foreground">{t("knowledge.search.empty")}</div>}
+          {conceptHits.map((hit) => (
+            <button
+              key={hit.id}
+              data-testid="knowledge-concept-hit"
+              className="flex w-full flex-wrap items-center gap-2 rounded px-2 py-2 text-left text-xs hover:bg-accent"
+              onClick={() => void open(hit.id)}
+            >
+              <span className="font-medium">{hit.title}</span>
+              <span className="text-muted-foreground">{hit.id}</span>
+              {hit.trust === "unverified" && <span className="text-warning">{t("knowledge.search.unverified")}</span>}
+              {hit.stale && <span className="text-warning">{t("knowledge.search.stale")}</span>}
+              {hit.supersededBy && <span className="text-muted-foreground">{t("knowledge.search.supersededBy")}</span>}
+              {hit.scope === "team" && <span className="text-muted-foreground">{t("knowledge.search.team")}</span>}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="grid gap-4 md:grid-cols-[240px_1fr]">
         {/* list + create */}

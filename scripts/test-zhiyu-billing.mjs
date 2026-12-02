@@ -18,7 +18,7 @@ import path from "node:path";
 import { registerZhiyuRoutes } from "../gateway/zhiyu/index.js";
 import { createZhiyuAgentLane } from "../gateway/zhiyu/agent-lane.js";
 
-async function boot({ agentScript = {}, settlements = [] } = {}) {
+async function boot({ agentScript = {}, settlements = [], settleImpl = null } = {}) {
   const express = (await import("express")).default;
   const app = express();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "zhiyu-billing-"));
@@ -27,7 +27,7 @@ async function boot({ agentScript = {}, settlements = [] } = {}) {
     if (script.throw) throw new Error(script.throw);
     return { text: script.answer };
   };
-  const settleTurn = async (member, usage) => settlements.push({ ref: member.ref, ...usage });
+  const settleTurn = settleImpl ?? (async (member, usage) => settlements.push({ ref: member.ref, ...usage }));
   const zhiyu = registerZhiyuRoutes(app, {
     dataRoot: tmp,
     resolveUser: (req) => (req.headers["x-user"] ? { email: req.headers["x-user"], groups: [] } : null),
@@ -142,4 +142,28 @@ test("7.3 live settle lane posts usage to host-settle with service credential", 
   assert.equal(seen.body.usage_id, "zyr-r1-9-mem1");
   assert.equal(seen.body.minutes, 1);
   assert.equal(seen.body.rate_usd_per_min, undefined, "rate is inherited from the settle side");
+});
+
+test("7.4 non-NO_BILLING_KEY settle failure is recorded in the room, answer survives", async () => {
+  const { cli, zhiyu, close } = await boot({
+    settleImpl: async () => {
+      const err = new Error("upstream 500");
+      err.code = "SETTLE_UPSTREAM_500";
+      throw err;
+    },
+  });
+  const a = cli("a@x");
+  const roomId = (await a.post("/api/zhiyu/rooms", { title: "" })).body.room.id;
+  zhiyu.store.memberAdd({ roomId, kind: "agent", ref: "settleFails", display: "settleFails" });
+  await a.post(`/api/zhiyu/rooms/${roomId}/messages`, { content: "@settleFails 说一句" });
+  await waitFor(() => zhiyu.store.messagesAfter(roomId, 0, {}).some((m) => m.meta?.event === "settle_failed"));
+  const rows = zhiyu.store.messagesAfter(roomId, 0, { viewerMemberId: null });
+  const failed = rows.find((m) => m.meta?.event === "settle_failed");
+  assert.equal(failed.meta.code, "SETTLE_UPSTREAM_500", "stable error code is on the room event");
+  assert.equal(failed.visibility, "shared");
+  assert.equal(failed.meta.seq, rows.find((m) => m.kind === "agent").seq, "the event points at the answer it left unbilled");
+  assert.ok(rows.some((m) => m.kind === "agent" && m.content.includes("settleFails")), "answer was not eaten by the settle failure");
+  assert.equal(rows.filter((m) => m.meta?.event === "settle_unbilled").length, 0, "not mislabeled as a missing billing key");
+  assert.equal(zhiyu.store.roomDayTurnsPeek(roomId), 1, "budget accounting unchanged");
+  close();
 });

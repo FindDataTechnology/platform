@@ -109,3 +109,27 @@ test.describe("library page", () => {
     await request.delete(`${API}/api/documents/${realId}`);
   });
 });
+
+// Knowledge concept search is a NEW box (the document/collection query boxes
+// asserted absent above stay absent). Search hits open the existing editor.
+test("concept search finds a page and clicking the hit opens it", async ({ page, request }) => {
+  const id = "notes/e2e-concept-search-probe";
+  const created = await request.post(`${API}/api/knowledge/pages`, {
+    data: { id, type: "Note", title: "E2E Concept Search Probe", description: "probe", body: "zhiyuknowledgeprobe e2e marker" },
+  });
+  const createdBody = await created.json();
+  test.skip(!created.ok, `concept create unavailable: ${JSON.stringify(createdBody)}`);
+  try {
+    await gotoChat(page);
+    await page.goto("/knowledge");
+    await page.getByTestId("knowledge-concept-query-input").fill("zhiyuknowledgeprobe");
+    await page.getByTestId("knowledge-concept-search").click();
+    const hit = page.getByTestId("knowledge-concept-hit").filter({ hasText: "E2E Concept Search Probe" });
+    await expect(hit).toBeVisible({ timeout: 15000 });
+    await hit.click();
+    await expect(page).toHaveURL(new RegExp(`/knowledge\\?page=${encodeURIComponent(id)}$`));
+    await expect(page.getByPlaceholder("新页标题")).toHaveValue("E2E Concept Search Probe");
+  } finally {
+    await request.delete(`${API}/api/knowledge/pages/${id}`);
+  }
+});

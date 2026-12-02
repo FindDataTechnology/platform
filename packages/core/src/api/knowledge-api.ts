@@ -65,6 +65,26 @@ async function jsonOrThrow<T>(res: HttpResponse): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+export interface KnowledgeSearchHit {
+  id: string;
+  title: string;
+  snippet: string;
+  type: string;
+  status: string;
+  trust: TrustTier;
+  stale: boolean;
+  supersededBy?: string | null;
+  scope?: "own" | "team";
+  replacementOf?: string;
+}
+
+export async function searchKnowledgePages(q: string, limit = 10): Promise<KnowledgeSearchHit[]> {
+  const j = await jsonOrThrow<{ hits: KnowledgeSearchHit[] }>(
+    await http(`/api/knowledge/search?q=${encodeURIComponent(q)}&limit=${limit}`),
+  );
+  return j.hits ?? [];
+}
+
 export async function listKnowledgePages(): Promise<KnowledgePage[]> {
   const j = await jsonOrThrow<{ pages: KnowledgePage[] }>(await http("/api/knowledge/pages"));
   return j.pages ?? [];

@@ -73,6 +73,24 @@ export function registerKnowledgeRoutes(ctx) {
     res.json({ types: [...HOUSE_TYPES] });
   });
 
+  // Human search reads the same concept hits the library MCP hands to agents.
+  // searchConcepts scopes shared pages by groups; own-bundle hits are filtered
+  // through getConcept again so an out-of-audience page is absent, not merely
+  // hidden in the UI. Trust/stale/superseded stay as hints on the hit.
+  app.get("/api/knowledge/search", (req, res) => {
+    const q = String(req.query?.q ?? "").trim();
+    if (!q) return res.json({ query: q, hits: [] });
+    const groups = callerGroups(req);
+    const limit = Math.max(1, Math.min(20, Number(req.query?.limit) || 10));
+    try {
+      const hits = knowledge.searchConcepts(q, { limit, groups })
+        .filter((hit) => knowledge.getConcept(hit.id, { groups }));
+      res.json({ query: q, hits });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   app.get("/api/knowledge/pages", (req, res) => {
     res.json({ pages: knowledge.listAllConcepts({ includeBody: false, groups: callerGroups(req) }) });
   });
