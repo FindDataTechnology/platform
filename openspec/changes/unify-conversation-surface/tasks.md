@@ -57,7 +57,7 @@
 
 - [x] 8.1 传输门：grep 门断言除 adapter/transport 外无手解 SSE、`getReader()`、`EventSource`（`scripts/check-transport-single-source.mjs` 扫 `web/src`，三条规则 `direct-eventsource`/`raw-stream-reader`/`raw-a2a-stream`，允许 transport 模块 `lib/zhiyu-room-transport.ts`，并对 `lib/team-a2a.ts` 与两个智语页做带理由的允许清单（退役于 5.2/5.3 与 P2/D3）；红绿测试 `scripts/test-transport-single-source-gate.mjs` 5/5 通过，真实树 ok）
 - [x] 8.2 渲染门：grep 门断言除 `chat-kit` 外无第二套气泡/问询卡/Markdown（`scripts/check-chat-kit-single-source.mjs` + 红绿自证 `scripts/test-chat-kit-single-source-gate.mjs`；知识编辑器的 `react-markdown` 作为记账例外）
-- [ ] 8.3 设计门：对比度 + design-lint + 五语键位对等全绿
+- [x] 8.3 设计门：对比度 + design-lint + 五语键位对等全绿。已完成：`node --test scripts/test-palette-contrast.mjs` 6/6、`node --test scripts/test-design-lint.mjs` 19/19（含 real-tree ratchet 无新增债务）、`node scripts/check-locales.js` exit 0（五语各 4933 键 OK）；并为五语对等补红绿自证 `scripts/test-locale-parity-gate.mjs` 6/6（纯逻辑抽到 `scripts/locale-parity.mjs`，CLI 改动前后输出逐字节一致）
 - [ ] 8.4 同一 agent 同一回合在壹座主对话、面内副驾、智语、谦面冒烟四处渲染同形的 DOM 契约断言
 - [ ] 8.5 更新 `web/DESIGN.md` 与 `DESIGN.md`：把对话签名组件指向 `chat-kit`，记录 token 注入与暗色唯一机制
 
