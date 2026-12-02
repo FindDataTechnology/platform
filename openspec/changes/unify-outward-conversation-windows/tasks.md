@@ -38,6 +38,7 @@
 ## 4. 验收
 
 - [ ] 4.1 同一回合在五处 DOM 契约一致
-- [ ] 4.2 主题对比度、i18n 键位、无第二套 markdown 的 grep 门
+- [x] 4.2 主题对比度、i18n 键位、无第二套 markdown 的 grep 门
+  - 2026-12-02：`scripts/test-unify-outward-conversation-windows.mjs`（4/4 绿，单文件 `node --test`）覆盖 `--fd-chat-*` 明暗双主题 AA 对比度（宿主主题 pin，workspace 内可用 `FD_WANXING_CSS` 校真值）、五语 `chat.*`/`copilot.*` 键位相等、`react-markdown`/`renderMarkdown` 第二渲染器扫描。已知例外：`@finddatatechnology/chat-kit@0.1.3` 尚无 Markdown 渲染块，萬星 `wanxing-web/src/chat-core.js` 的 `renderMarkdown` 以显式 allowlist 保留（只认该文件的定义，调用点不算第二实现），发布包补上 Markdown block 后须删此例外。
 - [x] 3.4 智语访客片已上线 `sha-7c217dc`（源 paas 2e74d802b，快照 7c217dc）：四份同片滚动完成，0 重启
 - [ ] 4.3 首开/重开耗时记录
