@@ -23,7 +23,7 @@ gitee/main 已有：`startupTimeoutMs`（E1 主体）、`static-warm`（E3）、
 
 ## 4. E2 — boot 双写合一（依 3.2 结论执行）
 
-- [ ] 4.1 拆分时序：先写 `mcp.shared.json` → 起 satellite host → 只写一次最终 patch（含 `MCP_SATELLITE_HOST_URL`）；`server.js:1056/:1074` 合一。
+- [x] 4.1 拆分时序：先写 `mcp.shared.json` → 起 satellite host → 只写一次最终 patch（含 `MCP_SATELLITE_HOST_URL`）；`server.js:1056/:1074` 合一。（2026-12-02 核对 gitee/main：trunk 自 copilot-cold-boot D3 已是「dry-run 组合（不落盘）→ 起 host（从内存 entries+shared）→ 单次终写」，`server.js:1234`（原 :1056 dry-run）与 `:1270`（原 :1074 终写）之间无第二次真实写。证据：`node --test scripts/test-wake-e2-parity.mjs` 3/3、`test-wake-compose-parity.mjs` 3/3、`test-wake-e2-measure.mjs` 6/6（含「旧流程写两次、E2 写一次」）；最终 patch 与旧 post-host 写逐字节一致、`mcp.shared.json` 不变、dry-run 不落盘、`TASK_WORKER_MAX=0` 回滚面全 stdio。无代码改动需合并。）
 - [x] 4.2 回归：host 读到的 `mcp.shared.json` 与改动前一致；最终 patch 内容与改动前一致；覆盖「TASK_WORKER_MAX=0 跳过 host」路径。（2026-12-02，`scripts/test-wake-e2-parity.mjs` 3/3 绿：dry-run 不落盘且 host 从 entries+shared 得到的 spawn list 与旧盘上源（pre-host patch + mcp.shared.json）一致；单一最终写与改动前 post-host 写逐字节一致、mcp.shared.json 不变；TASK_WORKER_MAX=0 跳过 host、patch 全 stdio 且与无 url 组成逐字节一致。负例自证：dry-run 改为落盘时测试红。）
 - [x] 4.3 对照 3.2：记录改动前后 profile 段耗时差（有则写，无则如实说「无显著」）。
   - 量具：`scripts/measure-wake-e2.mjs` 回放旧「写→起 host→写」vs 新「dry-run→起 host→单写」；纯判据 `lib/wake-e2-measure.js`；测试 `scripts/test-wake-e2-measure.mjs`。
