@@ -41,6 +41,67 @@ export function mcpPatchDeliveryDecision({ hotswapEnabled, patchPath, childPatch
   return childStale && !patchChanged ? "restart" : "hotswap";
 }
 
+// Composition-time staleness guard shared by every writeMcpPatch caller that
+// does not go through dshUpdateMcp (cron park, worker slots, chat/session
+// restore, focus routes). Those writes used to rely on HMR alone, but HMR
+// dedupes by content: when a composition reports "reused (unchanged)" and the
+// child was spawned with older bytes, no watcher fires and the stale child
+// keeps publishing zero tools until an unrelated CRUD happens to restart it.
+//
+// The wrapper snapshots the file around the composition:
+//   - a real rewrite fires the watcher → record the bytes the child will load
+//     (same assumption as dshUpdateMcp's hotswap branch), no restart;
+//   - an unchanged file + a child holding older bytes → one delivery through
+//     the controller, deduped across concurrent compositions and while a
+//     deferred restart is already pending.
+export function createStalePatchReloader({
+  getPatchPath = () => null,
+  getChildBytes = () => null,
+  readBytes,
+  markDelivered = () => {},
+  hotswapEnabled = () => true,
+  deliver = async () => {},
+  isPending = () => false,
+  log = console,
+  label = "stale patch reload",
+} = {}) {
+  let scheduled = null; // { patchPath, bytes } while a delivery is in flight
+
+  const schedule = async (patchPath, bytes) => {
+    if (isPending()) return;
+    if (scheduled?.patchPath === patchPath && scheduled.bytes === bytes) return;
+    scheduled = { patchPath, bytes };
+    log.log(`[mcp-delivery] ${label}: child holds older patch bytes — scheduling reload`);
+    try {
+      await deliver(patchPath, { label });
+    } finally {
+      scheduled = null;
+    }
+  };
+
+  return async function composeMcpPatch(write) {
+    const patchPath = getPatchPath();
+    let before = null;
+    if (patchPath) {
+      try { before = readBytes(patchPath); } catch { /* no patch yet */ }
+    }
+    const result = await write();
+    const writtenPath = typeof result === "string" ? result : result?.patchPath ?? patchPath;
+    if (!writtenPath) return result;
+    let current;
+    try { current = readBytes(writtenPath); } catch { return result; }
+    if (before !== current) {
+      // This composition rewrote the file; the watcher hot-swaps it.
+      if (hotswapEnabled()) markDelivered(current);
+      else await schedule(writtenPath, current);
+      return result;
+    }
+    if (getChildBytes() === current) return result; // fresh — no log, no reload
+    await schedule(writtenPath, current);
+    return result;
+  };
+}
+
 export function createCredentialDelivery({
   isStreaming = () => false,
   restart = async () => {},

@@ -198,7 +198,7 @@ export function registerOverlayRoutes(ctx) {
       // switch's own sequence). ctx.currentPreset holds the roster/dash form
       // of a dotted id (custom presets) — compare through the mapping.
       if (dshProfile.rosterPresetId(preset) === ctx.currentPreset) {
-        await dshProfile.writeMcpPatch({
+        await (ctx.composeMcpPatch ?? ((w) => w()))(() => dshProfile.writeMcpPatch({
           mcpOverlay: ctx.runtimeMcpOverlay ?? null,
           userGroups: ctx.runtimeOwnerGroups ?? null,
           ownerEmail: ctx.runtimeOwnerEmail,
@@ -208,7 +208,7 @@ export function registerOverlayRoutes(ctx) {
           // turned enrichment off resurrects the overlay file (live A/B 4.1:
           // the 594-tool resurrection was exactly this bypass).
           enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false",
-        });
+        }));
         await dshProfile.writeSkillsPatch({ agentPreset: preset });
         if (ctx.dshBridge?.isReady?.() && !ctx.isStreaming) {
           await ctx.dshBridge.restart({});

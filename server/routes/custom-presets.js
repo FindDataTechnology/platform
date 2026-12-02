@@ -275,7 +275,7 @@ export function registerCustomPresetRoutes(ctx) {
       // mapping, and derive the patches under the roster form too (it is what
       // the runtime was switched with).
       if (dshProfile.rosterPresetId(id) === ctx.currentPreset) {
-        await dshProfile.writeMcpPatch({
+        await (ctx.composeMcpPatch ?? ((w) => w()))(() => dshProfile.writeMcpPatch({
           mcpOverlay: ctx.runtimeMcpOverlay ?? null,
           userGroups: ctx.runtimeOwnerGroups ?? null,
           ownerEmail: ctx.runtimeOwnerEmail,
@@ -285,7 +285,7 @@ export function registerCustomPresetRoutes(ctx) {
           // off (the default here is true — without this the flag bypasses
           // the switch; A/B 4.1 caught the overlay.js twin of this).
           enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false",
-        });
+        }));
         await dshProfile.writeSkillsPatch({ agentPreset: ctx.currentPreset });
         if (ctx.dshBridge?.isReady?.() && !ctx.isStreaming) {
           await ctx.dshBridge.restart({});

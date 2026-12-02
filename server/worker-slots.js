@@ -157,7 +157,7 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
       try {
         const dshProfile = await import("../dsh-profile.js");
         if (dshProfile.mcpScopeMode() !== "off") {
-          await dshProfile.writeMcpPatch({
+          await (ctx.composeMcpPatch ?? ((w) => w()))(() => dshProfile.writeMcpPatch({
             mcpOverlay: ctx.runtimeMcpOverlay ?? null,
             userGroups: ctx.runtimeOwnerGroups ?? null,
             ownerEmail: ctx.runtimeOwnerEmail ?? null,
@@ -169,7 +169,7 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
             ],
             streamingPresets: dshProfile.streamingPresetIdsOf(ctx),
             workspace: ctx.workerSpawnParams?.cwd ?? null,
-          });
+          }));
         }
       } catch (e) {
         console.warn(`[worker-pool] scoped mcp patch for ${persona} failed (using current patch): ${e?.message || e}`);
