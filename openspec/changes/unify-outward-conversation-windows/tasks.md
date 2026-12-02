@@ -6,7 +6,7 @@
 
 - [ ] 1.1 从 `web/src/components/chat-kit` 抽出与宿主无关的组件与 controller，发布包 CI 通过
 - [ ] 1.2 发布 `@finddatatechnology/chat-kit` 并让壹座内窗改用它（行为零变化）
-- [ ] 1.3 四个 adapter 单测：WS / A2A / room-SSE / AG-UI
+- [x] 1.3 四个 adapter 单测：WS / A2A / room-SSE / AG-UI
 
 ## 2. 萬星外窗
 
