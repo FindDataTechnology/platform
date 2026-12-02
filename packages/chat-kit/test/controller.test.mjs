@@ -18,6 +18,9 @@ const esbuildBin = [
   path.join(pkgDir, "../../web/node_modules/.bin/esbuild"),
 ].find(existsSync);
 const skip = esbuildBin ? false : "esbuild missing — run `npm --prefix web ci` (chat-kit has no own install)";
+// react/react-dom live only in web/node_modules; they are not ancestors of this
+// package, so ask esbuild and the render process to look there explicitly.
+const webNodeModules = path.join(pkgDir, "../../web/node_modules");
 
 const ENTRY = `
 import { createElement } from "react";
@@ -56,12 +59,15 @@ test("Composer renders each injected controller's snapshot (no store)", { skip }
     try {
       execFileSync(esbuildBin, [entry, "--bundle", "--platform=node", "--format=cjs", "--jsx=automatic", "--log-level=error", `--outfile=${out}`], {
         cwd: pkgDir,
+        env: { ...process.env, NODE_PATH: webNodeModules },
         stdio: "pipe",
       });
     } finally {
       rmSync(entry, { force: true });
     }
-    const { idle, busy } = JSON.parse(execFileSync(process.execPath, [out], { encoding: "utf8" }));
+    const { idle, busy } = JSON.parse(
+      execFileSync(process.execPath, [out], { encoding: "utf8", env: { ...process.env, NODE_PATH: webNodeModules } }),
+    );
 
     // Idle: the controller is not streaming → send affordance.
     assert.match(idle, /data-stop="false"/);
