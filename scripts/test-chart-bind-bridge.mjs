@@ -172,6 +172,55 @@ test("a declaration lands: the ONLY request it makes is the declaration itself",
   }
 });
 
+test("a data-flow declaration passes the flow's refresh rule and returns the chart id", async () => {
+  // notification-and-dashboard-mechanism 4.1/4.2: the platform returns the
+  // chart's id so the agent can store it as the flow's dashboard_ref, and
+  // accepts the flow's cadence as a refresh rule chart-refresh will run.
+  const bridge = fakeBridge({
+    respond: () => ({
+      ok: true,
+      resourceId: "chart-1",
+      refreshRule: { cron: "0 8 * * *", tz: "Asia/Shanghai" },
+      binding: {
+        id: "binding-1",
+        server: "fd-open-data-mcp",
+        tool: "read_series",
+        args: { concept_id: "M0_YOY" },
+        frequency: "monthly",
+        unit: "%",
+      },
+    }),
+  });
+  const url = await bridge.listen();
+  const previous = process.env.CHART_BRIDGE_URL;
+  process.env.CHART_BRIDGE_URL = url;
+  const { mod, tmp } = await loadPlugin({ allowlist: path.join(REPO_ROOT, "chart-replay-allowlist.json") });
+  try {
+    const tool = register(mod);
+    const value = await tool.execute(
+      {
+        tool: "mcp__fd-open-data-mcp__read_series",
+        args: '{"concept_id":"M0_YOY"}',
+        refreshRule: '{"cron":"0 8 * * *","tz":"Asia/Shanghai"}',
+      },
+      { agent: "agent-scope-1" },
+    );
+    assert.equal(value.ok, true);
+    assert.equal(bridge.received.length, 1);
+    assert.deepEqual(bridge.received[0].body.refreshRule, { cron: "0 8 * * *", tz: "Asia/Shanghai" });
+    assert.equal(value.resourceId, "chart-1");
+    const text = textOf(tool.output.render({}, value));
+    assert.match(text, /resourceId: chart-1/);
+    assert.match(text, /dashboard_ref/);
+    assert.match(text, /cron 0 8 \* \* \*/);
+  } finally {
+    if (previous === undefined) delete process.env.CHART_BRIDGE_URL;
+    else process.env.CHART_BRIDGE_URL = previous;
+    await bridge.close();
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test("a tool outside the agent's roster is refused with a relayable reason", async () => {
   const bridge = fakeBridge();
   const url = await bridge.listen();
@@ -293,6 +342,15 @@ test("malformed declarations are refused with the reason, and an operator allowl
         )
       ).message,
       /`map` must be a JSON object/,
+    );
+    assert.match(
+      (
+        await tool.execute(
+          { tool: "mcp__fd-open-data-mcp__read_series", args: "{}", refreshRule: "[1,2]" },
+          { agent: "agent-scope-1" },
+        )
+      ).message,
+      /`refreshRule` must be a JSON object/,
     );
   } finally {
     rmSync(tmp, { recursive: true, force: true });
