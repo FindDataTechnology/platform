@@ -12,7 +12,7 @@
 # npm package owner can do this): on the package's npmjs.com page →
 # Settings → Trusted Publisher, register
 #   GitHub org FindDataTechnology · repo platform · workflow chat-kit-publish.yml
-# The private source repo (fd-craw-private) cannot run Actions, so CI runs from
+# The private source repo cannot run Actions, so CI runs from
 # the public snapshot `FindDataTechnology/platform`, which is why the trusted
 # publisher names that repo, not the source.
 #
