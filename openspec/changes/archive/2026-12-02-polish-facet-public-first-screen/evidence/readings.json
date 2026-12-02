@@ -1,0 +1,51 @@
+{
+  "date": "2026-12-02",
+  "context": "anonymous facet browser profile; baseline captured before code changes, after deployment readings go in the same file",
+  "baseline": {
+    "intro_hero": {
+      "url": "https://facet.finddatatech.cloud/#/",
+      "locale": "en",
+      "primary_cta": { "text": "Browse the catalog", "href": "#/catalog" },
+      "step1": { "text": "Browse the catalog to see what is available", "href": "#/catalog" },
+      "note": "the anonymous face already agreed with step 1; the signed-in face still led with 'Open the studio' (#/studio), which the fix makes secondary",
+      "screenshot": "baseline-intro-hero-en.png",
+      "signed_in_screenshot": "baseline-intro-hero.png"
+    },
+    "en_featured": {
+      "url": "https://facet.finddatatech.cloud/#/packs",
+      "locale": "en",
+      "featured": [
+        { "id": "wqpd5rPCFl3qIHg6oLDamg", "name": "复Wire · Decision Review Suite", "zh_main_track": true },
+        { "id": "XfyXvzONQFelnFIgM0dJVw", "name": "识Lex Console Companion", "zh_main_track": true },
+        { "id": "Aqag8Mky4ksoPmwRDMCVYw", "name": "数据研究 · 生态版", "zh_main_track": true }
+      ],
+      "zh_main_track_count": 3,
+      "screenshot": "baseline-en-featured.png"
+    },
+    "market_390": {
+      "url": "https://facet.finddatatech.cloud/#/packs",
+      "locale": "en",
+      "viewport": { "width": 390, "height": 844 },
+      "document_scroll_width": 390,
+      "filter_top": 261,
+      "filter_height": 480,
+      "first_card_top": 765,
+      "screenshot": "baseline-390-market.png"
+    },
+    "store_390": {
+      "url": "https://platform.finddatatech.cloud/agents?tab=agents",
+      "viewport": { "width": 390, "height": 844 },
+      "document_scroll_width": 390,
+      "filter_top": 619,
+      "filter_height": 84,
+      "first_card_top": 1417,
+      "screenshot": "baseline-store-390-market.png"
+    }
+  },
+  "gates": {
+    "red": "red-before.txt (3/3 fail before implementation)",
+    "green": "green-tests.txt (32/32 pass after implementation)",
+    "locales": "check-locales.txt (5/5 locales OK)",
+    "design_lint": "design-lint.txt (no new violations)"
+  }
+}
