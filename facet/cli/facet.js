@@ -23,6 +23,8 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { LANE, LANE_LABEL, findCapability, selectLane } from "./mcp-auth-capability.js";
+import { loadBindings, upsertBinding, removeBinding, resolveBinding } from "./key-bindings.mjs";
+import { startWireBridge } from "./wire-bridge.mjs";
 import { validateListing } from "@finddatatechnology/run-card";
 
 // Version lives in package.json only — a hardcoded copy shipped 0.1.0 for
@@ -180,6 +182,11 @@ function parseArgs(argv) {
     else if (a === "--server") out.server = rest.shift();
     else if (a === "--auth-url") out.authUrl = rest.shift();
     else if (a === "--router") out.router = rest.shift();
+    else if (a === "--task") out.task = rest.shift();
+    else if (a === "--model") out.model = rest.shift();
+    else if (a === "--port") out.port = Number(rest.shift());
+    else if (a === "--unbind") out.unbind = true;
+    else if (a === "--bind-list") out.bindList = true;
     else if (a === "--email") out.email = rest.shift();
     else if (a === "--password") out.password = rest.shift();
     else if (a === "--group") out.group = rest.shift();
@@ -1858,9 +1865,11 @@ async function writeLlmConfig(target, key, router) {
   } else if (target === "gemini-cli") {
     const file = path.join(home, ".gemini", "settings.json");
     const doc = await readJsonFile(file);
+    const modelId = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
     doc.apiKey = key;
     doc.baseUrl = router;
-    doc.model ||= "deepseek-v4-pro";
+    // gemini-cli 0.41 validates `model` as an object ({ name }), not a string.
+    doc.model = { ...(doc.model && typeof doc.model === "object" ? doc.model : {}), name: modelId };
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify(doc, null, 2) + "\n", "utf8");
     await chmod(file, 0o600);
@@ -1942,7 +1951,14 @@ async function writeLlmConfig(target, key, router) {
     // secret in the file — the key goes to ~/.codex/auth.json which codex reads).
     const cfg = path.join(home, ".codex", "config.toml");
     const existed = await stat(cfg).then(() => true).catch(() => false);
+    const modelId = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
     let text = existed ? await readFile(cfg, "utf8") : "";
+    // Top-level keys must precede the first [table]. Without model_provider,
+    // codex falls back to the built-in "openai" provider and ignores
+    // [model_providers.facet] entirely (the provision self-check masked this by
+    // setting OPENAI_BASE_URL in the env, which the built-in provider honors).
+    if (!/^\s*model_provider\s*=/m.test(text)) text = `model_provider = "facet"\n` + text;
+    if (!/^\s*model\s*=/m.test(text)) text = `model = "${modelId}"\n` + text;
     const block = `\n[model_providers.facet]\nname = "谦面·萬星词元"\nbase_url = "${router}/v1"\nenv_key = "OPENAI_API_KEY"\nwire_api = "responses"\n`;
     if (!/\[model_providers\.facet\]/.test(text)) text = text.replace(/\s*$/, "\n") + block;
     await mkdir(path.dirname(cfg), { recursive: true });
@@ -2337,6 +2353,52 @@ async function publishRun(opts) {
   }
 }
 
+// ── Key bindings + wire bridge (facet enhancement) ──────────────────────────
+// A customer can bind different sk- keys/models to different harnesses, and
+// override for a task. The default binding is written into the harness's native
+// LLM config; task bindings are injected at turn time (bridge/runner).
+
+async function bindRun(opts) {
+  if (opts.bindList) {
+    const all = loadBindings();
+    if (!all.length) { console.log("(无绑定)"); return; }
+    for (const b of all) {
+      console.log(`${b.harness}${b.task ? ` / ${b.task}` : ""}  ·  ${maskKey(b.key)}  ·  model ${b.model || "(默认)"}  ·  ${b.router || DEFAULT_ROUTER}`);
+    }
+    return;
+  }
+  const harness = opts.target;
+  if (!harness) throw new Error("bind 需要 --target <harness>");
+  if (opts.unbind) {
+    removeBinding({ harness, task: opts.task || null });
+    console.log(`已解除 ${harness}${opts.task ? ` / ${opts.task}` : ""}`);
+    return;
+  }
+  const key = opts.key || process.env.FACET_MODEL_KEY;
+  if (!key) throw new Error("需要 --key sk-… 或 FACET_MODEL_KEY");
+  const router = String(opts.router || DEFAULT_ROUTER).replace(/\/+$/, "");
+  const entry = upsertBinding({ harness, task: opts.task || null, key, model: opts.model || null, router });
+  console.log(`已绑定 ${harness}${entry.task ? ` / ${entry.task}` : ""}  ·  ${maskKey(key)}  ·  model ${entry.model || "(默认)"}`);
+  if (!entry.task) {
+    const files = await writeLlmConfig(harness, key, router);
+    console.log(`  已写入 ${harness} 的默认 LLM 配置：${files.join("、")}`);
+  } else {
+    console.log(`  任务级绑定在回合时由 bridge/runner 注入；未改 ${harness} 的默认配置。`);
+  }
+}
+
+async function bridgeRun(opts) {
+  const harness = opts.target;
+  if (!harness) throw new Error("bridge 需要 --target <harness>");
+  const b = resolveBinding({ harness, task: opts.task || null });
+  if (!b) throw new Error(`没有 ${harness}${opts.task ? ` / ${opts.task}` : ""} 的绑定——先 facet bind --target ${harness} --key sk-…`);
+  const model = b.model || process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
+  const bridge = await startWireBridge({ apiKey: b.key, router: b.router || DEFAULT_ROUTER, model, port: Number(opts.port) || 0 });
+  console.log(`bridge ${harness}${b.task ? ` / ${b.task}` : ""} → ${bridge.url}  (Ctrl-C 结束)`);
+  process.on("SIGINT", async () => { await bridge.close(); process.exit(0); });
+  await new Promise(() => {});
+}
+
 const isMain =
   process.argv[1] &&
   realOrSelf(fileURLToPath(import.meta.url)) === realOrSelf(path.resolve(process.argv[1]));
@@ -2350,6 +2412,8 @@ if (isMain) {
     else if (opts.command === "auth") await authRun(opts);
     else if (opts.command === "prefs") await prefs(opts);
     else if (opts.command === "key") await keyRun(opts);
+    else if (opts.command === "bind") await bindRun(opts);
+    else if (opts.command === "bridge") await bridgeRun(opts);
     else if (opts.command === "update") await update(opts);
     else if (opts.command === "list") await listRun(opts);
     else if (opts.command === "search") await searchRun(opts);

@@ -23,6 +23,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { getHarness, installHarnessIds } from "../lib/harness-catalog.js";
+import { startWireBridge } from "../facet/cli/wire-bridge.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = path.join(REPO_ROOT, "facet/cli/facet.js");
@@ -166,6 +167,7 @@ async function runOne(id, opts) {
   mkdirSync(path.join(home, ".facet"), { recursive: true });
   writeFileSync(path.join(home, ".facet/credentials.json"), JSON.stringify({ key, registry, verifiedAt: now() }), { mode: 0o600 });
   const env = { ...process.env, HOME: home };
+  let bridge = null;
   for (const k of PROVIDER_ENV) delete env[k];
   try {
     const install = spawnSync(process.execPath, [CLI, "install", opts.pack, "--target", id, "--write-mcp", ...(opts.base ? ["--base", opts.base] : [])], { encoding: "utf8", env });
@@ -188,8 +190,23 @@ async function runOne(id, opts) {
     try { router = JSON.parse(readFileSync(path.join(home, ".facet/llm-key.json"), "utf8")).router || router; } catch { /* default */ }
     const model = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
     if (id === "gemini-cli") {
+      // facet built-in wire bridge: expose the working OpenAI router in Gemini
+      // generateContent form, so one sk- key drives Gemini CLI with no login.
+      bridge = await startWireBridge({ apiKey: opts.modelKey, router, model });
+      // gemini-cli prefers its settings.json baseUrl over the env var once the
+      // settings are valid, so point the file itself at the bridge.
+      try {
+        const { readFileSync, writeFileSync, mkdirSync } = await import("node:fs");
+        const cfgPath = path.join(home, ".gemini", "settings.json");
+        const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
+        cfg.baseUrl = bridge.url;
+        cfg.apiKey = opts.modelKey;
+        cfg.model = { ...(cfg.model && typeof cfg.model === "object" ? cfg.model : {}), name: model };
+        mkdirSync(path.dirname(cfgPath), { recursive: true });
+        writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
+      } catch { /* install wrote no settings; env still applies */ }
       env.GEMINI_API_KEY = opts.modelKey;
-      env.GOOGLE_GEMINI_BASE_URL = router;
+      env.GOOGLE_GEMINI_BASE_URL = bridge.url;
       env.GEMINI_MODEL = model;
       env.GEMINI_CLI_TRUST_WORKSPACE = "true";
     } else if (id === "codex") {
@@ -198,8 +215,9 @@ async function runOne(id, opts) {
 
     const turn = spawnSync(bin, args, { cwd: runDir, encoding: "utf8", timeout: 240_000, env });
     const text = `${turn.stdout ?? ""}\n${turn.stderr ?? ""}`;
-    const m = text.match(/FACET_VERIFY_VALUE=([^\s]+)/);
-    if (!m) return blocked(id, rec, `turn produced no FACET_VERIFY_VALUE marker (tail: ${text.trim().slice(-160)})`);
+    if (process.env.VERIFY_DEBUG) { const { writeFileSync } = await import("node:fs"); writeFileSync(`/tmp/verify-turn-${id}.log`, `${text}\n---EXIT ${turn.status}---\n`); }
+    const m = text.match(/FACET_VERIFY_VALUE=(?!<)(\S+)/);
+    if (!m) return blocked(id, rec, `turn produced no FACET_VERIFY_VALUE marker (tail: ${text.trim().slice(-700)})`);
     const direct = await directRead({ key, registry });
     const match = direct != null && m[1].replace(/%$/, "") === String(direct);
     return {
@@ -211,6 +229,7 @@ async function runOne(id, opts) {
       checkedAt: now(),
     };
   } finally {
+    if (bridge) await bridge.close();
     rmSync(home, { recursive: true, force: true });
   }
 }
