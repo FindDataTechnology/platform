@@ -4512,6 +4512,16 @@
       "chatKeyPlaceholder": "Chat key with this bot",
       "bind": "Bind",
       "delete": "Delete"
+    },
+    "dashboards": {
+      "title": "My dashboards",
+      "hint": "A dashboard is a chart bound to a data source; 壹座 renders it and refreshes it on its rule. These are your charts — open one in 壹座.",
+      "unavailable": "Dashboards aren't reachable in this environment.",
+      "gotoPlatform": "Open 壹座 resources",
+      "empty": "No dashboards yet — ask the agent for a chart in 壹座 and bind it to a data source; it appears here.",
+      "loading": "Loading…",
+      "open": "Open in 壹座",
+      "stale": "stale"
     }
   },
   "zhiyu": {

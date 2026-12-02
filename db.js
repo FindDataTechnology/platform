@@ -1894,6 +1894,17 @@ const MIGRATIONS = [
         ON knowledge_search_events(at)`,
     ],
   },
+  {
+    // notification-channel-binding 2.5: relay audit gains who it was for and
+    // who asked, so an owner-scoped delivery is reviewable per owner. Additive,
+    // nullable.
+    version: 147,
+    statements: [
+      `ALTER TABLE bot_relay_log ADD COLUMN owner_email TEXT`,
+      `ALTER TABLE bot_relay_log ADD COLUMN initiator TEXT`,
+      `CREATE INDEX IF NOT EXISTS idx_bot_relay_log_owner ON bot_relay_log(owner_email)`,
+    ],
+  },
 
 ];
 
@@ -4837,12 +4848,13 @@ export function deleteChannel(name) {
 
 // One row per relay attempt that got past authentication. `text_chars` is the
 // length, never the text — the log answers "to which channel, and did it land"
-// for incident review without becoming a copy of the traffic.
-export function insertRelayLog({ channel, botId, textChars, outcome, error }) {
+// for incident review without becoming a copy of the traffic. `owner_email` /
+// `initiator` make the same row answer "for whom, on whose behalf".
+export function insertRelayLog({ channel, botId, textChars, outcome, error, ownerEmail, initiator }) {
   if (!dbReady) return false;
   stmt(
-    `INSERT INTO bot_relay_log (ts, channel, bot_id, text_chars, outcome, error)
-     VALUES (@ts, @channel, @bot_id, @text_chars, @outcome, @error)`
+    `INSERT INTO bot_relay_log (ts, channel, bot_id, text_chars, outcome, error, owner_email, initiator)
+     VALUES (@ts, @channel, @bot_id, @text_chars, @outcome, @error, @owner_email, @initiator)`
   ).run({
     ts: nowIso(),
     channel: channel == null ? null : String(channel),
@@ -4850,18 +4862,38 @@ export function insertRelayLog({ channel, botId, textChars, outcome, error }) {
     text_chars: Number.isInteger(textChars) ? textChars : null,
     outcome: String(outcome),
     error: error == null ? null : String(error),
+    owner_email: ownerEmail == null ? null : String(ownerEmail),
+    initiator: initiator == null ? null : String(initiator),
   });
   return true;
 }
+
+const RELAY_LOG_COLS =
+  "ts, channel, bot_id AS botId, text_chars AS textChars, outcome, error, " +
+  "owner_email AS ownerEmail, initiator";
 
 export function listRelayLog(limit = 50) {
   if (!dbReady) return [];
   return db
     .prepare(
-      `SELECT ts, channel, bot_id AS botId, text_chars AS textChars, outcome, error
+      `SELECT ${RELAY_LOG_COLS}
        FROM bot_relay_log ORDER BY ts DESC, rowid DESC LIMIT ?`
     )
     .all(Math.max(1, Number(limit) || 50));
+}
+
+// Owner-scoped delivery history (notification-channel-binding 2.5). Each row is
+// one channel's outcome for one owner notify attempt.
+export function listRelayLogByOwner(ownerEmail, limit = 50) {
+  if (!dbReady) return [];
+  const owner = String(ownerEmail || "").trim().toLowerCase();
+  if (!owner) return [];
+  return db
+    .prepare(
+      `SELECT ${RELAY_LOG_COLS}
+       FROM bot_relay_log WHERE owner_email = ? ORDER BY ts DESC, rowid DESC LIMIT ?`
+    )
+    .all(owner, Math.max(1, Number(limit) || 50));
 }
 
 // ── Outbound speech ledger (bot-outbound-accountability-ledger) ─────────────

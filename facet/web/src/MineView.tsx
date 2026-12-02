@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PackVersionList } from "@/components/packs/PackVersionList";
 import { ChannelBindingSection } from "./ChannelBindingSection";
+import { DashboardSection } from "./DashboardSection";
 
 export function MineView() {
   const { t } = useTranslation();
@@ -69,6 +70,7 @@ export function MineView() {
       </header>
 
       <ChannelBindingSection />
+      <DashboardSection />
 
       {notice && (
         <p data-testid="facet-mine-notice" className="text-xs text-muted-foreground border border-border rounded-md px-3 py-2">

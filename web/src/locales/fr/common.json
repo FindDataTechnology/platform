@@ -4512,6 +4512,16 @@
       "chatKeyPlaceholder": "Clé de conversation avec ce bot",
       "bind": "Lier",
       "delete": "Supprimer"
+    },
+    "dashboards": {
+      "title": "Mes tableaux de bord",
+      "hint": "Un tableau de bord est un graphique lié à une source de données ; 壹座 le rend et l'actualise selon sa règle. Voici vos graphiques — ouvrez-en un dans 壹座.",
+      "unavailable": "Les tableaux de bord ne sont pas accessibles dans cet environnement.",
+      "gotoPlatform": "Ouvrir les ressources 壹座",
+      "empty": "Aucun tableau de bord pour l'instant — demandez un graphique à l'agent dans 壹座 et liez-le à une source de données ; il apparaîtra ici.",
+      "loading": "Chargement…",
+      "open": "Ouvrir dans 壹座",
+      "stale": "obsolète"
     }
   },
   "zhiyu": {

@@ -568,3 +568,94 @@ test("a failing send does NOT reach the channel and IS recorded as failed", asyn
     entry.adapter.sendText = original;
   }
 });
+
+// ── Owner-scoped notify + per-delivery audit (notification-channel-binding) ──
+//
+// The owner lane resolves every channel the owner bound and writes one audit
+// row per channel carrying who it was for, which lane asked, and the outcome —
+// so an owner's delivery history is reviewable per attempt and never a copy of
+// the text.
+
+const ownerNotify = (body, token = TOKEN) =>
+  api(`${RELAY_PREFIX}owner`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...(token === null ? {} : { authorization: `Bearer ${token}` }),
+    },
+    body: JSON.stringify(body),
+  });
+
+test("an owner notify audits each channel's outcome with owner and initiator", async () => {
+  sent.length = 0;
+  const owner = "alice@example.com";
+  const bot = await makeBot("owner-notify");
+  seen(bot.id, "900");
+  seen(bot.id, "901");
+  db.createChannel({ name: "alice-web", botId: bot.id, chatKey: "900", ownerEmail: owner });
+  db.createChannel({ name: "alice-mail", botId: bot.id, chatKey: "901", ownerEmail: "Alice@Example.com" });
+
+  const res = await ownerNotify({ owner: "Alice@Example.com", text: "daily report", subject: "盯盘", initiator: "data-flow:7" });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.sent, 2);
+  assert.deepEqual(body.results.map((r) => r.channel).sort(), ["alice-mail", "alice-web"]);
+
+  const rows = db.listRelayLogByOwner(owner, 50);
+  assert.equal(rows.length, 2, "one audit row per channel, not per batch");
+  for (const row of rows) {
+    assert.equal(row.ownerEmail, owner, "owner is normalized on the row");
+    assert.equal(row.initiator, "data-flow:7", "the asking lane is recorded");
+    assert.equal(row.outcome, "sent");
+    assert.ok(!JSON.stringify(rows).includes("daily report"), "the text is never archived");
+  }
+  assert.deepEqual(rows.map((r) => r.channel).sort(), ["alice-mail", "alice-web"]);
+  assert.equal(db.listRelayLogByOwner("bob@example.com", 50).length, 0, "owner history is scoped");
+});
+
+test("a failing channel in an owner batch is recorded as failed, others still send", async () => {
+  sent.length = 0;
+  const owner = "carol@example.com";
+  const bot = await makeBot("owner-fail");
+  seen(bot.id, "910");
+  seen(bot.id, "911");
+  db.createChannel({ name: "carol-ok", botId: bot.id, chatKey: "910", ownerEmail: owner });
+  db.createChannel({ name: "carol-bad", botId: bot.id, chatKey: "911", ownerEmail: owner });
+
+  const entry = bots.getEntry(bot.id);
+  const original = entry.adapter.sendText;
+  entry.adapter.sendText = async (cred, chatKey, text) => {
+    if (chatKey === "911") throw new Error("401 Unauthorized");
+    calls.push({ cred, chatKey, text });
+    sent.push({ chatKey, text });
+  };
+  try {
+    const res = await ownerNotify({ owner, text: "ping" });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.sent, 1);
+    assert.equal(body.failed, 1);
+    const byChannel = Object.fromEntries(body.results.map((r) => [r.channel, r]));
+    assert.equal(byChannel["carol-ok"].ok, true);
+    assert.equal(byChannel["carol-bad"].ok, false);
+
+    const rows = db.listRelayLogByOwner(owner, 50);
+    assert.equal(rows.length, 2);
+    const byName = Object.fromEntries(rows.map((r) => [r.channel, r]));
+    assert.equal(byName["carol-ok"].outcome, "sent");
+    assert.equal(byName["carol-bad"].outcome, "failed");
+    assert.equal(byName["carol-bad"].initiator, "owner-notify", "default lane recorded when caller names none");
+  } finally {
+    entry.adapter.sendText = original;
+  }
+});
+
+test("an owner with no bound channel is not-bound and writes no audit row", async () => {
+  const owner = "nobody@example.com";
+  const res = await ownerNotify({ owner, text: "hello" });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.reason, "not-bound");
+  assert.equal(body.sent, 0);
+  assert.equal(db.listRelayLogByOwner(owner, 50).length, 0, "nothing was attempted, nothing is claimed");
+});

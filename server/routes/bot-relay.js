@@ -93,9 +93,14 @@ export function registerBotRelayRoutes(ctx) {
   // Owner-scoped notify (notification-channel-binding): deliver to every channel
   // the owner bound (bot_channels.owner_email). Same bearer + exempt prefix.
   app.post(`${RELAY_PREFIX}owner`, relayAuth, express.json({ limit: "64kb" }), async (req, res) => {
-    const { owner, text, subject } = req.body || {};
+    const { owner, text, subject, initiator } = req.body || {};
     if (!owner) return res.status(400).json({ error: "Missing owner" });
-    const result = await bots.relaySendForOwner(String(owner), text, { subject });
+    const result = await bots.relaySendForOwner(String(owner), text, {
+      subject,
+      // The caller may name itself (e.g. "data-flow:7"); the shared relay token
+      // carries no per-caller identity, so that is the only initiator available.
+      initiator: initiator == null ? undefined : String(initiator).slice(0, 200),
+    });
     if (result.reason === "unavailable") return res.status(503).json(result);
     return res.json(result);
   });
