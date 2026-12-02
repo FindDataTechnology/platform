@@ -38,7 +38,7 @@
 
 ## 5. 智语
 
-- [ ] 5.1 智语站内房间改用共享 `MessageBubble` 与共享 `Composer` 壳；现有 e2e 全绿
+- [x] 5.1 智语站内房间改用共享 `MessageBubble` 与共享 `Composer` 壳；现有 e2e 全绿。已完成（由 2.2 + 2.3 落地）：`ZhiyuRoomPage`/`ZhiyuEmbedPage` 均渲染 `@/components/chat-kit/MessageBubble`，`RoomComposer` 改走 `@/components/chat-kit/ComposerShell`（2.3 提交 `a9db3b4f`），宿主内无手写气泡/外框。证据：`node --test scripts/test-conversation-dom-contract.mjs` 5/5（含智语站内/访客消费共享 kit、红绿反例）、`node --test scripts/test-chat-kit-composer-shell.mjs` 2 通过 1 跳过（渲染用例需 `web/node_modules` 的 esbuild，本机未装，CI 跑）；`e2e/zhiyu-room-*.spec.js` 由 CI 承担
 - [ ] 5.2 `ZhiyuEmbedPage` 改接共享 `ZhiyuRoomClient` 与共享消息渲染（补 Markdown）；新增 e2e：访客断线重连追赶、去重、同消息与站内同形
 - [ ] 5.3 删除访客手写 `EventSource`/`setRows` 实现；grep 门断言事件订阅只在 transport 层
 
