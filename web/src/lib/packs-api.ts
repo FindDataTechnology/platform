@@ -71,6 +71,10 @@ export interface PackSummary {
    *  behaves exactly as pre-P3. */
   display?: PackDisplayV2;
   featured?: boolean;
+  /** Whether the pack declares all five display tracks. The featured RAIL
+   *  filters on this; `featured` itself stays the admin curation flag
+   *  (2026-12-02: gating the flag on translations broke marketplace.json). */
+  translated?: boolean;
   /** Agents in the latest version's manifest (marketplace agent-size filter). */
   agentCount?: number;
   /** Team posts (fleet.members) in the latest version's manifest — how many
