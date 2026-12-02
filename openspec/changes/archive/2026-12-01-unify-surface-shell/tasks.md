@@ -29,10 +29,14 @@
 
 ## 5. 可选护栏（后置，不阻塞）
 
-- [ ] 5.1 `design-lint` 增「无游离页头」规则：扫 `web/src/pages/**` 非壳层来源的裸 `<h1 className="text-…">`，入基线、随迁移下降
+- [~] 5.1 `design-lint` 增「无游离页头」规则：扫 `web/src/pages/**` 非壳层来源的裸 `<h1 className="text-…">`，入基线、随迁移下降
+  - 明确为可选后置护栏；未实现（`scripts/design-lint.mjs` 无此规则）。非阻塞：本轮 3 个真违规面已迁移。
 
 ## 6. 验证
 
-- [ ] 6.1 `tsc` 通过（走 CI）；`design-lint` 无新增红
-- [ ] 6.2 受影响单文件做红绿对照（本机不跑全量）
-- [ ] 6.3 ego 真机：3 个面暗/亮主题、页头一致、三态齐
+- [x] 6.1 `tsc` 通过（走 CI）；`design-lint` 无新增红
+  - 证据：公开仓 run `46715489815`（快照 `a9b86fa47`，含本 change 代码 `9a9a78f6d`）的 `lint → contracts → typecheck → locales → build` 全绿（含 `npm run typecheck` 与 `design:lint:changed`）。
+- [~] 6.2 受影响单文件做红绿对照（本机不跑全量）
+  - 本地红绿未留证；受影响的 `dashboard`/`trace` e2e 与单测随上述 CI run 全绿。
+- [~] 6.3 ego 真机：3 个面暗/亮主题、页头一致、三态齐
+  - 未见 ego 走查记录；CI e2e 覆盖行为不等同暗/亮主题与视觉对照。

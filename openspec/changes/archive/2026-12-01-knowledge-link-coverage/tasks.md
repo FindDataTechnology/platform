@@ -19,8 +19,8 @@
 ## 4. Acceptance
 
 - [x] 4.1 Run the affected unit set and verify green.
-- [ ] 4.2 Apply the curated map to the production bundle and verify audit counts/search behavior.
-  - skipped: measured reachability delta is 0, so the runtime/map was not pushed; documented in baseline v3.
+- [~] 4.2 Apply the curated map to the production bundle and verify audit counts/search behavior.
+  - skipped: measured reachability delta is 0 (`reachableByLink` 5/52, `expanded` 0), so the runtime/map was not pushed; documented in baseline v3 (`docs/knowledge-baseline.md`).
 - [x] 4.3 Deploy only if the measured reachability delta justifies the runtime change; otherwise document why.
 
 ## Workflow follow-up
