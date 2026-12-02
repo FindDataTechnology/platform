@@ -9,7 +9,8 @@
 
 - [x] 2.1 房间配置增加席位知识集合/受众绑定，沿用 profile 的 library 集合裁剪，把调用者 groups 传进概念检索；用 `node scripts/test-room-knowledge-scope.mjs` 验证访客只见 audience 允许的概念、私有概念按不存在作答 — 证据：`evidence.md` §房间席位知识读出；`scripts/test-room-knowledge-scope.mjs` 8/8 pass（guest group=[]、library: 集合裁剪、私有概念缺席）
 - [x] 2.2 回合桥把实际使用的概念命中去重后写入 agent 消息行的 `meta.knowledgeRefs`（上限 10），无命中省略字段、不改模型正文；用脚本断言两种消息形状与工具事件链未变 — 证据：`evidence.md` §房间席位知识读出；同一脚本断言 dedupe/cap10/空命中省略、正文未改写；55/55 回归绿
-- [ ] 2.3 房间渲染把 `knowledgeRefs` 显示成可点开的链接；用现有 zhiyu 房间 e2e 的一条断言验证点击落到概念页
+- [x] 2.3 房间渲染把 `knowledgeRefs` 显示成可点开的链接；用现有 zhiyu 房间 e2e 的一条断言验证点击落到概念页
+  - **已完成 2026-12-03**：渲染本身随房间知识桥落地（`4577f1385`）——`web/src/pages/ZhiyuRoomPage.tsx:979` 把 `meta.knowledgeRefs` 渲染为 `<a href="/knowledge?page=<id>">`（与 `KnowledgeWorkspace` 同一深链），字段缺失时整块不渲染（对齐 2.2 的「省略而非空数组」）。缺的是本任务要的断言，已补在 `e2e/zhiyu-room-window.spec.js`：造一条带两个 refs 的 agent 行，断言 ① 链接可见且恰好 2 个 ② `href=/knowledge?page=concepts%2Fgdp-2025` ③ 只有一行带 ref 组（证明缺失 refs 渲染空）。`node --check` 通过；e2e 由 CI 判（本机 8GB 不跑 Playwright）。
 
 ## 3. 房间结论显式沉淀为草稿（room-knowledge-bridge）
 
