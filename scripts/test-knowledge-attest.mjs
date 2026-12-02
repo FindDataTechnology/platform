@@ -8,6 +8,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "knowledge-attest-"));
 process.env.PLATFORM_DATA_DIR = tmp;
 process.env.DB_PATH = path.join(tmp, "app.db");
 process.env.KNOWLEDGE_DIR = path.join(tmp, "knowledge");
+for (const k of ["KNOWLEDGE_DAAS_URL", "KNOWLEDGE_DAAS_TOKEN", "KNOWLEDGE_DAAS_ALLOWLIST"]) delete process.env[k];
 
 const db = await import("../db.js");
 const store = await import("../knowledge-store.js");
@@ -32,54 +33,54 @@ function computation(id, extra = {}) {
   });
 }
 
-test("registered computation runs and attests with a stable digest", () => {
+test("registered computation runs and attests with a stable digest", async () => {
   store.createConcept({ id: "notes/a", type: "Note", title: "A", body: "a", by: "human:x", description: "x" });
   computation("computations/total");
 
-  const first = attest.runComputation(store.getConcept("computations/total"));
+  const first = await attest.runComputation(store.getConcept("computations/total"));
   assert.equal(first.verdict, "attested");
   assert.equal(typeof first.receipt.result, "number");
-  const second = attest.runComputation(store.getConcept("computations/total"));
+  const second = await attest.runComputation(store.getConcept("computations/total"));
   assert.equal(second.receipt.digest, first.receipt.digest, "digest excludes computed_at");
 });
 
-test("parameter validation and injection-looking values are refused", () => {
+test("parameter validation and injection-looking values are refused", async () => {
   computation("computations/notes", { computation: "bundle.type-count" });
 
-  assert.equal(attest.runComputation(store.getConcept("computations/notes"), {}).verdict, "invalid");
-  assert.equal(attest.runComputation(store.getConcept("computations/notes"), { type: 5 }).verdict, "invalid");
-  const ok = attest.runComputation(store.getConcept("computations/notes"), { type: "Note" });
+  assert.equal((await attest.runComputation(store.getConcept("computations/notes"), {})).verdict, "invalid");
+  assert.equal((await attest.runComputation(store.getConcept("computations/notes"), { type: 5 })).verdict, "invalid");
+  const ok = await attest.runComputation(store.getConcept("computations/notes"), { type: "Note" });
   assert.equal(ok.verdict, "attested");
   assert.ok(ok.receipt.result >= 1);
 
   const injected = store.getConcept("computations/notes");
   injected.frontmatter.computation = "os.system('rm -rf /')";
-  assert.equal(attest.runComputation(injected).verdict, "invalid");
+  assert.equal((await attest.runComputation(injected)).verdict, "invalid");
 });
 
-test("daas runtime is explicitly unavailable, never prose", () => {
+test("daas runtime is explicitly unavailable, never prose", async () => {
   computation("computations/daas", { runtime: "daas" });
-  const r = attest.runComputation(store.getConcept("computations/daas"));
+  const r = await attest.runComputation(store.getConcept("computations/daas"));
   assert.equal(r.verdict, "unavailable");
   assert.match(r.reason, /runtime_unavailable/);
   assert.equal(r.receipt, undefined);
 });
 
-test("missing runtime is invalid at run time and an error in lint", () => {
+test("missing runtime is invalid at run time and an error in lint", async () => {
   computation("computations/noruntime", { runtime: undefined });
-  assert.equal(attest.runComputation(store.getConcept("computations/noruntime")).verdict, "invalid");
+  assert.equal((await attest.runComputation(store.getConcept("computations/noruntime"))).verdict, "invalid");
   const lint = lintBundle(path.join(tmp, "knowledge"));
   assert.ok(lint.diagnostics.some((d) => d.ruleId === "attested-missing-runtime" && d.severity === "error"));
 });
 
-test("runs are audited and the latest verdict drives the read model", () => {
+test("runs are audited and the latest verdict drives the read model", async () => {
   const c = store.getConcept("computations/total");
-  const r = attest.runAndRecord(c);
+  const r = await attest.runAndRecord(c);
   assert.equal(r.verdict, "attested");
   const latest = attest.latestAttestation("computations/total");
   assert.equal(latest.verdict, "attested");
   assert.ok(latest.computedAt);
-  const bad = attest.runAndRecord(store.getConcept("computations/notes"), { type: 9 });
+  const bad = await attest.runAndRecord(store.getConcept("computations/notes"), { type: 9 });
   assert.equal(bad.verdict, "invalid");
   assert.equal(attest.latestAttestation("computations/notes").verdict, "invalid");
 });
