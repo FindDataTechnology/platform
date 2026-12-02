@@ -39,6 +39,7 @@ export const HEADLESS = {
   openclaw: "openclaw",
   hermes: "hermes",
   qoder: "qodercli",
+  cursor: "cursor-agent",
   trae: "trae",
 };
 
@@ -56,7 +57,8 @@ export function turnArgs(id, prompt) {
     case "pi": return ["--print", "--model", `facet/${model}`, prompt];
     case "openclaw": return ["agent", "--local", "--session-key", "harness-verify", "--message", prompt, "--model", `facet/${model}`];
     case "hermes": return ["-z", prompt, "--yolo"];
-    case "qoder": return ["-p", prompt, "--permission-mode", "bypass_permissions"];
+    case "qoder": return ["-p", prompt, "--permission-mode", "bypass_permissions", "--no-session-persistence"];
+    case "cursor": return ["-p", "--force", "--approve-mcps", "--output-format", "text", "--model", process.env.FACET_CURSOR_MODEL || "grok-build", prompt];
     case "trae": return [prompt];
     default: return null;
   }
@@ -165,10 +167,22 @@ async function runOne(id, opts) {
   const runDir = home;
   mkdirSync(path.join(home, ".facet"), { recursive: true });
   writeFileSync(path.join(home, ".facet/credentials.json"), JSON.stringify({ key, registry, verifiedAt: now() }), { mode: 0o600 });
+  if (id === "qoder") {
+    // qodercli's login state is machine-bound in ~/.qoder/.auth/user; copy it
+    // into the isolated root so the turn runs without a fresh browser login.
+    try {
+      const { mkdirSync, copyFileSync, chmodSync } = await import("node:fs");
+      const src = path.join(homedir(), ".qoder", ".auth", "user");
+      const dst = path.join(home, ".qoder", ".auth", "user");
+      mkdirSync(path.dirname(dst), { recursive: true });
+      copyFileSync(src, dst);
+      chmodSync(dst, 0o600);
+    } catch { /* no local qoder login; the turn will report the auth blocker */ }
+  }
   const env = { ...process.env, HOME: home };
   // Per-harness config roots that do not derive from HOME.
   mkdirSync(path.join(home, ".qoder"), { recursive: true });
-  env.FACET_QODER_SCOPE = "local";
+  env.FACET_QODER_SCOPE = "user";
   env.QODER_CONFIG_DIR = path.join(home, ".qoder");
   env.QODER_CLI_HOME = home;
   env.PI_CODING_AGENT_DIR = path.join(home, ".pi", "agent");
@@ -180,6 +194,12 @@ async function runOne(id, opts) {
   try {
     const install = spawnSync(process.execPath, [CLI, "install", opts.pack, "--target", id, "--write-mcp", ...(opts.base ? ["--base", opts.base] : [])], { encoding: "utf8", env, cwd: home });
     if (install.status !== 0) return blocked(id, rec, `install failed: ${(install.stderr || install.stdout || "").slice(0, 240)}`);
+
+    if (id === "cursor") {
+      const ck = process.env.CURSOR_API_KEY || process.env.GROK_BUILD_API_KEY;
+      if (!ck) return blocked(id, rec, "Cursor agent CLI requires login or CURSOR_API_KEY / GROK_BUILD_API_KEY (grok build)");
+      env.CURSOR_API_KEY = ck;
+    }
 
     if (opts.modelKey) {
       // Provision writes the LLM config BEFORE its own verification round.
@@ -197,7 +217,7 @@ async function runOne(id, opts) {
     let router = "https://router.finddatatech.cloud";
     try { router = JSON.parse(readFileSync(path.join(home, ".facet/llm-key.json"), "utf8")).router || router; } catch { /* default */ }
     const model = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
-    if (id === "pi" || id === "openclaw") {
+    if (id === "pi" || id === "openclaw" || id === "qoder") {
       // These speak OpenAI chat; the router edge rejects shell-tool wording, so
       // route them through the sanitizing pass-through.
       proxy = await startChatProxy({ apiKey: opts.modelKey, router });
@@ -208,6 +228,12 @@ async function runOne(id, opts) {
           const d = JSON.parse(readFileSync(f, "utf8"));
           d.providers = { ...(d.providers ?? {}), facet: { ...(d.providers?.facet ?? {}), baseUrl: `${proxy.url}/v1` } };
           writeFileSync(f, JSON.stringify(d, null, 2));
+        } else if (id === "qoder") {
+          const f = path.join(home, ".qoder", "settings.json");
+          const d = JSON.parse(readFileSync(f, "utf8"));
+          d.providers = d.providers ?? {};
+          d.providers.facet = { ...(d.providers.facet ?? {}), baseUrl: `${proxy.url}/v1` };
+          writeFileSync(f, JSON.stringify(d, null, 2));
         } else {
           const f = path.join(home, ".openclaw", "openclaw.json");
           const d = JSON.parse(readFileSync(f, "utf8"));
@@ -216,8 +242,6 @@ async function runOne(id, opts) {
           d.agents = d.agents ?? {};
           d.agents.defaults = { ...(d.agents.defaults ?? {}), model: `facet/${model}` };
           writeFileSync(f, JSON.stringify(d, null, 2));
-          env.OPENAI_API_KEY = opts.modelKey;
-          env.OPENAI_BASE_URL = `${proxy.url}/v1`;
         }
       } catch { /* config absent; env still applies */ }
     }

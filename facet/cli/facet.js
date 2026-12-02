@@ -495,7 +495,13 @@ async function writeMcpConfig(target, { registry, servers, key, project, oauth }
     if (t.cli) {
       const { spawnSync } = await import("node:child_process");
       const r = spawnSync(target, t.cli(url, headers), { encoding: "utf8", shell: process.platform === "win32" });
-      if (r.status !== 0) throw new Error(`${target} 拒绝写入 MCP 配置：${String(r.stderr || r.stdout || "").trim().slice(0, 200)}`);
+      const cliOut = String(r.stderr || r.stdout || "");
+      // qodercli upserts the entry and then exits non-zero with "already
+      // exists" when the key pre-existed (idempotency bug, verified 2026-12-02).
+      // The entry IS written, so this is success, not a refusal.
+      if (r.status !== 0 && !/already exists/i.test(cliOut)) {
+        throw new Error(`${target} 拒绝写入 MCP 配置：${cliOut.trim().slice(0, 200)}`);
+      }
       files.push(`${target} mcp add-json ${s.registryName}`);
       continue;
     }
