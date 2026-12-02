@@ -425,6 +425,16 @@
         "steward": {
           "expertName": "Team Steward"
         }
+      },
+      "firstRun": {
+        "title": "A first look at where I can help",
+        "loading": "Looking…",
+        "failed": "Could not read your state.",
+        "retry": "Retry",
+        "gap": "Blocker: ",
+        "startTeam": "Start a team",
+        "startExpert": "Build an expert",
+        "justChat": "Just chat"
       }
     },
     "preset": {
@@ -490,7 +500,15 @@
       "packSection": "Agent roles",
       "mineSection": "My experts",
       "otherSection": "Other assistants",
-      "composeLocked": "This session already started, so its mode is fixed; start a new chat to switch."
+      "composeLocked": "This session already started, so its mode is fixed; start a new chat to switch.",
+      "plainName": "Platform assistant",
+      "plainHint": "Full capability, no specialisation",
+      "searchPlaceholder": "Search assistants and experts",
+      "searchEmpty": "No matching assistant",
+      "defaultSection": "Current",
+      "modeSection": "Runtime mode",
+      "newChatBadge": "New chat",
+      "newChatHint": "Starts in a new chat"
     },
     "loadingEarlier": "Loading…",
     "backToBottom": "Back to bottom",

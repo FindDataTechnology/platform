@@ -425,6 +425,16 @@
         "steward": {
           "expertName": "Intendant d'Équipe"
         }
+      },
+      "firstRun": {
+        "title": "Un premier aperçu de ce que je peux faire",
+        "loading": "Génération…",
+        "failed": "Impossible de lire votre état.",
+        "retry": "Réessayer",
+        "gap": "Blocage : ",
+        "startTeam": "Créer une équipe",
+        "startExpert": "Créer un expert",
+        "justChat": "Juste discuter"
       }
     },
     "preset": {
@@ -490,7 +500,15 @@
       "packSection": "Rôles d'agents",
       "mineSection": "Mes experts",
       "otherSection": "Autres assistants",
-      "composeLocked": "Cette session a déjà commencé, son mode est fixé ; ouvrez un nouveau chat pour changer."
+      "composeLocked": "Cette session a déjà commencé, son mode est fixé ; ouvrez un nouveau chat pour changer.",
+      "plainName": "Assistant de la plateforme",
+      "plainHint": "Capacité complète, sans spécialisation",
+      "searchPlaceholder": "Rechercher des assistants et experts",
+      "searchEmpty": "Aucun assistant correspondant",
+      "defaultSection": "Actuel",
+      "modeSection": "Mode d'exécution",
+      "newChatBadge": "Nouvelle discussion",
+      "newChatHint": "Commence dans une nouvelle discussion"
     },
     "loadingEarlier": "Chargement…",
     "backToBottom": "Revenir en bas",

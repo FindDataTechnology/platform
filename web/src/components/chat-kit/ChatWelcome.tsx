@@ -89,14 +89,15 @@ export function ChatWelcome({ onPrefill, send, domainId }: Props) {
   // outranks the current surface: it shows the guidance even while the
   // questionnaire is still open, and never moves the stage.
   const showGuidance = !domainMode && (replay || (!questionnaireActive && stage === "provisioned"));
-  // Door is a secondary entry: allowed at `new` (the ask phase) and `done`, but
-  // not while the configuration confirmation (`role_answered`) or the
-  // first-result guidance owns the surface. It sits BELOW the prompts, so it
-  // does not compete with the questionnaire's ask phase.
-  const showDoor = !domainMode && !replay && !showGuidance && (stage === "new" || stage === "done");
-  // First-run observation card (first-agent-steward-default): independent slot,
-  // never while the questionnaire owns the surface; coexists with the door.
-  const showFirstRun = !domainMode && !replay && !questionnaireActive && !showGuidance && (stage === "new" || stage === "done");
+  // Door and observation card are two renderings of the SAME start-here forks
+  // (first-agent-default D4). The card carries them itself whenever it renders
+  // (no questionnaire owning the surface); the door covers every other case —
+  // beside the questionnaire, and whenever the card is absent — so the entry
+  // never disappears and the forks are never printed twice.
+  const showFirstRun =
+    !domainMode && !replay && !questionnaireActive && !showGuidance && (stage === "new" || stage === "done");
+  const showDoor =
+    !domainMode && !replay && !showGuidance && (stage === "new" || stage === "done") && !showFirstRun;
 
   // Most-recently-updated first. updatedAt is string | number (legacy stores
   // used epoch ms); coerce to a string for the comparison.

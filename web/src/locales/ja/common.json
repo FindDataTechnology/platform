@@ -425,6 +425,16 @@
         "steward": {
           "expertName": "チームスチュワード"
         }
+      },
+      "firstRun": {
+        "title": "まずできることを見てみましょう",
+        "loading": "生成中…",
+        "failed": "状態を読めませんでした。",
+        "retry": "再試行",
+        "gap": "詰まり: ",
+        "startTeam": "チームを作る",
+        "startExpert": "エキスパートを作る",
+        "justChat": "とりあえず話す"
       }
     },
     "preset": {
@@ -490,7 +500,15 @@
       "packSection": "エージェントの役割",
       "mineSection": "自分のエキスパート",
       "otherSection": "その他のアシスタント",
-      "composeLocked": "このセッションは既に開始済みのためモードは固定です。新しいチャットで切り替えられます。"
+      "composeLocked": "このセッションは既に開始済みのためモードは固定です。新しいチャットで切り替えられます。",
+      "plainName": "プラットフォーム標準",
+      "plainHint": "全機能・専門化なし",
+      "searchPlaceholder": "アシスタントやエキスパートを検索",
+      "searchEmpty": "一致するアシスタントがありません",
+      "defaultSection": "現在",
+      "modeSection": "実行モード",
+      "newChatBadge": "新しい会話",
+      "newChatHint": "新しい会話で開始します"
     },
     "loadingEarlier": "読み込み中…",
     "backToBottom": "最下部へ",

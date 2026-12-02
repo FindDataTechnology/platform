@@ -25,7 +25,7 @@
 // `agent-preset-picker` testid contract from the retired picker carries over
 // unchanged, with agent rows wearing `data-preset-id` of their agent id.
 
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Loader2, SlidersHorizontal, TriangleAlert, UserRound, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useChatStore } from "@platform/core";
@@ -60,7 +60,6 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 export function presetDisplayName(preset: PresetInfo, t: (k: string) => string): string {
   return SHIPPED_PRESET_IDS.has(preset.id) ? t(`chat.preset.names.${preset.id}`) : preset.name;
 }
-
 export function presetDisplayDescription(preset: PresetInfo, t: (k: string) => string): string {
   return SHIPPED_PRESET_IDS.has(preset.id)
     ? t(`chat.preset.descriptions.${preset.id}`)
@@ -111,25 +110,51 @@ export function AssistantPicker({ send, variant }: Props) {
   // Composition presets the picker offers: shipped modes filtered to
   // `standard` unless the layout opts in, minus every preset that a roster
   // agent already represents (the agent row wins — one entity, one row).
+  //
+  // `standard` is deliberately NOT offered (first-agent-default D2): it is the
+  // composition ROOT and the boot fallback, and the plain assistant the user
+  // actually talks to is the `local` roster row. Offering both was two names
+  // for one runtime, and picking the composition row cost the most expensive
+  // path in the app (full-scope patch rewrite + restart; measured 2026-12-02:
+  // one `standard` switch rewrote 41 MCP servers and blew the 180s handshake).
+  // The remaining shipped modes (code/minimal/cordis) stay reachable when a
+  // deployment opts in.
   const agentKeys = useMemo(() => new Set(agents.map((a) => rosterKey(a.id))), [agents]);
+  // Search (display only — the store keeps the full roster). Matches the
+  // displayed name, the id, the pack name and the deployment's localized name
+  // for the plain assistant, case-insensitively.
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const matches = useCallback(
+    (a: AgentInfo) => {
+      if (!q) return true;
+      const plain = a.id === "local" ? t("chat.assistant.plainName") : "";
+      return [a.name, a.id, a.packName, plain]
+        .filter((s): s is string => typeof s === "string" && s.length > 0)
+        .some((s) => s.toLowerCase().includes(q));
+    },
+    [q, t],
+  );
   const compositionRows = useMemo(
     () =>
       presets.filter((p) => {
+        if (p.id === "standard") return false;
         if (agentKeys.has(rosterKey(p.id))) return false;
-        if (SHIPPED_PRESET_IDS.has(p.id) && p.id !== "standard" && !compositionModesVisible) return false;
+        if (SHIPPED_PRESET_IDS.has(p.id) && !compositionModesVisible) return false;
+        if (q && !(presetDisplayName(p, t) + p.id).toLowerCase().includes(q)) return false;
         return true;
       }),
-    [presets, agentKeys, compositionModesVisible],
+    [presets, agentKeys, compositionModesVisible, q, t],
   );
 
   // Persona sections from the agent roster. Pack roles group by pack, and a
   // pack declaring cluster metadata renders its group header with the
   // load-entire-cluster affordance (defaults first — the lead).
-  const packAgents = useMemo(() => agents.filter((a) => a.packId), [agents]);
-  const myExperts = useMemo(() => agents.filter((a) => a.customPreset), [agents]);
+  const packAgents = useMemo(() => agents.filter((a) => a.packId && matches(a)), [agents, matches]);
+  const myExperts = useMemo(() => agents.filter((a) => a.customPreset && matches(a)), [agents, matches]);
   const otherAgents = useMemo(
-    () => agents.filter((a) => !a.packId && !a.customPreset),
-    [agents],
+    () => agents.filter((a) => !a.packId && !a.customPreset && matches(a)),
+    [agents, matches],
   );
   const packGroups = useMemo(() => {
     const byPack = new Map<string, AgentInfo[]>();
@@ -157,6 +182,12 @@ export function AssistantPicker({ send, variant }: Props) {
   // deployment with neither (no roster, one local agent) renders no control.
   const hasChoice =
     compositionRows.length > 0 || agents.length > 1 || packAgents.length > 0 || myExperts.length > 0;
+  // "Nothing matched" is only honest when the filter is ON and nothing in the
+  // FULL roster matched — an empty roster renders no control at all (above).
+  const nothingMatches =
+    q.length > 0 &&
+    compositionRows.length === 0 &&
+    !agents.some((a) => matches(a));
   if (!hasChoice) return null;
 
   const pending = pendingConfig === "preset" || pendingConfig === "agent";
@@ -167,8 +198,14 @@ export function AssistantPicker({ send, variant }: Props) {
   const personaName = agents.find((a) => a.id === currentAgent)?.name || currentAgent;
   const compositionName = (() => {
     const p = presets.find((x) => x.id === currentPreset);
-    return p ? presetDisplayName(p, t) : currentPreset ?? t("chat.preset.unset");
+    if (p) return presetDisplayName(p, t);
+    // No roster row for the live preset. `standard` is the composition root
+    // (never a picker row now), so it reads as the plain assistant rather than
+    // a raw id; anything else keeps its id so a broken roster is visible.
+    if (currentPreset === "standard") return t("chat.assistant.plainName");
+    return currentPreset ?? t("chat.preset.unset");
   })();
+  // The plain assistant reads by its product name, not the runtime's `local`.
   const triggerLabel = currentAgent && currentAgent !== "local" ? personaName : compositionName;
 
   // Load-entire-cluster (agent-cluster-core): bind a dynamic cluster to the
@@ -212,9 +249,11 @@ export function AssistantPicker({ send, variant }: Props) {
   const chooseAgent = (a: AgentInfo) => {
     setOpen(false);
     if (a.id === currentAgent || isStreaming || pendingConfig) return;
-    // Pack roles apply through a preset recomposition; dsh refuses that once a
-    // session has turns. Refuse here too so no path sends a doomed set_agent.
-    if (!canCompose && a.packId) return;
+    // A focused persona applies through a preset recomposition, and dsh refuses
+    // that once a session has turns. The server opens the new conversation the
+    // switch needs (first-agent-default D3) and applies the choice there, so
+    // the control stays live instead of failing with a toast that names no
+    // remedy (measured 2026-12-02). The old conversation stays in the list.
     setPendingConfig("agent");
     send({ type: "set_agent", id: a.id });
   };
@@ -239,17 +278,30 @@ export function AssistantPicker({ send, variant }: Props) {
       </span>
     ) : undefined;
 
+  // The plain assistant (`local`) is renamed in the picker: the runtime row is
+  // called "FD"/"Platform" after the deployment's product name, which says
+  // nothing about what the selection means. It IS the platform's full-capability
+  // assistant, and the subtitle says so (first-agent-default D2).
+  const agentLabel = (a: AgentInfo) =>
+    a.id === "local" ? t("chat.assistant.plainName") : a.name || a.id;
+
+  // A focused persona needs the preset pipeline. Once the conversation has
+  // turns, the server opens a NEW conversation for the pick (first-agent-default
+  // D3) — so the row tells the user that up front instead of looking like a
+  // same-conversation switch. It stays ENABLED: the action is real.
+  const needsNewChat = (a: AgentInfo) =>
+    !canCompose && a.id !== "local" && Boolean(a.packId || a.customPreset);
+
   const agentRow = (a: AgentInfo) => (
     <div key={a.id} className="flex items-center gap-0.5">
       <button
         type="button"
         role="menuitemradio"
         aria-checked={a.id === currentAgent}
-        disabled={isStreaming || pendingConfig !== null || (!canCompose && Boolean(a.packId))}
+        disabled={isStreaming || pendingConfig !== null}
         onClick={() => chooseAgent(a)}
         data-testid="agent-preset-option"
         data-preset-id={a.id}
-        title={!canCompose && a.packId ? t("chat.assistant.composeLocked") : undefined}
         className={cn(
           "flex min-w-0 flex-1 flex-col items-start gap-0.5 px-3 py-1.5 text-left text-xs",
           "disabled:cursor-not-allowed disabled:opacity-40",
@@ -257,16 +309,25 @@ export function AssistantPicker({ send, variant }: Props) {
         )}
       >
         <span className="flex w-full items-center gap-1.5">
-          <span className="min-w-0 truncate font-mono">{a.name || a.id}</span>
+          <span className="min-w-0 truncate font-mono">{agentLabel(a)}</span>
           {a.customPreset && (
             <span className="inline-flex shrink-0 items-center gap-0.5 rounded border border-border px-1 py-px text-[10px] text-muted-foreground">
               <UserRound className="h-2.5 w-2.5" aria-hidden="true" />
               {t("chat.preset.userBadge")}
             </span>
           )}
+          {needsNewChat(a) && (
+            <span className="shrink-0 rounded border border-border px-1 py-px text-[9px] text-muted-foreground">
+              {t("chat.assistant.newChatBadge")}
+            </span>
+          )}
           {focusBadge(a)}
         </span>
-        {a.name && a.id !== a.name && <span className="w-full truncate text-[10px] text-muted-foreground">{a.id}</span>}
+        {a.id === "local" ? (
+          <span className="w-full truncate text-[10px] text-muted-foreground">{t("chat.assistant.plainHint")}</span>
+        ) : (
+          a.name && a.id !== a.name && <span className="w-full truncate text-[10px] text-muted-foreground">{a.id}</span>
+        )}
         {/* Compact spec sheet (add-agent-spec-sheet): the SAME component the
             market detail renders, compact density. Data-driven from the
             roster — bucket chips only when the roster carries counts
@@ -283,8 +344,11 @@ export function AssistantPicker({ send, variant }: Props) {
             className="pt-0.5"
           />
         )}
-        {!canCompose && a.packId && (
-          <span className="w-full text-xs text-muted-foreground">{t("chat.assistant.composeLocked")}</span>
+        {/* The row stays enabled mid-conversation; the server opens the new
+            conversation the recomposition needs. Say so instead of the old
+            "session is fixed" refusal (first-agent-default D3). */}
+        {needsNewChat(a) && (
+          <span className="w-full text-[10px] text-muted-foreground">{t("chat.assistant.newChatHint")}</span>
         )}
       </button>
       {(a.packId || a.customPreset) && (
@@ -366,9 +430,29 @@ export function AssistantPicker({ send, variant }: Props) {
           )}
         >
           <div className="max-h-[22rem] overflow-y-auto py-1">
+            {/* 163-row rosters are the norm on an established account; without
+                a filter the only way to reach a role is scrolling (measured
+                2026-12-02). Filtering is display-only — the store keeps the
+                full roster. */}
+            <div className="px-2 pb-1 pt-1">
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t("chat.assistant.searchPlaceholder")}
+                aria-label={t("chat.assistant.searchPlaceholder")}
+                data-testid="agent-preset-search"
+                className="w-full rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary/40 focus:outline-none"
+              />
+            </div>
+            {nothingMatches && (
+              <p className="px-3 py-2 text-xs text-muted-foreground" data-testid="agent-preset-empty">
+                {t("chat.assistant.searchEmpty")}
+              </p>
+            )}
             {compositionRows.length > 0 && (
               <div className="border-b border-border py-1">
-                <SectionLabel>{t("chat.assistant.standardSection")}</SectionLabel>
+                <SectionLabel>{t("chat.assistant.modeSection")}</SectionLabel>
                 {compositionRows.map((p) => {
                   const active = p.id === currentPreset && (!currentAgent || currentAgent === "local");
                   return (
