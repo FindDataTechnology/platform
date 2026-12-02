@@ -12,6 +12,17 @@ export type {
   ChatHeaderCluster,
   ChatHeaderLabels,
 } from "./ChatHeader.js";
+export { ActionCard } from "./ActionCard.js";
+export type {
+  ActionCardProps,
+  ActionCardLabels,
+  ActionCardTransport,
+  ActionOutcome,
+  ActionProposal,
+  ActionFieldError,
+  UserFilledArg,
+  UserValue,
+} from "./ActionCard.js";
 export { useConversationSnapshot } from "./controller.js";
 export type {
   ConversationController,

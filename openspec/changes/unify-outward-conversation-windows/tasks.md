@@ -11,6 +11,7 @@
 - [ ] 1.2 发布 `@finddatatechnology/chat-kit` 并让壹座内窗改用它（行为零变化）
   - [x] 源版本对齐已发布 `0.1.1`；壹座 `MessageBubble` 改由发布包渲染（宿主 token 经 `className` 注入，行为零变化）；web 依赖/lock 接包；新增 `packages/chat-kit/test/consumer.test.mjs` 漂移门
   - [~] 2026-12-02 有界推进（未完成）：发布包新增宿主无关的 `ChatHeader`（`src/ChatHeader.tsx`，注入 `slice`/`boundCluster`/`onRename`/`onOpenMenu`/`actions`，无 store 依赖）+ 注入渲染测试（`test/chat-header.test.mjs`，同进程两个 slice 渲染出不同标题/集群/菜单态）。壹座 `web/src/components/chat-kit/ChatHeader.tsx` 仍走 `useChatStore` 默认路径、行为未变；整体换包仍待 ActionCard/turns 抽离与发布包版本/CI 接线。
+  - [~] 2026-12-02 有界推进（未完成）：发布包新增宿主无关的 `ActionCard`（`src/ActionCard.tsx`，注入 `proposal`/`transport`（approve/reject 由宿主实现，组件不 `fetch`）/`labels`/`onNavigate`，无 i18n/router/store 依赖）+ 注入渲染测试（`test/action-card.test.mjs`，pending 与 executed 两份 proposal 同进程渲染出不同确认面/结果面）。壹座 `web/src/components/chat-kit/ActionCard.tsx` 仍走 `useTranslation`/`useNavigate`/原始 fetch 默认路径、行为未变；整体换包仍待 UserTurn/ToolBlock 等剩余 store-bound 组件抽离与发布包版本/CI 接线。
 - [x] 1.3 四个 adapter 单测：WS / A2A / room-SSE / AG-UI
 
 ## 2. 萬星外窗
