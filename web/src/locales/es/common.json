@@ -1037,6 +1037,12 @@
     "guidesEmpty": "Aún no hay guías por escenario."
   },
   "botsPage": {
+    "handshakeHints": {
+      "unreachable": "No se pudo alcanzar la plataforma. Comprueba que el servidor tenga salida a Internet e inténtalo de nuevo.",
+      "bad-signature": "La configuración de firma del callback no coincide. Vuelve a copiar el Token y EncodingAESKey desde la consola de la plataforma.",
+      "invalid-credentials": "La plataforma rechazó estas credenciales. Revisa los IDs y secretos (por ejemplo CorpID/Secret o App ID/App Secret) y que la app siga activa.",
+      "other": "Falló la verificación con la plataforma. Revisa las credenciales y la configuración de la consola e inténtalo de nuevo."
+    },
     "title": "Bots",
     "subtitle": "Conecta el asistente a chats de WeCom, Feishu, Telegram y WeChat Official Account.",
     "addBot": "Añadir bot",

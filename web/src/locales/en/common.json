@@ -1037,6 +1037,12 @@
     "guidesEmpty": "No scenario guides yet."
   },
   "botsPage": {
+    "handshakeHints": {
+      "unreachable": "Could not reach the platform. Check that the server has outbound network access, then try again.",
+      "bad-signature": "The callback signature settings do not match. Copy the callback Token and EncodingAESKey from the platform console again.",
+      "invalid-credentials": "The platform rejected these credentials. Check the IDs and secrets (for example CorpID/Secret or App ID/App Secret) and whether the app is still enabled.",
+      "other": "The platform handshake failed. Check the credentials and the platform console settings, then try again."
+    },
     "title": "Bots",
     "subtitle": "Connect the assistant to WeCom, Feishu, Telegram, and WeChat Official Account chats.",
     "addBot": "Add bot",

@@ -1037,6 +1037,12 @@
     "guidesEmpty": "还没有可用的场景教程。"
   },
   "botsPage": {
+    "handshakeHints": {
+      "unreachable": "无法连接平台。请确认服务器可以访问外网后重试。",
+      "bad-signature": "回调签名配置不一致。请从平台控制台重新复制回调 Token 与 EncodingAESKey。",
+      "invalid-credentials": "平台拒绝了这组凭据。请检查 ID 与密钥（如 CorpID/Secret 或 App ID/App Secret），并确认应用仍处于启用状态。",
+      "other": "平台握手验证失败。请检查凭据与控制台配置后重试。"
+    },
     "title": "机器人",
     "subtitle": "将助手接入企业微信、飞书、Telegram 和微信公众号会话。",
     "addBot": "添加机器人",

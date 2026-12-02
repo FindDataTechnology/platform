@@ -42,6 +42,7 @@ import {
   type Bot,
   type BotType,
   type BotDispositionSummary,
+  type BotApiError,
 } from "@platform/core";
 
 type FormState =
@@ -373,7 +374,14 @@ function BotForm({
       showToast({ severity: "error", title: t("botsPage.saved") });
       onSaved();
     } catch (e) {
-      setError((e as Error).message);
+      // A refused platform handshake arrives classified (4.3): say what to fix
+      // instead of echoing an HTTP string the customer cannot act on.
+      const failure = (e as BotApiError).failure;
+      setError(
+        failure
+          ? t(`botsPage.handshakeHints.${failure}`, { defaultValue: t("botsPage.handshakeHints.other") })
+          : (e as Error).message,
+      );
     } finally {
       setSaving(false);
     }

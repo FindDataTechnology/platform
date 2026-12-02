@@ -1037,6 +1037,12 @@
     "guidesEmpty": "シナリオガイドはまだありません。"
   },
   "botsPage": {
+    "handshakeHints": {
+      "unreachable": "プラットフォームに接続できません。サーバーが外部ネットワークにアクセスできるか確認して、再試行してください。",
+      "bad-signature": "コールバック署名の設定が一致しません。プラットフォーム管理画面の Token と EncodingAESKey をコピーし直してください。",
+      "invalid-credentials": "プラットフォームが認証情報を拒否しました。ID とシークレット（CorpID/Secret、App ID/App Secret など）とアプリが有効か確認してください。",
+      "other": "プラットフォームのハンドシェイクに失敗しました。認証情報と管理画面の設定を確認して再試行してください。"
+    },
     "title": "ボット",
     "subtitle": "アシスタントを WeCom・Feishu・Telegram・WeChat 公式アカウントのチャットに接続します。",
     "addBot": "ボットを追加",
