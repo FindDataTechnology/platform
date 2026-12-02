@@ -324,7 +324,7 @@ export function AssistantPicker({ send, variant }: Props) {
           {focusBadge(a)}
         </span>
         {a.id === "local" ? (
-          <span className="w-full truncate text-[10px] text-muted-foreground">{t("chat.assistant.plainHint")}</span>
+          <span className="w-full truncate text-[11px] text-muted-foreground">{t("chat.assistant.plainHint")}</span>
         ) : (
           a.name && a.id !== a.name && <span className="w-full truncate text-[10px] text-muted-foreground">{a.id}</span>
         )}
@@ -348,7 +348,7 @@ export function AssistantPicker({ send, variant }: Props) {
             conversation the recomposition needs. Say so instead of the old
             "session is fixed" refusal (first-agent-default D3). */}
         {needsNewChat(a) && (
-          <span className="w-full text-[10px] text-muted-foreground">{t("chat.assistant.newChatHint")}</span>
+          <span className="w-full text-[11px] text-muted-foreground">{t("chat.assistant.newChatHint")}</span>
         )}
       </button>
       {(a.packId || a.customPreset) && (
