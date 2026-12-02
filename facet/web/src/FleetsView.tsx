@@ -11,7 +11,7 @@
 // is "no executor attached" — the view model's `executor: null` is rendered
 // explicitly, never as a running state.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConsoleBody } from "@/components/console/ConsoleBody";
 import { Button } from "@/components/ui/button";
@@ -58,6 +58,9 @@ interface LiveRunFrame {
   memberId?: string | null;
   message?: string | null;
   at?: number | null;
+  // Local monotonic key: wire frames carry no stable unique id, and the list is
+  // capped/transient, so a render key must not be the array index.
+  _k?: number;
 }
 const LIVE_FRAME_TYPES = new Set(["RUN_STARTED", "RUN_FINISHED", "RUN_ERROR"]);
 
@@ -94,6 +97,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
   // Live run-lifecycle overlay (facet-agui-run-and-review 2.2/7.x). Only
   // subscribed when the team is linked to a run domain; frames are transient.
   const [liveFrames, setLiveFrames] = useState<LiveRunFrame[]>([]);
+  const liveSeq = useRef(0);
   const [liveStatus, setLiveStatus] = useState<"idle" | "connecting" | "live" | "unavailable">("idle");
 
   const loadList = useCallback(async () => {
@@ -191,7 +195,9 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
         return;
       }
       if (!frame || !LIVE_FRAME_TYPES.has(frame.type)) return;
-      setLiveFrames((cur) => [...cur, frame as LiveRunFrame].slice(-20));
+      liveSeq.current += 1;
+      const frameKey = liveSeq.current;
+      setLiveFrames((cur) => [...cur, { ...frame, _k: frameKey } as LiveRunFrame].slice(-20));
     };
     es.onerror = () => {
       // Close so the browser does not reconnect-hammer a down run domain; the
@@ -662,7 +668,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                   </p>
                 ) : (
                   <ul className="space-y-1" data-testid="facet-fleet-live-frames">
-                    {liveFrames.map((f, i) => {
+                    {liveFrames.map((f) => {
                       const title = f.memberId
                         ? detail.members.find((m) => m.id === f.memberId)?.title ??
                           runMemberTitles.get(f.memberId) ??
@@ -671,7 +677,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                       const label =
                         f.type === "RUN_STARTED" ? "开始运行" : f.type === "RUN_ERROR" ? "运行出错" : "运行结束";
                       return (
-                        <li key={`${f.type}-${f.memberId ?? "?"}-${f.at ?? i}-${i}`} className="flex items-baseline justify-between gap-2 text-xs">
+                        <li key={f._k} className="flex items-baseline justify-between gap-2 text-xs">
                           <span className="min-w-0 truncate text-foreground">
                             {title} · {label}
                             {f.type === "RUN_ERROR" && f.message ? `：${f.message}` : ""}

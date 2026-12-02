@@ -4386,7 +4386,23 @@
     "notJson": "not valid JSON",
     "packIdWord": "agent id",
     "visibility": "Visibility",
-    "emptyNext": "Open the studio to create your first pack"
+    "emptyNext": "Open the studio to create your first pack",
+    "channels": {
+      "title": "Notification channels",
+      "hint": "Bind your own IM channel; data-flow updates are pushed here.",
+      "unavailable": "Channel settings aren't reachable in this environment.",
+      "gotoPlatform": "Configure in 壹座",
+      "empty": "No channel bound yet",
+      "loading": "Loading…",
+      "name": "Channel name",
+      "namePlaceholder": "e.g. My WeCom",
+      "bot": "Bot",
+      "botPlaceholder": "Select a bot",
+      "chatKey": "Chat",
+      "chatKeyPlaceholder": "Chat key with this bot",
+      "bind": "Bind",
+      "delete": "Delete"
+    }
   },
   "zhiyu": {
     "title": "Zhiyu · Rooms",

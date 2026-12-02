@@ -4386,7 +4386,23 @@
     "notJson": "JSON invalide",
     "packIdWord": "id de l'agent",
     "visibility": "Visibilité",
-    "emptyNext": "Ouvrez le studio pour créer votre premier pack"
+    "emptyNext": "Ouvrez le studio pour créer votre premier pack",
+    "channels": {
+      "title": "Canaux de notification",
+      "hint": "Liez votre propre canal IM ; les mises à jour du flux arrivent ici.",
+      "unavailable": "La configuration des canaux est indisponible dans cet environnement.",
+      "gotoPlatform": "Configurer dans 壹座",
+      "empty": "Aucun canal lié",
+      "loading": "Chargement…",
+      "name": "Nom du canal",
+      "namePlaceholder": "ex. Mon WeCom",
+      "bot": "Bot",
+      "botPlaceholder": "Choisir un bot",
+      "chatKey": "Conversation",
+      "chatKeyPlaceholder": "Clé de conversation avec ce bot",
+      "bind": "Lier",
+      "delete": "Supprimer"
+    }
   },
   "zhiyu": {
     "title": "Zhiyu · Salons",

@@ -4386,7 +4386,23 @@
     "notJson": "有効な JSON ではありません",
     "packIdWord": "エージェントid",
     "visibility": "可視性",
-    "emptyNext": "スタジオを開いて最初のパッケージを作る"
+    "emptyNext": "スタジオを開いて最初のパッケージを作る",
+    "channels": {
+      "title": "通知チャンネル",
+      "hint": "自分のIMチャンネルを紐付けます。データフローの更新がここに届きます。",
+      "unavailable": "この環境ではチャンネル設定にアクセスできません。",
+      "gotoPlatform": "1座で設定",
+      "empty": "まだチャンネル未紐付け",
+      "loading": "読み込み中…",
+      "name": "チャンネル名",
+      "namePlaceholder": "例：自分のWeCom",
+      "bot": "ボット",
+      "botPlaceholder": "ボットを選択",
+      "chatKey": "会話",
+      "chatKeyPlaceholder": "このボットとの会話キー",
+      "bind": "紐付け",
+      "delete": "削除"
+    }
   },
   "zhiyu": {
     "title": "Zhiyu · ルーム",
