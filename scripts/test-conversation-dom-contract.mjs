@@ -72,7 +72,7 @@ const SURFACES = [
       },
       {
         file: "web/src/pages/ZhiyuEmbedPage.tsx",
-        includes: ['from "@/components/chat-kit/MessageBubble"'],
+        includes: ['from "@/components/chat-kit/MessageBubble"', "ZhiyuRoomClient"],
       },
       // Both room surfaces' message body is the shared Markdown, not pre-wrap.
       { file: "web/src/components/zhiyu/RoomComposer.tsx", includes: ['from "@/components/chat-kit/Markdown"'] },

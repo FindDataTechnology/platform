@@ -8,17 +8,13 @@
 //   raw-a2a-stream     — names the JSON-RPC `message/stream` method (raw A2A SSE)
 //
 // Approved transport module: web/src/lib/zhiyu-room-transport.ts — it owns the
-// room subscription (buffering, cursor, reconnect) and takes the EventSource
-// factory by injection.
+// room subscription (buffering, cursor, reconnect) and constructs the browser
+// EventSource (pages may inject a factory in tests, but need not).
 //
 // Accounted debt (allowlisted below, NOT "fixed" by excluding the file):
 //   lib/team-a2a.ts          — hand-parsed A2A SSE; retires when the team-call
 //                              answer moves to the shared conversation layer
 //                              (proposal P2 / D3 A2A adapter).
-//   pages/ZhiyuRoomPage.tsx  — constructs the DOM EventSource and injects it into
-//   pages/ZhiyuEmbedPage.tsx   createEventSourceTransport. The subscription logic
-//                              is already shared; the construction site disappears
-//                              when tasks 5.2/5.3 move it into the transport.
 //
 // Usage: node scripts/check-transport-single-source.mjs [root]
 // Exits 1 on a violation, 0 otherwise.
@@ -40,20 +36,6 @@ export const ALLOWLIST = new Map([
     {
       rules: ["raw-stream-reader", "raw-a2a-stream"],
       reason: "hand-parsed A2A SSE; retires with team-call move to conversation layer (P2/D3)",
-    },
-  ],
-  [
-    "pages/ZhiyuRoomPage.tsx",
-    {
-      rules: ["direct-eventsource"],
-      reason: "injects DOM EventSource into shared transport; construction moves there in 5.2/5.3",
-    },
-  ],
-  [
-    "pages/ZhiyuEmbedPage.tsx",
-    {
-      rules: ["direct-eventsource"],
-      reason: "injects DOM EventSource into shared transport; construction moves there in 5.2/5.3",
     },
   ],
 ]);

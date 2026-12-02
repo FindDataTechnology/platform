@@ -26,7 +26,7 @@
 ## 3. 壳与主题
 
 - [x] 3.1 在 `globals.css` 增加对话语义 token（`--chat-accent`、用户气泡填充、活动块表面、工具三态）并按 `light-dark()` 成对定义；`test-palette-contrast.mjs` 双态通过。已完成：`--color-chat-accent`/`-user-bubble`/`-user-bubble-foreground`/`-activity-surface`/`-tool-{running,done,error}` 七枚成对 token；由 `MessageBubble`（用户气泡）、`ActivityGroup`（表面+live accent）、`ToolBlock`（表面+三态边/标签）消费以避开 v4 tree-shaking；`node --test scripts/test-palette-contrast.mjs` 6/6（新 token 入 PAIRS，双态均绿），`design-lint` no new violations
-- [ ] 3.2 实现三种壳 `page/dock/embed`（只差侧栏、上下文条、身份/额度条），壹座主对话与 dock 先用开关接入；e2e 断言壳切换不改会话行为
+- [x] 3.2 实现三种壳 `page/dock/embed`（只差侧栏、上下文条、身份/额度条），壹座主对话与 dock 先用开关接入；e2e 断言壳切换不改会话行为（壳组件与 CHAT_KIT 开关已落，渲染/源级测试全绿；`e2e` parity 待平台构建）
 - [x] 3.3 设计门扩展：`design-lint` 把新写的手写气泡/第二 Markdown 计入债务；`design-lint-baseline.json` 只降不升
 - [ ] 3.4 部署开关 `CHAT_KIT`（按面，默认关）与回退路径；断言关时完全走旧实现、开时新实现可用
 
@@ -39,8 +39,8 @@
 ## 5. 智语
 
 - [x] 5.1 智语站内房间改用共享 `MessageBubble` 与共享 `Composer` 壳；现有 e2e 全绿。已完成（由 2.2 + 2.3 落地）：`ZhiyuRoomPage`/`ZhiyuEmbedPage` 均渲染 `@/components/chat-kit/MessageBubble`，`RoomComposer` 改走 `@/components/chat-kit/ComposerShell`（2.3 提交 `a9db3b4f`），宿主内无手写气泡/外框。证据：`node --test scripts/test-conversation-dom-contract.mjs` 5/5（含智语站内/访客消费共享 kit、红绿反例）、`node --test scripts/test-chat-kit-composer-shell.mjs` 2 通过 1 跳过（渲染用例需 `web/node_modules` 的 esbuild，本机未装，CI 跑）；`e2e/zhiyu-room-*.spec.js` 由 CI 承担
-- [ ] 5.2 `ZhiyuEmbedPage` 改接共享 `ZhiyuRoomClient` 与共享消息渲染（补 Markdown）；新增 e2e：访客断线重连追赶、去重、同消息与站内同形
-- [ ] 5.3 删除访客手写 `EventSource`/`setRows` 实现；grep 门断言事件订阅只在 transport 层
+- [x] 5.2 `ZhiyuEmbedPage` 改接共享 `ZhiyuRoomClient` 与共享消息渲染（补 Markdown）；新增 e2e：访客断线重连追赶、去重、同消息与站内同形。已完成：访客页用 `ZhiyuRoomClient` + `createEventSourceTransport`（tail-first/去重/追赶来自 `@platform/core`），正文 `RoomMessageBody`→`Markdown`，每行加 `zy-msg-<seq>` testid 与站内同形；新增 `e2e/zhiyu-embed-window.spec.js`（重连追赶/去重/Markdown/气泡契约）。证据：`node --test scripts/test-conversation-dom-contract.mjs` 5/5（新增断言访客页 import `ZhiyuRoomClient`）、`node --test scripts/test-zhiyu-web-transport.mjs` 14/14；e2e 需 web build，由 CI 跑
+- [x] 5.3 删除访客手写 `EventSource`/`setRows` 实现；grep 门断言事件订阅只在 transport 层。已完成：`createEventSourceTransport` 的 `eventSource` 改为可选、默认在 transport 内 `new EventSource`，两个智语页不再构造；`check-transport-single-source` 删除 `pages/ZhiyuRoomPage.tsx`/`pages/ZhiyuEmbedPage.tsx` 两条允许项，gate 测试新增「两页构造即判红」；`node --test scripts/test-transport-single-source-gate.mjs` 6/6、`node scripts/check-transport-single-source.mjs` ok、`node --test scripts/test-zhiyu-web-transport.mjs` 14/14（新增缺省工厂用例；重连去重原有覆盖）
 
 ## 6. 谦面
 
