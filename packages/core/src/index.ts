@@ -178,6 +178,7 @@ export type { NoticeLike } from "./notification-deeplink";
 // REST clients.
 export * from "./api/bindings-api";
 export * from "./api/bots-api";
+export * from "./api/channels-api";
 export * from "./api/chat-history";
 export * from "./api/share-api";
 export { httpPublic } from "./api/http";

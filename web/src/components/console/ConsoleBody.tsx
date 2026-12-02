@@ -38,7 +38,7 @@ import { AcceptanceSection, MonitoringSection } from "@/components/packs/Contrac
 // may write back to the run domain (the facet fleet page); the share surface and
 // 壹座 cockpit pass nothing, so decisions stay read-only there.
 export type ConsoleDecisionOp = "approve" | "reject";
-export type AnswerDecisionHandler = (decisionId: string, op: ConsoleDecisionOp) => void;
+export type AnswerDecisionHandler = (decisionId: string, op: ConsoleDecisionOp, choice?: string) => void;
 type BlockRenderer = (props: { block: ConsoleBlockView; onAnswerDecision?: AnswerDecisionHandler }) => ReactNode;
 
 function num(value: number | null | undefined, locale: string): string {
@@ -171,10 +171,26 @@ function DecisionsBlock({ block, onAnswerDecision }: { block: ConsoleBlockView; 
           {/* A run-domain decision is answered through the run domain (the facet
               forwards to its own route); the answer is never applied locally. */}
           {onAnswerDecision ? (
-            <div className="mt-1 flex gap-2" data-testid={`console-decision-answer-${item.id}`}>
-              <Button size="xs" onClick={() => onAnswerDecision(item.id, "approve")}>
-                {t("console.decisions.approve")}
-              </Button>
+            <div className="mt-1 flex flex-wrap gap-2" data-testid={`console-decision-answer-${item.id}`}>
+              {/* Approve carries the chosen option value: the run domain requires
+                  `choice ∈ options` for approve, so each option is its own button.
+                  A decision with no options falls back to a bare approve. */}
+              {item.options && item.options.length > 0
+                ? item.options.map((opt) => (
+                    <Button
+                      key={opt.value}
+                      size="xs"
+                      data-testid={`console-decision-option-${item.id}-${opt.value}`}
+                      onClick={() => onAnswerDecision(item.id, "approve", opt.value)}
+                    >
+                      {opt.label ?? opt.value}
+                    </Button>
+                  ))
+                : (
+                    <Button size="xs" onClick={() => onAnswerDecision(item.id, "approve")}>
+                      {t("console.decisions.approve")}
+                    </Button>
+                  )}
               <Button size="xs" variant="outline" onClick={() => onAnswerDecision(item.id, "reject")}>
                 {t("console.decisions.reject")}
               </Button>

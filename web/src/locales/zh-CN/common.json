@@ -1098,7 +1098,20 @@
         "save": "设置出流腿"
       }
     },
-    "disabled": "未启用"
+    "disabled": "未启用",
+    "channels": {
+      "title": "我的通知通道",
+      "hint": "绑定一个自己的 IM 通道（机器人 + 会话），数据流的变化会推送到这里。",
+      "empty": "尚未绑定通道",
+      "name": "通道名",
+      "namePlaceholder": "如：我的企微",
+      "bot": "机器人",
+      "botPlaceholder": "选择机器人",
+      "chatKey": "会话",
+      "chatKeyPlaceholder": "与该机器人的会话标识",
+      "bind": "绑定",
+      "delete": "删除 {{name}}"
+    }
   },
   "assistant": {
     "name": "{{brand}} 助手",
@@ -4333,19 +4346,19 @@
     "save": "保存",
     "saving": "保存中…"
   },
-    "facetDomains": {
-      "title": "领域方案",
-      "subtitle": "每个规划中的领域一条入口，按产品线分组。「能否直接用」按浏览器真实访问方式标注；工具面/API 是给 agent 调用的接口，最快用一句话在 demo 沙箱试。",
-      "access": {
-        "public": "可直接打开",
-        "login": "需登录",
-        "tool": "工具面 / API",
-        "internal": "内部"
-      },
-      "errorLoad": "领域目录暂时不可用。",
-      "notFound": "找不到这个领域。",
-      "backAll": "← 全部领域方案"
+  "facetDomains": {
+    "title": "领域方案",
+    "subtitle": "每个规划中的领域一条入口，按产品线分组。「能否直接用」按浏览器真实访问方式标注；工具面/API 是给 agent 调用的接口，最快用一句话在 demo 沙箱试。",
+    "access": {
+      "public": "可直接打开",
+      "login": "需登录",
+      "tool": "工具面 / API",
+      "internal": "内部"
     },
+    "errorLoad": "领域目录暂时不可用。",
+    "notFound": "找不到这个领域。",
+    "backAll": "← 全部领域方案"
+  },
   "facetMine": {
     "title": "我的发布",
     "subtitle": "管理你发布的智能体：版本、上下架、可见性。安装到运行时请在壹座内完成（设置 → 智能体 → 我的智能体）。带服务契约（serving）的公开智能体会进入萬星目录——外部调用者一键部署、按回合计量，你按分成获得收益（发布即全链打通，无需额外配置）。",

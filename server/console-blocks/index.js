@@ -192,6 +192,9 @@ function buildDecisions({ db, fleet, members, params, now }) {
       // Decision rows carry `question` (the db column); `summary` is kept as
       // a fallback for rows written by other lanes.
       summary: item.question ?? item.summary ?? item.title ?? null,
+      // The answerable choices, so a client can send `choice` (the run domain's
+      // validateResolution requires it for approve). Absent/empty = binary.
+      options: Array.isArray(item.options) ? item.options : [],
       submittedAt: item.submittedAt,
       expiresAt: expiryMs ? item.submittedAt + expiryMs : null,
     }));
