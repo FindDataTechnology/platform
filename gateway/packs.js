@@ -882,8 +882,9 @@ export function createPackRegistry({ file }) {
       // Locale track (add-pack-locale-tracks D2/D3): a non-zh request overlays
       // the version's i18n block on the denormalized zh columns at READ time —
       // the columns keep the zh main track, so the search clause below is
-      // untouched. The manifest blob is only selected when a locale actually
-      // needs it (a zh request keeps the pre-change query byte-for-byte).
+      // untouched. The manifest blob is also needed on zh rows: the featured
+      // rail's five-locale gate reads it (summaryOf), and without it every
+      // list row reported featured:false.
       const displayLocale = resolveLocale({ locale });
       const wantLocale = displayLocale !== "zh";
       // The unlisted-widening is author-self only (or admin): the route
@@ -993,7 +994,7 @@ export function createPackRegistry({ file }) {
       ).get(...params).n;
       const rows = db.prepare(
         `SELECT p.*, v.version, v.name, v.description, v.tags, v.published_at, v.vendor,
-                ${wantLocale ? "v.manifest AS manifest," : ""}
+                v.manifest AS manifest,
                 json_array_length(v.manifest, '$.agents') AS agent_count,
                 -- Team roster size (openspec: team-derivation 2.3). Same SQL
                 -- projection convention as agent_count: computed here, absent
