@@ -27,7 +27,7 @@
 
 - [ ] 3.1 在 `globals.css` 增加对话语义 token（`--chat-accent`、用户气泡填充、活动块表面、工具三态）并按 `light-dark()` 成对定义；`test-palette-contrast.mjs` 双态通过
 - [ ] 3.2 实现三种壳 `page/dock/embed`（只差侧栏、上下文条、身份/额度条），壹座主对话与 dock 先用开关接入；e2e 断言壳切换不改会话行为
-- [ ] 3.3 设计门扩展：`design-lint` 把新写的手写气泡/第二 Markdown 计入债务；`design-lint-baseline.json` 只降不升
+- [x] 3.3 设计门扩展：`design-lint` 把新写的手写气泡/第二 Markdown 计入债务；`design-lint-baseline.json` 只降不升
 - [ ] 3.4 部署开关 `CHAT_KIT`（按面，默认关）与回退路径；断言关时完全走旧实现、开时新实现可用
 
 ## 4. 壹座迁移
