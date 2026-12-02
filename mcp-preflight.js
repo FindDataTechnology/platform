@@ -150,6 +150,17 @@ export async function probeHttpServers(entries, opts = {}) {
   await runBounded(httpEntries, limit, async (e) => {
     await probeOne(e.config.serverName, { url: e.config.url, headers: e.config.headers }, opts);
   });
+  // Remember which ref+slot each probed server carries: the tool-layer 401
+  // handler has no composition at hand and must judge the shared ref against
+  // this recorded group (refAuthRejectedByAll below).
+  for (const e of httpEntries) {
+    const name = e.config.serverName;
+    const config = opts.credentials?.byName?.[name];
+    const s = state.get(name);
+    if (s && config?.credentialRef) {
+      state.set(name, { ...s, credentialRef: config.credentialRef, slot: config.slot ?? "" });
+    }
+  }
   persist();
   const invalidated = [];
   if (opts.credentials?.ownerEmail !== undefined) {
@@ -173,6 +184,23 @@ export async function probeHttpServers(entries, opts = {}) {
     );
   }
   return httpEntries.map((e) => ({ name: e.config.serverName, ...state.get(e.config.serverName) }));
+}
+
+// Tool-layer counterpart of the group rule above. A failed tool call carries
+// no composition, so judge the ref against the last probe of every server
+// recorded with it. The caller's server is rejected by definition (that is
+// why we are here); every OTHER server of the same ref+slot must also have
+// been. `null` = the group was never recorded — callers stay conservative.
+export function refAuthRejectedByAll(serverName) {
+  const self = state.get(serverName);
+  if (!self?.credentialRef) return null;
+  return [...state.entries()].every(
+    ([name, s]) =>
+      name === serverName ||
+      s.credentialRef !== self.credentialRef ||
+      (s.slot ?? "") !== (self.slot ?? "") ||
+      s.state === "auth-rejected",
+  );
 }
 
 // Read side for /api/diagnostics/mcp.
