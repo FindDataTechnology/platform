@@ -1,0 +1,17 @@
+{
+  "testPackId": "G5fv20BuxoXfvo91jPqNRg",
+  "alreadyInstalled": false,
+  "installedByProbe": true,
+  "role": {
+    "id": "agent-1",
+    "name": "走查小助手"
+  },
+  "before": {
+    "count": 30,
+    "softLimit": 22,
+    "hardLimit": 30,
+    "level": "soft",
+    "disabled": false
+  },
+  "after": null
+}
