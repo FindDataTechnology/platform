@@ -31,10 +31,10 @@
 - [x] 4.1 `docs/knowledge-wiki.md`: daas concept shape + env config + ships-dark behavior
 - [x] 4.2 `.env.example`: `KNOWLEDGE_DAAS_*` entries
 
-## 5. Real endpoint activation (blocked, not done)
+## 5. Real endpoint activation
 
-- [x] 5.1 No sanctioned endpoint/credentials were available in this environment; nothing to wire. Runtime ships dark only.
-- [ ] 5.2 Verify against the approved endpoint once provisioned: one allowlisted indicator returns `attested`, and the audit row's digest matches a manual re-run
-- [ ] 5.3 Confirm the real response contract matches `{ result: ... }` (or adapt the connector)
+- [x] 5.1 No sanctioned endpoint/credentials were available in this environment at proposal time; the runtime shipped dark first.
+- [x] 5.2 Verified against the sanctioned endpoint (2026-12-02): the DAAS catalog sidecar (`fd-daas-mcp:8312`) serves a deterministic `GET /indicators/600519_ma5?limit=100` (read-only SQLite `observations`, earliest-prefix pinned). Production `runAndRecord` returned `attested`, digest `180227b8…d48ae542`; the audit row carried the same digest and a manual connector re-run reproduced it exactly. Unconfigured → `runtime_unavailable`; non-allowlisted → `invalid` with zero requests; a controlled second-fetch drift → `failed` (`recomputed digest differs`).
+- [x] 5.3 Confirmed the live response contract is `{ "result": { indicator, count, points:[{date,value}] } }`; the connector accepts it unchanged (no adaptation needed). Determinism is guaranteed by the adapter's `(date, source, function_name)` ordering plus the immutable `limit` prefix.
 
-Archived only when 5.2/5.3 are done on a real endpoint; until then the change ships dark on `feat/knowledge-daas-runtime`.
+Archived 2026-12-02 after 5.2/5.3 were verified on the live endpoint.

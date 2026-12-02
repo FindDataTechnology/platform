@@ -2,7 +2,7 @@
 
 ## Context
 
-`attested-computation` shipped a closed registry and a `daas` runtime seam that always returns `runtime_unavailable`. The proposal asks for the real `daas` runtime: a computation concept names an indicator and parameters; the executor fetches the sanctioned result through an approved endpoint and credentials; a deterministic attester re-runs and compares. The sanctioned endpoint/credentials are **not yet available** in this environment, so the runtime must ship dark: config-gated and verifiable against a fake connector.
+`attested-computation` shipped a closed registry and a `daas` runtime seam that always returns `runtime_unavailable`. The proposal asks for the real `daas` runtime: a computation concept names an indicator and parameters; the executor fetches the sanctioned result through an approved endpoint and credentials; a deterministic attester re-runs and compares. The sanctioned endpoint/credentials were **not available at proposal time**, so the runtime first shipped dark: config-gated and verifiable against a fake connector. They were provisioned on 2026-12-02: the DAAS catalog sidecar's deterministic `GET /indicators/<id>` face (read-only SQLite `observations`, `limit`-pinned earliest prefix), verified live in task 5.2.
 
 Existing substrate this builds on:
 
@@ -26,7 +26,7 @@ Existing substrate this builds on:
 - Arbitrary SQL / arbitrary HTTP / agent-authored queries.
 - Browser- or gateway-side credential handling.
 - A retry/backoff policy or caching layer beyond the single re-fetch.
-- Verifying a real endpoint (not available in this environment).
+- Verifying a real endpoint where none exists (now done: the DAAS catalog sidecar face, task 5.2).
 
 ## Decisions
 
