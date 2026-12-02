@@ -1893,6 +1893,16 @@ if (process.env.FD_BOT_URL) {
   ctx.fdBotHeartbeat.start();
 }
 
+// Per-tenant IM channel metering (self-serve-channel-onboarding 6.3). Samples
+// fd-bot's cumulative counters and emits one `channel_usage` event per tenant
+// per period to the Wanxing fleet ingest. Ships dark: no fd-bot or no
+// FLEET_INGEST_URL/TOKEN (the common unconfigured deployment) starts nothing.
+if (process.env.FD_BOT_URL && process.env.FLEET_INGEST_URL) {
+  const { createChannelBilling } = await import("./server/channel-billing.js");
+  ctx.channelBilling = createChannelBilling();
+  ctx.channelBilling?.start();
+}
+
 // Cron turn executor: mounted before cron.initCron loads jobs, so a restored
 // job that comes due immediately finds its runner attached.
 attachCronRunner(ctx);
