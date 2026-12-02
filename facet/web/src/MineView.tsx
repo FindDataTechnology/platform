@@ -15,6 +15,7 @@ import type { PackSummary } from "@/lib/packs-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PackVersionList } from "@/components/packs/PackVersionList";
+import { ChannelBindingSection } from "./ChannelBindingSection";
 
 export function MineView() {
   const { t } = useTranslation();
@@ -66,6 +67,8 @@ export function MineView() {
         <h1 className="text-2xl font-semibold tracking-tight">{t("facetMine.title")}</h1>
         <p className="text-xs text-muted-foreground mt-1">{t("facetMine.subtitle")}</p>
       </header>
+
+      <ChannelBindingSection />
 
       {notice && (
         <p data-testid="facet-mine-notice" className="text-xs text-muted-foreground border border-border rounded-md px-3 py-2">

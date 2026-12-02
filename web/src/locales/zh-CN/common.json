@@ -4386,7 +4386,23 @@
     "notJson": "不是合法 JSON",
     "packIdWord": "智能体 id",
     "visibility": "可见性",
-    "emptyNext": "打开创作台，创建你的第一个智能体包"
+    "emptyNext": "打开创作台，创建你的第一个智能体包",
+    "channels": {
+      "title": "通知通道",
+      "hint": "绑定你自己的 IM 通道，数据流的更新会推送到这里。",
+      "unavailable": "当前环境无法访问通道设置。",
+      "gotoPlatform": "去壹座配置",
+      "empty": "尚未绑定通道",
+      "loading": "加载中…",
+      "name": "通道名",
+      "namePlaceholder": "如：我的企微",
+      "bot": "机器人",
+      "botPlaceholder": "选择机器人",
+      "chatKey": "会话",
+      "chatKeyPlaceholder": "与该机器人的会话标识",
+      "bind": "绑定",
+      "delete": "删除"
+    }
   },
   "zhiyu": {
     "title": "智语 · 空间",
