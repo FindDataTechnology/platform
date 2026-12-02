@@ -31,7 +31,7 @@ import { getHarness } from "../lib/harness-catalog.js";
 import * as connectorBindingsModule from "../connector-bindings.js";
 import { mintDeploymentBindings, mintableBindings, pruneDeploymentBindings } from "../deployment-bindings.js";
 import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
-import { resolveLocale, projectManifestForLocale, applyLocaleToSummary } from "../lib/pack-locale.js";
+import { resolveLocale, projectManifestForLocale, applyLocaleToSummary, hasFiveLocaleDisplay } from "../lib/pack-locale.js";
 import { safePackagePath } from "../lib/skill-files.js";
 import { deriveTeam } from "../lib/team-derivation.js";
 import { derivePillars } from "../lib/pack-pillars.js";
@@ -457,6 +457,17 @@ export function createPackRegistry({ file }) {
 
   function summaryOf(pack, version) {
     const display = displayFromRow(version);
+    // Featured is a translated promise, not just a stored flag: a row missing
+    // any of the five name/description tracks stays in the list but leaves the
+    // rail. Non-featured rows skip the parse and keep their exact shape.
+    let featured = false;
+    if (pack.featured && typeof version.manifest === "string") {
+      try {
+        featured = hasFiveLocaleDisplay(JSON.parse(version.manifest));
+      } catch {
+        featured = false;
+      }
+    }
     return {
       id: pack.id,
       authorEmail: pack.author_email,
@@ -497,7 +508,7 @@ export function createPackRegistry({ file }) {
       // undeclared pack omits the key (byte-identical to the pre-change row).
       ...(pack.domains ? { domains: storedDomains(pack) } : {}),
       ...(display ? { display } : {}),
-      featured: Boolean(pack.featured),
+      featured,
       // Agent count of the latest version's manifest (agent-cluster-platform
       // marketplace views): computed in SQL by the list query via
       // json_array_length — absent when the caller's row didn't select it.

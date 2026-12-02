@@ -2529,6 +2529,7 @@
       "galleryTitle": "官方智能体——规格书速览，详情见完整三桶",
       "searchPlaceholder": "搜索智能体名称…",
       "search": "搜索",
+      "filterSummary": "筛选（{{count}} 项生效）",
       "empty": "市场暂无智能体。",
       "staleLocale": "切换界面语言后内容更新失败，当前显示的仍是上一种语言；请重试或刷新页面。",
       "domains": "领域",

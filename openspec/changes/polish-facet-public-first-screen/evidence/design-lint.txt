@@ -1,0 +1,2 @@
+design-lint: no new violations.
+  hint: 1 rule(s) below baseline — run --update-baseline to lock in the progress

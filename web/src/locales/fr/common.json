@@ -2529,6 +2529,7 @@
       "galleryTitle": "Agents officiels — aperçu spec, les trois buckets complets dans le détail",
       "searchPlaceholder": "Rechercher des agents…",
       "search": "Rechercher",
+      "filterSummary": "Filtres ({{count}} actifs)",
       "empty": "Aucun agent sur le marché pour l'instant.",
       "staleLocale": "Impossible d'actualiser cette vue dans la nouvelle langue — le contenu est encore dans la langue précédente. Réessayez ou rechargez.",
       "domains": "Domaines",

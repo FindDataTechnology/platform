@@ -81,17 +81,25 @@ export function EntryView({ signedIn = false }: { signedIn?: boolean } = {}) {
           <p className="mt-3 max-w-3xl text-sm leading-relaxed text-muted-foreground">
             {t("entryPlaza.hero.lead")}
           </p>
-          {/* One primary action on the first screen, following the confirmed
-              session: anonymous → browse the catalog; signed-in → the studio.
-              `signedIn` is only true once /api/whoami answered, so nothing
-              flashes before identity is known (facet-platform: signed-in entry). */}
-          <a
-            href={signedIn ? "#/studio" : "#/catalog"}
-            data-testid="entry-primary-cta"
-            className="mt-4 inline-block rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground transition-opacity hover:opacity-90"
-          >
-            {signedIn ? t("entryPlaza.hero.ctaStudio") : t("entryPlaza.hero.ctaBrowse")}
-          </a>
+          {/* The hero's first action is step 1 of "从这里开始" for EVERY visitor:
+              browse the catalog. The studio stays one click away as a clearly
+              secondary creation action (polish-facet-public-first-screen). */}
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <a
+              href="#/catalog"
+              data-testid="entry-primary-cta"
+              className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground transition-opacity hover:opacity-90"
+            >
+              {t("entryPlaza.hero.ctaBrowse")}
+            </a>
+            <a
+              href={signedIn ? "#/studio" : "/auth/login?rd=%2F%23%2Fstudio"}
+              data-testid="entry-secondary-cta"
+              className="rounded-md border border-border px-4 py-2 text-sm transition-colors hover:bg-muted"
+            >
+              {t("entryPlaza.hero.ctaStudio")}
+            </a>
+          </div>
         </section>
 
         {/* Start here — an ordered, fully static sequence, at most four steps.
