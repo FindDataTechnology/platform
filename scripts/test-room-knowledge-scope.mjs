@@ -93,7 +93,7 @@ test("2.2 agent message rows carry deduped refs, and only when concepts were use
       return r.json();
     };
     const roomId = (await post("/api/zhiyu/rooms", { title: "知识房" })).room.id;
-    const seat = zhiyu.store.memberAdd({ roomId, kind: "agent", ref: "kn", display: "知识席" });
+    zhiyu.store.memberAdd({ roomId, kind: "agent", ref: "kn", display: "知识席" });
     await post(`/api/zhiyu/rooms/${roomId}/messages`, { content: "@知识席 查一下" });
     for (let i = 0; i < 60; i += 1) {
       if (zhiyu.store.messagesAfter(roomId, 0, {}).some((m) => m.kind === "agent")) break;
