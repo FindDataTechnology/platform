@@ -14,7 +14,7 @@
 | 唤醒反馈 | 提交后 300ms 仍未开始 → 「正在唤醒工作区…（Ns）」；首个运行时信号即收敛 |
 | 断连排队 | 未连接时发送进入本地队列，连接恢复自动发出；10 分钟 TTL，过期标 `failed` |
 | 意图预热 | `POST /api/warm`（202，按 email 30s 去重）；宿主在页面 idle、打开副驾、输入框聚焦三处触发 |
-| 滚动后预热 | 网关启动 5s 后对「suspended + on_demand + 有 owner + 6h 内有过流量」的 cell 预热，并发 4、冷却 10 分钟 |
+| 滚动后预热 | 网关启动 5s 后对「suspended + on_demand + 有 owner + 6h 内有过流量」的 cell 预热；默认串行（`PREWARM_CONCURRENCY=1`）且整轮加 0–15s 随机抖动（`PREWARM_JITTER_MS`），冷却 10 分钟 |
 | 唤醒成本 | profile 产物按字节比较跳过未变写入（日志 `reused (unchanged)`）；MCP 预检并发上限 4 |
 | 观测 | 日志 `[wake] total=… profile=… spawn+handshake=…`；`[prewarm] warmed x/y`；`[dsh-profile] wrote|reused …` |
 
@@ -43,3 +43,17 @@
 | 分段观测 | 每次唤醒一行 `[wake] total=… profile=… spawn+handshake=… mcp_declared=… mcp_unreachable=… mcp_budget_ms=… tiered=… deferred=…`，profile 内再打 `[wake-sub] <阶段> <ms>`（llm-profile / credentials-store / boot-workspace / mcp-compose / satellite-host / mcp-write / skills-materialize / llm-guard / presets-patch / permissions-patch） |
 
 `mcp_unreachable` 来自启动期预检（URL+headers 原样探活，并发 4，4s 超时），是「工具为什么没出现」的第一诊断信号；dsh 0.2.2 不回传逐 server 的就绪/超时事实，故没有 `mcp_timeout_count`，以预检态 + `[wake]` 分段替代。
+
+## 2026-12-02 prod 实测与第二轮优化
+
+`platform:sha-dc4ad03` 的 `[wake]` 样本：`profile` 段 35–47s（平静 cell 2.3s），其中 `llm-guard` 23–30s、并发下 `mcp-compose`/`mcp-write` 7–10s；握手只有 10–13s。据此：
+
+| 面 | 行为 |
+|---|---|
+| guard 缓存 | `serving` 结果按 `(provider, baseUrl, modelId, sha256(apiKey))` 写入 cell 数据目录 `llm-guard-cache.json`；TTL `LLM_GUARD_CACHE_SECS`（默认 1800，0 关闭）；暗/不确定结果不缓存。命中时日志 `[llm-guard] cache hit … — skipping probe` |
+| guard 总预算 | 整轮（含最多 3 个 fallback 候选）受 `LLM_GUARD_TOTAL_BUDGET_MS`（默认 6000）约束；日志带 `budget_left=…ms`。此前最坏是 10s × 4 |
+| boot 组合复用 | dry-run 与最终写入共享一个 `composeCache`：`getCanonicalBriefs` / `packPersonaToolFaces` / `sharedBenchCredential` 只读一次 |
+| 健康面 | `GET /api/monitoring/health` 新增 `wake`：最近一次 total/profile/spawn+handshake/mcp 计数 + 最近 20 次 p50/p95；未测量时不出该键 |
+
+**上游待办（不阻塞）**：`dsh-mcp-client` 仍无 lazy/background 挂载能力。要真正把「多 server 握手」并行化或延迟挂载，需要上游提供开关；本仓只做每 server 预算与总预算兜底，未伪造 tiering。上游 issue 尚未提出（需外部动作）。
+

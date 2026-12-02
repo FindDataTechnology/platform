@@ -64,6 +64,14 @@ test("E. 读面返回非数 ⇒ degraded，并点名 non-numeric（0 与 NaN 不
   assert.match(body.degraded[0], /non-numeric/);
 });
 
+test("G. 唤醒分段随健康面透出；未测过则不出现（不给假 0）", () => {
+  const wake = { totalMs: 12347, profileMs: 2270, recent: { samples: 3, totalP95Ms: 47390 } };
+  const withWake = healthSnapshot({ readClusters: () => ({ total: 1, active: 1 }), wake });
+  assert.deepEqual(withWake.wake, wake);
+  const without = healthSnapshot({ readClusters: () => ({ total: 1, active: 1 }) });
+  assert.equal("wake" in without, false, "没有测量就不许出现 wake 键");
+});
+
 test("F. 结构臂：路由源码里不许再写死 healthy", () => {
   const raw = readFileSync(path.join(root, "server/routes/monitoring.js"), "utf8");
   // **先剥注释再判**：路由里那段解释性注释刻意引了这个字面量（说明原缺陷长什么样），

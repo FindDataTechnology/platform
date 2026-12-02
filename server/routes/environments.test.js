@@ -31,6 +31,15 @@ test("未接线 → 503 fail-closed（不假装空池=全好）", () => {
   assert.match(r.body.error, /not wired/);
 });
 
+test("authorize 拒绝 → 403（池数据不公开）", () => {
+  const db = new Database(":memory:");
+  setPoolCap(db, "u1", { memMB: 1000 });
+  const { call } = harness({ environmentPool: { storeDb: db }, authorize: () => false });
+  const r = call("/api/environments/pool");
+  assert.equal(r.statusCode, 403);
+  assert.match(r.body.error, /admin required/);
+});
+
 test("接线 → 200 返回池读面（每用户影子 + 告警）", () => {
   const db = new Database(":memory:");
   setPoolCap(db, "u1", { memMB: 1000 });

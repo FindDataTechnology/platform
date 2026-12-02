@@ -122,6 +122,8 @@ export function createMonitoringRoutes(app) {
           used: Math.round((process.memoryUsage().heapUsed / 1024 / 1024) * 100) / 100 + "MB",
           total: Math.round((process.memoryUsage().heapTotal / 1024 / 1024) * 100) / 100 + "MB",
         },
+        // Wired by server.js; absent in tests that build the route standalone.
+        wake: typeof _req.app?.locals?.wakeMetrics === "function" ? _req.app.locals.wakeMetrics() : null,
       });
       if (body.degraded) console.error("[monitoring] health degraded:", body.degraded.join("; "));
       res.json(body);

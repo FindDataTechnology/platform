@@ -20,10 +20,19 @@ export function createPrewarmPass({
   ensure,
   now = () => Date.now(),
   freshnessMs = 6 * 3600_000,
-  // 1-CPU pod 上 4 个 cell 同时冷启把 profile 段拉到 90s+（2026-12-01 [wake-sub]）；
-  // 2 是默认值，部署可用 PREWARM_CONCURRENCY 覆盖。
-  concurrency = Number(process.env.PREWARM_CONCURRENCY) || 2,
+  // 1-CPU pod 上多个 cell 同时冷启把 profile 段拉到 47s（2026-12-02 [wake-sub]）。
+  // Serial by default: the heavy boot work (compose/write/briefs) contends for
+  // one pod's CPU, so warming two at once made both slower than warming them
+  // one after another. Deployments with headroom can raise PREWARM_CONCURRENCY.
+  concurrency = Number(process.env.PREWARM_CONCURRENCY) || 1,
   cooldownMs = 10 * 60_000,
+  // One random start delay for the whole pass — a roll restarts every gateway
+  // at the same moment, so a fixed delay would still stampede.
+  jitterMs = Number.isFinite(Number(process.env.PREWARM_JITTER_MS))
+    ? Number(process.env.PREWARM_JITTER_MS)
+    : 15_000,
+  random = Math.random,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   log = (line) => console.log(line),
 }) {
   const lastWarm = new Map();
@@ -40,6 +49,9 @@ export function createPrewarmPass({
       if (prev !== undefined && t - prev < cooldownMs) return false;
       return true;
     });
+    if (candidates.length > 0 && jitterMs > 0) {
+      await sleep(Math.floor(random() * jitterMs));
+    }
     let warmed = 0;
     const queue = [...candidates];
     const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {

@@ -21,6 +21,7 @@ test("only suspended + on_demand + owned + recently-active cells are warmed", as
     ],
     ensure: async (u) => ensured.push(u.email),
     now: () => now0,
+    jitterMs: 0,
     log: () => {},
   });
   const out = await p.run();
@@ -41,6 +42,7 @@ test("in-flight wakes respect the concurrency cap", async () => {
     },
     now: () => now0,
     concurrency: 3,
+    jitterMs: 0,
     log: () => {},
   });
   const out = await p.run();
@@ -55,6 +57,7 @@ test("a second pass inside the cooldown skips the same cells", async () => {
     list: () => [row({ cellId: "c1" })],
     ensure: async (u) => ensured.push(u.email),
     now: () => t,
+    jitterMs: 0,
     log: () => {},
   });
   await p.run();
@@ -73,9 +76,59 @@ test("one failing wake does not stop the rest", async () => {
       ok.push(u.email);
     },
     now: () => now0,
+    jitterMs: 0,
     log: () => {},
   });
   const out = await p.run();
   assert.deepEqual(ok, ["good@x.com"]);
   assert.equal(out.failed, 1);
+});
+
+test("cold heavy work is serial by default (one pod, one wake at a time)", async () => {
+  let inFlight = 0;
+  let peak = 0;
+  const p = createPrewarmPass({
+    list: () => Array.from({ length: 4 }, (_, i) => row({ cellId: `s${i}`, ownerEmail: `s${i}@x.com` })),
+    ensure: async () => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise((r) => setTimeout(r, 5));
+      inFlight -= 1;
+    },
+    now: () => now0,
+    jitterMs: 0,
+    log: () => {},
+  });
+  const out = await p.run();
+  assert.equal(out.warmed, 4);
+  assert.equal(peak, 1, `serial default (peak ${peak})`);
+});
+
+test("a roll's pass sleeps one random jitter before warming", async () => {
+  const order = [];
+  const p = createPrewarmPass({
+    list: () => [row({ cellId: "j1" })],
+    ensure: async () => order.push("ensure"),
+    now: () => now0,
+    jitterMs: 100,
+    random: () => 0.5,
+    sleep: async (ms) => order.push(`sleep:${ms}`),
+    log: () => {},
+  });
+  await p.run();
+  assert.deepEqual(order, ["sleep:50", "ensure"]);
+});
+
+test("an empty pass does not sleep", async () => {
+  const sleeps = [];
+  const p = createPrewarmPass({
+    list: () => [],
+    ensure: async () => {},
+    now: () => now0,
+    jitterMs: 100,
+    sleep: async (ms) => sleeps.push(ms),
+    log: () => {},
+  });
+  await p.run();
+  assert.equal(sleeps.length, 0);
 });
