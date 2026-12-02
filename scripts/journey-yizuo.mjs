@@ -484,7 +484,7 @@ async function runJourney() {
   let exitCode = 0;
 
   try {
-    task = await taskSpace(config.spaceName);
+    task = await globalThis.taskSpace(config.spaceName);
     const page = task.page("p1");
 
     const t0 = Date.now();
