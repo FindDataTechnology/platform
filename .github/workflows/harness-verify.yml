@@ -46,6 +46,10 @@ jobs:
             install: npm i -g @qwen-code/qwen-code
           - id: opencode
             install: npm i -g opencode-ai
+          - id: pi
+            install: npm i -g @earendil-works/pi-coding-agent
+          - id: openclaw
+            install: npm i -g openclaw
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:

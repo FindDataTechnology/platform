@@ -16,7 +16,7 @@
 // raised by the probe and a blocked entry never pins the catalog (see
 // scripts/test-harness-verification-pin.mjs).
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
@@ -54,9 +54,9 @@ export function turnArgs(id, prompt) {
     case "qwen": return ["-p", prompt, "-y"];
     case "opencode": return ["run", "--dangerously-skip-permissions", prompt];
     case "pi": return ["--print", "--model", `facet/${model}`, prompt];
-    case "openclaw": return ["agent", "exec", "--model", `facet/${model}`, prompt];
+    case "openclaw": return ["agent", "--local", "--session-key", "harness-verify", "--message", prompt, "--model", `facet/${model}`];
     case "hermes": return ["-z", prompt, "--yolo"];
-    case "qoder": return ["-p", prompt];
+    case "qoder": return ["-p", prompt, "--permission-mode", "bypass_permissions"];
     case "trae": return [prompt];
     default: return null;
   }
@@ -162,15 +162,22 @@ async function runOne(id, opts) {
   if (!key) return blocked(id, rec, "no caller key (pass --caller-key or set FACET_CALLER_KEY)");
 
   const home = mkdtempSync(path.join(tmpdir(), `facet-verify-${id}-`));
-  const runDir = path.join(home, "run");
-  mkdirSync(runDir, { recursive: true });
+  const runDir = home;
   mkdirSync(path.join(home, ".facet"), { recursive: true });
   writeFileSync(path.join(home, ".facet/credentials.json"), JSON.stringify({ key, registry, verifiedAt: now() }), { mode: 0o600 });
   const env = { ...process.env, HOME: home };
+  // Per-harness config roots that do not derive from HOME.
+  mkdirSync(path.join(home, ".qoder"), { recursive: true });
+  env.FACET_QODER_SCOPE = "local";
+  env.QODER_CONFIG_DIR = path.join(home, ".qoder");
+  env.QODER_CLI_HOME = home;
+  env.PI_CODING_AGENT_DIR = path.join(home, ".pi", "agent");
+  env.OPENCLAW_CONFIG_PATH = path.join(home, ".openclaw", "openclaw.json");
+  env.OPENCLAW_STATE_DIR = path.join(home, ".openclaw");
   let bridge = null;
   for (const k of PROVIDER_ENV) delete env[k];
   try {
-    const install = spawnSync(process.execPath, [CLI, "install", opts.pack, "--target", id, "--write-mcp", ...(opts.base ? ["--base", opts.base] : [])], { encoding: "utf8", env });
+    const install = spawnSync(process.execPath, [CLI, "install", opts.pack, "--target", id, "--write-mcp", ...(opts.base ? ["--base", opts.base] : [])], { encoding: "utf8", env, cwd: home });
     if (install.status !== 0) return blocked(id, rec, `install failed: ${(install.stderr || install.stdout || "").slice(0, 240)}`);
 
     if (opts.modelKey) {
@@ -213,7 +220,17 @@ async function runOne(id, opts) {
       env.OPENAI_API_KEY = opts.modelKey;
     }
 
-    const turn = spawnSync(bin, args, { cwd: runDir, encoding: "utf8", timeout: 240_000, env });
+    // The wire bridge listens in THIS process for dialect adapters (gemini);
+    // spawnSync would freeze the event loop and the bridge could never answer.
+    const turn = await new Promise((resolve) => {
+      const child = spawn(bin, args, { cwd: runDir, env, stdio: ["ignore", "pipe", "pipe"] });
+      let stdout = "", stderr = "";
+      child.stdout.on("data", (d) => { stdout += d; });
+      child.stderr.on("data", (d) => { stderr += d; });
+      const timer = setTimeout(() => child.kill("SIGKILL"), 240_000);
+      child.on("error", (error) => { clearTimeout(timer); resolve({ status: null, stdout, stderr, error }); });
+      child.on("close", (status) => { clearTimeout(timer); resolve({ status, stdout, stderr }); });
+    });
     const text = `${turn.stdout ?? ""}\n${turn.stderr ?? ""}`;
     if (process.env.VERIFY_DEBUG) { const { writeFileSync } = await import("node:fs"); writeFileSync(`/tmp/verify-turn-${id}.log`, `${text}\n---EXIT ${turn.status}---\n`); }
     const m = text.match(/FACET_VERIFY_VALUE=(?!<)(\S+)/);

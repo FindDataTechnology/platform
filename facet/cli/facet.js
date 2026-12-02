@@ -323,7 +323,7 @@ const MCP_TARGETS = {
   // own store rather than a file we can safely hand-edit. The CLI path is
   // recorded so writeMcpConfig can delegate instead of writing JSON here.
   qoder: {
-    cli: (url, headers) => ["mcp", "add-json", "facet", JSON.stringify({ type: "http", url, headers }), "--scope", "user"],
+    cli: (url, headers) => ["mcp", "add-json", "facet", JSON.stringify({ type: "http", url, headers }), "--scope", process.env.FACET_QODER_SCOPE || "user"],
   },
   // pi: mcp.json maps name -> {url, headers}; no wrapper object.
   pi: {
@@ -1593,10 +1593,13 @@ async function verifyHarnessRound(target, key, router, files) {
     // proves the file is what pi reads, with a pinned provider/model.
     cmd = "pi"; args = ["--print", "--model", `facet/${model}`, probe];
   } else if (target === "openclaw") {
-    // --cwd must sit inside OPENCLAW_HOME or its workspace skills fall out of
-    // scope; facet install wrote them under the same HOME() root.
-    cmd = "openclaw"; args = ["agent", "exec", "--cwd", HOME(), "--model", `facet/${model}`, probe];
-    env.OPENCLAW_HOME = HOME();
+    // Embedded turn (--local, no Gateway); prompt goes through --message.
+    cmd = "openclaw"; args = ["agent", "--local", "--message", probe, "--model", `facet/${model}`];
+    env.OPENCLAW_CONFIG_PATH = path.join(HOME(), ".openclaw", "openclaw.json");
+    env.OPENCLAW_STATE_DIR = path.join(HOME(), ".openclaw");
+  } else if (target === "qoder") {
+    cmd = "qodercli"; args = ["-p", probe, "--permission-mode", "bypass_permissions"];
+    env.QODER_CONFIG_DIR = path.join(HOME(), ".qoder");
   } else if (target === "hermes") {
     cmd = "hermes"; args = ["-z", probe];
     env.HERMES_HOME = HOME();
@@ -1976,6 +1979,58 @@ async function writeLlmConfig(target, key, router) {
     doc.model = { ...(doc.model ?? {}), default: modelId, provider: "custom", base_url: `${router}/v1`, api_key: key };
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, YAML.dump(doc, { lineWidth: -1 }), "utf8");
+    await chmod(file, 0o600);
+    files.push(file);
+  } else if (target === "pi") {
+    const modelId = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
+    const file = path.join(home, ".pi", "agent", "models.json");
+    const doc = await readJsonFile(file);
+    doc.providers ??= {};
+    doc.providers.facet = {
+      baseUrl: `${router}/v1`,
+      api: "openai-completions",
+      apiKey: key,
+      models: [{ id: modelId, name: modelId, reasoning: true, input: ["text"], contextWindow: 128000, maxTokens: 16384, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }],
+    };
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify(doc, null, 2) + "\n", "utf8");
+    await chmod(file, 0o600);
+    files.push(file);
+  } else if (target === "openclaw") {
+    const modelId = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
+    const file = path.join(home, ".openclaw", "openclaw.json");
+    const doc = await readJsonFile(file);
+    doc.models ??= {};
+    doc.models.providers ??= {};
+    doc.models.providers.facet = {
+      baseUrl: `${router}/v1`,
+      api: "openai-completions",
+      apiKey: key,
+      models: [{ id: modelId, name: modelId, reasoning: true, input: ["text"], contextWindow: 128000, maxTokens: 16384 }],
+    };
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify(doc, null, 2) + "\n", "utf8");
+    await chmod(file, 0o600);
+    files.push(file);
+  } else if (target === "qoder") {
+    const modelId = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
+    const file = path.join(home, ".qoder", "settings.json");
+    const doc = await readJsonFile(file);
+    doc.providers ??= {};
+    doc.providers.facet = {
+      type: "openai-compatible",
+      protocol: "openai",
+      authType: "bearer",
+      baseUrl: `${router}/v1`,
+      apiKey: key,
+      displayName: "谦面·萬星词元",
+      models: [{ model: modelId, displayName: modelId, contextWindow: 128000, maxOutputTokens: 16384, capabilities: { tools: true } }],
+    };
+    doc.security ??= {};
+    doc.security.auth = { selectedType: "openai" };
+    doc.model = { name: `facet/${modelId}` };
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify(doc, null, 2) + "\n", "utf8");
     await chmod(file, 0o600);
     files.push(file);
   }
