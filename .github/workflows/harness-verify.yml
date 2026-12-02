@@ -58,6 +58,8 @@ jobs:
           node-version: 22
       - name: Install ${{ matrix.id }}
         run: ${{ matrix.install }}
+      - name: Install facet CLI deps
+        run: cd facet/cli && npm ci --ignore-scripts --no-audit --no-fund
       - name: Run end-to-end verification (${{ matrix.id }})
         run: |
           node scripts/verify-harness-matrix.mjs --run --only "${{ matrix.id }}" --pack "${{ inputs.pack || '50Tp176hW0HYTTWXZbarKA' }}"
