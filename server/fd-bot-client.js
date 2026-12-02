@@ -14,6 +14,8 @@
 import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
 
 const FD_BOT_URL = () => (process.env.FD_BOT_URL || "").replace(/\/+$/, "");
+// fd-bot ≥2.2 refuses the deployment key on tenant-facing routes; it is accepted
+// only via `x-fd-bot-internal-token` (Bearer is reserved for per-tenant tokens).
 const FD_BOT_SECRET = () => process.env.FD_BOT_SECRET || "";
 
 export function fdBotConfigured() {
@@ -34,7 +36,7 @@ export async function capabilityFromFdBot(bot, { fetchImpl = null } = {}) {
   const doFetch = (url, init) => fetchWithTimeout(url, init, { fetchImpl, timeoutMs: 3_000 });
   try {
     const r = await doFetch(`${FD_BOT_URL()}/v1/bindings/${encodeURIComponent(bot.fdBotBindingId)}`, {
-      headers: { authorization: `Bearer ${FD_BOT_SECRET()}` },
+      headers: { "x-fd-bot-internal-token": FD_BOT_SECRET() },
     });
     // Drain the body: an unread response poisons the connection for the NEXT call.
     const text = await r.text();
@@ -51,7 +53,7 @@ export async function createBinding({ platform, tenantId = null, credentials, su
   const doFetch = (url, init) => fetchWithTimeout(url, init, { fetchImpl, timeoutMs: 5_000 });
   const r = await doFetch(`${FD_BOT_URL()}/v1/bindings`, {
     method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${FD_BOT_SECRET()}` },
+    headers: { "content-type": "application/json", "x-fd-bot-internal-token": FD_BOT_SECRET() },
     body: JSON.stringify({ platform, tenantId, credentials, subscriberUrl, deliveryToken, inboundMode, label }),
   });
   const text = await r.text();
@@ -72,7 +74,7 @@ export async function getBinding(bindingId, { fetchImpl = null } = {}) {
   const doFetch = (url, init) => fetchWithTimeout(url, init, { fetchImpl, timeoutMs: 5_000 });
   try {
     const r = await doFetch(`${FD_BOT_URL()}/v1/bindings/${encodeURIComponent(bindingId)}`, {
-      headers: { authorization: `Bearer ${FD_BOT_SECRET()}` },
+      headers: { "x-fd-bot-internal-token": FD_BOT_SECRET() },
     });
     if (!r.ok) return null;
     return await r.json();
@@ -85,7 +87,7 @@ export async function sendThrough({ bindingId, chatKey, text, fetchImpl = null }
   const doFetch = (url, init) => fetchWithTimeout(url, init, { fetchImpl, timeoutMs: 15_000 });
   const r = await doFetch(`${FD_BOT_URL()}/v1/send`, {
     method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${FD_BOT_SECRET()}` },
+    headers: { "content-type": "application/json", "x-fd-bot-internal-token": FD_BOT_SECRET() },
     body: JSON.stringify({ bindingId, chatKey, text }),
   });
   const bodyText = await r.text();
