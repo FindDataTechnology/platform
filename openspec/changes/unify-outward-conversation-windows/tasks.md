@@ -6,6 +6,7 @@
 ## 1. 发布 ChatKit
 
 - [ ] 1.1 从 `web/src/components/chat-kit` 抽出与宿主无关的组件与 controller，发布包 CI 通过
+  - [~] 2026-12-02 有界推进（未完成）：发布包新增宿主无关的 `ConversationController` 契约与 `useConversationSnapshot`（`packages/chat-kit/src/controller.ts`，结构与 `fd-conversation-kit` 兼容、无 store 依赖），并新增一个由注入 controller 驱动的 `Composer`（`src/Composer.tsx`）+ SSR 注入测试（`test/controller.test.mjs`，同进程用两个 controller 渲染出不同 send/stop 态，证明非单例）。壹座现有 store 路径未改。仍待：ChatHeader/ActionCard/turns 等 store-bound 组件改为注入、发布包版本与 CI 接线
 - [ ] 1.2 发布 `@finddatatechnology/chat-kit` 并让壹座内窗改用它（行为零变化）
   - [x] 源版本对齐已发布 `0.1.1`；壹座 `MessageBubble` 改由发布包渲染（宿主 token 经 `className` 注入，行为零变化）；web 依赖/lock 接包；新增 `packages/chat-kit/test/consumer.test.mjs` 漂移门
   - [ ] 其余内窗组件换包（需先完成 1.1 的 ConversationController 抽离）
