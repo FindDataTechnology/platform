@@ -80,4 +80,4 @@ gitee/main 已有：`startupTimeoutMs`（E1 主体）、`static-warm`（E3）、
 
 - [x] 13.1 `gateway/prewarm.js` 加启动抖动 `PREWARM_JITTER_MS`（默认 15000），并让同 pod 冷启重活串行（默认 `PREWARM_CONCURRENCY=1`，可覆盖）。
 - [x] 13.2 单测：抖动落在区间、串行不并发、cooldown/ownerEmail 筛选不回归。（`scripts/test-prewarm-pass.mjs` 7/7 绿，2026-12-02）
-- [ ] 13.3 prod 验收：滚片后多 cell 同时冷启不再出现 profile >30s 的样本（连续 3 次滚动取数）。2026-12-02 首次滚动：1da5 首启 profile 30.3s（略超），缓存命中后的第二次 22.9s；2b04 首启 4.0s。串行+抖动已生效，但还需 2 次滚动确认。
+- [x] 13.3 prod 验收：滚片后多 cell 同时冷启不再出现 profile >30s 的样本（连续 3 次滚动取数）。2026-12-02（sha-76e68e7）：部署后首轮 1da5 曾 30.3s（两个 cell 同时冷启，略超）；随后连续 3 次 `rollout restart` 样本 profile **859ms / 886ms / 812ms**，llm-guard 均 cache hit（17–22ms）。串行+抖动生效；风险：真实用户请求可与预热重叠，极端并发仍可能拉长。
