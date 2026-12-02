@@ -39,7 +39,7 @@ import { describeInjectionSurface } from "./lib/injection-surface.js";
 import { deriveScopedToken, scopeIdForEmail } from "./lib/scoped-relay-token.js";
 import { applyBenchToRows, dropBenchRows, sharedBenchCredential, resolveFleetBenchCredential } from "./lib/fleet-credentials.js";
 import { prunePrivateToBudget } from "./lib/cell-mcp-budget.js";
-import { probeHttpServers } from "./mcp-preflight.js";
+import { probeHttpServersOnce } from "./mcp-preflight.js";
 import { cellMemoryMount, cellMemoryConfig, MEMORY_DISCIPLINE } from "@finddatatechnology/yongyi-client";
 import { repoRoot } from "./paths.js";
 
@@ -1061,12 +1061,14 @@ export function sharedCellAllowed(ownerEmail, env = process.env) {
 const MCP_STARTUP_TIMEOUT_DEFAULT_MS = 1500;
 // Remote (streamable-http) servers pay the SAME resolve+connect+tools/list
 // sequence as a local child, but every step crosses the network. 1500ms only
-// ever fit local stdio children: a remote server that misses the deadline is
-// abandoned and publishes ZERO tools (the caller then sees "unknown tool")
-// until a reconnect happens to win the race. Give remote entries their own,
-// generous budget; local stdio behavior is unchanged. Override with
-// MCP_REMOTE_STARTUP_TIMEOUT_MS.
-const MCP_REMOTE_STARTUP_TIMEOUT_DEFAULT_MS = 15000;
+// ever fit local stdio children. Handshakes are concurrent (dsh 0.2.2's
+// loader), so a generous 15s budget no longer protects throughput: ONE slow
+// non-core server becomes the ready barrier. Bound non-core remote servers to
+// 4s; dsh-mcp-client's reconnect picks them up once they answer. Core servers
+// (notably the remote fd-memory) keep 15s so a conversation's tools stay there.
+// Override with MCP_REMOTE_STARTUP_TIMEOUT_MS.
+const MCP_REMOTE_STARTUP_TIMEOUT_DEFAULT_MS = 4000;
+const MCP_CORE_REMOTE_STARTUP_TIMEOUT_DEFAULT_MS = 15000;
 // Core startup set (copilot-cold-boot D2): the servers a conversation needs to
 // be useful. Activation is serial (~1.5s/server measured), so this list is the
 // difference between a ~10s ready and a ~30s one. Everything else is deferred to
@@ -1077,19 +1079,23 @@ export function mcpStartupCore(env = process.env) {
   if (!raw) return MCP_STARTUP_CORE_NAMES;
   return raw.split(/[,\s]+/).map((s) => s.trim()).filter(Boolean);
 }
-export function mcpStartupBudget(env = process.env, remote = false) {
+export function mcpStartupBudget(env = process.env, remote = false, core = false) {
   const raw = Number(env?.[remote ? "MCP_REMOTE_STARTUP_TIMEOUT_MS" : "MCP_STARTUP_TIMEOUT_MS"]);
-  const fallback = remote ? MCP_REMOTE_STARTUP_TIMEOUT_DEFAULT_MS : MCP_STARTUP_TIMEOUT_DEFAULT_MS;
+  const fallback = remote
+    ? core ? MCP_CORE_REMOTE_STARTUP_TIMEOUT_DEFAULT_MS : MCP_REMOTE_STARTUP_TIMEOUT_DEFAULT_MS
+    : MCP_STARTUP_TIMEOUT_DEFAULT_MS;
   return Number.isFinite(raw) && raw > 0 ? raw : fallback;
 }
 function isRemoteMcpEntry(e) {
   return e?.config?.transport === "streamable-http" || typeof e?.config?.url === "string";
 }
 function applyMcpStartupBudget(entries) {
+  const core = new Set(mcpStartupCore());
   for (const e of entries || []) {
     if (!e?.config || typeof e.config !== "object") continue;
     if (e.config.startupTimeoutMs === undefined) {
-      e.config.startupTimeoutMs = mcpStartupBudget(process.env, isRemoteMcpEntry(e));
+      const remote = isRemoteMcpEntry(e);
+      e.config.startupTimeoutMs = mcpStartupBudget(process.env, remote, remote && core.has(e.config.serverName));
     }
   }
   return entries;
@@ -2146,7 +2152,7 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   if (fileEntries.length > 0) {
     // `credentials` lets an initialize 401 mark the backing ref stale (the
     // token source fix): the map still carries each server's credentialRef.
-    void probeHttpServers(fileEntries, { credentials: { ownerEmail, byName: servers } }).catch((e) => {
+    void probeHttpServersOnce(fileEntries, { credentials: { ownerEmail, byName: servers } }).catch((e) => {
       console.warn(`[dsh-profile] MCP preflight failed wholesale: ${e?.message || e}`);
     });
   }
