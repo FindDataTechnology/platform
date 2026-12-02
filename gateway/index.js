@@ -753,9 +753,9 @@ registerBroadcastRoutes(app, {
 // the pool-store read once caps live in the registry. No storeDb on purpose: the
 // read face must never create tables in the production registry.
 const environmentPool = cellRegistryDb
-  ? { registry: cellRegistryDb, poolOf: () => ({ memMB: 8192 }) }
+  ? { registry: cellRegistryDb, ledgerDb: cellRegistryDb, poolOf: () => ({ memMB: 8192 }) }
   : null;
-registerEnvironmentRoutes({ app, environmentPool });
+registerEnvironmentRoutes({ app, environmentPool, authorize: (req) => isAdminUser(resolveUser(req)) });
 
 // ── Business roles (role-system) ────────────────────────────────────────────
 // Answered at the gateway (before the cell-proxy catch-all): assignments are
