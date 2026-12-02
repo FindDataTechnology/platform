@@ -450,6 +450,23 @@ export function createRoomRouter({
               detail: { unbilled: "no_billing_key", settleCode: err.code },
             });
           } else {
+            // Every settle failure is a room fact, not just a console line
+            // (NO_BILLING_KEY has its own row above). Stable code only — raw
+            // provider errors carry upstream URLs and internal details.
+            store.messageAppend({
+              roomId: room.id,
+              kind: "event",
+              content: "",
+              visibility: "shared",
+              meta: {
+                event: "settle_failed",
+                memberId: target.id,
+                display,
+                seq: row.seq,
+                code: typeof err?.code === "string" && err.code ? err.code : "SETTLE_FAILED",
+                minutes,
+              },
+            });
             console.warn(`[zhiyu] settle failed for ${target.ref} in ${room.id} (seq ${row.seq}): ${err.message}`);
           }
         }

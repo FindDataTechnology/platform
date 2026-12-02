@@ -19,8 +19,8 @@
 
 ## 4. 两条失败留痕断线（zhiyu-im-bridge / zhiyu-room）
 
-- [ ] 4.1 账号绑定 bot 的投递失败改用当次解析出的房间 id 发事件，解析不出时留「无归属房间」结构化日志；在 `scripts/test-zhiyu-im-bridge.mjs` 补断言，验证账号路径不再打房间固定路由且同因收敛不变
-- [ ] 4.2 结算 catch 统一落带 `code` 的失败事件行，`NO_BILLING_KEY` 保持展示模式/配置缺口口径；在 `scripts/test-zhiyu-billing.mjs` 补断言，验证非缺键失败留痕、回答仍产出、额度与熔断不变
+- [x] 4.1 账号绑定 bot 的投递失败改用当次解析出的房间 id 发事件，解析不出时留「无归属房间」结构化日志；在 `scripts/test-zhiyu-im-bridge.mjs` 补断言，验证账号路径不再打房间固定路由且同因收敛不变 — 证据：`evidence.md` §2026-12-02 两种失败留痕断线；`node --test scripts/test-zhiyu-im-bridge.mjs scripts/test-zhiyu-billing.mjs` 26/26，新增账号 bot 真路由 + 无归属房间两例，`5.x-c` 同因收敛回归绿
+- [x] 4.2 结算 catch 统一落带 `code` 的失败事件行，`NO_BILLING_KEY` 保持展示模式/配置缺口口径；在 `scripts/test-zhiyu-billing.mjs` 补断言，验证非缺键失败留痕、回答仍产出、额度与熔断不变 — 证据：`evidence.md` §2026-12-02 两种失败留痕断线；新例 `7.4` 断言 `settle_failed`/code=`SETTLE_UPSTREAM_500`、回答留存、无 `settle_unbilled`、日预算=1；全 26/26
 
 ## 5. 跨面集成检查
 
