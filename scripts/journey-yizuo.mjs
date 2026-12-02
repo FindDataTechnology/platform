@@ -1,9 +1,9 @@
 // scripts/journey-yizuo.mjs — 壹座非技术用户旅程探针 (openspec: yizuo-user-journey).
 //
-// Skeleton only (tasks 1.1–1.3): opens the live prod entry, asserts the current
-// logged-in identity comes from the real ego-browser session, and writes a
-// JSON+Markdown report. The four journey steps (2.x) hang off the same
-// `steps` array — no new framework.
+// Skeleton (tasks 1.1–1.3) plus the four journey steps (2.1 install pack,
+// 2.2 first conversation, 2.3 save as plan, 2.4 reuse/share). Opens the live
+// prod entry, asserts the current logged-in identity comes from the real
+// ego-browser session, and writes a JSON+Markdown report — no new framework.
 //
 // Run (spawns ego-browser itself):
 //   node scripts/journey-yizuo.mjs
@@ -738,6 +738,265 @@ async function waitForAnswerBody(page, marker, timeoutMs) {
   return { ...lastState, body: null, error: null };
 }
 
+/** Quiet JSON fetch: HTTP errors are returned, not thrown (poll loops need that). */
+async function pageJson(page, pathname, options) {
+  return page.evaluate(
+    async ({ pathname, options }) => {
+      const res = await fetch(pathname, { credentials: "include", ...(options ?? {}) });
+      return { ok: res.ok, status: res.status, body: await res.json().catch(() => null) };
+    },
+    { pathname, options },
+  );
+}
+
+/** Wait until the session has no running/queued turn (preset writes 409 while streaming). */
+async function waitForSessionIdle(page, sessionId, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const listed = await pageJson(page, "/api/chat-history/sessions");
+    const row = (listed.body?.sessions ?? []).find((s) => s.id === sessionId);
+    if (row && !row.turnStatus) return true;
+    await page.waitForTimeout(1_000);
+  }
+  return false;
+}
+
+/** Step 2.3 (tasks 2.3): save the conversation as a plan, then see it under 「我的」. */
+async function runSaveAsPlanStep({ page, config, evidenceDir, ctx }) {
+  const startedAt = Date.now();
+  let actions = 0;
+  const errors = [];
+  let blocker = null;
+  let presetId = null;
+  const planName = `旅程方案-${ctx.runId}`;
+  const persona = "你是旅程探针保存的方案助手，用中文简短回答，不编造。";
+  try {
+    // Reuse the conversation step 2.2 just created (found by its run marker);
+    // a later refactor can hand the id over via ctx.sessionId. If the cell
+    // rolled and that session no longer loads, bootstrap a one-turn session —
+    // this does not assert an answer (that is step 2's job).
+    let sourceId = ctx.sessionId ?? null;
+    if (!sourceId) {
+      const listed = await pageJson(page, "/api/chat-history/sessions");
+      sourceId =
+        (listed.body?.sessions ?? []).find(
+          (s) => ctx.runId && String(s.title ?? "").includes(`旅程探针 ${ctx.runId}`),
+        )?.id ?? null;
+    }
+    if (!sourceId) {
+      actions += 3;
+      await page.goto(`${config.prodUrl}/chat`, { waitUntil: "domcontentloaded", timeout: config.navTimeoutMs });
+      await page.waitForSelector("[data-testid=composer-input]", { state: "visible", timeout: config.navTimeoutMs });
+      await page.fill("[data-testid=composer-input]", "旅程探针：请用一句话回答 1+1 等于几。");
+      await page.click("[data-testid=composer-send]", { label: "send save-step bootstrap question" });
+      await page.waitForSelector("[data-testid=chat-header]", { state: "visible", timeout: config.navTimeoutMs });
+      const listed = await pageJson(page, "/api/chat-history/sessions");
+      sourceId = listed.body?.current ?? null;
+    } else {
+      actions++;
+      await page.goto(`${config.prodUrl}/chat/${sourceId}`, { waitUntil: "domcontentloaded", timeout: config.navTimeoutMs });
+      await page.waitForSelector("[data-testid=chat-header]", { state: "visible", timeout: config.navTimeoutMs });
+    }
+    if (!sourceId) {
+      return makeStep({
+        step: "3-save-as-plan",
+        actions,
+        waitMs: Date.now() - startedAt,
+        errors,
+        needsExplanation: "无法建立一个可用于保存的会话；用户需先完成一次对话（步骤二）再回来。",
+        blocker: "no-conversation-to-save",
+      });
+    }
+    ctx.sourceSessionId = sourceId;
+
+    // The preset write path 409s while a turn streams; saving mid-answer would
+    // look like a save button that does nothing. Wait for the turn to settle.
+    const idle = await waitForSessionIdle(page, sourceId, config.answerTimeoutMs);
+    if (!idle) {
+      return makeStep({
+        step: "3-save-as-plan",
+        actions,
+        waitMs: Date.now() - startedAt,
+        errors,
+        needsExplanation: "会话一直在生成回答，保存动作会被运行时拒绝；用户此时点保存只会看到失败。",
+        blocker: "conversation-not-idle",
+        evidencePath: await screenshot(page, path.join(evidenceDir, "step-3-mine.png")),
+      });
+    }
+    actions++;
+    await page.click("[data-testid=chat-header-overflow]", { label: "open session menu" });
+    await page.waitForSelector("[data-testid=session-menu]", { state: "visible", timeout: 8_000 });
+    actions++;
+    await page.click("[data-testid=session-save-solution]", { label: "save session as plan" });
+    await page.waitForSelector("[data-testid=session-solution-save]", { state: "visible", timeout: 20_000 });
+
+    actions += 2;
+    await page.fill("[data-testid=session-solution-name]", planName);
+    await page.fill("[data-testid=session-solution-persona]", persona);
+    actions++;
+    await page.click("[data-testid=session-solution-save]", { label: "confirm save plan" });
+    await page.waitForSelector("[data-testid=session-solution-saved]", { state: "visible", timeout: 30_000 });
+    await screenshot(page, path.join(evidenceDir, "step-3-saved.png"));
+
+    const presets = await pageJson(page, "/api/agent/presets");
+    const row = (presets.body?.presets ?? []).find((p) => p.name === planName);
+    if (!row) {
+      errors.push("保存提示已出现，但 /api/agent/presets 里找不到该方案");
+      blocker = "plan-not-saved";
+    } else {
+      presetId = row.id;
+      ctx.planId = row.id;
+      ctx.planName = planName;
+
+      // 「我的」 = the 我的专家 section of the assistant picker (always
+      // present, cell-scoped). The /agents list is best-effort: some
+      // deployments run with the market flag off and never mount it.
+      actions += 2;
+      await page.keyboard.press("Escape");
+      await page.click("[data-testid=agent-preset-picker]", { label: "open assistant picker" });
+      await page.waitForSelector("[data-testid=agent-preset-picker-menu]", { state: "visible", timeout: 8_000 });
+      const visible = await page
+        .waitForSelector(`[data-testid=agent-preset-picker-menu] [data-preset-id="${row.id}"]`, {
+          state: "visible",
+          timeout: 15_000,
+        })
+        .then(() => true)
+        .catch(() => false);
+      // The 我的专家 section sits at the menu's bottom; scroll it into view so
+      // the evidence screenshot actually shows the saved name.
+      await page
+        .evaluate((id) => {
+          document.querySelector(`[data-preset-id="${id}"]`)?.scrollIntoView({ block: "center" });
+        }, row.id)
+        .catch(() => null);
+      await page.waitForTimeout(300);
+      await screenshot(page, path.join(evidenceDir, "step-3-mine.png"));
+      if (!visible) {
+        errors.push(`「我的专家」列表没有出现 ${row.id}`);
+        blocker = "plan-not-in-mine";
+      }
+      await page.goto(`${config.prodUrl}/agents`, { waitUntil: "domcontentloaded", timeout: config.navTimeoutMs }).catch(() => null);
+      await page
+        .waitForSelector(`[data-testid="preset-item-${row.id}"]`, { state: "visible", timeout: 15_000 })
+        .then(() => screenshot(page, path.join(evidenceDir, "step-3-agents.png")))
+        .catch(() => null);
+    }
+    writeFileSync(
+      path.join(evidenceDir, "step-3-save-as-plan.json"),
+      `${JSON.stringify({ sourceSessionId: sourceId, planName, presetId, blocker }, null, 2)}\n`,
+    );
+  } catch (error) {
+    errors.push(errorText(error));
+    blocker ??= "step-3-failed";
+  }
+  return makeStep({
+    step: "3-save-as-plan",
+    actions,
+    waitMs: Date.now() - startedAt,
+    errors,
+    needsExplanation: blocker ? "保存方案依赖会话菜单和会话内容；任一处不可用，用户都无法自己把会话沉淀成方案。" : null,
+    blocker,
+    evidencePath: path.join(evidenceDir, "step-3-mine.png"),
+  });
+}
+
+/** Step 2.4 (tasks 2.4): reuse the saved plan in a new conversation and/or share it. */
+async function runReuseShareStep({ page, config, evidenceDir, ctx }) {
+  const startedAt = Date.now();
+  let actions = 0;
+  const errors = [];
+  let blocker = null;
+  let reuse = false;
+  let share = false;
+  let agentPreset = null;
+  try {
+    if (!ctx.planId) {
+      return makeStep({
+        step: "4-reuse-share",
+        actions,
+        waitMs: Date.now() - startedAt,
+        errors,
+        needsExplanation: "上一步没有产出可复用的方案，用户无法从它继续。",
+        blocker: "no-plan-to-reuse",
+      });
+    }
+
+    // Reuse: a NEW conversation must start under the saved plan.
+    const made = await pageJson(page, "/api/chat-history/sessions", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    const newSessionId = made.body?.id;
+    actions++;
+    await page.goto(`${config.prodUrl}/chat`, { waitUntil: "domcontentloaded", timeout: config.navTimeoutMs });
+    await page.waitForSelector("[data-testid=agent-preset-picker]", { state: "visible", timeout: config.navTimeoutMs });
+
+    // Reuse is confirmed by the picker label: it only changes after the server
+    // accepts the switch and broadcasts agent_changed. The session's persisted
+    // agentPreset lags until the next turn, so it is recorded, not asserted.
+    // A freshly saved preset can miss the runtime roster; a plain refresh is
+    // what a stuck user would do, so retry once.
+    const planLabel = ctx.planName ?? ctx.planId;
+    for (let attempt = 0; attempt < 2 && !reuse; attempt++) {
+      if (attempt > 0) {
+        await page.reload({ waitUntil: "domcontentloaded", timeout: config.navTimeoutMs });
+        await page.waitForSelector("[data-testid=agent-preset-picker]", { state: "visible", timeout: config.navTimeoutMs });
+      }
+      actions++;
+      await page.click("[data-testid=agent-preset-picker]", { label: "open assistant picker" });
+      await page.waitForSelector("[data-testid=agent-preset-picker-menu]", { state: "visible", timeout: 8_000 });
+      await page.waitForSelector(`[data-preset-id="${ctx.planId}"]`, { state: "visible", timeout: 10_000 });
+      await page.click(`[data-preset-id="${ctx.planId}"]`, { label: "choose saved plan" });
+      for (let i = 0; i < 30 && !reuse; i++) {
+        const label = await page.evaluate(() => document.querySelector("[data-testid=agent-preset-picker]")?.innerText ?? "");
+        reuse = label.includes(planLabel);
+        if (!reuse) await page.waitForTimeout(500);
+      }
+    }
+    const listed = await pageJson(page, "/api/chat-history/sessions");
+    agentPreset = (listed.body?.sessions ?? []).find((s) => s.id === newSessionId)?.agentPreset ?? null;
+    await screenshot(page, path.join(evidenceDir, "step-4-reuse.png"));
+    if (!reuse) errors.push(`新会话的选择器未切到「${planLabel}」（当前 agentPreset=${agentPreset ?? "?"}）`);
+
+    // Share: the source conversation must yield a shareable token.
+    if (ctx.sourceSessionId) {
+      actions += 4;
+      await page.goto(`${config.prodUrl}/chat/${ctx.sourceSessionId}`, {
+        waitUntil: "domcontentloaded",
+        timeout: config.navTimeoutMs,
+      });
+      await page.waitForSelector("[data-testid=chat-header]", { state: "visible", timeout: config.navTimeoutMs });
+      await page.click("[data-testid=chat-header-overflow]", { label: "open session menu" });
+      await page.waitForSelector("[data-testid=session-menu]", { state: "visible", timeout: 8_000 });
+      await page.click("[data-testid=session-menu-share]", { label: "share conversation" });
+      await page.waitForSelector("[data-testid=session-menu-share-note]", { state: "visible", timeout: 8_000 });
+      const shares = await pageJson(page, "/api/share");
+      share = (shares.body?.shares ?? []).some((s) => s.sessionId === ctx.sourceSessionId);
+      if (!share) errors.push("分享菜单有反馈，但 /api/share 里没有该会话的有效分享");
+      await screenshot(page, path.join(evidenceDir, "step-4-share.png"));
+    }
+
+    if (!reuse && !share) blocker = "reuse-and-share-failed";
+    writeFileSync(
+      path.join(evidenceDir, "step-4-reuse-share.json"),
+      `${JSON.stringify({ planId: ctx.planId, newSessionId, agentPreset, reuse, share }, null, 2)}\n`,
+    );
+  } catch (error) {
+    errors.push(errorText(error));
+    blocker = "step-4-failed";
+  }
+  return makeStep({
+    step: "4-reuse-share",
+    actions,
+    waitMs: Date.now() - startedAt,
+    errors,
+    needsExplanation: blocker ? "复用（新会话以方案开局）与分享链接都失败，用户无法从方案继续或分享。" : null,
+    blocker,
+    evidencePath: path.join(evidenceDir, "step-4-reuse.png"),
+  });
+}
+
 // ── ego-browser branch ───────────────────────────────────────────────────────
 /**
  * Uninstall the fixture pack this run installed, so reruns and the account see
@@ -816,15 +1075,30 @@ async function runJourney() {
       }),
     );
 
-    // Steps 2.1/2.2 hang off the same array and stop at the first blocker.
+    // Steps 2.1–2.4 hang off the same array and stop at the first blocker.
     if (gate.ok) {
       const install = await runInstallPackStep({ page, config, evidenceDir, state: installState });
       steps.push(install);
       if (!install.blocker) {
         const runId = Date.now().toString(36);
-        steps.push(
-          await runFirstConversationStep({ page, config, evidenceDir, runId, state: installState }),
-        );
+        const conversation = await runFirstConversationStep({
+          page,
+          config,
+          evidenceDir,
+          runId,
+          state: installState,
+        });
+        steps.push(conversation);
+        // 2.3/2.4 reuse the conversation 2.2 just created (found by its run
+        // marker) and the plan 2.3 saved.
+        if (!conversation.blocker) {
+          const ctx = { runId };
+          const save = await runSaveAsPlanStep({ page, config, evidenceDir, ctx });
+          steps.push(save);
+          if (!save.blocker) {
+            steps.push(await runReuseShareStep({ page, config, evidenceDir, ctx }));
+          }
+        }
       }
     }
   } catch (error) {

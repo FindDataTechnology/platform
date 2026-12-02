@@ -10,8 +10,8 @@
 
 - [x] 2.1 步骤一「装 pack」：从市场/目录安装一个可删除的测试 pack，断言装后入口可见。验证：成功后入口出现；失败时记录首个断点并停止。→ 脚本实跑 2026-12-02：装「数据流管家」v5，`我的` 已安装列表可见，4 个操作 / 39.4s，无断点（`runs/2026-12-02T06-55-10-029Z/evidence/step-1-install-pack.png`）。
 - [x] 2.2 步骤二「首轮对话」：发一句真实问题，断言拿到回答正文（不是「已发送」）。验证：报告里该步 `waitMs` 为到回答正文的真实耗时；无回答即断点。→ 同次实跑：发出带唯一标记的问题，`turn-assistant` 正文出现，`waitMs=36461ms`，答案正文存 `evidence/step-2-first-conversation-answer.txt`，无断点。**2026-12-02 修复复跑不独立**：每轮先等 runtime ready、点侧栏「新建」并连续三次轮询断言空白（无 `turn-user`/`turn-assistant`）再发送，否则记 `session-not-blank`；同一空白会话里走「与谁对话 → 点刚装 pack 角色」并界住断言触发器文案切到该角色（未列出记 `pack-role-not-listed`，点了不生效记 `role-selection-ineffective`）。见 `runs/run1-2026-12-02T07-55-13Z`、`run2-2026-12-02T07-57-01Z`。
-- [ ] 2.3 步骤三「存为方案」：用会话菜单「存为我的方案」保存，断言方案出现在「我的」列表。验证：列表可见该方案名；失败即断点。
-- [ ] 2.4 步骤四「复用/分享」：从方案重新开始一次对话或产生可分享入口，断言复用成功。验证：记录实际可观测到的最强判据（复用成功或分享入口已生成）；跨身份可打开列为非目标。
+- [x] 2.3 步骤三「存为方案」：用会话菜单「存为我的方案」保存，断言方案出现在「我的」列表。验证：列表可见该方案名；失败即断点。→ 全链路实跑 `runs/2026-12-02T08-07-33-019Z`：复用 2.2 新建的会话，菜单保存成功，「与谁对话」的「我的」列表滚到可见该方案名（`evidence/step-3-mine.png`、`step-3-save-as-plan.json` presetId=user.mx5ufy08；回合生成中写 preset 会 409，步骤先等会话空闲）。
+- [x] 2.4 步骤四「复用/分享」：从方案重新开始一次对话或产生可分享入口，断言复用成功。验证：记录实际可观测到的最强判据（复用成功或分享入口已生成）；跨身份可打开列为非目标。→ 同次全链路实跑两条判据都拿到：新会话选择器切到该方案（`evidence/step-4-reuse.png`，reuse=true，服务端 agent_changed 后 label 才变）且会话分享链接已生成（`evidence/step-4-share.png`，`/api/share` 有该会话 token，share=true）。刚存的方案可能不在运行时 roster 首批，步骤含一次刷新重试以覆盖该时序。
 - [x] 2.5 人工解释标记：每个断点必须回答「用户不看文档能否继续」；无法自动判定时由执行者在报告中显式置 `needsExplanation`。验证：报告中每个断点都有该字段且非空。→ `makeStep()` 在无阻断者/空白 `needsExplanation` 时抛 `JourneyExplanationError`（`JOURNEY_EXPLANATION_MISSING`），`buildReport()` 经此归一化，报告无法写入未解释断点；`scripts/test-journey-yizuo.mjs` 9/9 绿（新增 2 例覆盖拒绝与报告全断点非空）。
 
 ## 3. 基线与候选切口
