@@ -31,7 +31,8 @@
 - [x] 5.1 跑 `check-locales.js`、`test-facet-shell-labels.mjs`、`test-facet-docs-facts.mjs` 全绿；`facet/web/DESIGN.md` 登记新增任意值/纪纪律。（验收：本地三脚本 0 失败）
 - [x] 5.2 `audit`（a11y/响应式/i18n/性能）：首屏对比度、键盘可达、390px 无横向滚动、reduced-motion、一页一 h1。（验收：audit 报告无高优未解）
 - [x] 5.3 `polish` 收尾后复采截图，与基线对照；把新截图并入 change 证据。（验收：截图对照清单）
-- [ ] 5.4 线上真机验收（出片后）：390/1280 两档、五语抽三、匿名与登录两态、三处空态可达；ego 真身份走查一次。（验收：真机截图 + 结论）
+- [~] 5.4 线上真机验收（出片后）：390/1280 两档、五语抽三、匿名与登录两态、三处空态可达；ego 真身份走查一次。（验收：真机截图 + 结论）
+  - 线上已出片（`all-services/prod/facet.yaml` platform `sha-9b989b5`，2026-12-01 滚动）；但归档内无真机双档/五语/登录态/三空态走查截图与结论，未做。
 
 ## Workflow follow-up
 
