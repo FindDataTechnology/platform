@@ -90,6 +90,10 @@ export const FACET_TARGETS: FacetTargetFacts[] = INSTALL_HARNESSES.map((h) => ({
   mcpFile: h.install.mcpFile,
 }));
 
+/** Harnesses the fleet plane may declare as a post's execution runtime
+ *  (catalog records carrying an `execute` facet, canonical ids). */
+export const EXECUTE_HARNESS_IDS: string[] = CATALOG.harnesses.filter((h) => h.execute).map((h) => h.id);
+
 export type FacetCapabilityTier = "full" | "config-only" | "none";
 
 export type FacetCapabilityFacts = {

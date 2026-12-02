@@ -19,7 +19,7 @@
 
 - [x] 3.1 Add `fleet_members.harness TEXT` column + migration in `server/routes/fleets-db.js`; carry it through member read/write in `server/routes/fleets.js`.
 - [x] 3.2 Reject writes naming an id without an execute facet (named error), preserving the existing value.
-- [ ] 3.3 Add the inline harness select (execute-capable catalog ids) to the fleet member editor; keep `origin=platform` fleets read-only.
+- [x] 3.3 Add the inline harness select (execute-capable catalog ids) to the fleet member editor; keep `origin=platform` fleets read-only. — `facet/web/src/FleetsView.tsx` renders a select from `EXECUTE_HARNESS_IDS` (catalog `execute` projection in `cliFacts.ts`; a stored alias stays visible rather than clearing), behind the existing `origin !== "platform"` gate. Pinned by `scripts/test-facet-fleets-frontend.mjs` ("3.3 …" — green 6/6).
 - [x] 3.4 Extend the fleet tests for persistent harness read-back and illegal-id refusal (`scripts/test-fleet-member-harness.mjs`; route-level guard implemented).
 
 ## 4. Key provisioning

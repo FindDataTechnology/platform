@@ -59,3 +59,18 @@ test("PLATFORM_INTERNAL_URL is absent from the whole fleet plane", () => {
     assert.equal(read(rel).includes("PLATFORM_INTERNAL_URL"), false, `${rel} must not reference the platform URL`);
   }
 });
+
+// unify-harness-capability-domain 3.3: the member editor offers a bounded
+// select of execute-capable catalog ids (no free-text rule-token), and a
+// platform-owned fleet stays read-only.
+test("3.3 the fleet member editor picks from execute-capable catalog ids", async () => {
+  const { EXECUTE_HARNESS_IDS } = await import("../facet/web/src/cliFacts.ts");
+  const catalog = await import("../lib/harness-catalog.js");
+  assert.deepEqual([...EXECUTE_HARNESS_IDS].sort(), catalog.executeHarnessIds().sort());
+
+  const src = read("facet/web/src/FleetsView.tsx");
+  assert.match(src, /EXECUTE_HARNESS_IDS/);
+  assert.match(src, /facet-fleet-member-harness-\$\{m\.id\}/);
+  assert.equal(src.includes("任意 harness 名"), false, "free-text harness input removed");
+  assert.match(src, /detail\.fleet\.origin !== "platform"/, "platform fleets stay read-only");
+});
