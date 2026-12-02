@@ -1,6 +1,6 @@
 # Tasks
 
-> 本变更只作者化（proposal/design/tasks/specs），**不实现代码**。批次 1–5 可逐 cell 用 `MCP_SCOPE_MODE=cell|tenant` 启用，批次 6 是 registry 侧后置工作。
+> 本变更先作者化、后逐批实现。Phase 1/2/5 已落地 gitee/main（见下）；Phase 3/4 进行中；Phase 6/7 未开始。批次 1–5 可逐 cell 用 `MCP_SCOPE_MODE=cell|tenant` 启用，批次 6 是 registry 侧后置工作。
 
 ## 1. `mcpScope` 声明 + `MCP_SCOPE_MODE` 开关（默认 off，逐字节不变）
 
@@ -15,11 +15,13 @@
 
 ## 2. Scope 过滤 + 传入 cell 身份
 
-- [ ] 2.1 `dsh-profile.js` 的 merge 段（既有 `requiredGroups` 过滤处，约 `dsh-profile.js:1489`）加**兄弟谓词**：`MCP_SCOPE_MODE !== "off"` 时按 `mcpScope` 过滤——`shared` 永不删；`cell` 仅本 cell owner 保留；`tenant` 要求 `required_groups ∩ userGroups`；`userGroups === null` 按既有 `requiredGroups` 语义不筛。与 `requiredGroups` 是 AND。
-- [ ] 2.2 `server.js`/`server/agent-session.js` 把 cell 身份（`CELL_USER_EMAIL`/`ctx.runtimeOwnerEmail`/`ctx.runtimeOwnerGroups`，`server.js` 约 1001–1033）传入 `writeMcpPatch` 的 `ownerEmail`/`userGroups`（已有参数，确认 scoped 路径使用它们）。
-- [ ] 2.3 scope 过滤后的可用集合进入既有 focus/overlay 流程，顺序不变（overlay 仍在最后，且不能复活被 scope 排除的行）。
-- [ ] 2.4 测试 `scripts/test-cell-mcp-scope-filter.mjs`（以 `scripts/test-role-gated-extensions.mjs` 为模板）：shared 始终保留；cell 私有仅本 cell；tenant 私有按组相交；tenant 缺组被剔除并告警；off 下完全不过滤（逐字节）。
-- [ ] 2.5 负例：非法 `mcpScope` 不放大可见性（按 shared 仅告警，不按 owner 放行）。
+> Phase 2 已由 `a5581b0` 落到 gitee/main：merge 段的兄弟谓词 `mcpScopeKeepsRow` 与 cell 身份贯通；`scripts/test-mcp-scope-gate.mjs` 端到端覆盖。剩余见 2.5（与 1.4 同源的告警缺口）。
+
+- [x] 2.1 `dsh-profile.js` 的 merge 段（既有 `requiredGroups` 过滤处）加**兄弟谓词**：`MCP_SCOPE_MODE !== "off"` 时按 `mcpScope` 过滤——`shared` 永不删；`cell` 仅本 cell owner 保留；`tenant` 要求 `required_groups ∩ userGroups`；`userGroups === null` 按既有 `requiredGroups` 语义不筛。与 `requiredGroups` 是 AND。（`a5581b0`；`dsh-profile.js:1501-1503` + `mcpScopeKeepsRow`）
+- [x] 2.2 `server.js`/`server/agent-session.js` 把 cell 身份（`CELL_USER_EMAIL`/`ctx.runtimeOwnerEmail`/`ctx.runtimeOwnerGroups`）传入 `writeMcpPatch` 的 `ownerEmail`/`userGroups`。（`a5581b0`；scoped 谓词消费二者）
+- [x] 2.3 scope 过滤后的可用集合进入既有 focus/overlay 流程，顺序不变（overlay 仍在最后，且不能复活被 scope 排除的行）。（`a5581b0`；`available` 在 scope 过滤后捕获，overlay add 只能从 `available` 恢复）
+- [x] 2.4 测试 shared 始终保留；cell 私有仅本 cell；tenant 私有按组相交；tenant 缺组被剔除；off 下完全不过滤。（覆盖于 `scripts/test-mcp-scope-gate.mjs` 端到端；未另建同名 `test-cell-mcp-scope-filter.mjs`；逐字节快照与告警形状见 1.4/1.6）
+- [ ] 2.5 负例：非法 `mcpScope` 不放大可见性（按 shared 仅告警，不按 owner 放行）。（代码已按 shared 处理、不放大；缺结构化告警，与 1.4 同源）
 
 ## 3. 工具面闭世界：per-preset `byPreset.mcpTools` + per-agent guard
 
@@ -39,9 +41,11 @@
 
 ## 5. 卫星跨租户边界
 
-- [ ] 5.1 `isShareableSatellite`（`dsh-profile.js:1022`）：`config.mcpScope ∈ {cell, tenant}` 返回 false；shared 维持原判定。
-- [ ] 5.2 同步两个调用点：patch 重写与 host 的 `mcp.shared.json` spawn 列表（既有注释要求两处不得分歧）。
-- [ ] 5.3 测试 `scripts/test-mcp-satellite-scope-boundary.mjs`：cell/tenant 私有卫星不被共享；shared 卫星仍按原逻辑共享；两个调用点结果一致。
+> Phase 5 已由 `dc970a6c4` 落到 gitee/main：`isShareableSatellite` 在 mode on 时排除 `cell`/`tenant`；`mcp.shared.json` 由同一谓词派生，两调用点不分歧。
+
+- [x] 5.1 `isShareableSatellite`（`dsh-profile.js:1022`）：`config.mcpScope ∈ {cell, tenant}` 返回 false；shared 维持原判定。（`dc970a6c4`）
+- [x] 5.2 同步两个调用点：patch 重写与 host 的 `mcp.shared.json` spawn 列表（既有注释要求两处不得分歧）。（`dc970a6c4`；单一谓词，`dsh-profile.js:1686` 写 `mcp.shared.json`，`server/mcp-satellite-wiring.js:44` 读取）
+- [x] 5.3 测试：cell/tenant 私有卫星不被共享；shared 卫星仍按原逻辑共享；off 保持原共享。（覆盖于 `scripts/test-mcp-satellite-sharing.mjs`，`dc970a6c4` 扩展；未另建同名 `test-mcp-satellite-scope-boundary.mjs`）
 
 ## 6. 平台共享收敛（registry 侧，后置，不阻塞 1–5）
 
