@@ -11,6 +11,8 @@ export { ChatWelcome } from "./ChatWelcome";
 export { Welcome, WelcomeSuggestions, WelcomeRecents } from "./Welcome";
 export type { WelcomeSuggestion, WelcomeRecent } from "./Welcome";
 export { Composer } from "./Composer";
+export { ComposerShell } from "./ComposerShell";
+export type { ComposerShellProps } from "./ComposerShell";
 export { ControlStrip } from "./ControlStrip";
 export type { ControlStripController, ControlStripModel } from "./ControlStrip";
 export { AssistantTurn } from "./AssistantTurn";

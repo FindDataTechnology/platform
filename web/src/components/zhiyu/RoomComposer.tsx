@@ -15,6 +15,7 @@ import { Paperclip, Mic, AudioLines } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { Markdown } from "@/components/chat-kit/Markdown";
+import { ComposerShell } from "@/components/chat-kit/ComposerShell";
 // The SAME recorder machine the 1:1 composer uses (voice-lane): cancel,
 // container gate, honest error states and the 去连接 CTA all come for free.
 // A hand-rolled MediaRecorder here would be a second voice implementation that
@@ -99,7 +100,6 @@ export function RoomComposer({
     onChange?.(resolved);
   };
   const [rows, setRows] = useState<PendingRow[]>([]);
-  const [drag, setDrag] = useState(false);
   const [voiceState, setVoiceState] = useState<"idle" | "recording" | "transcribing" | "error">("idle");
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const abortRef = useRef(new Map<string, AbortController>());
@@ -239,89 +239,61 @@ export function RoomComposer({
   };
 
   return (
-    <div
-      className={cn("relative border-t p-3", drag && "bg-muted/40")}
-      onDragOver={(e) => {
-        e.preventDefault();
-        setDrag(true);
-      }}
-      onDragLeave={() => setDrag(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setDrag(false);
-        const files = Array.from(e.dataTransfer.files ?? []);
-        if (files.length) void addFiles(files);
-      }}
-    >
-      {rows.length > 0 && (
-        <div className="mb-2 flex flex-wrap gap-1.5" data-testid="zhiyu-attachment-chips">
-          {rows.map(({ draft }) => {
-            const card = attachmentCardModel(draft);
-            return (
-              <span
-                key={draft.key}
-                data-testid="zhiyu-attachment-chip"
-                data-state={draft.state}
-                data-tone={card.tone}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs",
-                  card.tone === "error" && "border-destructive/40 text-destructive",
-                  card.tone === "warn" && "border-warning/40 text-warning",
-                  card.tone === "neutral" && "text-muted-foreground",
-                )}
-              >
-                {card.openable ? (
-                  <button type="button" className="max-w-[12rem] truncate underline-offset-2 hover:underline" onClick={() => openAttachment(draft)}>
-                    {draft.name}
-                  </button>
-                ) : (
-                  <span className="max-w-[12rem] truncate">{draft.name}</span>
-                )}
-                <span className="text-muted-foreground/70">{card.sizeLabel}</span>
-                {card.labelKey !== "readable" && <span>{t(`zhiyu.room.attachment.${card.labelKey}`)}</span>}
-                <button
-                  type="button"
-                  aria-label={draft.state === "uploading" ? t("composer.cancelUpload") : t("composer.removeAttachment")}
-                  className="-my-1 rounded-md p-1 text-muted-foreground hover:text-foreground"
-                  onClick={() => removeRow(draft.key)}
-                >
-                  ×
-                </button>
-              </span>
-            );
-          })}
-        </div>
-      )}
-      {voiceState !== "idle" && (
-        <div className="mb-1 text-xs text-muted-foreground" data-testid="zhiyu-voice-state" data-state={voiceState}>
-          {voiceState === "recording" ? t("composer.voice.recording") : voiceState === "transcribing" ? t("composer.voice.transcribing") : voiceError}
-        </div>
-      )}
-      <input
-        ref={fileInputRef}
-        type="file"
-        multiple
-        className="hidden"
-        data-testid="zhiyu-file-input"
-        onChange={(e) => {
-          void addFiles(Array.from(e.target.files ?? []));
-          e.target.value = "";
-        }}
-      />
-      {voiceAvailable && (
-        <input
-          ref={audioInputRef}
-          type="file"
-          accept="audio/*"
-          className="hidden"
-          data-testid="zhiyu-audio-input"
-          onChange={(e) => {
-            pickAudio(e.target.files?.[0]);
-            e.target.value = "";
-          }}
-        />
-      )}
-      <div className="flex items-end gap-1.5 rounded-2xl border border-border bg-background px-2 py-1.5 transition-colors focus-within:border-primary">
+    <ComposerShell
+      className="border-t p-3"
+      dragClassName="bg-muted/40"
+      layout="row"
+      cardClassName="rounded-2xl border border-border bg-background px-2 py-1.5 transition-colors focus-within:border-primary"
+      onDropFiles={(files) => void addFiles(files)}
+      above={
+        <>
+          {rows.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-1.5" data-testid="zhiyu-attachment-chips">
+              {rows.map(({ draft }) => {
+                const card = attachmentCardModel(draft);
+                return (
+                  <span
+                    key={draft.key}
+                    data-testid="zhiyu-attachment-chip"
+                    data-state={draft.state}
+                    data-tone={card.tone}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs",
+                      card.tone === "error" && "border-destructive/40 text-destructive",
+                      card.tone === "warn" && "border-warning/40 text-warning",
+                      card.tone === "neutral" && "text-muted-foreground",
+                    )}
+                  >
+                    {card.openable ? (
+                      <button type="button" className="max-w-[12rem] truncate underline-offset-2 hover:underline" onClick={() => openAttachment(draft)}>
+                        {draft.name}
+                      </button>
+                    ) : (
+                      <span className="max-w-[12rem] truncate">{draft.name}</span>
+                    )}
+                    <span className="text-muted-foreground/70">{card.sizeLabel}</span>
+                    {card.labelKey !== "readable" && <span>{t(`zhiyu.room.attachment.${card.labelKey}`)}</span>}
+                    <button
+                      type="button"
+                      aria-label={draft.state === "uploading" ? t("composer.cancelUpload") : t("composer.removeAttachment")}
+                      className="-my-1 rounded-md p-1 text-muted-foreground hover:text-foreground"
+                      onClick={() => removeRow(draft.key)}
+                    >
+                      ×
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
+          )}
+          {voiceState !== "idle" && (
+            <div className="mb-1 text-xs text-muted-foreground" data-testid="zhiyu-voice-state" data-state={voiceState}>
+              {voiceState === "recording" ? t("composer.voice.recording") : voiceState === "transcribing" ? t("composer.voice.transcribing") : voiceError}
+            </div>
+          )}
+        </>
+      }
+      leading={
         <div className="mb-0.5 flex shrink-0 items-center gap-0.5">
           <button
             type="button"
@@ -356,24 +328,51 @@ export function RoomComposer({
             </button>
           )}
         </div>
-        <Textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              void submit();
-            }
-          }}
-          placeholder={placeholder}
-          className="min-h-[40px] flex-1 resize-none border-0 bg-transparent px-1 py-1.5 text-sm shadow-none focus-visible:ring-0"
-          data-testid={testId}
-        />
+      }
+      controls={
         <Button onClick={() => void submit()} disabled={!canSend} className="mb-0.5 shrink-0" data-testid={`${testId}-send`}>
           {sendLabel}
         </Button>
-      </div>
-    </div>
+      }
+    >
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        className="hidden"
+        data-testid="zhiyu-file-input"
+        onChange={(e) => {
+          void addFiles(Array.from(e.target.files ?? []));
+          e.target.value = "";
+        }}
+      />
+      {voiceAvailable && (
+        <input
+          ref={audioInputRef}
+          type="file"
+          accept="audio/*"
+          className="hidden"
+          data-testid="zhiyu-audio-input"
+          onChange={(e) => {
+            pickAudio(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+      )}
+      <Textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            void submit();
+          }
+        }}
+        placeholder={placeholder}
+        className="min-h-[40px] flex-1 resize-none border-0 bg-transparent px-1 py-1.5 text-sm shadow-none focus-visible:ring-0"
+        data-testid={testId}
+      />
+    </ComposerShell>
   );
 }
 
