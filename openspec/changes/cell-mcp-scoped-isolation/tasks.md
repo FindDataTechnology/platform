@@ -1,0 +1,65 @@
+# Tasks
+
+> 本变更只作者化（proposal/design/tasks/specs），**不实现代码**。批次 1–5 可逐 cell 用 `MCP_SCOPE_MODE=cell|tenant` 启用，批次 6 是 registry 侧后置工作。
+
+## 1. `mcpScope` 声明 + `MCP_SCOPE_MODE` 开关（默认 off，逐字节不变）
+
+> Phase 1 已由并行提交 `a5581b0` 落到 gitee/main：`MCP_SCOPE_MODE` 解析、`mcpScope` 兄弟谓词与 `scripts/test-mcp-scope-gate.mjs`。以下标注已落地项与剩余项。
+
+- [x] 1.1 `extension_configs.config_json` 的 MCP 声明接受 `mcpScope ∈ {shared, cell, tenant}`；缺省/缺列 = `shared`（`a5581b0`；`addMcpServer` 原样携带，无新表列）。
+- [x] 1.2 纯函数 `mcpScopeMode(env)`：只认 `cell`/`tenant`，缺失/`off`/未知一律 `off`；读取位置在 `fullModeToolScopeEnabled` 旁（`a5581b0`）。
+- [x] 1.3 scope 归一化：未知值按 `shared`、`tenant` 缺 `required_groups` fail-closed（`a5581b0`，内联在 `mcpScopeKeepsRow`）。
+- [ ] 1.4 为非法 scope 与 `tenant` 缺组补**结构化告警**（当前只静默剔除/按 shared）；扩展 `scripts/test-mcp-scope-gate.mjs` 覆盖未知字面量与告警形状。
+- [x] 1.5 测试 `scripts/test-mcp-scope-gate.mjs`：off 回归、tenant 组相交、cell owner/cellId、absent=shared（`a5581b0`）。
+- [ ] 1.6 测试 `scripts/test-mcp-compose-off-snapshot.mjs`：off/缺失/未知开关下，含 mcp.json + DB + focus + overlay 的组合输出**逐字节**等于改动前（phase 1 目前是集合相等回归，不是字节快照）。
+
+## 2. Scope 过滤 + 传入 cell 身份
+
+- [ ] 2.1 `dsh-profile.js` 的 merge 段（既有 `requiredGroups` 过滤处，约 `dsh-profile.js:1489`）加**兄弟谓词**：`MCP_SCOPE_MODE !== "off"` 时按 `mcpScope` 过滤——`shared` 永不删；`cell` 仅本 cell owner 保留；`tenant` 要求 `required_groups ∩ userGroups`；`userGroups === null` 按既有 `requiredGroups` 语义不筛。与 `requiredGroups` 是 AND。
+- [ ] 2.2 `server.js`/`server/agent-session.js` 把 cell 身份（`CELL_USER_EMAIL`/`ctx.runtimeOwnerEmail`/`ctx.runtimeOwnerGroups`，`server.js` 约 1001–1033）传入 `writeMcpPatch` 的 `ownerEmail`/`userGroups`（已有参数，确认 scoped 路径使用它们）。
+- [ ] 2.3 scope 过滤后的可用集合进入既有 focus/overlay 流程，顺序不变（overlay 仍在最后，且不能复活被 scope 排除的行）。
+- [ ] 2.4 测试 `scripts/test-cell-mcp-scope-filter.mjs`（以 `scripts/test-role-gated-extensions.mjs` 为模板）：shared 始终保留；cell 私有仅本 cell；tenant 私有按组相交；tenant 缺组被剔除并告警；off 下完全不过滤（逐字节）。
+- [ ] 2.5 负例：非法 `mcpScope` 不放大可见性（按 shared 仅告警，不按 owner 放行）。
+
+## 3. 工具面闭世界：per-preset `byPreset.mcpTools` + per-agent guard
+
+- [ ] 3.1 `packPersonaToolFaces()`：非 off 下，对「已挂载但该 preset 无权」的私有 server 写 `{ "<server>": [] }`（`normalizeMcpTools` 的空数组 = deny-all）；有权 server 保留其 leaf 面/省略；shared 基线不写空数组。
+- [ ] 3.2 `platform-preset-bridge.js::apply()`：off 下保持 `installMcpToolGuard(ctx)`；非 off 下不安装全局 server 面 guard（leaf guard/register-shadow 保留）。
+- [ ] 3.3 `setup(agentCtx)`（296）：非 off 下安装 per-agent guard，读取 `readMcpToolFilterFor(presetId)`（`platform-tool-scope.js`），复用 `agentCtx.tools.guard` 与 session gate 形态；`applyMcpToolRestrict(agentCtx, presetId)` 继续把空数组面落到 roster。
+- [ ] 3.4 降级路径：guard 安装/面读取失败 MUST NOT fail-open；按「拒绝非 shared 私有」处理并告警（写入测试）。
+- [ ] 3.5 preset park/switch：patch 重写（`agent-session.js` 的 `writeMcpPatch` 调用）只改写私有集，shared 基线保持；per-preset 面按目标 preset 重算。
+- [ ] 3.6 测试 `scripts/test-mcp-closed-world-guard.mjs`：session A 调 B 私有被拒且原因可读；调 shared 正常；无权 server 的工具不在 roster；delegated child 同样受管；leaf allowlist 行为不变；guard 失败不 fail-open。
+
+## 4. Budget-after-scope：只裁私有、永不裁 shared
+
+- [ ] 4.1 `lib/cell-mcp-budget.js` 新增纯函数 `prunePrivateToBudget({ privateNames, priorities, env })`；计数在 scope 过滤**之后**，按 distinct `registryName`（复用 `mcpNamesOf`），沿用硬 30 / 软 22。
+- [ ] 4.2 优先级确定性：在跑/流式回合的 session 私有 > 默认 preset 私有 > 其他活跃 session 私有 > 非活跃；同档按名字。丢弃逐个点名并记原因；shared 永不参与。
+- [ ] 4.3 组合期调用：`writeMcpPatch` 在得到 private 集后、写 patch 前调用裁剪；增量 hot-add 前也调用（新增不得越限）。
+- [ ] 4.4 测试 `scripts/test-cell-mcp-budget-scoped.mjs`：私有 31 → 只丢 1 个最低优先级、shared 不少；软限只告警；基线自身超限只告警不裁；装包入口 `installBudgetVerdict` 行为不变。
+
+## 5. 卫星跨租户边界
+
+- [ ] 5.1 `isShareableSatellite`（`dsh-profile.js:1022`）：`config.mcpScope ∈ {cell, tenant}` 返回 false；shared 维持原判定。
+- [ ] 5.2 同步两个调用点：patch 重写与 host 的 `mcp.shared.json` spawn 列表（既有注释要求两处不得分歧）。
+- [ ] 5.3 测试 `scripts/test-mcp-satellite-scope-boundary.mjs`：cell/tenant 私有卫星不被共享；shared 卫星仍按原逻辑共享；两个调用点结果一致。
+
+## 6. 平台共享收敛（registry 侧，后置，不阻塞 1–5）
+
+- [ ] 6.1 [future] 把平台 shared 引用从 29/30 个 `/<server>/mcp` 收敛到 7 个 `/virtual/<face>` 聚合（erp 37、quant 52、info 6、lex-ops 13、sentiment 10、zhengxin 6、zhesi 6），paas 只发出 URL。
+- [ ] 6.2 [future] registry entitlement：token → owner/groups，只返回有权 server/tool；客户差异由 token/组表达，不新增按 cell 部署。
+- [ ] 6.3 [future] 测试：两租户经同一 shared 端点访问，互看不到对方 server/tool；cell 连接的 shared 条目数下降。
+- 备注：未落地前 shared 条目仍逐个挂载但**不计预算、不被 focus 裁掉**，隔离由 token 认证成立。
+
+## 7. 验收（对真实落点求值，非接口 200）
+
+- [ ] 7.1 真机 cell 以 `MCP_SCOPE_MODE=cell` 启动：patch 含全部 `mcpScope=shared` 基线；切 preset 后 shared 不消失。
+- [ ] 7.2 真机：cell 私有 server 只在 owner session 的 roster；另一 preset 的 session 调它得到可读拒绝，回合不中断。
+- [ ] 7.3 真机：`tenant` 私有对无交集组的 session 不可见、不可调；补组后下一次组合可见。
+- [ ] 7.4 真机：注入 31 个私有声明，cell 仍可 ready（未超 60s 初始化），被丢私有在日志点名，shared 工具全部可用。
+- [ ] 7.5 真机：同 cell 切回 `off` 重启后 `/api/ready` 正常，组合与启用前逐字节一致。
+- [ ] 7.6 回归：`cell-mcp-budget.js` 装包入口判定、`pack-agent-scoping` 的 leaf guard/restrict 行为不变。
+
+## Workflow follow-up
+
+- 实现完成后：`openspec apply cell-mcp-scoped-isolation` → `openspec validate` → `openspec archive`（先把 delta 同步进 `openspec/specs/cell-mcp-scoped-isolation/`）。
+- 已知缺陷（勿建逻辑）：`server.js` 传 `auditorFaces` 但 `writeMcpPatch` 未解构该参数，另行修复。
