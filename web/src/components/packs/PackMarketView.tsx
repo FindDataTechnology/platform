@@ -156,7 +156,6 @@ export function PackMarketView({
   // card is on the first screen; the flag rides through writeFilters() with
   // the values, so a reload restores both.
   const [filtersExpanded, setFiltersExpanded] = useState(() => fromUrl("filters") === "1");
-  const activeFilterCount = [search, category, domain, sizeKey, officialOnly ? "1" : "", unlined ? "1" : ""].filter(Boolean).length;
   // deployCastPack handoff (add-supply-studio-migration 2.2): the supply
   // Studio's cross-domain deploy link opens the dialog straight on the cast
   // pack (install surface → from-template wizard → team page).
@@ -204,6 +203,7 @@ export function PackMarketView({
   const [officialOnly, setOfficialOnly] = useState(
     () => new URLSearchParams(window.location.search).get("official") === "1",
   );
+  const activeFilterCount = [search, category, domain, sizeKey, officialOnly ? "1" : "", unlined ? "1" : ""].filter(Boolean).length;
   const setOfficialFilter = useCallback((on: boolean) => {
     const url = new URL(window.location.href);
     if (on) url.searchParams.set("official", "1");
