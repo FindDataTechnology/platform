@@ -4512,6 +4512,16 @@
       "chatKeyPlaceholder": "Clave de chat con este bot",
       "bind": "Vincular",
       "delete": "Eliminar"
+    },
+    "dashboards": {
+      "title": "Mis paneles",
+      "hint": "Un panel es un gráfico vinculado a una fuente de datos; 壹座 lo renderiza y lo actualiza según su regla. Estos son tus gráficos: abre uno en 壹座.",
+      "unavailable": "Los paneles no están disponibles en este entorno.",
+      "gotoPlatform": "Abrir recursos de 壹座",
+      "empty": "Aún no hay paneles — pide un gráfico al agente en 壹座 y vincúlalo a una fuente de datos; aparecerá aquí.",
+      "loading": "Cargando…",
+      "open": "Abrir en 壹座",
+      "stale": "obsoleto"
     }
   },
   "zhiyu": {

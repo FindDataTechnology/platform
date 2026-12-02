@@ -1420,3 +1420,48 @@ test("入口页预览高度与库存规模无关（固定 3 条）", async ({ pa
   const same = await page.getByTestId("entry-catalog-preview").boundingBox();
   expect(Math.abs((tall?.height ?? 0) - (same?.height ?? 0)), "库存变大不得改变入口段高度").toBeLessThanOrEqual(2);
 });
+
+test("我的看板列出同一份 chart resources，环境不可达时诚实跳转", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
+  await page.route("**/api/whoami", (route) =>
+    route.fulfill({
+      json: { email: "ops@e2e.local", groups: ["creators"], creator: true, admin: false },
+    }),
+  );
+  await page.route(/\/api\/packs\?author=me/, (route) =>
+    route.fulfill({ json: { total: 0, page: 1, pageSize: 100, packs: [] } }),
+  );
+
+  // Positive: the section lists the same type=chart resources 壹座 renders,
+  // links each into 壹座, and flags a stale binding.
+  await page.route(/\/api\/resources\?type=chart/, (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          { id: "dash-1", type: "chart", title: "沪深300 走势", bindings: [{ id: "b1", stale: false }] },
+          { id: "dash-2", type: "chart", title: "成交量看板", bindings: [{ id: "b2", stale: true }] },
+        ],
+        total: 2,
+        limit: 50,
+        offset: 0,
+        facets: {},
+      },
+    }),
+  );
+  await page.goto(`${base}/#/mine`);
+  await expect(page.getByTestId("facet-dashboard-list")).toBeVisible();
+  await expect(page.getByTestId("facet-dashboard-row-dash-1")).toContainText("沪深300 走势");
+  await expect(page.getByTestId("facet-dashboard-row-dash-2")).toContainText("数据已过期");
+  await expect(page.getByTestId("facet-dashboard-open-dash-1")).toHaveAttribute(
+    "href",
+    "https://platform.finddatatech.cloud/resources",
+  );
+
+  // Negative: an unreachable resources API degrades to an explicit 壹座 link,
+  // never a silently empty list.
+  await page.unroute(/\/api\/resources\?type=chart/);
+  await page.route(/\/api\/resources\?type=chart/, (route) => route.fulfill({ status: 500, body: "boom" }));
+  await page.reload();
+  await expect(page.getByTestId("facet-dashboards-unavailable")).toBeVisible();
+  await expect(page.getByTestId("facet-dashboard-list")).toHaveCount(0);
+});
