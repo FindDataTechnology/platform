@@ -5614,6 +5614,8 @@
     "decisions": {
       "untitled": "Untitled item",
       "expires": "due",
+      "approve": "Approve",
+      "reject": "Reject",
       "severity": {
         "high": "High",
         "normal": "Normal",

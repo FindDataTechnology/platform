@@ -5614,6 +5614,8 @@
     "decisions": {
       "untitled": "無題の項目",
       "expires": "期限",
+      "approve": "承認",
+      "reject": "却下",
       "severity": {
         "high": "高",
         "normal": "通常",
