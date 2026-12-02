@@ -435,7 +435,7 @@ export function shapeGoldExport(expPayload, { cap = 100 } = {}) {
 
 /** 按类型过滤 + 关键字子串搜索（键/正文/别名）+ 分页。纯函数。 */
 /** 从本体清单聚合关系图：只含参与关系的子图；节点去重，边按 (from,to,kind) 计数。纯函数。 */
-export function buildGraph(payload, { maxEdges = 400, maxNodes = 400, domain = "" } = {}) {
+export function buildGraph(payload, { maxEdges = 400, maxNodes = 400 } = {}) {
   const ents = Array.isArray(payload && payload.entities) ? payload.entities : [];
   const rels = Array.isArray(payload && payload.relationships) ? payload.relationships : [];
   const idx = new Map();

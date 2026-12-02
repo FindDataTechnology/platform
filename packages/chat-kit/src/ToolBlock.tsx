@@ -88,12 +88,13 @@ export function ToolBlock({
   className = "",
   renderSpecial,
 }: ToolBlockProps) {
+  // Above the early return: hooks must run unconditionally.
+  const bodyId = useId();
   const special = renderSpecial?.();
   if (special != null) return <>{special}</>;
 
   const l = { ...DEFAULT_LABELS, ...labels };
   const { name, args, state = "done", result, partial, open = false } = block;
-  const bodyId = useId();
   const statusLabel = state === "running" ? l.statusRunning : state === "error" ? l.statusError : l.statusDone;
 
   return (

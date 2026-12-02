@@ -98,7 +98,7 @@ test("ControlStrip renders each injected controller (no store)", { skip }, () =>
     } finally {
       rmSync(entry, { force: true });
     }
-    const { connected: a, disconnected: b, withVoice } = JSON.parse(
+    const { connected: a, disconnected: b } = JSON.parse(
       execFileSync(process.execPath, [out], { encoding: "utf8", env: { ...process.env, NODE_PATH: webNodeModules } }),
     );
 
