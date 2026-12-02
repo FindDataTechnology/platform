@@ -16,7 +16,8 @@
 
 - [x] 3.1 Add `scripts/knowledge-backup.mjs`: export the bundle, restore into a scratch directory, verify checksum + concept count, write archive + manifest.
 - [x] 3.2 Verify with a small fixture (two concepts plus reserved `index.md`) that the archive checksum matches and the manifest concept count is correct; verify a missing bundle fails.
-- [ ] 3.3 Upload the archive to object storage and schedule it (CronJob/deployment glue) — deferred until object-storage credentials/schedule are wired.
+- [x] 3.3 Upload the drilled archive + manifest to object storage (RustFS/S3) when `KNOWLEDGE_S3_*` (falling back to `CUSTODY_S3_*`/`MEETING_RECORDING_*`) is configured, under `knowledge-backup/<yyyy-mm-dd>/`; unconfigured stays local-only (explicit no-op) and upload failure exits non-zero.
+- [x] 3.4 Schedule the backup (CronJob/deployment glue) — `fd-infra-deploy` CronJob `knowledge-backup` (branch `feat/knowledge-backup-cron`) runs the drill daily over each cell's `/data/cells/<cell>/data/knowledge` bundle and uploads through `KNOWLEDGE_S3_*` mapped from the existing RustFS config/secret. Deployment is pending a platform image that ships `scripts/knowledge-backup.mjs` (the CronJob exits 0 with SKIP until that image tag is bumped).
 
 ## 4. Authoring UI
 

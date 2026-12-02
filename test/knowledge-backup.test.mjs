@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { runBackup } from "../scripts/knowledge-backup.mjs";
+import { runBackup, uploadBackup, backupTarget } from "../scripts/knowledge-backup.mjs";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "knowledge-backup-"));
 const bundle = path.join(tmp, "bundle");
@@ -31,6 +31,57 @@ test("backup exports, restores to scratch, and verifies checksum + concept count
 
 test("a missing bundle fails instead of writing an empty backup", () => {
   assert.throws(() => runBackup({ bundleDir: path.join(tmp, "absent"), outDir: path.join(tmp, "out2") }), /bundle not found/);
+});
+
+const TARGET = {
+  endpoint: "http://rustfs.test:9000",
+  bucket: "fd-backups",
+  region: "us-east-1",
+  accessKey: "ak",
+  secretKey: "sk",
+};
+
+test("configured target uploads archive + manifest under knowledge-backup/<date>/", async () => {
+  const result = runBackup({ bundleDir: bundle, outDir: path.join(tmp, "out3") });
+  const calls = [];
+  const putFile = async (args) => { calls.push(args); return { ok: true, status: 200 }; };
+
+  const upload = await uploadBackup(result, { target: TARGET, putFile });
+
+  assert.equal(upload.configured, true);
+  const day = result.createdAt.slice(0, 10);
+  assert.deepEqual(upload.uploaded, [
+    `knowledge-backup/${day}/${path.basename(result.archivePath)}`,
+    `knowledge-backup/${day}/${path.basename(result.manifestPath)}`,
+  ]);
+  // Both files were PUT, and the manifest content-type is JSON.
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].filePath, result.archivePath);
+  assert.equal(calls[0].contentType, "application/gzip");
+  assert.equal(calls[1].filePath, result.manifestPath);
+  assert.equal(calls[1].contentType, "application/json");
+  assert.equal(calls.every((c) => c.bucket === TARGET.bucket), true);
+});
+
+test("unconfigured target is a clean no-op (ships-dark)", async () => {
+  const result = runBackup({ bundleDir: bundle, outDir: path.join(tmp, "out4") });
+  let called = false;
+  const putFile = async () => { called = true; return { ok: true }; };
+
+  const upload = await uploadBackup(result, { target: backupTarget({}), putFile });
+
+  assert.deepEqual(upload, { configured: false, uploaded: [] });
+  assert.equal(called, false);
+});
+
+test("a failed upload throws (nonzero exit), never a silent success", async () => {
+  const result = runBackup({ bundleDir: bundle, outDir: path.join(tmp, "out5") });
+  const putFile = async ({ key }) => ({ ok: false, status: 500, error: "boom", key });
+
+  await assert.rejects(
+    uploadBackup(result, { target: TARGET, putFile }),
+    /upload failed: knowledge-backup\/\d{4}-\d{2}-\d{2}\/.+ 500 boom/,
+  );
 });
 
 test.after(() => {
