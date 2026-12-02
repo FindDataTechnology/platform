@@ -23,7 +23,7 @@
 import { HarnessClient, TransportClosedError } from "@deepseek-ai/dsh-sdk-client";
 import { dshClientRuntime } from "./lib/dsh-client-launch.js";
 import { parseStartupTimeoutLine } from "./lib/wake-metrics.js";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { guardProfileRouteExclusivity } from "./lib/profile-route-guard.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -163,6 +163,11 @@ export class DshBridge {
   #effort;
   #cwd;
   #mcpPatchPath;
+  // The bytes the CURRENT child read from #mcpPatchPath at spawn (null when
+  // booted without a patch). dshUpdateMcp compares these against the file on
+  // disk: path equality alone cannot tell "child loaded this patch" from
+  // "child was spawned with older bytes and never hot-swapped".
+  #mcpPatchBytes = null;
   #skillsPatchPath;
   #presetsPatchPath;
   #permissionsPatchPath;
@@ -402,6 +407,14 @@ export class DshBridge {
         initializeTimeoutMs: INIT_TIMEOUT_MS,
       }),
     );
+    // Snapshot the bytes the child is about to load. HMR dedupes by content,
+    // so a patch rewritten before this spawn but never hot-swapped into the
+    // previous child leaves that child stale even though the path matches;
+    // dshUpdateMcp needs this snapshot to decide restart vs settle.
+    this.#mcpPatchBytes = null;
+    if (this.#mcpPatchPath) {
+      try { this.#mcpPatchBytes = readFileSync(this.#mcpPatchPath, "utf8"); } catch { /* no patch yet */ }
+    }
     client.start();
     // Startup timeouts surface only on the child's stderr (`mcp-client(<name>):
     // connection attempt failed: … timed out`); the SDK captures that stream
@@ -732,6 +745,16 @@ export class DshBridge {
   // (HMR is a silent no-op — a restart with the path is required).
   getMcpPatch() {
     return this.#mcpPatchPath;
+  }
+
+  // Bytes the current child loaded. A write that triggers HMR updates this via
+  // markMcpPatchDelivered; a restart re-snapshots in #spawn.
+  getMcpPatchBytes() {
+    return this.#mcpPatchBytes;
+  }
+
+  markMcpPatchDelivered(bytes) {
+    this.#mcpPatchBytes = bytes;
   }
 
   #requireReady() {

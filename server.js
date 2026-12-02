@@ -4,6 +4,7 @@ import { WebSocketServer } from "ws";
 import http from "http";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import multer from "multer";
@@ -143,7 +144,7 @@ import { auditorMcpFace } from "./lib/auditor-tool-face.js";
 import { formatWakeLine } from "./lib/wake-metrics.js";
 import * as lineTokenRenewal from "./server/line-token-renewal.js";
 import * as lineCredentialsLib from "./line-credentials.js";
-import { createCredentialDelivery } from "./server/dsh-mcp-delivery.js";
+import { createCredentialDelivery, mcpPatchDeliveryDecision } from "./server/dsh-mcp-delivery.js";
 import { buildLaneLookup } from "./server/llm-lane.js";
 import * as turnPricing from "./server/turn-pricing.js";
 import { createMonitoringRoutes } from "./server/routes/monitoring.js";
@@ -1553,19 +1554,46 @@ async function initDshAgent() {
       // 2026-10-24) from "server SET changed" (HMR keeps working as before).
       const prevPatchPath = ctx.dshBridge?.getMcpPatch?.() ?? null;
       const prevAuth = prevPatchPath ? readPatchAuthorizations(prevPatchPath) : null;
+      // Did THIS call change the file? HMR dedupes by content, so a write is
+      // the only thing that makes cordis' watcher fire. An "unchanged" result
+      // with a stale child (bytes below differ) is the silent-stall case: the
+      // child was spawned with older bytes and no write ever refreshed them.
+      let prevBytes = null;
+      if (prevPatchPath) {
+        try { prevBytes = readFileSync(prevPatchPath, "utf8"); } catch { /* no patch yet */ }
+      }
       // The scope filter rides inside the writer keyed off the live preset,
       // so CRUD while focused (add/disable a server, a pack upgrade adding an
       // MCP ref) rewrites the patch focused — the focus survives every
       // mutation without extra bookkeeping (add-pack-agent-scoping D1).
       const patchPath = await writeMcpPatch({ mcpOverlay, userGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: ctx.dshBridge?.getCwd?.() ?? null, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false" });
+      let currentBytes = null;
+      if (patchPath) {
+        try { currentBytes = readFileSync(patchPath, "utf8"); } catch { /* no patch */ }
+      }
+      const patchChanged = prevBytes !== currentBytes;
+      const loadedBytes = ctx.dshBridge?.getMcpPatchBytes?.() ?? null;
+      const childStale = Boolean(patchPath && loadedBytes !== currentBytes);
       const credentialChanged = Boolean(
         prevAuth && patchPath && authorizationHeadersChanged(prevAuth, readPatchAuthorizations(patchPath)),
       );
+      const decision = mcpPatchDeliveryDecision({
+        hotswapEnabled,
+        patchPath,
+        childPatchPath: ctx.dshBridge.getMcpPatch(),
+        patchChanged,
+        childStale,
+        credentialChanged,
+      });
       // HMR only reaches the child if it was spawned WITH this --patch (cordis
-      // watches the file it loaded). A child booted before the first MCP server
-      // existed has no mcp patch on its command line — rewriting the file does
-      // nothing it can see, so that case must fall through to the restart path.
-      if (hotswapEnabled && patchPath && !credentialChanged && ctx.dshBridge.getMcpPatch() === patchPath) {
+      // watches the file it loaded) AND that child has the current bytes. Path
+      // equality alone is not enough: a child booted with older bytes whose
+      // patch was later rewritten (and the watcher missed) stays stale forever
+      // when every subsequent composition reuses the unchanged file.
+      if (decision === "hotswap") {
+        // A changed patch triggers the watcher; record the bytes the child will
+        // hot-swap to so the NEXT unchanged composition does not look stale.
+        if (patchChanged) ctx.dshBridge.markMcpPatchDelivered?.(currentBytes);
         // The patch file was rewritten atomically (temp+rename inside
         // writeMcpPatch); cordis' Chokidar watcher fires refresh() → dsh-mcp-client
         // hot-swaps. No RPC confirms the swap, so settle on a fixed delay — dsh's
@@ -1576,12 +1604,13 @@ async function initDshAgent() {
         return;
       }
       if (patchPath !== undefined) {
-        if (credentialChanged) {
-          // Credential VALUE changed: the delivery controller decides — restart
-          // now when idle, defer to the turn boundary when a round is streaming
-          // (with a hard cap so a wedged stream cannot hold the credential
-          // hostage). Never a bare fire-and-forget restart.
-          await credentialDelivery.onCredentialChange(patchPath);
+        if (credentialChanged || childStale) {
+          // Credential VALUE changed OR the child is behind the file: the
+          // delivery controller decides — restart now when idle, defer to the
+          // turn boundary when a round is streaming (with a hard cap so a
+          // wedged stream cannot hold the patch hostage). Never a bare
+          // fire-and-forget restart.
+          await credentialDelivery.onCredentialChange(patchPath, childStale && !credentialChanged ? { label: "stale patch reload" } : {});
           return;
         }
         // Snapshot-incomparable fallback (fix-wire-install-gate D2): no
