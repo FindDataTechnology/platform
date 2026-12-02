@@ -81,3 +81,7 @@
 .fd-status[data-state="running"] .fd-status-dot { background: var(--fd-chat-status-running, #16a34a); }
 .fd-status[data-state="failed"] .fd-status-dot { background: var(--fd-chat-status-failed, #dc2626); }
 .fd-status[data-state="waiting"] .fd-status-dot { background: var(--fd-chat-status-waiting, #d97706); }
+.fd-turn { display: flex; flex-direction: column; gap: 0.5rem; }
+.fd-turn-name { font-size: 0.75rem; font-weight: 500; color: var(--fd-chat-quiet-fg, #475569); }
+.fd-turn-blocks { display: flex; flex-direction: column; gap: 0.5rem; }
+.fd-turn-note { align-self: flex-start; font-size: 0.75rem; color: var(--fd-chat-quiet-fg, #64748b); }

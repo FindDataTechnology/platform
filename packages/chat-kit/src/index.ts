@@ -1,6 +1,8 @@
 export { MessageBubble } from "./MessageBubble.js";
 export type { BubbleRole } from "./MessageBubble.js";
 export { ComposerShell } from "./ComposerShell.js";
+export { AssistantTurn } from "./AssistantTurn.js";
+export type { AssistantTurnLabels, AssistantTurnProps, TurnBlockLike, TurnLike } from "./AssistantTurn.js";
 export { Composer } from "./Composer.js";
 export type { ComposerProps } from "./Composer.js";
 export { ChatHeader } from "./ChatHeader.js";
