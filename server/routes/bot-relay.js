@@ -90,6 +90,16 @@ export function registerBotRelayRoutes(ctx) {
     res.status(STATUS_BY_REASON[result.reason] ?? 500).json({ error: relayErrorMessage(result) });
   });
 
+  // Owner-scoped notify (notification-channel-binding): deliver to every channel
+  // the owner bound (bot_channels.owner_email). Same bearer + exempt prefix.
+  app.post(`${RELAY_PREFIX}owner`, relayAuth, express.json({ limit: "64kb" }), async (req, res) => {
+    const { owner, text, subject } = req.body || {};
+    if (!owner) return res.status(400).json({ error: "Missing owner" });
+    const result = await bots.relaySendForOwner(String(owner), text, { subject });
+    if (result.reason === "unavailable") return res.status(503).json(result);
+    return res.json(result);
+  });
+
   // A body-parser failure on this prefix answers 400 (or 413 when over the
   // size cap) instead of the default 500: the caller is a machine and gets a
   // decision it can act on. Everything else falls through — and the fourth

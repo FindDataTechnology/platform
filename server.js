@@ -48,6 +48,7 @@ import { registerCustodyRoutes } from "./server/routes/custody.js";
 import { registerMarketingEventRoutes } from "./server/routes/marketing-events.js";
 import { registerTraceRoutes } from "./server/routes/trace.js";
 import { registerUserBindingRoutes } from "./server/routes/user-bindings.js";
+import { registerChannelRoutes } from "./server/routes/channels.js";
 import { registerCronRoutes } from "./server/routes/cron.js";
 import { registerTaskRoutes } from "./server/routes/tasks.js";
 import { registerWanxingFleetRoutes } from "./server/routes/wanxing-fleet.js";
@@ -375,6 +376,7 @@ registerCustodyRoutes(ctx);
 registerMarketingEventRoutes(ctx);
 registerTraceRoutes(ctx);
 registerUserBindingRoutes(ctx);
+registerChannelRoutes(ctx);
 // Cron REST bridge (loopback MCP child; clients use the WS cron_* messages).
 registerCronRoutes(ctx);
 // Action gate routes (add-line-boards-and-action-gate): propose/approve/reject/query.
