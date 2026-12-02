@@ -419,6 +419,8 @@ export function registerMiscRoutes(ctx) {
       const check = mcpBudgetCheck({
         existingManifests: listInstalledPacks().map((p) => p.manifest),
         incomingManifest: null,
+        // 与装包面同源：MCP_SCOPE_MODE / CELL_MCP_* 都要读 env（读面与闸不得各走一套）。
+        env: process.env,
       });
       budget = {
         count: check.count,

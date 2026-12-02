@@ -15,7 +15,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { mcpNamesOf, projectedMcpNames, mcpBudgetCheck, installBudgetVerdict, DEFAULT_MCP_SOFT_LIMIT, DEFAULT_MCP_HARD_LIMIT } =
+const { mcpNamesOf, projectedMcpNames, mcpBudgetCheck, installBudgetVerdict, DEFAULT_MCP_SOFT_LIMIT, DEFAULT_MCP_HARD_LIMIT,
+  scopeModeOn, sharedBaselineNames, prunePrivateToBudget } =
   await import(path.join(here, "../lib/cell-mcp-budget.js"));
 
 const manifestOf = (...names) => ({ mcpServers: names.map((n) => ({ registryName: n })) });
@@ -216,4 +217,173 @@ test("rollback: a numeric hard limit is NOT read as 'disabled'", () => {
   assert.equal(five.disabled, undefined);
   assert.equal(five.hardLimit, 5);
   assert.equal(five.refuse, true);
+});
+
+// ── Phase 4: budget-after-scope (cell-mcp-scoped-isolation D5) ───────────────
+// 非 off 下预算只数 private（shared 基线豁免、永不被裁）；off 下算术逐字不变。
+// 确定性优先级：priorities 大者保留；同档按名字（码点）升序。
+
+const sharedSet = (n) => Array.from({ length: n }, (_, i) => `shared_${String(i).padStart(2, "0")}`);
+const manifestsOf = (names) => names.map((n) => manifestOf(n));
+
+test("scopeModeOn: only the exact cell/tenant literals arm scoped budget", () => {
+  for (const [value, on] of [
+    ["cell", true], ["tenant", true], ["CELL", true], ["tenant ", true],
+    ["off", false], ["none", false], ["", false], ["bogus", false], ["1", false], [undefined, false],
+  ]) {
+    assert.equal(scopeModeOn(value === undefined ? {} : { MCP_SCOPE_MODE: value }), on, `MCP_SCOPE_MODE=${value}`);
+  }
+});
+
+test("sharedBaselineNames reads the existing baseline channels", () => {
+  const names = sharedBaselineNames({
+    PACK_BASELINE_MCP: "websearch, input-request",
+    PLATFORM_BASELINE_MCP: "input-request",
+    MCP_SHARED_BASELINE: "platform_x platform_y",
+  });
+  assert.deepEqual([...names].sort(), ["input-request", "platform_x", "platform_y", "websearch"]);
+});
+
+test("scope off: missing/off/unknown mode keeps today's arithmetic, sharedNames ignored", () => {
+  for (const mode of [undefined, "off", "OFF", "bogus"]) {
+    const env = mode === undefined ? {} : { MCP_SCOPE_MODE: mode };
+    const out = mcpBudgetCheck({
+      existingManifests: manyManifests(DEFAULT_MCP_HARD_LIMIT),
+      incomingManifest: manifestOf("one_too_many"),
+      env,
+      sharedNames: ["srv_0", "srv_1"], // must be ignored while off
+    });
+    assert.equal(out.scopeMode, undefined);
+    assert.equal(out.protectedShared, undefined);
+    assert.equal(out.prune, undefined);
+    assert.equal(out.count, DEFAULT_MCP_HARD_LIMIT + 1, "off counts the whole union");
+    assert.equal(out.level, "hard");
+    assert.equal(installBudgetVerdict({ ...OVER_LIMIT(), env, sharedNames: ["srv_0"] }).refuse, true);
+  }
+});
+
+test("scope on: shared baseline is never counted against the limit", () => {
+  const shared = sharedSet(DEFAULT_MCP_HARD_LIMIT);
+  const out = mcpBudgetCheck({
+    existingManifests: manifestsOf([...shared, "private_a", "private_b"]),
+    incomingManifest: null,
+    env: { MCP_SCOPE_MODE: "cell" },
+    sharedNames: shared,
+  });
+  assert.equal(out.scopeMode, true);
+  assert.equal(out.count, 2, "only the two private servers are counted");
+  assert.equal(out.privateCount, 2);
+  assert.equal(out.level, "ok");
+  assert.equal(out.protectedShared.length, DEFAULT_MCP_HARD_LIMIT);
+});
+
+test("scope on: count and added come from the scope-filtered private set", () => {
+  const out = mcpBudgetCheck({
+    existingManifests: [manifestOf("shared_x", "p1")],
+    incomingManifest: manifestOf("shared_x", "p2"),
+    env: { MCP_SCOPE_MODE: "tenant" },
+    sharedNames: ["shared_x"],
+  });
+  assert.equal(out.count, 2, "shared_x excluded from the count");
+  assert.deepEqual(out.added, ["p2"], "adding a shared baseline name is not a new private server");
+  assert.deepEqual(out.protectedShared, ["shared_x"]);
+});
+
+test("scope on: overflow prunes private deterministically and keeps every shared baseline", () => {
+  const shared = ["shared_a", "shared_b"];
+  const priv = Array.from({ length: DEFAULT_MCP_HARD_LIMIT + 1 }, (_, i) => `p_${String(i).padStart(2, "0")}`);
+  const input = {
+    existingManifests: manifestsOf([...shared, ...priv]),
+    incomingManifest: null,
+    env: { MCP_SCOPE_MODE: "cell" },
+    sharedNames: shared,
+  };
+  const out = mcpBudgetCheck(input);
+  assert.equal(out.level, "hard");
+  assert.equal(out.count, DEFAULT_MCP_HARD_LIMIT + 1);
+  assert.equal(out.prune.level, "hard");
+  assert.equal(out.prune.pruned.length, 1, "exactly the overflow is dropped");
+  assert.equal(out.prune.kept.length, DEFAULT_MCP_HARD_LIMIT);
+  assert.equal(out.prune.pruned[0].name, `p_${DEFAULT_MCP_HARD_LIMIT}`, "lowest priority, then last by name");
+  assert.match(out.prune.pruned[0].reason, /hard limit/);
+  const candidates = [...out.prune.kept, ...out.prune.pruned.map((x) => x.name)];
+  for (const s of shared) assert.ok(!candidates.includes(s), `shared baseline ${s} must not be a prune candidate`);
+  assert.deepEqual(out.protectedShared, ["shared_a", "shared_b"]);
+  assert.deepEqual(mcpBudgetCheck(input).prune, out.prune, "same input ⇒ same prune plan");
+});
+
+test("scope on: prune priority keeps the higher-priority private server; ties break by name", () => {
+  const out = prunePrivateToBudget({
+    privateNames: ["p_aa", "p_bb", "p_cc"],
+    priorities: { p_aa: 5 },
+    env: { CELL_MCP_SOFT_LIMIT: "1", CELL_MCP_HARD_LIMIT: "2" },
+  });
+  assert.equal(out.level, "hard");
+  assert.deepEqual(out.kept, ["p_aa", "p_bb"]);
+  assert.deepEqual(out.pruned.map((x) => x.name), ["p_cc"]);
+
+  // A shared name slipped into privateNames is subtracted — never a candidate.
+  const withShared = prunePrivateToBudget({
+    privateNames: ["s_shared", "p_aa", "p_bb", "p_cc"],
+    sharedNames: ["s_shared"],
+    env: { CELL_MCP_SOFT_LIMIT: "1", CELL_MCP_HARD_LIMIT: "2" },
+  });
+  assert.equal(withShared.privateCount, 3);
+  assert.ok(!withShared.pruned.some((x) => x.name === "s_shared"));
+});
+
+test("scope on: soft band only warns, prune none", () => {
+  const priv = Array.from({ length: DEFAULT_MCP_SOFT_LIMIT + 1 }, (_, i) => `priv_${i}`);
+  const out = mcpBudgetCheck({
+    existingManifests: manifestsOf(priv),
+    incomingManifest: null,
+    env: { MCP_SCOPE_MODE: "cell" },
+  });
+  assert.equal(out.level, "soft");
+  assert.equal(out.prune, undefined);
+});
+
+test("scope on: a shared baseline larger than the hard limit is never counted or pruned", () => {
+  const shared = sharedSet(DEFAULT_MCP_HARD_LIMIT + 5);
+  const out = mcpBudgetCheck({
+    existingManifests: manifestsOf(shared),
+    incomingManifest: null,
+    env: { MCP_SCOPE_MODE: "cell" },
+    sharedNames: shared,
+  });
+  assert.equal(out.count, 0);
+  assert.equal(out.level, "ok");
+  assert.equal(out.prune, undefined);
+  assert.equal(out.protectedShared.length, DEFAULT_MCP_HARD_LIMIT + 5);
+});
+
+test("scope on: CELL_MCP_BUDGET=off is still honored (no refusal, no prune)", () => {
+  const out = mcpBudgetCheck({
+    existingManifests: manyManifests(DEFAULT_MCP_HARD_LIMIT + 1),
+    incomingManifest: null,
+    env: { MCP_SCOPE_MODE: "cell", CELL_MCP_BUDGET: "off" },
+  });
+  assert.equal(out.level, "disabled");
+  assert.equal(out.disabled, true);
+  assert.equal(out.prune, undefined);
+  assert.equal(out.count, DEFAULT_MCP_HARD_LIMIT + 1, "count still reports the private fact");
+});
+
+test("scope on: install verdict refuses private overflow; shared never trips it", () => {
+  const shared = sharedSet(DEFAULT_MCP_HARD_LIMIT);
+  const fine = installBudgetVerdict({
+    existingManifests: manifestsOf(shared),
+    incomingManifest: manifestOf("p_new"),
+    env: { MCP_SCOPE_MODE: "cell" },
+    sharedNames: shared,
+  });
+  assert.equal(fine.refuse, false, "30 shared + 1 private is within budget");
+
+  const over = installBudgetVerdict({
+    existingManifests: manyManifests(DEFAULT_MCP_HARD_LIMIT),
+    incomingManifest: manifestOf("p_new"),
+    env: { MCP_SCOPE_MODE: "cell" },
+  });
+  assert.equal(over.refuse, true);
+  assert.equal(over.prune.pruned.length, 1);
 });
