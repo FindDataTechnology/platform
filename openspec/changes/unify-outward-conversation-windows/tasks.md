@@ -1,11 +1,14 @@
 # Tasks
 
 > 状态（2026-12-01，暂停·非废弃）：§1 的发布包已落地（`packages/chat-kit` → npm `@finddatatechnology/chat-kit@0.1.1`，行为零变化的前提未验）。其余未开始：萬星 `EmbedView`/`ChatView` 重写、四条线删 `SiteCopilot` 副本、AG-UI adapter、`WindowSession` 信封。续作前置：`unify-conversation-surface` 的 `CHAT_KIT` 部署开关先落地——否则外窗重写没有可回退的实现。
+> 状态（2026-12-02）：§1.2 有界推进（未完成）。源版本对齐已发布 0.1.1，壹座 `MessageBubble` 改为 import 发布包（parity shim，行为零变化），web 依赖/lock 已接，并加漂移门 `packages/chat-kit/test/consumer.test.mjs`。整体换包仍卡 §1.1：Composer/ChatHeader 等仍与 store 耦合，需先抽 ConversationController。
 
 ## 1. 发布 ChatKit
 
 - [ ] 1.1 从 `web/src/components/chat-kit` 抽出与宿主无关的组件与 controller，发布包 CI 通过
 - [ ] 1.2 发布 `@finddatatechnology/chat-kit` 并让壹座内窗改用它（行为零变化）
+  - [x] 源版本对齐已发布 `0.1.1`；壹座 `MessageBubble` 改由发布包渲染（宿主 token 经 `className` 注入，行为零变化）；web 依赖/lock 接包；新增 `packages/chat-kit/test/consumer.test.mjs` 漂移门
+  - [ ] 其余内窗组件换包（需先完成 1.1 的 ConversationController 抽离）
 - [x] 1.3 四个 adapter 单测：WS / A2A / room-SSE / AG-UI
 
 ## 2. 萬星外窗
