@@ -241,6 +241,9 @@ async function runOne(id, opts) {
           d.models.providers.facet = { ...(d.models.providers.facet ?? {}), baseUrl: `${proxy.url}/v1` };
           d.agents = d.agents ?? {};
           d.agents.defaults = { ...(d.agents.defaults ?? {}), model: `facet/${model}` };
+          // Newer openclaw runs a memory-search plugin that defaults to OpenAI
+          // embeddings and demands OPENAI_API_KEY; disable it for the probe.
+          d.agents.defaults.memorySearch = { ...(d.agents.defaults.memorySearch ?? {}), enabled: false };
           writeFileSync(f, JSON.stringify(d, null, 2));
         }
       } catch { /* config absent; env still applies */ }
