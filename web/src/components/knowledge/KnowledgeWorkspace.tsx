@@ -884,7 +884,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
               <div className="grid gap-2 sm:grid-cols-2">
                 <div className="space-y-1">
                   <Label>标题</Label>
-                  <Input value={draft.title ?? ""} onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} />
+                  <Input data-testid="knowledge-editor-title" value={draft.title ?? ""} onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} />
                 </div>
                 <div className="space-y-1">
                   <Label>类型</Label>

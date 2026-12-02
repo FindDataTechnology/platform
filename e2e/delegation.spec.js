@@ -77,23 +77,29 @@ test.describe("Delegation (fast, dead LLM)", () => {
   test.beforeEach(async ({ page, request }) => {
     await gotoChat(page);
     await waitForIdle(page);
-    let { ids } = await rosterIds(page);
-    if (!ids.some((id) => id !== "standard")) {
+    // The shipped default is no longer `standard`, and `standard` is the
+    // composition root (not a delegatable catalog chat agent), so "anything
+    // that isn't standard" can select the current persona and trip the
+    // self-delegation guard. Pick a persona that is neither.
+    const pickTarget = ({ current, ids }) => ids.find((id) => id !== current && id !== "standard");
+    let roster = await rosterIds(page);
+    let candidate = pickTarget(roster);
+    if (!candidate) {
       const r = await request.post("/api/agent/presets", {
         data: { name: "Delegation target", persona: "You are the delegation probe persona." },
         timeout: 120_000,
       });
       test.skip(!r.ok(), `custom preset API unavailable: ${await r.text()}`);
+      const minted = (await r.json().catch(() => null))?.preset?.id ?? null;
       // The creation path restarts the idle child; wait until the fresh
       // roster actually carries a second entry before delegating.
       await expect
         .poll(async () => (await rosterIds(page)).ids.length, { timeout: 60_000 })
         .toBeGreaterThanOrEqual(2);
-      ({ ids } = await rosterIds(page));
-      secondPersona = ids.find((id) => id !== "standard");
-    } else {
-      secondPersona = ids.find((id) => id !== "standard");
+      roster = await rosterIds(page);
+      candidate = pickTarget(roster) ?? minted;
     }
+    secondPersona = candidate;
   });
 
   test.afterEach(async ({ request }) => {

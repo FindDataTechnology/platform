@@ -597,7 +597,10 @@ test("market refetches when the locale switches, list and open dialog alike", as
   await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
 
   await page.goto(`${base}/#/packs`);
-  const card = page.locator('[data-testid^="pack-card-"]').first();
+  // Explicit id, not .first(): another test in this file publishes a pack into
+  // the shared registry, and a newer publishedAt sorts ahead of the smoke seed.
+  // The card's own testid is stable across the locale switch too.
+  const card = page.getByTestId("pack-card-facet-shell-smoke");
   await expect(card).toBeVisible();
   await expect(card).toContainText("谦面壳冒烟包");
 

@@ -20,6 +20,10 @@ async function boot(page) {
   await page.route("**/api/zhiyu/invites", (route) => route.fulfill({ json: { invites: [] } }));
   await page.route("**/api/zhiyu/notifications", (route) => route.fulfill({ json: { notifications: [], unread: 0 } }));
   await page.route("**/api/zhiyu/notifications/read-all", (route) => route.fulfill({ json: { unread: 0 } }));
+  // TeamAccountsCard reads a list off this route; the wildcard `{}` above makes
+  // `accounts` undefined and the card's `accounts.length` throws during render,
+  // blanking the page before `zhiyu-page` can mount.
+  await page.route("**/api/zhiyu/team-accounts", (route) => route.fulfill({ json: { accounts: [] } }));
   await page.route("**/api/documents", (route) => route.fulfill({ json: { documents: [] } }));
   await page.route("**/api/fleets", (route) => route.fulfill({ json: { fleets: [] } }));
   await page.goto("/chat");

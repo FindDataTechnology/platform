@@ -86,6 +86,11 @@ test.describe("worker pool (self-booted server, TASK_WORKER_MAX=2, dead LLM)", (
   // restarts the idle child and lands the entry in list_presets) rather than
   // assumed from dsh 0.1's four-shipped-preset deployment. One mint adds ONE
   // roster entry, so loop until two non-current targets exist.
+  //
+  // The shipped default is no longer `standard`, and `standard` is the
+  // composition root (not a delegatable catalog chat agent), so "anything that
+  // isn't current" can select `standard` and fail targetRunnable. Targets are
+  // the ids the mint POSTs actually returned (falling back to the roster).
   const listRoster = () =>
     new Promise((resolve, reject) => {
       const w = new WebSocket(`ws://127.0.0.1:${port}/`);
@@ -98,6 +103,7 @@ test.describe("worker pool (self-booted server, TASK_WORKER_MAX=2, dead LLM)", (
     });
   let pA = null;
   let pB = null;
+  const minted = [];
   for (let i = 0; !(pA && pB) && i < 4; i++) {
     const res = await fetch(`${base}/api/agent/presets`, {
       method: "POST",
@@ -105,6 +111,8 @@ test.describe("worker pool (self-booted server, TASK_WORKER_MAX=2, dead LLM)", (
       body: JSON.stringify({ name: `Worker target ${i + 1}`, persona: `You are worker probe persona ${i + 1}.` }),
     });
     expect(res.ok, `preset mint failed: ${await res.text()}`).toBe(true);
+    const mintedId = (await res.json().catch(() => null))?.preset?.id;
+    if (mintedId) minted.push(mintedId);
     // The creation restarts the idle child; wait the fresh roster out.
     let fresh = null;
     for (let t = 0; t < 45 && !fresh; t++) {
@@ -116,7 +124,10 @@ test.describe("worker pool (self-booted server, TASK_WORKER_MAX=2, dead LLM)", (
       } catch { /* retry */ }
     }
     expect(fresh, "minted preset never reached the roster").toBeTruthy();
-    const targets = fresh.filter((id) => id !== current);
+    const fromMint = minted.filter((id) => id !== current && id !== "standard");
+    const targets = fromMint.length
+      ? fromMint
+      : fresh.filter((id) => id !== current && id !== "standard");
     pA = pA ?? targets[0];
     pB = pB ?? targets[1];
   }
