@@ -131,15 +131,13 @@ export function readMcpToolFilterFor(presetId) {
 // that server is PLATFORM governance, not role narrowing — the full-surface
 // escape hatch does not apply (it restores up to the operator face), so the
 // denial says so instead of pointing at a toggle that cannot help.
-export function mcpToolGuardReason(name) {
+function guardReasonWith(filter, raw, name) {
   // Denied built-ins first (public-facing personas): the workspace file tools
   // and the roster-discovery tools are not MCP servers, so the allowlist path
   // below never sees them — this is the only gate that reaches them.
   if (name && readDeniedToolNames().includes(name)) {
     return "this tool is not available to an external-facing role";
   }
-  const raw = readFilterDoc();
-  const filter = raw && normalizeMcpTools(raw.mcpTools);
   if (!filter) return undefined;
   const parts = mcpNameParts(name);
   if (!parts) return undefined;
@@ -156,6 +154,67 @@ export function mcpToolGuardReason(name) {
     `tool '${parts.leaf}' is outside this role's tool allowlist for MCP server '${parts.server}' — ` +
     `use an allowlisted tool, switch to a full mode, or enable "Full tool surface" for this server in Settings → MCP`
   );
+}
+
+export function mcpToolGuardReason(name) {
+  const raw = readFilterDoc();
+  const filter = raw && normalizeMcpTools(raw.mcpTools);
+  return guardReasonWith(filter, raw, name);
+}
+
+// ── Closed-world per-preset guard (cell-mcp-scoped-isolation phase 3, D6) ────
+//
+// Reads the same filter doc as the global guard, but resolves the CALLING
+// preset's `byPreset.<presetId>.mcpTools` face. Out-of-entitlement private
+// servers are encoded by the host as `{ "<server>": [] }` (an empty Set denies
+// every leaf), so the existing deny logic is the whole enforcement: a server
+// absent from the face is full-surface (shared baseline / entitled private),
+// a mapped server's outside leaf is denied, and `[]` denies all of it.
+const scopePresetByCtx = new WeakMap();
+
+export const mcpScopeMode = () => {
+  const v = String(process.env.MCP_SCOPE_MODE || "").trim().toLowerCase();
+  return v === "cell" || v === "tenant" ? v : "off";
+};
+
+export function mcpToolGuardReasonFor(presetId, name) {
+  // A read/parse failure in this guard must not fail open: unlike the global
+  // guard (whose "no filter" is the pre-change full-surface behavior), in
+  // scope mode this is the ONLY server-dimension gate, so an unreadable face
+  // denies MCP calls outright (built-ins keep working — they are not MCP).
+  let raw;
+  try {
+    const parsed = JSON.parse(readFileSync(FILTER_FILE, "utf8"));
+    raw = parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return mcpNameParts(name)
+      ? `MCP tool-scope face is unreadable; blocking '${name}' (closed-world fail-closed)`
+      : undefined;
+  }
+  const section = presetId ? raw?.byPreset?.[presetId] : null;
+  const filter = normalizeMcpTools(section?.mcpTools) ?? normalizeMcpTools(raw?.mcpTools);
+  return guardReasonWith(filter, raw, name);
+}
+
+// Install the per-agent closed-world guard on one agent scope. The preset id
+// rides a WeakMap so a live `preset/select` can retarget the SAME guard (the
+// effect owns the guard; installing a second one would stack the old face's
+// denials on top of the new one). Reached from the preset bridge's setup hook
+// (and delegated children inherit the agent scope). A throwing install is
+// propagated — setup then fails the session closed rather than publishing an
+// unguarded agent.
+export function installMcpToolGuardFor(agentCtx, presetId) {
+  scopePresetByCtx.set(agentCtx, presetId ?? null);
+  const reason = (execution) =>
+    mcpToolGuardReasonFor(scopePresetByCtx.get(agentCtx) ?? null, execution?.name);
+  agentCtx.effect(
+    () => agentCtx.tools.guard(reason, "platform.tool-scope.scoped-guard"),
+    "platform.tool-scope.scoped-guard",
+  );
+}
+
+export function setMcpToolGuardPreset(agentCtx, presetId) {
+  if (agentCtx) scopePresetByCtx.set(agentCtx, presetId ?? null);
 }
 
 // Read the raw filter doc (mcpTools + optional operatorFaces). Null on any

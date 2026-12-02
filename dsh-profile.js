@@ -1023,6 +1023,12 @@ export function isShareableSatellite(name, config) {
   if (!SHARED_SATELLITE_SERVERS.includes(name)) return false;
   if (config?.credentialEnv || config?.credentialRef || config?.credential) return false;
   if (Array.isArray(config?.envRefs) && config.envRefs.length) return false;
+  // A cell can host several fleets/tenants, so a cell- or tenant-scoped server
+  // must never be hoisted into the ONE per-cell host. Off = unchanged.
+  if (mcpScopeMode() !== "off") {
+    const scope = config?.mcpScope;
+    if (scope === "cell" || scope === "tenant") return false;
+  }
   return true;
 }
 
@@ -1489,6 +1495,12 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
         if (row.enabled === false) { delete servers[row.name]; continue; }
         if (row.requiredGroups?.length && userGroups !== null &&
             !userGroups.some((g) => row.requiredGroups.includes(g))) {
+          delete servers[row.name];
+          continue;
+        }
+        // Sibling gate (cell-mcp-scoped-isolation): per-server mcpScope vs the
+        // caller cell/tenant. No-op while MCP_SCOPE_MODE is off.
+        if (!mcpScopeKeepsRow(row, userGroups, ownerEmail)) {
           delete servers[row.name];
           continue;
         }
@@ -2875,6 +2887,60 @@ export async function resolvePersona(presetId) {
 
 const fullModeToolScopeEnabled = () =>
   String(process.env.FULL_MODE_TOOL_SCOPE || "").trim().toLowerCase() === "on";
+
+// cell-mcp-scoped-isolation (phase 1): the configurable MCP scope axis. Only
+// the exact literals arm it; anything else — including unset — is "off", which
+// is byte-identical to the pre-change profile (no row is dropped for scope).
+const mcpScopeMode = () => {
+  const v = String(process.env.MCP_SCOPE_MODE || "").trim().toLowerCase();
+  return v === "cell" || v === "tenant" ? v : "off";
+};
+
+// Structured operator signal for a misconfigured mcpScope declaration (spec:
+// invalid / incomplete scope SHALL warn). JSON so a log reader can key on
+// `code`. Off never reaches here, so off emits nothing.
+function warnMcpScope(row, code, reason) {
+  console.warn(`[mcp-scope] ${JSON.stringify({
+    code,
+    server: row.name ?? null,
+    mcpScope: row.config?.mcpScope ?? null,
+    reason,
+  })}`);
+}
+
+// Sibling of the requiredGroups runtime gate (writeMcpPatchInner). While the
+// mode is off every row passes — byte-identical behavior. Otherwise a row's
+// per-server `mcpScope` (from extension_configs.config_json; absent = shared)
+// decides: shared is always kept; tenant needs a group intersection with the
+// gated column; cell belongs to one cell (cellId or owner email).
+function mcpScopeKeepsRow(row, userGroups, ownerEmail) {
+  if (mcpScopeMode() === "off") return true;
+  const scope = row.config?.mcpScope;
+  if (scope === undefined || scope === null || scope === "shared") return true;
+  if (scope !== "tenant" && scope !== "cell") {
+    // Unknown literal: fail safe as shared (never widen to cell/tenant) + warn.
+    warnMcpScope(row, "invalid_mcp_scope", "unknown mcpScope treated as shared");
+    return true;
+  }
+  if (scope === "tenant") {
+    // Incomplete declaration: never silently widen; the gate below decides.
+    if (!row.requiredGroups?.length) {
+      warnMcpScope(row, "tenant_without_groups", "tenant mcpScope has no required_groups");
+    }
+    // Parity with the base gate: auth off (no identity) = machine owner.
+    if (userGroups === null) return true;
+    return Boolean(row.requiredGroups?.length) &&
+      userGroups.some((g) => row.requiredGroups.includes(g));
+  }
+  // cell: only the owning cell sees it. cellId and owner email are distinct
+  // axes; match whichever the row declares, fail closed when neither matches.
+  const cellId = row.config?.cellId || null;
+  const owner = row.config?.ownerEmail || null;
+  const callerCell = process.env.CELL_ID || null;
+  if (cellId && callerCell && String(cellId) === String(callerCell)) return true;
+  if (owner && ownerEmail && String(owner).trim().toLowerCase() === String(ownerEmail).trim().toLowerCase()) return true;
+  return false;
+}
 
 // Fail-open: an unavailable DB yields no filter rather than hiding tools.
 async function readFullSurfaceOverrides() {

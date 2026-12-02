@@ -61,6 +61,8 @@ export function registerPackRoutes(ctx) {
       verdict = installBudgetVerdict({
         existingManifests: db.listInstalledPacks().map((p) => p.manifest),
         incomingManifest: manifest,
+        // MCP_SCOPE_MODE / CELL_MCP_* 必须真的读得到，否则闸不跟开关走。
+        env: process.env,
       });
     } catch (e) {
       console.warn(`[packs] mcp budget gate degraded (${e?.message || e}); install proceeds`);

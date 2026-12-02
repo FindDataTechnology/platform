@@ -11,6 +11,8 @@ import { useChatStore } from "@platform/core";
 import { ChatOutline } from "./ChatOutline";
 import { UserTurn } from "./UserTurn";
 import { AssistantTurn } from "./AssistantTurn";
+import { AssistantTurnKit } from "./AssistantTurnKit";
+import { chatKitComponentsEnabled } from "@/lib/chat-kit-flag";
 import type { ClientMessage } from "@platform/core";
 
 interface Props {
@@ -29,6 +31,10 @@ const OUTLINE_MIN_USER_TURNS = 3;
 // window within the loaded turns or fetches the previous page from the server.
 const WINDOW_INITIAL = 50;
 const WINDOW_STEP = 50;
+
+// Render-component switch (unify-outward §1.2). Read once at module scope so
+// one build has one shape; OFF keeps the store-bound AssistantTurn.
+const KIT_COMPONENTS = chatKitComponentsEnabled();
 
 export function Chat({ send, onPrefill }: Props) {
   const { t } = useTranslation();
@@ -282,6 +288,8 @@ export function Chat({ send, onPrefill }: Props) {
                       taskSummary={t.taskSummary}
                       onEdit={isLastUser && !t.taskSummary ? () => onPrefill(t.text) : undefined}
                     />
+                  ) : KIT_COMPONENTS ? (
+                    <AssistantTurnKit turn={t} />
                   ) : (
                     <AssistantTurn
                       turn={t}
