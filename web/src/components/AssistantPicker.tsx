@@ -212,6 +212,9 @@ export function AssistantPicker({ send, variant }: Props) {
   const chooseAgent = (a: AgentInfo) => {
     setOpen(false);
     if (a.id === currentAgent || isStreaming || pendingConfig) return;
+    // Pack roles apply through a preset recomposition; dsh refuses that once a
+    // session has turns. Refuse here too so no path sends a doomed set_agent.
+    if (!canCompose && a.packId) return;
     setPendingConfig("agent");
     send({ type: "set_agent", id: a.id });
   };
@@ -242,10 +245,11 @@ export function AssistantPicker({ send, variant }: Props) {
         type="button"
         role="menuitemradio"
         aria-checked={a.id === currentAgent}
-        disabled={isStreaming || pendingConfig !== null}
+        disabled={isStreaming || pendingConfig !== null || (!canCompose && Boolean(a.packId))}
         onClick={() => chooseAgent(a)}
         data-testid="agent-preset-option"
         data-preset-id={a.id}
+        title={!canCompose && a.packId ? t("chat.assistant.composeLocked") : undefined}
         className={cn(
           "flex min-w-0 flex-1 flex-col items-start gap-0.5 px-3 py-1.5 text-left text-xs",
           "disabled:cursor-not-allowed disabled:opacity-40",
@@ -278,6 +282,9 @@ export function AssistantPicker({ send, variant }: Props) {
             mcpCount={a.resourceSummary.mcpCount}
             className="pt-0.5"
           />
+        )}
+        {!canCompose && a.packId && (
+          <span className="w-full text-[10px] text-muted-foreground">{t("chat.assistant.composeLocked")}</span>
         )}
       </button>
       {(a.packId || a.customPreset) && (
