@@ -1153,7 +1153,8 @@
       "delegation": "Delegación de decisiones",
       "pairing": "Emparejamiento",
       "mandate": "Mandato",
-      "mandateIntake": "Entrada de asuntos"
+      "mandateIntake": "Entrada de asuntos",
+      "storage": "Almacenamiento y copias"
     },
     "groups": {
       "basics": "Básico",
@@ -1664,6 +1665,115 @@
         "levelMissing": "Muestras insuficientes",
         "levelReady": "Listo"
       }
+    },
+    "storage": {
+      "title": "Almacenamiento y copias",
+      "intro": "Cuánto espacio usan tus conversaciones, transcripciones y archivos, y si la última copia se puede restaurar de verdad.",
+      "loading": "Cargando el resumen de almacenamiento…",
+      "error": "No se pudo cargar el resumen de almacenamiento ({{error}}).",
+      "retry": "Reintentar",
+      "usage": {
+        "title": "Uso",
+        "chat": "Conversaciones",
+        "cron": "Tareas programadas",
+        "bot": "Bots de canal",
+        "transcripts": "Transcripciones",
+        "resources": "Archivos y resultados",
+        "sessions": "{{count}} sesiones",
+        "files": "{{count}} archivos"
+      },
+      "backup": {
+        "title": "Estado de la copia",
+        "lastRun": "Último intento: {{time}}",
+        "error": "Motivo: {{error}}",
+        "states": {
+          "none": {
+            "title": "Aún no hay copias",
+            "hint": "Todavía no se ha hecho ninguna copia. Activa las copias diarias o ejecuta una ahora y el último resultado aparecerá aquí."
+          },
+          "unreachable": {
+            "title": "Destino de copia inaccesible",
+            "hint": "El endpoint de RustFS no está configurado o no se pudo alcanzar, así que no se escribió ninguna copia. Revisa el endpoint, el bucket y las credenciales."
+          },
+          "drillFailed": {
+            "title": "Prueba de restauración fallida",
+            "hint": "La última copia se subió, pero su prueba de restauración no pasó, así que aún no es usable. Revisa el motivo y vuelve a ejecutar la prueba."
+          },
+          "unverified": {
+            "title": "Copia pendiente de prueba",
+            "hint": "La última copia se subió pero no ha pasado una prueba de restauración, por lo que aún no se marca como usable."
+          },
+          "usable": {
+            "title": "Copia usable",
+            "hint": "La última copia pasó su prueba de restauración y puede usarse para restaurar datos."
+          },
+          "backupFailed": {
+            "title": "La última copia falló",
+            "hint": "La copia falló antes de que los datos llegaran al destino. Consulta el motivo abajo."
+          },
+          "inProgress": {
+            "title": "Copia en curso",
+            "hint": "Hay una copia en ejecución. El resultado aparecerá aquí al terminar."
+          }
+        }
+      },
+      "actionFailed": "No se pudo completar la acción ({{error}}).",
+      "policy": {
+        "title": "Política de retención",
+        "hint": "Cuánto tiempo se conserva cada tipo de sesión. Al guardar, la próxima limpieza programada usará la nueva política.",
+        "windowDays": "Días a conservar",
+        "keepLast": "Conservar las últimas N ejecuciones",
+        "save": "Guardar",
+        "saving": "Guardando…",
+        "saved": "Política guardada.",
+        "zeroNote": "0 días significa conservar para siempre; el mínimo de conservación protege las ejecuciones más recientes de cada tarea programada.",
+        "invalid": {
+          "windowDays": "Los días a conservar deben ser un entero ≥ 0.",
+          "keepLast": "Conservar debe ser un entero ≥ 0."
+        }
+      },
+      "preview": {
+        "title": "Vista previa de la limpieza",
+        "button": "Vista previa",
+        "running": "Calculando…",
+        "empty": "Con la política actual no se borraría nada ahora.",
+        "summary": "Se borrarían {{sessions}} sesiones y {{messages}} mensajes ({{size}}).",
+        "transcripts": "Transcripciones eliminadas con ellas: {{count}}",
+        "sampleRow": "{{id}} · {{kind}} · {{time}}"
+      },
+      "export": {
+        "title": "Exportar",
+        "hint": "Empaqueta conversaciones, transcripciones y archivos en un único archivo descargable.",
+        "button": "Iniciar exportación",
+        "running": "Exportando…",
+        "ready": "Archivo listo: {{entries}} archivos, {{size}}.",
+        "failed": "La exportación falló: {{error}}",
+        "download": "Descargar archivo",
+        "expires": "El enlace caduca: {{time}}",
+        "label": "exportación de ajustes"
+      },
+      "backupNow": {
+        "hint": "Ejecuta ahora una copia de seguridad en RustFS, además de la programación diaria.",
+        "button": "Hacer copia ahora",
+        "running": "Copiando…",
+        "done": "Copia de seguridad completada."
+      },
+      "restore": {
+        "title": "Restaurar",
+        "hint": "Restaura una copia en un espacio nuevo. El espacio en uso nunca se sobrescribe.",
+        "none": "Aún no hay ninguna copia lista para restaurar.",
+        "notDrilled": "sin verificar",
+        "action": "Restaurar en espacio nuevo",
+        "confirmTitle": "¿Restaurar esta copia?",
+        "confirmBody": "La copia {{id}} de {{time}} se descomprimirá en un directorio hermano nuevo. Los datos existentes no se reemplazan.",
+        "confirmLabel": "Restaurar",
+        "cancelLabel": "Cancelar",
+        "restoring": "Restaurando…",
+        "done": "Se restauraron {{sessions}} sesiones y {{messages}} mensajes.",
+        "path": "Restaurado en: {{path}}",
+        "failed": "La restauración falló: {{error}}"
+      },
+      "method": "Cómo se miden estos números: {{note}}"
     }
   },
   "bindings": {

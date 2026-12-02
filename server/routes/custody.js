@@ -11,15 +11,25 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { PLATFORM_DATA_DIR } from "../../paths.js";
-import { buildCustodyArchive } from "../custody-export.js";
-import { KINDS, readPolicy, writePolicy, planPrune, applyPrune, readAudit } from "../custody-retention.js";
+import { buildCustodyArchive, walkFiles, writeExportAudit, finishExportAudit, readExportAudit } from "../custody-export.js";
+import { KINDS, kindOf, readPolicy, writePolicy, planPrune, applyPrune, readAudit } from "../custody-retention.js";
 import { runBackup, listBackups, readBackupSettings, writeBackupSettings, backupConfigured, backupTarget } from "../custody-backup.js";
-import { restoreArchive, runRestoreDrill, backupUsable } from "../custody-restore.js";
+import { restoreArchive, runRestoreDrill, backupUsable, readLastDrill } from "../custody-restore.js";
 import { s3DownloadToFile } from "../../lib/s3.js";
 import fs2 from "node:fs";
 import os2 from "node:os";
 
 const LINK_TTL_MS = 60 * 60 * 1000;
+
+/** Recursive file-size sum, the same walk the export/backup uses (du-ish). */
+function dirUsage(root) {
+  let bytes = 0;
+  let files = 0;
+  for (const full of walkFiles(root)) {
+    try { bytes += fs.statSync(full).size; files += 1; } catch { /* vanished between walk and stat */ }
+  }
+  return { bytes, files };
+}
 
 export function registerCustodyRoutes(ctx) {
   const { app } = ctx;
@@ -48,9 +58,14 @@ export function registerCustodyRoutes(ctx) {
     if (kinds !== undefined && (!Array.isArray(kinds) || kinds.some((k) => !["chat", "transcripts", "resources"].includes(k)))) {
       return res.status(400).json({ error: "kinds must be a subset of chat, transcripts, resources" });
     }
+    const db = ctx.db?.getDb?.() ?? ctx.db;
+    const actor = req.user?.email ?? null;
     const id = crypto.randomUUID();
     const job = { status: "running", createdAt: Date.now(), label: label ?? null, kinds: kinds ?? null };
     jobs.set(id, job);
+    // Recorded before the detached work starts: a crash mid-export still leaves
+    // "who asked for what", just without an outcome.
+    writeExportAudit({ exportId: id, actor, kinds: kinds ?? null, since: since ?? null, until: until ?? null, label: label ?? null }, db);
     res.status(202).json({ id, status: "running" });
 
     // Detached on purpose: the request has already been answered.
@@ -73,13 +88,103 @@ export function registerCustodyRoutes(ctx) {
           entries: out.manifest.entries.length,
           expiresAt: Date.now() + LINK_TTL_MS,
         });
+        finishExportAudit(id, { status: "ready", bytes: out.bytes, entries: out.manifest.entries.length }, db);
         console.log(`[custody] export ${id} ready (${out.bytes} bytes, ${out.manifest.entries.length} entries)`);
       } catch (err) {
         job.status = "failed";
         job.error = String(err?.message || err);
+        finishExportAudit(id, { status: "failed", error: job.error }, db);
         console.warn(`[custody] export ${id} failed: ${job.error}`);
       }
     })();
+  });
+
+  // ── Storage summary (P5) ─────────────────────────────────────────────────
+  // Read-only. Every number names its own source so "uses 3GB" cannot be read
+  // two ways: chat bytes are DB row content (SQLite LENGTH), file bytes are
+  // on-disk sizes. The tolerance note ships in the response, not only here.
+  app.get("/api/storage/summary", (req, res) => {
+    if (!ctx.requireAdmin(req, res)) return;
+    const db = ctx.db?.getDb?.() ?? ctx.db;
+    const root = cellRoot();
+    const usage = {
+      cron: { sessions: 0, messages: 0, bytes: 0 },
+      bot: { sessions: 0, messages: 0, bytes: 0 },
+      chat: { sessions: 0, messages: 0, bytes: 0 },
+    };
+    if (db) {
+      try {
+        const rows = db.prepare(
+          `SELECT s.id AS id, COUNT(m.id) AS messages,
+                  COALESCE(SUM(LENGTH(m.content)),0) + COALESCE(SUM(LENGTH(COALESCE(m.blocks,''))),0) AS bytes
+           FROM chat_sessions s LEFT JOIN chat_messages m ON m.session_id = s.id
+           GROUP BY s.id`,
+        ).all();
+        for (const r of rows) {
+          const cat = usage[kindOf(r.id)];
+          cat.sessions += 1;
+          cat.messages += Number(r.messages);
+          cat.bytes += Number(r.bytes);
+        }
+      } catch { /* no chat tables yet: zero usage, not a 500 */ }
+    }
+    const transcripts = dirUsage(path.join(root, "dsh", "sessions"));
+    const resources = dirUsage(path.join(root, "data", "resources-store"));
+
+    // Reuse the retention plan verbatim: the reclaimable figure IS what the
+    // preview would delete, so the two surfaces can never disagree.
+    let reclaimable = { sessions: 0, messages: 0, bytes: 0, transcripts: 0, transcriptsBytes: 0, byKind: {} };
+    if (db) {
+      const plan = planPrune(readPolicy(db), db);
+      const transcriptsRoot = path.join(root, "dsh", "sessions");
+      let transcriptBytes = 0;
+      for (const id of plan.transcripts) {
+        try {
+          for (const ws of fs.readdirSync(transcriptsRoot)) transcriptBytes += dirUsage(path.join(transcriptsRoot, ws, id)).bytes;
+        } catch { /* a missing sessions root is "nothing to reclaim" */ }
+      }
+      reclaimable = {
+        sessions: plan.sessions.length,
+        messages: plan.messages,
+        bytes: plan.bytes,
+        transcripts: plan.transcripts.length,
+        transcriptsBytes: transcriptBytes,
+        byKind: plan.byKind,
+      };
+    }
+
+    const last = listBackups(db, 1)[0] ?? null;
+    const backup = {
+      configured: backupConfigured(),
+      enabled: readBackupSettings(db).enabled,
+      lastRun: last
+        ? {
+            id: last.id,
+            status: last.status,
+            startedAt: new Date(last.started_at).toISOString(),
+            finishedAt: last.finished_at ? new Date(last.finished_at).toISOString() : null,
+            bytes: last.bytes ?? null,
+            usable: last.status === "ready" ? backupUsable(db, last.id) : false,
+            error: last.error ?? null,
+            // Distinguishes "not drilled yet" from "drill ran and failed": both
+            // read usable=false, but only the latter is a failure the user can act on.
+            lastDrill: readLastDrill(db, last.id),
+          }
+        : null,
+    };
+
+    res.json({
+      cellId: cellId(),
+      usage: { cron: usage.cron, bot: usage.bot, chat: usage.chat, transcripts, resources },
+      reclaimable,
+      backup,
+      method: {
+        chatBytes: "chat/cron/bot 的 bytes = SUM(LENGTH(content)+LENGTH(blocks))，是 UTF-8 字符计数而非磁盘字节；未计入数据库页、索引与空闲页",
+        fileBytes: "transcripts/resources 为递归 stat 的文件大小之和，与 du 同口径（不计文件系统块对齐与目录项）",
+        reclaimable: "取自当前策略的 retention 计划（planPrune），与 POST /api/custody/retention/preview 同口径；transcriptsBytes 是随 cron 删除的转录目录磁盘大小",
+        tolerance: "行数精确；chat 字节低于 UTF-8 实际字节（中文约 1/3），app.db 实际占盘更高；文件字节与 du 只差块对齐（<4KB/文件）",
+      },
+    });
   });
 
   // ── Retention policy (P2) ────────────────────────────────────────────────
@@ -191,8 +296,15 @@ export function registerCustodyRoutes(ctx) {
     return file;
   };
 
+  // Restore ONLY into a fresh sibling directory. Restoring over the live tree is
+  // deliberately not exposed: the customer-facing entry is "bring the backup
+  // back somewhere I can inspect", not "rewrite what is running". The live
+  // index is untouched (restoreArchive is additive: INSERT OR IGNORE for
+  // sessions, skip-existing for messages/files).
   app.post("/api/custody/restore", async (req, res) => {
     if (!ctx.requireAdmin(req, res)) return;
+    if (req.body?.target !== "new-space") return res.status(400).json({ error: 'target must be "new-space"' });
+    if (req.body?.confirm !== true) return res.status(400).json({ error: "confirm: true is required" });
     const db = ctx.db?.getDb?.() ?? ctx.db;
     const backupId = String(req.body?.backupId ?? "");
     if (!backupId) return res.status(400).json({ error: "backupId is required" });
@@ -201,8 +313,9 @@ export function registerCustodyRoutes(ctx) {
     try {
       const file = await fetchArchiveFile(row.object_key);
       try {
-        const counts = await restoreArchive({ db, archivePath: file, dataDir: cellRoot() });
-        res.json({ ok: true, ...counts });
+        const dest = path.join(path.dirname(cellRoot()), `${cellId()}-restored-${Date.now()}`);
+        const counts = await restoreArchive({ db, archivePath: file, dataDir: dest });
+        res.json({ ok: true, target: "new-space", path: dest, ...counts });
       } finally {
         try { fs2.rmSync(file, { force: true }); } catch { /* best effort */ }
       }
@@ -226,7 +339,9 @@ export function registerCustodyRoutes(ctx) {
   app.get("/api/custody/exports", (req, res) => {
     if (!ctx.requireAdmin(req, res)) return;
     sweep();
+    const db = ctx.db?.getDb?.() ?? ctx.db;
     res.json({
+      audit: readExportAudit(db, 20),
       exports: [...jobs].map(([id, j]) => ({
         id,
         status: j.status,

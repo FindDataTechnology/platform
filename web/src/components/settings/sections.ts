@@ -19,6 +19,7 @@ import { lazy } from "react";
 import {
   Activity,
   Cable,
+  HardDrive,
   LayoutPanelLeft,
   MonitorSmartphone,
   Scale,
@@ -65,6 +66,9 @@ const RolesSection = lazy(() =>
 );
 const LayoutSection = lazy(() =>
   import("@/components/settings/LayoutSection").then((m) => ({ default: m.LayoutSection })),
+);
+const StorageSection = lazy(() =>
+  import("@/components/settings/StorageSection").then((m) => ({ default: m.StorageSection })),
 );
 
 export type SettingsGroup = "basics" | "capabilities" | "management";
@@ -236,6 +240,17 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     icon: Activity,
     Component: StatusSection as SettingsSectionComponent,
     props: { tab: "health" },
+  },
+  {
+    // 存储与备份 (customer-data-custody 5.3): read-only usage and backup state.
+    // Admin-only — the storage summary REST route is admin-gated the same way.
+    slug: "storage",
+    group: "management",
+    labelKey: "settings.sections.storage",
+    testId: "settings-section-storage",
+    icon: HardDrive,
+    Component: StorageSection as SettingsSectionComponent,
+    adminOnly: true,
   },
 ];
 

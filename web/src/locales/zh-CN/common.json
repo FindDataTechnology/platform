@@ -1153,7 +1153,8 @@
       "delegation": "拍板委托",
       "pairing": "配对与绑定",
       "mandate": "委托状",
-      "mandateIntake": "事项接入"
+      "mandateIntake": "事项接入",
+      "storage": "存储与备份"
     },
     "groups": {
       "basics": "常规",
@@ -1664,6 +1665,115 @@
         "levelMissing": "样本不足",
         "levelReady": "可放量"
       }
+    },
+    "storage": {
+      "title": "存储与备份",
+      "intro": "你的对话、转录与文件占用了多少空间，以及最近一次备份是否真的能恢复。",
+      "loading": "正在读取存储概览…",
+      "error": "读取存储概览失败（{{error}}）。",
+      "retry": "重试",
+      "usage": {
+        "title": "占用",
+        "chat": "人工对话",
+        "cron": "定时任务",
+        "bot": "通道机器人",
+        "transcripts": "转录",
+        "resources": "文件与成果",
+        "sessions": "{{count}} 个会话",
+        "files": "{{count}} 个文件"
+      },
+      "backup": {
+        "title": "备份状态",
+        "lastRun": "最近一次尝试：{{time}}",
+        "error": "原因：{{error}}",
+        "states": {
+          "none": {
+            "title": "还没有备份",
+            "hint": "目前没有任何备份。开启每日备份或立即备份后，最近一次结果会显示在这里。"
+          },
+          "unreachable": {
+            "title": "备份目标不可达",
+            "hint": "RustFS 端点未配置或无法连接，本次备份没有落盘。请检查端点、存储桶与凭据。"
+          },
+          "drillFailed": {
+            "title": "恢复演练未通过",
+            "hint": "最近一次备份已上传，但恢复演练没有通过，因此还不能算「可用」。请查看原因并重试演练。"
+          },
+          "unverified": {
+            "title": "备份待恢复演练",
+            "hint": "最近一次备份已上传，但还没有通过恢复演练，暂不标记为可用。"
+          },
+          "usable": {
+            "title": "备份可用",
+            "hint": "最近一次备份已通过恢复演练，可以用它恢复数据。"
+          },
+          "backupFailed": {
+            "title": "最近一次备份失败",
+            "hint": "备份过程失败，数据没有写入备份目标。下方是失败原因。"
+          },
+          "inProgress": {
+            "title": "备份进行中",
+            "hint": "正在执行备份，完成后结果会显示在这里。"
+          }
+        }
+      },
+      "actionFailed": "操作未能完成（{{error}}）。",
+      "policy": {
+        "title": "保留策略",
+        "hint": "各类会话保留多久。保存后，下一次定时清理会按新策略执行。",
+        "windowDays": "保留天数",
+        "keepLast": "至少保留最近 N 次",
+        "save": "保存",
+        "saving": "保存中…",
+        "saved": "策略已保存。",
+        "zeroNote": "0 天表示永久保留；「至少保留最近 N 次」保证每个定时任务的最新若干次不被清掉。",
+        "invalid": {
+          "windowDays": "保留天数必须是 ≥ 0 的整数。",
+          "keepLast": "保留次数必须是 ≥ 0 的整数。"
+        }
+      },
+      "preview": {
+        "title": "预览清理",
+        "button": "预览",
+        "running": "预览中…",
+        "empty": "按当前策略，现在不会删除任何内容。",
+        "summary": "将删除 {{sessions}} 个会话、{{messages}} 条消息（{{size}}）。",
+        "transcripts": "随之删除的转录：{{count}} 个",
+        "sampleRow": "{{id}} · {{kind}} · {{time}}"
+      },
+      "export": {
+        "title": "导出",
+        "hint": "把对话、转录与文件打包成一个可下载的归档。",
+        "button": "开始导出",
+        "running": "导出中…",
+        "ready": "归档已就绪：{{entries}} 个文件，{{size}}。",
+        "failed": "导出失败：{{error}}",
+        "download": "下载归档",
+        "expires": "链接过期时间：{{time}}",
+        "label": "设置页导出"
+      },
+      "backupNow": {
+        "hint": "在每日计划之外，立即向 RustFS 备份一次。",
+        "button": "立即备份",
+        "running": "备份中…",
+        "done": "备份完成。"
+      },
+      "restore": {
+        "title": "恢复",
+        "hint": "把备份恢复到新空间，正在运行的空间绝不会被覆盖。",
+        "none": "暂无可恢复的备份。",
+        "notDrilled": "未验证",
+        "action": "恢复到新空间",
+        "confirmTitle": "确定要恢复这个备份？",
+        "confirmBody": "备份 {{id}}（{{time}}）将解包到一个新的同级目录，现有数据不会被替换。",
+        "confirmLabel": "恢复",
+        "cancelLabel": "取消",
+        "restoring": "恢复中…",
+        "done": "已恢复 {{sessions}} 个会话、{{messages}} 条消息。",
+        "path": "恢复到：{{path}}",
+        "failed": "恢复失败：{{error}}"
+      },
+      "method": "读数口径：{{note}}"
     }
   },
   "bindings": {

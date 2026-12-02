@@ -186,10 +186,10 @@ function fakeHost() {
   return new Promise((r) => srv.listen(0, "127.0.0.1", () => r({ srv, url: `http://127.0.0.1:${srv.address().port}` })));
 }
 
-const postClaim = async (base, id, action, body) => {
+const postClaim = async (base, id, action, body, headers = {}) => {
   const r = await fetch(`${base}/api/workspaces/hosted/${id}/${action}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
   return { status: r.status, body: await r.json().catch(() => ({})) };
@@ -236,3 +236,104 @@ test("claim face unconfigured → 501; service unreachable → 502 never ok", as
     srv.close();
   }
 });
+
+// ── metering (spec req 3) ──────────────────────────────────────────────────
+// A successful claim emits ONE lease.claimed event to the existing Wanxing
+// fleet ingest (shape: {id, source, agent, kind, ts, payload}); release emits
+// lease.expired so holder-seconds are computable. Rejected claims and
+// unconfigured/down ingest emit nothing and never change the verdict.
+function fakeIngest() {
+  const events = [];
+  const srv = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      try {
+        for (const e of JSON.parse(body || "{}").events ?? []) events.push(e);
+      } catch { /* ignore */ }
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ accepted: events.length }));
+    });
+  });
+  return new Promise((r) => srv.listen(0, "127.0.0.1", () => r({ srv, events, url: `http://127.0.0.1:${srv.address().port}` })));
+}
+
+test("claim emits one lease.claimed metering event carrying the caller principal", async () => {
+  const host = await fakeHost();
+  const ingest = await fakeIngest();
+  process.env.WORKSPACE_SERVICE_URL = host.url;
+  process.env.FLEET_INGEST_URL = ingest.url;
+  process.env.FLEET_INGEST_TOKEN = "meter-token";
+  const { srv, url } = await boot({ authEnabled: true });
+  try {
+    const r = await postClaim(url, "ws_x", "claim", { tenant: "alice@test", unit: "u1", holder: "agentA" }, { "x-user": "alice@test" });
+    assert.equal(r.status, 200);
+    assert.equal(ingest.events.length, 1, "exactly one metering event on claim success");
+    const ev = ingest.events[0];
+    assert.equal(ev.kind, "lease.claimed");
+    assert.equal(ev.source, "platform:hosted-workspace");
+    assert.equal(ev.agent, "workspace:alice@test");
+    assert.equal(ev.payload.unit, "u1");
+    assert.equal(ev.payload.holder, "agentA");
+    assert.equal(ev.payload.tenant, "alice@test");
+    assert.equal(ev.payload.principal, "alice@test", "caller principal recorded");
+  } finally {
+    delete process.env.WORKSPACE_SERVICE_URL;
+    delete process.env.FLEET_INGEST_URL;
+    delete process.env.FLEET_INGEST_TOKEN;
+    srv.close();
+    host.srv.close();
+    ingest.srv.close();
+  }
+});
+
+test("a rejected claim emits nothing; a successful release emits lease.expired", async () => {
+  const host = await fakeHost();
+  const ingest = await fakeIngest();
+  process.env.WORKSPACE_SERVICE_URL = host.url;
+  process.env.FLEET_INGEST_URL = ingest.url;
+  process.env.FLEET_INGEST_TOKEN = "meter-token";
+  const { srv, url } = await boot();
+  try {
+    await postClaim(url, "ws_x", "claim", { tenant: "acme", unit: "u1", holder: "agentA" });
+    assert.equal(ingest.events.length, 1);
+    const lost = await postClaim(url, "ws_x", "claim", { tenant: "acme", unit: "u1", holder: "agentB" });
+    assert.equal(lost.status, 409);
+    assert.equal(ingest.events.length, 1, "a rejected claim is not metered");
+    const rel = await postClaim(url, "ws_x", "release", { tenant: "acme", unit: "u1", holder: "agentA" });
+    assert.equal(rel.status, 200);
+    assert.equal(ingest.events.length, 2);
+    assert.equal(ingest.events[1].kind, "lease.expired", "release closes the holder-seconds interval");
+  } finally {
+    delete process.env.WORKSPACE_SERVICE_URL;
+    delete process.env.FLEET_INGEST_URL;
+    delete process.env.FLEET_INGEST_TOKEN;
+    srv.close();
+    host.srv.close();
+    ingest.srv.close();
+  }
+});
+
+test("metering is inert when the ingest is unconfigured or unreachable — claim still succeeds", async () => {
+  const host = await fakeHost();
+  process.env.WORKSPACE_SERVICE_URL = host.url;
+  delete process.env.FLEET_INGEST_URL;
+  delete process.env.FLEET_INGEST_TOKEN;
+  const { srv, url } = await boot();
+  try {
+    const unconf = await postClaim(url, "ws_x", "claim", { tenant: "acme", unit: "u1", holder: "a" });
+    assert.equal(unconf.status, 200, "unconfigured metering never blocks a claim");
+
+    process.env.FLEET_INGEST_URL = "http://127.0.0.1:1";
+    process.env.FLEET_INGEST_TOKEN = "t";
+    const down = await postClaim(url, "ws_x", "claim", { tenant: "acme", unit: "u2", holder: "b" });
+    assert.equal(down.status, 200, "unreachable ingest never blocks a claim");
+  } finally {
+    delete process.env.WORKSPACE_SERVICE_URL;
+    delete process.env.FLEET_INGEST_URL;
+    delete process.env.FLEET_INGEST_TOKEN;
+    srv.close();
+    host.srv.close();
+  }
+});
+

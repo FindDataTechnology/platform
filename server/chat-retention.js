@@ -149,14 +149,19 @@ export function chatRetentionStatus() {
  * reading on day one instead of 24h later. The boot sweep is deferred (not run
  * inline) so it can never delay readiness.
  */
+// One scheduled tick — the function the daily timer runs. Exported so the
+// "unconfigured space keeps everything" path can be exercised without waiting
+// on the timer.
+export async function retentionTick({ now = Date.now() } = {}) {
+  const days = resolveRetentionDays();
+  const result = days === null ? await pruneByPolicy({ now }) : pruneChatHistory({ days, now });
+  nextRunAt = days === 0 ? null : Date.now() + SWEEP_INTERVAL_MS;
+  return { days, ...result };
+}
+
 export function startChatRetentionTimer() {
   if (sweepTimer) return;
-  const tick = () => {
-    const days = resolveRetentionDays();
-    if (days === null) void pruneByPolicy();
-    else pruneChatHistory({ days });
-    nextRunAt = days === 0 ? null : Date.now() + SWEEP_INTERVAL_MS;
-  };
+  const tick = () => { void retentionTick(); };
   bootSweepTimer = setTimeout(tick, 30_000);
   bootSweepTimer.unref?.();
   sweepTimer = setInterval(tick, SWEEP_INTERVAL_MS);

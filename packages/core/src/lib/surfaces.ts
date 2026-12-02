@@ -120,6 +120,8 @@ export const SETTINGS_SURFACES: RegistryEntry[] = [
   // per-turn trace is part of "what is happening right now", not a sibling
   // concept with its own door.
   { container: "settings", slug: "status", i18nKey: "settings.sections.status", testId: "settings-section-status" },
+  // 存储与备份 (customer-data-custody 5.3): read-only usage + backup state.
+  { container: "settings", slug: "storage", i18nKey: "settings.sections.storage", testId: "settings-section-storage", predicates: { adminOnly: true } },
 ];
 
 export const AGENTS_TAB_SURFACES: RegistryEntry[] = [

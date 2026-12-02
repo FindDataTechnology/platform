@@ -25,6 +25,43 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 
+// ── metering (spec: claim attributed + metered on existing planes) ──────────
+// A successful claim emits ONE `lease.claimed` event through the existing
+// Wanxing fleet ingest; `release` emits `lease.expired` so the interval (holder
+// seconds) is computable. Both kinds are already registered by the observer
+// (fd-wanxing fleet-observer store.js), whose shape is
+// { id, source, agent, kind, ts, payload }. No new billing table. Inert without
+// FLEET_INGEST_URL/TOKEN — the same ships-dark posture as the runner
+// (agent-runner/fleet.js) and the cell reporter (gateway/fleet-cells.js).
+async function emitLease(kind, { tenant, unit, holder, principal }, env = process.env) {
+  const base = String(env.FLEET_INGEST_URL || "").trim().replace(/\/+$/, "");
+  const token = String(env.FLEET_INGEST_TOKEN || "").trim();
+  if (!base || !token) return false;
+  try {
+    const r = await fetch(`${base}/ingest`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        events: [{
+          id: crypto.randomUUID(),
+          source: "platform:hosted-workspace",
+          agent: `workspace:${tenant}`,
+          kind,
+          ts: Date.now(),
+          payload: { unit, holder, tenant, ...(principal ? { principal } : {}) },
+        }],
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!r.ok) console.warn(`[hosted-workspace] meter ingest ${r.status}`);
+    return r.ok;
+  } catch (e) {
+    // Metering must never change the claim verdict.
+    console.warn(`[hosted-workspace] meter emit failed: ${e?.message || e}`);
+    return false;
+  }
+}
+
 // ── env resolution (read at call time, so tests and live configs can flip it) ─
 function workspaceRoot() {
   const v = process.env.WORKSPACE_ROOT;
@@ -138,9 +175,17 @@ export function registerHostedWorkspaceRoutes(ctx) {
       const r = await fetch(`${c.base}/v1/tenants/${encodeURIComponent(tenant)}/${action}/${encodeURIComponent(unit)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...auth },
-        body: JSON.stringify({ holder }),
+        // `principal` rides along as the caller identity (the host ignores extra
+        // fields); the durable record of it is the metering payload below.
+        body: JSON.stringify({ holder, ...(principal ? { principal } : {}) }),
       });
       const body = await r.json().catch(() => ({}));
+      // Attribution + metering (spec req 3): only a claim the host actually
+      // granted is metered; release closes the interval. Failures emit nothing.
+      if (r.status === 200 && body.ok === true) {
+        if (action === "claim") await emitLease("lease.claimed", { tenant, unit, holder, principal });
+        else if (action === "release") await emitLease("lease.expired", { tenant, unit, holder, principal });
+      }
       // Pass the host's status through unchanged: 200 ok / 409 claimed are the
       // host's verdicts, not ours to reinterpret.
       return res.status(r.status === 200 ? 200 : r.status).json(body);

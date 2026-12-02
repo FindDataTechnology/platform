@@ -1166,7 +1166,8 @@
       "delegation": "Decision delegation",
       "pairing": "Pairing & binding",
       "mandate": "Mandate",
-      "mandateIntake": "Matter intake"
+      "mandateIntake": "Matter intake",
+      "storage": "Storage & backups"
     },
     "groups": {
       "basics": "Basics",
@@ -1677,6 +1678,115 @@
         "levelMissing": "Not enough samples",
         "levelReady": "Ready"
       }
+    },
+    "storage": {
+      "title": "Storage & backups",
+      "intro": "How much space your conversations, transcripts and files use, and whether the latest backup can actually be restored.",
+      "loading": "Loading storage summary…",
+      "error": "Could not load the storage summary ({{error}}).",
+      "retry": "Retry",
+      "usage": {
+        "title": "Usage",
+        "chat": "Conversations",
+        "cron": "Scheduled tasks",
+        "bot": "Channel bots",
+        "transcripts": "Transcripts",
+        "resources": "Files & results",
+        "sessions": "{{count}} sessions",
+        "files": "{{count}} files"
+      },
+      "backup": {
+        "title": "Backup status",
+        "lastRun": "Last attempt: {{time}}",
+        "error": "Reason: {{error}}",
+        "states": {
+          "none": {
+            "title": "No backups yet",
+            "hint": "Nothing has been backed up. Once daily backups are on or you run one now, the latest result will appear here."
+          },
+          "unreachable": {
+            "title": "Backup target unreachable",
+            "hint": "The RustFS endpoint is not configured or could not be reached, so no backup was written. Check the endpoint, bucket and credentials."
+          },
+          "drillFailed": {
+            "title": "Restore drill failed",
+            "hint": "The latest backup was uploaded, but its restore drill did not pass — it is not usable yet. Read the reason and run the drill again."
+          },
+          "unverified": {
+            "title": "Backup awaiting restore drill",
+            "hint": "The latest backup was uploaded but has not passed a restore drill, so it is not marked usable yet."
+          },
+          "usable": {
+            "title": "Backup usable",
+            "hint": "The latest backup passed its restore drill and can be used to restore data."
+          },
+          "backupFailed": {
+            "title": "Latest backup failed",
+            "hint": "The backup run failed before the data landed in the target. See the reason below."
+          },
+          "inProgress": {
+            "title": "Backup in progress",
+            "hint": "A backup is running. The result will appear here when it finishes."
+          }
+        }
+      },
+      "actionFailed": "Could not complete the action ({{error}}).",
+      "policy": {
+        "title": "Retention policy",
+        "hint": "How long each kind of session is kept. Saving changes when the scheduled cleanup next runs.",
+        "windowDays": "Keep days",
+        "keepLast": "Keep last N runs",
+        "save": "Save",
+        "saving": "Saving…",
+        "saved": "Policy saved.",
+        "zeroNote": "0 days means keep forever; a keep-last floor protects the newest runs of each scheduled task.",
+        "invalid": {
+          "windowDays": "Keep days must be a whole number ≥ 0.",
+          "keepLast": "Keep last must be a whole number ≥ 0."
+        }
+      },
+      "preview": {
+        "title": "Preview cleanup",
+        "button": "Preview",
+        "running": "Previewing…",
+        "empty": "The current policy would delete nothing right now.",
+        "summary": "Would delete {{sessions}} sessions, {{messages}} messages ({{size}}).",
+        "transcripts": "Transcripts removed with them: {{count}}",
+        "sampleRow": "{{id}} · {{kind}} · {{time}}"
+      },
+      "export": {
+        "title": "Export",
+        "hint": "Pack conversations, transcripts and files into one downloadable archive.",
+        "button": "Start export",
+        "running": "Exporting…",
+        "ready": "Archive ready: {{entries}} files, {{size}}.",
+        "failed": "Export failed: {{error}}",
+        "download": "Download archive",
+        "expires": "Link expires: {{time}}",
+        "label": "Settings export"
+      },
+      "backupNow": {
+        "hint": "Run a backup to RustFS right now, in addition to the daily schedule.",
+        "button": "Back up now",
+        "running": "Backing up…",
+        "done": "Backup finished."
+      },
+      "restore": {
+        "title": "Restore",
+        "hint": "Restore a backup into a new space. The running space is never overwritten.",
+        "none": "No ready backup to restore yet.",
+        "notDrilled": "not verified",
+        "action": "Restore to new space",
+        "confirmTitle": "Restore this backup?",
+        "confirmBody": "Backup {{id}} from {{time}} will be unpacked into a new sibling directory. Existing data is not replaced.",
+        "confirmLabel": "Restore",
+        "cancelLabel": "Cancel",
+        "restoring": "Restoring…",
+        "done": "Restored {{sessions}} sessions and {{messages}} messages.",
+        "path": "Restored to: {{path}}",
+        "failed": "Restore failed: {{error}}"
+      },
+      "method": "How these numbers are measured: {{note}}"
     }
   },
   "preview": {

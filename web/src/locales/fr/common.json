@@ -1153,7 +1153,8 @@
       "delegation": "Délégation des décisions",
       "pairing": "Appairage",
       "mandate": "Mandat",
-      "mandateIntake": "Entrée des sujets"
+      "mandateIntake": "Entrée des sujets",
+      "storage": "Stockage et sauvegardes"
     },
     "groups": {
       "basics": "Général",
@@ -1664,6 +1665,115 @@
         "levelMissing": "Échantillons insuffisants",
         "levelReady": "Prêt"
       }
+    },
+    "storage": {
+      "title": "Stockage et sauvegardes",
+      "intro": "L'espace utilisé par vos conversations, transcriptions et fichiers, et si la dernière sauvegarde peut réellement être restaurée.",
+      "loading": "Chargement du résumé du stockage…",
+      "error": "Impossible de charger le résumé du stockage ({{error}}).",
+      "retry": "Réessayer",
+      "usage": {
+        "title": "Utilisation",
+        "chat": "Conversations",
+        "cron": "Tâches planifiées",
+        "bot": "Bots de canal",
+        "transcripts": "Transcriptions",
+        "resources": "Fichiers et résultats",
+        "sessions": "{{count}} sessions",
+        "files": "{{count}} fichiers"
+      },
+      "backup": {
+        "title": "État de la sauvegarde",
+        "lastRun": "Dernière tentative : {{time}}",
+        "error": "Raison : {{error}}",
+        "states": {
+          "none": {
+            "title": "Aucune sauvegarde",
+            "hint": "Rien n'a encore été sauvegardé. Activez les sauvegardes quotidiennes ou lancez-en une maintenant : le dernier résultat apparaîtra ici."
+          },
+          "unreachable": {
+            "title": "Cible de sauvegarde injoignable",
+            "hint": "Le point de terminaison RustFS n'est pas configuré ou est injoignable, donc aucune sauvegarde n'a été écrite. Vérifiez le point de terminaison, le bucket et les identifiants."
+          },
+          "drillFailed": {
+            "title": "Test de restauration échoué",
+            "hint": "La dernière sauvegarde a été téléversée, mais son test de restauration n'a pas réussi : elle n'est pas encore utilisable. Lisez la raison et relancez le test."
+          },
+          "unverified": {
+            "title": "Sauvegarde en attente de test",
+            "hint": "La dernière sauvegarde a été téléversée mais n'a pas réussi de test de restauration ; elle n'est donc pas encore marquée utilisable."
+          },
+          "usable": {
+            "title": "Sauvegarde utilisable",
+            "hint": "La dernière sauvegarde a réussi son test de restauration et peut servir à restaurer les données."
+          },
+          "backupFailed": {
+            "title": "Dernière sauvegarde échouée",
+            "hint": "La sauvegarde a échoué avant l'écriture des données dans la cible. Voir la raison ci-dessous."
+          },
+          "inProgress": {
+            "title": "Sauvegarde en cours",
+            "hint": "Une sauvegarde est en cours. Le résultat apparaîtra ici lorsqu'elle sera terminée."
+          }
+        }
+      },
+      "actionFailed": "L'action n'a pas pu aboutir ({{error}}).",
+      "policy": {
+        "title": "Politique de conservation",
+        "hint": "Durée de conservation de chaque type de session. Après enregistrement, le prochain nettoyage planifié appliquera la nouvelle politique.",
+        "windowDays": "Jours de conservation",
+        "keepLast": "Conserver les N dernières exécutions",
+        "save": "Enregistrer",
+        "saving": "Enregistrement…",
+        "saved": "Politique enregistrée.",
+        "zeroNote": "0 jour signifie conserver indéfiniment ; le minimum de conservation protège les exécutions les plus récentes de chaque tâche planifiée.",
+        "invalid": {
+          "windowDays": "Les jours de conservation doivent être un entier ≥ 0.",
+          "keepLast": "La valeur à conserver doit être un entier ≥ 0."
+        }
+      },
+      "preview": {
+        "title": "Aperçu du nettoyage",
+        "button": "Aperçu",
+        "running": "Calcul…",
+        "empty": "Avec la politique actuelle, rien ne serait supprimé maintenant.",
+        "summary": "Supprimerait {{sessions}} sessions et {{messages}} messages ({{size}}).",
+        "transcripts": "Transcriptions supprimées avec elles : {{count}}",
+        "sampleRow": "{{id}} · {{kind}} · {{time}}"
+      },
+      "export": {
+        "title": "Exporter",
+        "hint": "Regroupe conversations, transcriptions et fichiers dans une seule archive téléchargeable.",
+        "button": "Lancer l'export",
+        "running": "Exportation…",
+        "ready": "Archive prête : {{entries}} fichiers, {{size}}.",
+        "failed": "L'export a échoué : {{error}}",
+        "download": "Télécharger l'archive",
+        "expires": "Le lien expire : {{time}}",
+        "label": "export des réglages"
+      },
+      "backupNow": {
+        "hint": "Lancez une sauvegarde vers RustFS maintenant, en plus de la planification quotidienne.",
+        "button": "Sauvegarder maintenant",
+        "running": "Sauvegarde…",
+        "done": "Sauvegarde terminée."
+      },
+      "restore": {
+        "title": "Restaurer",
+        "hint": "Restaure une sauvegarde dans un nouvel espace. L'espace en cours n'est jamais écrasé.",
+        "none": "Aucune sauvegarde prête à restaurer pour l'instant.",
+        "notDrilled": "non vérifiée",
+        "action": "Restaurer dans un nouvel espace",
+        "confirmTitle": "Restaurer cette sauvegarde ?",
+        "confirmBody": "La sauvegarde {{id}} du {{time}} sera décompressée dans un nouveau répertoire voisin. Les données existantes ne sont pas remplacées.",
+        "confirmLabel": "Restaurer",
+        "cancelLabel": "Annuler",
+        "restoring": "Restauration…",
+        "done": "{{sessions}} sessions et {{messages}} messages restaurés.",
+        "path": "Restauré dans : {{path}}",
+        "failed": "La restauration a échoué : {{error}}"
+      },
+      "method": "Méthode de mesure : {{note}}"
     }
   },
   "bindings": {

@@ -42,7 +42,7 @@ function* jsonlLines(iter) {
   for (const row of iter) yield `${JSON.stringify(row)}\n`;
 }
 
-function* walkFiles(root) {
+export function* walkFiles(root) {
   if (!root || !fs.existsSync(root)) return;
   const stack = [root];
   while (stack.length) {
@@ -178,4 +178,61 @@ export async function buildCustodyArchive({
     try { fs.rmSync(tmp, { force: true }); } catch { /* best effort */ }
     throw err;
   }
+}
+
+// ── Audit ──────────────────────────────────────────────────────────────────
+// Same shape as retention_audit (SQLite table, one row per action): who asked,
+// what scope, what came of it. The export is the whole account's memory, so a
+// finished archive with no record of who produced it is not acceptable.
+//
+// Fail-safe: an audit write that fails must not turn a good export into an
+// error, but it must be visible — hence console.warn rather than a throw.
+function ensureExportAudit(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS export_audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    finished_at INTEGER,
+    actor TEXT,
+    export_id TEXT NOT NULL,
+    kinds TEXT,
+    since TEXT,
+    until TEXT,
+    label TEXT,
+    status TEXT NOT NULL,
+    bytes INTEGER,
+    entries INTEGER,
+    error TEXT
+  )`);
+}
+
+/** Record an export request before the archive work starts. */
+export function writeExportAudit({ exportId, actor = null, kinds = null, since = null, until = null, label = null, status = "started", now = Date.now() }, db) {
+  if (!db) return;
+  try {
+    ensureExportAudit(db);
+    db.prepare(
+      "INSERT INTO export_audit (at, actor, export_id, kinds, since, until, label, status) VALUES (?,?,?,?,?,?,?,?)",
+    ).run(now, actor, exportId, kinds ? JSON.stringify(kinds) : null, since, until, label, status);
+  } catch (err) {
+    console.warn(`[custody] export audit write failed (${exportId}): ${err?.message || err}`);
+  }
+}
+
+/** Record how the export ended (ready / failed). */
+export function finishExportAudit(exportId, { status, bytes = null, entries = null, error = null, now = Date.now() } = {}, db) {
+  if (!db) return;
+  try {
+    ensureExportAudit(db);
+    db.prepare(
+      "UPDATE export_audit SET status = ?, bytes = ?, entries = ?, error = ?, finished_at = ? WHERE export_id = ?",
+    ).run(status, bytes, entries, error, now, exportId);
+  } catch (err) {
+    console.warn(`[custody] export audit update failed (${exportId}): ${err?.message || err}`);
+  }
+}
+
+export function readExportAudit(db, limit = 50) {
+  if (!db) return [];
+  ensureExportAudit(db);
+  return db.prepare("SELECT * FROM export_audit ORDER BY id DESC LIMIT ?").all(limit);
 }

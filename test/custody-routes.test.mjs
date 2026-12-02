@@ -79,4 +79,18 @@ test("an unknown kind is refused at the door", async () => {
   assert.equal(res.status, 400);
 });
 
+test("restore refuses the live space and requires explicit confirm", async () => {
+  const post = (body) =>
+    fetch(`${base}/api/custody/restore`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  // No target: the live-space restore the old route exposed is gone.
+  assert.equal((await post({ backupId: "b1", confirm: true })).status, 400);
+  assert.equal((await post({ backupId: "b1", target: "current", confirm: true })).status, 400);
+  // New space still needs the confirm flag.
+  assert.equal((await post({ backupId: "b1", target: "new-space" })).status, 400);
+});
+
 test.after(() => server.close());
