@@ -8,7 +8,7 @@
 ## 2. 发布到谦面
 
 - [x] 2.1 先跑 `fd-build-channel` 确认通道；用 facet 创作者通道 `POST /api/packs` 发布新包（省略 `--pack-id` mint 新 id，不 force），返回 `{"id":...,"version":1}`。
-- [ ] 2.2 匿名打开 `https://facet.finddatatech.cloud/agents/<packId>`，核对名称为「数智分身」、三步 guide 完整、显示「分身」徽标与「和这个分身聊」入口；截图或记录实测读数。（已实测：公开 API name=数智分身 / tags 含「分身」/ guide 三步完整，中文详情页截图 /tmp/dt-facet-detail-zh.png；CTA 待官方包部署生效后复验）
+- [x] 2.2 匿名打开 `https://facet.finddatatech.cloud/agents/<packId>`，核对名称为「数智分身」、三步 guide 完整、显示「分身」徽标与「和这个分身聊」入口；截图或记录实测读数。（packId `bNMxRv4mdSWfswP5AipjWw`：公开 API name=数智分身 / tags 含「分身」/ guide 三步完整；中文详情截图 /tmp/dt-facet-detail-zh.png；实测可点击的访客入口在萬星目录详情「开始对话」，直达 https://wanxing.finddatatech.cloud/#/chat/packs-zfmcsx8kw1dwroyqgp6qra-reception；facet 详情页本身只展示 CTA 文案、无独立链接，按现状记录）
 
 ## 3. 真跑验收
 
