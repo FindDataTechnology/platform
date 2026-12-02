@@ -16,6 +16,8 @@
 ## 2. Scope 过滤 + 传入 cell 身份
 
 > Phase 2 已由 `a5581b0` 落到 gitee/main：merge 段的兄弟谓词 `mcpScopeKeepsRow` 与 cell 身份贯通；`scripts/test-mcp-scope-gate.mjs` 端到端覆盖。剩余见 2.5（与 1.4 同源的告警缺口）。
+>
+> 组合期活跃 session 私有并集（D4）已另行落地：`writeMcpPatch` 在非 off 下由 `composeScopedServers` 合成「稳定 shared 基线 ∪ 活跃 preset 私有并集」，活跃 preset 由 `dsh-bridge.js::activePresetIds()`（chat）与 cron/worker 驻留路径喂入；预算在写 patch 前执行。测试 `scripts/test-mcp-scope-compose-union.mjs`。preset park/switch 只改写私有集（3.5）因此仍待 3.x guard 一起验收。
 
 - [x] 2.1 `dsh-profile.js` 的 merge 段（既有 `requiredGroups` 过滤处）加**兄弟谓词**：`MCP_SCOPE_MODE !== "off"` 时按 `mcpScope` 过滤——`shared` 永不删；`cell` 仅本 cell owner 保留；`tenant` 要求 `required_groups ∩ userGroups`；`userGroups === null` 按既有 `requiredGroups` 语义不筛。与 `requiredGroups` 是 AND。（`a5581b0`；`dsh-profile.js:1501-1503` + `mcpScopeKeepsRow`）
 - [x] 2.2 `server.js`/`server/agent-session.js` 把 cell 身份（`CELL_USER_EMAIL`/`ctx.runtimeOwnerEmail`/`ctx.runtimeOwnerGroups`）传入 `writeMcpPatch` 的 `ownerEmail`/`userGroups`。（`a5581b0`；scoped 谓词消费二者）
@@ -36,7 +38,7 @@
 
 - [ ] 4.1 `lib/cell-mcp-budget.js` 新增纯函数 `prunePrivateToBudget({ privateNames, priorities, env })`；计数在 scope 过滤**之后**，按 distinct `registryName`（复用 `mcpNamesOf`），沿用硬 30 / 软 22。
 - [ ] 4.2 优先级确定性：在跑/流式回合的 session 私有 > 默认 preset 私有 > 其他活跃 session 私有 > 非活跃；同档按名字。丢弃逐个点名并记原因；shared 永不参与。
-- [ ] 4.3 组合期调用：`writeMcpPatch` 在得到 private 集后、写 patch 前调用裁剪；增量 hot-add 前也调用（新增不得越限）。
+- [x] 4.3 组合期调用：`writeMcpPatch` 在得到 private 集后、写 patch 前调用裁剪；增量 hot-add 前也调用（新增不得越限）。（已接线：`composeScopedServers` 在 off 之外先并活跃 preset 私有集、再 `prunePrivateToBudget`，然后写 patch；hot-add 走同一 patch 重写，同样受裁剪。）
 - [ ] 4.4 测试 `scripts/test-cell-mcp-budget-scoped.mjs`：私有 31 → 只丢 1 个最低优先级、shared 不少；软限只告警；基线自身超限只告警不裁；装包入口 `installBudgetVerdict` 行为不变。
 
 ## 5. 卫星跨租户边界

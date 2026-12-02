@@ -1144,6 +1144,15 @@ function currentSessionHasTurns() {
   }
 }
 
+// Scoped MCP union (cell-mcp-scoped-isolation D4): the preset ids whose
+// private servers must survive this patch write — every preset parked/live on
+// the child plus whatever this call is adding. Off-mode writers ignore the
+// option entirely (byte-identical composition).
+function activePresetsOf(...extra) {
+  const parked = ctx.dshBridge?.activePresetIds?.() ?? [];
+  return [...new Set([...parked, ...extra.filter(Boolean)])];
+}
+
 async function switchPresetToInner(id, { freshSession = false } = {}) {
   if (ctx.isStreaming) {
     return { ok: false, error: "Cannot change the agent mode while the agent is responding" };
@@ -1218,6 +1227,7 @@ async function switchPresetToInner(id, { freshSession = false } = {}) {
       userGroups: ctx.runtimeOwnerGroups ?? null,
       ownerEmail: ctx.runtimeOwnerEmail,
       agentPreset: id,
+      activePresets: activePresetsOf(id),
       // Tool-description enrichment switch (add-tool-description-enrichment
       // D5): per-owner preference, default on; absent pref = enabled.
       enrichmentEnabled: ctx.db.getPreference("tool.description.enrichment") !== "false",
@@ -1244,6 +1254,7 @@ async function switchPresetToInner(id, { freshSession = false } = {}) {
         userGroups: ctx.runtimeOwnerGroups ?? null,
         ownerEmail: ctx.runtimeOwnerEmail,
         agentPreset: ctx.currentPreset,
+        activePresets: activePresetsOf(ctx.currentPreset),
         enrichmentEnabled: ctx.db.getPreference("tool.description.enrichment") !== "false",
       });
       await dshProfile.writeSkillsPatch({ agentPreset: ctx.currentPreset });
@@ -1565,6 +1576,7 @@ function listWorkspaces() {
           userGroups: ctx.runtimeOwnerGroups ?? null,
           ownerEmail: ctx.runtimeOwnerEmail,
           agentPreset: preset,
+          activePresets: activePresetsOf(preset),
           enrichmentEnabled: ctx.db?.getPreference?.("tool.description.enrichment") !== "false",
           workspace: bridge.getCwd?.() ?? null,
         });

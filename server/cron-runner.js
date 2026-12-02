@@ -1329,6 +1329,25 @@ export async function parkPersonaForTurn(ctx, preset, childSessionId) {
     try {
       const dshProfile = await import("../dsh-profile.js");
       await dshProfile.writeSkillsPatch({ agentPreset: preset });
+      // Scoped MCP union (cell-mcp-scoped-isolation D4): the parked preset's
+      // private servers must join the one shared patch, alongside every other
+      // session's, or the next composition clobbers this round's servers.
+      // Off mode keeps the pre-change path (no extra write).
+      if (dshProfile.mcpScopeMode() !== "off") {
+        try {
+          await dshProfile.writeMcpPatch({
+            mcpOverlay: ctx.runtimeMcpOverlay ?? null,
+            userGroups: ctx.runtimeOwnerGroups ?? null,
+            ownerEmail: ctx.runtimeOwnerEmail ?? null,
+            agentPreset: ctx.currentPreset ?? preset,
+            activePresets: bridge.activePresetIds?.() ?? [preset],
+            enrichmentEnabled: ctx.db?.getPreference?.("tool.description.enrichment") !== "false",
+            workspace: bridge.getCwd?.() ?? null,
+          });
+        } catch (e) {
+          console.warn(`[cron] scoped mcp patch for ${preset} failed (turn continues): ${e?.message || e}`);
+        }
+      }
     } catch (e) {
       console.warn(`[cron] focused skills patch for ${preset} failed (turn continues on the current list): ${e?.message || e}`);
     }
