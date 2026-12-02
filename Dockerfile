@@ -229,6 +229,12 @@ RUN [ -f BUILD-INFO.json ] || printf '%s\n' \
 # the dsh peer rows above. The saving is illusory anyway: root devDependencies are
 # only electron/typescript/playwright/biome (~12MB) — the web build's deps live in
 # web/node_modules and are never copied to the runtime stage.
+#
+# web imports packages/{core,chat-kit} from source, so their `react` resolves via
+# a node_modules link onto web's (same as scripts/postinstall-web.js does for dev
+# and CI). The root npm ci above ran with --ignore-scripts, so run that link step
+# explicitly before vite bundles the in-tree sources.
+RUN PLATFORM_SKIP_WEB_BUILD=1 node scripts/postinstall-web.js
 RUN npm run web:build
 
 # The facet thin SPA (add-facet-platform): the same image serves two roles —
