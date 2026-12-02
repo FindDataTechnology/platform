@@ -1,0 +1,40 @@
+✔ featured EN first screen: coverage gate judges name+description in all five locales (1.635791ms)
+✔ 390px market: filter rail collapses behind a URL-lived summary (2.449084ms)
+✔ intro hero: primary CTA is the catalog, studio is secondary, in five locales (18.341334ms)
+✔ every locale carries the same entry and account keys (22.075542ms)
+✔ no translated locale is left holding the English source string (45.75325ms)
+✔ zh-CN carries no Latin word outside the MCP whitelist (1.219958ms)
+✔ zh-CN labels are exactly the decided set (2.202083ms)
+✔ the view titles agree with their entries (6.527334ms)
+✔ docs name the author surface with the entry's label (6.123916ms)
+✔ docs carry no internal architecture term for the author surface (5.6225ms)
+✔ no facet-owned surface uses the retired term 功能集 (2.145292ms)
+✔ no facet-owned surface carries a truncated copy of the retired term (1.155666ms)
+✔ the unit is called 智能体 everywhere a reader can see it (0.755625ms)
+✔ no user-facing zh-CN string carries a retired unit name (6.026583ms)
+✔ normalizeLocale lowercases and keeps subtags (0.7745ms)
+✔ normalizeLocale collapses every zh tag to 'zh' (0.076542ms)
+✔ normalizeLocale rejects non-tag input (0.069667ms)
+✔ Accept-Language takes the first tag and strips its q-value (0.104209ms)
+✔ explicit locale wins over Accept-Language (0.070042ms)
+✔ Accept-Language is the second choice (0.052459ms)
+✔ absent both, the default is zh (0.064ms)
+✔ pickLocalized uses the override, else the base, and never for zh (0.061875ms)
+✔ no overlay projects to the same object (byte-identical path) (0.246875ms)
+✔ a covered locale overrides only the declared fields, per key (0.233542ms)
+✔ the i18n block rides along unchanged and content is untouched (0.20825ms)
+✔ an uncovered locale falls back to zh everywhere (0.070708ms)
+✔ a primary-subtag request finds the block (en-US → en) (0.055208ms)
+✔ projection never mutates the input (1.174542ms)
+✔ applyLocaleToSummary overlays name/description for a covered locale (0.78925ms)
+✔ applyLocaleToSummary is a no-op for zh, uncovered locales and bad manifests (0.075291ms)
+✔ projectPackList projects records and returns zh requests untouched (0.151083ms)
+✔ mcpServers description projects per registryName; uncovered entries pass through (0.078458ms)
+ℹ tests 32
+ℹ suites 0
+ℹ pass 32
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 200.643

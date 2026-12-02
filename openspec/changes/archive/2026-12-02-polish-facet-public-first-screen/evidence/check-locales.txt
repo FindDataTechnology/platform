@@ -1,0 +1,8 @@
+[check-locales] es: OK (4961 keys)
+[check-locales] fr: OK (4961 keys)
+[check-locales] ja: OK (4961 keys)
+[check-locales] zh-CN: OK (4961 keys)
+[check-locales] 49 key(s) still missing but baselined (see scripts/locale-coverage-baseline.txt).
+[check-locales] 30 baseline line(s) no longer needed — delete them from scripts/locale-coverage-baseline.txt.
+[check-locales] code-side key references OK (blueprints., zhiyu.; baseline 79).
+[check-locales] all 5 locales OK.
