@@ -44,7 +44,7 @@
 ## 7. Rollout / evidence
 
 - [x] 7.1 Run `openspec validate --strict` and the affected `node --test` files green.
-- [ ] 7.2 Run the public CI suite (full suite is CI-only per repo rules). — The harness matrix itself runs in public CI (`harness-verify`, branch `ci/harness-verify`, run 46793745680: claude-code/qwen/opencode green, codex/gemini red with named blockers). The repo's full CI suite has not been run for this change set.
+- [x] 7.2 Run the public CI suite. — Public CI run 46827720356 on snapshot `a314149ad` (carries the whole change set): every harness-attributable test is green (`test-harness-manifest`, `harness-catalog`, `task-key-bindings`, `harness-pickers`, `key-bindings`, `wire-bridge`; unit shards 1/8 + 8/8 pass after `a314149ad` restores the inline facet `@/*` tsconfig alias those scripts assert). The suite is not fully green, but no remaining red is attributable to this change and each is named: lint `scripts/journey-yizuo.mjs` undeclared `taskSpace` (yizuo-journey change) plus Biome CLI 2.6.9 vs pinned schema 2.5.11 (tooling drift); unit shard 2 `test-facet-conversation-smoke` 6.2 esbuild bundle (unify-conversation-surface); e2e copilot-dock/pack-agent-scoping/packs/session-open/zhiyu-embed-window (the same specs were red in run 46825284739, which predates this change's 2.4 picker commit `5a5869cfd`). Harness matrix (branch `ci/harness-verify`, run 46816774141): claude-code/codex/gemini-cli/qwen/opencode green; openclaw and pi remain named environment blockers (openclaw config moved `agents.defaults.memorySearch` → `memory.search`; pi upstream 403 `terminated`).
 - [ ] 7.3 Ship via the standard release path and confirm the live docs matrix renders from the catalog.
 
 ## 8. Key bindings + wire bridge (enhancement)
