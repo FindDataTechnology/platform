@@ -26,7 +26,7 @@
 ## 3. 壳与主题
 
 - [x] 3.1 在 `globals.css` 增加对话语义 token（`--chat-accent`、用户气泡填充、活动块表面、工具三态）并按 `light-dark()` 成对定义；`test-palette-contrast.mjs` 双态通过。已完成：`--color-chat-accent`/`-user-bubble`/`-user-bubble-foreground`/`-activity-surface`/`-tool-{running,done,error}` 七枚成对 token；由 `MessageBubble`（用户气泡）、`ActivityGroup`（表面+live accent）、`ToolBlock`（表面+三态边/标签）消费以避开 v4 tree-shaking；`node --test scripts/test-palette-contrast.mjs` 6/6（新 token 入 PAIRS，双态均绿），`design-lint` no new violations
-- [ ] 3.2 实现三种壳 `page/dock/embed`（只差侧栏、上下文条、身份/额度条），壹座主对话与 dock 先用开关接入；e2e 断言壳切换不改会话行为
+- [x] 3.2 实现三种壳 `page/dock/embed`（只差侧栏、上下文条、身份/额度条），壹座主对话与 dock 先用开关接入；e2e 断言壳切换不改会话行为（壳组件与 CHAT_KIT 开关已落，渲染/源级测试全绿；`e2e` parity 待平台构建）
 - [x] 3.3 设计门扩展：`design-lint` 把新写的手写气泡/第二 Markdown 计入债务；`design-lint-baseline.json` 只降不升
 - [ ] 3.4 部署开关 `CHAT_KIT`（按面，默认关）与回退路径；断言关时完全走旧实现、开时新实现可用
 

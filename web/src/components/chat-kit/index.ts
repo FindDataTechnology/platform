@@ -6,6 +6,8 @@
 // pieces (Composer/ControlStrip/ChatHeader) behind ConversationController so
 // facet and 萬星 can consume the same kit.
 export { Chat, PendingLane, WakeStrip } from "./Chat";
+export { ConversationShell } from "./ConversationShell";
+export type { ConversationShellProps, ConversationShellVariant } from "./ConversationShell";
 export { ChatHeader } from "./ChatHeader";
 export { ChatWelcome } from "./ChatWelcome";
 export { Welcome, WelcomeSuggestions, WelcomeRecents } from "./Welcome";
