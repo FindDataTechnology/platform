@@ -90,6 +90,33 @@ export async function getBinding(bindingId, { fetchImpl = null } = {}) {
   }
 }
 
+/**
+ * Per-tenant traffic counters (fd-bot /v1/usage). fd-bot only counts; the
+ * caller turns counts into billing (design D8). Returns null when unconfigured
+ * or unreachable — a metering sample must never read as "usage was zero".
+ */
+export async function usageForTenant(tenantId, { fetchImpl = null } = {}) {
+  if (!fdBotConfigured() || !tenantId) return null;
+  const doFetch = (url, init) => fetchWithTimeout(url, init, { fetchImpl, timeoutMs: 5_000 });
+  try {
+    const r = await doFetch(`${FD_BOT_URL()}/v1/usage?tenant=${encodeURIComponent(tenantId)}`, {
+      headers: { ...internalAuthHeaders() },
+    });
+    const text = await r.text();
+    if (!r.ok) return null;
+    const body = JSON.parse(text);
+    return {
+      tenantId: String(body.tenantId ?? tenantId),
+      inbound: Number(body.inbound) || 0,
+      outbound: Number(body.outbound) || 0,
+      outboundFailed: Number(body.outboundFailed) || 0,
+      bindings: Number(body.bindings) || 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function sendThrough({ bindingId, chatKey, text, fetchImpl = null }) {
   const doFetch = (url, init) => fetchWithTimeout(url, init, { fetchImpl, timeoutMs: 15_000 });
   const r = await doFetch(`${FD_BOT_URL()}/v1/send`, {
