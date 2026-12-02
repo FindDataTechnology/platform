@@ -166,8 +166,49 @@ test("a declaration lands on this turn's chart, at origin declared", async () =>
   );
 });
 
-test("a declared binding outranks an inference on the same series", async () => {
-  // The chart witnesses its call, so capture infers a binding first...
+test("a data-flow declaration carries the flow's refresh rule and returns the chart id", async () => {
+  // notification-and-dashboard-mechanism 4.1/4.2: the flow's dashboard is this
+  // chart. The route returns the chart id (the value the flow stores as
+  // dashboard_ref) and the rule the platform will refresh it on — the same
+  // chart-refresh loop every bound chart uses, not a second reconciler.
+  const chart = runTurn();
+  const res = await call("POST", "/api/resources/bind-declared", {
+    tool: "mcp__fd-open-data-mcp__read_series",
+    args: { ...lastCallArgs },
+    refreshRule: { cron: "0 8 * * *", tz: "Asia/Shanghai" },
+  });
+  assert.equal(res.status, 200, res.text);
+  assert.equal(res.json.resourceId, chart.id, "the flow's dashboard_ref is this chart's id");
+  assert.deepEqual(res.json.refreshRule, { cron: "0 8 * * *", tz: "Asia/Shanghai" });
+  assert.deepEqual(resources.get(chart.id).bindings[0].refreshRule, {
+    cron: "0 8 * * *",
+    tz: "Asia/Shanghai",
+  });
+
+  const scheduled = chartRefresh.initChartRefresh({ broadcast: ctx.broadcast, ownerEmail: null });
+  assert.ok(scheduled.scheduled >= 1, "the declared rule is on chart-refresh's scheduler");
+  chartRefresh.shutdownChartRefresh();
+});
+
+test("an invalid refresh rule is refused before the declaration is attached", async () => {
+  const chart = runTurn();
+  // The turn's own call witnesses the chart, so capture inferred a binding —
+  // the refused declaration must leave exactly that one in place.
+  assert.equal(resources.get(chart.id).bindings[0].origin, "inferred");
+  const res = await call("POST", "/api/resources/bind-declared", {
+    tool: "mcp__fd-open-data-mcp__read_series",
+    args: { ...lastCallArgs },
+    refreshRule: { cron: "not a cron" },
+  });
+  assert.equal(res.status, 400);
+  assert.equal(res.json.code, "invalid_rule");
+  const bindings = resources.get(chart.id).bindings;
+  assert.equal(bindings.length, 1);
+  assert.equal(bindings[0].origin, "inferred", "nothing was bound by the refused declaration");
+  assert.equal(bindings[0].refreshRule, null);
+});
+
+test("a declared binding outranks an inference on the same series", async () => {  // The chart witnesses its call, so capture infers a binding first...
   const chart = runTurn();
   const inferred = resources.get(chart.id).bindings[0];
   assert.equal(inferred.origin, "inferred");

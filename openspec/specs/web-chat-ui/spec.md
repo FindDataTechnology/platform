@@ -629,3 +629,54 @@ MUST NOT 在页面加载后自动展开面板；展开 SHALL 由用户点击启�
 #### Scenario: 长时间断开按规则过期
 - **WHEN** 排队提示超过声明的有效期仍未发出
 - **THEN** 该条被标记为未送达并提示用户，而不是无限等待
+
+### Requirement: 壹座对话面统一由共享对话套件渲染
+
+壹座的主对话、面内副驾（dock）与嵌入件 SHALL 由同一份共享对话套件渲染色气泡、流式、工具/问询/提案卡与欢迎态；页面 MUST NOT 维护自己的第二套消息渲染。会话头、大纲、计划面板与上下文条 MAY 保留为页面特有件。
+
+#### Scenario: 主对话与副驾同一气泡
+- **WHEN** 同一用户在 `/chat` 与面内副驾各发一句
+- **THEN** 两处的用户气泡、助手回合与活动组使用同一实现与同一语义 token
+
+#### Scenario: 行为不因迁移改变
+- **WHEN** 主对话与副驾迁移到共享套件
+- **THEN** 既有会话、流式、问询、动作卡与深链行为逐项保持不变，迁移前后 e2e 断言一致
+
+### Requirement: 用户消息使用唯一填充语义
+
+「用户自己说的话」SHALL 在壹座所有对话面（主对话、智语房间、智语访客、面内副驾）使用同一个填充语义 token 与形状；MUST NOT 出现同一语义的两种底色。
+
+#### Scenario: 主对话与智语房间同色
+- **WHEN** 同一条用户消息分别出现在主对话与智语房间
+- **THEN** 两者的用户气泡填充、圆角与对齐一致
+
+### Requirement: 萬星跨线副驾与原生对话共用同一对话语法
+
+壹座页面挂载的萬星跨线副驾 SHALL 与本仓原生对话使用同一套对话语法（回合结构、气泡、活动组、问询与提案卡、流式指示）；两者 MAY 在品牌强调色与宿主栏（额度、身份、上下文）上不同，MUST NOT 出现同一语义的两种形状。
+
+#### Scenario: 跨线副驾与主对话形状一致
+- **WHEN** 用户在壹座主对话与萬星跨线副驾各得到一条含工具的回复
+- **THEN** 工具块、活动组与流式指示呈现同一结构，仅强调色不同
+
+#### Scenario: 同一面仍只有一个对话入口
+- **WHEN** 某路由已有原生对话入口
+- **THEN** 萬星跨线副驾不呈现，既有「同类入口不同屏」规则不变
+
+### Requirement: In-session pack-role switching is refused visibly
+
+When a conversation has at least one turn, an agent choice that requires recomposing the session's preset (today: any roster role carrying a `packId`) SHALL be presented as unavailable, and the UI MUST show the reason in the row itself. The control MUST NOT send a switch request that the runtime will reject without telling the user.
+
+#### Scenario: Pack role in a started session
+
+- **WHEN** the conversation already has turns and the user opens「与谁对话」
+- **THEN** pack role rows are disabled and each shows「会话已开始，运行模式固定；新建对话可换。」(localized), while the picker still opens
+
+#### Scenario: Pack role in a blank session
+
+- **WHEN** the conversation has no turns
+- **THEN** pack role rows remain selectable and apply as before
+
+#### Scenario: Programmatic switch is guarded
+
+- **WHEN** a pack role is chosen through any UI path in a started session
+- **THEN** no `set_agent` request is sent, so the runtime never answers with an error the user cannot see

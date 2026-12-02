@@ -10,7 +10,6 @@
 // identical in every variant. A shell must not grow its own bubble, streaming
 // indicator or composer; those live in the kit (spec: 三种挂载壳只差外壳).
 import type { ReactNode } from "react";
-import { cn } from "@/lib/utils";
 
 export type ConversationShellVariant = "page" | "dock" | "embed";
 

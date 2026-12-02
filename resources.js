@@ -638,39 +638,11 @@ export function setRefreshRule(id, bindingId, rule) {
   if (!bindings.refsOf(row).some((r) => r.bindingId === bindingId)) {
     throw new ResourceError(404, "binding_not_attached", "该资源未引用此绑定");
   }
-  const cleaned = normalizeRefreshRule(rule);
+  const cleaned = bindings.normalizeRefreshRule(rule);
   const updated = db.updateChartBinding(bindingId, { refreshRule: cleaned }, new Date().toISOString());
   bindings.notifyScheduleDirty();
   broadcastChange("bound", row);
   return { binding: bindingView(updated), resource: get(id) };
-}
-
-const CRON_SHAPE = /^\s*\S+(\s+\S+){4,5}\s*$/;
-
-function normalizeRefreshRule(rule) {
-  if (rule == null) return null;
-  if (typeof rule !== "object" || Array.isArray(rule)) {
-    throw new ResourceError(400, "invalid_rule", "刷新规则无效");
-  }
-  const out = {};
-  if (rule.cron != null) {
-    const cron = String(rule.cron).trim();
-    if (!CRON_SHAPE.test(cron)) throw new ResourceError(400, "invalid_rule", "cron 表达式需要 5–6 个字段");
-    out.cron = cron;
-    if (rule.tz != null) {
-      const tz = String(rule.tz).trim();
-      if (!tz) throw new ResourceError(400, "invalid_rule", "时区无效");
-      out.tz = tz;
-    }
-    return out;
-  }
-  if (rule.ttlSec != null) {
-    const ttl = Number(rule.ttlSec);
-    if (!Number.isFinite(ttl) || ttl <= 0) throw new ResourceError(400, "invalid_rule", "TTL 需要为正秒数");
-    out.ttlSec = Math.floor(ttl);
-    return out;
-  }
-  throw new ResourceError(400, "invalid_rule", "刷新规则需要 cron 或 ttlSec");
 }
 
 // The observation timeline of one binding, newest first — the refresh log as

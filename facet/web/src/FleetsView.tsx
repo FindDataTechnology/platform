@@ -19,6 +19,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
 import { StatusPill } from "@/components/ui/status-pill";
 import type { ConsoleViewModel } from "@/components/console/console-types";
+import { EXECUTE_HARNESS_IDS } from "./cliFacts";
 
 interface FleetSummary {
   id: string;
@@ -788,12 +789,22 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                             </label>
                             <label className="block text-[11px] font-medium text-muted-foreground">
                               execution harness 声明
-                              <input
+                              <select
                                 className="mt-1 block w-full rounded border border-border bg-background px-2 py-1 text-xs"
                                 value={harnessDraft}
                                 onChange={(e) => setHarnessDraft(e.target.value)}
-                                placeholder="任意 harness 名，留空=未声明"
-                              />
+                                data-testid={`facet-fleet-member-harness-${m.id}`}
+                              >
+                                <option value="">（未声明）</option>
+                                {/* A stored alias (e.g. acp-claude-code) stays
+                                    visible instead of being silently cleared. */}
+                                {(harnessDraft && !EXECUTE_HARNESS_IDS.includes(harnessDraft)
+                                  ? [harnessDraft, ...EXECUTE_HARNESS_IDS]
+                                  : EXECUTE_HARNESS_IDS
+                                ).map((id) => (
+                                  <option key={id} value={id}>{id}</option>
+                                ))}
+                              </select>
                             </label>
                             {editErr ? <p className="text-xs text-destructive">{editErr}</p> : null}
                             <div className="flex items-center gap-2">

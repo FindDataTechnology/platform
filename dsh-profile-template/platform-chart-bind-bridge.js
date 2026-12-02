@@ -93,7 +93,11 @@ function parseDeclaration(args) {
   if (callArgs === null) return { ok: false, reason: "`args` must be a JSON object of the call's arguments" };
   const map = args.map === undefined || args.map === null ? null : normalizeArgs(args.map);
   if (map === null && args.map != null) return { ok: false, reason: "`map` must be a JSON object when provided" };
-  return { ok: true, tool, server: parsed[1], leaf: parsed[2], callArgs, map };
+  const refreshRule = args.refreshRule === undefined || args.refreshRule === null ? null : normalizeArgs(args.refreshRule);
+  if (refreshRule === null && args.refreshRule != null) {
+    return { ok: false, reason: "`refreshRule` must be a JSON object when provided" };
+  }
+  return { ok: true, tool, server: parsed[1], leaf: parsed[2], callArgs, map, refreshRule };
 }
 
 function declare(args, exec, ctx) {
@@ -151,12 +155,18 @@ function renderResult(value) {
   if (value?.ok && value.binding) {
     const binding = value.binding;
     const scope = value.note ? ` Note recorded: ${value.note}` : "";
+    const schedule = value.refreshRule
+      ? `\n- refresh: ${value.refreshRule.cron ? `cron ${value.refreshRule.cron}${value.refreshRule.tz ? ` (${value.refreshRule.tz})` : ""}` : `on open, TTL ${value.refreshRule.ttlSec}s`} — the platform runs it`
+      : "";
+    const ref = value.resourceId
+      ? `\n- resourceId: ${value.resourceId} — if this chart is a data flow's dashboard, pass this exact value as dashboard_ref in data_flow_create/data_flow_update so the flow points at this chart.`
+      : "";
     return textBlocks([
       `Data source bound to the chart.`,
       `- source: ${binding.server} · ${binding.tool}`,
       `- arguments: ${JSON.stringify(binding.args)}`,
       `- cadence: ${binding.frequency} (periods normalize to ${binding.frequency === "yearly" ? "YYYY" : "YYYY-MM"})`,
-      `- unit: ${binding.unit ?? "recorded on the first read"}`,
+      `- unit: ${binding.unit ?? "recorded on the first read"}${schedule}${ref}`,
       `- the call was NOT executed here; the platform refreshes it on its own schedule.${scope}`,
       `Tell the user the chart is now tied to this data source and will update from it.`,
     ]);
@@ -196,6 +206,12 @@ function apply(ctx) {
           type: "string",
           description: "Optional short note to keep with the binding (e.g. what the chart shows).",
         },
+        refreshRule: {
+          type: "string",
+          description:
+            'Optional JSON refresh rule so the platform keeps this chart updated on schedule, e.g. {"cron":"0 8 * * *","tz":"Asia/Shanghai"} ' +
+            'or {"ttlSec":3600}. Use the data flow\'s cadence when the chart is its dashboard — the platform then refreshes it, not a second loop.',
+        },
       },
       output: {
         schema: {
@@ -205,6 +221,8 @@ function apply(ctx) {
             ok: { type: "boolean", required: true },
             message: { type: "string" },
             binding: { type: "object", additionalProperties: true, properties: {} },
+            resourceId: { type: "string" },
+            refreshRule: { type: "object", additionalProperties: true, properties: {} },
             note: { type: "string" },
           },
         },
@@ -218,10 +236,18 @@ function apply(ctx) {
           tool: checked.tool,
           args: checked.callArgs,
           map: checked.map,
+          refreshRule: checked.refreshRule,
           note,
         });
         if (!result.ok) return { ok: false, message: result.reason };
-        return { ok: true, binding: result.binding, note, message: "bound" };
+        return {
+          ok: true,
+          binding: result.binding,
+          resourceId: result.resourceId,
+          refreshRule: result.refreshRule,
+          note,
+          message: "bound",
+        };
       },
     }),
   );
