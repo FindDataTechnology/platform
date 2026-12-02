@@ -35,7 +35,8 @@
 
 - [x] 3.1 智语访客接共享 `ZhiyuRoomClient`/`PollDriver`（transport 支持 token+tty endpoint override），消息改用 `RoomMessageBody`（Markdown）；新增 endpoint override 单测
 - [ ] 3.2 law-bench assistant-ui 用 ChatKit 连接 `/copilotkit`（AG-UI），保留 runtime/工具面
-- [ ] 3.3 ERP AG-UI interrupt → Ask/Proposal 卡
+- [x] 3.3 ERP AG-UI interrupt → Ask/Proposal 卡
+  - 2026-12-02：`fd-conversation-kit` 的 `test/fixtures/erp-agui-interrupt.ndjson` 是从 fd-prod `svc/fd-erp-agui` `POST /agui/agent` 真跑 capture 的 `RUN_FINISHED.outcome.interrupts`（propose 零副作用，未 resume/未下单）。`test/erp-agui-card.test.ts` 把该流经 `attachAgui` → proposal tool block（`id=interrupt-approve-accept-quote-assess-t1`、`name=mcp__room__propose_action`）→ `ActionProposal` → `@finddatatechnology/chat-kit@0.1.3` `ActionCard` SSR DOM 钉住 `data-testid="action-card-pending"`/`"action-confirm"`/`"action-cancel"`、`data-risk="destructive"`、`data-proposal-id="approve-accept-quote-assess-t1"` 及 reason/target/tier，并从渲染出的 id 回调 transport 的 `approve`/`reject` 断言拿到的是 interrupt-id（`approve:approve-accept-quote-assess-t1` / `reject:approve-accept-quote-assess-t1`）；前序文本块保留为独立回答。`npm ci --no-audit --no-fund && npm run ci` 绿（typecheck 0 error、20/20 tests、build、`npm pack --dry-run`）；源提交 `0db4b4aea` 已非 force fast-forward 合入 `origin/main`。真实浏览器点击 resume 暂无宿主可挂（ERP 仓无前端、agui 服务无 ingress/CORS），该链由 `fd-erp-agui-probe` 链探针覆盖（`fd-infra-deploy/tools/chain-probes.json` 登记、fd-prod CronJob 每日 10:20；真单 propose→人批准→订单 SO-E2263BA86A、重复 resume 幂等）。
 - [x] 3.4 智语访客片已上线 `sha-7c217dc`（源 paas 2e74d802b，快照 7c217dc）：四份同片滚动完成，0 重启
 
 ## 4. 验收
