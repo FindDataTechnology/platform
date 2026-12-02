@@ -346,7 +346,7 @@ export function ZhiyuEmbedPage() {
                 ? "接待"
                 : "访客";
           return (
-            <div key={row.seq} className={`mb-3 flex ${mine ? "flex-row-reverse" : ""}`}>
+            <div key={row.seq} className={`mb-3 flex ${mine ? "flex-row-reverse" : ""}`} data-testid={`zy-msg-${row.seq}`}>
               <MessageBubble role={mine ? "user" : "assistant"} className="max-w-[85%] px-3.5 py-2">
                 <div className={`mb-0.5 text-xs ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}>{senderLabel}</div>
                 <RoomMessageBody text={row.content} />
