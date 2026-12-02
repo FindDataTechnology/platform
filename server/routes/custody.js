@@ -22,26 +22,88 @@ import os2 from "node:os";
 const LINK_TTL_MS = 60 * 60 * 1000;
 
 // ── dir usage (du-ish) ──────────────────────────────────────────────────────
-// This walk touches every file under a cell (~29k on the heaviest): sync stat
-// here blocked the cell event loop ~43s per request (measured on the heaviest
-// production cell; a pod eviction was traced back to it).
-// Two fixes: the walk is async (yields between entries), and results are
-// cached per dir with a short TTL so repeat calls never re-walk. Summary
-// numbers may lag reality by up to the TTL; the response's tolerance note
-// already covers "bytes are approximate".
+// This walk touches every file under a cell (~29k on the heaviest; ~39s there).
+// Three facts shape the design: (1) it must never block the cell event loop, so
+// the walk is async with batched stats; (2) a cold request must not WAIT for it
+// either — an admin loading Settings must not stare at a 39s spinner; (3) the
+// numbers must stay honest. So the last completed walk is kept in memory and
+// persisted to disk; a request serves that snapshot immediately (a background
+// refresh runs when it is stale), and the very first walk is capped by a short
+// deadline after which the response carries a labeled lower-bound partial while
+// the walk finishes in the background. Completed walks are exact; the response's
+// method.tolerance says how old the snapshot is and whether a figure is partial.
 const USAGE_TTL_MS = 30 * 1000;
-const usageCache = new Map(); // dir -> { at, promise }; at=0 marks an in-flight walk
+// Max time a request waits on a never-computed walk before returning a labeled
+// partial. Production default keeps the cold call under ~1.5s on any cell.
+const DEFAULT_COLD_WAIT_MS = 1200;
+const coldWaitMs = () => {
+  const n = Number(process.env.CUSTODY_COLD_WAIT_MS);
+  return Number.isFinite(n) && n >= 0 ? n : DEFAULT_COLD_WAIT_MS;
+};
+const usageCache = new Map(); // root -> { at, value, partial, pending, promise }
+const persistedUsage = new Map(); // root -> { bytes, files, at }, the last completed walk
+let persistedLoaded = false;
 
-/** Reset the dir-usage cache (test hook; production code never needs it). */
+const usageCacheFile = () => (PLATFORM_DATA_DIR ? path.join(PLATFORM_DATA_DIR, ".custody-usage.json") : "");
+
+function loadPersistedUsage() {
+  if (persistedLoaded) return;
+  persistedLoaded = true;
+  const file = usageCacheFile();
+  if (!file) return;
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+    for (const [root, v] of Object.entries(raw)) {
+      if (v && Number.isFinite(v.bytes) && Number.isFinite(v.files) && Number.isFinite(v.at)) {
+        persistedUsage.set(root, { bytes: v.bytes, files: v.files, at: v.at });
+      }
+    }
+  } catch { /* first boot or an unreadable file: no snapshot yet */ }
+}
+
+function savePersistedUsage() {
+  const file = usageCacheFile();
+  if (!file) return;
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    // tmp+rename so a crash mid-write cannot leave half a JSON that the next
+    // boot fails to parse (silently dropping every snapshot).
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(persistedUsage)));
+    fs.renameSync(tmp, file);
+  } catch { /* a cache, not truth: losing it only costs one walk */ }
+}
+
+/** Reset all dir-usage caches, memory and disk (test hook; production never needs it). */
 export function resetUsageCache() {
   usageCache.clear();
+  persistedUsage.clear();
+  persistedLoaded = false;
+  const file = usageCacheFile();
+  if (file) { try { fs.rmSync(file, { force: true }); } catch { /* best effort */ } }
+}
+
+/** Drop in-memory snapshots but keep the persisted file (test hook: simulates a process restart). */
+export function forgetUsageMemory() {
+  usageCache.clear();
+  persistedLoaded = false;
+}
+
+function describeAge(at) {
+  if (!at) return "未知时间";
+  const s = Math.max(0, Math.round((Date.now() - at) / 1000));
+  if (s < 60) return `${s} 秒前`;
+  if (s < 3600) return `${Math.round(s / 60)} 分钟前`;
+  if (s < 86400) return `${Math.round(s / 3600)} 小时前`;
+  return `${Math.round(s / 86400)} 天前`;
 }
 
 // Stat in batches: one await per file makes a 29k-file walk crawl; an
 // unbounded Promise.all over a huge dir would block the loop building promises.
 const STAT_BATCH = 256;
+const EMPTY_PARTIAL = () => ({ bytes: 0, files: 0 });
 
-async function walkUsage(root) {
+async function walkUsage(root, progress) {
   let bytes = 0;
   let files = 0;
   const stack = [root];
@@ -62,21 +124,70 @@ async function walkUsage(root) {
       ));
       for (const st of stats) if (st) { bytes += st.size; files += 1; }
     }
+    // Publish progress per directory so a bounded request can return a real
+    // (measured, lower-bound) partial instead of zero.
+    if (progress) { progress.bytes = bytes; progress.files = files; }
   }
   return { bytes, files };
 }
 
-/** Cached async dir usage: concurrent callers share one walk, fresh callers reuse it for USAGE_TTL_MS. */
-function dirUsage(root) {
-  const hit = usageCache.get(root);
-  if (hit && (hit.at === 0 || Date.now() - hit.at < USAGE_TTL_MS)) return hit.promise;
-  const entry = { at: 0, promise: null };
-  entry.promise = walkUsage(root).then(
-    (value) => { entry.at = Date.now(); return value; },
-    (err) => { usageCache.delete(root); throw err; },
-  );
+function entryFor(root) {
+  let entry = usageCache.get(root);
+  if (entry) return entry;
+  loadPersistedUsage();
+  const cached = persistedUsage.get(root);
+  entry = {
+    at: cached?.at ?? 0,
+    value: cached ? { bytes: cached.bytes, files: cached.files } : null,
+    partial: EMPTY_PARTIAL(),
+    pending: false,
+    promise: null,
+  };
   usageCache.set(root, entry);
+  return entry;
+}
+
+// Start (or join) a walk. Completion publishes and persists the snapshot;
+// failure keeps the previous snapshot so a transient IO error never reads as 0.
+function startWalk(root, entry, persist = true) {
+  if (entry.promise) return entry.promise;
+  entry.partial = EMPTY_PARTIAL();
+  entry.pending = true;
+  entry.promise = walkUsage(root, entry.partial).then(
+    (value) => {
+      entry.value = value;
+      entry.at = Date.now();
+      entry.pending = false;
+      entry.promise = null;
+      if (persist) { persistedUsage.set(root, { ...value, at: entry.at }); savePersistedUsage(); }
+    },
+    (err) => {
+      entry.pending = false;
+      entry.promise = null;
+      console.warn(`[custody] usage walk failed for ${root}: ${String(err?.message || err)}`);
+    },
+  );
   return entry.promise;
+}
+
+/**
+ * Non-blocking usage snapshot. Returns the last completed walk (also after a
+ * restart, via the persisted file) immediately, triggering a background refresh
+ * when it is stale. With no completed walk yet, waits at most `deadlineMs` and
+ * returns the measured partial sum labeled pending. Never 500s on a slow disk.
+ */
+async function snapshotUsage(root, { deadlineMs, persist = true } = {}) {
+  const entry = entryFor(root);
+  const fresh = entry.value && Date.now() - entry.at < USAGE_TTL_MS;
+  if (!fresh) startWalk(root, entry, persist);
+  if (entry.value) return { ...entry.value, pending: false, at: entry.at };
+  const wait = deadlineMs ?? coldWaitMs();
+  let timer;
+  const deadline = new Promise((resolve) => { timer = setTimeout(resolve, wait); timer.unref?.(); });
+  await Promise.race([entry.promise ?? Promise.resolve(), deadline]);
+  if (timer) clearTimeout(timer);
+  if (entry.value) return { ...entry.value, pending: false, at: entry.at };
+  return { ...entry.partial, pending: true, at: null };
 }
 
 export function registerCustodyRoutes(ctx) {
@@ -99,6 +210,15 @@ export function registerCustodyRoutes(ctx) {
       }
     }
   };
+
+  // Warm the walk at boot so the Storage page's first load is not the first
+  // time anyone pays for it. Non-blocking; a fresh persisted snapshot skips it.
+  try {
+    for (const dir of [path.join(cellRoot(), "dsh", "sessions"), path.join(cellRoot(), "data", "resources-store")]) {
+      const entry = entryFor(dir);
+      if (!entry.value || Date.now() - entry.at >= USAGE_TTL_MS) startWalk(dir, entry);
+    }
+  } catch { /* warming is best effort */ }
 
   app.post("/api/custody/export", async (req, res) => {
     if (!ctx.requireAdmin(req, res)) return;
@@ -179,32 +299,54 @@ export function registerCustodyRoutes(ctx) {
         }
       } catch { /* no chat tables yet: zero usage, not a 500 */ }
     }
-    const [transcripts, resources] = await Promise.all([
-      dirUsage(path.join(root, "dsh", "sessions")),
-      dirUsage(path.join(root, "data", "resources-store")),
+    const transcriptsRoot = path.join(root, "dsh", "sessions");
+    // File usage and reclaimable transcript bytes both resolve from the same
+    // cached walks; run them together so a cold request's total wait is ONE
+    // budget, not one per section.
+    const filesP = Promise.all([
+      snapshotUsage(transcriptsRoot),
+      snapshotUsage(path.join(root, "data", "resources-store")),
     ]);
 
     // Reuse the retention plan verbatim: the reclaimable figure IS what the
     // preview would delete, so the two surfaces can never disagree.
-    let reclaimable = { sessions: 0, messages: 0, bytes: 0, transcripts: 0, transcriptsBytes: 0, byKind: {} };
-    if (db) {
+    const reclaimP = (async () => {
+      const empty = { sessions: 0, messages: 0, bytes: 0, transcripts: 0, transcriptsBytes: 0, byKind: {} };
+      if (!db) return empty;
       const plan = planPrune(readPolicy(db), db);
-      const transcriptsRoot = path.join(root, "dsh", "sessions");
+      let workspaces = [];
+      try { workspaces = fs.readdirSync(transcriptsRoot); } catch { /* nothing to reclaim */ }
       let transcriptBytes = 0;
+      let pending = false;
+      const end = Date.now() + coldWaitMs();
+      // shortcut: a mass prune would walk each doomed transcript dir in turn;
+      // budget the loop and label whatever is left un-scanned as pending rather
+      // than holding the request. Upgrade to a background job if mass prunes
+      // become routine.
       for (const id of plan.transcripts) {
-        try {
-          for (const ws of fs.readdirSync(transcriptsRoot)) transcriptBytes += (await dirUsage(path.join(transcriptsRoot, ws, id))).bytes;
-        } catch { /* a missing sessions root is "nothing to reclaim" */ }
+        if (Date.now() > end) { pending = true; break; }
+        for (const ws of workspaces) {
+          const left = end - Date.now();
+          if (left <= 0) { pending = true; break; }
+          // persist:false — per-transcript dirs are transient lookup keys; only
+          // the whole-tree snapshots are worth writing to disk.
+          const u = await snapshotUsage(path.join(transcriptsRoot, ws, id), { deadlineMs: left, persist: false });
+          if (u.pending) pending = true;
+          transcriptBytes += u.bytes;
+        }
       }
-      reclaimable = {
+      return {
         sessions: plan.sessions.length,
         messages: plan.messages,
         bytes: plan.bytes,
         transcripts: plan.transcripts.length,
         transcriptsBytes: transcriptBytes,
         byKind: plan.byKind,
+        ...(pending ? { transcriptsBytesPending: true } : {}),
       };
-    }
+    })();
+
+    const [[transcripts, resources], reclaimable] = await Promise.all([filesP, reclaimP]);
 
     const last = listBackups(db, 1)[0] ?? null;
     const backup = {
@@ -226,16 +368,23 @@ export function registerCustodyRoutes(ctx) {
         : null,
     };
 
+    // File figures keep {bytes,files}; `pending:true` marks a lower-bound partial
+    // from a walk still running (the numbers are real, just not final yet).
+    const fileStat = (s) => (s.pending ? { bytes: s.bytes, files: s.files, pending: true } : { bytes: s.bytes, files: s.files });
+    const filesPending = transcripts.pending || resources.pending || reclaimable.transcriptsBytesPending === true;
+
     res.json({
       cellId: cellId(),
-      usage: { cron: usage.cron, bot: usage.bot, chat: usage.chat, transcripts, resources },
+      usage: { cron: usage.cron, bot: usage.bot, chat: usage.chat, transcripts: fileStat(transcripts), resources: fileStat(resources) },
       reclaimable,
       backup,
       method: {
         chatBytes: "chat/cron/bot 的 bytes = SUM(LENGTH(content)+LENGTH(blocks))，是 UTF-8 字符计数而非磁盘字节；未计入数据库页、索引与空闲页",
         fileBytes: "transcripts/resources 为递归 stat 的文件大小之和，与 du 同口径（不计文件系统块对齐与目录项）",
         reclaimable: "取自当前策略的 retention 计划（planPrune），与 POST /api/custody/retention/preview 同口径；transcriptsBytes 是随 cron 删除的转录目录磁盘大小",
-        tolerance: "行数精确；chat 字节低于 UTF-8 实际字节（中文约 1/3），app.db 实际占盘更高；文件字节与 du 只差块对齐（<4KB/文件）；文件字节结果缓存 30s，刚写入/刚删除的文件可能滞后一轮",
+        tolerance: filesPending
+          ? "行数精确；chat 字节低于 UTF-8 实际字节（中文约 1/3），app.db 实际占盘更高；文件字节首次统计进行中：本次为已扫描部分的下限（精确但未覆盖全部文件），后台完成后刷新页面即为完整值；会话/消息行数始终精确"
+          : `行数精确；chat 字节低于 UTF-8 实际字节（中文约 1/3），app.db 实际占盘更高；文件字节来自${describeAge(transcripts.at)}的完整统计快照（TTL 30s，过期后台刷新），与 du 只差块对齐（<4KB/文件）`,
       },
     });
     } catch (err) {
