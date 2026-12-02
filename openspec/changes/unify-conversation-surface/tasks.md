@@ -19,7 +19,7 @@
 - [x] 2.2 抽出 `MessageBubble` 并让主对话、智语房间、智语访客共用；断言同一用户消息在三处使用同一 token 与形状（`UserTurn`、`ZhiyuRoomPage`、`ZhiyuEmbedPage` 均渲染同一 `MessageBubble`）
 - [ ] 2.3 抽出统一 `Composer` 外壳（宿主槽：语音、附件、控件条、mention），主对话与房间各保留自己的槽实现；e2e 断言主对话 composer 行为不变
 - [ ] 2.4 抽出统一 `Welcome` 结构（问候 + 建议卡 prefill + 最近/上下文 + 主行动），壹座与弱化宿主各注入内容；断言点击建议卡只预填不自动发送
-- [ ] 2.5 把 `Markdown` 定为唯一渲染器并迁入 `chat-kit/`；单测覆盖图表 fence 半截/非法回退、危险协议链接不外露
+- [x] 2.5 把 `Markdown` 定为唯一渲染器并迁入 `chat-kit/`；单测覆盖图表 fence 半截/非法回退、危险协议链接不外露（已核：`scripts/test-chat-markdown-safety.mjs` 6/6 绿；纯函数抽到 `packages/core/src/lib/chat-markdown-safety.ts`，组件以 `urlTransform={safeHref}` / `parseChartOption` 接线，grep 门断言）
 - [x] 2.6 合并 `InputRequestCard` 与 `InputRequestInboxCard` 的字段渲染为一份 `FieldControl`；两处 e2e 断言字段行为一致。已完成：`FieldControl` 仅存于 `chat-kit/InputRequestCard.tsx` 并由收件箱导入（`idPrefix="inbox-ir"` 保留各自 DOM id）；`scripts/test-input-request-field-parity.mjs` 钉「唯一定义 + 收件箱七种字段走共享控件」。注：收件箱由此获得 `file` 字段与 `multiline rows=3`，与聊天内一致；收件箱自身无 e2e，parity 由该渲染测试承担。
 - [ ] 2.7 加 controller 适配器：壹座 `useChatStore` → `ConversationController`；单测断言 Kit 不 import store 单例（grep 门）
 
