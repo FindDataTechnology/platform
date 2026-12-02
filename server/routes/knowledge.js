@@ -310,11 +310,11 @@ export function registerKnowledgeRoutes(ctx) {
     res.json({ computations: listComputations() });
   });
 
-  app.post("/api/knowledge/pages/:id(*)/compute", (req, res) => {
+  app.post("/api/knowledge/pages/:id(*)/compute", async (req, res) => {
     try {
       const page = knowledge.getConcept(req.params.id, { groups: callerGroups(req) });
       if (!page) return res.status(404).json({ error: "Not found" });
-      const result = runAndRecord(page, req.body?.inputs || {});
+      const result = await runAndRecord(page, req.body?.inputs || {});
       res.json(result);
     } catch (err) {
       res.status(400).json({ error: err.message });
