@@ -4,13 +4,17 @@
 > 状态（2026-12-02）：§1.2 有界推进（未完成）。源版本对齐已发布 0.1.1，壹座 `MessageBubble` 改为 import 发布包（parity shim，行为零变化），web 依赖/lock 已接，并加漂移门 `packages/chat-kit/test/consumer.test.mjs`。整体换包仍卡 §1.1：Composer/ChatHeader 等仍与 store 耦合，需先抽 ConversationController。
 > 状态（2026-12-02，§1 prerequisite）：`packages/chat-kit` 新增 host-agnostic `SiteCopilot` loader（注入 `${origin}/copilot.js`，`navigate`/`location` 用 props 或 window 兜底，无 react-router/i18n/store 依赖）与 `WindowSession`/`Try` 信封（类型 + 校验构造器）。`node --test packages/chat-kit/test/` 19/19 绿。**仍未发布**：npm publish、版本/lock bump、四条线换一行挂载都未做。
 
+> 状态（2026-12-02，复核收口）：§1.1/1.2 已凭发布包 + 壹座 flag/适配器证据勾选；§2.1 萬星外窗已上产；§4.3 首开/重开耗时已在生产嵌入件实测记录。仍开：3.2（law-bench CopilotKit）、4.1（依赖 3.2）。
+
 ## 1. 发布 ChatKit
 
-- [ ] 1.1 从 `web/src/components/chat-kit` 抽出与宿主无关的组件与 controller，发布包 CI 通过
+- [x] 1.1 从 `web/src/components/chat-kit` 抽出与宿主无关的组件与 controller，发布包 CI 通过
+  - 2026-12-02 复核：`npm view @finddatatechnology/chat-kit version` = `0.1.3`，tarball `dist/index.d.ts` 实导 `MessageBubble`/`ComposerShell`/`Welcome`/`StatusLine`/`ChatHeader`/`AssistantTurn`/`UserTurn`/`ToolBlock`/`Composer`/`ControlStrip`/`ActionCard`/`SiteCopilot`/`buildWindowSession`+`WindowSession`/`Try`；发布工作流 `FindDataTechnology/platform` run `46846824548` 绿；壹座接包提交 `a525d23f6` 已在 gitee/main 祖先链，本地三份漂移门（`test-chat-kit-package-imports`/`test-chat-kit-components`/`test-chat-kit-assistant-turn`）12/12 绿
   - [~] 2026-12-02 有界推进（未完成）：发布包新增宿主无关的 `ConversationController` 契约与 `useConversationSnapshot`（`packages/chat-kit/src/controller.ts`，结构与 `fd-conversation-kit` 兼容、无 store 依赖），并新增一个由注入 controller 驱动的 `Composer`（`src/Composer.tsx`）+ SSR 注入测试（`test/controller.test.mjs`，同进程用两个 controller 渲染出不同 send/stop 态，证明非单例）。壹座现有 store 路径未改。仍待：ChatHeader/ActionCard/turns 等 store-bound 组件改为注入、发布包版本与 CI 接线
   - [~] 2026-12-02 续（未完成）：发布包新增宿主无关 `AssistantTurn`（`src/AssistantTurn.tsx`，从注入 controller 的 snapshot 读 turn 的 `blocks`/`streaming`/`connectionLost`/`interrupted` 与 `status`，宿主经 `renderBlock` 接管 toggleBlock）+ SSR 注入测试（`test/turn.test.mjs`：同进程三个 controller 渲染出不同 streaming/status/断线文案，证明非单例）。壹座 store 路径未改。仍待：ChatHeader/ActionCard/ControlStrip 等改注入、发布包 CI
   - [~] 2026-12-02 续（§1 prerequisite）：新增 `SiteCopilot`（`src/SiteCopilot.tsx`，一行挂载注入 `${origin}/copilot.js`，导航/位置经 `navigate`/`location` props 注入、缺省退回 `window`，未 `enabled` 时零注入）+ `test/site-copilot.test.mjs`（源检查无 react-router/i18n/store、SSR 渲染空节点）；新增 `WindowSession` 校验构造器（`src/window-session.ts`：placement/identityKind/quotaSource/trialEligible/theme，未知身份=anonymous、额度不可得=unavailable、非法枚举/非 `--fd-chat-*` token 直接拒）+ `Try(target, context, firstPrompt)`（`src/try.ts`：target kind/id 校验、context/firstPrompt 只裁剪不分发）+ `test/window-session.test.mjs`。`node --test packages/chat-kit/test/` 19/19 绿。仍待：发布包 CI 接线
-- [ ] 1.2 发布 `@finddatatechnology/chat-kit` 并让壹座内窗改用它（行为零变化）
+- [x] 1.2 发布 `@finddatatechnology/chat-kit` 并让壹座内窗改用它（行为零变化）
+  - 2026-12-02 复核：npm 已发布 `0.1.3`（带 provenance），壹座 `web/package.json` 钉 `^0.1.3`；`VITE_CHAT_KIT_COMPONENTS` 默认关、只认 `1`/`on`，开时经 `chat-header-adapter.ts`/`assistant-turn-adapter.ts` 渲染 `ChatHeaderKit`/`AssistantTurnKit`，关时仍走原 store-bound 组件（12/12 漂移门含负例）
   - [x] 2026-12-02 CI 发布接线：`.github/workflows/chat-kit-publish.yml`（tag `chat-kit-v*` 或手动 dispatch；npm OIDC trusted publishing，手动 dispatch 默认 `npm pack --dry-run`）。发布动作本身未做（未 publish、未 bump 版本）
   - [x] 源版本对齐已发布 `0.1.1`；壹座 `MessageBubble` 改由发布包渲染（宿主 token 经 `className` 注入，行为零变化）；web 依赖/lock 接包；新增 `packages/chat-kit/test/consumer.test.mjs` 漂移门
   - [~] 2026-12-02 有界推进（未完成）：发布包新增宿主无关的 `ChatHeader`（`src/ChatHeader.tsx`，注入 `slice`/`boundCluster`/`onRename`/`onOpenMenu`/`actions`，无 store 依赖）+ 注入渲染测试（`test/chat-header.test.mjs`，同进程两个 slice 渲染出不同标题/集群/菜单态）。壹座 `web/src/components/chat-kit/ChatHeader.tsx` 仍走 `useChatStore` 默认路径、行为未变；整体换包仍待 ActionCard/turns 抽离与发布包版本/CI 接线。
@@ -25,7 +29,8 @@
 ## 2. 萬星外窗
 
 - [x] 2.0a 先统一窗口语法（不等 ChatKit 包）：嵌入件默认强调色=印章红（删藏青）、暗色随系统（删 `?mode=dark`）、ask 摘要两端同条、气泡/输入 2xl；已上线 `wanxing-web sha-0d33582`（run 46373404514 绿）
-- [ ] 2.1 EmbedView/ChatView 改用 ChatKit + A2A adapter；`wx-md` 退役
+- [x] 2.1 EmbedView/ChatView 改用 ChatKit + A2A adapter；`wx-md` 退役
+  - 2026-12-02：fd-wanxing merge `355edea`（`origin/main` 祖先）把 `MessageBubble` 与 `@finddatatechnology/chat-kit/styles.css` 接入 EmbedView/ChatView，`chat-core.js` 的 A2A 帧折叠改由 `@finddatatechnology/fd-conversation-kit` 的 `reduceA2aFrame`/`textOfFrame` 承担，该提交全树零 `wx-md`（含 CSS）；生产 `cheap/fd-prod` `wanxing-web` 实跑镜像 `ccr.ccs.tencentyun.com/yizuo/wanxing-web:sha-355edea`。live A2A 回合由 `fd-wanxing-serving-chain-probe` 覆盖（CronJob `lastSuccessfulTime=2026-12-02T10:54:21Z` 为 ok；当日 09:40 定时 run 曾失败，非本任务判定项）
 - [x] 2.2 loader 回归：宿主零改动、未绑定零注入、上下文/意图不变
   - 2026-12-02：`wanxing-web/test/fixtures/copilot-host-contract.json` 钉宿主契约快照（global=WanxingCopilot、loaderApiKeys、`data-*` 属性集、四个 host→widget + 四个 widget→host 消息类型），`wanxing-web/test/copilot-loader.test.mjs` 钉 3 条 context/intent wire-byte golden；loader 单测 12/12、wanxing-web 全量 154/154；负例漂移 fixture 后自检 exit 1（2 红），还原复绿。源提交 `503fd1248` 已非 force 合入 fd-wanxing `origin/main`（merge `f93aea55d9fd`）。
 - [x] 2.3 四条线站点删 `SiteCopilot` 副本，改发布包一行挂载
@@ -44,4 +49,5 @@
 - [ ] 4.1 同一回合在五处 DOM 契约一致
 - [x] 4.2 主题对比度、i18n 键位、无第二套 markdown 的 grep 门
   - 2026-12-02：`scripts/test-unify-outward-conversation-windows.mjs`（4/4 绿，单文件 `node --test`）覆盖 `--fd-chat-*` 明暗双主题 AA 对比度（宿主主题 pin，workspace 内可用 `FD_WANXING_CSS` 校真值）、五语 `chat.*`/`copilot.*` 键位相等、`react-markdown`/`renderMarkdown` 第二渲染器扫描。已知例外：`@finddatatechnology/chat-kit@0.1.3` 尚无 Markdown 渲染块，萬星 `wanxing-web/src/chat-core.js` 的 `renderMarkdown` 以显式 allowlist 保留（只认该文件的定义，调用点不算第二实现），发布包补上 Markdown block 后须删此例外。
-- [ ] 4.3 首开/重开耗时记录
+- [x] 4.3 首开/重开耗时记录
+  - 2026-12-02：ego-browser 真机（wire.finddatatech.cloud 宿主页 × wanxing copilot iframe，slug `packs-btnrv2p_jhmczqqxcf0gia-intro-wire`）。Node 侧墙钟（含 CDP 往返）：冷加载至 launcher 可见 1037 ms；首次点开到输入框可见 391 ms；收起后重开到输入框可见 247 ms。观测量为点击→输入框 visible 的端到端，非 in-page performance.mark
