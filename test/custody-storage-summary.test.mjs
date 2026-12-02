@@ -37,7 +37,7 @@ db.prepare("INSERT INTO chat_sessions VALUES (?,?,?,?,?)").run("cron-jobB--1", "
 
 process.env.PLATFORM_DATA_DIR = path.join(root, "data");
 process.env.CELL_ID = "cell-summary";
-const { registerCustodyRoutes } = await import("../server/routes/custody.js");
+const { registerCustodyRoutes, resetUsageCache } = await import("../server/routes/custody.js");
 const { writePolicy, readPolicy, planPrune } = await import("../server/custody-retention.js");
 
 writePolicy({ kind: "chat", windowDays: 1 }, db);
@@ -90,4 +90,56 @@ test("summary is admin-gated (non-admin 403)", async () => {
   assert.equal(res.status, 403);
 });
 
-test.after(() => { admin.server.close(); denied.server.close(); });
+// The walk is expensive (29k files on a heavy cell): inside the TTL a repeat
+// call must reuse the cached numbers, not re-walk the tree. A file written
+// after the first call therefore stays invisible until the cache resets.
+test("repeat calls reuse cached dir usage until reset", async () => {
+  const summary = async () => (await fetch(`${admin.base}/api/storage/summary`)).json();
+  resetUsageCache();
+  const first = await summary();
+  assert.deepEqual(first.usage.transcripts, { bytes: 10, files: 2 });
+
+  fs.writeFileSync(path.join(root, "dsh", "sessions", "ws", "chat-1", "late.jsonl"), "xxxxx"); // +5 bytes
+  const second = await summary();
+  assert.deepEqual(second.usage.transcripts, { bytes: 10, files: 2 }); // cached: no re-walk inside TTL
+
+  resetUsageCache();
+  const third = await summary();
+  assert.deepEqual(third.usage.transcripts, { bytes: 15, files: 3 }); // fresh walk sees the new file
+});
+
+// Stability property the fix exists for: even a cold walk must not starve the
+// event loop the way the old sync walk did (it blocked ~43s on a real cell).
+test("a cold walk does not block the event loop", async () => {
+  // Build a tree big enough that the old sync walk's block would be measurable
+  // (20k files: old sync walk gap ~1s, new async walk gap ~5ms, local disk).
+  const big = path.join(root, "dsh", "sessions", "ws", "big-chat");
+  fs.mkdirSync(big, { recursive: true });
+  for (let i = 0; i < 20000; i += 1) fs.writeFileSync(path.join(big, `f${i}.jsonl`), "x".repeat(20));
+
+  resetUsageCache();
+  const pending = fetch(`${admin.base}/api/storage/summary`);
+  // The walk runs while these ticks must keep firing; a blocking walk would
+  // delay them by its whole duration.
+  let slowest = 0;
+  for (let i = 0; i < 50; i += 1) {
+    const t0 = performance.now();
+    await new Promise((r) => setImmediate(r));
+    slowest = Math.max(slowest, performance.now() - t0);
+  }
+  const res = await pending;
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.usage.transcripts.files, 20003);
+  // The old sync walk blocked the loop for its whole duration (~1s for 20k
+  // files here, ~43s on the prod cell); a yielding async walk gaps by
+  // scheduling noise only (measured ~5ms, ~40ms under fs churn).
+  assert.ok(slowest < 100, `event loop stalled ${slowest.toFixed(1)}ms during summary walk`);
+});
+
+test.after(() => {
+  admin.server.close();
+  denied.server.close();
+  // The cold-walk fixture is 20k files: not something to leak into tmpdir.
+  try { fs.rmSync(root, { recursive: true, force: true }); } catch { /* best effort */ }
+});

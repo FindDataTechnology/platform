@@ -100,7 +100,10 @@ function render() {
         // facet's vite build aliases this; esbuild needs it spelled out.
         `--alias:@platform/core=${path.join(root, "packages/core/src/index.ts")}`,
       ],
-      { cwd: webDir, stdio: "inherit" },
+      // facet/web has no node_modules in CI; its JSX compiles to
+      // "react/jsx-runtime" and resolves from the importer's tree, so point the
+      // resolver at web's copy — the same single install the entry uses.
+      { cwd: webDir, stdio: "inherit", env: { ...process.env, NODE_PATH: path.join(webDir, "node_modules") } },
     );
     const stdout = execFileSync(process.execPath, [bundle], { encoding: "utf8", maxBuffer: 16 << 20 });
     const marker = "---RENDERCHECK---";

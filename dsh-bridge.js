@@ -22,6 +22,7 @@
 
 import { HarnessClient, TransportClosedError } from "@deepseek-ai/dsh-sdk-client";
 import { dshClientRuntime } from "./lib/dsh-client-launch.js";
+import { parseStartupTimeoutLine } from "./lib/wake-metrics.js";
 import { existsSync } from "node:fs";
 import { guardProfileRouteExclusivity } from "./lib/profile-route-guard.js";
 import path from "node:path";
@@ -149,6 +150,8 @@ export class DshBridge {
   #client = null;
   #subscription = null;
   #ready = false;
+  // Servers whose startup budget ran out during this spawn's handshake.
+  #startupTimeoutServers = new Set();
   #shuttingDown = false;
   #restarts = 0;
   #onEvent = () => {};
@@ -354,6 +357,7 @@ export class DshBridge {
   }
 
   async #spawn() {
+    this.#startupTimeoutServers = new Set();
     // Route exclusivity at boot (harden-plugin-supply-gates D5, fail closed):
     // the write path already refuses to COMPOSE a foreign model route, but the
     // patch file is also hand-editable, so assert on what is on disk before the
@@ -391,6 +395,19 @@ export class DshBridge {
       }),
     );
     client.start();
+    // Startup timeouts surface only on the child's stderr (`mcp-client(<name>):
+    // connection attempt failed: … timed out`); the SDK captures that stream
+    // privately. Tap it for the duration of the handshake so the wake line can
+    // report a real `mcp_timeout_count` instead of the preflight approximation.
+    // shortcut: reads HarnessClient's non-public `child`; replace when the SDK
+    // exposes a stderr event.
+    client.child?.stderr?.on("data", (chunk) => {
+      if (this.#ready) return;
+      for (const line of String(chunk).split("\n")) {
+        const server = parseStartupTimeoutLine(line);
+        if (server) this.#startupTimeoutServers.add(server);
+      }
+    });
     const tSpawned = Date.now() - startedAt;
     console.log(`[dsh-bridge] child process spawned at +${tSpawned}ms generation=${this.#generation}`);
     // Retry the initialize handshake — it may race the async adapter
@@ -717,6 +734,13 @@ export class DshBridge {
 
   isReady() {
     return this.#ready;
+  }
+
+  // Servers abandoned by the per-server startup budget in the last spawn
+  // (cut-cold-wake-latency C5). The child logs these on stderr; the SDK keeps
+  // stderr private, so #spawn taps it directly.
+  startupTimeoutCount() {
+    return this.#startupTimeoutServers.size;
   }
 
   // The model/provider this runtime LANDED on (spawn params, or the values a

@@ -12,7 +12,7 @@
 | 插件市场形态 | ✅ | — | — | — | — | ✅ | — | — | — | — | — | — | — |
 | LLM 配置写入（sk-） | ✅ | — | — | ◐ | ◐ | — | ◐ | ◐ | ◐ | ✅ | ✅ | ◐ | — |
 | 真环境验证（install） | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 验证 blocker | — | — | — | — | — | WorkBuddy app removed from this host (config leftovers only); prior consumption evidence retained, no live replay | — | — | — | — | — | — | — |
+| 验证 blocker | — | — | — | — | — | WorkBuddy GUI 未安装在本机；CodeBuddy CLI 入口被路由边缘 WAF 拒绝（SafeLine 403，直连 `/v1/messages` 200）；codebuddy.ai 会话已登出。装好 GUI 并登录后复验 | — | — | — | — | — | — | — |
 
 图例：✅ full（真回合调用 MCP 工具且双读数一致）/ ◐ config-only（配置已写、未取到端到端回合）/ — 不适用。
 `dsh` 是执行侧 harness（无安装面），不在本表。

@@ -17,6 +17,19 @@ import { test } from "node:test";
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPORT = path.join(REPO_ROOT, "evidence", "harness-verification.json");
 const { getHarness } = await import("../lib/harness-catalog.js");
+const { GUI_CLIENTS, HEADLESS, turnArgs } = await import("./verify-harness-matrix.mjs");
+
+test("GUI-only registry matches the catalog's execute-less install targets", () => {
+  const guiIds = Object.keys(GUI_CLIENTS).sort();
+  assert.deepEqual(guiIds, ["cursor", "workbuddy", "zcode"]);
+  for (const id of guiIds) {
+    const rec = getHarness(id);
+    assert.ok(rec?.install, `${id}: GUI client must have an install facet`);
+    assert.ok(GUI_CLIENTS[id].url, `${id}: ego session needs a login surface`);
+  }
+  assert.equal(turnArgs("zcode", "p") != null, true, "zcode has a headless CLI turn");
+  assert.equal(HEADLESS.workbuddy == null, true, "workbuddy has no headless entry — its blocker is named");
+});
 
 test("catalog verified tiers agree with the rig's run report", { skip: !existsSync(REPORT) && "no verification report — run scripts/verify-harness-matrix.mjs --run on a provisioned host" }, () => {
   const report = JSON.parse(readFileSync(REPORT, "utf8"));

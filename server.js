@@ -140,6 +140,7 @@ import { rosterPresetId, auditorFacesByPreset, targetPaths, catalogPresetDefinit
 import { fingerprintForCell } from "./lib/cell-fingerprint.js";
 import { registerRevisionRoutes } from "./server/routes/revisions.js";
 import { auditorMcpFace } from "./lib/auditor-tool-face.js";
+import { formatWakeLine } from "./lib/wake-metrics.js";
 import * as lineTokenRenewal from "./server/line-token-renewal.js";
 import * as lineCredentialsLib from "./line-credentials.js";
 import { createCredentialDelivery } from "./server/dsh-mcp-delivery.js";
@@ -574,11 +575,14 @@ app.locals.wakeMetrics = () => {
     totalMs: ctx.wakeTotalMs ?? null,
     profileMs: ctx.wakeProfileMs ?? null,
     spawnHandshakeMs: ctx.wakeSpawnHandshakeMs ?? null,
+    mcpReadyMs: ctx.wakeSpawnHandshakeMs ?? null,
     mcpDeclared: w.declared ?? null,
     mcpUnreachable: w.unreachable ?? null,
+    mcpTimeoutCount: w.timeoutCount ?? null,
     mcpBudgetMs: w.budget ?? null,
     tiered: w.tiered ?? null,
     deferred: w.deferred ?? null,
+    firstTokenMs: ctx.wakeFirstTokenMs ?? null,
     recent: {
       samples: history.length,
       totalP50Ms: percentile(totals, 0.5),
@@ -1676,11 +1680,20 @@ async function startDshRuntime() {
   } catch (err) {
     console.warn(`[wake] mcp metrics failed: ${err?.message || err}`);
   }
-  ctx.wakeMcp = { ...wakeMcp, budget };
+  ctx.wakeMcp = { ...wakeMcp, budget, timeoutCount: ctx.dshBridge?.startupTimeoutCount?.() ?? null };
   console.log(
-    `[wake] total=${total}ms profile=${ctx.wakeProfileMs}ms spawn+handshake=${Date.now() - spawnStart}ms ` +
-      `mcp_declared=${wakeMcp.declared} mcp_unreachable=${wakeMcp.unreachable ?? "?"} mcp_budget_ms=${budget} ` +
-      `tiered=${wakeMcp.tiered ? 1 : 0} deferred=${wakeMcp.deferred ?? 0}`,
+    formatWakeLine({
+      totalMs: total,
+      profileMs: ctx.wakeProfileMs,
+      spawnHandshakeMs: ctx.wakeSpawnHandshakeMs,
+      mcpReadyMs: ctx.wakeSpawnHandshakeMs,
+      declared: wakeMcp.declared,
+      unreachable: wakeMcp.unreachable,
+      timeoutCount: ctx.wakeMcp.timeoutCount,
+      budgetMs: budget,
+      tiered: wakeMcp.tiered,
+      deferred: wakeMcp.deferred,
+    }),
   );
   // Warm the preset roster cache so the ready sync can answer list_presets
   // without a second bridge round-trip (best-effort: empty roster on failure).

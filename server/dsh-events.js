@@ -31,6 +31,15 @@ import { parseToolResult } from "../lib/dsh-tool-result.js";
 
 export { parseToolResult };
 
+// First visible assistant token after this wake (cut-cold-wake-latency C5):
+// record once, on the first turn's first text (streamed delta or settled
+// fallback). Missing wakeStart (isolated tests) leaves it unmeasured.
+function markWakeFirstToken(ctx) {
+  if (ctx.wakeFirstTokenMs != null || !Number.isFinite(ctx.wakeStart)) return;
+  ctx.wakeFirstTokenMs = Date.now() - ctx.wakeStart;
+  console.log(`[wake] first_token=${ctx.wakeFirstTokenMs}ms`);
+}
+
 // ── Unattended-ask resolution (fix-unattended-ask-parks-turn) ────────────────
 // An ask is only answerable by a connection VIEWING its session. The web lane
 // deliberately has no wait window, so an ask raised while nobody is viewing
@@ -521,6 +530,7 @@ export function attachDshEvents(ctx) {
           const safe = T.reasoningFilter.push(chunk.text);
           if (!safe) return;
           T.streamedText = true;
+          markWakeFirstToken(ctx);
           ctx.sendToViewers(sid, { type: "text", delta: safe });
         } else if (chunk.type === "reasoning-delta" && chunk.text) {
           T.streamedText = true;
@@ -689,6 +699,7 @@ export function attachDshEvents(ctx) {
           // bare <thinking> wall.
           const clean = stripReasoningLeak(text);
           T.streamedText = true;
+          markWakeFirstToken(ctx);
           ctx.sendToViewers(sid, {
             type: "text",
             delta: clean || "（本轮回答只含推理过程，没有可展示的正文。）",

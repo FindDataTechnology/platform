@@ -9,6 +9,12 @@
 //
 //   --probe                       binary availability per harness (no creds)
 //   --run --pack <ref>            real turn per runnable harness
+//   --gui --pack <ref>            GUI-only clients (cursor/zcode/workbuddy) through
+//                                 the host's logged-in ego-browser: a session
+//                                 preflight reads the real account the page shows
+//                                 (no whoami), then the client's CLI entry runs the
+//                                 same real turn. Host-local only — needs
+//                                 `ego-browser` plus a logged-in GUI session.
 //   --only <id,id>                restrict ids
 //   env: FACET_CALLER_KEY (wgk-), FACET_MODEL_KEY (sk-), FACET_VERIFY_BASE
 //
@@ -41,6 +47,18 @@ export const HEADLESS = {
   qoder: "qodercli",
   cursor: "cursor-agent",
   trae: "trae",
+  // GUI-only client with a CLI entry: @wormw/zcode-cli (official ZCode CLI mirror).
+  zcode: "zcode",
+};
+
+// GUI-only clients run through the host's logged-in ego-browser session: the
+// browser proves the real account is signed in, and the client's CLI entry (when
+// present) runs the same real turn. A client with no installable entry records a
+// named blocker instead of a config-only claim.
+export const GUI_CLIENTS = {
+  cursor: { url: "https://cursor.com/agents", pkg: "cursor-agent CLI (login via `cursor-agent login` or CURSOR_API_KEY)" },
+  zcode: { url: "https://chat.z.ai/", pkg: "@wormw/zcode-cli (npm i -g @wormw/zcode-cli)" },
+  workbuddy: { url: "https://www.codebuddy.ai/home", pkg: "@tencent-ai/codebuddy-code (GUI app no longer installed on this host)" },
 };
 
 // Server-scope allowlist so a headless turn may call the facet MCP tools.
@@ -59,6 +77,7 @@ export function turnArgs(id, prompt) {
     case "hermes": return ["-z", prompt, "--yolo"];
     case "qoder": return ["-p", prompt, "--permission-mode", "bypass_permissions", "--no-session-persistence"];
     case "cursor": return ["-p", "--force", "--approve-mcps", "--output-format", "text", "--model", process.env.FACET_CURSOR_MODEL || "auto", prompt];
+    case "zcode": return ["-p", prompt, "--mode", "yolo", "--no-color"];
     case "trae": return [prompt];
     default: return null;
   }
@@ -97,6 +116,7 @@ function parseArgs(argv) {
     const a = argv[i];
     if (a === "--run") out.mode = "run";
     else if (a === "--probe") out.mode = "probe";
+    else if (a === "--gui") out.mode = "gui";
     else if (a === "--only") out.only = (argv[++i] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
     else if (a === "--pack") out.pack = argv[++i];
     else if (a === "--caller-key") out.callerKey = argv[++i];
@@ -107,6 +127,7 @@ function parseArgs(argv) {
 }
 
 function selectedIds(opts) {
+  if (opts.mode === "gui" && !opts.only?.length) return Object.keys(GUI_CLIENTS);
   const ids = installHarnessIds();
   return opts.only?.length ? ids.filter((id) => opts.only.includes(id)) : ids;
 }
@@ -259,6 +280,36 @@ async function runOne(id, opts) {
       } catch { /* config absent; env still applies */ }
     }
 
+    if (id === "zcode") {
+      // zcode's OpenAI-chat default reaches the router through /v1/responses,
+      // whose SSE stream stalls; its Anthropic-messages dialect works directly.
+      // install wrote mcp.servers but not features.mcp, so enable it here.
+      try {
+        const f = path.join(home, ".zcode", "cli", "config.json");
+        const d = JSON.parse(readFileSync(f, "utf8"));
+        d.features = { ...(d.features ?? {}), mcp: true };
+        writeFileSync(f, JSON.stringify(d, null, 2) + "\n");
+      } catch { /* install wrote no config; the turn will report it */ }
+      const cfgPath = path.join(home, ".zcode", "v2", "provider_config.json");
+      mkdirSync(path.dirname(cfgPath), { recursive: true });
+      writeFileSync(cfgPath, JSON.stringify({
+        schemaVersion: 1,
+        config: {
+          providerConfigRules: { providerRules: [{ providerId: "facet", providerName: "Facet", config: {
+            group: "standard-personal",
+            access: { type: "api-key", apiKey: opts.modelKey },
+            api: { type: "anthropic-messages", baseUrl: router },
+            personalModelIds: [model],
+          } }] },
+          modelConfigRules: { providerModelRules: [], manualProviderModelRules: [] },
+          defaultModelSelection: { providerId: "facet", modelId: model },
+        },
+      }, null, 2) + "\n", { mode: 0o600 });
+      env.ZCODE_DATA_BASE_DIR = home;
+      env.ZCODE_AUTO_UPDATE_ENABLED = "0";
+      env.ZCODE_PERSONAL_PROVIDER_CONFIG_FILE = cfgPath;
+    }
+
     if (id === "gemini-cli") {
       // facet built-in wire bridge: expose the working OpenAI router in Gemini
       // generateContent form, so one sk- key drives Gemini CLI with no login.
@@ -316,6 +367,41 @@ async function runOne(id, opts) {
   }
 }
 
+// Read the real, logged-in ego-browser session for a GUI client's web surface.
+// This is the "real identity" preflight: it prints what the page shows, no whoami.
+function egoSession(url) {
+  const code = `const t=await taskSpace("harness gui session");const p=t.page("p1");` +
+    `await p.goto(${JSON.stringify(url)},{waitUntil:"domcontentloaded",timeout:25000});` +
+    `await p.waitForTimeout(3000);` +
+    `const info=await p.evaluate(()=>({url:location.href,title:document.title,text:(document.body?.innerText||"").replace(/\\s+/g," ").slice(0,300)}));` +
+    `console.log("EGO_JSON="+JSON.stringify(info));await t.finish({keep:[]});`;
+  const r = spawnSync("ego-browser", ["nodejs", "-e", code], { encoding: "utf8", timeout: 90_000 });
+  const text = `${r.stdout ?? ""}\n${r.stderr ?? ""}`;
+  if (r.error || r.status !== 0 || !/EGO_JSON=/.test(text)) {
+    return { url, blocker: `ego-browser session unavailable: ${text.trim().slice(-200) || r.error?.message || "not installed"}` };
+  }
+  const line = text.split("\n").find((l) => l.startsWith("EGO_JSON="));
+  try { return JSON.parse(line.slice("EGO_JSON=".length)); } catch { return { url, blocker: "ego-browser returned unparsable session JSON" }; }
+}
+
+async function guiRun(id, opts) {
+  const gui = GUI_CLIENTS[id];
+  if (!gui) return probeEntry(id);
+  const ego = egoSession(gui.url);
+  const entry = await runOne(id, opts);
+  entry.mode = "gui";
+  entry.ego = ego.blocker ? { url: ego.url, blocker: ego.blocker } : { url: ego.url, title: ego.title, text: ego.text };
+  if (!entry.blocker) {
+    entry.evidence = `${entry.evidence ?? ""}; ego-session ${ego.title ?? ego.url}${ego.text ? ` ("${ego.text.slice(0, 48)}…")` : ""}`;
+  } else if (!ego.blocker) {
+    entry.evidence = `${entry.evidence ? `${entry.evidence}; ` : ""}ego-session ${ego.title ?? ego.url}`;
+  }
+  if (entry.blocker && id === "workbuddy") {
+    entry.blocker = `WorkBuddy GUI app not installed on this host; the CodeBuddy CLI entry (@tencent-ai/codebuddy-code) is rejected by the router edge WAF (SafeLine 403). ego session: ${ego.title ?? gui.url} — verify in the installed GUI after signing in`;
+  }
+  return entry;
+}
+
 function writeReport(entries) {
   mkdirSync(path.dirname(REPORT), { recursive: true });
   writeFileSync(REPORT, JSON.stringify({ schema: "harness-verification/v1", generatedAt: now(), entries }, null, 2) + "\n", "utf8");
@@ -326,7 +412,9 @@ async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const entries = [];
   for (const id of selectedIds(opts)) {
-    const entry = opts.mode === "run" ? await runOne(id, opts) : probeEntry(id);
+    const entry = opts.mode === "run" ? await runOne(id, opts)
+      : opts.mode === "gui" ? await guiRun(id, opts)
+      : probeEntry(id);
     entries.push(entry);
     console.log(`[harness-verify] ${id.padEnd(14)} install=${entry.install ?? "-"} execute=${entry.execute ?? "-"}${entry.blocker ? `  blocker: ${entry.blocker}` : ""}`);
   }

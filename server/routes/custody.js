@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { PLATFORM_DATA_DIR } from "../../paths.js";
-import { buildCustodyArchive, walkFiles, writeExportAudit, finishExportAudit, readExportAudit } from "../custody-export.js";
+import { buildCustodyArchive, writeExportAudit, finishExportAudit, readExportAudit } from "../custody-export.js";
 import { KINDS, kindOf, readPolicy, writePolicy, planPrune, applyPrune, readAudit } from "../custody-retention.js";
 import { runBackup, listBackups, readBackupSettings, writeBackupSettings, backupConfigured, backupTarget } from "../custody-backup.js";
 import { restoreArchive, runRestoreDrill, backupUsable, readLastDrill } from "../custody-restore.js";
@@ -21,14 +21,62 @@ import os2 from "node:os";
 
 const LINK_TTL_MS = 60 * 60 * 1000;
 
-/** Recursive file-size sum, the same walk the export/backup uses (du-ish). */
-function dirUsage(root) {
+// ── dir usage (du-ish) ──────────────────────────────────────────────────────
+// This walk touches every file under a cell (~29k on the heaviest): sync stat
+// here blocked the cell event loop ~43s per request (measured on the heaviest
+// production cell; a pod eviction was traced back to it).
+// Two fixes: the walk is async (yields between entries), and results are
+// cached per dir with a short TTL so repeat calls never re-walk. Summary
+// numbers may lag reality by up to the TTL; the response's tolerance note
+// already covers "bytes are approximate".
+const USAGE_TTL_MS = 30 * 1000;
+const usageCache = new Map(); // dir -> { at, promise }; at=0 marks an in-flight walk
+
+/** Reset the dir-usage cache (test hook; production code never needs it). */
+export function resetUsageCache() {
+  usageCache.clear();
+}
+
+// Stat in batches: one await per file makes a 29k-file walk crawl; an
+// unbounded Promise.all over a huge dir would block the loop building promises.
+const STAT_BATCH = 256;
+
+async function walkUsage(root) {
   let bytes = 0;
   let files = 0;
-  for (const full of walkFiles(root)) {
-    try { bytes += fs.statSync(full).size; files += 1; } catch { /* vanished between walk and stat */ }
+  const stack = [root];
+  while (stack.length) {
+    const dir = stack.pop();
+    let dirents;
+    try { dirents = await fs.promises.readdir(dir, { withFileTypes: true }); }
+    catch { continue; } // missing/unreadable dir counts as empty, same as the sync walk
+    const fileEntries = [];
+    for (const entry of dirents) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) stack.push(full);
+      else if (entry.isFile()) fileEntries.push(full);
+    }
+    for (let i = 0; i < fileEntries.length; i += STAT_BATCH) {
+      const stats = await Promise.all(fileEntries.slice(i, i + STAT_BATCH).map((p) =>
+        fs.promises.stat(p).catch(() => null), // vanished between readdir and stat
+      ));
+      for (const st of stats) if (st) { bytes += st.size; files += 1; }
+    }
   }
   return { bytes, files };
+}
+
+/** Cached async dir usage: concurrent callers share one walk, fresh callers reuse it for USAGE_TTL_MS. */
+function dirUsage(root) {
+  const hit = usageCache.get(root);
+  if (hit && (hit.at === 0 || Date.now() - hit.at < USAGE_TTL_MS)) return hit.promise;
+  const entry = { at: 0, promise: null };
+  entry.promise = walkUsage(root).then(
+    (value) => { entry.at = Date.now(); return value; },
+    (err) => { usageCache.delete(root); throw err; },
+  );
+  usageCache.set(root, entry);
+  return entry.promise;
 }
 
 export function registerCustodyRoutes(ctx) {
@@ -103,8 +151,11 @@ export function registerCustodyRoutes(ctx) {
   // Read-only. Every number names its own source so "uses 3GB" cannot be read
   // two ways: chat bytes are DB row content (SQLite LENGTH), file bytes are
   // on-disk sizes. The tolerance note ships in the response, not only here.
-  app.get("/api/storage/summary", (req, res) => {
+  app.get("/api/storage/summary", async (req, res) => {
     if (!ctx.requireAdmin(req, res)) return;
+    // try/catch keeps the old sync-throw→500 semantics: express does not catch
+    // rejections from async handlers.
+    try {
     const db = ctx.db?.getDb?.() ?? ctx.db;
     const root = cellRoot();
     const usage = {
@@ -128,8 +179,10 @@ export function registerCustodyRoutes(ctx) {
         }
       } catch { /* no chat tables yet: zero usage, not a 500 */ }
     }
-    const transcripts = dirUsage(path.join(root, "dsh", "sessions"));
-    const resources = dirUsage(path.join(root, "data", "resources-store"));
+    const [transcripts, resources] = await Promise.all([
+      dirUsage(path.join(root, "dsh", "sessions")),
+      dirUsage(path.join(root, "data", "resources-store")),
+    ]);
 
     // Reuse the retention plan verbatim: the reclaimable figure IS what the
     // preview would delete, so the two surfaces can never disagree.
@@ -140,7 +193,7 @@ export function registerCustodyRoutes(ctx) {
       let transcriptBytes = 0;
       for (const id of plan.transcripts) {
         try {
-          for (const ws of fs.readdirSync(transcriptsRoot)) transcriptBytes += dirUsage(path.join(transcriptsRoot, ws, id)).bytes;
+          for (const ws of fs.readdirSync(transcriptsRoot)) transcriptBytes += (await dirUsage(path.join(transcriptsRoot, ws, id))).bytes;
         } catch { /* a missing sessions root is "nothing to reclaim" */ }
       }
       reclaimable = {
@@ -182,9 +235,12 @@ export function registerCustodyRoutes(ctx) {
         chatBytes: "chat/cron/bot 的 bytes = SUM(LENGTH(content)+LENGTH(blocks))，是 UTF-8 字符计数而非磁盘字节；未计入数据库页、索引与空闲页",
         fileBytes: "transcripts/resources 为递归 stat 的文件大小之和，与 du 同口径（不计文件系统块对齐与目录项）",
         reclaimable: "取自当前策略的 retention 计划（planPrune），与 POST /api/custody/retention/preview 同口径；transcriptsBytes 是随 cron 删除的转录目录磁盘大小",
-        tolerance: "行数精确；chat 字节低于 UTF-8 实际字节（中文约 1/3），app.db 实际占盘更高；文件字节与 du 只差块对齐（<4KB/文件）",
+        tolerance: "行数精确；chat 字节低于 UTF-8 实际字节（中文约 1/3），app.db 实际占盘更高；文件字节与 du 只差块对齐（<4KB/文件）；文件字节结果缓存 30s，刚写入/刚删除的文件可能滞后一轮",
       },
     });
+    } catch (err) {
+      res.status(500).json({ error: String(err?.message || err) });
+    }
   });
 
   // ── Retention policy (P2) ────────────────────────────────────────────────

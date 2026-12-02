@@ -66,6 +66,24 @@ export function assertIdentity(actualEmail, expectedEmail = DEFAULT_EXPECTED_EMA
 }
 
 /**
+ * Task 2.5: a blocker is only acceptable once its step records whether a
+ * non-technical user can continue without documentation. Raised from
+ * makeStep/buildReport so an unexplained breakpoint can never reach a report.
+ */
+export class JourneyExplanationError extends Error {
+  constructor(step, blocker) {
+    super(
+      `step "${step}" hit blocker "${blocker}" without needsExplanation — ` +
+        "record whether a non-technical user can continue without reading docs",
+    );
+    this.name = "JourneyExplanationError";
+    this.code = "JOURNEY_EXPLANATION_MISSING";
+    this.step = step;
+    this.blocker = blocker;
+  }
+}
+
+/**
  * One journey step. The shape is the contract later changes read (design D3):
  * `{step, actions, waitMs, errors[], needsExplanation, blocker, evidencePath}`.
  */
@@ -79,12 +97,14 @@ export function makeStep({
   evidencePath = null,
 } = {}) {
   if (typeof step !== "string" || !step.trim()) throw new Error("step must be a non-empty string");
+  const explanation = typeof needsExplanation === "string" ? needsExplanation.trim() : "";
+  if (blocker && !explanation) throw new JourneyExplanationError(step.trim(), String(blocker));
   return {
     step: step.trim(),
     actions: Number.isFinite(actions) ? actions : 0,
     waitMs: Number.isFinite(waitMs) ? Math.max(0, Math.round(waitMs)) : 0,
     errors: Array.isArray(errors) ? errors.map(String) : [String(errors)],
-    needsExplanation: needsExplanation ?? null,
+    needsExplanation: explanation || null,
     blocker: blocker ?? null,
     evidencePath: evidencePath ?? null,
   };
@@ -107,6 +127,35 @@ export function buildReport({ steps = [], expectedEmail, actualEmail, prodUrl, s
     firstBlocker,
     steps: normalized,
   };
+}
+
+export const DEFAULT_ANSWER_MIN_CHARS = 20;
+
+/**
+ * Pick the first published pack that is not already installed, preferring one
+ * that ships at least one agent so the install has a visible entry point.
+ * Pure: the journey feeds it the live /api/packs and /api/mypacks payloads.
+ */
+export function chooseInstallCandidate(packs = [], installedPackIds = []) {
+  const installed = new Set((installedPackIds ?? []).map(String));
+  const usable = (packs ?? []).filter((p) => p && p.id && !installed.has(String(p.id)));
+  return usable.find((p) => (p.agentCount ?? 1) >= 1) ?? usable[0] ?? null;
+}
+
+/** Strip assistant-turn chrome so a bare "正在思考…" never counts as an answer. */
+export function answerBodyText(text) {
+  const chrome = /^(复制|重新生成|重试|停止|停止生成|正在思考…?|思考中…?|正在输入…?|生成中…?)$/;
+  return String(text ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !chrome.test(line))
+    .join("\n")
+    .trim();
+}
+
+/** True once an assistant turn carries real answer body, not just a sent/thinking state. */
+export function isAnswerBody(text, { minChars = DEFAULT_ANSWER_MIN_CHARS } = {}) {
+  return answerBodyText(text).length >= minChars;
 }
 
 function renderMarkdown(report) {
@@ -162,12 +211,262 @@ function configFromEnv() {
       process.env.JOURNEY_OUT_DIR ||
       path.join(homedir(), "yizuo-journey-runs", timestampForDir()),
     navTimeoutMs: 60_000,
+    installTimeoutMs: 120_000,
+    answerTimeoutMs: 180_000,
     spaceName: "yizuo user journey probe",
   };
 }
 
 function errorText(error) {
   return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+}
+
+async function readJson(page, pathname) {
+  const res = await page.fetch(pathname, { timeout: 30_000 });
+  if (!res.ok) throw new Error(`GET ${pathname} -> HTTP ${res.status}`);
+  return JSON.parse(res.body);
+}
+
+async function screenshot(page, file) {
+  return page.screenshot({ path: file }).catch(() => null);
+}
+
+/** Step 2.1 (tasks 2.1): install a pack through the real market UI. */
+async function runInstallPackStep({ page, config, evidenceDir }) {
+  const startedAt = Date.now();
+  let actions = 0;
+  const errors = [];
+  const evidenceFile = path.join(evidenceDir, "step-1-install-pack.png");
+  try {
+    await page.goto(`${config.prodUrl}/agents?tab=agents`, {
+      waitUntil: "domcontentloaded",
+      timeout: config.navTimeoutMs,
+    });
+    actions += 1;
+    const installed = await readJson(page, "/api/mypacks");
+    const market = await readJson(page, "/api/packs?page=1&pageSize=100");
+    const installedIds = (installed.packs ?? []).map((p) => p.packId);
+    const candidate = chooseInstallCandidate(market.packs ?? [], installedIds);
+    if (!candidate) {
+      return makeStep({
+        step: "1-install-pack",
+        actions,
+        waitMs: Date.now() - startedAt,
+        needsExplanation: "市场里没有可安装的包，用户无从开始；需人工确认是否全部已装或市场为空。",
+        blocker: "no-installable-pack",
+        evidencePath: await screenshot(page, evidenceFile),
+      });
+    }
+
+    await page.goto(`${config.prodUrl}/agents/${encodeURIComponent(candidate.id)}`, {
+      waitUntil: "domcontentloaded",
+      timeout: config.navTimeoutMs,
+    });
+    actions += 1;
+    await page.waitForSelector("[data-testid=pack-page]", { timeout: config.navTimeoutMs });
+
+    if (!installedIds.map(String).includes(String(candidate.id))) {
+      await page.click("[data-testid=pack-subscribe]", { label: "subscribe and install pack" });
+      actions += 1;
+      const outcome = await waitForInstallOutcome(page, config.installTimeoutMs);
+      if (outcome.kind === "script-confirm") {
+        await page.click("[data-testid=pack-script-confirm-ok]", { label: "confirm pack scripts" });
+        actions += 1;
+        const confirmed = await waitForInstallOutcome(page, config.installTimeoutMs);
+        if (confirmed.kind !== "installed") {
+          errors.push(confirmed.error ?? `install still not reported after script confirm (${confirmed.kind})`);
+          return makeStep({
+            step: "1-install-pack",
+            actions,
+            waitMs: Date.now() - startedAt,
+            errors,
+            needsExplanation: `订阅/安装 ${candidate.name} 没有返回成功报告，用户看不到失败原因。`,
+            blocker: confirmed.error ? "pack-install-error" : "pack-install-timeout",
+            evidencePath: await screenshot(page, evidenceFile),
+          });
+        }
+      } else if (outcome.kind !== "installed") {
+        errors.push(outcome.error ?? `install outcome: ${outcome.kind}`);
+        return makeStep({
+          step: "1-install-pack",
+          actions,
+          waitMs: Date.now() - startedAt,
+          errors,
+          needsExplanation: `订阅/安装 ${candidate.name} 没有返回成功报告，用户看不到失败原因。`,
+          blocker: outcome.error ? "pack-install-error" : "pack-install-timeout",
+          evidencePath: await screenshot(page, evidenceFile),
+        });
+      }
+    }
+
+    await page.goto(`${config.prodUrl}/agents?tab=mine`, {
+      waitUntil: "domcontentloaded",
+      timeout: config.navTimeoutMs,
+    });
+    actions += 1;
+    const visible = await page
+      .waitForFunction(
+        (name) => {
+          const section = document.querySelector("[data-testid=agent-market-mine-installed]");
+          return Boolean(section && section.textContent.includes(name));
+        },
+        candidate.name,
+        { timeout: config.installTimeoutMs },
+      )
+      .then(() => true)
+      .catch(() => false);
+    if (!visible) {
+      errors.push(`installed entry for ${candidate.name} not visible under 我的`);
+      return makeStep({
+        step: "1-install-pack",
+        actions,
+        waitMs: Date.now() - startedAt,
+        errors,
+        needsExplanation: "安装后「我的」列表看不到该包，用户无法确认是否装成功。",
+        blocker: "installed-entry-not-visible",
+        evidencePath: await screenshot(page, evidenceFile),
+      });
+    }
+
+    return makeStep({
+      step: "1-install-pack",
+      actions,
+      waitMs: Date.now() - startedAt,
+      errors,
+      evidencePath: await screenshot(page, evidenceFile),
+    });
+  } catch (error) {
+    return makeStep({
+      step: "1-install-pack",
+      actions,
+      waitMs: Date.now() - startedAt,
+      errors: [errorText(error)],
+      needsExplanation: "装包步骤无法完成，需人工判断是市场、订阅还是安装环节出错。",
+      blocker: "install-pack-failed",
+      evidencePath: await screenshot(page, evidenceFile),
+    });
+  }
+}
+
+async function waitForInstallOutcome(page, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const state = await page.evaluate(() => ({
+      error: document.querySelector("[data-testid=pack-subscribe-error]")?.textContent?.trim() ?? null,
+      scriptGate: Boolean(document.querySelector("[data-testid=pack-script-confirm]")),
+      installed: Boolean(document.querySelector("[data-testid=pack-install-report]")),
+    }));
+    if (state.error) return { kind: "error", error: state.error };
+    if (state.scriptGate) return { kind: "script-confirm" };
+    if (state.installed) return { kind: "installed" };
+    await page.waitForTimeout(300);
+  }
+  return { kind: "timeout" };
+}
+
+/** Step 2.2 (tasks 2.2): send a real question and wait for visible answer body. */
+async function runFirstConversationStep({ page, config, evidenceDir, runId }) {
+  const startedAt = Date.now();
+  let actions = 0;
+  const errors = [];
+  const evidenceFile = path.join(evidenceDir, "step-2-first-conversation.png");
+  const marker = `旅程探针 ${runId}`;
+  try {
+    await page.goto(`${config.prodUrl}/chat`, {
+      waitUntil: "domcontentloaded",
+      timeout: config.navTimeoutMs,
+    });
+    actions += 1;
+    await page.waitForSelector("[data-testid=composer-input]", { timeout: config.navTimeoutMs });
+    await page.fill("[data-testid=composer-input]", `请用一句话说明你能帮我做什么（${marker}）`);
+    actions += 1;
+    await page.waitForFunction(
+      () => {
+        const button = document.querySelector("[data-testid=composer-send]");
+        return Boolean(button && !button.disabled);
+      },
+      undefined,
+      { timeout: 15_000 },
+    );
+    await page.click("[data-testid=composer-send]", { label: "send journey question" });
+    actions += 1;
+
+    const sentAt = Date.now();
+    const result = await waitForAnswerBody(page, marker, config.answerTimeoutMs);
+    const waitMs = Date.now() - sentAt;
+    if (result.error) errors.push(result.error);
+    if (!result.body) {
+      return makeStep({
+        step: "2-first-conversation",
+        actions,
+        waitMs,
+        errors,
+        needsExplanation: result.hasUser
+          ? "消息已发出但没有出现回答正文，用户只能看到「已发送」；需人工排查会话后端。"
+          : "点击发送后页面上找不到这条消息，用户不知道是否发出。",
+        blocker: result.error ? "answer-error" : result.hasUser ? "no-answer-body" : "message-not-sent",
+        evidencePath: await screenshot(page, evidenceFile),
+      });
+    }
+
+    writeFileSync(path.join(evidenceDir, "step-2-first-conversation-answer.txt"), `${result.body}\n`);
+    return makeStep({
+      step: "2-first-conversation",
+      actions,
+      waitMs,
+      errors,
+      evidencePath: (await screenshot(page, evidenceFile)) ?? evidenceFile,
+    });
+  } catch (error) {
+    return makeStep({
+      step: "2-first-conversation",
+      actions,
+      waitMs: Date.now() - startedAt,
+      errors: [errorText(error)],
+      needsExplanation: "首轮对话无法完成，需人工判断是输入、发送还是会话后端出错。",
+      blocker: "first-conversation-failed",
+      evidencePath: await screenshot(page, evidenceFile),
+    });
+  }
+}
+
+async function waitForAnswerBody(page, marker, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  let lastText = null;
+  let lastState = { hasUser: false };
+  while (Date.now() < deadline) {
+    const state = await page.evaluate((wanted) => {
+      const selector =
+        '[data-testid="turn-user"],[data-testid="turn-assistant"],[data-testid="turn-error-block"]';
+      const turns = [...document.querySelectorAll(selector)];
+      const user = turns.find(
+        (el) => el.getAttribute("data-testid") === "turn-user" && el.textContent.includes(wanted),
+      );
+      if (!user) return { hasUser: false };
+      const after = turns.slice(turns.indexOf(user) + 1);
+      const assistant = after.find((el) => el.getAttribute("data-testid") === "turn-assistant") ?? null;
+      const failure = after.find((el) => el.getAttribute("data-testid") === "turn-error-block") ?? null;
+      return {
+        hasUser: true,
+        streaming: assistant?.getAttribute("data-streaming") ?? null,
+        text: assistant?.innerText ?? null,
+        error: failure?.innerText?.trim() ?? null,
+      };
+    }, marker);
+    lastState = state;
+    if (state.error) return { ...state, body: null };
+    if (state.hasUser && isAnswerBody(state.text)) {
+      // Candidate body: accept when streaming ended, or when the text stopped
+      // changing for one poll (the answer is visibly there even if a stale
+      // "thinking" marker lingers — see baseline observation 5).
+      if (state.streaming !== "true" || state.text === lastText) {
+        return { ...state, body: answerBodyText(state.text) };
+      }
+      lastText = state.text;
+    }
+    await page.waitForTimeout(300);
+  }
+  return { ...lastState, body: null, error: null };
 }
 
 // ── ego-browser branch ───────────────────────────────────────────────────────
@@ -185,7 +484,7 @@ async function runJourney() {
   let exitCode = 0;
 
   try {
-    task = await taskSpace(config.spaceName);
+    task = await globalThis.taskSpace(config.spaceName);
     const page = task.page("p1");
 
     const t0 = Date.now();
@@ -219,6 +518,16 @@ async function runJourney() {
         evidencePath,
       }),
     );
+
+    // Steps 2.1/2.2 hang off the same array and stop at the first blocker.
+    if (gate.ok) {
+      const install = await runInstallPackStep({ page, config, evidenceDir });
+      steps.push(install);
+      if (!install.blocker) {
+        const runId = Date.now().toString(36);
+        steps.push(await runFirstConversationStep({ page, config, evidenceDir, runId }));
+      }
+    }
   } catch (error) {
     steps.push(
       makeStep({
