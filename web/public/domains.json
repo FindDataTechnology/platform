@@ -1,6 +1,6 @@
 {
   "schema": "domains-site/v1",
-  "generatedAt": "2026-12-02T01:41:57+00:00",
+  "generatedAt": "2026-11-29T15:40:17+00:00",
   "lines": [
     {
       "id": "lex",
@@ -65,8 +65,8 @@
       "access": "public",
       "intro": "法律与政务检索常只给关键词，不给文书口径和出处。你会拿到：按文书口径检索的条文/决定书/公文、可引用的出处、直接可用的检索预设。",
       "intro_en": "Legal and government search often returns keywords without caliber or provenance. You get statutes, decisions and official documents by document caliber, citable provenance, and ready retrieval presets.",
-      "state": "clickable",
-      "externalLinkAllowed": true,
+      "state": "surface-only",
+      "externalLinkAllowed": false,
       "dossier": {
         "problem": "法律与政务文本的检索常常只给关键词命中，不给文书口径与出处；写材料时还得回头人工核对。",
         "problem_en": "Legal and government text search often returns keyword hits without document caliber or provenance; writing then needs manual re-checking.",
@@ -217,7 +217,7 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-12-02T01:43:29+00:00",
+        "checked_at": "2026-11-29T15:40:17+00:00",
         "public_ok": true,
         "click_ok": true,
         "reset_ok": null,
@@ -391,11 +391,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-12-02T01:43:41+00:00",
+        "checked_at": "2026-11-28T13:15:27+00:00",
         "public_ok": false,
         "click_ok": true,
         "reset_ok": null,
-        "fresh": true
+        "fresh": false
       },
       "backing": {
         "kind": "none",
@@ -422,8 +422,8 @@
       "access": "public",
       "intro": "批量情感评分只给分数，复核时找不到依据。你会拿到：按条返回的评分、每条带来源、可按批次回看的页面。",
       "intro_en": "Batch sentiment often returns a score with no way to audit it. You get per-item scores, a source on every result, and batch review.",
-      "state": "clickable",
-      "externalLinkAllowed": true,
+      "state": "surface-only",
+      "externalLinkAllowed": false,
       "dossier": {
         "problem": "批量情感评分往往只给一个分数，不给来源与上下文；要复核某条判断时无从下手。",
         "problem_en": "Batch sentiment scoring often returns a score without source or context; there is no way to audit an individual judgment.",
@@ -573,11 +573,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-12-02T01:44:03+00:00",
+        "checked_at": "2026-11-28T13:15:48+00:00",
         "public_ok": true,
         "click_ok": true,
         "reset_ok": null,
-        "fresh": true
+        "fresh": false
       },
       "backing": {
         "kind": "pack",
@@ -749,11 +749,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-12-02T01:44:15+00:00",
+        "checked_at": "2026-11-28T13:15:59+00:00",
         "public_ok": false,
         "click_ok": true,
         "reset_ok": null,
-        "fresh": true
+        "fresh": false
       },
       "backing": {
         "kind": "pack",
@@ -942,11 +942,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-12-02T01:42:33+00:00",
+        "checked_at": "2026-11-28T13:14:36+00:00",
         "public_ok": false,
         "click_ok": true,
         "reset_ok": null,
-        "fresh": true
+        "fresh": false
       },
       "backing": {
         "kind": "pack",
@@ -1157,11 +1157,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-12-02T01:42:56+00:00",
+        "checked_at": "2026-11-28T13:14:49+00:00",
         "public_ok": true,
-        "click_ok": false,
-        "reset_ok": null,
-        "fresh": true
+        "click_ok": true,
+        "reset_ok": true,
+        "fresh": false
       },
       "backing": {
         "kind": "pack",
@@ -1190,8 +1190,8 @@
       "access": "public",
       "intro": "政务信息源多、口径不一，某个源停更几天后才发现。你会拿到：按来源看的信息流与水位、实时来源健康、政体指标与实体档案。",
       "intro_en": "Government streams are many and uneven; a stopped source is noticed days later. You get per-source streams and volume, live source health, and regime indicators with entity profiles.",
-      "state": "clickable",
-      "externalLinkAllowed": true,
+      "state": "surface-only",
+      "externalLinkAllowed": false,
       "dossier": {
         "problem": "政务信息流来源多、口径不一，某个源停更或水位异常时，下游往往几天后才发现。",
         "problem_en": "Government information streams have many sources and uneven calibers; when one stops or runs dry, downstream users notice days later.",
@@ -1342,11 +1342,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-12-02T01:43:15+00:00",
+        "checked_at": "2026-11-28T13:15:03+00:00",
         "public_ok": true,
         "click_ok": true,
         "reset_ok": null,
-        "fresh": true
+        "fresh": false
       },
       "backing": {
         "kind": "pack",
@@ -1376,8 +1376,8 @@
       "access": "public",
       "intro": "信号、线索、战役各在一套系统，来了没人接、跟丢、复盘对不上。你会拿到：一条链路上的信号→线索→战役、经出口层取回的境外采购信号、能承接咨询的客服台。",
       "intro_en": "Signals, leads and campaigns sit in separate systems. You get one signal-to-lead-to-campaign path, overseas procurement signals through the egress layer, and a support desk that takes inquiries.",
-      "state": "clickable",
-      "externalLinkAllowed": true,
+      "state": "surface-only",
+      "externalLinkAllowed": false,
       "dossier": {
         "problem": "营销信号、线索与战役各在一套系统里，信号来了没人接、线索跟丢、战役复盘对不上。",
         "problem_en": "Marketing signals, leads and campaigns live in separate systems: signals go unanswered, leads get lost, and campaign reviews do not reconcile.",
@@ -1526,11 +1526,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-12-02T01:42:09+00:00",
+        "checked_at": "2026-11-28T13:14:19+00:00",
         "public_ok": true,
         "click_ok": true,
         "reset_ok": null,
-        "fresh": true
+        "fresh": false
       },
       "backing": {
         "kind": "none",
@@ -1739,8 +1739,8 @@
       "access": "public",
       "intro": "技能、MCP 和角色散在配置里，客户没有免登的市场先看。你会拿到：143 个可匿名浏览的 pack、按物种与分类筛选、可订阅安装的套装。",
       "intro_en": "Skills, MCP servers and personas are scattered; customers have no no-login market to browse. You get 143 anonymously browsable packs, filters by species and category, and installable bundles.",
-      "state": "clickable",
-      "externalLinkAllowed": true,
+      "state": "surface-only",
+      "externalLinkAllowed": false,
       "dossier": {
         "problem": "技能、MCP 与角色散在仓库和配置里；客户想找一个能装的功能集，却没有一个免登的市场能先看。",
         "problem_en": "Skills, MCP servers and personas are scattered across repos and config; a customer who wants an installable bundle has no no-login market to browse first.",
@@ -1899,16 +1899,151 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-12-02T01:44:40+00:00",
+        "checked_at": "2026-11-28T13:16:20+00:00",
         "public_ok": true,
         "click_ok": true,
         "reset_ok": null,
-        "fresh": true
+        "fresh": false
       },
       "backing": {
         "kind": "pack",
         "packs": [
           "谦面市场助手"
+        ],
+        "recipe": null
+      }
+    },
+    {
+      "id": "data-flow",
+      "visibility": "public",
+      "label": "数据流（数据流管家 · 监测→抓取→推送→看板）",
+      "label_en": "Data flow (Data Flow Steward · monitor → crawl → notify → dashboard)",
+      "tagline": "把「盯什么、多久刷、变化推给谁、看板看什么」收进一条长期运行的数据流",
+      "tagline_en": "One long-running flow for what to watch, how often, who hears about changes, and what the dashboard shows",
+      "line": "facet",
+      "lineLabel": "谦面 Facet",
+      "lineLabel_en": "Facet",
+      "entry": {
+        "kind": "facet_pack",
+        "name": "数据流管家",
+        "name_en": "Data Flow Steward",
+        "url": "https://facet.finddatatech.cloud/#/packs/jjTwg8Tzl3zs9qwMDaezdA"
+      },
+      "access": "login",
+      "intro": "一句话说出要盯的指标、推送去处与看板；配置由用户与 agent 一起定，长期执行交给平台定时器。优先复用平台已有数据，没有就按声明的目标与字段补抓取；端到端会话闭环尚未通电，本页只呈现方案与边界。",
+      "intro_en": "Say which metric to watch, where changes should go, and what the dashboard should show; the user and agent shape the config, and platform timers carry it out. Existing platform data is reused first, with declared-target crawling only when needed; the in-chat end-to-end loop is not live yet, so this page presents the approach and its boundaries.",
+      "state": "absent",
+      "externalLinkAllowed": false,
+      "dossier": {
+        "problem": "想长期盯一个数据时，选源、定时、推送和看板散在不同工具里；搭好之后还要有人天天盯着它是否还在跑。",
+        "problem_en": "Watching one metric over time scatters source selection, scheduling, notification and dashboards across tools — and then someone still has to check that the flow keeps running.",
+        "outcomes": [
+          {
+            "zh": "把「盯什么、多久刷、变化推给谁、看板看什么」收进一条声明式数据流",
+            "en": "Capture what to watch, how often, who hears about changes, and what the dashboard shows in one declarative flow"
+          },
+          {
+            "zh": "优先复用平台已有数据，没有就按声明的目标与字段补一条抓取",
+            "en": "Reuse platform data first; add a declared-target crawl only when it is missing"
+          },
+          {
+            "zh": "定时器持续执行，变化按绑定通道投递，看板保留刷新规则",
+            "en": "Timers keep the flow running, bound channels carry changes, and the dashboard keeps its refresh rule"
+          }
+        ],
+        "quickstart": "帮我盯住运费指数，每天早上推到我的 IM，并给我一张看板。",
+        "quickstart_en": "Watch the freight index for me, push it to my IM every morning, and give me a dashboard.",
+        "audience": {
+          "fit": [
+            {
+              "zh": "需要长期盯指标并要推送留痕的人",
+              "en": "People who need metrics watched over time with a delivery trail"
+            },
+            {
+              "zh": "希望把抓取、定时、看板绑成一条流的人",
+              "en": "People who want crawling, scheduling and dashboards bound into one flow"
+            }
+          ],
+          "not_fit": [
+            {
+              "zh": "只想做一次性查询的人",
+              "en": "People who only need a one-off lookup"
+            },
+            {
+              "zh": "要求 agent 在没有数据源与凭据时凭空给结论的人",
+              "en": "People expecting an agent to invent results without a data source or credentials"
+            }
+          ]
+        },
+        "how_it_works": [
+          {
+            "zh": "用户说出要盯的数据、节奏与推送去处，agent 把配置说清楚",
+            "en": "The user names the metric, cadence and destination; the agent clarifies the configuration"
+          },
+          {
+            "zh": "流以声明式目标绑定数据源或抓取、定时器与看板刷新规则",
+            "en": "The flow binds a data source or crawl, timer, and dashboard refresh rule through declarative targets"
+          },
+          {
+            "zh": "平台定时器无人值守执行，变化按绑定通道投递并记录结局",
+            "en": "Platform timers run unattended; changes go to bound channels with outcomes recorded"
+          }
+        ],
+        "included": {
+          "packs": [
+            "数据流管家"
+          ],
+          "skills": [],
+          "mcp": [],
+          "tools": null
+        },
+        "boundaries": [
+          {
+            "zh": "会话侧工具面尚未发布：共享 cell 的 MCP profile 被并发预设覆写，真实会话里「说→建流→到点推送→看板」闭环仍未全通；本条目不宣称可试",
+            "en": "The in-chat tool surface is not released: shared-cell MCP profiles are overwritten by concurrent presets, so the full say → create flow → scheduled push → dashboard loop is not yet proven in a real chat; this entry makes no try-it claim"
+          },
+          {
+            "zh": "已验证的投递结局来自真实 MCP 工具面与 reconciler，不代表会话内能当场建流",
+            "en": "Verified delivery outcomes come from the real MCP tool surface and reconciler, not from an in-chat flow that can be created on demand"
+          },
+          {
+            "zh": "看板主落点是壹座 cell 资源；谦面独立域名按设计降级为跳转链接",
+            "en": "The dashboard lives in a Base cell resource; the standalone Facet domain degrades to an outbound link by design"
+          }
+        ],
+        "faq": [
+          {
+            "q_zh": "现在能说一句话就建好吗？",
+            "q_en": "Can I create a flow with one sentence today?",
+            "a_zh": "不能承诺。会话侧工具面尚未发布；先看方案与 pack 详情，闭环通电后再补演示。",
+            "a_en": "Not yet. The in-chat tool surface is unreleased; read the approach and pack page until the loop is live."
+          },
+          {
+            "q_zh": "已经验证过哪些部分？",
+            "q_en": "What has actually been verified?",
+            "a_zh": "网关工具面、真实 reconciler 的投递结局与看板落点有真机证据；会话内闭环仍被共享 cell 工具挂载阻塞。",
+            "a_en": "The gateway tool surface, real reconciler delivery outcomes and dashboard landing have live evidence; the in-chat loop is still blocked by shared-cell tool mounting."
+          }
+        ]
+      },
+      "demo": null,
+      "status": {
+        "kind": "internal",
+        "last_verified": null,
+        "time_to_try_sec": null
+      },
+      "evidence": {
+        "present": false,
+        "checked_at": null,
+        "public_ok": null,
+        "click_ok": null,
+        "reset_ok": null,
+        "fresh": false
+      },
+      "backing": {
+        "kind": "pack",
+        "packs": [
+          "数据流管家"
         ],
         "recipe": null
       }
@@ -1932,8 +2067,8 @@
       "access": "login",
       "intro": "做一条图生视频要串多个服务、处理鉴权和轮询。你会拿到：剧本→分镜→生成提示词的结构化路径，真实渲染出片，以及可核的产物与提示词。",
       "intro_en": "Image-to-video means stitching services, auth and polling. You get a structured script-to-shot-to-prompt path, a real rendered video, and verifiable outputs and prompts.",
-      "state": "clickable",
-      "externalLinkAllowed": true,
+      "state": "surface-only",
+      "externalLinkAllowed": false,
       "dossier": {
         "problem": "做一条图生视频要串多个生成服务、处理鉴权与轮询；能力散在 API 里，没有一条能跑通的创作路径。",
         "problem_en": "Producing an image-to-video clip means stitching several generation services, auth and polling; capabilities are scattered across APIs with no working creative path.",
@@ -2109,11 +2244,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-12-02T01:43:53+00:00",
+        "checked_at": "2026-11-28T13:15:38+00:00",
         "public_ok": true,
         "click_ok": true,
         "reset_ok": null,
-        "fresh": true
+        "fresh": false
       },
       "backing": {
         "kind": "pack",
@@ -2143,8 +2278,8 @@
       "access": "login",
       "intro": "把 agent 变成可调用服务，要自己处理部署、驻留、门面、鉴权和计费。你会拿到：服务目录与语音模型、按调用计量的部署、控制台的用量与结算。",
       "intro_en": "Turning an agent into a callable service means deployment, hosting, facade, auth and metering. You get a service catalog and voice models, metered deployment, and usage/settlement in the console.",
-      "state": "clickable",
-      "externalLinkAllowed": true,
+      "state": "surface-only",
+      "externalLinkAllowed": false,
       "dossier": {
         "problem": "把 agent 变成可调用的服务，要自己处理部署、驻留、门面、鉴权与计费；没有一个目录能看清有哪些服务可用。",
         "problem_en": "Turning an agent into a callable service means handling deployment, hosting, facade, auth and metering yourself; there is no catalog of what is available.",
@@ -2294,11 +2429,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-12-02T01:44:29+00:00",
+        "checked_at": "2026-11-28T13:16:09+00:00",
         "public_ok": true,
         "click_ok": true,
         "reset_ok": null,
-        "fresh": true
+        "fresh": false
       },
       "backing": {
         "kind": "pack",
@@ -2327,7 +2462,7 @@
       "access": "login",
       "intro": "壹座是 AI 执行底座：组建、管理、运行智能体团队与工作面。需登录（当前无自助注册/只读演示 workspace）。",
       "intro_en": "Base is the AI execution base: build, manage and run agent teams and work surfaces. Needs sign-in (no self-serve signup / read-only demo workspace yet).",
-      "state": "internal-only",
+      "state": "surface-only",
       "externalLinkAllowed": false,
       "dossier": {
         "problem": "团队要把多个智能体组织起来干活，缺一个能建队、分配角色、跑工作面并留下运行记录的执行底座。",
@@ -2425,11 +2560,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-12-02T01:44:26+00:00",
-        "public_ok": false,
+        "checked_at": "2026-11-28T13:16:09+00:00",
+        "public_ok": true,
         "click_ok": null,
         "reset_ok": null,
-        "fresh": true
+        "fresh": false
       },
       "backing": {
         "kind": "pack",
@@ -2458,8 +2593,8 @@
       "access": "public",
       "intro": "订单、收款、库存各记各的账，月底对不上；换行业又要重做科目。你会拿到：可查的科目余额、跨境/餐饮/仓配对账模板、三方同口径对账。",
       "intro_en": "Orders, payments and inventory are booked separately and fail to reconcile; a new industry means rebuilding the chart of accounts. You get queryable balances, reconciliation templates, and one caliber across the three.",
-      "state": "clickable",
-      "externalLinkAllowed": true,
+      "state": "surface-only",
+      "externalLinkAllowed": false,
       "dossier": {
         "problem": "订单、收款与库存各记各的账，月底对不上；换一个行业又要重做一遍科目与对账规则。",
         "problem_en": "Orders, payments and inventory are booked separately and fail to reconcile at month-end; each new industry means rebuilding the chart of accounts and rules.",
@@ -2643,11 +2778,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-12-02T01:41:57+00:00",
+        "checked_at": "2026-11-28T13:14:07+00:00",
         "public_ok": true,
         "click_ok": true,
         "reset_ok": null,
-        "fresh": true
+        "fresh": false
       },
       "backing": {
         "kind": "pack",
@@ -2825,11 +2960,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-12-02T01:42:22+00:00",
+        "checked_at": "2026-11-28T13:14:28+00:00",
         "public_ok": true,
-        "click_ok": false,
+        "click_ok": true,
         "reset_ok": null,
-        "fresh": true
+        "fresh": false
       },
       "backing": {
         "kind": "none",
