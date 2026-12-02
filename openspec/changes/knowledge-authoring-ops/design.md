@@ -12,8 +12,8 @@ See `proposal.md` — Why. Current state that constrains the design:
 
 ## Goals / Non-Goals
 
-- **Goals**: safe bulk publish/status/tag/review with a per-item report; an honest metrics read model; a runnable backup + restore drill that verifies checksum and concept count.
-- **Non-Goals**: block editor, real-time collaboration; object-storage upload and CronJob scheduling (deployment glue, left open); new retrieval ranking behavior; changing the archive format.
+- **Goals**: safe bulk publish/status/tag/review with a per-item report; an honest metrics read model; a runnable backup + restore drill that verifies checksum and concept count, then uploads offsite when S3 is configured.
+- **Non-Goals**: block editor, real-time collaboration; CronJob scheduling (deployment glue, left open); new retrieval ranking behavior; changing the archive format.
 
 ## Decisions
 
@@ -40,7 +40,7 @@ Search usage needs a ledger that did not exist. Migration 145 adds `knowledge_se
 
 `scripts/knowledge-backup.mjs` exports the bundle with the existing deterministic codec, imports it into a fresh scratch directory, verifies the restored concept count against the source bundle, writes the archive + manifest, then re-reads the written archive and verifies its SHA-256. Any mismatch exits non-zero and writes no manifest.
 
-The object-storage upload and CronJob are deliberately not in this change: a backup that has never been restored is not evidence, so the drill is the tested core. Deployment scheduling can call the same command once object-storage credentials are wired.
+The object-storage upload runs after the drill succeeds, and only when the S3 env (`KNOWLEDGE_S3_*`, falling back to the deployment's `CUSTODY_S3_*`/`MEETING_RECORDING_*`) is configured; unconfigured is an explicit local-only no-op and an upload failure exits non-zero. CronJob scheduling remains deployment glue — the command is idempotent and safe to schedule.
 
 ### D4 — Editor upgrade stays deferred
 
@@ -51,7 +51,7 @@ Markdown remains the truth; no block editor. The Markdown editor (link autocompl
 - **Bulk rebuild cost** — each status/tag/review item rebuilds the index. Acceptable for the current bundle size; batching the rebuild is a later optimization if bulk sets grow.
 - **Citation proxy** — the metric only proves a search returned a concept, not that the answer cited it. The field is named and documented as such; no fabricated answer-level citation tracking.
 - **Partial success** — callers must read `results`, not just the HTTP status. The report shape is the contract.
-- **Backup scope** — local archive only until object storage is wired; a disk-local backup is not offsite protection.
+- **Backup scope** — the local archive is uploaded offsite when S3 is configured; a disk-local backup alone is not offsite protection.
 
 ## Migration Plan
 

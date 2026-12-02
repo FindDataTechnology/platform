@@ -16,7 +16,8 @@
 
 - [x] 3.1 Add `scripts/knowledge-backup.mjs`: export the bundle, restore into a scratch directory, verify checksum + concept count, write archive + manifest.
 - [x] 3.2 Verify with a small fixture (two concepts plus reserved `index.md`) that the archive checksum matches and the manifest concept count is correct; verify a missing bundle fails.
-- [ ] 3.3 Upload the archive to object storage and schedule it (CronJob/deployment glue) — deferred until object-storage credentials/schedule are wired.
+- [x] 3.3 Upload the drilled archive + manifest to object storage (RustFS/S3) when `KNOWLEDGE_S3_*` (falling back to `CUSTODY_S3_*`/`MEETING_RECORDING_*`) is configured, under `knowledge-backup/<yyyy-mm-dd>/`; unconfigured stays local-only (explicit no-op) and upload failure exits non-zero.
+- [ ] 3.4 Schedule the backup (CronJob/deployment glue) — remaining; relies on the deployment wiring the S3 env above.
 
 ## 4. Authoring UI (deferred)
 
