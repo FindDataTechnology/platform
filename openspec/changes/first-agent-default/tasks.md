@@ -40,7 +40,6 @@
   - 种子行落库 `official-steward`，工具面裁到 `[fleet-architect, input-request]`；
   - 点「平台默认助手」→ `current_preset` 由 official-steward 变 standard（修复前不变）；
   - `agent.preset.explicit=standard` 时下次启动 `source=explicit` 且不回迁。
-- [ ] 5.1 公共 CI（unit 分片含新测试 + typecheck + design-lint + e2e）绿。阻塞：分支已推 gitee `feat/first-agent-default`（HEAD 1ad5707d9），待合入 main 触发。
-- [ ] 5.2 `fd-infra-deploy` 收敛开关（三个旧 env → `FIRST_AGENT`）。阻塞：待镜像出片后同批。
-- [ ] 5.3 ego 真机验收（prod）：新 cell 首屏人格=主理人；picker 无 standard 行；已开始会话换角色落到新会话；冷启动后名册非空。阻塞：待 5.1 合入 + 出片。
-  注：本轮本地已验证后端契约；"已开始会话换角色"的**完整**链路（新会话 + 切换成功）需要可达的 LLM 才能跑出回合，本地实例的 provider 不可达，改由 5.3 在 prod 用真身份验。
+- [ ] 5.1 公共 CI 绿。现状（2026-12-02 快照 99204bb）：本变更相关已绿——`test-family-manager`（改为新 API）、`test-design-lint`（tiny-control 回基线）、`e2e/agent-presets`（改选非当前人格）均通过。仍红的是并行 unify-outward 的 chat-kit 源码直引：typecheck 报 `packages/chat-kit/src/ChatHeader.tsx` 找不到 `react`，`test-chat-kit-components` / `input-request-field-parity` 打包失败，另有 e2e flake（command-palette-slash / copilot-wake / delegation / worker-pool）。这些非本变更引入，归并行的 chat-kit 接线修复。
+- [x] 5.2 `fd-infra-deploy` 收敛开关（旧 env → `FIRST_AGENT`）。已把 `FAMILY_MANAGER_DEFAULT`/`STEWARD_DEFAULT` 替换为 `FIRST_AGENT=steward`，platform/demo/runner-b/c/serving/facet 同批滚到 `sha-99204bb`。验证：线上 pod `printenv FIRST_AGENT`=steward；`/app/BUILD-INFO.json` baseCommit=443904fb7。
+- [x] 5.3 ego 真机验收（prod，aloadtree）：新 cell 首屏人格=主理人；picker 无 standard 行；已开始会话换角色落到新会话；冷启动后名册非空。证据：cell `2b043ce050ca134c` boot log `first agent: official-steward (source=builtin, replaced 'standard')`（已有显式选择的账号 cell `3fdc7b8e8ac03b68` 保持 `source=explicit`）；picker 143 行、无 `standard`、`local`=「平台默认助手」；已开始会话内选「主理人 Steward」→ 新建 `New chat`（旧会话保留）、trigger 与 footer 同步、无错误 toast；名册非空。
