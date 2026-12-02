@@ -1149,24 +1149,27 @@ async function initDshAgent() {
   }
   const knownPresets = knownPresetIds();
   // First boot after seeding: the roster is built from the PERSISTED defs file,
-  // so the freshly-seeded steward is not in it yet. The catalog has NOT been
-  // initialized at this point (it runs after the agent), so merge the existing
-  // definitions with the steward's instead of overwriting them — overwriting
-  // here would prune every catalog persona for the rest of this boot.
+  // so the freshly-seeded steward is not in it yet. APPEND its definition only
+  // (ensurePresetDefinition) — the catalog is not initialized at this point, so
+  // the replacing writer would prune every cloud-sourced preset for this boot.
   if (stewardPreset?.id && !knownPresets.has(stewardPreset.id)) {
     try {
-      const { writeCatalogAgentPresets } = await import("./dsh-profile.js");
-      const existing = catalog.getChatAgentEntries();
-      const byId = new Map(existing.map((e) => [e.id, e]));
-      // The steward is a user preset, so `getChatAgentEntries()` already sees
-      // it (customPresetDoc reads the DB). This sync exists to REFRESH the
-      // persisted definitions so the spawn-time overlay lists it.
-      const { ids } = writeCatalogAgentPresets([...byId.values()]);
-      for (const id of ids) knownPresets.add(id);
+      const { ensurePresetDefinition } = await import("./dsh-profile.js");
+      const { changed } = ensurePresetDefinition({
+        id: stewardPreset.id,
+        name: stewardPreset.name,
+        // The persona TEXT, not a summary: the definition is what the spawn-time
+        // overlay composes, and the first child boots before the catalog refreshes
+        // it. `customPreset` gets the custom-preset focus note appended.
+        persona: stewardPreset.persona,
+        customPreset: true,
+      });
       knownPresets.add(stewardPreset.id);
-      console.log(`[dsh] preset roster synced for the seeded first agent (${stewardPreset.id})`);
+      console.log(
+        `[dsh] first agent definition ${changed ? "added to" : "already in"} the preset roster (${stewardPreset.id})`,
+      );
     } catch (e) {
-      console.warn(`[dsh] preset roster sync failed (steward may need one restart): ${e?.message || e}`);
+      console.warn(`[dsh] first agent roster sync failed (it may need one restart): ${e?.message || e}`);
     }
   }
   // An installed `team-steward` pack wins over the built-in row: it carries
