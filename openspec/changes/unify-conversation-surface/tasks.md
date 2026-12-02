@@ -51,7 +51,7 @@
 
 - [x] 7.1 发布契约包到 npm（`@finddatatechnology/fd-conversation-kit@0.1.1`，公开、MIT），并把 `web/miniapp/app/root` 的依赖与 lockfile 更新到 `^0.1.1`；`npm view` 与安装冒烟可解析
 - [x] 7.2 本仓 `packages/core/src/conversation/*` 改为从发布包转发，删除实现副本；`node --test scripts/test-conversation-contract.mjs` 与 esbuild 解析通过
-- [ ] 7.3 在真实 A2A 流上验证 `ApplyA2aFrame` 对萬星两种壳的等价性（站内 `ChatView` 与 `EmbedView` 同帧同形）；产出取证记录
+- [~] 7.3 在真实 A2A 流上验证 `ApplyA2aFrame` 对萬星两种壳的等价性（站内 `ChatView` 与 `EmbedView` 同帧同形）；产出取证记录。**契约/源级已取证**（真实帧回放：Kit `reduceA2aFrame` ≡ 萬星 `chat-core.parseTurnStream` 的 text/ask/error；两壳共用该解析器与 `MessageBubble`），见 `notes/7.3-a2a-surface-parity.md`。**真机双壳验证未做**：两壳尚未接入 Kit，迁移按 design P3 另立 fd-wanxing change 承接，真机验证随该 change 执行
 
 ## 8. 集成验收
 
