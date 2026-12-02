@@ -57,7 +57,7 @@ test("ensureFdBotBinding posts the binding and stores the returned id", async ()
   });
   assert.equal(seen.url, "http://fd-bot.test/v1/bindings");
   assert.equal(seen.internal, "mgmt-secret", "the deployment key rides the internal header");
-  assert.equal(seen.auth, undefined, "fd-bot 2.2 refuses the deployment key as Bearer on tenant routes");
+  assert.equal(seen.auth, "Bearer mgmt-secret", "the deployment key also rides Bearer for pre-2.2 fd-bot");
   assert.equal(seen.body.platform, "slack");
   assert.equal(seen.body.subscriberUrl, "https://platform.example.com/api/bots/events", "id-free subscriber path, trailing slash normalized");
   assert.equal(seen.body.deliveryToken, "events-token");
@@ -68,7 +68,7 @@ test("ensureFdBotBinding posts the binding and stores the returned id", async ()
   assert.equal(updated.fdBotBindingId, "b_created_1");
 });
 
-test("every internal fd-bot call carries the deployment key only on the internal header", async () => {
+test("every internal fd-bot call carries the deployment key on BOTH headers", async () => {
   const seen = [];
   const fetchImpl = async (url, init) => {
     seen.push({ url, headers: init.headers });
@@ -80,7 +80,7 @@ test("every internal fd-bot call carries the deployment key only on the internal
   assert.equal(seen.length, 3);
   for (const call of seen) {
     assert.equal(call.headers["x-fd-bot-internal-token"], "mgmt-secret", call.url);
-    assert.equal(call.headers.authorization, undefined, `${call.url}: no deployment key as Bearer`);
+    assert.equal(call.headers.authorization, "Bearer mgmt-secret", `${call.url}: Bearer for pre-2.2 fd-bot`);
   }
 });
 
