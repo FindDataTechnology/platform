@@ -1,6 +1,6 @@
 # Tasks
 
-> 本变更先作者化、后逐批实现。Phase 1/2/3/5 已落地 gitee/main（见下）；Phase 4 进行中；Phase 6/7 未开始。批次 1–5 可逐 cell 用 `MCP_SCOPE_MODE=cell|tenant` 启用，批次 6 是 registry 侧后置工作。
+> 本变更先作者化、后逐批实现。Phase 1–5 实现已落地 gitee/main（见下）；Phase 6 为 registry 侧 [future]，Phase 7 真机验收部分完成。批次 1–5 可逐 cell 用 `MCP_SCOPE_MODE=cell|tenant` 启用，批次 6 是 registry 侧后置工作。
 
 ## 1. `mcpScope` 声明 + `MCP_SCOPE_MODE` 开关（默认 off，逐字节不变）
 
@@ -36,10 +36,10 @@
 
 ## 4. Budget-after-scope：只裁私有、永不裁 shared
 
-- [ ] 4.1 `lib/cell-mcp-budget.js` 新增纯函数 `prunePrivateToBudget({ privateNames, priorities, env })`；计数在 scope 过滤**之后**，按 distinct `registryName`（复用 `mcpNamesOf`），沿用硬 30 / 软 22。
-- [ ] 4.2 优先级确定性：在跑/流式回合的 session 私有 > 默认 preset 私有 > 其他活跃 session 私有 > 非活跃；同档按名字。丢弃逐个点名并记原因；shared 永不参与。
-- [ ] 4.3 组合期调用：`writeMcpPatch` 在得到 private 集后、写 patch 前调用裁剪；增量 hot-add 前也调用（新增不得越限）。
-- [ ] 4.4 测试 `scripts/test-cell-mcp-budget-scoped.mjs`：私有 31 → 只丢 1 个最低优先级、shared 不少；软限只告警；基线自身超限只告警不裁；装包入口 `installBudgetVerdict` 行为不变。
+- [x] 4.1 `lib/cell-mcp-budget.js` 新增纯函数 `prunePrivateToBudget({ privateNames, priorities, env })`；计数在 scope 过滤**之后**，按 distinct `registryName`（复用 `mcpNamesOf`），沿用硬 30 / 软 22。（`8adcefd8a`：函数以 `Set` 对调用方传来的 registryName 名集去重（非直接调 `mcpNamesOf`），沿用同文件 `DEFAULT_MCP_HARD_LIMIT=30`/`DEFAULT_MCP_SOFT_LIMIT=22` 与 `limitsOf(env)`；额外 `sharedNames` 参数防御性减掉混入的 shared 名。`3fdd50bd2` 在 `composeScopedServers` 中先做 scope 过滤，再把得到的 private 名集送进裁剪。）
+- [x] 4.2 优先级确定性：在跑/流式回合的 session 私有 > 默认 preset 私有 > 其他活跃 session 私有 > 非活跃；同档按名字。丢弃逐个点名并记原因；shared 永不参与。（`8adcefd8a`：higher `priorities` 优先、同档按码点名字排序、每个被丢的 name + reason；`3fdd50bd2`：`dsh-profile.js` 组合期填入 default preset=2、其他活跃 preset=1、非活跃不入 privateKeep，shared 走 `sharedNames` 减除且永不入候选。短处：D5 原文的「在跑/流式回合」未单独提档，目前与默认 preset 同档/未区分。）
+- [x] 4.3 组合期调用：`writeMcpPatch` 在得到 private 集后、写 patch 前调用裁剪；增量 hot-add 前也调用（新增不得越限）。（`3fdd50bd2`：`writeMcpPatchInner` 在 scope on 时调 `composeScopedServers`，其 `prunePrivateToBudget` 调用在写 patch 前且逐名告警；新增/禁用 server 的 hot-add/HMR 面经 `server.js::dshUpdateMcp` 重写 patch，同样走 `writeMcpPatch`。）
+- [x] 4.4 测试 `scripts/test-cell-mcp-budget-scoped.mjs`：私有 31 → 只丢 1 个最低优先级、shared 不少；软限只告警；基线自身超限只告警不裁；装包入口 `installBudgetVerdict` 行为不变。（实际文件 `scripts/test-cell-mcp-budget.mjs` 的 phase-4 段，26 个测试中覆盖：30 共享基线 + 31 私有只丢 1 个最低优先级且 shared 不为候选、软限无 prune、基线自身 35 个不裁、`installBudgetVerdict` 拒绝/放行口径不变；未另建 `test-cell-mcp-budget-scoped.mjs`。）
 
 ## 5. 卫星跨租户边界
 
