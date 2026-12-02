@@ -78,6 +78,7 @@ import { registerPaperTradingRoutes } from "./server/routes/paper-trading.js";
 import { registerCiyuanAccountRoutes } from "./server/routes/ciyuan-account.js";
 import { registerVoiceRoutes } from "./server/routes/voice.js";
 import { registerPackUsageRoutes } from "./server/routes/pack-usage.js";
+import { registerEnvironmentRoutes } from "./server/routes/environments.js";
 import { registerFileRoutes } from "./server/routes/files.js";
 import { registerResourceRoutes } from "./server/routes/resources.js";
 import { registerMemoryRoutes } from "./server/routes/memory.js";
@@ -480,6 +481,9 @@ registerAppRoutes(ctx);
 }
 registerRegistryRoutes(ctx);
 registerPackUsageRoutes(ctx);
+// Environment pool read face (virtualized-agent-environments). Read-only,
+// fail-closed: no `environmentPool` in ctx ⇒ the route answers 503.
+registerEnvironmentRoutes(ctx);
 // 萬星 connector PAT (connector-credentials) — same route family as the
 // registry credential endpoints.
 registerConnectorRoutes(ctx);
