@@ -2,8 +2,8 @@
 
 ## 1. 人可直接检索概念（knowledge-wiki）
 
-- [ ] 1.1 新增 `GET /api/knowledge/search`：内部调用既有概念检索，响应携带 id/title/snippet/trust/stale/supersededBy/scope，按调用者 groups 裁剪受众；用 `node scripts/test-knowledge-search.mjs` 验证命中、废弃解析、未审核不隐藏与越界不可见四条断言全绿
-- [ ] 1.2 `KnowledgeWorkspace` 顶部接搜索框与结果面板，点击结果进入既有编辑器；用现有 e2e 选择器约定补一条页面断言，验证输入查询后能看到概念并跳转
+- [x] 1.1 新增 `GET /api/knowledge/search`：内部调用既有概念检索，响应携带 id/title/snippet/trust/stale/supersededBy/scope，按调用者 groups 裁剪受众；用 `node scripts/test-knowledge-search.mjs` 验证命中、废弃解析、未审核不隐藏与越界不可见四条断言全绿 — 证据：`evidence.md` §人可直接检索概念；新脚本 4/4，连同 ACL/store/MCP/publication 共 34/34
+- [x] 1.2 `KnowledgeWorkspace` 顶部接搜索框与结果面板，点击结果进入既有编辑器；用现有 e2e 选择器约定补一条页面断言，验证输入查询后能看到概念并跳转 — 证据：新 testid + `e2e/library-page.spec.js` 新增搜索/点击断言（本地未跑 e2e，交 CI）；`check-locales` 五语全绿、`design-lint --changed` no new violations
 
 ## 2. 房间席位按需检索并回带出处（room-knowledge-bridge）
 
