@@ -9,7 +9,7 @@
 - [x] 1.1 `extension_configs.config_json` 的 MCP 声明接受 `mcpScope ∈ {shared, cell, tenant}`；缺省/缺列 = `shared`（`a5581b0`；`addMcpServer` 原样携带，无新表列）。
 - [x] 1.2 纯函数 `mcpScopeMode(env)`：只认 `cell`/`tenant`，缺失/`off`/未知一律 `off`；读取位置在 `fullModeToolScopeEnabled` 旁（`a5581b0`）。
 - [x] 1.3 scope 归一化：未知值按 `shared`、`tenant` 缺 `required_groups` fail-closed（`a5581b0`，内联在 `mcpScopeKeepsRow`）。
-- [ ] 1.4 为非法 scope 与 `tenant` 缺组补**结构化告警**（当前只静默剔除/按 shared）；扩展 `scripts/test-mcp-scope-gate.mjs` 覆盖未知字面量与告警形状。
+- [x] 1.4 为非法 scope 与 `tenant` 缺组补**结构化告警**（当前只静默剔除/按 shared）；扩展 `scripts/test-mcp-scope-gate.mjs` 覆盖未知字面量与告警形状。（`63a066e40`；`warnMcpScope` 输出 `[mcp-scope] {"code":"invalid_mcp_scope"|"tenant_without_groups","server":…,"mcpScope":…,"reason":…}`，off 不输出；测试覆盖 invalid/tenant 缺组/valid 无告警/off 无告警）
 - [x] 1.5 测试 `scripts/test-mcp-scope-gate.mjs`：off 回归、tenant 组相交、cell owner/cellId、absent=shared（`a5581b0`）。
 - [ ] 1.6 测试 `scripts/test-mcp-compose-off-snapshot.mjs`：off/缺失/未知开关下，含 mcp.json + DB + focus + overlay 的组合输出**逐字节**等于改动前（phase 1 目前是集合相等回归，不是字节快照）。
 
@@ -21,7 +21,7 @@
 - [x] 2.2 `server.js`/`server/agent-session.js` 把 cell 身份（`CELL_USER_EMAIL`/`ctx.runtimeOwnerEmail`/`ctx.runtimeOwnerGroups`）传入 `writeMcpPatch` 的 `ownerEmail`/`userGroups`。（`a5581b0`；scoped 谓词消费二者）
 - [x] 2.3 scope 过滤后的可用集合进入既有 focus/overlay 流程，顺序不变（overlay 仍在最后，且不能复活被 scope 排除的行）。（`a5581b0`；`available` 在 scope 过滤后捕获，overlay add 只能从 `available` 恢复）
 - [x] 2.4 测试 shared 始终保留；cell 私有仅本 cell；tenant 私有按组相交；tenant 缺组被剔除；off 下完全不过滤。（覆盖于 `scripts/test-mcp-scope-gate.mjs` 端到端；未另建同名 `test-cell-mcp-scope-filter.mjs`；逐字节快照与告警形状见 1.4/1.6）
-- [ ] 2.5 负例：非法 `mcpScope` 不放大可见性（按 shared 仅告警，不按 owner 放行）。（代码已按 shared 处理、不放大；缺结构化告警，与 1.4 同源）
+- [x] 2.5 负例：非法 `mcpScope` 不放大可见性（按 shared 仅告警，不按 owner 放行）。（`63a066e40`；非法字面量按 shared 保留并告警 `invalid_mcp_scope`，`scripts/test-mcp-scope-gate.mjs` 断言 `s-invalid` 仍在组合集中且不按 cell/tenant 放行）
 
 ## 3. 工具面闭世界：per-preset `byPreset.mcpTools` + per-agent guard
 
