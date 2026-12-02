@@ -976,6 +976,21 @@ export function ZhiyuRoomPage() {
                   {/* Markdown, not pre-wrap: agents answer in Markdown and the
                       room used to show its raw syntax (zhiyu-room-attachments). */}
                   <RoomMessageBody text={row.kind === "agent" ? row.content.replace(/\r\n/g, "\n").replace(/\n{2,}/g, "\n") : row.content} />
+                  {row.kind === "agent" && Array.isArray(row.meta?.knowledgeRefs) && row.meta.knowledgeRefs.length ? (
+                    <div className="mt-1 flex flex-wrap gap-1" data-testid={`zy-knowledge-refs-${row.seq}`}>
+                      <span className="text-xs text-muted-foreground">{t("zhiyu.room.knowledgeRefs")}</span>
+                      {row.meta.knowledgeRefs.map((id: unknown) => (
+                        <a
+                          key={String(id)}
+                          data-testid="zy-knowledge-ref"
+                          href={`/knowledge?page=${encodeURIComponent(String(id))}`}
+                          className="text-xs text-primary underline-offset-2 hover:underline"
+                        >
+                          {String(id).split("/").pop() || String(id)}
+                        </a>
+                      ))}
+                    </div>
+                  ) : null}
                   {row.kind === "agent" && String(row.content ?? "").trim() ? (
                     <div className="mt-1 flex justify-start">
                       <button

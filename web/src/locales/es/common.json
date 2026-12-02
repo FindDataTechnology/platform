@@ -4591,6 +4591,7 @@
       "submit": "Crear"
     },
     "room": {
+      "knowledgeRefs": "Fuentes de conocimiento",
       "menu": "Menú de la sala",
       "deck": "Panel de control",
       "view": {

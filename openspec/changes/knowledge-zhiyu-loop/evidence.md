@@ -17,3 +17,12 @@
 - 验证：`node --test scripts/test-knowledge-search.mjs scripts/test-knowledge-sharing-acl.mjs scripts/test-knowledge-store.mjs scripts/test-knowledge-mcp.mjs scripts/test-knowledge-publication.mjs` → 34/34 pass；新脚本 4 例覆盖命中同形字段、废弃解析到替代页、未审不隐藏、越界不可见与空查询 no-op。
 - 五语 `node scripts/check-locales.js` 全绿（4969 keys/语）；`node scripts/design-lint.mjs --changed`：no new violations；`npm run typecheck` 仍有仓库既存缺失依赖/核心 store 报错，但输出中无本次改动文件错误（e2e 构建交 CI）。
 - e2e：`e2e/library-page.spec.js` 新增 `concept search finds a page and clicking the hit opens it`，使用新 testid（旧 `doc-query-input`/`col-query-input` 仍断言为 0）；本地不跑全量 e2e，交 CI。
+
+## 2026-12-02 — 房间席位知识读出与结论沉淀（tasks 2.1 / 2.2 / 3.x）
+
+- `gateway/zhiyu/room-knowledge.js` 复用 `searchConcepts`（library MCP 同一检索面），把房间成员身份映射成 groups、把 profile 的 `library:` 集合映射成集合裁剪；访客 group=[]，越界/未绑定概念按不存在处理。
+- `gateway/zhiyu/room-router.js` 增加可选 `knowledgeBlock` 缝（无注入时 prompt 字节不变），本回合实际命中的概念 id 去重、上限 10，写入 agent 消息行 `meta.knowledgeRefs`；无命中省略字段，不改模型正文。`gateway/zhiyu/index.js` 默认缝由 `ZHIYU_ROOM_KNOWLEDGE` 开关控制（默认关），失败降级为无块。
+- `web/src/pages/ZhiyuRoomPage.tsx` 把 `knowledgeRefs` 渲染为可点开的 `/knowledge?page=...` 链接；五语新增 `zhiyu.room.knowledgeRefs`。
+- `zhiyu-promote.js` + `gateway/zhiyu/index.js` 的 `POST /api/zhiyu/rooms/:id/messages/:seq/promote`：显式提升为 draft，来源 `zhiyu:<roomId>/<seq>`，无 verified 事件，按来源幂等；非成员 404 且不创建概念。`docs/knowledge-wiki.md` 记录来源格式与草稿待审口径。
+- 验证：`node --test scripts/test-room-knowledge-scope.mjs scripts/test-room-knowledge-promotion.mjs` → 12/12 pass；连同 zhiyu-room-speech / billing / im-bridge / router 共 55/55 pass；`node scripts/design-lint.mjs --changed` no new violations；`node scripts/check-locales.js` 五语全绿；`openspec validate knowledge-zhiyu-loop --strict` → valid。
+- 未做（明确证据）：2.3 的 e2e 点击落点只写了渲染链接的单元面，未跑浏览器 e2e；默认知识块在 gateway 进程需要 `ZHIYU_ROOM_KNOWLEDGE=1` 且该进程的 knowledge DB 可用，当前生产未开，不会自动改线上行为。

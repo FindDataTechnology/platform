@@ -4591,6 +4591,7 @@
       "submit": "Créer"
     },
     "room": {
+      "knowledgeRefs": "Sources de connaissances",
       "menu": "Menu du salon",
       "deck": "Pupitre",
       "view": {

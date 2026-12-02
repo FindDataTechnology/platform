@@ -4591,6 +4591,7 @@
       "submit": "作成"
     },
     "room": {
+      "knowledgeRefs": "知識の出典",
       "menu": "ルームメニュー",
       "deck": "コントロール",
       "view": {
