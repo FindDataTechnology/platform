@@ -6412,7 +6412,10 @@
     },
     "editor": {
       "unsaved": "Sin guardar",
-      "saved": "Guardado"
+      "saved": "Guardado",
+      "linkPlaceholder": "Buscar id o título de página",
+      "insertLink": "Insertar enlace",
+      "linkNoMatch": "Ninguna página coincide"
     },
     "metrics": {
       "title": "Métricas de conocimiento",

@@ -46,6 +46,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { showToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { summarizeBulkReport } from "@/lib/knowledge-bulk";
+import { insertMarkdownLink, markdownLinkFor, matchLinkTarget } from "@/lib/knowledge-link";
 
 const KnowledgeGraphView = lazy(() => import("./KnowledgeGraphView"));
 
@@ -129,6 +130,10 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
   const [pendingRename, setPendingRename] = useState<{ from: string; to: string } | null>(null);
   const keepStubOnClose = useRef<boolean | null>(null);
   const [linkTarget, setLinkTarget] = useState("");
+  // Link autocomplete in the Markdown editor (openspec: knowledge-authoring-ops
+  // 4.1a): pick an existing concept here, insert a standard link at the cursor.
+  const [linkQuery, setLinkQuery] = useState("");
+  const bodyRef = useRef<HTMLTextAreaElement | null>(null);
   const [onlyReview, setOnlyReview] = useState(false);
   const [view, setView] = useState<"list" | "graph" | "map">("list");
   const [graph, setGraph] = useState<KnowledgeGraph | null>(null);
@@ -228,6 +233,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
         superseded_by: page.supersededBy ?? "",
       });
       setLinkTarget("");
+      setLinkQuery("");
     } catch (err) {
       showToast({ title: "打开失败", description: (err as Error).message, severity: "error" });
     } finally {
@@ -306,6 +312,28 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
       showToast({ title: "链接失败", description: (err as Error).message, severity: "error" });
     }
   }, [selected, linkTarget, refresh]);
+
+  // Insert a standard Markdown link to an existing concept at the body cursor.
+  const insertEditorLink = useCallback(() => {
+    const target = matchLinkTarget(linkQuery, pages);
+    if (!target) {
+      if (linkQuery.trim()) showToast({ title: t("knowledge.editor.linkNoMatch"), severity: "error" });
+      return;
+    }
+    const body = draft.body ?? "";
+    const start = bodyRef.current?.selectionStart ?? body.length;
+    const end = bodyRef.current?.selectionEnd ?? start;
+    const next = insertMarkdownLink(body, markdownLinkFor(target), start, end);
+    setDraft((d) => ({ ...d, body: next.body }));
+    setLinkQuery("");
+    requestAnimationFrame(() => {
+      const el = bodyRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(next.cursor, next.cursor);
+      }
+    });
+  }, [linkQuery, pages, draft.body, t]);
 
   const remove = useCallback(async () => {
     if (!selected) return;
@@ -842,7 +870,30 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
               <div className="grid gap-2 lg:grid-cols-2">
                 <div className="space-y-1">
                   <Label>正文（Markdown，链接写 [文字](/path.md)）</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      className="h-8 text-xs"
+                      list="knowledge-editor-link-ids"
+                      placeholder={t("knowledge.editor.linkPlaceholder")}
+                      value={linkQuery}
+                      onChange={(e) => setLinkQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          insertEditorLink();
+                        }
+                      }}
+                      data-testid="knowledge-editor-link"
+                    />
+                    <datalist id="knowledge-editor-link-ids">
+                      {pages.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+                    </datalist>
+                    <Button size="sm" variant="outline" onClick={insertEditorLink} disabled={!linkQuery.trim()}>
+                      {t("knowledge.editor.insertLink")}
+                    </Button>
+                  </div>
                   <Textarea
+                    ref={bodyRef}
                     className="min-h-[280px] font-mono text-xs"
                     value={draft.body ?? ""}
                     onChange={(e) => setDraft((d) => ({ ...d, body: e.target.value }))}

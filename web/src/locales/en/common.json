@@ -6412,7 +6412,10 @@
     },
     "editor": {
       "unsaved": "Unsaved",
-      "saved": "Saved"
+      "saved": "Saved",
+      "linkPlaceholder": "Search a page id or title",
+      "insertLink": "Insert link",
+      "linkNoMatch": "No matching page"
     },
     "metrics": {
       "title": "Knowledge metrics",
