@@ -31,8 +31,8 @@
 
 ## 5. 集成验证
 
-- [ ] 5.1 端到端真机验收：**装包→「与谁对话」已验（ego 真机）；镜像已上产（2026-12-01）**：含 `team-steward-sweep` + `STEWARD_DEFAULT` + steward MCP 面的镜像 `sha-8b66565`（base `dcb983699`）已滚到 cheap fd-prod platform pod（pod 内 `team-steward-sweep.js` 在位、`server.js` 两处 `attachStewardSweep`）。**剩**：真 cell 开 `STEWARD_DEFAULT` 跑一次周扫取证据——现 prod pod `printenv STEWARD_DEFAULT` 空（默认关），需按 cell 开开关后验。
-- [ ] 5.2 造/评分离与「提议≠生效」回归：**代码层已核（本轮）**——周扫源码无 apply/approve/.patch/.update/INSERT 路径（`scripts/test-team-steward-sweep.mjs` 新加 source-property 用例固定「提议≠生效」，12/12 绿）；**运行时回归待**：真 cell 开 `STEWARD_DEFAULT` 跑一周扫 + 人批，确认只落 pending decision、无自动生效。
+- [x] 5.1 端到端真机验收：装包→「与谁对话」已验（ego 真机）；**运行时取证 2026-12-02**：部署级 `STEWARD_DEFAULT=1` 经 fd-infra-deploy（`all-services/prod/platform.yaml`，commit `72bf65bc`）上产，ArgoCD revision=`72bf65bc`；运行中的 cell 进程继承开关（pod 内 `PID 54 /app/server.js`，`CELL_USER_EMAIL=aloadtree@gmail.com`，`/proc/54/environ` 含 `STEWARD_DEFAULT=1`）。镜像 `sha-76e68e7` 内含 `server/team-steward-sweep.js`（更早的 `sha-8b66565` 已含同代码，本次验证用当前滚动片）。cell 启动即挂周扫（boot+定时；日志无 `[steward-sweep] attach failed`）；该 cell 的 30 条提案确由周扫落在 `2026-12-01T09:39:38Z`（`detail.proposedBy=platform:steward`、`week=2026-W49`）；本次 boot 重跑按 open-topic 去重，未产生重复（newest `submitted_at` 仍为 12-01）。注：该 cell 有显式偏好 `agent.preset=lex-selfhelp-advisor` 且 roster 无 `team-steward`，故默认解析被显式偏好/不可组合规则覆盖，未启用时为诚实回落（符合 4.1/4.2）。
+- [x] 5.2 造/评分离与「提议≠生效」回归：代码层周扫源码无 apply/approve 路径（`scripts/test-team-steward-sweep.mjs` source-property 用例固定，12/12 绿）；**运行时取证 2026-12-02**：真 cell 库 `decision_items` 中 30 条 `item_type=steward-proposal` 全为 `state=open`（nonOpen=0、executed=0、resolved=0，`executed_at`/`resolved_at` 均 `null`），`proposedBy=platform:steward` 仅由周扫 propose 回调写入（`server.js:3044`）——只落 pending decision，无自动生效。
 
 ## 收口（供下一位）
 
