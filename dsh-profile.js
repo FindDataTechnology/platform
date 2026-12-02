@@ -2896,6 +2896,18 @@ const mcpScopeMode = () => {
   return v === "cell" || v === "tenant" ? v : "off";
 };
 
+// Structured operator signal for a misconfigured mcpScope declaration (spec:
+// invalid / incomplete scope SHALL warn). JSON so a log reader can key on
+// `code`. Off never reaches here, so off emits nothing.
+function warnMcpScope(row, code, reason) {
+  console.warn(`[mcp-scope] ${JSON.stringify({
+    code,
+    server: row.name ?? null,
+    mcpScope: row.config?.mcpScope ?? null,
+    reason,
+  })}`);
+}
+
 // Sibling of the requiredGroups runtime gate (writeMcpPatchInner). While the
 // mode is off every row passes — byte-identical behavior. Otherwise a row's
 // per-server `mcpScope` (from extension_configs.config_json; absent = shared)
@@ -2904,8 +2916,17 @@ const mcpScopeMode = () => {
 function mcpScopeKeepsRow(row, userGroups, ownerEmail) {
   if (mcpScopeMode() === "off") return true;
   const scope = row.config?.mcpScope;
-  if (scope !== "tenant" && scope !== "cell") return true; // shared / absent / unknown
+  if (scope === undefined || scope === null || scope === "shared") return true;
+  if (scope !== "tenant" && scope !== "cell") {
+    // Unknown literal: fail safe as shared (never widen to cell/tenant) + warn.
+    warnMcpScope(row, "invalid_mcp_scope", "unknown mcpScope treated as shared");
+    return true;
+  }
   if (scope === "tenant") {
+    // Incomplete declaration: never silently widen; the gate below decides.
+    if (!row.requiredGroups?.length) {
+      warnMcpScope(row, "tenant_without_groups", "tenant mcpScope has no required_groups");
+    }
     // Parity with the base gate: auth off (no identity) = machine owner.
     if (userGroups === null) return true;
     return Boolean(row.requiredGroups?.length) &&

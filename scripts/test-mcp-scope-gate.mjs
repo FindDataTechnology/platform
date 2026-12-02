@@ -48,6 +48,25 @@ async function patchNames(userGroups, { ownerEmail = null } = {}) {
   return doc[0].insert.map((e) => e.config.serverName);
 }
 
+// Capture structured scope warnings emitted synchronously by composition.
+const SCOPE_TAG = "[mcp-scope] ";
+function scopeEvents(lines) {
+  return lines
+    .filter((l) => l.startsWith(SCOPE_TAG))
+    .map((l) => JSON.parse(l.slice(SCOPE_TAG.length)));
+}
+
+async function patchWithWarnings(userGroups, opts) {
+  const orig = console.warn;
+  const lines = [];
+  console.warn = (...a) => { lines.push(a.join(" ")); };
+  try {
+    return { names: await patchNames(userGroups, opts), lines };
+  } finally {
+    console.warn = orig;
+  }
+}
+
 // Seed the full matrix once: shared, a group-gated tenant row, a cell row.
 extensionStore.addMcpServer({ name: "s-shared", config: { url: "https://s.example/mcp" } });
 extensionStore.addMcpServer({
@@ -68,12 +87,16 @@ extensionStore.addMcpServer({
   config: { url: "https://co.example/mcp", mcpScope: "cell", ownerEmail: "owner@cell.test" },
 });
 extensionStore.addMcpServer({ name: "s-absent", config: { url: "https://a.example/mcp" } });
+extensionStore.addMcpServer({
+  name: "s-invalid",
+  config: { url: "https://g.example/mcp", mcpScope: "group" },
+});
 
 test("off (default) keeps every server — byte-identical regression", async () => {
   // Groups that satisfy the PRE-EXISTING requiredGroups gate; off must then
   // apply no scope filter at all (cell rows from other cells still visible).
   const names = await patchNames(["team-a"], { ownerEmail: "other@cell.test" });
-  for (const n of ["s-shared", "s-tenant", "s-tenant-ungated", "s-cell", "s-cell-owner", "s-absent"]) {
+  for (const n of ["s-shared", "s-tenant", "s-tenant-ungated", "s-cell", "s-cell-owner", "s-absent", "s-invalid"]) {
     assert.ok(names.includes(n), `off keeps ${n}`);
   }
 });
@@ -122,4 +145,39 @@ test("absent mcpScope is shared even under a strict mode", async () => {
   const names = await patchNames([], { ownerEmail: "nobody@cell.test" });
   assert.ok(names.includes("s-absent"), "absent defaults shared");
   assert.ok(names.includes("s-shared"), "explicit shared kept");
+});
+
+test("invalid mcpScope warns and fails safe as shared", async () => {
+  process.env.MCP_SCOPE_MODE = "tenant";
+  const { names, lines } = await patchWithWarnings(["team-a"], { ownerEmail: "other@cell.test" });
+  assert.ok(names.includes("s-invalid"), "unknown scope is shared — not widened to cell/tenant");
+  const ev = scopeEvents(lines).find((e) => e.server === "s-invalid");
+  assert.ok(ev, "invalid scope emits a structured warning");
+  assert.equal(ev.code, "invalid_mcp_scope");
+  assert.equal(ev.mcpScope, "group");
+});
+
+test("tenant without required_groups warns and stays fail-closed", async () => {
+  process.env.MCP_SCOPE_MODE = "tenant";
+  const { names, lines } = await patchWithWarnings(["team-a"]);
+  assert.equal(names.includes("s-tenant-ungated"), false, "incomplete tenant row is dropped");
+  const ev = scopeEvents(lines).find((e) => e.server === "s-tenant-ungated");
+  assert.ok(ev, "incomplete tenant emits a structured warning");
+  assert.equal(ev.code, "tenant_without_groups");
+});
+
+test("valid declarations emit no scope warning", async () => {
+  process.env.MCP_SCOPE_MODE = "tenant";
+  const { lines } = await patchWithWarnings(["team-a"]);
+  const servers = scopeEvents(lines).map((e) => e.server);
+  for (const n of ["s-shared", "s-tenant", "s-absent"]) {
+    assert.equal(servers.includes(n), false, `valid ${n} warns nothing`);
+  }
+});
+
+test("off emits no scope warning", async () => {
+  delete process.env.MCP_SCOPE_MODE;
+  const { names, lines } = await patchWithWarnings(["team-a"], { ownerEmail: "other@cell.test" });
+  assert.ok(names.includes("s-invalid"), "off keeps the invalid row without filtering");
+  assert.deepEqual(scopeEvents(lines), [], "off emits no structured scope warnings");
 });
