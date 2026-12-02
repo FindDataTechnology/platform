@@ -17,33 +17,48 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const webDir = path.join(root, "web");
 const dist = path.join(webDir, "dist", "index.html");
 
-// packages/core (the shared protocol package consumed by web/ via file:) has
-// no deps of its own — its imports (zustand, react types) resolve through a
-// symlink onto web/node_modules so there is exactly ONE instance of each.
+// packages/core and packages/chat-kit are in-tree sources consumed by web/
+// (core via file:, chat-kit's ChatHeader/AssistantTurn imported from src).
+// Their imports (react, zustand) resolve through a symlink onto web/node_modules
+// so there is exactly ONE instance of each and tsc/esbuild/vite find react from
+// inside the package dir (packages/* has no node_modules of its own).
 // Runs BEFORE the skip guards: CI sets PLATFORM_SKIP_WEB_BUILD=1 yet its unit
 // suites import packages/core TS sources, whose zustand must not fall back to
 // the root node_modules (zustand without a sibling react → ERR_MODULE_NOT_FOUND).
 // Idempotent: recreate only when missing or pointing elsewhere.
-import { symlinkSync, readlinkSync, rmSync } from "node:fs";
-const coreModules = path.join(root, "packages", "core", "node_modules");
-const coreTarget = path.join("..", "..", "web", "node_modules");
-let linked = false;
-try {
-  linked = readlinkSync(coreModules) === coreTarget;
-} catch {
-  /* missing or not a symlink */
-}
-if (!linked) {
+import { mkdirSync, symlinkSync, readlinkSync, rmSync } from "node:fs";
+const linkTarget = path.join("..", "..", "web", "node_modules");
+const webModules = path.join(webDir, "node_modules");
+// Materialize the target before linking: CI's gates job deletes node_modules
+// symlinks that dangle between `npm ci` and `web:install`, which would undo
+// these links before web's tsc/vite run. An empty dir is enough; web install
+// fills it in later.
+if (!existsSync(webModules)) {
   try {
-    rmSync(coreModules, { recursive: true, force: true });
+    mkdirSync(webModules, { recursive: true });
+  } catch {
+    /* a dangling symlink or race — the link step below still runs */
+  }
+}
+for (const pkg of ["core", "chat-kit"]) {
+  const modules = path.join(root, "packages", pkg, "node_modules");
+  let linked = false;
+  try {
+    linked = readlinkSync(modules) === linkTarget;
+  } catch {
+    /* missing or not a symlink */
+  }
+  if (linked) continue;
+  try {
+    rmSync(modules, { recursive: true, force: true });
   } catch {
     /* nothing to remove */
   }
   try {
-    symlinkSync(coreTarget, coreModules, "dir");
-    console.log("[postinstall] linked packages/core/node_modules -> web/node_modules");
+    symlinkSync(linkTarget, modules, "dir");
+    console.log(`[postinstall] linked packages/${pkg}/node_modules -> web/node_modules`);
   } catch (err) {
-    console.warn(`[postinstall] could not link packages/core/node_modules: ${err.message}`);
+    console.warn(`[postinstall] could not link packages/${pkg}/node_modules: ${err.message}`);
   }
 }
 
