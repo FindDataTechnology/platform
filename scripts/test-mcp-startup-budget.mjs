@@ -2,9 +2,10 @@
 //
 // Root cause this pins: dsh-mcp-client bounds resolve+connect+tools/list by one
 // startupTimeoutMs. The historical single 1500ms default only ever fit local
-// stdio children; a remote (streamable-http) server that misses it is abandoned
-// and publishes ZERO tools. Remote entries must get a generous default while
-// local stdio behavior stays byte-identical.
+// stdio children. Remote handshakes are CONCURRENT in dsh 0.2.2, but one slow
+// non-core server becomes the ready barrier; bound it to 4s and let reconnect
+// pick it up. Core remote entries (fd-memory) keep the 15s budget. Local stdio
+// behavior stays byte-identical.
 //
 // Run: node --test scripts/test-mcp-startup-budget.mjs
 
@@ -26,6 +27,7 @@ function makeHome() {
         local: { command: "node", args: ["echo.js"] },
         // Port 9 refuses instantly — the preflight fired by the write never hangs.
         remote: { url: "http://127.0.0.1:9/mcp" },
+        "fd-memory": { url: "http://127.0.0.1:9/core" },
         pinned: { command: "node", args: ["x.js"], startupTimeoutMs: 4200 },
         pinnedRemote: { url: "http://127.0.0.1:9/pinned", startupTimeoutMs: 4400 },
       },
@@ -64,16 +66,18 @@ async function entriesWith(env) {
   }
 }
 
-test("default: local stdio keeps 1500; remote gets the generous remote default", async () => {
+test("default: local stdio keeps 1500; non-core remote gets 4s, core remote 15s", async () => {
   const e = await entriesWith({});
   assert.equal(e.local.startupTimeoutMs, 1500, "local stdio behavior unchanged");
-  assert.equal(e.remote.startupTimeoutMs, 15000, "remote server gets 15s, not the 1.5s local budget");
+  assert.equal(e.remote.startupTimeoutMs, 4000, "a slow non-core server must not hold the ready barrier");
+  assert.equal(e["fd-memory"].startupTimeoutMs, 15000, "core fd-memory keeps the generous remote budget");
 });
 
-test("env: MCP_STARTUP_TIMEOUT_MS tunes local only; the remote default survives", async () => {
+test("env: MCP_STARTUP_TIMEOUT_MS tunes local only; the remote defaults survive", async () => {
   const e = await entriesWith({ MCP_STARTUP_TIMEOUT_MS: "5000" });
   assert.equal(e.local.startupTimeoutMs, 5000);
-  assert.equal(e.remote.startupTimeoutMs, 15000, "local override must not shrink the remote budget");
+  assert.equal(e.remote.startupTimeoutMs, 4000, "local override must not shrink the remote budget");
+  assert.equal(e["fd-memory"].startupTimeoutMs, 15000);
 });
 
 test("env: MCP_REMOTE_STARTUP_TIMEOUT_MS overrides the remote budget", async () => {
@@ -88,10 +92,12 @@ test("per-server config.startupTimeoutMs wins for both shapes", async () => {
   assert.equal(e.pinnedRemote.startupTimeoutMs, 4400);
 });
 
-test("mcpStartupBudget selects by transport", async () => {
+test("mcpStartupBudget selects by transport and core", async () => {
   const mod = await import(`${pathToFileURL(join(REPO_ROOT, "dsh-profile.js")).href}?budget=${Math.random()}`);
   assert.equal(mod.mcpStartupBudget({}, false), 1500);
-  assert.equal(mod.mcpStartupBudget({}, true), 15000);
+  assert.equal(mod.mcpStartupBudget({}, true), 4000);
+  assert.equal(mod.mcpStartupBudget({}, true, true), 15000);
   assert.equal(mod.mcpStartupBudget({ MCP_STARTUP_TIMEOUT_MS: "2500" }, false), 2500);
   assert.equal(mod.mcpStartupBudget({ MCP_REMOTE_STARTUP_TIMEOUT_MS: "9000" }, true), 9000);
+  assert.equal(mod.mcpStartupBudget({ MCP_REMOTE_STARTUP_TIMEOUT_MS: "9000" }, true, true), 9000);
 });
