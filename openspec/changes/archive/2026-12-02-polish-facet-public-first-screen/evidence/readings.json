@@ -133,6 +133,6 @@
       "client_width": 390,
       "screenshot": "after-390-filter-persisted.png"
     },
-    "store_390": "not captured: fresh anonymous browser profile redirects /agents to login; the shared component and wide-screen/filter code are the same shipped bundle, in-pod marker verified on platform/platform-demo"
+    "store_390": "not captured: browser task space for the 壹座 face had no signed-in session and /agents redirects to login; shared PackMarketView bundle marker and in-pod assets verified on platform/platform-demo, baseline store screenshot remains for comparison"
   }
 }
