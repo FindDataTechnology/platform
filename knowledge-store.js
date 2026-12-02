@@ -31,6 +31,14 @@ import {
   HOUSE_TYPES,
 } from "./knowledge-okf.js";
 import { lintConcept } from "./knowledge-lint.js";
+import {
+  publicProjection,
+  writePublicProjection,
+  removePublicProjection,
+  listPublicProjections,
+  getPublicProjection,
+  publicationEnabled,
+} from "./knowledge-publication.js";
 
 export const KNOWLEDGE_TYPES = [...HOUSE_TYPES];
 
@@ -268,6 +276,28 @@ export function unpublishConcept(id) {
   fs.rmSync(target);
   return true;
 }
+
+// ── Public read-only publication (openspec: knowledge-publication) ──────────
+//
+// An explicit, anonymous projection written to its own snapshot directory. It
+// never alters the owner's page or the team shared copy, so the public surface
+// cannot expose anything that was not explicitly published.
+export function publishPublicConcept(id, { groups } = {}) {
+  if (!publicationEnabled()) throw new Error("publication_disabled");
+  const own = getConcept(id);
+  if (!own || own.scope !== "own") throw new Error("concept does not exist");
+  if (!audienceAllows(audienceOf(own.frontmatter), groups)) throw new Error("publish_not_authorized");
+  const projection = publicProjection(own);
+  writePublicProjection(projection);
+  return projection;
+}
+
+export function unpublishPublicConcept(id) {
+  if (!publicationEnabled()) throw new Error("publication_disabled");
+  return removePublicProjection(id);
+}
+
+export { listPublicProjections, getPublicProjection, publicationEnabled };
 
 function atomicWrite(abs, text) {
   fs.mkdirSync(path.dirname(abs), { recursive: true });

@@ -88,6 +88,52 @@ export function registerKnowledgeRoutes(ctx) {
     res.json({ page: conceptView(page) });
   });
 
+  // ── Public read-only publication (openspec: knowledge-publication) ────────
+  // Anonymous: auth.js exempts this prefix. Reads ONLY the explicit public
+  // snapshot, never the owner's bundle or the team shared copy. On a hosted
+  // deployment the gateway answers these before proxying (gateway/index.js).
+  const PUBLIC_CACHE = "public, max-age=60";
+  app.get("/api/knowledge/public/health", (_req, res) => {
+    res.setHeader("Cache-Control", PUBLIC_CACHE);
+    res.json({
+      ok: true,
+      enabled: knowledge.publicationEnabled(),
+      published: knowledge.listPublicProjections().length,
+    });
+  });
+  app.get("/api/knowledge/public/pages", (_req, res) => {
+    res.setHeader("Cache-Control", PUBLIC_CACHE);
+    res.json({ pages: knowledge.listPublicProjections() });
+  });
+  app.get("/api/knowledge/public/pages/:id(*)", (req, res) => {
+    const page = knowledge.getPublicProjection(req.params.id);
+    if (!page) return res.status(404).json({ error: "Not found" });
+    res.setHeader("Cache-Control", PUBLIC_CACHE);
+    res.json({ page });
+  });
+
+  // Explicit publish/unpublish. Registered before the generic :id routes so
+  // `publish-public` is not swallowed as a concept id.
+  app.post("/api/knowledge/pages/:id(*)/publish-public", (req, res) => {
+    try {
+      res.json({ page: knowledge.publishPublicConcept(req.params.id, { groups: callerGroups(req) }) });
+    } catch (err) {
+      const status = err.message === "publish_not_authorized" ? 403 : 400;
+      res.status(status).json({ error: err.message });
+    }
+  });
+  app.delete("/api/knowledge/pages/:id(*)/publish-public", (req, res) => {
+    const groups = req.user?.groups || [];
+    if (!groups.includes("platform")) return res.status(403).json({ error: "platform admin required" });
+    try {
+      const removed = knowledge.unpublishPublicConcept(req.params.id);
+      if (!removed) return res.status(404).json({ error: "Not found" });
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
   app.post("/api/knowledge/pages", (req, res) => {
     try {
       const actor = humanActor(req) || "human:local";
