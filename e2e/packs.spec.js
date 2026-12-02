@@ -406,7 +406,9 @@ test("per-role resource declarations round-trip through save/reload; cost readou
   // Mixed-dimension declaration: limit skills to A only (B unselected), keep
   // the MCP dimension on with the single own reference.
   const res = page.getByTestId("pack-agent-resources-0");
-  await res.locator("summary").click();
+  // The picker now nests per-role tool leaves as their own <details>, so the
+  // outer disclosure is the FIRST summary, not the only one.
+  await res.locator("summary").first().click();
   await page.getByTestId("pack-agent-resource-toggle-skills-0").check();
   await page.getByTestId("pack-agent-resource-chip-resource-skill-b").click(); // deselect B
   await expect(page.getByTestId("pack-agent-resource-chip-resource-skill-a")).toHaveClass(/bg-primary/);
