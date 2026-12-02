@@ -128,6 +128,7 @@ function buildFleetConsoleView({ db, fleet, surface }) {
               memberId: d.memberId,
               memberTitle: members.find((m) => m.id === d.memberId)?.title ?? null,
               summary: d.question,
+              options: Array.isArray(d.options) ? d.options : [],
               submittedAt: d.submittedAt,
               expiresAt: null,
             })),

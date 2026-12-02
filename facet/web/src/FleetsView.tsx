@@ -153,6 +153,17 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
   // stay disabled rather than guess (facet-agui-run-and-review D6).
   const runLinked = consoleView?.runDomain?.linked === true;
 
+  // Titles for run-domain members, read from the overlaid team block. The run
+  // domain's member ids differ from this host's, so a live frame's memberId is
+  // resolved here before falling back to "unknown".
+  const runMemberTitles = (() => {
+    const team = consoleView?.blocks?.find((b) => b.block === "team");
+    const members = (team?.data as { members?: Array<{ id?: string; title?: string }> } | undefined)?.members;
+    const map = new Map<string, string>();
+    if (Array.isArray(members)) for (const m of members) if (m?.id && m?.title) map.set(m.id, m.title);
+    return map;
+  })();
+
   // Subscribe to the run domain's AG-UI lifecycle stream (proxied by this host).
   // Transient by design: frames are never written back to the detail/store, and
   // a failed stream degrades to "unavailable" without touching the snapshot.
@@ -332,7 +343,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
   // Answer a RUN-DOMAIN decision (facet-agui-run-and-review 3.2): forward to the
   // run domain through this host's route, then re-read — never set local state
   // optimistically. 400/502 surface as errors.
-  const answerRunDecision = async (decisionId: string, op: "approve" | "reject") => {
+  const answerRunDecision = async (decisionId: string, op: "approve" | "reject", choice?: string) => {
     if (!selected) return;
     setBusy(true);
     setDetailError(null);
@@ -340,7 +351,8 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
       const r = await fetch(`/api/fleets/${encodeURIComponent(selected)}/decisions/${encodeURIComponent(decisionId)}/answer`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ op }),
+        // approve carries the picked option value; the run domain requires it.
+        body: JSON.stringify(choice != null ? { op, choice } : { op }),
       });
       if (!r.ok) {
         const body = await r.json().catch(() => ({}));
@@ -632,7 +644,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                 view={{ ...consoleView, blocks: consoleView.blocks.filter((b) => b.block !== "team" && b.block !== "orchestration") }}
                 // Only a linked team may answer; an unlinked one keeps the block
                 // read-only and the gate notice above explains why.
-                onAnswerDecision={runLinked ? (id, op) => void answerRunDecision(id, op) : undefined}
+                onAnswerDecision={runLinked ? (id, op, choice) => void answerRunDecision(id, op, choice) : undefined}
               />
             ) : null}
 
@@ -652,7 +664,9 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                   <ul className="space-y-1" data-testid="facet-fleet-live-frames">
                     {liveFrames.map((f, i) => {
                       const title = f.memberId
-                        ? detail.members.find((m) => m.id === f.memberId)?.title ?? `未知岗位（${f.memberId}）`
+                        ? detail.members.find((m) => m.id === f.memberId)?.title ??
+                          runMemberTitles.get(f.memberId) ??
+                          `未知岗位（${f.memberId}）`
                         : "未知岗位";
                       const label =
                         f.type === "RUN_STARTED" ? "开始运行" : f.type === "RUN_ERROR" ? "运行出错" : "运行结束";

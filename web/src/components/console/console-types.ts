@@ -128,6 +128,9 @@ export interface ConsoleDecisionItem {
   memberId: string;
   memberTitle: string | null;
   summary: string | null;
+  // Answerable choices (run-domain approve needs the picked value); empty/absent
+  // means a binary decision.
+  options?: Array<{ value: string; label?: string }>;
   submittedAt: number;
   expiresAt: number | null;
 }
