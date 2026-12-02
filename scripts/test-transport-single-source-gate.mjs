@@ -59,12 +59,26 @@ test("a rogue raw A2A message/stream call is flagged (red proof)", () => {
   }
 });
 
-test("the transport module and the allowlisted debt sites pass (green)", () => {
+test("the zhiyu pages are no longer exempt: a construction there is flagged (5.3)", () => {
   const root = fixture({
-    "lib/zhiyu-room-transport.ts": "stream = opts.eventSource(url);\n",
-    "lib/team-a2a.ts": "const reader = res.body?.getReader();\nconst m = 'message/stream';\n",
     "pages/ZhiyuRoomPage.tsx": "eventSource: (url) => new EventSource(url),\n",
     "pages/ZhiyuEmbedPage.tsx": "eventSource: (url) => new EventSource(url),\n",
+  });
+  try {
+    const bad = scanTransportSingleSource(root);
+    assert.equal(bad.length, 2, "the allowlist shrink must reach both pages");
+    assert.ok(bad.every((v) => v.rule === "direct-eventsource"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the transport module and the allowlisted debt sites pass (green)", () => {
+  const root = fixture({
+    "lib/zhiyu-room-transport.ts": "stream = (opts.eventSource ?? defaultEventSource)(url);\n",
+    "lib/team-a2a.ts": "const reader = res.body?.getReader();\nconst m = 'message/stream';\n",
+    "pages/ZhiyuRoomPage.tsx": "const t = createEventSourceTransport({ roomId, request });\n",
+    "pages/ZhiyuEmbedPage.tsx": "const t = createEventSourceTransport({ roomId, request });\n",
     "pages/ChatPage.tsx": 'import { createEventSourceTransport } from "@/lib/zhiyu-room-transport";\n',
   });
   try {

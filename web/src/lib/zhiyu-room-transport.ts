@@ -33,12 +33,15 @@ export interface EventSourceFactory {
   (url: string): EventSourceLike;
 }
 
+/** The browser global, wrapped here so pages never construct an EventSource themselves. */
+const defaultEventSource: EventSourceFactory = (url) => new EventSource(url) as unknown as EventSourceLike;
+
 export interface EventSourceTransportOptions {
   roomId: string;
   /** `fetch` from the page, or a stub in tests. */
   request: (path: string) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
-  /** `window.EventSource` in the browser; required (there is no sensible default in core). */
-  eventSource: EventSourceFactory;
+  /** `window.EventSource` in the browser; omit to use the DOM global (tests inject a fake). */
+  eventSource?: EventSourceFactory;
   /** Live, seq-less frames (agent deltas, lifecycle). Not replayed, not persisted. */
   onOverlay?: (payload: unknown) => void;
   /** Open/close notifications for a "connection changed" hint. */
@@ -88,7 +91,7 @@ export function createEventSourceTransport(opts: EventSourceTransportOptions): E
 
   const ensureStream = () => {
     if (stream || closed) return;
-    stream = opts.eventSource(eventsPath(positionedAt));
+    stream = (opts.eventSource ?? defaultEventSource)(eventsPath(positionedAt));
     stream.onopen = () => opts.onConnectionChange?.(true);
     stream.onmessage = (ev) => {
       let row: RoomMessage;

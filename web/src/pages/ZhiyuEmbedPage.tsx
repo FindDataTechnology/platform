@@ -141,7 +141,6 @@ export function ZhiyuEmbedPage() {
     const transport = createEventSourceTransport({
       roomId: `widget:${token}`,
       request: (p) => fetch(p) as never,
-      eventSource: (url) => new EventSource(url) as never,
       endpoints: {
         messages: (query) => withTty(`/api/zhiyu/widget/${encodeURIComponent(token)}/messages?${query}`),
         events: (after) =>

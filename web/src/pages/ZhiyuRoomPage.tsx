@@ -19,7 +19,7 @@ import { Label } from "@/components/ui/label";
 import { PollDriver, ZhiyuRoomClient } from "@platform/core";
 import { MeetingPanel } from "@/components/zhiyu/MeetingPanel";
 import { CaptureSession } from "@/components/voice/CaptureSession";
-import { createEventSourceTransport, type EventSourceLike } from "@/lib/zhiyu-room-transport";
+import { createEventSourceTransport } from "@/lib/zhiyu-room-transport";
 import { DecisionCard } from "@/components/zhiyu/DecisionCard";
 import { isNonChatRow, nonChatLabelKey, nonChatLabelParams, nonChatVisible } from "@/lib/zhiyu-events";
 import { fetchVoiceCatalog, speechPlayer, VoiceError, type VoiceCatalog } from "@/lib/voice";
@@ -326,9 +326,6 @@ export function ZhiyuRoomPage() {
     const transport = createEventSourceTransport({
       roomId,
       request: (p) => fetch(p),
-      // The DOM EventSource satisfies the structural shape; the cast is the
-      // one place the browser global meets the injectable interface.
-      eventSource: (url) => new EventSource(url) as unknown as EventSourceLike,
       onConnectionChange: (open) => setStreamOpen(open),
       onOverlay: (payload) => {
         const o = payload as { type?: string; memberId?: string; display?: string; delta?: string };
