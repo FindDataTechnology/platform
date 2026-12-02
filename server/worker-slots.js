@@ -167,6 +167,7 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
               ...[...workers].map((w) => w.persona).filter(Boolean),
               persona,
             ],
+            streamingPresets: dshProfile.streamingPresetIdsOf(ctx),
             workspace: ctx.workerSpawnParams?.cwd ?? null,
           });
         }

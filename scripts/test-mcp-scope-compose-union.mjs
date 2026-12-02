@@ -50,7 +50,7 @@ const db = await import("../db.js");
 await db.initDb();
 const catalog = await import("../catalog.js");
 const extensionStore = await import("../extension-store.js");
-const { writeMcpPatch, writeCatalogAgentPresets } = await import("../dsh-profile.js");
+const { writeMcpPatch, writeCatalogAgentPresets, streamingPresetIdsOf } = await import("../dsh-profile.js");
 
 const OWNER = "owner@cell.test";
 const PATCH = path.join(process.env.DSH_HOME, "profiles", "platform", "mcp.patch.yml");
@@ -75,7 +75,7 @@ const pack = (id, mcpName, agentId) => ({
     agents: [{ id: agentId, name: agentId, status: "installed" }],
   },
 });
-for (const p of [["pack-a", "priv-a", "alpha"], ["pack-b", "priv-b", "beta"]]) {
+for (const p of [["pack-a", "priv-a", "alpha"], ["pack-b", "priv-b", "beta"], ["pack-c", "priv-c", "gamma"]]) {
   const [id, mcpName, agentId] = p;
   const { manifest, report } = pack(id, mcpName, agentId);
   db.upsertInstalledPack({ packId: id, name: id, version: 1, manifest, report });
@@ -84,6 +84,7 @@ await catalog.refresh(null);
 writeCatalogAgentPresets([
   { type: "agent-remote", mode: "chat", id: "alpha", name: "alpha", description: "seed" },
   { type: "agent-remote", mode: "chat", id: "beta", name: "beta", description: "seed" },
+  { type: "agent-remote", mode: "chat", id: "gamma", name: "gamma", description: "seed" },
 ]);
 
 // Shared baseline row (absent scope) + two cell-private rows + a private row
@@ -101,9 +102,9 @@ test("off: activePresets is inert — composition byte-identical", async () => {
   delete process.env.MCP_SCOPE_MODE;
   await compose({ agentPreset: "alpha" });
   const withoutOption = fs.readFileSync(PATCH);
-  await compose({ agentPreset: "alpha", activePresets: ["alpha", "beta"] });
+  await compose({ agentPreset: "alpha", activePresets: ["alpha", "beta"], streamingPresets: ["beta"] });
   const withOption = fs.readFileSync(PATCH);
-  assert.deepEqual(withOption, withoutOption, "off patch bytes must not change when activePresets is passed");
+  assert.deepEqual(withOption, withoutOption, "off patch bytes must not change when activePresets/streamingPresets are passed");
   // Old subtractive focus still applies off: beta's ref is dropped.
   const names = patchNames();
   assert.ok(names.includes("priv-a"), "off keeps the focused preset's ref");
@@ -156,4 +157,53 @@ test("on: budget overflow prunes private only, never baseline", async () => {
   assert.ok(bulk.includes("bulk-00"), "the rest of the private set survives");
   assert.ok(names.includes("shared-base"), "shared baseline survives pruning");
   assert.ok(names.includes("op-base"), "operator baseline survives pruning");
+});
+
+test("on: streaming presets come from the runtime's existing turn state", () => {
+  // ctx.streamingSessions() is derived from ctx.turnStateBySession (context.js),
+  // and bridge.preparedPreset(sid) is the session→preset map. No new tracker.
+  const sessions = new Map([
+    ["s-live", "beta"],
+    ["s-idle", "gamma"],
+  ]);
+  const ctx = {
+    currentPreset: "alpha",
+    streamingSessions: () => ["s-live"],
+    dshBridge: { preparedPreset: (sid) => sessions.get(sid) ?? null },
+  };
+  assert.deepEqual(streamingPresetIdsOf(ctx), ["beta"]);
+  assert.deepEqual(streamingPresetIdsOf({}), [], "no turn state ⇒ no streaming preset");
+});
+
+test("on: hard-limit overflow drops the other active session, not the streaming one", async () => {
+  process.env.MCP_SCOPE_MODE = "cell";
+  process.env.CELL_MCP_SOFT_LIMIT = "1";
+  process.env.CELL_MCP_HARD_LIMIT = "2";
+  try {
+    await compose({ agentPreset: "alpha", activePresets: ["alpha", "beta", "gamma"], streamingPresets: ["beta"] });
+    const names = patchNames();
+    assert.ok(names.includes("priv-b"), "streaming session beta's private server survives");
+    assert.ok(names.includes("priv-a"), "default preset's private server outranks other active sessions");
+    assert.equal(names.includes("priv-c"), false, "non-streaming other session is the one dropped");
+    assert.ok(names.includes("shared-base"), "shared baseline never pruned");
+  } finally {
+    delete process.env.CELL_MCP_SOFT_LIMIT;
+    delete process.env.CELL_MCP_HARD_LIMIT;
+  }
+});
+
+test("on: a streaming session's private server outranks the default preset", async () => {
+  process.env.MCP_SCOPE_MODE = "cell";
+  process.env.CELL_MCP_SOFT_LIMIT = "1";
+  process.env.CELL_MCP_HARD_LIMIT = "1";
+  try {
+    await compose({ agentPreset: "alpha", activePresets: ["alpha", "beta"], streamingPresets: ["beta"] });
+    const names = patchNames();
+    assert.ok(names.includes("priv-b"), "streaming beta kept at hard limit 1");
+    assert.equal(names.includes("priv-a"), false, "default preset drops before a streaming session");
+    assert.ok(names.includes("op-base"), "operator baseline is never a candidate");
+  } finally {
+    delete process.env.CELL_MCP_SOFT_LIMIT;
+    delete process.env.CELL_MCP_HARD_LIMIT;
+  }
 });
