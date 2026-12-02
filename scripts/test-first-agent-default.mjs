@@ -115,6 +115,33 @@ test("2.3 a squatter on the reserved id is reported, not overwritten", () => {
   assert.equal(db.rows.length, 1);
 });
 
+test("3.1 a boot-written pick stays upgradeable to an installed pack", () => {
+  // Measured 2026-12-02 (two consecutive fresh boots): the auto-selected
+  // steward read back as `explicit`, which would have pinned every account to
+  // the built-in row and made a later `team-steward` install unreachable.
+  // The boot stamps `agent.preset.autoselected`; `explicitPreset` excludes it.
+  const autoSelected = "official-steward";
+  const legacyPreset = "official-steward";
+  const explicitPreset =
+    legacyPreset && legacyPreset !== "standard" && legacyPreset !== autoSelected ? legacyPreset : null;
+  assert.equal(explicitPreset, null, "a boot-written value is not an explicit pick");
+  const r = resolveFirstAgent({
+    explicitPreset,
+    installedStewardId: "team-steward",
+    builtinId: "official-steward",
+    known: KNOWN,
+  });
+  assert.deepEqual(r, { id: "team-steward", source: "installed-pack" });
+  // A real user pick still wins over the pack.
+  const user = resolveFirstAgent({
+    explicitPreset: "lex-x",
+    installedStewardId: "team-steward",
+    builtinId: "official-steward",
+    known: KNOWN,
+  });
+  assert.deepEqual(user, { id: "lex-x", source: "explicit" });
+});
+
 test("2.4 the copilot fallback resolves the seeded steward and honours the kill switch", () => {
   const db = fakeDb();
   ensureHostSteward(db);

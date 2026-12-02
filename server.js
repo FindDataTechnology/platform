@@ -1178,17 +1178,19 @@ async function initDshAgent() {
   const installedStewardId = ["team-steward"].find((id) => knownPresets.has(id)) ?? null;
   // What counts as an EXPLICIT pick (first-agent-default):
   //   - the `agent.preset.explicit` marker, written by a user switch;
-  //   - any persisted preset other than `standard`, which can only have come
-  //     from a switch.
+  //   - a persisted preset other than `standard` that the BOOT did not write
+  //     itself (`agent.preset.autoselected` records the boot's own choice, so a
+  //     later `team-steward` install can still upgrade the default).
   // A persisted `standard` with no marker is the OLD automatic default, so it
   // migrates once to the steward instead of pinning the account to the plain
   // assistant forever. (Before this change every boot wrote `standard` here.)
   const markedExplicit = ctx.db.getPreference("agent.preset.explicit");
+  const autoSelected = ctx.db.getPreference("agent.preset.autoselected");
   const legacyPreset = ctx.db.getPreference("agent.preset");
   const explicitPreset =
     markedExplicit && knownPresets.has(markedExplicit)
       ? markedExplicit
-      : legacyPreset && legacyPreset !== DEFAULT_AGENT_PRESET
+      : legacyPreset && legacyPreset !== DEFAULT_AGENT_PRESET && legacyPreset !== autoSelected
         ? legacyPreset
         : null;
   const { id: firstAgentId, source: firstAgentSource } = (
@@ -1215,6 +1217,14 @@ async function initDshAgent() {
   } else {
     console.log(`[dsh] first agent: ${ctx.currentPreset} (source=${firstAgentSource})`);
   }
+  // Record the BOOT's own pick so the next boot can tell it from a user pick:
+  // without this, the auto-selected steward reads back as an explicit choice
+  // and a later `team-steward` install could never replace it. Only the
+  // non-explicit sources are stamped; a user pick clears the stamp.
+  try {
+    if (firstAgentSource === "explicit") ctx.db.setPreference("agent.preset.autoselected", null);
+    else ctx.db.setPreference("agent.preset.autoselected", ctx.currentPreset);
+  } catch { /* a preference write failure must not block boot */ }
   // A pack agent selection is a preset choice, so the switcher's agent label
   // follows the preset across restarts instead of resetting to `local`.
   ctx.currentAgentId = ctx.catalogAgentForPreset?.(ctx.currentPreset) ?? "local";
