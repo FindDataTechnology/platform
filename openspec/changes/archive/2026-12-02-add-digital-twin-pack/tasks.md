@@ -20,3 +20,4 @@
 ## Workflow follow-up
 
 - 验收全绿后归档本 change（`openspec archive add-digital-twin-pack`），并把 packId 与验收读数回填 `notes` 或单独的 change 记录。
+- 2026-12-02 归档后跟进修复（不重开本 change）：`digital-twin-manifest-template` 技能原骨架已含 skills/agents/facade，但正文未点明「产出即平台 pack 清单、禁止自造 metadata/corpus/reception 顶层 schema」，导师验收时仍自造了旧结构。现已改为带完整 worked example 的平台清单骨架 + 明令禁止旧 schema，并加 `scripts/test-digital-twin-manifest-template.mjs` 用真校验器钉住；包已发 v2（packId `bNMxRv4mdSWfswP5AipjWw`）。
