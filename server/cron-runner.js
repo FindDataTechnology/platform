@@ -1335,7 +1335,7 @@ export async function parkPersonaForTurn(ctx, preset, childSessionId) {
       // Off mode keeps the pre-change path (no extra write).
       if (dshProfile.mcpScopeMode() !== "off") {
         try {
-          await dshProfile.writeMcpPatch({
+          await (ctx.composeMcpPatch ?? ((w) => w()))(() => dshProfile.writeMcpPatch({
             mcpOverlay: ctx.runtimeMcpOverlay ?? null,
             userGroups: ctx.runtimeOwnerGroups ?? null,
             ownerEmail: ctx.runtimeOwnerEmail ?? null,
@@ -1344,7 +1344,7 @@ export async function parkPersonaForTurn(ctx, preset, childSessionId) {
             streamingPresets: dshProfile.streamingPresetIdsOf(ctx),
             enrichmentEnabled: ctx.db?.getPreference?.("tool.description.enrichment") !== "false",
             workspace: bridge.getCwd?.() ?? null,
-          });
+          }));
         } catch (e) {
           console.warn(`[cron] scoped mcp patch for ${preset} failed (turn continues): ${e?.message || e}`);
         }

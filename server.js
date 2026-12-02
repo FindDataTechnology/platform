@@ -144,7 +144,7 @@ import { auditorMcpFace } from "./lib/auditor-tool-face.js";
 import { formatWakeLine } from "./lib/wake-metrics.js";
 import * as lineTokenRenewal from "./server/line-token-renewal.js";
 import * as lineCredentialsLib from "./line-credentials.js";
-import { createCredentialDelivery, mcpPatchDeliveryDecision } from "./server/dsh-mcp-delivery.js";
+import { createCredentialDelivery, createStalePatchReloader, mcpPatchDeliveryDecision } from "./server/dsh-mcp-delivery.js";
 import { buildLaneLookup } from "./server/llm-lane.js";
 import * as turnPricing from "./server/turn-pricing.js";
 import { createMonitoringRoutes } from "./server/routes/monitoring.js";
@@ -1541,6 +1541,19 @@ async function initDshAgent() {
     maxDeferredMs: 15 * 60 * 1000,
   });
   ctx.drainDeferredCredentialRestart = () => credentialDelivery.drainIfIdle();
+  // Every direct writeMcpPatch caller (cron park, worker slots, chat/session
+  // restore, focus routes) composes through here so a stale child is reloaded
+  // even when the file itself was reused unchanged. dshUpdateMcp keeps its
+  // richer decision (credential diff, settle) and does not use this wrapper.
+  ctx.composeMcpPatch = createStalePatchReloader({
+    getPatchPath: () => ctx.dshBridge?.getMcpPatch?.() ?? null,
+    getChildBytes: () => ctx.dshBridge?.getMcpPatchBytes?.() ?? null,
+    readBytes: (p) => readFileSync(p, "utf8"),
+    markDelivered: (bytes) => ctx.dshBridge?.markMcpPatchDelivered?.(bytes),
+    hotswapEnabled: () => hotswapEnabled,
+    deliver: (patchPath, opts) => credentialDelivery.onCredentialChange(patchPath, opts),
+    isPending: () => credentialDelivery.pending,
+  });
   ctx.dshUpdateMcp = (mcpOverlay, userGroups = null, ownerEmail = undefined) => {
     const update = async () => {
       // ownerEmail undefined = "keep whoever the runtime last served" (global

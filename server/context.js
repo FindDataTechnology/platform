@@ -256,6 +256,9 @@ export function createAppContext(config) {
     // rewrite the watched mcp.patch.yml so cordis HMR hot-swaps dsh-mcp-client
     // (no process restart). Assigned by initDshAgent.
     dshUpdateMcp: null,
+    // Composition-time staleness guard (server.js): wraps a writeMcpPatch call
+    // so an unchanged patch with a child spawned on older bytes reloads.
+    composeMcpPatch: null,
     // The identity the effective profile is currently generated for (a cell's
     // user, or the last user whose bindings were applied). Resolves the
     // registry-credential lookup in writeMcpPatch; null = auth off / machine

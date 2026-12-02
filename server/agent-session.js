@@ -1222,7 +1222,7 @@ async function switchPresetToInner(id, { freshSession = false } = {}) {
     // spawn, so the same-path rewrite IS the delivery (design D2). The overlay/
     // groups/owner reproduce the runtime's effective profile so nothing the
     // current identity narrowed re-opens.
-    await dshProfile.writeMcpPatch({
+    await (ctx.composeMcpPatch ?? ((w) => w()))(() => dshProfile.writeMcpPatch({
       mcpOverlay: ctx.runtimeMcpOverlay ?? null,
       userGroups: ctx.runtimeOwnerGroups ?? null,
       ownerEmail: ctx.runtimeOwnerEmail,
@@ -1235,7 +1235,7 @@ async function switchPresetToInner(id, { freshSession = false } = {}) {
       // The lane's outputs must land in the workspace the runtime actually
       // serves from (it can change); the bridge's cwd IS that value.
       workspace: ctx.dshBridge?.getCwd?.() ?? null,
-    });
+    }));
     await dshProfile.writeSkillsPatch({ agentPreset: id });
     await restartWhenFree(() => ctx.dshBridge.restart({ agentPreset: id }));
     logConfigApply("preset", decision);
@@ -1250,7 +1250,7 @@ async function switchPresetToInner(id, { freshSession = false } = {}) {
     // runs the old preset — restore them to the live preset so a failed
     // switch is not half-applied (the next boot re-derives regardless).
     try {
-      await dshProfile.writeMcpPatch({
+      await (ctx.composeMcpPatch ?? ((w) => w()))(() => dshProfile.writeMcpPatch({
         mcpOverlay: ctx.runtimeMcpOverlay ?? null,
         userGroups: ctx.runtimeOwnerGroups ?? null,
         ownerEmail: ctx.runtimeOwnerEmail,
@@ -1258,7 +1258,7 @@ async function switchPresetToInner(id, { freshSession = false } = {}) {
         activePresets: activePresetsOf(ctx.currentPreset),
         streamingPresets: dshProfile.streamingPresetIdsOf(ctx),
         enrichmentEnabled: ctx.db.getPreference("tool.description.enrichment") !== "false",
-      });
+      }));
       await dshProfile.writeSkillsPatch({ agentPreset: ctx.currentPreset });
     } catch (restoreErr) {
       console.warn(`[dsh] preset switch patch restore failed: ${restoreErr.message}`);
@@ -1573,7 +1573,7 @@ function listWorkspaces() {
         console.warn(`[chat] focused skills patch for ${preset} failed (turn continues): ${e?.message || e}`);
       }
       try {
-        await dshProfile.writeMcpPatch({
+        await (ctx.composeMcpPatch ?? ((w) => w()))(() => dshProfile.writeMcpPatch({
           mcpOverlay: ctx.runtimeMcpOverlay ?? null,
           userGroups: ctx.runtimeOwnerGroups ?? null,
           ownerEmail: ctx.runtimeOwnerEmail,
@@ -1582,7 +1582,7 @@ function listWorkspaces() {
           streamingPresets: dshProfile.streamingPresetIdsOf(ctx),
           enrichmentEnabled: ctx.db?.getPreference?.("tool.description.enrichment") !== "false",
           workspace: bridge.getCwd?.() ?? null,
-        });
+        }));
       } catch (e) {
         console.warn(`[chat] focused mcp patch for ${preset} failed (turn continues): ${e?.message || e}`);
       }

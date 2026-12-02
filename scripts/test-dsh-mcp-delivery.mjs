@@ -6,7 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const { createCredentialDelivery, mcpPatchDeliveryDecision } = await import("../server/dsh-mcp-delivery.js");
+const { createCredentialDelivery, createStalePatchReloader, mcpPatchDeliveryDecision } = await import("../server/dsh-mcp-delivery.js");
 
 const silentLog = { log: () => {}, warn: () => {}, error: () => {} };
 
@@ -261,4 +261,114 @@ test("credential change and a different spawn path still force a restart", () =>
   assert.equal(decision({ childPatchPath: "/member/mcp.patch.yml" }), "restart");
   assert.equal(decision({ hotswapEnabled: false }), "restart");
   assert.equal(decision({ patchPath: null }), "restart");
+});
+
+// ── Stale-child reload for direct compositions (the remaining half) ─────────
+// dshUpdateMcp runs the stale decision, but background/periodic writers
+// (cron park, worker slots, chat/session restore, focus routes) called
+// writeMcpPatch directly: every composition logged "reused (unchanged)", the
+// child kept older bytes, and no `[mcp-delivery] stale patch reload` ever
+// fired because nothing ran the decision on those paths.
+
+function reloaderFixture({ childBytes = null, fileBytes = "v2" } = {}) {
+  const files = new Map([["/cell/mcp.patch.yml", fileBytes]]);
+  const state = { childBytes, delivers: 0, marks: [], logs: [] };
+  const reloadIfStale = createStalePatchReloader({
+    getPatchPath: () => "/cell/mcp.patch.yml",
+    getChildBytes: () => state.childBytes,
+    readBytes: (p) => files.get(p),
+    markDelivered: (b) => state.marks.push(b),
+    hotswapEnabled: () => true,
+    deliver: async (patchPath, { label } = {}) => {
+      state.delivers += 1;
+      state.childBytes = files.get(patchPath); // a restart re-snapshots bytes
+      return "restarted";
+    },
+    isPending: () => false,
+    log: { log: (m) => state.logs.push(m), warn: () => {}, error: () => {} },
+  });
+  return { files, state, reloadIfStale };
+}
+
+test("direct composition with a stale child schedules exactly one reload", async () => {
+  const { state, reloadIfStale } = reloaderFixture({ childBytes: "v1", fileBytes: "v2" });
+  // Background composition: write reuses the unchanged file (v2 === v2).
+  const r = await reloadIfStale(() => Promise.resolve("/cell/mcp.patch.yml"));
+  assert.equal(r, "/cell/mcp.patch.yml");
+  assert.equal(state.delivers, 1, "one reload scheduled");
+  // The next periodic composition finds a fresh child — no storm.
+  await reloadIfStale(() => Promise.resolve("/cell/mcp.patch.yml"));
+  await reloadIfStale(() => Promise.resolve("/cell/mcp.patch.yml"));
+  assert.equal(state.delivers, 1, "still one after the child caught up");
+  assert.equal(state.logs.length, 1, "the scheduling decision is logged once");
+  assert.ok(state.logs[0].includes("[mcp-delivery] stale patch reload"), state.logs[0]);
+});
+
+test("fresh child + unchanged file schedules nothing and logs nothing", async () => {
+  const { state, reloadIfStale } = reloaderFixture({ childBytes: "v2", fileBytes: "v2" });
+  await reloadIfStale(() => Promise.resolve("/cell/mcp.patch.yml"));
+  assert.equal(state.delivers, 0);
+  assert.equal(state.marks.length, 0);
+  assert.equal(state.logs.length, 0, "no spam on the healthy path");
+});
+
+test("a real rewrite rides HMR (marks delivered) instead of restarting", async () => {
+  const { files, state, reloadIfStale } = reloaderFixture({ childBytes: "v1", fileBytes: "v1" });
+  const write = () => {
+    files.set("/cell/mcp.patch.yml", "v2"); // the write changed the file
+    return Promise.resolve("/cell/mcp.patch.yml");
+  };
+  await reloadIfStale(write);
+  assert.equal(state.delivers, 0, "the watcher hot-swaps a real write");
+  assert.deepEqual(state.marks, ["v2"], "bytes recorded so the next unchanged composition is fresh");
+});
+
+test("concurrent compositions on a stale child dedupe to one reload", async () => {
+  const { state, reloadIfStale } = reloaderFixture({ childBytes: "v1", fileBytes: "v2" });
+  // cron park + chat park + worker slot firing in the same tick.
+  await Promise.all([
+    reloadIfStale(() => Promise.resolve("/cell/mcp.patch.yml")),
+    reloadIfStale(() => Promise.resolve("/cell/mcp.patch.yml")),
+    reloadIfStale(() => Promise.resolve("/cell/mcp.patch.yml")),
+  ]);
+  assert.equal(state.delivers, 1, "no per-composition storm");
+});
+
+test("a deferred reload already pending suppresses further scheduling", async () => {
+  const files = new Map([["/cell/mcp.patch.yml", "v2"]]);
+  const state = { childBytes: "v1", delivers: 0, logs: [] };
+  const reloadIfStale = createStalePatchReloader({
+    getPatchPath: () => "/cell/mcp.patch.yml",
+    getChildBytes: () => state.childBytes,
+    readBytes: (p) => files.get(p),
+    hotswapEnabled: () => true,
+    deliver: async () => { state.delivers += 1; },
+    isPending: () => true, // controller holds a deferred restart for the turn boundary
+    log: { log: (m) => state.logs.push(m), warn: () => {}, error: () => {} },
+  });
+  await reloadIfStale(() => Promise.resolve("/cell/mcp.patch.yml"));
+  await reloadIfStale(() => Promise.resolve("/cell/mcp.patch.yml"));
+  assert.equal(state.delivers, 0, "pending delivery owns the reload");
+  assert.equal(state.logs.length, 0);
+});
+
+test("CRUD path keeps working: hotswap off forces a restart for a real write", async () => {
+  const files = new Map([["/cell/mcp.patch.yml", "v1"]]);
+  const state = { childBytes: "v1", delivers: 0, marks: [] };
+  const reloadIfStale = createStalePatchReloader({
+    getPatchPath: () => "/cell/mcp.patch.yml",
+    getChildBytes: () => state.childBytes,
+    readBytes: (p) => files.get(p),
+    markDelivered: (b) => state.marks.push(b),
+    hotswapEnabled: () => false,
+    deliver: async () => { state.delivers += 1; state.childBytes = files.get("/cell/mcp.patch.yml"); },
+    isPending: () => false,
+    log: { log: () => {}, warn: () => {}, error: () => {} },
+  });
+  await reloadIfStale(() => {
+    files.set("/cell/mcp.patch.yml", "v2");
+    return Promise.resolve("/cell/mcp.patch.yml");
+  });
+  assert.equal(state.delivers, 1, "without HMR the fresh patch must be delivered by restart");
+  assert.equal(state.marks.length, 0);
 });
