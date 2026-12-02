@@ -4592,6 +4592,7 @@
       "submit": "Crear"
     },
     "room": {
+      "knowledgeRefs": "Fuentes de conocimiento",
       "menu": "Menú de la sala",
       "deck": "Panel de control",
       "view": {
@@ -6426,6 +6427,17 @@
     "actSettings": "Abrir ajustes"
   },
   "knowledge": {
+    "search": {
+      "placeholder": "Buscar conceptos por título o contenido",
+      "action": "Buscar",
+      "results": "{{count}} resultados",
+      "empty": "Ningún concepto coincide",
+      "unverified": "Sin revisar",
+      "stale": "Obsoleto",
+      "supersededBy": "Tiene reemplazo",
+      "team": "Equipo",
+      "failed": "Búsqueda fallida"
+    },
     "bulk": {
       "selected": "Seleccionados {{count}}",
       "selectAll": "Seleccionar todo",

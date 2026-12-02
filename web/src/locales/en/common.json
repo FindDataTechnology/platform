@@ -4592,6 +4592,7 @@
       "submit": "Create"
     },
     "room": {
+      "knowledgeRefs": "Knowledge sources",
       "menu": "Room menu",
       "deck": "Control deck",
       "view": {
@@ -6426,6 +6427,17 @@
     "actSettings": "Open settings"
   },
   "knowledge": {
+    "search": {
+      "placeholder": "Search concepts by title or wording",
+      "action": "Search",
+      "results": "{{count}} results",
+      "empty": "No concepts matched",
+      "unverified": "Unreviewed",
+      "stale": "Stale",
+      "supersededBy": "Has replacement",
+      "team": "Team",
+      "failed": "Search failed"
+    },
     "bulk": {
       "selected": "Selected {{count}}",
       "selectAll": "Select all",
