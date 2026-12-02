@@ -1,7 +1,10 @@
-// ChatHeaderKit — 壹座's session header rendered through the published
-// @finddatatechnology/chat-kit primitive (unify-outward-conversation-windows
+// ChatHeaderKit — 壹座's session header rendered through the in-tree
+// @finddatatechnology/chat-kit source (unify-outward-conversation-windows
 // §1.2). Mounted only when VITE_CHAT_KIT_COMPONENTS is on; the store-bound
 // ChatHeader stays the default and the rollback.
+//
+// shortcut: imports the kit source directly because npm latest (0.1.1) predates
+// ChatHeader. Switch back to the package name once a newer version publishes.
 //
 // The store still owns every value: this component reads it, projects it with
 // `toChatHeaderProps`, and passes callbacks back down. The package renders the
@@ -9,7 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { ChatHeader as KitChatHeader } from "@finddatatechnology/chat-kit";
+import { ChatHeader as KitChatHeader } from "../../../../packages/chat-kit/src/ChatHeader";
 import { useChatStore } from "@platform/core";
 import type { ClientMessage } from "@platform/core";
 import { ChatSessionMenu } from "@/components/ChatSessionMenu";
