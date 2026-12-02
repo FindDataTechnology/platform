@@ -296,8 +296,15 @@ export function registerCustodyRoutes(ctx) {
     return file;
   };
 
+  // Restore ONLY into a fresh sibling directory. Restoring over the live tree is
+  // deliberately not exposed: the customer-facing entry is "bring the backup
+  // back somewhere I can inspect", not "rewrite what is running". The live
+  // index is untouched (restoreArchive is additive: INSERT OR IGNORE for
+  // sessions, skip-existing for messages/files).
   app.post("/api/custody/restore", async (req, res) => {
     if (!ctx.requireAdmin(req, res)) return;
+    if (req.body?.target !== "new-space") return res.status(400).json({ error: 'target must be "new-space"' });
+    if (req.body?.confirm !== true) return res.status(400).json({ error: "confirm: true is required" });
     const db = ctx.db?.getDb?.() ?? ctx.db;
     const backupId = String(req.body?.backupId ?? "");
     if (!backupId) return res.status(400).json({ error: "backupId is required" });
@@ -306,8 +313,9 @@ export function registerCustodyRoutes(ctx) {
     try {
       const file = await fetchArchiveFile(row.object_key);
       try {
-        const counts = await restoreArchive({ db, archivePath: file, dataDir: cellRoot() });
-        res.json({ ok: true, ...counts });
+        const dest = path.join(path.dirname(cellRoot()), `${cellId()}-restored-${Date.now()}`);
+        const counts = await restoreArchive({ db, archivePath: file, dataDir: dest });
+        res.json({ ok: true, target: "new-space", path: dest, ...counts });
       } finally {
         try { fs2.rmSync(file, { force: true }); } catch { /* best effort */ }
       }

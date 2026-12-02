@@ -39,6 +39,26 @@ export function targetError(error: string | null | undefined): boolean {
   return typeof error === "string" && TARGET_ERROR.test(error);
 }
 
+export interface PolicyDraft {
+  windowDays: string;
+  keepLast: string;
+}
+
+export type PolicyParse =
+  | { ok: true; windowDays: number; keepLast: number }
+  | { ok: false; error: "windowDays" | "keepLast" };
+
+// 0 = keep forever. Empty keepLast means "no floor". Rejects negative and
+// fractional values rather than silently coercing them via Number() — a typo
+// in a deletion policy should not become a different policy.
+export function parsePolicyInput(draft: PolicyDraft): PolicyParse {
+  const days = draft.windowDays.trim();
+  const keep = draft.keepLast.trim();
+  if (!/^\d+$/.test(days)) return { ok: false, error: "windowDays" };
+  if (keep !== "" && !/^\d+$/.test(keep)) return { ok: false, error: "keepLast" };
+  return { ok: true, windowDays: Number(days), keepLast: keep === "" ? 0 : Number(keep) };
+}
+
 export function deriveBackupState(backup: BackupView): BackupState {
   // No target configured is the blocker even before the first run.
   if (!backup.configured) return "unreachable";

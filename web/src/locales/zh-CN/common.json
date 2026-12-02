@@ -1717,6 +1717,62 @@
           }
         }
       },
+      "actionFailed": "操作未能完成（{{error}}）。",
+      "policy": {
+        "title": "保留策略",
+        "hint": "各类会话保留多久。保存后，下一次定时清理会按新策略执行。",
+        "windowDays": "保留天数",
+        "keepLast": "至少保留最近 N 次",
+        "save": "保存",
+        "saving": "保存中…",
+        "saved": "策略已保存。",
+        "zeroNote": "0 天表示永久保留；「至少保留最近 N 次」保证每个定时任务的最新若干次不被清掉。",
+        "invalid": {
+          "windowDays": "保留天数必须是 ≥ 0 的整数。",
+          "keepLast": "保留次数必须是 ≥ 0 的整数。"
+        }
+      },
+      "preview": {
+        "title": "预览清理",
+        "button": "预览",
+        "running": "预览中…",
+        "empty": "按当前策略，现在不会删除任何内容。",
+        "summary": "将删除 {{sessions}} 个会话、{{messages}} 条消息（{{size}}）。",
+        "transcripts": "随之删除的转录：{{count}} 个",
+        "sampleRow": "{{id}} · {{kind}} · {{time}}"
+      },
+      "export": {
+        "title": "导出",
+        "hint": "把对话、转录与文件打包成一个可下载的归档。",
+        "button": "开始导出",
+        "running": "导出中…",
+        "ready": "归档已就绪：{{entries}} 个文件，{{size}}。",
+        "failed": "导出失败：{{error}}",
+        "download": "下载归档",
+        "expires": "链接过期时间：{{time}}",
+        "label": "设置页导出"
+      },
+      "backupNow": {
+        "hint": "在每日计划之外，立即向 RustFS 备份一次。",
+        "button": "立即备份",
+        "running": "备份中…",
+        "done": "备份完成。"
+      },
+      "restore": {
+        "title": "恢复",
+        "hint": "把备份恢复到新空间，正在运行的空间绝不会被覆盖。",
+        "none": "暂无可恢复的备份。",
+        "notDrilled": "未验证",
+        "action": "恢复到新空间",
+        "confirmTitle": "确定要恢复这个备份？",
+        "confirmBody": "备份 {{id}}（{{time}}）将解包到一个新的同级目录，现有数据不会被替换。",
+        "confirmLabel": "恢复",
+        "cancelLabel": "取消",
+        "restoring": "恢复中…",
+        "done": "已恢复 {{sessions}} 个会话、{{messages}} 条消息。",
+        "path": "恢复到：{{path}}",
+        "failed": "恢复失败：{{error}}"
+      },
       "method": "读数口径：{{note}}"
     }
   },

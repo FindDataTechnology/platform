@@ -5,7 +5,7 @@
 // real shape GET /api/storage/summary can return.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deriveBackupState, targetError } from "../web/src/lib/custodyState.ts";
+import { deriveBackupState, parsePolicyInput, targetError } from "../web/src/lib/custodyState.ts";
 
 const run = (patch) => ({ status: "ready", usable: false, error: null, startedAt: "2026-12-02T00:00:00.000Z", lastDrill: null, ...patch });
 
@@ -74,4 +74,19 @@ test("targetError only matches target/socket wording", () => {
   assert.equal(targetError("upload failed: 403"), true);
   assert.equal(targetError(null), false);
   assert.equal(targetError("zip entry missing"), false);
+});
+
+test("policy input: whole non-negative numbers only", () => {
+  assert.deepEqual(parsePolicyInput({ windowDays: "0", keepLast: "0" }), { ok: true, windowDays: 0, keepLast: 0 });
+  assert.deepEqual(parsePolicyInput({ windowDays: "30", keepLast: "" }), { ok: true, windowDays: 30, keepLast: 0 });
+  assert.deepEqual(parsePolicyInput({ windowDays: "7", keepLast: "3" }), { ok: true, windowDays: 7, keepLast: 3 });
+});
+
+test("policy input: negatives, fractions and blanks are refused, not coerced", () => {
+  // A typo in a deletion policy must not silently become a different policy.
+  assert.deepEqual(parsePolicyInput({ windowDays: "-1", keepLast: "0" }), { ok: false, error: "windowDays" });
+  assert.deepEqual(parsePolicyInput({ windowDays: "1.5", keepLast: "0" }), { ok: false, error: "windowDays" });
+  assert.deepEqual(parsePolicyInput({ windowDays: "", keepLast: "0" }), { ok: false, error: "windowDays" });
+  assert.deepEqual(parsePolicyInput({ windowDays: "0", keepLast: "-2" }), { ok: false, error: "keepLast" });
+  assert.deepEqual(parsePolicyInput({ windowDays: "0", keepLast: "two" }), { ok: false, error: "keepLast" });
 });
