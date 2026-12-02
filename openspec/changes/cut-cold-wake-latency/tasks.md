@@ -73,7 +73,7 @@ gitee/main 已有：`startupTimeoutMs`（E1 主体）、`static-warm`（E3）、
 ## 12. B3 — compose 结果复用
 
 - [x] 12.1 同 boot 复用组合结果（实现方式与原文不同，2026-12-02 记录）：entries 本身依赖 host URL/凭据解析，无法整块复用；改为给 `writeMcpPatch` 传一个 boot 级 `composeCache`，复用 `getCanonicalBriefs()`、`packPersonaToolFaces()`、`sharedBenchCredential()` 三个昂贵输入，第二次组合不再重读。同 boot 同快照，不跨请求复用。
-- [ ] 12.2 回归：最终 `mcp.patch.yml` 与改动前逐字节一致；`tool-description.json` 只生成一次（日志计数）。现状：overlay/focus/connector/registry 相关 57 个用例全绿；**逐字节 golden 尚未在本地做**，交 CI 全量。
+- [x] 12.2 回归：最终 `mcp.patch.yml` 与改动前逐字节一致；`tool-description.json` 的 canonical briefs 只生成一次。`scripts/test-wake-compose-parity.mjs` 3/3 绿（2026-12-02）：无缓存写入器与「dry-run + 最终写」两路输出逐字节等于 `scripts/fixtures/mcp-patch-cold-wake.golden.yml`（前者即改动前路径）；空 boot cache 下 `getCanonicalBriefs` 生成路径只命中一次、第二次组合复用，种子 cache 被两路原样采用。备注：overlay 文件仍随 dry-run/最终写各物化一次（B3 前既有语义，只有 `generatedAt` 变），B3 去掉的是昂贵的 briefs 读取；让文件也只写一次属行为改动，不在 12.2 范围。
 - [x] 12.3 prod 验收：并发冷启样本 `mcp-compose + mcp-write` 合计下降 ≥40%。prod（sha-76e68e7）同 cell 样本：改动前 8211ms + 7226ms = 15.4s；改动后 5517ms + 239ms = 5.76s（↓63%）。单样本，方向明确；mcp-compose 仍有 5.5s（entries 构建未复用），后续可再压。
 
 ## 13. B4 — 预热节流
