@@ -1,6 +1,6 @@
 {
   "name": "@finddatatechnology/chat-kit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Host-agnostic conversation window primitives: message bubbles, composer shell, welcome block. Semantic structure with per-site CSS variables.",
   "type": "module",
   "license": "MIT",
@@ -14,7 +14,8 @@
   "files": ["dist"],
   "scripts": {
     "build": "tsc -p tsconfig.json && cp src/styles.css dist/styles.css",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/"
   },
   "peerDependencies": { "react": ">=18" },
   "devDependencies": { "@types/react": "^19.0.0", "typescript": "^5.7.0" }
