@@ -21,6 +21,7 @@ export function registerEnvironmentRoutes(ctx) {
     const face = readPoolFace({
       registry: environmentPool.registry ?? null,
       storeDb: environmentPool.storeDb ?? null,
+      ledgerDb: environmentPool.ledgerDb ?? null,
       isHot: environmentPool.isHot ?? (() => false),
       poolOf: environmentPool.poolOf ?? (() => ({})),
     });
