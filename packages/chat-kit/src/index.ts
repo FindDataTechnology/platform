@@ -52,3 +52,18 @@ export type {
 export { Welcome } from "./Welcome.js";
 export type { WelcomeSuggestion } from "./Welcome.js";
 export { StatusLine } from "./Status.js";
+export { SiteCopilot } from "./SiteCopilot.js";
+export type { SiteCopilotProps, SiteCopilotLocation } from "./SiteCopilot.js";
+export { buildWindowSession } from "./window-session.js";
+export type {
+  WindowSession,
+  WindowSessionInput,
+  WindowPlacement,
+  WindowIdentityKind,
+  WindowQuotaSource,
+  WindowColorScheme,
+  WindowTheme,
+  WindowHostBar,
+} from "./window-session.js";
+export { Try } from "./try.js";
+export type { TryTarget, TryTargetKind, TryIntent } from "./try.js";
