@@ -11,7 +11,7 @@
 - [x] 1.3 scope 归一化：未知值按 `shared`、`tenant` 缺 `required_groups` fail-closed（`a5581b0`，内联在 `mcpScopeKeepsRow`）。
 - [x] 1.4 为非法 scope 与 `tenant` 缺组补**结构化告警**（当前只静默剔除/按 shared）；扩展 `scripts/test-mcp-scope-gate.mjs` 覆盖未知字面量与告警形状。（`63a066e40`；`warnMcpScope` 输出 `[mcp-scope] {"code":"invalid_mcp_scope"|"tenant_without_groups","server":…,"mcpScope":…,"reason":…}`，off 不输出；测试覆盖 invalid/tenant 缺组/valid 无告警/off 无告警）
 - [x] 1.5 测试 `scripts/test-mcp-scope-gate.mjs`：off 回归、tenant 组相交、cell owner/cellId、absent=shared（`a5581b0`）。
-- [ ] 1.6 测试 `scripts/test-mcp-compose-off-snapshot.mjs`：off/缺失/未知开关下，含 mcp.json + DB + focus + overlay 的组合输出**逐字节**等于改动前（phase 1 目前是集合相等回归，不是字节快照）。
+- [x] 1.6 测试 `scripts/test-mcp-compose-off-snapshot.mjs`：off/缺失/未知开关下，含 mcp.json + DB + focus + overlay 的组合输出**逐字节**等于改动前（phase 1 目前是集合相等回归，不是字节快照）。（字节快照：golden `scripts/fixtures/mcp-compose-off-snapshot.golden.json` 钉住 `mcp.patch.yml` 与 `tool-filter.json` 完整正文；`node --test` 3/3 绿——unset/`off`/`bogus-mode`/`OFF` 四路逐字节等于 golden，红证 tenant 模式改写 patch 且剔除 `tenant-private`/`cell-private`。）
 
 ## 2. Scope 过滤 + 传入 cell 身份
 
