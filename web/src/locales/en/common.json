@@ -1098,7 +1098,20 @@
         "save": "Set delivery leg"
       }
     },
-    "disabled": "disabled"
+    "disabled": "disabled",
+    "channels": {
+      "title": "My notification channels",
+      "hint": "Bind one of your IM channels (a bot + a chat); data-flow changes are pushed here.",
+      "empty": "No channel bound yet",
+      "name": "Channel name",
+      "namePlaceholder": "e.g. My WeCom",
+      "bot": "Bot",
+      "botPlaceholder": "Select a bot",
+      "chatKey": "Chat",
+      "chatKeyPlaceholder": "Chat key with this bot",
+      "bind": "Bind",
+      "delete": "Delete {{name}}"
+    }
   },
   "assistant": {
     "name": "{{brand}} Assistant",
@@ -4333,19 +4346,19 @@
     "save": "Save",
     "saving": "Saving…"
   },
-    "facetDomains": {
-      "title": "Domain solutions",
-      "subtitle": "Each planned domain as one entry, grouped by product line. Access is labeled by what a browser really gets; Tool face / API cards are agent-callable — try them in one line at the demo sandbox.",
-      "access": {
-        "public": "Open",
-        "login": "Sign-in",
-        "tool": "Tool face / API",
-        "internal": "Internal"
-      },
-      "errorLoad": "The domain catalog is unavailable right now.",
-      "notFound": "Domain not found.",
-      "backAll": "← All domain solutions"
+  "facetDomains": {
+    "title": "Domain solutions",
+    "subtitle": "Each planned domain as one entry, grouped by product line. Access is labeled by what a browser really gets; Tool face / API cards are agent-callable — try them in one line at the demo sandbox.",
+    "access": {
+      "public": "Open",
+      "login": "Sign-in",
+      "tool": "Tool face / API",
+      "internal": "Internal"
     },
+    "errorLoad": "The domain catalog is unavailable right now.",
+    "notFound": "Domain not found.",
+    "backAll": "← All domain solutions"
+  },
   "facetMine": {
     "title": "My packs",
     "subtitle": "Manage what you publish here: versions, listing, and visibility. Installing into a runtime stays a 壹座 surface (Settings → Agents → Mine). Public agents with a serving contract flow into the 萬星 catalog — external deployers run them with metered turns, and your share accrues automatically.",

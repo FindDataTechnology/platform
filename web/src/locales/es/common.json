@@ -1098,7 +1098,20 @@
         "save": "Definir canal de envío"
       }
     },
-    "disabled": "deshabilitado"
+    "disabled": "deshabilitado",
+    "channels": {
+      "title": "Mis canales de notificación",
+      "hint": "Vincula un canal de IM propio (un bot + un chat); los cambios del flujo de datos llegan aquí.",
+      "empty": "Aún sin canal vinculado",
+      "name": "Nombre del canal",
+      "namePlaceholder": "p. ej. Mi WeCom",
+      "bot": "Bot",
+      "botPlaceholder": "Selecciona un bot",
+      "chatKey": "Chat",
+      "chatKeyPlaceholder": "Clave de chat con este bot",
+      "bind": "Vincular",
+      "delete": "Eliminar {{name}}"
+    }
   },
   "assistant": {
     "name": "Asistente de {{brand}}",
@@ -4333,19 +4346,19 @@
     "save": "Guardar",
     "saving": "Guardando…"
   },
-    "facetDomains": {
-      "title": "Soluciones por dominio",
-      "subtitle": "Cada dominio planificado como una entrada, agrupado por línea de producto. El acceso se etiqueta según lo que realmente obtiene un navegador; las tarjetas de interfaz de herramientas / API son invocables por agentes: pruébalas en una línea en el sandbox de demostración.",
-      "access": {
-        "public": "Abrir",
-        "login": "Iniciar sesión",
-        "tool": "Interfaz de herramientas / API",
-        "internal": "Interno"
-      },
-      "errorLoad": "El catálogo de dominios no está disponible ahora mismo.",
-      "notFound": "Dominio no encontrado.",
-      "backAll": "← Todas las soluciones por dominio"
+  "facetDomains": {
+    "title": "Soluciones por dominio",
+    "subtitle": "Cada dominio planificado como una entrada, agrupado por línea de producto. El acceso se etiqueta según lo que realmente obtiene un navegador; las tarjetas de interfaz de herramientas / API son invocables por agentes: pruébalas en una línea en el sandbox de demostración.",
+    "access": {
+      "public": "Abrir",
+      "login": "Iniciar sesión",
+      "tool": "Interfaz de herramientas / API",
+      "internal": "Interno"
     },
+    "errorLoad": "El catálogo de dominios no está disponible ahora mismo.",
+    "notFound": "Dominio no encontrado.",
+    "backAll": "← Todas las soluciones por dominio"
+  },
   "facetMine": {
     "title": "Mis publicaciones",
     "subtitle": "Gestiona aquí lo que publicas: versiones, listado y visibilidad. La instalación en un entorno sigue siendo una función de 壹座 (Ajustes → Agentes → Míos). Los agentes públicos con contrato de servicio pasan al catálogo de 万星 — los desplegadores externos los ejecutan con turnos medidos y tu participación se acumula automáticamente.",

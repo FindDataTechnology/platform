@@ -30,6 +30,7 @@ import { showToast } from "@/components/ui/toast";
 import { useChatStore } from "@platform/core";
 import { BotPlatformIcon } from "@/components/bots/BotPlatformIcons";
 import { BotQrPanel } from "@/components/bots/BotQrPanel";
+import { ChannelBindingPanel } from "@/components/bots/ChannelBindingPanel";
 import { Textarea } from "@/components/ui/textarea";
 import {
   listBots,
@@ -163,6 +164,8 @@ export function BotsPage() {
           </div>
           <p className="text-xs text-muted-foreground">{t("botsPage.gridHint")}</p>
         </section>
+
+        <ChannelBindingPanel bots={bots} />
 
         <section className="flex flex-col gap-3">
           <h2 className="text-sm font-medium text-foreground">{t("botsPage.configuredTitle")}</h2>

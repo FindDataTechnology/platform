@@ -1098,7 +1098,20 @@
         "save": "Définir le canal d'envoi"
       }
     },
-    "disabled": "désactivé"
+    "disabled": "désactivé",
+    "channels": {
+      "title": "Mes canaux de notification",
+      "hint": "Liez un canal IM (un bot + une conversation) ; les changements du flux arrivent ici.",
+      "empty": "Aucun canal lié",
+      "name": "Nom du canal",
+      "namePlaceholder": "ex. Mon WeCom",
+      "bot": "Bot",
+      "botPlaceholder": "Choisir un bot",
+      "chatKey": "Conversation",
+      "chatKeyPlaceholder": "Clé de conversation avec ce bot",
+      "bind": "Lier",
+      "delete": "Supprimer {{name}}"
+    }
   },
   "assistant": {
     "name": "Assistant {{brand}}",
@@ -4333,19 +4346,19 @@
     "save": "Enregistrer",
     "saving": "Enregistrement…"
   },
-    "facetDomains": {
-      "title": "Solutions par domaine",
-      "subtitle": "Chaque domaine prévu comme une entrée, groupé par ligne de produit. L'accès est étiqueté selon ce qu'un navigateur obtient réellement ; les cartes interface d'outils / API sont appelables par des agents — essayez-les en une ligne dans le bac à sable de démonstration.",
-      "access": {
-        "public": "Ouvrir",
-        "login": "Se connecter",
-        "tool": "Interface d'outils / API",
-        "internal": "Interne"
-      },
-      "errorLoad": "Le catalogue des domaines est indisponible pour le moment.",
-      "notFound": "Domaine introuvable.",
-      "backAll": "← Toutes les solutions par domaine"
+  "facetDomains": {
+    "title": "Solutions par domaine",
+    "subtitle": "Chaque domaine prévu comme une entrée, groupé par ligne de produit. L'accès est étiqueté selon ce qu'un navigateur obtient réellement ; les cartes interface d'outils / API sont appelables par des agents — essayez-les en une ligne dans le bac à sable de démonstration.",
+    "access": {
+      "public": "Ouvrir",
+      "login": "Se connecter",
+      "tool": "Interface d'outils / API",
+      "internal": "Interne"
     },
+    "errorLoad": "Le catalogue des domaines est indisponible pour le moment.",
+    "notFound": "Domaine introuvable.",
+    "backAll": "← Toutes les solutions par domaine"
+  },
   "facetMine": {
     "title": "Mes publications",
     "subtitle": "Gérez ici ce que vous publiez : versions, listage et visibilité. L'installation dans un environnement reste une fonction de 壹座 (Réglages → Agents → Mes agents). Les agents publics avec contrat de service alimentent le catalogue 万星 — les déployeurs externes les exécutent avec des tours mesurés et votre part s'accumule automatiquement.",
