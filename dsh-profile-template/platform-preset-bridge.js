@@ -54,8 +54,11 @@ import { HarnessSdkJsonRpcServer } from "@deepseek-ai/dsh-sdk-jsonrpc-server";
 import {
   applyMcpToolRestrict,
   installMcpToolGuard,
+  installMcpToolGuardFor,
   installMcpToolRegisterShadow,
   installSessionToolGate,
+  mcpScopeMode,
+  setMcpToolGuardPreset,
   setSessionToolGate,
 } from "./platform-tool-scope.js";
 import { installMcpToolDescriptionOverlay } from "./platform-tool-description.js";
@@ -293,6 +296,11 @@ class PlatformSdkServer extends HarnessSdkJsonRpcServer {
     const preset = await presets.resolve(parkedPreset ?? this.agentPresetId ?? undefined);
     const setup = async (agentCtx) => {
       await presets.mount(agentCtx, preset.id);
+      // cell-mcp-scoped-isolation D6: in scope mode the server-dimension gate
+      // is per-agent, bound to THIS preset's closed-world face (shared baseline
+      // ∪ its entitled private). A throwing install fails the creation closed
+      // (the factory rolls the agent back) instead of publishing unguarded.
+      if (mcpScopeMode() !== "off") installMcpToolGuardFor(agentCtx, preset.id);
       applyMcpToolRestrict(agentCtx, preset.id);
     };
     const handle = persisted
@@ -406,6 +414,9 @@ class PlatformSdkServer extends HarnessSdkJsonRpcServer {
     // Throws agent-preset/locked on a non-blank session (the framework guard);
     // that error is the honest answer to "change persona mid-conversation".
     await presets.select(agent, presetId);
+    // The closed-world guard installed at setup remains; retarget its face to
+    // the newly mounted preset before the next tool call.
+    if (mcpScopeMode() !== "off") setMcpToolGuardPreset(agent.ctx, presetId);
     try {
       applyMcpToolRestrict(agent.ctx, presetId);
     } catch (e) {
@@ -487,7 +498,10 @@ function apply(ctx, config) {
   // Global tool-allowlist guard (add-mcp-tool-scoping D2): plain-context, so
   // it covers the session agent AND every delegated child in this process.
   // No-ops when no filter is materialized (full mode / legacy packs).
-  installMcpToolGuard(ctx);
+  // cell-mcp-scoped-isolation D6: in scope mode the process-global server-face
+  // guard is NOT installed — the per-agent guard in setup(agentCtx) carries
+  // the closed-world face per preset (leaf/denyTools logic is the same body).
+  if (mcpScopeMode() === "off") installMcpToolGuard(ctx);
   // Registration-time dropping (add-tool-scope-register-shadow D2): must run
   // at plugin start, BEFORE dsh-mcp-client's rows register their first
   // generation — the presets patch is ordered ahead of mcp.patch.yml for
