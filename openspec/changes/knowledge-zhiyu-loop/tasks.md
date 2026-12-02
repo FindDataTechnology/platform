@@ -1,0 +1,28 @@
+# Tasks
+
+## 1. 人可直接检索概念（knowledge-wiki）
+
+- [ ] 1.1 新增 `GET /api/knowledge/search`：内部调用既有概念检索，响应携带 id/title/snippet/trust/stale/supersededBy/scope，按调用者 groups 裁剪受众；用 `node scripts/test-knowledge-search.mjs` 验证命中、废弃解析、未审核不隐藏与越界不可见四条断言全绿
+- [ ] 1.2 `KnowledgeWorkspace` 顶部接搜索框与结果面板，点击结果进入既有编辑器；用现有 e2e 选择器约定补一条页面断言，验证输入查询后能看到概念并跳转
+
+## 2. 房间席位按需检索并回带出处（room-knowledge-bridge）
+
+- [ ] 2.1 房间配置增加席位知识集合/受众绑定，沿用 profile 的 library 集合裁剪，把调用者 groups 传进概念检索；用 `node scripts/test-room-knowledge-scope.mjs` 验证访客只见 audience 允许的概念、私有概念按不存在作答
+- [ ] 2.2 回合桥把实际使用的概念命中去重后写入 agent 消息行的 `meta.knowledgeRefs`（上限 10），无命中省略字段、不改模型正文；用脚本断言两种消息形状与工具事件链未变
+- [ ] 2.3 房间渲染把 `knowledgeRefs` 显示成可点开的链接；用现有 zhiyu 房间 e2e 的一条断言验证点击落到概念页
+
+## 3. 房间结论显式沉淀为草稿（room-knowledge-bridge）
+
+- [ ] 3.1 新增房间事件上的「沉淀为知识」动作，以 `zhiyu:<roomId>/<seq>` 为来源写 draft 概念、无 verified 事件，并做按来源幂等；用 `node scripts/test-room-knowledge-promotion.mjs` 验证首提升、重复提升字节不变、正文变化刷新生成时间三条
+- [ ] 3.2 动作按调用者在目标房间的可读性判定，非成员以不存在作答；同一脚本补一条越权断言，验证不创建概念且不泄露房间存在性
+- [ ] 3.3 在 `docs/knowledge-wiki.md` 补一段房间来源与「草稿待审」的说明，验证文档中的来源格式与代码常量一致
+
+## 4. 两条失败留痕断线（zhiyu-im-bridge / zhiyu-room）
+
+- [ ] 4.1 账号绑定 bot 的投递失败改用当次解析出的房间 id 发事件，解析不出时留「无归属房间」结构化日志；在 `scripts/test-zhiyu-im-bridge.mjs` 补断言，验证账号路径不再打房间固定路由且同因收敛不变
+- [ ] 4.2 结算 catch 统一落带 `code` 的失败事件行，`NO_BILLING_KEY` 保持展示模式/配置缺口口径；在 `scripts/test-zhiyu-billing.mjs` 补断言，验证非缺键失败留痕、回答仍产出、额度与熔断不变
+
+## 5. 跨面集成检查
+
+- [ ] 5.1 在自有租户的专用房间用真身份跑一回合（guest 席位 + 一个服务席位）：确认 guest 只检索到 audience 允许的概念、回答出现可点出处、结算失败口径与未提升前一致；证据落本 change 的 `evidence.md`
+- [ ] 5.2 跑 `openspec validate knowledge-zhiyu-loop --strict` 与受影响的单文件测试，确认无回归；全量测试交 GitHub CI，结果记入 `evidence.md`
