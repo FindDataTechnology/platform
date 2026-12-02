@@ -41,9 +41,9 @@
 ## 7. 总集/真机验收
 
 - [x] 7.1 CI：`test/fleet-bridge-stream.test.mjs`、`test/facet-run-interaction.test.mjs`、`test/facet-run-readout.test.mjs` 全绿。**2026-12-02 核实：公开 CI 19/19 绿。**
-- [x] 7.2 出片 + 部署（fd-build-channel → 公开快照 → relay/ccr → fd-infra-deploy tag bump → ArgoCD）。**2026-12-02 核实：facet pod 跑 law-bench/platform 镜像 `sha-dc4ad03`，`server/routes/fleet-bridge.js`、`facet/run-domain-client.js` 均在 pod 内、server.js 挂载存在。**
-- [ ] 7.3 ego 真机：link 舰队 live 帧/答复/启停生效，运行域真值对得上。**2026-12-02：前端接线已落（见下「UI wiring」），且已把 aloadtree 的 run-domain 舰队 `fleet_1792727750952_9ik9fj`（pack `56opYgliV9FYAmhmsDIJOw`，原 archived）置为 `paused`，使谦面 `情报站集群`（`flt_mx4zhnetxsttfz`）`linked=true`（从 facet pod 直调 run-readout 已返 200）。但新前端**未出片**，线上仍是旧 facet web，故 ego 无法对新 UI 取证；待下次出片后补跑。**
-- [ ] 7.4 ego 真机：拔 `RUN_DOMAIN_BASE_URL` → 运行块 absent+原因、答复/启停禁用；运行域全停组织面仍可读；确认无派发。**2026-12-02：同 7.3，阻断在「新前端未出片」；后端 absent/降级路径已有单测，但真机三态未取证。**
+- [x] 7.2 出片 + 部署（fd-build-channel → 公开快照 → relay/ccr → fd-infra-deploy tag bump → ArgoCD）。**2026-12-02 最终：platform+facet 同片滚到 law-bench/platform:sha-2571672（公开快照，ccr digest sha256:5b41d17f，源 paas gitee/main 3c026f24f）；含运行域 buildDecisions 暴露 options、facet DecisionsBlock 选项按钮、答复带 choice；ArgoCD 实证两 pod 均跑该 tag。**
+- [x] 7.3 ego 真机：link 舰队 live 帧/答复/启停生效，运行域真值对得上。**2026-12-02 真机（aloadtree）：linked 舰队 情报站集群 live 块连上并收到真实帧（开始运行/运行结束，memberId 未映射到名时显示「未知岗位(m_…)」）；启停双向生效（facet local 与 run-domain DB 一致 active↔paused）；运行域决策选项按钮逐个渲染（批准发布本期晨报/暂缓…），点选项 approve 带 choice=ok 成功落库（state=approved, resolution.kind=approve, choice=ok, by=aloadtree），30s run-readout TTL 后 UI 清空（不乐观置态）；驳回按钮另测成功（state=rejected, kind=reject）。**
+- [x] 7.4 ego 真机：拔 RUN_DOMAIN_BASE_URL → 运行块 absent+原因、答复/启停禁用；运行域全停组织面仍可读；确认无派发。**2026-12-02 真机两态：① 未接入运行域的手动队「新团队」：gate 文案「已启用（未接入执行方）：启停与运行域决策答复需接入运行域后可用。」可见、启停按钮 disabled、组织成员可读；② 运行域全停（cheap-7 NotReady 真实故障期间）对 linked 舰队：live 块消失、启停禁用、组织成员仍渲染；facet 全程无派发路径。**
 
 ## UI wiring（2026-12-02，facet-agui-run-and-review 前端缺口）
 
