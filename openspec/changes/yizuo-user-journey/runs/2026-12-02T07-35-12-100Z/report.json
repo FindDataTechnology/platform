@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "change": "yizuo-user-journey",
+  "prodUrl": "https://platform.finddatatech.cloud",
+  "identity": {
+    "expected": "aloadtree@gmail.com",
+    "actual": "aloadtree@gmail.com"
+  },
+  "startedAt": "2026-12-02T07:35:12.292Z",
+  "finishedAt": "2026-12-02T07:35:26.299Z",
+  "firstBlocker": {
+    "step": "1-install-pack",
+    "actions": 3,
+    "waitMs": 12880,
+    "errors": [
+      "installing this pack would leave the cell carrying 31 MCP servers (limit 30, adding vaas-wanxing). dsh initialises them serially inside a 60s budget — past this point the whole cell fails to start and EVERY fleet on it stops running, reporting only \"initialize timed out\". Uninstall unused packs first (each uninstall frees its references)."
+    ],
+    "needsExplanation": "订阅/安装 萬星 · 视频制作套件 没有返回成功报告，用户看不到失败原因。",
+    "blocker": "pack-install-error",
+    "evidencePath": "/private/tmp/paas-yizuo-33/openspec/changes/yizuo-user-journey/runs/2026-12-02T07-35-12-100Z/evidence/step-1-install-pack.png"
+  },
+  "steps": [
+    {
+      "step": "0-entry+identity",
+      "actions": 2,
+      "waitMs": 559,
+      "errors": [],
+      "needsExplanation": null,
+      "blocker": null,
+      "evidencePath": "/private/tmp/paas-yizuo-33/openspec/changes/yizuo-user-journey/runs/2026-12-02T07-35-12-100Z/evidence/step-0-entry.png"
+    },
+    {
+      "step": "1-install-pack",
+      "actions": 3,
+      "waitMs": 12880,
+      "errors": [
+        "installing this pack would leave the cell carrying 31 MCP servers (limit 30, adding vaas-wanxing). dsh initialises them serially inside a 60s budget — past this point the whole cell fails to start and EVERY fleet on it stops running, reporting only \"initialize timed out\". Uninstall unused packs first (each uninstall frees its references)."
+      ],
+      "needsExplanation": "订阅/安装 萬星 · 视频制作套件 没有返回成功报告，用户看不到失败原因。",
+      "blocker": "pack-install-error",
+      "evidencePath": "/private/tmp/paas-yizuo-33/openspec/changes/yizuo-user-journey/runs/2026-12-02T07-35-12-100Z/evidence/step-1-install-pack.png"
+    }
+  ]
+}
