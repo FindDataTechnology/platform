@@ -457,15 +457,17 @@ export function createPackRegistry({ file }) {
 
   function summaryOf(pack, version) {
     const display = displayFromRow(version);
-    // Featured is a translated promise, not just a stored flag: a row missing
-    // any of the five name/description tracks stays in the list but leaves the
-    // rail. Non-featured rows skip the parse and keep their exact shape.
-    let featured = false;
+    // `featured` is the admin curation flag (add-facet-content-management:
+    // presentation-level, admin-only). The five-locale translation promise is
+    // a property of the RAIL, not of the flag: /api/packs/official filters on
+    // `translated` so a half-translated pack leaves the rail while
+    // marketplace.json and the curation API keep reporting the true flag.
+    let translated = false;
     if (pack.featured && typeof version.manifest === "string") {
       try {
-        featured = hasFiveLocaleDisplay(JSON.parse(version.manifest));
+        translated = hasFiveLocaleDisplay(JSON.parse(version.manifest));
       } catch {
-        featured = false;
+        translated = false;
       }
     }
     return {
@@ -508,7 +510,8 @@ export function createPackRegistry({ file }) {
       // undeclared pack omits the key (byte-identical to the pre-change row).
       ...(pack.domains ? { domains: storedDomains(pack) } : {}),
       ...(display ? { display } : {}),
-      featured,
+      featured: Boolean(pack.featured),
+      ...(pack.featured ? { translated } : {}),
       // Agent count of the latest version's manifest (agent-cluster-platform
       // marketplace views): computed in SQL by the list query via
       // json_array_length — absent when the caller's row didn't select it.
@@ -882,9 +885,9 @@ export function createPackRegistry({ file }) {
       // Locale track (add-pack-locale-tracks D2/D3): a non-zh request overlays
       // the version's i18n block on the denormalized zh columns at READ time —
       // the columns keep the zh main track, so the search clause below is
-      // untouched. The manifest blob is also needed on zh rows: the featured
-      // rail's five-locale gate reads it (summaryOf), and without it every
-      // list row reported featured:false.
+      // untouched. The manifest blob is also needed on zh rows: the rail's
+      // five-locale gate reads it (summaryOf -> `translated`), and without it
+      // every list row looked untranslated.
       const displayLocale = resolveLocale({ locale });
       const wantLocale = displayLocale !== "zh";
       // The unlisted-widening is author-self only (or admin): the route
@@ -1897,7 +1900,7 @@ export function registerPackRoutes(app, {
       templates: flagged.filter((p) => p.official && p.badge === "blueprint"),
       assistants: flagged.filter((p) => p.official && (p.badge === "facade" || p.badge === "assistant")),
       featured: flagged
-        .filter((p) => p.featured)
+        .filter((p) => p.featured && p.translated !== false)
         .sort((a, b) => Number(b.official ?? false) - Number(a.official ?? false)),
     });
   });

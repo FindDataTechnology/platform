@@ -253,3 +253,30 @@ test("anonymous read switch: on = public browsable + writes 401; off = wall", as
     reg.close();
   }
 });
+
+// Regression (2026-12-02): the five-locale promise belongs to the RAIL, not to
+// the `featured` flag. 1c008a4fa moved it into summaryOf, so a curated pack
+// without five-locale i18n reported featured:false everywhere — including
+// /api/marketplace/marketplace.json and the curation API response — which is a
+// curation-contract regression, not a rail preference.
+test("a curated pack with partial translations leaves the rail but keeps featured=true", async () => {
+  const { reg } = seedRegistry();
+  const partial = reg.publish({
+    email: "official@finddata.cloud",
+    manifest: { ...PLAIN_MANIFEST(), name: "半翻译", i18n: { en: { name: "Half", description: "Half translated" } } },
+  });
+  reg.setCuration({ id: partial.id, actor: { email: "admin@x", admin: true }, featured: true });
+  // anonymousRead on: this case inspects the LISTING row's featured flag.
+  const server = mountApp(reg, { anonymousRead: true, officialAuthors: ["official@finddata.cloud"] });
+  try {
+    const show = await get(server, "/api/packs/official");
+    assert.equal(show.body.featured.map((p) => p.id).includes(partial.id), false, "half-translated pack must not ride the rail");
+    const listed = await get(server, "/api/packs?pageSize=100");
+    const row = listed.body.packs.find((p) => p.id === partial.id);
+    assert.ok(row, "the pack is still listed");
+    assert.equal(row.featured, true, "the admin curation flag is still true");
+  } finally {
+    server.close();
+    reg.close();
+  }
+});

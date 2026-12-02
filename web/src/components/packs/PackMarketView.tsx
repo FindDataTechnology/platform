@@ -617,12 +617,12 @@ export function PackMarketView({
         </p>
       )}
       {!category && !search &&
-        visiblePacks.filter((p) => p.featured).length > 0 && (
+        visiblePacks.filter((p) => p.featured && p.translated !== false).length > 0 && (
           <div className="mb-4" data-testid="pack-featured-rail">
             <p className="text-xs font-medium text-muted-foreground mb-1.5">{t("packs.market.featured")}</p>
             <div className={listGrid}>
               {visiblePacks
-                .filter((p) => p.featured)
+                .filter((p) => p.featured && p.translated !== false)
                 .map((p, i) => (
                   <PackCard key={p.id} pack={p} index={i} layout={layout} audienceLabels={domainLabels} tone="gallery" relation={relationFor(p)} testId={`pack-featured-card-${p.id}`} onOpen={() => openDetail(p.id)} />
                 ))}
