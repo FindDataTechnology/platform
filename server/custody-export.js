@@ -42,7 +42,7 @@ function* jsonlLines(iter) {
   for (const row of iter) yield `${JSON.stringify(row)}\n`;
 }
 
-function* walkFiles(root) {
+export function* walkFiles(root) {
   if (!root || !fs.existsSync(root)) return;
   const stack = [root];
   while (stack.length) {
