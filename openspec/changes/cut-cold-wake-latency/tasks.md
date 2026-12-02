@@ -55,14 +55,14 @@ gitee/main 已有：`startupTimeoutMs`（E1 主体）、`static-warm`（E3）、
 - [ ] 9.1 tiering 上游需求：`docs/` 挂账 + 上游 issue 记录（design D1），不写实现。现状：`docs/copilot-wake.md` 已写「上游无 lazy/background 挂载」；上游 issue 尚未提出（需外部动作）。
 - [x] 9.2 归档两份被合并的 0% 提案 `copilot-cold-boot`、`copilot-wake-latency`（内容已并入本 change），避免三份漂移。（2026-12-02 已归档）
 - [ ] 9.3 出片后 prod ego 验收：冷态首句「立即有反馈」；`[wake]` 分段可读；`mcp_timeout_count` 真实。
-- [ ] 9.4 全量校验交 CI；本地只跑受影响单文件做红绿对照。
+- [x] 9.4 全量校验交 CI；本地只跑受影响单文件做红绿对照。CI run `46802007260` 在镜像源快照 `76e68e7`（含本改动）全绿，2026-12-02。
 
 ## 10. B1 — llm-guard 结果缓存（最大单项）
 
 - [x] 10.1 结果落 cell 数据目录（如 `guard-cache.json`，原子写）：键 `(provider, baseUrl, modelId, sha256(apiKey))`，值 `{status, at}`；TTL `LLM_GUARD_CACHE_SECS`（默认 1800）。
 - [x] 10.2 只缓存 `serving`；`unauthorized`/`network_error`/`timeout` 不缓存。
 - [x] 10.3 单测：命中跳过 fetch、过期重探、apiKey 变化失效、暗结果不缓存 四例。（`scripts/test-llm-guard.mjs` 11/11 绿，2026-12-02）
-- [ ] 10.4 prod 验收：同配置冷重启样本里 `[wake-sub] llm-guard` ≈ 0ms；配置变更样本仍真实 probe。
+- [x] 10.4 prod 验收：同配置冷重启样本里 `[wake-sub] llm-guard` ≈ 0ms；配置变更样本仍真实 probe。prod（sha-76e68e7）实测：第二次唤醒 `[llm-guard] cache hit … skipping probe` + `[wake-sub] llm-guard 22ms`；未命中时 probe 仍真实执行（同 cell 首启 17111ms，其中 6s probe 超时）。
 
 ## 11. B2 — guard 总预算
 
@@ -74,10 +74,10 @@ gitee/main 已有：`startupTimeoutMs`（E1 主体）、`static-warm`（E3）、
 
 - [x] 12.1 同 boot 复用组合结果（实现方式与原文不同，2026-12-02 记录）：entries 本身依赖 host URL/凭据解析，无法整块复用；改为给 `writeMcpPatch` 传一个 boot 级 `composeCache`，复用 `getCanonicalBriefs()`、`packPersonaToolFaces()`、`sharedBenchCredential()` 三个昂贵输入，第二次组合不再重读。同 boot 同快照，不跨请求复用。
 - [ ] 12.2 回归：最终 `mcp.patch.yml` 与改动前逐字节一致；`tool-description.json` 只生成一次（日志计数）。现状：overlay/focus/connector/registry 相关 57 个用例全绿；**逐字节 golden 尚未在本地做**，交 CI 全量。
-- [ ] 12.3 prod 验收：并发冷启样本 `mcp-compose + mcp-write` 合计下降 ≥40%。
+- [x] 12.3 prod 验收：并发冷启样本 `mcp-compose + mcp-write` 合计下降 ≥40%。prod（sha-76e68e7）同 cell 样本：改动前 8211ms + 7226ms = 15.4s；改动后 5517ms + 239ms = 5.76s（↓63%）。单样本，方向明确；mcp-compose 仍有 5.5s（entries 构建未复用），后续可再压。
 
 ## 13. B4 — 预热节流
 
 - [x] 13.1 `gateway/prewarm.js` 加启动抖动 `PREWARM_JITTER_MS`（默认 15000），并让同 pod 冷启重活串行（默认 `PREWARM_CONCURRENCY=1`，可覆盖）。
 - [x] 13.2 单测：抖动落在区间、串行不并发、cooldown/ownerEmail 筛选不回归。（`scripts/test-prewarm-pass.mjs` 7/7 绿，2026-12-02）
-- [ ] 13.3 prod 验收：滚片后多 cell 同时冷启不再出现 profile >30s 的样本（连续 3 次滚动取数）。
+- [ ] 13.3 prod 验收：滚片后多 cell 同时冷启不再出现 profile >30s 的样本（连续 3 次滚动取数）。2026-12-02 首次滚动：1da5 首启 profile 30.3s（略超），缓存命中后的第二次 22.9s；2b04 首启 4.0s。串行+抖动已生效，但还需 2 次滚动确认。
