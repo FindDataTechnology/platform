@@ -21,6 +21,12 @@ function humanActor(req) {
   return null;
 }
 
+// Shared reads/publish are group-scoped (knowledge-sharing-acl). Always pass an
+// array so the REST surface is fail-closed; internal callers omit it.
+function callerGroups(req) {
+  return Array.isArray(req.user?.groups) ? req.user.groups : [];
+}
+
 function conceptView(concept) {
   if (!concept) return null;
   const { body, frontmatter, ...rest } = concept;
@@ -66,18 +72,18 @@ export function registerKnowledgeRoutes(ctx) {
     res.json({ types: [...HOUSE_TYPES] });
   });
 
-  app.get("/api/knowledge/pages", (_req, res) => {
-    res.json({ pages: knowledge.listAllConcepts({ includeBody: false }) });
+  app.get("/api/knowledge/pages", (req, res) => {
+    res.json({ pages: knowledge.listAllConcepts({ includeBody: false, groups: callerGroups(req) }) });
   });
 
   app.get("/api/knowledge/pages/:id(*)/compute", (req, res) => {
-    const page = knowledge.getConcept(req.params.id);
+    const page = knowledge.getConcept(req.params.id, { groups: callerGroups(req) });
     if (!page) return res.status(404).json({ error: "Not found" });
     res.json({ latest: latestAttestation(page.id) });
   });
 
   app.get("/api/knowledge/pages/:id(*)", (req, res) => {
-    const page = knowledge.getConcept(req.params.id);
+    const page = knowledge.getConcept(req.params.id, { groups: callerGroups(req) });
     if (!page) return res.status(404).json({ error: "Not found" });
     res.json({ page: conceptView(page) });
   });
@@ -85,7 +91,7 @@ export function registerKnowledgeRoutes(ctx) {
   app.post("/api/knowledge/pages", (req, res) => {
     try {
       const actor = humanActor(req) || "human:local";
-      const { id, type, title, description, body, space, status } = req.body || {};
+      const { id, type, title, description, body, space, status, audience } = req.body || {};
       if (!title || String(title).trim() === "") {
         return res.status(400).json({ error: "title is required" });
       }
@@ -97,6 +103,7 @@ export function registerKnowledgeRoutes(ctx) {
         body: body || "",
         by: actor,
         space: space || "notes",
+        audience,
       });
       if (status && status !== "draft") {
         return res.json({ page: conceptView(knowledge.updateConceptFrontmatter(created.id, { status })) });
@@ -109,15 +116,19 @@ export function registerKnowledgeRoutes(ctx) {
 
   app.put("/api/knowledge/pages/:id(*)", (req, res) => {
     try {
-      const existing = knowledge.getConcept(req.params.id);
+      const existing = knowledge.getConcept(req.params.id, { groups: callerGroups(req) });
       if (!existing) return res.status(404).json({ error: "Not found" });
       const actor = humanActor(req) || "human:local";
-      const { type, title, description, body, status, stale_after, superseded_by } = req.body || {};
+      const { type, title, description, body, status, stale_after, superseded_by, audience } = req.body || {};
       const frontmatter = { ...existing.frontmatter };
       if (type !== undefined) frontmatter.type = type;
       if (title !== undefined) frontmatter.title = title;
       if (description !== undefined) frontmatter.description = description;
       if (status !== undefined) frontmatter.status = status;
+      if (audience !== undefined) {
+        if (typeof audience === "string" && audience.trim()) frontmatter.audience = audience.trim();
+        else delete frontmatter.audience;
+      }
       if (stale_after !== undefined) {
         if (stale_after) frontmatter.stale_after = stale_after;
         else delete frontmatter.stale_after;
@@ -170,9 +181,10 @@ export function registerKnowledgeRoutes(ctx) {
   app.post("/api/knowledge/pages/:id(*)/publish", (req, res) => {
     try {
       const by = req.user?.email || req.ssoUser?.email || "local";
-      res.json({ page: knowledge.publishConcept(req.params.id, { by }) });
+      res.json({ page: knowledge.publishConcept(req.params.id, { by, groups: callerGroups(req) }) });
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      const status = err.message === "publish_not_authorized" ? 403 : 400;
+      res.status(status).json({ error: err.message });
     }
   });
 
@@ -221,7 +233,7 @@ export function registerKnowledgeRoutes(ctx) {
 
   app.post("/api/knowledge/pages/:id(*)/compute", (req, res) => {
     try {
-      const page = knowledge.getConcept(req.params.id);
+      const page = knowledge.getConcept(req.params.id, { groups: callerGroups(req) });
       if (!page) return res.status(404).json({ error: "Not found" });
       const result = runAndRecord(page, req.body?.inputs || {});
       res.json(result);

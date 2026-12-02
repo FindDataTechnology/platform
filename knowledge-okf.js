@@ -205,6 +205,9 @@ export function conceptMeta({ frontmatter = {}, body = "", rel }) {
     type: typeof frontmatter.type === "string" ? frontmatter.type : "",
     status: statusOf(frontmatter),
     visibility: ["private", "team"].includes(frontmatter?.visibility) ? frontmatter.visibility : "private",
+    audience: typeof frontmatter?.audience === "string" && frontmatter.audience.trim()
+      ? frontmatter.audience.trim()
+      : null,
     trust: trustTier(frontmatter),
     stale: isStale(frontmatter),
     generatedAt: frontmatter?.generated?.at ?? null,
