@@ -1,0 +1,289 @@
+{
+  "schema": "harness-catalog/v1",
+  "note": "Single source of harness facts. Consumers: facet CLI (pinned mirror, drift test), facet docs matrix, agent-runner harness registry + materializer, gateway deploy gate, fleet plane. Do not add a duplicate table without pinning it to this file by test.",
+  "harnesses": [
+    {
+      "id": "claude-code",
+      "aliases": ["acp-claude-code"],
+      "install": {
+        "skillsDir": "~/.claude/skills",
+        "mcpFile": "~/.claude.json",
+        "projectMcpFile": "<dir>/.mcp.json",
+        "marketplace": true,
+        "llmConfig": "full",
+        "mcpShape": { "format": "json", "container": ["mcpServers"], "urlKey": "url", "declaresType": true }
+      },
+      "execute": {
+        "adapter": "acp",
+        "names": ["acp-claude-code"],
+        "layout": "claude-code",
+        "capabilities": { "liveModelSwitch": true, "sessionCancel": true, "streaming": true, "perSessionPersona": false }
+      },
+      "verified": {
+        "install": "full",
+        "execute": "full",
+        "at": "2026-12-02",
+        "evidence": "rig run: real turn called read_series; 双读数 turn=0.7 direct=0.7 (CPI_YOY @ 2024-02-01)",
+        "blocker": null
+      }
+    },
+    {
+      "id": "dsh",
+      "aliases": [],
+      "install": null,
+      "execute": {
+        "adapter": "dsh",
+        "names": ["dsh"],
+        "layout": "dsh",
+        "capabilities": { "liveModelSwitch": true, "sessionCancel": true, "streaming": true, "perSessionPersona": true }
+      },
+      "verified": {
+        "install": null,
+        "execute": "full",
+        "at": "2026-11-28",
+        "evidence": "platform default runtime; turns and tool calls verified in production",
+        "blocker": null
+      }
+    },
+    {
+      "id": "cursor",
+      "aliases": [],
+      "install": {
+        "skillsDir": "~/.cursor/skills",
+        "mcpFile": "~/.cursor/mcp.json",
+        "projectMcpFile": "<dir>/.cursor/mcp.json",
+        "marketplace": false,
+        "llmConfig": "none",
+        "mcpShape": { "format": "json", "container": ["mcpServers"], "urlKey": "url", "declaresType": false }
+      },
+      "execute": null,
+      "verified": {
+        "install": "config-only",
+        "execute": null,
+        "at": "2026-11-28",
+        "evidence": "config shape verified; target host has no Cursor binary for a real turn",
+        "blocker": "GUI-only client: no headless entry; needs a logged-in browser run"
+      }
+    },
+    {
+      "id": "zcode",
+      "aliases": [],
+      "install": {
+        "skillsDir": "~/.zcode/skills",
+        "mcpFile": "~/.zcode/cli/config.json",
+        "projectMcpFile": null,
+        "marketplace": false,
+        "llmConfig": "none",
+        "mcpShape": { "format": "json", "container": ["mcp", "servers"], "urlKey": "url", "declaresType": true }
+      },
+      "execute": null,
+      "verified": {
+        "install": "config-only",
+        "execute": null,
+        "at": "2026-11-28",
+        "evidence": "layout and config verified; no consumption evidence",
+        "blocker": "GUI-only client: no headless entry; needs a logged-in browser run"
+      }
+    },
+    {
+      "id": "codex",
+      "aliases": [],
+      "install": {
+        "skillsDir": "~/.codex/skills",
+        "mcpFile": "~/.codex/config.toml",
+        "projectMcpFile": null,
+        "marketplace": false,
+        "llmConfig": "config-only",
+        "mcpShape": { "format": "toml", "container": ["mcp_servers"], "urlKey": "url", "declaresType": false }
+      },
+      "execute": null,
+      "verified": {
+        "install": "config-only",
+        "execute": null,
+        "at": "2026-11-28",
+        "evidence": "skills consumed (marker returned); no MCP data round",
+        "blocker": "needs a local codex binary + a real turn in the rig"
+      }
+    },
+    {
+      "id": "gemini-cli",
+      "aliases": [],
+      "install": {
+        "skillsDir": "~/.gemini/skills",
+        "mcpFile": "~/.gemini/settings.json",
+        "projectMcpFile": null,
+        "marketplace": false,
+        "llmConfig": "config-only",
+        "mcpShape": { "format": "json", "container": ["mcpServers"], "urlKey": "httpUrl", "declaresType": false }
+      },
+      "execute": null,
+      "verified": {
+        "install": "config-only",
+        "execute": null,
+        "at": "2026-11-28",
+        "evidence": "wire path passes; blocked by gateway free-tier daily quota",
+        "blocker": "quota: free-tier daily limit prevented an end-to-end turn"
+      }
+    },
+    {
+      "id": "workbuddy",
+      "aliases": [],
+      "install": {
+        "skillsDir": "~/.workbuddy/skills",
+        "mcpFile": "~/.workbuddy/mcp.json",
+        "projectMcpFile": "<dir>/.workbuddy/mcp.json",
+        "marketplace": true,
+        "llmConfig": "none",
+        "mcpShape": { "format": "json", "container": ["mcpServers"], "urlKey": "url", "declaresType": true }
+      },
+      "execute": null,
+      "verified": {
+        "install": "full",
+        "execute": null,
+        "at": "2026-10-30",
+        "evidence": "real install captured a probe in .skill-list-cache.json; rig now has no headless entry",
+        "blocker": "GUI-only client: consumption evidence retained, live replay needs a logged-in browser run"
+      }
+    },
+    {
+      "id": "qwen",
+      "aliases": [],
+      "install": {
+        "skillsDir": "~/.qwen/skills",
+        "mcpFile": "~/.qwen/settings.json",
+        "projectMcpFile": null,
+        "marketplace": false,
+        "llmConfig": "config-only",
+        "mcpShape": { "format": "json", "container": ["mcpServers"], "urlKey": "httpUrl", "declaresType": false }
+      },
+      "execute": null,
+      "verified": {
+        "install": "config-only",
+        "execute": null,
+        "at": "2026-11-28",
+        "evidence": "config shape verified on a real 0.25.2 install",
+        "blocker": "needs a local qwen binary + a real turn in the rig"
+      }
+    },
+    {
+      "id": "opencode",
+      "aliases": [],
+      "install": {
+        "skillsDir": "~/.config/opencode/skills",
+        "mcpFile": "~/.config/opencode/opencode.json",
+        "projectMcpFile": null,
+        "marketplace": false,
+        "llmConfig": "config-only",
+        "mcpShape": { "format": "json", "container": ["mcp"], "urlKey": "url", "declaresType": true, "extraKeys": ["enabled"] }
+      },
+      "execute": null,
+      "verified": {
+        "install": "full",
+        "execute": null,
+        "at": "2026-11-28",
+        "evidence": "real turn verified against a real 1.17.3 install",
+        "blocker": null
+      }
+    },
+    {
+      "id": "qoder",
+      "aliases": [],
+      "install": {
+        "skillsDir": "~/.qoder/skills",
+        "mcpFile": "~/.qoder/mcp.json",
+        "projectMcpFile": null,
+        "marketplace": false,
+        "llmConfig": "none",
+        "mcpShape": { "format": "json", "container": ["mcpServers"], "urlKey": "url", "declaresType": true }
+      },
+      "execute": null,
+      "verified": {
+        "install": "config-only",
+        "execute": null,
+        "at": "2026-11-28",
+        "evidence": "skills and MCP install and connect; no agent round (missing login)",
+        "blocker": "qodercli present but needs a login before a real turn"
+      }
+    },
+    {
+      "id": "pi",
+      "aliases": [],
+      "install": {
+        "skillsDir": "~/.pi/agent/skills",
+        "mcpFile": "~/.pi/agent/mcp.json",
+        "projectMcpFile": null,
+        "marketplace": false,
+        "llmConfig": "none",
+        "mcpShape": { "format": "json", "container": [], "urlKey": "url", "declaresType": false }
+      },
+      "execute": null,
+      "verified": {
+        "install": "full",
+        "execute": null,
+        "at": "2026-11-28",
+        "evidence": "real turn verified",
+        "blocker": null
+      }
+    },
+    {
+      "id": "openclaw",
+      "aliases": [],
+      "install": {
+        "skillsDir": "~/.openclaw/skills",
+        "mcpFile": "~/.openclaw/openclaw.json",
+        "projectMcpFile": null,
+        "marketplace": false,
+        "llmConfig": "none",
+        "mcpShape": { "format": "json", "container": ["mcp", "servers"], "urlKey": "url", "declaresType": false, "transport": "streamable-http" }
+      },
+      "execute": null,
+      "verified": {
+        "install": "full",
+        "execute": null,
+        "at": "2026-11-28",
+        "evidence": "real turn verified",
+        "blocker": null
+      }
+    },
+    {
+      "id": "hermes",
+      "aliases": [],
+      "install": {
+        "skillsDir": "~/.hermes/skills",
+        "mcpFile": "~/.hermes/config.yaml",
+        "projectMcpFile": null,
+        "marketplace": false,
+        "llmConfig": "config-only",
+        "mcpShape": { "format": "yaml", "container": ["mcp_servers"], "urlKey": "url", "declaresType": false }
+      },
+      "execute": null,
+      "verified": {
+        "install": "full",
+        "execute": null,
+        "at": "2026-11-28",
+        "evidence": "real turn verified",
+        "blocker": null
+      }
+    },
+    {
+      "id": "trae",
+      "aliases": [],
+      "install": {
+        "skillsDir": "~/.trae/skills",
+        "mcpFile": "~/.trae/trae_config.yaml",
+        "projectMcpFile": null,
+        "marketplace": false,
+        "llmConfig": "none",
+        "mcpShape": { "format": "yaml", "container": ["mcp_servers"], "urlKey": "url", "declaresType": false, "kind": "command" }
+      },
+      "execute": null,
+      "verified": {
+        "install": "config-only",
+        "execute": null,
+        "at": "2026-11-28",
+        "evidence": "tools discoverable via supergateway (87 tools); model never issued tool_calls",
+        "blocker": "model does not emit tool_calls behind supergateway"
+      }
+    }
+  ]
+}

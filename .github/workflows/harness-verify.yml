@@ -1,0 +1,80 @@
+# Harness verification (unify-harness-capability-domain)
+#
+# Dispatch-only on the PUBLIC repo (free runners). For each harness: install its
+# CLI, run scripts/verify-harness-matrix.mjs --run (throwaway HOME → facet
+# install --write-mcp → facet key provision → real headless turn → independent
+# MCP direct read / 双读数), then fail the job when the harness reports a
+# blocker. The report is uploaded per harness.
+#
+# Secrets required:
+#   FACET_CALLER_KEY  wgk- caller key (tool face)
+#   FACET_MODEL_KEY   sk- model key minted in 萬星词元 (group: harness-rig-test)
+#
+# Only harnesses whose LLM config the CLI can write are in the matrix. pi /
+# openclaw (no LLM write path), cursor / zcode / workbuddy (GUI-only), qoder
+# (machine-global CLI store) and trae (model emits no tool_calls) need a real
+# machine and are recorded as blockers in the catalog, not run here.
+
+name: harness-verify
+
+on:
+  workflow_dispatch:
+    inputs:
+      pack:
+        description: "pack ref to install (default: 数据·自助分析)"
+        required: false
+        default: "50Tp176hW0HYTTWXZbarKA"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: claude-code
+            install: npm i -g @anthropic-ai/claude-code
+          - id: codex
+            install: npm i -g @openai/codex
+          - id: gemini-cli
+            install: npm i -g @google/gemini-cli
+          - id: qwen
+            install: npm i -g @qwen-code/qwen-code
+          - id: opencode
+            install: npm i -g opencode-ai
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FACET_CALLER_KEY: ${{ secrets.FACET_CALLER_KEY }}
+      FACET_MODEL_KEY: ${{ secrets.FACET_MODEL_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install ${{ matrix.id }}
+        run: ${{ matrix.install }}
+      - name: Run end-to-end verification (${{ matrix.id }})
+        run: |
+          node scripts/verify-harness-matrix.mjs --run --only "${{ matrix.id }}" --pack "${{ inputs.pack || '50Tp176hW0HYTTWXZbarKA' }}"
+      - name: Assert no blocker for ${{ matrix.id }}
+        run: |
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const doc = JSON.parse(fs.readFileSync("evidence/harness-verification.json", "utf8"));
+          const e = doc.entries.find((x) => x.id === process.env.MATRIX_ID);
+          if (!e) { console.error("no report entry"); process.exit(1); }
+          if (e.blocker) { console.error(`BLOCKER: ${e.blocker}`); process.exit(1); }
+          console.log(`OK: ${e.id} install=${e.install} execute=${e.execute} ${e.evidence ?? ""}`);
+          NODE
+        env:
+          MATRIX_ID: ${{ matrix.id }}
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-report-${{ matrix.id }}
+          path: evidence/harness-verification.json
+          if-no-files-found: ignore
