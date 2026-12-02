@@ -1462,6 +1462,16 @@ export function authorizationHeadersChanged(prev, next) {
 // makes the second caller observe the first's effects. A rejected run is
 // swallowed from the chain so one failure never wedges every later write.
 let sharedPatchChain = Promise.resolve();
+// One merged catalog snapshot per composition. Scope union and per-preset tool
+// faces each derive EVERY preset; without this they re-merge packs/presets per
+// derivation (282 merges for a 139-preset cell, ~14s of the cold wake).
+async function composeCatalogView() {
+  try {
+    return (await import("./catalog.js")).mergedView();
+  } catch {
+    return null; // deriveScope's own catalog fallback stays intact
+  }
+}
 export function writeMcpPatch(opts = {}) {
   const run = sharedPatchChain.then(() => writeMcpPatchInner(opts));
   sharedPatchChain = run.then(() => {}, () => {});
@@ -1819,7 +1829,8 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   // here — an unresolvable ref matches nothing and drops out (a custom
   // preset's reference list resolving against the installed set IS the
   // composition-time truth).
-  const scope = await deriveScope(agentPreset, { noOverlay });
+  const catalogView = await composeCatalogView();
+  const scope = await deriveScope(agentPreset, { noOverlay, catalogView });
   if (mcpScopeMode() !== "off") {
     // Scoped composition (cell-mcp-scoped-isolation D4): one child, one patch,
     // many sessions. The connection set is the STABLE shared baseline ∪ the
@@ -1827,7 +1838,7 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
     // references, budgeted. Replacing the subtractive focus block here is what
     // removes the shared-cell last-writer-wins race: a preset switch unions
     // its private set instead of keeping only its own. Off never reaches here.
-    await composeScopedServers({ servers, mcpJsonServers, scope, defaultPreset: agentPreset, activePresets, streamingPresets });
+    await composeScopedServers({ servers, mcpJsonServers, scope, defaultPreset: agentPreset, activePresets, streamingPresets, catalogView });
   } else if (scope.packId || scope.source === "custom") {
     // The available-server map AFTER availability/group/credential filtering
     // but BEFORE the focus keep-set drops names — additions may only restore
@@ -1923,7 +1934,7 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   // `applyMcpToolRestrict(agentCtx, presetId)` falls back to the whole-home
   // map — i.e. the default persona's face. Same shape the pod adapter already
   // writes (agent-runner/compose.js), so the reader is unchanged.
-  async function packPersonaToolFaces() {
+  async function packPersonaToolFaces(catalogView) {
     let faces = null;
     try {
       const db = await import("./db.js");
@@ -1964,7 +1975,7 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
       for (const def of catalogPresetDefinitions()) {
         if (!def || typeof def.id !== "string") continue;
         try {
-          const s = await deriveScope(def.id);
+          const s = await deriveScope(def.id, { catalogView });
           if (s.source === "custom" && (scoped || (s.mcpTools && Object.keys(s.mcpTools).length))) {
             byPreset[def.id] = { mcpTools: s.mcpTools ?? {} };
           }
@@ -1980,7 +1991,7 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
         for (const presetId of Object.keys(byPreset)) {
           let own = [];
           try {
-            own = (await deriveScope(presetId)).mcpKeep ?? [];
+            own = (await deriveScope(presetId, { catalogView })).mcpKeep ?? [];
           } catch {
             own = []; // fail closed: unknown entitlement denies every private server
           }
@@ -2030,7 +2041,7 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   // boot; anything with different inputs must not share it.
   const personaFaces = composeCache?.personaFaces !== undefined
     ? composeCache.personaFaces
-    : await packPersonaToolFaces();
+    : await packPersonaToolFaces(catalogView);
   if (composeCache) composeCache.personaFaces = personaFaces;
   // Shape discipline: the pod-style { mcpTools, byPreset } doc ONLY when
   // per-preset sections exist; otherwise the legacy bare map byte-for-byte —
@@ -2783,7 +2794,7 @@ export function streamingPresetIdsOf(ctx) {
 // before this runs, and overlay add only restores from that filtered
 // universe). Budget prunes private only, deterministically. Off callers never
 // reach this function — their focus block stays byte-identical.
-async function composeScopedServers({ servers, mcpJsonServers, scope, defaultPreset, activePresets, streamingPresets }) {
+async function composeScopedServers({ servers, mcpJsonServers, scope, defaultPreset, activePresets, streamingPresets, catalogView = null }) {
   const streaming = new Set(Array.isArray(streamingPresets) ? streamingPresets : []);
   const available = { ...servers };
   // Baseline first, so a baseline name that a preset also references never
@@ -2817,7 +2828,7 @@ async function composeScopedServers({ servers, mcpJsonServers, scope, defaultPre
   for (const preset of presets) {
     let keep = null;
     try {
-      keep = (await deriveScope(preset, { noOverlay: true })).mcpKeep;
+      keep = (await deriveScope(preset, { noOverlay: true, catalogView })).mcpKeep;
     } catch (e) {
       console.warn(`[dsh-profile] scoped union: derive "${preset}" failed, private refs skipped: ${e?.message || e}`);
       continue;
