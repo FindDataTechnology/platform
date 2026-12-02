@@ -23,7 +23,8 @@ const LINK_TTL_MS = 60 * 60 * 1000;
 
 // ── dir usage (du-ish) ──────────────────────────────────────────────────────
 // This walk touches every file under a cell (~29k on the heaviest): sync stat
-// here blocked the cell event loop ~43s per request (prod eviction, cheap-7).
+// here blocked the cell event loop ~43s per request (measured on the heaviest
+// production cell; a pod eviction was traced back to it).
 // Two fixes: the walk is async (yields between entries), and results are
 // cached per dir with a short TTL so repeat calls never re-walk. Summary
 // numbers may lag reality by up to the TTL; the response's tolerance note
