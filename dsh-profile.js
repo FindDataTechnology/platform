@@ -2085,7 +2085,24 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   // the reader tells them apart by the own `byPreset` key, so a bare map must
   // never accidentally gain that key (a wrapper object around an empty section
   // set would be read as `mcpTools: { mcpTools: … }`).
-  const cappedTools = capByOperatorFace(scope.mcpTools, Object.keys(servers));
+  // The TOP-LEVEL `mcpTools` is the doc's process-wide face: the tool-scope
+  // bridge's register-shadow reads it for EVERY server at registration time and
+  // an own-property hit narrower than the real surface DROPS the rest of that
+  // server's tools for the whole child's lifetime (never-registered beats
+  // masked). It must therefore be at least as wide as every preset face in
+  // byPreset — the bridge's own comment calls it "the pod union (never
+  // narrower than any member's own allowlist)". Writing just the focused
+  // preset's face here (2026-12-03 live: {fd-open-data-mcp:10, chatwoot:98} out
+  // of 39 composed servers) unregistered 37 servers outright; a chat in
+  // data-flow-steward then saw `data_flow_list` as an unknown tool even though
+  // the server was connected and the per-preset face granted it.
+  //
+  // So: union the focused scope's face with every byPreset face, then let the
+  // operator ceiling cap the result exactly as before. A server absent from the
+  // union is absent from the doc, which the bridge reads as "no filter" — the
+  // pre-byPreset behaviour for it.
+  const topLevelTools = unionToolFaces(scope.mcpTools, personaFaces?.byPreset);
+  const cappedTools = capByOperatorFace(topLevelTools, Object.keys(servers));
   writeToolFilterPatch(
     personaFaces?.byPreset ? { mcpTools: cappedTools, byPreset: personaFaces.byPreset } : cappedTools,
     { denyTools: scope.publicFacing ? PUBLIC_FACING_DENIED_TOOLS : null },
@@ -2559,6 +2576,29 @@ export function alignBriefsToComposedNames(briefs, composedServers) {
     }
   }
   return { ...briefs, tools: out };
+}
+
+/**
+ * The doc's process-wide face: the union of the focused scope's map and every
+ * per-preset face. Per-server this is set-union; a server that either side
+ * leaves out stays out (absent = no filter), and an EMPTY array on one side is
+ * a deliberate deny-all only when the other side has no opinion — a union must
+ * never shrink what a member can reach, so non-empty always wins over empty.
+ */
+export function unionToolFaces(focused, byPreset) {
+  const out = {};
+  const add = (server, tools) => {
+    if (!Array.isArray(tools)) return;
+    if (!out[server]) { out[server] = new Set(tools); return; }
+    for (const t of tools) out[server].add(t);
+  };
+  for (const [server, tools] of Object.entries(focused && typeof focused === "object" ? focused : {})) add(server, tools);
+  for (const face of Object.values(byPreset && typeof byPreset === "object" ? byPreset : {})) {
+    for (const [server, tools] of Object.entries(face?.mcpTools ?? {})) add(server, tools);
+  }
+  const plain = {};
+  for (const [server, set] of Object.entries(out)) plain[server] = [...set].sort();
+  return Object.keys(plain).length ? plain : null;
 }
 
 export function writeToolFilterPatch(mcpTools, { dirs = null, denyTools = null } = {}) {

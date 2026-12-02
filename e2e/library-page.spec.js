@@ -128,7 +128,10 @@ test("concept search finds a page and clicking the hit opens it", async ({ page,
     await expect(hit).toBeVisible({ timeout: 15000 });
     await hit.click();
     await expect(page).toHaveURL(new RegExp(`/knowledge\\?page=${encodeURIComponent(id)}$`));
-    await expect(page.getByPlaceholder("新页标题")).toHaveValue("E2E Concept Search Probe");
+    // The editor's title field (the create form's "新页标题" input is bound to
+    // a different state and is empty on open). Anchored by testid: the title
+    // must round-trip from the created concept through GET and into the editor.
+    await expect(page.getByTestId("knowledge-editor-title")).toHaveValue("E2E Concept Search Probe");
   } finally {
     await request.delete(`${API}/api/knowledge/pages/${id}`);
   }

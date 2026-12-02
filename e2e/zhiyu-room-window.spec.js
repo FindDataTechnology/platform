@@ -29,6 +29,13 @@ function allRows() {
   for (let seq = 2; seq <= TOTAL; seq += 1) {
     rows.push({ seq, kind: seq % 2 === 0 ? "human" : "agent", content: `第 ${seq} 行`, senderMemberId: null });
   }
+  // A seat's turn carries the concepts it actually retrieved
+  // (knowledge-zhiyu-loop 2.2). The LAST agent row gets refs so the assertion
+  // below can click one without paging back.
+  const lastAgent = rows.filter((r) => r.kind === "agent").pop();
+  lastAgent.meta = {
+    knowledgeRefs: ["concepts/gdp-2025", "concepts/cpi-2025"],
+  };
   return rows;
 }
 
@@ -106,4 +113,39 @@ test("the room opens at the tail, and load-earlier prepends the adjacent window"
 
   // The newest row is still rendered: paging back does not disturb the tail.
   await expect(page.getByTestId(`zy-msg-${TOTAL}`)).toBeVisible();
+});
+
+// knowledge-zhiyu-loop 2.3: the refs written by the turn bridge (meta.
+// knowledgeRefs, 2.2) render as clickable citations that land on the concept
+// page. The gateway is stubbed above; what this guards is the page's half of
+// the contract — the anchor exists, and its href is the knowledge deep-link
+// the rest of the app already uses (`/knowledge?page=<id>`).
+test("a turn's knowledgeRefs render as links to the concept page", async ({ page }) => {
+  const rows = allRows();
+  await page.route("**/api/zhiyu/**", (r) => r.fulfill({ json: {} }));
+  await page.route(`**/api/zhiyu/rooms/${ROOM_ID}`, (r) => r.fulfill({ json: ROOM }));
+  await page.route(`**/api/zhiyu/rooms/${ROOM_ID}/messages**`, (route) => {
+    const url = new URL(route.request().url());
+    const tail = url.searchParams.get("tail");
+    // Only the refs-bearing agent row matters here; a tiny window keeps the
+    // room cheap to render.
+    const windowed = tail !== null ? rows.slice(-5) : [];
+    return route.fulfill({ json: { messages: windowed } });
+  });
+  await page.route(`**/api/zhiyu/rooms/${ROOM_ID}/events**`, (route) =>
+    route.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: "retry: 1000\n\n" }),
+  );
+
+  await gotoChat(page);
+  await page.goto(`/zhiyu/${ROOM_ID}`);
+
+  const links = page.getByTestId("zy-knowledge-ref");
+  await expect(links.first()).toBeVisible({ timeout: 15_000 });
+  await expect(links).toHaveCount(2);
+  // The contract is the deep-link, not a bespoke route.
+  await expect(links.first()).toHaveAttribute("href", "/knowledge?page=concepts%2Fgdp-2025");
+  // Absent refs must render nothing at all (2.2 omits the field rather than
+  // sending an empty array) — the other agent rows prove that here.
+  const refGroups = page.locator('[data-testid^="zy-knowledge-refs-"]');
+  await expect(refGroups).toHaveCount(1);
 });
