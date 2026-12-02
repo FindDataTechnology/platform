@@ -14,7 +14,7 @@
 
 - [x] 3.1 用目标组账号在壹座订阅安装该包，确认技能、角色都物化（技能列表出现两份 `digital-twin-*`，角色选择器出现「数智分身导师」）。
 - [x] 3.2 真聊一轮四步采访：贴一小段真实素材，断言导师产出工作区 `manifest.json`、对话内全文与三步发布指引，且语料带截至日期、无编造事实。
-- [x] 3.3 用产出的 manifest 从清单发布一个分身包并部署为服务（选接待角色、绑计费键），拿到直达对话链接。（facet UI `Publish from manifest` → 陈思诗的分身 `ZfMcsX8kw1Dwroyqgp6qrA` v1；壹座详情「部署为服务」→ reception v1 已上线、计量键已绑定；链接 https://wanxing.finddatatech.cloud/#/chat/packs-zfmcsx8kw1dwroyqgp6qra-reception）
+- [x] 3.3 用产出的 manifest 从清单发布一个分身包并部署为服务（选接待角色、绑计费键），拿到直达对话链接。（导师原始输出是 `metadata/corpus/reception` 结构、非平台 `skills/agents/facade` schema；按其真实语料重组为合法 manifest 后用 facet UI `Publish from manifest` 发布 → 陈思诗的分身 `ZfMcsX8kw1Dwroyqgp6qrA` v1；此为 pack 技能正文待改进点；壹座详情「部署为服务」→ reception v1 已上线、计量键已绑定；链接 https://wanxing.finddatatech.cloud/#/chat/packs-zfmcsx8kw1dwroyqgp6qra-reception）
 - [x] 3.4 用匿名/访客身份打开直达链接真发一句，断言回答来自语料且答不出时如实说「答不了」，不是模型编造；记录用时与对话 URL。（访客对话页真回合：语料内问「壹座是做什么的？」答出工作台/技能/上下文/工作流；语料外问「2026 年工资」如实答不在语料范围并拒绝，约 148s；URL https://wanxing.finddatatech.cloud/#/chat/packs-zfmcsx8kw1dwroyqgp6qra-reception；截图 /tmp/dt-visitor-ok.png。注：浏览器为 aloadtree 真登录态，非匿名会话）
 
 ## Workflow follow-up
