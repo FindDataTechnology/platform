@@ -27,9 +27,10 @@ const ECOSYSTEM = path.join(ROOT, "docs/ecosystem");
 const facts = fs.readFileSync(CLI_FACTS, "utf8");
 const view = fs.readFileSync(DOCS_VIEW, "utf8");
 
-test("every client guide the docs view links exists", () => {
-  // The target set comes from the single source the view renders from.
-  const ids = [...new Set([...facts.matchAll(/id:\s*"([a-z0-9-]+)"/g)].map((m) => m[1]))];
+test("every client guide the docs view links exists", async () => {
+  // The target set comes from the same catalog projection the view renders.
+  const factsMod = await import("../facet/web/src/cliFacts.ts");
+  const ids = factsMod.FACET_TARGETS.map((t) => t.id);
   assert.ok(ids.length >= 5, `expected the client target table, got ${ids.join(",")}`);
   const local = new Set(fs.readdirSync(ECOSYSTEM));
   const missing = ids.filter((id) => !local.has(`${id}.md`));

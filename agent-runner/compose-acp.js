@@ -19,21 +19,19 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ensureHomeOwnership } from "./compose.js";
+import { getHarness } from "../lib/harness-catalog.js";
 
 // The SAME suffix the dsh persona preset row carries (compose.js — one
 // composition voice across harnesses). Both literals must stay in lockstep;
 // the materializer suite trips the drift by reading compose.js's source.
 const SERVING_SUFFIX = "\n\nYou are serving as a standing A2A agent service; answer in text.";
 
-// The layout each harness name maps to (design D5). Names are the SAME keys
-// AGENT_RUNNER_ACP_COMMANDS allowlists — a harness this runner hosts but no
-// layout maps serves bare with the gap named, never pretending content
-// landed. v1 maps the one ACP harness in production; the table is the only
-// thing a new harness layout touches.
-const LAYOUTS = new Map([["acp-claude-code", "claude-code"]]);
-
+// The layout each harness name maps to (design D5). Names resolve through the
+// canonical harness catalog (openspec: unify-harness-capability-domain); a
+// harness this runner hosts but whose catalog record declares no layout serves
+// bare with the gap named, never pretending content landed.
 export function acpLayoutFor(harnessName) {
-  return LAYOUTS.get(String(harnessName || "")) ?? null;
+  return getHarness(harnessName)?.execute?.layout ?? null;
 }
 
 // Materialize `<homeRoot>/ws/<agentKey>/` for one ACP-harness deployment.

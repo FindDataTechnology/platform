@@ -366,6 +366,10 @@ export function createFleetDatabase({ file } = {}) {
     "ALTER TABLE fleet_members ADD COLUMN workbench TEXT",
     // 临时成员（agent-as-employee-model 4.3）：绑定任务终态即失去团队访问；null = 常驻。
     "ALTER TABLE fleet_members ADD COLUMN bound_task_id TEXT",
+    // Execution harness declaration (unify-harness-capability-domain D5):
+    // nullable = no declaration; values resolve through the harness catalog's
+    // execute facet. Placement stays in `carrier`; this is which runtime runs it.
+    "ALTER TABLE fleet_members ADD COLUMN harness TEXT",
   ]) {
     try {
       db.exec(col);
@@ -880,8 +884,8 @@ export function createFleetDatabase({ file } = {}) {
   function createMember(member) {
     const now = Date.now();
     db.prepare(`
-      INSERT INTO fleet_members (id, fleet_id, title, parent_id, target_kind, target_id, kpi_slots, cadence, model, fallback_model, effort, context_budget, carrier, input_policy, voice, concurrency, workbench, pack_id, sort_key, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO fleet_members (id, fleet_id, title, parent_id, target_kind, target_id, kpi_slots, cadence, model, fallback_model, effort, context_budget, carrier, harness, input_policy, voice, concurrency, workbench, pack_id, sort_key, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       member.id,
       member.fleetId,
@@ -896,6 +900,7 @@ export function createFleetDatabase({ file } = {}) {
       member.effort ?? null,
       Number.isFinite(member.contextBudget) ? member.contextBudget : null,
       member.carrier ?? null,
+      member.harness ?? null,
       // 建岗时也要能带输入策略（enrich-fleet-template-member-config 2.1）：这一列
       // 此前只被 updateMember 认，createMember 漏了它——模板搬过来的 inputPolicy
       // 会在这里被静默丢掉，读面显示 null 而声明是有的。
@@ -955,6 +960,7 @@ export function createFleetDatabase({ file } = {}) {
       effort: "effort",
       contextBudget: "context_budget",
       carrier: "carrier",
+      harness: "harness",
       packId: "pack_id",
       // 并行份数与工作台（fleet-run-concurrency）：plain column，null = 清空声明。
       concurrency: "concurrency",
@@ -3690,6 +3696,7 @@ function deserializeMember(row) {
     effort: row.effort ?? null,
     contextBudget: row.context_budget ?? null,
     carrier: row.carrier ?? null,
+    harness: row.harness ?? null,
     packId: row.pack_id ?? null,
     inputPolicy: row.input_policy ? JSON.parse(row.input_policy) : null,
     // 播报音色（add-room-voice-and-catalog）：`{model, voice}` 或 null（未声明）。
