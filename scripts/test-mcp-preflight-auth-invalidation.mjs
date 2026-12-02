@@ -1,0 +1,94 @@
+// Unit test — an initialize-time 401 must invalidate the backing credential.
+//
+// Root cause this pins: dsh-mcp-client gets 401 during the MCP initialize
+// handshake, so it registers ZERO tools and no tool event ever fires — the
+// existing tool-layer 401 handler never runs, the credential stays "connected",
+// and every profile write keeps re-shipping the rejected token. The platform
+// preflight probes initialize with the exact patch headers; a 401 there is the
+// earliest observable auth failure and must mark the ref stale (so the next
+// write omits the server and the connection center prompts a re-mint).
+//
+// Run: node --test scripts/test-mcp-preflight-auth-invalidation.mjs
+
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import yaml from "js-yaml";
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-preflight-auth-"));
+process.env.DB_PATH = path.join(TMP, "platform.db");
+process.env.PLATFORM_DATA_DIR = TMP;
+process.env.DSH_HOME = path.join(TMP, "dsh");
+process.env.MCP_CONFIG_PATH = path.join(TMP, "mcp.json");
+process.env.MCP_PREFLIGHT_FILE = path.join(TMP, "preflight.json");
+fs.mkdirSync(process.env.DSH_HOME, { recursive: true });
+fs.writeFileSync(process.env.MCP_CONFIG_PATH, JSON.stringify({ mcpServers: {} }));
+process.chdir(TMP);
+
+test.after(() => fs.rmSync(TMP, { recursive: true, force: true }));
+
+const db = await import("../db.js");
+const registryCredentials = await import("../registry-credentials.js");
+const extensionStore = await import("../extension-store.js");
+const { probeHttpServers } = await import("../mcp-preflight.js");
+const { writeMcpPatch } = await import("../dsh-profile.js");
+
+await db.initDb();
+
+const PATCH_FILE = path.join(process.env.DSH_HOME, "profiles", "platform", "mcp.patch.yml");
+const EMAIL = "stale@x.test";
+
+function liveJwt(expSeconds) {
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  return `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: "u", exp: expSeconds })}.sig`;
+}
+const TOKEN = liveJwt(Math.floor(Date.now() / 1000) + 168 * 3600);
+const SERVER = "fd-open-data-mcp";
+const SERVER_CONFIG = { url: "http://127.0.0.1:9/mcp", credentialRef: "registry" };
+const ENTRY_CONFIG = { ...SERVER_CONFIG, transport: "streamable-http" };
+
+function patchNames() {
+  if (!fs.existsSync(PATCH_FILE)) return [];
+  return yaml.load(fs.readFileSync(PATCH_FILE, "utf8"))[0].insert.map((e) => e.config.serverName);
+}
+
+test("initialize 401 marks the credential stale; the next write omits the server", async () => {
+  registryCredentials.store({ email: EMAIL, token: TOKEN });
+  assert.equal(registryCredentials.status(EMAIL).stale, false, "starts connected");
+  extensionStore.addMcpServer({ name: SERVER, config: SERVER_CONFIG });
+
+  const fake401 = async () => ({ ok: false, status: 401, headers: { get: () => null } });
+  const results = await probeHttpServers([{ config: { serverName: SERVER, ...ENTRY_CONFIG } }], {
+    fetchImpl: fake401,
+    credentials: { ownerEmail: EMAIL, byName: { [SERVER]: SERVER_CONFIG } },
+  });
+
+  assert.equal(results[0].state, "auth-rejected", "probe recorded the 401");
+  assert.equal(registryCredentials.status(EMAIL).stale, true, "credential marked stale");
+  assert.equal(registryCredentials.liveToken(EMAIL), null, "stale token is no longer injectable");
+
+  fs.rmSync(PATCH_FILE, { force: true });
+  await writeMcpPatch({ ownerEmail: EMAIL });
+  assert.equal(patchNames().includes(SERVER), false, "stale credential ⇒ server omitted, not re-shipped");
+
+  extensionStore.removeMcpServer(SERVER);
+  db.deleteRegistryCredential(EMAIL);
+});
+
+test("initialize 200 does not invalidate the credential", async () => {
+  registryCredentials.store({ email: EMAIL, token: TOKEN });
+  const fake200 = async () => ({
+    ok: true,
+    status: 200,
+    headers: { get: () => null },
+    text: async () => JSON.stringify({ result: { serverInfo: { name: "x", version: "1" } } }),
+  });
+  await probeHttpServers([{ config: { serverName: SERVER, ...ENTRY_CONFIG } }], {
+    fetchImpl: fake200,
+    credentials: { ownerEmail: EMAIL, byName: { [SERVER]: SERVER_CONFIG } },
+  });
+  assert.equal(registryCredentials.status(EMAIL).stale, false, "a healthy probe leaves the credential alone");
+  db.deleteRegistryCredential(EMAIL);
+});

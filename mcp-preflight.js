@@ -106,6 +106,26 @@ export async function probeOne(serverName, { url, headers = {} }, { fetchImpl = 
   return state.get(serverName);
 }
 
+// A 401/403 at initialize is the SAME auth failure the tool-layer 401 handler
+// loses sleep over, but it never reaches a tool event — the server simply
+// registers no tools. Marking the backing credential ref stale here is what
+// stops the platform from re-shipping a rejected token on every write and lets
+// the connection center prompt the (browser-only) re-mint. Best-effort: the
+// probe verdict stands even if invalidation cannot run.
+async function invalidateRefForEntry(entry, credentials) {
+  const name = entry?.config?.serverName;
+  const config = name && credentials?.byName?.[name];
+  if (!config?.credentialRef || credentials?.ownerEmail === undefined) return null;
+  try {
+    const refs = await import("./credential-refs.js");
+    return refs.invalidateRef(config.credentialRef, credentials.ownerEmail, config)
+      ? { name, ref: config.credentialRef }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 // Probe every streamable-http entry of a freshly composed patch. Called
 // fire-and-forget from writeMcpPatch — never awaited on the write path.
 export async function probeHttpServers(entries, opts = {}) {
@@ -116,13 +136,21 @@ export async function probeHttpServers(entries, opts = {}) {
   // the same hosts the runtime is about to connect to. Four at a time keeps
   // the signals while the child is starting; failures stay per-server.
   const limit = Math.max(1, Number(opts.concurrency) || 4);
-  await runBounded(httpEntries, limit, (e) =>
-    probeOne(e.config.serverName, { url: e.config.url, headers: e.config.headers }, opts),
-  );
+  const invalidated = [];
+  await runBounded(httpEntries, limit, async (e) => {
+    await probeOne(e.config.serverName, { url: e.config.url, headers: e.config.headers }, opts);
+    if (state.get(e.config.serverName)?.state === "auth-rejected") {
+      const hit = await invalidateRefForEntry(e, opts.credentials);
+      if (hit) invalidated.push(hit);
+    }
+  });
   persist();
   for (const e of httpEntries) {
     const s = state.get(e.config.serverName);
     if (s && s.state !== "ok") console.warn(`[mcp-preflight] ${e.config.serverName}: ${s.state} (${s.detail})`);
+  }
+  for (const { name, ref } of invalidated) {
+    console.warn(`[mcp-preflight] ${name}: initialize auth rejected — ${ref} credential for the owner marked stale`);
   }
   return httpEntries.map((e) => ({ name: e.config.serverName, ...state.get(e.config.serverName) }));
 }

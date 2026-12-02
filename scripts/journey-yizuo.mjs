@@ -134,12 +134,25 @@ export const DEFAULT_ANSWER_MIN_CHARS = 20;
 /**
  * Pick the first published pack that is not already installed, preferring one
  * that ships at least one agent so the install has a visible entry point.
- * Pure: the journey feeds it the live /api/packs and /api/mypacks payloads.
+ * A zero-MCP pack wins: a cell already sitting at its MCP ceiling (30 servers)
+ * refuses any install that would add a server, so only mcpCount===0 is reliably
+ * installable there. Pure: the journey feeds it the live API payloads.
  */
 export function chooseInstallCandidate(packs = [], installedPackIds = []) {
   const installed = new Set((installedPackIds ?? []).map(String));
   const usable = (packs ?? []).filter((p) => p && p.id && !installed.has(String(p.id)));
-  return usable.find((p) => (p.agentCount ?? 1) >= 1) ?? usable[0] ?? null;
+  return (
+    usable.find((p) => p.mcpCount === 0 && (p.agentCount ?? 1) >= 1) ??
+    usable.find((p) => (p.agentCount ?? 1) >= 1) ??
+    usable[0] ??
+    null
+  );
+}
+
+/** First agent a pack manifest declares — the role the conversation can run as. */
+export function packRoleOf(manifest) {
+  const agent = (manifest?.agents ?? []).find((a) => a && typeof a.id === "string" && a.id.trim());
+  return agent ? { id: agent.id.trim(), name: agent.name || agent.id } : null;
 }
 
 /** Strip assistant-turn chrome so a bare "正在思考…" never counts as an answer. */
@@ -213,6 +226,12 @@ function configFromEnv() {
     navTimeoutMs: 60_000,
     installTimeoutMs: 120_000,
     answerTimeoutMs: 180_000,
+    roleSelectTimeoutMs: 120_000,
+    // A zero-MCP pack (no skills, one agent) is deliberate: the account's cell
+    // already carries 30 MCP servers (the hard ceiling), so any pack that adds
+    // a server is refused. Override to use a different fixture pack.
+    testPackId: process.env.JOURNEY_TEST_PACK_ID || "G5fv20BuxoXfvo91jPqNRg",
+    cleanupTimeoutMs: 120_000,
     spaceName: "yizuo user journey probe",
   };
 }
@@ -227,12 +246,47 @@ async function readJson(page, pathname) {
   return JSON.parse(res.body);
 }
 
+/** Just the MCP budget slice of /api/ready (observability, never a ready gate). */
+function readyBudget(ready) {
+  return ready?.injectionSurface?.budget ?? null;
+}
+
+/**
+ * The pack step 2 installs. A fixed zero-MCP fixture pack when configured (so
+ * every run is identical and stays under the cell's MCP ceiling), else the first
+ * installable zero-MCP market pack. Returns `{candidate, role}`.
+ */
+async function resolveInstallCandidate(page, config, installedIds) {
+  if (config.testPackId) {
+    try {
+      const detail = await readJson(page, `/api/packs/${encodeURIComponent(config.testPackId)}`);
+      return {
+        candidate: {
+          id: detail.id,
+          name: detail.name,
+          agentCount: (detail.manifest?.agents ?? []).length,
+          mcpCount: (detail.manifest?.mcpServers ?? []).length,
+        },
+        role: packRoleOf(detail.manifest),
+      };
+    } catch (error) {
+      // fall through to the market picker rather than dead-ending the journey
+      console.warn(`journey-yizuo: fixture pack unavailable (${errorText(error)}), using market picker`);
+    }
+  }
+  const market = await readJson(page, "/api/packs?page=1&pageSize=100");
+  const candidate = chooseInstallCandidate(market.packs ?? [], installedIds);
+  if (!candidate) return { candidate: null, role: null };
+  const detail = await readJson(page, `/api/packs/${encodeURIComponent(candidate.id)}`).catch(() => null);
+  return { candidate, role: packRoleOf(detail?.manifest) };
+}
+
 async function screenshot(page, file) {
   return page.screenshot({ path: file }).catch(() => null);
 }
 
 /** Step 2.1 (tasks 2.1): install a pack through the real market UI. */
-async function runInstallPackStep({ page, config, evidenceDir }) {
+async function runInstallPackStep({ page, config, evidenceDir, state }) {
   const startedAt = Date.now();
   let actions = 0;
   const errors = [];
@@ -244,9 +298,11 @@ async function runInstallPackStep({ page, config, evidenceDir }) {
     });
     actions += 1;
     const installed = await readJson(page, "/api/mypacks");
-    const market = await readJson(page, "/api/packs?page=1&pageSize=100");
     const installedIds = (installed.packs ?? []).map((p) => p.packId);
-    const candidate = chooseInstallCandidate(market.packs ?? [], installedIds);
+    const resolved = await resolveInstallCandidate(page, config, installedIds);
+    const candidate = resolved.candidate;
+    state.role = resolved.role;
+    state.candidateId = candidate?.id ?? null;
     if (!candidate) {
       return makeStep({
         step: "1-install-pack",
@@ -257,6 +313,8 @@ async function runInstallPackStep({ page, config, evidenceDir }) {
         evidencePath: await screenshot(page, evidenceFile),
       });
     }
+    const budgetBefore = await readJson(page, "/api/ready").catch(() => null);
+    const alreadyInstalled = installedIds.map(String).includes(String(candidate.id));
 
     await page.goto(`${config.prodUrl}/agents/${encodeURIComponent(candidate.id)}`, {
       waitUntil: "domcontentloaded",
@@ -265,7 +323,7 @@ async function runInstallPackStep({ page, config, evidenceDir }) {
     actions += 1;
     await page.waitForSelector("[data-testid=pack-page]", { timeout: config.navTimeoutMs });
 
-    if (!installedIds.map(String).includes(String(candidate.id))) {
+    if (!alreadyInstalled) {
       await page.click("[data-testid=pack-subscribe]", { label: "subscribe and install pack" });
       actions += 1;
       const outcome = await waitForInstallOutcome(page, config.installTimeoutMs);
@@ -297,6 +355,9 @@ async function runInstallPackStep({ page, config, evidenceDir }) {
           evidencePath: await screenshot(page, evidenceFile),
         });
       }
+      // This run installed it; the run's cleanup uninstalls it again so the
+      // account returns to its pre-run state.
+      state.installedByProbe = true;
     }
 
     await page.goto(`${config.prodUrl}/agents?tab=mine`, {
@@ -327,6 +388,31 @@ async function runInstallPackStep({ page, config, evidenceDir }) {
         evidencePath: await screenshot(page, evidenceFile),
       });
     }
+
+    // Record the cell MCP budget around the install so the 30-server ceiling
+    // is visible in the evidence rather than inferred from a later failure.
+    // Retry briefly: the install restarts the runtime, so /api/ready can be
+    // transiently unavailable right when the install reports success.
+    let budgetAfter = null;
+    for (let i = 0; i < 10 && !budgetAfter; i += 1) {
+      budgetAfter = await readJson(page, "/api/ready").catch(() => null);
+      if (!budgetAfter) await page.waitForTimeout(1000);
+    }
+    writeFileSync(
+      path.join(evidenceDir, "step-1-mcp-budget.json"),
+      `${JSON.stringify(
+        {
+          testPackId: candidate.id,
+          alreadyInstalled,
+          installedByProbe: state.installedByProbe === true,
+          role: state.role,
+          before: readyBudget(budgetBefore),
+          after: readyBudget(budgetAfter),
+        },
+        null,
+        2,
+      )}\n`,
+    );
 
     return makeStep({
       step: "1-install-pack",
@@ -364,8 +450,134 @@ async function waitForInstallOutcome(page, timeoutMs) {
   return { kind: "timeout" };
 }
 
-/** Step 2.2 (tasks 2.2): send a real question and wait for visible answer body. */
-async function runFirstConversationStep({ page, config, evidenceDir, runId }) {
+/** Wait until /api/ready reports the runtime initialised (bounded). */
+async function waitForServerReady(page, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const ready = await readJson(page, "/api/ready");
+      if (ready?.ready === true) return true;
+    } catch {
+      /* transient while the child restarts */
+    }
+    await page.waitForTimeout(1000);
+  }
+  return false;
+}
+
+/** Click the sidebar's「新建」control (expanded button, else the collapsed rail). */
+async function startBlankConversation(page) {
+  for (const selector of ["[data-testid=new-chat-btn]", "[data-testid=nav-rail-new]"]) {
+    const present = await page
+      .evaluate((sel) => Boolean(document.querySelector(sel)), selector)
+      .catch(() => false);
+    if (!present) continue;
+    await page.click(selector, { label: "start a new conversation" });
+    return { ok: true, actions: 1 };
+  }
+  return { ok: false, actions: 0, blocker: "no-new-conversation-control", error: "页面上找不到「新建」入口" };
+}
+
+/**
+ * Assert the view is a genuinely blank conversation: no rendered turns for
+ * three consecutive polls, with the composer present. Guards against a
+ * new_session that was refused and left the previous transcript on screen.
+ */
+async function waitForBlankConversation(page, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  let streak = 0;
+  let last = null;
+  let error = null;
+  while (Date.now() < deadline) {
+    last = await page
+      .evaluate(() => ({
+        turns: document.querySelectorAll('[data-testid="turn-user"],[data-testid="turn-assistant"]').length,
+        composer: Boolean(document.querySelector("[data-testid=composer-input]")),
+      }))
+      .catch((e) => {
+        error = errorText(e);
+        return null;
+      });
+    if (last && last.composer && last.turns === 0) {
+      streak += 1;
+      if (streak >= 3) return { ok: true };
+    } else {
+      streak = 0;
+    }
+    await page.waitForTimeout(300);
+  }
+  return {
+    ok: false,
+    error: error ?? (last ? `still ${last.turns} turn(s) on the view after 新建` : null),
+  };
+}
+
+/**
+ * Candidate #1: pick a pack role through「与谁对话」and assert the trigger label
+ * switched to it. Returns `{ok, actions, blocker?, error?, label?}`.
+ */
+async function selectPackRole(page, role, timeoutMs) {
+  let actions = 0;
+  try {
+    await page.waitForSelector("[data-testid=agent-preset-picker]", { timeout: timeoutMs });
+  } catch {
+    return { ok: false, actions, blocker: "role-picker-missing", error: "页面上找不到「与谁对话」选择器" };
+  }
+  await page.click("[data-testid=agent-preset-picker]", { label: "open who-to-talk-to picker" });
+  actions += 1;
+  const selector = `[data-testid=agent-preset-option][data-preset-id="${String(role.id).replace(/["\\]/g, "\\$&")}"]`;
+  const deadline = Date.now() + timeoutMs;
+  let present = false;
+  while (Date.now() < deadline) {
+    present = await page
+      .evaluate((sel) => Boolean(document.querySelector(sel)), selector)
+      .catch(() => false);
+    if (present) break;
+    await page.waitForTimeout(500);
+  }
+  if (!present) {
+    return {
+      ok: false,
+      actions,
+      blocker: "pack-role-not-listed",
+      error: `角色「${role.name}」(${role.id}) 没有出现在「与谁对话」列表里`,
+    };
+  }
+  await page.click(selector, { label: `select role ${role.name}` });
+  actions += 1;
+  const applied = await page
+    .waitForFunction(
+      (name) => {
+        const trigger = document.querySelector("[data-testid=agent-preset-picker]");
+        return Boolean(
+          trigger &&
+            trigger.getAttribute("data-pending") !== "true" &&
+            (trigger.textContent ?? "").includes(name),
+        );
+      },
+      role.name,
+      { timeout: timeoutMs },
+    )
+    .then(() => true)
+    .catch(() => false);
+  if (!applied) {
+    return {
+      ok: false,
+      actions,
+      blocker: "role-selection-ineffective",
+      error: `选择角色「${role.name}」后聊天头仍显示旧角色（服务端很可能拒绝了切换）`,
+    };
+  }
+  return { ok: true, actions, label: role.name };
+}
+
+/**
+ * Step 2.2 (tasks 2.2): start a NEW blank conversation, pick the installed
+ * pack's role through「与谁对话」, send a real question and wait for answer body.
+ * A fresh conversation per run is what makes reruns independent: /chat restores
+ * the last session, which may be a different (even stuck) conversation.
+ */
+async function runFirstConversationStep({ page, config, evidenceDir, runId, state }) {
   const startedAt = Date.now();
   let actions = 0;
   const errors = [];
@@ -378,6 +590,59 @@ async function runFirstConversationStep({ page, config, evidenceDir, runId }) {
     });
     actions += 1;
     await page.waitForSelector("[data-testid=composer-input]", { timeout: config.navTimeoutMs });
+
+    // Install restarts the runtime; a new_session sent while it initialises is
+    // refused and would leave the old transcript on screen.
+    await waitForServerReady(page, config.navTimeoutMs);
+    const opened = await startBlankConversation(page);
+    actions += opened.actions;
+    if (!opened.ok) {
+      return makeStep({
+        step: "2-first-conversation",
+        actions,
+        waitMs: Date.now() - startedAt,
+        errors: opened.error ? [opened.error] : [],
+        needsExplanation: "页面上找不到「新建」入口，用户只能继续旧会话；需人工确认入口是否被隐藏。",
+        blocker: opened.blocker,
+        evidencePath: await screenshot(page, evidenceFile),
+      });
+    }
+    const blank = await waitForBlankConversation(page, config.navTimeoutMs);
+    if (!blank.ok) {
+      return makeStep({
+        step: "2-first-conversation",
+        actions,
+        waitMs: Date.now() - startedAt,
+        errors: blank.error ? [blank.error] : [],
+        needsExplanation: "点了「新建」之后页面仍有旧回合，探针消息会落进旧会话；需人工确认新建会话是否真的清空。",
+        blocker: "session-not-blank",
+        evidencePath: await screenshot(page, evidenceFile),
+      });
+    }
+
+    // Candidate #1 (「与谁对话 → 点 pack 角色」): dsh refuses a preset switch on
+    // a session that already has turns, so the blank conversation is exactly
+    // where this path can succeed. Assert it visibly took effect — a silent
+    // failure would look to the user like the new role answered.
+    let roleLabel = null;
+    if (state?.role?.id) {
+      const role = await selectPackRole(page, state.role, config.roleSelectTimeoutMs);
+      actions += role.actions;
+      if (!role.ok) {
+        errors.push(role.error ?? role.blocker);
+        return makeStep({
+          step: "2-first-conversation",
+          actions,
+          waitMs: Date.now() - startedAt,
+          errors,
+          needsExplanation: "在空白会话里点了「与谁对话」的 pack 角色，聊天头没有切换；用户不会察觉，会以为新角色已回答。",
+          blocker: role.blocker,
+          evidencePath: await screenshot(page, evidenceFile),
+        });
+      }
+      roleLabel = role.label;
+    }
+
     await page.fill("[data-testid=composer-input]", `请用一句话说明你能帮我做什么（${marker}）`);
     actions += 1;
     await page.waitForFunction(
@@ -410,6 +675,10 @@ async function runFirstConversationStep({ page, config, evidenceDir, runId }) {
     }
 
     writeFileSync(path.join(evidenceDir, "step-2-first-conversation-answer.txt"), `${result.body}\n`);
+    writeFileSync(
+      path.join(evidenceDir, "step-2-selected-role.json"),
+      `${JSON.stringify({ requested: state?.role ?? null, appliedLabel: roleLabel }, null, 2)}\n`,
+    );
     return makeStep({
       step: "2-first-conversation",
       actions,
@@ -470,6 +739,32 @@ async function waitForAnswerBody(page, marker, timeoutMs) {
 }
 
 // ── ego-browser branch ───────────────────────────────────────────────────────
+/**
+ * Uninstall the fixture pack this run installed, so reruns and the account see
+ * the pre-run state. No-op when the pack was already installed before the run.
+ */
+async function cleanupProbePack(page, config, state, evidenceDir) {
+  if (!page || !state.installedByProbe || !state.candidateId) return;
+  const res = await page.fetch(`/api/mypacks/${encodeURIComponent(state.candidateId)}?force=1`, {
+    method: "DELETE",
+    timeout: config.cleanupTimeoutMs,
+  });
+  writeFileSync(
+    path.join(evidenceDir, "step-1-account-cleanup.json"),
+    `${JSON.stringify(
+      {
+        packId: state.candidateId,
+        method: "DELETE",
+        status: res.status,
+        ok: res.ok,
+        restored: "probe-installed fixture pack uninstalled",
+      },
+      null,
+      2,
+    )}\n`,
+  );
+}
+
 async function runJourney() {
   const config = globalThis.JOURNEY_CONFIG ?? configFromEnv();
   const outDir = config.outDir;
@@ -481,11 +776,13 @@ async function runJourney() {
   let actualEmail = null;
   let gate = { ok: false, reason: "not-run" };
   let task = null;
+  let page = null;
+  const installState = {};
   let exitCode = 0;
 
   try {
     task = await globalThis.taskSpace(config.spaceName);
-    const page = task.page("p1");
+    page = task.page("p1");
 
     const t0 = Date.now();
     let errors = [];
@@ -521,11 +818,13 @@ async function runJourney() {
 
     // Steps 2.1/2.2 hang off the same array and stop at the first blocker.
     if (gate.ok) {
-      const install = await runInstallPackStep({ page, config, evidenceDir });
+      const install = await runInstallPackStep({ page, config, evidenceDir, state: installState });
       steps.push(install);
       if (!install.blocker) {
         const runId = Date.now().toString(36);
-        steps.push(await runFirstConversationStep({ page, config, evidenceDir, runId }));
+        steps.push(
+          await runFirstConversationStep({ page, config, evidenceDir, runId, state: installState }),
+        );
       }
     }
   } catch (error) {
@@ -540,6 +839,18 @@ async function runJourney() {
     );
     exitCode = 1;
   } finally {
+    // Restore account state when this run installed the fixture pack itself.
+    // A pack that was already there before the run is left untouched.
+    await cleanupProbePack(page, config, installState, evidenceDir).catch((error) => {
+      try {
+        writeFileSync(
+          path.join(evidenceDir, "step-1-account-cleanup.json"),
+          `${JSON.stringify({ packId: installState.candidateId, ok: false, error: errorText(error) }, null, 2)}\n`,
+        );
+      } catch {
+        /* evidence must never mask the run result */
+      }
+    });
     const report = buildReport({
       steps,
       expectedEmail: config.expectedEmail,

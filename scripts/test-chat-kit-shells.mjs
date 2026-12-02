@@ -129,7 +129,7 @@ test("CHAT_KIT defaults off and only 1/on turns the shell on", async () => {
 test("ChatPage routes through ConversationShell behind the switch", () => {
   const page = readFileSync(path.join(srcDir, "pages/ChatPage.tsx"), "utf8");
   assert.match(page, /import \{[^}]*ConversationShell[^}]*\} from "@\/components\/chat-kit"/);
-  assert.match(page, /import \{ chatKitEnabled \} from "@\/lib\/chat-kit-flag"/);
+  assert.match(page, /import \{[^}]*\bchatKitEnabled\b[^}]*\} from "@\/lib\/chat-kit-flag"/);
   assert.match(page, /const shellEnabled = chatKitEnabled\(\)/);
   assert.match(page, /\{shellEnabled \? \(\s*<ConversationShell/);
   assert.match(page, /variant=\{embedMode \? "dock" : "page"\}/);

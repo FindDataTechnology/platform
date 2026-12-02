@@ -3,8 +3,8 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Menu } from "lucide-react";
 import { useChatStore } from "@platform/core";
-import { Chat, ChatHeader, ChatWelcome, Composer, ConversationShell, PendingLane, PlanPanel, WakeStrip } from "@/components/chat-kit";
-import { chatKitEnabled } from "@/lib/chat-kit-flag";
+import { Chat, ChatHeader, ChatHeaderKit, ChatWelcome, Composer, ConversationShell, PendingLane, PlanPanel, WakeStrip } from "@/components/chat-kit";
+import { chatKitComponentsEnabled, chatKitEnabled } from "@/lib/chat-kit-flag";
 import { useBranding } from "@/hooks/useAppConfig";
 import { parseDomainEntry } from "@/lib/domainEntry";
 import { studioHref } from "@/lib/studio-origin";
@@ -454,6 +454,9 @@ export function ChatPage({ send, onToggleNav }: Props) {
   }, [urlSessionId, currentSessionId, status, send]);
 
   const shellEnabled = chatKitEnabled();
+  // Render-component switch (§1.2, default off): the store-bound header stays
+  // the default; turning it on routes the same slot through the published kit.
+  const kitComponents = chatKitComponentsEnabled();
   // Dock chrome (context bar) lives in the shell when the kit is on; the old
   // path keeps it above the two-column body (3.2 switch, default off).
   const copilotContextBar =
@@ -538,7 +541,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
             </>
           ) : (
             <>
-              <ChatHeader send={sendWithContext} />
+              {kitComponents ? <ChatHeaderKit send={sendWithContext} /> : <ChatHeader send={sendWithContext} />}
               {clusterTerminatedNotice && (
                 <div
                   data-testid="cluster-terminated-banner"

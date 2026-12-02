@@ -20,6 +20,7 @@ import {
   isAnswerBody,
   assertIdentity,
   makeStep,
+  packRoleOf,
   writeReport,
 } from "./journey-yizuo.mjs";
 
@@ -124,6 +125,29 @@ test("install candidate skips already-installed packs and prefers ones with agen
   assert.equal(chooseInstallCandidate(packs, ["installed", "with-agent"]).id, "no-agent");
   assert.equal(chooseInstallCandidate([{ id: "installed" }], ["installed"]), null);
   assert.equal(chooseInstallCandidate([], []), null);
+});
+
+test("install candidate prefers a zero-MCP pack so a cell at the ceiling can install", () => {
+  const packs = [
+    { id: "mcp-pack", name: "adds servers", agentCount: 2, mcpCount: 3 },
+    { id: "zero-mcp", name: "no servers", agentCount: 1, mcpCount: 0 },
+  ];
+  assert.equal(chooseInstallCandidate(packs, []).id, "zero-mcp");
+  // A pack with an unknown mcpCount is not assumed zero (absent means unknown).
+  assert.equal(
+    chooseInstallCandidate([{ id: "unknown", agentCount: 1 }], []).id,
+    "unknown",
+  );
+});
+
+test("packRoleOf returns the first declared agent role", () => {
+  assert.deepEqual(packRoleOf({ agents: [{ id: "agent-1", name: "走查小助手" }] }), {
+    id: "agent-1",
+    name: "走查小助手",
+  });
+  assert.deepEqual(packRoleOf({ agents: [{ id: "agent-1" }] }), { id: "agent-1", name: "agent-1" });
+  assert.equal(packRoleOf({ agents: [] }), null);
+  assert.equal(packRoleOf(null), null);
 });
 
 test("answer body rejects sent/thinking chrome and accepts a real answer", () => {

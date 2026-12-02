@@ -1478,12 +1478,19 @@ async function initDshAgent() {
   if (tieredStartup) {
     // Deferred servers join via the same HMR hot-swap the connector REST lanes
     // use (mcp.patch.yml is watched). Off the critical path: the human already
-    // has a workspace.
-    try {
-      const full = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", returnEntries: true });
-      console.log(`[mcp-tier] deferred ${ctx.wakeMcp.deferred} server(s) written for hot-swap (${full.entries.length} total)`);
-    } catch (err) {
-      console.warn(`[mcp-tier] deferred write failed: ${err?.message || err}`);
+    // has a workspace. Retry: this write is what puts the non-core servers
+    // (fd-open-data-mcp, the data plane) BACK into the shared file after the
+    // core-only boot write; a single swallowed failure would leave them absent
+    // until the next unrelated mutation — exactly the observed flapping.
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const full = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", returnEntries: true });
+        console.log(`[mcp-tier] deferred ${ctx.wakeMcp.deferred} server(s) written for hot-swap (${full.entries.length} total)`);
+        break;
+      } catch (err) {
+        if (attempt === 3) console.error(`[mcp-tier] deferred full write failed after 3 attempts; non-core MCP servers stay absent: ${err?.message || err}`);
+        else await new Promise((r) => setTimeout(r, 250 * attempt));
+      }
     }
   }
   // MCP live-reload (design D1): the REST routes mutate the DB then call this to

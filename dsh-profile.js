@@ -1052,6 +1052,14 @@ export function sharedCellAllowed(ownerEmail, env = process.env) {
 // server": activation resolves at the budget, the cell becomes ready, and the
 // existing reconnect policy picks the server up later.
 const MCP_STARTUP_TIMEOUT_DEFAULT_MS = 1500;
+// Remote (streamable-http) servers pay the SAME resolve+connect+tools/list
+// sequence as a local child, but every step crosses the network. 1500ms only
+// ever fit local stdio children: a remote server that misses the deadline is
+// abandoned and publishes ZERO tools (the caller then sees "unknown tool")
+// until a reconnect happens to win the race. Give remote entries their own,
+// generous budget; local stdio behavior is unchanged. Override with
+// MCP_REMOTE_STARTUP_TIMEOUT_MS.
+const MCP_REMOTE_STARTUP_TIMEOUT_DEFAULT_MS = 15000;
 // Core startup set (copilot-cold-boot D2): the servers a conversation needs to
 // be useful. Activation is serial (~1.5s/server measured), so this list is the
 // difference between a ~10s ready and a ~30s one. Everything else is deferred to
@@ -1062,14 +1070,20 @@ export function mcpStartupCore(env = process.env) {
   if (!raw) return MCP_STARTUP_CORE_NAMES;
   return raw.split(/[,\s]+/).map((s) => s.trim()).filter(Boolean);
 }
-export function mcpStartupBudget(env = process.env) {
-  const raw = Number(env?.MCP_STARTUP_TIMEOUT_MS);
-  return Number.isFinite(raw) && raw > 0 ? raw : MCP_STARTUP_TIMEOUT_DEFAULT_MS;
+export function mcpStartupBudget(env = process.env, remote = false) {
+  const raw = Number(env?.[remote ? "MCP_REMOTE_STARTUP_TIMEOUT_MS" : "MCP_STARTUP_TIMEOUT_MS"]);
+  const fallback = remote ? MCP_REMOTE_STARTUP_TIMEOUT_DEFAULT_MS : MCP_STARTUP_TIMEOUT_DEFAULT_MS;
+  return Number.isFinite(raw) && raw > 0 ? raw : fallback;
 }
-function applyMcpStartupBudget(entries, budget = mcpStartupBudget()) {
+function isRemoteMcpEntry(e) {
+  return e?.config?.transport === "streamable-http" || typeof e?.config?.url === "string";
+}
+function applyMcpStartupBudget(entries) {
   for (const e of entries || []) {
     if (!e?.config || typeof e.config !== "object") continue;
-    if (e.config.startupTimeoutMs === undefined) e.config.startupTimeoutMs = budget;
+    if (e.config.startupTimeoutMs === undefined) {
+      e.config.startupTimeoutMs = mcpStartupBudget(process.env, isRemoteMcpEntry(e));
+    }
   }
   return entries;
 }
@@ -1433,7 +1447,20 @@ export function authorizationHeadersChanged(prev, next) {
   return false;
 }
 
-export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false, returnRawEntries = false, dryRun = false, coreOnly = false, composeCache = null } = {}) {
+// Shared-patch write serialization. Concurrent callers (chat boot, cron,
+// custom-preset/overlay routes) all compose from live state into ONE
+// mcp.patch.yml; overlapping runs could each compose from the same pre-write
+// snapshot and the later rename then clobbers the other's composition — the
+// observed "fd-open-data-mcp flaps in/out". Serializing the whole compose+write
+// makes the second caller observe the first's effects. A rejected run is
+// swallowed from the chain so one failure never wedges every later write.
+let sharedPatchChain = Promise.resolve();
+export function writeMcpPatch(opts = {}) {
+  const run = sharedPatchChain.then(() => writeMcpPatchInner(opts));
+  sharedPatchChain = run.then(() => {}, () => {});
+  return run;
+}
+async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false, returnRawEntries = false, dryRun = false, coreOnly = false, composeCache = null } = {}) {
   // `dirs` re-aims this writer at a private home — the same contract every
   // other writer here honors through targetPaths (settings/credentials/
   // presets/tool-filter/overlay). It is not cosmetic: without it the path
@@ -2048,7 +2075,9 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
   // a 401'd server must be VISIBLE instead of silently tool-less. Async on
   // purpose: observation never becomes a new failure mode for the write.
   if (fileEntries.length > 0) {
-    void probeHttpServers(fileEntries).catch((e) => {
+    // `credentials` lets an initialize 401 mark the backing ref stale (the
+    // token source fix): the map still carries each server's credentialRef.
+    void probeHttpServers(fileEntries, { credentials: { ownerEmail, byName: servers } }).catch((e) => {
       console.warn(`[dsh-profile] MCP preflight failed wholesale: ${e?.message || e}`);
     });
   }
