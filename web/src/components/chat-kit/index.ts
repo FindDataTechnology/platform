@@ -19,6 +19,7 @@ export type { ComposerShellProps } from "./ComposerShell";
 export { ControlStrip } from "./ControlStrip";
 export type { ControlStripController, ControlStripModel } from "./ControlStrip";
 export { AssistantTurn } from "./AssistantTurn";
+export { AssistantTurnKit } from "./AssistantTurnKit";
 export { UserTurn } from "./UserTurn";
 export { ToolBlock } from "./ToolBlock";
 export { ThinkingBlock } from "./ThinkingBlock";
