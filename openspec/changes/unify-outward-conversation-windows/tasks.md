@@ -28,7 +28,8 @@
 - [ ] 2.1 EmbedView/ChatView 改用 ChatKit + A2A adapter；`wx-md` 退役
 - [x] 2.2 loader 回归：宿主零改动、未绑定零注入、上下文/意图不变
   - 2026-12-02：`wanxing-web/test/fixtures/copilot-host-contract.json` 钉宿主契约快照（global=WanxingCopilot、loaderApiKeys、`data-*` 属性集、四个 host→widget + 四个 widget→host 消息类型），`wanxing-web/test/copilot-loader.test.mjs` 钉 3 条 context/intent wire-byte golden；loader 单测 12/12、wanxing-web 全量 154/154；负例漂移 fixture 后自检 exit 1（2 红），还原复绿。源提交 `503fd1248` 已非 force 合入 fd-wanxing `origin/main`（merge `f93aea55d9fd`）。
-- [ ] 2.3 四条线站点删 `SiteCopilot` 副本，改发布包一行挂载
+- [x] 2.3 四条线站点删 `SiteCopilot` 副本，改发布包一行挂载
+  - 2026-12-02：五仓（fd-shilun / fd-zhengxin / fd-lex / fd-juchuang / fd-zhesi）均接入发布包 `@finddatatechnology/chat-kit@^0.1.3` 并删本地 `SiteCopilot.tsx`（各 106 行）；实论/政心/剧创/哲思改由 `SiteCopilotMount` 包装发布包 `SiteCopilot` 一行挂载（line/lineName/navTargets），识律无活跃挂载点、只删副本并接依赖。五仓测试 46/33/128/29/36（按上述仓序）全绿，各仓 `tsc` 0 error。`opsx/copilot-kit-23` 已非 force fast-forward 合入 `origin/main`：merge `aa149736`、`26cc46c8`、`0e2fac9d`、`c5b44568`、`2fc3da0e`（按上述仓序）。
 
 ## 3. 智语与 law-bench/ERP
 
