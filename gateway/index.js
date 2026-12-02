@@ -76,6 +76,7 @@ import { registerMemoryFaceRoute } from "./memory-face.js";
 import { openBroadcastCenter } from "./broadcast-center.js";
 import { registerBroadcastRoutes } from "./routes-broadcast.js";
 import { registerEnvironmentRoutes } from "../server/routes/environments.js";
+import { openLedgerDb } from "../lib/environment-snapshot-ledger.js";
 import { createBrowserLaneHealthProbe } from "../lib/browser-lane-health.js";
 import { createProcMemorySampler } from "../lib/proc-memory.js";
 import { createBotWebhookRouter } from "./bot-webhooks.js";
@@ -752,12 +753,15 @@ registerBroadcastRoutes(app, {
 // notional per-user default until per-user caps are persisted — swap poolOf for
 // the pool-store read once caps live in the registry. No storeDb on purpose: the
 // read face must never create tables in the production registry.
+//
+// The snapshot ledger is its OWN configured DB (the file the snapshot/migration
+// job records into), not the cell registry — that DB has no env_snapshot_events
+// table, so reading it would always fabricate "unknown". Unset → null (honest
+// unknown until an operator points us at the real ledger).
 const environmentPool = cellRegistryDb
   ? {
       registry: cellRegistryDb,
-      // Raw readonly handle to the SAME registry file: the ledger module needs
-      // db.prepare, which the createCellRegistryDb wrapper does not expose.
-      ledgerDb: new Database(path.join(DATA_ROOT, "cells-registry.db"), { readonly: true }),
+      ledgerDb: openLedgerDb(process.env.ENV_SNAPSHOT_LEDGER_DB),
       poolOf: () => ({ memMB: 8192 }),
     }
   : null;
