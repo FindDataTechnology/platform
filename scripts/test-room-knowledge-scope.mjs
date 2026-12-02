@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { boundCollections, roomKnowledgeGroups, roomKnowledgeHits } from "../gateway/zhiyu/room-knowledge.js";
 
 const room = { id: "zy_r", ownerEmail: "owner@x" };
@@ -142,4 +143,10 @@ test("2.2 no concept used ⇒ no knowledgeRefs field at all", async () => {
   } finally {
     srv.close();
   }
+});
+
+test("5.1 gateway initializes the knowledge index before searching", () => {
+  const src = fs.readFileSync(fileURLToPath(new URL("../gateway/zhiyu/index.js", import.meta.url)), "utf8");
+  assert.match(src, /await db\.initDb\(\)/, "gateway must open the index DB; cells do not boot for it");
+  assert.match(src, /knowledge\.rebuildIndex\(\)/, "the gateway bundle is not rebuilt by a cell boot");
 });
