@@ -74,6 +74,7 @@ import { registerOwnerCellsRoute } from "./fleet-board.js";
 import { registerMemoryFaceRoute } from "./memory-face.js";
 import { openBroadcastCenter } from "./broadcast-center.js";
 import { registerBroadcastRoutes } from "./routes-broadcast.js";
+import { registerEnvironmentRoutes } from "../server/routes/environments.js";
 import { createBrowserLaneHealthProbe } from "../lib/browser-lane-health.js";
 import { createProcMemorySampler } from "../lib/proc-memory.js";
 import { createBotWebhookRouter } from "./bot-webhooks.js";
@@ -743,6 +744,17 @@ registerBroadcastRoutes(app, {
   secret: SECRET,
   imInbox: (args) => broadcastImHolder.current?.(args),
 });
+
+// ── Environment pool read face (virtualized-agent-environments) ─────────────
+// Read-only projection over the durable cell registry. `hot` is derived from the
+// row's state by environment-inventory (no live probe here). The pool cap is a
+// notional per-user default until per-user caps are persisted — swap poolOf for
+// the pool-store read once caps live in the registry. No storeDb on purpose: the
+// read face must never create tables in the production registry.
+const environmentPool = cellRegistryDb
+  ? { registry: cellRegistryDb, poolOf: () => ({ memMB: 8192 }) }
+  : null;
+registerEnvironmentRoutes({ app, environmentPool });
 
 // ── Business roles (role-system) ────────────────────────────────────────────
 // Answered at the gateway (before the cell-proxy catch-all): assignments are
