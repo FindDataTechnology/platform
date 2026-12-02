@@ -1,7 +1,11 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
@@ -9,10 +13,22 @@
     "skipLibCheck": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "types": ["vite/client"],
+    "types": [
+      "vite/client"
+    ],
     "paths": {
-      "@/*": ["../../web/src/*"]
-    }
+      "@/*": [
+        "../../web/src/*"
+      ]
+    },
+    "resolveJsonModule": true
   },
-  "include": ["src", "../../web/src/types", "../../web/src/components/packs", "../../web/src/components/ui", "../../web/src/lib/packs-api.ts", "../../web/src/locales"]
+  "include": [
+    "src",
+    "../../web/src/types",
+    "../../web/src/components/packs",
+    "../../web/src/components/ui",
+    "../../web/src/lib/packs-api.ts",
+    "../../web/src/locales"
+  ]
 }

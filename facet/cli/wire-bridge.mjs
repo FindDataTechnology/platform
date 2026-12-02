@@ -311,8 +311,9 @@ export function startWireBridge({ apiKey, router = "https://router.finddatatech.
         const { value, done } = await reader.read();
         if (done) break;
         buf += dec.decode(value, { stream: true });
-        let idx;
-        while ((idx = buf.indexOf("\n")) >= 0) {
+        for (;;) {
+          const idx = buf.indexOf("\n");
+          if (idx < 0) break;
           const line = buf.slice(0, idx).trim();
           buf = buf.slice(idx + 1);
           if (!line.startsWith("data:")) continue;
