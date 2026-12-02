@@ -3,12 +3,13 @@
 // A static named import from "@finddatatechnology/chat-kit" resolves against
 // the PUBLISHED package pinned in web/package.json, not the in-tree source.
 // When the in-tree `packages/chat-kit/src` exports a symbol the published dist
-// does not (ChatHeader, AssistantTurn, ...), importing it by package name breaks
-// the web build with "X is not exported" before any image can ship.
+// does not, importing it by package name breaks the web build with
+// "X is not exported" before any image can ship.
 //
-// Convention while npm lags the source: adoption imports resolve the in-tree
-// source path ("../../../../packages/chat-kit/src/<file>"); only symbols in the
-// published export set may use the package name. This test pins that line.
+// Adoption now imports from the package name everywhere (0.1.3 publishes
+// ChatHeader/AssistantTurn/...). This test still pins the line: only symbols in
+// the published export set may be imported by package name; source-path imports
+// are tolerated for a future pre-publish iteration.
 //
 //   node --test scripts/test-chat-kit-package-imports.mjs
 
@@ -22,14 +23,74 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PKG = "@finddatatechnology/chat-kit";
 
 // package/dist/index.d.ts of the published version web/package.json pins
-// (^0.1.1 → npm 0.1.1). Bump this list when a published version adds exports.
+// (^0.1.3 → npm 0.1.3). Bump this list when a published version adds exports.
 export const PUBLISHED_EXPORTS = new Set([
+  // values
   "MessageBubble",
-  "BubbleRole",
   "ComposerShell",
+  "AssistantTurn",
+  "UserTurn",
+  "ToolBlock",
+  "Composer",
+  "ControlStrip",
+  "ChatHeader",
+  "ActionCard",
+  "useConversationSnapshot",
   "Welcome",
-  "WelcomeSuggestion",
   "StatusLine",
+  "SiteCopilot",
+  "buildWindowSession",
+  "Try",
+  // types
+  "BubbleRole",
+  "AssistantTurnLabels",
+  "AssistantTurnProps",
+  "TurnBlockLike",
+  "TurnLike",
+  "UserTurnLabels",
+  "UserTurnProps",
+  "ToolBlockLike",
+  "ToolBlockState",
+  "ToolBlockLabels",
+  "ToolBlockPreview",
+  "ToolBlockProps",
+  "ComposerProps",
+  "ControlStripProps",
+  "ControlStripController",
+  "ControlStripModel",
+  "ControlStripMessage",
+  "ControlStripPendingKind",
+  "ControlStripLabels",
+  "ChatHeaderProps",
+  "ChatHeaderSlice",
+  "ChatHeaderCluster",
+  "ChatHeaderLabels",
+  "ActionCardProps",
+  "ActionCardLabels",
+  "ActionCardTransport",
+  "ActionOutcome",
+  "ActionProposal",
+  "ActionFieldError",
+  "UserFilledArg",
+  "UserValue",
+  "ConversationController",
+  "ConversationSnapshot",
+  "ConversationStatus",
+  "SendOptions",
+  "WelcomeSuggestion",
+  "SiteCopilotProps",
+  "SiteCopilotLocation",
+  "WindowSession",
+  "WindowSessionInput",
+  "WindowPlacement",
+  "WindowIdentityKind",
+  "WindowQuotaSource",
+  "WindowColorScheme",
+  "WindowTheme",
+  "WindowHostBar",
+  "TryTarget",
+  "TryTargetKind",
+  "TryIntent",
 ]);
 
 // Named imports resolved against the package name that the published dist does
@@ -68,7 +129,7 @@ test("web/src only imports published symbols from the chat-kit package name", ()
     offenders,
     [],
     `static import of symbol(s) the published ${PKG} does not export. ` +
-      `Import them from ../../../../packages/chat-kit/src/<file> until npm publishes them.`,
+      `Publish a version that exports them and bump web/package.json + PUBLISHED_EXPORTS.`,
   );
 });
 
@@ -76,9 +137,9 @@ test("guard fires on an unexported symbol and passes the current conventions", (
   // The exact break this guards against.
   assert.deepEqual(
     packageImportViolations(
-      'import { ChatHeader } from "@finddatatechnology/chat-kit";',
+      'import { NotPublished } from "@finddatatechnology/chat-kit";',
     ),
-    ["ChatHeader"],
+    ["NotPublished"],
   );
   // Published symbol, aliased and type-prefixed — allowed.
   assert.deepEqual(

@@ -75,11 +75,10 @@ test("ChatPage defaults to the store-bound header and only switches when on", ()
 
 test("flag ON renders the published package component through the adapter", () => {
   const kit = read("components/chat-kit/ChatHeaderKit.tsx");
-  // npm latest (0.1.1) predates ChatHeader, so the flag-on path imports the
-  // in-tree kit source; switch this back to the package name on the next publish.
+  // The flag-on path imports the published package name (0.1.3 exports ChatHeader).
   assert.match(
     kit,
-    /import \{ ChatHeader as KitChatHeader \} from "\.\.\/\.\.\/\.\.\/\.\.\/packages\/chat-kit\/src\/ChatHeader"/,
+    /import \{ ChatHeader as KitChatHeader \} from "@finddatatechnology\/chat-kit"/,
   );
   assert.match(kit, /import \{ toChatHeaderProps \} from "\.\/chat-header-adapter"/);
   assert.match(kit, /const props = toChatHeaderProps\(\{/);
