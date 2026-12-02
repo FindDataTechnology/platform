@@ -411,3 +411,113 @@ test("total budget bounds the whole guard round", async () => {
     llm.clearVolcesOverride();
   }
 });
+
+// ── Last-good reuse on transient failures (2026-12-02, cut-cold B1 residual) ──
+// A stale-but-bounded serving verdict is reused when the refresh probe is
+// inconclusive (network/timeout). This is what keeps a flapping gateway from
+// costing boot a full 6s probe AND from flipping a known-serving lane.
+const ageCache = (ms) => {
+  const doc = JSON.parse(fs.readFileSync(cacheFile, "utf8"));
+  for (const entry of Object.values(doc)) entry.at = Date.now() - ms;
+  fs.writeFileSync(cacheFile, JSON.stringify(doc));
+};
+
+test("stale last-good verdict is reused on a transient network failure", async () => {
+  resetCache();
+  process.env.LLM_GUARD_CACHE_SECS = "1";
+  process.env.LLM_GUARD_LAST_GOOD_SECS = "3600";
+  try {
+    const served = seedServing();
+    assert.equal((await guardDefaultLane(served.ctx, { reason: "boot" })).probe, "serving");
+    ageCache(5000); // past the 1s fresh TTL, inside the last-good bound
+
+    let calls = 0;
+    const outcome = await guardDefaultLane(served.ctx, {
+      reason: "boot",
+      fetchImpl: async () => { calls += 1; throw new Error("gateway flapped"); },
+    });
+    assert.equal(calls, 1, "still probes to verify, but only within the short window");
+    assert.equal(outcome.action, "kept");
+    assert.equal(outcome.probe, "cached_last_good");
+    assert.equal(outcome.reusedLastGood, true);
+  } finally {
+    process.env.LLM_GUARD_CACHE_SECS = "0";
+    delete process.env.LLM_GUARD_LAST_GOOD_SECS;
+    llm.clearVolcesOverride();
+    resetCache();
+  }
+});
+
+test("a definitive dark answer retires the last-good verdict", async () => {
+  resetCache();
+  process.env.LLM_GUARD_CACHE_SECS = "1";
+  process.env.LLM_GUARD_LAST_GOOD_SECS = "3600";
+  try {
+    const served = seedServing();
+    assert.equal((await guardDefaultLane(served.ctx, { reason: "boot" })).probe, "serving");
+    ageCache(5000);
+    setBehavior({ "cached-model": "unauthorized" });
+
+    const outcome = await guardDefaultLane(served.ctx, { reason: "boot" });
+    assert.equal(outcome.action, "kept");
+    assert.equal(outcome.probe, "unauthorized");
+    assert.notEqual(outcome.reusedLastGood, true, "a dark answer must not reuse last-good");
+    const doc = JSON.parse(fs.readFileSync(cacheFile, "utf8"));
+    assert.equal(Object.keys(doc).length, 0, "the retired lane's cache entry is deleted");
+  } finally {
+    process.env.LLM_GUARD_CACHE_SECS = "0";
+    delete process.env.LLM_GUARD_LAST_GOOD_SECS;
+    llm.clearVolcesOverride();
+    resetCache();
+  }
+});
+
+test("a credential change has no last-good entry and gets a real probe", async () => {
+  resetCache();
+  process.env.LLM_GUARD_CACHE_SECS = "1";
+  process.env.LLM_GUARD_LAST_GOOD_SECS = "3600";
+  try {
+    const served = seedServing();
+    assert.equal((await guardDefaultLane(served.ctx, { reason: "boot" })).probe, "serving");
+    ageCache(5000);
+    process.env.LLM_API_KEY = "sk-rotated";
+
+    const outcome = await guardDefaultLane(served.ctx, {
+      reason: "boot",
+      fetchImpl: async () => { throw new Error("gateway flapped"); },
+    });
+    assert.equal(outcome.action, "kept");
+    assert.equal(outcome.probe, "network_error");
+    assert.notEqual(outcome.reusedLastGood, true, "a rotated credential must not inherit the old lane's verdict");
+  } finally {
+    process.env.LLM_API_KEY = "sk-guard";
+    process.env.LLM_GUARD_CACHE_SECS = "0";
+    delete process.env.LLM_GUARD_LAST_GOOD_SECS;
+    llm.clearVolcesOverride();
+    resetCache();
+  }
+});
+
+test("a last-good verdict older than its bound is not reused", async () => {
+  resetCache();
+  process.env.LLM_GUARD_CACHE_SECS = "1";
+  process.env.LLM_GUARD_LAST_GOOD_SECS = "1";
+  try {
+    const served = seedServing();
+    assert.equal((await guardDefaultLane(served.ctx, { reason: "boot" })).probe, "serving");
+    ageCache(5000); // beyond the 1s last-good bound
+
+    const outcome = await guardDefaultLane(served.ctx, {
+      reason: "boot",
+      fetchImpl: async () => { throw new Error("gateway flapped"); },
+    });
+    assert.equal(outcome.action, "kept");
+    assert.equal(outcome.probe, "network_error");
+    assert.notEqual(outcome.reusedLastGood, true);
+  } finally {
+    process.env.LLM_GUARD_CACHE_SECS = "0";
+    delete process.env.LLM_GUARD_LAST_GOOD_SECS;
+    llm.clearVolcesOverride();
+    resetCache();
+  }
+});

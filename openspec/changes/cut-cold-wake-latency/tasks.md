@@ -67,6 +67,7 @@ gitee/main 已有：`startupTimeoutMs`（E1 主体）、`static-warm`（E3）、
 - [x] 10.2 只缓存 `serving`；`unauthorized`/`network_error`/`timeout` 不缓存。
 - [x] 10.3 单测：命中跳过 fetch、过期重探、apiKey 变化失效、暗结果不缓存 四例。（`scripts/test-llm-guard.mjs` 11/11 绿，2026-12-02）
 - [x] 10.4 prod 验收：同配置冷重启样本里 `[wake-sub] llm-guard` ≈ 0ms；配置变更样本仍真实 probe。prod（sha-76e68e7）实测：第二次唤醒 `[llm-guard] cache hit … skipping probe` + `[wake-sub] llm-guard 22ms`；未命中时 probe 仍真实执行（同 cell 首启 17111ms，其中 6s probe 超时）。
+- [x] 10.5 瞬态失败复用 last-good（2026-12-02，延迟调查项 b）：fresh TTL 过期的 serving 判决作为 last-good，在 `LLM_GUARD_LAST_GOOD_SECS`（默认 86400）内保留；此时刷新 probe 只给 `LLM_GUARD_VERIFY_TIMEOUT_MS`（默认 1500）窗口，probe 为 network_error/timeout 时复用 last-good（`probe=cached_last_good`），不再阻塞整轮预算。正确性：credential 变化改变 laneKey → 无 last-good → 真实 probe；definitive dark（unauthorized）删除缓存并照旧回退。单测 `scripts/test-llm-guard.mjs` 15/15 绿（新增瞬态复用 / dark 删除 / 凭证变化真实 probe / 超 last-good 不复用四例）。
 
 ## 11. B2 — guard 总预算
 
@@ -85,3 +86,10 @@ gitee/main 已有：`startupTimeoutMs`（E1 主体）、`static-warm`（E3）、
 - [x] 13.1 `gateway/prewarm.js` 加启动抖动 `PREWARM_JITTER_MS`（默认 15000），并让同 pod 冷启重活串行（默认 `PREWARM_CONCURRENCY=1`，可覆盖）。
 - [x] 13.2 单测：抖动落在区间、串行不并发、cooldown/ownerEmail 筛选不回归。（`scripts/test-prewarm-pass.mjs` 7/7 绿，2026-12-02）
 - [x] 13.3 prod 验收：滚片后多 cell 同时冷启不再出现 profile >30s 的样本（连续 3 次滚动取数）。2026-12-02（sha-76e68e7）：部署后首轮 1da5 曾 30.3s（两个 cell 同时冷启，略超）；随后连续 3 次 `rollout restart` 样本 profile **859ms / 886ms / 812ms**，llm-guard 均 cache hit（17–22ms）。串行+抖动生效；风险：真实用户请求可与预热重叠，极端并发仍可能拉长。
+
+## 14. B5 — 人格技能 boot 推导去 O(n²)（2026-12-02 延迟调查项 a）
+
+- [x] 14.1 根因与修法：`PERSONA_SCOPED_SKILLS=1` 的 boot 对 `knownPresetIds()`（139）逐个 `await personaSkillDirs(pid)`，每次经 `resolvePersona` 调 `catalog.getChatAgentEntries()`；后者每次 `merged()` 重读 registry + 已安装 packs + user presets（含逐个 `JSON.parse` manifest），即 O(n²)。改为整个循环共享一个 `catalogView = catalog.mergedView()`，`resolvePersona/deriveScope/personaSkillDirs` 接受并可选用它（不传时行为与旧路径一致）。boot 与 `ctx.dshUpdateSkills`（pack 安装/升级后的重建）两处循环都改用单快照。
+- [x] 14.2 输出一致性 + 单测：`scripts/test-persona-skill-dirs-catalog-view.mjs` 2/2 绿（空 view 解析不到、真实 view 解析到 pack persona；view 路径与逐调用路径 dirs 深度相等）；`test-persona-scoped-boot.mjs` 2/2、`test-persona-scope` / `test-custom-presets` / `test-focus-overlay` / `test-dsh-profile-self-check` 全绿。
+- [x] 14.3 本地量化（149 个真实形态的已安装 pack + 声明技能，seed DB 回放 139 预设）：逐预设重合并 **120.5ms** → 单 `mergedView()` **31.3ms**（暖态；输出完全相同）。分层：139×`getChatAgentEntries()` **90.0ms**，单次 `mergedView()` + 139 次查表 **0.1ms**。prod 的 6.5–6.9s 同源于该重合并，随 catalog 规模放大；未在 prod 复测（见 9.3，需出片 + 真实冷启）。
+- [ ] 14.4 prod 冷启复验：出含本改动的镜像后，量 `[wake-sub] profile` / 首启 `[wake]`，确认人格技能段不再是主项；与 9.3 一并在下一次出片后验。**不改 9.3 状态**（仍需 prod ego + 并发控制）。

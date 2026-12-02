@@ -1393,8 +1393,14 @@ async function initDshAgent() {
   let skillDirsByPreset = null;
   if (personaScopedSkillsEnabled()) {
     skillDirsByPreset = {};
+    // One merged catalog for the whole roster: resolvePersona re-merges the
+    // registry + installed packs + user presets on every call, so deriving
+    // every known preset individually was O(n²) and dominated boot (139
+    // presets, 6.5–6.9s profile). The snapshot is identical to each per-call
+    // read at this point of boot.
+    const catalogView = (await import("./catalog.js")).mergedView();
     for (const pid of knownPresetIds()) {
-      try { skillDirsByPreset[pid] = await personaSkillDirs(pid); }
+      try { skillDirsByPreset[pid] = await personaSkillDirs(pid, { catalogView }); }
       catch (e) { console.warn(`[dsh] scoped skills for ${pid} unavailable: ${e?.message || e}`); skillDirsByPreset[pid] = []; }
     }
   }
@@ -1647,9 +1653,11 @@ async function initDshAgent() {
       if (personaScopedSkillsEnabled()) {
         try {
           const map = {};
+          // Same single-snapshot discipline as boot: one merge for the roster.
+          const catalogView = (await import("./catalog.js")).mergedView();
           for (const pid of knownPresetIds()) {
             try {
-              map[pid] = await personaSkillDirs(pid);
+              map[pid] = await personaSkillDirs(pid, { catalogView });
             } catch (e) {
               console.warn(`[dsh] scoped skills for ${pid} unavailable: ${e?.message || e}`);
               map[pid] = [];

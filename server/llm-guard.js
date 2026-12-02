@@ -9,7 +9,9 @@
 // default to the first known-serving model (last sync classification,
 // ctx.dshModels order) and broadcasts `model_fallback`. Network errors and
 // timeouts never move the default — a flapping gateway must not silently
-// rewire the deployment.
+// rewire the deployment. On such a transient failure, a bounded last-good
+// "serving" verdict (probe cache) is reused so boot neither blocks for the
+// whole budget nor flips the lane.
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -23,6 +25,14 @@ export const GUARD_TIMEOUT_MS = 10_000;
 export const GUARD_TOTAL_BUDGET_MS = 6_000;
 const CACHE_FILE = "llm-guard-cache.json";
 const CACHE_DEFAULT_SECS = 1800;
+// A serving verdict stays reusable as "last-good" long after its fresh TTL:
+// a transient network blip must not cost the boot path a full probe nor flip
+// a known-serving lane. Bounded so a genuinely dead lane still re-probes.
+const LAST_GOOD_DEFAULT_SECS = 86_400;
+// When a last-good verdict exists, the refresh probe is capped to this window:
+// the boot path pays at most this long before falling back to the last-good
+// verdict, instead of burning the whole guard budget on a flapping gateway.
+const VERIFY_TIMEOUT_DEFAULT_MS = 1_500;
 
 function totalBudgetMs() {
   const n = Number(process.env.LLM_GUARD_TOTAL_BUDGET_MS);
@@ -34,6 +44,16 @@ function cacheTtlSecs() {
   if (raw === undefined || raw === "") return CACHE_DEFAULT_SECS;
   const n = Number(raw);
   return Number.isFinite(n) && n >= 0 ? n : CACHE_DEFAULT_SECS;
+}
+
+function lastGoodSecs() {
+  const n = Number(process.env.LLM_GUARD_LAST_GOOD_SECS);
+  return Number.isFinite(n) && n >= 0 ? n : LAST_GOOD_DEFAULT_SECS;
+}
+
+function verifyTimeoutMs() {
+  const n = Number(process.env.LLM_GUARD_VERIFY_TIMEOUT_MS);
+  return Number.isFinite(n) && n > 0 ? n : VERIFY_TIMEOUT_DEFAULT_MS;
 }
 
 function cachePath() {
@@ -68,14 +88,39 @@ function cacheHit(key) {
   return Date.now() - entry.at < cacheTtlSecs() * 1000;
 }
 
+// The last-good serving verdict for a lane, even after the fresh TTL expired.
+// Reused ONLY when the refresh probe is inconclusive (network/timeout), never
+// in place of probing: a definitive dark answer still moves the default.
+function lastGoodEntry(key) {
+  if (cacheTtlSecs() <= 0 || lastGoodSecs() <= 0) return null;
+  const entry = readCache()[key];
+  if (!entry || typeof entry.at !== "number") return null;
+  const age = Date.now() - entry.at;
+  return age < lastGoodSecs() * 1000 ? { entry, age } : null;
+}
+
+function cacheDelete(key) {
+  try {
+    const doc = readCache();
+    if (!(key in doc)) return;
+    delete doc[key];
+    atomicWriteJsonSync(cachePath(), doc);
+  } catch (err) {
+    console.warn(`[llm-guard] could not update probe cache: ${err?.message || err}`);
+  }
+}
+
 function cacheStore(key) {
   const ttl = cacheTtlSecs();
   if (ttl <= 0) return;
   try {
     const now = Date.now();
     const doc = readCache();
+    // Prune at the last-good bound, not the fresh TTL: an expired-but-reusable
+    // verdict must survive for the transient-fallback path above.
+    const keepMs = Math.max(ttl, lastGoodSecs()) * 1000;
     for (const [k, v] of Object.entries(doc)) {
-      if (!v || typeof v.at !== "number" || now - v.at >= ttl * 1000) delete doc[k];
+      if (!v || typeof v.at !== "number" || now - v.at >= keepMs) delete doc[k];
     }
     doc[key] = { at: now };
     atomicWriteJsonSync(cachePath(), doc);
@@ -189,20 +234,37 @@ export async function guardDefaultLane(ctx, { reason, fetchImpl = global.fetch }
     console.log(`[llm-guard] cache hit for ${target.id} (ttl ${cacheTtlSecs()}s) — skipping probe`);
     return { action: "kept", probe: "cached", budgetMs, budgetLeftMs: remaining() };
   }
+  // An expired but still-bounded serving verdict. The refresh probe is capped
+  // to a short verify window; a transient failure reuses this verdict instead
+  // of blocking boot for the whole budget. A credential change changes the
+  // key, so it correctly finds no last-good entry and pays a real probe.
+  const lastGood = lastGoodEntry(key);
 
   const result = await probeOnce(creds.baseUrl, creds.apiKey, target.id, {
     fetchImpl,
-    timeoutMs: Math.max(1, Math.min(GUARD_TIMEOUT_MS, remaining())),
+    timeoutMs: Math.max(1, Math.min(lastGood ? verifyTimeoutMs() : GUARD_TIMEOUT_MS, remaining())),
   });
   if (!isDefinitivelyDark(result)) {
     if (result?.status === "serving") cacheStore(key);
-    if (result?.status !== "serving") {
+    else if (lastGood) {
+      // Transient (network_error / timeout / inconclusive): keep the last-good
+      // serving verdict for this exact lane. Do NOT refresh `at` — the verdict
+      // stays within its bounded reuse window and is re-verified next boot.
+      console.warn(
+        `[llm-guard] default probe inconclusive (${result.status}): ${result.error || "no detail"} — ` +
+          `reusing last-good serving verdict for ${target.id} (age ${lastGood.age}ms, budget_left=${remaining()}ms)`
+      );
+      return { action: "kept", probe: "cached_last_good", reusedLastGood: true, budgetMs, budgetLeftMs: remaining() };
+    } else {
       console.warn(
         `[llm-guard] default probe inconclusive (${result.status}): ${result.error || "no detail"} — keeping ${target.id} (budget_left=${remaining()}ms)`
       );
     }
     return { action: "kept", probe: result.status, budgetMs, budgetLeftMs: remaining() };
   }
+  // Definitive dark retires the lane: a stale serving verdict must not be
+  // reusable after the gateway itself says the model does not serve.
+  cacheDelete(key);
 
   // Probe the candidates rather than trusting the discovery map: a fallback
   // that is also dead just moves the outage to a new id (2026-12-01: the map
