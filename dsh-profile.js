@@ -1023,6 +1023,12 @@ export function isShareableSatellite(name, config) {
   if (!SHARED_SATELLITE_SERVERS.includes(name)) return false;
   if (config?.credentialEnv || config?.credentialRef || config?.credential) return false;
   if (Array.isArray(config?.envRefs) && config.envRefs.length) return false;
+  // A cell can host several fleets/tenants, so a cell- or tenant-scoped server
+  // must never be hoisted into the ONE per-cell host. Off = unchanged.
+  if (mcpScopeMode() !== "off") {
+    const scope = config?.mcpScope;
+    if (scope === "cell" || scope === "tenant") return false;
+  }
   return true;
 }
 
