@@ -21,7 +21,7 @@
 - [x] 2.4 抽出统一 `Welcome` 结构（问候 + 建议卡 prefill + 最近/上下文 + 主行动），壹座与弱化宿主各注入内容；断言点击建议卡只预填不自动发送（`Welcome`/`WelcomeSuggestions`/`WelcomeRecents` 入 `chat-kit`，`ChatWelcome` 改走该结构；`node --test scripts/test-chat-kit-welcome-slots.mjs` 4/4 通过，`e2e/welcome-slots.spec.js` 断言点击后仍在欢迎态且无 `chat-log`）
 - [x] 2.5 把 `Markdown` 定为唯一渲染器并迁入 `chat-kit/`；单测覆盖图表 fence 半截/非法回退、危险协议链接不外露（已核：`scripts/test-chat-markdown-safety.mjs` 6/6 绿；纯函数抽到 `packages/core/src/lib/chat-markdown-safety.ts`，组件以 `urlTransform={safeHref}` / `parseChartOption` 接线，grep 门断言）
 - [x] 2.6 合并 `InputRequestCard` 与 `InputRequestInboxCard` 的字段渲染为一份 `FieldControl`；两处 e2e 断言字段行为一致。已完成：`FieldControl` 仅存于 `chat-kit/InputRequestCard.tsx` 并由收件箱导入（`idPrefix="inbox-ir"` 保留各自 DOM id）；`scripts/test-input-request-field-parity.mjs` 钉「唯一定义 + 收件箱七种字段走共享控件」。注：收件箱由此获得 `file` 字段与 `multiline rows=3`，与聊天内一致；收件箱自身无 e2e，parity 由该渲染测试承担。
-- [ ] 2.7 加 controller 适配器：壹座 `useChatStore` → `ConversationController`；单测断言 Kit 不 import store 单例（grep 门）
+- [x] 2.7 加 controller 适配器：壹座 `useChatStore` → `ConversationController`；单测断言 Kit 不 import store 单例（grep 门）。已完成：`ControlStrip` 改吃注入的 `ControlStripController`（`ConversationController` 的运行时配置投影，字段与原 store 读取一一对应），store 绑定收进 `web/src/hooks/useControlStripController.ts`；`scripts/test-control-strip-controller.mjs` 3/3 通过（源码门断言 `ControlStrip.tsx` 不 import/调用 `useChatStore`、不 import 鉴权 store；渲染门用两份不同 controller 静态渲染，模型/权限/搜索开关/上下文计量随注入变化）
 
 ## 3. 壳与主题
 

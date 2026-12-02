@@ -12,6 +12,7 @@ export { Welcome, WelcomeSuggestions, WelcomeRecents } from "./Welcome";
 export type { WelcomeSuggestion, WelcomeRecent } from "./Welcome";
 export { Composer } from "./Composer";
 export { ControlStrip } from "./ControlStrip";
+export type { ControlStripController, ControlStripModel } from "./ControlStrip";
 export { AssistantTurn } from "./AssistantTurn";
 export { UserTurn } from "./UserTurn";
 export { ToolBlock } from "./ToolBlock";

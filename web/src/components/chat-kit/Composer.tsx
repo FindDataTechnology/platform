@@ -20,6 +20,7 @@ import { useChatStore } from "@platform/core";
 import { warmWorkspace } from "@/lib/warm";
 import { SlashCommandPicker, type SlashCommand } from "@/components/SlashCommandPicker";
 import { ControlStrip } from "./ControlStrip";
+import { useControlStripController } from "@/hooks/useControlStripController";
 import { PlanDock } from "./PlanPanel";
 import { HelpDialog } from "@/components/HelpDialog";
 import { ConnectCta } from "@/components/ConnectCta";
@@ -88,6 +89,8 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
   // the send control shows an in-progress state through the blind window
   // between "prompt left" and "agent_start".
   const promptInFlight = useChatStore((s) => s.promptInFlight);
+  // 壹座's binding for the kit's store-free ControlStrip (2.7).
+  const controlStrip = useControlStripController();
 
   const [acIdx, setAcIdx] = useState(0);
   // Esc "dismisses" the picker without clearing the composer (a separate
@@ -648,6 +651,7 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
             element (see ControlStrip). The attachment entry inside the `+` menu
             clicks the file input above — the upload path is unchanged. */}
         <ControlStrip
+          controller={controlStrip}
           send={send}
           onOpenCommands={openCommands}
           onAttach={() => fileInputRef.current?.click()}
