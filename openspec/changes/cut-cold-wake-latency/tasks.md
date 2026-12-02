@@ -42,17 +42,17 @@ gitee/main 已有：`startupTimeoutMs`（E1 主体）、`static-warm`（E3）、
 
 ## 7. C2 — 断连排队发送
 
-- [ ] 7.1 `chat-store.ts` 待发队列：连接未就绪时入队、就绪后按序发出；过期/失败处理。
+- [x] 7.1 `chat-store.ts` 待发队列：连接未就绪时入队、就绪后按序发出；过期/失败处理。已在 trunk：`submitPrompt(connected)`、`flushQueuedPrompts`、`expireQueuedPrompts`、`requeueOldestPending`（2026-12-02 核对）。
 - [ ] 7.2 e2e：断连发送进队列、可见待发态；连上后自动发出。
 
 ## 8. C4 — 滚动后预热
 
-- [ ] 8.1 网关在滚动完成触发一轮对带 `ownerEmail` 活跃 cell 的异步预唤醒；跳过无 ownerEmail。
-- [ ] 8.2 不阻塞网关就绪判定；单测：筛选逻辑（有/无 ownerEmail 两例）。
+- [x] 8.1 网关在滚动完成触发一轮对带 `ownerEmail` 活跃 cell 的异步预唤醒；跳过无 ownerEmail。已在 trunk（`gateway/prewarm.js` + `gateway/index.js` 启动 5s 后触发）。
+- [x] 8.2 不阻塞网关就绪判定；单测：筛选逻辑（有/无 ownerEmail 两例）。`scripts/test-prewarm-pass.mjs` 7/7 绿（含筛选、冷却、失败隔离、串行、抖动）。
 
 ## 9. 收口
 
-- [ ] 9.1 tiering 上游需求：`docs/` 挂账 + 上游 issue 记录（design D1），不写实现。
+- [ ] 9.1 tiering 上游需求：`docs/` 挂账 + 上游 issue 记录（design D1），不写实现。现状：`docs/copilot-wake.md` 已写「上游无 lazy/background 挂载」；上游 issue 尚未提出（需外部动作）。
 - [x] 9.2 归档两份被合并的 0% 提案 `copilot-cold-boot`、`copilot-wake-latency`（内容已并入本 change），避免三份漂移。（2026-12-02 已归档）
 - [ ] 9.3 出片后 prod ego 验收：冷态首句「立即有反馈」；`[wake]` 分段可读；`mcp_timeout_count` 真实。
 - [ ] 9.4 全量校验交 CI；本地只跑受影响单文件做红绿对照。
