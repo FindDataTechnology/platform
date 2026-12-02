@@ -1492,6 +1492,12 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
           delete servers[row.name];
           continue;
         }
+        // Sibling gate (cell-mcp-scoped-isolation): per-server mcpScope vs the
+        // caller cell/tenant. No-op while MCP_SCOPE_MODE is off.
+        if (!mcpScopeKeepsRow(row, userGroups, ownerEmail)) {
+          delete servers[row.name];
+          continue;
+        }
         servers[row.name] = row.config;
       }
     }
@@ -2875,6 +2881,39 @@ export async function resolvePersona(presetId) {
 
 const fullModeToolScopeEnabled = () =>
   String(process.env.FULL_MODE_TOOL_SCOPE || "").trim().toLowerCase() === "on";
+
+// cell-mcp-scoped-isolation (phase 1): the configurable MCP scope axis. Only
+// the exact literals arm it; anything else — including unset — is "off", which
+// is byte-identical to the pre-change profile (no row is dropped for scope).
+const mcpScopeMode = () => {
+  const v = String(process.env.MCP_SCOPE_MODE || "").trim().toLowerCase();
+  return v === "cell" || v === "tenant" ? v : "off";
+};
+
+// Sibling of the requiredGroups runtime gate (writeMcpPatchInner). While the
+// mode is off every row passes — byte-identical behavior. Otherwise a row's
+// per-server `mcpScope` (from extension_configs.config_json; absent = shared)
+// decides: shared is always kept; tenant needs a group intersection with the
+// gated column; cell belongs to one cell (cellId or owner email).
+function mcpScopeKeepsRow(row, userGroups, ownerEmail) {
+  if (mcpScopeMode() === "off") return true;
+  const scope = row.config?.mcpScope;
+  if (scope !== "tenant" && scope !== "cell") return true; // shared / absent / unknown
+  if (scope === "tenant") {
+    // Parity with the base gate: auth off (no identity) = machine owner.
+    if (userGroups === null) return true;
+    return Boolean(row.requiredGroups?.length) &&
+      userGroups.some((g) => row.requiredGroups.includes(g));
+  }
+  // cell: only the owning cell sees it. cellId and owner email are distinct
+  // axes; match whichever the row declares, fail closed when neither matches.
+  const cellId = row.config?.cellId || null;
+  const owner = row.config?.ownerEmail || null;
+  const callerCell = process.env.CELL_ID || null;
+  if (cellId && callerCell && String(cellId) === String(callerCell)) return true;
+  if (owner && ownerEmail && String(owner).trim().toLowerCase() === String(ownerEmail).trim().toLowerCase()) return true;
+  return false;
+}
 
 // Fail-open: an unavailable DB yields no filter rather than hiding tools.
 async function readFullSurfaceOverrides() {
