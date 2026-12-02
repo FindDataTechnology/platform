@@ -12,6 +12,7 @@ import * as api from "@/lib/packs-api";
 import type { DeployBindingReport, PackDeployment, PackDetail } from "@/lib/packs-api";
 import { Button } from "@/components/ui/button";
 import { RhythmEditor, rhythmEntryValid, type RhythmEntry } from "./RhythmEditor";
+import { executeHarnessesFor } from "@/lib/harness-catalog";
 
 // The 万星 console deep link (agent-service-config): the deployment's slug and
 // the console origin. The slug rule mirrors the serving side's slugFor
@@ -63,6 +64,10 @@ export function PackDeployPanel({ pack }: { pack: PackDetail }) {
   const [overrides, setOverrides] = useState<Record<string, RhythmEntry[]>>({});
   const [modelDrafts, setModelDrafts] = useState<Record<string, string>>({});
   const [budgetDrafts, setBudgetDrafts] = useState<Record<string, string>>({});
+  // Execution-harness override per serving agent (unify-harness-capability-
+  // domain 2.4): empty = follow the declaration. Options are bounded to the
+  // agent's catalog-validated serving.harness(es).
+  const [harnessDrafts, setHarnessDrafts] = useState<Record<string, string>>({});
   const [pauseBusy, setPauseBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [billing, setBilling] = useState<api.MyBillingState | null>(null);
@@ -127,6 +132,11 @@ export function PackDeployPanel({ pack }: { pack: PackDetail }) {
         }
         budgets[a.id] = Number(draft);
       }
+      const harnesses: Record<string, string> = {};
+      for (const a of servingAgents) {
+        const draft = (harnessDrafts[a.id] ?? "").trim();
+        if (draft) harnesses[a.id] = draft;
+      }
       const out = await api.deployPack(
         packId,
         pack.version,
@@ -134,12 +144,14 @@ export function PackDeployPanel({ pack }: { pack: PackDetail }) {
         Object.keys(billingKeys).length > 0 ? billingKeys : undefined,
         Object.keys(models).length > 0 ? models : undefined,
         Object.keys(budgets).length > 0 ? budgets : undefined,
+        Object.keys(harnesses).length > 0 ? harnesses : undefined,
       );
       const d = await api.getPackDeployments(packId);
       setDeployments(d.deployments ?? []);
       setKeyDrafts({});
       setModelDrafts({});
       setBudgetDrafts({});
+      setHarnessDrafts({});
       api.getBillingBindings(packId).then(setBindings).catch(() => {});
       setBindingReport(out.deploymentBindings ?? null);
       setDeployNote(t("packs.detail.deployEffective", { minutes: Math.ceil(out.effectiveWithinSecs / 60) }));
@@ -173,7 +185,7 @@ export function PackDeployPanel({ pack }: { pack: PackDetail }) {
     } finally {
       setDeploying(false);
     }
-  }, [budgetDrafts, keyDrafts, modelDrafts, overrides, pack.version, packId, servingAgents, servingReady, t]);
+  }, [budgetDrafts, harnessDrafts, keyDrafts, modelDrafts, overrides, pack.version, packId, servingAgents, servingReady, t]);
 
   const togglePause = async (agentId: string, paused: boolean) => {
     setPauseBusy(agentId);
@@ -294,6 +306,23 @@ export function PackDeployPanel({ pack }: { pack: PackDetail }) {
       <p className="text-xs text-muted-foreground leading-5 mb-2">{t("packs.detail.budgetSubtitle")}</p>
       {servingAgents.map((a) => (
         <div key={a.id} className="mb-2" data-testid={`pack-deploy-override-${a.id}`}>
+          <p className="text-xs text-muted-foreground">{t("packs.detail.harnessOverride", { id: a.id, defaultValue: "执行 harness" })}</p>
+          <select
+            className="mt-1 w-full rounded-md border border-border bg-transparent px-2 py-1 font-mono text-xs"
+            value={harnessDrafts[a.id] ?? ""}
+            onChange={(e) => setHarnessDrafts((d) => ({ ...d, [a.id]: e.target.value }))}
+            data-testid={`pack-deploy-harness-${a.id}`}
+          >
+            <option value="">
+              {t("packs.detail.harnessFollow", { defaultValue: "跟随声明" })}
+              {a.serving?.harness ? ` (${a.serving.harness})` : ""}
+            </option>
+            {executeHarnessesFor(a.serving).map((id) => (
+              <option key={id} value={id}>
+                {id}
+              </option>
+            ))}
+          </select>
           <p className="text-xs text-muted-foreground">{t("packs.detail.rhythmOverride", { id: a.id })}</p>
           <RhythmEditor
             value={overrides[a.id] ?? []}

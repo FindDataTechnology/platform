@@ -2672,7 +2672,9 @@
         "empty_scope": "该绑定没有声明任何可授权的读/写范围",
         "connector_not_configured": "本部署未接入连接器",
         "other": "未预料的失败（{{code}}）"
-      }
+      },
+      "harnessOverride": "执行 harness",
+      "harnessFollow": "跟随声明"
     },
     "report": {
       "title": "「{{name}}」安装结果",
@@ -3047,7 +3049,8 @@
         "dashboard": "看板",
         "form": "表单",
         "record-view": "记录视图"
-      }
+      },
+      "installTargets": "安装目标"
     },
     "checklist": {
       "title": "发布体检",

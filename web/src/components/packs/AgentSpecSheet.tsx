@@ -145,6 +145,10 @@ export interface AgentSpecSheetProps {
   board?: PackManifest["board"] | null;
   /** 监控声明（manifest `monitoring`）。 */
   monitoring?: PackManifest["monitoring"] | null;
+  /** 安装目标选择器（unify-harness-capability-domain 2.4）：调用方用
+   *  `installTargetsFor(manifest)` 把 `manifest.harnesses` 收敛到 catalog 的
+   *  install 面后传入；缺省不渲染，老面形状不变。 */
+  installTargets?: string[] | null;
 }
 
 
@@ -538,6 +542,7 @@ export function AgentSpecSheet({
   sectionAnchors = false,
   board,
   monitoring,
+  installTargets,
 }: AgentSpecSheetProps) {
   const { t } = useTranslation();
 
@@ -626,6 +631,28 @@ export function AgentSpecSheet({
           {official === true && adopted !== true && (
             <Badge data-testid={`${testIdPrefix}-official-badge`}>{t("packs.market.officialBadge")}</Badge>
           )}
+        </div>
+      )}
+
+      {/* 安装目标 picker（unify-harness-capability-domain 2.4）：选项已由调用方
+          收敛到 catalog install 面（`manifest.harnesses` 有界），这里只做有界的
+          native select，绝不出现自由文本。 */}
+      {installTargets && installTargets.length > 0 && (
+        <div className="flex items-center gap-2 text-xs" data-testid={`${testIdPrefix}-install-targets`}>
+          <span className="text-muted-foreground">
+            {t("packs.specSheet.installTargets", { defaultValue: "安装目标" })}
+          </span>
+          <select
+            className="rounded-md border border-border bg-transparent px-2 py-0.5 font-mono text-xs"
+            defaultValue={installTargets[0]}
+            data-testid={`${testIdPrefix}-install-target`}
+          >
+            {installTargets.map((id) => (
+              <option key={id} value={id}>
+                {id}
+              </option>
+            ))}
+          </select>
         </div>
       )}
 

@@ -2672,7 +2672,9 @@
         "empty_scope": "The binding declares no grantable read/write surface",
         "connector_not_configured": "This deployment has no connector wired up",
         "other": "Unexpected failure ({{code}})"
-      }
+      },
+      "harnessOverride": "Execution harness",
+      "harnessFollow": "Follow declaration"
     },
     "report": {
       "title": "Install result for “{{name}}”",
@@ -3047,7 +3049,8 @@
         "dashboard": "dashboard",
         "form": "form",
         "record-view": "record view"
-      }
+      },
+      "installTargets": "Install target"
     },
     "checklist": {
       "title": "Publish check",

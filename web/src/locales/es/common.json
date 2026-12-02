@@ -2672,7 +2672,9 @@
         "empty_scope": "El enlace no declara ninguna superficie de lectura/escritura autorizable",
         "connector_not_configured": "Este despliegue no tiene conector configurado",
         "other": "Fallo inesperado ({{code}})"
-      }
+      },
+      "harnessOverride": "Arnés de ejecución",
+      "harnessFollow": "Seguir la declaración"
     },
     "report": {
       "title": "Resultado de instalación de «{{name}}»",
@@ -3047,7 +3049,8 @@
         "dashboard": "panel",
         "form": "formulario",
         "record-view": "vista de registros"
-      }
+      },
+      "installTargets": "Destino de instalación"
     },
     "checklist": {
       "title": "Revisión de publicación",
