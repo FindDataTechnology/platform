@@ -48,10 +48,10 @@ export function turnArgs(id, prompt) {
   const model = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
   switch (id) {
     case "claude-code": return ["-p", `--allowedTools=${ALLOW}`, "--", prompt, "--output-format", "text"];
-    case "codex": return ["exec", "--skip-git-repo-check", prompt];
+    case "codex": return ["exec", "--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox", prompt];
     case "gemini-cli": return ["-p", prompt, "--approval-mode", "yolo"];
     case "qwen": return ["-p", prompt, "-y"];
-    case "opencode": return ["run", prompt];
+    case "opencode": return ["run", "--dangerously-skip-permissions", prompt];
     case "pi": return ["--print", "--model", `facet/${model}`, prompt];
     case "openclaw": return ["agent", "exec", "--model", `facet/${model}`, prompt];
     case "hermes": return ["-z", prompt, "--yolo"];
