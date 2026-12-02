@@ -4,7 +4,7 @@
 > 状态（2026-12-02）：§1.2 有界推进（未完成）。源版本对齐已发布 0.1.1，壹座 `MessageBubble` 改为 import 发布包（parity shim，行为零变化），web 依赖/lock 已接，并加漂移门 `packages/chat-kit/test/consumer.test.mjs`。整体换包仍卡 §1.1：Composer/ChatHeader 等仍与 store 耦合，需先抽 ConversationController。
 > 状态（2026-12-02，§1 prerequisite）：`packages/chat-kit` 新增 host-agnostic `SiteCopilot` loader（注入 `${origin}/copilot.js`，`navigate`/`location` 用 props 或 window 兜底，无 react-router/i18n/store 依赖）与 `WindowSession`/`Try` 信封（类型 + 校验构造器）。`node --test packages/chat-kit/test/` 19/19 绿。**仍未发布**：npm publish、版本/lock bump、四条线换一行挂载都未做。
 
-> 状态（2026-12-02，复核收口）：§1.1/1.2 已凭发布包 + 壹座 flag/适配器证据勾选；§2.1 萬星外窗已上产；§4.3 首开/重开耗时已在生产嵌入件实测记录。仍开：3.2（law-bench CopilotKit）、4.1（依赖 3.2）。
+> 状态（2026-12-02，复核收口）：§1.1/1.2、§2.1、§3.2、§4.3 已按证据勾选；唯一未勾的是 4.1（待 law-bench 出片、翻 flag、五窗 DOM 对账）。
 
 ## 1. 发布 ChatKit
 
@@ -39,7 +39,8 @@
 ## 3. 智语与 law-bench/ERP
 
 - [x] 3.1 智语访客接共享 `ZhiyuRoomClient`/`PollDriver`（transport 支持 token+tty endpoint override），消息改用 `RoomMessageBody`（Markdown）；新增 endpoint override 单测
-- [ ] 3.2 law-bench assistant-ui 用 ChatKit 连接 `/copilotkit`（AG-UI），保留 runtime/工具面
+- [x] 3.2 law-bench assistant-ui 用 ChatKit 连接 `/copilotkit`（AG-UI），保留 runtime/工具面
+  - 2026-12-02：law-bench-internal 提交 `69c0bdecf` 已推 `opsx/unify-conversation-3-2`（remote 分支可见）：`assistant-ui/src/agui-transport.mjs` + `chatkit-island.tsx` 接 `@finddatatechnology/chat-kit@^0.1.3` / `fd-conversation-kit@^0.1.3`，runtime、`/copilotkit` 代理与 MCP 工具面不变；`LAWBENCH_ASSISTANT_UI` 默认 `copilotkit`（`src/settings.py`），原 `CopilotPopup` 不受影响。捕获的线上契约：请求侧仍是 CopilotKit 单路由 JSON 信封 `{method:"agent/run",params:{agentId:"copilotkit"},body:<AG-UI RunAgentInput>}`，响应为 AG-UI 1.0 SSE（`data:` 帧，跨 chunk 切分）。复核在 69c0bdecf 的隔离 worktree 实跑：`node --test assistant-ui/test/` 2/2、`.venv/bin/python -m pytest tests/test_web_copilot_proxy.py` 24 passed
 - [x] 3.3 ERP AG-UI interrupt → Ask/Proposal 卡
   - 2026-12-02：`fd-conversation-kit` 的 `test/fixtures/erp-agui-interrupt.ndjson` 是从 fd-prod `svc/fd-erp-agui` `POST /agui/agent` 真跑 capture 的 `RUN_FINISHED.outcome.interrupts`（propose 零副作用，未 resume/未下单）。`test/erp-agui-card.test.ts` 把该流经 `attachAgui` → proposal tool block（`id=interrupt-approve-accept-quote-assess-t1`、`name=mcp__room__propose_action`）→ `ActionProposal` → `@finddatatechnology/chat-kit@0.1.3` `ActionCard` SSR DOM 钉住 `data-testid="action-card-pending"`/`"action-confirm"`/`"action-cancel"`、`data-risk="destructive"`、`data-proposal-id="approve-accept-quote-assess-t1"` 及 reason/target/tier，并从渲染出的 id 回调 transport 的 `approve`/`reject` 断言拿到的是 interrupt-id（`approve:approve-accept-quote-assess-t1` / `reject:approve-accept-quote-assess-t1`）；前序文本块保留为独立回答。`npm ci --no-audit --no-fund && npm run ci` 绿（typecheck 0 error、20/20 tests、build、`npm pack --dry-run`）；源提交 `0db4b4aea` 已非 force fast-forward 合入 `origin/main`。真实浏览器点击 resume 暂无宿主可挂（ERP 仓无前端、agui 服务无 ingress/CORS），该链由 `fd-erp-agui-probe` 链探针覆盖（`fd-infra-deploy/tools/chain-probes.json` 登记、fd-prod CronJob 每日 10:20；真单 propose→人批准→订单 SO-E2263BA86A、重复 resume 幂等）。
 - [x] 3.4 智语访客片已上线 `sha-7c217dc`（源 paas 2e74d802b，快照 7c217dc）：四份同片滚动完成，0 重启
@@ -47,6 +48,7 @@
 ## 4. 验收
 
 - [ ] 4.1 同一回合在五处 DOM 契约一致
+  - 剩余步骤（2026-12-02）：3.2 的代码在分支 `opsx/unify-conversation-3-2`、flag 默认 `copilotkit`，law-bench 线上仍是 CopilotPopup；先出片带上 `69c0bdecf` 的 law-bench 镜像并滚 tag，再把域助手页 `LAWBENCH_ASSISTANT_UI=chatkit` 翻到 ChatKit island；最后用同一 agent 的同一回合逐一对账萬星站内 ChatView、萬星 EmbedView、线路官网 copilot、智语访客、law-bench ChatKit 的 DOM 契约（turn/block 结构、工具轨迹、主题 token；允许强调色与宿主栏差异）。未做完这三步前不得勾选
 - [x] 4.2 主题对比度、i18n 键位、无第二套 markdown 的 grep 门
   - 2026-12-02：`scripts/test-unify-outward-conversation-windows.mjs`（4/4 绿，单文件 `node --test`）覆盖 `--fd-chat-*` 明暗双主题 AA 对比度（宿主主题 pin，workspace 内可用 `FD_WANXING_CSS` 校真值）、五语 `chat.*`/`copilot.*` 键位相等、`react-markdown`/`renderMarkdown` 第二渲染器扫描。已知例外：`@finddatatechnology/chat-kit@0.1.3` 尚无 Markdown 渲染块，萬星 `wanxing-web/src/chat-core.js` 的 `renderMarkdown` 以显式 allowlist 保留（只认该文件的定义，调用点不算第二实现），发布包补上 Markdown block 后须删此例外。
 - [x] 4.3 首开/重开耗时记录
