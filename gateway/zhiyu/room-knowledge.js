@@ -2,6 +2,7 @@
 // The gateway has no library-MCP child of its own, so this module reuses the
 // SAME searchConcepts face the MCP calls, with the caller's room-derived groups
 // and the member-bound library collections. No new index, no vector layer.
+import { audienceAllows, audienceOf } from "../../knowledge-store.js";
 
 const REF_LIMIT = 10;
 
@@ -45,6 +46,9 @@ export async function roomKnowledgeHits({
         if (collections.length && !collections.includes(h.id) && !collections.some((c) => h.id.startsWith(`${c}/`))) return false;
         const visible = getConcept(h.id, { groups });
         if (!visible) return false;
+        // The gateway reads the owner's bundle as its own; getConcept does not
+        // scope own pages, so a guest must not inherit the owner's audience.
+        if (!audienceAllows(audienceOf(visible.frontmatter), groups)) return false;
         h.id = visible.id || h.id; // resolution may point at a replacement page
         return true;
       })

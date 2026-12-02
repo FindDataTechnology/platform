@@ -35,7 +35,7 @@
 
 | 面 | 行为 |
 |---|---|
-| 每 server 启动预算 | 每条 `dsh-mcp-client` entry 带 `startupTimeoutMs`（默认 **1500ms**，`MCP_STARTUP_TIMEOUT_MS` 覆盖；`mcp.json` 单条可自覆盖）。超时 server 不阻塞就绪，按既有 reconnect 语义晚到 |
+| 每 server 启动预算 | 每条 `dsh-mcp-client` entry 带 `startupTimeoutMs`（本地 stdio 默认 **1500ms**，`MCP_STARTUP_TIMEOUT_MS` 覆盖；远端非核心 **4000ms**、核心如 `fd-memory` 仍 **15000ms**，`MCP_REMOTE_STARTUP_TIMEOUT_MS` 覆盖；`mcp.json` 单条可自覆盖）。握手在 dsh 0.2.2 是并发的，短预算只防止一个慢 server 卡住 ready；超时 server 按既有 reconnect 语义晚到。启动预检与 wake 指标共用同一次 probe，不再每 server 双开 initialize |
 | profile 单写 | 先算 entries（dryRun，不落盘）→ 起卫星 host → 设 `MCP_SATELLITE_HOST_URL` → 只写最终形态一次。日志 `[dsh-profile] wrote|reused` 每次唤醒至多一行 mcp.patch |
 | 分级开关 | `MCP_STARTUP_TIERING`（默认开）且 `PLATFORM_MCP_HOTSWAP≠0` 时才只写核心集（`MCP_STARTUP_CORE`，默认 `actions,fleet,library,cron,delegation,input-request,fd-memory`），就绪后 `[mcp-tier]` 写全量补挂。**当前部署 `PLATFORM_MCP_HOTSWAP=0`，分级不生效**（dsh 0.2.2 无热换通道），故 `[wake] tiered=0` 是预期 |
 | 卫星不占关键路径 | `mcp-satellite-host.start({ awaitSatellites:false })`：先 bind 端口再并发连卫星（子进程群冷启动 6–27s）。未连上的端点健康面 `up:false`、请求回「未运行」，dsh 的 mcp-client 走既有 reconnect；因此卫星启动与 dsh 握手重叠而非相加 |

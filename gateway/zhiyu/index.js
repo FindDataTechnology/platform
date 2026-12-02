@@ -175,12 +175,19 @@ export function registerZhiyuRoutes(app, {
   // library: collections. Env-off (default) keeps every prompt byte-identical.
   // A failed lookup degrades to no block — knowledge is an aid, never a gate.
   const roomKnowledgeOn = () => ["1", "true", "yes"].includes(String(env.ZHIYU_ROOM_KNOWLEDGE || "").toLowerCase());
+  let roomKnowledgeReady = false;
   const wiredKnowledgeBlock =
     knowledgeBlock ??
     (async ({ room, sender, query, members }) => {
       if (!roomKnowledgeOn()) return { block: "", refs: [] };
       try {
+        const db = await import("../../db.js");
         const knowledge = await import("../../knowledge-store.js");
+        if (!roomKnowledgeReady) {
+          await db.initDb();
+          knowledge.rebuildIndex(); // gateway has no cell boot to build this index
+          roomKnowledgeReady = true;
+        }
         const target = members.find((m) => (m.kind === "user" || m.kind === "facade") && m.ref === sender?.ref);
         const groups = roomKnowledgeGroups({ room, sender, members });
         const collections = boundCollections({ knowledge: target?.knowledge });

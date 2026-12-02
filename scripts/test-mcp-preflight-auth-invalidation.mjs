@@ -32,7 +32,7 @@ test.after(() => fs.rmSync(TMP, { recursive: true, force: true }));
 const db = await import("../db.js");
 const registryCredentials = await import("../registry-credentials.js");
 const extensionStore = await import("../extension-store.js");
-const { probeHttpServers } = await import("../mcp-preflight.js");
+const { probeHttpServers, probeHttpServersOnce } = await import("../mcp-preflight.js");
 const { writeMcpPatch } = await import("../dsh-profile.js");
 const { markCredentialStaleOn401 } = await import("../server/dsh-events.js");
 
@@ -54,6 +54,34 @@ function patchNames() {
   if (!fs.existsSync(PATCH_FILE)) return [];
   return yaml.load(fs.readFileSync(PATCH_FILE, "utf8"))[0].insert.map((e) => e.config.serverName);
 }
+
+// Boot composition probes; the wake line used to issue a SECOND initialize per
+// server. Same entries must reuse the in-flight probe; changed headers must
+// start a new one (a rotated token is a different patch).
+test("boot and wake metrics reuse one probe for identical entries", async () => {
+  const calls = [];
+  const fake = async (url) => {
+    calls.push(url);
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      text: async () => JSON.stringify({ result: { serverInfo: { name: "x", version: "1" } } }),
+    };
+  };
+  const entries = [{ config: { serverName: "dedup", transport: "streamable-http", url: "http://127.0.0.1:9/dedup/mcp" } }];
+  const first = probeHttpServersOnce(entries, { fetchImpl: fake });
+  const second = probeHttpServersOnce(entries, {
+    fetchImpl: () => { throw new Error("the wake reader must not open a second probe"); },
+  });
+  assert.equal(second, first, "identical compositions share the boot probe promise");
+  await first;
+  assert.equal(calls.length, 1, "one initialize per server, not two");
+
+  const rotated = [{ config: { ...entries[0].config, headers: { Authorization: "Bearer rotated" } } }];
+  await probeHttpServersOnce(rotated, { fetchImpl: fake });
+  assert.equal(calls.length, 2, "new headers invalidate the probe cache");
+});
 
 test("initialize 401 marks the credential stale; the next write omits the server", async () => {
   registryCredentials.store({ email: EMAIL, token: TOKEN });

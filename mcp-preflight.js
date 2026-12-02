@@ -186,6 +186,25 @@ export async function probeHttpServers(entries, opts = {}) {
   return httpEntries.map((e) => ({ name: e.config.serverName, ...state.get(e.config.serverName) }));
 }
 
+// Boot reuse: writeMcpPatch probes during profile composition; startDshRuntime
+// used to probe the SAME urls again for the wake line. Two initialize sessions
+// per server per wake put needless load on the hosts the child is connecting
+// to. Keep the last composition's probe promise so the metrics reader can reuse
+// it. Key = url+headers (credentials change headers), NOT opts: the wake reader
+// wants the verdict from the boot probe, not a fresh one.
+let lastProbe = null;
+export function probeHttpServersOnce(entries, opts = {}) {
+  const key = (entries || [])
+    .filter((e) => e?.config?.transport === "streamable-http" && e?.config?.url)
+    .map((e) => `${e.config.serverName}\0${e.config.url}\0${JSON.stringify(e.config.headers || {})}`)
+    .join("\n");
+  if (!key) return Promise.resolve([]);
+  if (lastProbe?.key === key) return lastProbe.promise;
+  const promise = probeHttpServers(entries, opts);
+  lastProbe = { key, promise };
+  return promise;
+}
+
 // Tool-layer counterpart of the group rule above. A failed tool call carries
 // no composition, so judge the ref against the last probe of every server
 // recorded with it. The caller's server is rejected by definition (that is

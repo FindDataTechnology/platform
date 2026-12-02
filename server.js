@@ -1790,8 +1790,10 @@ async function startDshRuntime() {
   try {
     const { mcpStartupBudget } = await import("./dsh-profile.js");
     budget = mcpStartupBudget();
-    const { probeHttpServers } = await import("./mcp-preflight.js");
-    const probed = await probeHttpServers(mcpEntries, { timeoutMs: budget, concurrency: 4 });
+    const { probeHttpServersOnce } = await import("./mcp-preflight.js");
+    // Reuse the probe fired by the boot write instead of opening a second
+    // initialize session per server after the child is already up.
+    const probed = await probeHttpServersOnce(mcpEntries, { timeoutMs: budget, concurrency: 4 });
     wakeMcp.unreachable = probed.filter((r) => r && r.state && r.state !== "ok").length;
   } catch (err) {
     console.warn(`[wake] mcp metrics failed: ${err?.message || err}`);
