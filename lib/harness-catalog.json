@@ -105,7 +105,7 @@
         "install": "full",
         "execute": "full",
         "at": "2026-12-02",
-        "evidence": "cursor-agent CLI (2026.12.02) logged in via ego-browser (Grok/Free plan); headless -p --force --approve-mcps --model auto; real turn called fd-open-data-mcp and 双读数 matched",
+        "evidence": "rig --gui (ego-browser session shows 'FindData'): cursor-agent CLI 2026.12.02, headless -p --force --approve-mcps --model auto; real turn 双读数 0.7=0.7 (CPI_YOY @ 2024-02-01)",
         "blocker": null
       }
     },
@@ -133,7 +133,7 @@
         "install": "full",
         "execute": null,
         "at": "2026-12-02",
-        "evidence": "@wormw/zcode-cli 4.0.0 (CLI-only build) + custom openai-chat-completions provider (router sk) + mcp.servers in ~/.zcode/cli/config.json; real turn 0.7%",
+        "evidence": "rig --gui (ego-browser Z.ai session): @wormw/zcode-cli 4.0.0 + anthropic-messages provider (router sk; the OpenAI-chat /v1/responses SSE path stalls) + features.mcp + mcp.servers in ~/.zcode/cli/config.json; real turn 双读数 0.7=0.7",
         "blocker": null
       }
     },
@@ -214,8 +214,8 @@
         "install": "full",
         "execute": null,
         "at": "2026-12-02",
-        "evidence": "@tencent-ai/codebuddy-code 2.188.1 (WorkBuddy base CLI) with CODEBUDDY_BASE_URL/API_KEY against the router + --mcp-config; real turn 0.7%",
-        "blocker": "WorkBuddy app removed from this host (config leftovers only); prior consumption evidence retained, no live replay"
+        "evidence": "prior consumption evidence retained (no live replay); rig --gui ego session at codebuddy.ai shows logged out on this host",
+        "blocker": "WorkBuddy GUI app not installed on this host; the CodeBuddy CLI entry is rejected by the router edge WAF (SafeLine 403) — verify in the installed GUI after signing in"
       }
     },
     {
