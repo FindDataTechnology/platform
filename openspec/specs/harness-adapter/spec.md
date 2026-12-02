@@ -89,13 +89,15 @@ A deployment descriptor MAY declare its harness (`harness` field; absent = the r
 harness). A pack's serving contract SHALL be able to declare that harness as a bounded NAME
 (the runner-side allowlist resolves a name, never a command), and the manifest validator SHALL
 admit that declaration — a gate that reads a field the publish path refuses is a broken seam.
-The runner SHALL report the harnesses it can host in its heartbeat, and the deploy gate SHALL
-refuse — naming the missing harness and the target runner — a deployment whose declared harness
-is not in the target runner's reported set; unknown or absent self-report SHALL degrade open,
-exactly like the model-roster gate. The heartbeat SHALL also carry the runner's pod co-hosting
-mode (density) so fleet views can tell solo runners from pod runners; an absent density field
-SHALL degrade open (read as a solo runner). Routing a deployment to a runner SHALL use the existing
-runner assignment channel; no second placement mechanism SHALL be introduced.
+The declared name SHALL resolve to a canonical id in the harness catalog (openspec: harness-catalog),
+and only ids carrying an `execute` facet SHALL be admissible as a serving harness. The runner SHALL
+report the harnesses it can host in its heartbeat, and the deploy gate SHALL refuse — naming the
+missing harness and the target runner — a deployment whose declared harness is not in the target
+runner's reported set; unknown or absent self-report SHALL degrade open, exactly like the
+model-roster gate. The heartbeat SHALL also carry the runner's pod co-hosting mode (density) so
+fleet views can tell solo runners from pod runners; an absent density field SHALL degrade open
+(read as a solo runner). Routing a deployment to a runner SHALL use the existing runner assignment
+channel; no second placement mechanism SHALL be introduced.
 
 #### Scenario: A harness-mismatched deployment is refused at deploy time
 
@@ -105,8 +107,13 @@ runner assignment channel; no second placement mechanism SHALL be introduced.
 #### Scenario: A declared harness publishes and reaches the deploy gate
 
 - **WHEN** a pack's serving contract declares `harness: acp-claude-code` and the pack is published
-- **THEN** the manifest validates (the declaration is a legal serving key) and a deploy of the
+- **THEN** the manifest validates (the declaration resolves to a catalog id with an execute facet) and a deploy of the
   published version to a runner reporting only dsh is refused with the mismatch error
+
+#### Scenario: A GUI-only editor id is not admissible as a serving harness
+
+- **WHEN** a pack declares an install-only catalog id (no execute facet) as its serving harness
+- **THEN** the manifest validator or the deploy gate refuses it, naming the missing execute capability
 
 #### Scenario: The heartbeat reports hostable harnesses
 
@@ -128,7 +135,8 @@ runner assignment channel; no second placement mechanism SHALL be introduced.
 
 The runner's composition SHALL be harness-aware: a deployment's pack content — persona, skills,
 MCP references, and data-workspace declaration — SHALL be materialized into the layout the
-declared harness natively reads. For the default dsh harness this SHALL be the existing
+declared harness natively reads, as declared by that harness's `execute` facet in the harness
+catalog (openspec: harness-catalog). For the default dsh harness this SHALL be the existing
 private-home pipeline, unchanged; for an ACP harness this SHALL be a private per-agent
 workspace carrying the persona as the harness's native project-instructions file, one
 harness-native skill entry per pack skill, the MCP references on the harness's
