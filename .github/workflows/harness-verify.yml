@@ -18,6 +18,8 @@
 name: harness-verify
 
 on:
+  push:
+    branches: [ci/harness-verify]
   workflow_dispatch:
     inputs:
       pack:
