@@ -34,6 +34,13 @@
 
 ## 5. 上产与真机
 
-- [ ] 5.1 公共 CI（unit 分片含新测试 + typecheck + design-lint + e2e）绿。阻塞：待推送。
+- [x] 5.0 本地真机（`DSH_HOME`/`PLATFORM_DATA_DIR` 隔离实例 + WS 驱动）：
+  - 首启解析 `first agent: official-steward (source=builtin)`；连开三次恒为 builtin（自动写入不再被当成显式选择）；
+  - 灌入 `team-steward` 定义后 `source=installed-pack, replaced 'official-steward'`（装包可升级）；
+  - 种子行落库 `official-steward`，工具面裁到 `[fleet-architect, input-request]`；
+  - 点「平台默认助手」→ `current_preset` 由 official-steward 变 standard（修复前不变）；
+  - `agent.preset.explicit=standard` 时下次启动 `source=explicit` 且不回迁。
+- [ ] 5.1 公共 CI（unit 分片含新测试 + typecheck + design-lint + e2e）绿。阻塞：分支已推 gitee `feat/first-agent-default`（HEAD 1ad5707d9），待合入 main 触发。
 - [ ] 5.2 `fd-infra-deploy` 收敛开关（三个旧 env → `FIRST_AGENT`）。阻塞：待镜像出片后同批。
-- [ ] 5.3 ego 真机验收：新 cell 首屏人格=主理人；picker 无 standard 行；已开始会话换角色落到新会话；冷启动后名册非空。阻塞：待 5.1 出片。
+- [ ] 5.3 ego 真机验收（prod）：新 cell 首屏人格=主理人；picker 无 standard 行；已开始会话换角色落到新会话；冷启动后名册非空。阻塞：待 5.1 合入 + 出片。
+  注：本轮本地已验证后端契约；"已开始会话换角色"的**完整**链路（新会话 + 切换成功）需要可达的 LLM 才能跑出回合，本地实例的 provider 不可达，改由 5.3 在 prod 用真身份验。
