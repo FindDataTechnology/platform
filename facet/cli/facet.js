@@ -1498,7 +1498,7 @@ async function keyProvision(opts) {
 // on exit code (spec 4.2 / harness-delivery-matrix "配置存在≠能力成立"). A
 // harness whose binary is absent is honestly "未验证" (not a pass), matching the
 // consumption-probe ladder.
-async function verifyHarnessRound(target, key, router, _files) {
+async function verifyHarnessRound(target, key, router, files) {
   const { spawn } = await import("node:child_process");
   const os = await import("node:os");
   const { mkdtemp, rm } = await import("node:fs/promises");
@@ -1943,7 +1943,7 @@ async function writeLlmConfig(target, key, router) {
     const cfg = path.join(home, ".codex", "config.toml");
     const existed = await stat(cfg).then(() => true).catch(() => false);
     let text = existed ? await readFile(cfg, "utf8") : "";
-    const block = `\n[model_providers.facet]\nname = "谦面·萬星词元"\nbase_url = "${router}/v1"\nenv_key = "OPENAI_API_KEY"\nwire_api = "chat"\n`;
+    const block = `\n[model_providers.facet]\nname = "谦面·萬星词元"\nbase_url = "${router}/v1"\nenv_key = "OPENAI_API_KEY"\nwire_api = "responses"\n`;
     if (!/\[model_providers\.facet\]/.test(text)) text = text.replace(/\s*$/, "\n") + block;
     await mkdir(path.dirname(cfg), { recursive: true });
     await writeFile(cfg, text, "utf8");
