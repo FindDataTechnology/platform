@@ -13,7 +13,7 @@
 - [x] 2.1 Add manifest root `harnesses` validation in `lib/pack-manifest.js` (bounded list of install-facet ids; absent = all install-capable; unknown or execute-only id refused with a named error).
 - [x] 2.2 Validate per-agent `serving.harness(es)` against the catalog `execute` facet in `lib/pack-manifest.js` and the serving composer.
 - [x] 2.3 Add `HARNESS_NOT_EXECUTABLE` to `gateway/packs.js` deploy gate and unit-test it beside `HARNESS_NOT_DECLARED`.
-- [ ] 2.4 Add the install-target picker (bounded by `manifest.harnesses`) and execution-harness picker to the pack editor (`AgentSpecSheet`, `PackDeployPanel`).
+- [x] 2.4 Add the install-target picker (bounded by `manifest.harnesses`) and execution-harness picker to the pack editor (`AgentSpecSheet`, `PackDeployPanel`). — `web/src/lib/harness-catalog.ts` projects `INSTALL_HARNESS_IDS`/`EXECUTE_HARNESS_IDS` from the canonical catalog; `AgentSpecSheet` renders a bounded install-target select (fed by `installTargetsFor(manifest)` in `PackDetailPage.tsx`), and `PackDeployPanel` renders a per-agent execution-harness select bounded to `serving.harness(es)` and sends it as the deploy `harnesses` map. Pinned by `scripts/test-harness-pickers.mjs` (3/3 green); locale gate green. Browser e2e not run (no local build per repo rules).
 
 ## 3. Fleet post harness
 

@@ -24,6 +24,7 @@ import { DeedsSection } from "./DeedsSection";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/packs/Badge";
 import { AgentSpecSheet, type SpecPillars, type SpecTeam } from "@/components/packs/AgentSpecSheet";
+import { installTargetsFor } from "@/lib/harness-catalog";
 import { PackVersionSection } from "./PackVersionSection";
 import { CapabilitySection } from "./CapabilitySection";
 import type { PackCapability, PackDeeds } from "@/lib/packs-api";
@@ -571,6 +572,7 @@ export function PackDetailPage({
             monitoring={m.monitoring ?? null}
             pillars={(pack as { pillars?: SpecPillars | null }).pillars ?? null}
             team={(pack as { team?: SpecTeam | null }).team ?? null}
+            installTargets={installTargetsFor(m as PackManifest)}
             skillHref={(name) => `/api/packs/${pack.id}/versions/${pack.version}/skills/${encodeURIComponent(name)}.md`}
             lineage={(pack.manifest?.provenance as { forkOf?: { packId: string; version: number } } | undefined)?.forkOf ?? null}
           />

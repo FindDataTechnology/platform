@@ -206,6 +206,11 @@ export interface PackManifestAgent {
     model?: string;
     modelWhitelist?: string[];
     budget?: { turnMinutes: number };
+    // Execution harness declaration (unify-harness-capability-domain): the
+    // role runs on this harness (default) and may be deployed onto any of
+    // `harnesses` — both bounded to catalog execute ids by the publisher.
+    harness?: string;
+    harnesses?: string[];
   };
   tags?: string[];
   icon?: string;
@@ -280,6 +285,9 @@ export interface PackManifest {
   skills?: PackManifestSkill[];
   mcpServers?: PackManifestMcp[];
   agents?: PackManifestAgent[];
+  // Install set (unify-harness-capability-domain D4): catalog install ids this
+  // pack may be installed into. Absent = every install-capable harness.
+  harnesses?: string[];
   // Declared external systems (add-connector-bindings): which of the
   // customer's own systems this pack needs and at what (provider, operation)
   // grain. Machine fields (key/provider/allowOperations/allowActions/
@@ -910,12 +918,14 @@ export function deployPack(
   billingKeys?: Record<string, string | null>,
   models?: Record<string, string>,
   budgets?: Record<string, number>,
+  harnesses?: Record<string, string>,
 ) {
   const body: Record<string, unknown> = {};
   if (rhythms && Object.keys(rhythms).length > 0) body.rhythms = rhythms;
   if (billingKeys && Object.keys(billingKeys).length > 0) body.billingKeys = billingKeys;
   if (models && Object.keys(models).length > 0) body.models = models;
   if (budgets && Object.keys(budgets).length > 0) body.budgets = budgets;
+  if (harnesses && Object.keys(harnesses).length > 0) body.harnesses = harnesses;
   return fetch(`/api/packs/${encodeURIComponent(id)}/versions/${version}/deploy`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

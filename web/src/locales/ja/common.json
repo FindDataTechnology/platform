@@ -2672,7 +2672,9 @@
         "empty_scope": "このバインディングは許可できる読み取り・書き込み範囲を宣言していません",
         "connector_not_configured": "このデプロイにはコネクタが接続されていません",
         "other": "想定外の失敗（{{code}}）"
-      }
+      },
+      "harnessOverride": "実行ハーネス",
+      "harnessFollow": "宣言に従う"
     },
     "report": {
       "title": "「{{name}}」のインストール結果",
@@ -3047,7 +3049,8 @@
         "dashboard": "ダッシュボード",
         "form": "フォーム",
         "record-view": "レコードビュー"
-      }
+      },
+      "installTargets": "インストール先"
     },
     "checklist": {
       "title": "公開前チェック",

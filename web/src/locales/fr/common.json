@@ -2672,7 +2672,9 @@
         "empty_scope": "La liaison ne déclare aucune surface de lecture/écriture autorisable",
         "connector_not_configured": "Ce déploiement n’a aucun connecteur configuré",
         "other": "Échec inattendu ({{code}})"
-      }
+      },
+      "harnessOverride": "Harnais d'exécution",
+      "harnessFollow": "Suivre la déclaration"
     },
     "report": {
       "title": "Résultat d'installation de « {{name}} »",
@@ -3047,7 +3049,8 @@
         "dashboard": "tableau de bord",
         "form": "formulaire",
         "record-view": "vue d'enregistrements"
-      }
+      },
+      "installTargets": "Cible d'installation"
     },
     "checklist": {
       "title": "Contrôle avant publication",
