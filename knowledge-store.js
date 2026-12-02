@@ -31,6 +31,14 @@ import {
   HOUSE_TYPES,
 } from "./knowledge-okf.js";
 import { lintConcept } from "./knowledge-lint.js";
+import {
+  publicProjection,
+  writePublicProjection,
+  removePublicProjection,
+  listPublicProjections,
+  getPublicProjection,
+  publicationEnabled,
+} from "./knowledge-publication.js";
 
 export const KNOWLEDGE_TYPES = [...HOUSE_TYPES];
 
@@ -105,7 +113,7 @@ export function listConcepts({ includeBody = true } = {}) {
   return out;
 }
 
-export function getConcept(id) {
+export function getConcept(id, opts = {}) {
   if (!id) return null;
   const rel = relFromConceptId(id);
   try {
@@ -119,7 +127,7 @@ export function getConcept(id) {
       backlinks: db.getKnowledgeBacklinks(meta.id),
     };
   } catch {
-    return getSharedConcept(id);
+    return getSharedConcept(id, opts);
   }
 }
 
@@ -133,6 +141,31 @@ export function sharedDir() {
 
 export function sharingEnabled() {
   return Boolean(sharedDir());
+}
+
+// ── Audience ACL (openspec: knowledge-sharing-acl) ──────────────────────────
+//
+// `team` is the open audience: every authenticated caller may read/publish it,
+// which is exactly v1 behavior for pages that declare no audience. `platform`
+// is the platform admin group. Callers that pass no groups array are trusted
+// internal callers (CLI, MCP child, tests) and keep v1 access; REST routes
+// always pass req.user.groups so the external surface is fail-closed.
+export const OPEN_AUDIENCE = "team";
+export const ADMIN_GROUP = "platform";
+
+export function defaultAudience() {
+  return (process.env.KNOWLEDGE_DEFAULT_AUDIENCE || "").trim() || OPEN_AUDIENCE;
+}
+
+export function audienceOf(frontmatter = {}) {
+  const a = frontmatter?.audience;
+  return typeof a === "string" && a.trim() ? a.trim() : defaultAudience();
+}
+
+export function audienceAllows(audience, groups) {
+  if (!Array.isArray(groups)) return true;
+  if (audience === OPEN_AUDIENCE) return true;
+  return groups.includes(audience) || groups.includes(ADMIN_GROUP);
 }
 
 function walkShared(dir, base = dir, out = []) {
@@ -154,7 +187,7 @@ function walkShared(dir, base = dir, out = []) {
   return out;
 }
 
-export function listSharedConcepts({ includeBody = false } = {}) {
+export function listSharedConcepts({ includeBody = false, groups } = {}) {
   const root = sharedDir();
   if (!root) return [];
   const out = [];
@@ -162,6 +195,7 @@ export function listSharedConcepts({ includeBody = false } = {}) {
     try {
       const page = splitFrontmatter(fs.readFileSync(path.join(root, rel), "utf8"));
       if (!isValidType(page.frontmatter) || page.frontmatter.visibility !== "team") continue;
+      if (!audienceAllows(audienceOf(page.frontmatter), groups)) continue;
       const meta = { ...conceptMeta({ frontmatter: page.frontmatter, body: page.body, rel }), scope: "team" };
       if (!includeBody) delete meta.body;
       out.push({ ...meta, frontmatter: page.frontmatter });
@@ -172,13 +206,14 @@ export function listSharedConcepts({ includeBody = false } = {}) {
   return out;
 }
 
-export function getSharedConcept(id) {
+export function getSharedConcept(id, { groups } = {}) {
   const root = sharedDir();
   if (!root) return null;
   const rel = relFromConceptId(id);
   try {
     const page = splitFrontmatter(fs.readFileSync(path.join(root, rel), "utf8"));
     if (!isValidType(page.frontmatter) || page.frontmatter.visibility !== "team") return null;
+    if (!audienceAllows(audienceOf(page.frontmatter), groups)) return null;
     return {
       ...conceptMeta({ frontmatter: page.frontmatter, body: page.body, rel }),
       scope: "team",
@@ -202,7 +237,7 @@ function insideShared(target) {
   return path.resolve(target).startsWith(root);
 }
 
-export function publishConcept(id, { by = "unknown" } = {}) {
+export function publishConcept(id, { by = "unknown", groups } = {}) {
   const root = sharedDir();
   if (!root) throw new Error("sharing_disabled");
   const rel = relFromConceptId(id);
@@ -210,10 +245,17 @@ export function publishConcept(id, { by = "unknown" } = {}) {
   if (!insideShared(target)) throw new Error("invalid shared path");
   const own = getConcept(id);
   if (!own || own.scope !== "own") throw new Error("concept does not exist");
+  const audience = audienceOf(own.frontmatter);
+  if (!audienceAllows(audience, groups)) throw new Error("publish_not_authorized");
   const source = { id: "knowledge", resource: `knowledge:${by}/${id}`, title: own.title };
   const sources = Array.isArray(own.frontmatter.sources) ? own.frontmatter.sources : [];
   const hasSource = sources.some((s) => s?.resource === source.resource);
-  const next = { ...own.frontmatter, visibility: "team", sources: hasSource ? sources : [...sources, source] };
+  const next = {
+    ...own.frontmatter,
+    visibility: "team",
+    audience,
+    sources: hasSource ? sources : [...sources, source],
+  };
   const text = dumpPage({ frontmatter: next, body: own.body });
   if (fs.existsSync(target) && fs.readFileSync(target, "utf8") === text) {
     return { ...getSharedConcept(id), published: false, unchanged: true };
@@ -234,6 +276,28 @@ export function unpublishConcept(id) {
   fs.rmSync(target);
   return true;
 }
+
+// ── Public read-only publication (openspec: knowledge-publication) ──────────
+//
+// An explicit, anonymous projection written to its own snapshot directory. It
+// never alters the owner's page or the team shared copy, so the public surface
+// cannot expose anything that was not explicitly published.
+export function publishPublicConcept(id, { groups } = {}) {
+  if (!publicationEnabled()) throw new Error("publication_disabled");
+  const own = getConcept(id);
+  if (!own || own.scope !== "own") throw new Error("concept does not exist");
+  if (!audienceAllows(audienceOf(own.frontmatter), groups)) throw new Error("publish_not_authorized");
+  const projection = publicProjection(own);
+  writePublicProjection(projection);
+  return projection;
+}
+
+export function unpublishPublicConcept(id) {
+  if (!publicationEnabled()) throw new Error("publication_disabled");
+  return removePublicProjection(id);
+}
+
+export { listPublicProjections, getPublicProjection, publicationEnabled };
 
 function atomicWrite(abs, text) {
   fs.mkdirSync(path.dirname(abs), { recursive: true });
@@ -292,10 +356,12 @@ export function createConcept({
   body = "",
   by = "human:unknown",
   space,
+  audience,
 } = {}) {
   const fullId =
     id || path.posix.join(space || "notes", uniqueSlug(title || type || "concept"));
   const frontmatter = newConceptFrontmatter({ type, title, description, by });
+  if (typeof audience === "string" && audience.trim()) frontmatter.audience = audience.trim();
   const seededBody = body && body.trim() ? body : (TEMPLATES[type] ?? "");
   return writeConcept({ id: fullId, frontmatter, body: seededBody });
 }
@@ -490,7 +556,7 @@ function priorScore(hit) {
   return s;
 }
 
-export function searchConcepts(query, { limit = 10, includeDeprecated = false } = {}) {
+export function searchConcepts(query, { limit = 10, includeDeprecated = false, groups } = {}) {
   const base = lexicalConceptHits(query, { limit: Math.max(limit * 2, 10) });
   const seen = new Set();
   const hits = [];
@@ -559,7 +625,7 @@ export function searchConcepts(query, { limit = 10, includeDeprecated = false } 
     if (expansions.length >= EXPAND_LIMIT) break;
   }
 
-  const sharedHits = listSharedConcepts({ includeBody: true })
+  const sharedHits = listSharedConcepts({ includeBody: true, groups })
     .filter((c) => !seen.has(c.id))
     .filter((c) => {
       const hay = `${c.title}\n${c.description}\n${c.body || ""}`.toLowerCase();

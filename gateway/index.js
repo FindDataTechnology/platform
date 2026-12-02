@@ -23,6 +23,7 @@ import { resolveSessionSecret, verifyEmbedToken } from "../server/session.js";
 import { meetingCapability } from "../server/meeting-capability.js";
 import { applySpaHeaders, SHELL_CACHE_CONTROL } from "../lib/spa-static-headers.js";
 import { kernelSummary } from "../lib/substrate-kernel.js";
+import { getPublicProjection, listPublicProjections, publicationEnabled } from "../knowledge-publication.js";
 const sessionHelpers = { verifyEmbedToken };
 import { createCellRegistry, userIdFor } from "./spawner.js";
 import { createWarmHandler } from "./warm.js";
@@ -1997,6 +1998,26 @@ app.all(MARKETING_COLLECT_PATH, (req, res) => {
     port: decision.cell.port,
     headers: forwardedHeaders(req, { email: decision.cell.user, groups: [] }, credentialForEmail(decision.cell.user)),
   });
+});
+
+// ── Public read-only knowledge publication (openspec: knowledge-publication) ─
+// Anonymous by construction: answered here, before the cell-proxy catch-all,
+// from the explicit public snapshot (KNOWLEDGE_PUBLIC_DIR). Never reads a
+// cell or the team shared bundle; the cell in this pod writes the snapshot.
+const PUBLIC_KNOWLEDGE_CACHE = "public, max-age=60";
+app.get("/api/knowledge/public/health", (_req, res) => {
+  res.setHeader("Cache-Control", PUBLIC_KNOWLEDGE_CACHE);
+  res.json({ ok: true, enabled: publicationEnabled(), published: listPublicProjections().length });
+});
+app.get("/api/knowledge/public/pages", (_req, res) => {
+  res.setHeader("Cache-Control", PUBLIC_KNOWLEDGE_CACHE);
+  res.json({ pages: listPublicProjections() });
+});
+app.get("/api/knowledge/public/pages/:id(*)", (req, res) => {
+  const page = getPublicProjection(req.params.id);
+  if (!page) return res.status(404).json({ error: "Not found" });
+  res.setHeader("Cache-Control", PUBLIC_KNOWLEDGE_CACHE);
+  res.json({ page });
 });
 
 app.use(async (req, res) => {

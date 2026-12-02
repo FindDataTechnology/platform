@@ -121,6 +121,9 @@ const isPublicRequest = (req) => {
   const p = req.path;
   return (
     p === "/api/auth/me" ||
+    // Public read-only knowledge publication (openspec: knowledge-publication):
+    // the anonymous snapshot under KNOWLEDGE_PUBLIC_DIR, never a live bundle.
+    p.startsWith("/api/knowledge/public/") ||
     p === "/login" ||
     p.startsWith("/assets/") ||
     // Pack skill raw-md (add-a2a-agent-serving): the registry fetches
@@ -140,6 +143,9 @@ const isLogtoPublicRequest = (req) => {
   // public md route must be reachable without a session — market skill
   // bodies are public content, machine-shaped.
   if (p.startsWith("/api/packs/") && p.endsWith(".md")) return true;
+  // Public read-only knowledge publication (knowledge-publication): GET/HEAD
+  // only, anonymous by design.
+  if (p.startsWith("/api/knowledge/public/")) return true;
   return p === "/api/auth/me" || p === "/api/config" || p === "/api/ready" || p === "/login" || p === "/auth/login" || p === "/auth/callback" || p.startsWith("/assets/");
 };
 
