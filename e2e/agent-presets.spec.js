@@ -199,7 +199,11 @@ test.describe("agent presets", () => {
     // set_agent (a local persona is a preset switch under the hood).
     if (!originalPreset) originalPreset = await page.evaluate(() => window.__chatStore.getState().currentPreset);
     const agentRoster = await page.evaluate(() => window.__chatStore.getState().agents);
-    const other = agentRoster.find((a) => a.id !== "local");
+    const currentAgent = await page.evaluate(() => window.__chatStore.getState().currentAgent);
+    // Skip the active persona: choosing it is a no-op (no pendingConfig). With
+    // the steward as the deployment default, the active agent is no longer
+    // `local`, so "first non-local row" would pick the current one.
+    const other = agentRoster.find((a) => a.id !== "local" && a.id !== currentAgent);
     test.skip(!other, "no second persona in this deployment's agent roster");
 
     await openPicker(page);
