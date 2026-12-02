@@ -35,18 +35,18 @@ gitee/main 已有：`startupTimeoutMs`（E1 主体）、`static-warm`（E3）、
 - [x] 5.1 **先去重单测（防返工）**：`chat-store.ts` 乐观 turn 与回声对齐——同内容同序号、乱序到达、断连重发 三例，先红后绿。
 - [x] 5.2 发送即本地渲染用户气泡 + 「正在唤醒工作区（已等 Ns）」状态条；回声整替本地项。
 - [x] 5.3 显式错误（agent busy/初始化中）时乐观项丢弃、文本回填 composer（不伪装成功、不丢文字）。
-- [ ] 5.4 e2e：冷态发送即见气泡；回声到达不重复；断连时失败态可见。
+- [ ] 5.4 e2e：冷态发送即见气泡；回声到达不重复；断连时失败态可见。现状（2026-12-02 核对）：`e2e/copilot-wake.spec.js:12` 已覆盖「提交即见气泡 + wake-strip」；回声去重与失败态仅有单测 `scripts/test-chat-optimistic-prompt.mjs`（echo 退休 / failOldestPending / TTL 过期三例），尚无 e2e 覆盖这两项。
 
 ## 6. C3 — 意图预热
 
 - [x] 6.1 网关 `ensure` 预热端点（fire-and-forget，幂等）。
 - [x] 6.2 客户端壳加载即发一次 `ensure`（模块级 once 去重，随后的副驾打开/聚焦为 no-op）；失败静默。
-- [ ] 6.3 e2e：打开副驾即触发 ensure；ensure 失败不影响后续发送。
+- [ ] 6.3 e2e：打开副驾即触发 ensure；ensure 失败不影响后续发送。现状（2026-12-02 核对）：`e2e/` 无任何 `/api/warm` 或副驾打开触发 ensure 的用例；仅有单测 `scripts/test-warm-client.mjs`（客户端去重/失败吞掉）与 `scripts/test-warm-endpoint.mjs`（网关 202/去重/404 退化）。
 
 ## 7. C2 — 断连排队发送
 
 - [x] 7.1 `chat-store.ts` 待发队列：连接未就绪时入队、就绪后按序发出；过期/失败处理。已在 trunk：`submitPrompt(connected)`、`flushQueuedPrompts`、`expireQueuedPrompts`、`requeueOldestPending`（2026-12-02 核对）。
-- [ ] 7.2 e2e：断连发送进队列、可见待发态；连上后自动发出。
+- [x] 7.2 e2e：断连发送进队列、可见待发态；连上后自动发出。`e2e/copilot-wake.spec.js:24`「a prompt submitted while disconnected is queued and says so」覆盖三断（pending 气泡 + 自动发送标签 + 重连后待发态消失）；公共 CI run `46802007260` shard 1/4 两项均 `ok:true`，且该 spec 在快照 `76e68e7` 与 gitee/main `9dc929d` 逐字节相同；后续 run `46831420442` e2e 四个 shard 全绿（聚合红仅 `zhiyu-embed-window.spec.js`，与本 spec 无关）。
 
 ## 8. C4 — 滚动后预热
 
@@ -58,6 +58,7 @@ gitee/main 已有：`startupTimeoutMs`（E1 主体）、`static-warm`（E3）、
 - [ ] 9.1 tiering 上游需求：`docs/` 挂账 + 上游 issue 记录（design D1），不写实现。现状：`docs/copilot-wake.md` 已写「上游无 lazy/background 挂载」；上游 issue 尚未提出（需外部动作）。
 - [x] 9.2 归档两份被合并的 0% 提案 `copilot-cold-boot`、`copilot-wake-latency`（内容已并入本 change），避免三份漂移。（2026-12-02 已归档）
 - [ ] 9.3 出片后 prod ego 验收：冷态首句「立即有反馈」；`[wake]` 分段可读；`mcp_timeout_count` 真实。
+  - 2026-12-02 prod ego 实测（`fd-prod/platform` 镜像 `sha-d61b0bd`，in-pod BUILD-INFO baseCommit `a314149`；身份 aloadtree@gmail.com，ego-browser 复用真实登录态，未伪造 whoami；冷态由 `rollout restart deploy/platform` 制造，新 pod `platform-59d4b59c55-sz6xq`）：发送后 **133ms** 见用户气泡 +「连接中…」，随后「正在唤醒工作区…（Ns）」与「工作区准备中，就绪后自动发送」（C1/C2 生效；spoof=否）。该 cell 冷唤醒 `[wake] total=51475ms profile=40498ms spawn+handshake=11208ms mcp_declared=14 mcp_unreachable=0 mcp_budget_ms=1500 tiered=0 deferred=0`（`[wake-sub]`：llm-guard 6995ms / boot-workspace 6117ms / mcp-compose 7697ms / mcp-write 132ms；`dsh-bridge ready generation=1 in 10905ms`）；`/api/monitoring/health` 的 `wake` 块同值（totalMs 51475 / profileMs 40498 / recent p50=p95=51475）。**两点未满足**：① 冷唤醒 51.5s 高于提案 ~21s 目标（该样本与 prewarm 另两 cell 并发，即 13.3 已记的极端并发风险）；② 本镜像早于 C5 增量提交 `1daf8a6d0`，`[wake]` 行与健康面均无 `mcp_ready_ms`/`mcp_timeout_count`/`first_token`（仍是旧的 `mcp_declared`/`mcp_unreachable`），故「`mcp_timeout_count` 真实」无法在本镜像验收，需下一次含该提交的出片后复验。首答时间未干净测出：共享 aloadtree cell 叠着旅程探针在途轮次，消息排队后才处理（最终正确答出 `2`）。截图证据：`evidence/2026-12-02-prod-ego/`。
 - [x] 9.4 全量校验交 CI；本地只跑受影响单文件做红绿对照。CI run `46802007260` 在镜像源快照 `76e68e7`（含本改动）全绿，2026-12-02。
 
 ## 10. B1 — llm-guard 结果缓存（最大单项）
