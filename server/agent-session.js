@@ -1228,6 +1228,7 @@ async function switchPresetToInner(id, { freshSession = false } = {}) {
       ownerEmail: ctx.runtimeOwnerEmail,
       agentPreset: id,
       activePresets: activePresetsOf(id),
+      streamingPresets: dshProfile.streamingPresetIdsOf(ctx),
       // Tool-description enrichment switch (add-tool-description-enrichment
       // D5): per-owner preference, default on; absent pref = enabled.
       enrichmentEnabled: ctx.db.getPreference("tool.description.enrichment") !== "false",
@@ -1255,6 +1256,7 @@ async function switchPresetToInner(id, { freshSession = false } = {}) {
         ownerEmail: ctx.runtimeOwnerEmail,
         agentPreset: ctx.currentPreset,
         activePresets: activePresetsOf(ctx.currentPreset),
+        streamingPresets: dshProfile.streamingPresetIdsOf(ctx),
         enrichmentEnabled: ctx.db.getPreference("tool.description.enrichment") !== "false",
       });
       await dshProfile.writeSkillsPatch({ agentPreset: ctx.currentPreset });
@@ -1577,6 +1579,7 @@ function listWorkspaces() {
           ownerEmail: ctx.runtimeOwnerEmail,
           agentPreset: preset,
           activePresets: activePresetsOf(preset),
+          streamingPresets: dshProfile.streamingPresetIdsOf(ctx),
           enrichmentEnabled: ctx.db?.getPreference?.("tool.description.enrichment") !== "false",
           workspace: bridge.getCwd?.() ?? null,
         });

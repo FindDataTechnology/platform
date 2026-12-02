@@ -1341,6 +1341,7 @@ export async function parkPersonaForTurn(ctx, preset, childSessionId) {
             ownerEmail: ctx.runtimeOwnerEmail ?? null,
             agentPreset: ctx.currentPreset ?? preset,
             activePresets: bridge.activePresetIds?.() ?? [preset],
+            streamingPresets: dshProfile.streamingPresetIdsOf(ctx),
             enrichmentEnabled: ctx.db?.getPreference?.("tool.description.enrichment") !== "false",
             workspace: bridge.getCwd?.() ?? null,
           });

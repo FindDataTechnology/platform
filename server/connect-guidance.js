@@ -19,7 +19,7 @@ import * as extensionStore from "../extension-store.js";
 import * as credentialRefs from "../credential-refs.js";
 
 // Credential-shaped failure text, server-side only (D2). Deliberately wider
-// than the stale marker's `\b401\b|unauthoriz` in markCredentialStaleOn401:
+// than the stale marker's definite-401 test in markCredentialStaleOn401:
 // invalid-key failures often arrive as 400/"Incorrect API key" and still have
 // the same user-side repair (re-connect). Both consumers keep their own
 // breadth — they answer different questions.

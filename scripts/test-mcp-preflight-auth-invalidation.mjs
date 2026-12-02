@@ -34,6 +34,7 @@ const registryCredentials = await import("../registry-credentials.js");
 const extensionStore = await import("../extension-store.js");
 const { probeHttpServers } = await import("../mcp-preflight.js");
 const { writeMcpPatch } = await import("../dsh-profile.js");
+const { markCredentialStaleOn401 } = await import("../server/dsh-events.js");
 
 await db.initDb();
 
@@ -145,5 +146,77 @@ test("one 401 among servers sharing a ref does not invalidate the shared credent
 
   extensionStore.removeMcpServer(GOOD_NAME);
   extensionStore.removeMcpServer(BAD_NAME);
+  db.deleteRegistryCredential(EMAIL);
+});
+
+// Same rule on the TOOL layer (dsh-events markCredentialStaleOn401): the
+// losing side of the old substring check is the digit "401" in ordinary tool
+// output, and the losing side of the old invalidation is one server's tool
+// error killing every server of the shared registry token.
+const TOOL_CTX = { runtimeOwnerEmail: EMAIL };
+const GOOD = { url: "http://127.0.0.1:9/good/mcp", credentialRef: "registry" };
+const BAD = { url: "http://127.0.0.1:9/bad/mcp", credentialRef: "registry" };
+const GOOD_NAME = "fd-open-data-mcp";
+const BAD_NAME = "facet-ops-mcp";
+const fakeMixedProbe = async (url) =>
+  String(url).includes("/good/")
+    ? {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        text: async () => JSON.stringify({ result: { serverInfo: { name: "g", version: "1" } } }),
+      }
+    : { ok: false, status: 401, headers: { get: () => null } };
+const fakeAll401 = async () => ({ ok: false, status: 401, headers: { get: () => null } });
+const GROUP_ENTRIES = [
+  { config: { serverName: GOOD_NAME, transport: "streamable-http", ...GOOD } },
+  { config: { serverName: BAD_NAME, transport: "streamable-http", ...BAD } },
+];
+// `ownerEmail` deliberately absent: record the group WITHOUT letting preflight
+// do the invalidation, so the tool-layer handler under test is the only actor.
+const GROUP_CREDENTIALS = { byName: { [GOOD_NAME]: GOOD, [BAD_NAME]: BAD } };
+
+test("a tool-level 401 among servers sharing a ref does not invalidate the shared credential", async () => {
+  registryCredentials.store({ email: EMAIL, token: TOKEN });
+  extensionStore.addMcpServer({ name: GOOD_NAME, config: GOOD });
+  extensionStore.addMcpServer({ name: BAD_NAME, config: BAD });
+  await probeHttpServers(GROUP_ENTRIES, { fetchImpl: fakeMixedProbe, credentials: GROUP_CREDENTIALS });
+
+  await markCredentialStaleOn401(TOOL_CTX, `mcp__${BAD_NAME}__list_items`, "MCP error -32603: HTTP 401 Unauthorized");
+
+  assert.equal(
+    registryCredentials.status(EMAIL).stale,
+    false,
+    "one tool-level 401 must not kill the token every server shares",
+  );
+  assert.ok(registryCredentials.liveToken(EMAIL), "token stays injectable");
+});
+
+test("a definitive all-rejected group still invalidates the shared credential", async () => {
+  // Same ref, same servers — now every recorded member rejected.
+  await probeHttpServers(GROUP_ENTRIES, { fetchImpl: fakeAll401, credentials: GROUP_CREDENTIALS });
+  assert.equal(registryCredentials.status(EMAIL).stale, false, "preflight did not invalidate (no ownerEmail passed)");
+
+  await markCredentialStaleOn401(TOOL_CTX, `mcp__${BAD_NAME}__list_items`, "Unauthorized");
+
+  assert.equal(registryCredentials.status(EMAIL).stale, true, "every server of the ref rejected it");
+  assert.equal(registryCredentials.liveToken(EMAIL), null, "stale token is no longer injectable");
+
+  extensionStore.removeMcpServer(GOOD_NAME);
+  extensionStore.removeMcpServer(BAD_NAME);
+  db.deleteRegistryCredential(EMAIL);
+});
+
+test("a stray 401 in ordinary tool output does not invalidate", async () => {
+  registryCredentials.store({ email: EMAIL, token: TOKEN });
+
+  await markCredentialStaleOn401(
+    TOOL_CTX,
+    `mcp__${BAD_NAME}__report`,
+    "Report: 401 records scanned; revenue $401; row 401 belongs to Acme.",
+  );
+
+  assert.equal(registryCredentials.status(EMAIL).stale, false, "the digits alone are not an auth verdict");
+  assert.ok(registryCredentials.liveToken(EMAIL), "token stays injectable");
   db.deleteRegistryCredential(EMAIL);
 });

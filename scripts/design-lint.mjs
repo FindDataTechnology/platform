@@ -22,6 +22,8 @@
 //                      `h-5`/`h-6`. The floor exists because a 22px mouse target is a
 //                      miss (unify-workbench-ui: 379/452 buttons on one page meas）
 //   second-markdown    a file outside components/chat-kit/ imports react-markdown
+//                      or defines its own renderMarkdown (host exception for
+//                      fd-wanxing/src/chat-core.js lives in the scanner)
 //   second-component   a file outside components/chat-kit/ defines one of the kit's
 //                      signature components (MessageBubble, Markdown, cards…)
 //                      — the conversation presentation has exactly ONE source

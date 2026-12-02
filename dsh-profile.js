@@ -1462,12 +1462,22 @@ export function authorizationHeadersChanged(prev, next) {
 // makes the second caller observe the first's effects. A rejected run is
 // swallowed from the chain so one failure never wedges every later write.
 let sharedPatchChain = Promise.resolve();
+// One merged catalog snapshot per composition. Scope union and per-preset tool
+// faces each derive EVERY preset; without this they re-merge packs/presets per
+// derivation (282 merges for a 139-preset cell, ~14s of the cold wake).
+async function composeCatalogView() {
+  try {
+    return (await import("./catalog.js")).mergedView();
+  } catch {
+    return null; // deriveScope's own catalog fallback stays intact
+  }
+}
 export function writeMcpPatch(opts = {}) {
   const run = sharedPatchChain.then(() => writeMcpPatchInner(opts));
   sharedPatchChain = run.then(() => {}, () => {});
   return run;
 }
-async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false, returnRawEntries = false, dryRun = false, coreOnly = false, composeCache = null, activePresets = null } = {}) {
+async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false, returnRawEntries = false, dryRun = false, coreOnly = false, composeCache = null, activePresets = null, streamingPresets = null } = {}) {
   // `dirs` re-aims this writer at a private home — the same contract every
   // other writer here honors through targetPaths (settings/credentials/
   // presets/tool-filter/overlay). It is not cosmetic: without it the path
@@ -1819,7 +1829,8 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   // here — an unresolvable ref matches nothing and drops out (a custom
   // preset's reference list resolving against the installed set IS the
   // composition-time truth).
-  const scope = await deriveScope(agentPreset, { noOverlay });
+  const catalogView = await composeCatalogView();
+  const scope = await deriveScope(agentPreset, { noOverlay, catalogView });
   if (mcpScopeMode() !== "off") {
     // Scoped composition (cell-mcp-scoped-isolation D4): one child, one patch,
     // many sessions. The connection set is the STABLE shared baseline ∪ the
@@ -1827,7 +1838,7 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
     // references, budgeted. Replacing the subtractive focus block here is what
     // removes the shared-cell last-writer-wins race: a preset switch unions
     // its private set instead of keeping only its own. Off never reaches here.
-    await composeScopedServers({ servers, mcpJsonServers, scope, defaultPreset: agentPreset, activePresets });
+    await composeScopedServers({ servers, mcpJsonServers, scope, defaultPreset: agentPreset, activePresets, streamingPresets, catalogView });
   } else if (scope.packId || scope.source === "custom") {
     // The available-server map AFTER availability/group/credential filtering
     // but BEFORE the focus keep-set drops names — additions may only restore
@@ -1923,7 +1934,7 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   // `applyMcpToolRestrict(agentCtx, presetId)` falls back to the whole-home
   // map — i.e. the default persona's face. Same shape the pod adapter already
   // writes (agent-runner/compose.js), so the reader is unchanged.
-  async function packPersonaToolFaces() {
+  async function packPersonaToolFaces(catalogView) {
     let faces = null;
     try {
       const db = await import("./db.js");
@@ -1964,7 +1975,7 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
       for (const def of catalogPresetDefinitions()) {
         if (!def || typeof def.id !== "string") continue;
         try {
-          const s = await deriveScope(def.id);
+          const s = await deriveScope(def.id, { catalogView });
           if (s.source === "custom" && (scoped || (s.mcpTools && Object.keys(s.mcpTools).length))) {
             byPreset[def.id] = { mcpTools: s.mcpTools ?? {} };
           }
@@ -1980,7 +1991,7 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
         for (const presetId of Object.keys(byPreset)) {
           let own = [];
           try {
-            own = (await deriveScope(presetId)).mcpKeep ?? [];
+            own = (await deriveScope(presetId, { catalogView })).mcpKeep ?? [];
           } catch {
             own = []; // fail closed: unknown entitlement denies every private server
           }
@@ -2030,7 +2041,7 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   // boot; anything with different inputs must not share it.
   const personaFaces = composeCache?.personaFaces !== undefined
     ? composeCache.personaFaces
-    : await packPersonaToolFaces();
+    : await packPersonaToolFaces(catalogView);
   if (composeCache) composeCache.personaFaces = personaFaces;
   // Shape discipline: the pod-style { mcpTools, byPreset } doc ONLY when
   // per-preset sections exist; otherwise the legacy bare map byte-for-byte —
@@ -2755,6 +2766,16 @@ function baselineMcpNames() {
 // only card answered by nobody must not sit in front of a visitor.)
 export const PLATFORM_BASELINE_MCP = Object.freeze(["input-request"]);
 
+/**
+ * Presets with an open turn, read from the runtime's existing per-session
+ * turn state (`ctx.streamingSessions`) and the bridge's session→preset map.
+ * No new tracking: an unparked streaming session uses the current default.
+ */
+export function streamingPresetIdsOf(ctx) {
+  const sessions = typeof ctx?.streamingSessions === "function" ? ctx.streamingSessions() : [];
+  return [...new Set(sessions.map((sid) => ctx.dshBridge?.preparedPreset?.(sid) ?? ctx.currentPreset).filter(Boolean))];
+}
+
 // ── Scoped connection-set composition (cell-mcp-scoped-isolation D4) ─────────
 //
 // One cell has ONE dsh child and ONE patch file. When several sessions with
@@ -2773,7 +2794,8 @@ export const PLATFORM_BASELINE_MCP = Object.freeze(["input-request"]);
 // before this runs, and overlay add only restores from that filtered
 // universe). Budget prunes private only, deterministically. Off callers never
 // reach this function — their focus block stays byte-identical.
-async function composeScopedServers({ servers, mcpJsonServers, scope, defaultPreset, activePresets }) {
+async function composeScopedServers({ servers, mcpJsonServers, scope, defaultPreset, activePresets, streamingPresets, catalogView = null }) {
+  const streaming = new Set(Array.isArray(streamingPresets) ? streamingPresets : []);
   const available = { ...servers };
   // Baseline first, so a baseline name that a preset also references never
   // enters the budget as private.
@@ -2806,7 +2828,7 @@ async function composeScopedServers({ servers, mcpJsonServers, scope, defaultPre
   for (const preset of presets) {
     let keep = null;
     try {
-      keep = (await deriveScope(preset, { noOverlay: true })).mcpKeep;
+      keep = (await deriveScope(preset, { noOverlay: true, catalogView })).mcpKeep;
     } catch (e) {
       console.warn(`[dsh-profile] scoped union: derive "${preset}" failed, private refs skipped: ${e?.message || e}`);
       continue;
@@ -2815,9 +2837,10 @@ async function composeScopedServers({ servers, mcpJsonServers, scope, defaultPre
     const refs = keep == null ? [...privateCandidates] : keep.filter((n) => privateCandidates.has(n));
     for (const name of refs) {
       privateKeep.add(name);
-      // The deployment default is the best proxy this writer has for a live
-      // turn; the rest tie, and the budget's own name order breaks ties.
-      priorities[name] = Math.max(priorities[name] ?? 0, preset === defaultPreset ? 2 : 1);
+      // A session with an open turn outranks the deployment default; the
+      // rest tie and the budget's own name order breaks ties.
+      const priority = streaming.has(preset) ? 3 : preset === defaultPreset ? 2 : 1;
+      priorities[name] = Math.max(priorities[name] ?? 0, priority);
     }
   }
   // The default preset's stored overlay rides LAST, but only from the
