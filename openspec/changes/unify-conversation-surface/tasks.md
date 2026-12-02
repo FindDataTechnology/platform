@@ -59,7 +59,7 @@
 - [x] 8.2 渲染门：grep 门断言除 `chat-kit` 外无第二套气泡/问询卡/Markdown（`scripts/check-chat-kit-single-source.mjs` + 红绿自证 `scripts/test-chat-kit-single-source-gate.mjs`；知识编辑器的 `react-markdown` 作为记账例外）
 - [x] 8.3 设计门：对比度 + design-lint + 五语键位对等全绿。已完成：`node --test scripts/test-palette-contrast.mjs` 6/6、`node --test scripts/test-design-lint.mjs` 19/19（含 real-tree ratchet 无新增债务）、`node scripts/check-locales.js` exit 0（五语各 4933 键 OK）；并为五语对等补红绿自证 `scripts/test-locale-parity-gate.mjs` 6/6（纯逻辑抽到 `scripts/locale-parity.mjs`，CLI 改动前后输出逐字节一致）
 - [x] 8.4 同一 agent 同一回合在壹座主对话、面内副驾、智语、谦面冒烟四处渲染同形的 DOM 契约断言（`scripts/test-conversation-dom-contract.mjs` 5/5：逐面断言消费共享 chat-kit——壹座 `ChatPage`→kit index、副驾 iframe `/chat?embed=copilot`→同一 `ChatPage`、智语两页→`MessageBubble` 且 `RoomComposer`→`Markdown`、谦面→`@` alias 指入 `web/src` 且无自有对话渲染；另钉气泡 DOM 契约 token。红绿自证：把 `ChatPage` 改成手写气泡即判红，改回 5/5 绿）
-- [ ] 8.5 更新 `web/DESIGN.md` 与 `DESIGN.md`：把对话签名组件指向 `chat-kit`，记录 token 注入与暗色唯一机制
+- [x] 8.5 更新 `web/DESIGN.md` 与 `DESIGN.md`：把对话签名组件指向 `chat-kit`，记录 token 注入与暗色唯一机制。已完成：`DESIGN.md` 新增「Conversation kit (signature source)」节并把 Composer/Assistant Turn/Code Blocks 指向 kit 文件；新建 `web/DESIGN.md` 记录同一契约（单源、token 注入、`light-dark()` + `color-scheme` 唯一暗色机制）；`node --test scripts/test-conversation-design-doc.mjs` 4/4（真树 + 三条红证：缺 chat-kit 指针、把 `?mode=dark` 写成机制、引用不存在的签名组件）
 
 ## Workflow follow-up
 
