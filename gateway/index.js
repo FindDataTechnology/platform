@@ -754,7 +754,7 @@ registerBroadcastRoutes(app, {
 const environmentPool = cellRegistryDb
   ? { registry: cellRegistryDb, poolOf: () => ({ memMB: 8192 }) }
   : null;
-registerEnvironmentRoutes({ app, environmentPool });
+registerEnvironmentRoutes({ app, environmentPool, authorize: (req) => isAdminUser(resolveUser(req)) });
 
 // ── Business roles (role-system) ────────────────────────────────────────────
 // Answered at the gateway (before the cell-proxy catch-all): assignments are
