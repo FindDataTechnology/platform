@@ -6282,5 +6282,48 @@
     "actNewRoom": "新建空间",
     "actCopilot": "打开副驾",
     "actSettings": "打开设置"
+  },
+  "knowledge": {
+    "bulk": {
+      "selected": "已选 {{count}}",
+      "selectAll": "全选",
+      "clear": "清空",
+      "publish": "批量发布",
+      "review": "批量审核",
+      "statusLabel": "批量状态",
+      "applyStatus": "应用状态",
+      "tagsLabel": "批量标签",
+      "tagsPlaceholder": "标签，逗号分隔",
+      "applyTags": "应用标签",
+      "report": "逐项结果",
+      "done": "完成：成功 {{ok}} · 失败 {{failed}}",
+      "empty": "请先勾选知识页",
+      "failedTitle": "批量操作失败"
+    },
+    "editor": {
+      "unsaved": "未保存",
+      "saved": "已保存"
+    },
+    "metrics": {
+      "title": "知识指标",
+      "refresh": "刷新",
+      "loadFailed": "指标不可用",
+      "loading": "加载中…",
+      "pages": "知识页",
+      "ownShared": "自有 {{own}} · 共享 {{shared}}",
+      "byTrust": "按信任档",
+      "byStatus": "按状态",
+      "review": "审核",
+      "reviewed": "已审 {{reviewed}} · 未审 {{unreviewed}}",
+      "noData": "暂无数据",
+      "latency": {
+        "title": "审核时延",
+        "value": "中位 {{median}}h · 平均 {{avg}}h（{{samples}} 样本）"
+      },
+      "search": "检索",
+      "searchUsage": "搜索 {{total}} 次 · 引用率 {{rate}}",
+      "attestations": "复核",
+      "attestationFailed": "失败 {{count}} 次"
+    }
   }
 }

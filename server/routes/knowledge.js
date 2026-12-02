@@ -11,6 +11,7 @@ import { lintBundle, formatReport } from "../../knowledge-lint.js";
 import { generateIndexMap } from "../../knowledge-map.js";
 import { runDigest, digestStatus } from "../../knowledge-digest.js";
 import { runAndRecord, latestAttestation, listComputations } from "../../knowledge-attest.js";
+import { knowledgeMetrics } from "../../knowledge-metrics.js";
 import * as db from "../../db.js";
 import { HOUSE_TYPES } from "../../knowledge-okf.js";
 
@@ -74,6 +75,38 @@ export function registerKnowledgeRoutes(ctx) {
 
   app.get("/api/knowledge/pages", (req, res) => {
     res.json({ pages: knowledge.listAllConcepts({ includeBody: false, groups: callerGroups(req) }) });
+  });
+
+  // Bulk authoring (openspec: knowledge-authoring-ops). Per-item report, HTTP
+  // 200 even when some items fail: a partial success is a real outcome, and the
+  // caller retries the failed ids from `results`.
+  app.post("/api/knowledge/bulk", (req, res) => {
+    const { ids, action, status, superseded_by: supersededBy, tags } = req.body || {};
+    if (action === "review") {
+      const actor = humanActor(req);
+      if (!actor) return res.status(401).json({ error: "登录后才能审核", code: "unauthenticated" });
+    }
+    try {
+      const report = knowledge.bulkConcepts({
+        ids,
+        action,
+        status,
+        supersededBy,
+        tags,
+        by: humanActor(req) || "process:bulk",
+      });
+      res.json(report);
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.get("/api/knowledge/metrics", (_req, res) => {
+    try {
+      res.json(knowledgeMetrics());
+    } catch (err) {
+      res.status(500).json({ error: err.message, degraded: true });
+    }
   });
 
   app.get("/api/knowledge/pages/:id(*)/compute", (req, res) => {

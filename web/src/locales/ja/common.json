@@ -6282,5 +6282,48 @@
     "actNewRoom": "新しいスペース",
     "actCopilot": "コパイロットを開く",
     "actSettings": "設定を開く"
+  },
+  "knowledge": {
+    "bulk": {
+      "selected": "選択 {{count}}",
+      "selectAll": "すべて選択",
+      "clear": "クリア",
+      "publish": "一括公開",
+      "review": "一括レビュー",
+      "statusLabel": "一括ステータス",
+      "applyStatus": "ステータス適用",
+      "tagsLabel": "一括タグ",
+      "tagsPlaceholder": "タグ（カンマ区切り）",
+      "applyTags": "タグ適用",
+      "report": "項目別レポート",
+      "done": "完了：成功 {{ok}} · 失敗 {{failed}}",
+      "empty": "先にページを選択してください",
+      "failedTitle": "一括操作に失敗しました"
+    },
+    "editor": {
+      "unsaved": "未保存",
+      "saved": "保存済み"
+    },
+    "metrics": {
+      "title": "ナレッジ指標",
+      "refresh": "更新",
+      "loadFailed": "指標を取得できません",
+      "loading": "読み込み中…",
+      "pages": "ページ",
+      "ownShared": "自所有 {{own}} · 共有 {{shared}}",
+      "byTrust": "信頼度別",
+      "byStatus": "ステータス別",
+      "review": "レビュー",
+      "reviewed": "レビュー済 {{reviewed}} · 未レビュー {{unreviewed}}",
+      "noData": "データなし",
+      "latency": {
+        "title": "レビュー遅延",
+        "value": "中央値 {{median}}h · 平均 {{avg}}h（{{samples}} 件）"
+      },
+      "search": "検索",
+      "searchUsage": "検索 {{total}} 回 · 引用率 {{rate}}",
+      "attestations": "検証",
+      "attestationFailed": "失敗 {{count}} 回"
+    }
   }
 }

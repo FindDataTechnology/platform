@@ -1877,6 +1877,23 @@ const MIGRATIONS = [
       `CREATE INDEX IF NOT EXISTS idx_bot_channels_owner ON bot_channels(owner_email)`,
     ],
   },
+  {
+    // Knowledge search telemetry (openspec: knowledge-authoring-ops). One row
+    // per real search; the metrics endpoint derives usage and citation rate.
+    // Bounded ledger: rows are pruned to the newest 10k on insert.
+    // Renumbered to 146: main took 145 for notification-channel-binding.
+    version: 146,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS knowledge_search_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        query TEXT NOT NULL,
+        concept_hits INTEGER NOT NULL DEFAULT 0,
+        at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_knowledge_search_events_at
+        ON knowledge_search_events(at)`,
+    ],
+  },
 
 ];
 
@@ -6174,4 +6191,66 @@ export function listKnowledgeAttestations(conceptId, limit = 20) {
   } catch {
     return [];
   }
+}
+
+export function knowledgeAttestationStats() {
+  if (!dbReady) return { latestByVerdict: {}, failedRuns: 0 };
+  try {
+    const latestByVerdict = Object.fromEntries(
+      db
+        .prepare(
+          `SELECT verdict, COUNT(*) AS n FROM knowledge_attestations a
+            WHERE a.id = (SELECT MAX(b.id) FROM knowledge_attestations b WHERE b.concept_id = a.concept_id)
+            GROUP BY verdict`,
+        )
+        .all()
+        .map((r) => [r.verdict, r.n]),
+    );
+    const failedRuns =
+      db.prepare("SELECT COUNT(*) AS n FROM knowledge_attestations WHERE verdict = 'failed'").get()?.n ?? 0;
+    return { latestByVerdict, failedRuns };
+  } catch {
+    return { latestByVerdict: {}, failedRuns: 0 };
+  }
+}
+
+// ── Knowledge search telemetry (openspec: knowledge-authoring-ops) ──────────
+// Written only by the real search surface (the library MCP tool), never by the
+// evaluation harness or scripts, so the metrics describe user/agent usage.
+
+const KNOWLEDGE_SEARCH_LEDGER_CAP = 10000;
+
+export function recordKnowledgeSearch({ query, conceptHits = 0, at } = {}) {
+  if (!dbReady) return null;
+  try {
+    const info = db
+      .prepare("INSERT INTO knowledge_search_events (query, concept_hits, at) VALUES (?, ?, ?)")
+      .run(String(query || "").slice(0, 500), Math.max(0, Number(conceptHits) || 0), String(at || new Date().toISOString()));
+    db.prepare(
+      "DELETE FROM knowledge_search_events WHERE id < (SELECT id FROM knowledge_search_events ORDER BY id DESC LIMIT 1 OFFSET ?)",
+    ).run(KNOWLEDGE_SEARCH_LEDGER_CAP);
+    return info.lastInsertRowid;
+  } catch {
+    return null;
+  }
+}
+
+export function knowledgeSearchStats() {
+  if (!dbReady) return { total: 0, withConceptHits: 0, citationRate: null };
+  try {
+    const row = db
+      .prepare(
+        "SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN concept_hits > 0 THEN 1 ELSE 0 END), 0) AS withConceptHits FROM knowledge_search_events",
+      )
+      .get();
+    const total = row?.total ?? 0;
+    const withConceptHits = row?.withConceptHits ?? 0;
+    return { total, withConceptHits, citationRate: total ? round4(withConceptHits / total) : null };
+  } catch {
+    return { total: 0, withConceptHits: 0, citationRate: null };
+  }
+}
+
+function round4(n) {
+  return Math.round(n * 10000) / 10000;
 }

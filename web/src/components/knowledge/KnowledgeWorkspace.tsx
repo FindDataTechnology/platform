@@ -6,9 +6,12 @@
 // DocumentsPage below this panel.
 
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
+  bulkKnowledge,
+  getKnowledgeMetrics,
   createKnowledgePage,
   deleteKnowledgePage,
   getKnowledgeHealth,
@@ -31,6 +34,8 @@ import {
   type KnowledgeGraph,
   type ComputationSpec,
   type KnowledgePage,
+  type KnowledgeBulkReport,
+  type KnowledgeMetrics,
 } from "@platform/core";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -40,6 +45,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { showToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { summarizeBulkReport } from "@/lib/knowledge-bulk";
 
 const KnowledgeGraphView = lazy(() => import("./KnowledgeGraphView"));
 
@@ -60,6 +66,20 @@ const STATUS_LABEL: Record<string, string> = {
   stable: "稳定",
   deprecated: "已弃用",
 };
+
+function formatTally(tally: Record<string, number>): string {
+  const entries = Object.entries(tally);
+  return entries.length ? entries.map(([k, v]) => `${k} ${v}`).join(" · ") : "—";
+}
+
+function MetricRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded border border-border p-2">
+      <div className="text-muted-foreground">{label}</div>
+      <div className="mt-0.5 break-words">{value}</div>
+    </div>
+  );
+}
 
 type KnowledgeDraft = {
   title?: string;
@@ -92,6 +112,7 @@ function groupBySpace(pages: KnowledgePage[]) {
 }
 
 export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: string) => void }) {
+  const { t } = useTranslation();
   const [pages, setPages] = useState<KnowledgePage[]>([]);
   const [types, setTypes] = useState<string[]>([]);
   const [selected, setSelected] = useState<KnowledgePage | null>(null);
@@ -118,6 +139,14 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
   const [computing, setComputing] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [creating, setCreating] = useState({ type: "Note", title: "", space: "notes" });
+  // Bulk authoring (openspec: knowledge-authoring-ops). Selection is a Set of
+  // concept ids; the report keeps the failed ids selected for a retry pass.
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkStatus, setBulkStatus] = useState("stable");
+  const [bulkTags, setBulkTags] = useState("");
+  const [bulkReport, setBulkReport] = useState<KnowledgeBulkReport | null>(null);
+  const [metrics, setMetrics] = useState<KnowledgeMetrics | null>(null);
+  const [metricsError, setMetricsError] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -131,6 +160,12 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
     }
   }, []);
 
+  const loadMetrics = useCallback(() => {
+    getKnowledgeMetrics()
+      .then((m) => { setMetrics(m); setMetricsError(false); })
+      .catch(() => setMetricsError(true));
+  }, []);
+
   useEffect(() => {
     void fetch("/api/auth/me", { credentials: "same-origin" })
       .then((r) => r.json())
@@ -138,7 +173,8 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
       .catch(() => setIsAdmin(false));
     void listKnowledgeTypes().then(setTypes).catch(() => setTypes([]));
     void listKnowledgeComputations().then(setComputationSpecs).catch(() => setComputationSpecs([]));
-  }, []);
+    loadMetrics();
+  }, [loadMetrics]);
 
   const doExport = useCallback(async () => {
     try {
@@ -334,6 +370,44 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
     }
   }, [selected, refresh]);
 
+  const runBulk = useCallback(
+    async (action: "publish" | "status" | "tags" | "review") => {
+      const ids = [...selectedIds];
+      if (!ids.length) {
+        showToast({ severity: "info", title: t("knowledge.bulk.empty") });
+        return;
+      }
+      setBusy(true);
+      setBulkReport(null);
+      try {
+        const report = await bulkKnowledge({
+          ids,
+          action,
+          status: action === "status" ? bulkStatus : undefined,
+          tags: action === "tags"
+            ? bulkTags.split(",").map((s) => s.trim()).filter(Boolean)
+            : undefined,
+        });
+        setBulkReport(report);
+        const summary = summarizeBulkReport(report);
+        showToast({
+          severity: summary.failed ? "info" : "success",
+          title: t("knowledge.bulk.done", { ok: summary.ok, failed: summary.failed }),
+        });
+        // Keep only the failed ids selected so a retry is one click away.
+        setSelectedIds(new Set(summary.failedIds));
+        if (action === "tags") setBulkTags("");
+        await refresh();
+        loadMetrics();
+      } catch (err) {
+        showToast({ title: t("knowledge.bulk.failedTitle"), description: (err as Error).message, severity: "error" });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [selectedIds, bulkStatus, bulkTags, refresh, loadMetrics, t],
+  );
+
   const rename = useCallback(async () => {
     if (!selected) return;
     const to = window.prompt("新的 concept id（不含 .md）", selected.id);
@@ -354,6 +428,25 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
       setView("list");
     }
   }, [view]);
+
+  const toggleSelect = useCallback((id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  // Save state: derived from draft vs the loaded page, so every editor field
+  // flips it without touching each setter. Markdown stays the truth.
+  const dirty = !!selected && (
+    (draft.title ?? "") !== (selected.title ?? "") ||
+    (draft.description ?? "") !== (selected.description ?? "") ||
+    (draft.type ?? "") !== (selected.type ?? "") ||
+    (draft.status ?? "draft") !== (selected.status ?? "draft") ||
+    (draft.body ?? "") !== (selected.body ?? "")
+  );
 
   return (
     <Card className="p-4 space-y-4">
@@ -452,6 +545,83 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
             <input type="checkbox" checked={onlyReview} onChange={(e) => setOnlyReview(e.target.checked)} />
             只看待审核（{pages.filter((p) => p.trust !== "human-reviewed").length}）
           </label>
+
+          {/* Bulk authoring (openspec: knowledge-authoring-ops). Every action
+              reports per item; only the failed ids stay selected for a retry. */}
+          <div className="space-y-2 rounded border border-border p-2" data-testid="knowledge-bulk-bar">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-medium">{t("knowledge.bulk.selected", { count: selectedIds.size })}</span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className="rounded border border-border px-2 py-1 text-xs hover:bg-muted"
+                  onClick={() => setSelectedIds(new Set(groups.flatMap(([, list]) => list.map((p) => p.id))))}
+                  data-testid="knowledge-bulk-select-all"
+                >
+                  {t("knowledge.bulk.selectAll")}
+                </button>
+                {selectedIds.size > 0 && (
+                  <button
+                    type="button"
+                    className="rounded border border-border px-2 py-1 text-xs hover:bg-muted"
+                    onClick={() => setSelectedIds(new Set())}
+                    data-testid="knowledge-bulk-clear"
+                  >
+                    {t("knowledge.bulk.clear")}
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              <Button size="sm" variant="outline" disabled={!selectedIds.size || busy} onClick={() => void runBulk("publish")}>
+                {t("knowledge.bulk.publish")}
+              </Button>
+              <Button size="sm" variant="outline" disabled={!selectedIds.size || busy} onClick={() => void runBulk("review")}>
+                {t("knowledge.bulk.review")}
+              </Button>
+            </div>
+            <div className="flex gap-1">
+              <select
+                className="h-8 flex-1 rounded border border-input bg-background px-2 text-xs"
+                value={bulkStatus}
+                onChange={(e) => setBulkStatus(e.target.value)}
+                aria-label={t("knowledge.bulk.statusLabel")}
+              >
+                <option value="draft">draft</option>
+                <option value="stable">stable</option>
+                <option value="deprecated">deprecated</option>
+              </select>
+              <Button size="sm" variant="outline" disabled={!selectedIds.size || busy} onClick={() => void runBulk("status")}>
+                {t("knowledge.bulk.applyStatus")}
+              </Button>
+            </div>
+            <div className="flex gap-1">
+              <Input
+                className="h-8 text-xs"
+                value={bulkTags}
+                placeholder={t("knowledge.bulk.tagsPlaceholder")}
+                onChange={(e) => setBulkTags(e.target.value)}
+                aria-label={t("knowledge.bulk.tagsLabel")}
+              />
+              <Button size="sm" variant="outline" disabled={!selectedIds.size || busy} onClick={() => void runBulk("tags")}>
+                {t("knowledge.bulk.applyTags")}
+              </Button>
+            </div>
+            {bulkReport && (
+              <div className="rounded border border-border bg-muted/20 p-2 text-xs" data-testid="knowledge-bulk-report">
+                <div className="mb-1 font-medium">
+                  {t("knowledge.bulk.report")} · {t("knowledge.bulk.done", { ok: bulkReport.succeeded, failed: bulkReport.failed })}
+                </div>
+                <ul className="max-h-32 space-y-0.5 overflow-auto">
+                  {bulkReport.results.map((r) => (
+                    <li key={r.id} className={r.ok ? "text-success" : "text-destructive"}>
+                      {r.ok ? "✓" : "✗"} {r.id}{r.ok ? "" : ` — ${r.error ?? ""}`}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
           {view === "list" && (
           <div className="max-h-[420px] overflow-auto space-y-3">
             {groups.map(([space, list]) => (
@@ -459,24 +629,33 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                 <div className="px-1 pb-1 text-[11px] font-medium text-muted-foreground">{space}</div>
                 <div className="space-y-0.5">
                   {list.map((p) => (
-                    <button
-                      key={p.id}
-                      onClick={() => open(p.id)}
-                      className={cn(
-                        "w-full rounded px-2 py-1 text-left text-xs hover:bg-muted",
-                        selected?.id === p.id && "bg-muted",
-                      )}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate">{p.title}</span>
-                        <span className={cn("rounded px-1 py-1 text-xs", TRUST_CLASS[p.trust])}>
-                          {TRUST_LABEL[p.trust]}
-                        </span>
-                      </div>
-                      <div className="truncate text-xs text-muted-foreground">
-                        {p.type} · {STATUS_LABEL[p.status] || p.status}{p.stale ? " · 过期" : ""}
-                      </div>
-                    </button>
+                    <div key={p.id} className="flex items-start gap-1">
+                      <input
+                        type="checkbox"
+                        className="mt-2 ml-1 h-4 w-4 shrink-0"
+                        checked={selectedIds.has(p.id)}
+                        onChange={() => toggleSelect(p.id)}
+                        aria-label={p.id}
+                        data-testid="knowledge-bulk-check"
+                      />
+                      <button
+                        onClick={() => open(p.id)}
+                        className={cn(
+                          "min-w-0 flex-1 rounded px-2 py-1 text-left text-xs hover:bg-muted",
+                          selected?.id === p.id && "bg-muted",
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate">{p.title}</span>
+                          <span className={cn("rounded px-1 py-1 text-xs", TRUST_CLASS[p.trust])}>
+                            {TRUST_LABEL[p.trust]}
+                          </span>
+                        </div>
+                        <div className="truncate text-xs text-muted-foreground">
+                          {p.type} · {STATUS_LABEL[p.status] || p.status}{p.stale ? " · 过期" : ""}
+                        </div>
+                      </button>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -531,7 +710,13 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                   {selected.verifiedBy ? ` · 审核 ${selected.verifiedBy}` : ""}
                   {selected.stale ? " · 已过期" : ""}
                 </span>
-                <div className="ml-auto flex gap-2">
+                <div className="ml-auto flex items-center gap-2">
+                  <span
+                    className={cn("text-xs", dirty ? "text-warning" : "text-muted-foreground")}
+                    data-testid="knowledge-save-state"
+                  >
+                    {dirty ? t("knowledge.editor.unsaved") : t("knowledge.editor.saved")}
+                  </span>
                   <Button size="sm" onClick={save} disabled={busy}>保存</Button>
                   <Button size="sm" variant="secondary" onClick={review} disabled={busy}>审核通过</Button>
                   <Button size="sm" variant="outline" onClick={rename} disabled={busy}>改名</Button>
@@ -730,6 +915,67 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
             </>
           )}
         </div>
+      </div>
+
+      {/* Knowledge metrics dashboard (GET /api/knowledge/metrics). Read-only
+          tallies from the bundle read model + the two append-only ledgers. */}
+      <div className="rounded border border-border p-3 text-xs" data-testid="knowledge-metrics">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-medium">{t("knowledge.metrics.title")}</span>
+          <button
+            type="button"
+            className="rounded border border-border px-2 py-1 text-xs hover:bg-muted"
+            onClick={() => loadMetrics()}
+            data-testid="knowledge-metrics-refresh"
+          >
+            {t("knowledge.metrics.refresh")}
+          </button>
+        </div>
+        {metricsError ? (
+          <p className="mt-2 text-destructive">{t("knowledge.metrics.loadFailed")}</p>
+        ) : !metrics ? (
+          <p className="mt-2 text-muted-foreground">{t("knowledge.metrics.loading")}</p>
+        ) : (
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <MetricRow
+              label={t("knowledge.metrics.pages")}
+              value={`${metrics.pages.total} · ${t("knowledge.metrics.ownShared", { own: metrics.pages.own, shared: metrics.pages.shared })}`}
+            />
+            <MetricRow label={t("knowledge.metrics.byTrust")} value={formatTally(metrics.pages.byTrust)} />
+            <MetricRow label={t("knowledge.metrics.byStatus")} value={formatTally(metrics.pages.byStatus)} />
+            <MetricRow
+              label={t("knowledge.metrics.review")}
+              value={t("knowledge.metrics.reviewed", { reviewed: metrics.review.reviewed, unreviewed: metrics.review.unreviewed })}
+            />
+            <MetricRow
+              label={t("knowledge.metrics.latency.title")}
+              value={metrics.review.latency.samples
+                ? t("knowledge.metrics.latency.value", {
+                    median: metrics.review.latency.medianHours ?? "—",
+                    avg: metrics.review.latency.averageHours ?? "—",
+                    samples: metrics.review.latency.samples,
+                  })
+                : t("knowledge.metrics.noData")}
+            />
+            <MetricRow
+              label={t("knowledge.metrics.search")}
+              value={metrics.search.total
+                ? t("knowledge.metrics.searchUsage", {
+                    total: metrics.search.total,
+                    rate: metrics.search.citationRate == null ? "—" : `${Math.round(metrics.search.citationRate * 100)}%`,
+                  })
+                : t("knowledge.metrics.noData")}
+            />
+            <MetricRow
+              label={t("knowledge.metrics.attestations")}
+              value={`${t("knowledge.metrics.attestationFailed", { count: metrics.attestations.failedRuns })}${
+                Object.keys(metrics.attestations.latestByVerdict).length
+                  ? ` · ${formatTally(metrics.attestations.latestByVerdict)}`
+                  : ""
+              }`}
+            />
+          </div>
+        )}
       </div>
       <ConfirmDialog
         open={confirmDelete}
