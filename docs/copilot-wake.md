@@ -40,9 +40,9 @@
 | 分级开关 | `MCP_STARTUP_TIERING`（默认开）且 `PLATFORM_MCP_HOTSWAP≠0` 时才只写核心集（`MCP_STARTUP_CORE`，默认 `actions,fleet,library,cron,delegation,input-request,fd-memory`），就绪后 `[mcp-tier]` 写全量补挂。**当前部署 `PLATFORM_MCP_HOTSWAP=0`，分级不生效**（dsh 0.2.2 无热换通道），故 `[wake] tiered=0` 是预期 |
 | 卫星不占关键路径 | `mcp-satellite-host.start({ awaitSatellites:false })`：先 bind 端口再并发连卫星（子进程群冷启动 6–27s）。未连上的端点健康面 `up:false`、请求回「未运行」，dsh 的 mcp-client 走既有 reconnect；因此卫星启动与 dsh 握手重叠而非相加 |
 | 静态预热 | 进程 listen 后读 `web/dist/index.html` 引用的首屏 hashed 资产，失败仅告警（`[static-warm] read N …` 或 `skipped`） |
-| 分段观测 | 每次唤醒一行 `[wake] total=… profile=… spawn+handshake=… mcp_declared=… mcp_unreachable=… mcp_budget_ms=… tiered=… deferred=…`，profile 内再打 `[wake-sub] <阶段> <ms>`（llm-profile / credentials-store / boot-workspace / mcp-compose / satellite-host / mcp-write / skills-materialize / llm-guard / presets-patch / permissions-patch） |
+| 分段观测 | 每次唤醒一行 `[wake] total=… profile=… spawn+handshake=… mcp_ready_ms=… mcp_declared=… mcp_unreachable=… mcp_timeout_count=… mcp_budget_ms=… tiered=… deferred=…`，profile 内再打 `[wake-sub] <阶段> <ms>`（llm-profile / credentials-store / boot-workspace / mcp-compose / satellite-host / mcp-write / skills-materialize / llm-guard / presets-patch / permissions-patch）；本轮第一次可见 assistant token 另打 `[wake] first_token=…ms` |
 
-`mcp_unreachable` 来自启动期预检（URL+headers 原样探活，并发 4，4s 超时），是「工具为什么没出现」的第一诊断信号；dsh 0.2.2 不回传逐 server 的就绪/超时事实，故没有 `mcp_timeout_count`，以预检态 + `[wake]` 分段替代。
+`mcp_ready_ms` 是握手（含各 server connect + tools/list）完成的时间点，与 `spawn+handshake` 同源。`mcp_unreachable` 来自启动期预检（URL+headers 原样探活，并发 4，4s 超时），是「工具为什么没出现」的第一诊断信号。`mcp_timeout_count` 是**真实的启动超时 server 数**：dsh-mcp-client 在子进程 stderr 上打 `mcp-client(<name>): connection attempt failed: … timed out`，SDK 不转发该流，桥在握手窗口内自行解析并按 server 名去重（重连阶段的同类行不计入本轮）。`first_token` 是本轮唤醒后第一条可见 assistant token，单独一行 `[wake] first_token=…ms`，健康面一并透出。
 
 ## 2026-12-02 prod 实测与第二轮优化
 

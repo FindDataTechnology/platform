@@ -17,7 +17,7 @@ gitee/main 已有：`startupTimeoutMs`（E1 主体）、`static-warm`（E3）、
 
 ## 3. C5 — 唤醒分段可观测（先于 C 系列上线）
 
-- [ ] 3.1 `[wake]` 分段日志加 `profile/spawn/handshake/mcp_ready_ms/mcp_timeout_count/first_token`。现状（2026-12-02）：trunk 已有 `total/profile/spawn+handshake/mcp_declared/mcp_unreachable/mcp_budget_ms`；`mcp_ready_ms`、`mcp_timeout_count`（现用 unreachable 近似）、`first_token` 仍未单列。
+- [x] 3.1 `[wake]` 分段日志加 `profile/spawn/handshake/mcp_ready_ms/mcp_timeout_count/first_token`。现状（2026-12-02）：trunk 已有 `total/profile/spawn+handshake/mcp_declared/mcp_unreachable/mcp_budget_ms`；`mcp_ready_ms`、`mcp_timeout_count`（现用 unreachable 近似）、`first_token` 仍未单列。（2026-12-02 已补：`mcp_ready_ms` 与 `spawn+handshake` 同源；`mcp_timeout_count` 由桥在握手窗口解析子进程 stderr 的 `mcp-client(<name>): … timed out` 得到真实 server 数（SDK 不转发 stderr，见 `dsh-bridge.js` 的 shortcut 注释）；本轮首个可见 token 另打一行 `[wake] first_token=…ms`，健康面同步 `mcpReadyMs/mcpTimeoutCount/firstTokenMs`。证据：`node --test scripts/test-wake-metrics.mjs` 4/4 绿；`test-dsh-bridge-spawn-budget.mjs` 4/4、`test-wake-compose-parity.mjs` 3/3、`test-monitoring-health-degraded.mjs` 7/7 不回归。）
 - [x] 3.2 **先量 E2 收益**：用 3.1 的 `profile=` 拆分确认 profile 8.8s 的真实构成（双写占多少），据此决定 E2 是否照做及收益表述（见 design D3）。已由 2026-12-02 prod 实测回答（见 proposal）：profile 35–47s，llm-guard 23–30s、compose/write 7–10s。
 - [x] 3.3 健康面暴露唤醒分段最近值与分位（复用既有健康面形状）。已实现：`app.locals.wakeMetrics` → `/api/monitoring/health` 的 `wake` 字段（最近一次 total/profile/spawn+mcp 计数 + 最近 20 次 p50/p95）；未测量时不出 `wake` 键（不报假 0）。验证：`scripts/test-monitoring-health-degraded.mjs` 7/7 绿。
 
