@@ -35,18 +35,18 @@ gitee/main 已有：`startupTimeoutMs`（E1 主体）、`static-warm`（E3）、
 - [x] 5.1 **先去重单测（防返工）**：`chat-store.ts` 乐观 turn 与回声对齐——同内容同序号、乱序到达、断连重发 三例，先红后绿。
 - [x] 5.2 发送即本地渲染用户气泡 + 「正在唤醒工作区（已等 Ns）」状态条；回声整替本地项。
 - [x] 5.3 显式错误（agent busy/初始化中）时乐观项丢弃、文本回填 composer（不伪装成功、不丢文字）。
-- [ ] 5.4 e2e：冷态发送即见气泡；回声到达不重复；断连时失败态可见。
+- [ ] 5.4 e2e：冷态发送即见气泡；回声到达不重复；断连时失败态可见。现状（2026-12-02 核对）：`e2e/copilot-wake.spec.js:12` 已覆盖「提交即见气泡 + wake-strip」；回声去重与失败态仅有单测 `scripts/test-chat-optimistic-prompt.mjs`（echo 退休 / failOldestPending / TTL 过期三例），尚无 e2e 覆盖这两项。
 
 ## 6. C3 — 意图预热
 
 - [x] 6.1 网关 `ensure` 预热端点（fire-and-forget，幂等）。
 - [x] 6.2 客户端壳加载即发一次 `ensure`（模块级 once 去重，随后的副驾打开/聚焦为 no-op）；失败静默。
-- [ ] 6.3 e2e：打开副驾即触发 ensure；ensure 失败不影响后续发送。
+- [ ] 6.3 e2e：打开副驾即触发 ensure；ensure 失败不影响后续发送。现状（2026-12-02 核对）：`e2e/` 无任何 `/api/warm` 或副驾打开触发 ensure 的用例；仅有单测 `scripts/test-warm-client.mjs`（客户端去重/失败吞掉）与 `scripts/test-warm-endpoint.mjs`（网关 202/去重/404 退化）。
 
 ## 7. C2 — 断连排队发送
 
 - [x] 7.1 `chat-store.ts` 待发队列：连接未就绪时入队、就绪后按序发出；过期/失败处理。已在 trunk：`submitPrompt(connected)`、`flushQueuedPrompts`、`expireQueuedPrompts`、`requeueOldestPending`（2026-12-02 核对）。
-- [ ] 7.2 e2e：断连发送进队列、可见待发态；连上后自动发出。
+- [x] 7.2 e2e：断连发送进队列、可见待发态；连上后自动发出。`e2e/copilot-wake.spec.js:24`「a prompt submitted while disconnected is queued and says so」覆盖三断（pending 气泡 + 自动发送标签 + 重连后待发态消失）；公共 CI run `46802007260` shard 1/4 两项均 `ok:true`，且该 spec 在快照 `76e68e7` 与 gitee/main `9dc929d` 逐字节相同；后续 run `46831420442` e2e 四个 shard 全绿（聚合红仅 `zhiyu-embed-window.spec.js`，与本 spec 无关）。
 
 ## 8. C4 — 滚动后预热
 
