@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { PLATFORM_DATA_DIR } from "../../paths.js";
-import { buildCustodyArchive, walkFiles } from "../custody-export.js";
+import { buildCustodyArchive, walkFiles, writeExportAudit, finishExportAudit, readExportAudit } from "../custody-export.js";
 import { KINDS, kindOf, readPolicy, writePolicy, planPrune, applyPrune, readAudit } from "../custody-retention.js";
 import { runBackup, listBackups, readBackupSettings, writeBackupSettings, backupConfigured, backupTarget } from "../custody-backup.js";
 import { restoreArchive, runRestoreDrill, backupUsable } from "../custody-restore.js";
@@ -58,9 +58,14 @@ export function registerCustodyRoutes(ctx) {
     if (kinds !== undefined && (!Array.isArray(kinds) || kinds.some((k) => !["chat", "transcripts", "resources"].includes(k)))) {
       return res.status(400).json({ error: "kinds must be a subset of chat, transcripts, resources" });
     }
+    const db = ctx.db?.getDb?.() ?? ctx.db;
+    const actor = req.user?.email ?? null;
     const id = crypto.randomUUID();
     const job = { status: "running", createdAt: Date.now(), label: label ?? null, kinds: kinds ?? null };
     jobs.set(id, job);
+    // Recorded before the detached work starts: a crash mid-export still leaves
+    // "who asked for what", just without an outcome.
+    writeExportAudit({ exportId: id, actor, kinds: kinds ?? null, since: since ?? null, until: until ?? null, label: label ?? null }, db);
     res.status(202).json({ id, status: "running" });
 
     // Detached on purpose: the request has already been answered.
@@ -83,10 +88,12 @@ export function registerCustodyRoutes(ctx) {
           entries: out.manifest.entries.length,
           expiresAt: Date.now() + LINK_TTL_MS,
         });
+        finishExportAudit(id, { status: "ready", bytes: out.bytes, entries: out.manifest.entries.length }, db);
         console.log(`[custody] export ${id} ready (${out.bytes} bytes, ${out.manifest.entries.length} entries)`);
       } catch (err) {
         job.status = "failed";
         job.error = String(err?.message || err);
+        finishExportAudit(id, { status: "failed", error: job.error }, db);
         console.warn(`[custody] export ${id} failed: ${job.error}`);
       }
     })();
@@ -321,7 +328,9 @@ export function registerCustodyRoutes(ctx) {
   app.get("/api/custody/exports", (req, res) => {
     if (!ctx.requireAdmin(req, res)) return;
     sweep();
+    const db = ctx.db?.getDb?.() ?? ctx.db;
     res.json({
+      audit: readExportAudit(db, 20),
       exports: [...jobs].map(([id, j]) => ({
         id,
         status: j.status,
