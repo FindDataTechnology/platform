@@ -46,6 +46,7 @@ export {
 export type { ActivityGroup, AssistantTurn } from "./store/activity-groups";
 // Chart-fence contract (capture ⇄ badge correlation, add-artifact-delivery).
 export { extractChartFences, canonicalChartHash, chartHashesInText } from "./lib/chart-fence";
+export { parseChartOption, safeHref } from "./lib/chat-markdown-safety";
 // Tool-call path extraction (preview affordance + turn artifact strip).
 export {
   resolveCopilotCard,
