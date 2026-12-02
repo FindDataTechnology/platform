@@ -64,6 +64,14 @@
 
 **替代**：一次性替换。否决：对话面是主路径，回归面积过大；用户处于测试环境但仍需可回退。
 
+### Decision (2026-12-02): 放弃渲染层 `CHAT_KIT` 回退开关
+
+实际迁移**直接**切到 `chat-kit`，旧 `web/src/components/{Chat,Markdown,Composer}.tsx` 已删除——不存在「开关关 → 旧渲染实现」的回退目标（D6 的双壳+开关方案在本仓不可行）。为此重建旧壳等于在测试环境重造死代码，且旧实现已不在、拿不到真实 parity 基线，不诚实，故**放弃渲染层 `CHAT_KIT` 开关**（tasks 3.4 记 `[~]`）。替代证据：
+
+- **parity**：由既有 CI e2e 全量承担（4.1/4.2）；fast 套件随每个 PR 在 CI 4 分片跑，覆盖深链/大纲/布局/动作卡/问询/流式/窗口化，真实模型回合由 `@smoke chat-turn`。不再有开关 A/B。
+- **单一来源**：旧渲染死代码删除后，8.2 机器门 `scripts/check-chat-kit-single-source.mjs`（红绿自证 `scripts/test-chat-kit-single-source-gate.mjs`）断言 kit 之外无第二套 Markdown/气泡/卡片（4.3）。
+- **范围澄清**：3.2 并发落地的 `VITE_CHAT_KIT` 只切**外壳布局**（`page/dock/embed` vs 旧两栏 pane，默认关），对话体在两种状态都渲染同一 kit 组件；它是布局切换，不是渲染回退，也不改变本决定。其 flag-on e2e 仍归 3.2 的独立跟进。
+
 ## Risks / Trade-offs
 
 - **`useChatStore` 单例是最大耦合** → 先在 `packages/core` 定义 controller 接口，壹座用适配器包住 store；禁止 Kit 直接 import store。

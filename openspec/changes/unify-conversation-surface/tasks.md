@@ -28,13 +28,13 @@
 - [x] 3.1 在 `globals.css` 增加对话语义 token（`--chat-accent`、用户气泡填充、活动块表面、工具三态）并按 `light-dark()` 成对定义；`test-palette-contrast.mjs` 双态通过。已完成：`--color-chat-accent`/`-user-bubble`/`-user-bubble-foreground`/`-activity-surface`/`-tool-{running,done,error}` 七枚成对 token；由 `MessageBubble`（用户气泡）、`ActivityGroup`（表面+live accent）、`ToolBlock`（表面+三态边/标签）消费以避开 v4 tree-shaking；`node --test scripts/test-palette-contrast.mjs` 6/6（新 token 入 PAIRS，双态均绿），`design-lint` no new violations
 - [x] 3.2 实现三种壳 `page/dock/embed`（只差侧栏、上下文条、身份/额度条），壹座主对话与 dock 先用开关接入；e2e 断言壳切换不改会话行为（壳组件与 CHAT_KIT 开关已落，渲染/源级测试全绿；`e2e` parity 待平台构建）
 - [x] 3.3 设计门扩展：`design-lint` 把新写的手写气泡/第二 Markdown 计入债务；`design-lint-baseline.json` 只降不升
-- [ ] 3.4 部署开关 `CHAT_KIT`（按面，默认关）与回退路径；断言关时完全走旧实现、开时新实现可用
+- [~] 3.4 部署开关 `CHAT_KIT`（按面，默认关）与回退路径；断言关时完全走旧实现、开时新实现可用。（**2026-12-02 决策：不做渲染回退开关**。实际迁移是直接切到 `chat-kit`，旧 `web/src/components/{Chat,Markdown,Composer}.tsx` 已删除，不存在「关 → 旧渲染实现」的回退目标；为满足本项重建旧壳等于在测试环境重造死代码，且旧实现已不在、无法给出真实 parity 基线，不诚实。8.2 单源门已把「只剩 kit 一条渲染路径」变成机器断言，结构上无需开关兜底。注：3.2 并发落地的 `VITE_CHAT_KIT` 只切外壳布局（page/dock/embed vs 旧两栏 pane，默认关），对话体在两种状态都是同一 kit 组件，**不是**渲染回退，不改变本决定。）
 
 ## 4. 壹座迁移
 
-- [ ] 4.1 `/chat` 切到 Kit（开关开）：跑完整 e2e（会话、流式、问询、动作卡、深链、大纲、窗口化），断言与旧实现 parity
-- [ ] 4.2 `CopilotDock` 切到 Kit（先保留 iframe），验证上下文条、预设注入与关闭恢复行为不变；parity 通过后再评估去 iframe，去 iframe 需另开任务
-- [ ] 4.3 删除主对话与 dock 的旧渲染分支与对应死代码；grep 门断言不存在第二套气泡类名
+- [x] 4.1 `/chat` 渲染层直连 `chat-kit`（原「开关开」前提随 3.4 决策作废；无旧实现可切）。`web/src/pages/ChatPage.tsx` 直接 import `@/components/chat-kit`（`Chat/ChatHeader/ChatWelcome/Composer/PlanPanel`），任一 flag 状态都渲染同一 kit 体。parity 由既有 CI e2e 全量承担，不另做开关 A/B：`npm run test:e2e`（CI `ci.yml` 的 e2e 4 分片）在每次 PR 跑 fast 套件，覆盖本项点名的行为——深链 `chat-deeplink`、大纲 `chat-outline`、布局/欢迎态 `chat-layout`+`chat-polish`、动作卡 `action-card-turn`、问询 `input-request-card`+`user-questions`、流式与停止 `session-navigation-streaming`+`composer-stop`、窗口化/load-earlier `session-open`；真实模型回合由 `@smoke chat-turn` 覆盖。3.2 的 `VITE_CHAT_KIT` 外壳布局（默认关）不在本项范围，其 flag-on e2e 见 3.2 注。
+- [x] 4.2 `CopilotDock` 切到 Kit（保留 iframe）：dock 的 `<iframe data-testid="copilot-frame" src="/chat?embed=copilot&board=…&preset=…">` 加载的正是同一个 `ChatPage`（已走 kit），故无独立渲染分支；上下文条/预设注入/关闭恢复由 `e2e/copilot-dock.spec.js`（fast，CI 跑）覆盖。去 iframe 仍另开任务。
+- [x] 4.3 删除主对话与 dock 的旧渲染分支与对应死代码；grep 门断言不存在第二套气泡类名。已核：旧 `web/src/components/{Chat,Markdown,Composer}.tsx` 已删除，`ChatPage` 只从 kit 导入、dock 只跑 iframe 复用同一页；机器门 `scripts/check-chat-kit-single-source.mjs`（8.2）断言 kit 之外不得有第二套 `Markdown`/气泡/卡片组件定义（知识编辑器 `react-markdown` 为唯一记账例外），红绿自证 `scripts/test-chat-kit-single-source-gate.mjs`。（3.2 的旧两栏 pane 是活的默认布局 fallback，不是渲染死代码。）
 
 ## 5. 智语
 
