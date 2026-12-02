@@ -3,6 +3,13 @@ export type { BubbleRole } from "./MessageBubble.js";
 export { ComposerShell } from "./ComposerShell.js";
 export { Composer } from "./Composer.js";
 export type { ComposerProps } from "./Composer.js";
+export { ChatHeader } from "./ChatHeader.js";
+export type {
+  ChatHeaderProps,
+  ChatHeaderSlice,
+  ChatHeaderCluster,
+  ChatHeaderLabels,
+} from "./ChatHeader.js";
 export { useConversationSnapshot } from "./controller.js";
 export type {
   ConversationController,

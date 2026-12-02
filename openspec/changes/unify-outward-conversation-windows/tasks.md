@@ -9,7 +9,7 @@
   - [~] 2026-12-02 有界推进（未完成）：发布包新增宿主无关的 `ConversationController` 契约与 `useConversationSnapshot`（`packages/chat-kit/src/controller.ts`，结构与 `fd-conversation-kit` 兼容、无 store 依赖），并新增一个由注入 controller 驱动的 `Composer`（`src/Composer.tsx`）+ SSR 注入测试（`test/controller.test.mjs`，同进程用两个 controller 渲染出不同 send/stop 态，证明非单例）。壹座现有 store 路径未改。仍待：ChatHeader/ActionCard/turns 等 store-bound 组件改为注入、发布包版本与 CI 接线
 - [ ] 1.2 发布 `@finddatatechnology/chat-kit` 并让壹座内窗改用它（行为零变化）
   - [x] 源版本对齐已发布 `0.1.1`；壹座 `MessageBubble` 改由发布包渲染（宿主 token 经 `className` 注入，行为零变化）；web 依赖/lock 接包；新增 `packages/chat-kit/test/consumer.test.mjs` 漂移门
-  - [ ] 其余内窗组件换包（需先完成 1.1 的 ConversationController 抽离）
+  - [~] 2026-12-02 有界推进（未完成）：发布包新增宿主无关的 `ChatHeader`（`src/ChatHeader.tsx`，注入 `slice`/`boundCluster`/`onRename`/`onOpenMenu`/`actions`，无 store 依赖）+ 注入渲染测试（`test/chat-header.test.mjs`，同进程两个 slice 渲染出不同标题/集群/菜单态）。壹座 `web/src/components/chat-kit/ChatHeader.tsx` 仍走 `useChatStore` 默认路径、行为未变；整体换包仍待 ActionCard/turns 抽离与发布包版本/CI 接线。
 - [x] 1.3 四个 adapter 单测：WS / A2A / room-SSE / AG-UI
 
 ## 2. 萬星外窗
