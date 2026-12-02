@@ -26,3 +26,9 @@
 - `zhiyu-promote.js` + `gateway/zhiyu/index.js` 的 `POST /api/zhiyu/rooms/:id/messages/:seq/promote`：显式提升为 draft，来源 `zhiyu:<roomId>/<seq>`，无 verified 事件，按来源幂等；非成员 404 且不创建概念。`docs/knowledge-wiki.md` 记录来源格式与草稿待审口径。
 - 验证：`node --test scripts/test-room-knowledge-scope.mjs scripts/test-room-knowledge-promotion.mjs` → 12/12 pass；连同 zhiyu-room-speech / billing / im-bridge / router 共 55/55 pass；`node scripts/design-lint.mjs --changed` no new violations；`node scripts/check-locales.js` 五语全绿；`openspec validate knowledge-zhiyu-loop --strict` → valid。
 - 未做（明确证据）：2.3 的 e2e 点击落点只写了渲染链接的单元面，未跑浏览器 e2e；默认知识块在 gateway 进程需要 `ZHIYU_ROOM_KNOWLEDGE=1` 且该进程的 knowledge DB 可用，当前生产未开，不会自动改线上行为。
+
+## 2026-12-02 — (b) 知识基线：不动召回数字的证据
+
+- 复核 `docs/knowledge-baseline.md` v2/v3 与 `scripts/knowledge-eval.mjs:76-143`：52 题 recall@5 0.4423 / citation 0.4038 / structuralRecall 0；只有 5/52 的期望 id 距 top-3 命中一跳，2 题「可达但未命中」，保留槽位 slots=1 反而把 recall 降到 0.3846 且 structuralRecall 仍 0。
+- `docs/knowledge-baseline.md:98-113`（v3）记录：给 242 个概念补了 193 条 related 边后，四个指标一个都没动；原因是 top-3 命中并非被连的 spec 页，116 个孤儿、195 个候选对需要人判。
+- 结论：无本 change 内有符号的「措辞/链接覆盖」改动是该跑 eval 才能验的（本工作树没有 seed bundle；`knowledge/` 为空）。本轮**不改** ranking、槽位、向量或批量补边，不用构造的 2 题去追数字；按 proposal 的 bottleneck 判定，把 (b) 留作带 eval 证据的独立 content-curation 变更，不伪称 done。
