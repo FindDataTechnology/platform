@@ -554,6 +554,38 @@ createMonitoringRoutes(app);
 // monitoring route reads it through app.locals so the route module needs no
 // import cycle back into server.js.
 app.locals.reportRejectionStats = () => ctx.reportRejectionStats();
+// Wake segments for the health face (cut-cold-wake-latency C5): last wake's
+// values plus p50/p95 over the recent ring. A missing value stays null — the
+// health surface must not report a fabricated 0 for "never measured".
+app.locals.wakeMetrics = () => {
+  const percentile = (values, p) => {
+    if (!values.length) return null;
+    const sorted = [...values].sort((a, b) => a - b);
+    return sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)];
+  };
+  const history = ctx.wakeHistory || [];
+  const totals = history.map((h) => h.totalMs).filter((v) => Number.isFinite(v));
+  const profiles = history.map((h) => h.profileMs).filter((v) => Number.isFinite(v));
+  const w = ctx.wakeMcp || {};
+  return {
+    at: ctx.wakeAt ?? null,
+    totalMs: ctx.wakeTotalMs ?? null,
+    profileMs: ctx.wakeProfileMs ?? null,
+    spawnHandshakeMs: ctx.wakeSpawnHandshakeMs ?? null,
+    mcpDeclared: w.declared ?? null,
+    mcpUnreachable: w.unreachable ?? null,
+    mcpBudgetMs: w.budget ?? null,
+    tiered: w.tiered ?? null,
+    deferred: w.deferred ?? null,
+    recent: {
+      samples: history.length,
+      totalP50Ms: percentile(totals, 0.5),
+      totalP95Ms: percentile(totals, 0.95),
+      profileP50Ms: percentile(profiles, 0.5),
+      profileP95Ms: percentile(profiles, 0.95),
+    },
+  };
+};
 // Admin dashboard (agent-cluster-platform Phase 8)
 createAdminRoutes(app);
 // 谦面市场设备凭据 (facet-market-credentials, C1.1-B) — same family again:
@@ -1007,8 +1039,9 @@ async function initDshAgent() {
       // lane here is the 2026-10-01 outage class (every new session fails its
       // first turn after the re-anchor). Cell bindings are personal choices and
       // stay unguarded in v1 (the open question in the design); every other
-      // resolution source passes through. Bounded 10s; inconclusive probes keep
-      // the configured default.
+      // resolution source passes through. Bounded by the guard's TOTAL budget
+      // (LLM_GUARD_TOTAL_BUDGET_MS, default 6s — not per-probe 10s × 4);
+      // inconclusive probes keep the configured default.
       if (!boundModel) {
         try {
           const { guardDefaultLane } = await import("./server/llm-guard.js");
@@ -1188,7 +1221,11 @@ async function initDshAgent() {
   // PLATFORM_MCP_HOTSWAP=0 this stays off and the full patch is written at boot.
   const tieredStartup =
     process.env.MCP_STARTUP_TIERING !== "0" && process.env.PLATFORM_MCP_HOTSWAP !== "0";
-  const dryMcp = await timed("mcp-compose", () => writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", dryRun: true }));
+  // One cache for this boot's two compositions (dry-run + final write): they
+  // share installed packs, briefs and bench scope, so the second pass must not
+  // re-read them under contention (cut-cold-wake-latency B3).
+  const composeCache = {};
+  const dryMcp = await timed("mcp-compose", () => writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", dryRun: true, composeCache }));
   // Stored on ctx: startDshRuntime is a different scope (same class of bug as
   // wakeMcp below — both were caught by `biome lint server.js`).
   let mcpEntries = dryMcp.entries;
@@ -1224,7 +1261,7 @@ async function initDshAgent() {
   // is already in env, so this patch is the final shape. The old flow wrote a
   // pre-host version first and a post-host version second; their bytes differ
   // by construction, which is why profile reuse could never hit.
-  const finalMcp = await timed("mcp-write", () => writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", returnEntries: true, coreOnly: tieredStartup }));
+  const finalMcp = await timed("mcp-write", () => writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", returnEntries: true, coreOnly: tieredStartup, composeCache }));
   mcpPatchPath = finalMcp.patchPath;
   mcpEntries = finalMcp.entries;
   ctx.mcpEntries = mcpEntries;
@@ -1615,6 +1652,14 @@ async function startDshRuntime() {
   ctx.wakeProfileMs = spawnStart - (ctx.wakeStart ?? spawnStart);
   await ctx.dshBridge.start();
   const total = Date.now() - (ctx.wakeStart ?? spawnStart);
+  ctx.wakeTotalMs = total;
+  ctx.wakeSpawnHandshakeMs = Date.now() - spawnStart;
+  ctx.wakeAt = Date.now();
+  // Recent wakes for the health face (last 20 totals/profile). A quantile over
+  // a bounded ring is honest about "recent", unlike an all-time average.
+  if (!ctx.wakeHistory) ctx.wakeHistory = [];
+  ctx.wakeHistory.push({ at: ctx.wakeAt, totalMs: total, profileMs: ctx.wakeProfileMs ?? null });
+  if (ctx.wakeHistory.length > 20) ctx.wakeHistory.shift();
   if (!ctx.wakeMcp) ctx.wakeMcp = { declared: 0, unreachable: null };
   const wakeMcp = ctx.wakeMcp;
   const mcpEntries = ctx.mcpEntries ?? [];

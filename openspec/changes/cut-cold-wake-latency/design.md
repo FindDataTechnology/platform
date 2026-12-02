@@ -53,8 +53,8 @@
 `GUARD_TIMEOUT_MS` 是单次 probe，fallback 最多 3 次 → 最坏 40s，与 `server.js` 注释的「Bounded 10s」不符。新增整轮预算 `LLM_GUARD_TOTAL_BUDGET_MS`（默认 6000）：每轮开始记时，剩余预算传给 probe；耗尽即按 inconclusive 保留默认并返回。不把 guard 完全后台化：它要赶在 `initialize` 前决定默认模型，后台化会让首轮仍可能落在暗车道；B1 命中后阻塞成本≈0，已足够。
 
 ### D9：compose 复用与预热节流
-- **compose 复用**：dry-run compose 已算出 entries/shared 集合（`dsh-profile.js` 在 `dryRun` 时提前返回），最终 write 只应补 host URL 与环境差异，不再跑第二遍 731 条描述富化。风险是两次之间的状态漂移（DB/凭据），因此只在同一次 boot、同一快照上复用，且保留「产物与改动前逐字节一致」的回归。
-- **预热节流**：`prewarm` 并发 2 仍让 3 个 cell 同时冷启把 profile 抬到 47s；加 `PREWARM_JITTER_MS`（默认 15s）并让同 pod 重活串行（与 `[wake-sub]` 实测对齐）。不做全局队列：跨 pod 的争用不由本进程控制。
+- **compose 复用（实现修正 2026-12-02）**：dry-run 与最终 write 的 entries 不能整块复用——entries 在 host URL 重写与按用户凭据解析之后才成形，两次的输入本就不同。实际做法是 boot 级 `composeCache`：复用 `getCanonicalBriefs()`、`packPersonaToolFaces()`、`sharedBenchCredential()` 三个昂贵读取，第二次组合不再重读 DB/目录；产物与改动前逐字节一致。代价是 entries 构建仍跑两遍（其成本未单独测量），因此 12.3 的 ≥40% 必须用 prod 并发样本验证，不预先承诺。
+- **预热节流**：`prewarm` 默认并发降到 1，并在整轮开始前加一次 `PREWARM_JITTER_MS`（默认 15s）随机延迟——滚动会同时重启所有网关，固定延迟仍会齐步。并发可用 `PREWARM_CONCURRENCY` 覆盖。
 
 
 ## Risks / Trade-offs

@@ -1433,7 +1433,7 @@ export function authorizationHeadersChanged(prev, next) {
   return false;
 }
 
-export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false, returnRawEntries = false, dryRun = false, coreOnly = false } = {}) {
+export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false, returnRawEntries = false, dryRun = false, coreOnly = false, composeCache = null } = {}) {
   // `dirs` re-aims this writer at a private home — the same contract every
   // other writer here honors through targetPaths (settings/credentials/
   // presets/tool-filter/overlay). It is not cosmetic: without it the path
@@ -1937,7 +1937,16 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
   // reads the deployment's own project files, the second ENUMERATES the
   // internal tool names (the walkthrough caught "wire-ops" that way). Absent
   // declaration ⇒ nothing denied (byte-for-byte pre-change composition).
-  const personaFaces = await packPersonaToolFaces();
+  // Boot-scoped reuse (cut-cold-wake-latency B3): the boot does a dry-run
+  // compose and then the final write milliseconds later with the SAME inputs
+  // (only the satellite host URL differs). Both used to re-read the installed
+  // packs and re-derive every custom preset's face — on a contended pod that
+  // duplicated work was seconds. The caller passes one cache object for the
+  // boot; anything with different inputs must not share it.
+  const personaFaces = composeCache?.personaFaces !== undefined
+    ? composeCache.personaFaces
+    : await packPersonaToolFaces();
+  if (composeCache) composeCache.personaFaces = personaFaces;
   // Shape discipline: the pod-style { mcpTools, byPreset } doc ONLY when
   // per-preset sections exist; otherwise the legacy bare map byte-for-byte —
   // the reader tells them apart by the own `byPreset` key, so a bare map must
@@ -1958,9 +1967,13 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
   if (enrichmentEnabled && !scope.publicFacing) {
     try {
       const { getCanonicalBriefs } = await import("./extension-store.js");
+      const briefs = composeCache?.briefs !== undefined
+        ? composeCache.briefs
+        : await getCanonicalBriefs();
+      if (composeCache) composeCache.briefs = briefs;
       // Key the briefs by the names THIS composition registers (see
       // ANNOTATION_NAME_ALIASES): a catalog-keyed index reaches no cell.
-      writeToolDescriptionOverlay(alignBriefsToComposedNames(await getCanonicalBriefs(), servers), { dirs });
+      writeToolDescriptionOverlay(alignBriefsToComposedNames(briefs, servers), { dirs });
     } catch (e) {
       writeToolDescriptionOverlay(null, { dirs });
       console.warn(`[dsh-profile] tool-description overlay unavailable: ${e?.message || e}`);
@@ -1983,7 +1996,11 @@ export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail 
   // it). `returnEntries` is how the member writer asks for that whole set.
   let fileEntries = entries;
   {
-    const { scope, credential } = await sharedBenchCredential();
+    const bench = composeCache?.bench !== undefined
+      ? composeCache.bench
+      : await sharedBenchCredential();
+    if (composeCache) composeCache.bench = bench;
+    const { scope, credential } = bench;
     const before = entries.length;
     if (credential) {
       fileEntries = entries.map((entry) => {

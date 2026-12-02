@@ -20,6 +20,10 @@ const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "llm-guard-"));
 process.env.LLM_PROVIDERS_STORE = path.join(tmpRoot, "llm-providers.json");
 process.env.LLM_DEFAULT_STORE = path.join(tmpRoot, "llm-default.json");
 process.env.LLM_API_KEY = "sk-guard";
+// Probe cache: off by default so the legacy cases always exercise the network.
+// Cache cases opt in per-test.
+process.env.LLM_GUARD_CACHE_SECS = "0";
+process.env.LLM_GUARD_CACHE_PATH = path.join(tmpRoot, "guard-cache.json");
 
 const llm = await import("../llm-providers.js");
 const { guardDefaultLane } = await import("../server/llm-guard.js");
@@ -33,6 +37,10 @@ const mock = await new Promise((resolve) => {
     req.on("end", () => {
       if (req.method === "POST" && req.url === "/v1/chat/completions") {
         const model = JSON.parse(Buffer.concat(chunks).toString()).model;
+        if (behavior[model] === "hang") {
+          // Let the caller's AbortController fire; the budget test relies on it.
+          return;
+        }
         if (behavior[model] === "retired") {
           res.writeHead(404, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ error: { message: `${model} is no longer available on OpenRouter: no provider serves this model anymore.`, type: "no_provider_available" } }));
@@ -245,6 +253,161 @@ test("a stale discovery map cannot point the fallback at another dead id", async
     assert.equal(outcome.to, "deepseek-v4.1-flash");
     assert.equal(llm.getDefault().modelId, "deepseek-v4.1-flash");
   } finally {
+    llm.clearVolcesOverride();
+  }
+});
+
+// ── Probe cache + total budget (2026-12-02, cut-cold-wake-latency B1/B2) ─────
+const cacheFile = process.env.LLM_GUARD_CACHE_PATH;
+const resetCache = () => {
+  try { fs.unlinkSync(cacheFile); } catch { /* none */ }
+};
+const seedServing = () => {
+  llm.setVolcesOverride({
+    baseUrl: mock.url,
+    models: [{ id: "cached-model", name: "Cached", contextWindow: 128000, maxTokens: 8192 }],
+    discovery: { "cached-model": { status: "serving" } },
+  });
+  setBehavior({ "cached-model": "ok" });
+  return ctxFixture(
+    [{ id: "cached-model", name: "Cached", provider: "volces" }],
+    { id: "cached-model", provider: "volces", name: "Cached" }
+  );
+};
+
+test("serving result is cached and the next boot skips the probe", async () => {
+  resetCache();
+  process.env.LLM_GUARD_CACHE_SECS = "1800";
+  try {
+    const first = await guardDefaultLane(seedServing().ctx, { reason: "boot" });
+    assert.equal(first.probe, "serving");
+
+    let calls = 0;
+    const second = await guardDefaultLane(seedServing().ctx, {
+      reason: "boot",
+      fetchImpl: async () => { calls += 1; throw new Error("cache miss"); },
+    });
+    assert.equal(second.probe, "cached");
+    assert.equal(calls, 0);
+  } finally {
+    process.env.LLM_GUARD_CACHE_SECS = "0";
+    llm.clearVolcesOverride();
+    resetCache();
+  }
+});
+
+test("expired cache entry re-probes", async () => {
+  resetCache();
+  process.env.LLM_GUARD_CACHE_SECS = "1";
+  try {
+    assert.equal((await guardDefaultLane(seedServing().ctx, { reason: "boot" })).probe, "serving");
+    const doc = JSON.parse(fs.readFileSync(cacheFile, "utf8"));
+    for (const entry of Object.values(doc)) entry.at = Date.now() - 5000;
+    fs.writeFileSync(cacheFile, JSON.stringify(doc));
+
+    let calls = 0;
+    const outcome = await guardDefaultLane(seedServing().ctx, {
+      fetchImpl: async (...args) => { calls += 1; return fetch(...args); },
+    });
+    assert.equal(outcome.probe, "serving");
+    assert.equal(calls, 1);
+  } finally {
+    process.env.LLM_GUARD_CACHE_SECS = "0";
+    llm.clearVolcesOverride();
+    resetCache();
+  }
+});
+
+test("credential change invalidates the cache", async () => {
+  resetCache();
+  process.env.LLM_GUARD_CACHE_SECS = "1800";
+  try {
+    assert.equal((await guardDefaultLane(seedServing().ctx, { reason: "boot" })).probe, "serving");
+    process.env.LLM_API_KEY = "sk-rotated";
+    let calls = 0;
+    const outcome = await guardDefaultLane(seedServing().ctx, {
+      fetchImpl: async (...args) => { calls += 1; return fetch(...args); },
+    });
+    assert.equal(outcome.probe, "serving");
+    assert.equal(calls, 1);
+  } finally {
+    process.env.LLM_API_KEY = "sk-guard";
+    process.env.LLM_GUARD_CACHE_SECS = "0";
+    llm.clearVolcesOverride();
+    resetCache();
+  }
+});
+
+test("a dark probe is not cached", async () => {
+  resetCache();
+  process.env.LLM_GUARD_CACHE_SECS = "1800";
+  try {
+    llm.setVolcesOverride({
+      baseUrl: mock.url,
+      models: [{ id: "dark-model", name: "Dark", contextWindow: 128000, maxTokens: 8192 }],
+      discovery: { "dark-model": { status: "unauthorized" } },
+    });
+    setBehavior({ "dark-model": "unauthorized" });
+    const ctxFixtureDark = () => ctxFixture(
+      [{ id: "dark-model", name: "Dark", provider: "volces" }],
+      { id: "dark-model", provider: "volces", name: "Dark" }
+    );
+    const first = await guardDefaultLane(ctxFixtureDark().ctx, { reason: "boot" });
+    assert.equal(first.action, "kept");
+    assert.ok(!fs.existsSync(cacheFile), "dark result must not create a cache entry");
+
+    setBehavior({ "dark-model": "ok" });
+    const second = await guardDefaultLane(ctxFixtureDark().ctx, { reason: "boot" });
+    assert.equal(second.probe, "serving");
+  } finally {
+    process.env.LLM_GUARD_CACHE_SECS = "0";
+    llm.clearVolcesOverride();
+    resetCache();
+  }
+});
+
+test("total budget bounds the whole guard round", async () => {
+  process.env.LLM_GUARD_TOTAL_BUDGET_MS = "80";
+  try {
+    llm.setVolcesOverride({
+      baseUrl: mock.url,
+      models: [
+        { id: "budget-dark", name: "Dark", contextWindow: 128000, maxTokens: 8192 },
+        { id: "budget-hang-1", name: "Hang 1", contextWindow: 128000, maxTokens: 8192 },
+        { id: "budget-hang-2", name: "Hang 2", contextWindow: 128000, maxTokens: 8192 },
+        { id: "budget-hang-3", name: "Hang 3", contextWindow: 128000, maxTokens: 8192 },
+      ],
+      discovery: {
+        "budget-dark": { status: "unauthorized" },
+        "budget-hang-1": { status: "serving" },
+        "budget-hang-2": { status: "serving" },
+        "budget-hang-3": { status: "serving" },
+      },
+    });
+    setBehavior({
+      "budget-dark": "unauthorized",
+      "budget-hang-1": "hang",
+      "budget-hang-2": "hang",
+      "budget-hang-3": "hang",
+    });
+    const { ctx } = ctxFixture(
+      [
+        { id: "budget-dark", name: "Dark", provider: "volces" },
+        { id: "budget-hang-1", name: "Hang 1", provider: "volces" },
+        { id: "budget-hang-2", name: "Hang 2", provider: "volces" },
+        { id: "budget-hang-3", name: "Hang 3", provider: "volces" },
+      ],
+      { id: "budget-dark", provider: "volces", name: "Dark" }
+    );
+    const startedAt = Date.now();
+    const outcome = await guardDefaultLane(ctx, { reason: "boot" });
+    const elapsed = Date.now() - startedAt;
+    assert.equal(outcome.action, "kept");
+    assert.equal(outcome.budgetMs, 80);
+    assert.ok(elapsed < 2000, `guard should return near the budget, took ${elapsed}ms`);
+    assert.ok(outcome.budgetLeftMs <= 80);
+  } finally {
+    delete process.env.LLM_GUARD_TOTAL_BUDGET_MS;
     llm.clearVolcesOverride();
   }
 });

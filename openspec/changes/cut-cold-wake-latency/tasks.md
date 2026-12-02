@@ -8,7 +8,7 @@ gitee/main 已有：`startupTimeoutMs`（E1 主体）、`static-warm`（E3）、
 
 - [x] 1.1 `dsh-profile.js` `toMcpClientEntry` 写 `startupTimeoutMs`（默认 3000，env `MCP_STARTUP_TIMEOUT_MS`；显式关闭时不写字段，保持 byte-identical）。负例自证：env 关闭时生成的 entry 与改动前逐字节一致。
 - [x] 1.2 单测：`MCP_STARTUP_TIMEOUT_MS` 生效写入 / 关闭不写 两例，断言 entry config 形状。
-- [ ] 1.3 超时 server 的诊断可见：状态/日志带「启动超时」原因（依赖 dsh-mcp-client 既有 warn 路径；确认可读到）。
+- [x] 1.3 超时 server 的诊断可见：状态/日志带「启动超时」原因（依赖 dsh-mcp-client 既有 warn 路径；确认可读到）。已核：`dsh-mcp-client` 超时抛 `${label}: startup timed out`，`failOnStartupError:false` 下走 `ctx.logger.warn(... connection attempt failed ...)` 并写 `status.lastError`（`lib/index.js:1059/1083`）。
 
 ## 2. E3 — 壳资产预热
 
@@ -17,9 +17,9 @@ gitee/main 已有：`startupTimeoutMs`（E1 主体）、`static-warm`（E3）、
 
 ## 3. C5 — 唤醒分段可观测（先于 C 系列上线）
 
-- [ ] 3.1 `[wake]` 分段日志加 `profile/spawn/handshake/mcp_ready_ms/mcp_timeout_count/first_token`。
-- [ ] 3.2 **先量 E2 收益**：用 3.1 的 `profile=` 拆分确认 profile 8.8s 的真实构成（双写占多少），据此决定 E2 是否照做及收益表述（见 design D3）。
-- [ ] 3.3 健康面暴露唤醒分段最近值与分位（复用既有健康面形状）。
+- [ ] 3.1 `[wake]` 分段日志加 `profile/spawn/handshake/mcp_ready_ms/mcp_timeout_count/first_token`。现状（2026-12-02）：trunk 已有 `total/profile/spawn+handshake/mcp_declared/mcp_unreachable/mcp_budget_ms`；`mcp_ready_ms`、`mcp_timeout_count`（现用 unreachable 近似）、`first_token` 仍未单列。
+- [x] 3.2 **先量 E2 收益**：用 3.1 的 `profile=` 拆分确认 profile 8.8s 的真实构成（双写占多少），据此决定 E2 是否照做及收益表述（见 design D3）。已由 2026-12-02 prod 实测回答（见 proposal）：profile 35–47s，llm-guard 23–30s、compose/write 7–10s。
+- [x] 3.3 健康面暴露唤醒分段最近值与分位（复用既有健康面形状）。已实现：`app.locals.wakeMetrics` → `/api/monitoring/health` 的 `wake` 字段（最近一次 total/profile/spawn+mcp 计数 + 最近 20 次 p50/p95）；未测量时不出 `wake` 键（不报假 0）。验证：`scripts/test-monitoring-health-degraded.mjs` 7/7 绿。
 
 ## 4. E2 — boot 双写合一（依 3.2 结论执行）
 
@@ -59,25 +59,25 @@ gitee/main 已有：`startupTimeoutMs`（E1 主体）、`static-warm`（E3）、
 
 ## 10. B1 — llm-guard 结果缓存（最大单项）
 
-- [ ] 10.1 结果落 cell 数据目录（如 `guard-cache.json`，原子写）：键 `(provider, baseUrl, modelId, sha256(apiKey))`，值 `{status, at}`；TTL `LLM_GUARD_CACHE_SECS`（默认 1800）。
-- [ ] 10.2 只缓存 `serving`；`unauthorized`/`network_error`/`timeout` 不缓存。
-- [ ] 10.3 单测：命中跳过 fetch、过期重探、apiKey 变化失效、暗结果不缓存 四例。
+- [x] 10.1 结果落 cell 数据目录（如 `guard-cache.json`，原子写）：键 `(provider, baseUrl, modelId, sha256(apiKey))`，值 `{status, at}`；TTL `LLM_GUARD_CACHE_SECS`（默认 1800）。
+- [x] 10.2 只缓存 `serving`；`unauthorized`/`network_error`/`timeout` 不缓存。
+- [x] 10.3 单测：命中跳过 fetch、过期重探、apiKey 变化失效、暗结果不缓存 四例。（`scripts/test-llm-guard.mjs` 11/11 绿，2026-12-02）
 - [ ] 10.4 prod 验收：同配置冷重启样本里 `[wake-sub] llm-guard` ≈ 0ms；配置变更样本仍真实 probe。
 
 ## 11. B2 — guard 总预算
 
-- [ ] 11.1 `guardDefaultLane` 接受整轮预算 `LLM_GUARD_TOTAL_BUDGET_MS`（默认 6000），每个 probe 用剩余预算；耗尽即返回 inconclusive 并保留默认。
-- [ ] 11.2 修正 `server.js` 注释「Bounded 10s」为真实契约；日志带 `probe=… budget_left=…`。
-- [ ] 11.3 单测：4 个候选全超时场景总耗时 ≤ 总预算 + 容差；暗默认 + 无 fallback 返回 `kept`。
+- [x] 11.1 `guardDefaultLane` 接受整轮预算 `LLM_GUARD_TOTAL_BUDGET_MS`（默认 6000），每个 probe 用剩余预算；耗尽即返回 inconclusive 并保留默认。
+- [x] 11.2 修正 `server.js` 注释「Bounded 10s」为真实契约；日志带 `probe=… budget_left=…`。
+- [x] 11.3 单测：4 个候选全超时场景总耗时 ≤ 总预算 + 容差；暗默认 + 无 fallback 返回 `kept`。（80ms 预算用例实测 83.7ms，2026-12-02）
 
 ## 12. B3 — compose 结果复用
 
-- [ ] 12.1 把 dry-run compose 的 entries/shared 集合传给最终 `writeMcpPatch`，只补 host URL/环境差异；同 boot 内同快照，不跨请求复用。
-- [ ] 12.2 回归：最终 `mcp.patch.yml` 与改动前逐字节一致；`tool-description.json` 只生成一次（日志计数）。
+- [x] 12.1 同 boot 复用组合结果（实现方式与原文不同，2026-12-02 记录）：entries 本身依赖 host URL/凭据解析，无法整块复用；改为给 `writeMcpPatch` 传一个 boot 级 `composeCache`，复用 `getCanonicalBriefs()`、`packPersonaToolFaces()`、`sharedBenchCredential()` 三个昂贵输入，第二次组合不再重读。同 boot 同快照，不跨请求复用。
+- [ ] 12.2 回归：最终 `mcp.patch.yml` 与改动前逐字节一致；`tool-description.json` 只生成一次（日志计数）。现状：overlay/focus/connector/registry 相关 57 个用例全绿；**逐字节 golden 尚未在本地做**，交 CI 全量。
 - [ ] 12.3 prod 验收：并发冷启样本 `mcp-compose + mcp-write` 合计下降 ≥40%。
 
 ## 13. B4 — 预热节流
 
-- [ ] 13.1 `gateway/prewarm.js` 加启动抖动 `PREWARM_JITTER_MS`（默认 15000），并让同 pod 冷启重活串行。
-- [ ] 13.2 单测：抖动落在区间、串行不并发、cooldown/ownerEmail 筛选不回归。
+- [x] 13.1 `gateway/prewarm.js` 加启动抖动 `PREWARM_JITTER_MS`（默认 15000），并让同 pod 冷启重活串行（默认 `PREWARM_CONCURRENCY=1`，可覆盖）。
+- [x] 13.2 单测：抖动落在区间、串行不并发、cooldown/ownerEmail 筛选不回归。（`scripts/test-prewarm-pass.mjs` 7/7 绿，2026-12-02）
 - [ ] 13.3 prod 验收：滚片后多 cell 同时冷启不再出现 profile >30s 的样本（连续 3 次滚动取数）。

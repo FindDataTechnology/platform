@@ -11,7 +11,78 @@
 // timeouts never move the default — a flapping gateway must not silently
 // rewire the deployment.
 
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { storeDir } from "../paths.js";
+import { atomicWriteJsonSync } from "../lib/persistence.js";
+
 export const GUARD_TIMEOUT_MS = 10_000;
+// 2026-12-02: the single-probe timeout is NOT the guard's bound — a dark default
+// probes up to three fallback candidates too, so the boot path could pay 40s.
+// This is the bound for the whole round; probes use whatever budget is left.
+export const GUARD_TOTAL_BUDGET_MS = 6_000;
+const CACHE_FILE = "llm-guard-cache.json";
+const CACHE_DEFAULT_SECS = 1800;
+
+function totalBudgetMs() {
+  const n = Number(process.env.LLM_GUARD_TOTAL_BUDGET_MS);
+  return Number.isFinite(n) && n > 0 ? n : GUARD_TOTAL_BUDGET_MS;
+}
+
+function cacheTtlSecs() {
+  const raw = process.env.LLM_GUARD_CACHE_SECS;
+  if (raw === undefined || raw === "") return CACHE_DEFAULT_SECS;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : CACHE_DEFAULT_SECS;
+}
+
+function cachePath() {
+  return process.env.LLM_GUARD_CACHE_PATH || storeDir(CACHE_FILE);
+}
+
+// The cache earns its keep only if it invalidates on every input that can make
+// a serving lane dark: route, model, and the credential itself. Keying on
+// (provider, baseUrl) alone would survive a rotated/revoked key.
+function laneKey(provider, baseUrl, modelId, apiKey) {
+  return createHash("sha256")
+    .update([provider || "", String(baseUrl || ""), modelId || "", apiKey || ""].join("\n"))
+    .digest("hex");
+}
+
+function readCache() {
+  try {
+    const doc = JSON.parse(readFileSync(cachePath(), "utf8"));
+    return doc && typeof doc === "object" ? doc : {};
+  } catch {
+    return {};
+  }
+}
+
+// Only "serving" is ever cached. A dark or inconclusive answer must be
+// re-probed next boot — caching it would turn a transient outage into a
+// self-inflicted permanent verdict.
+function cacheHit(key) {
+  if (cacheTtlSecs() <= 0) return false;
+  const entry = readCache()[key];
+  if (!entry || typeof entry.at !== "number") return false;
+  return Date.now() - entry.at < cacheTtlSecs() * 1000;
+}
+
+function cacheStore(key) {
+  const ttl = cacheTtlSecs();
+  if (ttl <= 0) return;
+  try {
+    const now = Date.now();
+    const doc = readCache();
+    for (const [k, v] of Object.entries(doc)) {
+      if (!v || typeof v.at !== "number" || now - v.at >= ttl * 1000) delete doc[k];
+    }
+    doc[key] = { at: now };
+    atomicWriteJsonSync(cachePath(), doc);
+  } catch (err) {
+    console.warn(`[llm-guard] could not persist probe cache: ${err?.message || err}`);
+  }
+}
 
 // Resolve { baseUrl, apiKey } for a provider route, or null when the route has
 // no usable key (nothing to probe with).
@@ -110,33 +181,56 @@ export async function guardDefaultLane(ctx, { reason, fetchImpl = global.fetch }
   const creds = await resolveRouteCredentials(target.provider);
   if (!creds) return { action: "noop", reason: "no route credentials" };
 
-  const result = await probeOnce(creds.baseUrl, creds.apiKey, target.id, { fetchImpl });
+  const startedAt = Date.now();
+  const budgetMs = totalBudgetMs();
+  const remaining = () => Math.max(0, budgetMs - (Date.now() - startedAt));
+  const key = laneKey(target.provider, creds.baseUrl, target.id, creds.apiKey);
+  if (cacheHit(key)) {
+    console.log(`[llm-guard] cache hit for ${target.id} (ttl ${cacheTtlSecs()}s) — skipping probe`);
+    return { action: "kept", probe: "cached", budgetMs, budgetLeftMs: remaining() };
+  }
+
+  const result = await probeOnce(creds.baseUrl, creds.apiKey, target.id, {
+    fetchImpl,
+    timeoutMs: Math.max(1, Math.min(GUARD_TIMEOUT_MS, remaining())),
+  });
   if (!isDefinitivelyDark(result)) {
+    if (result?.status === "serving") cacheStore(key);
     if (result?.status !== "serving") {
       console.warn(
-        `[llm-guard] default probe inconclusive (${result.status}): ${result.error || "no detail"} — keeping ${target.id}`
+        `[llm-guard] default probe inconclusive (${result.status}): ${result.error || "no detail"} — keeping ${target.id} (budget_left=${remaining()}ms)`
       );
     }
-    return { action: "kept", probe: result.status };
+    return { action: "kept", probe: result.status, budgetMs, budgetLeftMs: remaining() };
   }
 
   // Probe the candidates rather than trusting the discovery map: a fallback
   // that is also dead just moves the outage to a new id (2026-12-01: the map
-  // still ranked two retired `:free` models as serving). Bounded: three probes.
+  // still ranked two retired `:free` models as serving). Bounded: three probes
+  // AND the round's total budget.
   let fallback = null;
   for (const candidate of (await fallbackCandidates(ctx, target.id)).slice(0, 3)) {
-    const probe = await probeOnce(creds.baseUrl, creds.apiKey, candidate.id, { fetchImpl });
+    const left = remaining();
+    if (left <= 0) {
+      console.warn(`[llm-guard] total budget ${budgetMs}ms exhausted before fallback ${candidate.id} — keeping ${target.id}`);
+      break;
+    }
+    const probe = await probeOnce(creds.baseUrl, creds.apiKey, candidate.id, {
+      fetchImpl,
+      timeoutMs: Math.max(1, Math.min(GUARD_TIMEOUT_MS, left)),
+    });
     if (probe?.status === "serving") {
       fallback = candidate;
+      cacheStore(laneKey(candidate.provider, creds.baseUrl, candidate.id, creds.apiKey));
       break;
     }
     console.warn(`[llm-guard] fallback candidate ${candidate.id} is not serving (${probe?.status}) — trying the next`);
   }
   if (!fallback) {
     console.warn(
-      `[llm-guard] default ${target.id} is dark and no serving fallback is known — keeping it surfaced`
+      `[llm-guard] default ${target.id} is dark and no serving fallback is known — keeping it surfaced (budget_left=${remaining()}ms)`
     );
-    return { action: "kept", probe: result.status, noFallback: true };
+    return { action: "kept", probe: result.status, noFallback: true, budgetMs, budgetLeftMs: remaining() };
   }
 
   try {
@@ -144,11 +238,11 @@ export async function guardDefaultLane(ctx, { reason, fetchImpl = global.fetch }
     llmProviders.setDefault({ providerId: fallback.provider, modelId: fallback.id });
   } catch (err) {
     console.error(`[llm-guard] could not persist fallback default: ${err.message}`);
-    return { action: "kept", probe: result.status, persistFailed: true };
+    return { action: "kept", probe: result.status, persistFailed: true, budgetMs, budgetLeftMs: remaining() };
   }
   const previous = target.id;
   ctx.defaultModel = { id: fallback.id, provider: fallback.provider, name: fallback.name || fallback.id };
   ctx.broadcast?.({ type: "model_fallback", from: previous, to: fallback.id, reason: reason || "probe" });
-  console.warn(`[llm-guard] default lane ${previous} is dark (${result.status}) — fell back to ${fallback.id}`);
-  return { action: "fell_back", from: previous, to: fallback.id, probe: result.status };
+  console.warn(`[llm-guard] default lane ${previous} is dark (${result.status}) — fell back to ${fallback.id} (budget_left=${remaining()}ms)`);
+  return { action: "fell_back", from: previous, to: fallback.id, probe: result.status, budgetMs, budgetLeftMs: remaining() };
 }
