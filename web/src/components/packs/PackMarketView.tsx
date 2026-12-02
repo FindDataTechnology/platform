@@ -111,13 +111,16 @@ export function PackMarketView({
   // 不引入 router（facet 壳没有 Router 祖先，见下方 sizeKey 的注释）：
   // 直接改 window.location.search。
   const writeFilters = useCallback(
-    (next: { category?: string; domain?: string; unlined?: boolean; search?: string }) => {
+    (next: { category?: string; domain?: string; unlined?: boolean; search?: string; filters?: boolean }) => {
       const url = new URL(window.location.href);
       const set = (k: string, v: string) => (v ? url.searchParams.set(k, v) : url.searchParams.delete(k));
       if (next.category !== undefined) set("line", next.category);
       if (next.domain !== undefined) set("domain", next.domain);
       if (next.unlined !== undefined) set("unlined", next.unlined ? "1" : "");
       if (next.search !== undefined) set("q", next.search);
+      // The narrow-screen filter rail shares this one write channel with the
+      // filter values: one URL is the single source after a reload.
+      if (next.filters !== undefined) set("filters", next.filters ? "1" : "");
       window.history.replaceState({}, "", url.toString());
     },
     [],
@@ -149,6 +152,10 @@ export function PackMarketView({
   const [loadingMore, setLoadingMore] = useState(false);
   // 未归类筛选：不属于任何已声明线的包，今天没有任何 chip 能筛到。
   const [unlined, setUnlined] = useState(() => fromUrl("unlined") === "1");
+  // Narrow-screen rail: old links (no ?filters) start collapsed so the first
+  // card is on the first screen; the flag rides through writeFilters() with
+  // the values, so a reload restores both.
+  const [filtersExpanded, setFiltersExpanded] = useState(() => fromUrl("filters") === "1");
   // deployCastPack handoff (add-supply-studio-migration 2.2): the supply
   // Studio's cross-domain deploy link opens the dialog straight on the cast
   // pack (install surface → from-template wizard → team page).
@@ -196,6 +203,7 @@ export function PackMarketView({
   const [officialOnly, setOfficialOnly] = useState(
     () => new URLSearchParams(window.location.search).get("official") === "1",
   );
+  const activeFilterCount = [search, category, domain, sizeKey, officialOnly ? "1" : "", unlined ? "1" : ""].filter(Boolean).length;
   const setOfficialFilter = useCallback((on: boolean) => {
     const url = new URL(window.location.href);
     if (on) url.searchParams.set("official", "1");
@@ -449,6 +457,20 @@ export function PackMarketView({
 
       {(facets || hasOfficialRows) && (
         <div className={rail ? "space-y-3" : "space-y-1.5 mb-3"} data-testid="pack-facets">
+          <button
+            type="button"
+            onClick={() => {
+              const next = !filtersExpanded;
+              setFiltersExpanded(next);
+              writeFilters({ filters: next });
+            }}
+            aria-expanded={filtersExpanded}
+            data-testid="pack-filter-summary"
+            className="mb-2 inline-flex h-8 items-center rounded-md border border-border px-3 text-xs text-foreground sm:hidden"
+          >
+            {t("packs.market.filterSummary", { count: activeFilterCount })}
+          </button>
+          <div className={filtersExpanded ? "" : "hidden sm:block"}>
           {/* Axis 1 · lines — always the full declared set, declared order, with
               counts. A zero-count line stays put and greys out: the strip is
               spatial memory, not a live projection of the current rows. */}
@@ -580,6 +602,7 @@ export function PackMarketView({
               )}
             </div>
           )}
+          </div>
         </div>
       )}
       </div>

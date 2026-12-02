@@ -6,7 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const { createCredentialDelivery } = await import("../server/dsh-mcp-delivery.js");
+const { createCredentialDelivery, mcpPatchDeliveryDecision } = await import("../server/dsh-mcp-delivery.js");
 
 const silentLog = { log: () => {}, warn: () => {}, error: () => {} };
 
@@ -226,4 +226,39 @@ test("label param: non-credential fallback restarts log under their own name (D3
   assert.equal(out, "restarted");
   assert.equal(restarts.length, 1, "patchPath passed through untouched");
   assert.ok(logs.some((m) => m.includes("profile fallback")));
+});
+
+// ── Hotswap vs restart: a stale child cannot be fixed by an unchanged write ──
+// The live symptom: patch on disk has fd-open-data-mcp (preflight 200), the
+// child was spawned with older bytes, every composition logs "reused
+// (unchanged)", and path equality alone kept taking the settle branch — zero
+// restarts, zero tools. HMR dedupes by content, so only a write fires it.
+const decision = (over = {}) => mcpPatchDeliveryDecision({
+  hotswapEnabled: true,
+  patchPath: "/cell/mcp.patch.yml",
+  childPatchPath: "/cell/mcp.patch.yml",
+  patchChanged: false,
+  childStale: false,
+  credentialChanged: false,
+  ...over,
+});
+
+test("stale child + unchanged file must restart (the live silent-stall)", () => {
+  assert.equal(decision({ childStale: true, patchChanged: false }), "restart");
+});
+
+test("a write fires the watcher, so a stale child hot-swaps instead of restarting", () => {
+  assert.equal(decision({ childStale: true, patchChanged: true }), "hotswap");
+});
+
+test("current child + unchanged file settles without a restart", () => {
+  assert.equal(decision(), "hotswap");
+  assert.equal(decision({ childStale: false, patchChanged: false }), "hotswap");
+});
+
+test("credential change and a different spawn path still force a restart", () => {
+  assert.equal(decision({ credentialChanged: true }), "restart");
+  assert.equal(decision({ childPatchPath: "/member/mcp.patch.yml" }), "restart");
+  assert.equal(decision({ hotswapEnabled: false }), "restart");
+  assert.equal(decision({ patchPath: null }), "restart");
 });

@@ -2529,6 +2529,7 @@
       "galleryTitle": "公式エージェント — 概要表示、詳細で三 Bucket を表示",
       "searchPlaceholder": "エージェントを検索…",
       "search": "検索",
+      "filterSummary": "フィルター（{{count}} 件適用中）",
       "empty": "市場にエージェントがまだありません。",
       "staleLocale": "新しい言語での更新に失敗しました。表示は前の言語のままです。再試行するか再読み込みしてください。",
       "domains": "領域",

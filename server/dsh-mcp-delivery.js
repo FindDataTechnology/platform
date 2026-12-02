@@ -31,6 +31,16 @@ const RETRY_DELAYS_MS = [2000, 4000, 8000];
 const DEFAULT_MAX_DEFERRED_MS = 5 * 60 * 1000;
 const POLL_MS = 250;
 
+// Pure hotswap-vs-restart decision for dshUpdateMcp. HMR dedupes by content:
+// only a write fires cordis' watcher, and only a child that loaded those bytes
+// can hot-swap. A child spawned with older bytes whose patch was rewritten by
+// an earlier composition (so this one reports "unchanged") must restart —
+// path equality alone would settle forever with zero tools published.
+export function mcpPatchDeliveryDecision({ hotswapEnabled, patchPath, childPatchPath, patchChanged, childStale, credentialChanged }) {
+  if (!hotswapEnabled || !patchPath || credentialChanged || childPatchPath !== patchPath) return "restart";
+  return childStale && !patchChanged ? "restart" : "hotswap";
+}
+
 export function createCredentialDelivery({
   isStreaming = () => false,
   restart = async () => {},
