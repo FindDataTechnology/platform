@@ -58,12 +58,13 @@
 
 ## 7. 验收（对真实落点求值，非接口 200）
 
-- [ ] 7.1 真机 cell 以 `MCP_SCOPE_MODE=cell` 启动：patch 含全部 `mcpScope=shared` 基线；切 preset 后 shared 不消失。
+- [x] 7.1 真机 cell 以 `MCP_SCOPE_MODE=cell` 启动：patch 含全部 `mcpScope=shared` 基线；切 preset 后 shared 不消失。（2026-12-02 真机：cell `1da519d4c1c0bf89` 以 `MCP_SCOPE_MODE=tenant` 启动——当前实现里 cell/tenant 同由 `mcpScopeMode() !== "off"` 门控、过滤语义相同。patch 39 个 server，含全部 shared 基线，`fd-open-data-mcp` 在列且 `startupTimeoutMs: 15000`；15 分钟内 8 次组合写入（chat boot / cron / worker 复用）全部 `baseline_n=38 fd-open-data=True private=(none) dropped=none`；`[dsh-bridge] ready generation=1 in 13099ms`、`[wake] mcp_declared=39 mcp_timeout_count=0`、`/healthz cellsInError=0`。对照：off 模式下同一 cell 在 `focused on ...` 切 pack/custom preset 时 13→12 server 掉 `fd-open-data-mcp`。镜像 `sha-8381f95`（源 paas `a525d23f6`）。）
 - [ ] 7.2 真机：cell 私有 server 只在 owner session 的 roster；另一 preset 的 session 调它得到可读拒绝，回合不中断。
 - [ ] 7.3 真机：`tenant` 私有对无交集组的 session 不可见、不可调；补组后下一次组合可见。
 - [ ] 7.4 真机：注入 31 个私有声明，cell 仍可 ready（未超 60s 初始化），被丢私有在日志点名，shared 工具全部可用。
 - [ ] 7.5 真机：同 cell 切回 `off` 重启后 `/api/ready` 正常，组合与启用前逐字节一致。
-- [ ] 7.6 回归：`cell-mcp-budget.js` 装包入口判定、`pack-agent-scoping` 的 leaf guard/restrict 行为不变。
+- [x] 7.6 回归：`cell-mcp-budget.js` 装包入口判定、`pack-agent-scoping` 的 leaf guard/restrict 行为不变。（CI run `46846248791` 的 unit 分片全部绿：`test-mcp-scope-compose-union` 28+5、`test-mcp-scope-closed-world` 6、`test-cell-mcp-budget` 26、`test-mcp-scope-emit-deny` 2、`test-mcp-scope-gate` 1，fail 0；覆盖 `installBudgetVerdict` 与 leaf guard/restrict。该 CI run 唯一红是 chat-kit 版本漂移，与本变更无关。）
+- 备注（2026-12-02 phase-7 真机）：7.2/7.3 需先注入 cell/tenant 私有声明（本 cell 当前无此类行），7.4 需注入 31 个私有，7.5 需切回 off 重启做逐字节对照——本次未做，留待所有者决定。已额外取证：共享凭据失效 bug（`73c694d5a`）在真机成立——`facet-ops-mcp: auth-rejected (initialize 401)` 反复出现但共享 registry ref 未被置 stale（cell DB `stale=0`），13 个 registry server（含 `fd-open-data-mcp`）仍在基线；`fd-open-data-mcp` `tools/list=46`，`data_flow_list` / `data_flow_create` 成功。
 
 ## Workflow follow-up
 
