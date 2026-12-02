@@ -64,6 +64,7 @@
       "name": "Digital Twin",
       "description": "Install Digital Twin and chat with the mentor for a few rounds: it turns your knowledge into a publishable AI facade that visitors can chat with. One question at a time, it interviews you, organizes the corpus, and produces a manifest.json plus three publish steps. After you publish and deploy it, people with the link can open the catalog entry and chat with your facade to learn about you — visitors pay nothing, the host covers the cost.",
       "notes": "v1: a separate entry word for the same hands-on path; reception only, no delegation; the flow and hard rules follow the Facade Builder practice.",
+      "tags": ["Facade", "Digital Twin", "Guide"],
       "guide": {
         "steps": [
           {
