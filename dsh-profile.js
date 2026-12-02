@@ -1919,12 +1919,30 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
     try {
       const db = await import("./db.js");
       if (!db.isDbReady()) return null;
+      // cell-mcp-scoped-isolation phase 3.1: under MCP_SCOPE_MODE a preset's
+      // face is CLOSED-WORLD. Every connected private server it is not
+      // entitled to (not shared baseline, not its own reference) is written as
+      // `[]` — normalizeMcpTools reads an empty array as deny-all. Shared
+      // baseline is never written. Off keeps the pre-change composition
+      // byte-for-byte (no injection, and empty-tool personas still get no
+      // section).
+      const scoped = mcpScopeMode() !== "off";
+      const sharedBaseline = new Set();
+      if (scoped) {
+        for (const name of Object.keys(servers)) {
+          const s = servers[name]?.mcpScope;
+          if (s !== "cell" && s !== "tenant") sharedBaseline.add(name);
+        }
+      }
       const byPreset = {};
       for (const installed of db.listInstalledPacks()) {
         for (const agent of installed.manifest?.agents ?? []) {
           if (!agent?.id) continue;
           const tools = effectiveMcpTools(installed.manifest, agent);
-          if (!Object.keys(tools).length) continue;
+          // Off: only personas declaring a tool face get a section (unchanged).
+          // Scope on: EVERY persona gets one — even a full-surface persona must
+          // deny the private servers it does not own.
+          if (!scoped && !Object.keys(tools).length) continue;
           const presetId = rosterPresetId(agent.id);
           byPreset[presetId] = { mcpTools: { ...(byPreset[presetId]?.mcpTools ?? {}), ...tools } };
         }
@@ -1938,12 +1956,31 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
         if (!def || typeof def.id !== "string") continue;
         try {
           const s = await deriveScope(def.id);
-          if (s.source === "custom" && s.mcpTools && Object.keys(s.mcpTools).length) {
-            byPreset[def.id] = { mcpTools: s.mcpTools };
+          if (s.source === "custom" && (scoped || (s.mcpTools && Object.keys(s.mcpTools).length))) {
+            byPreset[def.id] = { mcpTools: s.mcpTools ?? {} };
           }
         } catch {
           /* degrade open: an unreadable custom preset is skipped (live select of
              it stays gated to restart by isCustomPreset) */
+        }
+      }
+      if (scoped) {
+        // A preset's entitlement is the shared baseline plus its own referenced
+        // servers (mcpKeep, already scope-gated when the connected set was
+        // built). Anything else mounted is a deny-all `[]`.
+        for (const presetId of Object.keys(byPreset)) {
+          let own = [];
+          try {
+            own = (await deriveScope(presetId)).mcpKeep ?? [];
+          } catch {
+            own = []; // fail closed: unknown entitlement denies every private server
+          }
+          const ownSet = new Set(own);
+          const face = byPreset[presetId].mcpTools;
+          for (const name of Object.keys(servers)) {
+            if (sharedBaseline.has(name) || ownSet.has(name) || face[name] !== undefined) continue;
+            face[name] = [];
+          }
         }
       }
       if (Object.keys(byPreset).length) faces = { byPreset };

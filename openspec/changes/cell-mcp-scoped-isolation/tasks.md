@@ -25,7 +25,7 @@
 
 ## 3. 工具面闭世界：per-preset `byPreset.mcpTools` + per-agent guard
 
-- [ ] 3.1 `packPersonaToolFaces()`：非 off 下，对「已挂载但该 preset 无权」的私有 server 写 `{ "<server>": [] }`（`normalizeMcpTools` 的空数组 = deny-all）；有权 server 保留其 leaf 面/省略；shared 基线不写空数组。
+- [x] 3.1 `packPersonaToolFaces()`：非 off 下，对「已挂载但该 preset 无权」的私有 server 写 `{ "<server>": [] }`（`normalizeMcpTools` 的空数组 = deny-all）；有权 server 保留其 leaf 面/省略；shared 基线不写空数组。（`scripts/test-mcp-scope-emit-deny.mjs`：off 无注入/不减 section；on 逐 preset 拒另一 preset 的 cell、tenant 私有，有权 server 保留 allowlist 或省略=全量，shared 不写空数组；ready 面经 `mcpToolGuardReasonFor` 可读拒绝）
 - [ ] 3.2 `platform-preset-bridge.js::apply()`：off 下保持 `installMcpToolGuard(ctx)`；非 off 下不安装全局 server 面 guard（leaf guard/register-shadow 保留）。
 - [ ] 3.3 `setup(agentCtx)`（296）：非 off 下安装 per-agent guard，读取 `readMcpToolFilterFor(presetId)`（`platform-tool-scope.js`），复用 `agentCtx.tools.guard` 与 session gate 形态；`applyMcpToolRestrict(agentCtx, presetId)` 继续把空数组面落到 roster。
 - [ ] 3.4 降级路径：guard 安装/面读取失败 MUST NOT fail-open；按「拒绝非 shared 私有」处理并告警（写入测试）。
