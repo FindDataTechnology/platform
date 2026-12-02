@@ -18,8 +18,8 @@
 - [x] 3.2 i18n 文案（五语）
 - [x] 3.3 `tsc`/`openspec validate --strict` 通过；本地 dev 验证唤起+跳转+新建
 - [x] 3.4 ego 真机：⌘K 打开、搜"团队"跳转、搜"新建空间"、纯键盘操作、Esc 关；暗+亮主题
-- [~] 3.5 e2e：输入框内 ⌘K 不触发；跳转命中；空匹配态
-  - 未编写：全仓 e2e 无 `command-palette` 锚点 spec；归档验收依赖 3.4 的 ego 真机。补测需新增 spec 并跑 CI e2e lane。
+- [x] 3.5 e2e：输入框内 ⌘K 不触发；跳转命中；空匹配态 — `e2e/command-palette.spec.js`（CI 待确认）
+- [x] 4.5 e2e：对象命中、缓存不逐键请求、无权限对象不出现 — `e2e/command-palette-objects.spec.js`（CI 待确认）
 
 ## 4. 对象多来源（继续迭代）
 

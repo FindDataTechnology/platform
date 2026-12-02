@@ -9,6 +9,7 @@ export { Chat, PendingLane, WakeStrip } from "./Chat";
 export { ConversationShell } from "./ConversationShell";
 export type { ConversationShellProps, ConversationShellVariant } from "./ConversationShell";
 export { ChatHeader } from "./ChatHeader";
+export { ChatHeaderKit } from "./ChatHeaderKit";
 export { ChatWelcome } from "./ChatWelcome";
 export { Welcome, WelcomeSuggestions, WelcomeRecents } from "./Welcome";
 export type { WelcomeSuggestion, WelcomeRecent } from "./Welcome";
