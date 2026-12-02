@@ -26,7 +26,8 @@
 
 - [x] 2.0a 先统一窗口语法（不等 ChatKit 包）：嵌入件默认强调色=印章红（删藏青）、暗色随系统（删 `?mode=dark`）、ask 摘要两端同条、气泡/输入 2xl；已上线 `wanxing-web sha-0d33582`（run 46373404514 绿）
 - [ ] 2.1 EmbedView/ChatView 改用 ChatKit + A2A adapter；`wx-md` 退役
-- [ ] 2.2 loader 回归：宿主零改动、未绑定零注入、上下文/意图不变
+- [x] 2.2 loader 回归：宿主零改动、未绑定零注入、上下文/意图不变
+  - 2026-12-02：`wanxing-web/test/fixtures/copilot-host-contract.json` 钉宿主契约快照（global=WanxingCopilot、loaderApiKeys、`data-*` 属性集、四个 host→widget + 四个 widget→host 消息类型），`wanxing-web/test/copilot-loader.test.mjs` 钉 3 条 context/intent wire-byte golden；loader 单测 12/12、wanxing-web 全量 154/154；负例漂移 fixture 后自检 exit 1（2 红），还原复绿。源提交 `503fd1248` 已非 force 合入 fd-wanxing `origin/main`（merge `f93aea55d9fd`）。
 - [ ] 2.3 四条线站点删 `SiteCopilot` 副本，改发布包一行挂载
 
 ## 3. 智语与 law-bench/ERP
@@ -34,11 +35,11 @@
 - [x] 3.1 智语访客接共享 `ZhiyuRoomClient`/`PollDriver`（transport 支持 token+tty endpoint override），消息改用 `RoomMessageBody`（Markdown）；新增 endpoint override 单测
 - [ ] 3.2 law-bench assistant-ui 用 ChatKit 连接 `/copilotkit`（AG-UI），保留 runtime/工具面
 - [ ] 3.3 ERP AG-UI interrupt → Ask/Proposal 卡
+- [x] 3.4 智语访客片已上线 `sha-7c217dc`（源 paas 2e74d802b，快照 7c217dc）：四份同片滚动完成，0 重启
 
 ## 4. 验收
 
 - [ ] 4.1 同一回合在五处 DOM 契约一致
 - [x] 4.2 主题对比度、i18n 键位、无第二套 markdown 的 grep 门
   - 2026-12-02：`scripts/test-unify-outward-conversation-windows.mjs`（4/4 绿，单文件 `node --test`）覆盖 `--fd-chat-*` 明暗双主题 AA 对比度（宿主主题 pin，workspace 内可用 `FD_WANXING_CSS` 校真值）、五语 `chat.*`/`copilot.*` 键位相等、`react-markdown`/`renderMarkdown` 第二渲染器扫描。已知例外：`@finddatatechnology/chat-kit@0.1.3` 尚无 Markdown 渲染块，萬星 `wanxing-web/src/chat-core.js` 的 `renderMarkdown` 以显式 allowlist 保留（只认该文件的定义，调用点不算第二实现），发布包补上 Markdown block 后须删此例外。
-- [x] 3.4 智语访客片已上线 `sha-7c217dc`（源 paas 2e74d802b，快照 7c217dc）：四份同片滚动完成，0 重启
 - [ ] 4.3 首开/重开耗时记录
