@@ -92,3 +92,58 @@ test("initialize 200 does not invalidate the credential", async () => {
   assert.equal(registryCredentials.status(EMAIL).stale, false, "a healthy probe leaves the credential alone");
   db.deleteRegistryCredential(EMAIL);
 });
+
+// 2026-12-02 live defect: the registry ref is ONE token shared by every
+// registry-origin server. A single 401 (facet-ops-mcp) marked it stale while
+// fd-open-data-mcp probed 200 in the same pass, and all 13 registry servers
+// vanished from the patch. One rejected upstream proves nothing about the
+// shared credential.
+test("one 401 among servers sharing a ref does not invalidate the shared credential", async () => {
+  const GOOD_NAME = "fd-open-data-mcp";
+  const BAD_NAME = "facet-ops-mcp";
+  const GOOD = { url: "http://127.0.0.1:9/good/mcp", credentialRef: "registry" };
+  const BAD = { url: "http://127.0.0.1:9/bad/mcp", credentialRef: "registry" };
+  registryCredentials.store({ email: EMAIL, token: TOKEN });
+  extensionStore.addMcpServer({ name: GOOD_NAME, config: GOOD });
+  extensionStore.addMcpServer({ name: BAD_NAME, config: BAD });
+
+  const fakeMixed = async (url) =>
+    String(url).includes("/good/")
+      ? {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          text: async () => JSON.stringify({ result: { serverInfo: { name: "g", version: "1" } } }),
+        }
+      : { ok: false, status: 401, headers: { get: () => null } };
+
+  const results = await probeHttpServers(
+    [
+      { config: { serverName: GOOD_NAME, transport: "streamable-http", ...GOOD } },
+      { config: { serverName: BAD_NAME, transport: "streamable-http", ...BAD } },
+    ],
+    {
+      fetchImpl: fakeMixed,
+      credentials: { ownerEmail: EMAIL, byName: { [GOOD_NAME]: GOOD, [BAD_NAME]: BAD } },
+    },
+  );
+
+  assert.equal(results.find((r) => r.name === BAD_NAME).state, "auth-rejected");
+  assert.equal(results.find((r) => r.name === GOOD_NAME).state, "ok");
+  assert.equal(
+    registryCredentials.status(EMAIL).stale,
+    false,
+    "one rejected upstream must not kill the shared token",
+  );
+  assert.ok(registryCredentials.liveToken(EMAIL), "token stays injectable");
+
+  fs.rmSync(PATCH_FILE, { force: true });
+  await writeMcpPatch({ ownerEmail: EMAIL });
+  const names = patchNames();
+  assert.ok(names.includes(GOOD_NAME), "healthy registry server is still published");
+  assert.ok(names.includes(BAD_NAME), "the rejected server ships too; its probe state is the diagnosis");
+
+  extensionStore.removeMcpServer(GOOD_NAME);
+  extensionStore.removeMcpServer(BAD_NAME);
+  db.deleteRegistryCredential(EMAIL);
+});
