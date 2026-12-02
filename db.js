@@ -1868,6 +1868,15 @@ const MIGRATIONS = [
       `ALTER TABLE marketing_events ADD COLUMN order_ref TEXT`,
     ],
   },
+  {
+    // notification-channel-binding: bot_channels gains an owner so a user's named
+    // channel (bot, chatKey) belongs to them. Additive/nullable.
+    version: 145,
+    statements: [
+      `ALTER TABLE bot_channels ADD COLUMN owner_email TEXT`,
+      `CREATE INDEX IF NOT EXISTS idx_bot_channels_owner ON bot_channels(owner_email)`,
+    ],
+  },
 
 ];
 
@@ -4771,11 +4780,19 @@ export function getBotChat(botId, chatKey) {
   );
 }
 
-const CHANNEL_COLS = "name, bot_id AS botId, chat_key AS chatKey, created_at AS createdAt";
+const CHANNEL_COLS = "name, bot_id AS botId, chat_key AS chatKey, owner_email AS ownerEmail, created_at AS createdAt";
 
 export function listChannels() {
   if (!dbReady) return [];
   return db.prepare(`SELECT ${CHANNEL_COLS} FROM bot_channels ORDER BY name`).all();
+}
+
+// Owner-scoped channel list (notification-channel-binding).
+export function listChannelsByOwner(ownerEmail) {
+  if (!dbReady) return [];
+  const owner = String(ownerEmail || "").trim().toLowerCase();
+  if (!owner) return [];
+  return db.prepare(`SELECT ${CHANNEL_COLS} FROM bot_channels WHERE owner_email = ? ORDER BY name`).all(owner);
 }
 
 export function getChannel(name) {
@@ -4785,12 +4802,14 @@ export function getChannel(name) {
 
 // Throws on a duplicate name (the primary key is the authority — a check-then-
 // insert in the route would race the constraint anyway).
-export function createChannel({ name, botId, chatKey }) {
+export function createChannel({ name, botId, chatKey, ownerEmail = null }) {
   if (!dbReady) return null;
   stmt(
-    `INSERT INTO bot_channels (name, bot_id, chat_key, created_at)
-     VALUES (@name, @botId, @chatKey, @createdAt)`
-  ).run({ name, botId, chatKey: String(chatKey), createdAt: nowIso() });
+    `INSERT INTO bot_channels (name, bot_id, chat_key, owner_email, created_at)
+     VALUES (@name, @botId, @chatKey, @ownerEmail, @createdAt)`
+  ).run({ name, botId, chatKey: String(chatKey),
+          ownerEmail: ownerEmail ? String(ownerEmail).trim().toLowerCase() : null,
+          createdAt: nowIso() });
   return getChannel(name);
 }
 

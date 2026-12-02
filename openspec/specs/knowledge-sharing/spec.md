@@ -7,7 +7,7 @@ Lets a team share durable, attributed knowledge without merging per-cell stores:
 
 ### Requirement: Shared bundle is opt-in and read-only for readers
 
-The system SHALL read team concepts from a configured shared bundle directory. When the directory is not configured, shared behavior SHALL be disabled and reads SHALL be unchanged. A concept in the shared bundle SHALL be readable only when its `visibility` is `team`.
+The system SHALL read team concepts from a configured shared bundle directory. When the directory is not configured, shared behavior SHALL be disabled and reads SHALL be unchanged. A concept in the shared bundle SHALL be readable only when its `visibility` is `team` AND its resolved audience admits the caller's groups (see `knowledge-sharing-acl`). The open audience `team` admits every authenticated caller.
 
 #### Scenario: Sharing disabled is unchanged
 
@@ -16,8 +16,13 @@ The system SHALL read team concepts from a configured shared bundle directory. W
 
 #### Scenario: Team concept is visible
 
-- **WHEN** the shared bundle contains a concept with `visibility: team`
-- **THEN** every cell's list/search includes it with `scope: team`
+- **WHEN** the shared bundle contains a concept with `visibility: team` whose audience admits the caller
+- **THEN** the caller's list/search includes it with `scope: team`
+
+#### Scenario: Non-member treats the concept as absent
+
+- **WHEN** the shared bundle contains a concept with `visibility: team` whose audience excludes the caller
+- **THEN** the caller's list/search omit it and reading it returns not found
 
 ### Requirement: Visibility defaults to private
 
@@ -30,12 +35,17 @@ A concept without `visibility` SHALL be treated as `private`. A private concept 
 
 ### Requirement: Publish copies with provenance
 
-Publishing SHALL copy the owner's concept into the shared bundle with `visibility: team`, preserving `generated` and `verified`, and adding a source entry pointing at the owner's concept. The owner's file MUST NOT be moved or modified. Publishing an already-published id SHALL update the shared copy only when the source content changed.
+Publishing SHALL copy the owner's concept into the shared bundle with `visibility: team` and the resolved `audience`, preserving `generated` and `verified`, and adding a source entry pointing at the owner's concept. Publishing SHALL require the caller to belong to the resolved audience or the platform admin group. The owner's file MUST NOT be moved or modified. Publishing an already-published id SHALL update the shared copy only when the source content changed.
 
 #### Scenario: Publish creates a team copy
 
-- **WHEN** an owner publishes a concept
-- **THEN** the shared bundle gains a `team` concept and the owner's file is unchanged
+- **WHEN** an authorized owner publishes a concept
+- **THEN** the shared bundle gains a `team` concept with its audience and the owner's file is unchanged
+
+#### Scenario: Unauthorized publish is refused
+
+- **WHEN** a caller outside the concept's audience and not a platform admin publishes
+- **THEN** the publish is refused with `publish_not_authorized` and nothing is written
 
 #### Scenario: Republish is idempotent
 
