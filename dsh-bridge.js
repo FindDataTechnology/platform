@@ -332,6 +332,14 @@ export class DshBridge {
     return this.#preparedPresets.get(sessionId) ?? null;
   }
 
+  // Every preset currently parked/live on this child generation, deduped. The
+  // scoped MCP composition unions their private server sets, so one session's
+  // preset switch never clobbers another live session's servers
+  // (cell-mcp-scoped-isolation D4).
+  activePresetIds() {
+    return [...new Set(this.#preparedPresets.values())];
+  }
+
   // Park a per-session persona (add-cell-session-persona): parked-only
   // upstream — the composition mounts when the session is lazily created or
   // resumed; a LIVE session refuses with the contract message. A successful

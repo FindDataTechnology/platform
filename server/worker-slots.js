@@ -148,6 +148,32 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
     } catch (e) {
       console.warn(`[worker-pool] member patch compose failed for ${persona}; falling back to shared: ${e?.message || e}`);
     }
+    // Scoped MCP union (cell-mcp-scoped-isolation D4): a worker without its own
+    // member patch runs on the shared patch, so that patch must carry this
+    // worker's private servers alongside every live worker's and the chat
+    // lane's parked presets — otherwise one spawn clobbers another's. Off mode
+    // performs no extra write (byte-identical).
+    if (!memberPatchPath) {
+      try {
+        const dshProfile = await import("../dsh-profile.js");
+        if (dshProfile.mcpScopeMode() !== "off") {
+          await dshProfile.writeMcpPatch({
+            mcpOverlay: ctx.runtimeMcpOverlay ?? null,
+            userGroups: ctx.runtimeOwnerGroups ?? null,
+            ownerEmail: ctx.runtimeOwnerEmail ?? null,
+            agentPreset: ctx.currentPreset ?? persona,
+            activePresets: [
+              ...(ctx.dshBridge?.activePresetIds?.() ?? []),
+              ...[...workers].map((w) => w.persona).filter(Boolean),
+              persona,
+            ],
+            workspace: ctx.workerSpawnParams?.cwd ?? null,
+          });
+        }
+      } catch (e) {
+        console.warn(`[worker-pool] scoped mcp patch for ${persona} failed (using current patch): ${e?.message || e}`);
+      }
+    }
     const worker = {
       id: `worker-${++workerSeq}`,
       persona,

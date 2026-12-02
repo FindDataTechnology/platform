@@ -38,6 +38,7 @@ import { trimServersToFace, serversFromFace, describeTrim, dedupeServerEntries }
 import { describeInjectionSurface } from "./lib/injection-surface.js";
 import { deriveScopedToken, scopeIdForEmail } from "./lib/scoped-relay-token.js";
 import { applyBenchToRows, dropBenchRows, sharedBenchCredential, resolveFleetBenchCredential } from "./lib/fleet-credentials.js";
+import { prunePrivateToBudget } from "./lib/cell-mcp-budget.js";
 import { probeHttpServers } from "./mcp-preflight.js";
 import { cellMemoryMount, cellMemoryConfig, MEMORY_DISCIPLINE } from "@finddatatechnology/yongyi-client";
 import { repoRoot } from "./paths.js";
@@ -1466,7 +1467,7 @@ export function writeMcpPatch(opts = {}) {
   sharedPatchChain = run.then(() => {}, () => {});
   return run;
 }
-async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false, returnRawEntries = false, dryRun = false, coreOnly = false, composeCache = null } = {}) {
+async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false, returnRawEntries = false, dryRun = false, coreOnly = false, composeCache = null, activePresets = null } = {}) {
   // `dirs` re-aims this writer at a private home — the same contract every
   // other writer here honors through targetPaths (settings/credentials/
   // presets/tool-filter/overlay). It is not cosmetic: without it the path
@@ -1819,7 +1820,15 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   // preset's reference list resolving against the installed set IS the
   // composition-time truth).
   const scope = await deriveScope(agentPreset, { noOverlay });
-  if (scope.packId || scope.source === "custom") {
+  if (mcpScopeMode() !== "off") {
+    // Scoped composition (cell-mcp-scoped-isolation D4): one child, one patch,
+    // many sessions. The connection set is the STABLE shared baseline ∪ the
+    // private servers every active preset (default + parked/live sessions)
+    // references, budgeted. Replacing the subtractive focus block here is what
+    // removes the shared-cell last-writer-wins race: a preset switch unions
+    // its private set instead of keeping only its own. Off never reaches here.
+    await composeScopedServers({ servers, mcpJsonServers, scope, defaultPreset: agentPreset, activePresets });
+  } else if (scope.packId || scope.source === "custom") {
     // The available-server map AFTER availability/group/credential filtering
     // but BEFORE the focus keep-set drops names — additions may only restore
     // from here, which makes "an addition can never resurrect a disabled,
@@ -1919,12 +1928,30 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
     try {
       const db = await import("./db.js");
       if (!db.isDbReady()) return null;
+      // cell-mcp-scoped-isolation phase 3.1: under MCP_SCOPE_MODE a preset's
+      // face is CLOSED-WORLD. Every connected private server it is not
+      // entitled to (not shared baseline, not its own reference) is written as
+      // `[]` — normalizeMcpTools reads an empty array as deny-all. Shared
+      // baseline is never written. Off keeps the pre-change composition
+      // byte-for-byte (no injection, and empty-tool personas still get no
+      // section).
+      const scoped = mcpScopeMode() !== "off";
+      const sharedBaseline = new Set();
+      if (scoped) {
+        for (const name of Object.keys(servers)) {
+          const s = servers[name]?.mcpScope;
+          if (s !== "cell" && s !== "tenant") sharedBaseline.add(name);
+        }
+      }
       const byPreset = {};
       for (const installed of db.listInstalledPacks()) {
         for (const agent of installed.manifest?.agents ?? []) {
           if (!agent?.id) continue;
           const tools = effectiveMcpTools(installed.manifest, agent);
-          if (!Object.keys(tools).length) continue;
+          // Off: only personas declaring a tool face get a section (unchanged).
+          // Scope on: EVERY persona gets one — even a full-surface persona must
+          // deny the private servers it does not own.
+          if (!scoped && !Object.keys(tools).length) continue;
           const presetId = rosterPresetId(agent.id);
           byPreset[presetId] = { mcpTools: { ...(byPreset[presetId]?.mcpTools ?? {}), ...tools } };
         }
@@ -1938,12 +1965,31 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
         if (!def || typeof def.id !== "string") continue;
         try {
           const s = await deriveScope(def.id);
-          if (s.source === "custom" && s.mcpTools && Object.keys(s.mcpTools).length) {
-            byPreset[def.id] = { mcpTools: s.mcpTools };
+          if (s.source === "custom" && (scoped || (s.mcpTools && Object.keys(s.mcpTools).length))) {
+            byPreset[def.id] = { mcpTools: s.mcpTools ?? {} };
           }
         } catch {
           /* degrade open: an unreadable custom preset is skipped (live select of
              it stays gated to restart by isCustomPreset) */
+        }
+      }
+      if (scoped) {
+        // A preset's entitlement is the shared baseline plus its own referenced
+        // servers (mcpKeep, already scope-gated when the connected set was
+        // built). Anything else mounted is a deny-all `[]`.
+        for (const presetId of Object.keys(byPreset)) {
+          let own = [];
+          try {
+            own = (await deriveScope(presetId)).mcpKeep ?? [];
+          } catch {
+            own = []; // fail closed: unknown entitlement denies every private server
+          }
+          const ownSet = new Set(own);
+          const face = byPreset[presetId].mcpTools;
+          for (const name of Object.keys(servers)) {
+            if (sharedBaseline.has(name) || ownSet.has(name) || face[name] !== undefined) continue;
+            face[name] = [];
+          }
         }
       }
       if (Object.keys(byPreset).length) faces = { byPreset };
@@ -2709,6 +2755,113 @@ function baselineMcpNames() {
 // only card answered by nobody must not sit in front of a visitor.)
 export const PLATFORM_BASELINE_MCP = Object.freeze(["input-request"]);
 
+// ── Scoped connection-set composition (cell-mcp-scoped-isolation D4) ─────────
+//
+// One cell has ONE dsh child and ONE patch file. When several sessions with
+// different presets are live, writing "only the current preset's servers"
+// makes the last switch clobber every other session's private servers. So in a
+// scoped cell the patch is:
+//
+//   baseline = mcp.json operator layer ∪ PACK_BASELINE_MCP ∪ PLATFORM_BASELINE_MCP
+//              ∪ every configured server whose mcpScope is NOT cell/tenant
+//   private  = ⋃ over active presets (deployment default + each session's
+//              parked/live preset) of the preset's mcpKeep references that are
+//              cell/tenant-scoped and survived the scope gate
+//   compose  = baseline ∪ prunePrivateToBudget(private)
+//
+// Baseline is never dropped by focus (a scope-excluded row is already gone
+// before this runs, and overlay add only restores from that filtered
+// universe). Budget prunes private only, deterministically. Off callers never
+// reach this function — their focus block stays byte-identical.
+async function composeScopedServers({ servers, mcpJsonServers, scope, defaultPreset, activePresets }) {
+  const available = { ...servers };
+  // Baseline first, so a baseline name that a preset also references never
+  // enters the budget as private.
+  const baseline = new Set(Object.keys(mcpJsonServers));
+  for (const name of [...baselineMcpNames(), ...PLATFORM_BASELINE_MCP]) {
+    if (servers[name]) baseline.add(name);
+    else if (!PLATFORM_BASELINE_MCP.includes(name)) {
+      console.warn(`[dsh-profile] PACK_BASELINE_MCP entry "${name}" is not installed; skipping`);
+    }
+  }
+  const privateCandidates = new Set();
+  for (const [name, config] of Object.entries(servers)) {
+    if (baseline.has(name)) continue;
+    const s = config?.mcpScope;
+    if (s === "cell" || s === "tenant") privateCandidates.add(name);
+    else baseline.add(name);
+  }
+  // Active presets: the deployment default plus each live session's parked
+  // preset. A failed derivation must not widen the surface — skip that preset.
+  const presets = [...new Set([...(Array.isArray(activePresets) ? activePresets : []), defaultPreset].filter(Boolean))];
+  const privateKeep = new Set();
+  const priorities = {};
+  // Full mode (no default preset) is entitled to the whole private surface.
+  if (!defaultPreset) {
+    for (const name of privateCandidates) {
+      privateKeep.add(name);
+      priorities[name] = 2;
+    }
+  }
+  for (const preset of presets) {
+    let keep = null;
+    try {
+      keep = (await deriveScope(preset, { noOverlay: true })).mcpKeep;
+    } catch (e) {
+      console.warn(`[dsh-profile] scoped union: derive "${preset}" failed, private refs skipped: ${e?.message || e}`);
+      continue;
+    }
+    // Full-mode (null mcpKeep) is entitled to the whole private surface.
+    const refs = keep == null ? [...privateCandidates] : keep.filter((n) => privateCandidates.has(n));
+    for (const name of refs) {
+      privateKeep.add(name);
+      // The deployment default is the best proxy this writer has for a live
+      // turn; the rest tie, and the budget's own name order breaks ties.
+      priorities[name] = Math.max(priorities[name] ?? 0, preset === defaultPreset ? 2 : 1);
+    }
+  }
+  // The default preset's stored overlay rides LAST, but only from the
+  // scope-filtered universe — it can never resurrect a scope-excluded row.
+  if (scope?.overlay) {
+    for (const name of scope.overlay.addMcp ?? []) {
+      if (baseline.has(name) || privateKeep.has(name) || !available[name]) continue;
+      if (privateCandidates.has(name)) privateKeep.add(name);
+      else baseline.add(name);
+    }
+    for (const name of scope.overlay.removeMcp ?? []) {
+      baseline.delete(name);
+      privateKeep.delete(name);
+    }
+  }
+  // Budget AFTER scope: shared is exempt and never a pruning candidate.
+  const budget = prunePrivateToBudget({
+    privateNames: [...privateKeep],
+    priorities,
+    sharedNames: [...baseline],
+    env: process.env,
+  });
+  for (const { name, reason } of budget.pruned ?? []) {
+    privateKeep.delete(name);
+    console.warn(`[dsh-profile] scoped MCP budget: dropped private "${name}" — ${reason}`);
+  }
+  const compose = new Set([...baseline, ...privateKeep]);
+  const dropped = [];
+  for (const name of Object.keys(servers)) {
+    if (!compose.has(name)) {
+      delete servers[name];
+      dropped.push(name);
+    }
+  }
+  console.log(
+    `[dsh-profile] scoped MCP composition (mode ${mcpScopeMode()}): ` +
+      `baseline [${[...baseline].filter((n) => available[n]).sort().join(", ") || "(none)"}] ∪ ` +
+      `private [${[...privateKeep].sort().join(", ") || "(none)"}]` +
+      (dropped.length ? `, dropped [${dropped.sort().join(", ")}]` : "") +
+      (budget.level === "hard" ? `, pruned ${budget.pruned.length} over hard limit ${budget.hardLimit}` : ""),
+  );
+  return { baseline: [...baseline], private: [...privateKeep], dropped, pruned: budget.pruned };
+}
+
 // The public tool face (fix-external-team-chat-lane B3, decision 2026-10-30):
 // a public-facing pack's personas may mount the fleet bridge (its own team
 // lane) and the market/directory faces, and NOTHING else. Everything else —
@@ -2891,7 +3044,7 @@ const fullModeToolScopeEnabled = () =>
 // cell-mcp-scoped-isolation (phase 1): the configurable MCP scope axis. Only
 // the exact literals arm it; anything else — including unset — is "off", which
 // is byte-identical to the pre-change profile (no row is dropped for scope).
-const mcpScopeMode = () => {
+export const mcpScopeMode = () => {
   const v = String(process.env.MCP_SCOPE_MODE || "").trim().toLowerCase();
   return v === "cell" || v === "tenant" ? v : "off";
 };
