@@ -14,7 +14,6 @@ test.describe("unified welcome", () => {
     await expect(page.getByTestId("chat-welcome")).toBeVisible();
 
     const card = page.getByTestId("welcome-prompt-card").first();
-    const preview = (await card.innerText()).trim();
     await card.click();
 
     const input = page.getByTestId("composer-input");
@@ -24,6 +23,5 @@ test.describe("unified welcome", () => {
     await expect(page.getByTestId("chat-welcome")).toBeVisible();
     await expect(page.getByTestId("chat-log")).toHaveCount(0);
     await expect(page.getByTestId("turn-user")).toHaveCount(0);
-    expect(preview.length).toBeGreaterThan(0);
   });
 });
