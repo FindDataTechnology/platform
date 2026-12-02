@@ -3753,7 +3753,8 @@
     "state": {
       "active": "稼働中",
       "paused": "一時停止",
-      "archived": "アーカイブ済み"
+      "archived": "アーカイブ済み",
+      "active_unlinked": "有効（実行体未接続）"
     },
     "ops": {
       "pause": "全体停止",

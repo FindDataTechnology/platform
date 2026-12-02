@@ -3753,7 +3753,8 @@
     "state": {
       "active": "运行中",
       "paused": "已暂停",
-      "archived": "已归档"
+      "archived": "已归档",
+      "active_unlinked": "已启用（未接入执行方）"
     },
     "ops": {
       "pause": "全队暂停",
