@@ -3753,7 +3753,8 @@
     "state": {
       "active": "Active",
       "paused": "En pause",
-      "archived": "Archivée"
+      "archived": "Archivée",
+      "active_unlinked": "Activée (sans exécuteur)"
     },
     "ops": {
       "pause": "Tout suspendre",

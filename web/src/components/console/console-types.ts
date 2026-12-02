@@ -64,6 +64,10 @@ export interface ConsoleViewModel {
   blocks: ConsoleBlockView[];
   /** Absent on older servers and on teams whose pack declares neither half. */
   contract?: ConsoleContract;
+  // Facet-only: whether this team is linked to a run domain (its run blocks are
+  // a live readout) and, if not, why. A facet team with no executor must not
+  // render as "running" (facet-agui-run-and-review).
+  runDomain?: { linked?: boolean; reason?: string } | null;
   sampledAt: number;
 }
 

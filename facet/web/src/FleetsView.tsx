@@ -389,10 +389,19 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
               title={detail.fleet.name}
               actions={
                 <div className="flex items-center gap-2">
-                  <StatusPill
-                    status={STATE_KIND[detail.fleet.state] ?? "neutral"}
-                    label={t(`fleets.state.${detail.fleet.state}`, { defaultValue: detail.fleet.state })}
-                  />
+                  {(() => {
+                    // A team with no executor must NOT read as "running" (spec:
+                    // 未接入执行方 is its own state). Linked = the console view
+                    // got run facts from a run domain; otherwise an active team
+                    // is merely "enabled".
+                    const linked = consoleView?.runDomain?.linked === true;
+                    const activeNoExecutor = detail.fleet.state === "active" && !linked;
+                    const status = activeNoExecutor ? "neutral" : (STATE_KIND[detail.fleet.state] ?? "neutral");
+                    const label = activeNoExecutor
+                      ? t("fleets.state.active_unlinked", { defaultValue: t("fleets.state.active") })
+                      : t(`fleets.state.${detail.fleet.state}`, { defaultValue: detail.fleet.state });
+                    return <StatusPill status={status} label={label} />;
+                  })()}
                   {detail.fleet.origin === "platform" ? (
                     <span className="text-[11px] text-muted-foreground">{t("facetFleets.readonlyPlatform")}</span>
                   ) : (
