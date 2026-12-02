@@ -8,6 +8,8 @@
 export { Chat, PendingLane, WakeStrip } from "./Chat";
 export { ChatHeader } from "./ChatHeader";
 export { ChatWelcome } from "./ChatWelcome";
+export { Welcome, WelcomeSuggestions, WelcomeRecents } from "./Welcome";
+export type { WelcomeSuggestion, WelcomeRecent } from "./Welcome";
 export { Composer } from "./Composer";
 export { ControlStrip } from "./ControlStrip";
 export { AssistantTurn } from "./AssistantTurn";
