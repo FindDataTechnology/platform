@@ -39,7 +39,7 @@
 
 - [x] 6.1 Render the docs-view matrix fully from the catalog (rows, cells, tiers, blocker text); remove hand-typed ✅/◐/—.
 - [x] 6.2 Keep `scripts/smoke-facet-clients.mjs` as the CLI-shape half and extend it to every catalog install id.
-- [ ] 6.3 Update `docs/ecosystem/client-matrix.md` and the per-client guides (all 13, honest boundaries).
+- [x] 6.3 Update `docs/ecosystem/client-matrix.md` and the per-client guides (all 13, honest boundaries). — `client-matrix.md` carries exactly the catalog's 13 install ids as columns (verified: header == `installHarnessIds()`), with per-client MCP paths, the `真环境验证（install）` row and blocker row from the catalog/verification report. All 13 guides present (`claude-code/codex/cursor/gemini-cli/hermes/openclaw/opencode/pi/qoder/qwen/trae/workbuddy/zcode.md`), each with install/connect/verify plus its honest boundaries in `备注` (e.g. hermes/pi YAML vs JSON, qwen `httpUrl`, openclaw `mcp.servers`, trae skills-only). Pinned by `scripts/test-docs-links.mjs` (guides + matrix exist and deep links resolve — green 5/5); `test-facet-docs-facts.mjs` couldn't run locally (node_modules absent: missing `@finddatatechnology/run-card`), covered in CI.
 
 ## 7. Rollout / evidence
 
