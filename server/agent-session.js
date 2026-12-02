@@ -511,6 +511,14 @@ async function switchAgentToInner(id, ws, { user = null, onError = null } = {}) 
       // switch and the persisted preference speak the roster's language).
       const localPreset = isPack ? dshProfile.rosterPresetId(id) : ownPreset();
     if (localPreset !== ctx.currentPreset) {
+      // A persona switch needs a blank session (dsh refuses to recompose one
+      // that has produced turns). Rather than failing the pick — the measured
+      // 2026-12-02 shape: a toast naming nothing the user could do — start the
+      // new conversation the change requires and apply it there. The current
+      // conversation stays on disk and is reachable from the session list.
+      if (currentSessionHasTurns()) {
+        await startNewSession(ws).catch(() => null);
+      }
       const r = await switchPresetToInner(localPreset);
       if (!r.ok) {
         // Always name a reason: a bare false reaches socket-less callers as an
@@ -522,6 +530,9 @@ async function switchAgentToInner(id, ws, { user = null, onError = null } = {}) 
     }
   }
   if (id === ctx.currentAgentId) return true;
+  // `local` restores the account's own preset: make that explicit too, or the
+  // next boot would treat the restored value as the old automatic default.
+  if (id === "local") markPresetExplicit(ctx.currentPreset);
   ctx.currentAgentId = id;
   ctx.broadcast({ type: "agent_changed", id });
   return true;
@@ -1054,9 +1065,88 @@ function logConfigApply(dimension, decision) {
   console.log(`[config-apply] ${dimension} → ${decision.surface} (${decision.reason})`);
 }
 
-async function switchPresetToInner(id) {
+// A preset change the USER made — as opposed to the boot's first-agent
+// resolution. `agent.preset.explicit` is what the next boot reads to tell the
+// two apart: without it, a user who deliberately picked the plain `standard`
+// assistant would be silently migrated back to the steward (first-agent-default).
+function markPresetExplicit(id) {
+  try {
+    ctx.db.setPreference("agent.preset.explicit", id);
+  } catch (e) {
+    console.warn(`[dsh] could not record the explicit preset choice: ${e?.message || e}`);
+  }
+}
+
+// Commit a successful switch: persist, report, and keep the header label in
+// sync. `currentAgentId` used to be left alone here, so switching from a pack
+// persona back to the plain assistant kept naming the departed persona until a
+// reload (measured 2026-12-02 on prod).
+function commitPresetChoice(id) {
+  if (ctx.currentPreset !== id) {
+    ctx.db.setPreference("agent.preset", id);
+    ctx.currentPreset = id;
+    // Content of the turn tokens/personas the picker shows changes with the
+    // preset; the client re-reads the roster after the switch (the pending
+    // window is what drives that), so nothing else is needed here.
+  }
+  markPresetExplicit(id);
+  commitAgentForPreset(id);
+  ctx.broadcast({ type: "current_preset", id });
+  // Roster re-push: the switch changes which rows are visible (a focused
+  // persona shares its row with the agent roster) and a client that missed the
+  // initial roster self-heals here. The host owns the payload (ws.js), so the
+  // context may not expose it (unit fakes, the runner) — absence is fine.
+  if (typeof ctx.presetsMessage === "function") {
+    void ctx
+      .presetsMessage()
+      .then((msg) => msg && ctx.broadcast(msg))
+      .catch(() => {});
+  }
+}
+
+// The agent label implied by a preset, applied when it actually differs. A
+// preset with no catalog entry implies `local`; reconciling that here also
+// makes the picker agree with the runtime after a focused→plain switch.
+function commitAgentForPreset(presetId) {
+  const implied = catalogAgentForPreset(presetId);
+  if (implied && implied !== ctx.currentAgentId) {
+    ctx.currentAgentId = implied;
+    ctx.broadcast({ type: "agent_changed", id: implied });
+  }
+}
+
+// User-facing text for the framework's blank-session-only refusal. The raw
+// string ("This session has already started") leaked into a toast with no
+// remedy; this one names the action that works (first-agent-default D3).
+function sessionStartedMessage(err) {
+  const raw = String(err?.message || err || "");
+  if (/already started|agent-preset\/locked/i.test(raw)) {
+    return "这个对话已经开始了，换个助手会另开一个新对话";
+  }
+  return raw;
+}
+
+// Does the session the runtime is pointed at already hold turns? That is the
+// framework's own condition for refusing a preset recomposition, so the host
+// asks it up front instead of sending a request it knows will be refused.
+function currentSessionHasTurns() {
+  try {
+    const rows = ctx.db?.getChatMessages?.(chatHistory.currentSessionId()) || [];
+    return rows.some((m) => (m.role === "user" || m.role === "assistant") && String(m.content ?? "").trim());
+  } catch {
+    return true; // unknown ⇒ assume locked; the caller falls back to the honest error
+  }
+}
+
+async function switchPresetToInner(id, { freshSession = false } = {}) {
   if (ctx.isStreaming) {
     return { ok: false, error: "Cannot change the agent mode while the agent is responding" };
+  }
+  // The framework refuses a recomposition on a session that has turns; the
+  // caller (switchAgentToInner) has already opened a fresh one when the pick
+  // came mid-conversation. Without that the refusal below stays honest.
+  if (freshSession && currentSessionHasTurns()) {
+    await startNewSession(null).catch(() => null);
   }
   if (id === ctx.currentPreset) return { ok: true };
   const roster = await getAgentPresets();
@@ -1102,13 +1192,11 @@ async function switchPresetToInner(id) {
     try {
       await ctx.dshBridge.selectPreset({ sessionId: ctx.dshSessionId, presetId: id });
       logConfigApply("preset", decision);
-      ctx.db.setPreference("agent.preset", id);
-      ctx.currentPreset = id;
-      ctx.broadcast({ type: "current_preset", id });
+      commitPresetChoice(id);
       return { ok: true };
     } catch (err) {
       console.error("[dsh] preset select failed:", err.message);
-      return { ok: false, error: err.message };
+      return { ok: false, error: sessionStartedMessage(err) };
     }
   }
   try {
@@ -1137,9 +1225,7 @@ async function switchPresetToInner(id) {
     // Restart succeeded — the choice is now the deployment default. Persisted
     // AFTER the restart so a failed restart leaves the previous preference
     // (still reported as current) untouched.
-    ctx.db.setPreference("agent.preset", id);
-    ctx.currentPreset = id;
-    ctx.broadcast({ type: "current_preset", id });
+    commitPresetChoice(id);
     return { ok: true };
   } catch (err) {
     console.error("[dsh] preset switch failed:", err.message);
@@ -1180,11 +1266,11 @@ async function restartWhenFree(restart, { attempts = 3 } = {}) {
   }
 }
 
-async function switchPresetTo(id) {
+async function switchPresetTo(id, options = {}) {
   if (ctx.runExclusiveRuntimeMutation) {
-    return ctx.runExclusiveRuntimeMutation(() => switchPresetToInner(id));
+    return ctx.runExclusiveRuntimeMutation(() => switchPresetToInner(id, options));
   }
-  return switchPresetToInner(id);
+  return switchPresetToInner(id, options);
 }
 
 // ── Permission preset (sandbox + approval mode) ──────────────────────────────

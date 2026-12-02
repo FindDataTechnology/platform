@@ -1122,50 +1122,110 @@ async function initDshAgent() {
   // preset (add-pack-agent-scoping): a pack persona composes focused with no
   // user action, so a crash-stale full patch cannot survive a restart. A
   // correction is persisted so the picker agrees with the runtime.
-  // Seed the built-in family manager (a custom preset, so no market install).
-  // Making it the DEFAULT only when the current roster already knows it keeps
-  // the boot honest: on the first boot after seeding, the catalog snapshot does
-  // not list it yet, so we fall back to the shipped default and adopt the
-  // manager on the next boot (still opt-out via FAMILY_MANAGER_DEFAULT=0).
-  let managerPreset = null;
-  if (process.env.FAMILY_MANAGER !== "0") {
+  // ── First agent (first-agent-default) ──────────────────────────────────────
+  // The account's default persona is the built-in STEWARD, not the generic
+  // `standard` composition. It is seeded here (a custom preset, so no market
+  // install) and resolved BEFORE any patch is written, because the writers
+  // derive the tool/skill scope from this id.
+  //
+  // Resolution order is owned by resolveFirstAgent (server/family-manager.js):
+  //   explicit pick → installed team-steward pack → built-in steward → standard
+  // The `standard` row stays the composition ROOT (knownPresetIds seeds it) and
+  // the last-resort fallback; it is no longer what a new account starts on.
+  //
+  // Two honesty rules from the old boot survive:
+  //   - an unknown persisted id is still corrected (a departed pack must not
+  //     fail every new session);
+  //   - a deployment can opt out entirely (FIRST_AGENT=standard / off).
+  const FIRST_AGENT_MODE = String(process.env.FIRST_AGENT || "steward").trim().toLowerCase();
+  let stewardPreset = null;
+  if (FIRST_AGENT_MODE !== "off" && process.env.FAMILY_MANAGER !== "0") {
     try {
-      const { ensureFamilyManager } = await import("./server/family-manager.js");
-      managerPreset = ensureFamilyManager(ctx.db);
+      const { ensureHostSteward } = await import("./server/family-manager.js");
+      stewardPreset = ensureHostSteward(ctx.db);
     } catch (e) {
-      console.warn(`[dsh] family manager seed failed: ${e?.message || e}`);
+      console.warn(`[dsh] steward seed failed: ${e?.message || e}`);
     }
   }
-  const managerDefault =
-    process.env.FAMILY_MANAGER_DEFAULT === "1" && managerPreset && knownPresetIds().has(managerPreset.id)
-      ? managerPreset.id
-      : null;
-  // Resident steward as the resolved default (optimize-steward-default-agent
-  // 4.1/4.2): deploy-side switch only. It never overrides an explicit user
-  // pick, and it falls back honestly when the steward preset is not composeable
-  // (absent from the roster) — the roster already marks a broken preset, so we
-  // simply do not select it.
-  const stewardId = String(process.env.STEWARD_DEFAULT_PRESET || "team-steward").trim();
-  const stewardDefault =
-    (process.env.STEWARD_DEFAULT === "1" || process.env.STEWARD_DEFAULT_PRESET) &&
-    knownPresetIds().has(stewardId)
-      ? stewardId
-      : null;
-  const explicitPreset = ctx.db.getPreference("agent.preset");
-  const persistedPreset = explicitPreset || stewardDefault || managerDefault || DEFAULT_AGENT_PRESET;
   const knownPresets = knownPresetIds();
+  // First boot after seeding: the roster is built from the PERSISTED defs file,
+  // so the freshly-seeded steward is not in it yet. The catalog has NOT been
+  // initialized at this point (it runs after the agent), so merge the existing
+  // definitions with the steward's instead of overwriting them — overwriting
+  // here would prune every catalog persona for the rest of this boot.
+  if (stewardPreset?.id && !knownPresets.has(stewardPreset.id)) {
+    try {
+      const { writeCatalogAgentPresets } = await import("./dsh-profile.js");
+      const existing = catalog.getChatAgentEntries();
+      const byId = new Map(existing.map((e) => [e.id, e]));
+      // The steward is a user preset, so `getChatAgentEntries()` already sees
+      // it (customPresetDoc reads the DB). This sync exists to REFRESH the
+      // persisted definitions so the spawn-time overlay lists it.
+      const { ids } = writeCatalogAgentPresets([...byId.values()]);
+      for (const id of ids) knownPresets.add(id);
+      knownPresets.add(stewardPreset.id);
+      console.log(`[dsh] preset roster synced for the seeded first agent (${stewardPreset.id})`);
+    } catch (e) {
+      console.warn(`[dsh] preset roster sync failed (steward may need one restart): ${e?.message || e}`);
+    }
+  }
+  // An installed `team-steward` pack wins over the built-in row: it carries
+  // skills the built-in row has no root for. Roster form of the id, because
+  // that is the alphabet the preset registry accepts.
+  const installedStewardId = ["team-steward"].find((id) => knownPresets.has(id)) ?? null;
+  // What counts as an EXPLICIT pick (first-agent-default):
+  //   - the `agent.preset.explicit` marker, written by a user switch;
+  //   - any persisted preset other than `standard`, which can only have come
+  //     from a switch.
+  // A persisted `standard` with no marker is the OLD automatic default, so it
+  // migrates once to the steward instead of pinning the account to the plain
+  // assistant forever. (Before this change every boot wrote `standard` here.)
+  const markedExplicit = ctx.db.getPreference("agent.preset.explicit");
+  const legacyPreset = ctx.db.getPreference("agent.preset");
+  const explicitPreset =
+    markedExplicit && knownPresets.has(markedExplicit)
+      ? markedExplicit
+      : legacyPreset && legacyPreset !== DEFAULT_AGENT_PRESET
+        ? legacyPreset
+        : null;
+  const { id: firstAgentId, source: firstAgentSource } = (
+    await import("./server/family-manager.js")
+  ).resolveFirstAgent({
+    explicitPreset: FIRST_AGENT_MODE === "standard" ? legacyPreset : explicitPreset,
+    builtinId: stewardPreset?.id ?? null,
+    installedStewardId,
+    standardId: DEFAULT_AGENT_PRESET,
+    known: knownPresets,
+  });
+  const persistedPreset = firstAgentId;
   ctx.currentPreset = knownPresets.has(persistedPreset)
     ? persistedPreset
     : knownPresets.has(DEFAULT_AGENT_PRESET)
       ? DEFAULT_AGENT_PRESET
       : [...knownPresets][0] || DEFAULT_AGENT_PRESET;
-  if (ctx.currentPreset !== persistedPreset) {
+  if (ctx.currentPreset !== legacyPreset) {
     ctx.db.setPreference("agent.preset", ctx.currentPreset);
-    console.warn(`[dsh] persisted agent preset '${persistedPreset}' is not available; using '${ctx.currentPreset}'`);
+    console.warn(
+      `[dsh] first agent: ${ctx.currentPreset} (source=${firstAgentSource}` +
+        `${legacyPreset && legacyPreset !== ctx.currentPreset ? `, replaced '${legacyPreset}'` : ""})`,
+    );
+  } else {
+    console.log(`[dsh] first agent: ${ctx.currentPreset} (source=${firstAgentSource})`);
   }
   // A pack agent selection is a preset choice, so the switcher's agent label
   // follows the preset across restarts instead of resetting to `local`.
   ctx.currentAgentId = ctx.catalogAgentForPreset?.(ctx.currentPreset) ?? "local";
+  // The built-in steward is a CUSTOM preset — which `hasCatalogAgentPreset`
+  // reports as a catalog persona, the same class `ownPreset()` refuses to use
+  // as the "back to local" landing. Without this the first pack switch would
+  // strand the account on `standard` instead of returning to its first agent.
+  // Only the automatic default writes it; an explicit pick already owns
+  // `agent.preset` and its pre-pack value is captured by the switch itself.
+  if (ctx.currentPreset !== DEFAULT_AGENT_PRESET && firstAgentSource !== "explicit") {
+    try {
+      ctx.db.setPreference("agent.preset.own", ctx.currentPreset);
+    } catch { /* a preference write failure must not block boot */ }
+  }
 
   // Write the dsh-mcp-client patch overlay (one loader entry per MCP server
   // from mcp.json + DB). The bridge passes it via --patch;
