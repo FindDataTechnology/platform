@@ -49,6 +49,14 @@ function allowedTarget(to: string, targets: readonly string[]): boolean {
   return targets.some((t) => to === t || to.startsWith(`${t}/`) || to.startsWith(`${t}#`));
 }
 
+/** The shared copilot global, created on first use (assignment kept out of an
+ *  expression so the linter sees a plain statement). */
+function copilotGlobal(): CopilotApi {
+  const w = window as unknown as { WanxingCopilot?: CopilotApi };
+  w.WanxingCopilot ??= {};
+  return w.WanxingCopilot;
+}
+
 export function SiteCopilot({
   line,
   lineName,
@@ -67,7 +75,7 @@ export function SiteCopilot({
     if (!enabled) return;
     const here = location ?? { pathname: window.location.pathname, hash: window.location.hash };
     const page = `${here.pathname}${here.hash}`;
-    const api: CopilotApi = ((window as unknown as { WanxingCopilot?: CopilotApi }).WanxingCopilot ??= {});
+    const api: CopilotApi = copilotGlobal();
     api.context = () => ({ line: lineName, page });
     if (navKey) {
       const targets = navKey.split("\n");
@@ -88,11 +96,11 @@ export function SiteCopilot({
       };
     }
     api.pushContext?.();
-  }, [enabled, lineName, location?.pathname, location?.hash, navigate, navKey]);
+  }, [enabled, lineName, location, navigate, navKey]);
 
   useEffect(() => {
     if (!enabled) return;
-    const api: CopilotApi = ((window as unknown as { WanxingCopilot?: CopilotApi }).WanxingCopilot ??= {});
+    const api: CopilotApi = copilotGlobal();
     // One copilot per page: layout re-renders / StrictMode double mounts add no second copy.
     if (document.querySelector("iframe[data-wanxing-copilot]")) return;
     if (document.querySelector(`script[data-line="${line}"]`)) return;
