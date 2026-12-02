@@ -5,13 +5,14 @@
 // echarts, refreshed by chart-refresh). This surface does not re-implement the
 // chart engine: it lists the same `type=chart` resources the 壹座 Resource
 // library renders and links each one there. Embedded inside 壹座 the same-origin
-// proxy resolves /api/resources for this user; on the standalone facet host it
-// is unreachable, so we degrade honestly to a link — never a fake list, never a
-// silently empty one.
+// proxy resolves /api/resources for this user; on the standalone facet host the
+// URL resolver returns the configured platform base or null, and we degrade
+// honestly to a link — never a fake list, never a noisy 404.
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { listResources, type Resource } from "@platform/core";
+import { resolveDashboardResourcesUrl } from "./dashboard-resources";
 
 const PLATFORM_RESOURCES_URL = "https://platform.finddatatech.cloud/resources";
 
@@ -23,9 +24,22 @@ export function DashboardSection() {
   const [charts, setCharts] = useState<Resource[]>([]);
 
   const refresh = useCallback(async () => {
+    const url = resolveDashboardResourcesUrl(import.meta.env, window.location.origin);
+    if (!url) {
+      setState("unavailable");
+      return;
+    }
     try {
-      const r = await listResources({ type: "chart", limit: 50 });
-      setCharts(r.items);
+      if (url.startsWith("http")) {
+        // Configured platform base: cross-origin, so the session cookie must
+        // ride along explicitly (listResources defaults to same-origin).
+        const res = await fetch(url, { credentials: "include" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const body = (await res.json()) as { items?: Resource[] };
+        setCharts(body.items ?? []);
+      } else {
+        setCharts((await listResources({ type: "chart", limit: 50 })).items);
+      }
       setState("ok");
     } catch {
       setState("unavailable");
