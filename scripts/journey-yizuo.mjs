@@ -66,6 +66,24 @@ export function assertIdentity(actualEmail, expectedEmail = DEFAULT_EXPECTED_EMA
 }
 
 /**
+ * Task 2.5: a blocker is only acceptable once its step records whether a
+ * non-technical user can continue without documentation. Raised from
+ * makeStep/buildReport so an unexplained breakpoint can never reach a report.
+ */
+export class JourneyExplanationError extends Error {
+  constructor(step, blocker) {
+    super(
+      `step "${step}" hit blocker "${blocker}" without needsExplanation — ` +
+        "record whether a non-technical user can continue without reading docs",
+    );
+    this.name = "JourneyExplanationError";
+    this.code = "JOURNEY_EXPLANATION_MISSING";
+    this.step = step;
+    this.blocker = blocker;
+  }
+}
+
+/**
  * One journey step. The shape is the contract later changes read (design D3):
  * `{step, actions, waitMs, errors[], needsExplanation, blocker, evidencePath}`.
  */
@@ -79,12 +97,14 @@ export function makeStep({
   evidencePath = null,
 } = {}) {
   if (typeof step !== "string" || !step.trim()) throw new Error("step must be a non-empty string");
+  const explanation = typeof needsExplanation === "string" ? needsExplanation.trim() : "";
+  if (blocker && !explanation) throw new JourneyExplanationError(step.trim(), String(blocker));
   return {
     step: step.trim(),
     actions: Number.isFinite(actions) ? actions : 0,
     waitMs: Number.isFinite(waitMs) ? Math.max(0, Math.round(waitMs)) : 0,
     errors: Array.isArray(errors) ? errors.map(String) : [String(errors)],
-    needsExplanation: needsExplanation ?? null,
+    needsExplanation: explanation || null,
     blocker: blocker ?? null,
     evidencePath: evidencePath ?? null,
   };
