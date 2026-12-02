@@ -14,6 +14,7 @@
 
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/states-kit";
 import { StatusPill } from "@/components/ui/status-pill";
@@ -33,7 +34,12 @@ import {
 import { AcceptanceSection, MonitoringSection } from "@/components/packs/ContractSections";
 
 // A renderer receives the block and narrows `data` itself. No generics: a new
-type BlockRenderer = (props: { block: ConsoleBlockView }) => ReactNode;
+// block adds its own narrowing. `onAnswerDecision` is present only on a host that
+// may write back to the run domain (the facet fleet page); the share surface and
+// 壹座 cockpit pass nothing, so decisions stay read-only there.
+export type ConsoleDecisionOp = "approve" | "reject";
+export type AnswerDecisionHandler = (decisionId: string, op: ConsoleDecisionOp) => void;
+type BlockRenderer = (props: { block: ConsoleBlockView; onAnswerDecision?: AnswerDecisionHandler }) => ReactNode;
 
 function num(value: number | null | undefined, locale: string): string {
   return typeof value === "number" && Number.isFinite(value) ? new Intl.NumberFormat(locale).format(value) : "—";
@@ -143,23 +149,37 @@ function KpiBlock({ block }: { block: ConsoleBlockView }) {
 }
 
 // ── decisions ───────────────────────────────────────────────────────────────
-function DecisionsBlock({ block }: { block: ConsoleBlockView }) {
+function DecisionsBlock({ block, onAnswerDecision }: { block: ConsoleBlockView; onAnswerDecision?: AnswerDecisionHandler }) {
   const { t, i18n } = useTranslation();
   const data = block.data as ConsoleDecisionsData;
   return (
     <ul className="divide-y divide-border/60" data-testid="console-block-decisions">
       {data.items.map((item) => (
-        <li key={item.id} className="flex items-start justify-between gap-3 py-2 first:pt-0 last:pb-0">
-          <div className="min-w-0">
-            <div className="truncate text-sm text-foreground">{item.summary ?? t("console.decisions.untitled")}</div>
-            <div className="mt-0.5 truncate text-xs text-muted-foreground">
-              {item.memberTitle ?? "—"} · {t("console.decisions.expires")} {time(item.expiresAt, i18n.language)}
+        <li key={item.id} className="py-2 first:pt-0 last:pb-0">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="truncate text-sm text-foreground">{item.summary ?? t("console.decisions.untitled")}</div>
+              <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                {item.memberTitle ?? "—"} · {t("console.decisions.expires")} {time(item.expiresAt, i18n.language)}
+              </div>
             </div>
+            <StatusPill
+              status={item.severity === "high" ? "failed" : item.severity === "low" ? "neutral" : "waiting"}
+              label={t(`console.decisions.severity.${item.severity}`, { defaultValue: item.severity })}
+            />
           </div>
-          <StatusPill
-            status={item.severity === "high" ? "failed" : item.severity === "low" ? "neutral" : "waiting"}
-            label={t(`console.decisions.severity.${item.severity}`, { defaultValue: item.severity })}
-          />
+          {/* A run-domain decision is answered through the run domain (the facet
+              forwards to its own route); the answer is never applied locally. */}
+          {onAnswerDecision ? (
+            <div className="mt-1 flex gap-2" data-testid={`console-decision-answer-${item.id}`}>
+              <Button size="xs" onClick={() => onAnswerDecision(item.id, "approve")}>
+                {t("console.decisions.approve")}
+              </Button>
+              <Button size="xs" variant="outline" onClick={() => onAnswerDecision(item.id, "reject")}>
+                {t("console.decisions.reject")}
+              </Button>
+            </div>
+          ) : null}
         </li>
       ))}
     </ul>
@@ -241,7 +261,7 @@ const BLOCK_TITLE_KEY: Record<string, string> = {
 };
 
 /** One block: title + renderer, or the honest empty state with its reason. */
-export function ConsoleBlock({ block }: { block: ConsoleBlockView }) {
+export function ConsoleBlock({ block, onAnswerDecision }: { block: ConsoleBlockView; onAnswerDecision?: AnswerDecisionHandler }) {
   const { t } = useTranslation();
   const titleKey = BLOCK_TITLE_KEY[block.block];
   const title = titleKey ? t(titleKey) : t("console.block.unknown");
@@ -267,14 +287,14 @@ export function ConsoleBlock({ block }: { block: ConsoleBlockView }) {
 
   return (
     <Card title={title} data-testid={`console-card-${block.block}`}>
-      <Renderer block={block} />
+      <Renderer block={block} onAnswerDecision={onAnswerDecision} />
     </Card>
   );
 }
 
 /** The whole console body: headline strip + the declared blocks in order, then
  *  the declared contract. */
-export function ConsoleBody({ view }: { view: ConsoleViewModel }) {
+export function ConsoleBody({ view, onAnswerDecision }: { view: ConsoleViewModel; onAnswerDecision?: AnswerDecisionHandler }) {
   const { t, i18n } = useTranslation();
   const headline = view.headline?.value;
   // When every declared block is absent for the same reason (typically "no run
@@ -305,7 +325,7 @@ export function ConsoleBody({ view }: { view: ConsoleViewModel }) {
       ) : (
         <div className="grid gap-3 lg:grid-cols-2">
           {view.blocks.map((block) => (
-            <ConsoleBlock key={block.block} block={block} />
+            <ConsoleBlock key={block.block} block={block} onAnswerDecision={onAnswerDecision} />
           ))}
         </div>
       )}

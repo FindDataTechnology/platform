@@ -1477,3 +1477,24 @@ export async function relaySend(channel, rawText) {
   }
   return { ok: true };
 }
+
+// Owner-scoped notify (notification-channel-binding): deliver to every channel
+// the owner bound (bot_channels.owner_email), reusing relaySend per channel.
+export async function relaySendForOwner(ownerEmail, rawText, { subject } = {}) {
+  const db = state.ctx?.db;
+  const text = subject ? `${subject}\n${rawText ?? ""}` : String(rawText ?? "");
+  if (!db?.isDbReady?.()) return { results: [], sent: 0, failed: 0, reason: "unavailable" };
+  const channels = db.listChannelsByOwner?.(ownerEmail) || [];
+  if (!channels.length) return { results: [], sent: 0, failed: 0, reason: "not-bound" };
+  const results = [];
+  for (const ch of channels) {
+    try {
+      const r = await relaySend(ch.name, text);
+      results.push({ channel: ch.name, ok: !!r?.ok, reason: r?.reason ?? null });
+    } catch (e) {
+      results.push({ channel: ch.name, ok: false, reason: String(e?.message ?? e).slice(0, 200) });
+    }
+  }
+  const sent = results.filter((r) => r.ok).length;
+  return { results, sent, failed: results.length - sent };
+}

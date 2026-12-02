@@ -40,10 +40,19 @@
 
 ## 7. 总集/真机验收
 
-- [ ] 7.1 CI：`test/fleet-bridge-stream.test.mjs`、`test/facet-run-interaction.test.mjs`、`test/facet-run-readout.test.mjs` 全绿。
-- [ ] 7.2 出片 + 部署（fd-build-channel → 公开快照 → relay/ccr → fd-infra-deploy tag bump → ArgoCD）。
-- [ ] 7.3 ego 真机：link 舰队 live 帧/答复/启停生效，运行域真值对得上。
-- [ ] 7.4 ego 真机：拔 `RUN_DOMAIN_BASE_URL` → 运行块 absent+原因、答复/启停禁用；运行域全停组织面仍可读；确认无派发。
+- [x] 7.1 CI：`test/fleet-bridge-stream.test.mjs`、`test/facet-run-interaction.test.mjs`、`test/facet-run-readout.test.mjs` 全绿。**2026-12-02 核实：公开 CI 19/19 绿。**
+- [x] 7.2 出片 + 部署（fd-build-channel → 公开快照 → relay/ccr → fd-infra-deploy tag bump → ArgoCD）。**2026-12-02 核实：facet pod 跑 law-bench/platform 镜像 `sha-dc4ad03`，`server/routes/fleet-bridge.js`、`facet/run-domain-client.js` 均在 pod 内、server.js 挂载存在。**
+- [ ] 7.3 ego 真机：link 舰队 live 帧/答复/启停生效，运行域真值对得上。**2026-12-02：前端接线已落（见下「UI wiring」），且已把 aloadtree 的 run-domain 舰队 `fleet_1792727750952_9ik9fj`（pack `56opYgliV9FYAmhmsDIJOw`，原 archived）置为 `paused`，使谦面 `情报站集群`（`flt_mx4zhnetxsttfz`）`linked=true`（从 facet pod 直调 run-readout 已返 200）。但新前端**未出片**，线上仍是旧 facet web，故 ego 无法对新 UI 取证；待下次出片后补跑。**
+- [ ] 7.4 ego 真机：拔 `RUN_DOMAIN_BASE_URL` → 运行块 absent+原因、答复/启停禁用；运行域全停组织面仍可读；确认无派发。**2026-12-02：同 7.3，阻断在「新前端未出片」；后端 absent/降级路径已有单测，但真机三态未取证。**
+
+## UI wiring（2026-12-02，facet-agui-run-and-review 前端缺口）
+
+后端 SSE/写回路由早已在产，但 facet web 从未消费 live 流、运行域决策只读、启停只按 busy 门控。本次（分支 `feat/facet-agui-ui-wiring`）补齐：
+
+- `facet/web/src/FleetsView.tsx`：`runLinked` 从 console 视图的 `runDomain.linked` 推导；linked 时用 `EventSource` 订阅 `/api/fleets/:id/stream`，渲染瞬时 `RUN_STARTED/RUN_FINISHED/RUN_ERROR`（带 memberId→岗位名、未知保持未知、心跳由 SSE 注释维持，失败显示「实时流暂不可得」且不影响快照）。
+- `facet/web/src/FleetsView.tsx`：运行域决策答复转发 `/api/fleets/:id/decisions/:id/answer`，成功后 `loadDetail` 重读运行域真值（无本地乐观置态），400/502 落错误；启停按钮与答复入口在 `!runLinked` 时禁用并显示「已启用（未接入执行方）」原因。
+- `web/src/components/console/ConsoleBody.tsx`：`ConsoleBody`/`ConsoleBlock`/`DecisionsBlock` 增加可选 `onAnswerDecision`（仅 facet 舰队页传入；share 页与壹座 cockpit 不传，保持只读）。
+- `web/src/locales/*/common.json`：新增 `console.decisions.approve/reject`（5 语齐）。
 
 ## Workflow follow-up
 

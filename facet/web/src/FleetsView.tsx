@@ -50,6 +50,17 @@ const STATE_KIND: Record<string, "running" | "paused" | "neutral"> = {
   archived: "neutral",
 };
 
+// An AG-UI run-lifecycle frame from the run domain (via this host's
+// `/api/fleets/:id/stream` proxy). Transient: it never enters the fleet detail
+// or any store — it is a live overlay and disappears on reload.
+interface LiveRunFrame {
+  type: "RUN_STARTED" | "RUN_FINISHED" | "RUN_ERROR";
+  memberId?: string | null;
+  message?: string | null;
+  at?: number | null;
+}
+const LIVE_FRAME_TYPES = new Set(["RUN_STARTED", "RUN_FINISHED", "RUN_ERROR"]);
+
 export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFleetId?: string | null; onOpenStudio?: (blueprintId: string | null) => void } = {}) {
   const { t } = useTranslation();
   const [fleets, setFleets] = useState<FleetSummary[] | null>(null);
@@ -80,6 +91,10 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
   const [edgeKind, setEdgeKind] = useState("handoff");
   const [edgeFrom, setEdgeFrom] = useState("");
   const [edgeTo, setEdgeTo] = useState("");
+  // Live run-lifecycle overlay (facet-agui-run-and-review 2.2/7.x). Only
+  // subscribed when the team is linked to a run domain; frames are transient.
+  const [liveFrames, setLiveFrames] = useState<LiveRunFrame[]>([]);
+  const [liveStatus, setLiveStatus] = useState<"idle" | "connecting" | "live" | "unavailable">("idle");
 
   const loadList = useCallback(async () => {
     setListError(null);
@@ -132,6 +147,49 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
   useEffect(() => {
     if (selected) void loadDetail(selected);
   }, [selected, loadDetail]);
+
+  // A team is "linked" only when the console read actually returned run facts
+  // from a run domain. Absent/unreachable is NOT linked — write controls must
+  // stay disabled rather than guess (facet-agui-run-and-review D6).
+  const runLinked = consoleView?.runDomain?.linked === true;
+
+  // Subscribe to the run domain's AG-UI lifecycle stream (proxied by this host).
+  // Transient by design: frames are never written back to the detail/store, and
+  // a failed stream degrades to "unavailable" without touching the snapshot.
+  useEffect(() => {
+    if (!selected || !runLinked) {
+      setLiveFrames([]);
+      setLiveStatus("idle");
+      return;
+    }
+    let es: EventSource;
+    setLiveFrames([]);
+    setLiveStatus("connecting");
+    try {
+      es = new EventSource(`/api/fleets/${encodeURIComponent(selected)}/stream`);
+    } catch {
+      setLiveStatus("unavailable");
+      return;
+    }
+    es.onopen = () => setLiveStatus("live");
+    es.onmessage = (ev: MessageEvent) => {
+      let frame: LiveRunFrame | null = null;
+      try {
+        frame = JSON.parse(ev.data) as LiveRunFrame;
+      } catch {
+        return;
+      }
+      if (!frame || !LIVE_FRAME_TYPES.has(frame.type)) return;
+      setLiveFrames((cur) => [...cur, frame as LiveRunFrame].slice(-20));
+    };
+    es.onerror = () => {
+      // Close so the browser does not reconnect-hammer a down run domain; the
+      // snapshot above stays readable.
+      setLiveStatus("unavailable");
+      es.close();
+    };
+    return () => es.close();
+  }, [selected, runLinked]);
 
   const createFleet = async () => {
     setBusy(true);
@@ -266,6 +324,32 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
         body: JSON.stringify({ choice }),
       });
       if (r.ok) await loadDetail(fleetId);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Answer a RUN-DOMAIN decision (facet-agui-run-and-review 3.2): forward to the
+  // run domain through this host's route, then re-read — never set local state
+  // optimistically. 400/502 surface as errors.
+  const answerRunDecision = async (decisionId: string, op: "approve" | "reject") => {
+    if (!selected) return;
+    setBusy(true);
+    setDetailError(null);
+    try {
+      const r = await fetch(`/api/fleets/${encodeURIComponent(selected)}/decisions/${encodeURIComponent(decisionId)}/answer`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ op }),
+      });
+      if (!r.ok) {
+        const body = await r.json().catch(() => ({}));
+        setDetailError(body.error ?? "答复失败（运行域未接受）");
+        return;
+      }
+      await loadDetail(selected);
+    } catch {
+      setDetailError("答复失败（运行域不可达）");
     } finally {
       setBusy(false);
     }
@@ -421,7 +505,8 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                       <Button
                         size="xs"
                         variant="outline"
-                        disabled={busy}
+                        disabled={busy || !runLinked}
+                        title={runLinked ? undefined : "已启用（未接入执行方）：启停需接入运行域"}
                         onClick={() =>
                           void patchFleet(detail.fleet.id, { state: detail.fleet.state === "active" ? "paused" : "active" })
                         }
@@ -457,6 +542,13 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
               <p className="text-xs text-muted-foreground" data-testid="facet-fleet-executor">
                 {t("fleetPlane.executor.none")}
               </p>
+              {/* Write controls (start/pause, decision answers) are gated on a
+                  live link to a run domain; say why instead of a silent disable. */}
+              {!runLinked ? (
+                <p className="mt-1 text-xs text-muted-foreground" data-testid="facet-fleet-run-gate">
+                  已启用（未接入执行方）：启停与运行域决策答复需接入运行域后可用。
+                </p>
+              ) : null}
               {renaming && detail.fleet.origin !== "platform" ? (
                 <div className="mt-2 flex items-center gap-2" data-testid="facet-fleet-rename">
                   <input
@@ -538,7 +630,47 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                 // cards. Filter them out of the shared console view so it does
                 // NOT render a second read-only copy of the same posts/edges.
                 view={{ ...consoleView, blocks: consoleView.blocks.filter((b) => b.block !== "team" && b.block !== "orchestration") }}
+                // Only a linked team may answer; an unlinked one keeps the block
+                // read-only and the gate notice above explains why.
+                onAnswerDecision={runLinked ? (id, op) => void answerRunDecision(id, op) : undefined}
               />
+            ) : null}
+
+            {/* Live run-lifecycle overlay (transient). Only meaningful for a
+                linked team; a failed stream says so instead of pretending. */}
+            {runLinked ? (
+              <Card title="实时运行流" data-testid="facet-fleet-live">
+                {liveStatus === "unavailable" ? (
+                  <p className="text-xs text-muted-foreground" data-testid="facet-fleet-live-unavailable">
+                    实时流暂不可得（不影响上方读数）。
+                  </p>
+                ) : liveFrames.length === 0 ? (
+                  <p className="text-xs text-muted-foreground" data-testid="facet-fleet-live-empty">
+                    {liveStatus === "live" ? "已连接，等待运行事件。" : "正在连接运行流…"}
+                  </p>
+                ) : (
+                  <ul className="space-y-1" data-testid="facet-fleet-live-frames">
+                    {liveFrames.map((f, i) => {
+                      const title = f.memberId
+                        ? detail.members.find((m) => m.id === f.memberId)?.title ?? `未知岗位（${f.memberId}）`
+                        : "未知岗位";
+                      const label =
+                        f.type === "RUN_STARTED" ? "开始运行" : f.type === "RUN_ERROR" ? "运行出错" : "运行结束";
+                      return (
+                        <li key={`${f.type}-${f.memberId ?? "?"}-${f.at ?? i}-${i}`} className="flex items-baseline justify-between gap-2 text-xs">
+                          <span className="min-w-0 truncate text-foreground">
+                            {title} · {label}
+                            {f.type === "RUN_ERROR" && f.message ? `：${f.message}` : ""}
+                          </span>
+                          <span className="shrink-0 text-muted-foreground">
+                            {f.at ? new Date(f.at).toLocaleTimeString() : "—"}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </Card>
             ) : null}
 
             <Card title={t("fleetPlane.members.title")}>
