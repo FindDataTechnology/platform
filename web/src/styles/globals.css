@@ -68,6 +68,19 @@
   --color-accent: light-dark(oklch(0.96 0 0), oklch(0.24 0 0));
   --color-accent-foreground: light-dark(oklch(0.22 0 0), oklch(0.96 0 0));
 
+  /* Conversation surface semantics (openspec: unify-conversation-surface 3.1).
+   * One vocabulary every chat host renders through; brand differences arrive
+   * only through `chat-accent`. Each value pins the neutral/signal step it
+   * replaces, so consuming a token instead of the raw semantic name is
+   * visually a no-op. */
+  --color-chat-accent: light-dark(oklch(0.48 0.16 250), oklch(0.64 0.16 250));
+  --color-chat-user-bubble: light-dark(oklch(0.96 0 0), oklch(0.24 0 0));
+  --color-chat-user-bubble-foreground: light-dark(oklch(0.22 0 0), oklch(0.96 0 0));
+  --color-chat-activity-surface: light-dark(oklch(0.96 0 0), oklch(0.23 0 0));
+  --color-chat-tool-running: light-dark(oklch(0.48 0.16 250), oklch(0.64 0.16 250));
+  --color-chat-tool-done: light-dark(oklch(0.52 0.15 145), oklch(0.72 0.17 145));
+  --color-chat-tool-error: light-dark(oklch(0.52 0.22 25), oklch(0.62 0.22 25));
+
   /* Signals. `destructive` needs the same two-step split as `primary`, and for
    * the same reason: as error TEXT on a near-black surface it must be light
    * (0.62 → 4.8:1), but as a FILL under white text it must be dark (0.55 →
