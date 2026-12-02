@@ -5614,6 +5614,8 @@
     "decisions": {
       "untitled": "未命名事项",
       "expires": "截止",
+      "approve": "批准",
+      "reject": "驳回",
       "severity": {
         "high": "高",
         "normal": "一般",

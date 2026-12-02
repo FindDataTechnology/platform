@@ -5614,6 +5614,8 @@
     "decisions": {
       "untitled": "Elemento sin título",
       "expires": "vence",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
       "severity": {
         "high": "Alta",
         "normal": "Normal",
