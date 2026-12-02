@@ -1,6 +1,8 @@
 # Tasks
 
 > 状态（2026-12-01，暂停·非废弃）：§1 契约层 5/5、§7.1/7.2 已完成（`@finddatatechnology/chat-kit` 0.1.1 已发 npm；`packages/core` 已改为转发）；§2 的呈现组件已抽到 `web/src/components/chat-kit/`（UserTurn/AssistantTurn/ToolBlock/ThinkingBlock/SkillBlock/ActivityGroup/ActionCard/QuestionCard/InputRequestCard/Composer/ChatWelcome/Markdown/ControlStrip 均在）。未完成的是「接线层」：部署开关 `CHAT_KIT`、`/chat` 与 `CopilotDock` 实迁、智语站内/访客、谦面 alias、§8 的传输/渲染/设计/同形四条门。续作前置：先在 CI 跑一次全量 e2e 作为 parity 基线（本机 8GB 不跑）。
+>
+> 2026-12-02：parity 基线已取得——公开仓 `app-e2e` run 46818028890 绿（快照自 paas origin/main `e91732698`），CI run 46818028781 的 e2e 4/4 分片与 flake-budget 聚合均绿（同 run 的 unit 红为无关用例：repo scan 基线、channels 绑定、staleness catch-up）。据此推进 2.6 一项；其余接线层与门仍未动，勿视为整体复工。
 
 ## 1. 契约层（packages/core）
 
@@ -17,7 +19,7 @@
 - [ ] 2.3 抽出统一 `Composer` 外壳（宿主槽：语音、附件、控件条、mention），主对话与房间各保留自己的槽实现；e2e 断言主对话 composer 行为不变
 - [ ] 2.4 抽出统一 `Welcome` 结构（问候 + 建议卡 prefill + 最近/上下文 + 主行动），壹座与弱化宿主各注入内容；断言点击建议卡只预填不自动发送
 - [ ] 2.5 把 `Markdown` 定为唯一渲染器并迁入 `chat-kit/`；单测覆盖图表 fence 半截/非法回退、危险协议链接不外露
-- [ ] 2.6 合并 `InputRequestCard` 与 `InputRequestInboxCard` 的字段渲染为一份 `FieldControl`；两处 e2e 断言字段行为一致
+- [x] 2.6 合并 `InputRequestCard` 与 `InputRequestInboxCard` 的字段渲染为一份 `FieldControl`；两处 e2e 断言字段行为一致。已完成：`FieldControl` 仅存于 `chat-kit/InputRequestCard.tsx` 并由收件箱导入（`idPrefix="inbox-ir"` 保留各自 DOM id）；`scripts/test-input-request-field-parity.mjs` 钉「唯一定义 + 收件箱七种字段走共享控件」。注：收件箱由此获得 `file` 字段与 `multiline rows=3`，与聊天内一致；收件箱自身无 e2e，parity 由该渲染测试承担。
 - [ ] 2.7 加 controller 适配器：壹座 `useChatStore` → `ConversationController`；单测断言 Kit 不 import store 单例（grep 门）
 
 ## 3. 壳与主题

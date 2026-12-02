@@ -65,17 +65,22 @@ function missingRequired(card: InputCard, values: Record<string, unknown>): stri
 const inputClass =
   "w-full rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary";
 
-function FieldControl({
+// The one field renderer for input-request cards, in-chat and in the inbox.
+// Both hosts must agree on markup, so the inbox imports this instead of keeping
+// a near-copy (openspec: unify-conversation-surface 2.6).
+export function FieldControl({
   field,
   value,
   onChange,
+  idPrefix = "ir-field",
 }: {
   field: InputField;
   value: unknown;
   onChange: (next: unknown) => void;
+  idPrefix?: string;
 }) {
   const { t } = useTranslation();
-  const id = `ir-field-${field.key}`;
+  const id = `${idPrefix}-${field.key}`;
   if (field.kind === "boolean") {
     return (
       <label className="flex items-center gap-2 text-xs text-foreground" htmlFor={id}>

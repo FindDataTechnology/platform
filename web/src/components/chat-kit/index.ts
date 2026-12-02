@@ -22,5 +22,5 @@ export { TurnArtifactStrip } from "./TurnArtifactStrip";
 export { ActionCard } from "./ActionCard";
 export type { ActionProposal, UserFilledArg } from "./ActionCard";
 export { QuestionCard } from "./QuestionCard";
-export { InputRequestCard, StandaloneInputRequestCard } from "./InputRequestCard";
+export { InputRequestCard, StandaloneInputRequestCard, FieldControl } from "./InputRequestCard";
 export { PlanPanel, PlanDock, TodoList } from "./PlanPanel";
