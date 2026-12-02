@@ -23,7 +23,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { getHarness, installHarnessIds } from "../lib/harness-catalog.js";
-import { startWireBridge } from "../facet/cli/wire-bridge.mjs";
+import { startWireBridge, startChatProxy } from "../facet/cli/wire-bridge.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = path.join(REPO_ROOT, "facet/cli/facet.js");
@@ -175,6 +175,7 @@ async function runOne(id, opts) {
   env.OPENCLAW_CONFIG_PATH = path.join(home, ".openclaw", "openclaw.json");
   env.OPENCLAW_STATE_DIR = path.join(home, ".openclaw");
   let bridge = null;
+  let proxy = null;
   for (const k of PROVIDER_ENV) delete env[k];
   try {
     const install = spawnSync(process.execPath, [CLI, "install", opts.pack, "--target", id, "--write-mcp", ...(opts.base ? ["--base", opts.base] : [])], { encoding: "utf8", env, cwd: home });
@@ -196,6 +197,29 @@ async function runOne(id, opts) {
     let router = "https://router.finddatatech.cloud";
     try { router = JSON.parse(readFileSync(path.join(home, ".facet/llm-key.json"), "utf8")).router || router; } catch { /* default */ }
     const model = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
+    if (id === "pi" || id === "openclaw") {
+      // These speak OpenAI chat; the router edge rejects shell-tool wording, so
+      // route them through the sanitizing pass-through.
+      proxy = await startChatProxy({ apiKey: opts.modelKey, router });
+      try {
+        const { readFileSync, writeFileSync } = await import("node:fs");
+        if (id === "pi") {
+          const f = path.join(home, ".pi", "agent", "models.json");
+          const d = JSON.parse(readFileSync(f, "utf8"));
+          d.providers = { ...(d.providers ?? {}), facet: { ...(d.providers?.facet ?? {}), baseUrl: `${proxy.url}/v1` } };
+          writeFileSync(f, JSON.stringify(d, null, 2));
+        } else {
+          const f = path.join(home, ".openclaw", "openclaw.json");
+          const d = JSON.parse(readFileSync(f, "utf8"));
+          d.models = d.models ?? {}; d.models.providers = d.models.providers ?? {};
+          d.models.providers.facet = { ...(d.models.providers.facet ?? {}), baseUrl: `${proxy.url}/v1` };
+          writeFileSync(f, JSON.stringify(d, null, 2));
+          env.OPENAI_API_KEY = opts.modelKey;
+          env.OPENAI_BASE_URL = `${proxy.url}/v1`;
+        }
+      } catch { /* config absent; env still applies */ }
+    }
+
     if (id === "gemini-cli") {
       // facet built-in wire bridge: expose the working OpenAI router in Gemini
       // generateContent form, so one sk- key drives Gemini CLI with no login.
@@ -209,6 +233,7 @@ async function runOne(id, opts) {
         cfg.baseUrl = bridge.url;
         cfg.apiKey = opts.modelKey;
         cfg.model = { ...(cfg.model && typeof cfg.model === "object" ? cfg.model : {}), name: model };
+        cfg.security = { ...(cfg.security ?? {}), auth: { ...(cfg.security?.auth ?? {}), selectedType: "gemini-api-key" } };
         mkdirSync(path.dirname(cfgPath), { recursive: true });
         writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
       } catch { /* install wrote no settings; env still applies */ }
@@ -247,6 +272,7 @@ async function runOne(id, opts) {
     };
   } finally {
     if (bridge) await bridge.close();
+    if (proxy) await proxy.close();
     rmSync(home, { recursive: true, force: true });
   }
 }

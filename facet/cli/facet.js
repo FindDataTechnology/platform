@@ -1871,8 +1871,10 @@ async function writeLlmConfig(target, key, router) {
     const modelId = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
     doc.apiKey = key;
     doc.baseUrl = router;
-    // gemini-cli 0.41 validates `model` as an object ({ name }), not a string.
+    // gemini-cli 0.41 validates `model` as an object ({ name }) and needs an
+    // explicit auth method in settings for a clean (login-free) profile.
     doc.model = { ...(doc.model && typeof doc.model === "object" ? doc.model : {}), name: modelId };
+    doc.security = { ...(doc.security ?? {}), auth: { ...(doc.security?.auth ?? {}), selectedType: "gemini-api-key" } };
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify(doc, null, 2) + "\n", "utf8");
     await chmod(file, 0o600);
