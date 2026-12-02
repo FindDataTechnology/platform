@@ -249,7 +249,20 @@ test("category rides publish and curation writes follow their permission split",
   try {
     const reg = createPackRegistry({ file: path.join(dir, "packs.db") });
     const author = "author@example.com";
-    const { id } = reg.publish({ email: author, manifest: validManifest({ category: "legal" }) });
+    const { id } = reg.publish({
+      email: author,
+      // Featured is a translated promise: the rail only shows a flagged pack
+      // when all five display tracks exist (gateway/packs.js summaryOf).
+      manifest: validManifest({
+        category: "legal",
+        i18n: {
+          en: { name: "Legal Contracts", description: "Contract review workflow" },
+          es: { name: "Contratos legales", description: "Flujo de revisión de contratos" },
+          fr: { name: "Contrats juridiques", description: "Flux de révision des contrats" },
+          ja: { name: "法務契約", description: "契約レビューのワークフロー" },
+        },
+      }),
+    });
 
     // Author-declared category is visible on summary surfaces.
     assert.equal(reg.get(id).category, "legal");

@@ -98,6 +98,7 @@ const { registerConnectorRoutes } = await import("../server/routes/connector.js"
 const { registerExtensionRoutes } = await import("../server/routes/extensions.js");
 const { attachTurnStateModule } = await import("../server/context.js");
 const { attachDshEvents } = await import("../server/dsh-events.js");
+const { probeHttpServers } = await import("../mcp-preflight.js");
 const { availableMcpNames } = await import("../server/routes/overlay.js");
 const bridge = await import("../registry-bridge.js");
 
@@ -349,6 +350,15 @@ test("2.5b a 401 on a connector binding row marks only that binding (add-connect
   // and legacy colon names resolve to null, so a colon-shaped tool name here
   // would silently mark nothing.
   const ROW_A = bindings.bindingServerName(bindings.bindingSlot("pack-a", "kingdee-cloud"));
+  // Production records the ref+slot probe group during composition; seed the
+  // same auth-rejected verdict so the tool-layer rule can judge this ref.
+  await probeHttpServers(
+    [{ config: { serverName: ROW_A, transport: "streamable-http", url: "https://connector.example.test/mcp" } }],
+    {
+      credentials: { byName: { [ROW_A]: { credentialRef: "connector-binding", slot: bindings.bindingSlot("pack-a", "kingdee-cloud") } } },
+      fetchImpl: async () => ({ ok: false, status: 401, headers: { get: () => null }, text: async () => "" }),
+    },
+  );
   fire(`mcp__${ROW_A}__kingdee_list_bills`);
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(updateCalls.length, 1, "profile re-applied once");
@@ -557,6 +567,15 @@ test("2.5 a 401 from the mcp.json connector row invalidates the PAT exactly once
 
   const fire = () => ctx.handleDshEvent(toolEvent("c1", "mcp__connector__list_connections", "HTTP 401 Unauthorized"));
 
+  // Seed the probe group the composition would have recorded for this ref.
+  await probeHttpServers(
+    [{ config: { serverName: "connector", transport: "streamable-http", url: PROBE_URL } }],
+    {
+      credentials: { byName: { connector: { credentialRef: "connector" } } },
+      fetchImpl: async () => ({ ok: false, status: 401, headers: { get: () => null }, text: async () => "" }),
+    },
+  );
+
   fire();
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(connectorCredentials.status(email).stale, true, "PAT invalidated");
@@ -590,6 +609,20 @@ test("2.5 a 401 from a registry DB row still goes stale (regression)", async () 
   ctx.dshUpdateMcp = () => { updateCalls.push(1); return Promise.resolve(); };
 
   ctx.turnStateFor("session-1").toolNames.set("c2", "mcp__reg-401__query");
+  // Seed the probe group the composition would have recorded for this ref.
+  // The registry token is shared by every registry-origin server, so the
+  // invalidation rule judges the WHOLE ref: re-probe every recorded entry as
+  // auth-rejected (preserving slots), plus this DB row, before firing.
+  const { getPreflightStatus } = await import("../mcp-preflight.js");
+  const regEntries = getPreflightStatus().filter((s) => s.credentialRef === "registry");
+  const names = [...new Set([...regEntries.map((s) => s.name), "reg-401"])];
+  await probeHttpServers(
+    names.map((name) => ({ config: { serverName: name, transport: "streamable-http", url: "https://registry.example.test/y/mcp" } })),
+    {
+      credentials: { byName: Object.fromEntries(names.map((name) => [name, { credentialRef: "registry", slot: regEntries.find((s) => s.name === name)?.slot ?? "" }])) },
+      fetchImpl: async () => ({ ok: false, status: 401, headers: { get: () => null }, text: async () => "" }),
+    },
+  );
   ctx.handleDshEvent({
     method: "session.event",
     params: {

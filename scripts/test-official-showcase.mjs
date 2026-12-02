@@ -59,7 +59,20 @@ function seedRegistry() {
   // featured (featured is a curation column, never a manifest key).
   const template = reg.publish({ email: "official@finddata.cloud", manifest: FLEET_MANIFEST() });
   const assistant = reg.publish({ email: "official@finddata.cloud", manifest: ASSISTANT_MANIFEST() });
-  const featured = reg.publish({ email: "official@finddata.cloud", manifest: { ...PLAIN_MANIFEST(), name: "官方精选" } });
+  const featured = reg.publish({
+    email: "official@finddata.cloud",
+    manifest: {
+      ...PLAIN_MANIFEST(),
+      name: "官方精选",
+      // The featured rail requires all five display tracks (summaryOf gate).
+      i18n: {
+        en: { name: "Official picks", description: "Curated by the official roster" },
+        es: { name: "Selección oficial", description: "Curada por el equipo oficial" },
+        fr: { name: "Sélection officielle", description: "Sélectionnée par l'équipe officielle" },
+        ja: { name: "公式セレクション", description: "公式チームが厳選" },
+      },
+    },
+  });
   reg.setCuration({ id: featured.id, actor: { email: "admin@x", admin: true }, featured: true });
   // Outsider author: a team-shaped pack that must NOT enter the official
   // segments even though its structure matches (self-declaration is ignored).

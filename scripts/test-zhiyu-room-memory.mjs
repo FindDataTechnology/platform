@@ -147,8 +147,8 @@ test("a guest's turn injects nothing and issues zero fd-memory requests", async 
       message: { content: "你好" },
       mode: "direct",
     });
-    assert.ok(!prompt.includes("【工作记忆】"), "guests never receive memory");
-    assert.equal(prompt, zhiyu.router.buildPrompt({ room, agentMember: target, sender: guest, message: { content: "你好" }, mode: "direct" }), "byte-identical to the memory-off prompt");
+    assert.ok(!prompt.text.includes("【工作记忆】"), "guests never receive memory");
+    assert.equal(prompt.text, zhiyu.router.buildPrompt({ room, agentMember: target, sender: guest, message: { content: "你好" }, mode: "direct" }), "byte-identical to the memory-off prompt");
     assert.equal(mem.seen.length, 0, "no fd-memory traffic for a guest");
     assert.equal(calls.length, 0);
   } finally {

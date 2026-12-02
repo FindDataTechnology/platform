@@ -61,6 +61,7 @@ const { registerAuth } = await import("../server/auth.js");
 const { registerRegistryRoutes } = await import("../server/routes/registry.js");
 const { registerExtensionRoutes } = await import("../server/routes/extensions.js");
 const { attachDshEvents } = await import("../server/dsh-events.js");
+const { probeHttpServers } = await import("../mcp-preflight.js");
 const bridge = await import("../registry-bridge.js");
 
 // Registry stub: two MCP servers, one group-gated (groups come from the
@@ -340,6 +341,18 @@ test("2.3 a 401 tool/result from a registry server marks the credential stale", 
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(registryCredentials.status(email).stale, false, "non-MCP tool ignored");
   assert.equal(updateCalls.length, 0);
+
+  // Production records the ref's probe group during profile composition
+  // (mcp-preflight). Without it the tool-layer rule stays conservative by
+  // design (f940b5b7c: one shared-ref 401 is not proof). Seed the same
+  // auth-rejected verdict before firing the tool-level 401.
+  await probeHttpServers(
+    [{ config: { serverName: "fd-report", transport: "streamable-http", url: "https://registry.example.test/fd-report/mcp" } }],
+    {
+      credentials: { byName: { "fd-report": { credentialRef: "registry" } } },
+      fetchImpl: async () => ({ ok: false, status: 401, headers: { get: () => null }, text: async () => "" }),
+    },
+  );
 
   // The registry-backed MCP tool: 401 ⇒ stale + re-applied profile + ping.
   ctx.turnStateFor("session-1").toolNames.set("c1", "mcp__fd-report__query");
