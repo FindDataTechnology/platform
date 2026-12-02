@@ -38,7 +38,7 @@ test("target unreachable: failed run naming the target/socket", () => {
     "unreachable",
   );
   assert.equal(
-    deriveBackupState({ configured: true, enabled: true, lastRun: run({ status: "failed", error: "connect ECONNREFUSED 100.64.0.10:9000" }) }),
+    deriveBackupState({ configured: true, enabled: true, lastRun: run({ status: "failed", error: "connect ECONNREFUSED 203.0.113.10:9000" }) }),
     "unreachable",
   );
 });
