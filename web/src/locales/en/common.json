@@ -6282,5 +6282,48 @@
     "actNewRoom": "New space",
     "actCopilot": "Open copilot",
     "actSettings": "Open settings"
+  },
+  "knowledge": {
+    "bulk": {
+      "selected": "Selected {{count}}",
+      "selectAll": "Select all",
+      "clear": "Clear",
+      "publish": "Publish",
+      "review": "Review",
+      "statusLabel": "Bulk status",
+      "applyStatus": "Set status",
+      "tagsLabel": "Bulk tags",
+      "tagsPlaceholder": "tags, comma-separated",
+      "applyTags": "Set tags",
+      "report": "Per-item report",
+      "done": "Done: {{ok}} ok · {{failed}} failed",
+      "empty": "Select pages first",
+      "failedTitle": "Bulk action failed"
+    },
+    "editor": {
+      "unsaved": "Unsaved",
+      "saved": "Saved"
+    },
+    "metrics": {
+      "title": "Knowledge metrics",
+      "refresh": "Refresh",
+      "loadFailed": "Metrics unavailable",
+      "loading": "Loading…",
+      "pages": "Pages",
+      "ownShared": "own {{own}} · shared {{shared}}",
+      "byTrust": "By trust",
+      "byStatus": "By status",
+      "review": "Review",
+      "reviewed": "reviewed {{reviewed}} · unreviewed {{unreviewed}}",
+      "noData": "No data",
+      "latency": {
+        "title": "Review latency",
+        "value": "median {{median}}h · avg {{avg}}h ({{samples}} samples)"
+      },
+      "search": "Search",
+      "searchUsage": "{{total}} searches · citation rate {{rate}}",
+      "attestations": "Attestations",
+      "attestationFailed": "{{count}} failed runs"
+    }
   }
 }

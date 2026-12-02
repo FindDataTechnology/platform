@@ -231,3 +231,55 @@ export async function listKnowledgeTypes(): Promise<string[]> {
   const j = await jsonOrThrow<{ types: string[] }>(await http("/api/knowledge/types"));
   return j.types ?? [];
 }
+
+export type KnowledgeBulkAction = "publish" | "status" | "tags" | "review";
+
+export interface KnowledgeBulkResultItem {
+  id: string;
+  ok: boolean;
+  error?: string;
+  // Action-specific echoes (published/unchanged, status, tags, trust, …).
+  [key: string]: unknown;
+}
+
+export interface KnowledgeBulkReport {
+  action: KnowledgeBulkAction;
+  total: number;
+  succeeded: number;
+  failed: number;
+  results: KnowledgeBulkResultItem[];
+}
+
+// POST /api/knowledge/bulk — per-item report; HTTP 200 even on partial failure.
+export async function bulkKnowledge(input: {
+  ids: string[];
+  action: KnowledgeBulkAction;
+  status?: string;
+  superseded_by?: string;
+  tags?: string[];
+}): Promise<KnowledgeBulkReport> {
+  return jsonOrThrow<KnowledgeBulkReport>(
+    await http("/api/knowledge/bulk", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(input) }),
+  );
+}
+
+export interface KnowledgeMetrics {
+  pages: {
+    total: number;
+    own: number;
+    shared: number;
+    byTrust: Record<string, number>;
+    byStatus: Record<string, number>;
+  };
+  review: {
+    reviewed: number;
+    unreviewed: number;
+    latency: { samples: number; averageHours: number | null; medianHours: number | null };
+  };
+  search: { total: number; withConceptHits: number; citationRate: number | null };
+  attestations: { latestByVerdict: Record<string, number>; failedRuns: number };
+}
+
+export async function getKnowledgeMetrics(): Promise<KnowledgeMetrics> {
+  return jsonOrThrow<KnowledgeMetrics>(await http("/api/knowledge/metrics"));
+}

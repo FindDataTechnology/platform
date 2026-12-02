@@ -409,6 +409,56 @@ export function verifyConcept(id, humanId) {
   return writeConcept({ id, frontmatter: { ...concept.frontmatter, verified }, body: concept.body });
 }
 
+// ── Bulk authoring operations (openspec: knowledge-authoring-ops) ────────────
+//
+// Each item is attempted independently: one bad id cannot roll back or abort
+// the rest. The caller gets a per-item report and decides what to retry. That
+// is deliberate — the bundle is the source of truth and a partial success is
+// still real, unlike a transaction spanning files and the shared copy.
+
+export const BULK_ACTIONS = new Set(["publish", "status", "tags", "review"]);
+const BULK_STATUSES = new Set(["draft", "stable", "deprecated"]);
+
+export function bulkConcepts({ ids = [], action, status, supersededBy, tags, by = "unknown" } = {}) {
+  const list = [...new Set((Array.isArray(ids) ? ids : []).map((id) => String(id || "").trim()).filter(Boolean))];
+  if (!list.length) throw new Error("ids is required");
+  if (!BULK_ACTIONS.has(action)) throw new Error(`unknown bulk action: ${action}`);
+  if (action === "status" && !BULK_STATUSES.has(status)) {
+    throw new Error(`status must be one of ${[...BULK_STATUSES].join(", ")}`);
+  }
+  if (action === "tags" && (!Array.isArray(tags) || tags.some((t) => typeof t !== "string"))) {
+    throw new Error("tags must be an array of strings");
+  }
+  if (action === "review" && !String(by || "").startsWith("human:")) {
+    throw new Error("verification requires a human:<id> actor");
+  }
+
+  const results = list.map((id) => {
+    try {
+      if (action === "publish") {
+        const page = publishConcept(id, { by });
+        return { id, ok: true, published: page.published, unchanged: page.unchanged };
+      }
+      if (action === "status") {
+        const patch = { status };
+        if (status === "deprecated" && supersededBy) patch.superseded_by = supersededBy;
+        const page = updateConceptFrontmatter(id, patch);
+        return { id, ok: true, status: page.status, supersededBy: page.supersededBy };
+      }
+      if (action === "tags") {
+        const page = updateConceptFrontmatter(id, { tags: tags.map((t) => t.trim()).filter(Boolean) });
+        return { id, ok: true, tags: page.tags };
+      }
+      const page = verifyConcept(id, by);
+      return { id, ok: true, trust: page.trust, verifiedAt: page.verifiedAt };
+    } catch (err) {
+      return { id, ok: false, error: err.message };
+    }
+  });
+  const succeeded = results.filter((r) => r.ok).length;
+  return { action, total: list.length, succeeded, failed: list.length - succeeded, results };
+}
+
 export function addLink(fromId, toId, { remove = false } = {}) {
   const concept = getConcept(fromId);
   if (!concept) throw new Error("concept does not exist");

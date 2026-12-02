@@ -65,7 +65,7 @@ TBD - created by archiving change facet-owns-its-fleets. Update Purpose after ar
 
 谦面的舰队能力 SHALL 只覆盖组织面：舰队的声明与编辑、岗位与节奏、启停状态、模型与预算声明、决策项的呈现与答复记录。
 
-谦面 MUST NOT 派发回合、MUST NOT 持有执行进程、MUST NOT 在本能力内产生 agent 输出。舰队是否真的在跑、跑在哪个 harness 上，由外部执行方决定并回报；谦面读面 MUST 把「未接入执行方」呈现为一个显式状态，MUST NOT 显示为「正在运行」。**谦面 SHALL 经只读跨域拉取，回映外部执行方对同一支队的运行事实（待拍板 / 回合 / 汇报 / 执行状态）——这是「由外部执行方回报」的读面落实；回映 MUST 只读，且「运行态可读 / 不可达 / 未接入」三态须如实区分，MUST NOT 只用一个笼统的「未接入」。**
+谦面 MUST NOT 派发回合、MUST NOT 持有执行进程、MUST NOT 在本能力内产生 agent 输出。舰队是否真的在跑、跑在哪个 harness 上，由外部执行方决定并回报；谦面读面 MUST 把「未接入执行方」呈现为一个显式状态，MUST NOT 显示为「正在运行」。谦面 SHALL 经只读跨域拉取，回映外部执行方对同一支队的运行事实（待拍板 / 回合 / 汇报 / 执行状态）——这是「由外部执行方回报」的读面落实；回映 MUST 只读，且「运行态可读 / 不可达 / 未接入」三态须如实区分，MUST NOT 只用一个笼统的「未接入」。接入执行方时，谦面 MAY 经标准协议转达主人对决策的答复与启停，但该转达 MUST NOT 被实现为自行执行——谦面仍不跑、不派发、不产生输出。
 
 岗位的执行 harness SHALL 作为声明被记录（可指向任意受支持的 harness），MUST NOT 在谦面侧硬编码某一种 harness。
 
@@ -88,6 +88,11 @@ TBD - created by archiving change facet-owns-its-fleets. Update Purpose after ar
 
 - **WHEN** 查看某岗位的执行 harness 声明
 - **THEN** 该声明可指向任一受支持的 harness 名，且谦面代码中不存在「只接受某一种 harness」的硬编码分支
+
+#### Scenario: 接入后转达仍不执行
+
+- **WHEN** 主人对一支已接入执行方的舰队答复决策或启停
+- **THEN** 谦面把动作转达给执行方（经运行域既有决策/启停口），自身不派发回合、不持有执行进程
 
 ### Requirement: 两个宿主的舰队呈现不分叉
 
@@ -321,3 +326,17 @@ TBD - created by archiving change facet-owns-its-fleets. Update Purpose after ar
 
 - **WHEN** 在壹座 cockpit（或只读镜像）查看同一团队
 - **THEN** 岗位与结构呈现与谦面一致、含同样的徽标，但不提供任何写操作
+
+### Requirement: 舰队编制可含外部 A2A 成员并只读呈现身份与健康
+
+谦面舰队编制 SHALL 支持外部 A2A 成员（模板 `existing-a2a` 承载），并在详情中只读呈现其 agent 身份与健康。健康信息 MUST 反映其采集时间；陈旧或未知的健康 MUST 标为未知，MUST NOT 呈现为当前在线。
+
+#### Scenario: 外部 A2A 成员可见
+
+- **WHEN** 一个舰队的编制含一名外部 A2A 成员
+- **THEN** 详情列出该成员并显示其 agent 身份，健康为「未知」时如实标注，不显示为在线
+
+#### Scenario: 未知健康不冒充在线
+
+- **WHEN** 某 A2A 成员没有可用的新鲜健康记录
+- **THEN** 详情显示「健康未知」，MUST NOT 显示为在线

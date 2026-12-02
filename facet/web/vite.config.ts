@@ -34,6 +34,11 @@ export default defineConfig({
     ],
     alias: {
       "@": WEB_SRC,
+      // facet/web sits one level deeper than web/: its `file:` dep resolves to
+      // facet/packages/core (absent). Point the shared core at the repo root so
+      // the build resolves it without changing the install-time lock shape
+      // (a ../../ file: dep makes `npm ci` reject the lock).
+      "@platform/core": path.resolve(import.meta.dirname, "../../packages/core/src/index.ts"),
     },
   },
   base: "/",

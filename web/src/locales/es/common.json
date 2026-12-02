@@ -6282,5 +6282,48 @@
     "actNewRoom": "Nuevo espacio",
     "actCopilot": "Abrir copiloto",
     "actSettings": "Abrir ajustes"
+  },
+  "knowledge": {
+    "bulk": {
+      "selected": "Seleccionados {{count}}",
+      "selectAll": "Seleccionar todo",
+      "clear": "Limpiar",
+      "publish": "Publicar",
+      "review": "Revisar",
+      "statusLabel": "Estado masivo",
+      "applyStatus": "Aplicar estado",
+      "tagsLabel": "Etiquetas masivas",
+      "tagsPlaceholder": "etiquetas, separadas por comas",
+      "applyTags": "Aplicar etiquetas",
+      "report": "Informe por elemento",
+      "done": "Hecho: {{ok}} ok · {{failed}} fallidos",
+      "empty": "Selecciona páginas primero",
+      "failedTitle": "Error en la acción masiva"
+    },
+    "editor": {
+      "unsaved": "Sin guardar",
+      "saved": "Guardado"
+    },
+    "metrics": {
+      "title": "Métricas de conocimiento",
+      "refresh": "Actualizar",
+      "loadFailed": "Métricas no disponibles",
+      "loading": "Cargando…",
+      "pages": "Páginas",
+      "ownShared": "propias {{own}} · compartidas {{shared}}",
+      "byTrust": "Por confianza",
+      "byStatus": "Por estado",
+      "review": "Revisión",
+      "reviewed": "revisadas {{reviewed}} · sin revisar {{unreviewed}}",
+      "noData": "Sin datos",
+      "latency": {
+        "title": "Latencia de revisión",
+        "value": "mediana {{median}}h · media {{avg}}h ({{samples}} muestras)"
+      },
+      "search": "Búsqueda",
+      "searchUsage": "{{total}} búsquedas · tasa de citación {{rate}}",
+      "attestations": "Atestaciones",
+      "attestationFailed": "{{count}} ejecuciones fallidas"
+    }
   }
 }

@@ -395,6 +395,7 @@ async function toolSearchLibrary({ query, collection, doc, limit } = {}) {
   const conceptHits = scoped
     ? []
     : lexical.filter((h) => h.kind === "concept" && conceptInBoundary(h));
+  db.recordKnowledgeSearch({ query: String(query ?? ""), conceptHits: conceptHits.length });
   const docLexical = lexical.filter((h) => h.kind !== "concept");
   // Semantic rung: opt-in, and it can only ever ADD candidates or be absent —
   // never replace the lexical answer. A lane failure downgrades the label, it
