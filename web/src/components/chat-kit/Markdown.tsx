@@ -13,7 +13,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { showToast } from "@/components/ui/toast";
 import { EChart } from "@/components/EChart";
-import { canonicalChartHash, useChatStore } from "@platform/core";
+import { canonicalChartHash, parseChartOption, safeHref, useChatStore } from "@platform/core";
 import { useChartCaptured } from "@/hooks/useResourceStatus";
 import { usePreviewStore } from "@/hooks/usePreviewStore";
 import { baseName, fileLinkRef, fileUrl } from "@/lib/file-preview";
@@ -91,6 +91,7 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
     <div className="text-[15px] leading-7 text-foreground">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
+        urlTransform={safeHref}
         components={{
           // Override everything explicitly — no @tailwindcss/typography needed.
           p: (props) => <p className="my-2 whitespace-pre-wrap" {...props} />,
@@ -203,16 +204,7 @@ function ChartBlock({ code }: { code: string }) {
     };
   }, [code]);
 
-  const option = useMemo(() => {
-    try {
-      const parsed: unknown = JSON.parse(code);
-      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-        ? (parsed as object)
-        : null;
-    } catch {
-      return null;
-    }
-  }, [code]);
+  const option = useMemo(() => parseChartOption(code), [code]);
   if (!option) return <HighlightedCode code={code} lang="echarts" />;
   return (
     <div className="relative">

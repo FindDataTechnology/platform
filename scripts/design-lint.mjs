@@ -21,6 +21,12 @@
 //                      `px-2 py-0.5`, `text-[10px]` inside a button, or an explicit
 //                      `h-5`/`h-6`. The floor exists because a 22px mouse target is a
 //                      miss (unify-workbench-ui: 379/452 buttons on one page meas）
+//   second-markdown    a file outside components/chat-kit/ imports react-markdown
+//   second-component   a file outside components/chat-kit/ defines one of the kit's
+//                      signature components (MessageBubble, Markdown, cards…)
+//                      — the conversation presentation has exactly ONE source
+//                      (unify-conversation-surface 8.2 gate, folded into this
+//                      ratchet at 3.3; logic lives in check-chat-kit-single-source.mjs)
 //
 // Ratchet semantics (scripts/design-lint-baseline.json):
 //   baseline maps "<file>" -> { "<rule>": allowedCount }.
@@ -54,6 +60,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { scanChatKitSingleSource } from "./check-chat-kit-single-source.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
@@ -74,6 +81,11 @@ export const RULES = [
   // roles) defeats the one semantic class and reads broken in Chinese: 10-11px
   // Han strokes mush together and positive tracking pulls the characters apart.
   "hardcoded-micro-label",
+  // unify-conversation-surface 3.3: the chat-kit single-source invariant, folded
+  // into the same ratchet. Whole-tree (not just pages/components) — the gate
+  // logic is reused from check-chat-kit-single-source.mjs, not duplicated.
+  "second-markdown",
+  "second-component",
 ];
 
 // Tailwind named palette families + a numeric shade (theme tokens never take a
@@ -168,6 +180,16 @@ export function scanTree(webSrcDir) {
       const c = scanText(fs.readFileSync(full, "utf8"));
       if (Object.keys(c).length) results.set(rel, c);
     }
+  }
+  // The chat-kit single-source invariant covers the WHOLE src tree, not just
+  // pages/components. Reuse the 8.2 gate's scanner; fold its violations into
+  // the same per-file counts so one ratchet baseline governs everything.
+  const prefix = path.relative(projectRoot, srcRoot).split(path.sep).join("/");
+  for (const v of scanChatKitSingleSource(srcRoot)) {
+    const key = `${prefix}/${v.file}`;
+    const c = results.get(key) || {};
+    c[v.rule] = (c[v.rule] || 0) + 1;
+    results.set(key, c);
   }
   return results;
 }

@@ -12,6 +12,7 @@
 
 import { AcpHarnessAdapter } from "./acp.js";
 import { ownAcpConfigDir } from "./acp-config-dir.js";
+import { canonicalHarnessId } from "../../lib/harness-catalog.js";
 
 export const DEFAULT_HARNESS = "dsh";
 
@@ -41,6 +42,13 @@ export function createHarnessRegistry({ acpCommands = {}, acpEnv = {}, log = con
   return {
     names() {
       return [...harnesses.keys()];
+    },
+    // The canonical catalog id behind a runner-side name (openspec:
+    // unify-harness-capability-domain). Unknown names stay hostable — the
+    // allowlist is runner configuration — but callers can tell whether the
+    // deploy gate and the materializer will agree on the same harness.
+    canonicalName(name) {
+      return canonicalHarnessId(name);
     },
     kindOf(name) {
       return harnesses.get(name)?.kind ?? null;

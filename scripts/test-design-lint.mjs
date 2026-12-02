@@ -13,7 +13,8 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
+import fs, { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { scanText, shouldScan, compareRatchet, scanTree } from "./design-lint.mjs";
@@ -151,4 +152,40 @@ test("tiny-control leaves the compliant floor alone", () => {
   // h-7 is 28px — the shared floor for `Button size=xs` and `.inline-action`.
   assert.equal(scanText('<button className="h-7 items-center">x</button>')["tiny-control"] ?? 0, 0);
   assert.equal(scanText('<div className="py-2">ok</div>')["tiny-control"] ?? 0, 0);
+});
+
+// ── second-markdown / second-component: chat-kit single source (3.3) ─────────
+// The 8.2 gate proved the invariant; here it rides the same ratchet so a new
+// hand-written bubble or second Markdown can never silently regress. The
+// baseline carries no entries for these rules → any occurrence is new debt.
+function webSrcFixture(files) {
+  const root = mkdtempSync(path.join(tmpdir(), "design-lint-kit-"));
+  const src = path.join(root, "web", "src");
+  for (const [rel, body] of Object.entries(files)) {
+    const full = path.join(src, rel);
+    mkdirSync(path.dirname(full), { recursive: true });
+    writeFileSync(full, body);
+  }
+  return { root, src };
+}
+
+test("ratchet catches a second Markdown and a hand-written bubble (red proof)", () => {
+  const { root, src } = webSrcFixture({
+    "components/rogue/Md.tsx": 'import ReactMarkdown from "react-markdown";\nexport const M = () => <ReactMarkdown />;\n',
+    "pages/Rogue.tsx": "export function MessageBubble({ children }: { children: string }) {\n  return <div>{children}</div>;\n}\n",
+  });
+  try {
+    const { newViolations } = compareRatchet(scanTree(src), {});
+    const rules = newViolations.map((v) => v.rule);
+    assert.ok(rules.includes("second-markdown"), `second-markdown missing: ${rules}`);
+    assert.ok(rules.includes("second-component"), `second-component missing: ${rules}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the real tree has no second Markdown / hand-written bubble", () => {
+  const scan = scanTree(path.join(projectRoot, "web", "src"));
+  const offenders = [...scan].filter(([, c]) => c["second-markdown"] || c["second-component"]);
+  assert.deepEqual(offenders, [], "chat-kit is the single conversation source");
 });

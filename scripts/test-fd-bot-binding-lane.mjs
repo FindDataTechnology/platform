@@ -29,6 +29,7 @@ process.env.BOTS_EVENTS_TOKEN = "events-token";
 const { proxyBufferedBody, readBodyBounded } = await import("../gateway/proxy.js");
 const db = await import("../db.js");
 const { ensureFdBotBinding } = await import("../lib/fd-bot-binding.js");
+const { capabilityFromFdBot, getBinding, sendThrough } = await import("../server/fd-bot-client.js");
 await db.initDb();
 
 const newBot = () =>
@@ -46,7 +47,7 @@ test("ensureFdBotBinding posts the binding and stores the returned id", async ()
   const bot = newBot();
   let seen = null;
   const fetchImpl = async (url, init) => {
-    seen = { url, body: JSON.parse(init.body), auth: init.headers.authorization };
+    seen = { url, body: JSON.parse(init.body), internal: init.headers["x-fd-bot-internal-token"], auth: init.headers.authorization };
     return new Response(JSON.stringify({ id: "b_created_1" }), { status: 200 });
   };
   const updated = await ensureFdBotBinding({
@@ -55,7 +56,8 @@ test("ensureFdBotBinding posts the binding and stores the returned id", async ()
     fetchImpl,
   });
   assert.equal(seen.url, "http://fd-bot.test/v1/bindings");
-  assert.equal(seen.auth, "Bearer mgmt-secret");
+  assert.equal(seen.internal, "mgmt-secret", "the deployment key rides the internal header");
+  assert.equal(seen.auth, "Bearer mgmt-secret", "the deployment key also rides Bearer for pre-2.2 fd-bot");
   assert.equal(seen.body.platform, "slack");
   assert.equal(seen.body.subscriberUrl, "https://platform.example.com/api/bots/events", "id-free subscriber path, trailing slash normalized");
   assert.equal(seen.body.deliveryToken, "events-token");
@@ -64,6 +66,22 @@ test("ensureFdBotBinding posts the binding and stores the returned id", async ()
   assert.deepEqual(seen.body.credentials, { botToken: "xoxb-live", signingSecret: "ss" });
   assert.equal(updated.transport, "fd-bot");
   assert.equal(updated.fdBotBindingId, "b_created_1");
+});
+
+test("every internal fd-bot call carries the deployment key on BOTH headers", async () => {
+  const seen = [];
+  const fetchImpl = async (url, init) => {
+    seen.push({ url, headers: init.headers });
+    return new Response(JSON.stringify({ outbound: {} }), { status: 200 });
+  };
+  await capabilityFromFdBot({ fdBotBindingId: "b_x" }, { fetchImpl });
+  await getBinding("b_x", { fetchImpl });
+  await sendThrough({ bindingId: "b_x", chatKey: "c", text: "hi", fetchImpl });
+  assert.equal(seen.length, 3);
+  for (const call of seen) {
+    assert.equal(call.headers["x-fd-bot-internal-token"], "mgmt-secret", call.url);
+    assert.equal(call.headers.authorization, "Bearer mgmt-secret", `${call.url}: Bearer for pre-2.2 fd-bot`);
+  }
 });
 
 test("inside a hosted cell the binding carries that cell as its tenant", async () => {

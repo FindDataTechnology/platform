@@ -139,6 +139,26 @@ test("the stream opens at the cursor the state machine gives it", async () => {
   transport.close();
 });
 
+// 5.3: the DOM EventSource is constructed HERE, not by the page — omitting the
+// factory must still open the stream (pages no longer import `new EventSource`).
+test("omitting the factory falls back to the browser EventSource (5.3)", async () => {
+  const saved = globalThis.EventSource;
+  const es = fakeEventSource();
+  globalThis.EventSource = function (url) {
+    return es.factory(url);
+  };
+  try {
+    const transport = createEventSourceTransport({ roomId: "r1", request: fakeRequest([]).request });
+    void transport.increment(0, 10);
+    assert.equal(es.opened.length, 1);
+    assert.match(es.opened[0], /\/api\/zhiyu\/rooms\/r1\/events$/);
+    transport.close();
+  } finally {
+    if (saved === undefined) delete globalThis.EventSource;
+    else globalThis.EventSource = saved;
+  }
+});
+
 // ── the contract the polling transport also honours ───────────────────────
 
 test("a row arriving on the stream wakes a waiting increment early", async () => {
@@ -305,15 +325,15 @@ test("driving the client with PollDriver at holdMs 0 keeps the stream open and d
   transport.close();
 });
 
-test("2.2 the adapter is DOM-free at module scope (no window/EventSource default)", () => {
+test("2.2 the adapter never touches the DOM at module scope", () => {
   const raw = fs.readFileSync(path.resolve(import.meta.dirname, "..", "web/src/lib/zhiyu-room-transport.ts"), "utf8");
   // Strip comments first: this file TALKS about `window.EventSource` in its
   // header, and a scan that reads prose as code fails on its own documentation.
   const src = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-  // EventSource is INJECTED — a module-level `new EventSource` cannot be tested
-  // and cannot run in the mini-program bundle.
+  // EventSource is constructed lazily inside the factory (5.3) so the module
+  // has no top-level DOM access and the mini-program bundle never loads it.
   assert.equal(/^\s*(?:const|let|var)\s+\w+\s*=\s*new\s+EventSource/m.test(src), false);
-  assert.equal(/window\.EventSource/.test(src), false, "the browser global is passed in by the page, not read here");
+  assert.equal(/window\.EventSource/.test(src), false, "the browser global is reached by name, not at module scope");
   // The only core import is type-only, so this file adds no runtime dependency.
   const valueImports = [...src.matchAll(/^\s*import\s+(?!type\b)[^;]*?from\s+["'](.+?)["']/gm)].map((m) => m[1]);
   assert.deepEqual(valueImports, [], `no runtime import allowed, found: ${valueImports.join(", ")}`);

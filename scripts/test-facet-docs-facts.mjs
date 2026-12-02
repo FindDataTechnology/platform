@@ -38,6 +38,12 @@ test("docs target set equals the CLI's target set", () => {
   assert.deepEqual(Object.keys(cli.MCP_TARGETS).sort(), withMcp);
 });
 
+test("the canonical harness catalog validates and matches the CLI's install set", async () => {
+  const cat = await import("../lib/harness-catalog.js");
+  assert.deepEqual(cat.validateHarnessCatalog(), []);
+  assert.deepEqual(cat.installHarnessIds().sort(), Object.keys(cli.SKILLS_SUBDIR).sort());
+});
+
 test("every skills directory matches targetDir() under a fake home", () => {
   for (const row of facts.FACET_TARGETS) {
     const { dir } = cli.targetDir({ target: row.id, project: null });
@@ -94,23 +100,12 @@ test("deep-guide URLs point into the public repository docs tree", () => {
 // ── Capability matrix mirror (add-facet-client-matrix, F2.2) ────────────────
 test("capability table mirrors MCP_TARGETS project-file presence", async () => {
   const { MCP_TARGETS } = await import("../facet/cli/facet.js");
-  const fsp = await import("node:fs/promises");
-  const pathMod = await import("node:path");
-  const repoRoot = pathMod.resolve(new URL("..", import.meta.url).pathname);
-  const ts = await fsp.readFile(pathMod.join(repoRoot, "facet/web/src/cliFacts.ts"), "utf8");
-  const capBlock = ts.slice(ts.indexOf("FACET_CAPABILITIES"));
+  const byId = new Map(facts.FACET_CAPABILITIES.map((c) => [c.id, c]));
   for (const [id, def] of Object.entries(MCP_TARGETS)) {
+    const row = byId.get(id);
+    assert.ok(row, `${id}: no capability row found`);
     const hasProject = typeof def.projectFile === "function";
-    // Anchor on the CAPABILITY row shape (`id: "x",` followed by mcpProjectFile),
-    // not the first `id: "x"` in the block: FACET_TARGETS sits above and also
-    // carries ids, so a bare indexOf matched the wrong table and reported a
-    // phantom drift for any target listed there first (found 2026-11-28).
-    const marker = capBlock.indexOf(`{ id: "${id}", mcpProjectFile:`);
-    assert.ok(marker >= 0, `${id}: no capability row found`);
-    const row = capBlock.slice(marker);
-    const cell = row.split("\n")[0];
-    const claimsProject = !cell.includes("mcpProjectFile: null");
-    assert.equal(claimsProject, hasProject, `${id}: matrix says project MCP=${claimsProject}, CLI has projectFile=${hasProject}`);
+    assert.equal(row.mcpProjectFile !== null, hasProject, `${id}: matrix says project MCP=${row.mcpProjectFile !== null}, CLI has projectFile=${hasProject}`);
   }
 });
 
@@ -127,12 +122,9 @@ test("capability table's model-key row mirrors writeLlmConfig's real targets", a
   const fnStart = cli.indexOf("async function writeLlmConfig");
   const body = cli.slice(fnStart, cli.indexOf("\n}\n", fnStart));
   const wired = new Set([...body.matchAll(/target === "([\w-]+)"/g)].map((m) => m[1]));
-  const ts = await fsp.readFile(pathMod.join(repoRoot, "facet/web/src/cliFacts.ts"), "utf8");
-  const capBlock = ts.slice(ts.indexOf("FACET_CAPABILITIES"));
-  for (const m of capBlock.matchAll(/id: "([\w-]+)"[^\n]*llmConfig: "(\w[\w-]*)"/g)) {
-    const [, id, tier] = m;
-    const claimsWritten = tier !== "none";
-    assert.equal(claimsWritten, wired.has(id), `${id}: matrix says model-key write=${claimsWritten} (${tier}), CLI writeLlmConfig handles=${wired.has(id)}`);
+  for (const { id, llmConfig } of facts.FACET_CAPABILITIES) {
+    const claimsWritten = llmConfig !== "none";
+    assert.equal(claimsWritten, wired.has(id), `${id}: matrix says model-key write=${claimsWritten} (${llmConfig}), CLI writeLlmConfig handles=${wired.has(id)}`);
   }
   assert.ok(wired.size >= 3, `writeLlmConfig wires at least claude-code/codex/gemini-cli (found ${[...wired]})`);
 });

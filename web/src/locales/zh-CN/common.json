@@ -6412,7 +6412,10 @@
     },
     "editor": {
       "unsaved": "未保存",
-      "saved": "已保存"
+      "saved": "已保存",
+      "linkPlaceholder": "搜索页面 id 或标题",
+      "insertLink": "插入链接",
+      "linkNoMatch": "没有匹配的页面"
     },
     "metrics": {
       "title": "知识指标",

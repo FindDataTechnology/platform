@@ -6412,7 +6412,10 @@
     },
     "editor": {
       "unsaved": "Non enregistré",
-      "saved": "Enregistré"
+      "saved": "Enregistré",
+      "linkPlaceholder": "Rechercher un id ou titre de page",
+      "insertLink": "Insérer un lien",
+      "linkNoMatch": "Aucune page correspondante"
     },
     "metrics": {
       "title": "Métriques de connaissance",

@@ -158,10 +158,10 @@ function ToolBlockBase({ block, onToggle }: Props) {
     state === "done" ? resolveRef(producedFilePaths(name, args)[0] ?? "", workspace) : null;
   const accent =
     state === "running"
-      ? "border-l-primary"
+      ? "border-l-chat-tool-running"
       : state === "error"
-        ? "border-l-destructive"
-        : "border-l-success";
+        ? "border-l-chat-tool-error"
+        : "border-l-chat-tool-done";
   const statusKey =
     state === "running" ? "turn.statusRunning" : state === "error" ? "turn.statusError" : "turn.statusDone";
   // The plan's own tool owns a line of its own: its content is rendered as the
@@ -172,7 +172,7 @@ function ToolBlockBase({ block, onToggle }: Props) {
 
   return (
     <div
-      className={cn("overflow-hidden rounded-md border border-border border-l-2 bg-muted/40", accent)}
+      className={cn("overflow-hidden rounded-md border border-border border-l-2 bg-chat-activity-surface/40", accent)}
       data-testid="tool-block"
       data-tool-name={name}
       data-tool-state={state}
@@ -211,9 +211,9 @@ function ToolBlockBase({ block, onToggle }: Props) {
         <span
           className={cn(
             "ml-auto flex items-center gap-1 text-[11px] italic",
-            state === "running" && "text-primary",
-            state === "error" && "text-destructive",
-            state === "done" && "text-success",
+            state === "running" && "text-chat-tool-running",
+            state === "error" && "text-chat-tool-error",
+            state === "done" && "text-chat-tool-done",
           )}
         >
           {state === "running" && <Loader2 className="h-3 w-3 animate-spin" />}

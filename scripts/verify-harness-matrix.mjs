@@ -1,0 +1,338 @@
+#!/usr/bin/env node
+// ── Harness matrix verification rig (unify-harness-capability-domain, D6) ───
+//
+// One reproducible path for CI and local: a throwaway HOME, facet install
+// (skills + native MCP config, using the wgk caller key), facet key provision
+// (writes the sk- model key into the harness's LLM config), then a real
+// headless turn that must call a facet MCP tool. The returned value is compared
+// against an independent direct MCP read (双读数).
+//
+//   --probe                       binary availability per harness (no creds)
+//   --run --pack <ref>            real turn per runnable harness
+//   --only <id,id>                restrict ids
+//   env: FACET_CALLER_KEY (wgk-), FACET_MODEL_KEY (sk-), FACET_VERIFY_BASE
+//
+// A harness that cannot run is written with a named blocker; tiers are never
+// raised by the probe and a blocked entry never pins the catalog (see
+// scripts/test-harness-verification-pin.mjs).
+
+import { spawn, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { getHarness, installHarnessIds } from "../lib/harness-catalog.js";
+import { startWireBridge, startChatProxy } from "../facet/cli/wire-bridge.mjs";
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const CLI = path.join(REPO_ROOT, "facet/cli/facet.js");
+const REPORT = path.join(REPO_ROOT, "evidence", "harness-verification.json");
+
+export const HEADLESS = {
+  "claude-code": "claude",
+  codex: "codex",
+  "gemini-cli": "gemini",
+  qwen: "qwen",
+  opencode: "opencode",
+  pi: "pi",
+  openclaw: "openclaw",
+  hermes: "hermes",
+  qoder: "qodercli",
+  cursor: "cursor-agent",
+  trae: "trae",
+};
+
+// Server-scope allowlist so a headless turn may call the facet MCP tools.
+const ALLOW = "mcp__fd-open-data-mcp";
+
+export function turnArgs(id, prompt) {
+  const model = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
+  switch (id) {
+    case "claude-code": return ["-p", `--allowedTools=${ALLOW}`, "--", prompt, "--output-format", "text"];
+    case "codex": return ["exec", "--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox", prompt];
+    case "gemini-cli": return ["-p", prompt, "--approval-mode", "yolo"];
+    case "qwen": return ["-p", prompt, "-y"];
+    case "opencode": return ["run", "--dangerously-skip-permissions", prompt];
+    case "pi": return ["--print", "--model", `facet/${model}`, prompt];
+    case "openclaw": return ["agent", "--local", "--session-key", "harness-verify", "--message", prompt, "--model", `facet/${model}`];
+    case "hermes": return ["-z", prompt, "--yolo"];
+    case "qoder": return ["-p", prompt, "--permission-mode", "bypass_permissions", "--no-session-persistence"];
+    case "cursor": return ["-p", "--force", "--approve-mcps", "--output-format", "text", "--model", process.env.FACET_CURSOR_MODEL || "auto", prompt];
+    case "trae": return [prompt];
+    default: return null;
+  }
+}
+
+const PROBE = { concept: "CPI_YOY", entityType: "country", entityId: 1, start: "2024-01-01", end: "2024-03-31", date: "2024-02-01" };
+const PROMPT =
+  `Call the fd-open-data-mcp tool read_series with concept_id="${PROBE.concept}", entity_type="${PROBE.entityType}", ` +
+  `entity_id=${PROBE.entityId}, start="${PROBE.start}", end="${PROBE.end}". ` +
+  `Print exactly one line: FACET_VERIFY_VALUE=<the value at date ${PROBE.date} with its unit> and nothing else.`;
+
+const now = () => new Date().toISOString();
+const PROVIDER_ENV = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL",
+  "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+  "ANTHROPIC_DEFAULT_FABLE_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL_NAME", "ANTHROPIC_DEFAULT_OPUS_MODEL_NAME",
+  "ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME", "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME",
+  "OPENAI_API_KEY", "OPENAI_BASE_URL", "GEMINI_API_KEY", "GOOGLE_GEMINI_BASE_URL", "FACET_LLM_KEY"];
+
+function onPath(bin) {
+  const r = spawnSync(process.platform === "win32" ? "where" : "which", [bin], { encoding: "utf8" });
+  return r.status === 0 && Boolean(String(r.stdout || "").trim());
+}
+
+export function storedCreds() {
+  try {
+    const doc = JSON.parse(readFileSync(path.join(homedir(), ".facet/credentials.json"), "utf8"));
+    return { key: doc.key ?? null, registry: doc.registry ?? "https://mcp.finddatatech.cloud" };
+  } catch {
+    return { key: null, registry: "https://mcp.finddatatech.cloud" };
+  }
+}
+
+function parseArgs(argv) {
+  const out = { mode: "probe", only: null, pack: process.env.FACET_VERIFY_PACK || null, callerKey: process.env.FACET_CALLER_KEY || null, modelKey: process.env.FACET_MODEL_KEY || null, base: process.env.FACET_VERIFY_BASE || null };
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    if (a === "--run") out.mode = "run";
+    else if (a === "--probe") out.mode = "probe";
+    else if (a === "--only") out.only = (argv[++i] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    else if (a === "--pack") out.pack = argv[++i];
+    else if (a === "--caller-key") out.callerKey = argv[++i];
+    else if (a === "--model-key") out.modelKey = argv[++i];
+    else if (a === "--base") out.base = argv[++i];
+  }
+  return out;
+}
+
+function selectedIds(opts) {
+  const ids = installHarnessIds();
+  return opts.only?.length ? ids.filter((id) => opts.only.includes(id)) : ids;
+}
+
+export function probeEntry(id) {
+  const rec = getHarness(id);
+  const prev = rec?.verified ?? {};
+  const bin = HEADLESS[id];
+  if (!bin) {
+    return { id, mode: "probe", install: prev.install ?? null, execute: prev.execute ?? null, available: false, blocker: prev.blocker || "GUI-only client: run through the logged-in ego-browser", checkedAt: now() };
+  }
+  const ok = onPath(bin);
+  return { id, mode: "probe", install: prev.install ?? null, execute: prev.execute ?? null, available: ok, blocker: ok ? prev.blocker ?? null : `missing binary '${bin}'`, checkedAt: now() };
+}
+
+async function directRead({ key, registry }) {
+  const url = `${registry.replace(/\/$/, "")}/fd-open-data-mcp/mcp`;
+  const headers = { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${key}` };
+  const parse = (text) => {
+    for (const block of text.split("\n\n")) {
+      for (const line of block.split("\n")) {
+        if (line.startsWith("data: ")) { try { return JSON.parse(line.slice(6)); } catch { /* scan */ } }
+      }
+    }
+    return null;
+  };
+  const call = async (payload, sid) => {
+    const res = await fetch(url, { method: "POST", headers: { ...headers, ...(sid ? { "mcp-session-id": sid } : {}) }, body: JSON.stringify(payload) });
+    return { res, msg: parse(await res.text()) };
+  };
+  const init = await call({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "harness-verify", version: "0" } } });
+  const sid = init.res.headers.get("mcp-session-id");
+  await call({ jsonrpc: "2.0", method: "notifications/initialized" }, sid);
+  const read = await call({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "read_series", arguments: { concept_id: PROBE.concept, entity_type: PROBE.entityType, entity_id: PROBE.entityId, start: PROBE.start, end: PROBE.end } } }, sid);
+  const text = read.msg?.result?.content?.[0]?.text;
+  if (!text) return null;
+  return JSON.parse(text).points?.find((p) => p.date === PROBE.date)?.value ?? null;
+}
+
+function blocked(id, rec, reason) {
+  return { id, mode: "run", install: "none", execute: rec?.execute ? null : null, blocker: reason, checkedAt: now() };
+}
+
+async function runOne(id, opts) {
+  const rec = getHarness(id);
+  const bin = HEADLESS[id];
+  const args = turnArgs(id, PROMPT);
+  if (!bin || !args) return { id, mode: "run", install: "none", execute: null, blocker: "GUI-only client: no headless entry", checkedAt: now() };
+  if (!onPath(bin)) return blocked(id, rec, `missing binary '${bin}'`);
+  if (!opts.pack) return blocked(id, rec, "--pack is required for --run");
+
+  const stored = storedCreds();
+  const key = opts.callerKey || stored.key;
+  const registry = stored.registry;
+  if (!key) return blocked(id, rec, "no caller key (pass --caller-key or set FACET_CALLER_KEY)");
+
+  // Cursor auth lives in the macOS keychain, so a temp HOME cannot see it;
+  // run cursor against the real HOME and never delete it.
+  const isolated = id !== "cursor";
+  const home = isolated ? mkdtempSync(path.join(tmpdir(), `facet-verify-${id}-`)) : homedir();
+  const runDir = home;
+  if (isolated) {
+    mkdirSync(path.join(home, ".facet"), { recursive: true });
+    writeFileSync(path.join(home, ".facet/credentials.json"), JSON.stringify({ key, registry, verifiedAt: now() }), { mode: 0o600 });
+  }
+  if (id === "qoder") {
+    // qodercli's login state is machine-bound in ~/.qoder/.auth/user; copy it
+    // into the isolated root so the turn runs without a fresh browser login.
+    try {
+      const { mkdirSync, copyFileSync, chmodSync } = await import("node:fs");
+      const src = path.join(homedir(), ".qoder", ".auth", "user");
+      const dst = path.join(home, ".qoder", ".auth", "user");
+      mkdirSync(path.dirname(dst), { recursive: true });
+      copyFileSync(src, dst);
+      chmodSync(dst, 0o600);
+    } catch { /* no local qoder login; the turn will report the auth blocker */ }
+  }
+  const env = { ...process.env, HOME: home };
+  // Per-harness config roots that do not derive from HOME.
+  mkdirSync(path.join(home, ".qoder"), { recursive: true });
+  env.FACET_QODER_SCOPE = "user";
+  env.QODER_CONFIG_DIR = path.join(home, ".qoder");
+  env.QODER_CLI_HOME = home;
+  env.PI_CODING_AGENT_DIR = path.join(home, ".pi", "agent");
+  env.OPENCLAW_CONFIG_PATH = path.join(home, ".openclaw", "openclaw.json");
+  env.OPENCLAW_STATE_DIR = path.join(home, ".openclaw");
+  let bridge = null;
+  let proxy = null;
+  for (const k of PROVIDER_ENV) delete env[k];
+  try {
+    const install = spawnSync(process.execPath, [CLI, "install", opts.pack, "--target", id, "--write-mcp", ...(opts.base ? ["--base", opts.base] : [])], { encoding: "utf8", env, cwd: home });
+    if (install.status !== 0) return blocked(id, rec, `install failed: ${(install.stderr || install.stdout || "").slice(0, 240)}`);
+
+    if (id === "cursor") {
+      const ck = process.env.CURSOR_API_KEY || process.env.GROK_BUILD_API_KEY;
+      if (ck) env.CURSOR_API_KEY = ck;
+      else {
+        const st = spawnSync("cursor-agent", ["status"], { encoding: "utf8", env });
+        if (st.status !== 0 || !/Logged in/i.test(`${st.stdout}${st.stderr}`)) {
+          return blocked(id, rec, "Cursor agent CLI is not logged in (run `cursor-agent login` or set CURSOR_API_KEY / GROK_BUILD_API_KEY)");
+        }
+      }
+    }
+
+    if (opts.modelKey) {
+      // Provision writes the LLM config BEFORE its own verification round.
+      // Its round can fail for reasons unrelated to the config (e.g. a wire
+      // dialect the provider does not speak); the rig's own MCP turn below is
+      // the authoritative check, so a non-zero exit is noted, not fatal.
+      spawnSync(process.execPath, [CLI, "key", "provision", "--target", id, "--key", opts.modelKey], { encoding: "utf8", env, timeout: 120_000 });
+    } else {
+      return blocked(id, rec, "no model key (pass --model-key or set FACET_MODEL_KEY)");
+    }
+
+    // Each harness's REAL read locations (provision's design D3): some read the
+    // key from env, not only the written file. Mirror what verifyHarnessRound
+    // supplies so the rig tests the same consumption path.
+    let router = "https://router.finddatatech.cloud";
+    try { router = JSON.parse(readFileSync(path.join(home, ".facet/llm-key.json"), "utf8")).router || router; } catch { /* default */ }
+    const model = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
+    if (id === "pi" || id === "openclaw" || id === "qoder") {
+      // These speak OpenAI chat; the router edge rejects shell-tool wording, so
+      // route them through the sanitizing pass-through.
+      proxy = await startChatProxy({ apiKey: opts.modelKey, router });
+      try {
+        const { readFileSync, writeFileSync } = await import("node:fs");
+        if (id === "pi") {
+          const f = path.join(home, ".pi", "agent", "models.json");
+          const d = JSON.parse(readFileSync(f, "utf8"));
+          d.providers = { ...(d.providers ?? {}), facet: { ...(d.providers?.facet ?? {}), baseUrl: `${proxy.url}/v1` } };
+          writeFileSync(f, JSON.stringify(d, null, 2));
+        } else if (id === "qoder") {
+          const f = path.join(home, ".qoder", "settings.json");
+          const d = JSON.parse(readFileSync(f, "utf8"));
+          d.providers = d.providers ?? {};
+          d.providers.facet = { ...(d.providers.facet ?? {}), baseUrl: `${proxy.url}/v1` };
+          writeFileSync(f, JSON.stringify(d, null, 2));
+        } else {
+          const f = path.join(home, ".openclaw", "openclaw.json");
+          const d = JSON.parse(readFileSync(f, "utf8"));
+          d.models = d.models ?? {}; d.models.providers = d.models.providers ?? {};
+          d.models.providers.facet = { ...(d.models.providers.facet ?? {}), baseUrl: `${proxy.url}/v1` };
+          d.agents = d.agents ?? {};
+          d.agents.defaults = { ...(d.agents.defaults ?? {}), model: `facet/${model}` };
+          // Newer openclaw runs a memory-search plugin that defaults to OpenAI
+          // embeddings and demands OPENAI_API_KEY; disable it for the probe.
+          d.agents.defaults.memorySearch = { ...(d.agents.defaults.memorySearch ?? {}), enabled: false };
+          writeFileSync(f, JSON.stringify(d, null, 2));
+        }
+      } catch { /* config absent; env still applies */ }
+    }
+
+    if (id === "gemini-cli") {
+      // facet built-in wire bridge: expose the working OpenAI router in Gemini
+      // generateContent form, so one sk- key drives Gemini CLI with no login.
+      bridge = await startWireBridge({ apiKey: opts.modelKey, router, model });
+      // gemini-cli prefers its settings.json baseUrl over the env var once the
+      // settings are valid, so point the file itself at the bridge.
+      try {
+        const { readFileSync, writeFileSync, mkdirSync } = await import("node:fs");
+        const cfgPath = path.join(home, ".gemini", "settings.json");
+        const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
+        cfg.baseUrl = bridge.url;
+        cfg.apiKey = opts.modelKey;
+        cfg.model = { ...(cfg.model && typeof cfg.model === "object" ? cfg.model : {}), name: model };
+        cfg.security = { ...(cfg.security ?? {}), auth: { ...(cfg.security?.auth ?? {}), selectedType: "gemini-api-key" } };
+        mkdirSync(path.dirname(cfgPath), { recursive: true });
+        writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
+      } catch { /* install wrote no settings; env still applies */ }
+      env.GEMINI_API_KEY = opts.modelKey;
+      env.GOOGLE_GEMINI_BASE_URL = bridge.url;
+      env.GEMINI_MODEL = model;
+      env.GEMINI_CLI_TRUST_WORKSPACE = "true";
+    } else if (id === "codex") {
+      env.OPENAI_API_KEY = opts.modelKey;
+    }
+
+    // The wire bridge listens in THIS process for dialect adapters (gemini);
+    // spawnSync would freeze the event loop and the bridge could never answer.
+    const turn = await new Promise((resolve) => {
+      const child = spawn(bin, args, { cwd: runDir, env, stdio: ["ignore", "pipe", "pipe"] });
+      let stdout = "", stderr = "";
+      child.stdout.on("data", (d) => { stdout += d; });
+      child.stderr.on("data", (d) => { stderr += d; });
+      const timer = setTimeout(() => child.kill("SIGKILL"), 240_000);
+      child.on("error", (error) => { clearTimeout(timer); resolve({ status: null, stdout, stderr, error }); });
+      child.on("close", (status) => { clearTimeout(timer); resolve({ status, stdout, stderr }); });
+    });
+    const text = `${turn.stdout ?? ""}\n${turn.stderr ?? ""}`;
+    if (process.env.VERIFY_DEBUG) { const { writeFileSync } = await import("node:fs"); writeFileSync(`/tmp/verify-turn-${id}.log`, `${text}\n---EXIT ${turn.status}---\n`); }
+    const m = text.match(/FACET_VERIFY_VALUE=(?!<)(\S+)/);
+    if (!m) return blocked(id, rec, `turn produced no FACET_VERIFY_VALUE marker (tail: ${text.trim().slice(-700)})`);
+    const direct = await directRead({ key, registry });
+    const match = direct != null && m[1].replace(/%$/, "") === String(direct);
+    return {
+      id, mode: "run",
+      install: match ? "full" : "config-only",
+      execute: rec?.execute ? (match ? "full" : "config-only") : null,
+      blocker: match ? null : `双读数 mismatch: turn=${m[1]} direct=${direct}`,
+      evidence: `turn=${m[1]} direct=${direct} (${PROBE.concept} @ ${PROBE.date})`,
+      checkedAt: now(),
+    };
+  } finally {
+    if (bridge) await bridge.close();
+    if (proxy) await proxy.close();
+    if (isolated) rmSync(home, { recursive: true, force: true });
+  }
+}
+
+function writeReport(entries) {
+  mkdirSync(path.dirname(REPORT), { recursive: true });
+  writeFileSync(REPORT, JSON.stringify({ schema: "harness-verification/v1", generatedAt: now(), entries }, null, 2) + "\n", "utf8");
+  return REPORT;
+}
+
+async function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  const entries = [];
+  for (const id of selectedIds(opts)) {
+    const entry = opts.mode === "run" ? await runOne(id, opts) : probeEntry(id);
+    entries.push(entry);
+    console.log(`[harness-verify] ${id.padEnd(14)} install=${entry.install ?? "-"} execute=${entry.execute ?? "-"}${entry.blocker ? `  blocker: ${entry.blocker}` : ""}`);
+  }
+  console.log(`[harness-verify] wrote ${writeReport(entries)}`);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((err) => { console.error("[harness-verify]", err); process.exit(1); });
+}

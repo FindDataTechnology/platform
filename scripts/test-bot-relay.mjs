@@ -476,7 +476,7 @@ test("channels are bindable only from recorded chats, and expose no credentials"
   assert.ok(!listing.includes("SECRET-BOT-TOKEN"));
   assert.equal(chats.chats.find((c) => c.botId === bot.id && c.chatKey === "700").botName, "admin");
   const channel = channels.channels.find((c) => c.name === "ok-chan");
-  assert.deepEqual(Object.keys(channel).sort(), ["botId", "chatKey", "createdAt", "name"]);
+  assert.deepEqual(Object.keys(channel).sort(), ["botId", "chatKey", "createdAt", "name", "ownerEmail"]);
   assert.equal(channel.chatKey, "700");
 
   // Duplicate names are refused; deletion stops delivery immediately.

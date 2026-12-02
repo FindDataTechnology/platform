@@ -37,6 +37,7 @@ import {
 } from "./fleets-db.js";
 import { reconcileFleet, deriveMemberStatus, cronPeriodMs, staleWindowMs } from "../fleet-reconcile.js";
 import { validateOrchestration, expandedEdges, dispatchAllowed, constraintsOf, CARRIERS } from "../fleet-orchestration.js";
+import { getHarness } from "../../lib/harness-catalog.js";
 import { validateFleetDraft, applyFleetDraft } from "../fleet-architect.js";
 import { buildConsoleViewModel } from "../console-blocks/index.js";
 import { splitToolTarget } from "../tool-turn.js";
@@ -470,6 +471,9 @@ function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = res
     // Turn carrier (add-fleet-carrier): the CONFIGURED placement (null = auto)
     // — the actual body lands on the turn events' carrier column.
     carrier: member.carrier ?? null,
+    // Execution harness declaration (unify-harness-capability-domain): which
+    // runtime runs the post; null = not declared. Placement stays carrier.
+    harness: member.harness ?? null,
     // 并行份数与工作台（fleet-run-concurrency 3.1）：声明值、来源、天花板、生效值
     // 与压顶原因并列。四数缺一不可——只给 effective，读者分不出「上限就是 2」与
     // 「上限 4 但此刻只剩 2」，而两者的处置正好相反。
@@ -4973,6 +4977,23 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
             return res.status(400).json({ error: `unknown voice pair "${model}/${name}"; select one of: ${opts}`, code: "voice_not_in_catalog" });
           }
           updates.voice = { model: entry.model, voice: entry.voice };
+        }
+      }
+
+      // Execution harness (unify-harness-capability-domain D5): null clears;
+      // an id must resolve to a catalog execute facet. Placement stays carrier.
+      if (req.body?.harness !== undefined) {
+        const harness = req.body.harness;
+        if (harness === null) {
+          updates.harness = null;
+        } else if (typeof harness !== "string" || !harness.trim() || harness.length > 64) {
+          return res.status(400).json({ error: "harness must be a harness id (non-empty string, ≤64 chars) or null", code: "harness_invalid" });
+        } else {
+          const rec = getHarness(harness);
+          if (!rec || !rec.execute) {
+            return res.status(400).json({ error: `harness '${harness}' is not an execute-capable harness in the catalog`, code: "harness_not_executable" });
+          }
+          updates.harness = rec.id;
         }
       }
 

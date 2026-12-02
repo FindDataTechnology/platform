@@ -1,21 +1,21 @@
 # 客户端支持矩阵
 
-六家编辑器/CLI 客户端在谦面（facet）上的能力一览。**每一格都有出处**：要么是 CLI 的
-代码事实（`facet/cli/facet.js` 的 `SKILLS_SUBDIR`/`MCP_TARGETS`——CLI 写什么），要么是
-真环境 walkthrough 的实证（客户端认什么，见各客户端指南的「实证记录」节）——没有
-想象格。定期冒烟（`scripts/smoke-facet-clients.mjs`）持续验证 CLI 侧写入形状。
+13 家编辑器/CLI 客户端在谦面（facet）上的能力一览。**每一格都来自单一真源**：
+`lib/harness-catalog.json`（CLI 写什么 + 真环境验证到哪一档）；`facet/web/src/cliFacts.ts`
+与文档矩阵都从它渲染，`scripts/test-facet-docs-facts.mjs` 钉住 CLI 表与它一致。
 
-| 能力 | claude-code | cursor | zcode | codex | gemini-cli | workbuddy |
-|---|---|---|---|---|---|---|
-| 技能安装 · 用户级 | ✅ `~/.claude/skills/` | ✅ `~/.cursor/skills/` | ✅ `~/.zcode/skills/` | ✅ `~/.codex/skills/` | ✅ `~/.gemini/skills/` | ✅ `~/.workbuddy/skills/` |
-| 技能安装 · 项目级 | ✅ `<dir>/.claude/skills/` | ✅ `<dir>/.cursor/skills/` | ✅ `<dir>/.zcode/skills/` | ✅ `<dir>/.codex/skills/` | ✅ `<dir>/.gemini/skills/` | ✅ `<dir>/.workbuddy/skills/` |
-| MCP 配置写 · 用户级 | ✅ `~/.claude.json`（`type:"http"`） | ✅ `~/.cursor/mcp.json` | ✅ `~/.zcode/cli/config.json`（`mcp.servers`） | ✅ `~/.codex/config.toml`（`[mcp_servers.*]`） | ✅ `~/.gemini/settings.json`（`httpUrl`） | ✅ `~/.workbuddy/mcp.json`（`type:"http"`） |
-| MCP 配置写 · 项目级 | ✅ `<dir>/.mcp.json` | ✅ `<dir>/.cursor/mcp.json` | —（无项目级 MCP 约定） | —（同左） | —（同左） | ✅ `<dir>/.workbuddy/mcp.json` |
-| 插件市场形态 | ✅ `/plugin marketplace add` | — | — | — | — | ✅ 「插件 → + → 输入市场地址」（可为外部 Git 市场） |
-| **MCP 连接道（当前实测）** | **L2** 代持令牌 | **L2** | **L2** | **L2** | **L2** | **L2**（用户文件不消费 `oauth` 块） |
-| **模型键写入 · sk-**（`facet key provision --target`） | ✅ `~/.claude/settings.json`（`env.ANTHROPIC_*`）· 真跑回合已证 | —（无 LLM 写入路径） | —（同左） | ◐ `~/.codex/config.toml`（`[model_providers.*]`）· 配置已写、回合未验 | ◐ `~/.gemini/settings.json`（apiKey/baseUrl）· 配置已写、回合未验 | —（同左） |
-| 更新路径 | `facet update`（快照重取，报 v旧→v新） | 同左 | 同左 | 同左 | 同左 | 同左 |
-| 真环境实证（2026-10-12） | ✅ 全链（技能+配置+wire initialize 200） | ◐ 配置面（目标机无 Cursor 二进制） | ✅ 全链 | ✅ 配置面+wire 探针 | ✅ 配置面+wire 探针 | ◐ 目标机有客户端：技能目录真机实证（探针进缓存）；MCP/市场仓待验 |
+| 能力 | claude-code | cursor | zcode | codex | gemini-cli | workbuddy | qwen | opencode | qoder | pi | openclaw | hermes | trae |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 技能安装 · 用户级 | ✅ `~/.claude/skills` | ✅ `~/.cursor/skills` | ✅ `~/.zcode/skills` | ✅ `~/.codex/skills` | ✅ `~/.gemini/skills` | ✅ `~/.workbuddy/skills` | ✅ `~/.qwen/skills` | ✅ `~/.config/opencode/skills` | ✅ `~/.qoder/skills` | ✅ `~/.pi/agent/skills` | ✅ `~/.openclaw/skills` | ✅ `~/.hermes/skills` | ✅ `~/.trae/skills` |
+| MCP 配置写 · 用户级 | ✅ `~/.claude.json` | ✅ `~/.cursor/mcp.json` | ✅ `~/.zcode/cli/config.json` | ✅ `~/.codex/config.toml` | ✅ `~/.gemini/settings.json` | ✅ `~/.workbuddy/mcp.json` | ✅ `~/.qwen/settings.json` | ✅ `~/.config/opencode/opencode.json` | ✅ `~/.qoder/mcp.json` | ✅ `~/.pi/agent/mcp.json` | ✅ `~/.openclaw/openclaw.json` | ✅ `~/.hermes/config.yaml` | ✅ `~/.trae/trae_config.yaml` |
+| MCP 配置写 · 项目级 | ✅ `<dir>/.mcp.json` | ✅ `<dir>/.cursor/mcp.json` | — | — | — | ✅ `<dir>/.workbuddy/mcp.json` | — | — | — | — | — | — | — |
+| 插件市场形态 | ✅ | — | — | — | — | ✅ | — | — | — | — | — | — | — |
+| LLM 配置写入（sk-） | ✅ | — | — | ◐ | ◐ | — | ◐ | ◐ | ◐ | ✅ | ✅ | ◐ | — |
+| 真环境验证（install） | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 验证 blocker | — | — | — | — | — | WorkBuddy app removed from this host (config leftovers only); prior consumption evidence retained, no live replay | — | — | — | — | — | — | — |
+
+图例：✅ full（真回合调用 MCP 工具且双读数一致）/ ◐ config-only（配置已写、未取到端到端回合）/ — 不适用。
+`dsh` 是执行侧 harness（无安装面），不在本表。
 
 **连接道这一行不是散文，是能力表的读数。** 唯一权威是
 `facet/cli/mcp-auth-capability.js`（`selectLane` 的返回值才是结论）；本行只是 2026-10-31 的一次快照。

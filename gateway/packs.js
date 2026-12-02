@@ -27,6 +27,7 @@ import path from "node:path";
 import express from "express";
 import { PACK_LIMITS, packLimits, validatePackManifest as validateManifest, validateRhythm, budgetMinutesError, modelIdError, DISPLAY_FIELDS, missingDisplayFields } from "../lib/pack-manifest.js";
 import { collectPublishVerdict, CREATOR_GROUP_REQUIRED } from "./pack-publish-gates.js";
+import { getHarness } from "../lib/harness-catalog.js";
 import * as connectorBindingsModule from "../connector-bindings.js";
 import { mintDeploymentBindings, mintableBindings, pruneDeploymentBindings } from "../deployment-bindings.js";
 import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
@@ -2468,6 +2469,15 @@ export function registerPackRoutes(app, {
               code: "HARNESS_NOT_DECLARED",
             });
           }
+        }
+        // Catalog execute facet (unify-harness-capability-domain): an
+        // install-only id can never serve, even under the ops probe.
+        const harnessRec = getHarness(harnessName);
+        if (harnessRec && !harnessRec.execute) {
+          return res.status(400).json({
+            error: `harnesses.${agentId}: harness '${harnessName}' is an install-only harness (no execute facet in the catalog)`,
+            code: "HARNESS_NOT_EXECUTABLE",
+          });
         }
       }
     }

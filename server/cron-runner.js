@@ -27,6 +27,8 @@ import { getFleetDatabase, isPersonaBackedTargetKind } from "./routes/fleets-db.
 import { turnTokens } from "./model-budget.js";
 import { retryFastWindowMs, shouldRetryFastFailure, shouldRetryZeroOutput, shouldDegradeOverBudget } from "./cron-decisions.js";
 import { promotionReading } from "../lib/run-worktree.js";
+import { resolveTaskKeyBinding, loadTaskBindings, publicTaskBinding } from "../lib/task-key-bindings.js";
+import { canonicalHarnessId } from "../lib/harness-catalog.js";
 
 export function renderCompetenceDisputes(rows) {
   const list = Array.isArray(rows) ? rows.filter((r) => r && r.state === "disputed") : [];
@@ -73,6 +75,54 @@ export function resolveTaskCarrier(job, { db = null } = {}) {
   const envDefault = String(process.env.CELL_CARRIER_DEFAULT ?? "").trim();
   if (envDefault === "cell" || envDefault === "worker" || envDefault === "runner") return envDefault;
   return "auto";
+}
+
+// ── Task harness + key/model binding (unify-harness-capability-domain) ───────
+//
+// The turn's harness: the task's own declaration → its fleet member's column.
+// The harness id is canonicalized through the catalog (an alias and its id are
+// the same binding key). Null = no declaration, which leaves bindings inert.
+export function resolveTaskHarness(job, { db = null } = {}) {
+  const own = String(job?.harness ?? "").trim();
+  if (own) return canonicalHarnessId(own) ?? own;
+  const memberId = job?.sourceTag?.memberId ?? job?.origin?.fleet?.memberId ?? null;
+  if (memberId) {
+    try {
+      const member = (db ?? getFleetDatabase())?.getMember?.(memberId);
+      const declared = String(member?.harness ?? "").trim();
+      if (declared) return canonicalHarnessId(declared) ?? declared;
+    } catch { /* degrade to no harness */ }
+  }
+  return null;
+}
+
+// The binding map the platform resolves against. Sources, in precedence order:
+// an inline `job.keyBinding` declaration (a task that names its own binding),
+// the injectable `ctx.taskKeyBindings` (tests/hosted deployments), else the
+// facet store both sides share. `ctx.taskKeyDefault` / `job.keyBindingDefault`
+// is the deployment-default layer. With none of these declared, the turn is
+// untouched (byte-identical pre-change behavior).
+function resolveTurnKeyBinding(ctx, job) {
+  const harness = resolveTaskHarness(job);
+  const task = job?.id ?? null;
+  let bindings = ctx.taskKeyBindings;
+  if (bindings == null) bindings = loadTaskBindings();
+  bindings = Array.isArray(bindings) ? [...bindings] : [];
+  if (job?.keyBinding && typeof job.keyBinding === "object") {
+    bindings.push({ ...job.keyBinding, harness: job.keyBinding.harness ?? harness, task: job.keyBinding.task ?? task });
+  }
+  const fallback = ctx.taskKeyDefault ?? job?.keyBindingDefault ?? null;
+  const required = job?.keyBindingRequired === true;
+  const declared = bindings.length > 0 || fallback != null || required;
+  if (!declared || (!harness && !fallback && !required)) return null;
+  return resolveTaskKeyBinding({ bindings, harness, task, fallback, required, resolveRef: ctx.resolveTaskKeyRef ?? null });
+}
+
+// Attach the resolved binding to an outcome's detail (public projection only —
+// the raw key never rides the turn event).
+function withTaskBinding(detail, bindingDetail) {
+  if (!bindingDetail) return detail ?? null;
+  return { ...(detail ?? {}), taskBinding: bindingDetail };
 }
 
 // ── Run concurrency and workbench (fleet-run-concurrency) ────────────────────
@@ -1618,6 +1668,18 @@ export async function awaitRuntimeReadyForJob(ctx, job, {
 // and its retry ride this exact function — a seam-level test cannot see them.
 export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { startedAt = Date.now() } = {}) {
   let contextBudget = null;
+  // Task key/model binding (harness-key-bindings: resolution reaches the
+  // execution plane). Resolved BEFORE any runtime work so a DECLARED binding
+  // that cannot resolve fails the turn instead of running on another key.
+  // Nothing declared anywhere → keyBinding has no usable binding → all of this
+  // is a no-op (byte-identical pre-change turns).
+  const keyBinding = resolveTurnKeyBinding(ctx, job);
+  if (keyBinding && keyBinding.ok === false) {
+    console.warn(`[cron-runner] task binding failed: ${keyBinding.error.message}`);
+    return { ok: false, error: keyBinding.error.message, detail: { taskBinding: keyBinding.error } };
+  }
+  const binding = keyBinding?.binding ?? null;
+  const bindingDetail = binding ? publicTaskBinding({ ...binding, source: keyBinding.source }) : null;
   // Unattended fleet rounds land on cold cells: the platform boots its dsh
   // child in the background, so a 09:00 cron can fire before the runtime is
   // ready and the whole patrol is lost (2026-10-25 live: one daily patrol
@@ -1693,7 +1755,46 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
     if (Number.isFinite(modeled.contextBudget)) contextBudget = modeled.contextBudget;
   }
 
-  // Turn metering (add-turn-metering D3): assembled once, attached to every
+  // Apply the resolved binding (harness-key-bindings). The model override is
+  // authoritative for THIS turn (task > harness > deployment default already
+  // resolved), so it lands after the fleet post model and drops the fleet chain
+  // — a retry must not walk to another post's model. A key/keyRef is handed to
+  // the deployment's credential hook when one is mounted; a hook refusal fails
+  // the turn structurally. With no binding, this block does nothing.
+  if (binding) {
+    if (binding.model && typeof ctx.switchModelTo === "function") {
+      let applied = null;
+      try {
+        applied = await ctx.switchModelTo(binding.model);
+      } catch (e) {
+        applied = { ok: false, error: e?.message || String(e) };
+      }
+      if (applied && applied.ok === false) {
+        releaseReservation?.();
+        return withPresetPath(
+          { ok: false, error: `task binding model '${binding.model}' could not be applied: ${applied.error || "unknown error"}`, detail: { taskBinding: bindingDetail } },
+          presetPath,
+        );
+      }
+      modeled = { ok: true, landed: binding.model, explicitChain: false };
+    }
+    if ((binding.key || binding.keyRef) && typeof ctx.applyTaskKey === "function") {
+      let applied = null;
+      try {
+        applied = await ctx.applyTaskKey(binding);
+      } catch (e) {
+        applied = { ok: false, error: e?.message || String(e) };
+      }
+      if (applied && applied.ok === false) {
+        releaseReservation?.();
+        return withPresetPath(
+          { ok: false, error: `task binding key for harness '${binding.harness ?? ""}' task '${binding.task ?? ""}' could not be applied: ${applied.error || "unknown error"}`, detail: { taskBinding: bindingDetail } },
+          presetPath,
+        );
+      }
+    }
+  }
+
   // outcome this turn produces. carrier/carrierInstance come from the
   // execution-carrier mark (enqueue default or worker claim) — the executor
   // never invents them; queue_wait measures the enqueue→dequeue window;
@@ -2034,8 +2135,8 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
   // The error branch keeps `usage` too (fix-overflow-attribution D4): a round
   // that died on step 7 DID spend tokens on steps 1–6, and dropping them made
   // every overflow row look like it never ran. `detail.usagePartial` marks it.
-  if (result.error) return withPresetPath({ ok: false, error: result.error, detail: result.detail ?? null, metering: result.metering ?? metering, usage: result.usage ?? null }, presetPath);
-  return withPresetPath({ ok: true, usage: result.usage ?? null, text: result.text ?? null, contextBudget, detail: result.detail ?? null, degradedTo, metering: result.metering ?? metering }, presetPath);
+  if (result.error) return withPresetPath({ ok: false, error: result.error, detail: withTaskBinding(result.detail, bindingDetail), metering: result.metering ?? metering, usage: result.usage ?? null }, presetPath);
+  return withPresetPath({ ok: true, usage: result.usage ?? null, text: result.text ?? null, contextBudget, detail: withTaskBinding(result.detail, bindingDetail), degradedTo, metering: result.metering ?? metering }, presetPath);
 }
 
 // ── Cluster task orchestration (agent-cluster-platform) ─────────────────────

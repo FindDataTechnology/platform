@@ -6,10 +6,17 @@
 // pieces (Composer/ControlStrip/ChatHeader) behind ConversationController so
 // facet and 萬星 can consume the same kit.
 export { Chat, PendingLane, WakeStrip } from "./Chat";
+export { ConversationShell } from "./ConversationShell";
+export type { ConversationShellProps, ConversationShellVariant } from "./ConversationShell";
 export { ChatHeader } from "./ChatHeader";
 export { ChatWelcome } from "./ChatWelcome";
+export { Welcome, WelcomeSuggestions, WelcomeRecents } from "./Welcome";
+export type { WelcomeSuggestion, WelcomeRecent } from "./Welcome";
 export { Composer } from "./Composer";
+export { ComposerShell } from "./ComposerShell";
+export type { ComposerShellProps } from "./ComposerShell";
 export { ControlStrip } from "./ControlStrip";
+export type { ControlStripController, ControlStripModel } from "./ControlStrip";
 export { AssistantTurn } from "./AssistantTurn";
 export { UserTurn } from "./UserTurn";
 export { ToolBlock } from "./ToolBlock";
@@ -22,5 +29,5 @@ export { TurnArtifactStrip } from "./TurnArtifactStrip";
 export { ActionCard } from "./ActionCard";
 export type { ActionProposal, UserFilledArg } from "./ActionCard";
 export { QuestionCard } from "./QuestionCard";
-export { InputRequestCard, StandaloneInputRequestCard } from "./InputRequestCard";
+export { InputRequestCard, StandaloneInputRequestCard, FieldControl } from "./InputRequestCard";
 export { PlanPanel, PlanDock, TodoList } from "./PlanPanel";

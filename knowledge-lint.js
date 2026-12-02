@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { COMPUTATION_RUNTIMES, COMPUTATION_SPECS } from "./knowledge-computations.js";
+import { daasAllowlist } from "./knowledge-daas.js";
 import {
   splitFrontmatter,
   conceptIdFromRel,
@@ -109,7 +110,21 @@ export function lintBundle(bundleDir, { now = Date.now(), reviewAgeDays = 0 } = 
         diagnostics.push(diag("warning", "attested-unknown-runtime", c.rel, `unknown runtime: ${c.frontmatter.runtime}`));
       }
       if (c.frontmatter.computation && !COMPUTATION_SPECS[c.frontmatter.computation]) {
-        diagnostics.push(diag("warning", "attested-unknown-computation", c.rel, `unknown computation: ${c.frontmatter.computation}`));
+        if (c.frontmatter.runtime === "daas") {
+          // daas indicators live in operator config, not the static registry.
+          const id = String(c.frontmatter.computation);
+          if (!id.startsWith("daas.")) {
+            diagnostics.push(diag("warning", "attested-invalid-daas-computation", c.rel, `daas computation must be daas.<indicator>: ${id}`));
+          } else {
+            const indicator = id.slice("daas.".length);
+            const allowed = daasAllowlist();
+            if (allowed.length && !allowed.includes(indicator)) {
+              diagnostics.push(diag("warning", "attested-daas-indicator-not-allowlisted", c.rel, `indicator not allowlisted: ${indicator}`));
+            }
+          }
+        } else {
+          diagnostics.push(diag("warning", "attested-unknown-computation", c.rel, `unknown computation: ${c.frontmatter.computation}`));
+        }
       }
     }
     if (statusOf(c.frontmatter) === "deprecated" && !supersededBy(c.frontmatter)) {

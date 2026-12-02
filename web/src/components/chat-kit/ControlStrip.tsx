@@ -46,9 +46,6 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { useAuthStore } from "@/hooks/useAuth";
-import { useChatStore } from "@platform/core";
-import { savePersonalModel } from "@platform/core";
 import type { ClientMessage } from "@platform/core";
 import {
   Dialog,
@@ -59,7 +56,43 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
+export interface ControlStripModel {
+  id: string;
+  provider?: string;
+  contextWindow?: number;
+  reasoningEfforts?: readonly string[];
+}
+
+// The strip's host contract — a projection of the host conversation state it
+// renders (the runtime config half of ConversationController's host). Fields
+// mirror what the strip reads; values stay in the form the host already has.
+export interface ControlStripController {
+  status: string;
+  models: readonly ControlStripModel[];
+  currentModel: string | null;
+  currentEffort: string | null;
+  currentWorkspace: string | null;
+  workspaceRecents: readonly string[];
+  pendingConfig: "model" | "effort" | "workspace" | "preset" | "agent" | null;
+  setPendingConfig: (kind: "model" | "effort" | "workspace" | "preset" | "agent") => void;
+  isStreaming: boolean;
+  hasTurns: boolean;
+  ctxTokens: number;
+  permissionOptions: readonly { name: string; label: string; description?: string | null }[];
+  currentPermission: string | null;
+  userBindings: { model: { source: string } | null } | null;
+  runtimePending: unknown | null;
+  liveControl: { modelSet: boolean; toolGate: boolean };
+  websearchEnabled: boolean;
+  ssoConfigured: boolean;
+  savePersonalModel: (provider: string, id: string) => Promise<{ pending: boolean }>;
+}
+
 interface Props {
+  // Host state for the runtime controls. The kit never imports the 壹座 store:
+  // each host projects its own state onto this contract (壹座 binds
+  // useChatStore in `hooks/useControlStripController`).
+  controller: ControlStripController;
   send: (m: ClientMessage) => void;
   // Inserts "/" into the composer, which opens the existing SlashCommandPicker
   // through its normal text-derived path. The picker needs no click-mode.
@@ -298,31 +331,34 @@ function FullAccessDialog({
   );
 }
 
-export function ControlStrip({ send, onOpenCommands, onAttach, onVoiceFile, trailing }: Props) {
+export function ControlStrip({ controller, send, onOpenCommands, onAttach, onVoiceFile, trailing }: Props) {
   const { t } = useTranslation();
-  const status = useChatStore((s) => s.status);
-  const models = useChatStore((s) => s.models);
-  const currentModel = useChatStore((s) => s.currentModel);
-  const currentEffort = useChatStore((s) => s.currentEffort);
-  const currentWorkspace = useChatStore((s) => s.currentWorkspace);
-  const workspaceRecents = useChatStore((s) => s.workspaceRecents);
-  const pendingConfig = useChatStore((s) => s.pendingConfig);
-  const setPendingConfig = useChatStore((s) => s.setPendingConfig);
-  const turns = useChatStore((s) => s.turns);
-
-  const isStreaming = useChatStore((s) => s.isStreaming);
-  const permissionOptions = useChatStore((s) => s.permissionOptions);
-  const currentPermission = useChatStore((s) => s.currentPermission);
-  // Non-null only when the socket carries an identity the server can bind to.
-  const userBindings = useChatStore((s) => s.userBindings);
-  const runtimePending = useChatStore((s) => s.runtimePending);
-  // Live-control affordances (live-runtime-control): the web-search chip only
-  // exists when the child answers tools/set; the model selector stays usable
-  // mid-run only when model/set does (a legacy restart switch would kill the
-  // turn — disable instead of letting the server reject).
-  const liveControl = useChatStore((s) => s.liveControl);
-  const websearchEnabled = useChatStore((s) => s.websearchEnabled);
-  const ssoConfigured = useAuthStore((s) => s.ssoConfigured);
+  const {
+    status,
+    models,
+    currentModel,
+    currentEffort,
+    currentWorkspace,
+    workspaceRecents,
+    pendingConfig,
+    setPendingConfig,
+    isStreaming,
+    hasTurns,
+    ctxTokens,
+    permissionOptions,
+    currentPermission,
+    // Non-null only when the socket carries an identity the server can bind to.
+    userBindings,
+    runtimePending,
+    // Live-control affordances (live-runtime-control): the web-search chip only
+    // exists when the child answers tools/set; the model selector stays usable
+    // mid-run only when model/set does (a legacy restart switch would kill the
+    // turn — disable instead of letting the server reject).
+    liveControl,
+    websearchEnabled,
+    ssoConfigured,
+    savePersonalModel,
+  } = controller;
   const [bindingMsg, setBindingMsg] = useState<string | null>(null);
   const [bindingError, setBindingError] = useState<string | null>(null);
   const [confirmingFullAccess, setConfirmingFullAccess] = useState(false);
@@ -355,15 +391,7 @@ export function ControlStrip({ send, onOpenCommands, onAttach, onVoiceFile, trai
 
   // Context meter (chat-usage-display): the LAST completed turn's input is the
   // live context size (a request's input carries the whole session history);
-  // the current model's contextWindow is the denominator. Primitive selector —
-  // re-renders only when the numbers actually move (once per turn).
-  const ctxTokens = useChatStore((s) => {
-    for (let i = s.turns.length - 1; i >= 0; i--) {
-      const u = s.turns[i] && s.turns[i]!.role === "assistant" ? (s.turns[i] as { usage?: { inputTokens: number } }).usage : undefined;
-      if (u) return u.inputTokens;
-    }
-    return 0;
-  });
+  // the current model's contextWindow is the denominator.
   const contextWindow = models.find((m) => m.id === currentModel)?.contextWindow ?? 0;
   const ctxPct = contextWindow > 0 && ctxTokens > 0 ? Math.min(100, Math.round((ctxTokens / contextWindow) * 100)) : 0;
 
@@ -387,7 +415,7 @@ export function ControlStrip({ send, onOpenCommands, onAttach, onVoiceFile, trai
     }
     // Switching mid-conversation leaves the transcript referencing paths that
     // no longer resolve — make that the user's call, not a side effect.
-    if (turns.length > 0) {
+    if (hasTurns) {
       setWsConfirm({ path: next, close });
       return;
     }

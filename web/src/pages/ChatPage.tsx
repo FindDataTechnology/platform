@@ -3,7 +3,8 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Menu } from "lucide-react";
 import { useChatStore } from "@platform/core";
-import { Chat, ChatHeader, ChatWelcome, Composer, PendingLane, PlanPanel, WakeStrip } from "@/components/chat-kit";
+import { Chat, ChatHeader, ChatWelcome, Composer, ConversationShell, PendingLane, PlanPanel, WakeStrip } from "@/components/chat-kit";
+import { chatKitEnabled } from "@/lib/chat-kit-flag";
 import { useBranding } from "@/hooks/useAppConfig";
 import { parseDomainEntry } from "@/lib/domainEntry";
 import { studioHref } from "@/lib/studio-origin";
@@ -452,6 +453,127 @@ export function ChatPage({ send, onToggleNav }: Props) {
     servicedUrlRef.current = urlSessionId;
   }, [urlSessionId, currentSessionId, status, send]);
 
+  const shellEnabled = chatKitEnabled();
+  // Dock chrome (context bar) lives in the shell when the kit is on; the old
+  // path keeps it above the two-column body (3.2 switch, default off).
+  const copilotContextBar =
+    embedMode && (boardLine || presetAgent || packCtx) ? (
+      <div
+        data-testid="copilot-context-bar"
+        className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-muted px-3 py-1.5 text-xs text-muted-foreground"
+      >
+        {boardLine && (
+          <span data-testid="copilot-context-board">
+            {t("copilot.context", { defaultValue: "正在看" })}: {boardLine}
+          </span>
+        )}
+        {packCtx && (
+          <span data-testid="copilot-context-pack">
+            {t("copilot.pack")}: {packCtx.name} v{packCtx.version}
+          </span>
+        )}
+        {focusTarget ? (
+          focused ? (
+            <span data-testid="copilot-focus" data-state="focused">
+              {t("copilot.focused", { defaultValue: "聚焦预设" })}: {focusedName}
+            </span>
+          ) : focusRejected ? (
+            <span data-testid="copilot-focus" data-state="rejected" className="inline-flex items-center gap-1">
+              {t("copilot.focusRejected", { defaultValue: "主对话正在回答，暂未聚焦" })}
+              <button
+                type="button"
+                data-testid="copilot-focus-retry"
+                onClick={() => setFocusAttempt((n) => n + 1)}
+                className="rounded border border-border px-1.5 py-0.5 hover:bg-background hover:text-foreground"
+              >
+                {t("copilot.focusRetry", { defaultValue: "重试" })}
+              </button>
+            </span>
+          ) : (
+            <span data-testid="copilot-focus" data-state="pending">
+              {t("copilot.focusPending", { defaultValue: "正在切换到聚焦预设…" })}
+            </span>
+          )
+        ) : null}
+        {boardLine && (
+          <button
+            type="button"
+            data-testid="copilot-clear-context"
+            onClick={() => {
+              // Clear BOTH sources of the board context (B1): the dock's
+              // message already landed in state, so deleting the URL alone
+              // would leave the bar and the outgoing prefix unchanged —
+              // exactly the "hides the UI but keeps sending" failure the
+              // spec forbids. The preset segment is untouched.
+              setHostCtx(null);
+              setPackCtx(null);
+              const url = new URL(window.location.href);
+              url.searchParams.delete("board");
+              window.history.replaceState({}, "", url.toString());
+            }}
+            className="ml-auto rounded px-2 py-0.5 hover:bg-background hover:text-foreground"
+          >
+            {t("copilot.clearContext", { defaultValue: "清除" })}
+          </button>
+        )}
+      </div>
+    ) : null;
+
+  // The conversation pane is identical in every shell; the shell only adds
+  // the chrome around it (3.2). The old path renders it bare.
+  const conversationPane = (
+      <div className="flex min-h-0 min-w-0 flex-1">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {isEmpty ? (
+            <>
+              {recall && recall.sessionId === currentSessionId && (
+                <MemoryRecallCard key={currentSessionId} block={recall.block} />
+              )}
+              <ChatWelcome onPrefill={prefillComposer} send={sendWithContext} domainId={domainParam} />
+              <div className="mx-auto w-full max-w-3xl px-4">
+                <PendingLane pending={pendingPrompts} />
+                <WakeStrip since={awaitingRuntimeSince} />
+              </div>
+              <Composer send={sendWithContext} value={draft} onChange={setDraft} focusTick={focusTick} ready={runtimeReady} />
+            </>
+          ) : (
+            <>
+              <ChatHeader send={sendWithContext} />
+              {clusterTerminatedNotice && (
+                <div
+                  data-testid="cluster-terminated-banner"
+                  className="flex items-center justify-between gap-3 border-b border-border bg-muted/50 px-4 py-1.5 text-xs text-muted-foreground"
+                >
+                  <span className="truncate">
+                    {t("chat.cluster.terminatedNotice", { name: clusterTerminatedNotice })}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => clearClusterTerminatedNotice()}
+                    aria-label={t("common.dismiss")}
+                    className="shrink-0 rounded p-1 hover:bg-muted hover:text-foreground"
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
+              {/* Opener memory card (add-memory-visible-ux D2): top of the
+                  message flow, before the first turn. Keyed by session so the
+                  collapsed toggle persists within a session and resets on a
+                  switch; a stale block can't outlive its session (gate +
+                  cleanup above). */}
+              {recall && recall.sessionId === currentSessionId && (
+                <MemoryRecallCard key={currentSessionId} block={recall.block} />
+              )}
+              <Chat send={sendWithContext} onPrefill={prefillComposer} />
+              <Composer send={sendWithContext} value={draft} onChange={setDraft} focusTick={focusTick} ready={runtimeReady} />
+            </>
+          )}
+        </div>
+        <PlanPanel />
+      </div>
+  );
+
   return (
     <main className="flex min-h-0 min-w-0 flex-1 flex-col">
       {/* Embed mode hides the nav chrome entirely: the copilot dock owns its
@@ -526,67 +648,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
           </button>
         </div>
       )}
-      {embedMode && (boardLine || presetAgent || packCtx) && (
-        <div
-          data-testid="copilot-context-bar"
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-muted px-3 py-1.5 text-xs text-muted-foreground"
-        >
-          {boardLine && (
-            <span data-testid="copilot-context-board">
-              {t("copilot.context", { defaultValue: "正在看" })}: {boardLine}
-            </span>
-          )}
-          {packCtx && (
-            <span data-testid="copilot-context-pack">
-              {t("copilot.pack")}: {packCtx.name} v{packCtx.version}
-            </span>
-          )}
-          {focusTarget ? (
-            focused ? (
-              <span data-testid="copilot-focus" data-state="focused">
-                {t("copilot.focused", { defaultValue: "聚焦预设" })}: {focusedName}
-              </span>
-            ) : focusRejected ? (
-              <span data-testid="copilot-focus" data-state="rejected" className="inline-flex items-center gap-1">
-                {t("copilot.focusRejected", { defaultValue: "主对话正在回答，暂未聚焦" })}
-                <button
-                  type="button"
-                  data-testid="copilot-focus-retry"
-                  onClick={() => setFocusAttempt((n) => n + 1)}
-                  className="rounded border border-border px-1.5 py-0.5 hover:bg-background hover:text-foreground"
-                >
-                  {t("copilot.focusRetry", { defaultValue: "重试" })}
-                </button>
-              </span>
-            ) : (
-              <span data-testid="copilot-focus" data-state="pending">
-                {t("copilot.focusPending", { defaultValue: "正在切换到聚焦预设…" })}
-              </span>
-            )
-          ) : null}
-          {boardLine && (
-            <button
-              type="button"
-              data-testid="copilot-clear-context"
-              onClick={() => {
-                // Clear BOTH sources of the board context (B1): the dock's
-                // message already landed in state, so deleting the URL alone
-                // would leave the bar and the outgoing prefix unchanged —
-                // exactly the "hides the UI but keeps sending" failure the
-                // spec forbids. The preset segment is untouched.
-                setHostCtx(null);
-                setPackCtx(null);
-                const url = new URL(window.location.href);
-                url.searchParams.delete("board");
-                window.history.replaceState({}, "", url.toString());
-              }}
-              className="ml-auto rounded px-2 py-0.5 hover:bg-background hover:text-foreground"
-            >
-              {t("copilot.clearContext", { defaultValue: "清除" })}
-            </button>
-          )}
-        </div>
-      )}
+      {!shellEnabled && copilotContextBar}
       {/* Trial context bar (conversational-build-and-trial 3.5): what the host
           page told us, visible and clearable; clearing stops the prefix on the
           very next prompt (the ref above reads this state). */}
@@ -651,56 +713,17 @@ export function ChatPage({ send, onToggleNav }: Props) {
           viewports with a live plan, the progress panel beside it. The panel
           unmounts when the plan is empty, so the chat column re-centers with
           no reserved gutter (add-plan-progress-panel). */}
-      <div className="flex min-h-0 min-w-0 flex-1">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {isEmpty ? (
-            <>
-              {recall && recall.sessionId === currentSessionId && (
-                <MemoryRecallCard key={currentSessionId} block={recall.block} />
-              )}
-              <ChatWelcome onPrefill={prefillComposer} send={sendWithContext} domainId={domainParam} />
-              <div className="mx-auto w-full max-w-3xl px-4">
-                <PendingLane pending={pendingPrompts} />
-                <WakeStrip since={awaitingRuntimeSince} />
-              </div>
-              <Composer send={sendWithContext} value={draft} onChange={setDraft} focusTick={focusTick} ready={runtimeReady} />
-            </>
-          ) : (
-            <>
-              <ChatHeader send={sendWithContext} />
-              {clusterTerminatedNotice && (
-                <div
-                  data-testid="cluster-terminated-banner"
-                  className="flex items-center justify-between gap-3 border-b border-border bg-muted/50 px-4 py-1.5 text-xs text-muted-foreground"
-                >
-                  <span className="truncate">
-                    {t("chat.cluster.terminatedNotice", { name: clusterTerminatedNotice })}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => clearClusterTerminatedNotice()}
-                    aria-label={t("common.dismiss")}
-                    className="shrink-0 rounded p-1 hover:bg-muted hover:text-foreground"
-                  >
-                    ×
-                  </button>
-                </div>
-              )}
-              {/* Opener memory card (add-memory-visible-ux D2): top of the
-                  message flow, before the first turn. Keyed by session so the
-                  collapsed toggle persists within a session and resets on a
-                  switch; a stale block can't outlive its session (gate +
-                  cleanup above). */}
-              {recall && recall.sessionId === currentSessionId && (
-                <MemoryRecallCard key={currentSessionId} block={recall.block} />
-              )}
-              <Chat send={sendWithContext} onPrefill={prefillComposer} />
-              <Composer send={sendWithContext} value={draft} onChange={setDraft} focusTick={focusTick} ready={runtimeReady} />
-            </>
-          )}
-        </div>
-        <PlanPanel />
-      </div>
+      {shellEnabled ? (
+        <ConversationShell
+          variant={embedMode ? "dock" : "page"}
+          contextBar={copilotContextBar}
+        >
+          {conversationPane}
+        </ConversationShell>
+      ) : (
+        conversationPane
+      )}
+
     </main>
   );
 }

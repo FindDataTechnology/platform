@@ -10,6 +10,7 @@ import crypto from "node:crypto";
 import * as db from "./db.js";
 import { listConcepts } from "./knowledge-store.js";
 import { COMPUTATION_RUNTIMES as RUNTIMES, COMPUTATION_SPECS, listComputationSpecs } from "./knowledge-computations.js";
+import { daasAllowlist, daasComputations, daasConfig, fetchDaasResult, validateDaasInputs } from "./knowledge-daas.js";
 
 export const COMPUTATION_RUNTIMES = new Set(RUNTIMES);
 
@@ -27,7 +28,7 @@ const REGISTRY = Object.fromEntries(
 );
 
 export function listComputations() {
-  return listComputationSpecs();
+  return [...listComputationSpecs(), ...daasComputations()];
 }
 
 function canonical(value) {
@@ -86,9 +87,52 @@ function buildReceipt({ computationId, inputs, result }) {
   };
 }
 
+// daas runtime: the page names `daas.<indicator>` (allowlisted by operator
+// config) and supplies typed parameters; the sanctioned connector fetches the
+// value. The attester re-fetches and compares, so live drift fails safe.
+async function runDaasComputation(concept, computationId, suppliedInputs) {
+  if (!daasConfig()) {
+    return { verdict: "unavailable", reason: "runtime_unavailable: daas connector is not configured" };
+  }
+  if (typeof computationId !== "string" || !computationId.startsWith("daas.")) {
+    return { verdict: "invalid", reason: `unknown computation: ${computationId}` };
+  }
+  const indicator = computationId.slice("daas.".length);
+  if (!daasAllowlist().includes(indicator)) {
+    return { verdict: "invalid", reason: `indicator not allowlisted: ${indicator}` };
+  }
+
+  let inputs;
+  try {
+    inputs = validateDaasInputs(declaredInputs(concept, suppliedInputs));
+  } catch (err) {
+    return { verdict: "invalid", reason: err.message };
+  }
+
+  let receipt;
+  try {
+    receipt = buildReceipt({ computationId, inputs, result: await fetchDaasResult(indicator, inputs) });
+  } catch (err) {
+    return { verdict: "failed", reason: err.message };
+  }
+
+  // Deterministic attester: re-run through the same sanctioned path and compare.
+  try {
+    const again = digestReceipt({
+      computation: computationId,
+      inputs,
+      result: await fetchDaasResult(indicator, inputs),
+    });
+    if (again !== receipt.digest) return { verdict: "failed", receipt, reason: "recomputed digest differs" };
+  } catch (err) {
+    return { verdict: "failed", receipt, reason: err.message };
+  }
+  return { verdict: "attested", receipt };
+}
+
 // Run one computation for a concept. Returns:
 //   { verdict: "attested"|"failed"|"invalid"|"unavailable", receipt?, reason? }
-export function runComputation(concept, suppliedInputs = {}) {
+export async function runComputation(concept, suppliedInputs = {}) {
   const fm = concept?.frontmatter || {};
   if (concept?.type !== "Attested Computation" && fm.type !== "Attested Computation") {
     return { verdict: "invalid", reason: "concept is not an Attested Computation" };
@@ -97,7 +141,7 @@ export function runComputation(concept, suppliedInputs = {}) {
   const computationId = fm.computation;
   if (!runtime) return { verdict: "invalid", reason: "missing runtime" };
   if (!COMPUTATION_RUNTIMES.has(runtime)) return { verdict: "invalid", reason: `unknown runtime: ${runtime}` };
-  if (runtime === "daas") return { verdict: "unavailable", reason: "runtime_unavailable: daas connector is not configured" };
+  if (runtime === "daas") return runDaasComputation(concept, computationId, suppliedInputs);
   const entry = REGISTRY[computationId];
   if (!entry) return { verdict: "invalid", reason: `unknown computation: ${computationId}` };
   if (entry.runtime !== runtime) return { verdict: "invalid", reason: `computation ${computationId} belongs to runtime ${entry.runtime}` };
@@ -126,8 +170,8 @@ export function runComputation(concept, suppliedInputs = {}) {
   return { verdict: "attested", receipt };
 }
 
-export function runAndRecord(concept, inputs = {}) {
-  const outcome = runComputation(concept, inputs);
+export async function runAndRecord(concept, inputs = {}) {
+  const outcome = await runComputation(concept, inputs);
   const receipt = outcome.receipt;
   const verdict = outcome.verdict === "unavailable" ? "unavailable" : outcome.verdict;
   db.recordKnowledgeAttestation({

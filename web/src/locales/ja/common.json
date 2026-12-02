@@ -6412,7 +6412,10 @@
     },
     "editor": {
       "unsaved": "未保存",
-      "saved": "保存済み"
+      "saved": "保存済み",
+      "linkPlaceholder": "ページ id またはタイトルを検索",
+      "insertLink": "リンクを挿入",
+      "linkNoMatch": "一致するページがありません"
     },
     "metrics": {
       "title": "ナレッジ指標",

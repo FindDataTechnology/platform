@@ -4,89 +4,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2, Send, X } from "lucide-react";
-import type { InputField, InputRequestView } from "@platform/core";
-import { cn } from "@/lib/utils";
-
-const inputClass =
-  "w-full rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary";
-
-function FieldControl({
-  field,
-  value,
-  onChange,
-}: {
-  field: InputField;
-  value: unknown;
-  onChange: (next: unknown) => void;
-}) {
-  const id = `inbox-ir-${field.key}`;
-  if (field.kind === "boolean") {
-    return (
-      <label className="flex items-center gap-2 text-xs text-foreground" htmlFor={id}>
-        <input
-          id={id}
-          type="checkbox"
-          checked={value === true}
-          onChange={(e) => onChange(e.target.checked)}
-          className="h-3.5 w-3.5 rounded border-border"
-        />
-        {field.label}
-      </label>
-    );
-  }
-  if (field.kind === "enum") {
-    return (
-      <div className="flex flex-wrap gap-1.5">
-        {(field.options ?? []).map((o) => {
-          const active = String(value ?? "") === o.value;
-          return (
-            <button
-              key={o.value}
-              type="button"
-              onClick={() => onChange(o.value)}
-              data-selected={active ? "true" : "false"}
-              className={cn(
-                "rounded-md border px-2.5 py-1 text-xs transition-colors",
-                active
-                  ? "border-primary bg-primary/10 font-medium text-foreground"
-                  : "border-border bg-background text-foreground hover:bg-muted",
-              )}
-            >
-              {o.label}
-            </button>
-          );
-        })}
-      </div>
-    );
-  }
-  if (field.kind === "multiline") {
-    return (
-      <textarea
-        id={id}
-        rows={2}
-        value={typeof value === "string" ? value : ""}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={field.placeholder}
-        className={cn(inputClass, "resize-y")}
-      />
-    );
-  }
-  return (
-    <div className="flex items-center gap-2">
-      <input
-        id={id}
-        type={field.kind === "number" ? "number" : field.kind === "date" ? "date" : "text"}
-        value={typeof value === "number" || typeof value === "string" ? String(value) : ""}
-        onChange={(e) =>
-          onChange(field.kind === "number" ? (e.target.value === "" ? "" : Number(e.target.value)) : e.target.value)
-        }
-        placeholder={field.placeholder}
-        className={inputClass}
-      />
-      {field.unit && <span className="shrink-0 text-xs text-muted-foreground">{field.unit}</span>}
-    </div>
-  );
-}
+import type { InputRequestView } from "@platform/core";
+import { FieldControl } from "@/components/chat-kit";
 
 export function InputRequestInboxCard({
   request,
@@ -173,6 +92,7 @@ export function InputRequestInboxCard({
               field={f}
               value={values[f.key]}
               onChange={(next) => setValues((prev) => ({ ...prev, [f.key]: next }))}
+              idPrefix="inbox-ir"
             />
           </div>
         ))}

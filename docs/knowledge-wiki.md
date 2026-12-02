@@ -114,7 +114,8 @@ generated: { by: "human:alice", at: "2026-12-01T00:00:00Z" }
 ```
 
 - 页面只能引用服务端 registry 里的计算 id；不能提供 SQL/shell/URL/JS。
-- `runtime: daas` 是预留 seam，未配置连接器时返回 `runtime_unavailable`，不会把正文当值。
+- `runtime: daas` 是受控连接器 runtime：概念写 `computation: daas.<indicator>` 并在 `parameters` 里声明参数；indicator 必须在 `KNOWLEDGE_DAAS_ALLOWLIST` 内，执行器只发固定的 `GET <KNOWLEDGE_DAAS_URL>/indicators/<indicator>`（参数只作 query 值），重跑一次比对 digest 才算 `attested`。
+- 连接器配置：`KNOWLEDGE_DAAS_URL` + `KNOWLEDGE_DAAS_TOKEN` + `KNOWLEDGE_DAAS_ALLOWLIST`（逗号分隔），可选 `KNOWLEDGE_DAAS_TIMEOUT_MS`（默认 10000）。三项缺任一 → 仍返回 `runtime_unavailable`，不发请求（ships dark）。
 - 运行会写 `knowledge_attestations` 审计；确定性 attester 重算并比对 digest，`attested` 才代表通过。
 - 检索命中会带 `attested` / `computedAt`。内置 runtime：`bundle.concept-count`、`bundle.type-count`、`bundle.trust-count`、`bundle.link-count`。
 
