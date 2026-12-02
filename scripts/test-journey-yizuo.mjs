@@ -9,10 +9,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import {
+  DEFAULT_ANSWER_MIN_CHARS,
   DEFAULT_EXPECTED_EMAIL,
   JourneyIdentityError,
+  answerBodyText,
   buildReport,
+  chooseInstallCandidate,
   identityGate,
+  isAnswerBody,
   assertIdentity,
   makeStep,
   writeReport,
@@ -107,4 +111,25 @@ test("empty run (only step 0) still records a blocker and non-empty explanation"
   assert.equal(parsed.firstBlocker.blocker, "no-live-session");
   assert.ok(parsed.firstBlocker.needsExplanation);
   assert.match(readFileSync(written.mdPath, "utf8"), /no-live-session/);
+});
+
+test("install candidate skips already-installed packs and prefers ones with agents", () => {
+  const packs = [
+    { id: "installed", name: "already mine", agentCount: 1 },
+    { id: "no-agent", name: "skill only", agentCount: 0 },
+    { id: "with-agent", name: "fresh pack", agentCount: 2 },
+  ];
+  assert.equal(chooseInstallCandidate(packs, ["installed"]).id, "with-agent");
+  assert.equal(chooseInstallCandidate(packs, ["installed", "with-agent"]).id, "no-agent");
+  assert.equal(chooseInstallCandidate([{ id: "installed" }], ["installed"]), null);
+  assert.equal(chooseInstallCandidate([], []), null);
+});
+
+test("answer body rejects sent/thinking chrome and accepts a real answer", () => {
+  assert.equal(answerBodyText("正在思考…\n复制\n"), "");
+  assert.equal(isAnswerBody("正在思考…"), false);
+  assert.equal(isAnswerBody("已发送"), false);
+  const answer = "我可以帮你把研究报告拆成结论、证据、反证与可信度四类结构，并标注来源。";
+  assert.ok(answerBodyText(answer).length >= DEFAULT_ANSWER_MIN_CHARS);
+  assert.equal(isAnswerBody(`助手\n${answer}\n复制`), true);
 });
