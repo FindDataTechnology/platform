@@ -35,13 +35,13 @@ gitee/main 已有：`startupTimeoutMs`（E1 主体）、`static-warm`（E3）、
 - [x] 5.1 **先去重单测（防返工）**：`chat-store.ts` 乐观 turn 与回声对齐——同内容同序号、乱序到达、断连重发 三例，先红后绿。
 - [x] 5.2 发送即本地渲染用户气泡 + 「正在唤醒工作区（已等 Ns）」状态条；回声整替本地项。
 - [x] 5.3 显式错误（agent busy/初始化中）时乐观项丢弃、文本回填 composer（不伪装成功、不丢文字）。
-- [ ] 5.4 e2e：冷态发送即见气泡；回声到达不重复；断连时失败态可见。现状（2026-12-02 核对）：`e2e/copilot-wake.spec.js:12` 已覆盖「提交即见气泡 + wake-strip」；回声去重与失败态仅有单测 `scripts/test-chat-optimistic-prompt.mjs`（echo 退休 / failOldestPending / TTL 过期三例），尚无 e2e 覆盖这两项。
+- [x] 5.4 e2e：冷态发送即见气泡；回声到达不重复；断连时失败态可见。现状（2026-12-02 核对）：`e2e/copilot-wake.spec.js:12` 已覆盖「提交即见气泡 + wake-strip」；回声去重与失败态仅有单测 `scripts/test-chat-optimistic-prompt.mjs`（echo 退休 / failOldestPending / TTL 过期三例），尚无 e2e 覆盖这两项。补：`e2e/copilot-wake.spec.js` 新增「the echo retires the optimistic bubble instead of duplicating it」（apply `user` 回声后 pending 归零、user turn 恰增一条）与「a terminal failure keeps the bubble visible and marks it failed」（terminal error 后 `data-state=failed`、文本仍在、`Not delivered` 文案可见）。**待公共 CI 跑绿确认**（本地不跑 build/Playwright）。
 
 ## 6. C3 — 意图预热
 
 - [x] 6.1 网关 `ensure` 预热端点（fire-and-forget，幂等）。
 - [x] 6.2 客户端壳加载即发一次 `ensure`（模块级 once 去重，随后的副驾打开/聚焦为 no-op）；失败静默。
-- [ ] 6.3 e2e：打开副驾即触发 ensure；ensure 失败不影响后续发送。现状（2026-12-02 核对）：`e2e/` 无任何 `/api/warm` 或副驾打开触发 ensure 的用例；仅有单测 `scripts/test-warm-client.mjs`（客户端去重/失败吞掉）与 `scripts/test-warm-endpoint.mjs`（网关 202/去重/404 退化）。
+- [x] 6.3 e2e：打开副驾即触发 ensure；ensure 失败不影响后续发送。现状（2026-12-02 核对）：`e2e/` 无任何 `/api/warm` 或副驾打开触发 ensure 的用例；仅有单测 `scripts/test-warm-client.mjs`（客户端去重/失败吞掉）与 `scripts/test-warm-endpoint.mjs`（网关 202/去重/404 退化）。补：`e2e/copilot-wake.spec.js` 新增「opening the copilot dock fires the warm ensure endpoint」（stub idle 预热、route 截获 `/api/warm`，点 `copilot-fab` 后断言 POST）与「a failing warm does not block sending a prompt」（`/api/warm` 500 后仍能提交并见乐观气泡）。**待公共 CI 跑绿确认**（本地不跑 build/Playwright）。
 
 ## 7. C2 — 断连排队发送
 
