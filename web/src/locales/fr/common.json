@@ -4333,19 +4333,19 @@
     "save": "Enregistrer",
     "saving": "Enregistrement…"
   },
-    "facetDomains": {
-      "title": "Solutions par domaine",
-      "subtitle": "Chaque domaine prévu comme une entrée, groupé par ligne de produit. L'accès est étiqueté selon ce qu'un navigateur obtient réellement ; les cartes interface d'outils / API sont appelables par des agents — essayez-les en une ligne dans le bac à sable de démonstration.",
-      "access": {
-        "public": "Ouvrir",
-        "login": "Se connecter",
-        "tool": "Interface d'outils / API",
-        "internal": "Interne"
-      },
-      "errorLoad": "Le catalogue des domaines est indisponible pour le moment.",
-      "notFound": "Domaine introuvable.",
-      "backAll": "← Toutes les solutions par domaine"
+  "facetDomains": {
+    "title": "Solutions par domaine",
+    "subtitle": "Chaque domaine prévu comme une entrée, groupé par ligne de produit. L'accès est étiqueté selon ce qu'un navigateur obtient réellement ; les cartes interface d'outils / API sont appelables par des agents — essayez-les en une ligne dans le bac à sable de démonstration.",
+    "access": {
+      "public": "Ouvrir",
+      "login": "Se connecter",
+      "tool": "Interface d'outils / API",
+      "internal": "Interne"
     },
+    "errorLoad": "Le catalogue des domaines est indisponible pour le moment.",
+    "notFound": "Domaine introuvable.",
+    "backAll": "← Toutes les solutions par domaine"
+  },
   "facetMine": {
     "title": "Mes publications",
     "subtitle": "Gérez ici ce que vous publiez : versions, listage et visibilité. L'installation dans un environnement reste une fonction de 壹座 (Réglages → Agents → Mes agents). Les agents publics avec contrat de service alimentent le catalogue 万星 — les déployeurs externes les exécutent avec des tours mesurés et votre part s'accumule automatiquement.",
@@ -6251,5 +6251,48 @@
     "actNewRoom": "Nouvel espace",
     "actCopilot": "Ouvrir le copilote",
     "actSettings": "Ouvrir les paramètres"
+  },
+  "knowledge": {
+    "bulk": {
+      "selected": "{{count}} sélectionnées",
+      "selectAll": "Tout sélectionner",
+      "clear": "Effacer",
+      "publish": "Publier",
+      "review": "Réviser",
+      "statusLabel": "Statut groupé",
+      "applyStatus": "Appliquer le statut",
+      "tagsLabel": "Étiquettes groupées",
+      "tagsPlaceholder": "étiquettes, séparées par des virgules",
+      "applyTags": "Appliquer les étiquettes",
+      "report": "Rapport par élément",
+      "done": "Terminé : {{ok}} ok · {{failed}} échecs",
+      "empty": "Sélectionnez d'abord des pages",
+      "failedTitle": "Échec de l'action groupée"
+    },
+    "editor": {
+      "unsaved": "Non enregistré",
+      "saved": "Enregistré"
+    },
+    "metrics": {
+      "title": "Métriques de connaissance",
+      "refresh": "Actualiser",
+      "loadFailed": "Métriques indisponibles",
+      "loading": "Chargement…",
+      "pages": "Pages",
+      "ownShared": "propres {{own}} · partagées {{shared}}",
+      "byTrust": "Par confiance",
+      "byStatus": "Par statut",
+      "review": "Révision",
+      "reviewed": "révisées {{reviewed}} · non révisées {{unreviewed}}",
+      "noData": "Aucune donnée",
+      "latency": {
+        "title": "Latence de révision",
+        "value": "médiane {{median}}h · moyenne {{avg}}h ({{samples}} échantillons)"
+      },
+      "search": "Recherche",
+      "searchUsage": "{{total}} recherches · taux de citation {{rate}}",
+      "attestations": "Attestations",
+      "attestationFailed": "{{count}} exécutions échouées"
+    }
   }
 }

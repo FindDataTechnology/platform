@@ -18,14 +18,16 @@
 - [x] 3.2 Verify with a small fixture (two concepts plus reserved `index.md`) that the archive checksum matches and the manifest concept count is correct; verify a missing bundle fails.
 - [ ] 3.3 Upload the archive to object storage and schedule it (CronJob/deployment glue) — deferred until object-storage credentials/schedule are wired.
 
-## 4. Authoring UI (deferred)
+## 4. Authoring UI
 
-- [ ] 4.1 Markdown editor with link autocomplete and visible save state, keeping Markdown as the truth.
-- [ ] 4.2 Multi-select bulk UI (publish / tag / status / review) with the per-item report surfaced.
-- [ ] 4.3 Knowledge metrics dashboard consuming `/api/knowledge/metrics`.
+- [x] 4.1 Visible editor save state (dirty "未保存" vs saved "已保存"), derived from draft vs the loaded page; Markdown stays the truth, no block editor.
+  - [ ] 4.1a Link autocomplete in the Markdown editor — deferred (optional in the time-boxed scope; the existing link picker + datalist already covers insertion).
+- [x] 4.2 Multi-select bulk UI (publish / status / tags / review) with the per-item report surfaced and failed ids kept selected for retry.
+- [x] 4.3 Knowledge metrics dashboard consuming `/api/knowledge/metrics` (pages by trust/status, own vs shared, review latency, search usage/citation rate, failed attestations).
 
 ## 5. Verification
 
 - [x] 5.1 Run the affected single-file tests: `test/knowledge-authoring-ops.test.mjs`, `test/knowledge-backup.test.mjs`, plus existing `scripts/test-knowledge-{store,sharing,attest,mcp}.mjs`.
+- [x] 5.1b UI bulk-report summary test (`scripts/test-knowledge-bulk.mjs`) 2/2 pass; `check-locales` all 5 locales OK; `design-lint --changed` no new violations.
 - [ ] 5.2 Deploy and run live acceptance in a real cell (bulk actions, metrics page, backup against the deployed bundle).
 - [ ] 5.3 Archive the change after UI and deployment work completes.

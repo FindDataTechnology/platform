@@ -4333,19 +4333,19 @@
     "save": "Guardar",
     "saving": "Guardando…"
   },
-    "facetDomains": {
-      "title": "Soluciones por dominio",
-      "subtitle": "Cada dominio planificado como una entrada, agrupado por línea de producto. El acceso se etiqueta según lo que realmente obtiene un navegador; las tarjetas de interfaz de herramientas / API son invocables por agentes: pruébalas en una línea en el sandbox de demostración.",
-      "access": {
-        "public": "Abrir",
-        "login": "Iniciar sesión",
-        "tool": "Interfaz de herramientas / API",
-        "internal": "Interno"
-      },
-      "errorLoad": "El catálogo de dominios no está disponible ahora mismo.",
-      "notFound": "Dominio no encontrado.",
-      "backAll": "← Todas las soluciones por dominio"
+  "facetDomains": {
+    "title": "Soluciones por dominio",
+    "subtitle": "Cada dominio planificado como una entrada, agrupado por línea de producto. El acceso se etiqueta según lo que realmente obtiene un navegador; las tarjetas de interfaz de herramientas / API son invocables por agentes: pruébalas en una línea en el sandbox de demostración.",
+    "access": {
+      "public": "Abrir",
+      "login": "Iniciar sesión",
+      "tool": "Interfaz de herramientas / API",
+      "internal": "Interno"
     },
+    "errorLoad": "El catálogo de dominios no está disponible ahora mismo.",
+    "notFound": "Dominio no encontrado.",
+    "backAll": "← Todas las soluciones por dominio"
+  },
   "facetMine": {
     "title": "Mis publicaciones",
     "subtitle": "Gestiona aquí lo que publicas: versiones, listado y visibilidad. La instalación en un entorno sigue siendo una función de 壹座 (Ajustes → Agentes → Míos). Los agentes públicos con contrato de servicio pasan al catálogo de 万星 — los desplegadores externos los ejecutan con turnos medidos y tu participación se acumula automáticamente.",
@@ -6251,5 +6251,48 @@
     "actNewRoom": "Nuevo espacio",
     "actCopilot": "Abrir copiloto",
     "actSettings": "Abrir ajustes"
+  },
+  "knowledge": {
+    "bulk": {
+      "selected": "Seleccionados {{count}}",
+      "selectAll": "Seleccionar todo",
+      "clear": "Limpiar",
+      "publish": "Publicar",
+      "review": "Revisar",
+      "statusLabel": "Estado masivo",
+      "applyStatus": "Aplicar estado",
+      "tagsLabel": "Etiquetas masivas",
+      "tagsPlaceholder": "etiquetas, separadas por comas",
+      "applyTags": "Aplicar etiquetas",
+      "report": "Informe por elemento",
+      "done": "Hecho: {{ok}} ok · {{failed}} fallidos",
+      "empty": "Selecciona páginas primero",
+      "failedTitle": "Error en la acción masiva"
+    },
+    "editor": {
+      "unsaved": "Sin guardar",
+      "saved": "Guardado"
+    },
+    "metrics": {
+      "title": "Métricas de conocimiento",
+      "refresh": "Actualizar",
+      "loadFailed": "Métricas no disponibles",
+      "loading": "Cargando…",
+      "pages": "Páginas",
+      "ownShared": "propias {{own}} · compartidas {{shared}}",
+      "byTrust": "Por confianza",
+      "byStatus": "Por estado",
+      "review": "Revisión",
+      "reviewed": "revisadas {{reviewed}} · sin revisar {{unreviewed}}",
+      "noData": "Sin datos",
+      "latency": {
+        "title": "Latencia de revisión",
+        "value": "mediana {{median}}h · media {{avg}}h ({{samples}} muestras)"
+      },
+      "search": "Búsqueda",
+      "searchUsage": "{{total}} búsquedas · tasa de citación {{rate}}",
+      "attestations": "Atestaciones",
+      "attestationFailed": "{{count}} ejecuciones fallidas"
+    }
   }
 }
