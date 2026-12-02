@@ -284,7 +284,7 @@ export function AssistantPicker({ send, variant }: Props) {
           />
         )}
         {!canCompose && a.packId && (
-          <span className="w-full text-[10px] text-muted-foreground">{t("chat.assistant.composeLocked")}</span>
+          <span className="w-full text-xs text-muted-foreground">{t("chat.assistant.composeLocked")}</span>
         )}
       </button>
       {(a.packId || a.customPreset) && (
