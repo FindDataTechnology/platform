@@ -2,7 +2,7 @@
 
 ## Context
 
-See `proposal.md` — Why. v1 (`knowledge-sharing`) lets any authenticated owner publish to one shared bundle and lets every cell read every `visibility: team` page. There is no per-team boundary and no anonymous surface. This change adds audience-scoped reads and publish authorization first, and leaves the public static publication as a separate, not-yet-implemented capability.
+See `proposal.md` — Why. v1 (`knowledge-sharing`) lets any authenticated owner publish to one shared bundle and lets every cell read every `visibility: team` page. There is no per-team boundary and no anonymous surface. This change adds audience-scoped reads and publish authorization, plus an explicit public read-only publication (D5).
 
 The shared bundle is a directory walked on read (`knowledge-store.js`); the SQLite index is owner-local and has no `scope` column. Caller identity reaches the REST layer as `req.user.groups` (forward_auth `x-forwarded-groups` / logto roles), so group data is available per request without a new service.
 
@@ -42,16 +42,35 @@ The publish copy sets `visibility: team` and materializes the resolved `audience
 
 `server/routes/knowledge.js` derives `groups` once per request from `req.user?.groups` and passes it to list/read/publish. `audience` is accepted on create and update so authors can declare it through the existing REST API. No new endpoint.
 
-### D5 — Public static publication is deferred
+### D5 — Public publication is an explicit, separate JSON snapshot
 
-`knowledge-publication` (anonymous read-only snapshot, stripped private fields, Caddy edge route) is specified but NOT implemented in this change. It needs its own generator, cache, health probe, and an explicit anonymous-reachability decision. The capability delta stays in the change; its tasks remain open.
+`knowledge-publication.js` owns the public projection: `publicProjection(concept)`
+emits only `id`, `type`, `title`, `description`, `status`, `body`, and
+`publishPublicConcept(id, { groups })` (in `knowledge-store.js`) reuses the
+audience ACL before writing `<KNOWLEDGE_PUBLIC_DIR>/<id>.json`. The write is
+independent of `publishConcept`, so the owner's page and the team shared copy
+are byte-unchanged.
+
+The snapshot is read by two places, both anonymously:
+
+- the cell (`server/routes/knowledge.js`) for single-process deployments;
+- the gateway (`gateway/index.js`) for the hosted deployment, registered before
+  the cell-proxy catch-all so no cell or session is needed.
+
+`KNOWLEDGE_PUBLIC_DIR` unset disables publication (same degrade-open rule as
+team sharing). Public reads carry `Cache-Control: public, max-age=60` and a
+`/api/knowledge/public/health` probe. No Caddy change is needed: the existing
+`platform.finddatatech.cloud` block already reverse-proxies every path
+(including this one) to the gateway, so the edge route is the existing catch-all
+with the app's auth gate exempting only GET/HEAD on this prefix. Unpublishing
+stays platform-admin-only, mirroring team unpublish.
 
 ## Risks / Trade-offs
 
 - **Missing `groups` on an internal caller bypasses the ACL.** Accepted: the REST surface is the only untrusted entry and always supplies groups; internal processes already run with the owner's authority.
 - **`team` as a sentinel collides with a real group named `team`.** It would behave as open rather than scoped. Named defaults should avoid this; documented here.
 - **Search indexing is owner-local**, so group filtering is applied to the shared walk only; no index migration.
-- **Anonymous publication absent** until `knowledge-publication` is implemented.
+- **The public snapshot is a copy, not a live view.** A later edit to the owner's page does not reach the public projection until it is published publicly again; this is the deliberate cost of keeping the public artifact separate.
 
 ## Migration Plan
 
