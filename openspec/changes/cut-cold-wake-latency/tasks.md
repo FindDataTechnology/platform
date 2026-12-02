@@ -55,7 +55,7 @@ gitee/main 已有：`startupTimeoutMs`（E1 主体）、`static-warm`（E3）、
 
 ## 9. 收口
 
-- [ ] 9.1 tiering 上游需求：`docs/` 挂账 + 上游 issue 记录（design D1），不写实现。现状：`docs/copilot-wake.md` 已写「上游无 lazy/background 挂载」；上游 issue 尚未提出（需外部动作）。
+- [x] 9.1 tiering 上游需求：`docs/` 挂账 + 上游 issue 记录（design D1），不写实现。`docs/copilot-wake.md` 已写「上游无 lazy/background 挂载」；上游需求已提出：https://github.com/deepseek-ai/deepseek-harness/discussions/14741 （Ideas #14741，2026-12-02）。
 - [x] 9.2 归档两份被合并的 0% 提案 `copilot-cold-boot`、`copilot-wake-latency`（内容已并入本 change），避免三份漂移。（2026-12-02 已归档）
 - [ ] 9.3 出片后 prod ego 验收：冷态首句「立即有反馈」；`[wake]` 分段可读；`mcp_timeout_count` 真实。
   - 2026-12-02 prod ego 实测（`fd-prod/platform` 镜像 `sha-d61b0bd`，in-pod BUILD-INFO baseCommit `a314149`；身份 aloadtree@gmail.com，ego-browser 复用真实登录态，未伪造 whoami；冷态由 `rollout restart deploy/platform` 制造，新 pod `platform-59d4b59c55-sz6xq`）：发送后 **133ms** 见用户气泡 +「连接中…」，随后「正在唤醒工作区…（Ns）」与「工作区准备中，就绪后自动发送」（C1/C2 生效；spoof=否）。该 cell 冷唤醒 `[wake] total=51475ms profile=40498ms spawn+handshake=11208ms mcp_declared=14 mcp_unreachable=0 mcp_budget_ms=1500 tiered=0 deferred=0`（`[wake-sub]`：llm-guard 6995ms / boot-workspace 6117ms / mcp-compose 7697ms / mcp-write 132ms；`dsh-bridge ready generation=1 in 10905ms`）；`/api/monitoring/health` 的 `wake` 块同值（totalMs 51475 / profileMs 40498 / recent p50=p95=51475）。**两点未满足**：① 冷唤醒 51.5s 高于提案 ~21s 目标（该样本与 prewarm 另两 cell 并发，即 13.3 已记的极端并发风险）；② 本镜像早于 C5 增量提交 `1daf8a6d0`，`[wake]` 行与健康面均无 `mcp_ready_ms`/`mcp_timeout_count`/`first_token`（仍是旧的 `mcp_declared`/`mcp_unreachable`），故「`mcp_timeout_count` 真实」无法在本镜像验收，需下一次含该提交的出片后复验。首答时间未干净测出：共享 aloadtree cell 叠着旅程探针在途轮次，消息排队后才处理（最终正确答出 `2`）。截图证据：`evidence/2026-12-02-prod-ego/`。
