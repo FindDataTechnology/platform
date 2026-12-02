@@ -47,7 +47,7 @@ export function useControlStripController(): ControlStripController {
     permissionOptions,
     currentPermission,
     userBindings,
-    runtimePending,
+    runtimePending: runtimePending !== null,
     liveControl,
     websearchEnabled,
     ssoConfigured,
