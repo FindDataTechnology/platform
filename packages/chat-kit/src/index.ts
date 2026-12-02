@@ -15,6 +15,15 @@ export type {
 } from "./ToolBlock.js";
 export { Composer } from "./Composer.js";
 export type { ComposerProps } from "./Composer.js";
+export { ControlStrip } from "./ControlStrip.js";
+export type {
+  ControlStripProps,
+  ControlStripController,
+  ControlStripModel,
+  ControlStripMessage,
+  ControlStripPendingKind,
+  ControlStripLabels,
+} from "./ControlStrip.js";
 export { ChatHeader } from "./ChatHeader.js";
 export type {
   ChatHeaderProps,
