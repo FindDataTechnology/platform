@@ -2,9 +2,9 @@
 
 ## 1. 探针骨架
 
-- [ ] 1.1 选落点并建脚本（优先 `scripts/journey-yizuo.mjs`，复用 ego-browser；不新建框架）。验证：脚本能启动浏览器、打开 prod 入口、断言当前登录邮箱来自活会话。
-- [ ] 1.2 统一报告写入器：每步产出 `{step, actions, waitMs, errors[], needsExplanation, blocker, evidencePath}`，同时写 JSON 与 Markdown 摘要；证据目录与报告同次运行。验证：用一次空跑（只有第 0 步）断言两种产物都存在且 JSON 可解析。
-- [ ] 1.3 身份守卫：把「断言登录邮箱」做成前置步骤，不匹配 `aloadtree@gmail.com`（或环境变量指定账号）即拒绝运行并退出非零。验证：故意指定错误账号，断言探针不进入旅程。
+- [x] 1.1 选落点并建脚本（优先 `scripts/journey-yizuo.mjs`，复用 ego-browser；不新建框架）。验证：脚本能启动浏览器、打开 prod 入口、断言当前登录邮箱来自活会话。→ 实跑 prod：identity actual=`aloadtree@gmail.com`，exit 0，截图证据 `evidence/step-0-entry.png`。
+- [x] 1.2 统一报告写入器：每步产出 `{step, actions, waitMs, errors[], needsExplanation, blocker, evidencePath}`，同时写 JSON 与 Markdown 摘要；证据目录与报告同次运行。验证：用一次空跑（只有第 0 步）断言两种产物都存在且 JSON 可解析。→ `scripts/test-journey-yizuo.mjs` 5/5 绿；实跑产出 `report.json` + `report.md` + `evidence/`。
+- [x] 1.3 身份守卫：把「断言登录邮箱」做成前置步骤，不匹配 `aloadtree@gmail.com`（或环境变量指定账号）即拒绝运行并退出非零。验证：故意指定错误账号，断言探针不进入旅程。→ `JOURNEY_EGO_EMAIL=not-the-owner@example.com` 实跑 exit 2，`firstBlocker=email-mismatch`。
 
 ## 2. 四步旅程
 

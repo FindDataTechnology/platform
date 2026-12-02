@@ -1,0 +1,110 @@
+#!/usr/bin/env node
+// Tests for the yizuo journey probe harness (openspec: yizuo-user-journey 1.2/1.3).
+// Pure harness only — the ego-browser drive is exercised by a live run, not here.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mkdtempSync, readFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import {
+  DEFAULT_EXPECTED_EMAIL,
+  JourneyIdentityError,
+  buildReport,
+  identityGate,
+  assertIdentity,
+  makeStep,
+  writeReport,
+} from "./journey-yizuo.mjs";
+
+test("identity guard accepts the expected live account, case/whitespace insensitive", () => {
+  const gate = identityGate("  AloadTree@Gmail.com ", DEFAULT_EXPECTED_EMAIL);
+  assert.equal(gate.ok, true);
+  assert.equal(gate.actual, "aloadtree@gmail.com");
+  assert.doesNotThrow(() => assertIdentity("aloadtree@gmail.com"));
+});
+
+test("identity guard rejects a different account and refuses entry", () => {
+  const gate = identityGate("someone-else@example.com", DEFAULT_EXPECTED_EMAIL);
+  assert.equal(gate.ok, false);
+  assert.equal(gate.reason, "email-mismatch");
+  assert.throws(
+    () => assertIdentity("someone-else@example.com"),
+    (error) =>
+      error instanceof JourneyIdentityError &&
+      error.code === "JOURNEY_IDENTITY_MISMATCH" &&
+      /does not match/.test(error.message),
+  );
+});
+
+test("identity guard rejects a session with no logged-in email", () => {
+  const gate = identityGate(null, DEFAULT_EXPECTED_EMAIL);
+  assert.equal(gate.ok, false);
+  assert.equal(gate.reason, "no-live-session");
+  assert.throws(() => assertIdentity(null), /no logged-in identity/);
+});
+
+test("report writer emits parseable JSON and a Markdown summary in the same run dir", () => {
+  const outDir = mkdtempSync(path.join(tmpdir(), "journey-report-"));
+  const report = buildReport({
+    startedAt: "2026-12-02T00:00:00.000Z",
+    finishedAt: "2026-12-02T00:00:01.000Z",
+    prodUrl: "https://platform.finddatatech.cloud",
+    expectedEmail: DEFAULT_EXPECTED_EMAIL,
+    actualEmail: "aloadtree@gmail.com",
+    steps: [
+      makeStep({
+        step: "0-entry+identity",
+        actions: 2,
+        waitMs: 1234,
+        errors: [],
+        evidencePath: "evidence/step-0-entry.png",
+      }),
+    ],
+  });
+  const written = writeReport({ outDir, report });
+
+  assert.ok(existsSync(written.jsonPath), "report.json exists");
+  assert.ok(existsSync(written.mdPath), "report.md exists");
+  assert.ok(existsSync(written.evidenceDir), "evidence dir exists");
+
+  const parsed = JSON.parse(readFileSync(written.jsonPath, "utf8"));
+  assert.equal(parsed.schema, 1);
+  assert.equal(parsed.change, "yizuo-user-journey");
+  assert.equal(parsed.steps.length, 1);
+  assert.deepEqual(Object.keys(parsed.steps[0]).sort(), [
+    "actions",
+    "blocker",
+    "errors",
+    "evidencePath",
+    "needsExplanation",
+    "step",
+    "waitMs",
+  ]);
+  assert.equal(parsed.steps[0].waitMs, 1234);
+  assert.equal(parsed.firstBlocker, null);
+
+  const md = readFileSync(written.mdPath, "utf8");
+  assert.match(md, /壹座用户旅程探针报告/);
+  assert.match(md, /0-entry\+identity/);
+  assert.match(md, /无。/);
+});
+
+test("empty run (only step 0) still records a blocker and non-empty explanation", () => {
+  const outDir = mkdtempSync(path.join(tmpdir(), "journey-empty-"));
+  const step = makeStep({
+    step: "0-entry+identity",
+    actions: 2,
+    waitMs: 10,
+    errors: ["JourneyIdentityError: no logged-in identity"],
+    needsExplanation: "先手动登录后再跑探针。",
+    blocker: "no-live-session",
+  });
+  const report = buildReport({ steps: [step], expectedEmail: DEFAULT_EXPECTED_EMAIL });
+  const written = writeReport({ outDir, report });
+  const parsed = JSON.parse(readFileSync(written.jsonPath, "utf8"));
+  assert.equal(parsed.firstBlocker.blocker, "no-live-session");
+  assert.ok(parsed.firstBlocker.needsExplanation);
+  assert.match(readFileSync(written.mdPath, "utf8"), /no-live-session/);
+});
