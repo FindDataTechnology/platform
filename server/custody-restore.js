@@ -198,3 +198,11 @@ export function backupUsable(db, backupId) {
   const row = db.prepare("SELECT ok FROM custody_drills WHERE backup_id = ? ORDER BY id DESC LIMIT 1").get(backupId);
   return Boolean(row?.ok);
 }
+
+/** The newest drill for a backup, or null if it has never been drilled. */
+export function readLastDrill(db, backupId) {
+  if (!db) return null;
+  ensureTables(db);
+  const row = db.prepare("SELECT at, ok, detail FROM custody_drills WHERE backup_id = ? ORDER BY id DESC LIMIT 1").get(backupId);
+  return row ? { at: new Date(row.at).toISOString(), ok: Boolean(row.ok), detail: row.detail ?? null } : null;
+}

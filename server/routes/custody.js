@@ -14,7 +14,7 @@ import { PLATFORM_DATA_DIR } from "../../paths.js";
 import { buildCustodyArchive, walkFiles, writeExportAudit, finishExportAudit, readExportAudit } from "../custody-export.js";
 import { KINDS, kindOf, readPolicy, writePolicy, planPrune, applyPrune, readAudit } from "../custody-retention.js";
 import { runBackup, listBackups, readBackupSettings, writeBackupSettings, backupConfigured, backupTarget } from "../custody-backup.js";
-import { restoreArchive, runRestoreDrill, backupUsable } from "../custody-restore.js";
+import { restoreArchive, runRestoreDrill, backupUsable, readLastDrill } from "../custody-restore.js";
 import { s3DownloadToFile } from "../../lib/s3.js";
 import fs2 from "node:fs";
 import os2 from "node:os";
@@ -166,6 +166,9 @@ export function registerCustodyRoutes(ctx) {
             bytes: last.bytes ?? null,
             usable: last.status === "ready" ? backupUsable(db, last.id) : false,
             error: last.error ?? null,
+            // Distinguishes "not drilled yet" from "drill ran and failed": both
+            // read usable=false, but only the latter is a failure the user can act on.
+            lastDrill: readLastDrill(db, last.id),
           }
         : null,
     };
