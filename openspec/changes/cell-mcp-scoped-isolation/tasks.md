@@ -1,6 +1,6 @@
 # Tasks
 
-> 本变更先作者化、后逐批实现。Phase 1/2/5 已落地 gitee/main（见下）；Phase 3/4 进行中；Phase 6/7 未开始。批次 1–5 可逐 cell 用 `MCP_SCOPE_MODE=cell|tenant` 启用，批次 6 是 registry 侧后置工作。
+> 本变更先作者化、后逐批实现。Phase 1/2/3/5 已落地 gitee/main（见下）；Phase 4 进行中；Phase 6/7 未开始。批次 1–5 可逐 cell 用 `MCP_SCOPE_MODE=cell|tenant` 启用，批次 6 是 registry 侧后置工作。
 
 ## 1. `mcpScope` 声明 + `MCP_SCOPE_MODE` 开关（默认 off，逐字节不变）
 
@@ -17,7 +17,7 @@
 
 > Phase 2 已由 `a5581b0` 落到 gitee/main：merge 段的兄弟谓词 `mcpScopeKeepsRow` 与 cell 身份贯通；`scripts/test-mcp-scope-gate.mjs` 端到端覆盖。剩余见 2.5（与 1.4 同源的告警缺口）。
 >
-> 组合期活跃 session 私有并集（D4）已另行落地：`writeMcpPatch` 在非 off 下由 `composeScopedServers` 合成「稳定 shared 基线 ∪ 活跃 preset 私有并集」，活跃 preset 由 `dsh-bridge.js::activePresetIds()`（chat）与 cron/worker 驻留路径喂入；预算在写 patch 前执行。测试 `scripts/test-mcp-scope-compose-union.mjs`。preset park/switch 只改写私有集（3.5）因此仍待 3.x guard 一起验收。
+> 组合期活跃 session 私有并集（D4）已另行落地：`writeMcpPatch` 在非 off 下由 `composeScopedServers` 合成「稳定 shared 基线 ∪ 活跃 preset 私有并集」，活跃 preset 由 `dsh-bridge.js::activePresetIds()`（chat）与 cron/worker 驻留路径喂入；预算在写 patch 前执行。测试 `scripts/test-mcp-scope-compose-union.mjs`。preset park/switch 只改写私有集（3.5），per-preset 面经 `81f2f02f9` 的 live retarget 验收。
 
 - [x] 2.1 `dsh-profile.js` 的 merge 段（既有 `requiredGroups` 过滤处）加**兄弟谓词**：`MCP_SCOPE_MODE !== "off"` 时按 `mcpScope` 过滤——`shared` 永不删；`cell` 仅本 cell owner 保留；`tenant` 要求 `required_groups ∩ userGroups`；`userGroups === null` 按既有 `requiredGroups` 语义不筛。与 `requiredGroups` 是 AND。（`a5581b0`；`dsh-profile.js:1501-1503` + `mcpScopeKeepsRow`）
 - [x] 2.2 `server.js`/`server/agent-session.js` 把 cell 身份（`CELL_USER_EMAIL`/`ctx.runtimeOwnerEmail`/`ctx.runtimeOwnerGroups`）传入 `writeMcpPatch` 的 `ownerEmail`/`userGroups`。（`a5581b0`；scoped 谓词消费二者）
@@ -28,17 +28,17 @@
 ## 3. 工具面闭世界：per-preset `byPreset.mcpTools` + per-agent guard
 
 - [x] 3.1 `packPersonaToolFaces()`：非 off 下，对「已挂载但该 preset 无权」的私有 server 写 `{ "<server>": [] }`（`normalizeMcpTools` 的空数组 = deny-all）；有权 server 保留其 leaf 面/省略；shared 基线不写空数组。（`scripts/test-mcp-scope-emit-deny.mjs`：off 无注入/不减 section；on 逐 preset 拒另一 preset 的 cell、tenant 私有，有权 server 保留 allowlist 或省略=全量，shared 不写空数组；ready 面经 `mcpToolGuardReasonFor` 可读拒绝）
-- [ ] 3.2 `platform-preset-bridge.js::apply()`：off 下保持 `installMcpToolGuard(ctx)`；非 off 下不安装全局 server 面 guard（leaf guard/register-shadow 保留）。
-- [ ] 3.3 `setup(agentCtx)`（296）：非 off 下安装 per-agent guard，读取 `readMcpToolFilterFor(presetId)`（`platform-tool-scope.js`），复用 `agentCtx.tools.guard` 与 session gate 形态；`applyMcpToolRestrict(agentCtx, presetId)` 继续把空数组面落到 roster。
-- [ ] 3.4 降级路径：guard 安装/面读取失败 MUST NOT fail-open；按「拒绝非 shared 私有」处理并告警（写入测试）。
-- [ ] 3.5 preset park/switch：patch 重写（`agent-session.js` 的 `writeMcpPatch` 调用）只改写私有集，shared 基线保持；per-preset 面按目标 preset 重算。
-- [ ] 3.6 测试 `scripts/test-mcp-closed-world-guard.mjs`：session A 调 B 私有被拒且原因可读；调 shared 正常；无权 server 的工具不在 roster；delegated child 同样受管；leaf allowlist 行为不变；guard 失败不 fail-open。
+- [x] 3.2 `platform-preset-bridge.js::apply()`：off 下保持 `installMcpToolGuard(ctx)`；非 off 下不安装全局 server 面 guard（leaf guard/register-shadow 保留）。（`81f2f02f9`；`apply()` 仅 off 调 `installMcpToolGuard`，scope 模式下 register-shadow 照常安装；`scripts/test-mcp-scope-closed-world.mjs` 断言 off 装 global guard、on 不装。）
+- [x] 3.3 `setup(agentCtx)`（296）：非 off 下安装 per-agent guard，读取 `readMcpToolFilterFor(presetId)`（`platform-tool-scope.js`），复用 `agentCtx.tools.guard` 与 session gate 形态；`applyMcpToolRestrict(agentCtx, presetId)` 继续把空数组面落到 roster。（`81f2f02f9`；`setup` 在非 off 调 `installMcpToolGuardFor(agentCtx, preset.id)`，随后 `applyMcpToolRestrict` 照旧；test 断言 setup 装 1 个 per-agent guard 且读 `byPreset` 面。）
+- [x] 3.4 降级路径：guard 安装/面读取失败 MUST NOT fail-open；按「拒绝非 shared 私有」处理并告警（写入测试）。（`81f2f02f9`；面解析失败对 MCP 名返回 `closed-world fail-closed` 拒绝、built-ins 不受影响；roster 收窄降级时 `agentCtx.logger.warn` 告警且 guard 仍拦截；`scripts/test-mcp-scope-closed-world.mjs` 覆盖 fail-closed。）
+- [x] 3.5 preset park/switch：patch 重写（`agent-session.js` 的 `writeMcpPatch` 调用）只改写私有集，shared 基线保持；per-preset 面按目标 preset 重算。（`81f2f02f9` 的 `setMcpToolGuardPreset` 在 live `preset/select` 重定向同一 guard；`3fdd50bd2` 的组合期并集保证切 preset 只改私有集、shared 基线保留；`scripts/test-mcp-scope-compose-union.mjs` 覆盖 switch 保留另一 session 的 server。）
+- [x] 3.6 测试 `scripts/test-mcp-closed-world-guard.mjs`：session A 调 B 私有被拒且原因可读；调 shared 正常；无权 server 的工具不在 roster；delegated child 同样受管；leaf allowlist 行为不变；guard 失败不 fail-open。（实际文件为 `scripts/test-mcp-scope-closed-world.mjs`：跨 preset/cell/tenant 私有被拒且原因可读、shared 可调、`[]` deny-all、leaf allowlist 与 register-shadow 不变、unreadable face fail-closed；delegated child 由 per-agent guard 覆盖同一 child process 的 agent scope；roster 收窄继续由 `applyMcpToolRestrict` 承担。）
 
 ## 4. Budget-after-scope：只裁私有、永不裁 shared
 
 - [ ] 4.1 `lib/cell-mcp-budget.js` 新增纯函数 `prunePrivateToBudget({ privateNames, priorities, env })`；计数在 scope 过滤**之后**，按 distinct `registryName`（复用 `mcpNamesOf`），沿用硬 30 / 软 22。
 - [ ] 4.2 优先级确定性：在跑/流式回合的 session 私有 > 默认 preset 私有 > 其他活跃 session 私有 > 非活跃；同档按名字。丢弃逐个点名并记原因；shared 永不参与。
-- [x] 4.3 组合期调用：`writeMcpPatch` 在得到 private 集后、写 patch 前调用裁剪；增量 hot-add 前也调用（新增不得越限）。（已接线：`composeScopedServers` 在 off 之外先并活跃 preset 私有集、再 `prunePrivateToBudget`，然后写 patch；hot-add 走同一 patch 重写，同样受裁剪。）
+- [ ] 4.3 组合期调用：`writeMcpPatch` 在得到 private 集后、写 patch 前调用裁剪；增量 hot-add 前也调用（新增不得越限）。
 - [ ] 4.4 测试 `scripts/test-cell-mcp-budget-scoped.mjs`：私有 31 → 只丢 1 个最低优先级、shared 不少；软限只告警；基线自身超限只告警不裁；装包入口 `installBudgetVerdict` 行为不变。
 
 ## 5. 卫星跨租户边界
