@@ -81,11 +81,12 @@ export interface ControlStripController {
   permissionOptions: readonly { name: string; label: string; description?: string | null }[];
   currentPermission: string | null;
   userBindings: { model: { source: string } | null } | null;
-  runtimePending: unknown | null;
+  // Truthiness only: the host projects its pending saved profile to a flag.
+  runtimePending: boolean;
   liveControl: { modelSet: boolean; toolGate: boolean };
   websearchEnabled: boolean;
   ssoConfigured: boolean;
-  savePersonalModel: (provider: string, id: string) => Promise<{ pending: boolean }>;
+  savePersonalModel: (provider: string, id: string) => Promise<{ pending?: boolean }>;
 }
 
 interface Props {

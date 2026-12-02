@@ -73,7 +73,7 @@ const base = {
   ],
   currentPermission: "workspace-write",
   userBindings: { model: { source: "personal" } },
-  runtimePending: null,
+  runtimePending: false,
   liveControl: { modelSet: true, toolGate: true },
   websearchEnabled: true,
   ssoConfigured: false,

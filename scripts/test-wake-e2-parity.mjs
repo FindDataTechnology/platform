@@ -24,7 +24,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import yaml from "js-yaml";
-import { satelliteSpecsFromEntries, satelliteSpecsFromPatch, startCellSatelliteHost } from "../server/mcp-satellite-wiring.js";
+
+// The wiring module reaches paths.js, which binds PLATFORM_DATA_DIR at module
+// evaluation. Import it dynamically inside each test, after withEnv has set the
+// override — a static import would be hoisted above the assignment.
+// scripts/test-store-override-ordering.mjs guards this rule.
 
 const PROFILE = "platform";
 const WORKSPACE = "/e2/workspace";
@@ -100,6 +104,7 @@ function withEnv(fn) {
 test("4.2: the dry-run writes nothing; the host's spawn list matches the old on-disk source", () =>
   withEnv(async () => {
     const { writeMcpPatch } = await import("../dsh-profile.js");
+    const { satelliteSpecsFromEntries, satelliteSpecsFromPatch } = await import("../server/mcp-satellite-wiring.js");
     const home = makeHome();
     const legacyHome = makeHome();
     const dirs = { dshHome: home, profileName: PROFILE };
@@ -169,6 +174,7 @@ test("4.2: the single final write is byte-identical to the old post-host write",
 test("4.2: TASK_WORKER_MAX=0 skips the host and keeps the pre-host stdio patch", () =>
   withEnv(async () => {
     const { writeMcpPatch } = await import("../dsh-profile.js");
+    const { startCellSatelliteHost } = await import("../server/mcp-satellite-wiring.js");
     const home = makeHome();
     const refHome = makeHome();
     const dirs = { dshHome: home, profileName: PROFILE };

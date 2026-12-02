@@ -59,6 +59,11 @@ export const UNIT_DIRS = [
   // (17/17 serial); they simply had no lane.
   { dir: "server", test: (f) => f.endsWith(".test.js") },
   { dir: "server/routes", test: (f) => f.endsWith(".test.js") },
+  // `packages/chat-kit/` shipped a `test/` dir that the old OTHER_LANES excuse
+  // ("exercised through app/ and miniapp/ lanes") never actually ran — the
+  // package is consumed by web/, not app/miniapp. Wire it in so a published
+  // chat-kit change is gated by its own controller/consumer tests.
+  { dir: "packages/chat-kit/test", test: (f) => f.endsWith(".test.mjs") },
 ];
 
 export function unitFiles(repo = REPO) {

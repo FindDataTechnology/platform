@@ -11,6 +11,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@finddatatechnology/chat-kit": "^0.1.1",
     "@finddatatechnology/fd-conversation-kit": "^0.1.1",
     "@platform/core": "file:../packages/core",
     "@tiptap/react": "^3.35.1",
