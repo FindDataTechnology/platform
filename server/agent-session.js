@@ -450,16 +450,22 @@ function catalogAgentForPreset(presetId) {
 // applying one restarts the child (the shared path for model/workspace/preset
 // switches) and takes effect on the next session. `local` restores the
 // deployment's persisted preset, dropping a pack persona.
-// The preset a switch back to `local` restores. A selected pack agent also
-// lands in `agent.preset` (that is what a restart composes), so the pick made
-// before the pack is parked here — otherwise returning to `local` would
-// re-select the pack and the picker would name an agent the persona is not.
+// The preset a switch back to `local` restores: the account's own choice that
+// is NOT a focused persona. A pack agent (and the deployment's built-in
+// steward) lands in `agent.preset` while selected, and it already has its OWN
+// picker row — so `local` must not resolve to it, or the plain-assistant row
+// and the persona row would name the same runtime and clicking one would look
+// like a no-op (first-agent-default: measured 2026-12-02 — `local` resolved to
+// the steward, the switch short-circuited, and the header flipped to a persona
+// the preset was still not).
 const OWN_PRESET_KEY = "agent.preset.own";
 
 function ownPreset() {
   const persisted = ctx.db.getPreference("agent.preset");
   if (persisted && !dshProfile.hasCatalogAgentPreset(persisted)) return persisted;
-  return ctx.db.getPreference(OWN_PRESET_KEY) || dshProfile.DEFAULT_AGENT_PRESET;
+  const own = ctx.db.getPreference(OWN_PRESET_KEY);
+  if (own && !dshProfile.hasCatalogAgentPreset(own)) return own;
+  return dshProfile.DEFAULT_AGENT_PRESET;
 }
 
 // `ws` is optional: server-driven callers (intent-onboarding's provisioning

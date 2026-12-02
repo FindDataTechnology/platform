@@ -1218,15 +1218,14 @@ async function initDshAgent() {
   // A pack agent selection is a preset choice, so the switcher's agent label
   // follows the preset across restarts instead of resetting to `local`.
   ctx.currentAgentId = ctx.catalogAgentForPreset?.(ctx.currentPreset) ?? "local";
-  // The built-in steward is a CUSTOM preset — which `hasCatalogAgentPreset`
-  // reports as a catalog persona, the same class `ownPreset()` refuses to use
-  // as the "back to local" landing. Without this the first pack switch would
-  // strand the account on `standard` instead of returning to its first agent.
-  // Only the automatic default writes it; an explicit pick already owns
-  // `agent.preset` and its pre-pack value is captured by the switch itself.
+  // `agent.preset.own` is the landing preset for the plain-assistant row
+  // (`local`): the last NON-persona preset the account used. It is cleared, not
+  // recomputed, when the first agent IS a persona (the steward) — `ownPreset()`
+  // then falls back to the composition root, which is exactly what `local`
+  // means. A stale value from a previous boot must not outlive its validity.
   if (ctx.currentPreset !== DEFAULT_AGENT_PRESET && firstAgentSource !== "explicit") {
     try {
-      ctx.db.setPreference("agent.preset.own", ctx.currentPreset);
+      ctx.db.setPreference("agent.preset.own", null);
     } catch { /* a preference write failure must not block boot */ }
   }
 
