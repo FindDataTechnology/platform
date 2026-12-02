@@ -86,6 +86,6 @@ test("the visitor embed catches up after a reconnect, dedupes the replay, and re
   // test id and the bubble carries the shared MessageBubble contract classes.
   const bubble = page.getByTestId("zy-msg-4").locator("div").first();
   await expect(bubble).toHaveClass(/rounded-2xl/);
-  await expect(bubble).toHaveClass(/px-4/);
+  await expect(bubble).toHaveClass(/px-3.5/);
   await expect(bubble).toHaveClass(/bg-muted/);
 });

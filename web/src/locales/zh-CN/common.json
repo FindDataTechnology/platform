@@ -425,6 +425,16 @@
         "steward": {
           "expertName": "团队主理人"
         }
+      },
+      "firstRun": {
+        "title": "先看一眼我能帮你的地方",
+        "loading": "生成中…",
+        "failed": "读取失败。",
+        "retry": "重试",
+        "gap": "卡点：",
+        "startTeam": "起一队",
+        "startExpert": "造一个专家",
+        "justChat": "直接聊"
       }
     },
     "preset": {
@@ -490,7 +500,15 @@
       "packSection": "智能体角色",
       "mineSection": "我的专家",
       "otherSection": "其他助手",
-      "composeLocked": "会话已开始，运行模式固定；新建对话可换。"
+      "composeLocked": "会话已开始，运行模式固定；新建对话可换。",
+      "plainName": "平台默认助手",
+      "plainHint": "全能力，不含任何专门化",
+      "searchPlaceholder": "搜索助手或专家",
+      "searchEmpty": "没有匹配的助手",
+      "defaultSection": "当前",
+      "modeSection": "运行模式",
+      "newChatBadge": "新对话",
+      "newChatHint": "选它会在新对话中开始"
     },
     "loadingEarlier": "载入中…",
     "backToBottom": "回到底部",

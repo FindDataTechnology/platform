@@ -424,7 +424,11 @@ test.describe("AUTH_MODE=forward_auth", () => {
     user.msgs.length = 0;
     user.ws.send(JSON.stringify({ type: "set_agent", id: "local" }));
     await waitFor(() => user.msgs.some((m) => m.type === "agent_changed" && m.id === "local"));
-    await waitFor(() => user.msgs.some((m) => m.type === "current_preset" && m.id === "standard"));
+    // The landing preset is the deployment's OWN default — the built-in
+    // steward since first-agent-default, not necessarily `standard`.
+    await waitFor(() =>
+      user.msgs.some((m) => m.type === "current_preset" && m.id !== "remote-chat"),
+    );
     user.ws.close();
   });
 

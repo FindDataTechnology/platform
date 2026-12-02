@@ -76,6 +76,9 @@ export function userForConnection(ctx, req) {
 }
 
 export function attachWebSocket(ctx) {
+  // The roster payload is needed by the switch path too (a successful switch
+  // re-pushes it so a tab that missed the boot-time request self-heals).
+  ctx.presetsMessage = presetsMessage;
   // noServer + manual handleUpgrade so WS upgrades pass the same forward-auth
   // gate as HTTP requests (missing identity ⇒ handshake rejected with 401).
   const demoLimit = Number(process.env.MP_DEMO_MSG_LIMIT || 20);
@@ -296,6 +299,32 @@ const liveControl = () =>
     ? ctx.liveControlFlags()
     : { modelSet: false, cancel: false, toolGate: false };
 
+// The preset roster payload (list_presets). Hidden roles
+// (add-agent-roster-management) are filtered HERE — the picker drops every
+// preset an agent row represents, so hiding the ROLE removes that row and
+// would make its generated preset RESURFACE as a composition row.
+// getAgentPresets itself stays unfiltered: cron/fleet dispatch resolves
+// personas against the full roster (hiding a role must not break an existing
+// binding). The LIVE preset is kept whatever else happens, or the header label
+// would degrade to a raw id.
+//
+// Shared with syncReadyClient: a client that connected DURING boot asked for
+// its roster too early, got "Agent is still initializing", and — because the
+// client requests the roster once per socket — never learned it had a picker
+// at all. Prod measured 2026-12-02: the 「标准助手」 row simply did not exist
+// on such a tab while the agent roster (pushed on connect) did.
+async function presetsMessage() {
+  const presets = await ctx.getAgentPresets();
+  const hiddenIds = new Set(db.getHiddenAgents?.() ?? []);
+  let visible = presets;
+  if (hiddenIds.size > 0) {
+    const dshProfile = await import("../dsh-profile.js");
+    const hiddenRoster = new Set([...hiddenIds].map((id) => dshProfile.rosterPresetId(id)));
+    visible = presets.filter((p) => p.id === ctx.currentPreset || !hiddenRoster.has(p.id));
+  }
+  return { type: "presets", presets: visible, current: ctx.currentPreset };
+}
+
 // Sync a client that connected mid-boot with everything the normal connect
 // path sends, once the dsh agent is live (the "ready" broadcast's payload).
 const syncReadyClient = async (ws) => {
@@ -309,6 +338,9 @@ const syncReadyClient = async (ws) => {
   const models = await ctx.getAvailableModels();
   if (!sendIfOpen(ws, { type: "models", models, live: liveControl() })) return;
   if (!sendIfOpen(ws, { type: "current_preset", id: ctx.currentPreset })) return;
+  // The preset ROSTER, not just the current id: a mid-boot client's
+  // list_presets request was refused, and nothing else ever sends this.
+  if (!sendIfOpen(ws, await presetsMessage())) return;
   // Permission state: the roster arrives on the client's list_permissions
   // request (bridge round-trip), but the current value is pushed here so a
   // late-connecting client immediately agrees with any switch another client
@@ -915,23 +947,7 @@ ctx.wss.on("connection", (ws, req) => {
           ws.send(JSON.stringify({ type: "error", message: "Agent is still initializing" }));
           break;
         }
-        const presets = await ctx.getAgentPresets();
-        // Hidden roles (add-agent-roster-management): the picker drops every
-        // preset an agent row represents, so hiding the ROLE removes that row
-        // and would make its generated preset RESURFACE as a composition row.
-        // Filter here — the human-facing payload only. getAgentPresets itself
-        // stays unfiltered: cron/fleet dispatch resolves personas against the
-        // full roster (hiding a role must not break an existing binding).
-        // The LIVE preset is kept whatever else happens, or the header label
-        // would degrade to a raw id.
-        const hiddenIds = new Set(db.getHiddenAgents?.() ?? []);
-        let visible = presets;
-        if (hiddenIds.size > 0) {
-          const dshProfile = await import("../dsh-profile.js");
-          const hiddenRoster = new Set([...hiddenIds].map((id) => dshProfile.rosterPresetId(id)));
-          visible = presets.filter((p) => p.id === ctx.currentPreset || !hiddenRoster.has(p.id));
-        }
-        ws.send(JSON.stringify({ type: "presets", presets: visible, current: ctx.currentPreset }));
+        ws.send(JSON.stringify(await presetsMessage()));
         break;
       }
 

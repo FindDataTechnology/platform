@@ -425,6 +425,16 @@
         "steward": {
           "expertName": "Mayordomo de Equipos"
         }
+      },
+      "firstRun": {
+        "title": "Un primer vistazo a dónde puedo ayudar",
+        "loading": "Generando…",
+        "failed": "No se pudo leer tu estado.",
+        "retry": "Reintentar",
+        "gap": "Bloqueo: ",
+        "startTeam": "Crear un equipo",
+        "startExpert": "Crear un experto",
+        "justChat": "Solo conversar"
       }
     },
     "preset": {
@@ -490,7 +500,15 @@
       "packSection": "Roles de agentes",
       "mineSection": "Mis expertos",
       "otherSection": "Otros asistentes",
-      "composeLocked": "Esta sesión ya comenzó y su modo está fijado; abre un chat nuevo para cambiar."
+      "composeLocked": "Esta sesión ya comenzó y su modo está fijado; abre un chat nuevo para cambiar.",
+      "plainName": "Asistente de la plataforma",
+      "plainHint": "Capacidad completa, sin especialización",
+      "searchPlaceholder": "Buscar asistentes y expertos",
+      "searchEmpty": "No hay asistentes coincidentes",
+      "defaultSection": "Actual",
+      "modeSection": "Modo de ejecución",
+      "newChatBadge": "Nuevo chat",
+      "newChatHint": "Se inicia en un chat nuevo"
     },
     "loadingEarlier": "Cargando…",
     "backToBottom": "Volver abajo",

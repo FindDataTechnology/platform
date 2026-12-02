@@ -80,6 +80,7 @@ export function AssistantTurn({
         {blocks.map((b, i) => {
           if (b.kind === "text") {
             return (
+              // biome-ignore lint/suspicious/noArrayIndexKey: blocks are positional and stateless
               <MessageBubble key={i} role="assistant">
                 {b.text ?? ""}
               </MessageBubble>
@@ -87,11 +88,13 @@ export function AssistantTurn({
           }
           if (b.kind === "error") {
             return (
+              // biome-ignore lint/suspicious/noArrayIndexKey: blocks are positional and stateless
               <MessageBubble key={i} role="quiet">
                 {b.message ?? ""}
               </MessageBubble>
             );
           }
+          // biome-ignore lint/suspicious/noArrayIndexKey: blocks are positional and stateless
           return <Fragment key={i}>{renderBlock?.(b, i)}</Fragment>;
         })}
         {turn.streaming && blocks.length === 0 ? (

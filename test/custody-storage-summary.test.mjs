@@ -37,7 +37,7 @@ db.prepare("INSERT INTO chat_sessions VALUES (?,?,?,?,?)").run("cron-jobB--1", "
 
 process.env.PLATFORM_DATA_DIR = path.join(root, "data");
 process.env.CELL_ID = "cell-summary";
-const { registerCustodyRoutes, resetUsageCache } = await import("../server/routes/custody.js");
+const { registerCustodyRoutes, resetUsageCache, forgetUsageMemory } = await import("../server/routes/custody.js");
 const { writePolicy, readPolicy, planPrune } = await import("../server/custody-retention.js");
 
 writePolicy({ kind: "chat", windowDays: 1 }, db);
@@ -108,33 +108,64 @@ test("repeat calls reuse cached dir usage until reset", async () => {
   assert.deepEqual(third.usage.transcripts, { bytes: 15, files: 3 }); // fresh walk sees the new file
 });
 
-// Stability property the fix exists for: even a cold walk must not starve the
-// event loop the way the old sync walk did (it blocked ~43s on a real cell).
-test("a cold walk does not block the event loop", async () => {
-  // Build a tree big enough that the old sync walk's block would be measurable
-  // (20k files: old sync walk gap ~1s, new async walk gap ~5ms, local disk).
+// Persistence is what makes a RESTART warm: after one completed walk, dropping
+// all memory (as a process restart does) still serves the exact snapshot instantly.
+test("a persisted snapshot survives a restart so the next call is instant and exact", async () => {
+  resetUsageCache();
+  const before = await (await fetch(`${admin.base}/api/storage/summary`)).json();
+  assert.deepEqual(before.usage.transcripts, { bytes: 15, files: 3 }); // 6+4+5, tree from earlier tests
+  assert.ok(fs.existsSync(path.join(root, "data", ".custody-usage.json")), "usage snapshot was not persisted");
+
+  forgetUsageMemory(); // simulate a restart: disk snapshot remains, memory is gone
+  const t0 = performance.now();
+  const after = await (await fetch(`${admin.base}/api/storage/summary`)).json();
+  const ms = performance.now() - t0;
+  assert.ok(ms < 500, `restart call took ${ms.toFixed(0)}ms (must be < 500ms)`);
+  assert.deepEqual(after.usage.transcripts, { bytes: 15, files: 3 });
+  assert.equal(after.usage.transcripts.pending, undefined);
+});
+
+// The cold-path contract the fix exists for: a first-ever call must return
+// fast (<2s) even though the walk is still running, with a LABELED lower-bound
+// partial — never a fabricated zero and never a 39s hang — and the background
+// walk must then fill in the exact total.
+test("cold call returns fast with a labeled partial, then the background walk completes it", async () => {
+  // Build a tree big enough that the walk cannot finish inside a tiny budget.
   const big = path.join(root, "dsh", "sessions", "ws", "big-chat");
   fs.mkdirSync(big, { recursive: true });
   for (let i = 0; i < 20000; i += 1) fs.writeFileSync(path.join(big, `f${i}.jsonl`), "x".repeat(20));
 
   resetUsageCache();
-  const pending = fetch(`${admin.base}/api/storage/summary`);
-  // The walk runs while these ticks must keep firing; a blocking walk would
-  // delay them by its whole duration.
+  process.env.CUSTODY_COLD_WAIT_MS = "1"; // force the partial path deterministically
+  const t0 = performance.now();
+  const pending = fetch(`${admin.base}/api/storage/summary`).then((r) => r.json());
+  // Tick while the request is in flight; a blocking walk would stall these.
   let slowest = 0;
-  for (let i = 0; i < 50; i += 1) {
-    const t0 = performance.now();
+  for (let i = 0; i < 30; i += 1) {
+    const s = performance.now();
     await new Promise((r) => setImmediate(r));
-    slowest = Math.max(slowest, performance.now() - t0);
+    slowest = Math.max(slowest, performance.now() - s);
   }
-  const res = await pending;
-  assert.equal(res.status, 200);
-  const body = await res.json();
-  assert.equal(body.usage.transcripts.files, 20003);
-  // The old sync walk blocked the loop for its whole duration (~1s for 20k
-  // files here, ~43s on the prod cell); a yielding async walk gaps by
-  // scheduling noise only (measured ~5ms, ~40ms under fs churn).
-  assert.ok(slowest < 100, `event loop stalled ${slowest.toFixed(1)}ms during summary walk`);
+  const cold = await pending;
+  const coldMs = performance.now() - t0;
+
+  assert.ok(coldMs < 2000, `cold summary took ${coldMs.toFixed(0)}ms (must be < 2000ms)`);
+  // Honest partial: flagged, and the tolerance says it is still computing.
+  assert.equal(cold.usage.transcripts.pending, true);
+  assert.ok(cold.usage.transcripts.files >= 0);
+  assert.match(cold.method.tolerance, /进行中/);
+  assert.ok(slowest < 100, `event loop stalled ${slowest.toFixed(1)}ms during cold summary`);
+
+  // The background walk keeps running; a later call sees the exact total.
+  let final;
+  for (let i = 0; i < 200; i += 1) {
+    const body = await (await fetch(`${admin.base}/api/storage/summary`)).json();
+    if (body.usage.transcripts.pending !== true) { final = body; break; }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  delete process.env.CUSTODY_COLD_WAIT_MS;
+  assert.ok(final, "background walk did not complete within 10s");
+  assert.deepEqual(final.usage.transcripts, { bytes: 6 + 4 + 5 + 20000 * 20, files: 20003 });
 });
 
 test.after(() => {

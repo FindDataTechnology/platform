@@ -1,16 +1,25 @@
-// FirstRunCard — the "first agent" observation card (first-agent-steward-default).
+// FirstRunCard — the first agent's observation card + start forks
+// (first-agent-steward-default).
 //
-// On the first-run welcome state the resident steward should not greet a blank
+// On the first-run welcome state the resident steward does not greet a blank
 // screen: it shows ONE small, checkable observation derived from real state
-// (fleets / failed seats / business profile) via GET /api/steward/first-run, plus
-// a start-here fork that REUSES the existing agent-switch path (set_agent /
-// prefill) — nothing installs or starts here.
+// (fleets / failed seats / business profile) via GET /api/steward/first-run,
+// plus the three ways out — start a team, make an expert, or just talk.
 //
-// Honest states: loading ("生成中…"), read failure ("读取失败" + retry), and the
-// derivation's own empty/observations. The card NEVER invents an observation;
-// the text comes verbatim from the server derivation.
+// This is the ONLY foreground first-run surface on the welcome state
+// (first-agent-default D4): the questionnaire is handled in conversation by the
+// steward itself, and the old build-door card is folded in here rather than
+// stacked beside it. Spec: chat-welcome-state / first-run-steward.
+//
+// Honest states: loading, read failure (+retry), and the derivation's own
+// empty/observations. The card NEVER invents an observation — the text comes
+// verbatim from the server derivation. A fork whose expert this deployment does
+// not have says so and points at the market instead of switching to something
+// else.
 
 import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 import { Users, Bot, ArrowRight } from "lucide-react";
 import { useChatStore } from "@platform/core";
 import type { ClientMessage } from "@platform/core";
@@ -32,6 +41,8 @@ export function FirstRunCard({
   onPrefill: (text: string) => void;
   send: (m: ClientMessage) => void;
 }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
   const agents = useChatStore((s) => s.agents);
   const currentAgent = useChatStore((s) => s.currentAgent);
   const isStreaming = useChatStore((s) => s.isStreaming);
@@ -40,6 +51,7 @@ export function FirstRunCard({
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [data, setData] = useState<Observation | null>(null);
   const [dismissed, setDismissed] = useState(false);
+  const [missing, setMissing] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setState("loading");
@@ -60,11 +72,21 @@ export function FirstRunCard({
   if (dismissed) return null;
 
   const hasAgent = (id: string) => agents.some((a) => a.id === id);
+  // Route to one of the two Builder experts. Honest on every branch: an agent
+  // this deployment does not have is named (with the market entry point) and
+  // the composer is left untouched — never a silent no-op.
   const switchTo = (id: string, prefill: string) => {
-    if (hasAgent(id) && id !== currentAgent && !isStreaming && !pendingConfig) {
+    if (!hasAgent(id)) {
+      setMissing(id);
+      return;
+    }
+    setMissing(null);
+    if (id !== currentAgent && !isStreaming && !pendingConfig) {
       send({ type: "set_agent", id });
     }
     onPrefill(prefill);
+    // The fork is the user's start choice: the card retires (spec
+    // chat-welcome-state — after a choice the welcome state is as before).
     setDismissed(true);
   };
 
@@ -75,31 +97,33 @@ export function FirstRunCard({
       aria-labelledby="firstrun-heading"
     >
       <h2 id="firstrun-heading" className="text-sm font-medium text-foreground">
-        先看一眼我能帮你的地方
+        {t("chat.welcome.firstRun.title")}
       </h2>
 
       {state === "loading" && (
-        <p className="mt-2 text-xs text-muted-foreground">生成中…</p>
+        <p className="mt-2 text-xs text-muted-foreground" data-testid="firstrun-loading">
+          {t("chat.welcome.firstRun.loading")}
+        </p>
       )}
 
       {state === "error" && (
         <div className="mt-2 flex items-center gap-2">
-          <p className="text-xs text-muted-foreground">读取失败。</p>
+          <p className="text-xs text-muted-foreground">{t("chat.welcome.firstRun.failed")}</p>
           <button
             type="button"
             onClick={load}
             className="text-xs text-primary hover:underline"
             data-testid="firstrun-retry"
           >
-            重试
+            {t("chat.welcome.firstRun.retry")}
           </button>
         </div>
       )}
 
-      {state === "ready" && data && (
-        <div className="mt-2 flex flex-col gap-2">
+      {state === "ready" && data && (data.observations?.length || data.gap?.text) ? (
+        <div className="mt-2 flex flex-col gap-2" data-testid="firstrun-body">
           {data.observations?.length ? (
-            <ul className="flex flex-col gap-1">
+            <ul className="flex flex-col gap-1" data-testid="firstrun-observations">
               {data.observations.map((line) => (
                 <li key={line} className="text-xs text-foreground/90">
                   {line}
@@ -108,35 +132,62 @@ export function FirstRunCard({
             </ul>
           ) : null}
           {data.gap?.text ? (
-            <p className="text-xs text-warning">卡点：{data.gap.text}</p>
+            <p className="text-xs text-warning" data-testid="firstrun-gap">
+              {t("chat.welcome.firstRun.gap")}
+              {data.gap.text}
+            </p>
           ) : null}
+        </div>
+      ) : null}
 
-          <div className="mt-1 flex flex-wrap gap-2">
-            <button
-              type="button"
-              data-testid="firstrun-start-team"
-              onClick={() => switchTo(TEAM_EXPERT_ID, "帮我搭一支团队，负责")}
-              className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted"
-            >
-              <Users className="h-3.5 w-3.5" /> 起一队
-            </button>
-            <button
-              type="button"
-              data-testid="firstrun-start-expert"
-              onClick={() => switchTo(EXPERT_EXPERT_ID, "帮我做一个专家，专门处理")}
-              className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted"
-            >
-              <Bot className="h-3.5 w-3.5" /> 造一个专家
-            </button>
-            <button
-              type="button"
-              data-testid="firstrun-just-chat"
-              onClick={() => setDismissed(true)}
-              className="inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
-            >
-              直接聊 <ArrowRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
+      {/* The forks NEVER depend on the observation having loaded: a read
+          failure must not remove the only "start here" entry the welcome state
+          has (spec first-run-steward: degrade honestly, keep the door). */}
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button
+          type="button"
+          data-testid="firstrun-start-team"
+          onClick={() => switchTo(TEAM_EXPERT_ID, t("chat.welcome.door.prefill.team"))}
+          className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted"
+        >
+          <Users className="h-3.5 w-3.5" /> {t("chat.welcome.firstRun.startTeam")}
+        </button>
+        <button
+          type="button"
+          data-testid="firstrun-start-expert"
+          onClick={() => switchTo(EXPERT_EXPERT_ID, t("chat.welcome.door.prefill.expert"))}
+          className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted"
+        >
+          <Bot className="h-3.5 w-3.5" /> {t("chat.welcome.firstRun.startExpert")}
+        </button>
+        <button
+          type="button"
+          data-testid="firstrun-just-chat"
+          onClick={() => setDismissed(true)}
+          className="inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+        >
+          {t("chat.welcome.firstRun.justChat")} <ArrowRight className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      {missing && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs" data-testid="firstrun-missing">
+          <span className="text-muted-foreground">
+            {t("chat.welcome.door.missing", {
+              name:
+                missing === TEAM_EXPERT_ID
+                  ? t("chat.welcome.door.team.expertName")
+                  : t("chat.welcome.door.expert.expertName"),
+            })}
+          </span>
+          <button
+            type="button"
+            data-testid="firstrun-missing-market"
+            onClick={() => navigate("/agents")}
+            className="text-primary hover:underline"
+          >
+            {t("chat.welcome.door.gotoMarket")}
+          </button>
         </div>
       )}
     </section>

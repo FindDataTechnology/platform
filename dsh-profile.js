@@ -3470,6 +3470,39 @@ export function hasCatalogAgentPreset(id) {
   return catalogPresetDefinitions().some((d) => d.entryId === id || d.id === rosterPresetId(id));
 }
 
+// Ensure ONE definition exists in the persisted set without disturbing the
+// others (first-agent-default). The boot seeds the built-in steward before the
+// catalog is initialized, so `writeCatalogAgentPresets` — which REPLACES the set
+// with whatever the caller derived — would prune every cloud-sourced preset for
+// the rest of that boot. This appends instead, and is a no-op when the id is
+// already there. Returns `{ changed, def }`.
+export function ensurePresetDefinition(entry) {
+  if (!entry?.id || !isSafePresetId(entry.id) || SHIPPED_PRESET_IDS.includes(entry.id)) {
+    return { changed: false, def: null };
+  }
+  const id = rosterPresetId(entry.id);
+  const current = catalogPresetDefinitions();
+  const existing = current.find((d) => d && d.id === id);
+  if (existing) return { changed: false, def: existing };
+  const name = entry.name || entry.id;
+  // Same shape `writeCatalogAgentPresets` derives for the same entry, so the
+  // catalog's later sync sees no difference and does not rewrite (a rewrite
+  // would be harmless, but a stable file is easier to reason about).
+  const def = {
+    id,
+    entryId: entry.id,
+    name,
+    description: (entry.description || `Catalog agent ${name}`).trim(),
+    order: 50 + current.length,
+    persona: catalogEntryPersona(entry),
+  };
+  catalogPresetDefs = [...current, def];
+  atomicWriteTextIfChanged(CATALOG_PRESET_DEFS_PATH, `${JSON.stringify(catalogPresetDefs, null, 2)}\n`);
+  writePresetsPatchSync();
+  console.log(`[dsh-profile] preset definition added: ${id}`);
+  return { changed: true, def };
+}
+
 // Generate/refresh/prune the preset definitions for chat-mode catalog agents
 // (custom presets ride the same flow — they are catalog entries with
 // customPreset set). Returns { changed, ids }: `changed` drives the host's

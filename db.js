@@ -4564,9 +4564,15 @@ function assignUserPresetId(name) {
   return id;
 }
 
-export function createUserPreset({ name, persona, skills = [], mcpServers = [], mcpTools = {}, tags = [], icon = null, examples = null }) {
+// `id` is for BUILT-IN seeds only (first-agent-default): a persona the
+// deployment owns needs an id that survives renames, and the name-derived id
+// would change with the display text — breaking every persisted
+// `agent.preset` pointing at it. A collision is refused (no silent overwrite):
+// a user preset squatting the reserved id must stay editable, not be replaced.
+export function createUserPreset({ id: explicitId = null, name, persona, skills = [], mcpServers = [], mcpTools = {}, tags = [], icon = null, examples = null }) {
   if (!dbReady) return null;
-  const id = assignUserPresetId(name);
+  const id = explicitId ? String(explicitId) : assignUserPresetId(name);
+  if (explicitId && getUserPreset(id)) return null;
   const now = nowIso();
   stmt(
     `INSERT INTO user_presets (id, name, persona, skills, mcp_servers, mcp_tools, tags, icon, examples, created_at, updated_at)
