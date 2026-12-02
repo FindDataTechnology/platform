@@ -34,7 +34,7 @@ Alternatives: all-or-nothing prevalidation — rejected because one stale id wou
 - search: total searches, searches with at least one concept hit, citation rate;
 - attestations: latest verdict per concept and total failed runs.
 
-Search usage needs a ledger that did not exist. Migration 145 adds `knowledge_search_events`; only the real agent-facing search (`search_library` in `server/library-mcp.js`) writes it, so the evaluation harness and scripts do not pollute the number. Citation rate is defined as "searches that returned at least one concept hit / all recorded searches"; it is a retrieval-citation proxy, not a claim that the final answer cited the page. The ledger is capped at 10k rows.
+Search usage needs a ledger that did not exist. Migration 146 adds `knowledge_search_events` (renumbered from 145 on merge with main); only the real agent-facing search (`search_library` in `server/library-mcp.js`) writes it, so the evaluation harness and scripts do not pollute the number. Citation rate is defined as "searches that returned at least one concept hit / all recorded searches"; it is a retrieval-citation proxy, not a claim that the final answer cited the page. The ledger is capped at 10k rows.
 
 ### D3 — Backup script is one command with an inline restore drill
 
@@ -42,9 +42,9 @@ Search usage needs a ledger that did not exist. Migration 145 adds `knowledge_se
 
 The object-storage upload runs after the drill succeeds, and only when the S3 env (`KNOWLEDGE_S3_*`, falling back to the deployment's `CUSTODY_S3_*`/`MEETING_RECORDING_*`) is configured; unconfigured is an explicit local-only no-op and an upload failure exits non-zero. CronJob scheduling remains deployment glue — the command is idempotent and safe to schedule.
 
-### D4 — Editor upgrade stays deferred
+### D4 — Editor upgrade: save state and bulk UI shipped, link autocomplete deferred
 
-Markdown remains the truth; no block editor. The Markdown editor (link autocomplete, save state) and the multi-select bulk UI are product work that this backend change does not build. The specs describe the intended surface; tasks leave the UI unchecked.
+Markdown remains the truth; no block editor. The multi-select bulk UI, the metrics dashboard, and a visible editor save state are shipped. Link autocomplete in the Markdown editor is not built (the existing link picker + datalist covers insertion), and it stays an open task because the proposal and spec both include it.
 
 ## Risks / Trade-offs
 
@@ -55,7 +55,7 @@ Markdown remains the truth; no block editor. The Markdown editor (link autocompl
 
 ## Migration Plan
 
-1. Migration 145 adds the search ledger; it is additive and a no-op on re-run.
+1. Migration 146 adds the search ledger; it is additive and a no-op on re-run.
 2. Bulk and metrics routes are additive; existing single-page routes are unchanged.
 3. The backup script is opt-in; no startup wiring changes.
 4. Rollback: drop the two routes and the ledger table; bundle files are untouched.
