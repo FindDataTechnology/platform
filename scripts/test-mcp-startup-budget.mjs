@@ -101,3 +101,38 @@ test("mcpStartupBudget selects by transport and core", async () => {
   assert.equal(mod.mcpStartupBudget({ MCP_REMOTE_STARTUP_TIMEOUT_MS: "9000" }, true), 9000);
   assert.equal(mod.mcpStartupBudget({ MCP_REMOTE_STARTUP_TIMEOUT_MS: "9000" }, true, true), 9000);
 });
+
+// Regression (2026-12-02 live incident): a 4s ready budget is expected to time
+// out under fan-out, so every remote entry must carry a reconnect policy that
+// outlives the client's 10-attempt give-up. Without it the client unregisters
+// the tools for the child's whole lifetime — fd-open-data-mcp's 46 tools
+// vanished from a live chat session after ~1h in that state.
+test("remote entries retry far past the client's 10-attempt give-up", async () => {
+  const e = await entriesWith({});
+  assert.ok(e.remote.reconnect, "remote entry must carry an explicit reconnect policy");
+  assert.ok(e.remote.reconnect.maxAttempts > 10, `maxAttempts must exceed the client default 10, got ${e.remote.reconnect.maxAttempts}`);
+  assert.ok(e.remote.reconnect.maxDelayMs <= 30000, "backoff ceiling stays at 30s — no hot loop");
+  assert.equal(e["fd-memory"].reconnect.maxAttempts, e.remote.reconnect.maxAttempts, "core remote retries the same");
+  assert.equal(e.local.reconnect, undefined, "local stdio keeps the client default (byte-identical)");
+});
+
+test("a per-entry reconnect override still wins", async () => {
+  const home = makeHome();
+  writeFileSync(
+    join(home, "mcp.json"),
+    JSON.stringify({ mcpServers: { custom: { url: "http://127.0.0.1:9/custom", reconnect: { maxAttempts: 3 } } } }),
+    "utf8",
+  );
+  const saved = { DB_PATH: process.env.DB_PATH, PLATFORM_DATA_DIR: process.env.PLATFORM_DATA_DIR };
+  process.env.DB_PATH = join(home, "app.db");
+  process.env.PLATFORM_DATA_DIR = home;
+  try {
+    const mod = await import(`${pathToFileURL(join(REPO_ROOT, "dsh-profile.js")).href}?override=${Math.random()}`);
+    const { patchPath } = await mod.writeMcpPatch({ dirs: { dshHome: home, mcpConfig: join(home, "mcp.json") }, returnEntries: true });
+    const yaml = (await import("js-yaml")).default;
+    const entries = Object.fromEntries(yaml.load(readFileSync(patchPath, "utf8"))[0].insert.map((x) => [x.config.serverName, x.config]));
+    assert.equal(entries.custom.reconnect.maxAttempts, 3, "explicit per-server policy is respected");
+  } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+});

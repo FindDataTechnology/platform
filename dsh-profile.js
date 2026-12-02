@@ -1067,8 +1067,28 @@ const MCP_STARTUP_TIMEOUT_DEFAULT_MS = 1500;
 // 4s; dsh-mcp-client's reconnect picks them up once they answer. Core servers
 // (notably the remote fd-memory) keep 15s so a conversation's tools stay there.
 // Override with MCP_REMOTE_STARTUP_TIMEOUT_MS.
+//
+// The 4s budget is only safe because reconnect is unbounded-ish (see
+// MCP_RECONNECT_DEFAULT). Measured 2026-12-02: N servers fan out through one
+// gateway hop, so 11 of 27 healthy servers exceed 4s when they start together
+// (slowest 9.5s) even though each takes 100-800ms alone. Those timeouts are
+// EXPECTED and transient; what matters is that a retry (one server, no
+// fan-out) succeeds in ~100ms. The client's own default — give up after 10
+// consecutive failures and unregister the tools until the host restarts — is
+// what made fd-open-data-mcp's 46 tools disappear from a live chat session:
+// the child had been up for an hour, well past the ~2.5min the default budget
+// covers.
 const MCP_REMOTE_STARTUP_TIMEOUT_DEFAULT_MS = 4000;
 const MCP_CORE_REMOTE_STARTUP_TIMEOUT_DEFAULT_MS = 15000;
+// Reconnect policy for every remote entry. maxAttempts 200 at a 30s ceiling is
+// ~100 minutes of coverage — long enough that a gateway hiccup or a
+// saturated startup window cannot permanently unregister a healthy server,
+// while the exponential backoff keeps it to one probe per 30s, not a hot loop.
+export const MCP_RECONNECT_DEFAULT = Object.freeze({
+  initialDelayMs: 500,
+  maxDelayMs: 30000,
+  maxAttempts: 200,
+});
 // Core startup set (copilot-cold-boot D2): the servers a conversation needs to
 // be useful. Activation is serial (~1.5s/server measured), so this list is the
 // difference between a ~10s ready and a ~30s one. Everything else is deferred to
@@ -1093,9 +1113,17 @@ function applyMcpStartupBudget(entries) {
   const core = new Set(mcpStartupCore());
   for (const e of entries || []) {
     if (!e?.config || typeof e.config !== "object") continue;
+    const remote = isRemoteMcpEntry(e);
     if (e.config.startupTimeoutMs === undefined) {
-      const remote = isRemoteMcpEntry(e);
       e.config.startupTimeoutMs = mcpStartupBudget(process.env, remote, remote && core.has(e.config.serverName));
+    }
+    // A remote entry's 4s budget is a READY deadline, not an availability
+    // deadline: under fan-out it is expected to time out on healthy servers.
+    // Availability is the reconnect policy's job — and the client's default
+    // gives up after 10 attempts, unregistering the tools for the child's
+    // whole lifetime. A per-entry `reconnect` still wins if one is set.
+    if (remote) {
+      e.config.reconnect = { ...MCP_RECONNECT_DEFAULT, ...(e.config.reconnect || {}) };
     }
   }
   return entries;
@@ -1114,6 +1142,9 @@ async function toMcpClientEntry(name, config, scopedEnv = null, ownerEmail = nul
       ...(Number.isFinite(config.startupTimeoutMs) && config.startupTimeoutMs > 0
         ? { startupTimeoutMs: config.startupTimeoutMs }
         : {}),
+      // Operator escape hatch, same shape as startupTimeoutMs: a server that
+      // genuinely should give up fast can say so in mcp.json.
+      ...(config.reconnect && typeof config.reconnect === "object" ? { reconnect: config.reconnect } : {}),
     },
   };
   if (config.command) {
