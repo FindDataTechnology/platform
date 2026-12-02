@@ -17,11 +17,11 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const webDir = path.join(root, "web");
 const dist = path.join(webDir, "dist", "index.html");
 
-// packages/core and packages/chat-kit are in-tree sources consumed by web/
-// (core via file:, chat-kit's ChatHeader/AssistantTurn imported from src).
-// Their imports (react, zustand) resolve through a symlink onto web/node_modules
-// so there is exactly ONE instance of each and tsc/esbuild/vite find react from
-// inside the package dir (packages/* has no node_modules of its own).
+// packages/core (the shared protocol package consumed by web/ via file:) is an
+// in-tree source. Its imports (zustand, react types) resolve through a symlink
+// onto web/node_modules so there is exactly ONE instance of each and
+// tsc/esbuild/vite find react from inside the package dir (packages/core has no
+// node_modules of its own).
 // Runs BEFORE the skip guards: CI sets PLATFORM_SKIP_WEB_BUILD=1 yet its unit
 // suites import packages/core TS sources, whose zustand must not fall back to
 // the root node_modules (zustand without a sibling react → ERR_MODULE_NOT_FOUND).
@@ -40,7 +40,7 @@ if (!existsSync(webModules)) {
     /* a dangling symlink or race — the link step below still runs */
   }
 }
-for (const pkg of ["core", "chat-kit"]) {
+for (const pkg of ["core"]) {
   const modules = path.join(root, "packages", pkg, "node_modules");
   let linked = false;
   try {

@@ -6,7 +6,7 @@
 import type {
   ConversationController,
   ConversationStatus,
-} from "../../../../packages/chat-kit/src/controller";
+} from "@finddatatechnology/chat-kit";
 
 export interface AssistantTurnStoreBlock {
   kind: string;

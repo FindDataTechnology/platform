@@ -2,7 +2,7 @@
 // windows §1.2). 壹座's store stays the source of truth; this pure projection
 // turns the active-session view into the injected props the package expects, so
 // the kit component never reaches for a host store.
-import type { ChatHeaderLabels, ChatHeaderProps } from "../../../../packages/chat-kit/src/ChatHeader";
+import type { ChatHeaderLabels, ChatHeaderProps } from "@finddatatechnology/chat-kit";
 import type { ReactNode } from "react";
 
 export interface ChatHeaderStoreView {

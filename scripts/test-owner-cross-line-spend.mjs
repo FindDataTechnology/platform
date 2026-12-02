@@ -44,6 +44,7 @@ await engine.initTaskEngine({ broadcast: () => {}, runTurn: async () => ({ ok: t
 
 after(async () => {
   server.close();
+  lexUp.close();
   await new Promise((r) => setTimeout(r, 30));
   cron.shutdown?.();
   await engine.idle().catch(() => {});
@@ -96,6 +97,20 @@ createFleetRoutes(app, ctx);
 const server = http.createServer(app);
 server.unref();
 const base = await new Promise((r) => server.listen(0, "127.0.0.1", () => r(`http://127.0.0.1:${server.address().port}`)));
+
+// lex 上游替身：端点内 fetchLexUsageFor 读 LEX_API_BASE_URL（与 wire 同缝），
+// 使空网/CI 出口不可达时也不触网——lex 结果完全由 lexMode 决定。
+let lexMode = "ok";
+const lexSeen = [];
+const lexUp = http.createServer((req, res) => {
+  lexSeen.push(req.url);
+  if (lexMode === "401") { res.writeHead(401); return res.end("{}"); }
+  if (lexMode === "500") { res.writeHead(500); return res.end("boom"); }
+  res.writeHead(200, { "content-type": "application/json" });
+  res.end(JSON.stringify({ totals: { calls: 12 } }));
+});
+await new Promise((r) => lexUp.listen(0, "127.0.0.1", r));
+process.env.LEX_API_BASE_URL = `http://127.0.0.1:${lexUp.address().port}`;
 
 const getLines = async () => {
   const r = await fetch(`${base}/api/fleets/owner/cross-line-spend`);
@@ -163,16 +178,11 @@ test("1.3 lex/wire 无凭据 → unconnected（零上游调用语义），状态
 });
 
 test("1.4 lex 上游 401 → 凭据翻面 unconnected/expired；上游 500 → 仅 lex degraded", async () => {
-  // 先给 lex 连接态（真凭据行），fetch 指向会 401 的本地 mock。
+  // 先给 lex 连接态（真凭据行）；LEX_API_BASE_URL 指向本地替身，全程不触网。
   lc.store({ email: EMAIL, line: "lex", token: lexJwt(), refreshToken: null });
-  const up = http.createServer((req, res) => {
-    res.writeHead(req.url.includes("boom") ? 500 : 401);
-    res.end("{}");
-  });
-  await new Promise((r) => up.listen(0, "127.0.0.1", r));
-  const lexBase = `http://127.0.0.1:${up.address().port}`;
 
-  // 401 → expired 翻面
+  // 401 → expired 翻面（经端点，替身返回 401）
+  lexMode = "401";
   {
     const r = await fetch(`${base}/api/fleets/owner/cross-line-spend`);
     const body = await r.json();
@@ -180,22 +190,26 @@ test("1.4 lex 上游 401 → 凭据翻面 unconnected/expired；上游 500 → �
     assert.equal(lex.status, "ok");
     assert.equal(lex.metrics.unconnected, "expired", "401 翻面如实呈现");
   }
+  assert.ok(lexSeen.some((u) => u.includes("/api/console/usage")), "端点到本地替身取数（未触真网）");
 
   // 重连后再打 500 → 仅 lex degraded，其余线照常
   lc.store({ email: EMAIL, line: "lex", token: lexJwt(), refreshToken: null });
-  // 500 分支：直接对 helper 打（端点内 apiBase 不可注入 env —— helper 默认 LEX_ORIGIN；
-  // 用 fetch 替身在模块层不可行，这里用本地 server + env 覆盖不行 → 改为验证
-  // degraded 形状经 helper 直调）。
+  lexMode = "500";
+  {
+    const body = await getLines();
+    const lex = lineOf(body, "lex");
+    assert.equal(lex.status, "degraded", "500 → 该线 degraded");
+    const others = body.lines.filter((l) => l.line !== "lex");
+    assert.ok(others.every((l) => l.status === "ok"), "其余线照常");
+  }
+
+  // helper 直调（deps 注入）仍验 degraded 形状
   const { fetchLexUsageFor } = await import("../lib/board-adapters.js");
-  const degraded = await fetchLexUsageFor(EMAIL, { apiBase: lexBase, deps: { fetch: async () => ({ ok: false, status: 500, text: async () => "boom" }) } });
+  const degraded = await fetchLexUsageFor(EMAIL, { apiBase: process.env.LEX_API_BASE_URL, deps: { fetch: async () => ({ ok: false, status: 500, text: async () => "boom" }) } });
   assert.equal(degraded.status, "degraded");
 
-  up.close();
-  // Drop the lex credential this test stored: 1.5/1.6 assert "other lines ok"
-  // against a clean room, but a live lex credential makes getLines() call the
-  // real LEX_ORIGIN — fast-401 locally, a hang in the CI runner's egress → lex
-  // reports degraded and "其余线照常" fails only in CI. Clean up the state this
-  // test created instead of leaking it into the next one.
+  lexMode = "ok"; // 后续用例走 ok 路径
+  // 清掉本用例建的凭据：1.5/1.6 断言「其余线照常」，干净房间才不受影响。
   lc.disconnect(EMAIL, "lex");
 });
 

@@ -9,13 +9,11 @@
 import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { TriangleAlert } from "lucide-react";
-// shortcut: imports the kit source directly because npm latest (0.1.1) predates
-// AssistantTurn. Switch back to the package name once a newer version publishes.
 import {
   AssistantTurn as KitAssistantTurn,
   type AssistantTurnLabels,
   type TurnBlockLike,
-} from "../../../../packages/chat-kit/src/AssistantTurn";
+} from "@finddatatechnology/chat-kit";
 import { useChatStore, type Turn } from "@platform/core";
 import { useBranding } from "@/hooks/useAppConfig";
 import { ConnectCta } from "@/components/ConnectCta";

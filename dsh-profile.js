@@ -2641,8 +2641,8 @@ export function personaScopedSkillsEnabled() {
 // writeSkillsPatch. Returns [] when the preset adds nothing over baseline
 // (e.g. a bare standard row). Shared by writeSkillsPatch (global, flag off) and
 // the boot-time per-preset skillDirs map (flag on).
-export async function personaSkillDirs(agentPreset, { noOverlay = false } = {}) {
-  const scope = await deriveScope(agentPreset, { noOverlay });
+export async function personaSkillDirs(agentPreset, { noOverlay = false, catalogView = null } = {}) {
+  const scope = await deriveScope(agentPreset, { noOverlay, catalogView });
   const dirs = [];
   if (scope.source === "custom") {
     try {
@@ -2960,15 +2960,21 @@ export function isPublicFace(name) {
 // full-mode case; otherwise { source: "pack", packId, packName, manifest,
 // agent } or { source: "custom", row }. Exported for the follow-up changes
 // (overlay, custom presets) that feed the same derivation.
-export async function resolvePersona(presetId) {
+export async function resolvePersona(presetId, { catalogView = null } = {}) {
   if (!presetId || SHIPPED_PRESET_IDS.includes(presetId)) return null;
   let entry = null;
   try {
-    const catalog = await import("./catalog.js");
+    // Boot derives every known preset in a loop; each resolve used to call
+    // getChatAgentEntries(), which re-merges the registry + installed packs +
+    // user presets per call (O(n²) over the roster). Callers that derive many
+    // presets pass ONE mergedView() so the loop pays a single merge while the
+    // resolved entry is identical to the per-call read.
+    const entries = catalogView?.chatAgentEntries
+      ?? (await import("./catalog.js")).getChatAgentEntries();
     // Match the catalog id in EITHER form: callers hold the catalog id (the
     // picker, the overlay panel) or its roster/dash form (ctx.currentPreset,
     // which is what a switch persisted into the runtime).
-    entry = catalog.getChatAgentEntries().find(
+    entry = entries.find(
       (e) => (e.packId || e.customPreset) && (e.id === presetId || rosterPresetId(e.id) === presetId),
     ) || null;
   } catch (e) {
@@ -3119,9 +3125,9 @@ async function fullModeToolInputs() {
   return { union: deriveFullModeToolScope(installed, overrides), overrides };
 }
 
-export async function deriveScope(agentPreset, { noOverlay = false } = {}) {
+export async function deriveScope(agentPreset, { noOverlay = false, catalogView = null } = {}) {
   const full = { source: null, packId: null, packName: null, persona: null, mcpKeep: null, mcpTools: null, skillsDir: null, skillsDecl: undefined, overlay: null };
-  const persona = await resolvePersona(agentPreset);
+  const persona = await resolvePersona(agentPreset, { catalogView });
   if (!persona) {
     // Full mode's tool dimension (full-mode-tool-scope B1/B2): the union of
     // the installed packs' declarations, with the safety valve inside the

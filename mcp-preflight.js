@@ -108,22 +108,33 @@ export async function probeOne(serverName, { url, headers = {} }, { fetchImpl = 
 
 // A 401/403 at initialize is the SAME auth failure the tool-layer 401 handler
 // loses sleep over, but it never reaches a tool event — the server simply
-// registers no tools. Marking the backing credential ref stale here is what
-// stops the platform from re-shipping a rejected token on every write and lets
-// the connection center prompt the (browser-only) re-mint. Best-effort: the
+// registers no tools. Marking the backing credential ref stale is what stops
+// the platform from re-shipping a rejected token on every write and lets the
+// connection center prompt the (browser-only) re-mint.
+//
+// BUT the registry ref is ONE token shared by every registry-origin server
+// (fd-open-data-mcp, fd-erp-ledger-mcp, facet-ops-mcp, …). Invalidating it on
+// one server's 401 wiped every OTHER server of the same ref from the patch —
+// live measured 2026-12-02: fd-open-data-mcp probed 200 while facet-ops-mcp
+// probed 401 in the same pass, and all 13 registry servers were omitted. So a
+// ref is only invalidated when EVERY probed server carrying it was
+// auth-rejected; one failing upstream is a per-server problem, not proof the
+// shared credential is dead. Groups are split by `slot` too, because
+// connector-binding hands a different token to each slot. Best-effort: the
 // probe verdict stands even if invalidation cannot run.
-async function invalidateRefForEntry(entry, credentials) {
-  const name = entry?.config?.serverName;
-  const config = name && credentials?.byName?.[name];
-  if (!config?.credentialRef || credentials?.ownerEmail === undefined) return null;
-  try {
-    const refs = await import("./credential-refs.js");
-    return refs.invalidateRef(config.credentialRef, credentials.ownerEmail, config)
-      ? { name, ref: config.credentialRef }
-      : null;
-  } catch {
-    return null;
+function credentialGroups(httpEntries, credentials) {
+  const groups = new Map();
+  for (const e of httpEntries) {
+    const name = e.config.serverName;
+    const config = credentials?.byName?.[name];
+    if (!config?.credentialRef) continue;
+    const key = `${config.credentialRef}\u0000${config.slot ?? ""}`;
+    const g = groups.get(key) ?? { ref: config.credentialRef, config, names: [], rejected: 0 };
+    g.names.push(name);
+    if (state.get(name)?.state === "auth-rejected") g.rejected += 1;
+    groups.set(key, g);
   }
+  return groups;
 }
 
 // Probe every streamable-http entry of a freshly composed patch. Called
@@ -136,21 +147,30 @@ export async function probeHttpServers(entries, opts = {}) {
   // the same hosts the runtime is about to connect to. Four at a time keeps
   // the signals while the child is starting; failures stay per-server.
   const limit = Math.max(1, Number(opts.concurrency) || 4);
-  const invalidated = [];
   await runBounded(httpEntries, limit, async (e) => {
     await probeOne(e.config.serverName, { url: e.config.url, headers: e.config.headers }, opts);
-    if (state.get(e.config.serverName)?.state === "auth-rejected") {
-      const hit = await invalidateRefForEntry(e, opts.credentials);
-      if (hit) invalidated.push(hit);
-    }
   });
   persist();
+  const invalidated = [];
+  if (opts.credentials?.ownerEmail !== undefined) {
+    for (const g of credentialGroups(httpEntries, opts.credentials).values()) {
+      if (g.rejected === 0 || g.rejected < g.names.length) continue;
+      try {
+        const refs = await import("./credential-refs.js");
+        if (refs.invalidateRef(g.ref, opts.credentials.ownerEmail, g.config)) {
+          invalidated.push({ names: g.names, ref: g.ref });
+        }
+      } catch { /* best effort: never fail the write path */ }
+    }
+  }
   for (const e of httpEntries) {
     const s = state.get(e.config.serverName);
     if (s && s.state !== "ok") console.warn(`[mcp-preflight] ${e.config.serverName}: ${s.state} (${s.detail})`);
   }
-  for (const { name, ref } of invalidated) {
-    console.warn(`[mcp-preflight] ${name}: initialize auth rejected — ${ref} credential for the owner marked stale`);
+  for (const { names, ref } of invalidated) {
+    console.warn(
+      `[mcp-preflight] ${names.join(", ")}: initialize auth rejected — ${ref} credential for the owner marked stale (every probed server of the ref rejected it)`,
+    );
   }
   return httpEntries.map((e) => ({ name: e.config.serverName, ...state.get(e.config.serverName) }));
 }
