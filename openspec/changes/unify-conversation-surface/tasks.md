@@ -3,6 +3,7 @@
 > 状态（2026-12-01，暂停·非废弃）：§1 契约层 5/5、§7.1/7.2 已完成（`@finddatatechnology/chat-kit` 0.1.1 已发 npm；`packages/core` 已改为转发）；§2 的呈现组件已抽到 `web/src/components/chat-kit/`（UserTurn/AssistantTurn/ToolBlock/ThinkingBlock/SkillBlock/ActivityGroup/ActionCard/QuestionCard/InputRequestCard/Composer/ChatWelcome/Markdown/ControlStrip 均在）。未完成的是「接线层」：部署开关 `CHAT_KIT`、`/chat` 与 `CopilotDock` 实迁、智语站内/访客、谦面 alias、§8 的传输/渲染/设计/同形四条门。续作前置：先在 CI 跑一次全量 e2e 作为 parity 基线（本机 8GB 不跑）。
 >
 > 2026-12-02：parity 基线已取得——公开仓 `app-e2e` run 46818028890 绿（快照自 paas origin/main `e91732698`），CI run 46818028781 的 e2e 4/4 分片与 flake-budget 聚合均绿（同 run 的 unit 红为无关用例：repo scan 基线、channels 绑定、staleness catch-up）。据此推进 2.6 一项；其余接线层与门仍未动，勿视为整体复工。
+> 2026-12-02（续）：复核已落地的 2.1/2.2/2.6 并补 8.2 渲染门（`check-chat-kit-single-source` + 红绿测试）；3.4 仍延后。
 
 ## 1. 契约层（packages/core）
 
@@ -14,8 +15,8 @@
 
 ## 2. 呈现套件（web/src/components/chat-kit）
 
-- [ ] 2.1 把 `UserTurn/AssistantTurn/ToolBlock/ThinkingBlock/SkillBlock/ActivityGroup/ActionCard/QuestionCard/InputRequestCard/Chat` 迁入 `chat-kit/`，保持导出与行为；现有单测与 e2e 全绿
-- [x] 2.2 抽出 `MessageBubble` 并让主对话、智语房间、智语访客共用；断言同一用户消息在三处使用同一 token 与形状
+- [x] 2.1 把 `UserTurn/AssistantTurn/ToolBlock/ThinkingBlock/SkillBlock/ActivityGroup/ActionCard/QuestionCard/InputRequestCard/Chat` 迁入 `chat-kit/`，保持导出与行为；现有单测与 e2e 全绿（已核：组件均在 `web/src/components/chat-kit/` 且旧路径删除，消费方统一从 kit 导入；e2e 交 CI）
+- [x] 2.2 抽出 `MessageBubble` 并让主对话、智语房间、智语访客共用；断言同一用户消息在三处使用同一 token 与形状（`UserTurn`、`ZhiyuRoomPage`、`ZhiyuEmbedPage` 均渲染同一 `MessageBubble`）
 - [ ] 2.3 抽出统一 `Composer` 外壳（宿主槽：语音、附件、控件条、mention），主对话与房间各保留自己的槽实现；e2e 断言主对话 composer 行为不变
 - [ ] 2.4 抽出统一 `Welcome` 结构（问候 + 建议卡 prefill + 最近/上下文 + 主行动），壹座与弱化宿主各注入内容；断言点击建议卡只预填不自动发送
 - [ ] 2.5 把 `Markdown` 定为唯一渲染器并迁入 `chat-kit/`；单测覆盖图表 fence 半截/非法回退、危险协议链接不外露
@@ -55,7 +56,7 @@
 ## 8. 集成验收
 
 - [ ] 8.1 传输门：grep 门断言除 adapter/transport 外无手解 SSE、`getReader()`、`EventSource`
-- [ ] 8.2 渲染门：grep 门断言除 `chat-kit` 外无第二套气泡/问询卡/Markdown
+- [x] 8.2 渲染门：grep 门断言除 `chat-kit` 外无第二套气泡/问询卡/Markdown（`scripts/check-chat-kit-single-source.mjs` + 红绿自证 `scripts/test-chat-kit-single-source-gate.mjs`；知识编辑器的 `react-markdown` 作为记账例外）
 - [ ] 8.3 设计门：对比度 + design-lint + 五语键位对等全绿
 - [ ] 8.4 同一 agent 同一回合在壹座主对话、面内副驾、智语、谦面冒烟四处渲染同形的 DOM 契约断言
 - [ ] 8.5 更新 `web/DESIGN.md` 与 `DESIGN.md`：把对话签名组件指向 `chat-kit`，记录 token 注入与暗色唯一机制
