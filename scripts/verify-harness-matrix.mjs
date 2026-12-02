@@ -213,6 +213,8 @@ async function runOne(id, opts) {
           const d = JSON.parse(readFileSync(f, "utf8"));
           d.models = d.models ?? {}; d.models.providers = d.models.providers ?? {};
           d.models.providers.facet = { ...(d.models.providers.facet ?? {}), baseUrl: `${proxy.url}/v1` };
+          d.agents = d.agents ?? {};
+          d.agents.defaults = { ...(d.agents.defaults ?? {}), model: `facet/${model}` };
           writeFileSync(f, JSON.stringify(d, null, 2));
           env.OPENAI_API_KEY = opts.modelKey;
           env.OPENAI_BASE_URL = `${proxy.url}/v1`;
