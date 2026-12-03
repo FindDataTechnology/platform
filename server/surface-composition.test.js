@@ -9,10 +9,14 @@
 import assert from "node:assert/strict";
 import { test, before, after } from "node:test";
 import express from "express";
-import * as dbModule from "../db.js";
-import { createSurfaceRoutes } from "./surface-routes.js";
-import { TOOLS, dispatchTool } from "./surface-mcp.js";
-import { surfaceCandidateStore, checkEvidence } from "./surface-candidates.js";
+
+// DB_PATH must land before db.js is evaluated; static imports hoist, so the
+// modules that bind it are imported dynamically below.
+process.env.DB_PATH = `/tmp/wt-fsc-surface-test-${process.pid}.db`;
+const dbModule = await import("../db.js");
+const { createSurfaceRoutes } = await import("./surface-routes.js");
+const { TOOLS, dispatchTool } = await import("./surface-mcp.js");
+const { surfaceCandidateStore, checkEvidence } = await import("./surface-candidates.js");
 
 const SPEC = {
   id: "team-view",
@@ -30,7 +34,6 @@ let base;
 let store;
 
 before(async () => {
-  process.env.DB_PATH = `/tmp/wt-fsc-surface-test-${process.pid}.db`;
   await dbModule.initDb();
   dbModule.upsertInstalledPack({ packId: "packA", name: "packA", version: "1", manifest: { console: { blocks: [{ block: "team" }] } }, source: "test" });
   store = surfaceCandidateStore();
