@@ -174,6 +174,37 @@ const TOOLS = [
       required: ["from", "to"],
     },
   },
+  {
+    name: "search_feed",
+    description:
+      "Search knowledge concepts through a feed (read-only view with slice enforcement). " +
+      "Requires a feedId from a previously created feed. Returns only concepts matching the feed's slice. " +
+      "The response includes the feed id and slice hash for verification.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Free-text query (terms are OR'd)." },
+        feedId: { type: "string", description: "Feed id from feed creation." },
+        limit: { type: "number", description: "Max hits (1-20, default 10)." },
+      },
+      required: ["query", "feedId"],
+    },
+  },
+  {
+    name: "read_feed_page",
+    description:
+      "Read one knowledge concept through a feed (read-only view with slice enforcement). " +
+      "Requires a feedId from a previously created feed. Returns the concept only if it matches the feed's slice. " +
+      "Deprecated concepts resolve to their replacement if the replacement is in the slice.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Concept id, e.g. decisions/refund." },
+        feedId: { type: "string", description: "Feed id from feed creation." },
+      },
+      required: ["id", "feedId"],
+    },
+  },
 ];
 
 // ── Tool implementations (plain strings — the model reads text) ─────────────
@@ -328,6 +359,66 @@ function toolLinkPages({ from, to, remove } = {}) {
     `${remove ? "Removed" : "Added"} link ${fromId} -> ${toId}. ` +
       `Target exists: ${knowledge.getConcept(toId) ? "yes" : "no (unresolved)"}.`,
   );
+}
+
+function toolSearchFeed({ query, feedId, limit } = {}) {
+  const q = String(query || "").trim();
+  const fid = String(feedId || "").trim();
+  if (!q) return errOut("query is required");
+  if (!fid) return errOut("feedId is required");
+  try {
+    const result = knowledge.searchConceptsWithFeed(q, {
+      limit: Math.max(1, Math.min(20, Number(limit) || 10)),
+    });
+    if (result.rejected && result.rejected.length) {
+      return errOut(`Query exceeds feed slice: ${result.rejected.join(", ")}`);
+    }
+    const lines = [
+      `Feed: ${result.feed?.id} (slice: ${result.feed?.sliceHash})`,
+      `Hits (${result.results.length}):`,
+      ...result.results.map((h) => conceptLine(h)),
+    ];
+    return textOut(lines.join("\n"));
+  } catch (err) {
+    if (err.code === "FEED_NOT_FOUND") return errOut("Feed not found");
+    if (err.code === "FEED_DISABLED") return errOut("Feed disabled");
+    if (err.code === "FEED_EXPIRED") return errOut("Feed expired");
+    if (err.code === "SLICE_VIOLATION") return errOut(`Query exceeds feed slice: ${err.rejected?.join(", ")}`);
+    if (err.code === "FEED_VIOLATION") return errOut(`Concept not in feed slice: ${err.conceptId}`);
+    return errOut(err.message);
+  }
+}
+
+function toolReadFeedPage({ id, feedId } = {}) {
+  const conceptId = String(id || "").trim();
+  const fid = String(feedId || "").trim();
+  if (!conceptId) return errOut("id is required");
+  if (!fid) return errOut("feedId is required");
+  try {
+    const result = knowledge.getConceptWithFeed(conceptId, { feedId: fid });
+    if (!result?.concept) return errOut(`concept ${JSON.stringify(conceptId)} does not exist`);
+    const concept = result.concept;
+    const backlinks = (concept.backlinks || []).map((b) => `${b.title || b.fromId} (${b.fromId})`);
+    const lines = [
+      `Feed: ${result.feed?.id} (slice: ${result.feed?.sliceHash})${result.replaced ? " [replaced deprecated]" : ""}`,
+      `Concept ${concept.id}`,
+      `type=${concept.type} status=${concept.status} trust=${concept.trust}` +
+        `${concept.stale ? " stale" : ""}` +
+        `${concept.generatedBy ? ` generated_by=${concept.generatedBy} at=${concept.generatedAt}` : ""}` +
+        `${concept.verifiedBy ? ` verified_by=${concept.verifiedBy} at=${concept.verifiedAt}` : ""}` +
+        `${concept.supersededBy ? ` superseded_by=${concept.supersededBy}` : ""}`,
+      `backlinks: ${backlinks.length ? backlinks.join(", ") : "none"}`,
+      "",
+      concept.body,
+    ];
+    return textOut(lines.join("\n"));
+  } catch (err) {
+    if (err.code === "FEED_NOT_FOUND") return errOut("Feed not found");
+    if (err.code === "FEED_DISABLED") return errOut("Feed disabled");
+    if (err.code === "FEED_EXPIRED") return errOut("Feed expired");
+    if (err.code === "FEED_VIOLATION") return errOut(`Concept not in feed slice: ${err.conceptId}`);
+    return errOut(err.message);
+  }
 }
 
 function toolListLibrary({ collection } = {}) {
@@ -514,6 +605,10 @@ function buildServer() {
           return toolVerifyPage(args);
         case "link_pages":
           return toolLinkPages(args);
+        case "search_feed":
+          return toolSearchFeed(args);
+        case "read_feed_page":
+          return toolReadFeedPage(args);
         default:
           return errOut(`unknown tool: ${name}`);
       }

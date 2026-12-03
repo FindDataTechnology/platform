@@ -34,6 +34,17 @@ import * as db from "./db.js";
  * @property {function(opts: {query: string, conceptHits: number, at: string}): number|null} recordKnowledgeSearch
  * @property {function(): Object} knowledgeSearchStats
  * @property {function(): Object} knowledgeAttestationStats
+ * @property {function(citations: Array<Object>): number} recordKnowledgeCitations
+ * @property {function(opts: {conceptId?: string, since?: string, until?: string, via?: string, limit?: number}): Array<Object>} listKnowledgeCitations
+ * @property {function(opts: {since?: string, until?: string}): Array<Object>} aggregateKnowledgeCitations
+ * @property {function(opts: {since?: string, until?: string}): Object} citationDistributionReport
+ * @property {function(opts: {id: string, ownerScope: string, label: string, slice: Object, expiresAt?: string}): Object} createKnowledgeFeed
+ * @property {function(id: string): Object|null} getKnowledgeFeed
+ * @property {function(opts?: {ownerScope?: string}): Array<Object>} listKnowledgeFeeds
+ * @property {function(id: string, patch: Object): Object} updateKnowledgeFeed
+ * @property {function(id: string): Object} rotateKnowledgeFeedKey
+ * @property {function(id: string): boolean} deleteKnowledgeFeed
+ * @property {function(id: string): Object|null} recordKnowledgeFeedRead
  * @property {function(pages: Array<Object>): number} upsertKnowledgePages
  * @property {function(links: Array<Object>): number} upsertKnowledgeLinks
  * @property {function(): void} close
@@ -59,6 +70,17 @@ export const betterSqlitePort = {
   recordKnowledgeSearch: db.recordKnowledgeSearch,
   knowledgeSearchStats: db.knowledgeSearchStats,
   knowledgeAttestationStats: db.knowledgeAttestationStats,
+  recordKnowledgeCitations: db.recordKnowledgeCitations,
+  listKnowledgeCitations: db.listKnowledgeCitations,
+  aggregateKnowledgeCitations: db.aggregateKnowledgeCitations,
+  citationDistributionReport: db.citationDistributionReport,
+  createKnowledgeFeed: db.createKnowledgeFeed,
+  getKnowledgeFeed: db.getKnowledgeFeed,
+  listKnowledgeFeeds: db.listKnowledgeFeeds,
+  updateKnowledgeFeed: db.updateKnowledgeFeed,
+  rotateKnowledgeFeedKey: db.rotateKnowledgeFeedKey,
+  deleteKnowledgeFeed: db.deleteKnowledgeFeed,
+  recordKnowledgeFeedRead: db.recordKnowledgeFeedRead,
 
   // Incremental read/write (optional extensions; no-op for better-sqlite3 since
   // replaceKnowledgeIndex is already atomic)
