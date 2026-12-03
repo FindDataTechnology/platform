@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import * as api from "@/lib/packs-api";
 import type { PackDetail } from "@/lib/packs-api";
 import * as owner from "@/lib/fleet-owner-api";
+import { buildVacantSeats, type VacantEntry } from "@/lib/fleet-vacant-seats";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -41,6 +42,8 @@ export function FleetTemplateWizard({ pack, onCancel, onDone }: {
   const [fleetId, setFleetId] = useState<string | null>(null);
   const [lit, setLit] = useState<boolean>(false);
   const [startError, setStartError] = useState<string | null>(null);
+  // 实例化返回的缺位/冲突明细（读面逐项呈现；无则 null，不渲染空块）。
+  const [vacant, setVacant] = useState<{ missing: VacantEntry[]; conflicts: VacantEntry[] } | null>(null);
 
   const push = (line: string) =>
     setLog((l) => {
@@ -108,6 +111,11 @@ export function FleetTemplateWizard({ pack, onCancel, onDone }: {
         return;
       }
       setFleetId(res.body.fleet?.id ?? null);
+      // 明细留给 done 阶段逐项展开；汇总计数仍进日志（允许，但不是唯一呈现）。
+      setVacant({
+        missing: (res.body.missing ?? []) as VacantEntry[],
+        conflicts: (res.body.conflicts ?? []) as VacantEntry[],
+      });
       if (res.body.missing?.length) push(t("packs.wizard.missingTargets", { n: res.body.missing.length }));
       if (res.body.conflicts?.length) push(t("packs.wizard.conflictTargets", { n: res.body.conflicts.length }));
       setPhase("done");
@@ -127,6 +135,9 @@ export function FleetTemplateWizard({ pack, onCancel, onDone }: {
       setStartError((err as Error).message);
     }
   };
+
+  const vacantSeats = vacant ? buildVacantSeats(vacant.missing, vacant.conflicts, t) : null;
+  const hasVacantSeats = !!vacantSeats && (vacantSeats.missing.length > 0 || vacantSeats.conflicts.length > 0);
 
   return (
     <section className="border border-primary/30 bg-primary/5 rounded-md p-3 space-y-3" data-testid="fleet-wizard">
@@ -190,20 +201,52 @@ export function FleetTemplateWizard({ pack, onCancel, onDone }: {
       )}
 
       {phase === "done" && (
-        <div className="flex items-center gap-2 pt-2 border-t border-primary/20" data-testid="fleet-wizard-done">
-          <span className="text-xs text-muted-foreground">
-            {lit ? t("packs.wizard.lit") : t("packs.wizard.donePaused")}
-          </span>
-          {!lit && fleetId && (
-            <Button size="sm" onClick={() => void ignite()} data-testid="fleet-wizard-ignite">
-              {t("packs.wizard.igniteBtn")}
-            </Button>
+        <>
+          {hasVacantSeats && vacantSeats && (
+            <div className="space-y-2" data-testid="fleet-wizard-vacant">
+              {vacantSeats.missing.length > 0 && (
+                <div data-testid="fleet-wizard-vacant-missing">
+                  <p className="text-xs font-medium">{t("packs.wizard.vacantMissingTitle", { n: vacantSeats.missing.length })}</p>
+                  <ul className="text-xs space-y-1">
+                    {vacantSeats.missing.map((s, i) => (
+                      <li key={`m-${i}`} data-testid="fleet-wizard-vacant-missing-item">
+                        <span className="font-medium">{s.title}</span>
+                        <span className="text-muted-foreground"> · {s.cause} · {s.nextStep}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {vacantSeats.conflicts.length > 0 && (
+                <div data-testid="fleet-wizard-vacant-conflicts">
+                  <p className="text-xs font-medium">{t("packs.wizard.vacantConflictTitle", { n: vacantSeats.conflicts.length })}</p>
+                  <ul className="text-xs space-y-1">
+                    {vacantSeats.conflicts.map((s, i) => (
+                      <li key={`c-${i}`} data-testid="fleet-wizard-vacant-conflict-item">
+                        <span className="font-medium">{s.title}</span>
+                        <span className="text-muted-foreground"> · {s.cause} · {s.nextStep} · {s.occupied}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
           )}
-          {startError && <span className="text-xs text-destructive" data-testid="fleet-wizard-start-error">{startError}</span>}
-          <Button size="sm" variant="outline" className="ml-auto" onClick={() => onDone(fleetId)} data-testid="fleet-wizard-done-btn">
-            {t("packs.wizard.doneBtn")}
-          </Button>
-        </div>
+          <div className="flex items-center gap-2 pt-2 border-t border-primary/20" data-testid="fleet-wizard-done">
+            <span className="text-xs text-muted-foreground">
+              {lit ? t("packs.wizard.lit") : t("packs.wizard.donePaused")}
+            </span>
+            {!lit && fleetId && (
+              <Button size="sm" onClick={() => void ignite()} data-testid="fleet-wizard-ignite">
+                {t("packs.wizard.igniteBtn")}
+              </Button>
+            )}
+            {startError && <span className="text-xs text-destructive" data-testid="fleet-wizard-start-error">{startError}</span>}
+            <Button size="sm" variant="outline" className="ml-auto" onClick={() => onDone(fleetId)} data-testid="fleet-wizard-done-btn">
+              {t("packs.wizard.doneBtn")}
+            </Button>
+          </div>
+        </>
       )}
     </section>
   );

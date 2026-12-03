@@ -132,6 +132,18 @@ test("2.1/2.2 meta+embed CSP gate by host allowlist", async () => {
   close();
 });
 
+test("2.3 embed serves regardless of pack declaration state", async () => {
+  // graduate-memory-and-zhiyu-surfaces: /zhiyu/embed/* is a third-party entry
+  // contract with no app-config context. It is registered server-side before
+  // any pack-declaration gate, so an empty declared set must not 404 it.
+  const { cli, zhiyu, close } = await boot();
+  const { token } = await seed(cli, zhiyu);
+  const embed = await cli("").get(`/zhiyu/embed/${token}`);
+  assert.equal(embed.status, 200);
+  assert.match(embed.text, /embed-shell/);
+  close();
+});
+
 test("3.1 guest mint → reuse via tty; fresh visitor does not collide", async () => {
   const { cli, zhiyu, close } = await boot();
   const { token } = await seed(cli, zhiyu);

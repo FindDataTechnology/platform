@@ -344,6 +344,9 @@ export async function installPack({
   manifest,
   user,
   confirm = false,
+  // Upgrade prune (prune-pack-rows-on-upgrade): a dropped old entry the user
+  // edited is kept unless `force` — the same gate uninstall applies.
+  force = false,
   hooks = {},
   source = "market",
   // Team plugin references (add-fleet-plugin-declaration D1/D4): a pack may
@@ -421,7 +424,11 @@ export async function installPack({
     );
   }
   const ver = Number(version);
+  // The previous install's snapshot, read before the new rows land: what the
+  // upgrade prune compares the new manifest against (null on a first install).
+  const previous = db.getInstalledPack(packId);
   const report = { skills: [], mcpServers: [], agents: [], bots: [] };
+  const pruned = { skills: [], bots: [], keptModified: [] };
   const effects = { mcpChanged: false, catalogChanged: false, botsChanged: false };
 
   for (const skill of manifest.skills ?? []) {
@@ -545,6 +552,39 @@ export async function installPack({
       report.connector = { connected: false, unresolved: [], optionalUnmet: [], pendingGrant: [], error: e?.message || String(e) };
     }
   }
+  // Upgrade prune (prune-pack-rows-on-upgrade): rows the pack owned under the
+  // PREVIOUS manifest that the new one no longer declares are removed — the
+  // pack's callable set after an upgrade equals its new declaration. A dropped
+  // entry the user edited is kept (reported in keptModified) unless `force`,
+  // exactly as uninstall refuses to destroy user edits. Pack-owned rows only:
+  // a foreign skill/bot id never carries this pack's origin.
+  if (previous) {
+    const oldManifest = previous.manifest ?? {};
+    const declaredSkills = new Set((manifest.skills ?? []).map((s) => s.name));
+    const oldSkills = new Map((oldManifest.skills ?? []).map((s) => [s.name, s]));
+    for (const { name } of db.listCustomSkillsByPack(packId)) {
+      if (declaredSkills.has(name)) continue;
+      // listCustomSkillsByPack returns raw rows (files/frontmatter as JSON
+      // text); re-read decoded so the comparison matches uninstallPreview's.
+      const row = db.getCustomSkill(name);
+      const snapshot = oldSkills.get(name);
+      // No snapshot (an orphan from a version older than the recorded
+      // manifest) has no "user edit" baseline — it is pruned as stale.
+      if (snapshot && !force && skillModified(row, snapshot)) {
+        pruned.keptModified.push(name);
+        continue;
+      }
+      db.deleteCustomSkill(name);
+      skillMaterialize.removeSkill(row);
+      pruned.skills.push(name);
+    }
+    const declaredBots = new Set((manifest.bots ?? []).map((b) => b.id));
+    const dropped = packOwnedBots(packId, oldManifest).filter(({ entry }) => !declaredBots.has(entry.id));
+    pruned.bots = dropped.map(({ entry }) => entry.id);
+    detachBotRows(dropped);
+  }
+  report.pruned = pruned;
+
   const installed = db.upsertInstalledPack({
     packId,
     name: manifest.name,
@@ -563,7 +603,34 @@ export async function installPack({
   if (effects.catalogChanged) {
     hooks.onCatalogChanged?.();
   }
+  if (pruned.bots.length > 0) hooks.onBotsChanged?.();
   return { report, installed, effects };
+}
+
+// True when the row drifted from the installed snapshot — body, auxiliary
+// files, or frontmatter (add-packaged-skills D8). Shared by uninstallPreview
+// and the upgrade prune so both answer "did the user edit this?" identically.
+function skillModified(row, snapshot) {
+  return (
+    row.content !== snapshot.content ||
+    JSON.stringify(row.files ?? null) !== JSON.stringify(snapshot.files ?? null) ||
+    JSON.stringify(row.frontmatter ?? null) !== JSON.stringify(snapshot.frontmatter ?? null)
+  );
+}
+
+// Stop and delete pack-owned bot rows, stashing the operator's channel
+// credentials in the detach ledger first (a later install of the same id
+// reattaches them). Shared by uninstall and the upgrade prune.
+function detachBotRows(owned) {
+  if (owned.length === 0) return;
+  const ledger = readKeptBotCredentials();
+  for (const { entry, row } of owned) {
+    const operatorPart = operatorCredentials(row);
+    if (Object.keys(operatorPart).length > 0) ledger[entry.id] = operatorPart;
+    bots.stop(row.id);
+    db.deleteBot(row.id);
+  }
+  writeKeptBotCredentials(ledger);
 }
 
 // ── Uninstall (unsubscribe) ──────────────────────────────────────────────────
@@ -595,13 +662,7 @@ export function uninstallPreview(packId) {
   for (const s of manifest.skills ?? []) {
     const row = db.getCustomSkill(s.name);
     if (row?.originPackId !== packId) continue;
-    // add-packaged-skills D8: "modified" covers the whole stored shape — body,
-    // auxiliary files, frontmatter — any drift from the installed snapshot
-    // warns (JSON key order is stable here: both sides round-trip the stored
-    // manifest / row exactly as written).
-    const filesChanged = JSON.stringify(row.files ?? null) !== JSON.stringify(s.files ?? null);
-    const fmChanged = JSON.stringify(row.frontmatter ?? null) !== JSON.stringify(s.frontmatter ?? null);
-    if (row.content !== s.content || filesChanged || fmChanged) modifiedSkills.push(s.name);
+    if (skillModified(row, s)) modifiedSkills.push(s.name);
   }
   const ownedBots = packOwnedBots(packId, manifest);
   return {
@@ -649,16 +710,7 @@ export function uninstallPack({ packId, force = false, hooks = {} }) {
   skillMaterialize.removePackSkills(packId);
   // Pack-owned bot rows: stop the runtime entry, stash the operator's
   // channel credentials in the detach ledger, then delete the row.
-  if (preview.bots.length > 0) {
-    const ledger = readKeptBotCredentials();
-    for (const { entry, row } of packOwnedBots(packId, manifest)) {
-      const operatorPart = operatorCredentials(row);
-      if (Object.keys(operatorPart).length > 0) ledger[entry.id] = operatorPart;
-      bots.stop(row.id);
-      db.deleteBot(row.id);
-    }
-    writeKeptBotCredentials(ledger);
-  }
+  if (preview.bots.length > 0) detachBotRows(packOwnedBots(packId, manifest));
   const hadAgents = (manifest.agents ?? []).length > 0;
   db.deleteInstalledPack(packId);
   // The pack is gone, so its declared bindings are history, not requirements —

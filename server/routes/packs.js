@@ -537,6 +537,9 @@ export function registerPackRoutes(ctx) {
         // acknowledgment; the error carries code "script-confirm-required"
         // which the client maps to the one-time confirm dialog.
         confirm: req.body?.confirm === true,
+        // Upgrade prune: a dropped old entry the user edited is kept unless
+        // explicit force — the same gate uninstall's ?force= applies.
+        force: req.body?.force === true,
         pluginSupply: resolvePluginSupply,
         hooks: {
           onMcpChanged: () => {
@@ -629,6 +632,7 @@ export function registerPackRoutes(ctx) {
           manifest,
           user: req.user,
           confirm: req.body?.confirm === true || meta?.confirm === true,
+          force: req.body?.force === true,
           source: "bundle",
           pluginSupply: resolvePluginSupply,
           hooks: {

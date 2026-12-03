@@ -163,16 +163,21 @@ const PreviewDrawer = lazy(() => import("@/components/preview/PreviewDrawer"));
 export default function App() {
   const auth = useAuthStore();
   const config = useAppConfig();
-  // 知识库入口由 pack 声明驱动 (pack-declared-builtin-surfaces): mounted only when
-  // an installed pack declares nav/knowledge. An older server ships no
-  // `declared` list ⇒ treat the reserved `knowledge` as present so pre-change
-  // behavior holds (the nav would still list it). The server already gates
-  // `resolvedLayout.nav`; this gates the ROUTE so an uninstall unmounts it.
-  const knowledgeDeclared =
+  // Built-in entry surfaces are pack-declared (builtin-surface-graduation):
+  // `knowledge`, `memory`, `zhiyu` are mounted only when an installed pack
+  // declares the matching nav surface. An older server ships no `declared`
+  // list ⇒ treat them as present so pre-change behavior holds. The server
+  // already gates `resolvedLayout.nav`; this gates the ROUTES so an uninstall
+  // unmounts them. The /zhiyu/embed|join visitor lanes return before this
+  // gate and are never affected.
+  const navDeclared = (slug: string) =>
     !config.resolvedLayout || // older server: no declared list ⇒ keep mounted
     (config.resolvedLayout.declared ?? []).some(
-      (d) => d.container === "nav" && d.slug === "knowledge",
+      (d) => d.container === "nav" && d.slug === slug,
     );
+  const knowledgeDeclared = navDeclared("knowledge");
+  const memoryDeclared = navDeclared("memory");
+  const zhiyuDeclared = navDeclared("zhiyu");
   // The socket identity is fixed at upgrade. Reconnecting when the trusted
   // identity changes is what lets optional SSO swap the anonymous socket for
   // an identity-scoped one (and back on sign-out).
@@ -510,7 +515,7 @@ export default function App() {
             <Route path="/inbox" element={<InboxPage />} />
             <Route path="/knowledge" element={knowledgeDeclared ? <DocumentsPage send={send} /> : <Navigate to="/chat" replace />} />
             <Route path="/resources" element={<ResourcesPage send={send} />} />
-            <Route path="/memory" element={<MemoryPage />} />
+            <Route path="/memory" element={memoryDeclared ? <MemoryPage /> : <Navigate to="/chat" replace />} />
             <Route path="/agents" element={<AgentMarketPage />} />
             <Route path="/domains" element={<DomainsPage />} />
             <Route path="/domains/:id" element={<DomainDetailPage />} />
@@ -569,8 +574,8 @@ export default function App() {
             <Route path="/blueprints" element={<StudioRouteRedirect params={{ from: "blueprint" }} />} />
 
             {/* 萬星·智语 (add-zhiyu-room): rooms list + the room itself. */}
-            <Route path="/zhiyu" element={<ZhiyuPage />} />
-            <Route path="/zhiyu/:roomId" element={<ZhiyuRoomPage />} />
+            <Route path="/zhiyu" element={zhiyuDeclared ? <ZhiyuPage /> : <Navigate to="/chat" replace />} />
+            <Route path="/zhiyu/:roomId" element={zhiyuDeclared ? <ZhiyuRoomPage /> : <Navigate to="/chat" replace />} />
             {config.meeting?.enabled ? <Route path="/meetings/:meetingId" element={<MeetingRoomPage />} /> : null}
 
             {/* Line boards (add-line-boards-and-action-gate): /boards/:line renders

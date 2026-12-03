@@ -20,6 +20,8 @@ const surfaceErrors = (section) =>
   validatePackManifest({ ...BASE, surfaces: section }).filter((e) => String(e.entry ?? "").startsWith("surfaces"));
 
 const NAV_KNOWLEDGE = { container: "nav", slug: "knowledge", i18nKey: "nav.knowledge", route: "/knowledge" };
+const NAV_MEMORY = { container: "nav", slug: "memory", i18nKey: "nav.memory", route: "/memory" };
+const NAV_ZHIYU = { container: "nav", slug: "zhiyu", i18nKey: "nav.zhiyu", route: "/zhiyu" };
 const pack = (surfaces) => ({ manifest: { surfaces } });
 
 // ── Validation ──────────────────────────────────────────────────────────────
@@ -98,9 +100,33 @@ test("hasDeclaredSurface is the route-gate predicate", () => {
   assert.equal(hasDeclaredSurface([pack([{ ...NAV_KNOWLEDGE, container: "settings" }])], "nav", "knowledge"), false);
 });
 
-test("the public slug set admits knowledge (the first pack-declared surface)", () => {
-  assert.ok(PUBLIC_NAV_SLUGS.includes("knowledge"));
-  assert.ok(!RESERVED_SURFACES.some((e) => e.slug === "knowledge"), "knowledge is not reserved");
+test("the public slug set admits the graduated built-ins", () => {
+  for (const slug of ["knowledge", "memory", "zhiyu"]) {
+    assert.ok(PUBLIC_NAV_SLUGS.includes(slug), `${slug} is declarable`);
+    assert.ok(!RESERVED_SURFACES.some((e) => e.slug === slug), `${slug} is not reserved`);
+  }
+});
+
+test("a pack declaring zhiyu surfaces its nav entry; one that does not hides it", () => {
+  // graduate-memory-and-zhiyu-surfaces (b): declaration is the switch.
+  const declaring = registryFor("nav", declaredSurfaces([pack([NAV_ZHIYU])])).map((e) => e.slug);
+  assert.ok(declaring.includes("zhiyu"), "declared ⇒ entry present");
+  const silent = registryFor("nav", declaredSurfaces([pack([])])).map((e) => e.slug);
+  assert.ok(!silent.includes("zhiyu"), "not declared ⇒ entry absent");
+  // Same seam for memory.
+  const mem = registryFor("nav", declaredSurfaces([pack([NAV_MEMORY])])).map((e) => e.slug);
+  assert.ok(mem.includes("memory"));
+  assert.ok(!registryFor("nav", declaredSurfaces([])).map((e) => e.slug).includes("memory"));
+});
+
+test("the packs/memory and packs/zhiyu bootstrap manifests validate", async () => {
+  const { readFileSync } = await import("node:fs");
+  for (const [dir, slug, route] of [["memory", "memory", "/memory"], ["zhiyu", "zhiyu", "/zhiyu"]]) {
+    const manifest = JSON.parse(readFileSync(new URL(`../packs/${dir}/manifest.json`, import.meta.url), "utf8"));
+    assert.deepEqual(validatePackManifest(manifest), [], `${dir} manifest validates`);
+    assert.equal(manifest.surfaces?.[0]?.slug, slug);
+    assert.equal(manifest.surfaces?.[0]?.route, route);
+  }
 });
 
 test("mergeSurfaces keeps reserved order and appends declared", () => {

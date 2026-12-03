@@ -85,6 +85,91 @@ export function foreignDshProcesses(newPid, procDir = "/proc") {
   return found;
 }
 
+// /proc stat reader for one pid: {ppid, pgid}. Null when /proc is absent
+// (macOS/Windows) or the process vanished — callers degrade to the liveness
+// kill below, which needs no /proc.
+function procInfo(pid, procDir) {
+  try {
+    const stat = readFileSync(path.join(procDir, String(pid), "stat"), "utf8");
+    const rest = stat.slice(stat.lastIndexOf(") ") + 2).split(" ");
+    return { ppid: Number(rest[1]), pgid: Number(rest[2]) };
+  } catch {
+    return null;
+  }
+}
+
+// The pid plus every process it currently owns — for a dsh, its MCP stdio
+// servers are these children. Empty off Linux (/proc absent).
+export function descendantPids(rootPid, procDir = "/proc") {
+  const childrenOf = new Map();
+  let dirs;
+  try { dirs = readdirSync(procDir); } catch { return []; }
+  for (const entry of dirs) {
+    if (!/^\d+$/.test(entry)) continue;
+    const pid = Number(entry);
+    if (pid === rootPid) continue;
+    const info = procInfo(pid, procDir);
+    if (!info) continue;
+    if (!childrenOf.has(info.ppid)) childrenOf.set(info.ppid, []);
+    childrenOf.get(info.ppid).push(pid);
+  }
+  const out = [rootPid];
+  const queue = [rootPid];
+  while (queue.length) {
+    for (const c of childrenOf.get(queue.shift()) ?? []) { out.push(c); queue.push(c); }
+  }
+  return out;
+}
+
+// Live, not "a signal was sent". Node's `child.killed` flips true the moment
+// kill() is called — even if the process never exits — which is exactly why the
+// old shutddown path skipped SIGKILL when it was most needed.
+function alive(pid, kill) {
+  try { kill(pid, 0); return true; } catch (e) { return e?.code === "EPERM"; }
+}
+
+async function waitGone(pids, ms, pollMs, kill) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (!pids.some((p) => alive(p, kill))) return;
+    await sleep(pollMs);
+  }
+}
+
+/**
+ * Kill a dsh AND the MCP stdio servers it owns. `client.close()` can RESOLVE
+ * while the OS process is still alive, so a restart's predecessor survives and
+ * keeps holding the stdio channels — the next generation then registers none of
+ * its servers (`unregistered_mcp=N`, 2026-12-04 production). `known` is the tree
+ * captured BEFORE close: a dying dsh's children reparent to 1 and lose their
+ * ppid link, so they must be remembered to be reaped. Kills by liveness and
+ * escalates TERM→KILL; a group kill is used when the root is its own leader.
+ */
+export async function reapProcessTree(rootPid, {
+  known = [], procDir = "/proc", kill = process.kill,
+  termMs = 1500, killMs = 2500, pollMs = 50,
+} = {}) {
+  const targets = new Set(
+    [rootPid, ...known, ...descendantPids(rootPid, procDir)].filter((p) => alive(p, kill)),
+  );
+  if (!targets.size) return { survived: [] };
+  const pgid = procInfo(rootPid, procDir)?.pgid;
+  const groupKill = (sig) => {
+    if (pgid && pgid === rootPid) { try { kill(-rootPid, sig); } catch { /* not a leader */ } }
+  };
+  groupKill("SIGTERM");
+  for (const p of targets) { try { kill(p, "SIGTERM"); } catch { /* gone */ } }
+  await waitGone([...targets], termMs, pollMs, kill);
+  for (const p of descendantPids(rootPid, procDir)) if (alive(p, kill)) targets.add(p);
+  const still = [...targets].filter((p) => alive(p, kill));
+  if (still.length) {
+    groupKill("SIGKILL");
+    for (const p of still) { try { kill(p, "SIGKILL"); } catch { /* gone */ } }
+    await waitGone(still, killMs, pollMs, kill);
+  }
+  return { survived: [...targets].filter((p) => alive(p, kill)) };
+}
+
 const PROFILE = process.env.DSH_PROFILE || "platform";
 const REQUEST_TIMEOUT_MS = Number(process.env.DSH_REQUEST_TIMEOUT_MS) || 60_000;
 const SHUTDOWN_TIMEOUT_MS = 5000;
@@ -887,12 +972,15 @@ export class DshBridge {
     this.#client = null;
     if (!client) return;
     const pid = client.child?.pid ?? null;
-    // A close that never returns used to be swallowed, so the old dsh and the
-    // stdio servers it spawned stayed alive holding their channels; measured
-    // 2026-12-03, three dsh generations under one cell and an orphaned
-    // steward-mcp whose ppid had become 0. The next generation then connected
-    // to a channel the orphan still owned and reported the server disconnected
-    // forever. Bound the wait and kill: a leaked child is worse than a hard stop.
+    // Snapshot the dsh's tree BEFORE close: a dying dsh's MCP stdio children
+    // reparent to 1 and lose their ppid link, so they must be remembered now to
+    // be reaped after. A close that never returns used to be swallowed, so the
+    // old dsh and the stdio servers it spawned stayed alive holding their
+    // channels; measured 2026-12-03, three dsh generations under one cell and an
+    // orphaned steward-mcp whose ppid had become 0. The next generation then
+    // connected to a channel the orphan still owned and reported the server
+    // disconnected forever. Bound the wait and kill: a leaked child is worse.
+    const owned = pid ? descendantPids(pid) : [];
     let timer;
     const deadline = new Promise((resolve) => { timer = setTimeout(() => resolve("timeout"), SHUTDOWN_TIMEOUT_MS); });
     try {
@@ -900,12 +988,16 @@ export class DshBridge {
       if (outcome === "timeout") throw new Error(`close exceeded ${SHUTDOWN_TIMEOUT_MS}ms`);
     } catch (e) {
       console.error(`[dsh-bridge] close error (pid=${pid ?? "?"}):`, e?.message || e);
-      const child = client.child;
-      if (child && !child.killed) {
-        try { child.kill("SIGKILL"); console.error(`[dsh-bridge] killed leaked dsh pid=${pid ?? "?"}`); } catch { /* already gone */ }
-      }
     } finally {
       clearTimeout(timer);
+    }
+    // `close()` resolving does NOT mean the OS process exited, and `child.killed`
+    // is true once any signal was SENT — so reap by liveness, always. This is
+    // what stops one restart leaking a generation that blocks the next one's
+    // server registration.
+    if (pid) {
+      const { survived } = await reapProcessTree(pid, { known: owned });
+      if (survived.length) console.error(`[dsh-bridge] leaked dsh pid(s) survived SIGKILL: ${survived.join(",")}`);
     }
   }
 }

@@ -645,6 +645,10 @@ export interface PackReport {
   // Bot units (pack-bot-units): optional because reports persisted before the
   // primitive carry no bots array — render `report.bots ?? []`.
   bots?: { id: string; name: string; status: PackPartStatus; reason?: string; awaitingCredential?: boolean }[];
+  /** Upgrade prune (prune-pack-rows-on-upgrade): rows a previous version
+   *  owned that the new manifest dropped. Absent on reports written before
+   *  the prune existed — render `report.pruned?.skills ?? []`. */
+  pruned?: { skills: string[]; bots: string[]; keptModified: string[] };
   /** Declared external systems, resolved per identity at install time. */
   connector?: PackConnectorReport;
 }
@@ -1207,11 +1211,17 @@ export function listInstalledPacks() {
 // skills carry script files installs only with it (server-enforced 400 with
 // code "script-confirm-required" otherwise; the dialog maps that to the
 // one-time confirm and retries).
-export function installPack(packId: string, version: number, confirm = false) {
+export function installPack(packId: string, version: number, confirm = false, force = false) {
   return fetch("/api/mypacks/install", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ packId, version, ...(confirm ? { confirm: true } : {}) }),
+    body: JSON.stringify({
+      packId,
+      version,
+      ...(confirm ? { confirm: true } : {}),
+      // Upgrade prune: force is the only way an edited dropped entry is deleted.
+      ...(force ? { force: true } : {}),
+    }),
   }).then(json) as Promise<{ report: PackReport; installed: InstalledPack }>;
 }
 

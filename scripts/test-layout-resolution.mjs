@@ -24,24 +24,32 @@ import {
   declaredSurfaces,
 } from "../packages/core/src/lib/surfaces.ts";
 
-// The default deployment installs the `knowledge` bootstrap pack, so every
-// resolution in this file models that: `knowledge` is pack-declared (not
-// reserved) yet present. Thread its declared surface through every call so the
-// baselines below stay the historical list item-for-item.
+// The default deployment installs the `knowledge`, `memory`, and `zhiyu`
+// bootstrap packs, so every resolution in this file models that: all three are
+// pack-declared (not reserved) yet present. Thread their declared surfaces
+// through every call so the baselines below stay the historical list item-for-item.
 const DECLARED = declaredSurfaces([
   { manifest: { surfaces: [{ container: "nav", slug: "knowledge", i18nKey: "nav.knowledge", route: "/knowledge" }] } },
+  { manifest: { surfaces: [{ container: "nav", slug: "memory", i18nKey: "nav.memory", route: "/memory" }] } },
+  { manifest: { surfaces: [{ container: "nav", slug: "zhiyu", i18nKey: "nav.zhiyu", route: "/zhiyu" }] } },
 ]);
 const resolveLayout = (layers, facts = {}) => resolveLayoutBase(layers, facts, DECLARED);
 const resolveContainer = (container, layers) => resolveContainerBase(container, layers, DECLARED);
 
 // Two orders, both real: the REGISTRY (reserved + declared appended) puts a
 // pack-declared slug last; the RESOLVED default puts it where the factory
-// preset names it (after `chat`). Kept apart so each assertion states its truth.
-const REGISTRY_NAV = NAV_SURFACES.map((s) => s.slug).concat("knowledge");
+// preset names it (knowledge after `chat`, memory after `resources`, zhiyu
+// after `channels`). Kept apart so each assertion states its truth.
+const REGISTRY_NAV = NAV_SURFACES.map((s) => s.slug).concat("knowledge", "memory", "zhiyu");
 const ALL_NAV = (() => {
   const base = NAV_SURFACES.map((s) => s.slug);
-  base.splice(base.indexOf("resources"), 0, "knowledge");
-  return base;
+  const out = [];
+  for (const slug of base) {
+    if (slug === "resources") out.push("knowledge", "resources", "memory");
+    else if (slug === "channels") out.push("channels", "zhiyu");
+    else out.push(slug);
+  }
+  return out;
 })();
 const ALL_SETTINGS = SETTINGS_SURFACES.map((s) => s.slug);
 const ALL_TABS = AGENTS_TAB_SURFACES.map((s) => s.slug);
@@ -63,6 +71,24 @@ test("factory preset baseline: nav/settings full; agentsTabs are the five materi
   // resolvable via SURFACE_SLUG_ALIASES but render no tab.
   assert.deepEqual(p.agentsTabs, ["agents", "tools", "skills", "plugins", "mine"]);
   assert.equal(ALL_TABS.includes("apps"), false);
+});
+
+test("factory preset names memory and zhiyu at their historical positions", () => {
+  // graduate-memory-and-zhiyu-surfaces: both left RESERVED_SURFACES, so the
+  // preset must name them explicitly or the default nav silently loses them.
+  assert.deepEqual(FACTORY_PRESETS[FACTORY_PRESET_SLUG].nav, [
+    "inbox", "chat", "knowledge", "resources", "memory", "agents", "tuning",
+    "fleets", "machines", "flows", "fleet", "tasks", "apps", "channels", "zhiyu",
+  ]);
+});
+
+test("without bootstrap declarations memory and zhiyu vanish from the nav", () => {
+  // The new failure mode: no bootstrap install ⇒ no declaration ⇒ no entry
+  // (not a ghost entry whose route 404s). Logged behaviour change.
+  const r = resolveLayoutBase({ deployment: { preset: factoryPreset(FACTORY_PRESET_SLUG) } }, {});
+  assert.equal(r.nav.includes("memory"), false);
+  assert.equal(r.nav.includes("zhiyu"), false);
+  assert.ok(r.nav.includes("resources"), "reserved entries stay");
 });
 
 test("stored presets referencing legacy agentsTabs slugs degrade safely", () => {
