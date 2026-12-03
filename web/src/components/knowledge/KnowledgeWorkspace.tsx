@@ -91,9 +91,9 @@ const STATUS_LABEL: Record<string, string> = {
   deprecated: "已弃用",
 };
 
-function formatTally(tally: Record<string, number>): string {
+function formatTally(tally: Record<string, number>, labels?: Record<string, string>): string {
   const entries = Object.entries(tally);
-  return entries.length ? entries.map(([k, v]) => `${k} ${v}`).join(" · ") : "—";
+  return entries.length ? entries.map(([k, v]) => `${labels?.[k] ?? k} ${v}`).join(" · ") : "—";
 }
 
 function MetricRow({ label, value }: { label: string; value: string }) {
@@ -1111,8 +1111,8 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
               label={t("knowledge.metrics.pages")}
               value={`${metrics.pages.total} · ${t("knowledge.metrics.ownShared", { own: metrics.pages.own, shared: metrics.pages.shared })}`}
             />
-            <MetricRow label={t("knowledge.metrics.byTrust")} value={formatTally(metrics.pages.byTrust)} />
-            <MetricRow label={t("knowledge.metrics.byStatus")} value={formatTally(metrics.pages.byStatus)} />
+            <MetricRow label={t("knowledge.metrics.byTrust")} value={formatTally(metrics.pages.byTrust, TRUST_LABEL)} />
+            <MetricRow label={t("knowledge.metrics.byStatus")} value={formatTally(metrics.pages.byStatus, STATUS_LABEL)} />
             <MetricRow
               label={t("knowledge.metrics.review")}
               value={t("knowledge.metrics.reviewed", { reviewed: metrics.review.reviewed, unreviewed: metrics.review.unreviewed })}

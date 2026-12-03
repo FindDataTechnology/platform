@@ -228,6 +228,26 @@
         "ja": "负责编排，不负责跨机驻留与计费（归萬星）。"
       },
       "entry": { "kind": "web", "url": "https://agent.finddatatech.cloud/" }
+    },
+    {
+      "slug": "artifact-studio",
+      "cluster": "create",
+      "labels": { "zh-CN": "看板与产物构建", "en": "Dashboards & artifact building", "es": "看板与产物构建", "fr": "看板与产物构建", "ja": "看板与产物构建" },
+      "summary": {
+        "zh-CN": "用对话把取来的数据变成看得见、可评审的产物：看板、正文、录入表单、单记录页，草稿优先、发布独立。",
+        "en": "Turn fetched data into visible, reviewable artifacts through conversation: dashboards, documents, input forms and record pages — drafts first, publishing separate.",
+        "es": "用对话把取来的数据变成看得见、可评审的产物：看板、正文、录入表单、单记录页，草稿优先、发布独立。",
+        "fr": "用对话把取来的数据变成看得见、可评审的产物：看板、正文、录入表单、单记录页，草稿优先、发布独立。",
+        "ja": "用对话把取来的数据变成看得见、可评审的产物：看板、正文、录入表单、单记录页，草稿优先、发布独立。"
+      },
+      "boundary": {
+        "zh-CN": "只产与改产物，不负责取数（归数据面）；产物结构由服务端 spec 校验。",
+        "en": "Produces and edits artifacts only; it does not fetch data (that belongs to the data plane), and artifact structure is validated by the server-side spec.",
+        "es": "只产与改产物，不负责取数（归数据面）；产物结构由服务端 spec 校验。",
+        "fr": "只产与改产物，不负责取数（归数据面）；产物结构由服务端 spec 校验。",
+        "ja": "只产与改产物，不负责取数（归数据面）；产物结构由服务端 spec 校验。"
+      },
+      "entry": { "kind": "web", "url": "https://wire.finddatatech.cloud" }
     }
   ]
 }

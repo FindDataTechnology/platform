@@ -1109,21 +1109,48 @@ export function mcpStartupBudget(env = process.env, remote = false, core = false
 function isRemoteMcpEntry(e) {
   return e?.config?.transport === "streamable-http" || typeof e?.config?.url === "string";
 }
-function applyMcpStartupBudget(entries) {
+// Per-server reconnect jitter (0..1000ms), derived from the name so a given
+// server always lands on the same offset. Without it every server that times
+// out in one generation retries on the identical 500ms→1.5s→3.5s ladder, so
+// the next generation collides the same way and times out the same way: the
+// set of registered servers freezes (measured 2026-12-03: 19 of 40 for hours,
+// unchanged across 20 samples). The offset is stable, not random, so a boot
+// stays reproducible.
+function reconnectJitterMs(serverName) {
+  let h = 0;
+  for (const ch of String(serverName)) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return Math.abs(h) % 1000;
+}
+
+// `deferredTier` marks the write that happens AFTER the runtime is ready and
+// carries every non-core server. Those entries are not on the readiness path,
+// so billing them against the 4s ready budget is what silently dropped them:
+// initialize + tools/list share one window, and a big server under fan-out
+// takes 4.5–5s (measured 2026-12-03). The deferred tier gets the core (15s)
+// budget instead — the human already has a workspace by then.
+function applyMcpStartupBudget(entries, { deferredTier = false } = {}) {
   const core = new Set(mcpStartupCore());
   for (const e of entries || []) {
     if (!e?.config || typeof e.config !== "object") continue;
     const remote = isRemoteMcpEntry(e);
     if (e.config.startupTimeoutMs === undefined) {
-      e.config.startupTimeoutMs = mcpStartupBudget(process.env, remote, remote && core.has(e.config.serverName));
+      e.config.startupTimeoutMs = deferredTier && remote
+        ? mcpStartupBudget(process.env, remote, true)
+        : mcpStartupBudget(process.env, remote, remote && core.has(e.config.serverName));
     }
     // A remote entry's 4s budget is a READY deadline, not an availability
     // deadline: under fan-out it is expected to time out on healthy servers.
     // Availability is the reconnect policy's job — and the client's default
     // gives up after 10 attempts, unregistering the tools for the child's
     // whole lifetime. A per-entry `reconnect` still wins if one is set.
+    // The per-name offset above breaks the lockstep; it only matters on the
+    // reconnect path, which a sufficient budget should rarely reach.
     if (remote) {
-      e.config.reconnect = { ...MCP_RECONNECT_DEFAULT, ...(e.config.reconnect || {}) };
+      e.config.reconnect = {
+        ...MCP_RECONNECT_DEFAULT,
+        initialDelayMs: MCP_RECONNECT_DEFAULT.initialDelayMs + reconnectJitterMs(e.config.serverName),
+        ...(e.config.reconnect || {}),
+      };
     }
   }
   return entries;
@@ -1514,7 +1541,7 @@ export function writeMcpPatch(opts = {}) {
   sharedPatchChain = run.then(() => {}, () => {});
   return run;
 }
-async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false, returnRawEntries = false, dryRun = false, coreOnly = false, composeCache = null, activePresets = null, streamingPresets = null } = {}) {
+async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false, returnRawEntries = false, dryRun = false, coreOnly = false, deferredTier = false, composeCache = null, activePresets = null, streamingPresets = null } = {}) {
   // `dirs` re-aims this writer at a private home — the same contract every
   // other writer here honors through targetPaths (settings/credentials/
   // presets/tool-filter/overlay). It is not cosmetic: without it the path
@@ -2184,7 +2211,7 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   // own fleet's bench token on it, and the dry-run caller starts satellites from
   // it — dropping bench rows here starves both (test-fleet-credential-store).
   const composedEntries = entries;
-  applyMcpStartupBudget(composedEntries);
+  applyMcpStartupBudget(composedEntries, { deferredTier });
   // The member writer needs the WHOLE composition (before the shared-bench
   // scope above dropped/stamped rows) so it can stamp its OWN fleet's
   // credential on the bench rows — otherwise ≥2 holders drop the rows before
@@ -2194,7 +2221,7 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   // the whole set too so the returned rows match what would be written.
   let returnedEntries = composedEntries;
   if (returnRawEntries) {
-    applyMcpStartupBudget(entries);
+    applyMcpStartupBudget(entries, { deferredTier });
     returnedEntries = entries;
   }
   if (coreOnly) {
@@ -2231,7 +2258,7 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   // Mode 0600 is the atomic-write default now — the patch carries resolved
   // credential values (Authorization headers, per-cell env) and is readable
   // by the cell owner alone (add-mcp-credential-hygiene D4).
-  applyMcpStartupBudget(fileEntries);
+  applyMcpStartupBudget(fileEntries, { deferredTier });
   const mcpPatchChanged = atomicWriteTextIfChanged(patchPath, yaml.dump([{ insert: fileEntries }]));
   // The host's spawn list, written next to the patch (share-mcp-satellites
   // 2.4 / the 2026-11-09 A/B defect): this file — not a re-derivation from the

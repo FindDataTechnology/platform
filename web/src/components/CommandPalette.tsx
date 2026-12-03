@@ -36,11 +36,18 @@ interface RawRoom { id: string; title?: string; status?: string }
 interface RawDoc { id: string; name?: string }
 interface RawFleet { id: string; name?: string }
 const OBJ_TTL_MS = 30_000;
-const objCache: { at: number; rooms: RawRoom[]; docs: RawDoc[]; fleets: RawFleet[] } = {
+const objCache: {
+  at: number;
+  rooms: RawRoom[];
+  docs: RawDoc[];
+  fleets: RawFleet[];
+  loading: Promise<{ rooms: RawRoom[]; docs: RawDoc[]; fleets: RawFleet[] }> | null;
+} = {
   at: 0,
   rooms: [],
   docs: [],
   fleets: [],
+  loading: null,
 };
 
 // Recently-opened objects (finish-palette-object-actions A1): local, capped, and
@@ -107,22 +114,29 @@ export function CommandPalette() {
       return;
     }
     let alive = true;
-    (async () => {
-      const [r, d, f] = await Promise.allSettled([
-        fetch("/api/zhiyu/rooms").then((x) => (x.ok ? x.json() : null)),
-        fetch("/api/documents").then((x) => (x.ok ? x.json() : null)),
-        fetch("/api/fleets").then((x) => (x.ok ? x.json() : null)),
-      ]);
-      if (!alive) return;
-      const rooms: RawRoom[] = r.status === "fulfilled" && Array.isArray(r.value?.rooms) ? r.value.rooms : [];
-      const docs: RawDoc[] = d.status === "fulfilled" && Array.isArray(d.value?.documents) ? d.value.documents : [];
-      const fleets: RawFleet[] = f.status === "fulfilled" && Array.isArray(f.value?.fleets) ? f.value.fleets : [];
-      objCache.at = Date.now();
-      objCache.rooms = rooms;
-      objCache.docs = docs;
-      objCache.fleets = fleets;
-      setObjs({ rooms, docs, fleets });
-    })();
+    // One in-flight load shared by every open: a close+reopen before the first
+    // response lands must not fire a second round of requests.
+    if (!objCache.loading) {
+      objCache.loading = (async () => {
+        const [r, d, f] = await Promise.allSettled([
+          fetch("/api/zhiyu/rooms").then((x) => (x.ok ? x.json() : null)),
+          fetch("/api/documents").then((x) => (x.ok ? x.json() : null)),
+          fetch("/api/fleets").then((x) => (x.ok ? x.json() : null)),
+        ]);
+        const rooms: RawRoom[] = r.status === "fulfilled" && Array.isArray(r.value?.rooms) ? r.value.rooms : [];
+        const docs: RawDoc[] = d.status === "fulfilled" && Array.isArray(d.value?.documents) ? d.value.documents : [];
+        const fleets: RawFleet[] = f.status === "fulfilled" && Array.isArray(f.value?.fleets) ? f.value.fleets : [];
+        objCache.at = Date.now();
+        objCache.rooms = rooms;
+        objCache.docs = docs;
+        objCache.fleets = fleets;
+        objCache.loading = null;
+        return { rooms, docs, fleets };
+      })();
+    }
+    void objCache.loading.then((v) => {
+      if (alive) setObjs(v);
+    });
     return () => {
       alive = false;
     };

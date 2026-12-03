@@ -210,6 +210,10 @@ export function AgentMarketPage() {
             </section>
             <PackMarketView
               initialDetailId={deployCastPack}
+              // Tiles, not a single column: the catalogue is 800+ cards wide and
+              // a one-column list asked the reader to scroll dozens of screens
+              // on a wide monitor (shell-space-ownership 4.2).
+              layout="tile"
               // The detail is a page now: the market lists, the page trades.
               onOpenDetail={(id) => navigate(`/agents/${encodeURIComponent(id)}`)}
             />

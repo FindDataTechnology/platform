@@ -268,7 +268,7 @@ export function BoardsPage() {
           <OriginLink href={data.originUrl} label={t("board.openOrigin")} />
         </>
       }
-      bodyClassName="mx-auto w-full max-w-4xl"
+      bodyClassName="w-full"
     >
       <div className="space-y-6">
 

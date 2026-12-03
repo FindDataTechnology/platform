@@ -15,6 +15,7 @@ import { Badge } from "@/components/packs/Badge";
 import { PackCard } from "./PackCard";
 import { STARTER_TEAMS } from "@/lib/packGuides";
 import { AgentSpecSheet } from "@/components/packs/AgentSpecSheet";
+import { useCollapsibleRail } from "@/hooks/useCollapsibleRail";
 
 // Agent-count buckets (agent-cluster-platform marketplace views): the spec's
 // "cluster size" filter, expressed over the count every pack carries — a
@@ -399,12 +400,21 @@ export function PackMarketView({
 
   const tiled = layout === "tile";
   const rail = filters === "rail";
-  const listGrid = tiled ? "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" : "grid gap-3";
+  // Closable auxiliary column (openspec: shell-space-ownership, D2/4.1): the
+  // facets/search block stops reserving width when collapsed, and the grid takes
+  // an auto-fill count so a wider container keeps buying columns past 4.
+  const railCollapse = useCollapsibleRail("market");
+  const collapsible = rail && railCollapse.collapsed;
+  const listGrid = tiled
+    ? "grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-3"
+    : "grid gap-3";
 
   return (
     <section
       data-testid="pack-market-section"
-      className={rail ? "grid items-start gap-x-6 lg:grid-cols-[16rem_minmax(0,1fr)]" : undefined}
+      className={
+        rail && !collapsible ? "grid items-start gap-x-6 lg:grid-cols-[16rem_minmax(0,1fr)]" : undefined
+      }
     >
       {guideUnfocused && (
         <p
@@ -416,9 +426,29 @@ export function PackMarketView({
           {t("packs.market.assistantHint")}
         </p>
       )}
+      {/* The rail's own open/closed control. Hidden below lg, where the rail
+          does not exist (below lg the facets render inline and stay put). */}
+      {rail && (
+        <button
+          type="button"
+          onClick={railCollapse.toggle}
+          aria-expanded={!collapsible}
+          aria-controls="pack-filters"
+          data-testid="pack-filter-rail-toggle"
+          className="mb-3 hidden h-8 items-center rounded-md border border-border px-3 text-xs text-foreground hover:bg-muted lg:inline-flex"
+        >
+          {collapsible ? t("packs.market.showFilters") : t("packs.market.hideFilters")}
+        </button>
+      )}
       <div
         data-testid="pack-filters"
-        className={rail ? "space-y-3 lg:sticky lg:top-0 lg:col-start-1 lg:row-start-2" : ""}
+        className={
+          rail
+            ? collapsible
+              ? "space-y-3"
+              : "space-y-3 lg:sticky lg:top-0 lg:col-start-1 lg:row-start-2"
+            : ""
+        }
       >
       <div className={rail ? "flex flex-col gap-2 mb-4" : "flex items-center gap-2 mb-4"}>
         <Input
@@ -455,7 +485,7 @@ export function PackMarketView({
         </div>
       </div>
 
-      {(facets || hasOfficialRows) && (
+      {(facets || hasOfficialRows) && !collapsible && (
         <div className={rail ? "space-y-3" : "space-y-1.5 mb-3"} data-testid="pack-facets">
           <button
             type="button"
@@ -607,7 +637,7 @@ export function PackMarketView({
       )}
       </div>
 
-      <div className={rail ? "min-w-0 lg:col-start-2 lg:row-start-2" : ""}>
+      <div className={rail ? (collapsible ? "" : "min-w-0 lg:col-start-2 lg:row-start-2") : ""}>
       {localeStale && (
         <p
           data-testid="pack-market-locale-stale"

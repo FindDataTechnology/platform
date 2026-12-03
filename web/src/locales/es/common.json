@@ -92,7 +92,9 @@
       "knowledge": "Tus fuentes y páginas de conocimiento",
       "resources": "Lo que produjo el agente, archivado solo",
       "memory": "Preferencias y datos que se recuerdan entre sesiones"
-    }
+    },
+    "hide": "Ocultar navegación",
+    "recall": "Mostrar navegación"
   },
   "trace": {
     "title": "Traza",
@@ -169,7 +171,8 @@
     "pinnedGroup": "Fijados ({{count}})",
     "recentShort": "Recientes",
     "projectShort": "Proyecto",
-    "groupBy": "Agrupar chats por"
+    "groupBy": "Agrupar chats por",
+    "hide": "Ocultar barra lateral"
   },
   "modelsPage": {
     "title": "Modelos",
@@ -2557,7 +2560,9 @@
       "showingOf": "Mostrando {{shown}} de {{total}}",
       "loadMore": "Cargar más ({{shown}} de {{total}})",
       "unlined": "Sin clasificar",
-      "unclassifiedDomain": "Sin dominio"
+      "unclassifiedDomain": "Sin dominio",
+      "hideFilters": "Ocultar filtros",
+      "showFilters": "Mostrar filtros"
     },
     "detail": {
       "fork": "Bifurcar a mi estudio",
@@ -6006,7 +6011,9 @@
       "unknownAuthor": "desconocido",
       "omitted": "{count} comentario(s) anterior(es) no mostrado(s)",
       "commentPlaceholder": "Añadir un comentario (no mueve la tarjeta)",
-      "commentSubmit": "Comentar"
+      "commentSubmit": "Comentar",
+      "acceptance": "Criterios de aceptación",
+      "noAcceptance": "Esta estación no declara criterios: la firma es manual."
     },
     "view": {
       "single": "Eje único",
@@ -6050,7 +6057,8 @@
         "target": "destino",
         "expect": "esperado",
         "rubric": "rúbrica"
-      }
+      },
+      "switchToFlow": "Declarar un flujo nuevo"
     },
     "filter": {
       "search": "Buscar tarjetas",
@@ -6437,7 +6445,9 @@
       },
       "opaque": "mantenido por el proveedor",
       "unset": "sin definir"
-    }
+    },
+    "hideOutline": "Ocultar secciones",
+    "showOutline": "Mostrar secciones"
   },
   "meeting": {
     "title": "Reunión de voz",

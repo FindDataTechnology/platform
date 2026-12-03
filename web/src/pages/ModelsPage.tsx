@@ -160,7 +160,7 @@ export function ModelsPage() {
         actions={addAction}
         data-testid="models-page"
       >
-        <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 pb-6 pt-4">
+        <div className="flex w-full flex-col gap-6 pb-6 pt-4">
           {loading && providers.length === 0 ? (
             <SkeletonList rows={4} />
           ) : providers.length === 0 ? (

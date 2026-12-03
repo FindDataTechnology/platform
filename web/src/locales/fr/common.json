@@ -92,7 +92,9 @@
       "knowledge": "Vos sources et pages de connaissance",
       "resources": "Ce que l’agent a produit, classé seul",
       "memory": "Préférences et faits retenus entre sessions"
-    }
+    },
+    "hide": "Masquer la navigation",
+    "recall": "Afficher la navigation"
   },
   "trace": {
     "title": "Traçage",
@@ -169,7 +171,8 @@
     "pinnedGroup": "Épinglés ({{count}})",
     "recentShort": "Récents",
     "projectShort": "Projet",
-    "groupBy": "Regrouper les discussions par"
+    "groupBy": "Regrouper les discussions par",
+    "hide": "Masquer la barre latérale"
   },
   "modelsPage": {
     "title": "Modèles",
@@ -2557,7 +2560,9 @@
       "showingOf": "{{shown}} sur {{total}} affichés",
       "loadMore": "Charger plus ({{shown}} sur {{total}})",
       "unlined": "Non classés",
-      "unclassifiedDomain": "Sans domaine"
+      "unclassifiedDomain": "Sans domaine",
+      "hideFilters": "Masquer les filtres",
+      "showFilters": "Afficher les filtres"
     },
     "detail": {
       "fork": "Forker vers mon studio",
@@ -6006,7 +6011,9 @@
       "unknownAuthor": "inconnu",
       "omitted": "{count} commentaire(s) antérieur(s) non affiché(s)",
       "commentPlaceholder": "Ajouter un commentaire (sans déplacer la carte)",
-      "commentSubmit": "Commenter"
+      "commentSubmit": "Commenter",
+      "acceptance": "Critères d'acceptation",
+      "noAcceptance": "Cette station ne déclare aucun critère : signature manuelle."
     },
     "view": {
       "single": "Axe unique",
@@ -6050,7 +6057,8 @@
         "target": "cible",
         "expect": "attendu",
         "rubric": "grille"
-      }
+      },
+      "switchToFlow": "Déclarer plutôt un nouveau flux"
     },
     "filter": {
       "search": "Rechercher des cartes",
@@ -6437,7 +6445,9 @@
       },
       "opaque": "maintenu par le fournisseur",
       "unset": "non défini"
-    }
+    },
+    "hideOutline": "Masquer les sections",
+    "showOutline": "Afficher les sections"
   },
   "meeting": {
     "title": "Réunion vocale",

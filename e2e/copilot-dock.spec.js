@@ -360,6 +360,21 @@ test("host context follows the line while the dock is open, and the clear button
   // together with the dock no longer reporting the board.
   await wireFrame.getByTestId("copilot-clear-context").click();
   await expect(wireFrame.getByTestId("copilot-context-board")).toHaveCount(0, { timeout: 15000 });
+  await expect(wireFrame.getByTestId("copilot-context-bar")).toHaveCount(0);
+
+  // The bar going away is only half the contract — the prompt must stop
+  // carrying the board too. `replaceState` looks identical to this test while
+  // still leaving React Router's `searchParams` stale, which is exactly how
+  // "hides the UI but keeps sending" shipped once.
+  await wireFrame.evaluate(() => (window.__sent.length = 0));
+  const cleared = wireFrame.getByTestId("composer-input");
+  await cleared.fill("现在呢");
+  await cleared.press("Enter");
+  await expect
+    .poll(async () => (await wireFrame.evaluate(() => window.__sent || [])).filter((m) => m.type === "prompt"))
+    .toHaveLength(1);
+  const afterClear = (await wireFrame.evaluate(() => window.__sent)).find((m) => m.type === "prompt");
+  expect(afterClear.context?.board).toBeUndefined();
 });
 
 test("every prompt from the embed carries the host context", async ({ page }) => {

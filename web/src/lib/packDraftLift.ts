@@ -84,3 +84,21 @@ export function outOfVocabulary(picked: unknown, vocabulary: string[]): string[]
   if (!Array.isArray(picked)) return [];
   return picked.filter((v) => typeof v !== "string" || !v.trim() || !vocabulary.includes(v.trim()));
 }
+
+// ── Declarative harness modules (harness-library-modules 3.5) ───────────────
+//
+// The draft editor carries the four module sets in its entries JSON, and the
+// publish path freezes them into the manifest. Kept here (pure, no DOM) so the
+// "authored ⇒ lifted verbatim / absent ⇒ absent" rule is testable; the server
+// validator remains the judge of shape and references. `hooks`/`envVars` are
+// deliberately NOT in this list — the server rejects them at the trust boundary.
+export const DRAFT_MODULE_KINDS = ["instructions", "commands", "rules", "subagents"] as const;
+
+export function pickDraftModules(entries: Record<string, unknown> | null | undefined): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const kind of DRAFT_MODULE_KINDS) {
+    const v = entries?.[kind];
+    if (Array.isArray(v) && v.length > 0) out[kind] = v;
+  }
+  return out;
+}

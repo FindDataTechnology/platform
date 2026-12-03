@@ -136,3 +136,61 @@ test("a per-entry reconnect override still wins", async () => {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   }
 });
+
+// Regression (2026-12-03 live incident): the deferred tier — the write issued
+// AFTER the runtime is ready, carrying every non-core server — was still billed
+// against the 4s READY budget. initialize + tools/list share that one window and
+// a big server under 40-way fan-out takes 4.5–5s, so 21 of 40 servers never
+// registered and `fd-open-data-mcp` was unreachable from every 数据流管家 session.
+test("deferredTier gives non-core remotes the core budget; the ready path is untouched", async () => {
+  const home = makeHome();
+  const saved = {};
+  for (const k of ["DB_PATH", "PLATFORM_DATA_DIR", "MCP_STARTUP_TIMEOUT_MS", "MCP_REMOTE_STARTUP_TIMEOUT_MS"]) {
+    saved[k] = process.env[k];
+    delete process.env[k];
+  }
+  process.env.DB_PATH = join(home, "app.db");
+  process.env.PLATFORM_DATA_DIR = home;
+  try {
+    const yaml = (await import("js-yaml")).default;
+    const load = async (extra) => {
+      const mod = await import(`${pathToFileURL(join(REPO_ROOT, "dsh-profile.js")).href}?deferred=${Math.random()}`);
+      const { patchPath } = await mod.writeMcpPatch({
+        dirs: { dshHome: home, mcpConfig: join(home, "mcp.json") },
+        returnEntries: true,
+        ...extra,
+      });
+      return Object.fromEntries(yaml.load(readFileSync(patchPath, "utf8"))[0].insert.map((e) => [e.config.serverName, e.config]));
+    };
+    const ready = await load({});
+    assert.equal(ready.remote.startupTimeoutMs, 4000, "the ready write keeps its 4s bound");
+    const deferred = await load({ deferredTier: true });
+    assert.equal(deferred.remote.startupTimeoutMs, 15000, "the deferred write must not be billed against the ready budget");
+    assert.equal(deferred.local.startupTimeoutMs, 1500, "local stdio is unchanged by the tier");
+    assert.equal(deferred.pinnedRemote.startupTimeoutMs, 4400, "a per-server budget still wins");
+  } finally {
+    for (const k of Object.keys(saved)) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+  }
+});
+
+// Root cause of the freeze: with no jitter, every server that times out in one
+// generation retries on the identical 500ms→1.5s→3.5s ladder, so the next
+// generation collides the same way. Measured 2026-12-03: the registered set
+// stayed at exactly 19/40 across 20 samples over 5 minutes.
+test("remote reconnect delays are staggered so a retry wave cannot re-collide", async () => {
+  const e = await entriesWith({});
+  const delays = [e.remote, e["fd-memory"], e.pinnedRemote].map((c) => c.reconnect.initialDelayMs);
+  assert.equal(new Set(delays).size, delays.length, `delays must differ per server, got ${delays.join(",")}`);
+  for (const d of delays) {
+    assert.ok(d >= 500 && d < 1500, `staggered delay stays within one backoff step, got ${d}`);
+  }
+});
+
+test("the jitter is stable for a given server name", async () => {
+  const a = await entriesWith({});
+  const b = await entriesWith({});
+  assert.equal(a.remote.reconnect.initialDelayMs, b.remote.reconnect.initialDelayMs, "same name ⇒ same offset, boots stay reproducible");
+});

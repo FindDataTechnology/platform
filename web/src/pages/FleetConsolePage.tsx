@@ -40,7 +40,7 @@ export function FleetConsolePage() {
       titleTestId="fleet-console-title"
       subtitle={t("console.page.subtitle")}
     >
-      <div className="mx-auto w-full max-w-5xl px-4 pb-8 md:px-6" data-testid="fleet-console-page">
+      <div className="w-full px-4 pb-8 md:px-6" data-testid="fleet-console-page">
         {fleetId ? (
           <>
             <ConsolePublishBar

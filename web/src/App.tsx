@@ -39,6 +39,29 @@ import { settingsPath } from "@/components/settings/sections";
 import { WanxingCopilotHost } from "@/components/WanxingCopilotHost";
 import { useAppConfig } from "@/hooks/useAppConfig";
 
+// The desktop nav rail has three states (openspec: shell-space-ownership, D1).
+// The persistence key is the old boolean one — `"true"` still means "icon" — so
+// no browser lands on a different rail after the upgrade.
+type NavState = "expanded" | "icon" | "hidden";
+const NAV_KEY = "sidebar.collapsed";
+function readNavState(): NavState {
+  try {
+    const v = localStorage.getItem(NAV_KEY);
+    if (v === "hidden") return "hidden";
+    if (v === "true") return "icon";
+    return "expanded";
+  } catch {
+    return "expanded";
+  }
+}
+function writeNavState(state: NavState): void {
+  try {
+    localStorage.setItem(NAV_KEY, state === "icon" ? "true" : state);
+  } catch {
+    // Private-mode quota errors are non-fatal: the state still toggles.
+  }
+}
+
 const DocumentsPage = lazy(() =>
   import("@/pages/DocumentsPage").then((m) => ({ default: m.DocumentsPage })),
 );
@@ -160,17 +183,19 @@ export default function App() {
   // Off-canvas nav drawer (below md the 240px rail would starve the content
   // column to a sliver — the drawer restores it without a second layout).
   const [navOpen, setNavOpen] = useState(false);
-  // Desktop rail collapse (md+): a full hide, not an icon rail — the tabs
-  // carry labels and the session region has no meaningful collapsed form.
-  // Persisted per browser; the lazy initializer reads it in the same render
-  // pass so the first commit is already in the saved state (no flash).
-  const [navCollapsed, setNavCollapsed] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem("sidebar.collapsed") === "true";
-    } catch {
-      return false;
-    }
-  });
+  // Desktop rail state (md+): expanded (240px) → icon (56px) → hidden (0px).
+  //
+  // Hidden is the third state shell-space-ownership adds: every page was paying
+  // a permanent column no matter what it showed, and there was no way to give
+  // the whole width back to the content. Icon is the old "collapsed" state —
+  // the persistence key keeps its name and only widens its value set, so a
+  // browser that stored "true" lands on the icon rail it saw yesterday.
+  //
+  // Lazy initializer: the first commit is already in the saved state (no flash).
+  const [navState, setNavState] = useState<NavState>(() => readNavState());
+  const navCollapsed = navState === "icon";
+  // The last non-expanded state, for ⌘B's expand↔collapse pair.
+  const lastCollapsedRef = useRef<Exclude<NavState, "expanded">>("icon");
   // Transient expansion of the collapsed icon rail is deliberately absent:
   // hover only offers tooltips, and expansion is the pin control or ⌘B.
   useEffect(() => {
@@ -198,16 +223,17 @@ export default function App() {
   const authReady = !auth.loading;
   const loginRequired = authEnabled && !auth.authenticated;
 
-  const toggleNavCollapsed = useCallback(() => {
-    setNavCollapsed((v) => {
-      try {
-        localStorage.setItem("sidebar.collapsed", String(!v));
-      } catch {
-        // Private-mode quota errors are non-fatal: the state still toggles.
-      }
-      return !v;
-    });
+  const setNav = useCallback((next: NavState) => {
+    if (next !== "expanded") lastCollapsedRef.current = next;
+    writeNavState(next);
+    setNavState(next);
   }, []);
+
+  // ⌘B / Ctrl+B: expanded ↔ the last collapsed state; from hidden, straight to
+  // expanded (hidden has no header control, so this is one of its two ways back).
+  const toggleNavCollapsed = useCallback(() => {
+    setNav(navState === "expanded" ? lastCollapsedRef.current : "expanded");
+  }, [navState, setNav]);
 
   // Ctrl/Cmd + O toggles all activity groups (the master collapse; was
   // thinking blocks — see chat-activity-collapse).
@@ -252,7 +278,6 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleAllGroups, navigate, location, toggleNavCollapsed, gMap]);
-
   if (!authReady) {
     return (
       <div className="flex h-dvh items-center justify-center bg-background text-foreground">
@@ -367,20 +392,49 @@ export default function App() {
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
       <CommandPalette />
-      {/* md+: the permanent rail (240px) or, collapsed, a 56px icon rail.
-          Hovering the icon rail only offers the entry's label as a tooltip —
-          expansion is explicit (the rail's pin or Ctrl/Cmd+B), so a pointer
-          merely passing over the edge never reflows or covers the content. */}
-      <div className={`relative hidden shrink-0 md:block ${navCollapsed ? "w-14" : "w-[240px]"}`}>
-        <div className={`absolute inset-y-0 left-0 z-40 h-full ${navCollapsed ? "w-14" : "w-[240px]"}`}>
-          <Sidebar
-            send={send}
-            collapsed={navCollapsed}
-            onPin={navCollapsed ? toggleNavCollapsed : undefined}
-            onCollapse={navCollapsed ? undefined : toggleNavCollapsed}
-          />
-        </div>
+      {/* md+: the permanent rail — 240px expanded, a 56px icon rail, or fully
+          hidden. Hovering the icon rail only offers the entry's label as a
+          tooltip; expansion is explicit (the rail's pin or Ctrl/Cmd+B), so a
+          pointer merely passing over the edge never reflows or covers the
+          content. Hidden renders no rail and no border, so the content column
+          takes the whole viewport; the recall control lives in the content
+          header, not floating over it. */}
+      <div
+        className={`relative hidden shrink-0 md:block ${
+          navState === "expanded" ? "w-[240px]" : navState === "icon" ? "w-14" : "w-0"
+        }`}
+        data-nav={navState}
+      >
+        {navState !== "hidden" && (
+          <div
+            className={`absolute inset-y-0 left-0 z-40 h-full ${navState === "expanded" ? "w-[240px]" : "w-14"}`}
+          >
+            <Sidebar
+              send={send}
+              collapsed={navCollapsed}
+              onPin={navState === "icon" ? () => setNav("expanded") : undefined}
+              onCollapse={navState === "expanded" ? () => setNav("icon") : undefined}
+              onHide={navState === "expanded" ? () => setNav("hidden") : undefined}
+            />
+          </div>
+        )}
       </div>
+      {/* The only way back out of the hidden rail. Same placement and visual as
+          the below-md drawer toggle; the content header reserves its gutter
+          (PageShell, driven by data-nav on this wrapper) so it never covers
+          a page title. */}
+      {navState === "hidden" && (
+        <button
+          type="button"
+          onClick={() => setNav("expanded")}
+          aria-label={t("nav.recall")}
+          title={t("nav.recall")}
+          data-testid="nav-recall"
+          className="fixed left-2 top-2.5 z-30 hidden rounded-md border border-border bg-card p-1.5 text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground md:block"
+        >
+          <PanelLeft className="h-4 w-4" aria-hidden="true" />
+        </button>
+      )}
       {/* Below md, every surface that is NOT chat needs its own way into the
           drawer: the chat header carries the toggle, but the market / tuning /
           channels pages had none at all, so a narrow window stranded the user
@@ -414,7 +468,7 @@ export default function App() {
           </div>
         </>
       )}
-      <div className="relative flex min-w-0 flex-1 flex-col">
+      <div className="group relative flex min-w-0 flex-1 flex-col" data-nav={navState}>
         {/* Inner render boundary (openspec: harden-spa-shell-resilience): a
             route-level crash or a stale-shell chunk failure degrades the
             CONTENT area only — the rail and nav above stay alive. */}
@@ -554,7 +608,7 @@ export default function App() {
           `send` restores the main chat's agent when the dock closes
           (copilot-dock-focused-preset). */}
       <Suspense fallback={null}>
-        <CopilotDock send={send} navCollapsed={navCollapsed} />
+        <CopilotDock send={send} navCollapsed={navState !== "expanded"} />
       </Suspense>
 
       {/* File preview overlays the shell instead of replacing a region, so the

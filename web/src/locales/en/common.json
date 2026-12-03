@@ -92,7 +92,9 @@
       "knowledge": "Your sources and knowledge pages",
       "resources": "What the agent produced, filed automatically",
       "memory": "Preferences and facts kept across sessions"
-    }
+    },
+    "hide": "Hide navigation",
+    "recall": "Show navigation"
   },
   "trace": {
     "title": "Trace",
@@ -169,7 +171,8 @@
     "pinnedGroup": "Pinned ({{count}})",
     "recentShort": "Recent",
     "projectShort": "Project",
-    "groupBy": "Group chats by"
+    "groupBy": "Group chats by",
+    "hide": "Hide sidebar"
   },
   "modelsPage": {
     "title": "Models",
@@ -2557,7 +2560,9 @@
       "showingOf": "Showing {{shown}} of {{total}}",
       "loadMore": "Load more (showing {{shown}} of {{total}})",
       "unlined": "Unclassified",
-      "unclassifiedDomain": "No domain"
+      "unclassifiedDomain": "No domain",
+      "hideFilters": "Hide filters",
+      "showFilters": "Show filters"
     },
     "detail": {
       "fork": "Fork to my studio",
@@ -6006,7 +6011,9 @@
       "unknownAuthor": "unknown",
       "omitted": "{count} earlier comment(s) not shown",
       "commentPlaceholder": "Add a comment (does not move the card)",
-      "commentSubmit": "Comment"
+      "commentSubmit": "Comment",
+      "acceptance": "Acceptance criteria",
+      "noAcceptance": "This station declares no criteria — sign-off is manual."
     },
     "view": {
       "single": "Single axis",
@@ -6050,7 +6057,8 @@
         "target": "target",
         "expect": "expect",
         "rubric": "rubric"
-      }
+      },
+      "switchToFlow": "Declare a new flow instead"
     },
     "filter": {
       "search": "Search cards",
@@ -6437,7 +6445,9 @@
       },
       "opaque": "maintained by the provider",
       "unset": "unset"
-    }
+    },
+    "hideOutline": "Hide sections",
+    "showOutline": "Show sections"
   },
   "meeting": {
     "title": "Voice meeting",

@@ -403,3 +403,24 @@ The 素材市场 surface SHALL be the single nav-fronted home of the daily-use c
 - **THEN** 素材市场 SHALL be a nav entry whose tabs expose 智能体, 工具, 技能, 插件, and 我的
 - **AND** Models SHALL NOT be a nav entry and SHALL NOT appear in any family
 - **AND** Models SHALL remain reachable only at `/settings/models` through the Settings modal opened from the footer gear
+
+### Requirement: 知识家族条目携带定位副标题
+
+侧栏「知识」家族内的 资料库 / 成果 / 记忆 三个条目 SHALL 各自渲染一行定位副标题，说明其在智能体工作流中的角色（交给智能体的资料 / 智能体产出的成果 / 智能体记住的事）。定位副标题 SHALL 由 i18n 解析、随 locale 切换，且 SHALL 仅在「知识」家族成员上出现，不影响其他家族与独立条目的渲染。条目的 label 文本、slug、路由、icon、testid 与家族归属与顺序 MUST NOT 因副标题而改变；副标题缺失（i18n 未提供）时条目本身仍 SHALL 正常渲染、可点击、可选中。
+
+#### Scenario: 三个知识条目各显示定位行
+
+- **WHEN** 侧栏在 factory preset 下渲染「知识」家族
+- **THEN** 资料库、成果、记忆三个条目各显示一行定位副标题
+- **AND** 三个条目的 label、slug、测试 id 与家族归属均与改动前一致
+
+#### Scenario: 副标题只属于知识家族
+
+- **WHEN** 侧栏渲染「构建」「运行」「接入」等其他家族
+- **THEN** 这些家族的成员条目不渲染定位副标题，条目的高度与排布与改动前一致
+
+#### Scenario: 副标题不破坏导航
+
+- **WHEN** 用户点击带副标题的资料库条目
+- **THEN** 应用导航到 `/knowledge`，与无副标题时行为一致
+- **AND** 当前路由的条目仍被标记为 active

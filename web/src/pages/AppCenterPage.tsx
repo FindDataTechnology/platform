@@ -283,7 +283,7 @@ export function AppCenterPage() {
 
   return (
     <PageShell data-testid="app-center-page" title={t("appCenter.title")} subtitle={t("appCenter.subtitle")}>
-      <div className="mx-auto max-w-4xl">
+      <div className="w-full">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="app-center-grid">
           {grid.map((entry) => (
             <AppCard key={entry.id} entry={entry} states={states} />

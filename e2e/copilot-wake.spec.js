@@ -27,11 +27,21 @@ const json = (body, status = 200) => ({ status, contentType: "application/json",
 // the deployment advertises the copilot (same patch as copilot-dock.spec.js).
 async function enableBoards(page) {
   await page.route("**/api/config", async (route) => {
-    const res = await route.fetch();
-    const body = await res.json();
-    body.lineBoardsEnabled = true;
-    body.copilotEnabled = true;
-    await route.fulfill({ response: res, json: body });
+    try {
+      const res = await route.fetch();
+      const body = await res.json();
+      body.lineBoardsEnabled = true;
+      body.copilotEnabled = true;
+      await route.fulfill({ response: res, json: body });
+    } catch {
+      // loadAppConfig times the boot fetch out after 1.5s; on a loaded runner
+      // the intercepted round-trip can outlive it, and Playwright then throws
+      // "Response has been disposed" on the body read. These two flags are all
+      // this spec needs, so answer from them when the real body is gone.
+      await route
+        .fulfill({ json: { documentsEnabled: true, resolvedLayout: null, lineBoardsEnabled: true, copilotEnabled: true } })
+        .catch(() => {});
+    }
   });
 }
 

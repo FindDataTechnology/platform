@@ -840,6 +840,20 @@ export function FlowBoardPage() {
                   : t("flows.compose.flowTitle")}
             </DialogTitle>
           </DialogHeader>
+          {/* With flows present the dialog opens on "add a card", which has no
+              criteria input — the declaration is where criteria live. Without
+              this escape hatch a user who clicked 新建 could never declare one. */}
+          {compose.mode === "card" ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="self-start"
+              data-testid="compose-switch-to-flow"
+              onClick={() => setCompose((c) => ({ ...emptyCompose(), presets: c.presets, presetsError: c.presetsError }))}
+            >
+              {t("flows.compose.switchToFlow")}
+            </Button>
+          ) : null}
           <div className="mt-3 space-y-2">
             {compose.mode === "flow" || compose.mode === "edit" ? (
               <>
@@ -959,6 +973,32 @@ export function FlowBoardPage() {
                 </Select>
                 <Label>{t("flows.compose.cardPrompt")}</Label>
                 <Textarea value={compose.prompt} onChange={(e) => setCompose((c) => ({ ...c, prompt: e.target.value }))} data-testid="compose-prompt" />
+                {/* The criteria the new card inherits from its station. Stated
+                    here so the card is never written against an unknown bar. */}
+                {(() => {
+                  const flow = payload?.flows.find((f) => f.flowId === compose.flowPick);
+                  const station = flow?.stations.find((s) => s.stationId === (compose.stationPick || flow?.stations[0]?.stationId));
+                  const list = station?.acceptance ?? [];
+                  return (
+                    <div data-testid="compose-card-acceptance">
+                      <Label>{t("flows.card.acceptance")}</Label>
+                      {list.length ? (
+                        <ul className="space-y-1 rounded-md border border-border p-2 text-xs">
+                          {list.map((a) => (
+                            <li key={a.id}>
+                              <span className="font-medium">{a.kind}</span>
+                              {a.target ? ` · ${a.target}` : ""}
+                              {a.expect != null && a.expect !== "" ? ` · ${String(a.expect)}` : ""}
+                              {a.rubric ? ` · ${a.rubric}` : ""}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="rounded-md border border-border p-2 text-xs text-muted-foreground">{t("flows.card.noAcceptance")}</p>
+                      )}
+                    </div>
+                  );
+                })()}
                 <div className="grid gap-2 md:grid-cols-2">
                   <Label>{t("flows.compose.cardPriority")}</Label>
                   <Input value={compose.cardPriority} onChange={(e) => setCompose((c) => ({ ...c, cardPriority: e.target.value }))} data-testid="compose-card-priority" />
@@ -995,6 +1035,28 @@ export function FlowBoardPage() {
                 {[stationLabelOf(opened), t(`flows.columns.${columnOf(opened) as BoardColumn}`)].filter(Boolean).join(" · ")}
               </DialogDescription>
             </DialogHeader>
+
+            {/* The criteria the card will be signed off against. Read-only here:
+                they are stamped onto the card at creation from the station, so
+                this dialog never edits them — it just stops the worker from
+                discovering the bar only after the work is done. */}
+            <h4 className="mt-4 text-xs font-medium text-muted-foreground">{t("flows.card.acceptance")}</h4>
+            {opened.flow?.acceptance?.length ? (
+              <ul className="mt-2 space-y-1 rounded-md border border-border p-2 text-xs" data-testid="flow-card-acceptance">
+                {opened.flow.acceptance.map((a) => (
+                  <li key={a.id} data-testid="flow-card-acceptance-item">
+                    <span className="font-medium">{a.kind}</span>
+                    {a.target ? ` · ${a.target}` : ""}
+                    {a.expect != null && a.expect !== "" ? ` · ${String(a.expect)}` : ""}
+                    {a.rubric ? ` · ${a.rubric}` : ""}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 rounded-md border border-border p-2 text-xs text-muted-foreground" data-testid="flow-card-acceptance-empty">
+                {t("flows.card.noAcceptance")}
+              </p>
+            )}
 
             <h4 className="mt-4 text-xs font-medium text-muted-foreground">{t("flows.card.transcript")}</h4>
             <div className="mt-2 max-h-64 space-y-2 overflow-y-auto rounded-md border border-border p-2" data-testid="flow-card-transcript">

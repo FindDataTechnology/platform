@@ -15,6 +15,12 @@ import { cn } from "@/lib/utils"
 //                header (optional back · title · status · actions) over a
 //                flex-1 / min-h-0 content slot that does NOT build its own scroll,
 //                so the canvas keeps owning its internal panes/scroll.
+//
+// The top-left gutter is not a constant: below md a drawer toggle sits there, and
+// at md+ a HIDDEN nav rail puts its recall button in the same spot
+// (shell-space-ownership). App marks the logo row with `data-nav`, so the header
+// reserves the gutter only while something actually occupies it — a page title
+// losing its first glyph to an invisible button was a real regression before.
 
 export interface PageShellProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "title"> {
   title: React.ReactNode
@@ -38,6 +44,12 @@ export interface PageShellProps extends Omit<React.HTMLAttributes<HTMLDivElement
 const HEADING =
   "text-xl font-semibold leading-8 tracking-tight text-foreground"
 
+// The drawer toggle (below md) and the hidden-rail recall (md+) both sit at
+// left 8px, 40px wide. Reserve the gutter while either could be visible: below
+// md always, at md+ only when the shell reports the rail hidden (`data-nav` on
+// the App root, which is an ancestor of every page).
+const HEADER_GUTTER = "pl-12 md:pl-6 md:group-data-[nav=hidden]:pl-12"
+
 export function PageShell({
   title,
   titleTestId,
@@ -55,9 +67,10 @@ export function PageShell({
   if (variant === "full-bleed") {
     return (
       <div className={cn("flex h-full flex-col overflow-hidden", className)} {...props}>
-        {/* Below md a floating drawer toggle sits at the top-left (App shell), so
+        {/* Below md a floating drawer toggle sits at the top-left (App shell); at
+            md+ a hidden rail puts its recall control in the same spot. Either way
             the header reserves that gutter — same rule as the default variant. */}
-        <header className="flex shrink-0 items-center gap-2 border-b border-border/60 pb-2 pl-12 pr-4 pt-3 md:pl-6 md:pr-6">
+        <header className={cn("flex shrink-0 items-center gap-2 border-b border-border/60 pb-2 pr-4 pt-3 md:pr-6", HEADER_GUTTER)}>
           {back != null && <div className="shrink-0">{back}</div>}
           <div className="flex min-w-0 flex-1 flex-col justify-center">
             <h1 className={cn(HEADING, "truncate leading-tight")} data-testid={titleTestId}>
@@ -77,11 +90,11 @@ export function PageShell({
 
   return (
     <div className={cn("flex h-full flex-col overflow-hidden", className)} {...props}>
-      {/* Below md a floating drawer toggle sits at the top-left (App shell), so
-          the header reserves that gutter — otherwise the button covers the first
-          glyph of every page title (measured 2026-11-09 at 640px: 「素材市场」
-          lost its 材). Desktop keeps the normal padding. */}
-      <header className="flex shrink-0 items-start justify-between gap-4 border-b border-border/70 px-4 pb-3 pl-12 pt-4 md:px-6 md:pl-6">
+      {/* Below md a floating drawer toggle sits at the top-left (App shell), and at
+          md+ a hidden rail puts its recall control in the same spot — the header
+          reserves that gutter either way, or the button covers the first glyph of
+          every page title (measured 2026-11-09 at 640px: 「素材市场」 lost its 材). */}
+      <header className={cn("flex shrink-0 items-start justify-between gap-4 border-b border-border/70 px-4 pb-3 pt-4 md:px-6", HEADER_GUTTER)}>
         <div className="min-w-0">
           <h1 className={HEADING} data-testid={titleTestId}>
             {title}

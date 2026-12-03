@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { assembleEnOverlay, outOfVocabulary } from "@/lib/packDraftLift";
+import { assembleEnOverlay, outOfVocabulary, pickDraftModules } from "@/lib/packDraftLift";
 import * as api from "@/lib/packs-api";
 import type { PackDraft, PackManifest, PackManifestAgent, PackManifestBot, PackManifestSkill } from "@/lib/packs-api";
 import { takeBridgeHandoff } from "@/lib/pack-draft-bridge";
@@ -237,6 +237,10 @@ export function compileDraftManifest(
     ...(entries.memory && typeof entries.memory === "object" ? { memory: entries.memory } : {}),
     ...(entries.console && typeof entries.console === "object" ? { console: entries.console } : {}),
     ...(entries.fleet && typeof entries.fleet === "object" ? { fleet: entries.fleet } : {}),
+    // Declarative harness modules (harness-library-modules 3.5): lift only a
+    // non-empty set — a draft without them compiles to a byte-identical
+    // manifest, and the server validator decides whether the shape is legal.
+    ...(pickDraftModules(entries) as Partial<Pick<PackManifest, "instructions" | "commands" | "rules" | "subagents">>),
   };
 }
 

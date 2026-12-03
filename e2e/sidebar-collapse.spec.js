@@ -1,11 +1,14 @@
 import { test, expect } from "@playwright/test";
 import { gotoChat } from "./helpers.js";
 
-// Desktop (md+) nav rail: collapsing shrinks it to a 56px icon rail (not a
-// full hide). Hovering the rail widens it to the 240px overlay without moving
-// the content column; the rail's pin makes that permanent, and Ctrl/Cmd+B
-// toggles the permanent state. The collapsed state persists per browser. The
-// below-md drawer keeps its own toggle and is unaffected.
+// Desktop (md+) nav rail: three states, not two (openspec: shell-space-ownership).
+//
+//   expanded (240px) → icon (56px) → hidden (0px, no rail, no border).
+//
+// Icon is the state the old boolean called "collapsed"; the pin restores it, and
+// Ctrl/Cmd+B swaps expanded with the LAST collapsed state. Hidden has no header
+// control at all — its only way back is the `nav-recall` button in the content
+// header (⌘B also works), so a user cannot get stuck without navigation.
 
 const rail = (page) => page.getByTestId("sidebar");
 
@@ -40,35 +43,64 @@ test.describe("sidebar collapse", () => {
     await expect(page.getByTestId("nav-rail").locator("a[title]").first()).toHaveAttribute("title", /.+/);
   });
 
-  test("Ctrl/Cmd+B toggles the permanent state both ways", async ({ page }) => {
+  test("the hide control removes the rail and the recall button brings it back", async ({ page }) => {
     await gotoChat(page);
+    const hide = page.getByTestId("nav-hide");
+    await expect(hide).toBeVisible();
+    await hide.click();
+
+    // No rail at all, and no recall control until it is hidden.
+    await expect(rail(page)).toHaveCount(0);
+    const recall = page.getByTestId("nav-recall");
+    await expect(recall).toBeVisible();
+
+    await recall.click();
+    await expect(rail(page)).toBeVisible();
+    await expect(page.getByTestId("nav-recall")).toHaveCount(0);
+    await expect(page.getByTestId("nav-collapse")).toBeVisible();
+  });
+
+  test("Ctrl/Cmd+B swaps expanded with the last collapsed state, and hidden goes straight back", async ({ page }) => {
+    await gotoChat(page);
+    // expanded → icon
     await page.keyboard.press("ControlOrMeta+b");
     await expect(rail(page)).toHaveAttribute("data-collapsed", "true");
+    // icon → expanded
     await page.keyboard.press("ControlOrMeta+b");
+    await expect(rail(page)).not.toHaveAttribute("data-collapsed", "true");
+
+    // Hide, then ⌘B restores the expanded rail (a hidden rail has no header
+    // control, so this is one of its two ways back).
+    await page.getByTestId("nav-hide").click();
+    await expect(rail(page)).toHaveCount(0);
+    await page.keyboard.press("ControlOrMeta+b");
+    await expect(rail(page)).toBeVisible();
     await expect(rail(page)).not.toHaveAttribute("data-collapsed", "true");
   });
 
-  test("collapsed state persists across reloads", async ({ page }) => {
+  test("the chosen state persists across reloads", async ({ page }) => {
     await gotoChat(page);
-    await page.getByTestId("nav-collapse").click();
-    await expect(rail(page)).toHaveAttribute("data-collapsed", "true");
+    await page.getByTestId("nav-hide").click();
+    await expect(rail(page)).toHaveCount(0);
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("composer-input")).toBeVisible({ timeout: 15000 });
-    await expect(rail(page)).toHaveAttribute("data-collapsed", "true");
+    await expect(rail(page)).toHaveCount(0);
+    await expect(page.getByTestId("nav-recall")).toBeVisible();
 
     // Leave the suite in the default state for the shared, sequential session.
-    await page.getByTestId("nav-rail-pin").click();
-    await expect(rail(page)).not.toHaveAttribute("data-collapsed", "true");
+    await page.getByTestId("nav-recall").click();
+    await expect(rail(page)).toBeVisible();
   });
 
   test("below md the drawer keeps its own toggle and no collapse chrome", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 720 });
     await gotoChat(page);
     // The md rail is below-md a CSS-hidden shell: its collapse chrome is never
-    // interactable.
+    // interactable, and the hidden-rail recall is md+ only.
     await expect(page.getByTestId("nav-collapse")).toBeHidden();
     await expect(page.getByTestId("nav-rail-pin")).toBeHidden();
+    await expect(page.getByTestId("nav-recall")).toHaveCount(0);
 
     await page.getByTestId("nav-toggle").click();
     // Two sidebars exist in the DOM now (the hidden md shell + the drawer) —

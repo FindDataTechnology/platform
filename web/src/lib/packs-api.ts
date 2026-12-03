@@ -142,6 +142,33 @@ export interface PackSummary {
   pricing?: { priceUsd: number; kind: "once" | "period"; periodDays?: number };
 }
 
+// Declarative harness modules (harness-library-modules D5). Shapes mirror the
+// server validator in lib/pack-manifest.js — keep the two in step.
+export interface PackManifestInstruction {
+  title: string;
+  content: string;
+}
+
+export interface PackManifestCommand {
+  name: string;
+  description: string;
+  prompt: string;
+}
+
+export interface PackManifestRule {
+  name: string;
+  content: string;
+  paths?: string[];
+}
+
+export interface PackManifestSubagent {
+  name: string;
+  description: string;
+  prompt: string;
+  skills?: string[];
+  mcpServers?: string[];
+}
+
 export interface PackManifestSkill {
   name: string;
   description: string;
@@ -292,6 +319,14 @@ export interface PackManifest {
   // Install set (unify-harness-capability-domain D4): catalog install ids this
   // pack may be installed into. Absent = every install-capable harness.
   harnesses?: string[];
+  // Declarative harness modules (harness-library-modules D5): lesson-style
+  // content written into each harness's native landing spot. All optional;
+  // absent keeps a manifest byte-identical. hooks/envVars are never valid
+  // here — the server rejects them (market trust boundary).
+  instructions?: PackManifestInstruction[];
+  commands?: PackManifestCommand[];
+  rules?: PackManifestRule[];
+  subagents?: PackManifestSubagent[];
   // Declared external systems (add-connector-bindings): which of the
   // customer's own systems this pack needs and at what (provider, operation)
   // grain. Machine fields (key/provider/allowOperations/allowActions/
@@ -661,6 +696,12 @@ export interface PackDraft {
     memory?: PackManifest["memory"];
     console?: PackManifest["console"];
     fleet?: PackManifest["fleet"];
+    // Declarative harness modules (harness-library-modules 3.5): authored in
+    // the editor, frozen into the manifest at publish by compileDraftManifest.
+    instructions?: PackManifestInstruction[];
+    commands?: PackManifestCommand[];
+    rules?: PackManifestRule[];
+    subagents?: PackManifestSubagent[];
   };
   publishedPackId: string | null;
   createdAt: string;

@@ -365,6 +365,13 @@ export function registerPackRoutes(ctx) {
           ...(manifest.memory ? { memory: manifest.memory } : {}),
           ...(manifest.console ? { console: manifest.console } : {}),
           ...(manifest.fleet ? { fleet: manifest.fleet } : {}),
+          // Declarative harness modules (harness-library-modules 3.5): paired
+          // with compileDraftManifest — what the editor writes out, import must
+          // read back, or a round-trip silently drops a pack's commands/rules.
+          ...(manifest.instructions ? { instructions: manifest.instructions } : {}),
+          ...(manifest.commands ? { commands: manifest.commands } : {}),
+          ...(manifest.rules ? { rules: manifest.rules } : {}),
+          ...(manifest.subagents ? { subagents: manifest.subagents } : {}),
         };
         const draft = packStore.createDraft({
           name: String(manifest.name),

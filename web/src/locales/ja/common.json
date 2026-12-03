@@ -92,7 +92,9 @@
       "knowledge": "資料とナレッジページ",
       "resources": "エージェントの成果物を自動で保管",
       "memory": "セッションをまたいで覚える好みと事実"
-    }
+    },
+    "hide": "ナビゲーションを隠す",
+    "recall": "ナビゲーションを表示"
   },
   "trace": {
     "title": "トレース",
@@ -169,7 +171,8 @@
     "pinnedGroup": "ピン留め（{{count}}）",
     "recentShort": "最近",
     "projectShort": "プロジェクト",
-    "groupBy": "チャットのグループ化"
+    "groupBy": "チャットのグループ化",
+    "hide": "サイドバーを隠す"
   },
   "modelsPage": {
     "title": "モデル",
@@ -2557,7 +2560,9 @@
       "showingOf": "{{shown}} / {{total}} 件を表示",
       "loadMore": "さらに読み込む（{{shown}} / {{total}}）",
       "unlined": "未分類",
-      "unclassifiedDomain": "領域未設定"
+      "unclassifiedDomain": "領域未設定",
+      "hideFilters": "フィルタを隠す",
+      "showFilters": "フィルタを表示"
     },
     "detail": {
       "fork": "マイスタジオへフォーク",
@@ -6006,7 +6011,9 @@
       "unknownAuthor": "不明",
       "omitted": "古いコメント {count} 件は省略されました",
       "commentPlaceholder": "コメントを追加（カードは移動しません）",
-      "commentSubmit": "コメント"
+      "commentSubmit": "コメント",
+      "acceptance": "受け入れ基準",
+      "noAcceptance": "このステーションは基準を宣言していません（手動承認）。"
     },
     "view": {
       "single": "単一軸",
@@ -6050,7 +6057,8 @@
         "target": "対象",
         "expect": "期待値",
         "rubric": "評価基準"
-      }
+      },
+      "switchToFlow": "代わりに新しいフローを宣言"
     },
     "filter": {
       "search": "カードを検索",
@@ -6437,7 +6445,9 @@
       },
       "opaque": "提供者が管理",
       "unset": "未設定"
-    }
+    },
+    "hideOutline": "セクションを隠す",
+    "showOutline": "セクションを表示"
   },
   "meeting": {
     "title": "音声会議",
