@@ -50,6 +50,7 @@
 | 2 | `library-page.spec.js` | 3 | 0 |
 | 3 | `resources-page.spec.js` | 14 | 0 |
 
+- **run 整体结论：未取得。** 写这条时 `e2e (shard 4/4)` 仍 `in_progress`（自 12:02:49Z 起 >35 分钟，其余三个分片与 `unit` 都已结束），所以 `47101743196` 既不是 success 也不是 failure。7.1 依据的是**产物级读数**：三份受影响的 spec 所在的分片各自 `0 failed`，不依赖聚合结论。若后续该 run 判红且红在 `library-page` / `documents-react` / `resources-page`，7.1 须立即撤回。
   两个分片各自的 `unexpected` 分别是 1（`fleets.spec.js`）与 1（`pack-agent-scoping.spec.js`），都与本变更无关。`lint→contracts→typecheck→locales→build` 与 `e2e (shard 1/4)` 均 success。
 - 该 run 的 `unit (shard 5/8)` 红与本变更无关：`scripts/test-design-lint.mjs` 断言 `AgentSpecSheet.tsx tiny-control 10>9`，由 `afdd88ee4` 新增的 `py-0.5` 徽章引入。已修（`121aac9a0`，`py-1` 抬到 28px 底线），本地 `test-design-lint` 19/19、`design-lint` rc=0。
 - **覆盖边界（必须记住）**：快照 `9d12bf2de` 的 base 是 `4161677a1`，因此 **不含** 之后的提交——`121aac9a0`（tiny-control 修复）、`bb1573c96`（指标文案）、`988b34248`（copilot board）、`a09696b08`（流转面判据）、`37e9852b9`（e2e 修复）、`075dae649`（归档）以及 shell 相关改动。这些只在**下一次 mirror 发布**后才有 CI 判定，本变更不为它们声称覆盖。
