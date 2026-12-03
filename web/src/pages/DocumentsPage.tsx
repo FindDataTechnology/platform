@@ -13,6 +13,8 @@
 // reads as a stack of distinct actions rather than a flat form.
 import { PageShell } from "@/components/ui/page-shell";
 import { KnowledgeWorkspace } from "@/components/knowledge/KnowledgeWorkspace";
+import { KnowledgePortal } from "@/components/knowledge/KnowledgePortal";
+import { tabFromQuery } from "@/lib/knowledge-portal";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { showToast } from "@/components/ui/toast";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -75,15 +77,15 @@ export function DocumentsPage({ send }: { send: (m: ClientMessage) => void }) {
   // Two sibling surfaces behind one route (clarify-library-surfaces 3.1): the
   // tab lives in the URL so refresh/deep-link reproduce it. `?doc=` and
   // `?page=` are deep links into a specific surface, so they win over `tab`.
-  const tab = focusDocId
-    ? "docs"
-    : searchParams.get("page") || searchParams.get("tab") === "pages"
-      ? "pages"
-      : "docs";
+  const tab = tabFromQuery({
+    doc: focusDocId,
+    page: searchParams.get("page"),
+    tab: searchParams.get("tab"),
+  });
   const setTab = (id: string) => {
     const next = new URLSearchParams(searchParams);
-    if (id === "pages") next.set("tab", "pages");
-    else next.delete("tab");
+    if (id === "docs") next.delete("tab");
+    else next.set("tab", id);
     setSearchParams(next, { replace: true });
   };
   useEffect(() => {
@@ -179,6 +181,7 @@ export function DocumentsPage({ send }: { send: (m: ClientMessage) => void }) {
           items={[
             { id: "docs", label: t("resources.group.document") },
             { id: "pages", label: t("knowledge.metrics.pages") },
+            { id: "portal", label: t("knowledge.portal.portal") },
           ]}
           value={tab}
           onChange={setTab}
@@ -273,6 +276,9 @@ export function DocumentsPage({ send }: { send: (m: ClientMessage) => void }) {
             <KnowledgeWorkspace onConverse={(id) => startConversation(`@concept:${id}`)} />
           </div>
         )}
+      </div>
+      <div role="tabpanel" id="knowledge-panel-portal" aria-labelledby="knowledge-tab-portal" hidden={tab !== "portal"}>
+        {tab === "portal" && <KnowledgePortal />}
       </div>
     </PageShell>
   );
