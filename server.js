@@ -1887,6 +1887,22 @@ async function startDshRuntime() {
       deferred: wakeMcp.deferred,
     }),
   );
+  // What the model actually got. `declared` is what the patch says; only the
+  // child's roster says whether a server is USABLE, and on 2026-12-03 those two
+  // disagreed for a day (a live-runtime rewrite put every budget back at 4s, so
+  // fd-open-data-mcp was configured 40/40 and registered 0). A warning here is
+  // the difference between "looks configured" and "the user cannot call it".
+  try {
+    const declaredNames = mcpEntries.map((e) => e?.config?.serverName).filter(Boolean);
+    // `byServer` keys are the servers that registered; `matches` is capped at
+    // 200 tool names and cannot answer "which servers".
+    const { byServer } = await ctx.dshBridge.toolRegistry();
+    const { unregisteredServers, formatUnregisteredLine } = await import("./lib/wake-metrics.js");
+    const missing = unregisteredServers(declaredNames, Object.keys(byServer ?? {}));
+    if (missing.length) console.warn(formatUnregisteredLine(missing));
+  } catch (err) {
+    console.warn(`[wake] registry read failed: ${err?.message || err}`);
+  }
   // Warm the preset roster cache so the ready sync can answer list_presets
   // without a second bridge round-trip (best-effort: empty roster on failure).
   await ctx.getAgentPresets();

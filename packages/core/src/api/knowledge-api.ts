@@ -303,3 +303,92 @@ export interface KnowledgeMetrics {
 export async function getKnowledgeMetrics(): Promise<KnowledgeMetrics> {
   return jsonOrThrow<KnowledgeMetrics>(await http("/api/knowledge/metrics"));
 }
+
+// ── Portal: review queue, corrections, access entries (portal 7.1/7.2) ───────
+//
+// The portal is a human surface over endpoints that already exist server-side
+// (fd-knowledge `review/*` and `feeds/*`). Read paths return what the store
+// returns; the UI owns presentation only.
+
+export interface ReviewProposal {
+  conceptId: string;
+  title: string;
+  trust: TrustTier;
+  hitCount: number;
+  citeCount: number;
+  lastUsedAt: string | null;
+  supersededBy: string | null;
+  reason: string;
+}
+
+export async function listReviewQueue(limit = 50): Promise<ReviewProposal[]> {
+  const j = await jsonOrThrow<{ proposals: ReviewProposal[] }>(
+    await http(`/api/knowledge/review/queue?limit=${limit}`),
+  );
+  return j.proposals ?? [];
+}
+
+export async function acceptReview(conceptId: string): Promise<void> {
+  await jsonOrThrow(await http(`/api/knowledge/review/accept/${pagePath(conceptId)}`, { method: "POST" }));
+}
+
+export async function ignoreReview(conceptId: string, reason?: string): Promise<void> {
+  await jsonOrThrow(
+    await http(`/api/knowledge/review/ignore/${pagePath(conceptId)}`, {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ reason }),
+    }),
+  );
+}
+
+export interface KnowledgeFeed {
+  id: string;
+  ownerScope: string;
+  label: string;
+  slice: Record<string, unknown>;
+  createdAt: string;
+  disabledAt: string | null;
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+  readCount: number;
+  sliceHash: string;
+  /** Only present on the create/rotate response — the key is never stored. */
+  key?: string;
+}
+
+export async function listKnowledgeFeeds(): Promise<KnowledgeFeed[]> {
+  const j = await jsonOrThrow<{ feeds: KnowledgeFeed[] }>(await http("/api/knowledge/feeds"));
+  return j.feeds ?? [];
+}
+
+export async function createKnowledgeFeed(input: {
+  id: string;
+  label: string;
+  slice: Record<string, unknown>;
+}): Promise<KnowledgeFeed> {
+  const j = await jsonOrThrow<{ feed: KnowledgeFeed }>(
+    await http("/api/knowledge/feeds", {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify(input),
+    }),
+  );
+  return j.feed;
+}
+
+export async function rotateKnowledgeFeed(id: string): Promise<{ oldId: string; newFeed: KnowledgeFeed }> {
+  return jsonOrThrow<{ oldId: string; newFeed: KnowledgeFeed }>(
+    await http(`/api/knowledge/feeds/${pagePath(id)}/rotate`, { method: "POST" }),
+  );
+}
+
+export async function setKnowledgeFeedDisabled(id: string, disabled: boolean): Promise<void> {
+  await jsonOrThrow(
+    await http(`/api/knowledge/feeds/${pagePath(id)}/${disabled ? "disable" : "enable"}`, { method: "POST" }),
+  );
+}
+
+export async function deleteKnowledgeFeed(id: string): Promise<void> {
+  await jsonOrThrow(await http(`/api/knowledge/feeds/${pagePath(id)}`, { method: "DELETE" }));
+}

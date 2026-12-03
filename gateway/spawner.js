@@ -108,6 +108,11 @@ export function createCellRegistry(config) {
     // breaks the self-lock: a cell whose archive is too big to admit can never
     // wake, so it can never re-measure.
     footprintTtlMs = 6 * 60 * 60 * 1000,
+    // park-platform-cells 1.4: `(user, userId) => boolean | Promise<boolean>`.
+    // Whether this cell's data root is reachable from the executor about to
+    // spawn it. Null keeps the module byte-for-byte legacy (single shard: the
+    // root is always local, so respawning is always right).
+    dataRootReachable = null,
   } = config;
   const cells = new Map();
   // Per-cell credential (harden-cell-isolation 1.1): the gateway mints each
@@ -727,7 +732,7 @@ export function createCellRegistry(config) {
   // free port and three mkdirs before it writes the cell record, so any guard
   // reading the record (cells.get(userId).starting) misses exactly the window
   // two parallel requests would both observe.
-  function ensure(user) {
+  async function ensure(user) {
     const userId = userIdFor(user.email);
     // Tombstone suppression (add-cell-lifecycle 3.3): a destroyed cell never
     // re-binds on traffic — the standing order is dead until an operator
@@ -737,6 +742,20 @@ export function createCellRegistry(config) {
       const err = new Error("cell destroyed");
       err.code = "cell_destroyed";
       return Promise.reject(err);
+    }
+    // Consume the disk meter's `over` state (park-platform-cells 0.3.4). The
+    // state was computed and never read, so nothing refused anything and a
+    // test could pass while production stayed silent. A cell whose workspace is
+    // over the hard limit is not woken: it is the exact growth this change
+    // exists to stop, and waking it writes more.
+    try {
+      const d = await diskMeter.read(path.join(dataRoot, userId));
+      if (d?.state === "over") {
+        return { refused: "cell_disk_over_limit", userId, disk: d };
+      }
+    } catch {
+      // A cell whose bytes cannot be read is not over its limit — measuring
+      // must never turn a read failure into a refusal (same rule as dataBudget).
     }
     const existing = cells.get(userId);
     if (existing && existing.state === "running") {
@@ -871,6 +890,18 @@ export function createCellRegistry(config) {
               `delaying respawn by ${backoff}ms (window ${Math.round(crashWindowMs / 1000)}s)`,
           );
           await new Promise((r) => setTimeout(r, backoff));
+        }
+        // Cross-shard respawn guard (park-platform-cells 1.4): a cell whose
+        // data root is not reachable from HERE may still be alive on the node
+        // that owns it — spawning a fresh process would create an empty cell
+        // that masquerades as the user's own. Only respawn where the root is.
+        // A missing root is the first-spawn case (mkdir creates it), so the
+        // guard asks "does a nontrivial root exist that we cannot read", not
+        // "does the root exist".
+        if (dataRootReachable && !(await dataRootReachable(user, userId))) {
+          const err = new Error("cell data root is not reachable from this executor");
+          err.code = "shard_unreachable";
+          throw err;
         }
         return await spawnCell(user); // await: the finally below must fire on SETTLE, not on return — the reservation covers materialization
       } finally {

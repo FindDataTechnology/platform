@@ -67,3 +67,32 @@ test("non-timeout failures and unrelated lines are not counted", () => {
   assert.equal(parseStartupTimeoutLine(""), null);
   assert.equal(parseStartupTimeoutLine(undefined), null);
 });
+
+// The gap the whole 2026-12-03 saga hid behind: `mcp_declared` counts what was
+// WRITTEN, not what the model can call. A wake read `declared=40 unreachable=1`
+// for a day while fd-open-data-mcp was absent from the roster — the patch was
+// correct and a live-runtime rewrite kept resetting its budget to 4s.
+import { unregisteredServers, formatUnregisteredLine } from "../lib/wake-metrics.js";
+
+test("a declared server missing from the registry is named", () => {
+  const declared = ["actions", "fd-open-data-mcp", "fd-memory", "library"];
+  const registered = ["actions", "library", "fd-memory"]; // byServer keys
+  assert.deepEqual(unregisteredServers(declared, registered), ["fd-open-data-mcp"]);
+});
+
+test("a fully registered roster reports nothing", () => {
+  const declared = ["a", "b"];
+  assert.deepEqual(unregisteredServers(declared, ["a", "b"]), []);
+  assert.equal(formatUnregisteredLine([]), null);
+});
+
+test("the line names every missing server, deduped, one line", () => {
+  const line = formatUnregisteredLine(["fd-open-data-mcp", "fd-open-data-mcp", "trade"]);
+  assert.equal(line, "[wake] unregistered_mcp=2 :: fd-open-data-mcp, trade");
+  assert.equal(line.includes("\n"), false);
+});
+
+test("raw mcp__<server>__<tool> names are reduced to their server", () => {
+  const names = ["mcp__fd-open-data-mcp__data_flow_list", "mcp__fd-open-data-mcp__read_series", "mcp__trade__x"];
+  assert.deepEqual(unregisteredServers(["fd-open-data-mcp", "trade", "absent"], names), ["absent"]);
+});

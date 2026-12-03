@@ -1125,14 +1125,31 @@ export function FleetsPage() {
                       <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{detail.fleet.defaultModel}</span>
                     ) : null}
                     <span className="text-xs text-muted-foreground">{t("fleets.membersCount", { count: detail.members.length })}</span>
-                    {detail.decisions?.[0] ? (
-                      <a
-                        data-testid="decisions-open"
-                        className="rounded-md border border-destructive/40 bg-destructive/5 px-2 py-1 text-xs text-destructive"
-                        href={objectUrl("decision", detail.decisions[0].id, { fleetId: selected.id }) ?? undefined}
-                      >
-                        {t("fleets.decisions.waitingBadge", { count: detail.openDecisions ?? detail.decisions.length })}
-                      </a>
+                    {/* The count is `openDecisions` — the same number the fleet
+                        row carries. Keying the badge off `decisions?.[0]` made a
+                        payload that reports N open but ships no rows read
+                        "Queue clear" while claiming N open (object-lens changed
+                        this condition; the count and the badge must not disagree).
+                        The first row is only the deep-link target when present. */}
+                    {(detail.openDecisions ?? detail.decisions?.length ?? 0) > 0 ? (
+                      detail.decisions?.[0] ? (
+                        <a
+                          data-testid="decisions-open"
+                          className="rounded-md border border-destructive/40 bg-destructive/5 px-2 py-1 text-xs text-destructive"
+                          href={objectUrl("decision", detail.decisions[0].id, { fleetId: selected.id }) ?? undefined}
+                        >
+                          {t("fleets.decisions.waitingBadge", { count: detail.openDecisions ?? detail.decisions.length })}
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid="decisions-open"
+                          className="rounded-md border border-destructive/40 bg-destructive/5 px-2 py-1 text-xs text-destructive"
+                          onClick={() => setDecisionsOpen(true)}
+                        >
+                          {t("fleets.decisions.waitingBadge", { count: detail.openDecisions })}
+                        </button>
+                      )
                     ) : (
                       <button
                         type="button"
