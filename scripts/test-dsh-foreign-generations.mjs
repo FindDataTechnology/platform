@@ -27,7 +27,20 @@ test("names a second dsh generation and skips our own", () => {
     200: { cmdline: "/usr/local/bin/node\0/app/node_modules/@deepseek-ai/dsh/lib/bin.js\0", ppid: 0 },
     300: { cmdline: "/app/server.js\0", ppid: 60 },
   });
-  assert.deepEqual(foreignDshProcesses(100, dir), ["pid=200 ppid=0"]);
+  assert.deepEqual(foreignDshProcesses(100, dir), [{ pid: 200, ppid: 0, stdioServers: 0 }]);
+});
+
+test("counts the stdio servers a leaked generation still holds", () => {
+  // The number that matters: stray dsh processes are noise, but one still
+  // holding its MCP children owns channels the next generation cannot use.
+  const dir = fakeProc({
+    100: { cmdline: "node\0/app/node_modules/@deepseek-ai/dsh/lib/bin.js\0", ppid: 60 },
+    200: { cmdline: "node\0/app/node_modules/@deepseek-ai/dsh/lib/bin.js\0", ppid: 0 },
+    201: { cmdline: "node\0/app/server/steward-mcp.js\0", ppid: 200 },
+    202: { cmdline: "node\0/app/server/library-mcp.js\0", ppid: 200 },
+    300: { cmdline: "/app/server.js\0", ppid: 60 },
+  });
+  assert.deepEqual(foreignDshProcesses(100, dir), [{ pid: 200, ppid: 0, stdioServers: 2 }]);
 });
 
 test("reports nothing when the only dsh is ours", () => {

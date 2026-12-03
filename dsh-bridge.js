@@ -61,18 +61,26 @@ if (!COMMAND && existsSync(BUNDLED_DSH_ENTRY)) {
 export function foreignDshProcesses(newPid, procDir = "/proc") {
   let dirs;
   try { dirs = readdirSync(procDir); } catch { return []; }
-  const found = [];
+  const procs = [];
   for (const entry of dirs) {
     if (!/^\d+$/.test(entry)) continue;
     const pid = Number(entry);
-    if (pid === newPid) continue;
     let cmdline;
     try { cmdline = readFileSync(path.join(procDir, entry, "cmdline"), "utf8"); } catch { continue; }
-    if (!/dsh\/lib\/bin\.js/.test(cmdline)) continue;
     let ppid = null;
     try { ppid = Number(readFileSync(path.join(procDir, entry, "stat"), "utf8").split(") ")[1].split(" ")[1]); } catch { /* unreadable */ }
+    procs.push({ pid, ppid, cmdline });
+  }
+  const found = [];
+  for (const p of procs) {
+    if (p.pid === newPid || !/dsh\/lib\/bin\.js/.test(p.cmdline)) continue;
+    // How many children it still holds, and whether any is a non-dsh process —
+    // those are the MCP stdio servers it spawned. That count, not the number of
+    // stray dsh, is what says whether a leaked generation still owns channels.
+    const children = procs.filter((c) => c.ppid === p.pid);
+    const stdioServers = children.filter((c) => !/dsh\/lib\/bin\.js/.test(c.cmdline)).length;
     // ppid 1 means it was orphaned — exactly the leak that matters.
-    found.push(`pid=${pid} ppid=${ppid ?? "?"}`);
+    found.push({ pid: p.pid, ppid: p.ppid, stdioServers });
   }
   return found;
 }
@@ -474,6 +482,17 @@ export class DshBridge {
         if (server) this.#startupTimeoutServers.add(server);
       }
     });
+    // The client's diagnostics do not all land on stderr — some go through its
+    // logger, whose stream is the child's stdout. A lazy listener cannot steal
+    // bytes from the JSON-RPC stream, and the filter means protocol frames are
+    // scanned but never printed.
+    client.child?.stdout?.on("data", (chunk) => {
+      const text = String(chunk);
+      if (!MCP_CLIENT_LINE.test(text)) return;
+      for (const line of text.split("\n")) {
+        if (MCP_CLIENT_LINE.test(line)) console.log(`[dsh-bridge] mcp-client: ${line.trim()}`);
+      }
+    });
     const tSpawned = Date.now() - startedAt;
     console.log(`[dsh-bridge] child process spawned at +${tSpawned}ms generation=${this.#generation}`);
     // Retry the initialize handshake — it may race the async adapter
@@ -853,9 +872,10 @@ export class DshBridge {
    */
   #warnOnLiveGenerations(newPid) {
     const stale = foreignDshProcesses(newPid);
-    if (stale.length) {
-      console.error(`[dsh-bridge] ${stale.length} other dsh process(es) alive alongside pid=${newPid}: ${stale.join(", ")} — old generations must die before the next spawn, or their stdio children keep the new one from connecting`);
-    }
+    if (!stale.length) return;
+    const holding = stale.filter((s) => s.stdioServers > 0).length;
+    const list = stale.map((s) => `pid=${s.pid} ppid=${s.ppid} stdio=${s.stdioServers}`).join(", ");
+    console.error(`[dsh-bridge] ${stale.length} other dsh process(es) alive alongside pid=${newPid}, ${holding} still holding MCP stdio children: ${list} — a generation that died still owning a channel is why the next one reports its servers disconnected`);
   }
 
   async shutdown() {
