@@ -19,6 +19,9 @@
 
 ## 4. 验收
 
-- [ ] 4.1 真机：装/卸 `packs/knowledge` 各一次，不手动刷新，入口即时出现/消失、路由可进/不可进。把命令与截图/输出写进 `evidence.md`。
-- [ ] 4.2 该变更与 `graduate-memory-and-zhiyu-surfaces` 的验收联动：memory/zhiyu 装/卸同样即时生效。若 4.1 通过，本项以同一机制成立，记录即可。
-- [ ] 4.3 等一次含本变更的公开 CI run 报绿后再归档。
+- [~] 4.1 真机：装/卸 `packs/knowledge` 各一次，不手动刷新，入口即时出现/消失、路由可进/不可进。把命令与截图/输出写进 `evidence.md`。
+      —— 需真机/浏览器；hermetic e2e（`e2e/packs.spec.js`「no reload」）+ `test-app-config-refresh.mjs` 5/5 绿（@ `d25a1ea26`），交 CI/真机。
+- [~] 4.2 该变更与 `graduate-memory-and-zhiyu-surfaces` 的验收联动：memory/zhiyu 装/卸同样即时生效。若 4.1 通过，本项以同一机制成立，记录即可。
+      —— 同一 `refreshAppConfig()` 机制，随 4.1 真机验收。
+- [~] 4.3 等一次含本变更的公开 CI run 报绿后再归档。
+      —— 代码+单测绿 @ `d25a1ea26`；CI 全绿由后续公开 run 判。

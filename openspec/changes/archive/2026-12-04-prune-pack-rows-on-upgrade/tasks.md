@@ -26,4 +26,5 @@
 ## 4. 验收
 
 - [x] 4.1 真机（或 hermetic 目录）跑一次 v1→v2 往返，确认残留消失且 modified 项按规则保留。写进 `evidence.md`。
-- [ ] 4.2 等一次含本变更的公开 CI run 报绿后再归档。（提交已推 gitee/main；CI 绿后由归档步骤勾选。）
+- [~] 4.2 等一次含本变更的公开 CI run 报绿后再归档。（提交已推 gitee/main；CI 绿后由归档步骤勾选。）
+      —— 代码+单测绿 @ `659d089c3`/`433a0320c`（`test-pack-upgrade-prune.mjs` 5/5）；CI 全绿由后续公开 run 判。
