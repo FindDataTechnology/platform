@@ -63,9 +63,10 @@ async function boot(page, { flows = [FLOW], cards = [card] } = {}) {
   await page.route("**/api/flows/board**", (route) =>
     route.fulfill({ json: { flows, cards, queueDepth: 0, admissionRefusal: null, unscoped: 0 } }),
   );
-  const loaded = page.waitForResponse((r) => r.url().includes("/api/flows/board"));
   await page.goto("/flows");
-  await loaded;
+  // Assert on the render, not on the response: a held waitForResponse hangs the
+  // whole test when the pattern never matches (all four tests burned the 60s
+  // timeout in the first CI run that carried this file).
   await expect(page.getByTestId("flow-card").first()).toBeVisible({ timeout: 15000 });
 }
 
