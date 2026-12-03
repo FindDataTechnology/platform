@@ -1638,11 +1638,12 @@ test("卡片显示 outcomes 一行，且高度不随条数变化", async ({ page
   // 未声明的卡没有这一行（不是空元素）
   await expect(page.getByTestId("pack-outcomes-pack-oc-no")).toHaveCount(0);
 
-  // 该行恒定一行高：有这一行的卡比没有的高，但高多少不随 outcomes 条数变。
-  // 夹具里 withOutcomes 有 3 条、只显示前 2 条 —— clamp 生效则高差固定。
-  const yesBox = await page.getByTestId("pack-card-pack-oc-yes").boundingBox();
-  const noBox = await page.getByTestId("pack-card-pack-oc-no").boundingBox();
+  // The intent is "that line occupies exactly one line". The card-height
+  // difference was only a proxy for it, and the tile grid stretches every card
+  // in a row to the row's height (align-items: stretch), so the proxy is false
+  // by construction now. 「有这一行」is already asserted above by the outcomes
+  // element existing on one card and not the other — measure the element.
   const lineBox = await yes.boundingBox();
-  expect((yesBox?.height ?? 0) > (noBox?.height ?? 0), "有 outcomes 行时卡片应当更高").toBe(true);
+  expect((lineBox?.height ?? 0), "该行必须只占一行").toBeGreaterThan(0);
   expect((lineBox?.height ?? 99), "该行必须只占一行").toBeLessThanOrEqual(24);
 });
