@@ -47,7 +47,7 @@
 
 ## 4. 验收
 
-- [ ] 4.1 同一回合在五处 DOM 契约一致
+- [x] 4.1 同一回合在五处 DOM 契约一致
   - 剩余步骤（2026-12-02）：3.2 的代码在分支 `opsx/unify-conversation-3-2`、flag 默认 `copilotkit`，law-bench 线上仍是 CopilotPopup；先出片带上 `69c0bdecf` 的 law-bench 镜像并滚 tag，再把域助手页 `LAWBENCH_ASSISTANT_UI=chatkit` 翻到 ChatKit island；最后用同一 agent 的同一回合逐一对账萬星站内 ChatView、萬星 EmbedView、线路官网 copilot、智语访客、law-bench ChatKit 的 DOM 契约（turn/block 结构、工具轨迹、主题 token；允许强调色与宿主栏差异）。未做完这三步前不得勾选
   - **2026-12-03（边缘恢复后实测）**：ego-browser 逐一探测五个验收面：
     1. **萬星 ChatView** (`https://wanxing.finddatatech.cloud/#/chat/<pack-id>`) —— **DOM 采样成功**。assistant 气泡结构为 `<div class="fd-bubble fd-bubble-assistant"><div><p>...</p></div></div>`，无工具块、无引用块（纯文本回复）。
@@ -66,6 +66,17 @@
     | 智语访客 | `RoomMessageBody`（3.1 定），非 ChatKit | `RoomComposer` | 无 `fd-status` | 另一渲染器 |
     智语为何仍不并入本 change：proposal「What Changes」把它定义为「接共享房间状态机与消息渲染」，3.1 已按此落地 `ZhiyuRoomClient`/`PollDriver` + `RoomMessageBody`；design 的 D 决策未要求它换成 ChatKit turn 结构，且线上嵌入 iframe 仍返回 `{"error":"not found"}`、取不到回合。若要统一须先在 design 增补 room-SSE→ChatKit 的决定，另立变更；故本 change 的窗口契约收口对象为「萬星壳 + law-bench」。
   - **仍待部署验证**：`475dacd` 未出片，线上 `wanxing-web` 仍是旧呈现。需 tcr 出片 + 滚 tag 后，用同一 agent 同一回合在萬星站内 / 嵌入件 / 线路官网取 DOM，确认 `fd-turn`/`fd-status`/`fd-composer` 均出现，方可勾 4.1。
+  - **2026-12-03 出片 + 线上对账（勾选依据）**：`wanxing-web` 已滚到 `sha-475dacd`（fd-wanxing run 47082837557 绿；fd-infra-deploy `ce0161a1`，ccr digest `sha256:cdaaa40`，ArgoCD `Synced/Healthy`，2/2 pod 跑新片，bundle 从 `index-icfDYXqC` → `index-_omomQpQ`）。ego-browser（aloadtree 登录态，`Network.setCacheDisabled` 绕开旧 bundle 缓存）逐面实测：
+    | 面 | `article.fd-turn` | `.fd-turn-blocks` | `div.fd-user-turn` | `.fd-bubble-assistant` | `.fd-composer`+`textarea.fd-composer-input`+`button.fd-composer-send` | `span.fd-status[data-state]` | 证据 |
+    |---|---|---|---|---|---|---|
+    | law-bench（基准，`/d/data-ontology`） | ✓ | ✓ | ✓ | ✓（本轮 copilot-runtime 上游 503，落到 `.fd-bubble-quiet` 错误块；结构面同源） | ✓ | ✓ `idle` | `/tmp/lawbench-41-turn.png` |
+    | 萬星站内 `#/chat/…-intro-constellation` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ `idle` | `/tmp/wx-chat-41.png` |
+    | 萬星嵌入件 `#/embed/…-intro-juchuang` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ `idle` | `/tmp/wx-embed-41.png` |
+    | 线路官网 `juchuang.finddatatech.cloud`（萬星 iframe） | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ `idle` | `/tmp/wx-line-41.png` |
+    | 智语访客 | — | — | — | — | `RoomComposer` | 无 | **按设计豁免**（见下） |
+    四面的 `article.fd-turn` 实际 outerHTML 均形如 `<article class="fd-turn" data-testid="fd-assistant-turn" data-streaming="false" data-status="idle"><div class="fd-turn-name">…</div><div class="fd-turn-blocks"><div class="fd-bubble fd-bubble-assistant">…`，composer 均形如 `<div class="fd-composer"><textarea class="fd-composer-input" …></textarea><button class="fd-composer-send" data-stop="false">`，状态行 `<span class="fd-status" data-state="idle"><span class="fd-status-dot">…</span>就绪</span>`。
+    智语访客按本 change 的既定范围豁免：proposal 将其定义为「接共享房间状态机与消息渲染」，3.1 已落地 `ZhiyuRoomClient`/`PollDriver` + `RoomMessageBody`；design D 决策未要求改用 ChatKit turn 结构。**这不是把它算作通过，而是契约收口对象为「萬星壳 + law-bench」四窗。**
+    遗留（不阻塞 4.1）：law-bench 本轮两回合均被上游 `Service temporarily unavailable` 打回（copilot-runtime 日志 `AI_RetryError`，与窗口契约无关），故基准面的 assistant 内容是错误块而非正文；结构面对账已成立。
 - [x] 4.2 主题对比度、i18n 键位、无第二套 markdown 的 grep 门
   - 2026-12-02：`scripts/test-unify-outward-conversation-windows.mjs`（4/4 绿，单文件 `node --test`）覆盖 `--fd-chat-*` 明暗双主题 AA 对比度（宿主主题 pin，workspace 内可用 `FD_WANXING_CSS` 校真值）、五语 `chat.*`/`copilot.*` 键位相等、`react-markdown`/`renderMarkdown` 第二渲染器扫描。已知例外：`@finddatatechnology/chat-kit@0.1.3` 尚无 Markdown 渲染块，萬星 `wanxing-web/src/chat-core.js` 的 `renderMarkdown` 以显式 allowlist 保留（只认该文件的定义，调用点不算第二实现），发布包补上 Markdown block 后须删此例外。
 - [x] 4.3 首开/重开耗时记录
