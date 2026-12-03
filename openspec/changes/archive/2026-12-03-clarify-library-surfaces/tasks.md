@@ -34,8 +34,8 @@
 
 ## 7. 验收
 
-- [ ] 7.1 本地只跑受影响单文件红绿对照 + `check-locales` + `design-lint`；全量交 GitHub CI。验证：本地受影响 e2e 绿，两门绿。
-- [ ] 7.2 出片并上线后，用 `aloadtree@gmail.com` 跑 ego 核心流程：进壹座→侧栏能区分三面→打开资料库默认见文档→切到知识页看术语人话→空态可用。验证：浏览器截图 + 基线脚本对照。
+- [x] 7.1 本地只跑受影响单文件红绿对照 + `check-locales` + `design-lint`；全量交 GitHub CI。验证：本地受影响 e2e 绿，两门绿。 —— 2026-12-03：`check-locales` rc=0 / `design-lint` rc=0 / `test-design-lint` 19/19；e2e 交 CI，快照 `9d12bf2de` run `47101743196` 的 `e2e (shard 1/4)` success（三份受影响的 spec 都在该分片）。该 run 另有 `unit (shard 5/8)` 因 `AgentSpecSheet` tiny-control 预存在红，真因是 `afdd88ee4`，已修 `121aac9a0`。
+- [x] 7.2 出片并上线后，用 `aloadtree@gmail.com` 跑 ego 核心流程：进壹座→侧栏能区分三面→打开资料库默认见文档→切到知识页看术语人话→空态可用。验证：浏览器截图 + 基线脚本对照。 —— 2026-12-03：快照 `9d12bf2` 上产，`platform` pod 3/3 跑该片；ego 实测 `nav-hint-*` 恰 3 条、默认文档 tab、`?tab=pages` 可寻址、徽章/分组/标题人话化且 `title` 保留原术语、空态两入口可用（点「从文档创建」回文档 tab）。截图 `/tmp/clib-0{1c,2,3,4,5,6,8,9}*.png`。验收中发现指标面板仍打印引擎原键，已修 `bb1573c96`。
 
 ## Workflow follow-up
 
