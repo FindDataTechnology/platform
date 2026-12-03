@@ -1565,6 +1565,21 @@ async function initDshAgent() {
           // takes; the human is already talking to a ready workspace.
           await timed("mcp-tier-restart", () => ctx.dshBridge.restart({ mcpPatchPath: full.patchPath }));
           console.log(`[mcp-tier] deferred ${ctx.wakeMcp.deferred} server(s) written and child restarted (${full.entries.length} total, hot-swap off)`);
+          // The `unregistered_mcp` line above is measured on the CORE-ONLY
+          // generation, before this deferred tier exists — it is not evidence
+          // the deferred servers failed. This re-read, AFTER the restart, is the
+          // real answer: did the deferred servers reach the model's roster?
+          // (2026-12-04: the pre-deferred line listed 36 servers and was
+          // mistaken for a registration failure.)
+          try {
+            const { byServer } = await ctx.dshBridge.toolRegistry();
+            const { unregisteredServers } = await import("./lib/wake-metrics.js");
+            const declaredNames = full.entries.map((e) => e?.config?.serverName).filter(Boolean);
+            const missing = [...new Set(unregisteredServers(declaredNames, Object.keys(byServer ?? {})))];
+            console.warn(`[wake] unregistered_after_tier=${missing.length}${missing.length ? ` :: ${missing.join(", ")}` : ""}`);
+          } catch (err) {
+            console.warn(`[wake] post-tier registry read failed: ${err?.message || err}`);
+          }
         } else {
           console.log(`[mcp-tier] deferred ${ctx.wakeMcp.deferred} server(s) written for hot-swap (${full.entries.length} total)`);
         }
