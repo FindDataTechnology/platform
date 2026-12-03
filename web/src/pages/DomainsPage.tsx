@@ -59,6 +59,19 @@ export function DomainsPage() {
                       <span className="text-sm font-semibold">{pick(d.label, d.label_en)}</span>
                       {d.demo?.agent ? <span className="font-mono text-[0.7rem] text-primary">{pick(d.demo.agent.name, d.demo.agent.name_en)}</span> : null}
                       <span className="text-sm text-muted-foreground">{pick(d.dossier?.outcomes?.[0]?.zh ?? d.intro ?? d.tagline, d.dossier?.outcomes?.[0]?.en ?? d.intro_en ?? d.tagline_en)}</span>
+                      {/* The same two axes the other surfaces show, from the same
+                          payload: a card's door comes from `faces`, and `uses`
+                          is the reverse of a capability's `used_by`. */}
+                      {d.faces?.length ? (
+                        <span className="font-mono text-[0.68rem] text-muted-foreground">
+                          {zh ? "对外形态" : "Faces"}: {d.faces.map((f) => f.kind).join(" · ")}
+                        </span>
+                      ) : null}
+                      {d.uses?.length ? (
+                        <span className="font-mono text-[0.68rem] text-muted-foreground">
+                          {zh ? `用到 ${d.uses.length} 个能力域` : `${d.uses.length} capability domain(s)`}
+                        </span>
+                      ) : null}
                       <span className="mt-1 flex flex-wrap items-center gap-2 text-xs">
                         {/* py-1 rather than the tighter pill: this badge sits inside the
                             card's <a>, so it is not itself a hit target — but the

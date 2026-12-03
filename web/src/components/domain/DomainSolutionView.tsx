@@ -3,7 +3,7 @@
 // hero, an asymmetric 12-column core, then the try-it walkthrough band.
 // Pages own data loading, routing and the back link; this file owns the shape.
 import { useState, type ReactNode } from "react";
-import type { Domain } from "@/lib/domainsRender";
+import type { CapabilityDomain, Domain } from "@/lib/domainsRender";
 
 const DEMO = "https://demo.finddatatech.cloud";
 const MARKET = "https://facet.finddatatech.cloud/";
@@ -181,9 +181,11 @@ export function DomainSolutionView({
   onBack,
   related = [],
   trialHref,
+  capabilities = [],
 }: {
   d: Domain;
   zh: boolean;
+  capabilities?: CapabilityDomain[];
   onBack?: () => void;
   related?: Related[];
   /** A real in-domain trial conversation for this domain (hosts with chat). */
@@ -207,6 +209,14 @@ export function DomainSolutionView({
     : pick(d.lineLabel, d.lineLabel_en);
   const scrollDemo = () => document.getElementById("domain-demo")?.scrollIntoView({ behavior: "smooth", block: "start" });
   const included = dossier?.included;
+  // Three orthogonal axes (decouple-capability-solution-faces): the door comes
+  // from `faces`; `uses` are the capability domains this solution is built on;
+  // `distinct`/`solves` are the two prose fields that must not be a template.
+  const faces = d.faces ?? [];
+  const distinct = d.distinct ? pick(d.distinct.zh, d.distinct.en) : "";
+  const solves = d.solves ?? [];
+  const capById = new Map(capabilities.map((c) => [c.id, c]));
+  const usedCaps = (d.uses ?? []).map((id) => capById.get(id)).filter((c): c is NonNullable<typeof c> => Boolean(c));
   const faq = dossier?.faq ?? [];
   const ex = dossier?.example_exchange;
 
@@ -354,7 +364,17 @@ export function DomainSolutionView({
         ) : null}
 
         <Block title={zh ? "入口" : "Entry"} className="lg:col-span-5">
-          {canLink ? (
+          {faces.length ? (
+            <ul className="space-y-2">
+              {faces.map((f) => (
+                <li key={f.url} className="flex flex-wrap items-baseline gap-2.5">
+                  <span className="font-mono text-[0.68rem] uppercase tracking-[0.1em] text-muted-foreground">{f.kind}</span>
+                  <a href={f.url} target="_blank" rel="noopener noreferrer" className="text-[0.9rem] text-primary no-underline hover:underline">{f.url.replace(/^https?:\/\//, "")} ↗</a>
+                  {f.verified_at ? <span className="font-mono text-[0.66rem] text-muted-foreground">{zh ? "上次实测" : "verified"}: {f.verified_at}</span> : null}
+                </li>
+              ))}
+            </ul>
+          ) : canLink ? (
             <a href={d.entry.url} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg border border-primary px-4 py-2.5 text-[0.9rem] text-primary no-underline hover:bg-primary/5">{pick(d.entry.name, d.entry.name_en)} ↗</a>
           ) : d.access === "tool" ? (
             <p className="text-[0.9rem] leading-7 text-muted-foreground">{zh ? "这是给 agent 调用的工具面；上面那句请求是最快的验证。" : "This is an agent-callable tool face; the one-line request above is the fastest check."}</p>
@@ -362,6 +382,41 @@ export function DomainSolutionView({
             <p className="text-[0.9rem] leading-7 text-muted-foreground">{zh ? "内部试用，暂不提供对外入口。" : "Internal trial — no public entry is offered yet."}</p>
           )}
         </Block>
+
+        {distinct ? (
+          <Block title={zh ? "不同之处" : "What is different"} className="lg:col-span-12">
+            <p className="text-[0.95rem] leading-7">{distinct}</p>
+          </Block>
+        ) : null}
+
+        {solves.length ? (
+          <Block title={zh ? "它解决什么" : "What it solves"} className="lg:col-span-12">
+            <ol className="space-y-4">
+              {solves.map((s2) => (
+                <li key={s2.problem_zh}>
+                  <p className="font-semibold leading-7">{pick(s2.problem_zh, s2.problem_en)}</p>
+                  <p className="mt-1 text-[0.9rem] leading-7 text-muted-foreground">
+                    <b className="mr-2 font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">{zh ? "证据" : "EVIDENCE"}</b>
+                    {pick(s2.evidence_zh, s2.evidence_en)}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          </Block>
+        ) : null}
+
+        {usedCaps.length ? (
+          <Block title={zh ? "用到的能力域" : "Capability domains it uses"} className="lg:col-span-12">
+            <ul className="space-y-1.5">
+              {usedCaps.map((c) => (
+                <li key={c.id} className="text-[0.92rem] leading-7">
+                  <b className="mr-2">{pick(c.label, c.label_en)}</b>
+                  <span className="text-muted-foreground">{pick(c.tagline, c.tagline_en)}</span>
+                </li>
+              ))}
+            </ul>
+          </Block>
+        ) : null}
 
         {related.length ? (
           <Block title={zh ? "相关领域" : "Related domains"} className="lg:col-span-12">

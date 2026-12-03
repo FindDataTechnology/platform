@@ -135,6 +135,13 @@
         "server/notify-mcp.js"
       ],
       "_comment": "通知收件箱面(add-broadcast-and-notification-inbox 3.1):notify_inbox_list / notify_inbox_act 两工具;owner 由 NOTIFY_OWNER_EMAIL 按 per-user profile 注入,与 input-request 同一条纪律;act 走动作闸(registry+preflight+mandate+risk),通知不额外授予任何权限"
+    },
+    "flow": {
+      "command": "node",
+      "args": [
+        "server/flow-mcp.js"
+      ],
+      "_comment": "流转卡 MCP 面（improve-flow-board-and-projects 6.2）：flow_list/card_list/card_show/card_create/card_comment/card_return 六工具，走 /api/flows/mcp/* loopback 桥。派单与签收在服务端被拒——审批门只属于人。身份由 FLOW_MCP_OWNER_EMAIL 按 per-user profile 注入，与 board-read / input-request 同一条纪律。"
     }
   },
   "skills": [

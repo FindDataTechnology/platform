@@ -38,6 +38,26 @@ export const STATION_TARGET_KINDS = Object.freeze([...SUPPORTED_TARGET_TYPES]);
 // `llm-judged` + rubric + JUDGE_ASSERTION_CAP) — only the kind vocabulary is
 // widened, and unknown kinds still fail closed. This is recorded in the change
 // design as the one place the shared vocabulary was extended.
+// What each kind needs declared on the assertion. One source for the UI form
+// AND the MCP tool description (improve-flow-board-and-projects D11): a copy in
+// the frontend would drift from the evaluator, and a drifted vocabulary is how
+// a criterion silently stops firing.
+//
+// `requires` lists the assertion fields the evaluator actually reads; anything
+// with an empty list is satisfied by the run's own facts.
+export const CARD_ASSERTION_PARAMS = Object.freeze({
+  "artifact-exists": ["target"],
+  "command-succeeds": [],
+  "output-contains": ["expect"],
+  "file-contains": ["target", "expect"],
+  "exit-code": ["expect"],
+  "post-materialized": [],
+  "first-round-fired": [],
+  "report-landed": [],
+  "escalate-bounded": ["expect"],
+  "llm-judged": ["rubric"],
+});
+
 export const CARD_ASSERTION_KINDS = Object.freeze([
   ...TRIAL_ASSERTION_KINDS,
   "artifact-exists",

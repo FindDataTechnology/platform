@@ -227,6 +227,17 @@ export const INTERNAL_BRIDGES = [
     note: "routes act on this cell's own jobs",
   },
   {
+    // The tool-registry introspection (debug/toolRegistry, added 2026-12-03).
+    // The registry lives in this cell's dsh child, so the cell driving it is
+    // the only caller that can mean anything by the answer. READ-ONLY: the
+    // handler is a GET and returns tool names, never schemas or arguments.
+    email: "registry-bridge@internal",
+    match: (req) =>
+      req.method === "GET"
+      && (req.path === "/api/debug/tool-registry" || req.path.startsWith("/api/debug/tool-registry/")),
+    note: "read-only introspection of this cell's own runtime",
+  },
+  {
     // `chart_bind` (add-chart-data-binding): a dsh-plugin tool declaring the data
     // call behind the chart this turn produced. Only ever acts on the CURRENT
     // turn's chart — it cannot name another session's.

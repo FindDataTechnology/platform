@@ -388,3 +388,143 @@ test("assembly: a tool station resolves against the configured MCP servers", asy
   assert.equal(bad.status, 409);
   assert.equal(bad.body.error, "station_unresolved");
 });
+
+// ── assertion-kinds (improve-flow-board-and-projects 1.1) ───────────────────
+
+test("1.1 assertion-kinds is the server's own vocabulary, not a copy", async () => {
+  const h = await harness();
+  const { CARD_ASSERTION_KINDS } = await import("../server/task-flow.js");
+  const r = await call(h.base, "GET", "/api/flows/assertion-kinds");
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.kinds.map((k) => k.kind).sort(), [...CARD_ASSERTION_KINDS].sort(), "the endpoint and the evaluator must be one list");
+  const fileContains = r.body.kinds.find((k) => k.kind === "file-contains");
+  assert.deepEqual(fileContains.requires, ["target", "expect"], "the form needs the params the evaluator reads");
+  h.close();
+});
+
+// ── card block and projectId (2.2 / 4.1) ────────────────────────────────────
+
+test("2.2 card attributes ride through create and come back on the board", async () => {
+  const h = await harness();
+  await putFlow(h.base);
+  const card = { priority: "high", labels: ["urgent"], dueAt: "2026-12-20", assignee: "aloadtree@gmail.com" };
+  const created = await call(h.base, "POST", "/api/flows/content/cards", { prompt: "带属性", stationId: "draft", card });
+  assert.equal(created.status, 200, JSON.stringify(created.body));
+  assert.deepEqual(created.body.card.card, card);
+  const board = await call(h.base, "GET", "/api/flows/board");
+  assert.deepEqual(board.body.cards.find((c) => c.id === created.body.card.id).card, card);
+  h.close();
+});
+
+test("4.1 create writes projectId; board filters by it, default = unattributed", async () => {
+  const h = await harness();
+  await putFlow(h.base);
+  const withProject = await call(h.base, "POST", "/api/flows/content/cards", { prompt: "带项目", stationId: "draft", projectId: "proj-a" });
+  const without = await call(h.base, "POST", "/api/flows/content/cards", { prompt: "无项目", stationId: "draft" });
+  assert.equal(withProject.body.card.projectId, "proj-a");
+  assert.equal(without.body.card.projectId ?? null, null);
+
+  // The engine is a process singleton, so other tests' cards are on the board
+  // too. Assert membership of OUR cards, not the whole set.
+  const ids = (r) => r.body.cards.map((c) => c.id);
+  const onlyA = await call(h.base, "GET", "/api/flows/board?projectId=proj-a");
+  assert.ok(ids(onlyA).includes(withProject.body.card.id), "the project's card is visible under its project");
+  assert.ok(!ids(onlyA).includes(without.body.card.id), "an unattributed card is NOT visible under a project");
+
+  const onlyDefault = await call(h.base, "GET", "/api/flows/board?projectId=default");
+  assert.ok(ids(onlyDefault).includes(without.body.card.id), "default = unattributed");
+  assert.ok(!ids(onlyDefault).includes(withProject.body.card.id), "default excludes attributed cards");
+
+  const all = await call(h.base, "GET", "/api/flows/board");
+  assert.ok(ids(all).includes(withProject.body.card.id) && ids(all).includes(without.body.card.id), "no filter means every project");
+  h.close();
+});
+
+// ── attempts and comments (3.2) ─────────────────────────────────────────────
+
+test("3.2 comments append and leave the card's station and verdict untouched", async () => {
+  const h = await harness();
+  await putFlow(h.base);
+  const created = await call(h.base, "POST", "/api/flows/content/cards", { prompt: "被评论", stationId: "draft" });
+  const id = created.body.card.id;
+  const before = (await call(h.base, "GET", "/api/flows/board")).body.cards.find((c) => c.id === id);
+
+  assert.equal((await call(h.base, "POST", `/api/flows/cards/${id}/comments`, { body: "第一条" })).status, 200);
+  assert.equal((await call(h.base, "POST", `/api/flows/cards/${id}/comments`, { body: "第二条" })).status, 200);
+
+  const list = await call(h.base, "GET", `/api/flows/cards/${id}/comments`);
+  assert.deepEqual(list.body.items.map((c) => c.body), ["第一条", "第二条"], "append-only, chronological");
+  assert.equal(list.body.omitted, 0);
+
+  const after = (await call(h.base, "GET", "/api/flows/board")).body.cards.find((c) => c.id === id);
+  assert.equal(after.flow.stationId, before.flow.stationId, "a comment does not move the card");
+  assert.deepEqual(after.flow.verdict ?? null, before.flow.verdict ?? null, "a comment does not decide anything");
+
+  assert.equal((await call(h.base, "POST", `/api/flows/cards/${id}/comments`, { body: "   " })).status, 400, "empty body refused");
+  h.close();
+});
+
+test("3.2 attempts reads the existing history, not a new store", async () => {
+  const h = await harness();
+  await putFlow(h.base);
+  const created = await call(h.base, "POST", "/api/flows/content/cards", { prompt: "两次执行", stationId: "draft" });
+  const id = created.body.card.id;
+  const r = await call(h.base, "GET", `/api/flows/cards/${id}/attempts`);
+  assert.equal(r.status, 200);
+  assert.ok(Array.isArray(r.body.attempts), "attempts is always an array");
+  assert.ok(Array.isArray(r.body.reassignments), "reassignments ride the same read");
+  h.close();
+});
+
+// ── agent front door (6.1) ──────────────────────────────────────────────────
+
+test("6.1 the approval gate: dispatch and accept are refused for the agent", async () => {
+  const h = await harness();
+  await putFlow(h.base);
+  const created = await call(h.base, "POST", "/api/flows/content/cards", { prompt: "agent 想派单", stationId: "draft" });
+  const id = created.body.card.id;
+
+  for (const verb of ["dispatch", "accept"]) {
+    const r = await call(h.base, "POST", `/api/flows/mcp/${verb}`, { id, ownerEmail: "aloadtree@gmail.com" });
+    assert.equal(r.status, 403, `${verb} must be refused`);
+    assert.equal(r.body.error, "approval_gate_human_only");
+  }
+  // And nothing moved: the negative case is worthless if the card changed.
+  const after = (await call(h.base, "GET", "/api/flows/board")).body.cards.find((c) => c.id === id);
+  assert.equal(after.flow.stationId, "draft");
+  assert.equal(after.paused, true, "the card was never dispatched");
+  h.close();
+});
+
+test("6.1 the agent may create, comment, and return only its own card", async () => {
+  const h = await harness();
+  await putFlow(h.base);
+  const owner = "aloadtree@gmail.com";
+
+  const created = await call(h.base, "POST", "/api/flows/mcp/card_create", { flowId: "content", prompt: "agent 建卡", ownerEmail: owner });
+  assert.equal(created.status, 200, JSON.stringify(created.body));
+  assert.equal(created.body.card.paused, true, "created, not started");
+
+  const id = created.body.card.id;
+  assert.equal((await call(h.base, "POST", "/api/flows/mcp/card_comment", { id, body: "进展", ownerEmail: owner })).status, 200);
+
+  // A card owned by someone else is invisible AND unreturnable.
+  const strangers = await call(h.base, "POST", "/api/flows/mcp/card_return", { id, reason: "x", ownerEmail: "stranger@example.com" });
+  assert.ok(strangers.status === 404 || strangers.status === 403, `must refuse, got ${strangers.status}`);
+
+  const mine = await call(h.base, "POST", "/api/flows/mcp/card_return", { id, reason: "需要重做", ownerEmail: owner });
+  assert.equal(mine.status, 200, JSON.stringify(mine.body));
+  assert.equal(mine.body.card.flow.verdict.outcome, "returned");
+  h.close();
+});
+
+test("6.1 card_return refuses without a reason", async () => {
+  const h = await harness();
+  await putFlow(h.base);
+  const owner = "aloadtree@gmail.com";
+  const created = await call(h.base, "POST", "/api/flows/mcp/card_create", { flowId: "content", prompt: "无理由退回", ownerEmail: owner });
+  const r = await call(h.base, "POST", "/api/flows/mcp/card_return", { id: created.body.card.id, ownerEmail: owner });
+  assert.equal(r.status, 400);
+  assert.equal(r.body.error, "reason_required");
+  h.close();
+});

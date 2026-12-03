@@ -480,7 +480,7 @@ class PlatformSdkServer extends HarnessSdkJsonRpcServer {
     const filter = typeof params?.filter === "string" ? params.filter : "";
     let names;
     try {
-      names = this.ctx.tools.schemas().map((s) => s?.name).filter((n) => typeof n === "string");
+      names = (this.ctx.get("tools")?.schemas?.() ?? []).map((s) => s?.name).filter((n) => typeof n === "string");
     } catch (err) {
       return { error: `registry unreadable: ${err?.message || err}`, names: [] };
     }

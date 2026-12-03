@@ -47,6 +47,7 @@ export function DomainDetailPage() {
                 onBack={() => navigate("/domains")}
                 related={related}
                 trialHref={handoff.ok ? handoff.path : undefined}
+                capabilities={data.capabilities ?? []}
               />
             );
           })()}

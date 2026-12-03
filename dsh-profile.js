@@ -1836,6 +1836,18 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
     };
   }
 
+  // Owner identity for the flow bridge (improve-flow-board-and-projects D2):
+  // the stdio child has no session, so the per-user profile names the caller.
+  // The bridge decides authorization server-side; this env is only the CLAIMED
+  // owner it combines with the request's own identity, so a widened claim still
+  // cannot dispatch or accept.
+  if (servers.flow?.command && ownerEmail) {
+    servers.flow = {
+      ...servers.flow,
+      env: { ...(servers.flow.env || {}), FLOW_MCP_OWNER_EMAIL: String(ownerEmail).trim().toLowerCase() },
+    };
+  }
+
   // Owner identity for the notify bridge (add-broadcast-and-notification-inbox
   // 3.1): same discipline as input-request — the stdio child has no session, so
   // the per-user profile names the owner in its env. Without an owner the tool
