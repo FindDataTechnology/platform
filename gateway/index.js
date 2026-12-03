@@ -271,7 +271,7 @@ function loginHeroEnv() {
     return null;
   }
 }
-app.get("/api/config", (req, res, next) => {
+app.get("/api/config", async (req, res, next) => {
   if (resolveUser(req)?.email) return next();
   res.json({
     documentsEnabled: true,
@@ -280,7 +280,7 @@ app.get("/api/config", (req, res, next) => {
     // `ownerInbox` below: the web reads /api/config once at boot from the
     // gateway before any cell exists, so a cell-only field is invisible on a
     // hosted deployment. Summary only — no file paths leave the server.
-    kernel: kernelSummary(),
+    kernel: await kernelSummary(),
     packMarketplace: process.env.PACK_MARKETPLACE === "1",
     assistantName: brandingEnv("ASSISTANT_NAME"),
     companyName: brandingEnv("COMPANY_NAME"),

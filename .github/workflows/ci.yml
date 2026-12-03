@@ -363,6 +363,15 @@ jobs:
       - name: Knowledge package version alignment
         run: node scripts/check-knowledge-pkg.mjs
 
+      # 内核诚实健康（make-substrate-kernel-health-honest）：版本漂移与宿主消费。
+      # 旧 /api/config 的 kernel.ok 只查文件存在（economic 恒真），绿没触达判定环。
+      - name: Substrate kernel version drift + host consumption
+        run: node scripts/check-substrate-kernel.mjs
+
+      # 同一模块的运行时判定：四路由必须真能 import + 最小调用，而非文件存在。
+      - name: Substrate kernel routes callable
+        run: node scripts/probe-substrate-kernel.mjs
+
       # Facet 角色靠逐文件 COPY：index.js 新 import 一个未上清单的模块，平台角色
       # 照常起、只有 facet 角色 CrashLoop（2026-12-01 sha-e96eb10 实撞：
       # run-domain-client.js 漏进 COPY 行 → /app/facet/index.js ERR_MODULE_NOT_FOUND）。
