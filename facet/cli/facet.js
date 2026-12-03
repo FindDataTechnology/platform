@@ -645,11 +645,11 @@ async function writeModuleSnapshot(detail, { harness, project, quiet = false }) 
     }
     for (const entry of entries) {
       const file = moduleFilePath(kind, entry, target, harness);
-      const { marker, text } = renderModuleEntry(kind, entry, { packId: detail.id, harness });
+      const { marker, text, ledgerText } = renderModuleEntry(kind, entry, { packId: detail.id, harness });
       let current = "";
       try { current = await readFile(file, "utf8"); } catch (err) { if (err?.code !== "ENOENT") throw err; }
       await writeFile(file, upsertModuleBlock(current, marker, text), "utf8");
-      const block = text.trimEnd();
+      const block = (ledgerText ?? text).trimEnd();
       appliedLedger.record({
         harness, kind, path: file, hash: appliedLedger.hashOf(block), marker,
         packId: detail.id, version,
