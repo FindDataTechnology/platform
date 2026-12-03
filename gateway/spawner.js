@@ -727,7 +727,7 @@ export function createCellRegistry(config) {
   // free port and three mkdirs before it writes the cell record, so any guard
   // reading the record (cells.get(userId).starting) misses exactly the window
   // two parallel requests would both observe.
-  function ensure(user) {
+  async function ensure(user) {
     const userId = userIdFor(user.email);
     // Tombstone suppression (add-cell-lifecycle 3.3): a destroyed cell never
     // re-binds on traffic — the standing order is dead until an operator
@@ -737,6 +737,20 @@ export function createCellRegistry(config) {
       const err = new Error("cell destroyed");
       err.code = "cell_destroyed";
       return Promise.reject(err);
+    }
+    // Consume the disk meter's `over` state (park-platform-cells 0.3.4). The
+    // state was computed and never read, so nothing refused anything and a
+    // test could pass while production stayed silent. A cell whose workspace is
+    // over the hard limit is not woken: it is the exact growth this change
+    // exists to stop, and waking it writes more.
+    try {
+      const d = await diskMeter.read(path.join(dataRoot, userId));
+      if (d?.state === "over") {
+        return { refused: "cell_disk_over_limit", userId, disk: d };
+      }
+    } catch {
+      // A cell whose bytes cannot be read is not over its limit — measuring
+      // must never turn a read failure into a refusal (same rule as dataBudget).
     }
     const existing = cells.get(userId);
     if (existing && existing.state === "running") {

@@ -4,8 +4,19 @@
 // 一个内容生产租户的 workspace 长到 1051 MiB，加上会话历史，节点长期悬在 kubelet 的驱逐线上
 // （nodefs 5% 硬阈值 / 10% 回收目标）反复抖动——facet 因 hostPath 钉在同机，被驱逐后停摆 15 分钟。
 //
-// 这一层只回答"用了多少、离上限多远"。**它不做删除**：workspace 里是用户的真产出，
-// 腾空间必须由用户导出/清理，任何"平台帮你删"都是事故。
+// 这一层回答"用了多少、离上限多远"，并且**可以**删 `workspace/`——但这个"可以"
+// 是有范围的，不是通则：
+//
+//   2026-12-03 环境所有者裁决：当前部署只有测试用户，允许删除。`workspace/` 是
+//   `platform-cell-state-protection` 三类里唯一声明为可再生的（cell 唤醒时 spawner
+//   会 mkdir 一个空目录，所以删掉不阻断启动）。
+//
+//   **对真实用户数据不得这么做。** 上面 budget-cell-disk-usage 的原始判断
+//   （「workspace 里是用户的真产出，平台帮你删都是事故」，见 archive 2026-11-20）
+//   对真实用户依然成立；本裁决只覆盖这个测试环境，真实用户上线前必须重新决策。
+//
+// 删除因此是**显式开关**：`CELL_WORKSPACE_EVICT=on` 才会真的 unlink（默认 off，
+// 此时只测量并报告"会淘汰谁"）。没有任何启动路径或状态读取会自动触发它。
 //
 // 读取是带 TTL 的：48 个 cell × 递归遍历不可能挂在每个状态请求上。
 
@@ -172,25 +183,41 @@ export function workspaceLimitBytes(env = process.env) {
   return Math.round(mb * 1024 * 1024);
 }
 
+/** Deletion is opt-in: only an explicit `CELL_WORKSPACE_EVICT=on` unlinks (see the header). */
+export function workspaceEvictEnabled(env = process.env) {
+  return String(env?.CELL_WORKSPACE_EVICT ?? "").trim().toLowerCase() === "on";
+}
+
 /**
  * Evict whole workspaces, smallest set of least-recently-used first, until the
  * total is under `limitBytes`. `cells` are `{userId, root, workspaceBytes,
  * lastActiveMs}`; `protectUserId` is never evicted (the one waking now).
  *
- * Returns the evicted user ids, newest-last so the caller can log the order.
+ * **Deletes nothing unless `evict: true` is passed** — with it false (the
+ * default) this is a dry run that reports the same `wouldEvict` order, so a
+ * caller can log "these would go" without any data loss. The one caller passes
+ * `workspaceEvictEnabled()`; nothing else may flip it on.
+ *
  * A workspace that cannot be removed is skipped and reported, never fatal: one
  * undeletable directory must not block freeing the others.
  */
-export async function evictLeastRecentlyUsed(cells, limitBytes, { protectUserId = null, removeDir = rm, log = () => {} } = {}) {
+export async function evictLeastRecentlyUsed(cells, limitBytes, { protectUserId = null, removeDir = rm, log = () => {}, evict = false } = {}) {
   let total = cells.reduce((n, c) => n + (c.workspaceBytes || 0), 0);
-  if (total <= limitBytes) return { totalBytes: total, evicted: [], failed: [] };
+  if (total <= limitBytes) return { totalBytes: total, evicted: [], failed: [], wouldEvict: [] };
   const order = [...cells]
     .filter((c) => c.userId !== protectUserId)
     .sort((a, b) => (a.lastActiveMs || 0) - (b.lastActiveMs || 0));
   const evicted = [];
   const failed = [];
+  const wouldEvict = [];
   for (const c of order) {
     if (total <= limitBytes) break;
+    if (!evict) {
+      // Dry run: the list a human needs to decide, with no unlink.
+      wouldEvict.push(c.userId);
+      total -= c.workspaceBytes || 0;
+      continue;
+    }
     try {
       await removeDir(path.join(c.root, "workspace"), { recursive: true, force: true });
       total -= c.workspaceBytes || 0;
@@ -200,7 +227,7 @@ export async function evictLeastRecentlyUsed(cells, limitBytes, { protectUserId 
       failed.push({ userId: c.userId, error: e?.message || String(e) });
     }
   }
-  return { totalBytes: total, evicted, failed };
+  return { totalBytes: total, evicted, failed, wouldEvict };
 }
 
 // ── /data capacity budget (park-platform-cells 0.3) ─────────────────────────
@@ -212,7 +239,19 @@ export async function evictLeastRecentlyUsed(cells, limitBytes, { protectUserId 
 //
 // The budget is AVAILABLE BYTES, not a fixed byte count — a fixed number is
 // wrong on every node of a different size. CELL_DATA_RESERVE_MB overrides.
+//
+// Refusing a write is the same 2026-12-03 test-environment decision as the
+// workspace eviction above: refusing breaks a user's action, which was the
+// original objection (budget-cell-disk-usage, archive 2026-11-20). It is
+// accepted here because every current user is a test user; revisit before real
+// user data exists.
 
+// The reserve is the threshold the write path refuses on. It is env-sourced
+// (CELL_DATA_RESERVE_MB) and MUST be present in the deployment manifest —
+// a default constant that no manifest carries means the refusal depends on a
+// number nobody set, and a test can pass while production never refuses
+// (0.3.4). The default is only a safety floor for a node whose manifest is
+// missing the knob.
 export const DATA_RESERVE_DEFAULT_MB = 4096;
 
 export function dataReserveBytes(env = process.env) {
