@@ -1945,6 +1945,32 @@ const MIGRATIONS = [
       `CREATE INDEX IF NOT EXISTS idx_knowledge_feeds_owner ON knowledge_feeds(owner_scope)`,
     ],
   },
+  {
+    // flexible-surface-composition: surface candidate/override layer. AI writes
+    // CANDIDATES only (via surface_compose MCP); accept/lock/fork are owner-only
+    // REST gestures. Status is a closed set: candidate | accepted | locked |
+    // superseded | rejected | forked. Only one row per (pack_id, surface_id) is
+    // `accepted` at a time — the read face resolves the active override from it.
+    // Items are federated ids until object-lens-foundation lands; this table
+    // does NOT define a second address space.
+    version: 150,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS surface_candidates (
+        id TEXT PRIMARY KEY,
+        pack_id TEXT NOT NULL,
+        surface_id TEXT NOT NULL,
+        surface_spec TEXT NOT NULL,
+        evidence TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'candidate',
+        proposed_by TEXT,
+        created_at TEXT NOT NULL,
+        decided_at TEXT,
+        decided_by TEXT,
+        lineage TEXT
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_surface_candidates_active ON surface_candidates(pack_id, surface_id, status)`,
+    ],
+  },
 
 ];
 

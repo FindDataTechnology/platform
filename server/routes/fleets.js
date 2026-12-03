@@ -40,6 +40,7 @@ import { validateOrchestration, expandedEdges, dispatchAllowed, constraintsOf, C
 import { getHarness } from "../../lib/harness-catalog.js";
 import { validateFleetDraft, applyFleetDraft } from "../fleet-architect.js";
 import { buildConsoleViewModel } from "../console-blocks/index.js";
+import { surfaceCandidateStore } from "../surface-candidates.js";
 import { splitToolTarget } from "../tool-turn.js";
 import { resolveServerEndpoint, resolveStdioServerConfig } from "../../lib/action-executor.js";
 import { classifyProvenance, classifyRuling, deriveOwnerGrade, isAgentRuling, agentCoord } from "../../lib/precedent-grade.js";
@@ -2389,7 +2390,10 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // with no template lineage has no console: an honest empty block list.
       const templatePackId = fleet.sourceTemplate?.packId ?? null;
       const installed = templatePackId ? dbModule.getInstalledPack(templatePackId) : null;
-      const section = installed?.manifest?.console ?? null;
+      // console 是默认 surface spec；owner 接受覆盖后读面呈现覆盖面并标注已覆盖，
+      // 无覆盖时 section 与变更前逐字节一致（flexible-surface-composition）。
+      const override = templatePackId ? surfaceCandidateStore().activeConsoleSection(templatePackId) : null;
+      const section = override ?? installed?.manifest?.console ?? null;
       // The declared contract (acceptance/monitoring) rides the SAME installed
       // manifest reading as `console`. Passed even when `section` is null: a
       // pack can declare acceptance without declaring console blocks, and the
@@ -2420,6 +2424,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // publish/unpublish control without a second round-trip.
       view.fleet.published = Boolean(fleet.consoleSlug);
       view.fleet.slug = fleet.consoleSlug ?? null;
+      if (override) view.surfaceState = "overridden"; // 「已覆盖」；默认面不新增键
       res.json(view);
     } catch (err) {
       console.error("[fleets] console error:", err.message);
@@ -2450,7 +2455,8 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       if (!fleet) return res.status(404).json({ error: "no fleet for this owner+pack", code: "run_readout_no_fleet" });
       const templatePackId = fleet.sourceTemplate?.packId ?? null;
       const installed = templatePackId ? dbModule.getInstalledPack(templatePackId) : null;
-      const section = installed?.manifest?.console ?? null;
+      const override = templatePackId ? surfaceCandidateStore().activeConsoleSection(templatePackId) : null;
+      const section = override ?? installed?.manifest?.console ?? null;
       const installedManifest = installed?.manifest ?? null;
       if (!section && !installedManifest) {
         return res.json({
@@ -2474,6 +2480,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
       view.fleet.published = Boolean(fleet.consoleSlug);
       view.fleet.slug = fleet.consoleSlug ?? null;
+      if (override) view.surfaceState = "overridden";
       res.json(view);
     } catch (err) {
       console.error("[fleets] run-readout error:", err.message);
