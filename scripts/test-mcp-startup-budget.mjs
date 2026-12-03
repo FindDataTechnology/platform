@@ -197,3 +197,19 @@ test("the jitter is stable for a given server name", async () => {
   const b = await entriesWith({});
   assert.equal(a.remote.reconnect.initialDelayMs, b.remote.reconnect.initialDelayMs, "same name ⇒ same offset, boots stay reproducible");
 });
+
+// The member writer rewrites the SHARED patch file on every fleet/chat post.
+// Before this case, that rewrite re-derived 4s for every remote entry and
+// silently undid the deferred tier — 21 of 40 servers stayed unregistered on
+// 2026-12-03 even with the deferred fix shipped.
+test("a member composition keeps the deferred budgets on the shared patch", async () => {
+  const home = makeHome();
+  const dirs = { dshHome: home, mcpConfig: join(home, "mcp.json") };
+  const { writeMemberMcpPatch } = await import(pathToFileURL(join(REPO_ROOT, "dsh-profile.js")).href);
+  await writeMemberMcpPatch({ dirs, personaPreset: "probe", benchCredential: null });
+  const yml = readFileSync(join(home, "profiles", "platform", "mcp.patch.yml"), "utf8");
+  const budgets = [...yml.matchAll(/serverName: (\S+)[\s\S]{0,4000}?startupTimeoutMs: (\d+)/g)]
+    .map((m) => [m[1], Number(m[2])]);
+  const remote = budgets.find(([n]) => n === "remote");
+  assert.equal(remote?.[1], 15000, `remote entry budget: ${JSON.stringify(budgets)}`);
+});
