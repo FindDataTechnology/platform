@@ -213,3 +213,21 @@ test("a member composition keeps the deferred budgets on the shared patch", asyn
   const remote = budgets.find(([n]) => n === "remote");
   assert.equal(remote?.[1], 15000, `remote entry budget: ${JSON.stringify(budgets)}`);
 });
+
+// Regression (2026-12-03, fourth call site): `dshUpdateMcp` — reached by line
+// credential renewal on EVERY turn, plus CRUD and focus switches — rewrote the
+// same shared patch without `deferredTier`, so each turn put the remotes back
+// at the 4s ready budget. Measured live: 21 of 40 entries at 4000 even after
+// the deferred write had set 15000.
+//
+// This pins the call site itself, not the writer: the writer honouring
+// deferredTier is covered above. What broke here is that the caller never
+// asked. dshUpdateMcp is only reachable on a live runtime, so it is always the
+// deferred tier.
+test("dshUpdateMcp rewrites the patch on the deferred tier, not the ready budget", async () => {
+  const src = readFileSync(join(REPO_ROOT, "server.js"), "utf8");
+  const body = src.slice(src.indexOf("ctx.dshUpdateMcp = "));
+  const call = body.slice(body.indexOf("await writeMcpPatch({"), body.indexOf("});", body.indexOf("await writeMcpPatch({")));
+  assert.ok(call.length > 0, "dshUpdateMcp must still call writeMcpPatch");
+  assert.match(call, /deferredTier:\s*true/, `dshUpdateMcp's writeMcpPatch call must pass deferredTier: true — got: ${call.replace(/\s+/g, " ").slice(0, 200)}`);
+});
