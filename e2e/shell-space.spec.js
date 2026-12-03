@@ -12,12 +12,19 @@ const VIEWPORT = { width: 1600, height: 1000 };
 
 test.use({ viewport: VIEWPORT });
 
-/** How many cards share the first row — i.e. the grid's column count. */
-function firstRowColumns() {
-  const cards = Array.from(document.querySelectorAll('[data-testid^="pack-card-"]'));
-  if (cards.length < 2) return 0;
-  const top = cards[0].getBoundingClientRect().top;
-  return cards.filter((c) => Math.abs(c.getBoundingClientRect().top - top) < 2).length;
+/** The grid's column count, read from the resolved track list.
+ *
+ * Counting the cards sharing the first row under-reports whenever the page
+ * holds fewer cards than tracks — the count then tracks the data, not the
+ * layout, and the assertion passes or fails for the wrong reason. The
+ * computed `grid-template-columns` is the layout itself.
+ */
+function gridColumns() {
+  const card = document.querySelector('[data-testid^="pack-card-"]');
+  const grid = card?.parentElement;
+  if (!grid) return 0;
+  const tracks = getComputedStyle(grid).gridTemplateColumns;
+  return tracks && tracks !== "none" ? tracks.trim().split(/\s+/).length : 0;
 }
 
 async function gotoMarket(page) {
@@ -53,16 +60,16 @@ test.describe("content owns the space", () => {
     const toggle = page.getByTestId("pack-filter-rail-toggle");
     await expect(toggle).toBeVisible();
 
-    const openCols = await page.evaluate(firstRowColumns);
+    const openCols = await page.evaluate(gridColumns);
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    const closedCols = await page.evaluate(firstRowColumns);
+    const closedCols = await page.evaluate(gridColumns);
     expect(closedCols).toBeGreaterThan(openCols);
   });
 
   test("the tile grid grows past four columns on a wide screen", async ({ page }) => {
     await gotoMarket(page);
     await page.getByTestId("pack-filter-rail-toggle").click();
-    expect(await page.evaluate(firstRowColumns)).toBeGreaterThan(4);
+    expect(await page.evaluate(gridColumns)).toBeGreaterThan(4);
   });
 });
