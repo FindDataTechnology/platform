@@ -46,16 +46,37 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { showToast } from "@/components/ui/toast";
+import { EmptyState } from "@/components/ui/states-kit";
 import { cn } from "@/lib/utils";
 import { summarizeBulkReport } from "@/lib/knowledge-bulk";
 import { insertMarkdownLink, markdownLinkFor, matchLinkTarget } from "@/lib/knowledge-link";
 
 const KnowledgeGraphView = lazy(() => import("./KnowledgeGraphView"));
 
+// The 文档 half lives in the sibling tab (clarify-library-surfaces 3.1). The tab
+// is URL-addressable, so switch it through the URL instead of reaching into a
+// panel that is not mounted. react-router's useSearchParams listens to popstate.
+function setTabParam(tab: "docs" | "pages") {
+  const next = new URLSearchParams(window.location.search);
+  if (tab === "pages") next.set("tab", "pages");
+  else next.delete("tab");
+  const qs = next.toString();
+  window.history.pushState({}, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+// Plain-language labels; the engine's own term stays on the badge's tooltip
+// (TRUST_TERM) so a power user can still grep for it.
 const TRUST_LABEL: Record<string, string> = {
-  "human-reviewed": "人审",
-  "machine-confirmed": "机核",
-  unverified: "未审",
+  "human-reviewed": "人工审核",
+  "machine-confirmed": "机器确认",
+  unverified: "未审核",
+};
+
+const TRUST_TERM: Record<string, string> = {
+  "human-reviewed": "trust=human-reviewed",
+  "machine-confirmed": "trust=machine-confirmed",
+  unverified: "trust=unverified",
 };
 
 const TRUST_CLASS: Record<string, string> = {
@@ -462,7 +483,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
 
   const rename = useCallback(async () => {
     if (!selected) return;
-    const to = window.prompt("新的 concept id（不含 .md）", selected.id);
+    const to = window.prompt("新的页面路径（不含 .md）", selected.id);
     if (!to || to === selected.id) return;
     setPendingRename({ from: selected.id, to });
   }, [selected]);
@@ -504,9 +525,9 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
     <Card className="p-4 space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="text-sm font-semibold">知识页 · OKF Wiki</h3>
+          <h3 className="text-sm font-semibold" title="OKF Wiki">知识页</h3>
           <p className="text-xs text-muted-foreground">
-            Markdown 是真源；信任档由生成/审核事件现算，agent 改写会让人审失效。
+            Markdown 是真源；信任档由生成/审核事件现算，agent 改写会让人工审核失效。
           </p>
         </div>
         <div className="flex gap-2">
@@ -589,7 +610,8 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
               </select>
               <Input
                 className="h-8 text-xs"
-                placeholder="目录 space"
+                placeholder="分组（可选）"
+                title="space"
                 value={creating.space}
                 onChange={(e) => setCreating((c) => ({ ...c, space: e.target.value }))}
               />
@@ -597,6 +619,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
             <Input
               className="h-8 text-xs"
               placeholder="新页标题"
+              data-testid="knowledge-create-title"
               value={creating.title}
               onChange={(e) => setCreating((c) => ({ ...c, title: e.target.value }))}
               onKeyDown={(e) => { if (e.key === "Enter") void create(); }}
@@ -740,7 +763,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="truncate">{p.title}</span>
-                          <span className={cn("rounded px-1 py-1 text-xs", TRUST_CLASS[p.trust])}>
+                          <span className={cn("rounded px-1 py-1 text-xs", TRUST_CLASS[p.trust])} title={TRUST_TERM[p.trust]}>
                             {TRUST_LABEL[p.trust]}
                           </span>
                         </div>
@@ -753,7 +776,9 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                 </div>
               </div>
             ))}
-            {!pages.length && <p className="px-1 text-xs text-muted-foreground">还没有知识页。</p>}
+            {!pages.length && (
+              <p className="px-1 text-xs text-muted-foreground">还没有知识页，右侧可以直接新建。</p>
+            )}
           </div>
           )}
 
@@ -789,13 +814,42 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
         {/* reader / editor */}
         <div className="space-y-3">
           {!selected ? (
-            <div className="rounded border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-              选择或新建一个知识页。
-            </div>
+            <EmptyState
+              title="选择一个知识页开始"
+              hint="知识页是团队的结构化页面：一个概念一页，用 Markdown 写，页面之间可以互相链接。也可以从资料库的文档里提炼生成，或者现在新建一张空白页。"
+              action={
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setTabParam("docs");
+                      // When the docs tab is already the visible one there is
+                      // nothing to switch; land the eye on the ingest card.
+                      requestAnimationFrame(() =>
+                        document.querySelector('[data-testid="ingest-section"]')?.scrollIntoView({ block: "center", behavior: "smooth" }),
+                      );
+                    }}
+                  >
+                    从文档创建
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      const el = document.querySelector<HTMLInputElement>('[data-testid="knowledge-create-title"]');
+                      el?.scrollIntoView({ block: "center", behavior: "smooth" });
+                      el?.focus();
+                    }}
+                  >
+                    新建空白页
+                  </Button>
+                </div>
+              }
+            />
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-2">
-                <span className={cn("rounded px-2 py-1 text-xs", TRUST_CLASS[selected.trust])}>
+                <span className={cn("rounded px-2 py-1 text-xs", TRUST_CLASS[selected.trust])} title={TRUST_TERM[selected.trust]}>
                   {TRUST_LABEL[selected.trust]}
                 </span>
                 <span className="text-xs text-muted-foreground">
@@ -1018,7 +1072,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                   <Input
                     className="h-8 text-xs"
                     list="knowledge-page-ids"
-                    placeholder="链接到 concept id，例如 decisions/refund"
+                    placeholder="链接到页面路径，例如 decisions/refund"
                     value={linkTarget}
                     onChange={(e) => setLinkTarget(e.target.value)}
                   />
