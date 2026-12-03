@@ -3947,6 +3947,16 @@
       "exportFailed": "导出失败",
       "promote": "升格到 Studio"
     },
+    "promote": {
+      "title": "把「{{name}}」升格到 Studio",
+      "body": "创建一份 Studio 草稿，fork 这支团队的在跑配置——各岗位与当前调优——作为新版本的起点。",
+      "forked": "包含：团队各岗位及其当前调优（模型、节奏、KPI 槽位）、编排与已挂载技能。",
+      "notForked": "不包含：记忆与会话历史。",
+      "ok": "已创建晋升草稿",
+      "action": "升格到 Studio",
+      "notConfigured": "Studio 通道未配置",
+      "noOrigin": "该团队没有可晋升的包来源"
+    },
     "credentialPack": {
       "title": "团队凭据包",
       "unreadable": "读取失败",

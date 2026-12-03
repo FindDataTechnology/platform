@@ -3947,6 +3947,16 @@
       "exportFailed": "Export failed",
       "promote": "Promote to Studio"
     },
+    "promote": {
+      "title": "Promote \"{{name}}\" to Studio",
+      "body": "Creates a Studio draft that forks this team's running configuration — its posts and current tuning — as the starting point for a new version.",
+      "forked": "Forked: the team's posts and their current tuning (model, cadence, KPI slots), orchestration and mounted skills.",
+      "notForked": "Not forked: memory and conversation history.",
+      "ok": "Promotion draft created",
+      "action": "Promote to Studio",
+      "notConfigured": "The Studio channel is not configured",
+      "noOrigin": "This team has no pack origin to promote"
+    },
     "credentialPack": {
       "title": "Team credentials",
       "unreadable": "Unreadable",
