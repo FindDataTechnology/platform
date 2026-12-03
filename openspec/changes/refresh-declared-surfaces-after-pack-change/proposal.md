@@ -13,7 +13,7 @@
 ## What Changes
 
 - **安装态变化后，客户端 MUST 在不整页刷新的情况下重新取得 resolved layout**。最少做到：pack 安装、卸载、导入（以及 bundle 导入）成功后，客户端重新拉 `/api/config` 并让依赖 `resolvedLayout` 的组件重渲染。
-- **实现位置二选一，由实现决定**：① 在 `App.tsx` 既有的 `catalog_changed` 处理里补一次 `loadAppConfig(0)`（服务端已广播，天然覆盖其它标签页）；② 在 `web/src/lib/packs-api.ts` 的 install/uninstall/import 成功回调里调 `loadAppConfig(0)`。二者都行；要求是「同一会话内无需手动刷新」。
+- **实现位置二选一，由实现决定**：① 在 `App.tsx` 既有的 `catalog_changed` 处理里补一次 layout 重拉（`refreshAppConfig()`）（服务端已广播，天然覆盖其它标签页）；② 在 `web/src/lib/packs-api.ts` 的 install/uninstall/import 成功回调里调 `refreshAppConfig()`。二者都行；要求是「同一会话内无需手动刷新」。
 - **不改变服务端 layout 派生**：`server/layout.js` 每次请求都从 `installed_packs` 现算，服务端本就新鲜；本变更只修客户端陈旧缓存。
 - **可见性要求的可检化**：验收必须能证明「调用安装后，未刷新页面时 `resolvedLayout.declared` 与服务端一致」。
 
@@ -38,4 +38,4 @@
 ## Assumptions
 
 - `catalog_changed` 在安装/卸载时确实发出（已在 `routes/packs.js:539` 核实）；若某些卸载路径未广播，实现须补广播或用方案②兜底。
-- `loadAppConfig(0)` 的超时为 0 表示不设等待上限（现有签名），失败时保留默认值、不阻塞 UI——与既有启动行为一致。
+- 重拉走 `loadAppConfig` 的默认 1500ms 预算：`AbortSignal.timeout(0)` 会**立即中止**（已实测），传 0 等于永远失败。失败时保留默认/上次布局、不阻塞 UI——与既有启动行为一致。

@@ -8,15 +8,15 @@
 
 ### D1 用既有广播 + 既有刷新入口，不造新的状态通道
 
-服务端安装/卸载已广播 `catalog_changed`（`routes/packs.js:539`），客户端 `App.tsx` 已监听它并做 `listCacheInvalidate("catalog")`。最小改法是在同一个处理器里补一次 `loadAppConfig(0)`：复用已有的 `loadAppConfig` 导出、复用已有的广播、天然覆盖「别的标签页装了包」的情形。不新增 websocket 消息类型。
+服务端安装/卸载已广播 `catalog_changed`（`routes/packs.js:539`），客户端 `App.tsx` 已监听它并做 `listCacheInvalidate("catalog")`。最小改法是在同一个处理器里补一次 `refreshAppConfig()`：复用已有的 `loadAppConfig` 导出、复用已有的广播、天然覆盖「别的标签页装了包」的情形。不新增 websocket 消息类型。
 
 ### D2 备选（若某些路径不广播）：在 packs-api 成功回调里刷新
 
-`web/src/lib/packs-api.ts` 的 `installPack`/`uninstallPack`/导入函数是所有安装入口的共同通道（DomainGuide、FirstResultGuidance、MyPacksView、PackDetailPage、PackDraftsView、FleetTemplateWizard 都经它）。在这些函数成功返回后调 `loadAppConfig(0)` 能保证「本客户端一定刷新」，但覆盖不到其它标签页。实现二选一即可；若 D1 与 D2 都做，需避免重复请求（`loadAppConfig` 幂等，重复无害）。
+`web/src/lib/packs-api.ts` 的 `installPack`/`uninstallPack`/导入函数是所有安装入口的共同通道（DomainGuide、FirstResultGuidance、MyPacksView、PackDetailPage、PackDraftsView、FleetTemplateWizard 都经它）。在这些函数成功返回后调 `refreshAppConfig()` 能保证「本客户端一定刷新」，但覆盖不到其它标签页。实现二选一即可；若 D1 与 D2 都做，需避免重复请求（`loadAppConfig` 幂等，重复无害）。
 
 ### D3 不把 layout 刷新塞进每次 `catalog_changed` 的渲染路径
 
-`catalog_changed` 由多种变更触发（云端 catalog 编辑等）。一次额外的 `/api/config` GET 很便宜，但实现应避免在事件处理器里同步阻塞 UI；`loadAppConfig` 本身吞错误、不阻塞，直接 `void loadAppConfig(0)` 即可。
+`catalog_changed` 由多种变更触发（云端 catalog 编辑等）。一次额外的 `/api/config` GET 很便宜，但实现应避免在事件处理器里同步阻塞 UI；`loadAppConfig` 本身吞错误、不阻塞，直接 `void refreshAppConfig()`（默认 1500ms 预算）即可。注意 `AbortSignal.timeout(0)` 会立即中止——不要传 0。
 
 ## Risks / Trade-offs
 
