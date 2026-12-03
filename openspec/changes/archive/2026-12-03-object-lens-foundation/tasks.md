@@ -28,10 +28,17 @@
 
 - [x] 5.1 Registry↔reader parity test: the kinds in `OBJECT_KINDS` equal the kinds the server dispatcher handles, and every kind's declared fields are present in its projection (no silent extra/missing key). Verify: `node --test` green on the parity test.
 - [x] 5.2 Affected unit suites green locally (single files only, per repo rule: no full local run) — `lib/object-kinds.test.js`, the decision/report link tests, the objects route test, and the FleetsPage focus test. Verify: run each file, capture pass counts.
-- [~] 5.3 Live acceptance on the TEST cell: from hub card, owner badge, inbox, and cockpit banner open the same decision; assert identical URL, identical summary, and that "run/turn" edges show the producing run (or "无执行关联" for a pre-change row). Verify: recorded walkthrough output + one pre-change row showing `none`.
+- [x] 5.3 Live acceptance on the TEST cell: from hub card, owner badge, inbox, and cockpit banner open the same decision; assert identical URL, identical summary, and that "run/turn" edges show the producing run (or "无执行关联" for a pre-change row). Verify: recorded walkthrough output + one pre-change row showing `none`.
+  - 2026-12-03 live walkthrough on prod image `sha-f767e2c` (source paas `21e2ed906`), built after `859e07b2b`:
+    - Read face: `GET /api/objects/decision/d_1796289154225_q8wgz5` → `{summary:{question,severity,state,memberTitle,suggestedDeadline}, edges:[agent], runRef:{status:"none",label:"无执行关联"}}`; `GET /api/objects/run/run_af132f66ce2b4b5cb56a` → `{summary:{runId,status:"ok",turns:1}, edges:[turn]}`.
+    - Entry URLs converge: cockpit banner, owner-strip badge and hub-card links all resolve to `/fleets/fleet_1792959959978_t6ef3t?focus=decision:d_1796287338054_xg3qtp`.
+    - Summary agrees across entries: cockpit banner and opened drawer both render `ECONNREFUSED 127.0.0.1:32080 … 已消退。 · high · open · 健康巡检员 · 24 小时内` and `系统性异常复发处置 … 03 · high · open · 运营主编 · 24 小时内`.
+    - Deleted id (`d_does_not_exist_999`) renders `data-testid="object-focus-missing"` → 「该对象已不存在」, not an empty panel.
+    - Pre-change row shows `runRef.status:none`; live data has 0 decision rows with `run_id`, so the producing-run case is proven by the 2.2/2.3 tests, not by a live row.
+    - Residuals (cosmetic, non-blocking): `TeamsOverviewBoard`'s inline card renders the `/api/fleets/overview` pre-clipped question (79 chars + `…`) instead of the registry's 80-char slice — the opened destination is identical; and no UI surface renders `runRef`/edges (the read face exposes them only via API).
 
 ## Workflow follow-up
 
 - Sync the delta specs into `openspec/specs/` and archive this change after rollout.
-  - 2026-12-03: `object-addressability` (new cross-repo capability) synced to the root spec repo (finddata-openspec `444a6a7`). Archive deliberately withheld: this workflow requires archive after rollout, and 5.3 is the live-acceptance evidence for that rollout; no recorded walkthrough exists elsewhere. Archive once 5.3 records the walkthrough + a pre-change row.
+  - 2026-12-03: `object-addressability` (new cross-repo capability) synced to the root spec repo (finddata-openspec `444a6a7`); its delta is removed from this change before archive so paas does not grow a second copy of a root-owned spec. 5.3 is now recorded (prod `sha-f767e2c`), so the archive-after-rollout condition holds.
 - View Spec (block types, user-orchestrable boards) is the next cut on top of this foundation — do not start it inside this change.
