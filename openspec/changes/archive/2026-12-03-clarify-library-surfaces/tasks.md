@@ -34,8 +34,8 @@
 
 ## 7. 验收
 
-- [x] 7.1 本地只跑受影响单文件红绿对照 + `check-locales` + `design-lint`；全量交 GitHub CI。验证：本地受影响 e2e 绿，两门绿。 —— 2026-12-03：`check-locales` rc=0 / `design-lint` rc=0 / `test-design-lint` 19/19；e2e 交 CI，快照 `9d12bf2de` run `47101743196` 的 `e2e (shard 1/4)` success（三份受影响的 spec 都在该分片）。该 run 另有 `unit (shard 5/8)` 因 `AgentSpecSheet` tiny-control 预存在红，真因是 `afdd88ee4`，已修 `121aac9a0`。
-- [x] 7.2 出片并上线后，用 `aloadtree@gmail.com` 跑 ego 核心流程：进壹座→侧栏能区分三面→打开资料库默认见文档→切到知识页看术语人话→空态可用。验证：浏览器截图 + 基线脚本对照。 —— 2026-12-03：快照 `9d12bf2` 上产，`platform` pod 3/3 跑该片；ego 实测 `nav-hint-*` 恰 3 条、默认文档 tab、`?tab=pages` 可寻址、徽章/分组/标题人话化且 `title` 保留原术语、空态两入口可用（点「从文档创建」回文档 tab）。截图 `/tmp/clib-0{1c,2,3,4,5,6,8,9}*.png`。验收中发现指标面板仍打印引擎原键，已修 `bb1573c96`。
+- [x] 7.1 本地只跑受影响单文件红绿对照 + `check-locales` + `design-lint`；全量交 GitHub CI。验证：本地受影响 e2e 绿，两门绿。 —— 2026-12-03：`check-locales` rc=0 / `design-lint` rc=0 / `test-design-lint` 19/19。e2e 交 CI：快照 `9d12bf2de`（其 base 是 `4161677a1`）的 run `47101743196`，三份受影响的 spec 实际落在 **shard 2**（`documents-react` 5 条、`library-page` 3 条）与 **shard 3**（`resources-page` 14 条），全部 `0 failed`。该 run 的 `unit (shard 5/8)` 红与本变更无关（`AgentSpecSheet` tiny-control，真因 `afdd88ee4`，已修 `121aac9a0`）；run 整体结论见 evidence §5。**该快照不含本变更落地后的修复**（`121aac9a0` 起的提交都在快照之后），它们要等下一次 mirror 发布才被 CI 判到。
+- [x] 7.2 出片并上线后，用 `aloadtree@gmail.com` 跑 ego 核心流程：进壹座→侧栏能区分三面→打开资料库默认见文档→切到知识页看术语人话→空态可用。验证：浏览器截图 + 基线脚本对照。 —— 2026-12-03：镜像 `ccr.ccs.tencentyun.com/law-bench/platform:sha-9d12bf2`（快照 `9d12bf2`，源 paas `4161677a1`）上产；实测线上 `deploy/platform` 与 3/3 Running 的 pod 三容器均为该 tag（`platform-demo` 同片）。ego 实测 `nav-hint-*` 恰 3 条、默认文档 tab、`?tab=pages` 可寻址、徽章/分组/标题人话化且 `title` 保留原术语、空态两入口可用（点「从文档创建」回文档 tab）。截图 `/tmp/clib-0{1c,2,3,4,5,6,8,9}*.png`。验收中发现指标面板仍打印引擎原键，已修 `bb1573c96`（**不在该镜像里**，随下一片）。
 
 ## Workflow follow-up
 

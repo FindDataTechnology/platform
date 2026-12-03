@@ -42,6 +42,14 @@
 
 ## 5. CI（7.1）
 
-- 快照 `9d12bf2de` 的 CI run `47101743196`：`e2e (shard 1/4)` **success**（`library-page` / `documents-react` / `resources-page` 全在该分片且全绿）、shard 2/3 success，lint→contracts→typecheck→locales→build success。
+- 快照 `9d12bf2de` 的 CI run `47101743196`。**此前这条写错了一次**（说三份 spec 在 shard 1 且该分片 success），按产物核对后更正：三份 spec 落在 **shard 2** 与 **shard 3**，不在 shard 1。逐条读数（artifact `e2e-shard-{2,3}.json`）：
+
+| 分片 | 文件 | 条数 | failed |
+|---|---|---|---|
+| 2 | `documents-react.spec.js` | 5 | 0 |
+| 2 | `library-page.spec.js` | 3 | 0 |
+| 3 | `resources-page.spec.js` | 14 | 0 |
+
+  两个分片各自的 `unexpected` 分别是 1（`fleets.spec.js`）与 1（`pack-agent-scoping.spec.js`），都与本变更无关。`lint→contracts→typecheck→locales→build` 与 `e2e (shard 1/4)` 均 success。
 - 该 run 的 `unit (shard 5/8)` 红与本变更无关：`scripts/test-design-lint.mjs` 断言 `AgentSpecSheet.tsx tiny-control 10>9`，由 `afdd88ee4` 新增的 `py-0.5` 徽章引入。已修（`121aac9a0`，`py-1` 抬到 28px 底线），本地 `test-design-lint` 19/19、`design-lint` rc=0。
-- 因该修复在快照 `9d12bf2` 之后，另切了一次快照只为让 CI 判到修复后的树；结论见本节补记。
+- **覆盖边界（必须记住）**：快照 `9d12bf2de` 的 base 是 `4161677a1`，因此 **不含** 之后的提交——`121aac9a0`（tiny-control 修复）、`bb1573c96`（指标文案）、`988b34248`（copilot board）、`a09696b08`（流转面判据）、`37e9852b9`（e2e 修复）、`075dae649`（归档）以及 shell 相关改动。这些只在**下一次 mirror 发布**后才有 CI 判定，本变更不为它们声称覆盖。
