@@ -1,18 +1,22 @@
 // ── Knowledge bundle store (openspec: knowledge-wiki-okf) ───────────────────
 //
 // Markdown files under PLATFORM_DATA_DIR/knowledge/ are the source of truth.
-// SQLite (db.js) is a rebuildable index: every mutation rewrites the file
-// atomically, then rebuilds the index from the files. Writes are synchronous,
-// so a single process cannot interleave a partial write with a rebuild.
+// SQLite is a rebuildable index: every mutation rewrites the file atomically,
+// then rebuilds the index from the files. Writes are synchronous, so a single
+// process cannot interleave a partial write with a rebuild.
 //
 // Degrade-open: if the directory is unreadable the read paths return empty and
 // the write path throws a specific error the caller can surface — the rest of
 // the platform keeps running.
+//
+// Storage is accessed via a port (knowledge-ports.js). The default is the
+// better-sqlite3 implementation; callers can inject a different implementation
+// (e.g., Node's built-in node:sqlite) for testing or zero-dep deployments.
 
 import fs from "node:fs";
 import path from "node:path";
 import { storeDir } from "./paths.js";
-import * as db from "./db.js";
+import { betterSqlitePort } from "./knowledge-ports.js";
 import {
   splitFrontmatter,
   dumpPage,
@@ -41,6 +45,17 @@ import {
 } from "./knowledge-publication.js";
 
 export const KNOWLEDGE_TYPES = [...HOUSE_TYPES];
+
+// Storage port — injected by host (paas uses betterSqlitePort; tests can inject nodeSqlitePort)
+let storagePort = betterSqlitePort;
+
+export function setStoragePort(port) {
+  storagePort = port;
+}
+
+export function getStoragePort() {
+  return storagePort;
+}
 
 // Starter bodies per house type. Structure only — the author edits or deletes it.
 const TEMPLATES = {
@@ -124,7 +139,7 @@ export function getConcept(id, opts = {}) {
       ...meta,
       scope: "own",
       frontmatter: page.frontmatter,
-      backlinks: db.getKnowledgeBacklinks(meta.id),
+      backlinks: storagePort.getKnowledgeBacklinks(meta.id),
     };
   } catch {
     return getSharedConcept(id, opts);
@@ -333,7 +348,7 @@ export function rebuildIndex() {
     }
   }
   for (const l of links) l.resolved = ids.has(l.toId);
-  db.replaceKnowledgeIndex(pages, links);
+  storagePort.replaceKnowledgeIndex(pages, links);
   return { pages: pages.length, links: links.length };
 }
 
@@ -551,22 +566,22 @@ function lexicalConceptHits(query, { limit = 10 } = {}) {
   if (!expr) return [];
   const q = String(query);
   const viaTrigram = hasNonAscii(q) && q.trim().length >= 3;
-  let rows = viaTrigram ? db.searchKnowledgeFtsTrigram(expr, { limit }) : db.searchKnowledgeFts(expr, { limit });
+  let rows = viaTrigram ? storagePort.searchKnowledgeFtsTrigram(expr, { limit }) : storagePort.searchKnowledgeFts(expr, { limit });
   let via = viaTrigram ? "trigram" : "fts";
   if (!rows.length) {
-    rows = db.searchKnowledgeFts(expr, { limit });
+    rows = storagePort.searchKnowledgeFts(expr, { limit });
     via = "fts";
   }
   if (!rows.length) {
     const like = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
-    rows = db.likeKnowledgePages(like, { limit });
+    rows = storagePort.likeKnowledgePages(like, { limit });
     via = "like";
   }
   return rows.map((r) => ({ id: r.id, title: r.title, snippet: r.snippet || "", via }));
 }
 
 function decorate(hit, { expansion = false } = {}) {
-  const row = db.getKnowledgePageRow(hit.id);
+  const row = storagePort.getKnowledgePageRow(hit.id);
   if (!row) return null;
   const base = {
     kind: "concept",
@@ -583,7 +598,7 @@ function decorate(hit, { expansion = false } = {}) {
     expansion,
   };
   if (row.type === "Attested Computation") {
-    const latest = db.latestKnowledgeAttestation(row.id);
+    const latest = storagePort.latestKnowledgeAttestation(row.id);
     base.attested = latest?.verdict || "unknown";
     base.computedAt = latest?.computedAt || null;
   }

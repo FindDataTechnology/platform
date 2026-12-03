@@ -7,7 +7,7 @@
 // records the last successful baseline.
 
 import schedule from "node-schedule";
-import * as db from "./db.js";
+import * as knowledge from "./knowledge-store.js";
 import { runDigest, digestStatus } from "./knowledge-digest.js";
 
 const DISABLED = process.env.KNOWLEDGE_DIGEST_DISABLED === "1";
@@ -22,9 +22,18 @@ export function startKnowledgeDigestScheduler() {
     console.log("[knowledge-digest] disabled by KNOWLEDGE_DIGEST_DISABLED=1");
     return { disabled: true };
   }
-  if (!db.isDbReady()) {
-    console.log("[knowledge-digest] database unavailable; scheduler not armed");
-    return { disabled: false, armed: false, reason: "db_unavailable" };
+  const port = knowledge.getStoragePort();
+  // Check if storage is ready by trying a simple query
+  let storageReady = false;
+  try {
+    port.listKnowledgeDigests(1);
+    storageReady = true;
+  } catch {
+    storageReady = false;
+  }
+  if (!storageReady) {
+    console.log("[knowledge-digest] storage unavailable; scheduler not armed");
+    return { disabled: false, armed: false, reason: "storage_unavailable" };
   }
   try {
     job = schedule.scheduleJob({ rule: CRON, ...(TZ ? { tz: TZ } : {}) }, () => {
@@ -40,7 +49,7 @@ export function startKnowledgeDigestScheduler() {
   }
 
   // Catch-up after a dormant period.
-  const last = db.lastSuccessfulKnowledgeDigest();
+  const last = port.lastSuccessfulKnowledgeDigest();
   const lastMs = last ? Date.parse(last.ranAt) : 0;
   if (Date.now() - lastMs > CATCHUP_MS) {
     setTimeout(() => void runDigest(), 30_000).unref?.();

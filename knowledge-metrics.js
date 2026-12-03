@@ -5,7 +5,6 @@
 // shared directory, so "own vs shared" reflects what the workspace can see.
 
 import * as knowledge from "./knowledge-store.js";
-import * as db from "./db.js";
 
 function tally(items, keyOf) {
   const out = {};
@@ -40,6 +39,7 @@ function reviewLatency(pages) {
 }
 
 export function knowledgeMetrics() {
+  const port = knowledge.getStoragePort();
   const own = knowledge.listConcepts({ includeBody: false });
   const shared = knowledge.listSharedConcepts({ includeBody: false });
   const all = [...own, ...shared];
@@ -57,7 +57,7 @@ export function knowledgeMetrics() {
       unreviewed: own.length - reviewed,
       latency: reviewLatency(own),
     },
-    search: db.knowledgeSearchStats(),
-    attestations: db.knowledgeAttestationStats(),
+    search: port.knowledgeSearchStats(),
+    attestations: port.knowledgeAttestationStats(),
   };
 }

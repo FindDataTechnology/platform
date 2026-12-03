@@ -7,7 +7,7 @@
 // runtime returns `unavailable` and never falls back to page prose.
 
 import crypto from "node:crypto";
-import * as db from "./db.js";
+import * as knowledge from "./knowledge-store.js";
 import { listConcepts } from "./knowledge-store.js";
 import { COMPUTATION_RUNTIMES as RUNTIMES, COMPUTATION_SPECS, listComputationSpecs } from "./knowledge-computations.js";
 import { daasAllowlist, daasComputations, daasConfig, fetchDaasResult, validateDaasInputs } from "./knowledge-daas.js";
@@ -20,12 +20,16 @@ const RUNNERS = {
     listConcepts({ includeBody: false }).filter((c) => c.type === type).length,
   "bundle.trust-count": ({ trust }) =>
     listConcepts({ includeBody: false }).filter((c) => c.trust === trust).length,
-  "bundle.link-count": () => db.listKnowledgeLinks().filter((l) => l.resolved).length,
+  "bundle.link-count": () => getPort().listKnowledgeLinks().filter((l) => l.resolved).length,
 };
 
 const REGISTRY = Object.fromEntries(
   Object.entries(COMPUTATION_SPECS).map(([id, spec]) => [id, { ...spec, run: RUNNERS[id] }]),
 );
+
+function getPort() {
+  return knowledge.getStoragePort();
+}
 
 export function listComputations() {
   return [...listComputationSpecs(), ...daasComputations()];
@@ -174,7 +178,7 @@ export async function runAndRecord(concept, inputs = {}) {
   const outcome = await runComputation(concept, inputs);
   const receipt = outcome.receipt;
   const verdict = outcome.verdict === "unavailable" ? "unavailable" : outcome.verdict;
-  db.recordKnowledgeAttestation({
+  getPort().recordKnowledgeAttestation({
     conceptId: concept?.id,
     computation: concept?.frontmatter?.computation ?? null,
     digest: receipt?.digest ?? null,
@@ -186,5 +190,5 @@ export async function runAndRecord(concept, inputs = {}) {
 }
 
 export function latestAttestation(conceptId) {
-  return db.latestKnowledgeAttestation(conceptId);
+  return getPort().latestKnowledgeAttestation(conceptId);
 }

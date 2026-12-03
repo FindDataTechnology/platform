@@ -6,8 +6,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import * as db from "./db.js";
-import { knowledgeDir } from "./knowledge-store.js";
+import * as knowledge from "./knowledge-store.js";
 import { lintBundle } from "./knowledge-lint.js";
 import { listConceptFiles } from "./knowledge-map.js";
 
@@ -25,9 +24,10 @@ function mtimeMs(abs) {
   }
 }
 
-export function computeDigest({ now = Date.now(), reviewAgeDays = REVIEW_AGE_DAYS, bundleDir = knowledgeDir() } = {}) {
+export function computeDigest({ now = Date.now(), reviewAgeDays = REVIEW_AGE_DAYS, bundleDir = knowledge.knowledgeDir() } = {}) {
   const lint = lintBundle(bundleDir, { now, reviewAgeDays });
-  const last = db.lastSuccessfulKnowledgeDigest();
+  const port = knowledge.getStoragePort();
+  const last = port.lastSuccessfulKnowledgeDigest();
   const lastMs = last ? Date.parse(last.ranAt) : 0;
   const rels = listConceptFiles(bundleDir);
   const newOrChanged = rels
@@ -80,20 +80,22 @@ async function deliver(text) {
 }
 
 // One run. Returns the digest and delivery outcome; never throws.
-export async function runDigest({ now = Date.now(), reviewAgeDays = REVIEW_AGE_DAYS, bundleDir = knowledgeDir(), deliverFn = deliver } = {}) {
+export async function runDigest({ now = Date.now(), reviewAgeDays = REVIEW_AGE_DAYS, bundleDir = knowledge.knowledgeDir(), deliverFn = deliver } = {}) {
   if (running) return { skipped: true, reason: "overlap" };
   running = true;
   try {
     const digest = computeDigest({ now, reviewAgeDays, bundleDir });
     const delivery = await deliverFn(formatDigest(digest), digest);
     const ranAt = new Date(now).toISOString();
-    db.recordKnowledgeDigest({ ranAt, ok: true, delivered: delivery.delivered, summary: digest });
+    const port = knowledge.getStoragePort();
+    port.recordKnowledgeDigest({ ranAt, ok: true, delivered: delivery.delivered, summary: digest });
     if (!delivery.delivered) {
       console.warn(`[knowledge-digest] degraded delivery (${delivery.reason})\n${formatDigest(digest)}`);
     }
     return { skipped: false, digest, delivery };
   } catch (err) {
-    db.recordKnowledgeDigest({ ranAt: new Date(now).toISOString(), ok: false, delivered: false });
+    const port = knowledge.getStoragePort();
+    port.recordKnowledgeDigest({ ranAt: new Date(now).toISOString(), ok: false, delivered: false });
     console.error(`[knowledge-digest] failed: ${err?.message || err}`);
     return { skipped: false, error: err?.message || String(err), delivery: { delivered: false } };
   } finally {

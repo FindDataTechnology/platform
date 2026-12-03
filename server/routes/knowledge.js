@@ -12,7 +12,6 @@ import { generateIndexMap } from "../../knowledge-map.js";
 import { runDigest, digestStatus } from "../../knowledge-digest.js";
 import { runAndRecord, latestAttestation, listComputations } from "../../knowledge-attest.js";
 import { knowledgeMetrics } from "../../knowledge-metrics.js";
-import * as db from "../../db.js";
 import { HOUSE_TYPES } from "../../knowledge-okf.js";
 
 function humanActor(req) {
@@ -340,19 +339,21 @@ export function registerKnowledgeRoutes(ctx) {
   });
 
   app.get("/api/knowledge/graph", (_req, res) => {
-    const nodes = db.listKnowledgePageRows().map((p) => ({
+    const port = knowledge.getStoragePort();
+    const nodes = port.listKnowledgePageRows().map((p) => ({
       id: p.id,
       title: p.title || p.id,
       type: p.type,
       trust: p.trust,
       status: p.status,
     }));
-    const edges = db.listKnowledgeLinks().filter((e) => e.resolved).map((e) => ({ from: e.fromId, to: e.toId }));
+    const edges = port.listKnowledgeLinks().filter((e) => e.resolved).map((e) => ({ from: e.fromId, to: e.toId }));
     res.json({ nodes, edges });
   });
 
   app.get("/api/knowledge/digest", (_req, res) => {
-    res.json({ status: digestStatus(), recent: db.listKnowledgeDigests(10) });
+    const port = knowledge.getStoragePort();
+    res.json({ status: digestStatus(), recent: port.listKnowledgeDigests(10) });
   });
 
   app.post("/api/knowledge/digest/run", async (_req, res) => {
