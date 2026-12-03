@@ -46,6 +46,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { showToast } from "@/components/ui/toast";
+import { useCollapsibleRail } from "@/hooks/useCollapsibleRail";
 import { EmptyState } from "@/components/ui/states-kit";
 import { cn } from "@/lib/utils";
 import { summarizeBulkReport } from "@/lib/knowledge-bulk";
@@ -137,6 +138,9 @@ function groupBySpace(pages: KnowledgePage[]) {
 
 export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: string) => void }) {
   const { t } = useTranslation();
+  // Closable list column (openspec: shell-space-ownership, 6.1): the page list
+  // stops reserving 240px when closed, and the reader takes the full width.
+  const listRail = useCollapsibleRail("knowledge");
   const [pages, setPages] = useState<KnowledgePage[]>([]);
   const [types, setTypes] = useState<string[]>([]);
   const [selected, setSelected] = useState<KnowledgePage | null>(null);
@@ -594,9 +598,19 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
         </div>
       )}
 
-      <div className="grid gap-4 md:grid-cols-[240px_1fr]">
+      <div className={listRail.collapsed ? "grid gap-4" : "grid gap-4 md:grid-cols-[240px_1fr]"}>
+        <button
+          type="button"
+          onClick={listRail.toggle}
+          aria-expanded={!listRail.collapsed}
+          aria-controls="knowledge-list"
+          data-testid="knowledge-list-rail-toggle"
+          className="mb-1 hidden h-8 w-fit items-center rounded-md border border-border px-3 text-xs text-foreground hover:bg-muted lg:inline-flex"
+        >
+          {listRail.collapsed ? t("knowledge.rail.show") : t("knowledge.rail.hide")}
+        </button>
         {/* list + create */}
-        <div className="space-y-3">
+        <div className={"space-y-3" + (listRail.collapsed ? " hidden" : "")} id="knowledge-list">
           <div className="space-y-2 rounded border border-border p-2">
             <div className="grid grid-cols-2 gap-1">
               <select

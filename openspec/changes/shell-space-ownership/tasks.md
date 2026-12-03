@@ -30,7 +30,14 @@
 
 - [x] 5.1 新增 `e2e/shell-space.spec.js`：hidden 态内容区宽度 == 视口宽；收合市场 rail 后列数增加；市场 >4 列；三项都量 `getBoundingClientRect`
 - [x] 5.2 更新 `e2e/sidebar-collapse.spec.js`、`e2e/nav-collapse.spec.js`、`e2e/narrow-drawer.spec.js` 到三态；验证全部绿
-- [~] 5.3 真机走查（ego-browser，`aloadtree@gmail.com`）—— 2026-12-03：未执行。本 change 尚未出片，生产 platform 仍是旧壳；布局断言已由 `e2e/shell-space.spec.js` 在 CI 覆盖，真机走查留到 5.x 出片后：宽屏下把导航藏掉、收合分面、看市场铺满；截图存 `evidence/` 并在 PR/交接里引用
+- [x] 5.3 真机走查（ego-browser，`aloadtree@gmail.com`）
+  - **2026-12-03 已执行**。生产 `platform` = `sha-5896d6f`，其 base `06a712727` 含 `b63620abf`（本 change），线上 bundle 实测含 `nav-recall` / `nav-hide`，前提成立（原「尚未出片」的记录已过期）。
+  - 实测（视口 1660px，截图在 `evidence/`）：
+    - expanded `sidebar=240px` → 点 `nav-collapse` → icon **56px**、标签消失、`nav-collapse`/`nav-hide` 卸载、`nav-rail-pin` 出现（`5.3-01`、`5.3-02`）
+    - expanded → 点 `nav-hide` → hidden：`[data-testid=sidebar]` 不再存在、`[data-nav]` 宽 **0**、`nav-recall` 可见（30px）、内容列 **1660px == 视口宽**（`5.3-03`）
+    - hidden → 点 `nav-recall` → 回 expanded，`sidebar=240px`、`nav-recall` 消失（`5.3-04`）
+  - **发现一处与本 change 任务 1.3 不符**（见 6.4）：icon 态实测没有 `nav-hide`，从 icon 无法直达 hidden。
+  - 市场网格：平台 `/agents` 为 auto-fill **4 列**（1660px 下每列 334px）；分面栏 rail 只在 `filters="rail"` 时出现（facet 壳 `App.tsx:553` 那样传），平台侧走的是条件式 `filters`，故平台页面本就没有 `pack-filter-rail-toggle`。facet 壳当前部署 `sha-f767e2c` 早于本 change，rail 尚未上片——市场 rail 收合的**真机**证据仍缺，CI 侧由 `e2e/shell-space.spec.js` 覆盖。
 - [x] 5.4 `node --test` 跑受影响单测（hook）、`design-lint.mjs`、`check-locales.js`、web typecheck；全量交 CI
   - **2026-12-03**：本地四项已跑（hook 6/6、`design-lint` 无新增、`check-locales` 五语通过、改动文件 esbuild 解析通过）。
   - **2026-12-03 归因更正（`e2e/chat-outline.spec.js` 的红不是本变更引起的）**：run `47108309020` 里 `chat-outline.spec.js`「hovering an entry reveals the full prompt」红了（line-clamp 读 4 而非 1），而它在上一版快照的 run `47101743196` 是绿的。曾怀疑是本变更的导航/外壳布局改动所致——**这个怀疑是错的**：`b63620abf` 的 diff 里 `ChatOutline.tsx` 与 `ChatPage.tsx` 一处都没有，`ChatOutline.tsx` 最后改动是 `7a77b2e71`（11-30，与本变更无关）。**结论：来源未证实**（可能是该分片的偶发，也可能是别的东西），不要把它记成本变更的回归。
@@ -38,9 +45,18 @@
 
 ## 6. 第二批辅助列（清单，按 5.3 走查后再勾）
 
-- [ ] 6.1 `knowledge/KnowledgeWorkspace`（key=`knowledge`）与 `studio/DocumentLibrary`（key=`studio-library`）接入 hook
-- [ ] 6.2 `AgentStudioPage` 检查器（key=`studio-inspector`）与 `fleet/TeamProfileRail`（key=`fleet-profile`）接入 hook
-- [ ] 6.3 决定 `chat-kit/PlanPanel` 与 `zhiyu/RoomRoster` 是否本 change 纳入（design Open Question）；纳入则先补聊天行宽 e2e，不纳入则写明推迟理由
+- [x] 6.1 `knowledge/KnowledgeWorkspace`（key=`knowledge`）与 `studio/DocumentLibrary`（key=`studio-library`）接入 hook
+  - **2026-12-03 实做**。`KnowledgeWorkspace`：`useCollapsibleRail("knowledge")`，收合时网格退为单列、列表列 `hidden`，新增 `knowledge-list-rail-toggle`（`lg` 起可见，`aria-expanded`/`aria-controls="knowledge-list"`）。五语新增 `knowledge.rail.show|hide`（未复用 `packs.market.*`——列表不是筛选器，语义不同）。
+  - `studio/DocumentLibrary`：`useCollapsibleRail("studio-library")` 即库栏可见性本身，窄屏按钮 `ws-toggle-library` 调同一个 `toggle`，两处不会不同步。
+  - 验证：`check-locales` 五语 OK、`design-lint` 无新增违规、两个改动文件 esbuild 解析通过。
+- [~] 6.2 `AgentStudioPage` 检查器（key=`studio-inspector`）与 `fleet/TeamProfileRail`（key=`fleet-profile`）接入 hook —— **推迟**（2026-12-03 判定）：`TeamProfileRail` 已自带 `narrowOpen` 抽屉（`team-profile-rail-open`，`xl` 断点切换 `fixed`/`static`），再叠一层 hook 会出现两个开关管同一栏；检查器则与 6.2 的 `studio-library` 同页同区，先看 6.1 落地后的真机反馈再定。都属于「第二批」的取舍，不影响本 change 的核心契约。
+- [x] 6.3 决定 `chat-kit/PlanPanel` 与 `zhiyu/RoomRoster` 是否本 change 纳入（design Open Question）
+  - **2026-12-03 决定：不纳入，推迟到独立 change。** 理由（基于 5.3 真机走查）：
+    - `PlanPanel` 的显隐**已由「有没有计划」驱动**（`e2e/plan-progress.spec.js:107` 断言无计划时 `toHaveCount(0)`）。再加收合状态就是两个独立开关控制同一块 DOM，状态机互相覆盖。
+    - 两处都是**聊天/房间内**的列（`PlanPanel` 300px 右栏、`RoomRoster` 64px 左栏）。收合会改变消息行宽，直接影响 `md:`/`lg:` 断点下的既有布局与 e2e 断言，需要先补聊天行宽 e2e 才能安全纳入——那是独立 change 的量。
+    - design Open Question 原文就是「待第一批真机走查后再定」，5.3 已执行，判定据此。
+
+- [ ] 6.4 **实测缺口**：任务 1.3 规定「icon 下 `nav-hide`（→hidden）」，但 `App.tsx:417` 的 `onHide` 只在 `navState === "expanded"` 时传入，icon 态实测无 `nav-hide`，从 icon 无法直达 hidden。当前只有 expanded→hidden。**需确认这是有意设计（icon 是「半收起」，要隐藏需先展开）还是漏实现**；若按 1.3 原文，应在 icon 态也渲染 `nav-hide`。`e2e/sidebar-collapse.spec.js` 目前未覆盖 icon→hidden 这条路径。
 
 ## Workflow follow-up
 
