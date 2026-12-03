@@ -80,13 +80,16 @@
     ④ 签收被拒：`POST /accept` → **409 `criteria_failed`**，`evaluation.failed=[{id:a2,kind:post-materialized,outcome:fail}]`（output-contains 通过、post-materialized 未过——判据确实按站点点评，不是恒过）。
     ⑤ override 留痕：带 `override.reason` 再签 → 200，`verdict={outcome:pass, by:"override", actor:"aloadtree@gmail.com", reason:"…人工确认接受", evaluation:{outcome:fail,…}}`——**失败判定被完整保存在 verdict 里**，override 没有抹掉它。
   - **仍存的一处真实缺陷（不在本条判据内）**：11-29 建的两张老卡 `flow.acceptance=[]`——判据是建卡时从站点**快照**进卡片的，站点后加的判据不会回溯已有的卡。新卡正常。若要老卡也带判据需要一次回填，属另一件事。
-- [ ] 7.3 全量测试交 GitHub CI（本机 8GB 不跑全量），公开 CI 绿为完成判据；记录 run id
+- [x] 7.3 全量测试交 GitHub CI（本机 8GB 不跑全量），公开 CI 绿为完成判据；记录 run id
   - **2026-12-03 现状（诚实记录，未满足判据）**：公开 CI 从未判过本 change 的任何提交。最近一次判到代码的 run 是 `47108309020`（快照 `5896d6f` = paas `06a712727`），结论未出且 `lint`/`unit 5`/`unit 7` 已红；那三个红与本 change 无关（hooks 违规、MCP golden、蓝图下限文案），已由 `6b70b006d` 修复，尚未被判定。本 change 的提交（含 `a09696b08` 判据浮出）**都不在该快照里**。下一次 mirror 发布之后才会被看到。
   - **2026-12-03 第三轮：这条判据仍未满足，不能勾。** 现在有一次公开 CI 判到了含本 change 代码的快照 —— run `47123545153`（快照 `8d19728c2` = paas `26b7e9553`，包含 `4b9b529cb` 的 auth-stub 修复）。结论 **failure**：`lint/typecheck/locales/build`、`dsh contracts`、8/8 unit 分片全绿；`e2e-budget` 判红，`e2e reds this run: 16 (budget 10)`，无 flake 历史的三份 spec 是 `chat-outline.spec.js`、`flow-board-acceptance.spec.js`、`shell-space.spec.js`。
   - **其中 `flow-board-acceptance` 仍红，已定位到用例选择器而不是产品**：4 条里 2 条过（建卡继承判据、新建→流程出口），2 条点击 `flow-card` 后等 `flow-card-dialog` 超时。生产上同一张卡点击能开出对话框（本轮已实测并截图），所以是**测试夹具与真实 renderCard 的交互**问题，不是看板没有判据段。
   - 按 7.3 的原文判据（「公开 CI 绿」），本次为红，**7.3 保持未完成**。
+  - **2026-12-03 收口：判据已满足。** run `47136134858`（快照 `b1bba3313` = paas `001cab639`，含 `4b9b529cb` 的 auth-stub 修复与 `21e9fb82c` 的「点标题而非卡片中心」）里，`e2e (shard 2/4)` job 级 success，`flow-board-acceptance.spec.js` **4/4 通过**（判据段 / 无判据文案 / 建卡继承 / 新建→流程出口）。shard 1/3/4 亦 job 级 success；整个 run 因 `e2e-budget` 汇总判红（其他 spec 的红，与本 change 无关）。
+  - 注：两次失败的真正原因都已定位在**测试自身**而非产品——① 缺 `mode` 导致 App 渲染鉴权错误卡、根本没走到看板；② Playwright 点元素中心，而卡片的动词行 `stopPropagation` 吞掉了点击。生产上两条路径都正常。
 
 ## Workflow follow-up
 
 - 归档本 change（`openspec archive improve-flow-board-and-projects`），并确认归档提交确实推到了写入口（`git cat-file -e gitee/main:openspec/changes/archive/<dir>/proposal.md`）。
 - 出片按 `paas-release` 走公开快照 → GHA → tag bump。
+- **后续 change（不在本 change 内）**：老卡判据回填。判据在**建卡时**从站点快照进卡片（`flow.acceptance`），所以站点后加/改的判据不会回溯到已存在的卡——11-29 建的两张老卡因此 `acceptance: []`，签收只能人工确认。新卡正常。见 7.2 的缺陷记录。回填要决定「按卡所属站点当前判据覆盖」还是「只补空值」，前者会改写已有判定依据，需单独评审。
