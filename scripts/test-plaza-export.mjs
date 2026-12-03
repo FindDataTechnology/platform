@@ -544,3 +544,78 @@ test("capability-domain map rides both machine faces from one curated source", (
   const llms = buildLlmsTxt({ materials: [], counts: { tools: 0 } }, "https://x", genAt);
   assert.ok(llms.includes(HEAD), "llms.txt carries capability domains");
 });
+
+// The curated capability-domain map is public-face data with no derivation
+// behind it, so nothing else would notice a half-translated card or a boundary
+// that merely restates the summary. Each check below can fail: five-locale fill,
+// boundary ≠ summary, a parseable entry URL, and no invented counts on the card.
+const LOCALES = ["zh-CN", "en", "es", "fr", "ja"];
+
+export function validateCapabilityDomainCards(doc) {
+  const errors = [];
+  for (const d of doc?.domains ?? []) {
+    const at = `domain ${d?.slug ?? "(no slug)"}`;
+    if (typeof d?.slug !== "string" || !d.slug.trim()) errors.push(`${at}: missing slug`);
+    if (!doc.clusters?.some((c) => c.id === d?.cluster)) {
+      errors.push(`${at}: cluster ${JSON.stringify(d?.cluster)} is not declared in clusters[]`);
+    }
+    for (const field of ["labels", "summary", "boundary"]) {
+      const missing = LOCALES.filter((l) => typeof d?.[field]?.[l] !== "string" || !d[field][l].trim());
+      if (missing.length) errors.push(`${at}: ${field} is missing ${missing.join(", ")}`);
+    }
+    const zhSummary = d?.summary?.["zh-CN"];
+    const zhBoundary = d?.boundary?.["zh-CN"];
+    if (zhSummary && zhBoundary && zhSummary.trim() === zhBoundary.trim()) {
+      errors.push(`${at}: boundary restates summary — it must say what this domain does NOT do`);
+    }
+    const enSummary = d?.summary?.en;
+    const enBoundary = d?.boundary?.en;
+    if (enSummary && enBoundary && enSummary.trim() === enBoundary.trim()) {
+      errors.push(`${at}: boundary restates summary (en)`);
+    }
+    const entry = d?.entry;
+    if (!entry || typeof entry.kind !== "string") {
+      errors.push(`${at}: entry.kind is required`);
+    } else if (entry.kind !== "internal") {
+      try {
+        const u = new URL(entry.url);
+        if (!u.protocol.startsWith("https:")) errors.push(`${at}: entry.url must be https (got ${entry.url})`);
+      } catch {
+        errors.push(`${at}: entry.url is not a parseable URL (got ${JSON.stringify(entry.url)})`);
+      }
+    }
+    // Invented counts: a curated card states what the domain is, never a metric
+    // nobody measured ("12 sources", "99.9% uptime"). Digits in prose are the tell.
+    for (const field of ["summary", "boundary"]) {
+      for (const l of LOCALES) {
+        if (/\d/.test(d?.[field]?.[l] ?? "")) {
+          errors.push(`${at}: ${field}.${l} carries a number — curated cards state no invented counts`);
+        }
+      }
+    }
+  }
+  return errors;
+}
+
+test("every capability-domain card is fully filled, bounded and free of invented counts", () => {
+  const doc = loadCapabilityDomains();
+  assert.deepEqual(validateCapabilityDomainCards(doc), []);
+});
+
+test("the card gate actually fails: a card missing one locale is rejected", () => {
+  const doc = structuredClone(loadCapabilityDomains());
+  delete doc.domains[0].labels.ja;
+  const errors = validateCapabilityDomainCards(doc);
+  assert.ok(
+    errors.some((e) => e.includes("labels is missing ja")),
+    `expected a missing-ja error, got ${JSON.stringify(errors)}`,
+  );
+});
+
+test("the card gate actually fails: a boundary that restates the summary is rejected", () => {
+  const doc = structuredClone(loadCapabilityDomains());
+  doc.domains[0].boundary["zh-CN"] = doc.domains[0].summary["zh-CN"];
+  doc.domains[0].boundary.en = doc.domains[0].summary.en;
+  const errors = validateCapabilityDomainCards(doc);
+  assert.ok(errors.some((e) => e.includes("boundary restates summary")));
+});
