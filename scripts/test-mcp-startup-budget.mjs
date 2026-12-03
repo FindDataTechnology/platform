@@ -167,7 +167,10 @@ test("deferredTier gives non-core remotes the core budget; the ready path is unt
     const deferred = await load({ deferredTier: true });
     assert.equal(deferred.remote.startupTimeoutMs, 15000, "the deferred write must not be billed against the ready budget");
     assert.equal(deferred.local.startupTimeoutMs, 1500, "local stdio is unchanged by the tier");
-    assert.equal(deferred.pinnedRemote.startupTimeoutMs, 4400, "a per-server budget still wins");
+    // The deferred tier is off the readiness path, so a pinned READY budget
+    // must not keep it there: raise to the core floor, never lower a larger one.
+    assert.equal(deferred.pinnedRemote.startupTimeoutMs, 15000, "deferred raises a pinned ready budget to the core floor");
+    assert.equal(ready.pinnedRemote.startupTimeoutMs, 4400, "the ready write still honours the per-server budget");
   } finally {
     for (const k of Object.keys(saved)) {
       if (saved[k] === undefined) delete process.env[k];

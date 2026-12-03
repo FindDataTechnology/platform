@@ -1133,10 +1133,16 @@ function applyMcpStartupBudget(entries, { deferredTier = false } = {}) {
   for (const e of entries || []) {
     if (!e?.config || typeof e.config !== "object") continue;
     const remote = isRemoteMcpEntry(e);
-    if (e.config.startupTimeoutMs === undefined) {
-      e.config.startupTimeoutMs = deferredTier && remote
-        ? mcpStartupBudget(process.env, remote, true)
-        : mcpStartupBudget(process.env, remote, remote && core.has(e.config.serverName));
+    if (deferredTier && remote) {
+      // The deferred write is off the readiness path, so nothing here should
+      // inherit a READY deadline — not even one the site config pinned at 4s.
+      // Raising (never lowering) keeps an operator's larger explicit value.
+      const floor = mcpStartupBudget(process.env, remote, true);
+      if (e.config.startupTimeoutMs === undefined || e.config.startupTimeoutMs < floor) {
+        e.config.startupTimeoutMs = floor;
+      }
+    } else if (e.config.startupTimeoutMs === undefined) {
+      e.config.startupTimeoutMs = mcpStartupBudget(process.env, remote, remote && core.has(e.config.serverName));
     }
     // A remote entry's 4s budget is a READY deadline, not an availability
     // deadline: under fan-out it is expected to time out on healthy servers.
