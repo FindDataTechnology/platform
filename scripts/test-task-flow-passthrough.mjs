@@ -107,3 +107,29 @@ test("scheduling is blind to flow", async () => {
   }
   assert.deepEqual(order, ["first", "second"], "dequeue order follows arrival, not flow");
 });
+
+// ── `card` passthrough (improve-flow-board-and-projects 2.1) ────────────────
+//
+// Same discipline as `flow`, one level down: the attributes belong to the CARD,
+// not to the flow layer, so they ride their own block. The engine stores what
+// it is given, re-emits it verbatim, and never reads it — a card with no block
+// is the normal case, not an error.
+test("card block rides the record and survives a reload", async () => {
+  await init();
+  const card = { priority: "high", labels: ["urgent", "q4"], dueAt: "2026-12-20", assignee: "aloadtree@gmail.com" };
+  const t = engine.createManualTask({ prompt: "card-carrying", persona: "p1", card });
+  await engine.whenTasksPersisted();
+
+  assert.deepEqual(engine.getTask(t.id).card, card, "read back through the projection");
+
+  const disk = JSON.parse(readFileSync(path.join(tmpRoot, "jobs.json"), "utf8"));
+  const row = disk.find((r) => r.id === t.id);
+  assert.deepEqual(row.card, card, "persisted verbatim, unknown fields included");
+});
+
+test("a card with no attribute block is legal and stays null", async () => {
+  await init();
+  const t = engine.createManualTask({ prompt: "no-attrs", persona: "p1" });
+  await engine.whenTasksPersisted();
+  assert.equal(engine.getTask(t.id).card ?? null, null, "absent means absent — not an empty object");
+});

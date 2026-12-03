@@ -368,6 +368,13 @@ function saveTasks() {
       // is the only writer and the only interpreter; the engine persists and
       // re-emits it verbatim, and MUST NOT use it in scheduling decisions.
       flow: t.flow ?? null,
+      // Card attributes (improve-flow-board-and-projects D5): priority /
+      // labels / dueAt / assignee. A passthrough block beside `flow` on
+      // purpose — `flow` is the flow layer (which station, which criteria,
+      // what verdict) and a card's own properties are not that. The engine
+      // stores and re-emits verbatim, never interprets: sorting and filtering
+      // are view concerns.
+      card: t.card ?? null,
       aggregated: t.aggregated ?? false,
       paused: t.paused,
       // Pause SOURCE (fix-fleet-operator-pause-durability): "operator" vs
@@ -650,7 +657,7 @@ function insertTask(record) {
 // immediately enqueue — no schedule is attached, so no schedule-side
 // lifecycle ever applies. `origin` tags the creating front-end (e.g.
 // { mc: <consoleTaskId> }) and persists with the record.
-function createManualTask({ prompt, persona, agent, tool, sessionTitle, initiator, initiatorPreset, initiatorGroup, origin, executionPolicy = null, carrier = null, packId = null, concurrency = null, workbench = null, humanPriority = false, flow = null }) {
+function createManualTask({ prompt, persona, agent, tool, sessionTitle, initiator, initiatorPreset, initiatorGroup, origin, executionPolicy = null, carrier = null, packId = null, concurrency = null, workbench = null, humanPriority = false, flow = null, card = null, projectId = null }) {
   if (!prompt || typeof prompt !== "string") throw new Error("prompt is required");
   const id = `task_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   // Exactly one target flavor: a cell persona, a market a2a agent, or a tool
@@ -702,6 +709,10 @@ function createManualTask({ prompt, persona, agent, tool, sessionTitle, initiato
     // Creating front-end tag (the MC bridge's idempotency key); persisted,
     // never exposed on the wire.
     origin: origin ?? null,
+    // Card attributes (improve-flow-board-and-projects D5) — passthrough.
+    card: card ?? null,
+    // Project attribution — passthrough; NULL means the 默认项目 bucket.
+    projectId: projectId ?? null,
     // Flow attribution (add-task-flow) — passthrough; the flow layer owns the
     // shape and is the only interpreter.
     flow: flow ?? null,
@@ -757,6 +768,8 @@ function clientShape(t) {
     projectId: t.projectId ?? null,
     // Flow attribution (add-task-flow) — passthrough, never interpreted here.
     flow: t.flow ?? null,
+    // Card attributes — same passthrough discipline (see saveTasks).
+    card: t.card ?? null,
     paused: t.paused,
     // Pause source rides the client shape too (fix-fleet-operator-pause-durability):
     // the fleet reconcile reads jobs through this projection, so without it the
