@@ -121,7 +121,8 @@ test("concept search finds a page and clicking the hit opens it", async ({ page,
   test.skip(!created.ok, `concept create unavailable: ${JSON.stringify(createdBody)}`);
   try {
     await gotoChat(page);
-    await page.goto("/knowledge");
+    // clarify-library-surfaces 3.1: the concept workspace lives under 知识页.
+    await page.goto("/knowledge?tab=pages");
     await page.getByTestId("knowledge-concept-query-input").fill("zhiyuknowledgeprobe");
     await page.getByTestId("knowledge-concept-search").click();
     const hit = page.getByTestId("knowledge-concept-hit").filter({ hasText: "E2E Concept Search Probe" });

@@ -26,6 +26,7 @@ import { useChatStore } from "@platform/core";
 import * as api from "@platform/core";
 import type { DocMeta, CollectionMeta } from "@platform/core";
 import { Icon } from "@/components/ui/icon";
+import { Tabs } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { SkeletonList } from "@/components/ui/states-kit";
@@ -69,8 +70,22 @@ export function DocumentsPage({ send }: { send: (m: ClientMessage) => void }) {
 
   // Deep link from ⌘K object search: /knowledge?doc=<id> focuses that document
   // (selects it + scrolls it into view) once the list has loaded.
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const focusDocId = searchParams.get("doc");
+  // Two sibling surfaces behind one route (clarify-library-surfaces 3.1): the
+  // tab lives in the URL so refresh/deep-link reproduce it. `?doc=` and
+  // `?page=` are deep links into a specific surface, so they win over `tab`.
+  const tab = focusDocId
+    ? "docs"
+    : searchParams.get("page") || searchParams.get("tab") === "pages"
+      ? "pages"
+      : "docs";
+  const setTab = (id: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (id === "pages") next.set("tab", "pages");
+    else next.delete("tab");
+    setSearchParams(next, { replace: true });
+  };
   useEffect(() => {
     if (!focusDocId || enabled === false) return;
     if (!documents.some((d) => d.id === focusDocId)) return;
@@ -135,7 +150,9 @@ export function DocumentsPage({ send }: { send: (m: ClientMessage) => void }) {
         </span>
       }
       titleTestId="documents-title"
-      subtitle={t("documents.list.count", { count: stats.total })}
+      // Locating sentence + count (clarify-library-surfaces 3.3). Reuses the
+      // help glossary line — same promise, one wording to keep true.
+      subtitle={`${t("help.start.glossary.library")} · ${t("documents.list.count", { count: stats.total })}`}
       actions={
         <div className="flex flex-wrap items-center gap-2">
             {stats.ready > 0 && (
@@ -156,10 +173,22 @@ export function DocumentsPage({ send }: { send: (m: ClientMessage) => void }) {
         </div>
       }
     >
-      <div className="mt-6">
-        <KnowledgeWorkspace onConverse={(id) => startConversation(`@concept:${id}`)} />
+      <div className="mt-4 border-b border-border pb-1">
+        <Tabs
+          ariaLabel={t("documents.title")}
+          items={[
+            { id: "docs", label: t("resources.group.document") },
+            { id: "pages", label: t("knowledge.metrics.pages") },
+          ]}
+          value={tab}
+          onChange={setTab}
+          idPrefix="knowledge"
+          itemProps={(id) => ({ "data-testid": `knowledge-tab-${id}` })}
+        />
       </div>
 
+      {/* 文档： ingestion + list + content + retrieval + collections. */}
+      <div role="tabpanel" id="knowledge-panel-docs" aria-labelledby="knowledge-tab-docs" hidden={tab !== "docs"}>
       <div className="mt-6">
         <IngestSection onAdded={() => refreshDocs()} />
       </div>
@@ -234,6 +263,17 @@ export function DocumentsPage({ send }: { send: (m: ClientMessage) => void }) {
       <RetrievalSection />
 
       <CollectionsSection onConverse={startConversation} />
+      </div>
+
+      {/* 知识页： the concept workspace. Mounted only when selected — it owns
+          its own fetch/state and has no reason to run behind the documents tab. */}
+      <div role="tabpanel" id="knowledge-panel-pages" aria-labelledby="knowledge-tab-pages" hidden={tab !== "pages"}>
+        {tab === "pages" && (
+          <div className="mt-6">
+            <KnowledgeWorkspace onConverse={(id) => startConversation(`@concept:${id}`)} />
+          </div>
+        )}
+      </div>
     </PageShell>
   );
 }

@@ -12,9 +12,9 @@
 
 ## 3. `/knowledge` 拆成「文档 / 知识页」两 Tab
 
-- [ ] 3.1 `DocumentsPage` 用 `Tabs` 原语装配两个 tab（`knowledge-tab-docs` / `knowledge-tab-pages`），默认落「文档」；tab 值经 `?tab=pages` 可寻址，刷新/深链复现。验证：默认进页面显示文档列表；URL 带 `?tab=pages` 时打开知识页 tab。
-- [ ] 3.2 把 `IngestSection` / 文档列表 / 集合 / 检索方式归入「文档」tab 面板，`KnowledgeWorkspace` 归入「知识页」tab 面板；去掉两块的上下堆叠。验证：两 tab 互斥，切换时仅激活面板可见；方向键/Home/End 走原语契约。
-- [ ] 3.3 页头 subtitle 改为「定位句 · 文档(N)」（不再纯计数）。验证：页头同时显示定位句与计数；空库时定位句仍在。
+- [x] 3.1 `DocumentsPage` 用 `Tabs` 原语装配两个 tab（`knowledge-tab-docs` / `knowledge-tab-pages`），默认落「文档」；tab 值经 `?tab=pages` 可寻址，刷新/深链复现。验证：默认进页面显示文档列表；URL 带 `?tab=pages` 时打开知识页 tab。
+- [x] 3.2 把 `IngestSection` / 文档列表 / 集合 / 检索方式归入「文档」tab 面板，`KnowledgeWorkspace` 归入「知识页」tab 面板；去掉两块的上下堆叠。验证：两 tab 互斥，切换时仅激活面板可见；方向键/Home/End 走原语契约。
+- [x] 3.3 页头 subtitle 改为「定位句 · 文档(N)」（不再纯计数）。验证：页头同时显示定位句与计数；空库时定位句仍在。
 
 ## 4. 知识页术语降级与空态（在 1129 行版上改）
 
