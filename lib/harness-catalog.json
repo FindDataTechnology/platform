@@ -20,7 +20,11 @@
           ],
           "urlKey": "url",
           "declaresType": true
-        }
+        },
+        "commandsDir": "~/.claude/commands",
+        "rulesDir": "~/.claude/rules",
+        "subagentsDir": "~/.claude/agents",
+        "instructionsFile": "~/.claude/CLAUDE.md"
       },
       "execute": {
         "adapter": "acp",
@@ -153,7 +157,10 @@
           ],
           "urlKey": "url",
           "declaresType": false
-        }
+        },
+        "commandsDir": "~/.codex/prompts",
+        "rulesDir": "~/.codex/rules",
+        "instructionsFile": "~/.codex/AGENTS.md"
       },
       "execute": null,
       "verified": {
@@ -180,7 +187,9 @@
           ],
           "urlKey": "httpUrl",
           "declaresType": false
-        }
+        },
+        "commandsDir": "~/.gemini/commands",
+        "instructionsFile": "~/.gemini/GEMINI.md"
       },
       "execute": null,
       "verified": {
@@ -264,7 +273,10 @@
           "extraKeys": [
             "enabled"
           ]
-        }
+        },
+        "commandsDir": "~/.config/opencode/commands",
+        "subagentsDir": "~/.config/opencode/agents",
+        "instructionsFile": "~/.config/opencode/AGENTS.md"
       },
       "execute": null,
       "verified": {

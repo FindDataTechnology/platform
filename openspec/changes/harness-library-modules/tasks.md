@@ -2,25 +2,25 @@
 
 ## 1. Applied 台账（前置，其余依赖它）
 
-- [ ] 1.1 新增 `paas/lib/applied-ledger.js`：记录形状 `{harness, kind, path, hash, marker, packId, version}`；读写 API（`list(filters)` / `record(entry)` / `drop(key)` / `hashOf(bytes)`）。零依赖、网关与 CLI 均可 import。
-- [ ] 1.2 单写者 + 原子写 + last-good：`filelock` 互斥、临时文件 rename、变更前复制 `applied.json.lastgood`、读失败回退 lastgood 且**不以空台账覆盖**。文件落 `~/.facet/applied.json`（0600）。
-- [ ] 1.3 撤回原语 `retract(entry)`：按 `hash` 核对当前内容，一致则删区块/目录，不一致返回「需确认」而**不删**；无台账记录的片段绝不删。
-- [ ] 1.4 单元测试（`node --test`）：并发写不互相覆盖、损坏回退 lastgood、被改区块先警告、无记录字节不删、多写面记录不互相冲掉。
-- [ ] 1.5 只读读面：按 `harness`/`kind`/`packId` 列出记录 + 摘要；不携带凭据明文。
+- [x] 1.1 新增 `paas/lib/applied-ledger.js`：记录形状 `{harness, kind, path, hash, marker, packId, version}`；读写 API（`list(filters)` / `record(entry)` / `drop(key)` / `hashOf(bytes)`）。零依赖、网关与 CLI 均可 import。
+- [x] 1.2 单写者 + 原子写 + last-good：`filelock` 互斥、临时文件 rename、变更前复制 `applied.json.lastgood`、读失败回退 lastgood 且**不以空台账覆盖**。文件落 `~/.facet/applied.json`（0600）。
+- [x] 1.3 撤回原语 `retract(entry)`：按 `hash` 核对当前内容，一致则删区块/目录，不一致返回「需确认」而**不删**；无台账记录的片段绝不删。
+- [x] 1.4 单元测试（`node --test`）：并发写不互相覆盖、损坏回退 lastgood、被改区块先警告、无记录字节不删、多写面记录不互相冲掉。
+- [x] 1.5 只读读面：按 `harness`/`kind`/`packId` 列出记录 + 摘要；不携带凭据明文。
 
 ## 2. catalog 落点扩字段
 
-- [ ] 2.1 `lib/harness-catalog.json` 的 `install` facet 加可选 `commandsDir` / `rulesDir` / `subagentsDir` / `instructionsFile`；**只对已核实真实落点的 harness 填值**（先做 claude-code / codex / opencode / gemini-cli 四个有把握的，其余缺省）。
-- [ ] 2.2 `lib/harness-catalog.js` 的 `validateHarnessCatalog` 扩充：新字段非空须为合法路径串；未声明即视为该 harness 不支持该模块。
-- [ ] 2.3 catalog 单元测试：声明了落点的 harness 通过；非法路径被拒不崩；未声明字段不报错。
+- [x] 2.1 `lib/harness-catalog.json` 的 `install` facet 加可选 `commandsDir` / `rulesDir` / `subagentsDir` / `instructionsFile`；**只对已核实真实落点的 harness 填值**（先做 claude-code / codex / opencode / gemini-cli 四个有把握的，其余缺省）。
+- [x] 2.2 `lib/harness-catalog.js` 的 `validateHarnessCatalog` 扩充：新字段非空须为合法路径串；未声明即视为该 harness 不支持该模块。
+- [x] 2.3 catalog 单元测试：声明了落点的 harness 通过；非法路径被拒不崩；未声明字段不报错。
 
 ## 3. manifest 四类模块
 
-- [ ] 3.1 `lib/pack-manifest.js` 新增四类模块校验：形状（见 design D5）、条数上限（`maxInstructions` 等 policy ceiling）、引用只指向同 pack skills / 已注册 MCP。publish 与 install 两处共用同一校验函数。
-- [ ] 3.2 未知键、未声明技能引用、未注册 MCP 引用、夹带可执行/enva/凭据字段——逐条拒绝并指名条目。
-- [ ] 3.3 **拒绝 `hooks` / `envVars` 章节**，给出信任边界理由。
-- [ ] 3.4 缺失全部四类模块时行为逐字节不变（回归测试：老 manifest 校验/安装/卸载输出不变）。
-- [ ] 3.5 草稿（`pack_drafts` / 草稿 API）承载四类模块：读写、发布冻结进 manifest。
+- [x] 3.1 `lib/pack-manifest.js` 新增四类模块校验：形状（见 design D5）、条数上限（`maxInstructions` 等 policy ceiling）、引用只指向同 pack skills / 已注册 MCP。publish 与 install 两处共用同一校验函数。
+- [x] 3.2 未知键、未声明技能引用、未注册 MCP 引用、夹带可执行/enva/凭据字段——逐条拒绝并指名条目。
+- [x] 3.3 **拒绝 `hooks` / `envVars` 章节**，给出信任边界理由。
+- [x] 3.4 缺失全部四类模块时行为逐字节不变（回归测试：老 manifest 校验/安装/卸载输出不变）。
+- [x] 3.5 草稿（`pack_drafts` / 草稿 API）承载四类模块：读写、发布冻结进 manifest。
 
 ## 4. facet CLI 写入与撤回
 
