@@ -64,14 +64,14 @@
 - [x] 6.3 工具描述从 `assertion-kinds` 读判据词表（不硬编码）；验证：单测断言描述里出现的 kind 集合等于端点返回值
   - **2026-12-03 后端完成**：壳从 `/api/flows/mcp/assertion-kinds` 取词表，本地无硬编码 kind 列表；`test-task-flow-mcp.mjs` 断言。
 - [ ] 6.4 E2E 分权验收：agent 建卡 → 人派单 → agent 评论 → 人签收；agent 在任一步尝试派单均被拒；验证：`scripts/test-task-flow-e2e.mjs` 扩一条完整往返
-  - **2026-12-03 未做**：未做：分权 E2E 往返（依赖前端派单入口）。
+  - **2026-12-03 真机核查**：production `sha-f767e2c` 上 `/flows` 看板已可用（卡详情/签收/退卡/新建卡入口齐），旧 note 的「依赖前端派单入口」不再是阻塞；但 `scripts/test-task-flow-e2e.mjs` 的分权往返（agent 建卡→人派单→agent 评论→人签收、agent 派单被拒）仍未运行，故保持未完成。
 
 ## 7. 集成验收
 
 - [x] 7.1 跑齐受影响的回归：`node scripts/test-task-flow-board.mjs && node scripts/test-task-flow-routes.mjs && node scripts/test-task-flow-declaration.mjs && node scripts/test-task-flow-passthrough.mjs && node scripts/test-task-flow-acceptance.mjs && node scripts/test-flow-comments.mjs && node scripts/test-project-overview.mjs && node scripts/test-task-flow-mcp.mjs && node scripts/test-inbox-flow-acceptance.mjs`
   - **2026-12-03 完成**：九个受影响 suite 全绿（31+20+14+6+13+4+3+4+6=101 例）；全量交 CI（7.3）。
 - [ ] 7.2 真实部署上按 `docs/TEST-ACCOUNTS.md` 用 `aloadtree@gmail.com` 走一遍：界面建带判据的流程 → 建卡 → 派单 → 执行结束落待签收 → 判据不过时签收被拒 → override 留痕通过；截图或日志留证
-  - **2026-12-03 未做**：未做：真机验收（依赖前端）。
+  - **2026-12-03 部分验收（aloadtree@gmail.com / production `sha-f767e2c`）**：`/flows` 看板渲染正常，单轴/泳道/列表三视图可切换；项目/搜索/标签/仅我 筛选有效（空结果有独立空态）；卡详情展示「执行对话/尝试史/评论」；经「编辑流程」对话框声明 `output-contains` 判据（expect=`cost probe ok`）保存后，`GET /api/flows/cost-probe` 回读 `acceptance` 非空、重开对话框预填（截图 `/tmp/fb2/01..16-*.png`）。**未完成**：建卡→派单→执行落待签收→判据不过签收被拒→override 留痕全链未走（本轮只允许一次写操作）；另发现**判据未在卡片详情呈现**、新建卡片对话框也无判据输入，需补前端落点。
 - [ ] 7.3 全量测试交 GitHub CI（本机 8GB 不跑全量），公开 CI 绿为完成判据；记录 run id
   - **2026-12-03 未做**：未做：公开 CI。
 
