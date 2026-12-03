@@ -12,6 +12,7 @@ import { mkdir, realpath, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import * as resources from "../../resources.js";
 import { storeDir } from "../../paths.js";
+import { dataBudget, DataBudgetError } from "../../gateway/cell-disk.js";
 
 // Uploaded files get their own root, apart from the agent workspace: the agent
 // can write the workspace, and a user's upload must not live somewhere the
@@ -51,6 +52,12 @@ function safeKey(key) {
 export async function saveUploadFile(buffer, filename, key) {
   const id = safeKey(key);
   if (!id) throw new Error("saveUploadFile requires a safe key");
+  // Refuse a heavy write before the node walks to kubelet's eviction line
+  // (park-platform-cells 0.3): the uploads root is the one user-driven bulk
+  // write that lands on this disk. Checked against AVAILABLE bytes so the
+  // same code is right on any node size.
+  const budget = await dataBudget(UPLOADS_DIR);
+  if (!budget.ok) throw new DataBudgetError(budget);
   const dir = path.join(UPLOADS_DIR, id);
   await mkdir(dir, { recursive: true });
   // A leading dot would make the stored name a dotfile, which the serving route
