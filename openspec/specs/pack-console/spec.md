@@ -11,6 +11,8 @@ pack manifest SHALL 可选携带 `console` 对象，形状为 `{ headline?, bloc
 
 声明 SHALL NOT 携带取数方式：`console` 内任何层级出现 URL、端点、查询语句、凭据或脚本 SHALL 被拒绝。`console` 不得改变任何运行时契约——技能名、MCP `registryName`、工具面、组闸、计费键一个不动。缺省 `console` SHALL 使制品逐字节不变，且团队不呈现控制台入口。
 
+该 `console` 对象 SHALL 被解释为该 pack 附带的**默认 surface spec**：当无 surface 覆盖时，其为该团队看板的唯一来源；当存在 surface 覆盖时，看板读面 SHALL 呈现覆盖后的 surface 并标注「已覆盖」，而 `console` 仍作为默认值可回退。此解释 MUST NOT 改变 `console` 本身的校验规则——它仍受同一块注册表、参数白名单与禁取数方式约束。
+
 #### Scenario: 合法声明通过校验
 
 - **WHEN** 一份 manifest 声明 `console.headline = "kpi.deliverables"` 与六个已注册块，参数与 surfaces 皆在各自允许集合内
@@ -30,6 +32,11 @@ pack manifest SHALL 可选携带 `console` 对象，形状为 `{ headline?, bloc
 
 - **WHEN** 一份不含 `console` 的 agent 与一份含 `console` 的同版 agent 分别安装到两台机器
 - **THEN** 前者的市场条目、安装态与运行时行为与本次变更前逐字节一致，且不出现控制台入口
+
+#### Scenario: console 作为默认 surface 可被覆盖
+
+- **WHEN** 一个声明了 `console` 的团队产生了 surface 覆盖
+- **THEN** 看板读面呈现覆盖后的 surface 并标注「已覆盖」，`console` 声明的块作为默认值保留可回退
 
 ### Requirement: 单一 view model 服务两个宿主
 
