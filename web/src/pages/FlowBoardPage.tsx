@@ -400,8 +400,11 @@ export function FlowBoardPage() {
           // PUT replaces the whole declaration. Editing station 1 must not
           // silently delete the later stations or move cards already parked on
           // this one — keep its id and the rest of the list verbatim.
-          decl.stations[0].stationId = compose.editFlow.stations[0]?.stationId ?? decl.stations[0].stationId;
-          decl.stations.push(...compose.editFlow.stations.slice(1));
+          const first = decl.stations[0];
+          if (first) {
+            first.stationId = compose.editFlow.stations[0]?.stationId ?? first.stationId;
+            decl.stations.push(...compose.editFlow.stations.slice(1));
+          }
         }
         await api("PUT", `/api/flows/${encodeURIComponent(decl.flowId)}`, decl);
       } else {
@@ -1024,7 +1027,7 @@ export function FlowBoardPage() {
                 <p className="text-muted-foreground">{t("flows.card.noAttempts")}</p>
               ) : null}
               {attempts?.attempts.map((a, i) => (
-                <div key={`${a.time}-${a.kind ?? ""}-${a.state ?? ""}`} data-testid="flow-card-attempt">
+                <div key={`${a.time}-${a.state ?? ""}-${a.success}`} data-testid="flow-card-attempt">
                   #{i + 1} · {a.state ?? "—"} · {a.success ? t("flows.card.attemptPass") : t("flows.card.attemptFail")}
                   {a.time ? ` · ${formatWhen(a.time)}` : ""}
                   {a.error ? <span className="text-destructive"> · {a.error}</span> : null}
