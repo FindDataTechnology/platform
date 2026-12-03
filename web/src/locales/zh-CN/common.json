@@ -87,7 +87,12 @@
       "plugins": "插件",
       "models": "模型"
     },
-    "familyActiveHint": "当前所在的分组已折叠"
+    "familyActiveHint": "当前所在的分组已折叠",
+    "hint": {
+      "knowledge": "你的资料与知识页",
+      "resources": "智能体产出，自动归档",
+      "memory": "跨会话记住的偏好与事实"
+    }
   },
   "trace": {
     "title": "调用追踪",
@@ -992,7 +997,7 @@
     "concepts": {
       "title": "这是什么？",
       "attachments": "附件会先上传到知识库，消息以 @doc: 引用发送——回答基于文档内容，而不只是模型记忆。",
-      "knowledge": "「知识库」页面管理文档集合；聊天里附加的文件也会进入同一 collection。",
+      "knowledge": "「资料库」分两半，都在这一页：「文档」是你上传、粘贴或从聊天附进来的原始材料，会进入集合被检索；「知识页」是整理后的条目，每个页面一个主题，可搜索、打标签、看图谱。两者共用同一套引用，回答会指名引用其中哪一条。",
       "sessions": "会话保存在本地数据库；左侧列表可切换，URL 可收藏（/chat/会话id）。",
       "tools": "工具块展示智能体实际执行的调用：蓝色=运行中，绿色=完成，红色=失败；点击展开输入与输出。"
     },
@@ -1012,7 +1017,8 @@
         "library": "资料库——你给智能体的资料都放这里，回答时会被引用。",
         "outputs": "成果——智能体帮你做出来的图表和文件，自动保存在这里。",
         "experts": "专家——懂某个行当的对话角色，在「智能体」页挑选或创建。",
-        "packs": "行业方案——一键装好一套「专家 + 工具」的组合。"
+        "packs": "行业方案——一键装好一套「专家 + 工具」的组合。",
+        "memory": "记忆——智能体跨会话记住的偏好与事实，你可以在记忆页查看、改写或删除。"
       },
       "starterTitle": "官方 starter 团队（推荐顺序）",
       "starterRole": {
@@ -2939,6 +2945,12 @@
       "roleNarrowed": "收窄至 {{count}} 个工具",
       "roleFullSurface": "未收窄：继承包级工具面",
       "roleNoTools": "无工具",
+      "toolRisk": {
+        "read": "读",
+        "write": "写",
+        "destructive": "破坏性",
+        "unmarked": "未标注"
+      },
       "memoryTitle": "记忆",
       "memoryUndeclared": "本包未声明记忆",
       "memoryFrom": "来自 {{from}}",
@@ -2949,6 +2961,8 @@
       "dashboardUndeclared": "本包未声明看板",
       "dashboardHeadline": "头条字段：{{field}}",
       "dashboardNotInstantiated": "已声明 · 尚未实例化：用本包建一支团队后，这里给出可打开的看板",
+      "dashboardSlots": "声明的 KPI 槽位",
+      "dashboardOrchestration": "交接链",
       "dashboardOpen": "打开团队看板 →",
       "invalidTitle": "声明有误（发布面应已拦下）：",
       "compactMembers": "{{n}} 岗",

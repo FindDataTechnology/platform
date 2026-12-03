@@ -142,6 +142,40 @@ test("新增三段只在声明时出现：验收 / 监控 / 产物卡", () => {
   assert.match(s, /packs\.specSheet\.output/, "产物卡段用自己的标题");
 });
 
+test("岗位工具面按 read/write/destructive/unmarked 列出工具名，不是只报个数", () => {
+  const s = read("AgentSpecSheet.tsx");
+  assert.match(s, /tool\.name/, "工具名必须逐个渲染");
+  assert.match(s, /packs\.specSheet\.toolRisk\.\$\{risk\}/, "风险分类必须取 packs.specSheet.toolRisk.*");
+  assert.match(s, /StatusPill/, "风险分类必须走 StatusPill 语义色");
+  assert.doesNotMatch(
+    s,
+    /reduce\(\(acc, list\) => acc \+ \(Array\.isArray\(list\) \? list\.length : 0\), 0\)/,
+    "不得退回「只数工具个数」——名字必须在数据里渲染出来",
+  );
+});
+
+test("看板段渲染声明的 KPI 槽位与交接链（只在声明时）", () => {
+  const s = read("AgentSpecSheet.tsx");
+  assert.match(s, /dashboard\.slots/, "槽位必须来自派生结果");
+  assert.match(s, /dashboardSlots/, "槽位子块必须有标题");
+  assert.match(s, /handoffEdges\(team\?\.edges\)/, "编排链必须复用 team.edges");
+  assert.match(s, /dashboardOrchestration/, "编排链必须有标题");
+  // 派生侧：同一 console、不同槽位必须派生不同
+  const a = derivePillars({ ...MANIFEST, fleet: { ...MANIFEST.fleet, members: [
+    { ...MANIFEST.fleet.members[0], kpiSlots: [{ key: "aaa", label: "甲" }] },
+  ] } });
+  const b = derivePillars({ ...MANIFEST, fleet: { ...MANIFEST.fleet, members: [
+    { ...MANIFEST.fleet.members[0], kpiSlots: [{ key: "bbb", label: "乙" }] },
+  ] } });
+  assert.notDeepEqual(a.dashboard.slots, b.dashboard.slots);
+  assert.deepEqual(a.dashboard.slots, [{ ref: "evaluator", label: "甲", unit: null }]);
+  // 无槽位时字段 absent（不造空表）
+  const none = derivePillars({ ...MANIFEST, fleet: { name: "x", members: [
+    { ref: "r", target: { kind: "pack-preset", presetId: "p" } },
+  ] } });
+  assert.equal("slots" in none.dashboard, false, "未声明槽位不得返回空数组");
+});
+
 test("外观文案在五语齐全（新增键不得只在 en）", () => {
   const KEYS = [
     "memoryFromPlatform", "memoryFromRole", "memoryAxis", "memorySubkey", "memoryValue",
@@ -149,11 +183,15 @@ test("外观文案在五语齐全（新增键不得只在 en）", () => {
     "monitoringEscalate", "monitoringSeverity", "output", "outputDiscipline", "outputArtifact",
     "bindingSystem", "bindingDirection", "bindingCredential", "bindingRequired", "bindingOptional",
     "expandPersona", "collapsePersona", "toolkitNarrowing", "dashboardTitle",
+    "dashboardSlots", "dashboardOrchestration", "toolRisk",
   ];
   for (const loc of ["en", "zh-CN", "es", "fr", "ja"]) {
     const d = JSON.parse(readFileSync(join(ROOT, "web", "src", "locales", loc, "common.json"), "utf8"));
     for (const k of KEYS) {
       assert.ok(d.packs?.specSheet?.[k] !== undefined, `${loc}: packs.specSheet.${k} 缺失`);
+    }
+    for (const risk of ["read", "write", "destructive", "unmarked"]) {
+      assert.ok(d.packs.specSheet.toolRisk?.[risk] !== undefined, `${loc}: packs.specSheet.toolRisk.${risk} 缺失`);
     }
   }
 });

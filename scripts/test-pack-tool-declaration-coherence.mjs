@@ -61,6 +61,14 @@ test("removing one granted tool makes the gate fail and names it", () => {
     const broken = clone(m);
     const ref = broken.mcpServers.find((r) => r.registryName === victim.server);
     ref.allowTools = ref.allowTools.filter((t) => t !== victim.tool);
+    // The gate's grant is the UNION of pack allowTools and each role's
+    // resources.mcpTools; strip both or the role still grants the tool.
+    for (const a of broken.agents ?? []) {
+      const roleList = a?.resources?.mcpTools?.[victim.server];
+      if (Array.isArray(roleList)) {
+        a.resources.mcpTools[victim.server] = roleList.filter((t) => t !== victim.tool);
+      }
+    }
 
     const { errors } = skillDeclarationErrors(broken);
     assert.ok(errors.length > 0, "removing a granted, skill-named tool must fail");

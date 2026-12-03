@@ -87,7 +87,12 @@
       "plugins": "Complementos",
       "models": "Modelos"
     },
-    "familyActiveHint": "Este grupo contiene la vista actual"
+    "familyActiveHint": "Este grupo contiene la vista actual",
+    "hint": {
+      "knowledge": "Tus fuentes y páginas de conocimiento",
+      "resources": "Lo que produjo el agente, archivado solo",
+      "memory": "Preferencias y datos que se recuerdan entre sesiones"
+    }
   },
   "trace": {
     "title": "Traza",
@@ -992,7 +997,7 @@
     "concepts": {
       "title": "Cómo funciona",
       "attachments": "Los adjuntos se suben primero a tu biblioteca; el mensaje los referencia como @doc: — las respuestas se basan en el contenido del documento.",
-      "knowledge": "La página Conocimiento gestiona tu colección de documentos; los archivos adjuntos en el chat van a la misma colección.",
+      "knowledge": "La página Biblioteca tiene dos mitades. Los documentos son el material original que subes, pegas o adjuntas en el chat: entran en una colección y se consultan. Las páginas de conocimiento son la parte organizada: un tema por página, con búsqueda, etiquetas y vista de grafo. Ambas alimentan las mismas citas y las respuestas dicen de cuál salieron.",
       "sessions": "Las sesiones se guardan en la base de datos local; cambia desde la lista lateral o marca la URL (/chat/<id>).",
       "tools": "Los bloques de herramienta muestran las llamadas reales: azul = en curso, verde = hecho, rojo = fallido; clic para expandir."
     },
@@ -1012,7 +1017,8 @@
         "library": "Biblioteca — los materiales que le das al agente; las respuestas los citan.",
         "outputs": "Resultados — gráficos y archivos que el agente produce para ti, guardados automáticamente.",
         "experts": "Expertos — roles de conversación que conocen un oficio; elígelos o créalos en Agentes.",
-        "packs": "Agentes sectoriales — conjuntos de experto y herramientas en un clic."
+        "packs": "Agentes sectoriales — conjuntos de experto y herramientas en un clic.",
+        "memory": "Memoria — preferencias y datos que el agente recuerda entre sesiones; revísalos, edítalos o bórralos en la página Memoria."
       },
       "starterTitle": "Equipos iniciales oficiales (orden recomendado)",
       "starterRole": {
@@ -2939,6 +2945,12 @@
       "roleNarrowed": "restringido a {{count}} herramientas",
       "roleFullSurface": "sin restricción — hereda la superficie del paquete",
       "roleNoTools": "sin herramientas",
+      "toolRisk": {
+        "read": "lectura",
+        "write": "escritura",
+        "destructive": "destructiva",
+        "unmarked": "sin anotar"
+      },
       "memoryTitle": "Memoria",
       "memoryUndeclared": "Este paquete no declara memoria.",
       "memoryFrom": "de {{from}}",
@@ -2949,6 +2961,8 @@
       "dashboardUndeclared": "Este paquete no declara panel.",
       "dashboardHeadline": "Campo titular: {{field}}",
       "dashboardNotInstantiated": "Declarado, sin instanciar: crea un equipo con este paquete y el panel en vivo aparece aquí",
+      "dashboardSlots": "Ranuras KPI declaradas",
+      "dashboardOrchestration": "Cadena de traspaso",
       "dashboardOpen": "Abrir el panel del equipo →",
       "invalidTitle": "Declaración malformada (el control de publicación debería haberlo bloqueado):",
       "compactMembers": "{{n}} puestos",

@@ -468,7 +468,9 @@ export function MemoryPage() {
           <SkeletonList rows={4} />
         ) : items.length === 0 ? (
           <div data-testid="memory-empty">
-            <EmptyState title={t("memory.empty")} />
+            {/* Uses the existing locator + explanation: memory.empty already says how a
+                memory comes to exist ("在对话里对它说「记住…」"), so no new keys. */}
+            <EmptyState title={t("memory.subtitle")} hint={t("memory.empty")} />
           </div>
         ) : view === "timeline" ? (
           /* 时间线（add-memory-visible-ux 任务 3）：同一 entries 按 ts 倒序混排

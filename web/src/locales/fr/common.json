@@ -87,7 +87,12 @@
       "plugins": "Plugins",
       "models": "Modèles"
     },
-    "familyActiveHint": "Ce groupe contient la vue courante"
+    "familyActiveHint": "Ce groupe contient la vue courante",
+    "hint": {
+      "knowledge": "Vos sources et pages de connaissance",
+      "resources": "Ce que l’agent a produit, classé seul",
+      "memory": "Préférences et faits retenus entre sessions"
+    }
   },
   "trace": {
     "title": "Traçage",
@@ -992,7 +997,7 @@
     "concepts": {
       "title": "Comment ça marche",
       "attachments": "Les pièces jointes sont d’abord envoyées à votre bibliothèque ; le message les référence en @doc: — les réponses s’appuient sur le contenu du document.",
-      "knowledge": "La page Connaissances gère votre collection ; les fichiers joints dans le chat arrivent dans la même collection.",
+      "knowledge": "La page Bibliothèque a deux moitiés. Les documents sont la matière première que vous importez, collez ou joignez dans le chat : ils entrent dans une collection et sont consultés. Les pages de connaissance sont la partie organisée : un sujet par page, avec recherche, étiquettes et vue graphe. Les deux alimentent les mêmes citations, et les réponses indiquent d’où elles viennent.",
       "sessions": "Les sessions sont stockées dans la base locale ; changez via la liste latérale, marquez l’URL (/chat/<id>).",
       "tools": "Les blocs d’outil montrent les appels réels : bleu = en cours, vert = terminé, rouge = échec ; cliquez pour déplier."
     },
@@ -1012,7 +1017,8 @@
         "library": "Bibliothèque — les documents que vous donnez à l’agent ; les réponses s’appuient dessus.",
         "outputs": "Résultats — graphiques et fichiers produits pour vous, enregistrés automatiquement.",
         "experts": "Experts — rôles de conversation qui connaissent un métier ; à choisir ou créer dans Agents.",
-        "packs": "Agents sectoriels — un expert et ses outils installés en un clic."
+        "packs": "Agents sectoriels — un expert et ses outils installés en un clic.",
+        "memory": "Mémoire — préférences et faits que l’agent retient entre les sessions ; à consulter, modifier ou supprimer sur la page Mémoire."
       },
       "starterTitle": "Équipes de démarrage officielles (ordre recommandé)",
       "starterRole": {
@@ -2939,6 +2945,12 @@
       "roleNarrowed": "restreint à {{count}} outils",
       "roleFullSurface": "non restreint — hérite de la surface du pack",
       "roleNoTools": "aucun outil",
+      "toolRisk": {
+        "read": "lecture",
+        "write": "écriture",
+        "destructive": "destructif",
+        "unmarked": "non annoté"
+      },
       "memoryTitle": "Mémoire",
       "memoryUndeclared": "Ce paquet ne déclare aucune mémoire.",
       "memoryFrom": "depuis {{from}}",
@@ -2949,6 +2961,8 @@
       "dashboardUndeclared": "Ce paquet ne déclare aucun tableau de bord.",
       "dashboardHeadline": "Champ principal : {{field}}",
       "dashboardNotInstantiated": "Déclaré, non instancié : créez une équipe à partir de ce pack et le tableau s'ouvrira ici",
+      "dashboardSlots": "Emplacements KPI déclarés",
+      "dashboardOrchestration": "Chaîne de passation",
       "dashboardOpen": "Ouvrir le tableau de bord de l'équipe →",
       "invalidTitle": "Déclaration malformée (le contrôle de publication aurait dû l'arrêter) :",
       "compactMembers": "{{n}} postes",

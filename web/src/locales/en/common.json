@@ -87,7 +87,12 @@
       "plugins": "Plugins",
       "models": "Models"
     },
-    "familyActiveHint": "This group holds the current view"
+    "familyActiveHint": "This group holds the current view",
+    "hint": {
+      "knowledge": "Your sources and knowledge pages",
+      "resources": "What the agent produced, filed automatically",
+      "memory": "Preferences and facts kept across sessions"
+    }
   },
   "trace": {
     "title": "Trace",
@@ -992,7 +997,7 @@
     "concepts": {
       "title": "How it works",
       "attachments": "Attachments upload to your knowledge library first; the message references them as @doc: — answers ground in document content, not just model memory.",
-      "knowledge": "The Knowledge page manages your document collection; files attached in chat land in the same collection.",
+      "knowledge": "The Library page has two halves. Documents are the raw material you upload, paste, or attach in chat — they go into a collection and get retrieved. Knowledge pages are the organized side: one topic per page, searchable, taggable, viewable as a graph. Both feed the same citations, and answers say which one they used.",
       "sessions": "Sessions are stored in the local database; switch from the sidebar list, bookmark via URL (/chat/<id>).",
       "tools": "Tool blocks show the agent's actual calls: blue = running, green = done, red = failed; click to expand input and output."
     },
@@ -1012,7 +1017,8 @@
         "library": "Library — the materials you give the agent; answers cite them.",
         "outputs": "Outputs — charts and files the agent produces for you, saved automatically.",
         "experts": "Experts — conversational roles that know a trade; pick or create them on the Agents page.",
-        "packs": "Industry Agents — one-click bundles of an expert plus tools."
+        "packs": "Industry Agents — one-click bundles of an expert plus tools.",
+        "memory": "Memory — preferences and facts the agent keeps across sessions; review, edit, or delete them on the Memory page."
       },
       "starterTitle": "Official starter teams (recommended order)",
       "starterRole": {
@@ -2939,6 +2945,12 @@
       "roleNarrowed": "narrowed to {{count}} tools",
       "roleFullSurface": "not narrowed — inherits the pack tool face",
       "roleNoTools": "no tools",
+      "toolRisk": {
+        "read": "read",
+        "write": "write",
+        "destructive": "destructive",
+        "unmarked": "unannotated"
+      },
       "memoryTitle": "Memory",
       "memoryUndeclared": "This pack declares no memory.",
       "memoryFrom": "from {{from}}",
@@ -2949,6 +2961,8 @@
       "dashboardUndeclared": "This pack declares no dashboard.",
       "dashboardHeadline": "Headline field: {{field}}",
       "dashboardNotInstantiated": "Declared, not instantiated: create a team from this pack and the live board opens here",
+      "dashboardSlots": "Declared KPI slots",
+      "dashboardOrchestration": "Handoff chain",
       "dashboardOpen": "Open the team dashboard →",
       "invalidTitle": "Malformed declaration (the publish gate should have caught this):",
       "compactMembers": "{{n}} posts",
