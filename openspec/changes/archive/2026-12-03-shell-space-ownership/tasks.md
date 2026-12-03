@@ -56,7 +56,7 @@
     - 两处都是**聊天/房间内**的列（`PlanPanel` 300px 右栏、`RoomRoster` 64px 左栏）。收合会改变消息行宽，直接影响 `md:`/`lg:` 断点下的既有布局与 e2e 断言，需要先补聊天行宽 e2e 才能安全纳入——那是独立 change 的量。
     - design Open Question 原文就是「待第一批真机走查后再定」，5.3 已执行，判定据此。
 
-- [ ] 6.4 **实测缺口**：任务 1.3 规定「icon 下 `nav-hide`（→hidden）」，但 `App.tsx:417` 的 `onHide` 只在 `navState === "expanded"` 时传入，icon 态实测无 `nav-hide`，从 icon 无法直达 hidden。当前只有 expanded→hidden。**需确认这是有意设计（icon 是「半收起」，要隐藏需先展开）还是漏实现**；若按 1.3 原文，应在 icon 态也渲染 `nav-hide`。`e2e/sidebar-collapse.spec.js` 目前未覆盖 icon→hidden 这条路径。
+- [x] 6.4 **实测缺口（已修）**：任务 1.3 规定「icon 下 `nav-hide`（→hidden）」，而 `App.tsx:417` 的 `onHide` 只在 `navState === "expanded"` 时传入，icon 态实测无 `nav-hide`。核对 spec：`specs/app-navigation` 的 hide scenario 写的是「the rail is in a **non-hidden** state」，即 expanded 与 icon 都要有该控件——故是漏实现而非有意设计。修法：`onHide={navState !== "hidden" ? … }`，icon 态与 `nav-pin` 并排渲染。新增 `e2e/sidebar-collapse.spec.js` 用例覆盖 icon→hidden。
 
 ## Workflow follow-up
 
