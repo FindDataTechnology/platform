@@ -25,6 +25,19 @@ export type DomainEvidence = {
   fresh: boolean;
 };
 export type DomainBacking = { kind: "pack" | "recipe" | "none"; packs: string[]; recipe: string | null };
+/** One public shape a solution or capability takes (decouple-capability-solution-faces).
+ *  An EMPTY list means "no standalone front door", which is not "internal capability". */
+export type DomainFace = { kind: string; url: string; verified_at?: string };
+/** One three-part answer with the evidence that backs it. */
+export type DomainSolve = { problem_zh: string; problem_en?: string; evidence_zh: string; evidence_en?: string };
+/** A platform capability. Solutions declare `uses` and a capability declares the
+ *  reverse `used_by`; the two must be exact projections of each other. */
+export type CapabilityDomain = {
+  id: string; label: string; label_en?: string; line?: string | null;
+  tagline: string; tagline_en?: string;
+  description?: string; description_en?: string;
+  faces: DomainFace[]; used_by: string[];
+};
 export type Domain = {
   id: string; label: string; label_en?: string;
   tagline: string; tagline_en?: string;
@@ -35,6 +48,12 @@ export type Domain = {
   evidence?: DomainEvidence | null;
   backing?: DomainBacking | null;
   status?: { kind: string; last_verified: string | null; time_to_try_sec: number | null } | null;
+  // Three orthogonal axes: what it is made of, what shape it takes in public,
+  // and the two prose fields that must not be a reusable template.
+  uses?: string[];
+  faces?: DomainFace[];
+  distinct?: { zh: string; en: string } | null;
+  solves?: DomainSolve[];
   demo?: {
     kind: string; prompt: string; prompt_en?: string; channels?: string[];
     agent?: { name: string; name_en: string; blurb: string; blurb_en: string };
@@ -47,7 +66,7 @@ export type Domain = {
     account?: { email: string; password: string };
   } | null;
 };
-export type DomainPayload = { lines: DomainLine[]; domains: Domain[] };
+export type DomainPayload = { lines: DomainLine[]; domains: Domain[]; capabilities?: CapabilityDomain[] };
 
 export const FRESH_HOURS = 24;
 const OTHER_LINE: DomainLine = { id: "__other", label: "Other", label_en: "Other", note: "", note_en: "" };

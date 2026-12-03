@@ -7,6 +7,7 @@
 // 单一策展真源在仓内 site-plaza/capability-domains.json（导出器据此产出机器面
 // llms.txt / infrastructure.md）。本组件内联同一组数据供 SPA 渲染——两份文本若
 // 改动须同步（en 全量；es/fr/ja 回填 zh 源，遵守平台不机翻纪律）。
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 const CHROME = {
@@ -16,6 +17,7 @@ const CHROME = {
     boundary: "边界",
     entry: "进入",
     internal: "内部能力",
+    noFace: "无独立门脸",
   },
   en: {
     title: "Capability domains · overall solution",
@@ -23,6 +25,7 @@ const CHROME = {
     boundary: "Boundary",
     entry: "Open",
     internal: "Internal capability",
+    noFace: "No standalone front door",
   },
 };
 
@@ -111,10 +114,64 @@ const DOMAINS: Domain[] = [
   },
 ];
 
+// The capability cards now come from the SAME derived payload the other two
+// surfaces read (`/domains.json` → `capabilities`), so a card's entry and a
+// solution's `uses` cannot drift apart. The inline DOMAINS list stays only as
+// a fallback for an unreachable payload.
+type Card = { slug: string; name: string; summary: string; boundary?: string; faces: { kind: string; url: string }[] };
+
+function cardsFromPayload(payload: any, zh: boolean): Card[] | null {
+  const caps = payload?.capabilities;
+  if (!Array.isArray(caps) || !caps.length) return null;
+  return caps.map((c: any) => ({
+    slug: c.id,
+    name: zh ? c.label : c.label_en || c.label,
+    summary: zh ? c.description || c.tagline : c.description_en || c.tagline_en || c.tagline,
+    faces: (c.faces ?? []).map((f: any) => ({ kind: f.kind, url: f.url })),
+  }));
+}
+
 export function CapabilityDomainsSection() {
   const { i18n } = useTranslation();
   const isEn = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("en");
   const c = isEn ? CHROME.en : CHROME.zh;
+  const [payloadCards, setPayloadCards] = useState<Card[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetch("/domains.json")
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((d) => { if (alive) setPayloadCards(cardsFromPayload(d, !isEn)); })
+      .catch(() => { if (alive) setPayloadCards(null); });
+    return () => { alive = false; };
+  }, [isEn]);
+  const cards = payloadCards;
+  if (cards) {
+    return (
+      <section className="rounded-lg border border-border p-6" data-testid="entry-capability-domains">
+        <h2 className="text-lg font-semibold">{c.title}</h2>
+        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">{c.lead}</p>
+        <ul className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {cards.map((d) => (
+            <li key={d.slug} className="rounded-md border border-border/60 bg-muted/30 px-3 py-3" data-testid={`entry-capability-${d.slug}`}>
+              <p className="text-sm font-medium">{d.name}</p>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{d.summary}</p>
+              {d.faces.length ? (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {d.faces.map((f) => (
+                    <a key={f.url} href={f.url} target="_blank" rel="noopener" className="text-xs text-primary">
+                      {f.kind} ↗
+                    </a>
+                  ))}
+                </div>
+              ) : (
+                <span className="mt-2 inline-block font-mono text-[0.7rem] text-muted-foreground">{c.noFace}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
   const groups = CLUSTERS.map((cl) => ({ ...cl, items: DOMAINS.filter((d) => d.cluster === cl.id) })).filter((g) => g.items.length > 0);
 
   return (

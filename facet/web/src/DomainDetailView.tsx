@@ -69,6 +69,7 @@ export function DomainDetailView({ id }: { id: string }) {
       onBack={() => { window.location.hash = "#/domains"; }}
       related={related}
       trialHref={handoff.ok ? `${RUN_ORIGIN}${handoff.path}` : undefined}
+      capabilities={data.capabilities ?? []}
     />
   );
 }
