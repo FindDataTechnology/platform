@@ -276,6 +276,10 @@ export function registerCustomPresetRoutes(ctx) {
       // the runtime was switched with).
       if (dshProfile.rosterPresetId(id) === ctx.currentPreset) {
         await (ctx.composeMcpPatch ?? ((w) => w()))(() => dshProfile.writeMcpPatch({
+        // This runs on a live runtime (preset switch, cron, overlay, worker slot),
+      // so it is the deferred tier by definition. Without it the write puts every
+      // remote entry back at the 4s READY budget and large servers never register.
+      deferredTier: true,
           mcpOverlay: ctx.runtimeMcpOverlay ?? null,
           userGroups: ctx.runtimeOwnerGroups ?? null,
           ownerEmail: ctx.runtimeOwnerEmail,

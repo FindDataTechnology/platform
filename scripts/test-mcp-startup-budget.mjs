@@ -11,7 +11,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -230,4 +230,40 @@ test("dshUpdateMcp rewrites the patch on the deferred tier, not the ready budget
   const call = body.slice(body.indexOf("await writeMcpPatch({"), body.indexOf("});", body.indexOf("await writeMcpPatch({")));
   assert.ok(call.length > 0, "dshUpdateMcp must still call writeMcpPatch");
   assert.match(call, /deferredTier:\s*true/, `dshUpdateMcp's writeMcpPatch call must pass deferredTier: true — got: ${call.replace(/\s+/g, " ").slice(0, 200)}`);
+});
+
+// Regression (2026-12-03, the whole write surface): five more modules each call
+// writeMcpPatch on a LIVE runtime — preset focus switches (3 in agent-session),
+// cron runs, custom-preset CRUD, overlay apply, worker slots. None passed
+// deferredTier, so every one of them put the remotes back at the 4s ready
+// budget. Measured live: a single preset switch was enough to undo the tier for
+// all 21 remote entries, and the data-plane server never registered.
+//
+// This walks every server/ module rather than naming files, so a new caller
+// added later fails here instead of silently re-introducing the bug.
+test("every server/ writeMcpPatch call is on the deferred tier", () => {
+  const files = [];
+  const walk = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith(".js")) files.push(p);
+    }
+  };
+  walk(join(REPO_ROOT, "server"));
+  const offenders = [];
+  for (const f of files) {
+    const src = readFileSync(f, "utf8");
+    let i = 0;
+    for (;;) {
+      i = src.indexOf("writeMcpPatch({", i);
+      if (i === -1) break;
+      // The call's options run to the matching `})`; 800 chars is enough to
+      // cover every current call and small enough to fail loudly if it grows.
+      const body = src.slice(i, i + 800);
+      if (!/deferredTier:\s*true/.test(body)) offenders.push(f.replace(REPO_ROOT + "/", ""));
+      i += 1;
+    }
+  }
+  assert.deepEqual(offenders, [], `these run on a live runtime but do not pass deferredTier: ${offenders.join(", ")}`);
 });
