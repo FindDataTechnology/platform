@@ -2939,6 +2939,12 @@
       "roleNarrowed": "restringido a {{count}} herramientas",
       "roleFullSurface": "sin restricción — hereda la superficie del paquete",
       "roleNoTools": "sin herramientas",
+      "toolRisk": {
+        "read": "lectura",
+        "write": "escritura",
+        "destructive": "destructiva",
+        "unmarked": "sin anotar"
+      },
       "memoryTitle": "Memoria",
       "memoryUndeclared": "Este paquete no declara memoria.",
       "memoryFrom": "de {{from}}",
@@ -2949,6 +2955,8 @@
       "dashboardUndeclared": "Este paquete no declara panel.",
       "dashboardHeadline": "Campo titular: {{field}}",
       "dashboardNotInstantiated": "Declarado, sin instanciar: crea un equipo con este paquete y el panel en vivo aparece aquí",
+      "dashboardSlots": "Ranuras KPI declaradas",
+      "dashboardOrchestration": "Cadena de traspaso",
       "dashboardOpen": "Abrir el panel del equipo →",
       "invalidTitle": "Declaración malformada (el control de publicación debería haberlo bloqueado):",
       "compactMembers": "{{n}} puestos",

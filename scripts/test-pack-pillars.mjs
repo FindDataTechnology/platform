@@ -75,7 +75,10 @@ test("存量语料：投研铸造舰三柱齐全且岗位收窄生效", { skip: 
   assert.equal(d.toolkit.roles.filter((r) => r.narrowed).length, 2);
 
   const scout = d.toolkit.roles.find((r) => r.agentId === "inv-forge-scout");
-  assert.deepEqual(scout.effective["fleet-architect"], ["fleet_list", "fleet_spec_read", "fleet_turns_read"]);
+  assert.deepEqual(
+    scout.effective["fleet-architect"].map((t) => t.name),
+    ["fleet_list", "fleet_spec_read", "fleet_turns_read"],
+  );
   assert.equal(scout.narrowed, true);
 
   assert.equal(d.dashboard.state, PILLAR_STATE.PRESENT);

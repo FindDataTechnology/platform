@@ -2939,6 +2939,12 @@
       "roleNarrowed": "narrowed to {{count}} tools",
       "roleFullSurface": "not narrowed — inherits the pack tool face",
       "roleNoTools": "no tools",
+      "toolRisk": {
+        "read": "read",
+        "write": "write",
+        "destructive": "destructive",
+        "unmarked": "unannotated"
+      },
       "memoryTitle": "Memory",
       "memoryUndeclared": "This pack declares no memory.",
       "memoryFrom": "from {{from}}",
@@ -2949,6 +2955,8 @@
       "dashboardUndeclared": "This pack declares no dashboard.",
       "dashboardHeadline": "Headline field: {{field}}",
       "dashboardNotInstantiated": "Declared, not instantiated: create a team from this pack and the live board opens here",
+      "dashboardSlots": "Declared KPI slots",
+      "dashboardOrchestration": "Handoff chain",
       "dashboardOpen": "Open the team dashboard →",
       "invalidTitle": "Malformed declaration (the publish gate should have caught this):",
       "compactMembers": "{{n}} posts",

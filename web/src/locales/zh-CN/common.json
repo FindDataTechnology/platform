@@ -2939,6 +2939,12 @@
       "roleNarrowed": "收窄至 {{count}} 个工具",
       "roleFullSurface": "未收窄：继承包级工具面",
       "roleNoTools": "无工具",
+      "toolRisk": {
+        "read": "读",
+        "write": "写",
+        "destructive": "破坏性",
+        "unmarked": "未标注"
+      },
       "memoryTitle": "记忆",
       "memoryUndeclared": "本包未声明记忆",
       "memoryFrom": "来自 {{from}}",
@@ -2949,6 +2955,8 @@
       "dashboardUndeclared": "本包未声明看板",
       "dashboardHeadline": "头条字段：{{field}}",
       "dashboardNotInstantiated": "已声明 · 尚未实例化：用本包建一支团队后，这里给出可打开的看板",
+      "dashboardSlots": "声明的 KPI 槽位",
+      "dashboardOrchestration": "交接链",
       "dashboardOpen": "打开团队看板 →",
       "invalidTitle": "声明有误（发布面应已拦下）：",
       "compactMembers": "{{n}} 岗",

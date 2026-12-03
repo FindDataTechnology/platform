@@ -35,6 +35,7 @@ import { resolveLocale, projectManifestForLocale, applyLocaleToSummary, hasFiveL
 import { safePackagePath } from "../lib/skill-files.js";
 import { deriveTeam } from "../lib/team-derivation.js";
 import { derivePillars } from "../lib/pack-pillars.js";
+import { TOOL_RISK_BY_SERVER } from "../lib/wire-tool-risk.js";
 import { deriveCapabilities, projectForAudience } from "../lib/capability-layer.js";
 import { deriveDeeds, DEED_MODE } from "../lib/pack-deeds.js";
 import { deriveBadge, badgeFromFlags } from "../lib/pack-badge.js";
@@ -2051,7 +2052,7 @@ export function registerPackRoutes(app, {
     // pillars 字段保持原样（逐字段兼容）；capabilities 是新增的统一视图
     // （capability-layer）：三作用域同形状、带三轴与 skills 面。
     // 生产比对 120/120 样本：pillars 与 capabilities.pillars 逐字段一致。
-    pack.pillars = derivePillars(pack.manifest);
+    pack.pillars = derivePillars(pack.manifest, { toolRisk: TOOL_RISK_BY_SERVER });
     // 能力层按受众投影（capability-layer 5.x）。三个受众取最小必要：
     //   owner  属主（作者 / 管理员）看全部
     //   tenant 已登录的订阅者看 public + tenant
@@ -2061,7 +2062,7 @@ export function registerPackRoutes(app, {
     // 买家装上就有，registry 里的 visibility 描述的是"注册表货架"而不是"包内内容"。
     // 把它按 registry 可见性藏掉，会让一个已付费的包突然少能力。
     const audiences = isAdmin(user) || isAuthor ? "owner" : user ? "tenant" : "public";
-    const derived = deriveCapabilities(pack.manifest, { scope: "pack" });
+    const derived = deriveCapabilities(pack.manifest, { scope: "pack", toolRisk: TOOL_RISK_BY_SERVER });
     const inlineSkillNames = new Set((pack.manifest?.skills ?? []).map((x) => x?.name).filter(Boolean));
     pack.capabilities = derived.capabilities.filter((c) => c.kind === "skill" && inlineSkillNames.has(c.name))
       .concat(projectForAudience(derived, { audience: audiences }).filter((c) => !(c.kind === "skill" && inlineSkillNames.has(c.name))));
@@ -3764,8 +3765,8 @@ export function registerPackRoutes(app, {
     // 形状不合法时 derivePillars 自己会给出 invalid 态与 errors，这里不预判——
     // 预判会让「编辑器看到的原因」与「市场门拒绝的原因」成为两个说法。
     res.json({
-      pillars: derivePillars(manifest),
-      capabilities: deriveCapabilities(manifest, { scope: "pack" }).capabilities,
+      pillars: derivePillars(manifest, { toolRisk: TOOL_RISK_BY_SERVER }),
+      capabilities: deriveCapabilities(manifest, { scope: "pack", toolRisk: TOOL_RISK_BY_SERVER }).capabilities,
       team: deriveTeam(manifest),
     });
   });

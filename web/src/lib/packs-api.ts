@@ -1019,7 +1019,8 @@ export interface SpecPillars {
     roles?: {
       agentId: string | null;
       declared: Record<string, string[]> | null;
-      effective: Record<string, string[]>;
+      /** Effective tools, name + risk. `risk` null = unannotated (unknown ≠ read). */
+      effective: Record<string, { name: string; risk: "read" | "write" | "destructive" | null }[]>;
       effectiveServers: string[];
       narrowed: boolean;
     }[];
@@ -1029,6 +1030,9 @@ export interface SpecPillars {
     state: string;
     headline?: string | null;
     blocks?: { block: string; params?: Record<string, unknown>; surfaces?: string[] }[];
+    /** Declared KPI slots from the roster, ordered by member. Absent when the
+     *  pack declares none — never an empty array standing in for "declared". */
+    slots?: { ref: string; label: string; unit: string | null }[];
     errors?: string[];
   };
   /** 知验台（本体与尺子）：三档声明与 declared/effective/executed 三列。 */

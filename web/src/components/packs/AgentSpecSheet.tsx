@@ -25,6 +25,7 @@ import { Badge } from "@/components/packs/Badge";
 import { MemoryAxes } from "@/components/packs/MemoryAxes";
 import { ConnectorTable } from "@/components/packs/ConnectorTable";
 import { AcceptanceSection, MonitoringSection } from "@/components/packs/ContractSections";
+import { StatusPill } from "@/components/ui/status-pill";
 import { cn } from "@/lib/utils";
 import type { PackManifest, PackDeeds, SpecPillars, SpecTeam } from "@/lib/packs-api";
 import { DeedsSection, DeedsList } from "./DeedsSection";
@@ -220,6 +221,12 @@ function PillarMemorySection({
   );
 }
 
+/** Handoff edges only: `cron(...)` triggers are clocks, not posts passing work. */
+function handoffEdges(edges: SpecTeam["edges"] = []): { kind: string; from: string; to: string }[] {
+  return (edges ?? []).filter((e): e is { kind: string; from: string; to: string } =>
+    (e.kind ?? "") !== "trigger" && Boolean(e.from) && Boolean(e.to));
+}
+
 /**
  * 看板段（openspec: pillar-surfaces）。
  *
@@ -233,10 +240,12 @@ function PillarMemorySection({
  */
 function PillarDashboardSection({
   dashboard,
+  team,
   testId,
   anchor,
 }: {
   dashboard: SpecPillars["dashboard"];
+  team?: SpecTeam | null;
   testId: string;
   anchor?: string;
 }) {
@@ -252,6 +261,14 @@ function PillarDashboardSection({
     );
   }
   const blocks = dashboard.blocks ?? [];
+  // Orchestration is a roster fact, already derived by `deriveTeam()`; this
+  // section only projects it (design D3) — refs become post titles.
+  const titleOf = new Map((team?.roster ?? []).map((r) => [r.ref, r.title]));
+  const orchestration = handoffEdges(team?.edges).map((e) => ({
+    kind: e.kind,
+    from: titleOf.get(e.from) ?? e.from,
+    to: titleOf.get(e.to) ?? e.to,
+  }));
   // headline 的字段路径首段就是块 id（`kpi.hit_rate` → kpi）。
   const headlineBlock = dashboard.headline?.split(".")[0] ?? null;
   const headlineName = headlineBlock && blocks.some((b) => b.block === headlineBlock)
@@ -271,6 +288,31 @@ function PillarDashboardSection({
           </li>
         ))}
       </ul>
+      {(dashboard.slots?.length ?? 0) > 0 && (
+        <div className="mt-3" data-testid={`${testId}-slots`}>
+          <h3 className="mb-1 text-xs font-medium text-muted-foreground">{t("packs.specSheet.dashboardSlots")}</h3>
+          <ul className="flex flex-wrap gap-1.5">
+            {dashboard.slots!.map((s) => (
+              <li key={`${s.ref}-${s.label}`} className="rounded bg-muted px-1.5 py-0.5 text-xs">
+                <span className="text-muted-foreground">{titleOf.get(s.ref) ?? s.ref} · </span>
+                {s.label}{s.unit ? ` (${s.unit})` : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {orchestration.length > 0 && (
+        <div className="mt-3" data-testid={`${testId}-orchestration`}>
+          <h3 className="mb-1 text-xs font-medium text-muted-foreground">{t("packs.specSheet.dashboardOrchestration")}</h3>
+          <ul className="space-y-0.5 text-xs text-muted-foreground">
+            {orchestration.map((e) => (
+              <li key={`${e.kind}-${e.from}-${e.to}`}>
+                {e.from} → {e.to} · {e.kind}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {headlineName && (
         <p className="mt-2 text-xs text-muted-foreground" data-testid={`${testId}-headline`} title={dashboard.headline ?? undefined}>
           {t("packs.specSheet.dashboardHeadline", { field: headlineName })}
@@ -324,9 +366,7 @@ function RosterSection({ team, testId, deeds }: { team: SpecTeam; testId: string
   const edges = team.edges ?? [];
   const notInstantiated = team.state === "not-instantiated";
   // 交接边里只有 from/to 是人读的；`cron(...)` 形式的是触发器，不是交接。
-  const handoffs = edges
-    .filter((e) => (e.kind ?? "") !== "trigger" && e.from && e.to)
-    .map((e) => `${e.from} → ${e.to}`);
+  const handoffs = handoffEdges(edges).map((e) => `${e.from} → ${e.to}`);
 
   return (
     <section data-testid={testId}>
@@ -406,6 +446,9 @@ function RosterSection({ team, testId, deeds }: { team: SpecTeam; testId: string
  * 三条文案沿用既有的 `roleNarrowed` / `roleFullSurface` / `roleNoTools`——它们
  * 在五语里都存在且此前引用为 0。
  */
+const RISK_ORDER = ["read", "write", "destructive", "unmarked"] as const;
+const RISK_STATUS = { read: "neutral", write: "waiting", destructive: "failed", unmarked: "paused" } as const;
+
 function ToolkitNarrowingSection({
   toolkit,
   testId,
@@ -424,19 +467,43 @@ function ToolkitNarrowingSection({
   return (
     <section data-testid={testId} data-section={anchor}>
       <h2 className="mb-2 font-medium">{t("packs.specSheet.toolkitNarrowing")}</h2>
-      <ul className="space-y-1">
+      <ul className="space-y-2">
         {roles.map((r) => {
-          const count = Object.values(r.effective ?? {}).reduce((acc, list) => acc + (Array.isArray(list) ? list.length : 0), 0);
+          const tools = Object.values(r.effective ?? {}).flat();
+          const count = tools.length;
+          const groups = RISK_ORDER
+            .map((risk) => [risk, tools.filter((tool) => (tool.risk ?? "unmarked") === risk)] as const)
+            .filter(([, list]) => list.length > 0);
           return (
-            <li key={r.agentId ?? "all"} className="flex flex-wrap items-baseline gap-2 text-xs" data-testid={`${testId}-${r.agentId ?? "all"}`}>
-              <span className="font-mono text-foreground">{r.agentId ?? "—"}</span>
-              <span className="text-muted-foreground">
-                {r.narrowed
-                  ? t("packs.specSheet.roleNarrowed", { count })
-                  : count > 0
-                    ? t("packs.specSheet.roleFullSurface")
-                    : t("packs.specSheet.roleNoTools")}
-              </span>
+            <li key={r.agentId ?? "all"} className="text-xs" data-testid={`${testId}-${r.agentId ?? "all"}`}>
+              <div className="flex flex-wrap items-baseline gap-2">
+                <span className="font-mono text-foreground">{r.agentId ?? "—"}</span>
+                <span className="text-muted-foreground">
+                  {r.narrowed
+                    ? t("packs.specSheet.roleNarrowed", { count })
+                    : count > 0
+                      ? t("packs.specSheet.roleFullSurface")
+                      : t("packs.specSheet.roleNoTools")}
+                </span>
+              </div>
+              {groups.length > 0 && (
+                <div className="mt-1 space-y-0.5">
+                  {groups.map(([risk, list]) => (
+                    <div key={risk} className="flex flex-wrap items-baseline gap-1.5" data-testid={`${testId}-${r.agentId ?? "all"}-${risk}`}>
+                      <span className="text-muted-foreground">{t(`packs.specSheet.toolRisk.${risk}`)}</span>
+                      {list.map((tool) => (
+                        <StatusPill
+                          key={tool.name}
+                          status={RISK_STATUS[risk]}
+                          label={tool.name}
+                          dot={false}
+                          className="px-1.5 py-0 text-xs"
+                        />
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
             </li>
           );
         })}
@@ -826,6 +893,7 @@ export function AgentSpecSheet({
       {pillars && (
         <PillarDashboardSection
           dashboard={pillars.dashboard}
+          team={team}
           testId={`${testIdPrefix}-dashboard`}
           anchor={sectionAnchors && pillars.dashboard.state === "present" ? "board" : undefined}
         />

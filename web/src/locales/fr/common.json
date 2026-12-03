@@ -2939,6 +2939,12 @@
       "roleNarrowed": "restreint à {{count}} outils",
       "roleFullSurface": "non restreint — hérite de la surface du pack",
       "roleNoTools": "aucun outil",
+      "toolRisk": {
+        "read": "lecture",
+        "write": "écriture",
+        "destructive": "destructif",
+        "unmarked": "non annoté"
+      },
       "memoryTitle": "Mémoire",
       "memoryUndeclared": "Ce paquet ne déclare aucune mémoire.",
       "memoryFrom": "depuis {{from}}",
@@ -2949,6 +2955,8 @@
       "dashboardUndeclared": "Ce paquet ne déclare aucun tableau de bord.",
       "dashboardHeadline": "Champ principal : {{field}}",
       "dashboardNotInstantiated": "Déclaré, non instancié : créez une équipe à partir de ce pack et le tableau s'ouvrira ici",
+      "dashboardSlots": "Emplacements KPI déclarés",
+      "dashboardOrchestration": "Chaîne de passation",
       "dashboardOpen": "Ouvrir le tableau de bord de l'équipe →",
       "invalidTitle": "Déclaration malformée (le contrôle de publication aurait dû l'arrêter) :",
       "compactMembers": "{{n}} postes",

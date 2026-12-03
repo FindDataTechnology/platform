@@ -2939,6 +2939,12 @@
       "roleNarrowed": "{{count}} ツールに絞り込み",
       "roleFullSurface": "絞り込みなし — パッケージのツール面を継承",
       "roleNoTools": "ツールなし",
+      "toolRisk": {
+        "read": "読み取り",
+        "write": "書き込み",
+        "destructive": "破壊的",
+        "unmarked": "未注釈"
+      },
       "memoryTitle": "メモリ",
       "memoryUndeclared": "このパッケージは記憶を宣言していません。",
       "memoryFrom": "{{from}} 由来",
@@ -2949,6 +2955,8 @@
       "dashboardUndeclared": "このパッケージはボードを宣言していません。",
       "dashboardHeadline": "見出しフィールド：{{field}}",
       "dashboardNotInstantiated": "宣言済み・未インスタンス化：このパッケージからチームを作るとライブボードが開けます",
+      "dashboardSlots": "宣言済み KPI スロット",
+      "dashboardOrchestration": "ハンドオフ経路",
       "dashboardOpen": "チームのダッシュボードを開く →",
       "invalidTitle": "宣言に誤り（公開ゲートで止まるべきもの）：",
       "compactMembers": "{{n}} ポジション",
