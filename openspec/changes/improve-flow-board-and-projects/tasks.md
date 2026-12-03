@@ -63,7 +63,8 @@
   - **2026-12-03 后端完成**：`server/flow-mcp.js` stdio 薄壳（六个工具，不含 dispatch/accept）+ `dsh-profile.js` 注入 `FLOW_MCP_OWNER_EMAIL` + `platform.bundle.json`/`mcp.example.json` 注册；`scripts/test-task-flow-mcp.mjs` 4 例：六动词齐、两个人类动词不存在、每次调用带 owner、本地不做判定。
 - [x] 6.3 工具描述从 `assertion-kinds` 读判据词表（不硬编码）；验证：单测断言描述里出现的 kind 集合等于端点返回值
   - **2026-12-03 后端完成**：壳从 `/api/flows/mcp/assertion-kinds` 取词表，本地无硬编码 kind 列表；`test-task-flow-mcp.mjs` 断言。
-- [ ] 6.4 E2E 分权验收：agent 建卡 → 人派单 → agent 评论 → 人签收；agent 在任一步尝试派单均被拒；验证：`scripts/test-task-flow-e2e.mjs` 扩一条完整往返
+- [x] 6.4 E2E 分权验收：agent 建卡 → 人派单 → agent 评论 → 人签收；agent 在任一步尝试派单均被拒；验证：`scripts/test-task-flow-e2e.mjs` 扩一条完整往返
+  - **2026-12-03 复核为已完成**：该往返已随 `6893ed109` 落在 `gitee/main` 的 `scripts/test-task-flow-e2e.mjs`（用例 `6.4 agent front door: agent creates and comments; the human alone dispatches and accepts`），此前只是没打勾。红绿对照当场跑过：删掉 `server/routes/flows.js` 里 `POST /mcp/:verb` 的 `dispatch|accept` 拒绝块 → 该用例红（`pass 2 / fail 1`）；还原 → 绿（`pass 3 / fail 0`）。用例逐条断言：agent 建卡落 `backlog` 且 `paused=true`（不启跑）→ agent 派单/签收 403 `approval_gate_human_only` 且不改站点 → 人派单后落 `review`（不是 `done`）→ agent 评论 200 且站点/裁定不变 → 执行中再派单仍 403 → 人签收后才 `done`。
   - **2026-12-03 真机核查**：production `sha-f767e2c` 上 `/flows` 看板已可用（卡详情/签收/退卡/新建卡入口齐），旧 note 的「依赖前端派单入口」不再是阻塞；但 `scripts/test-task-flow-e2e.mjs` 的分权往返（agent 建卡→人派单→agent 评论→人签收、agent 派单被拒）仍未运行，故保持未完成。
 
 ## 7. 集成验收
