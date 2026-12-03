@@ -2,7 +2,7 @@
 // in @finddatatechnology/fd-knowledge; this file only injects the host's
 // environment-resolved roots and storage port.
 import path from "node:path";
-import { configureKnowledge, setKnowledgeConfigResolver } from "@finddatatechnology/fd-knowledge/core/knowledge-store.js";
+import { configureKnowledge, ensureIndexReady, setKnowledgeConfigResolver } from "@finddatatechnology/fd-knowledge/core/knowledge-store.js";
 import { setPublicDirResolver } from "@finddatatechnology/fd-knowledge/core/knowledge-publication.js";
 import { betterSqlitePort } from "./knowledge-ports.js";
 
@@ -13,5 +13,8 @@ setKnowledgeConfigResolver(() => ({
   defaultAudience: process.env.KNOWLEDGE_DEFAULT_AUDIENCE || null,
 }));
 setPublicDirResolver(() => process.env.KNOWLEDGE_PUBLIC_DIR || null);
+// A fresh cell with an existing Markdown bundle and an empty index must search
+// real hits, not "no matches". Idempotent: an already-built index is kept.
+ensureIndexReady({ log: (line) => console.log(line) });
 
 export * from "@finddatatechnology/fd-knowledge/core/index.js";
