@@ -61,9 +61,9 @@ export const RESERVED_SURFACES: RegistryEntry[] = [
   // it. Its backend is unaffected (fd-knowledge wires at boot; the display
   // contract is separate from the lifecycle).
   { container: "nav", slug: "resources", i18nKey: "nav.resources", testId: "nav-resources" },
-  // 记忆面板（add-unified-memory-and-outputs 3.3）：owner 看自己 u/ 记忆的浏览面，
-  // 与资源/成果同族；萬星 console 的部署者视角经同一读取面（rootKey lane）。
-  { container: "nav", slug: "memory", i18nKey: "nav.memory", testId: "nav-memory" },
+  // 记忆 is pack-declared (packs/memory): same seam as 知识库 — the entry comes
+  // from that pack's `surfaces`, install adds it / uninstall drops it; the
+  // memory backend and data are untouched (display contract).
   { container: "nav", slug: "agents", i18nKey: "nav.agents", testId: "nav-agents" },
   // 调优 (restructure-yizuo-ia): the skill-candidate review + persona-amendment
   // surface used to be URL-only (/tuning existed with NO link anywhere). It
@@ -93,8 +93,9 @@ export const RESERVED_SURFACES: RegistryEntry[] = [
   // Settings container. Talking to users on Telegram/飞书/企微/公众号 is an
   // outbound-communication work surface, not configuration.
   { container: "nav", slug: "channels", i18nKey: "nav.channels", testId: "nav-channels" },
-  // 萬星·智语 (add-zhiyu-room): multi-human × multi-agent rooms. Web surface.
-  { container: "nav", slug: "zhiyu", i18nKey: "nav.zhiyu", testId: "nav-zhiyu" },
+  // 智语 is pack-declared (packs/zhiyu): same seam. Its visitor lanes
+  // (/zhiyu/embed/*, /zhiyu/join/*) are third-party entrypoints and stay
+  // mounted regardless of this declaration.
   // 蓝图构造间 (add-blueprint-studio): the vertical-package authoring surface —
   // 蓝图→集群模板→上架（治包不治舰，design D1）. Plain web surface like fleets.
   // Its nav entry is retired into the workspace redirect: the slug stays for
@@ -200,12 +201,14 @@ export const NAV_SURFACES: RegistryEntry[] = RESERVED_SURFACES;
 
 /** The public nav slug set a pack `surfaces` declaration may name
  *  (pack-declared-builtin-surfaces 1.2). Derived FROM the registry, never a
- *  second copy — but it also admits `knowledge`, which is pack-declared and no
- *  longer reserved, so the validation arm accepts the very slug the bootstrap
- *  pack declares. */
+ *  second copy — plus the graduated built-ins (`knowledge`, `memory`, `zhiyu`)
+ *  that are pack-declared and no longer reserved, so validation accepts the
+ *  very slugs the bootstrap packs declare. */
 export const PUBLIC_NAV_SLUGS: string[] = [
   ...RESERVED_SURFACES.map((e) => e.slug),
   "knowledge",
+  "memory",
+  "zhiyu",
 ];
 
 // ── Nav families (add-knowledge-memory-surface D1) ──────────────────────────
@@ -417,16 +420,23 @@ export const FACTORY_PRESETS: PresetCatalog = {
   [FACTORY_PRESET_SLUG]: {
     version: 1,
     // `blueprints` is the one surface the factory nav drops (nav entry retired
-    // into the workspace redirect). `knowledge` is pack-declared now, so it is
-    // named explicitly at its historical position (after chat) — the default
-    // deployment still shows it, and resolveContainer keeps it because the
-    // bootstrap pack declares it. The rest of the reserved slugs stay item for
-    // item, in registry order — the six-top-level / four-family set.
+    // into the workspace redirect). `knowledge`, `memory`, and `zhiyu` are
+    // pack-declared now, so each is named explicitly at its historical position
+    // (after chat, resources, channels) — the default deployment still shows
+    // them, and resolveContainer keeps them because the bootstrap packs declare
+    // them. The rest of the reserved slugs stay item for item, in registry
+    // order — the six-top-level / four-family set. Losing a bootstrap install
+    // therefore drops these three entries: a logged behaviour change, not a
+    // refactor (builtin-surface-graduation).
     nav: [
       "inbox", "chat", "knowledge",
-      ...RESERVED_SURFACES.map((s) => s.slug).filter(
-        (slug) => slug !== "inbox" && slug !== "chat" && slug !== "blueprints",
-      ),
+      ...RESERVED_SURFACES.map((s) => s.slug)
+        .filter((slug) => slug !== "inbox" && slug !== "chat" && slug !== "blueprints")
+        .flatMap((slug) => {
+          if (slug === "resources") return [slug, "memory"];
+          if (slug === "channels") return [slug, "zhiyu"];
+          return [slug];
+        }),
     ],
     settings: SETTINGS_SURFACES.map((s) => s.slug),
     // restructure-yizuo-ia: `/agents` is the single pack doorway with exactly

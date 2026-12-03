@@ -2033,10 +2033,12 @@ await db.initDb();
 // installed or the nav would lose it. Installed once; an explicit uninstall
 // writes `bootstrap.removed.<packId>` and this skips it forever after — an
 // uninstall must not be undone by the next boot. Display-only: no service, no
-// data (the fd-knowledge backend wires on its own below).
+// data (the fd-knowledge backend wires on its own below). `memory` and `zhiyu`
+// graduated onto the same seam (graduate-memory-and-zhiyu-surfaces): their
+// backends (the memory read face, gateway/zhiyu) also wire independently.
 if (db.isDbReady()) {
   const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
-  for (const packId of ["knowledge"]) {
+  for (const packId of ["knowledge", "memory", "zhiyu"]) {
     try {
       if (db.getInstalledPack(packId)) continue;
       if (db.getPreference(`bootstrap.removed.${packId}`)) continue;
