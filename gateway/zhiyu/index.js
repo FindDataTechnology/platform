@@ -28,7 +28,7 @@ import { createCommander, dispatchableSeats, shouldRunCommander } from "./comman
 import { createAttachmentStore, buildAttachmentBlock, isAudio, canExtract } from "./attachments.js";
 import { createVoiceForwarder } from "./voice-forward.js";
 import { chatMemoryBlockFor } from "@finddatatechnology/yongyi-client";
-import { boundCollections, roomKnowledgeGroups, roomKnowledgeHits } from "./room-knowledge.js";
+import { boundCollections, boundProject, roomKnowledgeGroups, roomKnowledgeHits } from "./room-knowledge.js";
 import { promoteRoomConclusion } from "../../zhiyu-promote.js";
 import { promoteRoomConclusionToDecision, RoomDecisionError } from "../../room-team-decision.js";
 import { newWidgetToken, newSiteSecret, verifyWidgetToken, hostAllowed, signGuestPass, verifyGuestPass, verifyIdentify, guestRefFor } from "./guest-auth.js";
@@ -197,8 +197,9 @@ export function registerZhiyuRoutes(app, {
         const target = members.find((m) => (m.kind === "user" || m.kind === "facade") && m.ref === sender?.ref);
         const groups = roomKnowledgeGroups({ room, sender, members });
         const collections = boundCollections({ knowledge: target?.knowledge });
+        const project = boundProject({ knowledge: target?.knowledge });
         return await roomKnowledgeHits({
-          query, groups, collections,
+          query, groups, collections, project, scopeRequired: true,
           searchConcepts: knowledge.searchConcepts,
           getConcept: knowledge.getConcept,
         });

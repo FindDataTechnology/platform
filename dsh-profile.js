@@ -2333,12 +2333,13 @@ function warnBenchSuppressedOnce(scope) {
 //   1. fd-memory row → the member's deployment token in the Authorization
 //      header (memoryToken null = the row is DROPPED — profile memory off is
 //      "the tools do not appear", never a dead entry);
-//   2. library row (stdio) → env.LIBRARY_COLLECTIONS stamped with the member's
-//      bound collections (the boundary the tool server enforces; empty = the
-//      pre-change whole-account view, byte-for-byte).
+//   2. library row (stdio) → env.LIBRARY_BOUND always, plus the member's
+//      knowledge space (LIBRARY_PROJECT_ID) and bound collections
+//      (LIBRARY_COLLECTIONS). A member with neither still gets LIBRARY_BOUND,
+//      which the tool server treats as an EMPTY view — never whole-account.
 // Dirs reuse targetPaths' { dshHome, profileName } contract (the same
 // parameterization writeToolFilterPatch takes).
-export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, libraryCollections = [], faceForPreset = null, fleetIdentity = null, benchCredential, ...writeOpts } = {}) {
+export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, libraryCollections = [], libraryProject = null, faceForPreset = null, fleetIdentity = null, benchCredential, ...writeOpts } = {}) {
   // `faceForPreset` is this function's own input, never the base writer's —
   // destructured out above so it cannot leak into writeMcpPatch's options.
   // The base composition arrives as `returnEntries`: the shared patch FILE is
@@ -2409,6 +2410,7 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
   const out = applyMemberOverrides(trimmed, {
     memoryToken,
     libraryCollections,
+    libraryProject,
     memoryUrl: writeOpts.mcpOverlay?.fd_memory_url ?? null,
     // 2.1：岗位身份写进该成员自己的 patch（persona 也带上，服务端要用它做一致性校验）。
     fleetIdentity: fleetIdentity ? { ...fleetIdentity, persona: fleetIdentity.persona ?? personaPreset } : null,
@@ -2479,8 +2481,9 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
 // is what makes the member patch self-sufficient — the base writer only adds
 // the person row when the person mount resolves, which is orthogonal to
 // whether the member's own memory face exists.
-export function applyMemberOverrides(insert, { memoryToken = null, libraryCollections = [], memoryUrl = null, fleetIdentity = null, benchCredential = undefined } = {}) {
+export function applyMemberOverrides(insert, { memoryToken = null, libraryCollections = [], libraryProject = null, memoryUrl = null, fleetIdentity = null, benchCredential = undefined } = {}) {
   const ids = libraryCollections.map((c) => String(c).replace(/^library:/, "")).filter(Boolean);
+  const project = String(libraryProject ?? "").trim() || null;
   const hasMemoryRow = insert.some((e) => e?.config?.serverName === "fd-memory");
   // 岗位身份随 patch 走（fix-report-attribution-concurrency 2.1）：报数归属需要一个
   // **服务端写入**的坐标，而不是让模型在工具参数里自报。这份 patch 是那个 worker
@@ -2517,8 +2520,14 @@ export function applyMemberOverrides(insert, { memoryToken = null, libraryCollec
       if (e?.config?.serverName === "fd-memory" && memoryToken) {
         return { ...e, config: { ...e.config, headers: { ...(e.config.headers ?? {}), Authorization: `Bearer ${memoryToken}` } } };
       }
-      if (e?.config?.serverName === "library" && ids.length > 0) {
-        return { ...e, config: { ...e.config, env: { ...(e.config.env ?? {}), LIBRARY_COLLECTIONS: ids.join(",") } } };
+      if (e?.config?.serverName === "library") {
+        // A member always gets the marker: with neither a space nor
+        // collections, the tool server turns that into an EMPTY view, never
+        // the whole account (scope-team-knowledge-boundary D2).
+        const env = { ...(e.config.env ?? {}), LIBRARY_BOUND: "1" };
+        if (project) env.LIBRARY_PROJECT_ID = project;
+        if (ids.length > 0) env.LIBRARY_COLLECTIONS = ids.join(",");
+        return { ...e, config: { ...e.config, env } };
       }
       if (e?.config?.serverName === "fleet" && fleetEnv) {
         return {

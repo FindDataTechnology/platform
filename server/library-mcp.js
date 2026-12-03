@@ -24,6 +24,11 @@ import {
 import * as db from "../db.js";
 import * as search from "../documents-search.js";
 import * as knowledge from "../knowledge-store.js";
+import {
+  conceptInBoundary as conceptAllowedByBoundary,
+  docInBoundary,
+  resolveBoundary,
+} from "./library-boundary.js";
 import { storeDir } from "../paths.js";
 import {
   OriginalNotRetainedError,
@@ -209,14 +214,17 @@ const TOOLS = [
 
 // ── Tool implementations (plain strings — the model reads text) ─────────────
 
-// Retrieval boundary (add-knowledge-memory-surface, design D2): the TOOL SERVER
-// enforces the turn's project boundary — prompt text is not a boundary. The
-// project id arrives as a server-set env var (the lane that spawns this child
-// stamps it); absent = no project context = the pre-change whole-account view.
-// Bounded view = this project's collections ∪ unattributed (NULL) collections.
-// Reads outside answer "does not exist" — never "forbidden", which would
-// confirm existence to a caller that must not know about it.
+// Retrieval boundary (add-knowledge-memory-surface, design D2; extended by
+// scope-team-knowledge-boundary): the TOOL SERVER enforces the turn's boundary
+// — prompt text is not a boundary. The project id / collections arrive as
+// server-set env vars (the lane that spawns this child stamps them).
+//
+// LIBRARY_BOUND marks a FLEET MEMBER's child. For a member, a missing binding
+// is an empty view, never the whole account (deny-by-default, D2). Without the
+// marker (the shared chat lane), no project/collections still means the
+// pre-change whole-account view, byte-for-byte.
 const PROJECT_ID = (process.env.LIBRARY_PROJECT_ID || "").trim() || null;
+const BOUND = (process.env.LIBRARY_BOUND || "").trim() === "1";
 
 // Collection whitelist (add-knowledge-memory-surface 3.2): a KB-pinned agent
 // (blueprint dataSources `library:<id>`, materialized) gets EXACTLY those
@@ -227,42 +235,30 @@ const COLLECTION_IDS = (process.env.LIBRARY_COLLECTIONS || "")
   .map((s) => s.trim())
   .filter(Boolean);
 
-function boundedCollectionIds() {
-  if (COLLECTION_IDS.length > 0) {
-    // Spec: a pinned member sees the pinned collections ∪ SHARED (unattributed)
-    // — same shared bucket the project boundary unions with.
-    const shared = db.listCollections({ projectId: null }).map((c) => c.id);
-    return new Set([...COLLECTION_IDS, ...shared]);
-  }
-  if (!PROJECT_ID) return null; // null = unbounded (whole account library)
-  const mine = db.listCollections({ projectId: PROJECT_ID }).map((c) => c.id);
-  const shared = db.listCollections({ projectId: null }).map((c) => c.id);
-  return new Set([...mine, ...shared]);
+function currentBoundary() {
+  const sharedCollections = db.listCollections({ projectId: null }).map((c) => c.id);
+  const collectionsInProject = PROJECT_ID ? db.listCollections({ projectId: PROJECT_ID }).map((c) => c.id) : [];
+  return resolveBoundary({ projectId: PROJECT_ID, collectionIds: COLLECTION_IDS, bound: BOUND, collectionsInProject, sharedCollections });
 }
 
 function isDocInBoundary(docId) {
-  const allowed = boundedCollectionIds();
-  if (!allowed) return true;
-  // In-boundary = belongs to an allowed collection, OR belongs to no collection
-  // at all (a loose library doc is account-level, like the shared bucket).
+  const boundary = currentBoundary();
+  if (!boundary.active) return true;
   const memberships = db
     .listCollections()
     .filter((c) => db.listCollectionDocuments(c.id).some((d) => d.id === docId))
     .map((c) => c.id);
-  if (memberships.length === 0) return true;
-  return memberships.some((id) => allowed.has(id));
+  return docInBoundary(memberships, boundary);
 }
 
 // Knowledge has no collections, so its boundary uses an explicit frontmatter
 // `project`. Under a boundary, shared concepts (no project) are visible and
 // another project's concepts answer "does not exist".
 function conceptInBoundary(concept) {
-  if (!PROJECT_ID && COLLECTION_IDS.length === 0) return true;
   const project =
     concept?.frontmatter?.project ??
     (concept?.id ? knowledge.getConcept(concept.id)?.frontmatter?.project : undefined);
-  if (!project) return true;
-  return Boolean(PROJECT_ID) && project === PROJECT_ID;
+  return conceptAllowedByBoundary(project, currentBoundary());
 }
 
 const AGENT_ACTOR = (process.env.LIBRARY_AGENT_ACTOR || "agent:library-mcp/1.0").trim();
@@ -309,6 +305,10 @@ function toolWritePage(args = {}) {
   const at = new Date().toISOString();
   const body = typeof args.body === "string" ? args.body : existing?.body ?? "";
   if (!existing) {
+    // A bound member has no space to write into when the profile declared
+    // none; creating a page would leave it unowned (= shared) and visible to
+    // every team, so refuse instead of leaking (D3).
+    if (BOUND && !PROJECT_ID) return errOut("no knowledge space is bound to this member; cannot create a page");
     const created = knowledge.createConcept({
       id: id || undefined,
       type: args.type || "Note",
@@ -318,7 +318,12 @@ function toolWritePage(args = {}) {
       by: AGENT_ACTOR,
       space: args.space,
     });
-    return textOut(`Wrote ${created.id} (status=${created.status}, trust=${created.trust}).`);
+    // createConcept's `space` only shapes the id; the boundary reads
+    // frontmatter.project, so stamp it here or the new page would be shared.
+    const written = PROJECT_ID && created.frontmatter?.project !== PROJECT_ID
+      ? knowledge.updateConceptFrontmatter(created.id, { project: PROJECT_ID })
+      : created;
+    return textOut(`Wrote ${written.id} (status=${written.status}, trust=${written.trust}).`);
   }
   const frontmatter = {
     ...existing.frontmatter,
@@ -423,7 +428,7 @@ function toolReadFeedPage({ id, feedId } = {}) {
 
 function toolListLibrary({ collection } = {}) {
   if (!db.isDbReady()) return errOut("library unavailable (database not open)");
-  const allowed = boundedCollectionIds();
+  const allowed = currentBoundary().collections;
   if (collection && !db.getCollection(collection)) {
     return errOut(`collection ${collection} does not exist`);
   }
@@ -435,16 +440,14 @@ function toolListLibrary({ collection } = {}) {
     ? db.listCollectionDocuments(collection)
     : db.listDocuments().slice(0, LIST_CAP);
   if (!collection && allowed) {
-    // Whole-library listing under a boundary: keep docs reachable through an
-    // allowed collection (plus loose docs), drop the rest.
+    // Whole-library listing under a boundary: only docs reachable through an
+    // allowed collection. Loose docs have no space, so they are out too — the
+    // same deny-by-default rule isDocInBoundary applies.
     const reachable = new Set();
     for (const id of allowed) {
       for (const d of db.listCollectionDocuments(id)) reachable.add(d.id);
     }
-    const collected = new Set(
-      db.listCollections().flatMap((c) => db.listCollectionDocuments(c.id).map((d) => d.id)),
-    );
-    docs = docs.filter((d) => reachable.has(d.id) || !collected.has(d.id));
+    docs = docs.filter((d) => reachable.has(d.id));
   }
   const truncated = !collection && db.listDocuments().length > LIST_CAP;
   const lines = [
@@ -469,7 +472,7 @@ function toolListLibrary({ collection } = {}) {
 
 async function toolSearchLibrary({ query, collection, doc, limit } = {}) {
   if (!db.isDbReady()) return errOut("library unavailable (database not open)");
-  const allowed = boundedCollectionIds();
+  const allowed = currentBoundary().collections;
   if (collection && allowed && !allowed.has(collection)) {
     return errOut(`collection ${collection} does not exist`);
   }

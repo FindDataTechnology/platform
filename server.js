@@ -3004,6 +3004,9 @@ attachDelegationAggregator(ctx).rearm();
           const memOn = (kp?.memory?.enabled ?? true) && tenure.active;
           const token = memOn ? await memberTokenFor(cfg, { packId: identity.fleetId, memberId: identity.memberId, ownerEmail: owner }) : null;
           const collections = (kp?.collections ?? []).map((r) => r.slice("library:".length));
+          // The team knowledge space rides the same profile (D1); a member
+          // without one is still stamped LIBRARY_BOUND by the patch writer.
+          const libraryProject = kp?.project ?? null;
           const { writeMemberMcpPatch } = await import("./dsh-profile.js");
           // Per-post server trimming (trim-mcp-injection-per-post 2.2): resolve
           // the preset's declared MCP face from the installed packs and hand it
@@ -3050,6 +3053,7 @@ attachDelegationAggregator(ctx).rearm();
             personaPreset,
             memoryToken: token,
             libraryCollections: collections,
+            libraryProject,
             ownerEmail: owner,
             userGroups: null,
             agentPreset: personaPreset,
