@@ -24,8 +24,8 @@
 
 ## 5. 成果 / 记忆面自述与空态
 
-- [ ] 5.1 `ResourcesPage` 页头 subtitle 改为「定位句 + 计数」；空态换 `EmptyState`（说明该面是什么 + 如何被填充）。验证：页头显示定位句；空库空态说明填充方式。
-- [ ] 5.2 `MemoryPage` 页头 subtitle 已是定位句，核对保留；空态对齐 `EmptyState` 语义。验证：页头定位句在；空态说明如何产生记忆。
+- [x] 5.1 `ResourcesPage` 页头 subtitle 改为「定位句 + 计数」；空态换 `EmptyState`（说明该面是什么 + 如何被填充）。验证：页头显示定位句；空库空态说明填充方式。
+- [x] 5.2 `MemoryPage` 页头 subtitle 已是定位句，核对保留；空态对齐 `EmptyState` 语义。验证：页头定位句在；空态说明如何产生记忆。
 
 ## 6. help 纠错与三面对照
 
