@@ -136,7 +136,9 @@ export function projectFacadeEntries(
     if (typeof a.name !== "string" || a.name.trim() === "") out.coerced += 1;
     if (typeof a.description !== "string") out.coerced += 1;
 
-    const joined = bySlug.get(slug) ?? null; // deployment provenance join; null = no bookkeeping
+    // slug 的大小写不承载语义（见下方去重注释），账本键按 lowercase 归一，
+    // 两个来源给的同一支 agent 才能 join 到同一条部署记录。
+    const joined = bySlug.get(slug.toLowerCase()) ?? bySlug.get(slug) ?? null; // deployment provenance join; null = no bookkeeping
     // unify-supply-spine-lineage D5: an agent that exists only as a registry
     // AgentCard (registered, never deployed) is still a material a consumer
     // must be able to find — so it appears here rather than being dropped for
@@ -167,6 +169,8 @@ export function projectFacadeEntries(
       version: a.version ?? null,
       tags: Array.isArray(a.tags) ? a.tags : [],
       status: reported ? a.status : FACADE_STATUS_UNKNOWN,
+      // 报告了就原样透传，缺失则不写——消费方靠它区分刚确认的 idle 与冻结的 unknown。
+      ...(a.status_as_of !== undefined && a.status_as_of !== null ? { status_as_of: a.status_as_of } : {}),
       chatable: a.chatable === true,
       // `installable` = obtained as a pack and run locally; `reachable` = a
       // service called at an endpoint. A facade is always the latter.
@@ -214,6 +218,10 @@ export function projectFacadeEntries(
     const slug = typeof card.slug === "string" ? card.slug.trim() : "";
     if (!slug || seen.has(slug.toLowerCase())) continue;
     seen.add(slug.toLowerCase());
+    // 兜底路径同样 join 部署账本：只有「账本也无记录」才是真的从未部署。
+    // registry 面不报活状态，账本命中时如实写 unknown（或账本态），绝不把
+    // 「账本有行」说成 undeployed。
+    const joined = bySlug.get(slug.toLowerCase()) ?? bySlug.get(slug) ?? null;
     const row = {
       id: slug,
       name: typeof card.name === "string" && card.name.trim() !== "" ? card.name : slug,
@@ -223,11 +231,18 @@ export function projectFacadeEntries(
       status: FACADE_STATUS_UNKNOWN,
       chatable: false,
       runnable: "reachable",
-      deployment: {
-        state: UNDEPLOYED,
-        provenance: "registry-agentcard",
-        asOf,
-      },
+      deployment: joined
+        ? {
+            ...joined,
+            state: joined.state ?? FACADE_STATUS_UNKNOWN,
+            provenance: "deployment-ledger+registry-agentcard",
+            asOf,
+          }
+        : {
+            state: UNDEPLOYED,
+            provenance: "registry-agentcard",
+            asOf,
+          },
     };
     row.annotation =
       card.annotation ??
@@ -791,7 +806,9 @@ export function registerSupplyCatalogRoutes(app, {
     const bySlug = new Map();
     for (const d of deploymentsFn()) {
       const slug = slugFor(d.agentPath);
-      if (slug && !bySlug.has(slug)) bySlug.set(slug, { packId: d.packId, agentId: d.agentId, deployedAt: d.deployedAt });
+      // 键按 lowercase 归一：两个来源的 slug 大小写不同（见 projectFacadeEntries 去重注释）。
+      const key = slug ? slug.toLowerCase() : "";
+      if (key && !bySlug.has(key)) bySlug.set(key, { packId: d.packId, agentId: d.agentId, deployedAt: d.deployedAt });
     }
     return bySlug;
   };
