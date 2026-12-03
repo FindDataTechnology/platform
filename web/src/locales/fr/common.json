@@ -5981,12 +5981,24 @@
       "transcript": "Transcription d'exécution",
       "empty": "Pas encore de transcription — cette carte n'a pas été exécutée.",
       "readError": "Impossible de lire la transcription :",
-      "close": "Fermer"
+      "close": "Fermer",
+      "attempts": "Historique des tentatives",
+      "noAttempts": "Aucune tentative enregistrée.",
+      "attemptPass": "réussi",
+      "attemptFail": "échoué",
+      "reassigned": "Réaffectation",
+      "comments": "Commentaires",
+      "noComments": "Aucun commentaire.",
+      "unknownAuthor": "inconnu",
+      "omitted": "{count} commentaire(s) antérieur(s) non affiché(s)",
+      "commentPlaceholder": "Ajouter un commentaire (sans déplacer la carte)",
+      "commentSubmit": "Commenter"
     },
     "view": {
       "single": "Axe unique",
       "lanes": "Couloirs",
-      "toggle": "Vue du tableau"
+      "toggle": "Vue du tableau",
+      "list": "Liste"
     },
     "compose": {
       "title": "Nouveau",
@@ -6004,7 +6016,47 @@
       "pickFlow": "Flux",
       "pickStation": "Étape",
       "noPresets": "Impossible de charger les préréglages d'agent — saisissez la référence manuellement.",
-      "created": "Créé"
+      "created": "Créé",
+      "editFlow": "Modifier un flux",
+      "edit": "Modifier",
+      "editFlowTitle": "Modifier le flux",
+      "save": "Enregistrer",
+      "criteriaRequired": "Choisissez des critères d'acceptation, ou choisissez explicitement aucun critère.",
+      "cardPriority": "Priorité",
+      "cardLabels": "Étiquettes (séparées par des virgules)",
+      "cardDueAt": "Échéance",
+      "cardAssignee": "Responsable",
+      "criteria": {
+        "label": "Critères d'acceptation",
+        "none": "Aucun critère (signature humaine requise)",
+        "criteria": "Déclarer des critères",
+        "pickKind": "Choisir un type",
+        "add": "Ajouter un critère",
+        "remove": "Retirer",
+        "target": "cible",
+        "expect": "attendu",
+        "rubric": "grille"
+      }
+    },
+    "filter": {
+      "search": "Rechercher des cartes",
+      "labels": "Étiquette",
+      "allLabels": "Toutes les étiquettes",
+      "mineOnly": "Les miennes seulement",
+      "noMatch": "Aucune carte correspondante",
+      "noMatchHint": "Effacez la recherche ou le filtre d'étiquette pour revoir le tableau."
+    },
+    "project": {
+      "filter": "Projet",
+      "all": "Tous les projets",
+      "overview": "Aperçu du projet",
+      "readError": "Impossible de lire l'aperçu : ",
+      "unknown": "inconnu",
+      "sessions": "Sessions",
+      "collections": "Collections de documents",
+      "tasks": "Tâches",
+      "cards": "Cartes",
+      "pendingSignOff": "En attente de validation"
     },
     "cost": {
       "unknown": "coût inconnu"

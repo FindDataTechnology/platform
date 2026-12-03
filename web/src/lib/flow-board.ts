@@ -19,7 +19,7 @@
 // `done` is reached ONLY through a verdict. "The turn finished" is `review`,
 // and that single mapping is the entire reason this feature exists.
 
-import type { FlowCard, FlowStation } from "./types";
+import type { FlowAcceptance, FlowCard, FlowStation } from "./types";
 
 export type BoardColumn = "backlog" | "ready" | "running" | "review" | "done";
 export type BypassGroup = "failed" | "not_executed";
@@ -264,13 +264,71 @@ export interface DeclarationDraft {
   station: StationDraft;
 }
 
+export interface CardFilters {
+  q?: string;
+  labels?: string[];
+  mineOnly?: boolean;
+  /** The viewer's email. Without one, "only mine" matches nothing. */
+  owner?: string | null;
+}
+
+/**
+ * View-preference narrowing over the server's already-scoped board (D8).
+ * Cards are returned unchanged (same objects, same `flow`, same `card`), so
+ * `columnOf` cannot disagree between the filtered and unfiltered lists.
+ * Project scoping is deliberately NOT here: it happens on the server read.
+ */
+export function applyFilters(cards: FlowCard[], { q, labels, mineOnly, owner }: CardFilters = {}): FlowCard[] {
+  const needle = (q ?? "").trim().toLowerCase();
+  const wanted = labels ?? [];
+  return cards.filter((card) => {
+    if (needle) {
+      const haystack = [card.title, card.prompt, ...(card.card?.labels ?? [])].filter(Boolean).join(" ").toLowerCase();
+      if (!haystack.includes(needle)) return false;
+    }
+    if (wanted.length && !wanted.every((label) => (card.card?.labels ?? []).includes(label))) return false;
+    if (mineOnly) {
+      if (!owner) return false;
+      if ((card.card?.assignee ?? card.flow?.owner ?? null) !== owner) return false;
+    }
+    return true;
+  });
+}
+
+/** Stable, non-mutating order for the List view: soonest due first, no due last. */
+export function sortCards(cards: FlowCard[]): FlowCard[] {
+  return [...cards].sort((a, b) => {
+    const ad = a.card?.dueAt ? Date.parse(a.card.dueAt) : Number.POSITIVE_INFINITY;
+    const bd = b.card?.dueAt ? Date.parse(b.card.dueAt) : Number.POSITIVE_INFINITY;
+    if (ad !== bd) return ad - bd;
+    return a.id.localeCompare(b.id);
+  });
+}
+
+/**
+ * The only two legal drag landings (D10): running dispatches, backlog returns.
+ * An accepted card is never returned by a gesture — that ruling is final.
+ */
+export function dropVerb(column: string, card: FlowCard): "dispatch" | "return" | null {
+  if (card.flow?.verdict?.outcome === "pass") return null;
+  if (column === "running") return "dispatch";
+  if (column === "backlog") return "return";
+  return null;
+}
+
 /**
  * The declaration body for `PUT /api/flows/:flowId`. Shape only — every rule
  * (id charset, target kind, acceptance) is the SERVER's to enforce, and its
  * structured errors are shown verbatim in the form. Re-implementing validation
  * here would be a second rulebook that drifts.
+ *
+ * An empty acceptance array is legal but is only ever sent when the operator
+ * explicitly chose "no criteria" (D4) — the old hardcoded [] made the criteria
+ * layer unreachable from the UI.
  */
-export function buildFlowDeclaration(draft: DeclarationDraft) {
+export function buildFlowDeclaration(
+  draft: DeclarationDraft & { acceptance?: FlowAcceptance[] },
+) {
   return {
     flowId: draft.flowId.trim(),
     name: draft.name.trim(),
@@ -279,7 +337,7 @@ export function buildFlowDeclaration(draft: DeclarationDraft) {
         stationId: flowSlugFromName(draft.station.label, "station"),
         label: draft.station.label.trim(),
         target: { kind: draft.station.kind, ref: draft.station.ref.trim() || null },
-        acceptance: [],
+        acceptance: draft.acceptance ?? [],
       },
     ],
   };

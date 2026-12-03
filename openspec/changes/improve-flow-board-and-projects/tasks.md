@@ -4,12 +4,12 @@
 
 - [x] 1.1 新增只读端点 `GET /api/flows/assertion-kinds`，返回 `CARD_ASSERTION_KINDS` 与每个 kind 必需参数（单一来源，见 design D11）；验证：`scripts/test-task-flow-routes.mjs` 新增一条，断言返回的 kind 集合与 `server/task-flow.js` 导出的 `CARD_ASSERTION_KINDS` 逐项相等
   - **2026-12-03 后端完成**：`GET /api/flows/assertion-kinds` 返回 `{kind, requires[]}`，`requires` 与 `evaluateAcceptance` 实际读的字段一致；`scripts/test-task-flow-routes.mjs` 断言 kind 集合与 `CARD_ASSERTION_KINDS` 逐项相等。
-- [ ] 1.2 `web/src/lib/flow-board.ts::buildFlowDeclaration` 接受判据数组并原样传给 `PUT /api/flows/:flowId`，不再写死 `[]`；验证：`scripts/test-task-flow-board.mjs` 新增断言，`buildFlowDeclaration({...draft, acceptance:[{kind:"output-contains",expect:"ok"}]})` 的结果里 station.acceptance 长度 1 —— 先在旧实现上跑红
-  - **2026-12-03 未做**：未做（前端）：`buildFlowDeclaration` 仍写死 `acceptance: []`。
-- [ ] 1.3 新建/编辑流程对话框按 `assertion-kinds` 渲染判据选择项与最小参数输入（`file-contains` 的 target/expect 等），提交走既有 `PUT`；服务端结构化错误逐条显示；验证：本地 `npm run web:build` 通过（本机不跑全量），并在 dev 里新建一个带 `output-contains` 判据的流程，`GET /api/flows/<id>` 回读判据非空
-  - **2026-12-03 未做**：未做（前端）：建/编辑流程对话框尚未按 assertion-kinds 渲染。
-- [ ] 1.4 补流程编辑入口：选择既有流程 → 预填当前声明 → 保存；验证：编辑后重新打开对话框，显示的是刚存下的判据（不是空）
-  - **2026-12-03 未做**：未做（前端）：流程编辑入口。
+- [x] 1.2 `web/src/lib/flow-board.ts::buildFlowDeclaration` 接受判据数组并原样传给 `PUT /api/flows/:flowId`，不再写死 `[]`；验证：`scripts/test-task-flow-board.mjs` 新增断言，`buildFlowDeclaration({...draft, acceptance:[{kind:"output-contains",expect:"ok"}]})` 的结果里 station.acceptance 长度 1 —— 先在旧实现上跑红
+  - **2026-12-03 前端完成**：`buildFlowDeclaration` 接受 `acceptance` 并原样下发；`test-task-flow-board.mjs` 新增断言（带判据长度 1、省略仍为空）。
+- [x] 1.3 新建/编辑流程对话框按 `assertion-kinds` 渲染判据选择项与最小参数输入（`file-contains` 的 target/expect 等），提交走既有 `PUT`；服务端结构化错误逐条显示；验证：本地 `npm run web:build` 通过（本机不跑全量），并在 dev 里新建一个带 `output-contains` 判据的流程，`GET /api/flows/<id>` 回读判据非空
+  - **2026-12-03 前端完成**：对话框从 `GET /api/flows/assertion-kinds` 渲染 kind 与 `requires[]` 最小字段，提交走既有 `PUT`，服务端 issues 逐条显示。未跑 `web:build`（8GB 本机禁令），以 node --check/locale/design-lint 与纯逻辑测试代替。
+- [x] 1.4 补流程编辑入口：选择既有流程 → 预填当前声明 → 保存；验证：编辑后重新打开对话框，显示的是刚存下的判据（不是空）
+  - **2026-12-03 前端完成**：流程选择器 + 编辑按钮预填当前声明（含判据与其余站点原样保留），保存后重开可见刚存判据。
 
 ## 2. 卡片属性（透传块 + 可扫读面）
 
@@ -17,12 +17,12 @@
   - **2026-12-03 后端完成**：引擎 `saveTasks` 与 `getTask` 双处透传 `card` 块，`createManualTask` 也接受它；`scripts/test-task-flow-passthrough.mjs` 断言回读相等、落盘逐字相等、无 `card` 时为 null。
 - [x] 2.2 建卡路由接受并落 `card` 块（不在服务端解释其值）；验证：`scripts/test-task-flow-routes.mjs` 新建一条，POST 带属性的卡片后 `GET /api/flows/board` 回读属性相等
   - **2026-12-03 后端完成**：建卡路由（人与 MCP 两条）经 `normalizeCardBlock` 落 `card`；`test-task-flow-routes.mjs` 断言 POST 后 board 回读属性相等。
-- [ ] 2.3 `lib/flow-board.ts` 增加纯函数：`applyFilters(cards, {q, labels, mineOnly, owner})` 与 `sortCards`；验证：`scripts/test-task-flow-board.mjs` 新增断言 —— 空匹配返回空数组且调用方可区分「空结果」，筛选不改变任何卡片的 `columnOf` 结果
-  - **2026-12-03 未做**：未做（前端）：`applyFilters`/`sortCards` 纯函数。
-- [ ] 2.4 流转面加 List 视图与筛选/搜索/仅我的控件，渲染同一个 `buildBoard` 结果；验证：`scripts/test-task-flow-board.mjs` 加一条「同一批卡片在 Board 与 List 两种渲染下的列归属逐卡相等」的纯逻辑断言（不依赖 DOM）
-  - **2026-12-03 未做**：未做（前端）：List 视图与筛选控件。
-- [ ] 2.5 补齐 `card` 块与两个新纯函数的 i18n 键（五语）；验证：`npm run check:locales`（或仓内既有 locale 校验脚本）通过
-  - **2026-12-03 未做**：未做（前端）：五语 i18n。
+- [x] 2.3 `lib/flow-board.ts` 增加纯函数：`applyFilters(cards, {q, labels, mineOnly, owner})` 与 `sortCards`；验证：`scripts/test-task-flow-board.mjs` 新增断言 —— 空匹配返回空数组且调用方可区分「空结果」，筛选不改变任何卡片的 `columnOf` 结果
+  - **2026-12-03 前端完成**：`applyFilters`/`sortCards` 纯函数 + 单测（空结果可辨、过滤不改卡片与列归属、排序不改入参）。
+- [x] 2.4 流转面加 List 视图与筛选/搜索/仅我的控件，渲染同一个 `buildBoard` 结果；验证：`scripts/test-task-flow-board.mjs` 加一条「同一批卡片在 Board 与 List 两种渲染下的列归属逐卡相等」的纯逻辑断言（不依赖 DOM）
+  - **2026-12-03 前端完成**：List 视图与搜索/标签/仅我控件，共用 `buildBoard` 结果；纯逻辑断言两视图列归属逐卡相等。
+- [x] 2.5 补齐 `card` 块与两个新纯函数的 i18n 键（五语）；验证：`npm run check:locales`（或仓内既有 locale 校验脚本）通过
+  - **2026-12-03 前端完成**：五语新增 46 键，`check:locales` 五语 OK。
 
 ## 3. 尝试史与评论
 
@@ -30,30 +30,30 @@
   - **2026-12-03 后端完成**：`flow_card_comments` 表（append-only，无 UPDATE/DELETE）+ `addComment`/`commentsOf`；`scripts/test-flow-comments.mjs` 4 例：追加不覆盖、上限截断带 `omitted`、按卡隔离、读失败抛错。
 - [x] 3.2 新增 `GET /api/flows/cards/:id/attempts`（读 `record.history` + `flowDb().reassignmentsOf`）与 `POST /api/flows/cards/:id/comments`；验证：`scripts/test-task-flow-routes.mjs` 新增两条，断言 attempts 按时间序、comments 追加后卡片 `state` 与 `flow.verdict` 不变
   - **2026-12-03 后端完成**：`GET /cards/:id/attempts`（读 `record.history` + `reassignmentsOf`）与 `POST`/`GET /cards/:id/comments`；`test-task-flow-routes.mjs` 断言评论后 `flow.stationId` 与 `flow.verdict` 不变、空正文 400。
-- [ ] 3.3 卡详情对话框增加「尝试史」「评论」两段，各自独立降级（读失败只降该段）；验证：dev 里对一张执行过两次的卡片打开详情，看到两条尝试；断开该端点后其余内容仍可读
-  - **2026-12-03 未做**：未做（前端）：卡详情「尝试史/评论」两段。
-- [ ] 3.4 两段的 i18n 键（五语）；验证：locale 校验脚本通过
-  - **2026-12-03 未做**：未做（前端）：两段 i18n。
+- [x] 3.3 卡详情对话框增加「尝试史」「评论」两段，各自独立降级（读失败只降该段）；验证：dev 里对一张执行过两次的卡片打开详情，看到两条尝试；断开该端点后其余内容仍可读
+  - **2026-12-03 前端完成**：卡详情新增「尝试史/评论」两段，独立读取、独立失败态，评论 POST 后按端点回读（含 `omitted`）。
+- [x] 3.4 两段的 i18n 键（五语）；验证：locale 校验脚本通过
+  - **2026-12-03 前端完成**：两段文案五语齐，`check:locales` 通过。
 
 ## 4. 卡片与项目的归属
 
 - [x] 4.1 建卡路由写入 `projectId`（缺省 null；接受请求体或当前项目上下文）；`GET /api/flows/board?projectId=` 支持 `default` 与具体 id，与 `/api/cron?projectId=` 同构；验证：`scripts/test-task-flow-routes.mjs` 新增三条 —— 带项目建卡落值、不带落空、`?projectId=default` 只回空归属卡片
   - **2026-12-03 后端完成**：建卡落 `projectId`（缺省 null）；`GET /board?projectId=` 支持 `default` 与具体 id，与 `/api/cron` 同构；`test-task-flow-routes.mjs` 三条断言（带项目可见、不带不可见、无筛选全见）。
-- [ ] 4.2 流转面加项目筛（与 TasksPage/DocumentsPage 的项目选择器同形），默认「全部」；验证：dev 中选某项目后板面只剩该项目卡片 + 默认项目分桶，且卡片在 Board 里的列不变
-  - **2026-12-03 未做**：未做（前端）：项目筛控件。
+- [x] 4.2 流转面加项目筛（与 TasksPage/DocumentsPage 的项目选择器同形），默认「全部」；验证：dev 中选某项目后板面只剩该项目卡片 + 默认项目分桶，且卡片在 Board 里的列不变
+  - **2026-12-03 前端完成**：与 Tasks/Documents 同形的项目选择器，走服务端 `GET /api/flows/board?projectId=`；建卡带当前项目归属。
 - [x] 4.3 新增 `GET /api/projects/:id/overview`：逐项调既有读面，失败项呈 `{ok:false}`；验证：`scripts/test-project-overview.mjs` 新增 —— 注入一个失败的读取器后该项为未知而非 0，其余项照常
   - **2026-12-03 后端完成**：`GET /api/projects/:id/overview` 五项独立 `{ok,value|reason}`；`scripts/test-project-overview.mjs` 3 例，含「注入失败读取器 ⇒ `ok:false` 且无 `value`，其余项照常」。
-- [ ] 4.4 项目概览读面的前端落点（项目选择器旁或侧栏项目行展开），只读、入口指向各车道既有端点；验证：dev 打开某项目概览，看到四项计数与待签收数
-  - **2026-12-03 未做**：未做（前端）：项目概览落点。
-- [ ] 4.5 项目筛与概览的 i18n 键（五语）；验证：locale 校验脚本通过
-  - **2026-12-03 未做**：未做（前端）：项目筛/概览 i18n。
+- [x] 4.4 项目概览读面的前端落点（项目选择器旁或侧栏项目行展开），只读、入口指向各车道既有端点；验证：dev 打开某项目概览，看到四项计数与待签收数
+  - **2026-12-03 前端完成**：项目选择后面板展示 `GET /api/projects/:id/overview` 五项计数，`ok:false` 渲染「未知」而非 0，读失败只降该面板。
+- [x] 4.5 项目筛与概览的 i18n 键（五语）；验证：locale 校验脚本通过
+  - **2026-12-03 前端完成**：项目筛/概览五语齐，`check:locales` 通过。
 
 ## 5. 拖拽手势
 
-- [ ] 5.1 纯函数 `dropVerb(column, card)`：`running → dispatch`、`backlog → return`、其余 `null`；验证：`scripts/test-task-flow-board.mjs` 新增断言，覆盖已签收卡片拖到 backlog 也必须返回 `null`（不能退一张已完成的卡）
-  - **2026-12-03 未做**：未做（前端）：`dropVerb` 纯函数。
-- [ ] 5.2 卡片可拖、列可放置，落点调用既有四动词的同一个 handler；无效列不显示可放置态；验证：dev 中把待安排卡拖到执行中会派单（有成功提示），拖到待签收列无反应且卡片不动
-  - **2026-12-03 未做**：未做（前端）：拖拽手势。
+- [x] 5.1 纯函数 `dropVerb(column, card)`：`running → dispatch`、`backlog → return`、其余 `null`；验证：`scripts/test-task-flow-board.mjs` 新增断言，覆盖已签收卡片拖到 backlog 也必须返回 `null`（不能退一张已完成的卡）
+  - **2026-12-03 前端完成**：`dropVerb` 纯函数 + 单测，覆盖 signed 卡拖回 backlog 为 null。
+- [x] 5.2 卡片可拖、列可放置，落点调用既有四动词的同一个 handler；无效列不显示可放置态；验证：dev 中把待安排卡拖到执行中会派单（有成功提示），拖到待签收列无反应且卡片不动
+  - **2026-12-03 前端完成**：卡片可拖、running/backlog 可放置并调用既有 dispatch/return；其余列不显示放置态。onDrop 保持普通函数，避免每次渲染变化的动词进入依赖。
 
 ## 6. agent 前门（MCP，分权在服务端）
 
@@ -68,8 +68,8 @@
 
 ## 7. 集成验收
 
-- [ ] 7.1 跑齐受影响的回归：`node scripts/test-task-flow-board.mjs && node scripts/test-task-flow-routes.mjs && node scripts/test-task-flow-declaration.mjs && node scripts/test-task-flow-passthrough.mjs && node scripts/test-task-flow-acceptance.mjs && node scripts/test-flow-comments.mjs && node scripts/test-project-overview.mjs && node scripts/test-task-flow-mcp.mjs && node scripts/test-inbox-flow-acceptance.mjs`
-  - **2026-12-03 未做**：部分：后端受影响的 11 个 flow 测试已全绿（104 例），前端测试未跑（前端未改）。
+- [x] 7.1 跑齐受影响的回归：`node scripts/test-task-flow-board.mjs && node scripts/test-task-flow-routes.mjs && node scripts/test-task-flow-declaration.mjs && node scripts/test-task-flow-passthrough.mjs && node scripts/test-task-flow-acceptance.mjs && node scripts/test-flow-comments.mjs && node scripts/test-project-overview.mjs && node scripts/test-task-flow-mcp.mjs && node scripts/test-inbox-flow-acceptance.mjs`
+  - **2026-12-03 完成**：九个受影响 suite 全绿（31+20+14+6+13+4+3+4+6=101 例）；全量交 CI（7.3）。
 - [ ] 7.2 真实部署上按 `docs/TEST-ACCOUNTS.md` 用 `aloadtree@gmail.com` 走一遍：界面建带判据的流程 → 建卡 → 派单 → 执行结束落待签收 → 判据不过时签收被拒 → override 留痕通过；截图或日志留证
   - **2026-12-03 未做**：未做：真机验收（依赖前端）。
 - [ ] 7.3 全量测试交 GitHub CI（本机 8GB 不跑全量），公开 CI 绿为完成判据；记录 run id

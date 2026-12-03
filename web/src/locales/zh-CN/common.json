@@ -5981,12 +5981,24 @@
       "transcript": "执行对话",
       "empty": "尚无对话——这张卡还没有执行过。",
       "readError": "读取对话失败：",
-      "close": "关闭"
+      "close": "关闭",
+      "attempts": "尝试史",
+      "noAttempts": "暂无尝试记录。",
+      "attemptPass": "成功",
+      "attemptFail": "失败",
+      "reassigned": "换防",
+      "comments": "评论",
+      "noComments": "暂无评论。",
+      "unknownAuthor": "未知",
+      "omitted": "另有 {count} 条较早评论未显示",
+      "commentPlaceholder": "添加评论（不改变卡片状态）",
+      "commentSubmit": "评论"
     },
     "view": {
       "single": "单轴",
       "lanes": "泳道",
-      "toggle": "看板视图"
+      "toggle": "看板视图",
+      "list": "列表"
     },
     "compose": {
       "title": "新建",
@@ -6004,7 +6016,47 @@
       "pickFlow": "流程",
       "pickStation": "站点",
       "noPresets": "读取智能体预设失败，请手动填写承接者引用。",
-      "created": "已创建"
+      "created": "已创建",
+      "editFlow": "编辑流程",
+      "edit": "编辑",
+      "editFlowTitle": "编辑流程",
+      "save": "保存",
+      "criteriaRequired": "请选择验收判据，或明确选择「无判据」。",
+      "cardPriority": "优先级",
+      "cardLabels": "标签（逗号分隔）",
+      "cardDueAt": "截止日期",
+      "cardAssignee": "负责人",
+      "criteria": {
+        "label": "验收判据",
+        "none": "无判据（需人工签收）",
+        "criteria": "声明判据",
+        "pickKind": "选择类型",
+        "add": "添加判据",
+        "remove": "移除",
+        "target": "目标",
+        "expect": "期望值",
+        "rubric": "判据说明"
+      }
+    },
+    "filter": {
+      "search": "搜索卡片",
+      "labels": "标签",
+      "allLabels": "全部标签",
+      "mineOnly": "只看我的",
+      "noMatch": "没有匹配的卡片",
+      "noMatchHint": "清除搜索或标签筛选即可再看板面。"
+    },
+    "project": {
+      "filter": "项目",
+      "all": "全部项目",
+      "overview": "项目概览",
+      "readError": "概览读取失败：",
+      "unknown": "未知",
+      "sessions": "会话",
+      "collections": "文档集合",
+      "tasks": "任务",
+      "cards": "卡片",
+      "pendingSignOff": "待签收"
     },
     "cost": {
       "unknown": "成本未知"
