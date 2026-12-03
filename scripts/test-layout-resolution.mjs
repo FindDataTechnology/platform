@@ -18,12 +18,31 @@ import {
   parsePresetSource,
   predicateAllows,
   registryFor,
-  resolveContainer,
-  resolveLayout,
+  resolveContainer as resolveContainerBase,
+  resolveLayout as resolveLayoutBase,
   validatePreset,
+  declaredSurfaces,
 } from "../packages/core/src/lib/surfaces.ts";
 
-const ALL_NAV = NAV_SURFACES.map((s) => s.slug);
+// The default deployment installs the `knowledge` bootstrap pack, so every
+// resolution in this file models that: `knowledge` is pack-declared (not
+// reserved) yet present. Thread its declared surface through every call so the
+// baselines below stay the historical list item-for-item.
+const DECLARED = declaredSurfaces([
+  { manifest: { surfaces: [{ container: "nav", slug: "knowledge", i18nKey: "nav.knowledge", route: "/knowledge" }] } },
+]);
+const resolveLayout = (layers, facts = {}) => resolveLayoutBase(layers, facts, DECLARED);
+const resolveContainer = (container, layers) => resolveContainerBase(container, layers, DECLARED);
+
+// Two orders, both real: the REGISTRY (reserved + declared appended) puts a
+// pack-declared slug last; the RESOLVED default puts it where the factory
+// preset names it (after `chat`). Kept apart so each assertion states its truth.
+const REGISTRY_NAV = NAV_SURFACES.map((s) => s.slug).concat("knowledge");
+const ALL_NAV = (() => {
+  const base = NAV_SURFACES.map((s) => s.slug);
+  base.splice(base.indexOf("resources"), 0, "knowledge");
+  return base;
+})();
 const ALL_SETTINGS = SETTINGS_SURFACES.map((s) => s.slug);
 const ALL_TABS = AGENTS_TAB_SURFACES.map((s) => s.slug);
 
@@ -31,7 +50,7 @@ const ALL_TABS = AGENTS_TAB_SURFACES.map((s) => s.slug);
 // workspace owns the authoring surface; /blueprints redirects). The registry
 // slug STAYS (stored presets + deep links keep validating) — so the factory
 // baseline is the registry list minus that one entry, not the raw registry.
-const FACTORY_NAV = ALL_NAV.filter((slug) => slug !== "blueprints");
+const FACTORY_NAV = FACTORY_PRESETS[FACTORY_PRESET_SLUG].nav.filter((s) => s !== "blueprints");
 
 // ── Factory baseline ────────────────────────────────────────────────────────
 
@@ -64,7 +83,7 @@ test("stored presets referencing legacy agentsTabs slugs degrade safely", () => 
 
 test("no layers resolves to the registry order", () => {
   const r = resolveLayout({});
-  assert.deepEqual(r.nav, ALL_NAV);
+  assert.deepEqual(r.nav, REGISTRY_NAV);
   assert.deepEqual(r.settings, ALL_SETTINGS);
   assert.deepEqual(r.agentsTabs, ALL_TABS);
 });
@@ -219,7 +238,7 @@ test("a preset that would blank a container is ignored", () => {
   const r = resolveLayout({
     deployment: { preset: { version: 1, nav: [] } },
   });
-  assert.deepEqual(r.nav, ALL_NAV);
+  assert.deepEqual(r.nav, REGISTRY_NAV);
 });
 
 test("stale slugs in a layer are ignored, never fatal", () => {
@@ -275,7 +294,7 @@ test("parseHiddenSource accepts arrays and JSON strings, rejects the rest", () =
 });
 
 test("registryFor returns the canonical list per container", () => {
-  assert.deepEqual(registryFor("nav").map((s) => s.slug), ALL_NAV);
+  assert.deepEqual(registryFor("nav", DECLARED).map((s) => s.slug), REGISTRY_NAV);
   assert.deepEqual(registryFor("settings").map((s) => s.slug), ALL_SETTINGS);
   assert.deepEqual(registryFor("agentsTabs").map((s) => s.slug), ALL_TABS);
 });

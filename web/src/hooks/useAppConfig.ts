@@ -31,7 +31,17 @@ export interface AppConfig {
   // starts, always `/chat` when nothing declares one. Null = an older server —
   // the web then renders the factory snapshot's full set and lands on /chat,
   // matching the pre-change behavior.
-  resolvedLayout: { nav: string[]; settings: string[]; agentsTabs: string[]; landing: string } | null;
+  resolvedLayout: {
+    nav: string[];
+    settings: string[];
+    agentsTabs: string[];
+    landing: string;
+    // Pack-declared surfaces merged into this layout (pack-declared-builtin-
+    // surfaces): the full entries so the client can render labels/testIds for
+    // slugs that live in no reserved registry entry. Absent on an older server
+    // ⇒ [] ⇒ the reserved registry alone, byte-identical to before.
+    declared?: { container: string; slug: string; i18nKey: string; testId: string }[];
+  } | null;
   // Voice lane (voice-lane): the deployment switch and TTS container format.
   // Null = an older server without the field (the web then probes
   // /api/voice/status and degrades to "unavailable" on 404).
@@ -107,6 +117,17 @@ export async function loadAppConfig(timeoutMs = 1500): Promise<AppConfig> {
               // An older server omits it; `/chat` is the factory landing, so a
               // missing field lands exactly where it does today.
               landing: typeof layout.landing === "string" && layout.landing.startsWith("/") ? layout.landing : "/chat",
+              declared: Array.isArray(layout.declared)
+                ? layout.declared
+                    .filter((d: unknown): d is Record<string, unknown> => !!d && typeof d === "object")
+                    .map((d: Record<string, unknown>) => ({
+                      container: String(d.container ?? "nav"),
+                      slug: String(d.slug ?? ""),
+                      i18nKey: String(d.i18nKey ?? `nav.${d.slug}`),
+                      testId: String(d.testId ?? `nav-${d.slug}`),
+                    }))
+                    .filter((d) => d.slug)
+                : [],
             }
           : null,
       voice:

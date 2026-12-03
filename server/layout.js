@@ -22,6 +22,7 @@ import {
   validateLanding,
   resolveLayout,
   validatePreset,
+  declaredSurfaces,
 } from "../packages/core/src/lib/surfaces.ts";
 
 export const LAYOUT_CONFIG_KEY = "layout.config";
@@ -216,6 +217,19 @@ export function resolveForUser({ db, env = process.env, roles, facts = {}, gatew
   const rolePreset = roleSlug ? presetBySlugOrFactory(roleSlug, catalog) : null;
   const tweaks = userTweaks({ db, email });
 
+  // Pack-declared surfaces (pack-declared-builtin-surfaces): derived from the
+  // installed-pack rows' manifests, never a second table. `db` may be absent or
+  // not ready on early boots — degrade to none, which yields the reserved set
+  // exactly as before.
+  const declared = (() => {
+    try {
+      const packs = typeof db?.listInstalledPacks === "function" ? db.listInstalledPacks() : [];
+      return declaredSurfaces(packs);
+    } catch {
+      return [];
+    }
+  })();
+
   // The role layer carries its own landing TOO (add-role-landing-board): the
   // deployment's per-role landing map outranks the recipe's, exactly as
   // `rolePresets` outranks `recipe.layoutPreset`. Both ride the role layer's
@@ -243,7 +257,14 @@ export function resolveForUser({ db, env = process.env, roles, facts = {}, gatew
       documentsEnabled: facts.documentsEnabled,
       boardLines: servedBoardLines(env),
     },
+    declared,
   );
+  // Ship the full declared entries so the client can render a declared slug it
+  // has no reserved registry row for (label/testId). `resolvedLayout.nav` alone
+  // names the slug; the client needs the metadata to draw it.
+  layout.declared = declared
+    .filter((e) => e.container === "nav")
+    .map((e) => ({ container: "nav", slug: e.slug, i18nKey: e.i18nKey, testId: e.testId }));
   return { layout, deployment, catalog };
 }
 

@@ -2012,6 +2012,26 @@ await chatHistory.initChatHistory();
 // the server continues (chat in-memory, documents disabled).
 await db.initDb();
 
+// Bootstrap built-in entry packs (pack-declared-builtin-surfaces): `knowledge`
+// is now pack-declared, so the default deployment must have its declaration
+// installed or the nav would lose it. Installed once; an explicit uninstall
+// writes `bootstrap.removed.<packId>` and this skips it forever after — an
+// uninstall must not be undone by the next boot. Display-only: no service, no
+// data (the fd-knowledge backend wires on its own below).
+if (db.isDbReady()) {
+  const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
+  for (const packId of ["knowledge"]) {
+    try {
+      if (db.getInstalledPack(packId)) continue;
+      if (db.getPreference(`bootstrap.removed.${packId}`)) continue;
+      const manifest = JSON.parse(readFileSync(path.join(APP_DIR, "packs", packId, "manifest.json"), "utf8"));
+      db.upsertInstalledPack({ packId, name: manifest.name, version: 1, manifest, report: {}, source: "bundle" });
+    } catch (err) {
+      console.warn(`[packs] bootstrap '${packId}' skipped: ${err?.message || err}`);
+    }
+  }
+}
+
 // Documents (local-extraction library) and the dsh agent both depend only on
 // the db being open — run them concurrently.
 const documentsInit = (async () => {

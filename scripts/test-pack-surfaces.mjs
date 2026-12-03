@@ -1,0 +1,123 @@
+// Unit tests — pack-declared built-in surfaces (pack-declared-builtin-surfaces).
+// Run: node --test scripts/test-pack-surfaces.mjs
+//
+// The seam has two halves and both are pinned here:
+//   1. validation — a pack's `surfaces` declaration is shape-strict: known
+//      container, public slug, unique route per container, unknown keys named;
+//   2. resolution — the nav is reserved + declared, a declared slug appears when
+//      its pack is installed and vanishes when it is not, and a declaration can
+//      never displace a reserved surface.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+
+const { validatePackManifest } = await import("../lib/pack-manifest.js");
+const { RESERVED_SURFACES, PUBLIC_NAV_SLUGS, declaredSurfaces, mergeSurfaces, registryFor, hasDeclaredSurface } =
+  await import("../packages/core/src/lib/surfaces.ts");
+
+const BASE = { name: "surfaces-fixture", mcpServers: [{ name: "filesystem", registryName: "filesystem" }] };
+const surfaceErrors = (section) =>
+  validatePackManifest({ ...BASE, surfaces: section }).filter((e) => String(e.entry ?? "").startsWith("surfaces"));
+
+const NAV_KNOWLEDGE = { container: "nav", slug: "knowledge", i18nKey: "nav.knowledge", route: "/knowledge" };
+const pack = (surfaces) => ({ manifest: { surfaces } });
+
+// ── Validation ──────────────────────────────────────────────────────────────
+
+test("a valid declaration passes", () => {
+  assert.deepEqual(surfaceErrors([NAV_KNOWLEDGE]), []);
+});
+
+test("absent section is byte-identical (no errors, no key required)", () => {
+  assert.deepEqual(validatePackManifest(BASE), []);
+});
+
+test("an unknown container is rejected and named", () => {
+  const errs = surfaceErrors([{ ...NAV_KNOWLEDGE, container: "sidebar" }]);
+  assert.equal(errs.length, 1);
+  assert.match(errs[0].error, /container must be one of/);
+});
+
+test("a slug outside the public set is rejected and named", () => {
+  const errs = surfaceErrors([{ ...NAV_KNOWLEDGE, slug: "not-a-surface" }]);
+  assert.equal(errs.length, 1);
+  assert.match(errs[0].error, /not a public nav slug/);
+});
+
+test("a duplicate route within a container is rejected", () => {
+  const errs = surfaceErrors([NAV_KNOWLEDGE, { container: "nav", slug: "resources", i18nKey: "nav.resources", route: "/knowledge" }]);
+  assert.equal(errs.length, 1);
+  assert.match(errs[0].error, /duplicates/);
+});
+
+test("the same route in a different container is allowed", () => {
+  const errs = surfaceErrors([NAV_KNOWLEDGE, { container: "settings", slug: "general", i18nKey: "settings.sections.general", route: "/knowledge" }]);
+  // settings/general is a valid reserved slug in the settings container; the
+  // route collides only per-container, so this is clean.
+  assert.deepEqual(errs, []);
+});
+
+test("an unknown key is rejected and names the field", () => {
+  const errs = surfaceErrors([{ ...NAV_KNOWLEDGE, secret: "x" }]);
+  assert.equal(errs.length, 1);
+  assert.match(errs[0].error, /unknown key\(s\): secret/);
+});
+
+test("a non-array section is rejected", () => {
+  const errs = surfaceErrors({ slug: "knowledge" });
+  assert.equal(errs.length, 1);
+  assert.match(errs[0].error, /must be an array/);
+});
+
+// ── Resolution ──────────────────────────────────────────────────────────────
+
+test("reserved surfaces are unchanged by an empty declaration set", () => {
+  assert.deepEqual(registryFor("nav").map((e) => e.slug), RESERVED_SURFACES.map((e) => e.slug));
+});
+
+test("installing a declaring pack adds its surface; uninstalling removes it", () => {
+  const withPack = registryFor("nav", declaredSurfaces([pack([NAV_KNOWLEDGE])])).map((e) => e.slug);
+  assert.ok(withPack.includes("knowledge"), "declaration surfaces on install");
+  const without = registryFor("nav", declaredSurfaces([])).map((e) => e.slug);
+  assert.ok(!without.includes("knowledge"), "no declaration ⇒ gone on uninstall");
+});
+
+test("a declaration cannot displace or reorder a reserved surface", () => {
+  // `chat` is reserved; a pack trying to declare it at the end must be ignored.
+  const declared = declaredSurfaces([pack([{ container: "nav", slug: "chat", i18nKey: "nav.chat", route: "/chat2" }])]);
+  const merged = registryFor("nav", declared).map((e) => e.slug);
+  assert.equal(merged.filter((s) => s === "chat").length, 1, "chat appears once");
+  assert.equal(merged[merged.indexOf("chat")], "chat");
+  // The reserved position wins: chat stays right after inbox.
+  assert.ok(merged.indexOf("chat") < merged.indexOf("resources"));
+});
+
+test("hasDeclaredSurface is the route-gate predicate", () => {
+  assert.equal(hasDeclaredSurface([pack([NAV_KNOWLEDGE])], "nav", "knowledge"), true);
+  assert.equal(hasDeclaredSurface([], "nav", "knowledge"), false);
+  assert.equal(hasDeclaredSurface([pack([{ ...NAV_KNOWLEDGE, container: "settings" }])], "nav", "knowledge"), false);
+});
+
+test("the public slug set admits knowledge (the first pack-declared surface)", () => {
+  assert.ok(PUBLIC_NAV_SLUGS.includes("knowledge"));
+  assert.ok(!RESERVED_SURFACES.some((e) => e.slug === "knowledge"), "knowledge is not reserved");
+});
+
+test("mergeSurfaces keeps reserved order and appends declared", () => {
+  const merged = mergeSurfaces(RESERVED_SURFACES, declaredSurfaces([pack([NAV_KNOWLEDGE])]), "nav");
+  assert.deepEqual(
+    merged.slice(0, RESERVED_SURFACES.length).map((e) => e.slug),
+    RESERVED_SURFACES.map((e) => e.slug),
+  );
+  assert.equal(merged[merged.length - 1].slug, "knowledge");
+});
+
+// Task 3.2: the bootstrap pack itself must pass the real validator.
+test("the packs/knowledge bootstrap manifest validates", async () => {
+  const { readFileSync } = await import("node:fs");
+  const manifest = JSON.parse(readFileSync(new URL("../packs/knowledge/manifest.json", import.meta.url), "utf8"));
+  assert.deepEqual(validatePackManifest(manifest), []);
+  assert.equal(manifest.surfaces?.[0]?.slug, "knowledge");
+  assert.equal(manifest.surfaces?.[0]?.route, "/knowledge");
+});
+

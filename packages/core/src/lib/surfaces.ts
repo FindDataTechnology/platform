@@ -5,7 +5,13 @@
 // entry keyed by its existing public route slug (the R1 "slug is public API"
 // commitment) and carrying its platform predicates and stable identity
 // metadata. The web renders from this; the server resolves presets against
-// it. Nothing else may hardcode a surface list.
+// it.
+//
+// Two legal sources, one authority: the RESERVED surfaces below are the kernel's
+// own list and may only be edited here; a built-in feature whose entry is
+// pack-declared (pack-declared-builtin-surfaces) is NOT in this file — it comes
+// from an installed pack's manifest `surfaces` section via `declaredSurfaces`.
+// Nothing else may hardcode a surface list.
 //
 // Layout resolution is a four-layer narrowing chain: factory preset →
 // deployment default → business-role preset → user adjustment. Each layer may
@@ -37,14 +43,23 @@ export interface RegistryEntry {
   predicates?: SurfacePredicates;
 }
 
-export const NAV_SURFACES: RegistryEntry[] = [
+// The RESERVED nav surfaces: the kernel's own, which no pack can add or remove
+// (pack-declared-builtin-surfaces). A built-in feature whose entry is
+// pack-declared — `knowledge` is the first — is NOT listed here; it comes from
+// `declaredSurfaces()` off the installed packs. The default deployment still
+// shows it because the `packs/knowledge` bootstrap is installed, so the merged
+// result equals the historical list item-for-item.
+export const RESERVED_SURFACES: RegistryEntry[] = [
   // 待办 (openspec: owner-inbox): the cross-lane inbox. It sits FIRST because it
   // is the one surface whose whole job is "what needs you now" — a hub fed by
   // every other lane, not a member of any work family (chat and tasks are the
   // other standalone entries).
   { container: "nav", slug: "inbox", i18nKey: "nav.inbox", testId: "nav-inbox" },
   { container: "nav", slug: "chat", i18nKey: "nav.chat", testId: "nav-chat" },
-  { container: "nav", slug: "knowledge", i18nKey: "nav.knowledge", testId: "nav-knowledge" },
+  // 知识库 is pack-declared (packs/knowledge): its entry comes from that pack's
+  // manifest `surfaces`, not from this list — install adds it, uninstall drops
+  // it. Its backend is unaffected (fd-knowledge wires at boot; the display
+  // contract is separate from the lifecycle).
   { container: "nav", slug: "resources", i18nKey: "nav.resources", testId: "nav-resources" },
   // 记忆面板（add-unified-memory-and-outputs 3.3）：owner 看自己 u/ 记忆的浏览面，
   // 与资源/成果同族；萬星 console 的部署者视角经同一读取面（rootKey lane）。
@@ -166,13 +181,32 @@ export function isBoardLine(line: unknown): line is string {
   return typeof line === "string" && (BOARD_LINES as readonly string[]).includes(line);
 }
 
+// The reserved (kernel) registry ONLY. `registryFor("nav")` returns the merged
+// nav (reserved + pack-declared) so every consumer keeps working unchanged;
+// `SURFACE_REGISTRY` stays the reserved source the layout resolver narrows, so
+// a pack can neither add to nor remove from the kernel's own set.
 export const SURFACE_REGISTRY: Record<SurfaceContainer, RegistryEntry[]> = {
-  nav: NAV_SURFACES,
+  nav: RESERVED_SURFACES,
   settings: SETTINGS_SURFACES,
   agentsTabs: AGENTS_TAB_SURFACES,
 };
 
 export const SURFACE_CONTAINERS: SurfaceContainer[] = ["nav", "settings", "agentsTabs"];
+
+/** Back-compat alias: `NAV_SURFACES` is now just the reserved set. Consumers
+ *  that only want the kernel's own surfaces read this; consumers that render
+ *  the live nav should use `registryFor("nav", declared)` (see Sidebar). */
+export const NAV_SURFACES: RegistryEntry[] = RESERVED_SURFACES;
+
+/** The public nav slug set a pack `surfaces` declaration may name
+ *  (pack-declared-builtin-surfaces 1.2). Derived FROM the registry, never a
+ *  second copy — but it also admits `knowledge`, which is pack-declared and no
+ *  longer reserved, so the validation arm accepts the very slug the bootstrap
+ *  pack declares. */
+export const PUBLIC_NAV_SLUGS: string[] = [
+  ...RESERVED_SURFACES.map((e) => e.slug),
+  "knowledge",
+];
 
 // ── Nav families (add-knowledge-memory-surface D1) ──────────────────────────
 // Presentation-only grouping of the nav (a Codex-style collapsible family). It
@@ -204,7 +238,67 @@ export const NAV_FAMILIES: NavFamily[] = [
   { id: "access", slugs: ["apps", "channels", "zhiyu"] },
 ];
 
-export function registryFor(container: SurfaceContainer): RegistryEntry[] {
+/** One pack's manifest `surfaces` entry, as the merge consumes it. Field shape
+ *  mirrors `RegistryEntry` plus the `route` a declaration must name. */
+export interface DeclaredSurface {
+  container: SurfaceContainer;
+  slug: string;
+  i18nKey: string;
+  route: string;
+  glyph?: string;
+  requires?: string;
+}
+
+/** Derive nav (and other-container) surfaces from installed packs' manifests
+ *  (pack-declared-builtin-surfaces 2.1). `packs` is the installed-pack list —
+ *  each carrying its manifest — read straight from `installed_packs`, so there
+ *  is no second source of truth. Returns one `RegistryEntry` per declaration. */
+export function declaredSurfaces(packs: readonly { manifest?: { surfaces?: unknown } | null }[]): RegistryEntry[] {
+  const out: RegistryEntry[] = [];
+  for (const p of packs ?? []) {
+    const list = (p?.manifest as { surfaces?: unknown } | null | undefined)?.surfaces;
+    if (!Array.isArray(list)) continue;
+    for (const s of list) {
+      if (!s || typeof s !== "object") continue;
+      const d = s as Partial<DeclaredSurface>;
+      if (typeof d.slug !== "string" || typeof d.container !== "string") continue;
+      out.push({
+        container: d.container as SurfaceContainer,
+        slug: d.slug,
+        i18nKey: typeof d.i18nKey === "string" ? d.i18nKey : `nav.${d.slug}`,
+        testId: `nav-${d.slug}`,
+        predicates: typeof d.requires === "string" && d.requires ? ({ [d.requires]: true } as SurfacePredicates) : undefined,
+      });
+    }
+  }
+  return out;
+}
+
+/** Merge reserved + declared for one container. Reserved wins on a slug
+ *  collision, and declares in pack order after the reserved set — a pack can
+ *  never displace or reorder the kernel's own surfaces. */
+export function mergeSurfaces(reserved: RegistryEntry[], declared: RegistryEntry[], container: SurfaceContainer): RegistryEntry[] {
+  const reservedSlugs = new Set(reserved.filter((e) => e.container === container).map((e) => e.slug));
+  const extra = declared.filter((e) => e.container === container && !reservedSlugs.has(e.slug));
+  return [...reserved.filter((e) => e.container === container), ...extra];
+}
+
+/** True when the given installed packs declare a surface for `slug` in
+ *  `container` (pack-declared-builtin-surfaces 3.1). The route-mount gate and
+ *  the unit test share this one predicate. */
+export function hasDeclaredSurface(
+  packs: readonly { manifest?: { surfaces?: unknown } | null }[],
+  container: SurfaceContainer,
+  slug: string,
+): boolean {
+  return declaredSurfaces(packs).some((e) => e.container === container && e.slug === slug);
+}
+
+/** The nav registry as consumers see it — reserved + pack-declared. `declared`
+ *  defaults to empty so a caller that has no pack list (server layout resolver,
+ *  old clients, tests) gets exactly the reserved set back. */
+export function registryFor(container: SurfaceContainer, declared: RegistryEntry[] = []): RegistryEntry[] {
+  if (container === "nav") return mergeSurfaces(RESERVED_SURFACES, declared, "nav");
   return SURFACE_REGISTRY[container] ?? [];
 }
 
@@ -323,10 +417,17 @@ export const FACTORY_PRESETS: PresetCatalog = {
   [FACTORY_PRESET_SLUG]: {
     version: 1,
     // `blueprints` is the one surface the factory nav drops (nav entry retired
-    // into the workspace redirect); every other registry slug stays, item for
-    // item, in registry order — which is now the six-top-level / four-family
-    // set (chat, knowledge×3, build×2, run×3, tasks, access×3).
-    nav: NAV_SURFACES.map((s) => s.slug).filter((slug) => slug !== "blueprints"),
+    // into the workspace redirect). `knowledge` is pack-declared now, so it is
+    // named explicitly at its historical position (after chat) — the default
+    // deployment still shows it, and resolveContainer keeps it because the
+    // bootstrap pack declares it. The rest of the reserved slugs stay item for
+    // item, in registry order — the six-top-level / four-family set.
+    nav: [
+      "inbox", "chat", "knowledge",
+      ...RESERVED_SURFACES.map((s) => s.slug).filter(
+        (slug) => slug !== "inbox" && slug !== "chat" && slug !== "blueprints",
+      ),
+    ],
     settings: SETTINGS_SURFACES.map((s) => s.slug),
     // restructure-yizuo-ia: `/agents` is the single pack doorway with exactly
     // two tabs (the retired hub's four slugs stay resolvable via aliases).
@@ -385,7 +486,7 @@ export function validateLanding(value: unknown): { ok: true; landing: string } |
   if (segments.length !== 1 || !slug) {
     return { ok: false, error: `landing must be a single nav path or '/boards/<line>': '${trimmed}'` };
   }
-  const known = new Set(registryFor("nav").map((e) => e.slug));
+  const known = new Set([...registryFor("nav").map((e) => e.slug), ...PUBLIC_NAV_SLUGS]);
   if (!known.has(slug)) {
     return { ok: false, error: `landing names an unknown nav surface: '${slug}'` };
   }
@@ -406,7 +507,11 @@ export function validatePreset(preset: unknown): { ok: true; preset: LayoutPrese
     const list = p[container];
     if (list === undefined) continue;
     if (!Array.isArray(list)) return { ok: false, error: `${container} must be an array` };
-    const known = new Set(registryFor(container).map((e) => e.slug));
+    const known = new Set(
+      container === "nav"
+        ? [...registryFor("nav").map((e) => e.slug), ...PUBLIC_NAV_SLUGS]
+        : registryFor(container).map((e) => e.slug),
+    );
     // Legacy slugs canonicalize before the known-set check so a stored preset
     // naming a retired slug (agentsTabs: agents/market) stays valid and lands
     // on its successor (add-agent-builder-hub D5).
@@ -529,8 +634,12 @@ export function resolveLanding(
 // would blank the container is treated as no-narrowing — a half-built preset
 // must not empty a surface. Direct `hidden` slugs are removed last. Unknown
 // slugs (stale data) are ignored, never fatal.
-export function resolveContainer(container: SurfaceContainer, layers: LayoutLayers): string[] {
-  let current = registryFor(container).map((e) => e.slug);
+export function resolveContainer(
+  container: SurfaceContainer,
+  layers: LayoutLayers,
+  declared: RegistryEntry[] = [],
+): string[] {
+  let current = registryFor(container, declared).map((e) => e.slug);
   const narrow = (layer: LayoutLayer | undefined) => {
     if (!layer) return;
     const presetList = layer.preset?.[container];
@@ -560,7 +669,11 @@ export function resolveContainer(container: SurfaceContainer, layers: LayoutLaye
 
 // Full resolution across containers plus the predicate/admin filter. Predicates
 // are applied LAST and absolutely: no layer can defeat them.
-export function resolveLayout(layers: LayoutLayers, facts: PredicateFacts = {}): ResolvedLayout {
+export function resolveLayout(
+  layers: LayoutLayers,
+  facts: PredicateFacts = {},
+  declared: RegistryEntry[] = [],
+): ResolvedLayout {
   // Administrators are exempt from business-role narrowing (admin-layout-exempt):
   // the role preset is the non-technical skeleton for business users, and
   // applying it to an operator hides administration surfaces the adminOnly
@@ -573,9 +686,9 @@ export function resolveLayout(layers: LayoutLayers, facts: PredicateFacts = {}):
       : layers;
   const out: ResolvedLayout = { nav: [], settings: [], agentsTabs: [], landing: FACTORY_LANDING };
   for (const container of SURFACE_CONTAINERS) {
-    const slugs = resolveContainer(container, effective);
+    const slugs = resolveContainer(container, effective, declared);
     const allowed = new Set(
-      registryFor(container)
+      registryFor(container, declared)
         .filter((e) => predicateAllows(e, facts))
         .map((e) => e.slug),
     );

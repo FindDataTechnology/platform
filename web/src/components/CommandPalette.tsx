@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Search } from "lucide-react";
-import { NAV_SURFACES, NAV_FAMILIES, SETTINGS_SURFACES, useChatStore } from "@platform/core";
+import { NAV_SURFACES, NAV_FAMILIES, SETTINGS_SURFACES, registryFor, useChatStore } from "@platform/core";
 import { settingsPath } from "@/components/settings/sections";
 import { useAppConfig } from "@/hooks/useAppConfig";
 import { cn } from "@/lib/utils";
@@ -246,7 +246,13 @@ export function CommandPalette() {
       navigate(`/${slug}`);
       close();
     };
-    const bySlug = new Map(NAV_SURFACES.map((s) => [s.slug, s]));
+    const navEntries: (typeof NAV_SURFACES) = registryFor(
+      "nav",
+      (config.resolvedLayout?.declared ?? []).map(
+        (d) => ({ container: "nav", slug: d.slug, i18nKey: d.i18nKey, testId: d.testId }) as (typeof NAV_SURFACES)[number],
+      ),
+    );
+    const bySlug = new Map(navEntries.map((s) => [s.slug, s]));
     const visible = (slug: string) => !navVisible || navVisible.includes(slug);
     const seen = new Set<string>();
     for (const fam of NAV_FAMILIES) {
@@ -259,7 +265,7 @@ export function CommandPalette() {
       }
     }
     // Surfaces outside any family (inbox, chat).
-    for (const s of NAV_SURFACES) {
+    for (const s of navEntries) {
       if (seen.has(s.slug) || !visible(s.slug)) continue;
       out.push({ id: `nav-${s.slug}`, group: t("commandPalette.groupNav"), label: t(s.i18nKey), keywords: s.slug, href: `/${s.slug}`, run: navTo(s.slug) });
     }
