@@ -420,6 +420,12 @@ test.describe("fleet decision queue", () => {
           fleet: { id: FLEET_ID, name: "Demo Fleet", state: "active", createdAt: 0, updatedAt: 0 },
           members: [memberFixture("shop", { title: "Shop" })],
           statusCounts: { passive: 1 },
+          // The badge renders `waitingBadge` only when `decisions[0]` exists (it
+          // needs the id for the deep link); openDecisions alone falls through to
+          // "Queue clear". The server's /cockpit derives both from one
+          // listDecisions call, so a stub carrying one without the other is not
+          // a shape the real route can produce.
+          decisions: current.filter((d) => d.state === "open"),
           openDecisions: current.filter((d) => d.state === "open").length,
         }),
       }),
