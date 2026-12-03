@@ -205,26 +205,39 @@ console.log(`✓ 待裁决：packId 与隧道各有链条与替代路径（${dec
 // ── 风控官：被动岗 + 无放行权（change3 task 2.5）───────────────
 //
 // 2.5 原验收要求"稿内出现'只能升级给人、不得放行'的明文"。**这条不可能成立**：
-// 风控官是 `existing-persona` + `{{RISK_PERSONA}}`，本种子不带它的人设稿
-// （invest-morning-fleet 同样如此），所以"稿内"根本没有承载那句话的地方。
+// 风控官的人设稿不在本种子里承载（早先是 `existing-persona` + `{{RISK_PERSONA}}`）。
+// 2026-11-28（428c9923d）改了形状：3b8dc48d0 把它指向 `existing-persona` 之后，
+// fleet-section 闸把那个指向读成 orphan preset（agents[] 必须与 pack-preset/auditor
+// 岗 1:1），于是改绑 `pack-preset: trade-risk`、人设稿回到 manifest 的 agents 里。
+// **那条断言没跟着改**，从此这个脚本对每个分支都红——是断言过期，不是种子变坏
+// （同一次改动跑绿的 `test-fleet-templates.mjs` 24/24 才是该形状的判据）。
 // 于是把能机械判定的三件事钉住，"无放行权"至少有一条可执行的判据：
 //   ① 被动：`cadence` 必须为 null（有 cron 就不再是被动岗）；
 //   ② 它报的是"被拦/升级"，不是成交：kpiSlots 必须是这两项；
-//   ③ 任何地方都不给它下单入口：pack manifest 里不存在名为 risk 的 agent，
-//      因此也不可能给它 place_order。
+//   ③ 它的人设确实可解析（pack-preset + presetId 指向 manifest 里真实存在的 agent），
+//      且那个 agent 不持有 place_order——人设换到 manifest 后，这条比原来更该钉。
 const riskMember = seed.fleet.members.find((m) => m.ref === "risk");
 assert.ok(riskMember, "种子缺风控官成员");
 assert.equal(riskMember.cadence, null,
   "风控官必须是被动岗（cadence: null）；给了 cron 就不是被动岗了");
-assert.equal(riskMember.target.kind, "existing-persona",
-  "风控官应复用宿主已有的风控人设（本种子不带人设稿）");
+assert.equal(riskMember.target.kind, "pack-preset",
+  "风控官应绑 pack-preset（existing-persona 会被 fleet-section 闸读成 orphan preset，见 428c9923d）");
+assert.equal(riskMember.target.presetId, "trade-risk",
+  "风控官应绑到 trade-risk 这个人设稿");
 const slotKeys = (riskMember.kpiSlots ?? []).map((s2) => s2.key).sort();
 assert.deepEqual(slotKeys, ["blocked_count", "escalated"],
   `风控官应只报被拦与升级，实际 ${JSON.stringify(slotKeys)}`);
 
 const manifestAgents = JSON.parse(fs.readFileSync(MANIFEST, "utf8")).agents ?? [];
 assert.ok(!manifestAgents.some((a) => a.id === "risk"),
-  "风控官不该进 pack 的 agents（那会让它拿到 pack 级工具面）");
+  "风控官不该另有名为 risk 的 agent（那会让它拿到一份独立的 pack 级工具面）");
+// presetId 解析的是**种子自己的** agents[]（模板实例化成 pack 时它就是那个人设稿）；
+// pack 的市场 manifest 是另一份产物，不该在这里找。
+const riskPersona = (seed.agents ?? []).find((a) => a.id === "trade-risk");
+assert.ok(riskPersona,
+  "pack-preset: trade-risk 必须能在种子的 agents[] 里解析到人设稿，否则绑定落空");
+assert.ok(!Object.values(riskPersona.resources?.mcpTools ?? {}).flat().includes("place_order"),
+  "trade-risk 人设不得持有 place_order——风控岗只报被拦与升级");
 for (const a of manifestAgents) {
   const tools = Object.values(a.resources?.mcpTools ?? {}).flat();
   if (a.id === "trade-execute") continue;   // 执行岗唯一允许下单
