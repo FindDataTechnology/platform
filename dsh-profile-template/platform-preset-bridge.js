@@ -89,7 +89,7 @@ class PlatformSdkServer extends HarnessSdkJsonRpcServer {
   // Custom RPC methods this bridge adds over the stock 3-RPC SDK surface. The
   // host probes `platform/capabilities` once per spawn and degrades to the
   // legacy restart paths when the method set is missing (older child).
-  static LIVE_METHODS = ["model/set", "session/cancel", "tools/set", "preset/set", "preset/select"];
+  static LIVE_METHODS = ["model/set", "session/cancel", "tools/set", "preset/set", "preset/select", "debug/toolRegistry"];
   // installModelSelection refs by dsh session id — the mutable model selection
   // a `model/set` flips. Populated as sessions are (lazily) created.
   #selections = new Map();
@@ -462,10 +462,49 @@ class PlatformSdkServer extends HarnessSdkJsonRpcServer {
     return { ok: true };
   }
 
+  // `debug/toolRegistry` — READ-ONLY introspection of what this process can
+  // actually call. Added 2026-12-03 while chasing a server that was healthy
+  // everywhere it could be probed (patch present, preflight initialize 200, a
+  // direct tools/call through the gateway returning data) yet reported
+  // "server is disconnected" inside the session.
+  //
+  // The registry lives in this process and is reachable from nowhere else:
+  // dsh-bridge taps the child's stderr only during the handshake and discards
+  // it afterwards, and the SDK exposes no registry RPC. Every earlier attempt
+  // had to infer the roster from behaviour, and inference kept landing on
+  // wrong causes. This answers it directly.
+  //
+  // Returns names only — no schemas, no descriptions, no arguments — so the
+  // payload stays small and cannot leak tool content into a log.
+  async #rpcDebugToolRegistry(params) {
+    const filter = typeof params?.filter === "string" ? params.filter : "";
+    let names;
+    try {
+      names = this.ctx.tools.schemas().map((s) => s?.name).filter((n) => typeof n === "string");
+    } catch (err) {
+      return { error: `registry unreadable: ${err?.message || err}`, names: [] };
+    }
+    const byServer = {};
+    for (const name of names) {
+      const m = /^mcp__(.+?)__(.+)$/.exec(name);
+      const key = m ? m[1] : "(builtin)";
+      byServer[key] = (byServer[key] || 0) + 1;
+    }
+    const pick = filter ? names.filter((n) => n.includes(filter)) : names;
+    return {
+      total: names.length,
+      servers: Object.keys(byServer).length,
+      byServer,
+      matches: pick.slice(0, 200),
+      truncated: pick.length > 200,
+    };
+  }
+
   async handleRequest(method, params) {
     if (method === "platform/capabilities") {
       return { methods: [...PlatformSdkServer.LIVE_METHODS], streamForward: true };
     }
+    if (method === "debug/toolRegistry") return this.#rpcDebugToolRegistry(params);
     if (method === "model/set") return this.#rpcModelSet(params);
     if (method === "session/cancel") return this.#rpcSessionCancel(params);
     if (method === "tools/set") return this.#rpcToolsSet(params);
