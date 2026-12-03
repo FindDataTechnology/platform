@@ -326,6 +326,17 @@ export class DshBridge {
     return this.#client.request("tools/set", { sessionId, server, enabled });
   }
 
+  // Read-only introspection of what this child can actually call
+  // (`debug/toolRegistry`, added 2026-12-03). The registry lives in the child
+  // and is reachable from nowhere else — the bridge taps stderr only during
+  // the handshake and the SDK exposes no registry RPC — so a server that is
+  // healthy at every probeable layer yet reports "server is disconnected"
+  // could not be explained. `filter` narrows the returned names by substring.
+  async toolRegistry({ filter = "" } = {}) {
+    this.#requireReady();
+    return this.#client.request("debug/toolRegistry", { filter });
+  }
+
   // Whether this child generation accepts `preset/set` reads through the
   // existing hasLiveMethod("preset/set") probe — callers take the legacy
   // restart path when it answers false (add-cell-session-persona D2).
