@@ -25,8 +25,9 @@ survive; bot `x`'s row survives. `report.pruned` does not exist.
 ✔ upgrade prunes rows the new manifest dropped: skills + bots
 ✔ a user-modified dropped skill is kept unless force (uninstall semantics)
 ✔ reinstalling the same version prunes nothing
+✔ a dropped tree skill (files/frontmatter) is pruned, not mistaken for a user edit
 ✔ another pack's and the user's rows are never pruned
-ℹ tests 4  pass 4  fail 0
+ℹ tests 5  pass 4  fail 0
 ```
 
 The first test also asserts bot `x`'s operator channel credentials land in

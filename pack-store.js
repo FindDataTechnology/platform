@@ -562,18 +562,21 @@ export async function installPack({
     const oldManifest = previous.manifest ?? {};
     const declaredSkills = new Set((manifest.skills ?? []).map((s) => s.name));
     const oldSkills = new Map((oldManifest.skills ?? []).map((s) => [s.name, s]));
-    for (const row of db.listCustomSkillsByPack(packId)) {
-      if (declaredSkills.has(row.name)) continue;
-      const snapshot = oldSkills.get(row.name);
+    for (const { name } of db.listCustomSkillsByPack(packId)) {
+      if (declaredSkills.has(name)) continue;
+      // listCustomSkillsByPack returns raw rows (files/frontmatter as JSON
+      // text); re-read decoded so the comparison matches uninstallPreview's.
+      const row = db.getCustomSkill(name);
+      const snapshot = oldSkills.get(name);
       // No snapshot (an orphan from a version older than the recorded
       // manifest) has no "user edit" baseline — it is pruned as stale.
       if (snapshot && !force && skillModified(row, snapshot)) {
-        pruned.keptModified.push(row.name);
+        pruned.keptModified.push(name);
         continue;
       }
-      db.deleteCustomSkill(row.name);
+      db.deleteCustomSkill(name);
       skillMaterialize.removeSkill(row);
-      pruned.skills.push(row.name);
+      pruned.skills.push(name);
     }
     const declaredBots = new Set((manifest.bots ?? []).map((b) => b.id));
     const dropped = packOwnedBots(packId, oldManifest).filter(({ entry }) => !declaredBots.has(entry.id));

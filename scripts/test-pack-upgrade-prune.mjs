@@ -133,6 +133,33 @@ test("reinstalling the same version prunes nothing", async () => {
   assert.ok(db.getBot("b1"));
 });
 
+test("a dropped tree skill (files/frontmatter) is pruned, not mistaken for a user edit", async () => {
+  const tree = {
+    name: "tree-drop",
+    description: "d",
+    content: "# body",
+    files: { "references/x.md": "# x" },
+    frontmatter: { whenToUse: "t" },
+  };
+  await packStore.installPack({
+    packId: "pack-tree",
+    version: 1,
+    manifest: manifest({ skills: [tree, skill("stay")] }),
+    user: null,
+    hooks,
+  });
+  const { report } = await packStore.installPack({
+    packId: "pack-tree",
+    version: 2,
+    manifest: manifest({ skills: [skill("stay")] }),
+    user: null,
+    hooks,
+  });
+  assert.deepEqual(report.pruned.skills, ["tree-drop"], "matching snapshot is not a user edit");
+  assert.deepEqual(report.pruned.keptModified, []);
+  assert.equal(db.getCustomSkill("tree-drop"), null);
+});
+
 test("another pack's and the user's rows are never pruned", async () => {
   db.addCustomSkill({ name: "user-own", description: "d", content: "# u" });
   await packStore.installPack({
