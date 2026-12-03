@@ -1238,7 +1238,7 @@ export function FleetsPage() {
                     </span>
                     {detail.decisions.slice(0, 2).map((d) => (
                       <span key={d.id} className="truncate text-xs text-muted-foreground">
-                        <ObjectSummary kind="decision" raw={d} />
+                        <ObjectSummary kind="decision" raw={d as unknown as Record<string, unknown>} />
                       </span>
                     ))}
                   </a>
@@ -1983,7 +1983,7 @@ function DecisionsDrawer({
                   ) : null}
                   <p className="mt-2 text-sm font-medium" data-testid={`decision-question-${item.id}`}>
                     <a href={objectUrl("decision", item.id, { fleetId: fleetId }) ?? undefined} className="underline" data-testid={`decision-link-${item.id}`}>
-                      <ObjectSummary kind="decision" raw={item} />
+                      <ObjectSummary kind="decision" raw={item as unknown as Record<string, unknown>} />
                     </a>
                   </p>
                   {/* 改动证据 (openspec: owner-inbox 3.2)：配置改动与承载变更的

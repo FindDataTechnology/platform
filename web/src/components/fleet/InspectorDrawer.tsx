@@ -744,7 +744,7 @@ export function MemberInspector({
               <div key={d.id} className="rounded-md border border-border p-2">
                 <p className="line-clamp-2">
                   <a href={objectUrl("decision", d.id, { fleetId: member.fleetId }) ?? undefined} className="underline" data-testid={`decision-link-${d.id}`}>
-                    <ObjectSummary kind="decision" raw={d} />
+                    <ObjectSummary kind="decision" raw={d as unknown as Record<string, unknown>} />
                   </a>
                 </p>
                 <p className="mt-0.5 text-muted-foreground">

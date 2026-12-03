@@ -19,7 +19,7 @@
 // `done` is reached ONLY through a verdict. "The turn finished" is `review`,
 // and that single mapping is the entire reason this feature exists.
 
-import type { FlowAcceptance, FlowCard, FlowStation } from "./types";
+import type { FlowAcceptance, FlowCard, FlowDeclaration, FlowStation } from "./types";
 
 export type BoardColumn = "backlog" | "ready" | "running" | "review" | "done";
 export type BypassGroup = "failed" | "not_executed";
@@ -328,7 +328,7 @@ export function dropVerb(column: string, card: FlowCard): "dispatch" | "return" 
  */
 export function buildFlowDeclaration(
   draft: DeclarationDraft & { acceptance?: FlowAcceptance[] },
-) {
+): FlowDeclaration {
   return {
     flowId: draft.flowId.trim(),
     name: draft.name.trim(),
