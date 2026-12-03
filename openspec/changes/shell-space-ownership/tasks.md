@@ -32,7 +32,9 @@
 - [x] 5.2 更新 `e2e/sidebar-collapse.spec.js`、`e2e/nav-collapse.spec.js`、`e2e/narrow-drawer.spec.js` 到三态；验证全部绿
 - [~] 5.3 真机走查（ego-browser，`aloadtree@gmail.com`）—— 2026-12-03：未执行。本 change 尚未出片，生产 platform 仍是旧壳；布局断言已由 `e2e/shell-space.spec.js` 在 CI 覆盖，真机走查留到 5.x 出片后：宽屏下把导航藏掉、收合分面、看市场铺满；截图存 `evidence/` 并在 PR/交接里引用
 - [x] 5.4 `node --test` 跑受影响单测（hook）、`design-lint.mjs`、`check-locales.js`、web typecheck；全量交 CI
-  - **2026-12-03**：本地四项已跑（hook 6/6、`design-lint` 无新增、`check-locales` 五语通过、改动文件 esbuild 解析通过）。「全量交 CI」**尚未成立**：公开 CI 未判过本 change 的任何提交（最近判到代码的 run `47108309020` 快照为 `5896d6f`，早于本 change 落地）。本地 typecheck 未跑（8GB 规则），它也在 CI 的同一条 job 里。
+  - **2026-12-03**：本地四项已跑（hook 6/6、`design-lint` 无新增、`check-locales` 五语通过、改动文件 esbuild 解析通过）。
+  - **2026-12-03 归因更正（`e2e/chat-outline.spec.js` 的红不是本变更引起的）**：run `47108309020` 里 `chat-outline.spec.js`「hovering an entry reveals the full prompt」红了（line-clamp 读 4 而非 1），而它在上一版快照的 run `47101743196` 是绿的。曾怀疑是本变更的导航/外壳布局改动所致——**这个怀疑是错的**：`b63620abf` 的 diff 里 `ChatOutline.tsx` 与 `ChatPage.tsx` 一处都没有，`ChatOutline.tsx` 最后改动是 `7a77b2e71`（11-30，与本变更无关）。**结论：来源未证实**（可能是该分片的偶发，也可能是别的东西），不要把它记成本变更的回归。
+「全量交 CI」**尚未成立**：公开 CI 未判过本 change 的任何提交（最近判到代码的 run `47108309020` 快照为 `5896d6f`，早于本 change 落地）。本地 typecheck 未跑（8GB 规则），它也在 CI 的同一条 job 里。
 
 ## 6. 第二批辅助列（清单，按 5.3 走查后再勾）
 

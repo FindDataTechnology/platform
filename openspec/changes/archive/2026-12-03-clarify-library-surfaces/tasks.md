@@ -37,6 +37,13 @@
 - [x] 7.1 本地只跑受影响单文件红绿对照 + `check-locales` + `design-lint`；全量交 GitHub CI。验证：本地受影响 e2e 绿，两门绿。 —— 2026-12-03：`check-locales` rc=0 / `design-lint` rc=0 / `test-design-lint` 19/19。e2e 读数取自快照 `9d12bf2de`（树 = paas `4161677a1`）的 run `47101743196`：三份受影响的 spec 落在 shard 2（`documents-react` 5 条、`library-page` 3 条）与 shard 3（`resources-page` 14 条），全部 `0 failed`。**这是那一版快照上的产物级读数，不是对本变更的 CI 判定**——快照后的提交（tiny-control 修复、指标文案、归档）都不在其中，要等下一次 mirror 发布。该 run 的 `unit (shard 5/8)` 红与本变更无关（`AgentSpecSheet` tiny-control，真因 `afdd88ee4`，已修 `121aac9a0`）；shard 4 若超时不算红，7.1 不因此撤回。
 - [x] 7.2 出片并上线后，用 `aloadtree@gmail.com` 跑 ego 核心流程：进壹座→侧栏能区分三面→打开资料库默认见文档→切到知识页看术语人话→空态可用。验证：浏览器截图 + 基线脚本对照。 —— 2026-12-03：镜像 `ccr.ccs.tencentyun.com/law-bench/platform:sha-9d12bf2`（快照 `9d12bf2`，源 paas `4161677a1`）上产；实测线上 `deploy/platform` 与 3/3 Running 的 pod 三容器均为该 tag（`platform-demo` 同片）。ego 实测 `nav-hint-*` 恰 3 条、默认文档 tab、`?tab=pages` 可寻址、徽章/分组/标题人话化且 `title` 保留原术语、空态两入口可用（点「从文档创建」回文档 tab）。截图 `/tmp/clib-0{1c,2,3,4,5,6,8,9}*.png`。验收中发现指标面板仍打印引擎原键，已修 `bb1573c96`（**不在该镜像里**，随下一片）。
 
+## 归档后发现的回归（2026-12-03，跨会话取证）
+
+- **`e2e/artifact-delivery.spec.js` 两条红（welcome trap / chart badge）—— 本变更的副作用，已修**：
+  §2.1/§2.2 把知识家族三行改成两行（`flex min-w-0 flex-col leading-tight` + 11px 副标题），`nav-region` 有 `max-h-[calc(100%-8rem)]` 而 `session-list-section` 是 `min-h-0`，于是 720px 高的视口上会话区被压到约 12px，行落到相邻盒子下面、点不到。
+  判据是**祖先链对照**：`b21102f64`（早于本变更）的 run `47092615536` 两条**全绿**；含本变更的 `47101743196` / `47108309020` **两条全红**。失败日志里 `session-list-section` / 标题行里的 `<circle>` / `sidebar-footer` **轮流**成为拦截元素——静态遮罩不会这样，只有「容器比内容矮、行被挤到别的盒子下面」才这样。
+  修复：`061f2dbca`，`session-list-section` 的 `min-h-0` → `min-h-[8rem]`（**不动** nav 的上限——那里记着「百分比封顶曾裁掉六个条目」，要留底的是会话区）。该修复尚未被公开 CI 判过。
+
 ## Workflow follow-up
 
 - 归档前跑 `openspec validate clarify-library-surfaces --strict`。
