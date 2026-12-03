@@ -84,7 +84,11 @@ test.describe("flow board acceptance criteria", () => {
 
   test("the card dialog shows the criteria the card is judged against", async ({ page }) => {
     await boot(page);
-    await page.getByTestId("flow-card").first().click();
+    // Click the title, not the card's centre: the verb row below stops
+    // propagation (a dispatch click must not also open the dialog), and on a
+    // short card that row sits at the element's centre — Playwright's default
+    // click target — so a centre click never reaches the card's handler.
+    await page.getByTestId("flow-card").first().getByText("Run cost probe").click();
     await expect(page.getByTestId("flow-card-dialog")).toBeVisible();
     const items = page.getByTestId("flow-card-acceptance-item");
     await expect(items).toHaveCount(2);
@@ -98,7 +102,7 @@ test.describe("flow board acceptance criteria", () => {
       flows: [BARE_FLOW],
       cards: [{ ...card, flow: { ...card.flow, flowId: "plain", acceptance: [] } }],
     });
-    await page.getByTestId("flow-card").first().click();
+    await page.getByTestId("flow-card").first().getByText("Run cost probe").click();
     await expect(page.getByTestId("flow-card-acceptance-empty")).toBeVisible();
     await expect(page.getByTestId("flow-card-acceptance-item")).toHaveCount(0);
   });
