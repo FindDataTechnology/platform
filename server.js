@@ -2987,6 +2987,9 @@ await Promise.all([
         // bound library collections, searched server-side — rendered AFTER
         // memory in the same ladder; absent provider = no document segment.
         docDigest: ctx.fleetDocDigest ?? null,
+        // Team knowledge PAGES (inject-team-knowledge-into-fleet-context):
+        // boundary-filtered searchConcepts hits, a segment beside memory/doc.
+        knowledgeDigest: ctx.fleetKnowledgeDigest ?? null,
         // Knowledge profile (same change): the member's effective profile —
         // memory off/scope/budget and the collection binding in one lookup;
         // absent = platform defaults.
@@ -3012,6 +3015,9 @@ attachDelegationAggregator(ctx).rearm();
 {
   const { effectiveProfile, normalizeKnowledgeProfile } = await import("./server/knowledge-profile.js");
   const { searchLibrary } = await import("./documents-search.js");
+  const { searchConcepts, getConcept } = await import("./knowledge-store.js");
+  const { resolveBoundary } = await import("./server/library-boundary.js");
+  const { buildKnowledgeDigest } = await import("./server/fleet-knowledge.js");
   ctx.fleetKnowledgeProfile = (fleetId, _memberId) => {
     try {
       const fdb = getFleetDatabase();
@@ -3039,6 +3045,27 @@ attachDelegationAggregator(ctx).rearm();
     } catch {
       return null;
     }
+  };
+  // Team knowledge PAGES (inject-team-knowledge-into-fleet-context): the
+  // provider reuses searchConcepts (not searchLibrary — that returns DOCUMENT
+  // chunks). Boundary is the member's team space (project) via the same pure
+  // rule the library MCP uses; a member with no space stays deny-by-default
+  // (conceptInBoundary keeps only the explicit shared bucket) — never the
+  // whole account. groups is the owner identity so a page's audience ACL is
+  // honoured; [] (unknown owner) is fail-closed, not "trusted internal".
+  // Throw propagates to fleet-context, which degrades the segment to absent.
+  ctx.fleetKnowledgeDigest = (fleetId, memberId, memberTitle) => {
+    const q = String(memberTitle ?? "").trim();
+    if (!q) return null;
+    const kp = ctx.fleetKnowledgeProfile(fleetId, memberId);
+    const boundary = resolveBoundary({
+      projectId: kp?.project ?? null,
+      collectionIds: (kp?.collections ?? []).map((r) => r.slice("library:".length)),
+      bound: true,
+    });
+    const groups = ctx.runtimeOwnerEmail ? [ctx.runtimeOwnerEmail] : [];
+    const hits = searchConcepts(q, { limit: 8, groups });
+    return buildKnowledgeDigest(hits, { boundary, getConcept: (id) => getConcept(id, { groups }) });
   };
   // Per-member MCP patch composition (add-member-knowledge-profile): a fleet
   // member persona running on a WORKER SLOT (pinned to that persona for its
