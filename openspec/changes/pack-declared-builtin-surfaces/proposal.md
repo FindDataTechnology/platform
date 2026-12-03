@@ -18,9 +18,12 @@
 - **nav 解析从「常量」改「保留面 + 声明面」合并。** `surfaces.ts` 拆成两层：`RESERVED_SURFACES`（平台内核面，不可被 pack 增删，如 inbox/chat/settings）与「由已安装 pack 的 `surfaces` 声明派生的面」。`registryFor("nav")` 返回合并结果。这是本 change 的核心 seam——它让「pack 装了就出现在 nav」成为可能，同时 `NAV_SURFACES` 的既有条目语义、顺序、别名、谓词全部保留（保留面 = 今天的清单，行为逐字节不变）。
 - **内置功能页改「有声明才挂载」。** `App.tsx` 里把知识库路由从「无条件 `<Route>`」改成「若存在声明 `slug=knowledge` 的已装 pack，则挂载该路由；否则不挂载」。
 - **首切：知识库做成自举 pack。** 出一个 `packs/knowledge/` 的 manifest，`surfaces` 段声明 `slug=knowledge`，`route=/knowledge`，后端仍指向 `fd-knowledge`（不搬实现）。装上它 → nav 出现知识库、`/knowledge` 可进；卸掉 → 两者消失。这就是「一系列 packs 在壹座展示」的第一个可验收样本。
+- **第二切候选：渠道（channels）**——它已是「半 pack 化」（`server/bots/adapter.js` 每平台 adapter 注册表、`BotsPage.tsx` 自述「加 adapter 不需改 UI」、`generic-bot-types` 已有 pack 引用机制），只差 nav 入口声明化，与知识库同一 seam、阻力最低。可作为首切验收后的第二个接入样本（本 change 至少让 seam 能接它，是否本 change 落地视实现进度）。
+- **「可装可卸」是显示态契约，不是生命周期契约。** 卸载只撤入口与路由挂载，**不停后端服务、不删数据**——与既有 `console` 先例一致（console 是纯投影声明），也与「MCP 配置卸载不撤」一致。知识库后端由 `server.js:358 registerKnowledgeRoutes(ctx)` 启动时无条件接线，卸载 pack 后仍在进程内跑，这是预期行为。实现方与验收方 MUST NOT 期待「卸了入口后端会停」。
+- **声明面派生自既有 `installed_packs`。** 「当前有哪些声明面」从 `installed_packs`（per-cell SQLite，存 manifest 全文）各行的 `surfaces` 段派生，不新建「声明面」表、不另存清单（避免与 manifest 漂移）。
 - **未装时的诚实回退。** 若某部署把知识库彻底 pack 化（不在保留面），则 `/knowledge` 不在 nav、访问走既有 404/redirect 语义；不制造「入口消失但路由幽灵存在」的不一致。
 
-非目标（划清边界）：不搬数据（永忆内容仍归用户根、知识库表仍在 `fd-knowledge`/平台，遵守 `fleet-platform-positioning` 的「读者包只声明 schema/绑定、不带内容」）；不改永忆/智语的实现体（它们后续按同一 seam 接，不在本 change）；不做 settings/agentsTabs 容器的 pack 声明（首批只 nav）；不做「pack 携带常驻服务」——那需要打破 `mcpServers` 禁 command 与平台表归属两层约束，是更远的独立议题。
+非目标（划清边界）：不搬数据（永忆内容仍归用户根、知识库表仍在 `fd-knowledge`/平台，遵守 `fleet-platform-positioning` 的「读者包只声明 schema/绑定、不带内容」）；**不停后端**（显示态契约，见上）；不改永忆/智语的实现体（它们后续按同一 seam 接，不在本 change）；不做 settings/agentsTabs 容器的 pack 声明（首批只 nav）；不做「pack 携带常驻服务」——那需要打破 `mcpServers` 禁 command 与平台表归属两层约束，是更远的独立议题。
 
 ## Capabilities
 

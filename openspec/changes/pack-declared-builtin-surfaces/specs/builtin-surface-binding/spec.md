@@ -16,11 +16,13 @@
 - **THEN** `registryFor("nav")` 的结果里出现该 slug 的条目
 - **THEN** 该条目对应的前端路由（`route`）被挂载
 
-#### Scenario: 卸下后入口消失
+#### Scenario: 卸下后入口消失（显示态契约）
 
 - **WHEN** 该 pack 被卸载
 - **THEN** nav 里不再出现该 slug
 - **THEN** 该路由不再挂载（访问走既有 404/redirect 语义，不留幽灵路由）
+
+> **「可装可卸」是显示态契约，不是生命周期契约。** 卸载只会撤下入口与路由挂载，MUST NOT 停止其后端服务或删除数据——这与既有 `console` 先例一致（console 是纯投影声明，卸载 = 丢声明行，本就不去停服务），也与「MCP 配置卸载不撤」一致。知识库的后端由 `server.js` 启动时 `registerKnowledgeRoutes(ctx)` 无条件接线，卸载 pack 后路由仍在进程内跑；这是**预期行为**，不是缺陷。实现方与验收方 MUST NOT 期待「卸了入口后端会停」。
 
 #### Scenario: 保留面不被 pack 增删
 
@@ -45,3 +47,13 @@ pack manifest 的 `surfaces` 段 SHALL 通过 schema 校验：`slug` MUST 在既
 - **WHEN** 知识库（后端已是 `fd-knowledge` 包）的入口改为由 `packs/knowledge` 的 `surfaces` 声明驱动
 - **THEN** 其 REST/MCP 后端仍由 `fd-knowledge` 提供，数据表位置不变
 - **THEN** 本 change 只改变入口的挂载方式，不改变其服务与数据归属
+
+### Requirement: 已声明面从已装 pack 行派生
+
+宿主 SHALL 从「已安装 pack」的既有存储派生声明面，不新增第二份真源。已装 pack 以 `installed_packs` 表（per-cell SQLite，存 manifest 全文）为真源：宿主读每行 manifest 的 `surfaces` 段合并进 nav。安装一个声明了 `surfaces` 的 pack SHALL 使其入口出现，卸载 SHALL 使其消失；该行为与 pack 其余安装副作用（skills/persona/bot 行）解耦——只读 manifest 的 `surfaces` 段。
+
+#### Scenario: 派生自既有 installed_packs，不新增真源
+
+- **WHEN** 宿主需要「当前有哪些声明面」
+- **THEN** 它从 `installed_packs` 各行的 manifest `surfaces` 段派生
+- **THEN** MUST NOT 在 pack 安装流程里另建一张「声明面」表或另存一份清单（避免与 manifest 漂移）
