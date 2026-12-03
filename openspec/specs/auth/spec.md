@@ -138,6 +138,7 @@ The table, as implemented (`INTERNAL_BRIDGES` in `server/auth.js` — every matc
 | --- | --- | --- |
 | `cron@internal` | any verb on `/api/cron` and `/api/cron/*` | routes act on this cell's own jobs |
 | `chart-bridge@internal` | any verb on `/api/resources/bind-declared` | acts on the current turn's chart only |
+| `registry-bridge@internal` | GET only on `/api/debug/tool-registry` | read-only introspection of this cell's own runtime (tool names, never schemas or arguments) |
 | `delegation@internal` | any verb on `/api/delegation/*` | task engine's manual path, cell-scoped |
 | `fleet-architect@internal` | any verb on `/api/fleet-architect/*` | acting owner resolved server-side from the cell context |
 | `steward@internal` | any verb on `/api/steward/*` | acting owner resolved server-side; business memory + market read only |
