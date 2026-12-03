@@ -20,13 +20,23 @@ test("member token replaces the person token on the fd-memory row", () => {
   assert.equal(mem.config.headers.Authorization, "Bearer member-tok");
   assert.equal(out.length, 3, "nothing dropped when memory is on");
   const lib = out.find((e) => e.config.serverName === "library");
-  assert.equal(lib.config.env, undefined, "no collections → library row byte-identical (no env key added)");
+  // A member always carries the marker (scope-team-knowledge-boundary): with
+  // no space/collections the tool server turns it into an EMPTY view.
+  assert.deepEqual(lib.config.env, { LIBRARY_BOUND: "1" });
 });
 
 test("library collections stamped into LIBRARY_COLLECTIONS (prefix stripped)", () => {
   const out = applyMemberOverrides(rows(), { memoryToken: "t", libraryCollections: ["library:col-a", "library:col-b"] });
   const lib = out.find((e) => e.config.serverName === "library");
   assert.equal(lib.config.env.LIBRARY_COLLECTIONS, "col-a,col-b");
+  assert.equal(lib.config.env.LIBRARY_BOUND, "1");
+});
+
+test("library project space stamped into LIBRARY_PROJECT_ID", () => {
+  const out = applyMemberOverrides(rows(), { memoryToken: "t", libraryCollections: [], libraryProject: "team-a" });
+  const lib = out.find((e) => e.config.serverName === "library");
+  assert.equal(lib.config.env.LIBRARY_PROJECT_ID, "team-a");
+  assert.equal(lib.config.env.LIBRARY_BOUND, "1");
 });
 
 test("memory off (token null) DROPS the fd-memory row entirely", () => {
@@ -101,6 +111,6 @@ test("identity never leaks onto other servers", () => {
     fleetIdentity: { fleetId: "fleet_1", memberId: "m_1", persona: "p" },
   });
   const lib = out.find((e) => e.config.serverName === "library");
-  assert.deepEqual(Object.keys(lib.config.env), ["LIBRARY_COLLECTIONS"], "library row carries only its own env");
+  assert.deepEqual(Object.keys(lib.config.env).sort(), ["LIBRARY_BOUND", "LIBRARY_COLLECTIONS"], "library row carries only its own env");
   assert.ok(!JSON.stringify(out.find((e) => e.config.serverName === "fd-memory").config).includes("fleet_1"));
 });

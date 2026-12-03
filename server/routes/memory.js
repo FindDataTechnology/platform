@@ -5,36 +5,24 @@
 // 的 visibility 读面（/memory）：scope/layer/tier/tag/time 筛选语义与
 // fd-memory 现状全同，本层只做身份解析与透传，不再多建一套查询语言。
 
-import { cellMemoryConfig, personTokenFor } from "@finddatatechnology/yongyi-client";
+import { cellMemoryConfig, personTokenFor, memberTokenFor } from "@finddatatechnology/yongyi-client";
 import * as dbModule from "../../db.js";
-import { memoryRows, unexecutedMemory } from "../../lib/pack-memory.js";
+import { memoryRows, unexecutedMemory, declarationFor } from "../../lib/pack-memory.js";
 import { packMemoryRootKey } from "../../lib/pack-memory-policy.js";
 import { promoteMemoryPage, PromotionNotFound } from "../../memory-promote.js";
+import { getFleetDatabase } from "./fleets-db.js";
 
-/**
- * The declaration a preview must show, with `knowledge.memory` folded in as the
- * `read` axis when `memory.read` is absent.
- *
- * Both spellings name the same axis (spec: "knowledge.memory 是 read 轴的等价写法").
- * Publish/install already refuse a manifest where both speak and disagree, so this
- * only has to handle the "one of them spoke" case — and it must not invent values:
- * `enabled: false` is the old spelling of `scope: "off"`, and nothing else maps.
- */
-function declarationFor(manifest) {
-  const decl = manifest?.memory && typeof manifest.memory === "object" ? { ...manifest.memory } : {};
-  if (!decl.read) {
-    const legacy = manifest?.knowledge?.memory;
-    if (legacy && typeof legacy === "object") {
-      const read = {};
-      if (legacy.enabled === false) read.scope = "off";
-      else if (typeof legacy.scope === "string") read.scope = legacy.scope;
-      if (Number.isInteger(legacy.budget)) read.budget = legacy.budget;
-      if (Object.keys(read).length) decl.read = read;
-    }
-  }
-  return decl;
+// Team promotion authorization (promote-team-memory-to-team-knowledge D2):
+// owner-only by default. An explicit env allowlist is the only wider path —
+// there is no user↔member mapping to consult, so "reachable by any logged-in
+// user" would be an accidental open door, not a member check.
+function memberPromotionAllowed(email) {
+  const allowed = String(process.env.MEMORY_FLEET_PROMOTE_MEMBERS || "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  return allowed.includes(String(email || "").toLowerCase());
 }
-
 
 function intParam(v, def, min, max) {
   const n = Number(v);
@@ -49,6 +37,9 @@ export function registerMemoryRoutes(ctx) {
   // be testing the fixture, not this route. Absent ⇒ the real store
   // (same pattern as `deps.syncMemoryPolicy` in fleet-provisioner).
   const getInstalledPack = typeof ctx?.getInstalledPack === "function" ? ctx.getInstalledPack : dbModule.getInstalledPack;
+  // Same test seam as getInstalledPack: the team route's guards are exercised
+  // without standing up a real fd-memory MCP endpoint.
+  const promotePage = typeof ctx?.promoteMemoryPage === "function" ? ctx.promoteMemoryPage : promoteMemoryPage;
 
   // GET /api/memory/entries — owner 范围（person 令牌，fd-memory 侧按 scope
   // 解析本人 root）。same 原生语义：agent 令牌不入此面。
@@ -105,6 +96,63 @@ export function registerMemoryRoutes(ctx) {
       const token = await personTokenFor(cfg, email);
       if (!token) return res.status(503).json({ error: "记忆令牌不可用", code: "memory_unavailable" });
       const promoted = await promoteMemoryPage({ cfg, token, path });
+      res.json({ page: promoted, created: promoted.created });
+    } catch (err) {
+      if (err instanceof PromotionNotFound || /not_found|forbidden_project/.test(String(err?.message))) {
+        return res.status(404).json({ error: "memory page not found", code: "not_found" });
+      }
+      return res.status(503).json({ error: String(err?.message ?? err), code: "promotion_failed" });
+    }
+  });
+
+  // POST /api/memory/fleet-promote — 把一条团队共享记忆页晋升为该团队知识空间
+  // 的草稿 (openspec: promote-team-memory-to-team-knowledge).
+  //
+  // 读走舰队作用域令牌（namespace d/<fleetId>/shared），目标空间来自团队的
+  // knowledge profile；来源 `memory:fleet:<fleetId>:<path>` 与个人晋升的
+  // `memory:<path>` 分开，幂等互不串。写的是 draft，不自动提升信任档。
+  // 授权：团队主人默认；成员需经 MEMORY_FLEET_PROMOTE_MEMBERS 显式放行。
+  // 跨团队（显式目的地与团队空间不一致）与非授权一律拒绝，不写任何条目。
+  app.post("/api/memory/fleet-promote", async (req, res) => {
+    try {
+      const cfg = cellMemoryConfig(process.env);
+      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_unavailable" });
+      const email = req.user?.email ?? null;
+      if (!email) return res.status(401).json({ error: "未登录", code: "unauthenticated" });
+      const fleetId = typeof req.body?.fleetId === "string" ? req.body.fleetId.trim() : "";
+      if (!fleetId) return res.status(400).json({ error: "fleetId_required", code: "fleetId_required" });
+      const path = typeof req.body?.path === "string" ? req.body.path.trim() : "";
+      if (!path) return res.status(400).json({ error: "path_required", code: "path_required" });
+
+      const fleet = getFleetDatabase().getFleet(fleetId);
+      if (!fleet) return res.status(404).json({ error: "fleet not found", code: "fleet_not_found" });
+      if (fleet.ownerEmail !== email && !memberPromotionAllowed(email)) {
+        return res.status(403).json({ error: "团队主人或经显式授权的成员才能晋升", code: "not_authorized" });
+      }
+
+      // The team knowledge space rides the fleet's knowledge profile (D1). An
+      // explicit `project` is the D4 pre-boundary fallback — but when the
+      // fleet already has a space, a different one is a cross-team write.
+      const requestedProject = typeof req.body?.project === "string" ? req.body.project.trim() : "";
+      const fleetSpace = ctx.fleetKnowledgeProfile?.(fleetId, null)?.profile?.project ?? null;
+      if (fleetSpace && requestedProject && requestedProject !== fleetSpace) {
+        return res.status(403).json({ error: "目标空间不属于该团队", code: "cross_team" });
+      }
+      const project = requestedProject || fleetSpace;
+      if (!project) return res.status(400).json({ error: "knowledge_space_required", code: "knowledge_space_required" });
+
+      // Fleet-scoped token: the namespace bounds both the read and the reach
+      // (d/<fleetId>/shared), never the caller's person namespace.
+      const token = await memberTokenFor(cfg, { packId: fleetId, memberId: "shared", ownerEmail: fleet.ownerEmail });
+      if (!token) return res.status(503).json({ error: "记忆令牌不可用", code: "memory_unavailable" });
+      const promoted = await promotePage({
+        cfg,
+        token,
+        path,
+        project,
+        resource: `memory:fleet:${fleetId}:${path}`,
+        by: `human:${email}`,
+      });
       res.json({ page: promoted, created: promoted.created });
     } catch (err) {
       if (err instanceof PromotionNotFound || /not_found|forbidden_project/.test(String(err?.message))) {

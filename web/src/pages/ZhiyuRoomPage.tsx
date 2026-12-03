@@ -41,6 +41,15 @@ interface RoomDetail {
   billingMode?: "billed" | "showcase";
   sessionScope?: "shared" | "per-sender";
   contextWindow?: number | null;
+  // Room→team binding (bridge-room-conclusions-to-team-decisions). Null/absent
+  // = unbound; the promotion action only shows for a bound room.
+  fleetId?: string | null;
+}
+
+// Reverse trace of a promoted conclusion: which row went to which decision.
+interface DecisionPromotion {
+  seq: number;
+  decisionId: string;
 }
 
 interface StreamRow {
@@ -109,6 +118,10 @@ export function ZhiyuRoomPage() {
     try { return localStorage.getItem(VOICE_ON_KEY) === "1"; } catch { return false; }
   });
   const [speakBusy, setSpeakBusy] = useState<number | null>(null);
+  // Room→team decision bridge: which rows are already submitted, and which is
+  // in flight. Keyed by message seq (the same key the endpoint uses).
+  const [decisionBusy, setDecisionBusy] = useState<number | null>(null);
+  const [promoted, setPromoted] = useState<Record<number, string>>({});
   const autoSeenRef = useRef<number>(0);
   const voiceOnRef = useRef(voiceOn);
   voiceOnRef.current = voiceOn;
@@ -197,10 +210,13 @@ export function ZhiyuRoomPage() {
 
   const load = useCallback(async () => {
     try {
-      const d = await jcall<{ room: RoomDetail; members: MemberRow[]; myMemberId: string | null }>("GET", `/api/zhiyu/rooms/${roomId}`);
+      const d = await jcall<{ room: RoomDetail; members: MemberRow[]; myMemberId: string | null; promotions?: DecisionPromotion[] }>("GET", `/api/zhiyu/rooms/${roomId}`);
       setRoom(d.room);
       setMembers(d.members);
       setMyMemberId(d.myMemberId);
+      setPromoted(
+        Object.fromEntries((d.promotions ?? []).map((p) => [p.seq, p.decisionId])) as Record<number, string>,
+      );
       setCapForm(d.room.replyCap != null ? String(d.room.replyCap) : "");
       setBudgetForm(d.room.dailyBudgetTurns != null ? String(d.room.dailyBudgetTurns) : "");
       setBillingModeForm(d.room.billingMode === "showcase" ? "showcase" : "billed");
@@ -575,6 +591,24 @@ export function ZhiyuRoomPage() {
       setError(e instanceof VoiceError ? e.message : ((e as Error).message || "播报失败"));
     } finally {
       setSpeakBusy(null);
+    }
+  }, [roomId]);
+
+  // 提交给团队决策（bridge-room-conclusions-to-team-decisions）：显式、幂等、
+  // 只对已绑定团队的房间显示。成功后把决策 id 记在本地，卡片即刻显示已提交。
+  const promoteRow = useCallback(async (row: StreamRow) => {
+    setDecisionBusy(row.seq);
+    try {
+      const out = await jcall<{ decision: { id: string }; created: boolean }>(
+        "POST",
+        `/api/zhiyu/rooms/${roomId}/messages/${row.seq}/to-decision`,
+        {},
+      );
+      setPromoted((p) => ({ ...p, [row.seq]: out.decision.id }));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setDecisionBusy(null);
     }
   }, [roomId]);
 
@@ -992,7 +1026,7 @@ export function ZhiyuRoomPage() {
                     </div>
                   ) : null}
                   {row.kind === "agent" && String(row.content ?? "").trim() ? (
-                    <div className="mt-1 flex justify-start">
+                    <div className="mt-1 flex flex-wrap items-center justify-start gap-3">
                       <button
                         type="button"
                         data-testid={`zy-speak-${row.seq}`}
@@ -1003,6 +1037,22 @@ export function ZhiyuRoomPage() {
                       >
                         {speakBusy === row.seq ? t("zhiyu.room.speaking") : t("zhiyu.room.speak")}
                       </button>
+                      {promoted[row.seq] ? (
+                        <span className="text-xs text-success" data-testid={`zy-decision-submitted-${row.seq}`}>
+                          {t("zhiyu.room.decisionSubmitted", { id: promoted[row.seq] })}
+                        </span>
+                      ) : room?.fleetId && isOwner ? (
+                        <button
+                          type="button"
+                          data-testid={`zy-to-decision-${row.seq}`}
+                          data-state={decisionBusy === row.seq ? "loading" : "idle"}
+                          onClick={() => void promoteRow(row)}
+                          disabled={decisionBusy !== null}
+                          className="text-xs text-muted-foreground underline-offset-2 hover:underline disabled:opacity-50"
+                        >
+                          {decisionBusy === row.seq ? t("zhiyu.room.decisionSubmitting") : t("zhiyu.room.toDecision")}
+                        </button>
+                      ) : null}
                     </div>
                   ) : null}
                   {row.meta?.attachment ? (

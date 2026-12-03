@@ -28,8 +28,9 @@ import { createCommander, dispatchableSeats, shouldRunCommander } from "./comman
 import { createAttachmentStore, buildAttachmentBlock, isAudio, canExtract } from "./attachments.js";
 import { createVoiceForwarder } from "./voice-forward.js";
 import { chatMemoryBlockFor } from "@finddatatechnology/yongyi-client";
-import { boundCollections, roomKnowledgeGroups, roomKnowledgeHits } from "./room-knowledge.js";
+import { boundCollections, boundProject, roomKnowledgeGroups, roomKnowledgeHits } from "./room-knowledge.js";
 import { promoteRoomConclusion } from "../../zhiyu-promote.js";
+import { promoteRoomConclusionToDecision, RoomDecisionError } from "../../room-team-decision.js";
 import { newWidgetToken, newSiteSecret, verifyWidgetToken, hostAllowed, signGuestPass, verifyGuestPass, verifyIdentify, guestRefFor } from "./guest-auth.js";
 import { mintDeeplink, redeemDeeplink, verifyDeeplink, isDeeplinkPurpose, DEEPLINK_PURPOSES } from "./deeplink.js";
 import { registerZhiyuImBridge } from "./im-bridge.js";
@@ -74,6 +75,11 @@ export function registerZhiyuRoutes(app, {
   // Room→knowledge promotion seam. Defaults to the shared knowledge store;
   // tests inject a fake so the route can be exercised without a bundle.
   promoteRoom = null,
+  // Room→fleet-decision write seam (bridge-room-conclusions-to-team-decisions):
+  // posts a promoted conclusion to the owning cell's fleet lane and resolves
+  // `{ decision, created }`. Absent (tests, degraded wiring) → promotion answers
+  // 503 instead of silently writing nothing.
+  promoteToDecision = null,
   ssePollMs = 1000,
   sweepMs = 30_000,
   startTimers = true,
@@ -191,8 +197,9 @@ export function registerZhiyuRoutes(app, {
         const target = members.find((m) => (m.kind === "user" || m.kind === "facade") && m.ref === sender?.ref);
         const groups = roomKnowledgeGroups({ room, sender, members });
         const collections = boundCollections({ knowledge: target?.knowledge });
+        const project = boundProject({ knowledge: target?.knowledge });
         return await roomKnowledgeHits({
-          query, groups, collections,
+          query, groups, collections, project, scopeRequired: true,
           searchConcepts: knowledge.searchConcepts,
           getConcept: knowledge.getConcept,
         });
@@ -421,6 +428,9 @@ export function registerZhiyuRoutes(app, {
       idleMinutes: account.idleMinutes ?? 15,
       replyCap: account.replyCap ?? null,
       accountId: account.id,
+      // A team account's room serves exactly that team — the binding entry
+      // (bridge-room-conclusions-to-team-decisions). Plain rooms stay unbound.
+      fleetId: account.fleetId ?? null,
     });
     // The room must arrive with the team's seats in it: an address nobody
     // answers at is worse than no address (the visitor cannot tell it apart
@@ -730,6 +740,9 @@ export function registerZhiyuRoutes(app, {
       room: { ...auth.room, effectiveReplyCap: effectiveCap(auth.room) },
       members: auth.members,
       myMemberId: auth.myUser?.id ?? null,
+      // Reverse trace of the room→decision bridge: which conclusions already
+      // went to the team, so the UI can show "submitted" after a reload.
+      promotions: store.roomDecisionPromotions(auth.room.id),
     });
   });
 
@@ -2453,6 +2466,60 @@ export function registerZhiyuRoutes(app, {
       });
       res.json({ page: result.page, created: result.created });
     } catch (err) {
+      res.status(503).json({ error: String(err?.message ?? err), code: "promotion_failed" });
+    }
+  });
+
+  // Explicit room conclusion → team decision item (bridge-room-conclusions-to-
+  // team-decisions). Same shape as the knowledge promote above: one human
+  // action, idempotent by `zhiyu:<roomId>/<seq>`, never automatic. Only a bound
+  // room may write; only its owner may act; a mismatched target team is refused.
+  app.post("/api/zhiyu/rooms/:id/messages/:seq/to-decision", express.json({ limit: "8kb" }), async (req, res) => {
+    const auth = authorize(req, res, req.params.id);
+    if (!auth) return;
+    if (!auth.room.fleetId) {
+      return res.status(409).json({ error: "room is not bound to a team", code: "room_unbound" });
+    }
+    // The bound team's owner is the room owner (account-created rooms), so this
+    // is the "room owner or team owner" gate for every real binding.
+    if (!auth.isOwner) {
+      return res.status(403).json({ error: "room owner required", code: "not_authorized" });
+    }
+    if (!promoteToDecision) {
+      return res.status(503).json({ error: "decision lane not configured", code: "promotion_unavailable" });
+    }
+    const seq = Number(req.params.seq);
+    const row = store.messageAt(req.params.id, seq);
+    if (!row || !rowVisibleTo({ roomId: req.params.id, rowSeq: seq, viewerMemberId: auth.myUser?.id ?? auth.myFacade?.id ?? null })) {
+      return res.status(404).json({ error: "not found" });
+    }
+    const kinds = new Set(["agent", "human", "system", "event"]);
+    if (!kinds.has(row.kind) || !String(row.content || "").trim()) return res.status(404).json({ error: "not found" });
+    try {
+      const participants = store.membersOf(req.params.id)
+        .filter((m) => (m.kind === "user" || m.kind === "facade") && m.state === "active")
+        .map((m) => m.onBehalfOf || m.ref);
+      const result = await promoteRoomConclusionToDecision({
+        room: auth.room,
+        targetFleetId: req.body?.fleetId ?? null,
+        seq,
+        content: row.content,
+        participants,
+        by: `human:${auth.user.email}`,
+        write: (input) => promoteToDecision({ ownerEmail: auth.room.ownerEmail, ...input }),
+      });
+      store.roomDecisionPromotionRecord({ roomId: auth.room.id, seq, decisionId: result.decision.id });
+      emit(auth.room.id, "event", "", {
+        event: "conclusion_promoted_to_decision",
+        seq,
+        decisionId: result.decision.id,
+        by: auth.user.email,
+      });
+      res.json({ decision: result.decision, created: result.created });
+    } catch (err) {
+      if (err instanceof RoomDecisionError) {
+        return res.status(err.status).json({ error: err.message, code: err.code });
+      }
       res.status(503).json({ error: String(err?.message ?? err), code: "promotion_failed" });
     }
   });

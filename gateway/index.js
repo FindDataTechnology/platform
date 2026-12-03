@@ -18,14 +18,14 @@ import http from "node:http";
 import path from "node:path";
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { createLogtoAuth } from "../server/logto-auth.js";
-import { resolveSessionSecret, verifyEmbedToken } from "../server/session.js";
+import { verifyEmbedToken } from "../server/session.js";
 import { meetingCapability } from "../server/meeting-capability.js";
 import { applySpaHeaders, SHELL_CACHE_CONTROL } from "../lib/spa-static-headers.js";
 import { kernelSummary } from "../lib/substrate-kernel.js";
 import { getPublicProjection, listPublicProjections, publicationEnabled } from "../knowledge-publication.js";
 const sessionHelpers = { verifyEmbedToken };
 import { createCellRegistry, userIdFor } from "./spawner.js";
+import { createIdentity } from "./identity.js";
 import { createWarmHandler } from "./warm.js";
 import { createCellRegistryDb } from "./cell-registry.js";
 import { createDutyRing } from "./duty-ring.js";
@@ -44,10 +44,7 @@ import { decideRunnerFleetDoor, FLEET_OWNER_HEADER, RUNNER_FLEET_PATH_RE } from 
 import { decideMarketingCollectDoor, MARKETING_COLLECT_PATH as MARKETING_COLLECT_DOOR_PATH } from "./marketing-collect-door.js";
 import { decideRunReadoutDoor, RUN_READOUT_PATH, RUN_READOUT_TOKEN_HEADER } from "./run-readout-door.js";
 import { decideFleetServiceDoor, FLEET_SERVICE_PATH_RE, FLEET_SERVICE_TOKEN_HEADER, FLEET_SERVICE_OWNER_HEADER } from "./fleet-service-door.js";
-import { createMpAuth } from "./mp-auth.js";
-import { createMpBindings } from "./mp-bindings.js";
 import { renderBindCodePage } from "./mp-bind-page.js";
-import { createAppAuth } from "./app-auth.js";
 import { createShareRegistry, createRateLimiter } from "./share.js";
 import { createPackRegistry, registerPackRoutes } from "./packs.js";
 import { registerVendorRoutes } from "./vendors.js";
@@ -113,17 +110,9 @@ if (process.env.NODE_ENV === "production" && !process.env.CELL_DATA_ROOT) {
   process.exit(1);
 }
 
-const logtoAuth = await createLogtoAuth({
-  AUTH_MODE: "logto",
-  LOGTO_ENDPOINT: process.env.LOGTO_ENDPOINT || "",
-  LOGTO_APP_ID: process.env.LOGTO_APP_ID || "",
-  LOGTO_APP_SECRET: process.env.LOGTO_APP_SECRET || "",
-  LOGTO_CLIENT_TYPE: process.env.LOGTO_CLIENT_TYPE || "confidential",
-  LOGTO_END_SESSION: process.env.LOGTO_END_SESSION || "false",
-  SESSION_TTL_HRS: process.env.SESSION_TTL_HRS || "24",
-  PAAS_BASE_URL: process.env.PAAS_BASE_URL || "",
-  resolveSessionSecret: () => resolveSessionSecret({ env: process.env }),
-});
+// Identity path (Logto cookie + mini-program/app tokens), shared with the
+// shard router entry — one resolver, so no front door can drop a client kind.
+const { logtoAuth, mpBindings, mpAuth, appAuth, resolveUser } = await createIdentity({ dataRoot: DATA_ROOT });
 
 // add-cell-lifecycle 3.x: the durable store, constructed once and shared by
 // the spawner (spawn/suspend/destroy beats) and the duty ring (wake). A
@@ -234,41 +223,10 @@ if (cellFleetReporter) {
   console.log("[gateway] cell fleet telemetry armed (FLEET_INGEST_URL)");
 }
 
-// ── Mini-program identity (second front door) ──────────────────────────────
-// Account-binding model: a WeChat openid is bound to a platform (Logto)
-// account on first sign-in; every later launch exchanges a fresh wx.login
-// code for a platform JWT carrying the ACCOUNT identity (same email/groups
-// as the web session → same cell, shared data). Inert (login reports
-// not-configured, Bearer never verifies) until MP_APPID/MP_SECRET/
-// MP_TOKEN_SECRET are set — the Logto browser flow is unaffected either way.
-const mpBindings = createMpBindings({ file: path.join(DATA_ROOT, "mp-bindings.json") });
-await mpBindings.load();
-
-const mpAuth = createMpAuth({
-  appid: process.env.MP_APPID || "",
-  mpSecret: process.env.MP_SECRET || "",
-  tokenSecret: process.env.MP_TOKEN_SECRET || "",
-  ttlHours: Number(process.env.MP_TOKEN_TTL_HOURS || 12),
-  codeUrl: process.env.MP_JS_CODE_URL || "https://api.weixin.qq.com/sns/jscode2session",
-  bindings: mpBindings,
-  // Demo mode (openspec: mp-demo-mode): unbound openids get a bounded demo
-  // identity instead of binding_required, so a WeChat reviewer can chat with
-  // zero popups. Default off — self-hosted deployments stay strictly
-  // account-bound.
-  demoMode: ["1", "true", "yes"].includes(String(process.env.MP_DEMO_MODE || "").toLowerCase()),
-});
-
-// App device pairing (openspec: add-device-pairing-auth): the universal
-// client's identity path. Shares the binding store, the bind-code pool and
-// the token secret with the mini program above — an app token verifies
-// through mpAuth.verifyToken in resolveUser exactly like an MP token, so
-// cell routing is untouched. Inert (503s, capabilities omit the flag) until
-// MP_TOKEN_SECRET is set.
-const appAuth = createAppAuth({
-  tokenSecret: process.env.MP_TOKEN_SECRET || "",
-  ttlHours: Number(process.env.MP_TOKEN_TTL_HOURS || 12),
-  bindings: mpBindings,
-});
+// ── Mini-program / app identity ────────────────────────────────────────────
+// Built by createIdentity() above (gateway/identity.js): the binding store,
+// the wx.login exchange and app device pairing all live there, next to the
+// Logto cookie resolver they share a user shape with.
 
 const app = express();
 const server = http.createServer(app);
@@ -286,26 +244,7 @@ function rejectUnauthenticated(req, res) {
   return res.status(401).json({ error: "Authentication required" });
 }
 
-// Identity resolution: a verified Logto browser session (cookie), or — for
-// mini-program clients — a platform JWT minted by /api/mp/login (silent, for
-// a bound openid) or /api/mp/login-account (first sign-in, binds the openid
-// to the Logto account). Both produce the same user shape and flow through
-// the same cell mapping; the cell never learns which door the user came
-// through beyond the email it receives.
-function resolveUser(req) {
-  const cookieUser = logtoAuth.userFromCookie(req.headers.cookie);
-  if (cookieUser) return cookieUser;
-  const auth = req.headers.authorization;
-  if (typeof auth === "string" && auth.startsWith("Bearer ")) {
-    // Credential-domain polity (add-cell-lifecycle 4.1): steward-kind device
-    // tokens authenticate on the REPORTING DOOR ONLY — never as a user
-    // session on any gateway-routed surface (found live: steward token
-    // answered 200 on /api/auth/me before this filter).
-    const session = appAuth.sessionEligibleToken(auth.slice(7));
-    if (session) return session;
-  }
-  return null;
-}
+// resolveUser() (Logto cookie + MP/app Bearer) is built by createIdentity().
 
 // Anonymous deployment config (add-login-hero 6.2). The pre-login page reads
 // GET /api/config to render branding (company name, icon, footer, and the
@@ -1303,6 +1242,27 @@ const personaSeatLane = createZhiyuPersonaLane({
   };
   // One resolver, composed from the two seams above.
   const servingResolver = createServingResolver({ sampleFleets, servingDeployments });
+
+  // Room conclusion → fleet decision (bridge-room-conclusions-to-team-
+  // decisions): the fleet lane lives in the room owner's OWN cell, so post the
+  // promotion there over the forged-identity channel. The cell route owns the
+  // idempotency (source_ref) and the open-state write; this seam only carries
+  // the call. A non-2xx is surfaced, never swallowed.
+  const promoteToDecision = async ({ ownerEmail, fleetId, sourceRef, question, options, detail }) => {
+    const cell = await registry.ensure({ email: ownerEmail, groups: [] });
+    const res = await fetch(
+      `http://127.0.0.1:${cell.port}/api/fleets/${encodeURIComponent(fleetId)}/decisions/from-room`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", [GATEWAY_SECRET_HEADER]: credentialForEmail(ownerEmail) },
+        body: JSON.stringify({ sourceRef, question, options, detail }),
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(body?.error || `fleet lane answered ${res.status}`);
+    return { decision: body.decision, created: Boolean(body.created) };
+  };
   // Filled immediately after registerZhiyuRoutes returns (it needs the store the
   // kernel creates). The routes hold this holder, not a snapshot, so they see
   // the seeder as soon as it exists.
@@ -1334,6 +1294,8 @@ const zhiyu = registerZhiyuRoutes(app, {
   // above) — a create request's fleet id is verified against the OWNER'S OWN
   // cell, never trusted from the body.
   sampleFleets,
+  // Room→team decision write (bridge-room-conclusions-to-team-decisions).
+  promoteToDecision,
   // Read-state sync (sync-broadcast-read-state): a broadcast notice read in the
   // zhiyu face also has a row in that user's cell inbox. This is the ONLY place
   // that knows how to reach a cell by email, so the seam is injected here rather

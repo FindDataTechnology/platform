@@ -28,15 +28,27 @@ export function boundCollections({ knowledge = {} } = {}) {
   return Array.isArray(raw) ? raw.filter((c) => typeof c === "string" && c.startsWith("library:")).map((c) => c.slice("library:".length)) : [];
 }
 
+// The room-bound team space (scope-team-knowledge-boundary D4): the seat's
+// knowledge profile carries the same project id the member patch stamps.
+export function boundProject({ knowledge = {} } = {}) {
+  const raw = knowledge.project ?? knowledge.space ?? null;
+  return typeof raw === "string" && raw.trim() ? raw.trim() : null;
+}
+
 export async function roomKnowledgeHits({
   query = "",
   groups = [],
   collections = [],
+  project = null,
+  scopeRequired = false,
   searchConcepts,
   getConcept = () => true,
   limit = 5,
 } = {}) {
   if (!String(query).trim() || typeof searchConcepts !== "function") return { block: "", refs: [] };
+  // Deny-by-default (D2/D4): an enabled room lane with no bound space or
+  // collections reads nothing rather than falling back to the whole account.
+  if (scopeRequired && !project && !collections.length) return { block: "", refs: [] };
   try {
     const all = await searchConcepts(String(query).trim(), { limit, groups });
     const hits = all
@@ -46,6 +58,10 @@ export async function roomKnowledgeHits({
         if (collections.length && !collections.includes(h.id) && !collections.some((c) => h.id.startsWith(`${c}/`))) return false;
         const visible = getConcept(h.id, { groups });
         if (!visible) return false;
+        // Cross-space pages are invisible by default; a page with no project
+        // is the explicit shared bucket and stays visible.
+        const pageProject = visible.frontmatter?.project ?? null;
+        if (project && pageProject && pageProject !== project) return false;
         // The gateway reads the owner's bundle as its own; getConcept does not
         // scope own pages, so a guest must not inherit the owner's audience.
         if (!audienceAllows(audienceOf(visible.frontmatter), groups)) return false;

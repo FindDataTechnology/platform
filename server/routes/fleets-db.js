@@ -176,6 +176,19 @@ export function createFleetDatabase({ file } = {}) {
   }
   db.exec(`CREATE INDEX IF NOT EXISTS idx_decision_items_route ON decision_items(fleet_id, route, state)`);
 
+  // 房间结论桥 (bridge-room-conclusions-to-team-decisions): a decision promoted
+  // from a zhiyu room carries its source key (`zhiyu:<roomId>/<seq>`) — the
+  // idempotency anchor. NULL for every pre-change / non-room item, and the
+  // partial unique index only bites rows that actually declare a source.
+  try {
+    db.exec(`ALTER TABLE decision_items ADD COLUMN source_ref TEXT`);
+  } catch {
+    /* column already exists */
+  }
+  db.exec(
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_decision_items_source_ref ON decision_items(fleet_id, source_ref) WHERE source_ref IS NOT NULL`,
+  );
+
   // object-lens-foundation: the missing execution edges. Nullable on purpose —
   // pre-change rows stay NULL ("无执行关联", never a fabricated run). Each ALTER
   // is independent: one pre-existing column must not skip the other three.
@@ -1086,8 +1099,8 @@ export function createFleetDatabase({ file } = {}) {
 
   function appendDecision(item) {
     db.prepare(`
-      INSERT INTO decision_items (id, fleet_id, member_id, question, options, severity, suggested_deadline, recommendation, state, resolution, source_session_id, submitted_at, item_type, detail, route, category, topic_key, domain, run_id, turn_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO decision_items (id, fleet_id, member_id, question, options, severity, suggested_deadline, recommendation, state, resolution, source_session_id, submitted_at, item_type, detail, route, category, topic_key, domain, run_id, turn_id, source_ref)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       item.id,
       item.fleetId,
@@ -1112,6 +1125,7 @@ export function createFleetDatabase({ file } = {}) {
       // a turn. Never inferred here; mergeDecisionEscalation leaves these alone.
       item.runId ?? null,
       item.turnId ?? null,
+      item.sourceRef ?? null,
     );
     return getDecision(item.id);
   }
@@ -1318,6 +1332,16 @@ export function createFleetDatabase({ file } = {}) {
 
   function getDecision(id) {
     const row = db.prepare("SELECT * FROM decision_items WHERE id = ?").get(id);
+    return row ? deserializeDecision(row) : null;
+  }
+
+  // Room-conclusion idempotency: same (fleet, source) never yields a second
+  // item. Scoped by fleet so two rooms in different teams cannot collide.
+  function getDecisionBySourceRef(fleetId, sourceRef) {
+    if (!fleetId || !sourceRef) return null;
+    const row = db
+      .prepare("SELECT * FROM decision_items WHERE fleet_id = ? AND source_ref = ?")
+      .get(fleetId, sourceRef);
     return row ? deserializeDecision(row) : null;
   }
 
@@ -3250,6 +3274,7 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     listOpenRuns,
     appendDecision,
     getDecision,
+    getDecisionBySourceRef,
     listDecisions,
     countOpenDecisions,
     countDecisionsByMemberSince,
@@ -3907,6 +3932,9 @@ function deserializeDecision(row) {
     // on historical rows means "无执行关联", not "run was deleted".
     runId: row.run_id ?? null,
     turnId: row.turn_id ?? null,
+    // 房间结论桥: the zhiyu source key (`zhiyu:<roomId>/<seq>`); null on every
+    // item not promoted from a room.
+    sourceRef: row.source_ref ?? null,
     // 迭代回路扩展 (fleet-owner-iteration)：旧行无列值 ⇒ 'decision'/无附件，
     // 与既有语义零差异。
     itemType: row.item_type ?? "decision",

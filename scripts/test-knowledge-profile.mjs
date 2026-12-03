@@ -40,12 +40,25 @@ test("a fully declared profile round-trips canonically", () => {
   const res = normalizeKnowledgeProfile({
     memory: { enabled: false, scope: "off", budget: 2000 },
     collections: ["library:col-1", "library:col-2"],
+    project: "team-a",
   });
   assert.equal(res.ok, true);
   assert.deepEqual(res.profile, {
     memory: { enabled: false, scope: "off", budget: 2000 },
     collections: ["library:col-1", "library:col-2"],
+    project: "team-a",
   });
+});
+
+test("the team knowledge space is validated and defaults to null", () => {
+  assert.equal(normalizeKnowledgeProfile(null).profile.project, null);
+  assert.equal(normalizeKnowledgeProfile({ project: "  team-a  " }).profile.project, "team-a");
+  for (const project of ["", "   ", 42, {}, "has space", "x".repeat(201)]) {
+    const res = normalizeKnowledgeProfile({ project });
+    assert.equal(res.ok, false, `project ${JSON.stringify(project)} should be refused`);
+    assert.equal(res.errors[0].code, "project_invalid");
+    assert.equal(res.errors[0].path, "project");
+  }
 });
 
 test("a partial memory segment falls back to defaults per field", () => {
@@ -167,15 +180,23 @@ test("an override mentioning collections replaces them WHOLESALE (no concat)", (
 test("keys the override never mentions inherit the base", () => {
   const res = effectiveProfile(CELL_STRICT, {});
   assert.equal(res.ok, true);
-  assert.deepEqual(res.profile, { memory: { enabled: false, scope: "off", budget: 100 }, collections: ["library:cell-a"] });
+  assert.deepEqual(res.profile, { memory: { enabled: false, scope: "off", budget: 100 }, collections: ["library:cell-a"], project: null });
 });
 
 test("a null/undefined override means the cell default stands", () => {
   assert.deepEqual(effectiveProfile(CELL_STRICT, null).profile, {
     memory: { enabled: false, scope: "off", budget: 100 },
     collections: ["library:cell-a"],
+    project: null,
   });
   assert.deepEqual(effectiveProfile(null, undefined).profile, KNOWLEDGE_DEFAULTS);
+});
+
+test("the space follows the collections wholesale-replacement rule", () => {
+  const cell = { ...CELL_STRICT, project: "team-a" };
+  assert.equal(effectiveProfile(cell, { collections: ["library:dep-b"] }).profile.project, "team-a");
+  assert.equal(effectiveProfile(cell, { project: "team-b" }).profile.project, "team-b");
+  assert.equal(effectiveProfile(cell, { project: null }).profile.project, null);
 });
 
 test("an explicit null segment resets that segment to platform defaults", () => {

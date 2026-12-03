@@ -58,10 +58,22 @@ function existingBySource(resource) {
     .find((c) => (c.frontmatter?.sources || []).some((s) => s?.resource === resource));
 }
 
-export async function promoteMemoryPage({ cfg, token, path, by = "agent:yongyi-promotion/1", readPage = readMemoryPage }) {
+export async function promoteMemoryPage({
+  cfg,
+  token,
+  path,
+  by = "agent:yongyi-promotion/1",
+  readPage = readMemoryPage,
+  // Team promotion (promote-team-memory-to-team-knowledge): a distinct source
+  // (`memory:fleet:<id>:<path>`) keeps a team page's idempotency separate from
+  // any personal page of the same path, and `project` lands the draft in the
+  // fleet's knowledge space.
+  resource: source = null,
+  project = null,
+}) {
   const doc = await readPage({ cfg, token, path });
   const fm = doc.frontmatter || {};
-  const resource = `memory:${path}`;
+  const resource = source || `memory:${path}`;
   const title = String(fm.title || fm.name || path.split("/").pop() || "memory page");
   const memoryType = fm.type || fm.kind;
   const type = typeFor(memoryType);
@@ -80,6 +92,7 @@ export async function promoteMemoryPage({ cfg, token, path, by = "agent:yongyi-p
         status: existing.frontmatter?.status || "draft",
         sources: existing.frontmatter?.sources || [{ id: slugify(title), resource, title }],
         generated: { by, at: new Date().toISOString() },
+        ...(project && !existing.frontmatter?.project ? { project } : {}),
       },
       body,
     });
@@ -99,6 +112,7 @@ export async function promoteMemoryPage({ cfg, token, path, by = "agent:yongyi-p
       status: "draft",
       generated: { by, at: new Date().toISOString() },
       sources: [{ id: slugify(title), resource, title }],
+      ...(project ? { project } : {}),
     },
     body,
   });

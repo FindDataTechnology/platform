@@ -38,6 +38,8 @@ import { createAppAuth } from "./gateway/app-auth.js";
 import { createMpBindings } from "./gateway/mp-bindings.js";
 import { PLATFORM_DATA_DIR, storeDir } from "./paths.js";
 import { cellMemoryConfig, memberTokenFor } from "@finddatatechnology/yongyi-client";
+import { describeFleetMemoryCoordinate, memberMountFrom } from "./lib/fleet-memory-coordinate.js";
+import { resolveReadPolicy, applyReadPolicy } from "./lib/pack-memory.js";
 import { registerDocumentRoutes } from "./server/routes/documents.js";
 import { registerKnowledgeRoutes } from "./server/routes/knowledge.js";
 import { registerOfficeDocRoutes } from "./server/routes/office-docs.js";
@@ -590,6 +592,14 @@ app.locals.wakeMetrics = () => {
     mcpUnreachable: w.unreachable ?? null,
     mcpTimeoutCount: w.timeoutCount ?? null,
     mcpBudgetMs: w.budget ?? null,
+    // surface-mcp-declaration-drift: name-level declared-vs-registered gap.
+    // `null` (never measured / read failed) stays null — the probe turns that
+    // into "cannot judge", never into a hollow "0 drift".
+    mcpUnregistered: w.declarationDrift?.mcpUnregistered ?? null,
+    mcpUnregisteredKnown: w.declarationDrift?.mcpUnregisteredKnown ?? null,
+    mcpUnregisteredAmbiguous: w.declarationDrift?.mcpUnregisteredAmbiguous ?? null,
+    mcpDeclaredCount: w.declarationDrift?.mcpDeclaredCount ?? null,
+    mcpRegisteredCount: w.declarationDrift?.mcpRegisteredCount ?? null,
     tiered: w.tiered ?? null,
     deferred: w.deferred ?? null,
     firstTokenMs: ctx.wakeFirstTokenMs ?? null,
@@ -651,6 +661,17 @@ app.get("/api/debug/tool-registry", async (req, res) => {
   } catch (err) {
     res.status(502).json({ error: err?.message || String(err) });
   }
+});
+// Read-only: the resolved memory coordinates for one fleet member, so "the
+// digest cannot see what the member wrote" is answered by comparing the two
+// roots instead of reading code (align-fleet-member-memory-coordinate 2.1).
+app.get("/api/debug/fleet-memory-coordinate", (req, res) => {
+  if (!ctx.requireAdmin(req, res)) return;
+  const fleetId = typeof req.query.fleetId === "string" ? req.query.fleetId : "";
+  const memberId = typeof req.query.memberId === "string" ? req.query.memberId : "";
+  if (!fleetId || !memberId) return res.status(400).json({ error: "fleetId and memberId are required" });
+  if (typeof ctx.fleetMemoryCoordinate !== "function") return res.status(503).json({ error: "fleet memory not initialized" });
+  res.json(ctx.fleetMemoryCoordinate(fleetId, memberId));
 });
 // Preview drawer file serving — mounted with the other /api routes, BEFORE the
 // static SPA fallback, so the catch-all cannot shadow /api/files.
@@ -1545,6 +1566,21 @@ async function initDshAgent() {
           // takes; the human is already talking to a ready workspace.
           await timed("mcp-tier-restart", () => ctx.dshBridge.restart({ mcpPatchPath: full.patchPath }));
           console.log(`[mcp-tier] deferred ${ctx.wakeMcp.deferred} server(s) written and child restarted (${full.entries.length} total, hot-swap off)`);
+          // The `unregistered_mcp` line above is measured on the CORE-ONLY
+          // generation, before this deferred tier exists — it is not evidence
+          // the deferred servers failed. This re-read, AFTER the restart, is the
+          // real answer: did the deferred servers reach the model's roster?
+          // (2026-12-04: the pre-deferred line listed 36 servers and was
+          // mistaken for a registration failure.)
+          try {
+            const { byServer } = await ctx.dshBridge.toolRegistry();
+            const { unregisteredServers } = await import("./lib/wake-metrics.js");
+            const declaredNames = full.entries.map((e) => e?.config?.serverName).filter(Boolean);
+            const missing = [...new Set(unregisteredServers(declaredNames, Object.keys(byServer ?? {})))];
+            console.warn(`[wake] unregistered_after_tier=${missing.length}${missing.length ? ` :: ${missing.join(", ")}` : ""}`);
+          } catch (err) {
+            console.warn(`[wake] post-tier registry read failed: ${err?.message || err}`);
+          }
         } else {
           console.log(`[mcp-tier] deferred ${ctx.wakeMcp.deferred} server(s) written for hot-swap (${full.entries.length} total)`);
         }
@@ -1861,6 +1897,7 @@ async function startDshRuntime() {
   const mcpEntries = ctx.mcpEntries ?? [];
   wakeMcp.declared = Array.isArray(mcpEntries) ? mcpEntries.length : 0;
   let budget = 1500;
+  let httpProbeOkNames = [];
   try {
     const { mcpStartupBudget } = await import("./dsh-profile.js");
     budget = mcpStartupBudget();
@@ -1869,6 +1906,9 @@ async function startDshRuntime() {
     // initialize session per server after the child is already up.
     const probed = await probeHttpServersOnce(mcpEntries, { timeoutMs: budget, concurrency: 4 });
     wakeMcp.unreachable = probed.filter((r) => r && r.state && r.state !== "ok").length;
+    // Evidence that a server answered initialize: needed below to tell a
+    // connected-but-zero-tool server from one that never connected at all.
+    httpProbeOkNames = probed.filter((r) => r?.state === "ok" && r?.name).map((r) => r.name);
   } catch (err) {
     console.warn(`[wake] mcp metrics failed: ${err?.message || err}`);
   }
@@ -1892,16 +1932,33 @@ async function startDshRuntime() {
   // disagreed for a day (a live-runtime rewrite put every budget back at 4s, so
   // fd-open-data-mcp was configured 40/40 and registered 0). A warning here is
   // the difference between "looks configured" and "the user cannot call it".
+  // surface-mcp-declaration-drift: the same comparison now reaches the health
+  // face. A failed registry read is surfaced as known=false, NEVER as an empty
+  // diff — an empty diff read as "no drift" is exactly the false green this
+  // change removes.
+  const declaredNames = mcpEntries.map((e) => e?.config?.serverName).filter(Boolean);
   try {
-    const declaredNames = mcpEntries.map((e) => e?.config?.serverName).filter(Boolean);
+    const { byServer } = await ctx.dshBridge.toolRegistry();
     // `byServer` keys are the servers that registered; `matches` is capped at
     // 200 tool names and cannot answer "which servers".
-    const { byServer } = await ctx.dshBridge.toolRegistry();
-    const { unregisteredServers, formatUnregisteredLine } = await import("./lib/wake-metrics.js");
+    const { unregisteredServers, formatUnregisteredLine, declarationDriftFace } = await import("./lib/wake-metrics.js");
     const missing = unregisteredServers(declaredNames, Object.keys(byServer ?? {}));
     if (missing.length) console.warn(formatUnregisteredLine(missing));
+    // A declared-but-unregistered http entry whose preflight initialize said
+    // `ok` is CONNECTED with zero tools (transport up, tool sync rolled back),
+    // not absent. Keep those names out of the violation set; the probe exits 2
+    // on them instead of crying wolf about a permanently-red drift.
+    const connectedZeroToolNames = httpProbeOkNames.filter((n) => missing.includes(n));
+    ctx.wakeMcp.declarationDrift = declarationDriftFace({
+      declaredNames,
+      registeredNames: Object.keys(byServer ?? {}),
+      connectedZeroToolNames,
+      known: true,
+    });
   } catch (err) {
     console.warn(`[wake] registry read failed: ${err?.message || err}`);
+    const { declarationDriftFace } = await import("./lib/wake-metrics.js");
+    ctx.wakeMcp.declarationDrift = declarationDriftFace({ declaredNames, known: false });
   }
   // Warm the preset roster cache so the ready sync can answer list_presets
   // without a second bridge round-trip (best-effort: empty roster on failure).
@@ -2489,6 +2546,45 @@ ctx.fleetTurnLedger = createFleetTurnLedger({
   // installed. Keeping the lever off is also the rollback: the three-segment
   // path stays the default and stays tested.
   const mergeOwnShared = String(process.env.FD_MEMORY_DIGEST_MERGE_OWN_SHARED ?? "") === "1";
+  // The member's memory-mount coordinate (align-fleet-member-memory-coordinate).
+  // A fleet member's MCP mount writes under `d/<entry.packId>/<agentId>` (the
+  // runner's memoryNamespaceFor), while the digest's own segment reads
+  // `d/<fleetId>/<memberId>`. For an a2a member the mount is the remote
+  // deployment's pack root; for a pack-declared persona the member row carries
+  // pack_id + target_id. Resolve the mount side so the digest can read it too.
+  // Changing the mount to the fleet root would require pushing fleet identity
+  // into the remote agent and would break its deployment-scoped token, so the
+  // invariant is closed on the read side instead (design's explicit fallback).
+  ctx.memberMemoryMount = (memberId) => {
+    if (!memberId) return null;
+    try {
+      const member = getFleetDatabase().getMember(memberId);
+      return memberMountFrom({ member, agents: catalog.listAgents?.() ?? [] });
+    } catch { /* coordinate is best-effort; the digest still renders */ }
+    return null;
+  };
+  // Debug/health face: both sides named, no secrets (change 2.1).
+  ctx.fleetMemoryCoordinate = (fleetId, memberId) =>
+    describeFleetMemoryCoordinate({ fleetId, memberId, mount: ctx.memberMemoryMount(memberId) });
+  // Read the member's mount root as a read-only extra segment. The mount token
+  // is scoped to that member's own agent project — this never widens what one
+  // member can see.
+  const readMemberMountDigest = async (mount, query) => {
+    const cfg = cellMemoryConfig(process.env);
+    const owner = ctx.runtimeOwnerEmail ?? null;
+    if (!cfg || !owner) return null;
+    const tok = await memberTokenFor(cfg, { packId: mount.packId, memberId: mount.agentId, ownerEmail: owner });
+    const u = new URL(`${cfg.url}/digest`);
+    u.searchParams.set("project", mount.agentId);
+    if (query) u.searchParams.set("q", query);
+    u.searchParams.set("k", "5");
+    u.searchParams.set("budget", "800");
+    const res = await fetch(u, { headers: { authorization: `Bearer ${tok}` }, signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return null;
+    const json = await res.json().catch(() => null);
+    const block = typeof json?.digest === "string" ? json.digest : (json?.block ?? "");
+    return typeof block === "string" && block.trim() ? block : null;
+  };
   ctx.fleetMemoryDigest = async (fleetId, memberTitle, memberId = null, scope = "own+shared") => {
     const m = await memoryFor();
     if (!m) return null;
@@ -2498,7 +2594,18 @@ ctx.fleetTurnLedger = createFleetTurnLedger({
       scope,
       ...(mergeOwnShared ? { mergeOwnShared: true } : {}),
     });
-    return typeof out?.block === "string" && out.block.trim() ? out.block : null;
+    const base = typeof out?.block === "string" && out.block.trim() ? out.block : null;
+    let mountBlock = null;
+    if (scope === "own+shared" && memberId) {
+      const mount = ctx.memberMemoryMount(memberId);
+      if (mount && !(mount.packId === fleetId && mount.agentId === memberId)) {
+        try {
+          mountBlock = await readMemberMountDigest(mount, memberTitle ?? "");
+        } catch { /* a missing mount read degrades the section, never the turn */ }
+      }
+    }
+    if (!base && !mountBlock) return null;
+    return [base, mountBlock && `【岗位记忆】\n${mountBlock}`].filter(Boolean).join("\n\n");
   };
 }
 // Settle backstop (agent-fleet-runs): the seam settles after each TURN, but a
@@ -2881,6 +2988,9 @@ await Promise.all([
         // bound library collections, searched server-side — rendered AFTER
         // memory in the same ladder; absent provider = no document segment.
         docDigest: ctx.fleetDocDigest ?? null,
+        // Team knowledge PAGES (inject-team-knowledge-into-fleet-context):
+        // boundary-filtered searchConcepts hits, a segment beside memory/doc.
+        knowledgeDigest: ctx.fleetKnowledgeDigest ?? null,
         // Knowledge profile (same change): the member's effective profile —
         // memory off/scope/budget and the collection binding in one lookup;
         // absent = platform defaults.
@@ -2906,13 +3016,26 @@ attachDelegationAggregator(ctx).rearm();
 {
   const { effectiveProfile, normalizeKnowledgeProfile } = await import("./server/knowledge-profile.js");
   const { searchLibrary } = await import("./documents-search.js");
+  const { searchConcepts, getConcept } = await import("./knowledge-store.js");
+  const { resolveBoundary } = await import("./server/library-boundary.js");
+  const { buildKnowledgeDigest } = await import("./server/fleet-knowledge.js");
   ctx.fleetKnowledgeProfile = (fleetId, _memberId) => {
     try {
       const fdb = getFleetDatabase();
-      const cellDefault = normalizeKnowledgeProfile(fdb.getCellKnowledgeProfile?.() ?? null);
-      const override = normalizeKnowledgeProfile(fdb.getFleetKnowledgeProfileRaw?.(fleetId) ?? null);
+      const cellRaw = fdb.getCellKnowledgeProfile?.() ?? null;
+      const overrideRaw = fdb.getFleetKnowledgeProfileRaw?.(fleetId) ?? null;
+      const cellDefault = normalizeKnowledgeProfile(cellRaw);
+      const override = normalizeKnowledgeProfile(overrideRaw);
       if (!cellDefault.ok || !override.ok) return null;
-      return effectiveProfile(cellDefault.profile, override.profile);
+      const merged = effectiveProfile(cellDefault.profile, override.profile);
+      if (!merged.ok) return null;
+      // Read policy inheritance (honor-pack-memory-read-policy): fleet override
+      // > pack manifest memory.read > cell default, per sub-key. The pack is the
+      // fleet's installed source template, not the fleet id itself.
+      const packId = fdb.getFleet?.(fleetId)?.sourceTemplate?.packId ?? null;
+      const packManifest = packId ? (db.getInstalledPack(packId)?.manifest ?? null) : null;
+      const read = resolveReadPolicy({ fleetOverride: overrideRaw, packManifest, cellDefault: cellRaw });
+      return applyReadPolicy(merged.profile, read);
     } catch {
       return null;
     }
@@ -2933,6 +3056,27 @@ attachDelegationAggregator(ctx).rearm();
     } catch {
       return null;
     }
+  };
+  // Team knowledge PAGES (inject-team-knowledge-into-fleet-context): the
+  // provider reuses searchConcepts (not searchLibrary — that returns DOCUMENT
+  // chunks). Boundary is the member's team space (project) via the same pure
+  // rule the library MCP uses; a member with no space stays deny-by-default
+  // (conceptInBoundary keeps only the explicit shared bucket) — never the
+  // whole account. groups is the owner identity so a page's audience ACL is
+  // honoured; [] (unknown owner) is fail-closed, not "trusted internal".
+  // Throw propagates to fleet-context, which degrades the segment to absent.
+  ctx.fleetKnowledgeDigest = (fleetId, memberId, memberTitle) => {
+    const q = String(memberTitle ?? "").trim();
+    if (!q) return null;
+    const kp = ctx.fleetKnowledgeProfile(fleetId, memberId);
+    const boundary = resolveBoundary({
+      projectId: kp?.project ?? null,
+      collectionIds: (kp?.collections ?? []).map((r) => r.slice("library:".length)),
+      bound: true,
+    });
+    const groups = ctx.runtimeOwnerEmail ? [ctx.runtimeOwnerEmail] : [];
+    const hits = searchConcepts(q, { limit: 8, groups });
+    return buildKnowledgeDigest(hits, { boundary, getConcept: (id) => getConcept(id, { groups }) });
   };
   // Per-member MCP patch composition (add-member-knowledge-profile): a fleet
   // member persona running on a WORKER SLOT (pinned to that persona for its
@@ -2975,6 +3119,9 @@ attachDelegationAggregator(ctx).rearm();
           const memOn = (kp?.memory?.enabled ?? true) && tenure.active;
           const token = memOn ? await memberTokenFor(cfg, { packId: identity.fleetId, memberId: identity.memberId, ownerEmail: owner }) : null;
           const collections = (kp?.collections ?? []).map((r) => r.slice("library:".length));
+          // The team knowledge space rides the same profile (D1); a member
+          // without one is still stamped LIBRARY_BOUND by the patch writer.
+          const libraryProject = kp?.project ?? null;
           const { writeMemberMcpPatch } = await import("./dsh-profile.js");
           // Per-post server trimming (trim-mcp-injection-per-post 2.2): resolve
           // the preset's declared MCP face from the installed packs and hand it
@@ -3021,6 +3168,7 @@ attachDelegationAggregator(ctx).rearm();
             personaPreset,
             memoryToken: token,
             libraryCollections: collections,
+            libraryProject,
             ownerEmail: owner,
             userGroups: null,
             agentPreset: personaPreset,

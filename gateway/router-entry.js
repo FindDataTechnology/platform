@@ -1,0 +1,101 @@
+#!/usr/bin/env node
+// ── Shard router entrypoint (openspec: park-platform-cells-across-nodes 4.1) ──
+//
+//   SHARD_COUNT=2 SHARD_EXECUTORS=hostA:3100,hostB:3100 node gateway/router-entry.js
+//
+// The runnable binding for gateway/router.js: it owns a plain HTTP listener,
+// the shard count, the executor address table and the persistent override map.
+// It owns NO cell state and NO data root — the executor registries do.
+//
+// Identity is reused from gateway/identity.js, the SAME resolver the executor
+// gateway runs. A Logto-only door here would silently 401 mini-program and
+// universal-client users (they authenticate with platform JWTs, not cookies).
+
+import http from "node:http";
+import { fileURLToPath } from "node:url";
+import { createRouter } from "./router.js";
+import { proxyHttp } from "./proxy.js";
+import { createShardOverrides } from "./shard.js";
+
+/** Parse `host:port,host:port` into one executor per shard. Loud on drift. */
+export function parseExecutors(raw, count) {
+  const entries = String(raw || "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (entries.length !== count) {
+    throw new Error(`SHARD_EXECUTORS must list exactly SHARD_COUNT (${count}) host:port entries, got ${entries.length}`);
+  }
+  return entries.map((entry) => {
+    const sep = entry.lastIndexOf(":");
+    const host = sep > 0 ? entry.slice(0, sep) : "";
+    const port = Number(entry.slice(sep + 1));
+    if (!host || !Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new Error(`invalid SHARD_EXECUTORS entry "${entry}" (want host:port)`);
+    }
+    return { host, port };
+  });
+}
+
+/**
+ * Build the HTTP server that wires createRouter to a real listener.
+ * Exported so the unit test can supply a resolver/forwarders without Logto
+ * network discovery.
+ */
+export function createRouterServer({ count, executors, overrides = null, resolveUser, forwardHttp, forwardUpgrade }) {
+  const router = createRouter({ count, executors, overrides, resolveUser, forwardHttp, forwardUpgrade });
+  const forward = forwardHttp ?? proxyHttp;
+
+  // The login/branding/health surface has no identity yet, so shard selection
+  // cannot apply. It always goes to shard 0 — the shard that runs the legacy
+  // gateway (Logto register, MP bind, /api/config, /healthz). Without this the
+  // router would 401 the very requests that CREATE a session. Empty/missing
+  // shard 0 is a 503, never a fallback to another shard (D4).
+  const PUBLIC_PREFIXES = ["/auth/", "/api/mp/", "/api/auth/"];
+  const PUBLIC_EXACT = new Set(["/healthz", "/api/config"]);
+  const isPublic = (url) => {
+    const p = String(url || "").split("?")[0];
+    return PUBLIC_EXACT.has(p) || PUBLIC_PREFIXES.some((prefix) => p.startsWith(prefix));
+  };
+  const first = executors[0];
+  function handle(req, res) {
+    if (first && first.port && isPublic(req.url) && router.pick(req).error === "unauthenticated") {
+      forward(req, res, { host: first.host, port: first.port, headers: req.headers });
+      return;
+    }
+    router.handleRequest(req, res);
+  }
+
+  const server = http.createServer(handle);
+  server.on("upgrade", (req, socket, head) => router.handleUpgrade(req, socket, head));
+  return { server, router };
+}
+
+async function main() {
+  const count = Number(process.env.SHARD_COUNT || 0);
+  if (!Number.isInteger(count) || count < 1) {
+    throw new Error(`SHARD_COUNT must be a positive integer, got "${process.env.SHARD_COUNT ?? ""}"`);
+  }
+  const executors = parseExecutors(process.env.SHARD_EXECUTORS || "", count);
+  const overrides = process.env.SHARD_OVERRIDES_FILE
+    ? createShardOverrides({ file: process.env.SHARD_OVERRIDES_FILE })
+    : null;
+
+  // The router's own small data dir holds only the MP/app binding store; token
+  // verification is stateless, so a missing file is the normal steady state.
+  // Loaded here (not at module top) so the wiring stays testable without the
+  // whole platform import graph / node_modules.
+  const { createIdentity } = await import("./identity.js");
+  const { resolveUser } = await createIdentity({ dataRoot: process.env.SHARD_DATA_DIR || "/tmp/shard-router" });
+
+  const { server } = createRouterServer({ count, executors, overrides, resolveUser });
+  const port = Number(process.env.ROUTER_PORT || 3180);
+  const host = process.env.ROUTER_HOST || "0.0.0.0";
+  server.listen(port, host, () => {
+    console.log(`[router] listening on ${host}:${port}, ${count} shard(s), overrides=${overrides ? "on" : "off"}`);
+  });
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    console.error(`[router] ${err.message}`);
+    process.exit(1);
+  });
+}

@@ -111,6 +111,7 @@ import {
   SEVERITY_RANK,
 } from "./fleets-db.js";
 import { normalizeKnowledgeProfile, effectiveProfile } from "../knowledge-profile.js";
+import { resolveReadPolicy, applyReadPolicy } from "../../lib/pack-memory.js";
 import { memoryRefClientFor, memoryRefSlug } from "../memory-refs.js";
 import * as engine from "../../task-engine.js";
 import { exportFleetToTemplate } from "../fleet-template.js";
@@ -125,6 +126,23 @@ import { facetRequest } from "../../gateway/facet-proxy.js";
 
 const DENSE_CADENCE_MS = 10 * 60 * 1000; // design D7: <10min cadence needs confirmation
 const KPI_SLOT_LIMIT = 8;
+
+// Effective knowledge profile with the read axis resolved through the runtime
+// chain (honor-pack-memory-read-policy): fleet override > pack manifest
+// memory.read > cell default. The pack is the fleet's installed source
+// template. Returns the profile shape the injector consumes (memory + read).
+function effectiveKnowledgeProfileFor(db, { cellRaw, overrideRaw, fleetId }) {
+  const cEff = normalizeKnowledgeProfile(cellRaw ?? null);
+  const oEff = normalizeKnowledgeProfile(overrideRaw ?? null);
+  const effective = fleetId
+    ? effectiveProfile(cEff.ok ? cEff.profile : null, oEff.ok ? oEff.profile : null)
+    : cEff;
+  if (!effective.ok) return null;
+  const packId = fleetId ? (db.getFleet?.(fleetId)?.sourceTemplate?.packId ?? null) : null;
+  const packManifest = packId ? (dbModule.getInstalledPack(packId)?.manifest ?? null) : null;
+  return applyReadPolicy(effective.profile, resolveReadPolicy({ fleetOverride: overrideRaw, packManifest, cellDefault: cellRaw }));
+}
+
 function resolveUserFactory(ctx) {
   return (req) =>
     req.user ?? (ctx?.authEnabled ? null : { email: ctx?.cellUserEmail || "owner@local", groups: [] });
@@ -3800,14 +3818,8 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const cellDefault = db.getCellKnowledgeProfile();
       const fleetId = req.query.fleetId ? String(req.query.fleetId) : null;
       const override = fleetId ? db.getFleetKnowledgeProfileRaw(fleetId) : null;
-      const cEff = normalizeKnowledgeProfile(cellDefault ?? null);
-      const oEff = normalizeKnowledgeProfile(override ?? null);
-      const effective = fleetId
-        ? effectiveProfile(cEff.ok ? cEff.profile : null, oEff.ok ? oEff.profile : null)
-        : cEff.ok
-          ? cEff.profile
-          : null;
-      res.json({ cellDefault: cellDefault ?? null, override, effective: effective && effective.ok ? effective.profile : null });
+      const effective = effectiveKnowledgeProfileFor(db, { cellRaw: cellDefault, overrideRaw: override, fleetId });
+      res.json({ cellDefault: cellDefault ?? null, override, effective });
     } catch (err) {
       console.error("[fleets] knowledge profile read error:", err.message);
       res.status(500).json({ error: err.message || "internal error" });
@@ -3832,14 +3844,12 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       }
       // 即时生效的另一半：per-member patch 缓存失效，下一回合重 compose。
       invalidateMemberPatchCache?.();
-      const cEff2 = normalizeKnowledgeProfile(db.getCellKnowledgeProfile() ?? null);
-      const oEff2 = normalizeKnowledgeProfile(db.getFleetKnowledgeProfileRaw(body.fleetId ?? "") ?? null);
-      const effective2 = body.fleetId
-        ? effectiveProfile(cEff2.ok ? cEff2.profile : null, oEff2.ok ? oEff2.profile : null)
-        : cEff2.ok
-          ? cEff2.profile
-          : null;
-      res.json({ ok: true, scope, effective: effective2 && effective2.ok ? effective2.profile : null });
+      const effective2 = effectiveKnowledgeProfileFor(db, {
+        cellRaw: db.getCellKnowledgeProfile(),
+        overrideRaw: body.fleetId ? db.getFleetKnowledgeProfileRaw(body.fleetId) ?? null : null,
+        fleetId: body.fleetId ?? null,
+      });
+      res.json({ ok: true, scope, effective: effective2 });
     } catch (err) {
       console.error("[fleets] knowledge profile write error:", err.message);
       res.status(500).json({ error: err.message || "internal error" });
@@ -3957,9 +3967,12 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const members = new Map(db.listMembers(owned.fleet.id).map((m) => [m.id, m]));
       const items = db.listDecisions({ fleetId: owned.fleet.id, state }).map((item) => {
         const member = members.get(item.memberId) ?? null;
+        // A room-promoted item has no post behind it (memberId is a `room:`
+        // provenance key), so name its source instead of "member gone".
+        const roomSourced = item.detail?.source === "zhiyu";
         return {
           ...item,
-          memberTitle: member?.title ?? null,
+          memberTitle: member?.title ?? (roomSourced ? "房间结论" : null),
           memberDeleted: !member,
           pendingDelivery:
             (item.state === "approved" || item.state === "rejected") &&
@@ -4006,6 +4019,73 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ fleetId: owned.fleet.id, fleetName: owned.fleet.name, posts });
     } catch (err) {
       console.error("[fleets] cadence read error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
+  // Room conclusion → pending decision item (bridge-room-conclusions-to-team-
+  // decisions). The zhiyu gateway has already checked the room binding and the
+  // caller's authority; this is the fleet lane's ONE write face, so the item
+  // lands in the same queue the owner approves from. Idempotent by source_ref:
+  // a repeat of `zhiyu:<roomId>/<seq>` returns the existing item, never a
+  // second one. The item is OPEN (pending the owner) — nothing executes here.
+  router.post("/:id/decisions/from-room", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const { fleet } = owned;
+      const body = req.body ?? {};
+      const sourceRef = String(body.sourceRef ?? "").trim();
+      const match = /^zhiyu:([^/]+)\/(\d+)$/.exec(sourceRef);
+      if (!match) return res.status(400).json({ error: "sourceRef must be zhiyu:<roomId>/<seq>" });
+      const detail = body.detail && typeof body.detail === "object" ? body.detail : {};
+      if (detail.source !== "zhiyu") {
+        return res.status(400).json({ error: "detail.source must be 'zhiyu'" });
+      }
+      // Reuse the escalation validator rather than inventing a second one.
+      const payload = validateEscalatePayload({
+        question: body.question,
+        options: body.options,
+        severity: body.severity,
+      });
+      if (!payload.ok) return res.status(400).json({ error: payload.error });
+
+      const existing = db.getDecisionBySourceRef(fleet.id, sourceRef);
+      if (existing) return res.status(200).json({ ok: true, created: false, decision: existing });
+
+      const now = Date.now();
+      let item;
+      try {
+        item = db.appendDecision({
+          id: `d_${now}_${Math.random().toString(36).slice(2, 8)}`,
+          fleetId: fleet.id,
+          // No post raised this; the room is the provenance, kept in detail.
+          memberId: `room:${match[1]}`,
+          ...payload.item,
+          sourceRef,
+          submittedAt: now,
+          route: "owner",
+          detail: {
+            source: "zhiyu",
+            roomId: String(detail.roomId ?? match[1]),
+            seq: Number(detail.seq ?? match[2]),
+            participants: Array.isArray(detail.participants) ? detail.participants : [],
+            by: detail.by ?? null,
+          },
+        });
+      } catch (err) {
+        // A concurrent duplicate lost the source_ref unique index — return the
+        // winner instead of failing the caller's retry.
+        if (/UNIQUE/i.test(String(err?.message || ""))) {
+          const winner = db.getDecisionBySourceRef(fleet.id, sourceRef);
+          if (winner) return res.status(200).json({ ok: true, created: false, decision: winner });
+        }
+        throw err;
+      }
+      res.status(201).json({ ok: true, created: true, decision: item });
+    } catch (err) {
+      console.error("[fleets] from-room decision error:", err.message);
       res.status(500).json({ error: err.message || "internal error" });
     }
   });

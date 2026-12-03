@@ -1,0 +1,173 @@
+#!/usr/bin/env node
+// ── Stateless shard router (openspec: park-platform-cells-across-nodes 1.2/1.3) ─
+//
+//   node --test scripts/test-cell-router.mjs
+//
+// The router owns no cell state, so every arm here is about the *decision*, not
+// the transfer: an unauthenticated request never leaves the front door, the same
+// identity always resolves to the same shard, and a shard with no healthy
+// executor is a 503 + Retry-After that names only its own index — never a
+// reroute, which would serve an empty directory as if it were the user's data.
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+import { createRouter } from "../gateway/router.js";
+import { createShardOverrides } from "../gateway/shard.js";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const A = { host: "10.0.0.1", port: 8000 }; // shard 0
+const B = { host: "10.0.0.2", port: 8001 }; // shard 1
+
+// Resolve identity from a test header; production injects the real resolver.
+const userFrom = (req) => {
+  const email = req.headers["x-test-email"];
+  return email ? { email } : null;
+};
+
+function fakeReq(email) {
+  return { headers: email ? { "x-test-email": email, cookie: "c" } : { cookie: "c" }, path: "/api/x", url: "/api/x" };
+}
+
+function fakeRes() {
+  const out = { status: null, headers: null, body: null, ended: false };
+  out.writeHead = (status, headers) => {
+    out.status = status;
+    out.headers = headers || {};
+  };
+  out.end = (body) => {
+    out.body = body == null ? "" : String(body);
+    out.ended = true;
+  };
+  return out;
+}
+
+function fakeSocket() {
+  const out = { written: "", destroyed: false };
+  out.write = (chunk) => {
+    out.written += chunk;
+  };
+  out.destroy = () => {
+    out.destroyed = true;
+  };
+  return out;
+}
+
+function harness({ executors = [A, B], overrides = null, count = 2 } = {}) {
+  const calls = { http: [], upgrade: [] };
+  const router = createRouter({
+    count,
+    executors,
+    overrides,
+    resolveUser: userFrom,
+    forwardHttp: (_req, res, target) => {
+      calls.http.push(target);
+      res.writeHead(200, {});
+      res.end("ok");
+    },
+    forwardUpgrade: (_req, socket, _head, target) => {
+      calls.upgrade.push(target);
+      socket.write("HTTP/1.1 101 Switching Protocols\r\n\r\n");
+    },
+  });
+  return { router, calls };
+}
+
+test("an unauthenticated request never reaches an executor", () => {
+  const { router, calls } = harness();
+  const res = fakeRes();
+  router.handleRequest(fakeReq(null), res);
+  assert.equal(res.status, 401);
+  assert.equal(calls.http.length, 0);
+});
+
+test("the same identity always resolves to the same shard", () => {
+  const { router, calls } = harness();
+  for (let i = 0; i < 5; i++) router.handleRequest(fakeReq("aloadtree@gmail.com"), fakeRes());
+  assert.equal(calls.http.length, 5);
+  assert.ok(calls.http.every((t) => t.port === B.port), "every request landed on shard 1");
+});
+
+test("different hashes split across shards", () => {
+  const { router, calls } = harness();
+  router.handleRequest(fakeReq("aloadtree@gmail.com"), fakeRes()); // shard 1
+  router.handleRequest(fakeReq("platform-test@findmail.com"), fakeRes()); // shard 0
+  assert.deepEqual(calls.http.map((t) => t.port), [B.port, A.port]);
+});
+
+test("count=1 puts every user on the single executor", () => {
+  const { router, calls } = harness({ count: 1, executors: [A] });
+  router.handleRequest(fakeReq("aloadtree@gmail.com"), fakeRes());
+  router.handleRequest(fakeReq("platform-test@findmail.com"), fakeRes());
+  assert.deepEqual(calls.http.map((t) => t.port), [A.port, A.port]);
+});
+
+test("a shard with no healthy executor is 503 + Retry-After, and does not reroute", () => {
+  const { router, calls } = harness({ executors: [A, undefined] });
+  const res = fakeRes();
+  router.handleRequest(fakeReq("aloadtree@gmail.com"), res); // shard 1, unhealthy
+  assert.equal(res.status, 503);
+  assert.equal(res.headers["retry-after"], "30");
+  assert.equal(calls.http.length, 0);
+  const body = JSON.parse(res.body);
+  assert.equal(body.error, "shard_unavailable");
+  assert.equal(body.shard, 1);
+  // The refusal must not leak another shard's address — that would invite a reroute.
+  assert.doesNotMatch(res.body, new RegExp(String(A.port)));
+  assert.doesNotMatch(res.body, /10\.0\.0\.1/);
+});
+
+test("an override pins a user off their hashed shard", async () => {
+  const dir = path.join(HERE, ".tmp-router-ovr");
+  const { mkdirSync, rmSync } = await import("node:fs");
+  mkdirSync(dir, { recursive: true });
+  try {
+    const overrides = createShardOverrides({ file: path.join(dir, "overrides.json") });
+    overrides.set("a@b.c", 1); // hash says shard 0
+    const { router, calls } = harness({ overrides });
+    router.handleRequest(fakeReq("a@b.c"), fakeRes());
+    assert.equal(calls.http[0].port, B.port);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an override naming a missing shard is 503, not a silent reroute", () => {
+  const overrides = { get: () => 5 };
+  const { router, calls } = harness({ overrides });
+  const res = fakeRes();
+  router.handleRequest(fakeReq("a@b.c"), res);
+  assert.equal(res.status, 503);
+  assert.equal(JSON.parse(res.body).reason, "shard_missing");
+  assert.equal(calls.http.length, 0);
+});
+
+test("WebSocket upgrades route to the same shard as HTTP", () => {
+  const { router, calls } = harness();
+  const socket = fakeSocket();
+  router.handleUpgrade(fakeReq("aloadtree@gmail.com"), socket, Buffer.alloc(0));
+  assert.equal(calls.upgrade[0].port, B.port);
+  assert.match(socket.written, /101/);
+});
+
+test("a WebSocket upgrade to an unhealthy shard gets 503, not another shard", () => {
+  const { router, calls } = harness({ executors: [A, undefined] });
+  const socket = fakeSocket();
+  router.handleUpgrade(fakeReq("aloadtree@gmail.com"), socket, Buffer.alloc(0));
+  assert.match(socket.written, /503/);
+  assert.match(socket.written, /Retry-After: 30/);
+  assert.ok(socket.destroyed);
+  assert.equal(calls.upgrade.length, 0);
+});
+
+test("router.js holds no cell data root or filesystem write path", () => {
+  const src = readFileSync(path.join(HERE, "..", "gateway", "router.js"), "utf8");
+  // It must not own a data root, a registry, or any file I/O: all cell state is
+  // the executor's (design D2/D5). A hit here means the split regressed.
+  assert.doesNotMatch(src, /from "node:fs"/);
+  assert.doesNotMatch(src, /\bdataRoot\b/);
+  assert.doesNotMatch(src, /readFileSync|writeFileSync/);
+  assert.doesNotMatch(src, /createCellRegistry/);
+});

@@ -19,8 +19,10 @@
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   declaredToolsByServer,
+  skillEligibilityWarnings,
   toolFaceErrors,
   toolClosureErrors,
   probeMcpToolNames,
@@ -40,6 +42,43 @@ function manifestFiles(targets) {
     }
   }
   return files.sort();
+}
+
+// ── Candidate skill lists from sibling tool-surface.json files ──────────────
+// `skills_eligible_for_packs` is a candidate placeholder, not a whitelist
+// (see lib/publish-tool-gate.js). Index server → list from the authoring
+// workspace so the check can compare; servers without a file are SKIPPED.
+// Root defaults to the workspace above this checkout (paas/..), env overrides.
+function toolSurfaceIndex(root) {
+  const index = new Map();
+  const walk = (dir, depth) => {
+    if (depth > 3) return;
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full, depth + 1);
+      } else if (entry.name === "tool-surface.json") {
+        try {
+          const surface = JSON.parse(readFileSync(full, "utf8"));
+          const server = typeof surface?.server === "string" ? surface.server : path.basename(dir);
+          if (!index.has(server)) {
+            index.set(server, Array.isArray(surface?.skills_eligible_for_packs) ? surface.skills_eligible_for_packs : []);
+          }
+        } catch {
+          /* unreadable surface: that server stays skipped */
+        }
+      }
+    }
+  };
+  walk(root, 1);
+  return index;
 }
 
 const targets = process.argv.slice(2).filter((a) => !a.startsWith("--"));
@@ -65,6 +104,24 @@ for (const { file, manifest } of manifests) {
   for (const err of [...toolFaceErrors(manifest), ...toolClosureErrors(manifest)]) {
     faceViolations += 1;
     console.log(`[face] ${path.basename(file)}: ${err.error}`);
+  }
+}
+
+// ── 1b. Candidate skill list (WARNING ONLY, never affects exit code) ───────
+// A mismatch against a non-empty `skills_eligible_for_packs` is not drift:
+// the list is a candidate placeholder. Report and move on.
+const workspaceRoot =
+  process.env.FD_WORKSPACE_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const eligibleByServer = toolSurfaceIndex(workspaceRoot);
+let eligibilityWarnings = 0;
+for (const { file, manifest } of manifests) {
+  const { warnings, skipped } = skillEligibilityWarnings(manifest, eligibleByServer);
+  for (const server of skipped) {
+    console.log(`[eligibility] ${path.basename(file)}: ${server} — no tool-surface.json found; check skipped`);
+  }
+  for (const warning of warnings) {
+    eligibilityWarnings += 1;
+    console.log(`[eligibility] ${path.basename(file)}: ${warning.warning}`);
   }
 }
 
@@ -148,7 +205,7 @@ const unresolvedState = !registryConfigured
     : "unknown (registry NOT verified)";
 console.log(
   `\n[preflight] manifests=${manifests.length} servers=${perServer.size} ` +
-    `faceViolations=${faceViolations} unresolved=${unresolvedState}`,
+    `faceViolations=${faceViolations} eligibilityWarnings=${eligibilityWarnings} unresolved=${unresolvedState}`,
 );
 if (faceViolations > 0 || (registryConfigured && (!registryVerified || unresolved > 0))) {
   process.exitCode = 1;

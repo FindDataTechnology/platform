@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { boundCollections, roomKnowledgeGroups, roomKnowledgeHits } from "../gateway/zhiyu/room-knowledge.js";
+import { boundCollections, boundProject, roomKnowledgeGroups, roomKnowledgeHits } from "../gateway/zhiyu/room-knowledge.js";
 
 const room = { id: "zy_r", ownerEmail: "owner@x" };
 const members = [
@@ -22,6 +22,36 @@ test("2.1 guest seats get no group; the owner seat gets its own identity", () =>
 
 test("2.1 member-bound library collections mirror the profile's library: prefix", () => {
   assert.deepEqual(boundCollections({ knowledge: { collections: ["library:legal", "library:ops", "bogus"] } }), ["legal", "ops"]);
+});
+
+test("D4 the room reads the bound team space and hides other teams' pages", async () => {
+  assert.equal(boundProject({ knowledge: { project: "team-a" } }), "team-a");
+  assert.equal(boundProject({ knowledge: {} }), null);
+  const all = [
+    { id: "a/mine", title: "A", snippet: "" },
+    { id: "b/theirs", title: "B", snippet: "" },
+    { id: "shared/note", title: "S", snippet: "" },
+  ];
+  const getConcept = (id) => ({
+    id,
+    frontmatter: id.startsWith("a/") ? { project: "team-a" } : id.startsWith("b/") ? { project: "team-b" } : {},
+  });
+  const { refs } = await roomKnowledgeHits({
+    query: "q",
+    project: "team-a",
+    searchConcepts: async () => all,
+    getConcept,
+  });
+  assert.deepEqual(refs, ["a/mine", "shared/note"], "team A's page and the shared page only; team B is invisible");
+});
+
+test("D4 an enabled lane with no bound space reads nothing (deny by default)", async () => {
+  const out = await roomKnowledgeHits({
+    query: "q",
+    scopeRequired: true,
+    searchConcepts: async () => [{ id: "a/mine", title: "A", snippet: "" }],
+  });
+  assert.deepEqual(out, { block: "", refs: [] });
 });
 
 test("2.1 guest only sees audience-allowed concepts; private concepts are absent", async () => {
