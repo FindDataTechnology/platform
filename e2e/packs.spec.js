@@ -1647,3 +1647,48 @@ test("卡片显示 outcomes 一行，且高度不随条数变化", async ({ page
   expect((lineBox?.height ?? 0), "该行必须只占一行").toBeGreaterThan(0);
   expect((lineBox?.height ?? 99), "该行必须只占一行").toBeLessThanOrEqual(24);
 });
+
+// ── Declared surfaces appear/disappear without a reload ─────────────────────
+//
+// declared-surface-freshness: installing a pack that declares a nav surface
+// must show the entry in-session (the server derived `declared` from
+// installed_packs; the client used to keep its boot-time copy until reload).
+// `knowledge` is the surface the product ships this way, so the seeded pack
+// declares exactly that -- and asserts the route mount flips with it.
+test("a pack-declared nav surface appears without a reload, and leaves on uninstall", async ({ page }) => {
+  const gw = seedableGateway(page);
+  await seedPackBoth(
+    gw,
+    {
+      name: "知识入口包",
+      description: "声明 nav/knowledge 入口",
+      tags: ["知识"],
+      surfaces: [{ container: "nav", slug: "knowledge", i18nKey: "nav.knowledge", route: "/knowledge" }],
+      skills: [{ name: "surface-skill", description: "入口技能", content: "## 入口" }],
+      mcpServers: [],
+      agents: [],
+    },
+    "pack-surface",
+  );
+  gw.install();
+
+  await gotoPacksTab(page, "market");
+  // Not installed yet: the layout does not declare the surface, so no entry.
+  await expect(page.getByTestId("nav-knowledge")).toHaveCount(0);
+
+  await page.getByTestId("pack-card-pack-surface").click();
+  await page.getByTestId("pack-page").getByTestId("pack-subscribe").click();
+  await page.getByTestId("pack-install-report").getByRole("button").last().click();
+
+  // No page.reload() anywhere: the entry must appear off the catalog_changed
+  // refresh alone, and the route gate (App.tsx knowledgeDeclared) must flip with
+  // the same store update.
+  await expect(page.getByTestId("nav-knowledge")).toBeVisible({ timeout: 10_000 });
+  await page.getByTestId("nav-knowledge").click();
+  await expect(page).toHaveURL(/\/knowledge$/, { timeout: 10_000 });
+
+  await gotoPacksTab(page, "mine");
+  await page.getByTestId("pack-uninstall-pack-surface").click();
+  await page.getByTestId("pack-uninstall-confirm").getByRole("button", { name: /退订|Unsubscribe/ }).click();
+  await expect(page.getByTestId("nav-knowledge")).toHaveCount(0, { timeout: 10_000 });
+});

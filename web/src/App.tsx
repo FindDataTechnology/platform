@@ -38,6 +38,7 @@ import { useSearchParams } from "react-router-dom";
 import { settingsPath } from "@/components/settings/sections";
 import { WanxingCopilotHost } from "@/components/WanxingCopilotHost";
 import { useAppConfig } from "@/hooks/useAppConfig";
+import { refreshAppConfig } from "@/lib/app-config-store";
 
 // The desktop nav rail has three states (openspec: shell-space-ownership, D1).
 // The persistence key is the old boolean one — `"true"` still means "icon" — so
@@ -223,11 +224,15 @@ export default function App() {
   useEffect(() => {
     listCacheClear();
   }, [identityKey]);
-  // `catalog_changed` (cloud catalog edits, catalogVersion bump) invalidates the
-  // catalog read so live edits show up without a manual reload.
+  // `catalog_changed` (cloud catalog edits, install/uninstall/import of packs)
+  // invalidates the catalog read so live edits show up without a manual reload,
+  // and refetches the layout: pack-declared nav entries/routes are derived from
+  // the installed set server-side, so the cached copy is stale (declared-surface-
+  // freshness). The refetch never broadcasts, so this cannot re-enter.
   useEffect(() => {
     if (catalogVersion === 0) return;
     listCacheInvalidate("catalog");
+    void refreshAppConfig();
   }, [catalogVersion]);
 
   const authReady = !auth.loading;

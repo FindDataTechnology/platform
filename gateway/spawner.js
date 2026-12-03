@@ -751,9 +751,21 @@ export function createCellRegistry(config) {
     try {
       const d = await diskMeter.read(path.join(dataRoot, userId));
       if (d?.state === "over") {
-        return { refused: "cell_disk_over_limit", userId, disk: d };
+        // Throw, not return: every caller treats the resolved value as a cell
+        // (`cell.port`) and has no branch for a refusal object — returning one
+        // crashed the whole gateway on the next WS upgrade (2026-12-04). A
+        // thrown error rides the same catch every caller already has (503).
+        const err = new Error("cell workspace is over its disk limit");
+        err.code = "cell_disk_over_limit";
+        err.friendly = "工作区占用已超过磁盘上限，请清理后再试";
+        err.userId = userId;
+        err.disk = d;
+        throw err;
       }
-    } catch {
+    } catch (err) {
+      if (err?.code === "cell_disk_over_limit") throw err;
+      // A cell whose bytes cannot be read is not over its limit — measuring
+      // must never turn a read failure into a refusal (same rule as dataBudget).
       // A cell whose bytes cannot be read is not over its limit — measuring
       // must never turn a read failure into a refusal (same rule as dataBudget).
     }
