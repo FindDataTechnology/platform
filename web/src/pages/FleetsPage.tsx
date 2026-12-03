@@ -25,6 +25,8 @@ import { useListCache } from "@/hooks/useListCache";
 import { TeamsOverviewBoard } from "@/components/fleet/TeamsOverviewBoard";
 import { TeamsManagementView } from "@/components/fleet/TeamsManagementView";
 import { STATE_STYLES } from "@/components/fleet/stateStyles";
+import { objectUrl, parseFocus } from "@/lib/object-links";
+import { ObjectSummary } from "@/components/fleet/ObjectSummary";
 import { PublishTeamCardDialog } from "@/components/fleet/PublishTeamCardDialog";
 import { TeamApprovalsDialog } from "@/components/fleet/TeamApprovalsDialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -390,6 +392,8 @@ export function FleetsPage() {
   // 萬星 console 部署者记忆浏览（add-unified-memory-and-outputs 4.1）
   const [memoryFor, setMemoryFor] = useState<MemberView | null>(null);
   const [decisionsOpen, setDecisionsOpen] = useState(false);
+  // object-lens-foundation: ?focus=<kind>:<id> resolves to one object address.
+  const [focusMissing, setFocusMissing] = useState(false);
   // Inspector drawer (v2 face 3): the one place for a post's detail + actions.
   const [inspectorFor, setInspectorFor] = useState<MemberView | null>(null);
   const [inspectorTab, setInspectorTab] = useState<"overview" | "config" | "turns" | "reports" | "decisions">("overview");
@@ -501,6 +505,35 @@ export function FleetsPage() {
     if (v) setSearchParams({ view: v });
     else setSearchParams({});
   };
+
+  const focus = useMemo(() => parseFocus(searchParams.get("focus")), [searchParams]);
+  // One resolver for every deep link: the object read face decides whether the
+  // object still exists; the host page then opens its EXISTING surface. No
+  // second detail fetch, no default list pretending the object is there.
+  useEffect(() => {
+    if (!focus || !selectedId) {
+      setFocusMissing(false);
+      return;
+    }
+    if (!focus.addressable) {
+      setFocusMissing(true);
+      return;
+    }
+    let alive = true;
+    setFocusMissing(false);
+    fetch(`/api/objects/${encodeURIComponent(focus.kind)}/${encodeURIComponent(focus.id)}`)
+      .then((r) => {
+        if (!alive) return;
+        if (!r.ok) {
+          setFocusMissing(true);
+          return;
+        }
+        if (focus.kind === "decision") setDecisionsOpen(true);
+        else if (focus.kind === "run") setCockpitFooterOpen(true);
+      })
+      .catch(() => { if (alive) setFocusMissing(true); });
+    return () => { alive = false; };
+  }, [focus, selectedId]);
 
   // Where the current cockpit was entered from — the team-state switch
   // highlight. undefined = no source (bare deep link) → nothing highlighted.
@@ -1092,14 +1125,24 @@ export function FleetsPage() {
                       <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{detail.fleet.defaultModel}</span>
                     ) : null}
                     <span className="text-xs text-muted-foreground">{t("fleets.membersCount", { count: detail.members.length })}</span>
-                    <button
-                      type="button"
-                      data-testid="decisions-open"
-                      className={`rounded-md border px-2 py-1 text-xs ${detail.openDecisions ? "border-destructive/40 bg-destructive/5 text-destructive" : "border-border text-muted-foreground hover:bg-muted"}`}
-                      onClick={() => setDecisionsOpen(true)}
-                    >
-                      {detail.openDecisions ? t("fleets.decisions.waitingBadge", { count: detail.openDecisions }) : t("fleets.decisions.cleared")}
-                    </button>
+                    {detail.decisions?.[0] ? (
+                      <a
+                        data-testid="decisions-open"
+                        className="rounded-md border border-destructive/40 bg-destructive/5 px-2 py-1 text-xs text-destructive"
+                        href={objectUrl("decision", detail.decisions[0].id, { fleetId: selected.id }) ?? undefined}
+                      >
+                        {t("fleets.decisions.waitingBadge", { count: detail.openDecisions ?? detail.decisions.length })}
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        data-testid="decisions-open"
+                        className="rounded-md border border-border px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
+                        onClick={() => setDecisionsOpen(true)}
+                      >
+                        {t("fleets.decisions.cleared")}
+                      </button>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {detail.fleet.state === "active" ? (
@@ -1176,29 +1219,29 @@ export function FleetsPage() {
                   </p>
                 ) : null}
 
+                {focusMissing ? (
+                  <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive" data-testid="object-focus-missing">
+                    该对象已不存在
+                  </p>
+                ) : null}
+
                 {/* Decision banner: the queue's top items inline (severity first),
                     one click from 刀3's operations in the drawer. */}
                 {detail.decisions && detail.decisions.length > 0 ? (
-                  <button
-                    type="button"
+                  <a
                     className="flex w-full flex-wrap items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-left"
                     data-testid="fleet-decision-banner"
-                    onClick={() => {
-                      const top = detail.decisions?.[0];
-                      const member = top ? detail.members.find((m) => m.id === top.memberId) : null;
-                      if (member) openInspector(member, "decisions");
-                      else setDecisionsOpen(true);
-                    }}
+                    href={objectUrl("decision", detail.decisions[0]!.id, { fleetId: detail.fleet.id }) ?? undefined}
                   >
                     <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-xs text-destructive">
                       {t("fleets.decisions.waitingBadge", { count: detail.openDecisions ?? detail.decisions.length })}
                     </span>
                     {detail.decisions.slice(0, 2).map((d) => (
                       <span key={d.id} className="truncate text-xs text-muted-foreground">
-                        [{d.severity}] {d.question}
+                        <ObjectSummary kind="decision" raw={d} />
                       </span>
                     ))}
-                  </button>
+                  </a>
                 ) : null}
 
                 {/* Health chips. */}
@@ -1938,7 +1981,11 @@ function DecisionsDrawer({
                       ) : null}
                     </div>
                   ) : null}
-                  <p className="mt-2 text-sm font-medium" data-testid={`decision-question-${item.id}`}>{item.question}</p>
+                  <p className="mt-2 text-sm font-medium" data-testid={`decision-question-${item.id}`}>
+                    <a href={objectUrl("decision", item.id, { fleetId: fleetId }) ?? undefined} className="underline" data-testid={`decision-link-${item.id}`}>
+                      <ObjectSummary kind="decision" raw={item} />
+                    </a>
+                  </p>
                   {/* 改动证据 (openspec: owner-inbox 3.2)：配置改动与承载变更的
                       detail 一直跟着响应回来，此前没有任何界面渲染它——等于让主人
                       盲批。有证据才渲染，无证据不留空块。 */}

@@ -89,6 +89,7 @@ import { registerBotRelayRoutes, RELAY_PREFIX } from "./server/routes/bot-relay.
 import { registerBotEventRoutes, EVENTS_PREFIX } from "./server/routes/bot-events.js";
 import { createClusterRoutes, startAutoTerminationJob } from "./server/routes/clusters.js";
 import { createFleetRoutes, resolveFleetTarget } from "./server/routes/fleets.js";
+import { createObjectRoutes } from "./server/routes/objects.js";
 import { createRoleGuidanceRoutes } from "./server/routes/role-guidance.js";
 import { membershipActive } from "./lib/membership.js";
 import {
@@ -501,6 +502,10 @@ createClusterRoutes(app, ctx);
 // Agent fleets (agent-fleet-core): fleet/post CRUD + materialization
 // reconcile over the task engine. Same auth semantics as clusters.
 createFleetRoutes(app, ctx);
+// Unified object address (object-lens-foundation): mounted AFTER the fleet
+// routes so /api/fleets/... keeps its own answer and nothing is shadowed.
+// GET only; readers project existing lane reads and never write.
+createObjectRoutes(app, ctx);
 // Role versions + guidance patches (agent-as-employee-model 2.x).
 createRoleGuidanceRoutes(app, ctx);
 // Runner lane (add-fleet-bridge-endpoint-for-agent-runner 2.1): the SAME router
