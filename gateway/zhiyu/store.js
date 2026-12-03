@@ -76,6 +76,23 @@ export function createZhiyuStore({ file }) {
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'account_id'`).get()) {
     db.exec(`ALTER TABLE zy_rooms ADD COLUMN account_id TEXT`);
   }
+  // Room→team binding (bridge-room-conclusions-to-team-decisions): a room MAY
+  // declare the fleet it serves. NULL = unbound (every pre-change room): it has
+  // no write path to any team and offers no promotion action.
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'fleet_id'`).get()) {
+    db.exec(`ALTER TABLE zy_rooms ADD COLUMN fleet_id TEXT`);
+  }
+
+  // Reverse trace of the room→decision bridge: which conclusions this room has
+  // already promoted, and to which decision item. One row per (room, seq) —
+  // repeated promotion overwrites the id, never duplicates the ledger.
+  db.exec(`CREATE TABLE IF NOT EXISTS zy_room_decision_promotions (
+    room_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    decision_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (room_id, seq)
+  )`);
 
   // Members: the authorization carrier (D-D). kind user|facade|agent; ref is
   // the email (user), deployment ref pack:agent:deployer (facade), or
@@ -477,6 +494,9 @@ export function createZhiyuStore({ file }) {
       // every room created through the pre-existing paths). Provenance, not an
       // authority gate — authorization still runs over membership rows.
       accountId: r.account_id ?? null,
+      // bridge-room-conclusions-to-team-decisions: the team this room serves.
+      // NULL = unbound — the pre-change behaviour for every plain room.
+      fleetId: r.fleet_id ?? null,
       // zhiyu-room-session-scope: NULL and "shared" are the same thing — the
       // pre-change behaviour. Only the literal "per-sender" switches memory
       // partitioning, so an unrecognised value degrades to shared rather than
@@ -534,14 +554,14 @@ export function createZhiyuStore({ file }) {
     },
 
     // ── Rooms ────────────────────────────────────────────────────────────────
-    roomCreate({ title, ownerEmail, idleMinutes = 15, sourceSession = null, replyCap = null, accountId = null }) {
+    roomCreate({ title, ownerEmail, idleMinutes = 15, sourceSession = null, replyCap = null, accountId = null, fleetId = null }) {
       const roomId = id("zy");
       const ts = now();
       db.prepare(
         `INSERT INTO zy_rooms
-          (id, title, owner_email, status, reply_cap, idle_minutes, source_session, account_id, last_activity_at, created_at)
-         VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)`,
-      ).run(roomId, title ?? "", ownerEmail, replyCap, idleMinutes, sourceSession, accountId, ts, ts);
+          (id, title, owner_email, status, reply_cap, idle_minutes, source_session, account_id, fleet_id, last_activity_at, created_at)
+         VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(roomId, title ?? "", ownerEmail, replyCap, idleMinutes, sourceSession, accountId, fleetId, ts, ts);
       return roomPublic(q.roomById.get(roomId));
     },
     roomGet(roomId) {
@@ -601,6 +621,29 @@ export function createZhiyuStore({ file }) {
     roomSetProactiveGreeting(roomId, enabled) {
       db.prepare(`UPDATE zy_rooms SET proactive_greeting = ? WHERE id = ?`).run(enabled ? 1 : 0, roomId);
       return roomPublic(q.roomById.get(roomId));
+    },
+    // ── Room→decision bridge (bridge-room-conclusions-to-team-decisions) ────
+    // Reverse trace: the room answers "which conclusion went to which decision".
+    // Idempotent per (room, seq) — a repeated promotion keeps one row.
+    roomDecisionPromotionRecord({ roomId, seq, decisionId }) {
+      db.prepare(
+        `INSERT INTO zy_room_decision_promotions (room_id, seq, decision_id, created_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(room_id, seq) DO UPDATE SET decision_id = excluded.decision_id`,
+      ).run(roomId, Number(seq), decisionId, now());
+      return this.roomDecisionPromotion(roomId, seq);
+    },
+    roomDecisionPromotion(roomId, seq) {
+      const r = db
+        .prepare(`SELECT * FROM zy_room_decision_promotions WHERE room_id = ? AND seq = ?`)
+        .get(roomId, Number(seq));
+      return r && { roomId: r.room_id, seq: r.seq, decisionId: r.decision_id, createdAt: r.created_at };
+    },
+    roomDecisionPromotions(roomId) {
+      return db
+        .prepare(`SELECT * FROM zy_room_decision_promotions WHERE room_id = ? ORDER BY seq`)
+        .all(roomId)
+        .map((r) => ({ roomId: r.room_id, seq: r.seq, decisionId: r.decision_id, createdAt: r.created_at }));
     },
     roomTransferOwner(roomId, email) {
       db.prepare(`UPDATE zy_rooms SET owner_email = ? WHERE id = ?`).run(email, roomId);

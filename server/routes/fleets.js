@@ -3957,9 +3957,12 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const members = new Map(db.listMembers(owned.fleet.id).map((m) => [m.id, m]));
       const items = db.listDecisions({ fleetId: owned.fleet.id, state }).map((item) => {
         const member = members.get(item.memberId) ?? null;
+        // A room-promoted item has no post behind it (memberId is a `room:`
+        // provenance key), so name its source instead of "member gone".
+        const roomSourced = item.detail?.source === "zhiyu";
         return {
           ...item,
-          memberTitle: member?.title ?? null,
+          memberTitle: member?.title ?? (roomSourced ? "房间结论" : null),
           memberDeleted: !member,
           pendingDelivery:
             (item.state === "approved" || item.state === "rejected") &&
@@ -4006,6 +4009,73 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ fleetId: owned.fleet.id, fleetName: owned.fleet.name, posts });
     } catch (err) {
       console.error("[fleets] cadence read error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
+  // Room conclusion → pending decision item (bridge-room-conclusions-to-team-
+  // decisions). The zhiyu gateway has already checked the room binding and the
+  // caller's authority; this is the fleet lane's ONE write face, so the item
+  // lands in the same queue the owner approves from. Idempotent by source_ref:
+  // a repeat of `zhiyu:<roomId>/<seq>` returns the existing item, never a
+  // second one. The item is OPEN (pending the owner) — nothing executes here.
+  router.post("/:id/decisions/from-room", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const { fleet } = owned;
+      const body = req.body ?? {};
+      const sourceRef = String(body.sourceRef ?? "").trim();
+      const match = /^zhiyu:([^/]+)\/(\d+)$/.exec(sourceRef);
+      if (!match) return res.status(400).json({ error: "sourceRef must be zhiyu:<roomId>/<seq>" });
+      const detail = body.detail && typeof body.detail === "object" ? body.detail : {};
+      if (detail.source !== "zhiyu") {
+        return res.status(400).json({ error: "detail.source must be 'zhiyu'" });
+      }
+      // Reuse the escalation validator rather than inventing a second one.
+      const payload = validateEscalatePayload({
+        question: body.question,
+        options: body.options,
+        severity: body.severity,
+      });
+      if (!payload.ok) return res.status(400).json({ error: payload.error });
+
+      const existing = db.getDecisionBySourceRef(fleet.id, sourceRef);
+      if (existing) return res.status(200).json({ ok: true, created: false, decision: existing });
+
+      const now = Date.now();
+      let item;
+      try {
+        item = db.appendDecision({
+          id: `d_${now}_${Math.random().toString(36).slice(2, 8)}`,
+          fleetId: fleet.id,
+          // No post raised this; the room is the provenance, kept in detail.
+          memberId: `room:${match[1]}`,
+          ...payload.item,
+          sourceRef,
+          submittedAt: now,
+          route: "owner",
+          detail: {
+            source: "zhiyu",
+            roomId: String(detail.roomId ?? match[1]),
+            seq: Number(detail.seq ?? match[2]),
+            participants: Array.isArray(detail.participants) ? detail.participants : [],
+            by: detail.by ?? null,
+          },
+        });
+      } catch (err) {
+        // A concurrent duplicate lost the source_ref unique index — return the
+        // winner instead of failing the caller's retry.
+        if (/UNIQUE/i.test(String(err?.message || ""))) {
+          const winner = db.getDecisionBySourceRef(fleet.id, sourceRef);
+          if (winner) return res.status(200).json({ ok: true, created: false, decision: winner });
+        }
+        throw err;
+      }
+      res.status(201).json({ ok: true, created: true, decision: item });
+    } catch (err) {
+      console.error("[fleets] from-room decision error:", err.message);
       res.status(500).json({ error: err.message || "internal error" });
     }
   });

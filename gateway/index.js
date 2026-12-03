@@ -1242,6 +1242,27 @@ const personaSeatLane = createZhiyuPersonaLane({
   };
   // One resolver, composed from the two seams above.
   const servingResolver = createServingResolver({ sampleFleets, servingDeployments });
+
+  // Room conclusion → fleet decision (bridge-room-conclusions-to-team-
+  // decisions): the fleet lane lives in the room owner's OWN cell, so post the
+  // promotion there over the forged-identity channel. The cell route owns the
+  // idempotency (source_ref) and the open-state write; this seam only carries
+  // the call. A non-2xx is surfaced, never swallowed.
+  const promoteToDecision = async ({ ownerEmail, fleetId, sourceRef, question, options, detail }) => {
+    const cell = await registry.ensure({ email: ownerEmail, groups: [] });
+    const res = await fetch(
+      `http://127.0.0.1:${cell.port}/api/fleets/${encodeURIComponent(fleetId)}/decisions/from-room`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", [GATEWAY_SECRET_HEADER]: credentialForEmail(ownerEmail) },
+        body: JSON.stringify({ sourceRef, question, options, detail }),
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(body?.error || `fleet lane answered ${res.status}`);
+    return { decision: body.decision, created: Boolean(body.created) };
+  };
   // Filled immediately after registerZhiyuRoutes returns (it needs the store the
   // kernel creates). The routes hold this holder, not a snapshot, so they see
   // the seeder as soon as it exists.
@@ -1273,6 +1294,8 @@ const zhiyu = registerZhiyuRoutes(app, {
   // above) — a create request's fleet id is verified against the OWNER'S OWN
   // cell, never trusted from the body.
   sampleFleets,
+  // Room→team decision write (bridge-room-conclusions-to-team-decisions).
+  promoteToDecision,
   // Read-state sync (sync-broadcast-read-state): a broadcast notice read in the
   // zhiyu face also has a row in that user's cell inbox. This is the ONLY place
   // that knows how to reach a cell by email, so the seam is injected here rather
