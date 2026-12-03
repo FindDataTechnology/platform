@@ -153,6 +153,14 @@ export function proxyBufferedBody(req, res, body, target) {
 // it lives. Done at the socket level (replay the request head, then pipe both
 // directions) because the `ws` upgrade handshake has to reach the cell intact.
 export function proxyUpgrade(req, socket, head, target) {
+  // A target with no port is not a cell (e.g. a refusal value that leaked
+  // through a caller). connect() would THROW synchronously here and the
+  // uncaught exception takes the whole gateway — every user's cell — down.
+  // One bad upgrade must cost one socket, nothing more.
+  if (!target || !target.port) {
+    socket.destroy();
+    return;
+  }
   const upstream = connect(target.port, target.host);
   const fail = () => {
     socket.destroy();
