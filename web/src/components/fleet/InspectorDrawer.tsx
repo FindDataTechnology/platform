@@ -23,6 +23,8 @@ import type { CanvasTraffic } from "@/components/fleet/FleetCanvas";
 import { BotPlatformIcon } from "@/components/bots/BotPlatformIcons";
 import { useChatStore } from "@platform/core";
 import { fetchVoiceCatalog, type VoiceCatalog } from "@/lib/voice";
+import { objectUrl } from "@/lib/object-links";
+import { ObjectSummary } from "@/components/fleet/ObjectSummary";
 
 // ── shapes (mirrors of the page's MemberView slices, kept local) ────────────
 
@@ -741,7 +743,9 @@ export function MemberInspector({
             {decisions.map((d) => (
               <div key={d.id} className="rounded-md border border-border p-2">
                 <p className="line-clamp-2">
-                  [{d.severity}] {d.question}
+                  <a href={objectUrl("decision", d.id, { fleetId: member.fleetId }) ?? undefined} className="underline" data-testid={`decision-link-${d.id}`}>
+                    <ObjectSummary kind="decision" raw={d} />
+                  </a>
                 </p>
                 <p className="mt-0.5 text-muted-foreground">
                   {t(`fleets.decisions.state.${d.state}`) ?? d.state} · {fmtTime(d.submittedAt, locale)}

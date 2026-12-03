@@ -5981,12 +5981,24 @@
       "transcript": "Execution transcript",
       "empty": "No transcript yet — this card has not run.",
       "readError": "Could not read the transcript:",
-      "close": "Close"
+      "close": "Close",
+      "attempts": "Attempt history",
+      "noAttempts": "No attempts recorded.",
+      "attemptPass": "ok",
+      "attemptFail": "failed",
+      "reassigned": "Reassigned",
+      "comments": "Comments",
+      "noComments": "No comments yet.",
+      "unknownAuthor": "unknown",
+      "omitted": "{count} earlier comment(s) not shown",
+      "commentPlaceholder": "Add a comment (does not move the card)",
+      "commentSubmit": "Comment"
     },
     "view": {
       "single": "Single axis",
       "lanes": "Lanes",
-      "toggle": "Board view"
+      "toggle": "Board view",
+      "list": "List"
     },
     "compose": {
       "title": "New",
@@ -6004,7 +6016,47 @@
       "pickFlow": "Flow",
       "pickStation": "Station",
       "noPresets": "Could not load agent presets — type the reference by hand.",
-      "created": "Created"
+      "created": "Created",
+      "editFlow": "Edit a flow",
+      "edit": "Edit",
+      "editFlowTitle": "Edit flow",
+      "save": "Save",
+      "criteriaRequired": "Choose acceptance criteria, or explicitly choose no criteria.",
+      "cardPriority": "Priority",
+      "cardLabels": "Labels (comma separated)",
+      "cardDueAt": "Due date",
+      "cardAssignee": "Assignee",
+      "criteria": {
+        "label": "Acceptance criteria",
+        "none": "No criteria (human signature required)",
+        "criteria": "Declare criteria",
+        "pickKind": "Choose a kind",
+        "add": "Add criterion",
+        "remove": "Remove",
+        "target": "target",
+        "expect": "expect",
+        "rubric": "rubric"
+      }
+    },
+    "filter": {
+      "search": "Search cards",
+      "labels": "Label",
+      "allLabels": "All labels",
+      "mineOnly": "Only mine",
+      "noMatch": "No matching cards",
+      "noMatchHint": "Clear the search or label filter to see the board again."
+    },
+    "project": {
+      "filter": "Project",
+      "all": "All projects",
+      "overview": "Project overview",
+      "readError": "Could not read the overview: ",
+      "unknown": "unknown",
+      "sessions": "Sessions",
+      "collections": "Collections",
+      "tasks": "Tasks",
+      "cards": "Cards",
+      "pendingSignOff": "Pending sign-off"
     },
     "cost": {
       "unknown": "cost unknown"

@@ -43,7 +43,8 @@
     "knowledge:lint": "node knowledge-lint.js",
     "knowledge:import": "node scripts/knowledge-import.mjs .",
     "knowledge:seed": "node scripts/knowledge-seed.mjs",
-    "knowledge:eval": "node scripts/knowledge-eval.mjs"
+    "knowledge:eval": "node scripts/knowledge-eval.mjs",
+    "check:knowledge-pkg": "node scripts/check-knowledge-pkg.mjs"
   },
   "dependencies": {
     "@deepseek-ai/cordis": "4.1.0",
@@ -77,7 +78,8 @@
     "qrcode": "^1.5.4",
     "undici": "latest",
     "ws": "^8.18.0",
-    "zustand": "^5.0.15"
+    "zustand": "^5.0.15",
+    "@finddatatechnology/fd-knowledge": "0.1.1"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.11",

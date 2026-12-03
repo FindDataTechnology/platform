@@ -296,19 +296,6 @@ export function DomainSolutionView({
           </Block>
         ) : null}
 
-        {dossier?.how_it_works?.length ? (
-          <Block title={zh ? "怎么做到" : "How it works"} className="lg:col-span-7">
-            <ol>
-              {dossier.how_it_works.map((s, i) => (
-                <li key={s.zh} className="flex items-baseline gap-3.5 border-t border-border py-3 leading-7 first:border-t-0 first:pt-0">
-                  <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border border-primary font-mono text-[0.68rem] text-primary">{i + 1}</span>
-                  <span>{pick(s.zh, s.en)}</span>
-                </li>
-              ))}
-            </ol>
-          </Block>
-        ) : null}
-
         <Block title={zh ? "包含什么" : "What is included"} className="lg:col-span-5">
           <div className="space-y-2 text-[0.88rem] leading-7 text-muted-foreground">
             {included?.packs?.length ? <p><b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">{zh ? "套装" : "PACKS"}</b>{included.packs.join(" · ")}</p> : null}

@@ -10,23 +10,28 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+// 五语 chrome：en 全量；es/fr/ja 按平台「不机翻」纪律回填 zh 源（与 site-plaza 一致）。
+const ZH = {
+  title: "能力域 · 整体解决方案",
+  lead: "平台能做什么，一屏看全：每一块基础设施能力是一域，如实标出入口与边界；再往下才是可装的素材。",
+  boundary: "边界",
+  entry: "进入",
+  noFace: "无独立门脸",
+  usedBy: "被方案使用",
+  noUsedBy: "暂无方案列出",
+};
 const CHROME = {
-  zh: {
-    title: "能力域 · 整体解决方案",
-    lead: "平台能做什么，一屏看全：每一块基础设施能力是一域，如实标出入口与边界；再往下才是可装的素材。",
-    boundary: "边界",
-    entry: "进入",
-    internal: "内部能力",
-    noFace: "无独立门脸",
-  },
+  zh: ZH,
   en: {
     title: "Capability domains · overall solution",
     lead: "What the platform can do, at a glance: each infrastructure capability is one domain, with its truthful entry and boundary — the installable materials follow.",
     boundary: "Boundary",
     entry: "Open",
-    internal: "Internal capability",
     noFace: "No standalone front door",
+    usedBy: "Used by",
+    noUsedBy: "No solution lists it yet",
   },
+  es: ZH, fr: ZH, ja: ZH,
 };
 
 const CLUSTERS: { id: string; zh: string; en: string }[] = [
@@ -118,23 +123,30 @@ const DOMAINS: Domain[] = [
 // surfaces read (`/domains.json` → `capabilities`), so a card's entry and a
 // solution's `uses` cannot drift apart. The inline DOMAINS list stays only as
 // a fallback for an unreachable payload.
-type Card = { slug: string; name: string; summary: string; boundary?: string; faces: { kind: string; url: string }[] };
+type Card = { slug: string; name: string; summary: string; boundary?: string; faces: { kind: string; url: string }[]; usedBy: string[] };
 
 function cardsFromPayload(payload: any, zh: boolean): Card[] | null {
   const caps = payload?.capabilities;
   if (!Array.isArray(caps) || !caps.length) return null;
+  const nameById = new Map<string, string>(
+    (payload?.domains ?? []).map((d: any) => [d.id, zh ? d.label : d.label_en || d.label]),
+  );
   return caps.map((c: any) => ({
     slug: c.id,
     name: zh ? c.label : c.label_en || c.label,
     summary: zh ? c.description || c.tagline : c.description_en || c.tagline_en || c.tagline,
     faces: (c.faces ?? []).map((f: any) => ({ kind: f.kind, url: f.url })),
+    // 反向方案列表：由方案 uses 投影得到；卡上取计数 + 前三条（design Open Question）。
+    usedBy: (c.used_by ?? []).map((id: string) => nameById.get(id) || id),
   }));
 }
 
 export function CapabilityDomainsSection() {
   const { i18n } = useTranslation();
-  const isEn = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("en");
-  const c = isEn ? CHROME.en : CHROME.zh;
+  const lang = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase();
+  const isEn = lang.startsWith("en");
+  const langKey = isEn ? "en" : lang.startsWith("es") ? "es" : lang.startsWith("fr") ? "fr" : lang.startsWith("ja") ? "ja" : "zh";
+  const c = (CHROME as any)[langKey] as typeof CHROME.zh;
   const [payloadCards, setPayloadCards] = useState<Card[] | null>(null);
   useEffect(() => {
     let alive = true;
@@ -166,6 +178,9 @@ export function CapabilityDomainsSection() {
               ) : (
                 <span className="mt-2 inline-block font-mono text-[0.7rem] text-muted-foreground">{c.noFace}</span>
               )}
+              <p className="mt-2 text-[0.7rem] leading-relaxed text-muted-foreground">
+                {d.usedBy.length ? `${c.usedBy}（${d.usedBy.length}）：${d.usedBy.slice(0, 3).join(" · ")}` : c.noUsedBy}
+              </p>
             </li>
           ))}
         </ul>
@@ -198,7 +213,7 @@ export function CapabilityDomainsSection() {
                         {c.entry} ↗
                       </a>
                     ) : (
-                      <span className="mt-2 inline-block font-mono text-[0.7rem] text-muted-foreground">{c.internal}</span>
+                      <span className="mt-2 inline-block font-mono text-[0.7rem] text-muted-foreground">{c.noFace}</span>
                     )}
                   </li>
                 );

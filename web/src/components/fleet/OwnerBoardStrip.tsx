@@ -13,6 +13,7 @@ import * as owner from "@/lib/fleet-owner-api";
 import type { OwnerBoardFleet, BillingSnapshot, OwnerCellRow, SubUpdate, DigestSub, IterationRow, MemoryFace } from "@/lib/fleet-owner-api";
 import * as api from "@/lib/packs-api";
 import type { MarketPurchase } from "@/lib/packs-api";
+import { objectUrl } from "@/lib/object-links";
 import { Button } from "@/components/ui/button";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -288,7 +289,13 @@ export function OwnerBoardStrip({ onSelect }: { onSelect: (fleetId: string) => v
                   )}
                   {f.openDecisions > 0 && (
                     <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs text-primary" data-testid={`fleet-board-decisions-${f.id}`}>
-                      {t("fleets.decisions.waitingBadge", { count: f.openDecisions })}
+                      {f.topDecisionId ? (
+                        <a href={objectUrl("decision", f.topDecisionId, { fleetId: f.id }) ?? undefined} className="underline">
+                          {t("fleets.decisions.waitingBadge", { count: f.openDecisions })}
+                        </a>
+                      ) : (
+                        t("fleets.decisions.waitingBadge", { count: f.openDecisions })
+                      )}
                     </span>
                   )}
                   {upd && (

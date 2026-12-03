@@ -5981,12 +5981,24 @@
       "transcript": "Transcripción de ejecución",
       "empty": "Aún no hay transcripción: esta tarjeta no se ha ejecutado.",
       "readError": "No se pudo leer la transcripción:",
-      "close": "Cerrar"
+      "close": "Cerrar",
+      "attempts": "Historial de intentos",
+      "noAttempts": "No hay intentos registrados.",
+      "attemptPass": "correcto",
+      "attemptFail": "fallido",
+      "reassigned": "Reasignación",
+      "comments": "Comentarios",
+      "noComments": "Aún no hay comentarios.",
+      "unknownAuthor": "desconocido",
+      "omitted": "{count} comentario(s) anterior(es) no mostrado(s)",
+      "commentPlaceholder": "Añadir un comentario (no mueve la tarjeta)",
+      "commentSubmit": "Comentar"
     },
     "view": {
       "single": "Eje único",
       "lanes": "Carriles",
-      "toggle": "Vista del tablero"
+      "toggle": "Vista del tablero",
+      "list": "Lista"
     },
     "compose": {
       "title": "Nuevo",
@@ -6004,7 +6016,47 @@
       "pickFlow": "Flujo",
       "pickStation": "Etapa",
       "noPresets": "No se pudieron cargar los preajustes de agente; escriba la referencia a mano.",
-      "created": "Creado"
+      "created": "Creado",
+      "editFlow": "Editar un flujo",
+      "edit": "Editar",
+      "editFlowTitle": "Editar flujo",
+      "save": "Guardar",
+      "criteriaRequired": "Elige criterios de aceptación o elige explícitamente ninguno.",
+      "cardPriority": "Prioridad",
+      "cardLabels": "Etiquetas (separadas por comas)",
+      "cardDueAt": "Fecha límite",
+      "cardAssignee": "Responsable",
+      "criteria": {
+        "label": "Criterios de aceptación",
+        "none": "Sin criterios (requiere firma humana)",
+        "criteria": "Declarar criterios",
+        "pickKind": "Elegir un tipo",
+        "add": "Añadir criterio",
+        "remove": "Quitar",
+        "target": "destino",
+        "expect": "esperado",
+        "rubric": "rúbrica"
+      }
+    },
+    "filter": {
+      "search": "Buscar tarjetas",
+      "labels": "Etiqueta",
+      "allLabels": "Todas las etiquetas",
+      "mineOnly": "Solo las mías",
+      "noMatch": "No hay tarjetas coincidentes",
+      "noMatchHint": "Borra la búsqueda o el filtro de etiqueta para volver a ver el tablero."
+    },
+    "project": {
+      "filter": "Proyecto",
+      "all": "Todos los proyectos",
+      "overview": "Resumen del proyecto",
+      "readError": "No se pudo leer el resumen: ",
+      "unknown": "desconocido",
+      "sessions": "Sesiones",
+      "collections": "Colecciones de documentos",
+      "tasks": "Tareas",
+      "cards": "Tarjetas",
+      "pendingSignOff": "Pendiente de aprobación"
     },
     "cost": {
       "unknown": "coste desconocido"

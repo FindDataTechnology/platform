@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
+import { objectUrl, decisionSummaryText } from "@/lib/object-links";
 import { Inbox as InboxIcon, RefreshCw } from "lucide-react";
 import { PageShell } from "@/components/ui/page-shell";
 import { Button } from "@/components/ui/button";
@@ -37,7 +38,7 @@ type Segment = "waiting" | "inflight";
 // "此刻" aggregate (unify-run-now-view): inbox contributes waiting/inflight and
 // failed lanes; fleets contributes open decisions. No new backend — a client
 // aggregate over existing reads, short-cached. Degrades per source.
-interface FleetsNow { open: number; at: number }
+interface FleetsNow { open: number; fleetId?: string; topDecisionId?: string | null; at: number }
 let fleetsNowCache: { at: number; data: FleetsNow } | null = null;
 const NOW_TTL_MS = 60_000;
 
@@ -157,8 +158,11 @@ export function InboxPage() {
       .then((b) => {
         if (!alive || !b) return;
         const fs = Array.isArray(b.fleets) ? b.fleets : [];
+        const withDecision = fs.find((f: { topDecisionId?: string | null }) => f.topDecisionId);
         const data: FleetsNow = {
           open: fs.reduce((n: number, f: { openDecisions?: number }) => n + (Number(f.openDecisions) || 0), 0),
+          fleetId: withDecision?.id ?? null,
+          topDecisionId: withDecision?.topDecisionId ?? null,
           at: Date.now(),
         };
         fleetsNowCache = { at: data.at, data };
@@ -236,7 +240,15 @@ export function InboxPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setSegment("waiting")}
+                onClick={() => {
+                  const href =
+                    fleetsNow?.topDecisionId && fleetsNow.fleetId
+                      ? objectUrl("decision", fleetsNow.topDecisionId, { fleetId: fleetsNow.fleetId })
+                      : null;
+                  if (href) navigate(href);
+                  else navigate("/fleets");
+                }}
+                title={decisionSummaryText({ question: "等待拍板", severity: "normal" })}
                 className="flex flex-col items-start rounded-md border border-border bg-card px-3 py-2 text-left hover:bg-muted/60"
                 data-testid="inbox-now-waiting"
               >

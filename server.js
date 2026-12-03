@@ -89,6 +89,7 @@ import { registerBotRelayRoutes, RELAY_PREFIX } from "./server/routes/bot-relay.
 import { registerBotEventRoutes, EVENTS_PREFIX } from "./server/routes/bot-events.js";
 import { createClusterRoutes, startAutoTerminationJob } from "./server/routes/clusters.js";
 import { createFleetRoutes, resolveFleetTarget } from "./server/routes/fleets.js";
+import { createObjectRoutes } from "./server/routes/objects.js";
 import { createRoleGuidanceRoutes } from "./server/routes/role-guidance.js";
 import { membershipActive } from "./lib/membership.js";
 import {
@@ -111,6 +112,7 @@ import { registerPackAuthorRoutes } from "./server/pack-author.js";
 import { createSkillEvolutionRoutes } from "./server/skill-evolution-routes.js";
 import { createTuningVerdictRoutes } from "./server/tuning-verdict-routes.js";
 import { createPersonaEvolutionRoutes } from "./server/persona-evolution-routes.js";
+import { createSurfaceRoutes } from "./server/surface-routes.js";
 import { registerOwnerInboxRoutes } from "./server/routes/owner-inbox.js";
 import { registerNotificationRoutes } from "./server/routes/notifications.js";
 import { registerNotifyBridgeRoutes } from "./server/routes/notify-bridge.js";
@@ -500,6 +502,10 @@ createClusterRoutes(app, ctx);
 // Agent fleets (agent-fleet-core): fleet/post CRUD + materialization
 // reconcile over the task engine. Same auth semantics as clusters.
 createFleetRoutes(app, ctx);
+// Unified object address (object-lens-foundation): mounted AFTER the fleet
+// routes so /api/fleets/... keeps its own answer and nothing is shadowed.
+// GET only; readers project existing lane reads and never write.
+createObjectRoutes(app, ctx);
 // Role versions + guidance patches (agent-as-employee-model 2.x).
 createRoleGuidanceRoutes(app, ctx);
 // Runner lane (add-fleet-bridge-endpoint-for-agent-runner 2.1): the SAME router
@@ -535,6 +541,9 @@ createTuningVerdictRoutes(app, ctx);
 // persona_amend lands candidates; promotion SPLITS (preset materializes, pack
 // persona forks); sessions never hot-touch (D4).
 createPersonaEvolutionRoutes(app, ctx);
+// Surface composition (flexible-surface-composition): propose is reachable by
+// the in-cell MCP child; accept/lock/fork are owner-only REST gestures.
+createSurfaceRoutes(app, ctx);
 // Owner inbox (openspec: owner-inbox): one read-only aggregation over every
 // lane that parks work for a human. Actions ride back as data pointing at each
 // lane's own endpoint — this route adds no write path.

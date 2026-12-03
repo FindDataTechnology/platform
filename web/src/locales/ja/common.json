@@ -5981,12 +5981,24 @@
       "transcript": "実行の会話",
       "empty": "まだ会話はありません。このカードは実行されていません。",
       "readError": "会話を読み取れませんでした：",
-      "close": "閉じる"
+      "close": "閉じる",
+      "attempts": "試行履歴",
+      "noAttempts": "試行記録はありません。",
+      "attemptPass": "成功",
+      "attemptFail": "失敗",
+      "reassigned": "交代",
+      "comments": "コメント",
+      "noComments": "コメントはまだありません。",
+      "unknownAuthor": "不明",
+      "omitted": "古いコメント {count} 件は省略されました",
+      "commentPlaceholder": "コメントを追加（カードは移動しません）",
+      "commentSubmit": "コメント"
     },
     "view": {
       "single": "単一軸",
       "lanes": "レーン",
-      "toggle": "ボード表示"
+      "toggle": "ボード表示",
+      "list": "リスト"
     },
     "compose": {
       "title": "新規",
@@ -6004,7 +6016,47 @@
       "pickFlow": "フロー",
       "pickStation": "ステーション",
       "noPresets": "エージェントプリセットを読み込めません。参照を手入力してください。",
-      "created": "作成しました"
+      "created": "作成しました",
+      "editFlow": "フローを編集",
+      "edit": "編集",
+      "editFlowTitle": "フローの編集",
+      "save": "保存",
+      "criteriaRequired": "受入基準を選ぶか、「基準なし」を明示してください。",
+      "cardPriority": "優先度",
+      "cardLabels": "ラベル（カンマ区切り）",
+      "cardDueAt": "期限",
+      "cardAssignee": "担当者",
+      "criteria": {
+        "label": "受入基準",
+        "none": "基準なし（人の署名が必要）",
+        "criteria": "基準を宣言",
+        "pickKind": "種類を選択",
+        "add": "基準を追加",
+        "remove": "削除",
+        "target": "対象",
+        "expect": "期待値",
+        "rubric": "評価基準"
+      }
+    },
+    "filter": {
+      "search": "カードを検索",
+      "labels": "ラベル",
+      "allLabels": "すべてのラベル",
+      "mineOnly": "自分のものだけ",
+      "noMatch": "一致するカードがありません",
+      "noMatchHint": "検索またはラベル絞り込みを解除するとボードが再表示されます。"
+    },
+    "project": {
+      "filter": "プロジェクト",
+      "all": "すべてのプロジェクト",
+      "overview": "プロジェクト概要",
+      "readError": "概要を読み込めませんでした: ",
+      "unknown": "不明",
+      "sessions": "セッション",
+      "collections": "ドキュメント集合",
+      "tasks": "タスク",
+      "cards": "カード",
+      "pendingSignOff": "承認待ち"
     },
     "cost": {
       "unknown": "コスト不明"

@@ -40,6 +40,7 @@ import { validateOrchestration, expandedEdges, dispatchAllowed, constraintsOf, C
 import { getHarness } from "../../lib/harness-catalog.js";
 import { validateFleetDraft, applyFleetDraft } from "../fleet-architect.js";
 import { buildConsoleViewModel } from "../console-blocks/index.js";
+import { surfaceCandidateStore } from "../surface-candidates.js";
 import { splitToolTarget } from "../tool-turn.js";
 import { resolveServerEndpoint, resolveStdioServerConfig } from "../../lib/action-executor.js";
 import { classifyProvenance, classifyRuling, deriveOwnerGrade, isAgentRuling, agentCoord } from "../../lib/precedent-grade.js";
@@ -1102,6 +1103,10 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         summary: payload.report.summary,
         source: "self",
         createdAt: now,
+        // object-lens-foundation: report_status carries the run identity only;
+        // an a2a-derived/no-turn source honestly leaves this NULL.
+        runId: attribution.turn?.runId ?? null,
+        turnId: null,
       });
       res.status(201).json({
         ok: true,
@@ -1882,8 +1887,14 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
             openDecisions: {
               count: decisions.length,
               top: decisions.slice(0, 3).map((d) => ({
+                // object-lens-foundation: the stable address + the fields the
+                // shared summary needs. Same decision, same projection in the
+                // hub, the badge, the cockpit and the inbox.
+                id: d.id,
                 question: clip(d.question, 80),
                 severity: d.severity,
+                state: d.state,
+                suggestedDeadline: d.suggestedDeadline,
                 expiresAt: d.expiresAt,
                 memberTitle: d.memberTitle,
               })),
@@ -1944,7 +1955,10 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           const k = v.status === "on_duty" ? "onDuty" : v.status;
           if (k in counts) counts[k] += 1;
         }
-        const openDecisions = db.listDecisions({ fleetId: fleet.id, state: "open" }).length;
+        const openDecisionRows = db.listDecisions({ fleetId: fleet.id, state: "open" });
+        const openDecisions = openDecisionRows.length;
+        // Representative decision for the count badge's deep link (read-only).
+        const topDecisionId = openDecisionRows.find((d) => d.route === "owner")?.id ?? openDecisionRows[0]?.id ?? null;
         const policy = fleet.decisionPolicy ?? { expiryHours: 72 };
         const lastActivity = Math.max(
           0,
@@ -1958,6 +1972,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           counts: { ...counts, total: members.length },
           // 告警入口的两个聚合 — 坞面行直达对应面 (decisions / failing)。
           openDecisions,
+          topDecisionId,
           failing: counts.failing,
           decisionPolicy: policy,
           lastActivityAt: lastActivity || null,
@@ -2389,7 +2404,10 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // with no template lineage has no console: an honest empty block list.
       const templatePackId = fleet.sourceTemplate?.packId ?? null;
       const installed = templatePackId ? dbModule.getInstalledPack(templatePackId) : null;
-      const section = installed?.manifest?.console ?? null;
+      // console 是默认 surface spec；owner 接受覆盖后读面呈现覆盖面并标注已覆盖，
+      // 无覆盖时 section 与变更前逐字节一致（flexible-surface-composition）。
+      const override = templatePackId ? surfaceCandidateStore().activeConsoleSection(templatePackId) : null;
+      const section = override ?? installed?.manifest?.console ?? null;
       // The declared contract (acceptance/monitoring) rides the SAME installed
       // manifest reading as `console`. Passed even when `section` is null: a
       // pack can declare acceptance without declaring console blocks, and the
@@ -2420,6 +2438,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // publish/unpublish control without a second round-trip.
       view.fleet.published = Boolean(fleet.consoleSlug);
       view.fleet.slug = fleet.consoleSlug ?? null;
+      if (override) view.surfaceState = "overridden"; // 「已覆盖」；默认面不新增键
       res.json(view);
     } catch (err) {
       console.error("[fleets] console error:", err.message);
@@ -2450,7 +2469,8 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       if (!fleet) return res.status(404).json({ error: "no fleet for this owner+pack", code: "run_readout_no_fleet" });
       const templatePackId = fleet.sourceTemplate?.packId ?? null;
       const installed = templatePackId ? dbModule.getInstalledPack(templatePackId) : null;
-      const section = installed?.manifest?.console ?? null;
+      const override = templatePackId ? surfaceCandidateStore().activeConsoleSection(templatePackId) : null;
+      const section = override ?? installed?.manifest?.console ?? null;
       const installedManifest = installed?.manifest ?? null;
       if (!section && !installedManifest) {
         return res.json({
@@ -2474,6 +2494,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
       view.fleet.published = Boolean(fleet.consoleSlug);
       view.fleet.slug = fleet.consoleSlug ?? null;
+      if (override) view.surfaceState = "overridden";
       res.json(view);
     } catch (err) {
       console.error("[fleets] run-readout error:", err.message);
@@ -2819,6 +2840,10 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         sourceSessionId: sessionId,
         submittedAt: now,
         route,
+        // object-lens-foundation: the attribution seam already knows the run
+        // and turn (turn-token / turn paths); a non-turn path stays NULL.
+        runId: attribution.turn?.runId ?? null,
+        turnId: attribution.turn?.turnId ?? null,
         category: payload.item.category,
         topicKey: payload.item.topicKey,
         domain,
@@ -4288,6 +4313,8 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
             // 角标口径 (add-deputy-decision-delegate)：「等你 N 件」只计
             // route=owner——委托给常务岗的不再算主人头上。
             openDecisions: db.countOwnerOpenDecisions(fleet.id),
+            topDecisionId:
+              db.listDecisions({ fleetId: fleet.id, state: "open" }).find((d) => d.route === "owner")?.id ?? null,
             deputyOpen: db.countDeputyOpenDecisions(fleet.id),
             createdAt: fleet.createdAt,
             updatedAt: fleet.updatedAt,

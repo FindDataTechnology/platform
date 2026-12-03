@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deriveCapabilities, normalizeVisibility, projectForAudience, ORIGIN, VISIBILITY, SCOPE } from "../lib/capability-layer.js";
+import { deriveCapabilities, normalizeVisibility, projectForAudience, ORIGIN, VISIBILITY, SCOPE, MUTABILITY, defaultMutabilityFor, evaluateCapabilityWrite } from "../lib/capability-layer.js";
 import { derivePillars } from "../lib/pack-pillars.js";
 
 const M = {
@@ -62,7 +62,24 @@ test("三轴取值来自闭集", () => {
     assert.ok(ORIGIN.includes(c.origin), c.origin);
     assert.ok(VISIBILITY.includes(c.visibility), c.visibility);
     assert.ok(SCOPE.includes(c.scope), c.scope);
+    assert.ok(MUTABILITY.includes(c.mutability), c.mutability);
   }
+});
+
+test("第四轴：三作用域的每条能力都带 mutability 且形状一致", () => {
+  for (const scope of ["pack", "team", "agent"]) {
+    const r = deriveCapabilities(M, { scope, agentId: scope === "agent" ? "ag1" : null });
+    for (const c of r.capabilities) {
+      assert.ok(Object.hasOwn(c, "mutability"), `${scope}: ${c.name} 缺 mutability`);
+      assert.equal(c.mutability, "locked", "缺省必须锁住");
+    }
+  }
+  // 显式声明可越过 origin：pack 的 skill 声明 editable ⇒ 条目如实携带
+  const m = { ...M, skills: [{ name: "a", mutability: "editable" }] };
+  const c = deriveCapabilities(m, { scope: "pack" }).capabilities.find((x) => x.name === "a");
+  assert.equal(c.mutability, "editable");
+  assert.equal(defaultMutabilityFor("pack"), "locked");
+  assert.equal(defaultMutabilityFor("agent"), null, "非 pack 未声明时由 mode 决定，不偷发 editable");
 });
 
 test("可见性归一：两套词汇合成一套，默认 private", () => {
@@ -300,4 +317,42 @@ test("team scope 支持 memberRef 只取一个成员", () => {
   };
   const r = deriveCapabilities(m, { scope: "team", memberRef: "m2" });
   assert.deepEqual(r.skills.resolved.map((s) => s.name), ["s2"]);
+});
+
+// ── flexible-surface-composition 1.2：第四轴逐条判定，与 origin 正交 ────────
+test("mutability=locked 一律拒，提示 fork", () => {
+  for (const origin of ["pack", "agent", "evolved"]) {
+    const r = evaluateCapabilityWrite({ mode: "agent-decides", write: { origin, scope: "local", mutability: "locked" }, actor: "agent" });
+    assert.equal(r.accepted, false, `${origin}/locked 不该接受`);
+    assert.match(r.reason, /fork/);
+  }
+});
+
+test("mutability=forkable 接受为副本，带 fork 标记且原件不动", () => {
+  const r = evaluateCapabilityWrite({ mode: "manual", write: { origin: "pack", scope: "pinned", mutability: "forkable" }, actor: "agent" });
+  assert.equal(r.accepted, true);
+  assert.equal(r.fork, true);
+  assert.match(r.reason, /local fork/);
+});
+
+test("mutability=editable 越过 pack 来源一刀切，仍守 mode 的 scope 边界", () => {
+  const accepted = evaluateCapabilityWrite({ mode: "agent-decides", write: { origin: "pack", scope: "local", mutability: "editable" }, actor: "agent" });
+  assert.equal(accepted.accepted, true, "editable 不该因来源是 pack 被拒");
+  const rejected = evaluateCapabilityWrite({ mode: "agent-decides", write: { origin: "agent", scope: "shared", mutability: "editable" }, actor: "agent" });
+  assert.equal(rejected.accepted, false, "shared 是团队一致面，仍受 scope 边界约束");
+});
+
+test("mutability=owner-only 下 agent 写落待审，owner 直接接受", () => {
+  const agent = evaluateCapabilityWrite({ mode: "agent-decides", write: { origin: "evolved", scope: "local", mutability: "owner-only" }, actor: "agent" });
+  assert.equal(agent.accepted, false);
+  assert.equal(agent.needsApproval, true);
+  const owner = evaluateCapabilityWrite({ mode: "manual", write: { origin: "evolved", scope: "local", mutability: "owner-only" }, actor: "human" });
+  assert.equal(owner.accepted, true);
+});
+
+test("正交性：同一 origin 下不同 mutability 给出不同判定；缺省 pack 仍拒", () => {
+  const write = { origin: "pack", scope: "local" };
+  assert.equal(evaluateCapabilityWrite({ mode: "agent-decides", write }).accepted, false, "无 mutability 的 pack 条目仍拒");
+  assert.equal(evaluateCapabilityWrite({ mode: "agent-decides", write: { ...write, mutability: "locked" } }).accepted, false);
+  assert.equal(evaluateCapabilityWrite({ mode: "agent-decides", write: { ...write, mutability: "editable" } }).accepted, true);
 });

@@ -10,7 +10,6 @@ export type DomainDossier = {
   outcomes: DomainOutcome[];
   quickstart: string; quickstart_en?: string;
   audience?: { fit: DomainOutcome[]; not_fit: DomainOutcome[] };
-  how_it_works?: DomainOutcome[];
   included?: { packs: string[]; skills: string[]; mcp: string[]; tools: number | null };
   boundaries?: DomainOutcome[];
   faq?: { q_zh: string; q_en: string; a_zh: string; a_en: string }[];

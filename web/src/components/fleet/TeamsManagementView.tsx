@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { STATE_STYLES } from "@/components/fleet/stateStyles";
+import { objectUrl, decisionSummaryText } from "@/lib/object-links";
 
 export interface ManageFleet {
   id: string;
@@ -23,6 +24,7 @@ export interface ManageFleet {
   memberCount?: number;
   defaultModel?: string | null;
   openDecisions?: number;
+  topDecisionId?: string | null;
   statusCounts?: Record<string, number>;
 }
 
@@ -195,7 +197,17 @@ export function TeamsManagementView({
       </td>
       <td className="px-3 py-2 text-muted-foreground">{f.memberCount ?? 0}</td>
       <td className="px-3 py-2 text-muted-foreground" data-testid={`teams-row-decisions-${f.id}`}>
-        {f.openDecisions}
+        {f.openDecisions && f.topDecisionId ? (
+          <a
+            href={objectUrl("decision", f.topDecisionId, { fleetId: f.id }) ?? undefined}
+            className="underline"
+            title={decisionSummaryText({ question: f.name, severity: "normal" })}
+          >
+            {f.openDecisions}
+          </a>
+        ) : (
+          f.openDecisions
+        )}
       </td>
       <td className="px-3 py-2">
         <Button

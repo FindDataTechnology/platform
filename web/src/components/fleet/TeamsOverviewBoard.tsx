@@ -19,6 +19,8 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { MiniFleetFormation } from "@/components/FleetGraph";
 import { fetchCrossLineSpend, type CrossLineSpend } from "@/lib/fleet-owner-api";
+import { objectUrl } from "@/lib/object-links";
+import { ObjectSummary } from "@/components/fleet/ObjectSummary";
 
 interface RosterFleet {
   id: string;
@@ -34,7 +36,7 @@ interface RosterFleet {
 interface OverviewFleet {
   id: string;
   counts: { onDuty: number; paused: number; missing: number; vacant: number; passive: number; failing: number; total: number };
-  openDecisions: { count: number; top: { question: string; severity: string; memberTitle: string | null }[] };
+  openDecisions: { count: number; top: { id: string; question: string; severity: string; state: string; suggestedDeadline: string | null; memberTitle: string | null }[] };
   // Formation summary (add-teams-hub-formation-board): compact nodes + edges
   // from the same read the cockpit draws. Absent on older servers — the
   // formation view then says so instead of rendering an empty grid.
@@ -497,8 +499,10 @@ export function TeamsOverviewBoard({
               {(o?.openDecisions.top?.length ?? 0) > 0 ? (
                 <ul className="mt-2 space-y-1 text-xs text-muted-foreground" data-testid={`teams-card-top-decisions-${f.id}`}>
                   {o!.openDecisions.top.slice(0, 2).map((d) => (
-                    <li key={d.question} className="truncate">
-                      • {d.question}
+                    <li key={d.id} className="truncate" data-testid={`decision-link-${d.id}`}>
+                      <a href={objectUrl("decision", d.id, { fleetId: f.id }) ?? undefined} className="underline">
+                        <ObjectSummary kind="decision" raw={d} />
+                      </a>
                     </li>
                   ))}
                 </ul>

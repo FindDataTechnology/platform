@@ -18,6 +18,7 @@ export interface OwnerBoardFleet {
   sourceTemplate: { packId: string; version: string | null } | null;
   counts: { onDuty: number; paused: number; missing: number; vacant: number; passive: number; failing: number; total: number };
   openDecisions: number;
+  topDecisionId?: string | null;
   failing: number;
   lastActivityAt: number | null;
   spend: SpendProjection;

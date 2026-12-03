@@ -176,6 +176,24 @@ export function createFleetDatabase({ file } = {}) {
   }
   db.exec(`CREATE INDEX IF NOT EXISTS idx_decision_items_route ON decision_items(fleet_id, route, state)`);
 
+  // object-lens-foundation: the missing execution edges. Nullable on purpose —
+  // pre-change rows stay NULL ("无执行关联", never a fabricated run). Each ALTER
+  // is independent: one pre-existing column must not skip the other three.
+  for (const [table, column] of [
+    ["decision_items", "run_id"],
+    ["decision_items", "turn_id"],
+    ["member_reports", "run_id"],
+    ["member_reports", "turn_id"],
+  ]) {
+    try {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
+    } catch {
+      /* column already exists */
+    }
+  }
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_decision_items_run ON decision_items(run_id)`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_member_reports_run ON member_reports(run_id)`);
+
   // 委托审计流水：每次 escalate（新建或归并）一行——防洪上限与"这条阻塞被升级
   // 过几次"都从这里读，而不是从拍板项行数推断（归并不落新行）。
   db.exec(`CREATE TABLE IF NOT EXISTS decision_escalations (
@@ -997,8 +1015,8 @@ export function createFleetDatabase({ file } = {}) {
   function appendReport(report) {
     const now = Date.now();
     db.prepare(`
-      INSERT INTO member_reports (id, fleet_id, member_id, session_id, metrics, resources, blockers, summary, source, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO member_reports (id, fleet_id, member_id, session_id, metrics, resources, blockers, summary, source, created_at, run_id, turn_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       report.id,
       report.fleetId,
@@ -1010,6 +1028,8 @@ export function createFleetDatabase({ file } = {}) {
       report.summary,
       report.source || "self",
       report.createdAt ?? now,
+      report.runId ?? null,
+      report.turnId ?? null,
     );
     return deserializeReport(db.prepare("SELECT * FROM member_reports WHERE id = ?").get(report.id));
   }
@@ -1066,8 +1086,8 @@ export function createFleetDatabase({ file } = {}) {
 
   function appendDecision(item) {
     db.prepare(`
-      INSERT INTO decision_items (id, fleet_id, member_id, question, options, severity, suggested_deadline, recommendation, state, resolution, source_session_id, submitted_at, item_type, detail, route, category, topic_key, domain)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', NULL, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO decision_items (id, fleet_id, member_id, question, options, severity, suggested_deadline, recommendation, state, resolution, source_session_id, submitted_at, item_type, detail, route, category, topic_key, domain, run_id, turn_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       item.id,
       item.fleetId,
@@ -1088,6 +1108,10 @@ export function createFleetDatabase({ file } = {}) {
       // (widen-deputy-to-personal-domains). Null = the pre-existing fleet-
       // internal lane, which keeps its category vocabulary untouched.
       item.domain ?? null,
+      // object-lens-foundation: stamped only when the attribution seam carries
+      // a turn. Never inferred here; mergeDecisionEscalation leaves these alone.
+      item.runId ?? null,
+      item.turnId ?? null,
     );
     return getDecision(item.id);
   }
@@ -3724,6 +3748,10 @@ function deserializeReport(row) {
     summary: row.summary,
     source: row.source || "self",
     createdAt: row.created_at,
+    // object-lens-foundation: attribution stamped at the write seam; old rows
+    // read as null ("无执行关联"), never as a guessed run.
+    runId: row.run_id ?? null,
+    turnId: row.turn_id ?? null,
   };
 }
 
@@ -3875,6 +3903,10 @@ function deserializeDecision(row) {
     resolvedAt: row.resolved_at ?? null,
     deliveredAt: row.delivered_at ?? null,
     deliveredSessionId: row.delivered_session_id ?? null,
+    // object-lens-foundation: execution edge from the attribution seam. NULL
+    // on historical rows means "无执行关联", not "run was deleted".
+    runId: row.run_id ?? null,
+    turnId: row.turn_id ?? null,
     // 迭代回路扩展 (fleet-owner-iteration)：旧行无列值 ⇒ 'decision'/无附件，
     // 与既有语义零差异。
     itemType: row.item_type ?? "decision",
