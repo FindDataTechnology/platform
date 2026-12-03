@@ -358,7 +358,7 @@ test("下限规则：全引用无内联件在 draft-validate 即以既有原文�
     const created = await fetch(`${base}/api/blueprints`, as("alice@x", { method: "POST", body: JSON.stringify({ content: noInline }) })).then(j);
     const verdict = await fetch(`${base}/api/blueprints/${created.blueprint.id}/validate`, as("alice@x", { method: "POST" })).then(j);
     assert.equal(verdict.ok, false);
-    assert.ok(verdict.errors.some((e) => /at least one skill, MCP reference, agent, or bot/.test(e.error)));
+    assert.ok(verdict.errors.some((e) => /a pack must contain at least one skill, MCP reference, agent, bot, or declarative module/.test(e.error)));
   } finally {
     await close(server);
   }

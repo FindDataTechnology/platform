@@ -16,7 +16,12 @@ import assert from "node:assert/strict";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const SEED = path.join(ROOT, "paas/docs/fleet-templates/invest-trading-fleet.seed.json");
-const MANIFEST = path.join(ROOT, "docs/wire-presets/pack-manifests/wire-invest-trading.json");
+// Presets now live in `fleet-packs/docs/wire-presets`; the workspace `docs/`
+// path stays as the fallback for an older layout.
+const MANIFEST = [
+  path.join(ROOT, "fleet-packs/docs/wire-presets/pack-manifests/wire-invest-trading.json"),
+  path.join(ROOT, "docs/wire-presets/pack-manifests/wire-invest-trading.json"),
+].find((p) => fs.existsSync(p)) || path.join(ROOT, "docs/wire-presets/pack-manifests/wire-invest-trading.json");
 // spec 也要能跟着归档走：`openspec archive` 把这份 delta 搬进 `changes/archive/<日期>-<name>/`，
 // 并把正文合并进 `openspec/specs/<cap>/spec.md`。写死活路径的话，"本 change 归档" 这个
 // 正常事件会让脚本读 SPEC 时 ENOENT 栈崩，而那与"舰队是否一致"毫无关系

@@ -296,6 +296,10 @@ export function PackDetailPage({
     return () => io.disconnect();
   }, [state, sections, specOpen]);
 
+  // Unconditional (a rail's open/closed state), so it must sit above the early
+  // returns like every other hook here.
+  const outline = useCollapsibleRail("pack-detail");
+
   const jump = useCallback((id: string) => {
     const scroll = () => {
       const el = contentRef.current?.querySelector(`[data-section="${id}"]`);
@@ -370,7 +374,6 @@ export function PackDetailPage({
   // The outline column is an auxiliary rail, not part of the reading measure:
   // closing it hands its width to the prose column, which keeps its own 64ch
   // cap (shell-space-ownership 2.2 / 3.3).
-  const outline = useCollapsibleRail("pack-detail");
 
   return (
     <div className="flex gap-6 p-6" data-testid="pack-page">

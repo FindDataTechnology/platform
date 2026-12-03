@@ -26,9 +26,20 @@ import {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
+// The presets' casting source moved to `fleet-packs/docs/wire-presets` (it was a
+// plain workspace dir in no repo). Prefer that checkout when it is beside us;
+// fall back to the old workspace path so an older layout still works.
+const PRESETS = [
+  path.join(ROOT, "..", "fleet-packs", "docs", "wire-presets"),
+  path.join(ROOT, "..", "docs", "wire-presets"),
+].find((d) => fs.existsSync(d));
+if (!PRESETS) {
+  console.error("[coherence] 判不出：找不到 wire-presets 铸造源（fleet-packs 或工作区 docs 两处都没有）");
+  process.exit(2);
+}
 const PACKS = [
-  path.join(ROOT, "..", "docs", "wire-presets", "pack-manifests", "wire-paper-trading.json"),
-  path.join(ROOT, "..", "docs", "wire-presets", "pack-manifests", "wire-strategy-lab.json"),
+  path.join(PRESETS, "pack-manifests", "wire-paper-trading.json"),
+  path.join(PRESETS, "pack-manifests", "wire-strategy-lab.json"),
 ];
 
 const load = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
