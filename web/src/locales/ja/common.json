@@ -3947,6 +3947,16 @@
       "exportFailed": "書き出しに失敗",
       "promote": "Studio へ昇格"
     },
+    "promote": {
+      "title": "「{{name}}」を Studio へ昇格",
+      "body": "このチームの稼働中設定——各ポストと現在のチューニング——を fork した Studio 下書きを作成し、新バージョンの起点にします。",
+      "forked": "含む：各ポストと現在のチューニング（モデル・リズム・KPI スロット）、編成、マウント済みスキル。",
+      "notForked": "含まない：記憶と会話履歴。",
+      "ok": "昇格下書きを作成しました",
+      "action": "Studio へ昇格",
+      "notConfigured": "Studio チャネルが未設定です",
+      "noOrigin": "このチームには昇格できるパック由来がありません"
+    },
     "credentialPack": {
       "title": "チーム資格情報",
       "unreadable": "読み取り不可",

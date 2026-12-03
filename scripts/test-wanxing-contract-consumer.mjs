@@ -78,6 +78,7 @@ test("3.4 spine: a contract-shaped entry lands in the supply catalog with the pr
     skills: [{ id: "case-retrieval" }],
     chatable: true,
     status: "paused",
+    status_as_of: "2026-11-13T00:00:00.000Z",
     turns7d: 3,
   };
   const { facades, dropped, coerced } = projectFacadeEntries([entry], {
@@ -88,11 +89,12 @@ test("3.4 spine: a contract-shaped entry lands in the supply catalog with the pr
   assert.equal(coerced, 0);
   const row = facades[0];
   // The spine's own promise to ITS consumers (contract: facades catalog).
-  for (const field of ["id", "name", "description", "version", "tags", "status", "chatable", "deployment", "annotation"]) {
+  for (const field of ["id", "name", "description", "version", "tags", "status", "status_as_of", "chatable", "deployment", "annotation"]) {
     assert.ok(field in row, `spine row must carry ${field}`);
   }
   assert.equal(row.id, entry.slug, "identity comes from the contract's slug, never a re-derivation");
   assert.equal(row.status, "paused", "a declared status passes through unchanged");
+  assert.equal(row.status_as_of, entry.status_as_of, "status_as_of passes through so freshness is legible");
   // The deployment join carries the bookkeeping AND the resolved state (unify-supply-
   // spine-lineage D5 / 10d588314: `deployment.state` says whether anything is actually
   // serving it, so a registered-but-undeployed agent is still findable). Assert the

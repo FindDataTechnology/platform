@@ -3947,6 +3947,16 @@
       "exportFailed": "Échec de l'export",
       "promote": "Promouvoir vers Studio"
     },
+    "promote": {
+      "title": "Promouvoir « {{name}} » vers Studio",
+      "body": "Crée un brouillon Studio qui fork la configuration en cours de cette équipe — ses postes et leurs réglages actuels — comme point de départ d'une nouvelle version.",
+      "forked": "Inclus : les postes de l'équipe et leurs réglages actuels (modèle, cadence, slots KPI), l'orchestration et les compétences montées.",
+      "notForked": "Non inclus : la mémoire et l'historique des conversations.",
+      "ok": "Brouillon de promotion créé",
+      "action": "Promouvoir vers Studio",
+      "notConfigured": "Le canal Studio n'est pas configuré",
+      "noOrigin": "Cette équipe n'a pas d'origine de pack à promouvoir"
+    },
     "credentialPack": {
       "title": "Identifiants de l'équipe",
       "unreadable": "Illisible",

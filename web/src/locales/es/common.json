@@ -3947,6 +3947,16 @@
       "exportFailed": "Error al exportar",
       "promote": "Ascender a Studio"
     },
+    "promote": {
+      "title": "Ascender «{{name}}» a Studio",
+      "body": "Crea un borrador de Studio que bifurca la configuración en ejecución de este equipo —sus puestos y sus ajustes actuales— como punto de partida de una nueva versión.",
+      "forked": "Incluido: los puestos del equipo y sus ajustes actuales (modelo, cadencia, ranuras KPI), la orquestación y las habilidades montadas.",
+      "notForked": "No incluido: la memoria y el historial de conversaciones.",
+      "ok": "Borrador de ascenso creado",
+      "action": "Ascender a Studio",
+      "notConfigured": "El canal de Studio no está configurado",
+      "noOrigin": "Este equipo no tiene un origen de paquete para ascender"
+    },
     "credentialPack": {
       "title": "Credenciales del equipo",
       "unreadable": "Ilegible",

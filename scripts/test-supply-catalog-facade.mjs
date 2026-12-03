@@ -43,6 +43,59 @@ test("a registered-but-undeployed agent appears as an undeployed facade", () => 
   assert.equal(f.deployment.provenance, "registry-agentcard");
 });
 
+test("an AgentCard whose slug is in the deployment ledger is not reported undeployed", () => {
+  // 2026-12-04 live defect: 5 of 32 facade rows said deployment.state
+  // "undeployed" while packs.db.pack_deployments held their slug — the fallback
+  // loop never consulted the ledger. A ledger hit must render unknown (the
+  // ledger carries no live state) and keep its bookkeeping, never "undeployed".
+  const bySlug = new Map([
+    ["packs-4fhjskpibrr2d0_9bxacqq-wx-alpha", { packId: "packs-4FHjSKpibRr2d0_9BXaCqQ", agentId: "wx-alpha", deployedAt: 1730000000000 }],
+  ]);
+  const { facades } = projectFacadeEntries([], {
+    bySlug,
+    registrations: [{ slug: "packs-4FHjSKpibRr2d0_9BXaCqQ-wx-alpha", name: "Alpha" }],
+    asOf: "2026-12-04",
+  });
+  assert.equal(facades.length, 1);
+  const f = facades[0];
+  assert.notEqual(f.deployment.state, UNDEPLOYED, "ledger has a row: must not claim never-deployed");
+  assert.equal(f.deployment.state, "unknown", "ledger reports no live state, so unknown");
+  assert.match(f.deployment.provenance, /ledger/, "provenance must name the deployment ledger");
+  assert.equal(f.deployment.packId, "packs-4FHjSKpibRr2d0_9BXaCqQ");
+  assert.equal(f.deployment.agentId, "wx-alpha");
+  assert.equal(f.deployment.deployedAt, 1730000000000);
+});
+
+test("case-mixed AgentCards hit the same ledger row and produce one facade", () => {
+  const bySlug = new Map([
+    ["packs-abc-wx-alpha", { packId: "packs-ABC", agentId: "wx-alpha", deployedAt: 7 }],
+  ]);
+  const { facades } = projectFacadeEntries([], {
+    bySlug,
+    registrations: [
+      { slug: "packs-ABC-wx-alpha", name: "Alpha" },
+      { slug: "packs-abc-wx-alpha", name: "Alpha dup" },
+    ],
+    asOf: "2026-12-04",
+  });
+  assert.equal(facades.length, 1, "one agent, one row");
+  assert.notEqual(facades[0].deployment.state, UNDEPLOYED);
+  assert.equal(facades[0].deployment.packId, "packs-ABC");
+});
+
+test("status_as_of passes through verbatim when the serving plane reports it", () => {
+  const { facades } = projectFacadeEntries(
+    [{ slug: "live-one", name: "Live One", description: "d", status: "idle", status_as_of: "2026-12-04T01:02:03.000Z" }],
+    { asOf: "2026-11-21" },
+  );
+  assert.equal(facades[0].status_as_of, "2026-12-04T01:02:03.000Z", "reported value passes through byte-for-byte");
+});
+
+test("status_as_of is absent when the serving plane does not report it", () => {
+  const { facades } = projectFacadeEntries([{ slug: "live-one", name: "Live One", description: "d", status: "idle" }], { asOf: "x" });
+  assert.equal("status_as_of" in facades[0], false, "absence is not filled with a fabricated instant");
+});
+
 test("a deployed agent is not also added from its AgentCard", () => {
   const { facades } = projectFacadeEntries(served, {
     registrations: [

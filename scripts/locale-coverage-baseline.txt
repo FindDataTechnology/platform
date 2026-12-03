@@ -36,12 +36,6 @@ fleets.ops.export  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredenti
 fleets.ops.exportFailed  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · pages/FleetsPage.tsx · 2026-11-18 存量
 fleets.ops.exportOk  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · pages/FleetsPage.tsx · 2026-11-18 存量
 fleets.ops.promote  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · pages/FleetsPage.tsx · 2026-11-18 存量
-fleets.promote.action  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · pages/FleetsPage.tsx · 2026-11-18 存量
-fleets.promote.body  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · pages/FleetsPage.tsx · 2026-11-18 存量
-fleets.promote.forked  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · pages/FleetsPage.tsx · 2026-11-18 存量
-fleets.promote.notForked  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · pages/FleetsPage.tsx · 2026-11-18 存量
-fleets.promote.ok  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · pages/FleetsPage.tsx · 2026-11-18 存量
-fleets.promote.title  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · pages/FleetsPage.tsx · 2026-11-18 存量
 inputRequest.pending  # 输入请求卡（在途车道 InputRequestCard） · components/InputRequestCard.tsx · 2026-11-18 存量
 memory.declaration.degraded  # 记忆声明抽屉（在途车道 MemoryDrawer） · components/fleet/MemoryDrawer.tsx · 2026-11-18 存量
 memory.declaration.hint  # 记忆声明抽屉（在途车道 MemoryDrawer） · components/fleet/MemoryDrawer.tsx · 2026-11-18 存量

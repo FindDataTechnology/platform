@@ -114,7 +114,7 @@ import { normalizeKnowledgeProfile, effectiveProfile } from "../knowledge-profil
 import { resolveReadPolicy, applyReadPolicy } from "../../lib/pack-memory.js";
 import { memoryRefClientFor, memoryRefSlug } from "../memory-refs.js";
 import * as engine from "../../task-engine.js";
-import { exportFleetToTemplate } from "../fleet-template.js";
+import { exportFleetToTemplate, buildPromotionContent } from "../fleet-template.js";
 import { createConfigChangeProposal, runIterationCast, retryIterationCast } from "../fleet-iteration.js";
 import { provisionFleetFromTemplate } from "../fleet-provisioner.js";
 import { fleetBindingHealth } from "../../lib/fleet-binding-health.js";
@@ -4510,41 +4510,34 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         code: "promote_no_origin",
       });
     }
-    let manifest = null;
+    // The draft forks the RUNNING instance, not the pack template (fix-fleet-
+    // promotion-forks-running-state): the tuned member rows + fleet orchestration
+    // are the only param-free truth. An uninstalled pack no longer blocks the
+    // fork — skills/mcpServers simply come up empty while the team still forks.
+    const db = getFleetDatabase();
+    const members = db.listMembers(fleet.id);
+    if (members.length === 0) {
+      return res.status(409).json({
+        error: "this fleet has no members to fork — nothing running to promote",
+        code: "promote_no_running_state",
+      });
+    }
+    let installedManifest = null;
     let installedVersion = null;
     try {
       const installed = dbModule.getInstalledPack(packId);
-      manifest = installed?.manifest ?? null;
+      installedManifest = installed?.manifest ?? null;
       installedVersion = installed?.version ?? null;
     } catch {
-      manifest = null;
+      installedManifest = null;
     }
-    if (!manifest) {
-      return res.status(409).json({ error: "installed pack manifest unreadable — nothing to fork", code: "promote_no_manifest" });
-    }
-    const content = {
-      kind: "team",
-      boundary: { name: `${fleet.name}（晋升稿）`, oneLine: manifest?.description ?? "", outOfScope: "" },
-      dataSources: [],
-      fleet: manifest?.fleet ?? { name: `${fleet.name}（晋升稿）`, members: [] },
-      agents: Array.isArray(manifest?.agents) ? manifest.agents : [],
-      mcpServers: Array.isArray(manifest?.mcpServers) ? manifest.mcpServers : [],
-      skills: Array.isArray(manifest?.skills) ? manifest.skills : [],
-      monitoring: {},
-      acceptance: [],
-      board: {},
-      // Provenance rides the document (spec: provenance 如实记录来源实例与时间).
-      _promotion: {
-        sourceFleetId: fleet.id,
-        sourceFleetName: fleet.name,
-        sourcePackId: packId,
-        sourcePackVersion: installedVersion,
-        promotedBy: user.email,
-        promotedAt: new Date().toISOString(),
-        forkScope: "preset/config/skills",
-        excluded: ["记忆", "会话历史"],
-      },
-    };
+    const content = buildPromotionContent({
+      fleet,
+      members,
+      installedManifest,
+      installedVersion,
+      promotedBy: user.email,
+    });
     const base = (process.env.FACET_BASE_URL || "").replace(/\/+$/, "");
     if (!base) {
       return res.status(503).json({ error: "supply-domain channel is not configured (FACET_BASE_URL)", code: "promote_channel_unconfigured" });
