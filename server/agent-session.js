@@ -1223,6 +1223,10 @@ async function switchPresetToInner(id, { freshSession = false } = {}) {
     // groups/owner reproduce the runtime's effective profile so nothing the
     // current identity narrowed re-opens.
     await (ctx.composeMcpPatch ?? ((w) => w()))(() => dshProfile.writeMcpPatch({
+        // This runs on a live runtime (preset switch, cron, overlay, worker slot),
+      // so it is the deferred tier by definition. Without it the write puts every
+      // remote entry back at the 4s READY budget and large servers never register.
+      deferredTier: true,
       mcpOverlay: ctx.runtimeMcpOverlay ?? null,
       userGroups: ctx.runtimeOwnerGroups ?? null,
       ownerEmail: ctx.runtimeOwnerEmail,
@@ -1251,6 +1255,10 @@ async function switchPresetToInner(id, { freshSession = false } = {}) {
     // switch is not half-applied (the next boot re-derives regardless).
     try {
       await (ctx.composeMcpPatch ?? ((w) => w()))(() => dshProfile.writeMcpPatch({
+        // This runs on a live runtime (preset switch, cron, overlay, worker slot),
+      // so it is the deferred tier by definition. Without it the write puts every
+      // remote entry back at the 4s READY budget and large servers never register.
+      deferredTier: true,
         mcpOverlay: ctx.runtimeMcpOverlay ?? null,
         userGroups: ctx.runtimeOwnerGroups ?? null,
         ownerEmail: ctx.runtimeOwnerEmail,
@@ -1574,6 +1582,10 @@ function listWorkspaces() {
       }
       try {
         await (ctx.composeMcpPatch ?? ((w) => w()))(() => dshProfile.writeMcpPatch({
+        // This runs on a live runtime (preset switch, cron, overlay, worker slot),
+      // so it is the deferred tier by definition. Without it the write puts every
+      // remote entry back at the 4s READY budget and large servers never register.
+      deferredTier: true,
           mcpOverlay: ctx.runtimeMcpOverlay ?? null,
           userGroups: ctx.runtimeOwnerGroups ?? null,
           ownerEmail: ctx.runtimeOwnerEmail,

@@ -1226,13 +1226,10 @@ ctx.wss.on("connection", (ws, req) => {
       }
 
       case "switch_session": {
-        if (!ctx.ready.dsh) {
-          ws.send(JSON.stringify({ type: "error", message: "Agent is still initializing" }));
-          break;
-        }
-        // Ownership gate (add-session-ownership): a session owned by another
-        // non-admin user is refused before the runtime is touched — not just
-        // hidden from the list.
+        // Ownership gate first (add-session-ownership): authorization must not
+        // depend on runtime readiness. A foreign client reaching a booting
+        // server has to be told it has no access, not "still initializing" —
+        // the latter hides the boundary behind a transient state.
         const access = chatHistory.accessSession(ws.user, data.id, {
           authEnabled: ctx.authEnabled,
           isAdmin: ctx.isAdminUser?.(ws.user),
@@ -1247,6 +1244,10 @@ ctx.wss.on("connection", (ws, req) => {
                   : `session ${data.id} not found`,
             })
           );
+          break;
+        }
+        if (!ctx.ready.dsh) {
+          ws.send(JSON.stringify({ type: "error", message: "Agent is still initializing" }));
           break;
         }
         // Reconnect resync guard (add-reconnect-resync): a machine-initiated

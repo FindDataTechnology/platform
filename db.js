@@ -1815,14 +1815,6 @@ const MIGRATIONS = [
         title UNINDEXED,
         tokenize='trigram'
       )`,
-      `CREATE TABLE IF NOT EXISTS knowledge_vectors (
-        id TEXT NOT NULL,
-        loc INTEGER NOT NULL,
-        vector BLOB NOT NULL,
-        model TEXT,
-        dim INTEGER,
-        PRIMARY KEY (id, loc)
-      )`,
     ],
   },
   {

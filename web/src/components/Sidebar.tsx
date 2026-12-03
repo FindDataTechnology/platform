@@ -152,7 +152,21 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
   // predicate stays client-side: only this shell knows it is the shell.
   const visibleNav = useMemo(() => {
     const slugs = resolvedLayout?.nav ?? FACTORY_PRESETS[FACTORY_PRESET_SLUG]!.nav!;
-    const byRegistry = new Map(registryFor("nav").map((e) => [e.slug, e]));
+    // Merge pack-declared nav surfaces (pack-declared-builtin-surfaces) into the
+    // registry lookup so a slug the reserved registry does not own (e.g.
+    // `knowledge`, declared by packs/knowledge) still resolves to a renderable
+    // entry. A declared slug is already gated by resolvedLayout.nav — this only
+    // supplies its label/testId.
+    const declared = (resolvedLayout?.declared ?? []).map(
+      (d) =>
+        ({
+          container: "nav",
+          slug: d.slug,
+          i18nKey: d.i18nKey,
+          testId: d.testId,
+        }) as (typeof NAV_SURFACES)[number],
+    );
+    const byRegistry = new Map(registryFor("nav", declared).map((e) => [e.slug, e]));
     return slugs
       .map((slug) => byRegistry.get(slug))
       .filter((e): e is (typeof NAV_SURFACES)[number] => Boolean(e))

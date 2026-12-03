@@ -674,6 +674,11 @@ export function registerPackRoutes(ctx) {
           },
         },
       });
+      // Tombstone the bootstrap declaration (pack-declared-builtin-surfaces): a
+      // built-in entry like `knowledge` is boot-bootstrapped so the default nav
+      // keeps it; an explicit uninstall must NOT be undone by the next boot, so
+      // record that this pack was deliberately removed.
+      try { ctx.db?.setPreference?.(`bootstrap.removed.${req.params.packId}`, "1"); } catch { /* preference is best-effort */ }
       // The pack root is gone: rewrite the skills patch so it stops listing
       // the dead root (full mode) — same rewrite/restart contract as install.
       await ctx.dshUpdateSkills?.().catch((e) => console.warn(`[packs] skills patch update failed: ${e.message}`));

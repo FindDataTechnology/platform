@@ -214,6 +214,11 @@ export function AgentMarketPage() {
               // a one-column list asked the reader to scroll dozens of screens
               // on a wide monitor (shell-space-ownership 4.2).
               layout="tile"
+              // Facets in a closable rail: at 800+ cards the filter block is an
+              // auxiliary column, and closing it hands its width to the grid
+              // (shell-space-ownership 2.2). Without this the hook in
+              // PackMarketView is unreachable (`rail` is false for "top").
+              filters="rail"
               // The detail is a page now: the market lists, the page trades.
               onOpenDetail={(id) => navigate(`/agents/${encodeURIComponent(id)}`)}
             />

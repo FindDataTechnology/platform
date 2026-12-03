@@ -6557,6 +6557,10 @@
       "searchUsage": "搜索 {{total}} 次 · 引用率 {{rate}}",
       "attestations": "复核",
       "attestationFailed": "失败 {{count}} 次"
+    },
+    "rail": {
+      "show": "显示列表",
+      "hide": "隐藏列表"
     }
   }
 }

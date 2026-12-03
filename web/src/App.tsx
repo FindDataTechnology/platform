@@ -162,6 +162,16 @@ const PreviewDrawer = lazy(() => import("@/components/preview/PreviewDrawer"));
 export default function App() {
   const auth = useAuthStore();
   const config = useAppConfig();
+  // 知识库入口由 pack 声明驱动 (pack-declared-builtin-surfaces): mounted only when
+  // an installed pack declares nav/knowledge. An older server ships no
+  // `declared` list ⇒ treat the reserved `knowledge` as present so pre-change
+  // behavior holds (the nav would still list it). The server already gates
+  // `resolvedLayout.nav`; this gates the ROUTE so an uninstall unmounts it.
+  const knowledgeDeclared =
+    !config.resolvedLayout || // older server: no declared list ⇒ keep mounted
+    (config.resolvedLayout.declared ?? []).some(
+      (d) => d.container === "nav" && d.slug === "knowledge",
+    );
   // The socket identity is fixed at upgrade. Reconnecting when the trusted
   // identity changes is what lets optional SSO swap the anonymous socket for
   // an identity-scoped one (and back on sign-out).
@@ -414,7 +424,7 @@ export default function App() {
               collapsed={navCollapsed}
               onPin={navState === "icon" ? () => setNav("expanded") : undefined}
               onCollapse={navState === "expanded" ? () => setNav("icon") : undefined}
-              onHide={navState === "expanded" ? () => setNav("hidden") : undefined}
+              onHide={navState !== "hidden" ? () => setNav("hidden") : undefined}
             />
           </div>
         )}
@@ -493,7 +503,7 @@ export default function App() {
                 routes redirect so bookmarks keep resolving. /trace/:turnId
                 stays a top-level page — chat turn deep links land on it. */}
             <Route path="/inbox" element={<InboxPage />} />
-            <Route path="/knowledge" element={<DocumentsPage send={send} />} />
+            <Route path="/knowledge" element={knowledgeDeclared ? <DocumentsPage send={send} /> : <Navigate to="/chat" replace />} />
             <Route path="/resources" element={<ResourcesPage send={send} />} />
             <Route path="/memory" element={<MemoryPage />} />
             <Route path="/agents" element={<AgentMarketPage />} />
@@ -563,7 +573,7 @@ export default function App() {
             <Route path="/boards/:line" element={<BoardsPage />} />
 
             <Route path="/office" element={<OfficeDocsPage />} />
-            <Route path="/documents" element={<Navigate to="/knowledge" replace />} />
+            <Route path="/documents" element={<Navigate to={knowledgeDeclared ? "/knowledge" : "/chat"} replace />} />
             <Route path="/external/:appId" element={<ExternalServicePage />} />
 
             {/* Configuration moved into the Settings modal. These redirects

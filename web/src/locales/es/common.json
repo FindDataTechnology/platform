@@ -6557,6 +6557,10 @@
       "searchUsage": "{{total}} búsquedas · tasa de citación {{rate}}",
       "attestations": "Atestaciones",
       "attestationFailed": "{{count}} ejecuciones fallidas"
+    },
+    "rail": {
+      "show": "Mostrar lista",
+      "hide": "Ocultar lista"
     }
   }
 }

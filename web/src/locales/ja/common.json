@@ -6557,6 +6557,10 @@
       "searchUsage": "検索 {{total}} 回 · 引用率 {{rate}}",
       "attestations": "検証",
       "attestationFailed": "失敗 {{count}} 回"
+    },
+    "rail": {
+      "show": "リストを表示",
+      "hide": "リストを隠す"
     }
   }
 }

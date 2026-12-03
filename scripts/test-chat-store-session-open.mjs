@@ -337,3 +337,25 @@ test("3.4 an uncached switch never keeps the previous session's paging state", (
   assert.equal(state().transcriptOldestSeq, null);
   assert.ok(state().sessionWindowMeta.has("L"), "but L's meta stays in the cache for its re-entry");
 });
+
+// The e2e asserts this and fails on its FIRST attempt, then passes on retry —
+// so the reducer contract below is not what breaks. Pinning it here separates
+// "the store restored" from "something re-flipped the view after it did": if
+// this ever goes red, the bug is in the store; while it stays green, the fault
+// is in the live wiring (the deep-link effect or a late server frame).
+test("an unknown-session switch restores the cached previous view", () => {
+  reset();
+  apply(loaded("C", ["gamma one", "answer to gamma one"]));
+  assert.equal(state().currentSessionId, "C");
+
+  // Clearing the cache first would make the restore fall back to turns: [],
+  // so assert the cached path (the one the e2e takes) restores the view.
+  state().activateSession("missing");
+  assert.equal(state().currentSessionId, "missing");
+  assert.equal(state().pendingSession, "missing");
+
+  apply({ type: "error", message: "session missing not found" });
+  assert.equal(state().currentSessionId, "C", "restored to the session the user was reading");
+  assert.equal(state().pendingSession, null);
+  assert.equal(state().turns.length, 2, "and its transcript is back");
+});

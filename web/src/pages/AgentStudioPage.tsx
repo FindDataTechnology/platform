@@ -23,6 +23,7 @@ import { ArrowLeft, Blocks, PanelLeft, PanelRight, Pencil, Plus, Sparkles, X } f
 import { useChatStore } from "@platform/core";
 import { useAuthStore } from "@/hooks/useAuth";
 import { useExtensionsStore } from "@/hooks/useExtensionsStore";
+import { useCollapsibleRail } from "@/hooks/useCollapsibleRail";
 import * as bp from "@/lib/blueprint-api";
 import type { Blueprint, BlueprintContent, BlueprintSummary, TrialReport, ValidationVerdict } from "@/lib/blueprint-api";
 import type { PackManifestAgent, PackManifestMcp, PackManifestSkill } from "@/lib/packs-api";
@@ -184,7 +185,16 @@ export function AgentStudioPage({
   const [judgeDefault, setJudgeDefault] = useState<bp.JudgeDefaultProbe | null>(null);
 
   // ── pane visibility (narrow-screen collapse, spec 窄屏降级) ──────────────
-  const [showLibrary, setShowLibrary] = useState(true);
+  // The library column is a page rail (openspec: shell-space-ownership, 6.1):
+  // the persisted preference IS the visibility, so the narrow-screen button and
+  // the rail toggle cannot disagree.
+  const libraryRail = useCollapsibleRail("studio-library");
+  const showLibrary = !libraryRail.collapsed;
+  const setShowLibrary = useCallback((v: boolean | ((prev: boolean) => boolean)) => {
+    const next = typeof v === "function" ? v(showLibrary) : v;
+    if (next === showLibrary) return;
+    libraryRail.toggle();
+  }, [showLibrary, libraryRail]);
   const [showInspector, setShowInspector] = useState(true);
 
   const docRef = useRef<Blueprint | null>(null);

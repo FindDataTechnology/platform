@@ -43,6 +43,21 @@ test.describe("sidebar collapse", () => {
     await expect(page.getByTestId("nav-rail").locator("a[title]").first()).toHaveAttribute("title", /.+/);
   });
 
+  // The spec's hide scenario says "WHEN the rail is in a NON-HIDDEN state",
+  // covering the icon rail too — hiding used to be reachable only from
+  // expanded, so a user on the icon rail had to expand first.
+  test("the hide control is reachable from the icon rail, not only from expanded", async ({ page }) => {
+    await gotoChat(page);
+    await page.getByTestId("nav-collapse").click();
+    await expect(rail(page)).toHaveAttribute("data-collapsed", "true");
+
+    const hide = page.getByTestId("nav-hide");
+    await expect(hide).toBeVisible();
+    await hide.click();
+    await expect(rail(page)).toHaveCount(0);
+    await expect(page.getByTestId("nav-recall")).toBeVisible();
+  });
+
   test("the hide control removes the rail and the recall button brings it back", async ({ page }) => {
     await gotoChat(page);
     const hide = page.getByTestId("nav-hide");

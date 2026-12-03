@@ -357,6 +357,12 @@ jobs:
       - name: Committed tree completeness
         run: node scripts/check-committed-tree.mjs
 
+      # 版本对齐（knowledge-product-extraction D2）：运行时装到的 fd-knowledge 必须
+      # 与 package.json 钉的版本一致。错配时平台照常起、只是悄悄跑旧的 knowledge
+      # 实现——没有这一步，`npm ci` 装的版本和钉的版本分叉无人发现。
+      - name: Knowledge package version alignment
+        run: node scripts/check-knowledge-pkg.mjs
+
       # Facet 角色靠逐文件 COPY：index.js 新 import 一个未上清单的模块，平台角色
       # 照常起、只有 facet 角色 CrashLoop（2026-12-01 sha-e96eb10 实撞：
       # run-domain-client.js 漏进 COPY 行 → /app/facet/index.js ERR_MODULE_NOT_FOUND）。
