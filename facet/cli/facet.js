@@ -26,6 +26,15 @@ import { LANE, LANE_LABEL, findCapability, selectLane } from "./mcp-auth-capabil
 import { loadBindings, upsertBinding, removeBinding, resolveBinding } from "./key-bindings.mjs";
 import { startWireBridge } from "./wire-bridge.mjs";
 import { validateListing } from "@finddatatechnology/run-card";
+import {
+  FACET_MODULE_KINDS,
+  moduleEntries,
+  moduleFilePath,
+  renderModuleEntry,
+  upsertModuleBlock,
+} from "../../lib/harness-modules.js";
+import { moduleTarget } from "../../lib/harness-catalog.js";
+import * as appliedLedger from "../../lib/applied-ledger.js";
 
 // Version lives in package.json only — a hardcoded copy shipped 0.1.0 for
 // three releases (caught by `npx @finddatatechnology/facet@0.1.2 --version`).
@@ -61,6 +70,7 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
                           [--project <dir>] [--base <url>] [--registry <url>]
                           [--write-mcp|--no-write-mcp] [--oauth [--oauth-client <id>]]
   facet update [packRef] [--target <t>] [--base <url>]   # 重取最新版快照（无订阅副作用）
+  facet uninstall <packRef> [--target <t>] [--force]   # 只撤台账登记过的字节（MCP 配置不动）
   facet list [--base <url>] [--line <l>] [--limit <n>] [--json]     # 列目录（不知 id 时用）
   facet search <关键词> [--base <url>] [--line <l>] [--limit <n>] [--json]
   facet auth [packRef] [--target <t>] [--project <dir>] [--write-mcp]
@@ -175,6 +185,7 @@ function parseArgs(argv) {
     else if (a === "--write-mcp") out.writeMcp = true;
     else if (a === "--no-write-mcp") out.noWriteMcp = true;
     else if (a === "--oauth") out.oauth = true;
+    else if (a === "--force") out.force = true;
     else if (a === "--oauth-client") out.oauthClient = rest.shift();
     else if (a === "--refresh") out.refresh = true;
     else if (a === "--status") out.status = true;
@@ -575,7 +586,7 @@ async function recordInstall(rec) {
 
 // The snapshot write path shared by install and update — an update's bytes
 // are a fresh install's bytes by construction.
-async function writeSkillSnapshot(base, detail, dir, { quiet = false } = {}) {
+async function writeSkillSnapshot(base, detail, dir, { quiet = false, harness = null } = {}) {
   const version = detail.version;
   const skills = detail.manifest?.skills ?? [];
   let ok = 0;
@@ -590,10 +601,73 @@ async function writeSkillSnapshot(base, detail, dir, { quiet = false } = {}) {
     const skillDir = path.join(dir, skill.name);
     await mkdir(skillDir, { recursive: true });
     await writeFile(path.join(skillDir, "SKILL.md"), body, "utf8");
+    // Ledger entry: skills are a directory, so the hash is the tree digest.
+    // Without this an uninstall has no way to tell the pack's skill dirs from
+    // directories the user made themselves.
+    if (harness) {
+      appliedLedger.record({
+        harness, kind: "skills", path: skillDir, hash: appliedLedger.hashTree(skillDir),
+        packId: detail.id, version: String(version),
+      });
+    }
     if (!quiet) console.log(`  ✓ ${path.join(skillDir, "SKILL.md")}`);
     ok += 1;
   }
   return ok;
+}
+
+// ── Declarative modules (§4.1/§4.2/§4.3) ────────────────────────────────────
+// Write the four module kinds into the landing spots the harness catalog
+// declares, one managed block per (kind, pack) so two packs in one file do not
+// overwrite each other. Returns {written, skipped}.
+async function writeModuleSnapshot(detail, { harness, project, quiet = false }) {
+  const manifest = detail.manifest ?? {};
+  const version = String(detail.version);
+  const written = [];
+  const skipped = [];
+  for (const kind of FACET_MODULE_KINDS) {
+    const entries = moduleEntries(manifest, kind);
+    if (entries.length === 0) continue;
+    const declared = moduleTarget(harness, kind);
+    if (!declared) {
+      // Honesty-degrade: the harness's catalog record names no location, so
+      // there is nowhere to put it. Guessing a path is how a pack lands in a
+      // directory nobody reads and looks installed.
+      skipped.push(kind);
+      if (!quiet) console.log(`  · ${kind}：该 harness 不支持（catalog 未声明落点），已跳过`);
+      continue;
+    }
+    const target = resolveHomePath(declared, project);
+    if (kind === "instructions") {
+      await mkdir(path.dirname(target), { recursive: true });
+    } else {
+      await mkdir(target, { recursive: true });
+    }
+    for (const entry of entries) {
+      const file = moduleFilePath(kind, entry, target, harness);
+      const { marker, text } = renderModuleEntry(kind, entry, { packId: detail.id, harness });
+      let current = "";
+      try { current = await readFile(file, "utf8"); } catch (err) { if (err?.code !== "ENOENT") throw err; }
+      await writeFile(file, upsertModuleBlock(current, marker, text), "utf8");
+      const block = text.trimEnd();
+      appliedLedger.record({
+        harness, kind, path: file, hash: appliedLedger.hashOf(block), marker,
+        packId: detail.id, version,
+      });
+      written.push(file);
+      if (!quiet) console.log(`  ✓ ${kind}: ${file}`);
+    }
+  }
+  return { written, skipped };
+}
+
+// `~` in a catalog landing spot is the user's home; a project-level install
+// re-roots it under the project. Both forms are declared paths, never guesses.
+function resolveHomePath(declared, project) {
+  const p = String(declared);
+  const rel = p.startsWith("~/") ? p.slice(2) : p;
+  if (!p.startsWith("~/")) return p;
+  return project ? path.join(path.resolve(project), rel) : path.join(HOME(), rel);
 }
 
 export async function loadCredentials() {
@@ -1218,10 +1292,15 @@ async function install(opts) {
   const { dir, scope } = targetDir(opts);
   const version = detail.version;
   const skills = detail.manifest?.skills ?? [];
+  const hasModules = FACET_MODULE_KINDS.some((k) => moduleEntries(detail.manifest, k).length > 0);
 
   console.log(`谦面 Facet · 安装 ${detail.name}（${detail.id}）v${version} → ${opts.target}（${scope}）`);
-  if (skills.length === 0) console.log("  （该智能体没有技能条目）");
-  await writeSkillSnapshot(base, detail, dir);
+  if (skills.length === 0 && !hasModules) console.log("  （该智能体没有技能或声明式模块条目）");
+  await writeSkillSnapshot(base, detail, dir, { harness: opts.target });
+  const modules = await writeModuleSnapshot(detail, { harness: opts.target, project: opts.project });
+  if (modules.skipped.length > 0) {
+    console.log(`  （本 target 不支持的模块：${modules.skipped.join("、")}——已如实跳过，未写入任何猜测路径）`);
+  }
   // 记下装自哪个市场（fix-supply-machine-faces 6.1）：update 之前一律回落到
   // 官方基址，自部署者装完再更新会静默从别人的市场拉同一 id——装成不是自己
   // 发布的那份。base 随记录走，update 才能按记录解析。
@@ -1338,6 +1417,55 @@ async function install(opts) {
   const creds = await detectCredentials(opts.target);
   printCredentialGuidance(creds, opts.target, base);
   console.log(`把智能体装进运行时（对话/Agent 服务）请到壹座：设置 → 智能体 → 我的（订阅后一键安装）。`);
+}
+
+// ── uninstall (§4.4) ────────────────────────────────────────────────────────
+// Removes only what the applied ledger proves this pack wrote and that is
+// still byte-identical. MCP configuration is deliberately left alone: it is a
+// shared utility another installed pack may be pointing at, and the
+// pack-installation spec has always drawn that line.
+async function uninstall(opts) {
+  const packId = opts.packRef ? extractPackId(opts.packRef) : null;
+  if (!packId) throw new Error("缺少智能体引用——用法见 facet help");
+  const harness = opts.target;
+  const filters = { harness, packId };
+  if (opts.project) filters.project = path.resolve(opts.project);
+  let records = appliedLedger.list(filters);
+  if (records.length === 0) {
+    // A pack may have been installed into several targets; say so rather than
+    // reporting "nothing to do" for a pack that is plainly installed.
+    const elsewhere = appliedLedger.list({ packId }).map((r) => r.harness);
+    if (elsewhere.length > 0) {
+      console.log(`台账里没有 ${packId} 在 ${harness} 的写入；它装在：${[...new Set(elsewhere)].join("、")}。`);
+      return;
+    }
+    console.log(`台账里没有 ${packId} 的任何写入——不删任何字节（无记录的片段不是我们的）。`);
+    return;
+  }
+
+  let removed = 0;
+  let warned = 0;
+  for (const rec of records) {
+    const out = appliedLedger.retract(rec);
+    if (out.outcome === appliedLedger.retractOutcome.REMOVED) {
+      removed += 1;
+      console.log(`  ✓ ${rec.kind} ${rec.path}`);
+    } else if (out.outcome === appliedLedger.retractOutcome.MODIFIED) {
+      warned += 1;
+      console.log(`  ! ${rec.kind} ${rec.path} — ${out.reason}`);
+      if (opts.force) {
+        const again = appliedLedger.retract(rec, { confirmModified: true });
+        if (again.outcome === appliedLedger.retractOutcome.REMOVED) { removed += 1; warned -= 1; }
+      }
+    } else if (out.outcome === appliedLedger.retractOutcome.MISSING) {
+      console.log(`  · ${rec.kind} ${rec.path} — ${out.reason}（台账条目已清）`);
+    } else {
+      console.log(`  · ${rec.kind} ${rec.path} — ${out.reason}`);
+    }
+  }
+  const installs = (await loadInstalled()).filter((r) => !(r.packId === packId && r.target === harness));
+  await saveInstalled(installs);
+  console.log(`\n完成：移除 ${removed} 处写入${warned > 0 ? `；${warned} 处被手工改过、未动（加 --force 才删）` : ""}。MCP 配置未动。`);
 }
 
 // ── prefs: 萬星调用者偏好（add-caller-preferences） ─────────────────────────
@@ -1728,7 +1856,8 @@ async function update(opts) {
     const root = rec.scope === "项目级" && rec.project ? rec.project : HOME();
     const dir = path.join(root, SKILLS_SUBDIR[rec.target], "skills");
     console.log(`↻ ${label} v${rec.version} → v${detail.version}（重取快照）；${fromNote}`);
-    await writeSkillSnapshot(base, detail, dir);
+    await writeSkillSnapshot(base, detail, dir, { harness: rec.target });
+    await writeModuleSnapshot(detail, { harness: rec.target, project: rec.project, quiet: true });
     await recordInstall({ ...rec, base, version: detail.version, installedAt: new Date().toISOString() });
     upgraded += 1;
   }
@@ -2478,6 +2607,7 @@ if (isMain) {
     else if (opts.command === "bind") await bindRun(opts);
     else if (opts.command === "bridge") await bridgeRun(opts);
     else if (opts.command === "update") await update(opts);
+    else if (opts.command === "uninstall") await uninstall(opts);
     else if (opts.command === "list") await listRun(opts);
     else if (opts.command === "search") await searchRun(opts);
     else if (opts.command === "publish") await publishRun(opts);

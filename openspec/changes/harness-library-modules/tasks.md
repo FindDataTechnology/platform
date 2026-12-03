@@ -24,23 +24,23 @@
 
 ## 4. facet CLI 写入与撤回
 
-- [ ] 4.1 `facet install` 在 skills 之后按 catalog 落点写四类模块：区块类用 `<!-- facet:<kind>:begin/end -->` 托管区块，幂等；每次写入登记台账。
-- [ ] 4.2 skills 写入后补台账记录（path + 聚合 hash）。
-- [ ] 4.3 未声明落点的模块：安装报告如实标「该 harness 不支持 <kind>」并跳过，绝不猜路径。
-- [ ] 4.4 新 `facet uninstall <packRef> --target <t>`：读台账 → 逐条 `retract` → 清条目；MCP 配置不删；被改区块先警告需确认。
-- [ ] 4.5 `facet update` 按台账记录解析来源（base + version），不再回落市场默认基址。
-- [ ] 4.6 CLI 测试（`node --test`，隔离 `FACET_APPLIED_PATH` 指向临时文件）：安装→台账→撤回往返；区块外字节不变；被改区块警告；不支持模块跳过。
+- [x] 4.1 `facet install` 在 skills 之后按 catalog 落点写四类模块：区块类用 `<!-- facet:<kind>:begin/end -->` 托管区块，幂等；每次写入登记台账。
+- [x] 4.2 skills 写入后补台账记录（path + 聚合 hash）。
+- [x] 4.3 未声明落点的模块：安装报告如实标「该 harness 不支持 <kind>」并跳过，绝不猜路径。
+- [x] 4.4 新 `facet uninstall <packRef> --target <t>`：读台账 → 逐条 `retract` → 清条目；MCP 配置不删；被改区块先警告需确认。
+- [x] 4.5 `facet update` 按台账记录解析来源（base + version），不再回落市场默认基址。
+- [x] 4.6 CLI 测试（`node --test`，隔离 `FACET_APPLIED_PATH` 指向临时文件）：安装→台账→撤回往返；区块外字节不变；被改区块警告；不支持模块跳过。
 
 ## 5. 永忆合流
 
-- [ ] 5.1 `fd-memory/src/connect/import/deliver.ts` 改用共享台账（若 `~/.facet` 不可用则回退自有 pending，保持独立可用）；保留 `<!-- yongyi:memory:begin/end -->` 标记不变。
-- [ ] 5.2 测试：facet 与永忆写同一指令文件的两个区块 → 两个区块并存，任一方撤回只动自己，另一方与区块外逐字节不变。
+- [x] 5.1 `fd-memory/src/connect/import/deliver.ts` 改用共享台账（若 `~/.facet` 不可用则回退自有 pending，保持独立可用）；保留 `<!-- yongyi:memory:begin/end -->` 标记不变。
+- [x] 5.2 测试：facet 与永忆写同一指令文件的两个区块 → 两个区块并存，任一方撤回只动自己，另一方与区块外逐字节不变。
 
 ## 6. hosted 执行面物化（harness-adapter）
 
-- [ ] 6.1 `agent-runner` composition 在既有 persona/skills/MCP/workspace 之后，按 catalog 落点物化四类模块；dsh 默认路径不变。
-- [ ] 6.2 无落点模块：recorded warning 指名，绝不静默丢弃、绝不猜路径。
-- [ ] 6.3 契约测试：ACP harness 带一个 command + 一个 rule 物化到声明落点；无 subagents 落点时 subagent 降级并记警告。
+- [x] 6.1 `agent-runner` composition 在既有 persona/skills/MCP/workspace 之后，按 catalog 落点物化四类模块；dsh 默认路径不变。
+- [x] 6.2 无落点模块：recorded warning 指名，绝不静默丢弃、绝不猜路径。
+- [x] 6.3 契约测试：ACP harness 带一个 command + 一个 rule 物化到声明落点；无 subagents 落点时 subagent 降级并记警告。
 
 ## 7. 验证装置（真数据，不是绿测试）
 
@@ -58,3 +58,11 @@
 
 - 本 change 依赖 `unify-harness-capability-domain` 的 catalog 已落地（`lib/harness-catalog.json` 存在即满足）；两者不抢同一 spec。
 - 归档前跑 `openspec validate harness-library-modules --strict`。
+
+## 执行记录（2026-12-03，§4–§6）
+
+- §4：`facet install` 在 skills 之后按 catalog 落点写四类模块；区块标记带 packId（`facet:<kind>:<packId>`），两个 pack 写同一文件互不覆盖。`facet uninstall <packRef> [--force]` 只撤台账登记过且哈希仍一致的字节，MCP 配置与用户自有内容不动。`--force` 才删被手工改过的区块。`facet update` 走同一写入面。不支持落点的模块在安装报告里如实列出并跳过。
+- §4.6：`scripts/test-facet-cli-modules.mjs` 4/4（真实 CLI + 隔离 FACET_HOME + 桩市场）；`lib/applied-ledger.test.js` 9/9 仍绿。
+- §5：`deliverAndRecord()` 在既有 `deliverToTarget()` 之上登记共享台账，动态 import（永忆脱离谦面仍可独立安装）；台账不可达即回退，不阻塞送达。`dist/test/shared-ledger.test.js` 证明两个区块并存、撤一个只动自己、用户自有内容逐字节不变。
+- §6：`lib/agent-serving.js` 把非空的四类集合放进 descriptor；`agent-runner/compose-acp.js` 按 catalog 落点物化到私有 workspace（`~/` 重挂到 workspace 下，保留 harness 自己的尾部布局），无落点即 recorded warning 并返回 `unmappedModules`。`agent-runner/test/modules.test.mjs` 3/3；`memory.test.mjs` + `workspace.test.mjs` 22/22 无回归。
+- 已知限制：`gemini-cli` 的 commands 为 TOML 形状取自其文档，未在本机真机验证（§7.1 覆盖）；`agent-runner` 只有 claude-code / cursor 两个 ACP harness 有 execute facet，其余落点未声明 = 不支持，属如实降级。

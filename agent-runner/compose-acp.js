@@ -16,10 +16,18 @@
 // the tree falls under the same uid-ownership guard — a runner-written tree
 // is owned by the child runtime's identity, whatever harness that is.
 
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ensureHomeOwnership } from "./compose.js";
-import { getHarness } from "../lib/harness-catalog.js";
+import { canonicalHarnessId, getHarness, moduleTarget } from "../lib/harness-catalog.js";
+import {
+  FACET_MODULE_KINDS,
+  moduleEntries,
+  moduleFilePath,
+
+  renderModuleEntry,
+  upsertModuleBlock,
+} from "../lib/harness-modules.js";
 
 // The SAME suffix the dsh persona preset row carries (compose.js — one
 // composition voice across harnesses). Both literals must stay in lockstep;
@@ -97,7 +105,60 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
     writeFileSync(path.join(dir, "SKILL.md"), body);
   }
 
-  return { workspace, dataDir, dataQuotaMb, unmapped: [], layout };
+  const unmappedModules = materializeDeclaredModules({
+    workspace, descriptor, harnessName, log,
+  });
+
+  return { workspace, dataDir, dataQuotaMb, unmapped: [], unmappedModules, layout };
+}
+
+// §6: the four declaration-only module kinds, into the landing spots the
+// harness catalog names. Modules land in the private workspace (never the
+// user's home — a hosted deployment has no user home to write to), so the
+// declared `~/…` spot is re-rooted under `workspace/` and keeps its tail. A
+// kind the harness declares no spot for is NAMED, never guessed: the same
+// honesty rule the CLI applies, because a silently dropped module is a pack
+// that reads different in the cloud than on the user's machine.
+function materializeDeclaredModules({ workspace, descriptor, harnessName, log }) {
+  // The descriptor itself carries the four sets (lib/agent-serving.js); a
+  // test fixture that only supplies them on a nested manifest still works.
+  const manifest = descriptor.packManifest ?? descriptor;
+  const harness = canonicalHarnessId(harnessName) ?? harnessName;
+  const packId = descriptor.packId ?? "pack";
+  const unmapped = [];
+  for (const kind of FACET_MODULE_KINDS) {
+    const entries = moduleEntries(manifest, kind);
+    if (entries.length === 0) continue;
+    const declared = moduleTarget(harness, kind);
+    if (!declared) {
+      unmapped.push(kind);
+      continue;
+    }
+    // `~/.claude/commands` → `<workspace>/.claude/commands`; the tail is the
+    // harness's own convention, which is what makes it native.
+    const rel = declared.startsWith("~/") ? declared.slice(2) : declared;
+    const target = path.join(workspace, rel);
+    try {
+      if (kind === "instructions") mkdirSync(path.dirname(target), { recursive: true });
+      else mkdirSync(target, { recursive: true });
+      for (const entry of entries) {
+        const file = moduleFilePath(kind, entry, target, harness);
+        const { marker, text } = renderModuleEntry(kind, entry, { packId, harness });
+        let current = "";
+        try { current = readFileSync(file, "utf8"); } catch (err) { if (err?.code !== "ENOENT") throw err; }
+        writeFileSync(file, upsertModuleBlock(current, marker, text));
+      }
+    } catch (err) {
+      // A module that cannot land must not sink the deployment: the agent is
+      // still useful without it, and the warning is the record.
+      unmapped.push(kind);
+      log.warn(`[agent-runner] ${kind} could not materialize for '${harnessName}': ${err?.message || err}`);
+    }
+  }
+  if (unmapped.length > 0) {
+    log.warn(`[agent-runner] harness '${harnessName}' declares no location for ${unmapped.join(", ")} — those modules did not land`);
+  }
+  return unmapped;
 }
 
 // One ACP wire row per registry MCP reference — the http branch of the
