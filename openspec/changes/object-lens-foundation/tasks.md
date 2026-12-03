@@ -33,4 +33,5 @@
 ## Workflow follow-up
 
 - Sync the delta specs into `openspec/specs/` and archive this change after rollout.
+  - 2026-12-03: `object-addressability` (new cross-repo capability) synced to the root spec repo (finddata-openspec `444a6a7`). Archive deliberately withheld: this workflow requires archive after rollout, and 5.3 is the live-acceptance evidence for that rollout; no recorded walkthrough exists elsewhere. Archive once 5.3 records the walkthrough + a pre-change row.
 - View Spec (block types, user-orchestrable boards) is the next cut on top of this foundation — do not start it inside this change.
