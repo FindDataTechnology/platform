@@ -38,6 +38,7 @@ import { createAppAuth } from "./gateway/app-auth.js";
 import { createMpBindings } from "./gateway/mp-bindings.js";
 import { PLATFORM_DATA_DIR, storeDir } from "./paths.js";
 import { cellMemoryConfig, memberTokenFor } from "@finddatatechnology/yongyi-client";
+import { describeFleetMemoryCoordinate, memberMountFrom } from "./lib/fleet-memory-coordinate.js";
 import { registerDocumentRoutes } from "./server/routes/documents.js";
 import { registerKnowledgeRoutes } from "./server/routes/knowledge.js";
 import { registerOfficeDocRoutes } from "./server/routes/office-docs.js";
@@ -659,6 +660,17 @@ app.get("/api/debug/tool-registry", async (req, res) => {
   } catch (err) {
     res.status(502).json({ error: err?.message || String(err) });
   }
+});
+// Read-only: the resolved memory coordinates for one fleet member, so "the
+// digest cannot see what the member wrote" is answered by comparing the two
+// roots instead of reading code (align-fleet-member-memory-coordinate 2.1).
+app.get("/api/debug/fleet-memory-coordinate", (req, res) => {
+  if (!ctx.requireAdmin(req, res)) return;
+  const fleetId = typeof req.query.fleetId === "string" ? req.query.fleetId : "";
+  const memberId = typeof req.query.memberId === "string" ? req.query.memberId : "";
+  if (!fleetId || !memberId) return res.status(400).json({ error: "fleetId and memberId are required" });
+  if (typeof ctx.fleetMemoryCoordinate !== "function") return res.status(503).json({ error: "fleet memory not initialized" });
+  res.json(ctx.fleetMemoryCoordinate(fleetId, memberId));
 });
 // Preview drawer file serving — mounted with the other /api routes, BEFORE the
 // static SPA fallback, so the catch-all cannot shadow /api/files.
@@ -2518,6 +2530,45 @@ ctx.fleetTurnLedger = createFleetTurnLedger({
   // installed. Keeping the lever off is also the rollback: the three-segment
   // path stays the default and stays tested.
   const mergeOwnShared = String(process.env.FD_MEMORY_DIGEST_MERGE_OWN_SHARED ?? "") === "1";
+  // The member's memory-mount coordinate (align-fleet-member-memory-coordinate).
+  // A fleet member's MCP mount writes under `d/<entry.packId>/<agentId>` (the
+  // runner's memoryNamespaceFor), while the digest's own segment reads
+  // `d/<fleetId>/<memberId>`. For an a2a member the mount is the remote
+  // deployment's pack root; for a pack-declared persona the member row carries
+  // pack_id + target_id. Resolve the mount side so the digest can read it too.
+  // Changing the mount to the fleet root would require pushing fleet identity
+  // into the remote agent and would break its deployment-scoped token, so the
+  // invariant is closed on the read side instead (design's explicit fallback).
+  ctx.memberMemoryMount = (memberId) => {
+    if (!memberId) return null;
+    try {
+      const member = getFleetDatabase().getMember(memberId);
+      return memberMountFrom({ member, agents: catalog.listAgents?.() ?? [] });
+    } catch { /* coordinate is best-effort; the digest still renders */ }
+    return null;
+  };
+  // Debug/health face: both sides named, no secrets (change 2.1).
+  ctx.fleetMemoryCoordinate = (fleetId, memberId) =>
+    describeFleetMemoryCoordinate({ fleetId, memberId, mount: ctx.memberMemoryMount(memberId) });
+  // Read the member's mount root as a read-only extra segment. The mount token
+  // is scoped to that member's own agent project — this never widens what one
+  // member can see.
+  const readMemberMountDigest = async (mount, query) => {
+    const cfg = cellMemoryConfig(process.env);
+    const owner = ctx.runtimeOwnerEmail ?? null;
+    if (!cfg || !owner) return null;
+    const tok = await memberTokenFor(cfg, { packId: mount.packId, memberId: mount.agentId, ownerEmail: owner });
+    const u = new URL(`${cfg.url}/digest`);
+    u.searchParams.set("project", mount.agentId);
+    if (query) u.searchParams.set("q", query);
+    u.searchParams.set("k", "5");
+    u.searchParams.set("budget", "800");
+    const res = await fetch(u, { headers: { authorization: `Bearer ${tok}` }, signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return null;
+    const json = await res.json().catch(() => null);
+    const block = typeof json?.digest === "string" ? json.digest : (json?.block ?? "");
+    return typeof block === "string" && block.trim() ? block : null;
+  };
   ctx.fleetMemoryDigest = async (fleetId, memberTitle, memberId = null, scope = "own+shared") => {
     const m = await memoryFor();
     if (!m) return null;
@@ -2527,7 +2578,18 @@ ctx.fleetTurnLedger = createFleetTurnLedger({
       scope,
       ...(mergeOwnShared ? { mergeOwnShared: true } : {}),
     });
-    return typeof out?.block === "string" && out.block.trim() ? out.block : null;
+    const base = typeof out?.block === "string" && out.block.trim() ? out.block : null;
+    let mountBlock = null;
+    if (scope === "own+shared" && memberId) {
+      const mount = ctx.memberMemoryMount(memberId);
+      if (mount && !(mount.packId === fleetId && mount.agentId === memberId)) {
+        try {
+          mountBlock = await readMemberMountDigest(mount, memberTitle ?? "");
+        } catch { /* a missing mount read degrades the section, never the turn */ }
+      }
+    }
+    if (!base && !mountBlock) return null;
+    return [base, mountBlock && `【岗位记忆】\n${mountBlock}`].filter(Boolean).join("\n\n");
   };
 }
 // Settle backstop (agent-fleet-runs): the seam settles after each TURN, but a
