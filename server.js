@@ -1399,11 +1399,20 @@ async function initDshAgent() {
     // every known preset individually was O(n²) and dominated boot (139
     // presets, 6.5–6.9s profile). The snapshot is identical to each per-call
     // read at this point of boot.
-    const catalogView = (await import("./catalog.js")).mergedView();
-    for (const pid of knownPresetIds()) {
-      try { skillDirsByPreset[pid] = await personaSkillDirs(pid, { catalogView }); }
-      catch (e) { console.warn(`[dsh] scoped skills for ${pid} unavailable: ${e?.message || e}`); skillDirsByPreset[pid] = []; }
-    }
+    //
+    // Measured 2026-12-03: this loop was the largest UNATTRIBUTED block of the
+    // wake — `profile=24725ms` against 13.7s of named segments, with the loop
+    // itself behind no `timed()`. It is now its own segment, and it reports the
+    // counts that explain the number rather than just a duration.
+    await timed("persona-skills", async () => {
+      const catalogView = (await import("./catalog.js")).mergedView();
+      const ids = knownPresetIds();
+      for (const pid of ids) {
+        try { skillDirsByPreset[pid] = await personaSkillDirs(pid, { catalogView }); }
+        catch (e) { console.warn(`[dsh] scoped skills for ${pid} unavailable: ${e?.message || e}`); skillDirsByPreset[pid] = []; }
+      }
+      console.log(`[wake-sub] persona-skills detail: ${ids.length} preset(s), ${Object.values(skillDirsByPreset).filter((d) => d && d.length).length} with extra roots`);
+    });
   }
   const presetsPatchPath = await timed("presets-patch", () => writePresetsPatch({ skillDirsByPreset }));
   // The permission-mode overlay swaps the bridge row to the subclass that
