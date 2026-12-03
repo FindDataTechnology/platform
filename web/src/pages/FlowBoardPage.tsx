@@ -897,6 +897,7 @@ export function FlowBoardPage() {
                         acceptance: c.acceptance.map((row, j) => (j === i ? { ...row, ...p } : row)),
                       }));
                       return (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: the acceptance rows are an ordered form draft; position is the row identity
                         <div key={i} className="space-y-1 rounded-md border border-border p-2" data-testid="compose-acceptance-row">
                           <div className="flex items-center gap-2">
                             <Select
@@ -1023,14 +1024,14 @@ export function FlowBoardPage() {
                 <p className="text-muted-foreground">{t("flows.card.noAttempts")}</p>
               ) : null}
               {attempts?.attempts.map((a, i) => (
-                <div key={`a${i}`} data-testid="flow-card-attempt">
+                <div key={`${a.time}-${a.kind ?? ""}-${a.state ?? ""}`} data-testid="flow-card-attempt">
                   #{i + 1} · {a.state ?? "—"} · {a.success ? t("flows.card.attemptPass") : t("flows.card.attemptFail")}
                   {a.time ? ` · ${formatWhen(a.time)}` : ""}
                   {a.error ? <span className="text-destructive"> · {a.error}</span> : null}
                 </div>
               ))}
-              {attempts?.reassignments.map((r, i) => (
-                <div key={`r${i}`} className="text-muted-foreground" data-testid="flow-card-reassignment">
+              {attempts?.reassignments.map((r) => (
+                <div key={`${r.at}-${r.from?.stationId ?? ""}-${r.to?.stationId ?? ""}`} className="text-muted-foreground" data-testid="flow-card-reassignment">
                   {t("flows.card.reassigned")}：{r.from?.stationId ?? "—"} → {r.to?.stationId ?? "—"}
                   {r.reason ? ` · ${r.reason}` : ""} · {formatWhen(r.at)}
                 </div>

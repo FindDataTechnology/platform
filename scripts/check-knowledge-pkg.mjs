@@ -11,7 +11,7 @@ try {
   actual = JSON.parse(
     fs.readFileSync(path.join(root, "node_modules/@finddatatechnology/fd-knowledge/package.json"), "utf8"),
   ).version;
-} catch (err) {
+} catch {
   console.error("fd-knowledge is not installed in this checkout");
   process.exit(1);
 }

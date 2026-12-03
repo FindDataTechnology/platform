@@ -130,6 +130,67 @@ test("8.1 full lifecycle, then a takeover that keeps session and history", async
   assert.equal(trail[0].reason, "换组复核");
 });
 
+test("6.4 agent front door: agent creates and comments; the human alone dispatches and accepts", async () => {
+  // The split is a server-side approval gate, not a tool list. This drives the
+  // real MCP bridge and the real human routes through one card so a passing
+  // run means the two halves agree: the agent can move work along, but the
+  // two rulings that commit it stay human.
+  const h = await harness();
+  await call(h.base, "PUT", "/api/flows/content", CONTENT);
+  const AGENT = "flow-agent@example.com";
+
+  const created = await call(h.base, "POST", "/api/flows/mcp/card_create", {
+    ownerEmail: AGENT, flowId: "content", stationId: "draft", prompt: "起草年度报告", title: "年度报告",
+  });
+  assert.equal(created.status, 200, JSON.stringify(created.body));
+  const id = created.body.card.id;
+  assert.equal(columnOf(engine.getTask(id)), "backlog", "agent-created cards wait for arrangement");
+  assert.equal(engine.getRecord(id).paused, true, "and are not enqueued by the agent");
+
+  // Agent tries to dispatch/accept before the human does anything: refused
+  // before any card lookup, and the card does not move.
+  for (const verb of ["dispatch", "accept"]) {
+    const denied = await call(h.base, "POST", `/api/flows/mcp/${verb}`, { ownerEmail: AGENT, id });
+    assert.equal(denied.status, 403, `${verb} is human-only`);
+    assert.equal(denied.body.error, "approval_gate_human_only");
+  }
+  assert.equal(engine.getRecord(id).flow.stationId, "draft", "a refusal is not a side effect");
+  assert.equal(engine.getRecord(id).paused, true);
+
+  // Human dispatches; execution ends in review, not done.
+  assert.equal((await call(h.base, "POST", `/api/flows/cards/${id}/dispatch`, {})).status, 200);
+  let card = engine.getTask(id);
+  for (let i = 0; i < 100; i += 1) {
+    card = engine.getTask(id);
+    if (card.state === "done") break;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  assert.equal(columnOf(card), "review");
+
+  // Agent comments — records only, station and verdict stay put.
+  const commented = await call(h.base, "POST", "/api/flows/mcp/card_comment", {
+    ownerEmail: AGENT, id, body: "已完成初稿",
+  });
+  assert.equal(commented.status, 200, JSON.stringify(commented.body));
+  const shown = await call(h.base, "GET", `/api/flows/mcp/card_show?ownerEmail=${encodeURIComponent(AGENT)}&id=${id}`);
+  assert.equal(shown.status, 200, JSON.stringify(shown.body));
+  assert.equal(shown.body.comments.items.at(-1).body, "已完成初稿");
+  assert.equal(shown.body.card.flow.stationId, "draft", "commenting did not move the card");
+  assert.equal(shown.body.card.flow.verdict ?? null, null, "commenting did not rule");
+
+  // Still refused mid-flight, after the turn has run.
+  const midflight = await call(h.base, "POST", "/api/flows/mcp/dispatch", { ownerEmail: AGENT, id });
+  assert.equal(midflight.status, 403);
+  assert.equal(midflight.body.error, "approval_gate_human_only");
+
+  // Human accepts; only the ruling reaches done.
+  const accepted = await call(h.base, "POST", `/api/flows/cards/${id}/accept`, {
+    artifacts: [{ path: "draft.md", bytes: 2048 }],
+  });
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+  assert.equal(columnOf(engine.getTask(id)), "done");
+});
+
 test("8.2 rollback rehearsal: without the flow field, the engine behaves as before", async () => {
   // The rollback story must be true, not aspirational: a record with NO flow
   // attribution runs, persists and reloads exactly like a pre-change record.

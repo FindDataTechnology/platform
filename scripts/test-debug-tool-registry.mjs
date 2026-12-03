@@ -29,7 +29,7 @@ test("the handler is wired into handleRequest", () => {
 test("it returns names only, never schemas or descriptions", () => {
   const body = SRC.slice(SRC.indexOf("#rpcDebugToolRegistry(params)"));
   const fn = body.slice(0, body.indexOf("\n  async handleRequest"));
-  assert.match(fn, /\.schemas\(\)\.map\(\(s\) => s\?\.name\)/, "names come from schemas().name");
+  assert.match(fn, /\.schemas\?\.\(\)[\s\S]*?\.map\(\(s\) => s\?\.name\)/, "names come from schemas().name");
   assert.ok(!/description/.test(fn), "no description field may ride the payload");
   assert.ok(!/inputSchema|parameters/.test(fn), "no schema may ride the payload");
 });

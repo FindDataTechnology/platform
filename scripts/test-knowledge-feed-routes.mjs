@@ -6,7 +6,6 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import * as knowledge from "../knowledge-store.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -16,6 +15,9 @@ process.env.PLATFORM_DATA_DIR = tmp;
 process.env.DB_PATH = path.join(tmp, "app.db");
 process.env.KNOWLEDGE_DIR = path.join(tmp, "knowledge");
 
+// Env must land before knowledge-store.js (it binds paths/db at module load);
+// static imports hoist, so it is imported dynamically here.
+const knowledge = await import("../knowledge-store.js");
 const db = await import("../db.js");
 await db.initDb();
 

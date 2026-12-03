@@ -1,5 +1,4 @@
 // Thin host wrapper — implementation lives in fd-knowledge.
-import fs from "node:fs";
 import path from "node:path";
 import "./knowledge-package.js";
 import { lintBundle, formatReport } from "@finddatatechnology/fd-knowledge/core/knowledge-lint.js";

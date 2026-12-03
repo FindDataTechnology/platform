@@ -109,7 +109,14 @@ test("没有对应记录的成员：载入后仍判 no-task", async () => {
 });
 
 test("超出容差窗口：判 outside-tolerance（不拿今天的库存补几天前那一轮）", async () => {
-  await bootWith([dailyRecord({ id: "job_boot_old", lastRun: new Date(Date.now() - 5 * 86_400_000).toISOString() })]);
+  // Daily cadence (not the weekday rule): a weekday rule spans a 3-day gap
+  // across a weekend, which widens the window to 6 days and makes a 5-day-old
+  // lastRun look salvageable depending on the calendar day the test runs on.
+  await bootWith([dailyRecord({
+    id: "job_boot_old",
+    cron: "30 9 * * *",
+    lastRun: new Date(Date.now() - 5 * 86_400_000).toISOString(),
+  })]);
   assert.equal(cron.makeUpInterruptedBeat({ fleetId: FLEET, memberId: MEMBER, runId: "run_old" }), "outside-tolerance");
 });
 
