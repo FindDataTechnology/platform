@@ -293,7 +293,7 @@ function PillarDashboardSection({
           <h3 className="mb-1 text-xs font-medium text-muted-foreground">{t("packs.specSheet.dashboardSlots")}</h3>
           <ul className="flex flex-wrap gap-1.5">
             {dashboard.slots!.map((s) => (
-              <li key={`${s.ref}-${s.label}`} className="rounded bg-muted px-1.5 py-0.5 text-xs">
+              <li key={`${s.ref}-${s.label}`} className="rounded bg-muted px-1.5 py-1 text-xs">
                 <span className="text-muted-foreground">{titleOf.get(s.ref) ?? s.ref} · </span>
                 {s.label}{s.unit ? ` (${s.unit})` : ""}
               </li>
