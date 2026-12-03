@@ -10,7 +10,7 @@
 // Run: node --test scripts/test-wake-metrics-parser.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseStartupTimeoutLine } from "../lib/wake-metrics.js";
+import { parseStartupTimeoutLine, MCP_CLIENT_LINE } from "../lib/wake-metrics.js";
 
 test("still counts a startup budget timeout", () => {
   assert.equal(
@@ -32,4 +32,26 @@ test("ignores lines that are not a wake-time server loss", () => {
   assert.equal(parseStartupTimeoutLine("mcp-client(x): reconnected and re-synced tools (attempt 1/200)"), null);
   assert.equal(parseStartupTimeoutLine("[dsh-bridge] child process spawned at +21ms"), null);
   assert.equal(parseStartupTimeoutLine(undefined), null);
+});
+
+test("every client diagnostic on stderr is forwardable, not just the failures", () => {
+  // The bridge used to drop these after `#ready`, so a server could be
+  // disconnected for hours with its own explanation thrown away. The filter is
+  // "this line is about a server", not "this line reports a failure" — the
+  // connect/disconnect transitions are evidence too.
+  for (const line of [
+    "mcp-client(fd-open-data-mcp): connection attempt failed: timed out",
+    "mcp-client(steward): server is disconnected",
+    "mcp-client(library): reconnected and re-synced tools (attempt 1/200)",
+  ]) {
+    assert.ok(MCP_CLIENT_LINE.test(line), `should forward: ${line}`);
+  }
+  // Must not catch every line of stderr — that would flood the platform log.
+  for (const line of [
+    "[dsh-bridge] child process spawned at +21ms",
+    "some unrelated library warning",
+    "",
+  ]) {
+    assert.equal(MCP_CLIENT_LINE.test(line), false, `should not forward: ${line}`);
+  }
 });
