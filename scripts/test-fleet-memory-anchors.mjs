@@ -25,6 +25,15 @@ fs.mkdirSync(process.env.DSH_HOME, { recursive: true });
 
 const { createFleetDatabase } = await import("../server/routes/fleets-db.js");
 const { aggregateWeek, moversLine, buildWeeklyBody, runFleetCostDigests } = await import("../server/fleet-cost-digest.js");
+// Real capture gate (not a param stub): the producer must get `true` only when
+// the fact kind passes KIND_PARTITION and writeFact actually POSTs f/<fleetId>.
+const { createFleetMemoryCapture, fleetMemoryFor } = await import("@finddatatechnology/yongyi-client");
+
+function seedFleet(id) {
+  const db = createFleetDatabase({ file: path.join(tmpRoot, `fleets-${id}-${Date.now()}-${Math.random()}.db`) });
+  db.createFleet({ id, name: id, ownerEmail: "gate@test", state: "active", decisionPolicy: null, sourceTemplate: null, defaultModel: null, effort: null, contextBudget: null, orchestration: { posts: [], edges: [], constraints: {} }, createdAt: Date.now(), updatedAt: Date.now() });
+  return db;
+}
 
 // ── 补丁1: the anchor line on the turn fact ──────────────────────────────────
 // The capture closure lives in server.js (wired to ctx) — replay its exact
@@ -189,4 +198,75 @@ test("capture title: ok:true outcome reads 回合成功 (O10 — no status field
   assert.equal(captureStatusOf(failed), "failed");
   const skipped = { ok: false, skipped: true, error: "not ready" };
   assert.equal(captureStatusOf(skipped), "skipped");
+});
+
+// ── Real gate: the producer + KIND_PARTITION + writeFact (not a param stub) ──
+// fix-fleet-cost-weekly-memory-anchors: the old SDK's closed five-kind set made
+// capture() return false for cost-weekly/budget, while the producer ignored it.
+// This arm drives the REAL capture gate against a fake HTTP seam and asserts
+// the page lands at f/<fleetId> with the person token. Old SDK ⇒ false/zero
+// POST ⇒ red.
+function memoryFake() {
+  const posts = [];
+  const impl = async (input, init = {}) => {
+    const u = String(input);
+    if (u.endsWith("/admin/mint")) {
+      const ns = JSON.parse(init.body || "{}").namespace;
+      return { ok: true, status: 200, json: async () => ({ token: `tok-${ns}`, id: "t" }) };
+    }
+    if (u.endsWith("/pages") && init.method === "POST") {
+      const body = JSON.parse(init.body || "{}");
+      posts.push({ ...body, auth: init.headers?.authorization });
+      return { ok: true, status: 200, json: async () => ({ project: body.project }) };
+    }
+    throw new Error(`unexpected fetch ${u}`);
+  };
+  return { posts, impl };
+}
+
+test("real gate: cost-weekly capture returns true and lands at f/<fleetId>", async () => {
+  const data = fs.mkdtempSync(path.join(tmpRoot, "mem-"));
+  const { posts, impl } = memoryFake();
+  const fm = await fleetMemoryFor(
+    { CELL_MEMORY_ENABLED: "1", CELL_MEMORY_URL: "http://memory.test", CELL_MEMORY_PLATFORM_TOKEN: "plat", CELL_MEMORY_DATA: data },
+    "gate@test",
+    impl,
+  );
+  assert.ok(fm, "memory client built");
+  const cap = createFleetMemoryCapture({ memory: fm, clock: () => 1 });
+  const db = seedFleet("fleet_g1");
+  const seen = [];
+  const captureFact = (fleetId, memberId, kind, title, body) =>
+    cap.capture(fleetId, memberId, kind, title, body).then((ok) => { seen.push(ok); return ok; });
+
+  const n = await runFleetCostDigests({ fleetsDb: db, captureFact, listActiveFleets: () => [{ id: "fleet_g1", state: "active" }], written: new Map() });
+  assert.equal(n, 1);
+  assert.equal(seen[0], true, "capture must accept cost-weekly (old five-kind gate returned false)");
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].project, "f/fleet_g1", "weekly cost page lands in f/<fleetId>");
+  assert.equal(posts[0].auth, "Bearer tok-u/gate@test", "f/ project is written with the person token");
+  assert.equal(posts[0].metadata.kind, "cost-weekly");
+
+  // budget 同臂：同一真实门，不落 d/ 分区。
+  assert.equal(await cap.capture("fleet_g1", "fleet", "budget", "模型预算日报", "exhausted=[]"), true);
+  assert.equal(posts[1].project, "f/fleet_g1");
+  assert.equal(posts[1].metadata.kind, "budget");
+});
+
+test("sweep warns when the capture gate rejects cost-weekly (no silent drop)", async () => {
+  const db = seedFleet("fleet_w1");
+  const warnings = [];
+  const orig = console.warn;
+  console.warn = (...args) => warnings.push(args.join(" "));
+  try {
+    await runFleetCostDigests({
+      fleetsDb: db,
+      captureFact: async () => false,
+      listActiveFleets: () => [{ id: "fleet_w1", state: "active" }],
+      written: new Map(),
+    });
+  } finally {
+    console.warn = orig;
+  }
+  assert.ok(warnings.some((w) => w.includes("[fleet-cost-digest]") && w.includes("fleet_w1")), `expected reject warning, got ${JSON.stringify(warnings)}`);
 });
