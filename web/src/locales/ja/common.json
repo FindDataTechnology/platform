@@ -6006,7 +6006,9 @@
       "unknownAuthor": "不明",
       "omitted": "古いコメント {count} 件は省略されました",
       "commentPlaceholder": "コメントを追加（カードは移動しません）",
-      "commentSubmit": "コメント"
+      "commentSubmit": "コメント",
+      "acceptance": "受け入れ基準",
+      "noAcceptance": "このステーションは基準を宣言していません（手動承認）。"
     },
     "view": {
       "single": "単一軸",
@@ -6050,7 +6052,8 @@
         "target": "対象",
         "expect": "期待値",
         "rubric": "評価基準"
-      }
+      },
+      "switchToFlow": "代わりに新しいフローを宣言"
     },
     "filter": {
       "search": "カードを検索",

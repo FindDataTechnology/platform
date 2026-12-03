@@ -6006,7 +6006,9 @@
       "unknownAuthor": "未知",
       "omitted": "另有 {count} 条较早评论未显示",
       "commentPlaceholder": "添加评论（不改变卡片状态）",
-      "commentSubmit": "评论"
+      "commentSubmit": "评论",
+      "acceptance": "验收判据",
+      "noAcceptance": "本站点未声明判据——签收时需人工确认。"
     },
     "view": {
       "single": "单轴",
@@ -6050,7 +6052,8 @@
         "target": "目标",
         "expect": "期望值",
         "rubric": "判据说明"
-      }
+      },
+      "switchToFlow": "改为声明新流程"
     },
     "filter": {
       "search": "搜索卡片",

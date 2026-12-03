@@ -6006,7 +6006,9 @@
       "unknownAuthor": "inconnu",
       "omitted": "{count} commentaire(s) antérieur(s) non affiché(s)",
       "commentPlaceholder": "Ajouter un commentaire (sans déplacer la carte)",
-      "commentSubmit": "Commenter"
+      "commentSubmit": "Commenter",
+      "acceptance": "Critères d'acceptation",
+      "noAcceptance": "Cette station ne déclare aucun critère : signature manuelle."
     },
     "view": {
       "single": "Axe unique",
@@ -6050,7 +6052,8 @@
         "target": "cible",
         "expect": "attendu",
         "rubric": "grille"
-      }
+      },
+      "switchToFlow": "Déclarer plutôt un nouveau flux"
     },
     "filter": {
       "search": "Rechercher des cartes",

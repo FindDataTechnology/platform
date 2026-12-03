@@ -6006,7 +6006,9 @@
       "unknownAuthor": "desconocido",
       "omitted": "{count} comentario(s) anterior(es) no mostrado(s)",
       "commentPlaceholder": "Añadir un comentario (no mueve la tarjeta)",
-      "commentSubmit": "Comentar"
+      "commentSubmit": "Comentar",
+      "acceptance": "Criterios de aceptación",
+      "noAcceptance": "Esta estación no declara criterios: la firma es manual."
     },
     "view": {
       "single": "Eje único",
@@ -6050,7 +6052,8 @@
         "target": "destino",
         "expect": "esperado",
         "rubric": "rúbrica"
-      }
+      },
+      "switchToFlow": "Declarar un flujo nuevo"
     },
     "filter": {
       "search": "Buscar tarjetas",

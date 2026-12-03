@@ -6006,7 +6006,9 @@
       "unknownAuthor": "unknown",
       "omitted": "{count} earlier comment(s) not shown",
       "commentPlaceholder": "Add a comment (does not move the card)",
-      "commentSubmit": "Comment"
+      "commentSubmit": "Comment",
+      "acceptance": "Acceptance criteria",
+      "noAcceptance": "This station declares no criteria — sign-off is manual."
     },
     "view": {
       "single": "Single axis",
@@ -6050,7 +6052,8 @@
         "target": "target",
         "expect": "expect",
         "rubric": "rubric"
-      }
+      },
+      "switchToFlow": "Declare a new flow instead"
     },
     "filter": {
       "search": "Search cards",
