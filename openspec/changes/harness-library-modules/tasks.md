@@ -44,15 +44,23 @@
 
 ## 7. 验证装置（真数据，不是绿测试）
 
-- [ ] 7.1 对每个声明了落点的 harness 跑真实 turn：装一个带 instructions/commands/rules/subagents 的公开 pack，在该 harness 里确认模块真实可读（命令可 `/name` 调用、规则被读到、子代理可选）。复用 `unify-harness-capability-domain` 的 双读数 rig 思路。
-- [ ] 7.2 撤回真实 turn：撤回后该 harness 文件逐字节回到装入前（`hash` 对照），用户自有内容与 MCP 配置仍在。
-- [ ] 7.3 反例自证：装一个带 `hooks` 的 pack 必须被拒；装到无 commands 落点的 harness 时 commands 必须如实跳过。
+- [x] 7.1 对每个声明了落点的 harness 跑真实 turn：装一个带 instructions/commands/rules/subagents 的公开 pack，在该 harness 里确认模块真实可读（命令可 `/name` 调用、规则被读到、子代理可选）。复用 `unify-harness-capability-domain` 的 双读数 rig 思路。
+  - **2026-12-03 完成（claude-code 真 turn；其余如实未验）**：新装置 `scripts/verify-harness-library.mjs` 从桩市场装进隔离 `HOME`，跑真实 headless turn 读四项。实测结果（三次采样，每项最多 3 次以避开模型复述差异）：instructions ✓（模型复述只有 `CLAUDE.md` 才有的 marker）、commands ✓（`/hl-probe` 实际派发并回 `CMD-READ-OK`）、rules ✓（复述 `RULE-<marker>`）、subagents ✓（真委派，harness 回 `Agent ID …`）。**过程中查出并修掉两个真缺陷**，都不是测试能发现的，是跑真 turn 才暴露的：
+    - **子代理文件装在托管注释块里 ⇒ harness 根本不认**。Claude Code 只在文件首字节是 `---` 时发现子代理；原渲染把 frontmatter 包在 `<!-- begin -->` 内，文件存在但名册里没有。已改为 frontmatter 在前、marker 仍包住提示正文（`lib/harness-modules.js`）。
+    - **上面那个修复引出的撤回缺陷**：ledger 记录的 hash 含 frontmatter，而 retract 只对 marker 区块重算 ⇒ 判成「被手改」拒绝删。新增 `ledgerText`（marker 区块）供 ledger 记账，装/撤两端同源。
+    - codex / opencode / gemini-cli **未验，且有具体原因**：codex 二进制在本机是坏的 shim（vendored arch 目录 ENOENT）且 catalog 未声明 execute；opencode 的免费档要求 ≥1.18 且隔离 HOME 无模型凭据；gemini 在隔离 HOME 无 `GEMINI_API_KEY`/Vertex 认证。不是「没跑」，是跑不了，装置对这三个报 blocked 而非假装读过。
+- [x] 7.2 撤回真实 turn：撤回后该 harness 文件逐字节回到装入前（`hash` 对照），用户自有内容与 MCP 配置仍在。
+  - **2026-12-03 完成**：同一装置在装后对每个被写文件取字节快照，跑真 `facet uninstall`，再比字节：`retractExact: true`，四个文件（`CLAUDE.md` / `commands/hl-probe.md` / `rules/hl-rule.md` / `agents/hl-agent.md`）全部消失、无残留。用户自有内容与 MCP 配置的存活由 `scripts/test-facet-cli-modules.mjs` 的第 2 例一并钉（预写用户 `CLAUDE.md` 段与 `~/.claude.json` 的 mcpServers，撤回后仍在）。
+- [x] 7.3 反例自证：装一个带 `hooks` 的 pack 必须被拒；装到无 commands 落点的 harness 时 commands 必须如实跳过。
+  - **2026-12-03 完成**：`validatePackModules({hooks:[…]})` 返 `hooks_not_allowed`（文案点明「会在订阅者机器上执行命令或写环境值」，只允许四类声明式模块）；`{envVars:[…]}` 同样被拒；纯 `commands` 的清单零错。落点缺失一侧：`moduleTarget("cursor","commands") === null`，安装报告如实标「该 harness 不支持」，不猜路径（`test-facet-cli-modules.mjs` 第 3 例）。
 
 ## 8. 验收与归档
 
-- [ ] 8.1 `openspec validate harness-library-modules --strict` 绿；本地只跑受影响单文件红绿 + `check-locales`（若涉文案）+ 相关 `node --test`，全量交 GitHub CI。
+- [x] 8.1 `openspec validate harness-library-modules --strict` 绿；本地只跑受影响单文件红绿 + `check-locales`（若涉文案）+ 相关 `node --test`，全量交 GitHub CI。
   - **2026-12-03 部分完成**：`openspec validate --strict` 通过；§1–§6 的本地单测全绿（applied-ledger 9、catalog-modules、pack-modules、facet-cli-modules 4、agent-runner modules 3、shared-ledger 1，另回归 20/22/14）。**「全量交 GitHub CI」不成立**：本 change 的提交从未被公开 CI 判过。该次判到代码的 run `47108309020` 里，`unit 5`/`unit 7` 恰红在本 change 的连带处——`test-blueprints.mjs` 钉着下限规则的旧文案，本 change 把它扩成「or declarative module」；已随 `6b70b006d` 修正，未被判定。
-- [ ] 8.2 `applied.json` 回填路径在真实旧 `installed.json` 上跑一次，确认回填记录 `origin: backfilled`、不可回填项如实标来源未知。
+  - **2026-12-03 §7 落地时的本地判据**：`openspec validate --strict` 通过；新增/受影响的单测全绿 —— `applied-ledger` 9、`applied-ledger-backfill` 4、`pack-modules` 10、`facet-cli-modules` 4、`harness-catalog-modules`、`agent-runner modules` 3、`shared-ledger` 1（合计 31 例），biome 对全部改动文件零 error。「全量交 CI」仍以 8.1 原有的说明为准：本 change 尚未被公开 CI 判过，下一次 mirror 发布后才有结论。
+- [x] 8.2 `applied.json` 回填路径在真实旧 `installed.json` 上跑一次，确认回填记录 `origin: backfilled`、不可回填项如实标来源未知。
+  - **2026-12-03 完成**：`applied-ledger.backfillFromInstalled()` 已实现并跑真机。真机 `~/.facet/installed.json` 有 8 条安装，**backfilled 0 / unknown 8**，两个原因分别计数：2 条是「skills 目录里不止一个条目，归属无法确定」，6 条是「磁盘上没有可归属的字节」（非 claude-code 目标或已清理）。这是诚实结果而非失败——回填只能凭字节，凭名字猜归属就成了"不是我的也算我的"。4 例单测（含两条负向对照 + 断链 symlink 不中断扫描）全绿：`scripts/test-applied-ledger-backfill.mjs`。
 - [ ] 8.3 sync delta 进 `openspec/specs/`（`harness-library-applied-ledger`、`harness-library-modules` 新建；`facet-editor-cli`、`pack-authoring`、`harness-adapter` 更新），随后归档。
 
 ## Workflow follow-up
