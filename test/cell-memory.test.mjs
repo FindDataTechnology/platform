@@ -187,3 +187,44 @@ test("merge lever (6.3): the flag rides the readDigest options and is inert on a
     assert.equal(calls[0].budget, 1200, "the budget is unchanged by the lever");
   });
 });
+
+// add-memory-feed 7.2: a feed key, when the deployment supplies one, replaces
+// the person token on READ paths only. A feed is a narrow view of one memory
+// root; handing it to a write would either be refused by the service or widen
+// the grant, so the split is the contract, not an optimisation.
+test("CELL_MEMORY_FEED: lands on the config, and reads carry it while writes keep the person token", async () => {
+  const base = { CELL_MEMORY_ENABLED: "1", CELL_MEMORY_URL: "http://mem", CELL_MEMORY_PLATFORM_TOKEN: "plat", CELL_MEMORY_DATA: "/d" };
+
+  // Absent → the config is shaped exactly as before (no feedKey key at all).
+  const off = cellMemoryConfig(base);
+  assert.equal(off.feedKey, undefined);
+  assert.equal(Object.hasOwn(off, "feedKey"), false, "absent means the key is absent — the pre-change shape");
+
+  // Present → it rides the config.
+  assert.equal(cellMemoryConfig({ ...base, CELL_MEMORY_FEED: "fk-live" }).feedKey, "fk-live");
+
+  // And the client sends it on reads only: seed a person token on disk so no
+  // mint happens, then read /pages and write a digest while watching headers.
+  const dir = mkdtempSync(join(tmpdir(), "cellmem-feed-"));
+  try {
+    const { createClusterMemoryClient } = await import("@finddatatechnology/yongyi-client");
+    const seen = [];
+    const fetchImpl = async (url, init = {}) => {
+      seen.push({ url: String(url), method: init.method ?? "GET", auth: init.headers?.authorization });
+      if ((init.method ?? "GET") === "GET") return { ok: true, status: 200, json: async () => [] };
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    };
+    const cm = createClusterMemoryClient({ url: "http://mem", token: "person-token", feedKey: "fk-live", fetchImpl });
+    await cm.readShared("p", 5);
+    await cm.writeDigest("p", "t", "b");
+
+    // Both paths hit /pages; the method is what tells them apart (read=GET,
+    // write=POST) — filtering on the URL would have matched the wrong one.
+    const read = seen.find((s) => s.method === "GET");
+    const write = seen.find((s) => s.method === "POST");
+    assert.equal(read.auth, "Bearer fk-live", "reads carry the feed key");
+    assert.equal(write.auth, "Bearer person-token", "writes keep the person token");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
