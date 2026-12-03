@@ -111,6 +111,7 @@ import {
   SEVERITY_RANK,
 } from "./fleets-db.js";
 import { normalizeKnowledgeProfile, effectiveProfile } from "../knowledge-profile.js";
+import { resolveReadPolicy, applyReadPolicy } from "../../lib/pack-memory.js";
 import { memoryRefClientFor, memoryRefSlug } from "../memory-refs.js";
 import * as engine from "../../task-engine.js";
 import { exportFleetToTemplate } from "../fleet-template.js";
@@ -125,6 +126,23 @@ import { facetRequest } from "../../gateway/facet-proxy.js";
 
 const DENSE_CADENCE_MS = 10 * 60 * 1000; // design D7: <10min cadence needs confirmation
 const KPI_SLOT_LIMIT = 8;
+
+// Effective knowledge profile with the read axis resolved through the runtime
+// chain (honor-pack-memory-read-policy): fleet override > pack manifest
+// memory.read > cell default. The pack is the fleet's installed source
+// template. Returns the profile shape the injector consumes (memory + read).
+function effectiveKnowledgeProfileFor(db, { cellRaw, overrideRaw, fleetId }) {
+  const cEff = normalizeKnowledgeProfile(cellRaw ?? null);
+  const oEff = normalizeKnowledgeProfile(overrideRaw ?? null);
+  const effective = fleetId
+    ? effectiveProfile(cEff.ok ? cEff.profile : null, oEff.ok ? oEff.profile : null)
+    : cEff;
+  if (!effective.ok) return null;
+  const packId = fleetId ? (db.getFleet?.(fleetId)?.sourceTemplate?.packId ?? null) : null;
+  const packManifest = packId ? (dbModule.getInstalledPack(packId)?.manifest ?? null) : null;
+  return applyReadPolicy(effective.profile, resolveReadPolicy({ fleetOverride: overrideRaw, packManifest, cellDefault: cellRaw }));
+}
+
 function resolveUserFactory(ctx) {
   return (req) =>
     req.user ?? (ctx?.authEnabled ? null : { email: ctx?.cellUserEmail || "owner@local", groups: [] });
@@ -3800,14 +3818,8 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const cellDefault = db.getCellKnowledgeProfile();
       const fleetId = req.query.fleetId ? String(req.query.fleetId) : null;
       const override = fleetId ? db.getFleetKnowledgeProfileRaw(fleetId) : null;
-      const cEff = normalizeKnowledgeProfile(cellDefault ?? null);
-      const oEff = normalizeKnowledgeProfile(override ?? null);
-      const effective = fleetId
-        ? effectiveProfile(cEff.ok ? cEff.profile : null, oEff.ok ? oEff.profile : null)
-        : cEff.ok
-          ? cEff.profile
-          : null;
-      res.json({ cellDefault: cellDefault ?? null, override, effective: effective && effective.ok ? effective.profile : null });
+      const effective = effectiveKnowledgeProfileFor(db, { cellRaw: cellDefault, overrideRaw: override, fleetId });
+      res.json({ cellDefault: cellDefault ?? null, override, effective });
     } catch (err) {
       console.error("[fleets] knowledge profile read error:", err.message);
       res.status(500).json({ error: err.message || "internal error" });
@@ -3832,14 +3844,12 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       }
       // 即时生效的另一半：per-member patch 缓存失效，下一回合重 compose。
       invalidateMemberPatchCache?.();
-      const cEff2 = normalizeKnowledgeProfile(db.getCellKnowledgeProfile() ?? null);
-      const oEff2 = normalizeKnowledgeProfile(db.getFleetKnowledgeProfileRaw(body.fleetId ?? "") ?? null);
-      const effective2 = body.fleetId
-        ? effectiveProfile(cEff2.ok ? cEff2.profile : null, oEff2.ok ? oEff2.profile : null)
-        : cEff2.ok
-          ? cEff2.profile
-          : null;
-      res.json({ ok: true, scope, effective: effective2 && effective2.ok ? effective2.profile : null });
+      const effective2 = effectiveKnowledgeProfileFor(db, {
+        cellRaw: db.getCellKnowledgeProfile(),
+        overrideRaw: body.fleetId ? db.getFleetKnowledgeProfileRaw(body.fleetId) ?? null : null,
+        fleetId: body.fleetId ?? null,
+      });
+      res.json({ ok: true, scope, effective: effective2 });
     } catch (err) {
       console.error("[fleets] knowledge profile write error:", err.message);
       res.status(500).json({ error: err.message || "internal error" });

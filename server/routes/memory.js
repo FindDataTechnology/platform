@@ -7,7 +7,7 @@
 
 import { cellMemoryConfig, personTokenFor, memberTokenFor } from "@finddatatechnology/yongyi-client";
 import * as dbModule from "../../db.js";
-import { memoryRows, unexecutedMemory } from "../../lib/pack-memory.js";
+import { memoryRows, unexecutedMemory, declarationFor } from "../../lib/pack-memory.js";
 import { packMemoryRootKey } from "../../lib/pack-memory-policy.js";
 import { promoteMemoryPage, PromotionNotFound } from "../../memory-promote.js";
 import { getFleetDatabase } from "./fleets-db.js";
@@ -23,31 +23,6 @@ function memberPromotionAllowed(email) {
     .filter(Boolean);
   return allowed.includes(String(email || "").toLowerCase());
 }
-
-/**
- * The declaration a preview must show, with `knowledge.memory` folded in as the
- * `read` axis when `memory.read` is absent.
- *
- * Both spellings name the same axis (spec: "knowledge.memory 是 read 轴的等价写法").
- * Publish/install already refuse a manifest where both speak and disagree, so this
- * only has to handle the "one of them spoke" case — and it must not invent values:
- * `enabled: false` is the old spelling of `scope: "off"`, and nothing else maps.
- */
-function declarationFor(manifest) {
-  const decl = manifest?.memory && typeof manifest.memory === "object" ? { ...manifest.memory } : {};
-  if (!decl.read) {
-    const legacy = manifest?.knowledge?.memory;
-    if (legacy && typeof legacy === "object") {
-      const read = {};
-      if (legacy.enabled === false) read.scope = "off";
-      else if (typeof legacy.scope === "string") read.scope = legacy.scope;
-      if (Number.isInteger(legacy.budget)) read.budget = legacy.budget;
-      if (Object.keys(read).length) decl.read = read;
-    }
-  }
-  return decl;
-}
-
 
 function intParam(v, def, min, max) {
   const n = Number(v);

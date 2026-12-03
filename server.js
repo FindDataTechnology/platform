@@ -39,6 +39,7 @@ import { createMpBindings } from "./gateway/mp-bindings.js";
 import { PLATFORM_DATA_DIR, storeDir } from "./paths.js";
 import { cellMemoryConfig, memberTokenFor } from "@finddatatechnology/yongyi-client";
 import { describeFleetMemoryCoordinate, memberMountFrom } from "./lib/fleet-memory-coordinate.js";
+import { resolveReadPolicy, applyReadPolicy } from "./lib/pack-memory.js";
 import { registerDocumentRoutes } from "./server/routes/documents.js";
 import { registerKnowledgeRoutes } from "./server/routes/knowledge.js";
 import { registerOfficeDocRoutes } from "./server/routes/office-docs.js";
@@ -3021,10 +3022,20 @@ attachDelegationAggregator(ctx).rearm();
   ctx.fleetKnowledgeProfile = (fleetId, _memberId) => {
     try {
       const fdb = getFleetDatabase();
-      const cellDefault = normalizeKnowledgeProfile(fdb.getCellKnowledgeProfile?.() ?? null);
-      const override = normalizeKnowledgeProfile(fdb.getFleetKnowledgeProfileRaw?.(fleetId) ?? null);
+      const cellRaw = fdb.getCellKnowledgeProfile?.() ?? null;
+      const overrideRaw = fdb.getFleetKnowledgeProfileRaw?.(fleetId) ?? null;
+      const cellDefault = normalizeKnowledgeProfile(cellRaw);
+      const override = normalizeKnowledgeProfile(overrideRaw);
       if (!cellDefault.ok || !override.ok) return null;
-      return effectiveProfile(cellDefault.profile, override.profile);
+      const merged = effectiveProfile(cellDefault.profile, override.profile);
+      if (!merged.ok) return null;
+      // Read policy inheritance (honor-pack-memory-read-policy): fleet override
+      // > pack manifest memory.read > cell default, per sub-key. The pack is the
+      // fleet's installed source template, not the fleet id itself.
+      const packId = fdb.getFleet?.(fleetId)?.sourceTemplate?.packId ?? null;
+      const packManifest = packId ? (db.getInstalledPack(packId)?.manifest ?? null) : null;
+      const read = resolveReadPolicy({ fleetOverride: overrideRaw, packManifest, cellDefault: cellRaw });
+      return applyReadPolicy(merged.profile, read);
     } catch {
       return null;
     }

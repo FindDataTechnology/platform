@@ -596,15 +596,17 @@ export async function buildFleetContext(sourceTag, _task, deps) {
   // input, memory+knowledge are continuity), async providers, any failure =
   // segment absent.
   //
-  // knowledgeProfile (provider seam): the member's effective profile —
-  // memory.enabled=false or scope "off" drops the memory segments entirely;
-  // memory.budget caps the memory+documents ladder (default 1200). Absent
-  // provider = platform defaults (on, own+shared, 1200).
+  // knowledgeProfile (provider seam): the member's effective profile. `read` is
+  // the resolved policy (fleet override > pack > cell default, see
+  // resolveReadPolicy); `memory` is reconciled to it. `scope === "off"` drops
+  // the memory segment entirely, `budget` caps the memory+documents ladder.
+  // Absent provider = platform defaults (on, own+shared, 1200).
   if (memoryDigest || docDigest) {
     const kp = (typeof knowledgeProfile === "function" ? await knowledgeProfile(fleet.id, me.id) : null) ?? null;
     const mem = kp?.memory ?? null;
-    const scope = mem?.scope ?? "own+shared";
-    const ladderBudget = Math.max(64, Number(mem?.budget ?? 1200) || 1200);
+    const read = kp?.read ?? null;
+    const scope = read?.scope ?? mem?.scope ?? "own+shared";
+    const ladderBudget = Math.max(64, Number(read?.budget ?? mem?.budget ?? 1200) || 1200);
     const blocks = [];
     if (memoryDigest && scope !== "off" && (mem?.enabled ?? true)) {
       try {
