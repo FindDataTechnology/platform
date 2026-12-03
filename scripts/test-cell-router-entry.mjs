@@ -45,7 +45,7 @@ test("authenticated request forwards to the resolved shard", async () => {
     {
       count: 2,
       executors: [A, B],
-      forwardHttp: (req, res, target) => {
+      forwardHttp: (_req, res, target) => {
         forwards.push(target);
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({ ok: true }));
@@ -67,7 +67,7 @@ test("unauthenticated request gets 401 and is not forwarded", async () => {
     {
       count: 2,
       executors: [A, B],
-      forwardHttp: (req, res) => {
+      forwardHttp: (_req, res) => {
         forwarded += 1;
         res.end();
       },
@@ -86,8 +86,8 @@ test("unauthenticated login/config surface goes to shard 0, not 401", async () =
     {
       count: 2,
       executors: [A, B],
-      forwardHttp: (req, res, target) => {
-        forwards.push({ url: req.url, target });
+      forwardHttp: (_req, res, target) => {
+        forwards.push({ url: _req.url, target });
         res.writeHead(200);
         res.end("ok");
       },
@@ -118,7 +118,7 @@ test("override pins a user to its recorded shard", async () => {
       count: 2,
       executors: [A, B],
       overrides,
-      forwardHttp: (req, res, target) => {
+      forwardHttp: (_req, res, target) => {
         forwards.push(target);
         res.end("ok");
       },
