@@ -1538,7 +1538,7 @@ async function initDshAgent() {
     // until the next unrelated mutation — exactly the observed flapping.
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        const full = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", returnEntries: true });
+        const full = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", returnEntries: true, deferredTier: true });
         if (hotswapDisabled) {
           // No HMR to pick the new bytes up, so the child must be rebuilt to
           // load the deferred servers. This is the same restart a mutation
