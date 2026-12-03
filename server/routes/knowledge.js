@@ -12,7 +12,6 @@ import { generateIndexMap } from "../../knowledge-map.js";
 import { runDigest, digestStatus } from "../../knowledge-digest.js";
 import { runAndRecord, latestAttestation, listComputations } from "../../knowledge-attest.js";
 import { knowledgeMetrics } from "../../knowledge-metrics.js";
-import * as db from "../../db.js";
 import { HOUSE_TYPES } from "../../knowledge-okf.js";
 
 function humanActor(req) {
@@ -185,6 +184,199 @@ export function registerKnowledgeRoutes(ctx) {
     }
   });
 
+  // ── Citations & Review Queue (openspec: knowledge-usage-evidence 5.2/5.5) ─────
+  app.post("/api/knowledge/citations/declare", (req, res) => {
+    try {
+      const { conceptIds, ref } = req.body || {};
+      if (!Array.isArray(conceptIds) || !conceptIds.length) {
+        return res.status(400).json({ error: "conceptIds array required" });
+      }
+      const count = knowledge.declareCitations(conceptIds, { ref });
+      res.json({ declared: count });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.get("/api/knowledge/review/queue", (req, res) => {
+    try {
+      const { since, limit } = req.query || {};
+      const proposals = knowledge.proposeReviewQueue({
+        since: since ? String(since) : undefined,
+        limit: Math.max(1, Math.min(200, Number(limit) || 50)),
+      });
+      res.json({ proposals });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post("/api/knowledge/review/accept/:id(*)", (req, res) => {
+    const actor = humanActor(req);
+    if (!actor) return res.status(401).json({ error: "登录后才能审核", code: "unauthenticated" });
+    try {
+      const verified = knowledge.acceptReviewProposal(req.params.id, actor);
+      res.json({ page: conceptView(verified) });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.post("/api/knowledge/review/ignore/:id(*)", (req, res) => {
+    try {
+      const { reason } = req.body || {};
+      const result = knowledge.ignoreReviewProposal(req.params.id, { reason });
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  // ── Knowledge Feeds (openspec: knowledge-feed 6.2) ──────────────────────────
+  // Owner-scoped management (only bundle owner can manage)
+  function requireFeedOwner(req, res, feed) {
+    const email = req.user?.email || req.ssoUser?.email;
+    if (!email) return res.status(401).json({ error: "authentication required" });
+    if (feed.ownerScope !== email && !req.user?.groups?.includes("platform")) {
+      return res.status(403).json({ error: "only feed owner can manage" });
+    }
+    return null;
+  }
+
+  app.post("/api/knowledge/feeds", (req, res) => {
+    try {
+      const { id, label, slice, expiresAt } = req.body || {};
+      const email = req.user?.email || req.ssoUser?.email || "local";
+      if (!id || !label || !slice) {
+        return res.status(400).json({ error: "id, label, slice required" });
+      }
+      const feed = knowledge.createFeed({ id, ownerScope: email, label, slice, expiresAt });
+      res.status(201).json({ feed });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.get("/api/knowledge/feeds", (req, res) => {
+    const email = req.user?.email || req.ssoUser?.email;
+    const feeds = knowledge.listFeeds({ ownerScope: email });
+    res.json({ feeds });
+  });
+
+  app.get("/api/knowledge/feeds/:id(*)", (req, res) => {
+    try {
+      const feed = knowledge.getFeed(req.params.id);
+      if (!feed) return res.status(404).json({ error: "Not found" });
+      const err = requireFeedOwner(req, res, feed);
+      if (err) return err;
+      res.json({ feed });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.put("/api/knowledge/feeds/:id(*)", (req, res) => {
+    try {
+      const feed = knowledge.getFeed(req.params.id);
+      if (!feed) return res.status(404).json({ error: "Not found" });
+      const err = requireFeedOwner(req, res, feed);
+      if (err) return err;
+      const updated = knowledge.updateFeed(req.params.id, req.body || {});
+      res.json({ feed: updated });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.post("/api/knowledge/feeds/:id(*)/rotate", (req, res) => {
+    try {
+      const feed = knowledge.getFeed(req.params.id);
+      if (!feed) return res.status(404).json({ error: "Not found" });
+      const err = requireFeedOwner(req, res, feed);
+      if (err) return err;
+      const result = knowledge.rotateFeed(req.params.id);
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.post("/api/knowledge/feeds/:id(*)/disable", (req, res) => {
+    try {
+      const feed = knowledge.getFeed(req.params.id);
+      if (!feed) return res.status(404).json({ error: "Not found" });
+      const err = requireFeedOwner(req, res, feed);
+      if (err) return err;
+      knowledge.disableFeed(req.params.id);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.post("/api/knowledge/feeds/:id(*)/enable", (req, res) => {
+    try {
+      const feed = knowledge.getFeed(req.params.id);
+      if (!feed) return res.status(404).json({ error: "Not found" });
+      const err = requireFeedOwner(req, res, feed);
+      if (err) return err;
+      knowledge.enableFeed(req.params.id);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.delete("/api/knowledge/feeds/:id(*)", (req, res) => {
+    try {
+      const feed = knowledge.getFeed(req.params.id);
+      if (!feed) return res.status(404).json({ error: "Not found" });
+      const err = requireFeedOwner(req, res, feed);
+      if (err) return err;
+      knowledge.deleteFeed(req.params.id);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  // Read path with feed enforcement
+  app.get("/api/knowledge/feed/search", (req, res) => {
+    try {
+      const q = String(req.query?.q ?? "").trim();
+      if (!q) return res.json({ query: q, hits: [] });
+      const { feedId, limit } = req.query || {};
+      const result = knowledge.searchConceptsWithFeed(q, {
+        limit: Math.max(1, Math.min(20, Number(limit) || 10)),
+        groups: callerGroups(req),
+        feedId: feedId ? String(feedId) : undefined,
+      });
+      res.json({ query: q, ...result });
+    } catch (err) {
+      if (err.code === "FEED_NOT_FOUND") return res.status(404).json({ error: "Feed not found" });
+      if (err.code === "FEED_DISABLED") return res.status(403).json({ error: "Feed disabled" });
+      if (err.code === "FEED_EXPIRED") return res.status(403).json({ error: "Feed expired" });
+      if (err.code === "SLICE_VIOLATION") return res.status(403).json({ error: "Query exceeds feed slice", rejected: err.rejected });
+      if (err.code === "FEED_VIOLATION") return res.status(403).json({ error: "Concept not in feed slice", conceptId: err.conceptId });
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get("/api/knowledge/feed/pages/:id(*)", (req, res) => {
+    try {
+      const { feedId } = req.query || {};
+      const result = knowledge.getConceptWithFeed(req.params.id, { feedId: feedId ? String(feedId) : undefined });
+      if (!result?.concept) return res.status(404).json({ error: "Not found" });
+      res.json({ page: conceptView(result.concept), feed: result.feed, replaced: result.replaced });
+    } catch (err) {
+      if (err.code === "FEED_NOT_FOUND") return res.status(404).json({ error: "Feed not found" });
+      if (err.code === "FEED_DISABLED") return res.status(403).json({ error: "Feed disabled" });
+      if (err.code === "FEED_EXPIRED") return res.status(403).json({ error: "Feed expired" });
+      if (err.code === "FEED_VIOLATION") return res.status(403).json({ error: "Concept not in feed slice", conceptId: err.conceptId });
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   app.post("/api/knowledge/pages", (req, res) => {
     try {
       const actor = humanActor(req) || "human:local";
@@ -340,19 +532,21 @@ export function registerKnowledgeRoutes(ctx) {
   });
 
   app.get("/api/knowledge/graph", (_req, res) => {
-    const nodes = db.listKnowledgePageRows().map((p) => ({
+    const port = knowledge.getStoragePort();
+    const nodes = port.listKnowledgePageRows().map((p) => ({
       id: p.id,
       title: p.title || p.id,
       type: p.type,
       trust: p.trust,
       status: p.status,
     }));
-    const edges = db.listKnowledgeLinks().filter((e) => e.resolved).map((e) => ({ from: e.fromId, to: e.toId }));
+    const edges = port.listKnowledgeLinks().filter((e) => e.resolved).map((e) => ({ from: e.fromId, to: e.toId }));
     res.json({ nodes, edges });
   });
 
   app.get("/api/knowledge/digest", (_req, res) => {
-    res.json({ status: digestStatus(), recent: db.listKnowledgeDigests(10) });
+    const port = knowledge.getStoragePort();
+    res.json({ status: digestStatus(), recent: port.listKnowledgeDigests(10) });
   });
 
   app.post("/api/knowledge/digest/run", async (_req, res) => {

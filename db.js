@@ -1905,6 +1905,46 @@ const MIGRATIONS = [
       `CREATE INDEX IF NOT EXISTS idx_bot_relay_log_owner ON bot_relay_log(owner_email)`,
     ],
   },
+  {
+    // Per-concept usage citations (openspec: knowledge-usage-evidence 5.1).
+    // Records each time a concept is returned in search (via='search') or
+    // explicitly cited by a caller (via='cite'). The ref field carries the
+    // caller-provided reference (message id, turn id, external doc id).
+    version: 148,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS knowledge_citations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        concept_id TEXT NOT NULL,
+        at TEXT NOT NULL,
+        via TEXT NOT NULL CHECK (via IN ('search', 'cite')),
+        ref TEXT
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_knowledge_citations_concept ON knowledge_citations(concept_id)`,
+      `CREATE INDEX IF NOT EXISTS idx_knowledge_citations_at ON knowledge_citations(at)`,
+    ],
+  },
+  {
+    // Knowledge feed (openspec: knowledge-feed 6.1/6.2).
+    // Persistent object: bundle owner creates a read-only view (slice) with a
+    // bearer key. Slices are normalized (closed key set), keys are rotated/
+    // disabled, and the read path enforces the slice.
+    version: 149,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS knowledge_feeds (
+        id TEXT PRIMARY KEY,
+        owner_scope TEXT NOT NULL,
+        label TEXT NOT NULL,
+        slice_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        disabled_at TEXT,
+        expires_at TEXT,
+        last_used_at TEXT,
+        read_count INTEGER NOT NULL DEFAULT 0,
+        slice_hash TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_knowledge_feeds_owner ON knowledge_feeds(owner_scope)`,
+    ],
+  },
 
 ];
 
@@ -6287,6 +6327,204 @@ export function knowledgeSearchStats() {
   } catch {
     return { total: 0, withConceptHits: 0, citationRate: null };
   }
+}
+
+// ── Knowledge citations (openspec: knowledge-usage-evidence 5.1) ──────────────
+// Each row records one concept being returned to a caller (via='search') or
+// explicitly cited in an answer (via='cite'). The ref field is caller-provided.
+
+export function recordKnowledgeCitations(citations) {
+  if (!dbReady || !Array.isArray(citations) || !citations.length) return 0;
+  const stmt = db.prepare("INSERT INTO knowledge_citations (concept_id, at, via, ref) VALUES (?, ?, ?, ?)");
+  let count = 0;
+  const now = new Date().toISOString();
+  for (const c of citations) {
+    if (!c?.concept_id) continue;
+    const via = c.via === "cite" ? "cite" : "search";
+    stmt.run(String(c.concept_id), String(c.at || now), via, c.ref ? String(c.ref).slice(0, 500) : null);
+    count++;
+  }
+  return count;
+}
+
+export function listKnowledgeCitations({ conceptId, since, until, via, limit = 100 } = {}) {
+  if (!dbReady) return [];
+  try {
+    let sql = "SELECT id, concept_id AS conceptId, at, via, ref FROM knowledge_citations WHERE 1=1";
+    const params = [];
+    if (conceptId) { sql += " AND concept_id = ?"; params.push(String(conceptId)); }
+    if (since) { sql += " AND at >= ?"; params.push(String(since)); }
+    if (until) { sql += " AND at <= ?"; params.push(String(until)); }
+    if (via) { sql += " AND via = ?"; params.push(String(via)); }
+    sql += " ORDER BY at DESC LIMIT ?";
+    params.push(limit);
+    return db.prepare(sql).all(...params);
+  } catch {
+    return [];
+  }
+}
+
+export function aggregateKnowledgeCitations({ since, until } = {}) {
+  if (!dbReady) return [];
+  try {
+    let sql = `SELECT concept_id AS conceptId,
+      COUNT(*) AS hitCount,
+      SUM(CASE WHEN via = 'cite' THEN 1 ELSE 0 END) AS citeCount,
+      MAX(at) AS lastUsedAt,
+      MAX(CASE WHEN via = 'search' THEN at END) AS lastSearchAt,
+      MAX(CASE WHEN via = 'cite' THEN at END) AS lastCiteAt
+      FROM knowledge_citations WHERE 1=1`;
+    const params = [];
+    if (since) { sql += " AND at >= ?"; params.push(String(since)); }
+    if (until) { sql += " AND at <= ?"; params.push(String(until)); }
+    sql += " GROUP BY concept_id ORDER BY hitCount DESC";
+    return db.prepare(sql).all(...params);
+  } catch {
+    return [];
+  }
+}
+
+export function citationDistributionReport({ since, until } = {}) {
+  if (!dbReady) return { rows: [], signals: {} };
+  try {
+    const agg = aggregateKnowledgeCitations({ since, until });
+    const totalConcepts = db.prepare("SELECT COUNT(*) AS n FROM knowledge_pages").get()?.n ?? 0;
+    const conceptsWithCitations = agg.length;
+    const hitCounts = agg.map((r) => r.hitCount).sort((a, b) => a - b);
+    const citeCounts = agg.map((r) => r.citeCount).sort((a, b) => a - b);
+    const pct = (arr, p) => arr.length ? arr[Math.floor((p / 100) * (arr.length - 1))] : 0;
+    const signals = {
+      totalConcepts,
+      conceptsWithCitations,
+      coveragePct: totalConcepts ? round4(conceptsWithCitations / totalConcepts) : 0,
+      hitCountP50: pct(hitCounts, 50),
+      hitCountP90: pct(hitCounts, 90),
+      citeCountP50: pct(citeCounts, 50),
+      citeCountP90: pct(citeCounts, 90),
+      zeroHitConcepts: totalConcepts - conceptsWithCitations,
+      zeroCiteConcepts: agg.filter((r) => r.citeCount === 0).length,
+    };
+    return { rows: agg, signals };
+  } catch {
+    return { rows: [], signals: {} };
+  }
+}
+
+// ── Knowledge feeds (openspec: knowledge-feed 6.1/6.2) ────────────────────────
+
+export function createKnowledgeFeed({ id, ownerScope, label, slice, expiresAt } = {}) {
+  if (!dbReady) throw new Error("db not ready");
+  if (!id || !ownerScope || !label || !slice) throw new Error("id, ownerScope, label, slice required");
+  const sliceJson = JSON.stringify(slice);
+  const sliceHash = hashSlice(slice);
+  const now = new Date().toISOString();
+  db.prepare("INSERT INTO knowledge_feeds (id, owner_scope, label, slice_json, created_at, expires_at, slice_hash) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(id, ownerScope, label, sliceJson, now, expiresAt || null, sliceHash);
+  return getKnowledgeFeed(id);
+}
+
+export function getKnowledgeFeed(id) {
+  if (!dbReady || !id) return null;
+  try {
+    const row = db.prepare("SELECT * FROM knowledge_feeds WHERE id = ?").get(String(id));
+    if (!row) return null;
+    return {
+      id: row.id,
+      ownerScope: row.owner_scope,
+      label: row.label,
+      slice: JSON.parse(row.slice_json),
+      createdAt: row.created_at,
+      disabledAt: row.disabled_at,
+      expiresAt: row.expires_at,
+      lastUsedAt: row.last_used_at,
+      readCount: row.read_count,
+      sliceHash: row.slice_hash,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function listKnowledgeFeeds({ ownerScope } = {}) {
+  if (!dbReady) return [];
+  try {
+    let sql = "SELECT * FROM knowledge_feeds ORDER BY created_at DESC";
+    const params = [];
+    if (ownerScope) { sql = "SELECT * FROM knowledge_feeds WHERE owner_scope = ? ORDER BY created_at DESC"; params.push(String(ownerScope)); }
+    return db.prepare(sql).all(...params).map((row) => ({
+      id: row.id,
+      ownerScope: row.owner_scope,
+      label: row.label,
+      slice: JSON.parse(row.slice_json),
+      createdAt: row.created_at,
+      disabledAt: row.disabled_at,
+      expiresAt: row.expires_at,
+      lastUsedAt: row.last_used_at,
+      readCount: row.read_count,
+      sliceHash: row.slice_hash,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export function updateKnowledgeFeed(id, patch) {
+  if (!dbReady || !id) throw new Error("invalid id");
+  const existing = getKnowledgeFeed(id);
+  if (!existing) throw new Error("feed not found");
+  const nextSlice = patch.slice ? { ...existing.slice, ...patch.slice } : existing.slice;
+  const sliceJson = JSON.stringify(nextSlice);
+  const sliceHash = hashSlice(nextSlice);
+  const sets = ["label = ?", "slice_json = ?", "slice_hash = ?"];
+  const params = [patch.label ?? existing.label, sliceJson, sliceHash];
+  if (patch.expiresAt !== undefined) { sets.push("expires_at = ?"); params.push(patch.expiresAt); }
+  if (patch.disabledAt !== undefined) { sets.push("disabled_at = ?"); params.push(patch.disabledAt); }
+  params.push(id);
+  db.prepare(`UPDATE knowledge_feeds SET ${sets.join(", ")} WHERE id = ?`).run(...params);
+  return getKnowledgeFeed(id);
+}
+
+export function rotateKnowledgeFeedKey(id) {
+  if (!dbReady || !id) throw new Error("invalid id");
+  const existing = getKnowledgeFeed(id);
+  if (!existing) throw new Error("feed not found");
+  const newId = `${id}-${Date.now()}`;
+  const now = new Date().toISOString();
+  // Mark old as disabled
+  db.prepare("UPDATE knowledge_feeds SET disabled_at = ? WHERE id = ?").run(now, id);
+  // Create new with same slice, owner, label (renamed to indicate rotation)
+  const newFeed = createKnowledgeFeed({
+    id: newId,
+    ownerScope: existing.ownerScope,
+    label: `${existing.label} (rotated)`,
+    slice: existing.slice,
+    expiresAt: existing.expiresAt,
+  });
+  return { oldId: id, newFeed };
+}
+
+export function deleteKnowledgeFeed(id) {
+  if (!dbReady || !id) return false;
+  const info = db.prepare("DELETE FROM knowledge_feeds WHERE id = ?").run(String(id));
+  return info.changes > 0;
+}
+
+export function recordKnowledgeFeedRead(id) {
+  if (!dbReady || !id) return null;
+  const now = new Date().toISOString();
+  db.prepare("UPDATE knowledge_feeds SET read_count = read_count + 1, last_used_at = ? WHERE id = ?").run(now, id);
+  return getKnowledgeFeed(id);
+}
+
+function hashSlice(slice) {
+  // Simple deterministic hash for slice equality checks
+  const str = JSON.stringify(slice);
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = ((hash << 5) - hash) + str.charCodeAt(i);
+    hash |= 0;
+  }
+  return `h${Math.abs(hash).toString(16)}`;
 }
 
 function round4(n) {

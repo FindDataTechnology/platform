@@ -1298,8 +1298,23 @@ async function initDshAgent() {
   // so boot writes only the core set and the rest join by the existing MCP HMR
   // hot-swap once the runtime is ready. Requires hot-swap; with
   // PLATFORM_MCP_HOTSWAP=0 this stays off and the full patch is written at boot.
-  const tieredStartup =
-    process.env.MCP_STARTUP_TIERING !== "0" && process.env.PLATFORM_MCP_HOTSWAP !== "0";
+  // Tiering and hot-swap are DIFFERENT concerns and used to share one flag:
+  // a boot that writes only the core set and defers the rest, versus whether a
+  // later DB-driven add/remove hot-swaps or restarts the child.
+  //
+  // Production runs PLATFORM_MCP_HOTSWAP=0 (dsh 0.2.2 does not hot-apply
+  // server-set changes, so mutations restart), and tying tiering to it meant
+  // tiering NEVER ran in prod: all 39 servers were composed into the boot patch
+  // and paid for in the handshake (`[wake] total=42377ms spawn+handshake=17652ms
+  // mcp_declared=39 tiered=0`, measured 2026-12-03). The deferred write below
+  // has a 3-attempt retry precisely because a swallowed failure there leaves the
+  // non-core servers — it names fd-open-data-mcp — absent; that repair never ran.
+  //
+  // With hot-swap off the deferred servers cannot join by HMR, so the deferred
+  // write is followed by a child restart: the human already has the workspace by
+  // then, and the restart is the same path a mutation takes.
+  const hotswapDisabled = process.env.PLATFORM_MCP_HOTSWAP === "0";
+  const tieredStartup = process.env.MCP_STARTUP_TIERING !== "0";
   // One cache for this boot's two compositions (dry-run + final write): they
   // share installed packs, briefs and bench scope, so the second pass must not
   // re-read them under contention (cut-cold-wake-latency B3).
@@ -1399,11 +1414,20 @@ async function initDshAgent() {
     // every known preset individually was O(n²) and dominated boot (139
     // presets, 6.5–6.9s profile). The snapshot is identical to each per-call
     // read at this point of boot.
-    const catalogView = (await import("./catalog.js")).mergedView();
-    for (const pid of knownPresetIds()) {
-      try { skillDirsByPreset[pid] = await personaSkillDirs(pid, { catalogView }); }
-      catch (e) { console.warn(`[dsh] scoped skills for ${pid} unavailable: ${e?.message || e}`); skillDirsByPreset[pid] = []; }
-    }
+    //
+    // Measured 2026-12-03: this loop was the largest UNATTRIBUTED block of the
+    // wake — `profile=24725ms` against 13.7s of named segments, with the loop
+    // itself behind no `timed()`. It is now its own segment, and it reports the
+    // counts that explain the number rather than just a duration.
+    await timed("persona-skills", async () => {
+      const catalogView = (await import("./catalog.js")).mergedView();
+      const ids = knownPresetIds();
+      for (const pid of ids) {
+        try { skillDirsByPreset[pid] = await personaSkillDirs(pid, { catalogView }); }
+        catch (e) { console.warn(`[dsh] scoped skills for ${pid} unavailable: ${e?.message || e}`); skillDirsByPreset[pid] = []; }
+      }
+      console.log(`[wake-sub] persona-skills detail: ${ids.length} preset(s), ${Object.values(skillDirsByPreset).filter((d) => d && d.length).length} with extra roots`);
+    });
   }
   const presetsPatchPath = await timed("presets-patch", () => writePresetsPatch({ skillDirsByPreset }));
   // The permission-mode overlay swaps the bridge row to the subclass that
@@ -1492,7 +1516,15 @@ async function initDshAgent() {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         const full = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", returnEntries: true });
-        console.log(`[mcp-tier] deferred ${ctx.wakeMcp.deferred} server(s) written for hot-swap (${full.entries.length} total)`);
+        if (hotswapDisabled) {
+          // No HMR to pick the new bytes up, so the child must be rebuilt to
+          // load the deferred servers. This is the same restart a mutation
+          // takes; the human is already talking to a ready workspace.
+          await timed("mcp-tier-restart", () => ctx.dshBridge.restart({ mcpPatchPath: full.patchPath }));
+          console.log(`[mcp-tier] deferred ${ctx.wakeMcp.deferred} server(s) written and child restarted (${full.entries.length} total, hot-swap off)`);
+        } else {
+          console.log(`[mcp-tier] deferred ${ctx.wakeMcp.deferred} server(s) written for hot-swap (${full.entries.length} total)`);
+        }
         break;
       } catch (err) {
         if (attempt === 3) console.error(`[mcp-tier] deferred full write failed after 3 attempts; non-core MCP servers stay absent: ${err?.message || err}`);
@@ -1506,7 +1538,7 @@ async function initDshAgent() {
   // dsh-mcp-client (disconnect/reconnect the affected server, no process restart).
   // Single-flight mutex + debounce serialize overlapping mutations; restart() is
   // the documented fallback (PLATFORM_MCP_HOTSWAP=0, or hot-swap never settles).
-  const hotswapEnabled = process.env.PLATFORM_MCP_HOTSWAP !== "0";
+  const hotswapEnabled = !hotswapDisabled;
   const HOTSWAP_SETTLE_MS = Number(process.env.PLATFORM_MCP_HOTSWAP_SETTLE_MS || 800);
   // Deterministic credential delivery (add-line-credential-renewal D5, hardened
   // after the fleet-cell incident 2026-10-24 13:46): a renewed credential
