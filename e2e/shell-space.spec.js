@@ -36,12 +36,26 @@ async function gotoMarket(page) {
 }
 
 test.describe("content owns the space", () => {
+  // The rail state persists in localStorage ("sidebar.collapsed") and this
+  // worker is shared with sidebar-collapse.spec.js, which leaves it hidden.
+  // `nav-hide` only mounts in the expanded state, so without this reset the
+  // click below has nothing to hit — a cross-test leak, not a product bug.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      try { localStorage.removeItem("sidebar.collapsed"); } catch { /* ignore */ }
+    });
+  });
+
   test("a hidden nav rail lets the content column take the full viewport", async ({ page }) => {
     await pinLocaleEn(page);
-    await page.goto("/chat");
+    await page.goto("/chat/");
+    await expect(page.getByTestId("status-text")).toHaveText("Connected", { timeout: 15000 });
     await expect(page.getByTestId("composer-input")).toBeVisible({ timeout: 15000 });
 
-    const content = page.locator("[data-nav]").first();
+    // `data-nav` is on BOTH the rail wrapper and the content column; the rail's
+    // is w-0 when hidden, so `.first()` measured the wrong element (width 0).
+    // The content column is the flex-1 sibling after the rail wrapper.
+    const content = page.locator("[data-nav]").last();
     const before = await content.boundingBox();
     expect(before.width).toBeLessThan(VIEWPORT.width);
 
