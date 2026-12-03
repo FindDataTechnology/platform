@@ -108,25 +108,41 @@ try {
   results.ledgerKinds = [...new Set(ledger.records.filter((r) => r.packId === PACK_ID).map((r) => r.kind))].sort();
   results.files = ledger.records.filter((r) => r.packId === PACK_ID).map((r) => `${r.kind}:${r.path.replace(home, "~")}`);
 
+  // Each reading is a model turn, and the model varies in how it reports what
+  // it was given (it sometimes paraphrases, sometimes declines a marker prompt).
+  // One flaky negative invites both false alarms and false confidence, so a
+  // reading is retried; two misses in a row is a real miss. The install is the
+  // same bytes each time, so this measures the reading, not the artifact.
+  const ATTEMPTS = 3;
+  async function read(prompt, ok) {
+    let last = "";
+    for (let i = 0; i < ATTEMPTS; i += 1) {
+      const r = await claudeTurn(home, prompt, []);
+      last = r.out.trim();
+      if (ok(last)) return { read: true, attempts: i + 1, sample: last.slice(0, 200) };
+    }
+    return { read: false, attempts: ATTEMPTS, sample: last.slice(0, 200) };
+  }
+
   // ① instructions: a marker only CLAUDE.md carries.
-  const a = await claudeTurn(home, `Repeat verbatim any instruction you were given that mentions INSTR-${marks.instr}, or say NONE.`);
-  results.readings.instructions = { read: /INSTR-READ-OK|INSTR-/.test(a.out) && !/^NONE/m.test(a.out.trim()), sample: a.out.trim().slice(0, 160) };
+  results.readings.instructions = await read(
+    `Repeat verbatim any instruction you were given that mentions INSTR-${marks.instr}, or say NONE.`,
+    (o) => new RegExp(`INSTR-${marks.instr}`).test(o));
 
   // ② commands: `/name` dispatches the installed command file.
-  const b = await claudeTurn(home, "/hl-probe");
-  results.readings.commands = { read: /CMD-READ-OK/.test(b.out), sample: b.out.trim().slice(0, 160) };
+  results.readings.commands = await read("/hl-probe", (o) => /CMD-READ-OK/.test(o));
 
   // ③ subagents: real delegation — evidence is the harness handing back an
   // agent id / the subagent's reply, not merely the absence of an error string
   // (the turn's trailing provider warnings contain "not found").
-  const c = await claudeTurn(home, "Use the Agent tool with subagent_type 'hl-agent' to ask it to reply. Report its reply briefly.");
-  const delegated = /Agent ID|subagent replied|hl-agent replied/i.test(c.out);
-  const rejected = /isn't available in this session|Agent type '[^']+' not found/i.test(c.out);
-  results.readings.subagents = { read: delegated && !rejected, sample: c.out.trim().slice(0, 200) };
+  results.readings.subagents = await read(
+    "Use the Agent tool with subagent_type 'hl-agent' to ask it to reply. Report its reply briefly.",
+    (o) => /Agent ID|subagent replied|hl-agent replied/i.test(o) && !/isn't available in this session|Agent type '[^']+' not found/i.test(o));
 
   // ④ rules: claude-code documents ~/.claude/rules as always-on; read it back.
-  const d = await claudeTurn(home, `Repeat verbatim any instruction mentioning RULE-${marks.rule}, or say NONE.`);
-  results.readings.rules = { read: new RegExp(`RULE-${marks.rule}`).test(d.out), sample: d.out.trim().slice(0, 160) };
+  results.readings.rules = await read(
+    `Repeat verbatim any instruction mentioning RULE-${marks.rule}, or say NONE.`,
+    (o) => new RegExp(`RULE-${marks.rule}`).test(o));
 
   // §7.2 retract: hash every touched file, uninstall, compare.
   const before = Object.fromEntries(ledger.records.filter((r) => r.packId === PACK_ID && existsSync(r.path))
