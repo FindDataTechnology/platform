@@ -96,3 +96,60 @@ test("raw mcp__<server>__<tool> names are reduced to their server", () => {
   const names = ["mcp__fd-open-data-mcp__data_flow_list", "mcp__fd-open-data-mcp__read_series", "mcp__trade__x"];
   assert.deepEqual(unregisteredServers(["fd-open-data-mcp", "trade", "absent"], names), ["absent"]);
 });
+
+// surface-mcp-declaration-drift: the health face must carry the name-level
+// diff and must NOT turn an unreadable registry into an empty "no drift" list.
+import { declarationDriftFace } from "../lib/wake-metrics.js";
+
+test("health face names declared-but-unregistered servers (name-level only)", () => {
+  const face = declarationDriftFace({
+    declaredNames: ["actions", "fd-open-data-mcp", "fd-memory", "library", "streamed-http"],
+    registeredNames: ["actions", "fd-memory", "library", "streamed-http"],
+  });
+  assert.deepEqual(face.mcpUnregistered, ["fd-open-data-mcp"]);
+  assert.deepEqual(face.mcpUnregisteredAmbiguous, []);
+  assert.equal(face.mcpUnregisteredKnown, true);
+  assert.equal(face.mcpDeclaredCount, 5);
+  assert.equal(face.mcpRegisteredCount, 4);
+});
+
+test("a fine http entry with no child process is NOT drift", () => {
+  // streamable-http entries never spawn a child; the comparison is by NAME.
+  const face = declarationDriftFace({
+    declaredNames: ["a-remote-http"],
+    registeredNames: ["a-remote-http"],
+  });
+  assert.deepEqual(face.mcpUnregistered, []);
+  assert.equal(face.mcpUnregisteredKnown, true);
+});
+
+test("a connected-but-zero-tool server is ambiguous, not a violation", () => {
+  // Preflight initialize said ok but the child registered no tools — byServer
+  // omits it. It must be reported so the probe can exit 2, never 1.
+  const face = declarationDriftFace({
+    declaredNames: ["fd-open-data-mcp", "ghost"],
+    registeredNames: ["ghost"],
+    connectedZeroToolNames: ["fd-open-data-mcp"],
+  });
+  assert.deepEqual(face.mcpUnregistered, ["fd-open-data-mcp"]);
+  assert.deepEqual(face.mcpUnregisteredAmbiguous, ["fd-open-data-mcp"]);
+});
+
+test("a failed comparison surfaces known=false, never an empty diff", () => {
+  const face = declarationDriftFace({
+    declaredNames: ["a", "b"],
+    registeredNames: ["a"],
+    known: false,
+  });
+  assert.equal(face.mcpUnregisteredKnown, false);
+  assert.equal(face.mcpUnregistered, null);
+  assert.equal(face.mcpUnregisteredAmbiguous, null);
+  assert.equal(face.mcpDeclaredCount, null);
+  assert.equal(face.mcpRegisteredCount, null);
+});
+
+test("all-declared-registered with no preflight evidence stays green", () => {
+  const face = declarationDriftFace({ declaredNames: ["a", "b"], registeredNames: ["b", "a"] });
+  assert.deepEqual(face.mcpUnregistered, []);
+  assert.deepEqual(face.mcpUnregisteredAmbiguous, []);
+});

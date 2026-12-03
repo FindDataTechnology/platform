@@ -590,6 +590,14 @@ app.locals.wakeMetrics = () => {
     mcpUnreachable: w.unreachable ?? null,
     mcpTimeoutCount: w.timeoutCount ?? null,
     mcpBudgetMs: w.budget ?? null,
+    // surface-mcp-declaration-drift: name-level declared-vs-registered gap.
+    // `null` (never measured / read failed) stays null — the probe turns that
+    // into "cannot judge", never into a hollow "0 drift".
+    mcpUnregistered: w.declarationDrift?.mcpUnregistered ?? null,
+    mcpUnregisteredKnown: w.declarationDrift?.mcpUnregisteredKnown ?? null,
+    mcpUnregisteredAmbiguous: w.declarationDrift?.mcpUnregisteredAmbiguous ?? null,
+    mcpDeclaredCount: w.declarationDrift?.mcpDeclaredCount ?? null,
+    mcpRegisteredCount: w.declarationDrift?.mcpRegisteredCount ?? null,
     tiered: w.tiered ?? null,
     deferred: w.deferred ?? null,
     firstTokenMs: ctx.wakeFirstTokenMs ?? null,
@@ -1861,6 +1869,7 @@ async function startDshRuntime() {
   const mcpEntries = ctx.mcpEntries ?? [];
   wakeMcp.declared = Array.isArray(mcpEntries) ? mcpEntries.length : 0;
   let budget = 1500;
+  let httpProbeOkNames = [];
   try {
     const { mcpStartupBudget } = await import("./dsh-profile.js");
     budget = mcpStartupBudget();
@@ -1869,6 +1878,9 @@ async function startDshRuntime() {
     // initialize session per server after the child is already up.
     const probed = await probeHttpServersOnce(mcpEntries, { timeoutMs: budget, concurrency: 4 });
     wakeMcp.unreachable = probed.filter((r) => r && r.state && r.state !== "ok").length;
+    // Evidence that a server answered initialize: needed below to tell a
+    // connected-but-zero-tool server from one that never connected at all.
+    httpProbeOkNames = probed.filter((r) => r?.state === "ok" && r?.name).map((r) => r.name);
   } catch (err) {
     console.warn(`[wake] mcp metrics failed: ${err?.message || err}`);
   }
@@ -1892,16 +1904,33 @@ async function startDshRuntime() {
   // disagreed for a day (a live-runtime rewrite put every budget back at 4s, so
   // fd-open-data-mcp was configured 40/40 and registered 0). A warning here is
   // the difference between "looks configured" and "the user cannot call it".
+  // surface-mcp-declaration-drift: the same comparison now reaches the health
+  // face. A failed registry read is surfaced as known=false, NEVER as an empty
+  // diff — an empty diff read as "no drift" is exactly the false green this
+  // change removes.
+  const declaredNames = mcpEntries.map((e) => e?.config?.serverName).filter(Boolean);
   try {
-    const declaredNames = mcpEntries.map((e) => e?.config?.serverName).filter(Boolean);
+    const { byServer } = await ctx.dshBridge.toolRegistry();
     // `byServer` keys are the servers that registered; `matches` is capped at
     // 200 tool names and cannot answer "which servers".
-    const { byServer } = await ctx.dshBridge.toolRegistry();
-    const { unregisteredServers, formatUnregisteredLine } = await import("./lib/wake-metrics.js");
+    const { unregisteredServers, formatUnregisteredLine, declarationDriftFace } = await import("./lib/wake-metrics.js");
     const missing = unregisteredServers(declaredNames, Object.keys(byServer ?? {}));
     if (missing.length) console.warn(formatUnregisteredLine(missing));
+    // A declared-but-unregistered http entry whose preflight initialize said
+    // `ok` is CONNECTED with zero tools (transport up, tool sync rolled back),
+    // not absent. Keep those names out of the violation set; the probe exits 2
+    // on them instead of crying wolf about a permanently-red drift.
+    const connectedZeroToolNames = httpProbeOkNames.filter((n) => missing.includes(n));
+    ctx.wakeMcp.declarationDrift = declarationDriftFace({
+      declaredNames,
+      registeredNames: Object.keys(byServer ?? {}),
+      connectedZeroToolNames,
+      known: true,
+    });
   } catch (err) {
     console.warn(`[wake] registry read failed: ${err?.message || err}`);
+    const { declarationDriftFace } = await import("./lib/wake-metrics.js");
+    ctx.wakeMcp.declarationDrift = declarationDriftFace({ declaredNames, known: false });
   }
   // Warm the preset roster cache so the ready sync can answer list_presets
   // without a second bridge round-trip (best-effort: empty roster on failure).
