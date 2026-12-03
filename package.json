@@ -79,7 +79,7 @@
     "undici": "latest",
     "ws": "^8.18.0",
     "zustand": "^5.0.15",
-    "@finddatatechnology/fd-knowledge": "git+https://github.com/FindDataTechnology/fd-knowledge.git#a7ce949fb82cb1413fe7803106b0db7113fad44c"
+    "@finddatatechnology/fd-knowledge": "0.1.1"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.11",
