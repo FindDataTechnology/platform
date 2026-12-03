@@ -30,6 +30,7 @@
 - [x] 2.0a 先统一窗口语法（不等 ChatKit 包）：嵌入件默认强调色=印章红（删藏青）、暗色随系统（删 `?mode=dark`）、ask 摘要两端同条、气泡/输入 2xl；已上线 `wanxing-web sha-0d33582`（run 46373404514 绿）
 - [x] 2.1 EmbedView/ChatView 改用 ChatKit + A2A adapter；`wx-md` 退役
   - 2026-12-02：fd-wanxing merge `355edea`（`origin/main` 祖先）把 `MessageBubble` 与 `@finddatatechnology/chat-kit/styles.css` 接入 EmbedView/ChatView，`chat-core.js` 的 A2A 帧折叠改由 `@finddatatechnology/fd-conversation-kit` 的 `reduceA2aFrame`/`textOfFrame` 承担，该提交全树零 `wx-md`（含 CSS）；生产 `cheap/fd-prod` `wanxing-web` 实跑镜像 `ccr.ccs.tencentyun.com/yizuo/wanxing-web:sha-355edea`。live A2A 回合由 `fd-wanxing-serving-chain-probe` 覆盖（CronJob `lastSuccessfulTime=2026-12-02T10:54:21Z` 为 ok；当日 09:40 定时 run 曾失败，非本任务判定项）
+  - 2026-12-03：fd-wanxing `475dacd`（`origin/main`）把两窗从「只用 MessageBubble」推进到发布包完整窗口契约：`UserTurn`、`AssistantTurn`（经 `renderBlock` 保住宿主唯一 markdown 格式器）、`ComposerShell`、`StatusLine`；新增 `wanxing-web/src/chat-window.jsx` 把视图消息状态桥到注入的 `ConversationController`（快照在单次渲染内稳定），A2A 字节读取与折叠不变。`wanxing-web` 全量 155/155 绿（含新增的 4.1 静态渲染 DOM 契约测试）。**未出片**：线上仍是 `sha-355edea` 的旧呈现。
 - [x] 2.2 loader 回归：宿主零改动、未绑定零注入、上下文/意图不变
   - 2026-12-02：`wanxing-web/test/fixtures/copilot-host-contract.json` 钉宿主契约快照（global=WanxingCopilot、loaderApiKeys、`data-*` 属性集、四个 host→widget + 四个 widget→host 消息类型），`wanxing-web/test/copilot-loader.test.mjs` 钉 3 条 context/intent wire-byte golden；loader 单测 12/12、wanxing-web 全量 154/154；负例漂移 fixture 后自检 exit 1（2 红），还原复绿。源提交 `503fd1248` 已非 force 合入 fd-wanxing `origin/main`（merge `f93aea55d9fd`）。
 - [x] 2.3 四条线站点删 `SiteCopilot` 副本，改发布包一行挂载
@@ -55,6 +56,16 @@
     4. **智语访客** —— 已在 `knowledge-zhiyu-loop` 5.1 中实测：`platform.finddatatech.cloud/zhiyu` 房间内 @幕僚长 回复含「知识出处」栏，渲染 3 条可点概念链接（`/knowledge?page=...`），DOM 结构为 `<a href="/knowledge?page=...">concept-id</a>`。**可点出处 ✓**。
     5. **law-bench ChatKit** (`lawbench.finddatatech.cloud`) —— **尚未切换**。线上仍为 CopilotPopup（旧实现），`LAWBENCH_ASSISTANT_UI=chatkit` 旗帜未翻；访问 `/chat` 返回 404。需先出片 law-bench 新镜像（含 `opsx/unify-conversation-3-2` 分支代码）并翻旗后才能对账。
   - **结论**：五面中仅萬星 ChatView 与智语访客完成 DOM 采样；EmbedView/线路官网需交互触发 widget，law-bench 旗帜未翻。**4.1 保持未勾选**，待 law-bench 翻旗后统一同一回合对账。
+  - **2026-12-03 补（gap 收口，源码/测试口径）**：上一轮实测的偏差里，萬星站内、萬星嵌入件、线路官网三面共用同一 `ChatView`/`EmbedView`；其缺 `fd-turn`/`fd-turn-blocks`/`fd-status`/`fd-composer` 已在 fd-wanxing `475dacd` 修好（见 2.1），静态渲染测试钉住五段 DOM。当前状态（**未出片**，线上仍是旧镜像）：
+    | 面 | 回合结构 | 输入 | 状态行 | 备注 |
+    |---|---|---|---|---|
+    | law-bench | `article.fd-turn > .fd-turn-blocks > .fd-bubble-assistant` | `.fd-composer` | `.fd-status` | 基准 |
+    | 萬星站内 | `UserTurn`/`AssistantTurn` → `article.fd-turn > .fd-turn-blocks` | `ComposerShell` → `.fd-composer` | `StatusLine` → `.fd-status` | 源码已对齐，待出片 |
+    | 萬星嵌入件 | 同上（同一 `EmbedView`） | 同上 | 同上 | 同一片 |
+    | 线路官网 | 由萬星嵌入件 iframe 提供，随 2.1 一并 | 同上 | 同上 | 仓内副本已删（2.3 已合） |
+    | 智语访客 | `RoomMessageBody`（3.1 定），非 ChatKit | `RoomComposer` | 无 `fd-status` | 另一渲染器 |
+    智语为何仍不并入本 change：proposal「What Changes」把它定义为「接共享房间状态机与消息渲染」，3.1 已按此落地 `ZhiyuRoomClient`/`PollDriver` + `RoomMessageBody`；design 的 D 决策未要求它换成 ChatKit turn 结构，且线上嵌入 iframe 仍返回 `{"error":"not found"}`、取不到回合。若要统一须先在 design 增补 room-SSE→ChatKit 的决定，另立变更；故本 change 的窗口契约收口对象为「萬星壳 + law-bench」。
+  - **仍待部署验证**：`475dacd` 未出片，线上 `wanxing-web` 仍是旧呈现。需 tcr 出片 + 滚 tag 后，用同一 agent 同一回合在萬星站内 / 嵌入件 / 线路官网取 DOM，确认 `fd-turn`/`fd-status`/`fd-composer` 均出现，方可勾 4.1。
 - [x] 4.2 主题对比度、i18n 键位、无第二套 markdown 的 grep 门
   - 2026-12-02：`scripts/test-unify-outward-conversation-windows.mjs`（4/4 绿，单文件 `node --test`）覆盖 `--fd-chat-*` 明暗双主题 AA 对比度（宿主主题 pin，workspace 内可用 `FD_WANXING_CSS` 校真值）、五语 `chat.*`/`copilot.*` 键位相等、`react-markdown`/`renderMarkdown` 第二渲染器扫描。已知例外：`@finddatatechnology/chat-kit@0.1.3` 尚无 Markdown 渲染块，萬星 `wanxing-web/src/chat-core.js` 的 `renderMarkdown` 以显式 allowlist 保留（只认该文件的定义，调用点不算第二实现），发布包补上 Markdown block 后须删此例外。
 - [x] 4.3 首开/重开耗时记录
