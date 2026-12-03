@@ -197,3 +197,37 @@ test("the jitter is stable for a given server name", async () => {
   const b = await entriesWith({});
   assert.equal(a.remote.reconnect.initialDelayMs, b.remote.reconnect.initialDelayMs, "same name ⇒ same offset, boots stay reproducible");
 });
+
+// The member writer rewrites the SHARED patch file on every fleet/chat post.
+// Before this case, that rewrite re-derived 4s for every remote entry and
+// silently undid the deferred tier — 21 of 40 servers stayed unregistered on
+// 2026-12-03 even with the deferred fix shipped.
+test("a member composition keeps the deferred budgets on the shared patch", async () => {
+  const home = makeHome();
+  const dirs = { dshHome: home, mcpConfig: join(home, "mcp.json") };
+  const { writeMemberMcpPatch } = await import(pathToFileURL(join(REPO_ROOT, "dsh-profile.js")).href);
+  await writeMemberMcpPatch({ dirs, personaPreset: "probe", benchCredential: null });
+  const yml = readFileSync(join(home, "profiles", "platform", "mcp.patch.yml"), "utf8");
+  const budgets = [...yml.matchAll(/serverName: (\S+)[\s\S]{0,4000}?startupTimeoutMs: (\d+)/g)]
+    .map((m) => [m[1], Number(m[2])]);
+  const remote = budgets.find(([n]) => n === "remote");
+  assert.equal(remote?.[1], 15000, `remote entry budget: ${JSON.stringify(budgets)}`);
+});
+
+// Regression (2026-12-03, fourth call site): `dshUpdateMcp` — reached by line
+// credential renewal on EVERY turn, plus CRUD and focus switches — rewrote the
+// same shared patch without `deferredTier`, so each turn put the remotes back
+// at the 4s ready budget. Measured live: 21 of 40 entries at 4000 even after
+// the deferred write had set 15000.
+//
+// This pins the call site itself, not the writer: the writer honouring
+// deferredTier is covered above. What broke here is that the caller never
+// asked. dshUpdateMcp is only reachable on a live runtime, so it is always the
+// deferred tier.
+test("dshUpdateMcp rewrites the patch on the deferred tier, not the ready budget", async () => {
+  const src = readFileSync(join(REPO_ROOT, "server.js"), "utf8");
+  const body = src.slice(src.indexOf("ctx.dshUpdateMcp = "));
+  const call = body.slice(body.indexOf("await writeMcpPatch({"), body.indexOf("});", body.indexOf("await writeMcpPatch({")));
+  assert.ok(call.length > 0, "dshUpdateMcp must still call writeMcpPatch");
+  assert.match(call, /deferredTier:\s*true/, `dshUpdateMcp's writeMcpPatch call must pass deferredTier: true — got: ${call.replace(/\s+/g, " ").slice(0, 200)}`);
+});

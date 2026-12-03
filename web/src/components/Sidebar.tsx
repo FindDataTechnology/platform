@@ -1076,7 +1076,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
           that context — group membership stays fixed at a session's first turn
           (sidebar-workspaces). */}
       <div
-        className="flex min-h-0 flex-1 flex-col overflow-hidden border-t border-border p-2"
+        className="flex min-h-[8rem] min-w-0 flex-1 flex-col overflow-hidden border-t border-border p-2"
         data-testid="session-list-section"
       >
         <div

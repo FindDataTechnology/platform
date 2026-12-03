@@ -43,8 +43,15 @@ async function boot(page, { flows = [FLOW], cards = [card] } = {}) {
   await page.route("**/api/config", (route) =>
     route.fulfill({ json: { documentsEnabled: true, resolvedLayout: null } }),
   );
+  // `mode` is not optional here: useAuth merges this body over its initial
+  // state, whose mode is null, and App renders the auth-error card before any
+  // route when mode is still null (an unreachable-server fallback). A stub
+  // without it proves nothing about the board — it renders 「failed to load
+  // authentication」 and every flow-card assertion times out.
   await page.route("**/api/auth/me", (route) =>
-    route.fulfill({ json: { email: "aloadtree@example.com", groups: ["admin"] } }),
+    route.fulfill({
+      json: { mode: "none", authenticated: true, email: "aloadtree@example.com", groups: ["admin"] },
+    }),
   );
   await page.route("**/api/projects", (route) =>
     route.fulfill({ json: { projects: [], active: null } }),

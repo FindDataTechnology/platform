@@ -1634,7 +1634,13 @@ async function initDshAgent() {
       // so CRUD while focused (add/disable a server, a pack upgrade adding an
       // MCP ref) rewrites the patch focused — the focus survives every
       // mutation without extra bookkeeping (add-pack-agent-scoping D1).
-      const patchPath = await writeMcpPatch({ mcpOverlay, userGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: ctx.dshBridge?.getCwd?.() ?? null, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false" });
+      // `deferredTier: true` — dshUpdateMcp only ever runs on a live runtime
+      // (credential renewal, CRUD, focus switches), so it is the deferred tier
+      // by definition. Without it this rewrite put every remote entry back at
+      // the 4s readiness budget, undoing the tier the deferred write had just
+      // set: with 40 servers that left 21 permanently unable to register
+      // (2026-12-03, fd-open-data-mcp among them).
+      const patchPath = await writeMcpPatch({ mcpOverlay, userGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: ctx.dshBridge?.getCwd?.() ?? null, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", deferredTier: true });
       let currentBytes = null;
       if (patchPath) {
         try { currentBytes = readFileSync(patchPath, "utf8"); } catch { /* no patch */ }

@@ -2346,7 +2346,13 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
   // composition must never leave a process-level token sitting in that file),
   // while the RETURNED entries stay whole so the per-member stamp below has
   // rows to scope.
-  const composed = await writeMcpPatch({ ...writeOpts, returnEntries: true, returnRawEntries: true });
+  // `deferredTier: true` — this call REWRITES the shared patch file, and a
+  // member composition only ever runs after the runtime is ready (a fleet post
+  // or a chat turn). Without the flag the rewrite re-billed every remote entry
+  // against the 4s READY budget, undoing the deferred write that had just
+  // given them 15s: measured 2026-12-03, 21 of 40 servers stayed at 4000 and
+  // fd-open-data-mcp never registered even with the deferred-tier fix shipped.
+  const composed = await writeMcpPatch({ ...writeOpts, returnEntries: true, returnRawEntries: true, deferredTier: true });
   if (!composed) return null;
   if (!composed.patchPath) {
     // No shared patch was written (zero servers) — there is nothing to scope.

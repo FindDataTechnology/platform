@@ -99,6 +99,14 @@ fd-memory 的成员令牌与 library 的成员集合 SHALL 继续按 worker 私�
 - **WHEN** server 集合、凭据或卫星 host 地址发生变化
 - **THEN** patch 被重写，旧内容不残留
 
+<!-- 2026-12-03 验证状态（不是需求，是读数）：
+  修复分三笔：06a712727（deferred 档 + 抖动）→ d3767d51e（deferred 档须把被站点钉死的
+  ready 预算「抬高」而不是跳过）→ 085bc2c56（writeMemberMcpPatch 每回合重写会覆盖回 4000）。
+  线上 sha-5896d6f 只含第一笔：实测 /api/debug/tool-registry 为 total=221 servers=21，
+  fd-open-data-mcp 仍缺席；该 cell 的 mcp.patch.yml 里 21 条仍是 4000ms、仅 6 条 15000ms。
+  即「部署镜像落后修复两笔」，不是预算/并发残余。含三笔的镜像 sha-b4414ed 已构建，
+  尚未同步到部署集群，故未上产、未验证。在此之前的 19/20 读数同样作废，须以含
+  085bc2c56 的镜像重新验收。 -->
 ### Requirement: Every MCP server has a startup budget
 
 每个 `dsh-mcp-client` entry SHALL 携带 `startupTimeoutMs`（默认 3000ms，env `MCP_STARTUP_TIMEOUT_MS` 可调），约束该 server 的 resolve/connect/tools-list。超过预算的 server SHALL 不阻塞 cell 启动，按既有 reconnect 语义后台补挂或保持不可用，并在诊断中如实标注为启动超时。
