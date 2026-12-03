@@ -90,6 +90,11 @@ export function listMcpServers() {
 }
 
 export function getMcpServer(name) {
+  // "no such row" and "the DB was never opened" must not both be null: a caller
+  // that reads before initDb used to report an installed server as missing
+  // (2026-12-03: every chart-refresh tick said `fd-open-data-mcp is not
+  // installed` while the row sat in the same file).
+  if (!db.isDbReady()) throw new Error(`extension store is not open: db.initDb() has not run (reading MCP server "${name}")`);
   const config = db.getExtensionConfig(name);
   if (!config || config.type !== "mcp") return null;
   return config;
