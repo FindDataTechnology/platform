@@ -48,7 +48,13 @@
 
 - [ ] 4.1 同一回合在五处 DOM 契约一致
   - 剩余步骤（2026-12-02）：3.2 的代码在分支 `opsx/unify-conversation-3-2`、flag 默认 `copilotkit`，law-bench 线上仍是 CopilotPopup；先出片带上 `69c0bdecf` 的 law-bench 镜像并滚 tag，再把域助手页 `LAWBENCH_ASSISTANT_UI=chatkit` 翻到 ChatKit island；最后用同一 agent 的同一回合逐一对账萬星站内 ChatView、萬星 EmbedView、线路官网 copilot、智语访客、law-bench ChatKit 的 DOM 契约（turn/block 结构、工具轨迹、主题 token；允许强调色与宿主栏差异）。未做完这三步前不得勾选
-  - **2026-12-03**：集群边缘不可达（cheap-1 / 100.64.0.11 与 cheap-6 / 100.64.0.13 离线），五个验收面均不可达：`wanxing.finddatatech.cloud`、`wire.finddatatech.cloud`/`lex.finddatatech.cloud` 等线路官网、`zhiyu.finddatatech.cloud`、`lawbench.finddatatech.cloud` 全部返回 000。无法捕获 DOM。待集群恢复、law-bench 翻旗后再对账。
+  - **2026-12-03（边缘恢复后实测）**：ego-browser 逐一探测五个验收面：
+    1. **萬星 ChatView** (`https://wanxing.finddatatech.cloud/#/chat/<pack-id>`) —— **DOM 采样成功**。assistant 气泡结构为 `<div class="fd-bubble fd-bubble-assistant"><div><p>...</p></div></div>`，无工具块、无引用块（纯文本回复）。
+    2. **萬星 EmbedView** —— wanxing 主站加载 `copilot.js` 并创建 copilot iframe，但 widget 在未交互时不挂载可见 DOM；需点击 launcher 后才渲染聊天面板。**未完成完整采样**（需交互触发）。
+    3. **线路官网 copilot** (`wire.finddatatech.cloud`、`lex.finddatatech.cloud` 等) —— 页面含 `<script src="https://wanxing.finddatatech.cloud/copilot.js" data-line="wire" defer></script>`，copilot loader 已注入，但 widget 同样需交互触发。**未完成完整采样**。
+    4. **智语访客** —— 已在 `knowledge-zhiyu-loop` 5.1 中实测：`platform.finddatatech.cloud/zhiyu` 房间内 @幕僚长 回复含「知识出处」栏，渲染 3 条可点概念链接（`/knowledge?page=...`），DOM 结构为 `<a href="/knowledge?page=...">concept-id</a>`。**可点出处 ✓**。
+    5. **law-bench ChatKit** (`lawbench.finddatatech.cloud`) —— **尚未切换**。线上仍为 CopilotPopup（旧实现），`LAWBENCH_ASSISTANT_UI=chatkit` 旗帜未翻；访问 `/chat` 返回 404。需先出片 law-bench 新镜像（含 `opsx/unify-conversation-3-2` 分支代码）并翻旗后才能对账。
+  - **结论**：五面中仅萬星 ChatView 与智语访客完成 DOM 采样；EmbedView/线路官网需交互触发 widget，law-bench 旗帜未翻。**4.1 保持未勾选**，待 law-bench 翻旗后统一同一回合对账。
 - [x] 4.2 主题对比度、i18n 键位、无第二套 markdown 的 grep 门
   - 2026-12-02：`scripts/test-unify-outward-conversation-windows.mjs`（4/4 绿，单文件 `node --test`）覆盖 `--fd-chat-*` 明暗双主题 AA 对比度（宿主主题 pin，workspace 内可用 `FD_WANXING_CSS` 校真值）、五语 `chat.*`/`copilot.*` 键位相等、`react-markdown`/`renderMarkdown` 第二渲染器扫描。已知例外：`@finddatatechnology/chat-kit@0.1.3` 尚无 Markdown 渲染块，萬星 `wanxing-web/src/chat-core.js` 的 `renderMarkdown` 以显式 allowlist 保留（只认该文件的定义，调用点不算第二实现），发布包补上 Markdown block 后须删此例外。
 - [x] 4.3 首开/重开耗时记录

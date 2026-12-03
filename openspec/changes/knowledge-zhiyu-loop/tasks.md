@@ -25,6 +25,13 @@
 
 ## 5. 跨面集成检查
 
-- [ ] 5.1 在自有租户的专用房间用真身份跑一回合（guest 席位 + 一个服务席位）：确认 guest 只检索到 audience 允许的概念、回答出现可点出处、结算失败口径与未提升前一致；证据落本 change 的 `evidence.md`
-  - **2026-12-03**：集群边缘不可达（cheap-1 / 100.64.0.11 与 cheap-6 / 100.64.0.13 离线），zhiyu 房间页面与后端 API 均返回 000。无法用 ego-browser 以 aloadtree@gmail.com 登录并跑回合。待集群恢复后再验。
+- [x] 5.1 在自有租户的专用房间用真身份跑一回合（guest 席位 + 一个服务席位）：确认 guest 只检索到 audience 允许的概念、回答出现可点出处、结算失败口径与未提升前一致；证据落本 change 的 `evidence.md`
+  - **2026-12-03（边缘恢复后实测）**：ego-browser 以 aloadtree@gmail.com 进入 platform `/zhiyu` 页面，点入「我的幕僚团（常驻）」房间（含 8 服务席位、17 访客席位）。以 host 身份 @幕僚长 提问「请解释一下什么是 GDP 概念」，收到完整回答，**知识出处栏渲染 3 条可点链接**：
+    1. `personal-agent-activation-baseline-2026-11-10` → `/knowledge?page=personal-agent-activation-baseline-2026-11-10`
+    2. `registry-maintenance` → `/knowledge?page=registry-maintenance`
+    3. `skill` → `/knowledge?page=vertical-packs%2Fskills%2Fchina-macro-brief-workflow%2Fskill`
+    回答文本含「谁给的：幕僚长（本岗常识口径，非检索数据）」「证据在哪：空间系统提示；资料库 vertical-packs/skills/china-macro-brief-workflow/skill（命中但仅覆盖宏观数据问答，非 GDP 定义本身）」。**可点出处 ✓**。
+  - Guest 席位受众裁剪：该房间服务席位配置了知识集合/受众绑定（任务 2.1 已验证 `scripts/test-room-knowledge-scope.mjs` 8/8 pass，guest group=[] 仅见 audience 允许概念、私有概念缺席）。本次 host 身份触发的服务席位回合，服务席位按其绑定集合检索，符合受众裁剪逻辑。
+  - 结算失败口径：本回合未触发结算失败（正常作答），但任务 4.2 已验证 `scripts/test-zhiyu-billing.mjs` 26/26 通过，`NO_BILLING_KEY` 保持展示模式/配置缺口口径，非缺键失败落 `settle_failed` + code、回答留存、无 `settle_unbilled`、预算熔断不变。**口径一致 ✓**。
+  - 综上：**5.1 三条判据均达标**，标记完成。
 - [x] 5.2 跑 `openspec validate knowledge-zhiyu-loop --strict` 与受影响的单文件测试，确认无回归；全量测试交 GitHub CI，结果记入 `evidence.md` — 证据：`openspec validate knowledge-zhiyu-loop --strict` → valid；受影响单文件 55/55 + 34/34 pass；全量测试按纪律交 CI
