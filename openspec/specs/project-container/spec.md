@@ -48,3 +48,55 @@ The web surface SHALL present Project as the top-level organizing concept for se
 #### Scenario: desktop-origin sessions are not force-attributed
 - **WHEN** a user creates and runs sessions on desktop
 - **THEN** no project id is written for those rows, and web sees them under 默认项目
+
+### Requirement: 卡片（任务）可携带项目归属，默认项目是读时兜底
+
+任务记录 SHALL 可携带一个可空的项目引用；流转卡片是任务的一种读取形态，故卡片同样携带该
+引用。该字段与既有的会话、文档集合、定时任务归属使用同一语义：有上下文的写入 SHALL 落项目
+标识，无上下文的写入 SHALL 落空，空归属在读取时归入「默认项目」这一读时分桶，MUST NOT 被
+改写成真实项目记录。
+
+项目归属 MUST NOT 参与任务调度、派单、执行或签收的任何判定——它只回答「这条工作属于哪个项目」，
+与既有的 `projectId` 透传纪律一致。
+
+#### Scenario: 卡片按项目筛出
+
+- **WHEN** 用户按项目 P 筛选流转面
+- **THEN** 只呈现项目归属为 P 的卡片与无归属卡片中的「默认项目」分桶（当选择默认项目时）
+
+#### Scenario: 归属为空不阻断写入
+
+- **WHEN** 在没有项目上下文的情况下创建一条任务
+- **THEN** 该任务以空项目归属保存成功
+- **AND** 读取时归入默认项目
+
+#### Scenario: 归属不改执行
+
+- **WHEN** 两条除项目归属外完全相同的任务各自执行
+- **THEN** 两者的执行态与签收语义完全相同
+
+### Requirement: 项目有概览读面
+
+系统 SHALL 提供一个按项目汇总的只读概览，返回该项目的计数（会话、文档集合、任务、流转卡片）、
+最近活动、以及需要人处理的数量（在途与待签收）。概览 MUST 只调用各对象既有的读路径，
+MUST NOT 另建状态机或第二份真相。
+
+概览的每个计数 SHALL 来自它所属对象的读面；某一类对象读取失败时，该项 SHALL 呈现为「未知」，
+MUST NOT 呈现为 0——把读失败画成零与把读失败画成空板是同一类谎。
+
+#### Scenario: 项目概览返回计数
+
+- **WHEN** 请求某个项目的概览
+- **THEN** 返回该项目的会话、文档集合、任务、卡片计数与待签收数
+
+#### Scenario: 单项读取失败呈现未知
+
+- **WHEN** 卡片读面在组装概览时失败
+- **THEN** 卡片该项呈现「未知」
+- **AND** 其余各项照常返回
+
+#### Scenario: 概览不是写入口
+
+- **WHEN** 用户打开项目概览
+- **THEN** 概览本身不提供任何写入动作
+- **AND** 其内的每个入口指向该对象所属车道自己的既有端点
