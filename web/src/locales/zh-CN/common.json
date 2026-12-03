@@ -92,7 +92,9 @@
       "knowledge": "你的资料与知识页",
       "resources": "智能体产出，自动归档",
       "memory": "跨会话记住的偏好与事实"
-    }
+    },
+    "hide": "隐藏导航栏",
+    "recall": "唤出导航"
   },
   "trace": {
     "title": "调用追踪",
@@ -169,7 +171,8 @@
     "pinnedGroup": "置顶（{{count}}）",
     "recentShort": "最近",
     "projectShort": "项目",
-    "groupBy": "会话分组"
+    "groupBy": "会话分组",
+    "hide": "隐藏侧边栏"
   },
   "modelsPage": {
     "title": "模型",
@@ -2557,7 +2560,9 @@
       "showingOf": "已显示 {{shown}} / 共 {{total}} 条",
       "loadMore": "继续加载（已显示 {{shown}} / 共 {{total}}）",
       "unlined": "未归类",
-      "unclassifiedDomain": "未归类领域"
+      "unclassifiedDomain": "未归类领域",
+      "hideFilters": "隐藏筛选",
+      "showFilters": "显示筛选"
     },
     "detail": {
       "fork": "克隆到我的工作室",
@@ -6440,7 +6445,9 @@
       },
       "opaque": "由提供方维护",
       "unset": "未标注"
-    }
+    },
+    "hideOutline": "隐藏章节",
+    "showOutline": "显示章节"
   },
   "meeting": {
     "title": "语音会议",

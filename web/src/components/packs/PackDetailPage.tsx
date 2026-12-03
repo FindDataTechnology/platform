@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/packs/Badge";
 import { AgentSpecSheet, type SpecPillars, type SpecTeam } from "@/components/packs/AgentSpecSheet";
 import { installTargetsFor } from "@/lib/harness-catalog";
+import { useCollapsibleRail } from "@/hooks/useCollapsibleRail";
 import { PackVersionSection } from "./PackVersionSection";
 import { CapabilitySection } from "./CapabilitySection";
 import type { PackCapability, PackDeeds } from "@/lib/packs-api";
@@ -366,12 +367,26 @@ export function PackDetailPage({
   const lineChipLabel =
     (pack.line ? facets?.lines?.find((l) => l.word === pack.line)?.label : null) ?? pack.lineLabel ?? null;
   const fork = onFork ?? ((id: string) => window.open(`${studioOrigin ?? ""}/studio?fork=${encodeURIComponent(id)}`, "_self"));
+  // The outline column is an auxiliary rail, not part of the reading measure:
+  // closing it hands its width to the prose column, which keeps its own 64ch
+  // cap (shell-space-ownership 2.2 / 3.3).
+  const outline = useCollapsibleRail("pack-detail");
 
   return (
     <div className="flex gap-6 p-6" data-testid="pack-page">
-      {/* 左：章节导航（sticky） */}
-      <nav className="hidden w-44 shrink-0 lg:block" aria-label={t("packPage.outline")}>
+      {/* 左：章节导航（sticky，可关闭） */}
+      <nav className={`${outline.collapsed ? "hidden" : "hidden w-44 shrink-0 lg:block"}`} aria-label={t("packPage.outline")}>
         <div className="sticky top-4 space-y-1" data-testid="pack-page-outline">
+          <button
+            type="button"
+            onClick={outline.toggle}
+            aria-expanded={true}
+            aria-label={t("packPage.hideOutline")}
+            data-testid="pack-outline-toggle"
+            className="mb-1 inline-flex h-7 items-center rounded-md border border-border px-2 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            {t("packPage.hideOutline")}
+          </button>
           {sections.map((s) => (
             <button
               key={s.id}
@@ -390,6 +405,19 @@ export function PackDetailPage({
           ))}
         </div>
       </nav>
+      {/* Closed outline: one small way back, sitting where the column was. */}
+      {outline.collapsed && (
+        <button
+          type="button"
+          onClick={outline.toggle}
+          aria-expanded={false}
+          aria-label={t("packPage.showOutline")}
+          data-testid="pack-outline-recall"
+          className="hidden h-7 shrink-0 items-center self-start rounded-md border border-border px-2 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground lg:inline-flex"
+        >
+          {t("packPage.showOutline")}
+        </button>
+      )}
 
       {/* 中：内容 */}
       {/* 正文列限宽（polish-facet-read-surfaces 6.1）：实测 1440 下正文 768px、

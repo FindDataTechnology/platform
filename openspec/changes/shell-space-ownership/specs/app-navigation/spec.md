@@ -30,7 +30,7 @@ browser, and the below-md off-canvas drawer SHALL behave exactly as before.
 
 #### Scenario: hide the rail entirely
 
-- **WHEN** the rail is at the icon state and the user activates the hide control
+- **WHEN** the rail is in a non-hidden state and the user activates its hide control
 - **THEN** the rail takes no width, the navigation is unreachable inline, and
   exactly one recall affordance is offered
 

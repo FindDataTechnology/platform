@@ -41,6 +41,7 @@ import {
   MessageSquare,
   MonitorCog,
   PanelLeftClose,
+  PanelLeftDashed,
   PanelLeftOpen,
   Pin,
   Plus,
@@ -79,6 +80,10 @@ interface Props {
   // makes the expanded rail permanent.
   collapsed?: boolean;
   onPin?: () => void;
+  // Third state (shell-space-ownership, D1): the expanded rail's header can
+  // hide the rail entirely. Hidden has no rail at all — its recall control
+  // lives in the content header, so nothing is rendered here for it.
+  onHide?: () => void;
 }
 
 // Icons are presentation and stay in the client (the registry carries slugs,
@@ -130,7 +135,7 @@ const SESSION_GROUP_KEY = "sidebar.sessionGroup";
 import { IS_DESKTOP } from "@/lib/environment";
 const CAN_PICK_NATIVE = IS_DESKTOP;
 
-export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Props) {
+export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide }: Props) {
   const { t, i18n } = useTranslation();
   // Per-family locating hint (clarify-library-surfaces D4): a presentation
   // concern, so it hangs off i18n instead of the registry. Absent key ⇒ no line.
@@ -929,6 +934,18 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
             className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
+        {onHide && (
+          <button
+            type="button"
+            onClick={onHide}
+            aria-label={t("sidebar.hide")}
+            title={t("sidebar.hide")}
+            data-testid="nav-hide"
+            className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <PanelLeftDashed className="h-4 w-4" aria-hidden="true" />
           </button>
         )}
         </div>

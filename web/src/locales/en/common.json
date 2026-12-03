@@ -92,7 +92,9 @@
       "knowledge": "Your sources and knowledge pages",
       "resources": "What the agent produced, filed automatically",
       "memory": "Preferences and facts kept across sessions"
-    }
+    },
+    "hide": "Hide navigation",
+    "recall": "Show navigation"
   },
   "trace": {
     "title": "Trace",
@@ -169,7 +171,8 @@
     "pinnedGroup": "Pinned ({{count}})",
     "recentShort": "Recent",
     "projectShort": "Project",
-    "groupBy": "Group chats by"
+    "groupBy": "Group chats by",
+    "hide": "Hide sidebar"
   },
   "modelsPage": {
     "title": "Models",
@@ -2557,7 +2560,9 @@
       "showingOf": "Showing {{shown}} of {{total}}",
       "loadMore": "Load more (showing {{shown}} of {{total}})",
       "unlined": "Unclassified",
-      "unclassifiedDomain": "No domain"
+      "unclassifiedDomain": "No domain",
+      "hideFilters": "Hide filters",
+      "showFilters": "Show filters"
     },
     "detail": {
       "fork": "Fork to my studio",
@@ -6440,7 +6445,9 @@
       },
       "opaque": "maintained by the provider",
       "unset": "unset"
-    }
+    },
+    "hideOutline": "Hide sections",
+    "showOutline": "Show sections"
   },
   "meeting": {
     "title": "Voice meeting",

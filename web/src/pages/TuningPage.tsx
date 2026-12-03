@@ -23,7 +23,7 @@ export function TuningPage() {
       title={t("tuning.title")}
       titleTestId="tuning-title"
       subtitle={t("tuning.subtitle")}
-      bodyClassName="mx-auto w-full max-w-3xl"
+      bodyClassName="w-full"
     >
       <div className="flex flex-col gap-6 pb-4">
         {/* The bench's verdict ledger for this owner's objects

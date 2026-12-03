@@ -208,7 +208,7 @@ export function ZhiyuPage() {
   // list already fixed. A skeleton keeps the header and page width stable.
   if (enabled === null) {
     return (
-      <PageShell data-testid="zhiyu-page" title={t("zhiyu.title")} bodyClassName="mx-auto w-full max-w-3xl">
+      <PageShell data-testid="zhiyu-page" title={t("zhiyu.title")} bodyClassName="w-full">
         <div className="flex flex-col gap-2 py-2" data-testid="zhiyu-loading" aria-busy="true">
           <SkeletonList rows={4} />
         </div>
@@ -220,7 +220,7 @@ export function ZhiyuPage() {
     // Even the unavailable state keeps the surface's title — the page must
     // always announce where you are before it explains what failed.
     return (
-      <PageShell data-testid="zhiyu-page" title={t("zhiyu.title")} bodyClassName="mx-auto w-full max-w-3xl">
+      <PageShell data-testid="zhiyu-page" title={t("zhiyu.title")} bodyClassName="w-full">
         <div className="flex items-center justify-center py-16">
           <ErrorState
             message={t("zhiyu.unavailable", { error: error ?? "" })}
@@ -277,7 +277,7 @@ export function ZhiyuPage() {
           </Button>
         </div>
       }
-      bodyClassName="mx-auto w-full max-w-3xl"
+      bodyClassName="w-full"
     >
       <div className="space-y-4 pb-4">
         {error && (
