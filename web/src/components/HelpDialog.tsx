@@ -154,7 +154,7 @@ export function HelpDialog({ open, onOpenChange }: Props) {
             <section className="flex flex-col gap-2">
               <h3 className="text-sm font-medium text-foreground">{t("help.start.glossaryTitle")}</h3>
               <ul className="flex flex-col gap-1.5 text-xs text-muted-foreground">
-                {(["library", "outputs", "experts", "packs"] as const).map((k) => (
+                {(["library", "outputs", "memory", "experts", "packs"] as const).map((k) => (
                   <li key={k}>• {t(`help.start.glossary.${k}`)}</li>
                 ))}
               </ul>

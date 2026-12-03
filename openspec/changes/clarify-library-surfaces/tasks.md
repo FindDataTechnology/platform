@@ -2,13 +2,13 @@
 
 ## 1. 基线：从 gitee/main 取真，不在本地脏树动手
 
-- [ ] 1.1 从 `gitee/main` 建隔离 worktree，确认 `web/src/components/knowledge/KnowledgeWorkspace.tsx` 为 1129 行基线且含搜索/批量/指标/图谱/地图/导出导入。验证：`git -C <wt> show gitee/main:web/src/components/knowledge/KnowledgeWorkspace.tsx | wc -l` 为 1129；本地 `paas/` 脏树一行不动。
-- [ ] 1.2 记录改动前基线：跑 `node scripts/check-locales.js`、`node scripts/design-lint.mjs`、受影响的 e2e（`e2e/library-page.spec.js`、`e2e/documents-react.spec.js`、`e2e/resources-page.spec.js`），记录通过数写入本变更 `evidence.md`。
+- [x] 1.1 从 `gitee/main` 建隔离 worktree，确认 `web/src/components/knowledge/KnowledgeWorkspace.tsx` 为 1129 行基线且含搜索/批量/指标/图谱/地图/导出导入。验证：`git -C <wt> show gitee/main:web/src/components/knowledge/KnowledgeWorkspace.tsx | wc -l` 为 1129；本地 `paas/` 脏树一行不动。
+- [x] 1.2 记录改动前基线：跑 `node scripts/check-locales.js`、`node scripts/design-lint.mjs`、受影响的 e2e（`e2e/library-page.spec.js`、`e2e/documents-react.spec.js`、`e2e/resources-page.spec.js`），记录通过数写入本变更 `evidence.md`。
 
 ## 2. 侧栏定位副标题（知识家族三面自述）
 
-- [ ] 2.1 五语新增 `nav.hint.knowledge` / `nav.hint.resources` / `nav.hint.memory`（zh-CN/en/es/fr/ja）。验证：`node scripts/check-locales.js` 绿。
-- [ ] 2.2 `Sidebar.tsx` 渲染知识家族成员时按 slug 查 `nav.hint.<slug>`，有则渲染 11px 单行副标题，无则不渲染；其余家族零影响。验证：其他家族条目高度/排布不变；知识三条目各显示定位行。
+- [x] 2.1 五语新增 `nav.hint.knowledge` / `nav.hint.resources` / `nav.hint.memory`（zh-CN/en/es/fr/ja）。验证：`node scripts/check-locales.js` 绿。
+- [x] 2.2 `Sidebar.tsx` 渲染知识家族成员时按 slug 查 `nav.hint.<slug>`，有则渲染 11px 单行副标题，无则不渲染；其余家族零影响。验证：其他家族条目高度/排布不变；知识三条目各显示定位行。
 
 ## 3. `/knowledge` 拆成「文档 / 知识页」两 Tab
 
@@ -29,8 +29,8 @@
 
 ## 6. help 纠错与三面对照
 
-- [ ] 6.1 修正 `help.concepts.knowledge` 覆盖文档 + 知识页两半；`help.start.glossary` 补 memory 一条，三面（library/outputs/memory）对齐。验证：help 面板能读到分别描述三面的对照，且资料库那条同时讲到文档与知识页。
-- [ ] 6.2 五语同步上述 help 文案。验证：`node scripts/check-locales.js` 绿。
+- [x] 6.1 修正 `help.concepts.knowledge` 覆盖文档 + 知识页两半；`help.start.glossary` 补 memory 一条，三面（library/outputs/memory）对齐。验证：help 面板能读到分别描述三面的对照，且资料库那条同时讲到文档与知识页。
+- [x] 6.2 五语同步上述 help 文案。验证：`node scripts/check-locales.js` 绿。
 
 ## 7. 验收
 

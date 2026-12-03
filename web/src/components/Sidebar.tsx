@@ -131,7 +131,13 @@ import { IS_DESKTOP } from "@/lib/environment";
 const CAN_PICK_NATIVE = IS_DESKTOP;
 
 export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // Per-family locating hint (clarify-library-surfaces D4): a presentation
+  // concern, so it hangs off i18n instead of the registry. Absent key ⇒ no line.
+  const navHint = (slug: string): string | null => {
+    const key = `nav.hint.${slug}`;
+    return i18n.exists(key) ? t(key) : null;
+  };
   // The deployment's own name (ASSISTANT_NAME) wins over the localized default.
   const { brand } = useBranding();
   const { resolvedLayout } = useAppConfig();
@@ -959,7 +965,19 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Prop
                 }
               >
                 {Icon ? <Icon className="h-4 w-4 shrink-0" aria-hidden="true" /> : null}
-                {t(n.key)}
+                {(() => {
+                  const hint = navHint(n.slug);
+                  const label = t(n.key);
+                  if (!hint) return label;
+                  return (
+                    <span className="flex min-w-0 flex-col leading-tight">
+                      <span>{label}</span>
+                      <span className="truncate text-[11px] text-muted-foreground" data-testid={`nav-hint-${n.slug}`}>
+                        {hint}
+                      </span>
+                    </span>
+                  );
+                })()}
                 {n.to === "/inbox" && inboxWaiting > 0 ? (
                   <span
                     className="ml-auto rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary"
