@@ -104,7 +104,7 @@ fd-memory 的成员令牌与 library 的成员集合 SHALL 继续按 worker 私�
   ready 预算「抬高」而不是跳过）→ 085bc2c56（writeMemberMcpPatch 每回合重写会覆盖回 4000）。
   线上 sha-5896d6f 只含第一笔：实测 /api/debug/tool-registry 为 total=221 servers=21，
   fd-open-data-mcp 仍缺席；该 cell 的 mcp.patch.yml 里 21 条仍是 4000ms、仅 6 条 15000ms。
-  即「部署镜像落后修复两笔」，不是预算/并发残余。含三笔的镜像 sha-b4414ed 已构建，
+  即「部署镜像落后修复两笔」，不是预算/并发残余。含三笔修复的镜像已构建，
   尚未同步到部署集群，故未上产、未验证。在此之前的 19/20 读数同样作废，须以含
   085bc2c56 的镜像重新验收。 -->
 ### Requirement: Every MCP server has a startup budget
