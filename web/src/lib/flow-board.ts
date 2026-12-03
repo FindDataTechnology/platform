@@ -336,7 +336,7 @@ export function buildFlowDeclaration(
       {
         stationId: flowSlugFromName(draft.station.label, "station"),
         label: draft.station.label.trim(),
-        target: { kind: draft.station.kind, ref: draft.station.ref.trim() || null },
+        target: { kind: draft.station.kind as FlowStation["target"]["kind"], ref: draft.station.ref.trim() || null },
         acceptance: draft.acceptance ?? [],
       },
     ],
