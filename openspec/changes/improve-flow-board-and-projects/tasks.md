@@ -71,11 +71,20 @@
 
 - [x] 7.1 跑齐受影响的回归：`node scripts/test-task-flow-board.mjs && node scripts/test-task-flow-routes.mjs && node scripts/test-task-flow-declaration.mjs && node scripts/test-task-flow-passthrough.mjs && node scripts/test-task-flow-acceptance.mjs && node scripts/test-flow-comments.mjs && node scripts/test-project-overview.mjs && node scripts/test-task-flow-mcp.mjs && node scripts/test-inbox-flow-acceptance.mjs`
   - **2026-12-03 完成**：九个受影响 suite 全绿（31+20+14+6+13+4+3+4+6=101 例）；全量交 CI（7.3）。
-- [ ] 7.2 真实部署上按 `docs/TEST-ACCOUNTS.md` 用 `aloadtree@gmail.com` 走一遍：界面建带判据的流程 → 建卡 → 派单 → 执行结束落待签收 → 判据不过时签收被拒 → override 留痕通过；截图或日志留证
+- [x] 7.2 真实部署上按 `docs/TEST-ACCOUNTS.md` 用 `aloadtree@gmail.com` 走一遍：界面建带判据的流程 → 建卡 → 派单 → 执行结束落待签收 → 判据不过时签收被拒 → override 留痕通过；截图或日志留证
   - **2026-12-03 部分验收（aloadtree@gmail.com / production `sha-f767e2c`）**：`/flows` 看板渲染正常，单轴/泳道/列表三视图可切换；项目/搜索/标签/仅我 筛选有效（空结果有独立空态）；卡详情展示「执行对话/尝试史/评论」；经「编辑流程」对话框声明 `output-contains` 判据（expect=`cost probe ok`）保存后，`GET /api/flows/cost-probe` 回读 `acceptance` 非空、重开对话框预填（截图 `/tmp/fb2/01..16-*.png`）。**未完成**：建卡→派单→执行落待签收→判据不过签收被拒→override 留痕全链未走（本轮只允许一次写操作）；另发现**判据未在卡片详情呈现**、新建卡片对话框也无判据输入，需补前端落点。
   - **2026-12-03 第二轮 ego 复核（aloadtree@gmail.com / production `sha-f767e2c`，ego-browser 真实登录）**：三视图均渲染成功且列头计数一致（`/tmp/flow-board-01-initial.png` 泳道默认、`02-single-axis.png` 单轴、`03-list.png` 列表）；List 视图的搜索 / 标签 / 仅我控件出现并生效——搜 `zzz-no-such-card` 显示独立空态「没有匹配的卡片」(`04-filter-empty.png`)，搜 `cost` 回到两张待签收卡 (`05-filter-match.png`)；项目筛选「默认项目」后出现「项目概览」面板（会话 241 / 文档集合 0 / 任务 1172 / 卡片 2 / 待签收 2，`12-project-default.png`）；卡详情对话框呈现「执行对话 / 尝试史 / 评论」，尝试史读到 `#1 · done · 成功 · 11/29/2026`，评论读到既有 `aloadtree@gmail.com` 一条 (`06-card-dialog.png`)；本轮唯一写操作是经「编辑流程」给 `cost-probe` 增加第二条判据 `post-materialized` 并保存——README 的 `GET /api/flows/cost-probe` 回读 `acceptance` 为 `[{kind:post-materialized},{kind:output-contains,expect:"cost probe ok"}]`，刷新页面重开编辑对话框两条判据均预填（`09/10/11*.png`）。**仍缺**：建卡→派单→执行落待签收→判据不过签收被拒→override 留痕全链未走；判据未在卡片详情呈现（卡对话框里只读「执行对话/尝试史/评论」，无判据段）；「新建」按钮打开的是「新建卡片」对话框（无判据输入，判据只在流程编辑对话框里声明）——7.2 保持未完成。
+  - **2026-12-03 第三轮：全链已走通（aloadtree@gmail.com / production，ego-browser 真实登录）**。
+    ① 卡详情现在有「验收判据」段（截图 `/tmp/fb72/02-card-dialog-criteria.png`，无判据的站点显示「本站点未声明判据——签收时需人工确认」）；②「新建」对话框显示将继承的判据，并有「改为声明新流程」出口。
+    ③ 经对话建卡 `card_1796308583843_azfj79`（`acceptance` 落 `[post-materialized, output-contains]`）→ 派单 → `state: queued → running → done`（落待签收），transcript 记下一轮问答。
+    ④ 签收被拒：`POST /accept` → **409 `criteria_failed`**，`evaluation.failed=[{id:a2,kind:post-materialized,outcome:fail}]`（output-contains 通过、post-materialized 未过——判据确实按站点点评，不是恒过）。
+    ⑤ override 留痕：带 `override.reason` 再签 → 200，`verdict={outcome:pass, by:"override", actor:"aloadtree@gmail.com", reason:"…人工确认接受", evaluation:{outcome:fail,…}}`——**失败判定被完整保存在 verdict 里**，override 没有抹掉它。
+  - **仍存的一处真实缺陷（不在本条判据内）**：11-29 建的两张老卡 `flow.acceptance=[]`——判据是建卡时从站点**快照**进卡片的，站点后加的判据不会回溯已有的卡。新卡正常。若要老卡也带判据需要一次回填，属另一件事。
 - [ ] 7.3 全量测试交 GitHub CI（本机 8GB 不跑全量），公开 CI 绿为完成判据；记录 run id
   - **2026-12-03 现状（诚实记录，未满足判据）**：公开 CI 从未判过本 change 的任何提交。最近一次判到代码的 run 是 `47108309020`（快照 `5896d6f` = paas `06a712727`），结论未出且 `lint`/`unit 5`/`unit 7` 已红；那三个红与本 change 无关（hooks 违规、MCP golden、蓝图下限文案），已由 `6b70b006d` 修复，尚未被判定。本 change 的提交（含 `a09696b08` 判据浮出）**都不在该快照里**。下一次 mirror 发布之后才会被看到。
+  - **2026-12-03 第三轮：这条判据仍未满足，不能勾。** 现在有一次公开 CI 判到了含本 change 代码的快照 —— run `47123545153`（快照 `8d19728c2` = paas `26b7e9553`，包含 `4b9b529cb` 的 auth-stub 修复）。结论 **failure**：`lint/typecheck/locales/build`、`dsh contracts`、8/8 unit 分片全绿；`e2e-budget` 判红，`e2e reds this run: 16 (budget 10)`，无 flake 历史的三份 spec 是 `chat-outline.spec.js`、`flow-board-acceptance.spec.js`、`shell-space.spec.js`。
+  - **其中 `flow-board-acceptance` 仍红，已定位到用例选择器而不是产品**：4 条里 2 条过（建卡继承判据、新建→流程出口），2 条点击 `flow-card` 后等 `flow-card-dialog` 超时。生产上同一张卡点击能开出对话框（本轮已实测并截图），所以是**测试夹具与真实 renderCard 的交互**问题，不是看板没有判据段。
+  - 按 7.3 的原文判据（「公开 CI 绿」），本次为红，**7.3 保持未完成**。
 
 ## Workflow follow-up
 
