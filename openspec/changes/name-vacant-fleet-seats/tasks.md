@@ -2,21 +2,21 @@
 
 ## 1. 基线
 
-- [ ] 1.1 在基于 `gitee/main` 的 worktree 动手。验证：HEAD 等于当前 `gitee/main`。
+- [x] 1.1 在基于 `gitee/main` 的 worktree 动手。验证：HEAD 等于当前 `gitee/main`。
 - [ ] 1.2 复现：用一个含缺位成员的模板实例化，确认响应 `missing` 带 `{ref,title,kind}`，而向导只显示计数。把响应 JSON 与向导截图/输出写进 `evidence.md`。
 
 ## 2. 读面改造
 
-- [ ] 2.1 `FleetTemplateWizard.tsx`：把 `res.body.missing.length` 的单一计数改为逐项渲染——每项显示 `title`（岗位名）+ 按 `kind` 的成因/动作文案；计数保留为汇总行。
-- [ ] 2.2 `conflicts` 单独成组渲染，显示岗位名与占用方（服务端 `conflicts` 项已带占用信息）。
-- [ ] 2.3 `missing`/`conflicts` 都为空时不渲染空块。
-- [ ] 2.4 五语补键：`web/src/locales/{zh-CN,en,es,fr,ja}/common.json` 按 kind 加成因/动作；未知 kind 回退通用文案。验证：locale parity 闸。
+- [x] 2.1 `FleetTemplateWizard.tsx`：把 `res.body.missing.length` 的单一计数改为逐项渲染——每项显示 `title`（岗位名）+ 按 `kind` 的成因/动作文案；计数保留为汇总行。
+- [x] 2.2 `conflicts` 单独成组渲染，显示岗位名与占用方（服务端 `conflicts` 项已带占用信息）。
+- [x] 2.3 `missing`/`conflicts` 都为空时不渲染空块。
+- [x] 2.4 五语补键：`web/src/locales/{zh-CN,en,es,fr,ja}/common.json` 按 kind 加成因/动作；未知 kind 回退通用文案。验证：locale parity 闸。
 
 ## 3. 测试
 
-- [ ] 3.1 组件测：`missing:[{title:"行情岗",kind:"tool"},{title:"策略岗",kind:"pack-preset"}]` → 两条岗位名与各自动作出现；`conflicts` 成组。
-- [ ] 3.2 负例：两者为空 → 无空块。
-- [ ] 3.3 本机只跑受影响单文件；全量交 GitHub CI。
+- [x] 3.1 组件测：`missing:[{title:"行情岗",kind:"tool"},{title:"策略岗",kind:"pack-preset"}]` → 两条岗位名与各自动作出现；`conflicts` 成组。
+- [x] 3.2 负例：两者为空 → 无空块。
+- [x] 3.3 本机只跑受影响单文件；全量交 GitHub CI。
 
 ## 4. 验收
 

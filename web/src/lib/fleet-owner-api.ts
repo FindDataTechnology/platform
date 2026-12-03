@@ -151,7 +151,14 @@ export interface ProvisionResult {
   deduped?: boolean;
   pausedAtBirth?: boolean;
   missing?: { ref: string; title: string; kind: string }[];
-  conflicts?: { ref: string; title: string; kind: string }[];
+  conflicts?: {
+    ref: string;
+    title: string;
+    kind: string;
+    // 服务端 conflict 项填写：占用它的舰队/岗位，或本模板内同批占用。
+    occupiedBy?: { fleetId: string; fleetName: string; postTitle: string } | null;
+    intraTemplate?: boolean;
+  }[];
 }
 
 export function provisionFromTemplate(packId: string, params: Record<string, unknown> | null) {
