@@ -12,7 +12,7 @@ PLATFORM_DATA_DIR/knowledge/          # 真源（或 KNOWLEDGE_DIR 覆盖）
   sources/<docId>.md                  # 入库文档的只读投影，不复制正文
         │
         ▼
-SQLite（可重建）: knowledge_pages / knowledge_links / knowledge_fts / knowledge_fts_v2 / knowledge_vectors
+SQLite（可重建）: knowledge_pages / knowledge_links / knowledge_fts / knowledge_fts_v2
 ```
 
 - 删除派生表后重启会从 Markdown 重建索引（`POST /api/knowledge/reindex` 也可手动触发）。
