@@ -35,7 +35,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
   const { t } = useTranslation();
   const { brand } = useBranding();
   const { sessionId: urlSessionId } = useParams();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   // Embed mode (add-line-boards-and-action-gate): the copilot dock mounts this
   // page inside a same-origin iframe. It hides the sidebar/header chrome but
   // keeps the transcript, composer and action cards.
@@ -510,9 +510,12 @@ export function ChatPage({ send, onToggleNav }: Props) {
               // spec forbids. The preset segment is untouched.
               setHostCtx(null);
               setPackCtx(null);
-              const url = new URL(window.location.href);
-              url.searchParams.delete("board");
-              window.history.replaceState({}, "", url.toString());
+              // replaceState is invisible to React Router, so `useSearchParams`
+              // keeps handing back the old `board` — the bar would stay AND
+              // every prompt would keep sending it. Route through the router.
+              const next = new URLSearchParams(searchParams);
+              next.delete("board");
+              setSearchParams(next, { replace: true });
             }}
             className="ml-auto rounded px-2 py-0.5 hover:bg-background hover:text-foreground"
           >
