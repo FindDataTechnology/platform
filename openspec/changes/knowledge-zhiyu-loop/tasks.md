@@ -26,4 +26,5 @@
 ## 5. 跨面集成检查
 
 - [ ] 5.1 在自有租户的专用房间用真身份跑一回合（guest 席位 + 一个服务席位）：确认 guest 只检索到 audience 允许的概念、回答出现可点出处、结算失败口径与未提升前一致；证据落本 change 的 `evidence.md`
+  - **2026-12-03**：集群边缘不可达（cheap-1 / 100.64.0.11 与 cheap-6 / 100.64.0.13 离线），zhiyu 房间页面与后端 API 均返回 000。无法用 ego-browser 以 aloadtree@gmail.com 登录并跑回合。待集群恢复后再验。
 - [x] 5.2 跑 `openspec validate knowledge-zhiyu-loop --strict` 与受影响的单文件测试，确认无回归；全量测试交 GitHub CI，结果记入 `evidence.md` — 证据：`openspec validate knowledge-zhiyu-loop --strict` → valid；受影响单文件 55/55 + 34/34 pass；全量测试按纪律交 CI

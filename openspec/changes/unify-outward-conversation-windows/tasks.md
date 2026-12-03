@@ -3,7 +3,6 @@
 > 状态（2026-12-01，暂停·非废弃）：§1 的发布包已落地（`packages/chat-kit` → npm `@finddatatechnology/chat-kit@0.1.1`，行为零变化的前提未验）。其余未开始：萬星 `EmbedView`/`ChatView` 重写、四条线删 `SiteCopilot` 副本、AG-UI adapter、`WindowSession` 信封。续作前置：`unify-conversation-surface` 的 `CHAT_KIT` 部署开关先落地——否则外窗重写没有可回退的实现。
 > 状态（2026-12-02）：§1.2 有界推进（未完成）。源版本对齐已发布 0.1.1，壹座 `MessageBubble` 改为 import 发布包（parity shim，行为零变化），web 依赖/lock 已接，并加漂移门 `packages/chat-kit/test/consumer.test.mjs`。整体换包仍卡 §1.1：Composer/ChatHeader 等仍与 store 耦合，需先抽 ConversationController。
 > 状态（2026-12-02，§1 prerequisite）：`packages/chat-kit` 新增 host-agnostic `SiteCopilot` loader（注入 `${origin}/copilot.js`，`navigate`/`location` 用 props 或 window 兜底，无 react-router/i18n/store 依赖）与 `WindowSession`/`Try` 信封（类型 + 校验构造器）。`node --test packages/chat-kit/test/` 19/19 绿。**仍未发布**：npm publish、版本/lock bump、四条线换一行挂载都未做。
-
 > 状态（2026-12-02，复核收口）：§1.1/1.2、§2.1、§3.2、§4.3 已按证据勾选；唯一未勾的是 4.1（待 law-bench 出片、翻 flag、五窗 DOM 对账）。
 
 ## 1. 发布 ChatKit
@@ -49,6 +48,7 @@
 
 - [ ] 4.1 同一回合在五处 DOM 契约一致
   - 剩余步骤（2026-12-02）：3.2 的代码在分支 `opsx/unify-conversation-3-2`、flag 默认 `copilotkit`，law-bench 线上仍是 CopilotPopup；先出片带上 `69c0bdecf` 的 law-bench 镜像并滚 tag，再把域助手页 `LAWBENCH_ASSISTANT_UI=chatkit` 翻到 ChatKit island；最后用同一 agent 的同一回合逐一对账萬星站内 ChatView、萬星 EmbedView、线路官网 copilot、智语访客、law-bench ChatKit 的 DOM 契约（turn/block 结构、工具轨迹、主题 token；允许强调色与宿主栏差异）。未做完这三步前不得勾选
+  - **2026-12-03**：集群边缘不可达（cheap-1 / 100.64.0.11 与 cheap-6 / 100.64.0.13 离线），五个验收面均不可达：`wanxing.finddatatech.cloud`、`wire.finddatatech.cloud`/`lex.finddatatech.cloud` 等线路官网、`zhiyu.finddatatech.cloud`、`lawbench.finddatatech.cloud` 全部返回 000。无法捕获 DOM。待集群恢复、law-bench 翻旗后再对账。
 - [x] 4.2 主题对比度、i18n 键位、无第二套 markdown 的 grep 门
   - 2026-12-02：`scripts/test-unify-outward-conversation-windows.mjs`（4/4 绿，单文件 `node --test`）覆盖 `--fd-chat-*` 明暗双主题 AA 对比度（宿主主题 pin，workspace 内可用 `FD_WANXING_CSS` 校真值）、五语 `chat.*`/`copilot.*` 键位相等、`react-markdown`/`renderMarkdown` 第二渲染器扫描。已知例外：`@finddatatechnology/chat-kit@0.1.3` 尚无 Markdown 渲染块，萬星 `wanxing-web/src/chat-core.js` 的 `renderMarkdown` 以显式 allowlist 保留（只认该文件的定义，调用点不算第二实现），发布包补上 Markdown block 后须删此例外。
 - [x] 4.3 首开/重开耗时记录
