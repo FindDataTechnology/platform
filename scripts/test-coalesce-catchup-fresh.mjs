@@ -79,6 +79,13 @@ async function freshEngine({ width = 1 } = {}) {
   // Clearing the store is the whole fix: "a fresh engine" has to mean an empty
   // one, and the in-memory reset alone cannot deliver that when the state is
   // persisted.
+  //
+  // Drain the write chain FIRST: the previous test's `void saveTasks()` is async,
+  // and on a loaded runner it can land AFTER the `[]` write below — `init` then
+  // reloads the stray record (measured: `job_gap` survived, the sweep took the
+  // yield path instead of staleness, `local green / CI red`). Wait for the
+  // producer's persistence, don't race it.
+  await engine.whenTasksPersisted();
   fs.writeFileSync(JOBS_FILE, "[]");
   await engine.initTaskEngine({
     broadcast: () => {},
