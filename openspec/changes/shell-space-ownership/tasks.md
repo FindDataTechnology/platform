@@ -32,6 +32,7 @@
 - [x] 5.2 更新 `e2e/sidebar-collapse.spec.js`、`e2e/nav-collapse.spec.js`、`e2e/narrow-drawer.spec.js` 到三态；验证全部绿
 - [~] 5.3 真机走查（ego-browser，`aloadtree@gmail.com`）—— 2026-12-03：未执行。本 change 尚未出片，生产 platform 仍是旧壳；布局断言已由 `e2e/shell-space.spec.js` 在 CI 覆盖，真机走查留到 5.x 出片后：宽屏下把导航藏掉、收合分面、看市场铺满；截图存 `evidence/` 并在 PR/交接里引用
 - [x] 5.4 `node --test` 跑受影响单测（hook）、`design-lint.mjs`、`check-locales.js`、web typecheck；全量交 CI
+  - **2026-12-03**：本地四项已跑（hook 6/6、`design-lint` 无新增、`check-locales` 五语通过、改动文件 esbuild 解析通过）。「全量交 CI」**尚未成立**：公开 CI 未判过本 change 的任何提交（最近判到代码的 run `47108309020` 快照为 `5896d6f`，早于本 change 落地）。本地 typecheck 未跑（8GB 规则），它也在 CI 的同一条 job 里。
 
 ## 6. 第二批辅助列（清单，按 5.3 走查后再勾）
 

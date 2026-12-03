@@ -51,6 +51,7 @@
 ## 8. 验收与归档
 
 - [ ] 8.1 `openspec validate harness-library-modules --strict` 绿；本地只跑受影响单文件红绿 + `check-locales`（若涉文案）+ 相关 `node --test`，全量交 GitHub CI。
+  - **2026-12-03 部分完成**：`openspec validate --strict` 通过；§1–§6 的本地单测全绿（applied-ledger 9、catalog-modules、pack-modules、facet-cli-modules 4、agent-runner modules 3、shared-ledger 1，另回归 20/22/14）。**「全量交 GitHub CI」不成立**：本 change 的提交从未被公开 CI 判过。该次判到代码的 run `47108309020` 里，`unit 5`/`unit 7` 恰红在本 change 的连带处——`test-blueprints.mjs` 钉着下限规则的旧文案，本 change 把它扩成「or declarative module」；已随 `6b70b006d` 修正，未被判定。
 - [ ] 8.2 `applied.json` 回填路径在真实旧 `installed.json` 上跑一次，确认回填记录 `origin: backfilled`、不可回填项如实标来源未知。
 - [ ] 8.3 sync delta 进 `openspec/specs/`（`harness-library-applied-ledger`、`harness-library-modules` 新建；`facet-editor-cli`、`pack-authoring`、`harness-adapter` 更新），随后归档。
 
