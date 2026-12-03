@@ -108,6 +108,11 @@ export function createCellRegistry(config) {
     // breaks the self-lock: a cell whose archive is too big to admit can never
     // wake, so it can never re-measure.
     footprintTtlMs = 6 * 60 * 60 * 1000,
+    // park-platform-cells 1.4: `(user, userId) => boolean | Promise<boolean>`.
+    // Whether this cell's data root is reachable from the executor about to
+    // spawn it. Null keeps the module byte-for-byte legacy (single shard: the
+    // root is always local, so respawning is always right).
+    dataRootReachable = null,
   } = config;
   const cells = new Map();
   // Per-cell credential (harden-cell-isolation 1.1): the gateway mints each
@@ -885,6 +890,18 @@ export function createCellRegistry(config) {
               `delaying respawn by ${backoff}ms (window ${Math.round(crashWindowMs / 1000)}s)`,
           );
           await new Promise((r) => setTimeout(r, backoff));
+        }
+        // Cross-shard respawn guard (park-platform-cells 1.4): a cell whose
+        // data root is not reachable from HERE may still be alive on the node
+        // that owns it — spawning a fresh process would create an empty cell
+        // that masquerades as the user's own. Only respawn where the root is.
+        // A missing root is the first-spawn case (mkdir creates it), so the
+        // guard asks "does a nontrivial root exist that we cannot read", not
+        // "does the root exist".
+        if (dataRootReachable && !(await dataRootReachable(user, userId))) {
+          const err = new Error("cell data root is not reachable from this executor");
+          err.code = "shard_unreachable";
+          throw err;
         }
         return await spawnCell(user); // await: the finally below must fire on SETTLE, not on return — the reservation covers materialization
       } finally {
