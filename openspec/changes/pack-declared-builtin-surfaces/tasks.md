@@ -35,7 +35,8 @@
 ## 4. 验收
 
 - [~] 4.1 web e2e：装 `packs/knowledge` ⇒ nav 出现「知识库」且 `/knowledge` 可进；卸载 ⇒ nav 无该项、`/knowledge` 走 404/redirect。
-  —— 未写 e2e（8GB 本机禁 playwright，全量交 CI）。单元侧已覆盖同一 seam：`hasDeclaredSurface` 谓词（路由门）、`registryFor("nav", declared)` 合并（装出现/卸消失），见 `scripts/test-pack-surfaces.mjs`。e2e 待 CI 或在能跑浏览器的机器上补。
+  - **2026-12-03 补 e2e（未判定）**：新增 `e2e/pack-declared-surfaces.spec.js`，两条用例分别断言「declared 含 nav/knowledge ⇒ `nav-knowledge` 可见且点进去 `documents-page` 挂载」与「declared 为空 ⇒ 无该入口、`/knowledge` 落到聊天页」。它钉的是**服务端下发的 `resolvedLayout.declared` 契约**（`server/layout.js` 的 `layout.declared` 形状），不是一次真实 install/uninstall 往返——安装侧是一行 `installed_packs` 数据，hermetic server 没有。安装/卸载的真往返仍只能由真机或集群侧验证。 单元侧仍覆盖同一 seam（`hasDeclaredSurface` 路由门、`registryFor("nav", declared)` 合并），见 `scripts/test-pack-surfaces.mjs`。
+  - **仍未勾**：这条用例尚未被任何公开 CI run 判过（写它时正在跑的 `b1bba3313` 快照不含它）。勾它需要一次包含本 spec 的 run 报绿。
 - [x] 4.2 回归：不装任何声明 pack 时，nav 与今日逐条一致（`RESERVED_SURFACES` == 旧 `NAV_SURFACES`）；`packages/core` 既有 surface 测试全绿。
   —— **结论：本条回归判据按原样不成立，`knowledge` 已移出保留清单；这是一次必须单独立据的行为变更，不是「刻意所以无碍」。** 理由与取舍：
       ① 保留面（`RESERVED_SURFACES`）按定义「不可被任何 pack 增删」（spec「保留面不被 pack 增删」）。若 `knowledge` 仍在保留清单里，卸载 pack 也无法令其从 nav 消失——这与 4.1/spec「卸下后入口消失」直接矛盾。故二者不可兼得，**保留 `knowledge` 会让 4.1 永远过不了**，所以选移出。
