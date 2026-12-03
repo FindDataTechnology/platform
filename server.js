@@ -629,6 +629,20 @@ registerPaperTradingRoutes(ctx);
 registerBotRelayRoutes(ctx);
 registerBotEventRoutes(ctx);
 registerBotRoutes(ctx);
+// Read-only introspection of the running dsh child's tool registry
+// (`debug/toolRegistry`). Admin-only and GET-only: it exists so a server that
+// is healthy at every probeable layer yet reports "server is disconnected"
+// can be answered from the registry itself, which nothing else can reach.
+app.get("/api/debug/tool-registry", async (req, res) => {
+  if (!ctx.requireAdmin(req, res)) return;
+  if (!ctx.dshBridge) return res.status(503).json({ error: "dsh runtime not started" });
+  try {
+    const filter = typeof req.query.filter === "string" ? req.query.filter : "";
+    res.json(await ctx.dshBridge.toolRegistry({ filter }));
+  } catch (err) {
+    res.status(502).json({ error: err?.message || String(err) });
+  }
+});
 // Preview drawer file serving — mounted with the other /api routes, BEFORE the
 // static SPA fallback, so the catch-all cannot shadow /api/files.
 registerFileRoutes(ctx);
