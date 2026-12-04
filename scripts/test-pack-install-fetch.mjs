@@ -333,7 +333,18 @@ test("1.5 no facet: the in-process market is the source; visibility rules unchan
     manifest: MANIFEST({ name: "本地私有", visibility: "private", skills: [{ name: "local-priv-skill", description: "d", content: "# lp" }] }),
   });
   const cell = await mountCell({
-    localMarket: { getVersion: (id, version, viewer) => registry.getVersionVisible(id, version, viewer, { admin: false }) },
+    localMarket: {
+      getVersion: (id, version, viewer) => registry.getVersionVisible(id, version, viewer, { admin: false }),
+      // The purchase gate's detail face (free: pricing null never gates).
+      getLatest: (id, viewer) => {
+        const row = registry.packRowPublic?.(id);
+        if (!row) return null;
+        const visible = registry.visibleTo?.({ visibility: row.visibility, author_email: row.author_email }, viewer, { admin: false });
+        if (!visible) return null;
+        const detail = registry.get?.(id);
+        return detail?.manifest ? { version: detail.version, manifest: detail.manifest, pricing: detail.pricing ?? null } : null;
+      },
+    },
   });
   try {
     assert.equal(process.env.FACET_BASE_URL, "");
@@ -389,5 +400,25 @@ test("1.6 install and uninstall invalidate the per-persona face cache", async ()
   } finally {
     await cell.close();
     await stub.close();
+  }
+});
+
+// ── purchase gate fail-closed (pack-purchase-gate-fail-open) ────────────────
+test("1.7 an unreachable market refuses the install even with a body manifest", async () => {
+  const unreachable = () => { throw Object.assign(new Error("market unreachable"), { status: 502 }); };
+  const cell = await mountCell({ localMarket: { getLatest: unreachable, getVersion: unreachable } });
+  try {
+    const res = await cell.post("/api/mypacks/install", {
+      packId: "pack-failclosed",
+      version: 1,
+      manifest: MANIFEST({ skills: [{ name: "failclosed-skill", description: "d", content: "# x" }] }),
+    });
+    assert.equal(res.status, 502);
+    assert.equal(res.body.code, "market-unavailable");
+    assert.match(res.body.error, /cannot verify purchase/i);
+    assert.equal(db.getInstalledPack("pack-failclosed"), null);
+    assert.equal(skillOf("failclosed-skill"), null);
+  } finally {
+    await cell.close();
   }
 });

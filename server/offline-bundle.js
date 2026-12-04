@@ -40,6 +40,26 @@ function sha256(buf) {
   return crypto.createHash("sha256").update(buf).digest("hex");
 }
 
+// Order-insensitive manifest fingerprint — the trusted-source binding for
+// imports. A bundle whose manifest.json does not fingerprint to the
+// marketplace's published version for the same (packId, version) is a tampered
+// snapshot and MUST be refused.
+export function manifestFingerprint(manifest) {
+  const canonical = (v) => {
+    if (Array.isArray(v)) return v.map(canonical);
+    if (v && typeof v === "object") {
+      return Object.keys(v)
+        .sort()
+        .reduce((o, k) => {
+          o[k] = canonical(v[k]);
+          return o;
+        }, {});
+    }
+    return v;
+  };
+  return sha256(Buffer.from(JSON.stringify(canonical(manifest ?? {})), "utf8"));
+}
+
 function bundleError(message, code, extra = {}) {
   return Object.assign(new Error(message), { status: 400, code, ...extra });
 }

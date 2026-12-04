@@ -35,7 +35,16 @@ const MANIFEST = {
   agents: [],
 };
 
-function makeApp({ market = null } = {}) {
+// The trusted source for imports: the marketplace's published version. The
+// bundle's manifest must fingerprint-match this, so every fixture needs a
+// market that knows the pack (the old self-reported shape is gone).
+const trustedMarket = (over = {}) => ({
+  getVersion: (_packId, version) => (Number(version) === 1 ? { version: 1, manifest: MANIFEST } : null),
+  getLatest: () => ({ version: 1, manifest: MANIFEST, pricing: null }),
+  ...over,
+});
+
+function makeApp({ market = trustedMarket() } = {}) {
   const app = express();
   app.use(express.json({ limit: "24mb" }));
   app.use(express.raw({ type: ["application/octet-stream", "application/zip"], limit: "64mb" }));
@@ -122,7 +131,9 @@ test("2.3 a tampered bundle is refused and nothing is materialized", async () =>
 test("2.4 the purchase gate keeps its semantics (reachable paid ⇒ 402)", async () => {
   const bytes = await buildBundle({ packId: "import-paid", version: 1, manifest: MANIFEST });
   const app = makeApp({
-    market: { getLatest: () => ({ pricing: { amount: 10 }, purchased: false }) },
+    market: trustedMarket({
+      getLatest: () => ({ version: 1, manifest: MANIFEST, pricing: { amount: 10 }, purchased: false }),
+    }),
   });
   const { status, body } = await post(app, "/api/mypacks/import-bundle", { bundle: toBase64(bytes) });
   assert.equal(status, 402);
@@ -130,15 +141,35 @@ test("2.4 the purchase gate keeps its semantics (reachable paid ⇒ 402)", async
   assert.equal(db.getInstalledPack("import-paid"), null);
 });
 
-test("2.5 an unreachable market degrades and the import still lands", async () => {
+test("2.5 an unreachable market fails closed — the import is refused", async () => {
   const bytes = await buildBundle({ packId: "import-offline", version: 1, manifest: MANIFEST });
-  const app = makeApp({
-    market: { getLatest: () => { throw Object.assign(new Error("market unreachable"), { status: 502 }); } },
-  });
+  const unreachable = () => { throw Object.assign(new Error("market unreachable"), { status: 502 }); };
+  const app = makeApp({ market: { getVersion: unreachable, getLatest: unreachable } });
   const { status, body } = await post(app, "/api/mypacks/import-bundle", { bundle: toBase64(bytes) });
-  assert.equal(status, 200);
-  assert.equal(body.report.source, "bundle");
-  assert.equal(db.getInstalledPack("import-offline").source, "bundle");
+  assert.ok(status >= 500, `expected a fail-closed refusal, got ${status}`);
+  assert.equal(body.code, "bundle_manifest_unverified");
+  assert.equal(db.getInstalledPack("import-offline"), null);
+});
+
+test("2.5b a tampered manifest with self-consistent digests is refused by the trusted binding", async () => {
+  // The attacker rebuilds the zip so every internal digest matches — only the
+  // marketplace's published manifest can tell the snapshot is forged.
+  const forged = { ...MANIFEST, name: "Forged Snapshot" };
+  const bytes = await buildBundle({ packId: "import-forged", version: 1, manifest: forged });
+  const app = makeApp();
+  const { status, body } = await post(app, "/api/mypacks/import-bundle", { bundle: toBase64(bytes) });
+  assert.equal(status, 400);
+  assert.equal(body.code, "bundle_manifest_mismatch");
+  assert.equal(db.getInstalledPack("import-forged"), null);
+});
+
+test("2.5c a version the marketplace does not publish cannot be verified", async () => {
+  const bytes = await buildBundle({ packId: "import-ghost", version: 999, manifest: MANIFEST });
+  const app = makeApp();
+  const { status, body } = await post(app, "/api/mypacks/import-bundle", { bundle: toBase64(bytes) });
+  assert.equal(status, 404);
+  assert.equal(body.code, "bundle_manifest_unverified");
+  assert.equal(db.getInstalledPack("import-ghost"), null);
 });
 
 test("2.6 a bundle for another pack is refused (target mismatch)", async () => {

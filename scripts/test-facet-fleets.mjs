@@ -34,7 +34,7 @@ const { registerFleetRoutes } = await import("../facet/fleets-routes.js");
 
 // Test identity rides a header (mirrors scripts/test-blueprints.mjs): the real
 // facet resolves the OIDC cookie, which a unit test cannot mint.
-function mount({ dbFile = path.join(mkdtempSync(path.join(tmp, "db-")), "fleets.db") } = {}) {
+function mount({ dbFile = path.join(mkdtempSync(path.join(tmp, "db-")), "fleets.db"), registry = null, adminGroups = [] } = {}) {
   const db = createFleetDatabase({ file: dbFile });
   const app = express();
   app.use(express.json({ limit: "1mb" }));
@@ -43,7 +43,7 @@ function mount({ dbFile = path.join(mkdtempSync(path.join(tmp, "db-")), "fleets.
     req.user = typeof email === "string" && email ? { email, groups: [] } : null;
     next();
   });
-  registerFleetRoutes(app, { resolveUser: (req) => req.user, dataRoot: tmp, fleetDb: db });
+  registerFleetRoutes(app, { resolveUser: (req) => req.user, dataRoot: tmp, fleetDb: db, registry, adminGroups });
   const server = app.listen(0, "127.0.0.1");
   return { server, db, dbFile };
 }
@@ -306,5 +306,42 @@ test("4.1 fleet workspace: members claim mutually exclusively on the declared di
     assert.equal(await claim("member-2"), 409);
   } finally {
     svc.kill("SIGKILL");
+  }
+});
+
+// ── from-pack visibility (fleet-from-private-pack) ──────────────────────────
+test("from-pack refuses a stranger's private pack with the market's not-found", async () => {
+  const manifest = {
+    name: "私有团队模板",
+    fleet: { name: "私有团队", members: [{ ref: "lead", title: "主编", target: { kind: "existing-persona", id: "lead-persona" } }] },
+  };
+  const packs = new Map([
+    ["pack-private", { id: "pack-private", visibility: "private", author_email: "owner@x", manifest }],
+    ["pack-public", { id: "pack-public", visibility: "public", author_email: "owner@x", manifest }],
+  ]);
+  const registry = {
+    packRowPublic: (id) => packs.get(id) ?? null,
+    versions: (id) => (packs.has(id) ? [{ version: 1 }] : []),
+    getVersion: (id) => (packs.has(id) ? { version: 1, manifest: packs.get(id).manifest } : null),
+    visibleTo: (pack, user, { admin = false } = {}) =>
+      !!pack && (pack.visibility !== "private" || (!!user && (pack.author_email === user.email || admin))),
+  };
+  const { server } = mount({ registry });
+  const base = await ready(server);
+  try {
+    // Stranger: same not-found as an absent pack, nothing written.
+    const denied = await fetch(`${base}/api/fleets/from-pack`, as("stranger@x", { method: "POST", body: JSON.stringify({ packId: "pack-private" }) }));
+    assert.equal(denied.status, 404);
+    assert.match((await denied.json()).error, /not found/i);
+
+    // Owner: allowed.
+    const owner = await fetch(`${base}/api/fleets/from-pack`, as("owner@x", { method: "POST", body: JSON.stringify({ packId: "pack-private" }) }));
+    assert.equal(owner.status, 201);
+
+    // Public packs stay open to everyone.
+    const pub = await fetch(`${base}/api/fleets/from-pack`, as("stranger@x", { method: "POST", body: JSON.stringify({ packId: "pack-public" }) }));
+    assert.equal(pub.status, 201);
+  } finally {
+    await close(server);
   }
 });

@@ -13,7 +13,7 @@ import * as packStore from "../../pack-store.js";
 import { revokeDeploymentBindingsForPack } from "../../deployment-bindings.js";
 import { fetchMarketManifest, fetchMarketDetail } from "../pack-manifest-source.js";
 import { projectPackList } from "../../lib/pack-locale.js";
-import { buildBundle, bundleFileName, fromBase64, readBundle, toBase64, zipPluginPackage } from "../offline-bundle.js";
+import { buildBundle, bundleFileName, fromBase64, manifestFingerprint, readBundle, toBase64, zipPluginPackage } from "../offline-bundle.js";
 import { validatePackManifest } from "../../lib/pack-manifest.js";
 import { checkCapabilityRefs, describeRefFailures } from "../../lib/check-capability-refs.js";
 import { registryServerIndex } from "../../registry-bridge.js";
@@ -482,6 +482,11 @@ export function registerPackRoutes(ctx) {
     if (!requireGate(req, res)) return;
     const { packId, version, manifest: bodyManifest } = req.body || {};
     let manifest = bodyManifest;
+    // Shape check before the purchase gate: a request that cannot name a
+    // version is a 400 regardless of market health.
+    if (!bodyManifest && (!packId || version === undefined || version === null || !Number.isInteger(Number(version)))) {
+      return res.status(400).json({ error: "packId and version are required" });
+    }
     // 装前闸（add-market-revenue-share）：市场面证词说「付费且未成交」的
     // 条目不得物化——闸与详情/购买状态同源（fetchMarketDetail）；价格为空
     // = 免费条目不拦；市场暂不可达时如实降级为既往行为（详情/购买两道
@@ -503,7 +508,13 @@ export function registerPackRoutes(ctx) {
           // the legacy manifest-in-body path unchanged (visibility is the
           // market's call at read time, install validation owns the rest).
         } else {
-          console.warn(`[packs] install purchase gate degraded (${e?.message || e}); proceeding with legacy flow`);
+          // Fail closed (market-purchase-gate-fail-open): when the market
+          // cannot answer we cannot prove the caller bought a paid pack, so an
+          // unreachable/degraded market MUST NOT let the install through.
+          return res.status(e?.status || 502).json({
+            error: `pack marketplace unavailable — cannot verify purchase: ${e?.message || e}`,
+            code: "market-unavailable",
+          });
         }
       }
     }
@@ -603,9 +614,32 @@ export function registerPackRoutes(ctx) {
           });
         }
 
-        // Purchase-gate parity with /api/mypacks/install: same query, same
-        // 402, same degrade when the market cannot answer.
+        // Trusted-source binding (bundle-manifest binding): packId/version/
+        // manifest used to be entirely self-reported — only checked against the
+        // request itself. Fetch the marketplace's published version for the
+        // same (packId, version) and require the bundle's manifest to match it
+        // byte-for-byte (order-insensitive). A bundle whose manifest was
+        // tampered with, or whose version does not exist upstream, is refused.
+        // Market unreachable ⇒ cannot verify ⇒ fail closed.
         const viewer = req.user ?? (ctx.authEnabled ? null : { email: ctx.cellUserEmail || "owner@local", groups: [] });
+        let trustedManifest;
+        try {
+          trustedManifest = await fetchMarketManifest({ packId, version, viewer, localMarket: ctx.localPackMarket ?? null });
+        } catch (e) {
+          return res.status(e?.status || 502).json({
+            error: `bundle manifest cannot be verified against the marketplace: ${e?.message || e}`,
+            code: "bundle_manifest_unverified",
+          });
+        }
+        if (manifestFingerprint(manifest) !== manifestFingerprint(trustedManifest)) {
+          return res.status(400).json({
+            error: "bundle manifest does not match the marketplace's published version",
+            code: "bundle_manifest_mismatch",
+          });
+        }
+
+        // Purchase-gate parity with /api/mypacks/install: same query, same
+        // 402, and the same fail-closed posture when the market cannot answer.
         try {
           const detail = await fetchMarketDetail({ packId, viewer, localMarket: ctx.localPackMarket ?? null });
           if (detail?.pricing && !detail.purchased) {
@@ -620,7 +654,10 @@ export function registerPackRoutes(ctx) {
             // still install (it carries its own manifest) — same rolling
             // compatibility the body-manifest shape has always had.
           } else {
-            console.warn(`[packs] import purchase gate degraded (${e?.message || e}); proceeding offline`);
+            return res.status(e?.status || 502).json({
+              error: `pack marketplace unavailable — cannot verify purchase: ${e?.message || e}`,
+              code: "market-unavailable",
+            });
           }
         }
 
