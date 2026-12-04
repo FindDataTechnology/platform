@@ -93,6 +93,17 @@
 3. **注册表单节点绑定**：`mcp-registry` 全片绑 cheap-6，DiskPressure 即整线消失——infra 级（4a 已处置 12-04 磁盘事件）。
 4. **`/memory` 同样 pack-declared 重定向**：`memoryDeclared`（App.tsx:179,518）与 knowledge 同病灶；memory 后端 `/api/memory*` 当前 404（未接），故暂不作为「后端在线却锁死」的实例，待 memory 后端上线后按同一修法覆盖（已写进 reach-documents 的 tasks 4.2）。
 
+## 3e. 通用性收口：消除「读不到 = 正常」这一族（已立项）
+
+多个面级 bug 的**共性根因**是共享原语缺「不可得/未知」维，各面自造平行实现。两条成对的基础 change 收口它，让同类不再复发：
+
+| change | 层次 | 做什么 |
+|---|---|---|
+| `unify-degraded-source-state` | 取数面 | `web-operate-states` 补第四态 `UnavailableState`（非空非未接、带 asOf/last-good），统一 `state.*` 五语键，design-lint 规则族+基线；迁移 TeamsOverviewBoard.SourceError、市场未知态、万星 catalog-total |
+| `distinguish-unknown-status-kind` | 状态徽标 | `web-design-system` 的 `StatusKind` 增独立 `unknown`（兜底不再落 neutral），`--status-unknown` 可辨视觉 + label，design-lint 禁「未知→neutral」 |
+
+理念：面级 bug 由各 change 逐条修；这两条把「不可得 / 未知」提升为**一等状态**，后续各面复用同一原语与同一组键，而非各自发明（对齐 `judge-domain-must-not-narrow-beneath-its-name`）。
+
 ## 4. 验收纪律（沿用 workspace 规则）
 
 - 每个 change 实现后，4a 需按 change 的 tasks.md 末节做真机 ego 验收，取前后截图 + `/api` 原始返回作为证据（`verification-chain-must-reach-the-judge`）。
