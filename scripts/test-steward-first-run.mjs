@@ -17,6 +17,20 @@ test("failing seat becomes the gap with a checkable member id", () => {
   assert.equal(out.gap.memberId, "m1");
   assert.match(out.gap.text, /连续失败/);
   assert.deepEqual(out.gap.evidence, { memberId: "m1", failed: 8, turns: 10 });
+  // The welcome card deep-links to this post's cockpit; the coordinate must
+  // ride the gap (make-firstrun-gap-actionable).
+  assert.equal(out.gap.fleetId, "f1");
+});
+
+test("failing seat without a fleetId stays text-only (no dead button)", () => {
+  const out = deriveFirstRunObservation({
+    fleets: [{ id: "f1", name: "F" }],
+    members: [{ id: "m1", title: "法规巡检员" }], // no fleetId on the member
+    runsByMember: { m1: { turns: 10, failed: 8 } },
+  });
+  assert.equal(out.gap.kind, "failing-seat");
+  assert.equal(out.gap.fleetId, null);
+  assert.match(out.gap.text, /连续失败/); // the fact is never swallowed
 });
 
 test("no signal: explicit '还看不出' + a single real start, no fabricated observation", () => {

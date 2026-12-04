@@ -441,6 +441,11 @@
         "failed": "读取失败。",
         "retry": "重试",
         "gap": "卡点：",
+        "gapAction": {
+          "failingSeat": "去处置",
+          "profileMissing": "补业务画像",
+          "profilePrompt": "帮我补全业务画像：我所在的行业、主要客户、当前最关心的一件事。"
+        },
         "startTeam": "起一队",
         "startExpert": "造一个专家",
         "justChat": "直接聊"
@@ -5420,6 +5425,8 @@
       "running": "{{count}} 支在跑",
       "abnormal": "{{count}} 支异常",
       "abnormalUnknown": "异常统计不可用",
+      "coveragePartial": "（仅覆盖前 {{returned}}/共 {{total}} 支）",
+      "notCovered": "总览未覆盖此团队",
       "decisions": "等你拍板 {{count}} 件",
       "runs24h": "24h 回合 {{count}}",
       "members": "{{count}} 岗",
@@ -5613,6 +5620,11 @@
     "fromHarness": "来自 {{harness}}"
   },
   "market": {
+    "config": {
+      "loadingTitle": "正在读取市场配置…",
+      "loadingBody": "首屏配置还没读到（可能只是启动较慢）。稍候会自动重试，也可立即重试。",
+      "retry": "重试"
+    },
     "plugins": {
       "state": {
         "available": "可启用",

@@ -27,7 +27,7 @@ import { EmptyState } from "@/components/ui/states-kit";
 import { Button } from "@/components/ui/button";
 import { PageShell } from "@/components/ui/page-shell";
 import { Tabs } from "@/components/ui/tabs";
-import { useAppConfig } from "@/hooks/useAppConfig";
+import { loadAppConfig, useAppConfig } from "@/hooks/useAppConfig";
 import { hasBridgeHandoff } from "@/lib/pack-draft-bridge";
 import { PackMarketView } from "@/components/packs/PackMarketView";
 import { CopilotDockTrigger } from "@/components/CopilotDock";
@@ -66,7 +66,7 @@ export function AgentMarketPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { packMarketplace, resolvedLayout } = useAppConfig();
+  const { packMarketplace, configLoaded, resolvedLayout } = useAppConfig();
 
   // The visible set comes from the server-resolved layout; an older server (no
   // field) falls back to the full tab set. No tab is predicate-gated any more:
@@ -174,7 +174,20 @@ export function AgentMarketPage() {
         </div>
       }
       bodyClassName="pt-4"
-    >        {active === "agents" && packMarketplace === false && (
+    >        {active === "agents" && !configLoaded && (
+          <EmptyState
+            icon={<Blocks className="h-5 w-5" />}
+            title={t("market.config.loadingTitle")}
+            hint={t("market.config.loadingBody")}
+            action={
+              <Button variant="outline" size="sm" onClick={() => void loadAppConfig(0)} data-testid="agent-market-config-retry">
+                {t("market.config.retry")}
+              </Button>
+            }
+          />
+        )}
+
+        {active === "agents" && configLoaded && packMarketplace === false && (
           <EmptyState
             icon={<Blocks className="h-5 w-5" />}
             title={t("market.agents.unavailableTitle")}
@@ -189,7 +202,7 @@ export function AgentMarketPage() {
           />
         )}
 
-        {active === "agents" && packMarketplace !== false && (
+        {active === "agents" && configLoaded && packMarketplace && (
           <div data-testid="agent-market-panel-agents">
             {/* The marketplace is INTERNAL (drop-external-market-door): its
                 catalogue is this deployment's own market plane, so a button

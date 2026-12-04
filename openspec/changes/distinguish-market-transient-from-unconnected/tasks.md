@@ -2,26 +2,30 @@
 
 ## 1. 配置状态三元化
 
-- [ ] 1.1 `web/src/lib/app-config-store.ts`：`AppConfig` 里把 `packMarketplace: boolean` 语义扩为「已知 true / 已知 false / 未知」，最简实现：新增 `configLoaded: boolean`（默认 `false`），`loadAppConfig` 成功 `emit` 时置 `true`，超时/异常分支保持 `false`。`getAppConfig`/`useAppConfig` 透出该字段。
-- [ ] 1.2 `loadAppConfig` 失败分支：保留默认值但**不要**把 `packMarketplace` 固定在 false 当作结论——消费面据 `configLoaded` 区分「还没读到」与「读到 false」。
+- [x] 1.1 `AppConfig` 新增 `configLoaded: boolean`（默认 false）；`loadAppConfig` 成功 emit 时置 true，超时/异常保持原值（初值 false）。
+- [x] 1.2 失败分支不再把 `packMarketplace:false` 当结论：默认值仍是 false，但消费面据 `configLoaded` 区分「没读到」与「读到 false」。
 
 ## 2. 市场面未知态
 
-- [ ] 2.1 `web/src/pages/AgentMarketPage.tsx:177`：条件从 `packMarketplace === false` 改为「`configLoaded && packMarketplace === false`」才渲染 `unavailableTitle/Body`；`!configLoaded` 时渲染「正在读取市场配置…」，并在超时后转「没能读到市场配置」+ 重试按钮。
-- [ ] 2.2 重试按钮调 `loadAppConfig(0)`（无超时）后刷新 store；成功后市场面按真实值渲染（`AgentMarketPage.tsx:192` 的 `packMarketplace !== false` 分支已就绪）。
+- [x] 2.1 `AgentMarketPage`：`!configLoaded` → 渲染「正在读取市场配置…」+ 重试按钮（`data-testid="agent-market-config-retry"`）；`unavailableTitle/Body` 只在 `configLoaded && packMarketplace===false` 出现；市场面板只在 `configLoaded && packMarketplace` 出现。
+- [x] 2.2 重试按钮调 `loadAppConfig(0)`（无超时）后刷新 store。
 
 ## 3. 失败后自愈重取
 
-- [ ] 3.1 `main.tsx` 启动的 `loadAppConfig()` 首次失败时，安排一次延迟重取（如 2s、最多 3 次指数退避），成功即 `emit`；不阻塞首帧（首帧仍用默认渲染，只是市场面显示「读取中」）。
-- [ ] 3.2 或在 `AgentMarketPage` 的 `!configLoaded` 态挂一次 `useEffect` 触发重取（择一，避免两处重复重取打架）。优先集中在 store 层做，消费面只读状态。
+- [x] 3.1 store 层：`loadAppConfig` 失败时按 2s/4s/8s 最多 3 次退避重取（仅浏览器；node 测试/SSR 不挂 timer），成功即 emit 并重置计数。
+- [x] 3.2 取消「消费面各自重试」方案，重取集中在 store，消费面只读状态。
 
 ## 4. 文案
 
-- [ ] 4.1 新增 locale 键（`market.config.loading` / `market.config.retry` / `market.config.unreadable`）全 5 语种；`unavailableTitle/Body` 保留给「确认未接市场」。
-- [ ] 4.2 自证：任何 `socket hang up` / `502` / `fetch` 类实现细节不出现在用户可见结论里（仅可作重试态的小字原因，且需人话包装）。
+- [x] 4.1 新增 `market.config.loadingTitle/loadingBody/retry` 全 5 语种；`unavailableTitle/Body` 保留给确认未接市场。
+- [x] 4.2 面向用户文案不含 `socket hang up`/`502`/`fetch` 等实现细节。
 
 ## 5. 验收
 
-- [ ] 5.1 单测/组件测：把 store 置为 `configLoaded:false` → `AgentMarketPage` 渲染重试态、不渲染 `unavailableTitle`；置 `configLoaded:true, packMarketplace:false` → 渲染 `unavailableTitle`；置 `true` → 渲染市场。
-- [ ] 5.2 真机 ego：devtools 把 `/api/config` 限速到 >1.5s（或临时在服务端加延迟）→ 首屏市场面见「读取中/重试」，**不**见「本部署未启用智能体市场」；放开限速后点重试或等待 → 市场出现。前后截图 + `/api/config` 原始返回作为证据。
-- [ ] 5.3 负例：真实 `packMarketplace:false` 的部署（或构造 `/api/config` 返回 false）仍显示「本部署未接市场」。
+- [x] 5.1 `scripts/test-app-config-transient.mjs`：失败读 → `configLoaded=false`（不落「未接市场」）；成功读 → `configLoaded=true` + 真实值；`loadAppConfig(0)` 不带 AbortSignal。15 用例全绿（含既有 refresh 测试不回归）。
+- [ ] 5.2 真机 ego（after）：待镜像上线。
+- [ ] 5.3 负例（真实 `packMarketplace:false`）待镜像上线后构造验证。
+
+### before 证据（真机）
+- `/api/config` 返回 `packMarketplace:true`，且响应体无 `configLoaded` 字段。
+- `performance` 记录 `/api/config`：`{d:1508, s:0}`（触发 1500ms 超时的 abort）随后 `{d:229, s:200}`。

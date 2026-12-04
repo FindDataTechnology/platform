@@ -2,25 +2,28 @@
 
 ## 1. 确认可跳转坐标
 
-- [ ] 1.1 确认 `failingSeats`/`gap.evidence` 是否能拿到 `fleetId`（`server/steward-first-run.js`）；不能则由 memberId 反查到 fleet，或直接补 `fleetId` 到 `gap`（`{kind, memberId, fleetId, text}`）。
-- [ ] 1.2 确认 `/fleets` 支持按 `memberId` 定位到岗位（现有深链参数；无则用 fleet 深链 + 岗位锚点）。
+- [x] 1.1 `server/steward-first-run.js` 的 `failingSeats`/gap 补 `fleetId`（来自 members 的 `fleetId`）；缺失时为 `null`。
+- [x] 1.2 现有深链无按 memberId 定位能力，采用舰队驾驶舱深链 `/fleets/:fleetId`（岗位在该队驾驶舱内可见）；未编造 member 锚点。
 
 ## 2. 首启卡点按钮
 
-- [ ] 2.1 `web/src/components/FirstRunCard.tsx:134-139`：`data.gap?.text` 旁按 `gap.kind` 渲染动作：
-  - `failing-seat` → 「去处置」按钮，navigate 到该岗（fleet/member 深链）；
-  - `profile-missing` → 「补业务画像」按钮，打开画像入口；
-  - 其它/未知 → 无按钮（仅文字）。
-- [ ] 2.2 按钮点击不破坏首启阶段状态；KPI：卡点仍在但按钮仅在坐标可得时出现。
-- [ ] 2.3 新增 locale 键（`chat.welcome.firstRun.gapAction.failingSeat` / `.profileMissing`）全 5 语种。
+- [x] 2.1 `FirstRunCard` 在 `gap.text` 旁按 kind 渲染动作：
+  - `failing-seat` 且有 `fleetId` → 「去处置」`navigate('/fleets/<fleetId>')`；
+  - `profile-missing` → 「补业务画像」→ `onPrefill(画像提示词)`（复用对话内画像采集路径）；
+  - 其它/未知 → 无按钮。
+- [x] 2.2 点击不破坏首启阶段状态（按钮独立于 `dismissed`/fork 门）。
+- [x] 2.3 新增 `chat.welcome.firstRun.gapAction.{failingSeat,profileMissing,profilePrompt}` 全 5 语种。
 
 ## 3. 降级诚实
 
-- [ ] 3.1 坐标缺失（无 fleetId/memberId）时**不出按钮**，卡点文字照常显示——不静默吞掉问题，也不渲染死按钮。
-- [ ] 3.2 单测：三种 kind + 坐标缺失四种形态的渲染断言。
+- [x] 3.1 坐标缺失（无 fleetId）→ 不出按钮，卡点文字照常显示。
+- [x] 3.2 `scripts/test-steward-first-run.mjs`：failing-seat 携 fleetId / 无 fleetId 时 `fleetId:null` 且文字仍在；profile-missing/未知 kind 形态。
 
 ## 4. 验收
 
-- [ ] 4.1 真机 ego：`/chat` 欢迎态「卡点」旁出现「去处置」，点击落到失败岗位的处置面（截图点击前后 + 落地页）。
-- [ ] 4.2 负例：构造坐标缺失 payload，断言无按钮、文字仍在。
-- [ ] 4.3 其它两门（起一队/造专家/直接聊）行为不变。
+- [ ] 4.1 真机 ego（after）：`/chat` 欢迎态卡点旁出现「去处置」并落到失败岗位所在舰队——待镜像上线。
+- [x] 4.2 负例：无 fleetId 的 failing-seat → 无按钮、文字仍在（单测）。
+- [x] 4.3 其它两门（起一队/造专家/直接聊）代码未触碰，行为不变。
+
+### before 证据（真机）
+- `/api/steward/first-run` gap = `{kind:"failing-seat", memberId:"m_…", text:"岗位「设计岗」本周连续失败（10/10…）", evidence:{…}}`，**无 fleetId**（无法深链，旧前端只能渲染死文字 `<p>`）。

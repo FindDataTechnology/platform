@@ -441,6 +441,11 @@
         "failed": "No se pudo leer tu estado.",
         "retry": "Reintentar",
         "gap": "Bloqueo: ",
+        "gapAction": {
+          "failingSeat": "Resolver",
+          "profileMissing": "Añadir perfil de negocio",
+          "profilePrompt": "Ayúdame a completar mi perfil de negocio: mi sector, mis principales clientes y lo que más me importa ahora."
+        },
         "startTeam": "Crear un equipo",
         "startExpert": "Crear un experto",
         "justChat": "Solo conversar"
@@ -5420,6 +5425,8 @@
       "running": "{{count}} en marcha",
       "abnormal": "{{count}} con anomalías",
       "abnormalUnknown": "estadísticas de anomalías no disponibles",
+      "coveragePartial": "(cubre los primeros {{returned}} de {{total}} equipos)",
+      "notCovered": "no incluido en el resumen",
       "decisions": "{{count}} esperándote",
       "runs24h": "turnos 24h {{count}}",
       "members": "{{count}} puestos",
@@ -5613,6 +5620,11 @@
     "fromHarness": "de {{harness}}"
   },
   "market": {
+    "config": {
+      "loadingTitle": "Leyendo la configuración del mercado…",
+      "loadingBody": "La configuración aún no se ha cargado (puede ser un inicio lento). Se reintentará automáticamente, o reintenta ahora.",
+      "retry": "Reintentar"
+    },
     "plugins": {
       "state": {
         "available": "Disponible",

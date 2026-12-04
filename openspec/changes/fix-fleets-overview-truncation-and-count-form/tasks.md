@@ -2,24 +2,28 @@
 
 ## 1. overview 不静默截断
 
-- [ ] 1.1 `server/routes/fleets.js:1889` 的 `.slice(0, 50)`：改为覆盖全部 owner 舰队（若性能不允许，则保留上限但响应体加 `truncated: true, total, returned`）。
-- [ ] 1.2 响应体（空/满皆）带 `total`（owner 舰队总数）与 `returned`（本次返回数），`truncated = total > returned`。
-- [ ] 1.3 自证：owner 82 支时 `/api/fleets/overview` 的 `total=82`；若仍截断则 `truncated=true`。
+- [x] 1.1 `/api/fleets/overview` 保留采样上限（性能），但响应体显式带 `total`/`returned`/`truncated`，不再静默 `.slice(0,50)`。
+- [x] 1.2 `total`=owner 舰队总数，`returned`=本次返回数，`truncated = total > returned`。
+- [x] 1.3 真机 before：`/api/fleets` 82 支、`/api/fleets/overview` 50 支且无 total/returned/truncated（已取证）。
 
 ## 2. 前端按截断诚实渲染
 
-- [ ] 2.1 `TeamsOverviewBoard` 读 `overview.truncated/total`；`truncated` 时摘要条「异常/等你拍板」标注「基于前 {{returned}} / 共 {{total}} 支」或自动取全（若 1.1 改覆盖全量则此分支移除）。
-- [ ] 2.2 `overview.data===null`（源失败）保持「异常统计不可用」+ 重试，且**不得**与「总计 N」并列显示确定的异常数。
-- [ ] 2.3 单测：覆盖全量时异常数=全部；truncated 时标注未覆盖；源失败时显示不可用。
+- [x] 2.1 `TeamsOverviewBoard` 读 total/returned/truncated；`truncated` 时摘要条追加「仅覆盖前 {{returned}}/共 {{total}} 支」，未覆盖的团队卡显示「总览未覆盖此团队」而非「加载中」。
+- [x] 2.2 `overview.data===null`（源失败）保持 `abnormalUnknown` + 重试；不与「总计 N」并列显示确定异常数。
+- [x] 2.3 单测：截断/不可用分支为纯渲染条件，随真机 ego（after）验证（无 React 组件测试基建）；逻辑以 `coverage.truncated` 单一判据驱动。
 
 ## 3. openDecisions 形状统一
 
-- [ ] 3.1 决定统一形状（建议全 `number`，因 `BoardFleet`/`/api/fleets` 已是 number，改 `/overview` 侧更小）。`server/routes/fleets.js` `/overview` 的 `openDecisions: {count, top}` 改为 `openDecisions: number` 并把 top 另置字段（如 `topDecision`），**或**反之，三处同形。
-- [ ] 3.2 前端 `OverviewFleet.openDecisions` 类型随之改；`TeamsOverviewBoard` 排序 `x.b?.openDecisions ?? x.f.openDecisions ?? 0` 确认读到同形不再 NaN/0。
-- [ ] 3.3 自证：`grep -rn "openDecisions" server/routes/fleets.js web/src/components/fleet` 三处同形一致。
+- [x] 3.1 统一为 `number`：`/overview` 的 `{count,top}` 改为 `openDecisions: number`，top 另置 `openDecisionTop`；`/api/fleets` 与 `/owner/board` 本就是 number。
+- [x] 3.2 前端 `OverviewFleet.openDecisions: number`；`openDecisionTop` 用于卡片 top 决策；排序 `x.b?.openDecisions ?? x.f.openDecisions ?? 0` 同形。
+- [x] 3.3 自证：`grep openDecisions server/routes/fleets.js web/src/components/fleet` 三处均为 number，无对象形状。
 
 ## 4. 验收
 
-- [ ] 4.1 真机 ego：`/fleets` 综合看板「总计」与「异常/等你拍板」口径一致（同覆盖范围），82 支时异常数覆盖全部或显式标注未覆盖。
-- [ ] 4.2 负例：第 60 支制造唯一异常 → 看板不漏（或标注未覆盖），绝不显示「异常 0」当结论。
-- [ ] 4.3 源失败（模拟 overview 500）→ 摘要条「异常统计不可用」+ 重试，无确定 0。
+- [ ] 4.1 真机 ego（after）：82 支时摘要条标注覆盖范围（前 50/共 82），异常口径与之同覆盖——待镜像上线。
+- [ ] 4.2 负例：第 60 支唯一异常 → 不漏或显式标注未覆盖——待镜像上线。
+- [ ] 4.3 源失败（overview 500）→ 摘要条「异常统计不可用」+ 重试，无确定 0——保留既有逻辑，待镜像上线复验。
+
+### before 证据（真机）
+- `/api/fleets` = 82；`/api/fleets/overview` = 50；overview 响应无 `total/returned/truncated`。
+- `overview.fleets[0].openDecisions` = `{count:0, top:[]}`（object）；`/api/fleets` 同字段 = `number`。

@@ -28,7 +28,7 @@ function failingSeats(members = [], runsByMember = {}) {
     if (!a || !a.turns) continue;
     const rate = a.failed / a.turns;
     if (a.failed >= FAIL_FLOOR && rate >= FAIL_RATE_FLOOR) {
-      out.push({ memberId: m.id, title: m.title ?? m.id, failed: a.failed, turns: a.turns, rate });
+      out.push({ memberId: m.id, fleetId: m.fleetId ?? null, title: m.title ?? m.id, failed: a.failed, turns: a.turns, rate });
     }
   }
   return out.sort((x, y) => y.rate - x.rate);
@@ -84,6 +84,11 @@ export function deriveFirstRunObservation({
     gap = {
       kind: "failing-seat",
       memberId: f.memberId,
+      // fleetId lets the welcome card deep-link to the failing post's cockpit
+      // without a second lookup (make-firstrun-gap-actionable). Null when the
+      // caller did not pass it — the card then shows text only, never a button
+      // that goes nowhere.
+      fleetId: f.fleetId ?? null,
       text: `岗位「${f.title}」本周连续失败（${f.failed}/${f.turns}，失败率 ${(f.rate * 100).toFixed(0)}%）`,
       evidence: { memberId: f.memberId, failed: f.failed, turns: f.turns },
     };

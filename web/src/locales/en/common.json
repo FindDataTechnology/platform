@@ -441,6 +441,11 @@
         "failed": "Could not read your state.",
         "retry": "Retry",
         "gap": "Blocker: ",
+        "gapAction": {
+          "failingSeat": "Fix it",
+          "profileMissing": "Add business profile",
+          "profilePrompt": "Help me complete my business profile: my industry, main customers, and the one thing I care about most right now."
+        },
         "startTeam": "Start a team",
         "startExpert": "Build an expert",
         "justChat": "Just chat"
@@ -5420,6 +5425,8 @@
       "running": "{{count}} running",
       "abnormal": "{{count}} abnormal",
       "abnormalUnknown": "abnormal stats unavailable",
+      "coveragePartial": "(covers first {{returned}} of {{total}} teams)",
+      "notCovered": "not covered by overview",
       "decisions": "{{count}} awaiting you",
       "runs24h": "24h turns {{count}}",
       "members": "{{count}} posts",
@@ -5613,6 +5620,11 @@
     "fromHarness": "from {{harness}}"
   },
   "market": {
+    "config": {
+      "loadingTitle": "Reading marketplace config…",
+      "loadingBody": "The config has not loaded yet (this may just be a slow start). Retrying automatically — or retry now.",
+      "retry": "Retry"
+    },
     "plugins": {
       "state": {
         "available": "Available",

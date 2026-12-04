@@ -26,7 +26,7 @@ import type { ClientMessage } from "@platform/core";
 
 interface Observation {
   observations: string[];
-  gap: { kind?: string; memberId?: string; text?: string } | null;
+  gap: { kind?: string; memberId?: string; fleetId?: string | null; text?: string } | null;
   empty?: boolean;
   error?: string | null;
 }
@@ -52,6 +52,17 @@ export function FirstRunCard({
   const [data, setData] = useState<Observation | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [missing, setMissing] = useState<string | null>(null);
+
+  // The gap already carries its own coordinates from the server derivation.
+  // Dispatch one action by kind; when the coordinate is absent we render the
+  // text only — never a button that goes nowhere (make-firstrun-gap-actionable).
+  const gap = data?.gap ?? null;
+  const gapAction =
+    gap?.kind === "failing-seat" && gap.fleetId
+      ? { label: t("chat.welcome.firstRun.gapAction.failingSeat"), run: () => navigate(`/fleets/${encodeURIComponent(gap.fleetId as string)}`) }
+      : gap?.kind === "profile-missing"
+        ? { label: t("chat.welcome.firstRun.gapAction.profileMissing"), run: () => onPrefill(t("chat.welcome.firstRun.gapAction.profilePrompt")) }
+        : null;
 
   const load = useCallback(() => {
     setState("loading");
@@ -132,10 +143,23 @@ export function FirstRunCard({
             </ul>
           ) : null}
           {data.gap?.text ? (
-            <p className="text-xs text-warning" data-testid="firstrun-gap">
-              {t("chat.welcome.firstRun.gap")}
-              {data.gap.text}
-            </p>
+            <div className="flex flex-wrap items-center gap-2" data-testid="firstrun-gap-row">
+              <p className="text-xs text-warning" data-testid="firstrun-gap">
+                {t("chat.welcome.firstRun.gap")}
+                {data.gap.text}
+              </p>
+              {gapAction ? (
+                <button
+                  type="button"
+                  onClick={gapAction.run}
+                  data-testid="firstrun-gap-action"
+                  className="inline-flex items-center gap-1 rounded-md border border-warning/40 px-2 py-1 text-xs text-warning hover:bg-warning/10"
+                >
+                  {gapAction.label}
+                  <ArrowRight className="h-3 w-3" />
+                </button>
+              ) : null}
+            </div>
           ) : null}
         </div>
       ) : null}

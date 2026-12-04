@@ -36,7 +36,10 @@ interface RosterFleet {
 interface OverviewFleet {
   id: string;
   counts: { onDuty: number; paused: number; missing: number; vacant: number; passive: number; failing: number; total: number };
-  openDecisions: { count: number; top: { id: string; question: string; severity: string; state: string; suggestedDeadline: string | null; memberTitle: string | null }[] };
+  // Number everywhere (fix-fleets-overview-truncation): never the old
+  // {count, top} object, so consumers cannot read the wrong shape as 0/NaN.
+  openDecisions: number;
+  openDecisionTop?: { id: string; question: string; severity: string; state: string; suggestedDeadline: string | null; memberTitle: string | null }[];
   // Formation summary (add-teams-hub-formation-board): compact nodes + edges
   // from the same read the cockpit draws. Absent on older servers — the
   // formation view then says so instead of rendering an empty grid.
@@ -210,6 +213,10 @@ export function TeamsOverviewBoard({
 }) {
   const { t } = useTranslation();
   const [overview, setOverview] = useState<Source<OverviewFleet[]>>({ data: null, error: null });
+  // Whether this overview covered every fleet (fix-fleets-overview-truncation).
+  // The server caps its sampled projection; when it does, the anomaly count is
+  // a PARTIAL verdict and must be labelled, never passed off as the total.
+  const [coverage, setCoverage] = useState<{ total: number; returned: number; truncated: boolean } | null>(null);
   const [board, setBoard] = useState<Source<BoardFleet[]>>({ data: null, error: null });
   // 跨线花费第四路 (add-owner-cross-line-view 2.2)：与既有三路并列独立降级。
   const [xline, setXline] = useState<Source<CrossLineSpend>>({ data: null, error: null });
@@ -235,11 +242,18 @@ export function TeamsOverviewBoard({
 
   const loadOverview = useCallback(async () => {
     setOverview({ data: null, error: null });
+    setCoverage(null);
     try {
       const r = await fetch("/api/fleets/overview");
       if (!r.ok) throw new Error(`overview ${r.status}`);
       const body = await r.json();
-      setOverview({ data: body.fleets ?? [], error: null });
+      const rows: OverviewFleet[] = body.fleets ?? [];
+      setOverview({ data: rows, error: null });
+      setCoverage({
+        total: Number(body.total) || rows.length,
+        returned: Number(body.returned) || rows.length,
+        truncated: body.truncated === true,
+      });
     } catch (e) {
       setOverview({ data: null, error: String((e as Error).message ?? e) });
     }
@@ -306,8 +320,9 @@ export function TeamsOverviewBoard({
     const running = roster.filter((f) => f.state === "active").length;
     const runs24h = roster.reduce((n, f) => n + (f.spend?.windows?.["24h"]?.runs ?? 0), 0);
     const overviewKnown = overview.data !== null;
-    return { decisions, abnormal, running, runs24h, overviewKnown, total: roster.length };
-  }, [roster, cards, overview.data]);
+    const overviewTruncated = overviewKnown && coverage?.truncated === true;
+    return { decisions, abnormal, running, runs24h, overviewKnown, overviewTruncated, total: roster.length };
+  }, [roster, cards, overview.data, coverage]);
 
   if (roster.length === 0 && !rosterError) {
     return (
@@ -343,6 +358,11 @@ export function TeamsOverviewBoard({
             ? t("agentTeams.overview.abnormal", { count: totals.abnormal })
             : t("agentTeams.overview.abnormalUnknown")}
         </span>
+        {totals.overviewTruncated ? (
+          <span className="text-xs text-muted-foreground" data-testid="teams-summary-coverage">
+            {t("agentTeams.overview.coveragePartial", { returned: coverage?.returned ?? 0, total: coverage?.total ?? totals.total })}
+          </span>
+        ) : null}
         <span className="text-sm text-muted-foreground" data-testid="teams-summary-decisions">
           {t("agentTeams.overview.decisions", { count: totals.decisions })}
         </span>
@@ -492,13 +512,17 @@ export function TeamsOverviewBoard({
                   </div>
                 ) : overview.error ? (
                   <SourceError testId={`teams-card-states-error-${f.id}`} onRetry={loadOverview} />
+                ) : overview.data !== null && coverage?.truncated ? (
+                  <span className="text-xs text-muted-foreground" data-testid={`teams-card-states-notcovered-${f.id}`}>
+                    {t("agentTeams.overview.notCovered", { returned: coverage.returned, total: coverage.total })}
+                  </span>
                 ) : (
                   <span className="text-xs text-muted-foreground">{t("agentTeams.overview.loading")}</span>
                 )}
               </div>
-              {(o?.openDecisions.top?.length ?? 0) > 0 ? (
+              {(o?.openDecisionTop?.length ?? 0) > 0 ? (
                 <ul className="mt-2 space-y-1 text-xs text-muted-foreground" data-testid={`teams-card-top-decisions-${f.id}`}>
-                  {o!.openDecisions.top.slice(0, 2).map((d) => (
+                  {o!.openDecisionTop!.slice(0, 2).map((d) => (
                     <li key={d.id} className="truncate" data-testid={`decision-link-${d.id}`}>
                       <a href={objectUrl("decision", d.id, { fleetId: f.id }) ?? undefined} className="underline">
                         <ObjectSummary kind="decision" raw={d} />
