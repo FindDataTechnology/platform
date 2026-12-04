@@ -31,6 +31,11 @@ function fakeDb(initial = {}) {
     isDbReady: () => true,
     getDeploymentConfig: (k) => store.get(k) ?? null,
     setDeploymentConfig: (k, v) => store.set(k, String(v)),
+    compareAndSetDeploymentConfig: (k, expected, value) => {
+      if ((store.get(k) ?? null) !== (expected ?? null)) return false;
+      store.set(k, String(value));
+      return true;
+    },
   };
 }
 
@@ -370,4 +375,48 @@ test("assignments PUT writes an audit row; the audit read is admin-only", async 
 
   const denied = await request(makeApp({ db, isAdmin: false }), "/api/roles/audit", { user: { email: "u@e.c" } });
   assert.equal(denied.status, 403);
+});
+
+// fix-onboarding-write-race: whole-document read→write loses a concurrent
+// writer's row. The PUT now retries a CAS against the fresh document.
+test("assignments PUT merges a writer that landed during the read", async () => {
+  const db = fakeDb();
+  const cas = db.compareAndSetDeploymentConfig;
+  let raced = false;
+  db.compareAndSetDeploymentConfig = (key, expected, value) => {
+    if (!raced) {
+      raced = true;
+      // Another cell/admin wrote for a DIFFERENT user before our CAS landed.
+      db.setDeploymentConfig(key, JSON.stringify({
+        assignments: { "other@e.c": { primary: "stock", secondary: [], admin: false } },
+        default: null,
+      }));
+      return false;
+    }
+    return cas(key, expected, value);
+  };
+  const app = makeApp({ db, isAdmin: true });
+  const res = await request(app, "/api/roles/assignments/u%40e.c", {
+    method: "PUT",
+    body: { primary: "legal" },
+    user: { email: "admin@e.c" },
+  });
+  assert.equal(res.status, 200);
+  const doc = JSON.parse(db.getDeploymentConfig("roles.assignments"));
+  assert.deepEqual(doc.assignments["other@e.c"], { primary: "stock", secondary: [], admin: false });
+  assert.equal(doc.assignments["u@e.c"].primary, "legal");
+  assert.ok(doc.audit.some((e) => e.target === "u@e.c" && e.source === "admin"));
+});
+
+test("assignments PUT reports a conflict instead of silently overwriting", async () => {
+  const db = fakeDb();
+  // Every CAS loses: the document keeps moving under us.
+  db.compareAndSetDeploymentConfig = () => false;
+  const app = makeApp({ db, isAdmin: true });
+  const res = await request(app, "/api/roles/assignments/u%40e.c", {
+    method: "PUT",
+    body: { primary: "legal" },
+    user: { email: "admin@e.c" },
+  });
+  assert.equal(res.status, 409);
 });
