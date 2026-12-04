@@ -589,17 +589,28 @@ function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = res
   };
 }
 
+// Pack versions in this repo are either semver ("1.0.0") or the market's
+// monotonic integer counter ("3"; installed_packs.version is an INTEGER
+// column). Compare numerically when both sides are integers, otherwise defer
+// to the house semver comparator. A mixed/unparsable pair returns null, which
+// every caller treats as "not newer" — never offer or perform a downgrade.
+function comparePackVersions(a, b) {
+  const asInt = (v) => (typeof v === "number" ? v : /^\d+$/.test(String(v ?? "").trim()) ? Number(v) : null);
+  const ia = asInt(a);
+  const ib = asInt(b);
+  if (ia !== null && ib !== null) return ia === ib ? 0 : ia < ib ? -1 : 1;
+  return compareVersions(a, b);
+}
+
 // The template-newer notice (D7): notice only — never a migration, never a
-// mutation of the live fleet. "Newer" is strictly `installed > live` via the
-// house version comparator, not `!==`: a downgrade install must not be
-// presented as an update (that would offer a rollback of the live fleet).
-// Unparsable versions are never "newer" — the safe answer when we cannot prove
-// forward movement.
+// mutation of the live fleet. "Newer" is strictly `installed > live`, not
+// `!==`: a downgrade install must not be presented as an update (that would
+// offer a rollback of the live fleet).
 function templateNotice(fleet) {
   if (!fleet.sourceTemplate?.packId) return null;
   const installed = dbModule.getInstalledPack(fleet.sourceTemplate.packId);
   if (!installed?.version) return null;
-  const cmp = compareVersions(installed.version, fleet.sourceTemplate.version);
+  const cmp = comparePackVersions(installed.version, fleet.sourceTemplate.version);
   return {
     packId: fleet.sourceTemplate.packId,
     instantiatedVersion: fleet.sourceTemplate.version ?? null,
@@ -2720,7 +2731,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // installed version is strictly newer; the route must enforce the same
       // rule, or a downgrade install would let Upgrade roll the live fleet
       // back. Unparsable versions are refused (cannot prove forward motion).
-      const cmp = compareVersions(installed.version, fleet.sourceTemplate?.version);
+      const cmp = comparePackVersions(installed.version, fleet.sourceTemplate?.version);
       if (cmp === null || cmp <= 0) {
         return res.status(409).json({
           error: `installed template version ${installed.version ?? "(none)"} is not newer than the live fleet's ${fleet.sourceTemplate?.version ?? "(none)"}`,

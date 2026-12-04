@@ -1287,3 +1287,38 @@ test("route: a non-owner cannot upgrade a fleet (403) and nothing changes", asyn
     server.close();
   }
 });
+
+// ── integer market versions (installed_packs.version is INTEGER) ─────────────
+test("route: integer pack versions compare numerically (2→1 is 409, 2→3 is 200)", async () => {
+  seedInstalledPack("pack_num", 2, goodManifest());
+  const app = express();
+  app.use(express.json());
+  createFleetRoutes(app, { authEnabled: false, cellUserEmail: "owner@test", fleetTargetResolver: ALIVE, currentPreset: null });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = (method, p, body) =>
+    fetch(`${base}${p}`, { method, headers: body !== undefined ? { "content-type": "application/json" } : {}, body: body !== undefined ? JSON.stringify(body) : undefined })
+      .then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
+  try {
+    const created = await call("POST", "/api/fleets/from-template", { packId: "pack_num" });
+    assert.equal(created.status, 201);
+    const id = created.body.fleet.id;
+    assert.equal(fleetDb.getFleet(id).sourceTemplate.version, 2);
+
+    seedInstalledPack("pack_num", 1, goodManifest());
+    const cockpit = await call("GET", `/api/fleets/${id}/cockpit`);
+    assert.equal(cockpit.body.template.updateAvailable, false, "integer 1 is older than 2");
+    const down = await call("POST", `/api/fleets/${id}/upgrade-template`);
+    assert.equal(down.status, 409);
+    assert.equal(down.body.code, "template-not-newer");
+
+    seedInstalledPack("pack_num", 3, goodManifest());
+    const up = await call("POST", `/api/fleets/${id}/upgrade-template`);
+    assert.equal(up.status, 200);
+    assert.equal(up.body.upgraded, true);
+    assert.equal(fleetDb.getFleet(id).sourceTemplate.version, 3);
+  } finally {
+    server.close();
+  }
+});
