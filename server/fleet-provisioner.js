@@ -351,6 +351,23 @@ export async function upgradeFleetFromTemplate({
   if (!input.ok) return input;
   const template = input.template;
 
+  // Same-version re-deploy is a no-op (upgrade-fleet-template): rewrites the
+  // template's declared fields onto live members again for nothing. The route
+  // already refuses non-newer versions, but this keeps the function idempotent
+  // for direct callers.
+  if (existingFleet.sourceTemplate?.version === version) {
+    return {
+      ok: true,
+      fleet: typeof deps.db.getFleet === "function" ? (deps.db.getFleet(existingFleet.id) ?? existingFleet) : existingFleet,
+      upgraded: false,
+      updated: [],
+      added: [],
+      preserved: [],
+      missing: [],
+      conflicts: [],
+    };
+  }
+
   const members = deps.db.listMembers(existingFleet.id);
   const used = new Set();
   const idByRef = new Map();

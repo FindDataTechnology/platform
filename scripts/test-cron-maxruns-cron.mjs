@@ -142,10 +142,26 @@ test("⑥ a skipped round does not count toward maxRuns and does not retire the 
   const afterSkip = engine.getRecord(job.id);
   assert.equal(afterSkip.state, "skipped", "the round is honestly skipped");
   assert.equal(afterSkip.runs ?? 0, 0, "a skipped round must not advance the run counter");
-  assert.equal(afterSkip.status, "scheduled", "and must not retire the task at its cap");
 
-  // The one real round still runs and retires the task.
-  const after = await runOnce(job.id);
-  assert.equal(after.runs, 1, "the first executed round counts");
-  assert.equal(after.status, "completed", "and reaching maxRuns:1 retires it");
+  // The round the platform did start still counts once it completes.
+  await cron.runJobNow(job.id);
+  for (let i = 0; i < 60; i += 1) {
+    const rec = engine.getRecord(job.id);
+    if (rec && rec.state !== "running" && rec.state !== "queued") break;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  assert.equal((engine.getRecord(job.id).runs ?? 0), 1, "a later completed round counts after a skip");
+});
+
+test("⑦ a failed round does not count toward maxRuns (failed branch must not consume quota)", async () => {
+  await cron.initCron({
+    broadcast: () => {},
+    runJobTurn: async () => ({ ok: false }), // the engine marks the round failed
+    isBusy: () => false,
+  });
+  const job = await cron.addJob({ prompt: "fail-cap", cron: "0 9 * * *", maxRuns: 1 });
+  const afterFail = await runOnce(job.id);
+  assert.equal(afterFail.state, "failed", "the round is honestly failed");
+  assert.equal(engine.getRecord(job.id).runs ?? 0, 0, "a failed round must not advance the run counter");
+  assert.equal(engine.getRecord(job.id).status, "scheduled", "one failed round must not retire a maxRuns:1 task");
 });

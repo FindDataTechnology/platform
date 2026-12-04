@@ -629,7 +629,10 @@ function onIntervalFinished(task) {
   // Seeding from `history` was rejected: a history row does not establish the
   // counter's prior value, and seeding it could retire a task that never
   // actually completed its declared rounds (see the change's 口径决定).
-  const counted = task.state !== "skipped";
+  // Only a successful round consumes quota. A failed or interrupted round did
+  // not complete a run — counting it would retire a capped task on a round it
+  // never finished (the maxRuns:1-then-fail shape the failed branch leaked).
+  const counted = task.state === "done";
   if (counted) task.runs = (task.runs ?? 0) + 1;
   if (capped && counted && task.runs >= task.maxRuns) {
     task.status = "completed";
