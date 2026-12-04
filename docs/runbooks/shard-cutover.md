@@ -2,17 +2,17 @@
 
 > 适用：`fd-prod` 的 platform shard router（NodePort 30071）已在公网路径上、`SHARD_COUNT=2` 的现网。谁执行：平台值班（有 `cheap` 集群 kubeconfig + 节点 SSH + platform Deployment 权限）。目标：查某用户落哪片、把单个用户在两片间迁移、扩/缩分片、回滚到单片，并给出验收与已知限制。
 >
-> 代码：`gateway/router-entry.js`、`gateway/router.js`、`gateway/shard.js`、`gateway/proxy.js`。部署清单：`fd-infra-deploy/all-services/platform-router/platform-router.yaml`、`all-services/platform-shard-1/platform-shard-1.yaml`、`all-services/prod/platform.yaml`；边缘在 `fd-infra-deploy/edge/Caddyfile`（`reverse_proxy 100.64.0.14:30071`）。规格：openspec `cell-gateway`「Shard decisions SHALL be observable」及 `park-platform-cells-across-nodes`。
+> 代码：`gateway/router-entry.js`、`gateway/router.js`、`gateway/shard.js`、`gateway/proxy.js`。部署清单：`fd-infra-deploy/all-services/platform-router/platform-router.yaml`、`all-services/platform-shard-1/platform-shard-1.yaml`、`all-services/prod/platform.yaml`；边缘在 `fd-infra-deploy/edge/Caddyfile`（`reverse_proxy <shard-0 mesh ip>:30071`）。规格：openspec `cell-gateway`「Shard decisions SHALL be observable」及 `park-platform-cells-across-nodes`。
 
 ## 拓扑与关键配置
 
 ```
-Caddy (cheap-1 公网)  ──►  platform-router  NodePort 30071  （stateless，fd-prod）
+Caddy (<edge> 公网)  ──►  platform-router  NodePort 30071  （stateless，fd-prod）
                               │  shard = resolveShard(email)  （override 优先，否则 shardFor 哈希）
               ┌───────────────┴────────────────┐
               ▼                                 ▼
       shard 0 = platform                 shard 1 = platform-shard-1
-      cheap-7   hostPath /opt/platform    cheap-4   hostPath /opt/platform-shard-1
+      <shard-0 node>   hostPath /opt/platform    <shard-1 node>   hostPath /opt/platform-shard-1
       CELL_DATA_ROOT=/data/cells          CELL_DATA_ROOT=/data/cells
       宿主: /opt/platform/cells          宿主: /opt/platform-shard-1/cells
       注册表: …/cells/cells-registry.db   注册表: …/cells/cells-registry.db
@@ -37,8 +37,8 @@ CELL_ID=$(node -e 'const c=require("crypto");process.stdout.write(c.createHash("
 echo "cell_id=$CELL_ID"
 
 # 两片注册表各查一次（宿主 PATH 上有 sqlite3）
-ssh cheap-7 "sqlite3 /opt/platform/cells/cells-registry.db \"SELECT cell_id,owner_email,state FROM cell_registry WHERE cell_id='$CELL_ID';\""
-ssh cheap-4 "sqlite3 /opt/platform-shard-1/cells/cells-registry.db \"SELECT cell_id,owner_email,state FROM cell_registry WHERE cell_id='$CELL_ID';\""
+ssh <shard-0 node> "sqlite3 /opt/platform/cells/cells-registry.db \"SELECT cell_id,owner_email,state FROM cell_registry WHERE cell_id='$CELL_ID';\""
+ssh <shard-1 node> "sqlite3 /opt/platform-shard-1/cells/cells-registry.db \"SELECT cell_id,owner_email,state FROM cell_registry WHERE cell_id='$CELL_ID';\""
 
 # 看 override 里有没有钉
 kubectl -n $NS get cm platform-shard-overrides -o jsonpath='{.data.overrides\.json}' | jq .
@@ -67,7 +67,7 @@ kubectl -n $NS logs deploy/platform-router --tail=500 | grep '\[shard-decision\]
 2. **把 cell 置 `suspended`**（迁移只允许从 suspended 开始；脚本拒绝其它状态）。用平台侧 admin suspend 能力，或给脚本 `SUSPEND_CMD` 让它先排空：
 
    ```bash
-   ssh cheap-7 "sqlite3 /opt/platform/cells/cells-registry.db \"SELECT state FROM cell_registry WHERE cell_id='$CELL_ID';\""
+   ssh <shard-0 node> "sqlite3 /opt/platform/cells/cells-registry.db \"SELECT state FROM cell_registry WHERE cell_id='$CELL_ID';\""
    ```
 
 3. **拷贝 + 校验 + 删源**。`tools/migrate-cell.sh` 会：定位源片 → 检查 `suspended` → 两次 `rsync -a --checksum` → 对目标 `PRAGMA integrity_check` + `chat_messages`/`chat_sessions` 行数比对 → **只有全过才删源**。失败时源保留（exit 3/4），回滚 = 什么都不做。
@@ -78,18 +78,18 @@ kubectl -n $NS logs deploy/platform-router --tail=500 | grep '\[shard-decision\]
      tools/migrate-cell.sh "$EMAIL" 1     # 迁到 shard 1
    ```
 
-   > **限制**：脚本假设两个 shard 根在**同一台机器**上可见；当前 shard 0 在 cheap-7、shard 1 在 cheap-4，是两台机。没有共享挂载时，用等价的两机手法（同样先 suspended）：
+   > **限制**：脚本假设两个 shard 根在**同一台机器**上可见；当前 shard 0 在 <shard-0 node>、shard 1 在 <shard-1 node>，是两台机。没有共享挂载时，用等价的两机手法（同样先 suspended）：
    >
    > ```bash
-   > # 源机 cheap-7 → 目标机 cheap-4（两遍，第二遍补漏网）
-   > rsync -a --checksum -e ssh /opt/platform/cells/$CELL_ID/ cheap-4:/opt/platform-shard-1/cells/$CELL_ID/
-   > rsync -a --checksum -e ssh /opt/platform/cells/$CELL_ID/ cheap-4:/opt/platform-shard-1/cells/$CELL_ID/
+   > # 源机 <shard-0 node> → 目标机 <shard-1 node>（两遍，第二遍补漏网）
+   > rsync -a --checksum -e ssh /opt/platform/cells/$CELL_ID/ <shard-1 node>:/opt/platform-shard-1/cells/$CELL_ID/
+   > rsync -a --checksum -e ssh /opt/platform/cells/$CELL_ID/ <shard-1 node>:/opt/platform-shard-1/cells/$CELL_ID/
    > # 目标机校验（integrity + 两张表行数须与源一致）
-   > ssh cheap-4 "sqlite3 /opt/platform-shard-1/cells/$CELL_ID/data/data/app.db 'PRAGMA integrity_check;'"
-   > ssh cheap-4 "sqlite3 /opt/platform-shard-1/cells/$CELL_ID/data/data/app.db 'SELECT COUNT(*) FROM chat_messages; SELECT COUNT(*) FROM chat_sessions;'"
-   > ssh cheap-7 "sqlite3 /opt/platform/cells/$CELL_ID/data/data/app.db 'SELECT COUNT(*) FROM chat_messages; SELECT COUNT(*) FROM chat_sessions;'"
+   > ssh <shard-1 node> "sqlite3 /opt/platform-shard-1/cells/$CELL_ID/data/data/app.db 'PRAGMA integrity_check;'"
+   > ssh <shard-1 node> "sqlite3 /opt/platform-shard-1/cells/$CELL_ID/data/data/app.db 'SELECT COUNT(*) FROM chat_messages; SELECT COUNT(*) FROM chat_sessions;'"
+   > ssh <shard-0 node> "sqlite3 /opt/platform/cells/$CELL_ID/data/data/app.db 'SELECT COUNT(*) FROM chat_messages; SELECT COUNT(*) FROM chat_sessions;'"
    > # 仅当上面全一致才删源
-   > ssh cheap-7 "rm -rf /opt/platform/cells/$CELL_ID"
+   > ssh <shard-0 node> "rm -rf /opt/platform/cells/$CELL_ID"
    > ```
 
 4. **移动 override 到目标片**（并把源片注册表里该行视为已不存在；注册表随目录一起搬走）
@@ -109,8 +109,8 @@ kubectl -n $NS logs deploy/platform-router --tail=500 | grep '\[shard-decision\]
    kubectl -n $NS exec deploy/platform-router -- sh -c 'printf "{}\n" > /etc/shard-migrating/migrating.json'
    curl -s -o /dev/null -w '%{http_code}\n' -b /tmp/cookies.txt https://platform.finddatatech.cloud/api/auth/me   # 期望 200
    # 两 registry：目标片有该 cell_id、源片没有
-   ssh cheap-4 "sqlite3 /opt/platform-shard-1/cells/cells-registry.db \"SELECT cell_id,state FROM cell_registry WHERE cell_id='$CELL_ID';\""
-   ssh cheap-7 "sqlite3 /opt/platform/cells/cells-registry.db \"SELECT cell_id,state FROM cell_registry WHERE cell_id='$CELL_ID';\""
+   ssh <shard-1 node> "sqlite3 /opt/platform-shard-1/cells/cells-registry.db \"SELECT cell_id,state FROM cell_registry WHERE cell_id='$CELL_ID';\""
+   ssh <shard-0 node> "sqlite3 /opt/platform/cells/cells-registry.db \"SELECT cell_id,state FROM cell_registry WHERE cell_id='$CELL_ID';\""
    ```
 
 失败处置：第 3 步 exit 3/4 → 源仍在，删掉目标半成品目录、清 flag、核对 override 仍指向源片，用户即恢复。若已删源但新片 200 不过 → 用目标片里刚拷的库按 `cell-data-restore.md` 思路回填源片，或把 override 留在目标片继续排障。
@@ -145,7 +145,7 @@ kubectl -n $NS set image deploy/platform-router \
 
 - 降 count 前确认**没有**用户的 override 指向 shard≥1，否则他们会 `503 shard_missing`（`resolveShard` 对越界 override 明确报错，不会回落到 0）。
 - 回滚后匿名 `/` 应恢复 200（SPA 壳由 shard 0 出）。
-- 边缘仍指向 `:30071`，无需改 Caddy；真要完全绕过 router，才把 Caddy 改回 `100.64.0.14:3100`（不在本 runbook 默认路径内）。
+- 边缘仍指向 `:30071`，无需改 Caddy；真要完全绕过 router，才把 Caddy 改回 `<shard-0 mesh ip>:3100`（不在本 runbook 默认路径内）。
 
 ## 五、验收清单
 
@@ -162,12 +162,12 @@ curl -s -o /dev/null -w 'anon /api/me -> %{http_code}\n' "$BASE/api/me"
 curl -s -o /dev/null -w 'auth /api/auth/me -> %{http_code}\n' -b /tmp/cookies.txt "$BASE/api/auth/me"
 
 # 迁移后：cell 只在一个 registry 里（cell_id 见第一节）
-ssh cheap-7 "sqlite3 /opt/platform/cells/cells-registry.db \"SELECT count(*) FROM cell_registry WHERE cell_id='$CELL_ID';\""
-ssh cheap-4 "sqlite3 /opt/platform-shard-1/cells/cells-registry.db \"SELECT count(*) FROM cell_registry WHERE cell_id='$CELL_ID';\""
+ssh <shard-0 node> "sqlite3 /opt/platform/cells/cells-registry.db \"SELECT count(*) FROM cell_registry WHERE cell_id='$CELL_ID';\""
+ssh <shard-1 node> "sqlite3 /opt/platform-shard-1/cells/cells-registry.db \"SELECT count(*) FROM cell_registry WHERE cell_id='$CELL_ID';\""
 
 # 盘余量 / inode（低于 eviction 线即风险）
-ssh cheap-7 'df -h /opt/platform;  df -i /opt/platform'
-ssh cheap-4 'df -h /opt/platform-shard-1; df -i /opt/platform-shard-1'
+ssh <shard-0 node> 'df -h /opt/platform;  df -i /opt/platform'
+ssh <shard-1 node> 'df -h /opt/platform-shard-1; df -i /opt/platform-shard-1'
 
 # router 与两片都在跑、无 CrashLoop；日志有 listening 行与预期决策
 kubectl -n $NS get pods -l app.kubernetes.io/name=platform-router
@@ -178,8 +178,8 @@ kubectl -n $NS logs deploy/platform-router --tail=50 | grep -E '\[router\]|\[sha
 ## 六、已知限制
 
 1. **迁移 flag 是 emptyDir**：router pod 一旦被重建/重调度，`migrating.json` 就没了 —— 迁移中的 cell 会被重新转发，半拷库可能被读写。因此：迁移窗口内不要滚 router；pod 被替换后先补写 flag 再继续。后续应把 `/etc/shard-migrating` 改成 PVC（或让 admin suspend 端点成为唯一写入口），这是待办，不是当前能力。
-2. **`tools/migrate-cell.sh` 假设两片数据根同机可见**：当前 shard 0 / shard 1 分居 cheap-7 / cheap-4，直接跑会找不到另一片根；要么挂共享存储，要么按第二节「两机手法」手工 rsync + 校验 + 删源。脚本的自动校验逻辑仍建议照抄（integrity_check + 两表行数）。
+2. **`tools/migrate-cell.sh` 假设两片数据根同机可见**：当前 shard 0 / shard 1 分居 <shard-0 node> / <shard-1 node>，直接跑会找不到另一片根；要么挂共享存储，要么按第二节「两机手法」手工 rsync + 校验 + 删源。脚本的自动校验逻辑仍建议照抄（integrity_check + 两表行数）。
 3. **SESSION_SECRET 必须三处同步**：任何单点轮换/漏配都会让对应用户掉登录；轮换前确认 router、platform、platform-shard-1 同时更新同一 Secret 引用。
 4. **overrides 的 subPath 不热更新**：改 ConfigMap 后必须重启 router，否则路由仍按旧 map。
 5. **不健康的片只 503、不改投**：这是有意的（另一片是空目录）。排障时别把 503 当「router 坏了」，先看目标片 pod / `/healthz` / 决策日志里的 `shard` 与 `status:503`。
-6. **prod-pending 的 `platform-shards.yaml` 是历史 Stage C 计划**（`replicas:0`、node cheap-8）：现网 shard-1 以 cheap-4 的 `platform-shard-1` 为准，别照那份计划操作。
+6. **prod-pending 的 `platform-shards.yaml` 是历史 Stage C 计划**（`replicas:0`、node <node>）：现网 shard-1 以 <shard-1 node> 的 `platform-shard-1` 为准，别照那份计划操作。

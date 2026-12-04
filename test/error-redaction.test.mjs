@@ -31,7 +31,7 @@ test("redactDetail covers the round-two samples without mangling dates/times", (
 });
 
 test("publicError answers a generic message plus code and never echoes the detail", () => {
-  const err = Object.assign(new Error("connect ECONNREFUSED 100.64.0.3:30432"), { code: "ECONNREFUSED" });
+  const err = Object.assign(new Error("connect ECONNREFUSED 198.51.100.3:30432"), { code: "ECONNREFUSED" });
   const log = console.error;
   let logged = "";
   console.error = (line) => { logged = String(line); };
@@ -67,7 +67,7 @@ test("publicErrorFor keeps a 4xx reason (redacted) and hides a 5xx detail", () =
     const bad = publicErrorFor(Object.assign(new Error("bad /var/log/my app/x.log"), { status: 400 }));
     assert.equal(bad.status, 400);
     assert.equal(bad.body.error, "bad <path>");
-    const down = publicErrorFor(Object.assign(new Error("connect ECONNREFUSED 100.64.0.3:30432"), { status: 502 }));
+    const down = publicErrorFor(Object.assign(new Error("connect ECONNREFUSED 198.51.100.3:30432"), { status: 502 }));
     assert.equal(down.status, 502);
     assert.deepEqual(down.body, { error: "internal error", code: "internal_error" });
   } finally {

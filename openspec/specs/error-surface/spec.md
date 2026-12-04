@@ -37,7 +37,7 @@ pairs and absolute paths are replaced with placeholders.
 
 #### Scenario: a gateway-unreachable 502 keeps the cause but not the address
 
-- **WHEN** a downstream gateway client rejects with `connect ECONNREFUSED 100.64.0.3:30480`
+- **WHEN** a downstream gateway client rejects with `connect ECONNREFUSED 198.51.100.3:30480`
 - **THEN** the client sees `gateway unreachable: connect ECONNREFUSED <host:port>`
 
 ### Requirement: Redaction SHALL cover IPv6, Windows paths and schemeless credentials
