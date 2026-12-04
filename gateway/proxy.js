@@ -44,7 +44,7 @@ export function respondCellDown(req, res, err) {
 }
 
 /** Replace IP:port occurrences so an operator log never carries the address. */
-function redactAddress(message) {
+export function redactAddress(message) {
   return String(message)
     .replace(/(?:\d{1,3}\.){3}\d{1,3}:\d+/g, "<host:port>")
     .replace(/\[[0-9a-f:]+\]:\d+/gi, "<host:port>");

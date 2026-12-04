@@ -22,7 +22,7 @@
 // than an if-chain spread over handlers.
 
 import http from "node:http";
-import { forwardedHeaders } from "./proxy.js";
+import { forwardedHeaders, redactAddress } from "./proxy.js";
 
 export const DIRECTORY_TTL_MS = 60_000;
 export const DIRECTORY_CARD_LIMIT = 200;
@@ -271,7 +271,11 @@ export function registerTeamDirectoryRoutes(
       );
       upstream.on("error", (err) => {
         if (res.headersSent) return res.end();
-        res.status(502).json({ error: { code: "internal_error", message: `Cell unavailable: ${err.message}` } });
+        // Same leak class as respondCellDown: the transport error names the
+        // executor's loopback host:port. The caller gets a generic message; the
+        // address is redacted before logging.
+        console.error(`[team-directory] a2a forward failed: ${redactAddress(err?.message ?? String(err))}`);
+        res.status(502).json({ error: { code: "internal_error", message: "Cell unavailable" } });
       });
       req.pipe(upstream);
     };
