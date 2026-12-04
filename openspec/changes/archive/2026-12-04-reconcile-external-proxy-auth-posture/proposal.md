@@ -36,3 +36,23 @@
 - 真源：若 strip 需要上游真正依赖客户端 token（若有这种 app），要么加白名单、要么该 app 改走别的凭据路径——需先盘 catalog 里 external-service 是否有人依赖客户端 Authorization。**这是本 change 的前置调查**。
 - 风险：中——改的是外部应用嵌入的鉴权路径。要回归：正常嵌入（无客户端 auth）仍注入 server token；有 server token 的 app 正常；不该 strip 的（若有白名单）仍放行。
 - 负例自证：strip 情形，带伪造客户端 `Authorization: Bearer evil` → 上游收到 server token 不是 evil；不带客户端 auth → 仍注入 server token（行为不变）。
+
+## Investigation (2026-12-04, applied)
+
+盘点所有 `external-service` 声明（grep `kind.*external-service` / `apiKeyEnv`，含部署仓）：
+
+- `agents.json`（本仓，生产本地源）：唯一 `external-service` 是 `wanxing-token`（token.finddatatech.cloud），**未声明 `apiKey`/`apiKeyEnv`**。
+- `agents.example.json`：`newapi`、`kkfileview` 两条 `external-service`，同样无凭据字段（示例）。
+- 云端目录（`AGENTS_CONFIG_URL` → `fd-vertical-packs/agents.json`）：只有 `agent-remote` chat 条目，无 `external-service`。
+- `fd-infra-deploy` 的 `platform-demo.yaml` 内联目录：带 `apiKeyEnv: FD_TOKEN_API_KEY` 的三条都是 `agent-remote`，非 `external-service`。
+
+结论：**没有任何已声明条目依赖客户端自带 `Authorization`**（无一条 `external-service` 配置了 server token，更没有要求 caller session token 的声明；`getToken()` 在这些条目上恒为 null）。因此默认 strip 不破坏现有声明；白名单按 id 配置化、默认空，留给确有上游 session 需求的 app。另注：代理本就未转发 Cookie/Set-Cookie，基于 cookie 的上游会话在嵌入路径上从未成立，故 strip Authorization 不改变既有能力边界。
+
+## Applied Changes
+
+1. `createWebProxy` 删除「客户端 auth 优先」分支：默认丢弃客户端 `Authorization`，有 server token 时始终注入 `Bearer <server token>`；无 token 则不注入。
+2. 显式白名单 `EXTERNAL_AUTH_PASSTHROUGH`（逗号分隔 catalog id，默认空）：仅列出的 app 在客户端带 auth 时转发，否则回落 server token。启动时解析。
+3. 文件头/函数注释改为与实现一致，`.env.example` 记录白名单开关。
+4. `EmbeddedServicePages.tsx` 的 iframe 加 sandbox（`allow-scripts allow-forms allow-popups allow-downloads allow-modals`，**不含** `allow-same-origin`，否则与 `allow-scripts` 并用等于没隔离）。
+5. 新增 `test/external-proxy-auth.test.mjs` 四条用例钉死行为（含负例）。
+
