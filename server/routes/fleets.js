@@ -112,6 +112,7 @@ import {
   SEVERITY_RANK,
 } from "./fleets-db.js";
 import { normalizeKnowledgeProfile, effectiveProfile } from "../knowledge-profile.js";
+import { compareVersions } from "../pack-projection.js";
 import { resolveReadPolicy, applyReadPolicy } from "../../lib/pack-memory.js";
 import { memoryRefClientFor, memoryRefSlug } from "../memory-refs.js";
 import * as engine from "../../task-engine.js";
@@ -589,17 +590,21 @@ function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = res
 }
 
 // The template-newer notice (D7): notice only — never a migration, never a
-// mutation of the live fleet.
+// mutation of the live fleet. "Newer" is strictly `installed > live` via the
+// house version comparator, not `!==`: a downgrade install must not be
+// presented as an update (that would offer a rollback of the live fleet).
+// Unparsable versions are never "newer" — the safe answer when we cannot prove
+// forward movement.
 function templateNotice(fleet) {
   if (!fleet.sourceTemplate?.packId) return null;
   const installed = dbModule.getInstalledPack(fleet.sourceTemplate.packId);
   if (!installed?.version) return null;
-  const newer = installed.version !== fleet.sourceTemplate.version;
+  const cmp = compareVersions(installed.version, fleet.sourceTemplate.version);
   return {
     packId: fleet.sourceTemplate.packId,
     instantiatedVersion: fleet.sourceTemplate.version ?? null,
     latestVersion: installed.version,
-    updateAvailable: newer,
+    updateAvailable: cmp !== null && cmp > 0,
   };
 }
 
@@ -2710,6 +2715,17 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       if (!installed) return res.status(400).json({ error: `pack '${packId}' is not installed here` });
       if (!installed.manifest?.fleet) {
         return res.status(400).json({ error: `pack '${packId}' carries no fleet template` });
+      }
+      // Strict update-only guard. The cockpit offers the action only when the
+      // installed version is strictly newer; the route must enforce the same
+      // rule, or a downgrade install would let Upgrade roll the live fleet
+      // back. Unparsable versions are refused (cannot prove forward motion).
+      const cmp = compareVersions(installed.version, fleet.sourceTemplate?.version);
+      if (cmp === null || cmp <= 0) {
+        return res.status(409).json({
+          error: `installed template version ${installed.version ?? "(none)"} is not newer than the live fleet's ${fleet.sourceTemplate?.version ?? "(none)"}`,
+          code: "template-not-newer",
+        });
       }
       const out = await upgradeFleetFromTemplate({
         existingFleet: fleet,
