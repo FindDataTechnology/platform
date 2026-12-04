@@ -60,9 +60,16 @@ test("a failed copy leaves final targets untouched and the retry succeeds", () =
   );
 
   // The same cell root must now accept the migration (the defect was that it
-  // refused with "target not empty" forever).
+  // refused with "target not empty" forever). A stale staging tree left by the
+  // failed copy (no `.ready`) must be cleaned, not committed.
+  fs.mkdirSync(path.join(cellRoot, `.migrate-${userId}-777-1`, "junk"), { recursive: true });
   const second = run(args);
   assert.equal(second.status, 0, `retry must succeed:\n${second.stdout}\n${second.stderr}`);
+  assert.deepEqual(
+    fs.readdirSync(cellRoot).filter((p) => p.startsWith(".migrate-")),
+    [],
+    "stale staging tree without .ready is removed",
+  );
   const userRoot = path.join(cellRoot, userId);
   assert.equal(fs.readFileSync(path.join(userRoot, "workspace", "a.txt"), "utf8"), "workspace");
   assert.equal(fs.readFileSync(path.join(userRoot, "data", "data", "other.json"), "utf8"), "{}");
@@ -76,6 +83,34 @@ test("a failed copy leaves final targets untouched and the retry succeeds", () =
   const third = run(args);
   assert.notEqual(third.status, 0);
   assert.match(third.stderr, /target not empty/);
+
+  fs.rmSync(scratch, { recursive: true, force: true });
+});
+
+test("an interrupted commit (SIGKILL between renames) is resumed, not refused", () => {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "migrate-resume-"));
+  const srcData = path.join(scratch, "src-data");
+  const srcDsh = path.join(scratch, "src-dsh");
+  const cellRoot = path.join(scratch, "cells");
+  fs.mkdirSync(path.join(srcData, "workspace"), { recursive: true });
+  fs.mkdirSync(path.join(srcData, "data"), { recursive: true });
+  fs.mkdirSync(srcDsh, { recursive: true });
+  fs.writeFileSync(path.join(srcData, "workspace", "a.txt"), "workspace");
+
+  // Simulate a run killed mid-commit: verification finished (.ready), one
+  // gateway entry already moved, the user tree still in staging.
+  const stage = path.join(cellRoot, `.migrate-${userId}-999-1`);
+  fs.mkdirSync(path.join(stage, userId), { recursive: true });
+  fs.writeFileSync(path.join(stage, ".ready"), "1");
+  fs.writeFileSync(path.join(stage, userId, "leftover.txt"), "leftover");
+  fs.writeFileSync(path.join(cellRoot, "packs.db"), "already-moved");
+
+  const args = ["--email", EMAIL, "--data-dir", srcData, "--dsh-home", srcDsh, "--cell-root", cellRoot];
+  const r = run(args);
+  assert.equal(r.status, 0, `resume must succeed:\n${r.stdout}\n${r.stderr}`);
+  assert.match(r.stdout, /resumed an interrupted commit/);
+  assert.equal(fs.readFileSync(path.join(cellRoot, userId, "leftover.txt"), "utf8"), "leftover");
+  assert.ok(!fs.existsSync(stage), "staging tree removed after resume");
 
   fs.rmSync(scratch, { recursive: true, force: true });
 });

@@ -49,12 +49,19 @@ export async function pruneByPolicy({ actor = "scheduler", now = Date.now() } = 
     const { readPolicy, planPrune, applyPrune, removeTranscriptDirs } = await import("./custody-retention.js");
     const plan = planPrune(readPolicy(), getDb(), now);
     if (!plan.sessions.length) { lastSweep = { at: now, removed: 0, policy: true }; return { removed: 0 }; }
+    // Transcripts FIRST: the index is a projection, so a crash between the two
+    // must leave rows (rebuildable/retryable), never transcripts that outlive
+    // their policy window and can be resurrected by rebuild-chat-index. If any
+    // transcript cannot be removed, do not delete the rows this sweep.
+    const t = removeTranscriptDirs(plan.transcripts);
+    if (t.failed.length) {
+      const msg = `could not remove ${t.failed.length} transcript dir(s)`;
+      lastSweep = { at: now, removed: 0, error: msg, transcriptsRemoved: t.removed };
+      console.warn(`[chat-retention] policy sweep deferred: ${msg}`);
+      return { removed: 0, error: msg, transcriptsRemoved: t.removed };
+    }
     const result = applyPrune(plan, { actor, note: "scheduled policy sweep", now });
-    // The index is a projection of the transcripts; deleting only the rows
-    // leaves the conversation rebuildable and the disk full. So the sweep
-    // removes the cron transcripts the plan named, exactly like the manual
-    // apply with includeTranscripts.
-    const transcriptsRemoved = removeTranscriptDirs(result.transcripts);
+    const transcriptsRemoved = t.removed;
     lastSweep = { at: now, removed: result.sessions, transcriptsRemoved, policy: true };
     console.log(`[chat-retention] policy sweep removed ${result.sessions} session(s), ${transcriptsRemoved} transcript dir(s)`);
     return { removed: result.sessions, transcripts: result.transcripts, transcriptsRemoved };

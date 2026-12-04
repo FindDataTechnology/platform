@@ -23,29 +23,43 @@ export function transcriptSessionsRoot(env = process.env) {
 
 /**
  * Remove the transcript directories belonging to `ids`, across every scope dir.
+ * Returns `{ removed, failed }`; `failed` names ids whose directory still exists
+ * afterwards, so a caller that must keep the index consistent (delete rows only
+ * after the transcripts are really gone) can refuse to proceed.
+ *
  * Transcripts are the store of record, so deleting them is deliberate: a policy
  * sweep that only dropped the index would let `rebuild-chat-index` resurrect the
  * conversation and never free the disk. A missing root is "nothing to remove".
  */
 export function removeTranscriptDirs(ids, { sessionsRoot = transcriptSessionsRoot() } = {}) {
   let removed = 0;
+  const failed = [];
   let scopes;
   try {
     scopes = fs.readdirSync(sessionsRoot);
   } catch {
-    return removed;
+    return { removed, failed };
   }
+  const rootAbs = path.resolve(sessionsRoot) + path.sep;
   for (const id of ids ?? []) {
+    let leftover = false;
     for (const ws of scopes) {
-      const dir = path.join(sessionsRoot, ws, id);
+      const dir = path.resolve(sessionsRoot, ws, id);
+      // Containment: a hostile session id must never address a path outside.
+      if (!dir.startsWith(rootAbs)) {
+        leftover = true;
+        continue;
+      }
       try {
         if (!fs.existsSync(dir)) continue;
         fs.rmSync(dir, { recursive: true, force: true });
         removed += 1;
-      } catch { /* one undeletable transcript must not block the rest */ }
+      } catch { /* recorded below */ }
+      if (fs.existsSync(dir)) leftover = true;
     }
+    if (leftover) failed.push(id);
   }
-  return removed;
+  return { removed, failed };
 }
 
 /** Which kind a session belongs to (by id prefix, the only marker we have). */

@@ -162,3 +162,35 @@ test("policy sweep removes the pruned cron transcripts, not the surviving ones",
     custody.writePolicy({ kind: "cron", windowDays: 0 }, db.getDb());
   }
 });
+
+// Residual #5: transcripts are deleted BEFORE the rows, so a crash/失败 between
+// the two leaves retryable rows, never transcripts that outlive their policy.
+test("a transcript that cannot be removed keeps its rows (dirs-first order)", async () => {
+  const id = `cron-jobB--run-locked-${seq++}`;
+  db.upsertSession(id, "locked cron", iso(200 * DAY), iso(200 * DAY));
+  const scope = path.join(process.env.DSH_HOME, "sessions", "--locked--");
+  const dir = path.join(scope, id);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "session.jsonl.zstd"), "x");
+  custody.writePolicy({ kind: "cron", windowDays: 90 }, db.getDb());
+  fs.chmodSync(scope, 0o500); // no write: rm of the child must fail
+  try {
+    const r = await retention.pruneByPolicy({ now: Date.now() });
+    assert.equal(r.removed, 0, `rows must not be deleted when transcripts remain: ${JSON.stringify(r)}`);
+    assert.ok(r.error, "the failure is reported");
+    assert.ok(db.sessionExists(id), "row kept → retryable next sweep");
+    assert.ok(fs.existsSync(dir), "transcript still there (that is why the row was kept)");
+  } finally {
+    fs.chmodSync(scope, 0o755);
+    custody.writePolicy({ kind: "cron", windowDays: 0 }, db.getDb());
+    fs.rmSync(scope, { recursive: true, force: true });
+  }
+});
+
+test("transcript deletion refuses ids that escape the sessions root", () => {
+  const sessionsRoot = path.join(process.env.DSH_HOME, "sessions");
+  fs.mkdirSync(sessionsRoot, { recursive: true });
+  const r = custody.removeTranscriptDirs(["../../outside"], { sessionsRoot });
+  assert.equal(r.removed, 0);
+  assert.deepEqual(r.failed, ["../../outside"]);
+});
