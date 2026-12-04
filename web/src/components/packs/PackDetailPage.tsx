@@ -219,7 +219,8 @@ export function PackDetailPage({
   }, [packId]);
   const trialStarted = useRef(false);
   useEffect(() => {
-    if (!trialRequest || !pack || trialStarted.current) return;
+    const req = trialRequest;
+    if (!req || !pack || trialStarted.current) return;
     trialStarted.current = true;
     if (!canTrade) {
       setTrialNote(t("packs.detail.authRequired"));
@@ -229,7 +230,7 @@ export function PackDetailPage({
     void (async () => {
       try {
         const sub = await api.subscribePack(pack.id);
-        const version = trialRequest.version ?? sub.version;
+        const version = req.version ?? sub.version;
         await api.installPack(sub.packId, version);
         if (!live) return;
         recordTrial(pack.id, version);
