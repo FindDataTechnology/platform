@@ -2,13 +2,14 @@
 
 ## Why
 
-文档库（知识库 / Knowledge）在后端完全可用、已有 **14 份 ready 文档** 的情况下，**用户根本到不了**：`/knowledge` 直接重定向到 `/chat`，左侧栏也没有「知识库」入口。
+文档库（知识库 / Knowledge）在后端**两类内容都完全可用**、却**用户根本到不了**：`/knowledge` 直接重定向到 `/chat`，左侧栏也没有「知识库」入口。
 
 真机取证（2026-12-04，ego-browser，aloadtree 身份）：
 
 - `/api/config`：`documentsEnabled: true`（文档后端在线）。
 - `/api/documents`：返回 **14** 份文档，全部 `status: "ready"`（已索引、可 RAG 检索）。
-- 但 `/knowledge` 与 `/documents` **均重定向到 `/chat`**；左侧栏 12 个导航项里**没有 knowledge**。
+- `/api/knowledge/pages`：返回 **258** 页知识库 wiki（含 ADR、验收标准、`status/visibility/audience/verifiedBy` 等完整字段），`/api/knowledge/search` 200 可用——即知识库**双后端**（文档 RAG + wiki 258 页）都在线。
+- 但 `/knowledge` 与 `/documents` **均重定向到 `/chat`**；左侧栏 12 个导航项里**没有 knowledge**；`/memory` 同样重定向（另一个 pack-declared 面）。
 - 根因：`web/src/App.tsx:178,516` 用 `knowledgeDeclared = navDeclared("knowledge")` 门控路由，`navDeclared` 读 `resolvedLayout.declared`；而 `packages/core/src/lib/surfaces.ts:48-62` 明确 `knowledge` 是 **pack-declared**（来自 `packs/knowledge` bootstrap pack），不在工厂 `NAV_SURFACES` 里。本部署 `resolvedLayout.declared`（nav）为 **空**、`/api/packs` 里**没有** knowledge 包（`knowledgePacksInstalled: []`）——于是 `declared` 不含 knowledge → 路由重定向、导航项消失。
 - 讽刺点：`packages/core/src/lib/surfaces.ts:61` 的注释自己写着「Its backend is unaffected (fd-knowledge wires at boot)」——后端确实在线（14 份文档），但前端把「面」绑在了 pack 声明上，pack 没装就整面消失。
 

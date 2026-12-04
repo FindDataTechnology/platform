@@ -16,7 +16,8 @@
 
 ## 4. 验收
 
-- [ ] 4.1 真机 ego：`/knowledge` 打开即文档页，左侧导航有「知识库」；`/api/documents` 的 14 份 ready 文档可见可检索（演示一条检索）。记录前后对比。
+- [ ] 4.1 真机 ego：`/knowledge` 打开即文档页，左侧导航有「知识库」；`/api/documents` 的 14 份 ready 文档**与** `/api/knowledge/pages` 的 258 页 wiki 均可见可检索（演示一条检索）。记录前后对比。
+- [ ] 4.2 同上，`/memory` 若其 pack-declared 面同样因 `declared` 为空而不可达、且后端在线 → 同一修法覆盖（memory 后端若未接则按后端诚实隐藏）。
 - [ ] 4.2 负例：模拟 `documentsEnabled:false` → `/knowledge` 重定向到 `/chat`、导航无入口。
 - [ ] 4.3 回归：装 knowledge 包的部署不出现重复入口；`/documents` 旧路径仍正确重定向到 `/knowledge`（可达时）。
 - [ ] 4.4 单测：`knowledgeDeclared || documentsEnabled` 四种真值组合的路由/导航断言。
