@@ -1226,6 +1226,32 @@ export function createFleetDatabase({ file } = {}) {
   }
 
   /**
+   * 跨舰队的「可引用判例条数」一次批量取 (cut-fleet-owner-board-cost 2.1)。
+   *
+   * owner board 每支舰队都要这个数，但只用它判 `> 0`；逐支调
+   * listCitablePrecedents({limit:500}) 会把 N 支 × 最多 500 行整行反序列化。
+   * 这里一条 GROUP BY 拿全部计数，每支按同一 `limit` 截断——与原写法
+   * `listCitablePrecedents(...).length` 同值（min(limit, 实际匹配数)）。
+   */
+  function citablePrecedentCounts({ fleetIds = [], limit = 500 } = {}) {
+    const ids = [...new Set((fleetIds ?? []).filter((id) => typeof id === "string" && id))];
+    if (ids.length === 0) return {};
+    const cap = Math.max(1, Math.floor(limit));
+    const rows = db
+      .prepare(
+        `SELECT fleet_id, COUNT(*) AS n FROM decision_items
+         WHERE fleet_id IN (${ids.map(() => "?").join(",")})
+           AND state = 'delivered'
+           AND precedent_grade IN (${CITABLE_GRADES.map(() => "?").join(",")})
+         GROUP BY fleet_id`,
+      )
+      .all(...ids, ...CITABLE_GRADES);
+    const out = {};
+    for (const row of rows) out[row.fleet_id] = Math.min(Number(row.n) || 0, cap);
+    return out;
+  }
+
+  /**
    * 审计官反例集合 (3.5)：被推翻过的判断。没有反例的审计官会和专家一起
    * 走偏——两者都只看到「以前同意过什么」，于是复核退化成复述。
    *
@@ -3310,6 +3336,7 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     getFleetMandatePolicy,
     setFleetMandatePolicy,
     listCitablePrecedents,
+    citablePrecedentCounts,
     listOverruledDecisions,
     outboundLevelSamples,
     listPrecedentCandidates,

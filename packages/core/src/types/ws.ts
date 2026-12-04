@@ -708,6 +708,9 @@ export interface CronJob {
   agentCount?: number | null;
   executionPolicy?: { allowParallel?: boolean; timeoutMinutes?: number; resultAggregation?: string } | null;
   targetAgents?: string[] | null;
+  /** Owning front-end tag (agent-fleet-core): { fleetId, memberId }. Present on
+   *  cadence jobs materialized by a fleet post — the /tasks source split. */
+  sourceTag?: { fleetId?: string | null; memberId?: string | null } | null;
   paused: boolean;
   createdAt: string;
   lastRun: string | null;
