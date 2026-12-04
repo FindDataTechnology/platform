@@ -444,6 +444,17 @@ test("runPersonaTurn: an open lane skips the round — no prompt, skipped outcom
   assert.equal(after.skipped, undefined, "success closed the breaker; the next round runs");
 });
 
+test("settlement seam stamps lane_id from the landed model (fix-lane-id-and-worker-metering)", async () => {
+  resetLanes();
+  const ctx = attrCtx();
+  ctx.session = { model: { id: "model-a" } };
+  const recorded = [];
+  ctx.recordFleetTurnEvent = (_job, outcome) => { recorded.push(outcome); };
+  await ctx.runCronJobTurn(fleetJob({ id: "job_lane", sessionId: "cron-lane" }), { turnTimeoutMs: 5000 });
+  assert.equal(recorded.length, 1);
+  assert.equal(recorded[0].detail?.laneId, "lane-for-model-a", "meteringOf reads outcome.detail.laneId");
+});
+
 test("runCronJobTurn records upstream failures against the turn's lane at the seam", async () => {
   resetLanes();
   const ctx = attrCtx();

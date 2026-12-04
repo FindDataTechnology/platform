@@ -2800,6 +2800,21 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
       const promotion = workbenchChanges
         ? promotionReading({ changes: workbenchChanges, reported: out?.reported === true, toolBlocks: out?.toolBlocks ?? [] })
         : null;
+      // Best-effort model metadata: providers that stamp usage win, else the
+      // runtime's landed model (persona turns leave it where they landed —
+      // add-fleet-post-model D6), else the cluster's first member. Tool turns
+      // carry none — there is no LLM. Read once here because both the row's
+      // lane_id (below) and the recorder's `model` need the same fact.
+      const settledModel =
+        job.targetType === "tool"
+          ? null
+          : out?.usage?.model ??
+            ctx.session?.model?.id ??
+            (out?.models ? Object.values(out.models)[0] ?? null : null);
+      // lane_id (fix-lane-id-and-worker-metering): meteringOf reads
+      // outcome.detail.laneId, but nothing ever wrote it — the column was NULL
+      // on every row. The settlement seam is where the landed model is known.
+      const laneId = typeof ctx.llmLaneForModel === "function" ? ctx.llmLaneForModel(settledModel) : null;
       const settled = {
         ...(out ?? {}),
         contextWindow: Number.isFinite(out?.contextWindow) ? out.contextWindow : null,
@@ -2808,10 +2823,11 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
         // 归属到那一次运行). Stamped here because the bench is released in the
         // finally above; absent when the run declared none. `workbenchChanges`
         // is the per-run change list measured in the finally before release.
-        ...(workbench || promotion
+        ...(workbench || promotion || laneId
           ? {
             detail: {
               ...(out?.detail ?? {}),
+              ...(laneId ? { laneId } : {}),
               ...(workbench ? { workbench: { cwd: workbench.cwd, backend: workbench.backend, ref: workbench.workbenchRef } } : {}),
               ...(workbenchChanges ? { workbenchChanges } : {}),
               ...(promotion ? { workbenchPromotion: promotion } : {}),
@@ -2825,16 +2841,7 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
         // The post's context budget (add-agent-config-dims): judged at
         // settlement from the usage the runtime actually reported.
         contextBudget: Number.isFinite(out?.contextBudget) ? out.contextBudget : null,
-        // Best-effort model metadata: providers that stamp usage win, else
-        // the runtime's landed model (persona turns leave it where they
-        // landed — add-fleet-post-model D6), else the cluster's first member.
-        // Tool turns carry none — there is no LLM.
-        model:
-          job.targetType === "tool"
-            ? null
-            : out?.usage?.model ??
-              ctx.session?.model?.id ??
-              (out?.models ? Object.values(out.models)[0] ?? null : null),
+        model: settledModel,
         // The ledger handle opened above (null for non-fleet turns or when the
         // ledger is absent): the recorder then writes turnId/runId/chain/
         // trace key on the row and broadcasts fleet_turn_ended.

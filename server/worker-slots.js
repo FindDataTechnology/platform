@@ -20,7 +20,7 @@ import * as engine from "../task-engine.js";
 import * as chatHistory from "../chat-history.js";
 import { resolveTaskConcurrency, resolveTaskWorkbench } from "./cron-runner.js";
 import { concurrencyCeiling } from "../lib/fleet-concurrency.js";
-import { collectTurn, resolveTurnBudgetMs, roundChildSessionId, fleetTagOf, parkPersonaForTurn, attributeFailureAndSalvage, shouldSalvageReport, salvageReportAfterStop } from "./cron-runner.js";
+import { collectTurn, resolveTurnBudgetMs, roundChildSessionId, fleetTagOf, parkPersonaForTurn, attributeFailureAndSalvage, shouldSalvageReport, salvageReportAfterStop, _queueWaitMs } from "./cron-runner.js";
 
 const REAP_SCAN_MS = 60_000;
 const IDLE_REAP_MS = 5 * 60_000;
@@ -329,8 +329,19 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
       const landedModel = task.targetType === "tool"
         ? null
         : (out?.usage?.model ?? worker.bridge.runtimeModel ?? null);
+      // Turn timing (fix-lane-id-and-worker-metering): the pool settled with
+      // only carrier/provider, so queue_wait_ms/ttft_ms stayed empty on 2,872
+      // of 2,878 worker turns. Same calibers as the chain (cron-runner:1831 /
+      // the per-attempt ttft): wait = enqueue→claim, ttft = first assistant
+      // event − turn start; absent stays NULL, never 0.
+      const queueWaitMs = _queueWaitMs(task, startedAt);
+      const ttftMs = Number.isFinite(out?.firstAssistantAt)
+        ? Math.max(0, out.firstAssistantAt - startedAt)
+        : null;
+      const laneId = typeof ctx.llmLaneForModel === "function" ? ctx.llmLaneForModel(landedModel) : null;
       const withLane = {
         ...out,
+        ...(laneId ? { detail: { ...(out?.detail ?? {}), laneId } } : {}),
         metering: {
           carrier: "worker",
           carrierInstance: worker.id,
@@ -339,6 +350,8 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
           provider: landedModel
             ? ((ctx.dshModels ?? []).find((m) => m.id === landedModel)?.provider ?? null)
             : null,
+          ...(queueWaitMs != null ? { queueWaitMs } : {}),
+          ...(ttftMs != null ? { ttftMs } : {}),
           ...(out?.metering ?? {}),
         },
       };
@@ -611,6 +624,10 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
       reported: result.reported === true,
       contextWindow: Number.isFinite(result.contextWindow) ? result.contextWindow : null,
       inputTokens: Number.isFinite(result.lastInputTokens) ? result.lastInputTokens : null,
+      // ttft is measured at settlement (`out.firstAssistantAt - startedAt`);
+      // the collector's stamp must survive this rebuild or every worker turn
+      // reports NULL first-token latency.
+      firstAssistantAt: Number.isFinite(result.firstAssistantAt) ? result.firstAssistantAt : null,
       ...(produced ? {} : { hollow: true }),
     });
   }
