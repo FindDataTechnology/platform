@@ -220,8 +220,15 @@ export function projectFacadeEntries(
     seen.add(slug.toLowerCase());
     // 兜底路径同样 join 部署账本：只有「账本也无记录」才是真的从未部署。
     // registry 面不报活状态，账本命中时如实写 unknown（或账本态），绝不把
-    // 「账本有行」说成 undeployed。
+    // 「账本有行」说成 undeployed。无账本行时：deploymentState==="undeployed"
+    // 才写 undeployed（同第一循环同律），否则 unknown —— 绝不臆造 undeployed。
     const joined = bySlug.get(slug.toLowerCase()) ?? bySlug.get(slug) ?? null;
+    const state =
+      joined?.state ??
+      (card.deploymentState === UNDEPLOYED ? UNDEPLOYED : FACADE_STATUS_UNKNOWN);
+    const deployment = joined
+      ? { ...joined, state, provenance: "deployment-ledger+registry-agentcard", asOf }
+      : { state, provenance: "registry-agentcard", asOf };
     const row = {
       id: slug,
       name: typeof card.name === "string" && card.name.trim() !== "" ? card.name : slug,
@@ -231,18 +238,7 @@ export function projectFacadeEntries(
       status: FACADE_STATUS_UNKNOWN,
       chatable: false,
       runnable: "reachable",
-      deployment: joined
-        ? {
-            ...joined,
-            state: joined.state ?? FACADE_STATUS_UNKNOWN,
-            provenance: "deployment-ledger+registry-agentcard",
-            asOf,
-          }
-        : {
-            state: UNDEPLOYED,
-            provenance: "registry-agentcard",
-            asOf,
-          },
+      deployment,
     };
     row.annotation =
       card.annotation ??

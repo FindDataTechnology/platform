@@ -31,8 +31,10 @@ test("every facade row carries runnable and deployment.state", () => {
 });
 
 test("a registered-but-undeployed agent appears as an undeployed facade", () => {
+  // registry-bridge sets deploymentState="undeployed" only for no-url agents;
+  // a card carrying it must render undeployed (task 1.2 negative case).
   const { facades } = projectFacadeEntries([], {
-    registrations: [{ slug: "card-only", name: "Card Only", description: "registered" }],
+    registrations: [{ slug: "card-only", name: "Card Only", description: "registered", deploymentState: "undeployed" }],
     asOf: "2026-11-21",
   });
   assert.equal(facades.length, 1);
