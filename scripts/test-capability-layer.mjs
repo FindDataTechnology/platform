@@ -357,46 +357,78 @@ test("正交性：同一 origin 下不同 mutability 给出不同判定；缺省
   assert.equal(evaluateCapabilityWrite({ mode: "agent-decides", write: { ...write, mutability: "editable" } }).accepted, true);
 });
 
-// MCP 面解析（fix-capability-mcp-unresolved）：声明的 server 必须按 registry
-// 索引解析，缺失/停用进 unresolved，而不是恒显 resolved。
+// MCP 面解析（fix-capability-mcp-unresolved）：声明 server 按 registry 索引 +
+// 本地绑定 roster 解析。索引缺席 = local-binding 豁免；只有「既不在索引又不在
+// 本地绑定」或索引显式 enabled:false 才 unresolved。
+const mcpOnly = (name) => ({
+  name: "t", visibility: "public",
+  mcpServers: [{ registryName: name, allowTools: ["x"] }],
+  agents: [{ id: "a1", resources: { mcpServers: [name] } }],
+});
+
 test("MCP: 索引中存在 ⇒ resolved（正例）", () => {
   const index = new Map([["srv1", { toolList: ["x"] }]]);
-  const r = deriveCapabilities(M, { scope: "pack", serverIndex: index });
+  const r = deriveCapabilities(M, { scope: "pack", serverIndex: index, localBindings: new Set() });
   assert.deepEqual(r.mcp.resolved.map((e) => e.name), ["srv1"]);
+  assert.deepEqual(r.mcp.unresolved, []);
+  assert.equal(r.mcp.resolution, "ok");
+});
+
+test("MCP: 本地绑定（chatwoot/fd-memory 类）索引缺席 ⇒ resolved，不假阳", () => {
+  const index = new Map([["other", { toolList: [] }]]);
+  const r = deriveCapabilities(mcpOnly("chatwoot"), { scope: "pack", serverIndex: index, localBindings: new Set(["chatwoot"]) });
+  assert.deepEqual(r.mcp.resolved.map((e) => e.name), ["chatwoot"]);
   assert.deepEqual(r.mcp.unresolved, []);
 });
 
-test("MCP: 索引中不存在 ⇒ unresolved + reason（旧实现恒 resolved 必红）", () => {
-  const manifest = {
-    name: "t", visibility: "public",
-    mcpServers: [{ registryName: "gone", allowTools: ["x"] }],
-    agents: [{ id: "a1", resources: { mcpServers: ["gone"] } }],
-  };
+test("MCP: 真 deleted（索引非空缺席且不在本地绑定）⇒ unresolved", () => {
   const index = new Map([["other", { toolList: [] }]]);
-  const r = deriveCapabilities(manifest, { scope: "pack", serverIndex: index });
+  const r = deriveCapabilities(mcpOnly("gone"), { scope: "pack", serverIndex: index, localBindings: new Set(["chatwoot"]) });
   assert.deepEqual(r.mcp.resolved, []);
   assert.deepEqual(r.mcp.unresolved, [{ name: "gone", reason: "server-unavailable" }]);
 });
 
 test("MCP: 索引中停用 ⇒ unresolved", () => {
   const index = new Map([["srv1", { toolList: ["x"], enabled: false }]]);
-  const r = deriveCapabilities(M, { scope: "pack", serverIndex: index });
+  const r = deriveCapabilities(M, { scope: "pack", serverIndex: index, localBindings: new Set() });
   assert.deepEqual(r.mcp.resolved, []);
   assert.deepEqual(r.mcp.unresolved, [{ name: "srv1", reason: "server-unavailable" }]);
 });
 
-test("MCP: 未提供索引 ⇒ 保持既往（全部 resolved），skills 行为不变", () => {
+test("MCP: 索引不可达（显式 null）⇒ 非本地项 unresolved，不静默 resolved", () => {
+  const r = deriveCapabilities(M, { scope: "pack", serverIndex: null, localBindings: new Set() });
+  assert.equal(r.mcp.resolution, "unavailable");
+  assert.deepEqual(r.mcp.resolved, []);
+  assert.deepEqual(r.mcp.unresolved, [{ name: "srv1", reason: "server-unavailable" }]);
+});
+
+test("MCP: 空 Map 只判非本地项缺失，本地绑定仍 resolved（对齐 b）", () => {
+  const local = deriveCapabilities(mcpOnly("chatwoot"), { scope: "pack", serverIndex: new Map(), localBindings: new Set(["chatwoot"]) });
+  assert.deepEqual(local.mcp.resolved.map((e) => e.name), ["chatwoot"]);
+  assert.deepEqual(local.mcp.unresolved, []);
+  const registryOnly = deriveCapabilities(mcpOnly("registry-only"), { scope: "pack", serverIndex: new Map(), localBindings: new Set() });
+  assert.deepEqual(registryOnly.mcp.unresolved, [{ name: "registry-only", reason: "server-unavailable" }]);
+});
+
+test("MCP: 未接线的调用方（缺省）保持既往 resolved（向后兼容）", () => {
   const r = deriveCapabilities(M, { scope: "pack" });
   assert.deepEqual(r.mcp.resolved.map((e) => e.name), ["srv1"]);
   assert.deepEqual(r.mcp.unresolved, []);
+  assert.equal(r.mcp.resolution, "unknown");
   assert.deepEqual(r.skills.resolved.map((s) => s.name), ["a", "b"]);
 });
 
-test("MCP unresolved 也进入 capabilities 之外的独立段，形状与 skills 对齐", () => {
-  const r = deriveCapabilities(M, { scope: "pack", serverIndex: new Map() });
+test("MCP unresolved 独立于 capabilities；形状与 skills 对齐", () => {
+  const r = deriveCapabilities(M, { scope: "pack", serverIndex: new Map(), localBindings: new Set() });
   assert.ok(Array.isArray(r.mcp.resolved));
   assert.ok(Array.isArray(r.mcp.unresolved));
   assert.ok(Object.hasOwn(r.mcp, "declared"));
-  // 未解析的 MCP 条目不得混进 capabilities（那是 resolved 表）
   assert.ok(r.capabilities.every((c) => c.kind !== "mcp"));
+});
+
+test("本地绑定 roster 覆盖真实名字：chatwoot（bundle）与 fd-memory（平台内置）", async () => {
+  const { localBindingServerNames } = await import("../lib/local-binding-servers.js");
+  const names = localBindingServerNames();
+  assert.ok(names.has("chatwoot"), "bundled starter chatwoot 必须在 roster");
+  assert.ok(names.has("fd-memory"), "平台内置 fd-memory 必须在 roster");
 });

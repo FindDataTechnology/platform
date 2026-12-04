@@ -28,6 +28,23 @@ import express from "express";
 import { PACK_LIMITS, packLimits, validatePackManifest as validateManifest, validateRhythm, budgetMinutesError, modelIdError, DISPLAY_FIELDS, missingDisplayFields } from "../lib/pack-manifest.js";
 import { collectPublishVerdict, CREATOR_GROUP_REQUIRED } from "./pack-publish-gates.js";
 import { registryServerIndex } from "../registry-bridge.js";
+import { localBindingServerNames } from "../lib/local-binding-servers.js";
+
+// One MCP-resolution verdict shared by every pack read face (detail + preview).
+// Local bindings are always exempt; the registry index supplies live entries and
+// disabled markers. An unreachable index becomes null → unverified (not resolved).
+async function resolveMcpResolution(manifest) {
+  const localBindings = localBindingServerNames();
+  if (!Array.isArray(manifest?.mcpServers) || manifest.mcpServers.length === 0) {
+    return { serverIndex: new Map(), localBindings };
+  }
+  try {
+    return { serverIndex: await registryServerIndex(), localBindings };
+  } catch (e) {
+    console.warn(`[packs] registry server index unavailable (${e?.message || e}); MCP references render unverified`);
+    return { serverIndex: null, localBindings };
+  }
+}
 import { getHarness } from "../lib/harness-catalog.js";
 import * as connectorBindingsModule from "../connector-bindings.js";
 import { mintDeploymentBindings, mintableBindings, pruneDeploymentBindings } from "../deployment-bindings.js";
@@ -2100,19 +2117,11 @@ export function registerPackRoutes(app, {
     // 买家装上就有，registry 里的 visibility 描述的是"注册表货架"而不是"包内内容"。
     // 把它按 registry 可见性藏掉，会让一个已付费的包突然少能力。
     const audiences = isAdmin(user) || isAuthor ? "owner" : user ? "tenant" : "public";
-    // MCP capability resolution: the registry server index is the authority for
-    // "does this declared server still exist and is it enabled". Best-effort —
-    // an unreachable index degrades to the prior resolved-unknown behavior
-    // rather than falsely flagging every server as missing.
-    let serverIndex = null;
-    if (Array.isArray(pack.manifest?.mcpServers) && pack.manifest.mcpServers.length) {
-      try {
-        serverIndex = await registryServerIndex();
-      } catch (e) {
-        console.warn(`[packs] registry server index unavailable (${e?.message || e}); MCP capabilities render as resolved-unknown`);
-      }
-    }
-    const derived = deriveCapabilities(pack.manifest, { scope: "pack", toolRisk: TOOL_RISK_BY_SERVER, serverIndex });
+    // MCP capability resolution: local bindings are exempt, the registry index
+    // supplies live/disabled entries. Best-effort — an unreachable index renders
+    // references unverified rather than silently resolved or all-unresolved.
+    const { serverIndex, localBindings } = await resolveMcpResolution(pack.manifest);
+    const derived = deriveCapabilities(pack.manifest, { scope: "pack", toolRisk: TOOL_RISK_BY_SERVER, serverIndex, localBindings });
     const inlineSkillNames = new Set((pack.manifest?.skills ?? []).map((x) => x?.name).filter(Boolean));
     pack.capabilities = derived.capabilities.filter((c) => c.kind === "skill" && inlineSkillNames.has(c.name))
       .concat(projectForAudience(derived, { audience: audiences }).filter((c) => !(c.kind === "skill" && inlineSkillNames.has(c.name))));
@@ -2123,6 +2132,7 @@ export function registerPackRoutes(app, {
       skills: derived.skills?.unresolved ?? [],
       mcp: derived.mcp?.unresolved ?? [],
     };
+    pack.mcpResolution = derived.mcp?.resolution ?? "unavailable";
     // Adopted provenance (add-official-adopted-agents D1): the SOURCE axis,
     // synthesized through the one projection so no surface can invent
     // "official-adopted" independently. `official` comes from the roster
@@ -3833,7 +3843,7 @@ export function registerPackRoutes(app, {
   // **还没发布的草稿**——`GET /api/packs/:id` 做不到这件事（草稿没有 id）。
   //
   // 鉴权用与其它写面同一个 `auth()`：预览要消耗服务端 CPU，不该对匿名开放。
-  app.post("/api/packs/preview-pillars", express.json({ limit: "1mb" }), (req, res) => {
+  app.post("/api/packs/preview-pillars", express.json({ limit: "1mb" }), async (req, res) => {
     const user = auth(req, res);
     if (!user) return;
     const manifest = req.body?.manifest ?? req.body;
@@ -3842,9 +3852,17 @@ export function registerPackRoutes(app, {
     }
     // 形状不合法时 derivePillars 自己会给出 invalid 态与 errors，这里不预判——
     // 预判会让「编辑器看到的原因」与「市场门拒绝的原因」成为两个说法。
+    // 与 detail 同一判定：本地绑定豁免 + registry 索引；预览不再自说一套。
+    const { serverIndex, localBindings } = await resolveMcpResolution(manifest);
+    const derived = deriveCapabilities(manifest, { scope: "pack", toolRisk: TOOL_RISK_BY_SERVER, serverIndex, localBindings });
     res.json({
       pillars: derivePillars(manifest, { toolRisk: TOOL_RISK_BY_SERVER }),
-      capabilities: deriveCapabilities(manifest, { scope: "pack", toolRisk: TOOL_RISK_BY_SERVER }).capabilities,
+      capabilities: derived.capabilities,
+      unresolved: {
+        skills: derived.skills?.unresolved ?? [],
+        mcp: derived.mcp?.unresolved ?? [],
+      },
+      mcpResolution: derived.mcp?.resolution ?? "unavailable",
       team: deriveTeam(manifest),
     });
   });
