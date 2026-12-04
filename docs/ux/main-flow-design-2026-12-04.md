@@ -104,6 +104,17 @@
 
 理念：面级 bug 由各 change 逐条修；这两条把「不可得 / 未知」提升为**一等状态**，后续各面复用同一原语与同一组键，而非各自发明（对齐 `judge-domain-must-not-narrow-beneath-its-name`）。
 
+## 3f. 第四/五轮（后续挖掘，已立项）
+
+| change | 仓 | 优先级 | 真机证据 |
+|---|---|---|---|
+| `honest-skill-eval-status` | paas | 中 | `/tuning` 对 `status:"candidate"` 一律「评测排队中」；真机 17 条全 unevaluated、verdict 0/0/0、部分缺 scenario prompt 永不评测 |
+| `ban-native-prompt-dialogs` | paas | 中 | design-lint `native-confirm` 只查 `window.confirm` 不查 `window.prompt`；4 处仍在用（签收/退回原因、改名、新建标题） |
+| `fix-docs-rate-empty-render` | fd-wanxing | 中 | `/docs` 公开 A2A 文档「当前生效费率 」空括号；`rateCaliber` 0 时返 truthy `{text:null}` 短路了「暂不可用」诚实分支 |
+
+**通用形态沉淀（挖需求时优先找）**：能力/守卫存在，但**域漏 / 不可达 / 被 truthy-but-empty 短路**——而非能力缺失。本会话同族已 8+ 起（三态漏「不可得」、unknown 并入 neutral、trace summary 吞 failure、失败聚合不可点、lint 只查 confirm、rate text:null 短路 else）。
+
+
 ## 4. 验收纪律（沿用 workspace 规则）
 
 - 每个 change 实现后，4a 需按 change 的 tasks.md 末节做真机 ego 验收，取前后截图 + `/api` 原始返回作为证据（`verification-chain-must-reach-the-judge`）。
