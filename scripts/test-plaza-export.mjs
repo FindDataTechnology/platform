@@ -78,6 +78,15 @@ const mkFixture = () => {
       "fd-daas-mcp": { name: "fd-daas-mcp", tools: [{ name: "macro_query", description: "Query macro series" }, { name: "stock_query", description: "Query stock series" }], toolCount: 2, license: null, providerOrganization: "FindData", tags: ["数据"] },
     },
     marketplaceCount: 2,
+    // The dynamic manifest face, relative sources and all — the export must
+    // rewrite each `source` to an absolute URL in the static copy.
+    marketplace: {
+      name: "facet",
+      plugins: [
+        { name: "alpha-suite", source: "./packs/alpha-suite/v1.0.0", version: "1.0.0", description: "alpha" },
+        { name: "beta-facade", source: "./packs/beta-facade/v1.0.0", version: "1.0.0", description: "beta" },
+      ],
+    },
   };
 };
 
@@ -323,8 +332,14 @@ test("full export on green fixture writes all artifact kinds with three species"
   fs.writeFileSync(fixture, JSON.stringify(mkFixture()));
   const r = await runExport({ fixture, outDir: path.join(dir, "gen") });
   assert.deepEqual(r.counts, { packs: 2, skills: 2, mcpServers: 2, facades: 0, officialData: 0, tools: 3 });
-  for (const f of ["snapshot.json", "catalog.json", "llms.txt", "llms-full.txt", "infrastructure.md", "counts.json", "skills-snapshot.json"]) {
+  for (const f of ["snapshot.json", "catalog.json", "marketplace.json", "llms.txt", "llms-full.txt", "infrastructure.md", "counts.json", "skills-snapshot.json"]) {
     assert.ok(fs.existsSync(path.join(dir, "gen", f)), `${f} written`);
+  }
+  const mp = JSON.parse(fs.readFileSync(path.join(dir, "gen", "marketplace.json"), "utf8"));
+  assert.equal(mp.plugins.length, 2, "static marketplace carries every plugin");
+  for (const p of mp.plugins) {
+    assert.doesNotMatch(p.source, /^\.\//, `plugin source must not stay relative: ${p.source}`);
+    assert.match(p.source, /^https?:\/\/.+\.cloud\/api\/marketplace\/packs\//, "source resolves to an absolute plugin URL");
   }
   assert.ok(fs.existsSync(path.join(dir, "gen", "materials", "skill-contract-review.md")));
   assert.ok(fs.existsSync(path.join(dir, "gen", "materials", "mcp-eco-mcp-fetch.md")));

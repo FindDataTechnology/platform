@@ -74,7 +74,7 @@ if ! docker run --rm -v "$WORK/scripts":/w:ro -v "$OUT":/out -w /w node:22-alpin
       node plaza-export.mjs --out /out --allow-stale >>/tmp/plaza-refresh.log 2>&1; then
   log "导出失败：不发布（旧快照继续服务）"; exit 1
 fi
-for f in llms.txt llms-full.txt catalog.json; do
+for f in llms.txt llms-full.txt catalog.json marketplace.json; do
   [ -s "$OUT/$f" ] || { log "缺 $f：拒绝落位"; exit 1; }
 done
 
@@ -92,7 +92,7 @@ fi
 
 # 4) 自检：四个根路径必须 200，且 catalog 的 generatedAt 得是今天
 fail=0
-for u in /llms.txt /llms-full.txt /catalog.json /robots.txt; do
+for u in /llms.txt /llms-full.txt /catalog.json /marketplace.json /robots.txt; do
   code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$PUBLIC_BASE$u")
   [ "$code" = "200" ] || { log "自检失败 $u -> $code"; fail=1; }
 done

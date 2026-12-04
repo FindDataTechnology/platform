@@ -38,7 +38,7 @@ scp -q "$BUNDLE" "$TARGET:/tmp/agent-plaza-site.tar.gz"
 # 语义见该文件头：staging 解包 → 四个根机器面成套校验 → 逐个原子 mv。
 ssh "$TARGET" 'bash -s' -- "'/tmp/agent-plaza-site.tar.gz'" "'$PLAZA_DIR'" < scripts/plaza-stage.sh
 
-# 2.2 发布后自检：四个根路径必须 200 且类型正确；任何一条不符即非零退出并点名。
+# 2.2 发布后自检：根机器面必须 200 且类型正确；任何一条不符即非零退出并点名。
 # 这一步是「根路径真的存在」的判据本体——脚本自报成功而线上 404，正是本次要修的坏。
 # 2026-11-21 C2：机器面归 facet 进程，自检打正门。agent. 仍可用（兼容门直出机器面），
 # 但正门才是权威——它挂了 agent. 也挂。
@@ -60,6 +60,7 @@ failed=0
 check_machine_face "/llms.txt"      "text/plain"      || failed=1
 check_machine_face "/llms-full.txt" "text/plain"      || failed=1
 check_machine_face "/catalog.json"  "application/json" || failed=1
+check_machine_face "/marketplace.json" "application/json" || failed=1
 check_machine_face "/robots.txt"    "text/plain"      || failed=1
 [ "$failed" -eq 0 ] || { echo "③b 失败：机器面未就位，别对外宣称发布完成。" >&2; exit 1; }
 

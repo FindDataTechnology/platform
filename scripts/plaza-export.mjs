@@ -895,7 +895,7 @@ export async function runExport({ base = DEFAULT_BASE, siteBase = process.env.PL
   // 同一天重跑不变——没有注入点就只能等一天。默认 `new Date()`，生产行为一字未改；
   // 测试传两个相差一天的 now 即可确定性验证「隔天必然前进」。
   const generatedAt = now.toISOString().slice(0, 10);
-  if (fixture) return runFixture({ fixture, siteBase, outDir, whitelist, generatedAt });
+  if (fixture) return runFixture({ fixture, siteBase, outDir, whitelist, generatedAt, base });
   try {
     return await runFresh({ base, siteBase, outDir, whitelist, generatedAt });
   } catch (err) {
@@ -926,6 +926,12 @@ export async function runExport({ base = DEFAULT_BASE, siteBase = process.env.PL
       throw e;
     }
     writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt: prev.generatedAt, stale: true, packsListing: null });
+    // The stale replay cannot re-fetch the manifest, so carry the previous
+    // generation's marketplace.json forward rather than dropping the face on
+    // an upstream outage (the whole generated family is swapped atomically).
+    const prevMp = path.join(path.dirname(replaySource), "marketplace.json");
+    const destMp = path.join(outDir, "marketplace.json");
+    if (fs.existsSync(prevMp) && path.resolve(prevMp) !== path.resolve(destMp)) fs.copyFileSync(prevMp, destMp);
     return { generatedAt: prev.generatedAt, counts: catalog.counts, stale: true, materials: materials.length };
   }
 }
@@ -937,8 +943,9 @@ async function runFresh({ base, siteBase, outDir, whitelist, generatedAt }) {
     listingsByLocale[locale] = (await fetchListedForLocale(base, locale)).filter((p) => admissionPredicate(p, whitelist));
   }
   let marketplaceCount = null;
+  let mp = null;
   try {
-    const mp = await fetchJson(`${base}/api/marketplace/marketplace.json`);
+    mp = await fetchJson(`${base}/api/marketplace/marketplace.json`);
     marketplaceCount = Array.isArray(mp?.plugins) ? mp.plugins.length : null;
   } catch {
     marketplaceCount = null;
@@ -1080,11 +1087,11 @@ async function runFresh({ base, siteBase, outDir, whitelist, generatedAt }) {
     throw err;
   }
 
-  writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale: false, packsListing: allListed, skillsListing: skills, base });
+  writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale: false, packsListing: allListed, skillsListing: skills, base, marketplace: mp });
   return { generatedAt, counts: catalog.counts, materials: materials.length, packs: allListed.length, marketplaceCount };
 }
 
-function runFixture({ fixture, siteBase, outDir, whitelist, generatedAt }) {
+function runFixture({ fixture, siteBase, outDir, whitelist, generatedAt, base = "" }) {
   const fx = JSON.parse(fs.readFileSync(fixture, "utf8"));
   // The fixture simulates the raw network listing — the same admission
   // predicate applies on both paths (one rule, two transports).
@@ -1148,11 +1155,33 @@ function runFixture({ fixture, siteBase, outDir, whitelist, generatedAt }) {
     throw err;
   }
 
-  writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale: false, packsListing: allListed, skillsListing: skills });
+  writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale: false, packsListing: allListed, skillsListing: skills, base, marketplace: fx.marketplace ?? null });
   return { generatedAt, counts: catalog.counts, materials: materials.length };
 }
 
-function writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale, packsListing, skillsListing = null, base = "" }) {
+// The dynamic manifest's plugin `source` is `./packs/<id>/v<version>`, relative
+// to /api/marketplace/ where it is served. A static copy at the site root would
+// resolve `./packs/...` against the root (a 404), so the published copy carries
+// absolute URLs pointing at the dynamic plugin trees (compat alias still live).
+export function marketplaceToStatic(mp, base) {
+  const plugins = Array.isArray(mp?.plugins) ? mp.plugins : [];
+  const manifestUrl = base ? `${String(base).replace(/\/+$/, "")}/api/marketplace/marketplace.json` : null;
+  return {
+    ...mp,
+    plugins: plugins.map((p) => {
+      if (!manifestUrl || typeof p?.source !== "string" || !p.source) return p;
+      let source = p.source;
+      try {
+        source = new URL(p.source, manifestUrl).href;
+      } catch {
+        // unparseable source: keep it verbatim rather than invent one
+      }
+      return { ...p, source };
+    }),
+  };
+}
+
+function writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale, packsListing, skillsListing = null, base = "", marketplace = null }) {
   fs.mkdirSync(path.join(outDir, "materials"), { recursive: true });
   fs.writeFileSync(
     path.join(outDir, "snapshot.json"),
@@ -1169,6 +1198,9 @@ function writeArtifacts(outDir, { catalog, materialPages, infra, llms, generated
   );
   // skills listing rides the snapshot dir for audit (fallback + audit face)
   if (skillsListing) fs.writeFileSync(path.join(outDir, "skills-snapshot.json"), JSON.stringify({ generatedAt, count: skillsListing.length, skills: skillsListing }, null, 2));
+  // The static machine face; written only when the manifest was fetched (a
+  // stale replay carries the previous file forward instead, see runExport).
+  if (marketplace) fs.writeFileSync(path.join(outDir, "marketplace.json"), `${JSON.stringify(marketplaceToStatic(marketplace, base), null, 2)}\n`);
 }
 
 // CLI entry
