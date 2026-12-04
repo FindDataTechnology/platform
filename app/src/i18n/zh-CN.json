@@ -172,6 +172,39 @@
     "write": "整理写作",
     "writeText": "帮我把下面的要点整理成一份简洁的周报：\n- 要点一\n- 要点二"
   },
+  "inbox": {
+    "done": "{{title}}：{{action}} 已完成",
+    "failed": "{{title}}：处置失败（{{error}}）",
+    "working": "处理中…",
+    "absent": "这个实例还没有待办功能。",
+    "laneError": "{{lane}} 读取失败：{{message}}",
+    "loadError": "读取失败：{{message}}",
+    "empty": {
+      "waiting": "现在没有等你处置的事项",
+      "inflight": "没有已裁定但未闭环的事项"
+    },
+    "segment": {
+      "waiting": "等你",
+      "inflight": "在途"
+    },
+    "type": {
+      "decision": "拍板",
+      "config-change": "配置改动",
+      "carrier-change": "承载变更",
+      "iteration-chain": "铸版链",
+      "input-request": "待填表",
+      "skill-candidate": "技能候选",
+      "persona-candidate": "人格修订",
+      "guidance-patch": "定向指导",
+      "team-approval": "团队调用"
+    },
+    "eval": {
+      "passed": "已评测 · 通过",
+      "failed": "已评测 · 未通过",
+      "unevaluated": "未评测（不视为通过）",
+      "unevaluable": "不可评测（缺证据场景）——建议驳回或补充证据"
+    }
+  },
   "zhiyu": {
     "meeting": {
       "open": "发起会议",
