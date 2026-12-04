@@ -70,12 +70,20 @@
 | `make-firstrun-gap-actionable` | 5 | 中 | 首启「卡点」死 `<p>`（`closest('button,a')===null`）；gap 已带 kind=failing-seat+memberId |
 | `fix-fleets-overview-truncation-and-count-form` | 5 | 中高 | `/api/fleets/overview` `.slice(0,50)` 无 truncated；owner 82 支，异常判定只覆盖 50；openDecisions 两形状 |
 
+## 3c. 第三/四批（已立项）
+
+| change | 步骤 | 优先级 | 真机证据 |
+|---|---|---|---|
+| `separate-and-search-tasks-by-source` | 5 | 中高 | `/tasks` 1189 条 cron 全摊一列（多为舰队节奏）、无搜索、12,466 DOM 节点；只有项目筛选 |
+| `cut-fleet-owner-board-cost` | 5 | 中高 | `/api/fleets/owner/board` 8085ms（82 支），每支各跑 spendProjection+assessPersonalAgent(含 listCitablePrecedents limit:500)；N+1 |
+| `reach-documents-when-backend-live` | 2/3 | 中高 | `/knowledge`→`/chat` 重定向；但 `/api/documents` 14 篇 ready + `/api/knowledge/pages` 258 页 wiki + search 200 全在线；pack-declared 门控 `navDeclared` 拦住 |
+
 ## 3b. 下一轮候选（未立项，仅记录）
 
-1. **萬星目录「共 0 个」与 503 并存**：`CatalogView.jsx:307` `catalog-total` 在 `err` 时仍显示「共 0 个」，与 503 文案矛盾。503 时隐藏计数/显示「—」。
+1. **萬星目录「共 0 个」与 503 并存**：`CatalogView.jsx:307` `catalog-total` 在 `err` 时仍显示「共 0 个」，与 503 文案矛盾。（4a 要求不另立，并入在途 `degrade-wanxing-catalog-honestly` 的 tasks。）
 2. **冷启动阶段文案**：把笼统「唤醒工作区 Ns」细化为「正在装载 41 个 MCP / 正在连模型」。
-3. **注册表单节点绑定**：`mcp-registry` 全片绑 cheap-6，DiskPressure 即整线消失——infra 级，需在 `fd-infra-deploy` 评估反亲和/多节点。
-4. **逆序丢时间序 / 卡点刷新**：`/fleets` 摘要条异常数在 overview 抖动时「不可用」，与「总计 N」并列易误读（已并入第二批 3，确认后移除）。
+3. **注册表单节点绑定**：`mcp-registry` 全片绑 cheap-6，DiskPressure 即整线消失——infra 级（4a 已处置 12-04 磁盘事件）。
+4. **`/memory` 同样 pack-declared 重定向**：`memoryDeclared`（App.tsx:179,518）与 knowledge 同病灶；memory 后端 `/api/memory*` 当前 404（未接），故暂不作为「后端在线却锁死」的实例，待 memory 后端上线后按同一修法覆盖（已写进 reach-documents 的 tasks 4.2）。
 
 ## 4. 验收纪律（沿用 workspace 规则）
 
