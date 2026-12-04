@@ -137,7 +137,28 @@ export function forwardedHeaders(req, user, secret, { keepUpgrade = false, roleH
   return headers;
 }
 
+// A shard that accepts the TCP connection and then never answers hangs the
+// request forever: the user waits with no bound and passive health never
+// learns the executor is dead. `SHARD_UPSTREAM_TIMEOUT_MS` bounds connect +
+// the first answer (HTTP response headers / the WS handshake; 0 disables);
+// a stream that has started answering is never cut off.
+const DEFAULT_UPSTREAM_TIMEOUT_MS = 30_000;
+const TIMEOUT_RETRY_AFTER_SECS = 30; // mirrors router.js's RETRY_AFTER_SECS
+
+export function upstreamTimeoutMs(raw = process.env.SHARD_UPSTREAM_TIMEOUT_MS) {
+  if (raw == null || raw === "") return DEFAULT_UPSTREAM_TIMEOUT_MS;
+  const ms = Number(raw);
+  return Number.isFinite(ms) && ms >= 0 ? ms : DEFAULT_UPSTREAM_TIMEOUT_MS;
+}
+
+function upstreamTimeoutError(ms) {
+  return Object.assign(new Error(`upstream did not respond within ${ms}ms`), { code: "ETIMEDOUT" });
+}
+
 export function proxyHttp(req, res, target) {
+  const timeoutMs = upstreamTimeoutMs();
+  let timedOut = false;
+  let clientGone = false;
   const upstream = http.request(
     {
       host: target.host,
@@ -147,11 +168,37 @@ export function proxyHttp(req, res, target) {
       headers: target.headers,
     },
     (up) => {
+      clearTimeout(timer);
       res.writeHead(up.statusCode, up.headers);
       up.pipe(res);
     },
   );
+  const timer =
+    timeoutMs > 0
+      ? setTimeout(() => {
+          timedOut = true;
+          const err = upstreamTimeoutError(timeoutMs);
+          target.onError?.(err); // an executor that never answers is down
+          if (!res.headersSent) {
+            res.writeHead(503, { "content-type": "application/json", "retry-after": String(TIMEOUT_RETRY_AFTER_SECS) });
+            res.end(JSON.stringify({ error: "upstream_timeout" }));
+          } else {
+            res.end();
+          }
+          upstream.destroy();
+        }, timeoutMs)
+      : null;
+  // A client that gives up is not evidence the executor is down: abort quietly.
+  res.once("close", () => {
+    clearTimeout(timer);
+    if (!res.writableEnded) {
+      clientGone = true;
+      upstream.destroy();
+    }
+  });
   upstream.on("error", (err) => {
+    clearTimeout(timer);
+    if (timedOut || clientGone) return; // already answered/reported, or the caller left
     target.onError?.(err);
     respondCellDown(req, res, err);
   });
@@ -218,16 +265,49 @@ export function proxyUpgrade(req, socket, head, target) {
     return;
   }
   const upstream = connect(target.port, target.host);
+  const timeoutMs = upstreamTimeoutMs();
+  let connected = false;
+  let answered = false;
+  let clientGone = false;
+  const timer =
+    timeoutMs > 0
+      ? setTimeout(() => {
+          if (answered) return;
+          target.onError?.(upstreamTimeoutError(timeoutMs));
+          socket.write(
+            `HTTP/1.1 503 Service Unavailable\r\nRetry-After: ${TIMEOUT_RETRY_AFTER_SECS}\r\nConnection: close\r\n\r\n`,
+          );
+          socket.destroy();
+          upstream.destroy();
+        }, timeoutMs)
+      : null;
   const failUpstream = (err) => {
+    clearTimeout(timer);
+    if (clientGone) return; // the caller left; not evidence the executor is down
     target.onError?.(err);
     socket.destroy();
     upstream.destroy();
   };
-  // A client-side socket error is not evidence the executor is down.
-  const failSocket = () => upstream.destroy();
+  // A client-side socket error/close is not evidence the executor is down.
+  const failSocket = () => {
+    clearTimeout(timer);
+    clientGone = true;
+    upstream.destroy();
+  };
   upstream.once("error", failUpstream);
+  upstream.once("data", () => {
+    // The executor answered the handshake (or spoke first): the deadline is met.
+    answered = true;
+    clearTimeout(timer);
+  });
   socket.once("error", failSocket);
+  socket.once("close", () => {
+    clearTimeout(timer);
+    clientGone = true; // learn nothing from an upstream error after the caller left
+    if (!connected) upstream.destroy();
+  });
   upstream.once("connect", () => {
+    connected = true;
     const lines = [`${req.method} ${req.url} HTTP/1.1`];
     for (const [name, value] of Object.entries(target.headers)) {
       for (const item of Array.isArray(value) ? value : [value]) lines.push(`${name}: ${item}`);
