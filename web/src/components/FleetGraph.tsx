@@ -1,3 +1,4 @@
+// design-lint-allow hex-color: SVG node/edge fills take resolved colors, not classes.
 // Fleet orchestration graph (agent-fleet-cockpit, add-cockpit-edge-graph).
 //
 // The v2 "edge graph first" face: posts as node chips, declared orchestration

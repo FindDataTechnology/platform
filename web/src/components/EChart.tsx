@@ -1,3 +1,4 @@
+// design-lint-allow hex-color: ECharts takes resolved colors, not Tailwind classes.
 // EChart — renders an ECharts option object. Used by the markdown renderer for
 // ```echarts fences; not wired to any other surface.
 //

@@ -1,3 +1,4 @@
+// design-lint-allow hex-color: heatmap/canvas scale colors are resolved values.
 // Fleet config bar (fleet-config-overview): a horizontal read-only aggregate
 // above the canvas — model distribution, effort spread, context-budget usage
 // histogram, and the 24h edge traffic heatmap. Every number derives from the

@@ -1,3 +1,4 @@
+// design-lint-allow hex-color: sandboxed preview/chart colors are resolved values.
 // Preview drawer (openspec: file-preview-drawer).
 //
 // Loaded lazily on first open — App mounts it through React.lazy behind the

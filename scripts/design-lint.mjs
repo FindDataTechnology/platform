@@ -74,7 +74,88 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
 const BASELINE_PATH = path.join(here, "design-lint-baseline.json");
 
-const TINY_CONTROL = /\b(?:h-5|h-6)\b|\bpy-0\.5\b|text-\[10px\]/g;
+// tiny-control judges HIT TARGETS, not any node that happens to carry a small
+// class. py-0.5 is always below the 28px floor; h-5/h-6 only without a
+// min-h-* floor. text-[10px] belongs to hardcoded-micro-label, not here.
+const TINY_PY = /\bpy-0\.5\b/g;
+const TINY_H = /\b(?:h-5|h-6)\b/g;
+// A file-level opt-out for colors that are resolved values, not UI tokens
+// (SVG/canvas/chart nodes cannot take Tailwind classes). Audit: grep the marker.
+const HEX_ALLOW = /\/\/\s*design-lint-allow\s+hex-color\b/;
+
+/** Minimal JSX start/close tag scan. No parser: it tracks quotes and brace
+ *  depth so `onClick={() => …}` does not end at the arrow's `>`.
+ *  shortcut: regex/JSX edge cases inside attributes may be missed. */
+function* jsxTags(text) {
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== "<") continue;
+    const prev = text[i - 1] || "";
+    if (/[A-Za-z0-9_$]/.test(prev)) continue; // a < b / Array<T>
+    if (text[i + 1] === "/") {
+      const m = /^<\/\s*([A-Za-z][\w.-]*)/.exec(text.slice(i));
+      if (m) yield { close: m[1] };
+      continue;
+    }
+    const open = /^<([A-Za-z][\w.-]*)/.exec(text.slice(i));
+    if (!open) continue;
+    const after = text.slice(i + open[0].length);
+    if (!/^[\s>/{A-Za-z_]/.test(after)) continue; // not a tag (e.g. `a < b)`)
+    let depth = 0, quote = "", end = -1;
+    for (let k = i + open[0].length; k < text.length; k++) {
+      const ch = text[k];
+      if (quote) {
+        if (ch === quote && text[k - 1] !== "\\") quote = "";
+        continue;
+      }
+      if (ch === '"' || ch === "'" || ch === "`") quote = ch;
+      else if (ch === "{" || ch === "(" || ch === "[") depth++;
+      else if (ch === "}" || ch === ")" || ch === "]") depth--;
+      else if (ch === ">" && depth === 0) { end = k; break; }
+    }
+    if (end < 0) continue;
+    const attrs = text.slice(i + open[0].length, end);
+    yield { tag: open[1], attrs, selfClosing: attrs.trimEnd().endsWith("/") };
+    i = end;
+  }
+}
+
+const INTERACTIVE_TAGS = new Set(["button", "a", "input", "select", "textarea", "summary"]);
+const INTERACTIVE_ROLE = /\brole\s*=\s*(?:"(?:button|tab|menuitem|link|switch|checkbox|radio)"|'(?:button|tab|menuitem|link|switch|checkbox|radio)'|\{\s*["'](?:button|tab|menuitem|link|switch|checkbox|radio)["']\s*\})/;
+function isInteractive(tag, attrs) {
+  if (INTERACTIVE_TAGS.has(tag.toLowerCase())) return true;
+  if (/\bonClick\b/.test(attrs)) return true;
+  if (/\b(?:tabIndex|contentEditable)\b/.test(attrs)) return true; // focusable
+  return INTERACTIVE_ROLE.test(attrs);
+}
+
+/** The className value's inner text (string literal or braced expression). */
+function classNameOf(attrs) {
+  const m = /\bclassName\s*=\s*/.exec(attrs);
+  if (!m) return "";
+  const i = m.index + m[0].length;
+  const q = attrs[i];
+  if (q === '"' || q === "'") {
+    const end = attrs.indexOf(q, i + 1);
+    return end < 0 ? "" : attrs.slice(i + 1, end);
+  }
+  if (q === "{") {
+    let depth = 0, quote = "";
+    for (let k = i; k < attrs.length; k++) {
+      const ch = attrs[k];
+      if (quote) { if (ch === quote && attrs[k - 1] !== "\\") quote = ""; continue; }
+      if (ch === '"' || ch === "'" || ch === "`") quote = ch;
+      else if (ch === "{") depth++;
+      else if (ch === "}" && --depth === 0) return attrs.slice(i + 1, k);
+    }
+  }
+  return "";
+}
+
+function tinyCount(className) {
+  let n = (className.match(TINY_PY) || []).length;
+  if (!/\bmin-h-/.test(className)) n += (className.match(TINY_H) || []).length;
+  return n;
+}
 
 export const RULES = [
   "hex-color",
@@ -137,11 +218,26 @@ export function scanText(text) {
   let stripped = text;
   for (const m of arb) stripped = stripped.replace(m, "·");
 
-  bump("hex-color", (stripped.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length);
+  if (!HEX_ALLOW.test(text)) {
+    bump("hex-color", (stripped.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length);
+  }
   bump("raw-rgba", (stripped.match(/\brgba?\(/g) || []).length);
   bump("named-color", (stripped.match(NAMED_COLOR) || []).length);
   bump("side-tab-border", (stripped.match(/\bborder-[lr]-(?:[2-9]\b|\[([2-9]\d*)px\])/g) || []).length);
-  bump("tiny-control", (stripped.match(TINY_CONTROL) || []).length);
+  // Only interactive hit targets (or a tiny-classed node inside one) count.
+  let tiny = 0;
+  const stack = [];
+  for (const el of jsxTags(text)) {
+    if (el.close) {
+      for (let k = stack.length - 1; k >= 0; k--) if (stack[k].tag === el.close) { stack.length = k; break; }
+      continue;
+    }
+    const interactive = isInteractive(el.tag, el.attrs);
+    const n = tinyCount(classNameOf(el.attrs));
+    if (n && (interactive || stack.some((s) => s.interactive))) tiny += n;
+    if (!el.selfClosing) stack.push({ tag: el.tag, interactive });
+  }
+  bump("tiny-control", tiny);
   bump(
     "native-confirm",
     (stripped.match(/window\.(?:confirm|prompt)\(|(?<![A-Za-z0-9_$.])(?:confirm|prompt)\(/g) || []).length

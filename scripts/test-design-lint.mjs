@@ -147,12 +147,33 @@ test("repo scan has no violations over the shipped baseline", () => {
 });
 
 // ── tiny-control: the 28px hit-target floor (unify-workbench-ui) ─────────────
-test("tiny-control flags authored sub-28px controls", () => {
-  // The shapes that produced 379/452 undersized buttons on one page: a py-0.5
-  // pill, an explicit h-5/h-6, and a 10px label inside an interactive row.
+test("tiny-control flags authored sub-28px interactive controls", () => {
   assert.equal(scanText('<button className="py-0.5 text-xs">x</button>')["tiny-control"], 1);
   assert.equal(scanText('<button className="h-6 w-6">x</button>')["tiny-control"], 1);
-  assert.equal(scanText('<span className="text-[10px]">t</span>')["tiny-control"], 1);
+  assert.equal(scanText('<a onClick={() => go()} className="py-0.5">x</a>')["tiny-control"], 1);
+  assert.equal(
+    scanText('<div onClick={() => go()}><span className="py-0.5">x</span></div>')["tiny-control"],
+    1,
+    "a tiny node inside a clickable wrapper is still a hit target",
+  );
+});
+
+test("tiny-control ignores badges, skeletons and decoration (no longer miscounted)", () => {
+  assert.equal(scanText('<span className="rounded-full px-2 py-0.5 text-xs">徽章</span>')["tiny-control"] ?? 0, 0);
+  assert.equal(scanText('<Skeleton className="h-5 w-5" />')["tiny-control"] ?? 0, 0);
+  assert.equal(scanText('<div className="h-6 w-6" />')["tiny-control"] ?? 0, 0);
+  // text-[10px] is micro-label territory, not a hit-target signal.
+  assert.equal(scanText('<button className="text-[10px]">x</button>')["tiny-control"] ?? 0, 0);
+});
+
+test("h-5/h-6 with a min-h floor is compliant", () => {
+  assert.equal(scanText('<button className="h-5 min-h-7">x</button>')["tiny-control"] ?? 0, 0);
+});
+
+test("hex-color is red in DOM, exempt in an allow-marked SVG/canvas file", () => {
+  assert.equal(scanText('<div style={{ color: "#22c55e" }} />')["hex-color"], 1);
+  const svg = `// design-lint-allow hex-color: resolved SVG fills\n<svg><path fill="#6b7280" /></svg>`;
+  assert.equal(scanText(svg)["hex-color"], undefined);
 });
 
 test("tiny-control leaves the compliant floor alone", () => {
