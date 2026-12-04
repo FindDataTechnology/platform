@@ -444,6 +444,11 @@ export function PackDetailPage({
                 {t("packs.detail.private")}
               </span>
             )}
+            {pack.subscribed === true && (
+              <span data-testid="pack-subscribed-badge" className="rounded-sm border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-xs text-primary">
+                {t("packs.detail.subscribedBadge", { version: pack.subscribedVersion ?? pack.version })}
+              </span>
+            )}
             {pack.adopted === true && (
               <span data-testid="pack-adopted-badge" className="rounded-sm border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-xs text-primary">
                 {t("packs.market.officialAdoptedBadge")}
@@ -901,6 +906,8 @@ function SubscribeCard({
   const { t } = useTranslation();
   const [subscribing, setSubscribing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [subscribedHere, setSubscribedHere] = useState(pack.subscribed === true);
   const [showWizard, setShowWizard] = useState(false);
   // Cast team id, set the moment the wizard finishes (reach-pack-console 1.1).
   // Holding it here — not discarding it — is what lets the card offer the
@@ -919,14 +926,23 @@ function SubscribeCard({
     async (confirmScripts = false) => {
       setSubscribing(true);
       setError(null);
+      setNotice(null);
       try {
         // 装前闸镜像（add-market-revenue-share）：付费条目先成交再订阅。
         if (pack.pricing && pack.purchased !== true) {
           await api.purchasePack(pack.id, true);
         }
         const sub = await api.subscribePack(pack.id);
-        const { report } = await api.installPack(sub.packId, sub.version, confirmScripts);
-        onReport(report);
+        const res = await api.installPack(sub.packId, sub.version, confirmScripts);
+        if (res.installNotHere) {
+          // fix-facet-subscription-ui-honest 1.2: facet records subscription
+          // but refuses cell install (501 INSTALL_IS_A_BASE_SURFACE) — show
+          // neutral notice + "已订阅" state instead of red error.
+          setNotice(res.message || t("packs.detail.subscribedInstallBase"));
+          setSubscribedHere(true);
+          return;
+        }
+        if (res.report) onReport(res.report);
       } catch (err) {
         const e = err as Error & { body?: { code?: string; details?: { name: string; scriptFiles: string[] }[] } };
         // 购买/装闸的失败如实分类（add-market-revenue-share）。
@@ -968,12 +984,22 @@ function SubscribeCard({
         {pack.pricing && pack.purchased !== true ? t("packPage.price", { price: pack.pricing.priceUsd.toFixed(2) }) : t("packPage.free")}
       </p>
       {error && <p className="text-xs text-destructive" data-testid="pack-subscribe-error">{error}</p>}
-      <Button className="w-full" onClick={() => void subscribe()} disabled={subscribing} data-testid="pack-subscribe">
+      {notice && (
+        <p className="text-xs text-muted-foreground" data-testid="pack-subscribe-notice">{notice}</p>
+      )}
+      <Button
+        className="w-full"
+        onClick={() => void subscribe()}
+        disabled={subscribing || subscribedHere}
+        data-testid="pack-subscribe"
+      >
         {subscribing
           ? t("common.loading")
-          : pack.pricing && pack.purchased !== true
-            ? t("packs.detail.buyPack", { price: pack.pricing.priceUsd.toFixed(2) })
-            : t("packs.detail.subscribe")}
+          : subscribedHere
+            ? t("packs.detail.subscribed")
+            : pack.pricing && pack.purchased !== true
+              ? t("packs.detail.buyPack", { price: pack.pricing.priceUsd.toFixed(2) })
+              : t("packs.detail.subscribe")}
       </Button>
       <Button variant="outline" className="w-full" onClick={onFork} data-testid="pack-fork" title={t("packs.detail.forkHint")}>
         {t("packs.detail.fork")}

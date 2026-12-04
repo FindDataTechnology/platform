@@ -2584,6 +2584,9 @@
       "agents": "エージェント",
       "requiresGroup": "グループ {{group}} が必要",
       "subscribe": "購読してインストール",
+      "subscribed": "購読済み",
+      "subscribedBadge": "購読済み v{{version}}",
+      "subscribedInstallBase": "購読を記録しました。ランタイムへのインストールは壹座で行ってください：設定 → エージェント → マイエージェント。",
       "gotoMine": "マイエージェントを見る",
       "deployTitle": "サービスとしてデプロイ",
       "deployBtn": "デプロイ",
@@ -4579,6 +4582,13 @@
       "chatKeyPlaceholder": "このボットとの会話キー",
       "bind": "紐付け",
       "delete": "削除"
+    },
+    "subscriptions": {
+      "title": "マイ購読",
+      "hint": "購読はここに記録されます。ランタイムへのインストールは壹座で行います。",
+      "empty": "まだ購読はありません — 市場から購読してください。",
+      "subscribedAt": "購読日 {{date}}",
+      "installLink": "壹座でインストール"
     },
     "dashboards": {
       "title": "マイダッシュボード",

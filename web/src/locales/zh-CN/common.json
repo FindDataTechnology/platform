@@ -2615,6 +2615,9 @@
         }
       },
       "subscribe": "订阅并安装",
+      "subscribed": "已订阅",
+      "subscribedBadge": "已订阅 v{{version}}",
+      "subscribedInstallBase": "订阅已记录。安装到运行时请在壹座内完成：设置 → 功能集 → 我的功能集。",
       "gotoMine": "查看我的智能体",
       "deployTitle": "部署为服务",
       "deployBtn": "部署为服务",
@@ -4579,6 +4582,13 @@
       "chatKeyPlaceholder": "与该机器人的会话标识",
       "bind": "绑定",
       "delete": "删除"
+    },
+    "subscriptions": {
+      "title": "我的订阅",
+      "hint": "订阅记录在此；安装到运行时请在壹座完成。",
+      "empty": "暂无订阅 — 从市场订阅即可。",
+      "subscribedAt": "订阅于 {{date}}",
+      "installLink": "去壹座安装"
     },
     "dashboards": {
       "title": "我的看板",

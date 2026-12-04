@@ -1157,6 +1157,7 @@ export function createPackRegistry({ file }) {
             subscribedVersion: r.subscribedVersion,
             latestVersion: r.latestVersion,
             name: r.latestName,
+            subscribedAt: r.subscribedAt,
             publishedAt: r.latestPublishedAt,
             notes: typeof notes === "string" && notes.trim() ? notes : null,
           };
@@ -2001,7 +2002,8 @@ export function registerPackRoutes(app, {
     if (!user) return rejectUnauthenticated(req, res);
     const id = req.params.id;
     const isAuthor = registry.authorEmail(id) === user.email;
-    const isSubscriber = Boolean(registry.subscription(user.email, id));
+    const subscription = registry.subscription(user.email, id);
+    const isSubscriber = Boolean(subscription);
     const pack = registry.get(id, { includeUnlisted: isAuthor || isSubscriber });
     // Private packs answer not-found to everyone but the owner and admins —
     // indistinguishable from a nonexistent pack (openspec: pack-visibility).
@@ -2087,6 +2089,13 @@ export function registerPackRoutes(app, {
     if (displayLocale !== "zh") {
       pack.coverage = localeCoverage(pack.manifest, displayLocale);
     }
+    // fix-facet-subscription-ui-honest 2.2: expose subscription status so the
+    // detail page can show "已订阅 vN" badge and the subscribe card can start
+    // in the subscribed state.
+    if (isSubscriber) {
+      pack.subscribed = true;
+      pack.subscribedVersion = subscription?.version;
+    }
     res.json(pack);
   });
 
@@ -2100,7 +2109,8 @@ export function registerPackRoutes(app, {
     if (!user) return rejectUnauthenticated(req, res);
     const id = req.params.id;
     const isAuthor = registry.authorEmail(id) === user.email;
-    const isSubscriber = Boolean(registry.subscription(user.email, id));
+    const subscription = registry.subscription(user.email, id);
+    const isSubscriber = Boolean(subscription);
     const pack = registry.get(id, { includeUnlisted: isAuthor || isSubscriber });
     if (!pack || !registry.visibleTo({ visibility: pack.visibility, author_email: pack.authorEmail }, user, { admin: isAdmin(user) })) {
       return res.status(404).json({ error: "Pack not found" });
@@ -3802,6 +3812,15 @@ export function registerPackRoutes(app, {
     if (!user) return;
     registry.unsubscribe({ email: user.email, id: req.params.id });
     res.json({ ok: true });
+  });
+
+  // 我的订阅读面 (fix-facet-subscription-ui-honest 2.1): 谦面只写不读,
+  // 补齐订阅列表供 MineView 与详情页判定已订阅态。返回所有有效订阅,
+  // 不只带更新的行。
+  app.get("/api/packs/subscriptions/mine", (req, res) => {
+    const user = auth(req, res);
+    if (!user) return;
+    res.json({ subscriptions: registry.subscriptionsFor(user.email) });
   });
 
   // 订阅跟新提示读面 (fleet-owner-iteration): 只交通不升级——订阅者看见的是

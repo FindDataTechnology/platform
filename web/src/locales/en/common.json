@@ -2615,6 +2615,9 @@
         }
       },
       "subscribe": "Subscribe & Install",
+      "subscribed": "Subscribed",
+      "subscribedBadge": "Subscribed v{{version}}",
+      "subscribedInstallBase": "Subscription recorded. Install it into your runtime in 壹座: Settings → Agents → My agents.",
       "gotoMine": "View my agents",
       "deployTitle": "Deploy as service",
       "deployBtn": "Deploy",
@@ -4579,6 +4582,13 @@
       "chatKeyPlaceholder": "Chat key with this bot",
       "bind": "Bind",
       "delete": "Delete"
+    },
+    "subscriptions": {
+      "title": "My subscriptions",
+      "hint": "Subscriptions are recorded here; installing into a runtime happens in 壹座.",
+      "empty": "No subscriptions yet — subscribe from the market.",
+      "subscribedAt": "Subscribed {{date}}",
+      "installLink": "Install in 壹座"
     },
     "dashboards": {
       "title": "My dashboards",

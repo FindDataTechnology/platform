@@ -2584,6 +2584,9 @@
       "agents": "Agents",
       "requiresGroup": "nécessite le groupe {{group}}",
       "subscribe": "S'abonner et installer",
+      "subscribed": "Abonné",
+      "subscribedBadge": "Abonné v{{version}}",
+      "subscribedInstallBase": "Abonnement enregistré. Installez-le dans votre runtime dans 壹座 : Réglages → Agents → Mes agents.",
       "gotoMine": "Voir mes agents",
       "deployTitle": "Déployer en tant que service",
       "deployBtn": "Déployer",
@@ -4579,6 +4582,13 @@
       "chatKeyPlaceholder": "Clé de conversation avec ce bot",
       "bind": "Lier",
       "delete": "Supprimer"
+    },
+    "subscriptions": {
+      "title": "Mes abonnements",
+      "hint": "Les abonnements sont enregistrés ici ; l'installation dans un runtime se fait dans 壹座.",
+      "empty": "Aucun abonnement pour l'instant — abonnez-vous depuis le marché.",
+      "subscribedAt": "Abonné le {{date}}",
+      "installLink": "Installer dans 壹座"
     },
     "dashboards": {
       "title": "Mes tableaux de bord",

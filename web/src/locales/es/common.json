@@ -2584,6 +2584,9 @@
       "agents": "Agentes",
       "requiresGroup": "requiere el grupo {{group}}",
       "subscribe": "Suscribir e instalar",
+      "subscribed": "Suscrito",
+      "subscribedBadge": "Suscrito v{{version}}",
+      "subscribedInstallBase": "Suscripción registrada. Instálalo en tu entorno de ejecución en 壹座: Ajustes → Agentes → Mis agentes.",
       "gotoMine": "Ver mis agentes",
       "deployTitle": "Desplegar como servicio",
       "deployBtn": "Desplegar",
@@ -4579,6 +4582,13 @@
       "chatKeyPlaceholder": "Clave de chat con este bot",
       "bind": "Vincular",
       "delete": "Eliminar"
+    },
+    "subscriptions": {
+      "title": "Mis suscripciones",
+      "hint": "Las suscripciones se registran aquí; la instalación en un entorno de ejecución ocurre en 壹座.",
+      "empty": "Aún no hay suscripciones — suscríbete desde el mercado.",
+      "subscribedAt": "Suscrito el {{date}}",
+      "installLink": "Instalar en 壹座"
     },
     "dashboards": {
       "title": "Mis paneles",

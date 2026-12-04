@@ -540,6 +540,9 @@ export interface PackDetail extends PackSummary {
    * 把 null 当成缺省会让「确实没判过」这件事从界面上消失。
    */
   fitness?: PackFitness | null;
+  /** fix-facet-subscription-ui-honest 2.2: viewer holds an active subscription. */
+  subscribed?: boolean;
+  subscribedVersion?: number;
 }
 
 /** 判定段的呈现形态（裁决闭集与 paas/lib/fitness-verdict.js 同源）。 */
@@ -712,9 +715,12 @@ export interface PackDraft {
   updatedAt: string;
 }
 
-async function json(res: Response) {
+async function json(res: Response, allow?: { status: number; code: string }) {
   const body = await res.json().catch(() => null);
   if (!res.ok) {
+    // A named honest-degrade answer is data, not a failure (fix-facet-
+    // subscription-ui-honest 1.1): the caller asked for this exact status+code.
+    if (res.status === allow?.status && body?.code === allow?.code) return body;
     const detail = body?.details?.[0]?.error || body?.error || `${res.status}`;
     const err = new Error(detail) as Error & { status?: number; body?: unknown };
     err.status = res.status;
@@ -1218,6 +1224,25 @@ export function unsubscribePackRecord(id: string) {
   return fetch(`/api/packs/${encodeURIComponent(id)}/subscribe`, { method: "DELETE" }).then(json);
 }
 
+/** The viewer's active subscriptions (fix-facet-subscription-ui-honest 2.1):
+ *  the market records them even when the cell refuses install, so facet needs
+ *  a read face of its own. `subscribedAt`/`publishedAt` are epoch seconds. */
+export interface MySubscription {
+  packId: string;
+  name: string;
+  subscribedVersion: number;
+  latestVersion: number;
+  subscribedAt: number;
+  publishedAt: number;
+  notes: string | null;
+}
+
+export function listMySubscriptions() {
+  return fetch("/api/packs/subscriptions/mine").then(json) as Promise<{
+    subscriptions: MySubscription[];
+  }>;
+}
+
 // ── Cell (installed state + materialization) ─────────────────────────────────
 
 export function listInstalledPacks() {
@@ -1233,6 +1258,16 @@ export function listInstalledPacks() {
 // skills carry script files installs only with it (server-enforced 400 with
 // code "script-confirm-required" otherwise; the dialog maps that to the
 // one-time confirm and retries).
+//
+// fix-facet-subscription-ui-honest 1.1: the facet market records the
+// subscription but refuses cell install with 501 INSTALL_IS_A_BASE_SURFACE —
+// an honest "install happens in 壹座", not an error. That answer resolves to
+// `installNotHere` instead of rejecting, so the caller can render a neutral
+// notice and an 已订阅 state instead of the red error path.
+export type InstallOutcome =
+  | { report: PackReport; installed: InstalledPack }
+  | { ok: true; subscribed: true; installNotHere: true; message: string };
+
 export function installPack(packId: string, version: number, confirm = false, force = false) {
   return fetch("/api/mypacks/install", {
     method: "POST",
@@ -1244,7 +1279,13 @@ export function installPack(packId: string, version: number, confirm = false, fo
       // Upgrade prune: force is the only way an edited dropped entry is deleted.
       ...(force ? { force: true } : {}),
     }),
-  }).then(json) as Promise<{ report: PackReport; installed: InstalledPack }>;
+  })
+    .then((res) => json(res, { status: 501, code: "INSTALL_IS_A_BASE_SURFACE" }))
+    .then((body) =>
+      body?.code === "INSTALL_IS_A_BASE_SURFACE"
+        ? { ok: true as const, subscribed: true as const, installNotHere: true as const, message: body.error ?? "INSTALL_IS_A_BASE_SURFACE" }
+        : body,
+    ) as Promise<InstallOutcome>;
 }
 
 export function uninstallPreview(packId: string) {
