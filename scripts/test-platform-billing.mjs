@@ -628,7 +628,7 @@ test("host-settle: gate, shape, happy path, idempotent replay, degraded 503, unk
     assert.equal(deploy.status, 200, JSON.stringify(deploy.body));
     const base = `/api/packs/internal/deployments/${encodeURIComponent(h.packId)}/bill-agent/host-settle`;
     const settle = (body, headers = { Authorization: "Bearer runner-svc-token" }) =>
-      h.call("POST", base, { body, headers });
+      h.call("POST", base, { body: { deployed_by: "host@x", ...body }, headers });
 
     // Credential gate: the internal service token is the only door.
     assert.equal((await h.call("POST", base, { body: { usage_id: "wu_1", minutes: 1 } })).status, 401);
@@ -637,10 +637,17 @@ test("host-settle: gate, shape, happy path, idempotent replay, degraded 503, unk
     assert.equal((await settle({ usage_id: "wu_1", minutes: 2.5 })).status, 400);
     assert.equal((await settle({ usage_id: "bad id!", minutes: 2 })).status, 400);
     assert.equal((await settle({ usage_id: "wu_1", minutes: 2, rate_usd_per_min: 99 })).status, 400);
+    // No deployer ⇒ refuse: keys are per deployer, and falling back to the
+    // oldest one silently charges whoever deployed first.
+    const noDeployer = await h.call("POST", base,
+      { body: { usage_id: "wu_1", minutes: 2 }, headers: { Authorization: "Bearer runner-svc-token" } });
+    assert.equal(noDeployer.status, 400);
+    assert.equal(noDeployer.body?.code, "DEPLOYER_REQUIRED");
+    assert.equal(deployer.balance, 100, "refusal changed no balance");
     // Unknown deployment (wrong agent) → 404, no deduction.
     const wrongAgent = await h.call("POST",
       `/api/packs/internal/deployments/${encodeURIComponent(h.packId)}/no-such-agent/host-settle`,
-      { body: { usage_id: "wu_1", minutes: 1 }, headers: { Authorization: "Bearer runner-svc-token" } });
+      { body: { usage_id: "wu_1", minutes: 1, deployed_by: "host@x" }, headers: { Authorization: "Bearer runner-svc-token" } });
     assert.equal(wrongAgent.status, 404);
     assert.equal(deployer.balance, 100);
 
@@ -684,7 +691,7 @@ test("host-settle: a keyless deployment answers 409 NO_BILLING_KEY, not a deduct
     assert.equal(deploy.status, 200, JSON.stringify(deploy.body.body ?? deploy.body));
     const res = await h.call("POST",
       `/api/packs/internal/deployments/${encodeURIComponent(h.packId)}/bill-agent/host-settle`,
-      { body: { usage_id: "wu_k", minutes: 1 }, headers: { Authorization: "Bearer runner-svc-token" } });
+      { body: { usage_id: "wu_k", minutes: 1, deployed_by: "author@x" }, headers: { Authorization: "Bearer runner-svc-token" } });
     // fix-zhiyu-seat-settle-missing-billing-key D2: the deployment EXISTS but has
     // no billing key — that is a configuration fact, not "no such deployment".
     assert.equal(res.status, 409);
@@ -700,10 +707,58 @@ test("host-settle: an agent with no deployment row at all still answers 404", as
   try {
     const res = await h.call("POST",
       `/api/packs/internal/deployments/${encodeURIComponent(h.packId)}/never-deployed/host-settle`,
-      { body: { usage_id: "wu_n", minutes: 1 }, headers: { Authorization: "Bearer runner-svc-token" } });
+      { body: { usage_id: "wu_n", minutes: 1, deployed_by: "author@x" }, headers: { Authorization: "Bearer runner-svc-token" } });
     assert.equal(res.status, 404);
     assert.equal(res.body?.code, "NO_SUCH_DEPLOYMENT");
   } finally {
     await h.close();
+  }
+});
+
+test("host-settle: multiple deployers — deployed_by picks the payer, never the oldest", async () => {
+  const stub = await stubSub2api();
+  const a = stub.addUser("a@x");
+  a.balance = 100;
+  const b = stub.addUser("b@x");
+  b.balance = 100;
+  const keyA = stub.addKey(a);
+  const keyB = stub.addKey(b);
+  let current = { email: "a@x", groups: ["creators"] };
+  const h = await harness({
+    getUser: () => current,
+    sub2api: () => ({ baseUrl: `http://127.0.0.1:${stub.port}`, fetchImpl: wireTo(stub) }),
+  });
+  try {
+    const deployA = await h.call("POST", `/api/packs/${h.packId}/versions/1/deploy`, {
+      body: { billingKeys: { "bill-agent": keyA } },
+    });
+    assert.equal(deployA.status, 200, JSON.stringify(deployA.body));
+    current = { email: "b@x", groups: ["creators"] };
+    const deployB = await h.call("POST", `/api/packs/${h.packId}/versions/1/deploy`, {
+      body: { billingKeys: { "bill-agent": keyB } },
+    });
+    assert.equal(deployB.status, 200, JSON.stringify(deployB.body));
+
+    const base = `/api/packs/internal/deployments/${encodeURIComponent(h.packId)}/bill-agent/host-settle`;
+    const r = await h.call("POST", base, {
+      body: { usage_id: "wu_multi_1", minutes: 2, rate_usd_per_min: 0.5, deployed_by: "b@x" },
+      headers: { Authorization: "Bearer runner-svc-token" },
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(a.balance, 100, "A (the oldest key) was not charged");
+    assert.equal(b.balance, 99, "B — the named deployer — paid");
+
+    // The omitted-deployer case must not fall back to A either.
+    const missing = await h.call("POST", base, {
+      body: { usage_id: "wu_multi_2", minutes: 2, rate_usd_per_min: 0.5 },
+      headers: { Authorization: "Bearer runner-svc-token" },
+    });
+    assert.equal(missing.status, 400);
+    assert.equal(missing.body?.code, "DEPLOYER_REQUIRED");
+    assert.equal(a.balance, 100);
+    assert.equal(b.balance, 99);
+  } finally {
+    await h.close();
+    stub.server.close();
   }
 });

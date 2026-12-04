@@ -124,7 +124,7 @@ export async function initStore({ broadcast: broadcastFn }) {
 //   - markdown/text: { content } or { buffer }
 //   - url: { url }
 //   - reader types (docx/csv/html/json/xlsx/pptx): { buffer }
-export async function addDocument({ type, name, buffer, content, url }) {
+export async function addDocument({ type, name, buffer, content, url, owner = null }) {
   // Reject unsupported types here too: a JSON body can pass any `type`
   // straight through, and an unknown one must be a 415, not a NOT NULL crash.
   if (!SUPPORTED_TYPES.has(type)) {
@@ -135,7 +135,7 @@ export async function addDocument({ type, name, buffer, content, url }) {
   const id = randomUUID();
   const docName = name || defaultName(type, url, content);
   const now = new Date().toISOString();
-  db.upsertDocument({ id, name: docName, type, status: "queued", added_at: now });
+  db.upsertDocument({ id, name: docName, type, status: "queued", added_at: now, owner });
   try {
     const sourceText = await extractSourceText({ type, name: docName, buffer, content, url });
     if (!sourceText.trim()) throw new Error("Extraction produced empty text");
@@ -166,20 +166,22 @@ export async function addDocument({ type, name, buffer, content, url }) {
   }
 }
 
-export function listDocuments() {
-  return db.listDocuments(); // [{ id, name, type, status, addedAt, error }]
+export function listDocuments(owner = null) {
+  return db.listDocuments(owner); // [{ id, name, type, status, addedAt, error }]
 }
 
 // Return the extracted source text for a document (for the "view content" UI).
-export async function getDocumentContent(id) {
-  const doc = db.getDocument(id);
+export async function getDocumentContent(id, owner = null) {
+  const doc = db.getDocument(id, owner);
   return doc?.source_text ?? null;
 }
 
 // Delete a document (record + source text + index rows, via ON DELETE CASCADE).
-// Idempotent: a missing id succeeds.
-export async function removeDocument(id) {
-  db.deleteDocument(id);
+// Idempotent: a missing id succeeds. With an owner, a document owned by someone
+// else is reported as not removed and is left untouched.
+export async function removeDocument(id, owner = null) {
+  const removed = db.deleteDocument(id, owner);
+  if (!removed) return false;
   try {
     knowledge.removeDocumentProjection(id);
   } catch (err) {

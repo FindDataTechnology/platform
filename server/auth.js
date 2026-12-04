@@ -516,6 +516,10 @@ export function mpUserFromToken(ctx, req) {
   if (typeof auth !== "string" || !auth.startsWith("Bearer ")) return null;
   const payload = ctx.mpAuth?.verifyToken(auth.slice(7));
   if (!payload) return null;
+  // Steward-kind device tokens share the JWT secret but are reporting-door
+  // only (add-cell-lifecycle 4.1) — the gateway's sessionEligibleToken already
+  // refuses them, and this is the same door on the cell side.
+  if (payload.kind === "steward") return null;
   return { email: payload.email, groups: payload.groups ?? [], mp: true };
 }
 
