@@ -273,7 +273,9 @@ const EXCLUDE_PATHS = new Set([
   "docs/spider-heal-fleet-egress-handoff.md", // spider-heal runner egress handoff: tailnet IPs, cluster names, PAT plumbing
   "docs/pack-source-lineage.md", // pack source-ownership matrix: private repo names (fd-craw-private), gitee wiring, packIds, ops accounts
   "docs/handoff-last-four-steps.md", // cross-session handoff: cites the private repo name (fd-craw-private) and branch/PR plumbing; same class as the three handoffs above
-  "docs/ux/main-flow-design-2026-12-04.md", // internal main-flow UX design (2026-12-04): cites fd-infra-deploy manifest paths and cluster node names (cheap-6); same class as the internal handoff/ops docs above, not for the public drop
+  "docs/ux/main-flow-design-2026-12-04.md",
+  "docs/runbooks/shard-cutover.md", // ops runbook: names the private manifests repo (fd-infra-deploy) and the platform Router/shard internals a public reader has no business operating; same class as the ops docs above
+ // internal main-flow UX design (2026-12-04): cites fd-infra-deploy manifest paths and cluster node names (cheap-6); same class as the internal handoff/ops docs above, not for the public drop
   // 谱系闸（unify-supply-spine-lineage D1，2026-11-21）：判据本身就是「部署清单里的
   // image tag ↔ 台账 ↔ 出片仓」三方的路径，注释里必须写出 fd-infra-deploy 的清单位置。
   // 它是**私有仓内部的运维闸**，公开快照里既没有 fd-infra-deploy 也没有那份清单，
