@@ -4391,6 +4391,8 @@
       "alreadyRunning": "A turn is already in flight — delivery rides it",
       "effort": "Thinking depth",
       "effortInherit": "Inherit (team/cell default)",
+      "harness": "Execution harness",
+      "harnessInherit": "Inherit (platform default)",
       "contextBudget": "Context budget (tokens/turn)",
       "contextBudgetUnlimited": "Unlimited",
       "contextBudgetInvalid": "Context budget must be a positive integer (tokens per turn)",

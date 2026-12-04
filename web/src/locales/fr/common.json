@@ -4391,6 +4391,8 @@
       "alreadyRunning": "Un tour est déjà en cours — la livraison s'y joint",
       "effort": "Profondeur de raisonnement",
       "effortInherit": "Hériter (équipe/cellule)",
+      "harness": "Harness d'exécution",
+      "harnessInherit": "Hériter (plateforme)",
       "contextBudget": "Budget de contexte (tokens/tour)",
       "contextBudgetUnlimited": "Illimité",
       "contextBudgetInvalid": "Le budget doit être un entier positif (tokens par tour)",

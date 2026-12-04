@@ -4391,6 +4391,8 @@
       "alreadyRunning": "実行中のターンがあります——今回の納品はそれに同行します",
       "effort": "思考深度",
       "effortInherit": "継承（エージェントチーム/セル既定）",
+      "harness": "実行ハーネス",
+      "harnessInherit": "継承（プラットフォーム既定）",
       "contextBudget": "コンテキスト予算（トークン/ターン）",
       "contextBudgetUnlimited": "無制限",
       "contextBudgetInvalid": "予算は正の整数で指定してください（ターンあたりトークン）",

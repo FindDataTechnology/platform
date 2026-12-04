@@ -4391,6 +4391,8 @@
       "alreadyRunning": "Ya hay un turno en curso — la entrega lo acompaña",
       "effort": "Profundidad de razonamiento",
       "effortInherit": "Heredar (equipo/celda)",
+      "harness": "Harness de ejecución",
+      "harnessInherit": "Heredar (plataforma)",
       "contextBudget": "Presupuesto de contexto (tokens/turno)",
       "contextBudgetUnlimited": "Sin límite",
       "contextBudgetInvalid": "El presupuesto debe ser un entero positivo (tokens por turno)",
