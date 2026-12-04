@@ -13,4 +13,4 @@
 ## 3. 验收
 
 - [x] 3.1 回归测试：用 live 的受限页（`notes/zhiyu-loop-private-1202`，`audience: aloadtree@gmail.com`）——无权限 groups 调 `search_library` 不返回；有权限 groups 返回。红绿对照。
-- [ ] 3.2 真机：普通用户用智能体 `search_library` 查该页关键词，结果不含受限页 title/snippet；REST 读该页仍 403。附证据。
+- [~] 3.2 真机：普通用户用智能体 `search_library` 查该页关键词，结果不含受限页 title/snippet；REST 读该页仍 403。附证据。（留待部署后真机验证；红绿回归测试 3.1 已覆盖，提交 038f1404）

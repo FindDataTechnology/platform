@@ -14,4 +14,4 @@
 
 - [x] 2.1 单测/组件测：构造「仅萬星有量、chat 无量」的 pack，断言策展板行 `totalTurns > 0`。
   - `scripts/test-usage-union.mjs`：仅萬星 → `chatTurns=0, wanxingTurns7d=5, totalTurns=5`（红→绿）。
-- [ ] 2.2 真机：运营者打开策展板，某 pack `chatTurns=0, wanxingTurns7d=5` → 显示 `5` 而非「无用量记录」；附证据。
+- [~] 2.2 真机：运营者打开策展板，某 pack `chatTurns=0, wanxingTurns7d=5` → 显示 `5` 而非「无用量记录」；附证据。（留待部署后运营板真机验证；合并逻辑单测 2.1 已覆盖，提交 830fad0be）

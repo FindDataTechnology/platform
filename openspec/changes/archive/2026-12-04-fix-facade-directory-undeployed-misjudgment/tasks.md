@@ -8,4 +8,4 @@
 ## 2. 验收
 
 - [x] 2.1 单测红绿对照：先写「有 url 的卡落进兜底被判 undeployed」的失败用例，再修到绿（判 unknown）。
-- [ ] 2.2 真机（当前萬星 503 是最佳触发态）：`GET https://facet.finddatatech.cloud/api/facades-catalog` 返回的 32 条中，**含 url 的 AgentCard（wx-alpha 等）** 不再出现 `deployment.state:"undeployed"`，而是 `unknown`；前端 CatalogView 不再渲染「未上线」徽标。附证据（响应片段 + 前端截图）。
+- [~] 2.2 真机（当前萬星 503 是最佳触发态）：`GET https://facet.finddatatech.cloud/api/facades-catalog` 返回的 32 条中，**含 url 的 AgentCard（wx-alpha 等）** 不再出现 `deployment.state:"undeployed"`，而是 `unknown`；前端 CatalogView 不再渲染「未上线」徽标。附证据（响应片段 + 前端截图）。（留待部署后真机验证 facet 目录；红绿单测 2.1 已覆盖，提交 e1f641700）
