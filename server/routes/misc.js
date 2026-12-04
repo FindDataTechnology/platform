@@ -585,7 +585,7 @@ export function registerMiscRoutes(ctx) {
     return result.normalized;
   };
 
-  app.get("/api/config", (req, res) => {
+  app.get("/api/config", async (req, res) => {
     // The resolved layout (layout-configuration): the server composes all four
     // layers (factory/deployment/role/user) plus the facts it owns, and the
     // client renders straight from the answer — no layer precedence logic in
@@ -607,7 +607,7 @@ export function registerMiscRoutes(ctx) {
       documentsEnabled: db.isDbReady(),
       // Substrate kernel seam status (facet-substrate-kernel): which of the four
       // host-agnostic routes resolve. Summary only — no file paths leave the server.
-      kernel: kernelSummary(),
+      kernel: await kernelSummary(),
       // Pack marketplace surfaces (add-pack-marketplace): shown only on
       // gateway-fronted deployments — the market/publish APIs live on the
       // gateway, which a local single-process deployment does not have.
