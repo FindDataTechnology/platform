@@ -9,7 +9,6 @@
   },
   "common": {
     "search": "Rechercher",
-
     "loading": "Chargement…",
     "cancel": "Annuler",
     "confirm": "Confirmer",
@@ -766,7 +765,8 @@
         "headersInvalid": "Les en-têtes doivent être un JSON valide"
       },
       "bundledWiringHint": "La connexion de cet outil se gère dans Paramètres → Connexions → Service de recherche.",
-      "goConnect": "Ouvrir la carte de connexion →"
+      "goConnect": "Ouvrir la carte de connexion →",
+      "advanced": "Avancé"
     },
     "skills": {
       "title": "Compétences",
@@ -1146,7 +1146,13 @@
       "chatKeyPlaceholder": "Clé de conversation avec ce bot",
       "bind": "Lier",
       "delete": "Supprimer {{name}}"
-    }
+    },
+    "allowedSenders": "Expéditeurs autorisés",
+    "allowedSendersPlaceholder": "Un identifiant d'expéditeur par ligne, ex. wxid_abc123",
+    "allowedSendersHint": "Seuls ces expéditeurs peuvent joindre ce bot. Laisser vide pour autoriser tout le monde.",
+    "allowedSendersRequiredForTools": "Activer les outils requiert au moins un expéditeur autorisé, sinon le bot exécuterait des outils pour n'importe qui.",
+    "senderBlocked_one": "{{count}} message bloqué par la liste d'expéditeurs autorisés (dernier {{when}})",
+    "senderBlocked_other": "{{count}} messages bloqués par la liste d'expéditeurs autorisés (dernier {{when}})"
   },
   "assistant": {
     "name": "Assistant {{brand}}",
@@ -2159,7 +2165,6 @@
       "landFailedGeneric": "Échec de la création",
       "rebuildConfirm": "Votre équipe a été créée depuis le pack source v{{fleet}}. La source est désormais en v{{latest}}.\n\nOK = reconstruire la structure depuis la nouvelle version (postes et liens remplacés ; nom/état/lien de partage inchangés) ;\nAnnuler = conserver vos modifications dans 谦面 et décider plus tard."
     },
-
     "entries": {
       "intro": "Présentation",
       "packs": "Marché des agents",
@@ -2234,7 +2239,6 @@
     "toPlaceholder": "Vers…",
     "addEdge": "+ Ajouter un lien",
     "edgesFootnote": "Les liens trigger / fanout / event dépendent de la planification et de sources externes : ce sont des réglages du domaine d'exécution, définis sur la plateforme.",
-
     "title": "Mes équipes",
     "create": "Nouvelle équipe",
     "empty": "Aucune équipe pour l'instant : créez-en une.",
@@ -2934,7 +2938,9 @@
       "recompute": "Enregistrer et recalculer la couverture",
       "coverageAdvisory": "L'anglais couvre {{covered}}/{{total}} champs de surface (la publication communautaire n'est jamais bloquée)",
       "coverageUnknown": "Couverture non calculée — utilisez Enregistrer et recalculer",
-      "officialGateHint": "Publication officielle bloquée par la porte de couverture anglaise — lacunes ci-dessous, cliquez pour naviguer"
+      "officialGateHint": "Publication officielle bloquée par la porte de couverture anglaise — lacunes ci-dessous, cliquez pour naviguer",
+      "mcpDescription": "Description MCP (zh)",
+      "mcpDescriptionEn": "Description MCP (en)"
     },
     "bridge": {
       "title": "Importé depuis le preset : {{skills}} compétences, {{servers}} serveurs. Non migré :",
@@ -3006,15 +3012,42 @@
       "vacantOccupiedBy": "Cible déjà détenue par « {{post}} » dans « {{fleet}} »",
       "vacantOccupiedIntra": "Un autre poste de ce modèle détient la même cible",
       "vacantKind": {
-        "pack-preset": { "cause": "Préréglage du pack non matérialisé", "next": "Réinstallez ou réparez le pack, ou remplacez ce poste par une autre persona." },
-        "auditor": { "cause": "Auditeur absent", "next": "Créez ou sélectionnez d'abord cette persona auditrice." },
-        "existing-persona": { "cause": "Persona absente", "next": "Créez ou sélectionnez d'abord cette persona." },
-        "existing-cluster": { "cause": "Cluster absent", "next": "Créez ou activez ce cluster, puis reprovisionnez." },
-        "existing-a2a": { "cause": "Service externe inaccessible", "next": "Vérifiez que le service externe est en ligne et joignable." },
-        "tool": { "cause": "Outil non résolu", "next": "Vérifiez que le serveur MCP qui fournit cet outil est enregistré et activé." },
-        "bot": { "cause": "Bot de canal absent", "next": "Connectez le canal, ou installez le pack qui fournit ce bot." },
-        "conflict": { "cause": "Cible déjà prise", "next": "La cible est déjà détenue ; remplacez ce poste ou libérez l'existant d'abord." },
-        "unknown": { "cause": "À traiter par vous", "next": "La cible de ce poste est indisponible — remplacez le poste ou renseignez la cible manuellement." }
+        "pack-preset": {
+          "cause": "Préréglage du pack non matérialisé",
+          "next": "Réinstallez ou réparez le pack, ou remplacez ce poste par une autre persona."
+        },
+        "auditor": {
+          "cause": "Auditeur absent",
+          "next": "Créez ou sélectionnez d'abord cette persona auditrice."
+        },
+        "existing-persona": {
+          "cause": "Persona absente",
+          "next": "Créez ou sélectionnez d'abord cette persona."
+        },
+        "existing-cluster": {
+          "cause": "Cluster absent",
+          "next": "Créez ou activez ce cluster, puis reprovisionnez."
+        },
+        "existing-a2a": {
+          "cause": "Service externe inaccessible",
+          "next": "Vérifiez que le service externe est en ligne et joignable."
+        },
+        "tool": {
+          "cause": "Outil non résolu",
+          "next": "Vérifiez que le serveur MCP qui fournit cet outil est enregistré et activé."
+        },
+        "bot": {
+          "cause": "Bot de canal absent",
+          "next": "Connectez le canal, ou installez le pack qui fournit ce bot."
+        },
+        "conflict": {
+          "cause": "Cible déjà prise",
+          "next": "La cible est déjà détenue ; remplacez ce poste ou libérez l'existant d'abord."
+        },
+        "unknown": {
+          "cause": "À traiter par vous",
+          "next": "La cible de ce poste est indisponible — remplacez le poste ou renseignez la cible manuellement."
+        }
       },
       "noParams": "Aucun emplacement de paramètre — provisionnez directement.",
       "paramInvalidServer": "Paramètre « {{name}} » invalide : {{reason}}",
@@ -3479,6 +3512,40 @@
       "draftUpdated": "Brouillon mis à jour",
       "multiTurnHint": "Décrivez quoi changer ; chaque tour porte le brouillon courant.",
       "provenance": "Brouillon IA · tour {{n}}"
+    },
+    "acceptance": {
+      "add": "Ajouter un contrôle d'acceptation",
+      "anyPost": "N'importe quel poste",
+      "expect": "Nombre attendu",
+      "id": "ID",
+      "overCap": "{{n}} contrôles de juge — {{cap}} maximum",
+      "rubric": "Grille d'évaluation",
+      "title": "Contrôles d'acceptation"
+    },
+    "post": {
+      "add": "Ajouter un poste",
+      "addSlot": "Ajouter un emplacement KPI",
+      "cadence": "Planification",
+      "cadenceCustom": "Personnalisée (cron)",
+      "cadenceDaily": "Quotidienne",
+      "cadenceHourly": "Horaire",
+      "cadenceInvalid": "Planification invalide",
+      "cadenceNone": "Sans planification",
+      "kpiSlots": "Emplacements KPI",
+      "name": "Nom",
+      "noParent": "Aucun parent",
+      "parent": "Poste parent",
+      "promptPlaceholder": "Invite à exécuter à chaque exécution planifiée",
+      "promptRequired": "Un poste planifié nécessite une invite",
+      "remove": "Supprimer le poste",
+      "save": "Enregistrer le poste",
+      "slotKey": "Clé",
+      "slotLabel": "Libellé",
+      "slotUnit": "Unité",
+      "title": "Poste",
+      "titleRequired": "Le titre est obligatoire",
+      "tzPlaceholder": "Fuseau horaire, ex. Asia/Shanghai",
+      "untitled": "Poste sans titre"
     }
   },
   "overlay": {
@@ -4550,7 +4617,6 @@
   },
   "facetCurate": {
     "loading": "Chargement…",
-
     "gaps": {
       "title": "Champs d'affichage manquants",
       "lead": "Champs facultatifs que l'auteur n'a pas encore rédigés : ici on demande s'ils sont déclarés, pas s'ils sont traduits. Un paquet sans eux se publie quand même, mais sa carte ne peut que se rabattre sur la description.",
@@ -5055,6 +5121,12 @@
     },
     "overview": {
       "title": "Aperçu · entonnoir et rythme de la semaine"
+    },
+    "declaration": {
+      "title": "Mémoire déclarée par le pack",
+      "degraded": "La déclaration de mémoire du pack est illisible.",
+      "hint": "Les valeurs déclarées viennent du manifeste du pack installé ; les valeurs héritées et effectives viennent du service de mémoire.",
+      "unexecutedList": "Pas encore exécuté : {{keys}}"
     }
   },
   "blueprints": {
@@ -5587,7 +5659,8 @@
     "fillRequired": "Veuillez renseigner : {{fields}}",
     "filePlaceholder": "Référence de ressource ou lien",
     "yes": "Oui",
-    "no": "Non"
+    "no": "Non",
+    "pending": "En attente"
   },
   "teamDirectory": {
     "title": "Annuaire des équipes",

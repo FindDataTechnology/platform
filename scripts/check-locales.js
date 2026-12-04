@@ -105,11 +105,18 @@ const BASELINE_FILE = path.join(root, "scripts", "locale-coverage-baseline.txt")
 
 const baselineKeys = new Set();
 let baselineStale = 0;
+let baselineDateErrors = 0;
 if (fs.existsSync(BASELINE_FILE)) {
   for (const raw of fs.readFileSync(BASELINE_FILE, "utf8").split("\n")) {
     const line = raw.trim();
     if (!line || line.startsWith("#")) continue;
     baselineKeys.add(line.split(/\s+#/)[0].trim());
+    // 豁免不是状态：每行都得住明车道 + 日期（YYYY-MM-DD），否则无从判断何时该清。
+    const comment = (line.split(/\s+#/)[1] ?? "").trim();
+    if (!/\d{4}-\d{2}-\d{2}/.test(comment)) {
+      console.error(`[check-locales] baseline entry lacks a date (YYYY-MM-DD): ${line}`);
+      baselineDateErrors++;
+    }
   }
 }
 
@@ -118,7 +125,11 @@ if (fs.existsSync(BASELINE_FILE)) {
 // 的复数形式——只按字面查会把真存在的键报成缺失（首版就这样误报了
 // `fleet.live.summary`）。任一带复数后缀的形式在场即视为已解析。
 const PLURAL_SUFFIXES = ["_zero", "_one", "_two", "_few", "_many", "_other"];
-const hasKey = (base) => sourceKeys.has(base) || PLURAL_SUFFIXES.some((s) => sourceKeys.has(base + s));
+// 判的是「五语全缺」，不是「en 缺」：某个 t() 键只有在**每个** locale 都查不到时
+// 才会渲染成裸键。逐语比较（上面）已兜住单语漂移，这里再看一眼全体。
+const allLocaleKeys = new Set(locales.flatMap((l) => [...collectKeys(loadLocale(l))]));
+const hasKey = (base) =>
+  allLocaleKeys.has(base) || PLURAL_SUFFIXES.some((s) => allLocaleKeys.has(base + s));
 
 function* walk(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -155,8 +166,8 @@ const enforced = [...unknownKeys.entries()].filter(([k]) => isEnforced(k));
 const baselined = [...unknownKeys.entries()].filter(([k]) => !isEnforced(k) && baselineKeys.has(k));
 const fresh = [...unknownKeys.entries()].filter(([k]) => !isEnforced(k) && !baselineKeys.has(k));
 
-// 基线缩水的两种情形都只是提示，不判红：键被补上了（好事，删基线行跟上）、
-// 或那处 t() 被删了（也是好事）。基线**长期**不缩水才是该被问的问题。
+// 基线缩水（键补上了 / 那处 t() 删了）本身是好事，但基线行留着就变成无人问的
+// 永久豁免。所以 stale 判红，强制删行——空基线是目标状态。
 const stillMissing = new Set([...enforced.map(([k]) => k), ...baselined.map(([k]) => k)]);
 for (const k of baselineKeys) if (!stillMissing.has(k)) baselineStale++;
 
@@ -166,26 +177,26 @@ if (baselined.length) {
   );
 }
 if (baselineStale) {
-  console.log(
+  console.error(
     `[check-locales] ${baselineStale} baseline line(s) no longer needed — delete them from scripts/locale-coverage-baseline.txt.`,
   );
 }
 
 if (enforced.length) {
-  console.error(`\n[check-locales] ${enforced.length} key(s) referenced in code but absent from '${SOURCE}':`);
+  console.error(`\n[check-locales] ${enforced.length} key(s) referenced in code but absent from every locale:`);
   for (const [key, files] of enforced) console.error(`  - ${key}  ← ${[...files].join(", ")}`);
   console.error(`\nThese are in ${ENFORCED_PREFIXES.join(" / ")} — this change owns them and they cannot be baselined.`);
 }
 
 if (fresh.length) {
-  console.error(`\n[check-locales] ${fresh.length} NEW key(s) referenced in code but absent from '${SOURCE}':`);
+  console.error(`\n[check-locales] ${fresh.length} NEW key(s) referenced in code but absent from every locale:`);
   for (const [key, files] of fresh) console.error(`  - ${key}  ← ${[...files].join(", ")}`);
   console.error("\nThese would render as raw key strings at runtime. Add the string to every locale,");
   console.error("or (rarely) record it in scripts/locale-coverage-baseline.txt with a lane and a date.");
 }
 
 // One exit, after both lists — a run that trips both must show both.
-if (enforced.length || fresh.length) process.exit(1);
+if (enforced.length || fresh.length || baselineStale || baselineDateErrors) process.exit(1);
 console.log(`[check-locales] code-side key references OK (${ENFORCED_PREFIXES.join(", ")}; baseline ${baselineKeys.size}).`);
 
 // ── 动态键的枚举完整性（redesign-zhiyu-surfaces 实证） ─────────────────────

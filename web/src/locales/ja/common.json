@@ -9,7 +9,6 @@
   },
   "common": {
     "search": "検索",
-
     "loading": "読み込み中…",
     "cancel": "キャンセル",
     "confirm": "確認",
@@ -766,7 +765,8 @@
         "headersInvalid": "ヘッダーは有効なJSONである必要があります"
       },
       "bundledWiringHint": "このツールの接続設定は 設定 → 接続 → 検索サービス で管理します。",
-      "goConnect": "接続カードを開く →"
+      "goConnect": "接続カードを開く →",
+      "advanced": "詳細"
     },
     "skills": {
       "title": "スキル",
@@ -1146,7 +1146,13 @@
       "chatKeyPlaceholder": "このボットとの会話キー",
       "bind": "紐付け",
       "delete": "{{name}} を削除"
-    }
+    },
+    "allowedSenders": "許可された送信者",
+    "allowedSendersPlaceholder": "1行に1つの送信者ID（例: wxid_abc123）",
+    "allowedSendersHint": "これらの送信者のみがこのボットに到達できます。空欄なら全員を許可します。",
+    "allowedSendersRequiredForTools": "ツールを有効にするには許可された送信者が最低1件必要です。そうでないとボットが誰に対してもツールを実行してしまいます。",
+    "senderBlocked_one": "送信者許可リストにより {{count}} 件のメッセージをブロックしました（最終 {{when}}）",
+    "senderBlocked_other": "送信者許可リストにより {{count}} 件のメッセージをブロックしました（最終 {{when}}）"
   },
   "assistant": {
     "name": "{{brand}} アシスタント",
@@ -2159,7 +2165,6 @@
       "landFailedGeneric": "作成に失敗しました",
       "rebuildConfirm": "チームはソースパック v{{fleet}} から作成されました。ソースは v{{latest}} に更新されています。\n\nOK = 新しいバージョンで構造を再構築（ポストとエッジを置換、名前/状態/共有リンクは変更なし）；\nキャンセル = 謙面での変更を保持し、後で決める。"
     },
-
     "entries": {
       "intro": "紹介",
       "packs": "エージェント市場",
@@ -2234,7 +2239,6 @@
     "toPlaceholder": "へ…",
     "addEdge": "+ エッジを追加",
     "edgesFootnote": "trigger / fanout / event 系のエッジはスケジューリングと外部ソースに依存し、実行ドメインの設定としてプラットフォーム側で行います。",
-
     "title": "マイチーム",
     "create": "新しいチーム",
     "empty": "チームはまだありません。作成してください。",
@@ -2934,7 +2938,9 @@
       "recompute": "保存してカバー率を計算",
       "coverageAdvisory": "英語カバー {{covered}}/{{total}} 組織面（コミュニティ公開はブロックされません）",
       "coverageUnknown": "未計算——「保存して計算」を押してください",
-      "officialGateHint": "英語カバー門により公式公開が停止——欠项は下記、クリックで該当欄へ"
+      "officialGateHint": "英語カバー門により公式公開が停止——欠项は下記、クリックで該当欄へ",
+      "mcpDescription": "MCP 説明（中国語）",
+      "mcpDescriptionEn": "MCP 説明（英語）"
     },
     "bridge": {
       "title": "プリセットから移行：スキル {{skills}} 件、サーバー {{servers}} 件。移行されなかった項目：",
@@ -3006,15 +3012,42 @@
       "vacantOccupiedBy": "目標は「{{fleet}}」の「{{post}}」が既に保持しています",
       "vacantOccupiedIntra": "このテンプレート内の別のポストが同じ目標を保持しています",
       "vacantKind": {
-        "pack-preset": { "cause": "pack プリセットが未実体化", "next": "pack を再インストール／修復するか、このポストを別のペルソナに差し替えてください。" },
-        "auditor": { "cause": "監査官が不在", "next": "先にその監査官ペルソナを作成または選択してください。" },
-        "existing-persona": { "cause": "ペルソナが不在", "next": "先にそのペルソナを作成または選択してください。" },
-        "existing-cluster": { "cause": "クラスタが不在", "next": "そのクラスタを作成または有効化してから再実体化してください。" },
-        "existing-a2a": { "cause": "外部サービスに到達不可", "next": "外部サービスがオンラインで到達可能か確認してください。" },
-        "tool": { "cause": "ツール未解決", "next": "このツールを提供する MCP サーバーが登録・有効化されているか確認してください。" },
-        "bot": { "cause": "チャネル bot が不在", "next": "対応するチャネルを接続するか、この bot を提供する pack をインストールしてください。" },
-        "conflict": { "cause": "目標が既に確保済み", "next": "目標は既に保持されています。このポストを差し替えるか、既存のポストを先に解放してください。" },
-        "unknown": { "cause": "対応が必要", "next": "このポストの目標は利用できません——ポストを差し替えるか目標を手動で補ってください。" }
+        "pack-preset": {
+          "cause": "pack プリセットが未実体化",
+          "next": "pack を再インストール／修復するか、このポストを別のペルソナに差し替えてください。"
+        },
+        "auditor": {
+          "cause": "監査官が不在",
+          "next": "先にその監査官ペルソナを作成または選択してください。"
+        },
+        "existing-persona": {
+          "cause": "ペルソナが不在",
+          "next": "先にそのペルソナを作成または選択してください。"
+        },
+        "existing-cluster": {
+          "cause": "クラスタが不在",
+          "next": "そのクラスタを作成または有効化してから再実体化してください。"
+        },
+        "existing-a2a": {
+          "cause": "外部サービスに到達不可",
+          "next": "外部サービスがオンラインで到達可能か確認してください。"
+        },
+        "tool": {
+          "cause": "ツール未解決",
+          "next": "このツールを提供する MCP サーバーが登録・有効化されているか確認してください。"
+        },
+        "bot": {
+          "cause": "チャネル bot が不在",
+          "next": "対応するチャネルを接続するか、この bot を提供する pack をインストールしてください。"
+        },
+        "conflict": {
+          "cause": "目標が既に確保済み",
+          "next": "目標は既に保持されています。このポストを差し替えるか、既存のポストを先に解放してください。"
+        },
+        "unknown": {
+          "cause": "対応が必要",
+          "next": "このポストの目標は利用できません——ポストを差し替えるか目標を手動で補ってください。"
+        }
       },
       "noParams": "パラメータスロットなし——そのまま実体化できます。",
       "paramInvalidServer": "パラメータ「{{name}}」が不正：{{reason}}",
@@ -3479,6 +3512,40 @@
       "draftUpdated": "下書きを更新しました",
       "multiTurnHint": "変更したい点を続けてください。毎回現在の下書きを引き継ぎます。",
       "provenance": "AI 起草 · {{n}} 回目"
+    },
+    "acceptance": {
+      "add": "受け入れ項目を追加",
+      "anyPost": "任意のポスト",
+      "expect": "期待件数",
+      "id": "ID",
+      "overCap": "審査項目 {{n}} 件 — 上限は {{cap}} 件です",
+      "rubric": "評価基準",
+      "title": "受け入れ項目"
+    },
+    "post": {
+      "add": "ポストを追加",
+      "addSlot": "KPI スロットを追加",
+      "cadence": "スケジュール",
+      "cadenceCustom": "カスタム（cron）",
+      "cadenceDaily": "毎日",
+      "cadenceHourly": "毎時",
+      "cadenceInvalid": "スケジュールが無効です",
+      "cadenceNone": "スケジュールなし",
+      "kpiSlots": "KPI スロット",
+      "name": "名前",
+      "noParent": "親なし",
+      "parent": "親ポスト",
+      "promptPlaceholder": "定時実行ごとに実行するプロンプト",
+      "promptRequired": "スケジュールされたポストにはプロンプトが必要です",
+      "remove": "ポストを削除",
+      "save": "ポストを保存",
+      "slotKey": "キー",
+      "slotLabel": "ラベル",
+      "slotUnit": "単位",
+      "title": "ポスト",
+      "titleRequired": "タイトルは必須です",
+      "tzPlaceholder": "タイムゾーン（例: Asia/Shanghai）",
+      "untitled": "無題のポスト"
     }
   },
   "overlay": {
@@ -4550,7 +4617,6 @@
   },
   "facetCurate": {
     "loading": "読み込み中…",
-
     "gaps": {
       "title": "表示フィールドの欠落",
       "lead": "作者がまだ書いていない任意フィールドです。ここで問うのは「宣言したか」で、翻訳は別の話です。一つも書かなくても公開はできますが、カードは説明文の冒頭に戻るしかありません。",
@@ -5055,6 +5121,12 @@
     },
     "overview": {
       "title": "概要 · 蒸留ファネルと今週のリズム"
+    },
+    "declaration": {
+      "title": "pack が宣言するメモリ",
+      "degraded": "pack のメモリ宣言を読み取れませんでした。",
+      "hint": "宣言値はインストール済み pack manifest から、継承値と有効値はメモリサービスから取得します。",
+      "unexecutedList": "未実行: {{keys}}"
     }
   },
   "blueprints": {
@@ -5587,7 +5659,8 @@
     "fillRequired": "次を入力してください：{{fields}}",
     "filePlaceholder": "リソース参照またはリンク",
     "yes": "はい",
-    "no": "いいえ"
+    "no": "いいえ",
+    "pending": "保留中"
   },
   "teamDirectory": {
     "title": "チームディレクトリ",

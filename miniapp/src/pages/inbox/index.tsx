@@ -13,7 +13,7 @@
 // 改动证据以可读文本呈现，动作集合不变。
 
 import { useCallback, useState } from "react";
-import { ScrollView, Text, View } from "@tarojs/components";
+import { Picker, ScrollView, Text, View } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
 import PageHeader from "@/components/PageHeader";
 // Types AND ordering come from the shared package — this page used to keep its
@@ -27,6 +27,7 @@ import {
 } from "@platform/core";
 import { authHeaders, refreshToken } from "@/lib/auth";
 import { baseUrl } from "@/lib/config";
+import { resolveChoice } from "@/lib/inbox-choice";
 
 type Segment = "waiting" | "inflight";
 
@@ -65,6 +66,8 @@ export default function InboxPage() {
   const [segment, setSegment] = useState<Segment>("waiting");
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // 每个条目的裁决选项(默认推荐值),与 web choiceByItem 同键(itemRef)。
+  const [choiceByItem, setChoiceByItem] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -101,7 +104,7 @@ export default function InboxPage() {
     try {
       const body: Record<string, unknown> = {};
       if (action.op === "approve" || action.op === "amend") {
-        body.choice = item.recommendation ?? item.options?.[0]?.value ?? "";
+        body.choice = resolveChoice(item, choiceByItem[item.itemRef]);
       }
       const r = await request(action.endpoint, { method: action.method, body });
       if (r.status >= 200 && r.status < 300) {
@@ -195,6 +198,9 @@ export default function InboxPage() {
               const reject = it.actions.find((a) => a.op === "reject");
               const other = it.actions.find((a) => a.op !== "approve" && a.op !== "accept" && a.op !== "reject" && a.op !== "amend" && a.op !== "evaluate");
               const evalAction = it.actions.find((a) => a.op === "evaluate");
+              const options = it.options ?? [];
+              const choiceValue = resolveChoice(it, choiceByItem[it.itemRef]);
+              const choiceIdx = Math.max(0, options.findIndex((o) => o.value === choiceValue));
               return (
                 <View key={`${it.laneId}:${it.itemRef}`} className="command-card" data-testid={`mp-inbox-item-${it.itemRef}`}>
                   <View className="command-card-head">
@@ -211,6 +217,23 @@ export default function InboxPage() {
                       {it.evaluation.status === "unevaluated" ? "未评测（不视为通过）" : "已评测 · 未通过"}
                       {it.evaluation.reason ? `：${it.evaluation.reason}` : ""}
                     </Text>
+                  ) : null}
+                  {/* 有选项的裁决先给选择器:用户看得到、改得了「同意」的是哪个
+                      选项(默认服务端推荐),提交取这里的值。 */}
+                  {options.length > 0 ? (
+                    <Picker
+                      mode="selector"
+                      range={options.map((o) => o.label)}
+                      value={choiceIdx}
+                      onChange={(e) => {
+                        const picked = options[Number(e.detail.value)];
+                        if (picked) setChoiceByItem((m) => ({ ...m, [it.itemRef]: picked.value }));
+                      }}
+                    >
+                      <View className="inbox-choice" data-testid={`mp-inbox-choice-${it.itemRef}`}>
+                        <Text className="inbox-choice-text">裁决选项：{options[choiceIdx]?.label ?? choiceValue} ▾</Text>
+                      </View>
+                    </Picker>
                   ) : null}
                   <View className="inbox-actions">
                     {approve ? (

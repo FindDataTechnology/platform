@@ -9,7 +9,6 @@
   },
   "common": {
     "search": "Buscar",
-
     "loading": "Cargando…",
     "cancel": "Cancelar",
     "confirm": "Confirmar",
@@ -766,7 +765,8 @@
         "headersInvalid": "Los encabezados deben ser JSON válido"
       },
       "bundledWiringHint": "La conexión de esta herramienta se configura en Ajustes → Conexiones → Servicio de búsqueda.",
-      "goConnect": "Abrir la tarjeta de conexión →"
+      "goConnect": "Abrir la tarjeta de conexión →",
+      "advanced": "Avanzado"
     },
     "skills": {
       "title": "Habilidades",
@@ -1146,7 +1146,13 @@
       "chatKeyPlaceholder": "Clave de chat con este bot",
       "bind": "Vincular",
       "delete": "Eliminar {{name}}"
-    }
+    },
+    "allowedSenders": "Remitentes permitidos",
+    "allowedSendersPlaceholder": "Un ID de remitente por línea, p. ej. wxid_abc123",
+    "allowedSendersHint": "Solo estos remitentes pueden llegar a este bot. Déjalo vacío para permitir a todos.",
+    "allowedSendersRequiredForTools": "Activar las herramientas requiere al menos un remitente permitido; de lo contrario el bot ejecutaría herramientas para cualquiera.",
+    "senderBlocked_one": "{{count}} mensaje bloqueado por la lista de remitentes permitidos (último {{when}})",
+    "senderBlocked_other": "{{count}} mensajes bloqueados por la lista de remitentes permitidos (último {{when}})"
   },
   "assistant": {
     "name": "Asistente de {{brand}}",
@@ -2159,7 +2165,6 @@
       "landFailedGeneric": "Error al crear",
       "rebuildConfirm": "Tu equipo se creó desde el paquete de origen v{{fleet}}. El origen está ahora en v{{latest}}.\n\nAceptar = reconstruir la estructura con la nueva versión (se reemplazan puestos y aristas; nombre/estado/enlace para compartir no cambian);\nCancelar = conservar tus cambios en 谦面 y decidir más tarde."
     },
-
     "entries": {
       "intro": "Introducción",
       "packs": "Mercado de agentes",
@@ -2234,7 +2239,6 @@
     "toPlaceholder": "Hacia…",
     "addEdge": "+ Añadir arista",
     "edgesFootnote": "Las aristas trigger / fanout / event dependen de la programación y de fuentes externas: son configuración del dominio de ejecución definida en la plataforma.",
-
     "title": "Mis equipos",
     "create": "Nuevo equipo",
     "empty": "Aún no hay equipos: crea uno.",
@@ -2934,7 +2938,9 @@
       "recompute": "Guardar y recalcular cobertura",
       "coverageAdvisory": "El inglés cubre {{covered}}/{{total}} campos de superficie (publicar community nunca se bloquea)",
       "coverageUnknown": "Cobertura sin calcular — usa Guardar y recalcular",
-      "officialGateHint": "Publicación oficial bloqueada por la puerta de cobertura en inglés; fallos abajo, clic para saltar"
+      "officialGateHint": "Publicación oficial bloqueada por la puerta de cobertura en inglés; fallos abajo, clic para saltar",
+      "mcpDescription": "Descripción MCP (zh)",
+      "mcpDescriptionEn": "Descripción MCP (en)"
     },
     "bridge": {
       "title": "Traído del preset: {{skills}} habilidades, {{servers}} servidores. No migrado:",
@@ -3006,15 +3012,42 @@
       "vacantOccupiedBy": "Objetivo ya ocupado por «{{post}}» en «{{fleet}}»",
       "vacantOccupiedIntra": "Otro puesto de esta plantilla ocupa el mismo objetivo",
       "vacantKind": {
-        "pack-preset": { "cause": "Preset del pack no materializado", "next": "Reinstala o repara el pack, o cambia este puesto por otra persona." },
-        "auditor": { "cause": "Auditor ausente", "next": "Crea o selecciona esa persona auditora primero." },
-        "existing-persona": { "cause": "Persona ausente", "next": "Crea o selecciona esa persona primero." },
-        "existing-cluster": { "cause": "Clúster ausente", "next": "Crea o activa ese clúster y vuelve a aprovisionar." },
-        "existing-a2a": { "cause": "Servicio externo inaccesible", "next": "Comprueba que el servicio externo esté en línea y accesible." },
-        "tool": { "cause": "Herramienta sin resolver", "next": "Comprueba que el servidor MCP que provee esta herramienta esté registrado y activo." },
-        "bot": { "cause": "Bot de canal ausente", "next": "Conecta el canal o instala el pack que provee este bot." },
-        "conflict": { "cause": "Objetivo ya tomado", "next": "El objetivo ya está ocupado; cambia este puesto o libera el existente primero." },
-        "unknown": { "cause": "Requiere tu atención", "next": "El objetivo de este puesto no está disponible: cambia el puesto o cúmplelo manualmente." }
+        "pack-preset": {
+          "cause": "Preset del pack no materializado",
+          "next": "Reinstala o repara el pack, o cambia este puesto por otra persona."
+        },
+        "auditor": {
+          "cause": "Auditor ausente",
+          "next": "Crea o selecciona esa persona auditora primero."
+        },
+        "existing-persona": {
+          "cause": "Persona ausente",
+          "next": "Crea o selecciona esa persona primero."
+        },
+        "existing-cluster": {
+          "cause": "Clúster ausente",
+          "next": "Crea o activa ese clúster y vuelve a aprovisionar."
+        },
+        "existing-a2a": {
+          "cause": "Servicio externo inaccesible",
+          "next": "Comprueba que el servicio externo esté en línea y accesible."
+        },
+        "tool": {
+          "cause": "Herramienta sin resolver",
+          "next": "Comprueba que el servidor MCP que provee esta herramienta esté registrado y activo."
+        },
+        "bot": {
+          "cause": "Bot de canal ausente",
+          "next": "Conecta el canal o instala el pack que provee este bot."
+        },
+        "conflict": {
+          "cause": "Objetivo ya tomado",
+          "next": "El objetivo ya está ocupado; cambia este puesto o libera el existente primero."
+        },
+        "unknown": {
+          "cause": "Requiere tu atención",
+          "next": "El objetivo de este puesto no está disponible: cambia el puesto o cúmplelo manualmente."
+        }
       },
       "noParams": "Sin ranuras de parámetros — aprovisiona directamente.",
       "paramInvalidServer": "Parámetro «{{name}}» no válido: {{reason}}",
@@ -3479,6 +3512,40 @@
       "draftUpdated": "Borrador actualizado",
       "multiTurnHint": "Describe qué cambiar; cada turno lleva el borrador actual.",
       "provenance": "Borrador IA · ronda {{n}}"
+    },
+    "acceptance": {
+      "add": "Añadir comprobación de aceptación",
+      "anyPost": "Cualquier puesto",
+      "expect": "Cantidad esperada",
+      "id": "ID",
+      "overCap": "{{n}} comprobaciones de juez — máximo {{cap}}",
+      "rubric": "Rúbrica",
+      "title": "Comprobaciones de aceptación"
+    },
+    "post": {
+      "add": "Añadir puesto",
+      "addSlot": "Añadir ranura KPI",
+      "cadence": "Programación",
+      "cadenceCustom": "Personalizada (cron)",
+      "cadenceDaily": "Diaria",
+      "cadenceHourly": "Cada hora",
+      "cadenceInvalid": "Programación no válida",
+      "cadenceNone": "Sin programación",
+      "kpiSlots": "Ranuras KPI",
+      "name": "Nombre",
+      "noParent": "Sin superior",
+      "parent": "Puesto superior",
+      "promptPlaceholder": "Prompt a ejecutar en cada ejecución programada",
+      "promptRequired": "Un puesto programado necesita un prompt",
+      "remove": "Eliminar puesto",
+      "save": "Guardar puesto",
+      "slotKey": "Clave",
+      "slotLabel": "Etiqueta",
+      "slotUnit": "Unidad",
+      "title": "Puesto",
+      "titleRequired": "El título es obligatorio",
+      "tzPlaceholder": "Zona horaria, p. ej. Asia/Shanghai",
+      "untitled": "Puesto sin título"
     }
   },
   "overlay": {
@@ -4550,7 +4617,6 @@
   },
   "facetCurate": {
     "loading": "Cargando…",
-
     "gaps": {
       "title": "Campos de presentación ausentes",
       "lead": "Campos opcionales que el autor aún no ha escrito: aquí se pregunta si están declarados, no si están traducidos. Un paquete sin ellos se publica igual, pero su tarjeta solo puede recurrir a la descripción.",
@@ -5055,6 +5121,12 @@
     },
     "overview": {
       "title": "Resumen · embudo y ritmo semanal"
+    },
+    "declaration": {
+      "title": "Memoria que declara el pack",
+      "degraded": "No se pudo leer la declaración de memoria del pack.",
+      "hint": "Los valores declarados provienen del manifest del pack instalado; los heredados y efectivos, del servicio de memoria.",
+      "unexecutedList": "Aún sin ejecutar: {{keys}}"
     }
   },
   "blueprints": {
@@ -5587,7 +5659,8 @@
     "fillRequired": "Completa: {{fields}}",
     "filePlaceholder": "Referencia de recurso o enlace",
     "yes": "Sí",
-    "no": "No"
+    "no": "No",
+    "pending": "Pendiente"
   },
   "teamDirectory": {
     "title": "Directorio de equipos",

@@ -27,6 +27,7 @@ import PageHeader from "@/components/PageHeader";
 import { drawAllCharts, registerChart } from "@/lib/charts";
 import { canPreviewFile, canShareFile, previewStoredFile, shareFileToChat } from "@/lib/file-transfer";
 import { formatSize, loadResources, saveErrorText, subscribeResources } from "@/lib/resources";
+import { mergePage } from "@/lib/pagination";
 import { runtime } from "@/lib/runtime";
 
 type Filter = "all" | "chart" | "file";
@@ -205,18 +206,59 @@ export default function ResourcesPage() {
   // 数据区间按资源记:绑定条与图表是同一页里的兄弟节点,状态放在页级。
   const [windows, setWindows] = useState<Record<string, PeriodWindow>>({});
   const filterRef = useRef<Filter>("all");
+  // 触底加载要读「已到第几条」与「服务端总数」,而回调是稳定引用:用 ref 同步
+  // 最新值,避免 onScrollToLower 拿到首页闭包。
+  const itemsRef = useRef<Resource[]>([]);
+  itemsRef.current = items;
+  const totalRef = useRef(0);
+  totalRef.current = total;
+  const loadingMore = useRef(false);
+  // 代次号:每次 load()(含过滤切换)自增。在途的 loadMore/旧 load 返回时若代次
+  // 已变,整份丢弃——否则旧过滤的结果会 append 进新过滤的列表,出现混合卡片。
+  const genRef = useRef(0);
 
   const load = useCallback(async () => {
+    const gen = ++genRef.current;
+    // 过滤切换即取消在途触底请求,避免它稍后把旧结果写回。
+    loadingMore.current = false;
     setLoading(true);
     setError(null);
     const result = await loadResources({
       type: filterRef.current === "all" ? undefined : filterRef.current,
     });
+    const merged = mergePage({ items: [], total: 0 }, result, {
+      append: false,
+      current: gen === genRef.current,
+    });
+    if (!merged) return; // 已被更新的 load 取代
     setSupported(result.supported);
-    setItems(result.items);
-    setTotal(result.total);
-    if (result.error) setError(result.error);
+    setItems(merged.items);
+    setTotal(merged.total);
+    setError(merged.error);
     setLoading(false);
+  }, []);
+
+  // 触底追加下一页:offset = 已加载条数,按 id 去重(与 web loadMore 同口径)。
+  // 没有更多(total 已到)或正在加载时不发请求。
+  const loadMore = useCallback(async () => {
+    if (loadingMore.current || itemsRef.current.length >= totalRef.current) return;
+    const gen = genRef.current;
+    loadingMore.current = true;
+    const result = await loadResources({
+      type: filterRef.current === "all" ? undefined : filterRef.current,
+      offset: itemsRef.current.length,
+    });
+    loadingMore.current = false;
+    const merged = mergePage(
+      { items: itemsRef.current, total: totalRef.current },
+      result,
+      { append: true, current: gen === genRef.current },
+    );
+    if (!merged) return; // 过滤已切换,丢弃旧响应
+    setSupported(result.supported);
+    setItems(merged.items);
+    setTotal(merged.total); // 失败时保留旧 total,触底不会因此关闭
+    setError(merged.error);
   }, []);
 
   // 每次进入页面 + 收到 resources_changed 都重新拉取(无需手动刷新)。
@@ -353,7 +395,7 @@ export default function ResourcesPage() {
         <Text className="res-count">共 {total} 个</Text>
       </View>
 
-      <ScrollView scrollY className="res-list">
+      <ScrollView scrollY className="res-list" onScrollToLower={() => void loadMore()}>
         {!supported ? (
           <View className="res-empty" data-testid="mp-resources-unsupported">
             <Text>当前部署尚未提供成果，升级服务器后即可使用。</Text>

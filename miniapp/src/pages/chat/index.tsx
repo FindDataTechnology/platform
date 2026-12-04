@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, Text, Textarea, View } from "@tarojs/components";
-import Taro, { eventCenter, useDidShow, useShareAppMessage } from "@tarojs/taro";
+import Taro, { eventCenter, useDidShow, useRouter, useShareAppMessage } from "@tarojs/taro";
 import { composeTranscript, createShare, useChatStore, VoiceRecorder, voiceFitsUpload } from "@platform/core";
 import { OutlineRail, type OutlineEntry } from "@/components/OutlineRail";
 import HistoryDrawer from "@/components/HistoryDrawer";
@@ -27,7 +27,8 @@ import {
 import { baseUrl, clearToken, enterDemoBase, exitDemoBase, isDemoBase } from "@/lib/config";
 import { drawAllCharts } from "@/lib/charts";
 import { runtime } from "@/lib/runtime";
-import { getLastSeen, isSessionUnseen } from "@/lib/unread";
+import { getLastSeen, isSessionUnseen, markSessionSeen } from "@/lib/unread";
+import { uploadWithRetry } from "@/lib/upload";
 import { createTalkGesture } from "@/lib/talk-gesture";
 import { openRecordSettings, taroRecorder, uploadTake, type MiniTake } from "@/lib/recorder-taro";
 
@@ -211,6 +212,23 @@ export default function ChatPage() {
   useEffect(() => {
     void runtime.boot();
   }, []);
+
+  // ── deep link: /pages/chat/index?id=<sessionId> (指挥台/委派卡片) ─────────
+  // 命令页与 DelegationCard 都带 id 跳到本页。等 socket 真连上再切(连上前的
+  // send 只会 toast),每个 id 只处理一次,切成功后标记已读——与 HistoryDrawer
+  // 同一动作。参数留在 URL 里也无妨:ref 保证不再重复触发。
+  const router = useRouter();
+  const deepLinkId = router.params?.id;
+  const deepLinkHandled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!deepLinkId || deepLinkHandled.current === deepLinkId || status !== "connected") return;
+    deepLinkHandled.current = deepLinkId;
+    if (useChatStore.getState().currentSessionId === deepLinkId) {
+      markSessionSeen(deepLinkId);
+      return;
+    }
+    if (runtime.send({ type: "switch_session", id: deepLinkId })) markSessionSeen(deepLinkId);
+  }, [deepLinkId, status]);
 
   // Outline jumps need the ScrollView's viewport height to detect "back at
   // the bottom" (onScroll gives scrollHeight/scrollTop, not the view size).
@@ -415,7 +433,11 @@ export default function ChatPage() {
   // stays closed until its card is answered or cancelled — the ask's answer
   // never competes with a parallel prompt in the same turn.
   const pendingQuestion = useChatStore((s) => s.pendingQuestion);
-  const sendDisabled = isStreaming || pendingConfig !== null || pendingQuestion !== null;
+  // 上传中的附件也锁住发送:此时发出去只会带上已完成的文件,上传回调落在被清空
+  // 的列表上——文件静默丢失(与 web「上传在途禁止发送」同一规则)。停在页面上
+  // 的 uploading chip 就是这条锁的可视原因。
+  const uploading = attachments.some((a) => a.state === "uploading");
+  const sendDisabled = isStreaming || pendingConfig !== null || pendingQuestion !== null || uploading;
 
   // Double-submit guard: both taps can pass the isStreaming check before the
   // server echo flips it, so the composer owns a short local in-flight window.
@@ -433,6 +455,11 @@ export default function ChatPage() {
 
   const handleSend = () => {
     if (isStreaming || sendInFlight.current) return;
+    // 上传中发送会丢文件(stage 只收 attached,随后清空列表);拦住且不清 chip。
+    if (uploading) {
+      Taro.showToast({ title: "文件上传中，请稍候", icon: "none" });
+      return;
+    }
     // Sending without a bound account is the voluntary sign-in trigger.
     if (runtime.loginRequiredNow()) {
       goLogin();
@@ -475,11 +502,10 @@ export default function ChatPage() {
     const name = file.name || "文件";
     setAttachments((a) => [...a, { key, id: "", name, state: "uploading" }]);
     try {
-      const up = await Taro.uploadFile({
+      const up = await uploadWithRetry({
         url: `${baseUrl()}/api/documents`,
         filePath: file.path,
         name: "file",
-        header: authHeaders(),
       });
       let body: { id?: string; name?: string; error?: string } = {};
       try {
@@ -901,8 +927,8 @@ export default function ChatPage() {
               </View>
             ) : (
               <View
-                className={`composer-send${pendingConfig !== null ? " composer-send-disabled" : ""}`}
-                aria-label={pendingConfig !== null ? "配置中" : "发送"}
+                className={`composer-send${sendDisabled ? " composer-send-disabled" : ""}`}
+                aria-label={sendDisabled ? "暂不可发送" : "发送"}
                 onClick={handleSend}
               >
                 <Text className="composer-send-glyph">↑</Text>

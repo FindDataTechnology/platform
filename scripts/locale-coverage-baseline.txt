@@ -11,80 +11,9 @@
 # 纪律：
 #   · 删基线行必须伴随真实动作（补上文案 / 删掉那处 t() 调用）。
 #   · 基线长期不缩水本身就该被问一次：它是豁免，不是状态。空是目标状态。
-#   · 日期一律绝对值。
+#   · 日期一律绝对值；新增行必须写明车道、日期（YYYY-MM-DD）与清理期限，
+#     没有日期行会被 check-locales 判红。
 #
 # 2026-11-18 首跑 156 条（本 change 的门上线时的存量）。
-
-botsPage.allowedSenders  # bot 白名单字段（在途车道 BotsPage） · pages/BotsPage.tsx · 2026-11-18 存量
-botsPage.allowedSendersHint  # bot 白名单字段（在途车道 BotsPage） · pages/BotsPage.tsx · 2026-11-18 存量
-botsPage.allowedSendersPlaceholder  # bot 白名单字段（在途车道 BotsPage） · pages/BotsPage.tsx · 2026-11-18 存量
-botsPage.allowedSendersRequiredForTools  # bot 白名单字段（在途车道 BotsPage） · pages/BotsPage.tsx · 2026-11-18 存量
-botsPage.senderBlocked  # bot 白名单字段（在途车道 BotsPage） · pages/BotsPage.tsx · 2026-11-18 存量
-extensions.mcp.advanced  # 扩展市场卡（在途车道 McpMarketCard/McpServerCard） · components/extensions/McpMarketCard.tsx · 2026-11-18 存量
-fleets.credentialPack.connect  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · components/fleet/FleetCredentialPack.tsx · 2026-11-18 存量
-fleets.credentialPack.loadFailed  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · components/fleet/FleetCredentialPack.tsx · 2026-11-18 存量
-fleets.credentialPack.loading  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · components/fleet/FleetCredentialPack.tsx · 2026-11-18 存量
-fleets.credentialPack.missingPacks  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · components/fleet/FleetCredentialPack.tsx · 2026-11-18 存量
-fleets.credentialPack.needFills  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · components/fleet/FleetCredentialPack.tsx · 2026-11-18 存量
-fleets.credentialPack.noCredential  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · components/fleet/FleetCredentialPack.tsx · 2026-11-18 存量
-fleets.credentialPack.ready  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · components/fleet/FleetCredentialPack.tsx · 2026-11-18 存量
-fleets.credentialPack.reasonFallback  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · components/fleet/FleetCredentialPack.tsx · 2026-11-18 存量
-fleets.credentialPack.title  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · components/fleet/FleetCredentialPack.tsx · 2026-11-18 存量
-fleets.credentialPack.unknown  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · components/fleet/FleetCredentialPack.tsx · 2026-11-18 存量
-fleets.credentialPack.unreadable  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · components/fleet/FleetCredentialPack.tsx · 2026-11-18 存量
-fleets.ops.export  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · pages/FleetsPage.tsx · 2026-11-18 存量
-fleets.ops.exportFailed  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · pages/FleetsPage.tsx · 2026-11-18 存量
-fleets.ops.exportOk  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · pages/FleetsPage.tsx · 2026-11-18 存量
-fleets.ops.promote  # 舰队页/凭证包（在途车道 FleetsPage/FleetCredentialPack） · pages/FleetsPage.tsx · 2026-11-18 存量
-inputRequest.pending  # 输入请求卡（在途车道 InputRequestCard） · components/InputRequestCard.tsx · 2026-11-18 存量
-memory.declaration.degraded  # 记忆声明抽屉（在途车道 MemoryDrawer） · components/fleet/MemoryDrawer.tsx · 2026-11-18 存量
-memory.declaration.hint  # 记忆声明抽屉（在途车道 MemoryDrawer） · components/fleet/MemoryDrawer.tsx · 2026-11-18 存量
-memory.declaration.title  # 记忆声明抽屉（在途车道 MemoryDrawer） · components/fleet/MemoryDrawer.tsx · 2026-11-18 存量
-memory.declaration.unexecutedList  # 记忆声明抽屉（在途车道 MemoryDrawer） · components/fleet/MemoryDrawer.tsx · 2026-11-18 存量
-packs.editor.mcpDescription  # pack 编辑器/市场（在途车道 PackPillarsEditor/PackDraftsView/PackMarketView/AgentSpecSheet/PackCard） · components/packs/PackDraftsView.tsx · 2026-11-18 存量
-packs.editor.mcpDescriptionEn  # pack 编辑器/市场（在途车道 PackPillarsEditor/PackDraftsView/PackMarketView/AgentSpecSheet/PackCard） · components/packs/PackDraftsView.tsx · 2026-11-18 存量
-packs.editor.pillars.clearConsole  # pack 编辑器/市场（在途车道 PackPillarsEditor/PackDraftsView/PackMarketView/AgentSpecSheet/PackCard） · components/packs/PackPillarsEditor.tsx · 2026-11-18 存量
-packs.editor.pillars.dashboardHint  # pack 编辑器/市场（在途车道 PackPillarsEditor/PackDraftsView/PackMarketView/AgentSpecSheet/PackCard） · components/packs/PackPillarsEditor.tsx · 2026-11-18 存量
-packs.editor.pillars.distill  # pack 编辑器/市场（在途车道 PackPillarsEditor/PackDraftsView/PackMarketView/AgentSpecSheet/PackCard） · components/packs/PackPillarsEditor.tsx · 2026-11-18 存量
-packs.editor.pillars.guidancePlaceholder  # pack 编辑器/市场（在途车道 PackPillarsEditor/PackDraftsView/PackMarketView/AgentSpecSheet/PackCard） · components/packs/PackPillarsEditor.tsx · 2026-11-18 存量
-packs.editor.pillars.guidanceTitle  # pack 编辑器/市场（在途车道 PackPillarsEditor/PackDraftsView/PackMarketView/AgentSpecSheet/PackCard） · components/packs/PackPillarsEditor.tsx · 2026-11-18 存量
-packs.editor.pillars.headline  # pack 编辑器/市场（在途车道 PackPillarsEditor/PackDraftsView/PackMarketView/AgentSpecSheet/PackCard） · components/packs/PackPillarsEditor.tsx · 2026-11-18 存量
-packs.editor.pillars.hint  # pack 编辑器/市场（在途车道 PackPillarsEditor/PackDraftsView/PackMarketView/AgentSpecSheet/PackCard） · components/packs/PackPillarsEditor.tsx · 2026-11-18 存量
-packs.editor.pillars.memoryHint  # pack 编辑器/市场（在途车道 PackPillarsEditor/PackDraftsView/PackMarketView/AgentSpecSheet/PackCard） · components/packs/PackPillarsEditor.tsx · 2026-11-18 存量
-packs.editor.pillars.previewTitle  # pack 编辑器/市场（在途车道 PackPillarsEditor/PackDraftsView/PackMarketView/AgentSpecSheet/PackCard） · components/packs/PackPillarsEditor.tsx · 2026-11-18 存量
-packs.editor.pillars.readBudget  # pack 编辑器/市场（在途车道 PackPillarsEditor/PackDraftsView/PackMarketView/AgentSpecSheet/PackCard） · components/packs/PackPillarsEditor.tsx · 2026-11-18 存量
-packs.editor.pillars.readScope  # pack 编辑器/市场（在途车道 PackPillarsEditor/PackDraftsView/PackMarketView/AgentSpecSheet/PackCard） · components/packs/PackPillarsEditor.tsx · 2026-11-18 存量
-packs.editor.pillars.storeHome  # pack 编辑器/市场（在途车道 PackPillarsEditor/PackDraftsView/PackMarketView/AgentSpecSheet/PackCard） · components/packs/PackPillarsEditor.tsx · 2026-11-18 存量
-packs.editor.pillars.title  # pack 编辑器/市场（在途车道 PackPillarsEditor/PackDraftsView/PackMarketView/AgentSpecSheet/PackCard） · components/packs/PackPillarsEditor.tsx · 2026-11-18 存量
-packs.editor.pillars.undeclared  # pack 编辑器/市场（在途车道 PackPillarsEditor/PackDraftsView/PackMarketView/AgentSpecSheet/PackCard） · components/packs/PackPillarsEditor.tsx · 2026-11-18 存量
-packs.editor.pillars.writeAuthority  # pack 编辑器/市场（在途车道 PackPillarsEditor/PackDraftsView/PackMarketView/AgentSpecSheet/PackCard） · components/packs/PackPillarsEditor.tsx · 2026-11-18 存量
-studio.acceptance.add  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/AcceptanceEditor.tsx · 2026-11-18 存量
-studio.acceptance.anyPost  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/AcceptanceEditor.tsx · 2026-11-18 存量
-studio.acceptance.expect  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/AcceptanceEditor.tsx · 2026-11-18 存量
-studio.acceptance.id  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/AcceptanceEditor.tsx · 2026-11-18 存量
-studio.acceptance.overCap  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/AcceptanceEditor.tsx · 2026-11-18 存量
-studio.acceptance.rubric  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/AcceptanceEditor.tsx · 2026-11-18 存量
-studio.acceptance.title  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · pages/AgentStudioPage.tsx · 2026-11-18 存量
-studio.post.add  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · pages/AgentStudioPage.tsx · 2026-11-18 存量
-studio.post.addSlot  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
-studio.post.cadence  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
-studio.post.cadenceCustom  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
-studio.post.cadenceDaily  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
-studio.post.cadenceHourly  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
-studio.post.cadenceInvalid  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
-studio.post.cadenceNone  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
-studio.post.kpiSlots  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
-studio.post.name  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
-studio.post.noParent  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
-studio.post.parent  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
-studio.post.promptPlaceholder  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
-studio.post.promptRequired  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
-studio.post.remove  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
-studio.post.save  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
-studio.post.slotKey  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
-studio.post.slotLabel  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
-studio.post.slotUnit  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
-studio.post.title  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
-studio.post.titleRequired  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
-studio.post.tzPlaceholder  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · components/studio/PostDrawer.tsx · 2026-11-18 存量
-studio.post.untitled  # agent studio（在途车道 AgentStudioPage/AcceptanceEditor/PostDrawer） · pages/AgentStudioPage.tsx · 2026-11-18 存量
+# 2026-12-04 fix-locale-baseline-raw-keys：删除 30 条陈旧行，并为 43 条被活组件
+#   引用的裸键补齐五语文案；基线已清空——空是目标状态。
