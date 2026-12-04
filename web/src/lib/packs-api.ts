@@ -1226,7 +1226,7 @@ export function unsubscribePackRecord(id: string) {
 
 /** The viewer's active subscriptions (fix-facet-subscription-ui-honest 2.1):
  *  the market records them even when the cell refuses install, so facet needs
- *  a read face of its own. `subscribedAt`/`publishedAt` are epoch seconds. */
+ *  a read face of its own. `subscribedAt`/`publishedAt` are epoch milliseconds. */
 export interface MySubscription {
   packId: string;
   name: string;

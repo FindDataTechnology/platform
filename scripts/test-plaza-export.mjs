@@ -326,6 +326,71 @@ test("网络路径同样读投影计数——供方真回 dropped 时导出必�
   }
 });
 
+test("published URLs use the public site base, never the catalog loopback", async () => {
+  // The in-service exporter FETCHES from FACET_SELF_BASE_URL=http://127.0.0.1:3200.
+  // That base must never leak into the published face: on 2026-12-04 the live
+  // snapshot.json carried "source": "http://127.0.0.1:3200" and every static
+  // plugin source pointed at the pod's own loopback.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaza-base-"));
+  const fixture = path.join(dir, "fixture.json");
+  fs.writeFileSync(fixture, JSON.stringify(mkFixture()));
+  const siteBase = "https://agent.finddatatech.cloud";
+  await runExport({ fixture, base: "http://127.0.0.1:3200", siteBase, outDir: path.join(dir, "gen") });
+  const snap = JSON.parse(fs.readFileSync(path.join(dir, "gen", "snapshot.json"), "utf8"));
+  assert.equal(snap.source, siteBase, "snapshot.source is the published base");
+  const mp = JSON.parse(fs.readFileSync(path.join(dir, "gen", "marketplace.json"), "utf8"));
+  for (const p of mp.plugins) {
+    assert.ok(p.source.startsWith(`${siteBase}/api/marketplace/packs/`), `source uses siteBase: ${p.source}`);
+    assert.doesNotMatch(p.source, /127\.0\.0\.1|localhost/, `source must not be loopback: ${p.source}`);
+  }
+});
+
+test("negative self-proof: a loopback published base turns the export red", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaza-base-red-"));
+  const fixture = path.join(dir, "fixture.json");
+  fs.writeFileSync(fixture, JSON.stringify(mkFixture()));
+  await assert.rejects(
+    () => runExport({ fixture, base: "http://127.0.0.1:3200", siteBase: "http://127.0.0.1:3200", outDir: path.join(dir, "gen") }),
+    (err) => /G1 source: siteBase .*loopback/.test(err.message),
+  );
+  assert.equal(fs.existsSync(path.join(dir, "gen", "snapshot.json")), false, "red run writes no face");
+});
+
+test("a lost marketplace manifest fails the run; stale replay keeps the old face", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaza-mp-"));
+  // Green run first so there is a previous generation to replay.
+  const clean = createStubServer();
+  const cleanBase = await clean.listen();
+  try {
+    await runExport({ base: cleanBase, siteBase: "https://agent.finddatatech.cloud", outDir: path.join(dir, "gen") });
+  } finally {
+    await clean.close();
+  }
+  assert.ok(fs.existsSync(path.join(dir, "gen", "marketplace.json")), "green run writes the face");
+
+  const broken = createStubServer({ marketplaceFail: true });
+  const brokenBase = await broken.listen();
+  try {
+    await assert.rejects(
+      () => runExport({ base: brokenBase, outDir: path.join(dir, "hard") }),
+      (err) => /marketplace\.json fetch failed/.test(err.message),
+    );
+    assert.equal(fs.existsSync(path.join(dir, "hard", "catalog.json")), false, "hard failure publishes nothing");
+
+    const r = await runExport({
+      base: brokenBase,
+      siteBase: "https://agent.finddatatech.cloud",
+      outDir: path.join(dir, "stale"),
+      allowStale: true,
+      previousCatalog: path.join(dir, "gen", "catalog.json"),
+    });
+    assert.equal(r.stale, true);
+    assert.ok(fs.existsSync(path.join(dir, "stale", "marketplace.json")), "stale replay carries the old marketplace face");
+  } finally {
+    await broken.close();
+  }
+});
+
 test("full export on green fixture writes all artifact kinds with three species", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaza-export-"));
   const fixture = path.join(dir, "fixture.json");

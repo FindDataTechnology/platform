@@ -115,7 +115,7 @@ export function MineView() {
                 </div>
                 <p className="text-xs text-muted-foreground break-all">{s.packId}</p>
                 <p className="text-xs text-muted-foreground" data-testid={`facet-mine-sub-date-${s.packId}`}>
-                  {t("facetMine.subscriptions.subscribedAt", { date: new Date(s.subscribedAt * 1000).toLocaleDateString() })}
+                  {t("facetMine.subscriptions.subscribedAt", { date: new Date(s.subscribedAt).toLocaleDateString() })}
                 </p>
               </div>
             ))}
