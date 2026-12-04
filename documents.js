@@ -40,6 +40,8 @@ export const EXT_TYPE_MAP = {
   ".json": "json",
 };
 export const SUPPORTED_EXTS = Object.keys(EXT_TYPE_MAP);
+// Types the ingest path accepts: every extension-mapped type plus a direct URL.
+const SUPPORTED_TYPES = new Set([...Object.values(EXT_TYPE_MAP), "url"]);
 
 // Map an uploaded filename to its document type, or null if unsupported.
 export function typeForFilename(filename) {
@@ -123,6 +125,13 @@ export async function initStore({ broadcast: broadcastFn }) {
 //   - url: { url }
 //   - reader types (docx/csv/html/json/xlsx/pptx): { buffer }
 export async function addDocument({ type, name, buffer, content, url }) {
+  // Reject unsupported types here too: a JSON body can pass any `type`
+  // straight through, and an unknown one must be a 415, not a NOT NULL crash.
+  if (!SUPPORTED_TYPES.has(type)) {
+    const err = new Error(`Unsupported document type: ${type}`);
+    err.status = 415;
+    throw err;
+  }
   const id = randomUUID();
   const docName = name || defaultName(type, url, content);
   const now = new Date().toISOString();

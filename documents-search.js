@@ -49,13 +49,21 @@ function toCodePointOffsets(src, utf16Offsets) {
 export function chunkText(text) {
   const src = String(text || "");
   const chunks = [];
-  const paragraphs = src.split(/\n{2,}/);
+  // Keep each paragraph's trailing separator verbatim: loc must be a real
+  // offset into src, so a run of 3+ newlines (or CRLF) cannot be collapsed to
+  // a fixed "\n\n" without drifting every later chunk.
+  const paragraphs = [];
+  let last = 0;
+  for (const m of src.matchAll(/(?:\r?\n){2,}/g)) {
+    paragraphs.push({ para: src.slice(last, m.index), sep: m[0] });
+    last = m.index + m[0].length;
+  }
+  paragraphs.push({ para: src.slice(last), sep: "" });
   let buf = "";
   let start = 0;
   let cursor = 0; // absolute UTF-16 offset of the end of consumed input
   for (let i = 0; i < paragraphs.length; i++) {
-    const para = paragraphs[i];
-    const sep = i < paragraphs.length - 1 ? "\n\n" : "";
+    const { para, sep } = paragraphs[i];
     // A single paragraph longer than the target would otherwise become one
     // unbounded chunk (PDF text often has no blank lines). Hard-split it,
     // keeping CHUNK_OVERLAP between the pieces and never cutting a surrogate
