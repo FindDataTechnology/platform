@@ -25,6 +25,7 @@ import {
   materialSlug,
   speciesSlug,
   runExport,
+  privateSiteBaseViolation,
 } from "./plaza-export.mjs";
 import { createStubServer } from "./fixtures/stub-catalog-server.mjs";
 import fs from "node:fs";
@@ -356,6 +357,32 @@ test("negative self-proof: a loopback published base turns the export red", asyn
   assert.equal(fs.existsSync(path.join(dir, "gen", "snapshot.json")), false, "red run writes no face");
 });
 
+test("the published-base gate rejects every unreachable host shape, and passes a public one", () => {
+  const bad = [
+    "http://127.0.0.1:3200",
+    "http://127.0.0.2:3200",
+    "http://localhost:3200",
+    "http://localhost.:3200",
+    "http://facet:3200", // cluster short name — the likeliest misconfiguration
+    "http://facet.default.svc:3200",
+    "http://facet.default.svc.cluster.local",
+    "http://facet.local",
+    "http://10.1.2.3",
+    "http://192.168.1.10",
+    "http://172.20.0.1",
+    "http://169.254.1.1",
+    "http://[::1]:3200",
+    "http://[fd00::1]:3200",
+    "http://[fe80::1]:3200",
+    "http://[::ffff:127.0.0.1]:3200",
+    "not a url",
+  ];
+  for (const base of bad) assert.ok(privateSiteBaseViolation(base), `${base} must be rejected`);
+  for (const base of ["https://facet.finddatatech.cloud", "https://agent.finddatatech.cloud", "https://example.com:443"]) {
+    assert.equal(privateSiteBaseViolation(base), null, `${base} must pass`);
+  }
+});
+
 test("a lost marketplace manifest fails the run; stale replay keeps the old face", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaza-mp-"));
   // Green run first so there is a previous generation to replay.
@@ -367,6 +394,15 @@ test("a lost marketplace manifest fails the run; stale replay keeps the old face
     await clean.close();
   }
   assert.ok(fs.existsSync(path.join(dir, "gen", "marketplace.json")), "green run writes the face");
+  // Seed the on-disk face with the pre-fix pollution the incident left behind:
+  // a loopback absolute source. The stale replay must heal it, not copy it.
+  fs.writeFileSync(path.join(dir, "gen", "marketplace.json"), JSON.stringify({
+    name: "facet",
+    plugins: [
+      { name: "poisoned", source: "http://127.0.0.1:3200/api/marketplace/packs/poisoned/v1", version: "1" },
+      { name: "relative", source: "./packs/relative/v1", version: "1" },
+    ],
+  }));
 
   const broken = createStubServer({ marketplaceFail: true });
   const brokenBase = await broken.listen();
@@ -385,7 +421,26 @@ test("a lost marketplace manifest fails the run; stale replay keeps the old face
       previousCatalog: path.join(dir, "gen", "catalog.json"),
     });
     assert.equal(r.stale, true);
-    assert.ok(fs.existsSync(path.join(dir, "stale", "marketplace.json")), "stale replay carries the old marketplace face");
+    const carried = JSON.parse(fs.readFileSync(path.join(dir, "stale", "marketplace.json"), "utf8"));
+    assert.equal(carried.plugins.length, 2, "stale replay carries every plugin");
+    for (const p of carried.plugins) {
+      assert.ok(p.source.startsWith("https://agent.finddatatech.cloud/api/marketplace/packs/"), `stale face healed onto siteBase: ${p.source}`);
+      assert.doesNotMatch(p.source, /127\.0\.0\.1|localhost/, `stale face must not republish loopback: ${p.source}`);
+    }
+
+    // The stale branch runs the same published-base gate: a loopback siteBase
+    // must not launder a face through the outage path.
+    await assert.rejects(
+      () => runExport({
+        base: brokenBase,
+        siteBase: "http://127.0.0.1:3200",
+        outDir: path.join(dir, "stale-red"),
+        allowStale: true,
+        previousCatalog: path.join(dir, "gen", "catalog.json"),
+      }),
+      (err) => /G1 source: siteBase .*loopback/.test(err.message),
+    );
+    assert.equal(fs.existsSync(path.join(dir, "stale-red", "marketplace.json")), false, "red stale run publishes no face");
   } finally {
     await broken.close();
   }
