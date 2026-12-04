@@ -161,3 +161,65 @@ test("capture failure does not break room end or the minutes notification", asyn
   assert.ok(inbox.body.notifications.some((n) => n.type === "minutes"), "minutes notification still lands");
   close();
 });
+
+test("non-owner member cannot end the room → no capture page", async () => {
+  const { memory, writes } = fakeMemory();
+  const { cli, zhiyu, close } = await boot({
+    memoryClients: { fleetMemoryFor: async () => memory, chatMemoryClientFor: async () => memory },
+  });
+  const owner = cli("owner@x");
+  const roomId = (await owner.post("/api/zhiyu/rooms", { title: "非所有者" })).body.room.id;
+  zhiyu.store.memberAdd({ roomId, kind: "user", ref: "member@y", display: "member@y", invitedBy: "owner@x" });
+  await owner.post(`/api/zhiyu/rooms/${roomId}/messages`, { content: "一条发言" });
+  // A seated but non-owner user must not be able to end the room.
+  const end = await cli("member@y").post(`/api/zhiyu/rooms/${roomId}/end`);
+  assert.equal(end.status, 403, "only the owner may end the room");
+  await tick();
+  assert.equal(writes.length, 0, "a rejected end writes nothing");
+  close();
+});
+
+test("non-member cannot end the room → no capture page", async () => {
+  const { memory, writes } = fakeMemory();
+  const { cli, close } = await boot({
+    memoryClients: { fleetMemoryFor: async () => memory, chatMemoryClientFor: async () => memory },
+  });
+  const owner = cli("owner@x");
+  const roomId = (await owner.post("/api/zhiyu/rooms", { title: "外人" })).body.room.id;
+  await owner.post(`/api/zhiyu/rooms/${roomId}/messages`, { content: "一条发言" });
+  // A stranger sees the same 404 as a nonexistent room.
+  const end = await cli("stranger@z").post(`/api/zhiyu/rooms/${roomId}/end`);
+  assert.equal(end.status, 404, "non-members cannot see or end the room");
+  await tick();
+  assert.equal(writes.length, 0, "a rejected end writes nothing");
+  close();
+});
+
+test("cross-team: fleet-bound room writes only to its own fleet's shared partition", async () => {
+  const sharedWrites = [];
+  let personalCalls = 0;
+  let fleetOwnerSeen = null;
+  const { cli, zhiyu, close } = await boot({
+    memoryClients: {
+      fleetMemoryFor: async (_env, ownerEmail) => {
+        fleetOwnerSeen = ownerEmail;
+        return { async writeSharedPage(p) { sharedWrites.push(p); } };
+      },
+      chatMemoryClientFor: async () => {
+        personalCalls += 1;
+        return { async readPages() { return []; }, async writeDigest() {} };
+      },
+    },
+  });
+  const a = cli("owner@x");
+  const roomId = (await a.post("/api/zhiyu/rooms", { title: "跨团队" })).body.room.id;
+  zhiyu.store.fleetSubAdd({ roomId, fleetId: "fleet-A", fleetName: "甲班", ownerEmail: "owner@x" });
+  await a.post(`/api/zhiyu/rooms/${roomId}/messages`, { content: "甲班结论" });
+  await a.post(`/api/zhiyu/rooms/${roomId}/end`);
+  await tick();
+  assert.equal(sharedWrites.length, 1, "one shared page");
+  assert.equal(sharedWrites[0].fleetId, "fleet-A", "written to the room's own fleet, never another team");
+  assert.equal(fleetOwnerSeen, "owner@x", "the fleet client is minted for the room owner");
+  assert.equal(personalCalls, 0, "a fleet-bound room never falls back to the personal root");
+  close();
+});
