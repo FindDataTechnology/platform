@@ -2492,10 +2492,11 @@ ctx.fleetTurnLedger = createFleetTurnLedger({
     return memoryClient;
   };
   ctx.fleetMemoryCapture = createFleetMemoryCapture({ memory: { async writeFact(f) { const m = await memoryFor(); if (!m) throw new Error("fleet memory off"); await m.writeFact(f); }, async writeSharedPage(f) { const m = await memoryFor(); if (!m) throw new Error("fleet memory off"); await m.writeSharedPage(f); } } });
-  // Fire-and-forget: the seam caller never awaits memory.
-  ctx.captureFleetFact = (fleetId, memberId, kind, title, body) => {
-    void ctx.fleetMemoryCapture?.capture(fleetId, memberId, kind, title, body)?.catch?.(() => {});
-  };
+  // Fire-and-forget by default (most seam callers ignore the promise); the
+  // boolean lets producers that care see a rejected kind (false) vs. a dedup
+  // replay (null).
+  ctx.captureFleetFact = (fleetId, memberId, kind, title, body) =>
+    ctx.fleetMemoryCapture?.capture(fleetId, memberId, kind, title, body)?.catch?.(() => false);
   // Turn settle capture (the seam every member turn passes through): turn
   // outcome + health flips. Wrapped around recordFleetTurnEvent below.
   ctx.captureFleetTurnFact = (job, outcome, meta) => {
@@ -3385,9 +3386,9 @@ try {
   const { attachFleetCostDigest } = await import("./server/fleet-cost-digest.js");
   attachFleetCostDigest({
     fleetsDb: getFleetDatabase(),
-    captureFact: (fleetId, memberId, kind, title, body) => {
-      try { ctx.captureFleetFact?.(fleetId, memberId === "fleet" ? null : memberId, kind, title, body); } catch { /* degrade */ }
-    },
+    // Return the capture promise so the sweep can see a rejected kind (false).
+    captureFact: (fleetId, memberId, kind, title, body) =>
+      ctx.captureFleetFact?.(fleetId, memberId === "fleet" ? null : memberId, kind, title, body),
     listActiveFleets: () => getFleetDatabase().listFleets().filter((f) => f.state === "active"),
   });
 } catch (e) {
@@ -3470,9 +3471,10 @@ try {
   ctx.modelBudget = createBudgetEngine({ db: getFleetDatabase(), config: budgetConfigFromEnv(process.env) });
   attachModelBudgetReset({
     engine: ctx.modelBudget,
-    captureFact: (report, hot) => {
+    captureFact: async (report, hot) => {
       try {
-        ctx.captureFleetFact?.("fleet", null, "budget", `模型预算日报`, `exhausted=${JSON.stringify(report.exhaustedEvents)} hot=[${hot.map((x) => `${x.model}/${x.tier}/${((x.utilization ?? 0) * 100).toFixed(0)}%`).join(", ")}]`);
+        const ok = await ctx.captureFleetFact?.("fleet", null, "budget", `模型预算日报`, `exhausted=${JSON.stringify(report.exhaustedEvents)} hot=[${hot.map((x) => `${x.model}/${x.tier}/${((x.utilization ?? 0) * 100).toFixed(0)}%`).join(", ")}]`);
+        if (ok === false) console.warn("[model-budget] budget fact rejected by fleet memory (kind=budget fleet=fleet)");
       } catch { /* degrade */ }
     },
   });
