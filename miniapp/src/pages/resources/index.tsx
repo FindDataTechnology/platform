@@ -27,6 +27,7 @@ import PageHeader from "@/components/PageHeader";
 import { drawAllCharts, registerChart } from "@/lib/charts";
 import { canPreviewFile, canShareFile, previewStoredFile, shareFileToChat } from "@/lib/file-transfer";
 import { formatSize, loadResources, saveErrorText, subscribeResources } from "@/lib/resources";
+import { appendUnique } from "@/lib/pagination";
 import { runtime } from "@/lib/runtime";
 
 type Filter = "all" | "chart" | "file";
@@ -205,6 +206,13 @@ export default function ResourcesPage() {
   // 数据区间按资源记:绑定条与图表是同一页里的兄弟节点,状态放在页级。
   const [windows, setWindows] = useState<Record<string, PeriodWindow>>({});
   const filterRef = useRef<Filter>("all");
+  // 触底加载要读「已到第几条」与「服务端总数」,而回调是稳定引用:用 ref 同步
+  // 最新值,避免 onScrollToLower 拿到首页闭包。
+  const itemsRef = useRef<Resource[]>([]);
+  itemsRef.current = items;
+  const totalRef = useRef(0);
+  totalRef.current = total;
+  const loadingMore = useRef(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -217,6 +225,22 @@ export default function ResourcesPage() {
     setTotal(result.total);
     if (result.error) setError(result.error);
     setLoading(false);
+  }, []);
+
+  // 触底追加下一页:offset = 已加载条数,按 id 去重(与 web loadMore 同口径)。
+  // 没有更多(total 已到)或正在加载时不发请求。
+  const loadMore = useCallback(async () => {
+    if (loadingMore.current || itemsRef.current.length >= totalRef.current) return;
+    loadingMore.current = true;
+    const result = await loadResources({
+      type: filterRef.current === "all" ? undefined : filterRef.current,
+      offset: itemsRef.current.length,
+    });
+    setSupported(result.supported);
+    setItems((prev) => appendUnique(prev, result.items));
+    setTotal(result.total);
+    if (result.error) setError(result.error);
+    loadingMore.current = false;
   }, []);
 
   // 每次进入页面 + 收到 resources_changed 都重新拉取(无需手动刷新)。
@@ -353,7 +377,7 @@ export default function ResourcesPage() {
         <Text className="res-count">共 {total} 个</Text>
       </View>
 
-      <ScrollView scrollY className="res-list">
+      <ScrollView scrollY className="res-list" onScrollToLower={() => void loadMore()}>
         {!supported ? (
           <View className="res-empty" data-testid="mp-resources-unsupported">
             <Text>当前部署尚未提供成果，升级服务器后即可使用。</Text>
