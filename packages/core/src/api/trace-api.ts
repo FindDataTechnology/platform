@@ -34,14 +34,15 @@ async function jsonOrThrow<T>(res: HttpResponse): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-export async function listTraceTurns(opts: { limit?: number; offset?: number; sessionId?: string } = {}): Promise<TraceTurnSummary[]> {
+export async function listTraceTurns(opts: { limit?: number; offset?: number; sessionId?: string; errorsOnly?: boolean } = {}): Promise<{ turns: TraceTurnSummary[]; total: number }> {
   const q = new URLSearchParams();
   if (opts.limit) q.set("limit", String(opts.limit));
   if (opts.offset) q.set("offset", String(opts.offset));
   if (opts.sessionId) q.set("sessionId", opts.sessionId);
+  if (opts.errorsOnly) q.set("errorsOnly", "1");
   const r = await http(`/api/trace/turns?${q}`);
-  const j = await jsonOrThrow<{ turns: TraceTurnSummary[] }>(r);
-  return j.turns ?? [];
+  const j = await jsonOrThrow<{ turns: TraceTurnSummary[]; total?: number }>(r);
+  return { turns: j.turns ?? [], total: j.total ?? 0 };
 }
 
 export async function getTraceTurn(turnId: string): Promise<TraceEvent[]> {
