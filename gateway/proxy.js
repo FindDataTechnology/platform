@@ -29,7 +29,7 @@ export function isNavigationRequest(req) {
  * navigations, a 502 JSON error (byte-for-byte unchanged) for everything else.
  */
 export function respondCellDown(req, res, err) {
-  if (res.headersSent) return res.end();
+  if (res.headersSent) return res.destroy(); // fail a half-stream; end() leaves a truncated body hanging
   if (isNavigationRequest(req)) {
     res.writeHead(503, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
     res.end(renderCellDownPage({ lang: pickLang(req.headers?.["accept-language"]), retrySecs: 5 }));
@@ -175,6 +175,36 @@ export function armUpstreamTimeout(upstream, onTimeout) {
   return () => clearTimeout(timer);
 }
 
+// Bound a silent stream WITHOUT capping total duration (long SSE turns stay
+// legal). 0 = disabled; upstream deaths are handled regardless.
+function upstreamIdleTimeoutMs() {
+  const n = Number(process.env.GATEWAY_PROXY_IDLE_TIMEOUT_MS);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+// Relay an upstream response. If the cell dies AFTER its headers are on the
+// wire, Node emits only `aborted`/`close` on the response — never `error` —
+// and pipe() never ends `res`, so the client waits on a body that will never
+// finish (UND_ERR_BODY_TIMEOUT). Destroy the client socket instead; `up.complete`
+// separates a normal end from an abort (`close` fires for both).
+function relayUpstream(up, res, target) {
+  res.writeHead(up.statusCode, up.headers);
+  const abort = (reason) => {
+    if (res.writableEnded || res.destroyed) return;
+    console.warn(
+      `[gateway] upstream ${redactAddress(`${target.host}:${target.port}`)} ${reason} mid-body — closing client`,
+    );
+    res.destroy();
+  };
+  up.on("error", () => abort("errored"));
+  up.on("close", () => {
+    if (!up.complete) abort("closed");
+  });
+  const idle = upstreamIdleTimeoutMs();
+  if (idle) up.setTimeout(idle, () => up.destroy(new Error("upstream idle timeout")));
+  up.pipe(res);
+}
+
 export function proxyHttp(req, res, target) {
   const timeoutMs = upstreamTimeoutMs();
   let timedOut = false;
@@ -189,8 +219,7 @@ export function proxyHttp(req, res, target) {
     },
     (up) => {
       clearTimeout(timer);
-      res.writeHead(up.statusCode, up.headers);
-      up.pipe(res);
+      relayUpstream(up, res, target);
     },
   );
   const timer =
@@ -263,8 +292,7 @@ export function proxyBufferedBody(req, res, body, target) {
     },
     (up) => {
       disarm();
-      res.writeHead(up.statusCode, up.headers);
-      up.pipe(res);
+      relayUpstream(up, res, target);
     },
   );
   const disarm = armUpstreamTimeout(upstream, (err) => {
