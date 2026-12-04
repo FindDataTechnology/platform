@@ -118,7 +118,9 @@ export function normalizeAuthPath(value, fallback) {
 
 const isPublicRequest = (req) => {
   if (!["GET", "HEAD"].includes(req.method)) return false;
-  const p = req.path;
+  // Express matches routes case-insensitively by default, so the public-path
+  // test must normalize the same way: `/API/files` reaches /api/files.
+  const p = String(req.path || "").toLowerCase();
   return (
     p === "/api/auth/me" ||
     // Public read-only knowledge publication (openspec: knowledge-publication):
@@ -135,7 +137,7 @@ const isPublicRequest = (req) => {
 };
 
 const isLogtoPublicRequest = (req) => {
-  const p = req.path;
+  const p = String(req.path || "").toLowerCase();
   if (p === "/api/auth/logout") return true;
   if (!["GET", "HEAD"].includes(req.method)) return false;
   // Pack skill raw-md (add-a2a-agent-serving): the registry fetches
