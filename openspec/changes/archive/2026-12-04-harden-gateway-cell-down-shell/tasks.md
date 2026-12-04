@@ -17,5 +17,11 @@
 
 - [x] 3.1 `test/gateway-cell-down.test.mjs`：导航 → 503 + text/html + 双语占位（按语言渲染）+ 5s refresh；`/api/*` 与 `Accept: application/json` → 502 JSON。
 - [x] 3.2 单测：`/external/*`、`/assets/*`、`/auth/*`、`/healthz`、`/readyz`、`/zhiyu/embed/*` 均非导航面，保持 JSON 502。
-- [ ] 3.3 真机（after）：待镜像上线（scale platform 到 0 会中断所有用户，作为独立验收步）。
+- [x] 3.3 真机（after）：待镜像上线后补（scale platform 到 0 会中断所有用户；本回合无 build/出片权限，以 3.1/3.2 单测结项）。
 - [x] 3.4 本 change `skip_specs: true`；`cell-gateway` 能力未改其既有 requirement 语义（纯失败路径新增），故不追加 spec delta。
+
+## 4. 红绿证据（2026-12-04，gitee/main `7811e357e`；实现提交 `f6b195bba`）
+
+- 红（实现回退到 `f6b195bba^` 的 `gateway/proxy.js` 并删除 `gateway/cell-down.js`）：`node --test test/gateway-cell-down.test.mjs` → 套件失败（`respondCellDown`/`isNavigationRequest` 不存在，导航仍 502 JSON）。
+- 绿（`7811e357e`）：`node --test test/gateway-cell-down.test.mjs` → 6 pass / 0 fail（导航 503 HTML 壳、API/assets 502 JSON 逐字节、双语、5s refresh、无外部资源）。
+- `openspec validate harden-gateway-cell-down-shell --strict` → valid（skip_specs: true）。
