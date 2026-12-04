@@ -183,6 +183,10 @@ test("gateway assembly smoke: the full route surface assembles in test mode with
     findRoute(routes, "DELETE", "/api/gateway/cells/:userId"),
     "DELETE /api/gateway/cells/:userId must be registered",
   );
+  assert.ok(
+    findRoute(routes, "POST", "/api/gateway/cells/:userId/suspend"),
+    "POST /api/gateway/cells/:userId/suspend must be registered (cell migration drain)",
+  );
   assert.ok(findRoute(routes, "GET", "/api/machines"), "GET /api/machines must be registered (fleet machines console)");
 
   // 4. Share brokerage + marketplace/wanxing/zhiyu fronts.

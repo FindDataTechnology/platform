@@ -16,7 +16,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createRouter } from "./router.js";
 import { proxyHttp } from "./proxy.js";
-import { createShardOverrides } from "./shard.js";
+import { createMigrationFlags, createShardOverrides } from "./shard.js";
 
 // Structured shard-decision observation, opt-in via SHARD_DECISION_LOG=1 (the
 // default is silent). It prints a hash prefix, never the email: the log answers
@@ -55,8 +55,8 @@ export function parseExecutors(raw, count) {
  * Exported so the unit test can supply a resolver/forwarders without Logto
  * network discovery.
  */
-export function createRouterServer({ count, executors, overrides = null, resolveUser, forwardHttp, forwardUpgrade }) {
-  const router = createRouter({ count, executors, overrides, resolveUser, forwardHttp, forwardUpgrade });
+export function createRouterServer({ count, executors, overrides = null, migrationFlags = null, resolveUser, forwardHttp, forwardUpgrade }) {
+  const router = createRouter({ count, executors, overrides, migrationFlags, resolveUser, forwardHttp, forwardUpgrade });
   const forward = forwardHttp ?? proxyHttp;
 
   // The login/branding/health surface has no identity yet, so shard selection
@@ -102,6 +102,11 @@ async function main() {
   const overrides = process.env.SHARD_OVERRIDES_FILE
     ? createShardOverrides({ file: process.env.SHARD_OVERRIDES_FILE })
     : null;
+  // Optional: without a file the router cannot learn a cell is mid-migration,
+  // so it routes normally (D3 flag simply off).
+  const migrationFlags = process.env.SHARD_MIGRATING_FILE
+    ? createMigrationFlags({ file: process.env.SHARD_MIGRATING_FILE })
+    : null;
 
   // The router's own small data dir holds only the MP/app binding store; token
   // verification is stateless, so a missing file is the normal steady state.
@@ -110,7 +115,7 @@ async function main() {
   const { createIdentity } = await import("./identity.js");
   const { resolveUser } = await createIdentity({ dataRoot: process.env.SHARD_DATA_DIR || "/tmp/shard-router" });
 
-  const { server } = createRouterServer({ count, executors, overrides, resolveUser });
+  const { server } = createRouterServer({ count, executors, overrides, migrationFlags, resolveUser });
   const port = Number(process.env.ROUTER_PORT || 3180);
   const host = process.env.ROUTER_HOST || "0.0.0.0";
   server.listen(port, host, () => {

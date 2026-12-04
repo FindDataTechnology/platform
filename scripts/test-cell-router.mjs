@@ -15,7 +15,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { createRouter } from "../gateway/router.js";
-import { createShardOverrides } from "../gateway/shard.js";
+import { createMigrationFlags, createShardOverrides } from "../gateway/shard.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const A = { host: "10.0.0.1", port: 8000 }; // shard 0
@@ -55,12 +55,13 @@ function fakeSocket() {
   return out;
 }
 
-function harness({ executors = [A, B], overrides = null, count = 2 } = {}) {
+function harness({ executors = [A, B], overrides = null, count = 2, migrationFlags = null } = {}) {
   const calls = { http: [], upgrade: [] };
   const router = createRouter({
     count,
     executors,
     overrides,
+    migrationFlags,
     resolveUser: userFrom,
     forwardHttp: (_req, res, target) => {
       calls.http.push(target);
@@ -170,4 +171,64 @@ test("router.js holds no cell data root or filesystem write path", () => {
   assert.doesNotMatch(src, /\bdataRoot\b/);
   assert.doesNotMatch(src, /readFileSync|writeFileSync/);
   assert.doesNotMatch(src, /createCellRegistry/);
+});
+
+test("a cell marked migrating is 503 + Retry-After and is not forwarded", async () => {
+  const dir = path.join(HERE, ".tmp-router-migrating");
+  const { mkdirSync, rmSync } = await import("node:fs");
+  mkdirSync(dir, { recursive: true });
+  try {
+    const migrationFlags = createMigrationFlags({ file: path.join(dir, "migrating.json") });
+    const { router, calls } = harness({ migrationFlags });
+    migrationFlags.set("aloadtree@gmail.com");
+    const res = fakeRes();
+    router.handleRequest(fakeReq("ALOADTREE@gmail.com"), res); // case/space must not evade
+    assert.equal(res.status, 503);
+    assert.equal(res.headers["retry-after"], "30");
+    assert.equal(calls.http.length, 0);
+    assert.equal(JSON.parse(res.body).error, "cell_migrating");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("clearing the migrating flag restores normal routing", async () => {
+  const dir = path.join(HERE, ".tmp-router-migrating-clear");
+  const { mkdirSync, rmSync } = await import("node:fs");
+  mkdirSync(dir, { recursive: true });
+  try {
+    const migrationFlags = createMigrationFlags({ file: path.join(dir, "migrating.json") });
+    const { router, calls } = harness({ migrationFlags });
+    migrationFlags.set("aloadtree@gmail.com");
+    router.handleRequest(fakeReq("aloadtree@gmail.com"), fakeRes());
+    assert.equal(calls.http.length, 0);
+
+    migrationFlags.clear("aloadtree@gmail.com");
+    const res = fakeRes();
+    router.handleRequest(fakeReq("aloadtree@gmail.com"), res);
+    assert.equal(res.status, 200);
+    assert.equal(calls.http.length, 1);
+    assert.equal(calls.http[0].port, B.port);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an in-flight WebSocket upgrade to a migrating cell gets 503", async () => {
+  const dir = path.join(HERE, ".tmp-router-migrating-ws");
+  const { mkdirSync, rmSync } = await import("node:fs");
+  mkdirSync(dir, { recursive: true });
+  try {
+    const migrationFlags = createMigrationFlags({ file: path.join(dir, "migrating.json") });
+    const { router, calls } = harness({ migrationFlags });
+    migrationFlags.set("aloadtree@gmail.com");
+    const socket = fakeSocket();
+    router.handleUpgrade(fakeReq("aloadtree@gmail.com"), socket, Buffer.alloc(0));
+    assert.match(socket.written, /503/);
+    assert.match(socket.written, /Retry-After: 30/);
+    assert.ok(socket.destroyed);
+    assert.equal(calls.upgrade.length, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

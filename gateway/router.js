@@ -23,6 +23,7 @@ import { proxyHttp, proxyUpgrade } from "./proxy.js";
 const RETRY_AFTER_SECS = 30;
 
 function unavailableBody(shard, reason) {
+  if (reason === "migrating") return JSON.stringify({ error: "cell_migrating" });
   return JSON.stringify({ error: "shard_unavailable", reason, shard });
 }
 
@@ -41,6 +42,7 @@ export function createRouter({
   count,
   executors,
   overrides = null,
+  migrationFlags = null,
   resolveUser,
   forwardHttp = proxyHttp,
   forwardUpgrade = proxyUpgrade,
@@ -56,6 +58,10 @@ export function createRouter({
   function pick(req) {
     const user = resolveUser(req);
     if (!user || !user.email) return { error: "unauthenticated" };
+    // A cell mid-migration must serve nothing (design D3): a half-copied DB
+    // answers with corruption. Checked before shard selection so neither the
+    // old nor the new shard is asked to open it.
+    if (migrationFlags && migrationFlags.isMigrating(user.email)) return { error: "migrating" };
     const decided = resolveShard(user.email, { count, overrides, healthy });
     // Carry the user (for the log's email hash) and the override/hash origin on
     // the error path too, so a 503 names the same decision a forward would.
