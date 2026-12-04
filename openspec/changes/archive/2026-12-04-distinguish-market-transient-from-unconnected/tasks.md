@@ -22,9 +22,14 @@
 
 ## 5. 验收
 
-- [x] 5.1 `scripts/test-app-config-transient.mjs`：失败读 → `configLoaded=false`（不落「未接市场」）；成功读 → `configLoaded=true` + 真实值；`loadAppConfig(0)` 不带 AbortSignal。15 用例全绿（含既有 refresh 测试不回归）。
+- [x] 5.1 `scripts/test-app-config-transient.mjs`：失败读 → `configLoaded=false`（不落「未接市场」）；成功读 → `configLoaded=true` + 真实值；`loadAppConfig(0)` 不带 AbortSignal。4 用例全绿；既有 `scripts/test-app-config-refresh.mjs` 5 用例不回归（9/9 pass）。
 - [ ] 5.2 真机 ego（after）：待镜像上线。
 - [ ] 5.3 负例（真实 `packMarketplace:false`）待镜像上线后构造验证。
+
+### 红绿证据（2026-12-04，worktree 自 gitee/main 7811e357e）
+- 红：`web/src/lib/app-config-store.ts` 回退至 858e55b30^（f7c19f9a3）→ `node --test scripts/test-app-config-transient.mjs` = 4 fail / 0 pass（`configLoaded` 不存在，undefined）。
+- 绿：恢复 gitee/main 7811e357e → 4 pass / 0 fail；`test-app-config-refresh.mjs` 5 pass / 0 fail。
+- 实现 sha：858e55b30（a8f474ecd 同内容），基线 gitee/main 7811e357e。
 
 ### before 证据（真机）
 - `/api/config` 返回 `packMarketplace:true`，且响应体无 `configLoaded` 字段。
