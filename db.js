@@ -2713,7 +2713,20 @@ export function chunkIndexFootprint() {
 // FTS5-ranked chunk search, scoped to ready documents. `matchExpr` is a
 // pre-built MATCH expression (caller quotes terms). Filters: a collection id
 // (membership subselect) and/or a document id. Emits loc for follow-up reads.
-export function searchDocumentChunks(matchExpr, { collectionId, docId, limit = 10 } = {}) {
+// collectionIds: an explicit visibility set (the member's boundary). An EMPTY
+// array means "no visible collection", so the query returns nothing rather
+// than falling through to the whole library. null/undefined = no filter.
+function pushCollectionIds(conds, params, collectionIds, docColumn) {
+  if (!Array.isArray(collectionIds)) return true;
+  if (!collectionIds.length) return false;
+  conds.push(
+    `${docColumn} IN (SELECT document_id FROM collection_documents WHERE collection_id IN (${collectionIds.map(() => "?").join(",")}))`
+  );
+  params.push(...collectionIds);
+  return true;
+}
+
+export function searchDocumentChunks(matchExpr, { collectionId, docId, collectionIds = null, limit = 10 } = {}) {
   if (!dbReady) return [];
   const conds = [];
   const params = [matchExpr];
@@ -2727,6 +2740,7 @@ export function searchDocumentChunks(matchExpr, { collectionId, docId, limit = 1
     conds.push("c.doc_id = ?");
     params.push(docId);
   }
+  if (!pushCollectionIds(conds, params, collectionIds, "document_chunks.doc_id")) return [];
   params.push(Math.max(1, Math.min(20, limit)));
   const extra = conds.length ? ` AND ${conds.join(" AND ")}` : "";
   // Unaliased FTS references: this SQLite build resolves auxiliary functions
@@ -2747,7 +2761,7 @@ export function searchDocumentChunks(matchExpr, { collectionId, docId, limit = 1
 // Like searchDocumentChunks but over the trigram index (v2). Returns null when
 // the trigram table is absent so callers can fall back deliberately instead of
 // silently getting an empty list.
-export function searchDocumentChunksTrigram(matchExpr, { collectionId, docId, limit = 10 } = {}) {
+export function searchDocumentChunksTrigram(matchExpr, { collectionId, docId, collectionIds = null, limit = 10 } = {}) {
   if (!dbReady || !hasTrigramChunkIndex()) return null;
   const conds = [];
   const params = [matchExpr];
@@ -2761,6 +2775,7 @@ export function searchDocumentChunksTrigram(matchExpr, { collectionId, docId, li
     conds.push("c.doc_id = ?");
     params.push(docId);
   }
+  if (!pushCollectionIds(conds, params, collectionIds, "document_chunks_v2.doc_id")) return [];
   params.push(Math.max(1, Math.min(20, limit)));
   const extra = conds.length ? ` AND ${conds.join(" AND ")}` : "";
   return db
@@ -2778,7 +2793,7 @@ export function searchDocumentChunksTrigram(matchExpr, { collectionId, docId, li
 
 // LIKE-based fallback scan over chunks, for scripts (CJK etc.) the unicode61
 // tokenizer cannot MATCH. Unranked — row order is chunk insertion order.
-export function likeDocumentChunks(likeExpr, { collectionId, docId, limit = 10 } = {}) {
+export function likeDocumentChunks(likeExpr, { collectionId, docId, collectionIds = null, limit = 10 } = {}) {
   if (!dbReady) return [];
   const conds = ["c.text LIKE ? ESCAPE '\\'", "d.status = 'ready'"];
   const params = [likeExpr];
@@ -2792,6 +2807,7 @@ export function likeDocumentChunks(likeExpr, { collectionId, docId, limit = 10 }
     conds.push("c.doc_id = ?");
     params.push(docId);
   }
+  if (!pushCollectionIds(conds, params, collectionIds, "c.doc_id")) return [];
   params.push(Math.max(1, Math.min(20, limit)));
   return db
     .prepare(
