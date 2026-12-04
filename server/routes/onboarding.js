@@ -27,7 +27,7 @@ import {
   roleDrift,
   writeSelfAssignment,
 } from "../onboarding.js";
-import { AUDIT_LIMIT, resolveAssignment } from "../roles.js";
+import { appendAuditEntry, resolveAssignment } from "../roles.js";
 import { updateAssignmentDoc } from "../role-doc.js";
 
 export function registerOnboardingRoutes(ctx) {
@@ -55,9 +55,7 @@ export function registerOnboardingRoutes(ctx) {
       if (neutral) delete doc.assignments[normalized];
       else doc.assignments[normalized] = assignment;
       if (JSON.stringify(before) === JSON.stringify(after)) return false;
-      const audit = Array.isArray(doc.audit) ? doc.audit : [];
-      audit.push({ at: new Date().toISOString(), actor: normalized, target: normalized, before, after, source: "self" });
-      doc.audit = audit.slice(-AUDIT_LIMIT);
+      doc.audit = appendAuditEntry(doc.audit, { actor: normalized, target: normalized, before, after, source: "self" });
       return true;
     });
   };

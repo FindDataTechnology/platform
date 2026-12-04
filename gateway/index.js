@@ -794,6 +794,10 @@ app.post("/api/roles/self", express.json(), (req, res) => {
   } else {
     // Grey switch (CELL_CREDENTIAL_LEGACY=1): pre-change behaviour only while
     // the deployment still hands out one shared secret.
+    // shortcut: the target comes from the request body, so anyone holding the
+    // shared secret can forge an actor; remove once every cell presents a
+    // per-cell credential (fix-role-change-audit).
+    console.warn("[roles] CELL_CREDENTIAL_LEGACY on: trusting body.email for /api/roles/self");
     email = String(req.body?.email || "").trim().toLowerCase();
   }
   if (!email) return res.status(400).json({ error: "email is required" });

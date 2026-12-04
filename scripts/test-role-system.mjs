@@ -16,6 +16,7 @@ import { test } from "node:test";
 import { registerMiscRoutes } from "../server/routes/misc.js";
 import { createRoleStore, makeIsAdminUser } from "../gateway/roles.js";
 import {
+  AUDIT_LIMIT,
   BUSINESS_ROLES,
   DEFAULT_ROLE,
   admissionView,
@@ -92,6 +93,7 @@ test("gateway headers parse: JSON list, dedupe, unknown slugs dropped", () => {
   const parsed = parseRoleHeaders({
     "x-forwarded-roles": JSON.stringify(["legal", "legal", "nope", "stock"]),
     "x-forwarded-role-admin": "1",
+    "x-forwarded-roles-self": "0",
   });
   assert.deepEqual(parsed, { primary: "legal", secondary: ["stock"], admin: true });
   // Malformed / absent header = no assignment (resolution falls through).
@@ -150,7 +152,20 @@ test("role headers carry the self-selected provenance", () => {
     "x-forwarded-roles-self": "1",
   });
   assert.equal(parsed.selfSelected, true);
-  assert.equal(parseRoleHeaders({ "x-forwarded-roles": JSON.stringify(["legal"]) }).selfSelected, undefined);
+  const granted = parseRoleHeaders({ "x-forwarded-roles": JSON.stringify(["legal"]), "x-forwarded-roles-self": "0" });
+  assert.equal(granted.selfSelected, undefined);
+});
+
+// fix-role-self-escalation: a rolling upgrade means a new cell may receive
+// headers from an old gateway that never sent the provenance header. Absence
+// MUST fail closed (treated as self) instead of defaulting to an admin grant.
+test("missing self-provenance header fails closed", () => {
+  const parsed = parseRoleHeaders({ "x-forwarded-roles": JSON.stringify(["legal"]) });
+  assert.equal(parsed.selfSelected, true);
+  assert.deepEqual(
+    effectiveAdmissionGroups({ roles: parsed, identityGroups: [], selfSelected: parsed.selfSelected }),
+    [],
+  );
 });
 
 // fix-gateway-admin-consistency: the gateway's composed predicate is the one
@@ -200,6 +215,21 @@ test("a no-op role write records no audit row", () => {
   store.set("u@e.c", { primary: "legal" }, { actor: "root@e.c" });
   store.set("u@e.c", { primary: "legal" }, { actor: "root@e.c" });
   assert.equal(store.audit().length, 1);
+});
+
+// fix-role-change-audit REJECT: onboarding has no re-entry guard, so a user
+// alternating two roles can append self rows without bound. Bounded storage
+// must evict those self rows first and never push admin/system history out.
+test("self writes cannot evict admin audit entries at the bound", () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "role-evict-audit-")), "roles.json");
+  const store = createRoleStore({ file, env: {} });
+  store.set("admin-target@e.c", { primary: "legal" }, { actor: "root@e.c" });
+  for (let i = 0; i < AUDIT_LIMIT + 5; i += 1) {
+    store.setSelf("u@e.c", { primary: i % 2 ? "legal" : "stock" }, {});
+  }
+  const entries = store.audit({ limit: AUDIT_LIMIT });
+  assert.equal(entries.some((e) => e.source === "admin" && e.target === "admin-target@e.c"), true);
+  assert.ok(entries.length <= AUDIT_LIMIT);
 });
 
 // ── Route surface ───────────────────────────────────────────────────────────

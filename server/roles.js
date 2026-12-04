@@ -36,6 +36,25 @@ export const ROLES_SELF_HEADER = "x-forwarded-roles-self";
 // Keep the role audit trail bounded; the document is read wholesale per write.
 export const AUDIT_LIMIT = 1000;
 
+// Append an audit row to a bounded trail. Self-service writes are evicted
+// first so a user alternating role choices can never push admin/system history
+// out of the document (fix-role-change-audit REJECT); only if the non-self
+// rows alone exceed the limit do we drop the oldest of those.
+export function appendAuditEntry(audit, entry) {
+  const list = Array.isArray(audit) ? [...audit] : [];
+  list.push({ at: new Date().toISOString(), ...entry });
+  let excess = list.length - AUDIT_LIMIT;
+  if (excess <= 0) return list;
+  const kept = list.filter((e) => {
+    if (excess > 0 && e?.source === "self") {
+      excess -= 1;
+      return false;
+    }
+    return true;
+  });
+  return kept.length > AUDIT_LIMIT ? kept.slice(-AUDIT_LIMIT) : kept;
+}
+
 // Parse the role headers into { primary, secondary, admin } or null. Callers
 // must have already verified the gateway secret for this request (auth.js
 // checks it once for the identity pair; the role headers ride the same
@@ -57,7 +76,10 @@ export function parseRoleHeaders(headers) {
     secondary: secondary.filter(isBusinessRole).filter((s) => s !== primary),
     admin: headers[ROLE_ADMIN_HEADER] === "1",
   };
-  if (headers[ROLES_SELF_HEADER] === "1") assignment.selfSelected = true;
+  // Fail closed: a missing header means an older gateway that never sent it.
+  // Treat the row as self-selected (no role-mapped admission) rather than
+  // defaulting to an administrator grant during a rolling upgrade.
+  if (headers[ROLES_SELF_HEADER] !== "0") assignment.selfSelected = true;
   return assignment;
 }
 

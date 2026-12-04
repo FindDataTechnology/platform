@@ -19,6 +19,7 @@ import {
   AUDIT_LIMIT,
   BUSINESS_ROLES,
   DEFAULT_ROLE,
+  appendAuditEntry,
   isBusinessRole,
   normalizeAssignment,
   parseStoredAssignments,
@@ -52,9 +53,9 @@ export function createRoleStore({ file, env = process.env }) {
 
   // Append-only trail for every write. No-op writes append nothing; there is
   // deliberately no delete path, so an ordinary user cannot erase history.
+  // Bounded with self-first eviction (server/roles.js appendAuditEntry).
   const record = (entry) => {
-    doc.audit.push({ at: new Date().toISOString(), ...entry });
-    if (doc.audit.length > AUDIT_LIMIT) doc.audit = doc.audit.slice(-AUDIT_LIMIT);
+    doc.audit = appendAuditEntry(doc.audit, entry);
   };
   const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
