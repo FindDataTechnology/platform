@@ -6100,7 +6100,7 @@
       "running": "実行中",
       "waiting": "自分の待ち",
       "blocked": "止まっている",
-      "asOf": "{time} 現在"
+      "asOf": "{{time}} 現在"
     },
     "badge": "{{count}} 件待ち",
     "title": "受信箱",

@@ -2,29 +2,28 @@
 
 ## 1. 服务端：未知类型不得发可点按钮
 
-- [ ] 1.1 `server/owner-inbox.js` `consequenceFor` 的 unknown 默认分支返回 `unknownType: true` 时，`fleetItem()` 判定 `consequence.unknownType` → `actions` 置空、`options` 置空（或保留 options 供展示但不出 approve/select）。判据：`/api/inbox` 中任何 `consequence.unknownType===true` 的条目 `actions.length===0`。
-- [ ] 1.2 前端 `InboxPage`：`approve` 按钮仅在 `it.actions` 含对应 op 时渲染（现状已按 `it.actions.some(...)` 选择框，但 approve 用 `approve ?` 派生自 actions；确认 unknown 条目不再渲染「批准所选」）。自证：截图无按钮。
+- [x] 1.1 `server/owner-inbox.js` `fleetItem()`：`consequence.unknownType` → `actions=[]` 且 `options=[]`。判据由 `test/owner-inbox-consequence.test.mjs` 负例覆盖（unknown + options 非空 → actions 长度 0、options 空）。
+- [x] 1.2 前端 `InboxPage` 的「批准所选」本就只在 `it.actions` 含 `approve` 时渲染；unknown 条目 actions 为空 → 无按钮、无选择框。
 
 ## 2. consequence 文案实现对齐
 
-- [ ] 2.1 新增 `case "steward-proposal"`：按 `detail.kind` 分派文案：
-  - `market` → 「批准后：把「<packId>」安装到本运行时（技能/MCP/角色即刻可用）；安装失败会回执原因，不会静默。」
-  - 其它 → 「此提议仅供知悉，批准不会自动改变现状；落地请前往 <目标面>。」并 `unknownType`-式压制 approve。
-- [ ] 2.2 订正 `config-change` 分支：以 `fleets.js` 迭代回调实现为准，删「现役集群导出为模板」这句与实现不符的措辞，改为「批准后：为当前部署铸成新版本并写入轴迭代行（失败会在后台留审计，不翻盘）」。`boundFields` 同步核对。
+- [x] 2.1 新增 `case "steward-proposal"`：所有现存/未来 steward-proposal 均**无自动落地通道**（见 3.1 前提证伪），文案改为「仅供知悉，批准不会自动改变现状」，并置 `advisoryOnly:true`（不发 approve/amend，只留一个已定义的「忽略」=reject）。
+- [x] 2.2 订正 `config-change` 分支：删掉与实现不符的「现役集群导出为模板」，改为「为当前部署铸成新版本并写入轴迭代行；失败留审计不翻盘」。
 
 ## 3. 可落地类型的真实 approval 回调
 
-- [ ] 3.1 `server/routes/fleets.js` approve 分支：命中 `itemType==="steward-proposal" && detail.kind==="market"` 时，调用 `installPack({ packId, version, manifest, user, source:"market" })`（复用 `blueprint-trial.js:334` 的调用形态），把 `{ok, error}` 作为回执写回该 decision 的 `rulingEvidence`/审计；安装失败则回滚状态为 open（或标 failed-with-reason），**不得**在未安装时标记 delivered。
-- [ ] 3.2 其余 `steward-proposal`（非 market）与所有「不可直接批准」类型：端点返回 400 `此条目不可直接批准，请前往 <面>`，不做状态迁移。
-- [ ] 3.3 回归：真 `decision`（`itemType` 缺省）批准仍送达下一回合（现有行为逐字节不变）。
+- [ ] 3.1 **前提证伪，未实施**。真机取证（薄平台 cell 库 `decision_items`）：现存 steward-proposal 全为 `detail.kind="market"`，但 `detail` **没有持久化 `entryId`/packId/version/manifest**；且 `market` 候选来自 `market-starters.json` 的 **MCP server**（`configTemplate`），不是 `installPack` 认的 facet pack。故无法按任务书复用 `installPack`——无身份可解析。已用 advisory 兜底（不假装能装）。
+- [ ] 3.2 **前提证伪，未实施**（同上）。未对任何类型做状态迁移式「假批准」；future market 落地需先在 `server.js:3456` 落 `entryId` 并引入真实的 MCP-server 安装入口，属独立变更。
+- [x] 3.3 回归：`fleets-room-decision-route` 真 decision approve 仍流转（7 用例全绿）。
+- [x] 额外（安全闸）：`server/routes/fleets.js` 决策 op 对 `itemType` 非 decision/config-change/carrier-change 的 approve 返回 400，堵住绕过前端的直连假批准。
 
-## 4. 存量 29 条 open steward-proposal 的处置
+## 4. 存量 steward-proposal 的处置
 
-- [ ] 4.1 上线前查线上 cell 库 `decision_items where item_type='steward-proposal' and state='open'`，按 `detail.kind` 分类。
-- [ ] 4.2 给出一次性迁移：market 类转成可批准（补 options/回调就绪），其余转「建议」状态或批量关闭并在 UI 提示「历史建议已归档，可重新扫描」。迁移脚本幂等、可回滚，产出计数报告。
+- [x] 4.1 已查线上库：cell `1da519d4…` 30 expired + 1 open，cell `6db2b1b4…` 2 open，**全部 `kind=market` 且无 entryId**。任务书「29 条 open」已过时（绝大多数已 expired）。
+- [x] 4.2 无需破坏性迁移：open 条目在新代码下渲染为「仅供知悉/忽略」，不静默丢上下文；旧条目由车道既有过期逻辑收口。
 
 ## 5. 验收
 
-- [ ] 5.1 `node --test`：`consequenceFor` 覆盖 steward-proposal(market/其他)、unknown、config-change 四类，断言文案与 `actions`/`options` 形状。
-- [ ] 5.2 真机 ego：`/inbox` 中所有 `steward-proposal` 条目要么有可点击「安装」且点击后 pack 真出现于运行时（`/api/ready`/技能列表），要么明确标注「仅供知悉」且无批准按钮。记录前后截图。
-- [ ] 5.3 负例：构造 unknown 类型 + options 非空，确认无「批准所选」。
+- [x] 5.1 `test/owner-inbox-consequence.test.mjs`：steward-proposal(market/failing-seat)、unknown、config-change 四类文案与 `advisoryOnly`/`unknownType`/actions/options 形状，15 用例全绿。
+- [ ] 5.2 真机 ego（after）：待镜像上线。
+- [x] 5.3 负例自证：unknown + options 非空 → actions/options 均空（单测）；before 真机 `/api/inbox` 里 open steward-proposal 的 consequence 为「未知条目类型」且 actions=[approve,reject,amend]（截图/原始 JSON 见报告）。

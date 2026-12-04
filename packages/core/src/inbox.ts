@@ -71,8 +71,27 @@ export interface InboxPayload {
 
 export const INBOX_ROUTE = "/api/inbox";
 
+/**
+ * Every lane the server can fan out (owner-inbox's LANE_IDS, in the same
+ * order) — the ONE source both the sidebar badge and the inbox page read.
+ * Keep in sync with `server/owner-inbox.js` `LANE_IDS`; a server-side lane
+ * addition must land here in the same change, or the two surfaces drift and
+ * the "same number" promise breaks again.
+ */
+export const INBOX_LANES: readonly string[] = [
+  "fleet-decision",
+  "fleet-iteration",
+  "input-request",
+  "skill-candidate",
+  "persona-candidate",
+  "guidance-patch",
+  "team-approval",
+  "flow-acceptance",
+  "notification",
+];
+
 /** Read the whole inbox. `lanes` narrows the server-side fan-out. */
-export async function fetchInbox(opts: { lanes?: string[] } = {}): Promise<InboxPayload> {
+export async function fetchInbox(opts: { lanes?: readonly string[] } = {}): Promise<InboxPayload> {
   const qs = opts.lanes?.length ? `?lanes=${encodeURIComponent(opts.lanes.join(","))}` : "";
   const r = await http(`${INBOX_ROUTE}${qs}`);
   if (!r.ok) throw new Error(`inbox ${r.status}`);

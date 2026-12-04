@@ -6100,7 +6100,7 @@
       "running": "En marcha",
       "waiting": "Para mí",
       "blocked": "Bloqueado",
-      "asOf": "a las {time}"
+      "asOf": "a las {{time}}"
     },
     "badge": "{{count}} pendientes",
     "title": "Bandeja",

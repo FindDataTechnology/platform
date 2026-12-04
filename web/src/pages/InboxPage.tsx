@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
 import {
   fetchInbox,
+  INBOX_LANES,
   itemsInBucket,
   runAction,
   runBatch,
@@ -36,9 +37,11 @@ import {
 type Segment = "waiting" | "inflight";
 
 // "此刻" aggregate (unify-run-now-view): inbox contributes waiting/inflight and
-// failed lanes; fleets contributes open decisions. No new backend — a client
-// aggregate over existing reads, short-cached. Degrades per source.
-interface FleetsNow { open: number; fleetId?: string; topDecisionId?: string | null; at: number }
+// failed lanes. Fleet reads only supply the top-decision jump target now — the
+// waiting COUNT must come from the inbox envelope alone (a fleet's owner-routed
+// decisions already appear there; adding /api/fleets' openDecisions double-counted
+// them and made 等我 disagree with the 等你 tab).
+interface FleetsNow { fleetId?: string; topDecisionId?: string | null; at: number }
 let fleetsNowCache: { at: number; data: FleetsNow } | null = null;
 const NOW_TTL_MS = 60_000;
 
@@ -63,7 +66,7 @@ export function InboxPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const body = await fetchInbox();
+      const body = await fetchInbox({ lanes: INBOX_LANES });
       setPayload(body);
       setError(null);
     } catch (e) {
@@ -144,8 +147,9 @@ export function InboxPage() {
 
   const counts = payload?.counts ?? { waiting: 0, inflight: 0 };
 
-  // "此刻": fleet open decisions, short-cached; on failure the waiting bucket
-  // just falls back to inbox-only (每源独立降级).
+  // "此刻": the fleet read now only supplies the top-decision jump target for
+  // the 等我 card. The waiting COUNT no longer comes from here (it double-counted
+  // owner-routed decisions already in the inbox envelope).
   const [fleetsNow, setFleetsNow] = useState<FleetsNow | null>(null);
   const loadFleetsNow = useCallback(() => {
     if (fleetsNowCache && Date.now() - fleetsNowCache.at < NOW_TTL_MS) {
@@ -159,7 +163,6 @@ export function InboxPage() {
         const fs = Array.isArray(b.fleets) ? b.fleets : [];
         const withDecision = fs.find((f: { topDecisionId?: string | null }) => f.topDecisionId);
         const data: FleetsNow = {
-          open: fs.reduce((n: number, f: { openDecisions?: number }) => n + (Number(f.openDecisions) || 0), 0),
           fleetId: withDecision?.id ?? null,
           topDecisionId: withDecision?.topDecisionId ?? null,
           at: Date.now(),
@@ -188,7 +191,9 @@ export function InboxPage() {
   }, [load, loadFleetsNow]);
 
   const nowRunning = counts.inflight;
-  const nowWaiting = counts.waiting + (fleetsNow?.open ?? 0);
+  // 等我 == the 等你 tab, by construction: both are the envelope's own
+  // counts.waiting (which already includes owner-routed fleet decisions).
+  const nowWaiting = counts.waiting;
   const nowBlocked = failed.length;
   const nowAsOf = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 

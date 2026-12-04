@@ -8,6 +8,36 @@
 import http from "node:http";
 import { connect } from "node:net";
 import { GATEWAY_SECRET_HEADER } from "../server/auth.js";
+import { pickLang, renderCellDownPage } from "./cell-down.js";
+
+// Paths the browser never loads as a document: their failures must stay
+// programmatic JSON. Mirrors gateway/index.js's SPA-fallback exclusion so the
+// two cannot disagree about what "a navigation" is.
+const PROGRAMMATIC_PATH = /^\/(?:api\/|external\/|auth\/|assets\/|zhiyu\/embed\/|zhiyu\/join\/|zhiyu\/widget)/;
+
+/** A browser asking for a page (not an API/asset/ws) — gets the recoverable shell. */
+export function isNavigationRequest(req) {
+  if (req.method !== "GET") return false;
+  if (typeof req.accepts === "function" && !req.accepts("html")) return false;
+  const pathName = req.path || String(req.url || "/").split("?")[0] || "/";
+  if (pathName === "/healthz" || pathName === "/readyz") return false;
+  return !PROGRAMMATIC_PATH.test(pathName);
+}
+
+/**
+ * One place decides what an unreachable cell looks like: a 503 HTML shell for
+ * navigations, a 502 JSON error (byte-for-byte unchanged) for everything else.
+ */
+export function respondCellDown(req, res, err) {
+  if (res.headersSent) return res.end();
+  if (isNavigationRequest(req)) {
+    res.writeHead(503, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+    res.end(renderCellDownPage({ lang: pickLang(req.headers?.["accept-language"]), retrySecs: 5 }));
+    return;
+  }
+  res.writeHead(502, { "content-type": "application/json" });
+  res.end(JSON.stringify({ error: `Cell unavailable: ${err.message}` }));
+}
 
 // Headers a proxy terminates rather than forwards. `host` is deliberately kept:
 // the cell should see the public origin it is serving, not the loopback port.
@@ -93,11 +123,7 @@ export function proxyHttp(req, res, target) {
       up.pipe(res);
     },
   );
-  upstream.on("error", (err) => {
-    if (res.headersSent) return res.end();
-    res.writeHead(502, { "content-type": "application/json" });
-    res.end(JSON.stringify({ error: `Cell unavailable: ${err.message}` }));
-  });
+  upstream.on("error", (err) => respondCellDown(req, res, err));
   req.pipe(upstream);
 }
 
@@ -140,11 +166,7 @@ export function proxyBufferedBody(req, res, body, target) {
       up.pipe(res);
     },
   );
-  upstream.on("error", (err) => {
-    if (res.headersSent) return res.end();
-    res.writeHead(502, { "content-type": "application/json" });
-    res.end(JSON.stringify({ error: `Cell unavailable: ${err.message}` }));
-  });
+  upstream.on("error", (err) => respondCellDown(req, res, err));
   upstream.end(body);
 }
 

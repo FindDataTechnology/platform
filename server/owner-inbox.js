@@ -85,8 +85,20 @@ export function consequenceFor({ itemType, detail, memberTitle, memberTargetKind
     case "config-change": {
       const summary = detail?.changes ? Object.keys(detail.changes).join(", ") : null;
       return {
-        approvedEffect: `批准后：现役集群导出为模板 → 铸成下一版 → 上架市场；订阅该模板的集群只收到「新版可用」提示，不会被自动迁移。${summary ? `改动键：${summary}。` : ""}`,
+        approvedEffect: `批准后：为当前部署铸成新版本并写入轴迭代行；链路失败会在后台留审计，不会回滚已批准的结论。${summary ? `改动键：${summary}。` : ""}`,
         boundFields: ["detail.changes", "detail.settlement"],
+      };
+    }
+    case "steward-proposal": {
+      // 主理人周扫的选货/进化提议没有 approval 回调（detail 里没有可执行的身份：
+      // 老条目连 entryId 都没落，市场条目本身是 MCP server 名而非 pack）。所以
+      // 它是「建议」不是「裁决」——绝不给可点的批准按钮，否则批准=迁移状态但没有任何事发生。
+      const kind = detail?.kind ?? null;
+      const label = kind === "market" ? "市场选货建议" : kind === "failing-seat" ? "岗位失败建议" : "主理人建议";
+      return {
+        approvedEffect: `此${label}仅供知悉：批准不会自动改变现状（暂无自动落地通道）。如需处理请前往对应页面；可「忽略」把它移出队列。`,
+        boundFields: ["detail.kind"],
+        advisoryOnly: true,
       };
     }
     case "carrier-change": {
@@ -177,7 +189,7 @@ export function consequenceForTeamApproval(handle) {
 // Each returns a flat list of normalized items. Anything a lane cannot read
 // throws, and the builder turns that into a per-lane error — never a zero.
 
-function fleetItem({ fleet, item, member, bucket, memberDeleted }) {
+export function fleetItem({ fleet, item, member, bucket, memberDeleted }) {
   const consequence = consequenceFor({
     itemType: item.itemType,
     detail: item.detail,
@@ -187,13 +199,23 @@ function fleetItem({ fleet, item, member, bucket, memberDeleted }) {
     options: item.options,
     resolution: item.resolution,
   });
+  // No approval callback ⇒ no approve button. `unknownType` (unrecognised
+  // itemType) and `advisoryOnly` (recognised but no executable landing) both
+  // suppress approve/amend; advisory items keep a defined way out (reject =
+  // dismiss), unknown items get no action at all.
+  const unknown = consequence.unknownType === true;
+  const advisory = consequence.advisoryOnly === true;
   const actions = [];
   if (bucket === BUCKETS.WAITING) {
-    actions.push(
-      { op: "approve", label: "批准所选", endpoint: `/api/fleets/${encodeURIComponent(fleet.id)}/decisions/${encodeURIComponent(item.id)}/approve`, method: "POST", bodyShape: { choice: "string", note: "string?" }, safe: false },
-      { op: "reject", label: "驳回", endpoint: `/api/fleets/${encodeURIComponent(fleet.id)}/decisions/${encodeURIComponent(item.id)}/reject`, method: "POST", bodyShape: { note: "string?" }, safe: false },
-      { op: "amend", label: "改批", endpoint: `/api/fleets/${encodeURIComponent(fleet.id)}/decisions/${encodeURIComponent(item.id)}/amend`, method: "POST", bodyShape: { choice: "string", note: "string?" }, safe: false },
-    );
+    if (advisory) {
+      actions.push({ op: "reject", label: "忽略", endpoint: `/api/fleets/${encodeURIComponent(fleet.id)}/decisions/${encodeURIComponent(item.id)}/reject`, method: "POST", bodyShape: { note: "string?" }, safe: false });
+    } else if (!unknown) {
+      actions.push(
+        { op: "approve", label: "批准所选", endpoint: `/api/fleets/${encodeURIComponent(fleet.id)}/decisions/${encodeURIComponent(item.id)}/approve`, method: "POST", bodyShape: { choice: "string", note: "string?" }, safe: false },
+        { op: "reject", label: "驳回", endpoint: `/api/fleets/${encodeURIComponent(fleet.id)}/decisions/${encodeURIComponent(item.id)}/reject`, method: "POST", bodyShape: { note: "string?" }, safe: false },
+        { op: "amend", label: "改批", endpoint: `/api/fleets/${encodeURIComponent(fleet.id)}/decisions/${encodeURIComponent(item.id)}/amend`, method: "POST", bodyShape: { choice: "string", note: "string?" }, safe: false },
+      );
+    }
   } else if (bucket === BUCKETS.CONTEXT && item.state === "expired") {
     actions.push({ op: "reopen", label: "重开", endpoint: `/api/fleets/${encodeURIComponent(fleet.id)}/decisions/${encodeURIComponent(item.id)}/reopen`, method: "POST", bodyShape: {}, safe: true });
   } else if (bucket === BUCKETS.INFLIGHT && item.state === "approved" && !memberDeleted) {
@@ -220,7 +242,7 @@ function fleetItem({ fleet, item, member, bucket, memberDeleted }) {
     chain: item.detail?.chain ?? null,
     precedentGrade: item.precedentGrade ?? null,
     precedentGradeKind: gradeKind(item.precedentGradeNormalized ?? item.precedentGrade ?? null),
-    options: item.options ?? [],
+    options: unknown || advisory ? [] : (item.options ?? []),
     recommendation: item.recommendation ?? null,
     actions,
   };

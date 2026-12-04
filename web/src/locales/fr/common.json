@@ -6100,7 +6100,7 @@
       "running": "En cours",
       "waiting": "Pour moi",
       "blocked": "Bloqué",
-      "asOf": "à {time}"
+      "asOf": "à {{time}}"
     },
     "badge": "{{count}} en attente",
     "title": "Boîte",

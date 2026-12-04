@@ -6100,7 +6100,7 @@
       "running": "在跑",
       "waiting": "等我",
       "blocked": "卡住",
-      "asOf": "截至 {time}"
+      "asOf": "截至 {{time}}"
     },
     "badge": "等你 {{count}} 件",
     "title": "待办",

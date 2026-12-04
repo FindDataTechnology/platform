@@ -6100,7 +6100,7 @@
       "running": "Running",
       "waiting": "For me",
       "blocked": "Blocked",
-      "asOf": "as of {time}"
+      "asOf": "as of {{time}}"
     },
     "badge": "{{count}} waiting",
     "title": "Inbox",
