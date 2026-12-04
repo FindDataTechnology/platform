@@ -38,6 +38,7 @@ import {
 import { reconcileFleet, deriveMemberStatus, cronPeriodMs, staleWindowMs } from "../fleet-reconcile.js";
 import { validateOrchestration, expandedEdges, dispatchAllowed, constraintsOf, CARRIERS } from "../fleet-orchestration.js";
 import { getHarness } from "../../lib/harness-catalog.js";
+import { redactDetail } from "../../lib/error-redaction.js";
 import { validateFleetDraft, applyFleetDraft } from "../fleet-architect.js";
 import { buildConsoleViewModel } from "../console-blocks/index.js";
 import { surfaceCandidateStore } from "../surface-candidates.js";
@@ -4723,7 +4724,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         body: JSON.stringify({ name: content.boundary.name, content }),
       });
     } catch (e) {
-      return res.status(502).json({ error: `supply-domain unreachable: ${e?.message || e}`, code: "promote_channel_failed" });
+      return res.status(502).json({ error: `supply-domain unreachable: ${redactDetail(e?.message || e)}`, code: "promote_channel_failed" });
     }
     const body = await upstream.json().catch(() => null);
     if (!upstream.ok) {

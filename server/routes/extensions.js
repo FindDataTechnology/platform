@@ -12,6 +12,7 @@ import { previewUpload, performUpload, seedUpload } from "../../skill-package-up
 import { resolveLocale } from "../../lib/pack-locale.js";
 import { projectAnnotation } from "../../lib/supply-annotations.js";
 import { getRepoSkillAnnotation } from "../../lib/market-annotations.js";
+import { redactDetail } from "../../lib/error-redaction.js";
 
 // Read-facing credential redaction (fix-facet-catalog-credential-parity D3/D4).
 //
@@ -680,7 +681,7 @@ export function registerExtensionRoutes(ctx) {
     try {
       raw = await fetchMarketSkillContent(entry);
     } catch (err) {
-      return res.status(502).json({ error: `Failed to fetch content for "${name}": ${err.message}` });
+      return res.status(502).json({ error: `Failed to fetch content for "${name}": ${redactDetail(err.message)}` });
     }
     // The fetched SKILL.md carries its own frontmatter; the materializer
     // re-adds frontmatter from the DB row, so keep only the body.
@@ -720,7 +721,7 @@ export function registerExtensionRoutes(ctx) {
       const groups = await externalSources.searchAll(q, pageSize());
       res.json({ query: q, groups });
     } catch (err) {
-      res.status(502).json({ error: `External source aggregation failed: ${err.message}` });
+      res.status(502).json({ error: `External source aggregation failed: ${redactDetail(err.message)}` });
     }
   });
 
@@ -736,7 +737,7 @@ export function registerExtensionRoutes(ctx) {
       if (!out) return res.status(404).json({ error: "Entry not found" });
       res.json(out);
     } catch (err) {
-      res.status(502).json({ error: `External source fetch failed: ${err.message}` });
+      res.status(502).json({ error: `External source fetch failed: ${redactDetail(err.message)}` });
     }
   });
 

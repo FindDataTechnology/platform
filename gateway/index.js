@@ -31,6 +31,7 @@ import { createCellRegistryDb, registryDbFire } from "./cell-registry.js";
 import { createDutyRing } from "./duty-ring.js";
 import { createPrewarmPass } from "./prewarm.js";
 import { unwakeableCells } from "../lib/cell-lifecycle.js";
+import { publicError } from "../lib/error-redaction.js";
 import { createCellReportDoor, createDesiredFleetDoor } from "./cell-report.js";
 import { createFleetMachinesStore } from "./fleet-machines-store.js";
 import { registerFleetMachineRoutes } from "./fleet-machines-routes.js";
@@ -902,7 +903,7 @@ app.delete("/api/gateway/cells/:userId", async (req, res) => {
   try {
     await rm(path.join(DATA_ROOT, userId), { recursive: true, force: true });
   } catch (e) {
-    return res.status(500).json({ error: `data root removal failed: ${e.message}` });
+    return res.status(500).json(publicError(e, { message: "data root removal failed", code: "data_root_removal_failed", label: "destroy" }));
   }
   res.json({ destroyed: true, userId, force });
 });

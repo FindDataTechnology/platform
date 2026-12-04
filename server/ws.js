@@ -11,6 +11,7 @@ import { withCopilotContext } from "../lib/copilot-context.js";
 import { chatPromptWithMemory, chatMemoryBlockFor } from "@finddatatechnology/yongyi-client";
 import { getClusterDatabase } from "./routes/clusters-db.js";
 import { userFromHeaders, mpUserFromToken, normalizeSsoEmail, withRoles } from "./auth.js";
+import { redactDetail } from "../lib/error-redaction.js";
 
 // Identity for a WS upgrade, logto mode: the browser's session cookie first,
 // then the mini program's platform Bearer token (openspec:
@@ -551,7 +552,7 @@ ctx.wss.on("connection", (ws, req) => {
           }
         } catch (err) {
           console.error(`[ws] answer_question failed: ${err.message}`);
-          ws.send(JSON.stringify({ type: "error", message: `Answer failed: ${err.message}` }));
+          ws.send(JSON.stringify({ type: "error", message: `Answer failed: ${redactDetail(err.message)}` }));
         }
         break;
       }
@@ -607,7 +608,7 @@ ctx.wss.on("connection", (ws, req) => {
             target = await beginTurnFor(ws);
           } catch (err) {
             releaseSpeculativeGuard(skillHint, null);
-            ws.send(JSON.stringify({ type: "error", message: err.message }));
+            ws.send(JSON.stringify({ type: "error", message: redactDetail(err.message) }));
             break;
           }
           releaseSpeculativeGuard(skillHint, target);
@@ -645,7 +646,7 @@ ctx.wss.on("connection", (ws, req) => {
               if (T) T.promptStopped = false;
               if (!stopped) {
                 console.error("Agent error:", err.message);
-                ctx.sendToViewers(sid, { type: "error", message: err.message });
+                ctx.sendToViewers(sid, { type: "error", message: redactDetail(err.message) });
               }
               ctx.finishTurn(undefined, sid);
             }
@@ -704,7 +705,7 @@ ctx.wss.on("connection", (ws, req) => {
             target = await beginTurnFor(ws);
           } catch (err) {
             releaseSpeculativeGuard(promptHint, null);
-            ws.send(JSON.stringify({ type: "error", message: err.message }));
+            ws.send(JSON.stringify({ type: "error", message: redactDetail(err.message) }));
             break;
           }
           releaseSpeculativeGuard(promptHint, target);
@@ -800,7 +801,7 @@ ctx.wss.on("connection", (ws, req) => {
               if (T) T.promptStopped = false;
               if (!stopped) {
                 console.error("Agent error:", err.message);
-                ctx.sendToViewers(sid, { type: "error", message: err.message });
+                ctx.sendToViewers(sid, { type: "error", message: redactDetail(err.message) });
               }
               // Finish the turn (reset streaming, emit done, refresh sessions) so a
               // failed turn does not wedge the UI or block model-switch/new-session.
@@ -1117,7 +1118,7 @@ ctx.wss.on("connection", (ws, req) => {
           });
           ws.send(JSON.stringify({ type: "cron_added", job }));
         } catch (err) {
-          ws.send(JSON.stringify({ type: "cron_error", action: "cron_add", message: err.message }));
+          ws.send(JSON.stringify({ type: "cron_error", action: "cron_add", message: redactDetail(err.message) }));
         }
         break;
       }
@@ -1140,7 +1141,7 @@ ctx.wss.on("connection", (ws, req) => {
           if (!job) throw new Error("job not found");
           ws.send(JSON.stringify({ type: "cron_updated", job }));
         } catch (err) {
-          ws.send(JSON.stringify({ type: "cron_error", action: "cron_update", message: err.message }));
+          ws.send(JSON.stringify({ type: "cron_error", action: "cron_update", message: redactDetail(err.message) }));
         }
         break;
       }
@@ -1150,7 +1151,7 @@ ctx.wss.on("connection", (ws, req) => {
           const removed = await cron.removeJob(data.jobId);
           ws.send(JSON.stringify({ type: "cron_removed", jobId: data.jobId, success: removed }));
         } catch (err) {
-          ws.send(JSON.stringify({ type: "error", message: err.message }));
+          ws.send(JSON.stringify({ type: "error", message: redactDetail(err.message) }));
         }
         break;
       }
@@ -1160,7 +1161,7 @@ ctx.wss.on("connection", (ws, req) => {
           const paused = await cron.pauseJob(data.jobId);
           ws.send(JSON.stringify({ type: "cron_paused", jobId: data.jobId, success: paused }));
         } catch (err) {
-          ws.send(JSON.stringify({ type: "error", message: err.message }));
+          ws.send(JSON.stringify({ type: "error", message: redactDetail(err.message) }));
         }
         break;
       }
@@ -1170,7 +1171,7 @@ ctx.wss.on("connection", (ws, req) => {
           const resumed = await cron.resumeJob(data.jobId);
           ws.send(JSON.stringify({ type: "cron_resumed", jobId: data.jobId, success: resumed }));
         } catch (err) {
-          ws.send(JSON.stringify({ type: "error", message: err.message }));
+          ws.send(JSON.stringify({ type: "error", message: redactDetail(err.message) }));
         }
         break;
       }
@@ -1195,7 +1196,7 @@ ctx.wss.on("connection", (ws, req) => {
             ...(r?.error ? { message: r.error } : {}),
           }));
         } catch (err) {
-          ws.send(JSON.stringify({ type: "error", message: err.message }));
+          ws.send(JSON.stringify({ type: "error", message: redactDetail(err.message) }));
         }
         break;
       }
@@ -1231,7 +1232,7 @@ ctx.wss.on("connection", (ws, req) => {
         try {
           await ctx.startNewSession(ws);
         } catch (err) {
-          ws.send(JSON.stringify({ type: "error", message: err.message }));
+          ws.send(JSON.stringify({ type: "error", message: redactDetail(err.message) }));
         }
         break;
       }
@@ -1393,7 +1394,7 @@ ctx.wss.on("connection", (ws, req) => {
           ctx.sendToViewers(result.id, { type: "session_changed", id: result.id });
           void ctx.broadcastSessions();
         } catch (err) {
-          ws.send(JSON.stringify({ type: "error", message: err.message }));
+          ws.send(JSON.stringify({ type: "error", message: redactDetail(err.message) }));
         }
         break;
       }
@@ -1427,7 +1428,7 @@ ctx.wss.on("connection", (ws, req) => {
             hasMore: page.hasMore,
           });
         } catch (err) {
-          ws.send(JSON.stringify({ type: "error", message: err.message }));
+          ws.send(JSON.stringify({ type: "error", message: redactDetail(err.message) }));
         }
         break;
       }
@@ -1454,9 +1455,9 @@ ctx.wss.on("connection", (ws, req) => {
           ctx.sendToViewers(data.id, { type: "session_renamed", id: data.id, title });
         } catch (err) {
           if (err?.code) {
-            ws.send(JSON.stringify({ type: "rename_session_error", code: err.code, message: err.message }));
+            ws.send(JSON.stringify({ type: "rename_session_error", code: err.code, message: redactDetail(err.message) }));
           } else {
-            ws.send(JSON.stringify({ type: "error", message: err.message }));
+            ws.send(JSON.stringify({ type: "error", message: redactDetail(err.message) }));
           }
         }
         break;

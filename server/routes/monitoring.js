@@ -10,6 +10,7 @@ import { getClusterDatabase } from "./clusters-db.js";
 import * as engine from "../../task-engine.js";
 import { healthSnapshot } from "../health-snapshot.js";
 import { secretMatches } from "../auth.js";
+import { publicError } from "../../lib/error-redaction.js";
 
 const clusterDb = getClusterDatabase();
 
@@ -38,8 +39,7 @@ export function createMonitoringRoutes(app) {
           .sort((a, b) => b.count - a.count),
       });
     } catch (err) {
-      console.error("[monitoring] report-rejections handler error:", err?.message || err);
-      if (!res.headersSent) res.status(500).json({ error: err?.message || "internal error" });
+      if (!res.headersSent) res.status(500).json(publicError(err, { label: "monitoring" }));
     }
   });
 
@@ -75,8 +75,7 @@ export function createMonitoringRoutes(app) {
         clusters: clusters.sort((a, b) => b.lastUsedAt - a.lastUsedAt),
       });
     } catch (err) {
-      console.error("[cluster] handler error:", err);
-      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
+      if (!res.headersSent) res.status(500).json(publicError(err, { label: "cluster" }));
     }
   });
 
@@ -107,8 +106,7 @@ export function createMonitoringRoutes(app) {
         })),
       });
     } catch (err) {
-      console.error("[cluster] handler error:", err);
-      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
+      if (!res.headersSent) res.status(500).json(publicError(err, { label: "cluster" }));
     }
   });
 
@@ -158,8 +156,7 @@ export function createMonitoringRoutes(app) {
       if (body.degraded) console.error("[monitoring] health degraded:", body.degraded.join("; "));
       res.json(body);
     } catch (err) {
-      console.error("[cluster] handler error:", err);
-      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
+      if (!res.headersSent) res.status(500).json(publicError(err, { label: "cluster" }));
     }
   });
 }

@@ -24,6 +24,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { publicError } from "../../lib/error-redaction.js";
 
 // ── metering (spec: claim attributed + metered on existing planes) ──────────
 // A successful claim emits ONE `lease.claimed` event through the existing
@@ -136,7 +137,7 @@ export function registerHostedWorkspaceRoutes(ctx) {
         return res.status(409).json({ error: "同名路径已存在且不是目录" });
       }
     } catch (err) {
-      return res.status(500).json({ error: `创建托管卷目录失败：${err.message}` });
+      return res.status(500).json(publicError(err, { message: "创建托管卷目录失败", code: "workspace_mkdir_failed", label: "hosted-workspace" }));
     }
     // Record the workspace in the same projects store the container uses, with
     // owner = the tenant, so it shows up wherever projects do. Idempotent by path.

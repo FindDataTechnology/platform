@@ -13,6 +13,7 @@ import { outboundCapabilityOfBot } from "../bots/adapter.js";
 import { capabilityFromFdBot } from "../fd-bot-client.js";
 import { hasLiveResponseWindow } from "../bots/wecom-bot.js";
 import { fetchWithTimeout } from "../../lib/fetch-with-timeout.js";
+import { redactDetail } from "../../lib/error-redaction.js";
 
 export function registerZhiyuImBridgeRoutes(ctx) {
   const { app } = ctx;
@@ -173,7 +174,7 @@ export function registerZhiyuImBridgeRoutes(ctx) {
         console.log(`[zhiyu-im-bridge] bot "${bot.name}" bound to team account ${accountId} by ${email}`);
         return res.json({ botId: bot.id, zhiAccountId: accountId, zhiRoomId: null, account });
       } catch (err) {
-        return res.status(502).json({ error: `gateway unreachable: ${err.message}` });
+        return res.status(502).json({ error: `gateway unreachable: ${redactDetail(err.message)}` });
       }
     }
     if (!roomId || roomId.length > 64 || !/^zy_[0-9a-f]+$/.test(roomId)) {
@@ -244,7 +245,7 @@ export function registerZhiyuImBridgeRoutes(ctx) {
       console.log(`[zhiyu-im-bridge] bot "${bot.name}" bound to room ${roomId}${outboundBotId ? ` (outbound via ${outboundBotId})` : ""} by ${email}`);
       res.json({ botId: bot.id, zhiRoomId: roomId, zhiAccountId: null, zhiOutboundBotId: outboundBotId, room });
     } catch (err) {
-      return res.status(502).json({ error: `gateway unreachable: ${err.message}` });
+      return res.status(502).json({ error: `gateway unreachable: ${redactDetail(err.message)}` });
     }
   });
 

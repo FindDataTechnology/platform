@@ -49,6 +49,7 @@ import { getHarness } from "../lib/harness-catalog.js";
 import * as connectorBindingsModule from "../connector-bindings.js";
 import { mintDeploymentBindings, mintableBindings, pruneDeploymentBindings } from "../deployment-bindings.js";
 import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
+import { redactDetail } from "../lib/error-redaction.js";
 import { resolveLocale, projectManifestForLocale, applyLocaleToSummary, hasFiveLocaleDisplay } from "../lib/pack-locale.js";
 import { safePackagePath } from "../lib/skill-files.js";
 import { deriveTeam } from "../lib/team-derivation.js";
@@ -2638,7 +2639,7 @@ export function registerPackRoutes(app, {
         try {
           account = await sub2api.findUserByEmail(user.email);
         } catch (err) {
-          return res.status(502).json({ error: `billing account check failed: ${err.message}` });
+          return res.status(502).json({ error: `billing account check failed: ${redactDetail(err.message)}` });
         }
         if (!account) {
           return res.status(402).json({

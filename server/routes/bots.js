@@ -23,6 +23,7 @@ import { sendThrough, capabilityFromFdBot, getBinding } from "../../server/fd-bo
 import { validateConfigDims, effortUnionFrom } from "../fleet-model.js";
 import { summarizeDispositions } from "../fleet-turn-mandate.js";
 import { ensureFdBotBinding, checkFdBotHandshake } from "../../lib/fd-bot-binding.js";
+import { publicError, redactDetail } from "../../lib/error-redaction.js";
 
 // The webhook path prefix, shared with the forward-auth exemption in auth.js.
 export const WEBHOOK_PREFIX = "/api/bots/webhook/";
@@ -654,7 +655,7 @@ export function registerBotRoutes(ctx) {
 
     const { strategy, hintKey } = adapter.qr;
     const hint = hintKey ?? "botsPage.qr.hint.manual";
-    const manual = (error) => res.json({ strategy: "manual", url: null, qr: null, hint, ...(error && { error }) });
+    const manual = (error) => res.json({ strategy: "manual", url: null, qr: null, hint, ...(error && { error: redactDetail(error) }) });
 
     // A stored entry link wins on every platform: it is the manual fallback's
     // save target, so an override must survive later panel opens.
@@ -690,7 +691,7 @@ export function registerBotRoutes(ctx) {
       await bots.sendTo(req.params.id, chatKey, text);
       res.json({ ok: true });
     } catch (err) {
-      res.status(502).json({ error: err.message });
+      res.status(502).json(publicError(err, { message: "bot send failed", code: "bot_send_failed", label: "bots" }));
     }
   });
 
@@ -749,7 +750,7 @@ export function registerBotRoutes(ctx) {
       }
       res.json(result);
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      res.status(400).json({ error: redactDetail(err.message) });
     }
   };
 
