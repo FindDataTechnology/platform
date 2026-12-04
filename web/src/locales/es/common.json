@@ -6706,6 +6706,9 @@
         "pinned": "fijado",
         "local": "local"
       },
+      "unresolvedTitle": "Referencias MCP sin resolver",
+      "unresolvedUnknown": "sin verificar (puede estar instalado localmente en tu máquina)",
+      "unresolvedMissing": "desactivado en el registro",
       "opaque": "mantenido por el proveedor",
       "unset": "sin definir"
     },

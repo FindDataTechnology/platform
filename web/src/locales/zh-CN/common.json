@@ -6706,6 +6706,9 @@
         "pinned": "可分化",
         "local": "本地"
       },
+      "unresolvedTitle": "未解析的 MCP 引用",
+      "unresolvedUnknown": "无法确认（可能是本机安装的 MCP）",
+      "unresolvedMissing": "已停用",
       "opaque": "由提供方维护",
       "unset": "未标注"
     },

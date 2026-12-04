@@ -509,6 +509,13 @@ export interface PackDeeds {
   deeds: PackDeed[];
 }
 
+/** 一条解析不到的引用。`reason` 是服务端闭集（见 PackDetail.unresolved）。 */
+export interface PackUnresolvedRef {
+  name: string;
+  reason: string;
+  memberRef?: string | null;
+}
+
 export interface PackDetail extends PackSummary {
   manifest: PackManifest;
   coverage?: PackLocaleCoverage;
@@ -528,6 +535,18 @@ export interface PackDetail extends PackSummary {
    * 两个都在时，能力表用来分组呈现，pillars 用来补细节——不互相推导。
    */
   capabilities?: PackCapability[] | null;
+  /**
+   * 未解析的引用（server `deriveCapabilities`）。`mcp[].reason` 区分：
+   *   · `server-unavailable` = 注册表明确停用（确定缺失）
+   *   · `local-unverified`   = 市场读不到用户 cell 的本地 MCP 行，无法确认
+   * 缺省 = 这次响应没带，不是「没有未解析项」。
+   */
+  unresolved?: {
+    skills?: PackUnresolvedRef[];
+    mcp?: PackUnresolvedRef[];
+  } | null;
+  /** MCP 解析整体状态；`ok` 表示索引可用，不代表每个引用都存在。 */
+  mcpResolution?: "ok" | "unknown" | "unavailable" | null;
   /**
    * 判定段（establish-agent-role-and-fitness-plane 8.3）。
    *

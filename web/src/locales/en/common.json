@@ -6706,6 +6706,9 @@
         "pinned": "pinned",
         "local": "local"
       },
+      "unresolvedTitle": "Unresolved MCP references",
+      "unresolvedUnknown": "unverified (may be installed locally on your machine)",
+      "unresolvedMissing": "disabled in the registry",
       "opaque": "maintained by the provider",
       "unset": "unset"
     },

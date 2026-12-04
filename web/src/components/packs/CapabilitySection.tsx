@@ -13,7 +13,7 @@
 //   · 空表不渲染。一个没有任何能力的 pack 不该出现一个空章节。
 
 import { useTranslation } from "react-i18next";
-import type { PackCapability } from "@/lib/packs-api";
+import type { PackCapability, PackUnresolvedRef } from "@/lib/packs-api";
 
 /** 能力大类的中文/本地化名。未知 kind 原样显示，不猜。 */
 const KIND_LABEL_KEY: Record<string, string> = {
@@ -63,17 +63,21 @@ function Axis({ axis, value }: { axis: keyof typeof AXIS_LABEL_KEY; value?: stri
 
 export function CapabilitySection({
   capabilities,
+  unresolvedMcp = null,
   testId = "pack-capabilities",
   anchor,
 }: {
   capabilities: PackCapability[] | null | undefined;
+  /** 解析不到的 MCP 引用；`reason` 区分「确定缺失」与「市场无法确认」。 */
+  unresolvedMcp?: PackUnresolvedRef[] | null;
   testId?: string;
   /** 章节锚点：详情页左栏的导航项靠它跳转。 */
   anchor?: string;
 }) {
   const { t } = useTranslation();
   const rows = Array.isArray(capabilities) ? capabilities : [];
-  if (rows.length === 0) return null;
+  const unresolved = Array.isArray(unresolvedMcp) ? unresolvedMcp : [];
+  if (rows.length === 0 && unresolved.length === 0) return null;
 
   // 按 kind 分组，组的顺序按首次出现——服务端已经按 skills → mcp → bench 给过一次，
   // 这里不重排，免得两处顺序各说一套。
@@ -140,6 +144,28 @@ export function CapabilitySection({
           </div>
         ))}
       </div>
+      {unresolved.length > 0 && (
+        <div className="mt-4" data-testid={`${testId}-unresolved`}>
+          <div className="mb-1.5 text-sm font-medium">{t("packPage.capability.unresolvedTitle")}</div>
+          <ul className="space-y-1">
+            {unresolved.map((u, i) => (
+              <li
+                key={`${u.name}:${u.reason}:${i}`}
+                className="flex flex-wrap items-baseline gap-2 rounded-md border border-dashed border-border px-2.5 py-1.5 text-xs"
+                data-testid={`${testId}-unresolved-${u.name}`}
+              >
+                <span className="font-mono text-foreground">{u.name}</span>
+                {/* 未知 ≠ 确定缺失：市场读不到用户本地安装的行，不能把缺席说成删除。 */}
+                <span className="text-muted-foreground">
+                  {u.reason === "server-unavailable"
+                    ? t("packPage.capability.unresolvedMissing")
+                    : t("packPage.capability.unresolvedUnknown")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }
