@@ -250,6 +250,27 @@
     "discoveryStale": "peut-être obsolète",
     "discoveryStaleHint": "L'état expire : plus de 7 jours ne signifie pas qu'il répond encore"
   },
+  "state": {
+    "loading": {
+      "title": "Chargement…"
+    },
+    "empty": {
+      "title": "Aucune donnée",
+      "hint": "La source a répondu mais n'a renvoyé aucun élément."
+    },
+    "error": {
+      "title": "Échec de lecture",
+      "retry": "Réessayer"
+    },
+    "unavailable": {
+      "title": "Temporairement indisponible",
+      "hint": "La source n'a pas pu être lue — cela ne signifie pas vide, zéro ou déconnecté.",
+      "retry": "Réessayer",
+      "asOf": "Dernière mise à jour : {{time}}",
+      "staleContent": "Affichage de la dernière lecture réussie"
+    },
+    "unknown": "État inconnu"
+  },
   "status": {
     "connected": "Connecté",
     "connecting": "Connexion…",

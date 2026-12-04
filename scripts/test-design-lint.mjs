@@ -189,3 +189,42 @@ test("the real tree has no second Markdown / hand-written bubble", () => {
   const offenders = [...scan].filter(([, c]) => c["second-markdown"] || c["second-component"]);
   assert.deepEqual(offenders, [], "chat-kit is the single conversation source");
 });
+
+// ── unavailable-bypass-stateskit: degraded reads must use StatesKit ─────────
+test("a hand-rolled degraded-source presenter is debt (unify-degraded-source-state)", () => {
+  assert.equal(
+    scanText(`function SourceError({ onRetry }: { onRetry: () => void }) { return <span /> }`)["unavailable-bypass-stateskit"],
+    1
+  );
+  assert.equal(
+    scanText(`const StaleNotice = () => <p>stale</p>;`)["unavailable-bypass-stateskit"],
+    1
+  );
+});
+
+test("concluding empty/zero/unconnected from an unreadable source is debt", () => {
+  assert.equal(scanText(`err ? <span>共 0 个</span> : null`)["unavailable-bypass-stateskit"], 1);
+  assert.equal(scanText(`unreachable ? t("x.未接市场") : null`)["unavailable-bypass-stateskit"], 1);
+});
+
+test("UnavailableState is the compliant path", () => {
+  assert.deepEqual(
+    scanText(`<UnavailableState title={t("state.unavailable.title")} staleContent={lastGood} asOf={stamp} />`),
+    {}
+  );
+});
+
+// ── unknown-mapped-to-neutral: unknown must not collapse into neutral ───────
+test("explicitly mapping unknown to neutral is debt (distinguish-unknown-status-kind)", () => {
+  assert.equal(scanText(`const M = { unknown: "neutral" };`)["unknown-mapped-to-neutral"], 1);
+  assert.equal(
+    scanText(`const kind = value ?? "neutral"; // read succeeded`)["unknown-mapped-to-neutral"] ?? 0,
+    0,
+    "no unknown word → not this rule",
+  );
+});
+
+test("unknown falling back to neutral on an unknown-valued line is debt", () => {
+  assert.equal(scanText(`const kind = unknownStatus ?? "neutral"`)["unknown-mapped-to-neutral"], 1);
+  assert.deepEqual(scanText(`const M = { unknown: "unknown" };`), {});
+});

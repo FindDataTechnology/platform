@@ -250,6 +250,27 @@
     "discoveryStale": "可能已过期",
     "discoveryStaleHint": "判定会过期：超过 7 天的状态不代表现在还能调用"
   },
+  "state": {
+    "loading": {
+      "title": "正在读取…"
+    },
+    "empty": {
+      "title": "暂无数据",
+      "hint": "数据源可读，返回了空结果。"
+    },
+    "error": {
+      "title": "读取失败",
+      "retry": "重试"
+    },
+    "unavailable": {
+      "title": "暂时读不到",
+      "hint": "数据源暂时不可读——这不代表为空、为零或未连接。",
+      "retry": "重试",
+      "asOf": "最后更新：{{time}}",
+      "staleContent": "以下为上次成功读取的内容"
+    },
+    "unknown": "状态未知"
+  },
   "status": {
     "connected": "已连接",
     "connecting": "连接中…",

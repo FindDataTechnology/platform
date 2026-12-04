@@ -250,6 +250,27 @@
     "discoveryStale": "possibly stale",
     "discoveryStaleHint": "Status expires: older than 7 days does not mean it still answers"
   },
+  "state": {
+    "loading": {
+      "title": "Loading…"
+    },
+    "empty": {
+      "title": "No data",
+      "hint": "The source responded but returned no items."
+    },
+    "error": {
+      "title": "Read failed",
+      "retry": "Retry"
+    },
+    "unavailable": {
+      "title": "Temporarily unavailable",
+      "hint": "The source could not be read — this does not mean empty, zero, or disconnected.",
+      "retry": "Retry",
+      "asOf": "Last updated {{time}}",
+      "staleContent": "Showing the last successful read"
+    },
+    "unknown": "Status unknown"
+  },
   "status": {
     "connected": "Connected",
     "connecting": "Connecting…",

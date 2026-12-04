@@ -250,6 +250,27 @@
     "discoveryStale": "古い可能性",
     "discoveryStaleHint": "状態は期限切れになります。7日を超えると現在も応答するとは限りません"
   },
+  "state": {
+    "loading": {
+      "title": "読み込み中…"
+    },
+    "empty": {
+      "title": "データなし",
+      "hint": "データソースは応答しましたが、項目がありませんでした。"
+    },
+    "error": {
+      "title": "読み取りに失敗しました",
+      "retry": "再試行"
+    },
+    "unavailable": {
+      "title": "一時的に読み取れません",
+      "hint": "データソースを読み取れませんでした。これは空・ゼロ・未接続を意味しません。",
+      "retry": "再試行",
+      "asOf": "最終更新：{{time}}",
+      "staleContent": "前回正常に読み取れた内容を表示しています"
+    },
+    "unknown": "ステータス不明"
+  },
   "status": {
     "connected": "接続済み",
     "connecting": "接続中…",

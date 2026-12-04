@@ -250,6 +250,27 @@
     "discoveryStale": "posiblemente obsoleto",
     "discoveryStaleHint": "El estado caduca: más de 7 días no significa que siga respondiendo"
   },
+  "state": {
+    "loading": {
+      "title": "Cargando…"
+    },
+    "empty": {
+      "title": "Sin datos",
+      "hint": "La fuente respondió pero no devolvió elementos."
+    },
+    "error": {
+      "title": "Error de lectura",
+      "retry": "Reintentar"
+    },
+    "unavailable": {
+      "title": "No disponible temporalmente",
+      "hint": "No se pudo leer la fuente: esto no significa vacío, cero ni desconectado.",
+      "retry": "Reintentar",
+      "asOf": "Última actualización: {{time}}",
+      "staleContent": "Mostrando la última lectura correcta"
+    },
+    "unknown": "Estado desconocido"
+  },
   "status": {
     "connected": "Conectado",
     "connecting": "Conectando…",
