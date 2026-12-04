@@ -83,6 +83,21 @@ export function InboxPage() {
   }, [load]);
 
   const items = useMemo(() => itemsInBucket(payload, segment), [payload, segment]);
+  // Age grouping (age-and-batch-inbox-stale-items): the server derives the
+  // bucket; the page only splits and folds. Stale/ancient items sink into a
+  // collapsed group; new work stays at the top.
+  const staleItems = useMemo(
+    () => items.filter((it) => it.staleness === "stale" || it.staleness === "ancient"),
+    [items],
+  );
+  const staleWaiting = useMemo(
+    () => (segment === "waiting" ? staleItems : []),
+    [segment, staleItems],
+  );
+  const listItems = useMemo(
+    () => (segment === "waiting" ? items.filter((it) => !staleItems.includes(it)) : items),
+    [segment, items, staleItems],
+  );
   const failed = useMemo(() => (payload?.lanes ?? []).filter((l) => l.status === "error"), [payload]);
 
   const typeLabel = (it: InboxItem) => {
@@ -131,6 +146,25 @@ export function InboxPage() {
     try {
       setReceipts(await runBatch(jobs));
       setSelected(new Set());
+      await load();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // One click for the whole stale set: same reject op each lane already offers,
+  // one independent ruling per item, per-item receipts (runBatch).
+  const runStaleReject = async () => {
+    const jobs = staleWaiting
+      .map((it) => {
+        const action = it.actions.find((a) => a.op === "reject");
+        return action ? { itemRef: it.itemRef, action, body: {} } : null;
+      })
+      .filter((j): j is { itemRef: string; action: InboxAction; body: Record<string, unknown> } => Boolean(j));
+    if (!jobs.length) return;
+    setBusy("batch");
+    try {
+      setReceipts(await runBatch(jobs));
       await load();
     } finally {
       setBusy(null);
@@ -197,6 +231,123 @@ export function InboxPage() {
   const nowBlocked = failed.length;
   const nowAsOf = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
+  const renderItem = (it: InboxItem) => {
+    const approve = it.actions.find((a) => a.op === "approve" || a.op === "accept");
+    const reject = it.actions.find((a) => a.op === "reject");
+    const primary = it.actions.find((a) => a.op !== "approve" && a.op !== "accept" && a.op !== "reject" && a.op !== "amend");
+    // Reject-only lanes (e.g. skill candidates) are batchable too: selectable
+    // means "has a batch op", not "has an approve button".
+    const selectable = segment === "waiting" && Boolean(approve || reject);
+    return (
+      <li key={`${it.laneId}:${it.itemRef}`} className="rounded-md border border-border bg-card p-3" data-testid={`inbox-item-${it.itemRef}`}>
+        <div className="flex flex-wrap items-center gap-2">
+          {selectable ? (
+            <input
+              type="checkbox"
+              checked={selected.has(it.itemRef)}
+              onChange={() => toggle(it.itemRef)}
+              aria-label={it.title}
+              data-testid={`inbox-select-${it.itemRef}`}
+            />
+          ) : null}
+          <span className={`rounded-full px-2 py-0.5 text-[11px] ${severityClass(it.severity)}`}>
+            {t(`inbox.severity.${it.severity}`) || it.severity}
+          </span>
+          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{typeLabel(it)}</span>
+          <span className="text-xs text-muted-foreground">{it.originLabel}</span>
+          {it.submittedAt ? (
+            <span className="ml-auto text-[11px] text-muted-foreground">{new Date(it.submittedAt).toLocaleString()}</span>
+          ) : null}
+        </div>
+
+        <p className="mt-2 text-sm font-medium text-foreground" data-testid={`inbox-title-${it.itemRef}`}>{it.title}</p>
+
+        {/* The whole point of the surface: the consequence is stated
+            before the button, and it came from the server. */}
+        <p className="mt-1 text-xs leading-5 text-muted-foreground" data-testid={`inbox-consequence-${it.itemRef}`}>
+          {it.consequence}
+        </p>
+
+        {it.evaluation && it.evaluation.status !== "passed" ? (
+          <p className="mt-1 text-xs text-status-waiting" data-testid={`inbox-eval-${it.itemRef}`}>
+            {t(`inbox.eval.${it.evaluation.status}`)}
+            {it.evaluation.reason ? ` · ${it.evaluation.reason}` : ""}
+          </p>
+        ) : null}
+
+        {it.unevaluableReason ? (
+          <p className="mt-1 text-xs text-status-waiting" data-testid={`inbox-unevaluable-${it.itemRef}`}>
+            {t("inbox.eval.unevaluable")}
+          </p>
+        ) : null}
+
+        {it.evidence ? <EvidenceBlock item={it} /> : null}
+
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {segment === "waiting" && it.options && it.options.length > 0 && (approve || it.actions.some((a) => a.op === "amend")) ? (
+            <select
+              className="rounded-md border border-border bg-background px-2 py-1 text-xs"
+              value={choiceByItem[it.itemRef] ?? it.recommendation ?? it.options[0]?.value ?? ""}
+              onChange={(e) => setChoiceByItem((m) => ({ ...m, [it.itemRef]: e.target.value }))}
+              data-testid={`inbox-choice-${it.itemRef}`}
+            >
+              {it.options.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
+          ) : null}
+          {approve ? (
+            <Button
+              size="sm"
+              disabled={busy === `${it.itemRef}:${approve.op}`}
+              onClick={() => void runOne(it, approve)}
+              data-testid={`inbox-approve-${it.itemRef}`}
+            >
+              {approve.label}
+            </Button>
+          ) : null}
+          {primary ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy === `${it.itemRef}:${primary.op}`}
+              onClick={() => (primary.op === "answer" ? navigate(`/chat/${encodeURIComponent(String(it.originRefs.sessionId ?? ""))}`) : void runOne(it, primary))}
+              data-testid={`inbox-action-${primary.op}-${it.itemRef}`}
+            >
+              {primary.label}
+            </Button>
+          ) : null}
+          {reject ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy === `${it.itemRef}:${reject.op}`}
+              onClick={() => void runOne(it, reject)}
+              data-testid={`inbox-reject-${it.itemRef}`}
+            >
+              {reject.label}
+            </Button>
+          ) : null}
+          {/* A candidate that can never be evaluated gets no dead re-run button. */}
+          {it.actions.some((a) => a.op === "evaluate") && !it.unevaluableReason ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy === `${it.itemRef}:evaluate`}
+              onClick={() => {
+                const ev = it.actions.find((a) => a.op === "evaluate")!;
+                void runOne(it, ev);
+              }}
+              data-testid={`inbox-evaluate-${it.itemRef}`}
+            >
+              {t("inbox.rerunEval")}
+            </Button>
+          ) : null}
+        </div>
+      </li>
+    );
+  };
+
   return (
     <PageShell
       title={t("inbox.title")}
@@ -221,8 +372,20 @@ export function InboxPage() {
               }`}
             >
               {t(`inbox.segment.${s}`)} · {s === "waiting" ? counts.waiting : counts.inflight}
+              {s === "waiting" && staleWaiting.length > 0 ? t("inbox.segment.staleSuffix", { count: staleWaiting.length }) : ""}
             </button>
           ))}
+          {segment === "waiting" && staleWaiting.length > 0 ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy === "batch"}
+              onClick={() => void runStaleReject()}
+              data-testid="inbox-batch-reject-stale"
+            >
+              {t("inbox.batch.rejectStale", { count: staleWaiting.length })}
+            </Button>
+          ) : null}
           {segment === "waiting" && selected.size > 0 ? (
             <span className="ml-auto flex items-center gap-2" data-testid="inbox-batch-bar">
               <span className="text-xs text-muted-foreground">{t("inbox.batch.selected", { count: selected.size })}</span>
@@ -311,115 +474,21 @@ export function InboxPage() {
                 hint={t("inbox.empty.hint")}
               />
             ) : (
-              <ul className="flex flex-col gap-3" data-testid="inbox-list">
-                {items.map((it) => {
-                  const approve = it.actions.find((a) => a.op === "approve" || a.op === "accept");
-                  const reject = it.actions.find((a) => a.op === "reject");
-                  const primary = it.actions.find((a) => a.op !== "approve" && a.op !== "accept" && a.op !== "reject" && a.op !== "amend");
-                  const selectable = segment === "waiting" && Boolean(approve);
-                  return (
-                    <li key={`${it.laneId}:${it.itemRef}`} className="rounded-md border border-border bg-card p-3" data-testid={`inbox-item-${it.itemRef}`}>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {selectable ? (
-                          <input
-                            type="checkbox"
-                            checked={selected.has(it.itemRef)}
-                            onChange={() => toggle(it.itemRef)}
-                            aria-label={it.title}
-                            data-testid={`inbox-select-${it.itemRef}`}
-                          />
-                        ) : null}
-                        <span className={`rounded-full px-2 py-0.5 text-[11px] ${severityClass(it.severity)}`}>
-                          {t(`inbox.severity.${it.severity}`) || it.severity}
-                        </span>
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{typeLabel(it)}</span>
-                        <span className="text-xs text-muted-foreground">{it.originLabel}</span>
-                        {it.submittedAt ? (
-                          <span className="ml-auto text-[11px] text-muted-foreground">{new Date(it.submittedAt).toLocaleString()}</span>
-                        ) : null}
-                      </div>
-
-                      <p className="mt-2 text-sm font-medium text-foreground" data-testid={`inbox-title-${it.itemRef}`}>{it.title}</p>
-
-                      {/* The whole point of the surface: the consequence is stated
-                          before the button, and it came from the server. */}
-                      <p className="mt-1 text-xs leading-5 text-muted-foreground" data-testid={`inbox-consequence-${it.itemRef}`}>
-                        {it.consequence}
-                      </p>
-
-                      {it.evaluation && it.evaluation.status !== "passed" ? (
-                        <p className="mt-1 text-xs text-status-waiting" data-testid={`inbox-eval-${it.itemRef}`}>
-                          {t(`inbox.eval.${it.evaluation.status}`)}
-                          {it.evaluation.reason ? ` · ${it.evaluation.reason}` : ""}
-                        </p>
-                      ) : null}
-
-                      {it.evidence ? <EvidenceBlock item={it} /> : null}
-
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        {segment === "waiting" && it.options && it.options.length > 0 && (approve || it.actions.some((a) => a.op === "amend")) ? (
-                          <select
-                            className="rounded-md border border-border bg-background px-2 py-1 text-xs"
-                            value={choiceByItem[it.itemRef] ?? it.recommendation ?? it.options[0]?.value ?? ""}
-                            onChange={(e) => setChoiceByItem((m) => ({ ...m, [it.itemRef]: e.target.value }))}
-                            data-testid={`inbox-choice-${it.itemRef}`}
-                          >
-                            {it.options.map((o) => (
-                              <option key={o.value} value={o.value}>{o.label}</option>
-                            ))}
-                          </select>
-                        ) : null}
-                        {approve ? (
-                          <Button
-                            size="sm"
-                            disabled={busy === `${it.itemRef}:${approve.op}`}
-                            onClick={() => void runOne(it, approve)}
-                            data-testid={`inbox-approve-${it.itemRef}`}
-                          >
-                            {approve.label}
-                          </Button>
-                        ) : null}
-                        {primary ? (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={busy === `${it.itemRef}:${primary.op}`}
-                            onClick={() => (primary.op === "answer" ? navigate(`/chat/${encodeURIComponent(String(it.originRefs.sessionId ?? ""))}`) : void runOne(it, primary))}
-                            data-testid={`inbox-action-${primary.op}-${it.itemRef}`}
-                          >
-                            {primary.label}
-                          </Button>
-                        ) : null}
-                        {reject ? (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={busy === `${it.itemRef}:${reject.op}`}
-                            onClick={() => void runOne(it, reject)}
-                            data-testid={`inbox-reject-${it.itemRef}`}
-                          >
-                            {reject.label}
-                          </Button>
-                        ) : null}
-                        {it.actions.some((a) => a.op === "evaluate") ? (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={busy === `${it.itemRef}:evaluate`}
-                            onClick={() => {
-                              const ev = it.actions.find((a) => a.op === "evaluate")!;
-                              void runOne(it, ev);
-                            }}
-                            data-testid={`inbox-evaluate-${it.itemRef}`}
-                          >
-                            {t("inbox.rerunEval")}
-                          </Button>
-                        ) : null}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+              <>
+                <ul className="flex flex-col gap-3" data-testid="inbox-list">
+                  {listItems.map(renderItem)}
+                </ul>
+                {segment === "waiting" && staleWaiting.length > 0 ? (
+                  <details className="mt-3 rounded-md border border-border bg-card/50 p-2" data-testid="inbox-stale-group">
+                    <summary className="cursor-pointer select-none text-xs text-muted-foreground">
+                      {t("inbox.stale.fold", { count: staleWaiting.length })}
+                    </summary>
+                    <ul className="mt-2 flex flex-col gap-3">
+                      {staleWaiting.map(renderItem)}
+                    </ul>
+                  </details>
+                ) : null}
+              </>
             )}
           </>
         )}

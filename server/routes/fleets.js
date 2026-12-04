@@ -437,7 +437,7 @@ function taskIndexFor(fleetId, jobs = cron.listJobs()) {
   return map;
 }
 
-function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = resolveTarget, model = null } = {}) {
+function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = resolveTarget, model = null, budgets = null } = {}) {
   const target = resolver(member);
   const task = tasks.get(member.id) ?? null;
   // Report lane: latest with system trends (dual-window missing reads its
@@ -483,6 +483,10 @@ function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = res
     cellDefault: model?.cellDefault ?? null,
     roster: model?.roster ?? null,
   });
+  // Failure diagnosis (fleet-failure-actionable): compute it from the SAME
+  // last turn the inspector's timeline uses, so the card's inline reason and
+  // the drawer's diagnosis cannot disagree. Null when the last turn did not fail.
+  const diagnosis = lastTurn && lastTurn.status === "failed" ? diagnoseFailure(lastTurn, { budgets, member }) : null;
   return {
     id: member.id,
     fleetId: member.fleetId,
@@ -586,6 +590,7 @@ function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = res
         }
       : null,
     consecutiveFailures: lastTurn ? db.consecutiveFailures(member.id) : 0,
+    diagnosis,
   };
 }
 
@@ -2375,12 +2380,13 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const resolveMember = rosterResolver();
       const tasks = taskIndexFor(owned.fleet.id);
       const model = modelCtx();
+      const budgets = budgetRowsFor(ctx);
       // 角色行挂到每个岗位视图上（9.1）。**这个路由才是驾驶舱读的那个**
       // （前端 `loadDetail` 打的是 /cockpit，不是 /:id）——我第一次只挂在了
       // /:id 上，于是 API 有数据、界面永远显示「未声明」，浏览器验收才抓到。
       const roleByMember = new Map(db.listRoleStates(owned.fleet.id).map((r) => [r.memberId, r]));
       const members = db.listMembers(owned.fleet.id).map((m) => ({
-        ...memberView(db, owned.fleet, m, tasks, { resolver: resolveMember, model }),
+        ...memberView(db, owned.fleet, m, tasks, { resolver: resolveMember, model, budgets }),
         role: roleByMember.get(m.id) ?? null,
       }));
       const statusCounts = {};
@@ -4832,11 +4838,12 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const tasks = taskIndexFor(owned.fleet.id);
       const resolveMember = rosterResolver();
       const model = modelCtx();
+      const budgets = budgetRowsFor(ctx);
       // 角色行按 memberId 索引后挂到每个岗的视图上（9.1）：前端不必自己做 join，
       // 也避免「列表里有 roleStates、面板上却读不到」这种两处不一致。
       const roleByMember = new Map(db.listRoleStates(owned.fleet.id).map((r) => [r.memberId, r]));
       const views = members.map((m) => ({
-        ...memberView(db, owned.fleet, m, tasks, { resolver: resolveMember, model }),
+        ...memberView(db, owned.fleet, m, tasks, { resolver: resolveMember, model, budgets }),
         role: roleByMember.get(m.id) ?? null,
       }));
       const statusCounts = {};

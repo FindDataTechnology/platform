@@ -117,7 +117,8 @@
       "events": "事件数",
       "session": "会话"
     },
-    "fleetBadge": "智能体团队"
+    "fleetBadge": "智能体团队",
+    "reasonUnknown": "原因未记录"
   },
   "agentsPage": {
     "studio": "工作室",
@@ -4303,6 +4304,8 @@
         "budget": "额度",
         "other": "其它",
         "total": "共 {{total}}",
+        "jump": "点击只看失败岗位",
+        "clear": "仅看失败中 · 点击恢复",
         "fallbackGap": "其中 {{missing}}/{{members}} 个岗未声明备选模型——配一个就能接住这类失败"
       }
     },
@@ -4606,6 +4609,7 @@
       "timeout": "回合超时未完成",
       "model_upstream": "模型上游不可用",
       "uncovered": "无诊断（此类失败暂无归因）",
+      "open": "诊断",
       "action": {
         "set-fallback": "动作：为这些岗位配置备选模型",
         "raise-timeout": "动作：调高回合超时上限",
@@ -6132,7 +6136,8 @@
     "refresh": "刷新",
     "segment": {
       "waiting": "等你",
-      "inflight": "在途"
+      "inflight": "在途",
+    "staleSuffix": "（含陈旧 {{count}}）"
     },
     "severity": {
       "low": "提示",
@@ -6153,7 +6158,8 @@
     "eval": {
       "passed": "已评测 · 通过",
       "failed": "已评测 · 未通过",
-      "unevaluated": "未评测（不视为通过）"
+      "unevaluated": "未评测（不视为通过）",
+    "unevaluable": "不可评测（缺证据场景）——建议驳回或补充证据"
     },
     "rerunEval": "重跑评测",
     "evidence": "证据（改动摘要 / diff / 卡片）",
@@ -6164,10 +6170,14 @@
       "inflight": "没有已裁定但未闭环的事项",
       "hint": "这里是各条车道的聚合读面：事项只在这里呈现，处置仍走各自车道。"
     },
+  "stale": {
+    "fold": "陈旧条目（{{count}}）"
+  },
     "batch": {
       "selected": "已选 {{count}} 条",
       "approve": "逐条批准",
-      "reject": "逐条驳回"
+      "reject": "逐条驳回",
+    "rejectStale": "批量驳回陈旧（{{count}}）"
     },
     "receipt": {
       "ok": "{{ref}} ✓ 已处置",

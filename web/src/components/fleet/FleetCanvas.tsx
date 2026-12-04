@@ -70,6 +70,10 @@ export interface CanvasPost {
   modelNotice: string | null;
   lastTurnFailed: boolean;
   consecutiveFailures: number;
+  // Failure diagnosis (fleet-failure-actionable): inline reason + suggested
+  // action on the card, so the fix is discoverable without opening 详情.
+  diagnosis?: { covered: boolean; kind: string | null; action: { op: string; hint: string } | null } | null;
+  lastErrorKind?: string | null;
   // Skipped rounds (fix-fleet-turn-veracity): the newest turn was a skip and
   // how many sit inside the tolerance window — a muted chip, never the
   // destructive failure tone.
@@ -96,6 +100,8 @@ type PostData = {
   fleetId: string;
   /** Ledger/trace turn id of the in-flight turn on this post, if any. */
   liveTraceTurnId: string | null;
+  /** Highlight failing posts when the failure aggregate was clicked. */
+  highlightFailure?: boolean;
 } & Record<string, unknown>;
 
 type SourceData = {
@@ -249,7 +255,7 @@ function PostNodeView({ data, id, selected }: NodeProps<Node<PostData>>) {
       data-testid={`canvas-node-${id}`}
       className={`w-[220px] rounded-lg border bg-card p-2 text-left shadow-sm transition-shadow ${
         data.live ? "border-primary/60 shadow-[0_0_0_3px_var(--color-primary)] shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-primary)_25%,transparent)]" : "border-border"
-      }`}
+      } ${data.highlightFailure && (post.status === "failing" || post.lastTurnFailed) ? "ring-2 ring-destructive ring-offset-1 ring-offset-background" : ""}`}
     >
       <div className="flex items-center gap-1.5">
         {post.kind === "bot" ? (
@@ -326,9 +332,28 @@ function PostNodeView({ data, id, selected }: NodeProps<Node<PostData>>) {
           {fmtClock(post.lastRunAt, i18n.language)} · {fmtClock(post.nextRunAt, i18n.language)}
         </span>
       </div>
+      {(post.status === "failing" || post.lastTurnFailed) && !post.lastTurnSkipped ? (
+        <div className="mt-1 text-[10px] leading-tight" data-testid={`canvas-diagnosis-${post.id}`}>
+          {post.diagnosis?.covered && post.diagnosis.kind ? (
+            <>
+              <span className="block truncate text-destructive" title={post.diagnosis.kind}>
+                {t(`fleets.diagnosis.${post.diagnosis.kind}`)}
+              </span>
+              {post.diagnosis.action ? (
+                <span className="block truncate text-muted-foreground" title={post.diagnosis.action.hint}>
+                  {t(`fleets.diagnosis.action.${post.diagnosis.action.op}`)}
+                </span>
+              ) : null}
+            </>
+          ) : (
+            <span className="block truncate text-destructive" title={post.lastErrorKind ?? undefined}>
+              {post.lastErrorKind ?? t("fleets.diagnosis.uncovered")}
+            </span>
+          )}
+        </div>
+      ) : null}
       {(hovered || selected) ? (
-        <MiniSpan
-          fleetId={data.fleetId}
+        <MiniSpan          fleetId={data.fleetId}
           memberId={post.id}
           liveTraceTurnId={data.liveTraceTurnId}
           lastTurnFailed={post.lastTurnFailed}
@@ -372,6 +397,7 @@ export function FleetCanvas({
   recentResults = [],
   fleetId,
   designMode = false,
+  highlightFailures = false,
   draftEdges = [],
   removedEdgeKeys = [],
   onConnectEdge,
@@ -389,6 +415,8 @@ export function FleetCanvas({
   fleetId: string;
   /** Design mode (face 4): enable connect handles + draft visuals. */
   designMode?: boolean;
+  /** Ring failing posts after the failure aggregate was clicked. */
+  highlightFailures?: boolean;
   /** Draft (not-yet-applied) edges, drawn dashed. */
   draftEdges?: GraphEdge[];
   /** Keys of declared edges the draft removes (hidden while designing). */
@@ -556,11 +584,12 @@ export function FleetCanvas({
                 connectable: designMode,
                 fleetId,
                 liveTraceTurnId: liveTurn?.turnId ?? null,
+                highlightFailure: highlightFailures,
               } satisfies PostData as PostData)
             : ({ label: n.label, kind: n.kind, live, connectable: designMode } satisfies SourceData as SourceData),
         };
       }),
-    [laid, members, liveByMember, designMode, overrides, fleetId],
+    [laid, members, liveByMember, designMode, overrides, fleetId, highlightFailures],
   );
 
   const [nodes, setNodes] = useState<Node[]>(seededNodes);

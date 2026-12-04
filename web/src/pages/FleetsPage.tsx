@@ -114,7 +114,7 @@ interface MemberView {
   bot?: { type: string; enabled: boolean; lastInboundAt: string | null; lastOutboundAt: string | null; lastError: string | null } | null;
   effectiveModel: string | null;
   modelNotice: string | null;
-  status: "on_duty" | "paused" | "missing" | "vacant" | "passive";
+  status: "on_duty" | "paused" | "missing" | "vacant" | "passive" | "failing";
   statusReason: string;
   evidence: {
     lastRunAt: string | null;
@@ -135,6 +135,17 @@ interface MemberView {
     sessionId: string | null;
   } | null;
   consecutiveFailures: number;
+  // Failure diagnosis (fleet-failure-actionable): the same server-read object
+  // the inspector's turn timeline consumes. null when the last turn did not fail.
+  diagnosis?: {
+    covered: boolean;
+    kind: string | null;
+    verdict: string | null;
+    evidence: Record<string, unknown>;
+    action: { op: string; hint: string } | null;
+  } | null;
+  /** Newest failure kind in the streak (server-derived; present on `failing`). */
+  lastErrorKind?: string | null;
   // In-window skipped rounds (fix-fleet-turn-veracity): the post card badge's
   // 「本轮未执行 ×k」 count; sustained skips show up in `status`, not here.
   skippedRounds: number;
@@ -276,9 +287,14 @@ const STATUS_STYLES: Record<MemberView["status"], string> = {
   missing: "bg-warning/15 text-warning",
   vacant: "bg-destructive/15 text-destructive",
   passive: "bg-muted text-muted-foreground",
+  failing: "bg-destructive/15 text-destructive",
 };
 
 const LAST_FLEET_KEY = "fleets.lastSelectedId";
+
+// Same "last turn failed" reading the canvas uses — the failure filter and the
+// node highlight must select the same posts, not two definitions of failing.
+const memberFailing = (m: MemberView): boolean => m.status === "failing" || (m.lastTurn ? m.lastTurn.status !== "ok" : false);
 
 function rememberFleet(id: string | null): void {
   try {
@@ -389,6 +405,13 @@ export function FleetsPage() {
   const [promoteError, setPromoteError] = useState<string | null>(null);
   const [swapFor, setSwapFor] = useState<MemberView | null>(null);
   const [drawerFor, setDrawerFor] = useState<MemberView | null>(null);
+  // Failure filter (fleet-failure-actionable): clicking the failure aggregate
+  // narrows the structure tree to failing posts and rings them on the canvas.
+  const [failuresOnly, setFailuresOnly] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset the filter when the selected fleet changes (selectedId is the trigger, not a read)
+  useEffect(() => {
+    setFailuresOnly(false);
+  }, [selectedId]);
   // 萬星 console 部署者记忆浏览（add-unified-memory-and-outputs 4.1）
   const [memoryFor, setMemoryFor] = useState<MemberView | null>(null);
   const [decisionsOpen, setDecisionsOpen] = useState(false);
@@ -1308,9 +1331,15 @@ export function FleetsPage() {
                     <span title={t("fleets.hints.vacant")} className="rounded-full bg-destructive/15 px-2 py-0.5 text-destructive">{t("fleets.health.vacant")}: {detail.health.vacant}</span>
                     <span title={t("fleets.hints.passive")} className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">{t("fleets.health.passive")}: {detail.health.passive}</span>
                     {detail.health.failing ? (
-                      <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-destructive" data-testid="fleet-health-failing">
+                      <button
+                        type="button"
+                        onClick={() => setFailuresOnly((v) => !v)}
+                        title={t("fleets.health.failureGroups.jump")}
+                        className={`rounded-full bg-destructive/15 px-2 py-0.5 text-destructive hover:bg-destructive/25 ${failuresOnly ? "ring-1 ring-destructive" : ""}`}
+                        data-testid="fleet-health-failing"
+                      >
                         {t("fleets.health.failing")}: {detail.health.failing}
-                      </span>
+                      </button>
                     ) : null}
                   </div>
                 ) : null}
@@ -1331,29 +1360,46 @@ export function FleetsPage() {
                 ) : null}
 
                 {detail.health?.failureGroups ? (
-                  <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs" data-testid="fleet-failure-groups">
-                    <span className="font-medium">{t("fleets.health.failureGroups.title")}</span>
-                    {(["model_upstream", "timeout", "budget", "other"] as const).map((k) =>
-                      detail.health!.failureGroups![k] > 0 ? (
-                        <span key={k} data-testid={`failure-group-${k}`} className="rounded-full bg-muted px-2 py-0.5">
-                          {t(`fleets.health.failureGroups.${k}`)} {detail.health!.failureGroups![k]}
-                        </span>
-                      ) : null,
-                    )}
-                    {detail.health.failureGroups.total > 0 ? (
-                      <span className="text-muted-foreground">
-                        {t("fleets.health.failureGroups.total", { total: detail.health.failureGroups.total })}
-                      </span>
-                    ) : null}
-                    {detail.health.failureGroups.fallbackGap && detail.health.failureGroups.fallbackGap.missingFallback > 0 ? (
-                      <span className="text-warning" data-testid="failure-group-fallback-gap">
-                        {t("fleets.health.failureGroups.fallbackGap", {
-                          missing: detail.health.failureGroups.fallbackGap.missingFallback,
-                          members: detail.health.failureGroups.fallbackGap.members,
-                        })}
-                      </span>
-                    ) : null}
-                  </div>
+                  (() => {
+                    const canJump = (detail.health?.failing ?? 0) > 0;
+                    return (
+                      <div
+                        className={`flex flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs ${canJump ? "cursor-pointer hover:border-destructive/50" : ""}`}
+                        data-testid="fleet-failure-groups"
+                        role={canJump ? "button" : undefined}
+                        tabIndex={canJump ? 0 : undefined}
+                        onClick={canJump ? () => setFailuresOnly((v) => !v) : undefined}
+                        onKeyDown={canJump ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setFailuresOnly((v) => !v); } } : undefined}
+                      >
+                        <span className="font-medium">{t("fleets.health.failureGroups.title")}</span>
+                        {(["model_upstream", "timeout", "budget", "other"] as const).map((k) =>
+                          detail.health!.failureGroups![k] > 0 ? (
+                            <span key={k} data-testid={`failure-group-${k}`} className="rounded-full bg-muted px-2 py-0.5">
+                              {t(`fleets.health.failureGroups.${k}`)} {detail.health!.failureGroups![k]}
+                            </span>
+                          ) : null,
+                        )}
+                        {detail.health.failureGroups.total > 0 ? (
+                          <span className="text-muted-foreground">
+                            {t("fleets.health.failureGroups.total", { total: detail.health.failureGroups.total })}
+                          </span>
+                        ) : null}
+                        {detail.health.failureGroups.fallbackGap && detail.health.failureGroups.fallbackGap.missingFallback > 0 ? (
+                          <span className="text-warning" data-testid="failure-group-fallback-gap">
+                            {t("fleets.health.failureGroups.fallbackGap", {
+                              missing: detail.health.failureGroups.fallbackGap.missingFallback,
+                              members: detail.health.failureGroups.fallbackGap.members,
+                            })}
+                          </span>
+                        ) : null}
+                        {canJump ? (
+                          <span className="ml-auto text-muted-foreground">
+                            {failuresOnly ? t("fleets.health.failureGroups.clear") : t("fleets.health.failureGroups.jump")}
+                          </span>
+                        ) : null}
+                      </div>
+                    );
+                  })()
                 ) : null}
 
                 {/* ── ② 运行主位 + 团队档案 ─────────────────────────────── */}
@@ -1449,6 +1495,8 @@ export function FleetsPage() {
                             modelNotice: m.modelNotice,
                             lastTurnFailed: m.lastTurn ? m.lastTurn.status !== "ok" : false,
                             consecutiveFailures: m.consecutiveFailures,
+                            diagnosis: m.diagnosis ?? null,
+                            lastErrorKind: m.lastErrorKind ?? m.lastTurn?.errorKind ?? null,
                             lastTurnSkipped: m.lastTurn ? m.lastTurn.status === "skipped" : false,
                             skippedRounds: m.skippedRounds ?? 0,
                             botType: m.target.kind === "bot" ? (m.bot?.type ?? null) : null,
@@ -1458,6 +1506,7 @@ export function FleetsPage() {
                           liveTurns={liveTurns}
                           recentResults={recentResults}
                           designMode={design}
+                          highlightFailures={failuresOnly}
                           draftEdges={draftEdges}
                           removedEdgeKeys={removedEdgeKeys}
                           onConnectEdge={addDraftEdge}
@@ -1492,9 +1541,10 @@ export function FleetsPage() {
                       structure: (
                         <>
                           <FleetStructureTree
-                            tree={tree}
+                            tree={failuresOnly ? tree.filter(({ member }) => memberFailing(member)) : tree}
                             fleetState={detail.fleet.state}
                             onInspect={(m) => openInspector(m as MemberView)}
+                            onDiagnose={(m) => openInspector(m as MemberView, "turns")}
                             onMemory={(m) => setMemoryFor(m as MemberView)}
                             onReport={(m) => setDrawerFor(m as MemberView)}
                             onOpenSession={(sid) => navigate(`/chat/${encodeURIComponent(sid)}`)}
