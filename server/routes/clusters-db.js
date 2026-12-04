@@ -134,10 +134,11 @@ export function createClusterDatabase({ file }) {
       return db.prepare(`SELECT COUNT(*) AS n FROM dynamic_clusters WHERE status = 'ready'`).get().n;
     },
 
-    // Unattributed rows predate owner_email and belong to the cell owner; they
-    // stay visible to everyone (status quo) rather than disappearing from /mine.
+    // Unattributed legacy rows are not listed: with no owner they cannot be
+    // attributed, and returning them to everyone leaks them in a shared
+    // deployment. The /:id gate still lets the cell owner (or admin) reach one.
     listByUser(email) {
-      return db.prepare(`SELECT * FROM dynamic_clusters WHERE status != 'terminated' AND (owner_email = ? OR owner_email IS NULL) ORDER BY last_used_at DESC`).all(email)
+      return db.prepare(`SELECT * FROM dynamic_clusters WHERE status != 'terminated' AND owner_email = ? ORDER BY last_used_at DESC`).all(email)
         .map(deserialize);
     },
     

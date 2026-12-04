@@ -65,7 +65,11 @@ export function createClusterRoutes(app, ctx = null) {
       return null;
     }
     const owner = cluster.ownerEmail ?? ctx?.cellUserEmail ?? null;
-    if (owner && owner !== user.email && !ctx?.isAdminUser?.(user)) {
+    // Auth off: the requester IS the machine owner. Auth on: fail closed when no
+    // owner can be established (e.g. logto without CLOUD_MODE leaves
+    // cellUserEmail empty) — a falsy owner must not skip the gate.
+    const authorized = !ctx?.authEnabled || (owner !== null && owner === user.email);
+    if (!authorized && !ctx?.isAdminUser?.(user)) {
       res.status(404).json({ error: "Cluster not found" });
       return null;
     }

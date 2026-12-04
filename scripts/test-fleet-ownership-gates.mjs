@@ -97,3 +97,32 @@ test("personal-agent readiness: foreign fleet refused", async () => {
 test("an unknown fleet id is 404, not a silent empty answer", async () => {
   assert.equal((await call("GET", "/api/fleets/delegation-policy?fleetId=f-nope", A)).status, 404);
 });
+
+test("a cell-scoped write that names a fleetId neither reads nor writes that fleet", async () => {
+  store.setFleetDelegationPolicy("f-b", { enabled: true, deputyMemberId: "victim-deputy-marker" });
+  const r = await call("PUT", "/api/fleets/delegation-policy", A, {
+    scope: "cell",
+    fleetId: "f-b",
+    policy: { enabled: false },
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.scope, "cell");
+  // The response is the CELL policy, never the named fleet's override.
+  assert.ok(!JSON.stringify(r.body).includes("victim-deputy-marker"));
+  assert.equal(r.body.effective.enabled, false);
+  // The foreign fleet's row is untouched.
+  assert.equal(store.getFleetDelegationPolicyRaw("f-b").deputyMemberId, "victim-deputy-marker");
+});
+
+test("knowledge: a cell-scoped write that names a fleetId does not read that fleet", async () => {
+  store.setFleetKnowledgeProfile("f-b", { project: "victim-project-marker" });
+  const r = await call("PUT", "/api/fleets/knowledge-profile", A, {
+    scope: "cell",
+    fleetId: "f-b",
+    profile: {},
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.scope, "cell");
+  assert.ok(!JSON.stringify(r.body).includes("victim-project-marker"));
+  assert.equal(store.getFleetKnowledgeProfileRaw("f-b").project, "victim-project-marker");
+});

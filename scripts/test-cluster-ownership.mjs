@@ -20,7 +20,9 @@ import { createClusterDatabase, setClusterDatabase } from "../server/routes/clus
 const tmp = mkdtempSync(path.join(tmpdir(), "cluster-owner-"));
 let store;
 let server;
+let serverNoCell;
 let base;
+let baseNoCell;
 
 const A = "a@x.dev";
 const B = "b@x.dev";
@@ -43,16 +45,29 @@ before(async () => {
   createClusterRoutes(app, { authEnabled: true, cellUserEmail: CELL });
   server = createServer(app).listen(0);
   base = `http://127.0.0.1:${server.address().port}`;
+
+  // Same routes, auth on, NO cell owner (logto without CLOUD_MODE).
+  const appNoCell = express();
+  appNoCell.use(express.json());
+  appNoCell.use((req, _res, next) => {
+    const who = req.headers["x-user"];
+    if (who) req.user = { email: who, groups: [] };
+    next();
+  });
+  createClusterRoutes(appNoCell, { authEnabled: true });
+  serverNoCell = createServer(appNoCell).listen(0);
+  baseNoCell = `http://127.0.0.1:${serverNoCell.address().port}`;
 });
 
 after(async () => {
   await new Promise((r) => server.close(r));
+  await new Promise((r) => serverNoCell.close(r));
   store.close?.();
   rmSync(tmp, { recursive: true, force: true });
 });
 
-const call = (method, p, who, body = null) =>
-  fetch(base + p, {
+const call = (method, p, who, body = null, root = base) =>
+  fetch(root + p, {
     method,
     headers: { "content-type": "application/json", ...(who ? { "x-user": who } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
@@ -95,9 +110,13 @@ test("unattributed rows belong to the cell owner, not to any other identity", as
   assert.equal((await call("GET", "/api/clusters/c-legacy", B)).status, 404);
 });
 
-test("listByUser returns only the caller's rows plus unattributed legacy rows", () => {
-  const ids = store.listByUser(A).map((c) => c.id).sort();
-  assert.deepEqual(ids, ["c-a", "c-legacy"]);
-  const bids = store.listByUser(B).map((c) => c.id);
-  assert.deepEqual(bids, ["c-legacy"]);
+test("listByUser returns only the caller's rows (unattributed rows are not listed)", () => {
+  assert.deepEqual(store.listByUser(A).map((c) => c.id).sort(), ["c-a"]);
+  assert.deepEqual(store.listByUser(B).map((c) => c.id), []);
+});
+
+test("auth on with no cell owner fails closed on an unattributed cluster", async () => {
+  // A falsy owner used to skip the gate entirely; it must not.
+  assert.equal((await call("GET", "/api/clusters/c-legacy", B, null, baseNoCell)).status, 404);
+  assert.equal((await call("DELETE", "/api/clusters/c-legacy", B, null, baseNoCell)).status, 404);
 });

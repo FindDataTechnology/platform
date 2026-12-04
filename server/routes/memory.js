@@ -10,6 +10,7 @@ import { cellMemoryConfig, personTokenFor, memberTokenFor } from "@finddatatechn
 import * as dbModule from "../../db.js";
 import { memoryRows, unexecutedMemory, declarationFor } from "../../lib/pack-memory.js";
 import { packMemoryRootKey } from "../../lib/pack-memory-policy.js";
+import { coordinateOf } from "../../lib/fleet-memory-coordinate.js";
 import { promoteMemoryPage, PromotionNotFound } from "../../memory-promote.js";
 import { getFleetDatabase } from "./fleets-db.js";
 
@@ -238,30 +239,29 @@ export function registerMemoryRoutes(ctx) {
     });
   }
 
-  // GET /api/memory/deployer-entries?packId=<id> — 万星 console 部署者视角：
-  // platform lane + 由 packId 推导的根（与 /api/memory/policy 同一条边界）。
+  // GET /api/memory/deployer-entries?fleetId=<id> — 万星 console 部署者视角：
+  // platform lane + 由 fleetId 推导的根。
   //
-  // 这里只收 packId，根键由 packMemoryRootKey() 推出，并要求请求者确实拥有一个
-  // 从该 pack 落地的舰队：平台令牌能读所有根，若让调用方自己指定 rootKey，任何
-  // 登录用户换成 u-<他人邮箱> 就能读别人的记忆。
+  // 根是舰队根 `d-<fleetId>`，不是 pack 根 `d-<packId>`：两个用户部署同一个
+  // pack 是两个舰队，成员令牌也是按 `d/<fleetId>/<memberId>` 铸的，所以舰队根
+  // 才是各读各自的边界。只收 fleetId 并要求请求者就是该舰队 owner；平台令牌能
+  // 读所有根，绝不能把调用方给的 rootKey 透传。
   app.get("/api/memory/deployer-entries", async (req, res) => {
     try {
       const cfg = cellMemoryConfig(process.env);
       if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_unavailable" });
       const email = req.user?.email ?? null;
       if (!email) return res.status(401).json({ error: "未登录", code: "unauthenticated" });
-      const packId = typeof req.query?.packId === "string" ? req.query.packId.trim() : "";
-      const rootKey = packMemoryRootKey(packId);
-      if (!rootKey) {
-        return res.status(400).json({
-          error: "packId 缺失或形状非法（字母数字_-，1-64 字符）",
-          code: "pack_id_invalid",
-        });
+      const fleetId = typeof req.query?.fleetId === "string" ? req.query.fleetId.trim() : "";
+      const coord = coordinateOf(fleetId, "shared");
+      if (!coord) {
+        return res.status(400).json({ error: "fleetId 缺失或形状非法", code: "fleet_id_invalid" });
       }
-      const ownedFleet = getFleetDb().findFleetByTemplate(packId, email);
-      if (!ownedFleet) {
-        return res.status(403).json({ error: "该 pack 不属于当前用户", code: "not_your_pack" });
+      const fleet = getFleetDb().getFleet(fleetId);
+      if (!fleet || fleet.ownerEmail !== email) {
+        return res.status(404).json({ error: "Fleet not found", code: "not_your_fleet" });
       }
+      const rootKey = coord.root;
       const platformToken = process.env.CELL_MEMORY_PLATFORM_TOKEN ?? "";
       if (!platformToken) return res.status(503).json({ error: "记忆平台令牌未配置", code: "memory_unavailable" });
       const q = req.query ?? {};

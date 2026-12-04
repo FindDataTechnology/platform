@@ -3840,7 +3840,11 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // 归一化即硬闸：routes 里的 config-change/hr/spend 会被强制归一为 owner
       // （normalizeRoutes），无需在此逐项拒绝。
       const scope = body.scope === "fleet" && body.fleetId ? "fleet" : "cell";
-      if (scope === "fleet" && !requireOwnedFleetId(req, res, String(body.fleetId))) return;
+      // Only a fleet-scoped write may name a fleet; a cell-scoped body that
+      // happens to carry fleetId must not read/write that fleet (a response
+      // built from an unvalidated body.fleetId was an unauthorized read).
+      const scopeFleetId = scope === "fleet" ? String(body.fleetId) : null;
+      if (scopeFleetId && !requireOwnedFleetId(req, res, scopeFleetId)) return;
       if (body.domainMap !== undefined) {
         // 事项接入开关（widen-deputy-to-personal-domains 6.1）。未知名/未知域由
         // 归一化整条拒绝——半截配置看起来像「开了但没生效」。
@@ -3855,14 +3859,14 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         // declaration. Unknown domain names are rejected here rather than
         // stored-and-ignored, and a null is a 400 rather than a silent reset.
         if (body.mandate === null) return res.status(400).json({ error: "mandate must be an object (omit it to leave unchanged)" });
-        const written = scope === "cell"
-          ? db.setCellMandatePolicy(body.mandate)
-          : db.setFleetMandatePolicy(body.fleetId, body.mandate);
+        const written = scopeFleetId
+          ? db.setFleetMandatePolicy(scopeFleetId, body.mandate)
+          : db.setCellMandatePolicy(body.mandate);
         if (written === null) {
           return res.status(400).json({ error: "invalid mandate: unknown domain or malformed policy" });
         }
-        if (scope === "fleet") applyDeputyModel(db, body.fleetId, db.getFleetDelegationPolicy(body.fleetId));
-        const effectiveMandate = scope === "cell" ? db.getCellMandatePolicy() : db.getFleetMandatePolicy(body.fleetId);
+        if (scopeFleetId) applyDeputyModel(db, scopeFleetId, db.getFleetDelegationPolicy(scopeFleetId));
+        const effectiveMandate = scopeFleetId ? db.getFleetMandatePolicy(scopeFleetId) : db.getCellMandatePolicy();
         return res.json({ ok: true, scope, mandate: effectiveMandate });
       }
       // 解锁必须带撤销窗 (5.4)：规格是 SHALL，所以在这里拒绝而不是靠归一化
@@ -3877,17 +3881,17 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           });
         }
       }
-      if (scope === "cell") {
-        db.setCellSetting("delegationPolicy", body.policy ?? null);
-      } else {
-        db.setFleetDelegationPolicy(body.fleetId, body.policy ?? null);
+      if (scopeFleetId) {
+        db.setFleetDelegationPolicy(scopeFleetId, body.policy ?? null);
         // 裁决所用模型是声明，真正的生效点是常务岗岗位的 model——
         // 策略写入即同步（写空 = 回到继承链）。
-        applyDeputyModel(db, body.fleetId, db.getFleetDelegationPolicy(body.fleetId));
+        applyDeputyModel(db, scopeFleetId, db.getFleetDelegationPolicy(scopeFleetId));
+      } else {
+        db.setCellSetting("delegationPolicy", body.policy ?? null);
       }
-      const effective = body.fleetId
-        ? db.getFleetDelegationPolicy(body.fleetId)
-        : normalizeDelegationPolicy(scope === "cell" ? db.getCellSetting("delegationPolicy") : null, null);
+      const effective = scopeFleetId
+        ? db.getFleetDelegationPolicy(scopeFleetId)
+        : normalizeDelegationPolicy(db.getCellSetting("delegationPolicy"), null);
       res.json({ ok: true, scope, effective });
     } catch (err) {
       console.error("[fleets] delegation policy write error:", err.message);
@@ -3933,22 +3937,23 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const db = getFleetDatabase();
       const body = req.body ?? {};
       const scope = body.scope === "fleet" && body.fleetId ? "fleet" : "cell";
-      if (scope === "fleet" && !requireOwnedFleetId(req, res, String(body.fleetId))) return;
+      const scopeFleetId = scope === "fleet" ? String(body.fleetId) : null;
+      if (scopeFleetId && !requireOwnedFleetId(req, res, scopeFleetId)) return;
       const verdict = normalizeKnowledgeProfile(body.profile ?? null, {
         resolveCollection: (id) => (dbCollectionVisible(id) ? true : "collection not visible in this deployment"),
       });
       if (!verdict.ok) return res.status(400).json({ error: "invalid_profile", errors: verdict.errors });
-      if (scope === "cell") {
-        db.setCellKnowledgeProfile(body.profile ?? null);
+      if (scopeFleetId) {
+        db.setFleetKnowledgeProfile(scopeFleetId, body.profile ?? null);
       } else {
-        db.setFleetKnowledgeProfile(body.fleetId, body.profile ?? null);
+        db.setCellKnowledgeProfile(body.profile ?? null);
       }
       // 即时生效的另一半：per-member patch 缓存失效，下一回合重 compose。
       invalidateMemberPatchCache?.();
       const effective2 = effectiveKnowledgeProfileFor(db, {
         cellRaw: db.getCellKnowledgeProfile(),
-        overrideRaw: body.fleetId ? db.getFleetKnowledgeProfileRaw(body.fleetId) ?? null : null,
-        fleetId: body.fleetId ?? null,
+        overrideRaw: scopeFleetId ? db.getFleetKnowledgeProfileRaw(scopeFleetId) ?? null : null,
+        fleetId: scopeFleetId,
       });
       res.json({ ok: true, scope, effective: effective2 });
     } catch (err) {

@@ -4,9 +4,10 @@
 // /api/memory/deployer-entries rides the deployment-level platform token, which
 // fd-memory lets read ANY root. So paas must never forward a caller-chosen root:
 //   · unauthenticated → 401
-//   · rootKey is refused (only packId is accepted; the root is derived)
-//   · a pack the caller has not landed as a fleet → 403
-//   · an owned pack reads d-<packId> with the platform token
+//   · rootKey/packId are refused (only fleetId is accepted; the root is derived)
+//   · a fleet owned by someone else → 404
+//   · the root is d-<fleetId>, NOT the pack root: two users deploying the same
+//     pack are two fleets and must not read one shared store
 //
 //   node --test scripts/test-memory-deployer-ownership.mjs
 
@@ -25,8 +26,9 @@ let fleetStore;
 before(() => {
   fleetStore = createFleetDatabase({ file: path.join(fleetTmp, "fleets.db") });
   setFleetDatabase(fleetStore);
+  // Same pack on purpose: the root must still be per fleet, not per pack.
   fleetStore.createFleet({ id: "f-owner", name: "Owner", ownerEmail: "owner@x.dev", sourceTemplate: { packId: "p1" } });
-  fleetStore.createFleet({ id: "f-other", name: "Other", ownerEmail: "other@x.dev", sourceTemplate: { packId: "p2" } });
+  fleetStore.createFleet({ id: "f-other", name: "Other", ownerEmail: "other@x.dev", sourceTemplate: { packId: "p1" } });
 });
 
 after(() => {
@@ -92,41 +94,54 @@ test.afterEach(() => { globalThis.fetch = realFetch; });
 
 test("unauthenticated is refused before any upstream call", () => withEnv(async () => {
   const seen = upstreamStub();
-  const res = await call({ query: { packId: "p1" }, user: null });
+  const res = await call({ query: { fleetId: "f-owner" }, user: null });
   assert.equal(res.statusCode, 401);
   assert.equal(seen.length, 0);
 }));
 
-test("a caller-chosen rootKey is not accepted as the root", () => withEnv(async () => {
+test("a caller-chosen rootKey or packId is not accepted as the root", () => withEnv(async () => {
   const seen = upstreamStub();
-  const res = await call({ query: { rootKey: "u-victim@x.dev" } });
-  assert.equal(res.statusCode, 400);
-  assert.equal(res.body.code, "pack_id_invalid");
-  assert.equal(seen.length, 0);
-
-  // Even a well-formed d- root in rootKey packs no power: only packId counts.
-  const res2 = await call({ query: { rootKey: "d-victim-pack" } });
-  assert.equal(res2.statusCode, 400);
+  for (const query of [{ rootKey: "u-victim@x.dev" }, { rootKey: "d-victim-pack" }, { packId: "p1" }]) {
+    const res = await call({ query });
+    assert.equal(res.statusCode, 400, JSON.stringify(query));
+    assert.equal(res.body.code, "fleet_id_invalid");
+  }
   assert.equal(seen.length, 0);
 }));
 
-test("another owner's pack is refused", () => withEnv(async () => {
+test("another owner's fleet is refused even when the pack is the same", () => withEnv(async () => {
   const seen = upstreamStub();
-  const res = await call({ query: { packId: "p2" } }); // p2 belongs to other@x.dev
-  assert.equal(res.statusCode, 403);
-  assert.equal(res.body.code, "not_your_pack");
+  const res = await call({ query: { fleetId: "f-other" } }); // other@x.dev owns it
+  assert.equal(res.statusCode, 404);
+  assert.equal(res.body.code, "not_your_fleet");
   assert.equal(seen.length, 0);
 }));
 
-test("an owned pack reads the derived d- root with the platform token", () => withEnv(async () => {
+test("two users with the same pack read different fleet roots", () => withEnv(async () => {
+  const seenA = upstreamStub();
+  const a = await call({ query: { fleetId: "f-owner" }, user: { email: "owner@x.dev" } });
+  assert.equal(a.statusCode, 200);
+
+  const seenB = upstreamStub();
+  const b = await call({ query: { fleetId: "f-other" }, user: { email: "other@x.dev" } });
+  assert.equal(b.statusCode, 200);
+
+  const rootA = new URL(seenA[0].url).searchParams.get("rootKey");
+  const rootB = new URL(seenB[0].url).searchParams.get("rootKey");
+  assert.equal(rootA, "d-f-owner");
+  assert.equal(rootB, "d-f-other");
+  assert.notEqual(rootA, rootB);
+}));
+
+test("an owned fleet reads its derived d- root with the platform token", () => withEnv(async () => {
   const seen = upstreamStub();
-  const res = await call({ query: { packId: "p1", scope: "agent-1", limit: "5" } });
+  const res = await call({ query: { fleetId: "f-owner", scope: "agent-1", limit: "5" } });
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body, { items: [{ path: "x" }] });
   assert.equal(seen.length, 1);
   const u = new URL(seen[0].url);
   assert.equal(u.pathname, "/memory");
-  assert.equal(u.searchParams.get("rootKey"), "d-p1");
+  assert.equal(u.searchParams.get("rootKey"), "d-f-owner");
   assert.equal(u.searchParams.get("scope"), "agent-1");
   assert.equal(seen[0].init.headers.authorization, "Bearer platform-token");
 }));
