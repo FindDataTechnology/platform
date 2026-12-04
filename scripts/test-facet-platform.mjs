@@ -626,3 +626,142 @@ test("facet catalog projects annotations per locale; unannotated entries stay by
     server.close();
   }
 });
+
+// ── atomic-pack-version-publish: concurrent publish → 409 not 500 ───────────────
+//
+// The registry's publishVersion returns { error: "publish_conflict" } on UNIQUE
+// constraint exhaustion (atomic-pack-version-publish). The route must map this
+// to HTTP 409, not bubble as 500. Single publish is unaffected (returns 200).
+test("atomic-pack-version-publish: route maps publish_conflict to 409", async () => {
+  const { registerPackRoutes } = await import("../gateway/packs.js");
+  // Fake registry that simulates a concurrent version collision
+  const fakeRegistry = {
+    publishVersion: () => ({ error: "publish_conflict" }),
+    publish: () => ({ error: "publish_conflict" }),
+  };
+  const app = express();
+  registerPackRoutes(app, {
+    registry: fakeRegistry,
+    resolveUser: () => ({ email: "creator@x", admin: false, groups: ["creators"] }),
+    rejectUnauthenticated: (_req, res) => res.status(401).json({ error: "Authentication required" }),
+    creatorGroups: ["creators"],
+    anonymousRead: false,
+  });
+  const server = http.createServer(app);
+  server.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    // New pack (POST /api/packs)
+    const newPack = await fetch(`${base}/api/packs`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        manifest: {
+          name: "Test",
+          description: "d",
+          visibility: "public",
+          tags: [],
+          skills: [],
+          mcpServers: [],
+          agents: [{ id: "a1", name: "A1", persona: "p" }],
+        },
+      }),
+    });
+    assert.equal(newPack.status, 409, "new pack publish_conflict → 409");
+    const npBody = await newPack.json();
+    assert.equal(npBody.code, "publish_conflict");
+
+    // Existing pack version (POST /api/packs with packId in body)
+    const existingPack = await fetch(`${base}/api/packs`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        packId: "some-id",
+        manifest: {
+          name: "Test v2",
+          description: "d",
+          visibility: "public",
+          tags: [],
+          skills: [],
+          mcpServers: [],
+          agents: [{ id: "a1", name: "A1", persona: "p" }],
+        },
+      }),
+    });
+    assert.equal(existingPack.status, 409, "version publish_conflict → 409");
+    const epBody = await existingPack.json();
+    assert.equal(epBody.code, "publish_conflict");
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});
+
+// Single publish still works (not affected by conflict handling)
+test("atomic-pack-version-publish: single publish returns 200", async () => {
+  const { createPackRegistry, registerPackRoutes } = await import("../gateway/packs.js");
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+
+  const dir = mkdtempSync(join(tmpdir(), "pack-test-"));
+  const reg = createPackRegistry({ file: join(dir, "packs.db") });
+  const app = express();
+  registerPackRoutes(app, {
+    registry: reg,
+    resolveUser: () => ({ email: "creator@x", admin: false, groups: ["creators"] }),
+    rejectUnauthenticated: (_req, res) => res.status(401).json({ error: "Authentication required" }),
+    creatorGroups: ["creators"],
+    anonymousRead: false,
+  });
+  const server = http.createServer(app);
+  server.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    // First publish (new pack)
+    const first = await fetch(`${base}/api/packs`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        manifest: {
+          name: "Test Pack",
+          description: "desc",
+          visibility: "public",
+          tags: ["t1"],
+          skills: [{ name: "s", description: "d", content: "# s" }],
+          mcpServers: [],
+          agents: [{ id: "a1", name: "A1", persona: "p" }],
+        },
+      }),
+    });
+    assert.equal(first.status, 200, "first publish → 200");
+    const body = await first.json();
+    assert.equal(body.version, 1);
+    assert.ok(body.id);
+
+    // Second publish (new version)
+    const second = await fetch(`${base}/api/packs`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        packId: body.id,
+        manifest: {
+          name: "Test Pack v2",
+          description: "desc",
+          visibility: "public",
+          tags: ["t1"],
+          skills: [{ name: "s", description: "d", content: "# s" }],
+          mcpServers: [],
+          agents: [{ id: "a1", name: "A1", persona: "p" }],
+        },
+      }),
+    });
+    assert.equal(second.status, 200, "second publish → 200");
+    const body2 = await second.json();
+    assert.equal(body2.version, 2);
+    assert.equal(body2.id, body.id);
+  } finally {
+    await new Promise((r) => server.close(r));
+    reg.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

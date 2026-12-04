@@ -662,6 +662,11 @@ export function createPackRegistry({ file }) {
 
     // Subsequent publish: author-checked append of the next version. Stored
     // versions are immutable — this is the only write path that touches one.
+    // Atomic version allocation (openspec: atomic-pack-version-publish): the
+    // version is computed and inserted inside a transaction with bounded retry
+    // on UNIQUE constraint (concurrent publish). Exhaustion returns 409
+    // publish_conflict — never 500, never half-write. Version stays immutable,
+    // incrementing, not deduped.
     publishVersion({ email, id, manifest, vendor = null, pricing = null }) {
       const pack = packRow(id);
       if (!pack) return { error: "not_found" };
@@ -672,37 +677,62 @@ export function createPackRegistry({ file }) {
       // exactly this); without it an unlisted pack can never come back —
       // found live 2026-10-28 (C8wx14 stuck unlisted through v2→v3).
       if (pack.unlisted) db.prepare(`UPDATE packs SET unlisted = 0 WHERE id = ?`).run(id);
-      const latest = latestVersionRow(id);
-      const version = (latest?.version ?? 0) + 1;
-      db.prepare(
+
+      const insertVersion = db.prepare(
         `INSERT INTO pack_versions (pack_id, version, name, description, tags, manifest, author_email, published_at, vendor, price_usd, price_kind, period_days)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        id,
-        version,
-        manifest.name,
-        manifest.description || "",
-        JSON.stringify(manifest.tags ?? []),
-        JSON.stringify(manifest),
-        email,
-        now(),
-        vendor,
-        pricing?.priceUsd ?? null,
-        pricing?.kind ?? null,
-        pricing?.kind === "period" ? pricing?.periodDays ?? null : null,
       );
-      // A redeclared category updates the pack row; absence keeps the
-      // curated value (admin retargets survive version bumps). The domain set
-      // follows the same discipline (P1 2.3): a non-empty declaration updates,
-      // absence keeps whatever curation/backfill stored.
-      if (typeof manifest.category === "string" && manifest.category) {
-        db.prepare(`UPDATE packs SET category = ? WHERE id = ?`).run(manifest.category, id);
+      const updateCategory = db.prepare(`UPDATE packs SET category = ? WHERE id = ?`);
+      const updateDomains = db.prepare(`UPDATE packs SET domains = ? WHERE id = ?`);
+
+      // Bounded retry on UNIQUE conflict (SQLITE_CONSTRAINT = 19). Max 5
+      // attempts covers the realistic contention window; exhaustion returns
+      // publish_conflict so the caller can surface a clean 409.
+      const MAX_RETRIES = 5;
+      for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+        const latest = latestVersionRow(id);
+        const version = (latest?.version ?? 0) + 1;
+        const tx = db.transaction(() => {
+          insertVersion.run(
+            id,
+            version,
+            manifest.name,
+            manifest.description || "",
+            JSON.stringify(manifest.tags ?? []),
+            JSON.stringify(manifest),
+            email,
+            now(),
+            vendor,
+            pricing?.priceUsd ?? null,
+            pricing?.kind ?? null,
+            pricing?.kind === "period" ? pricing?.periodDays ?? null : null,
+          );
+          // A redeclared category updates the pack row; absence keeps the
+          // curated value (admin retargets survive version bumps). The domain set
+          // follows the same discipline (P1 2.3): a non-empty declaration updates,
+          // absence keeps whatever curation/backfill stored.
+          if (typeof manifest.category === "string" && manifest.category) {
+            updateCategory.run(manifest.category, id);
+          }
+          const nextDomains = sanitizeDomains(manifest.domain);
+          if (nextDomains.length > 0) {
+            updateDomains.run(JSON.stringify(nextDomains), id);
+          }
+        });
+        try {
+          tx();
+          return { id, version };
+        } catch (e) {
+          const isUnique = e?.code === "SQLITE_CONSTRAINT" && /UNIQUE constraint failed/.test(e?.message ?? "");
+          if (!isUnique || attempt === MAX_RETRIES - 1) {
+            // Non-unique error or retries exhausted — surface as publish_conflict
+            return { error: "publish_conflict" };
+          }
+          // Unique conflict: retry with fresh latest version
+        }
       }
-      const nextDomains = sanitizeDomains(manifest.domain);
-      if (nextDomains.length > 0) {
-        db.prepare(`UPDATE packs SET domains = ? WHERE id = ?`).run(JSON.stringify(nextDomains), id);
-      }
-      return { id, version };
+      // Should not reach here (loop returns or throws), but satisfy type flow
+      return { error: "publish_conflict" };
     },
 
     // Curation write (add-facet-content-management): featured is admin-only;
@@ -1723,6 +1753,7 @@ export function registerPackRoutes(app, {
       : registry.publish({ email: user.email, manifest, vendor: vendorSlug, pricing });
     if (result?.error === "not_found") return res.status(404).json({ error: "Pack not found" });
     if (result?.error === "forbidden") return res.status(403).json({ error: "Only the pack author may publish new versions" });
+    if (result?.error === "publish_conflict") return res.status(409).json({ error: "Concurrent publish — version conflict, try again", code: "publish_conflict" });
     // Publish event (unify-supply-spine-lineage D2): fire-and-forget, after the
     // write has committed and before the response — a hook that throws must not
     // turn a successful publish into an error.
