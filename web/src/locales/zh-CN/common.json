@@ -4517,7 +4517,8 @@
     "featuredLabel": "精选",
     "coverageLabel": "英文覆盖",
     "coverageFull": "英文覆盖完整",
-    "usageNone": "近 7 天无用量记录",
+    "usageUnion": "壹座 {{chat}} · 萬星 {{external}} · 合计 {{total}} 回合",
+    "usageNone": "近 7 天无用量记录（壹座 + 萬星）",
     "dirty": "有未保存的修改",
     "save": "保存",
     "saving": "保存中…"

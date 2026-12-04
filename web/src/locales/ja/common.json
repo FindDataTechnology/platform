@@ -4517,7 +4517,8 @@
     "featuredLabel": "注目",
     "coverageLabel": "英語カバレッジ",
     "coverageFull": "英語カバレッジは完全です",
-    "usageNone": "直近 7 日の利用記録はありません",
+    "usageUnion": "壹座 {{chat}} · 萬星 {{external}} · 合計 {{total}} ターン",
+    "usageNone": "直近 7 日の利用記録はありません（壹座 + 萬星）",
     "dirty": "未保存の変更",
     "save": "保存",
     "saving": "保存中…"

@@ -4517,7 +4517,8 @@
     "featuredLabel": "Mise en avant",
     "coverageLabel": "Couverture anglaise",
     "coverageFull": "Couverture anglaise complète",
-    "usageNone": "Aucun usage enregistré ces 7 derniers jours",
+    "usageUnion": "Yizuo {{chat}} · Wanxing {{external}} · {{total}} tours au total",
+    "usageNone": "Aucun usage enregistré ces 7 derniers jours (Yizuo + Wanxing)",
     "dirty": "Modifications non enregistrées",
     "save": "Enregistrer",
     "saving": "Enregistrement…"

@@ -4517,7 +4517,8 @@
     "featuredLabel": "Destacado",
     "coverageLabel": "Cobertura en inglés",
     "coverageFull": "Cobertura en inglés completa",
-    "usageNone": "Sin uso registrado en los últimos 7 días",
+    "usageUnion": "Yizuo {{chat}} · Wanxing {{external}} · {{total}} turnos en total",
+    "usageNone": "Sin uso registrado en los últimos 7 días (Yizuo + Wanxing)",
     "dirty": "Cambios sin guardar",
     "save": "Guardar",
     "saving": "Guardando…"
