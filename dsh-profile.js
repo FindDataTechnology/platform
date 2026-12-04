@@ -1767,9 +1767,13 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
     .filter(([name, config]) => isShareableSatellite(name, config))
     .map(([name]) => name);
   const satelliteHostUrl = (process.env.MCP_SATELLITE_HOST_URL || "").trim().replace(/\/+$/, "");
+  const satelliteHostToken = (process.env.MCP_SATELLITE_HOST_TOKEN || "").trim();
   if (satelliteHostUrl) {
     for (const name of sharedSatelliteNames) {
-      servers[name] = { url: `${satelliteHostUrl}/${name}/mcp` };
+      servers[name] = {
+        url: `${satelliteHostUrl}/${name}/mcp`,
+        ...(satelliteHostToken ? { headers: { "x-fleet-host-token": satelliteHostToken } } : {}),
+      };
       console.log(`[dsh-profile] MCP "${name}": shared per-cell satellite host (${satelliteHostUrl}/${name}/mcp)`);
     }
   }

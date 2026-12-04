@@ -311,6 +311,42 @@ test("one satellite dying leaves its neighbour serving (failure domain)", async 
 // cell 唤醒时 41 个卫星子进程要 6-27s 才连上，而 dsh 子进程只需要 host 的 URL
 // 就能开跑。start({ awaitSatellites:false }) 必须先返回：此时健康面如实报
 // up:false，请求得到「未运行」，连接完成后 whenSettled() 解析且工具可用。
+test("endpoint requires the host token; forged identity headers alone are rejected", async () => {
+  const dir = tmp();
+  const host = createMcpSatelliteHost({
+    satellites: [writeSatellite(dir, "alpha")],
+    port: 0,
+    authToken: "host-secret",
+    logger: { log() {}, warn() {}, error() {} },
+  });
+  try {
+    await host.start();
+    const url = `http://127.0.0.1:${host.port}/alpha/mcp`;
+    const forged = {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      "x-fleet-fleet-id": "fleet_victim",
+      "x-fleet-member-id": "member_victim",
+      "x-fleet-bridge-owner": "victim@example.com",
+    };
+    const noToken = await fetch(url, { method: "POST", headers: forged, body: "{}" });
+    assert.equal(noToken.status, 401, "a header-only caller must not reach the satellite");
+
+    const withToken = await fetch(url, {
+      method: "POST",
+      headers: { ...forged, "x-fleet-host-token": "host-secret" },
+      body: "{}",
+    });
+    assert.notEqual(withToken.status, 401, "the shared token authorizes the caller");
+
+    const health = await fetch(`http://127.0.0.1:${host.port}/healthz`);
+    assert.equal(health.status, 200, "health probes stay open");
+  } finally {
+    await host.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("start() can return before the satellites finish connecting", async () => {
   const dir = tmp();
   const slow = join(dir, "slow.mjs");

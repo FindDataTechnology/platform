@@ -25,6 +25,7 @@
 // records the outcome at `<homeRoot>/.fleet-bridge-status.json` — a fact
 // something can fail on, instead of a log line nobody reads.
 
+import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -169,7 +170,8 @@ export async function attachRunnerFleetBridge({
       args: [fileURLToPath(new URL(`../server/${SCRIPT_FOR[name]}`, import.meta.url))],
       env,
     }));
-  const host = createMcpSatelliteHost({ satellites: specs, port: 0, logger: log });
+  const hostToken = randomBytes(24).toString("hex");
+  const host = createMcpSatelliteHost({ satellites: specs, port: 0, logger: log, authToken: hostToken });
   try {
     await host.start();
   } catch (err) {
@@ -195,7 +197,7 @@ export async function attachRunnerFleetBridge({
   // `unknown satellite endpoint` report can be diagnosed without a shell.
   const bridgeBase = `${String(url).replace(/\/+$/, "")}${FLEET_BRIDGE_MOUNT}`;
   const status = recordFleetBridgeStatus(homeRoot, { ...base, base: bridgeBase, state: "ok", origin }, log);
-  return { origin, base: bridgeBase, host, url, token, homeRoot, log, fetchImpl, status };
+  return { origin, base: bridgeBase, host, url, token, hostToken, homeRoot, log, fetchImpl, status };
 }
 
 /**

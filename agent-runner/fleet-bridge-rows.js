@@ -34,7 +34,7 @@
 
 export const FLEET_BRIDGE_SERVERS = Object.freeze(["fleet", "fleet-architect"]);
 
-export function fleetBridgeMcpRows(origin, { token = "", owner = "", bridgeBase = "" } = {}) {
+export function fleetBridgeMcpRows(origin, { token = "", owner = "", bridgeBase = "", hostToken = "" } = {}) {
   if (!origin) return [];
   const base = String(bridgeBase || "").trim().replace(/\/+$/, "");
   if (!base) {
@@ -52,6 +52,9 @@ export function fleetBridgeMcpRows(origin, { token = "", owner = "", bridgeBase 
       transport: "streamable-http",
       url: `${origin}/${serverName}/mcp`,
       headers: {
+        // The endpoint's credential: proves this caller is the runner, not a
+        // same-container process forging the X-Fleet-* identity headers.
+        ...(hostToken ? { "x-fleet-host-token": hostToken } : {}),
         // The host turns these into the reserved `__fleetBridge` argument per
         // request; the child never reads a secret from its own environment.
         "x-fleet-bridge-base": base,

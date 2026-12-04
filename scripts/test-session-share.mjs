@@ -278,6 +278,7 @@ test("wire: the public endpoint rate-limits per source", async () => {
     last = await fetch(`http://127.0.0.1:${RATE_PORT}/api/share/AAAAAAAAAAAAAAAAAAAAAAAAAAAA`);
   }
   assert.equal(last.status, 429);
+  assert.equal(last.headers.get("retry-after"), "60", "a 429 must tell the client when to retry");
   // And the bucket is per-source, not global-state poisoning: a different
   // port instance (main gateway) is unaffected.
   assert.equal((await gw("/api/share/AAAAAAAAAAAAAAAAAAAAAAAAAAAA")).status, 404);

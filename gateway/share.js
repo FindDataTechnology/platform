@@ -90,11 +90,62 @@ export function createShareRegistry({ file }) {
   };
 }
 
-// Fixed in-memory token bucket per source: ~30 reads/min on the public
+// Fixed in-memory token bucket per REAL client: ~30 reads/min on the public
 // endpoint. Deliberately not a middleware dependency — one route family
-// doesn't justify one — and deliberately lossy about identity: the bucket
-// keys on the socket's remote address and nothing else.
-export function createRateLimiter({ windowMs = 60_000, max = 30 } = {}) {
+// doesn't justify one.
+//
+// The socket address is the proxy's, not the reader's: behind Caddy every
+// reader shares one bucket, so one anonymous attacker's 30 requests 429s
+// everyone. When the direct peer is a trusted proxy (loopback/private by
+// default, `trustedProxies` to override) the rightmost X-Forwarded-For entry is
+// the client Caddy saw. IPv6 aggregates to /64 so rotating within a prefix does
+// not mint fresh buckets.
+// shortcut: trusted-proxy set is keyword/exact-IP (no CIDR); upgrade when a
+// proxy lives outside loopback/private and needs a range entry.
+function normalizeIp(addr) {
+  return String(addr || "").trim().replace(/^\[|\]$/g, "").replace(/^::ffff:/i, "");
+}
+
+function trustedPeer(addr, trustedProxies) {
+  const a = normalizeIp(addr);
+  if (!a) return false;
+  const rules = String(trustedProxies || "loopback,private")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  if (rules.includes("*")) return true;
+  const loopback = a === "::1" || a.startsWith("127.");
+  const priv =
+    a.startsWith("10.") ||
+    a.startsWith("192.168.") ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(a) ||
+    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(a) ||
+    /^f[cd][0-9a-f]{2}:/i.test(a);
+  return (loopback && rules.includes("loopback")) || (priv && rules.includes("private")) || rules.includes(a);
+}
+
+// /64 aggregation: the network prefix is what a host rotating addresses
+// within a subnet must not escape.
+function clientAddress(req, trustedProxies) {
+  let addr = normalizeIp(req.socket?.remoteAddress);
+  if (trustedPeer(addr, trustedProxies)) {
+    const raw = req.headers?.["x-forwarded-for"];
+    const chain = (Array.isArray(raw) ? raw.join(",") : String(raw || ""))
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    // Rightmost: appended by the nearest proxy; earlier hops are caller-supplied.
+    if (chain.length) addr = normalizeIp(chain[chain.length - 1]);
+  }
+  if (!addr) return "unknown";
+  if (!addr.includes(":")) return addr;
+  const [head] = addr.split("::");
+  const groups = head ? head.split(":").slice(0, 4) : [];
+  while (groups.length < 4) groups.push("0");
+  return `${groups.join(":")}::/64`;
+}
+
+export function createRateLimiter({ windowMs = 60_000, max = 30, trustedProxies = "loopback,private" } = {}) {
   const buckets = new Map();
   // Lazy sweep: entries are cheap, but an abusive prober would otherwise grow
   // the map without bound.
@@ -104,7 +155,7 @@ export function createRateLimiter({ windowMs = 60_000, max = 30 } = {}) {
   }, windowMs).unref();
 
   return function allow(req) {
-    const key = req.socket?.remoteAddress || "unknown";
+    const key = clientAddress(req, trustedProxies);
     const t = Date.now();
     let b = buckets.get(key);
     if (!b || b.resetAt <= t) {

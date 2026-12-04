@@ -1403,6 +1403,7 @@ async function initDshAgent() {
     }));
     if (started.host && started.url) {
       process.env.MCP_SATELLITE_HOST_URL = started.url;
+      process.env.MCP_SATELLITE_HOST_TOKEN = started.authToken;
       ctx.mcpSatelliteHost = started.host;
     } else {
       console.log(`[satellite-host] not sharing satellite processes (${started.reason})`);

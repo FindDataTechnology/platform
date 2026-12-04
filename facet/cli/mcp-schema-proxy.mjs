@@ -13,20 +13,9 @@
 // newline JSON. Both are detected and preserved.
 
 import { spawn } from "node:child_process";
+import { pathToFileURL } from "node:url";
 
-const args = process.argv.slice(2);
-const opt = (name) => {
-  const i = args.indexOf(name);
-  return i >= 0 ? args[i + 1] : null;
-};
-const url = opt("--http");
-const bearer = opt("--bearer");
-if (!url) {
-  process.stderr.write("usage: mcp-schema-proxy.mjs --http <mcp-url> [--bearer <key>]\n");
-  process.exit(2);
-}
-
-function normalizeSchema(schema) {
+export function normalizeSchema(schema) {
   if (!schema || typeof schema !== "object") return schema;
   if (Array.isArray(schema)) return schema.map(normalizeSchema);
   const out = { ...schema };
@@ -42,7 +31,9 @@ function normalizeSchema(schema) {
     const props = {};
     for (const [k, v] of Object.entries(out.properties)) {
       const p = normalizeSchema(v);
-      if (typeof p.description !== "string") p.description = "";
+      // JSON Schema allows boolean subschemas (`{"x": true}`); only objects can
+      // carry a description. Assigning to a primitive throws in ESM strict mode.
+      if (p && typeof p === "object" && !Array.isArray(p) && typeof p.description !== "string") p.description = "";
       props[k] = p;
     }
     out.properties = props;
@@ -60,22 +51,40 @@ function normalizeMessage(msg) {
   return msg;
 }
 
-const childArgs = ["-y", "supergateway", "--streamableHttp", url];
-if (bearer) childArgs.push("--oauth2Bearer", bearer);
-const child = spawn("npx", childArgs, { stdio: ["pipe", "pipe", "inherit"] });
-
-process.stdin.pipe(child.stdin);
-
-let framed = null; // true = Content-Length frames, false = newline JSON
-let buf = Buffer.alloc(0);
-
-function emit(obj) {
-  const json = JSON.stringify(obj);
-  if (framed === false) process.stdout.write(json + "\n");
-  else process.stdout.write(`Content-Length: ${Buffer.byteLength(json)}\r\n\r\n${json}`);
+// `obj` is either a parsed message or, on the pass-through path, the original
+// body string. Stringifying a string yields a quoted string, so raw bodies must
+// be written as-is — otherwise the client receives unparseable JSON.
+export function serialize(obj, framed) {
+  const json = typeof obj === "string" ? obj : JSON.stringify(obj);
+  return framed === false ? `${json}\n` : `Content-Length: ${Buffer.byteLength(json)}\r\n\r\n${json}`;
 }
 
-function drain() {
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) {
+  const args = process.argv.slice(2);
+  const opt = (name) => {
+    const i = args.indexOf(name);
+    return i >= 0 ? args[i + 1] : null;
+  };
+  const url = opt("--http");
+  const bearer = opt("--bearer");
+  if (!url) {
+    process.stderr.write("usage: mcp-schema-proxy.mjs --http <mcp-url> [--bearer <key>]\n");
+    process.exit(2);
+  }
+
+  const childArgs = ["-y", "supergateway", "--streamableHttp", url];
+  if (bearer) childArgs.push("--oauth2Bearer", bearer);
+  const child = spawn("npx", childArgs, { stdio: ["pipe", "pipe", "inherit"] });
+
+  process.stdin.pipe(child.stdin);
+
+  let framed = null; // true = Content-Length frames, false = newline JSON
+  let buf = Buffer.alloc(0);
+
+  const emit = (obj) => process.stdout.write(serialize(obj, framed));
+
+  function drain() {
   for (;;) {
     if (framed === null && buf.length > 0) {
       framed = /^Content-Length:/i.test(buf.toString("utf8", 0, Math.min(buf.length, 16)));
@@ -105,3 +114,4 @@ function drain() {
 child.stdout.on("data", (chunk) => { buf = Buffer.concat([buf, chunk]); drain(); });
 child.on("exit", (code) => process.exit(code ?? 0));
 process.on("SIGTERM", () => child.kill("SIGTERM"));
+}

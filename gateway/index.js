@@ -868,6 +868,7 @@ const shareRegistry = createShareRegistry({ file: path.join(DATA_ROOT, "share-to
 const shareRateLimit = createRateLimiter({
   windowMs: 60_000,
   max: Number(process.env.SHARE_RATE_MAX || 30),
+  trustedProxies: process.env.SHARE_TRUSTED_PROXIES || "loopback,private",
 });
 // Every unredeemable token gets this exact response — unknown, revoked,
 // expired, and since-deleted sessions are indistinguishable to a prober.
@@ -1032,7 +1033,10 @@ app.delete("/api/share/:token", (req, res) => {
 // The public read: the gateway's first content-bearing unauthenticated route.
 // Rate-limited per source; registry lookup then owner-impersonated cell read.
 app.get("/api/share/:token", async (req, res) => {
-  if (!shareRateLimit(req)) return res.status(429).json({ error: "Too many requests" });
+  if (!shareRateLimit(req)) {
+    res.set("Retry-After", "60");
+    return res.status(429).json({ error: "Too many requests" });
+  }
   const row = shareRegistry.live(req.params.token);
   if (!row) return res.status(404).json(SHARE_UNAVAILABLE);
   const groups = String(row.groups || "").split(",").filter(Boolean);
