@@ -12,7 +12,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 const { validatePackManifest } = await import("../lib/pack-manifest.js");
-const { RESERVED_SURFACES, PUBLIC_NAV_SLUGS, declaredSurfaces, mergeSurfaces, registryFor, hasDeclaredSurface } =
+const { RESERVED_SURFACES, PUBLIC_NAV_SLUGS, declaredSurfaces, mergeSurfaces, registryFor, hasDeclaredSurface, packSurfaceAccess } =
   await import("../packages/core/src/lib/surfaces.ts");
 
 const BASE = { name: "surfaces-fixture", mcpServers: [{ name: "filesystem", registryName: "filesystem" }] };
@@ -136,6 +136,31 @@ test("mergeSurfaces keeps reserved order and appends declared", () => {
     RESERVED_SURFACES.map((e) => e.slug),
   );
   assert.equal(merged[merged.length - 1].slug, "knowledge");
+});
+
+// reach-documents-when-backend-live: the route/nav gate is `declared OR
+// backendLive` (knowledge←documentsEnabled, memory←memoryEnabled), with the nav
+// entry injected ONLY for the backend-live fallback (a declaring pack
+// contributes its own entry; no duplicate).
+test("pack-declared surface reachability: four declared × backendLive combinations", () => {
+  const cases = [
+    // [declaredByPack, backendLive, route, navEntry]
+    [true, true, true, false],
+    [true, false, true, false],
+    [false, true, true, true],
+    [false, false, false, false],
+  ];
+  for (const [declared, live, route, navEntry] of cases) {
+    assert.deepEqual(
+      packSurfaceAccess(declared, live),
+      { route, navEntry },
+      `declared=${declared} backendLive=${live}`,
+    );
+  }
+  // Negative self-proof: backend down + no pack ⇒ hidden both ways; nothing
+  // conjures the face. And a declaring pack never needs the fallback.
+  assert.deepEqual(packSurfaceAccess(false, false), { route: false, navEntry: false });
+  assert.equal(packSurfaceAccess(true, false).navEntry, false);
 });
 
 // Task 3.2: the bootstrap pack itself must pass the real validator.

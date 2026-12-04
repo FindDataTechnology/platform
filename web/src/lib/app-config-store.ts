@@ -15,6 +15,10 @@ export interface AppConfig {
   // gate terminal verdicts on configLoaded (distinguish-market-transient).
   configLoaded: boolean;
   documentsEnabled: boolean;
+  // Whether the deployment's memory service is configured (memoryEnabled).
+  // Absent on an older server ⇒ false; the memory face then stays hidden
+  // unless a pack declares it.
+  memoryEnabled: boolean;
   // Deployment name for the assistant (branding store → ASSISTANT_NAME); null
   // = use the localized defaults.
   assistantName: string | null;
@@ -75,7 +79,7 @@ export interface AppConfig {
   copilotCards: Partial<Record<"chat" | "dock" | "fleets" | "zhiyu" | "wanxing", unknown>>;
 }
 
-let config: AppConfig = { configLoaded: false, documentsEnabled: true, assistantName: null, companyName: null, brandIconUrl: null, loginFooterText: null, loginHero: null, packMarketplace: false, roles: null, resolvedLayout: null, voice: null, meeting: null, lineBoardsEnabled: false, copilotEnabled: true, compositionModesVisible: false, copilotCards: {} };
+let config: AppConfig = { configLoaded: false, documentsEnabled: true, memoryEnabled: false, assistantName: null, companyName: null, brandIconUrl: null, loginFooterText: null, loginHero: null, packMarketplace: false, roles: null, resolvedLayout: null, voice: null, meeting: null, lineBoardsEnabled: false, copilotEnabled: true, compositionModesVisible: false, copilotCards: {} };
 const listeners = new Set<() => void>();
 
 function emit(next: AppConfig) {
@@ -129,6 +133,7 @@ export async function loadAppConfig(timeoutMs = 1500): Promise<AppConfig> {
     emit({
       configLoaded: true,
       documentsEnabled: body?.documentsEnabled ?? true,
+      memoryEnabled: body?.memoryEnabled === true,
       assistantName: str(body?.assistantName),
       companyName: str(body?.companyName),
       brandIconUrl: str(body?.brandIconUrl),
