@@ -982,6 +982,28 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
     return { user, fleet };
   };
 
+  // Cell-scoped delegation/knowledge are deployment-level policy: they bind
+  // every fleet in the cell, so an ordinary logged-in user must not rewrite
+  // them. Auth off the requester is the machine owner; auth on only the
+  // administrator group or the cell owner may write.
+  const requireCellOperator = (req, res) => {
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required" });
+      return null;
+    }
+    if (!ctx?.authEnabled) return user;
+    if (ctx?.isAdminUser?.(user)) return user;
+    const claimant = String(user.email ?? "").trim().toLowerCase();
+    const cellOwner = String(ctx?.cellUserEmail || ctx?.runtimeOwnerEmail || "").trim().toLowerCase();
+    if (cellOwner && claimant === cellOwner) return user;
+    res.status(403).json({
+      error: "cell policy is deployment-level — only an administrator or the cell owner may change it",
+      code: "NOT_CELL_OWNER",
+    });
+    return null;
+  };
+
   const runReconcile = async (fleetId) => {
     try {
       return await reconcileFleet({
@@ -3845,6 +3867,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // built from an unvalidated body.fleetId was an unauthorized read).
       const scopeFleetId = scope === "fleet" ? String(body.fleetId) : null;
       if (scopeFleetId && !requireOwnedFleetId(req, res, scopeFleetId)) return;
+      if (!scopeFleetId && !requireCellOperator(req, res)) return;
       if (body.domainMap !== undefined) {
         // 事项接入开关（widen-deputy-to-personal-domains 6.1）。未知名/未知域由
         // 归一化整条拒绝——半截配置看起来像「开了但没生效」。
@@ -3939,6 +3962,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const scope = body.scope === "fleet" && body.fleetId ? "fleet" : "cell";
       const scopeFleetId = scope === "fleet" ? String(body.fleetId) : null;
       if (scopeFleetId && !requireOwnedFleetId(req, res, scopeFleetId)) return;
+      if (!scopeFleetId && !requireCellOperator(req, res)) return;
       const verdict = normalizeKnowledgeProfile(body.profile ?? null, {
         resolveCollection: (id) => (dbCollectionVisible(id) ? true : "collection not visible in this deployment"),
       });

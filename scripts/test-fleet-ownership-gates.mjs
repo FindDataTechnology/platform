@@ -41,7 +41,11 @@ before(async () => {
     if (who) req.user = { email: who, groups: [] };
     next();
   });
-  createFleetRoutes(app, { authEnabled: true });
+  createFleetRoutes(app, {
+    authEnabled: true,
+    cellUserEmail: A,
+    isAdminUser: (u) => u?.email === "admin@x.dev",
+  });
   server = createServer(app).listen(0);
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -125,4 +129,32 @@ test("knowledge: a cell-scoped write that names a fleetId does not read that fle
   assert.equal(r.body.scope, "cell");
   assert.ok(!JSON.stringify(r.body).includes("victim-project-marker"));
   assert.equal(store.getFleetKnowledgeProfileRaw("f-b").project, "victim-project-marker");
+});
+
+test("cell-scoped delegation write: a non-admin non-cell-owner is refused and changes nothing", async () => {
+  store.setCellSetting("delegationPolicy", { enabled: true });
+  const before = JSON.stringify(store.getCellSetting("delegationPolicy"));
+  const r = await call("PUT", "/api/fleets/delegation-policy", B, {
+    scope: "cell",
+    policy: { enabled: false },
+  });
+  assert.equal(r.status, 403);
+  assert.equal(r.body.code, "NOT_CELL_OWNER");
+  assert.equal(JSON.stringify(store.getCellSetting("delegationPolicy")), before);
+});
+
+test("cell-scoped knowledge write: a non-admin non-cell-owner is refused and changes nothing", async () => {
+  const before = JSON.stringify(store.getCellKnowledgeProfile());
+  const r = await call("PUT", "/api/fleets/knowledge-profile", B, {
+    scope: "cell",
+    profile: {},
+  });
+  assert.equal(r.status, 403);
+  assert.equal(r.body.code, "NOT_CELL_OWNER");
+  assert.equal(JSON.stringify(store.getCellKnowledgeProfile()), before);
+});
+
+test("cell-scoped writes allow the administrator and the cell owner", async () => {
+  assert.equal((await call("PUT", "/api/fleets/delegation-policy", "admin@x.dev", { scope: "cell", policy: { enabled: false } })).status, 200);
+  assert.equal((await call("PUT", "/api/fleets/delegation-policy", A, { scope: "cell", policy: { enabled: true } })).status, 200);
 });

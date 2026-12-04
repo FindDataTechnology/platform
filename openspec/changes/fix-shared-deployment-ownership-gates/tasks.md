@@ -2,7 +2,8 @@
 
 ## 1. 舰队委托/知识/就绪归属
 
-- [x] 1.1 `fleets.js` 的 `GET /personal-agent/readiness`、`GET/PUT /delegation-policy`、`GET/PUT /knowledge-profile`：带 `fleetId` 的分支先经 `requireOwnedFleetId`（同 `requireOwnedFleet` 判定，未知 404、非 owner 403）。**PUT 另修**：只有 `scope==="fleet"` 才认 `body.fleetId`，cell 作用域一律忽略它（原先 `effective`/`effective2` 用未校验的 `body.fleetId` 读回，`PUT {scope:"cell", fleetId:"victim"}` 会越权读对方委托状/知识画像）。验证：`scripts/test-fleet-ownership-gates.mjs` 7/7 绿 —— A 读写 B 的 fleet 403 且 DB 未写；A 读自己 200；不存在 id 404；`scope:cell+fleetId:victim` 响应不含对方 marker 且对方行不变。
+- [x] 1.1 `fleets.js` 的 `GET /personal-agent/readiness`、`GET/PUT /delegation-policy`、`GET/PUT /knowledge-profile`：带 `fleetId` 的分支先经 `requireOwnedFleetId`（同 `requireOwnedFleet` 判定，未知 404、非 owner 403）。**PUT 另修**：只有 `scope==="fleet"` 才认 `body.fleetId`，cell 作用域一律忽略它（原先 `effective`/`effective2` 用未校验的 `body.fleetId` 读回，`PUT {scope:"cell", fleetId:"victim"}` 会越权读对方委托状/知识画像）。验证：`scripts/test-fleet-ownership-gates.mjs` 10/10 绿 —— A 读写 B 的 fleet 403 且 DB 未写；A 读自己 200；不存在 id 404；`scope:cell+fleetId:victim` 响应不含对方 marker 且对方行不变。
+- [x] 1.3 **cell 级策略写门**（本次复审采纳的 gap③）：`requireCellOperator` —— auth off 视请求者为机器 owner；auth on 仅 admin 组或 cell owner（`cellUserEmail`/`runtimeOwnerEmail`）可写 `scope:"cell"` 的 delegation/knowledge；其余 403 `NOT_CELL_OWNER`，策略不动。负例：B（非 admin、非 cell owner）写两条均 403 且 cell 策略逐字节不变；admin 与 cell owner 200。
 - [~] 1.2 `fleets-db.js` setter 兜底：**不做**。setter 是持久化层，没有调用方身份可校验；生产调用方只有本文件路由（均已在 1.1 加门）与两处 `requireOwnedFleet` 后的内部写（`fleets.js:3961/4001`）。在此加 owner 参数会把授权语义塞进 DB 层，且需改 40+ 处直接调 setter 的测试。
 
 ## 2. 集群 :id 归属

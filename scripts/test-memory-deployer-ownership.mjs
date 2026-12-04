@@ -145,3 +145,33 @@ test("an owned fleet reads its derived d- root with the platform token", () => w
   assert.equal(u.searchParams.get("scope"), "agent-1");
   assert.equal(seen[0].init.headers.authorization, "Bearer platform-token");
 }));
+
+test("owner gate alone refuses a foreign fleet — even if the downstream would allow", () => withEnv(async () => {
+  // Isolated seam: the fleet exists but belongs to someone else, and the
+  // upstream returns 200 for ANY root. The route must refuse before it reads,
+  // so this case cannot be satisfied by a downstream check.
+  const seen = upstreamStub();
+  const { app, routes } = makeApp();
+  registerMemoryRoutes({
+    app,
+    getFleetDatabase: () => ({
+      getFleet: (id) => (id === "f-victim" ? { id, ownerEmail: "victim@x.dev" } : null),
+    }),
+  });
+  const res = makeRes();
+  await routes.get("GET /api/memory/deployer-entries")(
+    { user: { email: "attacker@x.dev" }, query: { fleetId: "f-victim" } },
+    res,
+  );
+  assert.equal(res.statusCode, 404);
+  assert.equal(res.body.code, "not_your_fleet");
+  assert.equal(seen.length, 0, "owner gate must refuse before the memory read");
+
+  // A fleet row with no owner is not an open door either.
+  const { app: app2, routes: routes2 } = makeApp();
+  registerMemoryRoutes({ app: app2, getFleetDatabase: () => ({ getFleet: (id) => ({ id, ownerEmail: null }) }) });
+  const res2 = makeRes();
+  await routes2.get("GET /api/memory/deployer-entries")({ user: { email: "attacker@x.dev" }, query: { fleetId: "f-null" } }, res2);
+  assert.equal(res2.statusCode, 404);
+  assert.equal(seen.length, 0);
+}));
