@@ -21,42 +21,7 @@ import { Container } from "./Container";
 import { ProductIntroSection } from "./EntrySections";
 import { resolvePreviewRow, type PreviewRow } from "./catalog-model";
 import { CapabilityDomainsSection } from "./CapabilityDomainsSection";
-
-const SPECIES = ["pack", "skill", "mcp", "facade", "data-anchor"] as const;
-
-/** counts.json 里每物种 ≤3 条预览（导出器 buildPreview 产出）。 */
-/** 入口段混编后固定 3 条——与库存规模无关。 */
-const ENTRY_PREVIEW_COUNT = 3;
-
-/** 跨物种各取第一条，轮转凑满 n 条；某一物种没有就跳过，绝不补占位。
- *  起点按 sessionStorage 里累加的 offset 轮转，让固定 3 条也能覆盖到列表尾部的
- *  物种（facade / data-anchor）；导出的键叫 `official-data`，这里映射成
- *  `data-anchor`（与 CatalogView 同一套名字）。 */
-function mixPreview(
-  preview: Record<string, PreviewRow[]> | null,
-  n: number,
-  offset = 0,
-): { species: string; row: PreviewRow }[] {
-  if (!preview) return [];
-  const queues = SPECIES.map((s) => ({
-    species: s,
-    rows: [...(preview[s] ?? (s === "data-anchor" ? preview["official-data"] : undefined) ?? [])],
-  })).filter((q) => q.rows.length > 0);
-  if (queues.length === 0) return [];
-  const start = offset % queues.length;
-  const ordered = [...queues.slice(start), ...queues.slice(0, start)];
-  const out: { species: string; row: PreviewRow }[] = [];
-  let round = 0;
-  while (out.length < n && ordered.some((q) => q.rows.length > round)) {
-    for (const q of ordered) {
-      if (out.length >= n) break;
-      const row = q.rows[round];
-      if (row) out.push({ species: q.species, row });
-    }
-    round += 1;
-  }
-  return out;
-}
+import { ENTRY_PREVIEW_COUNT, ENTRY_PREVIEW_SPECIES as SPECIES, mixPreview } from "./catalog-preview";
 
 const PREVIEW_OFFSET_KEY = "facet.entry.previewOffset";
 

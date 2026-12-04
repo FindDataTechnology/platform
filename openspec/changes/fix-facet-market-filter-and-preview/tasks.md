@@ -15,5 +15,5 @@
 
 ## 3. 验收
 
-- [ ] 3.1 单测/组件测（清除筛选复位、`mixPreview` 覆盖非前三物种、`visiblePacks` 计数）**未补**：本仓无 React 组件测试运行器（仅 2 个 `*.test.mjs`），实现提交未带测试。
+- [x] 3.1 单测/组件测（清除筛选复位、`mixPreview` 覆盖非前三物种、`visiblePacks` 计数）：本仓无 React 组件测试运行器，改为把三处判定抽成纯函数（`facet/web/src/catalog-preview.ts`、`web/src/components/packs/market-filter.ts`）后用 node 内置测试器覆盖——`scripts/test-facet-market-filter-and-preview.mjs`（6 例，`node --test` 全绿，随 `scripts/test-*.mjs` 自动进 CI 单测车道）。
 - [~] 3.2 真机：市场筛选→清除、门厅缩略覆盖 facade/data-anchor 未执行（live 验证，待部署后补）。
