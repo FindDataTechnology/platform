@@ -157,23 +157,30 @@ The bridge table SHALL NOT be the only ledger. Every entry by which a request ca
 
 **Auth-exempt prefixes.** A path prefix the gate skips wholesale SHALL be listed with its own credential mechanism and its failure posture. A prefix SHALL authenticate itself before the route reads or returns data; the only prefix that MAY carry no credential is one that serves no data at all (a public asset). A prefix that neither authenticates itself nor is data-free SHALL be gated instead of exempted. The list, as implemented (`AUTH_EXEMPT_PREFIXES` in `server/auth.js`):
 
-| Prefix | Its own credential | Fail posture |
-| --- | --- | --- |
-| `/chart-assets/` | none — static chart-rendering library, no data | always public |
-| `/api/bots/webhook/` | per-bot path secret + the chat platform's signature/decryption | identical refusal for unknown/disabled/bad secret |
-| `/api/bots/relay/` | bearer (`BOT` relay token) | 401 |
-| `/api/bots/events` | bearer (`BOTS_EVENTS_TOKEN`, constant-time) — the token the subscriber itself gave fd-bot when creating the binding | 404 unconfigured (inert, never a weaker form), 401 wrong |
-| `/api/widget/visitor-identity` | 无自身凭据，但**不读不返数据**：服务端对自铸的 visitor id 签名，路由内证明「叫得出 id 却拿不出 hash ⇒ 403」 | 403（id 与签名不符）；门在这里不承担安全职责 |
-| `/api/mp/login`, `/api/mp/login-bindcode` | the platform's own `wx.login` code2session exchange (+ bind code) | 503 when MP credentials absent |
-| `/api/app/pair`, `/api/app/challenge`, `/api/app/login` | device pairing bind code / device-key challenge signature | 503 when no token secret |
-| `/api/ops/` | bearer (`PACK_USAGE_TOKEN`) | 503 unconfigured, 401 wrong |
-| `/local-registry/` | bearer (`WANXING_LOCAL_FEED_TOKEN`); loopback-only when never minted | 401 |
-| `/api/trial-exec` | `x-facet-token` (internal service credential) | 401 |
-| `/api/fleets/run-readout` | `x-facet-token` (internal service credential, timing-safe in the route) | 401 wrong, 503 unconfigured |
-| `/api/trade/grant` | none at the gate — the route itself admits only a loopback caller and mints only `aud=erp-vertical-api` grants with an `act`, inside the operator's budget (trade-grant.js) | 403 non-loopback, 503 unconfigured |
-| `/shop/` | the delegation Grant carried in the `Authorization: Bearer` (verified by the shop handler, which then injects `x-erp-grant-*`) | 401 unverified / absent grant; anonymous reads stay open by design |
-| `/api/actions/mandate-verdict` | bearer (`MANDATE_VERDICT_TOKEN`, constant-time) | 503 unconfigured, 401 wrong |
-| `/api/marketing/collect` | none — its own gate is an origin allowlist plus a two-name closed set (`page_view`/`cta_click`); it appends one counter row and reads nothing back | 400 on an out-of-set event name, 403 on a foreign origin, 503 when collection is switched off |
+| Prefix | Class | Its own credential | Fail posture | Gate evidence (file#path token) |
+| --- | --- | --- | --- | --- |
+| `/chart-assets/` | public | none — static chart-rendering library, no data | always public | `server/routes/misc.js#/chart-assets/echarts.min.js` |
+| `/api/bots/webhook/` | self-auth | per-bot path secret + the chat platform's signature/decryption | identical refusal for unknown/disabled/bad secret | `server/routes/bots.js#/api/bots/webhook/`: `verifyWebhook` |
+| `/api/bots/relay/` | self-auth | bearer (`BOT` relay token) | 401 | `server/routes/bot-relay.js#/api/bots/relay/`: `secretMatches` |
+| `/api/bots/events` | self-auth | bearer (`BOTS_EVENTS_TOKEN`, constant-time) — the token the subscriber itself gave fd-bot when creating the binding | 404 unconfigured (inert, never a weaker form), 401 wrong | `server/routes/bot-events.js#/api/bots/events`: `secretMatches` |
+| `/api/widget/visitor-identity` | public | 无自身凭据，但**不读不返数据**：服务端对自铸的 visitor id 签名，路由内证明「叫得出 id 却拿不出 hash ⇒ 403」 | 403（id 与签名不符）；门在这里不承担安全职责 | `server/routes/visitor-identity.js#/api/widget/visitor-identity` |
+| `/api/mp/login` | self-auth | the platform's own `wx.login` code2session exchange | 503 when MP credentials absent | `server/routes/mp.js#/api/mp/login`: `mpAuth.login` |
+| `/api/mp/login-bindcode` | self-auth | `wx.login` code + a bind code minted from the web session | 503 when MP credentials absent | `server/routes/mp.js#/api/mp/login-bindcode`: `mpAuth.loginWithBindCode` |
+| `/api/app/pair` | self-auth | device pairing bind code | 503 when no token secret | `server/routes/app.js#/api/app/pair`: `appAuth.pair` |
+| `/api/app/challenge` | self-auth | device-key challenge | 503 when no token secret | `server/routes/app.js#/api/app/challenge`: `appAuth.challenge` |
+| `/api/app/login` | self-auth | device key / signed challenge | 503 when no token secret | `server/routes/app.js#/api/app/login`: `appAuth.login` |
+| `/api/ops/` | self-auth | bearer (`PACK_USAGE_TOKEN`) | 503 unconfigured, 401 wrong | `server/routes/pack-usage.js#/api/ops/pack-usage`: `secretMatches` |
+| `/local-registry/` | self-auth | bearer (`WANXING_LOCAL_FEED_TOKEN`); loopback-only when never minted | 401 | `server/local-agent-feed.js#/local-registry`: `tokenMatches` |
+| `/api/trial-exec` | self-auth | `x-facet-token` (internal service credential) | 401 | `server/routes/trial-exec.js#/api/trial-exec`: `x-facet-token` |
+| `/api/fleets/run-readout` | self-auth | `x-facet-token` (internal service credential, timing-safe in the route) | 401 wrong, 503 unconfigured | `server/routes/fleets.js#/run-readout`: `x-facet-token` |
+| `/api/trade/grant` | self-auth | none at the gate — the route itself admits only a loopback caller and mints only `aud=erp-vertical-api` grants with an `act`, inside the operator's budget (trade-grant.js) | 403 non-loopback, 503 unconfigured | `server/routes/trade-grant.js#/api/trade/grant`: `loopback` |
+| `/shop/` | public | the delegation Grant carried in the `Authorization: Bearer` (verified by the shop handler, which then injects `x-erp-grant-*`); anonymous reads stay open by design | anonymous reads stay open by design | `server/routes/erp-proxy.js#/shop` |
+| `/api/actions/mandate-verdict` | self-auth | bearer (`MANDATE_VERDICT_TOKEN`, constant-time) | 503 unconfigured, 401 wrong | `server/routes/actions.js#/api/actions/mandate-verdict`: `secretMatches` |
+| `/api/marketing/collect` | self-auth | none — its own gate is an origin allowlist plus a two-name closed set (`page_view`/`cta_click`); it appends one counter row and reads nothing back | 400 on an out-of-set event name, 403 on a foreign origin, 503 when collection is switched off | `server/routes/marketing-events.js#/api/marketing/collect`: `allowedOrigins` |
+
+The `Class` column MUST match `AUTH_EXEMPT_PUBLIC` for `public` rows; every other prefix is `self-auth` and MUST name a source file, a path token and a credential check. The trust-boundary gate fails if the file no longer registers that path, if the check is gone, or if no 40x/503 refusal remains in that file — so a new exemption cannot land as an anonymous route by editing only two tables.
+
+**Internal bridge acceptance.** A path registered in `INTERNAL_BRIDGES` SHALL be served by a route guard that actually accepts that internal identity. An admin-only guard (`ctx.requireAdmin`) rejects every bridge identity (they carry no admin role), so a bridge path whose handler is guarded by `requireAdmin` SHALL explicitly accept its registered bridge (e.g. `internalBridgeEmail(req)`) or the registration SHALL be removed. The trust-boundary gate fails on a `requireAdmin`-only handler on any registered bridge path.
 
 **Gateway machine doors.** A caller that holds no user identity but must still reach a cell SHALL be admitted by a route registered in the gateway BEFORE the cell-proxy catch-all, because the catch-all resolves a user before it can route and therefore refuses every machine caller. Each such door SHALL be listed here with its credential, how it names its target cell, and its failure posture. The credential SHALL be verified before the target header is read; an absent or wrong credential SHALL be refused identically, and a target that does not resolve to an existing cell SHALL be refused rather than falling back to any default cell.
 

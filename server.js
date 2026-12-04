@@ -30,7 +30,7 @@ import * as catalog from "./catalog.js";
 import { initRegistryBridge, stopRegistryBridge, getMarketEntries, refreshRegistry } from "./registry-bridge.js";
 import { resolveBundleSafe } from "./bundle-manifest.js";
 import { createAppContext } from "./server/context.js";
-import { registerAuth, normalizeAuthPath, FLEET_BRIDGE_PATHS } from "./server/auth.js";
+import { registerAuth, normalizeAuthPath, FLEET_BRIDGE_PATHS, internalBridgeEmail } from "./server/auth.js";
 import { createLogtoAuth } from "./server/logto-auth.js";
 import { resolveSessionSecret } from "./server/session.js";
 import { createMpAuth } from "./gateway/mp-auth.js";
@@ -653,7 +653,11 @@ registerBotRoutes(ctx);
 // is healthy at every probeable layer yet reports "server is disconnected"
 // can be answered from the registry itself, which nothing else can reach.
 app.get("/api/debug/tool-registry", async (req, res) => {
-  if (!ctx.requireAdmin(req, res)) return;
+  // INTERNAL_BRIDGES registers registry-bridge@internal for this read-only GET;
+  // that identity carries no admin role, so requireAdmin alone would 403 it in
+  // every auth-enabled deployment. Admit exactly that bridge here, and keep the
+  // admin gate for everyone else.
+  if (internalBridgeEmail(req) !== "registry-bridge@internal" && !ctx.requireAdmin(req, res)) return;
   if (!ctx.dshBridge) return res.status(503).json({ error: "dsh runtime not started" });
   try {
     const filter = typeof req.query.filter === "string" ? req.query.filter : "";

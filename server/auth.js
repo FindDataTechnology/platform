@@ -40,6 +40,15 @@ import {
 // Exported for the trust-boundary ledger check (scripts/test-auth-trust-boundary.mjs):
 // the spec's prefix table and this array are two sides of one contract, and the
 // check is what keeps them from drifting apart.
+// Prefixes that are public by design (anonymous, data-free or self-sovereign).
+// Every other exempt prefix MUST carry its own credential — the trust-boundary
+// gate checks both halves so a new exemption cannot land unclassified.
+export const AUTH_EXEMPT_PUBLIC = [
+  "/chart-assets/",
+  "/api/widget/visitor-identity",
+  "/shop/",
+];
+
 export const AUTH_EXEMPT_PREFIXES = [
   // Chart rendering asset for the mobile client's WebView (ChartView): a
   // <script src> fetch carries no Authorization header and no session cookie,
