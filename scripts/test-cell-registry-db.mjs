@@ -14,7 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const { createCellRegistryDb } = await import("../gateway/cell-registry.js");
+const { createCellRegistryDb, registryDbFire } = await import("../gateway/cell-registry.js");
 const NOW = Date.parse("2026-10-27T10:00:00Z");
 
 function freshDb() {
@@ -86,4 +86,14 @@ test("uid allocation is stable per cell and never shared between cells", () => {
   const db2 = createCellRegistryDb({ file });
   assert.equal(db2.claimUid("cell_a"), a1, "and across a gateway restart");
   db2.close();
+});
+
+test("registryDbFire reports a REFUSED transition as failure, not success", () => {
+  const { db } = freshDb();
+  db.fire("cell_c", { type: "register", now: NOW });
+  db.fire("cell_c", { type: "destroyRequested", now: NOW + 1 });
+  // `down` from `destroyed` is refused: fire() RESOLVES {error} (does not throw).
+  const ok = registryDbFire(db, "cell_c", { type: "down", now: NOW + 2 });
+  assert.equal(ok, false, "a refused write must not be reported as success");
+  assert.equal(db.get("cell_c").state, "destroyed", "state is unchanged");
 });

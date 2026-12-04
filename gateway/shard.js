@@ -134,14 +134,20 @@ export function resolveShard(email, { count, overrides = null, healthy = null })
 export function createMigrationFlags({ file }) {
   if (!file) throw new Error("createMigrationFlags: file is required");
   const read = () => {
+    let text;
     try {
-      const doc = JSON.parse(readFileSync(file, "utf8"));
-      return doc && typeof doc === "object" && !Array.isArray(doc) ? doc : {};
-    } catch {
-      // Missing or corrupt: nobody is migrating. A corrupt file must not wedge
-      // the whole front door; the next set() rewrites it wholesale.
-      return {};
+      text = readFileSync(file, "utf8");
+    } catch (e) {
+      // A missing file means no migration has ever been recorded. Anything
+      // else (EACCES, EIO, ...) is UNKNOWN: the caller must fail closed.
+      if (e.code === "ENOENT") return {};
+      throw e;
     }
+    const doc = JSON.parse(text); // corrupt JSON throws — never read as "nobody migrating"
+    if (!doc || typeof doc !== "object" || Array.isArray(doc)) {
+      throw new Error(`migrating flags malformed: ${file}`);
+    }
+    return doc;
   };
   const write = (map) => {
     mkdirSync(path.dirname(file), { recursive: true });
@@ -151,8 +157,22 @@ export function createMigrationFlags({ file }) {
   };
   return {
     all: () => read(),
-    isMigrating: (email) => read()[normalize(email)] === true,
+    // Fail closed: if the flag file cannot be read we cannot prove this cell is
+    // NOT being moved, so refuse it. A corrupt file must never open the door to
+    // a directory that may be mid-rsync.
+    isMigrating: (email) => {
+      try {
+        return read()[normalize(email)] === true;
+      } catch (e) {
+        console.warn(
+          `[gateway] migrating flags unreadable (${e?.message || e}); failing closed — refusing all cell routing`,
+        );
+        return true;
+      }
+    },
     set(email) {
+      // Read-modify-write: read() throws on a corrupt/unreadable file rather
+      // than returning {}, so an unknown-key map is never clobbered.
       const map = read();
       map[normalize(email)] = true;
       write(map);

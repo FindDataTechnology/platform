@@ -139,3 +139,26 @@ test("on_demand reaps despite outstanding cron (exemption retirement); always is
   await spawner.shutdown().catch(() => {});
   db.close();
 });
+
+test("stopAndWait resolves only after the child process actually exits", async () => {
+  const db = tmpDb();
+  const spawner = createCellRegistry(spawnerConfig(db));
+  const { EventEmitter } = await import("node:events");
+  const id = userIdFor("wait@cell.test");
+  const child = new EventEmitter();
+  child.exitCode = null;
+  child.kill = () => {}; // ignores SIGTERM on purpose
+  spawner.cells.set(id, {
+    userId: id, email: "wait@cell.test", demo: false, state: "running",
+    port: 1, pid: 4242, child, startedAt: NOW, lastTraffic: NOW, error: null,
+  });
+  let settled = false;
+  const p = spawner.stopAndWait(id, "operator suspend").then((v) => { settled = true; return v; });
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(settled, false, "a still-writing process must not read as parked");
+  child.exitCode = 0;
+  child.emit("exit", 0, null);
+  assert.equal(await p, true);
+  await spawner.shutdown().catch(() => {});
+  db.close();
+});

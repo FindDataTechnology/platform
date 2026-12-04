@@ -27,7 +27,7 @@ const sessionHelpers = { verifyEmbedToken };
 import { createCellRegistry, userIdFor } from "./spawner.js";
 import { createIdentity } from "./identity.js";
 import { createWarmHandler } from "./warm.js";
-import { createCellRegistryDb } from "./cell-registry.js";
+import { createCellRegistryDb, registryDbFire } from "./cell-registry.js";
 import { createDutyRing } from "./duty-ring.js";
 import { createPrewarmPass } from "./prewarm.js";
 import { unwakeableCells } from "../lib/cell-lifecycle.js";
@@ -860,7 +860,14 @@ app.post("/api/gateway/cells/:userId/suspend", async (req, res) => {
   const row = cellRegistryDb.get(userId);
   const live = registry.cells.get(userId);
   if (!row && !live) return res.status(404).json({ error: "cell not found" });
-  if (live) registry.stop(userId, "operator suspend (migration)");
+  if (live) {
+    // Park ONLY once the process is gone: `down` while it still writes its
+    // SQLite stores would hand the migrator a live directory.
+    const exited = await registry.stopAndWait(userId, "operator suspend (migration)");
+    if (!exited) {
+      return res.status(500).json({ error: "cell process did not exit; not parked (state unchanged)" });
+    }
+  }
   if (!registryDbFire(cellRegistryDb, userId, { type: "down", reason: `operator-suspend:${user.email}`, now: Date.now() })) {
     return res.status(500).json({ error: "cell registry write failed; cell state unchanged" });
   }
@@ -899,16 +906,6 @@ app.delete("/api/gateway/cells/:userId", async (req, res) => {
   }
   res.json({ destroyed: true, userId, force });
 });
-
-function registryDbFire(db, cellId, event) {
-  try {
-    db.fire(cellId, event);
-    return true;
-  } catch (e) {
-    console.warn(`[gateway] registry destroy write failed for ${cellId}: ${e?.message || e}`);
-    return false;
-  }
-}
 
 // ── Session sharing (openspec: add-session-share) ───────────────────────────
 // The gateway brokers every share: it mints tokens for authenticated owners

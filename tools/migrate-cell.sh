@@ -20,7 +20,8 @@
 #   RSYNC_BIN / SQLITE_BIN  override binaries (fixture tests inject failures)
 #
 # Exit: 0 moved, 2 state/ranges refused, 3 rsync failed (source kept),
-#       4 verification failed (source kept), 1 other.
+#       4 verification failed (source kept), 5 target differs from source
+#       (source kept), 1 other.
 #
 # Run on the executor host (or in the executor pod) where both shard roots are
 # local. Not a k8s Job: it reads/writes the hostPaths directly.
@@ -90,17 +91,43 @@ fi
 [ ! -e "$dst_dir" ] || { echo "✗ target already exists: $dst_dir" >&2; exit 2; }
 
 MARKER=""
+flags_edit() {
+  MIGRATE_FLAGS_FILE="$MIGRATE_FLAGS_FILE" MIGRATE_EMAIL="$NORM_EMAIL" FLAGS_OP="$1" node -e '
+    const fs = require("fs");
+    const file = process.env.MIGRATE_FLAGS_FILE;
+    const email = String(process.env.MIGRATE_EMAIL).trim().toLowerCase();
+    const op = process.env.FLAGS_OP;
+    let map = {};
+    try {
+      map = JSON.parse(fs.readFileSync(file, "utf8"));
+    } catch (e) {
+      if (e.code !== "ENOENT") {
+        // Fail closed, never clobber: an unreadable flag file may be hiding
+        // other cells. A "set" refuses the migration; a "clear" leaves it.
+        console.warn(`migrating flags unreadable (${e.message}); leaving ${file} untouched`);
+        process.exit(op === "set" ? 1 : 0);
+      }
+    }
+    if (!map || typeof map !== "object" || Array.isArray(map)) {
+      console.warn(`migrating flags malformed; leaving ${file} untouched`);
+      process.exit(op === "set" ? 1 : 0);
+    }
+    if (op === "set") map[email] = true;
+    else delete map[email];
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(map, null, 2) + "\n", { mode: 0o600 });
+    fs.renameSync(tmp, file);
+  '
+}
 clear_flag() {
   [ -n "$MARKER" ] || return 0
-  printf '{}\n' > "${MIGRATE_FLAGS_FILE}.tmp" && mv "${MIGRATE_FLAGS_FILE}.tmp" "$MIGRATE_FLAGS_FILE"
+  flags_edit clear || true
 }
 trap clear_flag EXIT
 if [ -n "${MIGRATE_FLAGS_FILE:-}" ]; then
-  # shortcut: one migration at a time — this replaces the flag file wholesale.
-  # Merge (read-modify-write) when concurrent migrations are needed.
+  # Read-modify-write so a concurrent migration's flag survives.
   mkdir -p "$(dirname "$MIGRATE_FLAGS_FILE")"
-  printf '{"%s":true}\n' "$NORM_EMAIL" > "${MIGRATE_FLAGS_FILE}.tmp"
-  mv "${MIGRATE_FLAGS_FILE}.tmp" "$MIGRATE_FLAGS_FILE"
+  flags_edit set
   MARKER=1
 fi
 
@@ -129,6 +156,20 @@ for table in chat_messages chat_sessions; do
   fi
   echo "  $table: $a rows"
 done
+
+# Final gate before an irreversible delete: a dry-run walk must report NOTHING.
+# Row counts and integrity_check cannot see an in-place edit (body changed,
+# count equal), so compare the whole tree byte-for-byte. --delete also rejects
+# a target that grew a file the source never had.
+echo "… final verification: target must match source byte-for-byte"
+if ! verify_out="$("$RSYNC_BIN" -n -a --checksum --delete --itemize-changes "$src_dir/" "$dst_dir/" 2>&1)"; then
+  echo "✗ verification rsync failed: $verify_out (source kept)" >&2; exit 4
+fi
+if [ -n "$verify_out" ]; then
+  echo "✗ target differs from source; source kept:" >&2
+  printf '%s\n' "$verify_out" >&2
+  exit 5
+fi
 
 echo "… deleting source $src_dir"
 rm -rf "$src_dir"

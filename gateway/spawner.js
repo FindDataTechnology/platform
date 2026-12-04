@@ -1191,5 +1191,19 @@ export function createCellRegistry(config) {
     return cells.delete(userId);
   }
 
-  return { ensure, record, status, statusWithDisk, diskMeter, stop, drop, shutdown, cells, reapIdle };
+  // Stop and wait for the process to actually be gone. Callers that park the
+  // registry row (operator suspend → migration) MUST use this: firing `down`
+  // right after a SIGTERM would mark the cell suspended while it is still
+  // writing its SQLite stores. Returns false when the process outlived the
+  // SIGKILL backstop, so the caller can refuse to park instead of lying.
+  async function stopAndWait(userId, reason) {
+    const cell = cells.get(userId);
+    if (!cell) return true; // no live process here — nothing can be writing
+    const child = cell.child;
+    stop(userId, reason);
+    await terminateChild(child, userId);
+    return !child || child.exitCode !== null;
+  }
+
+  return { ensure, record, status, statusWithDisk, diskMeter, stop, stopAndWait, drop, shutdown, cells, reapIdle };
 }

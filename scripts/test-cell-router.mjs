@@ -309,3 +309,51 @@ test("after the cooldown the next request is the probe and forwarding resumes", 
   assert.equal(after.status, 200, "the probe request is forwarded again");
   assert.equal(calls.http.length, 2);
 });
+
+test("a corrupt migrating-flag file fails closed: routing refused and a warning is emitted", async () => {
+  const dir = path.join(HERE, ".tmp-router-migrating-corrupt");
+  const { mkdirSync, rmSync, writeFileSync } = await import("node:fs");
+  mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, "migrating.json");
+  writeFileSync(file, "{ this is not json");
+  const realWarn = console.warn;
+  let logged = "";
+  console.warn = (msg) => { logged += String(msg); };
+  try {
+    const migrationFlags = createMigrationFlags({ file });
+    const { router, calls } = harness({ migrationFlags });
+    const res = fakeRes();
+    router.handleRequest(fakeReq("aloadtree@gmail.com"), res);
+    assert.equal(res.status, 503, "unreadable flags must not be read as 'nobody migrating'");
+    assert.equal(calls.http.length, 0);
+    assert.equal(JSON.parse(res.body).error, "cell_migrating");
+    assert.match(logged, /failing closed/);
+  } finally {
+    console.warn = realWarn;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("set/clear preserve unknown keys and refuse to clobber a corrupt file", async () => {
+  const dir = path.join(HERE, ".tmp-router-migrating-rmw");
+  const { mkdirSync, rmSync, writeFileSync } = await import("node:fs");
+  mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, "migrating.json");
+  try {
+    writeFileSync(file, JSON.stringify({ "other@example.com": true }));
+    const flags = createMigrationFlags({ file });
+    flags.set("aloadtree@gmail.com");
+    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), {
+      "other@example.com": true,
+      "aloadtree@gmail.com": true,
+    });
+    flags.clear("aloadtree@gmail.com");
+    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { "other@example.com": true });
+
+    writeFileSync(file, "garbage");
+    assert.throws(() => flags.set("a@b.c"), "an unparseable file must abort, not be rewritten");
+    assert.equal(readFileSync(file, "utf8"), "garbage", "unknown content must be left untouched");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
