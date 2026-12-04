@@ -100,6 +100,7 @@ test("a token-bearing component with no price is partial, never a complete price
   await stampTaskCosts({ db: store, env: {}, modelPrices: partialPrices, tasks: [task(history, { model: "m1" })] });
   const cost = store.getCost(CARD);
   assert.equal(cost.basis, "partial", "a missing price must not read as a complete table figure");
+  assert.equal(cost.source, "partial", "source must not claim price_table for a partial sum");
   assert.equal(cost.valueUsd, 10 + 10, "the known components still price");
   assert.match(String(cost.reason), /partial: no price for cacheWrite/);
 });

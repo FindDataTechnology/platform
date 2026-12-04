@@ -183,7 +183,7 @@ test("the prompt is billed as input, not only the reply", async () => {
   fleetDb.db.prepare("UPDATE team_call_usage SET tokens = 0, usd_micros = 0 WHERE cell_id = ? AND handle = ?").run(CELL, "listed-team");
   dispatchPlan = () => ({ text: "ok" });
   dispatches.length = 0;
-  const prompt = "中".repeat(2000);
+  const prompt = "中".repeat(2000) + "。㐀"; // CJK punctuation + Ext-A also count 1:1
   const res = await rpc("listed-team", { text: prompt });
   assert.equal(res.status, 200, res.raw);
   assert.equal(dispatches[0].text, prompt, "the prompt reaches the dispatcher as task content");

@@ -68,7 +68,7 @@ after(() => {
 
 // ── 3.1 engine 单测 ──────────────────────────────────────────────────────────
 
-test("engine: consume is conditional — a race that would cross the cap is refused whole, then the cap blocks", () => {
+test("engine: consume is conditional and saturates on over-cap so the gate always fires", () => {
   assert.equal(engine.checkBudget(MODEL_A).allowed, true);
   engine.consumeBudget(MODEL_A, 99_000, { jobId: "j1" });
   assert.equal(engine.checkBudget(MODEL_A).allowed, true, "99k < 100k daily cap");
@@ -80,15 +80,35 @@ test("engine: consume is conditional — a race that would cross the cap is refu
   assert.equal(over2.consumed, false, "and neither does the second one");
   assert.ok(over1.overTiers.includes("daily"), "the overrun is reported, not just logged");
   const row = fleetDb.db.prepare(`SELECT used FROM model_budget WHERE model = ? AND tier = 'daily'`).get(MODEL_A);
-  assert.equal(row.used, 99_000, "the cap is never crossed");
-  // The daily refusal leaves an audit event (once per refused delta).
-  assert.equal(engine.exhaustedLog().filter((e) => e.model === MODEL_A && e.tier === "daily").length, 2);
-  // A delta that fits exactly still books, and the cap then blocks the gate.
-  engine.consumeBudget(MODEL_A, 1_000, { jobId: "j4" });
+  assert.equal(row.used, 100_000, "the window is kept saturated at the cap, never frozen below it");
+  // Saturation is what keeps the gate closed: used >= limit now holds.
   const v = engine.checkBudget(MODEL_A);
-  assert.equal(v.allowed, false);
+  assert.equal(v.allowed, false, "the next round is blocked");
   assert.equal(v.blocked.length, 1);
   assert.equal(v.blocked[0].tier, "daily");
+  // The refused deltas' real spend is audited (not silently dropped).
+  const dailyLog = engine.exhaustedLog().filter((e) => e.model === MODEL_A && e.tier === "daily");
+  assert.equal(dailyLog.length, 2);
+  assert.ok(dailyLog.every((e) => e.used > e.limitTokens), "the audit records the would-be over-cap total");
+});
+
+test("engine: a turn that crosses the cap saturates, so consecutive near-cap rounds stop spending", () => {
+  const M = "nearcap";
+  assert.equal(engine.checkBudget(M).allowed, true);
+  // First round settles just under the cap.
+  const first = engine.consumeBudget(M, 99_900);
+  assert.equal(first.consumed, true);
+  assert.equal(engine.checkBudget(M).allowed, true);
+  // Second round settles over the cap: refused, window saturated.
+  const second = engine.consumeBudget(M, 500);
+  assert.equal(second.consumed, false);
+  assert.ok(second.overTiers.includes("daily"));
+  assert.equal(engine.checkBudget(M).allowed, false, "the following round is blocked by the gate");
+  // Third round cannot spend either (the freeze-below-cap bug let it).
+  const third = engine.consumeBudget(M, 500);
+  assert.equal(third.consumed, false);
+  const row = fleetDb.db.prepare(`SELECT used FROM model_budget WHERE model = ? AND tier = 'daily'`).get(M);
+  assert.equal(row.used, 100_000, "capped, not accumulating toward the monthly limit");
 });
 
 test("engine: lazy daily window roll restores allowance on the next UTC day", () => {

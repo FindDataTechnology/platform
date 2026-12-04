@@ -134,7 +134,7 @@ export async function stampTaskCosts({
       usd: settledUsd,
       valueUsd,
       basis: finalBasis,
-      source: settledUsd !== null ? "sub2api" : valueUsd === null ? null : "price_table",
+      source: settledUsd !== null ? "sub2api" : computed === null ? null : computed.partial ? "partial" : "price_table",
       reason:
         settledUsd !== null
           ? null

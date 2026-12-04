@@ -13,13 +13,14 @@
 - [x] 1.1 有 token 缺价 ⇒ `partial:true` + `missing` 分量列表。
 - [x] 1.2 `basis` 区分 `price_table`/`partial`/`unknown`/`free`。
 - [x] 1.3 显式 0 价标 `free`（不是缺价）。
+- [x] 1.4 partial 时 `source` 也改 `"partial"`（此前仍写 `"price_table"`，正是要消除的冒充完整）。
 
 ## 2. 负例（旧实现必红）
 
 - [x] 2.1 cacheWrite 有量缺价 ⇒ partial；旧实现 price_table ⇒ 红。
 - [x] 2.2 全价齐全 ⇒ 数值与 basis 不变。
 - [x] 2.3 显式免费 ⇒ free。
-- [x] 2.4 读面展示缺项（`reason = "partial: no price for cacheWrite"`）。
+- [x] 2.4 读面展示缺项（`reason = "partial: no price for cacheWrite"`；`source = "partial"`）。
 - [x] 2.5 旧实现跑 2.1 确认红（`✖ a token-bearing component with no price …`），再实现转绿。
 
 ## 3. 回归与交付
