@@ -468,7 +468,7 @@ test("full export on green fixture writes all artifact kinds with three species"
   assert.equal(cat.count, 6);
   const llms = fs.readFileSync(path.join(dir, "gen", "llms.txt"), "utf8");
   assert.ok(llms.includes("## Skills (2)"), "skills section in the index");
-  assert.ok(llms.includes("## MCP servers (2 — 3 public tools embedded per page)"), "mcp section with tool total");
+  assert.ok(llms.includes("## MCP servers (2 — 3 public tools embedded across their pages)"), "mcp section with tool total");
 });
 
 // ── machine surfaces speak per-species counts (fix-supply-machine-faces 3.x) ─
@@ -753,4 +753,69 @@ test("the card gate actually fails: a boundary that restates the summary is reje
   doc.domains[0].boundary.en = doc.domains[0].summary.en;
   const errors = validateCapabilityDomainCards(doc);
   assert.ok(errors.some((e) => e.includes("boundary restates summary")));
+});
+
+// ── fix-mcp-material-page-tool-embed: the MCP page carries the full surface ──
+test("MCP page embeds every tool name + description; dropping the surface fails G3", () => {
+  const fx = mkFixture();
+  const materials = fx.mcpServers.map((s) => annotateMcp({ "zh-CN": s }, fx.mcpDepths[s.name], genAt, "fixture://mcp-catalog"));
+  const pages = buildMaterialPages(materials, "https://x", genAt);
+  const page = pages.find((p) => p.name.includes("mcp-fd-daas-mcp"));
+  assert.ok(page.content.includes("## Tools (2)"), "tools section with the real count");
+  assert.ok(page.content.includes("- macro_query — Query macro series"), "tool name + description on the page");
+  assert.ok(page.content.includes("- stock_query — Query stock series"), "second tool on the page");
+  assert.deepEqual(lintAiReadable(pages), [], "a complete surface passes G3");
+
+  // Negative self-proof: strip the rendered section → the lint must name the loss.
+  const bad = structuredClone(pages);
+  const bp = bad.find((p) => p.name.includes("mcp-fd-daas-mcp"));
+  bp.content = bp.content.replace(/## Tools \(2\)[\s\S]*?(?=## As of)/, "");
+  assert.ok(
+    lintAiReadable(bad).some((v) => v.includes("omits 2/2 tool names")),
+    "a page with only '- Public tools: N' is red",
+  );
+});
+
+// ── fix-plaza-annotation-locale-and-when-to-use ──────────────────────────────
+test("pack five-locale slots never carry an untranslated zh string as another locale", () => {
+  const zhP = { id: "p", name: "包", category: null, description: "中文描述。", display: { promise: "中文承诺" }, visibility: "public" };
+  const enP = { id: "p", name: "Pack", category: null, description: "English description.", display: { promise: "English promise" }, visibility: "public" };
+  // es: promise untranslated, description localized
+  const esP = { ...enP, name: "Paquete", description: "Descripción en español.", display: { promise: "中文承诺" } };
+  // fr: promise AND description untranslated → english fallback, never zh
+  const frP = { ...enP, name: "Paquet", description: "中文描述。", display: { promise: "中文承诺" } };
+  // ja: localized description contains Han (kanji) but differs from zh — must survive
+  const jaP = { ...enP, name: "パック", description: "日本語の説明です。", display: { promise: "中文承诺" } };
+  const m = annotatePack({ "zh-CN": [zhP], en: [enP], es: [esP], fr: [frP], ja: [jaP] }, genAt, "fixture://facet").find((x) => x.id === "p");
+  assert.equal(m.human.es.summary, "Descripción en español.", "es uses its localized description");
+  assert.equal(m.human.ja.summary, "日本語の説明です。", "ja-localized kanji is not mistaken for Chinese");
+  assert.notEqual(m.human.fr.summary, "中文描述。", "fr never poses as zh");
+  assert.equal(m.human.fr.summary, "English promise", "fr falls back to en when untranslated");
+  assert.deepEqual(lintAnnotationShape([m]), [], "a fully localized entry passes G2");
+
+  // Negative self-proof: a slot equal to the zh string is red.
+  const bad = structuredClone(m);
+  bad.human.es.summary = bad.human["zh-CN"].summary;
+  assert.ok(
+    lintAnnotationShape([bad]).some((v) => v.includes("human.es.summary repeats the zh string")),
+    "untranslated zh in an es slot is red",
+  );
+});
+
+test("whenToUse is a whole sentence, never a 120-char hard cut", () => {
+  const long = "想清楚权重怎么定、回测怎么读、风控参数意味着什么".repeat(12); // no terminal, >120
+  const p = { id: "p", name: "P", category: "demo", description: long, visibility: "public" };
+  const m = annotatePack({ "zh-CN": [p], en: [p] }, genAt, "fixture://facet").find((x) => x.id === "p");
+  assert.notEqual(m.whenToUse.length, 120, "the old slice-left-120 signature is gone");
+  assert.ok(m.whenToUse.length > 120, "whole text wins over a mid-clause cut");
+
+  const p2 = { ...p, description: "First sentence. Second one that is long.", display: { promise: "" } };
+  const m2 = annotatePack({ "zh-CN": [p2], en: [p2] }, genAt, "fixture://facet").find((x) => x.id === "p");
+  assert.equal(m2.whenToUse, "First sentence.", "cuts at the sentence boundary, not mid-clause");
+
+  // Negative self-proof: both truncation signatures are red.
+  const badLen = structuredClone(m); badLen.whenToUse = "x".repeat(120);
+  assert.ok(lintAnnotationShape([badLen]).some((v) => v.includes("mid-sentence truncation")));
+  const badComma = structuredClone(m); badComma.whenToUse = "前半句，";
+  assert.ok(lintAnnotationShape([badComma]).some((v) => v.includes("mid-sentence truncation")));
 });
