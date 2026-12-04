@@ -67,10 +67,15 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
   // "Loopback" is not an identity: any process in this container can POST here.
   // Callers prove they are the cell (not a prompt-injected tool) with the
   // shared token; without it the X-Fleet-* headers are caller-supplied claims
-  // and MUST NOT be trusted.
+  // and MUST NOT be trusted. Fail closed: a host started without a token
+  // rejects every endpoint request, so forgetting to configure one can never
+  // mean "open to all".
   const requiredToken = authToken ? String(authToken) : null;
+  if (!requiredToken) {
+    logger.warn("[satellite-host] no authToken configured — endpoint requests are rejected (fail-closed)");
+  }
   function authorized(req) {
-    if (!requiredToken) return true;
+    if (!requiredToken) return false;
     const got = req.headers["x-fleet-host-token"];
     if (typeof got !== "string" || got.length !== requiredToken.length) return false;
     return timingSafeEqual(Buffer.from(got), Buffer.from(requiredToken));
@@ -203,18 +208,18 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
       return;
     }
     const m = url.pathname.match(/^\/([A-Za-z0-9._-]+)\/mcp$/);
-    // Credential check BEFORE any identity header is read: a request without
-    // the shared token cannot impersonate a post just by setting X-Fleet-*.
-    if (m && !authorized(req)) {
-      res.writeHead(401, { "content-type": "application/json" }).end(JSON.stringify({ error: "unauthorized" }));
-      return;
-    }
     // Route on the DECLARED set, not the live one: a satellite that died must
     // answer "not running" (something the caller can act on), not "unknown
     // endpoint" (which reads as a configuration mistake). Only a name we never
     // declared is a 404.
     if (!m || !specs.has(m[1])) {
       res.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ error: "unknown satellite endpoint" }));
+      return;
+    }
+    // Credential check BEFORE any identity header is read: a request without
+    // the shared token cannot impersonate a post just by setting X-Fleet-*.
+    if (!authorized(req)) {
+      res.writeHead(401, { "content-type": "application/json" }).end(JSON.stringify({ error: "unauthorized" }));
       return;
     }
     const name = m[1];
