@@ -55,17 +55,25 @@ export function createRouterServer({ count, executors, overrides = null, resolve
     return PUBLIC_EXACT.has(p) || PUBLIC_PREFIXES.some((prefix) => p.startsWith(prefix));
   };
   const first = executors[0];
+  // API paths stay 401 at the router; everything else (pages, static assets,
+  // the SPA shell) is forwarded unauthenticated to shard 0 so the executor can
+  // redirect to login — otherwise a logged-out visitor gets a JSON 401 instead
+  // of the sign-in page (2026-12-04 regression after the edge moved here).
+  const isApiPath = (url) => String(url || "").split("?")[0].startsWith("/api/");
   function handle(req, res) {
-    if (first && first.port && isPublic(req.url) && router.pick(req).error === "unauthenticated") {
-      forward(req, res, { host: first.host, port: first.port, headers: req.headers });
-      return;
+    const picked = router.pick(req);
+    if (picked.error === "unauthenticated") {
+      if (first && first.port && (isPublic(req.url) || !isApiPath(req.url))) {
+        forward(req, res, { host: first.host, port: first.port, headers: req.headers });
+        return;
+      }
     }
     router.handleRequest(req, res);
   }
 
   const server = http.createServer(handle);
   server.on("upgrade", (req, socket, head) => router.handleUpgrade(req, socket, head));
-  return { server, router };
+  return { server, router, handle };
 }
 
 async function main() {
