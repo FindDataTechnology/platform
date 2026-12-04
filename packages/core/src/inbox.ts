@@ -45,6 +45,13 @@ export interface InboxItem {
   state: string;
   bucket: InboxBucket;
   submittedAt: number | null;
+  /** Read-face derived age (age-and-batch-inbox-stale-items). `null` = no
+   *  timestamp; `staleness` is new (<7d) / stale (7–30d) / ancient (>30d). */
+  ageDays?: number | null;
+  staleness?: "new" | "stale" | "ancient";
+  /** Set when an evaluation can never run (missing scenario/evidence): the
+   *  card should say so instead of offering a dead "re-run". */
+  unevaluableReason?: string | null;
   /** Server-derived "what approving this does". Never client-inferred. */
   consequence: string;
   evidence: Record<string, unknown> | null;

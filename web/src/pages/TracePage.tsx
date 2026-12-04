@@ -8,6 +8,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { listTraceTurns, getTraceTurn, type TraceTurnSummary, type TraceEvent } from "@platform/core";
 import { PageShell } from "@/components/ui/page-shell";
 import { SkeletonList, EmptyState, ErrorState } from "@/components/ui/states-kit";
+import { reasonOf, reasonLine } from "@/lib/trace-reason";
 
 function fmtTime(ts: number): string {
   return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -138,8 +139,17 @@ function TurnList() {
 }
 
 function TraceEventRow({ ev }: { ev: TraceEvent }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const isError = /error|retry/i.test(ev.eventType ?? "");
+  // `Finish (error)` carries the failure in its summary, not its kind — look at
+  // both so the reason renders on the rows where it actually matters.
+  const isError = /error|retry/i.test(ev.eventType ?? "") || /\(error\)|failed/i.test(ev.summary ?? "");
+  // The reason is stored (payload.event.data.failure.message); the summary is
+  // often EMPTY on exactly these rows. Read it, never invent one.
+  const derived = isError ? reasonOf(ev.payload) : { reason: null, code: null };
+  const line = reasonLine(derived);
+  const reasonText = line || t("trace.reasonUnknown");
+  const shown = reasonText.length > 200 ? `${reasonText.slice(0, 200)}…` : reasonText;
   return (
     <div className="border-b border-border/50" data-testid="trace-event-row">
       <button
@@ -148,7 +158,16 @@ function TraceEventRow({ ev }: { ev: TraceEvent }) {
       >
         <span className="w-[72px] shrink-0 text-xs text-muted-foreground tabular-nums">{fmtTime(ev.ts)}</span>
         <span className="w-[170px] shrink-0 text-xs font-mono text-muted-foreground truncate">{ev.eventType ?? ev.method}</span>
-        <span className={`flex-1 text-sm truncate ${isError ? "text-destructive" : ""}`}>{ev.summary}</span>
+        <span className="flex-1 min-w-0">
+          <span className={`block truncate text-sm ${isError ? "text-destructive" : ""}`}>
+            {ev.summary || (isError ? shown : "")}
+          </span>
+          {isError && ev.summary ? (
+            <span className="block truncate text-xs text-destructive" title={reasonText} data-testid="trace-event-reason">
+              {shown}
+            </span>
+          ) : null}
+        </span>
       </button>
       {open && (
         <pre className="mx-[88px] mb-2 max-h-72 overflow-auto rounded border border-border bg-muted/40 p-2 text-xs">

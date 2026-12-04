@@ -117,7 +117,8 @@
       "events": "イベント数",
       "session": "セッション"
     },
-    "fleetBadge": "エージェントチーム"
+    "fleetBadge": "エージェントチーム",
+    "reasonUnknown": "理由未記録"
   },
   "agentsPage": {
     "studio": "スタジオ",
@@ -4303,6 +4304,8 @@
         "budget": "予算",
         "other": "その他",
         "total": "計 {{total}}",
+        "jump": "クリックで失敗ポストのみ表示",
+        "clear": "失敗のみ表示中 · クリックで解除",
         "fallbackGap": "{{missing}}/{{members}} ポストが代替モデル未宣言 — 宣言すれば吸収できる"
       }
     },
@@ -4606,6 +4609,7 @@
       "timeout": "ターンがタイムアウト",
       "model_upstream": "モデル上流が利用不可",
       "uncovered": "この失敗種別に診断はありません",
+      "open": "診断",
       "action": {
         "set-fallback": "操作：代替モデルを宣言する",
         "raise-timeout": "操作：ターンのタイムアウトを延ばす",
@@ -6132,7 +6136,8 @@
     "refresh": "更新",
     "segment": {
       "waiting": "待ち",
-      "inflight": "進行中"
+      "inflight": "進行中",
+    "staleSuffix": "（古い {{count}} 件を含む）"
     },
     "severity": {
       "low": "低",
@@ -6153,7 +6158,8 @@
     "eval": {
       "passed": "評価済み・合格",
       "failed": "評価済み・不合格",
-      "unevaluated": "未評価（合格扱いしません）"
+      "unevaluated": "未評価（合格扱いしません）",
+    "unevaluable": "評価不可（証拠シナリオ不足）——却下または証拠追加を推奨"
     },
     "rerunEval": "評価を再実行",
     "evidence": "根拠（変更概要 / diff / カード）",
@@ -6164,10 +6170,14 @@
       "inflight": "裁定済みで未完了の項目はありません",
       "hint": "ここは読み取り専用の集約面です。実行は各レーンの既存エンドポイント経由です。"
     },
+  "stale": {
+    "fold": "古い項目（{{count}}）"
+  },
     "batch": {
       "selected": "{{count}} 件選択",
       "approve": "個別に承認",
-      "reject": "個別に却下"
+      "reject": "個別に却下",
+    "rejectStale": "古い項目を一括却下（{{count}}）"
     },
     "receipt": {
       "ok": "{{ref}} ✓ 完了",

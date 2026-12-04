@@ -117,7 +117,8 @@
       "events": "Eventos",
       "session": "Sesión"
     },
-    "fleetBadge": "Equipo de agentes"
+    "fleetBadge": "Equipo de agentes",
+    "reasonUnknown": "motivo no registrado"
   },
   "agentsPage": {
     "studio": "Estudio",
@@ -4303,6 +4304,8 @@
         "budget": "presupuesto",
         "other": "otros",
         "total": "{{total}} en total",
+        "jump": "clic para ver solo los puestos con fallos",
+        "clear": "solo fallos · clic para quitar",
         "fallbackGap": "{{missing}}/{{members}} puestos sin modelo alternativo — declararlo absorbería estos fallos"
       }
     },
@@ -4606,6 +4609,7 @@
       "timeout": "El turno agotó el tiempo",
       "model_upstream": "Servicio del modelo no disponible",
       "uncovered": "Sin diagnóstico para este tipo",
+      "open": "Diagnosticar",
       "action": {
         "set-fallback": "Acción: declarar un modelo alternativo",
         "raise-timeout": "Acción: subir el tiempo límite del turno",
@@ -6132,7 +6136,8 @@
     "refresh": "Actualizar",
     "segment": {
       "waiting": "Pendientes",
-      "inflight": "En curso"
+      "inflight": "En curso",
+    "staleSuffix": " (incluye {{count}} antiguos)"
     },
     "severity": {
       "low": "Baja",
@@ -6153,7 +6158,8 @@
     "eval": {
       "passed": "Evaluado · aprobado",
       "failed": "Evaluado · no aprobado",
-      "unevaluated": "Sin evaluar (nunca cuenta como aprobado)"
+      "unevaluated": "Sin evaluar (nunca cuenta como aprobado)",
+    "unevaluable": "No evaluable (falta escenario de evidencia): rechazar o añadir evidencia"
     },
     "rerunEval": "Reevaluar",
     "evidence": "Evidencia (resumen / diff / tarjeta)",
@@ -6164,10 +6170,14 @@
       "inflight": "Nada decidido sin cerrar",
       "hint": "Esta superficie es solo de lectura; actuar sigue pasando por el endpoint de cada carril."
     },
+  "stale": {
+    "fold": "Elementos antiguos ({{count}})"
+  },
     "batch": {
       "selected": "{{count}} seleccionados",
       "approve": "Aprobar cada uno",
-      "reject": "Rechazar cada uno"
+      "reject": "Rechazar cada uno",
+    "rejectStale": "Rechazar antiguos ({{count}})"
     },
     "receipt": {
       "ok": "{{ref}} ✓ hecho",

@@ -9,7 +9,7 @@ export interface StructureMember {
   id: string;
   title: string;
   target: { kind: string; label: string };
-  status: "on_duty" | "paused" | "missing" | "vacant" | "passive";
+  status: "on_duty" | "paused" | "missing" | "vacant" | "passive" | "failing";
   statusReason: string;
   evidence: { lastRunAt: string | null; staleWindowMs: number | null };
   effectiveModel: string | null;
@@ -17,6 +17,9 @@ export interface StructureMember {
   cadence: { cron: string } | null;
   lastTurn: { status: string; errorKind: string | null; error: string | null; sessionId: string | null } | null;
   consecutiveFailures: number;
+  // Failure diagnosis (fleet-failure-actionable): server-read reason + action.
+  diagnosis?: { covered: boolean; kind: string | null; action: { op: string; hint: string } | null } | null;
+  lastErrorKind?: string | null;
   skippedRounds: number;
   latestReport: {
     summary: string;
@@ -31,6 +34,7 @@ const STATUS_STYLES: Record<StructureMember["status"], string> = {
   missing: "bg-warning/15 text-warning",
   vacant: "bg-destructive/15 text-destructive",
   passive: "bg-muted text-muted-foreground",
+  failing: "bg-destructive/15 text-destructive",
 };
 
 function fmtTime(v: string | null, locale: string): string {
@@ -52,6 +56,7 @@ export function FleetStructureTree({
   tree,
   fleetState,
   onInspect,
+  onDiagnose,
   onMemory,
   onReport,
   onOpenSession,
@@ -59,6 +64,8 @@ export function FleetStructureTree({
   tree: { member: StructureMember; depth: number }[];
   fleetState: string;
   onInspect: (m: StructureMember) => void;
+  /** Open the inspector at its diagnosis (turns) tab. */
+  onDiagnose?: (m: StructureMember) => void;
   onMemory: (m: StructureMember) => void;
   onReport: (m: StructureMember) => void;
   onOpenSession: (sessionId: string) => void;
@@ -213,7 +220,26 @@ export function FleetStructureTree({
                 {member.latestReport.summary}
               </p>
             ) : null}
+            {(member.status === "failing" || member.lastTurn?.status === "failed") ? (
+              <div className="mt-1 text-xs" data-testid={`member-diagnosis-${member.id}`}>
+                {member.diagnosis?.covered && member.diagnosis.kind ? (
+                  <>
+                    <span className="text-destructive">{t(`fleets.diagnosis.${member.diagnosis.kind}`)}</span>
+                    {member.diagnosis.action ? (
+                      <span className="ml-1 text-muted-foreground">{t(`fleets.diagnosis.action.${member.diagnosis.action.op}`)}</span>
+                    ) : null}
+                  </>
+                ) : (
+                  <span className="text-destructive">{member.lastErrorKind ?? t("fleets.diagnosis.uncovered")}</span>
+                )}
+              </div>
+            ) : null}
             <div className="mt-2 flex flex-wrap gap-2 text-xs">
+              {onDiagnose && member.diagnosis?.covered ? (
+                <Button variant="outline" size="sm" data-testid={`member-diagnose-${member.id}`} onClick={() => onDiagnose(member)}>
+                  {t("fleets.diagnosis.open")}
+                </Button>
+              ) : null}
               {fleetState !== "archived" ? (
                 <Button variant="outline" size="sm" data-testid={`member-inspect-${member.id}`} onClick={() => onInspect(member)}>
                   {t("fleets.inspector.open")}

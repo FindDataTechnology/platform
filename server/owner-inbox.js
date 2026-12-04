@@ -44,6 +44,28 @@ export const LANE_IDS = Object.freeze([
 
 const BUCKETS = Object.freeze({ WAITING: "waiting", INFLIGHT: "inflight", CONTEXT: "context" });
 
+// ── staleness (age-and-batch-inbox-stale-items) ──────────────────────────────
+//
+// Pure read-face derivation, no storage change: an item's age is its own
+// submittedAt, nothing else. Boundaries: <7d new, 7–30d stale, >30d ancient.
+// A missing timestamp is never called ancient — it is simply unknown age.
+export const STALE_DAYS = 7;
+export const ANCIENT_DAYS = 30;
+export function stalenessOf(submittedAt, now = Date.now()) {
+  if (!Number.isFinite(submittedAt)) return { ageDays: null, staleness: "new" };
+  const ageDays = Math.floor((now - submittedAt) / 86_400_000);
+  const staleness = ageDays > ANCIENT_DAYS ? "ancient" : ageDays >= STALE_DAYS ? "stale" : "new";
+  return { ageDays, staleness };
+}
+
+// An evaluation that cannot run has a reason saying so. Only that shape is
+// marked unevaluable — a candidate never evaluated for an unknown reason stays
+// honestly "unevaluated", not "impossible".
+export function unevaluableReasonOf(evalReport, unevaluated) {
+  const reason = evalReport?.reason ?? evalReport?.error ?? null;
+  return unevaluated && /scenario prompt is required/i.test(String(reason ?? "")) ? reason : null;
+}
+
 // ── consequence text ────────────────────────────────────────────────────────
 //
 // Field bindings below are deliberate: each sentence names the SAME detail
@@ -376,6 +398,10 @@ function readSkillCandidates() {
     .map((c) => {
       const verdict = c.evalReport?.passed === true;
       const unevaluated = !c.evalReport || c.evalReport?.error != null;
+      const evalReason = c.evalReport?.reason ?? c.evalReport?.error ?? null;
+      // Missing scenario/evidence means the evaluation can never run — say so
+      // instead of leaving a dead "re-run" button on a candidate that can't.
+      const unevaluableReason = unevaluableReasonOf(c.evalReport, unevaluated);
       return {
         laneId: "skill-candidate",
         itemRef: c.id,
@@ -391,8 +417,9 @@ function readSkillCandidates() {
         consequence: consequenceForCandidate("skill", c).approvedEffect,
         evaluation: {
           status: c.status === "evaluated" && verdict ? "passed" : unevaluated ? "unevaluated" : "failed",
-          reason: c.evalReport?.reason ?? c.evalReport?.error ?? null,
+          reason: evalReason,
         },
+        ...(unevaluableReason ? { unevaluableReason } : {}),
         evidence: { description: c.description, evidence: c.evidence, evalReport: c.evalReport ?? null },
         actions: [
           ...(c.status === "evaluated"
@@ -412,6 +439,8 @@ function readPersonaCandidates() {
     .map((c) => {
       const verdict = c.evalReport?.passed === true;
       const unevaluated = !c.evalReport || c.evalReport?.error != null;
+      const evalReason = c.evalReport?.reason ?? c.evalReport?.error ?? null;
+      const unevaluableReason = unevaluableReasonOf(c.evalReport, unevaluated);
       return {
         laneId: "persona-candidate",
         itemRef: c.id,
@@ -427,8 +456,9 @@ function readPersonaCandidates() {
         consequence: consequenceForCandidate("persona", c).approvedEffect,
         evaluation: {
           status: c.status === "evaluated" && verdict ? "passed" : unevaluated ? "unevaluated" : "failed",
-          reason: c.evalReport?.reason ?? c.evalReport?.error ?? null,
+          reason: evalReason,
         },
+        ...(unevaluableReason ? { unevaluableReason } : {}),
         evidence: { current: c.current_persona, amended: c.amended_persona, evidence: c.evidence, evalReport: c.evalReport ?? null },
         actions: [
           ...(c.status === "evaluated"
@@ -712,6 +742,7 @@ export function buildInbox(user, { lanes = null, table = null } = {}) {
   const readers = table ?? laneTable(user);
   const out = [];
   const counts = { waiting: 0, inflight: 0 };
+  const now = Date.now();
   for (const id of wanted) {
     const read = readers[id];
     if (!read) {
@@ -728,6 +759,9 @@ export function buildInbox(user, { lanes = null, table = null } = {}) {
       const lane = { id, label: LANE_LABELS[id] ?? id, status: "ok", items };
       if (!Array.isArray(raw) && Number.isFinite(raw.omitted) && raw.omitted > 0) lane.omitted = raw.omitted;
       for (const it of items) {
+        // Age is derived here, once, so every client reads the same buckets
+        // and the server never has to explain why "7 days" differed per view.
+        Object.assign(it, stalenessOf(it.submittedAt ?? null, now));
         if (it.bucket === BUCKETS.WAITING) counts.waiting += 1;
         else if (it.bucket === BUCKETS.INFLIGHT) counts.inflight += 1;
       }

@@ -117,7 +117,8 @@
       "events": "Événements",
       "session": "Session"
     },
-    "fleetBadge": "Équipe d'agents"
+    "fleetBadge": "Équipe d'agents",
+    "reasonUnknown": "raison non enregistrée"
   },
   "agentsPage": {
     "studio": "Studio",
@@ -4303,6 +4304,8 @@
         "budget": "budget",
         "other": "autres",
         "total": "{{total}} au total",
+        "jump": "cliquer pour n'afficher que les postes en échec",
+        "clear": "échecs uniquement · cliquer pour effacer",
         "fallbackGap": "{{missing}}/{{members}} postes sans modèle de repli — en déclarer un absorberait ces échecs"
       }
     },
@@ -4606,6 +4609,7 @@
       "timeout": "Délai du tour dépassé",
       "model_upstream": "Service du modèle indisponible",
       "uncovered": "Aucun diagnostic pour ce type",
+      "open": "Diagnostiquer",
       "action": {
         "set-fallback": "Action : déclarer un modèle de repli",
         "raise-timeout": "Action : augmenter le délai du tour",
@@ -6132,7 +6136,8 @@
     "refresh": "Actualiser",
     "segment": {
       "waiting": "En attente",
-      "inflight": "En cours"
+      "inflight": "En cours",
+    "staleSuffix": " (dont {{count}} anciens)"
     },
     "severity": {
       "low": "Faible",
@@ -6153,7 +6158,8 @@
     "eval": {
       "passed": "Évalué · réussi",
       "failed": "Évalué · non réussi",
-      "unevaluated": "Non évalué (jamais considéré comme réussi)"
+      "unevaluated": "Non évalué (jamais considéré comme réussi)",
+    "unevaluable": "Non évaluable (scénario de preuve manquant) — rejeter ou ajouter des preuves"
     },
     "rerunEval": "Relancer l'évaluation",
     "evidence": "Preuves (résumé / diff / carte)",
@@ -6164,10 +6170,14 @@
       "inflight": "Rien de décidé mais non clos",
       "hint": "Cette surface est en lecture seule ; agir passe toujours par le point d'entrée du couloir concerné."
     },
+  "stale": {
+    "fold": "Éléments anciens ({{count}})"
+  },
     "batch": {
       "selected": "{{count}} sélectionnés",
       "approve": "Approuver chacun",
-      "reject": "Rejeter chacun"
+      "reject": "Rejeter chacun",
+    "rejectStale": "Rejeter les anciens ({{count}})"
     },
     "receipt": {
       "ok": "{{ref}} ✓ traité",
