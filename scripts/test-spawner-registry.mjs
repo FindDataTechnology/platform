@@ -166,3 +166,36 @@ test("stopAndWait resolves only after the child process actually exits", async (
   await spawner.shutdown().catch(() => {});
   db.close();
 });
+
+test("stopAndWait reads a SIGKILLed (signal-dead) child as exited", async () => {
+  const db = tmpDb();
+  const spawner = createCellRegistry(spawnerConfig(db));
+  const { spawn } = await import("node:child_process");
+  const id = userIdFor("sigkill@cell.test");
+  // Ignores SIGTERM so the only way out is the SIGKILL escalation. Wait for
+  // the handler to be installed: a SIGTERM arriving before it kills by default.
+  const child = spawn(process.execPath, ["-e", 'process.on("SIGTERM", () => {}); console.log("ready"); setInterval(() => {}, 1000);'], { stdio: ["ignore", "pipe", "ignore"] });
+  await new Promise((r) => child.stdout.once("data", r));
+  spawner.cells.set(id, {
+    userId: id, email: "sigkill@cell.test", demo: false, state: "running",
+    port: 1, pid: child.pid, child, startedAt: NOW, lastTraffic: NOW, error: null,
+  });
+  assert.equal(await spawner.stopAndWait(id, "operator suspend"), true, "exitCode is null on signal death; signalCode proves it exited");
+  assert.equal(child.exitCode, null);
+  assert.equal(child.signalCode, "SIGKILL");
+  await spawner.shutdown().catch(() => {});
+  db.close();
+});
+
+test("stopAndWait refuses to park a starting cell whose child has not materialized", async () => {
+  const db = tmpDb();
+  const spawner = createCellRegistry(spawnerConfig(db));
+  const id = userIdFor("starting@cell.test");
+  spawner.cells.set(id, {
+    userId: id, email: "starting@cell.test", demo: false, state: "starting",
+    port: 1, pid: null, child: null, startedAt: NOW, lastTraffic: NOW, error: null,
+  });
+  assert.equal(await spawner.stopAndWait(id, "operator suspend"), false, "a spawn may still write its stores; parking now would lie");
+  await spawner.shutdown().catch(() => {});
+  db.close();
+});
