@@ -335,12 +335,12 @@ Subscribing and unsubscribing SHALL be recorded at the facet service keyed by th
 
 ### Requirement: Claude marketplace manifest endpoint
 
-The facet service SHALL serve a public, unauthenticated endpoint in the Claude Code plugin-marketplace format (`.claude-plugin/marketplace.json` semantics) that lists public curated packs as installable plugin entries. **Curated SHALL mean the pack carries a non-empty `category` or a true `featured` flag — the same curation signals the browse face consumes** — unless the operator whitelist (`FACET_MARKETPLACE_PACK_IDS`) is set, in which case the whitelist alone defines the listing (override semantics, applied instead of — not intersected with — the curation filter). Each entry SHALL expose the pack's skills as plugin skill content fetchable without an account; MCP references SHALL appear as connection guidance (endpoint and credential notice) only, and SHALL NOT be embedded as server configuration in the plugin body. Private and unlisted packs SHALL be absent. Uncurated public packs SHALL be absent from the listing while their plugin tree files remain fetchable by direct version URL (listing governs discovery, not access). The endpoint SHALL reflect the current listing state on refresh, with cache headers no longer than one hour.
+The facet service SHALL serve a public, unauthenticated endpoint in the Claude Code plugin-marketplace format (`.claude-plugin/marketplace.json` semantics) that lists public, non-unlisted packs as installable plugin entries. Admission SHALL be visibility, not curation: a pack is listed when it is neither private nor unlisted, whether or not it carries a `category` or a true `featured` flag — the same rule the browse face applies. Curation (`category`, `featured`) SHALL ride each entry as presentation metadata only and SHALL NOT decide admission (pack-marketplace: curation state is presentation-level only; the pre-2026-11-20 `category ∨ featured` admission silently dropped 16 public installable packs, 13 of them facade packs). When the operator whitelist (`FACET_MARKETPLACE_PACK_IDS`) is set, the whitelist alone defines the listing (override semantics, applied instead of — not intersected with — the visibility admission rule); private and unlisted packs on the whitelist remain absent. Each entry SHALL expose the pack's skills as plugin skill content fetchable without an account; MCP references SHALL appear as connection guidance (endpoint and credential notice) only, and SHALL NOT be embedded as server configuration in the plugin body. Private and unlisted packs SHALL be absent from the listing and their plugin tree files SHALL return not-found. The endpoint SHALL reflect the current listing state on refresh, with cache headers no longer than one hour.
 
 #### Scenario: One command adds the marketplace
 
 - **WHEN** a Claude Code user runs the plugin-marketplace add command against the facet endpoint
-- **THEN** the marketplace is added and its curated packs are browsable and installable as plugins
+- **THEN** the marketplace is added and its public, non-unlisted packs are browsable and installable as plugins
 
 #### Scenario: MCP stays guidance, never embedded server config
 
@@ -353,18 +353,18 @@ The facet service SHALL serve a public, unauthenticated endpoint in the Claude C
 - **WHEN** a pack is private or unlisted
 - **THEN** it SHALL be absent from the listing and its plugin tree files SHALL return not-found
 
-#### Scenario: Uncurated public packs stay off the listing
+#### Scenario: Uncurated public packs stay listed
 
 - **WHEN** a public non-unlisted pack has an empty `category` and a false `featured` flag and no operator whitelist is set
-- **THEN** the marketplace listing SHALL omit the pack
-- **AND** its plugin tree files SHALL remain fetchable by direct version URL
+- **THEN** the marketplace listing SHALL include the pack
+- **AND** its entry SHALL carry `category` `""` and `featured` `false` (presentation passthrough, not an admission gate)
 
-#### Scenario: Operator whitelist overrides curation
+#### Scenario: Operator whitelist overrides admission
 
 - **WHEN** `FACET_MARKETPLACE_PACK_IDS` is set to a comma-separated list of pack ids
 - **THEN** the listing SHALL contain exactly those packs that are public and non-unlisted
 - **AND** packs on the whitelist SHALL be listed even without a category or featured flag
-- **AND** the curation filter SHALL NOT further narrow the whitelist
+- **AND** the visibility admission rule SHALL NOT further narrow the whitelist
 
 ### Requirement: The detail view renders the pack's guide with a manifest-first chain
 
