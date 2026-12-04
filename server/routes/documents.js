@@ -5,11 +5,18 @@
 // failure). Status transitions still broadcast as documents_status WS events
 // as a consistency mechanism.
 
+import path from "node:path";
 import { removeUploadDir, saveUploadFile } from "./files.js";
+import { storeDir } from "../../paths.js";
 // The semantic-rung settings live in the search module, not in documents.js:
 // they gate retrieval and embedding, not ingestion.
 import * as librarySearch from "../../documents-search.js";
 import { publicErrorFor, redactDetail } from "../../lib/error-redaction.js";
+import { createDiskMeter, overDiskError } from "../../gateway/cell-disk.js";
+
+// This route runs inside the cell process, so the cell's own disk budget is
+// readable here: growth stops at this upload, never at spawn.
+const cellDiskMeter = createDiskMeter();
 
 export function registerDocumentRoutes(ctx) {
   const { app, db, documents, collections, upload } = ctx;
@@ -56,6 +63,12 @@ export function registerDocumentRoutes(ctx) {
       // stored even when extraction failed — the case where a user most wants
       // to open the source. Best-effort: a write failure must not fail the
       // attachment, whose real job (ingestion) already happened.
+      // An over cell still talks (spawn no longer refuses), but a new heavy
+      // write is refused HERE — the right place to stop growth (2026-12-05).
+      if (req.file) {
+        const reading = await cellDiskMeter.read(path.dirname(storeDir("data")));
+        if (reading.state === "over") throw overDiskError(reading, ownerOf(req) ?? "cell");
+      }
       let preview = null;
       if (req.file) {
         try {
