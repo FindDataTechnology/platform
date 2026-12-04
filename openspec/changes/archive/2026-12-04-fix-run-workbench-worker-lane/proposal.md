@@ -11,8 +11,9 @@
 
 ## What Changes
 
-- worker 车道把同作用域的 `ledgerTurn`（含 claimRef）传给 `acquire`，使 `ref` 不再回退 `task.id`。
-- `restart({cwd})` 成功/失败都复核 `bridge.getCwd() === workbench.cwd`；不等则 settle interrupted（复用 2.3 失败收口），绝不带旧 cwd 继续。
+- worker 车道把同作用域的 `ledgerTurn`（含 claimRef）传给 `acquire`。
+- host 侧 `ref` 不再回退裸 `task.id`：有 claimRef 用它，没有则用「task.id + 唯一后缀」的新 ref，避免同一 task 下一轮复用同名目录（`no-claim-store` / 非舰队调用这条边同样覆盖）；非法 ref 仍在建目录前抛出、不留 live 标记。
+- `restart({cwd})` 后复核 `bridge.getCwd() === workbench.cwd`（在 await 之后，真实可判）；不等则 settle interrupted（复用 2.3 失败收口），绝不带旧 cwd 继续。E28 门里重复同一谓词的 cwd 子检查（两处之间无 await，恒 false 死码）删除，cwd 校验由切换后的这一次承担。
 - 补测试：fakeHost 不忽略 handle，覆盖 ref 错用与 restart 失败分支。
 
 ## Capabilities

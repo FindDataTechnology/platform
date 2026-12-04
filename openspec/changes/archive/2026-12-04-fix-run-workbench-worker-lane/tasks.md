@@ -14,3 +14,8 @@
 
 - [x] 3.1 `scripts/test-worker-workbench.mjs`：fakeHost 不再忽略 handle；覆盖 ref 错用与 restart 失败分支。
 - [x] 3.2 真机/沙箱：声明 workbench auto + keepDays>0 时，同岗位第二轮不目录冲突/不串改动；restart 失败时本轮 interrupted。附证据。
+
+## 验证方复审补充（驳回项）
+
+- [x] 4.1 E28 门内重复同一谓词的 `cwdMismatch`（与切换后检查之间无 await，恒 false）删除；cwd 校验由 `restart({cwd})` 之后那次真实检查承担。
+- [x] 4.2 host `acquire` 的 `ref` 不再回退裸 `task.id`：无 claimRef 时用「task.id + 唯一后缀」，非法 ref 仍在建目录前抛出、不留 live 标记。验证：同 task 两次 acquire 得不同 ref；红绿已验。

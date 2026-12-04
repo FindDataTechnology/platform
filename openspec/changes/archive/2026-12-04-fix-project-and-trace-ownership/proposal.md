@@ -17,6 +17,8 @@
 - **追踪归属**：trace 两路由复用 `chatHistory.accessSession`（会话 id→owner）过滤列表与详情。
 - **流转写归属**：dispatch/accept/return/deps/reassign 复用 `boardViewerOf` 做归属门。
 - **流转计数拆分**：`unscoped` 只统计「归属被排除」数；项目被排除数另给字段/文案（或不计），服务端只回原始数量、文案分开。
+- **项目总览计数归属**：`GET /api/projects/:id/overview` 的 tasks/cards/pendingSignOff 原只按 projectId 过滤 → 共享进程下混入他人数据；改为按 owner/admin 过滤，命名项目本身先做归属门（不可见项目 404）。collections 表无 owner 列，命名项目由该门兜住；默认项目桶为共享语义。
+- **流程声明写归属**：`PUT/DELETE /api/flows/:flowId` 原无归属门 → 任意已认证用户可改/删全局流程定义；`task_flows` 增 `owner` 列，PUT 落 owner（无 owner 的旧声明由首个写者认领），DELETE 仅 owner/admin（NULL-owner 旧声明 admin-only）。
 
 ## Capabilities
 
@@ -30,7 +32,7 @@
 
 ## Impact
 
-- `server/routes/misc.js`、`server/routes/trace.js`、`server/trace.js`、`server/routes/flows.js`、`db.js`、`web/src/pages/FlowBoardPage.tsx` + locale。
+- `server/routes/misc.js`、`server/routes/trace.js`、`server/trace.js`、`server/routes/flows.js`、`server/task-flow-db.js`、`db.js`、`web/src/pages/FlowBoardPage.tsx` + locale。
 - 影响人群：共享多用户部署的用户（越权读/改）；所有多项目用户的流转面文案。
 
 **Non-goals**：不改 per-user cell 托管拓扑；不加项目删除/归档（未建功能）。

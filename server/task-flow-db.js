@@ -30,9 +30,12 @@ export function createTaskFlowDatabase({ file } = {}) {
     flow_id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     stations TEXT NOT NULL DEFAULT '[]',
+    owner TEXT,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   )`);
+  // Existing databases: add the owner column without a migration chain.
+  try { db.exec("ALTER TABLE task_flows ADD COLUMN owner TEXT"); } catch { /* already present */ }
 
   // Card dependencies (task-flow-board: blockedBy). The dependant is a TASK id,
   // because a card IS a task (design D1) — a separate card table would be a
@@ -133,6 +136,7 @@ export function createTaskFlowDatabase({ file } = {}) {
     flowId: row.flow_id,
     name: row.name,
     stations: safeParse(row.stations, []),
+    owner: row.owner ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   });
@@ -154,9 +158,10 @@ export function createTaskFlowDatabase({ file } = {}) {
       const now = Date.now();
       const existing = db.prepare("SELECT created_at FROM task_flows WHERE flow_id = ?").get(flow.flowId);
       db.prepare(
-        `INSERT INTO task_flows (flow_id, name, stations, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(flow_id) DO UPDATE SET name = excluded.name, stations = excluded.stations, updated_at = excluded.updated_at`,
-      ).run(flow.flowId, flow.name, JSON.stringify(flow.stations ?? []), existing?.created_at ?? now, now);
+        `INSERT INTO task_flows (flow_id, name, stations, owner, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(flow_id) DO UPDATE SET name = excluded.name, stations = excluded.stations,
+           owner = COALESCE(excluded.owner, task_flows.owner), updated_at = excluded.updated_at`,
+      ).run(flow.flowId, flow.name, JSON.stringify(flow.stations ?? []), flow.owner ?? null, existing?.created_at ?? now, now);
       return this.getFlow(flow.flowId);
     },
 

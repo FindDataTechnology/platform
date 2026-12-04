@@ -14,6 +14,17 @@
 // `directory` (a deployment without git is supported, not an error).
 
 import { create as createWorkbench, release as releaseWorkbench, sweep as sweepWorkbenches, usageOf, detectBackend, diffSince, sanitizeRef } from "../lib/run-worktree.js";
+import { randomUUID } from "node:crypto";
+
+// A run reference that does NOT fall back to the bare task id. Without a claim
+// handle (no claim store, non-fleet callers) `task.id` is stable across that
+// task's rounds, so with WORKBENCH_KEEP_DAYS>0 the next round would reuse the
+// same directory (worktree "already exists", or a directory backend silently
+// inheriting last round's files). A unique suffix makes each acquire a new bench.
+// sanitizeRef still validates the task id, so an empty/invalid id fails as before.
+function fallbackRef(taskId) {
+  return `${sanitizeRef(taskId)}-${randomUUID().slice(0, 8)}`;
+}
 
 // Keep a finished run's bench long enough to inspect, then let the sweeper reap
 // it. 0 deletes on release (no post-run inspection window); the sweeper still
@@ -40,15 +51,16 @@ export function createRunWorkbenchHost({ base, dataRoot }) {
 
     /**
      * Create this run's bench. `handle` is the run-ledger handle whose
-     * `claimRef` is the one address shared with the claim row (design D1);
-     * a handle without one (no claim store) falls back to the task id so a
-     * bench never collides across runs.
+     * `claimRef` is the one address shared with the claim row (design D1).
+     * A handle without a claimRef gets a UNIQUE ref derived from the task id —
+     * never the bare id, because that would reuse one directory across the same
+     * task's rounds once a retention window keeps it.
      *
      * Throws `WORKBENCH_CREATE_FAILED` on failure — the caller MUST close the
      * run as interrupted; falling back to a shared directory is never right.
      */
     async acquire(task, handle) {
-      const ref = handle?.claimRef || task?.id;
+      const ref = handle?.claimRef || fallbackRef(task?.id);
       const backend = await backendOf();
       // Mark LIVE before create() touches the filesystem. sweep() with
       // keepDays=0 skips the age check, so a directory that exists but is not

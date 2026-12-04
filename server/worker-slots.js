@@ -434,18 +434,11 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
     // ledger can tell "slot bridge" apart from "shared bridge".
     const slotBridge = worker?.bridge ?? ctx?.dshBridge;
     const slotBridgeSubject = worker?.bridge ? "slot bridge" : "shared bridge";
-    // Same gate, widened by the cwd fact: readiness says "a child is up", not
-    // "the child is the one this run switched onto". A bridge that reverted to
-    // the deployment cwd after the switch would otherwise prompt from the shared
-    // desk, so a mismatch settles interrupted here too.
-    const cwdMismatch = Boolean(workbench && slotBridge?.getCwd && slotBridge.getCwd() !== workbench.cwd);
-    if (slotBridge?.isReady?.() === false || slotBridge?.isRestarting?.() === true || cwdMismatch) {
+    if (slotBridge?.isReady?.() === false || slotBridge?.isRestarting?.() === true) {
       return settle({
         ok: false,
         interrupted: true,
-        error: cwdMismatch
-          ? `工作台 cwd 已失配（当前 ${slotBridge.getCwd?.() ?? "unknown"}）——本轮未在隔离目录运行（${slotBridgeSubject}）`
-          : `the agent runtime was restarting when this slot was claimed — the round did not run (${slotBridgeSubject})`,
+        error: `the agent runtime was restarting when this slot was claimed — the round did not run (${slotBridgeSubject})`,
       });
     }
     // Park the turn's persona onto THIS round's child session (ledger E31,

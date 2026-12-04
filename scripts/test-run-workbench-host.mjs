@@ -58,3 +58,24 @@ test("acquire of an invalid ref fails without leaking a live mark", async () => 
   const swept = await host.sweep();
   assert.equal(swept.failed.length, 0);
 });
+
+// ── reject round: no bare task-id fallback ──────────────────────────────────
+test("without a claimRef, two acquires of the same task id get DIFFERENT refs", async () => {
+  const base = await tmp("wbhost-base");
+  const dataRoot = await tmp("wbhost-data");
+  const host = createRunWorkbenchHost({ base, dataRoot });
+
+  const a = await host.acquire({ id: "same-task" }, null);
+  const b = await host.acquire({ id: "same-task" }, null);
+  assert.notEqual(a.workbenchRef, b.workbenchRef, "a bare task id would collide across rounds");
+  assert.notEqual(a.cwd, b.cwd);
+  assert.ok(a.workbenchRef.startsWith("same-task"), "still derived from the task for readability");
+});
+
+test("a claimRef is used verbatim (the unique address from the ledger)", async () => {
+  const base = await tmp("wbhost-base");
+  const dataRoot = await tmp("wbhost-data");
+  const host = createRunWorkbenchHost({ base, dataRoot });
+  const wb = await host.acquire({ id: "task-x" }, { claimRef: "claim-abc" });
+  assert.equal(wb.workbenchRef, "claim-abc");
+});
