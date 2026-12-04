@@ -28,6 +28,9 @@ test("no failure data: reason null, code kept if present (never invented)", () =
   assert.equal(r.reason, null);
   assert.equal(r.code, "SERVER");
   assert.equal(reasonLine(r), "code: SERVER");
+  // With the unknown label the line says the reason was not recorded, not a
+  // bare code that looks like a diagnosis.
+  assert.equal(reasonLine(r, "原因未记录"), "原因未记录 · SERVER");
 });
 
 test("empty payload: null/null", () => {

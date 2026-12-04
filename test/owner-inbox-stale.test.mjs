@@ -19,6 +19,15 @@ describe("stalenessOf boundaries", () => {
   it("missing timestamp is new with null age — never called ancient", () => {
     assert.deepEqual(stalenessOf(null, NOW), { ageDays: null, staleness: "new" });
   });
+  it("an ISO string timestamp parses (notifications store TEXT)", () => {
+    const old = new Date(NOW - 10 * DAY).toISOString();
+    assert.deepEqual(stalenessOf(old, NOW), { ageDays: 10, staleness: "stale" });
+    const fresh = new Date(NOW - 1 * DAY).toISOString();
+    assert.deepEqual(stalenessOf(fresh, NOW), { ageDays: 1, staleness: "new" });
+  });
+  it("an unparseable string is new, not ancient", () => {
+    assert.deepEqual(stalenessOf("not-a-date", NOW), { ageDays: null, staleness: "new" });
+  });
 });
 
 describe("unevaluableReasonOf", () => {
@@ -45,5 +54,14 @@ describe("buildInbox derives age on every item", () => {
     const item = out.lanes[0].items[0];
     assert.equal(item.ageDays, 40);
     assert.equal(item.staleness, "ancient");
+  });
+  it("a string created_at is aged too (notification lane)", () => {
+    const table = {
+      notification: () => [
+        { laneId: "notification", itemRef: "n1", bucket: "waiting", submittedAt: new Date(NOW - 9 * DAY).toISOString() },
+      ],
+    };
+    const out = buildInbox({ email: "a@b" }, { lanes: ["notification"], table });
+    assert.equal(out.lanes[0].items[0].staleness, "stale");
   });
 });

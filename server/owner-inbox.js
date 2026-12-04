@@ -52,8 +52,12 @@ const BUCKETS = Object.freeze({ WAITING: "waiting", INFLIGHT: "inflight", CONTEX
 export const STALE_DAYS = 7;
 export const ANCIENT_DAYS = 30;
 export function stalenessOf(submittedAt, now = Date.now()) {
-  if (!Number.isFinite(submittedAt)) return { ageDays: null, staleness: "new" };
-  const ageDays = Math.floor((now - submittedAt) / 86_400_000);
+  // Lanes disagree on the timestamp type: notifications store TEXT
+  // (row.created_at), decisions use epoch ms. Normalize both, or every
+  // string-stamped item silently reads "new" forever.
+  const ms = typeof submittedAt === "number" ? submittedAt : Date.parse(submittedAt);
+  if (!Number.isFinite(ms)) return { ageDays: null, staleness: "new" };
+  const ageDays = Math.floor((now - ms) / 86_400_000);
   const staleness = ageDays > ANCIENT_DAYS ? "ancient" : ageDays >= STALE_DAYS ? "stale" : "new";
   return { ageDays, staleness };
 }

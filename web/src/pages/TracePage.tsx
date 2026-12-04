@@ -147,7 +147,7 @@ function TraceEventRow({ ev }: { ev: TraceEvent }) {
   // The reason is stored (payload.event.data.failure.message); the summary is
   // often EMPTY on exactly these rows. Read it, never invent one.
   const derived = isError ? reasonOf(ev.payload) : { reason: null, code: null };
-  const line = reasonLine(derived);
+  const line = reasonLine(derived, t("trace.reasonUnknown"));
   const reasonText = line || t("trace.reasonUnknown");
   const shown = reasonText.length > 200 ? `${reasonText.slice(0, 200)}…` : reasonText;
   return (

@@ -26,8 +26,12 @@ export function reasonOf(payload: unknown): TraceReason {
   };
 }
 
-/** One display line: reason text plus the code when the event carried one. */
-export function reasonLine({ reason, code }: TraceReason): string {
+/** One display line: reason text plus the code when the event carried one.
+ *  A code without a reason still names the reason as unrecorded — a bare
+ *  `code: X` would read like a diagnosis when the cause was never captured. */
+export function reasonLine({ reason, code }: TraceReason, unknownLabel = ""): string {
   if (reason && code) return `${reason} · ${code}`;
-  return reason ?? (code ? `code: ${code}` : "");
+  if (reason) return reason;
+  if (!code) return "";
+  return unknownLabel ? `${unknownLabel} · ${code}` : `code: ${code}`;
 }
