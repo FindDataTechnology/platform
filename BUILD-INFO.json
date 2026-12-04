@@ -1,6 +1,6 @@
 {
   "baseRef": "opsx/release-team-fleetup",
-  "baseCommit": "244123302d1de7c4d0733cb425753c5e04cd8588",
+  "baseCommit": "1c48682c7f19a71aad9d0f2e9916f0006628207a",
   "snapshotCommit": "filled in by the publish repo's own commit",
-  "builtAt": "2026-12-04T06:15:33.758Z"
+  "builtAt": "2026-12-04T06:20:51.195Z"
 }
