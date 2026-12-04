@@ -4179,7 +4179,11 @@
     "tpl": {
       "awaitStart": "Équipe d'agents montée depuis le gabarit (tout en pause) — vérifiez puis démarrez",
       "start": "Démarrer",
-      "newer": "Le gabarit a une version plus récente v{{v}} (l'équipe active n'est pas touchée)"
+      "newer": "Le gabarit a une version plus récente v{{v}} (l'équipe active n'est pas touchée)",
+      "upgrade": "Mettre à jour vers le gabarit",
+      "confirmTitle": "Mettre l'équipe à jour vers le nouveau gabarit",
+      "confirmBody": "Les postes sont rapprochés par ref stable : les nouveaux sont ajoutés, les postes retirés sont mis au repos mais gardent leur historique, et les postes communs conservent leur id et leur état d'exécution. Aucun historique n'est supprimé.",
+      "upgraded": "Équipe mise à jour vers le nouveau gabarit"
     },
     "stream": {
       "title": "Dernières livraisons",
