@@ -31,6 +31,16 @@
 - spec 的豁免表每行「credential / fail-posture」与代码证据**绑定**（test 2 从「有字」升级为「有字且路由有对应证据」）。
 - 对确属「公开库文件」（如 `/chart-assets/`、`/api/knowledge/public/`）这类**真匿名无凭据**的项，账本显式标 `public: true` 并说明「设计上公开、无数据」，门禁对它们**只要求懒 401 之外不误报**——把它们从「自带鉴权」语义里摘出来，避免用同一把尺子量两种东西（这正是当前混淆的根源：公开资源 vs 自鉴权机器门混在一张表里）。
 
+## 附带发现（同类：INTERNAL_BRIDGES 记账 vs 代码）
+
+`INTERNAL_BRIDGES`（auth.js:223）给 `/api/debug/tool-registry` 登记了 `registry-bridge@internal` 桥（:236）。但该路由 `server.js:655` 的处理体第一步是 `ctx.requireAdmin(req, res)`，而：
+- 桥应用（auth.js:564-566）把 `req.user = { email: "registry-bridge@internal", internal: true }`——**无 `roleAdmin`、无 groups、不过 `withRoles`**；
+- `requireAdmin → isAdminUser → composeAdmin`（roles.js:239）**只认 `assignment.admin===true` 或 group 命中**，**没有 internal→admin 捷径**（全仓 `grep` 无此特判）。
+
+结论：在 `authEnabled` 的部署（forward_auth/logto）里，`registry-bridge@internal` 打 `/api/debug/tool-registry` 会被 `requireAdmin` **403**——这条 INTERNAL_BRIDGE 在该路径上**无效**（仅在 auth 关闭时因 `requireAdmin` 放行才「碰巧」有效）。即「内部桥账本」也犯了「写了桥、路由却不认」的同类毛病：要么该路由应让内部桥通过（改 `requireAdmin` 认 internal、或该端点改用别的守卫），要么账本登记是误导、应删。
+
+→ 本 change 的校验器应把这条也覆盖：**登记在 `INTERNAL_BRIDGES` 的路径，其 route 守卫必须真的接受该 internal 身份**（同类断言，负例：登记桥但路由 `requireAdmin` 拒 internal → 判红）。
+
 ## Impact
 
 - 能力：`auth` 信任边界账本门禁、`server/auth.js` 豁免表语义。
