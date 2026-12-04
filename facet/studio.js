@@ -70,7 +70,7 @@ function createInProcessPublishClient({ registry, env = process.env }) {
         return { ok: false, status: 401, error: "cast needs a resolved caller identity (no email on the request user)" };
       }
       // 闸序与 facet POST /api/packs 逐字节同款（shortCircuit 同款——首失败即回）。
-      const verdict = await collectPublishVerdict(manifest, { shortCircuit: true, officialAuthor: officialAuthor(email) });
+      const verdict = await collectPublishVerdict(manifest, { shortCircuit: true, officialAuthor: officialAuthor(email), newPack: !packId });
       if (verdict.length > 0) {
         return { ok: false, status: verdict[0].status ?? 400, error: verdict[0].body?.error ?? "publish gate rejected", body: verdict[0].body };
       }
