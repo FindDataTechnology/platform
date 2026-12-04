@@ -14,7 +14,7 @@
 // 出处/结果/引导/示例、动作栏与脚本确认门）全部迁到这里——删弹窗不是删能力。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { buildTrialHandoff } from "@/lib/trialHandoff";
+import { buildTrialHandoff, recordTrial, readTrial } from "@/lib/trialHandoff";
 
 import * as api from "@/lib/packs-api";
 import { sectionsFor } from "./pack-sections";
@@ -114,6 +114,7 @@ export function PackDetailPage({
   onOpenChat,
   onGotoConsole,
   onGotoBoard,
+  trialRequest,
 }: {
   packId: string | null;
   /** 观众是否有身份，**或**这个部署本就不认证（AUTH_MODE=none 的 demo/e2e/自托管：
@@ -141,6 +142,9 @@ export function PackDetailPage({
   onGotoConsole?: (fleetId: string) => void;
   /** Reach a published board's public share copy by slug. */
   onGotoBoard?: (slug: string) => void;
+  /** Cross-domain trial handoff: install (this version, or latest when null)
+   *  then open the conversation. `null` = ordinary detail visit. */
+  trialRequest?: { version: number | null } | null;
 }) {
   const { t, i18n } = useTranslation();
   // 语言变化触发**静默重取**（overhaul-market-catalog-presentation P0 1.3）：
@@ -205,6 +209,45 @@ export function PackDetailPage({
   // Report lives here now (D-report): subscribe happens on this page, so the
   // result must land on this page.
   const [report, setReport] = useState<PackReport | null>(null);
+  // Cross-domain trial (fix-cross-domain-trial-handoff): the URL asked to
+  // install and open a chat. Same subscribe → install(version) → chat path the
+  // in-domain draft surface uses; a failure is shown, never silently swallowed.
+  const [trialNote, setTrialNote] = useState<string | null>(null);
+  const [triedVersion, setTriedVersion] = useState<number | null>(null);
+  useEffect(() => {
+    setTriedVersion(packId ? readTrial(packId) : null);
+  }, [packId]);
+  const trialStarted = useRef(false);
+  useEffect(() => {
+    if (!trialRequest || !pack || trialStarted.current) return;
+    trialStarted.current = true;
+    if (!canTrade) {
+      setTrialNote(t("packs.detail.authRequired"));
+      return;
+    }
+    let live = true;
+    void (async () => {
+      try {
+        const sub = await api.subscribePack(pack.id);
+        const version = trialRequest.version ?? sub.version;
+        await api.installPack(sub.packId, version);
+        if (!live) return;
+        recordTrial(pack.id, version);
+        setTriedVersion(version);
+        setTrialNote(t("packs.trial.started", { version }));
+        const handoff = buildTrialHandoff(
+          { kind: "pack", id: pack.id },
+          t("packs.report.trialContext", { defaultValue: "功能包 {{id}}", id: pack.id }),
+        );
+        if (onOpenChat && handoff.ok) onOpenChat(handoff.path);
+      } catch (err) {
+        if (live) setTrialNote(authErrorMessage(t, err as Error));
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [trialRequest, pack, canTrade, onOpenChat, t]);
   // Deeds (surface-abilities-and-deeds): read separately so a slow/absent deeds
   // endpoint never blocks the pack itself. `null` = not loaded; [] = honest empty.
   const [deeds, setDeeds] = useState<PackDeeds | null>(null);
@@ -462,6 +505,16 @@ export function PackDetailPage({
             {pack.authorEmail} · v{pack.version}
             {pack.publishedAt ? ` · ${new Date(pack.publishedAt).toLocaleDateString()}` : ""}
           </p>
+          {triedVersion !== null && (
+            <p data-testid="pack-trialed-note" className="text-xs text-muted-foreground">
+              {t("packs.trial.tried", { version: triedVersion })}
+            </p>
+          )}
+          {trialNote && (
+            <p role="status" data-testid="pack-trial-note" className="text-xs text-muted-foreground">
+              {trialNote}
+            </p>
+          )}
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 space-y-1">
               {/* 首屏目标（pack-marketplace「详情按七段式信息架构呈现」1）：承诺位

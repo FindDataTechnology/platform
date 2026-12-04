@@ -3123,7 +3123,8 @@
       "action": "Essayer dans un espace de travail",
       "busy": "Installation…",
       "unpublished": "Ce brouillon n'a jamais été publié — publiez d'abord une version ; une installation ne peut prendre qu'une version publiée.",
-      "started": "Installé dans votre espace de travail (v{{version}}) — ouverture de la conversation."
+      "started": "Installé dans votre espace de travail (v{{version}}) — ouverture de la conversation.",
+      "tried": "Essayé v{{version}}"
     },
     "relation": {
       "never": "Pas encore publié",

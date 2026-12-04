@@ -19,7 +19,7 @@
 // through SURFACE_SLUG_ALIASES; `/packs?…` is redirected by the route layer and
 // keeps `deployCastPack=` so the Studio's deploy handoff still lands.
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Blocks, ExternalLink } from "lucide-react";
@@ -38,6 +38,7 @@ import { MyPacksView } from "@/components/packs/MyPacksView";
 import { AgentRosterView } from "@/components/agents/AgentRosterView";
 import { PackDraftsView } from "@/components/packs/PackDraftsView";
 import { studioHref } from "@/lib/studio-origin";
+import { parseCrossDomainTrial, trialDetailPath } from "@/lib/trialHandoff";
 
 type Tab = "agents" | "tools" | "skills" | "plugins" | "mine";
 
@@ -106,7 +107,19 @@ export function AgentMarketPage() {
   // deployCastPack deep link (add-supply-studio-migration 2.2): the supply
   // Studio hands the cast pack off here; the market opens its detail dialog
   // straight on it (install surface → from-template wizard → team page).
-  const deployCastPack = searchParams.get("deployCastPack") ?? undefined;
+  // `trial=1`/`v` are the trial handoff (fix-cross-domain-trial-handoff): the
+  // detail page is the consumer — the landing navigation must keep them.
+  const handoff = parseCrossDomainTrial(searchParams);
+  const deployCastPack = handoff?.packId;
+  const handoffSeeded = useRef(false);
+  const openDetail = (id: string) => {
+    if (!handoffSeeded.current && handoff && id === handoff.packId && (handoff.trial || handoff.version !== null)) {
+      handoffSeeded.current = true;
+      navigate(trialDetailPath(handoff));
+      return;
+    }
+    navigate(`/agents/${encodeURIComponent(id)}`);
+  };
 
   const selectTab = (tab: Tab) => {
     const next = new URLSearchParams(searchParams);
@@ -220,7 +233,7 @@ export function AgentMarketPage() {
               // PackMarketView is unreachable (`rail` is false for "top").
               filters="rail"
               // The detail is a page now: the market lists, the page trades.
-              onOpenDetail={(id) => navigate(`/agents/${encodeURIComponent(id)}`)}
+              onOpenDetail={openDetail}
             />
           </div>
         )}
