@@ -23,5 +23,5 @@
 ## 4. 红绿证据（2026-12-04，gitee/main `7811e357e`；实现提交 `f6b195bba`）
 
 - 红（实现回退到 `f6b195bba^` 的 `gateway/proxy.js` 并删除 `gateway/cell-down.js`）：`node --test test/gateway-cell-down.test.mjs` → 套件失败（`respondCellDown`/`isNavigationRequest` 不存在，导航仍 502 JSON）。
-- 绿（`7811e357e`）：`node --test test/gateway-cell-down.test.mjs` → 6 pass / 0 fail（导航 503 HTML 壳、API/assets 502 JSON 逐字节、双语、5s refresh、无外部资源）。
+- 绿（`7811e357e`）：`node --test test/gateway-cell-down.test.mjs` → 8 pass / 0 fail（导航 503 HTML 壳、API/assets 502 JSON 逐字节、双语、5s refresh、无外部资源）。
 - `openspec validate harden-gateway-cell-down-shell --strict` → valid（skip_specs: true）。
