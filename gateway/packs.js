@@ -49,7 +49,7 @@ import { getHarness } from "../lib/harness-catalog.js";
 import * as connectorBindingsModule from "../connector-bindings.js";
 import { mintDeploymentBindings, mintableBindings, pruneDeploymentBindings } from "../deployment-bindings.js";
 import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
-import { redactDetail } from "../lib/error-redaction.js";
+import { redactDetail , publicErrorFor} from "../lib/error-redaction.js";
 import { resolveLocale, projectManifestForLocale, applyLocaleToSummary, hasFiveLocaleDisplay } from "../lib/pack-locale.js";
 import { safePackagePath } from "../lib/skill-files.js";
 import { deriveTeam } from "../lib/team-derivation.js";
@@ -3143,7 +3143,8 @@ export function registerPackRoutes(app, {
       // Same compensation on a failed registry push: minted keys go back.
       for (const kid of mintedKeyIds) { try { await sub2api.deleteUserApiKey(kid); } catch { /* best-effort */ } }
       const status = Number.isInteger(err?.status) && err.status >= 400 ? err.status : 502;
-      return res.status(status).json({ error: err.message });
+      const out = publicErrorFor(err, { status });
+      return res.status(out.status).json(out.body);
     }
     for (const d of out.deployed) {
       registry.recordDeployment({
@@ -3280,7 +3281,7 @@ export function registerPackRoutes(app, {
           account = registry.billingAccount(user.email);
         }
       } catch (e) {
-        return res.status(502).json({ error: e.message });
+        return res.status(502).json({ error: redactDetail(e.message) });
       }
     }
     if (!account) return res.json({ linked: true, balance: null, accountState: "none", panelUrl });
@@ -3288,7 +3289,7 @@ export function registerPackRoutes(app, {
       const u = await sub2api.readUser(account.user_id);
       res.json({ linked: true, balance: u.balance, accountState: "ok", panelUrl });
     } catch (e) {
-      res.status(502).json({ error: e.message });
+      res.status(502).json({ error: redactDetail(e.message) });
     }
   });
 
@@ -3314,7 +3315,7 @@ export function registerPackRoutes(app, {
           account = registry.billingAccount(user.email);
         }
       } catch (e) {
-        return res.status(502).json({ error: e.message });
+        return res.status(502).json({ error: redactDetail(e.message) });
       }
     }
     if (!account) return res.json({ linked: true, balance: null, accountState: "none", snapshots: [], deltas: null, panelUrl });
@@ -3322,7 +3323,7 @@ export function registerPackRoutes(app, {
     try {
       balance = (await sub2api.readUser(account.user_id)).balance;
     } catch (e) {
-      return res.status(502).json({ error: e.message });
+      return res.status(502).json({ error: redactDetail(e.message) });
     }
     const t = Date.now();
     const latest = registry.billingSnapshots(user.email, { limit: 1 })[0] ?? null;
@@ -3568,7 +3569,8 @@ export function registerPackRoutes(app, {
       const out = await setAgentPaused({ ...cfg, agentPath: row.agentPath, paused });
       res.json({ ...out, effectiveWithinSecs: 300 });
     } catch (err) {
-      res.status(Number.isInteger(err?.status) ? err.status : 502).json({ error: err.message });
+      const out = publicErrorFor(err, { status: Number.isInteger(err?.status) ? err.status : 502 });
+      res.status(out.status).json(out.body);
     }
   };
   app.post("/api/packs/:id/deployments/:agentId/pause", pauseAction(true));
@@ -3588,7 +3590,8 @@ export function registerPackRoutes(app, {
       const out = await setAgentPaused({ ...cfg, agentPath: row.agentPath, paused: true });
       res.json({ ...out, by: "platform", effectiveWithinSecs: 300 });
     } catch (err) {
-      res.status(Number.isInteger(err?.status) ? err.status : 502).json({ error: err.message });
+      const out = publicErrorFor(err, { status: Number.isInteger(err?.status) ? err.status : 502 });
+      res.status(out.status).json(out.body);
     }
   });
 
@@ -3679,7 +3682,8 @@ export function registerPackRoutes(app, {
         effectiveWithinSecs: 300,
       });
     } catch (err) {
-      res.status(Number.isInteger(err?.status) ? err.status : 502).json({ error: err.message });
+      const out = publicErrorFor(err, { status: Number.isInteger(err?.status) ? err.status : 502 });
+      res.status(out.status).json(out.body);
     }
   };
 
@@ -3801,7 +3805,8 @@ export function registerPackRoutes(app, {
       console.log(`[packs] service config updated: ${row.agentPath} (${Object.keys(body).join(", ") || "no-op"}) by ${actor.email}`);
       res.json({ ok: true, config: overrides, effectiveWithinSecs: 300 });
     } catch (err) {
-      res.status(Number.isInteger(err?.status) ? err.status : 502).json({ error: err.message });
+      const out = publicErrorFor(err, { status: Number.isInteger(err?.status) ? err.status : 502 });
+      res.status(out.status).json(out.body);
     }
   };
 

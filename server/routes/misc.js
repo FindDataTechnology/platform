@@ -387,7 +387,7 @@ export function registerMiscRoutes(ctx) {
     try {
       res.json(await catalog.refresh(req.user ?? null));
     } catch (err) {
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -423,7 +423,7 @@ export function registerMiscRoutes(ctx) {
       res.json({ url: `${ui}/?session_token=${data.token}&apiURL=${api}` });
     } catch (err) {
       console.error(`[apps] connect session for '${req.params.id}' failed:`, err.message);
-      res.status(502).json({ error: err.message });
+      res.status(502).json({ error: redactDetail(err.message) });
     }
   });
 

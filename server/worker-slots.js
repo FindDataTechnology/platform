@@ -21,6 +21,7 @@ import * as chatHistory from "../chat-history.js";
 import { resolveTaskConcurrency, resolveTaskWorkbench } from "./cron-runner.js";
 import { concurrencyCeiling } from "../lib/fleet-concurrency.js";
 import { collectTurn, resolveTurnBudgetMs, roundChildSessionId, fleetTagOf, parkPersonaForTurn, attributeFailureAndSalvage, shouldSalvageReport, salvageReportAfterStop, _queueWaitMs } from "./cron-runner.js";
+import { redactDetail } from "../lib/error-redaction.js";
 
 const REAP_SCAN_MS = 60_000;
 const IDLE_REAP_MS = 5 * 60_000;
@@ -391,7 +392,7 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
         // backend silently inheriting the previous round's files).
         workbench = await ctx.runWorkbench.acquire(task, ledgerTurn);
       } catch (e) {
-        return settle({ ok: false, interrupted: true, error: e?.message || String(e) });
+        return settle({ ok: false, interrupted: true, error: redactDetail(e?.message || String(e)) });
       }
       // Point THIS child at the bench so the round runs inside it, not in the
       // deployment directory (spec §5.2 isolation). A switch that does not land
@@ -566,7 +567,7 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
       }
       return settle({
         ok: false,
-        error: e?.message || String(e),
+        error: redactDetail(e?.message || String(e)),
         interrupted: e?.interrupted === true,
         ...(detail ? { detail } : {}),
       });

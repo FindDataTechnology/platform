@@ -29,6 +29,7 @@ import { retryFastWindowMs, shouldRetryFastFailure, shouldRetryZeroOutput, shoul
 import { promotionReading } from "../lib/run-worktree.js";
 import { resolveTaskKeyBinding, loadTaskBindings, publicTaskBinding } from "../lib/task-key-bindings.js";
 import { canonicalHarnessId } from "../lib/harness-catalog.js";
+import { redactDetail } from "../lib/error-redaction.js";
 
 export function renderCompetenceDisputes(rows) {
   const list = Array.isArray(rows) ? rows.filter((r) => r && r.state === "disputed") : [];
@@ -1293,7 +1294,7 @@ export async function switchCwdForJob(ctx, cwd, timeoutMs) {
     const r = ctx.runExclusiveRuntimeMutation ? await ctx.runExclusiveRuntimeMutation(run) : await run();
     return { ok: true, spinMs: Date.now() - t0, result: r };
   } catch (err) {
-    return { ok: false, error: err.message || String(err) };
+    return { ok: false, error: redactDetail(err.message || String(err)) };
   }
 }
 
@@ -1567,7 +1568,7 @@ async function runA2aRemoteTurn(ctx, job, timeoutMs) {
   } catch (e) {
     ctx.sessionCollectors.delete(sessionId);
     return {
-      ok: false, error: e.message,
+      ok: false, error: redactDetail(e.message),
       metering: {
         carrier: "remote", carrierInstance: null,
         queueWaitMs: _queueWaitMs(job, Date.now()),
@@ -1769,7 +1770,7 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
       try {
         await waitForIdle(ctx, timeoutMs);
       } catch (err) {
-        return withPresetPath({ ok: false, error: err.message }, presetPath);
+        return withPresetPath({ ok: false, error: redactDetail(err.message) }, presetPath);
       }
     }
     // Post model (add-fleet-post-model F2): normalize AFTER the preset lands —
@@ -1798,7 +1799,7 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
       try {
         applied = await ctx.switchModelTo(binding.model);
       } catch (e) {
-        applied = { ok: false, error: e?.message || String(e) };
+        applied = { ok: false, error: redactDetail(e?.message || String(e)) };
       }
       if (applied && applied.ok === false) {
         releaseReservation?.();
@@ -1814,7 +1815,7 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
       try {
         applied = await ctx.applyTaskKey(binding);
       } catch (e) {
-        applied = { ok: false, error: e?.message || String(e) };
+        applied = { ok: false, error: redactDetail(e?.message || String(e)) };
       }
       if (applied && applied.ok === false) {
         releaseReservation?.();
@@ -2020,7 +2021,7 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
       // The collector attaches the partial usage it captured to the rejection;
       // bill it and keep it on the outcome (fix-failed-turn-budget-accounting).
       recordSpend(e.usage);
-      return { ok: false, error: e.message, interrupted: e.interrupted === true, detail, metering, usage: e.usage ?? null };
+      return { ok: false, error: redactDetail(e.message), interrupted: e.interrupted === true, detail, metering, usage: e.usage ?? null };
     }
   };
 
@@ -2732,7 +2733,7 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
       } catch (e) {
         // Create failure is the turn's failure, named; never run in the shared
         // dir (spec: 工作台未建立 MUST NOT continue).
-        return { ok: false, error: e?.message || String(e), detail: { workbenchUnavailable: e?.message || String(e) } };
+        return { ok: false, error: redactDetail(e?.message || String(e)), detail: { workbenchUnavailable: redactDetail(e?.message || String(e)) } };
       }
       if (workbench?.cwd) {
         const switched = await switchCwdForJob(ctx, workbench.cwd, timeoutMs);
@@ -2819,7 +2820,7 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
       // gone). §3-rev: host-side git diff over the run's own workbench.
       if (workbench && ctx.runWorkbench?.changes) {
         try { workbenchChanges = await ctx.runWorkbench.changes(workbench); }
-        catch (e) { workbenchChanges = { ok: false, reason: e?.message || String(e), files: [] }; }
+        catch (e) { workbenchChanges = { ok: false, reason: redactDetail(e?.message || String(e)), files: [] }; }
       }
       // Restore the shared bridge to the deployment cwd and hand the bench back
       // (fleet-run-workbench §2.5). The restore is the SAME switch discipline
@@ -2829,7 +2830,7 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
       if (workbench) {
         const restore = ctx.workerSpawnParams?.cwd;
         if (restore && ctx.dshBridge?.getCwd?.() !== restore) {
-          const r = await switchCwdForJob(ctx, restore, timeoutMs).catch((e) => ({ ok: false, error: e?.message || String(e) }));
+          const r = await switchCwdForJob(ctx, restore, timeoutMs).catch((e) => ({ ok: false, error: redactDetail(e?.message || String(e)) }));
           if (!r?.ok) console.warn(`[workbench] cwd restore to deployment dir failed: ${r?.error}`);
         }
         Promise.resolve()

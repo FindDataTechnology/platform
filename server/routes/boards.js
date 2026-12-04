@@ -32,6 +32,7 @@ import {
 import * as db from "../../db.js";
 import { copilotPresetForLine } from "../../lib/copilot-presets.js";
 import { familyManagerCopilot } from "../family-manager.js";
+import { redactDetail } from "../../lib/error-redaction.js";
 
 // ── Chart blocks (unify-copilot-workbench 2.6) ──────────────────────────────
 //
@@ -161,7 +162,7 @@ export function registerBoardRoutes(ctx) {
             id: "error",
             type: "metrics",
             title: "加载失败",
-            error: err.message || "服务器错误",
+            error: redactDetail(err.message) || "服务器错误",
           },
         ],
       });

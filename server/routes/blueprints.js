@@ -25,6 +25,7 @@ import {
   sameNameCandidates,
   mayAdoptSameNamePack,
 } from "../blueprint-cast-state.js";
+import { publicError, publicErrorFor, redactDetail } from "../../lib/error-redaction.js";
 
 // Same factory semantics as fleets.js resolveUserFactory — 本地一份小拷贝，
 // 与 routes 家族各面一致（fleets/clusters 同款）。ctx.resolveUser 注入缝
@@ -193,7 +194,7 @@ export function createBlueprintRoutes(app, ctx = null, { db = null, publishClien
         content: stored,
       });
     } catch (err) {
-      if (err?.status === 422) return res.status(422).json({ error: err.message, findings: err.findings });
+      if (err?.status === 422) return res.status(422).json({ error: redactDetail(err.message), findings: err.findings });
       throw err;
     }
     // shape 闸照报不阻：草稿可以是 WIP——非凭据类契约发现作警告随行；
@@ -272,7 +273,7 @@ export function createBlueprintRoutes(app, ctx = null, { db = null, publishClien
         diffSummary,
       });
     } catch (err) {
-      if (err?.status === 422) return res.status(422).json({ error: err.message, findings: err.findings });
+      if (err?.status === 422) return res.status(422).json({ error: redactDetail(err.message), findings: err.findings });
       throw err;
     }
     res.json({ blueprint: updated, warnings: dataSourceFindings(content) });
@@ -465,9 +466,10 @@ export function createBlueprintRoutes(app, ctx = null, { db = null, publishClien
       // with a status+code: surface them verbatim — an honest channel answer,
       // never a fake red report dressed up as a run.
       if (err?.status && err?.code) {
-        res.status(err.status).json({ error: err?.message || "trial channel failed", code: err.code });
+        const { status, body } = publicErrorFor(err, { status: err.status });
+        res.status(status).json(body);
       } else {
-        res.status(500).json({ error: err?.message || "trial run failed" });
+        res.status(500).json(publicError(err, { message: "trial run failed" }));
       }
     } finally {
       trialRunning.delete(owned.blueprint.id);

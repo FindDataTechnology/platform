@@ -24,6 +24,7 @@ import { resolveFleetTarget } from "./routes/fleets.js";
 import { normalizeAcceptance } from "./blueprint-validate.js";
 import { judgeAssertion, laneForModel } from "./blueprint-judge.js";
 import { getDefault } from "../llm-providers.js";
+import { redactDetail } from "../lib/error-redaction.js";
 
 function membersFor(assertion, members) {
   if (!assertion.target) return members;
@@ -322,7 +323,7 @@ export async function fireJobBounded(cronApi, job, timeoutMs = fireTimeoutMs(), 
     ]);
     return { jobId: job.id, memberId: job.sourceTag?.memberId ?? null, at: now() };
   } catch (err) {
-    return { jobId: job.id, memberId: job.sourceTag?.memberId ?? null, at: now(), error: err?.message || String(err) };
+    return { jobId: job.id, memberId: job.sourceTag?.memberId ?? null, at: now(), error: redactDetail(err?.message || String(err)) };
   }
 }
 

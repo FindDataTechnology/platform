@@ -18,6 +18,7 @@
 import { getHiddenAgents, setHiddenAgents } from "../../db.js";
 import { agentUsageAggregate } from "../usage-telemetry.js";
 import { listAgents } from "../../catalog.js";
+import { redactDetail } from "../../lib/error-redaction.js";
 
 // The built-in local agent (catalog.js BUILT_IN) — the session itself.
 const UNHIDEABLE = new Set(["local"]);
@@ -80,7 +81,7 @@ export function registerAgentRosterRoutes(ctx) {
       const ownerEmail = ctx.authEnabled ? req.user.email : null;
       res.json(agentUsageAggregate({ days: req.query.days, ownerEmail }));
     } catch (err) {
-      res.status(503).json({ error: err.message });
+      res.status(503).json({ error: redactDetail(err.message) });
     }
   });
 }

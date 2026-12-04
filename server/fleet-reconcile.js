@@ -12,6 +12,7 @@
 // NEVER stored (design D5).
 
 import cronParser from "cron-parser";
+import { redactDetail } from "../lib/error-redaction.js";
 
 // ── Schedule math ────────────────────────────────────────────────────────────
 
@@ -331,7 +332,7 @@ export async function reconcileAllFleets({ db, cronApi, resolveTarget, rosterPre
       });
       results.push({ fleetId: fleet.id, ...actions });
     } catch (err) {
-      results.push({ fleetId: fleet.id, error: err.message });
+      results.push({ fleetId: fleet.id, error: redactDetail(err.message) });
     }
   }
   return results;

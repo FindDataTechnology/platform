@@ -847,7 +847,7 @@ async function streamRemoteChat(entry, text, explicitSessionId = null) {
     // with `done`; a follow-up abort error would land in the NEW transcript.
     if (!abort.aborted) {
       console.error(`Remote agent '${entry.id}' error:`, err.message);
-      ctx.sendToViewers(sessionId, { type: "error", message: err.message });
+      ctx.sendToViewers(sessionId, { type: "error", message: redactDetail(err.message) });
     }
   } finally {
     clearTimeout(timeout);
@@ -916,7 +916,7 @@ async function streamA2aChat(entry, text, explicitSessionId = null) {
   } catch (err) {
     if (!abort.aborted) {
       console.error(`A2A agent '${entry.id}' error:`, err.message);
-      ctx.sendToViewers(sessionId, { type: "error", message: err.message });
+      ctx.sendToViewers(sessionId, { type: "error", message: redactDetail(err.message) });
     }
   } finally {
     const ownsTurn = ctx.activeRemoteTurnAbort === abort;

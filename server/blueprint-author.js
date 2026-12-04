@@ -15,6 +15,7 @@ import { Router } from "express";
 import { getBlueprintDatabase } from "./routes/blueprints-db.js";
 import { validateBlueprint, dataSourceFindings } from "./blueprint-validate.js";
 import { isDbReady, getCollection } from "../db.js";
+import { publicError, redactDetail } from "../lib/error-redaction.js";
 
 export function registerBlueprintAuthorRoutes(app, ctx = null) {
   const router = Router();
@@ -41,7 +42,7 @@ export function registerBlueprintAuthorRoutes(app, ctx = null) {
     try {
       res.json({ drafts: store().listBlueprints(owner()) });
     } catch (err) {
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -52,7 +53,7 @@ export function registerBlueprintAuthorRoutes(app, ctx = null) {
       const verdict = validateBlueprint(req.body?.content, { resolveLibrary });
       res.json({ ok: verdict.ok, errors: verdict.errors, findings: verdict.findings, manifestPreview: verdict.manifestPreview });
     } catch (err) {
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -80,8 +81,8 @@ export function registerBlueprintAuthorRoutes(app, ctx = null) {
       });
       res.status(201).json({ ok: true, blueprint: created, warnings: dataSourceFindings(content) });
     } catch (err) {
-      if (err?.status === 422) return res.status(422).json({ ok: false, error: err.message, findings: err.findings });
-      res.status(500).json({ error: err.message });
+      if (err?.status === 422) return res.status(422).json({ ok: false, error: redactDetail(err.message), findings: err.findings });
+      res.status(500).json(publicError(err));
     }
   });
 

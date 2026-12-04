@@ -29,6 +29,7 @@ import {
 } from "../onboarding.js";
 import { appendAuditEntry, resolveAssignment } from "../roles.js";
 import { updateAssignmentDoc } from "../role-doc.js";
+import { redactDetail } from "../../lib/error-redaction.js";
 
 export function registerOnboardingRoutes(ctx) {
   const { app, db, broadcast } = ctx;
@@ -216,7 +217,7 @@ export function registerOnboardingRoutes(ctx) {
       // load-bearing half and comes FIRST. A failure is surfaced rather than
       // stored behind, because a cell-local answer the browser never sees is
       // exactly the silent breakage this path exists to prevent.
-      hosted = await writeSelfAssignment({ email, roles: profile.roles }).catch((e) => ({ error: e?.message || String(e) }));
+      hosted = await writeSelfAssignment({ email, roles: profile.roles }).catch((e) => ({ error: redactDetail(e?.message || String(e)) }));
       if (hosted?.error) {
         // Keep the answer, fail the write (2026-11-16). The previous shape
         // threw the whole answer away on a gateway hiccup, so a user who
@@ -326,7 +327,7 @@ export function registerOnboardingRoutes(ctx) {
           packId: item.packId,
           name: item.name,
           status: "failed",
-          error: err?.message || String(err),
+          error: redactDetail(err?.message || String(err)),
           ...(err?.code ? { code: err.code } : {}),
         });
       }
@@ -366,7 +367,7 @@ export function registerOnboardingRoutes(ctx) {
             expert = { status: "failed", requested: plan.defaultExpert, ...(reason ? { error: reason } : {}) };
           }
         } catch (err) {
-          expert = { status: "failed", requested: plan.defaultExpert, error: err?.message || String(err) };
+          expert = { status: "failed", requested: plan.defaultExpert, error: redactDetail(err?.message || String(err)) };
         }
       } else {
         try {
@@ -386,7 +387,7 @@ export function registerOnboardingRoutes(ctx) {
               ? { status: "failed", ...(reason ? { error: reason } : {}) }
               : { status: "selected", id: plan.defaultExpert };
         } catch (err) {
-          expert = { status: "failed", error: err?.message || String(err) };
+          expert = { status: "failed", error: redactDetail(err?.message || String(err)) };
         }
       }
     }

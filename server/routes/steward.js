@@ -22,6 +22,7 @@ import { matchMarketGaps } from "../team-steward-sweep.js";
 import { mergeBusinessProfile, summarizeProfile } from "../steward-profile.js";
 import { deriveFirstRunObservation } from "../steward-first-run.js";
 import { getFleetDatabase } from "./fleets-db.js";
+import { publicError } from "../../lib/error-redaction.js";
 
 const profileKey = (email) => `steward.profile:${String(email || "").toLowerCase()}`;
 
@@ -87,7 +88,7 @@ export function registerStewardRoutes(ctx, { mount = "/api/steward" } = {}) {
       } catch { /* degrade: treat as no team signal */ }
       res.json(deriveFirstRunObservation({ fleets, members, runsByMember, assetsCount: 0, profile }));
     } catch (err) {
-      res.status(500).json({ observations: [], gap: null, empty: false, error: err.message || "internal error" });
+      res.status(500).json({ observations: [], gap: null, empty: false, ...publicError(err) });
     }
   });
 
@@ -111,7 +112,7 @@ export function registerStewardRoutes(ctx, { mount = "/api/steward" } = {}) {
         summary: summarizeProfile(stored),
       });
     } catch (err) {
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -123,7 +124,7 @@ export function registerStewardRoutes(ctx, { mount = "/api/steward" } = {}) {
       if (changed) writeStored(email, profile);
       res.json({ profile, changed, summary: summarizeProfile(profile) });
     } catch (err) {
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -159,7 +160,7 @@ export function registerStewardRoutes(ctx, { mount = "/api/steward" } = {}) {
         basis: { hasRoles: (intent.roles ?? []).length > 0, hasMemory: profileText.trim().length > 0 },
       });
     } catch (err) {
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 

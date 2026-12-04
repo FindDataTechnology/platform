@@ -1,6 +1,7 @@
 // LLM provider management (Models page) + runtime model-list refresh.
 
 import { guardDefaultLane } from "../llm-guard.js";
+import { publicError, publicErrorFor } from "../../lib/error-redaction.js";
 
 export function registerLlmRoutes(ctx) {
   const { app, broadcast } = ctx;
@@ -23,7 +24,7 @@ export function registerLlmRoutes(ctx) {
       const models = await ctx.refreshDshModels();
       res.json({ models });
     } catch (err) {
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -63,7 +64,7 @@ export function registerLlmRoutes(ctx) {
         })),
       });
     } catch (err) {
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -115,7 +116,7 @@ export function registerLlmRoutes(ctx) {
           providers: [...envProviders, ...personal.map((p) => llmProviders.clientRecord(p))],
         });
     } catch (err) {
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -146,7 +147,7 @@ export function registerLlmRoutes(ctx) {
         err?.code === "busy" ? 409 :
         err?.code === "duplicate" ? 409 :
         err?.code === "invalid" ? 400 : 500;
-      res.status(status).json({ error: err.message, code: err?.code });
+      res.status(status).json(publicErrorFor(err, { status }).body);
     }
   });
 
@@ -176,7 +177,7 @@ export function registerLlmRoutes(ctx) {
         err?.code === "not_found" ? 404 :
         err?.code === "duplicate" ? 409 :
         err?.code === "invalid" ? 400 : 500;
-      res.status(status).json({ error: err.message, code: err?.code });
+      res.status(status).json(publicErrorFor(err, { status }).body);
     }
   });
 
@@ -207,7 +208,7 @@ export function registerLlmRoutes(ctx) {
         err?.code === "not_found" ? 404 :
         err?.code === "only_provider" ? 409 :
         err?.code === "invalid" ? 400 : 500;
-      res.status(status).json({ error: err.message, code: err?.code });
+      res.status(status).json(publicErrorFor(err, { status }).body);
     }
   });
 
@@ -231,7 +232,7 @@ export function registerLlmRoutes(ctx) {
         err?.code === "busy" ? 409 :
         err?.code === "not_found" ? 404 :
         err?.code === "invalid" ? 400 : 500;
-      res.status(status).json({ error: err.message, code: err?.code });
+      res.status(status).json(publicErrorFor(err, { status }).body);
     }
   });
 
@@ -245,7 +246,7 @@ export function registerLlmRoutes(ctx) {
       const status =
         err?.code === "not_found" ? 404 :
         err?.code === "invalid" ? 400 : 500;
-      res.status(status).json({ error: err.message, code: err?.code });
+      res.status(status).json(publicErrorFor(err, { status }).body);
     }
   });
 
@@ -274,7 +275,7 @@ export function registerLlmRoutes(ctx) {
         err?.code === "busy" ? 409 :
         err?.code === "not_found" ? 404 :
         err?.code === "invalid" ? 400 : 500;
-      res.status(status).json({ error: err.message, code: err?.code });
+      res.status(status).json(publicErrorFor(err, { status }).body);
     }
   });
 
@@ -288,7 +289,7 @@ export function registerLlmRoutes(ctx) {
         activeModelId: ctx.session?.model?.id || null,
       });
     } catch (err) {
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -317,7 +318,8 @@ export function registerLlmRoutes(ctx) {
         });
       res.json({ providerId: saved.providerId, modelId: saved.modelId });
     } catch (err) {
-      res.status(err?.code === "invalid" ? 400 : 500).json({ error: err.message, code: err?.code });
+      const status = err?.code === "invalid" ? 400 : 500;
+      res.status(status).json(publicErrorFor(err, { status }).body);
     }
   });
 }

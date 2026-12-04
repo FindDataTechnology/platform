@@ -16,6 +16,7 @@
 
 import * as cron from "../../cron.js";
 import { renderBindCodePage } from "../../gateway/mp-bind-page.js";
+import { publicError } from "../../lib/error-redaction.js";
 
 export function registerMpRoutes(ctx) {
   const { app, mpAuth } = ctx;
@@ -102,7 +103,7 @@ export function registerMpRoutes(ctx) {
 
       res.json({ pendingQuestions: pending, jobs: { counts, attention, recentDone } });
     } catch (err) {
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 

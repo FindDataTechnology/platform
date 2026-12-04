@@ -29,6 +29,7 @@ import * as skillMaterialize from "../../skill-materialize.js";
 import * as dshProfile from "../../dsh-profile.js";
 import * as extensionStore from "../../extension-store.js";
 import { composePackDraftFromPreset } from "../../preset-pack-bridge.js";
+import { publicErrorFor } from "../../lib/error-redaction.js";
 
 const MCP_CONFIG_PATH = path.resolve(process.env.MCP_CONFIG_PATH || "mcp.json");
 
@@ -365,7 +366,8 @@ export function registerCustomPresetRoutes(ctx) {
       const created = db.createPackDraft(draft);
       res.status(201).json({ draft: created, report });
     } catch (err) {
-      res.status(err.status || 500).json({ error: err.message });
+      const { status, body } = publicErrorFor(err);
+      res.status(status).json(body);
     }
   });
 }

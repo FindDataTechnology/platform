@@ -22,6 +22,7 @@
 
 import { lstat, readdir, rm, stat as statFs } from "node:fs/promises";
 import path from "node:path";
+import { redactDetail } from "../lib/error-redaction.js";
 
 /** Defaults sized from the production measurement (single heavy cell ≈ 1 GiB). */
 export const DISK_DEFAULTS = Object.freeze({
@@ -224,7 +225,7 @@ export async function evictLeastRecentlyUsed(cells, limitBytes, { protectUserId 
       evicted.push(c.userId);
       log(`[cell-disk] evicted workspace of ${c.userId} (freed ${Math.round((c.workspaceBytes || 0) / 1048576)} MB)`);
     } catch (e) {
-      failed.push({ userId: c.userId, error: e?.message || String(e) });
+      failed.push({ userId: c.userId, error: redactDetail(e?.message || e) });
     }
   }
   return { totalBytes: total, evicted, failed, wouldEvict };
@@ -298,7 +299,7 @@ export async function dataBudget(dir, { reserveBytes = dataReserveBytes(), statf
     // problem, not a full disk — refusing every write because of it turns an
     // observation failure into an outage, so it degrades to "unknown" and the
     // node's own eviction stays the backstop.
-    return { availableBytes: null, reserveBytes, ok: true, unknown: true, error: e?.message || String(e) };
+    return { availableBytes: null, reserveBytes, ok: true, unknown: true, error: redactDetail(e?.message || e) };
   }
   const availableBytes = Number(s.bavail) * Number(s.bsize);
   // A shape we cannot read is the same "unknown" case; NaN must never become a

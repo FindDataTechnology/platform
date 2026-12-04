@@ -15,6 +15,7 @@
 import * as engine from "../task-engine.js";
 import * as chatHistory from "../chat-history.js";
 import { waitForIdle, collectTurn } from "./cron-runner.js";
+import { redactDetail } from "../lib/error-redaction.js";
 
 const IDLE_TIMEOUT_MS = 10 * 60 * 1000;
 const TURN_TIMEOUT_MS = 10 * 60 * 1000;
@@ -295,7 +296,7 @@ export async function runInjection(key) {
       closeRulingTurn({ ok: true });
     } catch (e) {
       ctx.finishTurn(undefined, initiator);
-      closeRulingTurn({ ok: false, error: e?.message || String(e) });
+      closeRulingTurn({ ok: false, error: redactDetail(e?.message || String(e)) });
       retryLater(key, "live summary prompt failed");
     }
   } else {

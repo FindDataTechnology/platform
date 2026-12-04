@@ -20,6 +20,7 @@
 import { runTrial, createLiveTrialDeps } from "../blueprint-trial.js";
 import { validateBlueprint } from "../blueprint-validate.js";
 import { timingSafeEqual } from "node:crypto";
+import { publicError } from "../../lib/error-redaction.js";
 
 const MAX_TIMEOUT_MS = 270_000; // under Node's 300s default requestTimeout
 const MIN_TIMEOUT_MS = 30_000;
@@ -70,7 +71,7 @@ export function createTrialExecRoutes(app, { depsFactory } = {}) {
       // blueprint copy — the doc of record stays on the supply domain (D1).
       res.json({ report });
     } catch (err) {
-      res.status(500).json({ error: err?.message || "trial run failed", code: "trial_exec_failed" });
+      res.status(500).json(publicError(err, { message: "trial run failed", code: "trial_exec_failed" }));
     } finally {
       execRunning.delete(blueprint.id);
     }

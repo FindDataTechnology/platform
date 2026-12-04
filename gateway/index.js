@@ -31,7 +31,7 @@ import { createCellRegistryDb, registryDbFire } from "./cell-registry.js";
 import { createDutyRing } from "./duty-ring.js";
 import { createPrewarmPass } from "./prewarm.js";
 import { unwakeableCells } from "../lib/cell-lifecycle.js";
-import { publicError } from "../lib/error-redaction.js";
+import { publicError , redactDetail} from "../lib/error-redaction.js";
 import { createCellReportDoor, createDesiredFleetDoor } from "./cell-report.js";
 import { createFleetMachinesStore } from "./fleet-machines-store.js";
 import { registerFleetMachineRoutes } from "./fleet-machines-routes.js";
@@ -943,7 +943,7 @@ async function readSessionFromCell(user, sessionId) {
     } catch (err) {
       if (err.code === "demo_capacity") return { status: 503, error: err.friendly };
       console.error(`[share] cell start failed for ${userIdFor(user.email)}: ${err.message}`);
-      return { status: 0, error: err.message };
+      return { status: 0, error: redactDetail(err.message) };
     }
     const r = await new Promise((resolve) => {
       // A slow read is NOT a dead cell (fix-share-timeout-kills-live-cell): the
@@ -979,7 +979,7 @@ async function readSessionFromCell(user, sessionId) {
         timedOut = true;
         upstream.destroy(new Error("cell timeout"));
       });
-      upstream.on("error", (err) => resolve({ status: timedOut ? 504 : 0, error: err.message, code: err.code }));
+      upstream.on("error", (err) => resolve({ status: timedOut ? 504 : 0, error: redactDetail(err.message), code: err.code }));
       upstream.end();
     });
     if (r.status !== 0 || attempt > 0) return r;
@@ -1031,7 +1031,7 @@ async function exportSessionFromCell(user, sessionId, window) {
       },
     );
     upstream.on("timeout", () => upstream.destroy(new Error("cell timeout")));
-    upstream.on("error", (err) => resolve({ status: 0, error: err.message }));
+    upstream.on("error", (err) => resolve({ status: 0, error: redactDetail(err.message) }));
     upstream.end();
   });
   if (r.status !== 200 || !r.body) {
