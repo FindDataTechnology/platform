@@ -78,6 +78,14 @@
 | `cut-fleet-owner-board-cost` | 5 | 中高 | `/api/fleets/owner/board` 8085ms（82 支），每支各跑 spendProjection+assessPersonalAgent(含 listCitablePrecedents limit:500)；N+1 |
 | `reach-documents-when-backend-live` | 2/3 | 中高 | `/knowledge`→`/chat` 重定向；但 `/api/documents` 14 篇 ready + `/api/knowledge/pages` 258 页 wiki + search 200 全在线；pack-declared 门控 `navDeclared` 拦住 |
 
+## 3d. 第三轮（已立项，gitee/main `50ed57fec`）
+
+| change | 步骤 | 优先级 | 真机证据 |
+|---|---|---|---|
+| `surface-trace-failure-reason` | 5 | 中高 | `TracePage.tsx:151` 只渲 summary（空「LLM retry:」），真原因在 `payload.event.data.failure.message`（「500 Failed to validate API key」）不 inline |
+| `age-and-batch-inbox-stale-items` | 4 | 中高 | 30 waiting 中 19 条>7天/最老33天；17 skill-candidate 全 unevaluated、无 TTL/无批量清、评测缺 scenario prompt |
+| `make-fleet-failure-actionable` | 5 | 中高 | 「失败分组·上游17/其它14」不可点；诊断藏 `InspectorDrawer` 每卡「详情」后无提示 |
+
 ## 3b. 下一轮候选（未立项，仅记录）
 
 1. **萬星目录「共 0 个」与 503 并存**：`CatalogView.jsx:307` `catalog-total` 在 `err` 时仍显示「共 0 个」，与 503 文案矛盾。（4a 要求不另立，并入在途 `degrade-wanxing-catalog-honestly` 的 tasks。）
