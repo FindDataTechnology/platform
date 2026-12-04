@@ -30,10 +30,10 @@
 //     as it looked before the loss).
 
 import { mkdir, readFile, readdir, copyFile, writeFile, rm as rmFile, mkdtemp } from "node:fs/promises";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { zstdDecompressSync } from "node:zlib";
 import Database from "better-sqlite3";
 import { normalizeFunctionalRefs } from "../artifact-normalize.js";
@@ -582,8 +582,7 @@ function printReport(report) {
 // Run as a CLI only when this exact file is the entry point. A suffix check is
 // not enough: `test-rebuild-chat-index.mjs` also ends with this file's name, and
 // importing the module from the test suite would then run the CLI.
-const invokedDirectly =
-  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const invokedDirectly = isEntrypoint(import.meta.url);
 if (invokedDirectly) {
   const code = await main();
   process.exit(code);

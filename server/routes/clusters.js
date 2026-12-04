@@ -4,6 +4,7 @@
 
 import * as db from "../../db.js";
 import { getClusterDatabase } from "./clusters-db.js";
+import { publicError } from "../../lib/error-redaction.js";
 
 const CLUSTER_RATE_LIMIT = 10;
 const CLUSTER_RATE_WINDOW = 60 * 60 * 1000;
@@ -188,8 +189,7 @@ export function createClusterRoutes(app, ctx = null) {
       });
     
     } catch (err) {
-      console.error("[cluster] handler error:", err);
-      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
+      if (!res.headersSent) res.status(500).json(publicError(err, { label: "cluster" }));
     }
   });
   
@@ -211,8 +211,7 @@ export function createClusterRoutes(app, ctx = null) {
       }));
       res.json({ clusters });
     } catch (err) {
-      console.error("[cluster] handler error:", err);
-      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
+      if (!res.headersSent) res.status(500).json(publicError(err, { label: "cluster" }));
     }
   });
 
@@ -238,8 +237,7 @@ export function createClusterRoutes(app, ctx = null) {
       });
     
     } catch (err) {
-      console.error("[cluster] handler error:", err);
-      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
+      if (!res.headersSent) res.status(500).json(publicError(err, { label: "cluster" }));
     }
   });
   
@@ -282,8 +280,7 @@ export function createClusterRoutes(app, ctx = null) {
       });
     
     } catch (err) {
-      console.error("[cluster] handler error:", err);
-      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
+      if (!res.headersSent) res.status(500).json(publicError(err, { label: "cluster" }));
     }
   });
   
@@ -315,8 +312,7 @@ export function createClusterRoutes(app, ctx = null) {
       });
     
     } catch (err) {
-      console.error("[cluster] handler error:", err);
-      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
+      if (!res.headersSent) res.status(500).json(publicError(err, { label: "cluster" }));
     }
   });
   
@@ -364,8 +360,7 @@ export function createClusterRoutes(app, ctx = null) {
       });
     
     } catch (err) {
-      console.error("[cluster] handler error:", err);
-      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
+      if (!res.headersSent) res.status(500).json(publicError(err, { label: "cluster" }));
     }
   });
   
@@ -391,8 +386,7 @@ export function createClusterRoutes(app, ctx = null) {
       });
     
     } catch (err) {
-      console.error("[cluster] handler error:", err);
-      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
+      if (!res.headersSent) res.status(500).json(publicError(err, { label: "cluster" }));
     }
   });
   
@@ -420,8 +414,7 @@ export function createClusterRoutes(app, ctx = null) {
       res.json({ clusters: userClusters });
     
     } catch (err) {
-      console.error("[cluster] handler error:", err);
-      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
+      if (!res.headersSent) res.status(500).json(publicError(err, { label: "cluster" }));
     }
   });
 }

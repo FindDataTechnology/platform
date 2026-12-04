@@ -25,6 +25,11 @@ const SOURCE = "en";
 const localeSources = {
   web: {
     dir: path.join(root, "web", "src", "locales"),
+    // Declared language set. Comparing whatever directories happen to exist
+    // proves parity INSIDE the set, not that the set is whole: deleting `fr/`
+    // entirely left the remaining locales in perfect agreement and the gate
+    // green (measured 2026-12-04). Missing locale or zero-key bundle = failure.
+    expected: ["en", "zh-CN", "ja", "fr", "es"],
     locales: () =>
       fs.readdirSync(localeSources.web.dir).filter((d) => fs.statSync(path.join(localeSources.web.dir, d)).isDirectory()),
     load: (locale) =>
@@ -32,6 +37,7 @@ const localeSources = {
   },
   app: {
     dir: path.join(root, "app", "src", "i18n"),
+    expected: ["en", "zh-CN"],
     locales: () =>
       fs.readdirSync(localeSources.app.dir)
         .filter((f) => f.endsWith(".json"))
@@ -55,6 +61,15 @@ for (const [srcName, src] of Object.entries(localeSources)) {
     console.error(`[check-locales] ${srcName}: source locale '${SOURCE}' missing from ${src.dir}`);
     errors++;
     continue;
+  }
+  for (const locale of src.expected) {
+    if (!locales.includes(locale)) {
+      console.error(`[check-locales] ${srcName}: declared locale '${locale}' is missing from ${src.dir}`);
+      errors++;
+    } else if (collectKeys(src.load(locale)).length === 0) {
+      console.error(`[check-locales] ${srcName}/${locale}: empty bundle (0 keys)`);
+      errors++;
+    }
   }
   localeCount += locales.length;
   const sourceKeys = new Set(collectKeys(src.load(SOURCE)));

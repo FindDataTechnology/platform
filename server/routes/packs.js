@@ -30,6 +30,7 @@ import { deriveDeeds, DEED_MODE } from "../../lib/pack-deeds.js";
 import { packUsageWindow } from "../usage-telemetry.js";
 import { getFleetDatabase } from "./fleets-db.js";
 import express from "express";
+import { publicErrorFor } from "../../lib/error-redaction.js";
 
 // Locale track (add-pack-locale-tracks B): installed-pack cards render under
 // the SAME rules as the market — the zh base fields are the main track, a
@@ -179,8 +180,9 @@ export function registerPackRoutes(ctx) {
       const result = fn();
       res.json(result ?? { ok: true });
     } catch (err) {
-      res.status(err.status || 500).json({
-        error: err.message,
+      const { status, body } = publicErrorFor(err);
+      res.status(status).json({
+        ...body,
         ...(err.details ? { details: err.details } : {}),
         ...(err.modifiedSkills ? { modifiedSkills: err.modifiedSkills } : {}),
       });
@@ -327,7 +329,8 @@ export function registerPackRoutes(ctx) {
         meta: { packId, version, target: "yizpack" },
       });
     } catch (err) {
-      return res.status(err.status || 500).json({ error: err.message });
+      const { status, body } = publicErrorFor(err);
+        return res.status(status).json(body);
     }
   });
 
@@ -384,9 +387,9 @@ export function registerPackRoutes(ctx) {
           bundle: { packId: meta.packId, version: meta.version, origin: meta.origin ?? null },
         });
       } catch (err) {
-        return res.status(err.status || 500).json({
-          error: err.message,
-          ...(err.code ? { code: err.code } : {}),
+        const { status, body } = publicErrorFor(err);
+        return res.status(status).json({
+          ...body,
           ...(err.path ? { path: err.path } : {}),
         });
       }
@@ -571,9 +574,9 @@ export function registerPackRoutes(ctx) {
       invalidateMemberFaces();
       res.json({ report, installed });
     } catch (err) {
-      res.status(err.status || 500).json({
-        error: err.message,
-        ...(err.code ? { code: err.code } : {}),
+      const { status, body } = publicErrorFor(err);
+      res.status(status).json({
+        ...body,
         ...(err.details ? { details: err.details } : {}),
       });
     }
@@ -688,9 +691,9 @@ export function registerPackRoutes(ctx) {
         invalidateMemberFaces();
         return res.json({ report, installed, bundle: { packId: meta.packId, version: meta.version, origin: meta.origin ?? null } });
       } catch (err) {
-        return res.status(err.status || 500).json({
-          error: err.message,
-          ...(err.code ? { code: err.code } : {}),
+        const { status, body } = publicErrorFor(err);
+        return res.status(status).json({
+          ...body,
           ...(err.details ? { details: err.details } : {}),
           ...(err.path ? { path: err.path } : {}),
         });

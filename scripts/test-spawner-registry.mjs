@@ -112,8 +112,12 @@ test("spawn→register→up→stop→suspended beats land in the registry", asyn
   assert.equal(row.state, "running");
   assert.equal(row.ownerEmail, email);
   spawner.stop(userId, "test-stop");
-  // /bin/echo exits instantly; the exit handler turns stopping→down→suspended.
-  await new Promise((r) => setTimeout(r, 600));
+  // The stub exits on its own; the exit handler moves stopping→down→suspended.
+  // Poll rather than assume a fixed delay, or a slow first boot flakes.
+  const deadline = Date.now() + 5000;
+  while (db.get(userId)?.state !== "suspended" && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 20));
+  }
   row = db.get(userId);
   assert.equal(row.state, "suspended");
   assert.ok(row.lastBoundAt);
@@ -136,6 +140,62 @@ test("on_demand reaps despite outstanding cron (exemption retirement); always is
   assert.equal(spawner.cells.get("a".repeat(16)).state, "stopping", "on_demand quiet cell reaped (cron exemption superseded)");
   assert.equal(spawner.cells.get("b".repeat(16)).state, "running", "always is never reaped");
   void origStop; void stopped;
+  await spawner.shutdown().catch(() => {});
+  db.close();
+});
+
+test("stopAndWait resolves only after the child process actually exits", async () => {
+  const db = tmpDb();
+  const spawner = createCellRegistry(spawnerConfig(db));
+  const { EventEmitter } = await import("node:events");
+  const id = userIdFor("wait@cell.test");
+  const child = new EventEmitter();
+  child.exitCode = null;
+  child.kill = () => {}; // ignores SIGTERM on purpose
+  spawner.cells.set(id, {
+    userId: id, email: "wait@cell.test", demo: false, state: "running",
+    port: 1, pid: 4242, child, startedAt: NOW, lastTraffic: NOW, error: null,
+  });
+  let settled = false;
+  const p = spawner.stopAndWait(id, "operator suspend").then((v) => { settled = true; return v; });
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(settled, false, "a still-writing process must not read as parked");
+  child.exitCode = 0;
+  child.emit("exit", 0, null);
+  assert.equal(await p, true);
+  await spawner.shutdown().catch(() => {});
+  db.close();
+});
+
+test("stopAndWait reads a SIGKILLed (signal-dead) child as exited", async () => {
+  const db = tmpDb();
+  const spawner = createCellRegistry(spawnerConfig(db));
+  const { spawn } = await import("node:child_process");
+  const id = userIdFor("sigkill@cell.test");
+  // Ignores SIGTERM so the only way out is the SIGKILL escalation. Wait for
+  // the handler to be installed: a SIGTERM arriving before it kills by default.
+  const child = spawn(process.execPath, ["-e", 'process.on("SIGTERM", () => {}); console.log("ready"); setInterval(() => {}, 1000);'], { stdio: ["ignore", "pipe", "ignore"] });
+  await new Promise((r) => child.stdout.once("data", r));
+  spawner.cells.set(id, {
+    userId: id, email: "sigkill@cell.test", demo: false, state: "running",
+    port: 1, pid: child.pid, child, startedAt: NOW, lastTraffic: NOW, error: null,
+  });
+  assert.equal(await spawner.stopAndWait(id, "operator suspend"), true, "exitCode is null on signal death; signalCode proves it exited");
+  assert.equal(child.exitCode, null);
+  assert.equal(child.signalCode, "SIGKILL");
+  await spawner.shutdown().catch(() => {});
+  db.close();
+});
+
+test("stopAndWait refuses to park a starting cell whose child has not materialized", async () => {
+  const db = tmpDb();
+  const spawner = createCellRegistry(spawnerConfig(db));
+  const id = userIdFor("starting@cell.test");
+  spawner.cells.set(id, {
+    userId: id, email: "starting@cell.test", demo: false, state: "starting",
+    port: 1, pid: null, child: null, startedAt: NOW, lastTraffic: NOW, error: null,
+  });
+  assert.equal(await spawner.stopAndWait(id, "operator suspend"), false, "a spawn may still write its stores; parking now would lie");
   await spawner.shutdown().catch(() => {});
   db.close();
 });

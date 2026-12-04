@@ -37,6 +37,7 @@ import {
   ackProjection,
   idemKeyFor,
 } from "../lib/caas-envelope.js";
+import { redactDetail } from "../lib/error-redaction.js";
 
 const RATE_WINDOW_MS = 60 * 60 * 1000; // dense-window merge window (1h,防洪同款)
 const MAX_PER_WINDOW = 10; // beyond this, merge into one count+sample line
@@ -356,7 +357,7 @@ export function registerFleetRoomBridge(app, {
         }
         results.push({ ref: member.ref, ok: true, inviteId });
       } catch (err) {
-        results.push({ ref: member.ref, ok: false, error: err.message });
+        results.push({ ref: member.ref, ok: false, error: redactDetail(err.message) });
       }
     }
     // Summon carries the subscription with it (spec: 召唤=邀请+订阅两层效果).

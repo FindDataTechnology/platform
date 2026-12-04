@@ -8,6 +8,7 @@
 
 import * as dbModule from "../db.js";
 import { assertSurfaceSpec } from "../lib/surface-spec.js";
+import { redactDetail } from "../lib/error-redaction.js";
 
 const D = () => dbModule.getDb();
 const ROW = "id, pack_id, surface_id, surface_spec, evidence, status, proposed_by, created_at, decided_at, decided_by, lineage";
@@ -42,7 +43,7 @@ export function surfaceCandidateStore() {
       try {
         spec = assertSurfaceSpec(surfaceSpec);
       } catch (err) {
-        return { error: err.message, code: "INVALID_SURFACE", fields: err.errors?.map((e) => e.entry) ?? [] };
+        return { error: redactDetail(err.message), code: "INVALID_SURFACE", fields: err.errors?.map((e) => e.entry) ?? [] };
       }
       const checked = checkEvidence(evidence);
       if (!checked.ok) return { ...checked };

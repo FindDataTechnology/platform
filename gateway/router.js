@@ -26,7 +26,7 @@ export { RETRY_AFTER_SECS };
 // Transport failures that mean "the executor is not there", as opposed to a
 // request-level error the cell itself answered. Only these take a shard down.
 const CONNECT_FAILURE_CODES = new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT", "ECONNRESET", "EAI_AGAIN"]);
-function isConnectFailure(err) {
+export function isConnectFailure(err) {
   if (!err) return false;
   if (CONNECT_FAILURE_CODES.has(err.code)) return true;
   return /timed? ?out/i.test(err.message || "");

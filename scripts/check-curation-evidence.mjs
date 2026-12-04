@@ -26,6 +26,7 @@
 // Exit: 0 clean (or warn), 1 violations (named), 2 usage.
 
 import { existsSync, readFileSync } from "node:fs";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadPluginCatalog } from "../server/plugin-catalog.js";
@@ -142,6 +143,6 @@ function main(argv) {
 
 // Only run as a CLI. The judge is importable (the gate's own tests use it), and
 // an unconditional process.exit() at import time would kill its importers.
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isEntrypoint(import.meta.url)) {
   process.exit(main(process.argv.slice(2)));
 }

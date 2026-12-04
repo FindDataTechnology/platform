@@ -190,6 +190,7 @@ test("a hosted harness passes the gate", async () => {
   const out = await deployOnce({ board: boardWith(["dsh", "acp-claude-code"]), declaredHarness: "acp-claude-code" });
   assert.notEqual(out.body.code, "HARNESS_NOT_HOSTED", JSON.stringify(out.body));
   assert.ok(out.status < 400, `deploy should pass (got ${out.status}: ${JSON.stringify(out.body).slice(0, 200)})`);
+  assert.equal(out.body.mintedKeyIds, undefined, "a pasted key is never reported as a mint");
 });
 
 test("an override outside the pack's declared set is refused (add-harness-selection)", async () => {
@@ -212,6 +213,9 @@ test("a declared and hosted override passes", async () => {
 test("no pasted key: the deploy auto-mints one under the deployer account", async () => {
   const out = await deployOnce({ board: boardWith(["dsh"]), declaredHarness: null, autoMint: true });
   assert.ok(out.status < 400, JSON.stringify(out.body).slice(0, 200));
+  // The mint response id rides back to the caller — the only honest
+  // "the platform minted this" signal (the facade records it verbatim).
+  assert.deepEqual(out.body.mintedKeyIds, [9001]);
 });
 
 test("an unknown harness set degrades open (older runner / board down)", async () => {

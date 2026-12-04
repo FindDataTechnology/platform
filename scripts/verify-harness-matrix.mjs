@@ -23,6 +23,7 @@
 // scripts/test-harness-verification-pin.mjs).
 
 import { spawn, spawnSync } from "node:child_process";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
@@ -421,6 +422,6 @@ async function main() {
   console.log(`[harness-verify] wrote ${writeReport(entries)}`);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isEntrypoint(import.meta.url)) {
   main().catch((err) => { console.error("[harness-verify]", err); process.exit(1); });
 }

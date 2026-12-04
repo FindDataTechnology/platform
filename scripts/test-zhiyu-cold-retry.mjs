@@ -42,7 +42,7 @@ test("a retryable cold-start failure is retried and the turn still answers", asy
   let n = 0;
   const { zhiyu, roomId, j, close } = await boot(async () => {
     n += 1;
-    if (n <= 2) { const e = new Error("connect ECONNREFUSED 127.0.0.1:3001"); throw e; }
+    if (n <= 2) { const e = new Error("connect ECONNREFUSED 127.0.0.1:3001"); e.code = "ECONNREFUSED"; throw e; }
     return { text: "冷启动后仍答上了" };
   });
   await j("POST", `/api/zhiyu/rooms/${roomId}/messages`, { content: "本周进展" });

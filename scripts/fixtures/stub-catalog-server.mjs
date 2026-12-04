@@ -13,7 +13,7 @@
 // createStubServer(), or run directly for a manual smoke:
 //   node scripts/fixtures/stub-catalog-server.mjs --dropped 3   # prints port
 import http from "node:http";
-import { pathToFileURL } from "node:url";
+import { isEntrypoint } from "../lib/entrypoint.mjs";
 
 export function createStubServer({ dropped = 0, coerced = 0, marketplaceFail = false, facadeAbsent = false } = {}) {
   const server = http.createServer((req, res) => {
@@ -51,7 +51,7 @@ export function createStubServer({ dropped = 0, coerced = 0, marketplaceFail = f
   };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isEntrypoint(import.meta.url)) {
   const arg = (name) => Number(process.argv[process.argv.indexOf(name) + 1]) || 0;
   const stub = createStubServer({ dropped: arg("--dropped"), coerced: arg("--coerced") });
   stub.listen().then((base) => {

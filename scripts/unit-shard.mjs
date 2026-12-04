@@ -23,6 +23,7 @@
 // `--run` is what a developer uses instead of the full suite:
 //   npm run test:unit:shard -- 3 8
 import { spawnSync } from "node:child_process";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -377,7 +378,7 @@ function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isEntrypoint(import.meta.url)) {
   try {
     process.exit(main(process.argv.slice(2)));
   } catch (e) {

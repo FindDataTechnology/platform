@@ -348,8 +348,11 @@ export function createCellRegistry(config) {
   // SQLite stores — forever, and a replacement must never leave two live
   // processes writing the same data root.
   const KILL_GRACE_MS = 5000;
+  // Signal death leaves exitCode null, so treating null as "still running"
+  // makes a SIGKILLed process unreadable as gone (and waits out the backstop).
+  const hasExited = (child) => !child || child.exitCode !== null || child.signalCode != null;
   async function terminateChild(child, userId) {
-    if (!child || child.exitCode !== null) return;
+    if (hasExited(child)) return;
     await new Promise((resolve) => {
       let settled = false;
       let escalate = null;
@@ -364,10 +367,10 @@ export function createCellRegistry(config) {
       child.once("exit", done);
       // Re-check after subscribing: an exit between the caller's check and the
       // listener attach would otherwise only be caught by the backstop timer.
-      if (child.exitCode !== null) return done();
+      if (hasExited(child)) return done();
       child.kill("SIGTERM");
       escalate = setTimeout(() => {
-        if (child.exitCode === null) {
+        if (!hasExited(child)) {
           console.warn(`[gateway] cell ${userId} ignored SIGTERM for ${KILL_GRACE_MS}ms — SIGKILL`);
           child.kill("SIGKILL");
         }
@@ -1191,5 +1194,32 @@ export function createCellRegistry(config) {
     return cells.delete(userId);
   }
 
-  return { ensure, record, status, statusWithDisk, diskMeter, stop, drop, shutdown, cells, reapIdle };
+  // Stop and wait for the process to actually be gone. Callers that park the
+  // registry row (operator suspend → migration) MUST use this: firing `down`
+  // right after a SIGTERM would mark the cell suspended while it is still
+  // writing its SQLite stores. Returns false when the process outlived the
+  // SIGKILL backstop, so the caller can refuse to park instead of lying.
+  async function stopAndWait(userId, reason) {
+    let cell = cells.get(userId);
+    // A spawn registered in-flight has not assigned cell.child yet. Treating
+    // "no child" as gone would park the row while the process is about to
+    // start writing its stores. Wait for the spawn to materialize, then stop
+    // the process it produced before answering.
+    if ((!cell || (cell.state === "starting" && !cell.child)) && inflight.has(userId)) {
+      try { await inflight.get(userId); } catch { /* failed spawn leaves no writer */ }
+      cell = cells.get(userId);
+    }
+    if (!cell) return true; // no live process here — nothing can be writing
+    if (cell.state === "starting" && !cell.child) {
+      // Still not materialized and no in-flight spawn to await: cannot prove
+      // the cell is gone, so refuse to park rather than lie.
+      return false;
+    }
+    const child = cell.child;
+    stop(userId, reason);
+    await terminateChild(child, userId);
+    return hasExited(child);
+  }
+
+  return { ensure, record, status, statusWithDisk, diskMeter, stop, stopAndWait, drop, shutdown, cells, reapIdle };
 }

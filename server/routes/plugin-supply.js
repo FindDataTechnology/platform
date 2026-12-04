@@ -32,6 +32,7 @@ import { storeDir } from "../../paths.js";
 import { deriveRequestState, loadPluginCatalog, pluginSupplyState } from "../plugin-catalog.js";
 // The outward projection (design D5) — never assembled by hand here.
 import { evidenceSummary } from "../../lib/curation-evidence.js";
+import { publicErrorFor } from "../../lib/error-redaction.js";
 
 const DEFAULT_DEPLOYMENT_ID = "local";
 
@@ -122,8 +123,8 @@ export function registerPluginSupplyRoutes(ctx = {}, opts = {}) {
   const requesterOf = (req) => req.user?.email || ctx.cellUserEmail || "owner@local";
 
   const fail = (res, err) => {
-    const status = err?.status || 500;
-    res.status(status).json({ error: err?.message || "Internal error" });
+    const { status, body } = publicErrorFor(err);
+    res.status(status).json(body);
   };
 
   app.get("/api/plugin-catalog", async (_req, res) => {

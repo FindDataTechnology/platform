@@ -11,8 +11,8 @@
 //   node scripts/migrate-knowledge-space.mjs --space account-default --apply
 //   node scripts/migrate-knowledge-space.mjs --revert [--apply]
 import fs from "node:fs";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 const MANIFEST = ".knowledge-space-migration.json";
 const RESERVED = new Set(["index.md", "log.md"]);
@@ -82,7 +82,7 @@ export function revertSpace({ dir, apply = false } = {}) {
   return { space: manifest.space, files: reverted, skipped, applied: apply };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isEntrypoint(import.meta.url)) {
   const args = process.argv.slice(2);
   const apply = args.includes("--apply");
   const revert = args.includes("--revert");

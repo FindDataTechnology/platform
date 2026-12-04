@@ -1131,6 +1131,22 @@ test("upgrade: a declared cadence updates but keeps the owner's pause flag", asy
   assert.equal(ceo.cadence.enabled, true, "the owner's enable/pause decision survives");
 });
 
+test("upgrade: re-applying the SAME version is a no-op and leaves members untouched", async () => {
+  const deps = provisionDeps({ catalogIds: new Set(["tpl-ceo", "tpl-shop", "user-assist"]) });
+  const first = await provisionFleetFromTemplate({
+    packId: "pack_same", version: "1.0.0", manifest: goodManifest(), ownerEmail: "owner@test", deps,
+  });
+  const fleet = fleetDb.getFleet(first.fleet.id);
+  const ceoBefore = fleetDb.getMember(fleet.sourceTemplate.memberRefs.ceo);
+  // The owner customizes a field the template also declares — a same-version
+  // re-deploy must NOT rewrite it back.
+  fleetDb.updateMember(ceoBefore.id, { model: "user-model" });
+  const up = await upgradeFleetFromTemplate({ existingFleet: fleet, version: "1.0.0", manifest: goodManifest(), deps });
+  assert.equal(up.ok, true, up.error);
+  assert.equal(up.upgraded, false, "same version is a no-op");
+  assert.equal(fleetDb.getMember(ceoBefore.id).model, "user-model", "declared field rewrite must not run on a no-op");
+});
+
 test("upgrade: legacy fleet without memberRefs falls back to unique title/target, no duplicates", async () => {
   // Pre-anchor shape: sourceTemplate carries only packId/version.
   const leg = fleetDb.createFleet({ id: "fleet_legacy", name: "旧舰队", ownerEmail: "owner@test", sourceTemplate: { packId: "pack_legacy", version: "1.0.0" } });

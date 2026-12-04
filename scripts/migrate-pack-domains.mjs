@@ -16,7 +16,7 @@
 //   迁移完再 cp 回去之前先停 pod 或确认无人写（facet 单副本、WAL）。
 
 import Database from "better-sqlite3";
-import { pathToFileURL } from "node:url";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { domainsForCategory, domainLabelOf } from "../lib/pack-taxonomy.js";
 
 /** Dry-run plan: one row per pack that WOULD receive a domain set. */
@@ -95,6 +95,6 @@ function main(argv) {
 }
 
 // Import-safe: the CLI body runs only when executed directly.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isEntrypoint(import.meta.url)) {
   main(process.argv.slice(2));
 }

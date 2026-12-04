@@ -13,6 +13,7 @@ import { WEB_DIST } from "../context.js";
 import { applySpaHeaders, SHELL_CACHE_CONTROL } from "../../lib/spa-static-headers.js";
 import { authorizationPolicy } from "../../lib/agent-authorization.js";
 import { storeDir } from "../../paths.js";
+import { publicError, redactDetail } from "../../lib/error-redaction.js";
 import { listProjects, upsertProjectByName, renameProject, listInstalledPacks, getProjectById, getProjectByPath } from "../../db.js";
 import * as taskEngine from "../../task-engine.js";
 import { getFleetDatabase } from "./fleets-db.js";
@@ -386,7 +387,7 @@ export function registerMiscRoutes(ctx) {
     try {
       res.json(await catalog.refresh(req.user ?? null));
     } catch (err) {
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -422,7 +423,7 @@ export function registerMiscRoutes(ctx) {
       res.json({ url: `${ui}/?session_token=${data.token}&apiURL=${api}` });
     } catch (err) {
       console.error(`[apps] connect session for '${req.params.id}' failed:`, err.message);
-      res.status(502).json({ error: err.message });
+      res.status(502).json({ error: redactDetail(err.message) });
     }
   });
 
@@ -1094,7 +1095,7 @@ export function registerMiscRoutes(ctx) {
       });
     } catch (e) {
       // A broken projection must not read as "healthy queue".
-      res.status(500).json({ error: `queue health unavailable: ${e?.message || e}` });
+      res.status(500).json({ error: `queue health unavailable: ${redactDetail(e?.message || e)}` });
     }
   });
 
@@ -1171,7 +1172,7 @@ export function registerMiscRoutes(ctx) {
         return res.status(400).json({ error: "同名文件已存在，请换一个项目名" });
       }
     } catch (err) {
-      return res.status(500).json({ error: `创建项目目录失败：${err.message}` });
+      return res.status(500).json(publicError(err, { message: "创建项目目录失败", code: "project_mkdir_failed", label: "projects" }));
     }
     // A project name maps to a shared directory, so an existing row here may
     // be someone else's project: attaching would expose its id/path and hand

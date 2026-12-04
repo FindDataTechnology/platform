@@ -390,3 +390,99 @@ times out SHALL mark the shard unhealthy; a 2xx response SHALL mark it healthy.
 
 - **WHEN** an active probe gets a non-2xx response or times out
 - **THEN** the shard is marked unhealthy
+
+### Requirement: A cell-down response SHALL NOT expose the executor address
+
+When a forwarded request fails because the executor is unreachable, the gateway
+SHALL answer a programmatic client with a generic error body (`Cell unavailable`)
+that carries no upstream host, port, or transport detail. The concrete failure
+MAY be logged server-side only after redacting any `host:port` address.
+
+#### Scenario: JSON failure body is generic
+
+- **WHEN** an API request fails to connect to the executor with `ECONNREFUSED 127.0.0.1:41234`
+- **THEN** the response body is `{"error":"Cell unavailable"}`
+- **AND** it contains no `127.0.0.1:41234` or any other executor address
+
+#### Scenario: the detail is still diagnosable for operators
+
+- **WHEN** the same failure is logged
+- **THEN** the log names the failure kind (e.g. `ECONNREFUSED`)
+- **AND** the executor address appears only as a redacted `<host:port>`
+
+### Requirement: Anonymous shard-0 forwarding SHALL share the passive health signal
+
+When the router forwards unauthenticated traffic (login surface, pages, static
+assets, SPA shell) to shard 0, a transport failure that means the executor is
+unreachable SHALL mark shard 0 unhealthy, exactly as the authenticated path
+does. A request-level error answered by a reachable executor MUST NOT mark it
+unhealthy.
+
+#### Scenario: anonymous failure takes shard 0 out
+
+- **WHEN** an anonymous forwarded request gets `ECONNREFUSED`
+- **THEN** the next anonymous request is answered `503` at the router with a `Retry-After` header
+- **AND** it is not forwarded to shard 0 during the cooldown
+
+### Requirement: Upstream forwarding SHALL be bounded by a timeout
+
+The router's HTTP and WebSocket forwarding SHALL apply an upstream deadline
+configured by `SHARD_UPSTREAM_TIMEOUT_MS` (milliseconds; default `30000`; `0`
+disables; invalid values fall back to the default). The deadline SHALL cover
+connection establishment and the wait for the first upstream answer — the HTTP
+response headers or the WebSocket handshake reply. A response or stream that has
+started answering MUST NOT be cut off.
+
+#### Scenario: a normal response is not cut off
+
+- **WHEN** the executor answers within the deadline
+- **THEN** the response is forwarded unchanged
+- **AND** the shard is not marked unhealthy
+
+### Requirement: An upstream timeout SHALL fail the request with 503 and mark the shard unhealthy
+
+On expiry of the deadline the router SHALL abort the upstream request, mark that
+shard unhealthy, and answer the caller `503` with a `Retry-After` header. A
+client that disconnects or errors first MUST NOT mark the shard unhealthy.
+
+#### Scenario: an executor accepts the connection and never answers
+
+- **WHEN** a forwarded HTTP request's executor accepts the connection but no response headers arrive within the deadline
+- **THEN** the upstream request is aborted
+- **AND** the caller receives `503` with `Retry-After`
+- **AND** the shard is marked unhealthy
+- **AND** the next request bound to that shard is answered `503` at the router without being forwarded
+
+#### Scenario: a client disconnect is not executor death
+
+- **WHEN** the client disconnects before the executor answers
+- **THEN** the upstream request is aborted
+- **AND** the shard is not marked unhealthy
+
+#### Scenario: a WebSocket upstream never completes the handshake
+
+- **WHEN** an upgrade's upstream accepts the connection but no handshake reply arrives within the deadline
+- **THEN** the client socket receives `503` with `Retry-After`
+- **AND** the shard is marked unhealthy
+- **AND** the next upgrade bound to that shard is answered `503` at the router without dialling the executor again
+
+### Requirement: Upstream death after headers fails the client promptly
+
+When a cell's response connection dies after the response headers have been sent but before the body completes, the gateway SHALL terminate the client connection promptly instead of leaving it open. The gateway SHALL NOT impose a total-duration cap on a streaming response that is still delivering data; it MAY apply a configurable idle timeout (`GATEWAY_PROXY_IDLE_TIMEOUT_MS`, default disabled) that closes only a stream which has produced no data for the configured interval.
+
+#### Scenario: cell killed mid-body closes the client
+
+- **WHEN** a cell sends response headers and part of the body, then its connection is destroyed before the body completes
+- **THEN** the gateway terminates the client's response promptly rather than leaving it to hang until the client's own timeout
+- **AND** the bytes already delivered are the bytes the client received
+
+#### Scenario: a normal long stream is not truncated
+
+- **WHEN** a cell streams a response body over time and ends it normally
+- **THEN** the client receives the complete body and a normal completion
+
+#### Scenario: idle timeout closes only a silent stream
+
+- **WHEN** `GATEWAY_PROXY_IDLE_TIMEOUT_MS` is set and a cell sends response headers then no further data for the configured interval
+- **THEN** the gateway closes the client's stream
+- **AND** a stream that keeps delivering data is never closed by this timeout

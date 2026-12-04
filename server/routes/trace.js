@@ -3,6 +3,7 @@
 import * as traceModule from "../trace.js";
 import * as chatHistory from "../../chat-history.js";
 import { getFleetDatabase } from "./fleets-db.js";
+import { publicError } from "../../lib/error-redaction.js";
 
 // Trace rows carry the raw turn payload (prompts, tool results). They are as
 // private as the chat session they belong to, so they use the SAME ownership
@@ -70,7 +71,7 @@ export function registerTraceRoutes(ctx) {
       res.json({ turns: annotated, total });
     } catch (err) {
       console.error("[trace] list error:", err.message);
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -86,7 +87,7 @@ export function registerTraceRoutes(ctx) {
       res.json({ turnId: req.params.id, events });
     } catch (err) {
       console.error("[trace] get error:", err.message);
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 }

@@ -41,6 +41,7 @@ import { meetingMinutes } from "./meeting-agent.js";
 import { meetingCapability, recordingStore } from "../../server/meeting-capability.js";
 import { s3GetObject } from "../../lib/s3.js";
 import { createRoomSpeech, registerZhiyuRoomSpeech } from "./room-speech.js";
+import { redactDetail } from "../../lib/error-redaction.js";
 
 // Request-level idempotency key (fix-zhiyu-room-message-idempotency): a client
 // retry reuses its clientMsgId, so at most one row exists per key. Empty/absent
@@ -2655,7 +2656,7 @@ export function registerZhiyuRoutes(app, {
       res.json({ decision: result.decision, created: result.created });
     } catch (err) {
       if (err instanceof RoomDecisionError) {
-        return res.status(err.status).json({ error: err.message, code: err.code });
+        return res.status(err.status).json({ error: redactDetail(err.message), code: err.code });
       }
       res.status(503).json({ error: String(err?.message ?? err), code: "promotion_failed" });
     }

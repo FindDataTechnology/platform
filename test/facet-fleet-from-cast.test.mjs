@@ -133,14 +133,18 @@ import { registerFleetRoutes } from "../facet/fleets-routes.js";
 describe("POST /api/fleets/from-pack", () => {
   let server, base, rdb;
   const fakeRegistry = {
-    packRowPublic: (id) => (id === "pack_ok" ? { id } : id === "pack_nofleet" ? { id } : null),
-    versions: (id) => (id === "pack_ok" || id === "pack_nofleet" ? [{ version: 1 }] : { error: "not_found" }),
+    visibleTo: () => true, // the route only reaches the pack gate when the pack is visible
+    packRowPublic: (id) =>
+      id === "pack_ok" ? { id } : id === "pack_nofleet" ? { id } : id === "pack_unlisted" ? { id, unlisted: true, author_email: "stranger@x" } : null,
+    versions: (id) => (id === "pack_ok" || id === "pack_nofleet" || id === "pack_unlisted" ? [{ version: 1 }] : { error: "not_found" }),
     getVersion: (id, v) =>
       id === "pack_ok"
         ? { id, version: v, manifest }
-        : id === "pack_nofleet"
-          ? { id, version: v, manifest: { name: "x" } }
-          : null,
+        : id === "pack_unlisted"
+          ? { id, version: v, manifest }
+          : id === "pack_nofleet"
+            ? { id, version: v, manifest: { name: "x" } }
+            : null,
   };
 
   before(async () => {
@@ -201,6 +205,15 @@ describe("POST /api/fleets/from-pack", () => {
   it("404s an unknown pack", async () => {
     const r = await post({ packId: "pack_missing" });
     assert.equal(r.status, 404);
+  });
+
+  it("404s an unlisted pack authored by someone else (pack-visibility posture)", async () => {
+    const before = rdb.listFleets({ ownerEmail: "owner@x" }).length;
+    // pack_unlisted: unlisted, author is a stranger — visibleTo (absent in
+    // this fake) would pass, so only the unlisted gate can refuse.
+    const r = await post({ packId: "pack_unlisted" });
+    assert.equal(r.status, 404);
+    assert.equal(rdb.listFleets({ ownerEmail: "owner@x" }).length, before, "no fleet is created");
   });
 });
 

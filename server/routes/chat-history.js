@@ -6,6 +6,7 @@
 // routes behave exactly as before.
 
 import express from "express";
+import { publicError } from "../../lib/error-redaction.js";
 
 export function registerChatHistoryRoutes(ctx) {
   const { app, chatHistory } = ctx;
@@ -51,7 +52,7 @@ export function registerChatHistoryRoutes(ctx) {
       });
     } catch (err) {
       console.error("[chat-history] list error:", err.message);
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -64,7 +65,7 @@ export function registerChatHistoryRoutes(ctx) {
       res.json(sess);
     } catch (err) {
       console.error("[chat-history] get error:", err.message);
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -106,7 +107,7 @@ export function registerChatHistoryRoutes(ctx) {
       });
     } catch (err) {
       console.error("[chat-history] export error:", err.message);
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -120,7 +121,7 @@ export function registerChatHistoryRoutes(ctx) {
       res.json({ id });
     } catch (err) {
       console.error("[chat-history] new error:", err.message);
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -142,7 +143,7 @@ export function registerChatHistoryRoutes(ctx) {
       if (err?.code === "active") return res.status(409).json({ error: err.message });
       if (err?.code === "not_found") return res.status(404).json({ error: err.message });
       console.error("[chat-history] delete error:", err.message);
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -176,7 +177,7 @@ export function registerChatHistoryRoutes(ctx) {
         return res.status(400).json({ error: err.message, code: err.code });
       }
       console.error("[chat-history] rename error:", err.message);
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 }

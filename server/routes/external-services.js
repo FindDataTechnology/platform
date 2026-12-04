@@ -12,6 +12,14 @@
 //                    here on the server where the catalog is read at startup)
 //   - missing     → no Authorization header sent (public upstream)
 //
+// The server-held token is authoritative: any client-supplied Authorization is
+// stripped. The embedded page is same-origin, so without this a script from the
+// third-party page could replace the server credential with its own. An app
+// whose upstream genuinely needs the caller's session token opts in per id via
+// EXTERNAL_AUTH_PASSTHROUGH (comma-separated catalog ids, default empty);
+// listed apps forward the client header when present and fall back to the
+// server token otherwise.
+//
 // Authenticated by the same forward-auth gate as the rest of the app; the
 // embedded page lives on a same-origin /external/:appId path so the iframe
 // inherits the session cookie when applicable.
@@ -19,11 +27,12 @@
 // Generic token-injecting reverse proxy for embedding an external web UI
 // same-origin in an <iframe>. Forwards method/body/query to getBase() + the
 // upstream path, injects `Authorization: Bearer <getToken(upstream)>`, strips
-// any client-supplied Authorization, injects a <base href="<prefix>/"> tag into
-// HTML so relative assets resolve under the proxy prefix, rewrites Location
-// redirects to stay under <prefix>, and drops content-encoding/length (Node's
-// fetch decompresses the body; express recomputes length).
-function createWebProxy({ prefix, getBase, getToken, label = "Upstream" }) {
+// any client-supplied Authorization (unless `allowClientAuth` is set for this
+// app), injects a <base href="<prefix>/"> tag into HTML so relative assets
+// resolve under the proxy prefix, rewrites Location redirects to stay under
+// <prefix>, and drops content-encoding/length (Node's fetch decompresses the
+// body; express recomputes length).
+function createWebProxy({ prefix, getBase, getToken, allowClientAuth = false, label = "Upstream" }) {
   const pathRe = new RegExp(`^${prefix}`);
   return async function webProxy(req, res) {
     const base = getBase();
@@ -31,19 +40,14 @@ function createWebProxy({ prefix, getBase, getToken, label = "Upstream" }) {
     if (upstream === "") upstream = "/";
     const url = base + upstream;
 
-    // A client-supplied Authorization header is forwarded (so upstream session
-    // tokens work end-to-end); when absent, the server-held token is injected.
-    // This keeps the server-held credential off the wire when a per-request
-    // token is provided.
     const ct = req.headers["content-type"];
     const reqHeaders = {};
     if (ct) reqHeaders["content-type"] = ct;
-    if (req.headers.authorization) {
-      reqHeaders.authorization = req.headers.authorization;
-    } else {
-      const token = getToken(upstream);
-      if (token) reqHeaders.authorization = `Bearer ${token}`;
-    }
+    const token = getToken(upstream);
+    const auth = allowClientAuth && req.headers.authorization
+      ? req.headers.authorization
+      : (token ? `Bearer ${token}` : null);
+    if (auth) reqHeaders.authorization = auth;
 
     // JSON bodies were parsed by express.json → stringify; other content types
     // (multipart, form) are read raw from the stream.
@@ -120,6 +124,12 @@ function createWebProxy({ prefix, getBase, getToken, label = "Upstream" }) {
 export function registerExternalServiceRoutes(ctx) {
   const { app, catalog } = ctx;
 
+  // Explicit, default-empty allow-list, resolved at startup alongside the
+  // per-app credentials (env changes take effect on restart).
+  const passthroughIds = new Set(
+    (process.env.EXTERNAL_AUTH_PASSTHROUGH || "").split(",").map((s) => s.trim()).filter(Boolean),
+  );
+
   // Register a /external/:appId proxy for every external-service in the
   // catalog. Registered AFTER the app's own /api/* routes so those win on
   // conflict. Unknown /external/:appId values 404 — getExternalServices() is
@@ -132,6 +142,7 @@ export function registerExternalServiceRoutes(ctx) {
       prefix: `/external/${svc.id}`,
       getBase: () => svc.url,
       getToken: () => apiKey,
+      allowClientAuth: passthroughIds.has(svc.id),
       label: svc.name || svc.id,
     });
     app.all(`/external/${svc.id}`, proxy);

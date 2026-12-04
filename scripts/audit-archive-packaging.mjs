@@ -22,6 +22,7 @@
 //   node scripts/audit-archive-packaging.mjs [--root .] [--json]
 
 import { spawnSync } from "node:child_process";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 
@@ -273,6 +274,6 @@ function main() {
   process.exit(result.ok ? 0 : 1);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntrypoint(import.meta.url)) {
   main();
 }

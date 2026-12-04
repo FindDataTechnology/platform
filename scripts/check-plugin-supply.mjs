@@ -22,6 +22,7 @@
 // Exit: 0 clean, 1 violation (named), 2 usage.
 
 import { existsSync, readFileSync } from "node:fs";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateSupplyManifest, allowedClassesOf } from "../lib/plugin-contribution-spec.js";
@@ -152,6 +153,6 @@ function main(argv) {
   return 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isEntrypoint(import.meta.url)) {
   process.exit(main(process.argv.slice(2)));
 }

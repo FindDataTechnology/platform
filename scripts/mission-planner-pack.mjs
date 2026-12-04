@@ -191,9 +191,8 @@ export function buildManifest() {
 
 // ── main（仅直接运行时执行；导入复用 buildManifest 不触发）──────────────────
 
-import { fileURLToPath } from "node:url";
-import { resolve } from "node:path";
-const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+import { isEntrypoint } from "./lib/entrypoint.mjs";
+const isMain = isEntrypoint(import.meta.url);
 
 async function platform(method, p, body) {
   return fetch(`${PLATFORM}${p}`, {

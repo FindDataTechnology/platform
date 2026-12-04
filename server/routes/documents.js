@@ -9,6 +9,7 @@ import { removeUploadDir, saveUploadFile } from "./files.js";
 // The semantic-rung settings live in the search module, not in documents.js:
 // they gate retrieval and embedding, not ingestion.
 import * as librarySearch from "../../documents-search.js";
+import { publicErrorFor, redactDetail } from "../../lib/error-redaction.js";
 
 export function registerDocumentRoutes(ctx) {
   const { app, db, documents, collections, upload } = ctx;
@@ -71,7 +72,8 @@ export function registerDocumentRoutes(ctx) {
       }
       res.json({ ...result, preview });
     } catch (err) {
-      res.status(err.status || 500).json({ error: err.message });
+      const { status, body } = publicErrorFor(err);
+      res.status(status).json(body);
     }
   });
 
@@ -85,7 +87,8 @@ export function registerDocumentRoutes(ctx) {
       if (content === null) return res.status(404).json({ error: "Not found" });
       res.json({ content });
     } catch (err) {
-      res.status(err.status || 500).json({ error: err.message });
+      const { status, body } = publicErrorFor(err);
+      res.status(status).json(body);
     }
   });
 
@@ -126,7 +129,8 @@ export function registerDocumentRoutes(ctx) {
       const collection = await collections.createCollection({ name, description, projectId: projectId ?? null });
       res.json(collection);
     } catch (err) {
-      res.status(err.status || 500).json({ error: err.message });
+      const { status, body } = publicErrorFor(err);
+      res.status(status).json(body);
     }
   });
 
@@ -136,7 +140,8 @@ export function registerDocumentRoutes(ctx) {
       const collection = await collections.renameCollection(req.params.id, { name, description });
       res.json(collection);
     } catch (err) {
-      res.status(err.status || 500).json({ error: err.message });
+      const { status, body } = publicErrorFor(err);
+      res.status(status).json(body);
     }
   });
 
@@ -150,7 +155,8 @@ export function registerDocumentRoutes(ctx) {
       const docs = await collections.listCollectionDocuments(req.params.id);
       res.json({ documents: docs });
     } catch (err) {
-      res.status(err.status || 500).json({ error: err.message });
+      const { status, body } = publicErrorFor(err);
+      res.status(status).json(body);
     }
   });
 
@@ -161,7 +167,8 @@ export function registerDocumentRoutes(ctx) {
       await collections.addDocument(req.params.id, documentId);
       res.json({ ok: true });
     } catch (err) {
-      res.status(err.status || 500).json({ error: err.message });
+      const { status, body } = publicErrorFor(err);
+      res.status(status).json(body);
     }
   });
 
@@ -199,7 +206,7 @@ export function registerDocumentRoutes(ctx) {
       try {
         backfill = await librarySearch.backfillVectors();
       } catch (err) {
-        backfill = { status: "failed", error: err.message };
+        backfill = { status: "failed", error: redactDetail(err.message) };
       }
     }
     res.json({ ok: true, state: out.state, backfill, usage: librarySearch.embedUsage() });

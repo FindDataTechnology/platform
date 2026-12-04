@@ -512,6 +512,12 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       if (!registry.visibleTo?.(pack, user, { admin: isAdmin(user) })) {
         return res.status(404).json({ error: `pack '${packId}' not found` });
       }
+      // Unlisted packs stay author-or-admin everywhere (pack-visibility posture,
+      // same gate as gateway/packs.js versions route): casting a stranger's
+      // unlisted pack would leak its posts/KPI.
+      if (pack.unlisted && pack.author_email !== user.email && !isAdmin(user)) {
+        return res.status(404).json({ error: `pack '${packId}' not found` });
+      }
       const v = Number(req.body?.version);
       const versionList = registry.versions?.(packId);
       const latestVersion = Array.isArray(versionList) && versionList.length ? versionList[0]?.version : null;

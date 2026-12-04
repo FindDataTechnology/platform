@@ -42,6 +42,7 @@ import * as catalog from "../catalog.js";
 import { DELEGATION_DEPTH_BOUND, resolveGatewayCredential, runA2aTurn, outboundDelegationDepth } from "./a2a-client.js";
 import { recordTurnEvent } from "./fleet-events.js";
 import { getFleetDatabase } from "./routes/fleets-db.js";
+import { redactDetail } from "../lib/error-redaction.js";
 
 /** A refusal the caller can act on, distinguished from a transport failure. */
 function namedError(code, message) {
@@ -146,7 +147,7 @@ export function createTeamDispatch({
     } catch (err) {
       outcome = {
         ok: false,
-        error: err?.message || String(err),
+        error: redactDetail(err?.message || String(err)),
         ...(err?.code ? { detail: { errorCode: String(err.code) } } : {}),
       };
       throw err;

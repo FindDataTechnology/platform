@@ -24,6 +24,7 @@
 // Run from a dev machine holding gh + gitee + ssh credentials — never CI.
 
 import { execFileSync, spawnSync } from "node:child_process";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -515,7 +516,7 @@ async function main() {
   }
 }
 
-const isDirectRun = process.argv[1] && import.meta.url === new URL(`file://${path.resolve(process.argv[1])}`).href;
+const isDirectRun = isEntrypoint(import.meta.url);
 if (isDirectRun) {
   main().catch((err) => {
     console.error(`release-sync failed: ${err.message}`);

@@ -49,6 +49,7 @@ import { getHarness } from "../lib/harness-catalog.js";
 import * as connectorBindingsModule from "../connector-bindings.js";
 import { mintDeploymentBindings, mintableBindings, pruneDeploymentBindings } from "../deployment-bindings.js";
 import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
+import { redactDetail , publicErrorFor} from "../lib/error-redaction.js";
 import { resolveLocale, projectManifestForLocale, applyLocaleToSummary, hasFiveLocaleDisplay } from "../lib/pack-locale.js";
 import { safePackagePath } from "../lib/skill-files.js";
 import { deriveTeam } from "../lib/team-derivation.js";
@@ -2614,6 +2615,7 @@ export function registerPackRoutes(app, {
     let billingKeys = {}; // agentId → pk_ reference (descriptor carries these)
     const billingKeyValues = new Map(); // keyRef → plaintext (never logged)
     const mintedKeyIds = []; // auto-minted keys to delete if this deploy fails
+    const mintedKeyIdByAgent = new Map(); // agentId → sub2api key id (reported to the caller)
     const agentKeyValues = new Map(); // agentId → plaintext deployment key (lane checks only)
     const providedKeys = req.body?.billingKeys;
     const keyInvalid = (reason, detail) =>
@@ -2637,7 +2639,7 @@ export function registerPackRoutes(app, {
         try {
           account = await sub2api.findUserByEmail(user.email);
         } catch (err) {
-          return res.status(502).json({ error: `billing account check failed: ${err.message}` });
+          return res.status(502).json({ error: `billing account check failed: ${redactDetail(err.message)}` });
         }
         if (!account) {
           return res.status(402).json({
@@ -2782,7 +2784,10 @@ export function registerPackRoutes(app, {
             billingKeys[agentId] = ref;
             billingKeyValues.set(ref, minted.key);
             agentKeyValues.set(agentId, minted.key);
-            if (minted.id != null) mintedKeyIds.push(minted.id);
+            if (minted.id != null) {
+              mintedKeyIds.push(minted.id);
+              mintedKeyIdByAgent.set(agentId, minted.id);
+            }
           } catch (e) {
             console.warn(`[packs] auto-mint failed for ${agentId}: ${e?.message || e}`);
           }
@@ -3138,7 +3143,8 @@ export function registerPackRoutes(app, {
       // Same compensation on a failed registry push: minted keys go back.
       for (const kid of mintedKeyIds) { try { await sub2api.deleteUserApiKey(kid); } catch { /* best-effort */ } }
       const status = Number.isInteger(err?.status) && err.status >= 400 ? err.status : 502;
-      return res.status(status).json({ error: err.message });
+      const out = publicErrorFor(err, { status });
+      return res.status(out.status).json(out.body);
     }
     for (const d of out.deployed) {
       registry.recordDeployment({
@@ -3180,6 +3186,11 @@ export function registerPackRoutes(app, {
         ...(secretDisplay[d.agentId] ? { secretRefs: secretDisplay[d.agentId] } : {}),
       })),
       billing,
+      // The deployer's own sub2api key ids this deploy actually minted — the
+      // server-side truth an accounting caller records instead of guessing
+      // from a name/delta (a user can create a same-named key). Absent when
+      // no key was minted (paste flow / degraded minting).
+      ...(mintedKeyIdByAgent.size ? { mintedKeyIds: [...mintedKeyIdByAgent.values()] } : {}),
       effectiveWithinSecs: out.effectiveWithinSecs,
       // Which deployment bindings got a token, and which could not — names
       // only; the token itself never leaves the platform side. `revoked` is
@@ -3270,7 +3281,7 @@ export function registerPackRoutes(app, {
           account = registry.billingAccount(user.email);
         }
       } catch (e) {
-        return res.status(502).json({ error: e.message });
+        return res.status(502).json({ error: redactDetail(e.message) });
       }
     }
     if (!account) return res.json({ linked: true, balance: null, accountState: "none", panelUrl });
@@ -3278,7 +3289,7 @@ export function registerPackRoutes(app, {
       const u = await sub2api.readUser(account.user_id);
       res.json({ linked: true, balance: u.balance, accountState: "ok", panelUrl });
     } catch (e) {
-      res.status(502).json({ error: e.message });
+      res.status(502).json({ error: redactDetail(e.message) });
     }
   });
 
@@ -3304,7 +3315,7 @@ export function registerPackRoutes(app, {
           account = registry.billingAccount(user.email);
         }
       } catch (e) {
-        return res.status(502).json({ error: e.message });
+        return res.status(502).json({ error: redactDetail(e.message) });
       }
     }
     if (!account) return res.json({ linked: true, balance: null, accountState: "none", snapshots: [], deltas: null, panelUrl });
@@ -3312,7 +3323,7 @@ export function registerPackRoutes(app, {
     try {
       balance = (await sub2api.readUser(account.user_id)).balance;
     } catch (e) {
-      return res.status(502).json({ error: e.message });
+      return res.status(502).json({ error: redactDetail(e.message) });
     }
     const t = Date.now();
     const latest = registry.billingSnapshots(user.email, { limit: 1 })[0] ?? null;
@@ -3558,7 +3569,8 @@ export function registerPackRoutes(app, {
       const out = await setAgentPaused({ ...cfg, agentPath: row.agentPath, paused });
       res.json({ ...out, effectiveWithinSecs: 300 });
     } catch (err) {
-      res.status(Number.isInteger(err?.status) ? err.status : 502).json({ error: err.message });
+      const out = publicErrorFor(err, { status: Number.isInteger(err?.status) ? err.status : 502 });
+      res.status(out.status).json(out.body);
     }
   };
   app.post("/api/packs/:id/deployments/:agentId/pause", pauseAction(true));
@@ -3578,7 +3590,8 @@ export function registerPackRoutes(app, {
       const out = await setAgentPaused({ ...cfg, agentPath: row.agentPath, paused: true });
       res.json({ ...out, by: "platform", effectiveWithinSecs: 300 });
     } catch (err) {
-      res.status(Number.isInteger(err?.status) ? err.status : 502).json({ error: err.message });
+      const out = publicErrorFor(err, { status: Number.isInteger(err?.status) ? err.status : 502 });
+      res.status(out.status).json(out.body);
     }
   });
 
@@ -3669,7 +3682,8 @@ export function registerPackRoutes(app, {
         effectiveWithinSecs: 300,
       });
     } catch (err) {
-      res.status(Number.isInteger(err?.status) ? err.status : 502).json({ error: err.message });
+      const out = publicErrorFor(err, { status: Number.isInteger(err?.status) ? err.status : 502 });
+      res.status(out.status).json(out.body);
     }
   };
 
@@ -3791,7 +3805,8 @@ export function registerPackRoutes(app, {
       console.log(`[packs] service config updated: ${row.agentPath} (${Object.keys(body).join(", ") || "no-op"}) by ${actor.email}`);
       res.json({ ok: true, config: overrides, effectiveWithinSecs: 300 });
     } catch (err) {
-      res.status(Number.isInteger(err?.status) ? err.status : 502).json({ error: err.message });
+      const out = publicErrorFor(err, { status: Number.isInteger(err?.status) ? err.status : 502 });
+      res.status(out.status).json(out.body);
     }
   };
 

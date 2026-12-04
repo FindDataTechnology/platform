@@ -13,6 +13,7 @@ import * as dshProfile from "../dsh-profile.js";
 import { modelEffortKey, resolvePersistedEffort } from "./effort-gate.js";
 import { createCatalogRestartRetry } from "../lib/catalog-restart-retry.js";
 import { composeArtifactContract } from "../lib/artifact-contract.js";
+import { redactDetail } from "../lib/error-redaction.js";
 import { decide, capabilitiesFor } from "../lib/config-apply.js";
 import path from "node:path";
 import fs, { constants as fsConstants } from "node:fs/promises";
@@ -43,7 +44,7 @@ export async function validateWorkspace(input) {
   } catch (err) {
     return {
       ok: false,
-      error: err.code === "ENOENT" ? `No such directory: ${raw}` : `Cannot read ${raw}: ${err.message}`,
+      error: err.code === "ENOENT" ? `No such directory: ${raw}` : `Cannot read ${raw}: ${redactDetail(err.message)}`,
     };
   }
   try {
@@ -273,7 +274,7 @@ async function switchEffortToInner(effort) {
     return { ok: true };
   } catch (err) {
     console.error("[dsh] thinking-level switch failed:", err.message);
-    return { ok: false, error: err.message };
+    return { ok: false, error: redactDetail(err.message) };
   }
 }
 
@@ -373,7 +374,7 @@ async function switchModelToInner(id, { force = false } = {}) {
     return { ok: true };
   } catch (err) {
     console.error("[dsh] model switch failed:", err.message);
-    return { ok: false, error: err.message };
+    return { ok: false, error: redactDetail(err.message) };
   }
 }
 
@@ -846,7 +847,7 @@ async function streamRemoteChat(entry, text, explicitSessionId = null) {
     // with `done`; a follow-up abort error would land in the NEW transcript.
     if (!abort.aborted) {
       console.error(`Remote agent '${entry.id}' error:`, err.message);
-      ctx.sendToViewers(sessionId, { type: "error", message: err.message });
+      ctx.sendToViewers(sessionId, { type: "error", message: redactDetail(err.message) });
     }
   } finally {
     clearTimeout(timeout);
@@ -915,7 +916,7 @@ async function streamA2aChat(entry, text, explicitSessionId = null) {
   } catch (err) {
     if (!abort.aborted) {
       console.error(`A2A agent '${entry.id}' error:`, err.message);
-      ctx.sendToViewers(sessionId, { type: "error", message: err.message });
+      ctx.sendToViewers(sessionId, { type: "error", message: redactDetail(err.message) });
     }
   } finally {
     const ownsTurn = ctx.activeRemoteTurnAbort === abort;
@@ -999,7 +1000,7 @@ async function handleNewCommand(ws) {
       ws.send(JSON.stringify({ type: "command_use", name: "new", args: "", message: "Started a new chat" }));
     }
   } catch (err) {
-    ws.send(JSON.stringify({ type: "error", message: err.message }));
+    ws.send(JSON.stringify({ type: "error", message: redactDetail(err.message) }));
   }
 }
 
@@ -1271,7 +1272,7 @@ async function switchPresetToInner(id, { freshSession = false } = {}) {
     } catch (restoreErr) {
       console.warn(`[dsh] preset switch patch restore failed: ${restoreErr.message}`);
     }
-    return { ok: false, error: err.message };
+    return { ok: false, error: redactDetail(err.message) };
   }
 }
 
@@ -1364,7 +1365,7 @@ async function switchPermissionTo(name, { acknowledge = false } = {}) {
     return { ok: true };
   } catch (err) {
     console.error("[dsh] permission switch failed:", err.message);
-    return { ok: false, error: err.message };
+    return { ok: false, error: redactDetail(err.message) };
   }
 }
 
@@ -1424,7 +1425,7 @@ async function togglePluginBundle(name, enabled) {
     return { ok: true, application: r?.application ?? "applied" };
   } catch (err) {
     console.error("[dsh] plugin toggle failed:", err.message);
-    return { ok: false, error: err.message };
+    return { ok: false, error: redactDetail(err.message) };
   }
 }
 
@@ -1485,16 +1486,18 @@ async function switchWorkspaceToInner(input) {
   try {
     await restartWhenFree(() => ctx.dshBridge.restart({ cwd: v.path }));
   } catch (err) {
-    console.error("[dsh] workspace switch failed:", err.message);
+    console.error("[dsh] workspace switch failed:", redactDetail(err.message));
     // Best-effort return to the directory that was known to work; if that also
     // fails the bridge's own backoff ladder owns recovery from here.
     try {
       await restartWhenFree(() => ctx.dshBridge.restart({ cwd: previous }));
       persistCurrentWorkspace(previous);
     } catch (restoreErr) {
-      console.error("[dsh] workspace restore failed:", restoreErr.message);
+      console.error("[dsh] workspace restore failed:", redactDetail(restoreErr.message));
     }
-    return { ok: false, error: `Could not start the agent in ${v.path}: ${err.message}` };
+    // The selected path is the caller's own input; the underlying bridge error
+    // can name internal binaries/dirs, so it stays in the log.
+    return { ok: false, error: "Could not start the agent in the selected workspace", code: "workspace_start_failed" };
   }
   pushRecent(v.path);
   persistCurrentWorkspace(v.path);

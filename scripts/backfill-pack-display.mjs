@@ -16,6 +16,7 @@
 // 安全：unlisted 包默认跳过——publishVersion 会顺手把它重新挂牌，回填不该改可见性。
 
 import { readFile } from "node:fs/promises";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { createRequire } from "node:module";
 import { validatePackManifest, packLimits, missingDisplayFields } from "../lib/pack-manifest.js";
 
@@ -190,7 +191,7 @@ function applyDbOne(dbPath, item, limits, apply) {
   }
 }
 
-const isMain = process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href;
+const isMain = isEntrypoint(import.meta.url);
 if (isMain) {
   main(process.argv.slice(2)).catch((e) => {
     console.error(e?.message ?? e);

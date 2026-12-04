@@ -23,6 +23,7 @@ import express from "express";
 import { getDb, isDbReady, listInstalledPacks } from "../db.js";
 import { composeAgentCard, composeDescriptor, listServingAgents } from "../lib/agent-serving.js";
 import { isLoopbackAddress } from "./auth.js";
+import { publicError } from "../lib/error-redaction.js";
 
 // Mounted OUTSIDE the registry-colliding prefixes: the runner appends
 // /api/agents and /api/skills… to whatever base URL it is given.
@@ -425,7 +426,7 @@ export function createLocalAgentFeed({ env = process.env, runnerId = null, seatT
         owner: ownerEmail ? String(ownerEmail).trim().toLowerCase() : null,
       });
     } catch (e) {
-      res.status(500).json({ error: e?.message || "local feed failure" });
+      res.status(500).json(publicError(e, { message: "local feed failure" }));
     }
   });
 

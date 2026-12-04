@@ -19,6 +19,7 @@
 // test, neither the browser run nor the ego spawn executes.
 
 import { spawn } from "node:child_process";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -1178,10 +1179,7 @@ async function launchEgo() {
 }
 
 const isEgo = typeof globalThis.taskSpace === "function";
-const isDirect =
-  !isEgo &&
-  Boolean(process.argv[1]) &&
-  fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
+const isDirect = !isEgo && isEntrypoint(import.meta.url);
 
 if (isEgo) await runJourney();
 else if (isDirect) await launchEgo();

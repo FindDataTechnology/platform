@@ -43,6 +43,7 @@ before(async () => {
     req.on("end", () => {
       const body = Buffer.concat(chunks).toString("utf8");
       seen.push({ path: req.url, headers: req.headers, body });
+      if (cellMode === "silent") return; // accept and never answer
       if (cellMode === "old") {
         res.writeHead(404, { "content-type": "text/html; charset=utf-8" });
         return res.end("<html><body>Cannot POST /api/teams/cs-team/a2a</body></html>");
@@ -100,7 +101,7 @@ async function call({ user = CALLER, cellId = "cell-public", handle = "cs-team",
     body: JSON.stringify(body),
   });
   const text = await res.text();
-  return { status: res.status, text, contentType: res.headers.get("content-type") ?? "" };
+  return { status: res.status, text, headers: res.headers, contentType: res.headers.get("content-type") ?? "" };
 }
 
 // ── 6.1 reachability ──────────────────────────────────────────────────────
@@ -169,4 +170,28 @@ test("a modern cell's own 404 (JSON) is passed through untouched", async () => {
   assert.equal(res.status, 404, "a team-level 404 must not be rewritten into not_serving");
   assert.equal(JSON.parse(res.text).error.data.code, "not_found");
   cellMode = "modern";
+});
+
+// ── silent cell deadline (openspec: add-router-upstream-timeout) ────────────
+// A cell that accepts the connection but never answers used to hang the a2a
+// hop forever. It now shares the shard deadline and answers 503 + Retry-After.
+
+test("a cell that accepts and never answers times out to 503 + Retry-After", async () => {
+  seen.length = 0;
+  cellMode = "silent";
+  const prev = process.env.SHARD_UPSTREAM_TIMEOUT_MS;
+  process.env.SHARD_UPSTREAM_TIMEOUT_MS = "100";
+  try {
+    const started = Date.now();
+    const res = await call();
+    assert.equal(res.status, 503, res.text);
+    assert.equal(res.headers.get("retry-after"), "30");
+    assert.equal(JSON.parse(res.text).error.code, "upstream_timeout");
+    assert.ok(Date.now() - started < 5000, "the hop did not hang");
+    assert.equal(seen.length, 1, "the cell was contacted once");
+  } finally {
+    if (prev === undefined) delete process.env.SHARD_UPSTREAM_TIMEOUT_MS;
+    else process.env.SHARD_UPSTREAM_TIMEOUT_MS = prev;
+    cellMode = "modern";
+  }
 });

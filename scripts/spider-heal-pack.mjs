@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 // ── 爬虫自愈修复 pack：发布/部署（add-spider-heal-pack）────────────────────────
 //
 // 萬星自营 Agent Service 的 pack 内容与部署一体脚本：
@@ -234,7 +235,7 @@ export function buildManifest() {
 
 // ── main（仅直接运行时执行；导入复用 buildManifest 不触发）──────────────────
 
-const isMain = process.argv[1] && process.argv[1].endsWith("spider-heal-pack.mjs");
+const isMain = isEntrypoint(import.meta.url);
 
 async function platform(method, p, body) {
   return fetch(`${PLATFORM}${p}`, {

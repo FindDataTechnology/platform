@@ -65,6 +65,7 @@
 // Exits 1 on new debt, 0 otherwise.
 
 import fs from "node:fs";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -354,7 +355,7 @@ function gitChangedFiles() {
 // Exact-name entrypoint guard: `test-design-lint.mjs` IMPORTS this module from
 // node --test, and a loose endsWith() check would run (and exit) the CLI mid-import.
 import process from "node:process";
-if (path.basename(process.argv[1] || "") === "design-lint.mjs") {
+if (isEntrypoint(import.meta.url)) {
   const args = process.argv.slice(2);
   const asJson = args.includes("--json");
   const update = args.includes("--update-baseline");

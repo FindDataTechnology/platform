@@ -22,6 +22,7 @@ import express from "express";
 import { broadcastErrorStatus, parseBroadcastBody } from "./broadcast-center.js";
 import { GATEWAY_SECRET_HEADER } from "../server/auth.js";
 import { cellDoorAuthorized } from "./cell-credential.js";
+import { redactDetail } from "../lib/error-redaction.js";
 
 export function registerBroadcastRoutes(app, { center, isAdminUser, resolveUser, rejectUnauthenticated, secret, imInbox = null }) {
   // An unavailable ledger must not look like an admin-permission problem: 503
@@ -48,7 +49,7 @@ export function registerBroadcastRoutes(app, { center, isAdminUser, resolveUser,
       // Every refusal reason (unknown kind, bad selector, zero hits, identity
       // source down) is a REFUSAL with its own status — never a broadcast.
       if (err?.name === "AudienceError") {
-        return res.status(broadcastErrorStatus(err.code)).json({ error: err.message, code: err.code });
+        return res.status(broadcastErrorStatus(err.code)).json({ error: redactDetail(err.message), code: err.code });
       }
       console.error("[broadcast] audience resolution failed:", err?.message || err);
       return res.status(500).json({ error: "audience resolution failed" });

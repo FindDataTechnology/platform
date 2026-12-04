@@ -647,6 +647,7 @@ export function createSupplyStore({ file, gatewayBase = "", now = () => Date.now
 // actor names the acting identity and lands in the audit row.
 
 import { timingSafeEqual } from "node:crypto";
+import { redactDetail } from "../lib/error-redaction.js";
 
 function bearerMatches(header, expected) {
   if (!expected) return false;
@@ -659,7 +660,7 @@ function bearerMatches(header, expected) {
 
 function handleSupplyError(res, err) {
   if (err instanceof SupplyStoreError) {
-    return res.status(err.status).json({ error: err.message, code: err.code });
+    return res.status(err.status).json({ error: redactDetail(err.message), code: err.code });
   }
   throw err;
 }

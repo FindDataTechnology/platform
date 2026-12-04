@@ -47,6 +47,23 @@ const BOT_INDEX_DDL = `CREATE TABLE IF NOT EXISTS bot_index (
   updated_at INTEGER NOT NULL
 )`;
 
+// Fire one lifecycle event and report whether it landed. db.fire RESOLVES
+// {error} for a refused transition (it does not throw), so callers that only
+// catch exceptions would report success on a write that never happened.
+export function registryDbFire(db, cellId, event) {
+  try {
+    const result = db.fire(cellId, event);
+    if (result?.error) {
+      console.warn(`[gateway] cell registry ${event.type} refused for ${cellId}: ${result.error}`);
+      return false;
+    }
+    return true;
+  } catch (e) {
+    console.warn(`[gateway] cell registry ${event.type} write failed for ${cellId}: ${e?.message || e}`);
+    return false;
+  }
+}
+
 export function createCellRegistryDb({ file }) {
   // The durable registry is the gateway's first write to CELL_DATA_ROOT — on a
   // cold deployment (or a test boot) that directory may not exist yet, and

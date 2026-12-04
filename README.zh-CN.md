@@ -94,7 +94,7 @@ Logto 控制台需要注册两个应用，并启用 organizations / organization
 
 `AUTH_MODE=logto` 不支持离线首次登录：启动时必须能访问 Logto discovery/JWKS，否则后端无法完成启动；已有未过期会话在进程存活期间仍可使用，但新登录、回调和 end-session 仍需要网络。需要开放访问时，取消 `AUTH_MODE`。
 
-组织名会映射为 group；`organization_roles` 的角色名会原样（转小写）加入 group，命名空间保留，因此 `<org>:admin` 仍是 `<org>:admin`，不会变成平台的 `admin` 组——只有名称精确为 `admin` 的角色才授予管理员权限。`Creator` 归一为 `creators`。请在 Logto 应用的 ID token 中启用 `organizations` 和 `organization_roles`（或等价自定义 claims），并允许授权请求使用的 organizations scope。Platform 只读取这两个 claim 名称；需要管理员权限时，角色名必须精确为 `admin`，因为目录和后台管理门禁按该名称匹配。回滚时取消 `AUTH_MODE` 即可恢复开放访问，已签发的 cookie 不再生效于认证流程。
+组织名会映射为 group；`organization_roles` 的角色短名也会加入 group，例如 `<org>:admin` → `admin`。请在 Logto 应用的 ID token 中启用 `organizations` 和 `organization_roles`（或等价自定义 claims），并允许授权请求使用的 organizations scope。Platform 只读取这两个 claim 名称；需要管理员权限时，角色短名必须精确为 `admin`，因为目录和后台管理门禁按该名称匹配。回滚时取消 `AUTH_MODE` 即可恢复开放访问，已签发的 cookie 不再生效于认证流程。
 
 ### 托管部署（cell 运行约定）
 

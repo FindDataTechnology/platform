@@ -12,6 +12,7 @@
 // boundary is what keeps two users' runtimes apart.
 
 import * as db from "../db.js";
+import { redactDetail } from "../lib/error-redaction.js";
 
 function sameModel(a, b) {
   return !!a && !!b && a.id === b.id && a.provider === b.provider;
@@ -157,7 +158,7 @@ export function attachRuntimeBindings(ctx) {
       ctx.runtimeModel = previous.model;
       ctx.runtimeMcpOverlay = previous.mcp;
       if (ctx.session) ctx.session.model = previous.model ? { id: previous.model.id, provider: previous.model.provider } : ctx.session.model;
-      return { ok: false, error: err.message };
+      return { ok: false, error: redactDetail(err.message) };
     }
   }
 

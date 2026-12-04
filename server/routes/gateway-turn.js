@@ -27,6 +27,7 @@ import express from "express";
 import { collectTurn, parkPersonaForTurn, switchPresetForJob, waitForIdle } from "../cron-runner.js";
 import { rosterPresetId } from "../../dsh-profile.js";
 import { secretMatches } from "../auth.js";
+import { redactDetail } from "../../lib/error-redaction.js";
 
 const MAX_BODY = "32kb";
 // A post's turn is a model call plus tool work; the bot lane budgets the same
@@ -97,7 +98,7 @@ export function registerGatewayTurnRoutes(app, ctx) {
     // conversation thread that outlives the call.
     const childSessionId = `room-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     try {
-      const chatHistory = await import("../chat-history.js");
+      const chatHistory = await import("../../chat-history.js");
       chatHistory.createSession?.(childSessionId, owner);
     } catch { /* the turn can run without a history row; the room keeps its own */ }
 
@@ -152,7 +153,7 @@ export function registerGatewayTurnRoutes(app, ctx) {
       return res.json({ ok: true, text: String(out?.text ?? "") });
     } catch (err) {
       abortTurn();
-      return res.json({ ok: false, code: "turn_failed", error: err?.message || String(err) });
+      return res.json({ ok: false, code: "turn_failed", error: redactDetail(err?.message || err) });
     } finally {
       ctx.setStreaming?.(childSessionId, false);
     }

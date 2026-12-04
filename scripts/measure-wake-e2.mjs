@@ -18,9 +18,9 @@
 // Run: node scripts/measure-wake-e2.mjs   (E2_MEASURE_RUNS overrides 9)
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { performance } from "node:perf_hooks";
 import { writeMcpPatch } from "../dsh-profile.js";
 import {
@@ -145,7 +145,7 @@ async function main() {
   });
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+if (isEntrypoint(import.meta.url)) {
   main().catch((err) => {
     console.error(err);
     process.exitCode = 1;

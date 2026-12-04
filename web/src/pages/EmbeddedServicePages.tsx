@@ -35,6 +35,10 @@ function EmbeddedFrame({ src, testId }: { src: string; testId: string }) {
         data-testid={testId}
         className="h-full w-full border-0"
         title={t("embedded.iframeTitle")}
+        // Third-party page under our origin: keep it in an opaque origin so its
+        // scripts cannot touch the platform's DOM, cookies or storage. No
+        // allow-same-origin — with allow-scripts it would void the sandbox.
+        sandbox="allow-scripts allow-forms allow-popups allow-downloads allow-modals"
         onLoad={() => {
           loadedRef.current = true;
           setBlocked(false);

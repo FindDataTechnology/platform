@@ -27,7 +27,8 @@ import { facetRequest } from "../gateway/facet-proxy.js";
 
 const VERSION_NOT_FOUND = "Pack version not found";
 
-const fail = (status, message) => Object.assign(new Error(message), { status });
+const fail = (status, message, code) =>
+  Object.assign(new Error(message), { status, ...(code ? { code } : {}) });
 
 export async function fetchMarketManifest({
   packId,
@@ -64,7 +65,7 @@ export async function fetchMarketManifest({
     if (upstream.status === 404) throw fail(404, VERSION_NOT_FOUND);
     if (!upstream.ok) throw fail(502, `pack marketplace fetch failed (HTTP ${upstream.status})`);
     const body = await upstream.json().catch(() => null);
-    if (!body?.manifest) throw fail(502, "pack marketplace returned no manifest");
+    if (!body?.manifest) throw fail(502, "pack marketplace returned no manifest", "market-unavailable");
     return body.manifest;
   }
 

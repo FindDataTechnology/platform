@@ -17,6 +17,7 @@ import express from "express";
 import * as deploymentBindings from "../../deployment-bindings.js";
 import * as connectorCredentials from "../../connector-credentials.js";
 import { secretMatches } from "../auth.js";
+import { redactDetail } from "../../lib/error-redaction.js";
 
 const MAX_BODY = "16kb";
 
@@ -132,7 +133,7 @@ export function registerBindingMintRoutes(app) {
       });
       res.json({ ok: true, revoked: out.revoked ?? [], failed: out.failed ?? [] });
     } catch (e) {
-      res.status(502).json({ ok: false, code: "revoke_failed", error: e?.message || String(e) });
+      res.status(502).json({ ok: false, code: "revoke_failed", error: redactDetail(e?.message || e) });
     }
   });
 }

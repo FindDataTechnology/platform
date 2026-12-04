@@ -26,6 +26,7 @@ import { MODEL_ID_RE } from "../lib/pack-manifest.js";
 import { validateOrchestration } from "./fleet-orchestration.js";
 import { assertPromptPlaceholders } from "./prompt-placeholders.js";
 import * as cron from "../cron.js";
+import { publicError, redactDetail } from "../lib/error-redaction.js";
 
 // ── tuning knobs (read per call, pack-policy convention) ────────────────────
 
@@ -251,7 +252,7 @@ export function validateFleetDraft(db, draft, { resolver = resolveFleetTarget } 
       try {
         assertPromptPlaceholders(promptTemplate);
       } catch (err) {
-        errors.push({ error: `${at}.cadence.promptTemplate: ${err.message}`, entry: at });
+        errors.push({ error: `${at}.cadence.promptTemplate: ${redactDetail(err.message)}`, entry: at });
         continue;
       }
     }
@@ -566,7 +567,7 @@ export async function applyFleetDraft(db, draft, { ownerEmail, resolver = resolv
     const reconcile = await reconcileFleet({ fleetId, db, cronApi, resolveTarget: resolver, rosterPresetId: roster });
     return { ok: true, mode: "edit", fleet: db.getFleet(fleetId), members: db.listMembers(fleetId), reconcile, applied };
   } catch (e) {
-    return { ok: false, stage: "apply", errors: [{ error: e?.message || String(e) }] };
+    return { ok: false, stage: "apply", errors: [{ error: redactDetail(e?.message || String(e)) }] };
   }
 }
 
@@ -615,7 +616,7 @@ export function registerFleetArchitectRoutes(ctx, { mount = "/api/fleet-architec
       res.json({ fleets });
     } catch (err) {
       console.error("[fleet-architect] list error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -650,7 +651,7 @@ export function registerFleetArchitectRoutes(ctx, { mount = "/api/fleet-architec
       });
     } catch (err) {
       console.error("[fleet-architect] spec read error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -674,7 +675,7 @@ export function registerFleetArchitectRoutes(ctx, { mount = "/api/fleet-architec
       res.json({ turns: db.listFleetTurnEvents(fleet.id, { status, source, limit }) });
     } catch (err) {
       console.error("[fleet-architect] turns read error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -694,7 +695,7 @@ export function registerFleetArchitectRoutes(ctx, { mount = "/api/fleet-architec
         roles: db.listRoleStates(fleet.id).map((r) => ({ memberId: r.memberId, currentVersion: db.currentRoleVersion(fleet.id, r.memberId), organs: r.organs })),
       });
     } catch (e) {
-      res.status(500).json({ error: e.message });
+      res.status(500).json(publicError(e));
     }
   });
 
@@ -719,7 +720,7 @@ export function registerFleetArchitectRoutes(ctx, { mount = "/api/fleet-architec
       if (r.error) return res.status(400).json(r);
       res.status(201).json(r);
     } catch (e) {
-      res.status(500).json({ error: e.message });
+      res.status(500).json(publicError(e));
     }
   });
 
@@ -728,7 +729,7 @@ export function registerFleetArchitectRoutes(ctx, { mount = "/api/fleet-architec
       res.json(validateFleetDraft(getFleetDatabase(), req.body, { resolver: requestResolver() }));
     } catch (err) {
       console.error("[fleet-architect] draft error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -740,7 +741,7 @@ export function registerFleetArchitectRoutes(ctx, { mount = "/api/fleet-architec
       res.json(out);
     } catch (err) {
       console.error("[fleet-architect] apply error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 

@@ -38,6 +38,7 @@ import {
 import { reconcileFleet, deriveMemberStatus, cronPeriodMs, staleWindowMs } from "../fleet-reconcile.js";
 import { validateOrchestration, expandedEdges, dispatchAllowed, constraintsOf, CARRIERS } from "../fleet-orchestration.js";
 import { getHarness } from "../../lib/harness-catalog.js";
+import { publicError, redactDetail } from "../../lib/error-redaction.js";
 import { validateFleetDraft, applyFleetDraft } from "../fleet-architect.js";
 import { buildConsoleViewModel } from "../console-blocks/index.js";
 import { surfaceCandidateStore } from "../surface-candidates.js";
@@ -1020,7 +1021,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error(`[fleets] reconcile failed for ${fleetId}:`, err.message);
-      return { error: err.message };
+      return { error: redactDetail(err.message) };
     }
   };
 
@@ -1215,7 +1216,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] report error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1242,7 +1243,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] reports timeline error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1303,7 +1304,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] turn timeline error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1335,7 +1336,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] fleet turns error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1358,7 +1359,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ fleetId: owned.fleet.id, ...face });
     } catch (err) {
       console.error("[fleets] context pressure error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1443,7 +1444,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ total, runs: runs.map((r) => runListEntry(r, memberTitles, costs.get(r.runId) ?? null)) });
     } catch (err) {
       console.error("[fleets] runs list error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1485,7 +1486,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] run detail error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1557,7 +1558,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ workbench: wb, changes, promotion, files: entries });
     } catch (err) {
       console.error("[fleets] run workbench error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1601,7 +1602,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] run cancel error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1646,7 +1647,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json(validateFleetDraft(getFleetDatabase(), toCockpitDraft(req.body, owned.fleet.id), { resolver: rosterResolver() }));
     } catch (err) {
       console.error("[fleets] orchestration draft error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1665,7 +1666,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json(out);
     } catch (err) {
       console.error("[fleets] orchestration apply error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1849,7 +1850,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] dispatch error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2002,7 +2003,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ v: 1, sampledAt: Date.now(), total: totalFleets, returned: returnedFleets.length, truncated: totalFleets > returnedFleets.length, fleets: returnedFleets });
     } catch (err) {
       console.error("[fleets] overview error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2120,7 +2121,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ v: 1, sampledAt: now, fleets });
     } catch (err) {
       console.error("[fleets] owner-board error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2133,7 +2134,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ fleetId: owned.fleet.id, ...db.spendProjection(owned.fleet.id) });
     } catch (err) {
       console.error("[fleets] spend error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2161,7 +2162,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           line: id,
           status: "degraded",
           calibre,
-          error: String(err?.message || err).slice(0, 200),
+          error: redactDetail(err?.message || err).slice(0, 200),
         }));
 
     // fleet — fleet_runs 事实投影（复用既有聚合，零新查询）。
@@ -2291,7 +2292,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.status(201).json(out);
     } catch (err) {
       console.error("[fleets] propose error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2301,7 +2302,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       if (!owned) return;
       res.json({ iterations: getFleetDatabase().listIterations(owned.fleet.id) });
     } catch (err) {
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2323,7 +2324,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json(out);
     } catch (err) {
       console.error("[fleets] iteration retry error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2338,7 +2339,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const row = getFleetDatabase().upsertDigestSub({ id: `dg_${Math.random().toString(36).slice(2, 10)}`, fleetId: owned.fleet.id, ownerEmail: owned.user.email, cadence });
       res.status(201).json({ subscription: row });
     } catch (err) {
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2349,7 +2350,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       getFleetDatabase().removeDigestSub(owned.fleet.id, owned.user.email, req.params.cadence);
       res.json({ ok: true });
     } catch (err) {
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2363,7 +2364,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         subscriptions: db.listDigestSubscriptions({ ownerEmail: user.email }).map((s) => ({ ...s, fleetName: names[s.fleetId] ?? null })),
       });
     } catch (err) {
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2483,7 +2484,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] cockpit error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2561,7 +2562,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json(view);
     } catch (err) {
       console.error("[fleets] console error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   };
 
@@ -2617,7 +2618,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json(view);
     } catch (err) {
       console.error("[fleets] run-readout error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2639,7 +2640,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ slug, publishedAt: owned.fleet.consolePublishedAt ?? Date.now() });
     } catch (err) {
       console.error("[fleets] console publish error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2651,7 +2652,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ slug: null });
     } catch (err) {
       console.error("[fleets] console unpublish error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2688,7 +2689,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] console-handle error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2783,7 +2784,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.status(out.deduped ? 200 : 201).json(out);
     } catch (err) {
       console.error("[fleets] from-template error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2830,7 +2831,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.status(200).json(out);
     } catch (err) {
       console.error("[fleets] upgrade-template error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2856,7 +2857,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ fleet: db.getFleet(owned.fleet.id), reconcile });
     } catch (err) {
       console.error("[fleets] start error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2874,7 +2875,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json(manifest);
     } catch (err) {
       console.error("[fleets] export error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3045,7 +3046,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] escalate error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3187,7 +3188,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ ok: true, item: updated });
     } catch (err) {
       console.error("[fleets] auditor verdict (bridge) error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3299,7 +3300,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] deputy queue error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3488,7 +3489,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ ok: true, decision: updated });
     } catch (err) {
       console.error("[fleets] deputy resolve error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3542,7 +3543,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ ok: true, decision: routed ?? updated });
     } catch (err) {
       console.error("[fleets] deputy escalate-to-owner error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3592,7 +3593,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ scanned: open.length, rerouted, merged, policy });
     } catch (err) {
       console.error("[fleets] decision triage error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3645,7 +3646,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json(result);
     } catch (err) {
       console.error("[fleets] personal agent readiness error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3665,7 +3666,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] precedent candidates read error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3695,7 +3696,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ ok: true, candidate: result.candidate });
     } catch (err) {
       console.error("[fleets] precedent propose error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3725,7 +3726,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ ok: true, candidate: result.candidate });
     } catch (err) {
       console.error("[fleets] precedent decide error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3762,7 +3763,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ ok: true, item: updated });
     } catch (err) {
       console.error("[fleets] auditor verdict error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3780,7 +3781,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ decision: updated });
     } catch (err) {
       console.error("[fleets] decision recall error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3829,7 +3830,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ decision: updated });
     } catch (err) {
       console.error("[fleets] decision revoke error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3870,7 +3871,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] delegation policy read error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3950,7 +3951,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ ok: true, scope, effective });
     } catch (err) {
       console.error("[fleets] delegation policy write error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3981,7 +3982,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ cellDefault: cellDefault ?? null, override, effective });
     } catch (err) {
       console.error("[fleets] knowledge profile read error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4014,7 +4015,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ ok: true, scope, effective: effective2 });
     } catch (err) {
       console.error("[fleets] knowledge profile write error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4113,7 +4114,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] designate deputy error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4156,7 +4157,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] decisions list error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4181,7 +4182,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ fleetId: owned.fleet.id, fleetName: owned.fleet.name, posts });
     } catch (err) {
       console.error("[fleets] cadence read error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4248,7 +4249,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.status(201).json({ ok: true, created: true, decision: item });
     } catch (err) {
       console.error("[fleets] from-room decision error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4511,7 +4512,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json(iteration ? { decision: updated, iteration } : { decision: updated });
     } catch (err) {
       console.error("[fleets] decision op error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4572,7 +4573,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ fleets });
     } catch (err) {
       console.error("[fleets] list error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4623,7 +4624,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           await runReconcile(fleet.id);
           results.push({ id, ok: true, state: targetState });
         } catch (err) {
-          results.push({ id, ok: false, error: err.message || "internal error" });
+          results.push({ id, ok: false, error: redactDetail(err.message || "internal error") });
         }
       }
       // One recompute after the whole batch: a bulk archive must not recompute
@@ -4636,7 +4637,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ action, results, summary });
     } catch (err) {
       console.error("[fleets] batch error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4656,7 +4657,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.status(201).json({ fleet });
     } catch (err) {
       console.error("[fleets] create error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4723,7 +4724,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         body: JSON.stringify({ name: content.boundary.name, content }),
       });
     } catch (e) {
-      return res.status(502).json({ error: `supply-domain unreachable: ${e?.message || e}`, code: "promote_channel_failed" });
+      return res.status(502).json({ error: `supply-domain unreachable: ${redactDetail(e?.message || e)}`, code: "promote_channel_failed" });
     }
     const body = await upstream.json().catch(() => null);
     if (!upstream.ok) {
@@ -4763,7 +4764,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] credential list failed:", err.message);
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4805,7 +4806,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] credential write failed:", err.message);
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4825,7 +4826,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ deleted: result.deleted });
     } catch (err) {
       console.error("[fleets] credential delete failed:", err.message);
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4871,7 +4872,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] detail error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4954,7 +4955,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ fleet: updated, reconcile });
     } catch (err) {
       console.error("[fleets] patch error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4990,7 +4991,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ fleet: updated, dissolved: true, reconcile });
     } catch (err) {
       console.error("[fleets] delete error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -5115,7 +5116,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.status(201).json({ member: memberView(db, fleet, member, tasks, { resolver: targetResolver, model: modelCtx() }), reconcile });
     } catch (err) {
       console.error("[fleets] member create error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -5273,7 +5274,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ member: memberView(db, fleet, updated, tasks, { resolver: targetResolver, model: modelCtx() }), reconcile });
     } catch (err) {
       console.error("[fleets] member patch error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -5371,7 +5372,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ member: view, reconcile });
     } catch (err) {
       console.error("[fleets] swap error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -5409,7 +5410,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ removed: member.id, reparented: children.map((c) => c.id), reconcile });
     } catch (err) {
       console.error("[fleets] member delete error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -5434,7 +5435,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ member: { id: updated.id, cadence: updated.cadence }, reconcile });
     } catch (err) {
       console.error("[fleets] member pause error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -5459,7 +5460,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ member: { id: updated.id, cadence: updated.cadence }, reconcile });
     } catch (err) {
       console.error("[fleets] member resume error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
