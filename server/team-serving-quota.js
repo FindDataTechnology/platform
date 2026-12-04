@@ -134,9 +134,15 @@ export function takeCallSlot(db, { cellId, handle, caller, quota, depth = 0, now
  * Charge tokens/money mid-flight (4.2). Conditional, so a delta cannot push the
  * counter past the bound: the caller learns which field ran out and aborts the
  * stream with an error event, marking the call incomplete.
+ *
+ * `day` is the day the CALL belongs to (the row `takeCallSlot` wrote), not the
+ * wall-clock day of the charge. A call that starts 23:59 and charges at 00:01
+ * must land on its start day; deriving the day from `now` here updated a row
+ * that does not exist yet, `changes` was 0, and the whole call was aborted with
+ * its usage dropped. Callers pass the slot's day; omitted → today (compat).
  */
-export function chargeUsage(db, { cellId, handle, callId, tokens = 0, usdMicros = 0, quota, now = Date.now() }) {
-  const day = dayKey(now);
+export function chargeUsage(db, { cellId, handle, callId, tokens = 0, usdMicros = 0, quota, day = null, now = Date.now() }) {
+  day = day ?? dayKey(now);
   const tokensMax = Number.isFinite(quota?.tokensPerDay) ? quota.tokensPerDay : Number.MAX_SAFE_INTEGER;
   const usdMax = Number.isFinite(quota?.usdPerDay) ? usdToMicros(quota.usdPerDay) : Number.MAX_SAFE_INTEGER;
   try {

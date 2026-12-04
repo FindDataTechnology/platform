@@ -176,6 +176,21 @@ test("a caller on the allow-list completes a stream with the a2a event vocabular
   assert.equal(usage.tokens > 0, true, "the produced text is accounted");
 });
 
+test("the prompt is billed as input, not only the reply", async () => {
+  // The old estimator charged only the produced text (and at 4 chars/token even
+  // for CJK). A 2000-character Chinese prompt against a one-word reply booked
+  // ~1 token; the ledger now charges the input too.
+  fleetDb.db.prepare("UPDATE team_call_usage SET tokens = 0, usd_micros = 0 WHERE cell_id = ? AND handle = ?").run(CELL, "listed-team");
+  dispatchPlan = () => ({ text: "ok" });
+  dispatches.length = 0;
+  const prompt = "中".repeat(2000) + "。㐀"; // CJK punctuation + Ext-A also count 1:1
+  const res = await rpc("listed-team", { text: prompt });
+  assert.equal(res.status, 200, res.raw);
+  assert.equal(dispatches[0].text, prompt, "the prompt reaches the dispatcher as task content");
+  const usage = readUsage(fleetDb.db, { cellId: CELL, handle: "listed-team" });
+  assert.ok(usage.tokens >= 2000, `the input must be charged (got ${usage.tokens}, reply alone would be ~1)`);
+});
+
 test("message/send answers with one JSON-RPC result and still records the call", async () => {
   dispatchPlan = () => ({ text: "单条回复" });
   const res = await rpc("listed-team", { method: "message/send" });
@@ -330,14 +345,15 @@ test("token exhaustion mid-stream emits an error event and leaves the call incom
   // the stream, not after it.
   const handle = "open-team";
   const before = readUsage(fleetDb.db, { cellId: CELL, handle });
-  // Land the budget ONE token under the ceiling: at the ceiling the door itself
-  // refuses (that is the count-limit test), so only a near-full budget exercises
+  // Land the budget ONE token under the ceiling AFTER the prompt's input charge
+  // ("帮我处理这单" = 6 CJK tokens; the ledger now charges input up front).
+  // At the ceiling the door itself refuses, so only a near-full budget exercises
   // the in-stream guard. UPSERT, because no call has created today's row for
   // this team yet — a bare UPDATE would touch zero rows and prove nothing.
   fleetDb.db
     .prepare(
       `INSERT INTO team_call_usage (cell_id, handle, day, calls, tokens, usd_micros, updated_at)
-       VALUES (?, ?, ?, 0, 1999999, 0, ?)
+       VALUES (?, ?, ?, 0, 1999993, 0, ?)
        ON CONFLICT(cell_id, handle, day) DO UPDATE SET tokens = excluded.tokens`,
     )
     .run(CELL, handle, dayKey(Date.now()), Date.now());

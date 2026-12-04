@@ -1528,6 +1528,10 @@ export function registerPackRoutes(app, {
   rejectUnauthenticated,
   creatorGroups,
   adminGroups = [],
+  // The gateway's ONE composed admin predicate (group ∪ stored flag). When not
+  // supplied (standalone facet mount without a role store) group-only is the
+  // same answer as before.
+  isAdminUser = null,
   rateMax = 10,
   rateWindowMs = 60 * 60_000,
   // add-packaged-skills D2: the publish body may carry inline skill packages
@@ -1695,7 +1699,8 @@ export function registerPackRoutes(app, {
   const waterlineMb = Number(process.env.FLEET_CAPACITY_WATERLINE_MB) > 0 ? Number(process.env.FLEET_CAPACITY_WATERLINE_MB) : 512;
   // The platform emergency stop's gate (add-agent-residency D5): admin groups
   // only — the deployer-facing pause/resume ride the author-or-creator gate.
-  const isAdmin = (user) => adminGroups.some((g) => (user.groups || []).includes(g));
+  const isAdmin = (user) =>
+    isAdminUser ? isAdminUser(user) : adminGroups.some((g) => (user.groups || []).includes(g));
   const auth = (req, res) => {
     const user = resolveUser(req);
     if (!user) {
@@ -3383,7 +3388,7 @@ export function registerPackRoutes(app, {
     const token = cfg?.token || "";
     const asAdmin = (() => {
       const user = resolveUser(req);
-      return user && adminGroups.some((g) => (user.groups || []).includes(g));
+      return Boolean(user && isAdmin(user));
     })();
     if (!asAdmin && (!token || req.headers.authorization !== `Bearer ${token}`)) {
       return res.status(401).json({ error: "admin or runner service credential required" });
@@ -3591,7 +3596,7 @@ export function registerPackRoutes(app, {
   // proxies through the internal door so lane/whitelist enforcement exists
   // exactly once — the console cannot read the deployed manifest anyway.
   const configRow = (id, agentId, actor) => {
-    const admin = adminGroups.some((g) => (actor.groups || []).includes(g));
+    const admin = isAdmin(actor);
     const all = registry.deployments(id).filter((d) => d.agentId === agentId);
     // Deploy tenancy: the caller's OWN row first; admins fall back to the
     // first row (they manage all).

@@ -57,6 +57,7 @@ const IDENTITY_HEADERS = [
   "x-forwarded-groups",
   "x-forwarded-roles",
   "x-forwarded-role-admin",
+  "x-forwarded-roles-self",
   "x-forwarded-layout",
   GATEWAY_SECRET_HEADER,
 ];
@@ -94,6 +95,7 @@ export function forwardedHeaders(req, user, secret, { keepUpgrade = false, roleH
   if (roleHeaders) {
     headers["x-forwarded-roles"] = roleHeaders.roles;
     headers["x-forwarded-role-admin"] = roleHeaders.admin;
+    headers["x-forwarded-roles-self"] = roleHeaders.self ?? "0";
   }
   // The deployment layout layer (layout-configuration): same channel, same
   // rule — gateway-owned, client-supplied values dropped above. Absent when

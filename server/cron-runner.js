@@ -2148,6 +2148,13 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
           owner: job.owner ?? job.ownerEmail ?? ctx.ownerEmail ?? null,
           fleet: job.sourceTag?.fleetId ?? job.origin?.fleet?.fleetId ?? null,
         });
+        if (r?.overTiers?.length) {
+          // Settlement is after the turn ran: the delta cannot fit, so the
+          // window was saturated to its cap and the real tokens went to the
+          // exhausted log. Surface it — ignoring this result was how the gate
+          // stayed silently open at 999k/1M.
+          console.warn(`[fleets] budget over-cap at settlement for ${job.id}: model=${a.model} tokens=${a.tokens} tiers=${r.overTiers.join(",")} (window saturated; spend audited)`);
+        }
         if (r?.singleExceeded) {
           console.warn(`[fleets] single-turn budget exceeded for ${job.id}: model=${a.model} tokens=${a.tokens} cap=${ctx.modelBudget?.config?.single}`);
         }

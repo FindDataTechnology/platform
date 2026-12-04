@@ -38,7 +38,7 @@ import { copilotEnabled, lineBoardsEnabled } from "../../lib/board-adapters.js";
 import { meetingCapability } from "../meeting-capability.js";
 import { cellMemoryConfig } from "@finddatatechnology/yongyi-client";
 import { parseCopilotCardsEnv, resolveCopilotCard, COPILOT_SURFACES } from "../../packages/core/src/lib/copilot-card.ts";
-import { BUSINESS_ROLES, parseStoredAssignments, resolveAssignment } from "../roles.js";
+import { AUDIT_LIMIT, BUSINESS_ROLES, parseStoredAssignments, resolveAssignment } from "../roles.js";
 import { registerOnboardingRoutes } from "./onboarding.js";
 import {
   LAYOUT_CONFIG_KEY,
@@ -179,11 +179,34 @@ function registerRoleRoutes(ctx) {
     const primary = body.primary ?? "standard";
     const assignment = { primary, secondary: [...new Set(secondary)].filter((s) => s !== primary), admin: body.admin === true };
     const doc = readAssignments();
+    const before = doc.assignments[email] ?? null;
     const neutral = assignment.primary === "standard" && !assignment.secondary.length && !assignment.admin;
+    const after = neutral ? null : assignment;
     if (neutral) delete doc.assignments[email];
     else doc.assignments[email] = assignment;
+    if (JSON.stringify(before) !== JSON.stringify(after)) {
+      const audit = Array.isArray(doc.audit) ? doc.audit : [];
+      audit.push({
+        at: new Date().toISOString(),
+        actor: String(req.user?.email || "system").trim().toLowerCase(),
+        target: email,
+        before,
+        after,
+        source: "admin",
+      });
+      doc.audit = audit.slice(-AUDIT_LIMIT);
+    }
     writeStored(doc);
     res.json({ email, ...resolveAssignment({ user: { email }, db, env: process.env }) });
+  });
+
+  // Append-only role trail. Admin-only and read-only by design: there is no
+  // delete surface, so an ordinary user cannot erase who changed what.
+  app.get("/api/roles/audit", (req, res) => {
+    if (!ctx.requireAdmin(req, res)) return;
+    const doc = readAssignments();
+    const limit = Math.max(1, Math.min(AUDIT_LIMIT, Number(req.query.limit) || 200));
+    res.json({ audit: (doc.audit ?? []).slice(-limit).reverse() });
   });
 }
 

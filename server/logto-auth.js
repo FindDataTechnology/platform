@@ -164,11 +164,30 @@ function verifyIdToken(token, discovery, clientId, nonce, now = Date.now()) {
   return payload;
 }
 
+// Role names are group names. A namespaced role (`finance:admin`) is a
+// DIFFERENT group from the platform's bare `admin`: shortening it would let any
+// unrelated sub-group grant deployment administration. Case is normalized on
+// both sides because IdP consoles and platform config disagree on it.
+const ROLE_GROUP_ALIASES = { creator: "creators" };
+
+function groupName(value) {
+  if (typeof value !== "string") return "";
+  return value.trim().toLowerCase();
+}
+
 function mapGroups(claims) {
   const organizations = Array.isArray(claims.organizations) ? claims.organizations : [];
   const roles = Array.isArray(claims.organization_roles) ? claims.organization_roles : [];
-  const roleNames = roles.map((role) => String(role).split(":").pop());
-  return unique([...organizations.map(String), ...roleNames]);
+  const groups = [];
+  for (const org of organizations) {
+    const name = groupName(org);
+    if (name) groups.push(name);
+  }
+  for (const role of roles) {
+    const name = groupName(role);
+    if (name) groups.push(ROLE_GROUP_ALIASES[name] ?? name);
+  }
+  return unique(groups);
 }
 
 export async function createLogtoAuth(config, { fetchImpl = fetch } = {}) {

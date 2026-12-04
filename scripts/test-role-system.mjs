@@ -8,9 +8,13 @@
 
 import assert from "node:assert/strict";
 import { createServer, request as httpRequest } from "node:http";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import express from "express";
 import { test } from "node:test";
 import { registerMiscRoutes } from "../server/routes/misc.js";
+import { createRoleStore, makeIsAdminUser } from "../gateway/roles.js";
 import {
   BUSINESS_ROLES,
   DEFAULT_ROLE,
@@ -117,6 +121,80 @@ test("admissionView substitutes groups for role-only identities", () => {
   // With identity groups the view is untouched.
   const untouched = admissionView({ email: "a@b.c", groups: ["analysts"], roles: { primary: "legal", secondary: [] } });
   assert.deepEqual(untouched.groups, ["analysts"]);
+});
+
+// fix-role-self-escalation: a role the user picked for themselves is a layout
+// preference, never an admission source. Only identity groups or an
+// administrator's grant may widen visibility.
+test("admission: self-selected roles never grant admission", () => {
+  const roles = { primary: "legal", secondary: ["stock"] };
+  assert.deepEqual(effectiveAdmissionGroups({ roles, identityGroups: [], selfSelected: true }), []);
+  assert.deepEqual(effectiveAdmissionGroups({ roles, identityGroups: [], selfSelected: false }), ["legal", "analysts"]);
+  // Identity groups still win regardless of provenance.
+  assert.deepEqual(effectiveAdmissionGroups({ roles, identityGroups: ["users"], selfSelected: true }), ["users"]);
+});
+
+test("admissionView drops admission for self-selected roles", () => {
+  const view = admissionView({ email: "a@b.c", groups: [], roles: { primary: "legal", secondary: [] }, roleSelfSelected: true });
+  assert.deepEqual(view.groups, []);
+});
+
+test("role headers carry the self-selected provenance", () => {
+  const parsed = parseRoleHeaders({
+    "x-forwarded-roles": JSON.stringify(["legal"]),
+    "x-forwarded-roles-self": "1",
+  });
+  assert.equal(parsed.selfSelected, true);
+  assert.equal(parseRoleHeaders({ "x-forwarded-roles": JSON.stringify(["legal"]) }).selfSelected, undefined);
+});
+
+// fix-gateway-admin-consistency: the gateway's composed predicate is the one
+// every admin surface must share.
+test("gateway admin predicate composes a stored flag with group membership", () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "role-admin-")), "roles.json");
+  const store = createRoleStore({ file, env: {} });
+  store.set("stored@e.c", { primary: "standard", admin: true }, { actor: "root@e.c" });
+  const isAdmin = makeIsAdminUser({ adminGroups: ["admin"], store });
+  assert.equal(isAdmin({ email: "stored@e.c", groups: [] }), true);
+  assert.equal(isAdmin({ email: "group@e.c", groups: ["admin"] }), true);
+  assert.equal(isAdmin({ email: "plain@e.c", groups: ["users"] }), false);
+});
+
+// fix-role-change-audit: every write records actor/target/before/after, the
+// self channel names the target as its own actor, and a no-op writes nothing.
+test("role store audits admin writes with actor, target and before/after", () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "role-audit-")), "roles.json");
+  const store = createRoleStore({ file, env: {} });
+  store.set("u@e.c", { primary: "legal" }, { actor: "root@e.c" });
+  const [entry] = store.audit();
+  assert.equal(entry.actor, "root@e.c");
+  assert.equal(entry.target, "u@e.c");
+  assert.deepEqual(entry.before, null);
+  assert.equal(entry.after.primary, "legal");
+  assert.equal(entry.source, "admin");
+  // A second write records the previous assignment as `before`.
+  store.set("u@e.c", { primary: "stock" }, { actor: "root@e.c" });
+  assert.equal(store.audit()[0].before.primary, "legal");
+  assert.equal(store.audit()[0].after.primary, "stock");
+});
+
+test("role store audits self-selection as actor=target, source=self", () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "role-self-audit-")), "roles.json");
+  const store = createRoleStore({ file, env: {} });
+  store.setSelf("u@e.c", { primary: "legal" }, {});
+  const [entry] = store.audit();
+  assert.equal(entry.actor, "u@e.c");
+  assert.equal(entry.target, "u@e.c");
+  assert.equal(entry.source, "self");
+  assert.equal(entry.after.selfSelected, true);
+});
+
+test("a no-op role write records no audit row", () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "role-noop-audit-")), "roles.json");
+  const store = createRoleStore({ file, env: {} });
+  store.set("u@e.c", { primary: "legal" }, { actor: "root@e.c" });
+  store.set("u@e.c", { primary: "legal" }, { actor: "root@e.c" });
+  assert.equal(store.audit().length, 1);
 });
 
 // ── Route surface ───────────────────────────────────────────────────────────
@@ -266,4 +344,30 @@ test("GET /api/auth/me reports the composed admin answer and roles", async () =>
   assert.equal(res.status, 200);
   assert.equal(res.json.isAdmin, true);
   assert.deepEqual(res.json.roles, { primary: "legal", secondary: [] });
+});
+
+// fix-role-change-audit: the cell's assignment PUT leaves a queryable trail,
+// admin-only, with no delete surface.
+test("assignments PUT writes an audit row; the audit read is admin-only", async () => {
+  const db = fakeDb();
+  const app = makeApp({ db, isAdmin: true });
+  const put = await request(app, "/api/roles/assignments/u%40e.c", {
+    method: "PUT",
+    body: { primary: "legal" },
+    user: { email: "admin@e.c" },
+  });
+  assert.equal(put.status, 200);
+
+  const audit = await request(app, "/api/roles/audit", { user: { email: "admin@e.c" } });
+  assert.equal(audit.status, 200);
+  assert.equal(audit.json.audit.length, 1);
+  const [entry] = audit.json.audit;
+  assert.equal(entry.actor, "admin@e.c");
+  assert.equal(entry.target, "u@e.c");
+  assert.deepEqual(entry.before, null);
+  assert.equal(entry.after.primary, "legal");
+  assert.equal(entry.source, "admin");
+
+  const denied = await request(makeApp({ db, isAdmin: false }), "/api/roles/audit", { user: { email: "u@e.c" } });
+  assert.equal(denied.status, 403);
 });

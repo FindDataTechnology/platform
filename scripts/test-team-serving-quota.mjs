@@ -159,6 +159,26 @@ test("the reset instant is published and lies on the next UTC midnight", () => {
   assert.equal(quotaResetAtFor(now), Date.UTC(2026, 10, 13, 0, 0, 0));
 });
 
+test("a call that starts before UTC midnight charges the day it started, not the charge instant", () => {
+  const db = freshDb();
+  const quota = { callsPerDay: 100, tokensPerDay: 10_000, usdPerDay: 5 };
+  const beforeDay = Date.UTC(2026, 10, 12, 23, 59, 0);
+  const afterDay = Date.UTC(2026, 10, 13, 0, 1, 0);
+  const slot = takeCallSlot(db, { cellId: CELL, handle: HANDLE, caller: "caller@x.test", quota, now: beforeDay });
+  assert.equal(slot.ok, true);
+
+  const charged = chargeUsage(db, { cellId: CELL, handle: HANDLE, callId: slot.callId, day: slot.day, tokens: 500, quota, now: afterDay });
+  assert.equal(charged.ok, true, "the charge finds the start-day row even though the wall clock rolled");
+  assert.equal(readUsage(db, { cellId: CELL, handle: HANDLE, now: beforeDay }).tokens, 500, "usage lands on the start day");
+  assert.equal(readUsage(db, { cellId: CELL, handle: HANDLE, now: afterDay }).tokens, 0, "the new day is untouched");
+
+  // The old behavior — deriving the day from the charge instant — updates a row
+  // that does not exist yet, so `changes === 0` and the charge is refused.
+  const stale = chargeUsage(db, { cellId: CELL, handle: HANDLE, callId: slot.callId, day: dayKey(afterDay), tokens: 10, quota, now: afterDay });
+  assert.equal(stale.ok, false, "deriving the day from `now` is what dropped cross-midnight usage");
+  assert.equal(getCall(db, slot.callId).day, "2026-11-12", "the call row is on the start day");
+});
+
 // ── status vocabulary ─────────────────────────────────────────────────────
 
 test("an unknown terminal status degrades to incomplete, never to success", () => {

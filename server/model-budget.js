@@ -204,24 +204,19 @@ export function createBudgetEngine({ db, config, now = () => Date.now() } = {}) 
   function chargeScope({ owner, fleet }, model, tier, tokens) {
     const nowMs = now();
     const { start, end } = windowBounds(tier, nowMs);
-    const existing = db.prepare(
-      `SELECT used, window_end AS windowEnd FROM model_budget_scope
-       WHERE owner = ? AND fleet = ? AND model = ? AND tier = ?`
-    ).get(owner, fleet, model, tier);
-    if (!existing || nowMs >= existing.windowEnd) {
-      db.prepare(`
-        INSERT INTO model_budget_scope (owner, fleet, model, tier, used, window_start, window_end, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(owner, fleet, model, tier) DO UPDATE SET
-          used = excluded.used, window_start = excluded.window_start,
-          window_end = excluded.window_end, updated_at = excluded.updated_at
-      `).run(owner, fleet, model, tier, Math.round(tokens), start, end, nowMs);
-      return;
-    }
+    // One statement, no read-then-write: concurrent charges both accumulate. A
+    // stale window resets to THIS charge (else the async fill would overwrite
+    // a peer's accumulated used with its own delta).
     db.prepare(`
-      UPDATE model_budget_scope SET used = used + ?, updated_at = ?
-      WHERE owner = ? AND fleet = ? AND model = ? AND tier = ?
-    `).run(Math.round(tokens), nowMs, owner, fleet, model, tier);
+      INSERT INTO model_budget_scope (owner, fleet, model, tier, used, window_start, window_end, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(owner, fleet, model, tier) DO UPDATE SET
+        used = CASE WHEN model_budget_scope.window_end <= ? THEN excluded.used
+                    ELSE model_budget_scope.used + excluded.used END,
+        window_start = excluded.window_start,
+        window_end = excluded.window_end,
+        updated_at = excluded.updated_at
+    `).run(owner, fleet, model, tier, Math.round(tokens), start, end, nowMs, nowMs);
   }
 
   // 分账报表面：按 owner×fleet 给出各模型三级用量。**只回答"谁用了多少"**，
@@ -305,28 +300,43 @@ export function createBudgetEngine({ db, config, now = () => Date.now() } = {}) 
   }
 
   // 结算面消费：tokens 入 daily/monthly 两窗；超过单次上限 → single 事件
-  // 落 log（单次窗口无跨回合状态，事件即审计面）。返回 { consumed, singleExceeded }。
+  // 落 log（单次窗口无跨回合状态，事件即审计面）。
+  // 返回 { consumed, singleExceeded, overTiers }：overTiers 非空说明该窗的这笔
+  // delta 装不下、整笔未落账（条件 UPDATE 在 WHERE 里判上限；入口 checkBudget
+  // 读到的旧值不再是唯一防线）。
+  //
+  // 越限时把该窗 `used` 饱和到 `limit_tokens`：gate 只看 `used >= limit`，若
+  // 停在旧值（如 999k/1M），下一回合仍会放行且再次不落账，花到月限为止——
+  // 比不做条件消费更糟。饱和保证闸立刻生效；这一笔的真实量落 exhausted 审计。
   function consumeBudget(model, tokens, meta = {}) {
-    if (!cfg.enabled || !model || !Number.isFinite(tokens) || tokens <= 0) return { consumed: false, singleExceeded: false };
+    if (!cfg.enabled || !model || !Number.isFinite(tokens) || tokens <= 0) return { consumed: false, singleExceeded: false, overTiers: [] };
+    const rounded = Math.round(tokens);
+    const overTiers = [];
     for (const tier of ["daily", "monthly"]) {
       const row = rollWindow(model, tier);
-      db.prepare(`UPDATE model_budget SET used = used + ?, updated_at = ? WHERE model = ? AND tier = ?`)
-        .run(Math.round(tokens), now(), model, tier);
-      if (row.used + tokens > row.limitTokens) {
-        logExhausted(model, tier, row.used + tokens, row.limitTokens, meta);
+      // 条件消费：`used + ? <= limit_tokens` 让数据库判这次能否装下。
+      const res = db.prepare(`UPDATE model_budget SET used = used + ?, updated_at = ? WHERE model = ? AND tier = ? AND used + ? <= limit_tokens`)
+        .run(rounded, now(), model, tier, rounded);
+      if (res.changes === 0) {
+        overTiers.push(tier);
+        db.prepare(`UPDATE model_budget SET used = limit_tokens, updated_at = ? WHERE model = ? AND tier = ? AND used < limit_tokens`)
+          .run(now(), model, tier);
+        logExhausted(model, tier, row.used + rounded, row.limitTokens, meta);
       }
     }
-    // 分账：与全局同一笔、同一窗口口径。失败绝不能挡住扣费/回合
-    // （degrade-open 纪律：分账是账务，不是闸门）。
+    // 分账：与全局同一笔、同一窗口口径；只记真正落账的窗。失败绝不能挡住
+    // 扣费/回合（degrade-open 纪律：分账是账务，不是闸门）。
     try {
       const { owner, fleet } = scopeKey(meta);
-      for (const tier of ["daily", "monthly"]) chargeScope({ owner, fleet }, model, tier, tokens);
+      for (const tier of ["daily", "monthly"]) {
+        if (!overTiers.includes(tier)) chargeScope({ owner, fleet }, model, tier, tokens);
+      }
     } catch (e) {
       console.warn(`[model-budget] scope charge failed (degrade open): ${e?.message || e}`);
     }
     const singleExceeded = tokens > tierLimit.single;
     if (singleExceeded) logExhausted(model, "single", tokens, tierLimit.single, meta);
-    return { consumed: true, singleExceeded };
+    return { consumed: overTiers.length === 0, singleExceeded, overTiers };
   }
 
   // 显式重置（cron job 面）：把对应窗口整体滚到当前窗（used 归零）。返回
