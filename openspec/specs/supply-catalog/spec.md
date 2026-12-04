@@ -1,13 +1,13 @@
 # supply-catalog Specification
 
 ## Purpose
-The unified supply catalog: one catalog read path for the five material species (pack, skill, mcp, facade, data-anchor) served by the facet catalog API family, with the annotation layer spanning all species, the facade and data-anchor species fed by their own sources of truth instead of pack-badge derivation, and offline catalog copies demoted to generated artifacts of the export pipeline.
+The unified supply catalog: one catalog read path for the seven material species (pack, skill, mcp, facade, data-anchor, bench-asset, plugin) served by the facet catalog API family, with the annotation layer spanning all species, the facade and data-anchor species fed by their own sources of truth instead of pack-badge derivation, and offline catalog copies demoted to generated artifacts of the export pipeline.
 
 ## Requirements
 
-### Requirement: One catalog read path for six species
+### Requirement: One catalog read path for seven species
 
-The facet catalog API family SHALL be the single catalog read path for all six material species — `pack`, `skill`, `mcp`, `facade`, `data-anchor`, `plugin` — whose enumeration is versioned: new species extend the enumeration with a version bump and never overload an existing value. This change is the first exercise of that rule: `plugin` is the sixth species, `SUPPLY_SPECIES` gains it as an appended value, and `SUPPLY_SPECIES_VERSION` moves from 1 to 2, while the five existing species values keep their meaning unchanged. Every presenting surface that lists materials (the facet storefront, the 壹座 market cabinets, the plaza export, the machine faces) SHALL read this projection rather than maintaining its own catalog source. The catalog SHALL NOT restate or reinterpret admission: each species admits through its own source of truth (packs via the market listing rule, skills and MCP servers via registry visibility, facades via the deployments public face, data anchors via the DAAS catalog face, plugins via the dsh plugin catalogue — the operator-curated list of harness plugins, reviewed under the ecosystem curation runbook and ledger).
+The facet catalog API family SHALL be the single catalog read path for all seven material species — `pack`, `skill`, `mcp`, `facade`, `data-anchor`, `bench-asset`, `plugin` — whose enumeration is versioned: new species extend the enumeration with a version bump and never overload an existing value. The versioned-extension rule has been exercised twice: `plugin` was appended as the sixth species (`SUPPLY_SPECIES_VERSION` 1→2), and `bench-asset` as the seventh (2→3), while the earlier species values keep their meaning unchanged. `bench-asset` is the published bench asset/ontology identity projection (the bench anonymous overview `assets[]`); it is an independent species, not a facet of another, and its addition does not reopen the "facade is never a separate `agent` species" rule below. Every presenting surface that lists materials (the facet storefront, the 壹座 market cabinets, the plaza export, the machine faces) SHALL read this projection rather than maintaining its own catalog source. The catalog SHALL NOT restate or reinterpret admission: each species admits through its own source of truth (packs via the market listing rule, skills and MCP servers via registry visibility, facades via the deployments public face, data anchors via the DAAS catalog face, bench assets via the bench anonymous overview, plugins via the dsh plugin catalogue — the operator-curated list of harness plugins, reviewed under the ecosystem curation runbook and ledger).
 
 For the `plugin` species the source of truth SHALL be that curated catalogue, NOT package-manager metadata at runtime: the catalog SHALL NOT enumerate an installed module tree, a lockfile, or any package registry reachable from a running profile, and a catalogued plugin SHALL NOT be reported as supplied or installed merely because it appears in the catalogue. A catalogued plugin's presence in the enumeration SHALL mean "the operator has reviewed and may offer this plugin", never "this deployment runs it".
 
@@ -18,21 +18,21 @@ For the `plugin` species the source of truth SHALL be that curated catalogue, NO
 
 #### Scenario: Species enumeration extension bumps the version
 
-- **WHEN** the species enumeration is extended with `plugin` as the sixth material species
-- **THEN** the catalog species enumeration SHALL report version 2 and the `plugin` value SHALL be present alongside the five existing values
-- **AND** the values `pack`, `skill`, `mcp`, `facade`, and `data-anchor` SHALL keep their meaning unchanged
+- **WHEN** the species enumeration is extended with `bench-asset` as the seventh material species
+- **THEN** the catalog species enumeration SHALL report version 3 and the `bench-asset` value SHALL be present alongside the earlier values
+- **AND** the values `pack`, `skill`, `mcp`, `facade`, `data-anchor`, and `plugin` SHALL keep their meaning unchanged
 
-#### Scenario: v2 enumeration serves six species and a branchable version
+#### Scenario: v3 enumeration serves seven species and a branchable version
 
 - **WHEN** a client reads the species enumeration route `/api/supply-catalog/species`
-- **THEN** the response SHALL list exactly six species and report version 2
-- **AND** a client written against version 1 SHALL be able to branch on the reported version number instead of assuming a five-species enumeration
+- **THEN** the response SHALL list exactly seven species and report version 3
+- **AND** a client written against an earlier version SHALL be able to branch on the reported version number instead of assuming a fixed species count
 
 ### Requirement: Annotation shape spans all species
 
 Every catalog entry for every species SHALL carry the production annotation-layer shape — `canonical.brief`, `human` in the five locale slots, `whenToUse`, and `provenance` with `source` and `updatedAt` — using the same field names the platform's own surfaces use, with no new vocabulary. An entry not yet covered by an annotation pass SHALL carry its zh source text in all five locale slots with provenance unchanged, never machine-translated and never omitted.
 
-A `plugin` entry SHALL carry that same shape and, for this species only, an additive field set: the supply state (whether the current deployment supplies the plugin) and the review provenance recorded in the curation ledger (`reviewedAt`, `reviewer`, and the licence identifier). These fields are additive annotations on the plugin entry, not new vocabulary for the other species: consumers that read only the shared shape SHALL still read a valid plugin entry, and the annotation shape of the other five species SHALL NOT change or gain required fields.
+A `plugin` entry SHALL carry that same shape and, for this species only, an additive field set: the supply state (whether the current deployment supplies the plugin) and the review provenance recorded in the curation ledger (`reviewedAt`, `reviewer`, and the licence identifier). These fields are additive annotations on the plugin entry, not new vocabulary for the other species: consumers that read only the shared shape SHALL still read a valid plugin entry, and the annotation shape of the other species SHALL NOT change or gain required fields.
 
 #### Scenario: A facade entry carries the annotation shape
 
@@ -49,7 +49,7 @@ A `plugin` entry SHALL carry that same shape and, for this species only, an addi
 - **WHEN** a catalog consumer reads a plugin entry from the catalog API family
 - **THEN** the entry SHALL have a canonical brief, five locale slots, a whenToUse hint, and provenance naming its source and as-of date, exactly as the other species do
 - **AND** the entry SHALL additionally carry the supply state and the ledger review provenance (`reviewedAt`, `reviewer`, licence identifier)
-- **AND** no entry of the other five species SHALL be required to carry those additive fields
+- **AND** no entry of the other species SHALL be required to carry those additive fields
 
 ### Requirement: The facade species is fed by instance truth
 
@@ -155,7 +155,7 @@ An entry whose state is `缺证据` or `待复审` SHALL still be listable (so a
 
 ### Requirement: The facade species absorbs registered-but-undeployed agents
 
-An agent that exists as a registry entry (an AgentCard: a name, a description, an identity, and a declared capability) SHALL appear in the catalog as a `facade` entry, never as a seventh species. The species enumeration stays as it is; the difference between a deployed and an undeployed agent SHALL be expressed by two fields on the facade entry:
+An agent that exists as a registry entry (an AgentCard: a name, a description, an identity, and a declared capability) SHALL appear in the catalog as a `facade` entry, never as a separate `agent` species of its own. Registry agents ride the existing `facade` species; the species enumeration gains no `agent` value. The difference between a deployed and an undeployed agent SHALL be expressed by two fields on the facade entry:
 
 - `runnable` — exactly one of `installable` (a pack the consumer can obtain and run locally) or `reachable` (a service the consumer calls at an endpoint);
 - `deployment` — an object carrying the deployment `state` and `provenance`, where an undeployed or unknown agent reports an explicit state rather than a fabricated `serving`.
@@ -174,10 +174,10 @@ An undeployed facade SHALL remain **present** in the directory (retaining it is 
 
 - **WHEN** the same agent has also been deployed and the serving plane reports its public status
 - **THEN** its single facade entry carries that reported state and the serving plane as provenance, and no second entry appears for it
-#### Scenario: No seventh species is introduced
+#### Scenario: No separate `agent` species is introduced
 
 - **WHEN** a client reads the species enumeration after this change
-- **THEN** it still reports the same six species with the same version, and registry agents are found under `facade`
+- **THEN** it still reports the same species set with the same version, and registry agents are found under `facade`
 
 #### Scenario: An undeployed facade says so on its card
 

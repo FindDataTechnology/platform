@@ -16,7 +16,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { PanelLeft } from "lucide-react";
-import { registryFor, useChatStore } from "@platform/core";
+import { packSurfaceAccess, registryFor, useChatStore } from "@platform/core";
 import { listCacheClear, listCacheInvalidate } from "@/lib/listCache";
 import { studioHref, isCrossOrigin } from "@/lib/studio-origin";
 import { usePreviewStore } from "@/hooks/usePreviewStore";
@@ -178,6 +178,11 @@ export default function App() {
   const knowledgeDeclared = navDeclared("knowledge");
   const memoryDeclared = navDeclared("memory");
   const zhiyuDeclared = navDeclared("zhiyu");
+  // A live backend must reveal its pack-declared face even when no pack
+  // declares it: gating the route on the declaration alone locks the data
+  // behind an unmountable face. Older servers omit the capability flags.
+  const knowledgeAccess = packSurfaceAccess(knowledgeDeclared, config.documentsEnabled);
+  const memoryAccess = packSurfaceAccess(memoryDeclared, config.memoryEnabled);
   // The socket identity is fixed at upgrade. Reconnecting when the trusted
   // identity changes is what lets optional SSO swap the anonymous socket for
   // an identity-scoped one (and back on sign-out).
@@ -513,9 +518,9 @@ export default function App() {
                 routes redirect so bookmarks keep resolving. /trace/:turnId
                 stays a top-level page — chat turn deep links land on it. */}
             <Route path="/inbox" element={<InboxPage />} />
-            <Route path="/knowledge" element={knowledgeDeclared ? <DocumentsPage send={send} /> : <Navigate to="/chat" replace />} />
+            <Route path="/knowledge" element={knowledgeAccess.route ? <DocumentsPage send={send} /> : <Navigate to="/chat" replace />} />
             <Route path="/resources" element={<ResourcesPage send={send} />} />
-            <Route path="/memory" element={memoryDeclared ? <MemoryPage /> : <Navigate to="/chat" replace />} />
+            <Route path="/memory" element={memoryAccess.route ? <MemoryPage /> : <Navigate to="/chat" replace />} />
             <Route path="/agents" element={<AgentMarketPage />} />
             <Route path="/domains" element={<DomainsPage />} />
             <Route path="/domains/:id" element={<DomainDetailPage />} />
@@ -583,7 +588,7 @@ export default function App() {
             <Route path="/boards/:line" element={<BoardsPage />} />
 
             <Route path="/office" element={<OfficeDocsPage />} />
-            <Route path="/documents" element={<Navigate to={knowledgeDeclared ? "/knowledge" : "/chat"} replace />} />
+            <Route path="/documents" element={<Navigate to={knowledgeAccess.route ? "/knowledge" : "/chat"} replace />} />
             <Route path="/external/:appId" element={<ExternalServicePage />} />
 
             {/* Configuration moved into the Settings modal. These redirects

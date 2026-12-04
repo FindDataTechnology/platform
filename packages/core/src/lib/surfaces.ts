@@ -305,6 +305,17 @@ export function registryFor(container: SurfaceContainer, declared: RegistryEntry
   return SURFACE_REGISTRY[container] ?? [];
 }
 
+/** Reachability of a pack-declared built-in surface (knowledge, memory). A
+ *  live backend must reveal it even when no pack declares it — else the data
+ *  already served sits behind a face no nav can mount. `navEntry` marks that
+ *  fallback only; a declaring pack already contributes its entry. */
+export function packSurfaceAccess(
+  declaredByPack: boolean,
+  backendLive: boolean,
+): { route: boolean; navEntry: boolean } {
+  return { route: declaredByPack || backendLive, navEntry: backendLive && !declaredByPack };
+}
+
 // Aliases: retired/legacy slugs that still resolve to a registry slug. Kept
 // next to the registry so a slug cannot be added in one place only.
 // restructure-yizuo-ia: the dissolved builder hub's slugs plus the merged /

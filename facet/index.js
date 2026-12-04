@@ -346,6 +346,10 @@ initSupplyCatalog(app, {
   // market-annotations.json 的 `facades` 键（按 slug 索引，大小写不敏感）——
   // 不放进 `entries`：那张表的键是 MCP registry 名，有 key-shape 闸守着。
   facadeAnnotationFn: (slug) => getFacadeAnnotation(slug),
+  // 源落地/变化 → 触发导出（D1 零漂移的实质缺口）：facade/anchor 源在 boot
+  // 导出时未就绪会写 0，而周期是 86400s——机器面长期错报 0 且 sticky。源一变
+  // 就 debounced 重导，把机器面拉回 live（与 onPublished 同一出口）。
+  onChange: () => plazaExport.trigger(),
   registry: {
     ...registry,
     // Registry AgentCards ride the bridge's agents leg (unify-supply-spine-

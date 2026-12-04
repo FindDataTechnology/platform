@@ -36,6 +36,7 @@ import { chatRetentionStatus } from "../chat-retention.js";
 import { buildSupervisorStatus } from "../lib/supervisor-status.js";
 import { copilotEnabled, lineBoardsEnabled } from "../../lib/board-adapters.js";
 import { meetingCapability } from "../meeting-capability.js";
+import { cellMemoryConfig } from "@finddatatechnology/yongyi-client";
 import { parseCopilotCardsEnv, resolveCopilotCard, COPILOT_SURFACES } from "../../packages/core/src/lib/copilot-card.ts";
 import { BUSINESS_ROLES, parseStoredAssignments, resolveAssignment } from "../roles.js";
 import { registerOnboardingRoutes } from "./onboarding.js";
@@ -620,6 +621,10 @@ export function registerMiscRoutes(ctx) {
     });
     res.json({
       documentsEnabled: db.isDbReady(),
+      // The memory service is configured for this deployment (env-driven, like
+      // fd-knowledge at boot). The web uses it to reveal the pack-declared
+      // memory face when no pack declares it.
+      memoryEnabled: Boolean(cellMemoryConfig(process.env)),
       // Substrate kernel seam status (facet-substrate-kernel): which of the four
       // host-agnostic routes resolve. Summary only — no file paths leave the server.
       kernel: await kernelSummary(),

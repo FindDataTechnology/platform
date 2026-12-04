@@ -133,6 +133,17 @@ function CrossLineSpendSection({
   onRetry: () => void;
 }) {
   const { t } = useTranslation();
+  // Slow-state honesty (cut-fleet-owner-board-cost 4.1): the cross-line read can
+  // take seconds; after 3s say so and offer a retry instead of spinning forever.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (xline.data || xline.error) {
+      setSlow(false);
+      return;
+    }
+    const id = setTimeout(() => setSlow(true), 3000);
+    return () => clearTimeout(id);
+  }, [xline.data, xline.error]);
   return (
     <div className="rounded-md border border-border bg-muted/30 p-3" data-testid="teams-xline-spend">
       <div className="flex items-center justify-between gap-2">
@@ -190,7 +201,14 @@ function CrossLineSpendSection({
           })}
         </div>
       ) : !xline.error ? (
-        <p className="mt-2 text-xs text-muted-foreground">{t("agentTeams.overview.loading")}</p>
+        <p className="mt-2 flex items-center gap-2 text-xs text-muted-foreground" data-testid={slow ? "teams-xline-slow" : undefined}>
+          {slow ? t("agentTeams.overview.slowRetry") : t("agentTeams.overview.loading")}
+          {slow ? (
+            <Button variant="ghost" size="sm" className="h-5 px-2 text-xs" onClick={onRetry}>
+              {t("agentTeams.overview.retry")}
+            </Button>
+          ) : null}
+        </p>
       ) : null}
     </div>
   );
@@ -218,6 +236,9 @@ export function TeamsOverviewBoard({
   // a PARTIAL verdict and must be labelled, never passed off as the total.
   const [coverage, setCoverage] = useState<{ total: number; returned: number; truncated: boolean } | null>(null);
   const [board, setBoard] = useState<Source<BoardFleet[]>>({ data: null, error: null });
+  // Board projection time (cut-fleet-owner-board-cost 3.1): the server may serve
+  // a short-TTL cached projection, so the UI shows how fresh the numbers are.
+  const [boardSampledAt, setBoardSampledAt] = useState<number | null>(null);
   // 跨线花费第四路 (add-owner-cross-line-view 2.2)：与既有三路并列独立降级。
   const [xline, setXline] = useState<Source<CrossLineSpend>>({ data: null, error: null });
   // View mode (add-teams-hub-formation-board 2.2): card list ↔ formation grid.
@@ -266,6 +287,7 @@ export function TeamsOverviewBoard({
       if (!r.ok) throw new Error(`board ${r.status}`);
       const body = await r.json();
       setBoard({ data: body.fleets ?? [], error: null });
+      setBoardSampledAt(typeof body.sampledAt === "number" ? body.sampledAt : Date.now());
     } catch (e) {
       setBoard({ data: null, error: String((e as Error).message ?? e) });
     }
@@ -369,6 +391,11 @@ export function TeamsOverviewBoard({
         <span className="text-sm text-muted-foreground" data-testid="teams-summary-runs">
           {t("agentTeams.overview.runs24h", { count: totals.runs24h })}
         </span>
+        {boardSampledAt ? (
+          <span className="text-xs text-muted-foreground" data-testid="teams-board-sampled-at">
+            {t("agentTeams.overview.boardSampledAt", { time: new Date(boardSampledAt).toLocaleTimeString() })}
+          </span>
+        ) : null}
         <span className="ml-auto flex items-center gap-2">
           {/* View switch (2.2): cards ↔ formation; the choice persists. */}
           <span className="flex overflow-hidden rounded-md border border-border" data-testid="teams-view-mode">

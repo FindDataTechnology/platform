@@ -703,9 +703,20 @@ export function createSource(opts) {
   return createSourceInner(opts);
 }
 
-function createSourceInner({ url, token, label, fetchImpl = globalThis.fetch, timeoutMs = 10_000 }) {
+// Cheap change signature: the count of the species array. Catches the
+// boot-race 0→N transition (the bug) without stringifying a large payload every
+// TTL. shortcut: same-count content edits wait for the daily export; expand to
+// a full hash if that lag ever matters.
+function defaultSignature(body) {
+  if (!body || typeof body !== "object") return String(body);
+  const arr = Array.isArray(body) ? body : (body.agents ?? body.anchors ?? body.assets ?? null);
+  return Array.isArray(arr) ? `n=${arr.length}` : JSON.stringify(body);
+}
+
+function createSourceInner({ url, token, label, fetchImpl = globalThis.fetch, timeoutMs = 10_000, onChange = null, signature = defaultSignature }) {
   let snapshot = null; // last-good parsed payload
   let fetchedAt = 0;
+  let lastSig = null;
   let inflight = null;
   let timer = null;
   let bootTimer = null;
@@ -725,6 +736,18 @@ function createSourceInner({ url, token, label, fetchImpl = globalThis.fetch, ti
       const body = await res.json();
       snapshot = body;
       fetchedAt = Date.now();
+      // 源落地/变化 → 通知订阅者（导出触发）。机器面在源就绪前导出的 0 不会
+      // 自愈：周期是 86400s，期间机器读者只看到错报的 0。首次落地与任何变化
+      // 都触发；同内容（同签名）的 TTL 刷新不触发，避免每 TTL 白跑一次导出。
+      try {
+        const sig = signature(body);
+        if (sig !== lastSig) {
+          lastSig = sig;
+          onChange?.();
+        }
+      } catch (err) {
+        console.warn(`[supply-catalog] ${label} signature/onChange failed: ${err?.message ?? err}`);
+      }
     } catch (err) {
       // Last-good posture: keep serving the previous snapshot, say why.
       console.warn(`[supply-catalog] ${label} refresh failed (${err.message}); serving last-good`);
@@ -1118,19 +1141,23 @@ export function registerSupplyCatalogRoutes(app, {
 // and hand their snapshots to the routes. Absent config degrades honestly
 // (empty + source_absent) — the facet service never fails to boot over a
 // missing feed (same posture as the registry bridge).
-export function initSupplyCatalog(app, { resolveUser, registry, facadeAnnotationFn = null }) {
+export function initSupplyCatalog(app, { resolveUser, registry, facadeAnnotationFn = null, onChange = null }) {
   const facadeBase = (process.env.WANXING_FACADE_URL || "").trim().replace(/\/+$/, "");
   const facadeSource = createSource({
     url: facadeBase ? `${facadeBase}/api/wanxing/v1/agents` : "",
     token: (process.env.WANXING_FACADE_TOKEN || "").trim(),
     label: "wanxing-facade",
+    onChange,
   });
   const anchorSource = createSource({
     url: (process.env.DAAS_CATALOG_URL || "").trim(),
     token: (process.env.DAAS_CATALOG_TOKEN || "").trim(),
     label: "daas-catalog",
+    onChange,
   });
   // bench 匿名概览（同一条 /api/public/overview）：assets[] 为已发布资产的身份投影。
+  // 不经导出（export 只收 pack/skill/mcp/facade/anchor），故不接 onChange——
+  // bench 变化不该触发一次无用的导出重跑。
   const benchSource = createSource({
     url: (process.env.BENCH_OVERVIEW_URL || "").trim(),
     token: (process.env.BENCH_OVERVIEW_TOKEN || "").trim(),

@@ -2026,17 +2026,37 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   // ── 主人经营坞总览 (fleet-owner-surface A/B/C) ────────────────────────────
   // 一屏读面: 集群清单+聚合状态+异常告警计数+花销(a)投影, 与 overview/cockpit
   // 契约同源重算 (不另造状态机)。仅自有组织的集群 (与 list 面同一 scope)。
+  // Owner board short-TTL cache (cut-fleet-owner-board-cost 3.1/3.2): the board
+  // is a dashboard read, not a strongly-consistent one. Repeated entries within
+  // the window return the same projection instead of re-running every fleet's
+  // spend/readiness query. `sampledAt` is the projection's compute time, so the
+  // UI can say how fresh the data is. Keyed by owner email.
+  const BOARD_TTL_MS = 30_000;
+  const ownerBoardCache = new Map();
   router.get("/owner/board", (req, res) => {
     try {
       const user = resolveUser(req);
       if (!user) return res.status(401).json({ error: "Authentication required" });
+      const now = Date.now();
+      const cached = ownerBoardCache.get(user.email);
+      if (cached && now - cached.sampledAt < BOARD_TTL_MS) {
+        return res.json({ v: 1, sampledAt: cached.sampledAt, cached: true, fleets: cached.fleets });
+      }
       const db = getFleetDatabase();
       // One catalog merge + one job list for the whole board (same roster
       // shape as the list route — this face walks every member too).
       const resolveMember = rosterResolver();
       const jobs = cron.listJobs();
       const model = modelCtx();
-      const fleets = db.listFleets({ ownerEmail: user.email }).map((fleet) => {
+      const fleetRows = db.listFleets({ ownerEmail: user.email });
+      // No N+1 (cut-fleet-owner-board-cost 2.1/2.2): the citable-precedent
+      // count and the outbound level samples are fetched ONCE for all fleets.
+      // levelSamples is global (main-db action_audit), so it never belonged in
+      // the per-fleet loop; the precedent counts are one GROUP BY, capped per
+      // fleet at the same 500 as before (same value as the old per-fleet read).
+      const precedentCounts = db.citablePrecedentCounts({ fleetIds: fleetRows.map((f) => f.id), limit: 500 });
+      const levelSamples = db.outboundLevelSamples();
+      const fleets = fleetRows.map((fleet) => {
         db.expireOpenDecisions(fleet.id);
         const tasks = taskIndexFor(fleet.id, jobs);
         const members = db.listMembers(fleet.id).map((m) =>
@@ -2079,8 +2099,8 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
                 domainMap: db.getPersonalDomainMap(),
                 hasAuditor: members.some((m) => m.targetKind === "auditor"),
                 verdictTokenConfigured: Boolean(String(process.env.MANDATE_VERDICT_TOKEN ?? "").trim()),
-                citablePrecedents: (db.listCitablePrecedents({ fleetId: fleet.id, limit: 500 }) ?? []).length,
-                levelSamples: db.outboundLevelSamples(),
+                citablePrecedents: precedentCounts[fleet.id] ?? 0,
+                levelSamples,
                 consistency: {},
               });
               return { ready: r.ready, blocked: r.blocked, verdict: r.verdict };
@@ -2091,7 +2111,8 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           })(),
         };
       });
-      res.json({ v: 1, sampledAt: Date.now(), fleets });
+      ownerBoardCache.set(user.email, { sampledAt: now, fleets });
+      res.json({ v: 1, sampledAt: now, fleets });
     } catch (err) {
       console.error("[fleets] owner-board error:", err.message);
       res.status(500).json({ error: err.message || "internal error" });

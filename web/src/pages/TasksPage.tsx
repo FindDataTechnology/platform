@@ -17,7 +17,9 @@ import { useNavigate } from "react-router-dom";
 import { useChatStore, useCronStore, type ClientMessage, type CronJob } from "@platform/core";
 import { describeJobSchedule, formatInJobTz, weekdayLabel } from "@/lib/cron-text";
 import { parseSchedule, zhWeekdayName, type ParsedSchedule } from "@/lib/scheduleParse";
+import { classifyJob, type TaskSource } from "@/lib/tasks-classify";
 import { useProjectsStore } from "@/hooks/useProjectsStore";
+import { useListCache } from "@/hooks/useListCache";
 import { IS_DESKTOP } from "@/lib/environment";
 
 export interface TasksPageProps {
@@ -76,11 +78,13 @@ function TaskCard({
   send,
   onOpenSession,
   onEdit,
+  onOpenFleet,
 }: {
   job: CronJob;
   send: TasksPageProps["send"];
   onOpenSession: (id: string) => void;
   onEdit: (job: CronJob) => void;
+  onOpenFleet: (fleetId: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
@@ -117,6 +121,16 @@ function TaskCard({
             <span className="text-sm font-medium" data-testid="cron-job-schedule">
               {describeJobSchedule(t, job, locale)}
             </span>
+            {(job.sourceTag?.fleetId ?? job.origin?.fleet?.fleetId) ? (
+              <button
+                type="button"
+                onClick={() => onOpenFleet((job.sourceTag?.fleetId ?? job.origin?.fleet?.fleetId)!)}
+                className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                data-testid="cron-job-fleet-link"
+              >
+                {t("tasks.openFleet")}
+              </button>
+            ) : null}
           </div>
           <p
             className="mt-2 text-sm text-foreground"
@@ -534,11 +548,81 @@ export function TasksPage({ send }: TasksPageProps) {
     if (!IS_DESKTOP) void useProjectsStore.getState().load();
   }, []);
   const [projectFilter, setProjectFilter] = useState<string>("all");
-  const visibleJobs = useMemo(() => {
-    if (projectFilter === "all") return jobs;
-    if (projectFilter === "default") return jobs.filter((j) => !j.projectId);
-    return jobs.filter((j) => j.projectId === projectFilter);
-  }, [jobs, projectFilter]);
+  // Fleet names for title-prefix classification (the authoritative markers are
+  // sourceTag/origin.fleet; a title dot alone is not enough). Cached list read.
+  const fleetList = useListCache<{ fleets?: { id: string; name: string }[] }>("fleets", async () => {
+    const r = await fetch("/api/fleets");
+    if (!r.ok) throw new Error(`list ${r.status}`);
+    return r.json();
+  });
+  const fleetNames = useMemo(
+    () => (fleetList.data?.fleets ?? []).map((f) => f.name).filter(Boolean),
+    [fleetList.data],
+  );
+  // Source split + search + pagination (separate-and-search-tasks-by-source).
+  // Fleet posts' cadence jobs dominate the list; .length alone mounts 12k DOM
+  // nodes at 1189 jobs, so only one page of 50 is rendered at a time.
+  const [sourceFilter, setSourceFilter] = useState<TaskSource | "all">("mine");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(0);
+  const PAGE_SIZE = 50;
+  const bySource = useMemo(() => {
+    const mine: CronJob[] = [];
+    const fleet: CronJob[] = [];
+    for (const j of jobs) (classifyJob(j, fleetNames) === "fleet" ? fleet : mine).push(j);
+    return { mine, fleet, all: jobs };
+  }, [jobs, fleetNames]);
+  const sourceCounts = { mine: bySource.mine.length, fleet: bySource.fleet.length, all: jobs.length };
+  const filteredJobs = useMemo(() => {
+    let list = bySource[sourceFilter];
+    if (projectFilter !== "all") {
+      list = list.filter((j) => (projectFilter === "default" ? !j.projectId : j.projectId === projectFilter));
+    }
+    const q = search.trim().toLowerCase();
+    if (q) {
+      list = list.filter((j) =>
+        [j.sessionTitle, j.prompt, j.clusterName].some((v) => (v ?? "").toLowerCase().includes(q)),
+      );
+    }
+    return list;
+  }, [bySource, sourceFilter, projectFilter, search]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset page on any filter change
+  useEffect(() => {
+    setPage(0);
+  }, [sourceFilter, projectFilter, search]);
+  const pageCount = Math.max(1, Math.ceil(filteredJobs.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const pageJobs = filteredJobs.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+  const openFleet = (fleetId: string) => navigate(`/fleets/${encodeURIComponent(fleetId)}`);
+  // The new-user guide only belongs to an actually-empty "my automations"
+  // view; a narrowed search or project filter is "no match", not "no tasks".
+  const emptyGuide = (
+    <div data-testid="cron-empty">
+      <EmptyState
+        title={t("tasks.empty")}
+        hint={t("tasks.templates.label")}
+        action={
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {TEMPLATES.map((tpl) => (
+              <Button
+                key={tpl.key}
+                size="xs"
+                variant="outline"
+                className="rounded-full"
+                onClick={() => {
+                  applyTemplate(tpl);
+                  setFormOpen(true);
+                }}
+                data-testid={`cron-empty-template-${tpl.key}`}
+              >
+                {t(`tasks.templates.${tpl.key}.name`)}
+              </Button>
+            ))}
+          </div>
+        }
+      />
+    </div>
+  );
   return (
     <PageShell
       data-testid="cron-page"
@@ -827,36 +911,85 @@ export function TasksPage({ send }: TasksPageProps) {
           </div>
         )}
 
-        {jobs.length === 0 && !formOpen ? (
-          <div data-testid="cron-empty">
-            <EmptyState
-              title={t("tasks.empty")}
-              hint={t("tasks.templates.label")}
-              action={
-                <div className="flex flex-wrap items-center justify-center gap-2">
-              {TEMPLATES.map((tpl) => (
+        {/* Source facets + search + count (separate-and-search-tasks-by-source). */}
+        <div className="flex flex-wrap items-center gap-2" data-testid="cron-facets">
+          <span className="flex overflow-hidden rounded-md border border-border">
+            {(["mine", "fleet", "all"] as (TaskSource | "all")[]).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setSourceFilter(s)}
+                data-testid={`cron-facet-${s}`}
+                className={`inline-flex h-7 items-center px-2.5 text-xs ${
+                  sourceFilter === s ? "bg-primary/15 font-medium text-primary" : "text-muted-foreground hover:bg-muted"
+                }`}
+              >
+                {t(`tasks.facet.${s}`)} {sourceCounts[s]}
+              </button>
+            ))}
+          </span>
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t("tasks.searchPlaceholder")}
+            aria-label={t("tasks.searchPlaceholder")}
+            data-testid="cron-search"
+            className="h-7 w-56 rounded-md border border-input bg-background px-2 text-xs"
+          />
+          <span className="text-xs text-muted-foreground" data-testid="cron-counts">
+            {t("tasks.counts", { total: jobs.length, current: filteredJobs.length })}
+          </span>
+        </div>
+
+        {!formOpen && filteredJobs.length === 0 ? (
+          search.trim() || projectFilter !== "all" ? (
+            <p className="py-6 text-center text-sm text-muted-foreground" data-testid="cron-no-match">
+              {t("tasks.noMatch")}
+            </p>
+          ) : sourceFilter === "mine" ? (
+            emptyGuide
+          ) : (
+            <p className="py-6 text-center text-sm text-muted-foreground" data-testid="cron-empty-filtered">
+              {t(sourceFilter === "fleet" ? "tasks.emptyFleet" : "tasks.emptyAll")}
+            </p>
+          )
+        ) : (
+          <>
+            {pageJobs.map((job) => (
+              <TaskCard
+                key={job.id}
+                job={job}
+                send={send}
+                onOpenSession={openSession}
+                onEdit={startEdit}
+                onOpenFleet={openFleet}
+              />
+            ))}
+            {filteredJobs.length > PAGE_SIZE ? (
+              <div className="flex items-center justify-center gap-2 pt-2" data-testid="cron-pagination">
                 <Button
-                  key={tpl.key}
                   size="xs"
                   variant="outline"
-                  className="rounded-full"
-                  onClick={() => {
-                    applyTemplate(tpl);
-                    setFormOpen(true);
-                  }}
-                  data-testid={`cron-empty-template-${tpl.key}`}
+                  disabled={safePage === 0}
+                  onClick={() => setPage((p) => Math.max(0, p - 1))}
                 >
-                  {t(`tasks.templates.${tpl.key}.name`)}
-                  </Button>
-                ))}
-                </div>
-              }
-            />
-          </div>
-        ) : (
-          visibleJobs.map((job) => (
-            <TaskCard key={job.id} job={job} send={send} onOpenSession={openSession} onEdit={startEdit} />
-          ))
+                  {t("tasks.prevPage")}
+                </Button>
+                <span className="text-xs text-muted-foreground">
+                  {t("tasks.pageInfo", { page: safePage + 1, pages: pageCount })}
+                </span>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={safePage >= pageCount - 1}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  {t("tasks.nextPage")}
+                </Button>
+              </div>
+            ) : null}
+          </>
         )}
       </div>
     </PageShell>

@@ -57,7 +57,7 @@ import {
 } from "lucide-react";
 import { useChatStore } from "@platform/core";
 import type { ClientMessage, SessionMeta } from "@platform/core";
-import { NAV_SURFACES, NAV_FAMILIES, FACTORY_PRESETS, FACTORY_PRESET_SLUG, NAV_GLYPH_IDS, collapsedRailSeparators, registryFor, INBOX_LANES } from "@platform/core";
+import { NAV_SURFACES, NAV_FAMILIES, FACTORY_PRESETS, FACTORY_PRESET_SLUG, NAV_GLYPH_IDS, collapsedRailSeparators, packSurfaceAccess, registryFor, INBOX_LANES } from "@platform/core";
 import type { NavGlyphId } from "@platform/core";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
@@ -145,13 +145,13 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
   };
   // The deployment's own name (ASSISTANT_NAME) wins over the localized default.
   const { brand } = useBranding();
-  const { resolvedLayout } = useAppConfig();
+  const { resolvedLayout, documentsEnabled, memoryEnabled } = useAppConfig();
   // The nav renders from the server-resolved layout (layout-configuration).
   // A server that predates the field (null) falls back to the factory snapshot
   // — byte-identical to the pre-change hardcoded list. The desktop-only
   // predicate stays client-side: only this shell knows it is the shell.
   const visibleNav = useMemo(() => {
-    const slugs = resolvedLayout?.nav ?? FACTORY_PRESETS[FACTORY_PRESET_SLUG]!.nav!;
+    const slugs = [...(resolvedLayout?.nav ?? FACTORY_PRESETS[FACTORY_PRESET_SLUG]!.nav!)];
     // Merge pack-declared nav surfaces (pack-declared-builtin-surfaces) into the
     // registry lookup so a slug the reserved registry does not own (e.g.
     // `knowledge`, declared by packs/knowledge) still resolves to a renderable
@@ -167,6 +167,28 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
         }) as (typeof NAV_SURFACES)[number],
     );
     const byRegistry = new Map(registryFor("nav", declared).map((e) => [e.slug, e]));
+    // Backend capability over pack declaration: a live backend shows its
+    // pack-declared face even with no bootstrap pack installed. Only that
+    // fallback injects an entry; a declaring pack already merged its own. A
+    // deployment that deliberately hid a declared slug stays hidden (nav is
+    // authority) — the fallback fires only when nothing declared it.
+    const hasSlug = (slug: string) => declared.some((d) => d.slug === slug);
+    const knowledge = packSurfaceAccess(hasSlug("knowledge"), documentsEnabled);
+    if (knowledge.navEntry) {
+      byRegistry.set("knowledge", { container: "nav", slug: "knowledge", i18nKey: "nav.knowledge", testId: "nav-knowledge" });
+      if (!slugs.includes("knowledge")) {
+        const at = slugs.indexOf("chat");
+        slugs.splice(at >= 0 ? at + 1 : 0, 0, "knowledge");
+      }
+    }
+    const memory = packSurfaceAccess(hasSlug("memory"), memoryEnabled);
+    if (memory.navEntry) {
+      byRegistry.set("memory", { container: "nav", slug: "memory", i18nKey: "nav.memory", testId: "nav-memory" });
+      if (!slugs.includes("memory")) {
+        const at = slugs.indexOf("resources");
+        slugs.splice(at >= 0 ? at + 1 : slugs.length, 0, "memory");
+      }
+    }
     return slugs
       .map((slug) => byRegistry.get(slug))
       .filter((e): e is (typeof NAV_SURFACES)[number] => Boolean(e))
@@ -178,7 +200,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
         slug: e.slug,
         icon: NAV_GLYPH_IDS[e.slug as keyof typeof NAV_GLYPH_IDS],
       }));
-  }, [resolvedLayout]);
+  }, [resolvedLayout, documentsEnabled, memoryEnabled]);
   const status = useChatStore((s) => s.status);
   const sessions = useChatStore((s) => s.sessions);
   const currentSessionId = useChatStore((s) => s.currentSessionId);
