@@ -57,6 +57,7 @@ const { createFleetDatabase, setFleetDatabase } = await import("../server/routes
 const { reconcileFleet } = await import("../server/fleet-reconcile.js");
 const { parseFleetTemplate, exportFleetToTemplate } = await import("../server/fleet-template.js");
 const { provisionFleetFromTemplate } = await import("../server/fleet-provisioner.js");
+const { upgradeFleetFromTemplate } = await import("../server/fleet-provisioner.js");
 const { createFleetRoutes } = await import("../server/routes/fleets.js");
 
 await dbModule.initDb();
@@ -734,30 +735,24 @@ test("provisioner: mode-only orchestration lands verbatim (no edges key)", async
   assert.deepEqual(fleetDb.getFleet(out.fleet.id).orchestration, { mode: "supervisor" });
 });
 
-test("provisioner: re-provision dedups at the same version, upgrades in place without rewriting the owner's orchestration", async () => {
+test("provisioner: re-provision dedups and never rewrites the owner's orchestration", async () => {
   const deps = provisionDeps({ catalogIds: new Set(["tpl-ceo", "tpl-shop", "user-assist"]) });
   const manifest = orchestrationManifest();
   const first = await provisionFleetFromTemplate({ packId: "pack_re", version: "1.0.0", manifest, ownerEmail: "owner@test", deps });
   assert.equal(first.ok, true);
 
-  // Same version → the old no-op dedup, unchanged.
-  const same = await provisionFleetFromTemplate({ packId: "pack_re", version: "1.0.0", manifest, ownerEmail: "owner@test", deps });
-  assert.equal(same.deduped, true);
-  assert.equal(same.fleet.id, first.fleet.id);
-
   // The owner hand-rewrites the section through the write face after birth.
   const ownerEdge = { kind: "handoff", from: first.memberIdByRef.shop, to: first.memberIdByRef.ceo };
   fleetDb.updateFleet(first.fleet.id, { orchestration: { edges: [ownerEdge] } });
 
-  // A NEW version merges in place (upgrade-fleet-template) — still no twin.
   const again = await provisionFleetFromTemplate({ packId: "pack_re", version: "2.0.0", manifest, ownerEmail: "owner@test", deps });
   assert.equal(again.ok, true);
-  assert.equal(again.upgraded, true, "a new version upgrades instead of pretending nothing changed");
+  assert.equal(again.deduped, true, "no twin fleet");
   assert.equal(again.fleet.id, first.fleet.id);
   assert.deepEqual(
     fleetDb.getFleet(first.fleet.id).orchestration.edges,
     [ownerEdge],
-    "the owner's rewrite survives the upgrade — the template never rewrites a live fleet's section",
+    "the owner's rewrite survives re-provisioning — the template never rewrites a live fleet's section",
   );
 });
 
@@ -1058,80 +1053,139 @@ test("a memory failure never fails the provision", async () => {
   assert.match(out.memoryPolicy.reason, /unreachable/);
 });
 
-// ── template upgrade merges in place (upgrade-fleet-template) ────────────────
+// ── explicit template upgrade merges in place (upgrade-fleet-template) ──────
 //
-// Re-installing a pack at a NEW version used to dedup onto the old fleet and do
-// nothing (the notice never cleared, new posts never landed). The upgrade path
-// merges the new template's defaults in place: anchored posts keep their ids,
-// only template-defined fields are rewritten, and anything the user built on
-// top (added posts, manual overrides) survives.
+// A newer installed version is NOT auto-migrated (the cockpit notice is a
+// notice). The owner's explicit upgrade merges declarations into the live
+// fleet: matched posts keep their ids AND their targets, only fields the new
+// template declares are rewritten, and user-added posts survive untouched.
 
-test("upgrade: new template version merges in place — user-added post and ids survive", async () => {
+test("upgrade: explicit merge keeps ids, preserves user post, does not reassign targets", async () => {
   const deps = provisionDeps({ catalogIds: new Set(["tpl-ceo", "tpl-shop", "user-assist"]) });
   const first = await provisionFleetFromTemplate({
     packId: "pack_up", version: "1.0.0", manifest: goodManifest(), ownerEmail: "owner@test", deps,
   });
   assert.equal(first.ok, true, first.error);
-  const before = fleetDb.listMembers(first.fleet.id);
-  const ceoBefore = before.find((m) => m.sourceRef === "ceo");
-  assert.ok(ceoBefore, "provisioned posts carry the template anchor");
-  assert.equal(ceoBefore.title, "CEO");
+  const v1Fleet = fleetDb.getFleet(first.fleet.id);
+  assert.ok(v1Fleet.sourceTemplate.memberRefs, "instantiation records the ref → memberId anchor");
+  const refs = v1Fleet.sourceTemplate.memberRefs;
+  const ceoBefore = fleetDb.getMember(refs.ceo);
+  const shopBefore = fleetDb.getMember(refs.shop);
 
-  // The user adds an agent the template never declared, and manually sets a
-  // runtime dimension the template leaves undeclared (null = inherit).
+  // The owner adds a post and customizes fields the next template leaves out.
   fleetDb.createMember({
     id: "m_user_extra", fleetId: first.fleet.id, title: "用户自建岗", parentId: ceoBefore.id,
     targetKind: "persona", targetId: "user-extra", kpiSlots: [], cadence: null, model: "user-model",
   });
-  fleetDb.updateMember(ceoBefore.id, { model: "user-model" });
+  fleetDb.updateMember(ceoBefore.id, { model: "user-model", kpiSlots: [{ key: "own", label: "我的槽" }], cadence: { cron: "0 8 * * *", tz: null, promptTemplate: "跑", enabled: true } });
 
-  // v2: CEO renamed and a fourth post lands.
+  // v2: CEO renamed + target re-pointed; shop loses its parentRef; a new post
+  // lands. Neither member declares model, and CEO omits kpiSlots.
   const v2 = goodManifest();
-  v2.fleet.name = "公司式舰队 v2";
   v2.fleet.members[0].title = "CEO（v2）";
+  v2.fleet.members[0].target = { kind: "existing-persona", id: "someone-else" };
+  delete v2.fleet.members[0].kpiSlots;
+  delete v2.fleet.members[0].cadence;
+  v2.fleet.members[1].parentRef = null;
   v2.fleet.members.push({ ref: "newpost", title: "新岗", parentRef: "ceo", target: { kind: "existing-a2a", id: "wx-new" }, cadence: null });
 
-  const up = await provisionFleetFromTemplate({ packId: "pack_up", version: "2.0.0", manifest: v2, ownerEmail: "owner@test", deps });
+  const up = await upgradeFleetFromTemplate({ existingFleet: v1Fleet, version: "2.0.0", manifest: v2, deps });
   assert.equal(up.ok, true, up.error);
   assert.equal(up.upgraded, true);
-  assert.equal(up.fleet.id, first.fleet.id, "upgrade never mints a twin");
-  assert.equal(up.fleet.sourceTemplate.version, "2.0.0", "the instantiated version advances (notice clears)");
+  assert.equal(up.fleet.id, first.fleet.id, "no twin");
+  assert.equal(up.fleet.sourceTemplate.version, "2.0.0");
+  assert.equal(up.fleet.sourceTemplate.memberRefs.ceo, ceoBefore.id, "anchor refreshed with the kept id");
 
-  const after = fleetDb.listMembers(first.fleet.id);
-  // Anchored post: same id, template-defined title updated.
-  const ceoAfter = after.find((m) => m.id === ceoBefore.id);
-  assert.equal(ceoAfter.title, "CEO（v2）");
-  // Runtime dimension the new template leaves null: the user's override stays.
-  assert.equal(ceoAfter.model, "user-model");
-  // User-added post is untouched.
-  const customAfter = after.find((m) => m.id === "m_user_extra");
-  assert.ok(customAfter, "user-added agent preserved across upgrade");
-  assert.equal(customAfter.title, "用户自建岗");
-  assert.equal(customAfter.model, "user-model");
-  assert.equal(customAfter.targetId, "user-extra");
-  // New template post is added; anchored posts are not duplicated.
-  assert.ok(after.some((m) => m.sourceRef === "newpost" && m.title === "新岗"), "new template post lands");
-  assert.equal(after.filter((m) => m.sourceRef === "ceo").length, 1, "anchored post is updated, not duplicated");
-  assert.equal(after.filter((m) => m.targetId === "user-extra").length, 1);
+  const ceo = fleetDb.getMember(ceoBefore.id);
+  assert.equal(ceo.title, "CEO（v2）", "template-declared title updates");
+  assert.equal(ceo.targetId, "tpl-ceo", "target is NOT reassigned — the person on duty stays");
+  assert.equal(ceo.model, "user-model", "undeclared runtime field keeps the owner's value");
+  assert.deepEqual(ceo.kpiSlots, [{ key: "own", label: "我的槽" }], "empty/absent kpiSlots do not clear the owner's slots");
+  assert.equal(ceo.cadence.cron, "0 8 * * *", "an undeclared cadence is left alone");
+
+  const shop = fleetDb.getMember(shopBefore.id);
+  assert.equal(shop.parentId, ceoBefore.id, "absent parentRef does not reparent the live post");
+
+  const custom = fleetDb.getMember("m_user_extra");
+  assert.ok(custom, "user-added post preserved");
+  assert.equal(custom.title, "用户自建岗");
+  assert.equal(custom.model, "user-model");
+  assert.ok(up.preserved.includes("m_user_extra"), "upgrade reports the preserved post");
+  assert.ok(up.added.includes("newpost"), "new template member is added");
+  assert.ok(fleetDb.listMembers(first.fleet.id).some((m) => m.title === "新岗"));
+  assert.equal(fleetDb.listMembers(first.fleet.id).filter((m) => m.id === ceoBefore.id).length, 1, "no duplicate post");
 });
 
-test("upgrade: a fleet born before the anchor column matches by live target, no duplicates", async () => {
-  // Legacy shape: a fleet with members that carry no sourceRef at all.
+test("upgrade: a declared cadence updates but keeps the owner's pause flag", async () => {
+  const deps = provisionDeps({ catalogIds: new Set(["tpl-ceo", "tpl-shop", "user-assist"]) });
+  const first = await provisionFleetFromTemplate({ packId: "pack_cad", version: "1.0.0", manifest: goodManifest(), ownerEmail: "owner@test", deps });
+  const refs = fleetDb.getFleet(first.fleet.id).sourceTemplate.memberRefs;
+  fleetDb.updateMember(refs.ceo, { cadence: { cron: "0 1 * * *", tz: null, promptTemplate: "旧", enabled: true } });
+
+  const v2 = goodManifest();
+  v2.fleet.members[0].cadence = { cron: "0 9 * * *", tz: "Asia/Shanghai", promptTemplate: "新" };
+  const up = await upgradeFleetFromTemplate({ existingFleet: fleetDb.getFleet(first.fleet.id), version: "2.0.0", manifest: v2, deps });
+  assert.equal(up.ok, true, up.error);
+  const ceo = fleetDb.getMember(refs.ceo);
+  assert.equal(ceo.cadence.cron, "0 9 * * *", "declared cadence updates");
+  assert.equal(ceo.cadence.enabled, true, "the owner's enable/pause decision survives");
+});
+
+test("upgrade: legacy fleet without memberRefs falls back to unique title/target, no duplicates", async () => {
+  // Pre-anchor shape: sourceTemplate carries only packId/version.
   const leg = fleetDb.createFleet({ id: "fleet_legacy", name: "旧舰队", ownerEmail: "owner@test", sourceTemplate: { packId: "pack_legacy", version: "1.0.0" } });
   fleetDb.createMember({ id: "leg_ceo", fleetId: leg.id, title: "CEO", parentId: null, targetKind: "persona", targetId: "tpl-ceo", kpiSlots: [], cadence: null });
   fleetDb.createMember({ id: "leg_user", fleetId: leg.id, title: "旧自建岗", parentId: "leg_ceo", targetKind: "persona", targetId: "user-extra", kpiSlots: [], cadence: null });
 
   const deps = provisionDeps({ catalogIds: new Set(["tpl-ceo", "tpl-shop", "user-assist"]) });
-  const up = await provisionFleetFromTemplate({ packId: "pack_legacy", version: "2.0.0", manifest: goodManifest(), ownerEmail: "owner@test", deps });
+  const up = await upgradeFleetFromTemplate({ existingFleet: fleetDb.getFleet(leg.id), version: "2.0.0", manifest: goodManifest(), deps });
   assert.equal(up.ok, true, up.error);
   assert.equal(up.upgraded, true);
   assert.equal(up.fleet.id, leg.id);
 
   const after = fleetDb.listMembers(leg.id);
-  // The legacy CEO post was adopted by target match (id kept, anchor backfilled),
-  // and the user's post was left alone.
-  const ceo = after.find((m) => m.id === "leg_ceo");
-  assert.equal(ceo.sourceRef, "ceo", "legacy post is adopted and anchored, not duplicated");
+  // The legacy CEO post was adopted by unique title/target (id kept), the
+  // user's post was left alone, and no template post was duplicated.
+  assert.equal(fleetDb.getMember("leg_ceo").title, "CEO", "adopted, not duplicated");
   assert.equal(after.filter((m) => m.targetId === "tpl-ceo").length, 1);
+  assert.equal(after.filter((m) => m.title === "CEO").length, 1);
   assert.ok(after.some((m) => m.id === "leg_user" && m.title === "旧自建岗"), "user post preserved");
+  assert.equal(up.fleet.sourceTemplate.memberRefs.ceo, "leg_ceo", "anchor backfilled for the next upgrade");
+});
+
+test("route: upgrade-template is owner-scoped, rejects no-origin fleets, upgrades installed v2", async () => {
+  seedInstalledPack("pack_route_up", "1.0.0", goodManifest());
+  const app = express();
+  app.use(express.json());
+  createFleetRoutes(app, { authEnabled: false, cellUserEmail: "owner@test", fleetTargetResolver: ALIVE, currentPreset: null });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = (method, p, body) =>
+    fetch(`${base}${p}`, { method, headers: body !== undefined ? { "content-type": "application/json" } : {}, body: body !== undefined ? JSON.stringify(body) : undefined })
+      .then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
+  try {
+    const created = await call("POST", "/api/fleets/from-template", { packId: "pack_route_up" });
+    assert.equal(created.status, 201);
+    const id = created.body.fleet.id;
+    fleetDb.createMember({ id: "route_user_post", fleetId: id, title: "自建", parentId: null, targetKind: "persona", targetId: "user-extra", kpiSlots: [], cadence: null });
+
+    // No template origin → explicit rejection, zero changes.
+    const manual = fleetDb.createFleet({ id: "fleet_manual", name: "手建", ownerEmail: "owner@test" });
+    const rejected = await call("POST", `/api/fleets/${manual.id}/upgrade-template`);
+    assert.equal(rejected.status, 409);
+
+    // Installed v2 → 200 merge, user post preserved.
+    const v2 = goodManifest();
+    v2.fleet.members[0].title = "CEO（route v2）";
+    seedInstalledPack("pack_route_up", "2.0.0", v2);
+    const up = await call("POST", `/api/fleets/${id}/upgrade-template`);
+    assert.equal(up.status, 200);
+    assert.equal(up.body.upgraded, true);
+    assert.equal(up.body.fleet.sourceTemplate.version, "2.0.0");
+    assert.ok(up.body.preserved.includes("route_user_post"), "route reports the preserved post");
+    assert.equal(fleetDb.getMember("route_user_post").title, "自建");
+  } finally {
+    server.close();
+  }
 });

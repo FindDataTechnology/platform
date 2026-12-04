@@ -116,7 +116,7 @@ import { memoryRefClientFor, memoryRefSlug } from "../memory-refs.js";
 import * as engine from "../../task-engine.js";
 import { exportFleetToTemplate, buildPromotionContent } from "../fleet-template.js";
 import { createConfigChangeProposal, runIterationCast, retryIterationCast } from "../fleet-iteration.js";
-import { provisionFleetFromTemplate } from "../fleet-provisioner.js";
+import { provisionFleetFromTemplate, upgradeFleetFromTemplate } from "../fleet-provisioner.js";
 import { fleetBindingHealth } from "../../lib/fleet-binding-health.js";
 import * as dbModule from "../../db.js";
 import { familyManagerCopilot } from "../family-manager.js";
@@ -2593,6 +2593,27 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
 
   // Instantiate a fleet from an installed pack's template section. Install
   // never auto-runs: the fleet is born all-paused with a 待启动 banner.
+  const templateDeps = (db) => ({
+    db,
+    catalogAgentIds: () => new Set(catalog.getChatAgentEntries().map((e) => e.id)),
+    resolveExisting: ({ kind, id }) => {
+      if (kind === "persona") return !!catalog.getChatAgentEntries().some((e) => e.id === id); // persona-only: 蓝图目标类型不含 auditor
+      if (kind === "a2a") {
+        const entry = catalog.getAgentEntry(id);
+        return !!entry && entry.mode === "a2a";
+      }
+      // tool/bot resolve through resolveTarget semantics — the same
+      // authority the member read face uses (mixed-fleet D4).
+      if (kind === "tool" || kind === "bot") {
+        return resolveTarget({ targetKind: kind, targetId: id }).alive;
+      }
+      const cluster = getClusterDatabase().get(id);
+      return !!cluster && cluster.status !== "terminated";
+    },
+    reconcile: (fleetId) =>
+      reconcileFleet({ fleetId, db, cronApi: cron, resolveTarget: targetResolver, rosterPresetId }),
+  });
+
   router.post("/from-template", async (req, res) => {
     try {
       const user = resolveUser(req);
@@ -2616,26 +2637,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         // 参数槽（agent-fleet-templates delta）：向导提供的值；必填缺失/
         // 类型不符 → params-invalid 422 指名缺失槽，零实化痕迹。
         params: req.body?.params && typeof req.body.params === "object" && !Array.isArray(req.body.params) ? req.body.params : null,
-        deps: {
-          db,
-          catalogAgentIds: () => new Set(catalog.getChatAgentEntries().map((e) => e.id)),
-          resolveExisting: ({ kind, id }) => {
-            if (kind === "persona") return !!catalog.getChatAgentEntries().some((e) => e.id === id); // persona-only: 蓝图目标类型不含 auditor
-            if (kind === "a2a") {
-              const entry = catalog.getAgentEntry(id);
-              return !!entry && entry.mode === "a2a";
-            }
-            // tool/bot resolve through resolveTarget semantics — the same
-            // authority the member read face uses (mixed-fleet D4).
-            if (kind === "tool" || kind === "bot") {
-              return resolveTarget({ targetKind: kind, targetId: id }).alive;
-            }
-            const cluster = getClusterDatabase().get(id);
-            return !!cluster && cluster.status !== "terminated";
-          },
-          reconcile: (fleetId) =>
-            reconcileFleet({ fleetId, db, cronApi: cron, resolveTarget: targetResolver, rosterPresetId }),
-        },
+        deps: templateDeps(db),
       });
       if (!out.ok) {
         // params-invalid 是 422 口径（参数不合 ≠ 请求畸形），其余与既往一致。
@@ -2677,10 +2679,45 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         }
       }
 
-      // 200 = an existing fleet answered (dedup or in-place upgrade); 201 = a new fleet.
-      res.status(out.deduped || out.upgraded ? 200 : 201).json(out);
+      res.status(out.deduped ? 200 : 201).json(out);
     } catch (err) {
       console.error("[fleets] from-template error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
+  // Explicit owner-initiated template upgrade (upgrade-fleet-template). A
+  // newer installed version is MERGED into the live fleet; merely showing the
+  // cockpit's "new version" notice never writes. Owner-scoped.
+  router.post("/:id/upgrade-template", async (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const { fleet } = owned;
+      const packId = fleet.sourceTemplate?.packId;
+      if (!packId) return res.status(409).json({ error: "fleet has no template origin to upgrade from" });
+      const installed = dbModule.getInstalledPack(packId);
+      if (!installed) return res.status(400).json({ error: `pack '${packId}' is not installed here` });
+      if (!installed.manifest?.fleet) {
+        return res.status(400).json({ error: `pack '${packId}' carries no fleet template` });
+      }
+      const out = await upgradeFleetFromTemplate({
+        existingFleet: fleet,
+        version: installed.version ?? null,
+        manifest: installed.manifest,
+        params: req.body?.params && typeof req.body.params === "object" && !Array.isArray(req.body.params) ? req.body.params : null,
+        deps: templateDeps(getFleetDatabase()),
+      });
+      if (!out.ok) {
+        if (out.code === "params-invalid") {
+          return res.status(422).json({ error: out.error, code: "params-invalid", errors: out.errors ?? [] });
+        }
+        return res.status(400).json({ error: out.error });
+      }
+      syncFleetPlugins(getFleetDatabase());
+      res.status(200).json(out);
+    } catch (err) {
+      console.error("[fleets] upgrade-template error:", err.message);
       res.status(500).json({ error: err.message || "internal error" });
     }
   });

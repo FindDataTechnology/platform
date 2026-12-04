@@ -2,33 +2,34 @@
 
 ## Why
 
-舰队模板重装（同一 pack 出了新版本）今天在 `server/fleet-provisioner.js:59-62` 只是**去重返回旧舰队**：`findFleetByTemplate` 命中即 `{deduped:true}`，新模板一个字段都不落地。cockpit 的 `templateNotice` 因此永远停在「有新版本」提示（`server/routes/fleets.js:562-575`，注释明写 *notice only — never a migration*），用户没有任何升级入口；想拿到新版只能删掉整支舰队重建，**重建会丢掉用户自建岗与手工改过的配置**（岗位 id 全变、自建成员消失、编排边被模板覆盖）。结果是「模板可升级」只存在于提示文案里，实际升级=推倒重来=丢定制化。
+`agent-fleet-templates` 现有的「模板新版不自动迁移现役舰队」只做到一半：它规定了新版不自动改写现役舰队，也确实不自动改写，但没有给主人任何**显式**对齐路径。驾驶舱只弹一句「模板有新版」（`templateNotice`），主人想对齐只能换防/调速/重建。重建等于把现役舰队连人带岗丢掉重来：主人在旧模板舰队上**新增的岗位**、改过的节奏/槽位、亲手调过的运行时字段全部丢失。这正是「升级会丢定制」的缺陷。
 
 ## What Changes
 
-- **新增就地合并升级** `upgradeFleetFromTemplate`（`server/fleet-provisioner.js`）：模板成员按锚点匹配现役岗位，**保留岗位 id**，只重写模板定义字段（title/parent/target/kpiSlots、模板声明的 cadence 且保留用户的启用/暂停位、模板真正声明的运行时维度）。模板未声明的运行时维度（null = 继承）不覆盖用户手工值。
-- **保留用户自建岗**：没有模板锚点、且模板里不存在的岗位**原样保留**（id、标题、目标、配置都不动）。
-- **新增模板岗位落地**：新模板多出来的成员被创建（born paused，不自动跑）。
-- **旧舰队回落匹配**：为现役岗位持久化 `source_ref` 模板锚点（`fleet_members` 新可空列，自动迁移）；引入锚点前建的旧舰队按 `(targetKind,targetId)` 回落到目标匹配并补写锚点，**不会因升级把每个岗位都复制一份**。
-- **触发面**：`POST /api/fleets/from-template` 在 pack 新版本重装时走合并升级（返回 200 + `upgraded:true`），同版本仍是原来的去重（`deduped:true`）。版本戳随升级前移，cockpit 的「有新版本」提示据此清除。
-- **编导段不重写**：升级不覆盖 owner 事后手改的 orchestration（定制化优先；首装时已落过初版）。
+- 新增主人显式发起的**模板升级**写面：把已安装 pack 的新版 `fleet` 段合并进一支现役舰队。
+- 合并语义（无数据丢失）：
+  - 按模板成员 `ref` 匹配现役岗位（交配锚随舰队来源记录持久化；旧舰队无锚时按岗位标题/目标回退匹配），**保留现役岗位 id**。
+  - 命中的岗位只更新**新模板确有声明**的字段（标题、槽位、节奏、声明过的运行时字段）；模板未声明的字段保持主人在舰上的现值。
+  - 模板新增的成员按实例化同源规则补建（同降级/唯一岗冲突纪律）。
+  - 主人新增的岗位、模板已删岗但仍在舰上的岗位**一律保留**，不被删除。
+  - 模板对现役岗位目标的重新指派**不自动生效**（目标保持主人在岗的人，避免升级把真人换掉）。
+- 仍不自动迁移：升级只在主人显式调用时发生；驾驶舱的「有新版」提示本身不触发任何写。
+- 升级后舰队 `sourceTemplate.version` 记为新版，提示随之消失；编排段不被模板覆盖（沿用主人现役编导）。
 
 ## Capabilities
 
 ### New Capabilities
 
-无。
+（无）
 
 ### Modified Capabilities
 
-无。实现既有 `agent-fleet-templates` 的「模板升级保留用户定制」行为，`.openspec.yaml` 设 `skip_specs: true`。
+- `agent-fleet-templates`：把「模板新版不自动迁移现役舰队」改为「不自动迁移，但提供主人显式发起的合并式升级」；新增合并语义要求（保留现役岗位 id/主人增补、只更新模板声明字段、目标不自动改派、无删除）。
 
 ## Impact
 
-- `server/fleet-provisioner.js`：抽出共享的逐岗解析（`targetFor` / `parseTemplateInput` / `resolveTemplateMembers`），新增 `upgradeFleetFromTemplate`，provision 写 `sourceRef`。
-- `server/routes/fleets-db.js`：`fleet_members.source_ref` 列（可空、自动迁移）、`createMember`/`updateMember`/`deserializeMember` 贯通锚点。
-- `server/routes/fleets.js`：`from-template` 的 200/201 口径覆盖升级。
-- 影响人群：升级过舰队模板的所有 owner；自建岗与手工配置从「升级即丢」变为「升级即保留」。
-- 测试：`scripts/test-fleet-templates.mjs` 新增红绿对照（自建岗升级后保留、id 不变、旧舰队按目标回落不复制）。
-
-**Non-goals**：不改 fresh provision 的 born-paused 语义、逐岗降级/唯一岗冲突规则、参数槽解析；升级不重写 orchestration，也不回收「新模板里已删除的旧岗位」（保留优先于删除）。
+- `server/fleet-provisioner.js`：新增 `upgradeFleetFromTemplate`；抽公共的岗位目标解析与建岗载荷，实例化与升级共用。
+- `server/routes/fleets.js`：新增 `POST /api/fleets/:id/upgrade-template`（owner-scoped）。
+- 模板实例化在舰队 `sourceTemplate` 上记录 `memberRefs`（ref→memberId），供后续升级精确匹配；旧舰队无此锚时回退匹配。
+- 测试：`scripts/test-fleet-templates.mjs` 增升级用例（含「用户新增岗位在升级后仍在」的红绿对照）。
+- 无数据库迁移；`sourceTemplate` 是既有 JSON 列，新增键向后兼容。
