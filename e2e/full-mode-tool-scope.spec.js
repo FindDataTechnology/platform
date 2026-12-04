@@ -119,6 +119,13 @@ test("full mode composes the union of installed packs' declarations", async ({ p
   await expect
     .poll(() => [...(toolFilterOf().mcpTools[SERVER] ?? [])].sort(), { timeout: 30_000 })
     .toEqual(["read", "search", "write"]);
+  // Per-preset faces are materialized too (the guard/restrict read them).
+  await expect
+    .poll(() => [...(toolFilterOf().byPreset?.["fm-agent-a"]?.mcpTools?.[SERVER] ?? [])].sort(), { timeout: 30_000 })
+    .toEqual(["read", "search"]);
+  await expect
+    .poll(() => [...(toolFilterOf().byPreset?.["fm-agent-b"]?.mcpTools?.[SERVER] ?? [])].sort(), { timeout: 30_000 })
+    .toEqual(["search", "write"]);
 });
 
 test("the per-server override lifts the filter after recomposition", async ({ page }) => {
@@ -134,6 +141,10 @@ test("the per-server override lifts the filter after recomposition", async ({ pa
   await switchPreset(page, "fm-agent-c");
   await switchPreset(page, "standard");
   await expect.poll(() => toolFilterOf().mcpTools[SERVER], { timeout: 30_000 }).toBeUndefined();
+  // The marker outranks the per-preset face too: the union must not re-add it.
+  await expect
+    .poll(() => toolFilterOf().byPreset?.["fm-agent-c"]?.mcpTools?.[SERVER], { timeout: 30_000 })
+    .toBeUndefined();
 });
 
 test("a custom preset narrows to its declared tools", async ({ page }) => {
