@@ -9,12 +9,14 @@ import Taro from "@tarojs/taro";
 import { configureHttp, type HttpInit, type HttpResponse } from "@platform/core";
 import { authHeaders, refreshToken } from "./auth";
 import { baseUrl } from "./config";
+import { freshAuthHeaders } from "./request-headers";
 
 async function requestOnce(path: string, init: HttpInit | undefined, retried: boolean): Promise<HttpResponse> {
   const res = await Taro.request({
     url: path, // configureHttp() already prefixed the base URL
     method: (init?.method ?? "GET") as keyof Taro.request.Method,
-    header: init?.headers,
+    // Live token per attempt — a replay must not reuse the pre-refresh header.
+    header: freshAuthHeaders(init?.headers, authHeaders()),
     data: init?.body,
     dataType: "json",
   });
