@@ -68,13 +68,14 @@ describe("gateway cell-down: response shape", () => {
     assert.match(res.body, /location\.reload\(\)/);
   });
 
-  it("API error → 502 JSON byte-identical to the old body", () => {
+  it("API error → 502 JSON without leaking the executor address", () => {
     const req = fakeReq({ path: "/api/config", accept: "application/json" });
     const res = fakeRes();
     respondCellDown(req, res, new Error("connect ECONNREFUSED 10.43.207.210:3100"));
     assert.equal(res.statusCode, 502);
     assert.equal(res.headers["content-type"], "application/json");
-    assert.equal(res.body, JSON.stringify({ error: "Cell unavailable: connect ECONNREFUSED 10.43.207.210:3100" }));
+    assert.equal(res.body, JSON.stringify({ error: "Cell unavailable" }));
+    assert.doesNotMatch(res.body, /10\.43\.207\.210|3100/);
   });
 
   it("assets keep the JSON error (not a shell)", () => {
