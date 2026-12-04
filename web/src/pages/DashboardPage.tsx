@@ -31,10 +31,11 @@ interface Status {
   provider: string | null;
   currentModel: string | null;
   currentAgent?: string | null;
-  documentCount: number;
-  documentByStatus?: Record<string, number>;
-  collectionCount: number;
-  mcpToolCount: number;
+  // A count the server could not read arrives as "unknown" — never 0.
+  documentCount: number | "unknown";
+  documentByStatus?: Record<string, number> | null;
+  collectionCount: number | "unknown";
+  mcpToolCount: number | "unknown";
   uptimeMs?: number;
 }
 

@@ -31,6 +31,35 @@ test.describe("React dashboard view", () => {
     }
   });
 
+  test("status counts match the stores they claim to summarize", async ({ page }) => {
+    // The dashboard's Resources/MCP/agent blocks are only trustworthy if the
+    // endpoint actually carries them (they used to be absent → panel always
+    // empty). Assert against the same stores, not just presence.
+    await gotoDashboard(page);
+    const [statusR, docsR, colsR] = await Promise.all([
+      page.request.get("/api/supervisor/status"),
+      page.request.get("/api/documents"),
+      page.request.get("/api/collections"),
+    ]);
+    expect(statusR.ok()).toBeTruthy();
+    const status = await statusR.json();
+    const docs = (await docsR.json()).documents ?? [];
+    const cols = (await colsR.json()).collections ?? [];
+
+    expect(status.documentCount, "document count must be the real store size").toBe(docs.length);
+    expect(status.collectionCount, "collection count must be the real store size").toBe(cols.length);
+    const perStatus = Object.values(status.documentByStatus ?? {}).reduce((a, b) => a + b, 0);
+    expect(perStatus, "per-status counts must sum to the total").toBe(status.documentCount);
+
+    // An unreadable source answers "unknown", never a missing field or a fake 0.
+    expect(typeof status.mcpToolCount === "number" || status.mcpToolCount === "unknown").toBe(true);
+    expect(typeof status.currentAgent).toBe("string");
+
+    // The rendered blocks are not blank.
+    await expect(page.getByTestId("doc-count")).not.toBeEmpty();
+    await expect(page.getByTestId("mcp-count")).not.toBeEmpty();
+  });
+
   test("manual refresh works", async ({ page }) => {
     await gotoDashboard(page);
     await page.getByTestId("system-status-refresh").click();

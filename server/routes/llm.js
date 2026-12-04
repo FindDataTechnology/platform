@@ -264,9 +264,10 @@ export function registerLlmRoutes(ctx) {
       // Default-lane guard (design D5): a fresh classification may have just
       // marked the default dark — apply the boot fallback semantics and let
       // the model_fallback broadcast carry the substitution to clients.
-      guardDefaultLane(ctx, { reason: "sync" }).catch((e) =>
-        console.warn(`[llm-guard] post-sync guard failed: ${e.message}`)
-      );
+      guardDefaultLane(ctx, { reason: "sync" })
+        .catch((e) => console.warn(`[llm-guard] post-sync guard failed: ${e.message}`))
+        // A fallback rewrote ctx.defaultModel; make the runtime serve it too.
+        .then(() => void ctx.applyDefaultModelToRuntime?.(ctx.defaultModel?.id));
       res.json(result);
     } catch (err) {
       const status =
@@ -300,13 +301,20 @@ export function registerLlmRoutes(ctx) {
       if (!target) return res.status(400).json({ error: `Unknown model: ${modelId}` });
       const saved = llmProviders.setDefault({ modelId, providerId: providerId || target.provider });
       ctx.defaultModel = { id: target.id, provider: target.provider, name: target.name || target.id };
-      broadcast({ type: "model_changed", id: target.id });
+      // A default change must serve the turn, not just flip the pointer: move the
+      // runtime now (switchModelTo broadcasts model_changed only when it really
+      // moves, so a chip never reports a model the runtime is not on).
+      const appliedId = target.id;
+      void ctx.applyDefaultModelToRuntime?.(appliedId);
       // Default-lane guard (design D5): verify the fresh pointer actually
       // serves; a dark choice is corrected with the same fallback semantics as
       // boot so the admin sees the substitution instead of a broken next turn.
-      guardDefaultLane(ctx, { reason: "default_set" }).catch((e) =>
-        console.warn(`[llm-guard] post-set guard failed: ${e.message}`)
-      );
+      // The guard rewrites ctx.defaultModel on fallback — re-apply that id.
+      guardDefaultLane(ctx, { reason: "default_set" })
+        .catch((e) => console.warn(`[llm-guard] post-set guard failed: ${e.message}`))
+        .then(() => {
+          if (ctx.defaultModel?.id !== appliedId) void ctx.applyDefaultModelToRuntime?.(ctx.defaultModel?.id);
+        });
       res.json({ providerId: saved.providerId, modelId: saved.modelId });
     } catch (err) {
       res.status(err?.code === "invalid" ? 400 : 500).json({ error: err.message, code: err?.code });

@@ -66,7 +66,7 @@ const DEFAULT_OAUTH_SCOPE = "openid gateway:access offline_access";
 const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者偏好
 
 用法：
-  facet install <packRef> [--target CC|cursor|zcode|codex|gemini-cli|qwen|opencode|qoder|pi|openclaw|hermes|trae|workbuddy]
+  facet install <packRef> [--target claude-code|cursor|zcode|codex|gemini-cli|qwen|opencode|qoder|pi|openclaw|hermes|trae|workbuddy]
                           [--project <dir>] [--base <url>] [--registry <url>]
                           [--write-mcp|--no-write-mcp] [--oauth [--oauth-client <id>]]
   facet update [packRef] [--target <t>] [--base <url>]   # 重取最新版快照（无订阅副作用）
@@ -88,7 +88,7 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
   facet help | --version
 
   <packRef>  智能体 id（市场详情页可见）或含 id 的 URL
-  --target   安装目标（默认 CC）：写技能到目标编辑器的技能目录
+  --target   安装目标（默认 claude-code；CC 是别名）：写技能到目标编辑器的技能目录
   --project  项目级安装：写进 <dir>/<dotdir>/skills/ 而非用户级目录
   --base     谦面地址（默认 ${DEFAULT_BASE}）
   --registry 注册处地址——打印 MCP 端点；connect 用它验活与铸造
@@ -120,7 +120,7 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
   注：sk-（模型调用）与 facet connect 铸的 wgk-（工具面调用）是不同域，不能互换。
 
 目标布局（技能同为 <dotdir>/skills/<skill>/SKILL.md）：
-  CC ~/.claude/skills/…   cursor  ~/.cursor/skills/…
+  claude-code ~/.claude/skills/…   cursor  ~/.cursor/skills/…
   zcode       ~/.zcode/skills/…    codex   ~/.codex/skills/…
   gemini-cli  ~/.gemini/skills/…   workbuddy  ~/.workbuddy/skills/…
   （项目级均为 <dir>/<dotdir>/skills/…；workbuddy 的 MCP 配置同为 .workbuddy 下：
@@ -214,6 +214,7 @@ function parseArgs(argv) {
     out.subcommand = out.packRef;
     out.packRef = null;
   }
+  out.target = normalizeTarget(out.target);
   return out;
 }
 
@@ -236,6 +237,15 @@ function extractPackId(ref) {
 // directories and native MCP config paths from its own facts table, and
 // scripts/test-facet-docs-facts.mjs asserts the two tables are equal — the
 // docs cannot drift from the shipped CLI.
+// Accepted spellings for --target. The shipped table keys are the canonical
+// ids; anything else is matched case-insensitively so `--target CC` (the form
+// the help used to advertise) lands on claude-code instead of erroring.
+const TARGET_ALIASES = { cc: "claude-code" };
+function normalizeTarget(target) {
+  const key = String(target ?? "").trim().toLowerCase();
+  return TARGET_ALIASES[key] ?? key;
+}
+
 const SKILLS_SUBDIR = {
   "claude-code": ".claude",
   cursor: ".cursor",
@@ -334,6 +344,8 @@ const MCP_TARGETS = {
   // own store rather than a file we can safely hand-edit. The CLI path is
   // recorded so writeMcpConfig can delegate instead of writing JSON here.
   qoder: {
+    // The executable is `qodercli`, not the target id — spawn uses this.
+    command: "qodercli",
     cli: (url, headers, name) => ["mcp", "add-json", name, JSON.stringify({ type: "http", url, headers }), "--scope", process.env.FACET_QODER_SCOPE || "user"],
   },
   // pi: mcp.json maps name -> {url, headers}; no wrapper object.
@@ -505,15 +517,16 @@ async function writeMcpConfig(target, { registry, servers, key, project, oauth }
     // registry is account-scoped, so a file we write may never be read.
     if (t.cli) {
       const { spawnSync } = await import("node:child_process");
-      const r = spawnSync(target, t.cli(url, headers, s.registryName), { encoding: "utf8", shell: process.platform === "win32" });
+      const cmd = t.command ?? target;
+      const r = spawnSync(cmd, t.cli(url, headers, s.registryName), { encoding: "utf8", shell: process.platform === "win32" });
       const cliOut = String(r.stderr || r.stdout || "");
       // qodercli upserts the entry and then exits non-zero with "already
       // exists" when the key pre-existed (idempotency bug, verified 2026-12-02).
       // The entry IS written, so this is success, not a refusal.
       if (r.status !== 0 && !/already exists/i.test(cliOut)) {
-        throw new Error(`${target} 拒绝写入 MCP 配置：${cliOut.trim().slice(0, 200)}`);
+        throw new Error(`${cmd} 拒绝写入 MCP 配置：${cliOut.trim().slice(0, 200)}`);
       }
-      files.push(`${target} mcp add-json ${s.registryName}`);
+      files.push(`${cmd} mcp add-json ${s.registryName}`);
       continue;
     }
     if (t.yaml) files.push(await upsertYamlMcp(t.userFile(), t.yaml, s.registryName, t.entry(url, headers)));
@@ -804,12 +817,22 @@ export async function discoverDeviceAuth(registry) {
 }
 
 export async function deviceFlow(_registry, meta, { noOpen = false, onCode = () => {} } = {}) {
+  // The registry's device endpoint only accepts clients it has registered; ops
+  // can point this at one without a code change.
+  const clientId = process.env.FACET_DEVICE_CLIENT_ID || "facet-cli";
   const da = await fetch(meta.device_authorization_endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-    body: new URLSearchParams({ client_id: "facet-cli" }),
-  });
-  if (!da.ok) throw new Error(`设备授权起点失败（HTTP ${da.status}）`);
+    body: new URLSearchParams({ client_id: clientId }),
+  }).catch(() => null);
+  // A device endpoint we cannot use (unregistered client, 5xx, unreachable) is
+  // not fatal: return null and let connectRun fall back to the paste lane.
+  if (!da?.ok) {
+    const detail = da ? await da.json().catch(() => ({})) : {};
+    const why = da ? `HTTP ${da.status}${detail?.error ? `，${detail.error}` : ""}` : "不可达";
+    console.log(`设备授权起点失败（${why}）——回落到粘贴调用键。`);
+    return null;
+  }
   const d = await da.json();
   onCode(d);
   console.log(`打开并输入代码完成授权：${d.verification_uri}`);
@@ -829,7 +852,7 @@ export async function deviceFlow(_registry, meta, { noOpen = false, onCode = () 
       body: new URLSearchParams({
         grant_type: "urn:ietf:params:oauth:grant-type:device_code",
         device_code: d.device_code,
-        client_id: "facet-cli",
+        client_id: clientId,
       }),
     });
     const t = await tr.json().catch(() => ({}));
@@ -1256,9 +1279,8 @@ export async function connectRun(opts) {
   let key = opts.key;
   if (!key) {
     const meta = await discoverDeviceAuth(registry).catch(() => null);
-    if (meta) {
-      key = await deviceFlow(registry, meta, { noOpen: opts.noOpen });
-    } else {
+    if (meta) key = await deviceFlow(registry, meta, { noOpen: opts.noOpen });
+    if (!key) {
       console.log(`铸造页：${registry}（登录后 → API Keys / Patch Keys → 生成个人 wgk- 键）`);
       if (!opts.noOpen && process.platform !== "win32") {
         const { execFile } = await import("node:child_process");

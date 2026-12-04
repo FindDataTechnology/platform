@@ -28,11 +28,15 @@ export function registerDocumentRoutes(ctx) {
       if (!req.file && !type) {
         return res.status(400).json({ error: "Missing file or type" });
       }
+      const resolvedType = req.file ? documents.typeForFilename(req.file.originalname) : type;
+      if (req.file && !resolvedType) {
+        return res.status(415).json({ error: `Unsupported file type: ${req.file.originalname}` });
+      }
 
       const result = await documents.addDocument({
         id,
         name: req.file ? req.file.originalname : name,
-        type: req.file ? documents.typeForFilename(req.file.originalname) : type,
+        type: resolvedType,
         buffer: req.file?.buffer,
         content: req.body.content,
         url: req.body.url,

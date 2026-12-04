@@ -1129,7 +1129,7 @@ async function removeJob(id) {
   engine.deleteRecord(id);
   await engine.saveTasks();
   // Shape kept from the pre-engine module so client stores can drop the row.
-  engine.broadcastEvent({ type: "cron_removed", id });
+  engine.broadcastEvent({ type: "cron_removed", jobId: id });
   return true;
 }
 

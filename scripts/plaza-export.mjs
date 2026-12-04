@@ -43,6 +43,55 @@ const PLAZA_NAME = {
 };
 const LOCALES = ["zh-CN", "en", "es", "fr", "ja"];
 const DEFAULT_BASE = process.env.FACET_BASE || "https://facet.finddatatech.cloud";
+// The published copy carries this base in every absolute URL (plugin source,
+// material links). A loopback/private base is unreachable from every client —
+// the in-service exporter's catalog base is literally http://127.0.0.1:3200,
+// so publishing it made every marketplace install resolve to the pod's own
+// loopback. Returns a gate message, or null when the base is public.
+export function privateSiteBaseViolation(siteBase) {
+  let host;
+  try {
+    host = new URL(siteBase).hostname.toLowerCase();
+  } catch {
+    return `G1 source: siteBase "${siteBase}" is not a parseable URL`;
+  }
+  // `localhost.` and `127.0.0.1.` are the same host with a trailing root dot.
+  host = host.replace(/\.+$/, "");
+  const privateReason = privateHostReason(host);
+  return privateReason ? `G1 source: siteBase "${siteBase}" is ${privateReason}; published source would be unreachable from clients` : null;
+}
+
+function privateHostReason(host) {
+  if (host.startsWith("[") && host.endsWith("]")) return privateIpv6Reason(host.slice(1, -1));
+  if (host.includes(":")) return privateIpv6Reason(host);
+  // A single-label name (cluster short name like `facet`) only resolves inside
+  // the pod network; from a client it is unreachable.
+  if (!host.includes(".")) return /^\d+$/.test(host) ? "not a public host" : "a single-label/private host";
+  if (host === "localhost" || host.endsWith(".localhost")) return "loopback";
+  // Service discovery suffixes (Kubernetes / mDNS / cluster local).
+  if (host.endsWith(".local") || host.endsWith(".svc") || host.endsWith(".cluster.local")) return "a private service host";
+  if (/^127\./.test(host) || host === "0.0.0.0" || /^169\.254\./.test(host)) return "loopback/link-local";
+  if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) return "a private IPv4";
+  return null;
+}
+
+function privateIpv6Reason(ip) {
+  const lower = ip.toLowerCase();
+  if (lower === "::1" || lower === "::") return "loopback";
+  // IPv4-mapped (::ffff:a.b.c.d): judge the embedded address. Node's URL
+  // normalizes the dotted form to hex (`::ffff:7f00:1`), so accept both.
+  const mapped = lower.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+  if (mapped) return privateHostReason(mapped[1]);
+  const mappedHex = lower.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (mappedHex) {
+    const hi = parseInt(mappedHex[1], 16);
+    const lo = parseInt(mappedHex[2], 16);
+    return privateHostReason(`${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`);
+  }
+  // fc00::/7 unique-local, fe80::/10 link-local (fe80–febf).
+  if (/^f[cd][0-9a-f]{2}:/.test(lower) || /^fe[89ab][0-9a-f]:/.test(lower)) return "a private IPv6";
+  return null;
+}
 const CATEGORY_ENUM_VERSION = 1;
 // The closed category enumeration (agent-materials-plaza spec: new species
 // extend this with a version bump, never overload an existing value).
@@ -913,6 +962,8 @@ export async function runExport({ base = DEFAULT_BASE, siteBase = process.env.PL
     const prev = JSON.parse(fs.readFileSync(replaySource, "utf8"));
     const materials = prev.materials ?? [];
     const gateViolations = [];
+    const baseViolation = privateSiteBaseViolation(siteBase);
+    if (baseViolation) gateViolations.push(baseViolation);
     gateViolations.push(...lintAnnotationShape(materials).map((v) => `G2 ${v}`));
     const catalog = buildCatalog(materials);
     const materialPages = buildMaterialPages(materials, siteBase, prev.generatedAt);
@@ -925,13 +976,30 @@ export async function runExport({ base = DEFAULT_BASE, siteBase = process.env.PL
       e.gateViolations = gateViolations;
       throw e;
     }
-    writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt: prev.generatedAt, stale: true, packsListing: null });
+    writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt: prev.generatedAt, stale: true, packsListing: null, siteBase });
     // The stale replay cannot re-fetch the manifest, so carry the previous
     // generation's marketplace.json forward rather than dropping the face on
     // an upstream outage (the whole generated family is swapped atomically).
+    // But never copy it verbatim: the face on disk before this fix can itself
+    // be the loopback-polluted generation (the 2026-12-04 incident), and a
+    // blind copy would republish it on every outage day. Re-absolutize every
+    // source against siteBase, which is also the only way a contaminated
+    // `source` gets healed.
     const prevMp = path.join(path.dirname(replaySource), "marketplace.json");
     const destMp = path.join(outDir, "marketplace.json");
-    if (fs.existsSync(prevMp) && path.resolve(prevMp) !== path.resolve(destMp)) fs.copyFileSync(prevMp, destMp);
+    if (fs.existsSync(prevMp)) {
+      let parsed;
+      try {
+        parsed = JSON.parse(fs.readFileSync(prevMp, "utf8"));
+      } catch (mpErr) {
+        throw new Error(`--allow-stale: previous marketplace.json is unreadable (${mpErr.message}); refusing to publish a generation without the face`);
+      }
+      // Reading and writing the same path is fine (read fully first) and is
+      // what heals an in-place replay whose on-disk face was polluted.
+      fs.writeFileSync(destMp, `${JSON.stringify(marketplaceToStatic(parsed, siteBase), null, 2)}\n`);
+    } else {
+      throw new Error("--allow-stale: previous marketplace.json is missing; refusing to publish a generation without the face");
+    }
     return { generatedAt: prev.generatedAt, counts: catalog.counts, stale: true, materials: materials.length };
   }
 }
@@ -947,8 +1015,13 @@ async function runFresh({ base, siteBase, outDir, whitelist, generatedAt }) {
   try {
     mp = await fetchJson(`${base}/api/marketplace/marketplace.json`);
     marketplaceCount = Array.isArray(mp?.plugins) ? mp.plugins.length : null;
-  } catch {
-    marketplaceCount = null;
+  } catch (err) {
+    // A lost manifest must not be silently absorbed by a green run: without it
+    // the atomic swap publishes a generation with no marketplace.json face
+    // (the live 2026-12-04 face was the SPA shell answering 200). Fail like the
+    // other registry faces so --allow-stale replays the previous family, which
+    // carries the old marketplace.json forward.
+    throw new Error(`marketplace.json fetch failed: ${err.message}`);
   }
 
   // skills: per-locale lists (annotation projection — the API projects one
@@ -964,7 +1037,6 @@ async function runFresh({ base, siteBase, outDir, whitelist, generatedAt }) {
     skills = skillsByLocale[LOCALES[0]] ?? [];
   } catch (err) {
     const e = new Error(`skills-catalog fetch failed: ${err.message}`);
-    e.__plazaFetch = true;
     throw e;
   }
 
@@ -976,8 +1048,7 @@ async function runFresh({ base, siteBase, outDir, whitelist, generatedAt }) {
       mcpByLocale[locale] = mc?.servers ?? [];
     } catch (err) {
       const e = new Error(`mcp-catalog fetch failed (${locale}): ${err.message}`);
-      e.__plazaFetch = true;
-      throw e;
+        throw e;
     }
   }
   const mcpNames = mcpByLocale[LOCALES[0]].map((s) => s.name);
@@ -1024,6 +1095,8 @@ async function runFresh({ base, siteBase, outDir, whitelist, generatedAt }) {
   const gateViolations = [
     ...projectionLosses,
   ];
+  const baseViolation = privateSiteBaseViolation(siteBase);
+  if (baseViolation) gateViolations.push(baseViolation);
 
   // G1 packs — count authority stays the production single-rule endpoint
   if (marketplaceCount != null && marketplaceCount !== allListed.length) {
@@ -1087,7 +1160,7 @@ async function runFresh({ base, siteBase, outDir, whitelist, generatedAt }) {
     throw err;
   }
 
-  writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale: false, packsListing: allListed, skillsListing: skills, base, marketplace: mp });
+  writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale: false, packsListing: allListed, skillsListing: skills, base, siteBase, marketplace: mp });
   return { generatedAt, counts: catalog.counts, materials: materials.length, packs: allListed.length, marketplaceCount };
 }
 
@@ -1113,6 +1186,8 @@ function runFixture({ fixture, siteBase, outDir, whitelist, generatedAt, base = 
     ...projectionLossViolations("facades", fx.facadeProjection, "fixture://facades-catalog"),
     ...projectionLossViolations("data-anchors", fx.anchorProjection, "fixture://data-anchors-catalog"),
   ];
+  const baseViolation = privateSiteBaseViolation(siteBase);
+  if (baseViolation) gateViolations.push(baseViolation);
 
   if (fx.marketplaceCount != null && fx.marketplaceCount !== allListed.length) {
     gateViolations.push(`G1 packs: filtered listing=${allListed.length}, marketplace.json plugins=${fx.marketplaceCount}`);
@@ -1155,7 +1230,7 @@ function runFixture({ fixture, siteBase, outDir, whitelist, generatedAt, base = 
     throw err;
   }
 
-  writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale: false, packsListing: allListed, skillsListing: skills, base, marketplace: fx.marketplace ?? null });
+  writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale: false, packsListing: allListed, skillsListing: skills, base, siteBase, marketplace: fx.marketplace ?? null });
   return { generatedAt, counts: catalog.counts, materials: materials.length };
 }
 
@@ -1163,16 +1238,22 @@ function runFixture({ fixture, siteBase, outDir, whitelist, generatedAt, base = 
 // to /api/marketplace/ where it is served. A static copy at the site root would
 // resolve `./packs/...` against the root (a 404), so the published copy carries
 // absolute URLs pointing at the dynamic plugin trees (compat alias still live).
-export function marketplaceToStatic(mp, base) {
+export function marketplaceToStatic(mp, siteBase) {
   const plugins = Array.isArray(mp?.plugins) ? mp.plugins : [];
-  const manifestUrl = base ? `${String(base).replace(/\/+$/, "")}/api/marketplace/marketplace.json` : null;
+  const manifestUrl = siteBase ? `${String(siteBase).replace(/\/+$/, "")}/api/marketplace/marketplace.json` : null;
+  const publicOrigin = manifestUrl ? new URL(manifestUrl).origin : null;
   return {
     ...mp,
     plugins: plugins.map((p) => {
       if (!manifestUrl || typeof p?.source !== "string" || !p.source) return p;
       let source = p.source;
       try {
-        source = new URL(p.source, manifestUrl).href;
+        const resolved = new URL(p.source, manifestUrl);
+        // An absolute source carrying a loopback/private host is the polluted
+        // generation this fix exists for. Rebase it onto the public origin
+        // (keeping the path) instead of leaving it unreachable.
+        const host = resolved.hostname.toLowerCase().replace(/\.+$/, "");
+        source = privateHostReason(host) ? `${publicOrigin}${resolved.pathname}${resolved.search}${resolved.hash}` : resolved.href;
       } catch {
         // unparseable source: keep it verbatim rather than invent one
       }
@@ -1181,11 +1262,16 @@ export function marketplaceToStatic(mp, base) {
   };
 }
 
-function writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale, packsListing, skillsListing = null, base = "", marketplace = null }) {
+function writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale, packsListing, skillsListing = null, base = "", siteBase = "", marketplace = null }) {
+  // The snapshot's `source` and every absolute URL must be the public base.
+  // `base` is the catalog loopback the exporter FETCHES from; publishing it
+  // (live 2026-12-04: "source": "http://127.0.0.1:3200") made client installs
+  // unreachable. Keep the two roles apart.
+  const publishedBase = siteBase || base;
   fs.mkdirSync(path.join(outDir, "materials"), { recursive: true });
   fs.writeFileSync(
     path.join(outDir, "snapshot.json"),
-    JSON.stringify({ generatedAt, source: base, admission: "public+non-unlisted+curated (loadListedPacks mirror)", count: packsListing?.length ?? catalog.counts.packs, stale, packs: packsListing ?? [] }, null, 2),
+    JSON.stringify({ generatedAt, source: publishedBase, admission: "public+non-unlisted+curated (loadListedPacks mirror)", count: packsListing?.length ?? catalog.counts.packs, stale, packs: packsListing ?? [] }, null, 2),
   );
   fs.writeFileSync(path.join(outDir, "catalog.json"), `${JSON.stringify(catalog, null, 2)}\n`);
   fs.writeFileSync(path.join(outDir, "llms.txt"), llms);
@@ -1200,7 +1286,7 @@ function writeArtifacts(outDir, { catalog, materialPages, infra, llms, generated
   if (skillsListing) fs.writeFileSync(path.join(outDir, "skills-snapshot.json"), JSON.stringify({ generatedAt, count: skillsListing.length, skills: skillsListing }, null, 2));
   // The static machine face; written only when the manifest was fetched (a
   // stale replay carries the previous file forward instead, see runExport).
-  if (marketplace) fs.writeFileSync(path.join(outDir, "marketplace.json"), `${JSON.stringify(marketplaceToStatic(marketplace, base), null, 2)}\n`);
+  if (marketplace) fs.writeFileSync(path.join(outDir, "marketplace.json"), `${JSON.stringify(marketplaceToStatic(marketplace, publishedBase), null, 2)}\n`);
 }
 
 // CLI entry

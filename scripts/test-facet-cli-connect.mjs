@@ -6,16 +6,25 @@ import { mkdtemp, rm, stat, readFile, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import http from "node:http";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 const CLI = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "facet", "cli", "facet.js");
-const { parseArgs, loadCredentials, clearCredentials, maskKey, verifyCallerKey, connectRun, discoverDeviceAuth, deviceFlow, credentialsPath } =
+const { parseArgs, loadCredentials, clearCredentials, maskKey, verifyCallerKey, connectRun, discoverDeviceAuth, deviceFlow, credentialsPath, targetDir } =
   await import(pathToFileURL(CLI).href);
 
 test("parseArgs: connect 的 --clear 是布尔，prefs 的 --clear 取值", () => {
   assert.equal(parseArgs(["connect", "--clear"]).clear, true);
   assert.equal(parseArgs(["prefs", "x", "--clear", "callback"]).clear, "callback");
+});
+
+test("parseArgs: --target 归一（大小写 + cc 别名）", () => {
+  assert.equal(parseArgs(["install", "x", "--target", "CC"]).target, "claude-code");
+  assert.equal(parseArgs(["install", "x", "--target", "Claude-Code"]).target, "claude-code");
+  assert.equal(parseArgs(["install", "x", "--target", "QODER"]).target, "qoder");
+  // 未知目标保持原样，由 targetDir 结构化报错并列出支持项
+  assert.equal(parseArgs(["install", "x", "--target", "nope"]).target, "nope");
+  assert.throws(() => targetDir({ target: "nope" }), /不支持的目标.*claude-code/);
 });
 
 test("maskKey 只露头尾", () => {
@@ -194,6 +203,62 @@ test("deviceFlow: 授权挂起一次后发键；connectRun 走设备分支落盘
       assert.ok(tokenPolls >= 2, "应经历一次挂起轮询");
       await connectRun({ registry: base }); // 无 --key → 发现设备授权 → 免粘贴
       const doc = await loadCredentials();
+      assert.equal(doc.key, "wgk-good");
+    } finally {
+      server.close();
+    }
+  });
+});
+
+// 设备授权起点失败（client 未注册 / 5xx / 不可达）不得让 connect 直接死：
+// 返回 null 由 connectRun 回落粘贴车道，键照常验活落盘。
+test("deviceFlow: 起点 400 → null（不 throw）", async () => {
+  const server = http.createServer((req, res) => {
+    if (req.url === "/device") res.writeHead(400).end(JSON.stringify({ error: "invalid_client" }));
+    else res.writeHead(404).end("{}");
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  try {
+    const base = baseOf(server);
+    const token = await deviceFlow(base, { device_authorization_endpoint: `${base}/device`, token_endpoint: `${base}/token` }, { noOpen: true });
+    assert.equal(token, null);
+  } finally {
+    server.close();
+  }
+});
+
+test("CLI connect: 设备起点失败 → 回落粘贴车道并落盘", async () => {
+  await withTempCreds(async () => {
+    const server = http.createServer((req, res) => {
+      if (req.url === "/.well-known/oauth-authorization-server") {
+        res.writeHead(200).end(JSON.stringify({
+          device_authorization_endpoint: `${baseOf(server)}/device`,
+          token_endpoint: `${baseOf(server)}/token`,
+        }));
+      } else if (req.url === "/device") {
+        res.writeHead(400).end(JSON.stringify({ error: "invalid_client" }));
+      } else if (req.url === "/api/patch-keys") {
+        res.writeHead(200).end('{"keys":[]}');
+      } else if (req.url.split("?")[0] === "/api/servers") {
+        res.writeHead(200).end('[{"name":"fd-open-data-mcp"}]');
+      } else {
+        res.writeHead(404).end("{}");
+      }
+    });
+    await new Promise((r) => server.listen(0, "127.0.0.1", r));
+    try {
+      const out = await new Promise((resolve, reject) => {
+        const p = spawn(process.execPath, [CLI, "connect", "--no-open", "--registry", baseOf(server)], { env: process.env });
+        let acc = "";
+        p.stdout.on("data", (d) => (acc += d));
+        p.stderr.on("data", (d) => (acc += d));
+        p.on("error", reject);
+        p.on("close", (code) => (code === 0 ? resolve(acc) : reject(new Error(`exit ${code}: ${acc}`))));
+        p.stdin.end("wgk-good\n");
+      });
+      assert.match(out, /回落/);
+      assert.match(out, /铸造页/);
+      const doc = JSON.parse(await readFile(credentialsPath(), "utf8"));
       assert.equal(doc.key, "wgk-good");
     } finally {
       server.close();

@@ -15,7 +15,7 @@
 import http from "node:http";
 import { pathToFileURL } from "node:url";
 
-export function createStubServer({ dropped = 0, coerced = 0 } = {}) {
+export function createStubServer({ dropped = 0, coerced = 0, marketplaceFail = false } = {}) {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, "http://127.0.0.1");
     const json = (body) => {
@@ -23,7 +23,13 @@ export function createStubServer({ dropped = 0, coerced = 0 } = {}) {
       res.end(JSON.stringify(body));
     };
     if (url.pathname === "/api/packs") return json({ total: 0, page: 1, pageSize: 100, packs: [] });
-    if (url.pathname === "/api/marketplace/marketplace.json") return json({ plugins: [] });
+    if (url.pathname === "/api/marketplace/marketplace.json") {
+      if (marketplaceFail) {
+        res.writeHead(500, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ error: "upstream down" }));
+      }
+      return json({ plugins: [] });
+    }
     if (url.pathname === "/api/skills-catalog") return json({ skills: [] });
     if (url.pathname === "/api/mcp-catalog") return json({ servers: [] });
     if (url.pathname === "/api/facades-catalog") return json({ facades: [], dropped: 0, coerced: 0, viewer: "anonymous" });

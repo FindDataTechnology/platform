@@ -753,9 +753,9 @@ function flushCatalogPresetRestart({ inline = false } = {}) {
 // a first message: the agent cannot follow up on anything it just said. Reads the
 // host's SQLite mirror (the store of record for chat history), which already
 // contains the prompt being answered by the time the stream starts.
-function remoteForkMessages() {
+function remoteForkMessages(sessionId) {
   try {
-    const rows = ctx.db?.getChatMessages?.(chatHistory.currentSessionId()) || [];
+    const rows = ctx.db?.getChatMessages?.(sessionId) || [];
     const turns = rows
       .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
       .slice(-REMOTE_FORK_HISTORY_MAX)
@@ -798,7 +798,7 @@ async function streamRemoteChat(entry, text, explicitSessionId = null) {
     ...(entry.description
       ? [{ role: "system", content: composeArtifactContract({ agentName: entry.name || entry.id, agentDescription: entry.description }) }]
       : []),
-    ...(remoteForkMessages() || [{ role: "user", content: text }]),
+    ...(remoteForkMessages(sessionId) || [{ role: "user", content: text }]),
   ];
   let assistantText = "";
   try {

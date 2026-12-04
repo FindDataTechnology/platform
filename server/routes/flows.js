@@ -48,6 +48,15 @@ const boardViewerOf = (req, ctx) => {
   return { includeAll, email: OWNER_OF(req, ctx) };
 };
 
+// The same authorization the read routes already apply (transcript / attempts /
+// comments): a card belongs to its owner unless the viewer is admin or auth is
+// off. A write verb that skips this lets anyone who knows the card id operate
+// another user's card. "Exists but not yours" answers like a missing card.
+const canTouchCard = (req, ctx, record) => {
+  const viewer = boardViewerOf(req, ctx);
+  return viewer.includeAll || (record.flow?.owner ?? null) === viewer.email;
+};
+
 // The four existence checkers the flow layer asks about a station's target.
 //
 // persona has TWO legitimate spellings and they live in two different stores —
@@ -185,8 +194,15 @@ export function registerFlowRoutes(ctx, deps = {}) {
       if (projectFilter === "default") return !t.projectId;
       return t.projectId === projectFilter;
     };
-    const visible = all.filter((t) => inProject(t) && (viewer.includeAll || (t.flow.owner ?? null) === viewer.email));
-    const unscoped = all.length - visible.length;
+    const ownedVisible = (t) => viewer.includeAll || (t.flow.owner ?? null) === viewer.email;
+    const visible = all.filter((t) => inProject(t) && ownedVisible(t));
+    // `unscoped` is the OWNER exclusion count only. It used to be
+    // `all.length - visible.length`, which folded the project filter into the
+    // same number — so a single user with two projects, selecting one, was told
+    // the other project's OWN cards "belong to other users". Project scoping is
+    // a deliberate narrowing the user chose; it is not an authorization fact and
+    // must not be reported as one.
+    const unscoped = all.filter((t) => !ownedVisible(t)).length;
 
     // Completion cost is already stamped by the background stamper: the read
     // path is a local table lookup, never a billing-plane call. A card without
@@ -252,6 +268,14 @@ export function registerFlowRoutes(ctx, deps = {}) {
   });
 
   router.put("/:flowId", (req, res) => {
+    // A flow declaration is writable by its owner (or an admin / auth off).
+    // "Exists but not yours" answers like a missing flow. An unowned legacy
+    // declaration is adopted by its first authenticated writer.
+    const viewer = boardViewerOf(req, ctx);
+    const existing = flowDb().getFlow(req.params.flowId);
+    if (existing && !viewer.includeAll && existing.owner && existing.owner !== viewer.email) {
+      return res.status(404).json({ error: "flow_not_found", message: `未找到流程 ${req.params.flowId}` });
+    }
     const declaration = { ...(req.body ?? {}), flowId: req.params.flowId };
     // A declaration that half-writes is a declaration nobody can trust — the
     // validator runs BEFORE the store sees anything.
@@ -260,10 +284,18 @@ export function registerFlowRoutes(ctx, deps = {}) {
       return res.status(400).json({ error: "flow_invalid", issues: check.errors });
     }
     const normalized = normalizeFlowDeclaration(declaration);
-    res.json({ flow: flowDb().putFlow(normalized) });
+    res.json({ flow: flowDb().putFlow({ ...normalized, owner: existing?.owner ?? viewer.email ?? null }) });
   });
 
   router.delete("/:flowId", (req, res) => {
+    const viewer = boardViewerOf(req, ctx);
+    const existing = flowDb().getFlow(req.params.flowId);
+    if (!existing) return res.status(404).json({ error: "flow_not_found" });
+    // NULL-owner legacy declarations are admin-only (never a guess), matching
+    // the chat-session rule.
+    if (!viewer.includeAll && (existing.owner ?? null) !== viewer.email) {
+      return res.status(404).json({ error: "flow_not_found" });
+    }
     const removed = flowDb().deleteFlow(req.params.flowId);
     if (!removed) return res.status(404).json({ error: "flow_not_found" });
     res.json({ ok: true });
@@ -338,6 +370,7 @@ export function registerFlowRoutes(ctx, deps = {}) {
   router.post("/cards/:taskId/dispatch", async (req, res) => {
     const record = engine.getRecord(req.params.taskId);
     if (!record) return res.status(404).json({ error: "card_not_found" });
+    if (!canTouchCard(req, ctx, record)) return res.status(404).json({ error: "card_not_found" });
 
     // Dependencies gate DISPATCH, not execution — and they gate it at exactly
     // this moment, once, rather than through a polling scheduler (design D7).
@@ -390,6 +423,7 @@ export function registerFlowRoutes(ctx, deps = {}) {
   router.post("/cards/:taskId/accept", async (req, res) => {
     const record = engine.getRecord(req.params.taskId);
     if (!record) return res.status(404).json({ error: "card_not_found" });
+    if (!canTouchCard(req, ctx, record)) return res.status(404).json({ error: "card_not_found" });
 
     const flowField = record.flow ?? {};
     const evidence = evidenceFromExecution({
@@ -436,6 +470,7 @@ export function registerFlowRoutes(ctx, deps = {}) {
   router.post("/cards/:taskId/return", async (req, res) => {
     const record = engine.getRecord(req.params.taskId);
     if (!record) return res.status(404).json({ error: "card_not_found" });
+    if (!canTouchCard(req, ctx, record)) return res.status(404).json({ error: "card_not_found" });
 
     const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
     if (!reason) return res.status(400).json({ error: "reason_required", message: "退卡必须写明理由" });
@@ -585,7 +620,22 @@ export function registerFlowRoutes(ctx, deps = {}) {
   app.get("/api/projects/:projectId/overview", async (req, res) => {
     const projectIdParam = req.params.projectId;
     const target = projectIdParam === "default" ? null : projectIdParam;
+    const viewer = boardViewerOf(req, ctx);
+    // A named project is readable only by its owner (or admin / auth off);
+    // otherwise every count below would summarize someone else's project.
+    // Auth off / admin keep the previous generic read (no project row needed).
+    if (target !== null && ctx.authEnabled && !viewer.includeAll) {
+      const db = await import("../../db.js");
+      const project = db.getProjectById(target);
+      if (!project || (project.owner ?? null) !== viewer.email) {
+        return res.status(404).json({ error: "project_not_found" });
+      }
+    }
     const inProject = (row) => (target === null ? !(row.projectId ?? null) : (row.projectId ?? null) === target);
+    // Mixed ownership under one process: a record is the viewer's when its
+    // owner matches (cards carry flow.owner, tasks carry initiator). Auth off /
+    // admin sees everything, preserving the single-user contract.
+    const owned = (row) => viewer.includeAll || (row.flow?.owner ?? row.initiator ?? null) === viewer.email;
     const settle = async (label, fn) => {
       try {
         return { label, ok: true, value: await fn() };
@@ -604,19 +654,22 @@ export function registerFlowRoutes(ctx, deps = {}) {
     const collectionsCount = await settle("collections", async () => {
       if (readers.collections) return readers.collections(target);
       const collections = ctx.collections ?? (await import("../../collections.js"));
+      // Collections carry no owner column; a named project is already
+      // ownership-gated above, so its collections belong to that project. The
+      // default (project-less) bucket is shared by design.
       return (collections.listCollections({ projectId: target }) ?? []).length;
     });
     const tasks = await settle("tasks", async () => {
       if (readers.tasks) return readers.tasks(target);
-      return engine.listTasks().filter((t) => !(t.flow && t.flow.flowId)).filter(inProject).length;
+      return engine.listTasks().filter((t) => !(t.flow && t.flow.flowId)).filter(inProject).filter(owned).length;
     });
     const cards = await settle("cards", async () => {
       if (readers.cards) return readers.cards(target);
-      return flowCards().filter(inProject).length;
+      return flowCards().filter(inProject).filter(owned).length;
     });
     const pendingSignOff = await settle("pendingSignOff", async () => {
       if (readers.pendingSignOff) return readers.pendingSignOff(target);
-      return flowCards().filter(inProject).filter((t) => t.flow?.verdict?.outcome !== "pass" && t.state === "done").length;
+      return flowCards().filter(inProject).filter(owned).filter((t) => t.flow?.verdict?.outcome !== "pass" && t.state === "done").length;
     });
 
     res.json({ projectId: projectIdParam, sessions, collections: collectionsCount, tasks, cards, pendingSignOff });
@@ -793,6 +846,7 @@ export function registerFlowRoutes(ctx, deps = {}) {
   router.post("/cards/:taskId/deps", (req, res) => {
     const record = engine.getRecord(req.params.taskId);
     if (!record) return res.status(404).json({ error: "card_not_found" });
+    if (!canTouchCard(req, ctx, record)) return res.status(404).json({ error: "card_not_found" });
     const ids = Array.isArray(req.body?.blockedBy) ? req.body.blockedBy.filter((x) => typeof x === "string") : null;
     if (!ids) return res.status(400).json({ error: "blockedBy_required" });
     flowDb().clearDeps(record.id);
@@ -802,6 +856,7 @@ export function registerFlowRoutes(ctx, deps = {}) {
   router.delete("/cards/:taskId/deps", (req, res) => {
     const record = engine.getRecord(req.params.taskId);
     if (!record) return res.status(404).json({ error: "card_not_found" });
+    if (!canTouchCard(req, ctx, record)) return res.status(404).json({ error: "card_not_found" });
     flowDb().clearDeps(record.id);
     res.json({ blockedBy: [] });
   });
@@ -812,6 +867,7 @@ export function registerFlowRoutes(ctx, deps = {}) {
   router.post("/cards/:taskId/reassign", (req, res) => {
     const record = engine.getRecord(req.params.taskId);
     if (!record) return res.status(404).json({ error: "card_not_found" });
+    if (!canTouchCard(req, ctx, record)) return res.status(404).json({ error: "card_not_found" });
     const flowId = req.body?.flowId ?? record.flow?.flowId;
     const flow = flowId ? getFlow(flowId) : null;
     if (!flow) return res.status(404).json({ error: "flow_not_found" });

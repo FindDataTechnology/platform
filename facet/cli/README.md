@@ -7,7 +7,7 @@ npx @finddatatechnology/facet install <packRef>
 ```
 
 - `<packRef>`：智能体 id（市场详情页可见），或任何含 id 的 URL。
-- `--target claude-code|cursor|zcode|codex|gemini-cli|workbuddy`：六家编辑器（默认 claude-code），各按其原生布局落盘（如 `~/.claude/skills/<skill>/SKILL.md`、`~/.codex/skills/…`、`~/.gemini/skills/…`、`~/.workbuddy/skills/…`）。
+- `--target claude-code|cursor|zcode|codex|gemini-cli|qwen|opencode|qoder|pi|openclaw|hermes|trae|workbuddy`：安装目标（默认 `claude-code`，大小写不敏感，`CC` 是 `claude-code` 的别名），各按其原生布局落盘（如 `~/.claude/skills/<skill>/SKILL.md`、`~/.codex/skills/…`、`~/.gemini/skills/…`、`~/.workbuddy/skills/…`）。
 - `--project <dir>`：改为项目级（`<dir>/.<target>/skills/…`）。
 - `--base <url>`：换谦面部署地址（默认 `https://facet.finddatatech.cloud`）。
 - `--registry <url>`：注册处地址（默认 `https://mcp.finddatatech.cloud`）。

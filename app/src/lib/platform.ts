@@ -32,12 +32,18 @@ export function wireCore({ baseUrl, authProvider, refresh }: PlatformWireOptions
       return headers;
     },
     transport: async (path, init) => {
+      // Rebuild the Authorization per attempt: core froze init.headers before
+      // calling us, so replaying with init.headers would resend the expired
+      // token after the refresh.
+      const send = (auth: string | null) => {
+        const headers = { ...(init?.headers ?? {}) };
+        if (auth) headers.authorization = auth;
+        else delete headers.authorization;
+        return fetch(path, { ...init, headers });
+      };
       const res = refresh
-        ? await retryOnceAfter401(
-            () => fetch(path, init),
-            refresh,
-          )
-        : await fetch(path, init);
+        ? await retryOnceAfter401(send, refresh, authProvider)
+        : await send(authProvider());
       return {
         ok: res.ok,
         status: res.status,

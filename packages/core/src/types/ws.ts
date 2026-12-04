@@ -182,7 +182,7 @@ export type ServerMessage =
   | { type: "session_renamed"; id: string; title: string }
   | { type: "cron_jobs"; jobs: CronJob[] }
   | { type: "cron_status"; job: CronJob }
-  | { type: "cron_removed"; id: string }
+  | { type: "cron_removed"; jobId: string }
   | { type: "cron_fired"; id: string; prompt: string; state?: string }
   | { type: "cron_completed"; id: string; success?: boolean; state?: string; error?: string; completedAt?: string }
   | { type: "cron_added"; job: CronJob }

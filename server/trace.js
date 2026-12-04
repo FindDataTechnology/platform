@@ -382,6 +382,16 @@ export function listTurns({ limit = 50, offset = 0, sessionId } = {}) {
 }
 
 // One-line human summary per known event type; raw tag for unknown ones.
+// The session a turn belongs to. The trace rows carry it; getTurn()'s shape
+// does not, so the ownership gate reads it here.
+export function sessionIdOf(turnId) {
+  if (!traceDb || !turnId) return null;
+  const row = traceDb
+    .prepare("SELECT session_id FROM trace_events WHERE turn_id = ? LIMIT 1")
+    .get(turnId);
+  return row?.session_id ?? null;
+}
+
 export function summarizeEvent(eventType, payload) {
   const d = payload?.event ? payload.event.data ?? {} : payload?.data ?? {};
   switch (eventType) {

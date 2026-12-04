@@ -97,33 +97,47 @@ test("reconnect: a rebind refresh does NOT redial (the refresher already routed 
 });
 
 test("http: a non-401 response is returned without refreshing", async () => {
-  const sent = [];
-  const refreshed = [];
-  const res = await retryOnceAfter401(
-    async () => {
-      sent.push(sent.length);
-      return { status: 200 };
-    },
-    async () => {
-      refreshed.push(true);
-      return { ok: true };
-    },
-  );
-  assert.deepEqual([res.status, sent.length, refreshed.length], [200, 1, 0]);
-});
-
-test("http: 401 → one refresh → the request replays exactly once", async () => {
-  const statuses = [401, 200];
-  let sent = 0;
+  const authsSeen = [];
   let refreshed = 0;
   const res = await retryOnceAfter401(
-    async () => ({ status: statuses[sent++] }),
+    async (auth) => {
+      authsSeen.push(auth);
+      const headers = auth ? { authorization: auth } : {};
+      return { status: 200, headers };
+    },
     async () => {
       refreshed += 1;
       return { ok: true };
     },
+    () => "Bearer old",
   );
-  assert.deepEqual([res.status, sent, refreshed], [200, 2, 1]);
+  assert.deepEqual([res.status, authsSeen, refreshed], [200, ["Bearer old"], 0]);
+});
+
+test("http: 401 → one refresh → the replay carries the NEW token, not the frozen one", async () => {
+  // authProvider models the store: refreshOnce writes the new token, so the
+  // SECOND send must read it and send it. The old bug replayed init.headers.
+  let live = "Bearer old";
+  const authsSeen = [];
+  const headersSeen = [];
+  const statuses = [401, 200];
+  let sent = 0;
+  const res = await retryOnceAfter401(
+    async (auth) => {
+      authsSeen.push(auth);
+      const headers = auth ? { authorization: auth } : {};
+      headersSeen.push(headers);
+      return { status: statuses[sent++] };
+    },
+    async () => {
+      live = "Bearer new"; // the refresh minted + stored a fresh token
+      return { ok: true };
+    },
+    () => live,
+  );
+  assert.deepEqual([res.status, sent], [200, 2]);
+  assert.deepEqual(authsSeen, ["Bearer old", "Bearer new"]);
+  assert.equal(headersSeen[1].authorization, "Bearer new", "replay must use the refreshed token");
 });
 
 test("http: a failed refresh leaves the 401 surfaced, no replay", async () => {
@@ -134,6 +148,7 @@ test("http: a failed refresh leaves the 401 surfaced, no replay", async () => {
       return { status: 401 };
     },
     async () => ({ ok: false }),
+    () => "Bearer old",
   );
   assert.deepEqual([res.status, sent], [401, 1]);
 });
@@ -146,6 +161,7 @@ test("http: a second 401 is NOT retried again (exactly one retry)", async () => 
       return { status: 401 };
     },
     async () => ({ ok: true }),
+    () => "Bearer old",
   );
   assert.deepEqual([res.status, sent], [401, 2]);
 });

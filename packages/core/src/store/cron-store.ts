@@ -49,7 +49,7 @@ export const useCronStore = create<CronState>((set) => ({
           // upsert the row and mark the accepted edit so the edit form closes.
           return { jobs: upsert(state.jobs, m.job), lastUpdated: { id: m.job.id, at: Date.now() } };
         case "cron_removed":
-          return { jobs: state.jobs.filter((j) => j.id !== m.id) };
+          return { jobs: state.jobs.filter((j) => j.id !== m.jobId) };
         case "cron_fired": {
           // Optimistic running marker; the engine's cron_status (running)
           // follows immediately and reconciles.

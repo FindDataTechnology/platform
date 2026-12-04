@@ -42,7 +42,28 @@ export const MACHINE_SURFACE_PATHS = Object.freeze([
 export function isMachineSurfacePath(rawPath) {
   const p = String(rawPath ?? "");
   const trimmed = p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p;
-  return MACHINE_SURFACE_PATHS.includes(trimmed.toLowerCase());
+  return MACHINE_SURFACE_PATHS.includes(trimmed.toLowerCase()) || generatedSurface(trimmed) !== null;
+}
+
+// The generated family under `/generated/`: one page per material (1031 of
+// them on 2026-12-04) plus the infrastructure and counts faces. They were the
+// biggest hole in the guard — a missing material page fell through to the SPA
+// catch-all and answered `200 text/html` (a soft machine face).
+const GENERATED_EXACT = Object.freeze({
+  "/generated/infrastructure.md": "infrastructure.md",
+  "/generated/counts.json": "counts.json",
+});
+const MATERIAL_PREFIX = "/generated/materials/";
+const MATERIAL_NAME = /^[a-z0-9][a-z0-9._-]*\.md$/;
+
+function generatedSurface(trimmedPath) {
+  const lower = trimmedPath.toLowerCase();
+  const exact = GENERATED_EXACT[lower];
+  if (exact) return { file: `generated/${exact}`, rel: `generated/${exact}` };
+  if (!lower.startsWith(MATERIAL_PREFIX)) return null;
+  const name = lower.slice(MATERIAL_PREFIX.length);
+  if (!MATERIAL_NAME.test(name)) return null;
+  return { file: `generated/materials/${name}`, rel: `generated/materials/${name}` };
 }
 
 /** The on-disk name of each surface inside the site root. */
@@ -58,6 +79,13 @@ const SURFACE_FILES = Object.freeze({
 export function machineSurfaceFile(rawPath, siteRoot) {
   const p = String(rawPath ?? "");
   const trimmed = p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p;
+  const gen = generatedSurface(trimmed);
+  if (gen) {
+    // Only one location, and a missing generated page is 404: unlike the root
+    // singletons (owned surfaces that exist once per generation), a material
+    // slug that does not exist is simply not a page, not an unavailable face.
+    return { file: gen.file, path: `${siteRoot}/${gen.rel}`, fallbackPath: null, missingStatus: 404 };
+  }
   const file = SURFACE_FILES[trimmed.toLowerCase()];
   if (!file) return null;
   // Two accepted locations, same generation: the site root (what the deploy
@@ -102,7 +130,7 @@ export function machineSurfaceGuard({ siteRoot = "", exists, statusWhenMissing =
     }
     if (!resolved) {
       return res
-        .status(statusWhenMissing)
+        .status(target.missingStatus ?? statusWhenMissing)
         .type("text/plain")
         .send(`machine surface unavailable: ${target.file}\n`);
     }
