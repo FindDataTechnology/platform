@@ -1156,11 +1156,12 @@ export function initSupplyCatalog(app, { resolveUser, registry, facadeAnnotation
     onChange,
   });
   // bench 匿名概览（同一条 /api/public/overview）：assets[] 为已发布资产的身份投影。
+  // 不经导出（export 只收 pack/skill/mcp/facade/anchor），故不接 onChange——
+  // bench 变化不该触发一次无用的导出重跑。
   const benchSource = createSource({
     url: (process.env.BENCH_OVERVIEW_URL || "").trim(),
     token: (process.env.BENCH_OVERVIEW_TOKEN || "").trim(),
     label: "bench-overview",
-    onChange,
   });
   facadeSource.start();
   anchorSource.start();
