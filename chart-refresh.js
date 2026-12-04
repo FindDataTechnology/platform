@@ -37,6 +37,9 @@ const BACKOFF_CEILING_MS = Number(process.env.CHART_REFRESH_BACKOFF_CEILING_MS |
 const RETENTION_DAYS = Number(process.env.CHART_REFRESH_RETENTION_DAYS || 30);
 // The materialized view's period cap; the point log is unaffected.
 const PERIOD_CAP = Number(process.env.CHART_PERIOD_CAP || 600);
+// Inbound bot-event dedupe rows only need to outlive fd-bot's retry window
+// (minutes); a week is generous.
+const BOT_EVENT_DEDUPE_DAYS = Number(process.env.BOT_EVENT_DEDUPE_DAYS || 7);
 
 // How long the freshness gate may park a binding without a real read
 // (openspec: fix-binding-gate-permanent-park). The gate trusts a signal the
@@ -662,6 +665,8 @@ export function sweepOnce({ now = new Date() } = {}) {
   const cutoff = new Date(now.getTime() - RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
   const prunedRefreshes = db.pruneRefreshLog(cutoff);
   const prunedPoints = db.pruneUnchangedRevisions(cutoff);
+  // The bot-event dedupe table had no owner; this daily sweep keeps it bounded.
+  db.pruneBotEventDedupe(BOT_EVENT_DEDUPE_DAYS * 24 * 60 * 60 * 1000);
   let removedBindings = 0;
   for (const binding of db.listChartBindingsWithRefs()) {
     if (binding.refCount) {

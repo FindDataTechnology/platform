@@ -5104,6 +5104,19 @@ export function claimBotEvent(bindingId, platformMessageId) {
   return changes > 0;
 }
 
+/** Drop a claim so a NON-2xx answer (fd-bot will retry) is not read as a duplicate. */
+export function releaseBotEvent(bindingId, platformMessageId) {
+  if (!dbReady || !bindingId || !platformMessageId) return false;
+  return stmt("DELETE FROM bot_event_dedupe WHERE binding_id = ? AND platform_message_id = ?")
+    .run(String(bindingId), String(platformMessageId)).changes > 0;
+}
+
+/** Age out claims past the replay window (fd-bot gives up in minutes, not days). */
+export function pruneBotEventDedupe(ttlMs) {
+  if (!dbReady || !Number.isFinite(ttlMs)) return 0;
+  return stmt("DELETE FROM bot_event_dedupe WHERE at < ?").run(Date.now() - ttlMs).changes;
+}
+
 // ── Resource library ────────────────────────────────────────────────────────
 //
 // Rows for chat-produced artifacts (openspec: add-resource-library). The
