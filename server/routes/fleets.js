@@ -42,6 +42,7 @@ import { validateFleetDraft, applyFleetDraft } from "../fleet-architect.js";
 import { buildConsoleViewModel } from "../console-blocks/index.js";
 import { surfaceCandidateStore } from "../surface-candidates.js";
 import { splitToolTarget } from "../tool-turn.js";
+import { assertPromptPlaceholders } from "../prompt-placeholders.js";
 import { resolveServerEndpoint, resolveStdioServerConfig } from "../../lib/action-executor.js";
 import { classifyProvenance, classifyRuling, deriveOwnerGrade, isAgentRuling, agentCoord } from "../../lib/precedent-grade.js";
 import { auditorAllowedFor, validateAuditorToolFace, AUDITOR_VERDICTS, isVerdict } from "../../lib/auditor-tool-face.js";
@@ -326,7 +327,7 @@ function invalidTargetMessage(kind, id) {
 
 // ── Cadence & KPI validation ────────────────────────────────────────────────
 
-function normalizeCadence(cadence, { confirmed } = {}) {
+function normalizeCadence(cadence, { confirmed, targetKind } = {}) {
   if (cadence === undefined || cadence === null) return { ok: true, cadence: null };
   if (typeof cadence !== "object" || Array.isArray(cadence)) {
     return { ok: false, error: "cadence must be an object or null" };
@@ -339,6 +340,15 @@ function normalizeCadence(cadence, { confirmed } = {}) {
   if (invalid) return { ok: false, error: invalid };
   if (!promptTemplate || typeof promptTemplate !== "string") {
     return { ok: false, error: "cadence.promptTemplate is required when a cadence is set" };
+  }
+  // Unknown `{{…}}` dies every fire at prompt assembly; refuse it at the write
+  // face (tool posts' prompt IS JSON arguments — never interpolated, exempt).
+  if (targetKind !== "tool") {
+    try {
+      assertPromptPlaceholders(promptTemplate);
+    } catch (err) {
+      return { ok: false, error: `cadence.promptTemplate: ${err.message}` };
+    }
   }
   if (tz !== undefined && tz !== null && typeof tz !== "string") {
     return { ok: false, error: "cadence.tz must be an IANA timezone string or null" };
@@ -4901,7 +4911,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           });
         }
       }
-      const cad = normalizeCadence(req.body?.cadence, { confirmed: req.body?.confirmed });
+      const cad = normalizeCadence(req.body?.cadence, { confirmed: req.body?.confirmed, targetKind });
       const cadToolErr = toolCadenceError(targetKind, cad.cadence);
       if (cadToolErr) return res.status(400).json({ error: cadToolErr });
       if (!cad.ok) {
@@ -5031,7 +5041,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         if (fleet.state === "archived") {
           return res.status(409).json({ error: "This fleet is archived — cadence edits are closed" });
         }
-        const cad = normalizeCadence(cadence, { confirmed: req.body?.confirmed });
+        const cad = normalizeCadence(cadence, { confirmed: req.body?.confirmed, targetKind: member.targetKind });
         if (!cad.ok) {
           return res.status(400).json({ error: cad.error, ...(cad.code ? { code: cad.code } : {}) });
         }

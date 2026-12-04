@@ -18,6 +18,7 @@
 import { outgoingHandoffs, outgoingFanouts, constraintsOf } from "./fleet-orchestration.js";
 import { derivedLaneCarrier } from "./fleet-events.js";
 import { targetRunnable } from "./fleet-target-runnable.js";
+import { escapePromptPlaceholders } from "./prompt-placeholders.js";
 
 // ── Ignition identity (add-fleet-ignition-idem) ────────────────────────────
 //
@@ -278,9 +279,11 @@ export async function igniteFleetEdges({ db, engine, job, out, ledgerTurn = null
       dispatched.push({ to: target.id, taskId: task.id });
       continue;
     }
-    const summary = out?.ok === true
-      ? String(out.text ?? "").slice(0, 2000) || "(upstream produced no text)"
-      : `上游回合失败:${String(out?.error ?? "unknown").slice(0, 500)}——如实转述,不自动重试`;
+    const summary = escapePromptPlaceholders(
+      out?.ok === true
+        ? String(out.text ?? "").slice(0, 2000) || "(upstream produced no text)"
+        : `上游回合失败:${String(out?.error ?? "unknown").slice(0, 500)}——如实转述,不自动重试`,
+    );
     const hk = hopKey("handoff", target.id);
     if (fired.has(hk)) continue;
     fired.add(hk);
@@ -329,9 +332,11 @@ export async function igniteFleetEdges({ db, engine, job, out, ledgerTurn = null
     const judge = agg.kind === "judge" ? db.getMember(agg.judge) : null;
     // persona-only: fanout 裁判；审计官不得当裁判（它只出异议，不出结论）
     if (agg.kind === "judge" && (!judge || judge.fleetId !== fleetId || judge.targetKind !== "persona")) continue;
-    const summary = out?.ok === true
-      ? String(out.text ?? "").slice(0, 2000) || "(upstream produced no text)"
-      : `上游回合失败:${String(out?.error ?? "unknown").slice(0, 500)}——如实转述,不自动重试`;
+    const summary = escapePromptPlaceholders(
+      out?.ok === true
+        ? String(out.text ?? "").slice(0, 2000) || "(upstream produced no text)"
+        : `上游回合失败:${String(out?.error ?? "unknown").slice(0, 500)}——如实转述,不自动重试`,
+    );
     const rounds = Number.isInteger(e.rounds) ? e.rounds : 1;
     // One key per (edge, ignition): unique by construction, survives restarts
     // because it is persisted on the tasks.
