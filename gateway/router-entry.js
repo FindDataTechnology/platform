@@ -12,10 +12,26 @@
 // universal-client users (they authenticate with platform JWTs, not cookies).
 
 import http from "node:http";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createRouter } from "./router.js";
 import { proxyHttp } from "./proxy.js";
 import { createShardOverrides } from "./shard.js";
+
+// Structured shard-decision observation, opt-in via SHARD_DECISION_LOG=1 (the
+// default is silent). It prints a hash prefix, never the email: the log answers
+// "which shard did this request land on, and why" for L3 acceptance and
+// troubleshooting without putting PII on stdout.
+const decisionLogEnabled = () => process.env.SHARD_DECISION_LOG === "1";
+const emailHashPrefix = (email) =>
+  createHash("sha256").update(String(email || "").trim().toLowerCase()).digest("hex").slice(0, 12);
+
+function logShardDecision(picked) {
+  if (!decisionLogEnabled() || picked.error === "unauthenticated") return;
+  const event = { emailHashPrefix: emailHashPrefix(picked.user?.email), shard: picked.shard, via: picked.via };
+  if (picked.error) event.status = 503;
+  console.log(`[shard-decision] ${JSON.stringify(event)}`);
+}
 
 /** Parse `host:port,host:port` into one executor per shard. Loud on drift. */
 export function parseExecutors(raw, count) {
@@ -62,6 +78,7 @@ export function createRouterServer({ count, executors, overrides = null, resolve
   const isApiPath = (url) => String(url || "").split("?")[0].startsWith("/api/");
   function handle(req, res) {
     const picked = router.pick(req);
+    logShardDecision(picked);
     if (picked.error === "unauthenticated") {
       if (first && first.port && (isPublic(req.url) || !isApiPath(req.url))) {
         forward(req, res, { host: first.host, port: first.port, headers: req.headers });

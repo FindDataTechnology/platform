@@ -103,17 +103,18 @@ export function resolveShard(email, { count, overrides = null, healthy = null })
       return {
         error: "shard_missing",
         shard: pinned,
+        viaOverride: true,
         detail: `override pins ${normalize(email)} to shard ${pinned}, but only ${count} shard(s) exist`,
       };
     }
     if (healthy && !healthy(pinned)) {
-      return { error: "shard_unhealthy", shard: pinned };
+      return { error: "shard_unhealthy", shard: pinned, viaOverride: true };
     }
     return { shard: pinned, viaOverride: true };
   }
   const shard = shardFor(email, count);
   if (healthy && !healthy(shard)) {
-    return { error: "shard_unhealthy", shard };
+    return { error: "shard_unhealthy", shard, viaOverride: false };
   }
   return { shard, viaOverride: false };
 }

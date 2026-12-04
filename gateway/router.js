@@ -57,8 +57,11 @@ export function createRouter({
     const user = resolveUser(req);
     if (!user || !user.email) return { error: "unauthenticated" };
     const decided = resolveShard(user.email, { count, overrides, healthy });
-    if (decided.error) return { error: decided.error, shard: decided.shard };
-    return { user, shard: decided.shard, target: executors[decided.shard] };
+    // Carry the user (for the log's email hash) and the override/hash origin on
+    // the error path too, so a 503 names the same decision a forward would.
+    const via = decided.viaOverride ? "override" : "hash";
+    if (decided.error) return { error: decided.error, shard: decided.shard, user, via };
+    return { user, shard: decided.shard, target: executors[decided.shard], via };
   }
 
   function handleRequest(req, res) {

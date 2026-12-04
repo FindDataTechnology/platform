@@ -129,3 +129,81 @@ test("override pins a user to its recorded shard", async () => {
   );
   assert.deepEqual({ host: forwards[0].host, port: forwards[0].port }, B);
 });
+
+// ── Shard decision observation (SHARD_DECISION_LOG=1) ───────────────────────
+// The event must name the shard and how it was chosen for every decision,
+// including the 503 arm, without ever printing the email.
+
+async function captureConsoleLog(fn) {
+  const lines = [];
+  const original = console.log;
+  console.log = (...args) => lines.push(args.join(" "));
+  try {
+    await fn();
+  } finally {
+    console.log = original;
+  }
+  return lines;
+}
+
+function shardDecisionEvents(lines) {
+  const prefix = "[shard-decision] ";
+  return lines.filter((line) => line.startsWith(prefix)).map((line) => JSON.parse(line.slice(prefix.length)));
+}
+
+const hashEmailForShard1 = (() => {
+  for (let i = 0; i < 1000; i += 1) {
+    const email = `hash-${i}@example.com`;
+    if (shardFor(email, 2) === 1) return email;
+  }
+  throw new Error("no test email hashed to shard 1");
+})();
+
+test("shard decision log names override, hash and 503 events without the email", async () => {
+  const overrides = createShardOverrides({ file: `/tmp/shard-decision-log-${process.pid}/overrides.json` });
+  const pinned = "pinned-log@example.com";
+  overrides.set(pinned, 1);
+  process.env.SHARD_DECISION_LOG = "1";
+  let lines;
+  try {
+    lines = await captureConsoleLog(async () => {
+      const forwardHttp = (_req, res) => res.end("ok");
+      // 1) override hit → shard 1
+      await withServer({ count: 2, executors: [A, B], overrides, forwardHttp }, (base) =>
+        fetch(base + "/api/x", { headers: { "x-test-email": pinned } }),
+      );
+      // 2) hash placement → shard 0
+      await withServer({ count: 2, executors: [A, B], forwardHttp }, (base) =>
+        fetch(base + "/api/x", { headers: { "x-test-email": hashEmailForShard1.replace("hash-", "hash-other-") } }),
+      );
+      // 3) hash-resolved shard with no executor → 503 shard_unavailable
+      await withServer({ count: 2, executors: [A, {}], forwardHttp }, (base) =>
+        fetch(base + "/api/x", { headers: { "x-test-email": hashEmailForShard1 } }),
+      );
+    });
+  } finally {
+    delete process.env.SHARD_DECISION_LOG;
+  }
+
+  const events = shardDecisionEvents(lines);
+  assert.equal(events.length, 3, JSON.stringify(events));
+  assert.deepEqual(events[0], { emailHashPrefix: events[0].emailHashPrefix, shard: 1, via: "override" });
+  assert.equal(events[1].via, "hash");
+  assert.ok(events[1].shard === 0 || events[1].shard === 1);
+  assert.equal(events[2].via, "hash");
+  assert.equal(events[2].shard, 1);
+  assert.equal(events[2].status, 503);
+  for (const event of events) assert.match(event.emailHashPrefix, /^[0-9a-f]{12}$/);
+  const raw = lines.join("\n");
+  for (const email of [pinned, hashEmailForShard1]) assert.ok(!raw.includes(email), `log leaked ${email}`);
+});
+
+test("shard decision log is silent when SHARD_DECISION_LOG is off", async () => {
+  delete process.env.SHARD_DECISION_LOG;
+  const lines = await captureConsoleLog(() =>
+    withServer({ count: 2, executors: [A, B], forwardHttp: (_req, res) => res.end("ok") }, (base) =>
+      fetch(base + "/api/x", { headers: { "x-test-email": "silent@example.com" } }),
+    ),
+  );
+  assert.deepEqual(shardDecisionEvents(lines), []);
+});
