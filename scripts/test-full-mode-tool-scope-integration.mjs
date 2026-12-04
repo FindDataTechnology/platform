@@ -284,6 +284,14 @@ test("custom preset: member face derives the declared servers, not the full patc
   const face = await customMemberFaceFor(deputy.id);
   assert.deepEqual(Object.keys(face).sort(), ["fd-memory", "fleet"], "only declared servers remain");
   assert.deepEqual(face.fleet, ["decision_resolve"], "declared tools are kept (register-shadow keeps them)");
+  // A full-surface override must KEEP the declared server: the writer's trim
+  // drops servers missing from the face, so the override only lifts the tool
+  // narrowing, never the server itself.
+  db.setFullSurfaceServers(["fd-memory"]);
+  const lifted = await customMemberFaceFor(deputy.id);
+  assert.deepEqual(Object.keys(lifted).sort(), ["fd-memory", "fleet"], "overridden server is still in the face");
+  assert.deepEqual(lifted["fd-memory"], [], "override lifts its narrowing to full surface");
+  db.setFullSurfaceServers([]);
   // End-to-end with the writer's trim: a 39-server composition collapses to
   // the declared two (the live deputy bug).
   const insert = ["fd-open-data-mcp", "chatwoot", "fleet", "fd-memory", "fd-quant"]

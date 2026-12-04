@@ -114,13 +114,19 @@ test("on mode: a present-but-empty section is CLOSED, never the union fallback",
   writeDoc({
     mcpTools: { shared: ["read"], internal: ["secret"] },
     byPreset: {
-      intro: { mcpTools: {} },
+      intro: { mcpTools: {}, fullSurfaceServers: ["shared"] },
+      legacyEmpty: { mcpTools: {} },
       present: { mcpTools: { shared: ["read"] } },
     },
   });
-  // Present-empty: every MCP call is denied (including shared baseline).
-  assert.match(scope.mcpToolGuardReasonFor("intro", "mcp__shared__read"), /declares no MCP tools/);
-  assert.match(scope.mcpToolGuardReasonFor("intro", "mcp__internal__secret"), /declares no MCP tools/);
+  // Present-empty WITH a recorded full-surface set: shared stays callable
+  // (cell-mcp-scoped-isolation: shared is always callable), everything else is
+  // denied instead of inheriting the whole-home union.
+  assert.equal(scope.mcpToolGuardReasonFor("intro", "mcp__shared__read"), undefined);
+  assert.equal(scope.mcpToolGuardReasonFor("intro", "mcp__shared__anything"), undefined);
+  assert.match(scope.mcpToolGuardReasonFor("intro", "mcp__internal__secret"), /tool allowlist/);
+  // No recorded set (legacy/off) ⇒ fully closed.
+  assert.match(scope.mcpToolGuardReasonFor("legacyEmpty", "mcp__shared__read"), /tool allowlist/);
   // Built-ins are not MCP and stay out of this gate.
   assert.equal(scope.mcpToolGuardReasonFor("intro", "bash"), undefined);
   // ABSENT section still falls back to the whole-home map (legacy).
@@ -131,8 +137,11 @@ test("on mode: a present-but-empty section is CLOSED, never the union fallback",
   assert.match(scope.mcpToolGuardReasonFor("present", "mcp__shared__write"), /tool allowlist/);
 });
 
-test("on mode: roster restrict hides every MCP tool of a closed preset", () => {
-  writeDoc({ mcpTools: { shared: ["read"] }, byPreset: { intro: { mcpTools: {} } } });
+test("on mode: roster restrict of a closed preset keeps its full-surface servers", () => {
+  writeDoc({
+    mcpTools: { shared: ["read"] },
+    byPreset: { intro: { mcpTools: {}, fullSurfaceServers: ["shared"] } },
+  });
   let restricted = null;
   const agentCtx = {
     tools: {
@@ -145,7 +154,7 @@ test("on mode: roster restrict hides every MCP tool of a closed preset", () => {
     },
   };
   scope.applyMcpToolRestrict(agentCtx, "intro");
-  assert.deepEqual(restricted?.deny.sort(), ["mcp__internal__secret", "mcp__shared__read"]);
+  assert.deepEqual(restricted?.deny.sort(), ["mcp__internal__secret"]);
 });
 
 // fix-tool-scope-deny-tools-and-full-mode: denyTools is per-preset so an

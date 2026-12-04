@@ -2103,6 +2103,14 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
             if (sharedBaseline.has(name) || ownSet.has(name) || face[name] !== undefined) continue;
             face[name] = [];
           }
+          // Present-but-empty means "this role narrows nothing", NOT "deny
+          // every server": shared baseline is always callable, and the role's
+          // own entitled servers stay full-surface. Record them so the reader's
+          // closed face allows exactly those. Without this a shared-only role
+          // (`mcpServers: ["srv-00"]` everywhere shared) lost the shared set.
+          if (Object.keys(face).length === 0) {
+            byPreset[presetId].fullSurfaceServers = [...new Set([...sharedBaseline, ...own])].sort();
+          }
         }
       }
       if (Object.keys(byPreset).length) faces = { byPreset };
@@ -3781,12 +3789,13 @@ export async function customMemberFaceFor(presetId) {
   const s = await deriveScope(presetId);
   if (s.source !== "custom") return null;
   const face = { ...(s.mcpTools ?? {}) };
-  // A declared server with no tool list (and no union entry) is still part of
-  // the post's face — keep it with an empty allowlist so the trim keeps the
-  // server. The user's full-surface marker still removes it.
-  const overrides = new Set(await readFullSurfaceOverrides());
+  // Every declared server must stay in the member face: the writer's trim
+  // treats "absent from the face" as "drop the server", so a server whose
+  // narrowing deriveScope lifted via the full-surface override must be added
+  // back with an empty allowlist (the override means full surface, not
+  // removal). mcpKeep is the declaration, so it always wins here.
   for (const name of s.mcpKeep ?? []) {
-    if (!overrides.has(name) && !Object.hasOwn(face, name)) face[name] = [];
+    if (!Object.hasOwn(face, name)) face[name] = [];
   }
   return face;
 }

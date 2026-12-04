@@ -83,10 +83,21 @@ function normalizeMcpTools(mcpTools) {
 // The writer materializes `byPreset.<id> = { mcpTools: {} }` for a role that
 // declared no MCP tools (live 2026-12-04: 56 of 148 presets). Treating that as
 // absent fell back to the whole-home union, so every such role could call
-// every other role's servers. The sentinel below says "this role keeps no MCP
-// server at all" — the reader never normalizes it into a server→Set map, and
-// the guard denies every mcp__ call against it.
+// every other role's servers. But a closed world is NOT "deny every server":
+// shared-baseline servers are always callable (cell-mcp-scoped-isolation), and
+// the preset's own entitled servers stay callable at full surface. The writer
+// records those in the section's `fullSurfaceServers`; only servers outside
+// that list are denied. A section without the field (legacy / off mode) is a
+// fully closed face.
 const CLOSED_FACE = Symbol("closed-face");
+
+function closedFace(servers) {
+  return { [CLOSED_FACE]: new Set(Array.isArray(servers) ? servers.filter((n) => typeof n === "string") : []) };
+}
+
+function isClosedFace(face) {
+  return Boolean(face && face[CLOSED_FACE] instanceof Set);
+}
 
 function normalizeDenyList(names) {
   if (!Array.isArray(names)) return [];
@@ -94,13 +105,15 @@ function normalizeDenyList(names) {
 }
 
 // The exact face for one preset. Section PRESENCE is decided by an own
-// property: a present section with no servers is closed (deny all MCP); only a
-// missing section falls back to the whole-home map. `undefined` means the
-// doc carries no global map either, so nothing is filtered.
+// property: a present section with no servers is closed — its
+// `fullSurfaceServers` stay callable, everything else is denied; only a
+// missing section falls back to the whole-home map. `undefined` means the doc
+// carries no global map either, so nothing is filtered.
 function resolvePresetFace(raw, presetId) {
   const byPreset = raw?.byPreset;
   if (presetId && byPreset && typeof byPreset === "object" && Object.hasOwn(byPreset, presetId)) {
-    return normalizeMcpTools(byPreset[presetId]?.mcpTools) ?? CLOSED_FACE;
+    const section = byPreset[presetId];
+    return normalizeMcpTools(section?.mcpTools) ?? closedFace(section?.fullSurfaceServers);
   }
   return normalizeMcpTools(raw?.mcpTools);
 }
@@ -180,14 +193,16 @@ function guardReasonWith(filter, raw, name, deniedNames = []) {
   if (name && deniedNames.includes(name)) {
     return "this tool is not available to an external-facing role";
   }
-  // Present-but-empty face: the role declared no MCP tools. Deny every MCP
-  // call instead of letting the whole-home union leak back in.
-  if (filter === CLOSED_FACE) {
+  // Present-but-empty face: only the servers recorded as full surface (shared
+  // baseline ∪ this role's own entitled servers) stay callable; every other
+  // MCP server is denied instead of letting the whole-home union leak back in.
+  if (isClosedFace(filter)) {
     const parts = mcpNameParts(name);
     if (!parts) return undefined;
+    if (filter[CLOSED_FACE].has(parts.server)) return undefined;
     return (
       `tool '${parts.leaf}' is outside this role's tool allowlist for MCP server '${parts.server}' — ` +
-      "this role declares no MCP tools"
+      "this role declares no MCP tools on that server"
     );
   }
   if (!filter) return undefined;
@@ -379,8 +394,9 @@ export function applyMcpToolRestrict(agentCtx, presetId = null) {
       deny.push(name);
       continue;
     }
-    if (filter === CLOSED_FACE) {
-      if (mcpNameParts(name)) deny.push(name);
+    if (isClosedFace(filter)) {
+      const parts = mcpNameParts(name);
+      if (parts && !filter[CLOSED_FACE].has(parts.server)) deny.push(name);
       continue;
     }
     if (!filter) continue;
