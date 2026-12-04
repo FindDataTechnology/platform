@@ -43,7 +43,7 @@
 
 ## 4. 上产与真判定
 
-- [ ] 4.1 出片/滚版：本次用既有镜像 + ConfigMap 内联，无需新镜像。
+- [x] 4.1 出片/滚版：本次用既有镜像（fd-info:sha-c74e9eb + infra-telemetry:sha-1b0bb94）+ ConfigMap 内联，无需新镜像；CronJob/SA/Role 已由 ArgoCD 部署到 fd-prod（line-token-tracks-reader，见 4.2）。
 - [x] 4.2 部署后跑一次 Job（2026-12-04）：CronJob `fd-prod/line-token-tracks-reader`（schedule `25 9 * * *`，已由 ArgoCD 部署，`suspend:false`）。手动触发 `kubectl create job --from=cronjob/line-token-tracks-reader line-token-tracks-manual-183805`。结果：**exit 2**（非零，符合 2.1「判不出也非零」）——5/8 线三层全过，0 条硬红，3 条判不出（`fd-info`/`fd-sentiment`/`fd-wire-api` 当时无 Running pod：这些 Deployment 0/1 Pending/Error，与本读者无关）。日志尾部「判定：5/8 条线三层全过，3 条判不出」。即读者已无人值守跑通，判词如实。
 - [ ] 4.3 部署后触发一次红臂并确认告警收到；恢复转绿。**未做（如实标）**：部署态红臂需改 `mcp-registry/line-token-keys`（共用铸票钥）或新建覆盖用 Secret，属共用资源 surface；且告警通道是否收到无法由本读者验证。漂移红臂已在 3.3（部署前）以临时错钥 Secret 证明 exit 1 且点名「不是同一把」，随后删除。
 - [ ] 4.4 跑 `chain-probes-gate`，首轮成功后再把 state 改 `electrified`；未成功前保持 `probe_only`。**保持 `probe_only`**：4.2 首轮为 exit 2（3 条判不出），非「成功」；且首次**排期**无人值守运行尚未发生（CronJob 建于 05:14Z，错过当日 9:25 CST）。按本条「未成功前保持 probe_only」不改状态。
