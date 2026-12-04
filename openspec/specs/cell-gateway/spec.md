@@ -280,15 +280,12 @@ and are restored when the cell cold-starts or is woken by the duty ring.
 
 ### Requirement: Shard decisions SHALL be observable
 
-The shard router entrypoint SHALL emit, when `SHARD_DECISION_LOG=1` and a log key is
-available, one structured stdout line per authenticated HTTP request naming the
-decision: `{emailHashPrefix, shard, via, status?}`. `via` SHALL be `"override"` when the
-shard came from the persistent override map and `"hash"` when it came from `shardFor`.
-`status` SHALL be `503` when the decision yields `shard_unavailable`.
-`emailHashPrefix` SHALL be the first 12 hex characters of
-`HMAC-SHA256(key, email.trim().toLowerCase())`, where `key` is `SHARD_LOG_HMAC_KEY` if
-set, otherwise `SESSION_SECRET`. The same user SHALL get the same prefix throughout one
-deployment.
+The shard router entrypoint SHALL, when `SHARD_DECISION_LOG=1` and a log key exists,
+emit one structured stdout line per authenticated HTTP request:
+`{emailHashPrefix, shard, via, status?}`. `via` SHALL be `"override"` for the override
+map and `"hash"` for `shardFor`; `status` SHALL be `503` on `shard_unavailable`.
+`emailHashPrefix` SHALL be `HMAC-SHA256(key, email.trim().toLowerCase())[:12]` with
+`key = SHARD_LOG_HMAC_KEY || SESSION_SECRET`, stable per deployment.
 
 #### Scenario: override hit is observable
 
