@@ -16,16 +16,19 @@
 // that look like imports, and shipping them is not a claim this gate makes. The
 // roots below are the directories the image actually runs from.
 //
-//   node scripts/check-committed-tree.mjs
+//   node scripts/check-committed-tree.mjs [--root <dir>]
 //
 // Exit 0 = every relative import reachable from the runtime roots lands in the
-// commit. Exit 1 = at least one does not.
+// commit. Exit 1 = at least one does not, or a runtime-root file is untracked
+// (it would be absent from the image too).
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
-import { resolve, dirname, join, normalize, relative } from "node:path";
+import { resolve, dirname, join, normalize, relative, extname } from "node:path";
+import { RUNTIME_ROOTS, RUNTIME_FILES, CODE_EXT, importCandidates } from "./lib/runtime-scan-roots.mjs";
 
-const ROOT = resolve(import.meta.dirname, "..");
+const argRoot = process.argv.indexOf("--root");
+const ROOT = resolve(argRoot > -1 ? process.argv[argRoot + 1] : resolve(import.meta.dirname, ".."));
 const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
 
 // Known-good exceptions: a runtime import that is deliberately pending a commit
@@ -39,12 +42,13 @@ const BASELINE = new Set([
   "server.js->server/run-workbench-host.js",
 ]);
 
-// Directories the image runs from (Dockerfile `COPY . .` + the CMD). Anything
-// under these must be import-clean against the commit.
-const RUNTIME_ROOTS = ["server", "lib", "supervisor", "bootstrap", "agent-runner", "gateway", "services"];
-// Root-level modules the entry point chain loads.
-const RUNTIME_FILES = ["server.js"];
+// Untracked files sitting in a runtime root are also absent from the image, so
+// they fail the gate. Keep this EMPTY in the steady state — gitignore'd build
+// artefacts under runtime roots are the only legitimate entries.
+const UNTRACKED_BASELINE = new Set([]);
 
+// Roots/files the image runs from, shared with check-import-integrity (single
+// definition: scripts/lib/runtime-scan-roots.mjs).
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "dist-opensource", "__pycache__", "test-results"]);
 
 let tracked;
@@ -56,7 +60,7 @@ try {
 }
 
 const IMPORT_RE =
-  /(?:^|[^\w$.])(?:import\s[^;()]*?from\s*|import\s*\(\s*|export\s[^;()]*?from\s*)["'](\.{1,2}\/[^"']+\.js)["']/g;
+  /(?:^|[^\w$.])(?:import\s*\(\s*|import\s[^;()]*?from\s*|export\s[^;()]*?from\s*|import\s+)["'](\.{1,2}\/[^"']+)["']/g;
 
 function* walk(dir) {
   let entries;
@@ -69,45 +73,66 @@ function* walk(dir) {
     if (SKIP_DIRS.has(e.name)) continue;
     const p = join(dir, e.name);
     if (e.isDirectory()) yield* walk(p);
-    else if (e.isFile() && (e.name.endsWith(".js") || e.name.endsWith(".mjs"))) yield p;
+    else if (e.isFile() && CODE_EXT.test(e.name)) yield p;
   }
 }
 
 const defects = [];
+const untracked = [];
 const seen = new Set();
 function check(fileRel, src) {
   for (const m of src.matchAll(IMPORT_RE)) {
-    const target = normalize(join(dirname(fileRel), m[1]));
-    if (seen.has(`${fileRel}->${target}`)) continue;
-    seen.add(`${fileRel}->${target}`);
-    if (tracked.has(target)) continue;
-    if (BASELINE.has(`${fileRel}->${target}`)) continue;
-    if (!existsSync(join(ROOT, target))) continue; // genuinely absent: a different bug
-    defects.push({ file: fileRel, target });
+    const spec = m[1];
+    const ext = extname(spec);
+    if (ext && !CODE_EXT.test(ext)) continue; // styles/data assets are not module imports
+    const base = normalize(join(dirname(fileRel), spec));
+    const key = `${fileRel}->${base}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (BASELINE.has(key)) continue;
+    const candidates = importCandidates(base);
+    if (candidates.some((c) => tracked.has(c))) continue;
+    const onDisk = candidates.find((c) => existsSync(join(ROOT, c)));
+    if (onDisk) defects.push({ file: fileRel, target: onDisk });
+    // Absent from disk entirely is a different bug (check-import-integrity).
   }
 }
 
 for (const f of RUNTIME_FILES) {
-  if (!tracked.has(f)) continue;
+  if (!tracked.has(f)) {
+    if (!UNTRACKED_BASELINE.has(f) && existsSync(join(ROOT, f))) untracked.push(f);
+    continue;
+  }
   check(f, readFileSync(join(ROOT, f), "utf8"));
 }
 for (const root of RUNTIME_ROOTS) {
   for (const abs of walk(join(ROOT, root))) {
     const rel = relative(ROOT, abs);
-    if (!tracked.has(rel)) continue; // untracked runtime code is its own defect
+    if (!tracked.has(rel)) {
+      if (!UNTRACKED_BASELINE.has(rel)) untracked.push(rel);
+      continue;
+    }
     check(rel, readFileSync(abs, "utf8"));
   }
 }
 
-if (defects.length === 0) {
+if (defects.length === 0 && untracked.length === 0) {
   console.log("check-committed-tree: OK — every relative import reachable from the runtime roots is committed.");
   process.exit(0);
 }
 
-console.error(
-  `check-committed-tree: ${defects.length} runtime import(s) point at a file the commit does not contain.\n` +
-    "The image is cut from the commit, so these would be absent at boot:",
-);
-for (const d of defects) console.error(`  ${d.file}  ->  ${d.target}  (in the working tree, not committed)`);
-console.error("\n  fix: git add the imported file(s), or change the import.");
+if (defects.length > 0) {
+  console.error(
+    `check-committed-tree: ${defects.length} runtime import(s) point at a file the commit does not contain.\n` +
+      "The image is cut from the commit, so these would be absent at boot:",
+  );
+  for (const d of defects) console.error(`  ${d.file}  ->  ${d.target}  (in the working tree, not committed)`);
+}
+if (untracked.length > 0) {
+  console.error(
+    `check-committed-tree: ${untracked.length} runtime file(s) are untracked — the image would omit them:`,
+  );
+  for (const f of untracked) console.error(`  ${f}`);
+}
+console.error("\n  fix: git add the file(s), or change/remove the import.");
 process.exit(1);

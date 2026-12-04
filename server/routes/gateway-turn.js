@@ -97,7 +97,7 @@ export function registerGatewayTurnRoutes(app, ctx) {
     // conversation thread that outlives the call.
     const childSessionId = `room-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     try {
-      const chatHistory = await import("../chat-history.js");
+      const chatHistory = await import("../../chat-history.js");
       chatHistory.createSession?.(childSessionId, owner);
     } catch { /* the turn can run without a history row; the room keeps its own */ }
 
