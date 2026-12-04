@@ -3,6 +3,7 @@
 ## 1. 来源分类（我的自动化 vs 舰队节奏）
 
 - [x] 1.1 在 `TasksPage` 派生 `source`：舰队节奏 = 由舰队岗位派生的 job（判据用现有字段：`clusterName` 存在，或 `sessionTitle` 含「·」，或 `target` 指向 fleet member）；其余 = 我的自动化。集中一个 `classifyJob(job)` 纯函数并单测。
+  - 归档后按复核更正判据：只信 `sourceTag.fleetId ?? origin.fleet.fleetId`（与引擎 `fleetTagOf` 同源）；标题中点仅当前缀匹配 owner 真实舰队名 `^<fleet.name> ·` 才算；`clusterId/clusterName` 不再兜底（用户可手工绑 cluster）。
 - [x] 1.2 页头分面切换（tabs 或 segmented）：「我的自动化」/「舰队节奏」/「全部」。默认「我的自动化」。
 - [x] 1.3 每个舰队节奏 job 可点回所属舰队（用 `clusterName`/`clusterId` → `/fleets` 深链）。
 

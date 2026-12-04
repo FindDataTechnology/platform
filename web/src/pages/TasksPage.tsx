@@ -19,6 +19,7 @@ import { describeJobSchedule, formatInJobTz, weekdayLabel } from "@/lib/cron-tex
 import { parseSchedule, zhWeekdayName, type ParsedSchedule } from "@/lib/scheduleParse";
 import { classifyJob, type TaskSource } from "@/lib/tasks-classify";
 import { useProjectsStore } from "@/hooks/useProjectsStore";
+import { useListCache } from "@/hooks/useListCache";
 import { IS_DESKTOP } from "@/lib/environment";
 
 export interface TasksPageProps {
@@ -120,10 +121,10 @@ function TaskCard({
             <span className="text-sm font-medium" data-testid="cron-job-schedule">
               {describeJobSchedule(t, job, locale)}
             </span>
-            {job.sourceTag?.fleetId ? (
+            {(job.sourceTag?.fleetId ?? job.origin?.fleet?.fleetId) ? (
               <button
                 type="button"
-                onClick={() => onOpenFleet(job.sourceTag!.fleetId!)}
+                onClick={() => onOpenFleet((job.sourceTag?.fleetId ?? job.origin?.fleet?.fleetId)!)}
                 className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground hover:border-primary/40 hover:text-foreground"
                 data-testid="cron-job-fleet-link"
               >
@@ -547,6 +548,17 @@ export function TasksPage({ send }: TasksPageProps) {
     if (!IS_DESKTOP) void useProjectsStore.getState().load();
   }, []);
   const [projectFilter, setProjectFilter] = useState<string>("all");
+  // Fleet names for title-prefix classification (the authoritative markers are
+  // sourceTag/origin.fleet; a title dot alone is not enough). Cached list read.
+  const fleetList = useListCache<{ fleets?: { id: string; name: string }[] }>("fleets", async () => {
+    const r = await fetch("/api/fleets");
+    if (!r.ok) throw new Error(`list ${r.status}`);
+    return r.json();
+  });
+  const fleetNames = useMemo(
+    () => (fleetList.data?.fleets ?? []).map((f) => f.name).filter(Boolean),
+    [fleetList.data],
+  );
   // Source split + search + pagination (separate-and-search-tasks-by-source).
   // Fleet posts' cadence jobs dominate the list; .length alone mounts 12k DOM
   // nodes at 1189 jobs, so only one page of 50 is rendered at a time.
@@ -557,9 +569,9 @@ export function TasksPage({ send }: TasksPageProps) {
   const bySource = useMemo(() => {
     const mine: CronJob[] = [];
     const fleet: CronJob[] = [];
-    for (const j of jobs) (classifyJob(j) === "fleet" ? fleet : mine).push(j);
+    for (const j of jobs) (classifyJob(j, fleetNames) === "fleet" ? fleet : mine).push(j);
     return { mine, fleet, all: jobs };
-  }, [jobs]);
+  }, [jobs, fleetNames]);
   const sourceCounts = { mine: bySource.mine.length, fleet: bySource.fleet.length, all: jobs.length };
   const filteredJobs = useMemo(() => {
     let list = bySource[sourceFilter];
