@@ -10,10 +10,11 @@
 import { useState } from "react";
 import { Input, Text, View } from "@tarojs/components";
 import Taro, { useRouter } from "@tarojs/taro";
-import { loginWithBindCode, logout } from "@/lib/auth";
+import { loginWithBindCode, logout, recordEmail } from "@/lib/auth";
 import { scanBindCode } from "@/lib/bind-scan";
 import PageHeader from "@/components/PageHeader";
-import { baseUrl as currentBaseUrl, setBaseUrl, token } from "@/lib/config";
+import { baseUrl as currentBaseUrl, clearToken, setBaseUrl, token } from "@/lib/config";
+import { applyServerChange } from "@/lib/server-switch";
 import { runtime } from "@/lib/runtime";
 
 export default function LoginPage() {
@@ -153,14 +154,19 @@ export default function LoginPage() {
             <Text
               className="picker-link"
               onClick={() => {
-                const next = serverDraft.trim().replace(/\/+$/, "");
-                const changed = Boolean(next) && next !== currentBaseUrl();
-                if (changed) setBaseUrl(next);
+                // applyServerChange trims; empty input falls back to a plain
+                // reconnect (no address was given).
+                const action = applyServerChange(serverDraft, currentBaseUrl(), {
+                  setBaseUrl,
+                  clearToken,
+                  recordEmail,
+                });
                 Taro.showToast({ title: "已保存，重连中…", icon: "none" });
                 setShowServer(false);
-                // A different origin invalidates the stored token; boot fresh
-                // so the auth probe runs against the new address.
-                if (changed) void runtime.switchBase();
+                // A different origin cannot use the old instance's token, so
+                // applyServerChange clears it + the account email before the
+                // fresh auth probe; only an unchanged origin reuses identity.
+                if (action?.kind === "switch") void runtime.switchBase();
                 else runtime.reconnectNow();
               }}
             >

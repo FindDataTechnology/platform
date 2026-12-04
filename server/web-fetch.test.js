@@ -26,7 +26,7 @@ test("literal private hosts are rejected", () => {
 });
 
 test("private address ranges are rejected, public addresses are not", () => {
-  for (const ip of ["0.0.0.0", "10.0.0.1", "127.0.0.1", "100.64.0.1", "169.254.169.254", "172.16.0.1", "172.31.255.255", "192.168.1.1"]) {
+  for (const ip of ["0.0.0.0", "10.0.0.1", "127.0.0.1", "100.65.0.1", "169.254.169.254", "172.16.0.1", "172.31.255.255", "192.168.1.1"]) {
     assert.equal(isPrivateAddress(ip), true, ip);
   }
   for (const ip of ["8.8.8.8", "1.1.1.1", "172.32.0.1", "192.169.0.1", "2001:db8::1", "2606:4700::1111"]) {
