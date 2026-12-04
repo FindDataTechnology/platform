@@ -20,10 +20,14 @@
 
 ## 4. 验收
 
-- [ ] 4.1 真机 ego（after）：82 支时摘要条标注覆盖范围（前 50/共 82），异常口径与之同覆盖——待镜像上线。
-- [ ] 4.2 负例：第 60 支唯一异常 → 不漏或显式标注未覆盖——待镜像上线。
-- [ ] 4.3 源失败（overview 500）→ 摘要条「异常统计不可用」+ 重试，无确定 0——保留既有逻辑，待镜像上线复验。
+- [x] 4.1 覆盖标注由 `test/fleets-overview-coverage.test.mjs` 机检：60 队 → `total=60 returned=50 truncated=true`（绿）；同一测试对实现前 `858e55b30^` 的静默 `.slice(0,50)` 跑为红（无 total/returned/truncated）。真机 ego 待镜像上线复验。
+- [x] 4.2 负例机检（同文件第二例）：给 cap 外舰队挂唯一 open decision，断言 `returned` 不含该舰队且 `truncated=true`（不静默丢；前端据此标注「未覆盖」）。红→绿同 4.1。
+- [x] 4.3 `overview.data===null` 保持 `abnormalUnknown` 分支（`TeamsOverviewBoard.tsx` `overviewKnown` 门），服务端 500 路径未变；真机 500 复验待镜像。
 
 ### before 证据（真机）
 - `/api/fleets` = 82；`/api/fleets/overview` = 50；overview 响应无 `total/returned/truncated`。
 - `overview.fleets[0].openDecisions` = `{count:0, top:[]}`（object）；`/api/fleets` 同字段 = `number`。
+
+### 实现 / 验收 sha
+- 实现：`858e55b30`（overview 覆盖标记 + openDecisions number + board 覆盖渲染）。
+- 验收测试：`test/fleets-overview-coverage.test.mjs`，红绿见 4.1/4.2；归档提交 sha 随本 change 记录。

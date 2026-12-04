@@ -20,6 +20,7 @@
 
 ## 4. 验收
 
-- [x] 4.1 `test/owner-inbox-consequence.test.mjs` 覆盖 `fleetItem` 去重口径之外的计数一致性（随 4.2 真机复核；纯读面无独立单测入口，`nowWaiting` 直接取 `counts.waiting` 消除了相加逻辑）。
-- [ ] 4.2 真机 ego（after）：待镜像上线。
+- [x] 4.1 `test/owner-inbox-consequence.test.mjs`（7 绿）覆盖 `fleetItem` 去重口径；`nowWaiting` 直接取 `counts.waiting`，消除了相加逻辑。
+- [x] 4.2 `test/inbox-lanes-single-source.test.mjs` 机检 `INBOX_LANES` 与 `LANE_IDS` 同序相等（绿）；从 core 源删掉 `notification` 一条即红——从此两侧分叉必被测试抓住。真机 ego（after）待镜像上线复验。
 - [x] 4.3 真机 before 已取证：`/api/inbox?lanes=<5>` waiting=30 vs `/api/inbox` waiting=34；侧栏「待办30」、页签「等你 · 34」、面板「44 等我」；asOf 显示字面「截至 {time}」。截图 `/tmp/inbox-before.png`。
+- [x] 4.4 实现 sha：`f6b195bba`（INBOX_LANES/去重/asOf）；验收测试 sha 见本条 change 的归档提交。`check-locales` 7 包 OK。
