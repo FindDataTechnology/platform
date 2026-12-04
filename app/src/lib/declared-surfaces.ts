@@ -7,8 +7,6 @@
 // `null` means "no declared field" (older server, or the fetch failed): the
 // caller must fall back to the pre-change tab list, never hide an entry.
 
-export const DECLARED_TAB_SLUGS = ["zhiyu"] as const;
-
 interface DeclaredEntry {
   container?: unknown;
   slug?: unknown;
