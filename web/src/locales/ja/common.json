@@ -441,6 +441,11 @@
         "failed": "状態を読めませんでした。",
         "retry": "再試行",
         "gap": "詰まり: ",
+        "gapAction": {
+          "failingSeat": "対処する",
+          "profileMissing": "業務プロファイルを追加",
+          "profilePrompt": "業務プロファイルを完成させてください：業界、主な顧客、今いちばん気になっていること。"
+        },
         "startTeam": "チームを作る",
         "startExpert": "エキスパートを作る",
         "justChat": "とりあえず話す"
@@ -5420,6 +5425,8 @@
       "running": "稼働 {{count}}",
       "abnormal": "異常 {{count}}",
       "abnormalUnknown": "異常統計は取得できません",
+      "coveragePartial": "（{{returned}}/{{total}} チームのみ）",
+      "notCovered": "概要の対象外",
       "decisions": "あなたの判定待ち {{count}} 件",
       "runs24h": "24h ターン {{count}}",
       "members": "{{count}} ポスト",
@@ -5613,6 +5620,11 @@
     "fromHarness": "{{harness}} から"
   },
   "market": {
+    "config": {
+      "loadingTitle": "マーケット設定を読み込み中…",
+      "loadingBody": "設定をまだ読み込めていません（起動が遅いだけの可能性があります）。自動で再試行します。今すぐ再試行もできます。",
+      "retry": "再試行"
+    },
     "plugins": {
       "state": {
         "available": "有効化可能",

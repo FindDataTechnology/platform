@@ -30,9 +30,12 @@ process.env.DSH_HOME = join(tmpRoot, "dsh-home");
 process.env.MCP_CONFIG_PATH = join(tmpRoot, "mcp.json");
 process.env.MCP_STARTUP_TIMEOUT_MS = "3000";
 process.env.MCP_REMOTE_STARTUP_TIMEOUT_MS = "2500";
-for (const k of ["MCP_STARTUP_CORE", "MCP_SATELLITE_HOST_URL", "DSH_PROFILE", "CELL_ID", "FULL_MODE_TOOL_SCOPE", "MCP_SCOPE_MODE"]) {
+for (const k of ["MCP_STARTUP_CORE", "MCP_SATELLITE_HOST_URL", "DSH_PROFILE", "CELL_ID", "MCP_SCOPE_MODE"]) {
   delete process.env[k];
 }
+// The code default for full-mode scope is now ON; this snapshot pins the
+// pre-union composition, so it must opt out explicitly.
+process.env.FULL_MODE_TOOL_SCOPE = "off";
 // catalog.js binds its file at import; the repo's own agents.json must never
 // be read here (established test trick).
 const cwdFixture = join(tmpRoot, "cwd");

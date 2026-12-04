@@ -3153,7 +3153,7 @@ attachDelegationAggregator(ctx).rearm();
           const isAuditorPost = member?.targetKind === "auditor";
           const auditorFace = isAuditorPost ? auditorMcpFace() : null;
           try {
-            const { memberFaceFor } = await import("./dsh-profile.js");
+            const { memberFaceFor, customMemberFaceFor } = await import("./dsh-profile.js");
             // Auditor override (harden-auditor-runtime-face 2.1): an auditor
             // post's face is the server-derived MAP, not the additive custom-
             // preset derivation. Without it every auditor ran with the full
@@ -3171,6 +3171,23 @@ attachDelegationAggregator(ctx).rearm();
               if (db.isDbReady()) installedPacks = db.listInstalledPacks();
             }
             faceForPreset = memberFaceFor({ targetKind: member?.targetKind, auditorFace, installedPacks });
+            if (!isAuditorPost) {
+              // A custom preset is not an installed pack agent, so
+              // faceForPresetFromPacks answers null and the writer's safety
+              // valve keeps all ~39 servers (live 2026-12-04: deputy declared
+              // fleet + fd-memory, patch carried 39). AND the declared tools
+              // (fleet decision_resolve) fall outside the top-level union, so
+              // register-shadow drops them at registration. Fall back to the
+              // preset's own derived face: mcpTools with FULL_MODE on, else its
+              // declared server list so the declaration still narrows servers.
+              const probe = faceForPreset ? faceForPreset(personaPreset) : null;
+              if (probe === null) {
+                try {
+                  const face = await customMemberFaceFor(personaPreset);
+                  if (face !== null) faceForPreset = () => face;
+                } catch { /* keep the safety valve */ }
+              }
+            }
             if (isAuditorPost) {
               console.log(
                 `[member-patch] ${personaPreset}: auditor post — composing with the derived face ` +

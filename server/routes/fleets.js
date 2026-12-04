@@ -1881,9 +1881,13 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const jobs = cron.listJobs();
       const model = modelCtx();
       const fleets = db
-        .listFleets({ ownerEmail: user.email })
-        .slice(0, 50)
-        .map((fleet) => {
+        .listFleets({ ownerEmail: user.email });
+      // The projection walks every member of every fleet; keep the sampled
+      // ceiling but say so out loud (fix-fleets-overview-truncation). A silent
+      // slice(0,50) made 51..N invisible to the anomaly judge while the header
+      // still showed the full total.
+      const totalFleets = fleets.length;
+      const returnedFleets = fleets.slice(0, 50).map((fleet) => {
           db.expireOpenDecisions(fleet.id);
           const tasks = taskIndexFor(fleet.id, jobs);
           const members = db.listMembers(fleet.id).map((m) =>
@@ -1971,9 +1975,11 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
               ).map((e) => ({ kind: e.kind, from: e.from ?? null, to: e.to ?? null, implicit: e.implicit === true })),
               truncated: members.length > FORMATION_NODE_CAP,
             },
-            openDecisions: {
-              count: decisions.length,
-              top: decisions.slice(0, 3).map((d) => ({
+            // Same shape as /api/fleets and owner/board (fix-fleets-overview-
+            // truncation): a plain number, never an object. The top rows move
+            // to their own field so one field no longer has two shapes.
+            openDecisions: decisions.length,
+            openDecisionTop: decisions.slice(0, 3).map((d) => ({
                 // object-lens-foundation: the stable address + the fields the
                 // shared summary needs. Same decision, same projection in the
                 // hub, the badge, the cockpit and the inbox.
@@ -1985,11 +1991,10 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
                 expiresAt: d.expiresAt,
                 memberTitle: d.memberTitle,
               })),
-            },
             stream,
           };
         });
-      res.json({ v: 1, sampledAt: Date.now(), fleets });
+      res.json({ v: 1, sampledAt: Date.now(), total: totalFleets, returned: returnedFleets.length, truncated: totalFleets > returnedFleets.length, fleets: returnedFleets });
     } catch (err) {
       console.error("[fleets] overview error:", err.message);
       res.status(500).json({ error: err.message || "internal error" });

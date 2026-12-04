@@ -9,6 +9,11 @@
 import { parseLoginHero, type LoginHeroConfig } from "./login-hero.ts";
 
 export interface AppConfig {
+  // Whether a /api/config read has EVER succeeded this session. The defaults
+  // below are placeholders, not facts: `packMarketplace:false` on an unread
+  // config means "unknown", never "this deployment has no market". Consumers
+  // gate terminal verdicts on configLoaded (distinguish-market-transient).
+  configLoaded: boolean;
   documentsEnabled: boolean;
   // Deployment name for the assistant (branding store → ASSISTANT_NAME); null
   // = use the localized defaults.
@@ -70,7 +75,7 @@ export interface AppConfig {
   copilotCards: Partial<Record<"chat" | "dock" | "fleets" | "zhiyu" | "wanxing", unknown>>;
 }
 
-let config: AppConfig = { documentsEnabled: true, assistantName: null, companyName: null, brandIconUrl: null, loginFooterText: null, loginHero: null, packMarketplace: false, roles: null, resolvedLayout: null, voice: null, meeting: null, lineBoardsEnabled: false, copilotEnabled: true, compositionModesVisible: false, copilotCards: {} };
+let config: AppConfig = { configLoaded: false, documentsEnabled: true, assistantName: null, companyName: null, brandIconUrl: null, loginFooterText: null, loginHero: null, packMarketplace: false, roles: null, resolvedLayout: null, voice: null, meeting: null, lineBoardsEnabled: false, copilotEnabled: true, compositionModesVisible: false, copilotCards: {} };
 const listeners = new Set<() => void>();
 
 function emit(next: AppConfig) {
@@ -90,15 +95,39 @@ export function getAppConfig(): AppConfig {
 // Boot fetch. Never rejects and never blocks for long: an unreachable server (or
 // a slow one) leaves the defaults in place, because a missing name must not cost
 // the app its first paint.
+//
+// A failed/timed-out read is NOT a fact about the deployment. We keep the
+// defaults (configLoaded stays false) and, in a browser, retry a few times with
+// backoff so a cold-start >timeout heals itself instead of pinning the session
+// to "unconfigured" (distinguish-market-transient-from-unconnected).
+const RETRY_DELAYS_MS = [2000, 4000, 8000];
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retryAttempt = 0;
+
+function scheduleConfigRetry() {
+  if (config.configLoaded) return;
+  if (typeof window === "undefined") return; // node tests / SSR: no timers
+  if (retryAttempt >= RETRY_DELAYS_MS.length) return;
+  if (retryTimer) return;
+  const delay = RETRY_DELAYS_MS[retryAttempt++];
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    void loadAppConfig();
+  }, delay);
+}
+
 export async function loadAppConfig(timeoutMs = 1500): Promise<AppConfig> {
   try {
-    const res = await fetch("/api/config", { signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetch("/api/config", { signal: timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : undefined });
     const body = await res.json();
     const str = (v: unknown) => (typeof v === "string" && v ? v : null);
     const roles = body?.roles;
     const slugList = (v: unknown) => (Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : null);
     const layout = body?.resolvedLayout;
+    retryAttempt = 0;
+    if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
     emit({
+      configLoaded: true,
       documentsEnabled: body?.documentsEnabled ?? true,
       assistantName: str(body?.assistantName),
       companyName: str(body?.companyName),
@@ -147,7 +176,9 @@ export async function loadAppConfig(timeoutMs = 1500): Promise<AppConfig> {
         body?.copilotCards && typeof body.copilotCards === "object" ? body.copilotCards : {},
     });
   } catch {
-    /* keep defaults */
+    /* keep whatever we already had (defaults = unknown, or a prior success);
+       schedule a self-heal retry when this is still the unread state */
+    scheduleConfigRetry();
   }
   return config;
 }

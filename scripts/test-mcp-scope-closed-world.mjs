@@ -106,6 +106,75 @@ test("on mode: `{server: []}` is an explicit deny-all (not a full surface)", () 
   assert.equal(scope.mcpToolGuardReasonFor("p", "mcp__"), undefined);
 });
 
+// fix-tool-scope-empty-face-fallback: a PRESENT but empty section is a closed
+// world, not "no section". Live 2026-12-04: intro-guide (publicFacing,
+// mcpServers: []) had `{mcpTools:{}}` and the old fallback handed it the
+// 29-server whole-home union.
+test("on mode: a present-but-empty section is CLOSED, never the union fallback", () => {
+  writeDoc({
+    mcpTools: { shared: ["read"], internal: ["secret"] },
+    byPreset: {
+      intro: { mcpTools: {}, fullSurfaceServers: ["shared"] },
+      legacyEmpty: { mcpTools: {} },
+      present: { mcpTools: { shared: ["read"] } },
+    },
+  });
+  // Present-empty WITH a recorded full-surface set: shared stays callable
+  // (cell-mcp-scoped-isolation: shared is always callable), everything else is
+  // denied instead of inheriting the whole-home union.
+  assert.equal(scope.mcpToolGuardReasonFor("intro", "mcp__shared__read"), undefined);
+  assert.equal(scope.mcpToolGuardReasonFor("intro", "mcp__shared__anything"), undefined);
+  assert.match(scope.mcpToolGuardReasonFor("intro", "mcp__internal__secret"), /tool allowlist/);
+  // No recorded set (legacy/off) ⇒ fully closed.
+  assert.match(scope.mcpToolGuardReasonFor("legacyEmpty", "mcp__shared__read"), /tool allowlist/);
+  // Built-ins are not MCP and stay out of this gate.
+  assert.equal(scope.mcpToolGuardReasonFor("intro", "bash"), undefined);
+  // ABSENT section still falls back to the whole-home map (legacy).
+  assert.equal(scope.mcpToolGuardReasonFor("missing", "mcp__shared__read"), undefined);
+  // A present non-empty section reads only its own face (an absent server in
+  // that map is full surface, as the scoped design documents).
+  assert.equal(scope.mcpToolGuardReasonFor("present", "mcp__shared__read"), undefined);
+  assert.match(scope.mcpToolGuardReasonFor("present", "mcp__shared__write"), /tool allowlist/);
+});
+
+test("on mode: roster restrict of a closed preset keeps its full-surface servers", () => {
+  writeDoc({
+    mcpTools: { shared: ["read"] },
+    byPreset: { intro: { mcpTools: {}, fullSurfaceServers: ["shared"] } },
+  });
+  let restricted = null;
+  const agentCtx = {
+    tools: {
+      schemas: () => [
+        { name: "mcp__shared__read" },
+        { name: "mcp__internal__secret" },
+        { name: "bash" },
+      ],
+      restrict: (opts) => { restricted = opts; },
+    },
+  };
+  scope.applyMcpToolRestrict(agentCtx, "intro");
+  assert.deepEqual(restricted?.deny.sort(), ["mcp__internal__secret"]);
+});
+
+// fix-tool-scope-deny-tools-and-full-mode: denyTools is per-preset so an
+// internal member's rewrite of the shared doc cannot erase a public role's
+// deny, and the public deny does not leak to internal presets.
+test("on mode: denyTools is read from the calling preset's own section", () => {
+  writeDoc({
+    mcpTools: {},
+    byPreset: {
+      intro: { mcpTools: {}, denyTools: ["bash", "read"] },
+      internal: { mcpTools: {} },
+    },
+  });
+  assert.match(scope.mcpToolGuardReasonFor("intro", "bash"), /external-facing/);
+  assert.match(scope.mcpToolGuardReasonFor("intro", "read"), /external-facing/);
+  assert.equal(scope.mcpToolGuardReasonFor("internal", "bash"), undefined);
+  assert.deepEqual(scope.readDeniedToolNamesFor("intro"), ["bash", "read"]);
+  assert.deepEqual(scope.readDeniedToolNamesFor("internal"), []);
+});
+
 test("on mode: an unreadable face fails CLOSED (MCP denied, built-ins untouched)", () => {
   writeFileSync(process.env.TOOL_FILTER_PATH, "{ not json");
   assert.match(

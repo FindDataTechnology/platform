@@ -79,6 +79,56 @@ function normalizeMcpTools(mcpTools) {
   return Object.keys(normalized).length ? normalized : null;
 }
 
+// A present-but-empty per-preset face is a CLOSED WORLD, not "no section".
+// The writer materializes `byPreset.<id> = { mcpTools: {} }` for a role that
+// declared no MCP tools (live 2026-12-04: 56 of 148 presets). Treating that as
+// absent fell back to the whole-home union, so every such role could call
+// every other role's servers. But a closed world is NOT "deny every server":
+// shared-baseline servers are always callable (cell-mcp-scoped-isolation), and
+// the preset's own entitled servers stay callable at full surface. The writer
+// records those in the section's `fullSurfaceServers`; only servers outside
+// that list are denied. A section without the field (legacy / off mode) is a
+// fully closed face.
+const CLOSED_FACE = Symbol("closed-face");
+
+function closedFace(servers) {
+  return { [CLOSED_FACE]: new Set(Array.isArray(servers) ? servers.filter((n) => typeof n === "string") : []) };
+}
+
+function isClosedFace(face) {
+  return Boolean(face && face[CLOSED_FACE] instanceof Set);
+}
+
+function normalizeDenyList(names) {
+  if (!Array.isArray(names)) return [];
+  return names.filter((n) => typeof n === "string" && n.trim()).map((n) => n.trim());
+}
+
+// The exact face for one preset. Section PRESENCE is decided by an own
+// property: a present section with no servers is closed — its
+// `fullSurfaceServers` stay callable, everything else is denied; only a
+// missing section falls back to the whole-home map. `undefined` means the doc
+// carries no global map either, so nothing is filtered.
+function resolvePresetFace(raw, presetId) {
+  const byPreset = raw?.byPreset;
+  if (presetId && byPreset && typeof byPreset === "object" && Object.hasOwn(byPreset, presetId)) {
+    const section = byPreset[presetId];
+    return normalizeMcpTools(section?.mcpTools) ?? closedFace(section?.fullSurfaceServers);
+  }
+  return normalizeMcpTools(raw?.mcpTools);
+}
+
+// denyTools is per-preset too (fix public/internal last-writer-wins): a
+// section's own list wins; without a section the legacy top-level field
+// applies (the global guard in scope-off mode still reads it).
+function deniedNamesFor(raw, presetId) {
+  const byPreset = raw?.byPreset;
+  if (presetId && byPreset && typeof byPreset === "object" && Object.hasOwn(byPreset, presetId)) {
+    return normalizeDenyList(byPreset[presetId]?.denyTools);
+  }
+  return normalizeDenyList(raw?.denyTools);
+}
+
 // The denied BUILT-IN tool names (fix-external-team-chat-lane B3): a
 // public-facing persona may not use the workspace file tools (glob / grep /
 // read / bash) nor the roster-discovery tools (tool_search / list_agents /
@@ -88,10 +138,17 @@ function normalizeMcpTools(mcpTools) {
 // behaves byte-for-byte).
 export function readDeniedToolNames() {
   try {
-    const doc = JSON.parse(readFileSync(FILTER_FILE, "utf8"));
-    const names = doc?.denyTools;
-    if (!Array.isArray(names)) return [];
-    return names.filter((n) => typeof n === "string" && n.trim()).map((n) => n.trim());
+    return normalizeDenyList(JSON.parse(readFileSync(FILTER_FILE, "utf8"))?.denyTools);
+  } catch {
+    return [];
+  }
+}
+
+// Per-preset deny list for the scoped guard/restrict: the section's own list
+// when present, else the legacy top-level field.
+export function readDeniedToolNamesFor(presetId) {
+  try {
+    return deniedNamesFor(JSON.parse(readFileSync(FILTER_FILE, "utf8")), presetId);
   } catch {
     return [];
   }
@@ -106,10 +163,9 @@ export function readMcpToolFilter() {
 }
 
 // The exact filter face for one preset's sessions (pod members): the
-// per-preset section when the doc carries one for this id, else the whole-home
-// map (legacy docs and un-sectioned presets alike — the guard's union is
-// merely the upper bound, so a member narrowing to it loses nothing the hard
-// layers would have caught).
+// per-preset section when the doc carries one for this id (an empty section is
+// CLOSED_FACE — the role declared no tools), else the whole-home map (legacy
+// docs and un-sectioned presets alike).
 export function readMcpToolFilterFor(presetId) {
   let doc;
   try {
@@ -117,8 +173,7 @@ export function readMcpToolFilterFor(presetId) {
   } catch {
     return null;
   }
-  const section = presetId ? doc?.byPreset?.[presetId] : null;
-  return normalizeMcpTools(section?.mcpTools) ?? normalizeMcpTools(doc?.mcpTools);
+  return resolvePresetFace(doc, presetId);
 }
 
 // The guard body: undefined leaves the call unchanged; a string denies it.
@@ -131,12 +186,24 @@ export function readMcpToolFilterFor(presetId) {
 // that server is PLATFORM governance, not role narrowing — the full-surface
 // escape hatch does not apply (it restores up to the operator face), so the
 // denial says so instead of pointing at a toggle that cannot help.
-function guardReasonWith(filter, raw, name) {
+function guardReasonWith(filter, raw, name, deniedNames = []) {
   // Denied built-ins first (public-facing personas): the workspace file tools
   // and the roster-discovery tools are not MCP servers, so the allowlist path
   // below never sees them — this is the only gate that reaches them.
-  if (name && readDeniedToolNames().includes(name)) {
+  if (name && deniedNames.includes(name)) {
     return "this tool is not available to an external-facing role";
+  }
+  // Present-but-empty face: only the servers recorded as full surface (shared
+  // baseline ∪ this role's own entitled servers) stay callable; every other
+  // MCP server is denied instead of letting the whole-home union leak back in.
+  if (isClosedFace(filter)) {
+    const parts = mcpNameParts(name);
+    if (!parts) return undefined;
+    if (filter[CLOSED_FACE].has(parts.server)) return undefined;
+    return (
+      `tool '${parts.leaf}' is outside this role's tool allowlist for MCP server '${parts.server}' — ` +
+      "this role declares no MCP tools on that server"
+    );
   }
   if (!filter) return undefined;
   const parts = mcpNameParts(name);
@@ -159,7 +226,7 @@ function guardReasonWith(filter, raw, name) {
 export function mcpToolGuardReason(name) {
   const raw = readFilterDoc();
   const filter = raw && normalizeMcpTools(raw.mcpTools);
-  return guardReasonWith(filter, raw, name);
+  return guardReasonWith(filter, raw, name, deniedNamesFor(raw, null));
 }
 
 // ── Closed-world per-preset guard (cell-mcp-scoped-isolation phase 3, D6) ────
@@ -191,9 +258,8 @@ export function mcpToolGuardReasonFor(presetId, name) {
       ? `MCP tool-scope face is unreadable; blocking '${name}' (closed-world fail-closed)`
       : undefined;
   }
-  const section = presetId ? raw?.byPreset?.[presetId] : null;
-  const filter = normalizeMcpTools(section?.mcpTools) ?? normalizeMcpTools(raw?.mcpTools);
-  return guardReasonWith(filter, raw, name);
+  const filter = resolvePresetFace(raw, presetId);
+  return guardReasonWith(filter, raw, name, deniedNamesFor(raw, presetId));
 }
 
 // Install the per-agent closed-world guard on one agent scope. The preset id
@@ -311,7 +377,9 @@ export function applyMcpToolRestrict(agentCtx, presetId = null) {
   // the guard blocks their calls, but B3 exists to keep internal tool names
   // off the model's sight entirely. So the deny set is always computed; a null
   // filter only skips the MCP allowlist stage below.
-  const deniedBuiltins = new Set(readDeniedToolNames());
+  // Per-preset deny list: a publicFacing member's list rides its own section,
+  // so an internal member rewriting the shared doc cannot erase it.
+  const deniedBuiltins = new Set(presetId ? readDeniedToolNamesFor(presetId) : readDeniedToolNames());
   let visible;
   try {
     visible = agentCtx.tools.schemas().map((s) => s?.name).filter((n) => typeof n === "string");
@@ -324,6 +392,11 @@ export function applyMcpToolRestrict(agentCtx, presetId = null) {
     // the model never sees them; the guard still enforces the call path.
     if (deniedBuiltins.has(name)) {
       deny.push(name);
+      continue;
+    }
+    if (isClosedFace(filter)) {
+      const parts = mcpNameParts(name);
+      if (parts && !filter[CLOSED_FACE].has(parts.server)) deny.push(name);
       continue;
     }
     if (!filter) continue;

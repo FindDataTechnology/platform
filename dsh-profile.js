@@ -2016,7 +2016,7 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   // `applyMcpToolRestrict(agentCtx, presetId)` falls back to the whole-home
   // map — i.e. the default persona's face. Same shape the pod adapter already
   // writes (agent-runner/compose.js), so the reader is unchanged.
-  async function packPersonaToolFaces(catalogView) {
+  async function packPersonaToolFaces(catalogView, overrides = new Set()) {
     let faces = null;
     try {
       const db = await import("./db.js");
@@ -2041,12 +2041,29 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
         for (const agent of installed.manifest?.agents ?? []) {
           if (!agent?.id) continue;
           const tools = effectiveMcpTools(installed.manifest, agent);
+          // The user's "Full tool surface" marker removes the server from
+          // EVERY face (removal = no filter). Without this the union below
+          // would re-add the narrowed face and defeat the escape hatch.
+          for (const name of overrides) delete tools[name];
           // Off: only personas declaring a tool face get a section (unchanged).
           // Scope on: EVERY persona gets one — even a full-surface persona must
           // deny the private servers it does not own.
           if (!scoped && !Object.keys(tools).length) continue;
           const presetId = rosterPresetId(agent.id);
-          byPreset[presetId] = { mcpTools: { ...(byPreset[presetId]?.mcpTools ?? {}), ...tools } };
+          const face = { mcpTools: { ...(byPreset[presetId]?.mcpTools ?? {}), ...tools } };
+          // Present-but-empty is a CLOSED WORLD (reader: resolvePresetFace):
+          // this role declared no MCP tools, so it must not inherit the
+          // whole-home union.
+          // publicFacing denyTools ride the preset section (not one doc-level
+          // field): fleet members rewrite this shared doc every turn, so a
+          // single global field made public/internal roles overwrite each
+          // other. The section survives those rewrites.
+          if (installed.manifest?.publicFacing === true && !byPreset[presetId]?.denyTools) {
+            face.denyTools = [...PUBLIC_FACING_DENIED_TOOLS];
+          } else if (byPreset[presetId]?.denyTools) {
+            face.denyTools = byPreset[presetId].denyTools;
+          }
+          byPreset[presetId] = face;
         }
       }
       // Custom presets (persona-live-via-scoped-skills follow-up): a custom
@@ -2059,7 +2076,9 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
         try {
           const s = await deriveScope(def.id, { catalogView });
           if (s.source === "custom" && (scoped || (s.mcpTools && Object.keys(s.mcpTools).length))) {
-            byPreset[def.id] = { mcpTools: s.mcpTools ?? {} };
+            const mcpTools = { ...(s.mcpTools ?? {}) };
+            for (const name of overrides) delete mcpTools[name];
+            byPreset[def.id] = { mcpTools };
           }
         } catch {
           /* degrade open: an unreadable custom preset is skipped (live select of
@@ -2080,8 +2099,17 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
           const ownSet = new Set(own);
           const face = byPreset[presetId].mcpTools;
           for (const name of Object.keys(servers)) {
+            if (overrides.has(name)) continue;
             if (sharedBaseline.has(name) || ownSet.has(name) || face[name] !== undefined) continue;
             face[name] = [];
+          }
+          // Present-but-empty means "this role narrows nothing", NOT "deny
+          // every server": shared baseline is always callable, and the role's
+          // own entitled servers stay full-surface. Record them so the reader's
+          // closed face allows exactly those. Without this a shared-only role
+          // (`mcpServers: ["srv-00"]` everywhere shared) lost the shared set.
+          if (Object.keys(face).length === 0) {
+            byPreset[presetId].fullSurfaceServers = [...new Set([...sharedBaseline, ...own])].sort();
           }
         }
       }
@@ -2121,9 +2149,10 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   // packs and re-derive every custom preset's face — on a contended pod that
   // duplicated work was seconds. The caller passes one cache object for the
   // boot; anything with different inputs must not share it.
+  const overrides = new Set(await readFullSurfaceOverrides());
   const personaFaces = composeCache?.personaFaces !== undefined
     ? composeCache.personaFaces
-    : await packPersonaToolFaces(catalogView);
+    : await packPersonaToolFaces(catalogView, overrides);
   if (composeCache) composeCache.personaFaces = personaFaces;
   // Shape discipline: the pod-style { mcpTools, byPreset } doc ONLY when
   // per-preset sections exist; otherwise the legacy bare map byte-for-byte —
@@ -2147,6 +2176,10 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   // union is absent from the doc, which the bridge reads as "no filter" — the
   // pre-byPreset behaviour for it.
   const topLevelTools = unionToolFaces(scope.mcpTools, personaFaces?.byPreset);
+  // The user's full-surface marker outranks every face: delete it again AFTER
+  // the union, because a byPreset section re-added what the focused face had
+  // removed. Absent = no filter = full surface (up to the operator face below).
+  if (topLevelTools) for (const name of overrides) delete topLevelTools[name];
   const cappedTools = capByOperatorFace(topLevelTools, Object.keys(servers));
   writeToolFilterPatch(
     personaFaces?.byPreset ? { mcpTools: cappedTools, byPreset: personaFaces.byPreset } : cappedTools,
@@ -3204,8 +3237,13 @@ export async function resolvePersona(presetId, { catalogView = null } = {}) {
 // preference) removes a server from any map — removal IS the marker, because
 // the runtime bridge only narrows servers present in the map.
 
+// full-mode-tool-scope shipped behind an opt-in flag while the packs' tool
+// declarations were backfilled. They are backfilled now, and the flag had
+// drifted off in prod (so custom presets/full mode never derived a tool
+// dimension and the per-server full-surface escape hatch did nothing). Default
+// ON; an explicit "off" stays the rollback lever the e2e configs use.
 const fullModeToolScopeEnabled = () =>
-  String(process.env.FULL_MODE_TOOL_SCOPE || "").trim().toLowerCase() === "on";
+  String(process.env.FULL_MODE_TOOL_SCOPE ?? "on").trim().toLowerCase() !== "off";
 
 // cell-mcp-scoped-isolation (phase 1): the configurable MCP scope axis. Only
 // the exact literals arm it; anything else — including unset — is "off", which
@@ -3737,6 +3775,29 @@ export function memberFaceFor({ targetKind, auditorFace = null, installedPacks =
   }
   if (!Array.isArray(installedPacks)) return null;
   return (preset) => faceForPresetFromPacks(installedPacks, preset);
+}
+
+// The member face for a CUSTOM preset: not an installed pack agent, so
+// faceForPresetFromPacks answers null and the caller's safety valve would keep
+// the full composition (live 2026-12-04: deputy declared ["fleet",
+// "fd-memory"], the member patch carried 39 servers, and the declared tools
+// fell outside the top union so register-shadow dropped them). Derive from the
+// preset row instead: mcpTools when full-mode scope is on, else the declared
+// server list mapped to empty allowlists (the trim only reads the keys).
+// Returns null when the id is not a custom preset.
+export async function customMemberFaceFor(presetId) {
+  const s = await deriveScope(presetId);
+  if (s.source !== "custom") return null;
+  const face = { ...(s.mcpTools ?? {}) };
+  // Every declared server must stay in the member face: the writer's trim
+  // treats "absent from the face" as "drop the server", so a server whose
+  // narrowing deriveScope lifted via the full-surface override must be added
+  // back with an empty allowlist (the override means full surface, not
+  // removal). mcpKeep is the declaration, so it always wins here.
+  for (const name of s.mcpKeep ?? []) {
+    if (!Object.hasOwn(face, name)) face[name] = [];
+  }
+  return face;
 }
 
 export function faceForPresetFromPacks(installedPacks, presetId) {

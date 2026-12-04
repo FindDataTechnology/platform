@@ -159,6 +159,10 @@ export default defineConfig({
           stderr: "pipe",
           env: {
             ...process.env,
+            // The code default is ON (full-mode-tool-scope); this suite keeps
+            // the pre-union composition so its assertions stay about the
+            // focused path. The dedicated full-mode config sets "on".
+            FULL_MODE_TOOL_SCOPE: process.env.FULL_MODE_TOOL_SCOPE || "off",
           // 0.2.2: an MCP server-set change does not reach the live child through
           // HMR (follow-dsh-0-2-2), so the host's hot-swap branch is a silent
           // no-op and an install report never arrives. Route mutations through

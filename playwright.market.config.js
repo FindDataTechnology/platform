@@ -6,7 +6,7 @@
 // 不同端口 + 独立 store root，两套可以并行跑。
 //
 // 与 full-mode 的区别只有两处：端口（3120）与 testMatch（编制段 spec）。
-// FULL_MODE_TOOL_SCOPE 不设——那是我这套要避开的变量。
+// FULL_MODE_TOOL_SCOPE 显式 off——那是我这套要避开的变量（代码默认已翻 on）。
 //
 
 import os from "node:os";
@@ -51,6 +51,9 @@ export default defineConfig({
     stderr: "pipe",
     env: {
       ...process.env,
+      // The market suite deliberately avoids the union composition (code
+      // default is ON now — pin the pre-change behavior here).
+      FULL_MODE_TOOL_SCOPE: "off",
     // 0.2.2: an MCP server-set change does not reach the live child through
     // HMR (follow-dsh-0-2-2), so the host's hot-swap branch is a silent
     // no-op and an install report never arrives. Route mutations through

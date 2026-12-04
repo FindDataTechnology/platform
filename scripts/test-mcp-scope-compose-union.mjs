@@ -207,3 +207,46 @@ test("on: a streaming session's private server outranks the default preset", asy
     delete process.env.CELL_MCP_HARD_LIMIT;
   }
 });
+
+// fix-tool-scope-empty-face-fallback (over-deny regression): a persona that
+// declares ONLY shared-baseline servers narrows no tools, but that must not
+// become "deny every MCP server". The writer records the callable servers in
+// `fullSurfaceServers`; the reader's closed face allows exactly those.
+test("on: a shared-only persona keeps shared callable and denies private", async () => {
+  process.env.MCP_SCOPE_MODE = "cell";
+  // An earlier test added 31 cell-private bulk rows; drop them so this
+  // persona's mounted set is the shared baseline only (the present-empty case).
+  for (const row of extensionStore.listMcpServers()) {
+    if (String(row.name).startsWith("bulk-")) extensionStore.removeMcpServer(row.name);
+  }
+  // A custom preset that references only the shared baseline: no tool
+  // allowlists, so its face is present-but-empty — the over-deny regression.
+  const preset = db.createUserPreset({ name: "shared-only", persona: "p", mcpServers: ["shared-base"] });
+  const presetId = preset.id;
+  await catalog.refresh(null);
+  writeCatalogAgentPresets(catalog.getChatAgentEntries());
+  await compose({ agentPreset: presetId, activePresets: [presetId] });
+  const filterPath = path.join(process.env.DSH_HOME, "profiles", "platform", "tool-filter.json");
+  const doc = JSON.parse(fs.readFileSync(filterPath, "utf8"));
+  const faceId = presetId.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
+  const section = doc.byPreset[faceId];
+  assert.deepEqual(section.mcpTools, {}, "nothing declared ⇒ present-empty face");
+  assert.ok(section.fullSurfaceServers.includes("shared-base"), "shared baseline recorded as callable");
+
+  process.env.TOOL_FILTER_PATH = filterPath;
+  const bridge = await import(`../dsh-profile-template/platform-tool-scope.js?shared-only=${Date.now()}`);
+  // Bridge behavior: shared is callable (spec: shared is always callable).
+  assert.equal(bridge.mcpToolGuardReasonFor(faceId, "mcp__shared-base__any_leaf"), undefined);
+  // A private server outside the shared/own set is denied.
+  assert.match(bridge.mcpToolGuardReasonFor(faceId, "mcp__priv-a__a"), /tool allowlist/);
+  // The roster restrict hides the private tool but keeps the shared one.
+  let restricted = null;
+  bridge.applyMcpToolRestrict({
+    tools: {
+      schemas: () => [{ name: "mcp__shared-base__any_leaf" }, { name: "mcp__priv-a__a" }, { name: "bash" }],
+      restrict: (opts) => { restricted = opts; },
+    },
+  }, faceId);
+  assert.deepEqual(restricted?.deny, ["mcp__priv-a__a"]);
+  delete process.env.TOOL_FILTER_PATH;
+});
