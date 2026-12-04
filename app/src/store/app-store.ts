@@ -17,9 +17,14 @@ interface AppState {
   // The chat error sink's landing field (core's setChatErrorSink) — the chat
   // page renders and clears it.
   lastChatError: string | null;
+  // Pack-declared nav slugs from /api/config (mobile-tabs-follow-declared-
+  // surfaces). null = no declared field / fetch failed ⇒ keep the old tabs.
+  // Not persisted: it is live deployment config, refetched on boot/foreground.
+  declaredNav: string[] | null;
   connect: (baseUrl: string, token: string, email: string) => void;
   setToken: (token: string) => void;
   setLocale: (locale: Locale) => void;
+  setDeclaredNav: (declaredNav: string[] | null) => void;
   clearChatError: () => void;
   disconnect: () => void;
 }
@@ -32,11 +37,13 @@ export const useAppStore = create<AppState>()(
       email: null,
       locale: null,
       lastChatError: null,
+      declaredNav: null,
       connect: (baseUrl, token, email) => set({ baseUrl, token, email }),
       setToken: (token) => set({ token }),
       setLocale: (locale) => set({ locale }),
+      setDeclaredNav: (declaredNav) => set({ declaredNav }),
       clearChatError: () => set({ lastChatError: null }),
-      disconnect: () => set({ baseUrl: null, token: null, email: null, lastChatError: null }),
+      disconnect: () => set({ baseUrl: null, token: null, email: null, lastChatError: null, declaredNav: null }),
     }),
     { name: "yizuo.app", storage: createJSONStorage(() => AsyncStorage), partialize: (s) => ({ baseUrl: s.baseUrl, token: s.token, email: s.email, locale: s.locale }) },
   ),

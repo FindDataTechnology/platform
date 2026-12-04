@@ -32,6 +32,9 @@ export default function SettingsScreen() {
       }
     };
     void probe();
+    // Opening settings also refreshes the declared tab surfaces (installing
+    // or removing a pack on the web should not need an app relaunch).
+    void runtime.refreshConfig();
     const id = setInterval(probe, 30_000);
     return () => {
       alive = false;

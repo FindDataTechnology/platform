@@ -23,6 +23,7 @@ import { loadOrCreateIdentity } from "./device-identity";
 import { createPairingClient } from "./pairing";
 import { secureKeyStore, expoRandom } from "./rn-secure";
 import { createTokenRefresher } from "./token-refresh";
+import { fetchDeclaredNav } from "./declared-surfaces";
 import { useAppStore } from "@/store/app-store";
 
 const INITIAL_QUERIES = [
@@ -79,6 +80,14 @@ function send(msg: ClientMessage): boolean {
   return true;
 }
 
+async function refreshConfig(): Promise<void> {
+  const { baseUrl, token } = useAppStore.getState();
+  if (!baseUrl) return;
+  // Short timeout; failure stores null, which keeps the pre-change tab list.
+  const declaredNav = await fetchDeclaredNav(baseUrl, token);
+  useAppStore.getState().setDeclaredNav(declaredNav);
+}
+
 async function start(): Promise<void> {
   const { baseUrl, token } = useAppStore.getState();
   if (!baseUrl || !token) return;
@@ -127,6 +136,7 @@ export const runtime = {
         if (state === "active") this.onForeground();
       });
     }
+    void refreshConfig();
     if (!starting) {
       starting = start()
         .catch(() => {
@@ -141,6 +151,7 @@ export const runtime = {
 
   send,
   refresher,
+  refreshConfig,
 
   reconnectNow() {
     if (client) {
@@ -150,9 +161,10 @@ export const runtime = {
     void this.boot();
   },
 
-  // Foreground return: only the DOWN socket reconnects; a live one is never
-  // touched and a second client can never appear.
+  // Foreground return: refetch the deployment config (packs may have been
+  // installed/uninstalled while away), then only the DOWN socket reconnects.
   onForeground() {
+    void refreshConfig();
     if (client) {
       if (useChatStore.getState().status === "disconnected") client.reconnectNow();
       return;
