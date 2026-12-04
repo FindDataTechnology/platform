@@ -327,6 +327,31 @@ test("网络路径同样读投影计数——供方真回 dropped 时导出必�
   }
 });
 
+test("a species source absent marks the generation stale — never false-fresh 0", async () => {
+  // Boot-race: /api/facades-catalog answers source_absent:true before the 万星
+  // feed lands. That run must not publish "0 facades, stale:false" as fresh.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaza-absent-"));
+  const absent = createStubServer({ facadeAbsent: true });
+  const absentBase = await absent.listen();
+  try {
+    const r = await runExport({ base: absentBase, outDir: path.join(dir, "absent") });
+    assert.equal(r.stale, true, "absent source must be stale");
+    const counts = JSON.parse(fs.readFileSync(path.join(dir, "absent", "counts.json"), "utf8"));
+    assert.equal(counts.stale, true, "counts.json must carry stale:true");
+  } finally {
+    await absent.close();
+  }
+  // 对照：源在但为空 → 不是 stale（空集是诚实的，缺席才不是）。
+  const clean = createStubServer();
+  const cleanBase = await clean.listen();
+  try {
+    const r2 = await runExport({ base: cleanBase, outDir: path.join(dir, "clean") });
+    assert.equal(r2.stale, false, "empty-but-present source is fresh");
+  } finally {
+    await clean.close();
+  }
+});
+
 test("published URLs use the public site base, never the catalog loopback", async () => {
   // The in-service exporter FETCHES from FACET_SELF_BASE_URL=http://127.0.0.1:3200.
   // That base must never leak into the published face: on 2026-12-04 the live

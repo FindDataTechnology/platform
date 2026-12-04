@@ -15,7 +15,7 @@
 import http from "node:http";
 import { pathToFileURL } from "node:url";
 
-export function createStubServer({ dropped = 0, coerced = 0, marketplaceFail = false } = {}) {
+export function createStubServer({ dropped = 0, coerced = 0, marketplaceFail = false, facadeAbsent = false } = {}) {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, "http://127.0.0.1");
     const json = (body) => {
@@ -32,7 +32,9 @@ export function createStubServer({ dropped = 0, coerced = 0, marketplaceFail = f
     }
     if (url.pathname === "/api/skills-catalog") return json({ skills: [] });
     if (url.pathname === "/api/mcp-catalog") return json({ servers: [] });
-    if (url.pathname === "/api/facades-catalog") return json({ facades: [], dropped: 0, coerced: 0, viewer: "anonymous" });
+    if (url.pathname === "/api/facades-catalog") return json(facadeAbsent
+      ? { facades: [], source_absent: true }
+      : { facades: [], dropped: 0, coerced: 0, viewer: "anonymous" });
     if (url.pathname === "/api/data-anchors-catalog") {
       return json({ anchors: [], dropped, coerced, as_of: new Date().toISOString() });
     }

@@ -5,7 +5,7 @@
 //     部署出处经 facet 自己的簿记按公开路由 slug 连接；状态未回报 → unknown。
 //   · data-anchor 物种由 DAAS 目录导出喂给；源缺席 → 空 + source_absent，绝不造行。
 //   · 注释形状全物种：未注释条目 zh 文本进五语位、provenance 如实，不机翻不省略。
-//   · 物种枚举 {pack,skill,mcp,facade,data-anchor} version 1。
+//   · 物种枚举 {pack,skill,mcp,facade,data-anchor,bench-asset,plugin} version 3。
 //
 //   node --test scripts/test-supply-catalog.mjs
 
@@ -548,6 +548,28 @@ test("boot pull race: failed first pull retries on 15s backoff until snapshot la
   } finally {
     src.stop();
   }
+});
+
+// ── 源变化触发导出（D1 零漂移）：createSource.onChange ─────────────────────────
+
+test("source.onChange fires on first snapshot and on count change, not on identical refresh", async () => {
+  // 导出触发接线：facade/anchor 源在 boot 时未就绪，导出写 0 后 86400s 不自愈。
+  // 源一落地/变化就通知导出重导。首次落地与计数变化都通知；同签名 TTL 刷新不通知。
+  let body = { agents: [{ slug: "a" }] };
+  let calls = 0;
+  const src = mod.createSource({
+    url: "http://x/agents",
+    label: "onchange",
+    fetchImpl: async () => ({ ok: true, json: async () => body }),
+    onChange: () => { calls += 1; },
+  });
+  await src.pull();
+  assert.equal(calls, 1, "first snapshot must notify (heals boot-race 0)");
+  await src.pull();
+  assert.equal(calls, 1, "identical refresh must not re-notify");
+  body = { agents: [{ slug: "a" }, { slug: "b" }] };
+  await src.pull();
+  assert.equal(calls, 2, "count change must notify");
 });
 
 // ── 契约消费侧的形状校验（retire-wanxing-twin-face 3.2 / 3.3）─────────────────

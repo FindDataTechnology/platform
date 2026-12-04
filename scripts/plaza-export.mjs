@@ -1253,8 +1253,13 @@ async function runFresh({ base, siteBase, outDir, whitelist, generatedAt }) {
     throw err;
   }
 
-  writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale: false, packsListing: allListed, skillsListing: skills, base, siteBase, marketplace: mp });
-  return { generatedAt, counts: catalog.counts, materials: materials.length, packs: allListed.length, marketplaceCount };
+  // A species whose feed was absent this run means the served inventory is
+  // incomplete (e.g. the boot-race 0 facades). Never publish that as fresh: mark
+  // the generation stale so counts.json tells the truth until a source lands and
+  // the change-trigger re-exports.
+  const anySourceAbsent = facadeSourceAbsent || anchorSourceAbsent;
+  writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale: anySourceAbsent, packsListing: allListed, skillsListing: skills, base, siteBase, marketplace: mp });
+  return { generatedAt, counts: catalog.counts, materials: materials.length, packs: allListed.length, marketplaceCount, stale: anySourceAbsent };
 }
 
 function runFixture({ fixture, siteBase, outDir, whitelist, generatedAt, base = "" }) {
