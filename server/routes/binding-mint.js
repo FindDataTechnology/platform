@@ -16,6 +16,7 @@
 import express from "express";
 import * as deploymentBindings from "../../deployment-bindings.js";
 import * as connectorCredentials from "../../connector-credentials.js";
+import { secretMatches } from "../auth.js";
 
 const MAX_BODY = "16kb";
 
@@ -23,18 +24,21 @@ function badRequest(res, error) {
   return res.status(400).json({ ok: false, code: "invalid_input", error });
 }
 
-// Only the gateway may speak here. The cell binds loopback, but a header check
-// costs nothing and keeps the door closed if a future topology exposes the port.
-function fromGateway(req) {
+// Only the gateway may speak here. FAIL CLOSED: an unconfigured secret is not
+// "no door", it is "no trusted caller" — otherwise anyone reaching the port
+// could mint a binding for an email they name in the body. The identity is the
+// gateway-stamped `x-forwarded-email` under the same secret, never the body.
+function gatewayIdentity(req) {
   const secret = String(process.env.CELL_GATEWAY_SECRET || "");
-  return !secret || req.headers["x-cloud-gateway-secret"] === secret;
+  if (!secret || !secretMatches(req.headers["x-cloud-gateway-secret"], secret)) return null;
+  return String(req.headers["x-forwarded-email"] || "").trim() || null;
 }
 
 export function registerBindingMintRoutes(app) {
   app.post("/api/gateway/binding-mint", express.json({ limit: MAX_BODY }), async (req, res) => {
-    if (!fromGateway(req)) return res.status(401).json({ ok: false, code: "unauthorized" });
-    const { email, packId, agentId, bindingKey, provider, operations } = req.body || {};
-    if (typeof email !== "string" || !email.trim()) return badRequest(res, "email is required");
+    const email = gatewayIdentity(req);
+    if (!email) return res.status(401).json({ ok: false, code: "unauthorized" });
+    const { packId, agentId, bindingKey, provider, operations } = req.body || {};
     if (typeof packId !== "string" || !packId) return badRequest(res, "packId is required");
     if (typeof agentId !== "string" || !agentId) return badRequest(res, "agentId is required");
     if (typeof bindingKey !== "string" || !bindingKey) return badRequest(res, "bindingKey is required");
@@ -68,9 +72,9 @@ export function registerBindingMintRoutes(app) {
   // the cell, so the market plane cannot even enumerate them. It asks for "what
   // this deployment needs" and gets the minted rows back.
   app.post("/api/gateway/binding-mint-batch", express.json({ limit: MAX_BODY }), async (req, res) => {
-    if (!fromGateway(req)) return res.status(401).json({ ok: false, code: "unauthorized" });
-    const { email, packId, agentIds } = req.body || {};
-    if (typeof email !== "string" || !email.trim()) return badRequest(res, "email is required");
+    const email = gatewayIdentity(req);
+    if (!email) return res.status(401).json({ ok: false, code: "unauthorized" });
+    const { packId, agentIds } = req.body || {};
     if (typeof packId !== "string" || !packId) return badRequest(res, "packId is required");
     const agents = Array.isArray(agentIds) ? agentIds.filter((a) => typeof a === "string" && a) : [];
     if (!connectorCredentials.liveToken(email)) {
@@ -107,9 +111,9 @@ export function registerBindingMintRoutes(app) {
   });
 
   app.post("/api/gateway/binding-revoke", express.json({ limit: MAX_BODY }), async (req, res) => {
-    if (!fromGateway(req)) return res.status(401).json({ ok: false, code: "unauthorized" });
-    const { email, packId, agentIds } = req.body || {};
-    if (typeof email !== "string" || !email.trim()) return badRequest(res, "email is required");
+    const email = gatewayIdentity(req);
+    if (!email) return res.status(401).json({ ok: false, code: "unauthorized" });
+    const { packId, agentIds } = req.body || {};
     if (typeof packId !== "string" || !packId) return badRequest(res, "packId is required");
     if (!connectorCredentials.liveToken(email)) {
       return res.status(409).json({ ok: false, code: "no_account" });

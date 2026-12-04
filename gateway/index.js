@@ -157,13 +157,17 @@ const procMemorySampler = createProcMemorySampler({
 // on its socket without issuing any HTTP request, so counting traffic alone
 // reaped cells mid-turn (and, with a short window, mid-boot).
 const liveSockets = new Map();
+// In-flight HTTP/SSE requests per cell. A streaming turn lasts minutes with no
+// new ensure(), so WebSocket-only liveness let the reaper SIGTERM the cell
+// under the response (fix-idle-reap-http-inflight).
+const liveRequests = new Map();
 
 const registry = createCellRegistry({
   dataRoot: DATA_ROOT,
   secret: SECRET,
   startTimeoutMs: START_TIMEOUT_MS,
   idleReapSecs: IDLE_REAP_SECS,
-  isActive: (cellId) => (liveSockets.get(cellId) ?? 0) > 0,
+  isActive: (cellId) => (liveSockets.get(cellId) ?? 0) > 0 || (liveRequests.get(cellId) ?? 0) > 0,
   // Residency memory gate (harden-platform-memory-carrier): refuse new
   // residency below the floor; metrics failure fails open inside the spawner.
   procMemory: procMemorySampler,
@@ -235,6 +239,27 @@ const server = http.createServer(app);
 // Login, callback, logout. The gateway is the sole Logto client in this
 // deployment; cells never talk to the identity provider.
 logtoAuth.register(app);
+
+// Money the reaper can see: any authenticated request holds its cell active
+// until the response closes, so a long SSE/HTTP turn is never reaped mid-flight
+// (fix-idle-reap-http-inflight). Anonymous and static traffic counts nothing.
+app.use((req, res, next) => {
+  let user = null;
+  try { user = resolveUser(req); } catch { /* malformed credentials are anonymous */ }
+  if (!user?.email) return next();
+  const cellId = userIdFor(user.email);
+  liveRequests.set(cellId, (liveRequests.get(cellId) ?? 0) + 1);
+  let done = false;
+  const release = () => {
+    if (done) return;
+    done = true;
+    const next = (liveRequests.get(cellId) ?? 1) - 1;
+    if (next > 0) liveRequests.set(cellId, next);
+    else liveRequests.delete(cellId);
+  };
+  res.once("close", release);
+  next();
+});
 
 // Browsers get sent to login; anything programmatic gets a 401 it can act on.
 // The path decides, not `Accept`: a fetch with `Accept: */*` still "accepts"
