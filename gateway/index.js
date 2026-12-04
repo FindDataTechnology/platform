@@ -1190,13 +1190,14 @@ if (facetBase) {
   // Vendor supply-open (add-vendor-supply-open): identity + 供方上牌闸 ride
   // the same registry file and identity seam — the embedded (壹座 local-mount)
   // mount carries the same vendor lanes as the facet service.
-  registerVendorRoutes(app, { vendors: packRegistry.vendors, resolveUser, rejectUnauthenticated, adminGroups: ADMIN_GROUPS });
+  registerVendorRoutes(app, { vendors: packRegistry.vendors, resolveUser, rejectUnauthenticated, adminGroups: ADMIN_GROUPS, isAdminUser });
   registerOnboardingRoutes(app, {
     vendors: packRegistry.vendors,
     onboarding: packRegistry.onboarding,
     resolveUser,
     rejectUnauthenticated,
     adminGroups: ADMIN_GROUPS,
+    isAdminUser,
   });
   // Market revenue share (add-market-revenue-share): 成交/结算/收益读面 ride
   // the same registry file — sub2api 客户端内置默认（SUB2API_* env）。
@@ -1207,6 +1208,7 @@ if (facetBase) {
     resolveUser,
     rejectUnauthenticated,
     adminGroups: ADMIN_GROUPS,
+    isAdminUser,
   });
 }
 
