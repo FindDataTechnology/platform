@@ -305,28 +305,37 @@ export function createBudgetEngine({ db, config, now = () => Date.now() } = {}) 
   }
 
   // 结算面消费：tokens 入 daily/monthly 两窗；超过单次上限 → single 事件
-  // 落 log（单次窗口无跨回合状态，事件即审计面）。返回 { consumed, singleExceeded }。
+  // 落 log（单次窗口无跨回合状态，事件即审计面）。
+  // 返回 { consumed, singleExceeded, overTiers }：overTiers 非空说明该窗的这笔
+  // delta 装不下、整笔未落账（条件 UPDATE 在 WHERE 里判上限；入口 checkBudget
+  // 读到的旧值不再是唯一防线）。
   function consumeBudget(model, tokens, meta = {}) {
-    if (!cfg.enabled || !model || !Number.isFinite(tokens) || tokens <= 0) return { consumed: false, singleExceeded: false };
+    if (!cfg.enabled || !model || !Number.isFinite(tokens) || tokens <= 0) return { consumed: false, singleExceeded: false, overTiers: [] };
+    const rounded = Math.round(tokens);
+    const overTiers = [];
     for (const tier of ["daily", "monthly"]) {
       const row = rollWindow(model, tier);
-      db.prepare(`UPDATE model_budget SET used = used + ?, updated_at = ? WHERE model = ? AND tier = ?`)
-        .run(Math.round(tokens), now(), model, tier);
-      if (row.used + tokens > row.limitTokens) {
-        logExhausted(model, tier, row.used + tokens, row.limitTokens, meta);
+      // 条件消费：`used + ? <= limit_tokens` 让数据库判这次能否装下。
+      const res = db.prepare(`UPDATE model_budget SET used = used + ?, updated_at = ? WHERE model = ? AND tier = ? AND used + ? <= limit_tokens`)
+        .run(rounded, now(), model, tier, rounded);
+      if (res.changes === 0) {
+        overTiers.push(tier);
+        logExhausted(model, tier, row.used + rounded, row.limitTokens, meta);
       }
     }
-    // 分账：与全局同一笔、同一窗口口径。失败绝不能挡住扣费/回合
-    // （degrade-open 纪律：分账是账务，不是闸门）。
+    // 分账：与全局同一笔、同一窗口口径；只记真正落账的窗。失败绝不能挡住
+    // 扣费/回合（degrade-open 纪律：分账是账务，不是闸门）。
     try {
       const { owner, fleet } = scopeKey(meta);
-      for (const tier of ["daily", "monthly"]) chargeScope({ owner, fleet }, model, tier, tokens);
+      for (const tier of ["daily", "monthly"]) {
+        if (!overTiers.includes(tier)) chargeScope({ owner, fleet }, model, tier, tokens);
+      }
     } catch (e) {
       console.warn(`[model-budget] scope charge failed (degrade open): ${e?.message || e}`);
     }
     const singleExceeded = tokens > tierLimit.single;
     if (singleExceeded) logExhausted(model, "single", tokens, tierLimit.single, meta);
-    return { consumed: true, singleExceeded };
+    return { consumed: overTiers.length === 0, singleExceeded, overTiers };
   }
 
   // 显式重置（cron job 面）：把对应窗口整体滚到当前窗（used 归零）。返回

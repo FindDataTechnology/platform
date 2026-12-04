@@ -68,19 +68,27 @@ after(() => {
 
 // ── 3.1 engine 单测 ──────────────────────────────────────────────────────────
 
-test("engine: checkBudget allowed on fresh windows, blocks after consume hits the daily cap", () => {
+test("engine: consume is conditional — a race that would cross the cap is refused whole, then the cap blocks", () => {
   assert.equal(engine.checkBudget(MODEL_A).allowed, true);
-  engine.consumeBudget(MODEL_A, 60_000, { jobId: "j1" });
-  assert.equal(engine.checkBudget(MODEL_A).allowed, true, "60k < 100k daily cap");
-  engine.consumeBudget(MODEL_A, 50_000, { jobId: "j2" });
+  engine.consumeBudget(MODEL_A, 99_000, { jobId: "j1" });
+  assert.equal(engine.checkBudget(MODEL_A).allowed, true, "99k < 100k daily cap");
+  // Two turns both passed the read-only check while used=99k, then each tries
+  // to settle 5k. The old unconditional `used = used + ?` booked 109k here.
+  const over1 = engine.consumeBudget(MODEL_A, 5_000, { jobId: "j2" });
+  const over2 = engine.consumeBudget(MODEL_A, 5_000, { jobId: "j3" });
+  assert.equal(over1.consumed, false, "5k does not fit in the 1k left");
+  assert.equal(over2.consumed, false, "and neither does the second one");
+  assert.ok(over1.overTiers.includes("daily"), "the overrun is reported, not just logged");
+  const row = fleetDb.db.prepare(`SELECT used FROM model_budget WHERE model = ? AND tier = 'daily'`).get(MODEL_A);
+  assert.equal(row.used, 99_000, "the cap is never crossed");
+  // The daily refusal leaves an audit event (once per refused delta).
+  assert.equal(engine.exhaustedLog().filter((e) => e.model === MODEL_A && e.tier === "daily").length, 2);
+  // A delta that fits exactly still books, and the cap then blocks the gate.
+  engine.consumeBudget(MODEL_A, 1_000, { jobId: "j4" });
   const v = engine.checkBudget(MODEL_A);
   assert.equal(v.allowed, false);
   assert.equal(v.blocked.length, 1);
   assert.equal(v.blocked[0].tier, "daily");
-  // 两笔都入账（110k），daily 事件在越限那笔落 log。
-  const log = engine.exhaustedLog();
-  assert.equal(log.filter((e) => e.model === MODEL_A && e.tier === "daily").length, 1);
-  assert.equal(log[0].jobId, "j2");
 });
 
 test("engine: lazy daily window roll restores allowance on the next UTC day", () => {
@@ -271,18 +279,19 @@ test("e2e 3.3: daily cap hit → walk skips the exhausted hop and lands on the c
   assert.equal(out1.ok, true);
   assert.deepEqual(switchCalls, [MODEL_A], "turn 1 lands on hop 1");
   assert.equal(engine.checkBudget(MODEL_A).allowed, true, "3k far under cap");
-  // 直注消耗到 99k（真实派发的累计等效）。
-  engine.consumeBudget(MODEL_A, 99_000, { jobId: "burn" });
-  assert.equal(engine.checkBudget(MODEL_A).allowed, false, "99k direct + 3k turn = 102k > 100k cap");
+  // 直注消耗到 97k：回合已记账 3k，直接注入后合计 100k = 上限（条件消费
+  // 下超过上限的那笔会整笔被拒，所以这里用「恰好打满」而不是 102k）。
+  engine.consumeBudget(MODEL_A, 97_000, { jobId: "burn" });
+  assert.equal(engine.checkBudget(MODEL_A).allowed, false, "97k direct + 3k turn = 100k = cap");
 
-  // 第二回合：plan 注记看到 A 超限（99k+3k=102k > 100k）→ 跳过 A 直接落 B。
+  // 第二回合：plan 注记看到 A 已打满 → 跳过 A 直接落 B。
   const beforeSwitches = switchCalls.length;
   const job2 = budgetJob(2);
   const out2 = await runPersonaTurn(ctx, job2, 5_000, new Map(), { startedAt: now() });
   assert.equal(out2.ok, true);
   assert.deepEqual(switchCalls.slice(beforeSwitches), [MODEL_B], "turn 2 skips the exhausted hop, lands on hop 2");
-  // B 也烧到超限（99k 直注 + 3k 回合）。
-  engine.consumeBudget(MODEL_B, 99_000, { jobId: "burn-b" });
+  // B 也烧到上限（回合 3k + 直注 97k）。
+  engine.consumeBudget(MODEL_B, 97_000, { jobId: "burn-b" });
 
   // 第三回合：全链超限 → budget_exhausted，不再烧任何模型。
   const beforeAll = switchCalls.length;
