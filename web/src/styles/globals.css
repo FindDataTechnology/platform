@@ -107,6 +107,11 @@
   --color-status-paused: var(--color-muted-foreground);
   --color-status-failed: var(--color-destructive);
   --color-status-waiting: var(--color-warning);
+  /* Unknown ("could not read"/snapshot expired) is its own kind, never neutral
+   * (distinguish-unknown-status-kind). The value derives from muted-foreground;
+   * StatusPill adds a dashed/hollow form + the "status unknown" label so the
+   * distinction never rests on hue alone. */
+  --color-status-unknown: var(--color-muted-foreground);
 
   /* Backdrop behind modals and the mobile nav drawer. A token, not bg-black/60,
    * so it can be lighter in light mode where a near-opaque black scrim is

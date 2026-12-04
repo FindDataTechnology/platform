@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { InputRequestInbox } from "@/components/fleet/InputRequestInbox";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { UnavailableState } from "@/components/ui/states-kit";
 import { MiniFleetFormation } from "@/components/FleetGraph";
 import { fetchCrossLineSpend, type CrossLineSpend } from "@/lib/fleet-owner-api";
 import { objectUrl } from "@/lib/object-links";
@@ -69,18 +70,6 @@ function isAbnormal(o?: OverviewFleet, b?: BoardFleet): boolean {
   if (counts && ABNORMAL_KEYS.some((k) => (counts[k] ?? 0) > 0)) return true;
   if ((b?.failing ?? 0) > 0) return true;
   return false;
-}
-
-function SourceError({ testId, onRetry }: { testId: string; onRetry: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <span className="inline-flex items-center gap-2 text-xs text-muted-foreground" data-testid={testId}>
-      {t("agentTeams.overview.sourceUnavailable")}
-      <Button variant="ghost" size="sm" className="h-5 px-2 text-xs" onClick={onRetry}>
-        {t("agentTeams.overview.retry")}
-      </Button>
-    </span>
-  );
 }
 
 // 跨线花费区 (add-owner-cross-line-view 2.2)：六格按线分组。任一线 degraded
@@ -150,7 +139,15 @@ function CrossLineSpendSection({
         <span className="text-sm font-medium" data-testid="teams-xline-title">
           {t("agentTeams.overview.xlineTitle")}
         </span>
-        {xline.error ? <SourceError testId="teams-xline-error" onRetry={onRetry} /> : null}
+        {xline.error ? (
+          <UnavailableState
+            className="border-0 bg-transparent px-0 py-0 text-right"
+            title={t("agentTeams.overview.sourceUnavailable")}
+            onRetry={onRetry}
+            retryLabel={t("agentTeams.overview.retry")}
+            data-testid="teams-xline-error"
+          />
+        ) : null}
       </div>
       {xline.data ? (
         <div className="mt-2 grid gap-2 sm:grid-cols-3">
@@ -442,9 +439,12 @@ export function TeamsOverviewBoard({
            card list keeps working — three-source independent degradation. */
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="teams-formation-grid">
           {overview.error ? (
-            <div className="rounded-md border border-border bg-muted/30 p-3">
-              <SourceError testId="teams-formation-error" onRetry={loadOverview} />
-            </div>
+            <UnavailableState
+              title={t("agentTeams.overview.sourceUnavailable")}
+              onRetry={loadOverview}
+              retryLabel={t("agentTeams.overview.retry")}
+              data-testid="teams-formation-error"
+            />
           ) : null}
           {cards.map(({ f, o }) => {
             const abnormal = isAbnormal(o, undefined);
@@ -538,7 +538,13 @@ export function TeamsOverviewBoard({
                     </span>
                   </div>
                 ) : overview.error ? (
-                  <SourceError testId={`teams-card-states-error-${f.id}`} onRetry={loadOverview} />
+                  <UnavailableState
+                    className="items-start gap-1 border-0 bg-transparent px-0 py-1 text-left"
+                    title={t("agentTeams.overview.sourceUnavailable")}
+                    onRetry={loadOverview}
+                    retryLabel={t("agentTeams.overview.retry")}
+                    data-testid={`teams-card-states-error-${f.id}`}
+                  />
                 ) : overview.data !== null && coverage?.truncated ? (
                   <span className="text-xs text-muted-foreground" data-testid={`teams-card-states-notcovered-${f.id}`}>
                     {t("agentTeams.overview.notCovered", { returned: coverage.returned, total: coverage.total })}

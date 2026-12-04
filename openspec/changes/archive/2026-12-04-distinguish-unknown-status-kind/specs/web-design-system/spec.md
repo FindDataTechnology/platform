@@ -20,6 +20,20 @@ StatesKit SHALL 提供 Skeleton、EmptyState、ErrorState、**UnavailableState**
 - THEN 渲染 UnavailableState 且明示「读不到 ≠ 空/未接」，可带 asOf 与 last-good
 - AND MUST NOT 渲染 0、暂无、未连接
 
+### Requirement: 色彩三层纪律 token 供给
+
+主题层 SHALL 向全站暴露三层色彩语义名：灯（`primary`，唯一含义=正在干活/焦点/用户发言/每视图唯一主操作）、状态（`--status-running` / `--status-paused` / `--status-failed` / `--status-waiting` / `--status-unknown` 五个钉扎别名，前四者分别钉扎既有 success/muted-foreground/destructive/warning 色值，`unknown` 从既有中性 token 派生且须配合可辨形态/label）、序列（`--series-1..4`，从灯色同 hue 派生的等差色阶，唯一合法多系列计量色源）。新增或改值的色 SHALL 只经主题层单点声明；页面与组件 MUST 消费语义名，不得直接消费色值字面量。
+
+#### Scenario: 状态钉扎唯一
+
+- WHEN 任一页面渲染 running/paused/failed/waiting/unknown 之一的状态指示
+- THEN 其颜色取自对应状态语义名之一，且与 DESIGN.md 词表逐一对应
+
+#### Scenario: 序列色阶只在多系列处启用
+
+- WHEN 一张计量图表面同时显示两个及以上系列的条/线
+- THEN 各系列颜色取自 `--series-1..4`；单系列计量 MUST 用灯色
+
 ## ADDED Requirements
 
 ### Requirement: 状态徽标的「未知」与「中性」MUST 可分

@@ -29,6 +29,11 @@
 //                      — the conversation presentation has exactly ONE source
 //                      (unify-conversation-surface 8.2 gate, folded into this
 //                      ratchet at 3.3; logic lives in check-chat-kit-single-source.mjs)
+//   unavailable-bypass-stateskit  a hand-rolled SourceError/StaleNotice presenter, a
+//                      literal "共 0 个", or an error/unreachable branch concluding
+//                      "暂无/未接/未配置" instead of StatesKit.UnavailableState
+//   unknown-mapped-to-neutral  `unknown: "neutral"` (or a `?? "neutral"` fallback on
+//                      an unknown-valued line) — unknown must stay `unknown`
 //
 // Ratchet semantics (scripts/design-lint-baseline.json):
 //   baseline maps "<file>" -> { "<rule>": allowedCount }.
@@ -88,6 +93,13 @@ export const RULES = [
   // logic is reused from check-chat-kit-single-source.mjs, not duplicated.
   "second-markdown",
   "second-component",
+  // unify-degraded-source-state: a source that could not be READ must flow
+  // through StatesKit.UnavailableState, never a hand-rolled parallel presenter
+  // or a fake "共 0 个"/"暂无"/"未接" conclusion.
+  "unavailable-bypass-stateskit",
+  // distinguish-unknown-status-kind: unknown must stay unknown — mapping it to
+  // the ordinary `neutral` kind (or a `?? "neutral"` fallback) erases it.
+  "unknown-mapped-to-neutral",
 ];
 
 // Tailwind named palette families + a numeric shade (theme tokens never take a
@@ -142,6 +154,25 @@ export function scanText(text) {
     (stripped.match(/className=(?:"[^"]*\btext-\[(?:10|11)px\][^"]*"|\{"[^"]*\btext-\[(?:10|11)px\][^"]*")/g) || [])
       .filter((m) => /uppercase|tracking-wide/.test(m)).length,
   );
+  // A self-made degraded-source presenter, or an unreadable source concluded as
+  // empty/zero/unconnected (unify-degraded-source-state). Legitimate use goes
+  // through StatesKit.UnavailableState; the literal patterns below are the
+  // tells the proposal identified.
+  const parallelPresenter =
+    stripped.match(/\b(?:function|const|let|var)\s+(?:SourceError|StaleNotice|UnavailableNotice|SourceNotice)\b/g) || [];
+  const fakeZero = stripped.match(/共\s*0\s*个/g) || [];
+  const errConcludedEmpty =
+    stripped.match(/\b(?:error|err|failed|unreachable|offline)\b[^\n]{0,60}\?[^\n]{0,80}(?:暂无|未接|未配置)/g) || [];
+  bump("unavailable-bypass-stateskit", parallelPresenter.length + fakeZero.length + errConcludedEmpty.length);
+  // Explicitly mapping an unknown state to neutral, or falling back to neutral
+  // on an unknown-valued line (distinguish-unknown-status-kind).
+  let unknownToNeutral = (stripped.match(/\b(?:unknown|unrecognized|undetermined)\s*:\s*["']neutral["']/g) || []).length;
+  for (const line of stripped.split("\n")) {
+    if (/(?:unknown|unrecognized|undetermined|unreadable)/i.test(line) && /(?:\?\?|\|\|)\s*["']neutral["']/.test(line)) {
+      unknownToNeutral++;
+    }
+  }
+  bump("unknown-mapped-to-neutral", unknownToNeutral);
   return counts;
 }
 
