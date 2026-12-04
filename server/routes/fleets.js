@@ -4376,6 +4376,13 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       if (item.state !== "open") {
         return res.status(409).json({ error: `already ${item.state === "delivered" ? "delivered" : `resolved (${item.state})`}` });
       }
+      // A type with no approval callback must never silently "approve": the
+      // state would move and the queue would drop the item while nothing
+      // happens (fix-steward-proposal-consequence-and-action). Recognised
+      // approvable types keep their callbacks below; everything else refuses.
+      if (op === "approve" && item.itemType && !["decision", "config-change", "carrier-change"].includes(item.itemType)) {
+        return res.status(400).json({ error: "此条目不可直接批准（没有对应的落地动作），请前往对应页面处理或选择「忽略」。" });
+      }
       const resolution = validateResolution(op, req.body ?? {}, item);
       if (!resolution.ok) return res.status(400).json({ error: resolution.error });
       resolution.resolution.by = owned.user.email;

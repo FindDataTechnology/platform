@@ -57,7 +57,7 @@ import {
 } from "lucide-react";
 import { useChatStore } from "@platform/core";
 import type { ClientMessage, SessionMeta } from "@platform/core";
-import { NAV_SURFACES, NAV_FAMILIES, FACTORY_PRESETS, FACTORY_PRESET_SLUG, NAV_GLYPH_IDS, collapsedRailSeparators, registryFor } from "@platform/core";
+import { NAV_SURFACES, NAV_FAMILIES, FACTORY_PRESETS, FACTORY_PRESET_SLUG, NAV_GLYPH_IDS, collapsedRailSeparators, registryFor, INBOX_LANES } from "@platform/core";
 import type { NavGlyphId } from "@platform/core";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
@@ -661,7 +661,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
     let alive = true;
     const fetchWaiting = async () => {
       try {
-        const r = await fetch("/api/inbox?lanes=input-request,skill-candidate,persona-candidate,guidance-patch,fleet-decision");
+        const r = await fetch(`/api/inbox?lanes=${INBOX_LANES.join(",")}`);
         if (!r.ok) return;
         const body = await r.json();
         if (alive && typeof body?.counts?.waiting === "number") setInboxWaiting(body.counts.waiting);
