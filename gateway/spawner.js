@@ -18,7 +18,7 @@ import path from "node:path";
 import { bundledJson } from "../paths.js";
 import Database from "better-sqlite3";
 import { newRegistryRow } from "../lib/cell-registry.js";
-import { createDiskMeter } from "./cell-disk.js";
+import { createDiskMeter, evictOverCellWorkspace } from "./cell-disk.js";
 
 // A stable, filesystem-safe per-user directory name. Derived by hashing rather
 // than by sanitizing the email so a hostile address can never contribute a path
@@ -802,21 +802,37 @@ export function createCellRegistry(config) {
     // Consume the disk meter's `over` state (park-platform-cells 0.3.4). The
     // state was computed and never read, so nothing refused anything and a
     // test could pass while production stayed silent. A cell whose workspace is
-    // over the hard limit is not woken: it is the exact growth this change
-    // exists to stop, and waking it writes more.
+    // over the hard limit is not woken until its regenerable workspace is freed
+    // (fix-workspace-eviction-not-wired): refusing outright left the cell
+    // permanently unreachable, because its own bytes could never go down.
     try {
-      const d = await diskMeter.read(path.join(dataRoot, userId));
+      const root = path.join(dataRoot, userId);
+      let d = await diskMeter.read(root);
       if (d?.state === "over") {
-        // Throw, not return: every caller treats the resolved value as a cell
-        // (`cell.port`) and has no branch for a refusal object — returning one
-        // crashed the whole gateway on the next WS upgrade (2026-12-04). A
-        // thrown error rides the same catch every caller already has (503).
-        const err = new Error("cell workspace is over its disk limit");
-        err.code = "cell_disk_over_limit";
-        err.friendly = "工作区占用已超过磁盘上限，请清理后再试";
-        err.userId = userId;
-        err.disk = d;
-        throw err;
+        const r = await evictOverCellWorkspace({
+          root,
+          userId,
+          reading: d,
+          log: (m) => console.warn(`[gateway] ${m}`),
+        });
+        if (r.evicted) {
+          diskMeter.invalidate(root);
+          d = await diskMeter.read(root);
+        }
+        if (d?.state === "over") {
+          // Still over after the workspace is gone (index + sessions alone are
+          // past the hard cap, or eviction is switched off): throw, not return.
+          // Every caller treats the resolved value as a cell (`cell.port`) and
+          // has no branch for a refusal object — returning one crashed the
+          // whole gateway on the next WS upgrade (2026-12-04). A thrown error
+          // rides the same catch every caller already has (503).
+          const err = new Error("cell is over its disk limit");
+          err.code = "cell_disk_over_limit";
+          err.friendly = "工作区占用已超过磁盘上限，请清理后再试";
+          err.userId = userId;
+          err.disk = d;
+          throw err;
+        }
       }
     } catch (err) {
       if (err?.code === "cell_disk_over_limit") throw err;

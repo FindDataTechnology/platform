@@ -7,10 +7,46 @@
 // Now: nothing is deleted unless a policy says so. Policies live per kind
 // (cron / bot / chat), may be overridden per cron job, and every apply is
 // preceded by a preview and followed by an audit row.
+import fs from "node:fs";
+import path from "node:path";
 import { getDb } from "../db.js";
 
 export const KINDS = ["cron", "bot", "chat"];
 const DAY_MS = 86_400_000;
+
+/** Where dsh keeps per-session transcripts for this cell. */
+export function transcriptSessionsRoot(env = process.env) {
+  if (env.DSH_HOME) return path.join(env.DSH_HOME, "sessions");
+  if (env.PLATFORM_DATA_DIR) return path.join(path.dirname(env.PLATFORM_DATA_DIR), "dsh", "sessions");
+  return path.join(process.cwd(), "dsh", "sessions");
+}
+
+/**
+ * Remove the transcript directories belonging to `ids`, across every scope dir.
+ * Transcripts are the store of record, so deleting them is deliberate: a policy
+ * sweep that only dropped the index would let `rebuild-chat-index` resurrect the
+ * conversation and never free the disk. A missing root is "nothing to remove".
+ */
+export function removeTranscriptDirs(ids, { sessionsRoot = transcriptSessionsRoot() } = {}) {
+  let removed = 0;
+  let scopes;
+  try {
+    scopes = fs.readdirSync(sessionsRoot);
+  } catch {
+    return removed;
+  }
+  for (const id of ids ?? []) {
+    for (const ws of scopes) {
+      const dir = path.join(sessionsRoot, ws, id);
+      try {
+        if (!fs.existsSync(dir)) continue;
+        fs.rmSync(dir, { recursive: true, force: true });
+        removed += 1;
+      } catch { /* one undeletable transcript must not block the rest */ }
+    }
+  }
+  return removed;
+}
 
 /** Which kind a session belongs to (by id prefix, the only marker we have). */
 export function kindOf(sessionId) {

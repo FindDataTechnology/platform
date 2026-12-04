@@ -12,7 +12,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { PLATFORM_DATA_DIR } from "../../paths.js";
 import { buildCustodyArchive, writeExportAudit, finishExportAudit, readExportAudit } from "../custody-export.js";
-import { KINDS, kindOf, readPolicy, writePolicy, planPrune, applyPrune, readAudit } from "../custody-retention.js";
+import { KINDS, kindOf, readPolicy, writePolicy, planPrune, applyPrune, readAudit, removeTranscriptDirs } from "../custody-retention.js";
 import { runBackup, listBackups, readBackupSettings, writeBackupSettings, backupConfigured, backupTarget } from "../custody-backup.js";
 import { restoreArchive, runRestoreDrill, backupUsable, readLastDrill } from "../custody-restore.js";
 import { s3DownloadToFile } from "../../lib/s3.js";
@@ -443,15 +443,9 @@ export function registerCustodyRoutes(ctx) {
     // session list "rebuildable" into empty conversations.
     let removedTranscripts = 0;
     if (req.body?.includeTranscripts === true) {
-      const sessionsRoot = path.join(cellRoot(), "dsh", "sessions");
-      for (const id of result.transcripts) {
-        try {
-          for (const ws of fs.readdirSync(sessionsRoot)) {
-            const dir = path.join(sessionsRoot, ws, id);
-            if (fs.existsSync(dir)) { fs.rmSync(dir, { recursive: true, force: true }); removedTranscripts += 1; }
-          }
-        } catch { /* a missing sessions root is "nothing to remove" */ }
-      }
+      removedTranscripts = removeTranscriptDirs(result.transcripts, {
+        sessionsRoot: path.join(cellRoot(), "dsh", "sessions"),
+      });
     }
     res.json({ ok: true, sessions: result.sessions, transcriptsRemoved: removedTranscripts, planned: plan.sessions.length });
   });
