@@ -27,6 +27,7 @@ import path from "node:path";
 import express from "express";
 import { PACK_LIMITS, packLimits, validatePackManifest as validateManifest, validateRhythm, budgetMinutesError, modelIdError, DISPLAY_FIELDS, missingDisplayFields } from "../lib/pack-manifest.js";
 import { collectPublishVerdict, CREATOR_GROUP_REQUIRED } from "./pack-publish-gates.js";
+import { registryServerIndex } from "../registry-bridge.js";
 import { getHarness } from "../lib/harness-catalog.js";
 import * as connectorBindingsModule from "../connector-bindings.js";
 import { mintDeploymentBindings, mintableBindings, pruneDeploymentBindings } from "../deployment-bindings.js";
@@ -2032,7 +2033,7 @@ export function registerPackRoutes(app, {
 
   // Latest-version detail. An unlisted pack stays visible to its author and
   // active subscribers; the author additionally sees the subscriber count.
-  app.get("/api/packs/:id", (req, res) => {
+  app.get("/api/packs/:id", async (req, res) => {
     const user = authRead(req);
     if (!user) return rejectUnauthenticated(req, res);
     const id = req.params.id;
@@ -2099,10 +2100,29 @@ export function registerPackRoutes(app, {
     // 买家装上就有，registry 里的 visibility 描述的是"注册表货架"而不是"包内内容"。
     // 把它按 registry 可见性藏掉，会让一个已付费的包突然少能力。
     const audiences = isAdmin(user) || isAuthor ? "owner" : user ? "tenant" : "public";
-    const derived = deriveCapabilities(pack.manifest, { scope: "pack", toolRisk: TOOL_RISK_BY_SERVER });
+    // MCP capability resolution: the registry server index is the authority for
+    // "does this declared server still exist and is it enabled". Best-effort —
+    // an unreachable index degrades to the prior resolved-unknown behavior
+    // rather than falsely flagging every server as missing.
+    let serverIndex = null;
+    if (Array.isArray(pack.manifest?.mcpServers) && pack.manifest.mcpServers.length) {
+      try {
+        serverIndex = await registryServerIndex();
+      } catch (e) {
+        console.warn(`[packs] registry server index unavailable (${e?.message || e}); MCP capabilities render as resolved-unknown`);
+      }
+    }
+    const derived = deriveCapabilities(pack.manifest, { scope: "pack", toolRisk: TOOL_RISK_BY_SERVER, serverIndex });
     const inlineSkillNames = new Set((pack.manifest?.skills ?? []).map((x) => x?.name).filter(Boolean));
     pack.capabilities = derived.capabilities.filter((c) => c.kind === "skill" && inlineSkillNames.has(c.name))
       .concat(projectForAudience(derived, { audience: audiences }).filter((c) => !(c.kind === "skill" && inlineSkillNames.has(c.name))));
+    // Disclose unresolved references the same way skills already are, so the
+    // detail/install-prep face can warn before a missing server is discovered at
+    // run time.
+    pack.unresolved = {
+      skills: derived.skills?.unresolved ?? [],
+      mcp: derived.mcp?.unresolved ?? [],
+    };
     // Adopted provenance (add-official-adopted-agents D1): the SOURCE axis,
     // synthesized through the one projection so no surface can invent
     // "official-adopted" independently. `official` comes from the roster
