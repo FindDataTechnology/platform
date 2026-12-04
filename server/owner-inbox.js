@@ -63,7 +63,7 @@ export function stalenessOf(submittedAt, now = Date.now()) {
 // honestly "unevaluated", not "impossible".
 export function unevaluableReasonOf(evalReport, unevaluated) {
   const reason = evalReport?.reason ?? evalReport?.error ?? null;
-  return unevaluated && /scenario prompt is required|evidence/i.test(String(reason ?? "")) ? reason : null;
+  return unevaluated && /scenario prompt is required/i.test(String(reason ?? "")) ? reason : null;
 }
 
 // ── consequence text ────────────────────────────────────────────────────────
