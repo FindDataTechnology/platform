@@ -22,6 +22,7 @@
 // 退出码：0 = 无饥饿；1 = 出现饥饿（点名差额）；2 = 判不了（读不到/公平调度未开）
 
 import fs from "node:fs";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 
 /**
  * @returns {{verdict: "ok"|"starved"|"cannot_judge", detail: string, numbers?: object}}
@@ -144,6 +145,6 @@ async function main(argv) {
   return out.verdict === "ok" ? 0 : out.verdict === "starved" ? 1 : 2;
 }
 
-if (process.argv[1] && process.argv[1].endsWith("check-trading-queue-starved.mjs")) {
+if (isEntrypoint(import.meta.url)) {
   process.exitCode = await main(process.argv);
 }

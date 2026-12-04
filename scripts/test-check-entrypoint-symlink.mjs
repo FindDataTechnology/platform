@@ -44,3 +44,18 @@ test("symlinked entry still executes main", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("renamed symlink entry still executes main", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "entrypoint-"));
+  try {
+    // Deliberately a different basename: a guard keyed on the invoked filename
+    // (endsWith / path.resolve) would treat this as an import and print nothing.
+    const link = path.join(dir, "queue-check-shim.mjs");
+    symlinkSync(path.join(REPO, "scripts", "check-trading-queue-starved.mjs"), link);
+    const res = spawnSync(process.execPath, [link, "--selftest"], { cwd: REPO, encoding: "utf8" });
+    assert.equal(res.status, 0, res.stderr);
+    assert.match(res.stdout, /selftest 通过/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

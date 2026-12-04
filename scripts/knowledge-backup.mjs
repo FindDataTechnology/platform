@@ -14,10 +14,10 @@
 // shortcut: scheduling (CronJob) is deployment glue, left to the deployment.
 
 import crypto from "node:crypto";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { exportBundle, importBundle } from "../knowledge-bundle-io.js";
 import { knowledgeDir } from "../knowledge-store.js";
 import { s3PutFile } from "../lib/s3.js";
@@ -130,7 +130,7 @@ function parseArgs(argv) {
   return out;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
+if (isEntrypoint(import.meta.url)) {
   try {
     const result = runBackup(parseArgs(process.argv.slice(2)));
     const offsite = await uploadBackup(result);

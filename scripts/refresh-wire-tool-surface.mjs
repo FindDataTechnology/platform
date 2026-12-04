@@ -19,9 +19,10 @@
 // WIRE_OPS_MCP_DIR / WIRE_BUILD_MCP_DIR.
 
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const SNAPSHOT_PATH = resolve(here, "..", "lib", "wire-tool-risk.js");
@@ -228,7 +229,7 @@ async function main() {
   process.exit(2);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (isEntrypoint(import.meta.url)) {
   main().catch((err) => {
     console.error(`[refresh-wire-tool-surface] ${err.message}`);
     process.exit(1);

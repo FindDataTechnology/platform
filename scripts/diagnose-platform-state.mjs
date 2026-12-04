@@ -18,6 +18,7 @@
 //   node scripts/diagnose-platform-state.mjs [--cells-root /data/cells]
 
 import fs from "node:fs";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { storeDir } from "../paths.js";
@@ -203,7 +204,7 @@ export async function diagnose({ cellsRoot } = {}) {
 }
 
 // ── CLI ────────────────────────────────────────────────────────────────────
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("diagnose-platform-state.mjs")) {
+if (isEntrypoint(import.meta.url)) {
   const cellsRoot = process.argv.includes("--cells-root") ? process.argv[process.argv.indexOf("--cells-root") + 1] : undefined;
   const { out, readable, total } = await diagnose({ cellsRoot });
   console.log(JSON.stringify(out, null, 2));

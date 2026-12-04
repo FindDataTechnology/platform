@@ -34,6 +34,7 @@
 // export — silently exporting is how a smoke test turns into a 740-file diff.
 
 import fs from "node:fs";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -1388,8 +1389,7 @@ function writeArtifacts(outDir, { catalog, materialPages, infra, llms, generated
 }
 
 // CLI entry
-import { pathToFileURL } from "node:url";
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isEntrypoint(import.meta.url)) {
   const args = process.argv.slice(2);
   const USAGE =
     "usage: node scripts/plaza-export.mjs [--base <facet-url>] [--out <dir>] [--fixture <file>] [--allow-stale]\n" +
