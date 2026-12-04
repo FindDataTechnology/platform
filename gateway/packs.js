@@ -2614,6 +2614,7 @@ export function registerPackRoutes(app, {
     let billingKeys = {}; // agentId → pk_ reference (descriptor carries these)
     const billingKeyValues = new Map(); // keyRef → plaintext (never logged)
     const mintedKeyIds = []; // auto-minted keys to delete if this deploy fails
+    const mintedKeyIdByAgent = new Map(); // agentId → sub2api key id (reported to the caller)
     const agentKeyValues = new Map(); // agentId → plaintext deployment key (lane checks only)
     const providedKeys = req.body?.billingKeys;
     const keyInvalid = (reason, detail) =>
@@ -2782,7 +2783,10 @@ export function registerPackRoutes(app, {
             billingKeys[agentId] = ref;
             billingKeyValues.set(ref, minted.key);
             agentKeyValues.set(agentId, minted.key);
-            if (minted.id != null) mintedKeyIds.push(minted.id);
+            if (minted.id != null) {
+              mintedKeyIds.push(minted.id);
+              mintedKeyIdByAgent.set(agentId, minted.id);
+            }
           } catch (e) {
             console.warn(`[packs] auto-mint failed for ${agentId}: ${e?.message || e}`);
           }
@@ -3180,6 +3184,11 @@ export function registerPackRoutes(app, {
         ...(secretDisplay[d.agentId] ? { secretRefs: secretDisplay[d.agentId] } : {}),
       })),
       billing,
+      // The deployer's own sub2api key ids this deploy actually minted — the
+      // server-side truth an accounting caller records instead of guessing
+      // from a name/delta (a user can create a same-named key). Absent when
+      // no key was minted (paste flow / degraded minting).
+      ...(mintedKeyIdByAgent.size ? { mintedKeyIds: [...mintedKeyIdByAgent.values()] } : {}),
       effectiveWithinSecs: out.effectiveWithinSecs,
       // Which deployment bindings got a token, and which could not — names
       // only; the token itself never leaves the platform side. `revoked` is
