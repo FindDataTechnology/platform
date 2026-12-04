@@ -62,13 +62,20 @@
 | `fix-inbox-count-and-time-consistency` | 4 | 高 | 三处「等你」相等；面板不重复计数；asOf 为真实时间 |
 | `fix-steward-proposal-consequence-and-action` | 4 | 中高 | 无落地路径的类型不出批准按钮；market 类批准真安装 |
 
-## 3. 下一轮候选（未立项，仅记录）
+## 3. 第二批（已立项，gitee/main `d4ca9b690`）
 
-1. **市场瞬态 vs 永久不可用**：`packMarketplace:true` 但 registry 拉取失败时，前端渲染「本部署未启用市场」。应分「正在重连（可重试）」与「确实未接市场」两态；错误文案不得外露 `socket hang up`/`502` 这类实现细节。
-2. **欢迎态「卡点」可点**：链到 failing 岗位。
-3. **萬星目录「共 0 个」与 503 并存**：503 时隐藏计数。
-4. **冷启动阶段文案**：把笼统「唤醒工作区 Ns」细化为「正在装载 41 个 MCP / 正在连模型」。
-5. **注册表单节点绑定**：`mcp-registry` 全片绑 cheap-6，DiskPressure 即整线消失——infra 级，需在 `fd-infra-deploy` 评估反亲和/多节点。
+| change | 对应步骤 | 优先级 | 真机证据 |
+|---|---|---|---|
+| `distinguish-market-transient-from-unconnected` | 3 | 中高 | `loadAppConfig` 1500ms 超时被吞、默认 `packMarketplace:false` 从不重取；resource timing `{d:1501,s:0}` abort vs `{d:909,s:200}`，真值 true |
+| `make-firstrun-gap-actionable` | 5 | 中 | 首启「卡点」死 `<p>`（`closest('button,a')===null`）；gap 已带 kind=failing-seat+memberId |
+| `fix-fleets-overview-truncation-and-count-form` | 5 | 中高 | `/api/fleets/overview` `.slice(0,50)` 无 truncated；owner 82 支，异常判定只覆盖 50；openDecisions 两形状 |
+
+## 3b. 下一轮候选（未立项，仅记录）
+
+1. **萬星目录「共 0 个」与 503 并存**：`CatalogView.jsx:307` `catalog-total` 在 `err` 时仍显示「共 0 个」，与 503 文案矛盾。503 时隐藏计数/显示「—」。
+2. **冷启动阶段文案**：把笼统「唤醒工作区 Ns」细化为「正在装载 41 个 MCP / 正在连模型」。
+3. **注册表单节点绑定**：`mcp-registry` 全片绑 cheap-6，DiskPressure 即整线消失——infra 级，需在 `fd-infra-deploy` 评估反亲和/多节点。
+4. **逆序丢时间序 / 卡点刷新**：`/fleets` 摘要条异常数在 overview 抖动时「不可用」，与「总计 N」并列易误读（已并入第二批 3，确认后移除）。
 
 ## 4. 验收纪律（沿用 workspace 规则）
 
