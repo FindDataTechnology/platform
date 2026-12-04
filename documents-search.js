@@ -140,7 +140,7 @@ const TRIGRAM_MIN_CHARS = 3;
 //                         then LIKE. Never the trigram table: 0 hits guaranteed.
 // `via` on each hit records which path produced it, so a degraded/unranked
 // result is distinguishable from a ranked one.
-export function searchLibrary(query, { collectionId = null, docId = null, limit = 10 } = {}) {
+export function searchLibrary(query, { collectionId = null, docId = null, limit = 10, groups } = {}) {
   const q = String(query || "").trim();
   if (!q) return [];
   const filters = { collectionId, docId, limit };
@@ -184,7 +184,10 @@ export function searchLibrary(query, { collectionId = null, docId = null, limit 
   // Concepts are account-wide, so a collection/document filter keeps the
   // pre-change document-only behavior (no concept hits leak into a scope).
   if (collectionId || docId) return docHits;
-  const conceptHits = knowledge.searchConcepts(q, { limit });
+  // `groups` scopes the shared bundle's audience ACL (fix-knowledge-search-
+  // audience-acl): undefined = trusted internal caller (v1 whole-account),
+  // an array = fail-closed for restricted shared pages.
+  const conceptHits = knowledge.searchConcepts(q, { limit, groups });
   if (!conceptHits.length) return docHits;
   return mergeConceptHits(docHits, conceptHits, limit);
 }

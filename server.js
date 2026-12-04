@@ -1304,6 +1304,14 @@ async function initDshAgent() {
   // back to the machine owner key.
   ctx.runtimeOwnerEmail = cellUser || null;
   ctx.runtimeOwnerGroups = cellOwnerGroups;
+  // Shared-knowledge audience ACL (fix-knowledge-search-audience-acl 1.1): the
+  // library MCP child reads the caller's groups so restricted shared pages are
+  // scoped like the REST face. Absent env (auth off / machine owner / first
+  // boot before any group snapshot) = trusted internal caller, v1 whole-account.
+  if (Array.isArray(cellOwnerGroups)) {
+    process.env.LIBRARY_GROUPS = cellOwnerGroups.join(",");
+    if (dshChildEnv) dshChildEnv.LIBRARY_GROUPS = process.env.LIBRARY_GROUPS;
+  }
   // The effective availability the runtime composes with (truthful for the
   // preset-switch patch rewrite, which reproduces the boot profile).
   ctx.runtimeMcpOverlay = cellMcpOverlay || {};
