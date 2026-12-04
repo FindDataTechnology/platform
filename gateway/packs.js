@@ -232,6 +232,16 @@ export function createPackRegistry({ file }) {
           const span = Number.isInteger(r.portSpan) && r.portSpan > 0 ? r.portSpan : 32;
           up.run(String(r.id), String(r.baseUrl).replace(/\/+$/, ""), base, span, String(r.note || ""), Date.now());
         }
+        // The declared list is the WHOLE truth: upsert alone never retires a
+        // row deleted from the manifest. A removed row (e.g. a retired 0/0
+        // runner) would keep its old created_at, sort first forever, and the
+        // deploy fallback would pick it.
+        const keep = rows.filter((r) => r?.id && r?.baseUrl).map((r) => String(r.id));
+        if (keep.length > 0) {
+          db.prepare(`DELETE FROM agent_runners WHERE id NOT IN (${keep.map(() => "?").join(",")})`).run(...keep);
+        } else {
+          db.prepare(`DELETE FROM agent_runners`).run();
+        }
       }
     } catch (e) {
       console.warn(`[packs] AGENT_RUNNER_ROWS invalid — fleet rows unchanged: ${e?.message || e}`);
@@ -2381,7 +2391,10 @@ export function registerPackRoutes(app, {
         return res.status(400).json({ error: `unknown runnerId '${runnerIdBody}' — the fleet holds: ${fleetRows.map((r) => r.id).join(", ") || "(none)"}` });
       }
       runnerPlacement = { runnerId: row.id, runnerBaseUrl: row.baseUrl, runnerPortBase: row.portBase, runnerPortSpan: row.portSpan };
-    } else if (fleetRows.length > 1 && scheduler) {
+    } else if (runnerIdBody == null && fleetRows.length > 0 && scheduler) {
+      // Auto-placement reads the board: only a runner with a live heartbeat
+      // may be chosen. A fleet row is geometry, not liveness — its first row
+      // may be a retired 0/0 runner that is absent from the board.
       try {
         const board = await scheduler.boardNow();
         const target = scheduler.pickPlacement(board);
@@ -2389,12 +2402,11 @@ export function registerPackRoutes(app, {
           const row = fleetRows.find((r) => r.id === target.id);
           if (row) runnerPlacement = { runnerId: row.id, runnerBaseUrl: row.baseUrl, runnerPortBase: row.portBase, runnerPortSpan: row.portSpan };
         }
-      } catch { /* health blindness → legacy default below */ }
+      } catch { /* board unreachable → env default runner below, never a blind fleet row */ }
     }
-    if (runnerIdBody == null && Object.keys(runnerPlacement).length === 0 && fleetRows.length > 0) {
-      const row = fleetRows[0];
-      runnerPlacement = { runnerBaseUrl: row.baseUrl, runnerPortBase: row.portBase, runnerPortSpan: row.portSpan };
-    }
+    // No healthy target (scheduler unarmed, board down, or every row stale):
+    // leave placement empty so deployToRegistry's runnerBaseUrl env default
+    // (AGENT_SERVING_RUNNER_URL) supplies the target — never fleetRows[0].
     // Rhythm overrides (add-agent-residency D7): { "<agentId>": entries | null }
     // — deployer-set effective rhythm, validated under the same rules the
     // manifest enforces (one shape definition, two enforcement points).
