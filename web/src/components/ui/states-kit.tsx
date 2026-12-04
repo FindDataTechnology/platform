@@ -74,12 +74,14 @@ export interface ErrorStateProps {
   /** Locale-supplied label for the retry control; the component holds no string. */
   retryLabel?: string
   className?: string
+  "data-testid"?: string
 }
 
-export function ErrorState({ message, onRetry, retryLabel, className }: ErrorStateProps) {
+export function ErrorState({ message, onRetry, retryLabel, className, "data-testid": testId }: ErrorStateProps) {
   return (
     <div
       role="alert"
+      data-testid={testId}
       className={cn(
         "flex flex-col items-center justify-center gap-2 rounded-md border border-border bg-muted/40 px-6 py-8 text-center",
         className

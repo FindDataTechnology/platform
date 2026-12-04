@@ -27,6 +27,24 @@ import path from "node:path";
 import express from "express";
 import { PACK_LIMITS, packLimits, validatePackManifest as validateManifest, validateRhythm, budgetMinutesError, modelIdError, DISPLAY_FIELDS, missingDisplayFields } from "../lib/pack-manifest.js";
 import { collectPublishVerdict, CREATOR_GROUP_REQUIRED } from "./pack-publish-gates.js";
+import { registryServerIndex } from "../registry-bridge.js";
+import { localBindingServerNames } from "../lib/local-binding-servers.js";
+
+// One MCP-resolution verdict shared by every pack read face (detail + preview).
+// Local bindings are always exempt; the registry index supplies live entries and
+// disabled markers. An unreachable index becomes null → unverified (not resolved).
+async function resolveMcpResolution(manifest) {
+  const localBindings = localBindingServerNames();
+  if (!Array.isArray(manifest?.mcpServers) || manifest.mcpServers.length === 0) {
+    return { serverIndex: new Map(), localBindings };
+  }
+  try {
+    return { serverIndex: await registryServerIndex(), localBindings };
+  } catch (e) {
+    console.warn(`[packs] registry server index unavailable (${e?.message || e}); MCP references render unverified`);
+    return { serverIndex: null, localBindings };
+  }
+}
 import { getHarness } from "../lib/harness-catalog.js";
 import * as connectorBindingsModule from "../connector-bindings.js";
 import { mintDeploymentBindings, mintableBindings, pruneDeploymentBindings } from "../deployment-bindings.js";
@@ -1510,6 +1528,10 @@ export function registerPackRoutes(app, {
   rejectUnauthenticated,
   creatorGroups,
   adminGroups = [],
+  // The gateway's ONE composed admin predicate (group ∪ stored flag). When not
+  // supplied (standalone facet mount without a role store) group-only is the
+  // same answer as before.
+  isAdminUser = null,
   rateMax = 10,
   rateWindowMs = 60 * 60_000,
   // add-packaged-skills D2: the publish body may carry inline skill packages
@@ -1677,7 +1699,8 @@ export function registerPackRoutes(app, {
   const waterlineMb = Number(process.env.FLEET_CAPACITY_WATERLINE_MB) > 0 ? Number(process.env.FLEET_CAPACITY_WATERLINE_MB) : 512;
   // The platform emergency stop's gate (add-agent-residency D5): admin groups
   // only — the deployer-facing pause/resume ride the author-or-creator gate.
-  const isAdmin = (user) => adminGroups.some((g) => (user.groups || []).includes(g));
+  const isAdmin = (user) =>
+    isAdminUser ? isAdminUser(user) : adminGroups.some((g) => (user.groups || []).includes(g));
   const auth = (req, res) => {
     const user = resolveUser(req);
     if (!user) {
@@ -2032,7 +2055,7 @@ export function registerPackRoutes(app, {
 
   // Latest-version detail. An unlisted pack stays visible to its author and
   // active subscribers; the author additionally sees the subscriber count.
-  app.get("/api/packs/:id", (req, res) => {
+  app.get("/api/packs/:id", async (req, res) => {
     const user = authRead(req);
     if (!user) return rejectUnauthenticated(req, res);
     const id = req.params.id;
@@ -2099,10 +2122,22 @@ export function registerPackRoutes(app, {
     // 买家装上就有，registry 里的 visibility 描述的是"注册表货架"而不是"包内内容"。
     // 把它按 registry 可见性藏掉，会让一个已付费的包突然少能力。
     const audiences = isAdmin(user) || isAuthor ? "owner" : user ? "tenant" : "public";
-    const derived = deriveCapabilities(pack.manifest, { scope: "pack", toolRisk: TOOL_RISK_BY_SERVER });
+    // MCP capability resolution: local bindings are exempt, the registry index
+    // supplies live/disabled entries. Best-effort — an unreachable index renders
+    // references unverified rather than silently resolved or all-unresolved.
+    const { serverIndex, localBindings } = await resolveMcpResolution(pack.manifest);
+    const derived = deriveCapabilities(pack.manifest, { scope: "pack", toolRisk: TOOL_RISK_BY_SERVER, serverIndex, localBindings });
     const inlineSkillNames = new Set((pack.manifest?.skills ?? []).map((x) => x?.name).filter(Boolean));
     pack.capabilities = derived.capabilities.filter((c) => c.kind === "skill" && inlineSkillNames.has(c.name))
       .concat(projectForAudience(derived, { audience: audiences }).filter((c) => !(c.kind === "skill" && inlineSkillNames.has(c.name))));
+    // Disclose unresolved references the same way skills already are, so the
+    // detail/install-prep face can warn before a missing server is discovered at
+    // run time.
+    pack.unresolved = {
+      skills: derived.skills?.unresolved ?? [],
+      mcp: derived.mcp?.unresolved ?? [],
+    };
+    pack.mcpResolution = derived.mcp?.resolution ?? "unavailable";
     // Adopted provenance (add-official-adopted-agents D1): the SOURCE axis,
     // synthesized through the one projection so no surface can invent
     // "official-adopted" independently. `official` comes from the roster
@@ -3353,7 +3388,7 @@ export function registerPackRoutes(app, {
     const token = cfg?.token || "";
     const asAdmin = (() => {
       const user = resolveUser(req);
-      return user && adminGroups.some((g) => (user.groups || []).includes(g));
+      return Boolean(user && isAdmin(user));
     })();
     if (!asAdmin && (!token || req.headers.authorization !== `Bearer ${token}`)) {
       return res.status(401).json({ error: "admin or runner service credential required" });
@@ -3561,7 +3596,7 @@ export function registerPackRoutes(app, {
   // proxies through the internal door so lane/whitelist enforcement exists
   // exactly once — the console cannot read the deployed manifest anyway.
   const configRow = (id, agentId, actor) => {
-    const admin = adminGroups.some((g) => (actor.groups || []).includes(g));
+    const admin = isAdmin(actor);
     const all = registry.deployments(id).filter((d) => d.agentId === agentId);
     // Deploy tenancy: the caller's OWN row first; admins fall back to the
     // first row (they manage all).
@@ -3813,7 +3848,7 @@ export function registerPackRoutes(app, {
   // **还没发布的草稿**——`GET /api/packs/:id` 做不到这件事（草稿没有 id）。
   //
   // 鉴权用与其它写面同一个 `auth()`：预览要消耗服务端 CPU，不该对匿名开放。
-  app.post("/api/packs/preview-pillars", express.json({ limit: "1mb" }), (req, res) => {
+  app.post("/api/packs/preview-pillars", express.json({ limit: "1mb" }), async (req, res) => {
     const user = auth(req, res);
     if (!user) return;
     const manifest = req.body?.manifest ?? req.body;
@@ -3822,9 +3857,17 @@ export function registerPackRoutes(app, {
     }
     // 形状不合法时 derivePillars 自己会给出 invalid 态与 errors，这里不预判——
     // 预判会让「编辑器看到的原因」与「市场门拒绝的原因」成为两个说法。
+    // 与 detail 同一判定：本地绑定豁免 + registry 索引；预览不再自说一套。
+    const { serverIndex, localBindings } = await resolveMcpResolution(manifest);
+    const derived = deriveCapabilities(manifest, { scope: "pack", toolRisk: TOOL_RISK_BY_SERVER, serverIndex, localBindings });
     res.json({
       pillars: derivePillars(manifest, { toolRisk: TOOL_RISK_BY_SERVER }),
-      capabilities: deriveCapabilities(manifest, { scope: "pack", toolRisk: TOOL_RISK_BY_SERVER }).capabilities,
+      capabilities: derived.capabilities,
+      unresolved: {
+        skills: derived.skills?.unresolved ?? [],
+        mcp: derived.mcp?.unresolved ?? [],
+      },
+      mcpResolution: derived.mcp?.resolution ?? "unavailable",
       team: deriveTeam(manifest),
     });
   });

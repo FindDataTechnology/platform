@@ -6,7 +6,7 @@
 //   · unauthenticated callers get 401 before any fd-memory call
 //   · the owner's PERSON token rides the upstream request (not the platform
 //     token — the face is the owner's own)
-//   · a misconfigured/absent memory service degrades to 503 memory_unavailable
+//   · an absent memory service degrades to 503 memory_not_configured (not retryable)
 //   · accept/ignore require a path; upstream 409 (stale) passes through,
 //     other upstream failures become 502
 //
@@ -117,7 +117,7 @@ test("GET /api/memory/promotions: owner's PERSON token rides upstream; payload p
   } finally { fs.rmSync(data, { recursive: true, force: true }); }
 });
 
-test("memory service not configured: 503 memory_unavailable (degrade-open face)", async () => {
+test("memory service not configured: 503 memory_not_configured (terminal, not retryable)", async () => {
   const { env, email, data } = envFixture();
   try {
     await withEnv({ ...env, CELL_MEMORY_URL: "" }, async () => {
@@ -127,7 +127,7 @@ test("memory service not configured: 503 memory_unavailable (degrade-open face)"
       const res = makeRes();
       await routes.get("GET /api/memory/promotions")({ user: { email }, query: {} }, res);
       assert.equal(res.statusCode, 503);
-      assert.equal(res.body.code, "memory_unavailable");
+      assert.equal(res.body.code, "memory_not_configured");
     });
   } finally { fs.rmSync(data, { recursive: true, force: true }); }
 });

@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
 import { showToast } from "@/components/ui/toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { usePromptDialog } from "@/components/ui/prompt-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -157,6 +158,7 @@ async function api(method: string, url: string, body?: unknown) {
 
 export function FlowBoardPage() {
   const { t } = useTranslation();
+  const { prompt: promptDialog, dialog: promptDialogEl } = usePromptDialog();
   const [payload, setPayload] = useState<BoardPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -463,7 +465,7 @@ export function FlowBoardPage() {
         // "no criteria" and "criteria failed" are both routable to the signed
         // override — but only with a reason, which is the whole point.
         if (e.code === "no_criteria" || e.code === "criteria_failed") {
-          const reason = window.prompt(t("flows.error.overrridePrompt")) ?? "";
+          const reason = (await promptDialog({ title: t("flows.error.overrridePrompt") })) ?? "";
           if (!reason.trim()) throw new Error(t("flows.error.cancelNoReason"));
           return api("POST", `/api/flows/cards/${c.id}/accept`, { override: { reason } });
         }
@@ -471,8 +473,8 @@ export function FlowBoardPage() {
       }),
     );
   const sendBack = (c: BoardCard) =>
-    run(`return:${c.id}`, () => {
-      const reason = window.prompt(t("flows.error.returnPrompt")) ?? "";
+    run(`return:${c.id}`, async () => {
+      const reason = (await promptDialog({ title: t("flows.error.returnPrompt") })) ?? "";
       if (!reason.trim()) throw new Error(t("flows.error.cancelNoReturn"));
       return api("POST", `/api/flows/cards/${c.id}/return`, { reason });
     });
@@ -1138,6 +1140,7 @@ export function FlowBoardPage() {
           </DialogContent>
         ) : null}
       </Dialog>
+      {promptDialogEl}
     </PageShell>
   );
 }

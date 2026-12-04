@@ -101,6 +101,7 @@
     "title": "Traza",
     "description": "Traza por turno: cada petición LLM, llamada a herramienta y evento en orden.",
     "errorsOnly": "Solo errores",
+    "loadFailed": "No se pudieron cargar las trazas: {{error}}",
     "loading": "Cargando…",
     "empty": "Aún no hay trazas. Se registran a partir del siguiente turno de chat.",
     "back": "Volver a las trazas",
@@ -179,6 +180,7 @@
   "modelsPage": {
     "title": "Modelos",
     "defaultLabel": "Predeterminado",
+    "loadFailed": "No se pudieron cargar los proveedores: {{error}}",
     "addProvider": "Añadir proveedor",
     "editProvider": "Editar proveedor",
     "addHint": "Añade un proveedor LLM compatible con OpenAI.",
@@ -4099,6 +4101,7 @@
     "title": "Equipos de agentes",
     "create": "Crear equipo",
     "empty": "Aún no hay equipos de agentes: crea el primero",
+    "loadFailed": "No se pudieron cargar los equipos: {{error}}",
     "aiDraft": "Deja que la IA redacte un equipo",
     "aiDraftPrompt": "Redacta un equipo de agentes: empieza por el objetivo y yo afino miembros y roles.",
     "archivedGroup": "Archivados ({{count}})",
@@ -5005,6 +5008,7 @@
       "agent_busy": "{{name}} está respondiendo; intenta luego",
       "settle_unbilled": "{{name}} respondió sin facturación: ese asiento no tiene clave de facturación (fallo de configuración)",
       "settle_unbilled_expected": "{{name}} respondió sin facturación (sala de demostración, es lo esperado)",
+      "settle_failed": "La respuesta de {{name}} no se pudo liquidar ({{code}}) — puede no haberse facturado",
       "agent_failed_retryable": "{{name}} está ocupado (límite/fluctuación del proveedor): inténtalo de nuevo en breve",
       "agent_unrouted": "{{name}} no tiene ruta en este despliegue — actívalo en el mercado de agentes",
       "agent_failed": "{{name}} no pudo responder",
@@ -5133,7 +5137,10 @@
     "loading": "Leyendo memoria…",
     "empty": "Aún no hay memoria. Di «recuerda esto» en el chat.",
     "degraded": {
-      "unavailable": "Esta instancia aún no tiene servicio de memoria."
+      "unavailable": "Esta instancia aún no tiene servicio de memoria.",
+      "readFailedTitle": "La memoria no está disponible temporalmente",
+      "readFailedHint": "Puede volver en breve. Reintenta sin recargar la página.",
+      "retry": "Reintentar"
     },
     "openInLibrary": "Abrir en la biblioteca",
     "projects": "Proyectos",
@@ -5413,6 +5420,7 @@
       "title": "Historial de la máquina",
       "loading": "Cargando…",
       "empty": "Aún no hay eventos. Los cambios de estado, las ediciones de expectativas y los resultados de convergencia se registrarán aquí.",
+      "loadFailed": "No se pudo cargar el historial de la máquina: {{error}}",
       "expand": "Ver los {{n}}",
       "collapse": "Contraer",
       "presenceFlip": "{{from}} → {{to}}",
@@ -5552,7 +5560,11 @@
       "candidate": "En cola de evaluación",
       "evaluated": "evaluada, espera",
       "promoted": "activa",
-      "rejected": "rechazada"
+      "rejected": "rechazada",
+      "unevaluated": "Sin evaluar",
+      "unevaluable": "No evaluable",
+      "failed": "Evaluación fallida",
+      "passed": "Evaluada, espera"
     },
     "unevaluatedHint": "Sin evaluar: aceptar no está disponible (no evaluado nunca es aprobado)"
   },
@@ -6140,7 +6152,11 @@
       "candidate": "En cola de evaluación",
       "evaluated": "passed gate",
       "promoted": "live",
-      "rejected": "rejected"
+      "rejected": "rejected",
+      "unevaluated": "Sin evaluar",
+      "unevaluable": "No evaluable",
+      "failed": "Evaluación fallida",
+      "passed": "Evaluada, espera"
     },
     "unevaluatedHint": "Sin evaluar: aceptar no está disponible (no evaluado nunca es aprobado)"
   },

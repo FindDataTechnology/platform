@@ -72,7 +72,7 @@ async function withEnv(home, env, fn) {
 
 test("with a host url, shareable servers become url entries and the rest stay stdio", async () => {
   const home = makeHome();
-  const rows = await withEnv(home, { MCP_SATELLITE_HOST_URL: "http://127.0.0.1:19801" }, () => patchRows(home));
+  const rows = await withEnv(home, { MCP_SATELLITE_HOST_URL: "http://127.0.0.1:19801", MCP_SATELLITE_HOST_TOKEN: "host-secret" }, () => patchRows(home));
   const byId = Object.fromEntries(rows.map((r) => [r.id, r.config]));
 
   for (const name of ["fleet", "cron"]) {
@@ -89,6 +89,7 @@ test("with a host url, shareable servers become url entries and the rest stay st
     // path rather than a new one.
     assert.equal(c.failOnStartupError, false, `${name} must degrade, not block startup`);
     assert.equal(c.serverName, name, "dsh keys the roster by serverName");
+    assert.equal(c.headers?.["x-fleet-host-token"], "host-secret", `${name} carries the endpoint credential`);
   }
   // Member-scoped and session-scoped servers are untouched.
   for (const name of ["library", "websearch", "actions"]) {

@@ -187,3 +187,42 @@ test("another pack's and the user's rows are never pruned", async () => {
   assert.ok(db.getCustomSkill("other-skill"), "another pack's skill untouched");
   assert.ok(db.getCustomSkill("user-own"), "the user's skill untouched");
 });
+
+// ── downgrade refusal (pack-install-downgrade) ──────────────────────────────
+test("installing an older version is refused unless force, and prunes nothing", async () => {
+  await packStore.installPack({
+    packId: "pack-down",
+    version: 5,
+    manifest: manifest({ skills: [skill("v5-only"), skill("shared")] }),
+    user: null,
+    hooks,
+  });
+  assert.ok(db.getCustomSkill("v5-only"));
+
+  const err = await packStore.installPack({
+    packId: "pack-down",
+    version: 1,
+    manifest: manifest({ skills: [skill("shared")] }),
+    user: null,
+    hooks,
+  }).then(() => null, (e) => e);
+  assert.ok(err, "a downgrade must be refused");
+  assert.equal(err.status, 409);
+  assert.equal(err.code, "pack-downgrade-refused");
+  assert.deepEqual(err.details, { installed: 5, requested: 1 });
+  assert.ok(db.getCustomSkill("v5-only"), "nothing was pruned by the refused downgrade");
+  assert.equal(db.getInstalledPack("pack-down").version, 5);
+
+  // Explicit force overrides the gate (and then the ordinary prune applies).
+  const { report } = await packStore.installPack({
+    packId: "pack-down",
+    version: 1,
+    manifest: manifest({ skills: [skill("shared")] }),
+    user: null,
+    hooks,
+    force: true,
+  });
+  assert.equal(db.getInstalledPack("pack-down").version, 1);
+  assert.equal(db.getCustomSkill("v5-only"), null);
+  assert.deepEqual(report.pruned.skills, ["v5-only"]);
+});

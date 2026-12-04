@@ -68,19 +68,47 @@ after(() => {
 
 // ── 3.1 engine 单测 ──────────────────────────────────────────────────────────
 
-test("engine: checkBudget allowed on fresh windows, blocks after consume hits the daily cap", () => {
+test("engine: consume is conditional and saturates on over-cap so the gate always fires", () => {
   assert.equal(engine.checkBudget(MODEL_A).allowed, true);
-  engine.consumeBudget(MODEL_A, 60_000, { jobId: "j1" });
-  assert.equal(engine.checkBudget(MODEL_A).allowed, true, "60k < 100k daily cap");
-  engine.consumeBudget(MODEL_A, 50_000, { jobId: "j2" });
+  engine.consumeBudget(MODEL_A, 99_000, { jobId: "j1" });
+  assert.equal(engine.checkBudget(MODEL_A).allowed, true, "99k < 100k daily cap");
+  // Two turns both passed the read-only check while used=99k, then each tries
+  // to settle 5k. The old unconditional `used = used + ?` booked 109k here.
+  const over1 = engine.consumeBudget(MODEL_A, 5_000, { jobId: "j2" });
+  const over2 = engine.consumeBudget(MODEL_A, 5_000, { jobId: "j3" });
+  assert.equal(over1.consumed, false, "5k does not fit in the 1k left");
+  assert.equal(over2.consumed, false, "and neither does the second one");
+  assert.ok(over1.overTiers.includes("daily"), "the overrun is reported, not just logged");
+  const row = fleetDb.db.prepare(`SELECT used FROM model_budget WHERE model = ? AND tier = 'daily'`).get(MODEL_A);
+  assert.equal(row.used, 100_000, "the window is kept saturated at the cap, never frozen below it");
+  // Saturation is what keeps the gate closed: used >= limit now holds.
   const v = engine.checkBudget(MODEL_A);
-  assert.equal(v.allowed, false);
+  assert.equal(v.allowed, false, "the next round is blocked");
   assert.equal(v.blocked.length, 1);
   assert.equal(v.blocked[0].tier, "daily");
-  // 两笔都入账（110k），daily 事件在越限那笔落 log。
-  const log = engine.exhaustedLog();
-  assert.equal(log.filter((e) => e.model === MODEL_A && e.tier === "daily").length, 1);
-  assert.equal(log[0].jobId, "j2");
+  // The refused deltas' real spend is audited (not silently dropped).
+  const dailyLog = engine.exhaustedLog().filter((e) => e.model === MODEL_A && e.tier === "daily");
+  assert.equal(dailyLog.length, 2);
+  assert.ok(dailyLog.every((e) => e.used > e.limitTokens), "the audit records the would-be over-cap total");
+});
+
+test("engine: a turn that crosses the cap saturates, so consecutive near-cap rounds stop spending", () => {
+  const M = "nearcap";
+  assert.equal(engine.checkBudget(M).allowed, true);
+  // First round settles just under the cap.
+  const first = engine.consumeBudget(M, 99_900);
+  assert.equal(first.consumed, true);
+  assert.equal(engine.checkBudget(M).allowed, true);
+  // Second round settles over the cap: refused, window saturated.
+  const second = engine.consumeBudget(M, 500);
+  assert.equal(second.consumed, false);
+  assert.ok(second.overTiers.includes("daily"));
+  assert.equal(engine.checkBudget(M).allowed, false, "the following round is blocked by the gate");
+  // Third round cannot spend either (the freeze-below-cap bug let it).
+  const third = engine.consumeBudget(M, 500);
+  assert.equal(third.consumed, false);
+  const row = fleetDb.db.prepare(`SELECT used FROM model_budget WHERE model = ? AND tier = 'daily'`).get(M);
+  assert.equal(row.used, 100_000, "capped, not accumulating toward the monthly limit");
 });
 
 test("engine: lazy daily window roll restores allowance on the next UTC day", () => {
@@ -237,7 +265,10 @@ function makeBudgetCtx({ collectorUsage, promptPlan }) {
             method: "session.event",
             params: { event: { type: "assistant/message", data: { message: { content: [{ type: "text", text: `turn ${promptCount}` }] }, usage: collectorUsage?.(promptCount) } } },
           });
-          collect({ method: "session.status", params: { status: "idle" } });
+          if (behavior?.turnError) {
+            collect({ method: "session.event", params: { event: { type: "turn/end", data: { reason: { kind: "error", error: { message: behavior.turnError } } } } } });
+          }
+          if (!behavior?.noIdle) collect({ method: "session.status", params: { status: "idle" } });
         }
       },
     },
@@ -268,18 +299,19 @@ test("e2e 3.3: daily cap hit → walk skips the exhausted hop and lands on the c
   assert.equal(out1.ok, true);
   assert.deepEqual(switchCalls, [MODEL_A], "turn 1 lands on hop 1");
   assert.equal(engine.checkBudget(MODEL_A).allowed, true, "3k far under cap");
-  // 直注消耗到 99k（真实派发的累计等效）。
-  engine.consumeBudget(MODEL_A, 99_000, { jobId: "burn" });
-  assert.equal(engine.checkBudget(MODEL_A).allowed, false, "99k direct + 3k turn = 102k > 100k cap");
+  // 直注消耗到 97k：回合已记账 3k，直接注入后合计 100k = 上限（条件消费
+  // 下超过上限的那笔会整笔被拒，所以这里用「恰好打满」而不是 102k）。
+  engine.consumeBudget(MODEL_A, 97_000, { jobId: "burn" });
+  assert.equal(engine.checkBudget(MODEL_A).allowed, false, "97k direct + 3k turn = 100k = cap");
 
-  // 第二回合：plan 注记看到 A 超限（99k+3k=102k > 100k）→ 跳过 A 直接落 B。
+  // 第二回合：plan 注记看到 A 已打满 → 跳过 A 直接落 B。
   const beforeSwitches = switchCalls.length;
   const job2 = budgetJob(2);
   const out2 = await runPersonaTurn(ctx, job2, 5_000, new Map(), { startedAt: now() });
   assert.equal(out2.ok, true);
   assert.deepEqual(switchCalls.slice(beforeSwitches), [MODEL_B], "turn 2 skips the exhausted hop, lands on hop 2");
-  // B 也烧到超限（99k 直注 + 3k 回合）。
-  engine.consumeBudget(MODEL_B, 99_000, { jobId: "burn-b" });
+  // B 也烧到上限（回合 3k + 直注 97k）。
+  engine.consumeBudget(MODEL_B, 97_000, { jobId: "burn-b" });
 
   // 第三回合：全链超限 → budget_exhausted，不再烧任何模型。
   const beforeAll = switchCalls.length;
@@ -335,4 +367,38 @@ test("turnTokens: honest null on unreadable usage, sums all axes, dsh alias shap
   assert.equal(turnTokens({ inputTokens: 9000, outputTokens: 125 }), 9125, "dsh alias shape");
   // normalizeUsage 别名组：snake_case。
   assert.equal(turnTokens({ input_tokens: 40, prompt_tokens: 1 }), 40, "snake alias first-present wins (no double count)");
+});
+
+// fix-failed-turn-budget-accounting: a failed round that DID spend tokens used
+// to return before its usage reached the budget ledger — the catch dropped it
+// entirely — so repeated failures never consumed and budget_exhausted could
+// never fire.
+test("failed turn bills the usage it spent — timeout branch", async () => {
+  nowMs = Date.UTC(2026, 11, 1, 10, 0, 0);
+  engine.resetDaily();
+  const { ctx } = makeBudgetCtx({
+    collectorUsage: () => ({ input: 3_000, output: 0 }),
+    promptPlan: () => ({ noIdle: true }), // usage arrives, the turn never settles
+  });
+  // Non-fleet job: the fleet-only soft-stop/salvage lane would hold the same
+  // fake session for its 90s wrap-up and hide the budget assertion under a
+  // timeout. The timeout itself is the failure shape under test.
+  const out = await runPersonaTurn(ctx, { ...budgetJob(40), sourceTag: null }, 80, new Map(), { startedAt: now() });
+  assert.equal(out.ok, false, "the turn times out");
+  assert.equal(out.usage?.input, 3_000, "the partial usage rides the failure");
+  const row = fleetDb.db.prepare(`SELECT used FROM model_budget WHERE model = ? AND tier = 'daily'`).get(MODEL_A);
+  assert.equal(row.used, 3_000, "the failed attempt's usage is billed");
+});
+
+test("failed turn bills the usage it spent — collector-error branch", async () => {
+  nowMs = Date.UTC(2026, 11, 2, 10, 0, 0);
+  engine.resetDaily();
+  const { ctx } = makeBudgetCtx({
+    collectorUsage: () => ({ input: 2_000, output: 0 }),
+    promptPlan: () => ({ turnError: "LLM request failed" }),
+  });
+  const out = await runPersonaTurn(ctx, budgetJob(41), 5_000, new Map(), { startedAt: now() });
+  assert.equal(out.ok, false);
+  const row = fleetDb.db.prepare(`SELECT used FROM model_budget WHERE model = ? AND tier = 'daily'`).get(MODEL_A);
+  assert.equal(row.used, 2_000, "the answered-with-error attempt's usage is billed");
 });

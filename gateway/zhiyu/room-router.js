@@ -336,13 +336,24 @@ export function createRoomRouter({
     const startedAt = Date.now();
     try {
       // Cold-start compensation (2026-11-22): when the cell is still booting, the
-      // first callAgent hits ECONNREFUSED/5xx; with no retry the room appended an
+      // first callAgent hits ECONNREFUSED; with no retry the room appended an
       // agent_failed and the ingested IM message went unanswered (fd-bot already
       // got 200 and never re-sends). Retry the SAME turn a few times with short
-      // backoff — enough to cover the ~10-16s cell wake — but ONLY while no delta
-      // has streamed (a partial answer must not be doubled). The inFlight guard is
-      // held throughout, so this is still one logical turn and cannot double-answer.
-      const RETRYABLE_RE = /(^|\D)429(\D|$)|(^|\D)5\d\d(\D|$)|ECONNRESET|ECONNREFUSED|ETIMEDOUT|socket hang up|Connection error|timed? ?out|aborted/i;
+      // backoff — enough to cover the ~10-16s cell wake.
+      //
+      // Retry ONLY connection-establishment failures (fix-zhiyu-room-turn-tool-
+      // retry): an accepted request that then 5xx's or times out may already
+      // have run write tools (send/order/billing). Replaying the whole turn
+      // duplicates those side effects, and no delta is streamed for a tool-only
+      // turn, so sawOutput cannot tell us otherwise. ECONNREFUSED/ENOTFOUND/
+      // route errors prove the request never reached the agent.
+      const PRE_DISPATCH_CODES = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT"]);
+      const isPreDispatchError = (err) => {
+        for (let e = err, hops = 0; e && hops < 4; e = e.cause, hops += 1) {
+          if (PRE_DISPATCH_CODES.has(e.code)) return true;
+        }
+        return false;
+      };
       const RETRY_MAX = Number(process.env.ZHIYU_TURN_COLD_RETRIES || 4);
       const RETRY_BACKOFF_MS = Number(process.env.ZHIYU_TURN_COLD_BACKOFF_MS || 4000);
       let sawOutput = false;
@@ -375,9 +386,10 @@ export function createRoomRouter({
         } catch (err) {
           lastErr = err;
           const msg = String(err?.message ?? "");
-          const retryable = RETRYABLE_RE.test(msg);
+          const retryable = isPreDispatchError(err);
           // Never retry once output streamed (would double it), after the last
-          // attempt, or on a non-retryable verdict (auth/quota/validation).
+          // attempt, or on a dispatched/non-connection failure (the turn may
+          // have run write tools — see above).
           if (!retryable || sawOutput || attempt === RETRY_MAX) throw err;
           const backoff = RETRY_BACKOFF_MS * (attempt + 1);
           console.warn(`[zhiyu:room-turn] cold retry ${attempt + 1}/${RETRY_MAX} for ${target.ref} in ${room.id} after "${msg.slice(0, 80)}" (waiting ${backoff}ms)`);
@@ -639,13 +651,38 @@ export function createRoomRouter({
                 { usageId: `zyr-${room.id}-${row.seq}-commander${guestTag}`, minutes },
               );
             } catch (err) {
-              store.messageAppend({
-                roomId: room.id,
-                kind: "event",
-                content: "",
-                visibility: "shared",
-                meta: { event: "settle_unbilled", display: host.display || "指挥官", reason: String(err?.message ?? "").slice(0, 160) },
-              });
+              const unbilled = err?.code === "NO_BILLING_KEY";
+              if (unbilled) {
+                // Same distinction as the ordinary-turn path: a missing key is
+                // expected (showcase) vs a config gap; a 502 is NEITHER.
+                const expected = room.billingMode === "showcase";
+                store.messageAppend({
+                  roomId: room.id,
+                  kind: "event",
+                  content: "",
+                  visibility: "shared",
+                  meta: { event: "settle_unbilled", memberId: host.id, display: host.display || "指挥官", seq: row.seq, code: err.code, minutes, expected },
+                });
+                console.warn(
+                  `[zhiyu:commander] settle unbilled (no billing key, ${expected ? "expected: showcase room" : "CONFIG GAP"}) for ${host.ref} in ${room.id} (seq ${row.seq})`,
+                );
+              } else {
+                store.messageAppend({
+                  roomId: room.id,
+                  kind: "event",
+                  content: "",
+                  visibility: "shared",
+                  meta: {
+                    event: "settle_failed",
+                    memberId: host.id,
+                    display: host.display || "指挥官",
+                    seq: row.seq,
+                    code: typeof err?.code === "string" && err.code ? err.code : "SETTLE_FAILED",
+                    minutes,
+                  },
+                });
+                console.warn(`[zhiyu:commander] settle failed for ${host.ref} in ${room.id} (seq ${row.seq}): ${err.message}`);
+              }
             }
           }
         }

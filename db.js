@@ -1963,6 +1963,16 @@ const MIGRATIONS = [
       `CREATE INDEX IF NOT EXISTS idx_surface_candidates_active ON surface_candidates(pack_id, surface_id, status)`,
     ],
   },
+  {
+    // fix-documents-owner-isolation: a document belongs to the identity that
+    // added it. Without this every list/read/delete was global, so a shared
+    // single-process database let one user read or delete another's library.
+    version: 151,
+    statements: [
+      `ALTER TABLE documents ADD COLUMN owner TEXT`,
+      `CREATE INDEX IF NOT EXISTS idx_documents_owner ON documents(owner)`,
+    ],
+  },
 
 ];
 
@@ -2145,6 +2155,13 @@ export async function initDb() {
     if (legacyOwner) {
       const claimed = backfillSessionOwners(legacyOwner);
       if (claimed) console.log(`[db] assigned ${claimed} ownerless session(s) to the legacy owner`);
+    }
+    // fix-documents-owner-isolation: pre-owner documents in a hosted cell belong
+    // to that cell's owner. Idempotent; only rows still NULL are claimed.
+    const cellOwner = String(process.env.CELL_USER_EMAIL || "").trim().toLowerCase();
+    if (cellOwner) {
+      const claimedDocs = db.prepare("UPDATE documents SET owner = ? WHERE owner IS NULL").run(cellOwner);
+      if (claimedDocs.changes) console.log(`[db] assigned ${claimedDocs.changes} ownerless document(s) to the cell owner`);
     }
     console.log(`[db] opened ${dbPath} (schema v${latestVersion()})`);
   } catch (err) {
@@ -2467,16 +2484,17 @@ export function countChatSessions() {
 // ── Documents ────────────────────────────────────────────────────────────────
 
 export function upsertDocument(doc) {
-  // doc: { id, name, type, status, added_at, error?, source_text? }
+  // doc: { id, name, type, status, added_at, error?, source_text?, owner? }
   if (!dbReady) return;
   stmt(
-    `INSERT INTO documents (id, name, type, status, added_at, error, source_text)
-     VALUES (@id, @name, @type, @status, @added_at, @error, @source_text)
+    `INSERT INTO documents (id, name, type, status, added_at, error, source_text, owner)
+     VALUES (@id, @name, @type, @status, @added_at, @error, @source_text, @owner)
      ON CONFLICT(id) DO UPDATE SET
        name = excluded.name,
        type = excluded.type,
        status = excluded.status,
        error = excluded.error,
+       owner = COALESCE(excluded.owner, documents.owner),
        source_text = COALESCE(excluded.source_text, documents.source_text)`
   ).run({
     id: doc.id,
@@ -2486,6 +2504,7 @@ export function upsertDocument(doc) {
     added_at: doc.added_at,
     error: doc.error ?? null,
     source_text: doc.source_text ?? null,
+    owner: doc.owner ?? null,
   });
 }
 
@@ -2503,18 +2522,19 @@ export function setDocumentSource(id, sourceText) {
   stmt("UPDATE documents SET source_text = ? WHERE id = ?").run(sourceText, id);
 }
 
-export function listDocuments() {
+export function listDocuments(owner = null) {
   if (!dbReady) return [];
-  return db
-    .prepare(
-      "SELECT id, name, type, status, added_at AS addedAt, error FROM documents"
-    )
-    .all();
+  const cols = "SELECT id, name, type, status, added_at AS addedAt, error FROM documents";
+  return owner
+    ? db.prepare(`${cols} WHERE owner = ?`).all(owner)
+    : db.prepare(cols).all();
 }
 
-export function getDocument(id) {
+export function getDocument(id, owner = null) {
   if (!dbReady) return null;
-  return stmt("SELECT * FROM documents WHERE id = ?").get(id);
+  return owner
+    ? stmt("SELECT * FROM documents WHERE id = ? AND owner = ?").get(id, owner)
+    : stmt("SELECT * FROM documents WHERE id = ?").get(id);
 }
 
 // Prefix-only fetch for @doc: prompt expansion: the caller slices to a fixed
@@ -2532,12 +2552,15 @@ export function documentExists(id) {
   return !!stmt("SELECT 1 FROM documents WHERE id = ?").get(id);
 }
 
-export function deleteDocument(id) {
-  if (!dbReady) return;
+export function deleteDocument(id, owner = null) {
+  if (!dbReady) return false;
+  const row = stmt("SELECT owner FROM documents WHERE id = ?").get(id);
+  if (!row || (owner && row.owner !== owner)) return false;
   // FTS chunks carry no FK cascade (virtual table) — purge explicitly, then
   // the row delete cascades doc_index + collection memberships.
   deleteDocumentChunks(id);
   stmt("DELETE FROM documents WHERE id = ?").run(id);
+  return true;
 }
 
 // Light select for retrieval: queryCollection only reads id/name (the tree
@@ -2713,7 +2736,20 @@ export function chunkIndexFootprint() {
 // FTS5-ranked chunk search, scoped to ready documents. `matchExpr` is a
 // pre-built MATCH expression (caller quotes terms). Filters: a collection id
 // (membership subselect) and/or a document id. Emits loc for follow-up reads.
-export function searchDocumentChunks(matchExpr, { collectionId, docId, limit = 10 } = {}) {
+// collectionIds: an explicit visibility set (the member's boundary). An EMPTY
+// array means "no visible collection", so the query returns nothing rather
+// than falling through to the whole library. null/undefined = no filter.
+function pushCollectionIds(conds, params, collectionIds, docColumn) {
+  if (!Array.isArray(collectionIds)) return true;
+  if (!collectionIds.length) return false;
+  conds.push(
+    `${docColumn} IN (SELECT document_id FROM collection_documents WHERE collection_id IN (${collectionIds.map(() => "?").join(",")}))`
+  );
+  params.push(...collectionIds);
+  return true;
+}
+
+export function searchDocumentChunks(matchExpr, { collectionId, docId, collectionIds = null, limit = 10 } = {}) {
   if (!dbReady) return [];
   const conds = [];
   const params = [matchExpr];
@@ -2727,6 +2763,7 @@ export function searchDocumentChunks(matchExpr, { collectionId, docId, limit = 1
     conds.push("c.doc_id = ?");
     params.push(docId);
   }
+  if (!pushCollectionIds(conds, params, collectionIds, "document_chunks.doc_id")) return [];
   params.push(Math.max(1, Math.min(20, limit)));
   const extra = conds.length ? ` AND ${conds.join(" AND ")}` : "";
   // Unaliased FTS references: this SQLite build resolves auxiliary functions
@@ -2747,7 +2784,7 @@ export function searchDocumentChunks(matchExpr, { collectionId, docId, limit = 1
 // Like searchDocumentChunks but over the trigram index (v2). Returns null when
 // the trigram table is absent so callers can fall back deliberately instead of
 // silently getting an empty list.
-export function searchDocumentChunksTrigram(matchExpr, { collectionId, docId, limit = 10 } = {}) {
+export function searchDocumentChunksTrigram(matchExpr, { collectionId, docId, collectionIds = null, limit = 10 } = {}) {
   if (!dbReady || !hasTrigramChunkIndex()) return null;
   const conds = [];
   const params = [matchExpr];
@@ -2761,6 +2798,7 @@ export function searchDocumentChunksTrigram(matchExpr, { collectionId, docId, li
     conds.push("c.doc_id = ?");
     params.push(docId);
   }
+  if (!pushCollectionIds(conds, params, collectionIds, "document_chunks_v2.doc_id")) return [];
   params.push(Math.max(1, Math.min(20, limit)));
   const extra = conds.length ? ` AND ${conds.join(" AND ")}` : "";
   return db
@@ -2778,7 +2816,7 @@ export function searchDocumentChunksTrigram(matchExpr, { collectionId, docId, li
 
 // LIKE-based fallback scan over chunks, for scripts (CJK etc.) the unicode61
 // tokenizer cannot MATCH. Unranked — row order is chunk insertion order.
-export function likeDocumentChunks(likeExpr, { collectionId, docId, limit = 10 } = {}) {
+export function likeDocumentChunks(likeExpr, { collectionId, docId, collectionIds = null, limit = 10 } = {}) {
   if (!dbReady) return [];
   const conds = ["c.text LIKE ? ESCAPE '\\'", "d.status = 'ready'"];
   const params = [likeExpr];
@@ -2792,6 +2830,7 @@ export function likeDocumentChunks(likeExpr, { collectionId, docId, limit = 10 }
     conds.push("c.doc_id = ?");
     params.push(docId);
   }
+  if (!pushCollectionIds(conds, params, collectionIds, "c.doc_id")) return [];
   params.push(Math.max(1, Math.min(20, limit)));
   return db
     .prepare(

@@ -18,6 +18,13 @@ import { waitForIdle, collectTurn } from "./cron-runner.js";
 
 const IDLE_TIMEOUT_MS = 10 * 60 * 1000;
 const TURN_TIMEOUT_MS = 10 * 60 * 1000;
+// A deferred summary is retried on this backoff (fix-delegation-summary-
+// injection-loss). The members are already terminal, so no finish event will
+// arm it again; without a timer the summary is lost forever.
+const RETRY_MS = (() => {
+  const n = Number(process.env.DELEGATION_SUMMARY_RETRY_MS);
+  return Number.isFinite(n) && n > 0 ? n : 60_000;
+})();
 const OUTCOME_EXCERPT = 400;
 
 const TERMINAL = new Set(["done", "failed", "interrupted"]);
@@ -170,9 +177,29 @@ export function rulingTurnJob({ group, initiator }) {
   };
 }
 
-async function runInjection(key) {
+// A group whose members are all terminal will never fire another finish hook,
+// so a summary skipped for a transient reason (bridge not ready, live turn
+// wedged, prompt failed) must re-arm itself (fix-delegation-summary-injection-
+// loss). The markers stay unset, so a restart's rearmPending also recovers it.
+function retryLater(key, why) {
+  const timer = setTimeout(() => maybeInject(key), RETRY_MS);
+  if (typeof timer?.unref === "function") timer.unref();
+  console.warn(`[delegation] summary for ${key} deferred (${why}); retry in ${Math.round(RETRY_MS / 1000)}s`);
+}
+
+// Persist the marker only AFTER the summary prompt was accepted: marking first
+// meant a crashed/failed prompt left every member "aggregated" with no summary
+// and no way to re-arm them.
+async function markAggregated(group) {
+  for (const t of group) t.aggregated = true;
+  await engine.saveTasks();
+}
+
+// Exported for tests: the injection needs a live bridge, its ordering (prompt
+// first, marker second; deferral not loss) does not.
+export async function runInjection(key) {
   const ctx = ctxRef;
-  if (!ctx?.dshBridge?.isReady()) return;
+  if (!ctx?.dshBridge?.isReady()) return retryLater(key, "runtime bridge not ready");
 
   // Worker drain (design D4): a just-terminal group may still have sibling
   // executions streaming on workers — wait them out before injecting.
@@ -182,7 +209,7 @@ async function runInjection(key) {
   try {
     await waitForIdle(ctx, IDLE_TIMEOUT_MS);
   } catch {
-    return; // the live turn wedged; the group re-arms on the next finish
+    return retryLater(key, "live turn stayed busy"); // the live turn wedged; re-arm later
   }
 
   const group = groupFor(key);
@@ -192,16 +219,8 @@ async function runInjection(key) {
   const initiator = group[0].initiator ?? null;
   if (!initiator) return;
 
-  // Persist the aggregated markers BEFORE prompting: a crash between here and
-  // the prompt may lose one summary, but never duplicates it.
-  for (const t of group) t.aggregated = true;
-  await engine.saveTasks();
-
-  // The summary is the initiating persona's voice — re-anchor it (exported
-  // for tests). fix-fanout-aggregation D1: a no-judge fan-out used to arrive
-  // here with no initiatorPreset at all, so this call was a no-op and the
-  // summary was spoken by whatever the runtime last composed (the last fan-out
-  // target). The seam now always stamps the upstream post's preset.
+  // Re-anchor the initiating persona BEFORE the prompt (the marker is NOT set
+  // yet — see markAggregated).
   await reanchorInitiatorPersona(ctx, initiator, group[0].initiatorPreset);
 
   const described = await Promise.all(
@@ -259,26 +278,38 @@ async function runInjection(key) {
     T.promptStopped = false;
     T.isStreaming = true;
     T.startedAt = Date.now();
-    T.origin = { sessionId: initiator, user: null };
+    // Delegated turn: no live web user is on this origin. Attribute to the
+    // cell's owner so usage telemetry does not see a NULL user
+    // (fix-pack-usage-delegated-attribution).
+    T.origin = { sessionId: initiator, user: ctx.cellUserEmail ?? ctx.runtimeOwnerEmail ?? null };
     ctx.webTurnSessions.add(initiator);
     ctx.sendToViewers(initiator, { type: "user", text, taskSummary: true });
     chatHistory.recordMessage(initiator, "user", text, blocks);
     try {
       await ctx.session.prompt(text);
+      // Only now is the summary delivered: persist the markers so a restart
+      // does not inject it twice (fix-delegation-summary-injection-loss).
+      await markAggregated(group);
       // The live path's usage arrives through dsh-events, not here: record the
       // turn honestly WITHOUT usage rather than inventing numbers.
       closeRulingTurn({ ok: true });
     } catch (e) {
       ctx.finishTurn(undefined, initiator);
       closeRulingTurn({ ok: false, error: e?.message || String(e) });
+      retryLater(key, "live summary prompt failed");
     }
   } else {
     // The user switched away: collector path (the cron-runner contract) — the
     // summary streams into the initiator session for later reading.
     chatHistory.recordMessage(initiator, "user", text, blocks);
     const collected = collectTurn(ctx, initiator, TURN_TIMEOUT_MS, ctx.taskTurnRegistry ?? new Map());
+    let delivered = false;
     try {
       await ctx.dshBridge.prompt(initiator, [{ type: "text", text }]);
+      delivered = true;
+      // Persist the marker only after the prompt was accepted. A later turn
+      // failure still delivered the summary, so it must not be re-injected.
+      await markAggregated(group);
       const result = await collected;
       closeRulingTurn({
         ok: !result?.error,
@@ -287,7 +318,9 @@ async function runInjection(key) {
         text: result?.text ?? null,
       });
     } catch {
-      // aborted or failed — the marker is already persisted; the turn is
+      // aborted or failed — if the prompt never went out the markers stay
+      // unset and the summary is re-armed (fix-delegation-summary-injection-
+      // loss); if it did go out, the marker was persisted and the turn is
       // readable next time the session opens.
       //
       // The collector must go WITH it (same three lines cron-runner's own catch
@@ -309,6 +342,7 @@ async function runInjection(key) {
       ctx.sessionCollectors?.delete?.(initiator);
       ctx.taskTurnRegistry?.delete?.(initiator);
       ctx.onRuntimeIdle?.();
+      if (!delivered) retryLater(key, "summary prompt failed");
     }
     void ctx.broadcastSessions?.();
   }

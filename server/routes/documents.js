@@ -12,6 +12,13 @@ import * as librarySearch from "../../documents-search.js";
 
 export function registerDocumentRoutes(ctx) {
   const { app, db, documents, collections, upload } = ctx;
+  // Documents are per-owner. auth-off dev has no identity: keep the legacy
+  // single-user behaviour (null = no filter); every authenticated request gets
+  // an owner and sees only its own rows.
+  const ownerOf = (req) => {
+    const email = req.user?.email ? String(req.user.email).trim().toLowerCase() : "";
+    return email || null;
+  };
 
   app.post("/api/documents", upload.single("file"), async (req, res) => {
     // The accountless demo pod accepts no uploads (openspec: mp-demo-sandbox):
@@ -40,6 +47,7 @@ export function registerDocumentRoutes(ctx) {
         buffer: req.file?.buffer,
         content: req.body.content,
         url: req.body.url,
+        owner: ownerOf(req),
       });
 
       // Persist the original alongside ingestion so the composer chip can
@@ -67,13 +75,13 @@ export function registerDocumentRoutes(ctx) {
     }
   });
 
-  app.get("/api/documents", (_req, res) => {
-    res.json({ documents: documents.listDocuments() });
+  app.get("/api/documents", (req, res) => {
+    res.json({ documents: documents.listDocuments(ownerOf(req)) });
   });
 
   app.get("/api/documents/:id", async (req, res) => {
     try {
-      const content = await documents.getDocumentContent(req.params.id);
+      const content = await documents.getDocumentContent(req.params.id, ownerOf(req));
       if (content === null) return res.status(404).json({ error: "Not found" });
       res.json({ content });
     } catch (err) {
@@ -82,16 +90,20 @@ export function registerDocumentRoutes(ctx) {
   });
 
   app.delete("/api/documents/:id", async (req, res) => {
-    const removed = await documents.removeDocument(req.params.id);
+    const removed = await documents.removeDocument(req.params.id, ownerOf(req));
     // Removing the document removes its stored attachment original too, so a
     // delete never orphans bytes on disk (idempotent; refuses unsafe keys).
     // Best-effort AND guarded: Express 4 does not catch a rejected async
     // handler, and nothing upstream handles unhandled rejections, so an fs
     // error here (EBUSY while the preview still streams the file, EPERM) would
     // take the whole server down for a delete that already succeeded.
-    await removeUploadDir(req.params.id).catch((err) => {
-      console.error(`[documents] removing stored original failed: ${err.message}`);
-    });
+    // Only a deletion that actually removed an owned row may touch the stored
+    // original; a foreign/unknown id is a 404 with no filesystem side effect.
+    if (removed) {
+      await removeUploadDir(req.params.id).catch((err) => {
+        console.error(`[documents] removing stored original failed: ${err.message}`);
+      });
+    }
     res.status(removed ? 200 : 404).json({ removed });
   });
 

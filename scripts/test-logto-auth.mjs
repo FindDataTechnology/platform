@@ -128,7 +128,7 @@ test("confidential login and callback issue a verifiable session", async () => {
   const payload = verifySessionCookie(cookie.split(";")[0].split("=").slice(1).join("="), secret);
   assert.deepEqual(payload, {
     email: "user@example.com",
-    groups: ["finddata", "admin"],
+    groups: ["finddata", "finddata:admin"],
     exp: payload.exp,
   });
   assert.equal(calls.some((call) => call.url === discovery.jwks_uri), true);
@@ -212,7 +212,31 @@ test("sliding renewal refreshes near-expiry cookies only", async () => {
 });
 
 test("organization claims map to groups", () => {
-  assert.deepEqual(mapGroups({ organizations: ["finddata"], organization_roles: ["finddata:admin"] }), ["finddata", "admin"]);
+  assert.deepEqual(mapGroups({ organizations: ["finddata"], organization_roles: ["finddata:legal"] }), ["finddata", "finddata:legal"]);
+});
+
+// fix-logto-role-group-mapping: a role's namespace is not a platform group.
+// The old `split(":").pop()` turned `finance:admin` into the platform admin
+// group — an unrelated sub-group could grant deployment administration.
+test("a namespaced role never shortens into a platform group", () => {
+  assert.deepEqual(mapGroups({ organization_roles: ["finance:admin"] }), ["finance:admin"]);
+  assert.ok(!mapGroups({ organization_roles: ["finance:admin"] }).includes("admin"));
+});
+
+test("case is normalized for organizations and role names", () => {
+  assert.deepEqual(mapGroups({ organizations: ["FindData"], organization_roles: ["Legal"] }), ["finddata", "legal"]);
+});
+
+test("a literal admin role still grants admin", () => {
+  assert.deepEqual(mapGroups({ organization_roles: ["admin"] }), ["admin"]);
+});
+
+test("Creator maps to the creators group", () => {
+  assert.deepEqual(mapGroups({ organization_roles: ["Creator"] }), ["creators"]);
+});
+
+test("empty and non-string claims never create empty groups", () => {
+  assert.deepEqual(mapGroups({ organizations: [null, "", "  "], organization_roles: [null, "", " "] }), []);
 });
 
 function callbackRequest(nonce) {

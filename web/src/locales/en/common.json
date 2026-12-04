@@ -101,6 +101,7 @@
     "title": "Trace",
     "description": "Per-turn runtime trace: every LLM request, tool call, and event in order.",
     "errorsOnly": "Errors only",
+    "loadFailed": "Could not load traces: {{error}}",
     "loading": "Loading…",
     "empty": "No traces captured yet. Traces start recording with the next chat turn.",
     "back": "Back to traces",
@@ -179,6 +180,7 @@
   "modelsPage": {
     "title": "Models",
     "defaultLabel": "Default",
+    "loadFailed": "Could not load providers: {{error}}",
     "addProvider": "Add provider",
     "editProvider": "Edit provider",
     "addHint": "Add an OpenAI-compatible LLM provider.",
@@ -4099,6 +4101,7 @@
     "title": "Agent Teams",
     "create": "Create team",
     "empty": "No agent teams yet — create your first one",
+    "loadFailed": "Could not load teams: {{error}}",
     "aiDraft": "Let AI draft a team",
     "aiDraftPrompt": "Draft an agent team: start with the goal and I'll refine members and roles.",
     "archivedGroup": "Archived ({{count}})",
@@ -4977,6 +4980,7 @@
       "agent_busy": "{{name}} is answering; call it later",
       "settle_unbilled": "{{name}} answered without billing — that seat has no billing key (configuration gap)",
       "settle_unbilled_expected": "{{name}} answered without billing (showcase room — expected)",
+      "settle_failed": "{{name}}'s answer could not be settled ({{code}}) — it may be unbilled",
       "agent_failed_retryable": "{{name}} is busy (upstream limiting/jitter) — try again shortly",
       "agent_unrouted": "{{name}} has no route in this deployment — turn it on under the agent marketplace",
       "agent_failed": "{{name}} failed to answer",
@@ -5133,7 +5137,10 @@
     "loading": "Reading memory…",
     "empty": "No memory yet. Say “remember this” in chat, or give it work to do.",
     "degraded": {
-      "unavailable": "This deployment has no memory service connected yet."
+      "unavailable": "This deployment has no memory service connected yet.",
+      "readFailedTitle": "Memory is temporarily unreadable",
+      "readFailedHint": "It may come back shortly. Retry without reloading the page.",
+      "retry": "Retry"
     },
     "openInLibrary": "Open in library",
     "projects": "Projects",
@@ -5413,6 +5420,7 @@
       "title": "Machine history",
       "loading": "Loading…",
       "empty": "No events yet. Status flips, expectation edits and convergence outcomes land here.",
+      "loadFailed": "Could not load machine history: {{error}}",
       "expand": "View all {{n}}",
       "collapse": "Collapse",
       "presenceFlip": "{{from}} → {{to}}",
@@ -5552,7 +5560,11 @@
       "candidate": "Queued for evaluation",
       "evaluated": "evaluated, awaiting you",
       "promoted": "live",
-      "rejected": "rejected"
+      "rejected": "rejected",
+      "unevaluated": "Not evaluated",
+      "unevaluable": "Not evaluable",
+      "failed": "Evaluation failed",
+      "passed": "Evaluated, awaiting you"
     },
     "unevaluatedHint": "Not evaluated: accepting is unavailable (a missing verdict is never a pass)"
   },
@@ -6140,7 +6152,11 @@
       "candidate": "Queued for evaluation",
       "evaluated": "passed gate",
       "promoted": "live",
-      "rejected": "rejected"
+      "rejected": "rejected",
+      "unevaluated": "Not evaluated",
+      "unevaluable": "Not evaluable",
+      "failed": "Evaluation failed",
+      "passed": "Evaluated, awaiting you"
     },
     "unevaluatedHint": "Not evaluated: accepting is unavailable (a missing verdict is never a pass)"
   },

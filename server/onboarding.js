@@ -263,7 +263,7 @@ export function validateAnswers(body) {
 // privilege escalation — design D2) — the existing flag is preserved verbatim.
 export function selfAssignment(roles, current) {
   const [primary, ...secondary] = roles;
-  const base = normalizeAssignment({ primary, secondary }) ?? { primary: "standard", secondary: [], admin: false };
+  const base = normalizeAssignment({ primary, secondary, selfSelected: true }) ?? { primary: "standard", secondary: [], admin: false, selfSelected: true };
   return { ...base, admin: current?.admin === true };
 }
 

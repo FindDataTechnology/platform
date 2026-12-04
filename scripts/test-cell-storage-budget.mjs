@@ -126,3 +126,29 @@ test("0.2.4 with the flag on, the same call deletes", async () => {
   assert.ok(r.evicted.length > 0, "flag on ⇒ it actually evicts");
   assert.ok(!fs.existsSync(path.join(a.root, "workspace")), "oldest gone");
 });
+
+// fix-workspace-eviction-not-wired: the spawner used to refuse an over-limit
+// cell forever because nothing ever freed its own regenerable workspace.
+test("over cell: its own workspace is evicted, then it can wake", async () => {
+  const cell = makeCell("over-cell", 400, 1000);
+  const reading = { state: "over", workspaceBytes: 400 };
+  const r = await disk.evictOverCellWorkspace({ root: cell.root, userId: cell.userId, reading, evict: true });
+  assert.equal(r.evicted, true);
+  assert.ok(!fs.existsSync(path.join(cell.root, "workspace")), "workspace freed");
+});
+
+test("over cell with the eviction switch off: dry run, nothing deleted", async () => {
+  const cell = makeCell("over-dry", 400, 1000);
+  const reading = { state: "over", workspaceBytes: 400 };
+  const r = await disk.evictOverCellWorkspace({ root: cell.root, userId: cell.userId, reading, evict: false });
+  assert.equal(r.evicted, false);
+  assert.deepEqual(r.wouldEvict, ["over-dry"]);
+  assert.ok(fs.existsSync(path.join(cell.root, "workspace")), "no deletion without the switch");
+});
+
+test("not-over cell: no eviction even with the switch on", async () => {
+  const cell = makeCell("ok-cell", 400, 1000);
+  const r = await disk.evictOverCellWorkspace({ root: cell.root, userId: cell.userId, reading: { state: "near", workspaceBytes: 400 }, evict: true });
+  assert.equal(r.evicted, false);
+  assert.ok(fs.existsSync(path.join(cell.root, "workspace")));
+});

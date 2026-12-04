@@ -489,6 +489,13 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
       // (concurrent-chat-sessions D2). A collector is the ONLY trace a non-web
       // turn leaves, so this is the signal a queued web prompt drains on.
       ctx.onRuntimeIdle?.();
+      // A failed turn still spent the tokens its earlier steps reported. Hand
+      // them to the rejection so the settlement seam can bill them
+      // (fix-failed-turn-budget-accounting): the failure used to reach the
+      // budget ledger with no usage, so repeated failures never consumed.
+      if (fn === reject && arg && typeof arg === "object" && arg.usage === undefined && usage != null) {
+        arg.usage = usage;
+      }
       fn(arg);
     };
     const startedAtMs = Date.now();
@@ -1917,6 +1924,15 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
     // The collector is now the visible trace of this turn — hand the runtime
     // over to it and drop the preset-switch reservation.
     releaseReservation?.();
+    // One place to bill an attempt's real usage, success OR failure
+    // (fix-failed-turn-budget-accounting): every failure branch used to return
+    // before the push, so repeated failures spent tokens that never counted
+    // and budget_exhausted could never fire.
+    const recordSpend = (u) => {
+      const model = _attemptModel ?? ctx.session?.model?.id ?? null;
+      const tokens = turnTokens(u);
+      if (model && tokens != null) budgetLedger.push({ model, tokens });
+    };
     try {
       await ctx.dshBridge.prompt(childSessionId, [{ type: "text", text: prompt }]);
       const out = await collected;
@@ -1948,6 +1964,7 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
         // on an answer, so its earlier steps' tokens are real spend and used to
         // be thrown away with the whole row. `usagePartial` says so out loud, so
         // a cost read face can never mistake it for a whole-round figure.
+        recordSpend(out.usage);
         return { ok: false, error: out.error, interrupted: false, detail: markPartialUsage(detail, out.usage), metering, usage: out.usage ?? null };
       }
       // ttft (add-turn-metering): first assistant event − attempt start. The
@@ -1957,9 +1974,7 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
       // 预算记账草稿（add-model-surface-budget-gate）：每次 attempt 的真实
       // 用量按 attempt 当时的落地模型记一条——降级弃掉的半程也如实入账，
       // 结算缝一次性消费（不藏、不重复）。
-      const attemptModel = _attemptModel ?? ctx.session?.model?.id ?? null;
-      const tokens = turnTokens(out?.usage);
-      if (attemptModel && tokens != null) budgetLedger.push({ model: attemptModel, tokens });
+      recordSpend(out?.usage);
       return { ok: true, ...out, metering: { ...metering, ...(ttftMs != null ? { ttftMs } : {}) } };
     } catch (e) {
       ctx.sessionCollectors.delete(childSessionId);
@@ -2002,7 +2017,10 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
         // Pressure but no lane: say which of the four conditions failed.
         detail = { ...detail, salvageSkipped: salvageFacts };
       }
-      return { ok: false, error: e.message, interrupted: e.interrupted === true, detail, metering };
+      // The collector attaches the partial usage it captured to the rejection;
+      // bill it and keep it on the outcome (fix-failed-turn-budget-accounting).
+      recordSpend(e.usage);
+      return { ok: false, error: e.message, interrupted: e.interrupted === true, detail, metering, usage: e.usage ?? null };
     }
   };
 
@@ -2130,6 +2148,13 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
           owner: job.owner ?? job.ownerEmail ?? ctx.ownerEmail ?? null,
           fleet: job.sourceTag?.fleetId ?? job.origin?.fleet?.fleetId ?? null,
         });
+        if (r?.overTiers?.length) {
+          // Settlement is after the turn ran: the delta cannot fit, so the
+          // window was saturated to its cap and the real tokens went to the
+          // exhausted log. Surface it — ignoring this result was how the gate
+          // stayed silently open at 999k/1M.
+          console.warn(`[fleets] budget over-cap at settlement for ${job.id}: model=${a.model} tokens=${a.tokens} tiers=${r.overTiers.join(",")} (window saturated; spend audited)`);
+        }
         if (r?.singleExceeded) {
           console.warn(`[fleets] single-turn budget exceeded for ${job.id}: model=${a.model} tokens=${a.tokens} cap=${ctx.modelBudget?.config?.single}`);
         }
@@ -2510,6 +2535,23 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
     activeTurns.clear();
   };
 
+  // Main-chain abort by TASK id (fix-task-watchdog-double-finish). The worker
+  // pool owns its per-slot `activeTurns`; the serial chain's collector is in
+  // the map above keyed by the rotated child session, which the engine does not
+  // know. `runCronJobTurn` publishes the current round's abort here so the
+  // engine's watchdog can stop a wedged turn instead of leaking it.
+  let mainTurnAbort = null;
+  ctx.abortCronJobTurn = (taskId, reason) => {
+    const cur = mainTurnAbort;
+    if (!cur || cur.taskId !== taskId) return false;
+    try {
+      cur.abort(reason);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   // The member executors (cluster fan-out composes these). Injectable so
   // tests drive the orchestration without a live runtime. runTool is the T1
   // tool-post executor (add-tool-posts): one deterministic MCP call.
@@ -2702,6 +2744,11 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
         }
       }
     }
+    // Publish this round's abort so the engine's watchdog can stop it by task
+    // id (fix-task-watchdog-double-finish). The collector keys its abort entry
+    // by the same rotated child id, so this is a pure lookup.
+    const abortChildSession = roundChildSessionId(job, startedAt, roundSeq);
+    mainTurnAbort = { taskId: job.id, abort: (reason) => activeTurns.get(abortChildSession)?.(reason) };
     let out;
     let workbenchChanges = null;
     try {
@@ -2767,6 +2814,7 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
       }
     }
     } finally {
+      mainTurnAbort = null;
       // What the run changed, measured BEFORE release (a released worktree is
       // gone). §3-rev: host-side git diff over the run's own workbench.
       if (workbench && ctx.runWorkbench?.changes) {

@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { usePromptDialog } from "@/components/ui/prompt-dialog";
 import { DocOutline, type DocModel } from "@/components/office/DocOutline";
 import { SheetReadonly, type SheetModel } from "@/components/office/SheetReadonly";
 import { type DeckModel } from "@/components/office/DeckReadonly";
@@ -44,6 +45,7 @@ const EMPTY: Record<Kind, () => SheetModel | DocModel | DeckModel> = {
 };
 
 export function OfficeDocsPage() {
+  const { prompt: promptDialog, dialog: promptDialogEl } = usePromptDialog();
   const [docs, setDocs] = useState<DocMeta[]>([]);
   const [active, setActive] = useState<DocDetail | null>(null);
   const [proposal, setProposal] = useState<{ id: string; summary: string[]; previewModel: unknown; stale: boolean } | null>(null);
@@ -78,7 +80,10 @@ export function OfficeDocsPage() {
   const createDoc = async (kind: Kind) => {
     setErr(null);
     try {
-      const title = window.prompt("文档标题", kind === "sheet" ? "新表格" : kind === "doc" ? "新文档" : "新演示");
+      const title = await promptDialog({
+        title: "文档标题",
+        defaultValue: kind === "sheet" ? "新表格" : kind === "doc" ? "新文档" : "新演示",
+      });
       if (title === null) return;
       const r = await jcall<{ document: DocMeta }>("POST", "/api/office/docs", { kind, title, model: EMPTY[kind]() });
       await load();
@@ -252,6 +257,7 @@ export function OfficeDocsPage() {
           )}
         </section>
       </div>
+      {promptDialogEl}
     </div>
   );
 }

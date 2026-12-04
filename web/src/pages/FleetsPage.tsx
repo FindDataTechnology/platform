@@ -11,7 +11,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Blocks, ChevronDown, ChevronRight } from "lucide-react";
-import { Skeleton, SkeletonList } from "@/components/ui/states-kit";
+import { ErrorState, Skeleton, SkeletonList } from "@/components/ui/states-kit";
 import { useNavigate, useParams, useSearchParams, Link } from "react-router-dom";
 // Supply-domain Studio origin (add-supply-studio-migration 2.3): the source-
 // blueprint chip links to the facet-hosted document. Shape lives in
@@ -1034,7 +1034,7 @@ export function FleetsPage() {
           </Button>
         </div>
       </div>
-      {listError ? (
+      {listError && fleets.length > 0 ? (
         <p className="px-4 py-2 text-sm text-destructive" data-testid="fleets-error">
           {listError}
         </p>
@@ -1087,6 +1087,15 @@ export function FleetsPage() {
                 <div key={i} className="h-16 animate-pulse rounded-md border border-border bg-muted/40" />
               ))}
             </div>
+          ) : listError ? (
+            // The read failed — we may not claim "no teams". Offer the retry
+            // here instead of the creation empty state.
+            <ErrorState
+              message={t("fleets.loadFailed", { error: listError })}
+              onRetry={() => void listCache.refresh()}
+              retryLabel={t("common.retry")}
+              data-testid="fleets-load-error"
+            />
           ) : (
             <div className="px-1 py-4" data-testid="fleets-empty">
               <p className="text-sm text-muted-foreground">{t("fleets.empty")}</p>

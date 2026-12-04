@@ -53,4 +53,47 @@ test.describe("Trace viewer", () => {
     expect(r.status()).toBe(404);
     await ctx.dispose();
   });
+
+  test("errorsOnly filters server-wide, so a page-2 error is not hidden", async ({ page }) => {
+    const turn = (i, hasError) => ({ turnId: `turn-${i}`, sessionId: "s1", started: Date.now() - i, durationMs: 1, eventCount: 2, hasError, model: null, provider: null });
+    await page.route("**/api/trace/turns?*", (route) => {
+      const errorsOnly = new URL(route.request().url()).searchParams.get("errorsOnly") === "1";
+      const body = errorsOnly ? { turns: [turn(50, true)], total: 1 } : { turns: Array.from({ length: 50 }, (_, i) => turn(i, false)), total: 51 };
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    });
+    await gotoTrace(page);
+    await expect(page.getByTestId("trace-turn-row")).toHaveCount(50, { timeout: 10000 });
+
+    // The only error lives on page 2; a client-side page filter would say "none".
+    await page.getByRole("checkbox").check();
+    await expect(page.getByTestId("trace-turn-row")).toHaveCount(1, { timeout: 10000 });
+    await expect(page.getByText(/No traces captured yet/)).toHaveCount(0);
+  });
+
+  test("an exact-50 last page never offers an empty next page", async ({ page }) => {
+    const turns = Array.from({ length: 50 }, (_, i) => ({
+      turnId: `turn-${i}`, sessionId: "s1", started: Date.now() - i, durationMs: 1, eventCount: 2, hasError: false, model: null, provider: null,
+    }));
+    await page.route("**/api/trace/turns?*", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ turns, total: 50 }) }),
+    );
+    await gotoTrace(page);
+    await expect(page.getByTestId("trace-turn-row")).toHaveCount(50, { timeout: 10000 });
+    await expect(page.getByRole("button", { name: "Next" })).toHaveCount(0);
+  });
+
+  test("a failed list can be retried without a page reload", async ({ page }) => {
+    let fail = true;
+    await page.route("**/api/trace/turns?*", (route) =>
+      fail
+        ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "trace down" }) })
+        : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ turns: [], total: 0 }) }),
+    );
+    await gotoTrace(page);
+    await expect(page.getByTestId("trace-error")).toBeVisible({ timeout: 10000 });
+    fail = false;
+    await page.getByTestId("trace-error").getByRole("button", { name: "Retry" }).click();
+    await expect(page.getByTestId("trace-error")).toHaveCount(0, { timeout: 10000 });
+    await expect(page.getByText(/No traces captured yet/)).toBeVisible();
+  });
 });

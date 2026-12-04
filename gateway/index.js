@@ -157,13 +157,17 @@ const procMemorySampler = createProcMemorySampler({
 // on its socket without issuing any HTTP request, so counting traffic alone
 // reaped cells mid-turn (and, with a short window, mid-boot).
 const liveSockets = new Map();
+// In-flight HTTP/SSE requests per cell. A streaming turn lasts minutes with no
+// new ensure(), so WebSocket-only liveness let the reaper SIGTERM the cell
+// under the response (fix-idle-reap-http-inflight).
+const liveRequests = new Map();
 
 const registry = createCellRegistry({
   dataRoot: DATA_ROOT,
   secret: SECRET,
   startTimeoutMs: START_TIMEOUT_MS,
   idleReapSecs: IDLE_REAP_SECS,
-  isActive: (cellId) => (liveSockets.get(cellId) ?? 0) > 0,
+  isActive: (cellId) => (liveSockets.get(cellId) ?? 0) > 0 || (liveRequests.get(cellId) ?? 0) > 0,
   // Residency memory gate (harden-platform-memory-carrier): refuse new
   // residency below the floor; metrics failure fails open inside the spawner.
   procMemory: procMemorySampler,
@@ -235,6 +239,27 @@ const server = http.createServer(app);
 // Login, callback, logout. The gateway is the sole Logto client in this
 // deployment; cells never talk to the identity provider.
 logtoAuth.register(app);
+
+// Money the reaper can see: any authenticated request holds its cell active
+// until the response closes, so a long SSE/HTTP turn is never reaped mid-flight
+// (fix-idle-reap-http-inflight). Anonymous and static traffic counts nothing.
+app.use((req, res, next) => {
+  let user = null;
+  try { user = resolveUser(req); } catch { /* malformed credentials are anonymous */ }
+  if (!user?.email) return next();
+  const cellId = userIdFor(user.email);
+  liveRequests.set(cellId, (liveRequests.get(cellId) ?? 0) + 1);
+  let done = false;
+  const release = () => {
+    if (done) return;
+    done = true;
+    const next = (liveRequests.get(cellId) ?? 1) - 1;
+    if (next > 0) liveRequests.set(cellId, next);
+    else liveRequests.delete(cellId);
+  };
+  res.once("close", release);
+  next();
+});
 
 // Browsers get sent to login; anything programmatic gets a 401 it can act on.
 // The path decides, not `Accept`: a fetch with `Accept: */*` still "accepts"
@@ -337,7 +362,7 @@ app.get("/api/auth/me", (req, res, _next) => {
       groups,
       authenticated: true,
       adminGroups: ADMIN_GROUPS,
-      isAdmin: groups.some((g) => ADMIN_GROUPS.includes(g)),
+      isAdmin: isAdminUser(user),
       roles: roleStore.assignmentFor(user.email),
       loginUrl: "/auth/login",
       logoutUrl: "/api/auth/logout",
@@ -726,11 +751,18 @@ app.get("/api/roles/assignments", (req, res) => {
   res.json({ assignments: roleStore.list(), default: roleStore.getDefault().default });
 });
 
+app.get("/api/roles/audit", (req, res) => {
+  const user = resolveUser(req);
+  if (!user) return rejectUnauthenticated(req, res);
+  if (!isAdminUser(user)) return res.status(403).json({ error: "Admin group required" });
+  res.json({ audit: roleStore.audit({ limit: Number(req.query.limit) || 200 }) });
+});
+
 app.put("/api/roles/assignments/:userId", express.json(), (req, res) => {
   const user = resolveUser(req);
   if (!user) return rejectUnauthenticated(req, res);
   if (!isAdminUser(user)) return res.status(403).json({ error: "Admin group required" });
-  const result = roleStore.set(req.params.userId, req.body || {});
+  const result = roleStore.set(req.params.userId, req.body || {}, { actor: user.email });
   if (result.error) return res.status(400).json({ error: result.error });
   res.json({ email: String(req.params.userId).trim().toLowerCase(), ...result.assignment });
 });
@@ -868,6 +900,7 @@ const shareRegistry = createShareRegistry({ file: path.join(DATA_ROOT, "share-to
 const shareRateLimit = createRateLimiter({
   windowMs: 60_000,
   max: Number(process.env.SHARE_RATE_MAX || 30),
+  trustedProxies: process.env.SHARE_TRUSTED_PROXIES || "loopback,private",
 });
 // Every unredeemable token gets this exact response — unknown, revoked,
 // expired, and since-deleted sessions are indistinguishable to a prober.
@@ -893,6 +926,11 @@ async function readSessionFromCell(user, sessionId) {
       return { status: 0, error: err.message };
     }
     const r = await new Promise((resolve) => {
+      // A slow read is NOT a dead cell (fix-share-timeout-kills-live-cell): the
+      // owner's cell may be mid-turn, and killing it to "self-heal" lets any
+      // holder of a public share link stop the owner's work by polling slowly.
+      // Only a refused connection proves the process is gone.
+      let timedOut = false;
       const upstream = http.request(
         {
           host: "127.0.0.1",
@@ -900,7 +938,7 @@ async function readSessionFromCell(user, sessionId) {
           method: "GET",
           path: `/api/chat-history/sessions/${encodeURIComponent(sessionId)}`,
           headers: forwardedHeaders({ headers: {} }, user, credentialForEmail(user.email)),
-          timeout: 15_000,
+          timeout: Number(process.env.SHARE_CELL_READ_TIMEOUT_MS || 15_000),
         },
         (up) => {
           let raw = "";
@@ -917,11 +955,17 @@ async function readSessionFromCell(user, sessionId) {
           });
         },
       );
-      upstream.on("timeout", () => upstream.destroy(new Error("cell timeout")));
-      upstream.on("error", (err) => resolve({ status: 0, error: err.message }));
+      upstream.on("timeout", () => {
+        timedOut = true;
+        upstream.destroy(new Error("cell timeout"));
+      });
+      upstream.on("error", (err) => resolve({ status: timedOut ? 504 : 0, error: err.message, code: err.code }));
       upstream.end();
     });
     if (r.status !== 0 || attempt > 0) return r;
+    // Only a refused connection means "that process is gone". Anything else
+    // (timeout/abort) is reported to the caller without touching the cell.
+    if (r.code !== "ECONNREFUSED") return r;
     attempt += 1;
     console.log(`[share] cell for ${userIdFor(user.email)} unreachable (${r.error}) — respawning`);
     // Stop the recorded process, not merely forget it: drop() alone would
@@ -988,6 +1032,9 @@ app.post("/api/share", express.json(), async (req, res) => {
   if (!sessionId || sessionId.length > 200) return res.status(400).json({ error: "sessionId required" });
   const fetched = await readSessionFromCell(user, sessionId);
   if (fetched.status === 404) return res.status(404).json({ error: "Session not found" });
+  // A slow cell is a transient upstream problem, not an unavailable workspace
+  // (fix-share-timeout-kills-live-cell): surface 504 so the caller can retry.
+  if (fetched.status === 504) return res.status(504).json({ error: "Workspace timed out" });
   if (fetched.status !== 200) return res.status(502).json({ error: "Workspace unavailable" });
   const token = shareRegistry.create({
     email: user.email,
@@ -1018,7 +1065,10 @@ app.delete("/api/share/:token", (req, res) => {
 // The public read: the gateway's first content-bearing unauthenticated route.
 // Rate-limited per source; registry lookup then owner-impersonated cell read.
 app.get("/api/share/:token", async (req, res) => {
-  if (!shareRateLimit(req)) return res.status(429).json({ error: "Too many requests" });
+  if (!shareRateLimit(req)) {
+    res.set("Retry-After", "60");
+    return res.status(429).json({ error: "Too many requests" });
+  }
   const row = shareRegistry.live(req.params.token);
   if (!row) return res.status(404).json(SHARE_UNAVAILABLE);
   const groups = String(row.groups || "").split(",").filter(Boolean);
@@ -1123,6 +1173,7 @@ if (facetBase) {
       .map((s) => s.trim())
       .filter(Boolean),
     adminGroups: ADMIN_GROUPS,
+    isAdminUser,
     rateMax: Number(process.env.PACK_PUBLISH_RATE_MAX || 10),
     vendors: packRegistry.vendors,
     market: packRegistry.market,

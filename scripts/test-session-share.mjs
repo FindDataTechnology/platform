@@ -14,7 +14,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -105,6 +105,7 @@ const SESSION_SECRET = "test-session-secret";
 const GATEWAY_SECRET = "test-cell-gateway-secret";
 const dataRoot = mkdtempSync(path.join(tmpdir(), "share-cells-"));
 const rateRoot = mkdtempSync(path.join(tmpdir(), "share-rate-"));
+const stopMark = path.join(dataRoot, "cell-stopped.marker");
 
 function bootGateway(port, root, extraEnv = {}) {
   const server = spawnTestServer({
@@ -135,6 +136,10 @@ function bootGateway(port, root, extraEnv = {}) {
       CELL_IDLE_REAP_SECS: "0",
       // The main instance must not rate-limit the other tests' reads.
       SHARE_RATE_MAX: extraEnv.SHARE_RATE_MAX ?? "1000000",
+      // fix-share-timeout-kills-live-cell: short read deadline + a SIGTERM
+      // marker the stub cell writes if the gateway stops it.
+      SHARE_CELL_READ_TIMEOUT_MS: "400",
+      SHARE_TEST_STOP_MARK: stopMark,
     },
   });
   const proc = server.child;
@@ -273,7 +278,32 @@ test("wire: the public endpoint rate-limits per source", async () => {
     last = await fetch(`http://127.0.0.1:${RATE_PORT}/api/share/AAAAAAAAAAAAAAAAAAAAAAAAAAAA`);
   }
   assert.equal(last.status, 429);
+  assert.equal(last.headers.get("retry-after"), "60", "a 429 must tell the client when to retry");
   // And the bucket is per-source, not global-state poisoning: a different
   // port instance (main gateway) is unaffected.
   assert.equal((await gw("/api/share/AAAAAAAAAAAAAAAAAAAAAAAAAAAA")).status, 404);
 });
+
+test("wire: a slow cell read times out (504) and does NOT stop the live cell", async () => {
+  // fix-share-timeout-kills-live-cell: anyone holding a share link could poll
+  // the owner's cell slowly and force the old 15s-timeout path to registry.stop
+  // a live cell mid-turn. Timeout is now a 504 that leaves the process alone.
+  const alice = cookieFor("alice@x.test", ["acme"]);
+  const slow = await gw("/api/share", {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: alice },
+    body: JSON.stringify({ sessionId: "sess-slow" }),
+  });
+  assert.equal(slow.status, 504);
+  // Give a (buggy) respawn path time to signal SIGTERM and write the marker.
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(existsSync(stopMark), false, "a timeout must not stop the live cell");
+  // The same cell still serves ordinary reads afterwards.
+  const ok = await gw("/api/share", {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: alice },
+    body: JSON.stringify({ sessionId: "sess-owned-1" }),
+  });
+  assert.equal(ok.status, 200);
+});
+

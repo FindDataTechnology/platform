@@ -516,6 +516,10 @@ export function mpUserFromToken(ctx, req) {
   if (typeof auth !== "string" || !auth.startsWith("Bearer ")) return null;
   const payload = ctx.mpAuth?.verifyToken(auth.slice(7));
   if (!payload) return null;
+  // Steward-kind device tokens share the JWT secret but are reporting-door
+  // only (add-cell-lifecycle 4.1) — the gateway's sessionEligibleToken already
+  // refuses them, and this is the same door on the cell side.
+  if (payload.kind === "steward") return null;
   return { email: payload.email, groups: payload.groups ?? [], mp: true };
 }
 
@@ -543,6 +547,8 @@ export function withRoles(ctx, user) {
     roleAdmin: assignment.admin === true,
     roleSource: assignment.source,
   };
+  // Provenance only when true, so every pre-change identity shape is unchanged.
+  if (assignment.selfSelected === true) withRolesUser.roleSelfSelected = true;
   // Admission view (role-system D4): identity groups win when present; with
   // none, the roles' mapped groups stand in. Every existing visibility filter
   // reads `user.groups`, so substituting here is what grants role-mapped

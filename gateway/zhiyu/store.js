@@ -344,6 +344,16 @@ export function createZhiyuStore({ file }) {
   // rows older than N days". The primary key already covers (room_id, seq);
   // this one keeps the age filter off a full scan.
   db.exec(`CREATE INDEX IF NOT EXISTS idx_zy_room_messages_kind_created ON zy_room_messages (kind, created_at)`);
+  // Request-level idempotency (fix-zhiyu-room-message-idempotency): a client
+  // retry reuses its clientMsgId, so at most one row exists per
+  // (room, sender, key). Partial index: keyless rows (all legacy callers) are
+  // never deduped. NULLs are distinct in SQLite, but the WHERE keeps it explicit.
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_room_messages') WHERE name = 'client_msg_id'`).get()) {
+    db.exec(`ALTER TABLE zy_room_messages ADD COLUMN client_msg_id TEXT`);
+  }
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_zy_room_messages_client_msg
+    ON zy_room_messages (room_id, sender_member_id, client_msg_id)
+    WHERE client_msg_id IS NOT NULL`);
   // Per-seat read position (openspec: add-caas-delivery-contract).
   //
   // WHY A SECOND TABLE and not a column on zy_room_messages: read state is
@@ -1443,14 +1453,25 @@ export function createZhiyuStore({ file }) {
     // seq allocation is max+1 inside the same write statement's transaction —
     // better-sqlite3 is synchronous single-writer, so two appends can never
     // interleave a seq.
-    messageAppend({ roomId, kind, senderMemberId = null, fromAgent = 0, visibility = "shared", content = "", meta = null, provenance = null, replyToSeq = null, createdAt = null }) {
+    messageAppend({ roomId, kind, senderMemberId = null, fromAgent = 0, visibility = "shared", content = "", meta = null, provenance = null, replyToSeq = null, createdAt = null, clientMsgId = null }) {
       const appendTx = db.transaction(() => {
+        // A client retry reuses clientMsgId: return the first row instead of
+        // appending a second one (and re-dispatching / re-billing its turn).
+        if (clientMsgId != null) {
+          const existing = db
+            .prepare(
+              `SELECT seq FROM zy_room_messages
+               WHERE room_id = ? AND sender_member_id IS ? AND client_msg_id = ?`,
+            )
+            .get(roomId, senderMemberId, clientMsgId);
+          if (existing) return { seq: existing.seq, duplicate: true };
+        }
         const seq = q.maxSeq.get(roomId).m + 1;
         const ts = createdAt ?? now();
         db.prepare(
           `INSERT INTO zy_room_messages
-            (room_id, seq, kind, sender_member_id, from_agent, visibility, content, meta, provenance, reply_to_seq, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            (room_id, seq, kind, sender_member_id, from_agent, visibility, content, meta, provenance, reply_to_seq, created_at, client_msg_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ).run(
           roomId,
           seq,
@@ -1463,12 +1484,13 @@ export function createZhiyuStore({ file }) {
           provenance,
           replyToSeq,
           ts,
+          clientMsgId,
         );
-        return seq;
+        return { seq, duplicate: false };
       });
-      const seq = appendTx();
+      const { seq, duplicate } = appendTx();
       this.roomTouch(roomId);
-      return { seq, row: this.messageAt(roomId, seq) };
+      return { seq, row: this.messageAt(roomId, seq), duplicate };
     },
     messageAt(roomId, seq) {
       const m = db.prepare(`SELECT * FROM zy_room_messages WHERE room_id = ? AND seq = ?`).get(roomId, seq);

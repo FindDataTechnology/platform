@@ -241,14 +241,20 @@ export function ZhiyuEmbedPage() {
       });
       if (r.status === 429) {
         setError("你说得有点快，请慢一点再来");
-        return;
+        throw new Error("rate limited");
       }
       if (!r.ok) {
         setError(r.status === 409 ? "本次会话已结束" : `发送失败（${r.status}）`);
-        return;
+        throw new Error(`send failed (${r.status})`);
       }
-      setComposer("");
       setError(null);
+    } catch (err) {
+      // Network rejection included: the composer keeps the draft, so the
+      // visitor can retry without retyping or re-uploading.
+      if (!(err instanceof Error) || !/^(rate limited|send failed)/.test(err.message)) {
+        setError("发送失败，请检查网络后重试");
+      }
+      throw err;
     } finally {
       setBusy(false);
     }
@@ -398,6 +404,7 @@ export function ZhiyuEmbedPage() {
           )}
           <RoomComposer
             roomId={visit?.roomId ?? ""}
+            attachmentContext={{ widgetToken: token, tty }}
             value={composer}
             onChange={setComposer}
             placeholder="输入消息…可直接 @接待分身，或上传文件"

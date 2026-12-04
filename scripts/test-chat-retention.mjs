@@ -21,10 +21,12 @@ import fs from "node:fs";
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "chat-retention-"));
 process.env.DB_PATH = path.join(tmpRoot, "app.db");
 process.env.SESSIONS_STORE_DIR = path.join(tmpRoot, "sessions-store");
+process.env.DSH_HOME = path.join(tmpRoot, "dsh");
 fs.mkdirSync(process.env.SESSIONS_STORE_DIR, { recursive: true });
 
 const db = await import("../db.js");
 const retention = await import("../server/chat-retention.js");
+const custody = await import("../server/custody-retention.js");
 
 await db.initDb();
 assert.ok(db.isDbReady(), "DB should be ready after initDb");
@@ -128,5 +130,35 @@ test("an empty window is reported as disabled in the status read", () => {
   } finally {
     if (prev === undefined) delete process.env.CHAT_RETENTION_DAYS;
     else process.env.CHAT_RETENTION_DAYS = prev;
+  }
+});
+
+// fix-retention-transcripts-not-deleted: the policy sweep must remove the
+// transcripts of the sessions it prunes. Otherwise the deleted rows are a
+// projection that rebuild-chat-index can resurrect, and the disk never drops.
+test("policy sweep removes the pruned cron transcripts, not the surviving ones", async () => {
+  const oldId = `cron-jobA--run-old-${seq++}`;
+  const freshId = `cron-jobA--run-fresh-${seq++}`;
+  db.upsertSession(oldId, "old cron", iso(200 * DAY), iso(200 * DAY));
+  db.upsertSession(freshId, "fresh cron", iso(1 * DAY), iso(1 * DAY));
+  const scope = "--app--";
+  const mkTranscript = (id) => {
+    const dir = path.join(process.env.DSH_HOME, "sessions", scope, id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "session.jsonl.zstd"), "x");
+    return dir;
+  };
+  const oldDir = mkTranscript(oldId);
+  const freshDir = mkTranscript(freshId);
+  custody.writePolicy({ kind: "cron", windowDays: 90 }, db.getDb());
+  try {
+    const r = await retention.pruneByPolicy({ now: Date.now() });
+    assert.ok(r.removed >= 1, `expected the old cron session to be pruned, got ${JSON.stringify(r)}`);
+    assert.ok(!db.sessionExists(oldId), "pruned row is gone");
+    assert.ok(!fs.existsSync(oldDir), "pruned transcript directory is gone (no resurrection)");
+    assert.ok(db.sessionExists(freshId), "inside-window session survives");
+    assert.ok(fs.existsSync(freshDir), "its transcript is untouched");
+  } finally {
+    custody.writePolicy({ kind: "cron", windowDays: 0 }, db.getDb());
   }
 });

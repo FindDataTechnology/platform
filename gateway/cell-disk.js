@@ -230,8 +230,31 @@ export async function evictLeastRecentlyUsed(cells, limitBytes, { protectUserId 
   return { totalBytes: total, evicted, failed, wouldEvict };
 }
 
+/**
+ * Free an over-limit cell's own workspace so it can wake. Its workspace is the
+ * only regenerable part of a cell (platform-cell-state-protection); a cell that
+ * wakes with none gets an empty one from the spawner's mkdir. Gated by
+ * `CELL_WORKSPACE_EVICT` like the plateau eviction: with the switch off this is
+ * a dry run and the caller still refuses, so deletion never happens by default.
+ */
+export async function evictOverCellWorkspace({
+  root,
+  userId,
+  reading,
+  evict = workspaceEvictEnabled(),
+  removeDir = rm,
+  log = () => {},
+}) {
+  if (reading?.state !== "over") return { evicted: false, wouldEvict: false };
+  const r = await evictLeastRecentlyUsed(
+    [{ userId, root, workspaceBytes: reading.workspaceBytes || 0, lastActiveMs: 0 }],
+    0,
+    { removeDir, log, evict },
+  );
+  return { ...r, evicted: r.evicted.length > 0 };
+}
+
 // ── /data capacity budget (park-platform-cells 0.3) ─────────────────────────
-//
 // Refuse a heavy write while there is still headroom, instead of letting the
 // node walk to kubelet's eviction line. The line is ~10% of the disk
 // (2.9G on this 30G node); the reserve is deliberately larger than that so the

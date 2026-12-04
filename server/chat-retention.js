@@ -7,7 +7,9 @@
 //
 // 剪的是索引，不是对话: chat-history spec 已把 transcripts 定为 store of
 // record、索引是可重建投影，`scripts/rebuild-chat-index.mjs` 能从 transcripts
-// 把被剪的会话原样建回来。transcripts 本模块一行都不碰。
+// 把被剪的会话原样建回来。正因如此，策略清扫必须**同时**删除被剪会话的
+// transcripts——只删索引会让重建把对话复活、磁盘也永不下降（fix-retention-
+// transcripts-not-deleted）。
 //
 // cell 是长期驻留的 (CELL_IDLE_REAP_SECS 默认 0 = 不回收)，所以"开机剪一次"
 // 在这里等于"永不剪" — 就是 2026-10-10 trace 库长到 8GB 的那条失效模式。
@@ -44,13 +46,18 @@ export function resolveRetentionDays(env = process.env) {
 export async function pruneByPolicy({ actor = "scheduler", now = Date.now() } = {}) {
   if (!isDbReady()) return { removed: 0, skipped: "db-unavailable" };
   try {
-    const { readPolicy, planPrune, applyPrune } = await import("./custody-retention.js");
+    const { readPolicy, planPrune, applyPrune, removeTranscriptDirs } = await import("./custody-retention.js");
     const plan = planPrune(readPolicy(), getDb(), now);
     if (!plan.sessions.length) { lastSweep = { at: now, removed: 0, policy: true }; return { removed: 0 }; }
     const result = applyPrune(plan, { actor, note: "scheduled policy sweep", now });
-    lastSweep = { at: now, removed: result.sessions, policy: true };
-    console.log(`[chat-retention] policy sweep removed ${result.sessions} session(s)`);
-    return { removed: result.sessions, transcripts: result.transcripts };
+    // The index is a projection of the transcripts; deleting only the rows
+    // leaves the conversation rebuildable and the disk full. So the sweep
+    // removes the cron transcripts the plan named, exactly like the manual
+    // apply with includeTranscripts.
+    const transcriptsRemoved = removeTranscriptDirs(result.transcripts);
+    lastSweep = { at: now, removed: result.sessions, transcriptsRemoved, policy: true };
+    console.log(`[chat-retention] policy sweep removed ${result.sessions} session(s), ${transcriptsRemoved} transcript dir(s)`);
+    return { removed: result.sessions, transcripts: result.transcripts, transcriptsRemoved };
   } catch (e) {
     const msg = String(e?.message || e);
     lastSweep = { at: now, removed: 0, error: msg };

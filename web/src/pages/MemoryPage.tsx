@@ -7,8 +7,8 @@
 // .test.mjs 直测），后端零新增面。
 
 import { PageShell } from "@/components/ui/page-shell";
-import { SkeletonList, EmptyState } from "@/components/ui/states-kit";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { SkeletonList, EmptyState, UnavailableState } from "@/components/ui/states-kit";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import {
@@ -108,12 +108,22 @@ export function entryHarness(metadata: unknown): string {
 // 此处局部补型，不动公共 API 面）。
 type MemoryEntryRow = MemoryEntry & { metadata?: { harness?: string } | string | null };
 
+// 降级分派（memory-degraded-recoverable）：只有「真未配置」是不可恢复的终态；
+// 令牌不可用/超时/上游 5xx 都是此刻读不到，恢复后重试即可——之前二者同码，
+// 一次瞬时 503 被误报成「此部署未接入记忆服务」。未知 code 一律按可恢复处理。
+export type DegradedKind = "not-configured" | "unavailable";
+export function degradedKindForCode(code: string | null | undefined): DegradedKind {
+  return code === "memory_not_configured" ? "not-configured" : "unavailable";
+}
+
 export function MemoryPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [items, setItems] = useState<MemoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [degraded, setDegraded] = useState<string | null>(null);
+  const [degraded, setDegraded] = useState<DegradedKind | null>(null);
+  // 自动重试只发一次：失败后 4s 重试；再失败就让用户决定，避免打满上游。
+  const autoRetriedRef = useRef(false);
   const [layer, setLayer] = useState<string | null>(null);
   const [tier, setTier] = useState<string | null>(null);
   const [scope, setScope] = useState<string>("");
@@ -175,9 +185,10 @@ export function MemoryPage() {
     try {
       const out = await listMemoryEntries(q);
       setItems(out.items);
+      autoRetriedRef.current = false;
     } catch (e) {
       const code = (e as { code?: string }).code ?? "";
-      setDegraded(code === "memory_unavailable" ? t("memory.degraded.unavailable") : String((e as Error).message));
+      setDegraded(degradedKindForCode(code));
       setItems([]);
     } finally {
       setLoading(false);
@@ -187,6 +198,14 @@ export function MemoryPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // 可恢复的降级：服务恢复后自动重试一次（一次而已；再失败交给重试按钮）。
+  useEffect(() => {
+    if (degraded !== "unavailable" || autoRetriedRef.current) return;
+    autoRetriedRef.current = true;
+    const timer = setTimeout(() => void load(), 4000);
+    return () => clearTimeout(timer);
+  }, [degraded, load]);
 
   const runPromotionGesture = async (kind: "accept" | "ignore", path: string) => {
     setBusyPromotion(path);
@@ -460,10 +479,19 @@ export function MemoryPage() {
             />
           </div>
         ) : null}
-        {degraded ? (
-          <div className="rounded-md border border-border bg-muted/40 p-4 text-sm text-muted-foreground" data-testid="memory-degraded">
-            {degraded}
+        {degraded === "not-configured" ? (
+          <div className="rounded-md border border-border bg-muted/40 p-4 text-sm text-muted-foreground" data-testid="memory-degraded" data-degraded-kind="not-configured">
+            {t("memory.degraded.unavailable")}
           </div>
+        ) : degraded === "unavailable" ? (
+          <UnavailableState
+            data-testid="memory-degraded"
+            data-degraded-kind="unavailable"
+            title={t("memory.degraded.readFailedTitle")}
+            hint={t("memory.degraded.readFailedHint")}
+            onRetry={() => void load()}
+            retryLabel={t("memory.degraded.retry")}
+          />
         ) : loading ? (
           <SkeletonList rows={4} />
         ) : items.length === 0 ? (

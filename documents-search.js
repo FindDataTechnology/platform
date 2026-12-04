@@ -199,10 +199,13 @@ const TRIGRAM_MIN_CHARS = 3;
 //                         then LIKE. Never the trigram table: 0 hits guaranteed.
 // `via` on each hit records which path produced it, so a degraded/unranked
 // result is distinguishable from a ranked one.
-export function searchLibrary(query, { collectionId = null, docId = null, limit = 10, groups } = {}) {
+export function searchLibrary(query, { collectionId = null, docId = null, collectionIds = null, limit = 10, groups } = {}) {
   const q = String(query || "").trim();
   if (!q) return [];
-  const filters = { collectionId, docId, limit };
+  // collectionIds pushes the caller's visibility boundary into the query, so
+  // `limit` ranks WITHIN the visible set instead of cutting the whole library
+  // first and filtering after (a visible hit ranked below the cutoff vanished).
+  const filters = { collectionId, docId, collectionIds, limit };
   // `via` is attached ONLY when the hit did not come from the default path.
   //
   // The contract has two clauses that pull against each other: "关闭态检索结果

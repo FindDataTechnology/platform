@@ -171,7 +171,20 @@ export async function uploadAttachment<FileLike>(opts: {
   }
 }
 
-/** Room attachment content path — one rule, four clients. */
-export function attachmentContentPath(roomId: string, attachmentId: string): string {
+/** Room attachment content path — one rule, four clients.
+ *
+ * A guest reads through the widget lane: the member route authorizes a user
+ * seat, which a guest pass does not have. The widget token + guest tty are the
+ * guest's equivalent credential.
+ */
+export function attachmentContentPath(
+  roomId: string,
+  attachmentId: string,
+  ctx?: { widgetToken?: string; tty?: string | null },
+): string {
+  if (ctx?.widgetToken) {
+    const q = ctx.tty ? `?tty=${encodeURIComponent(ctx.tty)}` : "";
+    return `/api/zhiyu/widget/${encodeURIComponent(ctx.widgetToken)}/attachments/${encodeURIComponent(attachmentId)}/content${q}`;
+  }
   return `/api/zhiyu/rooms/${encodeURIComponent(roomId)}/attachments/${encodeURIComponent(attachmentId)}/content`;
 }

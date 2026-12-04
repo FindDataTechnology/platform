@@ -2233,6 +2233,7 @@ export class ChildManager {
       // (see fleet-bridge-rows.js — an origin-shaped base answers 404 "unknown
       // satellite endpoint" from the satellite host itself).
       bridgeBase: this.fleetBridge.base ?? "",
+      hostToken: this.fleetBridge.hostToken ?? "",
       owner,
     });
   }

@@ -101,6 +101,7 @@
     "title": "トレース",
     "description": "ターンごとのトレース：LLM リクエスト、ツール呼び出し、すべてのイベントを順に表示。",
     "errorsOnly": "エラーのみ",
+    "loadFailed": "トレースを読み込めませんでした: {{error}}",
     "loading": "読み込み中…",
     "empty": "トレースはまだありません。次のチャットから記録されます。",
     "back": "トレース一覧へ戻る",
@@ -179,6 +180,7 @@
   "modelsPage": {
     "title": "モデル",
     "defaultLabel": "デフォルト",
+    "loadFailed": "プロバイダーを読み込めませんでした: {{error}}",
     "addProvider": "プロバイダーを追加",
     "editProvider": "プロバイダーを編集",
     "addHint": "OpenAI互換のLLMプロバイダーを追加します。",
@@ -4099,6 +4101,7 @@
     "title": "エージェントチーム",
     "create": "エージェントチームを作成",
     "empty": "エージェントチームがありません。右上から作成してください",
+    "loadFailed": "チームを読み込めませんでした: {{error}}",
     "aiDraft": "AI にチームを起草させる",
     "aiDraftPrompt": "エージェントチームを起草します：まず目標を。メンバーと役割は私が詰めます。",
     "archivedGroup": "アーカイブ済み（{{count}}）",
@@ -5005,6 +5008,7 @@
       "agent_busy": "{{name}} は回答中です。あとで呼んでください",
       "settle_unbilled": "{{name}} は課金なしで応答しました — この席に課金キーがありません（設定漏れ）",
       "settle_unbilled_expected": "{{name}} は課金なしで応答しました（デモルームのため想定内）",
+      "settle_failed": "{{name}} の回答は決済できませんでした（{{code}}）— 課金されていない可能性があります",
       "agent_failed_retryable": "{{name}} は混雑中です（上流の制限・揺らぎ）。しばらくしてから再度お試しください",
       "agent_unrouted": "{{name}} はこのデプロイにルートがありません — エージェントマーケットで有効にしてください",
       "agent_failed": "{{name}} は回答できませんでした",
@@ -5133,7 +5137,10 @@
     "loading": "記憶を読み込み中…",
     "empty": "まだ記憶はありません。チャットで「覚えておいて」と言ってみてください。",
     "degraded": {
-      "unavailable": "この環境には記憶サービスが未接続です。"
+      "unavailable": "この環境には記憶サービスが未接続です。",
+      "readFailedTitle": "記憶を一時的に読み取れません",
+      "readFailedHint": "しばらくすると回復する場合があります。ページを再読み込みせずに再試行できます。",
+      "retry": "再試行"
     },
     "openInLibrary": "成果で開く",
     "projects": "プロジェクト",
@@ -5413,6 +5420,7 @@
       "title": "マシン履歴",
       "loading": "読み込み中…",
       "empty": "まだ履歴イベントはありません。オンライン/オフラインの切替、期待値の変更、収束の結果がここに記録されます。",
+      "loadFailed": "マシン履歴を読み込めませんでした: {{error}}",
       "expand": "全{{n}}件を表示",
       "collapse": "折りたたむ",
       "presenceFlip": "{{from}} → {{to}}",
@@ -5552,7 +5560,11 @@
       "candidate": "評価待ち",
       "evaluated": "評価済み・確認待ち",
       "promoted": "有効",
-      "rejected": "却下"
+      "rejected": "却下",
+      "unevaluated": "未評価",
+      "unevaluable": "評価不可",
+      "failed": "評価不合格",
+      "passed": "評価済み・確認待ち"
     },
     "unevaluatedHint": "未評価：受け入れはできません（評価できていない＝合格ではありません）"
   },
@@ -6140,7 +6152,11 @@
       "candidate": "評価待ち",
       "evaluated": "passed gate",
       "promoted": "live",
-      "rejected": "rejected"
+      "rejected": "rejected",
+      "unevaluated": "未評価",
+      "unevaluable": "評価不可",
+      "failed": "評価不合格",
+      "passed": "評価済み・確認待ち"
     },
     "unevaluatedHint": "未評価：受け入れはできません（評価できていない＝合格ではありません）"
   },

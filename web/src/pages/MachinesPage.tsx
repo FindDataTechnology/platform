@@ -17,7 +17,7 @@
 
 import { PageShell } from "@/components/ui/page-shell";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/states-kit";
+import { EmptyState, ErrorState } from "@/components/ui/states-kit";
 import { Laptop } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -192,23 +192,41 @@ function historyCopy(e: HistoryEvent, t: (k: string, o?: Record<string, unknown>
 
 function HistoryTimeline({ deviceId, t }: { deviceId: string; t: (k: string, o?: Record<string, unknown>) => string }) {
   const [events, setEvents] = useState<HistoryEvent[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [reload, setReload] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reload is the retry trigger, not a value this effect reads.
   useEffect(() => {
     let alive = true;
     setEvents(null);
+    setError(null);
     setExpanded(false);
     fetch(`/api/machines/${encodeURIComponent(deviceId)}/history`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((doc) => {
         if (alive) setEvents(Array.isArray(doc.history) ? doc.history : []);
       })
-      .catch(() => {
-        if (alive) setEvents([]);
+      .catch((e) => {
+        // A failed read is not "no events": keep the error, never the empty copy.
+        if (alive) {
+          setEvents([]);
+          setError((e as Error).message);
+        }
       });
     return () => {
       alive = false;
     };
-  }, [deviceId]);
+  }, [deviceId, reload]);
+  if (error) {
+    return (
+      <ErrorState
+        message={t("machines.history.loadFailed", { error })}
+        onRetry={() => setReload((n) => n + 1)}
+        retryLabel={t("common.retry")}
+        data-testid="machine-history-error"
+      />
+    );
+  }
   if (events === null) {
     return <p className="text-xs text-muted-foreground">{t("machines.history.loading")}</p>;
   }

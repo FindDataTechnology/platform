@@ -134,4 +134,28 @@ test.describe("Models page", () => {
     const del = await page.request.delete(`/api/llm/providers/${id}`);
     expect(del.status()).toBe(409);
   });
+
+  test("providers 500 shows error + retry, never the empty state", async ({ page }) => {
+    let fail = true;
+    await page.route("**/api/llm/providers", (route) =>
+      fail
+        ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "providers down" }) })
+        : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ providers: [] }) }),
+    );
+    await page.route("**/api/llm/default", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ modelId: null }) }),
+    );
+    await pinLocaleEn(page);
+    await page.goto(PAGE_URL);
+
+    // Failure is an error state, not "No providers configured".
+    await expect(page.getByTestId("models-error")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/No providers configured/)).toHaveCount(0);
+
+    // Retry succeeds with an actually-empty list: NOW the empty state is honest.
+    fail = false;
+    await page.getByTestId("models-error").getByRole("button", { name: "Retry" }).click();
+    await expect(page.getByTestId("models-error")).toHaveCount(0, { timeout: 10000 });
+    await expect(page.getByText(/No providers configured/)).toBeVisible();
+  });
 });

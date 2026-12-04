@@ -101,6 +101,7 @@
     "title": "Traçage",
     "description": "Trace par tour : chaque requête LLM, appel d'outil et événement dans l'ordre.",
     "errorsOnly": "Erreurs uniquement",
+    "loadFailed": "Impossible de charger les traces : {{error}}",
     "loading": "Chargement…",
     "empty": "Aucune trace pour l'instant. L'enregistrement commence au prochain tour de chat.",
     "back": "Retour aux traces",
@@ -179,6 +180,7 @@
   "modelsPage": {
     "title": "Modèles",
     "defaultLabel": "Par défaut",
+    "loadFailed": "Impossible de charger les fournisseurs : {{error}}",
     "addProvider": "Ajouter un fournisseur",
     "editProvider": "Modifier le fournisseur",
     "addHint": "Ajoutez un fournisseur LLM compatible OpenAI.",
@@ -4099,6 +4101,7 @@
     "title": "Équipes d'agents",
     "create": "Créer une équipe",
     "empty": "Aucune équipe d'agents — créez la première",
+    "loadFailed": "Impossible de charger les équipes : {{error}}",
     "aiDraft": "Laisser l’IA rédiger une équipe",
     "aiDraftPrompt": "Rédige une équipe d'agents : commence par l'objectif, j'affinerai les membres et les rôles.",
     "archivedGroup": "Archivées ({{count}})",
@@ -5005,6 +5008,7 @@
       "agent_busy": "{{name}} répond ; réessayez plus tard",
       "settle_unbilled": "{{name}} a répondu sans facturation — ce siège n'a pas de clé de facturation (défaut de configuration)",
       "settle_unbilled_expected": "{{name}} a répondu sans facturation (salle de démonstration, attendu)",
+      "settle_failed": "La réponse de {{name}} n'a pas pu être réglée ({{code}}) — elle peut ne pas être facturée",
       "agent_failed_retryable": "{{name}} est occupé (limitation/instabilité amont) — réessayez bientôt",
       "agent_unrouted": "{{name}} n'a pas de route dans ce déploiement — activez-le dans le marché des agents",
       "agent_failed": "{{name}} n'a pas pu répondre",
@@ -5133,7 +5137,10 @@
     "loading": "Lecture de la mémoire…",
     "empty": "Pas encore de mémoire. Dites « retiens ceci » dans le chat.",
     "degraded": {
-      "unavailable": "Ce déploiement n'a pas encore de service de mémoire."
+      "unavailable": "Ce déploiement n'a pas encore de service de mémoire.",
+      "readFailedTitle": "La mémoire est temporairement illisible",
+      "readFailedHint": "Elle peut revenir bientôt. Réessayez sans recharger la page.",
+      "retry": "Réessayer"
     },
     "openInLibrary": "Ouvrir dans la bibliothèque",
     "projects": "Projets",
@@ -5413,6 +5420,7 @@
       "title": "Historique de la machine",
       "loading": "Chargement…",
       "empty": "Aucun événement pour l'instant. Les bascules d'état, les modifications d'attentes et les résultats de convergence seront consignés ici.",
+      "loadFailed": "Impossible de charger l'historique de la machine : {{error}}",
       "expand": "Voir les {{n}}",
       "collapse": "Réduire",
       "presenceFlip": "{{from}} → {{to}}",
@@ -5552,7 +5560,11 @@
       "candidate": "En attente d'évaluation",
       "evaluated": "évaluée, à confirmer",
       "promoted": "active",
-      "rejected": "rejetée"
+      "rejected": "rejetée",
+      "unevaluated": "Non évalué",
+      "unevaluable": "Non évaluable",
+      "failed": "Évaluation échouée",
+      "passed": "Évaluée, à confirmer"
     },
     "unevaluatedHint": "Non évalué : l'acceptation est indisponible (non évalué n'est jamais réussi)"
   },
@@ -6140,7 +6152,11 @@
       "candidate": "En attente d'évaluation",
       "evaluated": "passed gate",
       "promoted": "live",
-      "rejected": "rejected"
+      "rejected": "rejected",
+      "unevaluated": "Non évalué",
+      "unevaluable": "Non évaluable",
+      "failed": "Évaluation échouée",
+      "passed": "Évaluée, à confirmer"
     },
     "unevaluatedHint": "Non évalué : l'acceptation est indisponible (non évalué n'est jamais réussi)"
   },

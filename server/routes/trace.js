@@ -40,7 +40,9 @@ export function registerTraceRoutes(ctx) {
       const limit = Math.min(Number(req.query.limit) || 50, 200);
       const offset = Math.max(Number(req.query.offset) || 0, 0);
       const sessionId = req.query.sessionId ? String(req.query.sessionId) : undefined;
-      let turns = traceModule.listTurns({ limit, offset, sessionId });
+      const errorsOnly = req.query.errorsOnly === "1" || req.query.errorsOnly === "true";
+      let turns = traceModule.listTurns({ limit, offset, sessionId, errorsOnly });
+      const total = traceModule.countTurns({ sessionId, errorsOnly });
       // Drop turns whose session the requester may not read. Pagination is the
       // requested window (offset/limit) BEFORE this filter, so a page can come
       // back shorter than `limit` — honest, versus handing back someone else's
@@ -65,7 +67,7 @@ export function registerTraceRoutes(ctx) {
       } catch (e) {
         console.warn(`[trace] fleet annotation skipped: ${e?.message || e}`);
       }
-      res.json({ turns: annotated });
+      res.json({ turns: annotated, total });
     } catch (err) {
       console.error("[trace] list error:", err.message);
       res.status(500).json({ error: err.message });

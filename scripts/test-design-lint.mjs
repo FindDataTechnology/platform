@@ -55,6 +55,13 @@ test("native confirm forms all counted, identifiers not mistaken", () => {
   assert.equal(c["native-confirm"], 2);
 });
 
+test("native prompt forms are counted too, identifiers/notes not mistaken", () => {
+  const c = scanText(`window.prompt("x") — if (prompt("y")) — myPrompt(z) — openPrompt() — PromptDialog(...)`);
+  assert.equal(c["native-confirm"], 2);
+  // A prose mention without a call paren (ResourcesPage's note) is not debt.
+  assert.deepEqual(scanText(`// the surface's own row, not a window.prompt): the`), {});
+});
+
 test("raw rgba( is debt", () => {
   const c = scanText(`boxShadow: "0 0 0 1px rgba(0,0,0,.2)"`);
   assert.equal(c["raw-rgba"], 1);

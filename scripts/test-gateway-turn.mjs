@@ -27,6 +27,9 @@ process.env.CRON_STORAGE_PATH = tmpRoot;
 process.env.DB_PATH = path.join(tmpRoot, "app.db");
 process.env.PLATFORM_DATA_DIR = tmpRoot;
 process.env.DSH_HOME = path.join(tmpRoot, "dsh");
+// fix-cell-gateway-secret-fail-open: the door is fail-closed, so every normal
+// turn below presents the gateway secret the real gateway always sends.
+process.env.CELL_GATEWAY_SECRET = "s3cret";
 fs.mkdirSync(process.env.DSH_HOME, { recursive: true });
 
 const cron = await import("../cron.js");
@@ -106,13 +109,16 @@ async function startServer(ctx) {
   const server = app.listen(0, "127.0.0.1");
   await new Promise((r) => server.once("listening", r));
   const base = `http://127.0.0.1:${server.address().port}`;
-  const call = (body, headers = {}) =>
-    fetch(`${base}/api/gateway/sync-turn`, {
+  const send = (path, body, headers) =>
+    fetch(`${base}${path}`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-forwarded-email": OWNER, ...headers },
       body: JSON.stringify(body),
     }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
-  return { server, call };
+  const call = (body, headers = {}) =>
+    send("/api/gateway/sync-turn", body, { "x-cloud-gateway-secret": "s3cret", ...headers });
+  const callWithoutSecret = (body, headers = {}) => send("/api/gateway/sync-turn", body, headers);
+  return { server, call, callWithoutSecret };
 }
 
 const VALID = { fleetId: FLEET, memberId: POST, text: "请报一下今天的进度" };
@@ -136,20 +142,42 @@ test("a turn returns the post's text synchronously", async () => {
   }
 });
 
-test("the gateway secret is required when one is configured", async () => {
-  process.env.CELL_GATEWAY_SECRET = "s3cret";
+test("the gateway secret is required — no secret, forged identity ⇒ no turn", async () => {
   const ctx = makeCtx();
-  const { server, call } = await startServer(ctx);
+  const { server, call, callWithoutSecret } = await startServer(ctx);
   try {
-    const denied = await call(VALID);
+    const denied = await callWithoutSecret(VALID, { "x-forwarded-email": OWNER });
     assert.equal(denied.status, 401, "no secret ⇒ no turn (a browser must not drive the runtime)");
     assert.equal(ctx.dshBridge.prompts.length, 0, "and nothing ran");
 
-    const allowed = await call(VALID, { "x-cloud-gateway-secret": "s3cret" });
+    const forged = await callWithoutSecret(VALID, {
+      "x-forwarded-email": OWNER,
+      "x-cloud-gateway-secret": "guessed",
+    });
+    assert.equal(forged.status, 401, "a wrong secret is not a secret");
+
+    const allowed = await call(VALID);
     assert.equal(allowed.status, 200);
     assert.equal(allowed.body.ok, true);
   } finally {
-    delete process.env.CELL_GATEWAY_SECRET;
+    server.close();
+  }
+});
+
+test("with no secret configured at all, the door stays shut", async () => {
+  const saved = process.env.CELL_GATEWAY_SECRET;
+  delete process.env.CELL_GATEWAY_SECRET;
+  const ctx = makeCtx();
+  const { server, call, callWithoutSecret } = await startServer(ctx);
+  try {
+    // Even a forged identity + any header must not be admitted.
+    const r = await callWithoutSecret(VALID, { "x-forwarded-email": OWNER, "x-cloud-gateway-secret": "" });
+    assert.equal(r.status, 401, "unconfigured secret fails closed");
+    const withCallSecret = await call(VALID);
+    assert.equal(withCallSecret.status, 401);
+    assert.equal(ctx.dshBridge.prompts.length, 0);
+  } finally {
+    process.env.CELL_GATEWAY_SECRET = saved;
     server.close();
   }
 });

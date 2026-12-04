@@ -21,7 +21,7 @@
 //     --data-dir /data --dsh-home /opt/dsh-home --cell-root /data/cells [--dry-run]
 
 import { parseArgs } from "node:util";
-import { cp, mkdir, readdir, stat, access } from "node:fs/promises";
+import { cp, mkdir, readdir, rename, rm, stat, access } from "node:fs/promises";
 import path from "node:path";
 import { userIdFor } from "../gateway/spawner.js";
 
@@ -155,16 +155,35 @@ for (const step of plan) {
   }
 }
 
+// Atomic migration (fix-migration-atomic): copy into a staging tree INSIDE the
+// cell root (same filesystem, so every move is a rename), stamp/verify it, and
+// only then move the finished entries into place. A crash or a failed copy
+// leaves the final targets untouched, so the run can simply be repeated —
+// previously a half-copied target refused every retry ("target not empty").
+const stageRoot = path.join(cellRoot, `.migrate-${userId}-${process.pid}-${Date.now()}`);
+const stage = (p) => {
+  const rel = path.relative(cellRoot, p);
+  if (rel.startsWith("..") || path.isAbsolute(rel)) throw new Error(`migration target escapes cell root: ${p}`);
+  return path.join(stageRoot, rel);
+};
+const stagedPlan = plan.map((s) => ({ ...s, final: s.mkdir || s.to, to: s.to && stage(s.to), mkdir: s.mkdir && stage(s.mkdir) }));
+
 let copied = 0;
-for (const step of plan) {
-  if (step.mkdir) {
-    await mkdir(step.mkdir, { recursive: true });
-    continue;
+try {
+  await mkdir(stageRoot, { recursive: true });
+  for (const step of stagedPlan) {
+    if (step.mkdir) {
+      await mkdir(step.mkdir, { recursive: true });
+      continue;
+    }
+    await mkdir(path.dirname(step.to), { recursive: true });
+    await cp(step.from, step.to, { recursive: true, force: true, errorOnExist: false });
+    copied += 1;
+    console.log(`✓ ${step.note}`);
   }
-  await mkdir(path.dirname(step.to), { recursive: true });
-  await cp(step.from, step.to, { recursive: true, force: true, errorOnExist: false });
-  copied += 1;
-  console.log(`✓ ${step.note}`);
+} catch (err) {
+  await rm(stageRoot, { recursive: true, force: true }).catch(() => {});
+  fail(`copy failed part-way (${err?.message || err}); final targets untouched, run again`);
 }
 
 // Ownership attribution (session-ownership: a scoped list matches owner
@@ -174,7 +193,7 @@ for (const step of plan) {
 // copy only. The source tree stays byte-identical for rollback.
 if (values["stamp-unowned"]) {
   const { default: Database } = await import("better-sqlite3");
-  const cellDb = new Database(path.join(userRoot, "data", "data", "app.db"));
+  const cellDb = new Database(stage(path.join(userRoot, "data", "data", "app.db")));
   const info = cellDb
     .prepare("UPDATE chat_sessions SET owner = ? WHERE owner IS NULL OR owner = ''")
     .run(email);
@@ -186,11 +205,12 @@ if (values["stamp-unowned"]) {
 // Byte accounting (4.2): recount what landed and compare against the plan.
 // SQLite sidecars (-wal/-shm) are excluded on both sides: the stamp step's
 // clean close checkpoints and REMOVES them by design, so counting them would
-// cry wolf on a healthy migration.
+// cry wolf on a healthy migration. Verify the staging tree so a mismatch never
+// reaches the final targets.
 const isSidecar = (p) => /-(wal|shm)$/.test(p);
 let landedFiles = 0;
 let landedBytes = 0;
-for (const step of plan) {
+for (const step of stagedPlan) {
   if (step.mkdir) continue;
   if (isSidecar(step.to)) continue;
   const { files, bytes } = await sizeOf(step.to).catch(() => ({ files: 0, bytes: 0 }));
@@ -199,8 +219,25 @@ for (const step of plan) {
 }
 const plannedFiles = totalFiles - plan.filter((s) => s.to && isSidecar(s.to)).length;
 const plannedBytes = totalBytes;
-console.log(`\n${copied} copy step(s); landed ${landedFiles} files, ${mb(landedBytes)} (planned ${plannedFiles} files, ${mb(plannedBytes)})`);
+console.log(`\n${copied} copy step(s); staged ${landedFiles} files, ${mb(landedBytes)} (planned ${plannedFiles} files, ${mb(plannedBytes)})`);
 if (landedFiles !== plannedFiles) {
-  fail(`file-count mismatch: landed ${landedFiles} vs planned ${plannedFiles} — inspect the target tree before proceeding`);
+  await rm(stageRoot, { recursive: true, force: true }).catch(() => {});
+  fail(`file-count mismatch: staged ${landedFiles} vs planned ${plannedFiles} — nothing moved, inspect the source tree`);
 }
+
+// Commit: one rename per top-level entry. If any rename fails, remove the ones
+// already moved (the source is untouched, so rollback is just cleanup) and fail.
+const moved = [];
+try {
+  for (const entry of await readdir(stageRoot)) {
+    const to = path.join(cellRoot, entry);
+    await rename(path.join(stageRoot, entry), to);
+    moved.push(to);
+  }
+} catch (err) {
+  for (const p of moved) await rm(p, { recursive: true, force: true }).catch(() => {});
+  await rm(stageRoot, { recursive: true, force: true }).catch(() => {});
+  fail(`commit failed (${err?.message || err}); rolled back ${moved.length} moved entr(ies), source untouched`);
+}
+await rm(stageRoot, { recursive: true, force: true }).catch(() => {});
 console.log("✓ migration complete — old tree untouched (rollback = run the platform single-process against it)");

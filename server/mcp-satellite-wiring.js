@@ -18,6 +18,7 @@
 // Fail-open: any failure leaves `MCP_SATELLITE_HOST_URL` unset, so the patch
 // keeps its stdio entries and the cell behaves exactly as before.
 
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import yaml from "js-yaml";
@@ -116,13 +117,14 @@ export async function startCellSatelliteHost({ patchPath = null, entries = null,
   }
   const specs = entries ? satelliteSpecsFromEntries(entries, sharedNames) : satelliteSpecsFromPatch(patchPath);
   if (!specs.length) return { host: null, url: null, reason: "no shareable satellites in the composed patch" };
-  const host = createMcpSatelliteHost({ satellites: specs, port: 0, logger });
+  const authToken = randomBytes(24).toString("hex");
+  const host = createMcpSatelliteHost({ satellites: specs, port: 0, logger, authToken });
   try {
     await host.start({ awaitSatellites });
   } catch (err) {
     logger.error(`[satellite-host] start failed (falling back to per-dsh satellites): ${err?.message || err}`);
     await host.stop().catch(() => {});
-    return { host: null, url: null, reason: `start failed: ${err?.message || err}` };
+    return { host: null, url: null, authToken: null, reason: `start failed: ${err?.message || err}` };
   }
   const url = `http://127.0.0.1:${host.port}`;
   logger.log(
@@ -130,5 +132,5 @@ export async function startCellSatelliteHost({ patchPath = null, entries = null,
       (awaitSatellites ? ": " : " (connecting in background): ") +
       specs.map((s) => s.name).join(","),
   );
-  return { host, url, reason: "started" };
+  return { host, url, authToken, reason: "started" };
 }

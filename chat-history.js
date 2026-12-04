@@ -26,6 +26,7 @@ import { normalizeFunctionalRefs } from "./artifact-normalize.js";
 import * as resources from "./resources.js";
 import { storeDir } from "./paths.js";
 import { truncateTitle as truncateTitleShared } from "./lib/persistence.js";
+import { removeTranscriptDirs } from "./server/custody-retention.js";
 
 const TITLE_MAX = 60;
 
@@ -499,14 +500,21 @@ export async function deleteSession(id) {
     if (busyNow()) {
       throw new DeleteSessionError("active", "Cannot delete the active session; switch first");
     }
-    // dsh-side delete first: a failure is logged & swallowed, so the host-side
-    // SQLite/file cleanup is always the winning delete. The dsh entry is just
-    // an orphaned persistence-layer row that no host code path will ever look
-    // up again (listSessions, getSession all hit the SQLite mirror).
+    // dsh-side delete first. `session/delete` is best-effort (old runtimes have
+    // no such RPC), so a false/throw used to be swallowed and the index deleted
+    // anyway — leaving a transcript nothing would ever remove (fix-chat-delete-
+    // dsh-failure-orphan). When the runtime could not confirm, remove the
+    // transcript directory on the host as the fallback; only then is dropping
+    // the index safe.
     try {
-      await dshBridge.deleteSession?.(id);
+      const gone = await dshBridge.deleteSession?.(id);
+      if (gone === false) {
+        const removed = removeTranscriptDirs([id]);
+        console.warn(`[chat-history] dsh deleteSession for ${id} did not confirm; removed ${removed} transcript dir(s) on host`);
+      }
     } catch (err) {
-      console.warn(`[chat-history] dsh deleteSession for ${id} failed (ignored): ${err.message}`);
+      const removed = removeTranscriptDirs([id]);
+      console.warn(`[chat-history] dsh deleteSession for ${id} failed (${err.message}); removed ${removed} transcript dir(s) on host`);
     }
     // Host-side on-disk JSONL (if the legacy importer left one behind — under
     // dsh the live session file is null and there is nothing to unlink).

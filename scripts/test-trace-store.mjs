@@ -280,6 +280,27 @@ test("error turns are flagged", async () => {
   }
 });
 
+test("errorsOnly is a store-wide filter and the total counts the same set", async () => {
+  const { root, trace } = await freshStores();
+  try {
+    for (const id of ["turn-ok-1", "turn-err", "turn-ok-2"]) {
+      trace.bindTurn(id);
+      trace.record(ev("turn/start"), { sessionId: "s1", turnId: id });
+      trace.record(ev("turn/end", { reason: { kind: id === "turn-err" ? "error" : "stop" } }), { sessionId: "s1", turnId: id });
+    }
+    await sleep(700);
+    assert.equal(trace.listTurns({}).length, 3);
+    assert.equal(trace.countTurns({}), 3);
+    // The error is outside the first page of the unfiltered list, which is
+    // exactly why the filter must run in the store, not on the returned page.
+    assert.deepEqual(trace.listTurns({ errorsOnly: true }).map((t) => t.turnId), ["turn-err"]);
+    assert.equal(trace.countTurns({ errorsOnly: true }), 1);
+  } finally {
+    await trace.shutdownTrace();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("the store survives a write failure without breaking the caller", async () => {
   const { root, trace } = await freshStores();
   try {

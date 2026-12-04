@@ -426,6 +426,16 @@ export async function installPack({
   // The previous install's snapshot, read before the new rows land: what the
   // upgrade prune compares the new manifest against (null on a first install).
   const previous = db.getInstalledPack(packId);
+  // Downgrade gate (pack-installation spec: downgrade SHALL NOT be offered):
+  // installing an older version would prune rows only the newer version added
+  // (skills/bots are owned by the pack and swept on replace). Refuse unless the
+  // caller explicitly forces it — the same `force` uninstall/the prune gate uses.
+  if (previous && !force && ver < Number(previous.version)) {
+    throw Object.assign(
+      new Error(`Cannot downgrade pack '${packId}' from v${previous.version} to v${ver}; pass force to override`),
+      { status: 409, code: "pack-downgrade-refused", details: { installed: Number(previous.version), requested: ver } },
+    );
+  }
   const report = { skills: [], mcpServers: [], agents: [], bots: [] };
   const pruned = { skills: [], bots: [], keptModified: [] };
   const effects = { mcpChanged: false, catalogChanged: false, botsChanged: false };

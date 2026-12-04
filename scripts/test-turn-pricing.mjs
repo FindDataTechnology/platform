@@ -79,6 +79,19 @@ test("pricing cache: refresh fills, pricingFor reads synchronously, unpriced sta
   assert.ok(Math.abs(est.cacheReadUsd - 10000 * 1e-7) < 1e-12);
   assert.equal(est.cacheWriteUsd, 0, "no write price → no write cost (component absent, not a zero bill)");
   assert.equal(est.pricingAt, rates.pricingAt);
+  // A token-bearing component with no price makes the whole sum PARTIAL: it is
+  // not a complete price-table figure, even though the known components price.
+  assert.equal(est.partial, true, "cacheWrite has tokens but no price");
+  assert.deepEqual(est.missing, ["cacheWrite"]);
+  assert.equal(est.free, false);
+
+  // Fully priced → complete; an explicit zero price is FREE, not missing.
+  const full = estimateTurnCost({ input: 10, output: 5 }, { input: 1e-6, output: 2e-6, cacheWrite: null, cacheRead: null });
+  assert.equal(full.partial, false, "null price on a ZERO-token component is not a missing price");
+  assert.equal(full.free, false);
+  const free = estimateTurnCost({ input: 10, output: 5 }, { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 });
+  assert.equal(free.partial, false, "price 0 is a price, not an absence");
+  assert.equal(free.free, true, "all token-bearing components explicitly free");
 
   // Refill respects the unpriced TTL: a refresh without retryUnpriced skips
   // the unpriced model (no fetch burst per turn), retryUnpriced re-probes.

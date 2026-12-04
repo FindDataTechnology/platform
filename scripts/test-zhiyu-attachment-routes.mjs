@@ -129,6 +129,38 @@ test("guest door: pass required, then its own upload is room-visible", async () 
   }
 });
 
+test("guest reads its own uploaded attachment through the widget lane (old member route 401s)", async () => {
+  const { base, room, call, close } = await boot();
+  try {
+    const w = await call("POST", `/api/zhiyu/rooms/${room.id}/widget`, { allowlist: ["x.io"] });
+    const token = w.body.token ?? w.body.widget?.token ?? w.body.t?.token;
+    const REF = { referer: "https://x.io/page" };
+    const json = { "content-type": "application/json" };
+    const visit = await fetch(`${base}/zhiyu/widget/${token}/visit`, { method: "POST", headers: { ...json, ...REF }, body: "{}" });
+    const cookie = (visit.headers.getSetCookie?.() ?? [visit.headers.get("set-cookie")]).filter(Boolean)[0].split(";")[0];
+
+    const gup = await fetch(`${base}/api/zhiyu/widget/${token}/attachments`, { method: "POST", body: file("guest payload", "g.txt", "text/plain"), headers: { ...REF, cookie } });
+    const gbody = await gup.json();
+    assert.equal(gup.status, 201, `guest upload: ${gup.status} ${JSON.stringify(gbody)}`);
+    const aid = gbody.attachment.id;
+
+    // The OLD read path: the guest cookie is not a member session ⇒ 401.
+    const viaMember = await fetch(`${base}/api/zhiyu/rooms/${room.id}/attachments/${aid}/content`, { headers: { ...REF, cookie } });
+    assert.equal(viaMember.status, 401, "a guest pass cannot read through the member route");
+
+    // The guest read door: same row-visibility rule, own auth.
+    const viaWidget = await fetch(`${base}/api/zhiyu/widget/${token}/attachments/${aid}/content`, { headers: { ...REF, cookie } });
+    assert.equal(viaWidget.status, 200, "the guest can read the file it just uploaded");
+    assert.equal(await viaWidget.text(), "guest payload");
+
+    // No pass ⇒ refused; the door is not anonymous.
+    const anon = await fetch(`${base}/api/zhiyu/widget/${token}/attachments/${aid}/content`, { headers: REF });
+    assert.equal(anon.status, 401);
+  } finally {
+    close();
+  }
+});
+
 test("guest transcription without a credential refuses honestly and leaks nothing", async () => {
   const { base, room, call, close } = await boot();
   try {

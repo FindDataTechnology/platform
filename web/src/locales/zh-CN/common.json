@@ -101,6 +101,7 @@
     "title": "调用追踪",
     "description": "每轮运行的完整追踪：LLM 请求、工具调用与全部事件按序展示。",
     "errorsOnly": "仅显示错误",
+    "loadFailed": "加载追踪失败：{{error}}",
     "loading": "加载中…",
     "empty": "暂无追踪记录。下一轮对话开始后将自动记录。",
     "back": "返回列表",
@@ -179,6 +180,7 @@
   "modelsPage": {
     "title": "模型",
     "defaultLabel": "默认模型",
+    "loadFailed": "加载提供商失败：{{error}}",
     "addProvider": "添加供应商",
     "editProvider": "编辑供应商",
     "addHint": "添加一个兼容 OpenAI 的 LLM 供应商。",
@@ -4099,6 +4101,7 @@
     "title": "智能体团队",
     "create": "创建智能体团队",
     "empty": "还没有智能体团队，点右上角创建第一个",
+    "loadFailed": "团队列表加载失败：{{error}}",
     "aiDraft": "让 AI 起草一个团队",
     "aiDraftPrompt": "帮我起草一个智能体团队：先说目标，我来细化成员与分工。",
     "archivedGroup": "已归档（{{count}}）",
@@ -4977,6 +4980,7 @@
       "agent_busy": "{{name}} 正在作答，稍后再点它",
       "settle_unbilled": "{{name}} 本条回答未计费——该席位没有绑定计费键（配置缺口）",
       "settle_unbilled_expected": "{{name}} 本条回答未计费（展示模式，预期如此）",
+      "settle_failed": "{{name}} 本条回答结算失败（{{code}}），可能未扣费",
       "agent_failed_retryable": "{{name}} 正忙（上游限流/抖动），稍后可以再点它",
       "agent_unrouted": "{{name}} 在当前部署没有启用路由——到智能体市场把它打开",
       "agent_failed": "{{name}} 作答失败",
@@ -5133,7 +5137,10 @@
     "loading": "正在读取记忆…",
     "empty": "还没有记忆。在对话里对它说「记住…」，或让它多做几件事。",
     "degraded": {
-      "unavailable": "此部署尚未接入记忆服务。"
+      "unavailable": "此部署尚未接入记忆服务。",
+      "readFailedTitle": "记忆暂时读不到",
+      "readFailedHint": "可能稍后恢复。可以重试，无需刷新整页。",
+      "retry": "重试"
     },
     "openInLibrary": "在成果中打开",
     "projects": "项目",
@@ -5413,6 +5420,7 @@
       "title": "机器历史",
       "loading": "加载中…",
       "empty": "暂无历史事件。上下线、期望变更与收敛结局会记录在这里。",
+      "loadFailed": "机器历史加载失败：{{error}}",
       "expand": "查看全部 {{n}} 条",
       "collapse": "收起",
       "presenceFlip": "{{from}} → {{to}}",
@@ -5552,7 +5560,11 @@
       "candidate": "评测排队中",
       "evaluated": "评测通过待确认",
       "promoted": "已生效",
-      "rejected": "已驳回"
+      "rejected": "已驳回",
+      "unevaluated": "未评测",
+      "unevaluable": "无法评测",
+      "failed": "评测未通过",
+      "passed": "评测通过待确认"
     },
     "unevaluatedHint": "未评测：接受入口不可用（评测没跑成 ≠ 通过）"
   },
@@ -6140,7 +6152,11 @@
       "candidate": "评测排队中",
       "evaluated": "已过门",
       "promoted": "已生效",
-      "rejected": "已驳回"
+      "rejected": "已驳回",
+      "unevaluated": "未评测",
+      "unevaluable": "无法评测",
+      "failed": "评测未通过",
+      "passed": "评测通过待确认"
     },
     "unevaluatedHint": "未评测：接受入口不可用（评测没跑成 ≠ 通过）"
   },

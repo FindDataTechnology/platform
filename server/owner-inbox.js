@@ -21,6 +21,10 @@
 
 import * as dbModule from "../db.js";
 import * as engine from "../task-engine.js";
+// The unevaluable predicate's ONE home: the tuning page imports the same file.
+import { unevaluableReasonOf } from "../packages/core/src/lib/skill-eval-status.ts";
+// Re-exported for existing importers (test/owner-inbox-stale.test.mjs).
+export { unevaluableReasonOf };
 import { getFleetDatabase } from "./routes/fleets-db.js";
 import { listPendingForOwner } from "./input-requests.js";
 import { skillEvolutionStore } from "./skill-evolution.js";
@@ -62,13 +66,8 @@ export function stalenessOf(submittedAt, now = Date.now()) {
   return { ageDays, staleness };
 }
 
-// An evaluation that cannot run has a reason saying so. Only that shape is
-// marked unevaluable — a candidate never evaluated for an unknown reason stays
-// honestly "unevaluated", not "impossible".
-export function unevaluableReasonOf(evalReport, unevaluated) {
-  const reason = evalReport?.reason ?? evalReport?.error ?? null;
-  return unevaluated && /scenario prompt is required/i.test(String(reason ?? "")) ? reason : null;
-}
+// An evaluation that cannot run has a reason saying so. `unevaluableReasonOf`
+// lives in packages/core so the tuning page reads the same rule (see import).
 
 // ── consequence text ────────────────────────────────────────────────────────
 //

@@ -279,6 +279,36 @@ test("gateway: auth, routing, sticky WebSocket, restart resume, idle reap", asyn
     assert.equal((await gw.call("/api/gateway/status", { cookie: alice })).status, 403, "cell status must be admin-only");
     assert.equal((await gw.call("/api/gateway/status", { cookie: admin })).status, 200);
 
+    // ── fix-gateway-admin-consistency: a stored admin (no identity group) is
+    // admin on EVERY surface — /api/auth/me, pack ops, and /api/roles alike. ──
+    const storedAdminEmail = "stored-admin@cell.test";
+    const storedAdmin = cookieFor(storedAdminEmail, []);
+    const grant = await gw.call(`/api/roles/assignments/${encodeURIComponent(storedAdminEmail)}`, {
+      method: "PUT",
+      cookie: admin,
+      body: { primary: "standard", admin: true },
+    });
+    assert.equal(grant.status, 200);
+    const storedMe = await gw.call("/api/auth/me", { cookie: storedAdmin });
+    assert.equal(storedMe.json.isAdmin, true, "stored admin must show as admin in /api/auth/me");
+    assert.equal(
+      (await gw.call("/api/packs/billing/board", { cookie: storedAdmin })).status,
+      200,
+      "stored admin must pass the pack ops admin gate",
+    );
+    assert.equal((await gw.call("/api/roles/assignments", { cookie: storedAdmin })).status, 200);
+
+    // ── fix-role-change-audit: the grant above left actor/before/after. ──────
+    const audit = await gw.call("/api/roles/audit", { cookie: admin });
+    assert.equal(audit.status, 200);
+    const auditRow = audit.json.audit.find((row) => row.target === storedAdminEmail);
+    assert.ok(auditRow, "an admin role write must be auditable");
+    assert.equal(auditRow.actor, "root@cell.test");
+    assert.equal(auditRow.before, null);
+    assert.equal(auditRow.after.admin, true);
+    assert.equal((await gw.call("/api/roles/audit", { cookie: storedAdmin })).status, 200);
+    assert.equal((await gw.call("/api/roles/audit", { cookie: alice })).status, 403, "audit read is admin-only");
+
     // ── 2.3 The proxied WebSocket, and surviving a cell restart ─────────────
     const aliceFrames = [];
     let aliceWs = await openWs(gw.port, alice, aliceFrames);

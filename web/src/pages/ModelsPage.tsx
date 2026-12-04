@@ -20,7 +20,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { PageShell } from "@/components/ui/page-shell";
-import { EmptyState, SkeletonList } from "@/components/ui/states-kit";
+import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
 import { ProviderCard } from "@/components/llm/ProviderCard";
 import { ProviderForm, type ProviderFormValue } from "@/components/llm/ProviderForm";
 import { VoiceCard } from "@/components/llm/VoiceCard";
@@ -55,6 +55,7 @@ export function ModelsPage() {
   const signedIn = Boolean(auth.email) || !authOn;
   const [providers, setProviders] = useState<LlmProvider[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>({ mode: "closed" });
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -63,12 +64,15 @@ export function ModelsPage() {
 
   const refresh = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const [list, def] = await Promise.all([listProviders(), getDefault()]);
       setProviders(list);
       setDefaultModelId(def.modelId);
     } catch (e) {
-      showToast({ severity: "error", title: (e as Error).message });
+      // A failed read is NOT "no providers configured": keep it as an error so
+      // the page never renders the empty conclusion for a 500/403.
+      setError((e as Error).message);
     } finally {
       setLoading(false);
     }
@@ -105,7 +109,7 @@ export function ModelsPage() {
         await updateProvider(form.provider.id, payload);
       }
       setForm({ mode: "closed" });
-      showToast({ severity: "error", title: t("modelsPage.settingsUpdated") });
+      showToast({ severity: "success", title: t("modelsPage.settingsUpdated") });
       await refresh();
     } catch (e) {
       const msg = (e as Error).message;
@@ -123,7 +127,7 @@ export function ModelsPage() {
     try {
       await deleteProvider(toDelete.id);
       setToDelete(null);
-      showToast({ severity: "error", title: t("modelsPage.settingsUpdated") });
+      showToast({ severity: "success", title: t("modelsPage.settingsUpdated") });
       await refresh();
     } catch (e) {
       showToast({ severity: "error", title: (e as Error).message });
@@ -163,6 +167,12 @@ export function ModelsPage() {
         <div className="flex w-full flex-col gap-6 pb-6 pt-4">
           {loading && providers.length === 0 ? (
             <SkeletonList rows={4} />
+          ) : error ? (
+            <ErrorState
+              message={t("modelsPage.loadFailed", { error })}
+              onRetry={refresh}
+              retryLabel={t("common.retry")}
+              data-testid="models-error"            />
           ) : providers.length === 0 ? (
             <EmptyState title={t("modelsPage.empty")} action={addAction} />
           ) : (

@@ -104,3 +104,67 @@ test("QUEUE_WATCHDOG_MS=0 disables the watchdog", async () => {
     delete process.env.QUEUE_WATCHDOG_MS;
   }
 });
+
+// fix-task-watchdog-double-finish. The watchdog settles the record and the
+// queue moves on, but the wedged turn keeps its own promise. When it finally
+// returns, its finishExecution used to run again: a second history row, a state
+// flip from failed back to done, and the finish subscribers twice.
+test("a late turn does not settle the watchdog's execution twice", async () => {
+  let resolveLate;
+  let finishHookCalls = 0;
+  await engine.initTaskEngine({
+    broadcast: () => {},
+    runTurn: (task) => (task.id === "late" ? new Promise((resolve) => { resolveLate = resolve; }) : Promise.resolve({ ok: true })),
+    isBusy: () => false,
+    resolveTurnBudget: () => 50,
+    onFinished: () => { finishHookCalls += 1; },
+  });
+
+  process.env.QUEUE_WATCHDOG_MS = "100";
+  try {
+    addTask("late");
+    engine.enqueueExecution("late");
+
+    const settled = await waitFor(() => engine.getRecord("late").state === "failed");
+    assert.equal(settled, true, "the watchdog settles the wedged turn");
+    const watchdog = engine.getRecord("late");
+    const historyAfterWatchdog = watchdog.history.length;
+    const hookCallsAfterWatchdog = finishHookCalls;
+    assert.equal(hookCallsAfterWatchdog, 1, "the finish hook ran once for the watchdog settlement");
+
+    // The zombie turn finally comes back — its own settlement must be ignored.
+    resolveLate({ ok: true, text: "late but done" });
+    await sleep(150);
+
+    const after = engine.getRecord("late");
+    assert.equal(after.state, "failed", "a late settlement must not flip the state to done");
+    assert.equal(after.history.length, historyAfterWatchdog, "no second history row");
+    assert.equal(finishHookCalls, hookCallsAfterWatchdog, "finish subscribers did not run a second time");
+  } finally {
+    delete process.env.QUEUE_WATCHDOG_MS;
+  }
+});
+
+test("the queue watchdog aborts the wedged turn, not just settles the record", async () => {
+  const aborted = [];
+  await engine.initTaskEngine({
+    broadcast: () => {},
+    runTurn: () => new Promise(() => {}),
+    isBusy: () => false,
+    resolveTurnBudget: () => 50,
+    abortTurn: (id, reason) => { aborted.push({ id, reason }); },
+  });
+
+  process.env.QUEUE_WATCHDOG_MS = "80";
+  try {
+    addTask("wedged");
+    engine.enqueueExecution("wedged");
+    const settled = await waitFor(() => engine.getRecord("wedged").state === "failed");
+    assert.equal(settled, true);
+    assert.equal(aborted.length, 1, "the watchdog must abort the turn exactly once");
+    assert.equal(aborted[0].id, "wedged", "aborted by task id, so the right round stops");
+    assert.match(aborted[0].reason, /queue watchdog/);
+  } finally {
+    delete process.env.QUEUE_WATCHDOG_MS;
+  }
+});

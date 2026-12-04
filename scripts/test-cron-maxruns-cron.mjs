@@ -118,3 +118,34 @@ test("⑤ a legacy record with history but runs=0 is not retired before running 
   assert.equal(after.runs, 1, "the counter moves by exactly one round");
   assert.equal(after.status, "completed", "and then the declared cap of 1 takes effect");
 });
+
+// fix-cron-maxruns-counts-skips: a round the platform chose NOT to start is not
+// a completed run. Before this guard, maxRuns:1 whose first (and only) fire was
+// skipped went straight to `completed` and cancelled its timer — the one round
+// the task was created for never ran.
+test("⑥ a skipped round does not count toward maxRuns and does not retire the task", async () => {
+  await boot();
+  const job = await cron.addJob({ prompt: "skip-cap", cron: "0 9 * * *", maxRuns: 1 });
+  const rec = engine.getRecord(job.id);
+  assert.equal(rec.runs ?? 0, 0);
+
+  // Settle one execution as skipped through the engine's own path (the
+  // queue-staleness / ignition-stall / runtime-not-ready outcome).
+  rec.state = "running";
+  engine.finishExecution(rec, new Date().toISOString(), {
+    ok: false,
+    skipped: true,
+    skippedReason: "queue_stale",
+    error: "queue staleness: dropped without running",
+  });
+
+  const afterSkip = engine.getRecord(job.id);
+  assert.equal(afterSkip.state, "skipped", "the round is honestly skipped");
+  assert.equal(afterSkip.runs ?? 0, 0, "a skipped round must not advance the run counter");
+  assert.equal(afterSkip.status, "scheduled", "and must not retire the task at its cap");
+
+  // The one real round still runs and retires the task.
+  const after = await runOnce(job.id);
+  assert.equal(after.runs, 1, "the first executed round counts");
+  assert.equal(after.status, "completed", "and reaching maxRuns:1 retires it");
+});

@@ -11,14 +11,14 @@
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
-import { chmod, lchown, lstat, mkdir, readdir, rm } from "node:fs/promises";
+import { chmod, lchown, lstat, mkdir, readdir, readFile, readlink, rm } from "node:fs/promises";
 import { cellCredential } from "./cell-credential.js";
 import { createServer, connect } from "node:net";
 import path from "node:path";
 import { bundledJson } from "../paths.js";
 import Database from "better-sqlite3";
 import { newRegistryRow } from "../lib/cell-registry.js";
-import { createDiskMeter } from "./cell-disk.js";
+import { createDiskMeter, evictOverCellWorkspace } from "./cell-disk.js";
 
 // A stable, filesystem-safe per-user directory name. Derived by hashing rather
 // than by sanitizing the email so a hostile address can never contribute a path
@@ -40,20 +40,31 @@ function freePort() {
   });
 }
 
-// Resolve once something accepts connections on the port. The cell's own boot
-// is listen-first (server.js listens before the dsh agent finishes), so a
-// listening port means the app can answer; the client's WS gets the app's own
-// `initializing` event and a later ready-sync, rather than the gateway holding
-// the request for the full agent boot.
-function waitForPort(port, timeoutMs, isDead) {
+// Resolve once THIS child owns the listening port. A bare TCP accept is not
+// enough: freePort() releases its probe before the child binds, so a foreign
+// local listener can hold the port while the child dies on EADDRINUSE — the
+// old check then reported the foreign service as a running cell
+// (fix-spawn-port-identity).
+function waitForPort(port, timeoutMs, isDead, pid) {
   const deadline = Date.now() + timeoutMs;
   return new Promise((resolve, reject) => {
     const attempt = () => {
       if (isDead()) return reject(new Error("cell process exited during startup"));
       const socket = connect(port, "127.0.0.1");
-      socket.once("connect", () => {
+      socket.once("connect", async () => {
         socket.destroy();
-        resolve();
+        // Linux: the port must belong to the child's own fd table. Elsewhere
+        // (macOS dev/tests) /proc is absent and we settle briefly so an
+        // EADDRINUSE child has time to exit instead of the foreign listener
+        // being taken at face value. shortcut: non-Linux identity is inferred
+        // from child liveness, upgrade if a cell can stay alive without listening.
+        const owned = await portOwnedBy(pid, port);
+        if (owned === true) return resolve();
+        if (owned === false) return reject(new Error(`port ${port} is not owned by cell pid ${pid}`));
+        setTimeout(() => {
+          if (isDead()) return reject(new Error("cell process exited during startup"));
+          resolve();
+        }, 300).unref?.();
       });
       socket.once("error", () => {
         socket.destroy();
@@ -63,6 +74,35 @@ function waitForPort(port, timeoutMs, isDead) {
     };
     attempt();
   });
+}
+
+// Whether `pid` holds the LISTEN socket for `port`, read from /proc. Returns
+// null when the platform cannot answer (non-Linux, or an unreadable fd table).
+async function portOwnedBy(pid, port) {
+  if (process.platform !== "linux" || !pid) return null;
+  const hex = port.toString(16).toUpperCase().padStart(4, "0");
+  let inodes = [];
+  try {
+    for (const file of ["/proc/net/tcp", "/proc/net/tcp6"]) {
+      const text = await readFile(file, "utf8");
+      for (const line of text.split("\n").slice(1)) {
+        const cols = line.trim().split(/\s+/);
+        if (cols.length < 10) continue;
+        if (cols[3] !== "0A") continue; // TCP_LISTEN
+        if (!cols[1].endsWith(`:${hex}`)) continue;
+        inodes.push(cols[9]);
+      }
+    }
+    if (!inodes.length) return false;
+    const fds = await readdir(`/proc/${pid}/fd`);
+    for (const fd of fds) {
+      const link = await readlink(`/proc/${pid}/fd/${fd}`).catch(() => "");
+      if (inodes.some((inode) => link === `socket:[${inode}]`)) return true;
+    }
+    return false;
+  } catch {
+    return null;
+  }
 }
 
 export function createCellRegistry(config) {
@@ -78,6 +118,9 @@ export function createCellRegistry(config) {
     // socket table); null keeps the module byte-for-byte legacy.
     isActive = null,
     serverEntry,
+    // Port allocation seam: tests hand back a port already held by a foreign
+    // listener to exercise the identity check (fix-spawn-port-identity).
+    allocatePort = freePort,
     env: baseEnv,
     // Demo-cell bounds (openspec: mp-demo-mode). Demo cells are bounded in
     // both directions account cells are not: at most demoMaxCells running at
@@ -147,6 +190,12 @@ export function createCellRegistry(config) {
   // 2026-10-10 duplicate-spawn defect: two cells for one user, the older one
   // orphaned and never reaped.)
   const inflight = new Map();
+  // Demo slots claimed by a spawn that has not landed in `cells` yet. The
+  // capacity check and the record write are separated by freePort/mkdirs, so
+  // counting only settled records let concurrent first visits all pass the
+  // bound (fix-demo-capacity-race). Claimed synchronously at the check,
+  // released when the spawn settles.
+  const demoInflight = new Set();
   // Wake reservation ledger (add-wake-budget-admission): cellId → the bytes
   // its residency admission booked (archived footprint or the conservative
   // default). Concurrent wakes inside one sampler TTL window must see each
@@ -276,6 +325,13 @@ export function createCellRegistry(config) {
     for (const c of cells.values()) {
       if (c.demo && (c.state === "running" || c.state === "starting")) n++;
     }
+    // A reservation counts until its own record is countable, so the same demo
+    // is never counted twice (once reserved, once landed).
+    for (const id of demoInflight) {
+      const c = cells.get(id);
+      if (c && c.demo && (c.state === "running" || c.state === "starting")) continue;
+      n++;
+    }
     return n;
   }
 
@@ -332,7 +388,7 @@ export function createCellRegistry(config) {
     // on_demand — a new cell waits for demand, never resident by default).
     reg(userId, { type: "bindRequested", ownerEmail: user.email, now: Date.now() }, { policy: demo ? "ephemeral" : initialPolicy });
     return (async () => {
-      const port = await freePort();
+      const port = await allocatePort();
       await mkdir(root, { recursive: true });
       // Per-user cwd and workspace (tenant-cell-runtime): the process cwd must
       // sit inside the user's own root so the workspace boot chain's cwd
@@ -500,7 +556,7 @@ export function createCellRegistry(config) {
       });
 
       try {
-        await waitForPort(port, startTimeoutMs, () => child.exitCode !== null);
+        await waitForPort(port, startTimeoutMs, () => child.exitCode !== null, child.pid);
       } catch (err) {
         // A cell that never came up must not leave a "starting" record behind:
         // the next ensure() would see a non-running record, spawn again, and
@@ -746,21 +802,37 @@ export function createCellRegistry(config) {
     // Consume the disk meter's `over` state (park-platform-cells 0.3.4). The
     // state was computed and never read, so nothing refused anything and a
     // test could pass while production stayed silent. A cell whose workspace is
-    // over the hard limit is not woken: it is the exact growth this change
-    // exists to stop, and waking it writes more.
+    // over the hard limit is not woken until its regenerable workspace is freed
+    // (fix-workspace-eviction-not-wired): refusing outright left the cell
+    // permanently unreachable, because its own bytes could never go down.
     try {
-      const d = await diskMeter.read(path.join(dataRoot, userId));
+      const root = path.join(dataRoot, userId);
+      let d = await diskMeter.read(root);
       if (d?.state === "over") {
-        // Throw, not return: every caller treats the resolved value as a cell
-        // (`cell.port`) and has no branch for a refusal object — returning one
-        // crashed the whole gateway on the next WS upgrade (2026-12-04). A
-        // thrown error rides the same catch every caller already has (503).
-        const err = new Error("cell workspace is over its disk limit");
-        err.code = "cell_disk_over_limit";
-        err.friendly = "工作区占用已超过磁盘上限，请清理后再试";
-        err.userId = userId;
-        err.disk = d;
-        throw err;
+        const r = await evictOverCellWorkspace({
+          root,
+          userId,
+          reading: d,
+          log: (m) => console.warn(`[gateway] ${m}`),
+        });
+        if (r.evicted) {
+          diskMeter.invalidate(root);
+          d = await diskMeter.read(root);
+        }
+        if (d?.state === "over") {
+          // Still over after the workspace is gone (index + sessions alone are
+          // past the hard cap, or eviction is switched off): throw, not return.
+          // Every caller treats the resolved value as a cell (`cell.port`) and
+          // has no branch for a refusal object — returning one crashed the
+          // whole gateway on the next WS upgrade (2026-12-04). A thrown error
+          // rides the same catch every caller already has (503).
+          const err = new Error("cell is over its disk limit");
+          err.code = "cell_disk_over_limit";
+          err.friendly = "工作区占用已超过磁盘上限，请清理后再试";
+          err.userId = userId;
+          err.disk = d;
+          throw err;
+        }
       }
     } catch (err) {
       if (err?.code === "cell_disk_over_limit") throw err;
@@ -798,12 +870,19 @@ export function createCellRegistry(config) {
     }
     // Demo pool bound (openspec: mp-demo-mode): a full pool is an expected,
     // friendly condition, so the error carries a machine-readable code and a
-    // user-facing message rather than a raw spawn failure.
-    if (user.groups?.includes?.("demo") && runningDemoCount() >= demoMaxCells) {
-      const err = new Error("demo capacity reached");
-      err.code = "demo_capacity";
-      err.friendly = "当前体验人数较多，请稍后再试";
-      return Promise.reject(err);
+    // user-facing message rather than a raw spawn failure. The claim is
+    // synchronous with the check — no await may slip between them, or two
+    // concurrent first visits both read the same count
+    // (fix-demo-capacity-race).
+    const isDemo = Boolean(user.groups?.includes?.("demo"));
+    if (isDemo) {
+      if (runningDemoCount() >= demoMaxCells) {
+        const err = new Error("demo capacity reached");
+        err.code = "demo_capacity";
+        err.friendly = "当前体验人数较多，请稍后再试";
+        return Promise.reject(err);
+      }
+      demoInflight.add(userId);
     }
     // Memory admission gate (harden-cell-wake-admission): a wake with an
     // archived footprint is judged on the PROJECTED steady state — the
@@ -921,6 +1000,7 @@ export function createCellRegistry(config) {
       }
     })().finally(() => {
       inflight.delete(userId);
+      demoInflight.delete(userId);
     });
     inflight.set(userId, started);
     return started;

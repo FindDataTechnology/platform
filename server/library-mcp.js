@@ -454,20 +454,28 @@ function toolListLibrary({ collection } = {}) {
   if (collection && allowed && !allowed.has(collection)) {
     return errOut(`collection ${collection} does not exist`);
   }
-  let docs = collection
-    ? db.listCollectionDocuments(collection)
-    : db.listDocuments().slice(0, LIST_CAP);
-  if (!collection && allowed) {
-    // Whole-library listing under a boundary: only docs reachable through an
-    // allowed collection. Loose docs have no space, so they are out too — the
-    // same deny-by-default rule isDocInBoundary applies.
-    const reachable = new Set();
-    for (const id of allowed) {
-      for (const d of db.listCollectionDocuments(id)) reachable.add(d.id);
+  let docs;
+  let truncated = false;
+  if (collection) {
+    docs = db.listCollectionDocuments(collection);
+  } else {
+    let all = db.listDocuments();
+    if (allowed) {
+      // Whole-library listing under a boundary: only docs reachable through an
+      // allowed collection. Loose docs have no space, so they are out too — the
+      // same deny-by-default rule isDocInBoundary applies.
+      const reachable = new Set();
+      for (const id of allowed) {
+        for (const d of db.listCollectionDocuments(id)) reachable.add(d.id);
+      }
+      all = all.filter((d) => reachable.has(d.id));
     }
-    docs = docs.filter((d) => reachable.has(d.id));
+    // Boundary FIRST, then cap: the 200-doc ceiling and its "truncated" marker
+    // describe the VISIBLE set, not the whole account (a visible doc ranked
+    // below the account-wide cutoff is not "missing").
+    truncated = all.length > LIST_CAP;
+    docs = all.slice(0, LIST_CAP);
   }
-  const truncated = !collection && db.listDocuments().length > LIST_CAP;
   const lines = [
     `Documents (${docs.length}${truncated ? ", listing truncated" : ""}):`,
     ...docs.map(
@@ -498,9 +506,14 @@ async function toolSearchLibrary({ query, collection, doc, limit } = {}) {
     return errOut(`document ${JSON.stringify(String(doc))} does not exist`);
   }
   const scoped = collection || doc;
+  // Push the boundary into the lexical query (unscoped reads only): rank within
+  // the visible set, so a visible hit ranked below the account-wide `limit`
+  // cutoff still surfaces instead of becoming a false "No matches".
+  const boundaryCollectionIds = allowed && !scoped ? [...allowed] : null;
   const lexical = search.searchLibrary(String(query ?? ""), {
     collectionId: collection || null,
     docId: doc || null,
+    collectionIds: boundaryCollectionIds,
     limit: Number(limit) || 10,
     groups: GROUPS,
   });

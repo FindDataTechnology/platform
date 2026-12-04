@@ -505,6 +505,13 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     try {
       const pack = registry.packRowPublic?.(packId);
       if (!pack) return res.status(404).json({ error: `pack '${packId}' not found` });
+      // Private packs are owner-scoped everywhere (openspec: pack-visibility):
+      // a non-owner must not be able to cast a stranger's private pack (which
+      // would leak its posts/KPI). Same not-found answer, so probing teaches
+      // nothing.
+      if (!registry.visibleTo?.(pack, user, { admin: isAdmin(user) })) {
+        return res.status(404).json({ error: `pack '${packId}' not found` });
+      }
       const v = Number(req.body?.version);
       const versionList = registry.versions?.(packId);
       const latestVersion = Array.isArray(versionList) && versionList.length ? versionList[0]?.version : null;

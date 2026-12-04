@@ -25,6 +25,7 @@
 // and noted as a follow-up rather than silently dropped mid-stream.
 
 import { createServer } from "node:http";
+import { timingSafeEqual } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -53,7 +54,7 @@ function readJsonBody(req) {
 
 // `satellites`: [{ name, command, args, env, cwd }] — the same shape the
 // composed mcp patch carries, so the host never re-derives composition.
-export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", port = 0, logger = console } = {}) {
+export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", port = 0, logger = console, authToken = null } = {}) {
   const clients = new Map(); // name -> Client
   const specs = new Map(); // name -> spec
   const startedAt = Date.now();
@@ -62,6 +63,23 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
   let stopping = false;
   let satellitesSettled = Promise.resolve();
   let calls = 0;
+
+  // "Loopback" is not an identity: any process in this container can POST here.
+  // Callers prove they are the cell (not a prompt-injected tool) with the
+  // shared token; without it the X-Fleet-* headers are caller-supplied claims
+  // and MUST NOT be trusted. Fail closed: a host started without a token
+  // rejects every endpoint request, so forgetting to configure one can never
+  // mean "open to all".
+  const requiredToken = authToken ? String(authToken) : null;
+  if (!requiredToken) {
+    logger.warn("[satellite-host] no authToken configured — endpoint requests are rejected (fail-closed)");
+  }
+  function authorized(req) {
+    if (!requiredToken) return false;
+    const got = req.headers["x-fleet-host-token"];
+    if (typeof got !== "string" || got.length !== requiredToken.length) return false;
+    return timingSafeEqual(Buffer.from(got), Buffer.from(requiredToken));
+  }
 
   async function startSatellite(spec) {
     // Register the spec BEFORE connecting: a satellite that fails to start must
@@ -196,6 +214,12 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
     // declared is a 404.
     if (!m || !specs.has(m[1])) {
       res.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ error: "unknown satellite endpoint" }));
+      return;
+    }
+    // Credential check BEFORE any identity header is read: a request without
+    // the shared token cannot impersonate a post just by setting X-Fleet-*.
+    if (!authorized(req)) {
+      res.writeHead(401, { "content-type": "application/json" }).end(JSON.stringify({ error: "unauthorized" }));
       return;
     }
     const name = m[1];

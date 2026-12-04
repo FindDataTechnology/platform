@@ -42,6 +42,15 @@ import { meetingCapability, recordingStore } from "../../server/meeting-capabili
 import { s3GetObject } from "../../lib/s3.js";
 import { createRoomSpeech, registerZhiyuRoomSpeech } from "./room-speech.js";
 
+// Request-level idempotency key (fix-zhiyu-room-message-idempotency): a client
+// retry reuses its clientMsgId, so at most one row exists per key. Empty/absent
+// means "no key" — the pre-change behavior, which older clients still get.
+const CLIENT_MSG_ID_MAX = 128;
+function normalizeClientMsgId(raw) {
+  const s = String(raw ?? "").trim();
+  return s ? s.slice(0, CLIENT_MSG_ID_MAX) : null;
+}
+
 export function registerZhiyuRoutes(app, {
   dataRoot,
   resolveUser,
@@ -1360,18 +1369,22 @@ export function registerZhiyuRoutes(app, {
     if (!facade) {
       return res.status(409).json({ error: "值守分身未在场——先入场或呼叫分身后再用私窗" });
     }
-    const { row } = store.messageAppend({
+    const { row, duplicate } = store.messageAppend({
       roomId: auth.room.id,
       kind: "human",
       senderMemberId: auth.myUser.id,
       visibility: `private:${auth.myUser.id}`,
       content,
+      clientMsgId: normalizeClientMsgId(req.body?.clientMsgId),
     });
-    applyTakeOver(auth);
-    void Promise.resolve(
-      router.dispatchPrivateTurn({ room: auth.room, sender: auth.myUser, message: row }),
-    ).catch((err) => console.error(`[zhiyu] private turn failed for ${auth.room.id}:`, err));
-    res.json({ message: row });
+    // A replay is the same message: take-over and the private turn already ran.
+    if (!duplicate) {
+      applyTakeOver(auth);
+      void Promise.resolve(
+        router.dispatchPrivateTurn({ room: auth.room, sender: auth.myUser, message: row }),
+      ).catch((err) => console.error(`[zhiyu] private turn failed for ${auth.room.id}:`, err));
+    }
+    res.json({ message: row, ...(duplicate ? { duplicate: true } : {}) });
   });
 
   // ── routing trail: undo / reassign (add-voice-routing 4.3/4.4 entry points) ─
@@ -1591,23 +1604,28 @@ export function registerZhiyuRoutes(app, {
     if (!ctxCheck.ok) return res.status(400).json({ error: ctxCheck.error });
     if (content.length > 16_000) return res.status(400).json({ error: "content too long" });
     const replyToSeq = Number.isInteger(req.body?.replyToSeq) ? req.body.replyToSeq : null;
-    // Speaking is implicit take-over; the explicit button below rides the
-    // same flip without a message.
-    applyTakeOver(auth);
-    const { row } = store.messageAppend({
+    const { row, duplicate } = store.messageAppend({
       roomId: auth.room.id,
       kind: "human",
       senderMemberId: auth.myUser.id,
       content,
       replyToSeq,
       meta: ctxCheck.value ? { context: ctxCheck.value } : null,
+      clientMsgId: normalizeClientMsgId(req.body?.clientMsgId),
     });
-    // The round router rides this seam; fire-and-forget with a loud failure
-    // so a router bug never eats the human's message silently.
-    void Promise.resolve(humanMessageHook({ room: auth.room, member: auth.myUser, message: row })).catch((err) => {
-      console.error(`[zhiyu] round router failed for ${auth.room.id}:`, err);
-    });
-    res.json({ message: row });
+    // A replay is the same message: take-over and the round already ran. Do not
+    // start a second dispatch (which would answer and bill the turn twice).
+    if (!duplicate) {
+      // Speaking is implicit take-over; the explicit button below rides the
+      // same flip without a message.
+      applyTakeOver(auth);
+      // The round router rides this seam; fire-and-forget with a loud failure
+      // so a router bug never eats the human's message silently.
+      void Promise.resolve(humanMessageHook({ room: auth.room, member: auth.myUser, message: row })).catch((err) => {
+        console.error(`[zhiyu] round router failed for ${auth.room.id}:`, err);
+      });
+    }
+    res.json({ message: row, ...(duplicate ? { duplicate: true } : {}) });
   });
 
   // Message history (spec: 消息流与发送者归因 — bidirectional windows).
@@ -2746,6 +2764,31 @@ export function registerZhiyuRoutes(app, {
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.end(bytes);
     });
+  });
+
+  // Guest content door: a guest uploaded through the widget lane, so it must
+  // read its own file through the same lane. The member route above authorizes
+  // a user seat, which a guest pass does not have (fix-zhiyu-guest-attachment-read).
+  app.get("/api/zhiyu/widget/:token/attachments/:aid/content", async (req, res) => {
+    const ctx = await authorizeWidget(req, res, { requireHost: false, openRoom: false });
+    if (!ctx) return;
+    const { room } = ctx;
+    const seat = guestSeat(req, room.id);
+    if (!seat) return res.status(401).json({ error: "guest pass required" });
+    const att = store.attachmentGet(req.params.aid);
+    if (!att || att.roomId !== room.id) return res.status(404).json({ error: "not found" });
+    // Same row-visibility rule as the member door, with the guest's seat as the
+    // viewer: shared ⇒ readable, a private window ⇒ only its own seat.
+    const row = rowVisibleTo({ roomId: room.id, rowSeq: att.rowSeq, viewerMemberId: seat.member.id });
+    if (!row) return res.status(404).json({ error: "not found" });
+    if (att.purged) return res.status(410).json({ error: "附件已过期", code: "attachment_expired" });
+    const bytes = await attachments.readBytes(att);
+    if (!bytes) return res.status(404).json({ error: "not found" });
+    const { type, disposition } = contentDisposition(att);
+    res.setHeader("Content-Type", type);
+    res.setHeader("Content-Disposition", disposition);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.end(bytes);
   });
 
   // Guest upload door (zhiyu-widget): same bytes, own quota, own rate bucket.

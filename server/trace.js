@@ -339,7 +339,9 @@ export function traceStoreInfo() {
 
 // ── Read API ─────────────────────────────────────────────────────────────────
 
-export function listTurns({ limit = 50, offset = 0, sessionId } = {}) {
+const ERROR_TURN_HAVING = `HAVING MAX(CASE WHEN event_type IN ('turn/end') AND payload LIKE '%"kind":"error"%' THEN 1 ELSE 0 END) = 1`;
+
+export function listTurns({ limit = 50, offset = 0, sessionId, errorsOnly = false } = {}) {
   if (!traceDb) return [];
   const db = traceDb;
   const filter = sessionId ? "WHERE session_id = ?" : "";
@@ -352,6 +354,7 @@ export function listTurns({ limit = 50, offset = 0, sessionId } = {}) {
               MAX(CASE WHEN event_type = 'request/header' THEN payload ELSE NULL END) AS header_payload
        FROM trace_events ${filter}
        GROUP BY turn_id
+       ${errorsOnly ? ERROR_TURN_HAVING : ""}
        ORDER BY started DESC
        LIMIT ? OFFSET ?`
     )
@@ -379,6 +382,24 @@ export function listTurns({ limit = 50, offset = 0, sessionId } = {}) {
       provider,
     };
   });
+}
+
+// Total turns matching the list filter, so pagination never infers "more" from
+// a full page (an exact-multiple last page must not lead to an empty next one).
+export function countTurns({ sessionId, errorsOnly = false } = {}) {
+  if (!traceDb) return 0;
+  const filter = sessionId ? "WHERE session_id = ?" : "";
+  const args = sessionId ? [sessionId] : [];
+  const row = traceDb
+    .prepare(
+      `SELECT COUNT(*) AS n FROM (
+         SELECT turn_id FROM trace_events ${filter}
+         GROUP BY turn_id
+         ${errorsOnly ? ERROR_TURN_HAVING : ""}
+       )`
+    )
+    .get(...args);
+  return row?.n ?? 0;
 }
 
 // One-line human summary per known event type; raw tag for unknown ones.

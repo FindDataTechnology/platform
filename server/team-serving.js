@@ -65,9 +65,21 @@ function messageResult(text, callId, base) {
   return { role: "assistant", message_id: `m-${callId}`, kind: "message", parts: [{ kind: "text", text }], ...base };
 }
 
-/** Rough token estimate for the MID-STREAM guard only (4 chars ≈ 1 token). */
+/** Rough token estimate for quota accounting (no tokenizer dependency).
+ *
+ * Counts CJK/full-width characters as one token each and everything else at
+ * 4 chars/token. The old `len/4` applied 4:1 to CJK too, which under-counted a
+ * Chinese prompt ~4x and let a caller burn a `tokensPerDay` budget many times
+ * over. Used for BOTH the input (prompt) and the produced text: the ledger must
+ * charge what the call actually consumed, not only its reply. */
 function estimateTokens(text) {
-  return Math.max(1, Math.ceil(String(text ?? "").length / 4));
+  const s = String(text ?? "");
+  let cjk = 0;
+  for (const ch of s) {
+    const c = ch.codePointAt(0);
+    if ((c >= 0x4e00 && c <= 0x9fff) || (c >= 0x3400 && c <= 0x4dbf) || (c >= 0x3000 && c <= 0x303f) || (c >= 0x3040 && c <= 0x30ff) || (c >= 0xac00 && c <= 0xd7af) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xff00 && c <= 0xffef)) cjk += 1;
+  }
+  return Math.max(1, cjk + Math.ceil((s.length - cjk) / 4));
 }
 
 function errorBody(code, extra = {}) {
@@ -211,7 +223,7 @@ export function createTeamServing({
         .status(SERVING_HTTP_STATUS[slot.code] ?? 500)
         .json({ jsonrpc: JSON_RPC_VERSION, id, error: { code: RPC.refusal, message: servingError(slot.code).message, data } });
     }
-    const { callId } = slot;
+    const { callId, day } = slot;
 
     // ── dispatch ──────────────────────────────────────────────────────────
     const reception = members.find((m) => m.id === publication.reception) ?? null;
@@ -223,6 +235,8 @@ export function createTeamServing({
         cellId: cellId(),
         handle,
         callId,
+        // The call's own day, not the wall clock: a call may cross UTC midnight.
+        day,
         tokens: estimateTokens(deltaText),
         quota: publication.quota,
         now: now(),
@@ -233,6 +247,16 @@ export function createTeamServing({
       }
       return true;
     };
+
+    // The prompt is billable input. Charging only the reply under-counted the
+    // real consumption by orders of magnitude for large contexts, so it is
+    // charged before dispatch (and can refuse the call if the day is spent).
+    if (!charge(text)) {
+      finishCall(db, { callId, status: "quota_aborted", errorCode: "quota_exceeded", now: now() });
+      return res.status(SERVING_HTTP_STATUS.quota_exceeded).json(
+        rpcError(id, RPC.refusal, "Daily quota exhausted", errorBody("quota_exceeded", { detail: { field: abortedField } })),
+      );
+    }
 
     const runDispatch = async (onDelta) =>
       dispatch({
@@ -277,6 +301,7 @@ export function createTeamServing({
               cellId: cellId(),
               handle,
               callId,
+              day,
               tokens: estimateTokens(text),
               quota: publication.quota,
               now: now(),
@@ -306,6 +331,7 @@ export function createTeamServing({
           cellId: cellId(),
           handle,
           callId,
+          day,
           tokens: estimateTokens(text),
           quota: publication.quota,
           now: now(),
