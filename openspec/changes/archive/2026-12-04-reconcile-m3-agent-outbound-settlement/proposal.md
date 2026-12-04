@@ -24,7 +24,7 @@ M3 出口判据「两个不同用户的 agent 互相调用、引用各自数据�
 
 ### Modified Capabilities
 
-无。对齐 M3 结算口径，`.openspec.yaml` 设 `skip_specs: true`。
+- `platform-billing`：明确 agent↔agent a2a 委派属内部 registry 双轨——目标部署者键承担成本、caller 不扣费、不产生 deployer 分成（ADR-0014 / ADR-0022），把出口判据从「互调并完成结算」校正为「user→agent 边界结算 + agent↔agent 成本计量」。
 
 ## Impact
 
