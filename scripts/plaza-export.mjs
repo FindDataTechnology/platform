@@ -342,6 +342,11 @@ const contents = anchor.contents ?? (anchor.manifest
       whenToUse: firstSentence(byLocale.en?.summary || zh.summary || ""),
       badges: {
         official: Boolean(anchor.official),
+        // Publisher tier (surface-publisher-type-and-vendor-tier): the third
+        // tier external readers need (官方/认证供应商/社区). Absent on
+        // pre-upgrade listings ⇒ key omitted, legacy entries byte-identical.
+        ...(anchor.publisherType ? { publisherType: anchor.publisherType } : {}),
+        ...(anchor.vendor?.name ? { vendorName: anchor.vendor.name } : {}),
         // Display-only: a pack may be facade-CAPABLE. The facade SPECIES is no
         // longer derived here — it comes from the deployments public face
         // (add-supply-catalog-unification: badge-derived species retired).

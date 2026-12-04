@@ -58,6 +58,7 @@ import { TOOL_RISK_BY_SERVER } from "../lib/wire-tool-risk.js";
 import { deriveCapabilities, projectForAudience } from "../lib/capability-layer.js";
 import { deriveDeeds, DEED_MODE } from "../lib/pack-deeds.js";
 import { deriveBadge, badgeFromFlags } from "../lib/pack-badge.js";
+import { publisherOf } from "../lib/publisher-tier.js";
 import { describeProvenance, PROVENANCE_SOURCE } from "../lib/pack-provenance.js";
 import { localeCoverage } from "../lib/pack-locale-coverage.js";
 import { categoryLines, lineOf, slugsForLine, isLineWord } from "../lib/pack-category-lines.js";
@@ -445,7 +446,11 @@ export function createPackRegistry({ file }) {
   const vendorAttribution = (version) => {
     const slug = typeof version?.vendor === "string" && version.vendor ? version.vendor : null;
     if (!slug) return null;
-    return { slug, name: vendors.attributionName(slug) ?? slug };
+    // A stamp whose slug no longer resolves to a live profile carries NO
+    // attribution (surface-publisher-type-and-vendor-tier: a dead slug must
+    // read community, never impersonate a verified vendor).
+    const name = vendors.attributionName(slug);
+    return name ? { slug, name } : null;
   };
 
   // Display format v2 passthrough (overhaul-market-catalog-presentation 4.5):
@@ -1743,7 +1748,14 @@ export function registerPackRoutes(app, {
   const isOfficial = (email) => officialRoster.includes(String(email ?? "").trim().toLowerCase());
   // The flag rides EVERY row (pack-marketplace delta: listing/detail SHALL
   // carry it) — an empty roster means all-false, not a missing key.
-  const withOfficial = (rows) => rows.map((p) => ({ ...p, official: isOfficial(p.authorEmail) }));
+  // publisherType (surface-publisher-type-and-vendor-tier) rides the same map:
+  // the ONE derivation shared with marketplace.json / catalog.json. `official`
+  // stays a boolean for its existing consumers; the tier is additive.
+  const withOfficial = (rows) =>
+    rows.map((p) => {
+      const pub = publisherOf(p, officialRoster);
+      return { ...p, official: pub.type === "official", publisherType: pub.type };
+    });
 
   // Publish (first version or next). Body: { packId?, manifest } — packId
   // targets an existing pack (author-checked); omitting it mints a new one.
@@ -2103,6 +2115,8 @@ export function registerPackRoutes(app, {
     // per-file route below serves each body on demand.
     pack.manifest = projectManifestForDetail(pack.manifest);
     pack.official = isOfficial(pack.authorEmail);
+    // Same one derivation as the listing face (cards and detail agree).
+    pack.publisherType = publisherOf(pack, officialRoster).type;
     // Team composition (openspec: team-derivation 3.1). Additive: consumers that
     // do not know `team` ignore it. Derived from the DETAIL-projected manifest on
     // purpose — the roster is contract-level facts (refs, titles, cron, slot

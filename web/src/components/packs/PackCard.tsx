@@ -199,6 +199,17 @@ export function PackCard({
               ) : pack.official === true ? (
                 <Badge data-testid={`pack-official-badge-${pack.id}`}>{t("packs.market.officialBadge")}</Badge>
               ) : null}
+              {/* Publisher tier (surface-publisher-type-and-vendor-tier): the
+                  vendor name is the signal, community is the honest default
+                  — an absent publisherType never guesses a tier. */}
+              {pack.publisherType === "vendor" && (
+                <Badge data-testid={`pack-vendor-badge-${pack.id}`}>
+                  {t("packs.market.vendorBadge", { name: pack.vendor?.name })}
+                </Badge>
+              )}
+              {pack.publisherType === "community" && (
+                <Badge data-testid={`pack-community-badge-${pack.id}`}>{t("packs.market.communityBadge")}</Badge>
+              )}
               {pack.badge ? (
                 <Badge data-testid={`pack-type-badge-${pack.id}`}>{t(`packs.badge.${pack.badge}`)}</Badge>
               ) : (

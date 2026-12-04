@@ -642,6 +642,8 @@ export function PackDetailPage({
             badge={pack.badge ?? null}
             facade={pack.facade === true}
             official={pack.official === true}
+            publisherType={pack.publisherType}
+            vendorName={pack.vendor?.name}
             adopted={pack.adopted === true}
             roles={(m.agents ?? []).map((a) => ({
               id: a.id,
