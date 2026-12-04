@@ -10,7 +10,7 @@
 import crypto from "node:crypto";
 import express from "express";
 import { GATEWAY_SECRET_HEADER } from "../../server/auth.js";
-import { cellDoorAuthorized } from "../cell-credential.js";
+import { verifyCellCredential, legacyMasterMatches } from "../cell-credential.js";
 import { createLaneConfig } from "./lane-config.js";
 
 // IM lane data layer (externalize-im-platform-adapters): copy, whitelists and
@@ -29,12 +29,37 @@ const seatRefFor = (chatKey, imUserId) => `im_${sha1(`${chatKey}:${imUserId}`).s
 // changed whitelist must take effect without a restart (externalize 2.1).
 const echoEvents = () => new Set(laneCfg.get().echo.events);
 
-export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, seeder = null, maxChars = 16_000 }) {
+export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, seeder = null, maxChars = 16_000, cellOwnerOf = null }) {
+  // The actor is the OWNER OF THE CELL whose credential arrived, never the
+  // client-supplied x-actor-email (fix-cross-tenant-machine-credential-
+  // exposure 2.1): the header is attacker-controlled, the per-cell token is
+  // not. A room must belong to that owner, else any cell could read any
+  // tenant's room (verified live before this fix).
   const actorFor = (req) => {
     const provided = req.headers[GATEWAY_SECRET_HEADER];
-    if (!cellDoorAuthorized(provided, secret)) return null;
-    const email = String(req.headers["x-actor-email"] ?? "").trim().toLowerCase();
-    return email ? { email } : null;
+    const cellId = verifyCellCredential(provided, secret);
+    if (!cellId) {
+      // Grey-switch legacy master names no cell. Without an owner to bind we
+      // fall back to the claimed actor; the switch is off by default.
+      if (!legacyMasterMatches(provided, secret)) return null;
+      const email = String(req.headers["x-actor-email"] ?? "").trim().toLowerCase();
+      return email ? { email, cellId: null, cellOwner: null } : null;
+    }
+    const cellOwner = cellOwnerOf ? cellOwnerOf(cellId) : null;
+    // Registry available but no owner on file ⇒ deny (fail closed): an unknown
+    // cell must not borrow the claim header. No resolver at all (tests/dev) ⇒
+    // keep the pre-fix claimed-actor shape.
+    if (cellOwnerOf && !cellOwner) return null;
+    const email = cellOwner || String(req.headers["x-actor-email"] ?? "").trim().toLowerCase();
+    return email ? { email, cellId, cellOwner } : null;
+  };
+  // Room ownership is only enforced for a per-cell credential; legacy master
+  // carries no cell owner (see above).
+  const roomOwnedBy = (room, actor) => !actor.cellOwner || room.ownerEmail === actor.cellOwner;
+  const denyForeignRoom = (_req, res) => {
+    // The room exists but belongs to another tenant: 403 (change task 2.1).
+    res.status(403).json({ error: "room belongs to another tenant" });
+    return false;
   };
 
   const bucket = new Map();
@@ -59,6 +84,7 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, se
     if (!actor) return res.status(401).json({ error: "machine credential required" });
     const room = store.roomGet(req.params.id);
     if (!room) return res.status(404).json({ error: "not found" });
+    if (!roomOwnedBy(room, actor)) return denyForeignRoom(req, res);
     if (room.status !== "active") return res.status(409).json({ error: "room ended" });
     const content = String(req.body?.content ?? "").trim();
     if (!content) return res.status(400).json({ error: "content required" });
@@ -99,6 +125,7 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, se
     if (!actor) return res.status(401).json({ error: "machine credential required" });
     const room = store.roomGet(req.params.id);
     if (!room) return res.status(404).json({ error: "not found" });
+    if (!roomOwnedBy(room, actor)) return denyForeignRoom(req, res);
     const after = Number(req.query.after ?? 0) || 0;
     const members = new Map(store.membersOf(room.id).map((m) => [m.id, m]));
     // `watermark` is the room's tail as of this read, INDEPENDENT of what the
@@ -161,6 +188,7 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, se
     if (!actor) return res.status(401).json({ error: "machine credential required" });
     const room = store.roomGet(req.params.id);
     if (!room) return res.status(404).json({ error: "not found" });
+    if (!roomOwnedBy(room, actor)) return denyForeignRoom(req, res);
     if (room.status !== "active") return res.status(409).json({ error: "room ended" });
     if (!take(`delivery-fail:${room.id}`, 10, 60_000)) return res.status(429).json({ error: "rate limited" });
     const platform = String(req.body?.platform ?? "").slice(0, 20);

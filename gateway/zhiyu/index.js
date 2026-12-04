@@ -76,6 +76,11 @@ export function registerZhiyuRoutes(app, {
   // Seats a team account's serving members into the room it opens. One module
   // for the widget lane and the IM bridge — two copies would drift silently.
   accountRoomSeeder = null,
+  // Cell credential → owner email resolver (fix-cross-tenant-machine-
+  // credential-exposure 2.1). The IM bridge binds every machine caller to the
+  // owner of the cell whose token it presented. Absent → tests keep the old
+  // claimed-actor shape.
+  cellOwnerOf = null,
   // Room→knowledge promotion seam. Defaults to the shared knowledge store;
   // tests inject a fake so the route can be exercised without a bundle.
   promoteRoom = null,
@@ -2808,6 +2813,9 @@ export function registerZhiyuRoutes(app, {
     // A team account opens a room on demand; that room must arrive with the
     // team's seats in it or it is an address nobody answers at.
     seeder: accountRoomSeeder,
+    // Bind every machine caller to the cell owner the token proves, so a room
+    // can only be read/written by the tenant that owns it.
+    cellOwnerOf,
   });
 
   // ── Room speech (add-room-voice-and-catalog) ──────────────────────────────

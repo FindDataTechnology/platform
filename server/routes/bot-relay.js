@@ -20,7 +20,7 @@
 
 import express from "express";
 import * as bots from "../bots.js";
-import { secretMatches } from "../auth.js";
+import { secretMatches, cellOwnerEmail, callFromOwnCell } from "../auth.js";
 
 // Shared with the forward-auth exemption in auth.js. This prefix hosts exactly
 // one route: everything under it is reachable without an identity, so nothing
@@ -95,6 +95,18 @@ export function registerBotRelayRoutes(ctx) {
   app.post(`${RELAY_PREFIX}owner`, relayAuth, express.json({ limit: "64kb" }), async (req, res) => {
     const { owner, text, subject, initiator } = req.body || {};
     if (!owner) return res.status(400).json({ error: "Missing owner" });
+    // Owner-scoped multi-tenant boundary (fix-cross-tenant-machine-credential-
+    // exposure 3.2): the shared relay token may name any owner, so a hosted
+    // cell only serves the owner it IS, and only for a request the gateway
+    // addressed to this cell. Otherwise one tenant could broadcast as another.
+    const normalized = String(owner).trim().toLowerCase();
+    const cellOwner = cellOwnerEmail();
+    if (cellOwner && normalized !== cellOwner) {
+      return res.status(403).json({ error: "owner does not belong to this cell" });
+    }
+    if (!callFromOwnCell(req.headers)) {
+      return res.status(403).json({ error: "request did not originate from this cell" });
+    }
     const result = await bots.relaySendForOwner(String(owner), text, {
       subject,
       // The caller may name itself (e.g. "data-flow:7"); the shared relay token

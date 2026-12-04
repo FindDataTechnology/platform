@@ -434,6 +434,22 @@ export function secretMatches(provided, expected) {
   return given.length === want.length && timingSafeEqual(given, want);
 }
 
+// The owner email a hosted cell serves (spawner injects CELL_USER_EMAIL), or ""
+// outside hosted mode. Machine doors use it to bind a request's subject to the
+// cell that received it (fix-cross-tenant-machine-credential-exposure 3.2).
+export function cellOwnerEmail() {
+  return String(process.env.CELL_USER_EMAIL || "").trim().toLowerCase();
+}
+
+// True when the request was addressed to THIS cell by the gateway. A hosted
+// cell's CELL_GATEWAY_SECRET is its own per-cell token, so a sibling cell's
+// credential is refused. Outside hosted mode there is none to check.
+export function callFromOwnCell(headers) {
+  const own = String(process.env.CELL_GATEWAY_SECRET || "");
+  if (!own) return true;
+  return secretMatches(headers?.[GATEWAY_SECRET_HEADER], own);
+}
+
 // `trust` is ctx.headerTrust: null outside hosted mode, `{ secret, cellId? }`
 // inside it. When set, identity headers count only if the request also carries
 // the gateway secret — an unauthorised caller's headers are treated as absent

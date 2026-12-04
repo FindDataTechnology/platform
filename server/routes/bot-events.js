@@ -15,7 +15,7 @@
 
 import express from "express";
 import * as bots from "../bots.js";
-import { secretMatches } from "../auth.js";
+import { secretMatches, cellOwnerEmail, callFromOwnCell } from "../auth.js";
 
 // Shared with the forward-auth exemption in auth.js.
 export const EVENTS_PREFIX = "/api/bots/events";
@@ -72,6 +72,20 @@ export function registerBotEventRoutes(ctx) {
       // retrying will not help. fd-bot marks the delivery failed, which is
       // honest, and the operator sees a binding that no longer has a consumer.
       return res.status(410).json({ error: "No bot owns this binding" });
+    }
+    // Binding ownership must match BOTH the cell that owns it and the cell the
+    // gateway addressed (fix-cross-tenant-machine-credential-exposure 3.2). The
+    // events token is deployment-wide, so without this a leaked token could
+    // forge inbound messages for any tenant's bot.
+    const cellOwner = cellOwnerEmail();
+    if (cellOwner) {
+      const botOwner = String(bot.ownerEmail || "").trim().toLowerCase();
+      if (botOwner !== cellOwner) {
+        return res.status(403).json({ error: "binding does not belong to this cell" });
+      }
+    }
+    if (!callFromOwnCell(req.headers)) {
+      return res.status(403).json({ error: "request did not originate from this cell" });
     }
     if (!bot.enabled) return res.status(200).json({ ok: true, note: "bot disabled" });
 

@@ -1291,6 +1291,9 @@ const zhiyu = registerZhiyuRoutes(app, {
   // Team accounts need to know who can answer for a team (add-zhiyu-team-account).
   servingResolver,
   accountRoomSeeder: seederHolder,
+  // Cell token → owner (fix-cross-tenant-machine-credential-exposure 2.1): the
+  // IM bridge checks room ownership against the cell that presented the token.
+  cellOwnerOf: (cellId) => cellRegistryDb?.get(cellId)?.ownerEmail || registry.cells.get(cellId)?.email || null,
   // Same seam the summon plan and the fleet-room bridge use (one definition,
   // above) — a create request's fleet id is verified against the OWNER'S OWN
   // cell, never trusted from the body.
@@ -1415,6 +1418,14 @@ app.post("/api/bots/index", express.json(), (req, res) => {
     return res.status(400).json({ error: "kind (bot|binding|website) and non-empty keys[] are required" });
   }
   const ownerEmail = cellRegistryDb.get(cellId)?.ownerEmail || registry.cells.get(cellId)?.email || null;
+  // A key already registered to another cell is that cell's routing identity;
+  // overwriting it would silently re-point its inbound traffic (DoS / hijack).
+  // fix-cross-tenant-machine-credential-exposure 3.1.
+  const foreign = keys.filter((key) => {
+    const existing = cellRegistryDb.botIndexGet(key);
+    return existing && existing.cellId !== cellId;
+  });
+  if (foreign.length) return res.status(409).json({ error: "key already owned by another cell", keys: foreign });
   for (const key of keys) cellRegistryDb.botIndexPut({ key, kind, cellId, ownerEmail });
   res.json({ indexed: keys.length });
 });
