@@ -112,8 +112,12 @@ test("spawn→register→up→stop→suspended beats land in the registry", asyn
   assert.equal(row.state, "running");
   assert.equal(row.ownerEmail, email);
   spawner.stop(userId, "test-stop");
-  // /bin/echo exits instantly; the exit handler turns stopping→down→suspended.
-  await new Promise((r) => setTimeout(r, 600));
+  // The stub exits on its own; the exit handler moves stopping→down→suspended.
+  // Poll rather than assume a fixed delay, or a slow first boot flakes.
+  const deadline = Date.now() + 5000;
+  while (db.get(userId)?.state !== "suspended" && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 20));
+  }
   row = db.get(userId);
   assert.equal(row.state, "suspended");
   assert.ok(row.lastBoundAt);
