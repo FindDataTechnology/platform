@@ -284,18 +284,17 @@ export function currentAssignment({ db, email, env = process.env }) {
 // Returns { ok } or { error }. On a hosted cell the gateway write is
 // load-bearing: if it fails the caller must NOT report success, because the
 // stored answer would be silently dead.
-export async function writeSelfAssignment({ email, roles, env = process.env, fetchImpl = fetch, timeoutMs = 10_000 }) {
+export async function writeSelfAssignment({ roles, env = process.env, fetchImpl = fetch, timeoutMs = 10_000 }) {
   if (String(env.CLOUD_MODE || "") !== "1" && String(env.CLOUD_MODE || "").toLowerCase() !== "true") {
     return { ok: true, hosted: false };
   }
   const secret = String(env.CELL_GATEWAY_SECRET || "");
   if (!secret) return { error: "hosted cell without CELL_GATEWAY_SECRET" };
   // Identity is NOT sent (harden-cell-isolation 1.3): the gateway derives the
-  // target from this cell's credential. `email` stays in the signature because
-  // non-hosted callers still use it, but it never rides the wire — except under
-  // the grey switch, where an older gateway still reads it from the body.
-  const legacy = String(env.CELL_CREDENTIAL_LEGACY || "") === "1";
-  if (!legacy && !env.CELL_ID) {
+  // target from this cell's credential. Callers still pass `email` (non-hosted
+  // callers need it), but it never rides the wire — the legacy shared master
+  // names no actor, so there is no body-email fallback.
+  if (!env.CELL_ID) {
     return { error: "hosted cell without CELL_ID — cannot name itself to the gateway" };
   }
   const base = (env.GATEWAY_INTERNAL_URL || `http://127.0.0.1:${env.GATEWAY_PORT || 3080}`).replace(/\/+$/, "");
@@ -304,7 +303,7 @@ export async function writeSelfAssignment({ email, roles, env = process.env, fet
     res = await fetchImpl(`${base}/api/roles/self`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-cloud-gateway-secret": secret },
-      body: JSON.stringify(legacy ? { email, roles } : { roles }),
+      body: JSON.stringify({ roles }),
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (e) {

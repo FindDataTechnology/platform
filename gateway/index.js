@@ -783,24 +783,22 @@ app.post("/api/roles/self", express.json(), (req, res) => {
   // then the identity that credential belongs to (1.3) — never `req.body.email`.
   const provided = req.headers[GATEWAY_SECRET_HEADER];
   const cellId = verifyCellCredential(provided, SECRET);
-  const legacy = !cellId && legacyMasterMatches(provided, SECRET);
-  if (!cellId && !legacy) return res.status(401).json({ error: "Authentication required" });
-  let email;
-  if (cellId) {
-    email = String(cellRegistryDb?.get(cellId)?.ownerEmail || registry.cells.get(cellId)?.email || "")
-      .trim()
-      .toLowerCase();
-    if (!email) return res.status(401).json({ error: "credential does not name a known cell" });
-  } else {
-    // Grey switch (CELL_CREDENTIAL_LEGACY=1): pre-change behaviour only while
-    // the deployment still hands out one shared secret.
-    // shortcut: the target comes from the request body, so anyone holding the
-    // shared secret can forge an actor; remove once every cell presents a
-    // per-cell credential (fix-role-change-audit).
-    console.warn("[roles] CELL_CREDENTIAL_LEGACY on: trusting body.email for /api/roles/self");
-    email = String(req.body?.email || "").trim().toLowerCase();
+  if (!cellId) {
+    // The grey switch still opens other cell doors, but the shared master names
+    // no actor: taking the target from `body.email` would let any holder write
+    // any user's roles. Refuse explicitly (fail closed until the deployment
+    // presents per-cell credentials).
+    if (legacyMasterMatches(provided, SECRET)) {
+      return res.status(401).json({
+        error: "the legacy shared credential cannot write roles; a per-cell credential is required",
+      });
+    }
+    return res.status(401).json({ error: "Authentication required" });
   }
-  if (!email) return res.status(400).json({ error: "email is required" });
+  const email = String(cellRegistryDb?.get(cellId)?.ownerEmail || registry.cells.get(cellId)?.email || "")
+    .trim()
+    .toLowerCase();
+  if (!email) return res.status(401).json({ error: "credential does not name a known cell" });
   const roles = Array.isArray(req.body?.roles) ? req.body.roles.filter(isBusinessRole) : [];
   if (!roles.length) return res.status(400).json({ error: "at least one business role is required" });
   const result = roleStore.setSelf(email, { primary: roles[0], secondary: roles.slice(1) });
