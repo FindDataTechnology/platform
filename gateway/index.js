@@ -362,7 +362,7 @@ app.get("/api/auth/me", (req, res, _next) => {
       groups,
       authenticated: true,
       adminGroups: ADMIN_GROUPS,
-      isAdmin: groups.some((g) => ADMIN_GROUPS.includes(g)),
+      isAdmin: isAdminUser(user),
       roles: roleStore.assignmentFor(user.email),
       loginUrl: "/auth/login",
       logoutUrl: "/api/auth/logout",
@@ -751,11 +751,18 @@ app.get("/api/roles/assignments", (req, res) => {
   res.json({ assignments: roleStore.list(), default: roleStore.getDefault().default });
 });
 
+app.get("/api/roles/audit", (req, res) => {
+  const user = resolveUser(req);
+  if (!user) return rejectUnauthenticated(req, res);
+  if (!isAdminUser(user)) return res.status(403).json({ error: "Admin group required" });
+  res.json({ audit: roleStore.audit({ limit: Number(req.query.limit) || 200 }) });
+});
+
 app.put("/api/roles/assignments/:userId", express.json(), (req, res) => {
   const user = resolveUser(req);
   if (!user) return rejectUnauthenticated(req, res);
   if (!isAdminUser(user)) return res.status(403).json({ error: "Admin group required" });
-  const result = roleStore.set(req.params.userId, req.body || {});
+  const result = roleStore.set(req.params.userId, req.body || {}, { actor: user.email });
   if (result.error) return res.status(400).json({ error: result.error });
   res.json({ email: String(req.params.userId).trim().toLowerCase(), ...result.assignment });
 });
@@ -1166,6 +1173,7 @@ if (facetBase) {
       .map((s) => s.trim())
       .filter(Boolean),
     adminGroups: ADMIN_GROUPS,
+    isAdminUser,
     rateMax: Number(process.env.PACK_PUBLISH_RATE_MAX || 10),
     vendors: packRegistry.vendors,
     market: packRegistry.market,

@@ -547,6 +547,8 @@ export function withRoles(ctx, user) {
     roleAdmin: assignment.admin === true,
     roleSource: assignment.source,
   };
+  // Provenance only when true, so every pre-change identity shape is unchanged.
+  if (assignment.selfSelected === true) withRolesUser.roleSelfSelected = true;
   // Admission view (role-system D4): identity groups win when present; with
   // none, the roles' mapped groups stand in. Every existing visibility filter
   // reads `user.groups`, so substituting here is what grants role-mapped
