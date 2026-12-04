@@ -5469,6 +5469,7 @@
       "total": "{{count}} チーム",
       "running": "稼働 {{count}}",
       "abnormal": "異常 {{count}}",
+      "abnormalPartial": "異常 {{count}}（一部のみ）",
       "abnormalUnknown": "異常統計は取得できません",
       "coveragePartial": "（{{returned}}/{{total}} チームのみ）",
       "notCovered": "概要の対象外",

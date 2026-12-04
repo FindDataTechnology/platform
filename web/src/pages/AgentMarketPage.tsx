@@ -180,7 +180,7 @@ export function AgentMarketPage() {
             title={t("market.config.loadingTitle")}
             hint={t("market.config.loadingBody")}
             action={
-              <Button variant="outline" size="sm" onClick={() => void loadAppConfig(0)} data-testid="agent-market-config-retry">
+              <Button variant="outline" size="sm" onClick={() => void loadAppConfig(0, { resetBackoff: true })} data-testid="agent-market-config-retry">
                 {t("market.config.retry")}
               </Button>
             }

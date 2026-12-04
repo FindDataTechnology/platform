@@ -120,7 +120,13 @@ function scheduleConfigRetry() {
   }, delay);
 }
 
-export async function loadAppConfig(timeoutMs = 1500): Promise<AppConfig> {
+export async function loadAppConfig(
+  timeoutMs = 1500,
+  // A user-initiated retry starts the backoff chain over; the automatic
+  // self-heal continuation must not (it would never exhaust).
+  { resetBackoff = false }: { resetBackoff?: boolean } = {},
+): Promise<AppConfig> {
+  if (resetBackoff) retryAttempt = 0;
   try {
     const res = await fetch("/api/config", { signal: timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : undefined });
     const body = await res.json();

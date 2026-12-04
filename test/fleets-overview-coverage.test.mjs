@@ -80,3 +80,24 @@ test("overview: >50 fleets marks coverage explicitly; a past-cap open decision i
     await h.close();
   }
 });
+
+test("board marks the abnormal count itself partial when the overview is truncated", () => {
+  const src = fs.readFileSync(
+    new URL("../web/src/components/fleet/TeamsOverviewBoard.tsx", import.meta.url),
+    "utf8",
+  );
+  // The coverage note alone left "异常 N" reading as a complete verdict. The
+  // number itself must switch to the partial copy when truncated, and carry a
+  // machine-readable marker so the state is assertable.
+  assert.match(src, /overviewTruncated[\s\S]{0,200}abnormalPartial/);
+  assert.match(src, /data-partial/);
+  for (const lang of ["zh-CN", "en", "ja", "fr", "es"]) {
+    const json = JSON.parse(
+      fs.readFileSync(new URL(`../web/src/locales/${lang}/common.json`, import.meta.url), "utf8"),
+    );
+    assert.ok(
+      json.agentTeams?.overview?.abnormalPartial,
+      `${lang}/common.json is missing agentTeams.overview.abnormalPartial`,
+    );
+  }
+});

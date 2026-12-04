@@ -372,9 +372,12 @@ export function TeamsOverviewBoard({
         <span
           className={`text-sm ${totals.overviewKnown && totals.abnormal > 0 ? "font-medium text-warning" : "text-muted-foreground"}`}
           data-testid="teams-summary-abnormal"
+          data-partial={totals.overviewTruncated || undefined}
         >
           {totals.overviewKnown
-            ? t("agentTeams.overview.abnormal", { count: totals.abnormal })
+            ? totals.overviewTruncated
+              ? t("agentTeams.overview.abnormalPartial", { count: totals.abnormal })
+              : t("agentTeams.overview.abnormal", { count: totals.abnormal })
             : t("agentTeams.overview.abnormalUnknown")}
         </span>
         {totals.overviewTruncated ? (

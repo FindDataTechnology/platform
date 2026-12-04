@@ -5469,6 +5469,7 @@
       "total": "{{count}} teams",
       "running": "{{count}} running",
       "abnormal": "{{count}} abnormal",
+      "abnormalPartial": "{{count}} abnormal (partial)",
       "abnormalUnknown": "abnormal stats unavailable",
       "coveragePartial": "(covers first {{returned}} of {{total}} teams)",
       "notCovered": "not covered by overview",
