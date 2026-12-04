@@ -41,7 +41,7 @@ import { meetingMinutes } from "./meeting-agent.js";
 import { meetingCapability, recordingStore } from "../../server/meeting-capability.js";
 import { s3GetObject } from "../../lib/s3.js";
 import { createRoomSpeech, registerZhiyuRoomSpeech } from "./room-speech.js";
-import { redactDetail } from "../lib/error-redaction.js";
+import { redactDetail } from "../../lib/error-redaction.js";
 
 // Request-level idempotency key (fix-zhiyu-room-message-idempotency): a client
 // retry reuses its clientMsgId, so at most one row exists per key. Empty/absent
