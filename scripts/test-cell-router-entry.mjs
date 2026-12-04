@@ -251,3 +251,35 @@ test("shard decision log is silent when SHARD_DECISION_LOG is off", async () => 
   );
   assert.deepEqual(shardDecisionEvents(lines), []);
 });
+
+// ── Anonymous shard-0 forwarding shares the passive health signal ───────────
+// The anonymous surface (pages, /api/config, /healthz) is forwarded to shard 0
+// without a router decision, so it must pass the same onError the authenticated
+// path does. Otherwise shard 0 dies and anonymous requests keep paying a failed
+// connection instead of failing fast with 503 + Retry-After.
+
+test("anonymous forward failure marks shard 0 unhealthy", async () => {
+  const forwards = [];
+  let fail = true;
+  await withServer(
+    {
+      count: 2,
+      executors: [A, B],
+      forwardHttp: (_req, res, target) => {
+        forwards.push(target);
+        if (fail) target.onError?.(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }));
+        res.writeHead(fail ? 502 : 200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ ok: !fail }));
+      },
+    },
+    async (base) => {
+      const first = await fetch(base + "/api/config");
+      assert.equal(first.status, 502, "the failing request is answered by the proxy");
+      fail = false;
+      const second = await fetch(base + "/api/config");
+      assert.equal(second.status, 503, "shard 0 is refused at the router during cooldown");
+      assert.equal((await second.json()).shard, 0);
+    },
+  );
+  assert.equal(forwards.length, 1, "the down shard is not retried during cooldown");
+});

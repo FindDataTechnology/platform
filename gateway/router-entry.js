@@ -14,7 +14,7 @@
 import http from "node:http";
 import { createHash, createHmac } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { createRouter, RETRY_AFTER_SECS } from "./router.js";
+import { createRouter, isConnectFailure, RETRY_AFTER_SECS } from "./router.js";
 import { proxyHttp } from "./proxy.js";
 import { createMigrationFlags, createShardOverrides } from "./shard.js";
 
@@ -113,7 +113,17 @@ export function createRouterServer({ count, executors, overrides = null, migrati
           res.end(JSON.stringify({ error: "shard_unavailable", reason: "shard_unhealthy", shard: 0 }));
           return;
         }
-        forward(req, res, { host: first.host, port: first.port, headers: req.headers });
+        // Same passive-health callback as the authenticated path: a transport
+        // failure on the anonymous surface is evidence shard 0 is down, and the
+        // next anonymous request must fail fast instead of paying the connect.
+        forward(req, res, {
+          host: first.host,
+          port: first.port,
+          headers: req.headers,
+          onError: (err) => {
+            if (isConnectFailure(err)) router.health.markDown(0);
+          },
+        });
         return;
       }
     }

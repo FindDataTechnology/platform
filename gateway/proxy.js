@@ -35,8 +35,19 @@ export function respondCellDown(req, res, err) {
     res.end(renderCellDownPage({ lang: pickLang(req.headers?.["accept-language"]), retrySecs: 5 }));
     return;
   }
+  // Never hand err.message to the client: a transport error names the
+  // executor's loopback host:port ("connect ECONNREFUSED 127.0.0.1:3123").
+  // The caller gets a generic message; the address is redacted before logging.
+  console.error(`[cell-down] ${redactAddress(err?.message ?? String(err))}`);
   res.writeHead(502, { "content-type": "application/json" });
-  res.end(JSON.stringify({ error: `Cell unavailable: ${err.message}` }));
+  res.end(JSON.stringify({ error: "Cell unavailable" }));
+}
+
+/** Replace IP:port occurrences so an operator log never carries the address. */
+function redactAddress(message) {
+  return String(message)
+    .replace(/(?:\d{1,3}\.){3}\d{1,3}:\d+/g, "<host:port>")
+    .replace(/\[[0-9a-f:]+\]:\d+/gi, "<host:port>");
 }
 
 /**
