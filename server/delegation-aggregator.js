@@ -259,7 +259,10 @@ async function runInjection(key) {
     T.promptStopped = false;
     T.isStreaming = true;
     T.startedAt = Date.now();
-    T.origin = { sessionId: initiator, user: null };
+    // Delegated turn: no live web user is on this origin. Attribute to the
+    // cell's owner so usage telemetry does not see a NULL user
+    // (fix-pack-usage-delegated-attribution).
+    T.origin = { sessionId: initiator, user: ctx.cellUserEmail ?? ctx.runtimeOwnerEmail ?? null };
     ctx.webTurnSessions.add(initiator);
     ctx.sendToViewers(initiator, { type: "user", text, taskSummary: true });
     chatHistory.recordMessage(initiator, "user", text, blocks);

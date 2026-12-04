@@ -348,8 +348,12 @@ export function attachDshEvents(ctx) {
     // failure-isolated inside. Captured BEFORE the origin resets below; the
     // outcome falls back to the turn's own error flag when the caller (the
     // idle path) doesn't name one.
+    // Delegated / input-request / fleet turns have no live web user on their
+    // origin; attributing them to NULL makes COUNT(DISTINCT user_email) skip
+    // them (fix-pack-usage-delegated-attribution). Fall back to the cell's
+    // owner — one cell is one user, so that is their real attribution.
     recordPackUsage({
-      userEmail: T.origin?.user ?? null,
+      userEmail: T.origin?.user ?? ctx.cellUserEmail ?? ctx.runtimeOwnerEmail ?? null,
       sessionId: T.origin?.sessionId ?? sid,
       agentId: ctx.currentAgentId ?? "local",
       outcome: outcome ?? (T.error ? "error" : "ok"),
