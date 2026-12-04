@@ -237,7 +237,10 @@ function makeBudgetCtx({ collectorUsage, promptPlan }) {
             method: "session.event",
             params: { event: { type: "assistant/message", data: { message: { content: [{ type: "text", text: `turn ${promptCount}` }] }, usage: collectorUsage?.(promptCount) } } },
           });
-          collect({ method: "session.status", params: { status: "idle" } });
+          if (behavior?.turnError) {
+            collect({ method: "session.event", params: { event: { type: "turn/end", data: { reason: { kind: "error", error: { message: behavior.turnError } } } } } });
+          }
+          if (!behavior?.noIdle) collect({ method: "session.status", params: { status: "idle" } });
         }
       },
     },
@@ -335,4 +338,38 @@ test("turnTokens: honest null on unreadable usage, sums all axes, dsh alias shap
   assert.equal(turnTokens({ inputTokens: 9000, outputTokens: 125 }), 9125, "dsh alias shape");
   // normalizeUsage 别名组：snake_case。
   assert.equal(turnTokens({ input_tokens: 40, prompt_tokens: 1 }), 40, "snake alias first-present wins (no double count)");
+});
+
+// fix-failed-turn-budget-accounting: a failed round that DID spend tokens used
+// to return before its usage reached the budget ledger — the catch dropped it
+// entirely — so repeated failures never consumed and budget_exhausted could
+// never fire.
+test("failed turn bills the usage it spent — timeout branch", async () => {
+  nowMs = Date.UTC(2026, 11, 1, 10, 0, 0);
+  engine.resetDaily();
+  const { ctx } = makeBudgetCtx({
+    collectorUsage: () => ({ input: 3_000, output: 0 }),
+    promptPlan: () => ({ noIdle: true }), // usage arrives, the turn never settles
+  });
+  // Non-fleet job: the fleet-only soft-stop/salvage lane would hold the same
+  // fake session for its 90s wrap-up and hide the budget assertion under a
+  // timeout. The timeout itself is the failure shape under test.
+  const out = await runPersonaTurn(ctx, { ...budgetJob(40), sourceTag: null }, 80, new Map(), { startedAt: now() });
+  assert.equal(out.ok, false, "the turn times out");
+  assert.equal(out.usage?.input, 3_000, "the partial usage rides the failure");
+  const row = fleetDb.db.prepare(`SELECT used FROM model_budget WHERE model = ? AND tier = 'daily'`).get(MODEL_A);
+  assert.equal(row.used, 3_000, "the failed attempt's usage is billed");
+});
+
+test("failed turn bills the usage it spent — collector-error branch", async () => {
+  nowMs = Date.UTC(2026, 11, 2, 10, 0, 0);
+  engine.resetDaily();
+  const { ctx } = makeBudgetCtx({
+    collectorUsage: () => ({ input: 2_000, output: 0 }),
+    promptPlan: () => ({ turnError: "LLM request failed" }),
+  });
+  const out = await runPersonaTurn(ctx, budgetJob(41), 5_000, new Map(), { startedAt: now() });
+  assert.equal(out.ok, false);
+  const row = fleetDb.db.prepare(`SELECT used FROM model_budget WHERE model = ? AND tier = 'daily'`).get(MODEL_A);
+  assert.equal(row.used, 2_000, "the answered-with-error attempt's usage is billed");
 });

@@ -2949,6 +2949,10 @@ await Promise.all([
     // The runner (server/cron-runner.js) executes one bound-session turn:
     // wait-for-idle, preset switch, collector-prompted exchange, persistence.
     runJobTurn: (job, opts) => ctx.runCronJobTurn(job, opts),
+    // The engine's queue watchdog aborts the wedged turn before it settles the
+    // record (fix-task-watchdog-double-finish) — the main-chain counterpart of
+    // the worker pool's per-slot abort.
+    abortTurn: (id, reason) => ctx.abortCronJobTurn?.(id, reason),
     isBusy: () => ctx.isStreaming,
     // Worker-pool occupancy for the fleet stats snapshot; a closure because the
     // pool attaches after this init (unify-wanxing-management-plane).

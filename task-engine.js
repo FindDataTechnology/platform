@@ -40,6 +40,10 @@ let tasks = new Map(); // id -> task record (loaded from disk + live schedule
 // handle on .job owned by cron.js)
 let broadcastFn = null;
 let runTurnFn = null;
+// Watchdog abort handle (fix-task-watchdog-double-finish): the worker lane
+// aborts the wedged turn so its slot frees; the primary chain had no such
+// handle. Injected by cron-runner through initTaskEngine.
+let abortExecutionFn = null;
 // Readiness gate: routes are mounted before initTaskEngine runs (it waits on
 // the boot Promise.all), so a task created-and-run on a COLD cell could reach
 // the chain with no turn executor ("turnFn is not a function", prod 2026-10-21)
@@ -487,9 +491,10 @@ function loadTasks() {
 
 // ── Initialization ──────────────────────────────────────────────────────────
 
-async function initTaskEngine({ broadcast, runTurn, isBusy, onFinished, workerStats, beforeTurn, resolveTurnBudget }) {
+async function initTaskEngine({ broadcast, runTurn, isBusy, onFinished, workerStats, beforeTurn, resolveTurnBudget, abortTurn }) {
   broadcastFn = broadcast;
   runTurnFn = runTurn;
+  abortExecutionFn = typeof abortTurn === "function" ? abortTurn : null;
   isBusyFn = isBusy;
   workerStatsFn = typeof workerStats === "function" ? workerStats : null;
   beforeTurnFn = typeof beforeTurn === "function" ? beforeTurn : null;
@@ -1936,10 +1941,16 @@ async function runQueuedExecutionWithWatchdog(id) {
       const t = tasks.get(id);
       // The turn may have settled in the same tick the timer fired.
       if (t && t.state === "running") {
-        finishExecution(t, startedAt, {
-          ok: false,
-          error: `queue watchdog: turn exceeded ${limit < 1000 ? `${limit}ms` : `${Math.round(limit / 1000)}s`} without settling — the serial queue was holding every other task behind it`,
-        });
+        const reason = `queue watchdog: turn exceeded ${limit < 1000 ? `${limit}ms` : `${Math.round(limit / 1000)}s`} without settling — the serial queue was holding every other task behind it`;
+        // Abort first, settle second: the worker lane does the same. Aborting
+        // is what stops the zombie turn from streaming on the shared child
+        // after the queue moved on; the settle below only covers a turn with no
+        // abort handle (and the idempotency gate makes the order harmless).
+        try {
+          abortExecutionFn?.(id, reason);
+        } catch { /* a wedged abort must not keep the queue blocked */ }
+        const live = tasks.get(id);
+        if (live && live.state === "running") finishExecution(live, startedAt, { ok: false, error: reason });
       }
       resolve("watchdog");
     }, limit);
@@ -2170,6 +2181,14 @@ function markExecutionCarrier(id, carrier, instance = null) {
 }
 
 function finishExecution(t, startTime, result) {
+  if (!t) return false;
+  // One settlement per execution (fix-task-watchdog-double-finish). The queue
+  // watchdog settles a wedged turn; when that turn eventually returns, its own
+  // finishExecution used to run a SECOND time — two history rows, a state flip
+  // back from failed to done, and every onFinished hook twice (maxRuns
+  // over-counted, delegation summaries re-armed). `running` is the turn that
+  // owns this call; `queued` are the pre-run skip paths (staleness/stall/yield).
+  if (t.state !== "running" && t.state !== "queued") return false;
   // Any settlement is progress, whatever its outcome (a failed round still
   // freed the slot for the next one).
   lastSettledAt = Date.now();

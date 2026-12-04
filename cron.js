@@ -22,7 +22,7 @@ import { assertPromptPlaceholders } from "./server/prompt-placeholders.js";
 
 // ── Initialization ────────────────────────────────────────────────────────────
 
-async function initCron({ broadcast, runJobTurn, isBusy, workerStats, renderFleetContext }) {
+async function initCron({ broadcast, runJobTurn, isBusy, workerStats, renderFleetContext, abortTurn }) {
   setFleetContextRenderer(renderFleetContext ?? null);
   await engine.initTaskEngine({
     broadcast,
@@ -46,6 +46,10 @@ async function initCron({ broadcast, runJobTurn, isBusy, workerStats, renderFlee
     // land here — the engine used to hand every turn a fixed 10 minutes, which
     // made all five resolver tests true and the behavior false.
     resolveTurnBudget: (task) => resolveTurnBudgetMs(task),
+    // Queue watchdog abort handle (fix-task-watchdog-double-finish): the
+    // engine aborts the wedged turn so the shared child stops streaming once
+    // the serial queue has moved on.
+    ...(typeof abortTurn === "function" ? { abortTurn } : {}),
   });
 
   // Scheduling pass over the engine's loaded records: downtime accounting
@@ -617,11 +621,17 @@ function onIntervalFinished(task) {
   if (!task) return;
   const capped = task.maxRuns != null;
   if (!task.interval && !capped) return;
+  // A round the platform chose NOT to start is not a completed run
+  // (fix-cron-maxruns-counts-skips). Counting it retired a capped task on a
+  // round that never ran: maxRuns:1 whose only fire was skipped (queue
+  // staleness / ignition stall / runtime not ready) went `completed` and
+  // cancelled its timer, so the one round it was created for never happened.
   // Seeding from `history` was rejected: a history row does not establish the
   // counter's prior value, and seeding it could retire a task that never
   // actually completed its declared rounds (see the change's 口径决定).
-  task.runs = (task.runs ?? 0) + 1;
-  if (capped && task.runs >= task.maxRuns) {
+  const counted = task.state !== "skipped";
+  if (counted) task.runs = (task.runs ?? 0) + 1;
+  if (capped && counted && task.runs >= task.maxRuns) {
     task.status = "completed";
     if (task.job) {
       try {
