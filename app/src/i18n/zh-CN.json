@@ -74,7 +74,17 @@
       "completed": "已完成",
       "expired": "已过期",
       "error": "出错",
-      "manual": "手动"
+      "manual": "手动",
+      "queued": "排队中",
+      "failed": "失败",
+      "interrupted": "已中断",
+      "done": "成功"
+    },
+    "interval": {
+      "minute": "每 {{n}} 分钟",
+      "hour": "每 {{n}} 小时",
+      "day": "每 {{n}} 天",
+      "week": "每 {{n}} 周"
     }
   },
   "resources": {

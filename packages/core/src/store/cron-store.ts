@@ -22,6 +22,8 @@ interface CronState {
   lastError: { action: string; message: string } | null;
   /** Last accepted creation (timestamped) — creation forms close on it. */
   lastAdded: { id: string; at: number } | null;
+  /** Last accepted in-place edit (timestamped) — edit forms close on it. */
+  lastUpdated: { id: string; at: number } | null;
 
   apply: (m: ServerMessage) => void;
   clearError: () => void;
@@ -31,6 +33,7 @@ export const useCronStore = create<CronState>((set) => ({
   jobs: [],
   lastError: null,
   lastAdded: null,
+  lastUpdated: null,
 
   apply: (m) =>
     set((state) => {
@@ -41,6 +44,10 @@ export const useCronStore = create<CronState>((set) => ({
           return { jobs: upsert(state.jobs, m.job) };
         case "cron_added":
           return { jobs: upsert(state.jobs, m.job), lastAdded: { id: m.job.id, at: Date.now() } };
+        case "cron_updated":
+          // In-place edit broadcast (fix-cron-state-interval-and-update-broadcast):
+          // upsert the row and mark the accepted edit so the edit form closes.
+          return { jobs: upsert(state.jobs, m.job), lastUpdated: { id: m.job.id, at: Date.now() } };
         case "cron_removed":
           return { jobs: state.jobs.filter((j) => j.id !== m.id) };
         case "cron_fired": {

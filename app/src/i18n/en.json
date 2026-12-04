@@ -74,7 +74,17 @@
       "completed": "Completed",
       "expired": "Expired",
       "error": "Error",
-      "manual": "Manual"
+      "manual": "Manual",
+      "queued": "Queued",
+      "failed": "Failed",
+      "interrupted": "Interrupted",
+      "done": "Succeeded"
+    },
+    "interval": {
+      "minute": "Every {{n}} minutes",
+      "hour": "Every {{n}} hours",
+      "day": "Every {{n}} days",
+      "week": "Every {{n}} weeks"
     }
   },
   "resources": {
