@@ -59,7 +59,8 @@ function freePort() {
 }
 
 function cookieFor(email, groups = []) {
-  return `paas_session=${signSession({ email, groups, exp: Math.floor(Date.now() / 1000) + 3600 }, SESSION_SECRET)}`;
+  const now = Math.floor(Date.now() / 1000);
+  return `paas_session=${signSession({ email, groups, iat: now, exp: now + 3600 }, SESSION_SECRET)}`;
 }
 
 // Minimal OIDC discovery: createLogtoAuth fetches it once at boot and then

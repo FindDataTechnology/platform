@@ -92,9 +92,10 @@ test.describe("business roles (logto mode)", () => {
 
     const port = await freePort();
     BASE = `http://127.0.0.1:${port}`;
-    const exp = Math.floor(Date.now() / 1000) + 60 * 60;
-    adminCookie = signSession({ email: "roleadmin@example.com", groups: ["users", "admin"], exp }, SECRET);
-    userCookie = signSession({ email: "roleuser@example.com", groups: ["users"], exp }, SECRET);
+    const iat = Math.floor(Date.now() / 1000);
+    const exp = iat + 60 * 60;
+    adminCookie = signSession({ email: "roleadmin@example.com", groups: ["users", "admin"], iat, exp }, SECRET);
+    userCookie = signSession({ email: "roleuser@example.com", groups: ["users"], iat, exp }, SECRET);
 
     server = spawnTestServer({
       env: {
@@ -210,7 +211,7 @@ test.describe("business roles (logto mode)", () => {
       body: { primary: "legal" },
     });
     expect(bare.status).toBe(200);
-    const bareCookie = signSession({ email: "bare@example.com", groups: [], exp: Math.floor(Date.now() / 1000) + 60 * 60 }, SECRET);
+    const bareCookie = signSession({ email: "bare@example.com", groups: [], iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 60 * 60 }, SECRET);
     const bareMe = await api("/api/auth/me", { cookie: bareCookie });
     expect(bareMe.json.groups).toEqual(["legal"]);
   });

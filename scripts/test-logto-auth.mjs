@@ -102,6 +102,12 @@ function sessionCookie(res) {
   return res.appendCalls.find((call) => call.name === "Set-Cookie" && call.value.startsWith("paas_session="))?.value;
 }
 
+// A state cookie is signed in its own type domain; a session cookie value is
+// NOT interchangeable (fix-oauth-state-nonce-bypass).
+function stateSigned(payload) {
+  return signSession({ typ: "oauth_state", ...payload }, secret);
+}
+
 test("confidential login and callback issue a verifiable session", async () => {
   const nonce = "nonce";
   const token = idToken({ nonce });
@@ -116,7 +122,7 @@ test("confidential login and callback issue a verifiable session", async () => {
     },
   });
   const req = request("/auth/callback?code=code&state=state");
-  const stateCookie = signSession({ state: "state", nonce, exp: Math.floor(Date.now() / 1000) + 60 }, secret);
+  const stateCookie = stateSigned({ state: "state", nonce, exp: Math.floor(Date.now() / 1000) + 60 });
   req.headers.cookie = `paas_oauth_state=${stateCookie}`;
   const res = responseRecorder();
   const handlers = registerHandlers(auth);
@@ -129,6 +135,7 @@ test("confidential login and callback issue a verifiable session", async () => {
   assert.deepEqual(payload, {
     email: "user@example.com",
     groups: ["finddata", "finddata:admin"],
+    iat: payload.iat,
     exp: payload.exp,
   });
   assert.equal(calls.some((call) => call.url === discovery.jwks_uri), true);
@@ -140,7 +147,7 @@ test("confidential login and callback issue a verifiable session", async () => {
 test("state mismatch redirects to auth error without a session", async () => {
   const auth = await createLogtoAuth(config(), { fetchImpl: responseStub() });
   const req = request("/auth/callback?code=code&state=wrong");
-  req.headers.cookie = `paas_oauth_state=${signSession({ state: "right", nonce: "nonce", exp: Math.floor(Date.now() / 1000) + 60 }, secret)}`;
+  req.headers.cookie = `paas_oauth_state=${stateSigned({ state: "right", nonce: "nonce", exp: Math.floor(Date.now() / 1000) + 60 })}`;
   const res = responseRecorder();
   const handlers = registerHandlers(auth);
   await handlers["/auth/callback"](req, res);
@@ -153,7 +160,7 @@ test("token failure redirects to auth error without a session", async () => {
     fetchImpl: responseStub({ tokenBody: { error: "bad code" }, tokenOk: false }),
   });
   const req = request("/auth/callback?code=code&state=state");
-  req.headers.cookie = `paas_oauth_state=${signSession({ state: "state", nonce: "nonce", exp: Math.floor(Date.now() / 1000) + 60 }, secret)}`;
+  req.headers.cookie = `paas_oauth_state=${stateSigned({ state: "state", nonce: "nonce", exp: Math.floor(Date.now() / 1000) + 60 })}`;
   const res = responseRecorder();
   const handlers = registerHandlers(auth);
   await handlers["/auth/callback"](req, res);
@@ -189,7 +196,7 @@ test("public callback exchanges code without a secret", async () => {
     },
   });
   const req = request("/auth/callback?code=code&state=state");
-  req.headers.cookie = `paas_oauth_state=${signSession({ state: "state", nonce, codeVerifier: verifier, exp: Math.floor(Date.now() / 1000) + 60 }, secret)}`;
+  req.headers.cookie = `paas_oauth_state=${stateSigned({ state: "state", nonce, codeVerifier: verifier, exp: Math.floor(Date.now() / 1000) + 60 })}`;
   const res = responseRecorder();
   const handlers = registerHandlers(auth);
   await handlers["/auth/callback"](req, res);
@@ -201,11 +208,12 @@ test("public callback exchanges code without a secret", async () => {
 
 test("sliding renewal refreshes near-expiry cookies only", async () => {
   const auth = await createLogtoAuth(config(), { fetchImpl: responseStub() });
-  const nearExpiry = signSession({ email: "user@example.com", groups: ["admin"], exp: Math.floor(Date.now() / 1000) + 30 * 60 }, secret);
-  const fresh = signSession({ email: "user@example.com", groups: ["admin"], exp: Math.floor(Date.now() / 1000) + 60 * 60 }, secret);
+  const now = Math.floor(Date.now() / 1000);
+  const nearExpiry = signSession({ email: "user@example.com", groups: ["admin"], iat: now, exp: now + 30 * 60 }, secret);
+  const fresh = signSession({ email: "user@example.com", groups: ["admin"], iat: now, exp: now + 60 * 60 }, secret);
   const nearRes = responseRecorder();
   const freshRes = responseRecorder();
-  auth.authenticate(request("/", { cookie: `paas_session=${nearExpiry}` }), nearRes);
+  assert.ok(auth.authenticate(request("/", { cookie: `paas_session=${nearExpiry}` }), nearRes));
   auth.authenticate(request("/", { cookie: `paas_session=${fresh}` }), freshRes);
   assert.ok(sessionCookie(nearRes));
   assert.equal(sessionCookie(freshRes), undefined);
@@ -241,7 +249,7 @@ test("empty and non-string claims never create empty groups", () => {
 
 function callbackRequest(nonce) {
   const req = request("/auth/callback?code=code&state=state");
-  req.headers.cookie = `paas_oauth_state=${signSession({ state: "state", nonce, exp: Math.floor(Date.now() / 1000) + 60 }, secret)}`;
+  req.headers.cookie = `paas_oauth_state=${stateSigned({ state: "state", nonce, exp: Math.floor(Date.now() / 1000) + 60 })}`;
   return req;
 }
 
@@ -354,7 +362,7 @@ test("same-origin absolute rd is reduced to its path, cross-origin is dropped", 
   ];
   for (const [rd, expected] of cases) {
     const req = request("/auth/callback?code=code&state=state");
-    req.headers.cookie = `paas_oauth_state=${signSession({ state: "state", nonce: "nonce", rd, exp: Math.floor(Date.now() / 1000) + 60 }, secret)}`;
+    req.headers.cookie = `paas_oauth_state=${stateSigned({ state: "state", nonce: "nonce", rd, exp: Math.floor(Date.now() / 1000) + 60 })}`;
     const res = responseRecorder();
     await handlers["/auth/callback"](req, res);
     assert.equal(res.redirectUrl, expected, `rd=${rd}`);
@@ -367,7 +375,7 @@ test("callback redirects to the carried rd after a successful exchange", async (
     fetchImpl: responseStub({ tokenBody: { id_token: idToken({ nonce }) } }),
   });
   const req = request("/auth/callback?code=code&state=state");
-  req.headers.cookie = `paas_oauth_state=${signSession({ state: "state", nonce, rd: "/chat/abc123", exp: Math.floor(Date.now() / 1000) + 60 }, secret)}`;
+  req.headers.cookie = `paas_oauth_state=${stateSigned({ state: "state", nonce, rd: "/chat/abc123", exp: Math.floor(Date.now() / 1000) + 60 })}`;
   const res = responseRecorder();
   await registerHandlers(auth)["/auth/callback"](req, res);
   assert.equal(res.redirectUrl, "/chat/abc123");
@@ -381,7 +389,7 @@ test("callback falls back to / for invalid, protocol-relative, or missing rd", a
     const req = request("/auth/callback?code=code&state=state");
     const payload = { state: "state", nonce: "nonce", exp: Math.floor(Date.now() / 1000) + 60 };
     if (rd !== undefined) payload.rd = rd;
-    req.headers.cookie = `paas_oauth_state=${signSession(payload, secret)}`;
+    req.headers.cookie = `paas_oauth_state=${stateSigned(payload)}`;
     const res = responseRecorder();
     await handlers["/auth/callback"](req, res);
     assert.equal(res.redirectUrl, "/", `rd=${rd}`);
@@ -492,4 +500,87 @@ test("a permanently unreachable discovery still fails, bounded", async () => {
     /fetch failed/,
   );
   assert.equal(calls, 3, "exactly LOGTO_DISCOVERY_ATTEMPTS attempts");
+});
+
+// ── fix-oauth-state-nonce-bypass ────────────────────────────────────────────
+// The state cookie and the session cookie used the same signer, and the
+// comparison passed when BOTH sides were undefined. A session-shaped payload
+// (or a callback with no `state` query) must never satisfy the state check.
+
+test("callback rejects a missing state parameter even with a signed cookie", async () => {
+  const auth = await createLogtoAuth(config(), { fetchImpl: responseStub({ tokenBody: { id_token: idToken({ nonce: "nonce" }) } }) });
+  const req = request("/auth/callback?code=code"); // no state
+  // A valid session cookie value: same secret, same format, no `state` field.
+  req.headers.cookie = `paas_oauth_state=${signSession({ email: "attacker@example.com", groups: [], exp: Math.floor(Date.now() / 1000) + 60 }, secret)}`;
+  const res = responseRecorder();
+  await registerHandlers(auth)["/auth/callback"](req, res);
+  assert.equal(res.redirectUrl, "/?auth_error=state");
+  assert.equal(sessionCookie(res), undefined);
+});
+
+test("callback rejects a state-typed cookie with an empty state", async () => {
+  const auth = await createLogtoAuth(config(), { fetchImpl: responseStub() });
+  const req = request("/auth/callback?code=code"); // no state
+  req.headers.cookie = `paas_oauth_state=${stateSigned({ state: "", nonce: "nonce", exp: Math.floor(Date.now() / 1000) + 60 })}`;
+  const res = responseRecorder();
+  await registerHandlers(auth)["/auth/callback"](req, res);
+  assert.equal(res.redirectUrl, "/?auth_error=state");
+  assert.equal(sessionCookie(res), undefined);
+});
+
+test("callback requires a nonce in the state cookie and the ID token", async () => {
+  const auth = await createLogtoAuth(config(), {
+    fetchImpl: responseStub({ tokenBody: { id_token: idToken({ nonce: undefined }) } }),
+  });
+  const req = request("/auth/callback?code=code&state=state");
+  req.headers.cookie = `paas_oauth_state=${stateSigned({ state: "state", exp: Math.floor(Date.now() / 1000) + 60 })}`; // no nonce
+  const res = responseRecorder();
+  await registerHandlers(auth)["/auth/callback"](req, res);
+  assert.equal(res.redirectUrl, "/?auth_error=token");
+  assert.equal(sessionCookie(res), undefined);
+});
+
+// ── fix-session-revocation ──────────────────────────────────────────────────
+// Stateless cookies used to be valid until exp, and slideCookie could renew
+// them forever. Sessions now carry iat, have an absolute cap, and logout
+// revokes the server-side epoch for that identity.
+
+function sessionFor(email, { iat, exp } = {}) {
+  const now = Math.floor(Date.now() / 1000);
+  return signSession({ email, groups: ["admin"], iat: iat ?? now, exp: exp ?? now + 60 * 60 }, secret);
+}
+
+test("logout revokes an already-issued session cookie", async () => {
+  const auth = await createLogtoAuth(config(), { fetchImpl: responseStub() });
+  const cookie = sessionFor("user@example.com");
+  const res = responseRecorder();
+  await registerHandlers(auth)["/api/auth/logout"](request("/api/auth/logout", { cookie: `paas_session=${cookie}` }), res);
+  assert.equal(auth.authenticate(request("/", { cookie: `paas_session=${cookie}` }), responseRecorder()), null);
+});
+
+test("sessions without iat are rejected (absolute lifetime baseline)", async () => {
+  const auth = await createLogtoAuth(config(), { fetchImpl: responseStub() });
+  const now = Math.floor(Date.now() / 1000);
+  const legacy = signSession({ email: "user@example.com", groups: ["admin"], exp: now + 3600 }, secret);
+  assert.equal(auth.authenticate(request("/", { cookie: `paas_session=${legacy}` }), responseRecorder()), null);
+});
+
+test("sessions past the absolute cap are rejected", async () => {
+  const auth = await createLogtoAuth(config(), { fetchImpl: responseStub() });
+  const now = Math.floor(Date.now() / 1000);
+  const old = sessionFor("user@example.com", { iat: now - 2 * 3600, exp: now + 3600 });
+  assert.equal(auth.authenticate(request("/", { cookie: `paas_session=${old}` }), responseRecorder()), null);
+});
+
+test("sliding renewal never pushes a session past the absolute cap", async () => {
+  const auth = await createLogtoAuth(config(), { fetchImpl: responseStub() });
+  const now = Math.floor(Date.now() / 1000);
+  const iat = now - 50 * 60;
+  const cookie = sessionFor("user@example.com", { iat, exp: now + 5 * 60 });
+  const res = responseRecorder();
+  assert.ok(auth.authenticate(request("/", { cookie: `paas_session=${cookie}` }), res));
+  const renewed = sessionCookie(res);
+  assert.ok(renewed, "near-expiry session slides");
+  const expires = Date.parse(renewed.match(/Expires=([^;]+)/)[1]) / 1000;
+  assert.ok(expires <= iat + 60 * 60, `renewed exp ${expires} must not exceed absolute cap ${iat + 60 * 60}`);
 });

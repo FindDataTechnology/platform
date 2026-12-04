@@ -160,7 +160,7 @@ function verifyIdToken(token, discovery, clientId, nonce, now = Date.now()) {
   const audience = Array.isArray(payload.aud) ? payload.aud : [payload.aud].filter(Boolean);
   if (payload.iss !== discovery.issuer || !audience.includes(clientId)) throw new Error("Invalid ID token claims");
   if (!Number.isFinite(payload.exp) || payload.exp <= now / 1000) throw new Error("Expired ID token");
-  if (nonce && payload.nonce !== nonce) throw new Error("Invalid ID token nonce");
+  if (!nonce || typeof nonce !== "string" || payload.nonce !== nonce) throw new Error("Invalid ID token nonce");
   return payload;
 }
 
@@ -214,21 +214,41 @@ export async function createLogtoAuth(config, { fetchImpl = fetch } = {}) {
   const jwks = await fetchJsonWithRetry(fetchImpl, discovery.jwks_uri, undefined, retryOpts);
   const sessionSecret = await config.resolveSessionSecret();
   const ttlMs = Math.max(1, Number(config.SESSION_TTL_HRS || 24)) * 60 * 60 * 1000;
+  // Absolute lifetime: sliding renewal may never take a session past this.
+  // It is also how long a stale IdP claim set (groups/admin) can survive —
+  // at the cap the user re-authenticates and the claims are re-fetched.
+  const configuredAbsolute = Number(config.SESSION_ABSOLUTE_TTL_HRS || 0) * 60 * 60 * 1000;
+  const absoluteTtlMs = Math.max(ttlMs, configuredAbsolute || ttlMs);
+  // Server-side revocation epoch by email: sessions issued before the epoch
+  // are dead even though their cookie still verifies (logout, fix-session-revocation).
+  // shortcut: process-local map (one cell = one process); move to a shared
+  // store if several replicas ever verify the same cookie.
+  const revokedAt = new Map();
   const endSessionEnabled = config.LOGTO_END_SESSION === "true";
 
   function secureCookie(req) {
     return requestBase(req, config.PAAS_BASE_URL).startsWith("https://") || req.secure;
   }
 
-  function sessionFromCookie(header) {
+  function sessionFromCookie(header, now = Date.now()) {
     const value = parseCookies(header)[SESSION_COOKIE];
-    return value ? verifySessionCookie(value, sessionSecret) : null;
+    const payload = value ? verifySessionCookie(value, sessionSecret, now) : null;
+    if (!payload || !Number.isFinite(payload.iat)) return null;
+    if (payload.iat * 1000 + absoluteTtlMs <= now) return null;
+    const revoked = revokedAt.get(payload.email);
+    if (revoked && payload.iat * 1000 < revoked) return null;
+    return payload;
   }
 
   function slideCookie(req, res, payload) {
     if (!payload || payload.exp * 1000 > Date.now() + ttlMs / 2) return;
-    const renewed = { ...payload, exp: Math.floor(Date.now() / 1000) + ttlMs / 1000 };
-    res.append("Set-Cookie", sessionCookie(SESSION_COOKIE, renewed, sessionSecret, ttlMs, secureCookie(req)));
+    const exp = Math.min(
+      Math.floor(Date.now() / 1000) + ttlMs / 1000,
+      payload.iat + absoluteTtlMs / 1000,
+    );
+    if (exp <= payload.exp) return;
+    const renewed = { ...payload, exp };
+    res.append("Set-Cookie", sessionCookie(SESSION_COOKIE, renewed, sessionSecret, Math.max(0, (exp - Date.now() / 1000) * 1000), secureCookie(req)));
   }
 
   async function login(req, res) {
@@ -239,7 +259,7 @@ export async function createLogtoAuth(config, { fetchImpl = fetch } = {}) {
     const redirectUri = `${requestBase(req, config.PAAS_BASE_URL)}/auth/callback`;
     const rd = safeReturnPath(req.query.rd, requestBase(req, config.PAAS_BASE_URL));
     const uiLocales = safeUiLocales(req.query.ui_locales);
-    const statePayload = { state, nonce, codeVerifier, rd, exp: Math.floor(Date.now() / 1000) + STATE_TTL_MS / 1000 };
+    const statePayload = { typ: "oauth_state", state, nonce, codeVerifier, rd, exp: Math.floor(Date.now() / 1000) + STATE_TTL_MS / 1000 };
     res.append("Set-Cookie", sessionCookie(STATE_COOKIE, statePayload, sessionSecret, STATE_TTL_MS, secureCookie(req)));
     res.redirect(redirectUrl(discovery, {
       client_id: clientId,
@@ -258,7 +278,18 @@ export async function createLogtoAuth(config, { fetchImpl = fetch } = {}) {
     const cookies = parseCookies(req.headers.cookie);
     const statePayload = cookies[STATE_COOKIE] ? verifySignedCookie(cookies[STATE_COOKIE], sessionSecret) : null;
     res.append("Set-Cookie", clearCookie(STATE_COOKIE, secureCookie(req)));
-    if (!statePayload || statePayload.state !== req.query.state) return tokenError(res, "state");
+    // Type + non-empty state on BOTH sides. Without this a session cookie
+    // (same signer, same format) could stand in for the state cookie, and a
+    // callback with no `state` compared undefined===undefined as a match.
+    const stateParam = req.query.state;
+    if (
+      !statePayload ||
+      statePayload.typ !== "oauth_state" ||
+      typeof stateParam !== "string" || !stateParam ||
+      statePayload.state !== stateParam
+    ) {
+      return tokenError(res, "state");
+    }
     if (!req.query.code) return tokenError(res);
 
     const body = new URLSearchParams({
@@ -283,8 +314,8 @@ export async function createLogtoAuth(config, { fetchImpl = fetch } = {}) {
       const claims = verifyIdToken(tokens.id_token, { ...discovery, jwks }, clientId, statePayload.nonce);
       const email = claims.email;
       if (!email) throw new Error("ID token has no email");
-      const payload = { email, groups: mapGroups(claims), exp: Math.floor(Date.now() / 1000) + ttlMs / 1000 };
-      res.append("Set-Cookie", sessionCookie(SESSION_COOKIE, payload, sessionSecret, ttlMs, secureCookie(req)));
+      const sessionPayload = { email, groups: mapGroups(claims), iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + ttlMs / 1000 };
+      res.append("Set-Cookie", sessionCookie(SESSION_COOKIE, sessionPayload, sessionSecret, ttlMs, secureCookie(req)));
       res.redirect(safeReturnPath(statePayload.rd, requestBase(req, config.PAAS_BASE_URL)));
     } catch (error) {
       console.error("[logto] callback failed:", error.message);
@@ -293,6 +324,10 @@ export async function createLogtoAuth(config, { fetchImpl = fetch } = {}) {
   }
 
   async function logout(req, res) {
+    // Clearing the browser cookie is not revocation: a copied cookie would
+    // still verify until exp. Bump this identity's epoch first.
+    const user = sessionFromCookie(req.headers.cookie);
+    if (user?.email) revokedAt.set(user.email, Date.now());
     res.append("Set-Cookie", clearCookie(SESSION_COOKIE, secureCookie(req)));
     if (!endSessionEnabled || !discovery.end_session_endpoint) return res.redirect("/");
     const url = new URL(discovery.end_session_endpoint);

@@ -80,6 +80,7 @@ test.describe("AUTH_MODE=logto", () => {
     cookie = signSession({
       email: "logto@example.com",
       groups: ["users"],
+      iat: Math.floor(Date.now() / 1000),
       exp: Math.floor(Date.now() / 1000) + 60 * 60,
     }, secret);
     bootLog = "";
