@@ -4188,7 +4188,11 @@
     "tpl": {
       "awaitStart": "Equipo de agentes montado desde la plantilla (todo en pausa) — revisa y arranca",
       "start": "Arrancar",
-      "newer": "La plantilla tiene una versión nueva v{{v}} (el equipo activo no cambia; alinea a mano)"
+      "newer": "La plantilla tiene una versión nueva v{{v}} (el equipo activo no cambia)",
+      "upgrade": "Actualizar a la plantilla",
+      "confirmTitle": "Actualizar el equipo a la plantilla nueva",
+      "confirmBody": "Los puestos se emparejan por ref estable: los nuevos se añaden, los que la plantilla quitó se retiran pero conservan su historial, y los que coinciden mantienen su id y estado de ejecución. No se borra historial.",
+      "upgraded": "Equipo actualizado a la plantilla nueva"
     },
     "stream": {
       "title": "Últimas entregas",

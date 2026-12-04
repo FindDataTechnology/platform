@@ -4188,7 +4188,11 @@
     "tpl": {
       "awaitStart": "Agent team assembled from the template (all paused) — review, then start",
       "start": "Start team",
-      "newer": "Template has a newer version v{{v}} (live team untouched; align manually)"
+      "newer": "Template has a newer version v{{v}} — live team is untouched",
+      "upgrade": "Upgrade to template",
+      "confirmTitle": "Upgrade team to the newer template",
+      "confirmBody": "Posts are matched by stable ref: new posts are added, posts the template dropped are retired but keep their history, and overlapping posts keep their ids and running state. No history is deleted.",
+      "upgraded": "Team upgraded to the newer template"
     },
     "stream": {
       "title": "Latest outputs",

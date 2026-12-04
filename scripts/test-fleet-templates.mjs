@@ -1189,3 +1189,19 @@ test("route: upgrade-template is owner-scoped, rejects no-origin fleets, upgrade
     server.close();
   }
 });
+
+// ── cockpit upgrade action (upgrade-fleet-from-newer-template 3.3) ──────────
+// The web has no component-test harness, so the action's presence and wiring
+// are pinned at the source level (same posture as the memory privacy test).
+test("web: cockpit offers an owner-confirmed upgrade wired to upgrade-template, all 5 locales", () => {
+  const page = fs.readFileSync(new URL("../web/src/pages/FleetsPage.tsx", import.meta.url), "utf8");
+  assert.ok(page.includes('data-testid="fleet-template-upgrade"'), "notice renders an upgrade button");
+  assert.ok(page.includes("/upgrade-template"), "button reaches the upgrade endpoint");
+  assert.ok(page.includes('kind: "upgrade"'), "upgrade is gated behind the confirm-dialog state");
+  for (const lang of ["en", "zh-CN", "ja", "fr", "es"]) {
+    const doc = JSON.parse(fs.readFileSync(new URL(`../web/src/locales/${lang}/common.json`, import.meta.url), "utf8"));
+    for (const key of ["upgrade", "confirmTitle", "confirmBody", "upgraded"]) {
+      assert.ok(doc?.fleets?.tpl?.[key], `${lang} has fleets.tpl.${key}`);
+    }
+  }
+});
