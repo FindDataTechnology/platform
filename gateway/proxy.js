@@ -140,7 +140,10 @@ export function proxyHttp(req, res, target) {
       up.pipe(res);
     },
   );
-  upstream.on("error", (err) => respondCellDown(req, res, err));
+  upstream.on("error", (err) => {
+    target.onError?.(err);
+    respondCellDown(req, res, err);
+  });
   req.pipe(upstream);
 }
 
@@ -183,7 +186,10 @@ export function proxyBufferedBody(req, res, body, target) {
       up.pipe(res);
     },
   );
-  upstream.on("error", (err) => respondCellDown(req, res, err));
+  upstream.on("error", (err) => {
+    target.onError?.(err);
+    respondCellDown(req, res, err);
+  });
   upstream.end(body);
 }
 
@@ -201,12 +207,15 @@ export function proxyUpgrade(req, socket, head, target) {
     return;
   }
   const upstream = connect(target.port, target.host);
-  const fail = () => {
+  const failUpstream = (err) => {
+    target.onError?.(err);
     socket.destroy();
     upstream.destroy();
   };
-  upstream.once("error", fail);
-  socket.once("error", fail);
+  // A client-side socket error is not evidence the executor is down.
+  const failSocket = () => upstream.destroy();
+  upstream.once("error", failUpstream);
+  socket.once("error", failSocket);
   upstream.once("connect", () => {
     const lines = [`${req.method} ${req.url} HTTP/1.1`];
     for (const [name, value] of Object.entries(target.headers)) {

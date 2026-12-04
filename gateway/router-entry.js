@@ -14,7 +14,7 @@
 import http from "node:http";
 import { createHash, createHmac } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { createRouter } from "./router.js";
+import { createRouter, RETRY_AFTER_SECS } from "./router.js";
 import { proxyHttp } from "./proxy.js";
 import { createMigrationFlags, createShardOverrides } from "./shard.js";
 
@@ -106,6 +106,13 @@ export function createRouterServer({ count, executors, overrides = null, migrati
     logShardDecision(picked);
     if (picked.error === "unauthenticated") {
       if (first && first.port && (isPublic(req.url) || !isApiPath(req.url))) {
+        // Shard 0 is the login/health shard; forwarding there while it is known
+        // down reproduces the silent-void bug on the anonymous surface too.
+        if (router.health.isDown(0)) {
+          res.writeHead(503, { "content-type": "application/json", "retry-after": String(RETRY_AFTER_SECS) });
+          res.end(JSON.stringify({ error: "shard_unavailable", reason: "shard_unhealthy", shard: 0 }));
+          return;
+        }
         forward(req, res, { host: first.host, port: first.port, headers: req.headers });
         return;
       }
@@ -140,12 +147,37 @@ async function main() {
   const { createIdentity } = await import("./identity.js");
   const { resolveUser } = await createIdentity({ dataRoot: process.env.SHARD_DATA_DIR || "/tmp/shard-router" });
 
-  const { server } = createRouterServer({ count, executors, overrides, migrationFlags, resolveUser });
+  const { server, router } = createRouterServer({ count, executors, overrides, migrationFlags, resolveUser });
   const port = Number(process.env.ROUTER_PORT || 3180);
   const host = process.env.ROUTER_HOST || "0.0.0.0";
   server.listen(port, host, () => {
     console.log(`[router] listening on ${host}:${port}, ${count} shard(s), overrides=${overrides ? "on" : "off"}`);
   });
+
+  // Optional active probe: passive health only learns of a dead executor when a
+  // user's request pays for it. Enabled by SHARD_ACTIVE_PROBE_SECS; unset/0
+  // leaves passive-only behaviour. A timed-out probe counts as down.
+  const probeSecs = Number(process.env.SHARD_ACTIVE_PROBE_SECS || 0);
+  if (Number.isFinite(probeSecs) && probeSecs > 0) {
+    const timer = setInterval(() => probeShards({ executors, health: router.health }), probeSecs * 1000);
+    timer.unref();
+    console.log(`[router] active probe every ${probeSecs}s`);
+  }
+}
+
+/** Probe each executor's /healthz once and sync the router's passive flags. */
+export async function probeShards({ executors, health, fetchImpl = fetch, timeoutMs = 2000 }) {
+  await Promise.all(
+    executors.map(async (ex, shard) => {
+      if (!ex || !ex.port) return;
+      try {
+        const res = await fetchImpl(`http://${ex.host}:${ex.port}/healthz`, { signal: AbortSignal.timeout(timeoutMs) });
+        health[res.ok ? "markUp" : "markDown"](shard);
+      } catch {
+        health.markDown(shard);
+      }
+    }),
+  );
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
