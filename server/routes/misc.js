@@ -13,7 +13,7 @@ import { WEB_DIST } from "../context.js";
 import { applySpaHeaders, SHELL_CACHE_CONTROL } from "../../lib/spa-static-headers.js";
 import { authorizationPolicy } from "../../lib/agent-authorization.js";
 import { storeDir } from "../../paths.js";
-import { listProjects, upsertProjectByName, renameProject, listInstalledPacks } from "../../db.js";
+import { listProjects, upsertProjectByName, renameProject, listInstalledPacks, getProjectById, getProjectByPath } from "../../db.js";
 import * as taskEngine from "../../task-engine.js";
 import { getFleetDatabase } from "./fleets-db.js";
 import { buildConcurrencyView } from "../fleet-concurrency-view.js";
@@ -33,6 +33,7 @@ import { doorOf, groupDoors } from "../lib/credential-doors.js";
 import { groupLinesByDoor, loadManifests } from "../lib/line-tracks.js";
 import { resolveVoiceConfig } from "./voice.js";
 import { chatRetentionStatus } from "../chat-retention.js";
+import { buildSupervisorStatus } from "../lib/supervisor-status.js";
 import { copilotEnabled, lineBoardsEnabled } from "../../lib/board-adapters.js";
 import { meetingCapability } from "../meeting-capability.js";
 import { parseCopilotCardsEnv, resolveCopilotCard, COPILOT_SURFACES } from "../../packages/core/src/lib/copilot-card.ts";
@@ -292,6 +293,20 @@ function safeRoleConcurrency() {
   } catch (e) {
     return { ok: false, error: String(e?.message || e), roles: [] };
   }
+}
+
+// Project ownership (same rule as chat sessions / flow cards): auth off = one
+// user sees everything; auth on = owner-or-admin, and legacy NULL-owner rows
+// are admin-only (never guessed).
+function projectViewer(req, ctx) {
+  return {
+    includeAll: !ctx.authEnabled || Boolean(ctx.isAdminUser?.(req.user)),
+    email: req.user?.email ?? null,
+  };
+}
+function canSeeProject(req, ctx, project) {
+  const v = projectViewer(req, ctx);
+  return v.includeAll || (project?.owner ?? null) === v.email;
 }
 
 export function registerMiscRoutes(ctx) {
@@ -993,23 +1008,8 @@ export function registerMiscRoutes(ctx) {
   // In dev (node server.js) returns this server's own self-status. In the packaged
   // Electron app the Electron main process can override this via IPC (future); for
   // now it returns the same self-status which is sufficient for the dashboard.
-  app.get("/api/supervisor/status", (_req, res) => {
-    res.json({
-      servers: [
-        {
-          id: "server-js",
-          name: "Platform backend",
-          kind: "node",
-          state: "healthy",
-          pid: process.pid,
-          port: ctx.PORT,
-          url: `http://localhost:${ctx.PORT}`,
-        },
-      ],
-      provider: ctx.defaultModel ? ctx.defaultModel.provider : null,
-      currentModel: ctx.defaultModel ? ctx.defaultModel.id : null,
-      uptimeMs: process.uptime() * 1000,
-    });
+  app.get("/api/supervisor/status", async (_req, res) => {
+    res.json(await buildSupervisorStatus(ctx));
   });
 
   // ── Gateway-internal: enabled scheduled work ──────────────────────────────
@@ -1139,7 +1139,14 @@ export function registerMiscRoutes(ctx) {
     } catch (err) {
       return res.status(500).json({ error: `创建项目目录失败：${err.message}` });
     }
-    const project = upsertProjectByName(sanitized, dir);
+    // A project name maps to a shared directory, so an existing row here may
+    // be someone else's project: attaching would expose its id/path and hand
+    // out a rename surface. Only the owner (or an admin) may attach to it.
+    const existing = getProjectByPath(dir);
+    if (existing && !canSeeProject(req, ctx, existing)) {
+      return res.status(409).json({ error: "项目名已被占用" });
+    }
+    const project = upsertProjectByName(sanitized, dir, req.user?.email ?? null);
     if (!project) {
       return res.status(500).json({ error: "写入项目记录失败" });
     }
@@ -1149,8 +1156,8 @@ export function registerMiscRoutes(ctx) {
   // List the caller's projects (id + name + backing path) for the web sidebar's
   // project grouping and the collection/job pickers. Read-only over the same
   // projects store POST/PATCH write.
-  app.get("/api/projects", (_req, res) => {
-    res.json({ projects: listProjects() });
+  app.get("/api/projects", (req, res) => {
+    res.json({ projects: listProjects().filter((p) => canSeeProject(req, ctx, p)) });
   });
 
   // Rename a project's display name. Identity (id) and backing path never
@@ -1166,6 +1173,11 @@ export function registerMiscRoutes(ctx) {
       .slice(0, 64);
     if (!sanitized) {
       return res.status(400).json({ error: "项目名不能为空（仅支持中英文、数字、- 和 _）" });
+    }
+    // "Exists but not yours" answers like a missing project (no disclosure).
+    const project = getProjectById(id);
+    if (!project || !canSeeProject(req, ctx, project)) {
+      return res.status(404).json({ error: "项目不存在" });
     }
     if (!renameProject(id, sanitized)) {
       return res.status(404).json({ error: "项目不存在" });

@@ -382,19 +382,35 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
     }
     if (wantsWorkbench && typeof ctx.runWorkbench?.acquire === "function") {
       try {
-        workbench = await ctx.runWorkbench.acquire(task, {
-          fleetId: fleetTagOf(task)?.fleetId ?? null,
-          memberId: fleetTagOf(task)?.memberId ?? null,
-        });
+        // Pass the turn's ledger handle, exactly like the serial chain
+        // (cron-runner: `acquire(job, ledgerTurn)`). Its `claimRef` is the one
+        // address shared with the claim row, so the bench is unique per run;
+        // passing only {fleetId,memberId} made the host fall back to `task.id`,
+        // reusing one directory across the same task's rounds once
+        // WORKBENCH_KEEP_DAYS>0 (git worktree "already exists", or a directory
+        // backend silently inheriting the previous round's files).
+        workbench = await ctx.runWorkbench.acquire(task, ledgerTurn);
       } catch (e) {
         return settle({ ok: false, interrupted: true, error: e?.message || String(e) });
       }
       // Point THIS child at the bench so the round runs inside it, not in the
-      // deployment directory (spec §5.2 isolation).
+      // deployment directory (spec §5.2 isolation). A switch that does not land
+      // MUST NOT fall through to the shared cwd: the round would run on the
+      // deployment desk, `changes()` would measure an empty bench, and runs
+      // would overwrite each other. Verify the landed cwd, not just that
+      // restart() returned.
       try {
         await worker.bridge.restart?.({ cwd: workbench.cwd });
       } catch (e) {
         console.warn(`[worker-pool] workbench cwd switch failed for ${task.id}: ${e?.message || e}`);
+      }
+      if (worker.bridge.getCwd?.() !== workbench.cwd) {
+        return settle({
+          ok: false,
+          interrupted: true,
+          error: `工作台 cwd 未切换（仍在 ${worker.bridge.getCwd?.() ?? "unknown"}）——本轮未在隔离目录运行`,
+          detail: { workbenchUnavailable: "cwd switch did not land" },
+        });
       }
     }
     // A turn claimed while the runtime is restarting can never run (ledger E28,
@@ -418,11 +434,18 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
     // ledger can tell "slot bridge" apart from "shared bridge".
     const slotBridge = worker?.bridge ?? ctx?.dshBridge;
     const slotBridgeSubject = worker?.bridge ? "slot bridge" : "shared bridge";
-    if (slotBridge?.isReady?.() === false || slotBridge?.isRestarting?.() === true) {
+    // Same gate, widened by the cwd fact: readiness says "a child is up", not
+    // "the child is the one this run switched onto". A bridge that reverted to
+    // the deployment cwd after the switch would otherwise prompt from the shared
+    // desk, so a mismatch settles interrupted here too.
+    const cwdMismatch = Boolean(workbench && slotBridge?.getCwd && slotBridge.getCwd() !== workbench.cwd);
+    if (slotBridge?.isReady?.() === false || slotBridge?.isRestarting?.() === true || cwdMismatch) {
       return settle({
         ok: false,
         interrupted: true,
-        error: `the agent runtime was restarting when this slot was claimed — the round did not run (${slotBridgeSubject})`,
+        error: cwdMismatch
+          ? `工作台 cwd 已失配（当前 ${slotBridge.getCwd?.() ?? "unknown"}）——本轮未在隔离目录运行（${slotBridgeSubject}）`
+          : `the agent runtime was restarting when this slot was claimed — the round did not run (${slotBridgeSubject})`,
       });
     }
     // Park the turn's persona onto THIS round's child session (ledger E31,

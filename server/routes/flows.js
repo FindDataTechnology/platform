@@ -48,6 +48,15 @@ const boardViewerOf = (req, ctx) => {
   return { includeAll, email: OWNER_OF(req, ctx) };
 };
 
+// The same authorization the read routes already apply (transcript / attempts /
+// comments): a card belongs to its owner unless the viewer is admin or auth is
+// off. A write verb that skips this lets anyone who knows the card id operate
+// another user's card. "Exists but not yours" answers like a missing card.
+const canTouchCard = (req, ctx, record) => {
+  const viewer = boardViewerOf(req, ctx);
+  return viewer.includeAll || (record.flow?.owner ?? null) === viewer.email;
+};
+
 // The four existence checkers the flow layer asks about a station's target.
 //
 // persona has TWO legitimate spellings and they live in two different stores —
@@ -185,8 +194,15 @@ export function registerFlowRoutes(ctx, deps = {}) {
       if (projectFilter === "default") return !t.projectId;
       return t.projectId === projectFilter;
     };
-    const visible = all.filter((t) => inProject(t) && (viewer.includeAll || (t.flow.owner ?? null) === viewer.email));
-    const unscoped = all.length - visible.length;
+    const ownedVisible = (t) => viewer.includeAll || (t.flow.owner ?? null) === viewer.email;
+    const visible = all.filter((t) => inProject(t) && ownedVisible(t));
+    // `unscoped` is the OWNER exclusion count only. It used to be
+    // `all.length - visible.length`, which folded the project filter into the
+    // same number — so a single user with two projects, selecting one, was told
+    // the other project's OWN cards "belong to other users". Project scoping is
+    // a deliberate narrowing the user chose; it is not an authorization fact and
+    // must not be reported as one.
+    const unscoped = all.filter((t) => !ownedVisible(t)).length;
 
     // Completion cost is already stamped by the background stamper: the read
     // path is a local table lookup, never a billing-plane call. A card without
@@ -338,6 +354,7 @@ export function registerFlowRoutes(ctx, deps = {}) {
   router.post("/cards/:taskId/dispatch", async (req, res) => {
     const record = engine.getRecord(req.params.taskId);
     if (!record) return res.status(404).json({ error: "card_not_found" });
+    if (!canTouchCard(req, ctx, record)) return res.status(404).json({ error: "card_not_found" });
 
     // Dependencies gate DISPATCH, not execution — and they gate it at exactly
     // this moment, once, rather than through a polling scheduler (design D7).
@@ -390,6 +407,7 @@ export function registerFlowRoutes(ctx, deps = {}) {
   router.post("/cards/:taskId/accept", async (req, res) => {
     const record = engine.getRecord(req.params.taskId);
     if (!record) return res.status(404).json({ error: "card_not_found" });
+    if (!canTouchCard(req, ctx, record)) return res.status(404).json({ error: "card_not_found" });
 
     const flowField = record.flow ?? {};
     const evidence = evidenceFromExecution({
@@ -436,6 +454,7 @@ export function registerFlowRoutes(ctx, deps = {}) {
   router.post("/cards/:taskId/return", async (req, res) => {
     const record = engine.getRecord(req.params.taskId);
     if (!record) return res.status(404).json({ error: "card_not_found" });
+    if (!canTouchCard(req, ctx, record)) return res.status(404).json({ error: "card_not_found" });
 
     const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
     if (!reason) return res.status(400).json({ error: "reason_required", message: "退卡必须写明理由" });
@@ -793,6 +812,7 @@ export function registerFlowRoutes(ctx, deps = {}) {
   router.post("/cards/:taskId/deps", (req, res) => {
     const record = engine.getRecord(req.params.taskId);
     if (!record) return res.status(404).json({ error: "card_not_found" });
+    if (!canTouchCard(req, ctx, record)) return res.status(404).json({ error: "card_not_found" });
     const ids = Array.isArray(req.body?.blockedBy) ? req.body.blockedBy.filter((x) => typeof x === "string") : null;
     if (!ids) return res.status(400).json({ error: "blockedBy_required" });
     flowDb().clearDeps(record.id);
@@ -802,6 +822,7 @@ export function registerFlowRoutes(ctx, deps = {}) {
   router.delete("/cards/:taskId/deps", (req, res) => {
     const record = engine.getRecord(req.params.taskId);
     if (!record) return res.status(404).json({ error: "card_not_found" });
+    if (!canTouchCard(req, ctx, record)) return res.status(404).json({ error: "card_not_found" });
     flowDb().clearDeps(record.id);
     res.json({ blockedBy: [] });
   });
@@ -812,6 +833,7 @@ export function registerFlowRoutes(ctx, deps = {}) {
   router.post("/cards/:taskId/reassign", (req, res) => {
     const record = engine.getRecord(req.params.taskId);
     if (!record) return res.status(404).json({ error: "card_not_found" });
+    if (!canTouchCard(req, ctx, record)) return res.status(404).json({ error: "card_not_found" });
     const flowId = req.body?.flowId ?? record.flow?.flowId;
     const flow = flowId ? getFlow(flowId) : null;
     if (!flow) return res.status(404).json({ error: "flow_not_found" });

@@ -64,16 +64,23 @@ class CwdBridge {
   emit(notif) { this.params.onEvent(notif); }
 }
 
+// A bridge whose restart() fails (the live "dsh restart already in progress"
+// case): the cwd never moves, so the round must not proceed in the shared dir.
+class FailRestartBridge extends CwdBridge {
+  async restart() { throw new Error("dsh restart already in progress"); }
+}
+
 // A fake host: acquire/create/release are recorded; the returned bench is a
 // real directory under tmp so "write same file" genuinely overlaps.
 function fakeHost({ failCreate = false, failRelease = false, usage = null } = {}) {
-  const calls = { acquire: 0, release: 0 };
+  const calls = { acquire: 0, release: 0, handles: [] };
   const live = new Set();
   let seq = 0;
   return {
     calls,
-    async acquire() {
+    async acquire(_task, handle) {
       calls.acquire++;
+      calls.handles.push(handle);
       if (failCreate) { const e = new Error("工作台未建立: disk full"); e.code = "WORKBENCH_CREATE_FAILED"; throw e; }
       const cwd = path.join(tmpRoot, `bench-${++seq}`);
       fs.mkdirSync(cwd, { recursive: true });
@@ -104,6 +111,9 @@ function makeCtx(recorded = []) {
     sessionCollectors: new Map(),
     workerSpawnParams: { provider: "finddata", model: "stub", cwd: DEPLOY_CWD },
     recordFleetTurnEvent: (task, out, meta) => recorded.push({ task, out, meta }),
+    // A real fleet turn ledger yields a handle whose `claimRef` is the run's
+    // unique address. The bench must be keyed on it (not task.id).
+    fleetTurnLedger: { begin: () => ({ claimRef: `claim-${Math.random().toString(36).slice(2)}`, runId: "run-1", turnId: "turn-1" }) },
   };
 }
 
@@ -265,4 +275,43 @@ test("3-rev the worker round stamps workbenchChanges onto the ledger detail", as
   assert.ok(landed, "the turn detail carries the per-run change list");
   assert.equal(landed.out.detail.workbenchChanges.files[0].path, "artifact.txt");
   assert.match(landed.out.detail.workbenchChanges.coverage, /无 git/);
+});
+
+test("1.1 the bench is keyed on the ledger claimRef, not the task id", async () => {
+  await bootEngine();
+  const host = fakeHost();
+  const ctx = makeCtx();
+  ctx.runWorkbench = host;
+  attachWorkerPool(ctx, { spawnBridge: (p) => new CwdBridge(p) });
+
+  const t = engine.createManualTask({ prompt: "A", persona: "code", initiator: "s1", workbench: "auto" });
+  await settle();
+  assert.equal(host.calls.acquire, 1);
+  const handle = host.calls.handles[0];
+  assert.match(handle?.claimRef ?? "", /^claim-/, "the run's claimRef must reach acquire (not just fleet/member ids)");
+
+  CwdBridge.byPersona.get("code").release();
+  await settle();
+  assert.equal(engine.getTask(t.id).state, "done");
+});
+
+test("2.1 a restart that does not switch cwd settles interrupted, never prompting in the shared dir", async () => {
+  await bootEngine();
+  const host = fakeHost();
+  const recorded = [];
+  const ctx = makeCtx(recorded);
+  ctx.runWorkbench = host;
+  attachWorkerPool(ctx, { spawnBridge: (p) => new FailRestartBridge(p) });
+
+  const t = engine.createManualTask({ prompt: "A", persona: "code", initiator: "s1", workbench: "auto" });
+  await settle();
+  await settle();
+
+  const b = CwdBridge.byPersona.get("code");
+  assert.equal(b.getCwd(), DEPLOY_CWD, "the bridge never left the shared cwd");
+  assert.equal(b.prompts.length, 0, "must not run the round on the shared desk");
+  assert.equal(engine.getTask(t.id).state, "interrupted");
+  assert.equal(recorded[0]?.out?.interrupted, true);
+  assert.match(recorded[0]?.out?.error ?? "", /工作台 cwd/);
+  assert.equal(host.calls.release, 1, "the acquired bench is released, not leaked");
 });
