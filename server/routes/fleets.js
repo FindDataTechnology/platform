@@ -961,6 +961,27 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
     return { user, fleet };
   };
 
+  // Same owner rule as requireOwnedFleet, for routes that carry the fleet id in
+  // the query/body instead of the path (delegation/knowledge/readiness).
+  const requireOwnedFleetId = (req, res, fleetId) => {
+    const svc = serviceOwnerFor(req);
+    const user = svc ? { email: svc, groups: [] } : resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required" });
+      return null;
+    }
+    const fleet = fleetId ? getFleetDatabase().getFleet(fleetId) : null;
+    if (!fleet) {
+      res.status(404).json({ error: "Fleet not found" });
+      return null;
+    }
+    if (fleet.ownerEmail !== user.email) {
+      res.status(403).json({ error: "Not your fleet" });
+      return null;
+    }
+    return { user, fleet };
+  };
+
   const runReconcile = async (fleetId) => {
     try {
       return await reconcileFleet({
@@ -3532,6 +3553,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       if (!user) return res.status(401).json({ error: "Authentication required" });
       const db = getFleetDatabase();
       const fleetId = req.query.fleetId ? String(req.query.fleetId) : null;
+      if (fleetId && !requireOwnedFleetId(req, res, fleetId)) return;
       const mandate = fleetId ? db.getFleetMandatePolicy(fleetId) : db.getCellMandatePolicy();
 
       const fleets = fleetId ? [{ id: fleetId }] : db.listFleets().filter((f) => f.state !== "archived");
@@ -3767,6 +3789,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const db = getFleetDatabase();
       const cellDefault = db.getCellSetting("delegationPolicy");
       const fleetId = req.query.fleetId ? String(req.query.fleetId) : null;
+      if (fleetId && !requireOwnedFleetId(req, res, fleetId)) return;
       const override = fleetId ? db.getFleetDelegationPolicyRaw(fleetId) : null;
       const effective = fleetId ? db.getFleetDelegationPolicy(fleetId) : normalizeDelegationPolicy(cellDefault, null);
       // Mandate view of the same blob (add-personal-mandate 2.4): the legacy
@@ -3817,6 +3840,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // 归一化即硬闸：routes 里的 config-change/hr/spend 会被强制归一为 owner
       // （normalizeRoutes），无需在此逐项拒绝。
       const scope = body.scope === "fleet" && body.fleetId ? "fleet" : "cell";
+      if (scope === "fleet" && !requireOwnedFleetId(req, res, String(body.fleetId))) return;
       if (body.domainMap !== undefined) {
         // 事项接入开关（widen-deputy-to-personal-domains 6.1）。未知名/未知域由
         // 归一化整条拒绝——半截配置看起来像「开了但没生效」。
@@ -3892,6 +3916,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const db = getFleetDatabase();
       const cellDefault = db.getCellKnowledgeProfile();
       const fleetId = req.query.fleetId ? String(req.query.fleetId) : null;
+      if (fleetId && !requireOwnedFleetId(req, res, fleetId)) return;
       const override = fleetId ? db.getFleetKnowledgeProfileRaw(fleetId) : null;
       const effective = effectiveKnowledgeProfileFor(db, { cellRaw: cellDefault, overrideRaw: override, fleetId });
       res.json({ cellDefault: cellDefault ?? null, override, effective });
@@ -3908,6 +3933,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const db = getFleetDatabase();
       const body = req.body ?? {};
       const scope = body.scope === "fleet" && body.fleetId ? "fleet" : "cell";
+      if (scope === "fleet" && !requireOwnedFleetId(req, res, String(body.fleetId))) return;
       const verdict = normalizeKnowledgeProfile(body.profile ?? null, {
         resolveCollection: (id) => (dbCollectionVisible(id) ? true : "collection not visible in this deployment"),
       });

@@ -238,15 +238,30 @@ export function registerMemoryRoutes(ctx) {
     });
   }
 
-  // GET /api/memory/deployer-entries?rootKey=d-<packId>-<agentId> — 万星 console
-  // 部署者视角：platform lane + 显式 rootKey（与 fd-memory 的 rootKey 语义一致），
-  // 只有受信面调用（fleet/agent 详情），不暴露给普通用户会话。
+  // GET /api/memory/deployer-entries?packId=<id> — 万星 console 部署者视角：
+  // platform lane + 由 packId 推导的根（与 /api/memory/policy 同一条边界）。
+  //
+  // 这里只收 packId，根键由 packMemoryRootKey() 推出，并要求请求者确实拥有一个
+  // 从该 pack 落地的舰队：平台令牌能读所有根，若让调用方自己指定 rootKey，任何
+  // 登录用户换成 u-<他人邮箱> 就能读别人的记忆。
   app.get("/api/memory/deployer-entries", async (req, res) => {
     try {
       const cfg = cellMemoryConfig(process.env);
       if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_unavailable" });
-      const rootKey = typeof req.query?.rootKey === "string" ? req.query.rootKey.trim() : "";
-      if (!rootKey) return res.status(400).json({ error: "rootKey_required", code: "rootKey_required" });
+      const email = req.user?.email ?? null;
+      if (!email) return res.status(401).json({ error: "未登录", code: "unauthenticated" });
+      const packId = typeof req.query?.packId === "string" ? req.query.packId.trim() : "";
+      const rootKey = packMemoryRootKey(packId);
+      if (!rootKey) {
+        return res.status(400).json({
+          error: "packId 缺失或形状非法（字母数字_-，1-64 字符）",
+          code: "pack_id_invalid",
+        });
+      }
+      const ownedFleet = getFleetDb().findFleetByTemplate(packId, email);
+      if (!ownedFleet) {
+        return res.status(403).json({ error: "该 pack 不属于当前用户", code: "not_your_pack" });
+      }
       const platformToken = process.env.CELL_MEMORY_PLATFORM_TOKEN ?? "";
       if (!platformToken) return res.status(503).json({ error: "记忆平台令牌未配置", code: "memory_unavailable" });
       const q = req.query ?? {};

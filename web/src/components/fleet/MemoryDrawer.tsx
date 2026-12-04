@@ -36,15 +36,15 @@ export function MemoryDrawer({
   const [declaration, setDeclaration] = useState<PackDeclaration | null>(null);
   const [declarationDegraded, setDeclarationDegraded] = useState(false);
 
-  const rootKey = packId ? `d-${packId}` : null;
+  const rootKey = packId ? `d-${packId}` : null; // display only; the server derives it
   const scope = agentId || undefined;
 
   const load = useCallback(async () => {
-    if (!rootKey) return;
+    if (!packId) return;
     setLoading(true);
     setDegraded(null);
     try {
-      const out = await listDeployerMemoryEntries(rootKey, { scope, layer: layer ?? undefined, limit: 100 });
+      const out = await listDeployerMemoryEntries(packId, { scope, layer: layer ?? undefined, limit: 100 });
       setItems(out.items);
     } catch {
       setDegraded(t("memory.degraded.unavailable"));
@@ -52,7 +52,7 @@ export function MemoryDrawer({
     } finally {
       setLoading(false);
     }
-  }, [rootKey, scope, layer, t]);
+  }, [packId, scope, layer, t]);
 
   useEffect(() => {
     void load();

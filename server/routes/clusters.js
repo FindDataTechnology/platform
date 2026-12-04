@@ -49,6 +49,29 @@ function resolveUserFactory(ctx) {
 
 export function createClusterRoutes(app, ctx = null) {
   const resolveUser = resolveUserFactory(ctx);
+
+  // Ownership gate for every /api/clusters/:id route. Unattributed rows (created
+  // before owner_email) belong to the cell owner. A foreign id answers 404, not
+  // 403, so an id probe cannot confirm someone else's cluster exists.
+  const requireOwnedCluster = (req, res) => {
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required" });
+      return null;
+    }
+    const cluster = clusterDb.get(req.params.id);
+    if (!cluster) {
+      res.status(404).json({ error: "Cluster not found" });
+      return null;
+    }
+    const owner = cluster.ownerEmail ?? ctx?.cellUserEmail ?? null;
+    if (owner && owner !== user.email && !ctx?.isAdminUser?.(user)) {
+      res.status(404).json({ error: "Cluster not found" });
+      return null;
+    }
+    return { user, cluster };
+  };
+
   app.post("/api/clusters/dynamic", async (req, res) => {
     try {
       const user = resolveUser(req);
@@ -121,6 +144,7 @@ export function createClusterRoutes(app, ctx = null) {
         id: clusterId,
         name: name.trim(),
         description: description?.trim() || "",
+        ownerEmail: user.email,
         tags: tags?.filter(t => typeof t === "string" && t.trim()).slice(0, 5) || [],
         agents: processedAgents,
         activateAll,
@@ -190,13 +214,10 @@ export function createClusterRoutes(app, ctx = null) {
 
   app.get("/api/clusters/:id", (req, res) => {
     try {
-      const clusterId = req.params.id;
-      const cluster = clusterDb.get(clusterId);
-      
-      if (!cluster) {
-        return res.status(404).json({ error: "Cluster not found" });
-      }
-      
+      const owned = requireOwnedCluster(req, res);
+      if (!owned) return;
+      const cluster = owned.cluster;
+
       cluster.lastUsedAt = Date.now();
       
       res.json({
@@ -220,13 +241,11 @@ export function createClusterRoutes(app, ctx = null) {
   
   app.patch("/api/clusters/:id", (req, res) => {
     try {
+      const owned = requireOwnedCluster(req, res);
+      if (!owned) return;
       const clusterId = req.params.id;
-      const cluster = clusterDb.get(clusterId);
-      
-      if (!cluster) {
-        return res.status(404).json({ error: "Cluster not found" });
-      }
-      
+      const cluster = owned.cluster;
+
       const { name, description, tags } = req.body;
       
       if (name !== undefined) {
@@ -266,13 +285,11 @@ export function createClusterRoutes(app, ctx = null) {
   
   app.delete("/api/clusters/:id", (req, res) => {
     try {
+      const owned = requireOwnedCluster(req, res);
+      if (!owned) return;
       const clusterId = req.params.id;
-      const cluster = clusterDb.get(clusterId);
-      
-      if (!cluster) {
-        return res.status(404).json({ error: "Cluster not found" });
-      }
-      
+      const cluster = owned.cluster;
+
       clusterDb.update(clusterId, { status: "terminated" });
 
       if (cluster.bindToSession && cluster.sessionId) {
@@ -301,13 +318,10 @@ export function createClusterRoutes(app, ctx = null) {
   
   app.post("/api/clusters/:id/agents", (req, res) => {
     try {
-      const clusterId = req.params.id;
-      const cluster = clusterDb.get(clusterId);
-      
-      if (!cluster) {
-        return res.status(404).json({ error: "Cluster not found" });
-      }
-      
+      const owned = requireOwnedCluster(req, res);
+      if (!owned) return;
+      const cluster = owned.cluster;
+
       const { agents } = req.body;
       
       if (!Array.isArray(agents) || agents.length === 0) {
@@ -353,14 +367,11 @@ export function createClusterRoutes(app, ctx = null) {
   
   app.delete("/api/clusters/:id/agents/:agentId", (req, res) => {
     try {
-      const clusterId = req.params.id;
+      const owned = requireOwnedCluster(req, res);
+      if (!owned) return;
       const agentId = req.params.agentId;
-      const cluster = clusterDb.get(clusterId);
-      
-      if (!cluster) {
-        return res.status(404).json({ error: "Cluster not found" });
-      }
-      
+      const cluster = owned.cluster;
+
       const index = cluster.agents.findIndex(a => a.agentId === agentId);
       
       if (index === -1) {

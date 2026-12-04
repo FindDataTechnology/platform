@@ -19,6 +19,23 @@ import { decidePromotion, decideRollback, governanceRecord, revisionRecord, atta
 import { createRevisionStore } from "../../lib/revision-store.js";
 
 /**
+ * The requester identity that owns a revision action.
+ *
+ * Auth off: the requester IS the machine owner (auth-off convention used by
+ * every other surface). Auth on: identity must come from the request — the
+ * constant cell-owner this used to return made the gate always pass.
+ *
+ * @param {object} req
+ * @param {{authEnabled?: boolean, runtimeOwnerEmail?: string|null}} ctx
+ * @returns {{email: string, id?: string}|null}
+ */
+export function resolveRevisionOwner(req, { authEnabled, runtimeOwnerEmail } = {}) {
+  if (!authEnabled) return { email: runtimeOwnerEmail ?? "owner@local", id: "local-owner" };
+  const u = req?.user ?? null;
+  return u?.email ? { email: u.email, id: u.id ?? u.email } : null;
+}
+
+/**
  * @param {object} p
  * @param {import("express").Express} p.app
  * @param {() => import("better-sqlite3").Database} p.getDb   the fleet DB
