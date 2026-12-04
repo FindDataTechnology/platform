@@ -33,6 +33,7 @@ import { buildGMap, gKeyStep, type NavTarget } from "@/lib/gNav";
 import { ChatPage } from "@/pages/ChatPage";
 import { OfficeDocsPage } from "@/pages/OfficeDocsPage";
 import { LoginPage } from "@/pages/LoginPage";
+import { LegalPage } from "@/pages/LegalPage";
 import { SettingsDialog } from "@/components/settings/SettingsDialog";
 import { useSearchParams } from "react-router-dom";
 import { settingsPath } from "@/components/settings/sections";
@@ -590,6 +591,10 @@ export default function App() {
             <Route path="/office" element={<OfficeDocsPage />} />
             <Route path="/documents" element={<Navigate to={knowledgeAccess.route ? "/knowledge" : "/chat"} replace />} />
             <Route path="/external/:appId" element={<ExternalServicePage />} />
+
+            {/* 法务文本 (add-legal-doc-entry-points): 用户协议 / 隐私政策 */}
+            <Route path="/legal/terms" element={<LegalPage docType="terms" />} />
+            <Route path="/legal/privacy" element={<LegalPage docType="privacy" />} />
 
             {/* Configuration moved into the Settings modal. These redirects
                 keep existing deep links and bookmarks resolving. */}

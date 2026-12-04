@@ -17,6 +17,7 @@ import { Container } from "./Container";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { CurateView } from "./CurateView";
 import { DocsView } from "./DocsView";
+import { LegalView } from "./LegalView";
 import { DomainsView } from "./DomainsView";
 import { DomainDetailView } from "./DomainDetailView";
 import { FleetsView } from "./FleetsView";
@@ -35,7 +36,7 @@ import { SiteMark } from "./SiteMark";
 // studio (add-supply-studio-migration 1.6): the supply-domain creation face —
 // signed-in only (documents are owner-scoped; anonymous deep links fall back
 // to the intro landing, same gate as #/mine).
-type View = "intro" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "mine" | "curate" | "studio" | "fleets";
+type View = "intro" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "mine" | "curate" | "studio" | "fleets" | "legal";
 
 /** Identity probe result, in THREE states, and the difference matters:
  *    undefined — the probe has not answered yet (paint nothing identity-gated)
@@ -111,6 +112,8 @@ function viewFromHash(hash: string, user: WhoamiUser): View {
   if (path.startsWith("#/domains/") && path.length > "#/domains/".length) return "domainDetail";
   if (path === "#/domains") return "domains";
   if (path === "#/docs") return "docs";
+if (path === "#/legal/terms") return "legal";
+if (path === "#/legal/privacy") return "legal";
   if (path === "#/mine") return user ? "mine" : "intro";
   if (path === "#/studio") return user ? "studio" : "intro";
   if (path === "#/fleets") return user ? "fleets" : "intro";
@@ -326,6 +329,14 @@ export function App() {
   // 详情页的 pack id 来自 hash 路径（`#/packs/<id>`），与视图一起更新。
   const [packDetailId, setPackDetailId] = useState<string | null>(() => hashPackId(window.location.hash));
   const [domainDetailId, setDomainDetailId] = useState<string | null>(() => hashDomainId(window.location.hash));
+const [legalDocType, setLegalDocType] = useState<"terms" | "privacy" | null>(
+  () => {
+    const hash = window.location.hash;
+    if (hash === "#/legal/terms") return "terms";
+    if (hash === "#/legal/privacy") return "privacy";
+    return null;
+  },
+);
   // 详情页的「返回来处」（pack-detail-as-page 5.2）：进入详情时把**当时**的 hash
   // 记下来，返回就回那一条——目录的 ?species=&q= 因此完整保留。
   // 不用 history.length 判：ego/SPA 常从 >1 起（实测 2），会把直开深链退到空白页。
@@ -368,6 +379,10 @@ export function App() {
       setCatalogSpecies(hashSpecies(window.location.hash));
       setPackDetailId(hashPackId(window.location.hash));
       setDomainDetailId(hashDomainId(window.location.hash));
+      setLegalDocType(
+        window.location.hash === "#/legal/terms" ? "terms" :
+        window.location.hash === "#/legal/privacy" ? "privacy" : null,
+      );
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -598,6 +613,9 @@ export function App() {
             </Container>
           )}
           {view === "docs" && <DocsView />}
+          {view === "legal" && legalDocType && (
+            <LegalView docType={legalDocType} />
+          )}
           {view === "domains" && <DomainsView />}
           {view === "domainDetail" && (
             <Container>

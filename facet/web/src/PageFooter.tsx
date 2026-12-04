@@ -30,6 +30,13 @@ export function FilingLine() {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-4 text-xs text-muted-foreground">
       <span>{t("facetFooter.copyright")}</span>
+      {/* 法务链接 (add-legal-doc-entry-points) */}
+      <a className="hover:text-foreground hover:underline" href="#/legal/terms">
+        {t("legal.terms.title")}
+      </a>
+      <a className="hover:text-foreground hover:underline" href="#/legal/privacy">
+        {t("legal.privacy.title")}
+      </a>
       <a className="hover:text-foreground" href={ICP_FILING.href} target="_blank" rel="noopener noreferrer">
         {ICP_FILING.label}
       </a>
