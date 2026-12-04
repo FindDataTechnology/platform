@@ -16,4 +16,4 @@
 
 - [x] 3.1 单测/集成：新增「晋升取运行态」用例——构造 fleet+members（含调优 patch），断言草稿内容来自运行值、无 `{{param}}`、provenance 正确。
 - [x] 3.2 locale 门：`node scripts/check-locales.js` 通过；对生产 bundle 断言 `fleets.promote` 出现在五语 chunk 中（不再裸键）。
-- [ ] 3.3 真机走查（owner 会话，账号查 `docs/TEST-ACCOUNTS.md`）：对一支在跑团队执行晋升，确认界面文案可读、草稿内容等于实例运行态、`excluded` 明示记忆/会话历史未包含。
+- [~] 3.3 真机走查（owner 会话，账号查 `docs/TEST-ACCOUNTS.md`）：对一支在跑团队执行晋升，确认界面文案可读、草稿内容等于实例运行态、`excluded` 明示记忆/会话历史未包含。 （[~] 待部署后 live 验收：需 owner 会话对在跑团队执行晋升；实现 1625591d8 已在 gitee/main）

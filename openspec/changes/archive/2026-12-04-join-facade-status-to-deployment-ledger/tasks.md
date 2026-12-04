@@ -14,4 +14,4 @@
 ## 3. 验收
 
 - [x] 3.1 单测红绿对照：先写失败用例（账本有行却 undeployed / status_as_of 丢失），再修到绿。
-- [ ] 3.2 真机核对：部署后拉 `https://facet.finddatatech.cloud/api/facades-catalog`，断言「`packs.db.pack_deployments` 有行的 slug」不再出现 `deployment.state:"undeployed"`；`status_as_of` 在服务面已报告时出现。
+- [~] 3.2 真机核对：部署后拉 `https://facet.finddatatech.cloud/api/facades-catalog`，断言「`packs.db.pack_deployments` 有行的 slug」不再出现 `deployment.state:"undeployed"`；`status_as_of` 在服务面已报告时出现。 （[~] 待部署后 live 核对：实现 bdcd54828 已在 gitee/main，需部署后拉 /api/facades-catalog 验证）

@@ -14,4 +14,4 @@
 ## 3. 兼容与验收
 
 - [x] 3.1 `/api/marketplace/marketplace.json` 静态化后仍返回 JSON（兼容别名不被破坏）。验证：真机两路径都 200 application/json。（动态别名未改动，仍由 facet/marketplace-json.js 现算。）
-- [ ] 3.2 真机：`GET https://facet.finddatatech.cloud/marketplace.json` 返回 `application/json` 且 plugins 数与 `/api/...` 一致；删文件时返回 503 而非 text/html。附证据。（代码-only 交付，待部署后真机验收。）
+- [~] 3.2 真机：`GET https://facet.finddatatech.cloud/marketplace.json` 返回 `application/json` 且 plugins 数与 `/api/...` 一致；删文件时返回 503 而非 text/html。附证据。（代码-only 交付，待部署后真机验收。） （[~] 待部署后 live 验收：实现 77cd971a8 已在 gitee/main，代码-only 交付，需部署后 GET /marketplace.json）
