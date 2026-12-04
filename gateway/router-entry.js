@@ -12,23 +12,48 @@
 // universal-client users (they authenticate with platform JWTs, not cookies).
 
 import http from "node:http";
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createRouter } from "./router.js";
 import { proxyHttp } from "./proxy.js";
 import { createMigrationFlags, createShardOverrides } from "./shard.js";
 
 // Structured shard-decision observation, opt-in via SHARD_DECISION_LOG=1 (the
-// default is silent). It prints a hash prefix, never the email: the log answers
+// default is silent). It prints a prefix, never the email: the log answers
 // "which shard did this request land on, and why" for L3 acceptance and
 // troubleshooting without putting PII on stdout.
+//
+// The prefix is a keyed HMAC, not a bare SHA-256: an unkeyed hash of an email is
+// dictionary-matchable from the log alone. Without a key the log fails closed;
+// the old unkeyed prefix survives only behind an explicit opt-in for local
+// debugging.
 const decisionLogEnabled = () => process.env.SHARD_DECISION_LOG === "1";
-const emailHashPrefix = (email) =>
-  createHash("sha256").update(String(email || "").trim().toLowerCase()).digest("hex").slice(0, 12);
+const logKey = () => process.env.SHARD_LOG_HMAC_KEY || process.env.SESSION_SECRET || "";
+const normalizeEmail = (email) => String(email || "").trim().toLowerCase();
+let warnedNoKey = false;
+
+function emailHashPrefix(email) {
+  const key = logKey();
+  const input = normalizeEmail(email);
+  if (key) return createHmac("sha256", key).update(input).digest("hex").slice(0, 12);
+  if (process.env.SHARD_DECISION_LOG_ALLOW_UNKEYED !== "1") {
+    if (!warnedNoKey) {
+      warnedNoKey = true;
+      console.error(
+        "[shard-decision] disabled: set SHARD_LOG_HMAC_KEY or SESSION_SECRET " +
+          "(or SHARD_DECISION_LOG_ALLOW_UNKEYED=1 for the legacy unkeyed hash)",
+      );
+    }
+    return null;
+  }
+  return createHash("sha256").update(input).digest("hex").slice(0, 12);
+}
 
 function logShardDecision(picked) {
   if (!decisionLogEnabled() || picked.error === "unauthenticated") return;
-  const event = { emailHashPrefix: emailHashPrefix(picked.user?.email), shard: picked.shard, via: picked.via };
+  const prefix = emailHashPrefix(picked.user?.email);
+  if (!prefix) return;
+  const event = { emailHashPrefix: prefix, shard: picked.shard, via: picked.via };
   if (picked.error) event.status = 503;
   console.log(`[shard-decision] ${JSON.stringify(event)}`);
 }
