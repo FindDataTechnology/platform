@@ -51,6 +51,24 @@ export function typeForFilename(filename) {
 // URL fetch caps live in server/web-fetch.js (shared with the websearch MCP).
 
 let broadcast = () => {}; // injected WS broadcast (no-op until initStore)
+let backfillTimer = null;
+
+// One backfill pass: converge chunk rows for pre-upgrade/straggler documents,
+// then fill vectors for ready docs that lack them. `backfillVectors` returns
+// "disabled" when the rung is off, so calling it unconditionally is safe.
+export async function runBackfillPass({ embedder = null } = {}) {
+  try {
+    search.backfillChunks();
+  } catch (err) {
+    console.warn(`[documents] chunk backfill failed: ${err?.message || err}`);
+  }
+  try {
+    return await search.backfillVectors({ embedder });
+  } catch (err) {
+    console.warn(`[documents] vector backfill failed: ${err?.message || err}`);
+    return null;
+  }
+}
 
 // ── Store init ────────────────────────────────────────────────────────────────
 
@@ -75,6 +93,15 @@ export async function initStore({ broadcast: broadcastFn }) {
     }
     // Idempotent chunk backfill for pre-upgrade rows (local CPU, no LLM).
     search.backfillChunks();
+    // Vector backfill must repeat: a transient embedding failure leaves a ready
+    // doc without vectors, and the one-shot pass at semantic-rung opt-in time
+    // would never retry it. Run once now and on a timer thereafter.
+    void runBackfillPass();
+    if (!backfillTimer) {
+      const everyMs = Number(process.env.LIBRARY_BACKFILL_INTERVAL_MS) || 5 * 60 * 1000;
+      backfillTimer = setInterval(() => void runBackfillPass(), Math.max(1000, everyMs));
+      if (backfillTimer.unref) backfillTimer.unref();
+    }
     // Knowledge Source projections follow the document lifecycle. Best-effort:
     // a read-only bundle must not disable the library.
     try {

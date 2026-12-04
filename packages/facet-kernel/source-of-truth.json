@@ -1,0 +1,5 @@
+{
+  "source": "local",
+  "publishedVersion": "0.1.2",
+  "note": "The vendored packages/facet-kernel is the truth source. The host consumes it through agent-runner/harness/adapter.js (re-exports the harness route) and lib/substrate-kernel.js (health checks import the route modules). Re-publish packages/facet-kernel when its version changes; publishedVersion pins the last published release so drift is detected offline too."
+}

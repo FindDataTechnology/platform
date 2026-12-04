@@ -604,6 +604,37 @@ test("a worker turn settles ctx.recordFleetTurnEvent (success path)", async () =
   }
 });
 
+// ── fix-lane-id-and-worker-metering: the worker seam must carry the same
+// lane/timing columns the chain does. Live: lane_id NULL on every row and
+// queue_wait_ms/ttft_ms empty on 2,872 of 2,878 worker turns.
+test("worker settle writes lane_id, queue_wait_ms and ttft_ms", async () => {
+  await bootEngine();
+  const ctx = makeCtx([]);
+  ctx.llmLaneForModel = (m) => (m ? `lane-for-${m}` : null);
+  const recorded = [];
+  ctx.recordFleetTurnEvent = (_job, outcome) => { recorded.push(outcome); return null; };
+  attachWorkerPool(ctx, { spawnBridge: (p) => new FakeBridge(p) });
+
+  try {
+    const a = engine.createManualTask({ prompt: "A", persona: "code", initiator: "s1" });
+    await settle();
+    await settle();
+    FakeBridge.byPersona.get("code").release();
+    await settle();
+    await settle();
+    assert.equal(engine.getTask(a.id).state, "done");
+    assert.equal(recorded.length, 1);
+    const out = recorded[0];
+    assert.equal(out.detail?.laneId, "lane-for-stub", "lane_id derives from the landed worker model");
+    assert.ok(Number.isFinite(out.metering?.queueWaitMs), "queue_wait_ms is populated");
+    assert.ok(Number.isFinite(out.metering?.ttftMs), "ttft_ms is populated from the first assistant event");
+  } finally {
+    releaseAll();
+    engine.setSlotDispatcher(null);
+    for (let i = 0; i < 6; i += 1) { releaseAll(); await settle(); }
+  }
+});
+
 // A slot bridge that reports "down and coming back" — the shape a credential
 // restart leaves for a few seconds.
 class RestartingBridge extends FakeBridge {

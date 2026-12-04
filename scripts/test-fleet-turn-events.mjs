@@ -204,6 +204,16 @@ test("classifyErrorKind: ordered table, one probe per kind, other floor", () => 
   // A genuine tool refusal still wins even when the status digit rides along.
   assert.equal(classifyErrorKind("report failed (403): permission denied"), "tool_permission");
   assert.equal(classifyErrorKind("该操作被业务拒绝执行"), "business_refused");
+  // fix-error-kind-classifier-domain: `refused` as a bare substring stole the
+  // local model proxy's connection refusal (93 turns/day) from model_upstream,
+  // so fallback/breaker never fired. Word boundary keeps the policy refusal;
+  // transport resets and 4xx quota/subscription bodies are upstream walls.
+  assert.equal(classifyErrorKind("refused by policy"), "business_refused");
+  assert.equal(classifyErrorKind("connect ECONNREFUSED 127.0.0.1:32080"), "model_upstream");
+  assert.equal(classifyErrorKind("read ECONNRESET"), "model_upstream");
+  assert.equal(classifyErrorKind('400: {"message":"积分余额不足"}'), "model_upstream");
+  assert.equal(classifyErrorKind('403: {"code":"SUBSCRIPTION_NOT_FOUND"}'), "model_upstream");
+  assert.equal(classifyErrorKind("400 insufficient balance for this account"), "model_upstream");
   assert.equal(classifyErrorKind(" совершенно неизвестная ошибка "), "other");
   assert.equal(classifyErrorKind(""), "other");
   assert.equal(classifyErrorKind(null), "other");

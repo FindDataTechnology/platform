@@ -65,3 +65,52 @@ test("去重后每个 agent 只出现一次（对真实形状的批量核对）"
   assert.equal(facades.length, base.length, "配对的 10 条输入应收敛成 5 行");
   assert.equal(new Set(facades.map((f) => f.id.toLowerCase())).size, facades.length, "不应有大小写重复");
 });
+
+test("兜底循环：有 url 的 AgentCard（deploymentState=null）且无账本行 → state=unknown，非 undeployed", () => {
+  // 修复前此用例会失败（写成 undeployed），修复后应为 unknown
+  const cards = [
+    {
+      slug: "packs-wx-alpha",
+      name: "wx-alpha",
+      description: "已部署但万星面挂了",
+      url: "https://example.com/agent/wx-alpha", // 有 url → deploymentState=null
+    },
+  ];
+  const { facades } = projectFacadeEntries([], { registrations: cards, asOf: "2026-12-04" });
+  assert.equal(facades.length, 1);
+  assert.equal(
+    facades[0].deployment.state,
+    "unknown",
+    "有 url 的卡落进兜底必须判 unknown，绝不臆造 undeployed",
+  );
+  assert.equal(
+    facades[0].deployment.provenance,
+    "registry-agentcard",
+    "无账本行时 provenance 应为 registry-agentcard",
+  );
+});
+
+test("兜底循环负例自证：无 url 的 AgentCard（deploymentState=undeployed）且无账本行 → state=undeployed", () => {
+  // 这是同第一循环同律保持一致的负例：无 url 才判 undeployed
+  const cards = [
+    {
+      slug: "packs-never-deployed",
+      name: "从未部署",
+      description: "只有注册没部署",
+      // 无 url → registry-bridge 会置 deploymentState="undeployed"
+      deploymentState: "undeployed",
+    },
+  ];
+  const { facades } = projectFacadeEntries([], { registrations: cards, asOf: "2026-12-04" });
+  assert.equal(facades.length, 1);
+  assert.equal(
+    facades[0].deployment.state,
+    "undeployed",
+    "无 url 的卡落进兜底应判 undeployed",
+  );
+  assert.equal(
+    facades[0].deployment.provenance,
+    "registry-agentcard",
+    "无账本行时 provenance 应为 registry-agentcard",
+  );
+});

@@ -19,6 +19,7 @@
 import { rosterPresetId } from "../dsh-profile.js";
 import { derivedLaneCarrier } from "./fleet-events.js";
 import { targetRunnable } from "./fleet-target-runnable.js";
+import { escapePromptPlaceholders } from "./prompt-placeholders.js";
 import { readSignalPolicy, admitTrigger, buildMandate, recordDisposition } from "./fleet-turn-mandate.js";
 
 const buckets = new Map(); // `${fleetId}:${memberId}` → timestamps[]
@@ -45,7 +46,8 @@ function take(key) {
 function wakePrompt(source, senderName, chatKey, text) {
   return (
     `【事件唤醒】外部信号源 ${source} 收到来自「${senderName ?? "未知发送者"}」的消息(聊天 ${chatKey ?? "-"}):\n` +
-    String(text ?? "").slice(0, 4000)
+    // Inbound text is untrusted; a `{{…}}` in it would fail prompt assembly.
+    escapePromptPlaceholders(String(text ?? "").slice(0, 4000))
   );
 }
 

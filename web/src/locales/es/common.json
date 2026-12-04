@@ -8,6 +8,8 @@
     }
   },
   "common": {
+    "search": "Buscar",
+
     "loading": "Cargando…",
     "cancel": "Cancelar",
     "confirm": "Confirmar",
@@ -1035,6 +1037,12 @@
     "guidesEmpty": "Aún no hay guías por escenario."
   },
   "botsPage": {
+    "handshakeHints": {
+      "unreachable": "No se pudo alcanzar la plataforma. Comprueba que el servidor tenga salida a Internet e inténtalo de nuevo.",
+      "bad-signature": "La configuración de firma del callback no coincide. Vuelve a copiar el Token y EncodingAESKey desde la consola de la plataforma.",
+      "invalid-credentials": "La plataforma rechazó estas credenciales. Revisa los IDs y secretos (por ejemplo CorpID/Secret o App ID/App Secret) y que la app siga activa.",
+      "other": "Falló la verificación con la plataforma. Revisa las credenciales y la configuración de la consola e inténtalo de nuevo."
+    },
     "title": "Bots",
     "subtitle": "Conecta el asistente a chats de WeCom, Feishu, Telegram y WeChat Official Account.",
     "addBot": "Añadir bot",
@@ -1884,6 +1892,9 @@
       "weekdays": "días laborables a las {{time}}",
       "weeklyOn": "cada {{days}} a las {{time}}",
       "everyNMinutes": "cada {{n}} minutos",
+      "everyNHours": "cada {{n}} horas",
+      "everyNDays": "cada {{n}} días",
+      "everyNWeeks": "cada {{n}} semanas",
       "everyMinute": "cada minuto",
       "custom": "cron “{{expr}}”",
       "once": "una vez, {{when}}",
@@ -2137,6 +2148,18 @@
     "emptyTitle": "Aún no hay entregables"
   },
   "facetShell": {
+    "viewError": "No se pudo cargar esta vista",
+    "cast": {
+      "landed": "Creación completada. Gestiona el equipo en este dominio.",
+      "enterFleets": "Abrir gestión del equipo",
+      "landing": "Creando…",
+      "openPlatform": "Abrir en la plataforma",
+      "landFailed": "Error al crear (HTTP {{status}})",
+      "rebuildFailed": "Error al reconstruir (HTTP {{status}})",
+      "landFailedGeneric": "Error al crear",
+      "rebuildConfirm": "Tu equipo se creó desde el paquete de origen v{{fleet}}. El origen está ahora en v{{latest}}.\n\nAceptar = reconstruir la estructura con la nueva versión (se reemplazan puestos y aristas; nombre/estado/enlace para compartir no cambian);\nCancelar = conservar tus cambios en 谦面 y decidir más tarde."
+    },
+
     "entries": {
       "intro": "Introducción",
       "packs": "Mercado de agentes",
@@ -2164,6 +2187,54 @@
     "loggedInAs": "Sesión iniciada como {{email}}"
   },
   "facetFleets": {
+    "rename": "Renombrar",
+    "editConflict": "Este puesto se modificó en otro lugar. Contráelo y vuelve a abrirlo para editar (tu entrada no se guardó).",
+    "confirmDeleteMember": "¿Eliminar este puesto? También se eliminarán las aristas que lo referencian.",
+    "answerFailed": "No se pudo responder (el dominio de ejecución lo rechazó)",
+    "answerUnreachable": "No se pudo responder (dominio de ejecución inaccesible)",
+    "none": "ninguno",
+    "listSeparator": ", ",
+    "rebuildConfirm": "Reconstruir la estructura desde la última versión del origen (fusión, conservando tus cambios):\n\n· Puestos nuevos: {{added}}\n· Editados por ti, conservados: {{kept}}\n· Eliminados del origen (conservados pero marcados): {{removed}}\n\nAceptar = fusionar como se muestra; Cancelar = no cambiar nada.",
+    "runGateTitle": "Habilitado (sin ejecutor): iniciar/detener requiere un dominio de ejecución",
+    "runGateNotice": "Habilitado (sin ejecutor): iniciar/detener y responder decisiones del dominio de ejecución estarán disponibles al conectar un dominio de ejecución.",
+    "sourcePrefix": "Origen: pack ",
+    "versionUnknown": "v?",
+    "openStudio": "Abrir en Studio",
+    "staleSource": "El pack de origen se actualizó a v{{latest}}; este equipo sigue en v{{current}}.",
+    "rebuildAction": "Reconstruir desde la nueva versión",
+    "keepEditsHint": "(déjalo así para seguir con los cambios actuales)",
+    "liveTitle": "Flujo de ejecución en vivo",
+    "liveUnavailable": "Flujo en vivo no disponible ahora (las lecturas de arriba no se ven afectadas).",
+    "liveConnected": "Conectado, esperando eventos de ejecución.",
+    "liveConnecting": "Conectando al flujo de ejecución…",
+    "liveUnknownMember": "Puesto desconocido ({{id}})",
+    "liveUnknownMemberNoId": "Puesto desconocido",
+    "liveRunStarted": "Ejecución iniciada",
+    "liveRunError": "Error de ejecución",
+    "liveRunFinished": "Ejecución finalizada",
+    "liveRunErrorDetail": ": {{message}}",
+    "removedFromSource": "Eliminado del origen",
+    "local": "Local",
+    "cadenceLabel": "cadence (JSON)",
+    "kpiSlotsLabel": "kpiSlots (array JSON)",
+    "harnessLabel": "declaración de execution harness",
+    "undeclared": "(sin declarar)",
+    "cadenceInvalid": "cadence no es JSON válido; no enviado",
+    "kpiSlotsInvalid": "kpiSlots no es JSON válido; no enviado",
+    "kpiSlotsNotArray": "kpiSlots debe ser un array; no enviado",
+    "deleteMember": "Eliminar puesto",
+    "newMemberPlaceholder": "Título del nuevo puesto",
+    "addMember": "+ Añadir puesto",
+    "edgesTitle": "Aristas",
+    "noEdges": "Aún no hay aristas.",
+    "edgeKind": "Tipo de arista",
+    "edgeFrom": "Desde",
+    "fromPlaceholder": "Desde…",
+    "edgeTo": "Hacia",
+    "toPlaceholder": "Hacia…",
+    "addEdge": "+ Añadir arista",
+    "edgesFootnote": "Las aristas trigger / fanout / event dependen de la programación y de fuentes externas: son configuración del dominio de ejecución definida en la plataforma.",
+
     "title": "Mis equipos",
     "create": "Nuevo equipo",
     "empty": "Aún no hay equipos: crea uno.",
@@ -2584,6 +2655,9 @@
       "agents": "Agentes",
       "requiresGroup": "requiere el grupo {{group}}",
       "subscribe": "Suscribir e instalar",
+      "subscribed": "Suscrito",
+      "subscribedBadge": "Suscrito v{{version}}",
+      "subscribedInstallBase": "Suscripción registrada. Instálalo en tu entorno de ejecución en 壹座: Ajustes → Agentes → Mis agentes.",
       "gotoMine": "Ver mis agentes",
       "deployTitle": "Desplegar como servicio",
       "deployBtn": "Desplegar",
@@ -3123,7 +3197,8 @@
       "action": "Probar en un espacio de trabajo",
       "busy": "Instalando…",
       "unpublished": "Este borrador nunca se ha publicado: publique una versión primero; una instalación solo puede tomar una versión publicada.",
-      "started": "Instalado en su espacio de trabajo (v{{version}}): iniciando la conversación."
+      "started": "Instalado en su espacio de trabajo (v{{version}}): iniciando la conversación.",
+      "tried": "Probado v{{version}}"
     },
     "relation": {
       "never": "Aún sin publicar",
@@ -4113,7 +4188,11 @@
     "tpl": {
       "awaitStart": "Equipo de agentes montado desde la plantilla (todo en pausa) — revisa y arranca",
       "start": "Arrancar",
-      "newer": "La plantilla tiene una versión nueva v{{v}} (el equipo activo no cambia; alinea a mano)"
+      "newer": "La plantilla tiene una versión nueva v{{v}} (el equipo activo no cambia)",
+      "upgrade": "Actualizar a la plantilla",
+      "confirmTitle": "Actualizar el equipo a la plantilla nueva",
+      "confirmBody": "Los puestos se emparejan por ref estable: los nuevos se añaden, los que la plantilla quitó se retiran pero conservan su historial, y los que coinciden mantienen su id y estado de ejecución. No se borra historial.",
+      "upgraded": "Equipo actualizado a la plantilla nueva"
     },
     "stream": {
       "title": "Últimas entregas",
@@ -4319,6 +4398,8 @@
       "alreadyRunning": "Ya hay un turno en curso — la entrega lo acompaña",
       "effort": "Profundidad de razonamiento",
       "effortInherit": "Heredar (equipo/celda)",
+      "harness": "Harness de ejecución",
+      "harnessInherit": "Heredar (plataforma)",
       "contextBudget": "Presupuesto de contexto (tokens/turno)",
       "contextBudgetUnlimited": "Sin límite",
       "contextBudgetInvalid": "El presupuesto debe ser un entero positivo (tokens por turno)",
@@ -4468,6 +4549,8 @@
     "searchEmpty": "Ningún equipo coincide"
   },
   "facetCurate": {
+    "loading": "Cargando…",
+
     "gaps": {
       "title": "Campos de presentación ausentes",
       "lead": "Campos opcionales que el autor aún no ha escrito: aquí se pregunta si están declarados, no si están traducidos. Un paquete sin ellos se publica igual, pero su tarjeta solo puede recurrir a la descripción.",
@@ -4517,7 +4600,8 @@
     "featuredLabel": "Destacado",
     "coverageLabel": "Cobertura en inglés",
     "coverageFull": "Cobertura en inglés completa",
-    "usageNone": "Sin uso registrado en los últimos 7 días",
+    "usageUnion": "Yizuo {{chat}} · Wanxing {{external}} · {{total}} turnos en total",
+    "usageNone": "Sin uso registrado en los últimos 7 días (Yizuo + Wanxing)",
     "dirty": "Cambios sin guardar",
     "save": "Guardar",
     "saving": "Guardando…"
@@ -4578,6 +4662,13 @@
       "chatKeyPlaceholder": "Clave de chat con este bot",
       "bind": "Vincular",
       "delete": "Eliminar"
+    },
+    "subscriptions": {
+      "title": "Mis suscripciones",
+      "hint": "Las suscripciones se registran aquí; la instalación en un entorno de ejecución ocurre en 壹座.",
+      "empty": "Aún no hay suscripciones — suscríbete desde el mercado.",
+      "subscribedAt": "Suscrito el {{date}}",
+      "installLink": "Instalar en 壹座"
     },
     "dashboards": {
       "title": "Mis paneles",

@@ -13,7 +13,7 @@
 // `projectManifestForDetail` deliberately stayed in packs.js — it is a read
 // projection, not a gate, and it shares nothing with this file.
 
-import { PACK_LIMITS, skillAggregateChars, validatePackManifest as validateManifest } from "../lib/pack-manifest.js";
+import { PACK_LIMITS, skillAggregateChars, validatePackManifest as validateManifest, missingDisplayFields } from "../lib/pack-manifest.js";
 import {
   declaredToolsByServer,
   toolGateErrors,
@@ -22,7 +22,7 @@ import {
   toolClosureErrors,
   skillDeclarationErrors,
 } from "../lib/publish-tool-gate.js";
-import { officialEnGateBody, officialEnGateEnabled } from "../lib/pack-locale-coverage.js";
+import { localeCoverage, officialEnGateBody, officialEnGateEnabled } from "../lib/pack-locale-coverage.js";
 import { resolveBundleSafe } from "../bundle-manifest.js";
 import { parseFleetTemplate } from "../server/fleet-template.js";
 import { registryServerIndex } from "../registry-bridge.js";
@@ -41,6 +41,41 @@ const toolFaceGateMode = () => {
   const raw = String(process.env.PACK_TOOL_FACE_GATE || "").trim().toLowerCase();
   return TOOL_FACE_GATE_MODES.has(raw) ? raw : "warn";
 };
+
+// Display-face gate (enforce-pack-display-face-gate D5): an official author's
+// NEW pack must declare the display surface (promise + the six DISPLAY_FIELDS)
+// and its en counterparts — otherwise `displayGaps` only surfaced the gap
+// AFTER publish. A version-append defaults to warn so the existing official
+// packs are not cut off mid-iteration; the env switch can force either mode.
+const DISPLAY_FACE_GATE_MODES = new Set(["warn", "enforce"]);
+const displayFaceGateMode = (env = process.env, newPack = false) => {
+  const raw = String(env.PACK_DISPLAY_FACE_GATE || "").trim().toLowerCase();
+  if (DISPLAY_FACE_GATE_MODES.has(raw)) return raw;
+  return newPack ? "enforce" : "warn";
+};
+
+// The en-translatable subset of DISPLAY_FIELDS (identity/audience/domain are
+// slugs and marks, not copy) — the rest of the org surface stays the existing
+// officialEnCoverage gate's business.
+const DISPLAY_EN_FIELDS = new Set(["promise", "outcomes", "examples"]);
+
+function displayFaceErrors(manifest) {
+  const errors = missingDisplayFields(manifest).map((field) => ({
+    error: `display field '${field}' is not declared`,
+    field,
+    code: "display_field_missing",
+  }));
+  for (const path of localeCoverage(manifest, "en").missing) {
+    if (DISPLAY_EN_FIELDS.has(path.split(/\.|\[/)[0])) {
+      errors.push({
+        error: `display field '${path}' has no i18n.en counterpart`,
+        field: path,
+        code: "display_en_missing",
+      });
+    }
+  }
+  return errors;
+}
 
 // True when any skill entry carries an auxiliary file set (add-packaged-skills)
 // — the operator gate's consultation predicate (see the publish route).
@@ -148,7 +183,7 @@ export function builderFaceErrors(manifest, { officialAuthor = false } = {}) {
 // reason string, and it stayed in packs.js — one vocabulary, one definition.
 export const CREATOR_GROUP_REQUIRED = "Creator group required";
 
-export async function collectPublishVerdict(manifest, { shortCircuit = false, pricing = null, officialAuthor = false, env = process.env } = {}) {
+export async function collectPublishVerdict(manifest, { shortCircuit = false, pricing = null, officialAuthor = false, newPack = false, env = process.env } = {}) {
   const items = [];
   const push = (stage, status, body) => items.push({ stage, status, body });
   if (!manifest) {
@@ -159,6 +194,26 @@ export async function collectPublishVerdict(manifest, { shortCircuit = false, pr
   if (structural.length > 0) {
     push("structural", 400, { error: "Invalid manifest", errors: structural });
     if (shortCircuit) return items;
+  }
+  // Display-face gate (enforce-pack-display-face-gate D5): official authors only
+  // — the community catalog has no display-field debt and must not be surprised.
+  // A new pack enforces by default; a version-append warns by default so the
+  // 16 existing official packs are not blocked mid-iteration. The missing
+  // fields are named individually, not counted.
+  if (officialAuthor) {
+    const errors = displayFaceErrors(manifest);
+    if (errors.length > 0) {
+      const mode = displayFaceGateMode(env, newPack);
+      if (mode === "enforce") {
+        push("displayFace", 400, { error: "Invalid manifest", errors, displayFace: true });
+        if (shortCircuit) return items;
+      } else {
+        console.warn(
+          `[publish-display-face-gate] warn-only pack='${manifest?.name ?? "unnamed"}' ` +
+            `fields=${errors.map((e) => e.field).join(",")}`,
+        );
+      }
+    }
   }
   // Pack-wide skill-content aggregate (raise-pack-skill-ceiling D2): the skill
   // COUNT is market policy (maxSkills, PACK_MAX_SKILLS); total inline content

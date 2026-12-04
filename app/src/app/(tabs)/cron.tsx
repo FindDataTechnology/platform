@@ -19,6 +19,12 @@ const STATE_LABEL: Record<string, string> = {
   expired: "cron.state.expired",
   error: "cron.state.error",
   manual: "cron.state.manual",
+  // Execution lifecycle (CronJob.state) — shown ahead of the schedule status,
+  // same priority as the mini-program's chipKey.
+  queued: "cron.state.queued",
+  failed: "cron.state.failed",
+  interrupted: "cron.state.interrupted",
+  done: "cron.state.done",
 };
 
 export default function CronScreen() {
@@ -41,12 +47,25 @@ export default function CronScreen() {
         contentContainerStyle={styles.list}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => runtime.send({ type: "cron_list" })} />}
         renderItem={({ item }) => {
-          const label = t(STATE_LABEL[item.status] ?? "cron.state.scheduled");
+          // Explicit pause wins; an in-flight/failed/interrupted execution
+          // outranks the schedule status; "done" falls back to the status chip.
+          const chip = item.paused
+            ? "paused"
+            : item.state === "queued" || item.state === "running" || item.state === "failed" || item.state === "interrupted"
+              ? item.state
+              : item.status;
+          const label = t(STATE_LABEL[chip] ?? "cron.state.scheduled");
           const togglable = item.status === "paused" || item.status === "scheduled";
+          const schedule =
+            item.type === "recurring"
+              ? item.interval
+                ? t(`cron.interval.${item.interval.unit}`, { n: item.interval.number })
+                : (item.cron ?? "")
+              : (item.when ?? "");
           return (
             <View style={styles.card}>
               <View style={styles.cardHead}>
-                <Text style={[styles.state, item.status === "error" && { color: palette.danger }, item.status === "running" && { color: palette.good }]}>
+                <Text style={[styles.state, (chip === "error" || chip === "failed") && { color: palette.danger }, chip === "running" && { color: palette.good }]}>
                   {label}
                 </Text>
                 {togglable && (
@@ -61,7 +80,7 @@ export default function CronScreen() {
                 {item.prompt}
               </Text>
               <Text style={styles.meta}>
-                {item.type === "recurring" ? (item.cron ?? "") : (item.when ?? "")}
+                {schedule}
               </Text>
             </View>
           );

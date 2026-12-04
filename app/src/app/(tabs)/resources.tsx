@@ -10,6 +10,7 @@ import { listResources, type Resource } from "@platform/core";
 import { palette } from "@/components/palette";
 import { ChartView } from "@/components/ChartView";
 import { wireCore } from "@/lib/platform";
+import { runtime } from "@/lib/session";
 import { useAppStore } from "@/store/app-store";
 
 export default function ResourcesScreen() {
@@ -27,7 +28,16 @@ export default function ResourcesScreen() {
       const baseUrl = useAppStore.getState().baseUrl;
       const token = useAppStore.getState().token;
       if (baseUrl && token) {
-        wireCore({ baseUrl, authProvider: () => (token ? `Bearer ${token}` : null) });
+        wireCore({
+          baseUrl,
+          // Read the store per request: the retry after a 401 must use the
+          // freshly minted token, not the captured one.
+          authProvider: () => {
+            const t = useAppStore.getState().token;
+            return t ? `Bearer ${t}` : null;
+          },
+          refresh: () => runtime.refresher.refreshOnce(),
+        });
       }
       const list = await listResources({ limit: 200 });
       setResources(list.items);

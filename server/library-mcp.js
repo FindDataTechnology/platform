@@ -235,6 +235,13 @@ const COLLECTION_IDS = (process.env.LIBRARY_COLLECTIONS || "")
   .map((s) => s.trim())
   .filter(Boolean);
 
+// Caller groups for the shared-bundle audience ACL (fix-knowledge-search-
+// audience-acl). Absent env = trusted internal caller (v1 whole-account view);
+// present (even empty) = fail-closed for restricted shared pages.
+const GROUPS = process.env.LIBRARY_GROUPS === undefined
+  ? undefined
+  : String(process.env.LIBRARY_GROUPS).split(",").map((s) => s.trim()).filter(Boolean);
+
 function currentBoundary() {
   const sharedCollections = db.listCollections({ projectId: null }).map((c) => c.id);
   const collectionsInProject = PROJECT_ID ? db.listCollections({ projectId: PROJECT_ID }).map((c) => c.id) : [];
@@ -259,6 +266,17 @@ function conceptInBoundary(concept) {
     concept?.frontmatter?.project ??
     (concept?.id ? knowledge.getConcept(concept.id)?.frontmatter?.project : undefined);
   return conceptAllowedByBoundary(project, currentBoundary());
+}
+
+// Audience ACL at the merge point (fix-knowledge-search-audience-acl 2.1):
+// searchConcepts already scopes shared hits by groups, but the old leak lived
+// here — re-assert the rule so a future change to the search implementation
+// cannot silently reopen it. Own concepts are never audience-restricted.
+function conceptAudienceAllows(hit) {
+  if (!Array.isArray(GROUPS)) return true; // trusted internal caller (v1)
+  if (hit.scope !== "team") return true;   // own concept: audience N/A
+  const concept = knowledge.getConcept(hit.id);
+  return Boolean(concept) && knowledge.audienceAllows(knowledge.audienceOf(concept.frontmatter), GROUPS);
 }
 
 const AGENT_ACTOR = (process.env.LIBRARY_AGENT_ACTOR || "agent:library-mcp/1.0").trim();
@@ -484,11 +502,13 @@ async function toolSearchLibrary({ query, collection, doc, limit } = {}) {
     collectionId: collection || null,
     docId: doc || null,
     limit: Number(limit) || 10,
+    groups: GROUPS,
   });
   // Concepts are account-wide; a collection/document filter stays document-only.
+  // Both the project boundary and the audience ACL must pass.
   const conceptHits = scoped
     ? []
-    : lexical.filter((h) => h.kind === "concept" && conceptInBoundary(h));
+    : lexical.filter((h) => h.kind === "concept" && conceptInBoundary(h) && conceptAudienceAllows(h));
   db.recordKnowledgeSearch({ query: String(query ?? ""), conceptHits: conceptHits.length });
   const docLexical = lexical.filter((h) => h.kind !== "concept");
   // Semantic rung: opt-in, and it can only ever ADD candidates or be absent —

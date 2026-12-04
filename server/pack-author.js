@@ -29,6 +29,14 @@ function manifestToDraftFields(manifest) {
       mcpServers: Array.isArray(manifest.mcpServers) ? manifest.mcpServers : [],
       agents: Array.isArray(manifest.agents) ? manifest.agents : [],
       ...(manifest.guide && typeof manifest.guide === "object" ? { guide: manifest.guide } : {}),
+      // Declarative harness modules (harness-library-modules 3.5): the draft is
+      // the editable projection of the manifest, so a module the author wrote
+      // must survive the save or the editor would silently drop it. Absent on
+      // ordinary packs → their drafts stay byte-identical.
+      ...(Array.isArray(manifest.instructions) && manifest.instructions.length ? { instructions: manifest.instructions } : {}),
+      ...(Array.isArray(manifest.commands) && manifest.commands.length ? { commands: manifest.commands } : {}),
+      ...(Array.isArray(manifest.rules) && manifest.rules.length ? { rules: manifest.rules } : {}),
+      ...(Array.isArray(manifest.subagents) && manifest.subagents.length ? { subagents: manifest.subagents } : {}),
     },
   };
 }

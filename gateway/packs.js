@@ -43,7 +43,7 @@ import { describeProvenance, PROVENANCE_SOURCE } from "../lib/pack-provenance.js
 import { localeCoverage } from "../lib/pack-locale-coverage.js";
 import { categoryLines, lineOf, slugsForLine, isLineWord } from "../lib/pack-category-lines.js";
 import { lineLabelOf, lineSlugs, lineWordOf, isDomainSlug, domainLabelOf, domainVocabulary, UNCLASSIFIED_SLUG, unclassifiedFacet } from "../lib/pack-taxonomy.js";
-import { deployToRegistry, setAgentPaused, modelChoiceError, resolveServiceConfig, resolveAgentPort, NOTIFY_CHANNEL_RE, SECRET_NAME_RE, SECRET_LIMITS, maskSecretRef } from "../lib/agent-serving.js";
+import { deployToRegistry, setAgentPaused, modelChoiceError, resolveServiceConfig, resolveAgentPort, NOTIFY_CHANNEL_RE, SECRET_NAME_RE, SECRET_LIMITS, maskSecretRef, verifySkillToken } from "../lib/agent-serving.js";
 import { createFleetScheduler } from "./fleet-scheduler.js";
 import { installVendorTables, createVendorStore } from "./vendors.js";
 import { createOnboardingStore } from "./vendor-onboarding.js";
@@ -662,6 +662,11 @@ export function createPackRegistry({ file }) {
 
     // Subsequent publish: author-checked append of the next version. Stored
     // versions are immutable — this is the only write path that touches one.
+    // Atomic version allocation (openspec: atomic-pack-version-publish): the
+    // version is computed and inserted inside a transaction with bounded retry
+    // on UNIQUE constraint (concurrent publish). Exhaustion returns 409
+    // publish_conflict — never 500, never half-write. Version stays immutable,
+    // incrementing, not deduped.
     publishVersion({ email, id, manifest, vendor = null, pricing = null }) {
       const pack = packRow(id);
       if (!pack) return { error: "not_found" };
@@ -672,37 +677,62 @@ export function createPackRegistry({ file }) {
       // exactly this); without it an unlisted pack can never come back —
       // found live 2026-10-28 (C8wx14 stuck unlisted through v2→v3).
       if (pack.unlisted) db.prepare(`UPDATE packs SET unlisted = 0 WHERE id = ?`).run(id);
-      const latest = latestVersionRow(id);
-      const version = (latest?.version ?? 0) + 1;
-      db.prepare(
+
+      const insertVersion = db.prepare(
         `INSERT INTO pack_versions (pack_id, version, name, description, tags, manifest, author_email, published_at, vendor, price_usd, price_kind, period_days)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        id,
-        version,
-        manifest.name,
-        manifest.description || "",
-        JSON.stringify(manifest.tags ?? []),
-        JSON.stringify(manifest),
-        email,
-        now(),
-        vendor,
-        pricing?.priceUsd ?? null,
-        pricing?.kind ?? null,
-        pricing?.kind === "period" ? pricing?.periodDays ?? null : null,
       );
-      // A redeclared category updates the pack row; absence keeps the
-      // curated value (admin retargets survive version bumps). The domain set
-      // follows the same discipline (P1 2.3): a non-empty declaration updates,
-      // absence keeps whatever curation/backfill stored.
-      if (typeof manifest.category === "string" && manifest.category) {
-        db.prepare(`UPDATE packs SET category = ? WHERE id = ?`).run(manifest.category, id);
+      const updateCategory = db.prepare(`UPDATE packs SET category = ? WHERE id = ?`);
+      const updateDomains = db.prepare(`UPDATE packs SET domains = ? WHERE id = ?`);
+
+      // Bounded retry on UNIQUE conflict (SQLITE_CONSTRAINT = 19). Max 5
+      // attempts covers the realistic contention window; exhaustion returns
+      // publish_conflict so the caller can surface a clean 409.
+      const MAX_RETRIES = 5;
+      for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+        const latest = latestVersionRow(id);
+        const version = (latest?.version ?? 0) + 1;
+        const tx = db.transaction(() => {
+          insertVersion.run(
+            id,
+            version,
+            manifest.name,
+            manifest.description || "",
+            JSON.stringify(manifest.tags ?? []),
+            JSON.stringify(manifest),
+            email,
+            now(),
+            vendor,
+            pricing?.priceUsd ?? null,
+            pricing?.kind ?? null,
+            pricing?.kind === "period" ? pricing?.periodDays ?? null : null,
+          );
+          // A redeclared category updates the pack row; absence keeps the
+          // curated value (admin retargets survive version bumps). The domain set
+          // follows the same discipline (P1 2.3): a non-empty declaration updates,
+          // absence keeps whatever curation/backfill stored.
+          if (typeof manifest.category === "string" && manifest.category) {
+            updateCategory.run(manifest.category, id);
+          }
+          const nextDomains = sanitizeDomains(manifest.domain);
+          if (nextDomains.length > 0) {
+            updateDomains.run(JSON.stringify(nextDomains), id);
+          }
+        });
+        try {
+          tx();
+          return { id, version };
+        } catch (e) {
+          const isUnique = e?.code === "SQLITE_CONSTRAINT" && /UNIQUE constraint failed/.test(e?.message ?? "");
+          if (!isUnique || attempt === MAX_RETRIES - 1) {
+            // Non-unique error or retries exhausted — surface as publish_conflict
+            return { error: "publish_conflict" };
+          }
+          // Unique conflict: retry with fresh latest version
+        }
       }
-      const nextDomains = sanitizeDomains(manifest.domain);
-      if (nextDomains.length > 0) {
-        db.prepare(`UPDATE packs SET domains = ? WHERE id = ?`).run(JSON.stringify(nextDomains), id);
-      }
-      return { id, version };
+      // Should not reach here (loop returns or throws), but satisfy type flow
+      return { error: "publish_conflict" };
     },
 
     // Curation write (add-facet-content-management): featured is admin-only;
@@ -1157,6 +1187,7 @@ export function createPackRegistry({ file }) {
             subscribedVersion: r.subscribedVersion,
             latestVersion: r.latestVersion,
             name: r.latestName,
+            subscribedAt: r.subscribedAt,
             publishedAt: r.latestPublishedAt,
             notes: typeof notes === "string" && notes.trim() ? notes : null,
           };
@@ -1526,6 +1557,10 @@ export function registerPackRoutes(app, {
       token: process.env.AGENT_SERVING_REGISTRY_TOKEN || process.env.MARKET_REGISTRY_TOKEN || "",
       runnerBaseUrl: process.env.AGENT_SERVING_RUNNER_URL || "",
       packsPublicBase: process.env.AGENT_SERVING_PACKS_URL || process.env.PAAS_BASE_URL || "",
+      // Private packs' registry fetch cannot ride anonymous skill.md (they are
+      // not-found to anonymous callers); the deploy URL carries a short-lived
+      // pack-bound token signed with this secret instead.
+      skillTokenSecret: process.env.PACK_SKILL_TOKEN_SECRET || process.env.CELL_GATEWAY_SECRET || "",
       // Platform billing (add-agent-platform-ops D1): the admin key rides the
       // platform secret; absent ⇒ the linkage degrades (no gate, no keys).
       ...(process.env.SUB2API_ADMIN_KEY
@@ -1709,7 +1744,7 @@ export function registerPackRoutes(app, {
     // byte-identical to the pre-extraction early returns — while the validate
     // route reports every item from the same collector. shortCircuit keeps
     // the pre-existing property that a rejection costs no registry round-trip.
-    const verdict = await collectPublishVerdict(manifest, { shortCircuit: true, pricing, officialAuthor: isOfficial(user.email) });
+    const verdict = await collectPublishVerdict(manifest, { shortCircuit: true, pricing, officialAuthor: isOfficial(user.email), newPack: !packId });
     if (verdict.length > 0) return res.status(verdict[0].status).json(verdict[0].body);
     // Only publishes that pass validation count against the author's budget —
     // iterating on a manifest must not exhaust it. Invalid attempts store
@@ -1722,6 +1757,7 @@ export function registerPackRoutes(app, {
       : registry.publish({ email: user.email, manifest, vendor: vendorSlug, pricing });
     if (result?.error === "not_found") return res.status(404).json({ error: "Pack not found" });
     if (result?.error === "forbidden") return res.status(403).json({ error: "Only the pack author may publish new versions" });
+    if (result?.error === "publish_conflict") return res.status(409).json({ error: "Concurrent publish — version conflict, try again", code: "publish_conflict" });
     // Publish event (unify-supply-spine-lineage D2): fire-and-forget, after the
     // write has committed and before the response — a hook that throws must not
     // turn a successful publish into an error.
@@ -1768,7 +1804,7 @@ export function registerPackRoutes(app, {
     if (!validateAllowed(user.email)) return res.status(429).json({ error: "Too many validation requests, try again later" });
     const manifest = req.body?.manifest;
     const packId = typeof req.body?.packId === "string" ? req.body.packId : null;
-    const verdict = await collectPublishVerdict(manifest, { officialAuthor: isOfficial(user.email) });
+    const verdict = await collectPublishVerdict(manifest, { officialAuthor: isOfficial(user.email), newPack: !packId });
     // Each item is exactly the reject body publishing would return at that
     // gate (wording, code, toolGate markers) — no translation layer.
     const errors = verdict.map((item) => item.body);
@@ -2001,7 +2037,8 @@ export function registerPackRoutes(app, {
     if (!user) return rejectUnauthenticated(req, res);
     const id = req.params.id;
     const isAuthor = registry.authorEmail(id) === user.email;
-    const isSubscriber = Boolean(registry.subscription(user.email, id));
+    const subscription = registry.subscription(user.email, id);
+    const isSubscriber = Boolean(subscription);
     const pack = registry.get(id, { includeUnlisted: isAuthor || isSubscriber });
     // Private packs answer not-found to everyone but the owner and admins —
     // indistinguishable from a nonexistent pack (openspec: pack-visibility).
@@ -2087,6 +2124,13 @@ export function registerPackRoutes(app, {
     if (displayLocale !== "zh") {
       pack.coverage = localeCoverage(pack.manifest, displayLocale);
     }
+    // fix-facet-subscription-ui-honest 2.2: expose subscription status so the
+    // detail page can show "已订阅 vN" badge and the subscribe card can start
+    // in the subscribed state.
+    if (isSubscriber) {
+      pack.subscribed = true;
+      pack.subscribedVersion = subscription?.version;
+    }
     res.json(pack);
   });
 
@@ -2100,7 +2144,8 @@ export function registerPackRoutes(app, {
     if (!user) return rejectUnauthenticated(req, res);
     const id = req.params.id;
     const isAuthor = registry.authorEmail(id) === user.email;
-    const isSubscriber = Boolean(registry.subscription(user.email, id));
+    const subscription = registry.subscription(user.email, id);
+    const isSubscriber = Boolean(subscription);
     const pack = registry.get(id, { includeUnlisted: isAuthor || isSubscriber });
     if (!pack || !registry.visibleTo({ visibility: pack.visibility, author_email: pack.authorEmail }, user, { admin: isAdmin(user) })) {
       return res.status(404).json({ error: "Pack not found" });
@@ -2170,21 +2215,34 @@ export function registerPackRoutes(app, {
     res.type("text/plain").send(skill.files[rel]);
   });
 
-  // PUBLIC raw SKILL.md per pack skill (add-a2a-agent-serving D3): the
-  // registry's skill registration fetches skill_md_url ANONYMOUSLY to
-  // validate, so this route serves the body with synthesized frontmatter
-  // (name/description from the manifest — pack skills are body-only) to any
-  // caller. Pack skill bodies are already shown in full to every market
-  // user; anonymous raw-md exposure is the same content, machine-shaped.
-  // Registered before the authenticated routes; no auth check by design.
+  // RAW SKILL.md per pack skill (add-a2a-agent-serving D3): the registry's
+  // skill registration fetches skill_md_url ANONYMOUSLY to validate, so
+  // public skill bodies stay machine-readable without a session. Visibility
+  // follows the files route above — private packs are not-found to anonymous
+  // callers (same shape as a nonexistent pack, so probing teaches nothing);
+  // the author/admin reads by identity, and a private deploy's registry fetch
+  // carries a short-lived pack+version+skill-bound token instead of opening
+  // the body to everyone. Registered before the authenticated routes.
   app.get("/api/packs/:id/versions/:version/skills/:skill", (req, res) => {
-    const version = registry.getVersion(req.params.id, req.params.version);
+    const id = req.params.id;
+    const requestedVersion = req.params.version;
     // The URL always carries .md; normalize so the lookup never sees it (the
     // auth exemption matches on the .md suffix, path-to-regexp keeps it in
     // the param on some versions).
     const wanted = String(req.params.skill).replace(/\.md$/, "");
+    const user = resolveUser(req);
+    // Same visibility judgment as the files route (one definition).
+    let version = registry.getVersionVisible(id, requestedVersion, user, { admin: user ? isAdmin(user) : false });
+    const secret = process.env.PACK_SKILL_TOKEN_SECRET || process.env.CELL_GATEWAY_SECRET || "";
+    if (!version && req.query.skillToken && secret
+        && verifySkillToken(String(req.query.skillToken), { packId: id, version: requestedVersion, skill: wanted, secret })) {
+      version = registry.getVersion(id, requestedVersion);
+    }
+    const packRow = registry.packRowPublic(id);
     const skill = version?.manifest?.skills?.find((s) => s.name === wanted);
     if (!skill) return res.status(404).type("text/plain").send("skill not found");
+    // Private responses (200) must not enter shared caches.
+    if (packRow?.visibility === "private") res.set("Cache-Control", "private, no-store");
     // Serve the body for tree skills too (serve-tree-skill-bodies): refusing
     // them (the old add-packaged-skills D6 rule) made every pack whose skill
     // ships auxiliary files undeployable, because registry skill registration
@@ -3802,6 +3860,15 @@ export function registerPackRoutes(app, {
     if (!user) return;
     registry.unsubscribe({ email: user.email, id: req.params.id });
     res.json({ ok: true });
+  });
+
+  // 我的订阅读面 (fix-facet-subscription-ui-honest 2.1): 谦面只写不读,
+  // 补齐订阅列表供 MineView 与详情页判定已订阅态。返回所有有效订阅,
+  // 不只带更新的行。
+  app.get("/api/packs/subscriptions/mine", (req, res) => {
+    const user = auth(req, res);
+    if (!user) return;
+    res.json({ subscriptions: registry.subscriptionsFor(user.email) });
   });
 
   // 订阅跟新提示读面 (fleet-owner-iteration): 只交通不升级——订阅者看见的是

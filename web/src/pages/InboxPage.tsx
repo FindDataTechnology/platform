@@ -147,16 +147,15 @@ export function InboxPage() {
   // "此刻": fleet open decisions, short-cached; on failure the waiting bucket
   // just falls back to inbox-only (每源独立降级).
   const [fleetsNow, setFleetsNow] = useState<FleetsNow | null>(null);
-  useEffect(() => {
+  const loadFleetsNow = useCallback(() => {
     if (fleetsNowCache && Date.now() - fleetsNowCache.at < NOW_TTL_MS) {
       setFleetsNow(fleetsNowCache.data);
       return;
     }
-    let alive = true;
     fetch("/api/fleets")
       .then((r) => (r.ok ? r.json() : null))
       .then((b) => {
-        if (!alive || !b) return;
+        if (!b) return;
         const fs = Array.isArray(b.fleets) ? b.fleets : [];
         const withDecision = fs.find((f: { topDecisionId?: string | null }) => f.topDecisionId);
         const data: FleetsNow = {
@@ -171,10 +170,22 @@ export function InboxPage() {
       .catch(() => {
         /* fleet source unavailable — waiting falls back to inbox-only */
       });
-    return () => {
-      alive = false;
-    };
   }, []);
+  useEffect(() => {
+    loadFleetsNow();
+  }, [loadFleetsNow]);
+
+  // A revoked decision changes both the inbox lanes and the fleet aggregate;
+  // drop the short cache so neither waits out its TTL.
+  useEffect(() => {
+    const onRevoked = () => {
+      fleetsNowCache = null;
+      loadFleetsNow();
+      void load();
+    };
+    window.addEventListener("decision_revoked", onRevoked);
+    return () => window.removeEventListener("decision_revoked", onRevoked);
+  }, [load, loadFleetsNow]);
 
   const nowRunning = counts.inflight;
   const nowWaiting = counts.waiting + (fleetsNow?.open ?? 0);

@@ -8,6 +8,8 @@
     }
   },
   "common": {
+    "search": "搜索",
+
     "loading": "加载中…",
     "cancel": "取消",
     "confirm": "确认",
@@ -1035,6 +1037,12 @@
     "guidesEmpty": "还没有可用的场景教程。"
   },
   "botsPage": {
+    "handshakeHints": {
+      "unreachable": "无法连接平台。请确认服务器可以访问外网后重试。",
+      "bad-signature": "回调签名配置不一致。请从平台控制台重新复制回调 Token 与 EncodingAESKey。",
+      "invalid-credentials": "平台拒绝了这组凭据。请检查 ID 与密钥（如 CorpID/Secret 或 App ID/App Secret），并确认应用仍处于启用状态。",
+      "other": "平台握手验证失败。请检查凭据与控制台配置后重试。"
+    },
     "title": "机器人",
     "subtitle": "将助手接入企业微信、飞书、Telegram 和微信公众号会话。",
     "addBot": "添加机器人",
@@ -1884,6 +1892,9 @@
       "weekdays": "工作日 {{time}}",
       "weeklyOn": "每周 {{days}} {{time}}",
       "everyNMinutes": "每 {{n}} 分钟",
+      "everyNHours": "每 {{n}} 小时",
+      "everyNDays": "每 {{n}} 天",
+      "everyNWeeks": "每 {{n}} 周",
       "everyMinute": "每分钟",
       "custom": "按表达式 {{expr}}",
       "once": "{{when}} 一次",
@@ -2137,6 +2148,18 @@
     "emptyTitle": "还没有成果"
   },
   "facetShell": {
+    "viewError": "此视图加载失败",
+    "cast": {
+      "landed": "已铸造。团队在本域管理。",
+      "enterFleets": "进入团队管理",
+      "landing": "落地中…",
+      "openPlatform": "在平台打开",
+      "landFailed": "落地失败（HTTP {{status}}）",
+      "rebuildFailed": "重建失败（HTTP {{status}}）",
+      "landFailedGeneric": "落地失败",
+      "rebuildConfirm": "你的团队由源包 v{{fleet}} 落成，源包已更新到 v{{latest}}。\n\n确定=按新版重建结构（替换岗位与编排边，名称/状态/分享链接不变）；\n取消=保留你在谦面所做的修改，稍后再定。"
+    },
+
     "entries": {
       "intro": "介绍",
       "packs": "智能体市场",
@@ -2164,6 +2187,54 @@
     "loggedInAs": "已登录：{{email}}"
   },
   "facetFleets": {
+    "rename": "重命名",
+    "editConflict": "这个岗位已被别处改动，请收起重开后再改（你的输入未保存）",
+    "confirmDeleteMember": "删除这个岗位？引用它的编排边也会一并移除。",
+    "answerFailed": "答复失败（运行域未接受）",
+    "answerUnreachable": "答复失败（运行域不可达）",
+    "none": "无",
+    "listSeparator": "、",
+    "rebuildConfirm": "按源包最新版本重建结构（合并，保留你的修改）：\n\n· 新增岗位：{{added}}\n· 你改过、将保留：{{kept}}\n· 源已移除（保留但标记）：{{removed}}\n\n确定=按此合并；取消=不改动。",
+    "runGateTitle": "已启用（未接入执行方）：启停需接入运行域",
+    "runGateNotice": "已启用（未接入执行方）：启停与运行域决策答复需接入运行域后可用。",
+    "sourcePrefix": "来源：pack ",
+    "versionUnknown": "v未知",
+    "openStudio": "在创作台打开",
+    "staleSource": "源包已更新到 v{{latest}}，本团队仍是 v{{current}}。",
+    "rebuildAction": "按新版重建结构",
+    "keepEditsHint": "（保持不动可继续用当前编辑）",
+    "liveTitle": "实时运行流",
+    "liveUnavailable": "实时流暂不可得（不影响上方读数）。",
+    "liveConnected": "已连接，等待运行事件。",
+    "liveConnecting": "正在连接运行流…",
+    "liveUnknownMember": "未知岗位（{{id}}）",
+    "liveUnknownMemberNoId": "未知岗位",
+    "liveRunStarted": "开始运行",
+    "liveRunError": "运行出错",
+    "liveRunFinished": "运行结束",
+    "liveRunErrorDetail": "：{{message}}",
+    "removedFromSource": "已从源移除",
+    "local": "本地",
+    "cadenceLabel": "cadence（JSON）",
+    "kpiSlotsLabel": "kpiSlots（JSON 数组）",
+    "harnessLabel": "execution harness 声明",
+    "undeclared": "（未声明）",
+    "cadenceInvalid": "cadence 不是合法 JSON，未提交",
+    "kpiSlotsInvalid": "kpiSlots 不是合法 JSON，未提交",
+    "kpiSlotsNotArray": "kpiSlots 必须是数组，未提交",
+    "deleteMember": "删除岗位",
+    "newMemberPlaceholder": "新增岗位名称",
+    "addMember": "+ 新增岗位",
+    "edgesTitle": "编排边",
+    "noEdges": "还没有编排边。",
+    "edgeKind": "边类型",
+    "edgeFrom": "从",
+    "fromPlaceholder": "从…",
+    "edgeTo": "到",
+    "toPlaceholder": "到…",
+    "addEdge": "+ 添加边",
+    "edgesFootnote": "trigger / fanout / event 类编排依赖调度与外部源，属运行域配置，需在平台设置。",
+
     "title": "我的团队",
     "create": "新建团队",
     "empty": "还没有团队——新建一个。",
@@ -2615,6 +2686,9 @@
         }
       },
       "subscribe": "订阅并安装",
+      "subscribed": "已订阅",
+      "subscribedBadge": "已订阅 v{{version}}",
+      "subscribedInstallBase": "订阅已记录。安装到运行时请在壹座内完成：设置 → 功能集 → 我的功能集。",
       "gotoMine": "查看我的智能体",
       "deployTitle": "部署为服务",
       "deployBtn": "部署为服务",
@@ -3123,7 +3197,8 @@
       "action": "装进工作台试用",
       "busy": "正在装…",
       "unpublished": "这个草稿还没发布过——发布一版之后才能装进工作台试用（安装只认已发布的版本）。",
-      "started": "已装进工作台（v{{version}}），开始对话试试。"
+      "started": "已装进工作台（v{{version}}），开始对话试试。",
+      "tried": "已试用 v{{version}}"
     },
     "relation": {
       "never": "尚未发布",
@@ -4113,7 +4188,11 @@
     "tpl": {
       "awaitStart": "智能体团队已按模板组建（全队暂停）——确认组织与节奏后启动",
       "start": "启动智能体团队",
-      "newer": "模板有新版 v{{v}}（现役不受影响，可手动对齐）"
+      "newer": "模板有新版 v{{v}}（现役不受影响）",
+      "upgrade": "升级到模板新版",
+      "confirmTitle": "把团队升级到模板新版",
+      "confirmBody": "岗位按稳定 ref 对账：新增岗位补建，模板移除的岗位退役但保留历史，重叠岗位保留原 id 与运行状态。此操作不删除历史。",
+      "upgraded": "团队已升级到模板新版"
     },
     "stream": {
       "title": "最新产出",
@@ -4319,6 +4398,8 @@
       "alreadyRunning": "已有回合在执行——本次交付随行",
       "effort": "思考深度",
       "effortInherit": "继承（智能体团队/工位默认）",
+      "harness": "执行 harness",
+      "harnessInherit": "继承（平台默认）",
       "contextBudget": "上下文预算（token/回合）",
       "contextBudgetUnlimited": "不限",
       "contextBudgetInvalid": "上下文预算必须是正整数（每回合 token）",
@@ -4468,6 +4549,8 @@
     "searchEmpty": "没有匹配的团队"
   },
   "facetCurate": {
+    "loading": "加载中…",
+
     "gaps": {
       "title": "显示字段缺失",
       "lead": "作者还没写的可选字段——这里问的是「有没有写」，不是「翻译没翻译」。一个都没写的包照样能上架，只是卡片只能退回描述首句。",
@@ -4517,7 +4600,8 @@
     "featuredLabel": "精选",
     "coverageLabel": "英文覆盖",
     "coverageFull": "英文覆盖完整",
-    "usageNone": "近 7 天无用量记录",
+    "usageUnion": "壹座 {{chat}} · 萬星 {{external}} · 合计 {{total}} 回合",
+    "usageNone": "近 7 天无用量记录（壹座 + 萬星）",
     "dirty": "有未保存的修改",
     "save": "保存",
     "saving": "保存中…"
@@ -4578,6 +4662,13 @@
       "chatKeyPlaceholder": "与该机器人的会话标识",
       "bind": "绑定",
       "delete": "删除"
+    },
+    "subscriptions": {
+      "title": "我的订阅",
+      "hint": "订阅记录在此；安装到运行时请在壹座完成。",
+      "empty": "暂无订阅 — 从市场订阅即可。",
+      "subscribedAt": "订阅于 {{date}}",
+      "installLink": "去壹座安装"
     },
     "dashboards": {
       "title": "我的看板",

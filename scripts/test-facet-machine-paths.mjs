@@ -4,7 +4,7 @@
 //
 // 钉住的契约（unify-supply-spine-lineage D3，2026-11-21 反转）：
 //
-//   facet 是供给域正门，**拥有**这四个机器面。所以：
+//   facet 是供给域正门，**拥有**这些机器面。所以：
 //     · 文件在   → 200 真字节（不是壳、不是 404）
 //     · 文件缺   → 503 text/plain（**不是** 404，更不是 200 的 index.html）
 //     · 非机器路径 → 人类路由照常（壳 / API 不受影响）
@@ -38,12 +38,14 @@ const SURFACES = {
   "llms-full.txt": "# llms full\n",
   "catalog.json": '{"materials":[]}\n',
   "robots.txt": "User-agent: *\n",
+  "marketplace.json": '{"name":"facet","plugins":[]}\n',
 };
 const CONTENT_TYPES = {
   "/llms.txt": /text\/plain/,
   "/llms-full.txt": /text\/plain/,
   "/catalog.json": /application\/json/,
   "/robots.txt": /text\/plain/,
+  "/marketplace.json": /application\/json/,
 };
 
 function makeSite({ withSurfaces = true } = {}) {
@@ -76,12 +78,13 @@ async function startApp({ siteRoot, exists } = {}) {
   return { server, base, root, close: () => new Promise((r) => server.close(r)) };
 }
 
-test("the owned list is the four published machine surfaces", () => {
+test("the owned list is the five published machine surfaces", () => {
   assert.deepEqual([...MACHINE_SURFACE_PATHS], [
     "/llms.txt",
     "/llms-full.txt",
     "/catalog.json",
     "/robots.txt",
+    "/marketplace.json",
   ]);
 });
 
@@ -90,6 +93,8 @@ test("matching ignores case and a trailing slash", () => {
   assert.equal(isMachineSurfacePath("/LLMS.TXT"), true);
   assert.equal(isMachineSurfacePath("/llms.txt/"), true);
   assert.equal(isMachineSurfacePath("/catalog.json"), true);
+  assert.equal(isMachineSurfacePath("/marketplace.json"), true);
+  assert.equal(isMachineSurfacePath("/MARKETPLACE.JSON/"), true);
   assert.equal(isMachineSurfacePath("/docs"), false);
   assert.equal(isMachineSurfacePath("/"), false);
   assert.equal(isMachineSurfacePath("/llms.txt.bak"), false);

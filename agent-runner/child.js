@@ -15,6 +15,7 @@
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 import { DshHarnessAdapter } from "./harness/dsh.js";
+import { platformCredentialKeysIn } from "../lib/platform-credential-keys.js";
 
 let nextNonce = 0;
 export function sessionKeyFor(contextId) {
@@ -30,14 +31,16 @@ export function sessionKeyFor(contextId) {
 }
 
 // The environment a spawned child may see (add-agent-notifications D2): the
-// runner's own, minus every relay credential. The token's only owner is the
-// runner's process configuration; the child reaches notifications exclusively
-// through the bridge, executed host-side. Stripped here — where the spawn
-// spec is BUILT — so the spec, not just the wire, is credential-free.
+// runner's own, minus every platform machine credential (one shared list, see
+// lib/platform-credential-keys.js). The token's only owner is the runner's
+// process configuration; the child reaches notifications exclusively through the
+// bridge, executed host-side. Stripped here — where the spawn spec is BUILT — so
+// the spec, not just the wire, is credential-free. Since fix-cross-tenant-
+// machine-credential-exposure 1.2 this covers the whole machine-token family,
+// not just the relay pair.
 export function scrubbedChildEnv(env = process.env) {
   const out = { ...env };
-  delete out.AGENT_RUNNER_RELAY_TOKEN;
-  delete out.BOTS_RELAY_TOKEN;
+  for (const key of platformCredentialKeysIn(out)) delete out[key];
   return out;
 }
 

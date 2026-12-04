@@ -20,28 +20,79 @@ import * as knowledge from "./knowledge-store.js";
 const CHUNK_TARGET = 1200;
 const CHUNK_OVERLAP = 150;
 
-// Split source text into [{ text, loc }] where loc is a character offset into
-// the original (JS string index — a locator hint for reads, not a byte count).
+const isHighSurrogate = (c) => c >= 0xd800 && c <= 0xdbff;
+const isLowSurrogate = (c) => c >= 0xdc00 && c <= 0xdfff;
+
+// Convert non-decreasing UTF-16 offsets to code-point offsets in one pass.
+// `loc` is read back by SQLite substr/length, which count code points; keeping
+// it in UTF-16 units would shift every read after an emoji/astral character.
+function toCodePointOffsets(src, utf16Offsets) {
+  const out = [];
+  let i = 0;
+  let cp = 0;
+  let prev = 0;
+  for (const target of utf16Offsets) {
+    const t = Math.max(prev, Math.min(target, src.length));
+    while (i < t) {
+      if (isHighSurrogate(src.charCodeAt(i))) i++; // pair counts as one char
+      i++;
+      cp++;
+    }
+    prev = t;
+    out.push(cp);
+  }
+  return out;
+}
+
+// Split source text into [{ text, loc }] where loc is a code-point offset into
+// the original (the same character system SQLite substr uses).
 export function chunkText(text) {
   const src = String(text || "");
   const chunks = [];
   const paragraphs = src.split(/\n{2,}/);
   let buf = "";
   let start = 0;
-  let cursor = 0; // absolute offset of the end of consumed input
+  let cursor = 0; // absolute UTF-16 offset of the end of consumed input
   for (let i = 0; i < paragraphs.length; i++) {
     const para = paragraphs[i];
     const sep = i < paragraphs.length - 1 ? "\n\n" : "";
+    // A single paragraph longer than the target would otherwise become one
+    // unbounded chunk (PDF text often has no blank lines). Hard-split it,
+    // keeping CHUNK_OVERLAP between the pieces and never cutting a surrogate
+    // pair in half.
+    if (para.length > CHUNK_TARGET) {
+      if (buf.trim()) chunks.push({ text: buf.trim(), loc: start });
+      const step = CHUNK_TARGET - CHUNK_OVERLAP;
+      let off = 0;
+      while (off < para.length) {
+        if (off > 0 && isLowSurrogate(para.charCodeAt(off))) off++;
+        let end = Math.min(off + CHUNK_TARGET, para.length);
+        if (end < para.length && isHighSurrogate(para.charCodeAt(end - 1))) end--;
+        const piece = para.slice(off, end);
+        if (end >= para.length) {
+          buf = piece + sep;
+          start = cursor + off;
+        } else {
+          chunks.push({ text: piece.trim(), loc: cursor + off });
+        }
+        off += step;
+      }
+      cursor += para.length + sep.length;
+      continue;
+    }
     if (buf.length + para.length > CHUNK_TARGET && buf.trim()) {
       chunks.push({ text: buf.trim(), loc: start });
       const tail = buf.slice(-CHUNK_OVERLAP);
       start = cursor - tail.length;
       buf = tail;
     }
+    if (!buf) start = cursor;
     buf += para + sep;
     cursor += para.length + sep.length;
   }
   if (buf.trim()) chunks.push({ text: buf.trim(), loc: start });
+  const locs = toCodePointOffsets(src, chunks.map((c) => c.loc));
+  chunks.forEach((c, i) => { c.loc = locs[i]; });
   return chunks;
 }
 
@@ -140,7 +191,7 @@ const TRIGRAM_MIN_CHARS = 3;
 //                         then LIKE. Never the trigram table: 0 hits guaranteed.
 // `via` on each hit records which path produced it, so a degraded/unranked
 // result is distinguishable from a ranked one.
-export function searchLibrary(query, { collectionId = null, docId = null, limit = 10 } = {}) {
+export function searchLibrary(query, { collectionId = null, docId = null, limit = 10, groups } = {}) {
   const q = String(query || "").trim();
   if (!q) return [];
   const filters = { collectionId, docId, limit };
@@ -184,7 +235,10 @@ export function searchLibrary(query, { collectionId = null, docId = null, limit 
   // Concepts are account-wide, so a collection/document filter keeps the
   // pre-change document-only behavior (no concept hits leak into a scope).
   if (collectionId || docId) return docHits;
-  const conceptHits = knowledge.searchConcepts(q, { limit });
+  // `groups` scopes the shared bundle's audience ACL (fix-knowledge-search-
+  // audience-acl): undefined = trusted internal caller (v1 whole-account),
+  // an array = fail-closed for restricted shared pages.
+  const conceptHits = knowledge.searchConcepts(q, { limit, groups });
   if (!conceptHits.length) return docHits;
   return mergeConceptHits(docHits, conceptHits, limit);
 }

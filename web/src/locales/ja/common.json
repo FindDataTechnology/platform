@@ -8,6 +8,8 @@
     }
   },
   "common": {
+    "search": "検索",
+
     "loading": "読み込み中…",
     "cancel": "キャンセル",
     "confirm": "確認",
@@ -1035,6 +1037,12 @@
     "guidesEmpty": "シナリオガイドはまだありません。"
   },
   "botsPage": {
+    "handshakeHints": {
+      "unreachable": "プラットフォームに接続できません。サーバーが外部ネットワークにアクセスできるか確認して、再試行してください。",
+      "bad-signature": "コールバック署名の設定が一致しません。プラットフォーム管理画面の Token と EncodingAESKey をコピーし直してください。",
+      "invalid-credentials": "プラットフォームが認証情報を拒否しました。ID とシークレット（CorpID/Secret、App ID/App Secret など）とアプリが有効か確認してください。",
+      "other": "プラットフォームのハンドシェイクに失敗しました。認証情報と管理画面の設定を確認して再試行してください。"
+    },
     "title": "ボット",
     "subtitle": "アシスタントを WeCom・Feishu・Telegram・WeChat 公式アカウントのチャットに接続します。",
     "addBot": "ボットを追加",
@@ -1884,6 +1892,9 @@
       "weekdays": "平日 {{time}}",
       "weeklyOn": "毎週 {{days}} {{time}}",
       "everyNMinutes": "{{n}} 分ごと",
+      "everyNHours": "{{n}} 時間ごと",
+      "everyNDays": "{{n}} 日ごと",
+      "everyNWeeks": "{{n}} 週ごと",
       "everyMinute": "毎分",
       "custom": "cron「{{expr}}」",
       "once": "{{when}} に 1 回",
@@ -2137,6 +2148,18 @@
     "emptyTitle": "成果はまだありません"
   },
   "facetShell": {
+    "viewError": "このビューを読み込めませんでした",
+    "cast": {
+      "landed": "作成が完了しました。チームはこのドメインで管理します。",
+      "enterFleets": "チーム管理を開く",
+      "landing": "作成中…",
+      "openPlatform": "プラットフォームで開く",
+      "landFailed": "作成に失敗しました（HTTP {{status}}）",
+      "rebuildFailed": "再構築に失敗しました（HTTP {{status}}）",
+      "landFailedGeneric": "作成に失敗しました",
+      "rebuildConfirm": "チームはソースパック v{{fleet}} から作成されました。ソースは v{{latest}} に更新されています。\n\nOK = 新しいバージョンで構造を再構築（ポストとエッジを置換、名前/状態/共有リンクは変更なし）；\nキャンセル = 謙面での変更を保持し、後で決める。"
+    },
+
     "entries": {
       "intro": "紹介",
       "packs": "エージェント市場",
@@ -2164,6 +2187,54 @@
     "loggedInAs": "ログイン中：{{email}}"
   },
   "facetFleets": {
+    "rename": "名前を変更",
+    "editConflict": "このポストは別の場所で変更されました。折りたたんで開き直してから編集してください（入力は保存されていません）。",
+    "confirmDeleteMember": "このポストを削除しますか？参照しているエッジも削除されます。",
+    "answerFailed": "回答に失敗しました（実行ドメインが受理しませんでした）",
+    "answerUnreachable": "回答に失敗しました（実行ドメインに到達できません）",
+    "none": "なし",
+    "listSeparator": "、",
+    "rebuildConfirm": "ソースの最新バージョンから構造を再構築します（マージし、あなたの編集は保持）：\n\n· 新しいポスト：{{added}}\n· あなたが編集し保持：{{kept}}\n· ソースから削除（保持しつつ印を付与）：{{removed}}\n\nOK = 表示どおりマージ；キャンセル = 変更しない。",
+    "runGateTitle": "有効（実行主体未接続）：開始/停止には実行ドメインが必要",
+    "runGateNotice": "有効（実行主体未接続）：開始/停止と実行ドメインの意思決定への回答は、実行ドメイン接続後に利用可能になります。",
+    "sourcePrefix": "ソース：pack ",
+    "versionUnknown": "v不明",
+    "openStudio": "スタジオで開く",
+    "staleSource": "ソースパックが v{{latest}} に更新されました。このチームは v{{current}} のままです。",
+    "rebuildAction": "新バージョンで再構築",
+    "keepEditsHint": "（そのままにすると現在の編集を継続します）",
+    "liveTitle": "ライブ実行ストリーム",
+    "liveUnavailable": "ライブストリームは現在利用できません（上の数値には影響しません）。",
+    "liveConnected": "接続済み。実行イベントを待っています。",
+    "liveConnecting": "実行ストリームに接続中…",
+    "liveUnknownMember": "不明なポスト（{{id}}）",
+    "liveUnknownMemberNoId": "不明なポスト",
+    "liveRunStarted": "実行開始",
+    "liveRunError": "実行エラー",
+    "liveRunFinished": "実行終了",
+    "liveRunErrorDetail": "：{{message}}",
+    "removedFromSource": "ソースから削除済み",
+    "local": "ローカル",
+    "cadenceLabel": "cadence（JSON）",
+    "kpiSlotsLabel": "kpiSlots（JSON 配列）",
+    "harnessLabel": "execution harness 宣言",
+    "undeclared": "（未宣言）",
+    "cadenceInvalid": "cadence が正しい JSON ではありません。送信していません",
+    "kpiSlotsInvalid": "kpiSlots が正しい JSON ではありません。送信していません",
+    "kpiSlotsNotArray": "kpiSlots は配列である必要があります。送信していません",
+    "deleteMember": "ポストを削除",
+    "newMemberPlaceholder": "新しいポスト名",
+    "addMember": "+ ポストを追加",
+    "edgesTitle": "エッジ",
+    "noEdges": "エッジはまだありません。",
+    "edgeKind": "エッジ種別",
+    "edgeFrom": "から",
+    "fromPlaceholder": "から…",
+    "edgeTo": "へ",
+    "toPlaceholder": "へ…",
+    "addEdge": "+ エッジを追加",
+    "edgesFootnote": "trigger / fanout / event 系のエッジはスケジューリングと外部ソースに依存し、実行ドメインの設定としてプラットフォーム側で行います。",
+
     "title": "マイチーム",
     "create": "新しいチーム",
     "empty": "チームはまだありません。作成してください。",
@@ -2584,6 +2655,9 @@
       "agents": "エージェント",
       "requiresGroup": "グループ {{group}} が必要",
       "subscribe": "購読してインストール",
+      "subscribed": "購読済み",
+      "subscribedBadge": "購読済み v{{version}}",
+      "subscribedInstallBase": "購読を記録しました。ランタイムへのインストールは壹座で行ってください：設定 → エージェント → マイエージェント。",
       "gotoMine": "マイエージェントを見る",
       "deployTitle": "サービスとしてデプロイ",
       "deployBtn": "デプロイ",
@@ -3123,7 +3197,8 @@
       "action": "ワークスペースで試す",
       "busy": "インストール中…",
       "unpublished": "この下書きはまだ公開されていません。先にバージョンを公開してください（インストールは公開済みのバージョンのみ）。",
-      "started": "ワークスペースにインストールしました（v{{version}}）。会話を開始します。"
+      "started": "ワークスペースにインストールしました（v{{version}}）。会話を開始します。",
+      "tried": "試用済み v{{version}}"
     },
     "relation": {
       "never": "まだ公開していません",
@@ -4113,7 +4188,11 @@
     "tpl": {
       "awaitStart": "テンプレートから編成済み（全停止）——確認して起動",
       "start": "エージェントチームを起動",
-      "newer": "テンプレートに新版 v{{v}} あり（現役は不変・手動で揃えられます）"
+      "newer": "テンプレートに新版 v{{v}} あり（現役は不変）",
+      "upgrade": "テンプレート新版に更新",
+      "confirmTitle": "チームをテンプレート新版に更新",
+      "confirmBody": "役職は安定した ref で突き合わせます：新規は追加、テンプレートから外れた役職は退役しますが履歴は残り、重複は元の id と稼働状態を保ちます。履歴は削除されません。",
+      "upgraded": "チームをテンプレート新版に更新しました"
     },
     "stream": {
       "title": "最新成果",
@@ -4319,6 +4398,8 @@
       "alreadyRunning": "実行中のターンがあります——今回の納品はそれに同行します",
       "effort": "思考深度",
       "effortInherit": "継承（エージェントチーム/セル既定）",
+      "harness": "実行ハーネス",
+      "harnessInherit": "継承（プラットフォーム既定）",
       "contextBudget": "コンテキスト予算（トークン/ターン）",
       "contextBudgetUnlimited": "無制限",
       "contextBudgetInvalid": "予算は正の整数で指定してください（ターンあたりトークン）",
@@ -4468,6 +4549,8 @@
     "searchEmpty": "一致するチームがありません"
   },
   "facetCurate": {
+    "loading": "読み込み中…",
+
     "gaps": {
       "title": "表示フィールドの欠落",
       "lead": "作者がまだ書いていない任意フィールドです。ここで問うのは「宣言したか」で、翻訳は別の話です。一つも書かなくても公開はできますが、カードは説明文の冒頭に戻るしかありません。",
@@ -4517,7 +4600,8 @@
     "featuredLabel": "注目",
     "coverageLabel": "英語カバレッジ",
     "coverageFull": "英語カバレッジは完全です",
-    "usageNone": "直近 7 日の利用記録はありません",
+    "usageUnion": "壹座 {{chat}} · 萬星 {{external}} · 合計 {{total}} ターン",
+    "usageNone": "直近 7 日の利用記録はありません（壹座 + 萬星）",
     "dirty": "未保存の変更",
     "save": "保存",
     "saving": "保存中…"
@@ -4578,6 +4662,13 @@
       "chatKeyPlaceholder": "このボットとの会話キー",
       "bind": "紐付け",
       "delete": "削除"
+    },
+    "subscriptions": {
+      "title": "マイ購読",
+      "hint": "購読はここに記録されます。ランタイムへのインストールは壹座で行います。",
+      "empty": "まだ購読はありません — 市場から購読してください。",
+      "subscribedAt": "購読日 {{date}}",
+      "installLink": "壹座でインストール"
     },
     "dashboards": {
       "title": "マイダッシュボード",

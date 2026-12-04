@@ -18,6 +18,7 @@ import {
   MAX_MISSED_PER_LOAD,
 } from "./server/cron-decisions.js";
 import { resolveTurnBudgetMs, fleetTagOf } from "./server/cron-runner.js";
+import { assertPromptPlaceholders } from "./server/prompt-placeholders.js";
 
 // ── Initialization ────────────────────────────────────────────────────────────
 
@@ -718,6 +719,10 @@ async function addJob({
     throw new Error("a valid cron expression, interval, delay, or one-shot time is required");
   }
   if (!prompt || typeof prompt !== "string") throw new Error("prompt is required");
+  // Unknown `{{…}}` fails every fire at prompt assembly ("malformed prompt
+  // variable reference"). Reject at the write face, naming the placeholder —
+  // tool posts are JSON arguments, never interpolated, so they are exempt.
+  if (!tool) assertPromptPlaceholders(prompt);
 
   // Cluster binding (agent-cluster-platform): a task targets a persona OR a
   // cluster — the cluster ref rides `preset` so target-ref semantics stay
@@ -979,6 +984,9 @@ async function updateJob(id, changes = {}) {
       );
     }
   }
+  // Same write-face gate as addJob. Checked on the PROSPECTIVE value before any
+  // assignment (comment ② above); tool posts are exempt (never interpolated).
+  if (prompt !== undefined && prospectiveTargetType !== "tool") assertPromptPlaceholders(prompt);
   const prospectiveRecurring =
     cron !== undefined || interval !== undefined
       ? true

@@ -19,7 +19,12 @@
 //              owner's later rewrites are never clobbered
 //   paused   : the fleet is created all-paused; materialized tasks park too;
 //              the owner starts it explicitly (install never auto-runs)
-import { parseFleetTemplate, resolveFleetTemplateParams } from "./fleet-template.js";
+//   upgrade  : an EXPLICIT owner act (upgrade-fleet-template) merges a newer
+//              template into the live fleet — never automatic. Matched posts
+//              keep their ids and only take fields the new template declares;
+//              user-added/removed posts are preserved, targets are never
+//              reassigned, orchestration is never overwritten
+import { parseFleetTemplate, resolveFleetTemplateParams, MEMBER_RUNTIME_FIELDS } from "./fleet-template.js";
 import { validateOrchestration } from "./fleet-orchestration.js";
 // The pack's `process` axis becomes the pack memory root's policy (add-pack-
 // memory-declaration 4.1). Landing a team must never depend on memory being
@@ -27,20 +32,42 @@ import { validateOrchestration } from "./fleet-orchestration.js";
 // reported rather than thrown.
 import { landPackMemoryPolicy } from "./pack-memory-policy-landing.js";
 
-// deps: { db, resolveExisting({kind,id}) => boolean|object, rosterPresetId,
-//         reconcile(fleetId), catalogAgentIds(): Set<string> }
-export async function provisionFleetFromTemplate({
-  packId,
-  version,
-  manifest,
-  ownerEmail,
-  deps,
-  now = Date.now(),
-  // 参数槽（agent-fleet-templates delta）：调用者提供 {name: value}；缺省槽
-  // 走默认值、必填槽缺失按 params-invalid 如实 422（分类留在 error 字段，
-  // 层路由转成口径）。无参数槽的模板 behavior 与落地前逐字节一致。
-  params = null,
-}) {
+// Template target kind → the live member (targetKind, targetId) pair. One
+// mapping shared by resolution and the upgrade's legacy target fallback.
+function targetFor(m) {
+  switch (m.target.kind) {
+    case "pack-preset":
+      // The pack's own agent, materialized by the install chain — resolved
+      // against the live catalog by preset id.
+      return { targetKind: "persona", targetId: m.target.presetId };
+    case "auditor":
+      // 审计官（2026-11-10）：模板能声明它，落地就必须真是它。缺了这一支，
+      // targetKind 会回落到 "persona"——模板里的审计官被静默建成普通 persona，
+      // 岗位还在、名字还在，但「会唱反调」这件事没了，且没有任何报错。
+      return { targetKind: "auditor", targetId: m.target.id };
+    case "existing-persona":
+      return { targetKind: "persona", targetId: m.target.id };
+    case "existing-cluster":
+      return { targetKind: "cluster", targetId: m.target.id };
+    case "existing-a2a":
+      return { targetKind: "a2a", targetId: m.target.id };
+    case "tool":
+      // Tool posts (add-tool-posts / mixed-fleet D4): the target IS the
+      // "server::tool" name — routability is judged at resolution time,
+      // honestly; a dead server still gets its post (vacant, in `missing`).
+      return { targetKind: "tool", targetId: m.target.id };
+    case "bot":
+      // Bot targets (mixed-fleet D4): a pack bot or an incumbent bot id —
+      // resolved against the bots store; a missing instance degrades the post.
+      return { targetKind: "bot", targetId: m.target.id };
+    default:
+      return { targetKind: null, targetId: null };
+  }
+}
+
+// Parse + resolve params (agent-fleet-templates delta): 参数槽由调用者提供；缺省
+// 槽走默认值、必填槽缺失按 params-invalid 如实 422。无参数槽时逐字节同旧行为。
+function parseTemplateInput(manifest, params) {
   let parsed = parseFleetTemplate(manifest);
   if (!parsed.ok) return { ok: false, error: `invalid fleet template: ${parsed.error}` };
   let template = parsed.template;
@@ -55,12 +82,13 @@ export async function provisionFleetFromTemplate({
     if (!parsed.ok) return { ok: false, code: "params-invalid", error: `template params leave an invalid template: ${parsed.error}` };
     template = parsed.template;
   }
+  return { ok: true, template };
+}
 
-  // Dedup anchor (D5): same pack + same owner + still live → the existing
-  // fleet is the answer; re-installing a pack must not mint a twin.
-  const existing = deps.db.findFleetByTemplate(packId, ownerEmail);
-  if (existing) return { ok: true, fleet: existing, deduped: true };
-
+// Per-post resolution + unique-post degradation, shared by fresh provisioning
+// and the upgrade's newly-added members. Takes the member list it is resolving
+// so the upgrade never re-resolves (or self-conflicts) an already-matched post.
+function resolveMemberTargets(members, deps) {
   const missing = [];
   const conflicts = [];
   const resolved = [];
@@ -70,54 +98,25 @@ export async function provisionFleetFromTemplate({
   // collide as strings). a2a never claims.
   const claimed = new Set();
 
-  for (const m of template.members) {
-    let targetKind = null;
-    let targetId = null;
+  for (const m of members) {
+    let { targetKind, targetId } = targetFor(m);
     let degraded = false;
     let conflict = null;
 
     if (m.target.kind === "pack-preset") {
-      // The pack's own agent, materialized by the install chain — resolve
-      // against the live catalog by preset id.
-      targetKind = "persona";
-      targetId = m.target.presetId;
-      if (!deps.catalogAgentIds().has(m.target.presetId)) {
-        degraded = true;
-      }
+      if (!deps.catalogAgentIds().has(targetId)) degraded = true;
     } else if (m.target.kind === "auditor") {
-      // 审计官（2026-11-10）：模板能声明它，落地就必须真是它。缺了这一支，
-      // targetKind 会回落到 "persona"——模板里的审计官被静默建成普通 persona，
-      // 岗位还在、名字还在，但「会唱反调」这件事没了，且没有任何报错。
-      // 解析链与 persona 相同（它就是受约束的 persona），差别在工具面与准入。
-      targetKind = "auditor";
-      targetId = m.target.id;
-      degraded = !deps.resolveExisting({ kind: "persona", id: m.target.id });
+      degraded = !deps.resolveExisting({ kind: "persona", id: targetId });
     } else if (m.target.kind === "existing-persona") {
-      targetKind = "persona";
-      targetId = m.target.id;
-      degraded = !deps.resolveExisting({ kind: "persona", id: m.target.id });
+      degraded = !deps.resolveExisting({ kind: "persona", id: targetId });
     } else if (m.target.kind === "existing-cluster") {
-      targetKind = "cluster";
-      targetId = m.target.id;
-      degraded = !deps.resolveExisting({ kind: "cluster", id: m.target.id });
+      degraded = !deps.resolveExisting({ kind: "cluster", id: targetId });
     } else if (m.target.kind === "existing-a2a") {
-      targetKind = "a2a";
-      targetId = m.target.id;
-      degraded = !deps.resolveExisting({ kind: "a2a", id: m.target.id });
+      degraded = !deps.resolveExisting({ kind: "a2a", id: targetId });
     } else if (m.target.kind === "tool") {
-      // Tool posts (add-tool-posts / mixed-fleet D4): the target IS the
-      // "server::tool" name — routability is judged at resolution time,
-      // honestly; a dead server still gets its post (vacant, in `missing`).
-      targetKind = "tool";
-      targetId = m.target.id;
-      degraded = !deps.resolveExisting({ kind: "tool", id: m.target.id });
+      degraded = !deps.resolveExisting({ kind: "tool", id: targetId });
     } else if (m.target.kind === "bot") {
-      // Bot targets (mixed-fleet D4): a pack bot or an incumbent bot id —
-      // resolved against the bots store; a missing instance degrades the post
-      // (same philosophy as a2a), never the fleet.
-      targetKind = "bot";
-      targetId = m.target.id;
-      degraded = !deps.resolveExisting({ kind: "bot", id: m.target.id });
+      degraded = !deps.resolveExisting({ kind: "bot", id: targetId });
     }
 
     // Unique-post gate (fleet-core D8), same source as the 建岗/swap routes:
@@ -168,6 +167,45 @@ export async function provisionFleetFromTemplate({
       targetId: targetId ?? m.target.id ?? m.ref,
     });
   }
+  return { resolved, missing, conflicts };
+}
+
+// The runtime columns an upgrade may rewrite in place. Null means
+// "undeclared = inherit", so only a dimension the new template actually
+// declares overwrites the value the owner has on the live post.
+function declaredRuntimeFields(member) {
+  const out = {};
+  for (const key of MEMBER_RUNTIME_FIELDS) {
+    if (member[key] !== undefined && member[key] !== null) out[key] = member[key];
+  }
+  return out;
+}
+
+// deps: { db, resolveExisting({kind,id}) => boolean|object, rosterPresetId,
+//         reconcile(fleetId), catalogAgentIds(): Set<string> }
+export async function provisionFleetFromTemplate({
+  packId,
+  version,
+  manifest,
+  ownerEmail,
+  deps,
+  now = Date.now(),
+  // 参数槽（agent-fleet-templates delta）：调用者提供 {name: value}；缺省槽
+  // 走默认值、必填槽缺失按 params-invalid 如实 422（分类留在 error 字段，
+  // 层路由转成口径）。无参数槽的模板 behavior 与落地前逐字节一致。
+  params = null,
+}) {
+  const input = parseTemplateInput(manifest, params);
+  if (!input.ok) return input;
+  const template = input.template;
+
+  // Dedup anchor (D5): same pack + same owner + still live → the existing
+  // fleet is the answer; re-installing a pack must not mint a twin. A newer
+  // installed version is NOT migrated here — upgrade is an explicit owner act.
+  const existing = deps.db.findFleetByTemplate(packId, ownerEmail);
+  if (existing) return { ok: true, fleet: existing, deduped: true };
+
+  const { resolved, missing, conflicts } = resolveMemberTargets(template.members, deps);
 
   const fleet = deps.db.createFleet({
     id: `fleet_${now}_${Math.random().toString(36).slice(2, 8)}`,
@@ -210,13 +248,22 @@ export async function provisionFleetFromTemplate({
     });
   }
 
+  // Casting anchor (upgrade-fleet-template): ref → memberId rides the existing
+  // sourceTemplate JSON column (no migration). A later explicit upgrade matches
+  // posts by this table before falling back to title/target.
+  const anchored = typeof deps.db.updateFleet === "function"
+    ? deps.db.updateFleet(fleet.id, {
+        sourceTemplate: { packId, version: version ?? null, memberRefs: Object.fromEntries(idByRef) },
+      })
+    : null;
+  let landedFleet = anchored ?? fleet;
+
   // Orchestration lands with the fleet (mixed-fleet D3): the template speaks
   // member REFS, the fleet speaks member IDS — rewrite, then validate and
   // store through the SAME write-face path (one validator, one updateFleet
   // column — no second format). Edges reference posts, never the target
   // behind them, so a degraded/vacant post's edges land identically. The
   // dedup return above guarantees re-provisioning never rewrites this.
-  let landedFleet = fleet;
   if (template.orchestration) {
     const idOf = (ref) => idByRef.get(ref) ?? ref;
     // A mode/constraints-only section (no edges key) is legal on the live
@@ -273,5 +320,133 @@ export async function provisionFleetFromTemplate({
     // dependency. Absent key would leave callers unable to tell "no declaration"
     // from "we did not try".
     memoryPolicy,
+  };
+}
+
+// Explicit, owner-initiated template upgrade (upgrade-fleet-template).
+//
+// Merges a newer template's DECLARATIONS into the live fleet. It never
+// replaces the live post set:
+//   - match by sourceTemplate.memberRefs (ref → post id); fleets born before
+//     the anchor fall back to a UNIQUE title match, then a UNIQUE target match
+//   - a matched post KEEPS its id and target (the person on duty is the
+//     owner's call — the template cannot reassign it); it only takes fields the
+//     new template actually declares: title always, kpiSlots when non-empty,
+//     cadence when non-null (the owner's pause flag is preserved), parentRef
+//     when non-null, and runtime dimensions that are non-null
+//   - posts the owner added, and template members the new template dropped but
+//     that are still on duty, are preserved — nothing is deleted
+//   - new template members are added through the SAME resolution/degradation
+//     rules as instantiation (vacant/conflict degrade per post, not the fleet)
+//   - orchestration is NOT rewritten (the owner's live edges win)
+export async function upgradeFleetFromTemplate({
+  existingFleet,
+  version,
+  manifest,
+  deps,
+  params = null,
+  now = Date.now(),
+}) {
+  const input = parseTemplateInput(manifest, params);
+  if (!input.ok) return input;
+  const template = input.template;
+
+  const members = deps.db.listMembers(existingFleet.id);
+  const used = new Set();
+  const idByRef = new Map();
+  const matches = new Map();
+
+  const anchor = existingFleet.sourceTemplate?.memberRefs ?? null;
+  const unique = (pred) => {
+    const hits = members.filter((m) => !used.has(m.id) && pred(m));
+    return hits.length === 1 ? hits[0] : null;
+  };
+
+  for (const m of template.members) {
+    // 1) exact anchor, 2) unique title, 3) unique live target.
+    const anchoredId = anchor && typeof anchor[m.ref] === "string" ? anchor[m.ref] : null;
+    let hit = anchoredId ? members.find((x) => x.id === anchoredId) ?? null : null;
+    if (!hit) hit = unique((x) => x.title === m.title);
+    if (!hit) {
+      const want = targetFor(m);
+      hit = unique((x) => x.targetKind === want.targetKind && x.targetId === want.targetId);
+    }
+    if (hit) {
+      matches.set(m.ref, hit);
+      used.add(hit.id);
+      idByRef.set(m.ref, hit.id);
+    } else {
+      idByRef.set(m.ref, `m_${now}_${Math.random().toString(36).slice(2, 8)}`);
+    }
+  }
+
+  // Only the members with no live post are resolved/created — a matched post is
+  // never re-resolved (which would clash with itself) and never reassigned.
+  const newMembers = template.members.filter((m) => !matches.has(m.ref));
+  const { resolved, missing, conflicts } = resolveMemberTargets(newMembers, deps);
+
+  const updated = [];
+  for (const m of template.members) {
+    const post = matches.get(m.ref);
+    if (!post) continue;
+    const updates = { title: m.title };
+    // Empty kpiSlots = "not declared" on the template side — keep the owner's.
+    if (m.kpiSlots.length > 0) updates.kpiSlots = m.kpiSlots;
+    if (m.cadence) updates.cadence = { ...m.cadence, enabled: post.cadence?.enabled === true };
+    if (m.parentRef) updates.parentId = idByRef.get(m.parentRef) ?? null;
+    Object.assign(updates, declaredRuntimeFields(m));
+    deps.db.updateMember(post.id, updates);
+    updated.push(m.ref);
+  }
+
+  const added = [];
+  for (const r of resolved) {
+    deps.db.createMember({
+      id: idByRef.get(r.member.ref),
+      fleetId: existingFleet.id,
+      title: r.member.title,
+      parentId: r.member.parentRef ? (idByRef.get(r.member.parentRef) ?? null) : null,
+      targetKind: r.targetKind,
+      targetId: r.targetId,
+      kpiSlots: r.member.kpiSlots ?? [],
+      // New posts are born paused even in a running fleet (install never
+      // auto-runs); the owner starts them explicitly.
+      cadence: r.member.cadence ? { ...r.member.cadence, enabled: false } : null,
+      model: r.member.model ?? null,
+      fallbackModel: r.member.fallbackModel ?? null,
+      effort: r.member.effort ?? null,
+      contextBudget: r.member.contextBudget ?? null,
+      carrier: r.member.carrier ?? null,
+      inputPolicy: r.member.inputPolicy ?? null,
+      concurrency: Number.isInteger(r.member.concurrency) ? r.member.concurrency : null,
+      workbench: r.member.workbench ?? null,
+    });
+    added.push(r.member.ref);
+  }
+
+  // Everything the template did not match stays byte-identical (owner-added
+  // posts and posts for members the new template dropped).
+  const preserved = members.filter((m) => !used.has(m.id)).map((m) => m.id);
+
+  // Advance the source version + refresh the anchor so the next upgrade is
+  // exact and the cockpit's "new version" notice clears.
+  deps.db.updateFleet(existingFleet.id, {
+    sourceTemplate: {
+      ...existingFleet.sourceTemplate,
+      version: version ?? null,
+      memberRefs: Object.fromEntries(idByRef),
+    },
+  });
+  await deps.reconcile(existingFleet.id);
+
+  return {
+    ok: true,
+    fleet: typeof deps.db.getFleet === "function" ? (deps.db.getFleet(existingFleet.id) ?? existingFleet) : existingFleet,
+    upgraded: true,
+    updated,
+    added,
+    preserved,
+    missing,
+    conflicts,
   };
 }

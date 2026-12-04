@@ -319,7 +319,7 @@ export function FleetsPage() {
   // Themed destructive confirmation (web-design-system): dissolving a fleet is
   // a DELETE and archiving freezes writes — both go through ConfirmDialog with
   // focus on the safe side, replacing the two native window.confirm calls.
-  const [confirmOps, setConfirmOps] = useState<{ kind: "archive" | "dissolve"; id: string; label: string } | null>(null);
+  const [confirmOps, setConfirmOps] = useState<{ kind: "archive" | "dissolve" | "upgrade"; id: string; label: string } | null>(null);
   const [composerFor, setComposerFor] = useState<string | null>(null); // fleet id
   // 目录卡片 (add-agent-team-directory): publishing is a cockpit action on the
   // selected team, and the dialog is the only write door.
@@ -622,6 +622,17 @@ export function FleetsPage() {
     return () => clearTimeout(timer);
   }, [fleetEventsVersion, selectedId, loadDetail]);
 
+  // A revoked decision changes the open-decision counts on the cockpit and the
+  // fleet rows; re-read both in-session instead of waiting for the next poll.
+  useEffect(() => {
+    const onRevoked = () => {
+      void listCache.refresh();
+      if (selectedRef.current) void loadDetail(selectedRef.current);
+    };
+    window.addEventListener("decision_revoked", onRevoked);
+    return () => window.removeEventListener("decision_revoked", onRevoked);
+  }, [listCache.refresh, loadDetail]);
+
   // In-flight turns of THIS fleet, for the canvas pulse/edge animation.
   // While a replay cursor is held, the timeline's synthesized replayTurns
   // take over instead (回放 = 换时钟, D7).
@@ -854,6 +865,23 @@ export function FleetsPage() {
     if (!r.ok) setError((await r.json().catch(() => ({}))).error ?? `${method} ${r.status}`);
     await refresh();
     return r.ok;
+  };
+
+  // Explicit owner-confirmed template upgrade (upgrade-fleet-from-newer-
+  // template 3.3). The server merges the newer template into the live fleet;
+  // this is never automatic, so it is reached only through the confirm dialog.
+  const upgradeTemplate = async (id: string) => {
+    const r = await fetch(`/api/fleets/${encodeURIComponent(id)}/upgrade-template`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      setError(body.error ?? `upgrade ${r.status}`);
+      return;
+    }
+    showToast({ severity: "success", title: t("fleets.tpl.upgraded") });
+    await refresh();
   };
 
   // Org tree: members as a forest, children under parents, stable order.
@@ -1231,9 +1259,19 @@ export function FleetsPage() {
                   </Link>
                 ) : null}
                 {detail.template?.updateAvailable ? (
-                  <p className="text-xs text-warning" data-testid="fleet-template-newer">
-                    {t("fleets.tpl.newer", { v: detail.template.latestVersion })}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2" data-testid="fleet-template-newer">
+                    <span className="text-xs text-warning">
+                      {t("fleets.tpl.newer", { v: detail.template.latestVersion })}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      data-testid="fleet-template-upgrade"
+                      onClick={() => setConfirmOps({ kind: "upgrade", id: selected.id, label: selected.name ?? selected.id })}
+                    >
+                      {t("fleets.tpl.upgrade")}
+                    </Button>
+                  </div>
                 ) : null}
 
                 {focusMissing ? (
@@ -1627,14 +1665,33 @@ export function FleetsPage() {
         onOpenChange={(open) => {
           if (!open) setConfirmOps(null);
         }}
-        title={confirmOps?.kind === "dissolve" ? t("fleets.ops.dissolve") : t("fleets.ops.archive")}
-        description={confirmOps ? t(confirmOps.kind === "dissolve" ? "fleets.ops.confirmDissolve" : "fleets.ops.confirmArchive") : ""}
-        confirmLabel={confirmOps?.kind === "dissolve" ? t("fleets.ops.dissolve") : t("fleets.ops.archive")}
+        title={
+          confirmOps?.kind === "upgrade"
+            ? t("fleets.tpl.confirmTitle")
+            : confirmOps?.kind === "dissolve"
+              ? t("fleets.ops.dissolve")
+              : t("fleets.ops.archive")
+        }
+        description={
+          confirmOps
+            ? confirmOps.kind === "upgrade"
+              ? t("fleets.tpl.confirmBody")
+              : t(confirmOps.kind === "dissolve" ? "fleets.ops.confirmDissolve" : "fleets.ops.confirmArchive")
+            : ""
+        }
+        confirmLabel={
+          confirmOps?.kind === "upgrade"
+            ? t("fleets.tpl.upgrade")
+            : confirmOps?.kind === "dissolve"
+              ? t("fleets.ops.dissolve")
+              : t("fleets.ops.archive")
+        }
         cancelLabel={t("common.cancel")}
-        variant="danger"
+        variant={confirmOps?.kind === "upgrade" ? "default" : "danger"}
         onConfirm={() => {
           if (!confirmOps) return;
-          if (confirmOps.kind === "dissolve") void dissolveFleet(confirmOps.id);
+          if (confirmOps.kind === "upgrade") void upgradeTemplate(confirmOps.id);
+          else if (confirmOps.kind === "dissolve") void dissolveFleet(confirmOps.id);
           else void patchFleet(confirmOps.id, { state: "archived" });
           setConfirmOps(null);
         }}

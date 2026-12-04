@@ -1,6 +1,6 @@
 {
-  "baseRef": "gitee/main",
-  "baseCommit": "1625591d8f79620ce79b80757413a043dd3bde67",
+  "baseRef": "opsx/release-team-fleetup",
+  "baseCommit": "244123302d1de7c4d0733cb425753c5e04cd8588",
   "snapshotCommit": "filled in by the publish repo's own commit",
-  "builtAt": "2026-12-03T21:18:59.891Z"
+  "builtAt": "2026-12-04T06:15:33.758Z"
 }

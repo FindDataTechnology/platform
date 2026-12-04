@@ -373,14 +373,9 @@ export async function approveAction(req, res) {
     WHERE proposal_id = ?
   `).run(approverEmail, approvedAt, approvedAt, JSON.stringify(finalArgs), argsDigest(finalArgs), proposalId);
 
-  // Execute immediately for non-async tiers (read/write/destructive/cost)
-  // Async (publish) stays in approved state until external approval flow completes
+  // Execute immediately for all tiers including async (publish).
+  // Owner approval is the final gate; no separate async completion step.
   const tier = riskToTierMap()[row.risk];
-
-  if (tier === "async") {
-    // Publish tier: wait for async approval (not implemented in v1)
-    return res.json({ state: "approved", resultSummary: "awaiting async approval" });
-  }
 
   const outcome = await executeAction(proposalId, { email: row.proposer_email, ctx: req.ctx });
   if (outcome.ok) {

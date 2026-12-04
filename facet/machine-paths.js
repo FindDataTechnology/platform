@@ -1,12 +1,13 @@
 // ── Machine surfaces on the supply-domain front door ────────────────────────
 //
 // unify-supply-spine-lineage D3 (2026-11-21) inverts this file's contract.
-// It used to answer 404 for the four machine paths, because the machine
-// surfaces belonged to a separate static plaza host and a host that does not
-// OWN a surface must not fake one. That plaza host is now this process: the
-// front door owns `/llms.txt`, `/llms-full.txt`, `/catalog.json`, `/robots.txt`
-// and the per-material pages, so the guard's job is the opposite one — it must
-// make sure these paths can never be answered by the SPA shell.
+// It used to answer 404 for the machine paths, because the machine surfaces
+// belonged to a separate static plaza host and a host that does not OWN a
+// surface must not fake one. That plaza host is now this process: the front
+// door owns `/llms.txt`, `/llms-full.txt`, `/catalog.json`, `/robots.txt`,
+// `/marketplace.json` and the per-material pages, so the guard's job is the
+// opposite one — it must make sure these paths can never be answered by the
+// SPA shell.
 //
 // Three states, and the middle one is the whole point:
 //
@@ -29,6 +30,7 @@ export const MACHINE_SURFACE_PATHS = Object.freeze([
   "/llms-full.txt",
   "/catalog.json",
   "/robots.txt",
+  "/marketplace.json",
 ]);
 
 /**
@@ -49,6 +51,7 @@ const SURFACE_FILES = Object.freeze({
   "/llms-full.txt": "llms-full.txt",
   "/catalog.json": "catalog.json",
   "/robots.txt": "robots.txt",
+  "/marketplace.json": "marketplace.json",
 });
 
 /** Resolve the surface path to its file inside `siteRoot`, or null. */

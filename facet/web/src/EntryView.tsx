@@ -28,14 +28,27 @@ const SPECIES = ["pack", "skill", "mcp", "facade", "data-anchor"] as const;
 /** 入口段混编后固定 3 条——与库存规模无关。 */
 const ENTRY_PREVIEW_COUNT = 3;
 
-/** 跨物种各取第一条，轮转凑满 n 条；某一物种没有就跳过，绝不补占位。 */
-function mixPreview(preview: Record<string, PreviewRow[]> | null, n: number): { species: string; row: PreviewRow }[] {
+/** 跨物种各取第一条，轮转凑满 n 条；某一物种没有就跳过，绝不补占位。
+ *  起点按 sessionStorage 里累加的 offset 轮转，让固定 3 条也能覆盖到列表尾部的
+ *  物种（facade / data-anchor）；导出的键叫 `official-data`，这里映射成
+ *  `data-anchor`（与 CatalogView 同一套名字）。 */
+function mixPreview(
+  preview: Record<string, PreviewRow[]> | null,
+  n: number,
+  offset = 0,
+): { species: string; row: PreviewRow }[] {
   if (!preview) return [];
-  const queues = SPECIES.map((s) => ({ species: s, rows: [...(preview[s] ?? [])] })).filter((q) => q.rows.length > 0);
+  const queues = SPECIES.map((s) => ({
+    species: s,
+    rows: [...(preview[s] ?? (s === "data-anchor" ? preview["official-data"] : undefined) ?? [])],
+  })).filter((q) => q.rows.length > 0);
+  if (queues.length === 0) return [];
+  const start = offset % queues.length;
+  const ordered = [...queues.slice(start), ...queues.slice(0, start)];
   const out: { species: string; row: PreviewRow }[] = [];
   let round = 0;
-  while (out.length < n && queues.some((q) => q.rows.length > round)) {
-    for (const q of queues) {
+  while (out.length < n && ordered.some((q) => q.rows.length > round)) {
+    for (const q of ordered) {
       if (out.length >= n) break;
       const row = q.rows[round];
       if (row) out.push({ species: q.species, row });
@@ -45,12 +58,31 @@ function mixPreview(preview: Record<string, PreviewRow[]> | null, n: number): { 
   return out;
 }
 
+const PREVIEW_OFFSET_KEY = "facet.entry.previewOffset";
+
 export function EntryView({ signedIn = false }: { signedIn?: boolean } = {}) {
   const { t, i18n } = useTranslation();
   const locale = i18n?.language ?? "zh-CN";
   // null = 还没拿到（渲染灰底 chip，与取数失败同形——两者都不该出现的
   // 「加载中」态在入口页没有价值，读者看到的总是确定的东西）。
   const [preview, setPreview] = useState<Record<string, PreviewRow[]> | null>(null);
+  // Rotating start point so the fixed 3-slot strip does not always show the
+  // same leading species. sessionStorage keeps it moving across visits; a
+  // fresh session starts at 0.
+  const [previewOffset] = useState(() => {
+    try {
+      return Number(window.sessionStorage.getItem(PREVIEW_OFFSET_KEY) ?? 0) || 0;
+    } catch {
+      return 0;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(PREVIEW_OFFSET_KEY, String((previewOffset + 1) % SPECIES.length));
+    } catch {
+      /* sessionStorage unavailable */
+    }
+  }, [previewOffset]);
   useEffect(() => {
     let alive = true;
     fetch("/generated/counts.json")
@@ -65,7 +97,7 @@ export function EntryView({ signedIn = false }: { signedIn?: boolean } = {}) {
       alive = false;
     };
   }, []);
-  const mixed = mixPreview(preview, ENTRY_PREVIEW_COUNT).map(({ species, row }) => ({
+  const mixed = mixPreview(preview, ENTRY_PREVIEW_COUNT, previewOffset).map(({ species, row }) => ({
     species,
     row: resolvePreviewRow(row, locale),
   }));

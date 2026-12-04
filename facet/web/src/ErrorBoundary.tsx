@@ -5,6 +5,7 @@
 // own pane; the header, tabs, and footer render outside it. Retry clears the
 // boundary state and remounts the child fresh.
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import i18n from "@/i18n";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -32,7 +33,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         data-testid="facet-view-error"
         className="rounded-md border border-destructive/40 bg-destructive/5 px-4 py-3 space-y-2"
       >
-        <p className="text-sm font-medium text-foreground">此视图加载失败 / This view failed to load</p>
+        <p className="text-sm font-medium text-foreground">{i18n.t("facetShell.viewError")}</p>
         <p className="text-xs text-muted-foreground break-all">{String(this.state.error)}</p>
         <button
           type="button"
@@ -40,7 +41,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           onClick={() => this.setState({ error: null })}
           data-testid="facet-view-retry"
         >
-          重试 Retry
+          {i18n.t("common.retry")}
         </button>
       </div>
     );

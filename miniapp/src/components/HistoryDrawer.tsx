@@ -21,6 +21,7 @@ import {
   type ShareInfo,
 } from "@platform/core";
 import { baseUrl, setBaseUrl } from "@/lib/config";
+import { serverChangeAction } from "@/lib/server-switch";
 import { loadResources, subscribeResources } from "@/lib/resources";
 import { runtime } from "@/lib/runtime";
 import { getLastSeen, markSessionSeen, isSessionUnseen } from "@/lib/unread";
@@ -165,10 +166,14 @@ export default function HistoryDrawer({
   const saveServer = () => {
     const next = serverDraft.trim().replace(/\/+$/, "");
     if (!next) return;
-    setBaseUrl(next);
+    const action = serverChangeAction(next, baseUrl());
+    if (action === "switch") setBaseUrl(next);
     setServerDraft(next);
     Taro.showToast({ title: "已保存，重连中…", icon: "none" });
-    runtime.reconnectNow();
+    // A new origin invalidates the stored token — switchBase re-probes auth;
+    // only an unchanged origin can reuse the current identity.
+    if (action === "switch") void runtime.switchBase();
+    else runtime.reconnectNow();
   };
 
   const unseenCount = sessions.filter(

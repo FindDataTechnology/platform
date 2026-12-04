@@ -8,6 +8,8 @@
     }
   },
   "common": {
+    "search": "Search",
+
     "loading": "Loading…",
     "cancel": "Cancel",
     "confirm": "Confirm",
@@ -1035,6 +1037,12 @@
     "guidesEmpty": "No scenario guides yet."
   },
   "botsPage": {
+    "handshakeHints": {
+      "unreachable": "Could not reach the platform. Check that the server has outbound network access, then try again.",
+      "bad-signature": "The callback signature settings do not match. Copy the callback Token and EncodingAESKey from the platform console again.",
+      "invalid-credentials": "The platform rejected these credentials. Check the IDs and secrets (for example CorpID/Secret or App ID/App Secret) and whether the app is still enabled.",
+      "other": "The platform handshake failed. Check the credentials and the platform console settings, then try again."
+    },
     "title": "Bots",
     "subtitle": "Connect the assistant to WeCom, Feishu, Telegram, and WeChat Official Account chats.",
     "addBot": "Add bot",
@@ -1884,6 +1892,9 @@
       "weekdays": "weekdays at {{time}}",
       "weeklyOn": "weekly on {{days}} at {{time}}",
       "everyNMinutes": "every {{n}} minutes",
+      "everyNHours": "every {{n}} hours",
+      "everyNDays": "every {{n}} days",
+      "everyNWeeks": "every {{n}} weeks",
       "everyMinute": "every minute",
       "custom": "cron “{{expr}}”",
       "once": "once at {{when}}",
@@ -2137,6 +2148,18 @@
     "emptyTitle": "No artifacts yet"
   },
   "facetShell": {
+    "viewError": "This view failed to load",
+    "cast": {
+      "landed": "Cast complete. Manage the team in this domain.",
+      "enterFleets": "Open team management",
+      "landing": "Landing…",
+      "openPlatform": "Open on platform",
+      "landFailed": "Landing failed (HTTP {{status}})",
+      "rebuildFailed": "Rebuild failed (HTTP {{status}})",
+      "landFailedGeneric": "Landing failed",
+      "rebuildConfirm": "Your team was landed from source pack v{{fleet}}. The source is now at v{{latest}}.\n\nOK = rebuild structure from the new version (posts and edges replaced; name/state/share link unchanged);\nCancel = keep your changes in 谦面 and decide later."
+    },
+
     "entries": {
       "intro": "Intro",
       "packs": "Agent market",
@@ -2164,6 +2187,54 @@
     "loggedInAs": "Signed in as {{email}}"
   },
   "facetFleets": {
+    "rename": "Rename",
+    "editConflict": "This post was changed elsewhere. Collapse and reopen to edit (your input was not saved).",
+    "confirmDeleteMember": "Delete this post? Edges that reference it will also be removed.",
+    "answerFailed": "Answer failed (run domain rejected it)",
+    "answerUnreachable": "Answer failed (run domain unreachable)",
+    "none": "none",
+    "listSeparator": ", ",
+    "rebuildConfirm": "Rebuild structure from the source's newest version (merge, keeping your edits):\n\n· New posts: {{added}}\n· Edited by you, kept: {{kept}}\n· Removed from source (kept but flagged): {{removed}}\n\nOK = merge as shown; Cancel = leave unchanged.",
+    "runGateTitle": "Enabled (no executor attached): start/stop needs a run domain",
+    "runGateNotice": "Enabled (no executor attached): start/stop and run-domain decision answers become available once a run domain is connected.",
+    "sourcePrefix": "Source: pack ",
+    "versionUnknown": "v?",
+    "openStudio": "Open in Studio",
+    "staleSource": "The source pack is updated to v{{latest}}; this team is still v{{current}}.",
+    "rebuildAction": "Rebuild from new version",
+    "keepEditsHint": "(keep as is to continue with current edits)",
+    "liveTitle": "Live run stream",
+    "liveUnavailable": "Live stream unavailable right now (readings above are unaffected).",
+    "liveConnected": "Connected, waiting for run events.",
+    "liveConnecting": "Connecting to the run stream…",
+    "liveUnknownMember": "Unknown post ({{id}})",
+    "liveUnknownMemberNoId": "Unknown post",
+    "liveRunStarted": "Run started",
+    "liveRunError": "Run error",
+    "liveRunFinished": "Run finished",
+    "liveRunErrorDetail": ": {{message}}",
+    "removedFromSource": "Removed from source",
+    "local": "Local",
+    "cadenceLabel": "cadence (JSON)",
+    "kpiSlotsLabel": "kpiSlots (JSON array)",
+    "harnessLabel": "execution harness declaration",
+    "undeclared": "(undeclared)",
+    "cadenceInvalid": "cadence is not valid JSON; not submitted",
+    "kpiSlotsInvalid": "kpiSlots is not valid JSON; not submitted",
+    "kpiSlotsNotArray": "kpiSlots must be an array; not submitted",
+    "deleteMember": "Delete post",
+    "newMemberPlaceholder": "New post title",
+    "addMember": "+ Add post",
+    "edgesTitle": "Edges",
+    "noEdges": "No edges yet.",
+    "edgeKind": "Edge kind",
+    "edgeFrom": "From",
+    "fromPlaceholder": "From…",
+    "edgeTo": "To",
+    "toPlaceholder": "To…",
+    "addEdge": "+ Add edge",
+    "edgesFootnote": "trigger / fanout / event edges depend on scheduling and external sources — they are run-domain configuration set on the platform.",
+
     "title": "My teams",
     "create": "New team",
     "empty": "No teams yet — create one.",
@@ -2615,6 +2686,9 @@
         }
       },
       "subscribe": "Subscribe & Install",
+      "subscribed": "Subscribed",
+      "subscribedBadge": "Subscribed v{{version}}",
+      "subscribedInstallBase": "Subscription recorded. Install it into your runtime in 壹座: Settings → Agents → My agents.",
       "gotoMine": "View my agents",
       "deployTitle": "Deploy as service",
       "deployBtn": "Deploy",
@@ -3123,7 +3197,8 @@
       "action": "Try in a workspace",
       "busy": "Installing…",
       "unpublished": "This draft has never been published — publish a version first; an install can only take a published version.",
-      "started": "Installed into your workspace (v{{version}}) — starting a conversation."
+      "started": "Installed into your workspace (v{{version}}) — starting a conversation.",
+      "tried": "Tried v{{version}}"
     },
     "relation": {
       "never": "Not published yet",
@@ -4113,7 +4188,11 @@
     "tpl": {
       "awaitStart": "Agent team assembled from the template (all paused) — review, then start",
       "start": "Start team",
-      "newer": "Template has a newer version v{{v}} (live team untouched; align manually)"
+      "newer": "Template has a newer version v{{v}} — live team is untouched",
+      "upgrade": "Upgrade to template",
+      "confirmTitle": "Upgrade team to the newer template",
+      "confirmBody": "Posts are matched by stable ref: new posts are added, posts the template dropped are retired but keep their history, and overlapping posts keep their ids and running state. No history is deleted.",
+      "upgraded": "Team upgraded to the newer template"
     },
     "stream": {
       "title": "Latest outputs",
@@ -4319,6 +4398,8 @@
       "alreadyRunning": "A turn is already in flight — delivery rides it",
       "effort": "Thinking depth",
       "effortInherit": "Inherit (team/cell default)",
+      "harness": "Execution harness",
+      "harnessInherit": "Inherit (platform default)",
       "contextBudget": "Context budget (tokens/turn)",
       "contextBudgetUnlimited": "Unlimited",
       "contextBudgetInvalid": "Context budget must be a positive integer (tokens per turn)",
@@ -4468,6 +4549,8 @@
     "searchEmpty": "No matching teams"
   },
   "facetCurate": {
+    "loading": "Loading…",
+
     "gaps": {
       "title": "Missing display fields",
       "lead": "Optional fields the author has not written yet — this is about declaration, not translation. A pack with none of them still renders, but its card can only fall back to the description.",
@@ -4517,7 +4600,8 @@
     "featuredLabel": "Featured",
     "coverageLabel": "English coverage",
     "coverageFull": "English coverage complete",
-    "usageNone": "No usage recorded in the last 7 days",
+    "usageUnion": "Yizuo {{chat}} · Wanxing {{external}} · {{total}} total turns",
+    "usageNone": "No usage recorded in the last 7 days (Yizuo + Wanxing)",
     "dirty": "Unsaved changes",
     "save": "Save",
     "saving": "Saving…"
@@ -4578,6 +4662,13 @@
       "chatKeyPlaceholder": "Chat key with this bot",
       "bind": "Bind",
       "delete": "Delete"
+    },
+    "subscriptions": {
+      "title": "My subscriptions",
+      "hint": "Subscriptions are recorded here; installing into a runtime happens in 壹座.",
+      "empty": "No subscriptions yet — subscribe from the market.",
+      "subscribedAt": "Subscribed {{date}}",
+      "installLink": "Install in 壹座"
     },
     "dashboards": {
       "title": "My dashboards",

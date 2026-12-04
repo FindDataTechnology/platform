@@ -5,7 +5,8 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createTokenRefresher } from "../src/lib/token-refresh.ts";
+import { createTokenRefresher, refreshThenReconnect } from "../src/lib/token-refresh.ts";
+import { retryOnceAfter401 } from "../src/lib/auth-retry.ts";
 
 function harness(behavior) {
   const calls = [];
@@ -56,4 +57,95 @@ test("refresh: after settling, a NEW refresh runs again (not latched)", async ()
   await refresher.refreshOnce();
   await refresher.refreshOnce();
   assert.equal(calls.length, 2, "the single-flight slot is released after settle");
+});
+
+test("reconnect: mints a token first, redials only after a WINNING refresh", async () => {
+  let refreshed = 0;
+  let redials = 0;
+  await refreshThenReconnect(
+    async () => {
+      refreshed += 1;
+      return { ok: true, rebind: false };
+    },
+    () => {
+      redials += 1;
+    },
+  );
+  assert.deepEqual([refreshed, redials], [1, 1], "refresh happens BEFORE the redial");
+});
+
+test("reconnect: a failed non-rebind refresh does NOT redial (blip, no bounce)", async () => {
+  let redials = 0;
+  await refreshThenReconnect(
+    async () => ({ ok: false, rebind: false }),
+    () => {
+      redials += 1;
+    },
+  );
+  assert.equal(redials, 0);
+});
+
+test("reconnect: a rebind refresh does NOT redial (the refresher already routed /pair)", async () => {
+  let redials = 0;
+  await refreshThenReconnect(
+    async () => ({ ok: false, rebind: true }),
+    () => {
+      redials += 1;
+    },
+  );
+  assert.equal(redials, 0);
+});
+
+test("http: a non-401 response is returned without refreshing", async () => {
+  const sent = [];
+  const refreshed = [];
+  const res = await retryOnceAfter401(
+    async () => {
+      sent.push(sent.length);
+      return { status: 200 };
+    },
+    async () => {
+      refreshed.push(true);
+      return { ok: true };
+    },
+  );
+  assert.deepEqual([res.status, sent.length, refreshed.length], [200, 1, 0]);
+});
+
+test("http: 401 → one refresh → the request replays exactly once", async () => {
+  const statuses = [401, 200];
+  let sent = 0;
+  let refreshed = 0;
+  const res = await retryOnceAfter401(
+    async () => ({ status: statuses[sent++] }),
+    async () => {
+      refreshed += 1;
+      return { ok: true };
+    },
+  );
+  assert.deepEqual([res.status, sent, refreshed], [200, 2, 1]);
+});
+
+test("http: a failed refresh leaves the 401 surfaced, no replay", async () => {
+  let sent = 0;
+  const res = await retryOnceAfter401(
+    async () => {
+      sent += 1;
+      return { status: 401 };
+    },
+    async () => ({ ok: false }),
+  );
+  assert.deepEqual([res.status, sent], [401, 1]);
+});
+
+test("http: a second 401 is NOT retried again (exactly one retry)", async () => {
+  let sent = 0;
+  const res = await retryOnceAfter401(
+    async () => {
+      sent += 1;
+      return { status: 401 };
+    },
+    async () => ({ ok: true }),
+  );
+  assert.deepEqual([res.status, sent], [401, 2]);
 });

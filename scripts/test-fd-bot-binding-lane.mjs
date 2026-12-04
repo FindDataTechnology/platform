@@ -28,7 +28,7 @@ process.env.BOTS_EVENTS_TOKEN = "events-token";
 
 const { proxyBufferedBody, readBodyBounded } = await import("../gateway/proxy.js");
 const db = await import("../db.js");
-const { ensureFdBotBinding } = await import("../lib/fd-bot-binding.js");
+const { ensureFdBotBinding, checkFdBotHandshake } = await import("../lib/fd-bot-binding.js");
 const { capabilityFromFdBot, getBinding, sendThrough } = await import("../server/fd-bot-client.js");
 await db.initDb();
 
@@ -123,8 +123,43 @@ test("no PUBLIC_BASE_URL → nothing is created, the row stays legacy", async ()
   assert.equal(updated, null);
 });
 
-// ── 2. the body-peek forward: exact bytes + authorization preserved ──────────
+test("onboarding preflight (4.3) surfaces every handshake failure class", async () => {
+  const bot = { type: "slack", credentials: { botToken: "xoxb-live", signingSecret: "ss" } };
+  for (const failure of ["unreachable", "bad-signature", "invalid-credentials"]) {
+    let seen = null;
+    const fetchImpl = async (url, init) => {
+      seen = { url, body: JSON.parse(init.body), auth: init.headers };
+      return new Response(JSON.stringify({ error: "handshake failed", failure, detail: `why ${failure}` }), { status: 400 });
+    };
+    const out = await checkFdBotHandshake({ bot, fetchImpl });
+    assert.equal(seen.url, "http://fd-bot.test/v1/handshake");
+    assert.equal(seen.body.platform, "slack");
+    assert.deepEqual(seen.body.credentials, bot.credentials);
+    assert.equal(seen.auth["x-fd-bot-internal-token"], "mgmt-secret");
+    assert.deepEqual(out, { ok: false, failure, detail: `why ${failure}` });
+  }
+});
 
+test("onboarding preflight (4.3) never blocks on things the customer cannot fix", async () => {
+  const bot = { type: "slack", credentials: { botToken: "xoxb-live", signingSecret: "ss" } };
+  const passing = await checkFdBotHandshake({
+    bot,
+    fetchImpl: async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
+  });
+  assert.deepEqual(passing, { ok: true });
+  const oldFdBot = await checkFdBotHandshake({
+    bot,
+    fetchImpl: async () => new Response("not found", { status: 404 }),
+  });
+  assert.deepEqual(oldFdBot, { ok: true, skipped: "unsupported" });
+  const down = await checkFdBotHandshake({
+    bot,
+    fetchImpl: async () => { throw new Error("ECONNREFUSED"); },
+  });
+  assert.deepEqual(down, { ok: true, skipped: "fd-bot-unreachable" });
+});
+
+// ── 2. the body-peek forward: exact bytes + authorization preserved ──────────
 function withCell(handler) {
   return new Promise((resolve) => {
     const server = http.createServer(handler);

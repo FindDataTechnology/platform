@@ -14,6 +14,7 @@ import cronParser from "cron-parser";
 // Pure leaf module (zero imports of its own) — importing it here keeps this
 // file gateway-safe (no task-engine module graph rides along).
 import { validateOrchestration, CARRIERS } from "./fleet-orchestration.js";
+import { unknownPromptPlaceholders } from "./prompt-placeholders.js";
 import { validateOrgans } from "../lib/agent-role.js";
 
 // Minimal cron check (the engine's own parser, applied standalone): this
@@ -472,6 +473,18 @@ export function parseFleetTemplate(manifest) {
       if (hasPlaceholder(c.promptTemplate)) {
         const err = collectPlaceholderError(c.promptTemplate, declaredParams);
         if (err) return { ok: false, error: `member '${ref}' cadence.promptTemplate ${err}` };
+      }
+      // A residual `{{…}}` the runtime cannot expand dies every fire; refuse it
+      // at the template gate too (same family as the cron write face). Tool
+      // posts' template is JSON arguments (not interpolated) — exempt.
+      if (target.kind !== "tool") {
+        const bad = unknownPromptPlaceholders(c.promptTemplate);
+        if (bad.length) {
+          return {
+            ok: false,
+            error: `member '${ref}' cadence.promptTemplate contains unknown placeholder ${[...new Set(bad)].join(", ")} — only {{provider}}, {{model}}, {{fleetContext}}, {{fleetEdgeContext}} are expanded`,
+          };
+        }
       }
       // Tool posts (add-tool-posts): the cadence prompt IS the tool's
       // arguments — a JSON object, deterministically (mirror of the live

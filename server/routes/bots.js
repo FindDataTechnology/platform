@@ -22,7 +22,7 @@ import { notifyHandoff } from "../../lib/handoff-notify.js";
 import { sendThrough, capabilityFromFdBot, getBinding } from "../../server/fd-bot-client.js";
 import { validateConfigDims, effortUnionFrom } from "../fleet-model.js";
 import { summarizeDispositions } from "../fleet-turn-mandate.js";
-import { ensureFdBotBinding } from "../../lib/fd-bot-binding.js";
+import { ensureFdBotBinding, checkFdBotHandshake } from "../../lib/fd-bot-binding.js";
 
 // The webhook path prefix, shared with the forward-auth exemption in auth.js.
 export const WEBHOOK_PREFIX = "/api/bots/webhook/";
@@ -448,6 +448,13 @@ export function registerBotRoutes(ctx) {
     // nobody and read to the operator as "my allowlist does nothing".
     const allow = bots.normalizeAllowedSenders(allowedSenders);
     if (!allow.ok) return res.status(400).json({ error: allow.error });
+    // Handshake BEFORE the row exists (self-serve-channel-onboarding 4.3): a
+    // credential the platform rejects must not become a saved channel that
+    // silently never receives. The classification drives the page's fix hint.
+    const handshake = await checkFdBotHandshake({ bot: { type, credentials } });
+    if (!handshake.ok) {
+      return res.status(400).json({ error: "handshake failed", failure: handshake.failure, detail: handshake.detail });
+    }
     const bot = db.addBot({
       id: crypto.randomUUID(),
       type,
@@ -517,6 +524,12 @@ export function registerBotRoutes(ctx) {
       for (const [k, v] of Object.entries(credentials)) if (String(v ?? "").trim()) merged[k] = v;
       const invalid = bots.validateCredentials(existing.type, merged);
       if (invalid) return res.status(400).json({ error: invalid });
+      // Same preflight as create: a credential change the platform refuses must
+      // not look saved. (Channel edits without credentials skip the probe.)
+      const handshake = await checkFdBotHandshake({ bot: { ...existing, credentials: merged } });
+      if (!handshake.ok) {
+        return res.status(400).json({ error: "handshake failed", failure: handshake.failure, detail: handshake.detail });
+      }
       req.body.credentials = merged;
     } else if (enabled === true) {
       // Enabling is an operator's explicit action — a generic channel bot

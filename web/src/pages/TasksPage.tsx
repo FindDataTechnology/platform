@@ -307,6 +307,7 @@ export function TasksPage({ send }: TasksPageProps) {
   const [formOpen, setFormOpen] = useState(false);
   const [pendingSubmit, setPendingSubmit] = useState(0);
   const lastAdded = useCronStore((s) => s.lastAdded);
+  const lastUpdated = useCronStore((s) => s.lastUpdated);
   const [mode, setMode] = useState<Mode>("recurring");
   const [freq, setFreq] = useState<Freq>("daily");
   const [time, setTime] = useState("09:00");
@@ -412,14 +413,19 @@ export function TasksPage({ send }: TasksPageProps) {
     navigate(`/chat/${sessionId}`);
   };
 
-  // The form closes only on ACCEPTED submissions (cron_added broadcast): a
-  // rejected one (invalid cron) must stay open so its error is visible.
+  // The form closes only on ACCEPTED submissions: a create confirms with
+  // cron_added (lastAdded), an edit with cron_updated (lastUpdated). A rejected
+  // one (invalid cron) must stay open so its error is visible.
   useEffect(() => {
-    if (pendingSubmit && lastAdded && lastAdded.at >= pendingSubmit) {
+    if (!pendingSubmit) return;
+    const accepted =
+      (lastAdded && lastAdded.at >= pendingSubmit) ||
+      (lastUpdated && lastUpdated.at >= pendingSubmit);
+    if (accepted) {
       setFormOpen(false);
       setPendingSubmit(0);
     }
-  }, [lastAdded, pendingSubmit]);
+  }, [lastAdded, lastUpdated, pendingSubmit]);
 
   const submit = () => {
     setLocalError(null);

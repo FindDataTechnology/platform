@@ -42,11 +42,11 @@ function seedRegistry() {
   return { reg, pub, priv };
 }
 
-function mountApp(reg, { anonymousRead }) {
+function mountApp(reg, { anonymousRead, resolveUser = () => null }) {
   const app = express();
   registerPackRoutes(app, {
     registry: reg,
-    resolveUser: () => null, // every caller anonymous
+    resolveUser,
     rejectUnauthenticated: (_req, res) => res.status(401).json({ error: "Authentication required" }),
     creatorGroups: ["creators"],
     anonymousRead,
@@ -91,8 +91,56 @@ test("2.3 anonymousRead: public packs browsable, downloadable; private invisible
   }
 });
 
-// ── version history visibility + notes (add-facet-version-history) ──────────
+// ── skill-body visibility (gate-anonymous-pack-skill-bodies) ─────────────────
 
+test("skill body visibility: private anonymous 404 (no oracle), author 200, public anonymous 200, bound token", async () => {
+  process.env.PACK_SKILL_TOKEN_SECRET = "skill-token-test-secret";
+  const { reg, pub, priv } = seedRegistry();
+  const server = mountApp(reg, {
+    anonymousRead: true,
+    resolveUser: (req) => (req.headers["x-author"] === "creator@x" ? { email: "creator@x", groups: [] } : null),
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const url = (id, v = 1, s = "s.md") => `${base}/api/packs/${id}/versions/${v}/skills/${s}`;
+  try {
+    // public anonymous: unchanged
+    const pubRes = await fetch(url(pub.id));
+    assert.equal(pubRes.status, 200);
+    assert.match(await pubRes.text(), /# s/);
+
+    // private anonymous: identical to nonexistent
+    const privRes = await fetch(url(priv.id));
+    const ghostRes = await fetch(url("no-such-pack"));
+    assert.equal(privRes.status, 404);
+    assert.equal(ghostRes.status, 404);
+    assert.equal(await privRes.text(), await ghostRes.text());
+    assert.equal(privRes.headers.get("content-type"), ghostRes.headers.get("content-type"));
+    assert.equal(privRes.headers.get("cache-control"), ghostRes.headers.get("cache-control"));
+
+    // author reads
+    const authRes = await fetch(url(priv.id), { headers: { "x-author": "creator@x" } });
+    assert.equal(authRes.status, 200);
+    assert.match(await authRes.text(), /# s/);
+    assert.equal(authRes.headers.get("cache-control"), "private, no-store");
+
+    // bound token: correct → 200; expired / wrong pack / wrong skill → 404
+    const { signSkillToken } = await import("../lib/agent-serving.js");
+    const tok = (o) => signSkillToken({ packId: priv.id, version: 1, skill: "s", secret: "skill-token-test-secret", ...o });
+    assert.equal((await fetch(`${url(priv.id)}?skillToken=${encodeURIComponent(tok({}))}`)).status, 200);
+    assert.equal((await fetch(`${url(priv.id)}?skillToken=${encodeURIComponent(tok({ now: Date.now() - 3600_000 }))}`)).status, 404);
+    assert.equal((await fetch(`${url(priv.id)}?skillToken=${encodeURIComponent(tok({ packId: pub.id }))}`)).status, 404);
+    assert.equal((await fetch(`${url(priv.id)}?skillToken=${encodeURIComponent(tok({ skill: "other" }))}`)).status, 404);
+
+    // files route unchanged: private anonymous still 404
+    assert.equal((await fetch(`${base}/api/packs/${priv.id}/versions/1/skills/s/files/x`)).status, 404);
+  } finally {
+    delete process.env.PACK_SKILL_TOKEN_SECRET;
+    reg.close();
+    await new Promise((r) => server.close(r));
+  }
+});
+
+// ── version history visibility + notes (add-facet-version-history) ──────────
 test("version history follows detail visibility and carries notes", async () => {
   const reg = createPackRegistry({ file: path.join(mkdtempSync(path.join(tmp, "reg-")), "packs.db") });
   const pub = reg.publish({ email: "creator@x", manifest: MANIFEST({ notes: "初版：检索骨架。" }) });
@@ -624,5 +672,144 @@ test("facet catalog projects annotations per locale; unannotated entries stay by
     assert.equal(bareDepth.tools, null); // honest not-captured rendering unchanged
   } finally {
     server.close();
+  }
+});
+
+// ── atomic-pack-version-publish: concurrent publish → 409 not 500 ───────────────
+//
+// The registry's publishVersion returns { error: "publish_conflict" } on UNIQUE
+// constraint exhaustion (atomic-pack-version-publish). The route must map this
+// to HTTP 409, not bubble as 500. Single publish is unaffected (returns 200).
+test("atomic-pack-version-publish: route maps publish_conflict to 409", async () => {
+  const { registerPackRoutes } = await import("../gateway/packs.js");
+  // Fake registry that simulates a concurrent version collision
+  const fakeRegistry = {
+    publishVersion: () => ({ error: "publish_conflict" }),
+    publish: () => ({ error: "publish_conflict" }),
+  };
+  const app = express();
+  registerPackRoutes(app, {
+    registry: fakeRegistry,
+    resolveUser: () => ({ email: "creator@x", admin: false, groups: ["creators"] }),
+    rejectUnauthenticated: (_req, res) => res.status(401).json({ error: "Authentication required" }),
+    creatorGroups: ["creators"],
+    anonymousRead: false,
+  });
+  const server = http.createServer(app);
+  server.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    // New pack (POST /api/packs)
+    const newPack = await fetch(`${base}/api/packs`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        manifest: {
+          name: "Test",
+          description: "d",
+          visibility: "public",
+          tags: [],
+          skills: [],
+          mcpServers: [],
+          agents: [{ id: "a1", name: "A1", persona: "p" }],
+        },
+      }),
+    });
+    assert.equal(newPack.status, 409, "new pack publish_conflict → 409");
+    const npBody = await newPack.json();
+    assert.equal(npBody.code, "publish_conflict");
+
+    // Existing pack version (POST /api/packs with packId in body)
+    const existingPack = await fetch(`${base}/api/packs`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        packId: "some-id",
+        manifest: {
+          name: "Test v2",
+          description: "d",
+          visibility: "public",
+          tags: [],
+          skills: [],
+          mcpServers: [],
+          agents: [{ id: "a1", name: "A1", persona: "p" }],
+        },
+      }),
+    });
+    assert.equal(existingPack.status, 409, "version publish_conflict → 409");
+    const epBody = await existingPack.json();
+    assert.equal(epBody.code, "publish_conflict");
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});
+
+// Single publish still works (not affected by conflict handling)
+test("atomic-pack-version-publish: single publish returns 200", async () => {
+  const { createPackRegistry, registerPackRoutes } = await import("../gateway/packs.js");
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+
+  const dir = mkdtempSync(join(tmpdir(), "pack-test-"));
+  const reg = createPackRegistry({ file: join(dir, "packs.db") });
+  const app = express();
+  registerPackRoutes(app, {
+    registry: reg,
+    resolveUser: () => ({ email: "creator@x", admin: false, groups: ["creators"] }),
+    rejectUnauthenticated: (_req, res) => res.status(401).json({ error: "Authentication required" }),
+    creatorGroups: ["creators"],
+    anonymousRead: false,
+  });
+  const server = http.createServer(app);
+  server.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    // First publish (new pack)
+    const first = await fetch(`${base}/api/packs`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        manifest: {
+          name: "Test Pack",
+          description: "desc",
+          visibility: "public",
+          tags: ["t1"],
+          skills: [{ name: "s", description: "d", content: "# s" }],
+          mcpServers: [],
+          agents: [{ id: "a1", name: "A1", persona: "p" }],
+        },
+      }),
+    });
+    assert.equal(first.status, 200, "first publish → 200");
+    const body = await first.json();
+    assert.equal(body.version, 1);
+    assert.ok(body.id);
+
+    // Second publish (new version)
+    const second = await fetch(`${base}/api/packs`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        packId: body.id,
+        manifest: {
+          name: "Test Pack v2",
+          description: "desc",
+          visibility: "public",
+          tags: ["t1"],
+          skills: [{ name: "s", description: "d", content: "# s" }],
+          mcpServers: [],
+          agents: [{ id: "a1", name: "A1", persona: "p" }],
+        },
+      }),
+    });
+    assert.equal(second.status, 200, "second publish → 200");
+    const body2 = await second.json();
+    assert.equal(body2.version, 2);
+    assert.equal(body2.id, body.id);
+  } finally {
+    await new Promise((r) => server.close(r));
+    reg.close();
+    rmSync(dir, { recursive: true, force: true });
   }
 });

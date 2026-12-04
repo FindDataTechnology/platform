@@ -8,6 +8,8 @@
     }
   },
   "common": {
+    "search": "Rechercher",
+
     "loading": "Chargement…",
     "cancel": "Annuler",
     "confirm": "Confirmer",
@@ -1035,6 +1037,12 @@
     "guidesEmpty": "Pas encore de guides par scénario."
   },
   "botsPage": {
+    "handshakeHints": {
+      "unreachable": "Impossible de joindre la plateforme. Vérifiez que le serveur a un accès réseau sortant, puis réessayez.",
+      "bad-signature": "La configuration de signature du callback ne correspond pas. Recopiez le Token et l'EncodingAESKey depuis la console de la plateforme.",
+      "invalid-credentials": "La plateforme a refusé ces identifiants. Vérifiez les ID et secrets (par exemple CorpID/Secret ou App ID/App Secret) et que l'application est toujours active.",
+      "other": "La vérification auprès de la plateforme a échoué. Vérifiez les identifiants et la configuration de la console, puis réessayez."
+    },
     "title": "Bots",
     "subtitle": "Connectez l'assistant aux conversations WeCom, Feishu, Telegram et WeChat Official Account.",
     "addBot": "Ajouter un bot",
@@ -1884,6 +1892,9 @@
       "weekdays": "jours ouvrés à {{time}}",
       "weeklyOn": "chaque {{days}} à {{time}}",
       "everyNMinutes": "toutes les {{n}} minutes",
+      "everyNHours": "toutes les {{n}} heures",
+      "everyNDays": "tous les {{n}} jours",
+      "everyNWeeks": "toutes les {{n}} semaines",
       "everyMinute": "chaque minute",
       "custom": "cron « {{expr}} »",
       "once": "une fois, {{when}}",
@@ -2137,6 +2148,18 @@
     "emptyTitle": "Aucun livrable pour l'instant"
   },
   "facetShell": {
+    "viewError": "Impossible de charger cette vue",
+    "cast": {
+      "landed": "Création terminée. Gérez l'équipe dans ce domaine.",
+      "enterFleets": "Ouvrir la gestion de l'équipe",
+      "landing": "Création en cours…",
+      "openPlatform": "Ouvrir sur la plateforme",
+      "landFailed": "Échec de la création (HTTP {{status}})",
+      "rebuildFailed": "Échec de la reconstruction (HTTP {{status}})",
+      "landFailedGeneric": "Échec de la création",
+      "rebuildConfirm": "Votre équipe a été créée depuis le pack source v{{fleet}}. La source est désormais en v{{latest}}.\n\nOK = reconstruire la structure depuis la nouvelle version (postes et liens remplacés ; nom/état/lien de partage inchangés) ;\nAnnuler = conserver vos modifications dans 谦面 et décider plus tard."
+    },
+
     "entries": {
       "intro": "Présentation",
       "packs": "Marché des agents",
@@ -2164,6 +2187,54 @@
     "loggedInAs": "Connecté en tant que {{email}}"
   },
   "facetFleets": {
+    "rename": "Renommer",
+    "editConflict": "Ce poste a été modifié ailleurs. Repliez puis rouvrez pour éditer (votre saisie n'a pas été enregistrée).",
+    "confirmDeleteMember": "Supprimer ce poste ? Les liens qui le référencent seront aussi supprimés.",
+    "answerFailed": "Échec de la réponse (le domaine d'exécution l'a refusée)",
+    "answerUnreachable": "Échec de la réponse (domaine d'exécution injoignable)",
+    "none": "aucun",
+    "listSeparator": ", ",
+    "rebuildConfirm": "Reconstruire la structure depuis la dernière version de la source (fusion, en conservant vos modifications) :\n\n· Nouveaux postes : {{added}}\n· Modifiés par vous, conservés : {{kept}}\n· Retirés de la source (conservés mais signalés) : {{removed}}\n\nOK = fusionner comme indiqué ; Annuler = ne rien changer.",
+    "runGateTitle": "Activé (sans exécuteur) : démarrer/arrêter nécessite un domaine d'exécution",
+    "runGateNotice": "Activé (sans exécuteur) : démarrer/arrêter et répondre aux décisions du domaine d'exécution seront disponibles une fois un domaine d'exécution connecté.",
+    "sourcePrefix": "Source : pack ",
+    "versionUnknown": "v?",
+    "openStudio": "Ouvrir dans Studio",
+    "staleSource": "Le pack source est passé en v{{latest}} ; cette équipe est encore en v{{current}}.",
+    "rebuildAction": "Reconstruire depuis la nouvelle version",
+    "keepEditsHint": "(laissez tel quel pour continuer avec les modifications actuelles)",
+    "liveTitle": "Flux d'exécution en direct",
+    "liveUnavailable": "Flux en direct indisponible pour l'instant (les lectures ci-dessus ne sont pas affectées).",
+    "liveConnected": "Connecté, en attente d'événements d'exécution.",
+    "liveConnecting": "Connexion au flux d'exécution…",
+    "liveUnknownMember": "Poste inconnu ({{id}})",
+    "liveUnknownMemberNoId": "Poste inconnu",
+    "liveRunStarted": "Exécution démarrée",
+    "liveRunError": "Erreur d'exécution",
+    "liveRunFinished": "Exécution terminée",
+    "liveRunErrorDetail": " : {{message}}",
+    "removedFromSource": "Retiré de la source",
+    "local": "Local",
+    "cadenceLabel": "cadence (JSON)",
+    "kpiSlotsLabel": "kpiSlots (tableau JSON)",
+    "harnessLabel": "déclaration d'execution harness",
+    "undeclared": "(non déclaré)",
+    "cadenceInvalid": "cadence n'est pas un JSON valide ; non envoyé",
+    "kpiSlotsInvalid": "kpiSlots n'est pas un JSON valide ; non envoyé",
+    "kpiSlotsNotArray": "kpiSlots doit être un tableau ; non envoyé",
+    "deleteMember": "Supprimer le poste",
+    "newMemberPlaceholder": "Titre du nouveau poste",
+    "addMember": "+ Ajouter un poste",
+    "edgesTitle": "Liens",
+    "noEdges": "Aucun lien pour l'instant.",
+    "edgeKind": "Type de lien",
+    "edgeFrom": "De",
+    "fromPlaceholder": "De…",
+    "edgeTo": "Vers",
+    "toPlaceholder": "Vers…",
+    "addEdge": "+ Ajouter un lien",
+    "edgesFootnote": "Les liens trigger / fanout / event dépendent de la planification et de sources externes : ce sont des réglages du domaine d'exécution, définis sur la plateforme.",
+
     "title": "Mes équipes",
     "create": "Nouvelle équipe",
     "empty": "Aucune équipe pour l'instant : créez-en une.",
@@ -2584,6 +2655,9 @@
       "agents": "Agents",
       "requiresGroup": "nécessite le groupe {{group}}",
       "subscribe": "S'abonner et installer",
+      "subscribed": "Abonné",
+      "subscribedBadge": "Abonné v{{version}}",
+      "subscribedInstallBase": "Abonnement enregistré. Installez-le dans votre runtime dans 壹座 : Réglages → Agents → Mes agents.",
       "gotoMine": "Voir mes agents",
       "deployTitle": "Déployer en tant que service",
       "deployBtn": "Déployer",
@@ -3123,7 +3197,8 @@
       "action": "Essayer dans un espace de travail",
       "busy": "Installation…",
       "unpublished": "Ce brouillon n'a jamais été publié — publiez d'abord une version ; une installation ne peut prendre qu'une version publiée.",
-      "started": "Installé dans votre espace de travail (v{{version}}) — ouverture de la conversation."
+      "started": "Installé dans votre espace de travail (v{{version}}) — ouverture de la conversation.",
+      "tried": "Essayé v{{version}}"
     },
     "relation": {
       "never": "Pas encore publié",
@@ -4113,7 +4188,11 @@
     "tpl": {
       "awaitStart": "Équipe d'agents montée depuis le gabarit (tout en pause) — vérifiez puis démarrez",
       "start": "Démarrer",
-      "newer": "Le gabarit a une version plus récente v{{v}} (l'équipe active n'est pas touchée)"
+      "newer": "Le gabarit a une version plus récente v{{v}} (l'équipe active n'est pas touchée)",
+      "upgrade": "Mettre à jour vers le gabarit",
+      "confirmTitle": "Mettre l'équipe à jour vers le nouveau gabarit",
+      "confirmBody": "Les postes sont rapprochés par ref stable : les nouveaux sont ajoutés, les postes retirés sont mis au repos mais gardent leur historique, et les postes communs conservent leur id et leur état d'exécution. Aucun historique n'est supprimé.",
+      "upgraded": "Équipe mise à jour vers le nouveau gabarit"
     },
     "stream": {
       "title": "Dernières livraisons",
@@ -4319,6 +4398,8 @@
       "alreadyRunning": "Un tour est déjà en cours — la livraison s'y joint",
       "effort": "Profondeur de raisonnement",
       "effortInherit": "Hériter (équipe/cellule)",
+      "harness": "Harness d'exécution",
+      "harnessInherit": "Hériter (plateforme)",
       "contextBudget": "Budget de contexte (tokens/tour)",
       "contextBudgetUnlimited": "Illimité",
       "contextBudgetInvalid": "Le budget doit être un entier positif (tokens par tour)",
@@ -4468,6 +4549,8 @@
     "searchEmpty": "Aucune équipe correspondante"
   },
   "facetCurate": {
+    "loading": "Chargement…",
+
     "gaps": {
       "title": "Champs d'affichage manquants",
       "lead": "Champs facultatifs que l'auteur n'a pas encore rédigés : ici on demande s'ils sont déclarés, pas s'ils sont traduits. Un paquet sans eux se publie quand même, mais sa carte ne peut que se rabattre sur la description.",
@@ -4517,7 +4600,8 @@
     "featuredLabel": "Mise en avant",
     "coverageLabel": "Couverture anglaise",
     "coverageFull": "Couverture anglaise complète",
-    "usageNone": "Aucun usage enregistré ces 7 derniers jours",
+    "usageUnion": "Yizuo {{chat}} · Wanxing {{external}} · {{total}} tours au total",
+    "usageNone": "Aucun usage enregistré ces 7 derniers jours (Yizuo + Wanxing)",
     "dirty": "Modifications non enregistrées",
     "save": "Enregistrer",
     "saving": "Enregistrement…"
@@ -4578,6 +4662,13 @@
       "chatKeyPlaceholder": "Clé de conversation avec ce bot",
       "bind": "Lier",
       "delete": "Supprimer"
+    },
+    "subscriptions": {
+      "title": "Mes abonnements",
+      "hint": "Les abonnements sont enregistrés ici ; l'installation dans un runtime se fait dans 壹座.",
+      "empty": "Aucun abonnement pour l'instant — abonnez-vous depuis le marché.",
+      "subscribedAt": "Abonné le {{date}}",
+      "installLink": "Installer dans 壹座"
     },
     "dashboards": {
       "title": "Mes tableaux de bord",

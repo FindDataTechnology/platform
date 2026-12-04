@@ -69,6 +69,41 @@ export async function createBinding({ platform, tenantId = null, credentials, su
 }
 
 /**
+ * Probe a credential against the platform without saving anything
+ * (self-serve-channel-onboarding 4.3). Returns { ok:true } or throws an Error
+ * carrying `.failure` (unreachable / bad-signature / invalid-credentials) and
+ * `.detail`, exactly the classification fd-bot's /v1/onboarding uses.
+ *
+ * A 404/405 means the fd-bot in front of us predates the probe endpoint; that
+ * is "cannot check yet", not "bad credential", so it resolves ok with
+ * `skipped:"unsupported"` and the normal create path still runs.
+ */
+export async function probeHandshake({ platform, credentials, fetchImpl = null }) {
+  const doFetch = (url, init) => fetchWithTimeout(url, init, { fetchImpl, timeoutMs: 12_000 });
+  let r;
+  try {
+    r = await doFetch(`${FD_BOT_URL()}/v1/handshake`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...internalAuthHeaders() },
+      body: JSON.stringify({ platform, credentials }),
+    });
+  } catch (err) {
+    throw Object.assign(new Error(err.message), { fdBotUnreachable: true });
+  }
+  const text = await r.text();
+  if (r.ok) return { ok: true };
+  if (r.status === 404 || r.status === 405) return { ok: true, skipped: "unsupported" };
+  let body = {};
+  try { body = JSON.parse(text); } catch { /* non-JSON refusal */ }
+  const err = new Error(body.detail || body.error || `handshake failed (${r.status})`);
+  err.failure = ["unreachable", "bad-signature", "invalid-credentials"].includes(body.failure)
+    ? body.failure
+    : "unreachable";
+  err.detail = body.detail || text.slice(0, 200);
+  throw err;
+}
+
+/**
  * Send through fd-bot. Returns fd-bot's own verdict shape:
  *   { ok:true } | { ok:false, failure, detail }
  * A transport failure (service down) THROWS — the caller must report it as

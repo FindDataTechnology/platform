@@ -47,6 +47,7 @@ import { decideFleetServiceDoor, FLEET_SERVICE_PATH_RE, FLEET_SERVICE_TOKEN_HEAD
 import { renderBindCodePage } from "./mp-bind-page.js";
 import { createShareRegistry, createRateLimiter } from "./share.js";
 import { createPackRegistry, registerPackRoutes } from "./packs.js";
+import { mergeUsageRows } from "./usage-union.js";
 import { registerVendorRoutes } from "./vendors.js";
 import { registerOnboardingRoutes } from "./vendor-onboarding.js";
 import { registerMarketRoutes } from "./market.js";
@@ -271,7 +272,7 @@ function loginHeroEnv() {
     return null;
   }
 }
-app.get("/api/config", (req, res, next) => {
+app.get("/api/config", async (req, res, next) => {
   if (resolveUser(req)?.email) return next();
   res.json({
     documentsEnabled: true,
@@ -280,7 +281,7 @@ app.get("/api/config", (req, res, next) => {
     // `ownerInbox` below: the web reads /api/config once at boot from the
     // gateway before any cell exists, so a cell-only field is invisible on a
     // hosted deployment. Summary only — no file paths leave the server.
-    kernel: kernelSummary(),
+    kernel: await kernelSummary(),
     packMarketplace: process.env.PACK_MARKETPLACE === "1",
     assistantName: brandingEnv("ASSISTANT_NAME"),
     companyName: brandingEnv("COMPANY_NAME"),
@@ -1290,6 +1291,9 @@ const zhiyu = registerZhiyuRoutes(app, {
   // Team accounts need to know who can answer for a team (add-zhiyu-team-account).
   servingResolver,
   accountRoomSeeder: seederHolder,
+  // Cell token → owner (fix-cross-tenant-machine-credential-exposure 2.1): the
+  // IM bridge checks room ownership against the cell that presented the token.
+  cellOwnerOf: (cellId) => cellRegistryDb?.get(cellId)?.ownerEmail || registry.cells.get(cellId)?.email || null,
   // Same seam the summon plan and the fleet-room bridge use (one definition,
   // above) — a create request's fleet id is verified against the OWNER'S OWN
   // cell, never trusted from the body.
@@ -1414,6 +1418,14 @@ app.post("/api/bots/index", express.json(), (req, res) => {
     return res.status(400).json({ error: "kind (bot|binding|website) and non-empty keys[] are required" });
   }
   const ownerEmail = cellRegistryDb.get(cellId)?.ownerEmail || registry.cells.get(cellId)?.email || null;
+  // A key already registered to another cell is that cell's routing identity;
+  // overwriting it would silently re-point its inbound traffic (DoS / hijack).
+  // fix-cross-tenant-machine-credential-exposure 3.1.
+  const foreign = keys.filter((key) => {
+    const existing = cellRegistryDb.botIndexGet(key);
+    return existing && existing.cellId !== cellId;
+  });
+  if (foreign.length) return res.status(409).json({ error: "key already owned by another cell", keys: foreign });
   for (const key of keys) cellRegistryDb.botIndexPut({ key, kind, cellId, ownerEmail });
   res.json({ indexed: keys.length });
 });
@@ -1587,11 +1599,7 @@ function listCellDirs() {
 // topology a user exists in exactly one cell, so summing per-cell DISTINCT
 // users is exact, not an approximation. The cell-level twin route
 // (server/routes/pack-usage.js) serves single-cell dev/e2e shapes.
-app.get("/api/ops/pack-usage", async (req, res) => {
-  const token = process.env.PACK_USAGE_TOKEN?.trim();
-  if (!token) return res.status(503).json({ error: "pack usage surface not configured on this deployment" });
-  if (req.headers.authorization !== `Bearer ${token}`) return res.status(401).json({ error: "ops credential required" });
-  const windowDays = Math.min(Math.max(Number(req.query.days) || 7, 1), 365);
+async function aggregateCellPackUsage(windowDays) {
   const since = Date.now() - windowDays * 86_400_000;
   const merged = new Map(); // packId(null=packless) → {turns, activeUsers, lastUsedAt}
   let cellsSeen = 0;
@@ -1621,10 +1629,68 @@ app.get("/api/ops/pack-usage", async (req, res) => {
     }
   }
   const rows = [...merged.values()].sort((a, b) => b.turns - a.turns);
+  return { windowDays, cells: cellsSeen, rows };
+}
+
+app.get("/api/ops/pack-usage", async (req, res) => {
+  const token = process.env.PACK_USAGE_TOKEN?.trim();
+  if (!token) return res.status(503).json({ error: "pack usage surface not configured on this deployment" });
+  if (req.headers.authorization !== `Bearer ${token}`) return res.status(401).json({ error: "ops credential required" });
+  const windowDays = Math.min(Math.max(Number(req.query.days) || 7, 1), 365);
+  const { cells, rows } = await aggregateCellPackUsage(windowDays);
   res.json({
     windowDays,
-    cells: cellsSeen,
+    cells,
     weeklyActivePacks: rows.filter((r) => r.packId && r.activeUsers >= 1).length,
+    rows,
+  });
+});
+
+// External turns per agent slug, from the wanxing facade's public catalog.
+// Absent config or an unreachable facade degrades to null (the board then
+// shows the chat lane alone) — never a fabricated zero.
+// shortcut: only the public catalog is read, so a private agent's external
+// turns stay invisible here; widen to an ops-gated per-pack ledger if needed.
+async function wanxingCatalogAgents() {
+  const base = (process.env.WANXING_FACADE_URL || "").trim().replace(/\/+$/, "");
+  if (!base) return null;
+  try {
+    const r = await fetch(`${base}/api/wanxing/v1/agents`, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!r.ok) return null;
+    const body = await r.json();
+    return Array.isArray(body?.agents) ? body.agents : null;
+  } catch {
+    return null;
+  }
+}
+
+// ── Usage union (union-facet-wanxing-usage-telemetry): the curation board's
+// usage column reads BOTH ledgers. Chat turns are the per-cell
+// pack_usage_events aggregate; external turns are the wanxing catalog's
+// `turns7d` (A2A + chat lanes), joined to pack ids through the deployment
+// bookkeeping. A pack used only externally must not render as "no usage".
+app.get("/api/ops/usage-union", async (req, res) => {
+  const token = process.env.PACK_USAGE_TOKEN?.trim();
+  if (!token) return res.status(503).json({ error: "pack usage surface not configured on this deployment" });
+  if (req.headers.authorization !== `Bearer ${token}`) return res.status(401).json({ error: "ops credential required" });
+  const windowDays = Math.min(Math.max(Number(req.query.days) || 7, 1), 365);
+  const [{ cells, rows: chatRows }, deployments, agents] = await Promise.all([
+    aggregateCellPackUsage(windowDays),
+    servingDeployments(),
+    wanxingCatalogAgents(),
+  ]);
+  const rows = mergeUsageRows({ chatRows, deployments: deployments ?? [], agents: agents ?? [] });
+  res.json({
+    windowDays,
+    wanxingWindowDays: 7,
+    cells,
+    // null = facade unavailable, so the caller can say the external lane is
+    // degraded instead of reading a zero as "no external traffic".
+    wanxingAvailable: agents !== null,
+    weeklyActivePacks: rows.filter((r) => r.packId && (r.chatTurns > 0 || r.wanxingTurns7d > 0)).length,
     rows,
   });
 });

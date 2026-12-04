@@ -6,7 +6,7 @@
 // 交易可见性由身份决定（D2）：`useAuthStore().authenticated` 为真才有订阅卡；
 // 未登录看到说明行 + 登录入口，不是置灰按钮。
 import { useCallback } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useChatStore } from "@platform/core";
 
@@ -14,10 +14,17 @@ import { useAuthStore } from "@/hooks/useAuth";
 import { PackDetailPage } from "@/components/packs/PackDetailPage";
 import { PageShell } from "@/components/ui/page-shell";
 import { STUDIO_ORIGIN } from "@/lib/studio-origin";
+import { parseCrossDomainTrial } from "@/lib/trialHandoff";
 
 export function AgentPackDetailPage() {
   const { t } = useTranslation();
   const { packId } = useParams();
+  const [searchParams] = useSearchParams();
+  // Cross-domain trial (fix-cross-domain-trial-handoff): `/agents/<id>?trial=1&v=N`
+  // is the Studio's "装进工作台试用" landing. The detail page owns the install.
+  const handoff = parseCrossDomainTrial(searchParams);
+  const trialRequest =
+    handoff?.trial && handoff.packId === packId ? { version: handoff.version } : null;
   const navigate = useNavigate();
   const auth = useAuthStore();
   const setComposerDraft = useChatStore((s) => s.setComposerDraft);
@@ -56,6 +63,7 @@ export function AgentPackDetailPage() {
         // 分享链接——share 面只存在于谦面（facet `/t/<slug>`），跨域新开。
         onGotoConsole={(fleetId) => navigate(`/fleets/${encodeURIComponent(fleetId)}/console`)}
         onGotoBoard={(slug) => window.open(`${STUDIO_ORIGIN}/t/${encodeURIComponent(slug)}`, "_blank", "noopener")}
+        trialRequest={trialRequest}
       />
     </PageShell>
   );

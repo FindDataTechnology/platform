@@ -1,11 +1,15 @@
-// The three-tab shell: 对话 / 定时任务 / 资源库 (grill decision Q5 — native
-// tab idiom instead of the mini program's chat-only home). The pairing gate
-// redirects here pre-pairing, so tabs never render without an instance.
+// The tab shell: 对话 / 待办 / 定时 / 资源 are kernel tabs and always render.
+// Pack-declared entries (currently 智语) render only when /api/config's
+// resolvedLayout.declared names them (mobile-tabs-follow-declared-surfaces);
+// when the server ships no declared field the pre-change list is kept whole.
+// The pairing gate redirects here pre-pairing, so tabs never render without an
+// instance.
 
-import { Tabs, Redirect } from "expo-router";
+import { Tabs, Redirect, usePathname } from "expo-router";
 import { Text } from "react-native";
 import { useTranslation } from "react-i18next";
 import { palette } from "@/components/palette";
+import { tabDeclared } from "@/lib/declared-surfaces";
 import { useAppStore } from "@/store/app-store";
 
 function TabIcon({ glyph, focused }: { glyph: string; focused: boolean }) {
@@ -19,7 +23,13 @@ function TabIcon({ glyph, focused }: { glyph: string; focused: boolean }) {
 export default function TabsLayout() {
   const { t } = useTranslation();
   const paired = useAppStore((s) => Boolean(s.baseUrl && s.token));
+  const declaredNav = useAppStore((s) => s.declaredNav);
+  const pathname = usePathname();
+  const zhiyuVisible = tabDeclared(declaredNav, "zhiyu");
   if (!paired) return <Redirect href="/pair" />;
+  // A deep link into an uninstalled pack's tab lands on chat, never a blank
+  // shell (the screen still exists but its surface is not declared).
+  if (!zhiyuVisible && pathname.startsWith("/zhiyu")) return <Redirect href="/" />;
 
   return (
     <Tabs
@@ -62,10 +72,14 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="zhiyu"
-        options={{
-          title: t("tabs.zhiyu"),
-          tabBarIcon: ({ focused }) => <TabIcon glyph="◈" focused={focused} />,
-        }}
+        options={
+          zhiyuVisible
+            ? {
+                title: t("tabs.zhiyu"),
+                tabBarIcon: ({ focused }) => <TabIcon glyph="◈" focused={focused} />,
+              }
+            : { href: null }
+        }
       />
     </Tabs>
   );

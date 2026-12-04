@@ -24,6 +24,7 @@ import { splitToolTarget } from "./tool-turn.js";
 import { rosterPresetId } from "../dsh-profile.js";
 import { MODEL_ID_RE } from "../lib/pack-manifest.js";
 import { validateOrchestration } from "./fleet-orchestration.js";
+import { assertPromptPlaceholders } from "./prompt-placeholders.js";
 import * as cron from "../cron.js";
 
 // ── tuning knobs (read per call, pack-policy convention) ────────────────────
@@ -241,6 +242,18 @@ export function validateFleetDraft(db, draft, { resolver = resolveFleetTarget } 
     if (!promptTemplate || typeof promptTemplate !== "string") {
       errors.push({ error: `${at}.cadence.promptTemplate is required when a cadence is set`, entry: at });
       continue;
+    }
+    // Same placeholder gate as the cron write face: a cadence template with an
+    // unknown `{{…}}` would otherwise materialize into a task that dies every
+    // fire. Tool posts' template IS JSON arguments (not interpolated) — exempt.
+    const cadenceKind = op.op === "add" ? op.targetKind : (op.targetKind ?? byRef.get(op.ref)?.targetKind);
+    if (cadenceKind !== "tool") {
+      try {
+        assertPromptPlaceholders(promptTemplate);
+      } catch (err) {
+        errors.push({ error: `${at}.cadence.promptTemplate: ${err.message}`, entry: at });
+        continue;
+      }
     }
     const opWarnings = [];
     const period = cronPeriodMs(expr, tz || null);

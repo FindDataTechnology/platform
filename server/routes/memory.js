@@ -5,6 +5,7 @@
 // 的 visibility 读面（/memory）：scope/layer/tier/tag/time 筛选语义与
 // fd-memory 现状全同，本层只做身份解析与透传，不再多建一套查询语言。
 
+import { createHmac } from "node:crypto";
 import { cellMemoryConfig, personTokenFor, memberTokenFor } from "@finddatatechnology/yongyi-client";
 import * as dbModule from "../../db.js";
 import { memoryRows, unexecutedMemory, declarationFor } from "../../lib/pack-memory.js";
@@ -30,6 +31,17 @@ function intParam(v, def, min, max) {
   return Math.min(max, Math.max(min, Math.trunc(n)));
 }
 
+// The paas half of team-to-team-memory-sharing: a fleet root's grant/audit
+// calls must carry a short-lived HMAC assertion the memory service verifies
+// (base64url(JSON{fleetId, owner, exp}) + "." + base64url(HMAC-SHA256)).
+// Without FD_MEMORY_GATEWAY_SECRET (the same value the memory service holds)
+// team sharing fails closed — a bare deployment token must never be enough.
+function fleetOwnerAssertion(fleetId, ownerEmail, secret, nowMs = Date.now()) {
+  const payload = Buffer.from(JSON.stringify({ fleetId, owner: ownerEmail, exp: Math.floor(nowMs / 1000) + 60 })).toString("base64url");
+  const sig = createHmac("sha256", secret).update(payload).digest("base64url");
+  return `${payload}.${sig}`;
+}
+
 export function registerMemoryRoutes(ctx) {
   const { app } = ctx;
   // Injection seam for the declaration preview: an ESM namespace object cannot be
@@ -40,6 +52,10 @@ export function registerMemoryRoutes(ctx) {
   // Same test seam as getInstalledPack: the team route's guards are exercised
   // without standing up a real fd-memory MCP endpoint.
   const promotePage = typeof ctx?.promoteMemoryPage === "function" ? ctx.promoteMemoryPage : promoteMemoryPage;
+  // Team-sharing seams: the fleet store and the member-token minter are
+  // exercised without a real fleet DB / memory mint endpoint in tests.
+  const getFleetDb = typeof ctx?.getFleetDatabase === "function" ? ctx.getFleetDatabase : getFleetDatabase;
+  const mintMemberToken = typeof ctx?.mintMemberToken === "function" ? ctx.mintMemberToken : memberTokenFor;
 
   // GET /api/memory/entries — owner 范围（person 令牌，fd-memory 侧按 scope
   // 解析本人 root）。same 原生语义：agent 令牌不入此面。
@@ -349,4 +365,91 @@ export function registerMemoryRoutes(ctx) {
       return res.status(503).json({ error: String(err?.message ?? err), code: "memory_unavailable" });
     }
   });
+
+  // ── Team-to-team shared memory (team-to-team-memory-sharing 3.1/3.3) ──────
+  //
+  // The owner of a fleet may grant its `shared` partition to another team or
+  // person, revoke it, audit who read it, and list current grantees. Every
+  // call is owner-scoped here AND carries the short-lived HMAC assertion
+  // fd-memory verifies; a deployment token alone is never enough. Read-only,
+  // shared-only, and immediately revocable are enforced by the service.
+  //
+  // `withTeamOwner` resolves config + fleet + owner + token + assertion once
+  // so the three routes cannot drift on the security checks.
+  async function withTeamOwner(req, res, run) {
+    try {
+      const cfg = cellMemoryConfig(process.env);
+      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_unavailable" });
+      const fleetId =
+        typeof req.body?.fleetId === "string" ? req.body.fleetId.trim()
+          : typeof req.query?.fleetId === "string" ? req.query.fleetId.trim()
+            : "";
+      if (!fleetId) return res.status(400).json({ error: "fleetId_required", code: "fleetId_required" });
+      const fleet = getFleetDb().getFleet(fleetId);
+      if (!fleet) return res.status(404).json({ error: "fleet not found", code: "fleet_not_found" });
+      if (!req.user?.email) return res.status(401).json({ error: "未登录", code: "unauthenticated" });
+      if (fleet.ownerEmail !== req.user.email) {
+        return res.status(403).json({ error: "只有团队主人才能管理共享授权", code: "not_owner" });
+      }
+      const secret = String(process.env.FD_MEMORY_GATEWAY_SECRET || "");
+      if (!secret) return res.status(503).json({ error: "团队共享未配置", code: "memory_unavailable" });
+      const token = await mintMemberToken(cfg, { packId: fleet.id, memberId: "shared", ownerEmail: fleet.ownerEmail });
+      if (!token) return res.status(503).json({ error: "记忆令牌不可用", code: "memory_unavailable" });
+      const assertion = fleetOwnerAssertion(fleetId, fleet.ownerEmail, secret);
+      return await run({ cfg, fleet, token, assertion });
+    } catch (err) {
+      return res.status(503).json({ error: String(err?.message ?? err), code: "team_share_failed" });
+    }
+  }
+
+  async function teamUpstream(res, url, init) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const r = await fetch(url, { ...init, signal: controller.signal });
+      const doc = await r.json().catch(() => ({}));
+      return res.status(r.ok ? 200 : r.status).json(doc);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  app.post("/api/memory/team-grant", (req, res) =>
+    withTeamOwner(req, res, ({ cfg, token, assertion }) => {
+      const reader = typeof req.body?.reader === "string" ? req.body.reader.trim() : "";
+      // Reader roots are `d-<fleetId>` (team) or `u-<email>` (person); never a
+      // member's private partition (`d--<fleet>-<member>` is not a root key).
+      if (!/^[du]-[^\s]{1,190}$/.test(reader)) {
+        return res.status(400).json({ error: "reader_required", code: "reader_required" });
+      }
+      return teamUpstream(res, `${cfg.url}/memory/shared/grant`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          reader,
+          partition: "shared",
+          assertion,
+          revoke: req.body?.revoke === true,
+          note: typeof req.body?.note === "string" ? req.body.note : "",
+        }),
+      });
+    }),
+  );
+
+  app.get("/api/memory/team-grants", (req, res) =>
+    withTeamOwner(req, res, ({ cfg, token, assertion }) => {
+      const u = new URL(`${cfg.url}/memory/shared/grants`);
+      u.searchParams.set("assertion", assertion);
+      return teamUpstream(res, u, { headers: { authorization: `Bearer ${token}` } });
+    }),
+  );
+
+  app.get("/api/memory/team-reads", (req, res) =>
+    withTeamOwner(req, res, ({ cfg, token, assertion }) => {
+      const u = new URL(`${cfg.url}/memory/shared/reads`);
+      u.searchParams.set("assertion", assertion);
+      u.searchParams.set("limit", String(intParam(req.query?.limit, 100, 1, 500)));
+      return teamUpstream(res, u, { headers: { authorization: `Bearer ${token}` } });
+    }),
+  );
 }

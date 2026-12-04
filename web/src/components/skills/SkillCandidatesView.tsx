@@ -50,6 +50,14 @@ export function SkillCandidatesView() {
     void reload();
   }, [reload]);
 
+  // Another client's promote/reject lands as `skills_changed`; re-read so this
+  // candidate list does not sit on the old set until a manual reload.
+  useEffect(() => {
+    const onChanged = () => void reload();
+    window.addEventListener("skills_changed", onChanged);
+    return () => window.removeEventListener("skills_changed", onChanged);
+  }, [reload]);
+
   const act = async (id: string, verb: "evaluate" | "promote" | "reject") => {
     setBusy(id);
     setError(null);

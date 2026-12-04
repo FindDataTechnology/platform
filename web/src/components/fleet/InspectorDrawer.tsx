@@ -25,6 +25,7 @@ import { useChatStore } from "@platform/core";
 import { fetchVoiceCatalog, type VoiceCatalog } from "@/lib/voice";
 import { objectUrl } from "@/lib/object-links";
 import { ObjectSummary } from "@/components/fleet/ObjectSummary";
+import { EXECUTE_HARNESS_IDS } from "@/lib/harness-catalog";
 
 // ── shapes (mirrors of the page's MemberView slices, kept local) ────────────
 
@@ -40,6 +41,9 @@ export interface InspectorMember {
   fallbackModel: string | null;
   /** Declared thinking depth (add-agent-config-dims); null = inherit. */
   effort: string | null;
+  /** Execution harness (unify-harness-capability-domain 3.3): a catalog
+   *  execute-capable id, or null = inherit the deployment default. */
+  harness?: string | null;
   /** Declared per-turn context budget; null = unlimited. */
   contextBudget: number | null;
   /** Run concurrency read face (fleet-run-concurrency 3.1): four numbers, plus
@@ -196,6 +200,7 @@ export function MemberInspector({
   const [model, setModel] = useState(member.model ?? "");
   const [fallbackModel, setFallbackModel] = useState(member.fallbackModel ?? "");
   const [effort, setEffort] = useState(member.effort ?? "");
+  const [harness, setHarness] = useState(member.harness ?? "");
   const [contextBudget, setContextBudget] = useState(member.contextBudget != null ? String(member.contextBudget) : "");
   // 并行份数与工作台（fleet-run-concurrency 5.1）：空串 = 未声明（继承）。
   const [concurrency, setConcurrency] = useState(member.concurrency?.declared != null ? String(member.concurrency.declared) : "");
@@ -335,6 +340,7 @@ export function MemberInspector({
       model: model.trim() || null,
       fallbackModel: fallbackModel.trim() || null,
       ...(effortLevels.length ? { effort: effort || null } : {}),
+      harness: harness.trim() || null,
       contextBudget: budgetNum,
       concurrency: concNum,
       workbench,
@@ -575,6 +581,23 @@ export function MemberInspector({
                     </select>
                   </div>
                 ) : null}
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="ins-harness">{t("fleets.inspector.harness")}</Label>
+                  <select
+                    id="ins-harness"
+                    value={harness}
+                    onChange={(e) => setHarness(e.target.value)}
+                    data-testid="inspector-harness"
+                    className="h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+                  >
+                    <option value="">{t("fleets.inspector.harnessInherit")}</option>
+                    {EXECUTE_HARNESS_IDS.map((id) => (
+                      <option key={id} value={id}>
+                        {id}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <Label htmlFor="ins-budget">{t("fleets.inspector.contextBudget")}</Label>
                 <Input
                   id="ins-budget"

@@ -42,6 +42,7 @@ import { validateFleetDraft, applyFleetDraft } from "../fleet-architect.js";
 import { buildConsoleViewModel } from "../console-blocks/index.js";
 import { surfaceCandidateStore } from "../surface-candidates.js";
 import { splitToolTarget } from "../tool-turn.js";
+import { assertPromptPlaceholders } from "../prompt-placeholders.js";
 import { resolveServerEndpoint, resolveStdioServerConfig } from "../../lib/action-executor.js";
 import { classifyProvenance, classifyRuling, deriveOwnerGrade, isAgentRuling, agentCoord } from "../../lib/precedent-grade.js";
 import { auditorAllowedFor, validateAuditorToolFace, AUDITOR_VERDICTS, isVerdict } from "../../lib/auditor-tool-face.js";
@@ -116,7 +117,7 @@ import { memoryRefClientFor, memoryRefSlug } from "../memory-refs.js";
 import * as engine from "../../task-engine.js";
 import { exportFleetToTemplate, buildPromotionContent } from "../fleet-template.js";
 import { createConfigChangeProposal, runIterationCast, retryIterationCast } from "../fleet-iteration.js";
-import { provisionFleetFromTemplate } from "../fleet-provisioner.js";
+import { provisionFleetFromTemplate, upgradeFleetFromTemplate } from "../fleet-provisioner.js";
 import { fleetBindingHealth } from "../../lib/fleet-binding-health.js";
 import * as dbModule from "../../db.js";
 import { familyManagerCopilot } from "../family-manager.js";
@@ -326,7 +327,7 @@ function invalidTargetMessage(kind, id) {
 
 // ── Cadence & KPI validation ────────────────────────────────────────────────
 
-function normalizeCadence(cadence, { confirmed } = {}) {
+function normalizeCadence(cadence, { confirmed, targetKind } = {}) {
   if (cadence === undefined || cadence === null) return { ok: true, cadence: null };
   if (typeof cadence !== "object" || Array.isArray(cadence)) {
     return { ok: false, error: "cadence must be an object or null" };
@@ -339,6 +340,15 @@ function normalizeCadence(cadence, { confirmed } = {}) {
   if (invalid) return { ok: false, error: invalid };
   if (!promptTemplate || typeof promptTemplate !== "string") {
     return { ok: false, error: "cadence.promptTemplate is required when a cadence is set" };
+  }
+  // Unknown `{{…}}` dies every fire at prompt assembly; refuse it at the write
+  // face (tool posts' prompt IS JSON arguments — never interpolated, exempt).
+  if (targetKind !== "tool") {
+    try {
+      assertPromptPlaceholders(promptTemplate);
+    } catch (err) {
+      return { ok: false, error: `cadence.promptTemplate: ${err.message}` };
+    }
   }
   if (tz !== undefined && tz !== null && typeof tz !== "string") {
     return { ok: false, error: "cadence.tz must be an IANA timezone string or null" };
@@ -2593,6 +2603,27 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
 
   // Instantiate a fleet from an installed pack's template section. Install
   // never auto-runs: the fleet is born all-paused with a 待启动 banner.
+  const templateDeps = (db) => ({
+    db,
+    catalogAgentIds: () => new Set(catalog.getChatAgentEntries().map((e) => e.id)),
+    resolveExisting: ({ kind, id }) => {
+      if (kind === "persona") return !!catalog.getChatAgentEntries().some((e) => e.id === id); // persona-only: 蓝图目标类型不含 auditor
+      if (kind === "a2a") {
+        const entry = catalog.getAgentEntry(id);
+        return !!entry && entry.mode === "a2a";
+      }
+      // tool/bot resolve through resolveTarget semantics — the same
+      // authority the member read face uses (mixed-fleet D4).
+      if (kind === "tool" || kind === "bot") {
+        return resolveTarget({ targetKind: kind, targetId: id }).alive;
+      }
+      const cluster = getClusterDatabase().get(id);
+      return !!cluster && cluster.status !== "terminated";
+    },
+    reconcile: (fleetId) =>
+      reconcileFleet({ fleetId, db, cronApi: cron, resolveTarget: targetResolver, rosterPresetId }),
+  });
+
   router.post("/from-template", async (req, res) => {
     try {
       const user = resolveUser(req);
@@ -2616,26 +2647,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         // 参数槽（agent-fleet-templates delta）：向导提供的值；必填缺失/
         // 类型不符 → params-invalid 422 指名缺失槽，零实化痕迹。
         params: req.body?.params && typeof req.body.params === "object" && !Array.isArray(req.body.params) ? req.body.params : null,
-        deps: {
-          db,
-          catalogAgentIds: () => new Set(catalog.getChatAgentEntries().map((e) => e.id)),
-          resolveExisting: ({ kind, id }) => {
-            if (kind === "persona") return !!catalog.getChatAgentEntries().some((e) => e.id === id); // persona-only: 蓝图目标类型不含 auditor
-            if (kind === "a2a") {
-              const entry = catalog.getAgentEntry(id);
-              return !!entry && entry.mode === "a2a";
-            }
-            // tool/bot resolve through resolveTarget semantics — the same
-            // authority the member read face uses (mixed-fleet D4).
-            if (kind === "tool" || kind === "bot") {
-              return resolveTarget({ targetKind: kind, targetId: id }).alive;
-            }
-            const cluster = getClusterDatabase().get(id);
-            return !!cluster && cluster.status !== "terminated";
-          },
-          reconcile: (fleetId) =>
-            reconcileFleet({ fleetId, db, cronApi: cron, resolveTarget: targetResolver, rosterPresetId }),
-        },
+        deps: templateDeps(db),
       });
       if (!out.ok) {
         // params-invalid 是 422 口径（参数不合 ≠ 请求畸形），其余与既往一致。
@@ -2680,6 +2692,42 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.status(out.deduped ? 200 : 201).json(out);
     } catch (err) {
       console.error("[fleets] from-template error:", err.message);
+      res.status(500).json({ error: err.message || "internal error" });
+    }
+  });
+
+  // Explicit owner-initiated template upgrade (upgrade-fleet-template). A
+  // newer installed version is MERGED into the live fleet; merely showing the
+  // cockpit's "new version" notice never writes. Owner-scoped.
+  router.post("/:id/upgrade-template", async (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const { fleet } = owned;
+      const packId = fleet.sourceTemplate?.packId;
+      if (!packId) return res.status(409).json({ error: "fleet has no template origin to upgrade from" });
+      const installed = dbModule.getInstalledPack(packId);
+      if (!installed) return res.status(400).json({ error: `pack '${packId}' is not installed here` });
+      if (!installed.manifest?.fleet) {
+        return res.status(400).json({ error: `pack '${packId}' carries no fleet template` });
+      }
+      const out = await upgradeFleetFromTemplate({
+        existingFleet: fleet,
+        version: installed.version ?? null,
+        manifest: installed.manifest,
+        params: req.body?.params && typeof req.body.params === "object" && !Array.isArray(req.body.params) ? req.body.params : null,
+        deps: templateDeps(getFleetDatabase()),
+      });
+      if (!out.ok) {
+        if (out.code === "params-invalid") {
+          return res.status(422).json({ error: out.error, code: "params-invalid", errors: out.errors ?? [] });
+        }
+        return res.status(400).json({ error: out.error });
+      }
+      syncFleetPlugins(getFleetDatabase());
+      res.status(200).json(out);
+    } catch (err) {
+      console.error("[fleets] upgrade-template error:", err.message);
       res.status(500).json({ error: err.message || "internal error" });
     }
   });
@@ -4863,7 +4911,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           });
         }
       }
-      const cad = normalizeCadence(req.body?.cadence, { confirmed: req.body?.confirmed });
+      const cad = normalizeCadence(req.body?.cadence, { confirmed: req.body?.confirmed, targetKind });
       const cadToolErr = toolCadenceError(targetKind, cad.cadence);
       if (cadToolErr) return res.status(400).json({ error: cadToolErr });
       if (!cad.ok) {
@@ -4993,7 +5041,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         if (fleet.state === "archived") {
           return res.status(409).json({ error: "This fleet is archived — cadence edits are closed" });
         }
-        const cad = normalizeCadence(cadence, { confirmed: req.body?.confirmed });
+        const cad = normalizeCadence(cadence, { confirmed: req.body?.confirmed, targetKind: member.targetKind });
         if (!cad.ok) {
           return res.status(400).json({ error: cad.error, ...(cad.code ? { code: cad.code } : {}) });
         }

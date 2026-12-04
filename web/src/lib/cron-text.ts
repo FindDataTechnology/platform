@@ -8,6 +8,13 @@ import type { TFunction } from "i18next";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
+const INTERVAL_KEY: Record<NonNullable<CronJob["interval"]>["unit"], string> = {
+  minute: "tasks.schedule.everyNMinutes",
+  hour: "tasks.schedule.everyNHours",
+  day: "tasks.schedule.everyNDays",
+  week: "tasks.schedule.everyNWeeks",
+};
+
 export function weekdayLabel(dow: number, locale: string): string {
   // 2023-01-01 was a Sunday — offsetting it yields each weekday once.
   const date = new Date(Date.UTC(2023, 0, 1 + dow));
@@ -52,8 +59,14 @@ export function describeJobSchedule(t: TFunction, job: CronJob, locale: string):
       : "—";
     return t("tasks.schedule.once", { when });
   }
+  // Interval form (add-cron-automation-parity): the every-N rule is the truth and
+  // `cron` is null — render it instead of falling through to "on demand".
   const cron = (job.cron || "").trim();
-  const text = cron ? describeCron(t, cron) : t("tasks.schedule.onDemand");
+  const text = job.interval
+    ? t(INTERVAL_KEY[job.interval.unit], { n: job.interval.number })
+    : cron
+      ? describeCron(t, cron)
+      : t("tasks.schedule.onDemand");
   return job.tz ? `${text} · ${job.tz}` : text;
 }
 

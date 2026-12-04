@@ -254,7 +254,11 @@ registerTeamConsoleProxy(app, { baseUrl: process.env.PLATFORM_INTERNAL_URL });
 // to the packs they belong to. Admin-session-gated here, bearer-gated there.
 // An unconfigured or unreachable source degrades honestly (503); curation
 // itself never depends on it, and this surface never writes.
-app.get("/api/ops/pack-usage", async (req, res) => {
+//
+// The usage-union twin (union-facet-wanxing-usage-telemetry) is the same read
+// with the external (萬星) lane joined in; both ride one proxy so the two
+// gates and the degrade posture cannot drift.
+const proxyOpsUsage = (aggregatePath) => async (req, res) => {
   const user = resolveUser(req);
   if (!user || !adminGroups.some((g) => (user.groups ?? []).includes(g))) {
     return res.status(401).json({ error: "admin session required" });
@@ -264,14 +268,16 @@ app.get("/api/ops/pack-usage", async (req, res) => {
   if (!base || !token) return res.status(503).json({ error: "usage source not configured" });
   const days = Math.min(Math.max(Number(req.query.days) || 7, 1), 365);
   try {
-    const r = await fetch(`${base}/api/ops/pack-usage?days=${days}`, {
+    const r = await fetch(`${base}${aggregatePath}?days=${days}`, {
       headers: { authorization: `Bearer ${token}` },
     });
     res.status(r.status).type("json").send(await r.text());
   } catch (err) {
     res.status(503).json({ error: `usage source unreachable (${err?.message || err})` });
   }
-});
+};
+app.get("/api/ops/pack-usage", proxyOpsUsage("/api/ops/pack-usage"));
+app.get("/api/ops/usage-union", proxyOpsUsage("/api/ops/usage-union"));
 
 // Claude plugin-marketplace face (add-ecosystem-bridge 2.5): the same public
 // read face, shaped as a native Claude Code marketplace.

@@ -85,11 +85,30 @@ export interface BotQr {
   error?: string;
 }
 
+// Handshake failure classes returned by POST/PATCH /api/bots
+// (self-serve-channel-onboarding 4.3). The page turns each into a concrete fix.
+export type BotHandshakeFailure = "unreachable" | "bad-signature" | "invalid-credentials";
+
+export interface BotApiError extends Error {
+  failure?: BotHandshakeFailure;
+  detail?: string;
+}
+
 async function jsonOrThrow<T>(res: HttpResponse): Promise<T> {
   if (!res.ok) {
     let msg = `HTTP ${res.status}`;
-    try { const j = await res.json(); if (j?.error) msg = j.error; } catch { /* ignore */ }
-    throw new Error(msg);
+    let failure: BotHandshakeFailure | undefined;
+    let detail: string | undefined;
+    try {
+      const j = await res.json();
+      if (j?.error) msg = j.error;
+      if (j?.failure) failure = j.failure;
+      if (j?.detail) {
+        detail = String(j.detail);
+        msg = `${msg}: ${detail}`;
+      }
+    } catch { /* non-JSON body */ }
+    throw Object.assign(new Error(msg), { failure, detail });
   }
   return res.json() as Promise<T>;
 }

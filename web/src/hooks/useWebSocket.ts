@@ -76,6 +76,15 @@ export function useWebSocket(enabled: boolean, identityKey = "") {
           const lc = msg as { line?: string };
           window.dispatchEvent(new CustomEvent("line_credential_stale", { detail: lc }));
         }
+        // List-mutation events (refresh-mutated-lists-on-events): re-dispatch
+        // as window events so the mounted lists can re-read, same seam as
+        // board_changed. Refresh-only — the write already landed server-side.
+        if ((msg as { type?: string }).type === "skills_changed") {
+          window.dispatchEvent(new CustomEvent("skills_changed"));
+        }
+        if ((msg as { type?: string }).type === "decision_revoked") {
+          window.dispatchEvent(new CustomEvent("decision_revoked", { detail: msg }));
+        }
         // Fresh-session arrival (chat-input-focus): the server marks the load
         // of a session THIS client just created (New chat button, /new). The
         // chat page listens and focuses the composer — one signal for every

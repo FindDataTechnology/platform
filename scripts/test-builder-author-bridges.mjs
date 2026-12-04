@@ -113,6 +113,31 @@ test("pack bridge: save updates an existing draft by id", async () => {
   }
 });
 
+test("pack bridge: save carries the four declarative modules into the draft (harness-library-modules 3.5)", async () => {
+  const server = httpApp((app) => registerPackAuthorRoutes(app, { cellUserEmail: "owner@test" }));
+  const db = await import("../db.js");
+  try {
+    const withModules = PACK_MANIFEST();
+    withModules.instructions = [{ title: "语气", content: "保持简洁。" }];
+    withModules.commands = [{ name: "digest-now", description: "立即整理", prompt: "整理本周要点" }];
+    withModules.rules = [{ name: "facts-first", content: "先列事实再下结论。" }];
+    withModules.subagents = [{ name: "proofreader", description: "校对员", prompt: "找出错别字", skills: ["weekly-digest"] }];
+    const saved = await call(server, "POST", "/api/pack-author/save", { manifest: withModules });
+    assert.equal(saved.status, 201, JSON.stringify(saved.body));
+    const draft = db.getPackDraft(saved.body.draft.id);
+    assert.deepEqual(draft.entries.instructions, withModules.instructions);
+    assert.deepEqual(draft.entries.commands, withModules.commands);
+    assert.deepEqual(draft.entries.rules, withModules.rules);
+    assert.deepEqual(draft.entries.subagents, withModules.subagents);
+    // Absent modules stay absent — an ordinary pack's entries are unchanged.
+    const plain = await call(server, "POST", "/api/pack-author/save", { manifest: PACK_MANIFEST() });
+    const plainDraft = db.getPackDraft(plain.body.draft.id);
+    assert.ok(!("instructions" in plainDraft.entries) && !("commands" in plainDraft.entries), "absent modules stay absent");
+  } finally {
+    server.close();
+  }
+});
+
 // ── toolset narrowness (the structural no-越权 guarantee) ───────────────────
 
 test("MCP children: toolsets carry no owner-gate verbs", async () => {
