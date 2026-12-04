@@ -27,7 +27,7 @@ import PageHeader from "@/components/PageHeader";
 import { drawAllCharts, registerChart } from "@/lib/charts";
 import { canPreviewFile, canShareFile, previewStoredFile, shareFileToChat } from "@/lib/file-transfer";
 import { formatSize, loadResources, saveErrorText, subscribeResources } from "@/lib/resources";
-import { appendUnique } from "@/lib/pagination";
+import { mergePage } from "@/lib/pagination";
 import { runtime } from "@/lib/runtime";
 
 type Filter = "all" | "chart" | "file";
@@ -213,17 +213,28 @@ export default function ResourcesPage() {
   const totalRef = useRef(0);
   totalRef.current = total;
   const loadingMore = useRef(false);
+  // 代次号:每次 load()(含过滤切换)自增。在途的 loadMore/旧 load 返回时若代次
+  // 已变,整份丢弃——否则旧过滤的结果会 append 进新过滤的列表,出现混合卡片。
+  const genRef = useRef(0);
 
   const load = useCallback(async () => {
+    const gen = ++genRef.current;
+    // 过滤切换即取消在途触底请求,避免它稍后把旧结果写回。
+    loadingMore.current = false;
     setLoading(true);
     setError(null);
     const result = await loadResources({
       type: filterRef.current === "all" ? undefined : filterRef.current,
     });
+    const merged = mergePage({ items: [], total: 0 }, result, {
+      append: false,
+      current: gen === genRef.current,
+    });
+    if (!merged) return; // 已被更新的 load 取代
     setSupported(result.supported);
-    setItems(result.items);
-    setTotal(result.total);
-    if (result.error) setError(result.error);
+    setItems(merged.items);
+    setTotal(merged.total);
+    setError(merged.error);
     setLoading(false);
   }, []);
 
@@ -231,16 +242,23 @@ export default function ResourcesPage() {
   // 没有更多(total 已到)或正在加载时不发请求。
   const loadMore = useCallback(async () => {
     if (loadingMore.current || itemsRef.current.length >= totalRef.current) return;
+    const gen = genRef.current;
     loadingMore.current = true;
     const result = await loadResources({
       type: filterRef.current === "all" ? undefined : filterRef.current,
       offset: itemsRef.current.length,
     });
-    setSupported(result.supported);
-    setItems((prev) => appendUnique(prev, result.items));
-    setTotal(result.total);
-    if (result.error) setError(result.error);
     loadingMore.current = false;
+    const merged = mergePage(
+      { items: itemsRef.current, total: totalRef.current },
+      result,
+      { append: true, current: gen === genRef.current },
+    );
+    if (!merged) return; // 过滤已切换,丢弃旧响应
+    setSupported(result.supported);
+    setItems(merged.items);
+    setTotal(merged.total); // 失败时保留旧 total,触底不会因此关闭
+    setError(merged.error);
   }, []);
 
   // 每次进入页面 + 收到 resources_changed 都重新拉取(无需手动刷新)。
