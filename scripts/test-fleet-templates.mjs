@@ -1205,3 +1205,85 @@ test("web: cockpit offers an owner-confirmed upgrade wired to upgrade-template, 
     }
   }
 });
+
+// ── upgrade is strictly forward (downgrade must never look like an update) ──
+test("route: downgrade is not an update — cockpit says false and upgrade is 409", async () => {
+  // Born at v2, then a downgrade installs v1. The old `!==` labeled this
+  // "newer" and the unguarded route would roll the fleet back.
+  seedInstalledPack("pack_down", "2.0.0", goodManifest());
+  const app = express();
+  app.use(express.json());
+  createFleetRoutes(app, { authEnabled: false, cellUserEmail: "owner@test", fleetTargetResolver: ALIVE, currentPreset: null });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = (method, p, body) =>
+    fetch(`${base}${p}`, { method, headers: body !== undefined ? { "content-type": "application/json" } : {}, body: body !== undefined ? JSON.stringify(body) : undefined })
+      .then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
+  try {
+    const created = await call("POST", "/api/fleets/from-template", { packId: "pack_down" });
+    assert.equal(created.status, 201);
+    const id = created.body.fleet.id;
+    assert.equal(fleetDb.getFleet(id).sourceTemplate.version, "2.0.0");
+
+    // Green arm: v1 installed under a v2 fleet → NOT newer.
+    seedInstalledPack("pack_down", "1.0.0", goodManifest());
+    const cockpit = await call("GET", `/api/fleets/${id}/cockpit`);
+    assert.equal(cockpit.status, 200);
+    assert.equal(cockpit.body.template.updateAvailable, false, "a downgrade is not an available update");
+    assert.equal(cockpit.body.template.instantiatedVersion, "2.0.0");
+    assert.equal(cockpit.body.template.latestVersion, "1.0.0");
+
+    const down = await call("POST", `/api/fleets/${id}/upgrade-template`);
+    assert.equal(down.status, 409);
+    assert.equal(down.body.code, "template-not-newer");
+    assert.equal(fleetDb.getFleet(id).sourceTemplate.version, "2.0.0", "rejected downgrade mutates nothing");
+
+    // Equal version is likewise not an upgrade.
+    seedInstalledPack("pack_down", "2.0.0", goodManifest());
+    const same = await call("POST", `/api/fleets/${id}/upgrade-template`);
+    assert.equal(same.status, 409);
+
+    // Strictly newer still upgrades.
+    seedInstalledPack("pack_down", "3.0.0", goodManifest());
+    const up = await call("POST", `/api/fleets/${id}/upgrade-template`);
+    assert.equal(up.status, 200);
+    assert.equal(up.body.upgraded, true);
+    assert.equal(fleetDb.getFleet(id).sourceTemplate.version, "3.0.0");
+  } finally {
+    server.close();
+  }
+});
+
+test("route: a non-owner cannot upgrade a fleet (403) and nothing changes", async () => {
+  seedInstalledPack("pack_owner_gate", "1.0.0", goodManifest());
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    const email = req.headers["x-test-user"];
+    if (typeof email === "string" && email) req.user = { email, groups: [] };
+    next();
+  });
+  createFleetRoutes(app, { authEnabled: true, cellUserEmail: "owner@test", fleetTargetResolver: ALIVE, currentPreset: null });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = (method, p, body, email) =>
+    fetch(`${base}${p}`, { method, headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), ...(email ? { "x-test-user": email } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined })
+      .then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
+  try {
+    const created = await call("POST", "/api/fleets/from-template", { packId: "pack_owner_gate" }, "owner@test");
+    assert.equal(created.status, 201);
+    const id = created.body.fleet.id;
+    assert.equal(fleetDb.getFleet(id).ownerEmail, "owner@test");
+    const before = fleetDb.listMembers(id).length;
+
+    seedInstalledPack("pack_owner_gate", "2.0.0", goodManifest());
+    const denied = await call("POST", `/api/fleets/${id}/upgrade-template`, undefined, "intruder@test");
+    assert.equal(denied.status, 403);
+    assert.equal(fleetDb.getFleet(id).sourceTemplate.version, "1.0.0", "non-owner upgrade mutates nothing");
+    assert.equal(fleetDb.listMembers(id).length, before);
+  } finally {
+    server.close();
+  }
+});
