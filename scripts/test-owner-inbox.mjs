@@ -72,12 +72,12 @@ function makeDecision(fleetId, memberId, over = {}) {
 
 // ── consequence text ────────────────────────────────────────────────────────
 
-test("consequence: config-change names the cast/publish chain and binds detail.changes", () => {
+test("consequence: config-change names the deploy/axis chain and binds detail.changes", () => {
   const c = consequenceFor({
     itemType: "config-change",
     detail: { changes: { cadenceDaily: "0 10 * * *" }, settlement: { metric_ref: "m" } },
   });
-  assert.match(c.approvedEffect, /铸成下一版/);
+  assert.match(c.approvedEffect, /铸成新版本并写入轴迭代行/);
   assert.match(c.approvedEffect, /cadenceDaily/);
   assert.deepEqual(c.boundFields, ["detail.changes", "detail.settlement"]);
 });
