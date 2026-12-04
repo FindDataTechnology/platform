@@ -502,7 +502,7 @@ export function annotateMcp(listByLocale, depth, generatedAt, source) {
     marketCategory: null,
     tags: Array.isArray(depth?.tags) ? depth.tags.slice(0, 8) : [],
     endpoint: listByLocale["zh-CN"]?.endpoint ?? listByLocale.en?.endpoint ?? depth?.endpoint ?? null,
-    toolCount: depth?.toolCount ?? tools.length,
+    toolCount: depth?.toolCount ?? listByLocale["zh-CN"]?.toolCount ?? listByLocale.en?.toolCount ?? tools.length,
     license: depth?.license ?? null,
     provider: depth?.providerOrganization ?? null,
     canonical: { brief: canonSrc.slice(0, 300) },
@@ -574,11 +574,16 @@ export function lintAiReadable(pages) {
   for (const page of pages) {
     // MCP page must embed every tool of its declared surface (name + count).
     // A regression that drops the tool list leaves only "- Public tools: N" —
-    // exactly the false self-sufficiency this gate now pins.
+    // exactly the false self-sufficiency this gate now pins. Match a whole
+    // bullet line, not a substring: `- read` must not be satisfied by
+    // `- read_series`.
     if (page.material?.category === "mcp") {
       const tools = page.material.tools ?? [];
-      const missing = tools.filter((t) => !page.content.includes(`- ${t.name}`));
+      const bullet = (name) => new RegExp(`^-\\s+${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=\\s+—|\\s*$)`, "m");
+      const missing = tools.filter((t) => !bullet(t.name).test(page.content));
       if (missing.length) violations.push(`${page.name}: MCP page omits ${missing.length}/${tools.length} tool names`);
+      // When depth fetch failed, tools is empty but the list still carries the
+      // true count — comparing against it reds instead of publishing "0 tools".
       if (typeof page.material.toolCount === "number" && tools.length < page.material.toolCount) {
         violations.push(`${page.name}: MCP tool surface incomplete (${tools.length}/${page.material.toolCount})`);
       }

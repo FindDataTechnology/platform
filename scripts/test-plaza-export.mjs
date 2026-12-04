@@ -819,3 +819,38 @@ test("whenToUse is a whole sentence, never a 120-char hard cut", () => {
   const badComma = structuredClone(m); badComma.whenToUse = "前半句，";
   assert.ok(lintAnnotationShape([badComma]).some((v) => v.includes("mid-sentence truncation")));
 });
+
+// ── batch-21 rejection: two G3 holes in the MCP tool gate ────────────────────
+test("G3 tool presence is line-anchored: a name that is a prefix of another cannot satisfy it", () => {
+  const depth = { name: "x", toolCount: 2, tools: [
+    { name: "read", description: "Read one" },
+    { name: "read_series", description: "Read many" },
+  ] };
+  const list = { "zh-CN": { name: "x", description: "d", toolCount: 2 } };
+  const m = annotateMcp(list, depth, genAt, "fixture://mcp-catalog");
+  const pages = buildMaterialPages([m], "https://x", genAt);
+  assert.deepEqual(lintAiReadable(pages), [], "complete surface is green");
+
+  // Drop the `- read` bullet but keep `- read_series`: an unanchored substring
+  // check would still see "- read" inside "- read_series" and stay green.
+  const bad = structuredClone(pages);
+  bad[0].content = bad[0].content.replace(/^- read — Read one\n/m, "");
+  assert.ok(bad[0].content.includes("- read_series — Read many"), "the longer name survives");
+  assert.ok(
+    lintAiReadable(bad).some((v) => v.includes("omits 1/2")),
+    "a prefix collision must not satisfy the missing tool",
+  );
+});
+
+test("a failed depth fetch reds instead of publishing a green '0 tools'", () => {
+  // depth fetch failed → tools=[], but the LIST still carries the true count.
+  const list = { "zh-CN": { name: "x", description: "d", toolCount: 3 } };
+  const m = annotateMcp(list, null, genAt, "fixture://mcp-catalog");
+  assert.equal(m.toolCount, 3, "list toolCount is the lower bound when depth is missing");
+  assert.equal((m.tools ?? []).length, 0);
+  const pages = buildMaterialPages([m], "https://x", genAt);
+  assert.ok(
+    lintAiReadable(pages).some((v) => v.includes("surface incomplete (0/3)")),
+    "depth failure is red, not a self-sufficient 'Public tools: 0'",
+  );
+});
