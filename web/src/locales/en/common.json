@@ -5553,7 +5553,11 @@
       "candidate": "Queued for evaluation",
       "evaluated": "evaluated, awaiting you",
       "promoted": "live",
-      "rejected": "rejected"
+      "rejected": "rejected",
+      "unevaluated": "Not evaluated",
+      "unevaluable": "Not evaluable",
+      "failed": "Evaluation failed",
+      "passed": "Evaluated, awaiting you"
     },
     "unevaluatedHint": "Not evaluated: accepting is unavailable (a missing verdict is never a pass)"
   },
@@ -6141,7 +6145,11 @@
       "candidate": "Queued for evaluation",
       "evaluated": "passed gate",
       "promoted": "live",
-      "rejected": "rejected"
+      "rejected": "rejected",
+      "unevaluated": "Not evaluated",
+      "unevaluable": "Not evaluable",
+      "failed": "Evaluation failed",
+      "passed": "Evaluated, awaiting you"
     },
     "unevaluatedHint": "Not evaluated: accepting is unavailable (a missing verdict is never a pass)"
   },

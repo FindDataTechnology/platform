@@ -21,17 +21,27 @@
 
 ### Requirement: 破坏性操作主题化确认
 
-一切删除/解散/归档/解绑/移除类操作 SHALL 经 ConfirmDialog（危险操作用 danger 变体，焦点落取消侧，Esc 等同取消）；浏览器原生 `confirm()` 与 `window.confirm` MUST 全量清零，`scripts/design-lint.mjs` 的 native-confirm 规则 SHALL 升级为对 `pages/**` 与 `components/**` 的全量阻断（基线清零，新债无处生）。
+一切删除/解散/归档/解绑/移除类操作 SHALL 经 ConfirmDialog（危险操作用 danger 变体，焦点落取消侧，Esc 等同取消）；需要人类输入（原因/标题/路径等）的阻塞式操作 SHALL 经主题化输入对话框（复用 `ui/dialog` 的焦点陷阱、Esc、aria，焦点落输入框），不得用原生 prompt；浏览器原生 `confirm()`/`window.confirm` 与 `prompt()`/`window.prompt` MUST 全量清零，`scripts/design-lint.mjs` 的 native-confirm 规则 SHALL 覆盖 confirm 与 prompt 两种原生对话框，并对 `pages/**` 与 `components/**` 全量阻断（基线清零，新债无处生）。
 
 #### Scenario: 全量阻断生效
 
 - WHEN 任一页面/组件新增裸 confirm 调用并跑单测链
 - THEN design-lint 判红，指出文件与规则
 
+#### Scenario: 原生输入对话框全量阻断
+
+- WHEN 任一页面/组件新增 `window.prompt(` 调用并跑单测链
+- THEN design-lint 判红，指出文件与规则
+
 #### Scenario: 确认对话框语义统一
 
 - WHEN 用户触发任一破坏性操作
 - THEN 弹出 ConfirmDialog，取消按钮获得初始焦点；确认文案说明后果（沿用既有 i18n confirm 串）
+
+#### Scenario: 输入对话框语义统一
+
+- WHEN 用户触发需要输入原因/标题/路径的操作
+- THEN 弹出主题化输入对话框，取消或 Esc 不提交；焦点落输入框
 
 ### Requirement: 异步成败反馈双通道
 

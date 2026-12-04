@@ -5553,7 +5553,11 @@
       "candidate": "评测排队中",
       "evaluated": "评测通过待确认",
       "promoted": "已生效",
-      "rejected": "已驳回"
+      "rejected": "已驳回",
+      "unevaluated": "未评测",
+      "unevaluable": "无法评测",
+      "failed": "评测未通过",
+      "passed": "评测通过待确认"
     },
     "unevaluatedHint": "未评测：接受入口不可用（评测没跑成 ≠ 通过）"
   },
@@ -6141,7 +6145,11 @@
       "candidate": "评测排队中",
       "evaluated": "已过门",
       "promoted": "已生效",
-      "rejected": "已驳回"
+      "rejected": "已驳回",
+      "unevaluated": "未评测",
+      "unevaluable": "无法评测",
+      "failed": "评测未通过",
+      "passed": "评测通过待确认"
     },
     "unevaluatedHint": "未评测：接受入口不可用（评测没跑成 ≠ 通过）"
   },

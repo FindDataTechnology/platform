@@ -15,8 +15,9 @@
 //                      no numeric shade, so family+shade is an unambiguous signal.
 //   side-tab-border    border-l-2..9 / border-[lr]-[Npx] (>=2px) — the
 //                      "AI UI" side-tab tell; 1px hairline allowed
-//   native-confirm     window.confirm( and bare confirm( — batch ③ migrates
-//                      these to the themed ConfirmDialog
+//   native-confirm     native confirm/prompt dialogs — window.confirm(,
+//                      bare confirm(, window.prompt( and bare prompt(; batch ③
+//                      migrates these to the themed ConfirmDialog/PromptDialog
 //   tiny-control       a button/hit target authored below the 28px floor: `py-0.5`+text-xs,
 //                      `px-2 py-0.5`, `text-[10px]` inside a button, or an explicit
 //                      `h-5`/`h-6`. The floor exists because a 22px mouse target is a
@@ -143,7 +144,7 @@ export function scanText(text) {
   bump("tiny-control", (stripped.match(TINY_CONTROL) || []).length);
   bump(
     "native-confirm",
-    (stripped.match(/window\.confirm\(|(?<![A-Za-z0-9_$.])confirm\(/g) || []).length
+    (stripped.match(/window\.(?:confirm|prompt)\(|(?<![A-Za-z0-9_$.])(?:confirm|prompt)\(/g) || []).length
   );
   // A label role that sets its own micro size instead of using `.micro-label`.
   // Matched only when the same className also carries the old label idiom

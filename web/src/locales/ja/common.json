@@ -5553,7 +5553,11 @@
       "candidate": "評価待ち",
       "evaluated": "評価済み・確認待ち",
       "promoted": "有効",
-      "rejected": "却下"
+      "rejected": "却下",
+      "unevaluated": "未評価",
+      "unevaluable": "評価不可",
+      "failed": "評価不合格",
+      "passed": "評価済み・確認待ち"
     },
     "unevaluatedHint": "未評価：受け入れはできません（評価できていない＝合格ではありません）"
   },
@@ -6141,7 +6145,11 @@
       "candidate": "評価待ち",
       "evaluated": "passed gate",
       "promoted": "live",
-      "rejected": "rejected"
+      "rejected": "rejected",
+      "unevaluated": "未評価",
+      "unevaluable": "評価不可",
+      "failed": "評価不合格",
+      "passed": "評価済み・確認待ち"
     },
     "unevaluatedHint": "未評価：受け入れはできません（評価できていない＝合格ではありません）"
   },

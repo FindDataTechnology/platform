@@ -198,6 +198,10 @@ export * from "./lib/file-ref";
 // program so the three clients cannot invent three inboxes.
 export * from "./inbox";
 
+// Candidate evaluation status, one derivation shared by the inbox and the
+// tuning page (openspec: honest-skill-eval-status).
+export * from "./lib/skill-eval-status";
+
 // Surface registry + layout presets (openspec: layout-configuration).
 export * from "./lib/surfaces";
 

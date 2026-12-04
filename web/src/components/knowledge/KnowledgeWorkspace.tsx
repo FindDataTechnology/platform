@@ -39,6 +39,7 @@ import {
   type KnowledgeMetrics,
   type KnowledgeSearchHit,
 } from "@platform/core";
+import { usePromptDialog } from "@/components/ui/prompt-dialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -138,6 +139,7 @@ function groupBySpace(pages: KnowledgePage[]) {
 
 export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: string) => void }) {
   const { t } = useTranslation();
+  const { prompt: promptDialog, dialog: promptDialogEl } = usePromptDialog();
   // Closable list column (openspec: shell-space-ownership, 6.1): the page list
   // stops reserving 240px when closed, and the reader takes the full width.
   const listRail = useCollapsibleRail("knowledge");
@@ -487,10 +489,10 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
 
   const rename = useCallback(async () => {
     if (!selected) return;
-    const to = window.prompt("新的页面路径（不含 .md）", selected.id);
+    const to = await promptDialog({ title: "新的页面路径（不含 .md）", defaultValue: selected.id });
     if (!to || to === selected.id) return;
     setPendingRename({ from: selected.id, to });
-  }, [selected]);
+  }, [selected, promptDialog]);
 
   const toggleGraph = useCallback(async () => {
     if (view === "graph") {
@@ -1192,6 +1194,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
           keepStubOnClose.current = true;
         }}
       />
+      {promptDialogEl}
     </Card>
   );
 }

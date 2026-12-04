@@ -5553,7 +5553,11 @@
       "candidate": "En cola de evaluación",
       "evaluated": "evaluada, espera",
       "promoted": "activa",
-      "rejected": "rechazada"
+      "rejected": "rechazada",
+      "unevaluated": "Sin evaluar",
+      "unevaluable": "No evaluable",
+      "failed": "Evaluación fallida",
+      "passed": "Evaluada, espera"
     },
     "unevaluatedHint": "Sin evaluar: aceptar no está disponible (no evaluado nunca es aprobado)"
   },
@@ -6141,7 +6145,11 @@
       "candidate": "En cola de evaluación",
       "evaluated": "passed gate",
       "promoted": "live",
-      "rejected": "rejected"
+      "rejected": "rejected",
+      "unevaluated": "Sin evaluar",
+      "unevaluable": "No evaluable",
+      "failed": "Evaluación fallida",
+      "passed": "Evaluada, espera"
     },
     "unevaluatedHint": "Sin evaluar: aceptar no está disponible (no evaluado nunca es aprobado)"
   },
