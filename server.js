@@ -707,6 +707,10 @@ registerRevisionRoutes({
     authEnabled: ctx.authEnabled,
     runtimeOwnerEmail: ctx.runtimeOwnerEmail,
   }),
+  // A deployment is bound to its creator; admin crosses, legacy owner-less
+  // deployments are reachable only by the cell owner (fail closed otherwise).
+  isAdmin: (req) => (ctx.authEnabled ? ctx.isAdminUser?.(req.user ?? {}) === true : false),
+  cellOwnerEmail: ctx.runtimeOwnerEmail ?? null,
   fingerprintOf: async (_deployment) => {
     try {
       const paths = targetPaths();

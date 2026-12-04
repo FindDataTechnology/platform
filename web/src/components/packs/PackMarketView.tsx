@@ -16,6 +16,7 @@ import { PackCard } from "./PackCard";
 import { STARTER_TEAMS } from "@/lib/packGuides";
 import { AgentSpecSheet } from "@/components/packs/AgentSpecSheet";
 import { useCollapsibleRail } from "@/hooks/useCollapsibleRail";
+import { EMPTY_MARKET_FILTERS, filterVisiblePacks } from "@/components/packs/market-filter";
 
 // Agent-count buckets (agent-cluster-platform marketplace views): the spec's
 // "cluster size" filter, expressed over the count every pack carries — a
@@ -246,12 +247,11 @@ export function PackMarketView({
   if (facets?.unclassified?.slug) domainLabels[facets.unclassified.slug] = t("packs.market.unclassifiedDomain");
   // Countless summaries (a pre-upgrade server) pass through unfiltered
   // rather than vanishing.
-  const visiblePacks = packs.filter(
-    (p) =>
-      (p.agentCount === undefined ||
-        (p.agentCount >= sizeFilter.min && p.agentCount <= sizeFilter.max)) &&
-      (!officialOnly || p.official === true),
-  );
+  const visiblePacks = filterVisiblePacks(packs, {
+    min: sizeFilter.min,
+    max: sizeFilter.max,
+    officialOnly,
+  });
 
   // 未归类 flag 走 ref：refresh 的 identity 变化会重跑首屏 effect，
   // 而筛选状态本来就已经在 URL 里 —— 与 search/category 同一套做法。
@@ -688,14 +688,16 @@ export function PackMarketView({
                   onClick={() => {
                     // Reset every input AND the URL, not just the fetched rows:
                     // otherwise the search box keeps the old query and a reload
-                    // lands back on the empty result set.
-                    setSearch("");
-                    setCategory("");
-                    setDomain("");
-                    setUnlined(false);
-                    setOfficialOnly(false);
-                    setSizeKeyState("");
-                    writeFilters({ search: "", category: "", domain: "", unlined: false, official: false, size: "" });
+                    // lands back on the empty result set. One constant so the
+                    // reset stays in sync with what the test asserts.
+                    const cleared = EMPTY_MARKET_FILTERS;
+                    setSearch(cleared.search);
+                    setCategory(cleared.category);
+                    setDomain(cleared.domain);
+                    setUnlined(cleared.unlined);
+                    setOfficialOnly(cleared.official);
+                    setSizeKeyState(cleared.size);
+                    writeFilters({ ...cleared });
                     void refresh("", "", "");
                   }}
                   data-testid="pack-market-clear-filters"
