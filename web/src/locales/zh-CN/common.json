@@ -5137,7 +5137,10 @@
     "loading": "正在读取记忆…",
     "empty": "还没有记忆。在对话里对它说「记住…」，或让它多做几件事。",
     "degraded": {
-      "unavailable": "此部署尚未接入记忆服务。"
+      "unavailable": "此部署尚未接入记忆服务。",
+      "readFailedTitle": "记忆暂时读不到",
+      "readFailedHint": "可能稍后恢复。可以重试，无需刷新整页。",
+      "retry": "重试"
     },
     "openInLibrary": "在成果中打开",
     "projects": "项目",

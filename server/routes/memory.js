@@ -63,7 +63,7 @@ export function registerMemoryRoutes(ctx) {
   app.get("/api/memory/entries", async (req, res) => {
     try {
       const cfg = cellMemoryConfig(process.env);
-      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_unavailable" });
+      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_not_configured" });
       const email = req.user?.email ?? null;
       if (!email) return res.status(401).json({ error: "未登录", code: "unauthenticated" });
       const token = await personTokenFor(cfg, email);
@@ -105,7 +105,7 @@ export function registerMemoryRoutes(ctx) {
   app.post("/api/memory/promote", async (req, res) => {
     try {
       const cfg = cellMemoryConfig(process.env);
-      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_unavailable" });
+      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_not_configured" });
       const email = req.user?.email ?? null;
       if (!email) return res.status(401).json({ error: "未登录", code: "unauthenticated" });
       const path = typeof req.body?.path === "string" ? req.body.path.trim() : "";
@@ -133,7 +133,7 @@ export function registerMemoryRoutes(ctx) {
   app.post("/api/memory/fleet-promote", async (req, res) => {
     try {
       const cfg = cellMemoryConfig(process.env);
-      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_unavailable" });
+      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_not_configured" });
       const email = req.user?.email ?? null;
       if (!email) return res.status(401).json({ error: "未登录", code: "unauthenticated" });
       const fleetId = typeof req.body?.fleetId === "string" ? req.body.fleetId.trim() : "";
@@ -184,7 +184,7 @@ export function registerMemoryRoutes(ctx) {
   app.get("/api/memory/promotions", async (req, res) => {
     try {
       const cfg = cellMemoryConfig(process.env);
-      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_unavailable" });
+      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_not_configured" });
       const email = req.user?.email ?? null;
       if (!email) return res.status(401).json({ error: "未登录", code: "unauthenticated" });
       const token = await personTokenFor(cfg, email);
@@ -211,7 +211,7 @@ export function registerMemoryRoutes(ctx) {
     app.post(`/api/memory/promotions/${gesture}`, async (req, res) => {
       try {
         const cfg = cellMemoryConfig(process.env);
-        if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_unavailable" });
+        if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_not_configured" });
         const email = req.user?.email ?? null;
         if (!email) return res.status(401).json({ error: "未登录", code: "unauthenticated" });
         const token = await personTokenFor(cfg, email);
@@ -249,7 +249,7 @@ export function registerMemoryRoutes(ctx) {
   app.get("/api/memory/deployer-entries", async (req, res) => {
     try {
       const cfg = cellMemoryConfig(process.env);
-      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_unavailable" });
+      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_not_configured" });
       const email = req.user?.email ?? null;
       if (!email) return res.status(401).json({ error: "未登录", code: "unauthenticated" });
       const fleetId = typeof req.query?.fleetId === "string" ? req.query.fleetId.trim() : "";
@@ -301,7 +301,7 @@ export function registerMemoryRoutes(ctx) {
   app.get("/api/memory/policy", async (req, res) => {
     try {
       const cfg = cellMemoryConfig(process.env);
-      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_unavailable" });
+      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_not_configured" });
       if (!req.user?.email) return res.status(401).json({ error: "未登录", code: "unauthenticated" });
       const packId = typeof req.query?.packId === "string" ? req.query.packId.trim() : "";
       const rootKey = packMemoryRootKey(packId);
@@ -394,7 +394,7 @@ export function registerMemoryRoutes(ctx) {
   async function withTeamOwner(req, res, run) {
     try {
       const cfg = cellMemoryConfig(process.env);
-      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_unavailable" });
+      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_not_configured" });
       const fleetId =
         typeof req.body?.fleetId === "string" ? req.body.fleetId.trim()
           : typeof req.query?.fleetId === "string" ? req.query.fleetId.trim()

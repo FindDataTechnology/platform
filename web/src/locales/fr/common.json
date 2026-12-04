@@ -5137,7 +5137,10 @@
     "loading": "Lecture de la mémoire…",
     "empty": "Pas encore de mémoire. Dites « retiens ceci » dans le chat.",
     "degraded": {
-      "unavailable": "Ce déploiement n'a pas encore de service de mémoire."
+      "unavailable": "Ce déploiement n'a pas encore de service de mémoire.",
+      "readFailedTitle": "La mémoire est temporairement illisible",
+      "readFailedHint": "Elle peut revenir bientôt. Réessayez sans recharger la page.",
+      "retry": "Réessayer"
     },
     "openInLibrary": "Ouvrir dans la bibliothèque",
     "projects": "Projets",

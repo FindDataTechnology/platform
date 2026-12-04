@@ -212,3 +212,17 @@ test("entryHarness: 坏 JSON/缺 harness/非字符串形态一律空串（不渲
   assert.equal(mod.entryHarness(undefined), "");
   assert.equal(mod.entryHarness(123), "");
 });
+
+// ── 降级分派（memory-degraded-recoverable）─────────────────────────────────
+// 负例自证：只有「真未配置」是终态；瞬时 503/超时/令牌不可用/未知 code
+// 都必须落到可恢复的 unavailable，否则一次抖动又被误报成「未接入」。
+
+test("degradedKindForCode: 仅 memory_not_configured 是终态 not-configured", () => {
+  assert.equal(mod.degradedKindForCode("memory_not_configured"), "not-configured");
+});
+
+test("degradedKindForCode: 读失败/超时/令牌/未知 code 都是可恢复 unavailable", () => {
+  for (const code of ["memory_unavailable", "memory_read_failed", "ETIMEDOUT", "", null, undefined]) {
+    assert.equal(mod.degradedKindForCode(code), "unavailable", `code=${JSON.stringify(code)}`);
+  }
+});

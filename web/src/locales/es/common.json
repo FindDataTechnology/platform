@@ -5137,7 +5137,10 @@
     "loading": "Leyendo memoria…",
     "empty": "Aún no hay memoria. Di «recuerda esto» en el chat.",
     "degraded": {
-      "unavailable": "Esta instancia aún no tiene servicio de memoria."
+      "unavailable": "Esta instancia aún no tiene servicio de memoria.",
+      "readFailedTitle": "La memoria no está disponible temporalmente",
+      "readFailedHint": "Puede volver en breve. Reintenta sin recargar la página.",
+      "retry": "Reintentar"
     },
     "openInLibrary": "Abrir en la biblioteca",
     "projects": "Proyectos",

@@ -5137,7 +5137,10 @@
     "loading": "Reading memory…",
     "empty": "No memory yet. Say “remember this” in chat, or give it work to do.",
     "degraded": {
-      "unavailable": "This deployment has no memory service connected yet."
+      "unavailable": "This deployment has no memory service connected yet.",
+      "readFailedTitle": "Memory is temporarily unreadable",
+      "readFailedHint": "It may come back shortly. Retry without reloading the page.",
+      "retry": "Retry"
     },
     "openInLibrary": "Open in library",
     "projects": "Projects",
