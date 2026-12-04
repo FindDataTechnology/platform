@@ -5469,6 +5469,7 @@
       "total": "{{count}} チーム",
       "running": "稼働 {{count}}",
       "abnormal": "異常 {{count}}",
+      "abnormalPartial": "異常 {{count}}（一部のみ）",
       "abnormalUnknown": "異常統計は取得できません",
       "coveragePartial": "（{{returned}}/{{total}} チームのみ）",
       "notCovered": "概要の対象外",
@@ -6706,6 +6707,9 @@
         "pinned": "固定",
         "local": "ローカル"
       },
+      "unresolvedTitle": "未解決の MCP 参照",
+      "unresolvedUnknown": "未確認（お使いのマシンにローカル導入された可能性）",
+      "unresolvedMissing": "レジストリで無効",
       "opaque": "提供者が管理",
       "unset": "未設定"
     },

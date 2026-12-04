@@ -16,6 +16,7 @@ import { test } from "node:test";
 import { registerMiscRoutes } from "../server/routes/misc.js";
 import { createRoleStore, makeIsAdminUser } from "../gateway/roles.js";
 import {
+  AUDIT_LIMIT,
   BUSINESS_ROLES,
   DEFAULT_ROLE,
   admissionView,
@@ -31,6 +32,11 @@ function fakeDb(initial = {}) {
     isDbReady: () => true,
     getDeploymentConfig: (k) => store.get(k) ?? null,
     setDeploymentConfig: (k, v) => store.set(k, String(v)),
+    compareAndSetDeploymentConfig: (k, expected, value) => {
+      if ((store.get(k) ?? null) !== (expected ?? null)) return false;
+      store.set(k, String(value));
+      return true;
+    },
   };
 }
 
@@ -87,6 +93,7 @@ test("gateway headers parse: JSON list, dedupe, unknown slugs dropped", () => {
   const parsed = parseRoleHeaders({
     "x-forwarded-roles": JSON.stringify(["legal", "legal", "nope", "stock"]),
     "x-forwarded-role-admin": "1",
+    "x-forwarded-roles-self": "0",
   });
   assert.deepEqual(parsed, { primary: "legal", secondary: ["stock"], admin: true });
   // Malformed / absent header = no assignment (resolution falls through).
@@ -145,7 +152,20 @@ test("role headers carry the self-selected provenance", () => {
     "x-forwarded-roles-self": "1",
   });
   assert.equal(parsed.selfSelected, true);
-  assert.equal(parseRoleHeaders({ "x-forwarded-roles": JSON.stringify(["legal"]) }).selfSelected, undefined);
+  const granted = parseRoleHeaders({ "x-forwarded-roles": JSON.stringify(["legal"]), "x-forwarded-roles-self": "0" });
+  assert.equal(granted.selfSelected, undefined);
+});
+
+// fix-role-self-escalation: a rolling upgrade means a new cell may receive
+// headers from an old gateway that never sent the provenance header. Absence
+// MUST fail closed (treated as self) instead of defaulting to an admin grant.
+test("missing self-provenance header fails closed", () => {
+  const parsed = parseRoleHeaders({ "x-forwarded-roles": JSON.stringify(["legal"]) });
+  assert.equal(parsed.selfSelected, true);
+  assert.deepEqual(
+    effectiveAdmissionGroups({ roles: parsed, identityGroups: [], selfSelected: parsed.selfSelected }),
+    [],
+  );
 });
 
 // fix-gateway-admin-consistency: the gateway's composed predicate is the one
@@ -195,6 +215,21 @@ test("a no-op role write records no audit row", () => {
   store.set("u@e.c", { primary: "legal" }, { actor: "root@e.c" });
   store.set("u@e.c", { primary: "legal" }, { actor: "root@e.c" });
   assert.equal(store.audit().length, 1);
+});
+
+// fix-role-change-audit REJECT: onboarding has no re-entry guard, so a user
+// alternating two roles can append self rows without bound. Bounded storage
+// must evict those self rows first and never push admin/system history out.
+test("self writes cannot evict admin audit entries at the bound", () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "role-evict-audit-")), "roles.json");
+  const store = createRoleStore({ file, env: {} });
+  store.set("admin-target@e.c", { primary: "legal" }, { actor: "root@e.c" });
+  for (let i = 0; i < AUDIT_LIMIT + 5; i += 1) {
+    store.setSelf("u@e.c", { primary: i % 2 ? "legal" : "stock" }, {});
+  }
+  const entries = store.audit({ limit: AUDIT_LIMIT });
+  assert.equal(entries.some((e) => e.source === "admin" && e.target === "admin-target@e.c"), true);
+  assert.ok(entries.length <= AUDIT_LIMIT);
 });
 
 // ── Route surface ───────────────────────────────────────────────────────────
@@ -370,4 +405,48 @@ test("assignments PUT writes an audit row; the audit read is admin-only", async 
 
   const denied = await request(makeApp({ db, isAdmin: false }), "/api/roles/audit", { user: { email: "u@e.c" } });
   assert.equal(denied.status, 403);
+});
+
+// fix-onboarding-write-race: whole-document read→write loses a concurrent
+// writer's row. The PUT now retries a CAS against the fresh document.
+test("assignments PUT merges a writer that landed during the read", async () => {
+  const db = fakeDb();
+  const cas = db.compareAndSetDeploymentConfig;
+  let raced = false;
+  db.compareAndSetDeploymentConfig = (key, expected, value) => {
+    if (!raced) {
+      raced = true;
+      // Another cell/admin wrote for a DIFFERENT user before our CAS landed.
+      db.setDeploymentConfig(key, JSON.stringify({
+        assignments: { "other@e.c": { primary: "stock", secondary: [], admin: false } },
+        default: null,
+      }));
+      return false;
+    }
+    return cas(key, expected, value);
+  };
+  const app = makeApp({ db, isAdmin: true });
+  const res = await request(app, "/api/roles/assignments/u%40e.c", {
+    method: "PUT",
+    body: { primary: "legal" },
+    user: { email: "admin@e.c" },
+  });
+  assert.equal(res.status, 200);
+  const doc = JSON.parse(db.getDeploymentConfig("roles.assignments"));
+  assert.deepEqual(doc.assignments["other@e.c"], { primary: "stock", secondary: [], admin: false });
+  assert.equal(doc.assignments["u@e.c"].primary, "legal");
+  assert.ok(doc.audit.some((e) => e.target === "u@e.c" && e.source === "admin"));
+});
+
+test("assignments PUT reports a conflict instead of silently overwriting", async () => {
+  const db = fakeDb();
+  // Every CAS loses: the document keeps moving under us.
+  db.compareAndSetDeploymentConfig = () => false;
+  const app = makeApp({ db, isAdmin: true });
+  const res = await request(app, "/api/roles/assignments/u%40e.c", {
+    method: "PUT",
+    body: { primary: "legal" },
+    user: { email: "admin@e.c" },
+  });
+  assert.equal(res.status, 409);
 });

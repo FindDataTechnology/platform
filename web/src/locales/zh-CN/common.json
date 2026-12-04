@@ -5469,6 +5469,7 @@
       "total": "{{count}} 支",
       "running": "{{count}} 支在跑",
       "abnormal": "{{count}} 支异常",
+      "abnormalPartial": "{{count}} 支异常（部分覆盖）",
       "abnormalUnknown": "异常统计不可用",
       "coveragePartial": "（仅覆盖前 {{returned}}/共 {{total}} 支）",
       "notCovered": "总览未覆盖此团队",
@@ -6706,6 +6707,9 @@
         "pinned": "可分化",
         "local": "本地"
       },
+      "unresolvedTitle": "未解析的 MCP 引用",
+      "unresolvedUnknown": "无法确认（可能是本机安装的 MCP）",
+      "unresolvedMissing": "已停用",
       "opaque": "由提供方维护",
       "unset": "未标注"
     },

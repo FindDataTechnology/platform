@@ -104,9 +104,10 @@ test.describe("intent onboarding", () => {
 
     const port = await freePort();
     BASE = `http://127.0.0.1:${port}`;
-    const exp = Math.floor(Date.now() / 1000) + 60 * 60;
-    newUserCookie = signSession({ email: "fresh@example.com", groups: [], exp }, SECRET);
-    skipUserCookie = signSession({ email: "skipper@example.com", groups: [], exp }, SECRET);
+    const iat = Math.floor(Date.now() / 1000);
+    const exp = iat + 60 * 60;
+    newUserCookie = signSession({ email: "fresh@example.com", groups: [], iat, exp }, SECRET);
+    skipUserCookie = signSession({ email: "skipper@example.com", groups: [], iat, exp }, SECRET);
 
     server = spawnTestServer({
       env: {

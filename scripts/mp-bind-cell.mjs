@@ -77,7 +77,7 @@ const fixture = http.createServer(async (req, res) => {
     // readiness probe); an unreachable deployment is an answer, not a crash.
     try {
       const cookie = signSession(
-        { email: "walkthrough@corp.com", groups: ["users"], exp: Math.floor(Date.now() / 1000) + 3600 },
+        { email: "walkthrough@corp.com", groups: ["users"], iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 3600 },
         SESSION_SECRET,
       );
       const r = await fetch(`${ACCOUNT}/api/mp/bindcode`, {

@@ -607,6 +607,7 @@ export function PackDetailPage({
         {/* 能力（首屏顺序 3）：人话分组在上，技术三轴折叠。 */}
         <CapabilitySection
           capabilities={(pack as { capabilities?: PackCapability[] | null }).capabilities ?? null}
+          unresolvedMcp={pack.unresolved?.mcp ?? null}
           anchor="capabilities"
         />
 

@@ -277,3 +277,116 @@ and are restored when the cell cold-starts or is woken by the duty ring.
 
 - **WHEN** a cell holding an enabled cron job is reaped for quiet under its residency policy
 - **THEN** the job is still present after the cell cold-starts on the user's next request
+
+### Requirement: Shard decisions SHALL be observable
+
+The shard router entrypoint SHALL, when `SHARD_DECISION_LOG=1` and a log key exists,
+emit one structured stdout line per authenticated HTTP request:
+`{emailHashPrefix, shard, via, status?}`. `via` SHALL be `"override"` for the override
+map and `"hash"` for `shardFor`; `status` SHALL be `503` on `shard_unavailable`.
+`emailHashPrefix` SHALL be `HMAC-SHA256(key, email.trim().toLowerCase())[:12]` with
+`key = SHARD_LOG_HMAC_KEY || SESSION_SECRET`, stable per deployment.
+
+#### Scenario: override hit is observable
+
+- **WHEN** a request's email is pinned by the override map
+- **THEN** one line is logged with `via: "override"` and the pinned `shard`
+
+#### Scenario: hash placement is observable
+
+- **WHEN** a request has no override and resolves by hash
+- **THEN** one line is logged with `via: "hash"` and the hash-resolved `shard`
+
+#### Scenario: unavailable shard is observable
+
+- **WHEN** the resolved shard has no healthy executor (503 `shard_unavailable`)
+- **THEN** one line is logged with the resolved `shard`, its `via`, and `status: 503`
+
+### Requirement: Decision logs SHALL NOT expose identity
+
+The decision line MUST NOT contain the user's email or any other PII — only a keyed
+HMAC prefix. The prefix MUST be keyed so that it cannot be matched against an offline
+dictionary of candidate emails. When `SHARD_DECISION_LOG=1` but no key is available, the
+router MUST emit no decision line (fail closed); the legacy unkeyed SHA-256 prefix MAY be
+emitted only when `SHARD_DECISION_LOG_ALLOW_UNKEYED=1` is explicitly set. With
+`SHARD_DECISION_LOG` unset the router MUST emit no decision output.
+
+#### Scenario: keyed prefix is not the bare hash
+
+- **WHEN** a decision line is emitted with a key configured
+- **THEN** `emailHashPrefix` equals the HMAC-SHA256 prefix and differs from `sha256(email)[:12]`
+
+#### Scenario: missing key fails closed
+
+- **WHEN** `SHARD_DECISION_LOG=1` and neither `SHARD_LOG_HMAC_KEY` nor `SESSION_SECRET` is set
+- **THEN** no decision line is emitted
+
+#### Scenario: unkeyed prefix only with explicit opt-in
+
+- **WHEN** no key is available and `SHARD_DECISION_LOG_ALLOW_UNKEYED=1`
+- **THEN** the legacy SHA-256 prefix is emitted
+
+#### Scenario: no email on stdout
+
+- **WHEN** any decision line is emitted
+- **THEN** it contains only a hash prefix, never the full email
+
+#### Scenario: switch off is silent
+
+- **WHEN** `SHARD_DECISION_LOG` is not `1`
+- **THEN** no decision line is emitted
+
+### Requirement: A forwarding failure SHALL mark the shard unhealthy
+
+When forwarding a request (HTTP or WebSocket upgrade) fails with a transport
+error that means the executor is unreachable — `ECONNREFUSED`, `EHOSTUNREACH`,
+`ENETUNREACH`, `ETIMEDOUT`, `ECONNRESET`, `EAI_AGAIN`, or a timeout — the router
+SHALL mark that shard unhealthy for a cooldown period. A request-level error
+answered by a reachable cell MUST NOT mark the shard unhealthy.
+
+#### Scenario: a dead executor stops receiving traffic
+
+- **WHEN** the shard's executor refuses the connection (`ECONNREFUSED`) on a forwarded request
+- **THEN** the router marks the shard unhealthy
+- **AND** the next request bound to that shard is answered `503` at the router instead of being forwarded
+
+#### Scenario: a reachable cell's own error is not a death sentence
+
+- **WHEN** the executor accepts the connection and answers a request with an error status
+- **THEN** the shard is not marked unhealthy
+
+### Requirement: An unhealthy shard SHALL answer 503 + Retry-After, never reroute
+
+While a shard is unhealthy, the router SHALL answer its requests with `503` and a
+`Retry-After` header without forwarding, and MUST NOT reroute them to another
+shard. After the cooldown expires the shard is treated as healthy again so the
+next request acts as the probe; a probe that fails SHALL re-arm the cooldown.
+
+#### Scenario: cooldown refusal names no other shard
+
+- **WHEN** a request is refused during the cooldown
+- **THEN** the response carries a `Retry-After` header
+- **AND** its body names only the requested shard index and no other shard's host or port
+
+#### Scenario: the shard recovers after the cooldown
+
+- **WHEN** the cooldown has expired and the executor is reachable again
+- **THEN** the next request is forwarded normally
+- **AND** if that probe still fails, the shard is marked unhealthy for another cooldown
+
+### Requirement: Active health probing SHALL be opt-in
+
+The router MAY probe each executor's `GET /healthz` on an interval controlled by
+`SHARD_ACTIVE_PROBE_SECS`. When the variable is unset or `0`, no active probe
+runs and health is learned only from forwarding failures. A probe that fails or
+times out SHALL mark the shard unhealthy; a 2xx response SHALL mark it healthy.
+
+#### Scenario: active probe is off by default
+
+- **WHEN** `SHARD_ACTIVE_PROBE_SECS` is unset or `0`
+- **THEN** no active `/healthz` probe runs
+
+#### Scenario: a failing active probe takes the shard out
+
+- **WHEN** an active probe gets a non-2xx response or times out
+- **THEN** the shard is marked unhealthy

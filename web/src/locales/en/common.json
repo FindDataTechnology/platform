@@ -5469,6 +5469,7 @@
       "total": "{{count}} teams",
       "running": "{{count}} running",
       "abnormal": "{{count}} abnormal",
+      "abnormalPartial": "{{count}} abnormal (partial)",
       "abnormalUnknown": "abnormal stats unavailable",
       "coveragePartial": "(covers first {{returned}} of {{total}} teams)",
       "notCovered": "not covered by overview",
@@ -6706,6 +6707,9 @@
         "pinned": "pinned",
         "local": "local"
       },
+      "unresolvedTitle": "Unresolved MCP references",
+      "unresolvedUnknown": "unverified (may be installed locally on your machine)",
+      "unresolvedMissing": "disabled in the registry",
       "opaque": "maintained by the provider",
       "unset": "unset"
     },

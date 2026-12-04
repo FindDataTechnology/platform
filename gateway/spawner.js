@@ -788,6 +788,52 @@ export function createCellRegistry(config) {
   // free port and three mkdirs before it writes the cell record, so any guard
   // reading the record (cells.get(userId).starting) misses exactly the window
   // two parallel requests would both observe.
+  // Serializes the over-limit eviction per cell, so two concurrent ensures
+  // cannot both race the same workspace (the second re-measures after the
+  // first's invalidate and finds it under the limit).
+  const diskLocks = new Map();
+  const overLimitError = (d, userId) => {
+    // Throw, not return: every caller treats the resolved value as a cell
+    // (`cell.port`) and has no branch for a refusal object — returning one
+    // crashed the whole gateway on the next WS upgrade (2026-12-04). A thrown
+    // error rides the same catch every caller already has (503).
+    const err = new Error("cell is over its disk limit");
+    err.code = "cell_disk_over_limit";
+    err.friendly = "工作区占用已超过磁盘上限，请清理后再试";
+    err.userId = userId;
+    err.disk = d;
+    return err;
+  };
+  async function gateOverCell(userId, root, { allowEvict }) {
+    const d = await diskMeter.read(root);
+    if (d?.state !== "over") return;
+    if (!allowEvict) throw overLimitError(d, userId); // running: refuse, never delete
+    const evictOnce = async () => {
+      let cur = await diskMeter.read(root);
+      if (cur?.state !== "over") return; // another waiter already freed it
+      const r = await evictOverCellWorkspace({
+        root,
+        userId,
+        reading: cur,
+        log: (m) => console.warn(`[gateway] ${m}`),
+      });
+      if (r.evicted) {
+        diskMeter.invalidate(root);
+        cur = await diskMeter.read(root);
+      }
+      if (cur?.state === "over") throw overLimitError(cur, userId);
+    };
+    const prior = diskLocks.get(userId) ?? Promise.resolve();
+    const run = prior.then(evictOnce, evictOnce);
+    const tail = run.then(() => {}, () => {});
+    diskLocks.set(userId, tail);
+    try {
+      await run;
+    } finally {
+      if (diskLocks.get(userId) === tail) diskLocks.delete(userId);
+    }
+  }
+
   async function ensure(user) {
     const userId = userIdFor(user.email);
     // Tombstone suppression (add-cell-lifecycle 3.3): a destroyed cell never
@@ -799,56 +845,38 @@ export function createCellRegistry(config) {
       err.code = "cell_destroyed";
       return Promise.reject(err);
     }
-    // Consume the disk meter's `over` state (park-platform-cells 0.3.4). The
-    // state was computed and never read, so nothing refused anything and a
-    // test could pass while production stayed silent. A cell whose workspace is
-    // over the hard limit is not woken until its regenerable workspace is freed
-    // (fix-workspace-eviction-not-wired): refusing outright left the cell
-    // permanently unreachable, because its own bytes could never go down.
-    try {
-      const root = path.join(dataRoot, userId);
-      let d = await diskMeter.read(root);
-      if (d?.state === "over") {
-        const r = await evictOverCellWorkspace({
-          root,
-          userId,
-          reading: d,
-          log: (m) => console.warn(`[gateway] ${m}`),
-        });
-        if (r.evicted) {
-          diskMeter.invalidate(root);
-          d = await diskMeter.read(root);
-        }
-        if (d?.state === "over") {
-          // Still over after the workspace is gone (index + sessions alone are
-          // past the hard cap, or eviction is switched off): throw, not return.
-          // Every caller treats the resolved value as a cell (`cell.port`) and
-          // has no branch for a refusal object — returning one crashed the
-          // whole gateway on the next WS upgrade (2026-12-04). A thrown error
-          // rides the same catch every caller already has (503).
-          const err = new Error("cell is over its disk limit");
-          err.code = "cell_disk_over_limit";
-          err.friendly = "工作区占用已超过磁盘上限，请清理后再试";
-          err.userId = userId;
-          err.disk = d;
-          throw err;
-        }
-      }
-    } catch (err) {
-      if (err?.code === "cell_disk_over_limit") throw err;
-      // A cell whose bytes cannot be read is not over its limit — measuring
-      // must never turn a read failure into a refusal (same rule as dataBudget).
-      // A cell whose bytes cannot be read is not over its limit — measuring
-      // must never turn a read failure into a refusal (same rule as dataBudget).
-    }
+    // Consume the disk meter's `over` state (park-platform-cells 0.3.4) —
+    // but never by deleting the workspace of a cell that is running: a live
+    // turn's files must not disappear under it. A non-running cell may have its
+    // regenerable workspace evicted before it wakes; a running one is only
+    // refused (fix-workspace-eviction-not-wired follow-up).
+    const root = path.join(dataRoot, userId);
     const existing = cells.get(userId);
-    if (existing && existing.state === "running") {
+    const running = existing?.state === "running";
+    if (running) {
+      try {
+        await gateOverCell(userId, root, { allowEvict: false });
+      } catch (err) {
+        if (err?.code === "cell_disk_over_limit") throw err;
+        // A cell whose bytes cannot be read is not over its limit — measuring
+        // must never turn a read failure into a refusal (same rule as dataBudget).
+      }
       existing.lastTraffic = Date.now();
       if (registryDb) {
         const row = tomb ?? newRegistryRow({ cellId: userId, ownerEmail: user.email });
         registryDb.put({ ...row, ownerEmail: row.ownerEmail ?? user.email, lastUserTrafficAt: Date.now() });
       }
       return Promise.resolve(existing);
+    }
+    // Non-running: free the regenerable workspace if the cell is over the cap,
+    // then let the spawn proceed. This await must stay BEFORE the pending check:
+    // the duplicate-spawn guard requires no await between that check and
+    // `inflight.set` (2026-10-10).
+    try {
+      await gateOverCell(userId, root, { allowEvict: true });
+    } catch (err) {
+      if (err?.code === "cell_disk_over_limit") throw err;
+      // Unreadable bytes are not "over" (same rule as dataBudget).
     }
     const pending = inflight.get(userId);
     if (pending) {

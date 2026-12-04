@@ -52,6 +52,30 @@ that the tool is absent.
 What the check CANNOT prove: a local-binding ref's tool names. Those ride as
 the local contract, unchanged from today.
 
+### User-installed local MCPs are invisible to the market process
+
+A user can also install an MCP server by hand (extension store →
+`extension_configs` in **their own cell's** SQLite). The market read faces run
+in the gateway process, which by design **holds no per-user data** and cannot
+read another cell's database (hosted cells are isolated, and may run on a
+different node). Such a name is therefore absent from the registry index with
+no way for the market to tell it apart from a deleted server.
+
+Resolution states this honestly instead of guessing:
+
+| evidence | verdict | reason |
+|---|---|---|
+| in the registry index | resolved | — |
+| bundled / platform built-in roster | resolved | — |
+| index entry explicitly `enabled:false` | **definitely missing** | `server-unavailable` |
+| absent from a reachable index | **unknown** (may be a user-local MCP) | `local-unverified` |
+| index fetch failed | **unknown** | `local-unverified` |
+
+The pack detail/preview payload carries the verdict per reference
+(`pack.unresolved.mcp[]`), and the detail page labels the two cases separately.
+A "definitely missing" verdict is only ever produced by an explicit disabled
+marker; absence is never presented as proof of deletion.
+
 ## Read contract
 
 `loadIndex` is the only seam. The route passes `() => registryServerIndex()` —

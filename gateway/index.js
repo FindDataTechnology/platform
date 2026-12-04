@@ -37,7 +37,7 @@ import { registerFleetMachineRoutes } from "./fleet-machines-routes.js";
 import { createTeamDirectory, registerTeamDirectoryRoutes, cellCardSampler } from "./team-directory.js";
 import { cellIdFor } from "../server/team-card.js";
 import { rm } from "node:fs/promises";
-import { forwardedHeaders, machineHeaders, proxyBufferedBody, proxyHttp, proxyUpgrade, readBodyBounded } from "./proxy.js";
+import { forwardedHeaders, machineHeaders, proxyBufferedBody, proxyHttp, proxyUpgrade, readBodyBounded, respondCellStartFailure } from "./proxy.js";
 import { decideMandateDoor, MANDATE_OWNER_HEADER, MANDATE_VERDICT_PATH } from "./mandate-door.js";
 import { decideInputRequestDoor, INPUT_REQUEST_MCP_PATH, INPUT_REQUEST_OWNER_HEADER } from "./input-request-door.js";
 import { decideRunnerFleetDoor, FLEET_OWNER_HEADER, RUNNER_FLEET_PATH_RE } from "./runner-fleet-door.js";
@@ -783,20 +783,22 @@ app.post("/api/roles/self", express.json(), (req, res) => {
   // then the identity that credential belongs to (1.3) — never `req.body.email`.
   const provided = req.headers[GATEWAY_SECRET_HEADER];
   const cellId = verifyCellCredential(provided, SECRET);
-  const legacy = !cellId && legacyMasterMatches(provided, SECRET);
-  if (!cellId && !legacy) return res.status(401).json({ error: "Authentication required" });
-  let email;
-  if (cellId) {
-    email = String(cellRegistryDb?.get(cellId)?.ownerEmail || registry.cells.get(cellId)?.email || "")
-      .trim()
-      .toLowerCase();
-    if (!email) return res.status(401).json({ error: "credential does not name a known cell" });
-  } else {
-    // Grey switch (CELL_CREDENTIAL_LEGACY=1): pre-change behaviour only while
-    // the deployment still hands out one shared secret.
-    email = String(req.body?.email || "").trim().toLowerCase();
+  if (!cellId) {
+    // The grey switch still opens other cell doors, but the shared master names
+    // no actor: taking the target from `body.email` would let any holder write
+    // any user's roles. Refuse explicitly (fail closed until the deployment
+    // presents per-cell credentials).
+    if (legacyMasterMatches(provided, SECRET)) {
+      return res.status(401).json({
+        error: "the legacy shared credential cannot write roles; a per-cell credential is required",
+      });
+    }
+    return res.status(401).json({ error: "Authentication required" });
   }
-  if (!email) return res.status(400).json({ error: "email is required" });
+  const email = String(cellRegistryDb?.get(cellId)?.ownerEmail || registry.cells.get(cellId)?.email || "")
+    .trim()
+    .toLowerCase();
+  if (!email) return res.status(401).json({ error: "credential does not name a known cell" });
   const roles = Array.isArray(req.body?.roles) ? req.body.roles.filter(isBusinessRole) : [];
   if (!roles.length) return res.status(400).json({ error: "at least one business role is required" });
   const result = roleStore.setSelf(email, { primary: roles[0], secondary: roles.slice(1) });
@@ -843,6 +845,26 @@ app.get("/api/gateway/status", async (req, res) => {
     uptimeMs: Date.now() - startedAt,
     ...(cellRegistryDb ? { registryRows: cellRegistryDb.all().length } : {}),
   });
+});
+
+// Operator-driven suspend for cell migration (park-platform-cells 3.2): a cell
+// directory may only be copied while nothing writes to it. Stop the process and
+// park the registry row; `down` is the idempotent park (running/suspending/... →
+// suspended), so a repeat call is a no-op rather than an error.
+app.post("/api/gateway/cells/:userId/suspend", async (req, res) => {
+  const user = logtoAuth.userFromCookie(req.headers.cookie);
+  if (!user) return rejectUnauthenticated(req, res);
+  if (!isAdminUser(user)) return res.status(403).json({ error: "Admin group required" });
+  if (!cellRegistryDb) return res.status(503).json({ error: "cell registry disabled" });
+  const userId = req.params.userId;
+  const row = cellRegistryDb.get(userId);
+  const live = registry.cells.get(userId);
+  if (!row && !live) return res.status(404).json({ error: "cell not found" });
+  if (live) registry.stop(userId, "operator suspend (migration)");
+  if (!registryDbFire(cellRegistryDb, userId, { type: "down", reason: `operator-suspend:${user.email}`, now: Date.now() })) {
+    return res.status(500).json({ error: "cell registry write failed; cell state unchanged" });
+  }
+  res.json({ suspended: true, userId, state: cellRegistryDb.get(userId)?.state ?? null });
 });
 
 // Operator-driven cell destroy (add-cell-lifecycle 3.3): refuse over live
@@ -1190,13 +1212,14 @@ if (facetBase) {
   // Vendor supply-open (add-vendor-supply-open): identity + 供方上牌闸 ride
   // the same registry file and identity seam — the embedded (壹座 local-mount)
   // mount carries the same vendor lanes as the facet service.
-  registerVendorRoutes(app, { vendors: packRegistry.vendors, resolveUser, rejectUnauthenticated, adminGroups: ADMIN_GROUPS });
+  registerVendorRoutes(app, { vendors: packRegistry.vendors, resolveUser, rejectUnauthenticated, adminGroups: ADMIN_GROUPS, isAdminUser });
   registerOnboardingRoutes(app, {
     vendors: packRegistry.vendors,
     onboarding: packRegistry.onboarding,
     resolveUser,
     rejectUnauthenticated,
     adminGroups: ADMIN_GROUPS,
+    isAdminUser,
   });
   // Market revenue share (add-market-revenue-share): 成交/结算/收益读面 ride
   // the same registry file — sub2api 客户端内置默认（SUB2API_* env）。
@@ -1207,6 +1230,7 @@ if (facetBase) {
     resolveUser,
     rejectUnauthenticated,
     adminGroups: ADMIN_GROUPS,
+    isAdminUser,
   });
 }
 
@@ -1901,14 +1925,13 @@ async function dispatchToCell(req, res, user) {
   try {
     cell = await registry.ensure(user);
   } catch (err) {
-    // Demo capacity is a normal, expected condition (openspec: mp-demo-mode):
-    // the reply stays friendly and machine-readable instead of a raw spawn
-    // failure.
-    if (err.code === "demo_capacity") {
-      return res.status(503).json({ error: err.friendly, code: "demo_capacity" });
+    // Demo capacity is a normal, expected condition (openspec: mp-demo-mode);
+    // a cold-start spawn failure is a "cell down" the browser must survive, so
+    // the shared branch renders the shell for navigations (see proxy.js).
+    if (err.code !== "demo_capacity") {
+      console.error(`[gateway] cell start failed for ${userIdFor(user.email)}: ${err.message}`);
     }
-    console.error(`[gateway] cell start failed for ${userIdFor(user.email)}: ${err.message}`);
-    return res.status(503).json({ error: `Your workspace failed to start: ${err.message}` });
+    return respondCellStartFailure(req, res, err);
   }
   proxyHttp(req, res, {
     host: "127.0.0.1",

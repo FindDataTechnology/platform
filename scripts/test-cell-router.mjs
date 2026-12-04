@@ -15,7 +15,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { createRouter } from "../gateway/router.js";
-import { createShardOverrides } from "../gateway/shard.js";
+import { createMigrationFlags, createShardOverrides, shardFor } from "../gateway/shard.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const A = { host: "10.0.0.1", port: 8000 }; // shard 0
@@ -55,15 +55,31 @@ function fakeSocket() {
   return out;
 }
 
-function harness({ executors = [A, B], overrides = null, count = 2 } = {}) {
+function harness({
+  executors = [A, B],
+  overrides = null,
+  count = 2,
+  migrationFlags = null,
+  now = () => 0,
+  shouldFail = () => false,
+} = {}) {
   const calls = { http: [], upgrade: [] };
   const router = createRouter({
     count,
     executors,
     overrides,
+    migrationFlags,
     resolveUser: userFrom,
+    now,
     forwardHttp: (_req, res, target) => {
       calls.http.push(target);
+      if (shouldFail()) {
+        // The real proxy reports a transport error to the router, then answers.
+        target.onError?.(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }));
+        res.writeHead(502, {});
+        res.end("down");
+        return;
+      }
       res.writeHead(200, {});
       res.end("ok");
     },
@@ -170,4 +186,126 @@ test("router.js holds no cell data root or filesystem write path", () => {
   assert.doesNotMatch(src, /\bdataRoot\b/);
   assert.doesNotMatch(src, /readFileSync|writeFileSync/);
   assert.doesNotMatch(src, /createCellRegistry/);
+});
+
+test("a cell marked migrating is 503 + Retry-After and is not forwarded", async () => {
+  const dir = path.join(HERE, ".tmp-router-migrating");
+  const { mkdirSync, rmSync } = await import("node:fs");
+  mkdirSync(dir, { recursive: true });
+  try {
+    const migrationFlags = createMigrationFlags({ file: path.join(dir, "migrating.json") });
+    const { router, calls } = harness({ migrationFlags });
+    migrationFlags.set("aloadtree@gmail.com");
+    const res = fakeRes();
+    router.handleRequest(fakeReq("ALOADTREE@gmail.com"), res); // case/space must not evade
+    assert.equal(res.status, 503);
+    assert.equal(res.headers["retry-after"], "30");
+    assert.equal(calls.http.length, 0);
+    assert.equal(JSON.parse(res.body).error, "cell_migrating");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("clearing the migrating flag restores normal routing", async () => {
+  const dir = path.join(HERE, ".tmp-router-migrating-clear");
+  const { mkdirSync, rmSync } = await import("node:fs");
+  mkdirSync(dir, { recursive: true });
+  try {
+    const migrationFlags = createMigrationFlags({ file: path.join(dir, "migrating.json") });
+    const { router, calls } = harness({ migrationFlags });
+    migrationFlags.set("aloadtree@gmail.com");
+    router.handleRequest(fakeReq("aloadtree@gmail.com"), fakeRes());
+    assert.equal(calls.http.length, 0);
+
+    migrationFlags.clear("aloadtree@gmail.com");
+    const res = fakeRes();
+    router.handleRequest(fakeReq("aloadtree@gmail.com"), res);
+    assert.equal(res.status, 200);
+    assert.equal(calls.http.length, 1);
+    assert.equal(calls.http[0].port, B.port);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an in-flight WebSocket upgrade to a migrating cell gets 503", async () => {
+  const dir = path.join(HERE, ".tmp-router-migrating-ws");
+  const { mkdirSync, rmSync } = await import("node:fs");
+  mkdirSync(dir, { recursive: true });
+  try {
+    const migrationFlags = createMigrationFlags({ file: path.join(dir, "migrating.json") });
+    const { router, calls } = harness({ migrationFlags });
+    migrationFlags.set("aloadtree@gmail.com");
+    const socket = fakeSocket();
+    router.handleUpgrade(fakeReq("aloadtree@gmail.com"), socket, Buffer.alloc(0));
+    assert.match(socket.written, /503/);
+    assert.match(socket.written, /Retry-After: 30/);
+    assert.ok(socket.destroyed);
+    assert.equal(calls.upgrade.length, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ── Passive executor health (openspec: add-router-executor-health) ───────────
+// A shard whose executor process died still has a port in the address table;
+// the old `healthy` check therefore kept forwarding into the void. These three
+// arms pin the fix: a transport failure takes the shard out for a cooldown, the
+// refusal stays 503 + Retry-After and names no other shard, and once the
+// cooldown expires the next request is the probe that restores forwarding.
+
+const EMAIL = "aloadtree@gmail.com";
+
+function failOnce(harnessOpts = {}) {
+  const clock = { t: 0 };
+  let fail = true;
+  const h = harness({ now: () => clock.t, shouldFail: () => fail, ...harnessOpts });
+  const shard = shardFor(EMAIL, 2);
+  const first = fakeRes();
+  h.router.handleRequest(fakeReq(EMAIL), first); // forward fails
+  return { ...h, clock, shard, setFail: (v) => (fail = v), first };
+}
+
+test("a forward connection failure marks the shard unhealthy", () => {
+  const { router, calls, shard, first } = failOnce();
+  assert.equal(calls.http.length, 1);
+  assert.equal(first.status, 502, "the failing request is answered by the proxy");
+  const second = fakeRes();
+  router.handleRequest(fakeReq(EMAIL), second);
+  assert.equal(calls.http.length, 1, "the down shard is not retried during cooldown");
+  assert.equal(second.status, 503, "the second request is refused at the router");
+  assert.ok(shard === 0 || shard === 1);
+});
+
+test("a cooldown refusal is 503 + Retry-After and leaks no other shard address", () => {
+  const { router, calls, shard } = failOnce();
+  const res = fakeRes();
+  router.handleRequest(fakeReq(EMAIL), res);
+  assert.equal(res.status, 503);
+  assert.equal(res.headers["retry-after"], "30");
+  const body = JSON.parse(res.body);
+  assert.equal(body.error, "shard_unavailable");
+  assert.equal(body.shard, shard);
+  const other = shard === 0 ? B : A;
+  assert.doesNotMatch(res.body, new RegExp(String(other.port)));
+  assert.doesNotMatch(res.body, new RegExp(other.host.replace(/\./g, "\\.")));
+  assert.equal(calls.http.length, 1);
+});
+
+test("after the cooldown the next request is the probe and forwarding resumes", () => {
+  const { router, calls, clock, setFail, first } = failOnce();
+  assert.equal(first.status, 502);
+  clock.t = 1000;
+  const during = fakeRes();
+  router.handleRequest(fakeReq(EMAIL), during);
+  assert.equal(during.status, 503);
+  assert.equal(calls.http.length, 1);
+
+  setFail(false); // the executor came back
+  clock.t = 30_001; // past the 30s cooldown
+  const after = fakeRes();
+  router.handleRequest(fakeReq(EMAIL), after);
+  assert.equal(after.status, 200, "the probe request is forwarded again");
+  assert.equal(calls.http.length, 2);
 });

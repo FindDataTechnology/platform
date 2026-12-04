@@ -17,60 +17,77 @@ import { fileURLToPath } from "node:url";
 import { collectKeys, diffLocale, emptyKeys } from "./locale-parity.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const localesDir = path.join(root, "web", "src", "locales");
-
 const SOURCE = "en";
 
-function loadLocale(locale) {
-  const file = path.join(localesDir, locale, "common.json");
-  const raw = fs.readFileSync(file, "utf8");
-  return JSON.parse(raw);
-}
+// Each source tree is judged against ITS OWN locale bundle. Comparing an Expo
+// `t("inbox.x")` against web/src/locales would be a false red; comparing it
+// against nothing (the old gate) is a false green.
+const localeSources = {
+  web: {
+    dir: path.join(root, "web", "src", "locales"),
+    locales: () =>
+      fs.readdirSync(localeSources.web.dir).filter((d) => fs.statSync(path.join(localeSources.web.dir, d)).isDirectory()),
+    load: (locale) =>
+      JSON.parse(fs.readFileSync(path.join(localeSources.web.dir, locale, "common.json"), "utf8")),
+  },
+  app: {
+    dir: path.join(root, "app", "src", "i18n"),
+    locales: () =>
+      fs.readdirSync(localeSources.app.dir)
+        .filter((f) => f.endsWith(".json"))
+        .map((f) => f.slice(0, -5)),
+    load: (locale) => JSON.parse(fs.readFileSync(path.join(localeSources.app.dir, `${locale}.json`), "utf8")),
+  },
+};
 
-if (!fs.existsSync(localesDir)) {
-  console.error(`[check-locales] locales dir not found: ${localesDir}`);
-  process.exit(1);
-}
-
-const locales = fs
-  .readdirSync(localesDir)
-  .filter((d) => fs.statSync(path.join(localesDir, d)).isDirectory());
-
-if (!locales.includes(SOURCE)) {
-  console.error(`[check-locales] source locale '${SOURCE}' missing from ${localesDir}`);
-  process.exit(1);
-}
-
-const sourceKeys = new Set(collectKeys(loadLocale(SOURCE)));
 let errors = 0;
+const localeKeySets = {}; // source name → union of keys across its locales
+let localeCount = 0;
 
-for (const locale of locales) {
-  if (locale === SOURCE) {
-    // Still assert no empty values in the source.
-    const data = loadLocale(locale);
-    for (const key of emptyKeys(data)) {
-      console.error(`[check-locales] ${SOURCE}: empty value at '${key}'`);
-      errors++;
-    }
+for (const [srcName, src] of Object.entries(localeSources)) {
+  if (!fs.existsSync(src.dir)) {
+    console.error(`[check-locales] ${srcName} locales dir not found: ${src.dir}`);
+    errors++;
     continue;
   }
-
-  const data = loadLocale(locale);
-  const { keys, missing, extra, empty } = diffLocale(sourceKeys, data);
-
-  if (missing.length || extra.length || empty.length) {
+  const locales = src.locales();
+  if (!locales.includes(SOURCE)) {
+    console.error(`[check-locales] ${srcName}: source locale '${SOURCE}' missing from ${src.dir}`);
     errors++;
-    console.error(`[check-locales] ${locale}: drift from '${SOURCE}'`);
-    for (const k of missing) console.error(`  - missing: ${k}`);
-    for (const k of extra) console.error(`  - extra:   ${k}`);
-    for (const k of empty) console.error(`  - empty:   ${k}`);
-  } else {
-    console.log(`[check-locales] ${locale}: OK (${keys.size} keys)`);
+    continue;
   }
+  localeCount += locales.length;
+  const sourceKeys = new Set(collectKeys(src.load(SOURCE)));
+  const allKeys = new Set();
+  for (const locale of locales) {
+    const data = src.load(locale);
+    for (const k of collectKeys(data)) allKeys.add(k);
+    if (locale === SOURCE) {
+      for (const key of emptyKeys(data)) {
+        console.error(`[check-locales] ${srcName}/${SOURCE}: empty value at '${key}'`);
+        errors++;
+      }
+      continue;
+    }
+    const { keys, missing, extra, empty } = diffLocale(sourceKeys, data);
+    if (missing.length || extra.length || empty.length) {
+      errors++;
+      console.error(`[check-locales] ${srcName}/${locale}: drift from '${SOURCE}'`);
+      for (const k of missing) console.error(`  - missing: ${k}`);
+      for (const k of extra) console.error(`  - extra:   ${k}`);
+      for (const k of empty) console.error(`  - empty:   ${k}`);
+    } else {
+      console.log(`[check-locales] ${srcName}/${locale}: OK (${keys.size} keys)`);
+    }
+  }
+  localeKeySets[srcName] = allKeys;
 }
 
+// Dynamic-key enumeration below is web-only (zhiyu.kind).
+const sourceKeys = localeKeySets.web ?? new Set();
+
 if (errors) {
-  console.error(`\n[check-locales] ${errors} locale(s) with drift. Fix the above.`);
+  console.error(`\n[check-locales] ${errors} locale bundle(s) with drift. Fix the above.`);
   process.exit(1);
 }
 
@@ -92,7 +109,16 @@ if (errors) {
 // 两个源树共用同一套 locale 资源：`web/src`（壹座主应用）和 `facet/web/src`
 // （谦面壳；通过 `@` 别名引入 web/src 的 i18n）。只扫前者会让谦面子树的裸键
 // 一路绿灯（真实事故：CurateView 的 common.search / facetCurate.loading）。
-const webSrcs = [path.join(root, "web", "src"), path.join(root, "facet", "web", "src")];
+// 每个源树按**它自己的** locale 资源判定。web 与 facet 共用 web/src/locales
+// （facet 通过 @ 别名引入 web/src 的 i18n）；Expo app 有自己的
+// app/src/i18n/{zh-CN,en}.json；小程序没有 i18n 运行时（文案是中文字面量），
+// 未来若出现 t() 则按它镜像的 web 词表校验。
+const sourceTrees = [
+  { name: "web", scanDir: path.join(root, "web", "src"), localeSource: "web" },
+  { name: "facet", scanDir: path.join(root, "facet", "web", "src"), localeSource: "web" },
+  { name: "app", scanDir: path.join(root, "app", "src"), localeSource: "app" },
+  { name: "miniapp", scanDir: path.join(root, "miniapp", "src"), localeSource: "web" },
+];
 const LITERAL_T_RE = /\bt\(\s*["'`]([A-Za-z0-9_$][A-Za-z0-9_$.\-]*)["'`]/g;
 const KEY_ALLOWLIST = new Set();
 // 本 change 直属的界面：连存量都不豁免。
@@ -125,11 +151,12 @@ if (fs.existsSync(BASELINE_FILE)) {
 // 的复数形式——只按字面查会把真存在的键报成缺失（首版就这样误报了
 // `fleet.live.summary`）。任一带复数后缀的形式在场即视为已解析。
 const PLURAL_SUFFIXES = ["_zero", "_one", "_two", "_few", "_many", "_other"];
-// 判的是「五语全缺」，不是「en 缺」：某个 t() 键只有在**每个** locale 都查不到时
+// 判的是「该树的全部 locale 都缺」——某个 t() 键只有在**每个** locale 都查不到时
 // 才会渲染成裸键。逐语比较（上面）已兜住单语漂移，这里再看一眼全体。
-const allLocaleKeys = new Set(locales.flatMap((l) => [...collectKeys(loadLocale(l))]));
-const hasKey = (base) =>
-  allLocaleKeys.has(base) || PLURAL_SUFFIXES.some((s) => allLocaleKeys.has(base + s));
+const hasKey = (localeSource, base) => {
+  const keys = localeKeySets[localeSource];
+  return keys.has(base) || PLURAL_SUFFIXES.some((s) => keys.has(base + s));
+};
 
 function* walk(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -144,16 +171,16 @@ function* walk(dir) {
 }
 
 const unknownKeys = new Map(); // key → Set(files)
-for (const webSrc of webSrcs) {
-  if (!fs.existsSync(webSrc)) continue;
-  for (const file of walk(webSrc)) {
+for (const tree of sourceTrees) {
+  if (!fs.existsSync(tree.scanDir)) continue;
+  for (const file of walk(tree.scanDir)) {
     const text = fs.readFileSync(file, "utf8");
     for (const m of text.matchAll(LITERAL_T_RE)) {
       const key = m[1];
       // 只审「像资源键」的字面量（含点）；纯单词多为变量名或非 i18n 调用。
       if (!key.includes(".")) continue;
       if (KEY_ALLOWLIST.has(key)) continue;
-      if (hasKey(key)) continue;
+      if (hasKey(tree.localeSource, key)) continue;
       if (!unknownKeys.has(key)) unknownKeys.set(key, new Set());
       unknownKeys.get(key).add(path.relative(root, file));
     }
@@ -227,4 +254,4 @@ if (dynErrors) {
   process.exit(1);
 }
 
-console.log(`[check-locales] all ${locales.length} locales OK.`);
+console.log(`[check-locales] all ${localeCount} locale bundles OK.`);

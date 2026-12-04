@@ -103,17 +103,66 @@ export function resolveShard(email, { count, overrides = null, healthy = null })
       return {
         error: "shard_missing",
         shard: pinned,
+        viaOverride: true,
         detail: `override pins ${normalize(email)} to shard ${pinned}, but only ${count} shard(s) exist`,
       };
     }
     if (healthy && !healthy(pinned)) {
-      return { error: "shard_unhealthy", shard: pinned };
+      return { error: "shard_unhealthy", shard: pinned, viaOverride: true };
     }
     return { shard: pinned, viaOverride: true };
   }
   const shard = shardFor(email, count);
   if (healthy && !healthy(shard)) {
-    return { error: "shard_unhealthy", shard };
+    return { error: "shard_unhealthy", shard, viaOverride: false };
   }
   return { shard, viaOverride: false };
+}
+
+/**
+ * Per-cell "migrating" flags (openspec: park-platform-cells-across-nodes 3.1).
+ *
+ * While a cell's directory is being copied between shards it must serve no
+ * requests: a half-moved SQLite DB answers with corruption. The router consults
+ * this before routing and answers 503 + Retry-After. Same on-disk discipline as
+ * the override map — a router restart mid-migration MUST NOT forget the flag and
+ * start serving a directory that is being rsynced.
+ *
+ * Shape on disk: `{ "<normalized-email>": true }`. Read on every call (like the
+ * override map) so an operator process can set/clear it without a restart.
+ */
+export function createMigrationFlags({ file }) {
+  if (!file) throw new Error("createMigrationFlags: file is required");
+  const read = () => {
+    try {
+      const doc = JSON.parse(readFileSync(file, "utf8"));
+      return doc && typeof doc === "object" && !Array.isArray(doc) ? doc : {};
+    } catch {
+      // Missing or corrupt: nobody is migrating. A corrupt file must not wedge
+      // the whole front door; the next set() rewrites it wholesale.
+      return {};
+    }
+  };
+  const write = (map) => {
+    mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify(map, null, 2) + "\n", { mode: 0o600 });
+    renameSync(tmp, file);
+  };
+  return {
+    all: () => read(),
+    isMigrating: (email) => read()[normalize(email)] === true,
+    set(email) {
+      const map = read();
+      map[normalize(email)] = true;
+      write(map);
+    },
+    clear(email) {
+      const map = read();
+      const had = Object.hasOwn(map, normalize(email));
+      delete map[normalize(email)];
+      if (had) write(map);
+      return had;
+    },
+  };
 }

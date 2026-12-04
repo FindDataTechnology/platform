@@ -162,7 +162,7 @@ const gw = (p, init) => fetch(`http://127.0.0.1:${GATEWAY_PORT}${p}`, init);
 const cookieFor = (email, groups) =>
   sessionCookie(
     "paas_session",
-    { email, groups, exp: Math.floor(Date.now() / 1000) + 3600 },
+    { email, groups, iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 3600 },
     SESSION_SECRET,
     3600_000,
   ).split(";")[0];

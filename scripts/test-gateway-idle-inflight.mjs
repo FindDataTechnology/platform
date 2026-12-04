@@ -38,7 +38,8 @@ function freePort() {
 }
 
 function cookieFor(email, groups = ["users"]) {
-  const payload = { email, groups, exp: Math.floor(Date.now() / 1000) + 3600 };
+  const now = Math.floor(Date.now() / 1000);
+  const payload = { email, groups, iat: now, exp: now + 3600 };
   return `paas_session=${signSession(payload, SESSION_SECRET)}`;
 }
 

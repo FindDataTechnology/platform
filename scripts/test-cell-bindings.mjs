@@ -46,7 +46,7 @@ function freePort() {
 }
 
 const cookie = `paas_session=${signSession(
-  { email: "dave@cell.test", groups: ["users"], exp: Math.floor(Date.now() / 1000) + 3600 },
+  { email: "dave@cell.test", groups: ["users"], iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 3600 },
   SESSION_SECRET,
 )}`;
 
@@ -195,7 +195,7 @@ test("cell-scoped bindings: surface intact, applied at cell start", async () => 
     // Restart the cell: the model must come from the binding at boot, not from
     // a coordinator applying it after the first request.
     const adminCookie = `paas_session=${signSession(
-      { email: "root@cell.test", groups: ["admin"], exp: Math.floor(Date.now() / 1000) + 3600 },
+      { email: "root@cell.test", groups: ["admin"], iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 3600 },
       SESSION_SECRET,
     )}`;
     const cell = await (async () => {

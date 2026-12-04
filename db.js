@@ -3165,6 +3165,24 @@ export function setDeploymentConfig(key, value) {
   ).run({ key, value: String(value), updatedAt: nowIso() });
 }
 
+// Conditional write: succeeds only if the stored value still equals `expected`
+// (or the row is still absent when expected is null). Returns whether it wrote.
+export function compareAndSetDeploymentConfig(key, expected, value) {
+  if (!dbReady) return false;
+  const params = { key, value: String(value), updatedAt: nowIso() };
+  if (expected == null) {
+    return stmt(
+      `INSERT INTO deployment_config (key, value, updated_at)
+       VALUES (@key, @value, @updatedAt)
+       ON CONFLICT(key) DO NOTHING`
+    ).run(params).changes > 0;
+  }
+  return stmt(
+    `UPDATE deployment_config SET value = @value, updated_at = @updatedAt
+     WHERE key = @key AND value = @expected`
+  ).run({ ...params, expected: String(expected) }).changes > 0;
+}
+
 export function clearDeploymentConfig(key) {
   if (!dbReady) return;
   stmt("DELETE FROM deployment_config WHERE key = ?").run(key);

@@ -40,6 +40,7 @@ import { cellMemoryConfig } from "@finddatatechnology/yongyi-client";
 import { parseCopilotCardsEnv, resolveCopilotCard, COPILOT_SURFACES } from "../../packages/core/src/lib/copilot-card.ts";
 import { AUDIT_LIMIT, BUSINESS_ROLES, parseStoredAssignments, resolveAssignment } from "../roles.js";
 import { registerOnboardingRoutes } from "./onboarding.js";
+import { updateAssignmentDoc } from "../role-doc.js";
 import {
   LAYOUT_CONFIG_KEY,
   deploymentLayer,
@@ -135,7 +136,6 @@ function registerRoleRoutes(ctx) {
   const { app, db } = ctx;
 
   const storedDoc = () => (db.isDbReady() ? parseStoredAssignments(db.getDeploymentConfig("roles.assignments")) : null);
-  const writeStored = (doc) => db.setDeploymentConfig("roles.assignments", JSON.stringify(doc));
   const readAssignments = () => storedDoc() ?? { assignments: {}, default: null };
   const localRoster = () => {
     const doc = readAssignments();
@@ -178,13 +178,14 @@ function registerRoleRoutes(ctx) {
     if (unknown.length) return res.status(400).json({ error: `unknown roles: ${unknown.join(", ")}` });
     const primary = body.primary ?? "standard";
     const assignment = { primary, secondary: [...new Set(secondary)].filter((s) => s !== primary), admin: body.admin === true };
-    const doc = readAssignments();
-    const before = doc.assignments[email] ?? null;
     const neutral = assignment.primary === "standard" && !assignment.secondary.length && !assignment.admin;
     const after = neutral ? null : assignment;
-    if (neutral) delete doc.assignments[email];
-    else doc.assignments[email] = assignment;
-    if (JSON.stringify(before) !== JSON.stringify(after)) {
+    // CAS retry so a concurrent self-onboarding write is merged, not clobbered.
+    const written = updateAssignmentDoc(db, (doc) => {
+      const before = doc.assignments[email] ?? null;
+      if (neutral) delete doc.assignments[email];
+      else doc.assignments[email] = assignment;
+      if (JSON.stringify(before) === JSON.stringify(after)) return false;
       const audit = Array.isArray(doc.audit) ? doc.audit : [];
       audit.push({
         at: new Date().toISOString(),
@@ -195,8 +196,13 @@ function registerRoleRoutes(ctx) {
         source: "admin",
       });
       doc.audit = audit.slice(-AUDIT_LIMIT);
+      return true;
+    });
+    if (!written.ok) {
+      return res.status(written.unavailable ? 503 : 409).json({
+        error: written.unavailable ? "Database unavailable" : "Assignment changed concurrently; please retry",
+      });
     }
-    writeStored(doc);
     res.json({ email, ...resolveAssignment({ user: { email }, db, env: process.env }) });
   });
 

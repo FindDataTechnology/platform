@@ -12,10 +12,51 @@
 // universal-client users (they authenticate with platform JWTs, not cookies).
 
 import http from "node:http";
+import { createHash, createHmac } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { createRouter } from "./router.js";
+import { createRouter, RETRY_AFTER_SECS } from "./router.js";
 import { proxyHttp } from "./proxy.js";
-import { createShardOverrides } from "./shard.js";
+import { createMigrationFlags, createShardOverrides } from "./shard.js";
+
+// Structured shard-decision observation, opt-in via SHARD_DECISION_LOG=1 (the
+// default is silent). It prints a prefix, never the email: the log answers
+// "which shard did this request land on, and why" for L3 acceptance and
+// troubleshooting without putting PII on stdout.
+//
+// The prefix is a keyed HMAC, not a bare SHA-256: an unkeyed hash of an email is
+// dictionary-matchable from the log alone. Without a key the log fails closed;
+// the old unkeyed prefix survives only behind an explicit opt-in for local
+// debugging.
+const decisionLogEnabled = () => process.env.SHARD_DECISION_LOG === "1";
+const logKey = () => process.env.SHARD_LOG_HMAC_KEY || process.env.SESSION_SECRET || "";
+const normalizeEmail = (email) => String(email || "").trim().toLowerCase();
+let warnedNoKey = false;
+
+function emailHashPrefix(email) {
+  const key = logKey();
+  const input = normalizeEmail(email);
+  if (key) return createHmac("sha256", key).update(input).digest("hex").slice(0, 12);
+  if (process.env.SHARD_DECISION_LOG_ALLOW_UNKEYED !== "1") {
+    if (!warnedNoKey) {
+      warnedNoKey = true;
+      console.error(
+        "[shard-decision] disabled: set SHARD_LOG_HMAC_KEY or SESSION_SECRET " +
+          "(or SHARD_DECISION_LOG_ALLOW_UNKEYED=1 for the legacy unkeyed hash)",
+      );
+    }
+    return null;
+  }
+  return createHash("sha256").update(input).digest("hex").slice(0, 12);
+}
+
+function logShardDecision(picked) {
+  if (!decisionLogEnabled() || picked.error === "unauthenticated") return;
+  const prefix = emailHashPrefix(picked.user?.email);
+  if (!prefix) return;
+  const event = { emailHashPrefix: prefix, shard: picked.shard, via: picked.via };
+  if (picked.error) event.status = 503;
+  console.log(`[shard-decision] ${JSON.stringify(event)}`);
+}
 
 /** Parse `host:port,host:port` into one executor per shard. Loud on drift. */
 export function parseExecutors(raw, count) {
@@ -39,8 +80,8 @@ export function parseExecutors(raw, count) {
  * Exported so the unit test can supply a resolver/forwarders without Logto
  * network discovery.
  */
-export function createRouterServer({ count, executors, overrides = null, resolveUser, forwardHttp, forwardUpgrade }) {
-  const router = createRouter({ count, executors, overrides, resolveUser, forwardHttp, forwardUpgrade });
+export function createRouterServer({ count, executors, overrides = null, migrationFlags = null, resolveUser, forwardHttp, forwardUpgrade }) {
+  const router = createRouter({ count, executors, overrides, migrationFlags, resolveUser, forwardHttp, forwardUpgrade });
   const forward = forwardHttp ?? proxyHttp;
 
   // The login/branding/health surface has no identity yet, so shard selection
@@ -62,8 +103,16 @@ export function createRouterServer({ count, executors, overrides = null, resolve
   const isApiPath = (url) => String(url || "").split("?")[0].startsWith("/api/");
   function handle(req, res) {
     const picked = router.pick(req);
+    logShardDecision(picked);
     if (picked.error === "unauthenticated") {
       if (first && first.port && (isPublic(req.url) || !isApiPath(req.url))) {
+        // Shard 0 is the login/health shard; forwarding there while it is known
+        // down reproduces the silent-void bug on the anonymous surface too.
+        if (router.health.isDown(0)) {
+          res.writeHead(503, { "content-type": "application/json", "retry-after": String(RETRY_AFTER_SECS) });
+          res.end(JSON.stringify({ error: "shard_unavailable", reason: "shard_unhealthy", shard: 0 }));
+          return;
+        }
         forward(req, res, { host: first.host, port: first.port, headers: req.headers });
         return;
       }
@@ -85,6 +134,11 @@ async function main() {
   const overrides = process.env.SHARD_OVERRIDES_FILE
     ? createShardOverrides({ file: process.env.SHARD_OVERRIDES_FILE })
     : null;
+  // Optional: without a file the router cannot learn a cell is mid-migration,
+  // so it routes normally (D3 flag simply off).
+  const migrationFlags = process.env.SHARD_MIGRATING_FILE
+    ? createMigrationFlags({ file: process.env.SHARD_MIGRATING_FILE })
+    : null;
 
   // The router's own small data dir holds only the MP/app binding store; token
   // verification is stateless, so a missing file is the normal steady state.
@@ -93,12 +147,37 @@ async function main() {
   const { createIdentity } = await import("./identity.js");
   const { resolveUser } = await createIdentity({ dataRoot: process.env.SHARD_DATA_DIR || "/tmp/shard-router" });
 
-  const { server } = createRouterServer({ count, executors, overrides, resolveUser });
+  const { server, router } = createRouterServer({ count, executors, overrides, migrationFlags, resolveUser });
   const port = Number(process.env.ROUTER_PORT || 3180);
   const host = process.env.ROUTER_HOST || "0.0.0.0";
   server.listen(port, host, () => {
     console.log(`[router] listening on ${host}:${port}, ${count} shard(s), overrides=${overrides ? "on" : "off"}`);
   });
+
+  // Optional active probe: passive health only learns of a dead executor when a
+  // user's request pays for it. Enabled by SHARD_ACTIVE_PROBE_SECS; unset/0
+  // leaves passive-only behaviour. A timed-out probe counts as down.
+  const probeSecs = Number(process.env.SHARD_ACTIVE_PROBE_SECS || 0);
+  if (Number.isFinite(probeSecs) && probeSecs > 0) {
+    const timer = setInterval(() => probeShards({ executors, health: router.health }), probeSecs * 1000);
+    timer.unref();
+    console.log(`[router] active probe every ${probeSecs}s`);
+  }
+}
+
+/** Probe each executor's /healthz once and sync the router's passive flags. */
+export async function probeShards({ executors, health, fetchImpl = fetch, timeoutMs = 2000 }) {
+  await Promise.all(
+    executors.map(async (ex, shard) => {
+      if (!ex || !ex.port) return;
+      try {
+        const res = await fetchImpl(`http://${ex.host}:${ex.port}/healthz`, { signal: AbortSignal.timeout(timeoutMs) });
+        health[res.ok ? "markUp" : "markDown"](shard);
+      } catch {
+        health.markDown(shard);
+      }
+    }),
+  );
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

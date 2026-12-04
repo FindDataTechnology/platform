@@ -445,7 +445,7 @@ export function registerCustodyRoutes(ctx) {
     if (req.body?.includeTranscripts === true) {
       removedTranscripts = removeTranscriptDirs(result.transcripts, {
         sessionsRoot: path.join(cellRoot(), "dsh", "sessions"),
-      });
+      }).removed;
     }
     res.json({ ok: true, sessions: result.sessions, transcriptsRemoved: removedTranscripts, planned: plan.sessions.length });
   });

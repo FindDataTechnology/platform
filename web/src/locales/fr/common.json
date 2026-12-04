@@ -5469,6 +5469,7 @@
       "total": "{{count}} équipes",
       "running": "{{count}} en marche",
       "abnormal": "{{count}} anormales",
+      "abnormalPartial": "{{count}} anormales (partiel)",
       "abnormalUnknown": "stats d'anomalies indisponibles",
       "coveragePartial": "(couvre les {{returned}} premiers sur {{total}} équipes)",
       "notCovered": "non couvert par la vue d'ensemble",
@@ -6706,6 +6707,9 @@
         "pinned": "épinglé",
         "local": "local"
       },
+      "unresolvedTitle": "Références MCP non résolues",
+      "unresolvedUnknown": "non vérifié (peut être installé localement sur votre machine)",
+      "unresolvedMissing": "désactivé dans le registre",
       "opaque": "maintenu par le fournisseur",
       "unset": "non défini"
     },

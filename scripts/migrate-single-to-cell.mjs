@@ -21,7 +21,9 @@
 //     --data-dir /data --dsh-home /opt/dsh-home --cell-root /data/cells [--dry-run]
 
 import { parseArgs } from "node:util";
-import { cp, mkdir, readdir, rename, rm, stat, access } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { cp, mkdir, readdir, rename, rm, stat, access, lstat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { userIdFor } from "../gateway/spawner.js";
 
@@ -144,6 +146,52 @@ console.log(`\nplan total: ${totalFiles} files, ${mb(totalBytes)}${dryRun ? " (d
 
 if (dryRun) process.exit(0);
 
+// Atomic migration (fix-migration-atomic): copy into a staging tree INSIDE the
+// cell root (same filesystem, so every move is a rename), verify it, then move
+// the finished entries into place. A crash or a failed copy leaves the final
+// targets untouched, so the run can simply be repeated.
+const stagePrefix = `.migrate-${userId}-`;
+
+// One rename per top-level entry. On failure, roll back what THIS attempt moved
+// and keep the staging tree: rerunning resumes it (a SIGKILL between renames
+// used to leave a partial target that every retry refused).
+async function commitStage(dir) {
+  const moved = [];
+  try {
+    for (const entry of await readdir(dir)) {
+      if (entry === ".ready") continue; // verification marker, never committed
+      const from = path.join(dir, entry);
+      const to = path.join(cellRoot, entry);
+      if (!(await exists(from))) continue;
+      await rename(from, to);
+      moved.push(to);
+    }
+  } catch (err) {
+    for (const p of moved) await rm(p, { recursive: true, force: true }).catch(() => {});
+    fail(`commit failed (${err?.message || err}); rolled back ${moved.length} entr(ies); staging kept — rerun resumes`);
+  }
+  await rm(dir, { recursive: true, force: true }).catch(() => {});
+}
+
+// Recover a run that died mid-commit. Only a staging tree with `.ready` (all
+// copies verified) may be resumed; one without it died during copy and never
+// touched a final target — remove it.
+let resumed = false;
+for (const name of (await readdir(cellRoot).catch(() => [])).filter((n) => n.startsWith(stagePrefix))) {
+  const dir = path.join(cellRoot, name);
+  if (await exists(path.join(dir, ".ready"))) {
+    console.log(`resuming interrupted commit from ${name}`);
+    await commitStage(dir);
+    resumed = true;
+  } else {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+if (resumed) {
+  console.log("✓ migration complete (resumed an interrupted commit) — old tree untouched");
+  process.exit(0);
+}
+
 // 4.2 safety: a non-empty target means a second run would layer copies over
 // copies — refuse rather than merge.
 for (const step of plan) {
@@ -155,12 +203,7 @@ for (const step of plan) {
   }
 }
 
-// Atomic migration (fix-migration-atomic): copy into a staging tree INSIDE the
-// cell root (same filesystem, so every move is a rename), stamp/verify it, and
-// only then move the finished entries into place. A crash or a failed copy
-// leaves the final targets untouched, so the run can simply be repeated —
-// previously a half-copied target refused every retry ("target not empty").
-const stageRoot = path.join(cellRoot, `.migrate-${userId}-${process.pid}-${Date.now()}`);
+const stageRoot = path.join(cellRoot, `${stagePrefix}${process.pid}-${Date.now()}`);
 const stage = (p) => {
   const rel = path.relative(cellRoot, p);
   if (rel.startsWith("..") || path.isAbsolute(rel)) throw new Error(`migration target escapes cell root: ${p}`);
@@ -186,6 +229,67 @@ try {
   fail(`copy failed part-way (${err?.message || err}); final targets untouched, run again`);
 }
 
+// Copy verification (4.2): compare the staged tree with its source by relative
+// path and byte size, and hash the key database files. A truncated copy that
+// keeps the file COUNT is exactly the case a count-only check missed.
+const KEY_FILE = /(^|\/)(app\.db|packs\.db|mp-bindings\.json)$/;
+const sha256 = (file) =>
+  new Promise((resolve, reject) => {
+    const h = createHash("sha256");
+    createReadStream(file).on("error", reject).on("data", (d) => h.update(d)).on("end", () => resolve(h.digest("hex")));
+  });
+async function indexTree(root) {
+  const out = new Map();
+  const walk = async (dir, rel) => {
+    let entries;
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) await walk(full, r);
+      else if (e.isSymbolicLink()) out.set(r, { link: true });
+      else if (e.isFile()) {
+        try {
+          out.set(r, { size: (await lstat(full)).size, key: KEY_FILE.test(r) });
+        } catch { /* vanished mid-walk — the missing-entry check reports it */ }
+      }
+    }
+  };
+  await walk(root, "");
+  return out;
+}
+async function verifyCopy(from, to) {
+  const [src, staged] = await Promise.all([indexTree(from), indexTree(to)]);
+  const problems = [];
+  for (const [rel, meta] of src) {
+    const got = staged.get(rel);
+    if (!got) { problems.push(`missing ${rel}`); continue; }
+    if (!!meta.link !== !!got.link) { problems.push(`symlink mismatch ${rel}`); continue; }
+    if (!meta.link && meta.size !== got.size) problems.push(`size ${rel}: staged ${got.size} vs source ${meta.size}`);
+  }
+  for (const rel of staged.keys()) if (!src.has(rel)) problems.push(`extra ${rel}`);
+  if (problems.length) return problems;
+  for (const [rel, meta] of src) {
+    if (!meta.key || meta.link) continue;
+    if ((await sha256(path.join(from, rel))) !== (await sha256(path.join(to, rel)))) problems.push(`hash ${rel}`);
+  }
+  return problems;
+}
+
+const verifyProblems = [];
+for (const step of stagedPlan) {
+  if (step.mkdir) continue;
+  verifyProblems.push(...(await verifyCopy(step.from, step.to)).map((p) => `${step.note}: ${p}`));
+}
+if (verifyProblems.length) {
+  await rm(stageRoot, { recursive: true, force: true }).catch(() => {});
+  fail(`copy verification failed (nothing moved):\n  - ${verifyProblems.slice(0, 20).join("\n  - ")}`);
+}
+
 // Ownership attribution (session-ownership: a scoped list matches owner
 // strictly, so unowned rows would vanish from the owner's view). Sessions
 // created before the single-process era's ownership stamping — and any created
@@ -202,42 +306,9 @@ if (values["stamp-unowned"]) {
   console.log(`✓ stamped ${info.changes} unowned session(s) → ${email}`);
 }
 
-// Byte accounting (4.2): recount what landed and compare against the plan.
-// SQLite sidecars (-wal/-shm) are excluded on both sides: the stamp step's
-// clean close checkpoints and REMOVES them by design, so counting them would
-// cry wolf on a healthy migration. Verify the staging tree so a mismatch never
-// reaches the final targets.
-const isSidecar = (p) => /-(wal|shm)$/.test(p);
-let landedFiles = 0;
-let landedBytes = 0;
-for (const step of stagedPlan) {
-  if (step.mkdir) continue;
-  if (isSidecar(step.to)) continue;
-  const { files, bytes } = await sizeOf(step.to).catch(() => ({ files: 0, bytes: 0 }));
-  landedFiles += files;
-  landedBytes += bytes;
-}
-const plannedFiles = totalFiles - plan.filter((s) => s.to && isSidecar(s.to)).length;
-const plannedBytes = totalBytes;
-console.log(`\n${copied} copy step(s); staged ${landedFiles} files, ${mb(landedBytes)} (planned ${plannedFiles} files, ${mb(plannedBytes)})`);
-if (landedFiles !== plannedFiles) {
-  await rm(stageRoot, { recursive: true, force: true }).catch(() => {});
-  fail(`file-count mismatch: staged ${landedFiles} vs planned ${plannedFiles} — nothing moved, inspect the source tree`);
-}
-
-// Commit: one rename per top-level entry. If any rename fails, remove the ones
-// already moved (the source is untouched, so rollback is just cleanup) and fail.
-const moved = [];
-try {
-  for (const entry of await readdir(stageRoot)) {
-    const to = path.join(cellRoot, entry);
-    await rename(path.join(stageRoot, entry), to);
-    moved.push(to);
-  }
-} catch (err) {
-  for (const p of moved) await rm(p, { recursive: true, force: true }).catch(() => {});
-  await rm(stageRoot, { recursive: true, force: true }).catch(() => {});
-  fail(`commit failed (${err?.message || err}); rolled back ${moved.length} moved entr(ies), source untouched`);
-}
-await rm(stageRoot, { recursive: true, force: true }).catch(() => {});
+// Mark the staging tree committable; only now may a crash be resumed as a
+// commit (before this point the tree is verified against the source).
+await writeFile(path.join(stageRoot, ".ready"), String(Date.now()));
+await commitStage(stageRoot);
+console.log(`\n${copied} copy step(s); verified ${totalFiles} files, ${mb(totalBytes)}`);
 console.log("✓ migration complete — old tree untouched (rollback = run the platform single-process against it)");

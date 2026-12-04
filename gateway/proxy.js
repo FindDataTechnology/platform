@@ -39,6 +39,21 @@ export function respondCellDown(req, res, err) {
   res.end(JSON.stringify({ error: `Cell unavailable: ${err.message}` }));
 }
 
+/**
+ * One failure branch for a cell that failed to START (registry.ensure threw),
+ * not just one whose upstream dropped mid-request. A cold-start spawn failure
+ * is the same "cell down" condition a page navigation must survive, so a
+ * browser asking for a document gets the recoverable shell; API/asset callers
+ * keep a programmatic JSON error. Demo capacity is an expected, benign refusal
+ * (openspec: mp-demo-mode) and stays a friendly machine-readable 503.
+ */
+export function respondCellStartFailure(req, res, err) {
+  if (err?.code === "demo_capacity") {
+    return res.status(503).json({ error: err.friendly, code: "demo_capacity" });
+  }
+  return respondCellDown(req, res, err);
+}
+
 // Headers a proxy terminates rather than forwards. `host` is deliberately kept:
 // the cell should see the public origin it is serving, not the loopback port.
 const HOP_BY_HOP = [
@@ -125,7 +140,10 @@ export function proxyHttp(req, res, target) {
       up.pipe(res);
     },
   );
-  upstream.on("error", (err) => respondCellDown(req, res, err));
+  upstream.on("error", (err) => {
+    target.onError?.(err);
+    respondCellDown(req, res, err);
+  });
   req.pipe(upstream);
 }
 
@@ -168,7 +186,10 @@ export function proxyBufferedBody(req, res, body, target) {
       up.pipe(res);
     },
   );
-  upstream.on("error", (err) => respondCellDown(req, res, err));
+  upstream.on("error", (err) => {
+    target.onError?.(err);
+    respondCellDown(req, res, err);
+  });
   upstream.end(body);
 }
 
@@ -186,12 +207,15 @@ export function proxyUpgrade(req, socket, head, target) {
     return;
   }
   const upstream = connect(target.port, target.host);
-  const fail = () => {
+  const failUpstream = (err) => {
+    target.onError?.(err);
     socket.destroy();
     upstream.destroy();
   };
-  upstream.once("error", fail);
-  socket.once("error", fail);
+  // A client-side socket error is not evidence the executor is down.
+  const failSocket = () => upstream.destroy();
+  upstream.once("error", failUpstream);
+  socket.once("error", failSocket);
   upstream.once("connect", () => {
     const lines = [`${req.method} ${req.url} HTTP/1.1`];
     for (const [name, value] of Object.entries(target.headers)) {

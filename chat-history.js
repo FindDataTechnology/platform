@@ -509,11 +509,11 @@ export async function deleteSession(id) {
     try {
       const gone = await dshBridge.deleteSession?.(id);
       if (gone === false) {
-        const removed = removeTranscriptDirs([id]);
+        const removed = removeTranscriptDirs([id]).removed;
         console.warn(`[chat-history] dsh deleteSession for ${id} did not confirm; removed ${removed} transcript dir(s) on host`);
       }
     } catch (err) {
-      const removed = removeTranscriptDirs([id]);
+      const removed = removeTranscriptDirs([id]).removed;
       console.warn(`[chat-history] dsh deleteSession for ${id} failed (${err.message}); removed ${removed} transcript dir(s) on host`);
     }
     // Host-side on-disk JSONL (if the legacy importer left one behind — under

@@ -172,6 +172,39 @@
     "write": "Polish writing",
     "writeText": "Turn these bullets into a concise weekly report:\n- Point one\n- Point two"
   },
+  "inbox": {
+    "done": "{{title}}: {{action}} done",
+    "failed": "{{title}}: action failed ({{error}})",
+    "working": "Working…",
+    "absent": "This instance has no inbox yet.",
+    "laneError": "{{lane}} failed to load: {{message}}",
+    "loadError": "Failed to load: {{message}}",
+    "empty": {
+      "waiting": "Nothing is waiting for you",
+      "inflight": "Nothing decided but unfinished"
+    },
+    "segment": {
+      "waiting": "Waiting",
+      "inflight": "In flight"
+    },
+    "type": {
+      "decision": "Decision",
+      "config-change": "Config change",
+      "carrier-change": "Carrier change",
+      "iteration-chain": "Cast chain",
+      "input-request": "Form",
+      "skill-candidate": "Skill candidate",
+      "persona-candidate": "Persona revision",
+      "guidance-patch": "Guidance patch",
+      "team-approval": "Team call"
+    },
+    "eval": {
+      "passed": "Evaluated · passed",
+      "failed": "Evaluated · not passed",
+      "unevaluated": "Not evaluated (never counts as passed)",
+      "unevaluable": "Not evaluable (missing evidence scenario) — reject or add evidence"
+    }
+  },
   "zhiyu": {
     "meeting": {
       "open": "Start meeting",

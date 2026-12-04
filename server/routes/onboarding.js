@@ -27,7 +27,8 @@ import {
   roleDrift,
   writeSelfAssignment,
 } from "../onboarding.js";
-import { AUDIT_LIMIT, parseStoredAssignments, resolveAssignment } from "../roles.js";
+import { appendAuditEntry, resolveAssignment } from "../roles.js";
+import { updateAssignmentDoc } from "../role-doc.js";
 
 export function registerOnboardingRoutes(ctx) {
   const { app, db, broadcast } = ctx;
@@ -44,21 +45,19 @@ export function registerOnboardingRoutes(ctx) {
 
   // The assignment document writer (single-process deployments only; hosted
   // cells write through the gateway — see writeSelfAssignment).
-  const readDoc = () => (db.isDbReady() ? parseStoredAssignments(db.getDeploymentConfig("roles.assignments")) : null);
   const writeAssignment = (email, assignment) => {
-    const doc = readDoc() ?? { assignments: {}, default: null };
     const normalized = String(email || "").trim().toLowerCase();
     const neutral = assignment.primary === "standard" && !assignment.secondary.length && !assignment.admin;
-    const before = doc.assignments[normalized] ?? null;
     const after = neutral ? null : assignment;
-    if (neutral) delete doc.assignments[normalized];
-    else doc.assignments[normalized] = assignment;
-    if (JSON.stringify(before) !== JSON.stringify(after)) {
-      const audit = Array.isArray(doc.audit) ? doc.audit : [];
-      audit.push({ at: new Date().toISOString(), actor: normalized, target: normalized, before, after, source: "self" });
-      doc.audit = audit.slice(-AUDIT_LIMIT);
-    }
-    db.setDeploymentConfig("roles.assignments", JSON.stringify(doc));
+    // Re-read + CAS retry: a second writer's row must survive ours.
+    updateAssignmentDoc(db, (doc) => {
+      const before = doc.assignments[normalized] ?? null;
+      if (neutral) delete doc.assignments[normalized];
+      else doc.assignments[normalized] = assignment;
+      if (JSON.stringify(before) === JSON.stringify(after)) return false;
+      doc.audit = appendAuditEntry(doc.audit, { actor: normalized, target: normalized, before, after, source: "self" });
+      return true;
+    });
   };
 
   // Advance the first-run stage (forward-only) and record the transition.

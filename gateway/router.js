@@ -21,8 +21,19 @@ import { resolveShard } from "./shard.js";
 import { proxyHttp, proxyUpgrade } from "./proxy.js";
 
 const RETRY_AFTER_SECS = 30;
+export { RETRY_AFTER_SECS };
+
+// Transport failures that mean "the executor is not there", as opposed to a
+// request-level error the cell itself answered. Only these take a shard down.
+const CONNECT_FAILURE_CODES = new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT", "ECONNRESET", "EAI_AGAIN"]);
+function isConnectFailure(err) {
+  if (!err) return false;
+  if (CONNECT_FAILURE_CODES.has(err.code)) return true;
+  return /timed? ?out/i.test(err.message || "");
+}
 
 function unavailableBody(shard, reason) {
+  if (reason === "migrating") return JSON.stringify({ error: "cell_migrating" });
   return JSON.stringify({ error: "shard_unavailable", reason, shard });
 }
 
@@ -41,24 +52,55 @@ export function createRouter({
   count,
   executors,
   overrides = null,
+  migrationFlags = null,
   resolveUser,
   forwardHttp = proxyHttp,
   forwardUpgrade = proxyUpgrade,
+  now = Date.now,
+  cooldownMs = RETRY_AFTER_SECS * 1000,
 }) {
   if (!Number.isInteger(count) || count < 1) throw new RangeError(`createRouter: count must be a positive integer, got ${count}`);
   if (typeof resolveUser !== "function") throw new TypeError("createRouter: resolveUser is required");
   if (!Array.isArray(executors)) throw new TypeError("createRouter: executors must be an array indexed by shard");
 
-  const healthy = (shard) => Boolean(executors[shard] && executors[shard].port);
+  // Passive health. A port in the address table says the executor WAS there;
+  // after a transport failure we stop forwarding to that shard until the
+  // cooldown expires. The first request after it is the probe: it forwards and
+  // either succeeds or re-arms the cooldown. The flag is in-memory on purpose —
+  // router owns no durable cell state (design D2), and a restart only means one
+  // probe before the truth is known again. NOT a reroute: an unhealthy shard
+  // still answers 503 for its own users (D4), never another shard's directory.
+  const downUntil = new Array(count).fill(0);
+  const isDown = (shard) => !(now() >= downUntil[shard]);
+  const markDown = (shard) => {
+    if (shard >= 0 && shard < count) downUntil[shard] = now() + cooldownMs;
+  };
+  const markUp = (shard) => {
+    if (shard >= 0 && shard < count) downUntil[shard] = 0;
+  };
+  const healthy = (shard) => Boolean(executors[shard] && executors[shard].port) && !isDown(shard);
+
+  // The proxy reports transport failures through this callback; it is how a dead
+  // executor is learned without an active probe. Only connect failures count.
+  const onForwardError = (shard) => (err) => {
+    if (isConnectFailure(err)) markDown(shard);
+  };
 
   // Decide where a request goes, or why it cannot go anywhere. Never falls back
   // to another shard: `resolveShard` reports the error and this returns it.
   function pick(req) {
     const user = resolveUser(req);
     if (!user || !user.email) return { error: "unauthenticated" };
+    // A cell mid-migration must serve nothing (design D3): a half-copied DB
+    // answers with corruption. Checked before shard selection so neither the
+    // old nor the new shard is asked to open it.
+    if (migrationFlags && migrationFlags.isMigrating(user.email)) return { error: "migrating" };
     const decided = resolveShard(user.email, { count, overrides, healthy });
-    if (decided.error) return { error: decided.error, shard: decided.shard };
-    return { user, shard: decided.shard, target: executors[decided.shard] };
+    // Carry the user (for the log's email hash) and the override/hash origin on
+    // the error path too, so a 503 names the same decision a forward would.
+    const via = decided.viaOverride ? "override" : "hash";
+    if (decided.error) return { error: decided.error, shard: decided.shard, user, via };
+    return { user, shard: decided.shard, target: { ...executors[decided.shard], onError: onForwardError(decided.shard) }, via };
   }
 
   function handleRequest(req, res) {
@@ -77,7 +119,7 @@ export function createRouter({
     // its own verified identity into the cell; forwarding the original headers
     // is therefore sufficient and cannot smuggle a client-supplied identity,
     // because the executor trusts none of them from an unauthenticated source.
-    forwardHttp(req, res, { host: p.target.host, port: p.target.port, headers: req.headers });
+    forwardHttp(req, res, { host: p.target.host, port: p.target.port, headers: req.headers, onError: p.target.onError });
   }
 
   function handleUpgrade(req, socket, head) {
@@ -94,8 +136,8 @@ export function createRouter({
       socket.destroy();
       return;
     }
-    forwardUpgrade(req, socket, head, { host: p.target.host, port: p.target.port, headers: req.headers });
+    forwardUpgrade(req, socket, head, { host: p.target.host, port: p.target.port, headers: req.headers, onError: p.target.onError });
   }
 
-  return { handleRequest, handleUpgrade, pick };
+  return { handleRequest, handleUpgrade, pick, health: { isDown, markDown, markUp } };
 }

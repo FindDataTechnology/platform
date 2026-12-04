@@ -32,6 +32,7 @@ import { spawnTestServer } from "./lib/test-server.mjs";
 import { waitForHealthy } from "./lib/wait-for-health.mjs";
 import { cellCredential } from "../gateway/cell-credential.js";
 import { userIdFor } from "../gateway/spawner.js";
+import { writeSelfAssignment } from "../server/onboarding.js";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SECRET = "onboarding-hosted-secret";
@@ -59,7 +60,8 @@ function freePort() {
 }
 
 function cookieFor(email, groups = []) {
-  return `paas_session=${signSession({ email, groups, exp: Math.floor(Date.now() / 1000) + 3600 }, SESSION_SECRET)}`;
+  const now = Math.floor(Date.now() / 1000);
+  return `paas_session=${signSession({ email, groups, iat: now, exp: now + 3600 }, SESSION_SECRET)}`;
 }
 
 // Minimal OIDC discovery: createLogtoAuth fetches it once at boot and then
@@ -342,4 +344,77 @@ test("hosted: answers resolves recipe references and provision installs without 
     await oidc.close();
     await market.close();
   }
+});
+
+test("hosted: a legacy shared master cannot name an actor, and the flag spares the normal path", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "onboarding-hosted-legacy-"));
+  const oidc = await startStubOidc();
+  const victim = cookieFor("victim@cell.test", ["users"]);
+  let gw;
+  try {
+    gw = await bootGateway({
+      dataRoot: path.join(root, "cells"),
+      storeRoot: root,
+      extraEnv: { OIDC_PORT: oidc.port, CELL_CREDENTIAL_LEGACY: "1" },
+    });
+
+    // Spawn the victim's cell and read the baseline role it starts on.
+    const before = await gw.call("/api/auth/me", { cookie: victim });
+    assert.equal(before.status, 200, before.text.slice(0, 300));
+    const baseline = before.json.roles.primary;
+
+    // The flaw: the shared master names no actor, so taking the target from
+    // body.email lets any holder of that one secret impersonate any user.
+    const forged = await gw.call("/api/roles/self", {
+      method: "POST",
+      headers: { "x-cloud-gateway-secret": SECRET },
+      body: { email: "victim@cell.test", roles: ["stock"] },
+    });
+    assert.equal(forged.status, 401, `the legacy master must not write roles: ${forged.text}`);
+    const afterForged = await gw.call("/api/auth/me", { cookie: victim });
+    assert.equal(afterForged.json.roles.primary, baseline, "a body email never redirects a role write");
+
+    // The safe path is untouched by the flag: a per-cell credential still writes.
+    const scoped = await gw.call("/api/roles/self", {
+      method: "POST",
+      headers: { "x-cloud-gateway-secret": cellToken("victim@cell.test") },
+      body: { roles: ["legal"] },
+    });
+    assert.equal(scoped.status, 200, scoped.text);
+    assert.equal(scoped.json.primary, "legal");
+
+    // The real caller (the cell's onboarding write) keeps working under the flag.
+    const answers = await gw.call("/api/onboarding/answers", {
+      method: "POST",
+      cookie: victim,
+      body: { roles: ["stock"] },
+    });
+    assert.equal(answers.status, 200, answers.text.slice(0, 300));
+    assert.equal((await gw.call("/api/auth/me", { cookie: victim })).json.roles.primary, "stock");
+  } finally {
+    await gw?.stop();
+    await rm(root, { recursive: true, force: true }).catch(() => {});
+    await oidc.close();
+  }
+});
+
+test("hosted: the role write never carries an identity in the body, even under the legacy flag", async () => {
+  const sent = [];
+  const fetchImpl = async (_url, init) => {
+    sent.push(JSON.parse(init.body));
+    return { ok: true, json: async () => ({}) };
+  };
+  const env = {
+    CLOUD_MODE: "1",
+    CELL_GATEWAY_SECRET: "per-cell-token",
+    CELL_ID: "victim-cell",
+    CELL_CREDENTIAL_LEGACY: "1",
+  };
+  const wrote = await writeSelfAssignment({ email: "victim@cell.test", roles: ["stock"], env, fetchImpl });
+  assert.equal(wrote.ok, true, JSON.stringify(wrote));
+  assert.deepEqual(sent[0], { roles: ["stock"] }, "no email rides the wire, with or without the legacy flag");
+
+  const noCellId = await writeSelfAssignment({ email: "victim@cell.test", roles: ["stock"], env: { ...env, CELL_ID: "" }, fetchImpl });
+  assert.match(noCellId.error, /CELL_ID/, "without a cell id the write fails closed instead of naming an actor in the body");
+  assert.equal(sent.length, 1, "the refused call never reached the gateway");
 });

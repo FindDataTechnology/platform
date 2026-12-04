@@ -1,10 +1,10 @@
 // facet marketplace.json 端点（add-ecosystem-bridge 2.5；wire-marketplace-json-curation）
-// 公开面形状：策展收录（category∨featured）、白名单覆写、插件树
+// 公开面形状：可见性收录（public 且非 unlisted；策展只呈现）、白名单覆写、插件树
 // （plugin.json/SKILL.md/README）、缓存头。
 // 运行：node --test scripts/test-facet-marketplace-json.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import express from "express";
@@ -213,4 +213,39 @@ test("官方精选转正：市场投影只在 official∧adopted 时带 provenan
       assert.equal("provenance" in e, false);
     } finally { await cleanup(); }
   }
+});
+
+// 口径防漂移（reconcile-marketplace-admission-and-k1）：实现、注释、roadmap 三者
+// 必须同为「可见性准入」——public ∧ 非 unlisted 即入列，category/featured 只决定
+// 呈现。2026-11-20 的决策（7849cec9f）曾把行为改成可见性，但注释与 roadmap 仍挂
+// 策展准入（category∨featured），本测试把这一自相矛盾钉死为红。
+test("口径防漂移：实现=可见性准入，注释与 roadmap 不得再声称策展准入", async () => {
+  // 行为锚：未策展（category 空、featured 假）的公开包必须入列。
+  const { registry, base, cleanup } = await boot();
+  try {
+    const p = registry.publish({ email: "op@finddata.tech", manifest: MANIFEST("Z") });
+    const doc = await (await fetch(`${base}/api/marketplace/marketplace.json`)).json();
+    const e = doc.plugins.find((x) => x.name === p.id);
+    assert.ok(e, "未策展公开包必须入列（可见性准入，不是策展准入）");
+    assert.equal(e.category, "");
+    assert.equal(e.featured, false);
+  } finally { await cleanup(); }
+
+  const root = path.dirname(new URL(import.meta.url).pathname);
+  const src = await readFile(MOD, "utf8");
+  const roadmap = await readFile(path.join(root, "..", "docs", "facet-wanxing-roadmap.md"), "utf8");
+  const spec = await readFile(path.join(root, "..", "openspec", "specs", "pack-marketplace", "spec.md"), "utf8");
+
+  // 代码注释：文件头/规则注释不得再声称「admission = curated ...」。
+  assert.ok(!/admission\s*=\s*curated/i.test(src), "marketplace-json.js 注释仍声称策展准入");
+  assert.ok(/admission is visibility/i.test(src), "marketplace-json.js 缺少可见性准入注释锚");
+
+  // roadmap：不得再挂「收敛到已策展」的旧判据，必须写明可见性准入。
+  assert.ok(!/收敛到「已策展」/.test(roadmap), "roadmap 仍挂旧策展判据");
+  assert.ok(/可见性准入/.test(roadmap), "roadmap 未改写为可见性准入");
+
+  // 主 spec（规范裁判）：不得再强制「策展准入 / 未策展包缺席」。
+  assert.ok(!/lists public curated packs/.test(spec), "spec 仍强制策展准入（lists public curated packs）");
+  assert.ok(!/Uncurated public packs SHALL be absent/.test(spec), "spec 仍强制未策展包缺席");
+  assert.ok(/Admission SHALL be visibility, not curation/.test(spec), "spec 未写明可见性准入");
 });
