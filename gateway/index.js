@@ -1638,6 +1638,8 @@ app.get("/api/ops/pack-usage", async (req, res) => {
 // External turns per agent slug, from the wanxing facade's public catalog.
 // Absent config or an unreachable facade degrades to null (the board then
 // shows the chat lane alone) — never a fabricated zero.
+// shortcut: only the public catalog is read, so a private agent's external
+// turns stay invisible here; widen to an ops-gated per-pack ledger if needed.
 async function wanxingCatalogAgents() {
   const base = (process.env.WANXING_FACADE_URL || "").trim().replace(/\/+$/, "");
   if (!base) return null;
