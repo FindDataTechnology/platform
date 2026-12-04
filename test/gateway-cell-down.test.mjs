@@ -4,7 +4,7 @@
 // a navigation) are asserted explicitly so the classifier cannot quietly widen.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isNavigationRequest, respondCellDown } from "../gateway/proxy.js";
+import { isNavigationRequest, respondCellDown, respondCellStartFailure } from "../gateway/proxy.js";
 import { pickLang, renderCellDownPage } from "../gateway/cell-down.js";
 
 function fakeReq({ method = "GET", path = "/chat", accept = "text/html", acceptLanguage = "zh-CN" } = {}) {
@@ -98,5 +98,54 @@ describe("gateway cell-down: shell + language", () => {
     assert.doesNotMatch(html, /\/assets\//);
     assert.doesNotMatch(html, /\/api\//);
     assert.match(html, /<meta http-equiv="refresh" content="5">/);
+  });
+});
+
+// harden-gateway-cell-down-shell follow-up: a cold-start spawn failure
+// (registry.ensure threw) is the same "cell down" a page navigation must
+// survive. The shared branch must send navigations the HTML shell, not the
+// old "Your workspace failed to start" JSON.
+describe("gateway cell-down: start-failure branch (registry.ensure threw)", () => {
+  function expressRes() {
+    const res = fakeRes();
+    res.status = (code) => {
+      res.statusCode = code;
+      return res;
+    };
+    res.json = (obj) => {
+      res.headers = { "content-type": "application/json" };
+      res.body = JSON.stringify(obj);
+      return res;
+    };
+    return res;
+  }
+
+  it("navigation (GET + Accept html) → 503 HTML shell, not JSON", () => {
+    const req = fakeReq({ path: "/chat", accept: "text/html", acceptLanguage: "zh-CN" });
+    const res = expressRes();
+    respondCellStartFailure(req, res, new Error("spawn ENOENT"));
+    assert.equal(res.statusCode, 503);
+    assert.match(res.headers["content-type"], /text\/html/);
+    assert.match(res.body, /正在启动/);
+    assert.doesNotMatch(res.body, /workspace failed to start/);
+  });
+
+  it("API path → programmatic JSON (not a shell)", () => {
+    const req = fakeReq({ path: "/api/config", accept: "application/json" });
+    const res = expressRes();
+    respondCellStartFailure(req, res, new Error("spawn ENOENT"));
+    assert.equal(res.statusCode, 502);
+    assert.match(res.headers["content-type"], /application\/json/);
+  });
+
+  it("demo capacity stays the friendly 503 JSON on every path", () => {
+    const err = Object.assign(new Error("demo full"), { code: "demo_capacity", friendly: "Demo slots full" });
+    for (const path of ["/chat", "/api/config"]) {
+      const res = expressRes();
+      respondCellStartFailure(fakeReq({ path }), res, err);
+      assert.equal(res.statusCode, 503, path);
+      assert.equal(res.headers["content-type"], "application/json", path);
+      assert.deepEqual(JSON.parse(res.body), { error: "Demo slots full", code: "demo_capacity" }, path);
+    }
   });
 });

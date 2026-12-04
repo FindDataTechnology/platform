@@ -39,6 +39,21 @@ export function respondCellDown(req, res, err) {
   res.end(JSON.stringify({ error: `Cell unavailable: ${err.message}` }));
 }
 
+/**
+ * One failure branch for a cell that failed to START (registry.ensure threw),
+ * not just one whose upstream dropped mid-request. A cold-start spawn failure
+ * is the same "cell down" condition a page navigation must survive, so a
+ * browser asking for a document gets the recoverable shell; API/asset callers
+ * keep a programmatic JSON error. Demo capacity is an expected, benign refusal
+ * (openspec: mp-demo-mode) and stays a friendly machine-readable 503.
+ */
+export function respondCellStartFailure(req, res, err) {
+  if (err?.code === "demo_capacity") {
+    return res.status(503).json({ error: err.friendly, code: "demo_capacity" });
+  }
+  return respondCellDown(req, res, err);
+}
+
 // Headers a proxy terminates rather than forwards. `host` is deliberately kept:
 // the cell should see the public origin it is serving, not the loopback port.
 const HOP_BY_HOP = [

@@ -37,7 +37,7 @@ import { registerFleetMachineRoutes } from "./fleet-machines-routes.js";
 import { createTeamDirectory, registerTeamDirectoryRoutes, cellCardSampler } from "./team-directory.js";
 import { cellIdFor } from "../server/team-card.js";
 import { rm } from "node:fs/promises";
-import { forwardedHeaders, machineHeaders, proxyBufferedBody, proxyHttp, proxyUpgrade, readBodyBounded } from "./proxy.js";
+import { forwardedHeaders, machineHeaders, proxyBufferedBody, proxyHttp, proxyUpgrade, readBodyBounded, respondCellStartFailure } from "./proxy.js";
 import { decideMandateDoor, MANDATE_OWNER_HEADER, MANDATE_VERDICT_PATH } from "./mandate-door.js";
 import { decideInputRequestDoor, INPUT_REQUEST_MCP_PATH, INPUT_REQUEST_OWNER_HEADER } from "./input-request-door.js";
 import { decideRunnerFleetDoor, FLEET_OWNER_HEADER, RUNNER_FLEET_PATH_RE } from "./runner-fleet-door.js";
@@ -1927,14 +1927,13 @@ async function dispatchToCell(req, res, user) {
   try {
     cell = await registry.ensure(user);
   } catch (err) {
-    // Demo capacity is a normal, expected condition (openspec: mp-demo-mode):
-    // the reply stays friendly and machine-readable instead of a raw spawn
-    // failure.
-    if (err.code === "demo_capacity") {
-      return res.status(503).json({ error: err.friendly, code: "demo_capacity" });
+    // Demo capacity is a normal, expected condition (openspec: mp-demo-mode);
+    // a cold-start spawn failure is a "cell down" the browser must survive, so
+    // the shared branch renders the shell for navigations (see proxy.js).
+    if (err.code !== "demo_capacity") {
+      console.error(`[gateway] cell start failed for ${userIdFor(user.email)}: ${err.message}`);
     }
-    console.error(`[gateway] cell start failed for ${userIdFor(user.email)}: ${err.message}`);
-    return res.status(503).json({ error: `Your workspace failed to start: ${err.message}` });
+    return respondCellStartFailure(req, res, err);
   }
   proxyHttp(req, res, {
     host: "127.0.0.1",
