@@ -75,6 +75,15 @@ export function userForConnection(ctx, req) {
       : null;
 }
 
+// Every failure early-exit of a dispatched turn must close it. `finishTurn`
+// resets streaming and emits `done`; a bare `return` after the dispatch guard
+// set streaming (ctx.setStreaming is synchronous) leaves the session wedged —
+// every later prompt is refused as "still responding" until a bridge crash.
+export function failTurn(ctx, sid, message) {
+  ctx.sendToViewers(sid, { type: "error", message });
+  ctx.finishTurn("error", sid);
+}
+
 export function attachWebSocket(ctx) {
   // The roster payload is needed by the switch path too (a successful switch
   // re-pushes it so a tab that missed the boot-time request self-heals).
@@ -746,7 +755,9 @@ ctx.wss.on("connection", (ws, req) => {
                 // surfaces honestly.
                 const ready = await waitForRuntimeReady(ctx);
                 if (!ready) {
-                  ctx.sendToViewers(sid, { type: "error", message: "Agent is still initializing" });
+                  // The dispatch guard already set streaming; close the turn or
+                  // the session is wedged (see failTurn).
+                  failTurn(ctx, sid, "Agent is still initializing");
                   return;
                 }
                 // Persona composition for the chat lane (fix-chat-persona-park).
@@ -1297,13 +1308,18 @@ ctx.wss.on("connection", (ws, req) => {
             // the requester only, with the turn-in-flight status and replay
             // log when one exists (add-reconnect-resync). No list broadcast —
             // a resync changes no session state the roster could observe.
+            // Await the transcript BEFORE snapshotting the live turn: a
+            // snapshot taken first can say running:true for a turn that ends
+            // during the await (client re-enters streaming with no `done` to
+            // follow), and turnEvents would miss deltas delivered meanwhile.
+            // Nothing may await between this snapshot and the send.
+            const win = await windowTranscript(result);
             const running = ctx.isStreamingFor(result.id);
             const buf = ctx.turnBufferFor(result.id);
             const turnEvents =
               running && buf && !buf.overflow && buf.events.length > 0
                 ? buf.events.map((e) => ({ ...e }))
                 : undefined;
-            const win = await windowTranscript(result);
             sendIfOpen(ws, {
               type: "session_loaded",
               id: result.id,
@@ -1330,6 +1346,10 @@ ctx.wss.on("connection", (ws, req) => {
           // turn is in flight for THIS session, and when it is, the replayable
           // event log so the client rebuilds the open turn. Fields are
           // additive — older clients ignore them and keep today's behavior.
+          // Snapshot the live turn AFTER the transcript await (same reason as
+          // the resync fast path above): the send must not interleave with a
+          // turn that closes or streams during the window read.
+          const win = await windowTranscript(result);
           const running = ctx.isStreamingFor(result.id);
           const buf = ctx.turnBufferFor(result.id);
           const turnEvents =
@@ -1339,7 +1359,6 @@ ctx.wss.on("connection", (ws, req) => {
           // Per-viewer delivery: the requester (now viewing the target) plus
           // any other connection already viewing it. Foreign clients keep
           // their own view and their own transcript.
-          const win = await windowTranscript(result);
           ctx.sendToViewers(result.id, {
             type: "session_loaded",
             id: result.id,
