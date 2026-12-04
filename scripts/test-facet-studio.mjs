@@ -20,7 +20,7 @@
 //   node --test scripts/test-facet-studio.mjs
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import http from "node:http";
@@ -473,4 +473,75 @@ test("3.5 one-way gate: editing the promoted draft leaves the running instance b
   } finally {
     await h.close();
   }
+});
+
+// ── cast 发布 → 机器面再导出触发（fix-studio-cast-export-trigger） ────────────
+
+test("cast publish fires onPublished; a gate-rejected cast stays silent", async () => {
+  const hookTmp = mkdtempSync(path.join(tmpdir(), "facet-studio-hook-"));
+  after(() => rmSync(hookTmp, { recursive: true, force: true }));
+  const calls = [];
+  const hookedApp = express();
+  hookedApp.use(express.json({ limit: "24mb" }));
+  registerStudioRoutes(hookedApp, {
+    resolveUser,
+    registry,
+    dataRoot: path.join(hookTmp, "facet-data"),
+    onPublished: (ev) => calls.push(ev),
+  });
+  const hookedServer = http.createServer(hookedApp);
+  const hookedBase = await new Promise((r) =>
+    hookedServer.listen(0, "127.0.0.1", () => r(`http://127.0.0.1:${hookedServer.address().port}`)),
+  );
+  after(() => hookedServer.close());
+  const post = (url, email, body) =>
+    fetch(`${hookedBase}${url}`, {
+      method: "POST",
+      headers: { ...identity(email), "content-type": "application/json" },
+      body: JSON.stringify(body ?? {}),
+    }).then((r) => r.json().then((j) => ({ status: r.status, body: j })));
+
+  // Green: a successful cast publishes in-process and must trigger the
+  // machine-surface export exactly once, naming the pack it minted.
+  const email = "creator-export-hook@facet.test";
+  const created = await post("/api/blueprints", email, {
+    name: "导出钩子样本",
+    content: teamDoc({ boundary: { ...teamDoc().boundary, name: "导出钩子样本" } }),
+  });
+  assert.ok([200, 201].includes(created.status), JSON.stringify(created.body));
+  const id = created.body.blueprint.id;
+  const approved = await post(`/api/blueprints/${id}/approve`, email, { expectVersion: 1 });
+  assert.equal(approved.status, 200, JSON.stringify(approved.body));
+  const cast = await post(`/api/blueprints/${id}/cast`, email, {});
+  assert.equal(cast.status, 200, JSON.stringify(cast.body));
+  assert.equal(calls.length, 1, "one cast → one export trigger");
+  assert.equal(calls[0].id, cast.body.cast.packId, "the trigger carries the published pack");
+
+  // Negative: a same-name cast is rejected before the registry write, so the
+  // export must not be told the plaza changed.
+  registry.publish({ email, manifest: { name: "导出钩子同名", description: "占位", category: "fleet", agents: [], mcpServers: [] } });
+  const dup = await post("/api/blueprints", email, {
+    name: "导出钩子同名",
+    content: teamDoc({ boundary: { ...teamDoc().boundary, name: "导出钩子同名" } }),
+  });
+  const dupId = dup.body.blueprint.id;
+  await post(`/api/blueprints/${dupId}/approve`, email, { expectVersion: 1 });
+  const rejected = await post(`/api/blueprints/${dupId}/cast`, email, {});
+  assert.ok([409, 422].includes(rejected.status), `gate rejection: ${rejected.status} ${JSON.stringify(rejected.body)}`);
+  assert.equal(calls.length, 1, "a rejected cast does not trigger the export");
+});
+
+test("wiring: export schedule starts before studio routes and both publish paths hook it", () => {
+  const src = readFileSync(new URL("../facet/index.js", import.meta.url), "utf8");
+  const exportAt = src.indexOf("startExportSchedule({");
+  const studioAt = src.indexOf("registerStudioRoutes(app,");
+  assert.ok(exportAt >= 0, "index starts the export schedule");
+  assert.ok(studioAt > exportAt, "studio routes are registered after the export schedule (onPublished exists)");
+  const studioCall = src.slice(studioAt, src.indexOf("});", studioAt));
+  assert.match(studioCall, /onPublished:\s*\(\)\s*=>\s*plazaExport\.trigger\(\)/, "studio cast feeds the export trigger");
+  assert.equal(
+    (src.match(/onPublished:\s*\(\)\s*=>\s*plazaExport\.trigger\(\)/g) ?? []).length,
+    2,
+    "both POST /api/packs and studio cast use the same trigger",
+  );
 });

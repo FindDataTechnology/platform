@@ -169,25 +169,11 @@ registerPairingRoutes(app, {
 // 409 naming the existing pack and the upgrade path; nothing is stored.
 registerSameNamePublishGate(app, { registry, resolveUser });
 
-// Supply-domain Studio (add-supply-studio-migration W2 1.x): the creation
-// surface moves here from the 壹座 face — document store (studio-docs.db,
-// blueprint schema byte-compatible for the migration), lifecycle/validation/
-// cast routes reused verbatim, in-process publish through the pack registry's
-// gate sequence, deferred trial channel (run-domain pending, task 5.3).
-// Mounted always; the web face routes in facet/web (task 1.6, single release
-// with the 壹座-side teardown).
-registerStudioRoutes(app, { resolveUser, registry, dataRoot: DATA_ROOT });
-
-// Facet-owned fleet organization plane (facet-owns-its-fleets): the fleet
-// list, organization detail and console read/write against this process's own
-// fleets.db — no platform proxy. Organization only: nothing here dispatches a
-// turn or starts an executor. Mounted BEFORE registerPackRoutes so the more
-// specific `/api/fleets/*` paths match first.
-registerFleetRoutes(app, { resolveUser, dataRoot: DATA_ROOT, adminGroups, registry, runClient: createRunDomainClient() });
 // In-service plaza export (unify-supply-spine-lineage D2): one run shortly
 // after boot, a bounded periodic run, and a debounced publish trigger. The
 // exporter is the same scripts/plaza-export.mjs the retired cron used; this
-// only schedules it and swaps the generated family atomically.
+// only schedules it and swaps the generated family atomically. Defined before
+// the studio routes because their cast publish also feeds the trigger.
 const SITE_ROOT = (process.env.FACET_SITE_ROOT || "").trim();
 const plazaExport = startExportSchedule({
   siteRoot: SITE_ROOT,
@@ -198,6 +184,23 @@ const plazaExport = startExportSchedule({
   frontHallSource: path.resolve(process.cwd(), "site-plaza"),
   intervalSecs: Number(process.env.PLAZA_EXPORT_INTERVAL_SECS || 86400),
 });
+
+// Supply-domain Studio (add-supply-studio-migration W2 1.x): the creation
+// surface moves here from the 壹座 face — document store (studio-docs.db,
+// blueprint schema byte-compatible for the migration), lifecycle/validation/
+// cast routes reused verbatim, in-process publish through the pack registry's
+// gate sequence, deferred trial channel (run-domain pending, task 5.3).
+// Mounted always; the web face routes in facet/web (task 1.6, single release
+// with the 壹座-side teardown). A successful cast publishes in-process, so it
+// takes the same publish → export trigger as POST /api/packs.
+registerStudioRoutes(app, { resolveUser, registry, dataRoot: DATA_ROOT, onPublished: () => plazaExport.trigger() });
+
+// Facet-owned fleet organization plane (facet-owns-its-fleets): the fleet
+// list, organization detail and console read/write against this process's own
+// fleets.db — no platform proxy. Organization only: nothing here dispatches a
+// turn or starts an executor. Mounted BEFORE registerPackRoutes so the more
+// specific `/api/fleets/*` paths match first.
+registerFleetRoutes(app, { resolveUser, dataRoot: DATA_ROOT, adminGroups, registry, runClient: createRunDomainClient() });
 
 registerPackRoutes(app, {
   registry,
