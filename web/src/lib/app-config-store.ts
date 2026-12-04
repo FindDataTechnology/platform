@@ -125,6 +125,7 @@ export async function loadAppConfig(timeoutMs = 1500): Promise<AppConfig> {
     const slugList = (v: unknown) => (Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : null);
     const layout = body?.resolvedLayout;
     retryAttempt = 0;
+    if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
     emit({
       configLoaded: true,
       documentsEnabled: body?.documentsEnabled ?? true,
