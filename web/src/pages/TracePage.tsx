@@ -27,27 +27,29 @@ function TurnList() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [offset, setOffset] = useState(0);
+  const [total, setTotal] = useState(0);
   const PAGE = 50;
 
   const load = useCallback(async (off: number) => {
     setLoading(true);
     setError(null);
     try {
-      const all = await listTraceTurns({ limit: PAGE, offset: off });
-      setTurns(all);
+      // errorsOnly is a SERVER filter: a single page cannot answer "any error
+      // across all turns" — filtering here would hide page 2's error.
+      const page = await listTraceTurns({ limit: PAGE, offset: off, errorsOnly });
+      setTurns(page.turns);
+      setTotal(page.total);
       setOffset(off);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [errorsOnly]);
 
   useEffect(() => {
     load(0);
   }, [load]);
-
-  const filtered = errorsOnly ? turns.filter((t) => t.hasError) : turns;
 
   return (
     <PageShell
@@ -64,11 +66,18 @@ function TurnList() {
     >
       <div className="flex flex-col gap-3">
         {loading && <SkeletonList rows={5} />}
-        {error && <ErrorState message={error} />}
-        {!loading && !error && filtered.length === 0 && (
+        {error && (
+          <ErrorState
+            message={t("trace.loadFailed", { error })}
+            onRetry={() => load(offset)}
+            retryLabel={t("common.retry")}
+            data-testid="trace-error"
+          />
+        )}
+        {!loading && !error && turns.length === 0 && (
           <EmptyState title={t("trace.empty")} />
         )}
-        {filtered.length > 0 && (
+        {turns.length > 0 && (
           <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -82,7 +91,7 @@ function TurnList() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((turn) => (
+              {turns.map((turn) => (
                 <tr
                   key={turn.turnId}
                   className="border-b border-border/50 cursor-pointer hover:bg-muted/40"
@@ -128,7 +137,7 @@ function TurnList() {
             {t("trace.prev")}
           </button>
         )}
-        {turns.length === PAGE && (
+        {offset + turns.length < total && (
           <button className="mt-3 text-sm underline text-muted-foreground" onClick={() => load(offset + PAGE)}>
             {t("trace.next")}
           </button>

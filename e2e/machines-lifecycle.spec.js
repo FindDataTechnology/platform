@@ -136,6 +136,30 @@ test("history timeline renders metadata events in the drawer", async ({ page }) 
   await expect(history).toContainText("v3");
 });
 
+test("history 500 shows error + retry, never the empty copy", async ({ page }) => {
+  mockLifecycle(page);
+  // Registered after the shared mock so this handler wins.
+  let fail = true;
+  await page.route("**/api/machines/*/history", (route) =>
+    fail
+      ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "history down" }) })
+      : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ deviceId: "dev-alpha", history: HISTORY_EVENTS }) }),
+  );
+  await page.goto("/machines");
+  await page.getByTestId("machine-row-dev-alpha").click();
+
+  // Failure is an error state, not "No events yet".
+  await expect(page.getByTestId("machine-history-error")).toBeVisible();
+  await expect(page.getByTestId("machine-history-empty")).toHaveCount(0);
+  await expect(page.getByText(/No events yet/)).toHaveCount(0);
+
+  // Retry recovers and the real timeline replaces the error.
+  fail = false;
+  await page.getByTestId("machine-history-error").getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByTestId("machine-history-error")).toHaveCount(0);
+  await expect(page.getByTestId("machine-history")).toContainText("owner@test");
+});
+
 test("unbind: two-step confirm deletes, closes the drawer and refreshes the roster", async ({ page }) => {
   const state = mockLifecycle(page);
   await page.goto("/machines");
