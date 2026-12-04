@@ -401,6 +401,10 @@ export function createFleetDatabase({ file } = {}) {
     // nullable = no declaration; values resolve through the harness catalog's
     // execute facet. Placement stays in `carrier`; this is which runtime runs it.
     "ALTER TABLE fleet_members ADD COLUMN harness TEXT",
+    // 模板锚点（upgrade-fleet-template）：本岗对应的模板成员 ref。模板升级按它
+    // 就地合并（保留 id、只改模板定义字段），用户自建岗没有锚点、升级不碰。
+    // 可空 = 手工建岗 / 引入前的旧舰队（升级回落到 target 匹配）。
+    "ALTER TABLE fleet_members ADD COLUMN source_ref TEXT",
   ]) {
     try {
       db.exec(col);
@@ -915,8 +919,8 @@ export function createFleetDatabase({ file } = {}) {
   function createMember(member) {
     const now = Date.now();
     db.prepare(`
-      INSERT INTO fleet_members (id, fleet_id, title, parent_id, target_kind, target_id, kpi_slots, cadence, model, fallback_model, effort, context_budget, carrier, harness, input_policy, voice, concurrency, workbench, pack_id, sort_key, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO fleet_members (id, fleet_id, title, parent_id, target_kind, target_id, kpi_slots, cadence, model, fallback_model, effort, context_budget, carrier, harness, input_policy, voice, concurrency, workbench, pack_id, source_ref, sort_key, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       member.id,
       member.fleetId,
@@ -944,6 +948,7 @@ export function createFleetDatabase({ file } = {}) {
       Number.isInteger(member.concurrency) ? member.concurrency : null,
       member.workbench ?? null,
       member.packId ?? null,
+      member.sourceRef ?? null,
       Number.isFinite(member.sortKey) ? member.sortKey : now,
       now,
       now,
@@ -993,6 +998,8 @@ export function createFleetDatabase({ file } = {}) {
       carrier: "carrier",
       harness: "harness",
       packId: "pack_id",
+      // 模板锚点（upgrade-fleet-template）：升级时给旧舰队补写，之后按 ref 精确匹配。
+      sourceRef: "source_ref",
       // 并行份数与工作台（fleet-run-concurrency）：plain column，null = 清空声明。
       concurrency: "concurrency",
       workbench: "workbench",
@@ -3747,6 +3754,8 @@ function deserializeMember(row) {
     carrier: row.carrier ?? null,
     harness: row.harness ?? null,
     packId: row.pack_id ?? null,
+    // 模板锚点（upgrade-fleet-template）：无锚点 = 手工岗/旧舰队。
+    sourceRef: row.source_ref ?? null,
     inputPolicy: row.input_policy ? JSON.parse(row.input_policy) : null,
     // 播报音色（add-room-voice-and-catalog）：`{model, voice}` 或 null（未声明）。
     voice: row.voice ? JSON.parse(row.voice) : null,

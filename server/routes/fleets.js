@@ -2677,7 +2677,8 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         }
       }
 
-      res.status(out.deduped ? 200 : 201).json(out);
+      // 200 = an existing fleet answered (dedup or in-place upgrade); 201 = a new fleet.
+      res.status(out.deduped || out.upgraded ? 200 : 201).json(out);
     } catch (err) {
       console.error("[fleets] from-template error:", err.message);
       res.status(500).json({ error: err.message || "internal error" });
