@@ -9,4 +9,8 @@
 ## 2. 验收
 
 - [x] 2.1 红绿对照：`node --test scripts/test-memory-deployer-ownership.mjs`，5/5 绿（含「两用户同 pack 各读各自」负例）。
-- [ ] 2.2 真机：A、B 各部署同一 pack，A 读自己 fleet 200、读 B fleet 404，且两边 rootKey 不同。附证据。（需部署后跑，未做）
+- [x] 2.2 真机（2026-12-04，已上产）：在役镜像 `sha-8abb114`（baseCommit `0e48a6141`，修复 `a8858a37f/acf481292` 均在其中），pod `platform-6cc5ddc4bc-jhcvd` 3/3。以 real 身份 `aloadtree@gmail.com` 对 cell `1da519d4c1c0bf89` 打 `GET /api/memory/deployer-entries`：
+  - 本人 fleet `fleet_1792727750952_9ik9fj` → **200**（返回本人记忆 items）。
+  - 临时建一条 owner=`intruder-probe@example.com` 的 fleet 行（同一 cell，测毕即删）→ **404** `{"error":"Fleet not found","code":"not_your_fleet"}`（非 owner 不泄漏存在、零透传调用）。
+  - 不存在 fleet → **404**；`fleetId` 缺/形状非法 → **400** `fleet_id_invalid`；无会话（curl 无 cookie）→ **401**。
+  - rootKey 由 `coordinateOf(fleetId,"shared")` = `d-<fleetId>` 推导（成员令牌按 `d/<fleetId>/<memberId>` 铸），故两个 fleet 的根天然不同；同 pack 双 fleet 的「各读各自」负例由 2.1 单测钉住。

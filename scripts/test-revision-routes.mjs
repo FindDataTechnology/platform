@@ -35,6 +35,7 @@ before(async () => {
     app,
     getDb: () => db,
     requireOwner: (req) => (req.headers["x-owner"] === "nobody" ? null : { email: req.headers["x-owner"] || "owner@example.com" }),
+    isAdmin: (req) => req.headers["x-admin"] === "1",
     fingerprintOf: async (deployment) => reproduced[deployment] ?? null,
     log: { warn: () => {} },
   });
@@ -155,4 +156,23 @@ test("owner gate identity: auth off is the machine owner, auth on is the request
   // The bug this fixes: auth on used to return the cell owner regardless of the
   // requester, so the gate never refused anyone.
   assert.equal(resolveRevisionOwner({}, { authEnabled: true, runtimeOwnerEmail: "cell@x" }), null);
+});
+
+test("deployment owner binding: a second identity cannot read/promote/rollback another's deployment", async () => {
+  const intruder = { "x-owner": "intruder@example.com" };
+  const g = await call(`/api/revisions/${DEP}`, null, intruder);
+  assert.equal(g.status, 404);
+  assert.equal(g.body.error.code, "DEPLOYMENT_NOT_FOUND");
+  const p = await call(`/api/revisions/${DEP}/promote`, { revisionId: FP_A }, intruder);
+  assert.equal(p.status, 404);
+  const r = await call(`/api/revisions/${DEP}/rollback`, { revisionId: FP_A }, intruder);
+  assert.equal(r.status, 404);
+  // The bound owner is unaffected.
+  const own = await call(`/api/revisions/${DEP}`, null, { "x-owner": "owner@example.com" });
+  assert.equal(own.status, 200);
+});
+
+test("deployment owner binding: admin crosses the gate", async () => {
+  const r = await call(`/api/revisions/${DEP}`, null, { "x-owner": "intruder@example.com", "x-admin": "1" });
+  assert.equal(r.status, 200);
 });

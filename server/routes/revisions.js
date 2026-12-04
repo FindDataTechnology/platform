@@ -42,20 +42,36 @@ export function resolveRevisionOwner(req, { authEnabled, runtimeOwnerEmail } = {
  * @param {(req) => object|null} p.requireOwner                resolved owner gate
  * @param {(deployment: string) => Promise<string|null>} [p.fingerprintOf]
  *        re-materialize the ACTIVE config and hash it — the rollback's proof
+ * @param {(req) => boolean} [p.isAdmin]  admin may cross the deployment owner gate
+ * @param {string|null} [p.cellOwnerEmail]  may access legacy (owner-less) deployments
  */
-export function registerRevisionRoutes({ app, getDb, requireOwner, fingerprintOf = null, log = console }) {
+export function registerRevisionRoutes({ app, getDb, requireOwner, fingerprintOf = null, isAdmin = null, cellOwnerEmail = null, log = console }) {
   const store = () => createRevisionStore({ db: getDb().db ?? getDb() });
+  const deploymentOf = (req) => String(req.params.deployment ?? "").trim();
+  const adminOf = (req) => (typeof isAdmin === "function" ? isAdmin(req) === true : false);
+
   // Owner gate: the routes are fleet-surface routes, so the SAME rule applies
-  // (an unknown owner is a 403, never a 500 — the gate answers).
+  // (an unknown owner is a 403, never a 500 — the gate answers). After the auth
+  // gate, the deployment's bound owner must match the requester (admin may
+  // cross); a non-owner is 404 so deployment existence never leaks.
   const gate = (req, res) => {
     const owner = requireOwner(req);
     if (!owner) {
       res.status(403).json({ error: { code: "NOT_OWNER", message: "this deployment is not yours" } });
       return null;
     }
-    return owner;
+    const deployment = deploymentOf(req);
+    if (!deployment) return owner; // handler answers DEPLOYMENT_REQUIRED
+    let existing;
+    try { existing = store().ownerOf(deployment); } catch { existing = undefined; }
+    if (existing === undefined) return owner; // unclaimed: first create binds it
+    const email = owner.email ?? null;
+    if (adminOf(req)) return owner;
+    if (existing && email && existing === email) return owner;
+    if (existing == null && cellOwnerEmail && email === cellOwnerEmail) return owner;
+    res.status(404).json({ error: { code: "DEPLOYMENT_NOT_FOUND", message: "this deployment is not yours" } });
+    return null;
   };
-  const deploymentOf = (req) => String(req.params.deployment ?? "").trim();
 
   app.get("/api/revisions/:deployment", (req, res) => {
     if (!gate(req, res)) return;
@@ -97,6 +113,7 @@ export function registerRevisionRoutes({ app, getDb, requireOwner, fingerprintOf
         state: "candidate",
       });
       rev.deployment = deployment;
+      rev.ownerEmail = owner.email ?? null;
       if (body.trial) {
         const attached = attachTrial(rev, body.trial);
         // A trial about a different build is refused HERE, not stored as if it

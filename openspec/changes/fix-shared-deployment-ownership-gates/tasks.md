@@ -18,4 +18,7 @@
 ## 4. 验收
 
 - [x] 4.1 可达性：`openspec/specs/extension-runtime-management`、`auth` 明确存在 shared deployment（多身份同 runtime）；`ctx.authEnabled`（`forward_auth`/`logto`）时 `req.user` 是请求者本人 → 越权可达。per-user cell 不可达，按「潜在」处理。每类已红绿对照。
-- [ ] 4.2 真机/沙箱：A/B 两身份互不可读/改舰队授权、集群。附证据。（需部署后跑，未做；revisions 见 3.1 残余 / 新 change）
+- [x] 4.2 真机/沙箱（2026-12-04）：在役镜像 `sha-8abb114`（baseCommit `0e48a6141`），pod `platform-6cc5ddc4bc-jhcvd` 3/3。
+  - **沙箱 A/B（真实路由处理器 + 真实 req.user）**：`node --test scripts/test-fleet-ownership-gates.mjs` 10/10、`scripts/test-cluster-ownership.mjs` 7/7 全绿——A 读写 B 的 fleet 403 且 DB 未写、A 读自己 200、不存在 404、`scope:cell+fleetId:victim` 不泄漏；B 对 A 的 cluster 五条路由全 404 且未改删、无主行 fail-closed、`listByUser` 不返 NULL 行。
+  - **live（real 身份 `aloadtree@gmail.com`，cell `1da519d4c1c0bf89`）**：`GET /api/clusters/:id`(本人/继承) → 200；不存在 cluster → 404 `Cluster not found`；`/api/clusters/mine` → `{"clusters":[]}`（存量 NULL owner 行不泄漏）；无会话 → 401。
+  - **如实说明**：live 的「非 owner 403/404」分支在本拓扑**结构上不可达**——`aloadtree` 是 platform-admin（`/api/auth/me` isAdmin:true），cluster 门 `requireOwnedCluster` 对 admin 放行；且 cell 按 email 一户一 cell，无第二登录用户共享该 cell。故非 owner 分支以沙箱 A/B 的单测为判据（直调真实路由），不伪造 live 身份。
