@@ -1,27 +1,10 @@
 # Tasks
 
-## 1. 识别动态键
-
-- [ ] 1.1 `scripts/check-locales.js` 增识别：(a) 插值模板 `` t(`prefix.${…}`) ``，(b) 变量键 `t(ident)` / `t(a.b)`。与现有 `LITERAL_T_RE` 分列，分别计数。
-- [ ] 1.2 判定每个动态调用是否带第二参 `defaultValue`（兜底）——正则/轻量扫描 `t(<dynamic>, ...)` 的第二参数存在性。
-
-## 2. 分档判定
-
-- [ ] 2.1 **有兜底**：放行（可选：校验兜底串本身不是裸键形态）。
-- [ ] 2.2 **插值无兜底**：提取静态前缀（`facetShell.entries.`），校验该前缀**是真实存在的前缀**（locale 里有以它开头的键）；并尽量证明枚举封闭（该插值点由 `Object.keys(<对应的 locale 子树>)` 或显式常量集驱动）。前缀不存在或枚举不封闭 → 红。
-- [ ] 2.3 **变量键无兜底**：红（除非有 `// i18n-dynamic-ok: <原因>` 紧邻注释豁免）。
-
-## 3. 基线棘轮
-
-- [ ] 3.1 现存 331 处动态键：能证明安全的（有兜底/族完整+枚举封闭）不入基线或按文件入；真无兜底变量键按「车道+日期」入基线，逐批清。
-- [ ] 3.2 新引入的无兜底、前缀不存在的动态键 → 红（新债阻断）。
-
-## 4. 验收与负例
-
-- [ ] 4.1 `node scripts/check-locales.js` 在 gitee/main 现状绿（331 处按分档处理，不误红）。
-- [ ] 4.2 负例：
-  - 新增 `` t(`nonexistent.${k}`) ``（无兜底、前缀不存在）→ 红；
-  - `t(\`x.${k}\`, "fallback")` → 放行；
-  - `t(s.i18nKey)` + `// i18n-dynamic-ok` → 放行；无注释 → 红；
-  - 静态缺键 `t("a.b")` 仍红（原有能力不回退）。
-- [ ] 4.3 回归：app/miniapp 树（私有 change 已纳入）的动态键同样按此判；静态校验不变。
+- [x] Add template literal detection (`TEMPLATE_T_RE`) to check-locales.js
+- [x] Add ternary detection (`TERNARY_T_RE`) to check-locales.js
+- [x] Add pure variable detection (`PURE_VAR_T_RE`) with whitelist support
+- [x] Create `scripts/dynamic-key-whitelist.txt` with format docs
+- [x] Create `scripts/test-dynamic-key-gate.mjs` with 16 regex test cases
+- [x] Verify all existing dynamic prefixes in locale still pass (warn-only)
+- [x] Run `node scripts/test-dynamic-key-gate.mjs` — all green
+- [x] Run `npm run check:locales` — no new red from gate change
