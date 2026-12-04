@@ -5005,6 +5005,7 @@
       "agent_busy": "{{name}} répond ; réessayez plus tard",
       "settle_unbilled": "{{name}} a répondu sans facturation — ce siège n'a pas de clé de facturation (défaut de configuration)",
       "settle_unbilled_expected": "{{name}} a répondu sans facturation (salle de démonstration, attendu)",
+      "settle_failed": "La réponse de {{name}} n'a pas pu être réglée ({{code}}) — elle peut ne pas être facturée",
       "agent_failed_retryable": "{{name}} est occupé (limitation/instabilité amont) — réessayez bientôt",
       "agent_unrouted": "{{name}} n'a pas de route dans ce déploiement — activez-le dans le marché des agents",
       "agent_failed": "{{name}} n'a pas pu répondre",

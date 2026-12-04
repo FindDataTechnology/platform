@@ -43,6 +43,8 @@ export interface RoomComposerProps {
   uploadOne: (file: File, signal: AbortSignal) => Promise<{ attachment: ZhiyuAttachment }>;
   /** Live room id, for the content URL used by the preview drawer. */
   roomId: string;
+  /** Guest surfaces read attachments through the widget lane, not the member route. */
+  attachmentContext?: { widgetToken?: string; tty?: string | null };
   /** Guest surfaces hide the voice entries entirely (no mic permission story). */
   allowVoice?: boolean;
   disabled?: boolean;
@@ -85,6 +87,7 @@ export function RoomComposer({
   onSend,
   uploadOne,
   roomId,
+  attachmentContext,
   allowVoice = false,
   disabled = false,
   testId = "zhiyu-composer",
@@ -174,20 +177,25 @@ export function RoomComposer({
   const openAttachment = (d: AttachmentDraft) => {
     const att = d.attachment;
     if (!att) return;
-    openPreview({ name: att.name, url: attachmentContentPath(roomId, att.id) });
+    openPreview({ name: att.name, url: attachmentContentPath(roomId, att.id, attachmentContext) });
   };
 
   const submit = async () => {
     if (!canSend) return;
     const body = trimmed;
     const attachedNames = drafts.map((d) => d.name);
-    setText("");
-    setRows([]);
     // Attachments already ride their own rows server-side; the sentence is the
     // human's message. Sending both keeps "files + what I said about them" in
     // the order the user meant.
     const composed = [attachedNames.length ? `（附件：${attachedNames.join("、")}）` : "", body].filter(Boolean).join(" ");
-    await onSend(composed || body);
+    try {
+      await onSend(composed || body);
+    } catch {
+      // The caller surfaced the error; keep the draft so a retry costs nothing.
+      return;
+    }
+    setText("");
+    setRows([]);
   };
 
   // ── voice (web only; the guest surface opts out) ──────────────────────────

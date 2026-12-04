@@ -4977,6 +4977,7 @@
       "agent_busy": "{{name}} 正在作答，稍后再点它",
       "settle_unbilled": "{{name}} 本条回答未计费——该席位没有绑定计费键（配置缺口）",
       "settle_unbilled_expected": "{{name}} 本条回答未计费（展示模式，预期如此）",
+      "settle_failed": "{{name}} 本条回答结算失败（{{code}}），可能未扣费",
       "agent_failed_retryable": "{{name}} 正忙（上游限流/抖动），稍后可以再点它",
       "agent_unrouted": "{{name}} 在当前部署没有启用路由——到智能体市场把它打开",
       "agent_failed": "{{name}} 作答失败",

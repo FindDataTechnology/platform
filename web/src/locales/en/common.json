@@ -4977,6 +4977,7 @@
       "agent_busy": "{{name}} is answering; call it later",
       "settle_unbilled": "{{name}} answered without billing — that seat has no billing key (configuration gap)",
       "settle_unbilled_expected": "{{name}} answered without billing (showcase room — expected)",
+      "settle_failed": "{{name}}'s answer could not be settled ({{code}}) — it may be unbilled",
       "agent_failed_retryable": "{{name}} is busy (upstream limiting/jitter) — try again shortly",
       "agent_unrouted": "{{name}} has no route in this deployment — turn it on under the agent marketplace",
       "agent_failed": "{{name}} failed to answer",

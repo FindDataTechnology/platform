@@ -343,6 +343,47 @@ test("a self-answer settles against the host seat that actually ran it", async (
   close();
 });
 
+test("a commander settle failure (upstream 502) is settle_failed, not expected unbilled", async () => {
+  const { zhiyu, j, close } = await boot({
+    commanderOn: true,
+    settleTurn: async () => {
+      const err = new Error("upstream 502");
+      err.code = "SETTLE_UPSTREAM_502";
+      throw err;
+    },
+  });
+  const roomId = await seedRoom(j, zhiyu, ["advisor", "assessor"]);
+  await j("POST", `/api/zhiyu/rooms/${roomId}/messages`, { content: "你好" });
+
+  const arrived = await waitFor(() => zhiyu.store.messagesAfter(roomId, 0, {}).some((r) => r.meta?.event === "settle_failed"));
+  assert.ok(arrived, "a real settlement failure is recorded in the room");
+  const rows = zhiyu.store.messagesAfter(roomId, 0, {});
+  const failed = rows.find((r) => r.meta?.event === "settle_failed");
+  assert.equal(failed.meta.code, "SETTLE_UPSTREAM_502", "stable code lands on the row");
+  assert.equal(failed.visibility, "shared", "and it is visible to the room");
+  assert.equal(rows.filter((r) => r.meta?.event === "settle_unbilled").length, 0, "a 502 is not disguised as a missing billing key");
+  close();
+});
+
+test("a commander NO_BILLING_KEY stays the expected settle_unbilled", async () => {
+  const { zhiyu, j, close } = await boot({
+    commanderOn: true,
+    settleTurn: async () => {
+      const err = new Error("no key");
+      err.code = "NO_BILLING_KEY";
+      throw err;
+    },
+  });
+  const roomId = await seedRoom(j, zhiyu, ["advisor", "assessor"]);
+  await j("POST", `/api/zhiyu/rooms/${roomId}/messages`, { content: "你好" });
+
+  const arrived = await waitFor(() => zhiyu.store.messagesAfter(roomId, 0, {}).some((r) => r.meta?.event === "settle_unbilled"));
+  assert.ok(arrived, "a missing key is the expected unbilled row");
+  const rows = zhiyu.store.messagesAfter(roomId, 0, {});
+  assert.equal(rows.filter((r) => r.meta?.event === "settle_failed").length, 0, "no false settlement-failure alarm");
+  close();
+});
+
 test("with the commander OFF, behaviour is the legacy broadcast (no receipt, no decision)", async () => {
   const { zhiyu, j, close } = await boot({ commanderOn: false });
   const roomId = await seedRoom(j, zhiyu, ["advisor", "assessor"]);

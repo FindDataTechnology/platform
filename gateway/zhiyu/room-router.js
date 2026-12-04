@@ -651,13 +651,38 @@ export function createRoomRouter({
                 { usageId: `zyr-${room.id}-${row.seq}-commander${guestTag}`, minutes },
               );
             } catch (err) {
-              store.messageAppend({
-                roomId: room.id,
-                kind: "event",
-                content: "",
-                visibility: "shared",
-                meta: { event: "settle_unbilled", display: host.display || "指挥官", reason: String(err?.message ?? "").slice(0, 160) },
-              });
+              const unbilled = err?.code === "NO_BILLING_KEY";
+              if (unbilled) {
+                // Same distinction as the ordinary-turn path: a missing key is
+                // expected (showcase) vs a config gap; a 502 is NEITHER.
+                const expected = room.billingMode === "showcase";
+                store.messageAppend({
+                  roomId: room.id,
+                  kind: "event",
+                  content: "",
+                  visibility: "shared",
+                  meta: { event: "settle_unbilled", memberId: host.id, display: host.display || "指挥官", seq: row.seq, code: err.code, minutes, expected },
+                });
+                console.warn(
+                  `[zhiyu:commander] settle unbilled (no billing key, ${expected ? "expected: showcase room" : "CONFIG GAP"}) for ${host.ref} in ${room.id} (seq ${row.seq})`,
+                );
+              } else {
+                store.messageAppend({
+                  roomId: room.id,
+                  kind: "event",
+                  content: "",
+                  visibility: "shared",
+                  meta: {
+                    event: "settle_failed",
+                    memberId: host.id,
+                    display: host.display || "指挥官",
+                    seq: row.seq,
+                    code: typeof err?.code === "string" && err.code ? err.code : "SETTLE_FAILED",
+                    minutes,
+                  },
+                });
+                console.warn(`[zhiyu:commander] settle failed for ${host.ref} in ${room.id} (seq ${row.seq}): ${err.message}`);
+              }
             }
           }
         }
