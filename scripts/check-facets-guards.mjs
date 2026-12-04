@@ -17,6 +17,7 @@
 // 不会假绿（漏兜底 = 片段里没有 `??`/`||`）。
 
 import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -85,4 +86,4 @@ function main() {
   process.exit(1);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (isEntrypoint(import.meta.url)) main();

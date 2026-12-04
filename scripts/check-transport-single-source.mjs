@@ -20,6 +20,7 @@
 // Exits 1 on a violation, 0 otherwise.
 
 import fs from "node:fs";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -74,7 +75,7 @@ export function scanTransportSingleSource(root = DEFAULT_ROOT) {
   return violations;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isEntrypoint(import.meta.url)) {
   const root = process.argv[2] ? path.resolve(process.argv[2]) : DEFAULT_ROOT;
   const violations = scanTransportSingleSource(root);
   for (const v of violations) console.error(`${v.rule}: ${v.file} — ${v.detail}`);

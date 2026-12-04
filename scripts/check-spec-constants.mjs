@@ -17,8 +17,8 @@
 // Exit 0 = every spec claim matches the code constant. Exit 1 = drift, named.
 
 import { readFileSync, existsSync } from "node:fs";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 // Overridable so the negative test can point at a mutated copy of the tree
 // without touching the real files (see scripts/test-check-spec-constants.mjs).
@@ -213,7 +213,7 @@ export function check() {
   return bad;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
+if (isEntrypoint(import.meta.url)) {
   if (check()) {
     console.error(`check-spec-constants: FAIL (${bad} 处)`);
     process.exit(1);

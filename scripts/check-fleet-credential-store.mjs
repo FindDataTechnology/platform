@@ -31,6 +31,7 @@
 //   node scripts/check-fleet-credential-store.mjs --self-test
 
 import { readFileSync } from "node:fs";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 
 const KNOWN_KINDS = new Set(["bench"]);
 
@@ -225,7 +226,7 @@ async function main(argv) {
   return EXIT(verdictOf(result));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntrypoint(import.meta.url)) {
   main(process.argv.slice(2))
     .then((code) => process.exit(code))
     .catch((e) => {

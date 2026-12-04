@@ -17,6 +17,7 @@
 // event shapes are what the tool parses.
 
 import { copyFile, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -157,7 +158,7 @@ function firstDiff(live, rebuilt) {
   return null;
 }
 
-const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]) === new URL(import.meta.url).pathname;
+const invokedDirectly = isEntrypoint(import.meta.url);
 if (invokedDirectly) {
   const code = await main();
   process.exit(code);
