@@ -42,11 +42,11 @@ function seedRegistry() {
   return { reg, pub, priv };
 }
 
-function mountApp(reg, { anonymousRead }) {
+function mountApp(reg, { anonymousRead, resolveUser = () => null }) {
   const app = express();
   registerPackRoutes(app, {
     registry: reg,
-    resolveUser: () => null, // every caller anonymous
+    resolveUser,
     rejectUnauthenticated: (_req, res) => res.status(401).json({ error: "Authentication required" }),
     creatorGroups: ["creators"],
     anonymousRead,
@@ -91,8 +91,56 @@ test("2.3 anonymousRead: public packs browsable, downloadable; private invisible
   }
 });
 
-// ── version history visibility + notes (add-facet-version-history) ──────────
+// ── skill-body visibility (gate-anonymous-pack-skill-bodies) ─────────────────
 
+test("skill body visibility: private anonymous 404 (no oracle), author 200, public anonymous 200, bound token", async () => {
+  process.env.PACK_SKILL_TOKEN_SECRET = "skill-token-test-secret";
+  const { reg, pub, priv } = seedRegistry();
+  const server = mountApp(reg, {
+    anonymousRead: true,
+    resolveUser: (req) => (req.headers["x-author"] === "creator@x" ? { email: "creator@x", groups: [] } : null),
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const url = (id, v = 1, s = "s.md") => `${base}/api/packs/${id}/versions/${v}/skills/${s}`;
+  try {
+    // public anonymous: unchanged
+    const pubRes = await fetch(url(pub.id));
+    assert.equal(pubRes.status, 200);
+    assert.match(await pubRes.text(), /# s/);
+
+    // private anonymous: identical to nonexistent
+    const privRes = await fetch(url(priv.id));
+    const ghostRes = await fetch(url("no-such-pack"));
+    assert.equal(privRes.status, 404);
+    assert.equal(ghostRes.status, 404);
+    assert.equal(await privRes.text(), await ghostRes.text());
+    assert.equal(privRes.headers.get("content-type"), ghostRes.headers.get("content-type"));
+    assert.equal(privRes.headers.get("cache-control"), ghostRes.headers.get("cache-control"));
+
+    // author reads
+    const authRes = await fetch(url(priv.id), { headers: { "x-author": "creator@x" } });
+    assert.equal(authRes.status, 200);
+    assert.match(await authRes.text(), /# s/);
+    assert.equal(authRes.headers.get("cache-control"), "private, no-store");
+
+    // bound token: correct → 200; expired / wrong pack / wrong skill → 404
+    const { signSkillToken } = await import("../lib/agent-serving.js");
+    const tok = (o) => signSkillToken({ packId: priv.id, version: 1, skill: "s", secret: "skill-token-test-secret", ...o });
+    assert.equal((await fetch(`${url(priv.id)}?skillToken=${encodeURIComponent(tok({}))}`)).status, 200);
+    assert.equal((await fetch(`${url(priv.id)}?skillToken=${encodeURIComponent(tok({ now: Date.now() - 3600_000 }))}`)).status, 404);
+    assert.equal((await fetch(`${url(priv.id)}?skillToken=${encodeURIComponent(tok({ packId: pub.id }))}`)).status, 404);
+    assert.equal((await fetch(`${url(priv.id)}?skillToken=${encodeURIComponent(tok({ skill: "other" }))}`)).status, 404);
+
+    // files route unchanged: private anonymous still 404
+    assert.equal((await fetch(`${base}/api/packs/${priv.id}/versions/1/skills/s/files/x`)).status, 404);
+  } finally {
+    delete process.env.PACK_SKILL_TOKEN_SECRET;
+    reg.close();
+    await new Promise((r) => server.close(r));
+  }
+});
+
+// ── version history visibility + notes (add-facet-version-history) ──────────
 test("version history follows detail visibility and carries notes", async () => {
   const reg = createPackRegistry({ file: path.join(mkdtempSync(path.join(tmp, "reg-")), "packs.db") });
   const pub = reg.publish({ email: "creator@x", manifest: MANIFEST({ notes: "初版：检索骨架。" }) });

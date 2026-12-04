@@ -43,7 +43,7 @@ import { describeProvenance, PROVENANCE_SOURCE } from "../lib/pack-provenance.js
 import { localeCoverage } from "../lib/pack-locale-coverage.js";
 import { categoryLines, lineOf, slugsForLine, isLineWord } from "../lib/pack-category-lines.js";
 import { lineLabelOf, lineSlugs, lineWordOf, isDomainSlug, domainLabelOf, domainVocabulary, UNCLASSIFIED_SLUG, unclassifiedFacet } from "../lib/pack-taxonomy.js";
-import { deployToRegistry, setAgentPaused, modelChoiceError, resolveServiceConfig, resolveAgentPort, NOTIFY_CHANNEL_RE, SECRET_NAME_RE, SECRET_LIMITS, maskSecretRef } from "../lib/agent-serving.js";
+import { deployToRegistry, setAgentPaused, modelChoiceError, resolveServiceConfig, resolveAgentPort, NOTIFY_CHANNEL_RE, SECRET_NAME_RE, SECRET_LIMITS, maskSecretRef, verifySkillToken } from "../lib/agent-serving.js";
 import { createFleetScheduler } from "./fleet-scheduler.js";
 import { installVendorTables, createVendorStore } from "./vendors.js";
 import { createOnboardingStore } from "./vendor-onboarding.js";
@@ -1557,6 +1557,10 @@ export function registerPackRoutes(app, {
       token: process.env.AGENT_SERVING_REGISTRY_TOKEN || process.env.MARKET_REGISTRY_TOKEN || "",
       runnerBaseUrl: process.env.AGENT_SERVING_RUNNER_URL || "",
       packsPublicBase: process.env.AGENT_SERVING_PACKS_URL || process.env.PAAS_BASE_URL || "",
+      // Private packs' registry fetch cannot ride anonymous skill.md (they are
+      // not-found to anonymous callers); the deploy URL carries a short-lived
+      // pack-bound token signed with this secret instead.
+      skillTokenSecret: process.env.PACK_SKILL_TOKEN_SECRET || process.env.CELL_GATEWAY_SECRET || "",
       // Platform billing (add-agent-platform-ops D1): the admin key rides the
       // platform secret; absent ⇒ the linkage degrades (no gate, no keys).
       ...(process.env.SUB2API_ADMIN_KEY
@@ -2211,21 +2215,34 @@ export function registerPackRoutes(app, {
     res.type("text/plain").send(skill.files[rel]);
   });
 
-  // PUBLIC raw SKILL.md per pack skill (add-a2a-agent-serving D3): the
-  // registry's skill registration fetches skill_md_url ANONYMOUSLY to
-  // validate, so this route serves the body with synthesized frontmatter
-  // (name/description from the manifest — pack skills are body-only) to any
-  // caller. Pack skill bodies are already shown in full to every market
-  // user; anonymous raw-md exposure is the same content, machine-shaped.
-  // Registered before the authenticated routes; no auth check by design.
+  // RAW SKILL.md per pack skill (add-a2a-agent-serving D3): the registry's
+  // skill registration fetches skill_md_url ANONYMOUSLY to validate, so
+  // public skill bodies stay machine-readable without a session. Visibility
+  // follows the files route above — private packs are not-found to anonymous
+  // callers (same shape as a nonexistent pack, so probing teaches nothing);
+  // the author/admin reads by identity, and a private deploy's registry fetch
+  // carries a short-lived pack+version+skill-bound token instead of opening
+  // the body to everyone. Registered before the authenticated routes.
   app.get("/api/packs/:id/versions/:version/skills/:skill", (req, res) => {
-    const version = registry.getVersion(req.params.id, req.params.version);
+    const id = req.params.id;
+    const requestedVersion = req.params.version;
     // The URL always carries .md; normalize so the lookup never sees it (the
     // auth exemption matches on the .md suffix, path-to-regexp keeps it in
     // the param on some versions).
     const wanted = String(req.params.skill).replace(/\.md$/, "");
+    const user = resolveUser(req);
+    // Same visibility judgment as the files route (one definition).
+    let version = registry.getVersionVisible(id, requestedVersion, user, { admin: user ? isAdmin(user) : false });
+    const secret = process.env.PACK_SKILL_TOKEN_SECRET || process.env.CELL_GATEWAY_SECRET || "";
+    if (!version && req.query.skillToken && secret
+        && verifySkillToken(String(req.query.skillToken), { packId: id, version: requestedVersion, skill: wanted, secret })) {
+      version = registry.getVersion(id, requestedVersion);
+    }
+    const packRow = registry.packRowPublic(id);
     const skill = version?.manifest?.skills?.find((s) => s.name === wanted);
     if (!skill) return res.status(404).type("text/plain").send("skill not found");
+    // Private responses (200) must not enter shared caches.
+    if (packRow?.visibility === "private") res.set("Cache-Control", "private, no-store");
     // Serve the body for tree skills too (serve-tree-skill-bodies): refusing
     // them (the old add-packaged-skills D6 rule) made every pack whose skill
     // ships auxiliary files undeployable, because registry skill registration
