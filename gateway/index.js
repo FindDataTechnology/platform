@@ -893,6 +893,11 @@ async function readSessionFromCell(user, sessionId) {
       return { status: 0, error: err.message };
     }
     const r = await new Promise((resolve) => {
+      // A slow read is NOT a dead cell (fix-share-timeout-kills-live-cell): the
+      // owner's cell may be mid-turn, and killing it to "self-heal" lets any
+      // holder of a public share link stop the owner's work by polling slowly.
+      // Only a refused connection proves the process is gone.
+      let timedOut = false;
       const upstream = http.request(
         {
           host: "127.0.0.1",
@@ -900,7 +905,7 @@ async function readSessionFromCell(user, sessionId) {
           method: "GET",
           path: `/api/chat-history/sessions/${encodeURIComponent(sessionId)}`,
           headers: forwardedHeaders({ headers: {} }, user, credentialForEmail(user.email)),
-          timeout: 15_000,
+          timeout: Number(process.env.SHARE_CELL_READ_TIMEOUT_MS || 15_000),
         },
         (up) => {
           let raw = "";
@@ -917,11 +922,17 @@ async function readSessionFromCell(user, sessionId) {
           });
         },
       );
-      upstream.on("timeout", () => upstream.destroy(new Error("cell timeout")));
-      upstream.on("error", (err) => resolve({ status: 0, error: err.message }));
+      upstream.on("timeout", () => {
+        timedOut = true;
+        upstream.destroy(new Error("cell timeout"));
+      });
+      upstream.on("error", (err) => resolve({ status: timedOut ? 504 : 0, error: err.message, code: err.code }));
       upstream.end();
     });
     if (r.status !== 0 || attempt > 0) return r;
+    // Only a refused connection means "that process is gone". Anything else
+    // (timeout/abort) is reported to the caller without touching the cell.
+    if (r.code !== "ECONNREFUSED") return r;
     attempt += 1;
     console.log(`[share] cell for ${userIdFor(user.email)} unreachable (${r.error}) — respawning`);
     // Stop the recorded process, not merely forget it: drop() alone would
@@ -988,6 +999,9 @@ app.post("/api/share", express.json(), async (req, res) => {
   if (!sessionId || sessionId.length > 200) return res.status(400).json({ error: "sessionId required" });
   const fetched = await readSessionFromCell(user, sessionId);
   if (fetched.status === 404) return res.status(404).json({ error: "Session not found" });
+  // A slow cell is a transient upstream problem, not an unavailable workspace
+  // (fix-share-timeout-kills-live-cell): surface 504 so the caller can retry.
+  if (fetched.status === 504) return res.status(504).json({ error: "Workspace timed out" });
   if (fetched.status !== 200) return res.status(502).json({ error: "Workspace unavailable" });
   const token = shareRegistry.create({
     email: user.email,
