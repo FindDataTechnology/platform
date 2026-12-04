@@ -682,6 +682,11 @@ const ALLOWED = [
     paths: ["scripts/test-product-intro-seed.mjs"],
     why: "the file's own FORBIDDEN table spells out the very words it scans for (fd-craw-private / registry_token / corpSecret / session-secret), so the regex literals match themselves. The scanned *text* is clean; exempting the table keeps the gate honest instead of teaching people to bypass it.",
   },
+  {
+    label: "tailnet IP",
+    paths: ["server/web-fetch.test.js"],
+    why: "SSRF guard test fixture enumerates reserved IP literals (loopback, link-local, and the 100.64.0.1 mesh address) to assert the fetch layer refuses them. These are deny-list test inputs, not a host this code reaches; the module under test ships publicly.",
+  },
 ];
 
 // Any match in any snapshot text file fails the build. Patterns are
