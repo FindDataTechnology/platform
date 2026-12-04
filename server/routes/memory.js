@@ -10,6 +10,7 @@ import { cellMemoryConfig, personTokenFor, memberTokenFor } from "@finddatatechn
 import * as dbModule from "../../db.js";
 import { memoryRows, unexecutedMemory, declarationFor } from "../../lib/pack-memory.js";
 import { packMemoryRootKey } from "../../lib/pack-memory-policy.js";
+import { coordinateOf } from "../../lib/fleet-memory-coordinate.js";
 import { promoteMemoryPage, PromotionNotFound } from "../../memory-promote.js";
 import { getFleetDatabase } from "./fleets-db.js";
 
@@ -238,15 +239,29 @@ export function registerMemoryRoutes(ctx) {
     });
   }
 
-  // GET /api/memory/deployer-entries?rootKey=d-<packId>-<agentId> — 万星 console
-  // 部署者视角：platform lane + 显式 rootKey（与 fd-memory 的 rootKey 语义一致），
-  // 只有受信面调用（fleet/agent 详情），不暴露给普通用户会话。
+  // GET /api/memory/deployer-entries?fleetId=<id> — 万星 console 部署者视角：
+  // platform lane + 由 fleetId 推导的根。
+  //
+  // 根是舰队根 `d-<fleetId>`，不是 pack 根 `d-<packId>`：两个用户部署同一个
+  // pack 是两个舰队，成员令牌也是按 `d/<fleetId>/<memberId>` 铸的，所以舰队根
+  // 才是各读各自的边界。只收 fleetId 并要求请求者就是该舰队 owner；平台令牌能
+  // 读所有根，绝不能把调用方给的 rootKey 透传。
   app.get("/api/memory/deployer-entries", async (req, res) => {
     try {
       const cfg = cellMemoryConfig(process.env);
       if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_unavailable" });
-      const rootKey = typeof req.query?.rootKey === "string" ? req.query.rootKey.trim() : "";
-      if (!rootKey) return res.status(400).json({ error: "rootKey_required", code: "rootKey_required" });
+      const email = req.user?.email ?? null;
+      if (!email) return res.status(401).json({ error: "未登录", code: "unauthenticated" });
+      const fleetId = typeof req.query?.fleetId === "string" ? req.query.fleetId.trim() : "";
+      const coord = coordinateOf(fleetId, "shared");
+      if (!coord) {
+        return res.status(400).json({ error: "fleetId 缺失或形状非法", code: "fleet_id_invalid" });
+      }
+      const fleet = getFleetDb().getFleet(fleetId);
+      if (!fleet || fleet.ownerEmail !== email) {
+        return res.status(404).json({ error: "Fleet not found", code: "not_your_fleet" });
+      }
+      const rootKey = coord.root;
       const platformToken = process.env.CELL_MEMORY_PLATFORM_TOKEN ?? "";
       if (!platformToken) return res.status(503).json({ error: "记忆平台令牌未配置", code: "memory_unavailable" });
       const q = req.query ?? {};

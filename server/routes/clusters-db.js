@@ -34,8 +34,17 @@ export function createClusterDatabase({ file }) {
     last_used_at INTEGER NOT NULL,
     total_executions INTEGER NOT NULL DEFAULT 0,
     total_tokens_used INTEGER NOT NULL DEFAULT 0,
-    status TEXT NOT NULL DEFAULT 'ready'
+    status TEXT NOT NULL DEFAULT 'ready',
+    owner_email TEXT
   )`);
+
+  // Attribution added with fix-shared-deployment-ownership-gates: rows created
+  // before it have no owner and are treated as the cell owner's (no way to
+  // attribute them after the fact).
+  const clusterCols = new Set(
+    db.prepare("PRAGMA table_info(dynamic_clusters)").all().map((c) => c.name),
+  );
+  if (!clusterCols.has("owner_email")) db.exec("ALTER TABLE dynamic_clusters ADD COLUMN owner_email TEXT");
   
   // Index for efficient queries
   db.exec(`CREATE INDEX IF NOT EXISTS idx_clusters_last_used ON dynamic_clusters(last_used_at)`);
@@ -48,9 +57,9 @@ export function createClusterDatabase({ file }) {
     create(cluster) {
       const now = Date.now();
       db.prepare(`
-        INSERT INTO dynamic_clusters 
-        (id, name, description, tags, agents, activate_all, bind_to_session, session_id, created_at, last_used_at, total_executions, total_tokens_used, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO dynamic_clusters
+        (id, name, description, tags, agents, activate_all, bind_to_session, session_id, created_at, last_used_at, total_executions, total_tokens_used, status, owner_email)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         cluster.id,
         cluster.name,
@@ -64,7 +73,8 @@ export function createClusterDatabase({ file }) {
         now,
         0,
         0,
-        cluster.status || "ready"
+        cluster.status || "ready",
+        cluster.ownerEmail || null
       );
       return cluster;
     },
@@ -124,11 +134,11 @@ export function createClusterDatabase({ file }) {
       return db.prepare(`SELECT COUNT(*) AS n FROM dynamic_clusters WHERE status = 'ready'`).get().n;
     },
 
-    // Per-cell store: every cluster in this db belongs to the cell's owner, so
-    // the email is accepted for interface symmetry and not (yet) filtered on.
-    listByUser(_email) {
-      // For now, return all active clusters
-      return db.prepare(`SELECT * FROM dynamic_clusters WHERE status != 'terminated' ORDER BY last_used_at DESC`).all()
+    // Unattributed legacy rows are not listed: with no owner they cannot be
+    // attributed, and returning them to everyone leaks them in a shared
+    // deployment. The /:id gate still lets the cell owner (or admin) reach one.
+    listByUser(email) {
+      return db.prepare(`SELECT * FROM dynamic_clusters WHERE status != 'terminated' AND owner_email = ? ORDER BY last_used_at DESC`).all(email)
         .map(deserialize);
     },
     
@@ -186,7 +196,8 @@ function deserialize(row) {
     lastUsedAt: row.last_used_at,
     totalExecutions: row.total_executions || 0,
     totalTokensUsed: row.total_tokens_used || 0,
-    status: row.status || "ready"
+    status: row.status || "ready",
+    ownerEmail: row.owner_email ?? null
   };
 }
 

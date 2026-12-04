@@ -17,7 +17,7 @@ import express from "express";
 
 const tmp = mkdtempSync(path.join(tmpdir(), "revision-routes-"));
 
-const { registerRevisionRoutes } = await import("../server/routes/revisions.js");
+const { registerRevisionRoutes, resolveRevisionOwner } = await import("../server/routes/revisions.js");
 
 const FP_A = "a".repeat(64);
 const FP_B = "b".repeat(64);
@@ -144,4 +144,15 @@ test("unknown revision ids are 404 on both verbs — not a silent no-op", async 
   assert.equal(p.status, 404);
   const r = await call(`/api/revisions/${DEP}/rollback`, { revisionId: "d".repeat(64) });
   assert.equal(r.status, 404);
+});
+
+test("owner gate identity: auth off is the machine owner, auth on is the requester", () => {
+  assert.deepEqual(resolveRevisionOwner({}, { authEnabled: false, runtimeOwnerEmail: "cell@x" }), { email: "cell@x", id: "local-owner" });
+  assert.deepEqual(
+    resolveRevisionOwner({ user: { email: "a@x", id: "u-a" } }, { authEnabled: true, runtimeOwnerEmail: "cell@x" }),
+    { email: "a@x", id: "u-a" },
+  );
+  // The bug this fixes: auth on used to return the cell owner regardless of the
+  // requester, so the gate never refused anyone.
+  assert.equal(resolveRevisionOwner({}, { authEnabled: true, runtimeOwnerEmail: "cell@x" }), null);
 });

@@ -143,7 +143,7 @@ import { runDueDigests } from "./server/fleet-digest.js";
 import { memoryRefClientFor } from "./server/memory-refs.js";
 import { rosterPresetId, auditorFacesByPreset, targetPaths, catalogPresetDefinitions } from "./dsh-profile.js";
 import { fingerprintForCell } from "./lib/cell-fingerprint.js";
-import { registerRevisionRoutes } from "./server/routes/revisions.js";
+import { registerRevisionRoutes, resolveRevisionOwner } from "./server/routes/revisions.js";
 import { auditorMcpFace } from "./lib/auditor-tool-face.js";
 import { formatWakeLine } from "./lib/wake-metrics.js";
 import * as lineTokenRenewal from "./server/line-token-renewal.js";
@@ -701,7 +701,12 @@ createFleetBridgeRoutes(app, ctx);
 registerRevisionRoutes({
   app,
   getDb: () => getFleetDatabase(),
-  requireOwner: () => (ctx.runtimeOwnerEmail ? { email: ctx.runtimeOwnerEmail } : { email: null, id: "local-owner" }),
+  // Auth off: the requester IS the machine owner. Auth on: identity must come
+  // from the request — a constant runtime owner made the gate always pass.
+  requireOwner: (req) => resolveRevisionOwner(req, {
+    authEnabled: ctx.authEnabled,
+    runtimeOwnerEmail: ctx.runtimeOwnerEmail,
+  }),
   fingerprintOf: async (_deployment) => {
     try {
       const paths = targetPaths();

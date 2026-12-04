@@ -1770,6 +1770,7 @@ export function FleetsPage() {
             <FleetMemoryDrawer
               agentId={null}
               packId={((detail?.fleet as unknown as { sourceTemplate?: { packId?: string } | null } | null)?.sourceTemplate?.packId) ?? null}
+              fleetId={detail?.fleet.id ?? null}
               onClose={() => setTeamMemoryOpen(false)}
             />
           </div>
@@ -1781,6 +1782,7 @@ export function FleetsPage() {
             <FleetMemoryDrawer
               agentId={memoryFor.target?.id ?? null}
               packId={((detail?.fleet as unknown as { sourceTemplate?: { packId?: string } | null } | null)?.sourceTemplate?.packId) ?? null}
+              fleetId={detail?.fleet.id ?? null}
               onClose={() => setMemoryFor(null)}
             />
           </div>

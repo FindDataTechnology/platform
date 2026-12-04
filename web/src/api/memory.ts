@@ -50,8 +50,8 @@ export async function listMemoryEntries(q: MemoryQuery = {}): Promise<{ items: M
   return { items: Array.isArray(doc.items) ? doc.items : [] };
 }
 
-export async function listDeployerMemoryEntries(rootKey: string, q: MemoryQuery = {}): Promise<{ items: MemoryEntry[] }> {
-  const u = new URLSearchParams({ rootKey });
+export async function listDeployerMemoryEntries(fleetId: string, q: MemoryQuery = {}): Promise<{ items: MemoryEntry[] }> {
+  const u = new URLSearchParams({ fleetId });
   const extra = toQuery(q);
   const res = await fetch(`/api/memory/deployer-entries?${u.toString()}${extra ? `&${extra.slice(1)}` : ""}`, { credentials: "same-origin" });
   if (!res.ok) throw new Error("memory_read_failed");

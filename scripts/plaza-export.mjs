@@ -42,6 +42,29 @@ const PLAZA_NAME = {
   en: "Yizuo Agent Materials Plaza",
 };
 const LOCALES = ["zh-CN", "en", "es", "fr", "ja"];
+const CJK = /[㐀-鿿]/;
+
+/** First whole sentence, never a mid-clause slice. Cuts at the first terminal
+ *  mark (。！？!?… or `.` followed by space/end); otherwise the whole string.
+ *  Replaces the old `.slice(0, 120)` hard cuts that left fragments like "，
+ *  长期执行交给平台定时器，". */
+export function firstSentence(value) {
+  const text = String(value ?? "").replace(/\s+/g, " ").trim();
+  if (!text) return "";
+  const m = text.match(/^.*?(?:[。！？!?…]|\.(?=\s|$))/);
+  return (m ? m[0] : text).trim();
+}
+
+/** A non-zh slot must not merely repeat the zh source. Comparing against the
+ *  zh string (not a script class) is what makes this safe for Japanese, whose
+ *  localized text legitimately contains Han characters. */
+function localizedOrEmpty(value, zhValue, locale) {
+  const text = String(value ?? "").trim();
+  if (locale === "zh-CN") return text;
+  const zh = String(zhValue ?? "").trim();
+  if (text && zh && text === zh && CJK.test(text)) return "";
+  return text;
+}
 const DEFAULT_BASE = process.env.FACET_BASE || "https://facet.finddatatech.cloud";
 // The published copy carries this base in every absolute URL (plugin source,
 // material links). A loopback/private base is unreachable from every client —
@@ -211,17 +234,32 @@ export function annotatePack(listingsByLocale, generatedAt, source) {
       if (!p) continue;
       byLocale[locale] = {
         name: p.name ?? id,
-        // surface-material-previews D2: a pack's own one-line promise is the
-        // sentence a reader picks it by, and the market listing already carries
-        // it (`display.promise`, projected from the manifest). Using `description`
-        // here would put a 200-character paragraph where a card preview needs one
-        // line — the exact fallback chain the detail page was built to replace.
-        summary: (p.display?.promise ?? "").trim() || (p.description ?? ""),
-        whenToUse: p.category ? `Browse under "${p.category}" in the market.` : undefined,
+        // Raw candidates; the summary is resolved per locale below, once the
+        // zh source is known. `display.promise` is NOT localized by the listing
+        // face — for es/fr/ja it comes back as the zh string, so it may only be
+        // used where it differs from the zh promise.
+        promise: (p.display?.promise ?? "").trim(),
+        description: p.description ?? "",
       };
       if (!anchor) anchor = p;
     }
     if (!anchor) continue;
+    const zhRaw = byLocale["zh-CN"] ?? byLocale.en ?? { promise: "", description: "" };
+    // Five-locale slots (agent-materials-plaza): a promise is used only when it
+    // is actually translated; otherwise the locale's own description supplies
+    // the first whole sentence; a locale with neither falls back to en, never
+    // to the zh string posing as a translation.
+    for (const locale of LOCALES) {
+      const slot = byLocale[locale];
+      if (!slot) continue;
+      const promise = localizedOrEmpty(slot.promise, zhRaw.promise, locale);
+      const desc = localizedOrEmpty(slot.description, zhRaw.description, locale);
+      slot.summary = promise || firstSentence(desc);
+    }
+    const enSummary = byLocale.en?.summary ?? "";
+    for (const l of ["es", "fr", "ja"]) {
+      if (byLocale[l] && !byLocale[l].summary) byLocale[l].summary = enSummary;
+    }
     // zh/en are the AI-surface canon pair; a missing es/fr/ja track falls back
     // to en (never to silence).
     if (!byLocale.en && byLocale["zh-CN"]) byLocale.en = { ...byLocale["zh-CN"] };
@@ -300,7 +338,7 @@ const contents = anchor.contents ?? (anchor.manifest
         fr: { name: byLocale.fr?.name ?? byLocale.en?.name ?? zh.name, summary: byLocale.fr?.summary ?? byLocale.en?.summary ?? "" },
         ja: { name: byLocale.ja?.name ?? byLocale.en?.name ?? zh.name, summary: byLocale.ja?.summary ?? byLocale.en?.summary ?? "" },
       },
-      whenToUse: byLocale.en?.whenToUse ?? zh.summary?.slice(0, 120) ?? "",
+      whenToUse: firstSentence(byLocale.en?.summary || zh.summary || ""),
       badges: {
         official: Boolean(anchor.official),
         // Display-only: a pack may be facade-CAPABLE. The facade SPECIES is no
@@ -363,7 +401,7 @@ export function annotateFacade(f, generatedAt, source) {
     deployment: f.deployment ?? null,
     canonical: { brief: (f.annotation?.canonical?.brief ?? summary).slice(0, 300) },
     human: Object.fromEntries(LOCALES.map((l) => [l, slot(l)])),
-    whenToUse: f.annotation?.whenToUse ?? summary.slice(0, 120) ?? "A deployed agent service.",
+    whenToUse: f.annotation?.whenToUse ?? (firstSentence(summary) || "A deployed agent service."),
     badges: { official: false, facade: true },
     provenance: {
       source: f.annotation?.provenance?.source ?? source,
@@ -393,7 +431,7 @@ export function annotateDataAnchor(a, generatedAt, _source) {
     anchorSource: a.source ?? null,
     canonical: { brief: (a.annotation?.canonical?.brief ?? summary).slice(0, 300) },
     human: Object.fromEntries(LOCALES.map((l) => [l, slot(l)])),
-    whenToUse: a.annotation?.whenToUse ?? summary.slice(0, 120) ?? "An official data reference point.",
+    whenToUse: a.annotation?.whenToUse ?? (firstSentence(summary) || "An official data reference point."),
     badges: { official: true, facade: false },
     provenance: {
       source: a.annotation?.provenance?.source ?? "daas-catalog",
@@ -439,7 +477,7 @@ export function annotateSkill(skill, generatedAt, source, skillsByLocale = null)
         return [l, { name: a?.name ?? name, summary: a?.summary ?? summary }];
       }),
     ),
-    whenToUse: zhAnn?.whenToUse ?? enAnn?.whenToUse ?? (tags.length ? `Relevant when working on: ${tags.join(", ")}.` : summary.slice(0, 120)),
+    whenToUse: zhAnn?.whenToUse ?? enAnn?.whenToUse ?? (tags.length ? `Relevant when working on: ${tags.join(", ")}.` : firstSentence(summary)),
     badges: { official: false, facade: false },
     provenance: { source, updatedAt: generatedAt },
   };
@@ -464,7 +502,7 @@ export function annotateMcp(listByLocale, depth, generatedAt, source) {
     marketCategory: null,
     tags: Array.isArray(depth?.tags) ? depth.tags.slice(0, 8) : [],
     endpoint: listByLocale["zh-CN"]?.endpoint ?? listByLocale.en?.endpoint ?? depth?.endpoint ?? null,
-    toolCount: depth?.toolCount ?? tools.length,
+    toolCount: depth?.toolCount ?? listByLocale["zh-CN"]?.toolCount ?? listByLocale.en?.toolCount ?? tools.length,
     license: depth?.license ?? null,
     provider: depth?.providerOrganization ?? null,
     canonical: { brief: canonSrc.slice(0, 300) },
@@ -479,11 +517,22 @@ export function annotateMcp(listByLocale, depth, generatedAt, source) {
         }];
       }),
     ),
-    whenToUse: listByLocale["zh-CN"]?.annotation?.whenToUse ?? listByLocale.en?.annotation?.whenToUse ?? canonSrc.slice(0, 120),
+    whenToUse: listByLocale["zh-CN"]?.annotation?.whenToUse ?? listByLocale.en?.annotation?.whenToUse ?? firstSentence(canonSrc),
     badges: { official: false, facade: false },
     tools: tools.map((t) => ({ name: t.name, description: t.description ?? "" })),
     provenance: { source, updatedAt: generatedAt },
   };
+}
+
+// A whenToUse that ends on a clause connector, or that is exactly 120 chars
+// without a terminal mark, is the signature of the old `.slice(0, 120)` hard
+// cut (e.g. "…交给平台定时器，" / "…robots 一律"). Whole strings shorter than
+// 120 with no punctuation (a title-like phrase) are not truncations.
+function whenToUseTruncated(value) {
+  const t = String(value ?? "");
+  if (!t) return false;
+  if (/[,，、;；:：]\s*$/.test(t)) return true;
+  return t.length === 120 && !/[。．.!?！？…」』”"')\）]\s*$/.test(t);
 }
 
 // ── G2: annotation shape gate (every species, every slot) ──
@@ -492,9 +541,19 @@ export function lintAnnotationShape(materials) {
   for (const m of materials) {
     if (!m.canonical?.brief) violations.push(`${m.id}: canonical.brief missing`);
     if (!m.whenToUse) violations.push(`${m.id}: whenToUse missing`);
+    else if (whenToUseTruncated(m.whenToUse)) violations.push(`${m.id}: whenToUse is a mid-sentence truncation → "...${String(m.whenToUse).slice(-25)}"`);
     if (!m.provenance?.source || !m.provenance?.updatedAt) violations.push(`${m.id}: provenance incomplete`);
     for (const l of LOCALES) {
       if (!m.human?.[l]?.name) violations.push(`${m.id}: human.${l}.name missing`);
+    }
+    // Pack five-locale slots: a non-zh summary that is byte-identical to the zh
+    // one is the untranslated zh string wearing another locale's label.
+    if (m.category === "pack") {
+      const zhS = m.human?.["zh-CN"]?.summary ?? "";
+      for (const l of ["en", "es", "fr", "ja"]) {
+        const s = m.human?.[l]?.summary ?? "";
+        if (s && s === zhS && CJK.test(s)) violations.push(`${m.id}: human.${l}.summary repeats the zh string (not localized)`);
+      }
     }
     if (!CATEGORY_ENUM.includes(m.category)) violations.push(`${m.id}: category ${m.category} outside the closed enum`);
   }
@@ -513,6 +572,22 @@ const LINT_RULES = {
 export function lintAiReadable(pages) {
   const violations = [];
   for (const page of pages) {
+    // MCP page must embed every tool of its declared surface (name + count).
+    // A regression that drops the tool list leaves only "- Public tools: N" —
+    // exactly the false self-sufficiency this gate now pins. Match a whole
+    // bullet line, not a substring: `- read` must not be satisfied by
+    // `- read_series`.
+    if (page.material?.category === "mcp") {
+      const tools = page.material.tools ?? [];
+      const bullet = (name) => new RegExp(`^-\\s+${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=\\s+—|\\s*$)`, "m");
+      const missing = tools.filter((t) => !bullet(t.name).test(page.content));
+      if (missing.length) violations.push(`${page.name}: MCP page omits ${missing.length}/${tools.length} tool names`);
+      // When depth fetch failed, tools is empty but the list still carries the
+      // true count — comparing against it reds instead of publishing "0 tools".
+      if (typeof page.material.toolCount === "number" && tools.length < page.material.toolCount) {
+        violations.push(`${page.name}: MCP tool surface incomplete (${tools.length}/${page.material.toolCount})`);
+      }
+    }
     for (const [rule, patterns] of Object.entries(LINT_RULES)) {
       if (rule === "coldRead") {
         if (page.name.startsWith("materials/")) {
@@ -568,7 +643,10 @@ const PREVIEW_PER_SPECIES = 3;
  *  whole aside: it is parenthetical, so the sentence survives without it. */
 function blurbIn(m, locale) {
   const human = m.human?.[locale] ?? {};
-  const cands = [human.summary, m.canonical?.brief, m.whenToUse];
+  // Non-zh previews read only that locale's own summary: falling back to the
+  // canonical (en) brief would put English on a Spanish card whose siblings
+  // render Spanish — the exact mixed-language block the spec forbids.
+  const cands = locale === "zh-CN" ? [human.summary, m.canonical?.brief, m.whenToUse] : [human.summary];
   for (const c of cands) {
     if (typeof c !== "string" || !c.trim()) continue;
     let s = c;
@@ -778,6 +856,21 @@ function contentsSection(m) {
   return lines.join("\n");
 }
 
+// full public tool surface on the MCP page (agent-materials-plaza: names +
+// descriptions + count, self-contained — not split across pages).
+function toolsSection(m) {
+  if (m.category !== "mcp") return "";
+  const tools = m.tools ?? [];
+  if (tools.length === 0) return "";
+  const lines = ["", `## Tools (${tools.length})`, ""];
+  for (const t of tools) {
+    const desc = String(t.description ?? "").replace(/\s+/g, " ").trim();
+    lines.push(`- ${t.name}${desc ? ` — ${desc}` : ""}`);
+  }
+  lines.push("");
+  return lines.join("\n");
+}
+
 export function buildMaterialPages(materials, base, _generatedAt) {
   const pages = [];
   for (const m of materials) {
@@ -796,7 +889,7 @@ ${enSummary ? `\n${enSummary}\n` : ""}
 ${m.category === "mcp" ? `- Public tools: ${m.toolCount}${m.license ? ` · License: ${m.license}` : ""}${m.provider ? ` · Provider: ${m.provider}` : ""}` : ""}
 ${m.category === "facade" ? `- Live status (serving plane): ${m.status ?? "unknown"}${m.deployment?.packId ? ` · deployed from \`${m.deployment.packId}\`` : ""}` : ""}
 ${m.category === "official-data" ? `- Anchor kind: ${m.anchorKind ?? "catalog"}${m.anchorSource ? ` · native source: \`${m.anchorSource}\`` : ""}` : ""}
-${obtainSection(m, base)}${contentsSection(m)}
+${obtainSection(m, base)}${toolsSection(m)}${contentsSection(m)}
 ## As of
 
 Provenance: ${m.provenance.source} · As of: ${m.provenance.updatedAt}
@@ -870,7 +963,7 @@ export function buildLlmsTxt(catalog, base, generatedAt) {
   for (const m of skills) {
     lines.push(`- [${m.human["zh-CN"].name}](${base}/generated/materials/${m.slug}.md): ${m.canonical.brief.slice(0, 140)}`);
   }
-  lines.push("", `## MCP servers (${mcps.length} — ${catalog.counts.tools} public tools embedded per page)`, "");
+  lines.push("", `## MCP servers (${mcps.length} — ${catalog.counts.tools} public tools embedded across their pages)`, "");
   for (const m of mcps) {
     lines.push(`- [${m.human["zh-CN"].name}](${base}/generated/materials/${m.slug}.md): ${m.canonical.brief.slice(0, 140)}${m.endpoint ? ` · endpoint: ${m.endpoint}` : ""}`);
   }
