@@ -114,6 +114,16 @@
 
 **通用形态沉淀（挖需求时优先找）**：能力/守卫存在，但**域漏 / 不可达 / 被 truthy-but-empty 短路**——而非能力缺失。本会话同族已 8+ 起（三态漏「不可得」、unknown 并入 neutral、trace summary 吞 failure、失败聚合不可点、lint 只查 confirm、rate text:null 短路 else）。
 
+## 3g. 第六轮（平台恢复后实时走查）
+
+| change | 仓 | 优先级 | 真机证据 |
+|---|---|---|---|
+| `memory-degraded-recoverable` | paas | 中 | `/memory` 在 `/api/memory/entries` 一次瞬时 503 后渲染「此部署尚未接入记忆服务」纯文本、无重试、粘滞；随后直读该端点 200+100 条真实记忆 → 假「未接入」。`MemoryPage.tsx:462` degraded 是裸 `<div>` |
+
+**同轮回归（旧 change 上产确认）**：`/knowledge`、`/memory` 导航项都已回来（`reach-documents-when-backend-live` 生效），`/knowledge` 文档(14)+258 知识页、批量审核可用（253 unverified 是 `docs-import` 按设计待审、非 bug）；`make-firstrun-gap-actionable`（「卡点」→「去处」）已上；`packMarketplace:true`。
+
+**跨仓/基建证据（交对应仓 agent，不由此立项）**：`/api/knowledge/pages|graph` 认证 ~2s、**未认证 401 却 17.3s**（疑先满读后拒）；handler 在 `@finddatatechnology/fd-knowledge/http`（fd-knowledge 仓），属认证短路 + 慢读优化。
+
 
 ## 4. 验收纪律（沿用 workspace 规则）
 
