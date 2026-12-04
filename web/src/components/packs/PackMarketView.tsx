@@ -112,13 +112,17 @@ export function PackMarketView({
   // 不引入 router（facet 壳没有 Router 祖先，见下方 sizeKey 的注释）：
   // 直接改 window.location.search。
   const writeFilters = useCallback(
-    (next: { category?: string; domain?: string; unlined?: boolean; search?: string; filters?: boolean }) => {
+    (next: { category?: string; domain?: string; unlined?: boolean; search?: string; filters?: boolean; official?: boolean; size?: string }) => {
       const url = new URL(window.location.href);
       const set = (k: string, v: string) => (v ? url.searchParams.set(k, v) : url.searchParams.delete(k));
       if (next.category !== undefined) set("line", next.category);
       if (next.domain !== undefined) set("domain", next.domain);
       if (next.unlined !== undefined) set("unlined", next.unlined ? "1" : "");
       if (next.search !== undefined) set("q", next.search);
+      // Official + size are client-side filters; the empty-state reset clears
+      // them through this same channel so the URL matches the input again.
+      if (next.official !== undefined) set("official", next.official ? "1" : "");
+      if (next.size !== undefined) set("agents", next.size);
       // The narrow-screen filter rail shares this one write channel with the
       // filter values: one URL is the single source after a reload.
       if (next.filters !== undefined) set("filters", next.filters ? "1" : "");
@@ -677,8 +681,25 @@ export function PackMarketView({
             title={category && !search ? t("packs.market.lineEmpty") : t("packs.market.empty")}
             hint={t("packs.market.emptyHint")}
             action={
-              category || search ? (
-                <Button variant="outline" size="sm" onClick={() => void refresh("", "", "")} data-testid="pack-market-clear-filters">
+              category || search || domain || unlined || officialOnly || sizeKey ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    // Reset every input AND the URL, not just the fetched rows:
+                    // otherwise the search box keeps the old query and a reload
+                    // lands back on the empty result set.
+                    setSearch("");
+                    setCategory("");
+                    setDomain("");
+                    setUnlined(false);
+                    setOfficialOnly(false);
+                    setSizeKeyState("");
+                    writeFilters({ search: "", category: "", domain: "", unlined: false, official: false, size: "" });
+                    void refresh("", "", "");
+                  }}
+                  data-testid="pack-market-clear-filters"
+                >
                   {t("packs.market.clearFilters")}
                 </Button>
               ) : null
@@ -692,7 +713,7 @@ export function PackMarketView({
           一个继续加载的出口；两段都只在「确实还有」时出现。 */}
       {total !== null && total > 0 && (
         <p className="mb-2 text-xs text-muted-foreground" data-testid="pack-market-count">
-          {t("packs.market.showingOf", { shown: packs.length, total })}
+          {t("packs.market.showingOf", { shown: visiblePacks.length, total })}
         </p>
       )}
       <div className={listGrid}>

@@ -8,6 +8,8 @@
     }
   },
   "common": {
+    "search": "搜索",
+
     "loading": "加载中…",
     "cancel": "取消",
     "confirm": "确认",
@@ -2137,6 +2139,18 @@
     "emptyTitle": "还没有成果"
   },
   "facetShell": {
+    "viewError": "此视图加载失败",
+    "cast": {
+      "landed": "已铸造。团队在本域管理。",
+      "enterFleets": "进入团队管理",
+      "landing": "落地中…",
+      "openPlatform": "在平台打开",
+      "landFailed": "落地失败（HTTP {{status}}）",
+      "rebuildFailed": "重建失败（HTTP {{status}}）",
+      "landFailedGeneric": "落地失败",
+      "rebuildConfirm": "你的团队由源包 v{{fleet}} 落成，源包已更新到 v{{latest}}。\n\n确定=按新版重建结构（替换岗位与编排边，名称/状态/分享链接不变）；\n取消=保留你在谦面所做的修改，稍后再定。"
+    },
+
     "entries": {
       "intro": "介绍",
       "packs": "智能体市场",
@@ -2164,6 +2178,54 @@
     "loggedInAs": "已登录：{{email}}"
   },
   "facetFleets": {
+    "rename": "重命名",
+    "editConflict": "这个岗位已被别处改动，请收起重开后再改（你的输入未保存）",
+    "confirmDeleteMember": "删除这个岗位？引用它的编排边也会一并移除。",
+    "answerFailed": "答复失败（运行域未接受）",
+    "answerUnreachable": "答复失败（运行域不可达）",
+    "none": "无",
+    "listSeparator": "、",
+    "rebuildConfirm": "按源包最新版本重建结构（合并，保留你的修改）：\n\n· 新增岗位：{{added}}\n· 你改过、将保留：{{kept}}\n· 源已移除（保留但标记）：{{removed}}\n\n确定=按此合并；取消=不改动。",
+    "runGateTitle": "已启用（未接入执行方）：启停需接入运行域",
+    "runGateNotice": "已启用（未接入执行方）：启停与运行域决策答复需接入运行域后可用。",
+    "sourcePrefix": "来源：pack ",
+    "versionUnknown": "v未知",
+    "openStudio": "在创作台打开",
+    "staleSource": "源包已更新到 v{{latest}}，本团队仍是 v{{current}}。",
+    "rebuildAction": "按新版重建结构",
+    "keepEditsHint": "（保持不动可继续用当前编辑）",
+    "liveTitle": "实时运行流",
+    "liveUnavailable": "实时流暂不可得（不影响上方读数）。",
+    "liveConnected": "已连接，等待运行事件。",
+    "liveConnecting": "正在连接运行流…",
+    "liveUnknownMember": "未知岗位（{{id}}）",
+    "liveUnknownMemberNoId": "未知岗位",
+    "liveRunStarted": "开始运行",
+    "liveRunError": "运行出错",
+    "liveRunFinished": "运行结束",
+    "liveRunErrorDetail": "：{{message}}",
+    "removedFromSource": "已从源移除",
+    "local": "本地",
+    "cadenceLabel": "cadence（JSON）",
+    "kpiSlotsLabel": "kpiSlots（JSON 数组）",
+    "harnessLabel": "execution harness 声明",
+    "undeclared": "（未声明）",
+    "cadenceInvalid": "cadence 不是合法 JSON，未提交",
+    "kpiSlotsInvalid": "kpiSlots 不是合法 JSON，未提交",
+    "kpiSlotsNotArray": "kpiSlots 必须是数组，未提交",
+    "deleteMember": "删除岗位",
+    "newMemberPlaceholder": "新增岗位名称",
+    "addMember": "+ 新增岗位",
+    "edgesTitle": "编排边",
+    "noEdges": "还没有编排边。",
+    "edgeKind": "边类型",
+    "edgeFrom": "从",
+    "fromPlaceholder": "从…",
+    "edgeTo": "到",
+    "toPlaceholder": "到…",
+    "addEdge": "+ 添加边",
+    "edgesFootnote": "trigger / fanout / event 类编排依赖调度与外部源，属运行域配置，需在平台设置。",
+
     "title": "我的团队",
     "create": "新建团队",
     "empty": "还没有团队——新建一个。",
@@ -4472,6 +4534,8 @@
     "searchEmpty": "没有匹配的团队"
   },
   "facetCurate": {
+    "loading": "加载中…",
+
     "gaps": {
       "title": "显示字段缺失",
       "lead": "作者还没写的可选字段——这里问的是「有没有写」，不是「翻译没翻译」。一个都没写的包照样能上架，只是卡片只能退回描述首句。",

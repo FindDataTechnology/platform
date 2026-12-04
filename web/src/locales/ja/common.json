@@ -8,6 +8,8 @@
     }
   },
   "common": {
+    "search": "検索",
+
     "loading": "読み込み中…",
     "cancel": "キャンセル",
     "confirm": "確認",
@@ -2137,6 +2139,18 @@
     "emptyTitle": "成果はまだありません"
   },
   "facetShell": {
+    "viewError": "このビューを読み込めませんでした",
+    "cast": {
+      "landed": "作成が完了しました。チームはこのドメインで管理します。",
+      "enterFleets": "チーム管理を開く",
+      "landing": "作成中…",
+      "openPlatform": "プラットフォームで開く",
+      "landFailed": "作成に失敗しました（HTTP {{status}}）",
+      "rebuildFailed": "再構築に失敗しました（HTTP {{status}}）",
+      "landFailedGeneric": "作成に失敗しました",
+      "rebuildConfirm": "チームはソースパック v{{fleet}} から作成されました。ソースは v{{latest}} に更新されています。\n\nOK = 新しいバージョンで構造を再構築（ポストとエッジを置換、名前/状態/共有リンクは変更なし）；\nキャンセル = 謙面での変更を保持し、後で決める。"
+    },
+
     "entries": {
       "intro": "紹介",
       "packs": "エージェント市場",
@@ -2164,6 +2178,54 @@
     "loggedInAs": "ログイン中：{{email}}"
   },
   "facetFleets": {
+    "rename": "名前を変更",
+    "editConflict": "このポストは別の場所で変更されました。折りたたんで開き直してから編集してください（入力は保存されていません）。",
+    "confirmDeleteMember": "このポストを削除しますか？参照しているエッジも削除されます。",
+    "answerFailed": "回答に失敗しました（実行ドメインが受理しませんでした）",
+    "answerUnreachable": "回答に失敗しました（実行ドメインに到達できません）",
+    "none": "なし",
+    "listSeparator": "、",
+    "rebuildConfirm": "ソースの最新バージョンから構造を再構築します（マージし、あなたの編集は保持）：\n\n· 新しいポスト：{{added}}\n· あなたが編集し保持：{{kept}}\n· ソースから削除（保持しつつ印を付与）：{{removed}}\n\nOK = 表示どおりマージ；キャンセル = 変更しない。",
+    "runGateTitle": "有効（実行主体未接続）：開始/停止には実行ドメインが必要",
+    "runGateNotice": "有効（実行主体未接続）：開始/停止と実行ドメインの意思決定への回答は、実行ドメイン接続後に利用可能になります。",
+    "sourcePrefix": "ソース：pack ",
+    "versionUnknown": "v不明",
+    "openStudio": "スタジオで開く",
+    "staleSource": "ソースパックが v{{latest}} に更新されました。このチームは v{{current}} のままです。",
+    "rebuildAction": "新バージョンで再構築",
+    "keepEditsHint": "（そのままにすると現在の編集を継続します）",
+    "liveTitle": "ライブ実行ストリーム",
+    "liveUnavailable": "ライブストリームは現在利用できません（上の数値には影響しません）。",
+    "liveConnected": "接続済み。実行イベントを待っています。",
+    "liveConnecting": "実行ストリームに接続中…",
+    "liveUnknownMember": "不明なポスト（{{id}}）",
+    "liveUnknownMemberNoId": "不明なポスト",
+    "liveRunStarted": "実行開始",
+    "liveRunError": "実行エラー",
+    "liveRunFinished": "実行終了",
+    "liveRunErrorDetail": "：{{message}}",
+    "removedFromSource": "ソースから削除済み",
+    "local": "ローカル",
+    "cadenceLabel": "cadence（JSON）",
+    "kpiSlotsLabel": "kpiSlots（JSON 配列）",
+    "harnessLabel": "execution harness 宣言",
+    "undeclared": "（未宣言）",
+    "cadenceInvalid": "cadence が正しい JSON ではありません。送信していません",
+    "kpiSlotsInvalid": "kpiSlots が正しい JSON ではありません。送信していません",
+    "kpiSlotsNotArray": "kpiSlots は配列である必要があります。送信していません",
+    "deleteMember": "ポストを削除",
+    "newMemberPlaceholder": "新しいポスト名",
+    "addMember": "+ ポストを追加",
+    "edgesTitle": "エッジ",
+    "noEdges": "エッジはまだありません。",
+    "edgeKind": "エッジ種別",
+    "edgeFrom": "から",
+    "fromPlaceholder": "から…",
+    "edgeTo": "へ",
+    "toPlaceholder": "へ…",
+    "addEdge": "+ エッジを追加",
+    "edgesFootnote": "trigger / fanout / event 系のエッジはスケジューリングと外部ソースに依存し、実行ドメインの設定としてプラットフォーム側で行います。",
+
     "title": "マイチーム",
     "create": "新しいチーム",
     "empty": "チームはまだありません。作成してください。",
@@ -4472,6 +4534,8 @@
     "searchEmpty": "一致するチームがありません"
   },
   "facetCurate": {
+    "loading": "読み込み中…",
+
     "gaps": {
       "title": "表示フィールドの欠落",
       "lead": "作者がまだ書いていない任意フィールドです。ここで問うのは「宣言したか」で、翻訳は別の話です。一つも書かなくても公開はできますが、カードは説明文の冒頭に戻るしかありません。",

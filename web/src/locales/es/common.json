@@ -8,6 +8,8 @@
     }
   },
   "common": {
+    "search": "Buscar",
+
     "loading": "Cargando…",
     "cancel": "Cancelar",
     "confirm": "Confirmar",
@@ -2137,6 +2139,18 @@
     "emptyTitle": "Aún no hay entregables"
   },
   "facetShell": {
+    "viewError": "No se pudo cargar esta vista",
+    "cast": {
+      "landed": "Creación completada. Gestiona el equipo en este dominio.",
+      "enterFleets": "Abrir gestión del equipo",
+      "landing": "Creando…",
+      "openPlatform": "Abrir en la plataforma",
+      "landFailed": "Error al crear (HTTP {{status}})",
+      "rebuildFailed": "Error al reconstruir (HTTP {{status}})",
+      "landFailedGeneric": "Error al crear",
+      "rebuildConfirm": "Tu equipo se creó desde el paquete de origen v{{fleet}}. El origen está ahora en v{{latest}}.\n\nAceptar = reconstruir la estructura con la nueva versión (se reemplazan puestos y aristas; nombre/estado/enlace para compartir no cambian);\nCancelar = conservar tus cambios en 谦面 y decidir más tarde."
+    },
+
     "entries": {
       "intro": "Introducción",
       "packs": "Mercado de agentes",
@@ -2164,6 +2178,54 @@
     "loggedInAs": "Sesión iniciada como {{email}}"
   },
   "facetFleets": {
+    "rename": "Renombrar",
+    "editConflict": "Este puesto se modificó en otro lugar. Contráelo y vuelve a abrirlo para editar (tu entrada no se guardó).",
+    "confirmDeleteMember": "¿Eliminar este puesto? También se eliminarán las aristas que lo referencian.",
+    "answerFailed": "No se pudo responder (el dominio de ejecución lo rechazó)",
+    "answerUnreachable": "No se pudo responder (dominio de ejecución inaccesible)",
+    "none": "ninguno",
+    "listSeparator": ", ",
+    "rebuildConfirm": "Reconstruir la estructura desde la última versión del origen (fusión, conservando tus cambios):\n\n· Puestos nuevos: {{added}}\n· Editados por ti, conservados: {{kept}}\n· Eliminados del origen (conservados pero marcados): {{removed}}\n\nAceptar = fusionar como se muestra; Cancelar = no cambiar nada.",
+    "runGateTitle": "Habilitado (sin ejecutor): iniciar/detener requiere un dominio de ejecución",
+    "runGateNotice": "Habilitado (sin ejecutor): iniciar/detener y responder decisiones del dominio de ejecución estarán disponibles al conectar un dominio de ejecución.",
+    "sourcePrefix": "Origen: pack ",
+    "versionUnknown": "v?",
+    "openStudio": "Abrir en Studio",
+    "staleSource": "El pack de origen se actualizó a v{{latest}}; este equipo sigue en v{{current}}.",
+    "rebuildAction": "Reconstruir desde la nueva versión",
+    "keepEditsHint": "(déjalo así para seguir con los cambios actuales)",
+    "liveTitle": "Flujo de ejecución en vivo",
+    "liveUnavailable": "Flujo en vivo no disponible ahora (las lecturas de arriba no se ven afectadas).",
+    "liveConnected": "Conectado, esperando eventos de ejecución.",
+    "liveConnecting": "Conectando al flujo de ejecución…",
+    "liveUnknownMember": "Puesto desconocido ({{id}})",
+    "liveUnknownMemberNoId": "Puesto desconocido",
+    "liveRunStarted": "Ejecución iniciada",
+    "liveRunError": "Error de ejecución",
+    "liveRunFinished": "Ejecución finalizada",
+    "liveRunErrorDetail": ": {{message}}",
+    "removedFromSource": "Eliminado del origen",
+    "local": "Local",
+    "cadenceLabel": "cadence (JSON)",
+    "kpiSlotsLabel": "kpiSlots (array JSON)",
+    "harnessLabel": "declaración de execution harness",
+    "undeclared": "(sin declarar)",
+    "cadenceInvalid": "cadence no es JSON válido; no enviado",
+    "kpiSlotsInvalid": "kpiSlots no es JSON válido; no enviado",
+    "kpiSlotsNotArray": "kpiSlots debe ser un array; no enviado",
+    "deleteMember": "Eliminar puesto",
+    "newMemberPlaceholder": "Título del nuevo puesto",
+    "addMember": "+ Añadir puesto",
+    "edgesTitle": "Aristas",
+    "noEdges": "Aún no hay aristas.",
+    "edgeKind": "Tipo de arista",
+    "edgeFrom": "Desde",
+    "fromPlaceholder": "Desde…",
+    "edgeTo": "Hacia",
+    "toPlaceholder": "Hacia…",
+    "addEdge": "+ Añadir arista",
+    "edgesFootnote": "Las aristas trigger / fanout / event dependen de la programación y de fuentes externas: son configuración del dominio de ejecución definida en la plataforma.",
+
     "title": "Mis equipos",
     "create": "Nuevo equipo",
     "empty": "Aún no hay equipos: crea uno.",
@@ -4472,6 +4534,8 @@
     "searchEmpty": "Ningún equipo coincide"
   },
   "facetCurate": {
+    "loading": "Cargando…",
+
     "gaps": {
       "title": "Campos de presentación ausentes",
       "lead": "Campos opcionales que el autor aún no ha escrito: aquí se pregunta si están declarados, no si están traducidos. Un paquete sin ellos se publica igual, pero su tarjeta solo puede recurrir a la descripción.",

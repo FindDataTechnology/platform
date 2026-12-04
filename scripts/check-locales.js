@@ -89,7 +89,10 @@ if (errors) {
 // 旧版是「白名单前缀判红 + 其余只告警（156 条长年告警）」。告警没人看，等于没有门：
 // 11-18 的 `zhiyu.event.im_delivery_failed` 就是这么漏到生产屏幕上的。棘轮把
 // 「永远绿的告警」换成「一次记账、之后一步不许退」。
-const webSrc = path.join(root, "web", "src");
+// 两个源树共用同一套 locale 资源：`web/src`（壹座主应用）和 `facet/web/src`
+// （谦面壳；通过 `@` 别名引入 web/src 的 i18n）。只扫前者会让谦面子树的裸键
+// 一路绿灯（真实事故：CurateView 的 common.search / facetCurate.loading）。
+const webSrcs = [path.join(root, "web", "src"), path.join(root, "facet", "web", "src")];
 const LITERAL_T_RE = /\bt\(\s*["'`]([A-Za-z0-9_$][A-Za-z0-9_$.\-]*)["'`]/g;
 const KEY_ALLOWLIST = new Set();
 // 本 change 直属的界面：连存量都不豁免。
@@ -130,7 +133,8 @@ function* walk(dir) {
 }
 
 const unknownKeys = new Map(); // key → Set(files)
-if (fs.existsSync(webSrc)) {
+for (const webSrc of webSrcs) {
+  if (!fs.existsSync(webSrc)) continue;
   for (const file of walk(webSrc)) {
     const text = fs.readFileSync(file, "utf8");
     for (const m of text.matchAll(LITERAL_T_RE)) {

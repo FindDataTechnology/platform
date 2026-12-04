@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "build": "node ../../scripts/check-locales.js && vite build"
   },
   "dependencies": {
     "@platform/core": "file:../packages/core",

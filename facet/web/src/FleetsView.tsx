@@ -264,7 +264,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
       if (r.status === 409) {
         // A lock conflict carries currentUpdatedAt; a readonly fleet does not.
         if (body.currentUpdatedAt != null) {
-          setEditErr("这个岗位已被别处改动，请收起重开后再改（你的输入未保存）");
+          setEditErr(t("facetFleets.editConflict"));
         } else {
           setDetailError(body.error ?? "readonly");
         }
@@ -295,7 +295,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
     }
   };
   const deleteMember = async (fleetId: string, memberId: string) => {
-    if (!window.confirm("删除这个岗位？引用它的编排边也会一并移除。")) return;
+    if (!window.confirm(t("facetFleets.confirmDeleteMember"))) return;
     setBusy(true);
     try {
       const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/members/${encodeURIComponent(memberId)}`, { method: "DELETE" });
@@ -363,12 +363,12 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
       });
       if (!r.ok) {
         const body = await r.json().catch(() => ({}));
-        setDetailError(body.error ?? "答复失败（运行域未接受）");
+        setDetailError(body.error ?? t("facetFleets.answerFailed"));
         return;
       }
       await loadDetail(selected);
     } catch {
-      setDetailError("答复失败（运行域不可达）");
+      setDetailError(t("facetFleets.answerUnreachable"));
     } finally {
       setBusy(false);
     }
@@ -395,13 +395,14 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
         return;
       }
       const d = pv.preview ?? { added: [], removed: [], keptEdits: [] };
-      const line = (arr: unknown[]) => (arr.length ? arr.join("、") : "无");
+      const line = (arr: unknown[]) =>
+        arr.length ? arr.join(t("facetFleets.listSeparator")) : t("facetFleets.none");
       const ok = window.confirm(
-        `按源包最新版本重建结构（合并，保留你的修改）：\n\n` +
-          `· 新增岗位：${line(d.added)}\n` +
-          `· 你改过、将保留：${line(d.keptEdits)}\n` +
-          `· 源已移除（保留但标记）：${line(d.removed)}\n\n` +
-          `确定=按此合并；取消=不改动。`,
+        t("facetFleets.rebuildConfirm", {
+          added: line(d.added),
+          kept: line(d.keptEdits),
+          removed: line(d.removed),
+        }),
       );
       if (!ok) return;
       const r = await fetch("/api/fleets/from-pack", {
@@ -519,13 +520,13 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                         }}
                         data-testid="facet-fleet-rename-toggle"
                       >
-                        重命名
+                        {t("facetFleets.rename")}
                       </Button>
                       <Button
                         size="xs"
                         variant="outline"
                         disabled={busy || !runLinked}
-                        title={runLinked ? undefined : "已启用（未接入执行方）：启停需接入运行域"}
+                        title={runLinked ? undefined : t("facetFleets.runGateTitle")}
                         onClick={() =>
                           void patchFleet(detail.fleet.id, { state: detail.fleet.state === "active" ? "paused" : "active" })
                         }
@@ -549,7 +550,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                         onClick={() => void patchFleet(detail.fleet.id, { state: "archived" })}
                         data-testid="facet-fleet-archive"
                       >
-                        归档
+                        {t("fleets.ops.archive")}
                       </Button>
                     </>
                   )}
@@ -565,7 +566,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                   live link to a run domain; say why instead of a silent disable. */}
               {!runLinked ? (
                 <p className="mt-1 text-xs text-muted-foreground" data-testid="facet-fleet-run-gate">
-                  已启用（未接入执行方）：启停与运行域决策答复需接入运行域后可用。
+                  {t("facetFleets.runGateNotice")}
                 </p>
               ) : null}
               {renaming && detail.fleet.origin !== "platform" ? (
@@ -574,7 +575,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                     className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-sm"
                     value={nameDraft}
                     onChange={(e) => setNameDraft(e.target.value)}
-                    aria-label="团队名称"
+                    aria-label={t("fleets.nameLabel")}
                   />
                   <Button
                     size="xs"
@@ -585,7 +586,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                     }}
                     data-testid="facet-fleet-rename-save"
                   >
-                    保存
+                    {t("common.save")}
                   </Button>
                 </div>
               ) : null}
@@ -603,8 +604,8 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
               {detail.fleet.sourcePackId ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs" data-testid="facet-fleet-source">
                   <span className="text-muted-foreground">
-                    来源：pack <code className="font-mono text-foreground">{detail.fleet.sourcePackId}</code>{" "}
-                    {Number.isFinite(detail.fleet.sourcePackVersion) ? `v${detail.fleet.sourcePackVersion}` : "v未知"}
+                    {t("facetFleets.sourcePrefix")}<code className="font-mono text-foreground">{detail.fleet.sourcePackId}</code>{" "}
+                    {Number.isFinite(detail.fleet.sourcePackVersion) ? `v${detail.fleet.sourcePackVersion}` : t("facetFleets.versionUnknown")}
                   </span>
                   <Button
                     size="xs"
@@ -612,7 +613,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                     onClick={() => onOpenStudio?.(detail.sourceBlueprintId ?? null)}
                     data-testid="facet-fleet-open-studio"
                   >
-                    在创作台打开
+                    {t("facetFleets.openStudio")}
                   </Button>
                 </div>
               ) : null}
@@ -624,7 +625,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                   data-testid="facet-fleet-stale"
                 >
                   <p>
-                    源包已更新到 v{detail.staleSource.latestPackVersion}，本团队仍是 v{detail.staleSource.fleetPackVersion}。
+                    {t("facetFleets.staleSource", { latest: detail.staleSource.latestPackVersion, current: detail.staleSource.fleetPackVersion })}
                   </p>
                   <div className="mt-1 flex gap-2">
                     <Button
@@ -634,9 +635,9 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                       onClick={() => void rebuildFromSource(detail.fleet.id)}
                       data-testid="facet-fleet-rebuild"
                     >
-                      按新版重建结构
+                      {t("facetFleets.rebuildAction")}
                     </Button>
-                    <span className="self-center text-muted-foreground">（保持不动可继续用当前编辑）</span>
+                    <span className="self-center text-muted-foreground">{t("facetFleets.keepEditsHint")}</span>
                   </div>
                 </div>
               ) : null}
@@ -658,14 +659,14 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
             {/* Live run-lifecycle overlay (transient). Only meaningful for a
                 linked team; a failed stream says so instead of pretending. */}
             {runLinked ? (
-              <Card title="实时运行流" data-testid="facet-fleet-live">
+              <Card title={t("facetFleets.liveTitle")} data-testid="facet-fleet-live">
                 {liveStatus === "unavailable" ? (
                   <p className="text-xs text-muted-foreground" data-testid="facet-fleet-live-unavailable">
-                    实时流暂不可得（不影响上方读数）。
+                    {t("facetFleets.liveUnavailable")}
                   </p>
                 ) : liveFrames.length === 0 ? (
                   <p className="text-xs text-muted-foreground" data-testid="facet-fleet-live-empty">
-                    {liveStatus === "live" ? "已连接，等待运行事件。" : "正在连接运行流…"}
+                    {liveStatus === "live" ? t("facetFleets.liveConnected") : t("facetFleets.liveConnecting")}
                   </p>
                 ) : (
                   <ul className="space-y-1" data-testid="facet-fleet-live-frames">
@@ -673,15 +674,19 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                       const title = f.memberId
                         ? detail.members.find((m) => m.id === f.memberId)?.title ??
                           runMemberTitles.get(f.memberId) ??
-                          `未知岗位（${f.memberId}）`
-                        : "未知岗位";
+                          t("facetFleets.liveUnknownMember", { id: f.memberId })
+                        : t("facetFleets.liveUnknownMemberNoId");
                       const label =
-                        f.type === "RUN_STARTED" ? "开始运行" : f.type === "RUN_ERROR" ? "运行出错" : "运行结束";
+                        f.type === "RUN_STARTED"
+                          ? t("facetFleets.liveRunStarted")
+                          : f.type === "RUN_ERROR"
+                            ? t("facetFleets.liveRunError")
+                            : t("facetFleets.liveRunFinished");
                       return (
                         <li key={f._k} className="flex items-baseline justify-between gap-2 text-xs">
                           <span className="min-w-0 truncate text-foreground">
                             {title} · {label}
-                            {f.type === "RUN_ERROR" && f.message ? `：${f.message}` : ""}
+                            {f.type === "RUN_ERROR" && f.message ? t("facetFleets.liveRunErrorDetail", { message: f.message }) : ""}
                           </span>
                           <span className="shrink-0 text-muted-foreground">
                             {f.at ? new Date(f.at).toLocaleTimeString() : "—"}
@@ -709,12 +714,12 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                             <span className="min-w-0 truncate text-sm text-foreground">{m.title}</span>
                             {m.sourceRemoved ? (
                               <span className="shrink-0 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-600" data-testid={`facet-fleet-member-removed-${m.id}`}>
-                                已从源移除
+                                {t("facetFleets.removedFromSource")}
                               </span>
                             ) : null}
                             {m.origin === "owner" ? (
                               <span className="shrink-0 rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary" data-testid={`facet-fleet-member-local-${m.id}`}>
-                                本地
+                                {t("facetFleets.local")}
                               </span>
                             ) : null}
                           </span>
@@ -743,7 +748,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                                 }}
                                 data-testid={`facet-fleet-member-edit-${m.id}`}
                               >
-                                {editorOpen ? "收起" : "编辑"}
+                                {editorOpen ? t("fleets.collapse") : t("fleets.expand")}
                               </Button>
                             ) : null}
                           </div>
@@ -751,7 +756,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                         {editorOpen && canEdit ? (
                           <div className="mt-2 space-y-2 rounded border border-border/60 bg-muted/20 p-2" data-testid={`facet-fleet-member-editor-${m.id}`}>
                             <label className="block text-[11px] font-medium text-muted-foreground">
-                              岗位名称
+                              {t("fleets.member.titleLabel")}
                               <input
                                 className="mt-1 block w-full rounded border border-border bg-background px-2 py-1 text-xs"
                                 value={titleDraft}
@@ -759,20 +764,20 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                               />
                             </label>
                             <label className="block text-[11px] font-medium text-muted-foreground">
-                              上级岗位
+                              {t("fleets.member.parent")}
                               <select
                                 className="mt-1 block w-full rounded border border-border bg-background px-2 py-1 text-xs"
                                 value={parentDraft}
                                 onChange={(e) => setParentDraft(e.target.value)}
                               >
-                                <option value="">（无）</option>
+                                <option value="">{t("fleets.member.noParent")}</option>
                                 {detail.members.filter((x) => x.id !== m.id).map((x) => (
                                   <option key={x.id} value={x.id}>{x.title}</option>
                                 ))}
                               </select>
                             </label>
                             <label className="block text-[11px] font-medium text-muted-foreground">
-                              cadence（JSON）
+                              {t("facetFleets.cadenceLabel")}
                               <textarea
                                 className="mt-1 block h-20 w-full rounded border border-border bg-background p-1 font-mono text-xs"
                                 value={cadenceDraft}
@@ -780,7 +785,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                               />
                             </label>
                             <label className="block text-[11px] font-medium text-muted-foreground">
-                              kpiSlots（JSON 数组）
+                              {t("facetFleets.kpiSlotsLabel")}
                               <textarea
                                 className="mt-1 block h-16 w-full rounded border border-border bg-background p-1 font-mono text-xs"
                                 value={slotsDraft}
@@ -788,14 +793,14 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                               />
                             </label>
                             <label className="block text-[11px] font-medium text-muted-foreground">
-                              execution harness 声明
+                              {t("facetFleets.harnessLabel")}
                               <select
                                 className="mt-1 block w-full rounded border border-border bg-background px-2 py-1 text-xs"
                                 value={harnessDraft}
                                 onChange={(e) => setHarnessDraft(e.target.value)}
                                 data-testid={`facet-fleet-member-harness-${m.id}`}
                               >
-                                <option value="">（未声明）</option>
+                                <option value="">{t("facetFleets.undeclared")}</option>
                                 {/* A stored alias (e.g. acp-claude-code) stays
                                     visible instead of being silently cleared. */}
                                 {(harnessDraft && !EXECUTE_HARNESS_IDS.includes(harnessDraft)
@@ -817,17 +822,17 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                                   try {
                                     updates.cadence = cadenceDraft.trim() ? JSON.parse(cadenceDraft) : null;
                                   } catch {
-                                    setEditErr("cadence 不是合法 JSON，未提交");
+                                    setEditErr(t("facetFleets.cadenceInvalid"));
                                     return;
                                   }
                                   try {
                                     updates.kpiSlots = slotsDraft.trim() ? JSON.parse(slotsDraft) : [];
                                   } catch {
-                                    setEditErr("kpiSlots 不是合法 JSON，未提交");
+                                    setEditErr(t("facetFleets.kpiSlotsInvalid"));
                                     return;
                                   }
                                   if (!Array.isArray(updates.kpiSlots)) {
-                                    setEditErr("kpiSlots 必须是数组，未提交");
+                                    setEditErr(t("facetFleets.kpiSlotsNotArray"));
                                     return;
                                   }
                                   updates.harness = harnessDraft.trim() || null;
@@ -839,10 +844,10 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                                 }}
                                 data-testid={`facet-fleet-member-save-${m.id}`}
                               >
-                                保存
+                                {t("common.save")}
                               </Button>
                               <Button size="xs" variant="ghost" onClick={() => setEditingMember(null)}>
-                                取消
+                                {t("common.cancel")}
                               </Button>
                               <Button
                                 size="xs"
@@ -852,7 +857,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                                 onClick={() => void deleteMember(detail.fleet.id, m.id)}
                                 data-testid={`facet-fleet-member-delete-${m.id}`}
                               >
-                                删除岗位
+                                {t("facetFleets.deleteMember")}
                               </Button>
                             </div>
                           </div>
@@ -868,8 +873,8 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                     className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-xs"
                     value={newPostTitle}
                     onChange={(e) => setNewPostTitle(e.target.value)}
-                    placeholder="新增岗位名称"
-                    aria-label="新增岗位名称"
+                    placeholder={t("facetFleets.newMemberPlaceholder")}
+                    aria-label={t("facetFleets.newMemberPlaceholder")}
                   />
                   <Button
                     size="xs"
@@ -880,7 +885,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                     }}
                     data-testid="facet-fleet-add-member-save"
                   >
-                    + 新增岗位
+                    {t("facetFleets.addMember")}
                   </Button>
                 </div>
               ) : null}
@@ -889,7 +894,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
             {/* 编排边 (facet-fleet-staffing): editable for the kinds the facet can
                 express (handoff/dispatch). trigger/fanout/event need cron/external
                 sources — run-domain config, shown as a footnote, not editable. */}
-            <Card title="编排边">
+            <Card title={t("facetFleets.edgesTitle")}>
               {detail.edges.length > 0 ? (
                 <ul className="space-y-1" data-testid="facet-fleet-edges">
                   {detail.edges.map((e) => {
@@ -902,7 +907,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                         </span>
                         {detail.fleet.origin !== "platform" ? (
                           <Button size="xs" variant="ghost" className="text-destructive" disabled={busy} onClick={() => void deleteEdge(detail.fleet.id, e.id)}>
-                            删除
+                            {t("common.delete")}
                           </Button>
                         ) : null}
                       </li>
@@ -910,21 +915,21 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                   })}
                 </ul>
               ) : (
-                <p className="text-xs text-muted-foreground">还没有编排边。</p>
+                <p className="text-xs text-muted-foreground">{t("facetFleets.noEdges")}</p>
               )}
               {detail.fleet.origin !== "platform" && detail.members.length >= 2 ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="facet-fleet-add-edge">
-                  <select className="rounded border border-border bg-background px-2 py-1 text-xs" value={edgeKind} onChange={(e) => setEdgeKind(e.target.value)} aria-label="边类型">
+                  <select className="rounded border border-border bg-background px-2 py-1 text-xs" value={edgeKind} onChange={(e) => setEdgeKind(e.target.value)} aria-label={t("facetFleets.edgeKind")}>
                     <option value="handoff">handoff</option>
                     <option value="dispatch">dispatch</option>
                   </select>
-                  <select className="rounded border border-border bg-background px-2 py-1 text-xs" value={edgeFrom} onChange={(e) => setEdgeFrom(e.target.value)} aria-label="从">
-                    <option value="">从…</option>
+                  <select className="rounded border border-border bg-background px-2 py-1 text-xs" value={edgeFrom} onChange={(e) => setEdgeFrom(e.target.value)} aria-label={t("facetFleets.edgeFrom")}>
+                    <option value="">{t("facetFleets.fromPlaceholder")}</option>
                     {detail.members.map((m) => (<option key={m.id} value={m.id}>{m.title}</option>))}
                   </select>
                   <span className="text-xs text-muted-foreground">→</span>
-                  <select className="rounded border border-border bg-background px-2 py-1 text-xs" value={edgeTo} onChange={(e) => setEdgeTo(e.target.value)} aria-label="到">
-                    <option value="">到…</option>
+                  <select className="rounded border border-border bg-background px-2 py-1 text-xs" value={edgeTo} onChange={(e) => setEdgeTo(e.target.value)} aria-label={t("facetFleets.edgeTo")}>
+                    <option value="">{t("facetFleets.toPlaceholder")}</option>
                     {detail.members.map((m) => (<option key={m.id} value={m.id}>{m.title}</option>))}
                   </select>
                   <Button
@@ -937,17 +942,17 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                     }}
                     data-testid="facet-fleet-add-edge-save"
                   >
-                    + 添加边
+                    {t("facetFleets.addEdge")}
                   </Button>
                 </div>
               ) : null}
               <p className="mt-2 text-[11px] text-muted-foreground">
-                trigger / fanout / event 类编排依赖调度与外部源，属运行域配置，需在平台设置。
+                {t("facetFleets.edgesFootnote")}
               </p>
             </Card>
 
             {detail.decisions.length > 0 ? (
-              <Card title="待决事项">
+              <Card title={t("fleets.decisions.drawerTitle")}>
                 <ul className="space-y-2" data-testid="facet-fleet-decisions">
                   {detail.decisions.map((d) => (
                     <li key={d.id} className="rounded border border-border/60 p-2" data-testid={`facet-fleet-decision-${d.id}`}>
@@ -958,10 +963,10 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                       {d.state === "open" && detail.fleet.origin !== "platform" ? (
                         <div className="mt-1 flex gap-2">
                           <Button size="xs" disabled={busy} onClick={() => void answerDecision(detail.fleet.id, d.id, "approve")}>
-                            批准
+                            {t("fleets.decisions.approve")}
                           </Button>
                           <Button size="xs" variant="outline" disabled={busy} onClick={() => void answerDecision(detail.fleet.id, d.id, "reject")}>
-                            驳回
+                            {t("fleets.decisions.reject")}
                           </Button>
                         </div>
                       ) : null}
