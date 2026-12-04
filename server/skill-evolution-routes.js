@@ -177,6 +177,9 @@ export function createSkillEvolutionRoutes(app, ctx = null) {
     if (!user) return;
     const out = store.reject(req.params.id, { by: user.email, reason: String(req.body?.reason ?? "").slice(0, 500) || null });
     if (out.error) return res.status(409).json({ error: out.error });
+    // Same refresh-only semantics as promote: the store already wrote, the
+    // broadcast only tells mounted candidate lists to re-read.
+    ctx?.broadcast?.({ type: "skills_changed" });
     res.json({ ok: true, rejected: out.rejected });
   });
 

@@ -622,6 +622,17 @@ export function FleetsPage() {
     return () => clearTimeout(timer);
   }, [fleetEventsVersion, selectedId, loadDetail]);
 
+  // A revoked decision changes the open-decision counts on the cockpit and the
+  // fleet rows; re-read both in-session instead of waiting for the next poll.
+  useEffect(() => {
+    const onRevoked = () => {
+      void listCache.refresh();
+      if (selectedRef.current) void loadDetail(selectedRef.current);
+    };
+    window.addEventListener("decision_revoked", onRevoked);
+    return () => window.removeEventListener("decision_revoked", onRevoked);
+  }, [listCache.refresh, loadDetail]);
+
   // In-flight turns of THIS fleet, for the canvas pulse/edge animation.
   // While a replay cursor is held, the timeline's synthesized replayTurns
   // take over instead (回放 = 换时钟, D7).
