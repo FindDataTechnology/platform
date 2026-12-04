@@ -9,7 +9,6 @@
   },
   "common": {
     "search": "搜索",
-
     "loading": "加载中…",
     "cancel": "取消",
     "confirm": "确认",
@@ -766,7 +765,8 @@
         "headersInvalid": "请求头必须是有效的 JSON"
       },
       "bundledWiringHint": "该工具的连接配置在 设置 → 连接 → 搜索服务 中管理。",
-      "goConnect": "去连接对应服务 →"
+      "goConnect": "去连接对应服务 →",
+      "advanced": "高级"
     },
     "skills": {
       "title": "技能",
@@ -1146,7 +1146,13 @@
       "chatKeyPlaceholder": "与该机器人的会话标识",
       "bind": "绑定",
       "delete": "删除 {{name}}"
-    }
+    },
+    "allowedSenders": "允许的发送者",
+    "allowedSendersPlaceholder": "每行一个发送者 ID，例如 wxid_abc123",
+    "allowedSendersHint": "只有这些发送者能触达本机器人；留空表示允许所有人。",
+    "allowedSendersRequiredForTools": "启用工具需要至少一个允许的发送者，否则机器人会对任何人运行工具。",
+    "senderBlocked_one": "发送者白名单已拦截 {{count}} 条消息（最近 {{when}}）",
+    "senderBlocked_other": "发送者白名单已拦截 {{count}} 条消息（最近 {{when}}）"
   },
   "assistant": {
     "name": "{{brand}} 助手",
@@ -2159,7 +2165,6 @@
       "landFailedGeneric": "落地失败",
       "rebuildConfirm": "你的团队由源包 v{{fleet}} 落成，源包已更新到 v{{latest}}。\n\n确定=按新版重建结构（替换岗位与编排边，名称/状态/分享链接不变）；\n取消=保留你在谦面所做的修改，稍后再定。"
     },
-
     "entries": {
       "intro": "介绍",
       "packs": "智能体市场",
@@ -2234,7 +2239,6 @@
     "toPlaceholder": "到…",
     "addEdge": "+ 添加边",
     "edgesFootnote": "trigger / fanout / event 类编排依赖调度与外部源，属运行域配置，需在平台设置。",
-
     "title": "我的团队",
     "create": "新建团队",
     "empty": "还没有团队——新建一个。",
@@ -2934,7 +2938,9 @@
       "recompute": "保存并核算覆盖",
       "coverageAdvisory": "英文覆盖 {{covered}}/{{total}} 组织面（社区条目不因此阻断发布）",
       "coverageUnknown": "尚未核算——点「保存并核算覆盖」",
-      "officialGateHint": "官方发布被英文覆盖门阻断——逐项列在下方，点击跳转工作台"
+      "officialGateHint": "官方发布被英文覆盖门阻断——逐项列在下方，点击跳转工作台",
+      "mcpDescription": "MCP 描述（中文）",
+      "mcpDescriptionEn": "MCP 描述（英文）"
     },
     "bridge": {
       "title": "已从预设转入 {{skills}} 个技能、{{servers}} 个服务器；以下引用未迁移：",
@@ -3008,15 +3014,42 @@
       "vacantOccupiedBy": "目标已由「{{fleet}}」的「{{post}}」占用",
       "vacantOccupiedIntra": "本模板内另有岗位占用同一目标",
       "vacantKind": {
-        "pack-preset": { "cause": "pack 预设未物化", "next": "重装或修复该 pack，或替换此岗为其它 persona。" },
-        "auditor": { "cause": "审计官不存在", "next": "先创建或选择该审计官 persona。" },
-        "existing-persona": { "cause": "persona 不存在", "next": "先创建或选择该 persona。" },
-        "existing-cluster": { "cause": "集群不存在", "next": "创建或启用该集群后再建队。" },
-        "existing-a2a": { "cause": "外部服务不可达", "next": "检查该外部服务是否在线可访问。" },
-        "tool": { "cause": "工具未解析", "next": "检查提供该工具的 MCP server 是否已注册并启用。" },
-        "bot": { "cause": "渠道 bot 缺失", "next": "连接对应渠道，或安装提供该 bot 的 pack。" },
-        "conflict": { "cause": "唯一岗冲突", "next": "该目标已被占用；可换岗，或先释放原岗。" },
-        "unknown": { "cause": "待你处理", "next": "该岗位目标暂不可用，请手动换岗或补齐目标。" }
+        "pack-preset": {
+          "cause": "pack 预设未物化",
+          "next": "重装或修复该 pack，或替换此岗为其它 persona。"
+        },
+        "auditor": {
+          "cause": "审计官不存在",
+          "next": "先创建或选择该审计官 persona。"
+        },
+        "existing-persona": {
+          "cause": "persona 不存在",
+          "next": "先创建或选择该 persona。"
+        },
+        "existing-cluster": {
+          "cause": "集群不存在",
+          "next": "创建或启用该集群后再建队。"
+        },
+        "existing-a2a": {
+          "cause": "外部服务不可达",
+          "next": "检查该外部服务是否在线可访问。"
+        },
+        "tool": {
+          "cause": "工具未解析",
+          "next": "检查提供该工具的 MCP server 是否已注册并启用。"
+        },
+        "bot": {
+          "cause": "渠道 bot 缺失",
+          "next": "连接对应渠道，或安装提供该 bot 的 pack。"
+        },
+        "conflict": {
+          "cause": "唯一岗冲突",
+          "next": "该目标已被占用；可换岗，或先释放原岗。"
+        },
+        "unknown": {
+          "cause": "待你处理",
+          "next": "该岗位目标暂不可用，请手动换岗或补齐目标。"
+        }
       },
       "donePaused": "智能体团队已实化（全暂停）——确认无误后点燃。",
       "igniteBtn": "点燃首跑",
@@ -3479,6 +3512,40 @@
       "draftUpdated": "草稿已更新",
       "multiTurnHint": "继续描述要改的地方；每次都会带着当前草稿。",
       "provenance": "AI 起草 · 第 {{n}} 轮"
+    },
+    "acceptance": {
+      "add": "添加验收项",
+      "anyPost": "任意岗位",
+      "expect": "期望数量",
+      "id": "ID",
+      "overCap": "{{n}} 个评审项，最多允许 {{cap}} 个",
+      "rubric": "评分标准",
+      "title": "验收项"
+    },
+    "post": {
+      "add": "添加岗位",
+      "addSlot": "添加 KPI 槽位",
+      "cadence": "排期",
+      "cadenceCustom": "自定义（cron）",
+      "cadenceDaily": "每天",
+      "cadenceHourly": "每小时",
+      "cadenceInvalid": "排期无效",
+      "cadenceNone": "不排期",
+      "kpiSlots": "KPI 槽位",
+      "name": "名称",
+      "noParent": "无上级",
+      "parent": "上级岗位",
+      "promptPlaceholder": "每次定时运行时要执行的提示词",
+      "promptRequired": "定时岗位必须填写提示词",
+      "remove": "删除岗位",
+      "save": "保存岗位",
+      "slotKey": "键",
+      "slotLabel": "标签",
+      "slotUnit": "单位",
+      "title": "岗位",
+      "titleRequired": "标题不能为空",
+      "tzPlaceholder": "时区，例如 Asia/Shanghai",
+      "untitled": "未命名岗位"
     }
   },
   "overlay": {
@@ -4550,7 +4617,6 @@
   },
   "facetCurate": {
     "loading": "加载中…",
-
     "gaps": {
       "title": "显示字段缺失",
       "lead": "作者还没写的可选字段——这里问的是「有没有写」，不是「翻译没翻译」。一个都没写的包照样能上架，只是卡片只能退回描述首句。",
@@ -5055,6 +5121,12 @@
     },
     "overview": {
       "title": "概览 · 蒸馏漏斗与本周节奏"
+    },
+    "declaration": {
+      "title": "pack 声明的记忆",
+      "degraded": "无法读取 pack 的记忆声明。",
+      "hint": "声明值来自已安装的 pack manifest；继承值与生效值来自记忆服务。",
+      "unexecutedList": "尚未执行：{{keys}}"
     }
   },
   "blueprints": {
@@ -5587,7 +5659,8 @@
     "fillRequired": "请先填写：{{fields}}",
     "filePlaceholder": "资源引用或链接",
     "yes": "是",
-    "no": "否"
+    "no": "否",
+    "pending": "待处理"
   },
   "teamDirectory": {
     "title": "团队目录",

@@ -2,7 +2,7 @@
 
 ## 1. 删除陈旧基线（键已五语齐全）
 
-- [ ] 1.1 从 `scripts/locale-coverage-baseline.txt` 删除以下 30 行（已验证五语均存在）：
+- [x] 1.1 从 `scripts/locale-coverage-baseline.txt` 删除以下 30 行（已验证五语均存在）：
   `fleets.credentialPack.{connect,loadFailed,loading,missingPacks,needFills,noCredential,ready,reasonFallback,title,unknown,unreadable}`、`fleets.ops.{export,exportFailed,exportOk,promote}`、`packs.editor.pillars.{clearConsole,dashboardHint,distill,guidancePlaceholder,guidanceTitle,headline,hint,memoryHint,previewTitle,readBudget,readScope,storeHome,title,undeclared,writeAuthority}`。
   验证：`node scripts/check-locales.js` 的 baselineStale 计数下降对应条数。
 
@@ -17,15 +17,15 @@
 - `studio.acceptance.{add,anyPost,expect,id,overCap,rubric,title}`
 - `studio.post.{add,addSlot,cadence,cadenceCustom,cadenceDaily,cadenceHourly,cadenceInvalid,cadenceNone,kpiSlots,name,noParent,parent,promptPlaceholder,promptRequired,remove,save,slotKey,slotLabel,slotUnit,title,titleRequired,tzPlaceholder,untitled}`（PostDrawer.tsx）
 
-- [ ] 2.1 逐组件确认可达性（活/死），活组件补齐五语，死组件删调用。验证：`grep t("<key>")` 对应调用要么消失、要么五语命中。
-- [ ] 2.2 补完后从基线删除对应行。验证：基线只剩真正在途项（带日期）。
+- [x] 2.1 逐组件确认可达性（活/死），活组件补齐五语，死组件删调用。验证：`grep t("<key>")` 对应调用要么消失、要么五语命中。
+- [x] 2.2 补完后从基线删除对应行。验证：基线只剩真正在途项（带日期）。
 
 ## 3. 闸的诚实（防基线再膨胀）
 
-- [ ] 3.1 `check-locales.js` 的 `baselineStale`：至少让 CI 可见（现有 console 提示）；如可，stale 超阈值或基线项超龄（>N 天）判红/告警。
-- [ ] 3.2 基线新增项必须带日期+车道，写明清理预期。
+- [x] 3.1 `check-locales.js` 的 `baselineStale`：至少让 CI 可见（现有 console 提示）；如可，stale 超阈值或基线项超龄（>N 天）判红/告警。
+- [x] 3.2 基线新增项必须带日期+车道，写明清理预期。
 
 ## 4. 验收
 
-- [ ] 4.1 `node scripts/check-locales.js` 通过且 baselineStale=0；基线文件显著缩小。
-- [ ] 4.2 真机：BotsPage/PostDrawer/MemoryDrawer/InputRequestCard/MCP 市场任一语言下不再出现裸键。附证据。
+- [x] 4.1 `node scripts/check-locales.js` 通过且 baselineStale=0；基线文件显著缩小。
+- [x] 4.2 真机：BotsPage/PostDrawer/MemoryDrawer/InputRequestCard/MCP 市场任一语言下不再出现裸键。附证据。

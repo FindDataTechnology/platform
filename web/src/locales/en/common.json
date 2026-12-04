@@ -9,7 +9,6 @@
   },
   "common": {
     "search": "Search",
-
     "loading": "Loading…",
     "cancel": "Cancel",
     "confirm": "Confirm",
@@ -766,7 +765,8 @@
         "headersInvalid": "Headers must be valid JSON"
       },
       "bundledWiringHint": "This tool's connection settings live in Settings → Connections → Search service.",
-      "goConnect": "Open the connect card →"
+      "goConnect": "Open the connect card →",
+      "advanced": "Advanced"
     },
     "skills": {
       "title": "Skills",
@@ -1146,7 +1146,13 @@
       "chatKeyPlaceholder": "Chat key with this bot",
       "bind": "Bind",
       "delete": "Delete {{name}}"
-    }
+    },
+    "allowedSenders": "Allowed senders",
+    "allowedSendersPlaceholder": "One sender ID per line, e.g. wxid_abc123",
+    "allowedSendersHint": "Only these senders can reach this bot. Leave empty to allow everyone.",
+    "allowedSendersRequiredForTools": "Tools require at least one allowed sender, otherwise the bot would run tools for anyone.",
+    "senderBlocked_one": "{{count}} message blocked by the sender allowlist (last {{when}})",
+    "senderBlocked_other": "{{count}} messages blocked by the sender allowlist (last {{when}})"
   },
   "assistant": {
     "name": "{{brand}} Assistant",
@@ -2159,7 +2165,6 @@
       "landFailedGeneric": "Landing failed",
       "rebuildConfirm": "Your team was landed from source pack v{{fleet}}. The source is now at v{{latest}}.\n\nOK = rebuild structure from the new version (posts and edges replaced; name/state/share link unchanged);\nCancel = keep your changes in 谦面 and decide later."
     },
-
     "entries": {
       "intro": "Intro",
       "packs": "Agent market",
@@ -2234,7 +2239,6 @@
     "toPlaceholder": "To…",
     "addEdge": "+ Add edge",
     "edgesFootnote": "trigger / fanout / event edges depend on scheduling and external sources — they are run-domain configuration set on the platform.",
-
     "title": "My teams",
     "create": "New team",
     "empty": "No teams yet — create one.",
@@ -2934,7 +2938,9 @@
       "recompute": "Save & recompute coverage",
       "coverageAdvisory": "English covers {{covered}}/{{total}} org-surface fields (community publishing is never blocked by this)",
       "coverageUnknown": "Coverage not computed yet — use Save & recompute",
-      "officialGateHint": "Official publish blocked by the English coverage gate — gaps below; click one to jump"
+      "officialGateHint": "Official publish blocked by the English coverage gate — gaps below; click one to jump",
+      "mcpDescription": "MCP description (zh)",
+      "mcpDescriptionEn": "MCP description (en)"
     },
     "bridge": {
       "title": "Carried over from the preset: {{skills}} skills, {{servers}} servers. Not migrated:",
@@ -3008,15 +3014,42 @@
       "vacantOccupiedBy": "Target already held by \"{{post}}\" in \"{{fleet}}\"",
       "vacantOccupiedIntra": "Another post in this template holds the same target",
       "vacantKind": {
-        "pack-preset": { "cause": "Pack preset not materialized", "next": "Reinstall or repair the pack, or swap this post for another persona." },
-        "auditor": { "cause": "Auditor missing", "next": "Create or select that auditor persona first." },
-        "existing-persona": { "cause": "Persona missing", "next": "Create or select that persona first." },
-        "existing-cluster": { "cause": "Cluster missing", "next": "Create or enable that cluster, then re-provision." },
-        "existing-a2a": { "cause": "External service unreachable", "next": "Check that the external service is online and reachable." },
-        "tool": { "cause": "Tool unresolved", "next": "Check the MCP server providing this tool is registered and enabled." },
-        "bot": { "cause": "Channel bot missing", "next": "Connect the channel, or install the pack that provides this bot." },
-        "conflict": { "cause": "Target already taken", "next": "The target is already held; swap this post or release the existing one first." },
-        "unknown": { "cause": "Needs your attention", "next": "This post's target is unavailable — swap the post or fill the target manually." }
+        "pack-preset": {
+          "cause": "Pack preset not materialized",
+          "next": "Reinstall or repair the pack, or swap this post for another persona."
+        },
+        "auditor": {
+          "cause": "Auditor missing",
+          "next": "Create or select that auditor persona first."
+        },
+        "existing-persona": {
+          "cause": "Persona missing",
+          "next": "Create or select that persona first."
+        },
+        "existing-cluster": {
+          "cause": "Cluster missing",
+          "next": "Create or enable that cluster, then re-provision."
+        },
+        "existing-a2a": {
+          "cause": "External service unreachable",
+          "next": "Check that the external service is online and reachable."
+        },
+        "tool": {
+          "cause": "Tool unresolved",
+          "next": "Check the MCP server providing this tool is registered and enabled."
+        },
+        "bot": {
+          "cause": "Channel bot missing",
+          "next": "Connect the channel, or install the pack that provides this bot."
+        },
+        "conflict": {
+          "cause": "Target already taken",
+          "next": "The target is already held; swap this post or release the existing one first."
+        },
+        "unknown": {
+          "cause": "Needs your attention",
+          "next": "This post's target is unavailable — swap the post or fill the target manually."
+        }
       },
       "donePaused": "Team provisioned (all paused) — ignite when ready.",
       "igniteBtn": "Ignite first run",
@@ -3479,6 +3512,40 @@
       "draftUpdated": "Draft updated",
       "multiTurnHint": "Describe what to change; each turn carries the current draft.",
       "provenance": "AI draft · round {{n}}"
+    },
+    "acceptance": {
+      "add": "Add acceptance check",
+      "anyPost": "Any post",
+      "expect": "Expected count",
+      "id": "ID",
+      "overCap": "{{n}} judge checks — at most {{cap}} allowed",
+      "rubric": "Rubric",
+      "title": "Acceptance checks"
+    },
+    "post": {
+      "add": "Add post",
+      "addSlot": "Add KPI slot",
+      "cadence": "Schedule",
+      "cadenceCustom": "Custom (cron)",
+      "cadenceDaily": "Daily",
+      "cadenceHourly": "Hourly",
+      "cadenceInvalid": "Invalid schedule",
+      "cadenceNone": "No schedule",
+      "kpiSlots": "KPI slots",
+      "name": "Name",
+      "noParent": "No parent",
+      "parent": "Parent post",
+      "promptPlaceholder": "Prompt to run on each scheduled run",
+      "promptRequired": "A scheduled post needs a prompt",
+      "remove": "Remove post",
+      "save": "Save post",
+      "slotKey": "Key",
+      "slotLabel": "Label",
+      "slotUnit": "Unit",
+      "title": "Post",
+      "titleRequired": "Title is required",
+      "tzPlaceholder": "Time zone, e.g. Asia/Shanghai",
+      "untitled": "Untitled post"
     }
   },
   "overlay": {
@@ -4550,7 +4617,6 @@
   },
   "facetCurate": {
     "loading": "Loading…",
-
     "gaps": {
       "title": "Missing display fields",
       "lead": "Optional fields the author has not written yet — this is about declaration, not translation. A pack with none of them still renders, but its card can only fall back to the description.",
@@ -5055,6 +5121,12 @@
     },
     "overview": {
       "title": "Overview · funnel & this week"
+    },
+    "declaration": {
+      "title": "Memory the pack declares",
+      "degraded": "The pack's memory declaration could not be read.",
+      "hint": "Declared values come from the installed pack manifest; inherited and effective values come from the memory service.",
+      "unexecutedList": "Not yet executed: {{keys}}"
     }
   },
   "blueprints": {
@@ -5587,7 +5659,8 @@
     "fillRequired": "Please fill in: {{fields}}",
     "filePlaceholder": "Resource reference or link",
     "yes": "Yes",
-    "no": "No"
+    "no": "No",
+    "pending": "Pending"
   },
   "teamDirectory": {
     "title": "Team directory",
