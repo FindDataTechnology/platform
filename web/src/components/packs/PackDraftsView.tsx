@@ -29,7 +29,7 @@ import { Switch } from "@/components/ui/switch";
 import { Upload } from "lucide-react";
 import { PublishChecklist } from "./PublishChecklist";
 import { buildChecklist, rowsFromRefusal } from "@/lib/publishChecklist";
-import { trialTarget, trialHandoffHref, buildTrialHandoff } from "@/lib/trialHandoff";
+import { trialTarget, trialHandoffHref, buildTrialHandoff, recordTrial } from "@/lib/trialHandoff";
 import { draftRelation } from "@/lib/draftRelation";
 
 const emptyEntries = { skills: [], mcpServers: [], agents: [] };
@@ -630,6 +630,7 @@ function PackDraftEditor({
     try {
       const sub = await api.subscribePack(target.packId);
       await api.installPack(sub.packId, sub.version);
+      recordTrial(sub.packId, sub.version);
       setTrialNote(t("packs.trial.started", { version: sub.version }));
       const handoff = buildTrialHandoff(
         { kind: "pack", id: target.packId },

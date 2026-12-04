@@ -3126,7 +3126,8 @@
       "action": "装进工作台试用",
       "busy": "正在装…",
       "unpublished": "这个草稿还没发布过——发布一版之后才能装进工作台试用（安装只认已发布的版本）。",
-      "started": "已装进工作台（v{{version}}），开始对话试试。"
+      "started": "已装进工作台（v{{version}}），开始对话试试。",
+      "tried": "已试用 v{{version}}"
     },
     "relation": {
       "never": "尚未发布",

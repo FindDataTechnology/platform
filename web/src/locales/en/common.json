@@ -3126,7 +3126,8 @@
       "action": "Try in a workspace",
       "busy": "Installing…",
       "unpublished": "This draft has never been published — publish a version first; an install can only take a published version.",
-      "started": "Installed into your workspace (v{{version}}) — starting a conversation."
+      "started": "Installed into your workspace (v{{version}}) — starting a conversation.",
+      "tried": "Tried v{{version}}"
     },
     "relation": {
       "never": "Not published yet",

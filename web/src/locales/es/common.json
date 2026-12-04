@@ -3126,7 +3126,8 @@
       "action": "Probar en un espacio de trabajo",
       "busy": "Instalando…",
       "unpublished": "Este borrador nunca se ha publicado: publique una versión primero; una instalación solo puede tomar una versión publicada.",
-      "started": "Instalado en su espacio de trabajo (v{{version}}): iniciando la conversación."
+      "started": "Instalado en su espacio de trabajo (v{{version}}): iniciando la conversación.",
+      "tried": "Probado v{{version}}"
     },
     "relation": {
       "never": "Aún sin publicar",

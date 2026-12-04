@@ -29,13 +29,76 @@ export function trialTarget(draft: { publishedPackId?: string | null } | null | 
 
 /**
  * The cross-domain deep link. `/packs` is what the deploy handoff already uses
- * (it redirects to the merged market surface); `trial=1` only marks the intent
- * — the install-and-open-chat behaviour behind it is the shipped one.
+ * (it redirects to the merged market surface); `trial=1` marks the intent and
+ * `v` pins the cast version — without it the runtime would install the latest
+ * published version instead of the one the creator just cast.
  */
-export function trialHandoffHref(runOrigin: string, packId: string): string {
+export function trialHandoffHref(runOrigin: string, packId: string, version?: number | null): string {
   const base = String(runOrigin || "").replace(/\/+$/, "");
   const qs = new URLSearchParams({ deployCastPack: packId, trial: "1" });
+  if (typeof version === "number" && Number.isInteger(version) && version > 0) qs.set("v", String(version));
   return `${base}/packs?${qs.toString()}`;
+}
+
+/** What a cross-domain handoff URL asks the runtime domain to do. */
+export type CrossDomainTrial = {
+  packId: string;
+  trial: boolean;
+  /** Cast version from `v`; null = install the latest published version. */
+  version: number | null;
+};
+
+/**
+ * Read the handoff out of a query string. Both the deploy and the trial links
+ * carry `deployCastPack=`; only the trial link carries `trial=1`, and only a
+ * deploy link carries a cast `v`. Returns null when there is no pack to open.
+ */
+export function parseCrossDomainTrial(input: URLSearchParams | string): CrossDomainTrial | null {
+  const params = typeof input === "string" ? new URLSearchParams(input) : input;
+  const packId = (params.get("deployCastPack") ?? "").trim();
+  if (!packId) return null;
+  const raw = Number(params.get("v") ?? "");
+  return {
+    packId,
+    trial: params.get("trial") === "1",
+    version: Number.isInteger(raw) && raw > 0 ? raw : null,
+  };
+}
+
+/** The in-domain detail address that carries the trial intent to the detail page. */
+export function trialDetailPath(intent: CrossDomainTrial): string {
+  const qs = new URLSearchParams();
+  if (intent.trial) qs.set("trial", "1");
+  if (intent.version !== null) qs.set("v", String(intent.version));
+  const q = qs.toString();
+  return `/agents/${encodeURIComponent(intent.packId)}${q ? `?${q}` : ""}`;
+}
+
+// The trial record the spec asks to show back as 「已试用 vN」. The install
+// itself is server-side; this only remembers that THIS browser performed a
+// trial, so the detail page can say so without inventing a server field.
+const TRIED_KEY = "fd.trialedPacks";
+
+export function recordTrial(packId: string, version: number): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    const all = JSON.parse(localStorage.getItem(TRIED_KEY) || "{}") as Record<string, number>;
+    all[packId] = version;
+    localStorage.setItem(TRIED_KEY, JSON.stringify(all));
+  } catch {
+    // Private mode / quota: the trial still happened, only the remember-me fails.
+  }
+}
+
+export function readTrial(packId: string): number | null {
+  if (typeof localStorage === "undefined") return null;
+  try {
+    const all = JSON.parse(localStorage.getItem(TRIED_KEY) || "{}") as Record<string, number>;
+    const v = all[packId];
+    return typeof v === "number" && v > 0 ? v : null;
+  } catch {
+    return null;
+  }
 }
 
 // ── The unified trial handoff (conversational-build-and-trial D3) ──────────

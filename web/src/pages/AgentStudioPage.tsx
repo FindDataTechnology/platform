@@ -707,7 +707,9 @@ export function AgentStudioPage({
   const openTrial = () => {
     if (!doc?.castPackId) return;
     if (runOrigin) {
-      window.open(trialHandoffHref(runOrigin, doc.castPackId), "_blank", "noopener");
+      // Carry the cast version so the runtime installs THAT version, not the
+      // latest published one (fix-cross-domain-trial-handoff).
+      window.open(trialHandoffHref(runOrigin, doc.castPackId, doc.castPackVersion), "_blank", "noopener");
       return;
     }
     showToast({ severity: "info", title: t("studio.workspace.castExits.trialNoRunDomain") });
