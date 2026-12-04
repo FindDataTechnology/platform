@@ -143,16 +143,36 @@ export function forwardedHeaders(req, user, secret, { keepUpgrade = false, roleH
 // the first answer (HTTP response headers / the WS handshake; 0 disables);
 // a stream that has started answering is never cut off.
 const DEFAULT_UPSTREAM_TIMEOUT_MS = 30_000;
+const MAX_UPSTREAM_TIMEOUT_MS = 2 ** 31 - 1; // setTimeout overflows above this and fires at 1ms
 const TIMEOUT_RETRY_AFTER_SECS = 30; // mirrors router.js's RETRY_AFTER_SECS
+export const TIMEOUT_RETRY_AFTER = String(TIMEOUT_RETRY_AFTER_SECS);
 
 export function upstreamTimeoutMs(raw = process.env.SHARD_UPSTREAM_TIMEOUT_MS) {
-  if (raw == null || raw === "") return DEFAULT_UPSTREAM_TIMEOUT_MS;
-  const ms = Number(raw);
-  return Number.isFinite(ms) && ms >= 0 ? ms : DEFAULT_UPSTREAM_TIMEOUT_MS;
+  const text = raw == null ? "" : String(raw).trim();
+  if (text === "") return DEFAULT_UPSTREAM_TIMEOUT_MS;
+  const ms = Number(text);
+  if (!Number.isFinite(ms) || ms < 0 || ms > MAX_UPSTREAM_TIMEOUT_MS) return DEFAULT_UPSTREAM_TIMEOUT_MS;
+  return ms; // 0 disables
 }
 
 function upstreamTimeoutError(ms) {
   return Object.assign(new Error(`upstream did not respond within ${ms}ms`), { code: "ETIMEDOUT" });
+}
+
+/**
+ * Abort `upstream` when no answer arrives within the deadline. Returns the
+ * disarm to call once the first answer is in. For forwarding paths that build
+ * their own request instead of calling proxyHttp/proxyUpgrade; without it a
+ * silent executor hangs the caller just the same.
+ */
+export function armUpstreamTimeout(upstream, onTimeout) {
+  const ms = upstreamTimeoutMs();
+  if (ms <= 0) return () => {};
+  const timer = setTimeout(() => {
+    onTimeout(upstreamTimeoutError(ms));
+    upstream.destroy();
+  }, ms);
+  return () => clearTimeout(timer);
 }
 
 export function proxyHttp(req, res, target) {
@@ -231,6 +251,8 @@ export function readBodyBounded(req, limit = 64 * 1024) {
 export function proxyBufferedBody(req, res, body, target) {
   const headers = { ...target.headers, "content-length": String(body.length) };
   delete headers["transfer-encoding"];
+  let timedOut = false;
+  let clientGone = false;
   const upstream = http.request(
     {
       host: target.host,
@@ -240,11 +262,31 @@ export function proxyBufferedBody(req, res, body, target) {
       headers,
     },
     (up) => {
+      disarm();
       res.writeHead(up.statusCode, up.headers);
       up.pipe(res);
     },
   );
+  const disarm = armUpstreamTimeout(upstream, (err) => {
+    timedOut = true;
+    target.onError?.(err);
+    if (!res.headersSent) {
+      res.writeHead(503, { "content-type": "application/json", "retry-after": TIMEOUT_RETRY_AFTER });
+      res.end(JSON.stringify({ error: "upstream_timeout" }));
+    } else {
+      res.end();
+    }
+  });
+  res.once("close", () => {
+    disarm();
+    if (!res.writableEnded) {
+      clientGone = true;
+      upstream.destroy();
+    }
+  });
   upstream.on("error", (err) => {
+    disarm();
+    if (timedOut || clientGone) return; // already answered/reported, or the caller left
     target.onError?.(err);
     respondCellDown(req, res, err);
   });
@@ -297,6 +339,8 @@ export function proxyUpgrade(req, socket, head, target) {
   upstream.once("error", failUpstream);
   upstream.once("data", () => {
     // The executor answered the handshake (or spoke first): the deadline is met.
+    // shortcut: any first byte counts as answered — a truncated 101 is left to
+    // the client's own handshake parser rather than re-armed here.
     answered = true;
     clearTimeout(timer);
   });

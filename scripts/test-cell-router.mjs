@@ -16,7 +16,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { proxyHttp, proxyUpgrade, upstreamTimeoutMs } from "../gateway/proxy.js";
+import { proxyBufferedBody, proxyHttp, proxyUpgrade, upstreamTimeoutMs } from "../gateway/proxy.js";
 import { createRouter } from "../gateway/router.js";
 import { createMigrationFlags, createShardOverrides, shardFor } from "../gateway/shard.js";
 
@@ -394,9 +394,15 @@ test("SHARD_UPSTREAM_TIMEOUT_MS sets the deadline, defaults to 30s, 0 disables",
   try {
     assert.equal(upstreamTimeoutMs(undefined), 30_000);
     assert.equal(upstreamTimeoutMs(""), 30_000);
+    assert.equal(upstreamTimeoutMs("   "), 30_000);
     assert.equal(upstreamTimeoutMs("2500"), 2500);
     assert.equal(upstreamTimeoutMs("0"), 0);
     assert.equal(upstreamTimeoutMs("nope"), 30_000);
+    assert.equal(upstreamTimeoutMs("-1"), 30_000);
+    // setTimeout clamps overflow to 1ms: such values must fall back, not fire instantly.
+    assert.equal(upstreamTimeoutMs("2147483648"), 30_000);
+    assert.equal(upstreamTimeoutMs("1e10"), 30_000);
+    assert.equal(upstreamTimeoutMs(String(2 ** 31 - 1)), 2 ** 31 - 1);
     process.env.SHARD_UPSTREAM_TIMEOUT_MS = "1234";
     assert.equal(upstreamTimeoutMs(), 1234);
   } finally {
@@ -554,5 +560,42 @@ test("a WebSocket upstream that never completes the handshake times out to 503 a
     restoreTimeout();
     await close(front);
     await close(silent, upstreamSockets);
+  }
+});
+
+test("proxyBufferedBody applies the same deadline (bot/envelope forwarding)", async () => {
+  const restoreTimeout = useUpstreamTimeout(100);
+  let hits = 0;
+  const silent = http.createServer(() => {
+    hits += 1; // accept and never respond
+  });
+  const silentSockets = trackSockets(silent);
+  const silentPort = await listen(silent);
+  const front = http.createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (c) => chunks.push(c));
+    req.on("end", () =>
+      proxyBufferedBody(req, res, Buffer.concat(chunks), {
+        host: "127.0.0.1",
+        port: silentPort,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+  });
+  const frontPort = await listen(front);
+  try {
+    const r = await fetch(`http://127.0.0.1:${frontPort}/api/bots/events`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(r.status, 503);
+    assert.equal(r.headers.get("retry-after"), "30");
+    assert.equal((await r.json()).error, "upstream_timeout");
+    assert.equal(hits, 1, "the silent upstream was contacted once");
+  } finally {
+    restoreTimeout();
+    await close(front);
+    await close(silent, silentSockets);
   }
 });
