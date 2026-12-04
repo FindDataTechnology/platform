@@ -123,6 +123,17 @@ async function main() {
     console.error(`[parity] FAIL ${compared - mismatched}/${compared} sessions match (${mismatched} mismatched)`);
     return 1;
   }
+  // Zero comparisons proves nothing: an empty transcript root, a root whose
+  // session files are all unindexed, or an index with no rows would all sail
+  // out as `PARITY OK 0/0` — a green gate that never ran. That is exactly the
+  // failure mode this tool exists to report.
+  if (compared === 0) {
+    console.error(
+      `[parity] FAIL 0 sessions compared (${scopes.length} scope(s), ${missing.length} transcript session(s) with no live rows) — ` +
+        "refusing to report parity on an empty comparison; point --cell-root at a cell whose index and transcripts both hold sessions",
+    );
+    return 1;
+  }
   console.log(`[parity] PARITY OK ${compared}/${compared} sessions`);
   if (missing.length) console.log(`[parity] ${missing.length} transcript session(s) have no live rows (not compared)`);
   return 0;

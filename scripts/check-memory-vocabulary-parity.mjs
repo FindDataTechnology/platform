@@ -16,6 +16,7 @@
 // This script is the comparison. It is a GATE: non-zero exit names the divergence.
 //
 //   node scripts/check-memory-vocabulary-parity.mjs
+//   node scripts/check-memory-vocabulary-parity.mjs --allow-skip  # downgrade a missing sibling to a warning
 //
 // Read-only: it imports the three modules, reads the shared fixture, writes nothing.
 
@@ -34,6 +35,10 @@ const failures = [];
 // Checks that could not run. Counted and printed in the verdict: a gate that
 // quietly skips a section is indistinguishable from a gate that passed it.
 const skips = [];
+// A skipped CONTRACT check is a failure by default (the fd-memory comparison is
+// the whole point); an operator who knows the sibling is genuinely unavailable
+// may downgrade it explicitly.
+const ALLOW_SKIP = process.argv.includes("--allow-skip");
 const ok = (label, detail = "") => console.log(`ok   ${label}${detail ? `: ${detail}` : ""}`);
 const bad = (label, detail) => {
   failures.push(`${label}: ${detail}`);
@@ -414,6 +419,11 @@ if (skips.length > 0) {
   console.log(`skip ${skips.length} check(s) that could not run:`);
   for (const s of skips) console.log(`  - ${s}`);
   console.log("");
+  if (!ALLOW_SKIP) {
+    console.error(`${skips.length} required contract check(s) did not run — refusing to report agreement.`);
+    console.error("Build the sibling (see above) or pass --allow-skip to accept a partial check.");
+    process.exit(1);
+  }
 }
 if (failures.length > 0) {
   console.error(`${failures.length} divergence(s) between the three implementations:`);
@@ -421,4 +431,8 @@ if (failures.length > 0) {
   console.error("\nFix the vocabulary in ONE place (the root change owns it) and re-run.");
   process.exit(1);
 }
-console.log("three implementations agree");
+if (skips.length > 0) {
+  console.log(`partial check: implementations matched on the checks that ran (${skips.length} skipped — not a full pass)`);
+} else {
+  console.log("three implementations agree");
+}
