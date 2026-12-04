@@ -1,0 +1,76 @@
+# 壹座主流程 UX 设计（2026-12-04）
+
+> 目的：用一条**用户实际会走的动线**串起核心模块，把真机 ego 走查里暴露的体验缺陷对齐到「主流程第几步坏了」。这是设计稿，不是实现；每条缺陷指向一个 openspec change 或已有能力。
+>
+> 取证方式：ego-browser（复用 aloadtree 登录态，真身份，未伪造 whoami），2026-12-04 于 `platform.finddatatech.cloud` / `wanxing.finddatatech.cloud` 实走 + `/api/*` 原始读 + `kubectl --context cheap` 集群读。
+
+## 0. 主流程（owner 视角，6 步）
+
+| # | 步骤 | 用户意图 | 成功判据 |
+|---|---|---|---|
+| 1 | **进来即用** | 打开平台，看到应用而不是报错 | 任意时刻导航页有可用壳，冷启动/换版期有「启动中，稍后自动重试」，API 面仍是 JSON |
+| 2 | **问第一个问题** | 打字、发送、拿到流式回答 | 冷启动 ≤ 提示条诚实（有秒数），就绪后自动发送，首 token 可预期 |
+| 3 | **装配能力** | 装功能集（技能/MCP/角色） | 市场可达、订阅→安装→技能热载可见，缺市面时明说是「未接市场」而非「坏了」 |
+| 4 | **处置待办** | 看「等我 N 件」、逐条批准/驳回 | 三处计数一致、每条先说后果再给动作、批准有真实效果 |
+| 5 | **组队/自治** | 起舰队、盯 cron、看 trace | 「卡点」可点进处置；团队/岗位状态诚实 |
+| 6 | **上线服务** | 把 agent 部署为服务、A2A 调、看用量 | 目录非空即诚实 503；控制台状态非「未知渲染成运行中」 |
+
+## 1. 真机走查发现（按步骤）
+
+### 步骤 1 · 进来即用 —— **最严重**
+
+- 平台是 **1 副本 + hostNetwork + Recreate**（`fd-infra-deploy/all-services/prod/platform.yaml:28,41`），每次滚版有窗口；本次因 967 MB 镜像拉取 5m34s，窗口被拉长到分钟级。
+- 窗口内网关对**所有导航请求**返回裸 JSON：`{"error":"Cell unavailable: connect ECONNREFUSED 10.43.207.210:3100"}`（`/`、`/chat`、`/knowledge` 全是；`gateway/proxy.js:99,146` 无条件 JSON）。
+- 用户看到的是「整个产品变成一个报错串」，无壳、无重试、无倒计时。
+- **归口**：`harden-gateway-cell-down-shell`（本批 change）。部署形态（消除窗口需去 hostNetwork）不在范围，已知约束。
+
+### 步骤 2 · 问第一个问题 —— 冷启动诚实但慢
+
+- 冷启动实测：发问后「正在唤醒工作区…（41s→69s）」，后端日志 `dsh] runtime ready in 20651ms`，但前端 `/api/ready` 轮询直到真正 200 才放行，约 12 分钟后才拿到首答（一次极端窗口叠加）。
+- 热态实测：首 token ≈ 4.1s，整轮 ≈ 40s（`deepseek-v4.1-flash`，21.8k 入 / 766 出）。
+- 提示条本身是**诚实**的（`WakeStrip`，`wake-strip` testid，有秒数、>300ms 才出现），不谎报。**不算缺陷**，但「唤醒 40-70s」对首印体验偏重——已在 `optimize-ste...`/`copilot-wake-latency` 归档中处理过一轮，本批**不重复开**。候选（未立项）：冷启动期给「正在装 MCP 41 个」这类阶段文案，而非笼统秒数。
+
+### 步骤 3 · 装配能力 —— 市场对注册表抖动不设防
+
+- 一次访问 `/settings/packs` 时（`mcp-registry` 命名空间整片休息）看到「本部署未启用智能体市场」（`market.agents.unavailableTitle`）——这是 `packMarketplace===false` 的文案，但 `/api/config` 实际 `packMarketplace:true`。真实情况是**市场拉取失败的瞬态**被渲染成**永久性「没接市场」**的结论。
+- 另一次「我的」页：`Cell unavailable: socket hang up` + 「角色清单加载失败：502」——错误文案直给内部实现细节（socket hang up）。
+- 注册表侧根因：`mcp-registry` 四个 Deployment 全 `nodeSelector: kubernetes.io/hostname: cheap-6`，cheap-6 于 15:58 进入 `DiskPressure=True`，整片被驱逐，`auth-server/mcpgw/mongodb/registry` 全部 0/1。
+- **归口**：市场瞬态 vs 永久不可用需区分文案（候选 change，未立项，见 §3）；注册表单节点绑定=infra 风险（记录，不擅自改部署）。
+
+### 步骤 4 · 处置待办 —— **三处计数打架 + 死动作**
+
+- 同一屏「等你」三个数：侧栏 **58** / 页签 **62** / 面板 **100**（单帧快照实测）。根因：车道范围不一致（侧栏 5 车道 / 页面 9 车道）+ 面板重复叠加舰队 openDecisions + `asOf` 显示字面 `{time}`。
+  - **归口**：`fix-inbox-count-and-time-consistency`（本批 change）。
+- 29 条 `steward-proposal` 每条「未知条目类型——批准行为未定义」，但**都有「批准所选」按钮**，点后只迁移状态、无任何落地（零消费者）。
+  - **归口**：`fix-steward-proposal-consequence-and-action`（本批 change）。
+- 另 12 条无 `actions` 的条目仍打印「批准后…」。同源风险，并入上一条 change 的「无动作不得有按钮」。
+
+### 步骤 5 · 组队/自治 —— 卡点是死文字
+
+- 首页欢迎态「卡点：岗位『设计岗』本周连续失败（10/10，失败率 100%）」是**纯 DIV 文本，不可点**（`closest('button,a')===null`）。用户被告知有严重问题，却没有入口去处置。
+- **归口**：候选 change（未立项）——「卡点」应链到该舰队的 failing 岗位视图。
+
+### 步骤 6 · 上线服务 —— 目录降级已诚实
+
+- 萬星 `/api/wanxing/v1/agents` 在注册表故障窗返回 `{"agents":[]}` 且目录页显示「目录暂不可用（catalog HTTP 503）——这不是「没有 agent」，请稍后再试」。**降级文案是对的**（`degrade-wanxing-catalog-honestly` 已落）。但同页仍显示「共 0 个」，与 503 文案自相矛盾（候选，未立项）。
+
+## 2. 本批已提交 change（交 finddata-4a 实现）
+
+| change | 对应步骤 | 优先级 | 判据 |
+|---|---|---|---|
+| `harden-gateway-cell-down-shell` | 1 | 高 | 导航面 cell 不可达 → 503 HTML 壳 + 5s 自动重试；API 面仍 JSON |
+| `fix-inbox-count-and-time-consistency` | 4 | 高 | 三处「等你」相等；面板不重复计数；asOf 为真实时间 |
+| `fix-steward-proposal-consequence-and-action` | 4 | 中高 | 无落地路径的类型不出批准按钮；market 类批准真安装 |
+
+## 3. 下一轮候选（未立项，仅记录）
+
+1. **市场瞬态 vs 永久不可用**：`packMarketplace:true` 但 registry 拉取失败时，前端渲染「本部署未启用市场」。应分「正在重连（可重试）」与「确实未接市场」两态；错误文案不得外露 `socket hang up`/`502` 这类实现细节。
+2. **欢迎态「卡点」可点**：链到 failing 岗位。
+3. **萬星目录「共 0 个」与 503 并存**：503 时隐藏计数。
+4. **冷启动阶段文案**：把笼统「唤醒工作区 Ns」细化为「正在装载 41 个 MCP / 正在连模型」。
+5. **注册表单节点绑定**：`mcp-registry` 全片绑 cheap-6，DiskPressure 即整线消失——infra 级，需在 `fd-infra-deploy` 评估反亲和/多节点。
+
+## 4. 验收纪律（沿用 workspace 规则）
+
+- 每个 change 实现后，4a 需按 change 的 tasks.md 末节做真机 ego 验收，取前后截图 + `/api` 原始返回作为证据（`verification-chain-must-reach-the-judge`）。
+- 涉及计数/后果类判据必须带**负例自证**（构造会失败的反例，确认判据真会触发，`criterion-must-fire-on-real-data`）。
