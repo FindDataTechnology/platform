@@ -357,6 +357,13 @@ jobs:
       - name: Committed tree completeness
         run: node scripts/check-committed-tree.mjs
 
+      # 语法门（2026-12-05 事故）：gateway/index.js 多一个 `});`，通过当时全部
+      # 门禁、出了镜像、滚上生产 ⇒ platform CrashLoopBackOff ⇒ 全站不可用。
+      # 单测按需 import 具体模块、lint 只看风格、image smoke 在容器启动后才跑——
+      # 没有一道闸「解析」这个文件。语法错是最便宜的错，却让整站停摆。
+      - name: Syntax gate (runtime entries must parse)
+        run: node scripts/check-syntax.mjs
+
       # 版本对齐（knowledge-product-extraction D2）：运行时装到的 fd-knowledge 必须
       # 与 package.json 钉的版本一致。错配时平台照常起、只是悄悄跑旧的 knowledge
       # 实现——没有这一步，`npm ci` 装的版本和钉的版本分叉无人发现。

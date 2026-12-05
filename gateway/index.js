@@ -899,7 +899,6 @@ app.post("/api/gateway/ensure", (req, res) => {
   void Promise.resolve(registry.ensure(user)).catch(() => {});
   res.status(202).json({ accepted: true });
 });
-});
 
 // Operator-driven cell destroy (add-cell-lifecycle 3.3): refuse over live
 // work unless forced, stop the cell, remove its data root, and leave a
