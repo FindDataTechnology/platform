@@ -607,6 +607,27 @@ export function createPackRegistry({ file }) {
       ...(version.binding_required_count !== undefined && version.binding_required_count !== null
         ? { connectorRequiredCount: Number(version.binding_required_count) }
         : {}),
+      // Role-name preview for the agent-first atlas. Absent means the caller
+      // did not project it; the UI says 未标注 instead of inventing names.
+      ...(version.agent_names != null
+        ? { agentNames: JSON.parse(version.agent_names).filter((n) => typeof n === "string" && n.trim()) }
+        : {}),
+      // Per-role resource preview for the atlas. Dimensions follow the
+      // manifest contract: absent = whole-pack set; present-but-empty = none.
+      // `declaredServing` is a declaration only — never live-service status.
+      ...(version.agent_resources != null
+        ? (() => {
+            try {
+              return {
+                agentResources: JSON.parse(version.agent_resources),
+                ...(version.manifest_skill_names != null ? { manifestSkills: JSON.parse(version.manifest_skill_names) } : {}),
+                ...(version.manifest_mcp_names != null ? { manifestMcp: JSON.parse(version.manifest_mcp_names) } : {}),
+              };
+            } catch {
+              return {};
+            }
+          })()
+        : {}),
       // Facade flag (add-principal-facade): the latest version carries a
       // `facade` block — the pack is a principal's conversational front door.
       // Same SQL-select convention as agent_count: absent when the caller's
@@ -1095,6 +1116,28 @@ export function createPackRegistry({ file }) {
                 json_array_length(v.manifest, '$.fleet.members') AS member_count,
                 json_array_length(v.manifest, '$.skills') AS skill_count,
                 json_array_length(v.manifest, '$.mcpServers') AS mcp_count,
+                CASE WHEN json_array_length(v.manifest, '$.agents') IS NULL THEN NULL
+                     ELSE (SELECT json_group_array(json_extract(je.value, '$.name'))
+                           FROM json_each(v.manifest, '$.agents') je
+                           WHERE json_extract(je.value, '$.name') IS NOT NULL) END AS agent_names,
+                CASE WHEN json_array_length(v.manifest, '$.agents') IS NULL THEN NULL
+                     ELSE (
+                       SELECT json_group_array(json_object(
+                         'id', json_extract(je.value, '$.id'),
+                         'name', json_extract(je.value, '$.name'),
+                         'declaredServing', json_extract(je.value, '$.serving') IS NOT NULL,
+                         'skills', CASE WHEN json_extract(je.value, '$.resources.skills') IS NULL THEN NULL
+                                       ELSE json_extract(je.value, '$.resources.skills') END,
+                         'mcpServers', CASE WHEN json_extract(je.value, '$.resources.mcpServers') IS NULL THEN NULL
+                                       ELSE json_extract(je.value, '$.resources.mcpServers') END
+                       )) FROM json_each(v.manifest, '$.agents') je
+                     ) END AS agent_resources,
+                CASE WHEN json_array_length(v.manifest, '$.skills') IS NULL THEN NULL
+                     ELSE (SELECT json_group_array(json_extract(je.value, '$.name'))
+                           FROM json_each(v.manifest, '$.skills') je) END AS manifest_skill_names,
+                CASE WHEN json_array_length(v.manifest, '$.mcpServers') IS NULL THEN NULL
+                     ELSE (SELECT json_group_array(json_extract(je.value, '$.registryName'))
+                           FROM json_each(v.manifest, '$.mcpServers') je) END AS manifest_mcp_names,
                 json_array_length(v.manifest, '$.connector_bindings') AS binding_count,
                 -- json_each on a missing path yields ZERO rows (count 0) while
                 -- json_array_length yields NULL, so a bare subquery would make

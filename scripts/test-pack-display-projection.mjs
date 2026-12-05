@@ -105,9 +105,13 @@ test("存量 manifest 的列表投影逐字节钉死：键集无 display、值�
       featured: false,
       agentCount: 1,
       skillCount: 1, // mcpServers 未声明 → json 长度 NULL → 键缺席（未知≠零）
+      agentNames: ["角色"], // agent-first atlas 的只读角色预览
+      agentResources: [{ id: "a", name: "角色", declaredServing: 0, skills: null, mcpServers: null }],
+      manifestSkills: ["s"],
       facade: false,
       badge: "assistant",
       official: false,
+      publisherType: "community",
     });
   } finally {
     server.close();
@@ -152,6 +156,23 @@ test("en 轨：display 随副轨投影本地化，与 name/description 同一 se
     // 详情投影同样带副轨 display（manifest 原样 + 4.3 投影）。
     const detail = await get(server, `/api/packs/${id}?locale=en`);
     assert.equal(detail.body.manifest.promise, "Contract risks on one screen.");
+  } finally {
+    server.close();
+    reg.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("角色 serving 声明投影为正数布尔兼容值， Atlas 可正例点亮", async () => {
+  const { server, reg, dir } = mount();
+  try {
+    const manifest = {
+      ...LEGACY,
+      agents: [{ id: "a", name: "角色", persona: "p", serving: { protocol: "a2a" } }],
+    };
+    const { id } = reg.publish({ email: "author@e.test", manifest });
+    const row = (await get(server, "/api/packs")).body.packs.find((p) => p.id === id);
+    assert.equal(row.agentResources?.[0]?.declaredServing, 1);
   } finally {
     server.close();
     reg.close();

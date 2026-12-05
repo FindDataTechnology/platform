@@ -2683,8 +2683,18 @@
       "loadMore": "さらに読み込む（{{shown}} / {{total}}）",
       "unlined": "未分類",
       "unclassifiedDomain": "領域未設定",
-      "hideFilters": "フィルタを隠す",
-      "showFilters": "フィルタを表示"
+      "hideFilters": "フィルターを隠す",
+      "showFilters": "フィルターを表示",
+      "atlasTitle": "エージェント図譜",
+      "atlasHint": "役割を先に、その持つリソースを次に。役割を選ぶと所有リソースが光ります。",
+      "atlasDomain": "ケイパビリティ領域",
+      "atlasRole": "役割",
+      "atlasResources": "所有リソース",
+      "atlasUnknown": "未記載",
+      "atlasDeclared": "A2A 宣言済み",
+      "atlasDeployed": "デプロイ済み",
+      "atlasOpen": "パックを開く",
+      "atlasConnectors": "必須 / 全体コネクタ"
     },
     "detail": {
       "fork": "マイスタジオへフォーク",

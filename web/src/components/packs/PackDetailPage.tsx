@@ -801,28 +801,34 @@ function AgentRoster({ pack }: { pack: PackDetail }) {
   const { t } = useTranslation();
   const agents = pack.manifest?.agents ?? [];
   if (agents.length === 0) return null;
+  const sharedSkills = pack.manifest?.skills ?? [];
+  const sharedMcp = pack.manifest?.mcpServers ?? [];
   return (
     <section data-section="roles" className="mt-8" data-testid="pack-agents">
       <h2 className="mb-2 text-lg font-semibold">{t("packPage.sections.roles")}</h2>
-      <div className="space-y-2">
+      <div className="grid gap-2 lg:grid-cols-2">
         {agents.map((a) => {
           const blurb = (a.description ?? "").trim() || firstSentence(a.persona);
-          // 未知 ≠ 零：只有声明了 resources.skills 才报数。
-          const skillCount = Array.isArray(a.resources?.skills) ? a.resources.skills.length : null;
+          const skillNames = a.resources?.skills ?? sharedSkills.map((s) => s.name);
+          const mcpNames = a.resources?.mcpServers ?? sharedMcp.map((m) => m.registryName);
+          const serving = a.serving != null;
           return (
             <div key={a.id} className="rounded-md border border-border p-3" data-testid={`pack-agent-${a.id}`}>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium text-foreground">{a.name}</span>
-                {a.serving && (
+                {serving && (
                   <span className="rounded-md border border-primary/40 bg-primary/10 px-1.5 py-1 font-mono text-xs font-medium text-primary" data-testid={`pack-roster-serving-${a.id}`}>
-                    A2A
+                    {t("packs.market.atlasDeclared")}
                   </span>
                 )}
-                {skillCount !== null && skillCount > 0 && (
-                  <span className="text-xs text-muted-foreground">{t("packPage.detail.agentSkillCount", { n: skillCount })}</span>
-                )}
+                <span className="font-mono text-xs text-muted-foreground" data-testid={`pack-agent-resource-count-${a.id}`}>
+                  {t("packPage.detail.agentSkillCount", { n: skillNames.length })} · {t("packs.detail.mcp")} {mcpNames.length}
+                </span>
               </div>
               {blurb && <p className="mt-1 text-sm leading-6 text-muted-foreground">{blurb}</p>}
+              <p className="mt-2 line-clamp-2 text-xs text-muted-foreground" data-testid={`pack-agent-resources-${a.id}`}>
+                {t("packs.market.atlasResources")}: {skillNames.join(" · ") || "—"} / {mcpNames.join(" · ") || "—"}
+              </p>
             </div>
           );
         })}
