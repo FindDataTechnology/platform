@@ -31,6 +31,13 @@ export function DomainDetailView({ id }: { id: string }) {
 
   const pick = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
   const d = data ? domainById(data, id) : null;
+  // 标签页/书签要写领域名，而不是「领域方案」这个入口名。App 的通用 effect
+  // 在 view 变化时先落入口名（避免裸 key），这里在目录数据到达后覆盖成具体领域。
+  const domainLabel = d ? pick(d.label, d.label_en) : "";
+  useEffect(() => {
+    if (!domainLabel) return;
+    document.title = `${domainLabel} · 谦面 Facet`;
+  }, [domainLabel]);
   const related = d && data
     ? data.domains
         .filter((x) => x.line === d.line && x.id !== d.id)

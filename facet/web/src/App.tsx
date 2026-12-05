@@ -411,7 +411,11 @@ export function App() {
     // 详情页没有自己的入口名（它不是导航项，而是市场里的一张卡打开的面），
     // 沿用市场的名字，否则会拼出不存在的 key 并显示成裸串。
     const ns = view === "mine" || view === "curate" ? "account" : "entries";
-    const label = view === "packDetail" ? t("facetShell.entries.packs") : t(`facetShell.${ns}.${view}`);
+    const label = view === "packDetail"
+      ? t("facetShell.entries.packs")
+      // 领域详情与 packDetail 同理：它不是导航项，没有 entries.domainDetail 这个 key。
+      // 落回「领域方案」的入口名，随后由 DomainDetailView 用领域标题覆盖。
+      : view === "domainDetail" ? t("facetShell.entries.domains") : t(`facetShell.${ns}.${view}`);
     document.title = `${label} · 谦面 Facet`;
   }, [view, t]);
 
