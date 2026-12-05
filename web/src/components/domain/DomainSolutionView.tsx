@@ -3,13 +3,33 @@
 // hero, an asymmetric 12-column core, then the try-it walkthrough band.
 // Pages own data loading, routing and the back link; this file owns the shape.
 import { useState, type ReactNode } from "react";
-import type { CapabilityDomain, Domain } from "@/lib/domainsRender";
+import type { Domain } from "@/lib/domainsRender";
 
 const DEMO = "https://demo.finddatatech.cloud";
 const MARKET = "https://facet.finddatatech.cloud/";
 const SHOT_VERSION = "20261130";
 
 type Related = { label: string; href: string };
+
+const FACE_LABELS: Record<string, { zh: string; en: string }> = {
+  site: { zh: "独立官网", en: "Product site" },
+  web: { zh: "产品页", en: "Product page" },
+  console: { zh: "控制台", en: "Console" },
+  workspace: { zh: "工作区", en: "Workspace" },
+  board: { zh: "看板", en: "Board" },
+  mcp: { zh: "MCP 工具面", en: "MCP face" },
+  gateway_mcp: { zh: "网关 MCP", en: "Gateway MCP" },
+  cli: { zh: "命令行", en: "CLI" },
+  embed: { zh: "嵌入件", en: "Embed" },
+  facet_pack: { zh: "谦面套装", en: "Facet pack" },
+  product: { zh: "产品", en: "Product" },
+  in_platform: { zh: "在产品面内", en: "In product surface" },
+};
+
+function faceLabel(kind: string, zh: boolean) {
+  const label = FACE_LABELS[kind];
+  return label ? (zh ? label.zh : label.en) : kind;
+}
 
 const pretty = (v: unknown) => {
   const t = String(v ?? "");
@@ -29,15 +49,13 @@ function Block({ title, className = "", children }: { title: string; className?:
   );
 }
 
-function DemoBand({ d, zh, trialHref }: { d: Domain; zh: boolean; trialHref?: string }) {
+function DemoBand({ d, zh }: { d: Domain; zh: boolean }) {
   const demo = d.demo!;
   const pick = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
   const screens = demo.screens ?? [];
   const shotScreen = screens[0];
   const shot = shotScreen?.src ? `${shotScreen.src}?v=${SHOT_VERSION}` : "";
-  // In-domain hosts (壹座) hand the reader a real trial conversation; hosts
-  // without a chat surface (facet shell) keep the anonymous demo link.
-  const sandboxHref = trialHref ?? `${DEMO}/chat?domain=${encodeURIComponent(d.id)}&prompt=${encodeURIComponent(demo.prompt ?? "")}`;
+  const sandboxHref = `${DEMO}/chat?domain=${encodeURIComponent(d.id)}&prompt=${encodeURIComponent(demo.prompt ?? "")}`;
   const [copied, setCopied] = useState(false);
   const expected = pick(demo.expected?.zh, demo.expected?.en);
   const sampleBody = demo.sample ? pretty(pick(demo.sample.body, demo.sample.body_en)) : "";
@@ -47,7 +65,7 @@ function DemoBand({ d, zh, trialHref }: { d: Domain; zh: boolean; trialHref?: st
       : `${demo.sample.source} · ${demo.sample.as_of}`
     : "";
   const channelLabel = (c: string) =>
-    c === "workspace" ? (zh ? "进入演示工作区" : "Open the demo workspace") : c === "sandbox" ? (trialHref ? (zh ? "进入试用对话" : "Try it in a conversation") : zh ? "免登录沙箱试" : "Try in the sandbox (no login)") : (zh ? "打开产品页" : "Open the product");
+    c === "workspace" ? (zh ? "进入演示工作区" : "Open the demo workspace") : c === "sandbox" ? (zh ? "免登录沙箱试" : "Try in the sandbox (no login)") : (zh ? "打开产品页" : "Open the product");
 
   return (
     <section className="border-t border-border pt-6" data-testid="domain-demo-walkthrough">
@@ -95,27 +113,14 @@ function DemoBand({ d, zh, trialHref }: { d: Domain; zh: boolean; trialHref?: st
             </button>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
-            {/* Main action = the trial conversation (conversational-build-and-trial
-                3.4); the channel links below demote to secondary when it exists. */}
-            {trialHref && demo.prompt ? (
-              <a
-                href={trialHref}
-                data-testid="domain-trial-cta"
-                target={/^https?:/i.test(trialHref) ? "_blank" : undefined}
-                rel={/^https?:/i.test(trialHref) ? "noopener noreferrer" : undefined}
-                className="inline-flex rounded-lg bg-primary px-4 py-2 text-[0.88rem] font-semibold text-primary-foreground no-underline hover:brightness-105"
-              >
-                {zh ? "进入试用对话" : "Try it in a conversation"}
-              </a>
-            ) : null}
             {(demo.channels ?? []).map((c) => (
               <a
                 key={c}
                 href={c === "sandbox" ? sandboxHref : demo.entry?.url}
-                target={c === "sandbox" && trialHref && !/^https?:/i.test(trialHref) ? undefined : "_blank"}
-                rel={c === "sandbox" && trialHref && !/^https?:/i.test(trialHref) ? undefined : "noopener noreferrer"}
+                target="_blank"
+                rel="noopener noreferrer"
                 className={
-                  c === "sandbox" || (trialHref && demo.prompt)
+                  c === "sandbox"
                     ? "inline-flex rounded-lg border border-border px-4 py-2 text-[0.86rem] no-underline hover:border-primary/60"
                     : "inline-flex rounded-lg bg-primary px-4 py-2 text-[0.88rem] font-semibold text-primary-foreground no-underline hover:brightness-105"
                 }
@@ -164,7 +169,7 @@ function DemoBand({ d, zh, trialHref }: { d: Domain; zh: boolean; trialHref?: st
           {d.backing?.packs?.length ? (
             <>
               {zh ? "可装套装：" : "Installable bundle: "}
-              <strong>{d.backing.packs.join(" · ")}</strong> · <a href={MARKET} target="_blank" rel="noopener noreferrer" className="text-primary no-underline">{zh ? "去谦面市场找套装" : "Find the bundle in the Facet market"} ↗</a>
+              <strong>{d.backing.packs.join(" · ")}</strong> · <a href={`${MARKET}#/packs`} target="_blank" rel="noopener noreferrer" className="text-primary no-underline">{zh ? "去谦面市场找套装" : "Find the bundle in the Facet market"} ↗</a>
             </>
           ) : demo.entry ? (
             <a href={demo.entry.url} target="_blank" rel="noopener noreferrer" className="text-primary no-underline">{channelLabel(demo.channels?.[0] ?? "product")} ↗</a>
@@ -180,16 +185,11 @@ export function DomainSolutionView({
   zh,
   onBack,
   related = [],
-  trialHref,
-  capabilities = [],
 }: {
   d: Domain;
   zh: boolean;
-  capabilities?: CapabilityDomain[];
   onBack?: () => void;
   related?: Related[];
-  /** A real in-domain trial conversation for this domain (hosts with chat). */
-  trialHref?: string;
 }) {
   const pick = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
   const dossier = d.dossier ?? null;
@@ -209,14 +209,6 @@ export function DomainSolutionView({
     : pick(d.lineLabel, d.lineLabel_en);
   const scrollDemo = () => document.getElementById("domain-demo")?.scrollIntoView({ behavior: "smooth", block: "start" });
   const included = dossier?.included;
-  // Three orthogonal axes (decouple-capability-solution-faces): the door comes
-  // from `faces`; `uses` are the capability domains this solution is built on;
-  // `distinct`/`solves` are the two prose fields that must not be a template.
-  const faces = d.faces ?? [];
-  const distinct = d.distinct ? pick(d.distinct.zh, d.distinct.en) : "";
-  const solves = d.solves ?? [];
-  const capById = new Map(capabilities.map((c) => [c.id, c]));
-  const usedCaps = (d.uses ?? []).map((id) => capById.get(id)).filter((c): c is NonNullable<typeof c> => Boolean(c));
   const faq = dossier?.faq ?? [];
   const ex = dossier?.example_exchange;
 
@@ -241,6 +233,9 @@ export function DomainSolutionView({
           <div className="mt-6 flex flex-wrap gap-2.5">
             {canLink ? <a href={d.entry.url} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg bg-primary px-5 py-2.5 text-[0.92rem] font-semibold text-primary-foreground no-underline">{zh ? "打开" : "Open"} ↗</a> : null}
             {d.demo ? <button type="button" onClick={scrollDemo} className="inline-flex rounded-lg border border-border px-4 py-2.5 text-[0.9rem] hover:border-primary/60">{zh ? "现场试" : "Try it"} ↓</button> : null}
+            {(d.faces ?? []).some((f: { kind: string; url?: string }) => f.kind === "workspace" && f.url) ? (
+              <a href={(d.faces ?? []).find((f: { kind: string; url?: string }) => f.kind === "workspace")?.url} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg border border-border px-4 py-2.5 text-[0.9rem] hover:border-primary/60">{zh ? "去壹座试跑" : "Try in 壹座"} ↗</a>
+            ) : null}
           </div>
         </div>
 
@@ -296,18 +291,72 @@ export function DomainSolutionView({
           </Block>
         ) : null}
 
+        {dossier?.how_it_works?.length ? (
+          <Block title={zh ? "怎么做到" : "How it works"} className="lg:col-span-7">
+            <ol>
+              {dossier.how_it_works.map((s, i) => (
+                <li key={s.zh} className="flex items-baseline gap-3.5 border-t border-border py-3 leading-7 first:border-t-0 first:pt-0">
+                  <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border border-primary font-mono text-[0.68rem] text-primary">{i + 1}</span>
+                  <span>{pick(s.zh, s.en)}</span>
+                </li>
+              ))}
+            </ol>
+          </Block>
+        ) : null}
+
         <Block title={zh ? "包含什么" : "What is included"} className="lg:col-span-5">
           <div className="space-y-2 text-[0.88rem] leading-7 text-muted-foreground">
-            {included?.packs?.length ? <p><b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">{zh ? "套装" : "PACKS"}</b>{included.packs.join(" · ")}</p> : null}
+            {included?.packs?.length ? (
+              <div>
+                <b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">{zh ? "套装" : "PACKS"}</b>
+                <ul className="mt-1 space-y-1">
+                  {(d.backing?.packBindings ?? []).length > 0 ? (
+                    d.backing!.packBindings!.map((pb) => (
+                      <li key={pb.packId} className="flex items-center gap-2">
+                        <a href={`${MARKET}#/packs/${encodeURIComponent(pb.packId)}`} target="_blank" rel="noopener noreferrer" className="text-primary no-underline hover:underline">{pb.displayName}</a>
+                        <span className="font-mono text-[0.66rem] text-muted-foreground">{pb.requirement === "required" ? (zh ? "必需" : "req") : (zh ? "可选" : "opt")}</span>
+                      </li>
+                    ))
+                  ) : included.packs.map((p) => (
+                    <li key={p}><a href={`${MARKET}#/packs`} target="_blank" rel="noopener noreferrer" className="text-primary no-underline hover:underline">{p}</a></li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             {included?.skills?.length ? <p><b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">{zh ? "技能" : "SKILLS"}</b>{included.skills.join(" · ")}</p> : null}
             {included?.mcp?.length ? <p><b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">MCP</b>{included.mcp.join(" · ")}</p> : null}
             {included?.tools ? <p><b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">{zh ? "工具" : "TOOLS"}</b>{included.tools}</p> : null}
           </div>
         </Block>
+
+        {(d.faces && d.faces.length > 0) ? (
+          <Block title={zh ? "入口" : "Entry points"} className="lg:col-span-7">
+            <div className="flex flex-wrap gap-2">
+              {d.faces.map((f: { kind: string; url?: string; verified_at?: string }, i) => (
+                f.url ? (
+                  <a
+                    key={i}
+                    href={f.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[0.82rem] no-underline hover:border-primary/50 hover:text-primary"
+                  >
+                    <span className="font-mono text-[0.66rem] text-muted-foreground">{faceLabel(f.kind, zh)}</span>
+                    ↗
+                  </a>
+                ) : (
+                  <span key={i} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[0.82rem] text-muted-foreground">
+                    {faceLabel(f.kind, zh)}
+                  </span>
+                )
+              ))}
+            </div>
+          </Block>
+        ) : null}
       </div>
 
       <div id="domain-demo" className="scroll-mt-20">
-        {d.demo ? <DemoBand d={d} zh={zh} trialHref={trialHref} /> : (
+        {d.demo ? <DemoBand d={d} zh={zh} /> : (
           <section className="border-t border-border pt-6 text-[0.9rem] text-muted-foreground">
             {zh ? "这个领域暂不提供公开 demo——需要登录或属于内部能力；下面的介绍与入口仍然如实。" : "No public demo for this domain yet — it needs sign-in or is internal. The details here are still the honest entry."}
           </section>
@@ -351,17 +400,7 @@ export function DomainSolutionView({
         ) : null}
 
         <Block title={zh ? "入口" : "Entry"} className="lg:col-span-5">
-          {faces.length ? (
-            <ul className="space-y-2">
-              {faces.map((f) => (
-                <li key={f.url} className="flex flex-wrap items-baseline gap-2.5">
-                  <span className="font-mono text-[0.68rem] uppercase tracking-[0.1em] text-muted-foreground">{f.kind}</span>
-                  <a href={f.url} target="_blank" rel="noopener noreferrer" className="text-[0.9rem] text-primary no-underline hover:underline">{f.url.replace(/^https?:\/\//, "")} ↗</a>
-                  {f.verified_at ? <span className="font-mono text-[0.66rem] text-muted-foreground">{zh ? "上次实测" : "verified"}: {f.verified_at}</span> : null}
-                </li>
-              ))}
-            </ul>
-          ) : canLink ? (
+          {canLink ? (
             <a href={d.entry.url} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg border border-primary px-4 py-2.5 text-[0.9rem] text-primary no-underline hover:bg-primary/5">{pick(d.entry.name, d.entry.name_en)} ↗</a>
           ) : d.access === "tool" ? (
             <p className="text-[0.9rem] leading-7 text-muted-foreground">{zh ? "这是给 agent 调用的工具面；上面那句请求是最快的验证。" : "This is an agent-callable tool face; the one-line request above is the fastest check."}</p>
@@ -369,41 +408,6 @@ export function DomainSolutionView({
             <p className="text-[0.9rem] leading-7 text-muted-foreground">{zh ? "内部试用，暂不提供对外入口。" : "Internal trial — no public entry is offered yet."}</p>
           )}
         </Block>
-
-        {distinct ? (
-          <Block title={zh ? "不同之处" : "What is different"} className="lg:col-span-12">
-            <p className="text-[0.95rem] leading-7">{distinct}</p>
-          </Block>
-        ) : null}
-
-        {solves.length ? (
-          <Block title={zh ? "它解决什么" : "What it solves"} className="lg:col-span-12">
-            <ol className="space-y-4">
-              {solves.map((s2) => (
-                <li key={s2.problem_zh}>
-                  <p className="font-semibold leading-7">{pick(s2.problem_zh, s2.problem_en)}</p>
-                  <p className="mt-1 text-[0.9rem] leading-7 text-muted-foreground">
-                    <b className="mr-2 font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">{zh ? "证据" : "EVIDENCE"}</b>
-                    {pick(s2.evidence_zh, s2.evidence_en)}
-                  </p>
-                </li>
-              ))}
-            </ol>
-          </Block>
-        ) : null}
-
-        {usedCaps.length ? (
-          <Block title={zh ? "用到的能力域" : "Capability domains it uses"} className="lg:col-span-12">
-            <ul className="space-y-1.5">
-              {usedCaps.map((c) => (
-                <li key={c.id} className="text-[0.92rem] leading-7">
-                  <b className="mr-2">{pick(c.label, c.label_en)}</b>
-                  <span className="text-muted-foreground">{pick(c.tagline, c.tagline_en)}</span>
-                </li>
-              ))}
-            </ul>
-          </Block>
-        ) : null}
 
         {related.length ? (
           <Block title={zh ? "相关领域" : "Related domains"} className="lg:col-span-12">

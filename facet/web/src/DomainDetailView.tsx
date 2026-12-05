@@ -1,34 +1,34 @@
 // 领域方案详情（谦面面）——与官网 /domains/<id>、壹座 /domains/:id 同源。
-// 版式由共享的 DomainSolutionView 负责；这里只做取数、hash 路由与返回。
+// 版式由共享的 DomainSolutionView 负责；这里只做取数、hash 路由、返回与安装态。
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { EmptyState, ErrorState, Skeleton } from "@/components/ui/states-kit";
 import { DomainSolutionView } from "@/components/domain/DomainSolutionView";
 import { domainById, type DomainPayload } from "@/lib/domainsRender";
-import { buildTrialHandoff } from "@/lib/trialHandoff";
-
-// The run domain (壹座) is where a facet reader actually gets a conversation
-// (conversational-build-and-trial 4.3): a facet page hands off with the same
-// trial contract instead of inventing a local chat it cannot run.
-const RUN_ORIGIN = "https://platform.finddatatech.cloud";
 
 export function DomainDetailView({ id }: { id: string }) {
-  const { t, i18n } = useTranslation();
+  const { i18n } = useTranslation();
   const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
   const [data, setData] = useState<DomainPayload | null>(null);
   const [err, setErr] = useState(false);
-  const [nonce, setNonce] = useState(0);
+  const [user, setUser] = useState<string | null | undefined>(undefined);
+  const [installState, setInstallState] = useState<Record<string, boolean> | null>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: nonce is the retry trigger; the effect reads the URL, not the counter.
   useEffect(() => {
-    let alive = true;
-    setErr(false);
     fetch("/domains.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((d) => { if (alive) setData(d); }).catch(() => { if (alive) setErr(true); });
-    return () => { alive = false; };
-  }, [nonce]);
+      .then(setData).catch(() => setErr(true));
+    fetch("/api/whoami").then((r) => r.json()).then((d) => setUser(d?.email ?? null)).catch(() => setUser(null));
+  }, []);
 
-  const retry = () => { setData(null); setNonce((n) => n + 1); };
+  useEffect(() => {
+    if (!user || !data) return;
+    const d = domainById(data, id);
+    if (!d?.backing?.packBindings?.length) return;
+    fetch(`/api/solutions/${encodeURIComponent(id)}/install-state`)
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((res) => setInstallState(Object.fromEntries((res.domains ?? []).map((x: { packId: string; subscribed: boolean }) => [x.packId, x.subscribed]))))
+      .catch(() => setInstallState({}));
+  }, [user, data, id]);
+
   const pick = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
   const d = data ? domainById(data, id) : null;
   const related = d && data
@@ -38,53 +38,40 @@ export function DomainDetailView({ id }: { id: string }) {
         .map((x) => ({ label: pick(x.label, x.label_en), href: `#/domains/${x.id}` }))
     : [];
 
-  if (err) {
-    return (
-      <div className="p-6">
-        <ErrorState message={t("facetDomains.errorLoad")} onRetry={retry} retryLabel={t("common.retry")} />
-      </div>
-    );
-  }
-  if (!data) return <DomainDetailSkeleton />;
-  if (!d) {
-    return (
-      <div className="p-6">
-        <EmptyState
-          title={t("facetDomains.notFound")}
-          action={<a href="#/domains" className="text-sm text-primary hover:underline">{t("facetDomains.backAll")}</a>}
-        />
-      </div>
-    );
-  }
+  if (err) return <p className="p-6 text-sm text-muted-foreground">{zh ? "领域目录暂时不可用。" : "The domain catalog is unavailable right now."}</p>;
+  if (!data) return <p className="p-6 text-sm text-muted-foreground">{zh ? "加载中…" : "Loading…"}</p>;
+  if (!d) return <p className="p-6 text-sm text-muted-foreground">{zh ? "找不到这个领域。" : "Domain not found."}</p>;
 
-  const handoff = buildTrialHandoff(
-    { kind: "domain", id: d.id },
-    zh ? `领域：${pick(d.label, d.label_en)}` : `Domain: ${pick(d.label, d.label_en)}`,
-    d.demo?.prompt ?? null,
-  );
-  return (
-    <DomainSolutionView
-      d={d}
-      zh={zh}
-      onBack={() => { window.location.hash = "#/domains"; }}
-      related={related}
-      trialHref={handoff.ok ? `${RUN_ORIGIN}${handoff.path}` : undefined}
-      capabilities={data.capabilities ?? []}
-    />
-  );
-}
+  const bindings = d.backing?.packBindings ?? [];
+  const showInstall = user !== undefined && bindings.length > 0;
 
-function DomainDetailSkeleton() {
   return (
-    <div className="space-y-6 p-1" aria-busy="true">
-      <Skeleton className="h-8 w-56" />
-      <Skeleton className="h-4 w-full max-w-3xl" />
-      <Skeleton className="h-4 w-2/3 max-w-2xl" />
-      <div className="grid gap-4 md:grid-cols-3">
-        {["a", "b", "c"].map((i) => (
-          <Skeleton key={i} className="h-32 w-full" />
-        ))}
-      </div>
-    </div>
+    <>
+      <DomainSolutionView d={d} zh={zh} onBack={() => { window.location.hash = "#/domains"; }} related={related} />
+      {showInstall && (
+        <section className="border-t border-border pt-5 mt-8" data-testid="domain-install-state">
+          <h2 className="mb-3 text-[1.02rem] font-semibold">{zh ? "套装安装状态" : "Bundle install status"}</h2>
+          <div className="flex flex-wrap gap-3">
+            {bindings.map((pb: { packId: string; displayName: string; requirement: string }) => {
+              const subscribed = installState?.[pb.packId];
+              return (
+                <div key={pb.packId} className={`rounded-lg border px-3 py-2 text-[0.86rem] ${pb.requirement === "required" ? "border-primary/40 bg-primary/5" : "border-border"}`}>
+                  <span className="font-medium">{pb.displayName}</span>
+                  <span className={`ml-2 font-mono text-[0.7rem] ${subscribed ? "text-success" : "text-muted-foreground"}`}>
+                    {subscribed === undefined ? (zh ? "加载中…" : "loading…") : subscribed ? (zh ? "已订阅" : "subscribed") : (zh ? "未订阅" : "not subscribed")}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          {installState === null && user && <p className="mt-2 text-[0.8rem] text-muted-foreground">{zh ? "安装态需到壹座确认。" : "Cell install status needs confirmation in 壹座."}</p>}
+        </section>
+      )}
+      {user === null && bindings.length > 0 && (
+        <section className="border-t border-border pt-5 mt-8" data-testid="domain-install-anon">
+          <p className="text-[0.88rem] text-muted-foreground">{zh ? "登录后可查看套装安装状态。" : "Sign in to view bundle install status."}</p>
+        </section>
+      )}
+    </>
   );
 }

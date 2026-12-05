@@ -40,10 +40,11 @@ import { createFacetPairing, registerPairingRoutes, withAppBearer } from "./pair
 import { registerSameNamePublishGate } from "./publish-gate.js";
 import { registerStudioRoutes } from "./studio.js";
 import { registerFleetRoutes } from "./fleets-routes.js";
-import { createRunDomainClient } from "./run-domain-client.js";
+import { registerSolutionRoutes } from "./solution-routes.js";
+import { createRunBridgeClient } from "./run-bridge-client.js";
 import { machineSurfaceGuard } from "./machine-paths.js";
 import { startExportSchedule, plazaExportState } from "./plaza-export-schedule.js";
-import { getAgentEntries as getBridgeAgentEntries, getFaceList } from "../registry-bridge.js";
+import { getAgentEntries as getBridgeAgentEntries } from "../registry-bridge.js";
 
 const PORT = Number(process.env.PORT || 8080);
 const DATA_ROOT = process.env.FACET_DATA_ROOT || process.env.DATA_ROOT || path.resolve("data");
@@ -169,11 +170,41 @@ registerPairingRoutes(app, {
 // 409 naming the existing pack and the upgrade path; nothing is stored.
 registerSameNamePublishGate(app, { registry, resolveUser });
 
+// Supply-domain Studio (add-supply-studio-migration W2 1.x): the creation
+// surface moves here from the 壹座 face — document store (studio-docs.db,
+// blueprint schema byte-compatible for the migration), lifecycle/validation/
+// cast routes reused verbatim, in-process publish through the pack registry's
+// gate sequence, deferred trial channel (run-domain pending, task 5.3).
+// Mounted always; the web face routes in facet/web (task 1.6, single release
+// with the 壹座-side teardown).
+registerStudioRoutes(app, { resolveUser, registry, dataRoot: DATA_ROOT });
+
+// Facet-owned fleet organization plane (facet-owns-its-fleets): the fleet
+// list, organization detail and console read/write against this process's own
+// fleets.db — no platform proxy. Organization only: nothing here dispatches a
+// turn or starts an executor. Mounted BEFORE registerPackRoutes so the more
+// specific `/api/fleets/*` paths match first.
+registerFleetRoutes(app, {
+  resolveUser,
+  dataRoot: DATA_ROOT,
+  adminGroups,
+  registry,
+  // Read-only run-domain client: pulls run blocks for a linked fleet. Unset
+  // env leaves it a no-op (status "unconfigured"), so the console degrades
+  // honestly to organization-only — the facet stays readable with 壹座 down.
+  runClient: createRunBridgeClient(),
+});
+
+// Solution projection API (read-only domain details + install state + evidence placeholder).
+registerSolutionRoutes(app, {
+  resolveUser,
+  dataRoot: DATA_ROOT,
+});
+
 // In-service plaza export (unify-supply-spine-lineage D2): one run shortly
 // after boot, a bounded periodic run, and a debounced publish trigger. The
 // exporter is the same scripts/plaza-export.mjs the retired cron used; this
-// only schedules it and swaps the generated family atomically. Defined before
-// the studio routes because their cast publish also feeds the trigger.
+// only schedules it and swaps the generated family atomically.
 const SITE_ROOT = (process.env.FACET_SITE_ROOT || "").trim();
 const plazaExport = startExportSchedule({
   siteRoot: SITE_ROOT,
@@ -184,23 +215,6 @@ const plazaExport = startExportSchedule({
   frontHallSource: path.resolve(process.cwd(), "site-plaza"),
   intervalSecs: Number(process.env.PLAZA_EXPORT_INTERVAL_SECS || 86400),
 });
-
-// Supply-domain Studio (add-supply-studio-migration W2 1.x): the creation
-// surface moves here from the 壹座 face — document store (studio-docs.db,
-// blueprint schema byte-compatible for the migration), lifecycle/validation/
-// cast routes reused verbatim, in-process publish through the pack registry's
-// gate sequence, deferred trial channel (run-domain pending, task 5.3).
-// Mounted always; the web face routes in facet/web (task 1.6, single release
-// with the 壹座-side teardown). A successful cast publishes in-process, so it
-// takes the same publish → export trigger as POST /api/packs.
-registerStudioRoutes(app, { resolveUser, registry, dataRoot: DATA_ROOT, onPublished: () => plazaExport.trigger() });
-
-// Facet-owned fleet organization plane (facet-owns-its-fleets): the fleet
-// list, organization detail and console read/write against this process's own
-// fleets.db — no platform proxy. Organization only: nothing here dispatches a
-// turn or starts an executor. Mounted BEFORE registerPackRoutes so the more
-// specific `/api/fleets/*` paths match first.
-registerFleetRoutes(app, { resolveUser, dataRoot: DATA_ROOT, adminGroups, registry, runClient: createRunDomainClient() });
 
 registerPackRoutes(app, {
   registry,
@@ -257,11 +271,7 @@ registerTeamConsoleProxy(app, { baseUrl: process.env.PLATFORM_INTERNAL_URL });
 // to the packs they belong to. Admin-session-gated here, bearer-gated there.
 // An unconfigured or unreachable source degrades honestly (503); curation
 // itself never depends on it, and this surface never writes.
-//
-// The usage-union twin (union-facet-wanxing-usage-telemetry) is the same read
-// with the external (萬星) lane joined in; both ride one proxy so the two
-// gates and the degrade posture cannot drift.
-const proxyOpsUsage = (aggregatePath) => async (req, res) => {
+app.get("/api/ops/pack-usage", async (req, res) => {
   const user = resolveUser(req);
   if (!user || !adminGroups.some((g) => (user.groups ?? []).includes(g))) {
     return res.status(401).json({ error: "admin session required" });
@@ -271,16 +281,14 @@ const proxyOpsUsage = (aggregatePath) => async (req, res) => {
   if (!base || !token) return res.status(503).json({ error: "usage source not configured" });
   const days = Math.min(Math.max(Number(req.query.days) || 7, 1), 365);
   try {
-    const r = await fetch(`${base}${aggregatePath}?days=${days}`, {
+    const r = await fetch(`${base}/api/ops/pack-usage?days=${days}`, {
       headers: { authorization: `Bearer ${token}` },
     });
     res.status(r.status).type("json").send(await r.text());
   } catch (err) {
     res.status(503).json({ error: `usage source unreachable (${err?.message || err})` });
   }
-};
-app.get("/api/ops/pack-usage", proxyOpsUsage("/api/ops/pack-usage"));
-app.get("/api/ops/usage-union", proxyOpsUsage("/api/ops/usage-union"));
+});
 
 // Claude plugin-marketplace face (add-ecosystem-bridge 2.5): the same public
 // read face, shaped as a native Claude Code marketplace.
@@ -325,11 +333,11 @@ registerSupplyStoreRoutes(app, {
 // pass the `.annotation` unwrap, matching mapSkill's merge shape. Missing or
 // corrupt file → empty map → entries render unannotated, never a failure.
 loadRepoAnnotations(bundledJson("market-annotations.json"));
-const mcpCatalog = await initFacetMcpCatalog(app, {
+await initFacetMcpCatalog(app, {
   resolveUser,
   ...(process.env.SUPPLY_STORE_CATALOG === "1"
     ? {
-        entriesFn: () => supplyStore.catalogMcpEntries({ repoAnnotationFn: getRepoAnnotation, faceEntries: getFaceList() }),
+        entriesFn: () => supplyStore.catalogMcpEntries({ repoAnnotationFn: getRepoAnnotation }),
         skillsFn: () =>
           supplyStore.catalogSkillEntries({
             repoAnnotationFn: (name) => getRepoSkillAnnotation(name)?.annotation,
@@ -344,29 +352,11 @@ const mcpCatalog = await initFacetMcpCatalog(app, {
 // TTL sources never block boot and never fabricate rows.
 initSupplyCatalog(app, {
   resolveUser,
-  // Cross-species search (add-cross-species-catalog-search): every searcher
-  // reads the SAME in-process projection its own tab renders, so "全部" search
-  // cannot disagree with a single-species tab. Each factory receives the
-  // request's viewer/locale and returns `(needle) => rows | throws`.
-  searchSearchers: {
-    skill: ({ viewer, locale }) => (needle) => mcpCatalog.searchSkills(needle, viewer, locale),
-    mcp: ({ viewer, locale }) => (needle) => mcpCatalog.searchTools(needle, viewer, locale),
-    // pack search rides the registry's own list (name/description/tags, plus
-    // the locale overlay track) — the same clause /api/packs?search= uses.
-    pack: ({ viewer, locale }) => (needle) => {
-      const visible = viewer && viewer.email !== "" ? viewer : { email: "", admin: false };
-      return registry.list({ search: needle, page: 1, pageSize: 50, viewer: visible, locale }).packs ?? [];
-    },
-  },
   // 策展注释轨：此前 facade 物种完全没有注释轨道，zhFallbackAnnotation 把中文
   // 灌进五个语言槽，英文界面下 56 支 agent 全中文。轨在
   // market-annotations.json 的 `facades` 键（按 slug 索引，大小写不敏感）——
   // 不放进 `entries`：那张表的键是 MCP registry 名，有 key-shape 闸守着。
   facadeAnnotationFn: (slug) => getFacadeAnnotation(slug),
-  // 源落地/变化 → 触发导出（D1 零漂移的实质缺口）：facade/anchor 源在 boot
-  // 导出时未就绪会写 0，而周期是 86400s——机器面长期错报 0 且 sticky。源一变
-  // 就 debounced 重导，把机器面拉回 live（与 onPublished 同一出口）。
-  onChange: () => plazaExport.trigger(),
   registry: {
     ...registry,
     // Registry AgentCards ride the bridge's agents leg (unify-supply-spine-
