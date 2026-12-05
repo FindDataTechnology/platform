@@ -261,6 +261,58 @@ await s.connect(new StdioServerTransport());
   assert.equal(countProcs(), 0, "stop() must not orphan the child");
 });
 
+test("a hung satellite times out instead of hanging forever", async () => {
+  const dir = tmp();
+  // A satellite that never answers tools/list: it just sleeps.
+  const file = join(dir, "hung.mjs");
+  writeFileSync(
+    file,
+    `import { Server } from "${new URL("../node_modules/@modelcontextprotocol/sdk/dist/esm/server/index.js", import.meta.url).href}";
+import { StdioServerTransport } from "${new URL("../node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js", import.meta.url).href}";
+import { ListToolsRequestSchema } from "${new URL("../node_modules/@modelcontextprotocol/sdk/dist/esm/types.js", import.meta.url).href}";
+const s = new Server({ name: "hung", version: "0" }, { capabilities: { tools: {} } });
+s.setRequestHandler(ListToolsRequestSchema, async () => { await new Promise(() => {}); return { tools: [] }; });
+await s.connect(new StdioServerTransport());
+`,
+  );
+  const host = startHost({
+    satellites: [{ name: "hung", command: process.execPath, args: [file], env: process.env }],
+    port: 0,
+    logger: { log() {}, warn() {}, error() {} },
+  });
+  try {
+    await host.start();
+    const t0 = Date.now();
+    const res = await fetch(`http://127.0.0.1:${host.port}/hung/mcp`, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "x-fleet-host-token": TEST_TOKEN },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+    });
+    // The SSE stream opens immediately (headers arrive fast); the body never
+    // completes because the satellite hangs. The 60s handle timeout destroys
+    // the socket, which surfaces as a body-read error. The point is that this
+    // resolves in ~60s, not 7 minutes.
+    let body;
+    try {
+      body = await res.text();
+    } catch {
+      body = "(socket terminated by timeout)";
+    }
+    const elapsed = Date.now() - t0;
+    assert.ok(elapsed < 120000, `request must return within 120s, got ${elapsed}ms`);
+    assert.ok(elapsed >= 5000, `timeout should fire after ~60s, got ${elapsed}ms`);
+    // Either the body carries a timeout error or the socket was terminated
+    // by our own timer — both are the correct outcome; a hang is not.
+    assert.ok(
+      body.includes("timed out") || body.includes("terminated") || body.includes("error"),
+      `response should indicate a timeout, got: ${body.slice(0, 200)}`,
+    );
+    await host.stop();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // ── 2.4 failure domain: a dead satellite degrades ITS tools only ───────────
 // The spec promise is "该 cell 的 MCP 工具变灰、其它 cell 不受影响、恢复后自动可用".
 // At host level that means: one satellite dying must not take its neighbour

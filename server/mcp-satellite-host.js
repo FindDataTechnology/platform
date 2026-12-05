@@ -34,6 +34,12 @@ import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } fr
 import { FLEET_BRIDGE_ARG, FLEET_IDENTITY_ARG } from "./fleet-mcp-hints.js";
 
 const SERVICE_VERSION = "1.0.0";
+// A satellite request that exceeds this bound is a stuck satellite, not a slow
+// one: normal tool calls complete in seconds (measured 2-8s), and the GET SSE
+// stream a dsh opens during handshake should close within seconds too. 10
+// minutes let one hung child hold a cell's MCP lane hostage (prod: a fleet
+// GET that hung 436s and pinned the whole cell's wake path).
+const REQUEST_TIMEOUT_MS = 60000;
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
@@ -162,7 +168,15 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
     server.setRequestHandler(ListToolsRequestSchema, async () => {
       const client = clients.get(name);
       if (!client) throw new McpError(ErrorCode.InternalError, `satellite "${name}" is not running`);
-      return client.listTools();
+      // listTools has no caller signal; race it against the same bound so a
+      // hung child cannot stall tools/list forever.
+      return await new Promise((resolve, reject) => {
+        const t = setTimeout(() => reject(new McpError(ErrorCode.InternalError, `satellite "${name}" listTools timed out`)), REQUEST_TIMEOUT_MS);
+        client.listTools().then(
+          (r) => { clearTimeout(t); resolve(r); },
+          (e) => { clearTimeout(t); reject(e); },
+        );
+      });
     });
     server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
       const client = clients.get(name);
@@ -183,7 +197,7 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
         return await client.callTool(
           { name: request.params.name, arguments: forwarded },
           undefined,
-          { signal: extra.signal, timeout: 600000, resetTimeoutOnProgress: true },
+          { signal: extra.signal, timeout: REQUEST_TIMEOUT_MS, resetTimeoutOnProgress: true },
         );
       } catch (err) {
         if (err instanceof McpError) throw err;
@@ -247,18 +261,35 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
     const server = buildEndpoint(name, fleetIdentityFromHeaders(req.headers), fleetBridgeFromHeaders(req.headers));
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     const reqT0 = Date.now();
+    // A hung satellite must not hold the request open forever: a GET SSE stream
+    // that the client keeps alive, or a tools/list whose child never answers,
+    // both resolve here only when the stream ends. Cap the whole exchange.
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      if (!res.headersSent) {
+        res.writeHead(504, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: "request timed out" }));
+      } else {
+        res.destroy();
+      }
+    }, REQUEST_TIMEOUT_MS);
     res.on("close", () => {
+      clearTimeout(timer);
       transport.close().catch(() => {});
       server.close().catch(() => {});
     });
     try {
       await server.connect(transport);
       await transport.handleRequest(req, res, body);
+      clearTimeout(timer);
       // Per-request timing: during a dsh cold boot the 13 endpoints each get
       // initialize + tools/list; these lines show how much of the ~30s handshake
       // is the MCP side vs dsh's own profile compose (reduce-cold-boot task 3).
       logger.log(`[satellite-host] req ${name} ${req.method} ${Date.now() - reqT0}ms`);
     } catch (err) {
+      clearTimeout(timer);
+      if (timedOut) return;
       logger.error(`[satellite-host] ${name} request failed after ${Date.now() - reqT0}ms: ${err?.message || err}`);
       if (!res.headersSent) {
         res.writeHead(500, { "content-type": "application/json" });
