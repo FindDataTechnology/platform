@@ -1888,7 +1888,11 @@
     "empty": "Aún no hay tareas: crea una tarea programada y se ejecutará según el plan.",
     "projectFilter": "Filtrar por proyecto",
     "projectAll": "Todos los proyectos",
-    "facet": { "mine": "Mis automatizaciones", "fleet": "Cadencia de flota", "all": "Todo" },
+    "facet": {
+      "mine": "Mis automatizaciones",
+      "fleet": "Cadencia de flota",
+      "all": "Todo"
+    },
     "searchPlaceholder": "Buscar título, instrucción o flota",
     "counts": "{{current}} de {{total}} mostradas",
     "noMatch": "Ninguna tarea coincide con esta búsqueda.",
@@ -2667,6 +2671,8 @@
       "official": "Oficial",
       "officialBadge": "Oficial",
       "officialAdoptedBadge": "Selección oficial · Revisado",
+      "vendorBadge": "Proveedor verificado · {{name}}",
+      "communityBadge": "Comunidad",
       "installedBadge": "Instalado v{{version}}",
       "updateBadge": "Actualizar a v{{version}}",
       "emptyHint": "Aquí todavía no hay nada listado: pruebe otra línea o borre los filtros.",
@@ -6175,7 +6181,7 @@
     "segment": {
       "waiting": "Pendientes",
       "inflight": "En curso",
-    "staleSuffix": " (incluye {{count}} antiguos)"
+      "staleSuffix": " (incluye {{count}} antiguos)"
     },
     "severity": {
       "low": "Baja",
@@ -6197,7 +6203,7 @@
       "passed": "Evaluado · aprobado",
       "failed": "Evaluado · no aprobado",
       "unevaluated": "Sin evaluar (nunca cuenta como aprobado)",
-    "unevaluable": "No evaluable (falta escenario de evidencia): rechazar o añadir evidencia"
+      "unevaluable": "No evaluable (falta escenario de evidencia): rechazar o añadir evidencia"
     },
     "rerunEval": "Reevaluar",
     "evidence": "Evidencia (resumen / diff / tarjeta)",
@@ -6208,14 +6214,14 @@
       "inflight": "Nada decidido sin cerrar",
       "hint": "Esta superficie es solo de lectura; actuar sigue pasando por el endpoint de cada carril."
     },
-  "stale": {
-    "fold": "Elementos antiguos ({{count}})"
-  },
+    "stale": {
+      "fold": "Elementos antiguos ({{count}})"
+    },
     "batch": {
       "selected": "{{count}} seleccionados",
       "approve": "Aprobar cada uno",
       "reject": "Rechazar cada uno",
-    "rejectStale": "Rechazar antiguos ({{count}})"
+      "rejectStale": "Rechazar antiguos ({{count}})"
     },
     "receipt": {
       "ok": "{{ref}} ✓ hecho",
@@ -6451,6 +6457,8 @@
     "live": "Actualización en vivo correcta (mercado en línea)",
     "snapshot": "Actualización en vivo inaccesible: se muestra la instantánea de compilación",
     "official": "Oficial",
+    "vendor": "Proveedor verificado {{name}}",
+    "community": "Comunidad",
     "facade": "Fachada",
     "page": "Página para máquinas",
     "empty": "No hay materiales que coincidan.",
@@ -6879,6 +6887,16 @@
       "feedsConfirmDelete": "¿Eliminar esta entrada? Su id no se puede reutilizar.",
       "feedsLoadFailed": "Entradas no disponibles",
       "feedsKeyOnlyOnce": "Cópiala ahora: no se almacena y no se mostrará otra vez."
+    }
+  },
+  "legal": {
+    "terms": {
+      "title": "Términos de servicio",
+      "placeholder": "Marcador de posición: los términos de servicio están pendientes de revisión legal."
+    },
+    "privacy": {
+      "title": "Política de privacidad",
+      "placeholder": "Marcador de posición: la política de privacidad está pendiente de revisión legal."
     }
   }
 }

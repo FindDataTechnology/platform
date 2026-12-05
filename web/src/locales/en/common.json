@@ -1888,7 +1888,11 @@
     "empty": "No tasks yet — create a scheduled task to run on a plan.",
     "projectFilter": "Filter by project",
     "projectAll": "All projects",
-    "facet": { "mine": "My automations", "fleet": "Fleet cadence", "all": "All" },
+    "facet": {
+      "mine": "My automations",
+      "fleet": "Fleet cadence",
+      "all": "All"
+    },
     "searchPlaceholder": "Search title, prompt, or fleet",
     "counts": "{{current}} of {{total}} shown",
     "noMatch": "No tasks match this search.",
@@ -2667,6 +2671,8 @@
       "official": "Official",
       "officialBadge": "Official",
       "officialAdoptedBadge": "Official Pick · Reviewed",
+      "vendorBadge": "Verified vendor · {{name}}",
+      "communityBadge": "Community",
       "installedBadge": "Installed v{{version}}",
       "updateBadge": "Update to v{{version}}",
       "emptyHint": "Nothing is listed here yet — try another line or clear the filters.",
@@ -4633,7 +4639,7 @@
       "timeout": "Turn timed out",
       "model_upstream": "Model upstream unavailable",
       "uncovered": "No diagnosis for this failure type",
-    "open": "Diagnose",
+      "open": "Diagnose",
       "action": {
         "set-fallback": "Action: declare a fallback model for these posts",
         "raise-timeout": "Action: raise the turn timeout",
@@ -6175,7 +6181,7 @@
     "segment": {
       "waiting": "Waiting",
       "inflight": "In flight",
-    "staleSuffix": " ({{count}} stale)"
+      "staleSuffix": " ({{count}} stale)"
     },
     "severity": {
       "low": "Low",
@@ -6197,7 +6203,7 @@
       "passed": "Evaluated · passed",
       "failed": "Evaluated · not passed",
       "unevaluated": "Not evaluated (never counts as passed)",
-    "unevaluable": "Not evaluable (missing evidence scenario) — reject or add evidence"
+      "unevaluable": "Not evaluable (missing evidence scenario) — reject or add evidence"
     },
     "rerunEval": "Re-run evaluation",
     "evidence": "Evidence (change summary / diff / card)",
@@ -6208,14 +6214,14 @@
       "inflight": "Nothing ruled-but-unclosed",
       "hint": "This is a read-only aggregation. Items are shown here; acting still goes through each lane's own endpoint."
     },
-  "stale": {
-    "fold": "Stale items ({{count}})"
-  },
+    "stale": {
+      "fold": "Stale items ({{count}})"
+    },
     "batch": {
       "selected": "{{count}} selected",
       "approve": "Approve each",
       "reject": "Reject each",
-    "rejectStale": "Reject stale ({{count}})"
+      "rejectStale": "Reject stale ({{count}})"
     },
     "receipt": {
       "ok": "{{ref}} ✓ done",
@@ -6451,6 +6457,8 @@
     "live": "Live refresh succeeded (market online)",
     "snapshot": "Live refresh unreachable — showing the build-time snapshot",
     "official": "Official",
+    "vendor": "Verified vendor {{name}}",
+    "community": "Community",
     "facade": "Facade",
     "page": "Machine page",
     "empty": "No matching materials.",
@@ -6879,6 +6887,16 @@
       "feedsConfirmDelete": "Delete this entry? Its id cannot be reused.",
       "feedsLoadFailed": "Entries unavailable",
       "feedsKeyOnlyOnce": "Copy it now — it is not stored and will not be shown again."
+    }
+  },
+  "legal": {
+    "terms": {
+      "title": "Terms of Service",
+      "placeholder": "This is a placeholder. The actual terms are pending legal review (文案待法务出). Legal text will be published here once finalized."
+    },
+    "privacy": {
+      "title": "Privacy Policy",
+      "placeholder": "This is a placeholder. The actual privacy policy is pending legal review (文案待法务出). Legal text will be published here once finalized."
     }
   }
 }

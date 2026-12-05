@@ -94,6 +94,12 @@ export interface AgentSpecSheetProps {
   facade?: boolean;
   /** Roster-judged official flag + adopted provenance flag (both pre-derived). */
   official?: boolean;
+  /** Publisher tier (surface-publisher-type-and-vendor-tier): 官方/认证供应商/
+   *  社区, pre-derived by the caller. Absent on pre-upgrade payloads ⇒ the
+   *  component renders nothing rather than guessing a tier. */
+  publisherType?: "official" | "vendor" | "community";
+  /** Vendor display name — ride only when publisherType === "vendor". */
+  vendorName?: string;
   adopted?: boolean;
   /** Role blocks (persona bucket). Empty/absent renders the explicit empty state. */
   roles?: SpecAgentRole[];
@@ -588,6 +594,8 @@ export function AgentSpecSheet({
   badge,
   facade,
   official,
+  publisherType,
+  vendorName,
   adopted,
   roles,
   persona,
@@ -657,6 +665,14 @@ export function AgentSpecSheet({
             {t(adopted === true ? "packs.market.officialAdoptedBadge" : "packs.market.officialBadge")}
           </Badge>
         )}
+        {publisherType === "vendor" && (
+          <Badge data-testid={`${testIdPrefix}-vendor-badge`}>
+            {t("packs.market.vendorBadge", { name: vendorName })}
+          </Badge>
+        )}
+        {publisherType === "community" && (
+          <Badge data-testid={`${testIdPrefix}-community-badge`}>{t("packs.market.communityBadge")}</Badge>
+        )}
       </span>
     );
   }
@@ -697,6 +713,14 @@ export function AgentSpecSheet({
           )}
           {official === true && adopted !== true && (
             <Badge data-testid={`${testIdPrefix}-official-badge`}>{t("packs.market.officialBadge")}</Badge>
+          )}
+          {publisherType === "vendor" && (
+            <Badge data-testid={`${testIdPrefix}-vendor-badge`}>
+              {t("packs.market.vendorBadge", { name: vendorName })}
+            </Badge>
+          )}
+          {publisherType === "community" && (
+            <Badge data-testid={`${testIdPrefix}-community-badge`}>{t("packs.market.communityBadge")}</Badge>
           )}
         </div>
       )}

@@ -18,7 +18,7 @@ import path from "node:path";
 import { bundledJson } from "../paths.js";
 import Database from "better-sqlite3";
 import { newRegistryRow } from "../lib/cell-registry.js";
-import { createDiskMeter, evictOverCellWorkspace } from "./cell-disk.js";
+import { createDiskMeter, evictOverCellWorkspace, overDiskWarningMessage } from "./cell-disk.js";
 
 // A stable, filesystem-safe per-user directory name. Derived by hashing rather
 // than by sanitizing the email so a hostile address can never contribute a path
@@ -795,22 +795,16 @@ export function createCellRegistry(config) {
   // cannot both race the same workspace (the second re-measures after the
   // first's invalidate and finds it under the limit).
   const diskLocks = new Map();
-  const overLimitError = (d, userId) => {
-    // Throw, not return: every caller treats the resolved value as a cell
-    // (`cell.port`) and has no branch for a refusal object — returning one
-    // crashed the whole gateway on the next WS upgrade (2026-12-04). A thrown
-    // error rides the same catch every caller already has (503).
-    const err = new Error("cell is over its disk limit");
-    err.code = "cell_disk_over_limit";
-    err.friendly = "工作区占用已超过磁盘上限，请清理后再试";
-    err.userId = userId;
-    err.disk = d;
-    return err;
-  };
+  // An over cell STILL starts (2026-12-05): refusing spawn locks the user out
+  // of their own cell and makes cleanup impossible — the incident shape (all
+  // APIs 502). Over only refuses new heavy writes (documents upload gate).
   async function gateOverCell(userId, root, { allowEvict }) {
     const d = await diskMeter.read(root);
     if (d?.state !== "over") return;
-    if (!allowEvict) throw overLimitError(d, userId); // running: refuse, never delete
+    if (!allowEvict) {
+      console.warn(overDiskWarningMessage(d, userId)); // running: allow traffic, refuse writes elsewhere
+      return;
+    }
     const evictOnce = async () => {
       let cur = await diskMeter.read(root);
       if (cur?.state !== "over") return; // another waiter already freed it
@@ -824,7 +818,7 @@ export function createCellRegistry(config) {
         diskMeter.invalidate(root);
         cur = await diskMeter.read(root);
       }
-      if (cur?.state === "over") throw overLimitError(cur, userId);
+      if (cur?.state === "over") console.warn(overDiskWarningMessage(cur, userId));
     };
     const prior = diskLocks.get(userId) ?? Promise.resolve();
     const run = prior.then(evictOnce, evictOnce);

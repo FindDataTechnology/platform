@@ -24,10 +24,14 @@ import { lstat, readdir, rm, stat as statFs } from "node:fs/promises";
 import path from "node:path";
 import { redactDetail } from "../lib/error-redaction.js";
 
-/** Defaults sized from the production measurement (single heavy cell ≈ 1 GiB). */
+// Defaults sized from the production measurement. The original "single heavy
+// cell ≈ 1 GiB" guess locked users out (2026-12-05: aloadtree's cell measured
+// 3.9 GiB against a 2 GiB hard cap — spawn refused, every API 502, and the user
+// could not clean up without a cell). 8 GiB hard keeps every observed cell
+// startable; 4 GiB soft warns long before that. Per-deployment tuning via env.
 export const DISK_DEFAULTS = Object.freeze({
-  softBytes: 512 * 1024 * 1024,
-  hardBytes: 2 * 1024 * 1024 * 1024,
+  softBytes: 4 * 1024 * 1024 * 1024,
+  hardBytes: 8 * 1024 * 1024 * 1024,
 });
 
 /** Read the budget knobs; `hard` never below `soft` (a hard cap under soft is a config error, not a trap). */
@@ -50,6 +54,44 @@ export function classifyDisk(totalBytes, { softBytes, hardBytes }) {
   if (totalBytes >= hardBytes) return "over";
   if (totalBytes >= softBytes) return "near";
   return "ok";
+}
+
+/**
+ * The refusal a WRITE gate (not the spawn gate) raises while a cell is over:
+ * growth is stopped at the write that would grow it — refusing startup locks
+ * the user out of their own cell and makes cleanup impossible (2026-12-05).
+ */
+export function overDiskError(d, userId = null) {
+  const err = new Error(
+    `cell ${userId ?? "?"} is over its disk limit: ` +
+      `${Math.round((d?.totalBytes ?? 0) / 1048576)} MiB used, ` +
+      `soft ${Math.round((d?.softBytes ?? 0) / 1048576)} MiB / hard ${Math.round((d?.hardBytes ?? 0) / 1048576)} MiB. ` +
+      "Clean up the workspace to accept new writes.",
+  );
+  err.code = "cell_disk_over_limit";
+  err.status = 429;
+  err.friendly = "工作区占用已超过磁盘上限，请清理后再试";
+  err.userId = userId;
+  err.disk = d;
+  return err;
+}
+
+/** Throw when this reading is `over`; readable numbers in the message. */
+export function refuseDiskOverWrite(d, userId = null) {
+  if (d?.state === "over") throw overDiskError(d, userId);
+}
+
+/**
+ * The readable warning an over cell logs when it still starts: cell id, current
+ * bytes vs soft/hard limits, and the action that ends the warning.
+ */
+export function overDiskWarningMessage(d, userId = null) {
+  return (
+    `[cell-disk] cell ${userId ?? "?"} is over its limit — ` +
+    `${Math.round((d?.totalBytes ?? 0) / 1048576)} MiB of ${Math.round((d?.hardBytes ?? 0) / 1048576)} MiB ` +
+    `(soft ${Math.round((d?.softBytes ?? 0) / 1048576)} MiB). Starting anyway; new writes will be refused. ` +
+    "Clean up the workspace to stop the warning."
+  );
 }
 
 /**

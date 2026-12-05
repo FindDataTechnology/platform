@@ -67,17 +67,27 @@ export function createFleetScheduler({
     return out;
   };
 
-  // Least-loaded healthy runner EXCLUDING the named ones: most budget
-  // headroom first, fewer children breaking ties.
-  const pickPlacement = (board, { exclude = [] } = {}) => {
+  // Least-loaded healthy runner EXCLUDING the named ones.
+  //
+  // 2026-12-05：先前按**余量降序**取第一名，于是预算最大的 serving 车道
+  // （3328MB）恒压过 runner-c（768MB）——32 个 agent 全挤一台、runner-c 零
+  // 负载，「多机部署」在账面上存在、在流量上从未发生。余量是**硬性准入闸**
+  // （装不下就不该选），不是排序依据；负载均衡按 children 数来，同票时才看
+  // 余量。这样新增 agent 会在两台间散开，而不是一味塞给预算最大的那台。
+  const headroomOf = (r) => (r.budget_mb_limit ?? 0) - (r.budget_mb ?? 0);
+  const pickPlacement = (board, { exclude = [], minHeadroomMb = 0 } = {}) => {
     const skip = new Set(exclude);
-    const cands = healthy(board).filter((r) => !skip.has(r.id));
+    const cands = healthy(board).filter(
+      (r) => !skip.has(r.id) && headroomOf(r) >= minHeadroomMb,
+    );
     if (cands.length === 0) return null;
     return cands.sort((a, b) => {
-      const ha = (a.budget_mb_limit ?? 0) - (a.budget_mb ?? 0);
-      const hb = (b.budget_mb_limit ?? 0) - (b.budget_mb ?? 0);
-      if (hb !== ha) return hb - ha;
-      return (a.children ?? 0) - (b.children ?? 0);
+      // 先按已有 agent 数（真正要均衡的量）
+      const ca = a.children ?? 0;
+      const cb = b.children ?? 0;
+      if (ca !== cb) return ca - cb;
+      // 同票再让余量大的接，避免把同负载压到快满的那台
+      return headroomOf(b) - headroomOf(a);
     })[0];
   };
 

@@ -1888,7 +1888,11 @@
     "empty": "タスクはまだありません。予定タスクを作成すると計画に従って実行されます。",
     "projectFilter": "プロジェクトで絞り込む",
     "projectAll": "すべてのプロジェクト",
-    "facet": { "mine": "自分の自動化", "fleet": "フリートの定期実行", "all": "すべて" },
+    "facet": {
+      "mine": "自分の自動化",
+      "fleet": "フリートの定期実行",
+      "all": "すべて"
+    },
     "searchPlaceholder": "タイトル・指示・フリートを検索",
     "counts": "{{current}} / {{total}} 件を表示",
     "noMatch": "一致するタスクはありません。",
@@ -2667,6 +2671,8 @@
       "official": "公式",
       "officialBadge": "公式",
       "officialAdoptedBadge": "公式セレクト · 審査済み",
+      "vendorBadge": "認証ベンダー {{name}}",
+      "communityBadge": "コミュニティ",
       "installedBadge": "インストール済み v{{version}}",
       "updateBadge": "v{{version}} に更新できます",
       "emptyHint": "ここにはまだ掲載がありません。別のラインを選ぶか、絞り込みを解除してください。",
@@ -6175,7 +6181,7 @@
     "segment": {
       "waiting": "待ち",
       "inflight": "進行中",
-    "staleSuffix": "（古い {{count}} 件を含む）"
+      "staleSuffix": "（古い {{count}} 件を含む）"
     },
     "severity": {
       "low": "低",
@@ -6197,7 +6203,7 @@
       "passed": "評価済み・合格",
       "failed": "評価済み・不合格",
       "unevaluated": "未評価（合格扱いしません）",
-    "unevaluable": "評価不可（証拠シナリオ不足）——却下または証拠追加を推奨"
+      "unevaluable": "評価不可（証拠シナリオ不足）——却下または証拠追加を推奨"
     },
     "rerunEval": "評価を再実行",
     "evidence": "根拠（変更概要 / diff / カード）",
@@ -6208,14 +6214,14 @@
       "inflight": "裁定済みで未完了の項目はありません",
       "hint": "ここは読み取り専用の集約面です。実行は各レーンの既存エンドポイント経由です。"
     },
-  "stale": {
-    "fold": "古い項目（{{count}}）"
-  },
+    "stale": {
+      "fold": "古い項目（{{count}}）"
+    },
     "batch": {
       "selected": "{{count}} 件選択",
       "approve": "個別に承認",
       "reject": "個別に却下",
-    "rejectStale": "古い項目を一括却下（{{count}}）"
+      "rejectStale": "古い項目を一括却下（{{count}}）"
     },
     "receipt": {
       "ok": "{{ref}} ✓ 完了",
@@ -6451,6 +6457,8 @@
     "live": "実時更新に成功（マーケット接続中）",
     "snapshot": "実時更新に届かず——ビルド時スナップショットを表示",
     "official": "公式",
+    "vendor": "認証ベンダー {{name}}",
+    "community": "コミュニティ",
     "facade": "ファサード",
     "page": "機械可読ページ",
     "empty": "該当する素材はありません。",
@@ -6879,6 +6887,16 @@
       "feedsConfirmDelete": "この入口を削除しますか？id は再利用できません。",
       "feedsLoadFailed": "入口を取得できません",
       "feedsKeyOnlyOnce": "今すぐコピーしてください。保存されず、再表示されません。"
+    }
+  },
+  "legal": {
+    "terms": {
+      "title": "利用規約",
+      "placeholder": "プレースホルダー：利用規約は法的レビュー待ちです。"
+    },
+    "privacy": {
+      "title": "プライバシーポリシー",
+      "placeholder": "プレースホルダー：プライバシーポリシーは法的レビュー待ちです。"
     }
   }
 }

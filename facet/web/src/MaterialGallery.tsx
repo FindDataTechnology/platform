@@ -176,9 +176,23 @@ export function MaterialGallery({
               >
                 <h4 className="text-sm font-medium leading-snug">{name}</h4>
                 <div className="flex flex-wrap gap-1.5">
-                  {m.badges?.official && (
+                  {/* Publisher tier (surface-publisher-type-and-vendor-tier):
+                      one glance, three distinguishable tiers — official, the
+                      verified vendor's name, or community. Unknown/absent
+                      publisherType renders NO badge rather than guessing. */}
+                  {m.badges?.publisherType === "official" && (
                     <span className="rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium text-primary">
                       {t("entryGallery.official")}
+                    </span>
+                  )}
+                  {m.badges?.publisherType === "vendor" && (
+                    <span className="rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                      {t("entryGallery.vendor", { name: m.badges?.vendorName ?? "" })}
+                    </span>
+                  )}
+                  {m.badges?.publisherType === "community" && (
+                    <span className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                      {t("entryGallery.community")}
                     </span>
                   )}
                   {m.badges?.facade && (

@@ -1888,7 +1888,11 @@
     "empty": "Aucune tâche pour l'instant — créez une tâche planifiée qui s'exécutera selon le plan.",
     "projectFilter": "Filtrer par projet",
     "projectAll": "Tous les projets",
-    "facet": { "mine": "Mes automatisations", "fleet": "Cadence de flotte", "all": "Tout" },
+    "facet": {
+      "mine": "Mes automatisations",
+      "fleet": "Cadence de flotte",
+      "all": "Tout"
+    },
     "searchPlaceholder": "Rechercher titre, consigne ou flotte",
     "counts": "{{current}} sur {{total}} affichées",
     "noMatch": "Aucune tâche ne correspond à cette recherche.",
@@ -2667,6 +2671,8 @@
       "official": "Officiel",
       "officialBadge": "Officiel",
       "officialAdoptedBadge": "Sélection officielle · Vérifié",
+      "vendorBadge": "Vérifié par {{name}}",
+      "communityBadge": "Communauté",
       "installedBadge": "Installé v{{version}}",
       "updateBadge": "Mettre à jour vers v{{version}}",
       "emptyHint": "Rien n'est encore répertorié ici — essayez une autre ligne ou effacez les filtres.",
@@ -6175,7 +6181,7 @@
     "segment": {
       "waiting": "En attente",
       "inflight": "En cours",
-    "staleSuffix": " (dont {{count}} anciens)"
+      "staleSuffix": " (dont {{count}} anciens)"
     },
     "severity": {
       "low": "Faible",
@@ -6197,7 +6203,7 @@
       "passed": "Évalué · réussi",
       "failed": "Évalué · non réussi",
       "unevaluated": "Non évalué (jamais considéré comme réussi)",
-    "unevaluable": "Non évaluable (scénario de preuve manquant) — rejeter ou ajouter des preuves"
+      "unevaluable": "Non évaluable (scénario de preuve manquant) — rejeter ou ajouter des preuves"
     },
     "rerunEval": "Relancer l'évaluation",
     "evidence": "Preuves (résumé / diff / carte)",
@@ -6208,14 +6214,14 @@
       "inflight": "Rien de décidé mais non clos",
       "hint": "Cette surface est en lecture seule ; agir passe toujours par le point d'entrée du couloir concerné."
     },
-  "stale": {
-    "fold": "Éléments anciens ({{count}})"
-  },
+    "stale": {
+      "fold": "Éléments anciens ({{count}})"
+    },
     "batch": {
       "selected": "{{count}} sélectionnés",
       "approve": "Approuver chacun",
       "reject": "Rejeter chacun",
-    "rejectStale": "Rejeter les anciens ({{count}})"
+      "rejectStale": "Rejeter les anciens ({{count}})"
     },
     "receipt": {
       "ok": "{{ref}} ✓ traité",
@@ -6451,6 +6457,8 @@
     "live": "Rafraîchissement en direct réussi (marché en ligne)",
     "snapshot": "Rafraîchissement en direct inaccessible — instantané de build affiché",
     "official": "Officiel",
+    "vendor": "Vérifié {{name}}",
+    "community": "Communauté",
     "facade": "Façade",
     "page": "Page machine",
     "empty": "Aucun matériau correspondant.",
@@ -6879,6 +6887,16 @@
       "feedsConfirmDelete": "Supprimer cette entrée ? Son id ne peut pas être réutilisé.",
       "feedsLoadFailed": "Entrées indisponibles",
       "feedsKeyOnlyOnce": "Copiez-la maintenant : elle n'est pas stockée et ne sera plus affichée."
+    }
+  },
+  "legal": {
+    "terms": {
+      "title": "Conditions d'utilisation",
+      "placeholder": "Espace réservé : les conditions d'utilisation sont en attente de validation juridique."
+    },
+    "privacy": {
+      "title": "Politique de confidentialité",
+      "placeholder": "Espace réservé : la politique de confidentialité est en attente de validation juridique."
     }
   }
 }

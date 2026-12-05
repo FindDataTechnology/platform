@@ -11,7 +11,12 @@ export type Material = {
   tags?: string[];
   canonical?: { brief?: string };
   human?: Record<string, { name?: string; summary?: string }>;
-  badges?: { official?: boolean; facade?: boolean };
+  badges?: {
+    official?: boolean;
+    facade?: boolean;
+    publisherType?: "official" | "vendor" | "community";
+    vendorName?: string;
+  };
 };
 
 export type CatalogSnapshot = { generatedAt?: string; materials?: Material[] };

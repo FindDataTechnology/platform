@@ -105,6 +105,10 @@ export interface PackSummary {
    *  the deployment's author roster — never author-declared. Absent on
    *  pre-upgrade servers (pass-through, unfiltered). */
   official?: boolean;
+  /** Publisher tier (surface-publisher-type-and-vendor-tier): the outward
+   *  官方/认证供应商/社区 signal the card renders. official-vendor precedence
+   *  is server-derived; community is the default. */
+  publisherType?: "official" | "vendor" | "community";
   /** Adopted flag (add-official-adopted-agents): the latest version's manifest
    *  carries an adopted-provenance record. List rows project this in SQL the
    *  same way `facade` is projected; detail rows carry the full `provenance`

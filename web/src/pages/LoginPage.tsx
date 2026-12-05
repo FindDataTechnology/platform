@@ -107,6 +107,15 @@ export function LoginPage() {
           {loginFooterText}
         </p>
       )}
+      {/* 法务链接 (add-legal-doc-entry-points): 用户协议 / 隐私政策 */}
+      <nav className="mt-2 flex flex-wrap items-center justify-center gap-x-4 text-xs text-muted-foreground" data-testid="login-legal-links">
+        <Link to="/legal/terms" className="hover:text-foreground hover:underline">
+          {t("legal.terms.title")}
+        </Link>
+        <Link to="/legal/privacy" className="hover:text-foreground hover:underline">
+          {t("legal.privacy.title")}
+        </Link>
+      </nav>
       {/* 备案号（门面家具 spec）：应用壳无站点页脚，落未登录访客必经的登录页。
           号码是法律标识，逐字不翻译。 */}
       <p className="mt-3 flex flex-wrap items-center justify-center gap-x-3 text-xs text-muted-foreground">

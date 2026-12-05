@@ -18,6 +18,7 @@
 //   - cache headers ≤ 1h so the listing reflects publish/unpublish within it.
 
 import { lineOf } from "../lib/pack-category-lines.js";
+import { publisherOf } from "../lib/publisher-tier.js";
 
 const CACHE = "public, max-age=3600";
 
@@ -100,6 +101,11 @@ export function registerMarketplaceJson(app, { registry, resolveUser, officialAu
       // the curation WRITE keeps taking the original slug (zero migration).
       category: lineOf(p.category) || "",
       featured: Boolean(p.featured),
+      // Publisher identity (surface-publisher-type-and-vendor-tier): the tier
+      // external AI/CLI consumers read to tell who published this pack. The
+      // derivation is the shared one — this face cannot drift from the browse
+      // listing. vendor details ride only the vendor tier.
+      publisher: publisherOf(p, roster),
       ...(isOfficial(p.authorEmail) && p.adopted === true ? { provenance: { source: "official-adopted" } } : {}),
     }));
     res.set("Cache-Control", CACHE);

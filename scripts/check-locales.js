@@ -241,32 +241,153 @@ if (fresh.length) {
 if (enforced.length || fresh.length || baselineStale || baselineDateErrors) process.exit(1);
 console.log(`[check-locales] code-side key references OK (${ENFORCED_PREFIXES.join(", ")}; baseline ${baselineKeys.size}).`);
 
-// ── 动态键的枚举完整性（redesign-zhiyu-surfaces 实证） ─────────────────────
+// ── 动态键枚举完整性（gate-dynamic-i18n-keys 2026-12-05） ──────────────────
 //
-// 上面的字面量扫描看不见 `t(\`a.b.${x}\`)` 这种动态键——而漏配恰恰发生在这里：
-// 房间花名册对六个访客席位渲染出了裸键 `zhiyu.kind.guest`，因为 `zhiyu.kind`
-// 只有 user/facade/agent 三档，而 `m.kind` 的联合类型里也没有 guest，
-// **类型检查因此也拦不住**。
+// 字面量扫描看不见 `t(\`a.b.${x}\`)`、`t(cond ? "a" : "b")`、`t(keyFromServer)`
+// 这类动态键。三种形态分别处理：
 //
-// 这里枚举那些「值域是有限集合、且被拼进键里」的前缀：每个已知取值都必须在
-// en 词表里存在。加一个新 seat kind 而不加词条，这条立刻红。
+//   1. 模板字面量 `t(\`a.${b}\`)` — 静态前缀 "a." 可提取，查 DYNAMIC_KEY_PREFIXES
+//      展开校验；不在值表里则报「前缀不在词表」提醒。
+//   2. 条件三元 `t(cond ? "a" : "b")` — 两个分支都是字面量，逐一校验。
+//   3. 纯变量 `t(keyFromServer)` — 真运行时，建立显式白名单（scripts/dynamic-key-whitelist.txt），
+//      逐条带理由，不静默放过。
+//
+// 负例（scripts/test-dynamic-key-gate.mjs）：造一个动态键缺失场景断言会红。
+
 const DYNAMIC_KEY_PREFIXES = ["zhiyu.kind."];
 const DYNAMIC_KEY_VALUES = {
   // 与 ZhiyuRoomPage 的 MemberRow.kind 联合类型保持一致。
   "zhiyu.kind.": ["user", "facade", "agent", "guest"],
 };
+
+// t(\`prefix.${var}\`)  — 捕获模板字面量静态前缀（首个 ${ 之前的部分）
+const TEMPLATE_T_RE = /\bt\(\s*`([^`$]*(?:\$\{[^}]*\}[^`$]*)*)`/g;
+// 从模板字面量内容提取第一个静态前缀（到首个 ${ 为止）
+function extractStaticPrefix(template) {
+  const dollar = template.indexOf("${");
+  return dollar === -1 ? template : template.slice(0, dollar);
+}
+
+// t(cond ? "a" : "b") — 捕获两个字面量分支
+const TERNARY_T_RE = /\bt\([^)]*?\?\s*["'`]([A-Za-z0-9_$][A-Za-z0-9_$.\-]*)["'`]\s*:\s*["'`]([A-Za-z0-9_$][A-Za-z0-9_$.\-]*)["'`]/g;
+
+// 纯变量 t(key) — 真运行时，建立显式白名单
+const DYNAMIC_KEY_WHITELIST_FILE = path.join(root, "scripts", "dynamic-key-whitelist.txt");
+const dynamicWhitelist = new Set();
+let whitelistStale = 0;
+if (fs.existsSync(DYNAMIC_KEY_WHITELIST_FILE)) {
+  for (const raw of fs.readFileSync(DYNAMIC_KEY_WHITELIST_FILE, "utf8").split("\n")) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const key = line.split(/\s+#/)[0].trim();
+    const reason = (line.split(/\s+#/)[1] ?? "").trim();
+    if (!reason) {
+      console.error(`[check-locales] whitelist entry '${key}' lacks a reason (# ...)`);
+      process.exit(1);
+    }
+    dynamicWhitelist.add(key);
+  }
+}
+
 let dynErrors = 0;
-for (const prefix of DYNAMIC_KEY_PREFIXES) {
-  for (const value of DYNAMIC_KEY_VALUES[prefix] ?? []) {
-    if (!sourceKeys.has(prefix + value)) {
-      console.error(`[check-locales] dynamic key ${prefix}${value} is referenced in code but missing from '${SOURCE}'`);
-      dynErrors++;
+const dynMissingPrefixes = new Map(); // prefix → Set(files)
+const dynWarnPrefixes = new Set();   // prefix 有前缀但不在 DYNAMIC_KEY_PREFIXES
+const dynamicVarKeys = new Set();     // 纯变量调用（t(var)）
+
+for (const tree of sourceTrees) {
+  if (!fs.existsSync(tree.scanDir)) continue;
+  for (const file of walk(tree.scanDir)) {
+    const text = fs.readFileSync(file, "utf8");
+
+    // 1. 模板字面量 t(\`prefix.${var}\`)
+    for (const m of text.matchAll(TEMPLATE_T_RE)) {
+      const template = m[1];
+      const prefix = extractStaticPrefix(template);
+      if (!prefix.includes(".")) continue;
+      // 前缀已覆盖在 DYNAMIC_KEY_PREFIXES 里 → 逐个值展开校验
+      if (DYNAMIC_KEY_PREFIXES.includes(prefix)) {
+        for (const value of DYNAMIC_KEY_VALUES[prefix] ?? []) {
+          if (!sourceKeys.has(prefix + value)) {
+            console.error(`[check-locales] dynamic key ${prefix}${value} is referenced in code but missing from '${SOURCE}'`);
+            dynErrors++;
+          }
+        }
+      } else {
+        // 前缀不在 DYNAMIC_KEY_PREFIXES 里：检查前缀节点是否在词表里。
+        // prefix 已含尾部点（如 "tasks.status."），直接看是否有 key 以其开头。
+        const prefixExists = [...sourceKeys].some((k) => k === prefix.slice(0, -1) || k.startsWith(prefix));
+        if (prefixExists) {
+          dynWarnPrefixes.add(prefix);
+        } else {
+          if (!dynMissingPrefixes.has(prefix)) dynMissingPrefixes.set(prefix, new Set());
+          dynMissingPrefixes.get(prefix).add(path.relative(root, file));
+        }
+      }
+    }
+
+    // 2. 条件三元 t(cond ? "a" : "b")
+    for (const m of text.matchAll(TERNARY_T_RE)) {
+      for (const key of [m[1], m[2]]) {
+        if (!key.includes(".")) continue;
+        if (hasKey(tree.localeSource, key)) continue;
+        if (!dynamicVarKeys.has(key)) dynamicVarKeys.add(key);
+        // 三元分支也是字面量缺失 → 与字面量扫描同样判红
+        if (!KEY_ALLOWLIST.has(key)) {
+          console.error(`[check-locales] ternary branch key '${key}' is missing from '${SOURCE}'`);
+          dynErrors++;
+        }
+      }
     }
   }
 }
+
+// 3. 纯变量 t(key) — 扫描所有 t( 调用（非字面量、非模板字面量）
+// 负向后行断言防 setTimeout(fn) 误匹配
+const PURE_VAR_T_RE = /(?<![a-zA-Z0-9_$])t\(\s*([A-Za-z_$][A-Za-z0-9_$.]*)\s*[,)]/g;
+for (const tree of sourceTrees) {
+  if (!fs.existsSync(tree.scanDir)) continue;
+  for (const file of walk(tree.scanDir)) {
+    const text = fs.readFileSync(file, "utf8");
+    // 排除已被字面量/模板字面量/三元覆盖的调用
+    const covered = new Set();
+    for (const m of text.matchAll(LITERAL_T_RE)) covered.add(m.index);
+    for (const m of text.matchAll(TEMPLATE_T_RE)) covered.add(m.index);
+    for (const m of text.matchAll(TERNARY_T_RE)) covered.add(m.index);
+    for (const m of text.matchAll(PURE_VAR_T_RE)) {
+      if (covered.has(m.index)) continue;
+      const key = m[1];
+      if (!key.includes(".")) continue;
+      // this.x / this._foo — React class property access, not i18n keys
+      if (key.startsWith("this.")) continue;
+      if (dynamicWhitelist.has(key)) continue;
+      if (!dynamicVarKeys.has(`${key} (t(var))`)) dynamicVarKeys.add(`${key} (t(var))`);
+      dynErrors++;
+      console.error(`[check-locales] t(${key}) — truly dynamic key not in whitelist (scripts/dynamic-key-whitelist.txt)`);
+    }
+  }
+}
+
+if (dynMissingPrefixes.size) {
+  console.error(`\n[check-locales] ${dynMissingPrefixes.size} dynamic prefix(es) not found in '${SOURCE}':`);
+  for (const [prefix, files] of dynMissingPrefixes) {
+    console.error(`  - ${prefix}  ← ${[...files].join(", ")}`);
+  }
+  console.error("Add the prefix + all possible values to every locale, or add it to DYNAMIC_KEY_PREFIXES with values.");
+}
+
+if (dynWarnPrefixes.size) {
+  console.log(`[check-locales] ${dynWarnPrefixes.size} dynamic prefix(es) exist in '${SOURCE}' but not in DYNAMIC_KEY_PREFIXES (values not enumerated): ${[...dynWarnPrefixes].join(", ")}`);
+}
+
+if (dynamicVarKeys.size) {
+  console.error(`\n[check-locales] ${dynamicVarKeys.size} dynamic key reference(s) that may render as raw keys:`);
+  for (const k of dynamicVarKeys) console.error(`  - ${k}`);
+}
+
 if (dynErrors) {
-  console.error("\nA value the code can produce has no translation — it would render as a raw key.");
+  console.error(`\nDynamic key values/keys are missing from '${SOURCE}' — would render as raw key strings.`);
   process.exit(1);
 }
 
+console.log(`[check-locales] dynamic key references OK (template ${dynWarnPrefixes.size}, whitelist ${dynamicWhitelist.size}).`);
 console.log(`[check-locales] all ${localeCount} locale bundles OK.`);

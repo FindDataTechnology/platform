@@ -1888,7 +1888,11 @@
     "empty": "还没有自动化。创建一个定时任务，让智能体按计划自动干活——比如每周一早上生成周报。",
     "projectFilter": "项目筛选",
     "projectAll": "全部项目",
-    "facet": { "mine": "我的自动化", "fleet": "舰队节奏", "all": "全部" },
+    "facet": {
+      "mine": "我的自动化",
+      "fleet": "舰队节奏",
+      "all": "全部"
+    },
     "searchPlaceholder": "搜索标题、指令或舰队",
     "counts": "当前 {{current}} / 共 {{total}} 条",
     "noMatch": "没有匹配的任务。",
@@ -2667,6 +2671,8 @@
       "official": "官方",
       "officialBadge": "官方",
       "officialAdoptedBadge": "官方精选 · 已审校",
+      "vendorBadge": "认证供应商 {{name}}",
+      "communityBadge": "社区",
       "installedBadge": "已装 v{{version}}",
       "updateBadge": "可更新 v{{version}}",
       "emptyHint": "这个市场还没有可上架的内容；换一条线或清掉筛选看看。",
@@ -6175,7 +6181,7 @@
     "segment": {
       "waiting": "等你",
       "inflight": "在途",
-    "staleSuffix": "（含陈旧 {{count}}）"
+      "staleSuffix": "（含陈旧 {{count}}）"
     },
     "severity": {
       "low": "提示",
@@ -6197,7 +6203,7 @@
       "passed": "已评测 · 通过",
       "failed": "已评测 · 未通过",
       "unevaluated": "未评测（不视为通过）",
-    "unevaluable": "不可评测（缺证据场景）——建议驳回或补充证据"
+      "unevaluable": "不可评测（缺证据场景）——建议驳回或补充证据"
     },
     "rerunEval": "重跑评测",
     "evidence": "证据（改动摘要 / diff / 卡片）",
@@ -6208,14 +6214,14 @@
       "inflight": "没有已裁定但未闭环的事项",
       "hint": "这里是各条车道的聚合读面：事项只在这里呈现，处置仍走各自车道。"
     },
-  "stale": {
-    "fold": "陈旧条目（{{count}}）"
-  },
+    "stale": {
+      "fold": "陈旧条目（{{count}}）"
+    },
     "batch": {
       "selected": "已选 {{count}} 条",
       "approve": "逐条批准",
       "reject": "逐条驳回",
-    "rejectStale": "批量驳回陈旧（{{count}}）"
+      "rejectStale": "批量驳回陈旧（{{count}}）"
     },
     "receipt": {
       "ok": "{{ref}} ✓ 已处置",
@@ -6451,6 +6457,8 @@
     "live": "已实时刷新（市场在线）",
     "snapshot": "实时刷新不可达——以下为构建期快照",
     "official": "官方",
+    "vendor": "认证供应商 {{name}}",
+    "community": "社区",
     "facade": "分身",
     "page": "机器可读页",
     "empty": "没有匹配的素材。",
@@ -6879,6 +6887,16 @@
       "feedsConfirmDelete": "删除该入口？其 id 不可复用。",
       "feedsLoadFailed": "入口读取失败",
       "feedsKeyOnlyOnce": "请立即复制——它不会被保存，也不会再次显示。"
+    }
+  },
+  "legal": {
+    "terms": {
+      "title": "用户协议",
+      "placeholder": "占位页：用户协议文案待法务出，法务定稿后将发布正式文本。"
+    },
+    "privacy": {
+      "title": "隐私政策",
+      "placeholder": "占位页：隐私政策文案待法务出，法务定稿后将发布正式文本。"
     }
   }
 }
