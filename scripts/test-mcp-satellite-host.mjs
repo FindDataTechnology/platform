@@ -460,3 +460,29 @@ test("start() can return before the satellites finish connecting", async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// 2026-12-05: GET on a satellite endpoint is the MCP SSE notification stream,
+// held open for the session. The request cap that protects POST must not apply
+// to it: capping the stream made a healthy session idle 60s per endpoint
+// (272s first response while generation took 2s).
+test("a GET SSE stream outlives the request-timeout window", async () => {
+  const dir = tmp();
+  const spec = writeSatellite(dir, "sse");
+  const host = startHost({ satellites: [spec], port: 0, logger: { log() {}, warn() {}, error() {} } });
+  try {
+    await host.start();
+    const ac = new AbortController();
+    const res = await fetch(`http://127.0.0.1:${host.port}/${spec.name}/mcp`, {
+      method: "GET",
+      headers: { accept: "text/event-stream", "x-fleet-host-token": TEST_TOKEN },
+      signal: ac.signal,
+    });
+    assert.equal(res.status, 200);
+    await new Promise((r) => setTimeout(r, 7000));
+    assert.ok(!ac.signal.aborted, "the stream must still be open after 7s");
+    ac.abort();
+    await host.stop();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

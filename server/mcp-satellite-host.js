@@ -264,16 +264,34 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
     // A hung satellite must not hold the request open forever: a GET SSE stream
     // that the client keeps alive, or a tools/list whose child never answers,
     // both resolve here only when the stream ends. Cap the whole exchange.
+    // A GET here is the MCP SSE notification stream: the client holds it open
+    // for the life of the session, so a total-duration cap kills a healthy
+    // stream (2026-12-05: 60s × several endpoints serialised into 272s of
+    // first-response latency while generation took 2s). POST is a request and
+    // must answer, so it keeps the hard cap. GET gets an IDLE cap: a stream
+    // that sends no bytes for the whole window is dead, one that ticks is not.
     let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      if (!res.headersSent) {
-        res.writeHead(504, { "content-type": "application/json" });
-        res.end(JSON.stringify({ error: "request timed out" }));
-      } else {
-        res.destroy();
-      }
-    }, REQUEST_TIMEOUT_MS);
+    const isStream = req.method === "GET";
+    let timer = null;
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        timedOut = true;
+        if (!res.headersSent) {
+          res.writeHead(504, { "content-type": "application/json" });
+          res.end(JSON.stringify({ error: "request timed out" }));
+        } else {
+          res.destroy();
+        }
+      }, REQUEST_TIMEOUT_MS);
+    };
+    if (!isStream) arm();
+    else if (typeof res.on === "function") {
+      // Re-arm on every chunk the transport writes, so only true silence trips it.
+      const write = res.write.bind(res);
+      res.write = (...a) => { arm(); return write(...a); };
+      arm();
+    }
     res.on("close", () => {
       clearTimeout(timer);
       transport.close().catch(() => {});
