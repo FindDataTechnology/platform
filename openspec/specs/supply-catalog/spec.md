@@ -11,6 +11,8 @@ The facet catalog API family SHALL be the single catalog read path for all seven
 
 For the `plugin` species the source of truth SHALL be that curated catalogue, NOT package-manager metadata at runtime: the catalog SHALL NOT enumerate an installed module tree, a lockfile, or any package registry reachable from a running profile, and a catalogued plugin SHALL NOT be reported as supplied or installed merely because it appears in the catalogue. A catalogued plugin's presence in the enumeration SHALL mean "the operator has reviewed and may offer this plugin", never "this deployment runs it".
 
+Within the `mcp` species, the projection SHALL also carry the registry's enabled aggregated faces (openspec: pack-face-references) as their own entries, distinguished by an explicit aggregated-face marker and carrying their member backends and alias count. An aggregated face entry SHALL NOT be presented as a backend server and SHALL NOT be deduplicated against a same-named backend entry - both may appear, each labelled for what it is. An aggregated face inherits the registry visibility rule (required groups, enablement): a face the viewer cannot use SHALL be absent, exactly as an ungranted server is.
+
 #### Scenario: Cabinet and plaza agree on the catalog
 
 - **WHEN** the same material is listed through the 壹座 market cabinets and through the plaza export in the same refresh window
@@ -27,6 +29,16 @@ For the `plugin` species the source of truth SHALL be that curated catalogue, NO
 - **WHEN** a client reads the species enumeration route `/api/supply-catalog/species`
 - **THEN** the response SHALL list exactly seven species and report version 3
 - **AND** a client written against an earlier version SHALL be able to branch on the reported version number instead of assuming a fixed species count
+
+#### Scenario: Aggregated faces appear as their own MCP entries
+
+- **WHEN** the registry has an enabled face and the viewer may use it
+- **THEN** the `mcp` projection carries an entry for it marked as an aggregated face with its member backends and alias count, and its connection endpoint is the face's aggregated endpoint
+
+#### Scenario: A face and a same-named server both remain visible
+
+- **WHEN** an enabled face and a backend server share a name
+- **THEN** the projection carries two distinct entries, each labelled for what it is, and neither replaces the other
 
 ### Requirement: Annotation shape spans all species
 

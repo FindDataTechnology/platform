@@ -1110,6 +1110,25 @@ ctx.wss.on("connection", (ws, req) => {
         break;
       }
 
+      // The routing preference needs a door, or the capability ships dark:
+      // `setSkillRouterEnabled` had no caller, so `enabled` could never become
+      // true and the router never composed. Toggling restarts nothing here —
+      // the patch composes on the next dsh-profile build, exactly as the
+      // preference contract says (subscriber-local, cell-level).
+      case "set_skill_router": {
+        if (!db.isDbReady()) {
+          ws.send(JSON.stringify({ type: "error", message: "Store unavailable; skill routing was not changed" }));
+          break;
+        }
+        db.setSkillRouterEnabled(data.enabled === true);
+        if (Array.isArray(data.direct)) db.setSkillDirectOverrides(data.direct);
+        ws.send(JSON.stringify({
+          type: "skill_router",
+          router: { enabled: db.getSkillRouterEnabled(), direct: db.getSkillDirectOverrides() ?? [] },
+        }));
+        break;
+      }
+
       case "cron_add": {
         try {
           // Cluster binding (agent-cluster-platform): same shapes the REST
