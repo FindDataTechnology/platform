@@ -17,7 +17,6 @@ import { Container } from "./Container";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { CurateView } from "./CurateView";
 import { DocsView } from "./DocsView";
-import { LegalView } from "./LegalView";
 import { DomainsView } from "./DomainsView";
 import { DomainDetailView } from "./DomainDetailView";
 import { FleetsView } from "./FleetsView";
@@ -36,7 +35,7 @@ import { SiteMark } from "./SiteMark";
 // studio (add-supply-studio-migration 1.6): the supply-domain creation face —
 // signed-in only (documents are owner-scoped; anonymous deep links fall back
 // to the intro landing, same gate as #/mine).
-type View = "intro" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "mine" | "curate" | "studio" | "fleets" | "legal";
+type View = "intro" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "mine" | "curate" | "studio" | "fleets";
 
 /** Identity probe result, in THREE states, and the difference matters:
  *    undefined — the probe has not answered yet (paint nothing identity-gated)
@@ -83,13 +82,16 @@ function hashPackId(hash: string): string | null {
 }
 
 /** 目录页的物种预选：`#/catalog?species=mcp` 或旧地址 `#/mcp`。 */
-/** 领域详情的 id：`#/domains/<id>` → `<id>`；不是详情地址则 null。 */
+/** 领域详情的 id：`#/domains/<id>` 或 `#/solutions/<id>` → `<id>`；不是详情地址则 null。 */
 function hashDomainId(hash: string): string | null {
   const path = hash.split("?")[0];
-  const prefix = "#/domains/";
-  if (!path.startsWith(prefix)) return null;
-  const id = path.slice(prefix.length);
-  return id ? decodeURIComponent(id) : null;
+  for (const prefix of ["#/domains/", "#/solutions/"]) {
+    if (path.startsWith(prefix)) {
+      const id = path.slice(prefix.length);
+      return id ? decodeURIComponent(id) : null;
+    }
+  }
+  return null;
 }
 
 function hashSpecies(hash: string): string {
@@ -109,11 +111,9 @@ function viewFromHash(hash: string, user: WhoamiUser): View {
   // #/mcp 退役（unify-material-catalog-page 2.2）：旧地址不断，落到目录页的 MCP 页签。
   if (path === "#/mcp") return "catalog";
   if (path === "#/catalog") return "catalog";
-  if (path.startsWith("#/domains/") && path.length > "#/domains/".length) return "domainDetail";
+  if ((path.startsWith("#/domains/") || path.startsWith("#/solutions/")) && path.length > ("#/domains/").length) return "domainDetail";
   if (path === "#/domains") return "domains";
   if (path === "#/docs") return "docs";
-if (path === "#/legal/terms") return "legal";
-if (path === "#/legal/privacy") return "legal";
   if (path === "#/mine") return user ? "mine" : "intro";
   if (path === "#/studio") return user ? "studio" : "intro";
   if (path === "#/fleets") return user ? "fleets" : "intro";
@@ -329,14 +329,6 @@ export function App() {
   // 详情页的 pack id 来自 hash 路径（`#/packs/<id>`），与视图一起更新。
   const [packDetailId, setPackDetailId] = useState<string | null>(() => hashPackId(window.location.hash));
   const [domainDetailId, setDomainDetailId] = useState<string | null>(() => hashDomainId(window.location.hash));
-const [legalDocType, setLegalDocType] = useState<"terms" | "privacy" | null>(
-  () => {
-    const hash = window.location.hash;
-    if (hash === "#/legal/terms") return "terms";
-    if (hash === "#/legal/privacy") return "privacy";
-    return null;
-  },
-);
   // 详情页的「返回来处」（pack-detail-as-page 5.2）：进入详情时把**当时**的 hash
   // 记下来，返回就回那一条——目录的 ?species=&q= 因此完整保留。
   // 不用 history.length 判：ego/SPA 常从 >1 起（实测 2），会把直开深链退到空白页。
@@ -379,10 +371,6 @@ const [legalDocType, setLegalDocType] = useState<"terms" | "privacy" | null>(
       setCatalogSpecies(hashSpecies(window.location.hash));
       setPackDetailId(hashPackId(window.location.hash));
       setDomainDetailId(hashDomainId(window.location.hash));
-      setLegalDocType(
-        window.location.hash === "#/legal/terms" ? "terms" :
-        window.location.hash === "#/legal/privacy" ? "privacy" : null,
-      );
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -423,7 +411,7 @@ const [legalDocType, setLegalDocType] = useState<"terms" | "privacy" | null>(
     // 详情页没有自己的入口名（它不是导航项，而是市场里的一张卡打开的面），
     // 沿用市场的名字，否则会拼出不存在的 key 并显示成裸串。
     const ns = view === "mine" || view === "curate" ? "account" : "entries";
-    const label = view === "packDetail" ? t("facetShell.entries.packs") : view === "domainDetail" ? t("facetShell.entries.domains") : t(`facetShell.${ns}.${view}`);
+    const label = view === "packDetail" ? t("facetShell.entries.packs") : t(`facetShell.${ns}.${view}`);
     document.title = `${label} · 谦面 Facet`;
   }, [view, t]);
 
@@ -598,9 +586,8 @@ const [legalDocType, setLegalDocType] = useState<"terms" | "privacy" | null>(
                 // facet 匿名壳没有安装面：部署/计费探测不在这里发。
                 installSurface={false}
                 studioOrigin="https://platform.finddatatech.cloud"
-                // facet 壳没有对话面，但下一步不能消失（conversational-build-and-trial
-                // 3.3「无运行面时说明去向」）：交给壹座的真实对话，与 fork 深链同法。
-                onOpenChat={(target) => window.open(`https://platform.finddatatech.cloud${target ?? "/chat"}`, "_blank", "noopener")}
+                // facet 壳没有对话面：装的下一步在壹座（onOpenChat=null 抑制向导）。
+                onOpenChat={null}
                 // 返回来处（pack-detail-as-page 5.2）：从目录进来的回目录，页签与
                 // 搜索词都在记下的那条 hash 里。深链直开（没记到来处）回市场。
                 onBack={() => {
@@ -613,9 +600,6 @@ const [legalDocType, setLegalDocType] = useState<"terms" | "privacy" | null>(
             </Container>
           )}
           {view === "docs" && <DocsView />}
-          {view === "legal" && legalDocType && (
-            <LegalView docType={legalDocType} />
-          )}
           {view === "domains" && <DomainsView />}
           {view === "domainDetail" && (
             <Container>
@@ -643,15 +627,7 @@ const [legalDocType, setLegalDocType] = useState<"terms" | "privacy" | null>(
           )}
           {view === "fleets" && (
             <Container>
-              <FleetsView
-                initialFleetId={pendingFleetId}
-                // 来源回链 (facet-fleet-source-tracking 3.2): open the source
-                // document in the studio; with an unknown blueprint, land on the
-                // studio home honestly (no fabricated deep link).
-                onOpenStudio={(blueprintId) => {
-                  window.location.hash = blueprintId ? `#/studio?doc=${encodeURIComponent(blueprintId)}` : "#/studio";
-                }}
-              />
+              <FleetsView initialFleetId={pendingFleetId} />
             </Container>
           )}
             </>
