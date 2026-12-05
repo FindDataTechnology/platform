@@ -96,6 +96,16 @@ export function registerFacetMcpRoutes(app, {
           // tool_list 或历史字段 numTools，这里投影成总数；未知保持 null（不编 0）。
           toolCount: e.numTools ?? (Array.isArray(e.toolList) ? e.toolList.length : null),
         };
+        // Aggregated face entries (openspec: pack-face-references 4.3) are
+        // labelled as what they are — an aggregation of member backends, not a
+        // backend server. Only face entries gain these keys; server cards stay
+        // byte-identical.
+        if (e.kind === "face") {
+          row.kind = "face";
+          row.aggregated = true;
+          row.members = Array.isArray(e.members) ? e.members : [];
+          row.aliasCount = e.aliasCount ?? (Array.isArray(e.toolList) ? e.toolList.length : null);
+        }
         // converge-line-identity-and-keys 5.3/8.4: carry **which stored credential**
         // this server needs. Without it the per-line declaration chain dies here —
         // the registry already exposes `metadata.credential_ref` (registry-bridge
@@ -226,6 +236,14 @@ export function registerFacetMcpRoutes(app, {
       deployment: entry.deployment ?? null,
       tags: Array.isArray(entry.tags) ? entry.tags : [],
     };
+    // Face depth surface is the alias set (openspec: pack-face-references 4.3);
+    // the tools above already come from the face entry's aliases.
+    if (entry.kind === "face") {
+      row.kind = "face";
+      row.aggregated = true;
+      row.members = Array.isArray(entry.members) ? entry.members : [];
+      row.aliasCount = entry.aliasCount ?? (Array.isArray(entry.toolList) ? entry.toolList.length : null);
+    }
     const ann = projected(entry.annotations, locale);
     if (ann) row.annotation = ann;
     res.json(row);

@@ -13,21 +13,26 @@ import { promisify } from "node:util";
 const run = promisify(execFile);
 const CLI = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "facet", "cli", "facet.js");
 const PACK_ID = "stub-pack";
-const DETAIL = {
+
+// The detail response carries the server's own per-reference resolution
+// (openspec: pack-face-references 3.1) — the CLI consumes it instead of
+// building `${registry}/<name>/mcp` itself. base is the request's origin.
+const detailFor = (base) => ({
   id: PACK_ID, name: "Stub Pack", version: 3,
   manifest: {
     skills: [],
     mcpServers: [
-      { registryName: "law-bench", requiredGroup: "legal" },
-      { registryName: "fd-open-data-mcp" },
+      { registryName: "law-bench", requiredGroup: "legal", resolvedKind: "server", resolvedEndpoint: `${base}/law-bench/mcp`, resolvedToolFace: null },
+      { registryName: "fd-open-data-mcp", resolvedKind: "server", resolvedEndpoint: `${base}/fd-open-data-mcp/mcp`, resolvedToolFace: null },
     ],
   },
-};
+});
 
 async function stubFacet() {
   const server = http.createServer((req, res) => {
     if (req.url === `/api/packs/${PACK_ID}`) {
-      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(DETAIL));
+      const base = `http://${req.headers.host}`;
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(detailFor(base)));
     } else {
       res.writeHead(404).end("{}");
     }

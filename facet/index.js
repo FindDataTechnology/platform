@@ -43,7 +43,7 @@ import { registerFleetRoutes } from "./fleets-routes.js";
 import { createRunDomainClient } from "./run-domain-client.js";
 import { machineSurfaceGuard } from "./machine-paths.js";
 import { startExportSchedule, plazaExportState } from "./plaza-export-schedule.js";
-import { getAgentEntries as getBridgeAgentEntries } from "../registry-bridge.js";
+import { getAgentEntries as getBridgeAgentEntries, getFaceList } from "../registry-bridge.js";
 
 const PORT = Number(process.env.PORT || 8080);
 const DATA_ROOT = process.env.FACET_DATA_ROOT || process.env.DATA_ROOT || path.resolve("data");
@@ -329,7 +329,7 @@ await initFacetMcpCatalog(app, {
   resolveUser,
   ...(process.env.SUPPLY_STORE_CATALOG === "1"
     ? {
-        entriesFn: () => supplyStore.catalogMcpEntries({ repoAnnotationFn: getRepoAnnotation }),
+        entriesFn: () => supplyStore.catalogMcpEntries({ repoAnnotationFn: getRepoAnnotation, faceEntries: getFaceList() }),
         skillsFn: () =>
           supplyStore.catalogSkillEntries({
             repoAnnotationFn: (name) => getRepoSkillAnnotation(name)?.annotation,

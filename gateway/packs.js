@@ -27,7 +27,7 @@ import path from "node:path";
 import express from "express";
 import { PACK_LIMITS, packLimits, validatePackManifest as validateManifest, validateRhythm, budgetMinutesError, modelIdError, DISPLAY_FIELDS, missingDisplayFields } from "../lib/pack-manifest.js";
 import { collectPublishVerdict, CREATOR_GROUP_REQUIRED } from "./pack-publish-gates.js";
-import { registryServerIndex } from "../registry-bridge.js";
+import { registryServerIndex, resolveMcpReference } from "../registry-bridge.js";
 import { localBindingServerNames } from "../lib/local-binding-servers.js";
 
 // One MCP-resolution verdict shared by every pack read face (detail + preview).
@@ -44,6 +44,29 @@ async function resolveMcpResolution(manifest) {
     console.warn(`[packs] registry server index unavailable (${e?.message || e}); MCP references render unverified`);
     return { serverIndex: null, localBindings };
   }
+}
+
+// Per-reference resolution carried on the detail response (openspec:
+// pack-face-references 3.1). The CLI consumes these instead of building
+// `${registry}/${name}/mcp` itself, so a face reference resolves to the same
+// endpoint here as at publish and install. A reference the index cannot place
+// keeps resolvedKind "unresolved" with a null endpoint — the honest signal the
+// CLI renders rather than guesses around.
+function withResolvedReferences(manifest, serverIndex) {
+  if (!(serverIndex instanceof Map) || !Array.isArray(manifest?.mcpServers)) return manifest;
+  return {
+    ...manifest,
+    mcpServers: manifest.mcpServers.map((ref) => {
+      if (!ref || typeof ref.registryName !== "string") return ref;
+      const r = resolveMcpReference({ name: ref.registryName, face: ref.face === true }, { index: serverIndex, mode: "install" });
+      return {
+        ...ref,
+        resolvedKind: r.kind,
+        resolvedEndpoint: r.endpoint ?? null,
+        resolvedToolFace: r.toolFace ?? null,
+      };
+    }),
+  };
 }
 import { getHarness } from "../lib/harness-catalog.js";
 import * as connectorBindingsModule from "../connector-bindings.js";
@@ -2151,6 +2174,9 @@ export function registerPackRoutes(app, {
     // supplies live/disabled entries. Best-effort — an unreachable index renders
     // references unverified rather than silently resolved or all-unresolved.
     const { serverIndex, localBindings } = await resolveMcpResolution(pack.manifest);
+    // 端点一致性（openspec: pack-face-references 3.1）：详情响应携带每条引用的
+    // 服务端解析结果，CLI 不再本地拼端点，face 与后端在此同一判据。
+    if (serverIndex instanceof Map) pack.manifest = withResolvedReferences(pack.manifest, serverIndex);
     const derived = deriveCapabilities(pack.manifest, { scope: "pack", toolRisk: TOOL_RISK_BY_SERVER, serverIndex, localBindings });
     const inlineSkillNames = new Set((pack.manifest?.skills ?? []).map((x) => x?.name).filter(Boolean));
     pack.capabilities = derived.capabilities.filter((c) => c.kind === "skill" && inlineSkillNames.has(c.name))

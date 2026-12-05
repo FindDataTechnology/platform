@@ -276,7 +276,7 @@ export const connectPathForRef = credentialRefs.connectPathForRef;
 async function installMcpRef(ref, { user }) {
   const name = ref.registryName;
   const item = { name, status: "unavailable" };
-  const entry = await extensionStore.findMarketMcpEntry(name);
+  const entry = await extensionStore.findMarketMcpEntry(name, { face: ref.face === true });
   // Market entries install the same way whichever channel sourced the catalog
   // (fix-facet-catalog-install-parity) — the origin label is a channel fact,
   // not an admission decision.
