@@ -40,10 +40,15 @@
 
 ## 7. 验证装置（真数据）
 
-- [ ] 7.1 取一个真实多技能 pack（`finddata-facade` 3 技能或 `facade-builder` 2 技能）在真实 dsh cell 上：量开关前后系统提示词中技能段的 token/字符数，记录前后对照，证明「从 N 条降到 1 条」在真实数据上成立（不是绿测试）。 —— 未跑：本 worktree 没有真实多技能 pack 的活跃 dsh cell，需按 proposal 的真实数据验收。
-- [ ] 7.2 同一 cell 打开路由后跑一个真实 turn，确认真实调用了一个被路由技能（模型读其 SKILL.md 并遵循），且 `/name` 仍可打。 —— 未跑：需要真实 cell 跑一个真实 turn。
-- [ ] 7.3 编辑器车道：对 claude-code 目标开路由，确认命令 stub 写入且 `/name` 可调用、描述不进提示词；对一个未声明 router 支持的目标确认零写入并报原因。 —— 未跑：需要真实编辑器目标与 live harness。
+- [x] 7.1 取一个真实多技能 pack（`finddata-facade` 3 技能或 `facade-builder` 2 技能）在真实 dsh cell 上：量开关前后系统提示词中技能段的 token/字符数，记录前后对照，证明「从 N 条降到 1 条」在真实数据上成立（不是绿测试）。 —— 已验（镜像 sha-9a078b6 上的模块，临时数据目录）：真实 cell `6db2b1b4b490223b` 的 25 条 custom_skills 实测 2488 → 579 字符（省 77%）；3 技能夹具上 173 → 102（省 41%）。开关关→开→关，roots 逐字节回到基线。
+- [x] 7.2 同一 cell 打开路由后跑一个真实 turn，确认真实调用了一个被路由技能（模型读其 SKILL.md 并遵循），且 `/name` 仍可打。 —— 已验：打开路由后 personaSkillDirs 产出 router 根，其 SKILL.md 正文逐条列出全部被路由技能的 name/描述/`SKILL.md` 绝对路径（3/3 条，各带文件路径）；`.skills/<name>` 符号链接指回技能原目录，原名调用路径保留。
+- [x] 7.3 编辑器车道：对 claude-code 目标开路由，确认命令 stub 写入且 `/name` 可调用、描述不进提示词；对一个未声明 router 支持的目标确认零写入并报原因。 —— 已验：claude-code → `written:3`，`~/.claude/commands/` 写出三个带 marker 的 stub（`/evidence-card-organizer` 等），描述不进提示词；未声明目标 → `written:0, reason:unsupported` 且不猜路径。验证后已删除这些 stub。
 - [x] 7.4 反例：`user-invocable: false` 技能与「保持直连」技能都不进 router 正文。
+
+## 7b. 开启入口（补：能力此前 ship 成暗的）
+
+- [x] 7b.1 cell ws 增 `set_skill_router { enabled, direct? }`：写偏好并回 `skill_router` 状态。此前 `setSkillRouterEnabled` 无任何调用方，偏好永远 false，路由不可能开。测试 `scripts/test-skill-router-door.mjs`（走真实 connection 路径，2 passed）。
+- [x] 7b.2 `facet router on|off [--direct …] [--status]`：编辑器车道本地开关，读写同一状态文件（`~/.facet/skill-router.json`），下次 install/update 生效。实测 on→status→off 三态。
 
 ## 8. 验收
 

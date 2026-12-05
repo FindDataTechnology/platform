@@ -80,6 +80,8 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
   facet prefs <agent-slug> [--key sk-…] [--wanxing <url>]
                           [--set-callback <url> <secret>] [--set-reap <minutes>]
                           [--clear callback|reap|all] [--show]
+  facet router on|off [--direct <skill>[,<skill>…]] [--status]
+                          # 本地技能路由开关（harness-skill-router）；--direct 列保持直连的技能
   facet key provision [--target <t>] [--key sk-…] [--router <url>]
                           [--email <e> --password <p>] [--group <id>] [--name <n>]
   facet key status [--key sk-…] [--router <url>]
@@ -172,6 +174,8 @@ function parseArgs(argv) {
     else if (a === "--limit") out.limit = rest.shift();
     else if (a === "--line") out.line = rest.shift();
     else if (a === "--species") out.species = rest.shift();
+    else if (a === "--direct") out.direct = String(rest.shift() ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    else if (a === "--status") out.showStatus = true;
     else if (a === "--json") out.json = true;
     else if (a === "--new") out.fresh = true;
     else if (a === "--set-callback") {
@@ -2400,6 +2404,25 @@ async function selfTestRun(opts) {
   console.log(`\n自检通过（${results.length} 项，target=${target}）。`);
 }
 
+// Local skill-routing switch (harness-skill-router). Without a door the pref
+// could never be turned on, so the whole capability ships dark. Shares the
+// same state file the CLI reads at install time (`skillRouterStatePath`).
+async function routerRun(opts) {
+  const state = await readSkillRouterState();
+  const arg = String(opts.packRef ?? "").trim();
+  if (opts.showStatus || (!arg && !opts.direct)) {
+    console.log(`技能路由：${state.enabled ? "开" : "关"}${state.direct.length ? `（直连：${state.direct.join(", ")}）` : ""}`);
+    return;
+  }
+  if (arg !== "on" && arg !== "off") throw new Error("用法：facet router on|off [--direct <skill,…>] [--status]");
+  const next = await writeSkillRouterState({
+    enabled: arg === "on",
+    direct: opts.direct ?? state.direct,
+  });
+  console.log(`技能路由已${next.enabled ? "打开" : "关闭"}${next.direct.length ? `（直连：${next.direct.join(", ")}）` : ""}。`);
+  if (next.enabled) console.log("下次 install 时按各目标的 catalog 能力写 router 与 stub；已装目标用 facet update --target <t> 重写。");
+}
+
 async function listRun(opts) {
   const listing = await fetchListing(opts);
   if (opts.json) {
@@ -2729,6 +2752,7 @@ if (isMain) {
     else if (opts.command === "connect") await connectRun(opts);
     else if (opts.command === "auth") await authRun(opts);
     else if (opts.command === "prefs") await prefs(opts);
+    else if (opts.command === "router") await routerRun(opts);
     else if (opts.command === "key") await keyRun(opts);
     else if (opts.command === "bind") await bindRun(opts);
     else if (opts.command === "bridge") await bridgeRun(opts);
