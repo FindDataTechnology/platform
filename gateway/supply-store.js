@@ -536,8 +536,46 @@ export function createSupplyStore({ file, gatewayBase = "", now = () => Date.now
   // candidates fall back to the gateway-derived URL (same guard semantics as
   // the bridge's consumerEndpointFor — one posture, two planes).
   // Disabled rows drop; visibility is carried for the fail-closed branch.
-  const catalogMcpEntries = ({ repoAnnotationFn = null } = {}) =>
-    listMcpServers()
+  // Enabled aggregated faces as their own mcp entries (openspec:
+  // pack-face-references 4.2): a face is not a backend server and is never
+  // deduped against a same-named one — both appear, each labelled. faces come
+  // from registry-bridge's resolveFaceList via the caller (this module
+  // deliberately does not import the bridge). Visibility is public: a face's
+  // scope gate lives on /virtual/<face>/mcp and bites at connect time, so the
+  // card is a catalogue fact, not a grant.
+  const faceCatalogEntry = (f) => {
+    const aliases = Array.isArray(f.aliases) ? f.aliases : null;
+    return {
+      name: f.name,
+      displayName: f.name,
+      description: "",
+      category: "Aggregated face",
+      icon: "layers",
+      configTemplate: {
+        url: f.endpoint,
+        headers: { Authorization: "Bearer <your_token>" },
+      },
+      installInstructions: "Aggregated registry face served through your MCP gateway. Fill in your gateway access token.",
+      origin: "supply-store",
+      groups: [],
+      visibility: "public",
+      kind: "face",
+      members: Array.isArray(f.members) ? f.members : [],
+      aliasCount: aliases ? aliases.length : null,
+      toolList: aliases,
+      toolDetails: aliases ? aliases.map((a) => ({ name: a, description: "" })) : null,
+      numTools: aliases ? aliases.length : null,
+      license: null,
+      providerOrganization: null,
+      tags: [],
+      deployment: null,
+      credentialRef: null,
+      annotations: null,
+    };
+  };
+
+  const catalogMcpEntries = ({ repoAnnotationFn = null, faceEntries = [] } = {}) => {
+    const servers = listMcpServers()
       .filter((r) => r.is_enabled !== 0)
       .map((r) => {
         const name = r.id.startsWith("/") ? r.id.slice(1) : r.id;
@@ -575,6 +613,8 @@ export function createSupplyStore({ file, gatewayBase = "", now = () => Date.now
           annotations,
         };
       });
+    return [...servers, ...(Array.isArray(faceEntries) ? faceEntries.map(faceCatalogEntry) : [])];
+  };
 
   const catalogSkillEntries = ({ repoAnnotationFn = null } = {}) =>
     listSkills()

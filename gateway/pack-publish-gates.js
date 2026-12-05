@@ -15,22 +15,18 @@
 
 import { PACK_LIMITS, skillAggregateChars, validatePackManifest as validateManifest, missingDisplayFields } from "../lib/pack-manifest.js";
 import {
-  declaredToolsByServer,
   toolGateErrors,
   probeMcpToolNames,
   toolFaceErrors,
   toolClosureErrors,
   skillDeclarationErrors,
+  mcpReferenceErrors,
 } from "../lib/publish-tool-gate.js";
 import { localeCoverage, officialEnGateBody, officialEnGateEnabled } from "../lib/pack-locale-coverage.js";
 import { resolveBundleSafe } from "../bundle-manifest.js";
 import { parseFleetTemplate } from "../server/fleet-template.js";
-import { registryServerIndex } from "../registry-bridge.js";
+import { registryServerIndex, resolveMcpReference } from "../registry-bridge.js";
 import { sellabilityGate } from "./pack-sellability-gate.js";
-
-// True when the manifest declares any tool leaf names (pack-level allowTools
-// or per-role mcpTools) — the publish tool gate's consultation predicate.
-const declaresTools = (manifest) => declaredToolsByServer(manifest).size > 0;
 
 // Explicit tool-face gate mode (pack-tool-declaration-gate): off skips the
 // gate, warn (the default, and the authoring repo's backfill window) logs the
@@ -109,12 +105,24 @@ function builtinServers() {
 async function runPublishToolGate(manifest) {
   const index = await registryServerIndex();
   const builtin = builtinServers();
-  return toolGateErrors(manifest, (name) => index.get(name) ?? null, {
+  // A face reference validates against the FACE's alias set, not a same-named
+  // backend server's surface — the index holds both, so pick by the declared
+  // face flag (openspec: pack-face-references).
+  const faceNames = new Set(
+    (Array.isArray(manifest?.mcpServers) ? manifest.mcpServers : [])
+      .filter((m) => m?.face === true && typeof m.registryName === "string")
+      .map((m) => m.registryName),
+  );
+  const serverInfo = (name) =>
+    resolveMcpReference({ name, face: faceNames.has(name) }, { index, mode: "publish" }).entry ?? null;
+  const gate = await toolGateErrors(manifest, serverInfo, {
     probe: (endpoint) => probeMcpToolNames(endpoint),
     logger: console,
     isBuiltinServer: (name) => builtin.has(name),
     builtinRefMode: builtinRefMode(),
   });
+  const referenceErrors = mcpReferenceErrors(manifest, { index, mode: "publish" });
+  return { errors: [...gate.errors, ...referenceErrors], notes: gate.notes };
 }
 
 //
@@ -324,14 +332,16 @@ export async function collectPublishVerdict(manifest, { shortCircuit = false, pr
     });
     if (shortCircuit) return items;
   }
-  // Tool-declaration gate (add-mcp-tool-scoping D5): registry tool_list
-  // cross-check with one live-probe fallback per server, plus commercial
-  // closure for surface-registered entries. Consulted ONLY when the
-  // manifest declares tool names — a pack without declarations publishes
+  // Tool-declaration and reference-resolution gate (add-mcp-tool-scoping D5;
+  // openspec: pack-face-references): registry tool_list cross-check with one
+  // live-probe fallback per server, commercial closure for surface-registered
+  // entries, and same-name face/backend ambiguity refusal. Consulted whenever
+  // the manifest carries MCP references — a reference-free pack publishes
   // exactly as before (no registry round-trip at all).
   // (Both predicates tolerate malformed shapes — validate's collect mode
   // reaches them with a manifest the structural gate already rejected.)
-  if (declaresTools(manifest)) {
+  const hasMcpReferences = Array.isArray(manifest?.mcpServers) && manifest.mcpServers.length > 0;
+  if (hasMcpReferences) {
     let gate;
     try {
       gate = await runPublishToolGate(manifest);
