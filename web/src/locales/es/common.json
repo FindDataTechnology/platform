@@ -603,7 +603,9 @@
       "memory": "Resumen de memoria",
       "team": "Contexto de equipo",
       "documents": "Documentos adjuntos"
-    }
+    },
+    "activityDoneWait": "Espera de {{wait}}s · Pensó {{seconds}}s",
+    "activityDoneWaitTimed": "Espera de {{wait}}s · Pensó {{seconds}}s · {{count}} pasos"
   },
   "markdown": {
     "copy": "Copiar",

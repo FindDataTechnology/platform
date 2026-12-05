@@ -13,7 +13,7 @@ export type { WsStatus, SocketFactory, SocketHandle, WsClientOptions } from "./w
 
 // Chat state machine + wiring seams (platform UI injects the sink).
 export { useChatStore, setChatErrorSink, setStoreExposer } from "./store/chat-store";
-export type { ConnStatus, Block, Turn } from "./store/chat-store";
+export type { ConnStatus, Block, Turn, TurnWithSendAt, AssistantTurnWithSendAt } from "./store/chat-store";
 // Conversation contract (openspec: unify-conversation-surface): the shared
 // block/turn model, host context, transport adapters and controller seam.
 export { semanticKindOf, renderHostContext, HOST_CONTEXT_PREFIX } from "./conversation/model";

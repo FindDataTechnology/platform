@@ -603,7 +603,9 @@
       "memory": "Memory digest",
       "team": "Team context",
       "documents": "Attached documents"
-    }
+    },
+    "activityDoneWait": "Waited {{wait}}s · Thought {{seconds}}s",
+    "activityDoneWaitTimed": "Waited {{wait}}s · Thought {{seconds}}s · {{count}} steps"
   },
   "markdown": {
     "copy": "Copy",
