@@ -176,12 +176,10 @@ export function registerFacetMcpRoutes(app, {
   // answers empty rather than the whole 705-tool inventory — this endpoint
   // must not become a back door around "the card list payload carries no tool
   // surface".
-  app.get("/api/mcp-catalog/tools", async (req, res) => {
-    if (typeof refreshFn === "function") await refreshFn().catch(() => {});
-    const needle = String(req.query.q ?? "").trim().toLowerCase();
-    if (!needle) return res.json({ results: [] });
-    const viewer = resolveUser(req);
-    const locale = requestLocale(req);
+  // The tool search itself, shared by its own route and the cross-species
+  // fan-out (add-cross-species-catalog-search): one predicate, two callers —
+  // a term that finds a tool here must find it there too.
+  const searchTools = (needle, viewer, locale) => {
     const results = [];
     for (const entry of entriesFn()) {
       if (!visibleTo(entry, viewer)) continue;
@@ -200,7 +198,14 @@ export function registerFacetMcpRoutes(app, {
         results.push(row);
       }
     }
-    res.json({ results });
+    return results;
+  };
+
+  app.get("/api/mcp-catalog/tools", async (req, res) => {
+    if (typeof refreshFn === "function") await refreshFn().catch(() => {});
+    const needle = String(req.query.q ?? "").trim().toLowerCase();
+    if (!needle) return res.json({ results: [] });
+    res.json({ results: searchTools(needle, resolveUser(req), requestLocale(req)) });
   });
 
   // Per-server depth view (add-facet-infra-pages): tool surface + provenance.
@@ -282,7 +287,22 @@ export function registerFacetMcpRoutes(app, {
     }
   });
 
-  return { listVisible, listSkills, visibleTo, internalRead };
+  // Skills search, the tool search's mirror: match the same fields the skills
+  // card renders (annotation name/summary, display name, description, tags).
+  const searchSkills = (needle, viewer, locale) => {
+    const out = [];
+    for (const row of listSkills(skillsFn(), viewer, locale)) {
+      const ann = row.annotation ?? {};
+      const haystack = [row.name, row.displayName, row.description, ann.name ?? "", ann.summary ?? "", (row.tags ?? []).join(" ")]
+        .join("\n")
+        .toLowerCase();
+      if (!haystack.includes(needle)) continue;
+      out.push(row);
+    }
+    return out;
+  };
+
+  return { listVisible, listSkills, visibleTo, internalRead, searchTools, searchSkills };
 }
 
 // Boot wiring: start the bridge's TTL refresh against the real registry and

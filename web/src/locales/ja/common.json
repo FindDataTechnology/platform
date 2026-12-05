@@ -6625,7 +6625,15 @@
     "openSkill": "スキルの詳細を見る",
     "undescribed": "登録済みですが、まだ説明が書かれていません。",
     "emptyNextMarket": "エージェントマーケットへ",
-    "emptyNextGuide": "ガイドを見る"
+    "emptyNextGuide": "ガイドを見る",
+    "searchAllPlaceholder": "すべての種別を検索…",
+    "allSearch": {
+      "empty": "「{{q}}」に一致する素材はありません。",
+      "count": "{{n}} 件",
+      "groupEmpty": "この種別には一致なし。",
+      "unavailable": "{{species}}は今回検索できませんでした（一致なしとは異なります）。",
+      "unavailableShort": "取得不可"
+    }
   },
   "packPage": {
     "detail": {

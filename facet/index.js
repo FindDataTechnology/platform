@@ -325,7 +325,7 @@ registerSupplyStoreRoutes(app, {
 // pass the `.annotation` unwrap, matching mapSkill's merge shape. Missing or
 // corrupt file → empty map → entries render unannotated, never a failure.
 loadRepoAnnotations(bundledJson("market-annotations.json"));
-await initFacetMcpCatalog(app, {
+const mcpCatalog = await initFacetMcpCatalog(app, {
   resolveUser,
   ...(process.env.SUPPLY_STORE_CATALOG === "1"
     ? {
@@ -344,6 +344,20 @@ await initFacetMcpCatalog(app, {
 // TTL sources never block boot and never fabricate rows.
 initSupplyCatalog(app, {
   resolveUser,
+  // Cross-species search (add-cross-species-catalog-search): every searcher
+  // reads the SAME in-process projection its own tab renders, so "全部" search
+  // cannot disagree with a single-species tab. Each factory receives the
+  // request's viewer/locale and returns `(needle) => rows | throws`.
+  searchSearchers: {
+    skill: ({ viewer, locale }) => (needle) => mcpCatalog.searchSkills(needle, viewer, locale),
+    mcp: ({ viewer, locale }) => (needle) => mcpCatalog.searchTools(needle, viewer, locale),
+    // pack search rides the registry's own list (name/description/tags, plus
+    // the locale overlay track) — the same clause /api/packs?search= uses.
+    pack: ({ viewer, locale }) => (needle) => {
+      const visible = viewer && viewer.email !== "" ? viewer : { email: "", admin: false };
+      return registry.list({ search: needle, page: 1, pageSize: 50, viewer: visible, locale }).packs ?? [];
+    },
+  },
   // 策展注释轨：此前 facade 物种完全没有注释轨道，zhFallbackAnnotation 把中文
   // 灌进五个语言槽，英文界面下 56 支 agent 全中文。轨在
   // market-annotations.json 的 `facades` 键（按 slug 索引，大小写不敏感）——

@@ -17,11 +17,14 @@ import { useTranslation } from "react-i18next";
 import {
   SPECIES_SPECS,
   fetchSpecies,
+  fetchCatalogSearch,
+  searchHitCount,
   splitAnchors,
   defaultView,
   resolvePreviewRow,
   type CatalogItem,
   type PreviewRow as ModelPreviewRow,
+  type SearchGroup,
   type Species,
 } from "./catalog-model";
 import { ServerDepth } from "./ServerDepth";
@@ -88,6 +91,12 @@ export function CatalogView({
   // 只在 MCP 页签、且条目过滤无命中时出现——有命中就让位给条目本身。
   const [toolHits, setToolHits] = useState<{ server: string; tool: string; name: string | null; summary: string | null }[] | null>(null);
   const [toolSearchOn, setToolSearchOn] = useState(false);
+  // Cross-species search on the "all" tab (add-cross-species-catalog-search):
+  // one query fans out to /api/supply-catalog/search, results grouped by
+  // species. `undefined` = not searched yet; `null` = the search itself failed
+  // (say "could not read", never "nothing found"); an array = a real answer.
+  const [allSearch, setAllSearch] = useState<SearchGroup[] | null | undefined>(undefined);
+  const [allSearching, setAllSearching] = useState(false);
   const { locale } = useLanguage();
   // 详情已是独立页（pack-detail-as-page 5.2）：pack 卡片链到同一个详情地址，
   // 目录的页签与搜索词由 hash 的 ?species= 保留，往返回到原处。
@@ -196,6 +205,39 @@ export function CatalogView({
     return () => clearTimeout(timer);
   }, [tab, query, filtered.length, base, locale]);
 
+  // Cross-species search (add-cross-species-catalog-search 2.1): the "all" tab
+  // is otherwise a navigation page; with a query it becomes a real result page.
+  // Single-species tabs keep their local filter above — this effect only runs
+  // for "all". Debounced so typing does not fire a fan-out per keystroke.
+  useEffect(() => {
+    const q = query.trim();
+    if (tab !== "all" || !q) {
+      setAllSearch(undefined);
+      setAllSearching(false);
+      return;
+    }
+    let alive = true;
+    setAllSearching(true);
+    const timer = setTimeout(() => {
+      fetchCatalogSearch(q, { base, locale })
+        .then((groups) => {
+          if (!alive) return;
+          setAllSearch(groups);
+          setAllSearching(false);
+        })
+        .catch(() => {
+          if (alive) {
+            setAllSearch(null);
+            setAllSearching(false);
+          }
+        });
+    }, 200);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [tab, query, base, locale]);
+
   // 数据锚按浏览价值分层（facet-catalog-species-curation D1）：461 个 SPY_ma5
   // 这类单项指标对逛广场的人零价值，22 个数据源才是「寻数有什么数据」的答案。
   // 默认只列 source，指标折在「另有 N 个」后面——**不删数据**，端点与机器面
@@ -273,7 +315,28 @@ export function CatalogView({
       </div>
 
       {tab === "all" ? (
-        <AllSpecies counts={counts} preview={preview} onPick={pickTab} locale={locale} />
+        <>
+          {/* 统一搜索框（add-cross-species-catalog-search 2.1）：有词就变结果页，
+              没有就保持导航页。占位文案点明它跨物种，免得读者以为它像单物种页签
+              那样只筛当前页。 */}
+          <input
+            type="search"
+            className="w-full max-w-sm rounded-md border border-border bg-background px-3 py-2 text-sm"
+            placeholder={t("catalog.searchAllPlaceholder")}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1);
+              writeCatalogState(tab, e.target.value);
+            }}
+            data-testid="catalog-search-all"
+          />
+          {query.trim() ? (
+            <AllSpeciesSearch groups={allSearch} searching={allSearching} query={query.trim()} onPick={pickTab} />
+          ) : (
+            <AllSpecies counts={counts} preview={preview} onPick={pickTab} locale={locale} />
+          )}
+        </>
       ) : (
         <>
           {/* 每个物种一句可读说明（facet-catalog-species-curation 1.x）：
@@ -659,6 +722,96 @@ function SkillDetail({ item, onBack }: { item: CatalogItem; onBack: () => void }
           </div>
         ))}
       </dl>
+    </div>
+  );
+}
+
+/** 「全部」页签的跨物种搜索结果（add-cross-species-catalog-search 2.1/2.2）：
+ *  按物种分组、每组标题带计数、可折叠。三态如实区分：读不到 / 搜过为空 / 有命中。 */
+function AllSpeciesSearch({
+  groups,
+  searching,
+  query,
+  onPick,
+}: {
+  groups: SearchGroup[] | null | undefined;
+  searching: boolean;
+  query: string;
+  onPick: (t: Tab) => void;
+}) {
+  const { t } = useTranslation();
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  if (searching || groups === undefined) {
+    return (
+      <p className="text-sm text-muted-foreground" data-testid="catalog-all-search-loading">
+        {t("catalog.loading")}
+      </p>
+    );
+  }
+  // null = 扇出失败：说「读不到」，绝不说「没有匹配」。
+  if (groups === null) {
+    return (
+      <p className="text-sm text-destructive" data-testid="catalog-all-search-error">
+        {t("catalog.toolSearch.unavailable")}
+      </p>
+    );
+  }
+  const hits = searchHitCount(groups);
+  // 零命中（而且没有任何物种不可读时）就是真的没有——一句诚实的「未找到」。
+  if (hits === 0 && groups.length === 0) {
+    return (
+      <p className="text-sm text-muted-foreground" data-testid="catalog-all-search-empty">
+        {t("catalog.allSearch.empty", { q: query })}
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-4" data-testid="catalog-all-search">
+      {groups.map((g) => {
+        const isCollapsed = collapsed[g.species] === true;
+        return (
+          <section key={g.species} className="space-y-2" data-testid={`catalog-all-search-group-${g.species}`}>
+            <button
+              type="button"
+              onClick={() => setCollapsed((c) => ({ ...c, [g.species]: !isCollapsed }))}
+              className="flex w-full items-baseline justify-between gap-2 border-b border-border/40 pb-1 text-left"
+              data-testid={`catalog-all-search-toggle-${g.species}`}
+            >
+              <span className="text-sm font-medium">{t(`catalog.species.${g.species}`, g.species)}</span>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {/* 不可读的物种把条目数换成「不可读」——它没有数字可报，写 0 会撒谎。 */}
+                {g.unavailable ? t("catalog.allSearch.unavailableShort") : t("catalog.allSearch.count", { n: g.items.length })}
+              </span>
+            </button>
+            {g.unavailable ? (
+              <p className="text-xs text-muted-foreground" data-testid={`catalog-all-search-unavailable-${g.species}`}>
+                {t("catalog.allSearch.unavailable", { species: t(`catalog.species.${g.species}`, g.species) })}
+              </p>
+            ) : isCollapsed ? null : g.items.length === 0 ? (
+              <p className="text-xs text-muted-foreground" data-testid={`catalog-all-search-group-empty-${g.species}`}>
+                {t("catalog.allSearch.groupEmpty")}
+              </p>
+            ) : (
+              <div
+                className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+                data-testid={`catalog-all-search-grid-${g.species}`}
+              >
+                {g.items.map((item) => (
+                  <Card
+                    key={item.key}
+                    item={item}
+                    onOpenDepth={() => onPick(item.species)}
+                    onOpenDetail={() => {
+                      if (item.detail) window.location.hash = `#/packs/${encodeURIComponent(item.id)}`;
+                      else onPick(item.species);
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }
