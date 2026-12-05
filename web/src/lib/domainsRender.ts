@@ -24,7 +24,23 @@ export type DomainEvidence = {
   reset_ok: boolean | null;
   fresh: boolean;
 };
-export type DomainBacking = { kind: "pack" | "recipe" | "none"; packs: string[]; packBindings?: { packId: string; displayName: string; role: string; requirement: string }[] | null; recipe: string | null };
+type PackRef = string | { displayName?: string; packId?: string };
+export type DomainBacking = { kind: "pack" | "recipe" | "none"; packs: PackRef[]; packBindings?: { packId: string; displayName: string; role: string; requirement: string }[] | null; recipe: string | null };
+
+/** Pack names for display, tolerant of both payload shapes.
+ *
+ *  `packs[]` used to be plain names; the structured-binding migration (2026-11)
+ *  turned each entry into `{ packId, displayName, ... }` in the same field.
+ *  Rendering the array directly then printed "[object Object]" in production
+ *  (facet domain detail footer, 2026-12-06) while every fixture kept strings.
+ *  Structured bindings win when present; otherwise accept both element shapes. */
+export function packLabels(backing: DomainBacking | null | undefined): string[] {
+  const bindings = backing?.packBindings ?? [];
+  if (bindings.length) return bindings.map((b) => b.displayName).filter(Boolean);
+  return (backing?.packs ?? [])
+    .map((p) => (typeof p === "string" ? p : p?.displayName ?? p?.packId ?? ""))
+    .filter(Boolean);
+}
 export type Domain = {
   id: string; label: string; label_en?: string;
   tagline: string; tagline_en?: string;

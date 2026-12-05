@@ -50,7 +50,9 @@ export function DomainDetailView({ id }: { id: string }) {
   if (!d) return <p className="p-6 text-sm text-muted-foreground">{zh ? "找不到这个领域。" : "Domain not found."}</p>;
 
   const bindings = d.backing?.packBindings ?? [];
-  const showInstall = user !== undefined && bindings.length > 0;
+  // 只有登录后才谈安装态：匿名时 user 是 null，早先的判断（!== undefined）
+  // 会把 8 个套装都渲染成永远「加载中…」，同时再重复一条「登录后可查看」。
+  const showInstall = typeof user === "string" && bindings.length > 0;
 
   return (
     <>

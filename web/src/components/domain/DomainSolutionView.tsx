@@ -3,7 +3,7 @@
 // hero, an asymmetric 12-column core, then the try-it walkthrough band.
 // Pages own data loading, routing and the back link; this file owns the shape.
 import { useState, type ReactNode } from "react";
-import type { Domain } from "@/lib/domainsRender";
+import { packLabels, type Domain } from "@/lib/domainsRender";
 
 const DEMO = "https://demo.finddatatech.cloud";
 const MARKET = "https://facet.finddatatech.cloud/";
@@ -169,7 +169,7 @@ function DemoBand({ d, zh }: { d: Domain; zh: boolean }) {
           {d.backing?.packs?.length ? (
             <>
               {zh ? "可装套装：" : "Installable bundle: "}
-              <strong>{d.backing.packs.join(" · ")}</strong> · <a href={`${MARKET}#/packs`} target="_blank" rel="noopener noreferrer" className="text-primary no-underline">{zh ? "去谦面市场找套装" : "Find the bundle in the Facet market"} ↗</a>
+              <strong>{packLabels(d.backing).join(" · ")}</strong> · <a href={`${MARKET}#/packs`} target="_blank" rel="noopener noreferrer" className="text-primary no-underline">{zh ? "去谦面市场找套装" : "Find the bundle in the Facet market"} ↗</a>
             </>
           ) : demo.entry ? (
             <a href={demo.entry.url} target="_blank" rel="noopener noreferrer" className="text-primary no-underline">{channelLabel(demo.channels?.[0] ?? "product")} ↗</a>
@@ -317,7 +317,7 @@ export function DomainSolutionView({
                         <span className="font-mono text-[0.66rem] text-muted-foreground">{pb.requirement === "required" ? (zh ? "必需" : "req") : (zh ? "可选" : "opt")}</span>
                       </li>
                     ))
-                  ) : included.packs.map((p) => (
+                  ) : packLabels(d.backing).map((p) => (
                     <li key={p}><a href={`${MARKET}#/packs`} target="_blank" rel="noopener noreferrer" className="text-primary no-underline hover:underline">{p}</a></li>
                   ))}
                 </ul>
