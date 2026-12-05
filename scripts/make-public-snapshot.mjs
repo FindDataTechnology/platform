@@ -381,6 +381,9 @@ const EXCLUDE_PATHS = new Set([
   // internal ops test: fleet-scheduler fixtures carry tailnet IPs and cluster
   // node names (add-fleet-scheduler); same class as the board test above.
   "scripts/test-fleet-scheduler.mjs",
+  // internal ops test: placement-fallback fixtures carry tailnet IPs (dead/live
+  // runner rows) — same class as the fleet-scheduler test above.
+  "scripts/test-fleet-placement-fallback.mjs",
   // internal IM ops script (2026-11-21 a9ad1e548): creates the owner's own
   // bot binding and flips the bot transport — its header quotes a tailnet
   // FD_BOT_URL example. Internal plumbing with no product surface, same class
