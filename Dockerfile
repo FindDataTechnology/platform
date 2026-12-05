@@ -237,6 +237,8 @@ RUN npm run web:build
 # the build/relay/GitOps pipelines single-tracked; the SPA is ~500KB.
 # Remove stale dist before build to bust Docker layer cache on domains.json.
 RUN rm -rf facet/web/dist && npm --prefix facet/web run build
+# Force-copy domains.json from source (bypasses Vite/buildx cache).
+RUN cp facet/web/public/domains.json facet/web/dist/domains.json
 
 # ── Runtime ──────────────────────────────────────────────────────────────────
 FROM ${BASE_IMAGE} AS runtime
