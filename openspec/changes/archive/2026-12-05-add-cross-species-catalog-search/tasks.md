@@ -13,6 +13,6 @@
 
 ## 3. 验收
 
-- [x] 3.1 真机：全部 tab 搜「回测」「合规」「law」各有跨物种分组结果；搜无匹配词显式 0。 — 产线 pod 内实测真数据：回测 pack=8/skill=0/mcp=2/facade=1/anchor=0；合规 pack=5/skill=10/mcp=1；law pack=2/skill=68/mcp=13/facade=1。
+- [x] 3.1 真机：全部 tab 搜「回测」「合规」「law」各有跨物种分组结果；搜无匹配词显式 0。 — 产线 pod 内实测真数据：回测 pack=8/skill=0/mcp=2/facade=1/anchor=0；合规 pack=5/skill=10/mcp=1；law pack=2/skill=68/mcp=13/facade=1。 浏览器真机（ego，facet.finddatatech.cloud，镜像 sha-9a078b6）：回测 → pack 8 条 / mcp 2 条 / facade 1 条；合规 → pack 5 / skill 10 / mcp 1；law → skill 68 / mcp 13 / pack 2；zzzznomatch → 「没有找到与「zzzznomatch」相关的素材。」；清空回导航态。单物种 mcp tab 仍用原搜索框、行为不变。
 - [x] 3.2 负例：某物种不可用 → 该组标不可读；其余组不受影响。 — 单测两条（抛错 + 非数组），路由级一条（injected skill 抛错、pack 正常）。
 - [x] 3.3 性能：一次扇出，非前端 N 次串行请求。 — 客户端只发一个 `GET /api/supply-catalog/search`；searcher 都在进程内读已有投影，无额外往返。
