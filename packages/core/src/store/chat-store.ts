@@ -36,6 +36,14 @@ import type {
 import type { Turn } from "../conversation/model";
 import { applyTurnEvent } from "../conversation/turn-stream";
 
+// UI-only send clock (honest-wait-timing): the client timestamp when the user
+// hit send. Rides the optimistic user turn and is stamped onto the assistant
+// turn it answers at agent_start, so the activity header can show the user's
+// real wait (queue + first byte) instead of activity-only duration. Optional
+// everywhere: history reloads and other consumers never carry it.
+export type TurnWithSendAt = Turn & { sentAt?: number };
+export type AssistantTurnWithSendAt = Extract<TurnWithSendAt, { role: "assistant" }>;
+
 export interface PendingPrompt {
   id: string;
   text: string;
@@ -280,7 +288,7 @@ const nextId = () => `t${++uid}`;
 // prop reference) while every earlier turn keeps its reference and bails —
 // O(1) per streamed delta. Mutating the tail in place would leave the memo
 // comparing identical references and the streaming turn would never update.
-function currentAssistant(turns: Turn[]): Turn & { role: "assistant" } {
+function currentAssistant(turns: TurnWithSendAt[]): AssistantTurnWithSendAt {
   const tail = turns[turns.length - 1];
   if (tail && tail.role === "assistant" && tail.streaming) {
     // A live event on the tail means the view is receiving the run again —
@@ -293,6 +301,20 @@ function currentAssistant(turns: Turn[]): Turn & { role: "assistant" } {
   const fresh: Turn = { id: nextId(), role: "assistant", blocks: [], streaming: true };
   turns.push(fresh);
   return fresh;
+}
+
+// Stamp the send time of the user turn this assistant turn answers
+// (honest-wait-timing) — read by the activity header, no store lookup.
+function stampSendAt(turns: TurnWithSendAt[]) {
+  const a = turns[turns.length - 1];
+  if (!a || a.role !== "assistant" || a.sentAt != null) return;
+  for (let i = turns.length - 2; i >= 0; i--) {
+    const t = turns[i];
+    if (t.role === "user" && t.sentAt != null) {
+      turns[turns.length - 1] = { ...a, sentAt: t.sentAt };
+      return;
+    }
+  }
 }
 
 // The activity clock: opens when the first non-text block lands on the turn,
@@ -937,15 +959,24 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
       // fragment to the same hole, which is why it never surfaced there).
       const out = ((): Partial<State> | undefined => {
       switch (m.type) {
-        case "user":
-          turns.push({
-            id: nextId(),
-            role: "user",
-            text: m.text,
-            // The delegation aggregator's summary turn arrives as a user echo
-            // with the taskSummary flag — clients style it task-authored.
-            ...(m.taskSummary ? { taskSummary: true } : {}),
-          });
+        case "user": {
+          // The optimistic bubble (addUserTurnOptimistic) is still the tail
+          // when the echo lands: yield to it and carry its send clock so the
+          // turn the assistant answers is stamped with the real send time.
+          const tailUser = turns[turns.length - 1];
+          if (tailUser && tailUser.role === "user" && tailUser.text === m.text && tailUser.sentAt != null) {
+            turns[turns.length - 1] = { ...tailUser, text: m.text };
+          } else {
+            turns.push({
+              id: nextId(),
+              role: "user",
+              text: m.text,
+              // The delegation aggregator's summary turn arrives as a user echo
+              // with the taskSummary flag — clients style it task-authored.
+              ...(m.taskSummary ? { taskSummary: true } : {}),
+              sentAt: Date.now(),
+            });
+          }
           // A new prompt's echo ends any suppression from a prior stop, and
           // an accepted prompt proves the quota has recovered (fresh
           // connection or new budget) — carry the count when the server
@@ -956,10 +987,14 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
             demoExhausted: null,
             ...(typeof m.budgetLeft === "number" ? { demoBudgetLeft: m.budgetLeft } : {}),
           };
+          }
 
         case "agent_start":
           // Fresh assistant turn only when there isn't already an open one.
           currentAssistant(turns);
+          // honest-wait-timing: the activity header reads the send time off
+          // the turn object, so stamp the prompt this turn answers.
+          stampSendAt(turns);
           // The runtime is awake and the turn owns the floor now.
           useChatStore.setState({ awaitingRuntimeSince: null });
           // The dispatch handoff (concurrent-chat-sessions): a queued prompt
@@ -1528,7 +1563,7 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
     set((state) => {
       const pre = flushIntoTurns(state);
       const turns = pre ? pre.turns : state.turns;
-      return { turns: [...turns, { id: nextId(), role: "user", text }] };
+      return { turns: [...turns, { id: nextId(), role: "user", text, sentAt: Date.now() }] };
     });
   },
 

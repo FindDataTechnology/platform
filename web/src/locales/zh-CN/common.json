@@ -603,7 +603,9 @@
       "memory": "记忆摘要",
       "team": "团队上下文",
       "documents": "附件文档"
-    }
+    },
+    "activityDoneWait": "已等待 {{wait}} 秒 · 思考 {{seconds}} 秒",
+    "activityDoneWaitTimed": "已等待 {{wait}} 秒 · 思考 {{seconds}} 秒 · 执行了 {{count}} 步"
   },
   "markdown": {
     "copy": "复制",

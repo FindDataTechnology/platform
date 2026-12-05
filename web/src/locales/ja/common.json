@@ -603,7 +603,9 @@
       "memory": "記憶ダイジェスト",
       "team": "チームコンテキスト",
       "documents": "添付ドキュメント"
-    }
+    },
+    "activityDoneWait": "{{wait}}秒待機 · {{seconds}}秒思考",
+    "activityDoneWaitTimed": "{{wait}}秒待機 · {{seconds}}秒思考 · {{count}}ステップ"
   },
   "markdown": {
     "copy": "コピー",
