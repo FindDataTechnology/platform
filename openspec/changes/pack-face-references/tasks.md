@@ -19,14 +19,14 @@
 - [x] 3.1 pack 详情响应（服务端）带每条 MCP 引用的 `resolvedEndpoint`、`resolvedKind`、`resolvedToolFace`，由服务端 `resolveMcpReference(mode: "install")` 产出。
 - [x] 3.2 `facet/cli/facet.js::writeMcpConfig()` 与端点打印改为消费详情里的 `resolvedEndpoint`，删除本地 `${registry}/${registryName}/mcp` 拼接；详情缺字段时如实报「服务端未给出解析结果」，不本地猜。
 - [x] 3.3 cell 安装路径（`server/routes/packs.js` / `gateway/packs.js` 的安装组装）同样消费服务端解析结果；face 引用不做本地绑定。
-- [ ] 3.4 契约测试：同一 pack 的详情响应端点 === CLI 写入端点 === 目录卡片端点（逐字节）；face 引用在安装报告中标注为聚合面。
+- [x] 3.4 契约测试：同一 pack 的详情响应端点 === CLI 写入端点 === 目录卡片端点（逐字节）；face 引用在安装报告中标注为聚合面。
 
 ## 4. 供给目录的 face 条目
 
 - [x] 4.1 `registry-bridge.js` 导出可复用的 face 列表（今天 `mergeVirtualFaces` 是内部函数），返回 `[{name, path, members, aliases, endpoint}]`，仅已启用 face。
 - [x] 4.2 `gateway/supply-store.js` 的 `catalogMcpEntries()` 追加 face 家族条目：`kind: "face"`、`members`、`aliasCount`、`endpoint`；不复用后端条目键，同名两条并存。
 - [x] 4.3 `facet/mcp-catalog.js`（及卡片投影）：face 条目渲染为聚合面（标注聚合、列成员数、别名数），深度视图的工具面取别名集合。
-- [ ] 4.4 测试：一个有同名 face+server 的索引产出两条目录条目且各自标注；未启用 face 不出现；卡片 payload 不携带工具面（沿用既有深度按需规则）。
+- [x] 4.4 测试：一个有同名 face+server 的索引产出两条目录条目且各自标注；未启用 face 不出现；卡片 payload 不携带工具面（沿用既有深度按需规则）。
 
 ## 5. 验证装置（真数据，不是绿测试）
 
@@ -37,7 +37,7 @@
 
 ## 6. 验收
 
-- [ ] 6.1 `openspec validate pack-face-references --strict` 绿。
+- [x] 6.1 `openspec validate pack-face-references --strict` 绿。
 - [x] 6.2 本地只跑受影响单文件红绿（`lib/publish-tool-gate` 测试、`facet` CLI 测试、`registry-bridge` 测试），全量交 GitHub CI。
 - [ ] 6.3 更新 `openspec/specs/` 主规格并归档。
 
