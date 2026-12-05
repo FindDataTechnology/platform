@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { groupDomains, domainById, evidenceState, backingKind, type DomainPayload } from "./domainsRender.ts";
+import { groupDomains, domainById, evidenceState, backingKind, packLabels, type DomainPayload } from "./domainsRender.ts";
 
 const payload: DomainPayload = {
   lines: [
@@ -56,4 +56,28 @@ test("backingKind never invents a bundle", () => {
   assert.equal(backingKind({ kind: "recipe", packs: [], recipe: "stock" }), "recipe");
   assert.equal(backingKind({ kind: "none", packs: [], recipe: null }), "none");
   assert.equal(backingKind(null), "none");
+});
+
+test("packLabels never renders [object Object] for structured packs", () => {
+  // 线上形态（2026-12-06 实测）：backing.packs 已是对象数组，且带 packBindings。
+  const live = {
+    kind: "pack" as const,
+    packs: [{ packId: "zxuH617", displayName: "识律 · 法律检索套件" }],
+    packBindings: [{ packId: "zxuH617", displayName: "识律 · 法律检索套件", role: "primary", requirement: "required" }],
+    recipe: null,
+  };
+  assert.deepEqual(packLabels(live), ["识律 · 法律检索套件"]);
+
+  // 迁移前的字符串数组仍必须工作（老归档页/旧 payload）。
+  assert.deepEqual(packLabels({ kind: "pack", packs: ["a", "b"], recipe: null }), ["a", "b"]);
+
+  // 只有对象数组、没有 bindings 时，也不能把对象丢进 JSX。
+  assert.deepEqual(
+    packLabels({ kind: "pack", packs: [{ packId: "p1", displayName: "包一" }, { packId: "p2" }], recipe: null }),
+    ["包一", "p2"],
+  );
+
+  // 空/缺省。
+  assert.deepEqual(packLabels(null), []);
+  assert.deepEqual(packLabels({ kind: "none", packs: [], recipe: null }), []);
 });

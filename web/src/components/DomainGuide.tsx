@@ -4,7 +4,7 @@
 // channels that actually work for the domain.
 import { useEffect, useState } from "react";
 import { Compass, Copy, Download, ExternalLink, Loader2 } from "lucide-react";
-import type { DomainPayload } from "@/lib/domainsRender";
+import { packLabels, type DomainPayload } from "@/lib/domainsRender";
 import { installPack, listInstalledPacks, listPacks, subscribePack } from "@/lib/packs-api";
 
 const SANDBOX = "https://demo.finddatatech.cloud";
@@ -231,7 +231,7 @@ export function DomainGuide({ domainId, onPrefill }: { domainId: string; onPrefi
         {d.backing?.packs?.length ? (
           <span className="text-muted-foreground">
             {zh ? "可装套装：" : "Installable bundle: "}
-            {d.backing.packs.map((p) => <strong key={p} className="mr-1">{p}</strong>)}
+            {packLabels(d.backing).map((p) => <strong key={p} className="mr-1">{p}</strong>)}
           </span>
         ) : null}
       </div>
