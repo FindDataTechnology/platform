@@ -2684,7 +2684,17 @@
       "unlined": "Unclassified",
       "unclassifiedDomain": "No domain",
       "hideFilters": "Hide filters",
-      "showFilters": "Show filters"
+      "showFilters": "Show filters",
+      "atlasTitle": "Agent atlas",
+      "atlasHint": "Roles first, resources at the role. Select a role to light up what it owns.",
+      "atlasDomain": "Capability domain",
+      "atlasRole": "Role",
+      "atlasResources": "Owned resources",
+      "atlasUnknown": "Not stated",
+      "atlasDeclared": "A2A declared",
+      "atlasDeployed": "Deployed",
+      "atlasOpen": "Open pack",
+      "atlasConnectors": "Required / total connectors"
     },
     "detail": {
       "fork": "Fork to my studio",

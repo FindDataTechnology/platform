@@ -2684,7 +2684,17 @@
       "unlined": "Sin clasificar",
       "unclassifiedDomain": "Sin dominio",
       "hideFilters": "Ocultar filtros",
-      "showFilters": "Mostrar filtros"
+      "showFilters": "Mostrar filtros",
+      "atlasTitle": "Atlas de agentes",
+      "atlasHint": "Primero los roles, después sus recursos. Selecciona un rol para iluminar lo que posee.",
+      "atlasDomain": "Dominio de capacidad",
+      "atlasRole": "Rol",
+      "atlasResources": "Recursos propios",
+      "atlasUnknown": "Sin indicar",
+      "atlasDeclared": "A2A declarado",
+      "atlasDeployed": "Desplegado",
+      "atlasOpen": "Abrir paquete",
+      "atlasConnectors": "Conectores obligatorios / totales"
     },
     "detail": {
       "fork": "Bifurcar a mi estudio",

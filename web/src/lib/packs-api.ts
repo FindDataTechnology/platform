@@ -98,6 +98,18 @@ export interface PackSummary {
    *  its pre-change shape, and absent is never read as zero. */
   connectorBindingCount?: number;
   connectorRequiredCount?: number;
+  /** Atlas-only read projection from gateway/packs.js. Absent means the server
+   *  did not project it — the UI says 未标注 instead of inventing names. */
+  agentNames?: string[];
+  agentResources?: {
+    id: string;
+    name: string;
+    declaredServing?: boolean;
+    skills?: string[];
+    mcpServers?: string[];
+  }[];
+  manifestSkills?: string[];
+  manifestMcp?: string[];
   /** Facade flag (add-principal-facade): the latest version carries a facade
    *  block — the pack is a principal's conversational front door. */
   facade?: boolean;

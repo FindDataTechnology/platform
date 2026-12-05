@@ -57,6 +57,100 @@ function MarketSkeleton({ tiled = false }: { tiled?: boolean }) {
   );
 }
 
+/** Agent Atlas: one row per role, each row's selection relights the resource
+ *  rack on the right. Counts come from the server projection; a missing value
+ *  is 未标注, never zero and never inferred from the pack description. */
+type AtlasRow = {
+  key: string;
+  pack: PackSummary;
+  role: string;
+  knownRole: boolean;
+  skills: string[] | null;
+  mcp: string[] | null;
+  declaredServing: boolean;
+};
+
+function AtlasRack({
+  row,
+  domainLabels,
+  onOpen,
+}: {
+  row: AtlasRow | null;
+  domainLabels: Record<string, string>;
+  onOpen?: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  if (!row) {
+    return (
+      <aside className="rounded-lg border border-border bg-card/40 p-4 text-xs text-muted-foreground" data-testid="agent-atlas-empty-rack">
+        {t("packs.market.atlasHint")}
+      </aside>
+    );
+  }
+  const { pack } = row;
+  const sharedSkills = pack.skillCount;
+  const sharedMcp = pack.mcpCount;
+  const counts = [
+    { label: t("packs.detail.skills"), value: row.skills === null ? sharedSkills : row.skills.length, names: row.skills },
+    { label: t("packs.detail.mcp"), value: row.mcp === null ? sharedMcp : row.mcp.length, names: row.mcp },
+    {
+      label: t("packs.market.atlasDomain"),
+      value: pack.domains?.map((d) => domainLabels[d] ?? d).join(" / "),
+      text: true,
+    },
+  ];
+  return (
+    <aside className="rounded-lg border border-border bg-card/40 p-4" data-testid="agent-atlas-rack">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-xs text-muted-foreground" data-testid="agent-atlas-rack-role-label">
+            {t("packs.market.atlasRole")}
+          </p>
+          <h3 className="truncate text-sm font-semibold" data-testid="agent-atlas-rack-role">{row.role}</h3>
+          <p className="mt-1 truncate text-xs text-muted-foreground">{pack.name}</p>
+        </div>
+        <div className="flex shrink-0 flex-wrap justify-end gap-1">
+          {pack.official && <Badge>{t("packs.market.officialBadge")}</Badge>}
+          {row.declaredServing && <Badge data-testid="agent-atlas-rack-declared">{t("packs.market.atlasDeclared")}</Badge>}
+        </div>
+      </div>
+      <p className="mt-3 text-xs font-medium text-foreground" data-testid="agent-atlas-rack-resources">
+        {t("packs.market.atlasResources")}
+      </p>
+      <dl className="mt-2 grid grid-cols-2 gap-2">
+        {counts.map((c) => (
+          <div key={c.label} className="rounded-md border border-border/60 bg-muted/30 px-2 py-1.5">
+            <dt className="text-xs text-muted-foreground">{c.label}</dt>
+            <dd className="mt-0.5 font-mono text-sm tabular-nums" data-testid={`agent-atlas-rack-${c.label}`}>
+              {"text" in c && c.text ? (c.value || t("packs.market.atlasUnknown")) : typeof c.value === "number" ? c.value : t("packs.market.atlasUnknown")}
+            </dd>
+            {"names" in c && c.names?.length ? (
+              <dd className="mt-1 text-xs leading-4 text-muted-foreground">{c.names.join(" · ")}</dd>
+            ) : null}
+          </div>
+        ))}
+        {pack.connectorBindingCount !== undefined && (
+          <div className="rounded-md border border-border/60 bg-muted/30 px-2 py-1.5">
+            <dt className="text-xs text-muted-foreground">{t("packs.market.atlasConnectors")}</dt>
+            <dd className="mt-0.5 font-mono text-sm tabular-nums">
+              {pack.connectorRequiredCount ?? 0} / {pack.connectorBindingCount}
+            </dd>
+          </div>
+        )}
+      </dl>
+      <Button
+        variant="outline"
+        size="sm"
+        className="mt-3 w-full"
+        data-testid="agent-atlas-rack-open"
+        onClick={() => onOpen?.(pack.id)}
+      >
+        {t("packs.market.atlasOpen")}
+      </Button>
+    </aside>
+  );
+}
+
 export function PackMarketView({
   studioOrigin,
   initialDetailId,
@@ -412,6 +506,45 @@ export function PackMarketView({
   const listGrid = tiled
     ? "grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-3"
     : "grid gap-3";
+  const atlasRows: AtlasRow[] = visiblePacks.flatMap((pack): AtlasRow[] => {
+    const resources = pack.agentResources ?? [];
+    const sharedSkills = pack.manifestSkills ?? [];
+    const sharedMcp = pack.manifestMcp ?? [];
+    if (resources.length > 0) {
+      return resources.map((role, i) => ({
+        key: `${pack.id}:${role.id || role.name}:${i}`,
+        pack,
+        role: role.name,
+        knownRole: true,
+        skills: role.skills === undefined ? sharedSkills : role.skills,
+        mcp: role.mcpServers === undefined ? sharedMcp : role.mcpServers,
+        declaredServing: Boolean(role.declaredServing),
+      }));
+    }
+    const names = pack.agentNames ?? [];
+    if (names.length > 0) {
+      return names.map((role, i) => ({
+        key: `${pack.id}:${role}:${i}`,
+        pack,
+        role,
+        knownRole: true,
+        skills: null,
+        mcp: null,
+        declaredServing: false,
+      }));
+    }
+    return [{
+      key: `${pack.id}:unknown`,
+      pack,
+      role: t("packs.market.atlasUnknown"),
+      knownRole: false,
+      skills: null,
+      mcp: null,
+      declaredServing: false,
+    }];
+  });
+  const [selectedAtlasKey, setSelectedAtlasKey] = useState<string | null>(null);
+  const selectedAtlas = atlasRows.find((r) => r.key === selectedAtlasKey) ?? atlasRows[0] ?? null;
 
   return (
     <section
@@ -664,6 +797,52 @@ export function PackMarketView({
           </div>
         )}
       {loading && <MarketSkeleton tiled={tiled} />}
+      {/* Agent Atlas — the agent-first projection. The existing card grid and
+          every existing test id stay below it, so the redesign cannot hide a
+          pack, an install anchor, or a filter from either host. */}
+      {!loading && !error && atlasRows.length > 0 && (
+        <section className="mb-5 grid gap-3 lg:grid-cols-[minmax(0,1fr)_18rem]" data-testid="agent-atlas">
+          <div className="min-w-0 rounded-lg border border-border">
+            <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
+              <p className="text-xs font-medium text-foreground">{t("packs.market.atlasTitle")}</p>
+              <p className="hidden text-[11px] text-muted-foreground sm:block">{t("packs.market.atlasHint")}</p>
+            </div>
+            <ul className="divide-y divide-border/60">
+              {atlasRows.slice(0, 12).map((row) => {
+                const active = selectedAtlas?.key === row.key;
+                return (
+                  <li key={row.key}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedAtlasKey(row.key)}
+                      aria-pressed={active}
+                      data-testid="agent-atlas-row"
+                      data-pack-id={row.pack.id}
+                      className={`grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 text-left transition-colors ${
+                        active ? "bg-primary/10 text-primary" : "hover:bg-muted/50"
+                      }`}
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium" data-testid="agent-atlas-row-role">{row.role}</span>
+                        <span className="block truncate text-xs text-muted-foreground">{row.pack.name}</span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1">
+                        {row.pack.agentCount !== undefined && (
+                          <span className="font-mono text-[10px] tabular-nums text-muted-foreground" data-testid="agent-atlas-row-count">
+                            {row.pack.agentCount}
+                          </span>
+                        )}
+                        <Badge>{row.knownRole ? t("packs.market.atlasRole") : t("packs.market.atlasUnknown")}</Badge>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+          <AtlasRack row={selectedAtlas} domainLabels={domainLabels} onOpen={openDetail} />
+        </section>
+      )}
       {error && (
         // StatesKit (polish-material-market-tabs 3.1): the failure names the
         // problem and offers the way forward, in the same shape the rest of the

@@ -2683,8 +2683,18 @@
       "loadMore": "继续加载（已显示 {{shown}} / 共 {{total}}）",
       "unlined": "未归类",
       "unclassifiedDomain": "未归类领域",
-      "hideFilters": "隐藏筛选",
-      "showFilters": "显示筛选"
+      "hideFilters": "收起筛选",
+      "showFilters": "展开筛选",
+      "atlasTitle": "智能体图谱",
+      "atlasHint": "先看角色，再看角色拥有的资源；点选角色会点亮它的资源架。",
+      "atlasDomain": "能力域",
+      "atlasRole": "角色",
+      "atlasResources": "所拥有资源",
+      "atlasUnknown": "未标注",
+      "atlasDeclared": "声明 A2A",
+      "atlasDeployed": "已部署",
+      "atlasOpen": "打开资源包",
+      "atlasConnectors": "必填 / 全部连接器"
     },
     "detail": {
       "fork": "克隆到我的工作室",
