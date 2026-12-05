@@ -65,7 +65,9 @@ function resolveWorkbenchCwdFor(task, ctx) {
 }
 
 function readCap() {
-  const raw = process.env.TASK_WORKER_MAX;
+  // Per-cell override: CELL_TASK_WORKER_MAX is set per-cell by the gateway
+  // spawner (see spawner.js); TASK_WORKER_MAX is the deployment-level default.
+  const raw = process.env.CELL_TASK_WORKER_MAX ?? process.env.TASK_WORKER_MAX;
   const n = Number(raw);
   if (raw === undefined || raw === "") return 0;
   if (!Number.isInteger(n) || n < 0) {

@@ -141,6 +141,10 @@ export function createCellRegistry(config) {
     // no gate/face disagreement.
     procMemory = null,
     memoryFloor = 0.15,
+    // Per-cell worker-pool cap override: (user) => number|null. null/undefined
+    // keeps every cell on the deployment-level TASK_WORKER_MAX. A number sets
+    // CELL_TASK_WORKER_MAX for that cell only.
+    cellWorkerMaxFor = null,
     // add-wake-budget-admission: the contribution booked for a residency with
     // no archived footprint (MB, 0 disables → legacy current-only degrade).
     wakeDefaultFootprintMb = 512,
@@ -490,6 +494,10 @@ export function createCellRegistry(config) {
         // onto one directory (spec: "inherited environment cannot merge
         // workspaces").
         AGENT_WORKSPACE: workspaceDir,
+        // Per-cell worker-pool cap override (CELL_TASK_WORKER_MAX): only when
+        // cellWorkerMaxFor returns a number for this user. After the baseEnv
+        // spread so a deployment-level TASK_WORKER_MAX is shadowed, not merged.
+        ...(cellWorkerMaxFor ? { CELL_TASK_WORKER_MAX: String(cellWorkerMaxFor(user)) } : {}),
       };
       const child = spawn(process.execPath, [serverEntry], {
         cwd: runtimeDir,

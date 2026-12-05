@@ -188,6 +188,18 @@ const registry = createCellRegistry({
   // writes are confined to their own data root (proven by
   // scripts/test-cell-containment.mjs).
   env: process.env,
+  // Per-cell worker-pool cap override (TASK_WORKER_MAX_BY_CELL): JSON map
+  // {"email": max} — only cells whose owner is listed get CELL_TASK_WORKER_MAX set;
+  // all others fall back to the deployment-level TASK_WORKER_MAX.
+  cellWorkerMaxFor: (() => {
+    try {
+      const map = JSON.parse(process.env.TASK_WORKER_MAX_BY_CELL || "{}");
+      return (user) => {
+        const n = Number(map[user.email]);
+        return Number.isInteger(n) && n >= 0 ? n : null;
+      };
+    } catch { return null; }
+  })(),
   ...(cellRegistryDb ? { registryDb: cellRegistryDb, initialPolicy: "on_demand" } : {}),
 });
 
@@ -873,6 +885,20 @@ app.post("/api/gateway/cells/:userId/suspend", async (req, res) => {
     return res.status(500).json({ error: "cell registry write failed; cell state unchanged" });
   }
   res.json({ suspended: true, userId, state: cellRegistryDb.get(userId)?.state ?? null });
+});
+
+// Intent prewarm (cut-cold-wake-latency C3): the client fires this
+// fire-and-forget when the shell loads / the copilot opens / the composer
+// focuses, so the cell warm-up hides behind the user's reading time. It only
+// triggers the SAME ensure() the proxy path already uses; failures are the
+// caller's problem to ignore, never a new failure surface. 202 = accepted, not
+// "ready" — readiness is still /api/ready on the cell itself.
+app.post("/api/gateway/ensure", (req, res) => {
+  const user = resolveUser(req);
+  if (!user) return rejectUnauthenticated(req, res);
+  void Promise.resolve(registry.ensure(user)).catch(() => {});
+  res.status(202).json({ accepted: true });
+});
 });
 
 // Operator-driven cell destroy (add-cell-lifecycle 3.3): refuse over live

@@ -1537,3 +1537,47 @@ test("4.1 生效并行份数为 2 时同角色可同时推进两份，第三份�
   await drain();
   engine.setSlotDispatcher(null);
 });
+
+// ── Per-cell cap override (CELL_TASK_WORKER_MAX) ─────────────────────────────
+//
+// readCap() checks CELL_TASK_WORKER_MAX first, then TASK_WORKER_MAX (the
+// deployment-level default). The gateway spawner sets CELL_TASK_WORKER_MAX
+// per-cell when cellWorkerMaxFor returns a number for that user.
+
+test("CELL_TASK_WORKER_MAX overrides TASK_WORKER_MAX", async () => {
+  await bootEngine();
+  process.env.TASK_WORKER_MAX = "4";
+  process.env.CELL_TASK_WORKER_MAX = "8";
+  const ctx = makeCtx([]);
+  const pool = attachWorkerPool(ctx, { spawnBridge: (p) => new FakeBridge(p) });
+  assert.equal(pool.cap, 8, "CELL_TASK_WORKER_MAX=8 must override TASK_WORKER_MAX=4");
+  pool.shutdown();
+  engine.setSlotDispatcher(null);
+  delete process.env.CELL_TASK_WORKER_MAX;
+  process.env.TASK_WORKER_MAX = "2";
+});
+
+test("falls back to TASK_WORKER_MAX when CELL_TASK_WORKER_MAX is unset", async () => {
+  await bootEngine();
+  process.env.TASK_WORKER_MAX = "4";
+  delete process.env.CELL_TASK_WORKER_MAX;
+  const ctx = makeCtx([]);
+  const pool = attachWorkerPool(ctx, { spawnBridge: (p) => new FakeBridge(p) });
+  assert.equal(pool.cap, 4, "must fall back to TASK_WORKER_MAX=4");
+  pool.shutdown();
+  engine.setSlotDispatcher(null);
+  process.env.TASK_WORKER_MAX = "2";
+});
+
+test("invalid CELL_TASK_WORKER_MAX falls back to TASK_WORKER_MAX", async () => {
+  await bootEngine();
+  process.env.TASK_WORKER_MAX = "4";
+  process.env.CELL_TASK_WORKER_MAX = "not-a-number";
+  const ctx = makeCtx([]);
+  const pool = attachWorkerPool(ctx, { spawnBridge: (p) => new FakeBridge(p) });
+  assert.equal(pool.cap, 0, "invalid CELL_TASK_WORKER_MAX → serial mode (0), not the deployment default");
+  pool.shutdown();
+  engine.setSlotDispatcher(null);
+  delete process.env.CELL_TASK_WORKER_MAX;
+  process.env.TASK_WORKER_MAX = "2";
+});
