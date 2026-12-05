@@ -24,10 +24,11 @@
 // runtime artifact under PLATFORM_DATA_DIR (gitignored), rebuilt idempotently
 // from the DB on startup.
 import { mkdirSync, readlinkSync, readdirSync, rmSync, symlinkSync } from "node:fs";
-import { basename, dirname, join, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import yaml from "js-yaml";
 import { atomicWriteTextSync } from "./lib/persistence.js";
 import { storeDir } from "./paths.js";
+import { hashOf, record, hashTree, list, retract } from "./lib/applied-ledger.js";
 
 const MATERIALIZE_DIR = storeDir("custom-skills");
 // The reserved per-pack subtree. safeDir() can produce this segment for a
@@ -44,6 +45,18 @@ export const PERSONAS_SEGMENT = "personas";
 // coexistence caveat as PACKS_SEGMENT, same reconciliation rules.
 export const PRESETS_SEGMENT = "presets";
 const PRESETS_DIR = join(MATERIALIZE_DIR, PRESETS_SEGMENT);
+// The skill-router subtree: one router skill per scope under
+// custom-skills/router/<safeName>/. Same disposable-artifact contract as the
+// per-pack/per-persona roots — rebuilt from the durable store on patch write.
+export const ROUTER_SEGMENT = "router";
+const ROUTER_DIR = join(MATERIALIZE_DIR, ROUTER_SEGMENT);
+// Ledger provenance for every byte the router writes (design D6). Bump when
+// the router content shape changes so an old ledger entry can be told apart.
+export const SKILL_ROUTER_PACK_ID = "facet:skill-router";
+export const SKILL_ROUTER_VERSION = 1;
+// The router description must stay small enough to keep the router useful;
+// names are dropped whole when the budget runs out, never cut mid-name.
+export const ROUTER_DESCRIPTION_BUDGET = 1200;
 
 // Sanitize a skill name into a safe filesystem segment. dsh-skill-filesystem
 // keys skills off the frontmatter `name`, not the dir, so the dir name only
@@ -348,6 +361,221 @@ export function buildCustomPresetSkillsRoot(presetId, declaredSkills, enabledRow
 // materialized dirs it linked into are other owners' content — untouched.
 export function removeCustomPresetSkills(presetId) {
   try { rmSync(customPresetSkillsRoot(presetId), { recursive: true, force: true }); } catch { /* already gone */ }
+}
+
+// ── Skill routing (openspec: harness-skill-router) ───────────────────────────
+// One router skill replaces N individual descriptions in the system prompt.
+// The router body is the only description the model sees; each routed skill is
+// still callable by name through a stub (or, on harnesses without a stub face,
+// by reading the path the body gives).
+
+function frontmatterOf(skill) {
+  const fm = skill?.frontmatter;
+  if (!fm) return null;
+  return typeof fm === "string" ? (() => { try { return JSON.parse(fm); } catch { return null; } })() : fm;
+}
+
+/**
+ * Skills that stay direct (and therefore keep their own description): user
+ * said user-invocable only, user said model must not auto-invoke, the user
+ * kept it direct, it already has a same-named entry in the target, or the
+ * caller explicitly excluded it. Pure: callers pass the live rows, never a
+ * materialized router member table.
+ */
+export function routedSkills({ skills, directOverrides = [], targetExistingNames = [], keepOut = [] }) {
+  const direct = new Set(directOverrides);
+  const existing = new Set(targetExistingNames);
+  const keep = new Set(keepOut);
+  return (skills ?? []).filter((s) => {
+    if (!s?.name) return false;
+    const fm = frontmatterOf(s);
+    if (fm && fm["user-invocable"] === false) return false;
+    if (fm && fm["disable-model-invocation"] === true) return false;
+    if (direct.has(s.name) || existing.has(s.name) || keep.has(s.name)) return false;
+    return true;
+  });
+}
+
+// Build the router description: whole skill names that fit, then a remainder
+// note. Never emit half a skill name, even when the budget is tiny.
+export function routerDescription(skills, budget = ROUTER_DESCRIPTION_BUDGET) {
+  const list = skills ?? [];
+  const count = String(list.length);
+  const suffix = (omitted) => `另有 ${omitted} 个，列在本技能正文`;
+  if (list.length === 0) return `技能路由：无被路由技能`;
+  let out = `${count} 个技能经路由读取：`;
+  const included = [];
+  for (const s of list) {
+    const candidate = included.length ? `${out}, ${s.name}` : `${out}${s.name}`;
+    if (candidate.length > budget) break;
+    out = candidate;
+    included.push(s.name);
+  }
+  const omitted = list.length - included.length;
+  if (omitted === 0) return out.replace(/：$/, "");
+  const withSuffix = `${out}—${suffix(omitted)}`;
+  if (withSuffix.length <= budget) return withSuffix;
+  const bare = `${count} 个技能经路由读取，${suffix(omitted)}`;
+  if (bare.length <= budget) return bare;
+  return suffix(omitted).slice(0, budget);
+}
+
+function renderRouterMd({ name, skills }) {
+  const rows = (skills ?? []).map((s) => {
+    const skillMd = join(resolve(s.dir), "SKILL.md");
+    return `- **${s.name}**\n  描述：${String(s.description || "").replace(/\n/g, " ")}\n  文件：${skillMd}`;
+  });
+  return `---\nname: ${name}\ndescription: ${routerDescription(skills)}\n---\n\n` +
+    `需要某个技能时，先读它的 SKILL.md 再遵循其内容。\n\n${rows.join("\n")}\n`;
+}
+
+export function routerRootPath(name) {
+  return join(ROUTER_DIR, safeDir(name));
+}
+
+/**
+ * Write one scope's router skill: SKILL.md plus .skills/<skill> symlinks to
+ * each routed skill's own directory. `extraSymlinkSkills` are linked but not
+ * listed in the body (direct skills that must stay callable alongside the
+ * router). Idempotent; refuses when the router dir would live inside a routed
+ * skill dir (self-reference would make the symlink loop back on itself).
+ */
+export function buildRouterRoot({ name, skills, extraSymlinkSkills = [], root = routerRootPath(name), harness = null } = {}) {
+  const routed = (skills ?? []).filter((s) => s?.name && s?.dir);
+  const extras = (extraSymlinkSkills ?? []).filter((s) => s?.name && s?.dir);
+  const routerRoot = resolve(root);
+  for (const s of routed) {
+    const skillDir = resolve(s.dir);
+    if (routerRoot === skillDir || routerRoot.startsWith(skillDir + sep)) {
+      throw new Error(`router dir ${routerRoot} is inside routed skill dir ${skillDir}; refusing to create a self-referencing router`);
+    }
+  }
+  mkdirSync(join(routerRoot, ".skills"), { recursive: true });
+  atomicWriteTextSync(join(routerRoot, "SKILL.md"), renderRouterMd({ name, skills: routed }));
+  const wanted = new Set([...routed.map((s) => safeDir(s.name)), ...extras.map((s) => safeDir(s.name))]);
+  let entries = [];
+  try { entries = readdirSync(join(routerRoot, ".skills")); } catch { /* absent */ }
+  for (const entry of entries) {
+    if (!wanted.has(entry)) {
+      try { rmSync(join(routerRoot, ".skills", entry), { recursive: true, force: true }); } catch { /* best-effort */ }
+    }
+  }
+  for (const s of [...routed, ...extras]) {
+    const link = join(routerRoot, ".skills", safeDir(s.name));
+    const target = relative(dirname(link), resolve(s.dir));
+    let current = null;
+    try { current = readlinkSync(link); } catch { /* absent or not a link */ }
+    if (current === target) continue; // idempotent — already the right link
+    try { rmSync(link, { recursive: true, force: true }); } catch { /* best-effort */ }
+    symlinkSync(target, link, "dir");
+  }
+  if (harness) {
+    record({
+      harness, kind: "skills", path: routerRoot, hash: hashTree(routerRoot),
+      packId: SKILL_ROUTER_PACK_ID, version: String(SKILL_ROUTER_VERSION),
+    });
+  }
+  return routerRoot;
+}
+
+// The stub is a real SKILL.md: YAML frontmatter MUST start on the first byte
+// (dsh's parser reads `---` at file start), so the managed-block marker lives
+// in the body, not above the frontmatter. The ledger records the body marker;
+// retract finds it there.
+// The exact bytes `applied-ledger.retract` will hash for a marker: from
+// `<!-- marker:begin -->` through `<!-- marker:end -->`, inclusive.
+function managedBlockOf(text, marker) {
+  const begin = `<!-- ${marker}:begin -->`;
+  const end = `<!-- ${marker}:end -->`;
+  const start = text.indexOf(begin);
+  const stop = text.indexOf(end);
+  if (start === -1 || stop === -1 || stop < start) return "";
+  return text.slice(start, stop + end.length);
+}
+
+function stubText(name, skillMd) {
+  const marker = stubMarker(name);
+  return `---\nname: ${name}\ndescription: ""\ndisable-model-invocation: true\n---\n\n<!-- ${marker}:begin -->\n使用 /${name} 调用。完整技能文件：${skillMd}\n<!-- ${marker}:end -->\n`;
+}
+
+function stubMarker(name) {
+  return `facet:skill-router:stub:${safeDir(name)}`;
+}
+
+/**
+ * Write user-only stubs for routed skills in a sibling `stubRoot` tree.
+ * `readers` names every harness that reads the directory; `understands`
+ * decides whether that harness honors disable-model-invocation. When not every
+ * reader honors the flag the whole directory is skipped — a leaked description
+ * is worse than a direct skill.
+ */
+export function writeRoutingStubs({ root, skills, readers = [], understands = () => false, stubRoot = null } = {}) {
+  const list = (skills ?? []).filter((s) => s?.name && s?.dir);
+  if (list.length === 0) return { written: 0 };
+  if (!readers.length || !readers.every((r) => understands(r))) {
+    return { written: 0, reason: readers.length ? "not every harness reading this directory understands disable-model-invocation" : "no reader harness declared" };
+  }
+  // Stubs live in a sibling tree, not inside the router dir: the router record
+  // is a tree hash, and retracting a stub must not make the router look edited.
+  const stubsDir = stubRoot ? resolve(stubRoot) : resolve(root + ".stubs");
+  mkdirSync(stubsDir, { recursive: true });
+  let written = 0;
+  for (const s of list) {
+    const link = join(stubsDir, safeDir(s.name));
+    const skillMd = join(resolve(s.dir), "SKILL.md");
+    const text = stubText(s.name, skillMd).trimEnd();
+    rmSync(link, { recursive: true, force: true });
+    mkdirSync(link, { recursive: true });
+    atomicWriteTextSync(join(link, "SKILL.md"), text);
+    // `retract` hashes the block BETWEEN the markers (not the whole file), and
+    // the marker now sits in the body below the frontmatter — so the recorded
+    // hash must be the block's own bytes.
+    record({
+      harness: readers[0], kind: "commands", path: join(link, "SKILL.md"),
+      hash: hashOf(managedBlockOf(text, stubMarker(s.name))),
+      marker: stubMarker(s.name), packId: SKILL_ROUTER_PACK_ID, version: String(SKILL_ROUTER_VERSION),
+    });
+    written += 1;
+  }
+  return { written, stubRoot: stubsDir };
+}
+
+// A command stub for a commands-dir harness (Claude Code): one markdown file
+// whose name is the slash command and whose body loads the real skill.
+export function writeRouterCommandStubs({ dir, skills, harness = "claude-code" } = {}) {
+  const list = (skills ?? []).filter((s) => s?.name && s?.dir);
+  if (list.length === 0) return { written: 0 };
+  mkdirSync(dir, { recursive: true });
+  let written = 0;
+  for (const s of list) {
+    const file = join(dir, `${safeDir(s.name)}.md`);
+    const skillMd = join(resolve(s.dir), "SKILL.md");
+    const marker = `facet:skill-router:command:${safeDir(s.name)}`;
+    const text = `<!-- ${marker}:begin -->\n# /${s.name}\n\nRead the skill file and follow it: ${skillMd}\n<!-- ${marker}:end -->\n`;
+    atomicWriteTextSync(file, text);
+    record({
+      harness, kind: "commands", path: file, hash: hashOf(managedBlockOf(text, marker)),
+      marker, packId: SKILL_ROUTER_PACK_ID, version: String(SKILL_ROUTER_VERSION),
+    });
+    written += 1;
+  }
+  return { written };
+}
+
+// Retract every router-written byte for one harness: stub/command files first
+// (so their paths still exist), then the router directory itself. A hand-edited
+// stub comes back as MODIFIED and is left for the caller to confirm.
+export function retractRouterWrites(harness = "dsh") {
+  const records = list({ harness, packId: SKILL_ROUTER_PACK_ID })
+    .sort((a, _b) => (a.kind === "skills" ? 1 : -1));
+  const out = { removed: 0, modified: 0, missing: 0 };
+  for (const rec of records) {
+    const res = retract(rec);
+    if (res.outcome === "removed") out.removed += 1;
+    else if (res.outcome === "modified") out.modified += 1;
+    else if (res.outcome === "missing") out.missing += 1;
+  }
+  return out;
 }
 
 // Rebuild both materialization roots from the DB: wipe stale entries, write

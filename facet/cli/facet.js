@@ -15,7 +15,7 @@
 //   npx @finddatatechnology/facet install <packRef> [--target …] [--project <dir>]
 //   npx @finddatatechnology/facet connect [--key wgk-…] [--clear] [--show]
 
-import { realpathSync, readFileSync } from "node:fs";
+import { realpathSync, readFileSync, readdirSync } from "node:fs";
 import { chmod, mkdir, readFile, rm, writeFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import crypto from "node:crypto";
@@ -33,8 +33,9 @@ import {
   renderModuleEntry,
   upsertModuleBlock,
 } from "../../lib/harness-modules.js";
-import { moduleTarget } from "../../lib/harness-catalog.js";
+import { moduleTarget, skillRouterCapability } from "../../lib/harness-catalog.js";
 import * as appliedLedger from "../../lib/applied-ledger.js";
+import * as skillRouter from "../../skill-materialize.js";
 
 // Version lives in package.json only — a hardcoded copy shipped 0.1.0 for
 // three releases (caught by `npx @finddatatechnology/facet@0.1.2 --version`).
@@ -490,19 +491,35 @@ async function upsertTomlMcp(file, name, url, headers) {
   return file;
 }
 
-// Write the pack's MCP references into the target's native config. Returns
-// the list of files written (for the CLI's report). Project-level writes go
-// to whichever targets declare a projectFile (CC: <dir>/.mcp.json,
-// WorkBuddy: <dir>/.workbuddy/mcp.json); the rest are user-level only.
-async function writeMcpConfig(target, { registry, servers, key, project, oauth }) {
+// One resolution per reference, taken from the pack detail the server resolved
+// (openspec: pack-face-references). The CLI never builds `${registry}/<name>/mcp`
+// itself — for a face that would land on the backend's full tool surface.
+function referenceEndpoint(ref) {
+  const url = ref?.resolvedEndpoint;
+  return typeof url === "string" && url ? url : null;
+}
+
+// Write the pack's MCP references into the target's native config. Returns the
+// files written plus the references the server gave no resolution for (those
+// are reported honestly, never guessed). Project-level writes go to whichever
+// targets declare a projectFile (CC: <dir>/.mcp.json, WorkBuddy:
+// <dir>/.workbuddy/mcp.json); the rest are user-level only.
+async function writeMcpConfig(target, { servers, key, project, oauth }) {
   const t = MCP_TARGETS[target];
   if (!t) throw new Error(`目标「${target}」没有 MCP 配置约定`);
   if (oauth && !t.entryOauth) {
     throw new Error(`目标「${target}」未证实免键(OAuth)连接面——免键车道目前仅 workbuddy；其余目标用 wgk- 调用键（facet connect 铸键）。`);
   }
   const files = [];
+  const unresolved = [];
   for (const s of servers) {
-    const url = `${registry}/${s.registryName}/mcp`;
+    const url = referenceEndpoint(s);
+    if (!url) {
+      // 服务端未给出解析端点：如实报告，不本地拼 `${registry}/${name}/mcp`
+      // （那对 face 会静默接到后端全集，正是本能力要拦的形态）。
+      unresolved.push(`「${s.registryName}」服务端未给出解析端点——不本地猜测，未写入`);
+      continue;
+    }
     if (oauth) {
       if (!t.json) throw new Error(`目标「${target}」的免键(OAuth)写入面只有 JSON 形态；YAML 目标请用 wgk- 调用键`);
       const clientId = typeof oauth === "string" ? oauth : DEFAULT_OAUTH_CLIENT_ID;
@@ -536,7 +553,7 @@ async function writeMcpConfig(target, { registry, servers, key, project, oauth }
       files.push(await upsertJsonMcp(file, t.json.container, t.json.key, s.registryName, t.entry(url, headers)));
     }
   }
-  return files;
+  return { files, unresolved };
 }
 
 function targetDir({ target, project }) {
@@ -589,6 +606,32 @@ async function saveInstalled(installs) {
 
 const installKey = (r) => `${r.packId}\u0000${r.target}\u0000${r.scope}\u0000${r.project ?? ""}`;
 
+// Skill-routing state is subscriber-local, like the cell preference: a pack
+// cannot force routing. The server may hand down the same state in a future
+// payload; until then this file is the CLI's own source of truth.
+export function skillRouterStatePath() {
+  return process.env.FACET_SKILL_ROUTER_STATE || path.join(HOME(), ".facet", "skill-router.json");
+}
+
+export async function readSkillRouterState() {
+  try {
+    const doc = JSON.parse(await readFile(skillRouterStatePath(), "utf8"));
+    return {
+      enabled: doc?.enabled === true,
+      direct: Array.isArray(doc?.direct) ? doc.direct.filter((n) => typeof n === "string" && n) : [],
+    };
+  } catch {
+    return { enabled: false, direct: [] };
+  }
+}
+
+export async function writeSkillRouterState(state) {
+  const next = { enabled: state.enabled === true, direct: Array.isArray(state.direct) ? state.direct.filter((n) => typeof n === "string" && n) : [] };
+  await mkdir(path.dirname(skillRouterStatePath()), { recursive: true });
+  await writeFile(skillRouterStatePath(), JSON.stringify(next, null, 2) + "\n", "utf8");
+  return next;
+}
+
 async function recordInstall(rec) {
   const installs = await loadInstalled();
   const key = installKey(rec);
@@ -627,6 +670,53 @@ async function writeSkillSnapshot(base, detail, dir, { quiet = false, harness = 
     ok += 1;
   }
   return ok;
+}
+
+/**
+ * Skill-routing stubs for one editor target. The target's catalog capability
+ * decides whether to write at all: an undeclared target keeps every skill
+ * direct and is told so, rather than having a guessed path written for it.
+ */
+export async function installRouterStubs(target, { dir, skills, directOverrides = [], routerState = null } = {}) {
+  const capability = skillRouterCapability(target);
+  if (!capability) {
+    console.log("  · 技能路由：该目标不支持技能路由（catalog 未声明 skillRouter），保留全直连，未写入猜测路径");
+    return { written: 0, reason: "unsupported" };
+  }
+  const state = routerState ?? await readSkillRouterState();
+  if (!state.enabled) return { written: 0, reason: "routing off" };
+  const installedNames = new Set((skills ?? []).map((s) => s.name));
+  let existing = [];
+  try {
+    existing = readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && e.name !== ".skill-router-stubs" && !installedNames.has(e.name))
+      .map((e) => e.name);
+  } catch { /* fresh target */ }
+  const rows = (skills ?? []).map((s) => ({
+    name: s.name,
+    description: s.description || "",
+    dir: path.join(dir, s.name),
+  }));
+  const routed = skillRouter.routedSkills({ skills: rows, directOverrides, targetExistingNames: existing });
+  if (routed.length === 0) return { written: 0, reason: "no routed skills" };
+  const routerRoot = path.join(dir, "skill-router");
+  skillRouter.buildRouterRoot({ name: "skill-router", skills: routed, root: routerRoot, harness: target });
+  if (capability.stub === "commands-dir") {
+    const commandsDir = resolveHomePath(capability.dir, null);
+    const out = skillRouter.writeRouterCommandStubs({ dir: commandsDir, skills: routed, harness: target });
+    if (out.written) console.log(`  ✓ 技能路由：${out.written} 个命令 stub 写入 ${commandsDir}`);
+    return out;
+  }
+  const stubRoot = path.join(dir, ".skill-router-stubs");
+  const out = skillRouter.writeRoutingStubs({
+    root: stubRoot,
+    skills: routed,
+    readers: [target],
+    understands: () => capability.stub === "skill-frontmatter",
+  });
+  if (out.written) console.log(`  ✓ 技能路由：${out.written} 个用户可调用 stub 写入 ${stubRoot}`);
+  else console.log(`  · 技能路由：未写 stub — ${out.reason || "unknown reason"}`);
+  return out;
 }
 
 // ── Declarative modules (§4.1/§4.2/§4.3) ────────────────────────────────────
@@ -1198,11 +1288,12 @@ export async function authRun(opts) {
     });
     const servers = detail.manifest?.mcpServers ?? [];
     if (!servers.length) { console.log("\n该智能体没有 MCP 引用，无需连接。"); return; }
-    const files = await writeMcpConfig(opts.target, {
-      registry: opts.registry, servers, project: opts.project, oauth: clientId,
+    const { files, unresolved } = await writeMcpConfig(opts.target, {
+      servers, project: opts.project, oauth: clientId,
     });
     console.log("\nMCP 免键配置已写入（零凭据落盘）：");
     for (const f of [...new Set(files)]) console.log(`  ✓ ${f}`);
+    for (const u of unresolved) console.log(`  ⚠ ${u}`);
     return;
   }
 
@@ -1244,15 +1335,19 @@ export async function authRun(opts) {
     : false);
   if (!shouldWrite) {
     console.log("\n未写入。加 --write-mcp 启用写入。");
-    for (const sv of servers) console.log(`  · ${sv.registryName} — ${opts.registry}/${sv.registryName}/mcp`);
+    for (const sv of servers) {
+      const ep = referenceEndpoint(sv);
+      console.log(ep ? `  · ${sv.registryName} — ${ep}` : `  · ${sv.registryName} — 服务端未给出解析端点`);
+    }
     return;
   }
 
-  const files = await writeMcpConfig(opts.target, {
-    registry: opts.registry, servers, project: opts.project, key: doc.access_token,
+  const { files, unresolved } = await writeMcpConfig(opts.target, {
+    servers, project: opts.project, key: doc.access_token,
   });
   console.log(`\nMCP 连接配置已写入（L2 代持令牌，剩 ${s.minutesLeft} 分钟）：`);
   for (const f of [...new Set(files)]) console.log(`  ✓ ${f}`);
+  for (const u of unresolved) console.log(`  ⚠ ${u}`);
   console.log("  续期：facet auth --refresh（有 refresh_token 时静默，否则一步重授权）");
   for (const sv of servers) {
     if (sv.requiredGroup) console.log(`  注：${sv.registryName} 需要组 ${sv.requiredGroup}——授权账号不持该角色时调用会被拒。`);
@@ -1304,7 +1399,6 @@ export async function connectRun(opts) {
 
 async function install(opts) {
   const base = String(opts.base).replace(/\/+$/, "");
-  const registry = String(opts.registry).replace(/\/+$/, "");
   const packId = extractPackId(opts.packRef);
   if (!packId) throw new Error("缺少智能体引用——用法见 facet help");
 
@@ -1323,6 +1417,13 @@ async function install(opts) {
   if (modules.skipped.length > 0) {
     console.log(`  （本 target 不支持的模块：${modules.skipped.join("、")}——已如实跳过，未写入任何猜测路径）`);
   }
+  const routerState = await readSkillRouterState();
+  await installRouterStubs(opts.target, {
+    dir,
+    skills,
+    directOverrides: routerState.direct,
+    routerState,
+  });
   // 记下装自哪个市场（fix-supply-machine-faces 6.1）：update 之前一律回落到
   // 官方基址，自部署者装完再更新会静默从别人的市场拉同一 id——装成不是自己
   // 发布的那份。base 随记录走，update 才能按记录解析。
@@ -1346,14 +1447,16 @@ async function install(opts) {
       if (!shouldWrite) {
         console.log("\nMCP 引用（--oauth 但未写入；--write-mcp 启用写入）：");
         for (const s of mcp) {
-          console.log(`  · ${s.registryName} — 端点 ${registry}/${s.registryName}/mcp`);
+          const ep = referenceEndpoint(s);
+          console.log(ep ? `  · ${s.registryName} — 端点 ${ep}` : `  · ${s.registryName} — 服务端未给出解析端点`);
         }
       } else {
-        const files = await writeMcpConfig(opts.target, {
-          registry, servers: mcp, project: opts.project, oauth: opts.oauthClient || true,
+        const { files, unresolved } = await writeMcpConfig(opts.target, {
+          servers: mcp, project: opts.project, oauth: opts.oauthClient || true,
         });
         console.log("\nMCP 免键连接配置已写入（无凭据落盘）：");
         for (const f of [...new Set(files)]) console.log(`  ✓ ${f}`);
+        for (const u of unresolved) console.log(`  ⚠ ${u}`);
         if (opts.target === "workbuddy") {
           console.log("  注：服务端免键车道已端到端实证（静态 client_id 绕开动态注册）。");
           console.log("      WorkBuddy 5.9.3 的用户级 mcp.json 加载器暂不消费 oauth 块（客户端连接器/市场模板路径才消费）——");
@@ -1368,10 +1471,10 @@ async function install(opts) {
     if (!stored) {
       console.log("\nMCP 引用（未写入任何编辑器配置——本地未存调用键）：");
       for (const s of mcp) {
-        const endpoint = `${registry}/${s.registryName}/mcp`;
+        const endpoint = referenceEndpoint(s);
         const group = s.requiredGroup ? `（需要组：${s.requiredGroup}）` : "";
         console.log(`  · ${s.registryName}${group}`);
-        console.log(`    端点 ${endpoint} — 连接需 wgk- 调用键`);
+        console.log(endpoint ? `    端点 ${endpoint} — 连接需 wgk- 调用键` : "    服务端未给出解析端点 — 连接需 wgk- 调用键");
       }
       console.log("  运行 facet connect 铸取并验活调用键；之后 install 可代写连接配置。");
       if (opts.target === "workbuddy") {
@@ -1390,16 +1493,17 @@ async function install(opts) {
       if (!shouldWrite) {
         console.log("\nMCP 引用（持键但未写入；--write-mcp 启用写入）：");
         for (const s of mcp) {
-          const endpoint = `${registry}/${s.registryName}/mcp`;
+          const endpoint = referenceEndpoint(s);
           const group = s.requiredGroup ? `（需要组：${s.requiredGroup}）` : "";
-          console.log(`  · ${s.registryName}${group} — 端点 ${endpoint}`);
+          console.log(endpoint ? `  · ${s.registryName}${group} — 端点 ${endpoint}` : `  · ${s.registryName}${group} — 服务端未给出解析端点`);
         }
       } else {
-        const files = await writeMcpConfig(opts.target, {
-          registry, servers: mcp, key: stored.key, project: opts.project,
+        const { files, unresolved } = await writeMcpConfig(opts.target, {
+          servers: mcp, key: stored.key, project: opts.project,
         });
         console.log("\nMCP 连接配置已写入：");
         for (const f of [...new Set(files)]) console.log(`  ✓ ${f}`);
+        for (const u of unresolved) console.log(`  ⚠ ${u}`);
         for (const s of mcp) {
           if (s.requiredGroup) console.log(`  注：${s.registryName} 需要组 ${s.requiredGroup}——键的组不含它时调用会被拒。`);
         }
