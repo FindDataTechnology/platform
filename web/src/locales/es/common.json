@@ -6625,7 +6625,15 @@
     "openSkill": "Ver detalles de la habilidad",
     "undescribed": "Registrado en el catálogo, pero nadie ha escrito una descripción todavía.",
     "emptyNextMarket": "Ir al mercado de agentes",
-    "emptyNextGuide": "Ver la guía"
+    "emptyNextGuide": "Ver la guía",
+    "searchAllPlaceholder": "Buscar en todas las especies…",
+    "allSearch": {
+      "empty": "No hay materiales que coincidan con «{{q}}».",
+      "count": "{{n}}",
+      "groupEmpty": "Sin coincidencias en esta especie.",
+      "unavailable": "No se pudo buscar en {{species}} esta vez (no es lo mismo que sin coincidencias).",
+      "unavailableShort": "no disponible"
+    }
   },
   "packPage": {
     "detail": {

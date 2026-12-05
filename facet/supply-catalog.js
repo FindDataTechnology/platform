@@ -46,6 +46,11 @@ const FIVE_LOCALES = ["zh", "en", "ja", "es", "fr"];
 export const SUPPLY_SPECIES = ["pack", "skill", "mcp", "facade", "data-anchor", "bench-asset", "plugin"];
 export const SUPPLY_SPECIES_VERSION = 3;
 
+// Species the cross-species search fans out to. `plugin` has no catalog
+// endpoint yet (see catalog-model's SPECIES_SPECS), so it is not listed —
+// claiming a species we cannot search would be the "unavailable" lie inverted.
+export const SEARCH_SPECIES = ["pack", "skill", "mcp", "facade", "data-anchor"];
+
 // 详情短 TTL 缓存（60s）：降低上游 pressure，不跨登录态复用正文（键=域|kind，
 // 只缓存已鉴权取回的形状；匿名请求根本到不了这里）。
 const _benchDetailCache = new Map();
@@ -803,6 +808,52 @@ function createSourceInner({ url, token, label, fetchImpl = globalThis.fetch, ti
 
 // ── Route registration (injection seams for tests) ──────────────────────────
 
+/**
+ * Cross-species search (add-cross-species-catalog-search). One query fans out
+ * to every species' own search face and comes back grouped, so the "all" tab
+ * answers one request instead of N serial ones from the browser.
+ *
+ * Honest boundary: a species whose searcher is missing or throws is reported
+ * `unavailable: true` with the reason — never folded into an empty list. An
+ * empty list means "searched, found nothing"; unavailable means "could not
+ * look", and the two must not read the same (supply-catalog's own posture).
+ *
+ * Searchers throw or return an array; anything else is treated as a contract
+ * violation and reported as unavailable, not coerced to [].
+ */
+export function searchAcrossSpecies({ q, locale = "zh", searchers = {}, species = SEARCH_SPECIES } = {}) {
+  const needle = String(q ?? "").trim();
+  if (!needle) return { q: "", groups: [] };
+  const groups = species.map((sp) => {
+    const fn = searchers[sp];
+    if (typeof fn !== "function") {
+      return { species: sp, total: 0, items: [], unavailable: true, reason: "not_searchable" };
+    }
+    try {
+      const out = fn(needle, locale);
+      if (!Array.isArray(out)) {
+        return { species: sp, total: 0, items: [], unavailable: true, reason: "bad_shape" };
+      }
+      return { species: sp, total: out.length, items: out, unavailable: false };
+    } catch (err) {
+      return { species: sp, total: 0, items: [], unavailable: true, reason: String(err?.message ?? err) };
+    }
+  });
+  return { q: needle, groups };
+}
+
+/** The annotation's request-locale text as one haystack (search only; the
+ *  rendered card keeps using projectAnnotation's own slot pick). */
+function humanText(annotation, locale) {
+  const human = annotation?.human;
+  if (!human || typeof human !== "object") return "";
+  const tag = String(locale ?? "zh").toLowerCase();
+  const pick = (t) => (human[t] && typeof human[t] === "object" ? human[t] : null);
+  const track = pick(tag) ?? pick(tag.split("-")[0]) ?? pick("zh");
+  if (!track) return "";
+  return [track.name, track.summary, track.whenToUse].filter((v) => typeof v === "string").join("\n");
+}
+
 export function registerSupplyCatalogRoutes(app, {
   resolveUser,
   deploymentsFn = () => [], // facet's own deployment bookkeeping (join source)
@@ -816,6 +867,9 @@ export function registerSupplyCatalogRoutes(app, {
   // Curated annotation track (facade:<slug>). Absent = every row falls back to
   // zhFallbackAnnotation, i.e. the pre-annotation behaviour.
   facadeAnnotationFn = null,
+  // Cross-species search (add-cross-species-catalog-search): per-species
+  // searcher injection. Absent seam ⇒ that species reports unavailable.
+  searchSearchers = {},
 }) {
   const _requestLocale = (req) =>
     resolveLocale({ locale: req.query.locale, acceptLanguage: req.headers["accept-language"] });
@@ -834,6 +888,52 @@ export function registerSupplyCatalogRoutes(app, {
 
   app.get("/api/supply-catalog/species", (_req, res) => {
     res.json({ species: SUPPLY_SPECIES, version: SUPPLY_SPECIES_VERSION });
+  });
+
+  // One query, every species, grouped (add-cross-species-catalog-search 1.1).
+  // The searchers read the same in-process projections the per-species routes
+  // do; this endpoint fans out, it does not re-derive.
+  app.get("/api/supply-catalog/search", async (req, res) => {
+    if (typeof refreshFn === "function") await refreshFn().catch(() => {});
+    const locale = _requestLocale(req);
+    const viewer = resolveUser(req);
+    const matched = (rows, fields) => {
+      const needle = String(req.query.q ?? "").trim().toLowerCase();
+      return rows.filter((r) => fields(r).join("\n").toLowerCase().includes(needle));
+    };
+    // The facade and anchor species have no server-side search face of their
+    // own; their snapshots are already in-process, so the match runs over the
+    // same projected rows their tabs render (annotation slot by request locale).
+    const bound = {
+      ...Object.fromEntries(
+        SEARCH_SPECIES.filter((sp) => typeof searchSearchers[sp] === "function").map((sp) => [
+          sp,
+          searchSearchers[sp]({ req, viewer, locale }),
+        ]),
+      ),
+      facade: () => {
+        const payload = facadeSource?.snapshot;
+        if (!facadeSource?.configured() || !payload) return [];
+        const { facades } = projectFacadeEntries(payload.agents, {
+          bySlug: deploymentBySlug(),
+          asOf: facadeSource.asOf ?? new Date().toISOString(),
+          attach: (row, raw, opts) => attachEvidenceSummary(row, raw, opts),
+          registrations: registrationsFn(),
+          annotationFn: facadeAnnotationFn,
+        });
+        return matched(facades, (r) => [r.id, r.name, r.description, humanText(r.annotation, locale)]);
+      },
+      "data-anchor": () => {
+        const payload = anchorSource?.snapshot;
+        if (!anchorSource?.configured() || !payload) return [];
+        const { anchors } = projectAnchorEntries(payload.anchors, {
+          asOf: payload.as_of ?? anchorSource.asOf ?? null,
+          attach: (row, raw, opts) => attachEvidenceSummary(row, raw, opts),
+        });
+        return matched(anchors, (r) => [r.id, String(r.name ?? ""), String(r.kind ?? ""), r.summary, humanText(r.annotation, locale)]);
+      },
+    };
+    res.json(searchAcrossSpecies({ q: req.query.q, locale, searchers: bound }));
   });
 
   app.get("/api/facades-catalog", async (req, res) => {
@@ -1141,7 +1241,7 @@ export function registerSupplyCatalogRoutes(app, {
 // and hand their snapshots to the routes. Absent config degrades honestly
 // (empty + source_absent) — the facet service never fails to boot over a
 // missing feed (same posture as the registry bridge).
-export function initSupplyCatalog(app, { resolveUser, registry, facadeAnnotationFn = null, onChange = null }) {
+export function initSupplyCatalog(app, { resolveUser, registry, facadeAnnotationFn = null, onChange = null, searchSearchers = {} }) {
   const facadeBase = (process.env.WANXING_FACADE_URL || "").trim().replace(/\/+$/, "");
   const facadeSource = createSource({
     url: facadeBase ? `${facadeBase}/api/wanxing/v1/agents` : "",
@@ -1177,5 +1277,6 @@ export function initSupplyCatalog(app, { resolveUser, registry, facadeAnnotation
     // the pack registry object. Mapped here to the card shape the projector
     // reads (slug/name/description); everything else it needs it derives.
     registrationsFn: () => registry?.agentEntries?.() ?? [],
+    searchSearchers,
   });
 }

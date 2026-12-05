@@ -6625,7 +6625,15 @@
     "openSkill": "View skill details",
     "undescribed": "Listed in the registry, but nobody has written a description yet.",
     "emptyNextMarket": "Go to the agent market",
-    "emptyNextGuide": "See the guide"
+    "emptyNextGuide": "See the guide",
+    "searchAllPlaceholder": "Search every species…",
+    "allSearch": {
+      "empty": "Nothing matches “{{q}}”.",
+      "count": "{{n}}",
+      "groupEmpty": "No match in this species.",
+      "unavailable": "{{species}} could not be searched this time (not the same as no match).",
+      "unavailableShort": "unavailable"
+    }
   },
   "packPage": {
     "detail": {

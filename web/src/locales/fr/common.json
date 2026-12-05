@@ -6625,7 +6625,15 @@
     "openSkill": "Voir les détails de la compétence",
     "undescribed": "Référencé, mais personne n'a encore rédigé de description.",
     "emptyNextMarket": "Aller au marché des agents",
-    "emptyNextGuide": "Voir le guide"
+    "emptyNextGuide": "Voir le guide",
+    "searchAllPlaceholder": "Rechercher dans toutes les espèces…",
+    "allSearch": {
+      "empty": "Aucun matériel ne correspond à « {{q}} ».",
+      "count": "{{n}}",
+      "groupEmpty": "Aucune correspondance dans cette espèce.",
+      "unavailable": "{{species}} n’a pas pu être recherché cette fois (ce n’est pas « aucune correspondance »).",
+      "unavailableShort": "indisponible"
+    }
   },
   "packPage": {
     "detail": {

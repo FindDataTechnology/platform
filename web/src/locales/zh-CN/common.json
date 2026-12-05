@@ -6625,7 +6625,15 @@
     "openSkill": "查看技能详情",
     "undescribed": "条目已登记，但还没有人写过说明。",
     "emptyNextMarket": "去智能体市场看看",
-    "emptyNextGuide": "查看使用指南"
+    "emptyNextGuide": "查看使用指南",
+    "searchAllPlaceholder": "搜索全部物种…",
+    "allSearch": {
+      "empty": "没有找到与「{{q}}」相关的素材。",
+      "count": "{{n}} 条",
+      "groupEmpty": "这一类里没有匹配。",
+      "unavailable": "{{species}}这次没能搜（不是没有匹配）。",
+      "unavailableShort": "不可读"
+    }
   },
   "packPage": {
     "detail": {
