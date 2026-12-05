@@ -3154,6 +3154,39 @@ export function setFocusOverlay(presetId, overlay) {
   setPreference(key, JSON.stringify(norm));
 }
 
+// ── Skill routing (harness-skill-router) ─────────────────────────────────────
+// Subscriber-local presentation preference, deliberately NOT a pack field:
+// authors ship skills; the subscriber decides whether their descriptions are
+// collapsed into one router skill.
+
+export function getSkillRouterEnabled() {
+  return getPreference("skillRouter.enabled") === "true";
+}
+
+export function setSkillRouterEnabled(enabled) {
+  if (!dbReady) return;
+  if (enabled) setPreference("skillRouter.enabled", "true");
+  else stmt("DELETE FROM user_preferences WHERE key = ?").run("skillRouter.enabled");
+}
+
+export function getSkillDirectOverrides() {
+  const raw = getPreference("skillRouter.direct");
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((n) => typeof n === "string" && n) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function setSkillDirectOverrides(names) {
+  if (!dbReady) return;
+  const clean = [...new Set((names ?? []).filter((n) => typeof n === "string" && n))];
+  if (clean.length === 0) stmt("DELETE FROM user_preferences WHERE key = ?").run("skillRouter.direct");
+  else setPreference("skillRouter.direct", JSON.stringify(clean));
+}
+
 // ── Deployment config (deployment-wide, key/value; branding etc.) ────────────
 
 export function setDeploymentConfig(key, value) {

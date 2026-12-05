@@ -1079,8 +1079,34 @@ ctx.wss.on("connection", (ws, req) => {
           .map((s) => ({
             name: s.name,
             description: s.description,
+            routed: false,
           }));
-        ws.send(JSON.stringify({ type: "skills", skills: fileSkills }));
+        // Skill routing is additive: custom skills keep their own rows here so
+        // the editor can still offer them, with `routed` saying the description
+        // is now carried by the router skill instead of the prompt.
+        let customSkills = [];
+        let router = { enabled: false, routed: [] };
+        try {
+          if (db.isDbReady()) {
+            const { routedSkills: routedSkillsFn } = await import("../skill-materialize.js");
+            const rows = db.listCustomSkills().filter((s) => s.enabled !== false);
+            router.enabled = db.getSkillRouterEnabled();
+            router.routed = router.enabled
+              ? routedSkillsFn({ skills: rows, directOverrides: db.getSkillDirectOverrides() ?? [] }).map((s) => s.name)
+              : [];
+            customSkills = rows.map((s) => ({
+              name: s.name,
+              description: s.description,
+              source: "database",
+              enabled: true,
+              routed: router.routed.includes(s.name),
+            }));
+          }
+        } catch { /* router metadata is an observation, never a failure */ }
+        const routerEntry = router.enabled
+          ? [{ name: "skill-router", description: "Routes custom skills on demand", source: "database", enabled: true, routed: false, isRouter: true }]
+          : [];
+        ws.send(JSON.stringify({ type: "skills", skills: [...fileSkills, ...customSkills, ...routerEntry], router }));
         break;
       }
 

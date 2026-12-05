@@ -24,7 +24,11 @@
         "commandsDir": "~/.claude/commands",
         "rulesDir": "~/.claude/rules",
         "subagentsDir": "~/.claude/agents",
-        "instructionsFile": "~/.claude/CLAUDE.md"
+        "instructionsFile": "~/.claude/CLAUDE.md",
+        "skillRouter": {
+          "stub": "commands-dir",
+          "dir": "~/.claude/commands"
+        }
       },
       "execute": {
         "adapter": "acp",
@@ -160,7 +164,10 @@
         },
         "commandsDir": "~/.codex/prompts",
         "rulesDir": "~/.codex/rules",
-        "instructionsFile": "~/.codex/AGENTS.md"
+        "instructionsFile": "~/.codex/AGENTS.md",
+        "skillRouter": {
+          "stub": "skill-frontmatter"
+        }
       },
       "execute": null,
       "verified": {
@@ -328,6 +335,9 @@
           "container": [],
           "urlKey": "url",
           "declaresType": false
+        },
+        "skillRouter": {
+          "stub": "skill-frontmatter"
         }
       },
       "execute": null,

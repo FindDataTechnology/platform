@@ -2871,7 +2871,93 @@ export async function personaSkillDirs(agentPreset, { noOverlay = false, catalog
       console.warn(`[dsh-profile] skill materialization unavailable; skills patch is baseline-only: ${e?.message || e}`);
     }
   }
+  if (await skillRouterActive()) return await routerSkillDirs(dirs);
+  // Turning routing off is also the retract path: remove only bytes the ledger
+  // proves the router wrote, then let the direct roots compose as before.
+  try {
+    const sm = await import("./skill-materialize.js");
+    sm.retractRouterWrites("dsh");
+  } catch { /* no router writes to remove */ }
   return dirs;
+}
+
+// Skill routing is a subscriber preference (harness-skill-router): when off,
+// personaSkillDirs returns exactly the roots it composed before this change.
+async function skillRouterActive() {
+  try {
+    const db = await import("./db.js");
+    return Boolean(db.isDbReady() && db.getSkillRouterEnabled());
+  } catch {
+    return false;
+  }
+}
+
+// dsh routes without a catalog install entry: it is the platform runtime, not
+// an editor target, so it carries no `install.skillRouter` declaration. Its
+// skill-filesystem provider already consumes `disable-model-invocation`
+// (openspec: skill-invocation), which is the whole capability the cell-side
+// router needs. Do not infer editor-target behavior from this constant.
+const DSH_SUPPORTS_USER_ONLY_SKILLS = true;
+
+// Collapse the composed skill roots into one router root. Direct skills keep
+// a symlink in the router root so they remain callable; routed skills are
+// listed only in the router body (and stubbed when the harness supports a
+// user-only face). Any failure falls back to the direct roots — a broken
+// router must never take the skill surface down with it.
+async function routerSkillDirs(dirs) {
+  try {
+    const sm = await import("./skill-materialize.js");
+    const db = await import("./db.js");
+    if (!db.isDbReady()) return dirs;
+    const enabledRows = db.listCustomSkills().filter((s) => s.enabled !== false);
+    const directOverrides = db.getSkillDirectOverrides() ?? [];
+    const byName = new Map(enabledRows.map((r) => [r.name, r]));
+    const toRouterSkill = (row) => ({
+      name: row.name,
+      description: row.description || "",
+      dir: dirname(sm.skillFilePathOf(row)),
+    });
+    const routedRows = [];
+    const directRows = [];
+    const directDirs = [];
+    for (const dir of dirs) {
+      let entries = [];
+      try { entries = readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+      const rows = entries
+        .filter((e) => e.isDirectory())
+        .map((e) => byName.get(e.name))
+        .filter(Boolean);
+      for (const row of sm.routedSkills({ skills: rows, directOverrides })) routedRows.push(row);
+      for (const row of rows) {
+        if (routedRows.some((r) => r.name === row.name)) continue;
+        directRows.push(row);
+        directDirs.push(dirname(sm.skillFilePathOf(row)));
+      }
+    }
+    if (routedRows.length === 0) return dirs;
+    const routerRoot = sm.buildRouterRoot({
+      name: "skill-router",
+      skills: routedRows.map(toRouterSkill),
+      harness: "dsh",
+    });
+    if (DSH_SUPPORTS_USER_ONLY_SKILLS) {
+      const out = sm.writeRoutingStubs({
+        root: routerRoot,
+        skills: routedRows.map(toRouterSkill),
+        readers: ["dsh"],
+        understands: () => DSH_SUPPORTS_USER_ONLY_SKILLS,
+      });
+      if (out.written) {
+        console.log(`[dsh-profile] skill router: ${out.written} user-only stub(s) at ${out.stubRoot}`);
+        return [routerRoot, out.stubRoot, ...directDirs];
+      }
+      console.warn(`[dsh-profile] skill router stubs skipped: ${out.reason || "unknown reason"}`);
+    }
+    return [routerRoot, ...directDirs];
+  } catch (e) {
+    console.warn(`[dsh-profile] skill router unavailable; skills patch is direct roots: ${e?.message || e}`);
+    return dirs;
+  }
 }
 
 export async function writeSkillsPatch({ agentPreset = null, extraDirs = [], noOverlay = false } = {}) {

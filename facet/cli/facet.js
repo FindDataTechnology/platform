@@ -15,7 +15,7 @@
 //   npx @finddatatechnology/facet install <packRef> [--target …] [--project <dir>]
 //   npx @finddatatechnology/facet connect [--key wgk-…] [--clear] [--show]
 
-import { realpathSync, readFileSync } from "node:fs";
+import { realpathSync, readFileSync, readdirSync } from "node:fs";
 import { chmod, mkdir, readFile, rm, writeFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import crypto from "node:crypto";
@@ -33,8 +33,9 @@ import {
   renderModuleEntry,
   upsertModuleBlock,
 } from "../../lib/harness-modules.js";
-import { moduleTarget } from "../../lib/harness-catalog.js";
+import { moduleTarget, skillRouterCapability } from "../../lib/harness-catalog.js";
 import * as appliedLedger from "../../lib/applied-ledger.js";
+import * as skillRouter from "../../skill-materialize.js";
 
 // Version lives in package.json only — a hardcoded copy shipped 0.1.0 for
 // three releases (caught by `npx @finddatatechnology/facet@0.1.2 --version`).
@@ -605,6 +606,32 @@ async function saveInstalled(installs) {
 
 const installKey = (r) => `${r.packId}\u0000${r.target}\u0000${r.scope}\u0000${r.project ?? ""}`;
 
+// Skill-routing state is subscriber-local, like the cell preference: a pack
+// cannot force routing. The server may hand down the same state in a future
+// payload; until then this file is the CLI's own source of truth.
+export function skillRouterStatePath() {
+  return process.env.FACET_SKILL_ROUTER_STATE || path.join(HOME(), ".facet", "skill-router.json");
+}
+
+export async function readSkillRouterState() {
+  try {
+    const doc = JSON.parse(await readFile(skillRouterStatePath(), "utf8"));
+    return {
+      enabled: doc?.enabled === true,
+      direct: Array.isArray(doc?.direct) ? doc.direct.filter((n) => typeof n === "string" && n) : [],
+    };
+  } catch {
+    return { enabled: false, direct: [] };
+  }
+}
+
+export async function writeSkillRouterState(state) {
+  const next = { enabled: state.enabled === true, direct: Array.isArray(state.direct) ? state.direct.filter((n) => typeof n === "string" && n) : [] };
+  await mkdir(path.dirname(skillRouterStatePath()), { recursive: true });
+  await writeFile(skillRouterStatePath(), JSON.stringify(next, null, 2) + "\n", "utf8");
+  return next;
+}
+
 async function recordInstall(rec) {
   const installs = await loadInstalled();
   const key = installKey(rec);
@@ -643,6 +670,53 @@ async function writeSkillSnapshot(base, detail, dir, { quiet = false, harness = 
     ok += 1;
   }
   return ok;
+}
+
+/**
+ * Skill-routing stubs for one editor target. The target's catalog capability
+ * decides whether to write at all: an undeclared target keeps every skill
+ * direct and is told so, rather than having a guessed path written for it.
+ */
+export async function installRouterStubs(target, { dir, skills, directOverrides = [], routerState = null } = {}) {
+  const capability = skillRouterCapability(target);
+  if (!capability) {
+    console.log("  · 技能路由：该目标不支持技能路由（catalog 未声明 skillRouter），保留全直连，未写入猜测路径");
+    return { written: 0, reason: "unsupported" };
+  }
+  const state = routerState ?? await readSkillRouterState();
+  if (!state.enabled) return { written: 0, reason: "routing off" };
+  const installedNames = new Set((skills ?? []).map((s) => s.name));
+  let existing = [];
+  try {
+    existing = readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && e.name !== ".skill-router-stubs" && !installedNames.has(e.name))
+      .map((e) => e.name);
+  } catch { /* fresh target */ }
+  const rows = (skills ?? []).map((s) => ({
+    name: s.name,
+    description: s.description || "",
+    dir: path.join(dir, s.name),
+  }));
+  const routed = skillRouter.routedSkills({ skills: rows, directOverrides, targetExistingNames: existing });
+  if (routed.length === 0) return { written: 0, reason: "no routed skills" };
+  const routerRoot = path.join(dir, "skill-router");
+  skillRouter.buildRouterRoot({ name: "skill-router", skills: routed, root: routerRoot, harness: target });
+  if (capability.stub === "commands-dir") {
+    const commandsDir = resolveHomePath(capability.dir, null);
+    const out = skillRouter.writeRouterCommandStubs({ dir: commandsDir, skills: routed, harness: target });
+    if (out.written) console.log(`  ✓ 技能路由：${out.written} 个命令 stub 写入 ${commandsDir}`);
+    return out;
+  }
+  const stubRoot = path.join(dir, ".skill-router-stubs");
+  const out = skillRouter.writeRoutingStubs({
+    root: stubRoot,
+    skills: routed,
+    readers: [target],
+    understands: () => capability.stub === "skill-frontmatter",
+  });
+  if (out.written) console.log(`  ✓ 技能路由：${out.written} 个用户可调用 stub 写入 ${stubRoot}`);
+  else console.log(`  · 技能路由：未写 stub — ${out.reason || "unknown reason"}`);
+  return out;
 }
 
 // ── Declarative modules (§4.1/§4.2/§4.3) ────────────────────────────────────
@@ -1343,6 +1417,13 @@ async function install(opts) {
   if (modules.skipped.length > 0) {
     console.log(`  （本 target 不支持的模块：${modules.skipped.join("、")}——已如实跳过，未写入任何猜测路径）`);
   }
+  const routerState = await readSkillRouterState();
+  await installRouterStubs(opts.target, {
+    dir,
+    skills,
+    directOverrides: routerState.direct,
+    routerState,
+  });
   // 记下装自哪个市场（fix-supply-machine-faces 6.1）：update 之前一律回落到
   // 官方基址，自部署者装完再更新会静默从别人的市场拉同一 id——装成不是自己
   // 发布的那份。base 随记录走，update 才能按记录解析。
