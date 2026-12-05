@@ -212,3 +212,22 @@ test("registryServerIndex: face entry has kind=face, members, aliasCount", async
   assert.equal(faceEntry.aliasCount, 3);
   assert.match(faceEntry.endpoint, /\/virtual\/quant\/mcp$/);
 });
+// Regression guard (found on CI run 47503770551): a legacy manifest that
+// declares NO tools and NO face refs used to bypass the publish tool gate
+// entirely, so an unreachable registry could not turn it into a 503. Adding
+// `face` must not change that — the ambiguity check may still fire on a real
+// name collision, but the plain legacy publish stays a no-registry-round-trip.
+test("publish gate: legacy manifest (no tools, no face) keeps the offline bypass", async () => {
+  const { collectPublishVerdict } = await import("../gateway/pack-publish-gates.js");
+  const _old = process.env.MARKET_REGISTRY_URL;
+  // Point at an unresolvable registry so any round-trip would throw.
+  process.env.MARKET_REGISTRY_URL = "http://127.0.0.1:9/never";
+  try {
+    const m = { name: "legacy-pack", version: "1.0.0", description: "d", skills: [], mcpServers: [{ registryName: "acme-tools" }] };
+    const items = await collectPublishVerdict(m, { shortCircuit: false });
+    const toolItems = items.filter((i) => i.gate === "tools");
+    assert.equal(toolItems.length, 0, "a legacy reference-only manifest must not consult the registry");
+  } finally {
+    if (_old === undefined) delete process.env.MARKET_REGISTRY_URL; else process.env.MARKET_REGISTRY_URL = _old;
+  }
+});
