@@ -15,6 +15,7 @@
 
 import { PACK_LIMITS, skillAggregateChars, validatePackManifest as validateManifest, missingDisplayFields } from "../lib/pack-manifest.js";
 import {
+  declaredToolsByServer,
   toolGateErrors,
   probeMcpToolNames,
   toolFaceErrors,
@@ -100,6 +101,22 @@ function builtinServers() {
   const bundle = resolveBundleSafe({ log: () => {} });
   builtinServerNames = new Set(Object.keys(bundle?.mcpServers ?? {}));
   return builtinServerNames;
+}
+
+// Names in this manifest that exist BOTH as a backend server and as an enabled
+// aggregated face (openspec: pack-face-references D3). Detecting one needs the
+// registry index but nothing else, so it can be asked on its own — a manifest
+// that declares no tools and carries no face reference still must not publish
+// an ambiguous name silently.
+function ambiguousFaceServerNames(manifest, index) {
+  const names = new Set();
+  for (const ref of Array.isArray(manifest?.mcpServers) ? manifest.mcpServers : []) {
+    if (!ref || typeof ref.registryName !== "string" || ref.face === true) continue;
+    if (resolveMcpReference({ name: ref.registryName }, { index, mode: "publish" }).kind === "ambiguous") {
+      names.add(ref.registryName);
+    }
+  }
+  return [...names];
 }
 
 async function runPublishToolGate(manifest) {
@@ -335,13 +352,17 @@ export async function collectPublishVerdict(manifest, { shortCircuit = false, pr
   // Tool-declaration and reference-resolution gate (add-mcp-tool-scoping D5;
   // openspec: pack-face-references): registry tool_list cross-check with one
   // live-probe fallback per server, commercial closure for surface-registered
-  // entries, and same-name face/backend ambiguity refusal. Consulted whenever
-  // the manifest carries MCP references — a reference-free pack publishes
-  // exactly as before (no registry round-trip at all).
-  // (Both predicates tolerate malformed shapes — validate's collect mode
-  // reaches them with a manifest the structural gate already rejected.)
-  const hasMcpReferences = Array.isArray(manifest?.mcpServers) && manifest.mcpServers.length > 0;
-  if (hasMcpReferences) {
+  // entries, and same-name face/backend ambiguity refusal. Consulted when the
+  // manifest declares tool names (the original predicate) OR carries a
+  // `face: true` reference — the face's alias set is only knowable from the
+  // registry, so that reference cannot be verified offline. A legacy manifest
+  // with neither (plain URN-style registryName references and no declarations)
+  // keeps today's bypass: no registry round-trip, so an unreachable registry
+  // cannot turn an already-publishable pack into a 503.
+  const declaresTools = declaredToolsByServer(manifest).size > 0;
+  const hasFaceRefs =
+    Array.isArray(manifest?.mcpServers) && manifest.mcpServers.some((m) => m?.face === true);
+  if (declaresTools || hasFaceRefs) {
     let gate;
     try {
       gate = await runPublishToolGate(manifest);
@@ -353,6 +374,29 @@ export async function collectPublishVerdict(manifest, { shortCircuit = false, pr
       return items;
     }
     if (gate.errors.length > 0) push("tools", 400, { error: "Invalid manifest", errors: gate.errors, toolGate: true });
+  } else if (Array.isArray(manifest?.mcpServers) && manifest.mcpServers.length > 0) {
+    // Legacy manifest: no declarations, no face refs. It keeps today's bypass
+    // of the tool gate, but a name that is now BOTH a server and an enabled
+    // face is still refused (D3). Registry unreachable here does not fail the
+    // publish — the ambiguity answer is an enhancement, not a precondition, so
+    // a stale/unreachable registry behaves exactly as before.
+    try {
+      const index = await registryServerIndex();
+      const ambiguous = ambiguousFaceServerNames(manifest, index);
+      if (ambiguous.length > 0) {
+        push("tools", 400, {
+          error: "Invalid manifest",
+          errors: ambiguous.map((name) => ({
+            error: `MCP reference '${name}' is ambiguous: a backend server and an aggregated face share this name — declare face: true or reference a distinct backend server name`,
+            entry: `mcpServers:${name}`,
+            code: "mcp_face_ambiguous",
+          })),
+          toolGate: true,
+        });
+      }
+    } catch {
+      /* registry unreachable: the legacy publish path is unchanged */
+    }
   }
   // Sellability gate (add-blueprint-studio 4.2): a PRICED cluster template must
   // carry its casting provenance and a GREEN trial report — assertion-green is
