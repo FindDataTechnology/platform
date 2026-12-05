@@ -44,7 +44,8 @@
     "knowledge:import": "node scripts/knowledge-import.mjs .",
     "knowledge:seed": "node scripts/knowledge-seed.mjs",
     "knowledge:eval": "node scripts/knowledge-eval.mjs",
-    "check:knowledge-pkg": "node scripts/check-knowledge-pkg.mjs"
+    "check:knowledge-pkg": "node scripts/check-knowledge-pkg.mjs",
+    "check:syntax": "node scripts/check-syntax.mjs"
   },
   "dependencies": {
     "@deepseek-ai/cordis": "4.1.0",
