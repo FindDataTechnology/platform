@@ -235,7 +235,8 @@ RUN npm run web:build
 # the platform (default CMD) and the standalone facet service
 # (`node facet/index.js`, per-deployment command override). One image keeps
 # the build/relay/GitOps pipelines single-tracked; the SPA is ~500KB.
-RUN npm --prefix facet/web run build
+# Remove stale dist before build to bust Docker layer cache on domains.json.
+RUN rm -rf facet/web/dist && npm --prefix facet/web run build
 
 # ── Runtime ──────────────────────────────────────────────────────────────────
 FROM ${BASE_IMAGE} AS runtime
