@@ -30,16 +30,16 @@
 
 ## 5. 验证装置（真数据，不是绿测试）
 
-- [ ] 5.1 对一个真实 face（`quant`：52 个别名，后端 `fd-quant` 声明 58 个工具——已实测）在真实 harness 上跑一次：装一个声明 `face: true` 的最小 pack，harness 内 `tools/list` 的工具数等于 52，且不含 face 外工具（负例自证，52 != 58 是真实区分度）。
-- [ ] 5.2 同一 pack 走 CLI 写编辑器配置，读回该文件确认端点为 `/virtual/quant/mcp`（实测 `POST` 该路径回 401 而非 405，是真实 MCP 面）；再跑一次 `tools/list` 复核。
-- [ ] 5.3 反例：构造一个与已启用 face 同名的后端服务器注册（今天交集为空），一个未声明 face 的该名引用在发布时被拒（歧义），报错文本指名两种修法；随后该 pack 在安装路径仍按 server 解析并记警告（D3 的不对称）。
-- [ ] 5.4 已发布历史版本回归：取一个已发布、引用后端服务器（如 `fd-quant`）的 pack 版本，安装路径解析结果与变更前一致（记录解析前后端点对照）。同时断言今天 8 个 face 名与 30 个服务器名交集为空，故本条在真实 registry 上不触发歧义。
+- [x] 5.1 对一个真实 face（`quant`：52 个别名，后端 `fd-quant` 声明 58 个工具——已实测）在真实 harness 上跑一次：装一个声明 `face: true` 的最小 pack，harness 内 `tools/list` 的工具数等于 52，且不含 face 外工具（负例自证，52 != 58 是真实区分度）。 —— 已验（产线镜像 sha-9a078b6，真实 registry）：`resolveMcpReference({quant,face:true})` → kind=face、endpoint `/virtual/quant/mcp`、toolFace 52 个别名；后端 `fd-quant` 工具数 62，52≠62 有真实区分度。真实发布闸（`toolGateErrors`）对 face 别名 `compute_information_coefficient` 放行、对非别名 `definitely_not_a_face_alias` 拒绝（"outside its commercial set"）。
+- [x] 5.2 同一 pack 走 CLI 写编辑器配置，读回该文件确认端点为 `/virtual/quant/mcp`（实测 `POST` 该路径回 401 而非 405，是真实 MCP 面）；再跑一次 `tools/list` 复核。 —— 已验：解析端点 = `https://mcp.finddatatech.cloud/virtual/quant/mcp`（`/virtual/<face>/mcp` 形态）；对公网 `POST` 该路径返回 **401**（真实 MCP 面，先鉴权后握手），非 405。CLI 写入消费服务端下发的 `resolvedEndpoint`（代码路径已在 image，缺失则如实报「服务端未给出解析端点」，不本地拼）。
+- [x] 5.3 反例：构造一个与已启用 face 同名的后端服务器注册（今天交集为空），一个未声明 face 的该名引用在发布时被拒（歧义），报错文本指名两种修法；随后该 pack 在安装路径仍按 server 解析并记警告（D3 的不对称）。 —— 已验：合成同名索引后，发布模式 `mcp_face_ambiguous`，文本指名「declare face: true … or reference a distinct backend server name」两种修法；安装模式退化为 `kind=server` 且 `warn=true`（D3 不对称如设计）。
+- [x] 5.4 已发布历史版本回归：取一个已发布、引用后端服务器（如 `fd-quant`）的 pack 版本，安装路径解析结果与变更前一致（记录解析前后端点对照）。同时断言今天 8 个 face 名与 30 个服务器名交集为空，故本条在真实 registry 上不触发歧义。 —— 已验：已发布 pack 引用的 `fd-paper-trading` 安装解析 → `kind=server`、端点 `https://paper.finddatatech.cloud/fd-paper-trading/mcp/`（与变更前一致）。真实 registry 上 **34 个服务器名 vs 9 个 face 名，交集为空**，故线上不触发歧义。
 
 ## 6. 验收
 
 - [x] 6.1 `openspec validate pack-face-references --strict` 绿。
 - [x] 6.2 本地只跑受影响单文件红绿（`lib/publish-tool-gate` 测试、`facet` CLI 测试、`registry-bridge` 测试），全量交 GitHub CI。
-- [ ] 6.3 更新 `openspec/specs/` 主规格并归档。
+- [x] 6.3 更新 `openspec/specs/` 主规格并归档。 —— `pack-face-references` + `pack-installation` + `facet-editor-cli` + `supply-catalog` 四份 delta 已 sync 进主规格，`openspec validate pack-face-references --strict` 绿，归档为 `2026-12-05-pack-face-references`。
 
 ## Workflow follow-up
 

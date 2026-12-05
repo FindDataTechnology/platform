@@ -63,6 +63,8 @@ Without any credential on file and without an explicit lane request, the CLI SHA
 
 For the WorkBuddy target the native configuration SHALL be the client's own MCP file at user level (`~/.workbuddy/mcp.json`) and at project level (`<project>/.workbuddy/mcp.json`). As of WorkBuddy 5.9.3 its user-file loader drops the `oauth` block, so the brokered-token form is the working lane for this target and the native-OAuth form SHALL NOT be presented as working there until the capability record evidences otherwise.
 
+For a reference that declares itself a registry face (openspec: pack-face-references), the endpoint the CLI prints and writes SHALL be the face's aggregated endpoint, taken from the same resolution the publish gate and cell install use. The CLI MUST NOT derive a face endpoint by string convention from the reference name.
+
 #### Scenario: MCP reference prints endpoint and notice
 
 - **WHEN** an installed pack declares MCP references and no credential is on file
@@ -108,6 +110,11 @@ For the WorkBuddy target the native configuration SHALL be the client's own MCP 
 
 - **WHEN** the stored credential has expired
 - **THEN** a single refresh action renews it and rewrites the target's configuration, or — absent a refresh token — re-authorizes in one step, and the CLI reports which of the two happened
+
+#### Scenario: Face reference prints and writes the aggregated endpoint
+
+- **WHEN** a pack reference declares a registry face and the user accepts an MCP write
+- **THEN** the printed endpoint and the written entry both carry the face's aggregated endpoint, and the report names the reference as an aggregated face rather than a backend server
 
 ### Requirement: Download face serves editor-neutral content
 
