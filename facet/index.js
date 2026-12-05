@@ -199,6 +199,7 @@ registerFleetRoutes(app, {
 registerSolutionRoutes(app, {
   resolveUser,
   dataRoot: DATA_ROOT,
+  webDist: WEB_DIST,
 });
 
 // In-service plaza export (unify-supply-spine-lineage D2): one run shortly

@@ -8,8 +8,8 @@ import fs from "node:fs";
 import { Router } from "express";
 import Database from "better-sqlite3";
 
-function loadDomains(dataRoot) {
-  const file = path.join(dataRoot, "web", "dist", "domains.json");
+function loadDomains(distDir) {
+  const file = path.join(distDir, "domains.json");
   if (!fs.existsSync(file)) return [];
   try {
     const raw = fs.readFileSync(file, "utf8");
@@ -30,13 +30,19 @@ function findDomain(domains, id) {
  * @param {import("express").Express} app
  * @param {object} opts
  * @param {(req: any) => ({email: string, groups?: string[]} | null)} opts.resolveUser
- * @param {string} opts.dataRoot  FACET_DATA_ROOT (packs.db lives here, web/dist/ here)
+ * @param {string} opts.dataRoot  FACET_DATA_ROOT (packs.db lives here)
+ * @param {string} [opts.webDist] FACET_WEB_DIST (the built SPA dir holding domains.json)
  */
-export function registerSolutionRoutes(app, { resolveUser, dataRoot }) {
+export function registerSolutionRoutes(app, { resolveUser, dataRoot, webDist }) {
   const router = Router();
 
-  // Load domains once at startup (static build artifact, no hot reload needed)
-  const domains = loadDomains(dataRoot);
+  // Load domains once at startup (static build artifact, no hot reload needed).
+  // domains.json ships with the SPA bundle at FACET_WEB_DIST — dataRoot is the
+  // PVC and has no web/ subtree, so keying off dataRoot made every lookup 404
+  // on the real deployment while fixture-based tests stayed green.
+  const domains = loadDomains(
+    webDist || path.join(dataRoot, "web", "dist"),
+  );
 
   const packsDbPath = path.join(dataRoot, "packs.db");
   let packsDb = null;
