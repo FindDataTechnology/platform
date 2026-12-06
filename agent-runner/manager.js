@@ -2059,6 +2059,10 @@ export class ChildManager {
     for (const p of descriptor.skills ?? []) {
       skillContents[p] = await this.registryClient.fetchSkillContent(p);
     }
+    // Discipline (gate-acp-memory-mount-by-public-facing 4.5): any row the
+    // runner appends BELOW this line (memory, input-request, future bridges)
+    // must gate on descriptor.public_facing — a public-facing agent is a
+    // visitor and must never see owner-private surfaces.
     const mcpServers = acpMcpServers(descriptor.mcpServers ?? [], this.registryClient, config.registryToken);
     // 结构化输入面（add-input-request-cards D2）：ACP 侧没有 stdio 挂载，也没有
     // userQuestions seam，所以平台把同一个工具暴露成 http MCP；这里在 registry
