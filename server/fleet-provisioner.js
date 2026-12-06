@@ -207,6 +207,9 @@ export async function provisionFleetFromTemplate({
   // 走默认值、必填槽缺失按 params-invalid 如实 422（分类留在 error 字段，
   // 层路由转成口径）。无参数槽的模板 behavior 与落地前逐字节一致。
   params = null,
+  // 跨域铸队覆盖（land-fleet-workspace-on-run-domain 3.1）：供给域 from-pack 的
+  // 请求体带来的舰队工作区，优先于模板声明；undefined = 未携带 → 回落模板。
+  workspace = undefined,
 }) {
   const input = parseTemplateInput(manifest, params);
   if (!input.ok) return input;
@@ -235,7 +238,9 @@ export async function provisionFleetFromTemplate({
     sourceTemplate: { packId, version: version ?? null },
     // Fleet-level shared disk (land-fleet-workspace-on-run-domain 2.1): the
     // template's declaration lands with the fleet, not only in the facet.
-    workspace: template.workspace ?? null,
+    // 3.1: a cross-domain cast carries the workspace in the request body, which
+    // outranks the template; undefined falls back to the template declaration.
+    workspace: workspace !== undefined ? workspace : (template.workspace ?? null),
   });
 
   const idByRef = new Map();

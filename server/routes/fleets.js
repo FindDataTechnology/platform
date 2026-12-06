@@ -2734,6 +2734,16 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       }
 
       const db = getFleetDatabase();
+      // 跨域铸队带 workspace（land-fleet-workspace-on-run-domain 3.1）：供给域
+      // 铸队请求体携带本域舰队行；落库到运行域舰队，两宿主同源。未携带
+      // （undefined）= 别的调用者，回落模板声明；null = 显式无共享盘。
+      let workspaceOverride;
+      if (req.body?.workspace !== undefined) {
+        workspaceOverride = normalizeFleetWorkspace(req.body.workspace);
+        if (workspaceOverride === undefined) {
+          return res.status(400).json({ error: "workspace must be {root: string, members?: string[]} or null" });
+        }
+      }
       const out = await provisionFleetFromTemplate({
         packId,
         version: installed.version ?? null,
@@ -2742,6 +2752,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         // 参数槽（agent-fleet-templates delta）：向导提供的值；必填缺失/
         // 类型不符 → params-invalid 422 指名缺失槽，零实化痕迹。
         params: req.body?.params && typeof req.body.params === "object" && !Array.isArray(req.body.params) ? req.body.params : null,
+        workspace: workspaceOverride,
         deps: templateDeps(db),
       });
       if (!out.ok) {

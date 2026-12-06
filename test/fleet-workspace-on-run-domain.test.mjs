@@ -140,3 +140,49 @@ test("convergence: fleet workspace → descriptor → materialized dataDir is th
   const none = composeDescriptor({ packId: "p", version: 1, manifest: { name: "pack", agents: [] }, agent: agent(null), skillPaths: [] });
   assert.equal(none.workspace, undefined);
 });
+
+// land-fleet-workspace-on-run-domain 3.1/3.2：跨域铸队时供给域请求体携带的
+// workspace 必须落到运行域舰队行（覆盖模板声明）；未携带回落模板；null 显式清空。
+test("cross-domain cast: request-body workspace overrides; absent falls back; null clears", async () => {
+  const fakeDb = () => {
+    const created = [];
+    return {
+      created,
+      db: {
+        findFleetByTemplate: () => null,
+        createFleet: (f) => { created.push(f); return { ...f, state: "paused" }; },
+        createMember: () => {},
+        updateFleet: (id, updates) => ({ id, ...updates }),
+        listMembers: () => [],
+        findPostByTarget: () => null,
+      },
+    };
+  };
+  const manifest = { fleet: { name: "T", workspace: { root: "/srv/tpl" }, members: [{ ref: "a", title: "A", target: { kind: "existing-persona", id: "p1" } }] } };
+  const deps = (db) => ({ db, resolveExisting: () => true, catalogAgentIds: () => new Set(), reconcile: async () => {}, syncMemoryPolicy: async () => ({ ok: true }) });
+
+  const a = fakeDb();
+  const outA = await provisionFleetFromTemplate({ packId: "p1", version: 1, manifest, ownerEmail: "o@x", workspace: { root: "/srv/body", members: [] }, deps: deps(a.db) });
+  assert.equal(outA.ok, true);
+  assert.deepEqual(a.created[0].workspace, { root: "/srv/body", members: [] }, "请求体 workspace 覆盖模板");
+
+  const b = fakeDb();
+  await provisionFleetFromTemplate({ packId: "p2", version: 1, manifest, ownerEmail: "o@x", deps: deps(b.db) });
+  assert.deepEqual(b.created[0].workspace, { root: "/srv/tpl", members: [] }, "未携带 → 回落模板");
+
+  const c = fakeDb();
+  await provisionFleetFromTemplate({ packId: "p3", version: 1, manifest, ownerEmail: "o@x", workspace: null, deps: deps(c.db) });
+  assert.equal(c.created[0].workspace, null, "显式 null → 清空");
+});
+
+// 接线到达路由环：from-template 处理器必须读请求体 workspace 并传给装台器。
+// 路由依赖全局 db.js 的 getInstalledPack，端到端 HTTP 交 CI；这里钉住接线。
+test("from-template handler wires req.body.workspace into provisionFleetFromTemplate", () => {
+  const src = fs.readFileSync(new URL("../server/routes/fleets.js", import.meta.url), "utf8");
+  const start = src.indexOf('router.post("/from-template"');
+  assert.ok(start > 0, "from-template 路由存在");
+  const next = src.indexOf("router.", start + 10);
+  const block = src.slice(start, next > 0 ? next : src.length);
+  assert.match(block, /normalizeFleetWorkspace\(req\.body\.workspace\)/, "读请求体 workspace 并归一化");
+  assert.match(block, /workspace:\s*workspaceOverride/, "把归一化结果传给装台器");
+});
