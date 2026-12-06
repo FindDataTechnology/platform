@@ -103,7 +103,13 @@ test("ACP workspace CLAUDE.md carries the memory discipline when provided", () =
     // The persona now rides in a managed block (facet:instructions:<packId>),
     // so the file opens with the marker comment; the persona still leads the
     // block body.
-    assert.ok(claude.includes("You are a test agent."));
+    const begin = "<!-- facet:instructions:";
+    const end = ":end -->";
+    const b = claude.indexOf(begin);
+    const e = claude.indexOf(end);
+    assert.ok(b !== -1 && e > b, "the managed instructions block must be present");
+    const block = claude.slice(b, e + end.length);
+    assert.ok(block.includes("You are a test agent."), "the persona lives inside the managed block");
     assert.ok(claude.indexOf("You are a test agent.") < claude.indexOf("Working memory (fd-memory)"));
     assert.ok(claude.includes("Working memory (fd-memory)"));
     assert.ok(claude.includes("memory_handoff_begin"));
