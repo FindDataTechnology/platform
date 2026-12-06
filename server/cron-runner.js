@@ -97,6 +97,20 @@ export function resolveTaskHarness(job, { db = null } = {}) {
   return null;
 }
 
+// ── Hosted-harness set (honor-declared-execution-harness) ─────────────────────
+//
+// A RUNTIME FACT of this host, not a catalog claim: the harnesses this cell can
+// actually execute. Currently the cell spawns exactly one execution runtime —
+// the DshBridge (server.js constructs it; the worker pool shares the same
+// construction) — so the set is ["dsh"]. When a second executor lands, this
+// list and its test are the two places that must move together.
+export const HOSTED_HARNESS_IDS = ["dsh"];
+
+/** True when this host can execute the declared harness (null = undeclared). */
+export function isHarnessHostedHere(harness) {
+  return harness == null || HOSTED_HARNESS_IDS.includes(harness);
+}
+
 // The binding map the platform resolves against. Sources, in precedence order:
 // an inline `job.keyBinding` declaration (a task that names its own binding),
 // the injectable `ctx.taskKeyBindings` (tests/hosted deployments), else the
@@ -1700,6 +1714,21 @@ export async function awaitRuntimeReadyForJob(ctx, job, {
 // and its retry ride this exact function — a seam-level test cannot see them.
 export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { startedAt = Date.now() } = {}) {
   let contextBudget = null;
+  // honor-declared-execution-harness A (minimal form): a member that DECLARES
+  // an execution harness this host does not run must fail the turn up front —
+  // a declaration that silently executes on dsh is a lie about what ran.
+  // Null (undeclared → platform default dsh) passes untouched. Runs before
+  // resolveTurnKeyBinding so no model/credential switch ever happens.
+  const harness = resolveTaskHarness(job);
+  if (harness && !isHarnessHostedHere(harness)) {
+    console.warn(`[cron-runner] harness '${harness}' is not hosted here (hosted: ${HOSTED_HARNESS_IDS.join(", ")})`);
+    return {
+      ok: false,
+      code: "harness_not_hosted_here",
+      error: `harness '${harness}' is not hosted here (hosted: ${HOSTED_HARNESS_IDS.join(", ")})`,
+      detail: { declared: harness, hosted: HOSTED_HARNESS_IDS },
+    };
+  }
   // Task key/model binding (harness-key-bindings: resolution reaches the
   // execution plane). Resolved BEFORE any runtime work so a DECLARED binding
   // that cannot resolve fails the turn instead of running on another key.

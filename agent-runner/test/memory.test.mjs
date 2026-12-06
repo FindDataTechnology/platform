@@ -100,7 +100,11 @@ test("ACP workspace CLAUDE.md carries the memory discipline when provided", () =
     const entry = { name: "agent1", metadata: { packId: "p1", agentId: "agent1", persona: "You are a test agent.", harness: "acp-claude-code" } };
     const spec = materializeAcpWorkspace({ homeRoot: dir, agentKey: "packs-p1-agent1", entry, skillContents: {}, harnessName: "acp-claude-code", memoryDiscipline: MEMORY_DISCIPLINE });
     const claude = readFileSync(join(spec.workspace, "CLAUDE.md"), "utf8");
-    assert.ok(claude.startsWith("You are a test agent."));
+    // The persona now rides in a managed block (facet:instructions:<packId>),
+    // so the file opens with the marker comment; the persona still leads the
+    // block body.
+    assert.ok(claude.includes("You are a test agent."));
+    assert.ok(claude.indexOf("You are a test agent.") < claude.indexOf("Working memory (fd-memory)"));
     assert.ok(claude.includes("Working memory (fd-memory)"));
     assert.ok(claude.includes("memory_handoff_begin"));
   } finally {

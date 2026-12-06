@@ -1,0 +1,112 @@
+// honor-declared-execution-harness A (minimal form):
+// a task/member DECLARING an execution harness this host does not run must fail
+// the turn before round start — never silently execute on dsh, and never switch
+// models/credentials first. Hosted set == ["dsh"] (this cell spawns exactly one
+// execution runtime: the DshBridge).
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import path from "node:path";
+import os from "node:os";
+import fs from "node:fs";
+
+const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "harness-hosted-"));
+process.env.CRON_STORAGE_PATH = tmpRoot;
+process.env.DB_PATH = path.join(tmpRoot, "app.db");
+process.env.PLATFORM_DATA_DIR = tmpRoot;
+process.env.DSH_HOME = path.join(tmpRoot, "dsh");
+fs.mkdirSync(process.env.DSH_HOME, { recursive: true });
+
+const { initDb } = await import("../db.js");
+const {
+  runPersonaTurn,
+  resolveTaskHarness,
+  HOSTED_HARNESS_IDS,
+  isHarnessHostedHere,
+} = await import("../server/cron-runner.js");
+const { createFleetDatabase, setFleetDatabase } = await import("../server/routes/fleets-db.js");
+const fleetDb = createFleetDatabase();
+setFleetDatabase(fleetDb);
+
+await initDb();
+
+function spyCtx() {
+  const calls = { switchModelTo: 0, applyTaskKey: 0, prompt: 0 };
+  return {
+    calls,
+    dshBridge: {
+      isReady: () => false, // the turn fails LATER at readiness unless it should have
+      prompt: async () => { calls.prompt++; },
+    },
+    switchModelTo: async () => { calls.switchModelTo++; },
+    applyTaskKey: async () => { calls.applyTaskKey++; },
+  };
+}
+
+const job = (over = {}) => ({
+  id: "job_h1",
+  sessionId: "cron-harness",
+  prompt: "巡视并报数",
+  ...over,
+});
+
+test("hosted set is exactly the runtime this cell can execute", () => {
+  assert.deepEqual(HOSTED_HARNESS_IDS, ["dsh"]);
+  assert.equal(isHarnessHostedHere(null), true); // undeclared → platform default dsh
+  assert.equal(isHarnessHostedHere("dsh"), true);
+  assert.equal(isHarnessHostedHere("cursor"), false);
+  assert.equal(isHarnessHostedHere("claude-code"), false);
+});
+
+test("runPersonaTurn: a task declaring an unhosted harness is refused before round start", async () => {
+  const ctx = spyCtx();
+  const out = await runPersonaTurn(ctx, job({ harness: "cursor" }), 5_000, new Map(), { startedAt: Date.now() });
+  assert.equal(out.ok, false);
+  assert.equal(out.code, "harness_not_hosted_here");
+  assert.equal(out.detail.declared, "cursor");
+  assert.deepEqual(out.detail.hosted, ["dsh"]);
+  assert.match(out.error, /cursor/);
+  // no model/credential switch, no prompt: the rejection wastes no network work
+  assert.equal(ctx.calls.switchModelTo, 0);
+  assert.equal(ctx.calls.applyTaskKey, 0);
+  assert.equal(ctx.calls.prompt, 0);
+});
+
+test("runPersonaTurn: an id outside the catalog is refused too (not just catalog members)", async () => {
+  const out = await runPersonaTurn(spyCtx(), job({ harness: "totally-fake-harness" }), 5_000, new Map(), { startedAt: Date.now() });
+  assert.equal(out.code, "harness_not_hosted_here");
+  assert.equal(out.detail.declared, "totally-fake-harness");
+});
+
+test("runPersonaTurn: a member declaring an unhosted harness is refused before round start", async () => {
+  const fleet = fleetDb.createFleet({ id: "fleet_h", name: "甲队", ownerEmail: "owner@test" });
+  fleetDb.createMember({
+    id: "m_h", fleetId: fleet.id, title: "电商部", parentId: null,
+    targetKind: "persona", targetId: "persona-a", kpiSlots: [], cadence: null,
+    harness: "cursor",
+  });
+  const out = await runPersonaTurn(spyCtx(), job({ sourceTag: { fleetId: fleet.id, memberId: "m_h" } }), 5_000, new Map(), { startedAt: Date.now() });
+  assert.equal(out.ok, false);
+  assert.equal(out.code, "harness_not_hosted_here");
+  assert.equal(out.detail.declared, "cursor");
+});
+
+test("runPersonaTurn: a hosted declaration (dsh) passes the gate — the round proceeds", async () => {
+  const ctx = spyCtx();
+  const out = await runPersonaTurn(ctx, job({ harness: "dsh" }), 5_000, new Map(), { startedAt: Date.now() });
+  assert.equal(out.code, undefined, "the gate did not fire");
+  assert.match(String(out.error), /runtime is not ready/); // it walked past the gate to readiness
+});
+
+test("runPersonaTurn: an undeclared harness (inherit) passes the gate", async () => {
+  const out = await runPersonaTurn(spyCtx(), job(), 5_000, new Map(), { startedAt: Date.now() });
+  assert.equal(out.code, undefined, "the gate did not fire");
+  assert.match(String(out.error), /runtime is not ready/);
+});
+
+test("resolveTaskHarness: the member's declaration is read when the task carries none", () => {
+  const db = { getMember: (id) => (id === "m-1" ? { harness: "cursor" } : null) };
+  assert.equal(resolveTaskHarness({ sourceTag: { memberId: "m-1" } }, { db }), "cursor");
+  assert.equal(resolveTaskHarness({ sourceTag: { memberId: "m-2" } }, { db }), null);
+  assert.equal(resolveTaskHarness({ harness: "dsh" }, { db }), "dsh");
+});

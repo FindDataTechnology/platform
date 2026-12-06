@@ -2305,7 +2305,10 @@ test("acp composition: pack content lands in the harness-native workspace, never
     const key = agentKeyFor(entry);
     const ws = path.join(h.config.homeRoot, "ws", key);
     const claude = readFileSync(path.join(ws, "CLAUDE.md"), "utf8");
-    assert.ok(claude.startsWith("你是严谨的金融分析师。"), "the persona leads the project instructions");
+    // Persona lives in a managed block now; it still precedes the discipline
+    // text and the serving suffix inside that block.
+    assert.ok(claude.includes("你是严谨的金融分析师。"), "the persona lands in the project instructions");
+    assert.ok(claude.indexOf("你是严谨的金融分析师。") < claude.indexOf("standing A2A agent service"), "the persona leads the block body");
     assert.ok(claude.includes("standing A2A agent service"), "the serving suffix rides along");
     assert.ok(existsSync(path.join(ws, ".claude", "skills", "fin-statement-analysis", "SKILL.md")), "the pack skill landed as a native Agent Skill");
     assert.ok(!existsSync(path.join(h.config.homeRoot, key)), "no DSH_HOME was materialized for the ACP spawn");
