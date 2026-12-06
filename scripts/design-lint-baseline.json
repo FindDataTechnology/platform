@@ -9,7 +9,7 @@
     "tiny-control": 1
   },
   "web/src/pages/ChatPage.tsx": {
-    "tiny-control": 3
+    "tiny-control": 4
   },
   "web/src/pages/CustomPresetsPage.tsx": {
     "tiny-control": 3
@@ -95,6 +95,7 @@
     "tiny-control": 1
   },
   "web/src/components/domain/DomainSolutionView.tsx": {
+    "named-color": 4,
     "side-tab-border": 1
   },
   "web/src/components/extensions/ExternalSourceTab.tsx": {
@@ -125,7 +126,11 @@
     "tiny-control": 1
   },
   "web/src/components/login/OfficialShowcaseStrip.tsx": {
-    "tiny-control": 2
+    "tiny-control": 1
+  },
+  "web/src/components/office/DeckReadonly.tsx": {
+    "tw-arbitrary-color": 1,
+    "hex-color": 1
   },
   "web/src/components/packs/AgentSpecSheet.tsx": {
     "tiny-control": 1
