@@ -52,6 +52,7 @@ export type Domain = {
   status?: { kind: string; last_verified: string | null; time_to_try_sec: number | null } | null;
   demo?: {
     kind: string; prompt: string; prompt_en?: string; channels?: string[];
+    channel_evidence?: Record<string, { verified_at: string; evidence: string }>;
     agent?: { name: string; name_en: string; blurb: string; blurb_en: string };
     steps?: { zh: string; en: string }[];
     expected?: { zh: string; en: string; source: string; as_of: string };

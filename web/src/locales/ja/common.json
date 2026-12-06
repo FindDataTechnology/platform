@@ -7010,6 +7010,10 @@
         "interfaceHint": "画面イメージ",
         "nonMeasured": "文案による記述で、実測値ではありません"
       },
+      "channelEvidence": {
+        "verified": "確認済み",
+        "evidence": "証拠"
+      },
       "distinct": "違い",
       "emptyState": {
         "boundaries": "境界はまだ登録されていません。この不在から制限を推測しないでください。",

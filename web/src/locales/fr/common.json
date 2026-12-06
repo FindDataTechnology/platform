@@ -7010,6 +7010,10 @@
         "interfaceHint": "Illustration de l'interface",
         "nonMeasured": "Texte déclaré, pas un résultat mesuré"
       },
+      "channelEvidence": {
+        "verified": "Vérifié",
+        "evidence": "Preuve"
+      },
       "distinct": "CE QUI EST DIFFÉRENT",
       "emptyState": {
         "boundaries": "Les limites n'ont pas encore été enregistrées ; ne déduisez pas de limites de cette absence.",

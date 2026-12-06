@@ -7010,6 +7010,10 @@
         "interfaceHint": "Interface illustration",
         "nonMeasured": "Declared copy, not a measured result"
       },
+      "channelEvidence": {
+        "verified": "Verified",
+        "evidence": "Evidence"
+      },
       "distinct": "WHAT IS DIFFERENT",
       "emptyState": {
         "boundaries": "Boundaries have not been registered yet; do not infer limits from this absence.",
