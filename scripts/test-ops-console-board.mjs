@@ -100,6 +100,22 @@ test("renderFleetOverview: healthy board renders live data", () => {
   assert.match(html, /warm 1/);
 });
 
+test("renderFleetOverview: per-runner bridge state is visible, absent reads unknown not ok", () => {
+  // surface-fleet-bridge-status-to-board: the bridge's own state must reach the
+  // board; a runner that never reported it (old runner) must not read as ok.
+  storeWrite("fleetBoard", { agents_total: 1, states: {}, runners: {
+    "r-ok": { children: 0, queued: 0, budget_mb: 0, agents: 1, fleetBridge: { state: "ok", origin: "http://127.0.0.1:1" } },
+    "r-down": { children: 0, queued: 0, budget_mb: 0, agents: 1, fleetBridge: { state: "missing", reason: "probe failed: HTTP 503" } },
+    "r-old": { children: 0, queued: 0, budget_mb: 0, agents: 1 },
+  } }, Date.now());
+  const html = renderFleetOverview();
+  assert.match(html, /<th>bridge<\/th>/);
+  assert.match(html, /bridge ok/);
+  assert.match(html, /bridge missing: probe failed: HTTP 503/);
+  assert.match(html, /bridge unknown/);
+  assert.match(html, /pill warn">bridge missing/);
+});
+
 test("renderFleet: five-state legend present, warm explained as no live process", () => {
   storeWrite("runnerHealth", { ok: true, agents: [{ key: "pack-demo-fingpt", state: "warm", version: 1, port: 8793 }], children: 0, queued: 0, budget: 0, budgetMb: 512 }, Date.now());
   const html = renderFleet();
