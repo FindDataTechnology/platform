@@ -393,7 +393,14 @@ jobs:
           fi
           git cat-file -e "$BASE^{commit}" 2>/dev/null || git fetch --depth=1 origin "$BASE"
           node scripts/check-error-code-diff.mjs --self-test
-          node scripts/check-error-code-diff.mjs --range "$BASE..HEAD"
+          # Empty range (stacked PR, or identical trees) is not a verdict — the
+          # gate returns rc=2 for it by design ("cannot judge ≠ passes").
+          # Skip explicitly so a no-op push does not paint CI red.
+          if git diff --quiet "$BASE" HEAD; then
+            echo "empty range $BASE..HEAD; no code changes to check"
+          else
+            node scripts/check-error-code-diff.mjs --range "$BASE..HEAD"
+          fi
 
       # 语法门（2026-12-05 事故）：gateway/index.js 多一个 `});`，通过当时全部
       # 门禁、出了镜像、滚上生产 ⇒ platform CrashLoopBackOff ⇒ 全站不可用。
