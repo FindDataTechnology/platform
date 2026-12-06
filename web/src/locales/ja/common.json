@@ -2887,6 +2887,7 @@
       "upgrade": "更新",
       "uninstall": "購読解除",
       "sourceBundle": "オフライン導入",
+      "sourceBuiltin": "プラットフォーム内蔵",
       "updateCount": "{{count}} 件更新可能",
       "updateAll": "すべて更新",
       "updatingProgress": "更新中 {{done}}/{{total}}",
@@ -4771,6 +4772,7 @@
       "web": "開く",
       "none": "公開入口なし",
       "unknown": "不明なアクセス"
+      "unknown": "不明なアクセス方法"
     },
     "errorLoad": "現在、ドメインカタログは利用できません。",
     "notFound": "ドメインが見つかりません。",
@@ -7003,8 +7005,11 @@
         "firstVisit": "初回は約",
         "ifSlow": "時間がかかる場合",
         "installableBundle": "インストール可能なパック: ",
+        "interfaceHint": "画面イメージ",
         "minute": "分",
         "next": "次へ",
+        "nonMeasured": "説明文であり、実測結果ではありません",
+        "asOf": "時点",
         "request": "リクエスト",
         "screenshot": "スクリーンショット",
         "shouldSee": "表示されるもの",

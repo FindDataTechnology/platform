@@ -2108,7 +2108,10 @@ export class ChildManager {
     // 两条 lane 一个 owner，另造一份迟早会对不上。owner 空（没归属，门会回
     // 400）或 public-facing（观众面不该有舰队内部工具，同 dsh 规则）则不追加。
     if (descriptor.public_facing !== true && inputRequestOwner) {
-      mcpServers.push(...this.#fleetBridgeAcpRows(inputRequestOwner));
+      // 岗位坐标（give-acp-members-fleet-attribution 2.1）：编队写回的
+      // `fleet_post` 随行进 header，卫星 host 按请求注入 `__fleetIdentity`，
+      // 自回合也能归因到岗位。没有坐标就不写——这是唯一允许的来源。
+      mcpServers.push(...this.#fleetBridgeAcpRows(inputRequestOwner, descriptor.fleet_post ?? null));
     }
     const spec = materializeAcpWorkspace({
       homeRoot: config.homeRoot,
@@ -2304,13 +2307,14 @@ export class ChildManager {
   /** ACP's http-shaped fleet rows — same endpoint, same credentials and same
    *  owner as #fleetBridgeRows, only the wire shape differs (headers array vs
    *  record). Empty when no bridge has proved itself at boot. */
-  #fleetBridgeAcpRows(owner = "") {
+  #fleetBridgeAcpRows(owner = "", identity = null) {
     if (!this.fleetBridge?.origin) return [];
     return fleetBridgeAcpRows(this.fleetBridge.origin, {
       token: this.fleetBridge.token ?? "",
       bridgeBase: this.fleetBridge.base ?? "",
       hostToken: this.fleetBridge.hostToken ?? "",
       owner,
+      identity,
     });
   }
 

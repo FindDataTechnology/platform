@@ -262,8 +262,8 @@ const DYNAMIC_KEY_VALUES = {
   "console.wave.status.": ["ready", "claimed", "merged"],
   "console.wave.escalationMode.": ["block-until-human", "record-and-continue", "silent"],
   // 谦面领域卡徽章：DomainsView 的 accessLabel(cls) 拼 cardEvidenceState 分类
-  // （available/stale/login/tool/internal 各自一义）。登记以免动态键漏检。
-  "facetDomains.access.": ["available", "stale", "login", "tool", "internal"],
+  // （available/stale/login/tool/internal/web/none/unknown 各自一义）。登记以免动态键漏检。
+  "facetDomains.access.": ["available", "stale", "login", "tool", "internal", "web", "none", "unknown"],
   // 方案详情共享体（DomainSolutionView）的 12 个 face kind；动态键 t(`domainsPage.face.${kind}`)。
   "domainsPage.face.": ["site", "web", "console", "workspace", "board", "mcp", "gateway_mcp", "cli", "embed", "facet_pack", "product", "in_platform"],
   // 演示通道按钮：channelLabel 把任意 channel 归到三桶（workspace/sandbox/product）。

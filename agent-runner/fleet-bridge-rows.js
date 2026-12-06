@@ -38,7 +38,7 @@ export const FLEET_BRIDGE_SERVERS = Object.freeze(["fleet", "fleet-architect"]);
 // url, headers}]}` with the header RECORD (dsh shape). Null when there is no
 // host or no gateway mount — a row that looks fine and 404s on first use is
 // exactly what this module exists to prevent, so neither shape invents one.
-export function fleetBridgeEndpoint(origin, { token = "", owner = "", bridgeBase = "", hostToken = "" } = {}) {
+export function fleetBridgeEndpoint(origin, { token = "", owner = "", bridgeBase = "", hostToken = "", identity = null } = {}) {
   if (!origin) return null;
   const base = String(bridgeBase || "").trim().replace(/\/+$/, "");
   if (!base) {
@@ -60,6 +60,17 @@ export function fleetBridgeEndpoint(origin, { token = "", owner = "", bridgeBase
     // 门回 400（宁可报错，也不拿某个默认 cell 顶替——那会把一个人的工
     // 作记进另一个人的账本）。
     ...(owner ? { "x-fleet-bridge-owner": String(owner).trim().toLowerCase() } : {}),
+    // 岗位坐标（give-acp-members-fleet-attribution 2.1）：只在逐 agent 的行上
+    // 成立（一个 patch 只服务一个 home）。卫星 host 按请求读这三个头注入
+    // `__fleetIdentity`——与 dsh 读侧同一套键名。缺 fleetId/memberId 则不写，
+    // 让上报回落到「唯一在飞回合」而不是伪造一个坐标。
+    ...(identity?.fleetId && identity?.memberId
+      ? {
+          "x-fleet-fleet-id": String(identity.fleetId),
+          "x-fleet-member-id": String(identity.memberId),
+          ...(identity.persona ? { "x-fleet-persona": String(identity.persona) } : {}),
+        }
+      : {}),
   };
   return {
     servers: FLEET_BRIDGE_SERVERS.map((serverName) => ({ serverName, url: `${origin}/${serverName}/mcp`, headers })),

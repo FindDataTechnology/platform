@@ -96,7 +96,7 @@ export function DomainsPage() {
               <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {g.items.map((d) => {
                   const cls = cardEvidenceState(d);
-                  const clickable = cls === "available" || cls === "login" || cls === "stale";
+                  const clickable = cls === "available" || cls === "login" || cls === "stale" || cls === "web";
                   const isGreen = cls === "available";
                   const body = (
                     <>

@@ -3285,6 +3285,8 @@ export function registerPackRoutes(app, {
     res.json({
       deployed: out.deployed.map((d) => ({
         agentId: d.agentId, agentPath: d.agentPath, skills: d.skills, card: d.card,
+        // Effective deployed harness; null = the runner default.
+        harness: d.harness ?? null,
         ...(billingKeys[d.agentId] != null ? { billingKeyRef: billingKeys[d.agentId] } : {}),
         // Which secret names are bound rides the deploy surface; the value
         // and the plain reference never do (design D6 masks at most).

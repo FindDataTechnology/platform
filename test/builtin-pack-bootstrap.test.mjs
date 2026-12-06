@@ -124,12 +124,12 @@ test("不碰市场来源的行：知识 id 但 source=market 时 manifest 原样
   assert.deepEqual(db.rows.get("knowledge").manifest, { name: "Knowledge", surfaces: [] });
 });
 
-test("缺行则装：库里没有就按 bundle 安装一次（0.1 原行为保留）", () => {
+test("缺行则装：库里没有就按 builtin 安装一次（0.1 原行为 + provenance）", () => {
   const db = fakeDb({});
   const dir = appDir({ knowledge: { name: "Knowledge", surfaces: [SURFACE_A] } });
   const res = refreshBuiltinPacks({ db, appDir: dir, packIds: ONLY_KNOWLEDGE });
   assert.deepEqual(res.installed, ["knowledge"]);
-  assert.equal(db.rows.get("knowledge").source, "bundle");
+  assert.equal(db.rows.get("knowledge").source, "builtin");
   assert.deepEqual(db.rows.get("knowledge").manifest.surfaces.map((s) => s.slug), ["knowledge"]);
 });
 

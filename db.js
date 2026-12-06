@@ -2008,6 +2008,19 @@ const MIGRATIONS = [
       `CREATE INDEX IF NOT EXISTS idx_pack_install_attempts_at ON pack_install_check_attempts(at)`,
     ],
   },
+  {
+    // separate-builtin-from-offline-import-provenance 2.1: rows the old bootstrap
+    // wrote with source='bundle' are really platform-builtin. Offline import is
+    // purchase-gated against the market, and builtin packs are never published
+    // there, so pack_id ∈ these three + version=1 can only come from the image
+    // bootstrap. Idempotent: a re-run matches nothing once normalized.
+    version: 153,
+    statements: [
+      `UPDATE installed_packs SET source = 'builtin'
+         WHERE source = 'bundle' AND version = 1
+           AND pack_id IN ('knowledge', 'memory', 'zhiyu')`,
+    ],
+  },
 ];
 
 function nowIso() {
@@ -4623,6 +4636,18 @@ export function upsertInstalledPack({ packId, name, version, manifest, report, s
   if (!dbReady) return null;
   const existing = getInstalledPack(packId);
   const now = nowIso();
+  // Provenance is a closed set: `bundle` (shipped in the image), `builtin`
+  // (image-shipped too, the value `separate-builtin-from-offline-import-provenance`
+  // introduces), everything else is a market install. Unknown values degrade to
+  // `market` — never to a value a reader would mistake for "came from the image".
+  //
+  // Why `builtin` is writable here (refresh-builtin-pack-manifests-on-boot 3.4):
+  // the boot refresher re-upserts a row's manifest while carrying `existing.source`
+  // forward. With the old `source === "bundle" ? "bundle" : "market"` clamp, a row
+  // that already said `builtin` was rewritten to `market` on the first image
+  // upgrade — silent provenance loss, measured on a real sqlite file. Readers
+  // already accept `builtin` (server/builtin-pack-bootstrap.js: BUNDLE_SOURCES).
+  const storedSource = source === "bundle" || source === "builtin" ? source : "market";
   stmt(
     `INSERT INTO installed_packs (pack_id, name, version, manifest, report, source, installed_at, updated_at)
      VALUES (@packId, @name, @version, @manifest, @report, @source, @now, @now)
@@ -4635,10 +4660,12 @@ export function upsertInstalledPack({ packId, name, version, manifest, report, s
     version,
     manifest: JSON.stringify(manifest ?? {}),
     report: JSON.stringify(report ?? {}),
-    source: source === "bundle" ? "bundle" : "market",
+    source: storedSource,
     now,
   });
-  return { ...existing, packId, name, version, manifest, report, source, updatedAt: now };
+  // Return what was actually stored: the old code returned the caller's `source`,
+  // so a clamped `builtin` came back as `builtin` while the row said `market`.
+  return { ...existing, packId, name, version, manifest, report, source: storedSource, updatedAt: now };
 }
 
 export function deleteInstalledPack(packId) {
