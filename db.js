@@ -2008,6 +2008,19 @@ const MIGRATIONS = [
       `CREATE INDEX IF NOT EXISTS idx_pack_install_attempts_at ON pack_install_check_attempts(at)`,
     ],
   },
+  {
+    // separate-builtin-from-offline-import-provenance 2.1: rows the old bootstrap
+    // wrote with source='bundle' are really platform-builtin. Offline import is
+    // purchase-gated against the market, and builtin packs are never published
+    // there, so pack_id ∈ these three + version=1 can only come from the image
+    // bootstrap. Idempotent: a re-run matches nothing once normalized.
+    version: 153,
+    statements: [
+      `UPDATE installed_packs SET source = 'builtin'
+         WHERE source = 'bundle' AND version = 1
+           AND pack_id IN ('knowledge', 'memory', 'zhiyu')`,
+    ],
+  },
 ];
 
 function nowIso() {

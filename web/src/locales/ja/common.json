@@ -2887,6 +2887,7 @@
       "upgrade": "更新",
       "uninstall": "購読解除",
       "sourceBundle": "オフライン導入",
+      "sourceBuiltin": "プラットフォーム内蔵",
       "updateCount": "{{count}} 件更新可能",
       "updateAll": "すべて更新",
       "updatingProgress": "更新中 {{done}}/{{total}}",
