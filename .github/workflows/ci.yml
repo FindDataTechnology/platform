@@ -357,6 +357,44 @@ jobs:
       - name: Committed tree completeness
         run: node scripts/check-committed-tree.mjs
 
+      # 今天上产的静态闸归一到 gates job：先在 fixture 上自证闸本身有效，再判
+      # 真实树。顺序即依赖：契约常量 → 迁移链 → 导出面 → access 词表。
+      - name: Contract constants gate
+        run: |
+          node scripts/check-contract-constants.mjs --self-test
+          node scripts/check-contract-constants.mjs
+
+      - name: Migrations monotonicity gate
+        run: |
+          node scripts/check-migrations.mjs --self-test
+          node scripts/check-migrations.mjs
+
+      - name: Export surface gate
+        run: |
+          node scripts/check-export-surface.mjs --self-test
+          node scripts/check-export-surface.mjs
+
+      - name: Domain access vocabulary gate
+        run: |
+          node scripts/check-domain-access.mjs --self-test
+          node scripts/check-domain-access.mjs
+
+      # error-code-diff 判「本次新增的错误码是否登记」：depth-1 checkout 只能
+      # two-dot 比 BASE..HEAD（three-dot 要 merge-base，浅克隆里没有），且 BASE
+      # 对象也不在浅克隆里，先补抓。dispatch 无范围、新分支首推 before 全零→早退。
+      - name: Error code diff gate (pushed range)
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            echo "no comparable base; skipping error-code diff"
+            exit 0
+          fi
+          git cat-file -e "$BASE^{commit}" 2>/dev/null || git fetch --depth=1 origin "$BASE"
+          node scripts/check-error-code-diff.mjs --self-test
+          node scripts/check-error-code-diff.mjs --range "$BASE..HEAD"
+
       # 语法门（2026-12-05 事故）：gateway/index.js 多一个 `});`，通过当时全部
       # 门禁、出了镜像、滚上生产 ⇒ platform CrashLoopBackOff ⇒ 全站不可用。
       # 单测按需 import 具体模块、lint 只看风格、image smoke 在容器启动后才跑——
