@@ -23,7 +23,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 export const FLEET_STATES = ["active", "paused", "archived"];
-export const FLEET_ORIGINS = ["facet", "platform"];
+export const FLEET_ORIGINS = ["facet"];
 
 // Pure drift comparison (facet-fleet-source-tracking D1): does the source pack
 // have a newer version than the one the fleet was landed from? Returns null
@@ -269,7 +269,10 @@ export function createFleetDatabase({ file } = {}) {
       name: row.name,
       ownerEmail: row.owner_email,
       state: row.state,
-      origin: row.origin,
+      // A legacy 'platform' row was read-only with no writer (the dimension is
+      // retired); reading it as a facet fleet is the migration — never a
+      // platform-only fleet again.
+      origin: FLEET_ORIGINS.includes(row.origin) ? row.origin : "facet",
       consoleSlug: row.console_slug,
       consolePublishedAt: row.console_published_at,
       sourcePackId: row.source_pack_id ?? null,
