@@ -62,10 +62,12 @@ function deriveConsoleSlug(db, fleet) {
 }
 
 // ── Console view model ──────────────────────────────────────────────────────
-// The organization projection of the shared ConsoleViewModel. Blocks whose
-// data source is an execution plane (reports, runs, spend) are ABSENT with
-// their honest reason — never a zero and never a fabricated status.
-function buildFleetConsoleView({ db, fleet, surface }) {
+// The organization projection of the shared ConsoleViewModel. Blocks are built
+// from the pack's declared console.blocks (installedManifest.console.blocks),
+// mirroring the platform's buildConsoleViewModel. Run-domain blocks (kpi,
+// spend, stream, wave) are returned absent with reason; the overlayRunBlocks
+// pass will replace them with run-domain data when linked.
+function buildFleetConsoleView({ db, fleet, surface, registry = null }) {
   const now = Date.now();
   const members = db.listMembers(fleet.id);
   const edges = db.listEdges(fleet.id);
@@ -73,54 +75,99 @@ function buildFleetConsoleView({ db, fleet, surface }) {
   // organization only.
   const decisions = surface === "share" ? [] : db.listDecisions({ fleetId: fleet.id, state: "open" });
 
-  const statusCounts = {};
-  for (const _ of members) statusCounts.no_executor = (statusCounts.no_executor ?? 0) + 1;
+  // Load the installed manifest to read declared console blocks.
+  let installedManifest = null;
+  if (registry && fleet.sourcePackId && fleet.sourcePackVersion) {
+    try {
+      const row = registry.getVersion?.(fleet.sourcePackId, fleet.sourcePackVersion);
+      installedManifest = row?.manifest ?? null;
+    } catch {
+      // Registry read failed — fall back to no manifest (blocks will be absent).
+      installedManifest = null;
+    }
+  }
 
-  const blocks = [
-    members.length
-      ? {
+  // Determine declared blocks from manifest (mirror platform: section.blocks).
+  const declaredBlocks = Array.isArray(installedManifest?.console?.blocks)
+    ? installedManifest.console.blocks
+    : [];
+
+  // Facet-owned block IDs (authored locally, not overlaid by run domain).
+  const FACET_OWNED_BLOCKS = new Set(["team", "orchestration"]);
+  // Decisions is MERGED: local org block, overlaid with run-domain data when linked.
+  const MERGED_BLOCKS = new Set(["decisions"]);
+  // Run-domain blocks: absent locally, overlaid by overlayRunBlocks.
+  const RUN_OWNED_BLOCKS = new Set(["kpi", "spend", "stream", "wave"]);
+
+  // Build member view objects (simplified for facet — no runtime data).
+  const memberViews = members.map((m) => {
+    const kind = m.targetKind ?? null;
+    const isA2a = typeof kind === "string" && kind.includes("a2a");
+    return {
+      id: m.id,
+      title: m.title,
+      parentId: m.parentId,
+      target: { kind, id: m.targetId ?? null },
+      kpiSlots: m.kpiSlots ?? [],
+      cadence: m.cadence ?? null,
+      status: isA2a ? "unknown" : "no_executor",
+      statusReason: isA2a ? "a2a_health_unavailable" : "no_executor_attached",
+      latestReport: null,
+      missedRounds: 0,
+      skippedRounds: 0,
+      origin: m.origin ?? "source",
+      sourceRemoved: !!m.sourceRemoved,
+    };
+  });
+
+  const statusCounts = {};
+  for (const m of memberViews) statusCounts[m.status] = (statusCounts[m.status] ?? 0) + 1;
+
+  // Build a single block by ID.
+  function buildBlock(blockId, entryParams = {}) {
+    switch (blockId) {
+      case "team": {
+        if (!members.length) return { block: "team", state: "absent", absentReason: "no_members" };
+        return {
           block: "team",
           state: "ready",
           data: {
             fleet: { id: fleet.id, name: fleet.name, state: fleet.state },
             statusCounts,
-            members: members.map((m) => {
-              const kind = m.targetKind ?? null;
-              const isA2a = typeof kind === "string" && kind.includes("a2a");
-              return {
-                id: m.id,
-                title: m.title,
-                parentId: m.parentId,
-                targetKind: kind,
-                // External A2A members: identity is known, but facet has no
-                // fresh health source (the MCP registry owns it), so the honest
-                // state is "unknown" — never "online". Other posts have no
-                // executor attached in the facet (vacant).
-                ...(isA2a
-                  ? {
-                      status: "unknown",
-                      statusReason: "a2a_health_unavailable",
-                      a2a: { ref: m.targetId ?? null, health: "unknown", lastCheckedAt: null },
-                    }
-                  : { status: "no_executor", statusReason: "no_executor_attached" }),
-                kpiSlots: m.kpiSlots ?? [],
-                cadence: m.cadence ?? null,
-                latestReportAt: null,
-                missedRounds: 0,
-                skippedRounds: 0,
-                // Provenance badges (facet-fleet-console-cards D2): the shared
-                // renderer shows 本地/已从源移除 in BOTH hosts.
-                origin: m.origin ?? "source",
-                sourceRemoved: !!m.sourceRemoved,
-              };
-            }),
+            members: memberViews.map((m) => ({
+              id: m.id,
+              title: m.title,
+              parentId: m.parentId,
+              targetKind: m.target.kind,
+              status: m.status,
+              statusReason: m.statusReason,
+              kpiSlots: m.kpiSlots,
+              cadence: m.cadence,
+              latestReportAt: null,
+              missedRounds: 0,
+              skippedRounds: 0,
+              origin: m.origin,
+              sourceRemoved: m.sourceRemoved,
+            })),
             sampledAt: now,
           },
-        }
-      : { block: "team", state: "absent", absentReason: "no_members" },
-    { block: "kpi", state: "absent", absentReason: "no_reported_kpis" },
-    decisions.length
-      ? {
+        };
+      }
+      case "orchestration": {
+        if (!edges.length) return { block: "orchestration", state: "absent", absentReason: "not_declared" };
+        return {
+          block: "orchestration",
+          state: "ready",
+          data: {
+            declared: { edges: edges.map((e) => ({ kind: e.kind, from: e.from, to: e.to })) },
+            expanded: edges.map((e) => ({ kind: e.kind, from: e.from, to: e.to })),
+            sampledAt: now,
+          },
+        };
+      }
+      case "decisions": {
+        if (!decisions.length) return { block: "decisions", state: "absent", absentReason: "no_open_decisions" };
+        return {
           block: "decisions",
           state: "ready",
           data: {
@@ -137,21 +184,58 @@ function buildFleetConsoleView({ db, fleet, surface }) {
             })),
             sampledAt: now,
           },
-        }
-      : { block: "decisions", state: "absent", absentReason: "no_open_decisions" },
-    edges.length
-      ? {
-          block: "orchestration",
-          state: "ready",
-          data: {
-            declared: { edges: edges.map((e) => ({ kind: e.kind, from: e.from, to: e.to })) },
-            expanded: edges.map((e) => ({ kind: e.kind, from: e.from, to: e.to })),
-            sampledAt: now,
-          },
-        }
-      : { block: "orchestration", state: "absent", absentReason: "not_declared" },
-    { block: "spend", state: "absent", absentReason: "no_run_records" },
-  ];
+        };
+      }
+      // Run-domain blocks: absent with honest reason; overlayRunBlocks will replace.
+      case "kpi":
+        return { block: "kpi", state: "absent", absentReason: "no_reported_kpis" };
+      case "spend":
+        return { block: "spend", state: "absent", absentReason: "no_run_records" };
+      case "stream":
+        return { block: "stream", state: "absent", absentReason: "no_reports" };
+      case "wave":
+        return { block: "wave", state: "absent", absentReason: "not_declared" };
+      default:
+        return { block: blockId, state: "absent", absentReason: "unknown_block" };
+    }
+  }
+
+  // Assemble blocks per declared order, filtered by surface (mirror platform).
+  const blocks = [];
+  for (const entry of declaredBlocks) {
+    const blockId = entry.block;
+    const surfaces = Array.isArray(entry.surfaces) && entry.surfaces.length ? entry.surfaces : ["platform", "share"];
+    if (!surfaces.includes(surface)) continue; // server-side cut
+    const params = entry.params ?? {};
+    blocks.push(buildBlock(blockId, params));
+  }
+
+  // If no console declared, fall back to facet-owned blocks (backward compat).
+  if (!declaredBlocks.length) {
+    blocks.push(buildBlock("team"));
+    blocks.push(buildBlock("orchestration"));
+    blocks.push(buildBlock("decisions"));
+    blocks.push(buildBlock("kpi"));
+    blocks.push(buildBlock("spend"));
+  }
+
+  // Derive headline from manifest (mirror platform's resolveHeadline).
+  let headline = null;
+  if (typeof installedManifest?.console?.headline === "string") {
+    const h = installedManifest.console.headline;
+    const dot = h.indexOf(".");
+    if (dot > 0 && dot < h.length - 1) {
+      const blockId = h.slice(0, dot);
+      const field = h.slice(dot + 1);
+      const block = blocks.find((b) => b.block === blockId && b.state === "ready");
+      if (block) {
+        const value = field.split(".").reduce((acc, key) => (acc && typeof acc === "object" ? acc[key] : undefined), block.data);
+        headline = { block: blockId, field, value: value === undefined ? null : value };
+      } else {
+        headline = { block: blockId, field, value: null };
+      }
+    }
+  }
 
   return {
     v: 1,
@@ -168,7 +252,7 @@ function buildFleetConsoleView({ db, fleet, surface }) {
     // Explicit "no executor attached" — the renderer MUST NOT read this as a
     // runtime state (spec: 未接入执行方 is its own state).
     executor: null,
-    headline: null,
+    headline,
     // sync-fleet-organization 6.1: every org block is authored in this domain;
     // run-domain blocks are overlaid later and carry "run-domain" instead.
     blocks: blocks.map((b) => ({ ...b, authority: "local" })),
@@ -459,7 +543,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
   router.get("/by-slug/:slug/console", (req, res) => {
     const fleet = db.getFleetByConsoleSlug(String(req.params.slug ?? "").trim());
     if (!fleet || !fleet.consoleSlug) return res.status(404).json({ error: "Not published" });
-    res.json(buildFleetConsoleView({ db, fleet, surface: "share" }));
+    res.json(buildFleetConsoleView({ db, fleet, surface: "share", registry }));
   });
 
   router.get("/:id/console", async (req, res) => {
@@ -469,7 +553,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     if (!canSee(user, fleet)) return res.status(404).json({ error: "Fleet not found" });
     if (req.query?.surface === "share" && !fleet.consoleSlug) return res.status(404).json({ error: "Not published" });
     const surface = req.query?.surface === "share" ? "share" : "platform";
-    const view = buildFleetConsoleView({ db, fleet, surface });
+    const view = buildFleetConsoleView({ db, fleet, surface, registry });
     res.json(await overlayRunBlocks({ view, fleet, runClient }));
   });
 
