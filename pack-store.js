@@ -27,7 +27,8 @@ import * as extensionStore from "./extension-store.js";
 import * as credentialRefs from "./credential-refs.js";
 import { isMarketInstallableEntry } from "./registry-bridge.js";
 import * as bots from "./server/bots.js";
-import { validatePackManifest, skillScriptFiles } from "./lib/pack-manifest.js";
+import { validatePackManifest, skillScriptFiles, PACK_MODULE_KINDS } from "./lib/pack-manifest.js";
+import { moduleSupport } from "./lib/harness-catalog.js";
 import { checkPluginSupply, describePluginSupplyFailure, pluginSupplyOk } from "./lib/pack-plugins.js";
 import { mcpBudgetCheck } from "./lib/cell-mcp-budget.js";
 import { installBenchEntry } from "./lib/bench-ability.js";
@@ -337,6 +338,21 @@ async function installMcpRef(ref, { user }) {
 // add-packaged-skills: a pack whose skills carry script files installs only
 // with an explicit `confirm` (D5 — one upfront acknowledgment, enforced here
 // so both request shapes, body manifest and server-side fetch, are gated).
+// Cell installs run on the dsh host, whose only equivalent for the four
+// declarative module kinds is the persona segment. Report that gap per kind
+// instead of silently omitting declared modules from the install report.
+export function declarativeModuleReport(manifest, harness = "dsh") {
+  const out = {};
+  for (const kind of PACK_MODULE_KINDS) {
+    if (!Array.isArray(manifest[kind]) || manifest[kind].length === 0) continue;
+    const support = moduleSupport(harness, kind);
+    out[kind] = support.level === "landing"
+      ? { status: "written", path: support.path }
+      : { status: support.level, ...(support.reason ? { reason: support.reason } : {}) };
+  }
+  return out;
+}
+
 export async function installPack({
   packId,
   version,
@@ -437,6 +453,8 @@ export async function installPack({
     );
   }
   const report = { skills: [], mcpServers: [], agents: [], bots: [] };
+  const moduleReport = declarativeModuleReport(manifest);
+  if (Object.keys(moduleReport).length > 0) report.modules = moduleReport;
   const pruned = { skills: [], bots: [], keptModified: [] };
   const effects = { mcpChanged: false, catalogChanged: false, botsChanged: false };
 
