@@ -344,7 +344,7 @@ export function OwnerBoardStrip({ onSelect }: { onSelect: (fleetId: string) => v
                   >
                     {t("fleets.board.digestWeekly")}
                   </Button>
-                  {digest[0] && (
+                  {digest.length > 0 && (
                     <span className="text-[11px] text-muted-foreground" data-testid={`fleet-digest-status-${f.id}`}>
                       {digest[0].lastSentAt == null
                         ? t("fleets.board.digestNeverSent")
