@@ -43,7 +43,6 @@ export function DomainDetailPage() {
             return (
               <DomainSolutionView
                 d={d}
-                zh={zh}
                 onBack={() => navigate("/domains")}
                 related={related}
                 surface="app"
