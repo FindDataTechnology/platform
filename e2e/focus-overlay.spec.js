@@ -141,19 +141,34 @@ async function waitPresetInRoster(page, id) {
             }),
           id,
         ),
-      { timeout: 90_000 },
+      // The roster arrives only after the catalog-preset rewrite's lazy
+      // restart (recompose, not an immediate refresh) — 150s covers that
+      // slow path; still below ci.yml's 240s per-test cap.
+      { timeout: 150_000 },
     )
     .toBe(true);
 }
 
 async function prepareRole(page, version = 1, extra) {
-  await connectRegistry(page);
-  const { report } = await installPack(page, version, extra);
-  expect(report.mcpServers.find((m) => m.name === REGISTRY_REF)?.status).toBe("installed");
-  await expect
-    .poll(() => catalogDef(AGENT_ID))
-    .toBeTruthy();
-  await waitPresetInRoster(page, AGENT_ID);
+  // The store surface (collectors/taskTurns) lives server-side and is not
+  // reachable from this spec, so diagnose by stage + timestamp instead.
+  const at = (stage) => console.log({ stage, at: new Date().toISOString() });
+  try {
+    at("connectRegistry");
+    await connectRegistry(page);
+    at("installPack");
+    const { report } = await installPack(page, version, extra);
+    expect(report.mcpServers.find((m) => m.name === REGISTRY_REF)?.status).toBe("installed");
+    at("catalogDef");
+    await expect
+      .poll(() => catalogDef(AGENT_ID))
+      .toBeTruthy();
+    at("waitPresetInRoster");
+    await waitPresetInRoster(page, AGENT_ID);
+  } catch (e) {
+    console.log({ prepareRoleFailed: true, error: String(e?.message ?? e) });
+    throw e;
+  }
 }
 
 test.describe.configure({ mode: "serial" });

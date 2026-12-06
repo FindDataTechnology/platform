@@ -552,7 +552,9 @@ function sessionFor(email, { iat, exp } = {}) {
 
 test("logout revokes an already-issued session cookie", async () => {
   const auth = await createLogtoAuth(config(), { fetchImpl: responseStub() });
-  const cookie = sessionFor("user@example.com");
+  // iat one second before logout: revocation epoch is in seconds and same-second
+  // mint (iat == revoked) is deliberately allowed, so backdate past it.
+  const cookie = sessionFor("user@example.com", { iat: Math.floor(Date.now() / 1000) - 1 });
   const res = responseRecorder();
   await registerHandlers(auth)["/api/auth/logout"](request("/api/auth/logout", { cookie: `paas_session=${cookie}` }), res);
   assert.equal(auth.authenticate(request("/", { cookie: `paas_session=${cookie}` }), responseRecorder()), null);

@@ -11,6 +11,7 @@ function fakeDb(decisions) {
     listMembers: () => [],
     listEdges: () => [],
     listDecisions: () => decisions,
+    listRoleStates: () => [],
   };
 }
 

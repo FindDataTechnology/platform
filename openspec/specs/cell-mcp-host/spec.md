@@ -1,6 +1,10 @@
 # cell-mcp-host Specification（delta）
 
-## ADDED Requirements
+## Purpose
+
+约束 cell 的卫星宿主 MCP 请求边界：每个 GET/POST 请求（含 SSE 流）SHALL 在有界时间内完成或以明确错误终止，不得无限期占用 cell 的 MCP 通道，且超时不得影响同 cell 的其它请求。
+
+## Requirements
 
 ### Requirement: 卫星宿主请求超时
 

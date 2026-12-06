@@ -3498,6 +3498,9 @@ function deserializeFleet(row) {
     ownerEmail: row.owner_email,
     state: row.state,
     internal: Boolean(row.internal),
+    // Where the meta fleet's identity comes from: the DB row when flagged
+    // internal, otherwise the config-shipped meta fleet.
+    metaSource: row.internal ? "record" : "config",
     decisionPolicy: decisionPolicyOfRow(row),
     delegationPolicy: row.delegation_policy ? JSON.parse(row.delegation_policy) : null,
     sourceTemplate: row.source_template ? JSON.parse(row.source_template) : null,

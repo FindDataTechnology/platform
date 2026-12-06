@@ -5,7 +5,17 @@
 // so a pack shipping only [team, wave] still showed kpi/spend and never wave.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildFleetConsoleView } from "../facet/fleets-routes.js";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+// The wave ledger opens <PLATFORM_DATA_DIR>/data/fleets.db by default and
+// fail-fasts when neither that nor configureWaveLedgerDb() is set (876d8a114).
+// Give the test its own throwaway store so the "not_declared" branch is the
+// one under test, not the "declaration_unreadable" guard.
+process.env.PLATFORM_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "facet-blocks-test-"));
+
+const { buildFleetConsoleView } = await import("../facet/fleets-routes.js");
 
 const db = {
   listMembers: () => [],
