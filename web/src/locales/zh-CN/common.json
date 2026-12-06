@@ -4749,7 +4749,10 @@
       "tool": "工具面 / API",
       "internal": "内部",
       "available": "可用",
-      "stale": "待复测"
+      "stale": "待复测",
+      "web": "可直接打开",
+      "none": "无公开入口",
+      "unknown": "未知访问方式"
     },
     "errorLoad": "领域目录暂时不可用。",
     "notFound": "找不到这个领域。",

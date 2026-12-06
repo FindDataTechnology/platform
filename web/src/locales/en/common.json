@@ -4749,7 +4749,10 @@
       "tool": "Tool face / API",
       "internal": "Internal",
       "available": "Available",
-      "stale": "Needs re-check"
+      "stale": "Needs re-check",
+      "web": "Open",
+      "none": "No public entry",
+      "unknown": "Unknown access"
     },
     "errorLoad": "The domain catalog is unavailable right now.",
     "notFound": "Domain not found.",
