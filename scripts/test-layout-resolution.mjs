@@ -339,12 +339,12 @@ test("MERGED_SURFACE_CONTAINERS is exactly what registryFor merges", () => {
 });
 
 test("validateSurfacesSection accepts a nav declaration (positive)", () => {
-  assert.deepEqual(validateSurfacesSection([surfaceEntry("nav", "knowledge")]), []);
+  assert.deepEqual(validateSurfacesSection([surfaceEntry("nav", "knowledge")], { packId: "knowledge" }), []);
 });
 
 test("validateSurfacesSection rejects inert settings/agentsTabs containers (negative)", () => {
   for (const container of ["settings", "agentsTabs"]) {
-    const errors = validateSurfacesSection([surfaceEntry(container, "knowledge")]);
+    const errors = validateSurfacesSection([surfaceEntry(container, "knowledge")], { packId: "knowledge" });
     const unsupported = errors.find((e) => e.code === "surfaces_container_unsupported");
     assert.ok(unsupported, `${container} declaration must be rejected`);
     assert.match(unsupported.error, /not supported for pack declarations.*ignored/);
@@ -352,7 +352,7 @@ test("validateSurfacesSection rejects inert settings/agentsTabs containers (nega
 });
 
 test("validateSurfacesSection keeps surfaces_bad_container for unknown containers", () => {
-  const errors = validateSurfacesSection([surfaceEntry("bogus", "knowledge")]);
+  const errors = validateSurfacesSection([surfaceEntry("bogus", "knowledge")], { packId: "knowledge" });
   assert.ok(errors.some((e) => e.code === "surfaces_bad_container"));
   assert.ok(!errors.some((e) => e.code === "surfaces_container_unsupported"));
 });

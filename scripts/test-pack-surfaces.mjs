@@ -16,8 +16,11 @@ const { RESERVED_SURFACES, PUBLIC_NAV_SLUGS, DECLARED_SLUG_OWNERS, declaredSurfa
   await import("../packages/core/src/lib/surfaces.ts");
 
 const BASE = { name: "surfaces-fixture", mcpServers: [{ name: "filesystem", registryName: "filesystem" }] };
-const surfaceErrors = (section) =>
-  validatePackManifest({ ...BASE, surfaces: section }).filter((e) => String(e.entry ?? "").startsWith("surfaces"));
+// The manifest id must own a graduated slug it declares; default to the first
+// surface's owner so shape tests are unaffected. Pass a second argument to model
+// an impersonator (pack-declared-builtin-surfaces 2.1).
+const surfaceErrors = (section, packId = DECLARED_SLUG_OWNERS[section?.[0]?.slug] ?? "fixture") =>
+  validatePackManifest({ ...BASE, id: packId, surfaces: section }).filter((e) => String(e.entry ?? "").startsWith("surfaces"));
 
 const NAV_KNOWLEDGE = { container: "nav", slug: "knowledge", i18nKey: "nav.knowledge", route: "/knowledge" };
 const NAV_MEMORY = { container: "nav", slug: "memory", i18nKey: "nav.memory", route: "/memory" };
@@ -229,3 +232,19 @@ test("mergeSurfaces dedups hand-built declarations, reserved still wins", () => 
   assert.equal(merged.find((e) => e.slug === "extra").i18nKey, "nav.extra");
 });
 
+
+// ── Owner binding (pack-declared-builtin-surfaces 2.1) ──────────────────────
+// A graduated built-in slug has exactly one owning pack. Validation rejects a
+// declaration whose manifest id does not own the slug, naming the real owner.
+
+test("a non-owner declaring a graduated slug is rejected and names the owner", () => {
+  const errs = surfaceErrors([NAV_KNOWLEDGE], "impostor");
+  const hit = errs.find((e) => e.code === "surface_owner_mismatch");
+  assert.ok(hit, "an impersonated graduated slug must be rejected");
+  assert.equal(hit.owner, "knowledge");
+  assert.equal(hit.slug, "knowledge");
+});
+
+test("the owner declaring its own graduated slug passes", () => {
+  assert.deepEqual(surfaceErrors([NAV_KNOWLEDGE], "knowledge"), []);
+});
