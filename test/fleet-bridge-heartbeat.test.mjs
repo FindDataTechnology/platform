@@ -44,3 +44,27 @@ test("sampler omits fleetBridge when the provider is absent or throws", () => {
     assert.equal("fleetBridge" in stats.payload, false);
   }
 });
+
+// surface-fleet-bridge-status-to-board 3.2: the heartbeat names the agents a
+// runner hosts (slugged like the observer's rollup), so the board can attribute
+// a silent agent to THIS runner's bridge instead of reading it as idle.
+test("sampler rides the hosted agent slugs as agent_slugs", () => {
+  const rows = [];
+  const reporter = { emit: (ev) => rows.push(ev) };
+  const manager = {
+    health: () => ({ children: 0, queued: 0, budget: 0, budgetMb: 1, agents: [
+      { key: "pack-a", path: "pack-a" },
+      { key: "Pack B!", path: "/packs/Pack B!" },
+    ] }),
+  };
+  createFleetSampler({ manager, reporter, runnerId: "r1" }).sample();
+  const stats = rows.find((r) => r.kind === "runner_stats");
+  assert.deepEqual(stats.payload.agent_slugs, ["pack-a", "packs-pack-b-"]);
+});
+
+test("sampler reports an empty agent_slugs for a runner with no agents", () => {
+  const { rows, reporter, manager } = fakeDeps();
+  createFleetSampler({ manager, reporter, runnerId: "r1" }).sample();
+  const stats = rows.find((r) => r.kind === "runner_stats");
+  assert.deepEqual(stats.payload.agent_slugs, []);
+});

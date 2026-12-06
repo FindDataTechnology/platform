@@ -735,6 +735,32 @@ function renderCronjobs(m) {
   return `<section class="vitals" aria-label="scheduled jobs">${chips}</section>`;
 }
 
+// surface-fleet-bridge-status-to-board 3.2: attribute a silent agent to a runner
+// whose bridge is down instead of reading the silence as "idle". The runner
+// heartbeat carries the slugs it hosts (`agent_slugs`); a silent agent on a
+// runner reporting a non-ok bridge did not fail — its report path is down.
+// Absent data (old runner: no `agent_slugs` or no `fleetBridge`) stays
+// `unattributed` (unknown), never silently folded into "ok" or "idle".
+function attributeBridgeSilence(agentHealth = [], runners = {}) {
+  const silent = new Set();
+  for (const h of Array.isArray(agentHealth) ? agentHealth : []) {
+    if (h && h.health === "silent") silent.add(String(h.agent));
+  }
+  const bridgeDown = new Map(); // runner id → silent agent slugs it hosts
+  const known = new Set(); // silent slugs on a runner whose bridge state is known
+  for (const [id, s] of Object.entries(runners ?? {})) {
+    const list = Array.isArray(s?.agent_slugs) ? s.agent_slugs.map(String) : [];
+    const hits = list.filter((a) => silent.has(a));
+    if (!hits.length) continue;
+    const b = s?.fleetBridge;
+    if (!b || typeof b !== "object") continue; // bridge unknown: leave unattributed
+    for (const a of hits) known.add(a);
+    if (String(b.state) !== "ok") bridgeDown.set(id, hits);
+  }
+  const unattributed = [...silent].filter((a) => !known.has(a));
+  return { bridgeDown, unattributed };
+}
+
 // ── fleet overview (add-fleet-board, program slice ④) ───────────────────────
 // The Wanxing observer's board is the data plane; this render is a straight
 // projection. Degradation follows the console's discipline: unconfigured and
@@ -765,6 +791,7 @@ function renderFleetOverview() {
   const statePills = Object.entries(states)
     .map(([k, v]) => `<span class="pill ${k === "serving" || k === "resident" ? "ok" : k === "paused" ? "warn" : ""}">${esc(k)} ${Number(v)}</span>`)
     .join(" ");
+  const silent = attributeBridgeSilence(f.agent_health, f.runners);
   const runners = Object.entries(f.runners ?? {})
     .map(([id, s]) => {
       // Bridge self-report (surface-fleet-bridge-status-to-board): the runner's
@@ -773,12 +800,18 @@ function renderFleetOverview() {
       // (Bracket access: the contract's field check scans `s.<key>`.)
       const raw = s["fleetBridge"];
       const b = raw && typeof raw === "object" ? raw : null;
+      // A downed bridge explains its hosted agents' silence — name the count so
+      // an operator reads "bridge-down", not "idle" (3.2).
+      const down = silent.bridgeDown.get(id);
       const bridge = b
-        ? `<span class="pill ${String(b.state) === "ok" ? "ok" : String(b.state) === "off" ? "" : "warn"}">bridge ${esc(String(b.state ?? "unknown"))}${b.reason ? `: ${esc(String(b.reason))}` : ""}</span>`
+        ? `<span class="pill ${String(b.state) === "ok" ? "ok" : String(b.state) === "off" ? "" : "warn"}">bridge ${esc(String(b.state ?? "unknown"))}${b.reason ? `: ${esc(String(b.reason))}` : ""}</span>${down ? ` <span class="warn">· ${down.length} silent agent(s) → bridge-down</span>` : ""}`
         : `<span class="dim">bridge unknown</span>`;
       return `<tr><td class="mono">${esc(id)}</td><td>${Number(s.children ?? 0)}</td><td>${Number(s.queued ?? 0)}</td><td>${Math.round(Number(s.budget_mb ?? 0))}/${Number(s.budget_mb_limit ?? "?")}MB</td><td>${Number(s.agents ?? 0)}</td><td>${bridge}</td></tr>`;
     })
     .join("");
+  const unattributed = silent.unattributed.length
+    ? `<p class="dim">silent agents with unknown bridge attribution (old runner?): ${esc(silent.unattributed.join(", "))}</p>`
+    : "";
   const lagRows = (f.ingest_lag ?? [])
     .map((l) => {
       const slow = Number(l.event_age_ms) > 5 * 60_000;
@@ -804,6 +837,7 @@ function renderFleetOverview() {
     <div>
       <h3>runners</h3>
       ${runners ? `<table><thead><tr><th>runner</th><th>children</th><th>queued</th><th>budget</th><th>agents</th><th>bridge</th></tr></thead><tbody>${runners}</tbody></table>` : `<p class="dim">no runner_stats in window</p>`}
+      ${unattributed}
       <h3>ingest lag</h3>
       ${lagRows ? `<table><thead><tr><th>source</th><th>event age</th><th>arrival age</th></tr></thead><tbody>${lagRows}</tbody></table>` : `<p class="dim">no recent events</p>`}
     </div>
@@ -983,4 +1017,4 @@ function renderPackUsage() {
 </section>`;
 }
 
-export { computeDrift, argocdStatusFor, overallStatus, storeWrite, storeLatest, storeLastOk, renderFleetOverview, renderFleet, renderPackUsage };
+export { computeDrift, argocdStatusFor, overallStatus, storeWrite, storeLatest, storeLastOk, renderFleetOverview, renderFleet, renderPackUsage, attributeBridgeSilence };
