@@ -36,7 +36,7 @@ const cron = await import("../cron.js");
 const { initDb } = await import("../db.js");
 const engine = await import("../task-engine.js");
 const { createFleetDatabase, setFleetDatabase } = await import("../server/routes/fleets-db.js");
-const { classifyErrorKind, turnSourceFor, recordTurnEvent, ERROR_KINDS } = await import("../server/fleet-events.js");
+const { classifyErrorKind, turnSourceFor, recordTurnEvent, shapeTurnOutcome, ERROR_KINDS } = await import("../server/fleet-events.js");
 const { attachCronRunner, awaitRuntimeReadyForJob } = await import("../server/cron-runner.js");
 
 await initDb();
@@ -219,6 +219,36 @@ test("classifyErrorKind: ordered table, one probe per kind, other floor", () => 
   assert.equal(classifyErrorKind(null), "other");
   // Order: a readiness-flavored timeout reads runtime_not_ready first.
   assert.equal(classifyErrorKind("runtime stayed busy then timed out"), "runtime_not_ready");
+});
+
+test("classifyErrorKind: structured turn code wins over the error text", () => {
+  // The real adapter error (dsh.js:547-550, acp.js:443-446): the exact message
+  // carries "refused", which text-only classification read as business_refused.
+  const emptyTurn = Object.assign(
+    new Error("turn ended without any assistant output (model unavailable or refused)"),
+    { code: -32005 },
+  );
+  assert.equal(classifyErrorKind(emptyTurn.message, { code: emptyTurn.code }), "model_upstream");
+  // Negative example: the same runtime message without the code must NOT be
+  // re-attributed to business_refused (the whole point of narrowing the regex).
+  assert.notEqual(classifyErrorKind(emptyTurn.message), "business_refused");
+  // One text, three real codes → three different dispositions.
+  assert.equal(classifyErrorKind(emptyTurn.message, { code: -32010 }), "runtime_not_ready");
+  assert.equal(classifyErrorKind(emptyTurn.message, { code: -32013 }), "business_refused");
+  // One real code, two different texts → same disposition.
+  assert.equal(classifyErrorKind("agent runtime exited mid-turn", { code: -32002 }), "other");
+  assert.equal(classifyErrorKind("cold start failed after 4 attempts", { code: -32004 }), "cold_start");
+  assert.equal(classifyErrorKind("harness adapter 'x' failed to start its runtime (spawn ENOENT)", { code: -32004 }), "cold_start");
+  assert.equal(classifyErrorKind("harness adapter 'x' does not support capability 'y'", { code: -32006 }), "tool_permission");
+  // No code (or an unknown one) → existing text rules still decide.
+  assert.equal(classifyErrorKind("refused by policy"), "business_refused");
+  assert.equal(classifyErrorKind("turn timed out"), "timeout");
+  assert.equal(classifyErrorKind("refused by policy", { code: 12345 }), "business_refused");
+  // shapeTurnOutcome is where the code crosses into the persisted event.
+  const shaped = shapeTurnOutcome({ ok: false, error: emptyTurn.message, code: emptyTurn.code });
+  assert.equal(shaped.errorKind, "model_upstream");
+  const textOnly = shapeTurnOutcome({ ok: false, error: emptyTurn.message });
+  assert.notEqual(textOnly.errorKind, "business_refused");
 });
 
 // ── 3. recordTurnEvent attribution + source ────────────────────────────────

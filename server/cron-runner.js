@@ -31,6 +31,11 @@ import { resolveTaskKeyBinding, loadTaskBindings, publicTaskBinding } from "../l
 import { canonicalHarnessId } from "../lib/harness-catalog.js";
 import { redactDetail } from "../lib/error-redaction.js";
 
+// Structured turn codes survive redaction: e.message is client-facing text,
+// e.code is the classification fact. Never invent one when the runtime didn't
+// throw it.
+const errorCodeOf = (e) => (Number.isFinite(e?.code) ? e.code : null);
+
 export function renderCompetenceDisputes(rows) {
   const list = Array.isArray(rows) ? rows.filter((r) => r && r.state === "disputed") : [];
   if (!list.length) return null;
@@ -462,6 +467,7 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
   const collected = new Promise((resolve, reject) => {
     let text = "";
     let error = null;
+    let errorCode = null;
     let usage = null;
     const toolBlocks = [];
     // Overthrow evidence (fix-overflow-attribution D1/D2): the two facts a
@@ -655,7 +661,7 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
       const { method, params } = notif;
       if (method === "session.status" && params.status === "idle") {
         return settle(resolve, {
-          text, error, usage, firstAssistantAt, compactions, reported,
+          text, error, errorCode, usage, firstAssistantAt, compactions, reported,
           // Overflow evidence rides every normal close too, so a failure that
           // arrives later (the upstream error is reported on this same payload)
           // carries the wall it hit.
@@ -717,6 +723,7 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
         const chunk = params?.frame?.chunk;
         if (chunk?.type === "finish" && chunk.reason?.kind === "error") {
           error = chunk.reason.failure?.message || "LLM request failed";
+          errorCode = errorCodeOf(chunk.reason.failure);
         }
         // THE prompt size lives here, not in assistant/message.usage (2026-11-11).
         // `usage.input` on an assistant message is the increment for that step
@@ -796,6 +803,7 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
         // the attempt settles failed instead of riding ok:true into billing.
         if (ev.data?.reason?.kind === "error" && !error) {
           error = ev.data.reason.error?.message || "LLM request failed";
+          errorCode = errorCodeOf(ev.data.reason.error);
         }
       } else if (ev.type === "tool/call") {
         toolBlocks.push({
@@ -1308,7 +1316,7 @@ export async function switchCwdForJob(ctx, cwd, timeoutMs) {
     const r = ctx.runExclusiveRuntimeMutation ? await ctx.runExclusiveRuntimeMutation(run) : await run();
     return { ok: true, spinMs: Date.now() - t0, result: r };
   } catch (err) {
-    return { ok: false, error: redactDetail(err.message || String(err)) };
+    return { ok: false, error: redactDetail(err.message || String(err)), code: errorCodeOf(err) };
   }
 }
 
@@ -1582,7 +1590,7 @@ async function runA2aRemoteTurn(ctx, job, timeoutMs) {
   } catch (e) {
     ctx.sessionCollectors.delete(sessionId);
     return {
-      ok: false, error: redactDetail(e.message),
+      ok: false, error: redactDetail(e.message), code: errorCodeOf(e),
       metering: {
         carrier: "remote", carrierInstance: null,
         queueWaitMs: _queueWaitMs(job, Date.now()),
@@ -1799,7 +1807,7 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
       try {
         await waitForIdle(ctx, timeoutMs);
       } catch (err) {
-        return withPresetPath({ ok: false, error: redactDetail(err.message) }, presetPath);
+        return withPresetPath({ ok: false, error: redactDetail(err.message), code: errorCodeOf(err) }, presetPath);
       }
     }
     // Post model (add-fleet-post-model F2): normalize AFTER the preset lands —
@@ -1828,12 +1836,12 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
       try {
         applied = await ctx.switchModelTo(binding.model);
       } catch (e) {
-        applied = { ok: false, error: redactDetail(e?.message || String(e)) };
+        applied = { ok: false, error: redactDetail(e?.message || String(e)), code: errorCodeOf(e) };
       }
       if (applied && applied.ok === false) {
         releaseReservation?.();
         return withPresetPath(
-          { ok: false, error: `task binding model '${binding.model}' could not be applied: ${applied.error || "unknown error"}`, detail: { taskBinding: bindingDetail } },
+          { ok: false, error: `task binding model '${binding.model}' could not be applied: ${applied.error || "unknown error"}`, code: applied.code ?? null, detail: { taskBinding: bindingDetail } },
           presetPath,
         );
       }
@@ -1844,12 +1852,12 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
       try {
         applied = await ctx.applyTaskKey(binding);
       } catch (e) {
-        applied = { ok: false, error: redactDetail(e?.message || String(e)) };
+        applied = { ok: false, error: redactDetail(e?.message || String(e)), code: errorCodeOf(e) };
       }
       if (applied && applied.ok === false) {
         releaseReservation?.();
         return withPresetPath(
-          { ok: false, error: `task binding key for harness '${binding.harness ?? ""}' task '${binding.task ?? ""}' could not be applied: ${applied.error || "unknown error"}`, detail: { taskBinding: bindingDetail } },
+          { ok: false, error: `task binding key for harness '${binding.harness ?? ""}' task '${binding.task ?? ""}' could not be applied: ${applied.error || "unknown error"}`, code: applied.code ?? null, detail: { taskBinding: bindingDetail } },
           presetPath,
         );
       }
@@ -1995,7 +2003,7 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
         // be thrown away with the whole row. `usagePartial` says so out loud, so
         // a cost read face can never mistake it for a whole-round figure.
         recordSpend(out.usage);
-        return { ok: false, error: out.error, interrupted: false, detail: markPartialUsage(detail, out.usage), metering, usage: out.usage ?? null };
+        return { ok: false, error: out.error, code: out.errorCode ?? null, interrupted: false, detail: markPartialUsage(detail, out.usage), metering, usage: out.usage ?? null };
       }
       // ttft (add-turn-metering): first assistant event − attempt start. The
       // attempt START is the prompt call's wall clock, not the seam's
@@ -2050,7 +2058,7 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
       // The collector attaches the partial usage it captured to the rejection;
       // bill it and keep it on the outcome (fix-failed-turn-budget-accounting).
       recordSpend(e.usage);
-      return { ok: false, error: redactDetail(e.message), interrupted: e.interrupted === true, detail, metering, usage: e.usage ?? null };
+      return { ok: false, error: redactDetail(e.message), code: errorCodeOf(e), interrupted: e.interrupted === true, detail, metering, usage: e.usage ?? null };
     }
   };
 
@@ -2095,7 +2103,7 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
   // attempt outcome, the classified error kind, the elapsed wall time and the
   // chain position.
   const retryFastMs = retryFastWindowMs(process.env);
-  const retryErrorKind = classifyErrorKind(result.error);
+  const retryErrorKind = classifyErrorKind(result.error, { code: result.code });
   // Two gates, one retry. The fast one bounds double budget on a turn that has
   // already spent wall clock; the zero-output one covers the rounds whose loss
   // is total (nothing produced) — measured 2026-11-11: 42/54 upstream 5xx
@@ -2214,7 +2222,7 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
   // The error branch keeps `usage` too (fix-overflow-attribution D4): a round
   // that died on step 7 DID spend tokens on steps 1–6, and dropping them made
   // every overflow row look like it never ran. `detail.usagePartial` marks it.
-  if (result.error) return withPresetPath({ ok: false, error: result.error, detail: withTaskBinding(result.detail, bindingDetail), metering: result.metering ?? metering, usage: result.usage ?? null }, presetPath);
+  if (result.error) return withPresetPath({ ok: false, error: result.error, code: result.code ?? null, detail: withTaskBinding(result.detail, bindingDetail), metering: result.metering ?? metering, usage: result.usage ?? null }, presetPath);
   return withPresetPath({ ok: true, usage: result.usage ?? null, text: result.text ?? null, contextBudget, detail: withTaskBinding(result.detail, bindingDetail), degradedTo, metering: result.metering ?? metering }, presetPath);
 }
 
@@ -2762,7 +2770,7 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
       } catch (e) {
         // Create failure is the turn's failure, named; never run in the shared
         // dir (spec: 工作台未建立 MUST NOT continue).
-        return { ok: false, error: redactDetail(e?.message || String(e)), detail: { workbenchUnavailable: redactDetail(e?.message || String(e)) } };
+        return { ok: false, error: redactDetail(e?.message || String(e)), code: errorCodeOf(e), detail: { workbenchUnavailable: redactDetail(e?.message || String(e)) } };
       }
       if (workbench?.cwd) {
         const switched = await switchCwdForJob(ctx, workbench.cwd, timeoutMs);
@@ -2859,7 +2867,7 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
       if (workbench) {
         const restore = ctx.workerSpawnParams?.cwd;
         if (restore && ctx.dshBridge?.getCwd?.() !== restore) {
-          const r = await switchCwdForJob(ctx, restore, timeoutMs).catch((e) => ({ ok: false, error: redactDetail(e?.message || String(e)) }));
+          const r = await switchCwdForJob(ctx, restore, timeoutMs).catch((e) => ({ ok: false, error: redactDetail(e?.message || String(e)), code: errorCodeOf(e) }));
           if (!r?.ok) console.warn(`[workbench] cwd restore to deployment dir failed: ${r?.error}`);
         }
         Promise.resolve()
@@ -2938,7 +2946,7 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
       const laneId = typeof ctx.llmLaneForModel === "function" ? ctx.llmLaneForModel(laneModel) : null;
       if (laneId && !out?.skipped) {
         if (out?.ok === true) recordUpstreamSuccess(laneId);
-        else if (classifyErrorKind(out?.error) === "model_upstream") recordUpstreamFailure(laneId);
+        else if (classifyErrorKind(out?.error, { code: out?.code }) === "model_upstream") recordUpstreamFailure(laneId);
       }
     } catch { /* breaker accounting must never fail the turn it observed */ }
     // Handoff edges (agent-fleet-orchestration): the same seam, AFTER the
