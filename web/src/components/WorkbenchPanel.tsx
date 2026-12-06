@@ -132,7 +132,11 @@ export function WorkbenchPanel({ onClose }: Props) {
       {containers.map(({ container, titleKey }) => {
         const list = draft[container];
         if (!list.length) return null;
-        const byRegistry = new Map(registryFor(container).map((e) => [e.slug, e]));
+        // Merge pack-declared surfaces into the registry so slug-only entries (e.g. `knowledge`) resolve to a renderable row.
+        const declared = (resolvedLayout?.declared ?? []).map(
+          (d) => ({ container: "nav", slug: d.slug, i18nKey: d.i18nKey, testId: d.testId }) as typeof import("@platform/core").NAV_SURFACES[number],
+        );
+        const byRegistry = new Map(registryFor(container, declared).map((e) => [e.slug, e]));
         return (
           <div key={container}>
             <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground/70">{t(titleKey)}</div>
