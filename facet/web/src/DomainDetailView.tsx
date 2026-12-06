@@ -62,7 +62,7 @@ export function DomainDetailView({ id }: { id: string }) {
 
   return (
     <>
-      <DomainSolutionView d={d} zh={zh} onBack={() => { window.location.hash = "#/domains"; }} related={related} trialHref={trialHref} capabilities={data.capabilities ?? []} />
+      <DomainSolutionView d={d} onBack={() => { window.location.hash = "#/domains"; }} related={related} trialHref={trialHref} capabilities={data.capabilities ?? []} />
       {showInstall && (
         <section className="border-t border-border pt-5 mt-8" data-testid="domain-install-state">
           <h2 className="mb-3 text-[1.02rem] font-semibold">{t("domainsPage.detail.install.title")}</h2>

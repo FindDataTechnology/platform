@@ -2008,41 +2008,13 @@ const MIGRATIONS = [
       `CREATE INDEX IF NOT EXISTS idx_pack_install_attempts_at ON pack_install_check_attempts(at)`,
     ],
   },
-  {
-    // give-capability-warn-mode-a-reader: the assembly-time MCP-reference check
-    // (CAPABILITY_CHECK_MODE=warn) used to leave only a free-text log line, so
-    // "watch the pod logs and flip to enforce" was undecidable. These two tables
-    // turn the gap into facts: one row per warn hit / enforce refusal (the
-    // verdict), and one row per attempt the active check evaluated (the
-    // denominator — a zero-warn window over zero attempts is no evidence).
-    version: 152,
-    statements: [
-      `CREATE TABLE IF NOT EXISTS pack_install_checks (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        at INTEGER NOT NULL,
-        pack_id TEXT,
-        version INTEGER,
-        mode TEXT NOT NULL,
-        verdict TEXT NOT NULL,
-        missing_json TEXT NOT NULL DEFAULT '[]'
-      )`,
-      `CREATE INDEX IF NOT EXISTS idx_pack_install_checks_at ON pack_install_checks(at)`,
-      `CREATE TABLE IF NOT EXISTS pack_install_check_attempts (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        at INTEGER NOT NULL,
-        mode TEXT NOT NULL
-      )`,
-      `CREATE INDEX IF NOT EXISTS idx_pack_install_attempts_at ON pack_install_check_attempts(at)`,
-    ],
-  },
-
 ];
 
 function nowIso() {
   return new Date().toISOString();
 }
 
-export { nowIso };
+export { nowIso, MIGRATIONS };
 
 // 迁移链 head（最后一条迁移的版本号）。测试断言「跑到 head」时用它，
 // 不要写字面量——新增迁移不该让一批断言假红。
@@ -2074,6 +2046,7 @@ function runMigrations() {
       ).run(m.version, nowIso());
     });
     apply();
+    applied.add(m.version);
     console.log(`[db] applied migration v${m.version}`);
   }
 }
