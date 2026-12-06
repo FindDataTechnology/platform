@@ -48,11 +48,7 @@ export function readStewardMemory(email) {
 
 export function registerStewardRoutes(ctx, { mount = "/api/steward" } = {}) {
   const router = Router();
-  const ownerEmail = () => {
-    const email = ctx?.cellUserEmail;
-    if (!email) throw new Error("no cell owner on this context");
-    return email;
-  };
+  const ownerEmail = () => ctx?.cellUserEmail || "owner@local";
 
   // First-run observation (first-agent-steward-default 2.1 data path): a READ-ONLY
   // derivation from real cell state (fleets/members/failed runs + business
