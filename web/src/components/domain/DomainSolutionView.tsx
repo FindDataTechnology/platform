@@ -89,7 +89,7 @@ function Block({ title, className = "", children }: { title: string; className?:
   );
 }
 
-function DemoBand({ d, zh }: { d: Domain; zh: boolean }) {
+function DemoBand({ d, zh, trialHref }: { d: Domain; zh: boolean; trialHref?: string }) {
   const demo = d.demo!;
   const pick = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
   const screens = demo.screens ?? [];
@@ -153,6 +153,17 @@ function DemoBand({ d, zh }: { d: Domain; zh: boolean }) {
             </button>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
+            {trialHref && demo.prompt ? (
+              <a
+                href={trialHref}
+                data-testid="domain-trial-cta"
+                target={/^https?:/.test(trialHref) ? "_blank" : undefined}
+                rel={/^https?:/.test(trialHref) ? "noopener noreferrer" : undefined}
+                className="inline-flex rounded-lg bg-primary px-4 py-2 text-[0.88rem] font-semibold text-primary-foreground no-underline hover:brightness-105"
+              >
+                {zh ? "在本工作区试" : "Try in this workspace"} ↗
+              </a>
+            ) : null}
             {(demo.channels ?? []).map((c) => (
               <a
                 key={c}
@@ -160,7 +171,7 @@ function DemoBand({ d, zh }: { d: Domain; zh: boolean }) {
                 target="_blank"
                 rel="noopener noreferrer"
                 className={
-                  c === "sandbox"
+                  c === "sandbox" || (trialHref && demo.prompt)
                     ? "inline-flex rounded-lg border border-border px-4 py-2 text-[0.86rem] no-underline hover:border-primary/60"
                     : "inline-flex rounded-lg bg-primary px-4 py-2 text-[0.88rem] font-semibold text-primary-foreground no-underline hover:brightness-105"
                 }
@@ -228,12 +239,14 @@ export function DomainSolutionView({
   onBack,
   related = [],
   surface = "facet",
+  trialHref,
 }: {
   d: Domain;
   zh: boolean;
   onBack?: () => void;
   related?: Related[];
   surface?: Surface;
+  trialHref?: string;
 }) {
   const pick = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
   const dossier = d.dossier ?? null;
@@ -445,7 +458,7 @@ export function DomainSolutionView({
       </div>
 
       <div id="domain-demo" className="scroll-mt-20">
-        {d.demo ? <DemoBand d={d} zh={zh} /> : (
+        {d.demo ? <DemoBand d={d} zh={zh} trialHref={trialHref} /> : (
           <section className="border-t border-border pt-6 text-[0.9rem] text-muted-foreground">
             {zh ? "这个领域暂不提供公开 demo——需要登录或属于内部能力；下面的介绍与入口仍然如实。" : "No public demo for this domain yet — it needs sign-in or is internal. The details here are still the honest entry."}
           </section>

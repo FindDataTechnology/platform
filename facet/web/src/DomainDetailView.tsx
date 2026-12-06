@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DomainSolutionView } from "@/components/domain/DomainSolutionView";
 import { domainById, type DomainPayload } from "@/lib/domainsRender";
+import { buildTrialHandoff } from "@/lib/trialHandoff";
+
+const PLATFORM_ORIGIN = "https://platform.finddatatech.cloud";
 
 export function DomainDetailView({ id }: { id: string }) {
   const { i18n } = useTranslation();
@@ -53,10 +56,13 @@ export function DomainDetailView({ id }: { id: string }) {
   // 只有登录后才谈安装态：匿名时 user 是 null，早先的判断（!== undefined）
   // 会把 8 个套装都渲染成永远「加载中…」，同时再重复一条「登录后可查看」。
   const showInstall = typeof user === "string" && bindings.length > 0;
+  const trialHref = d.demo?.prompt
+    ? `${PLATFORM_ORIGIN}${buildTrialHandoff({ kind: "domain", id: d.id }, `来自方案页 ${d.label}`, d.demo.prompt).path || ""}`
+    : undefined;
 
   return (
     <>
-      <DomainSolutionView d={d} zh={zh} onBack={() => { window.location.hash = "#/domains"; }} related={related} />
+      <DomainSolutionView d={d} zh={zh} onBack={() => { window.location.hash = "#/domains"; }} related={related} trialHref={trialHref} />
       {showInstall && (
         <section className="border-t border-border pt-5 mt-8" data-testid="domain-install-state">
           <h2 className="mb-3 text-[1.02rem] font-semibold">{zh ? "套装安装状态" : "Bundle install status"}</h2>
