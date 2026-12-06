@@ -7017,9 +7017,9 @@
       "distinct": "QUÉ ES DIFERENTE",
       "emptyState": {
         "boundaries": "Aún no se han registrado límites; no inferas límites de esta ausencia.",
-        "demo": "Aún no hay demo pública para este dominio: requiere iniciar sesión o es interno. Los detalles de aquí siguen siendo la entrada honesta.",
+        "demo": "Aún no hay demo pública para este dominio: requiere iniciar sesión o solo se proporciona dentro de una superficie de producto. Los detalles de aquí siguen siendo la entrada honesta.",
         "expected": "Aún no se han recopilado muestras de retorno reales; el contenido de abajo no es un resultado verificado.",
-        "faces": "Sin puerta de entrada propia: se accede a través de los puntos de entrada de abajo.",
+        "faces": "Se proporciona dentro de {{surface}}; no hay puerta de entrada propia.",
         "faq": "Las preguntas frecuentes aún no se han recopilado; puedes verificarlo probándolo en vivo.",
         "realRun": "Aún no se ha recopilado evidencia de ejecución real; esto no significa que la capacidad esté ausente. Puedes probarlo en vivo."
       },
