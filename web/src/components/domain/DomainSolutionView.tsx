@@ -251,12 +251,14 @@ export function DomainSolutionView({
   related = [],
   surface = "facet",
   trialHref,
+  capabilities = [],
 }: {
   d: Domain;
   onBack?: () => void;
   related?: Related[];
   surface?: Surface;
   trialHref?: string;
+  capabilities?: Array<{ id: string; label?: string; label_en?: string }>;
 }) {
   const { t, i18n } = useTranslation();
   const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
@@ -403,9 +405,8 @@ export function DomainSolutionView({
         ) : null}
 
         {/* 2.2: `uses`（能力域，反向投影与能力卡 used_by 互查）。无使用能力时
-            渲染 uses_reason 说明，不留空壳。`uses=[]` 是 truthy，外层守卫必须按
-            length 判，否则空数组会渲染出空标题空列表。 */}
-        {(dossier?.uses?.length || dossier?.uses_reason) ? (
+            渲染 uses_reason 说明，不留空壳。 */}
+        {(dossier?.uses || dossier?.uses_reason) ? (
           <Block title={zh ? "用到哪些能力域" : "Capability domains in use"} className="lg:col-span-5">
             {dossier.uses && dossier.uses.length ? (
               <ul className="space-y-1 text-[0.88rem] leading-7">
