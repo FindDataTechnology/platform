@@ -19,7 +19,9 @@ const ERROR_LANE = { id: "fleet-decisions", label: "Fleet decisions", status: "e
 const OK_LANE = { id: "fleet-decisions", label: "Fleet decisions", status: "ok", items: [] };
 
 async function boot(page, { inboxBody, fleetsBody, fleetsStatus = 200 }) {
-  await page.route("**/api/inbox", (route) => route.fulfill({ json: inboxBody }));
+  // `fetchInbox` requests `/api/inbox?lanes=...`; the glob must cover the query
+  // string or the mock never intercepts and the envelope falls back to 0/0.
+  await page.route("**/api/inbox*", (route) => route.fulfill({ json: inboxBody }));
   await page.route("**/api/fleets/**", (route) => route.fulfill({ json: {} }));
   await page.route("**/api/fleets", (route) =>
     route.fulfill({ status: fleetsStatus, json: fleetsBody }),

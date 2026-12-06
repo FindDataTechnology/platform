@@ -4137,6 +4137,13 @@
       "archived": "Archivée",
       "active_unlinked": "Activée (sans exécuteur)"
     },
+    "runDomain": {
+      "authority": "Cette modification nécessite que le domaine d'exécution soit en ligne : elle relève de son autorité ; seul le miroir local est enregistré, l'équipe en cours n'est pas affectée.",
+      "unreachable": "Le domaine d'exécution est injoignable : la modification n'a pas été appliquée.",
+      "conflict": "Le domaine d'exécution a refusé cette modification (le brouillon a dérivé) : non appliquée.",
+      "memberUnaligned": "Aucun poste correspondant trouvé dans le domaine d'exécution pour transmettre cette modification.",
+      "edgeKindRunDomain": "Ce type d'orchestration relève de la configuration du domaine d'exécution : définissez-la sur la plateforme."
+    },
     "ops": {
       "pause": "Tout suspendre",
       "resume": "Tout reprendre",
@@ -6074,7 +6081,8 @@
       "not_declared": "Cette équipe ne déclare aucune structure.",
       "declaration_unreadable": "La déclaration de structure est illisible.",
       "unknown_block": "Ce bloc n'est pas disponible ici.",
-      "unknown": "Rien à afficher."
+      "unknown": "Rien à afficher.",
+      "not_deployed": "Non déployé dans le domaine d'exécution : vue organisationnelle uniquement."
     },
     "states": {
       "forbidden": "Vous n'avez pas accès à cette console d'équipe.",

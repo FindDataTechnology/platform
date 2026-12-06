@@ -826,13 +826,25 @@ export function FleetsPage() {
 
   // ── fleet-level ops ───────────────────────────────────────────────────────
 
+  // Run-domain write refusals (sync-fleet-organization 3.3): the server sends
+  // a stable code; show the localized copy instead of the raw server sentence.
+  const fleetRunDomainError = (body: { error?: string; code?: string }, fallback: string) => {
+    const code = typeof body?.code === "string" ? body.code : "";
+    if (code === "ORG_AUTHORITY_RUN_DOMAIN") return t("fleets.runDomain.authority");
+    if (code === "run_domain_unreachable") return t("fleets.runDomain.unreachable");
+    if (code === "run_domain_conflict") return t("fleets.runDomain.conflict");
+    if (code === "run_member_unaligned") return t("fleets.runDomain.memberUnaligned");
+    if (code === "EDGE_KIND_RUN_DOMAIN") return t("fleets.runDomain.edgeKindRunDomain");
+    return body?.error ?? fallback;
+  };
+
   const patchFleet = async (id: string, body: Record<string, unknown>) => {
     const r = await fetch(`/api/fleets/${encodeURIComponent(id)}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     });
-    if (!r.ok) setError((await r.json().catch(() => ({}))).error ?? `patch ${r.status}`);
+    if (!r.ok) setError(fleetRunDomainError((await r.json().catch(() => ({}))), `patch ${r.status}`));
     await refresh();
   };
 
@@ -848,7 +860,7 @@ export function FleetsPage() {
         body: JSON.stringify(body),
       });
       if (!r.ok) {
-        return { ok: false, error: (await r.json().catch(() => ({}))).error ?? `patch ${r.status}` };
+        return { ok: false, error: fleetRunDomainError((await r.json().catch(() => ({}))), `patch ${r.status}`) };
       }
       await listCache.refresh();
       return { ok: true };
@@ -885,7 +897,7 @@ export function FleetsPage() {
       headers: { "content-type": "application/json" },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
-    if (!r.ok) setError((await r.json().catch(() => ({}))).error ?? `${method} ${r.status}`);
+    if (!r.ok) setError(fleetRunDomainError((await r.json().catch(() => ({}))), `${method} ${r.status}`));
     await refresh();
     return r.ok;
   };

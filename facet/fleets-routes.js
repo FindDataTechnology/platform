@@ -169,7 +169,9 @@ function buildFleetConsoleView({ db, fleet, surface }) {
     // runtime state (spec: 未接入执行方 is its own state).
     executor: null,
     headline: null,
-    blocks,
+    // sync-fleet-organization 6.1: every org block is authored in this domain;
+    // run-domain blocks are overlaid later and carry "run-domain" instead.
+    blocks: blocks.map((b) => ({ ...b, authority: "local" })),
     sampledAt: now,
   };
 }
@@ -260,16 +262,16 @@ export async function overlayRunBlocks({ view, fleet, runClient }) {  // Share s
   if (res?.ok && res.view?.blocks) {
     const runById = new Map(res.view.blocks.map((b) => [b.block, b]));
     view.blocks = view.blocks.map((b) => {
-      if (RUN_OWNED_BLOCKS.has(b.block) && runById.has(b.block)) return runById.get(b.block);
+      if (RUN_OWNED_BLOCKS.has(b.block) && runById.has(b.block)) return { ...runById.get(b.block), authority: "run-domain" };
       if (MERGED_BLOCKS.has(b.block)) {
         const runTeam = runById.get(b.block);
-        return runTeam?.state === "ready" ? mergeTeamBlock({ localTeam: b, runTeam }) : b;
+        return runTeam?.state === "ready" ? { ...mergeTeamBlock({ localTeam: b, runTeam }), authority: "local" } : b;
       }
       return b;
     });
     // A run block the local view lacks (e.g. stream) still rides through.
     for (const b of res.view.blocks) {
-      if (RUN_OWNED_BLOCKS.has(b.block) && !view.blocks.some((x) => x.block === b.block)) view.blocks.push(b);
+      if (RUN_OWNED_BLOCKS.has(b.block) && !view.blocks.some((x) => x.block === b.block)) view.blocks.push({ ...b, authority: "run-domain" });
     }
     view.runDomain = { linked: true, state: runById.get("team")?.data?.fleet?.state ?? null };
     return view;
@@ -281,7 +283,7 @@ export async function overlayRunBlocks({ view, fleet, runClient }) {  // Share s
   // never let the local `state` pass for a run fact.
   const linkedCandidate = Boolean(fleet.sourcePackId);
   view.blocks = view.blocks.map((b) => {
-    if (RUN_OWNED_BLOCKS.has(b.block)) return { block: b.block, state: "absent", absentReason: reason };
+    if (RUN_OWNED_BLOCKS.has(b.block)) return { block: b.block, state: "absent", absentReason: reason, authority: "run-domain", ...(linkedCandidate ? { notDeployed: true } : {}) };
     if (MERGED_BLOCKS.has(b.block) && b.state === "ready") {
       const members = (b.data?.members ?? []).map((m) => ({
         ...m,

@@ -4137,6 +4137,13 @@
       "archived": "Archived",
       "active_unlinked": "Enabled (no executor)"
     },
+    "runDomain": {
+      "authority": "This change needs the run domain online — it belongs to the run domain's authority, so it was not applied here.",
+      "unreachable": "The run domain is offline — this change was not applied here.",
+      "conflict": "The run domain rejected this change (the draft drifted) — it was not applied here.",
+      "memberUnaligned": "No matching post was found in the run domain to carry this change.",
+      "edgeKindRunDomain": "That orchestration kind is run-domain configuration — set it in the platform."
+    },
     "ops": {
       "pause": "Pause all",
       "resume": "Resume all",
@@ -6074,7 +6081,8 @@
       "not_declared": "This team declares no structure.",
       "declaration_unreadable": "The structure declaration could not be read.",
       "unknown_block": "This block is not available here.",
-      "unknown": "Nothing to show."
+      "unknown": "Nothing to show.",
+      "not_deployed": "Not deployed to the run domain — organization-only view."
     },
     "states": {
       "forbidden": "You do not have access to this team console.",
