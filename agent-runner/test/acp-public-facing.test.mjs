@@ -55,7 +55,7 @@ const withMintServer = async (fn) => {
   }
 };
 
-const spawnRows = async ({ publicFacing, harness, fleetBridge }) => {
+const spawnRows = async ({ publicFacing, harness, fleetBridge, fleetPost }) => {
   const homeRoot = mkdtempSync(join(tmpdir(), "acp-pf-"));
   let captured = null;
   // ACP: the adapter spawns the harness binary, so capture the spawn spec the
@@ -110,6 +110,7 @@ const spawnRows = async ({ publicFacing, harness, fleetBridge }) => {
   });
   if (harness) descriptor.harness = harness;
   if (publicFacing) descriptor.public_facing = true;
+  if (fleetPost) descriptor.fleet_post = fleetPost;
   const entry = { path: "/packs/pk/analyst", name: "分析师", metadata: descriptor };
   await manager.acquire(entry);
   let rows;
@@ -187,6 +188,27 @@ await withMintServer(async (mintUrl) => {
   await test("no fleet bridge configured ⇒ no fleet rows", async () => {
     const rows = await spawnRows({ publicFacing: false, harness: "acp-claude-code" });
     assert.equal(fleetRows(rows).length, 0);
+  });
+
+  // give-acp-members-fleet-attribution 2.1: the post's coordinates ride the
+  // fleet rows so the satellite host can inject `__fleetIdentity` per request.
+  await test("ACP spawn with fleet_post carries the three identity headers", async () => {
+    const rows = await spawnRows({
+      publicFacing: false,
+      harness: "acp-claude-code",
+      fleetBridge: bridgeHandle,
+      fleetPost: { fleetId: "fleet_1", memberId: "member_7", persona: "analyst" },
+    });
+    const hdr = (n) => fleetRows(rows)[0].headers.find((h) => h.name === n)?.value;
+    assert.equal(hdr("x-fleet-fleet-id"), "fleet_1");
+    assert.equal(hdr("x-fleet-member-id"), "member_7");
+    assert.equal(hdr("x-fleet-persona"), "analyst");
+  });
+
+  await test("ACP spawn without fleet_post omits the identity headers", async () => {
+    const rows = await spawnRows({ publicFacing: false, harness: "acp-claude-code", fleetBridge: bridgeHandle });
+    const names = fleetRows(rows)[0].headers.map((h) => h.name);
+    assert.equal(names.some((n) => n.startsWith("x-fleet-fleet-id") || n === "x-fleet-member-id" || n === "x-fleet-persona"), false);
   });
 });
 
