@@ -29,7 +29,7 @@ function extractExports(content) {
   const names = new Set();
   for (const line of content.split('\n')) {
     const m = line.match(
-      /^export\s+(?:async\s+)?(?:function|const|class|let)\s+([A-Za-z_$][A-Za-z0-9_$]*)/
+      /^export\s+(?:async\s+)?(?:abstract\s+)?(?:function|const|class|let|type|interface)\s+([A-Za-z_$][A-Za-z0-9_$]*)/
     );
     if (m) names.add(m[1]);
   }

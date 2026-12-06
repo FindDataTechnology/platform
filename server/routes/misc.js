@@ -1090,8 +1090,8 @@ export function registerMiscRoutes(ctx) {
         queuedExempt: queue.queuedExempt ?? 0,
         degraded: queue.degraded === true,
         // Concurrency aggregate (fleet-run-concurrency 3.3): counts only, no ids
-        // or titles — this route is reachable without auth, so it answers "how
-        // many posts run in parallel, how many are capped" without naming them.
+        // or titles — defensive even though this route requires auth, so it
+        // answers "how many run in parallel, how many are capped" without naming them.
         ...(() => {
           try {
             const r = safeRoleConcurrency();

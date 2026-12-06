@@ -6973,15 +6973,6 @@
     }
   },
   "domainsPage": {
-    "coverage": {
-      "backing": "套装背书",
-      "demo": "演示通道",
-      "dossier": "方案档案",
-      "evidenceFresh": "新鲜读数",
-      "evidencePresent": "探针读数",
-      "realRun": "真实运行证据",
-      "total": "可展示领域"
-    },
     "detail": {
       "audience": {
         "fit": "适合",
@@ -7007,11 +6998,8 @@
         "firstVisit": "首次进入约",
         "ifSlow": "如果慢",
         "installableBundle": "可装套装：",
-        "interfaceHint": "界面示意",
         "minute": "分钟",
         "next": "下一步",
-        "nonMeasured": "文案声明，非实测结果",
-        "asOf": "截至",
         "request": "发这句话",
         "screenshot": "现场截图",
         "shouldSee": "你应该看到",
@@ -7036,11 +7024,14 @@
         "realRun": "尚未采集到真实运行证据，不代表没有能力；可先现场试。"
       },
       "entry": {
+        "auth": "需登录后使用 —— 该域在登录墙后。",
         "internal": "内部试用，暂不提供对外入口。",
         "none": "无对外入口 / No public entry",
+        "noEntry": "暂无对外入口。",
         "stale": "待复测，暂不提供入口。",
         "title": "入口",
-        "tool": "这是给 agent 调用的工具面；上面那句请求是最快的验证。"
+        "tool": "这是给 agent 调用的工具面；上面那句请求是最快的验证。",
+        "web": "公开网页可直接打开，无需登录。"
       },
       "faces": {
         "title": "入口"

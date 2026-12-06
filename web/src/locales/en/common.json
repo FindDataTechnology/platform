@@ -6973,15 +6973,6 @@
     }
   },
   "domainsPage": {
-    "coverage": {
-      "backing": "Pack backing",
-      "demo": "Demo channel",
-      "dossier": "Dossiers",
-      "evidenceFresh": "Fresh readings",
-      "evidencePresent": "Probe readings",
-      "realRun": "Real-run evidence",
-      "total": "Domains"
-    },
     "detail": {
       "audience": {
         "fit": "A GOOD FIT",
@@ -7007,11 +6998,8 @@
         "firstVisit": "first visit about",
         "ifSlow": "If it takes a while",
         "installableBundle": "Installable bundle: ",
-        "interfaceHint": "Interface illustration",
         "minute": "min",
         "next": "NEXT",
-        "nonMeasured": "Declared copy, not a measured result",
-        "asOf": "as of",
         "request": "THE REQUEST",
         "screenshot": "Screenshot",
         "shouldSee": "WHAT YOU SHOULD SEE",
@@ -7036,11 +7024,14 @@
         "realRun": "Real-run evidence has not been collected yet — this does not mean the capability is absent. You can try it live."
       },
       "entry": {
+        "auth": "Sign-in to use — this domain lives behind a login.",
         "internal": "Internal trial — no public entry is offered yet.",
         "none": "No public entry",
+        "noEntry": "No public entry yet.",
         "stale": "Re-verification pending — no entry is offered until then.",
         "title": "Entry",
-        "tool": "This is an agent-callable tool face; the one-line request above is the fastest check."
+        "tool": "This is an agent-callable tool face; the one-line request above is the fastest check.",
+        "web": "Public page — open it directly, no login needed."
       },
       "faces": {
         "title": "Entry points"

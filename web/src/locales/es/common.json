@@ -6973,15 +6973,6 @@
     }
   },
   "domainsPage": {
-    "coverage": {
-      "backing": "Respaldo de pack",
-      "demo": "Canal de demo",
-      "dossier": "Dosieres",
-      "evidenceFresh": "Lecturas recientes",
-      "evidencePresent": "Lecturas de sonda",
-      "realRun": "Evidencia de ejecución real",
-      "total": "Dominios"
-    },
     "detail": {
       "audience": {
         "fit": "ENCAJA BIEN",
@@ -7007,11 +6998,8 @@
         "firstVisit": "la primera vez tarda unos",
         "ifSlow": "Si tarda un poco",
         "installableBundle": "Paquete instalable: ",
-        "interfaceHint": "Ilustración de la interfaz",
         "minute": "min",
         "next": "SIGUIENTE",
-        "nonMeasured": "Texto declarado, no un resultado medido",
-        "asOf": "a fecha de",
         "request": "LA SOLICITUD",
         "screenshot": "Captura",
         "shouldSee": "LO QUE DEBERÍAS VER",
@@ -7036,11 +7024,14 @@
         "realRun": "Aún no se ha recopilado evidencia de ejecución real; esto no significa que la capacidad esté ausente. Puedes probarlo en vivo."
       },
       "entry": {
+        "auth": "Inicia sesión para usarlo — este dominio está detrás de un login.",
         "internal": "Prueba interna: aún no se ofrece entrada pública.",
         "none": "Sin entrada pública",
+        "noEntry": "Aún no hay entrada pública.",
         "stale": "Reverificación pendiente: no se ofrece entrada hasta entonces.",
         "title": "Entrada",
-        "tool": "Esta es una interfaz de herramientas invocable por agentes; la solicitud de una línea de arriba es la comprobación más rápida."
+        "tool": "Esta es una interfaz de herramientas invocable por agentes; la solicitud de una línea de arriba es la comprobación más rápida.",
+        "web": "Página pública — ábrela directamente, sin login."
       },
       "faces": {
         "title": "Puntos de entrada"

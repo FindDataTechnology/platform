@@ -114,6 +114,51 @@ export function claimBotEvent() {}
   }
   console.log('  PASS\n');
 
+  // Test 5: Real baseline negative control — inject a missing export into the
+  // REAL baseline file web/src/lib/domainsRender.ts (the packLabels accident),
+  // expect rc=1 naming packLabels, then restore. Only the temp copy is mutated.
+  console.log('Test 5: Real baseline file — dropped export (packLabels), then restore');
+  const srcFile = resolve('web/src/lib/domainsRender.ts');
+  if (!existsSync(srcFile)) {
+    console.error('  FAIL: web/src/lib/domainsRender.ts not found — cannot run real negative control');
+    return 1;
+  }
+  const original = readFileSync(srcFile, 'utf8');
+  const mutated = original.replace(/^export function packLabels\(/m, 'function packLabels(');
+  if (mutated === original) {
+    console.error('  FAIL: could not strip "export " from packLabels — pattern not found');
+    return 1;
+  }
+  writeFileSync(srcFile, mutated);
+  const r5 = runScript(resolve('.'));
+  writeFileSync(srcFile, original);
+  const restored = readFileSync(srcFile, 'utf8') === original;
+  if (!restored) {
+    console.error('  FAIL: failed to restore web/src/lib/domainsRender.ts after mutation');
+    return 1;
+  }
+  console.log(`  Exit: ${r5.code} (expected 1)`);
+  if (r5.code !== 1) {
+    console.error('  FAIL: Expected rc=1 for dropped packLabels');
+    return 1;
+  }
+  if (!r5.output.includes('packLabels')) {
+    console.error('  FAIL: Gate did not report packLabels as missing');
+    console.error('  Output:', r5.output);
+    return 1;
+  }
+  console.log('  PASS (restored verified)\n');
+
+  // Test 6: restored tree passes again
+  console.log('Test 6: restored baseline file (should PASS)');
+  const r6 = runScript(resolve('.'));
+  console.log(`  Exit: ${r6.code} (expected 0)`);
+  if (r6.code !== 0) {
+    console.error('  FAIL: Expected pass after restore');
+    return 1;
+  }
+  console.log('  PASS\n');
+
   // Cleanup
   rmSync(TMP_DIR, { recursive: true });
 
