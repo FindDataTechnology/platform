@@ -1,7 +1,8 @@
 // Negative test cases for A17 paas patches — must FAIL before patches, PASS after.
 // Run: node --test test/wanxing-paas-contract.test.mjs
 
-import { describe, it, assert } from "node:test";
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
 import { ERROR_KINDS } from "../server/fleet-events.js";
 import { turnErrorKind } from "../agent-runner/manager.js";
 

@@ -71,6 +71,7 @@ test("provisioning lands the template's workspace on the fleet row", async () =>
     createMember: () => {},
     updateFleet: (id, updates) => ({ id, ...updates }),
     listMembers: () => [],
+    findPostByTarget: () => null,
   };
   const out = await provisionFleetFromTemplate({
     packId: "pack-x",
