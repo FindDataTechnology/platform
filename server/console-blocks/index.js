@@ -260,10 +260,10 @@ function buildWave({ fleet, now }) {
   let waveId = null;
   let ledger = null;
   try {
-    const waves = listWaves();
+    const waves = listWaves({ fleetId: fleet.id });
     for (const wid of waves) {
       const l = getWaveLedger(wid);
-      if (l && l.status === "open" && (!l.fleetId || l.fleetId === fleet.id)) {
+      if (l && l.status === "open") {
         waveId = wid;
         ledger = l;
         break;
@@ -308,6 +308,7 @@ function buildWave({ fleet, now }) {
   const blocking = escalations.filter((e) => e.onEscalation === "block-until-human").length;
   return ready({
     waveId,
+    fleetId: ledger.fleetId,
     capacity: ledger.capacity,
     wipLimit: ledger.wipLimit,
     status: ledger.status,
