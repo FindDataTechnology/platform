@@ -17,6 +17,11 @@ export interface ConsoleBlockBase {
   state: "ready" | "absent";
   /** Present when state === "absent" — a machine-readable reason, not prose. */
   absentReason?: string;
+  // sync-fleet-organization 6.1: which domain authors this block, so the
+  // renderer can mark it read-only / not-deployed honestly.
+  authority?: "local" | "run-domain";
+  /** Run-domain block absent because the fleet was never deployed to it. */
+  notDeployed?: boolean;
 }
 
 export interface ConsoleBlockView extends ConsoleBlockBase {

@@ -359,6 +359,9 @@ export function ConsoleBlock({ block, onAnswerDecision }: { block: ConsoleBlockV
     return (
       <Card title={title} data-testid={`console-card-${block.block}`}>
         <EmptyState title={t(reasonKey, { defaultValue: t("console.absent.unknown") })} />
+        {block.authority === "run-domain" && block.notDeployed ? (
+          <p className="mt-1 text-xs text-muted-foreground">{t("console.absent.not_deployed")}</p>
+        ) : null}
       </Card>
     );
   }

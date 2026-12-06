@@ -4137,6 +4137,13 @@
       "archived": "已归档",
       "active_unlinked": "已启用（未接入执行方）"
     },
+    "runDomain": {
+      "authority": "该修改需要运行域在线：它归运行域权威，谦面只保存本域镜像，改了不会影响正在跑的团队。",
+      "unreachable": "运行域暂不可达：该修改未生效。",
+      "conflict": "运行域拒绝了这次修改（草案已漂移）：未生效。",
+      "memberUnaligned": "运行域里找不到对应岗位，无法转发该修改。",
+      "edgeKindRunDomain": "该类编排属运行域配置，请在平台设置。"
+    },
     "ops": {
       "pause": "全队暂停",
       "resume": "全队恢复",
@@ -6074,7 +6081,8 @@
       "not_declared": "这个团队没有声明结构。",
       "declaration_unreadable": "结构声明无法解析。",
       "unknown_block": "这个区块在这里不可用。",
-      "unknown": "暂无内容。"
+      "unknown": "暂无内容。",
+      "not_deployed": "未部署到运行域，仅显示组织结构。"
     },
     "states": {
       "forbidden": "你没有这个团队控制台的访问权限。",

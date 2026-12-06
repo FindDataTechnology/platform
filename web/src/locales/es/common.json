@@ -4137,6 +4137,13 @@
       "archived": "Archivada",
       "active_unlinked": "Habilitada (sin ejecutor)"
     },
+    "runDomain": {
+      "authority": "Este cambio requiere que el dominio de ejecución esté en línea: le pertenece a su autoridad, solo se guarda el espejo local y no afecta al equipo en ejecución.",
+      "unreachable": "El dominio de ejecución no está disponible: el cambio no se aplicó.",
+      "conflict": "El dominio de ejecución rechazó este cambio (el borrador se desvió): no se aplicó.",
+      "memberUnaligned": "No se encontró la publicación correspondiente en el dominio de ejecución para transmitir este cambio.",
+      "edgeKindRunDomain": "Ese tipo de orquestación es configuración del dominio de ejecución: configúrelo en la plataforma."
+    },
     "ops": {
       "pause": "Pausar todo",
       "resume": "Reanudar todo",
@@ -6074,7 +6081,8 @@
       "not_declared": "Este equipo no declara estructura.",
       "declaration_unreadable": "No se pudo leer la declaración de estructura.",
       "unknown_block": "Este bloque no está disponible aquí.",
-      "unknown": "Nada que mostrar."
+      "unknown": "Nada que mostrar.",
+      "not_deployed": "No desplegado en el dominio de ejecución: solo la vista de organización."
     },
     "states": {
       "forbidden": "No tienes acceso a esta consola de equipo.",
