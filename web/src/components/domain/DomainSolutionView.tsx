@@ -627,14 +627,20 @@ export function DomainSolutionView({
         <Block title={t("domainsPage.detail.entry.title")} className="lg:col-span-5">
           {canLink ? (
             <a href={d.entry.url} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg border border-primary px-4 py-2.5 text-[0.9rem] text-primary no-underline hover:bg-primary/5">{pick(d.entry.name, d.entry.name_en)} ↗</a>
+          ) : d.access === "auth" ? (
+            <p className="text-[0.9rem] leading-7 text-muted-foreground">{t("domainsPage.detail.entry.auth")}</p>
+          ) : d.access === "web" ? (
+            <p className="text-[0.9rem] leading-7 text-muted-foreground">{t("domainsPage.detail.entry.web")}</p>
           ) : d.access === "tool" ? (
             <p className="text-[0.9rem] leading-7 text-muted-foreground">{t("domainsPage.detail.entry.tool")}</p>
           ) : d.access === "none" ? (
             <p className="text-[0.9rem] leading-7 text-muted-foreground">{t("domainsPage.detail.entry.none")}</p>
           ) : cls === "stale" ? (
             <p className="text-[0.9rem] leading-7 text-muted-foreground">{t("domainsPage.detail.entry.stale")}</p>
-          ) : (
+          ) : d.visibility === "internal" ? (
             <p className="text-[0.9rem] leading-7 text-muted-foreground">{t("domainsPage.detail.entry.internal")}</p>
+          ) : (
+            <p className="text-[0.9rem] leading-7 text-muted-foreground">{t("domainsPage.detail.entry.noEntry")}</p>
           )}
         </Block>
 
