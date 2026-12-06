@@ -94,6 +94,9 @@
   "web/src/components/clusters/ClusterComposerModal.tsx": {
     "tiny-control": 1
   },
+  "web/src/components/domain/DomainSolutionView.tsx": {
+    "side-tab-border": 1
+  },
   "web/src/components/extensions/ExternalSourceTab.tsx": {
     "tiny-control": 1
   },

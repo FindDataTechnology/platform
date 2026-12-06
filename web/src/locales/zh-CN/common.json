@@ -2749,7 +2749,7 @@
       "subscribe": "订阅并安装",
       "subscribed": "已订阅",
       "subscribedBadge": "已订阅 v{{version}}",
-      "subscribedInstallBase": "订阅已记录。安装到运行时请在壹座内完成：设置 → 功能集 → 我的功能集。",
+      "subscribedInstallBase": "订阅已记录。安装到运行时请在壹座内完成：设置 → 智能体 → 我的智能体。",
       "gotoMine": "查看我的智能体",
       "deployTitle": "部署为服务",
       "deployBtn": "部署为服务",
