@@ -3,7 +3,7 @@
 // set. Absence (no origin / no bridgeBase) → [].
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fleetBridgeAcpRows, fleetBridgeMcpRows, fleetBridgeEndpoint } from "../agent-runner/fleet-bridge-rows.js";
+import { fleetBridgeAcpRows, fleetBridgeEndpoint } from "../agent-runner/fleet-bridge-rows.js";
 
 const OPTS = { token: "t", owner: "owner@example.com", bridgeBase: "http://gw/api/runner-fleet", hostToken: "h" };
 

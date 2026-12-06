@@ -377,7 +377,7 @@ export function TeamsOverviewBoard({
         return (y.b?.lastActivityAt ?? 0) - (x.b?.lastActivityAt ?? 0);
       });
     return rows;
-  }, [roster, byId]);
+  }, [roster, byId, overview.data]);
 
   // Summary strip renders from whichever sources succeeded — a failed source
   // contributes its block as unavailable, never a confident zero (spec: no

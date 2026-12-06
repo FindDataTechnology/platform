@@ -81,7 +81,7 @@ export function SheetReadonly({ model, sheetIndex = 0 }: { model: SheetModel | n
           <tr>
             <th className="sticky left-0 bg-muted px-2 py-1 text-muted-foreground" />
             {Array.from({ length: maxCol }, (_, i) => (
-              <th key={`h${i}`} className="bg-muted px-2 py-1 font-normal text-muted-foreground">
+              <th key={colName(i + 1)} className="bg-muted px-2 py-1 font-normal text-muted-foreground">
                 {colName(i + 1)}
               </th>
             ))}
@@ -89,7 +89,7 @@ export function SheetReadonly({ model, sheetIndex = 0 }: { model: SheetModel | n
         </thead>
         <tbody>
           {rows.map((row, ri) => (
-            <tr key={`r${ri}`}>
+            <tr key={`row-${row.map(c => c.ref).join("|")}`}>
               <th className="sticky left-0 bg-muted px-2 py-1 font-normal text-muted-foreground">{ri + 1}</th>
               {row.map(({ ref, cell }) => (
                 <td key={ref} className="border border-border/60 px-2 py-1 align-top">

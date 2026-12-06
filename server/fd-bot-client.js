@@ -60,7 +60,7 @@ export async function createBinding({ platform, tenantId = null, credentials, su
   const doFetch = (url, init) => fetchWithTimeout(url, init, { fetchImpl, timeoutMs: 5_000 });
   const r = await doFetch(`${FD_BOT_URL()}/v1/bindings`, {
     method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${FD_BOT_SECRET()}` },
+    headers: { "content-type": "application/json", ...internalAuthHeaders() },
     body: JSON.stringify({ platform, tenantId, credentials, subscriberUrl, deliveryToken, inboundMode, label }),
   });
   const text = await r.text();
@@ -116,7 +116,7 @@ export async function getBinding(bindingId, { fetchImpl = null } = {}) {
   const doFetch = (url, init) => fetchWithTimeout(url, init, { fetchImpl, timeoutMs: 5_000 });
   try {
     const r = await doFetch(`${FD_BOT_URL()}/v1/bindings/${encodeURIComponent(bindingId)}`, {
-      headers: { authorization: `Bearer ${FD_BOT_SECRET()}` },
+      headers: { ...internalAuthHeaders() },
     });
     if (!r.ok) return null;
     return await r.json();

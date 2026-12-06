@@ -2096,7 +2096,7 @@ export class ChildManager {
     } catch { /* dsh-profile not available — deny set falls back to null */ }
     const legacyMode = String(process.env.AGENT_RUNNER_ACP_POLICY ?? "").toLowerCase() === "legacy";
     const policy = legacyMode
-      ? { decide: (req, ctx) => ({ allow: true, reason: "legacy-mode: allow all" }) }
+      ? { decide: (_req, _ctx) => ({ allow: true, reason: "legacy-mode: allow all" }) }
       : { decide: acpDecide, policyContext: acpPolicyContext };
     const policyCtx = legacyMode
       ? { publicFacing: descriptor.public_facing === true, mcpTools: descriptor.mcpTools ?? null, legacyMode: true, deniedTools: null }

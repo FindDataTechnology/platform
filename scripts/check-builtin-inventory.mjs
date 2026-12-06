@@ -115,7 +115,6 @@ if (argv.includes("--self-test")) {
     const invBundled = new Set(inv.entries.filter(e => e.faces?.includes("bundled")).map(e => e.name));
     const invAnnotated = new Set(inv.entries.filter(e => e.faces?.includes("annotated")).map(e => e.name));
     const invScripted = new Set(inv.entries.filter(e => e.impl && e.impl !== "N/A").map(e => e.name));
-    const invPlatformOnly = new Set(inv.entries.filter(e => e.hosting === "platform-only").map(e => e.name));
 
     const errors = [];
     diffSets(derived.core, invCore, "core", errors);

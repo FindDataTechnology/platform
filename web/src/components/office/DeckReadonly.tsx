@@ -43,7 +43,7 @@ export function DeckReadonly({ model }: { model: DeckModel | null }) {
   return (
     <div className="space-y-4" data-testid="office-deck-readonly">
       {slides.map((s, si) => (
-        <div key={si} className="space-y-1">
+        <div key={`slide-${s.elements.length}-${s.elements[0]?.type ?? "empty"}-${s.elements[0]?.text ?? ""}`} className="space-y-1">
           <div className="text-xs text-muted-foreground">第 {si + 1} 页</div>
           <div
             className="relative w-full overflow-hidden rounded border border-border/60 bg-white"
@@ -60,7 +60,7 @@ export function DeckReadonly({ model }: { model: DeckModel | null }) {
               };
               if (el.type === "text") {
                 return (
-                  <div key={ei} style={style} className={`overflow-hidden whitespace-pre-wrap text-[var(--office-fg,#111)] ${el.bold ? "font-semibold" : ""}`}>
+                  <div key={`el-${el.type}-${el.text ?? ""}`} style={style} className={`overflow-hidden whitespace-pre-wrap text-[var(--office-fg,#111)] ${el.bold ? "font-semibold" : ""}`}>
                     <span style={{ fontSize: el.fontSize ? `${el.fontSize / 2}px` : undefined, textAlign: (el.align as React.CSSProperties["textAlign"]) || undefined, display: "block" }}>
                       {el.text}
                     </span>
@@ -70,7 +70,7 @@ export function DeckReadonly({ model }: { model: DeckModel | null }) {
               if (el.type === "image") {
                 return (
                   <img
-                    key={ei}
+                    key={`img-${el.path ?? ""}`}
                     src={el.path}
                     alt={`第 ${si + 1} 页图片 ${ei + 1}`}
                     style={{ ...style, objectFit: "contain" }}
@@ -80,14 +80,14 @@ export function DeckReadonly({ model }: { model: DeckModel | null }) {
               if (el.type === "shape") {
                 return (
                   <div
-                    key={ei}
+                    key={`shape-${el.shape ?? ""}-${el.fill ?? ""}`}
                     style={{ ...style, background: el.fill ? `#${el.fill.replace(/^#/, "")}` : "var(--muted, #e5e7eb)", borderRadius: el.shape === "ellipse" ? "50%" : undefined }}
                   />
                 );
               }
               // 认不得的元素：不静默吞掉，留一个可辨认的占位，人能看出来这里少了东西
               return (
-                <div key={ei} style={style} className="flex items-center justify-center border border-dashed border-border text-[10px] text-muted-foreground">
+                <div key={`fallback-${el.type ?? ""}`} style={style} className="flex items-center justify-center border border-dashed border-border text-[10px] text-muted-foreground">
                   {el.type || "未知元素"}
                 </div>
               );

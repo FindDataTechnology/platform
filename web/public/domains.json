@@ -387,75 +387,8 @@
             "requirement": "optional"
           }
         ],
-        "recipe": null,
-        "packBindings": [
-          {
-            "packId": "zxuH617BsFnj1QQk81QY-A",
-            "displayName": "识律 · 法律检索套件",
-            "role": "检索",
-            "requirement": "required"
-          },
-          {
-            "packId": "mfaIAXHRVFQJaXPXyiAzKQ",
-            "displayName": "识律 · 合同审查套件",
-            "role": "审查",
-            "requirement": "optional"
-          },
-          {
-            "packId": "rz-ebXHD5astVGcyqlhmqA",
-            "displayName": "识律 · 民事诉讼套件",
-            "role": "诉讼",
-            "requirement": "optional"
-          },
-          {
-            "packId": "UzMQPvaZqdmpluQsbY-eng",
-            "displayName": "识律 · 刑事辩护套件",
-            "role": "辩护",
-            "requirement": "optional"
-          },
-          {
-            "packId": "ndVkyAg2NfIVXg7oSDAWxw",
-            "displayName": "识律 · 劳动法套件",
-            "role": "劳动",
-            "requirement": "optional"
-          },
-          {
-            "packId": "3uOELnBMA6WiWSTQxrV93g",
-            "displayName": "识律 · 诉讼文书套件",
-            "role": "文书",
-            "requirement": "optional"
-          },
-          {
-            "packId": "ga7V-ooqKKzTRcnZeoqdOw",
-            "displayName": "识律 · 政心政策解读套件",
-            "role": "政策",
-            "requirement": "optional"
-          },
-          {
-            "packId": "LPHBHv2K-Su5GjlQu9W5Hg",
-            "displayName": "识律 · 法律自助套件",
-            "role": "自助",
-            "requirement": "optional"
-          }
-        ]
+        "recipe": null
       },
-      "faces": [
-        {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-legal-search-mcp/",
-          "verified_at": "2026-09-09"
-        },
-        {
-          "kind": "web",
-          "url": "https://lex.finddatatech.cloud/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "workspace",
-          "url": "https://platform.finddatatech.cloud/login?domain=serious-text&prompt=%E6%9F%A5%E3%80%8A%E4%B8%AD%E5%8D%8E%E4%BA%BA%E6%B0%91%E5%85%B1%E5%92%8C%E5%9B%BD%E8%A1%8C%E6%94%BF%E5%A4%84%E7%BD%9A%E6%B3%95%E3%80%8B%E7%AC%AC%E4%B8%89%E5%8D%81%E4%BA%8C%E6%9D%A1%E5%85%B3%E4%BA%8E%E4%BB%8E%E8%BD%BB%E3%80%81%E5%87%8F%E8%BD%BB%E5%A4%84%E7%BD%9A%E7%9A%84%E8%A7%84%E5%AE%9A%EF%BC%8C%E7%BB%99%E5%87%BA%E6%9D%A5%E6%BA%90%E4%B8%8E%E6%95%88%E5%8A%9B%E7%8A%B6%E6%80%81%E3%80%82",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "distinct": {
         "zh": "唯一按文书口径（法条/决定书/指导案例）检索并把 provenance（stable_id、as_of）原样返回的法律文本面。",
         "en": "The only legal text face that retrieves by document caliber (statutes/decisions/guiding cases) and returns provenance (stable_id, as_of) verbatim."
@@ -708,13 +641,6 @@
         "packBindings": null,
         "recipe": null
       },
-      "faces": [
-        {
-          "kind": "web",
-          "url": "https://lawbench.finddatatech.cloud/",
-          "verified_at": "2026-11-29"
-        }
-      ],
       "distinct": {
         "zh": "唯一把领域、实体、关系声明为机读本体、且主键与显示列可直接建图的控制台（law-bench domain_units）。",
         "en": "The only console that declares domains, entities, relations as machine-readable ontology with keys and display columns ready for graphing (law-bench domain_units)."
@@ -984,18 +910,6 @@
         "packBindings": null,
         "recipe": null
       },
-      "faces": [
-        {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-sentiment/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "web",
-          "url": "https://zhiyu.finddatatech.cloud/",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "distinct": {
         "zh": "唯一批量情感评分把每条结果的来源与批次号原样透出、可在智语页面按批次回查的产品。",
         "en": "The only batch sentiment product that passes through each result's source and batch ID verbatim, with batch review on the Zhiyu page."
@@ -1252,13 +1166,6 @@
         "packBindings": null,
         "recipe": null
       },
-      "faces": [
-        {
-          "kind": "web",
-          "url": "https://lawbench.finddatatech.cloud/",
-          "verified_at": "2026-11-29"
-        }
-      ],
       "distinct": {
         "zh": "唯一把法律/政务/数据本体三域评测批次聚在一张表、且能按领域单元下钻的评测面。",
         "en": "The only evaluation face that aggregates legal/gov/ontology batches in one table and drills down by domain unit."
@@ -1538,18 +1445,6 @@
         "packBindings": null,
         "recipe": null
       },
-      "faces": [
-        {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-daas-mcp/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "workspace",
-          "url": "https://platform.finddatatech.cloud/login?domain=investment-research&prompt=%E5%88%97%E5%87%BA%E6%9C%80%E8%BF%91%E7%9A%84%E6%8A%95%E7%A0%94%E6%95%B0%E6%8D%AE%E7%B3%BB%E5%88%97%EF%BC%8C%E5%B9%B6%E6%8C%87%E5%87%BA%E5%85%B6%E4%B8%AD%E4%B8%80%E4%B8%AA%E5%BD%93%E5%89%8D%E5%B8%A6%E5%91%8A%E8%AD%A6%E7%9A%84%E7%B3%BB%E5%88%97%E3%80%82",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "distinct": {
         "zh": "唯一把数据系列、告警、看板三件事收进一条 MCP 面，且系列带来源与最新日期可直接引用。",
         "en": "The only MCP face that unifies data series, alerts and dashboards, with series carrying source and latest date for direct citation."
@@ -1854,23 +1749,6 @@
         "packBindings": null,
         "recipe": null
       },
-      "faces": [
-        {
-          "kind": "facet_pack",
-          "url": "https://facet.finddatatech.cloud/#/packs/DydB2cal-M9l91IMJYHshA",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/virtual/quant/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "product",
-          "url": "https://paper.finddatatech.cloud/register",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "distinct": {
         "zh": "唯一同时提供可注册的模拟盘（真实成交价）与 52 个带计算证据的确定性量化工具。",
         "en": "The only offering that combines a registrable paper-trading venue with real fill prices and 52 deterministic quant tools with computation evidence."
@@ -2147,23 +2025,6 @@
         "packBindings": null,
         "recipe": null
       },
-      "faces": [
-        {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-info/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/virtual/zhengxin/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "web",
-          "url": "https://zhengxin.finddatatech.cloud/",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "distinct": {
         "zh": "唯一把来源级水位、实时源健康、政体指标与实体档案放在同一工具面（fd-info + virtual/zhengxin）的政务域。",
         "en": "The only government domain that puts per-source volume, live source health, regime indicators and entity profiles on one tool face (fd-info + virtual/zhengxin)."
@@ -2425,13 +2286,6 @@
         "packBindings": null,
         "recipe": null
       },
-      "faces": [
-        {
-          "kind": "web",
-          "url": "https://marketing.finddatatech.cloud/",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "distinct": {
         "zh": "唯一把信号→线索→战役跑通、且境外采购招标信号经自建出口层（fd-proxy-service）真实取回的营销情报链路。",
         "en": "The only marketing intel path that runs signal→lead→campaign end-to-end and fetches overseas procurement signals via a custom egress layer (fd-proxy-service)."
@@ -2694,13 +2548,6 @@
         "packBindings": null,
         "recipe": null
       },
-      "faces": [
-        {
-          "kind": "product",
-          "url": "https://qicai.finddatatech.cloud/",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "distinct": {
         "zh": "唯一每条素材带许可层、可回访来源与采集时间、且人与智能体共用同一份记录（网页检索+匿名只读 MCP）的教育素材目录。",
         "en": "The only education material catalog where every item carries a license tier, re-checkable source and ingestion time, and both people and agents read the same records (web search + anonymous read-only MCP)."
@@ -2979,18 +2826,6 @@
         "packBindings": null,
         "recipe": null
       },
-      "faces": [
-        {
-          "kind": "web",
-          "url": "https://facet.finddatatech.cloud/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/facet-market/",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "distinct": {
         "zh": "唯一把 143 个 pack 匿名可浏览、按物种与分类筛选、可订阅安装的智能体市场免登窗口。",
         "en": "The only no-login agent marketplace window that lets you anonymously browse 143 packs, filter by species/category, and subscribe to install."
@@ -3535,28 +3370,6 @@
         "packBindings": null,
         "recipe": null
       },
-      "faces": [
-        {
-          "kind": "web",
-          "url": "https://juchuang.finddatatech.cloud/",
-          "verified_at": "2026-12-01"
-        },
-        {
-          "kind": "web",
-          "url": "https://juchuang.finddatatech.cloud/workbench",
-          "verified_at": "2026-12-01"
-        },
-        {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/vaas-wanxing/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "web",
-          "url": "https://wanxing.finddatatech.cloud/",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "distinct": {
         "zh": "唯一把剧本→分镜→提示词→真实出图→图生视频全链路打通、且每步产物带 asset_id 与 file_path 可核的视频创作面。",
         "en": "The only video creation face that runs script→storyboard→prompts→real images→image-to-video end-to-end, with every step's output carrying verifiable asset_id and file_path."
@@ -3826,18 +3639,6 @@
         "packBindings": null,
         "recipe": null
       },
-      "faces": [
-        {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/vaas-wanxing/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "web",
-          "url": "https://wanxing.finddatatech.cloud/",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "distinct": {
         "zh": "唯一把语音模型与生成服务做成目录、按调用计量部署、控制台可查用量结算的 Agent 服务市场。",
         "en": "The only agent service market that catalogs voice models and generation services, deploys them metered-per-call, and shows usage/settlement in the console."
@@ -4348,23 +4149,6 @@
         "packBindings": null,
         "recipe": null
       },
-      "faces": [
-        {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-erp-ledger-mcp/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "web",
-          "url": "https://erp.finddatatech.cloud/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "workspace",
-          "url": "https://platform.finddatatech.cloud/login?domain=erp&prompt=%E6%9F%A5%E4%B8%80%E4%B8%8B%E6%BC%94%E7%A4%BA%E7%A7%9F%E6%88%B7%E7%9A%84%E7%A7%91%E7%9B%AE%E4%BD%99%E9%A2%9D%EF%BC%8C%E5%B9%B6%E8%A7%A3%E9%87%8A%E8%AE%A2%E5%8D%95%E3%80%81%E6%94%B6%E6%AC%BE%E3%80%81%E5%BA%93%E5%AD%98%E4%B8%89%E6%96%B9%E5%A6%82%E4%BD%95%E5%AF%B9%E4%B8%8A%E3%80%82",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "distinct": {
         "zh": "唯一把行业无关复式账本内核与跨境/餐饮/仓配垂类对账模板结合、且订单·收款·库存三方同口径对账的 ERP 平台。",
         "en": "The only ERP platform combining an industry-agnostic double-entry ledger core with cross-border/restaurant/warehousing reconciliation templates, reconciling orders/payments/inventory on one caliber."
@@ -4634,23 +4418,6 @@
         "packBindings": null,
         "recipe": null
       },
-      "faces": [
-        {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-erp-ledger-mcp/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "web",
-          "url": "https://erp.finddatatech.cloud/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "product",
-          "url": "https://platform.finddatatech.cloud/shop/acme/products",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "distinct": {
         "zh": "唯一匿名可读、租户按精确路径隔离、且商品/价格/库存同源可被 agent 直接调用的自有店面 API。",
         "en": "The only self-owned storefront API that is anonymously readable, isolates tenants by exact path, and shares product/price/stock source callable by agents."

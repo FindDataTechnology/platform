@@ -54,10 +54,13 @@ export function DomainDetailView({ id }: { id: string }) {
 
   const bindings = d.backing?.packBindings ?? [];
   const showInstall = user !== undefined && bindings.length > 0;
+  const trialHref = d.demo?.prompt
+    ? `${PLATFORM_ORIGIN}${buildTrialHandoff({ kind: "domain", id: d.id }, `来自方案页 ${d.label}`, d.demo.prompt).path || ""}`
+    : undefined;
 
   return (
     <>
-      <DomainSolutionView d={d} onBack={() => { window.location.hash = "#/domains"; }} related={related} />
+      <DomainSolutionView d={d} onBack={() => { window.location.hash = "#/domains"; }} related={related} trialHref={trialHref} />
       {showInstall && (
         <section className="border-t border-border pt-5 mt-8" data-testid="domain-install-state">
           <h2 className="mb-3 text-[1.02rem] font-semibold">{zh ? "套装安装状态" : "Bundle install status"}</h2>
