@@ -451,6 +451,14 @@ test.describe("fleet decision queue", () => {
         }),
       }),
     );
+    // The badge deep-links to ?focus=decision:d1; the host page resolves that
+    // through the object read face before opening the queue (object-lens).
+    await page.route("**/api/objects/decision/d1", (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({ kind: "decision", id: "d1", summary: "[high] Publish the video early? · Shop", edges: [] }),
+      }),
+    );
     await page.route(new RegExp(`/api/fleets/${FLEET_ID}/decisions`), (route) => {
       if (route.request().method() === "GET") {
         const all = new URL(route.request().url()).searchParams.get("state") === "all";
