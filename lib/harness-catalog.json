@@ -55,6 +55,12 @@
       "id": "dsh",
       "aliases": [],
       "install": null,
+      "modules": {
+        "instructions": { "level": "unsupported", "reason": "dsh has no instructions/commands/rules/subagents landing spots; its equivalent is the persona segment" },
+        "commands": { "level": "unsupported", "reason": "dsh has no instructions/commands/rules/subagents landing spots; its equivalent is the persona segment" },
+        "rules": { "level": "unsupported", "reason": "dsh has no instructions/commands/rules/subagents landing spots; its equivalent is the persona segment" },
+        "subagents": { "level": "unsupported", "reason": "dsh has no instructions/commands/rules/subagents landing spots; its equivalent is the persona segment" }
+      },
       "execute": {
         "adapter": "dsh",
         "names": [
