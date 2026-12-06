@@ -373,6 +373,9 @@ export function createFleetDatabase({ file } = {}) {
     // pack binding for cross-pack same-key agent keys — null = the agent key
     // alone decides (unique hit) or the ambiguity fails open.
     "ALTER TABLE fleet_members ADD COLUMN pack_id TEXT",
+    // 模板 ref（merge-member-status-into-linked-console 5.2）：模板成员的稳定
+    // 身份，模板重装/再应用按它对位既有岗位；null = 从模板实例化前建的旧行。
+    "ALTER TABLE fleet_members ADD COLUMN ref TEXT",
     "ALTER TABLE fleets ADD COLUMN effort TEXT",
     "ALTER TABLE fleets ADD COLUMN context_budget INTEGER",
   ]) {
@@ -944,8 +947,8 @@ export function createFleetDatabase({ file } = {}) {
   function createMember(member) {
     const now = Date.now();
     db.prepare(`
-      INSERT INTO fleet_members (id, fleet_id, title, parent_id, target_kind, target_id, kpi_slots, cadence, model, fallback_model, effort, context_budget, carrier, harness, input_policy, voice, concurrency, workbench, pack_id, sort_key, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO fleet_members (id, fleet_id, title, parent_id, target_kind, target_id, kpi_slots, cadence, model, fallback_model, effort, context_budget, carrier, harness, input_policy, voice, concurrency, workbench, pack_id, ref, sort_key, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       member.id,
       member.fleetId,
@@ -973,6 +976,9 @@ export function createFleetDatabase({ file } = {}) {
       Number.isInteger(member.concurrency) ? member.concurrency : null,
       member.workbench ?? null,
       member.packId ?? null,
+      // 模板 ref（merge-member-status-into-linked-console 5.2）：模板实例化与
+      // 单独建岗共用这条 INSERT，未带 ref 的建岗写 null。
+      member.ref ?? null,
       Number.isFinite(member.sortKey) ? member.sortKey : now,
       now,
       now,
@@ -1022,6 +1028,9 @@ export function createFleetDatabase({ file } = {}) {
       carrier: "carrier",
       harness: "harness",
       packId: "pack_id",
+      // 模板 ref（merge-member-status-into-linked-console 5.2）：模板再应用
+      // 可给既有行补/改 ref（旧行 null）。
+      ref: "ref",
       // 并行份数与工作台（fleet-run-concurrency）：plain column，null = 清空声明。
       concurrency: "concurrency",
       workbench: "workbench",
@@ -3802,6 +3811,9 @@ function deserializeMember(row) {
     parentId: row.parent_id ?? null,
     targetKind: row.target_kind,
     targetId: row.target_id,
+    // 模板 ref（merge-member-status-into-linked-console 5.2）：读面透出，
+    // null = 模板实例化前的旧行。
+    ref: row.ref ?? null,
     kpiSlots: JSON.parse(row.kpi_slots || "[]"),
     cadence: row.cadence ? JSON.parse(row.cadence) : null,
     model: row.model ?? null,
