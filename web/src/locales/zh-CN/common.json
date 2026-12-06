@@ -7016,6 +7016,10 @@
         "title": "三步看到真实结果",
         "whoHelps": "谁在帮你"
       },
+      "channelEvidence": {
+        "verified": "已验证",
+        "evidence": "证据"
+      },
       "distinct": "不同之处",
       "emptyState": {
         "boundaries": "尚未登记明确边界；不要据此推断没有限制。",

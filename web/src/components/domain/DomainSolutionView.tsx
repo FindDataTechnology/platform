@@ -195,6 +195,19 @@ function DemoBand({ d, trialHref, surface = "facet" }: { d: Domain; trialHref?: 
               </a>
             ))}
           </div>
+          {demo.channel_evidence && Object.keys(demo.channel_evidence).length ? (
+            <div className="mt-2 space-y-1">
+              {(demo.channels ?? []).map((c) => {
+                const ev = demo.channel_evidence?.[c];
+                if (!ev) return null;
+                return (
+                  <p key={c} className="font-mono text-[0.66rem] leading-5 text-muted-foreground">
+                    {t("domainsPage.detail.channelEvidence.verified")}: {ev.verified_at} · {t("domainsPage.detail.channelEvidence.evidence")}: {ev.evidence}
+                  </p>
+                );
+              })}
+            </div>
+          ) : null}
           {demo.account ? (
             <p className="mt-4 text-[0.8rem] text-muted-foreground">
               {t("domainsPage.detail.demo.account")}: <code className="font-mono text-foreground">{demo.account.email}</code> · <code className="font-mono text-foreground">{demo.account.password}</code>

@@ -7016,6 +7016,10 @@
         "title": "3 ステップで実際の結果を見る",
         "whoHelps": "誰が手伝うか"
       },
+      "channelEvidence": {
+        "verified": "確認済み",
+        "evidence": "証拠"
+      },
       "distinct": "違い",
       "emptyState": {
         "boundaries": "境界はまだ登録されていません。この不在から制限を推測しないでください。",

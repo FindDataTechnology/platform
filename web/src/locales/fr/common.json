@@ -7016,6 +7016,10 @@
         "title": "Suivez trois étapes, voyez un vrai résultat",
         "whoHelps": "Qui vous aide"
       },
+      "channelEvidence": {
+        "verified": "Vérifié",
+        "evidence": "Preuve"
+      },
       "distinct": "CE QUI EST DIFFÉRENT",
       "emptyState": {
         "boundaries": "Les limites n'ont pas encore été enregistrées ; ne déduisez pas de limites de cette absence.",

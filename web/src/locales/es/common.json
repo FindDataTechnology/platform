@@ -7016,6 +7016,10 @@
         "title": "Sigue tres pasos y ve un resultado real",
         "whoHelps": "Quién te ayuda"
       },
+      "channelEvidence": {
+        "verified": "Verificado",
+        "evidence": "Evidencia"
+      },
       "distinct": "QUÉ ES DIFERENTE",
       "emptyState": {
         "boundaries": "Aún no se han registrado límites; no inferas límites de esta ausencia.",
