@@ -23,7 +23,15 @@ import { createFleetDatabase, staleSourceOf, mergeStructure, parentChainHasCycle
 import { parseFleetTemplate } from "../server/fleet-template.js";
 import { EDGE_KINDS } from "../server/fleet-orchestration.js";
 import { validateSelections } from "./run-domain-client.js";
-import { listWaves, getWaveLedger, listWaveClusters, listWaveClaims, listReviews, listOpenEscalations } from "../lib/wave-ledger.js";
+import {
+  listWaves,
+  getWaveLedger,
+  listWaveClusters,
+  listWaveClaims,
+  listReviews,
+  listOpenEscalations,
+  configureWaveLedgerDb,
+} from "../lib/wave-ledger.js";
 import { authorityOf, deploymentOf } from "./fleet-authority.js";
 
 const CONSOLE_SLUG_MAX = 40;
@@ -488,7 +496,12 @@ function fleetDetail({ db, fleet, registry = null }) {
  * @param {string[]} [opts.adminGroups]
  */
 export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null, adminGroups = [], registry = null, runClient = null }) {
-  const db = fleetDb ?? createFleetDatabase({ file: path.join(dataRoot, "fleets.db") });
+  const dbFile = path.join(dataRoot, "fleets.db");
+  const db = fleetDb ?? createFleetDatabase({ file: dbFile });
+  // The wave ledger keeps its tables in this same file. Facet sets
+  // FACET_DATA_ROOT but not PLATFORM_DATA_DIR, so without this the ledger
+  // would open <cwd>/data/fleets.db and every wave read would be empty.
+  configureWaveLedgerDb(dbFile);
   const router = Router();
 
   const isAdmin = (user) => adminGroups.some((g) => (user?.groups ?? []).includes(g));
