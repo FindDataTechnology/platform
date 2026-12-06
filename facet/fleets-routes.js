@@ -632,10 +632,13 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     // recycle. Manual fleets (no sourcePackId) remain local-only.
     if (fleet.sourcePackId && runClient?.deleteFleet) {
       const result = await runClient.deleteFleet({ ownerEmail: fleet.ownerEmail, packId: fleet.sourcePackId });
-      if (result.status === "error") {
-        return res.status(502).json({ error: "Run domain deletion failed", detail: result.code ?? null });
+      if (result.status !== "ok") {
+        return res.status(409).json({
+          error: "Linked fleet's run domain is unavailable",
+          code: "run_domain_unavailable",
+          detail: result.status,
+        });
       }
-      // unconfigured / no_run_domain_fleet / ok → continue local delete
     }
     res.json(db.deleteFleet(owned.fleet.id));
   });
