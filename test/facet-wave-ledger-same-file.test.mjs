@@ -49,10 +49,8 @@ test("a wave written to the host's db file is visible to that fleet's console", 
   assert.deepEqual(listWaves({ fleetId: "fleet-path" }), [wave.data.waveId]);
 });
 
-test("clearing the override restores the storeDir default (platform unchanged)", () => {
+test("clearing the override throws — no silent fallback to storeDir default (876d8a114)", () => {
   configureWaveLedgerDb(null);
-  createWave({ fleetId: "fleet-decoy" });
-  assert.ok(fs.existsSync(path.join(decoy, "data", "fleets.db")));
-  // And the host file gained nothing from this second wave.
-  assert.equal(listWaves({ fleetId: "fleet-decoy" }).length, 1);
+  assert.throws(() => createWave({ fleetId: "fleet-decoy" }), /wave ledger used before configureWaveLedgerDb/);
+  assert.throws(() => listWaves({ fleetId: "fleet-decoy" }), /wave ledger used before configureWaveLedgerDb/);
 });

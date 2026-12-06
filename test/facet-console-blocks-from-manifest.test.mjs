@@ -9,11 +9,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-// The wave ledger opens <PLATFORM_DATA_DIR>/data/fleets.db by default and
-// fail-fasts when neither that nor configureWaveLedgerDb() is set (876d8a114).
+// The wave ledger fail-fasts when configureWaveLedgerDb() has not been called.
 // Give the test its own throwaway store so the "not_declared" branch is the
 // one under test, not the "declaration_unreadable" guard.
-process.env.PLATFORM_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "facet-blocks-test-"));
+const __testDir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-blocks-test-"));
+
+const { configureWaveLedgerDb } = await import("../lib/wave-ledger.js");
+configureWaveLedgerDb(path.join(__testDir, "fleets.db"));
 
 const { buildFleetConsoleView } = await import("../facet/fleets-routes.js");
 
