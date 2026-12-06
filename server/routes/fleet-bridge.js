@@ -5,6 +5,7 @@
 // stream of the fleet's run LIFECYCLE.
 //
 //   GET /api/fleet-bridge/stream?owner=&packId=   SSE, AG-UI run events
+//   GET /api/fleet-bridge/run?owner=&packId=      run snapshot: fleet id
 //
 // Trust model matches /api/trial-exec and /run-readout: service channel, shared
 // FACET_INTERNAL_TOKEN (x-facet-token) timing-safe compared. The token names any
@@ -24,6 +25,27 @@ function authorized(req) {
   const got = String(req.headers["x-facet-token"] || "");
   if (!expected || !got || got.length !== expected.length) return false;
   return timingSafeEqual(Buffer.from(got), Buffer.from(expected));
+}
+
+// One gate + one (owner, packId) lookup for both endpoints — a second copy of
+// either is how the two doors' security semantics drift apart.
+function resolveFleetFromQuery(req, res) {
+  if (!authorized(req)) {
+    res.status(401).json({ error: "fleet-bridge is a service channel (x-facet-token required)", code: "fleet_bridge_unauthorized" });
+    return null;
+  }
+  const owner = String(req.query?.owner || "").trim();
+  const packId = String(req.query?.packId || "").trim();
+  if (!owner || !packId) {
+    res.status(400).json({ error: "owner and packId are required", code: "fleet_bridge_params" });
+    return null;
+  }
+  const fleet = getFleetDatabase().findFleetByTemplate(packId, owner);
+  if (!fleet) {
+    res.status(404).json({ error: "no run-domain fleet for this (owner, packId)", code: "no_run_domain_fleet" });
+    return null;
+  }
+  return fleet;
 }
 
 // Map a cell broadcast to an AG-UI lifecycle frame, member-tagged, or null.
@@ -63,18 +85,18 @@ export function toAgui(event) {
 }
 
 export function createFleetBridgeRoutes(app, ctx) {
+  // Snapshot half of the pair: resolve (owner, packId) → fleet id. No run
+  // summary is emitted because no caller reads one; fetchRun forwards `run` as
+  // null (honest empty, never a fabricated object).
+  app.get("/api/fleet-bridge/run", (req, res) => {
+    const fleet = resolveFleetFromQuery(req, res);
+    if (!fleet) return;
+    res.json({ linked: true, fleetId: fleet.id, run: null });
+  });
+
   app.get("/api/fleet-bridge/stream", (req, res) => {
-    if (!authorized(req)) {
-      return res.status(401).json({ error: "fleet-bridge is a service channel (x-facet-token required)", code: "fleet_bridge_unauthorized" });
-    }
-    const owner = String(req.query?.owner || "").trim();
-    const packId = String(req.query?.packId || "").trim();
-    if (!owner || !packId) {
-      return res.status(400).json({ error: "owner and packId are required", code: "fleet_bridge_params" });
-    }
-    const db = getFleetDatabase();
-    const fleet = db.findFleetByTemplate(packId, owner);
-    if (!fleet) return res.status(404).json({ error: "no run-domain fleet for this (owner, packId)", code: "no_run_domain_fleet" });
+    const fleet = resolveFleetFromQuery(req, res);
+    if (!fleet) return;
 
     res.set({
       "Content-Type": "text/event-stream",

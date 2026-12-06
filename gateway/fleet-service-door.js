@@ -9,6 +9,7 @@
 //
 // Paths (method-specific so no browser route is widened):
 //   GET   /api/fleet-bridge/stream?owner=            AG-UI lifecycle SSE
+//   GET   /api/fleet-bridge/run?owner=&packId=       run snapshot (fleet id)
 //   POST  /api/fleets/<id>/decisions/<did>/<op>      answer
 //   POST  /api/fleets/<id>/start                      start
 //   PATCH /api/fleets/<id>                            pause
@@ -18,7 +19,7 @@
 import { secretMatches } from "../server/auth.js";
 
 export const FLEET_SERVICE_PATH_RE =
-  /^\/api\/(fleet-bridge\/stream|fleets\/[^/]+\/decisions\/[^/]+\/(approve|reject|reopen|amend)|fleets\/[^/]+\/start|fleets\/[^/]+)$/;
+  /^\/api\/(fleet-bridge\/(stream|run)|fleets\/[^/]+\/decisions\/[^/]+\/(approve|reject|reopen|amend)|fleets\/[^/]+\/start|fleets\/[^/]+)$/;
 
 export const FLEET_SERVICE_TOKEN_HEADER = "x-facet-token";
 export const FLEET_SERVICE_OWNER_HEADER = "x-facet-owner";
