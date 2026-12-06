@@ -27,7 +27,7 @@ import { getRepoAnnotation, getRepoSkillAnnotation, loadRepoAnnotations } from "
 // 市场来源的判据只有一处定义（packages/core）——前端与后端共用同一份。
 // 放在任何一侧，另一侧就只能手写，而手写比较正是 2026-11-22 那次漂移的机制。
 import { isMarketOrigin } from "./packages/core/src/api/market-origin.ts";
-import { builtinByAnyName } from "./lib/builtin-capabilities.js";
+import { builtinByAnyName, platformOnlyNames } from "./lib/builtin-capabilities.js";
 
 const REGISTRY_URL = (
   process.env.MARKET_REGISTRY_URL ||

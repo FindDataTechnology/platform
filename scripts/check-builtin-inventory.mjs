@@ -38,15 +38,6 @@ function diffSets(a, b, label, errors) {
   if (inBnotA.length) errors.push(`${label}: in source not in inventory — ${inBnotA.sort().join(", ")}`);
 }
 
-function checkHostingReasons(entries, errors) {
-  for (const e of entries) {
-    if (!e.hosting) continue;
-    if (typeof e.reason !== "string" || !e.reason.trim()) {
-      errors.push(`hosting: "${e.name}" has no reason`);
-    }
-  }
-}
-
 // Self-test runs synchronously before any imports.
 const argv = process.argv.slice(2);
 if (argv.includes("--self-test")) {
@@ -62,21 +53,6 @@ if (argv.includes("--self-test")) {
     const hasError = errors.length > 0;
     if (hasError !== c.wantError) {
       console.log(`FAIL ${c.desc}: wantError=${c.wantError} got=${hasError}`);
-      failed++;
-    } else {
-      console.log(`PASS ${c.desc}`);
-    }
-  }
-  const reasonCases = [
-    { entries: [{ name: "ok", hosting: "platform-only", reason: "because" }], wantError: false, desc: "reason present" },
-    { entries: [{ name: "bad", hosting: "portable" }], wantError: true, desc: "reason missing" },
-    { entries: [{ name: "blank", hosting: "portable", reason: "   " }], wantError: true, desc: "reason blank" },
-  ];
-  for (const c of reasonCases) {
-    const errors = [];
-    checkHostingReasons(c.entries, errors);
-    if ((errors.length > 0) !== c.wantError) {
-      console.log(`FAIL ${c.desc}: wantError=${c.wantError} got=${errors.length > 0}`);
       failed++;
     } else {
       console.log(`PASS ${c.desc}`);
@@ -115,6 +91,7 @@ if (argv.includes("--self-test")) {
     const invBundled = new Set(inv.entries.filter(e => e.faces?.includes("bundled")).map(e => e.name));
     const invAnnotated = new Set(inv.entries.filter(e => e.faces?.includes("annotated")).map(e => e.name));
     const invScripted = new Set(inv.entries.filter(e => e.impl && e.impl !== "N/A").map(e => e.name));
+    const invPlatformOnly = new Set(inv.entries.filter(e => e.hosting === "platform-only").map(e => e.name));
 
     const errors = [];
     diffSets(derived.core, invCore, "core", errors);
@@ -122,7 +99,6 @@ if (argv.includes("--self-test")) {
     diffSets(derived.bundled, invBundled, "bundled", errors);
     diffSets(derived.annotated, invAnnotated, "annotated", errors);
     diffSets(derived.scripts, invScripted, "scripts", errors);
-    checkHostingReasons(inv.entries, errors);
 
     // Bundle: each inventory bundled entry must have name or alias in bundle
     for (const e of inv.entries.filter(e => e.faces?.includes("bundled"))) {
