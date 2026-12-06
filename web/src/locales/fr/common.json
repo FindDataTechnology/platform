@@ -7088,7 +7088,8 @@
         "title": "Trois étapes vers le résultat"
       },
       "tryInYizuo": "Essayer dans 壹座",
-      "tryIt": "Essayer"
+      "tryIt": "Essayer",
+      "loadFailed": "(fr) The domain catalog is unavailable right now."
     },
     "face": {
       "board": "Tableau",

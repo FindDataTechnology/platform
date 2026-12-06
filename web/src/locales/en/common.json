@@ -7088,7 +7088,8 @@
         "title": "Three steps to the outcome"
       },
       "tryInYizuo": "Try in 壹座",
-      "tryIt": "Try it"
+      "tryIt": "Try it",
+      "loadFailed": "The domain catalog is unavailable right now."
     },
     "face": {
       "board": "Board",

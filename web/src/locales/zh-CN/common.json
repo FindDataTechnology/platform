@@ -7088,7 +7088,8 @@
         "title": "三步解法"
       },
       "tryInYizuo": "去壹座试跑",
-      "tryIt": "现场试"
+      "tryIt": "现场试",
+      "loadFailed": "领域目录暂时不可用。"
     },
     "face": {
       "board": "看板",

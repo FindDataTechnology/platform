@@ -7088,7 +7088,8 @@
         "title": "Tres pasos al resultado"
       },
       "tryInYizuo": "Probar en 壹座",
-      "tryIt": "Probar"
+      "tryIt": "Probar",
+      "loadFailed": "(es) The domain catalog is unavailable right now."
     },
     "face": {
       "board": "Panel",

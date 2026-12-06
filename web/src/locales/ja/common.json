@@ -7088,7 +7088,8 @@
         "title": "結果までの3ステップ"
       },
       "tryInYizuo": "壹座で試す",
-      "tryIt": "試す"
+      "tryIt": "試す",
+      "loadFailed": "(ja) The domain catalog is unavailable right now."
     },
     "face": {
       "board": "ボード",
