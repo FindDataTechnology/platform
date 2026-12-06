@@ -23,6 +23,7 @@ import { createFleetDatabase, staleSourceOf, mergeStructure, parentChainHasCycle
 import { parseFleetTemplate } from "../server/fleet-template.js";
 import { EDGE_KINDS } from "../server/fleet-orchestration.js";
 import { validateSelections } from "./run-domain-client.js";
+import { listWaves, getWaveLedger, listWaveClusters, listWaveClaims, listReviews, listOpenEscalations } from "../lib/wave-ledger.js";
 import { authorityOf, deploymentOf } from "./fleet-authority.js";
 
 const CONSOLE_SLUG_MAX = 40;
@@ -187,9 +188,61 @@ export function buildFleetConsoleView({ db, fleet, surface, registry = null }) {
       case "stream":
         return { block: "stream", state: "absent", absentReason: "no_reports" };
       case "wave":
-        return { block: "wave", state: "absent", absentReason: "not_declared" };
+        return buildWaveBlock({ fleet, now });
       default:
         return { block: blockId, state: "absent", absentReason: "unknown_block" };
+    }
+  }
+
+function parseJsonArray(raw) {
+  try {
+    const v = JSON.parse(raw);
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+  // Wave lane comes from the wave ledger scoped to THIS fleet. A global
+  // "first open wave" would cross-talk between fleets (bind-wave-ledger-to-fleet
+  // exists precisely because that bug shipped once).
+  function buildWaveBlock({ fleet: f, now: sampledAt }) {
+    try {
+      const ids = listWaves({ fleetId: f.id });
+      if (!ids.length) return { block: "wave", state: "absent", absentReason: "not_declared" };
+      const ledger = getWaveLedger(ids[0]);
+      if (!ledger || ledger.status !== "open") {
+        return { block: "wave", state: "absent", absentReason: "not_declared" };
+      }
+      const claims = listWaveClaims(ledger.waveId);
+      const activeByCluster = {};
+      for (const c of claims) {
+        if (c.status === "active") activeByCluster[c.cluster_id] = { agent: c.agent, role: c.role, branch: c.branch ?? null };
+      }
+      const blocked = listReviews(ledger.waveId).filter((r) => r.verdict === "block");
+      return {
+        block: "wave",
+        state: "ready",
+        data: {
+          waveId: ledger.waveId,
+          status: ledger.status,
+          capacity: ledger.capacity,
+          wipLimit: ledger.wipLimit,
+          lanes: listWaveClusters(ledger.waveId).map((c) => ({
+            clusterId: c.cluster_id,
+            status: c.status,
+            width: c.width,
+            changeIds: parseJsonArray(c.change_ids),
+            holder: activeByCluster[c.cluster_id] ?? null,
+          })),
+          blocked: { count: blocked.length, reasons: blocked.flatMap((r) => r.reasons).slice(0, 20) },
+          escalations: listOpenEscalations(ledger.waveId).length,
+          sampledAt,
+        },
+      };
+    } catch {
+      // Unreadable ledger is its own honest state — never a silent empty lane.
+      return { block: "wave", state: "absent", absentReason: "declaration_unreadable" };
     }
   }
 
