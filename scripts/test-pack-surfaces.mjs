@@ -54,11 +54,12 @@ test("a duplicate route within a container is rejected", () => {
   assert.match(errs[0].error, /duplicates/);
 });
 
-test("the same route in a different container is allowed", () => {
+test("a settings declaration is rejected as inert even when its route differs", () => {
   const errs = surfaceErrors([NAV_KNOWLEDGE, { container: "settings", slug: "general", i18nKey: "settings.sections.general", route: "/knowledge" }]);
-  // settings/general is a valid reserved slug in the settings container; the
-  // route collides only per-container, so this is clean.
-  assert.deepEqual(errs, []);
+  // settings/agentsTabs are inert: rejected with their own code, not accepted
+  // then silently dropped, and not a duplicate-route error.
+  assert.equal(errs.length, 1);
+  assert.equal(errs[0].code, "surfaces_container_unsupported");
 });
 
 test("an unknown key is rejected and names the field", () => {
