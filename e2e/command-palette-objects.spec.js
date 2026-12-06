@@ -71,6 +71,7 @@ test.describe("command palette object items", () => {
     await boot(page);
     await openPalette(page);
     await page.getByTestId("command-palette-input").fill("Budget Memo");
+    await expect(page.getByTestId("command-palette-item-doc-d1")).toBeVisible();
     await page.keyboard.press("Control+Enter");
     await expect
       .poll(() => page.evaluate(() => window.__opened))
