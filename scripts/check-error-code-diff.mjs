@@ -397,7 +397,7 @@ function main() {
   const found = classify(parseAddedCodes(diff));
   // Always self-report what was actually scanned: an empty result must never
   // read as "all clear" without saying how much went through the scanner.
-  const diffLines = diff ? diff.split("\n").length : 0;
+  const diffLines = diff?.trim() ? diff.trimEnd().split("\n").length : 0;
   console.log(`[scan] error-code-diff: ${diffLines} diff lines, ${found.length} added error-code candidates`);
   if (diffLines === 0 || found.length === 0) {
     // Nothing went through the scanner (empty diff) or no candidates were
