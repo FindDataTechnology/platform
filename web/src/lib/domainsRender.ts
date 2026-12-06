@@ -15,6 +15,12 @@ export type DomainDossier = {
   boundaries?: DomainOutcome[];
   faq?: { q_zh: string; q_en: string; a_zh: string; a_en: string }[];
   example_exchange?: { source: string; as_of: string; turns: { role: string; zh: string; en: string }[] } | null;
+  /** What this solution does that its neighbours do not (onboard-commitment-market-solution 2.1).
+   *  Optional: dossiers written before 2026-12 omit it, and those pages must not grow an empty block. */
+  distinct?: string; distinct_en?: string;
+  /** Three steps from registration to a re-runnable result, each with the evidence that proves
+   *  the step happened. Optional for the same reason as `distinct`. */
+  solves?: { step: DomainOutcome; evidence: DomainOutcome }[];
 };
 export type DomainEvidence = {
   present: boolean;

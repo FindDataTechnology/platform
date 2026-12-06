@@ -211,6 +211,11 @@ export function DomainSolutionView({
   const included = dossier?.included;
   const faq = dossier?.faq ?? [];
   const ex = dossier?.example_exchange;
+  // 2.1 (onboard-commitment-market-solution): both blocks are optional. Older
+  // dossiers carry neither, so they must render byte-identically to before —
+  // no heading, no empty list, no placeholder.
+  const distinct = dossier?.distinct?.trim() ? pick(dossier.distinct, dossier.distinct_en) : "";
+  const solves = (dossier?.solves ?? []).filter((s) => s?.step && (s.step.zh || s.step.en));
 
   return (
     <article className="mx-auto max-w-6xl pb-16" data-testid="domain-solution-view" data-domain={d.id}>
@@ -264,6 +269,13 @@ export function DomainSolutionView({
 
       {dossier?.problem ? <p className="mt-8 max-w-[68ch] text-[1.08rem] leading-8">{pick(dossier.problem, dossier.problem_en)}</p> : null}
 
+      {distinct ? (
+        <section className="mt-8 border-l-2 border-primary pl-5" data-testid="domain-distinct">
+          <p className="font-mono text-[0.66rem] uppercase tracking-[0.12em] text-muted-foreground">{zh ? "不同之处" : "WHAT IS DIFFERENT"}</p>
+          <p className="mt-1.5 max-w-[68ch] text-[1.02rem] leading-8">{distinct}</p>
+        </section>
+      ) : null}
+
       <div className="mt-8 grid gap-x-12 gap-y-9 lg:grid-cols-12">
         {dossier?.audience ? (
           <Block title={zh ? "适合谁" : "Who it is for"} className="lg:col-span-5">
@@ -291,13 +303,38 @@ export function DomainSolutionView({
           </Block>
         ) : null}
 
-        {dossier?.how_it_works?.length ? (
+        {/* 2.1: `solves` is the same three steps as `how_it_works` plus the evidence
+            that proves each one happened (see commitment-market: identical steps,
+            solves adds the ledger entries). Rendering both would print two 3-step
+            lists side by side, so solves wins when present; dossiers that never
+            carried solves keep the legacy block verbatim. */}
+        {dossier?.how_it_works?.length && !solves.length ? (
           <Block title={zh ? "怎么做到" : "How it works"} className="lg:col-span-7">
             <ol>
               {dossier.how_it_works.map((s, i) => (
                 <li key={s.zh} className="flex items-baseline gap-3.5 border-t border-border py-3 leading-7 first:border-t-0 first:pt-0">
                   <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border border-primary font-mono text-[0.68rem] text-primary">{i + 1}</span>
                   <span>{pick(s.zh, s.en)}</span>
+                </li>
+              ))}
+            </ol>
+          </Block>
+        ) : null}
+
+        {solves.length ? (
+          <Block title={zh ? "三步解法" : "Three steps to the outcome"} className="lg:col-span-7">
+            <ol data-testid="domain-solves">
+              {solves.map((s, i) => (
+                <li key={`${i}-${s.step.zh || s.step.en}`} className="border-t border-border py-3 first:border-t-0 first:pt-0">
+                  <div className="flex items-baseline gap-3.5 leading-7">
+                    <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border border-primary font-mono text-[0.68rem] text-primary">{i + 1}</span>
+                    <span>{pick(s.step.zh, s.step.en)}</span>
+                  </div>
+                  {s.evidence && (s.evidence.zh || s.evidence.en) ? (
+                    <p className="mt-1.5 pl-[36px] font-mono text-[0.74rem] leading-6 text-muted-foreground">
+                      <span className="uppercase tracking-[0.1em]">{zh ? "证据" : "EVIDENCE"}</span> · {pick(s.evidence.zh, s.evidence.en)}
+                    </p>
+                  ) : null}
                 </li>
               ))}
             </ol>
