@@ -1,6 +1,6 @@
 # cell-mcp-host Specification（delta）
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 卫星宿主请求超时
 
