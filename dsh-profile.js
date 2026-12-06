@@ -30,6 +30,7 @@ import { effectiveMcpTools } from "./lib/pack-manifest.js";
 import { findRouteExclusivityViolations, throwRouteViolations } from "./lib/llm-route-exclusivity.js";
 import { applyRouteExceptions, loadRouteExceptions } from "./lib/route-exceptions.js";
 import { effectiveRows, ledgerFromPlan } from "./lib/fleet-plugin-rows.js";
+import { startupCoreNames, sharedSatelliteNames } from "./lib/builtin-capabilities.js";
 import { platformCredentialKeysIn } from "./lib/platform-credential-keys.js";
 import { publishReportContracts } from "./server/report-contract.js";
 import { deriveFullModeToolScope, customPresetToolScope, capByOperatorFace } from "./lib/full-mode-tool-scope.js";
@@ -1001,17 +1002,7 @@ function linkProfilePinnedModules() {
 // would show one member's view to another. The unit test in
 // scripts/test-mcp-satellite-sharing.mjs asserts this list against the
 // satellites' actual env reads, so adding a member-scoped server here fails.
-export const SHARED_SATELLITE_SERVERS = Object.freeze([
-  "fleet",
-  "cron",
-  "delegation",
-  "bench-proposal",
-  "fleet-architect",
-  "blueprint-author",
-  "pack-author",
-  "skill-evolution",
-  "persona-evolution",
-]);
+export const SHARED_SATELLITE_SERVERS = Object.freeze(sharedSatelliteNames());
 
 // Can this satellite be served once per CELL? Only if nothing in its config is
 // per-tenant: an explicit credential hook, a credential ref, or any envRef
@@ -1093,7 +1084,7 @@ export const MCP_RECONNECT_DEFAULT = Object.freeze({
 // be useful. Activation is serial (~1.5s/server measured), so this list is the
 // difference between a ~10s ready and a ~30s one. Everything else is deferred to
 // the post-ready hot-swap.
-export const MCP_STARTUP_CORE_NAMES = ["actions", "fleet", "library", "cron", "delegation", "input-request", "fd-memory"];
+export const MCP_STARTUP_CORE_NAMES = Object.freeze(startupCoreNames());
 export function mcpStartupCore(env = process.env) {
   const raw = String(env?.MCP_STARTUP_CORE || "").trim();
   if (!raw) return MCP_STARTUP_CORE_NAMES;
