@@ -110,6 +110,8 @@ function buildTeam({ fleet, members, now, surface }) {
     const post = {
       id: m.id,
       title: m.title,
+      // 模板 ref（merge-member-status-into-linked-console 5.2）：跨域对齐的稳定键。
+      ref: m.ref ?? null,
       parentId: m.parentId,
       targetKind: m.target?.kind ?? null,
       status: m.status,

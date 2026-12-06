@@ -108,6 +108,8 @@ export function buildFleetConsoleView({ db, fleet, surface, registry = null }) {
     return {
       id: m.id,
       title: m.title,
+      // 模板 ref（merge-member-status-into-linked-console 5.2）：本域组织行对运行域的稳定对齐键。
+      ref: m.ref ?? null,
       parentId: m.parentId,
       target: { kind, id: m.targetId ?? null },
       kpiSlots: m.kpiSlots ?? [],
@@ -139,6 +141,7 @@ export function buildFleetConsoleView({ db, fleet, surface, registry = null }) {
             members: memberViews.map((m) => ({
               id: m.id,
               title: m.title,
+              ref: m.ref ?? null,
               parentId: m.parentId,
               targetKind: m.target.kind,
               status: m.status,
@@ -334,10 +337,15 @@ const RUN_ABSENT_REASON = {
 
 const normTitle = (s) => String(s ?? "").trim().toLowerCase();
 
-// Align a local post with a run-domain member. Order (task 2.1/2.2): a unique
-// title wins; a duplicated title is disambiguated by the parent's title; a post
+// Align a local post with a run-domain member. Order (task 2.1/2.2/5.2): a
+// shared template `ref` is the stable identity and wins; a unique title is the
+// fallback; a duplicated title is disambiguated by the parent's title; a post
 // left over is honestly "unaligned" — never guessed onto the wrong person.
 export function alignMember(local, runMembers, localById) {
+  if (local?.ref) {
+    const byRef = runMembers.filter((m) => m.ref && m.ref === local.ref);
+    if (byRef.length === 1) return { member: byRef[0], by: "ref" };
+  }
   const title = normTitle(local.title);
   const hits = runMembers.filter((m) => normTitle(m.title) === title);
   if (hits.length === 1) return { member: hits[0], by: "title" };
