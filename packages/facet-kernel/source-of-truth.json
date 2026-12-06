@@ -16,9 +16,9 @@
     },
     {
       "name": "memory",
-      "impl": "server/memory-refs.js",
+      "impl": "packages/facet-kernel/src/memory.js",
       "consumers": ["server/memory-refs.js"],
-      "form": "own-implementation"
+      "form": "local-source"
     },
     {
       "name": "economic",

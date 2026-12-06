@@ -2,11 +2,14 @@
 //
 // 真源 = fd-memory reference 页；成果行只存镜像。本模块是 paas 侧唯一出站口：
 // write-master = fd-memory /pages/write + /pages/mutate（一条 person-token
-// 车道），手势与自动落页都经这里，单写纪律成立。degrade-open：任何记忆未
-// 配置或请求失败 → null / 静默跳过，绝不阻塞入仓或回话。
+// 车道），手势与自动落页都经这里，单写纪律成立。出站走内核 HTTP 记忆路由
+// （make-kernel-routes-host-consumed §3）：createHttpMemoryRoute 负责端点与
+// op 闭集，本模块只装配 token 与共享死线。degrade-open：记忆未配置或铸造
+// 失败 → null / 静默跳过，绝不阻塞入仓或回话（真实 HTTP 拒绝照常抛，带 status）。
 
 import { cellMemoryConfig, personTokenFor } from "@finddatatechnology/yongyi-client";
 import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
+import { createHttpMemoryRoute } from "../packages/facet-kernel/src/memory.js";
 
 export function memoryRefSlug(id) {
   return `r-${String(id).replace(/[^a-zA-Z0-9_-]+/g, "").slice(0, 24)}`;
@@ -21,37 +24,26 @@ export function summaryForResource(resource) {
 
 // { writeReference, mutateReference } | null — same per-owner token cache
 // story as clusterMemoryFor (one mint per owner via /admin/mint, stored on
-// disk by the SDK's token cache).
+// disk by the SDK's token cache). Outbound calls go through the kernel HTTP
+// memory route; fetchWithTimeout keeps the shared deadline discipline.
 export async function memoryRefClientFor(env, ownerEmail, fetchImpl = fetch) {
   const cfg = cellMemoryConfig(env);
   if (!cfg || !ownerEmail) return null;
   try {
     const token = await personTokenFor(cfg, ownerEmail, fetchImpl);
     if (!token) return null;
-    const base = `${cfg.url}/pages`;
-    const authH = { authorization: `Bearer ${token}`, "content-type": "application/json" };
+    const route = createHttpMemoryRoute({
+      baseUrl: cfg.url,
+      token,
+      project: "default",
+      fetchImpl: (url, init) => fetchWithTimeout(url, init, { fetchImpl }),
+    });
     return {
-      async writeReference({ project = "default", title, summary, tags = [], tier = "draft", source_ref, slug }) {
-        // Outbound call discipline: shared deadline wrapper (default env
-        // bound); fetchImpl stays the test seam.
-        const r = await fetchWithTimeout(`${base}/write`, {
-          method: "POST", headers: authH,
-          body: JSON.stringify({ project, type: "reference", title, body: summary, tags, tier, source_ref, slug }),
-        }, { fetchImpl });
-        if (!r.ok) throw new Error(`pages/write HTTP ${r.status}`);
-        return await r.json(); // { path, created }
+      writeReference({ summary, tier = "draft", tags = [], ...entry }) {
+        return route.write({ type: "reference", tier, tags, ...entry, body: summary }); // { path, created }
       },
-      async mutateReference({ path, op, tier, tags, origin = "human" }) {
-        const r = await fetchWithTimeout(`${base}/mutate`, {
-          method: "POST", headers: authH,
-          body: JSON.stringify({ path, op, tier, tags, origin }),
-        }, { fetchImpl });
-        if (!r.ok) {
-          const err = new Error(`pages/mutate HTTP ${r.status}`);
-          err.status = r.status;
-          throw err;
-        }
-        return await r.json(); // { changed }
+      mutateReference(gesture) {
+        return route.mutate(gesture); // { changed }
       },
     };
   } catch (e) {

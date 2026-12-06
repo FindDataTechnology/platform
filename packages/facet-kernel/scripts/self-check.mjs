@@ -50,5 +50,20 @@ check("http memory route unavailable without token", createHttpMemoryRoute({}).a
 check("http memory route available with token", createHttpMemoryRoute({ baseUrl: "http://x", token: "t" }).available === true);
 check("http memory route exposes mutate", typeof createHttpMemoryRoute({ baseUrl: "http://x", token: "t" }).mutate === "function");
 
+// §3.1 mutate: missing prerequisite degrades to null; an unknown op is rejected
+// BEFORE any network call (the injected fetch must never run).
+check("http memory mutate returns null without token", (await createHttpMemoryRoute({}).mutate({ path: "p", op: "set_tier" })) === null);
+let unknownOpRejected = false;
+try {
+  await createHttpMemoryRoute({
+    baseUrl: "http://x",
+    token: "t",
+    fetchImpl: async () => { throw new Error("unknown op must not be forwarded"); },
+  }).mutate({ path: "p", op: "bogus" });
+} catch (e) {
+  unknownOpRejected = e?.code === "INVALID_MEMORY_OP";
+}
+check("http memory mutate rejects unknown op before forwarding", unknownOpRejected);
+
 console.log(JSON.stringify({ self_check_ok: ok, routes: SUBSTRATE_ROUTES }, null, 2));
 process.exit(ok ? 0 : 1);
