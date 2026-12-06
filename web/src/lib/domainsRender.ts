@@ -236,3 +236,53 @@ export function coverageStats(payload: DomainPayload, nowMs = Date.now()): Cover
     backing: c(backing),
   };
 }
+
+export type SolutionVerdict = {
+  state: string;
+  stale: boolean;
+  staleReasons: string[];
+  missing: string[];
+  reruns: string[];
+};
+
+/** The dossier's `example_exchange` carries the registry's raw `get_verdict`
+ *  reply as an agent turn (JSON text). Extract it so the page can render the
+ *  three-state reading (pass/fail/undecidable + stale) instead of only dumping
+ *  the raw JSON bubble. Returns null when no structured verdict is present, so
+ *  dossiers without a ledger example grow no empty block.
+ *  shortcut: reads the first agent turn whose JSON has `verdict`; if a dossier
+ *  ever carries several, promote it to an explicit payload field. */
+export function readVerdict(ex: DomainDossier["example_exchange"] | null | undefined): SolutionVerdict | null {
+  for (const turn of ex?.turns ?? []) {
+    if (turn.role !== "agent") continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(turn.zh);
+    } catch {
+      continue;
+    }
+    const v = (parsed as { verdict?: Record<string, unknown> } | null)?.verdict;
+    if (!v || typeof v.state !== "string") continue;
+    const strs = (x: unknown) => (Array.isArray(x) ? x.map(String) : []);
+    return {
+      state: v.state,
+      stale: Boolean(v.stale),
+      staleReasons: strs(v.staleReasons),
+      missing: strs(v.missing),
+      reruns: Array.isArray(v.evidence)
+        ? (v.evidence as { rerun?: unknown }[]).map((e) => e?.rerun).filter((r): r is string => typeof r === "string" && r.length > 0)
+        : [],
+    };
+  }
+  return null;
+}
+
+/** Three-state verdict presentation. Green ("pass" tone) is ONLY for
+ *  pass && !stale; a stale pass reads as "passed, now outdated" (amber), never
+ *  green, and undecidable gets its own tone + a missing list. */
+export function verdictView(v: SolutionVerdict, zh: boolean): { label: string; tone: "pass" | "stale" | "fail" | "undecidable" } {
+  if (v.state === "pass" && !v.stale) return { label: zh ? "通过" : "Passed", tone: "pass" };
+  if (v.state === "pass") return { label: zh ? "曾通过 · 已陈旧" : "Passed, now stale", tone: "stale" };
+  if (v.state === "fail") return { label: zh ? "未通过" : "Failed", tone: "fail" };
+  return { label: zh ? "不能判定" : "Undecidable", tone: "undecidable" };
+}

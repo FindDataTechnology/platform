@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { groupDomains, domainById, evidenceState, backingKind, packLabels, cardEvidenceState, packHref, filterDomains, filterBuckets, coverageStats, type DomainPayload } from "./domainsRender.ts";
+import { groupDomains, domainById, evidenceState, backingKind, packLabels, cardEvidenceState, packHref, filterDomains, filterBuckets, coverageStats, readVerdict, verdictView, type DomainPayload } from "./domainsRender.ts";
 
 const payload: DomainPayload = {
   lines: [
@@ -248,4 +248,36 @@ test("coverageStats is read-only and tolerates an empty payload", () => {
   const empty = coverageStats({ lines: [], domains: [] } as DomainPayload, NOW);
   assert.deepEqual(empty.dossier, { covered: 0, total: 0 });
   assert.equal(empty.total, 0);
+});
+
+// 2.2 (onboard-commitment-market-solution): the verdict block reads the real
+// get_verdict reply out of example_exchange; a stale pass must NOT present as
+// a green pass, and undecidable must be its own tone with a missing list.
+const verdictEx = {
+  source: "fd-commitment-registry", as_of: "2026-12-06",
+  turns: [
+    { role: "user", zh: "读一下承诺", en: "read it" },
+    { role: "agent", zh: JSON.stringify({ status: "ok", verdict: { state: "pass", stale: true, staleReasons: ["criterion_bumped(x:1->2)"], missing: [], evidence: [{ rerun: "python3 verdict_stale_reader.py" }] } }), en: "{}" },
+  ],
+};
+
+test("readVerdict extracts state/stale/reasons/reruns from the agent turn", () => {
+  const v = readVerdict(verdictEx as never);
+  assert.equal(v?.state, "pass");
+  assert.equal(v?.stale, true);
+  assert.deepEqual(v?.staleReasons, ["criterion_bumped(x:1->2)"]);
+  assert.deepEqual(v?.reruns, ["python3 verdict_stale_reader.py"]);
+});
+
+test("readVerdict returns null when no structured verdict is present", () => {
+  assert.equal(readVerdict(null), null);
+  assert.equal(readVerdict({ source: "s", as_of: "a", turns: [{ role: "agent", zh: "not json", en: "" }] } as never), null);
+});
+
+test("verdictView: a stale pass is never the green tone; undecidable lists missing", () => {
+  const stalePass = readVerdict(verdictEx as never)!;
+  assert.equal(verdictView(stalePass, true).tone, "stale");
+  assert.notEqual(verdictView(stalePass, true).tone, "pass");
+  assert.equal(verdictView({ state: "pass", stale: false, staleReasons: [], missing: [], reruns: [] }, true).tone, "pass");
+  assert.equal(verdictView({ state: "undecidable", stale: false, staleReasons: [], missing: ["criterion-x"], reruns: [] }, true).tone, "undecidable");
 });
