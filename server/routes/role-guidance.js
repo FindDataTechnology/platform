@@ -10,6 +10,8 @@ import { project, AUDIENCES } from "../../lib/audience-projection.js";
 import { deriveCapabilities } from "../../lib/capability-layer.js";
 import * as dbModule from "../../db.js";
 
+const isObj = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+
 export function createRoleGuidanceRoutes(app, ctx = null, { mount = "/api/fleets" } = {}) {
   const resolveUser = (req) =>
     req.user ?? (ctx?.authEnabled ? null : { email: ctx?.cellUserEmail || "owner@local", groups: [] });
