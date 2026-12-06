@@ -249,12 +249,14 @@ export function DomainSolutionView({
   related = [],
   surface = "facet",
   trialHref,
+  capabilities = [],
 }: {
   d: Domain;
   onBack?: () => void;
   related?: Related[];
   surface?: Surface;
   trialHref?: string;
+  capabilities?: Array<{ id: string; label?: string; label_en?: string }>;
 }) {
   const { t, i18n } = useTranslation();
   const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
@@ -379,20 +381,10 @@ export function DomainSolutionView({
             that proves each one happened (see commitment-market: identical steps,
             solves adds the ledger entries). Rendering both would print two 3-step
             lists side by side, so solves wins when present; dossiers that never
-            carried solves keep the legacy block verbatim. */}
-        {dossier?.how_it_works?.length && !solves.length ? (
-          <Block title={t("domainsPage.detail.howItWorks.title")} className="lg:col-span-7">
-            <ol>
-              {dossier.how_it_works.map((s, i) => (
-                <li key={s.zh} className="flex items-baseline gap-3.5 border-t border-border py-3 leading-7 first:border-t-0 first:pt-0">
-                  <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border border-primary font-mono text-[0.68rem] text-primary">{i + 1}</span>
-                  <span>{pick(s.zh, s.en)}</span>
-                </li>
-              ))}
-            </ol>
-          </Block>
-        ) : null}
-
+<<<<<<< HEAD
+            carried solves have no how_it_works block to regress. */}
+        {solves.length ? (
+>>>>>>> 3f2043244 (feat(domain-axes): add uses rendering + remove how_it_works fallback (A12))
         {solves.length ? (
           <Block title={t("domainsPage.detail.solves.title")} className="lg:col-span-7">
             <ol data-testid="domain-solves">
@@ -413,7 +405,30 @@ export function DomainSolutionView({
           </Block>
         ) : null}
 
-        <Block title={t("domainsPage.detail.included.title")} className="lg:col-span-5">
+        {/* 2.2: `uses`（能力域，反向投影与能力卡 used_by 互查）。无使用能力时
+            渲染 uses_reason 说明，不留空壳。 */}
+        {(dossier?.uses || dossier?.uses_reason) ? (
+          <Block title={zh ? "用到哪些能力域" : "Capability domains in use"} className="lg:col-span-5">
+            {dossier.uses && dossier.uses.length ? (
+              <ul className="space-y-1 text-[0.88rem] leading-7">
+                {dossier.uses.map((capId) => {
+                  const cap = capabilities.find((c) => c.id === capId);
+                  const label = cap ? pick(cap.label, cap.label_en) : capId;
+                  return <li key={capId} className="flex items-center gap-2">
+                    <span className="font-mono text-[0.66rem] text-muted-foreground uppercase tracking-[0.1em]">{capId}</span>
+                    <span className="text-foreground">{label}</span>
+                  </li>;
+                })}
+              </ul>
+            ) : dossier.uses_reason ? (
+              <p className="text-[0.88rem] leading-7 text-muted-foreground">
+                {pick(dossier.uses_reason.zh, dossier.uses_reason.en)}
+              </p>
+            ) : null}
+          </Block>
+        ) : null}
+
+        <Block title={zh ? "包含什么" : "What is included"} className="lg:col-span-5">
           <div className="space-y-2 text-[0.88rem] leading-7 text-muted-foreground">
             {included?.packs?.length ? (
               <div>
