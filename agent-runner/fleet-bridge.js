@@ -68,7 +68,12 @@ let lastStatus = null;
 export function fleetBridgeLastStatus() {
   const skip = acpBridgeSkipReason();
   if (!lastStatus && skip) return { state: "skipped", reason: skip };
-  if (lastStatus && skip && !lastStatus.acpSkip) return { ...lastStatus, acpSkip: skip };
+  if (lastStatus && skip) {
+    // The ACP lane has no bridge rows; report that as the state the board
+    // reads, keeping the boot-probe verdict alongside it so bridge health is
+    // not lost.
+    return { ...lastStatus, state: "skipped", acpSkip: skip };
+  }
   return lastStatus;
 }
 

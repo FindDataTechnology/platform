@@ -2155,6 +2155,9 @@ export class ChildManager {
     // 400）或 public-facing（观众面不该有舰队内部工具，同 dsh 规则）则不追加。
     // 缺席原因进状态字段（give-acp-members-fleet-tools 3.1）：看板读到
     // "skipped: …" 而不是沉默。
+    // Clear any leftover reason from a previous spawn that threw before the
+    // gate below (a stale "skipped" would stick to this healthy spawn).
+    recordAcpBridgeSkip("");
     if (descriptor.public_facing === true) {
       recordAcpBridgeSkip("public-facing agent excluded");
     } else if (!inputRequestOwner) {

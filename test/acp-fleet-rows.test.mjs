@@ -151,3 +151,16 @@ test("source-level: #spawnAcpChild gates fleet rows on public_facing !== true &&
   const callMatches = acpRegion.match(/#withFleetBridge\(/g) ?? [];
   assert.equal(callMatches.length, 0, "ACP path DEFINITION does not CALL dsh #withFleetBridge (comments excluded)");
 });
+
+test("fleetBridgeLastStatus: skip reason wins state on a warm process", async () => {
+  const bridge = await import("../agent-runner/fleet-bridge.js");
+  const rows = await import("../agent-runner/fleet-bridge-rows.js");
+  bridge.recordFleetBridgeStatus("/tmp/o517-warm", { state: "ok", origin: "http://gw.test" }, { log() {}, warn() {} });
+  rows.recordAcpBridgeSkip("public-facing agent excluded");
+  const st = bridge.fleetBridgeLastStatus();
+  assert.equal(st.state, "skipped", "hot process: skip must surface as state");
+  assert.equal(st.acpSkip, "public-facing agent excluded");
+  assert.equal(st.origin, "http://gw.test", "probe verdict preserved");
+  rows.recordAcpBridgeSkip("");
+  assert.equal(bridge.fleetBridgeLastStatus().state, "ok");
+});
