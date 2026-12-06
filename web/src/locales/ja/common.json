@@ -4133,6 +4133,10 @@
     "nameLabel": "エージェントチーム名",
     "namePlaceholder": "例：コンテンツスタジオ",
     "membersCount": "{{count}} ポスト",
+    "workspace": {
+      "shared": "共有ディスク {{path}}",
+      "source": "この艦隊で宣言"
+    },
     "detail": {
       "empty": "エージェントチームを選択または作成してください"
     },

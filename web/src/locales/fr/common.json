@@ -4133,6 +4133,10 @@
     "nameLabel": "Nom",
     "namePlaceholder": "ex. Studio de contenu",
     "membersCount": "{{count}} postes",
+    "workspace": {
+      "shared": "Disque partagé {{path}}",
+      "source": "Déclaré sur cette flotte"
+    },
     "detail": {
       "empty": "Sélectionnez ou créez une équipe d'agents"
     },

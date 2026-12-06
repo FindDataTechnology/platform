@@ -162,6 +162,9 @@ interface FleetRow {
   defaultModel?: string | null;
   effort?: string | null;
   contextBudget?: number | null;
+  // Fleet-level shared disk (land-fleet-workspace-on-run-domain): the declared
+  // root; null/absent = this fleet declares no shared disk.
+  workspace?: { root: string; members?: string[] } | null;
   spend?: { windows: Record<string, { runs: number; turns: number }> } | null;
 }
 
@@ -1195,6 +1198,18 @@ export function FleetsPage() {
                     </span>
                     {detail.fleet.defaultModel ? (
                       <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{detail.fleet.defaultModel}</span>
+                    ) : null}
+                    {/* Shared disk (land-fleet-workspace-on-run-domain 4.1): the
+                        fleet-declared root plus its source, so the cockpit shows
+                        a disk only when the fleet actually declares one. */}
+                    {detail.fleet.workspace?.root ? (
+                      <span
+                        className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs text-primary"
+                        data-testid="cockpit-workspace"
+                        title={t("fleets.workspace.source")}
+                      >
+                        {t("fleets.workspace.shared", { path: detail.fleet.workspace.root })}
+                      </span>
                     ) : null}
                     <span className="text-xs text-muted-foreground">{t("fleets.membersCount", { count: detail.members.length })}</span>
                     {/* The count is `openDecisions` — the same number the fleet

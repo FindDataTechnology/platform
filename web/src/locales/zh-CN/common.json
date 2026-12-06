@@ -4133,6 +4133,10 @@
     "nameLabel": "智能体团队名称",
     "namePlaceholder": "如：内容工作室",
     "membersCount": "{{count}} 个岗位",
+    "workspace": {
+      "shared": "共享磁盘 {{path}}",
+      "source": "由本舰队声明"
+    },
     "detail": {
       "empty": "选择或创建一个智能体团队"
     },
