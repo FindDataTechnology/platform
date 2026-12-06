@@ -4628,7 +4628,9 @@
       "proposalEmpty": "Changes cannot be empty",
       "proposalSubmit": "Submit to queue",
       "proposalQueued": "Queued for sign-off — approved ships a new market version",
-      "retry": "Retry"
+      "retry": "Retry",
+      "digestNeverSent": "Never delivered",
+      "digestLastSent": "Last delivered {{at}}"
     },
     "sourceBlueprint": "Source blueprint",
     "generalView": {

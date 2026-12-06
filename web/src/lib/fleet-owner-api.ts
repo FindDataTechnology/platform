@@ -245,6 +245,7 @@ export interface DigestSub {
   ownerEmail: string;
   cadence: "daily" | "weekly";
   lastRunAt: number | null;
+  lastSentAt: number | null;
   fleetName?: string | null;
 }
 
