@@ -376,6 +376,7 @@ export function TeamsOverviewBoard({
         if (dx !== dy) return dy - dx;
         return (y.b?.lastActivityAt ?? 0) - (x.b?.lastActivityAt ?? 0);
       });
+    return rows;
   }, [roster, byId]);
 
   // Summary strip renders from whichever sources succeeded — a failed source

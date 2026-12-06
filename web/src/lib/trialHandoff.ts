@@ -39,3 +39,104 @@ export function trialHandoffHref(runOrigin: string, packId: string, version?: nu
   if (typeof version === "number" && Number.isInteger(version) && version > 0) qs.set("v", String(version));
   return `${base}/packs?${qs.toString()}`;
 }
+
+/** What a cross-domain handoff URL asks the runtime domain to do. */
+export type CrossDomainTrial = {
+  packId: string;
+  trial: boolean;
+  /** Cast version from `v`; null = install the latest published version. */
+  version: number | null;
+};
+
+/**
+ * Read the handoff out of a query string. Both the deploy and the trial links
+ * carry `deployCastPack=`; only the trial link carries `trial=1`, and only a
+ * deploy link carries a cast `v`. Returns null when there is no pack to open.
+ */
+export function parseCrossDomainTrial(input: URLSearchParams | string): CrossDomainTrial | null {
+  const params = typeof input === "string" ? new URLSearchParams(input) : input;
+  const packId = (params.get("deployCastPack") ?? "").trim();
+  if (!packId) return null;
+  const raw = Number(params.get("v") ?? "");
+  return {
+    packId,
+    trial: params.get("trial") === "1",
+    version: Number.isInteger(raw) && raw > 0 ? raw : null,
+  };
+}
+
+/** The in-domain detail address that carries the trial intent to the detail page. */
+export function trialDetailPath(intent: CrossDomainTrial): string {
+  const qs = new URLSearchParams();
+  if (intent.trial) qs.set("trial", "1");
+  if (intent.version !== null) qs.set("v", String(intent.version));
+  const q = qs.toString();
+  return `/agents/${encodeURIComponent(intent.packId)}${q ? `?${q}` : ""}`;
+}
+
+// The trial record the spec asks to show back as 「已试用 vN」. The install
+// itself is server-side; this only remembers that THIS browser performed a
+// trial, so the detail page can say so without inventing a server field.
+const TRIED_KEY = "fd.trialedPacks";
+
+export function recordTrial(packId: string, version: number): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    const all = JSON.parse(localStorage.getItem(TRIED_KEY) || "{}") as Record<string, number>;
+    all[packId] = version;
+    localStorage.setItem(TRIED_KEY, JSON.stringify(all));
+  } catch {
+    // Private mode / quota: the trial still happened, only the remember-me fails.
+  }
+}
+
+export function readTrial(packId: string): number | null {
+  if (typeof localStorage === "undefined") return null;
+  try {
+    const all = JSON.parse(localStorage.getItem(TRIED_KEY) || "{}") as Record<string, number>;
+    const v = all[packId];
+    return typeof v === "number" && v > 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+// ── The unified trial handoff (conversational-build-and-trial D3) ──────────
+//
+// Every "try it" entry reduces to `Try(target, context, firstPrompt)`. The
+// destination is ALWAYS the one chat page — `preset`/`domain`/`cluster` select
+// the runtime surface, `prompt` prefills, `autosend=1` is the only way a first
+// turn sends itself. An unknown target is refused by name, never silently
+// dropped onto a bare /chat (that is how entries used to lose their context).
+
+export type TryTarget =
+  | { kind: "agent" | "preset" | "pack" | "deployment"; id: string }
+  | { kind: "domain"; id: string }
+  | { kind: "team"; id: string };
+
+export type TryHandoff =
+  | { ok: true; path: string }
+  | { ok: false; reason: "unknown-target" | "missing-id" };
+
+const PRESET_KINDS = new Set(["agent", "preset", "pack", "deployment"]);
+
+export function buildTrialHandoff(
+  target: TryTarget,
+  context?: string | null,
+  firstPrompt?: string | null,
+  opts: { autosend?: boolean } = {},
+): TryHandoff {
+  if (!target || typeof target !== "object") return { ok: false, reason: "unknown-target" };
+  const kind = target.kind as string;
+  const id = typeof target.id === "string" ? target.id.trim() : "";
+  const param = PRESET_KINDS.has(kind) ? "preset" : kind === "domain" ? "domain" : kind === "team" ? "cluster" : null;
+  if (!param) return { ok: false, reason: "unknown-target" };
+  if (!id) return { ok: false, reason: "missing-id" };
+  const qs = new URLSearchParams({ [param]: id });
+  const ctx = String(context ?? "").trim();
+  if (ctx) qs.set("ctx", ctx);
+  const prompt = String(firstPrompt ?? "").trim();
+  if (prompt) qs.set("prompt", prompt);
+  if (opts.autosend === true) qs.set("autosend", "1");
+  return { ok: true, path: `/chat?${qs.toString()}` };
+}
