@@ -16,9 +16,25 @@ Change: `wire-capability-catalog-into-pack-assembly`.
 `capabilityCheckRefusal` returns null on its first line, before any I/O) — the
 switch being off is a hard guarantee of prior behavior, not a best effort.
 
-Ships **off**. Turn on `warn` first and watch the log line
-`[packs] capability check (warn): ...` over a real install window; only flip to
-`enforce` once that window shows no false positives on existing packs.
+Ships **off**. Turn on `warn` first, then **read the summary face** and let the
+machine check the criterion — do not decide by watching the log line:
+
+```
+GET /api/packs/check-summary?since=<ISO>
+  → { attempts, warnHits, enforceRefused, byPack:[{packId,hits,missing:[[server,tool]]}] }
+```
+
+The verdict is computed by `scripts/check-capability-graduation.mjs` (four-state
+exit: 0 flippable · 1 not-flippable · 2 undecidable · 3 error):
+
+```
+node scripts/check-capability-graduation.mjs --url <endpoint>
+```
+
+`flippable` ⟺ `attempts > 0 ∧ enforceRefused == 0 ∧ (warnHits == 0 ∨ every
+missing item ⊆ docs/capability-check-history.json)`. **`attempts == 0` is
+`undecidable`, never `flippable`** — zero install attempts is no evidence, not
+safety. Only flip to `enforce` on a `flippable` verdict backed by that reader.
 
 ## Authority: the registry server index
 
