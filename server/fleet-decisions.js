@@ -160,6 +160,14 @@ export function isDeliverableDecision(item) {
   );
 }
 
+// A finished turn marks this post's decisions delivered only when it actually
+// rendered the decision segment. Edge turns (dispatch/handoff/fanout/wake) do
+// not inject it; unknown turns (no deliveryMode) are left unmarked so the
+// ruling rides the next patrol instead of being swallowed.
+export function turnDeliversDecisions(task) {
+  return task?.state === "done" && Boolean(task.deliveryMode) && task.deliveryMode !== "edge";
+}
+
 export function renderDecisionSegment(items, { limit = INJECTED_PER_TURN } = {}) {
   const deliverable = items.filter(isDeliverableDecision);
   if (deliverable.length === 0) return null;

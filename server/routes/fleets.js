@@ -4509,6 +4509,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
             ? `${task.prompt}\n\n主人已在拍板队列作出裁定，请在本回合执行/知悉（裁定原文见上文注入段）。`
             : `${task.prompt ?? ""}\n\n${buildExecuteNowPrompt(deliverable)}`;
           engine.setPromptOverride(task.id, base);
+          engine.setDeliveryMode(task.id, "manual-delivery");
           const r = await cron.runJobNow(task.id);
           if (r?.ok === true || r?.already === true) {
             return res.json({

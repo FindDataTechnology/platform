@@ -139,7 +139,7 @@ import { igniteFleetEdges } from "./server/fleet-handoffs.js";
 import { triggerFleetEventWake } from "./server/fleet-event-wake.js";
 import { readSignalPolicy, revalidateMandate, recordDisposition } from "./server/fleet-turn-mandate.js";
 import * as engine from "./task-engine.js";
-import { renderDecisionSegment } from "./server/fleet-decisions.js";
+import { renderDecisionSegment, turnDeliversDecisions } from "./server/fleet-decisions.js";
 import { runDueDeputyDigests } from "./server/fleet-delegation-digest.js";
 import { runDueDigests } from "./server/fleet-digest.js";
 import { memoryRefClientFor } from "./server/memory-refs.js";
@@ -3285,7 +3285,7 @@ attachDelegationAggregator(ctx).rearm();
     try {
       if (task?.state === "done") {
         const memberId = task.sourceTag?.memberId ?? task.origin?.fleet?.memberId ?? null;
-        if (memberId && task.deliveryMode && task.deliveryMode !== "edge") {
+        if (memberId && turnDeliversDecisions(task)) {
           fleetLanesDb.markDelivered(memberId, { sessionId: task.sessionId ?? null });
         }
       }

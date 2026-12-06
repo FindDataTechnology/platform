@@ -47,6 +47,7 @@ const {
   validateResolution,
   transitionAllowed,
   renderDecisionSegment,
+  turnDeliversDecisions,
   buildExecuteNowPrompt,
   OPEN_QUEUE_LIMIT,
 } = await import("../server/fleet-decisions.js");
@@ -319,16 +320,61 @@ test("markDelivered: capped per turn, idempotent; done fires deliver via the onF
     sourceTag: { fleetId: f2.id, memberId: m2.id },
   });
   const hook = (task) => {
-    if (task?.state === "done" && task.sourceTag?.memberId) {
-      fleetDb.markDelivered(task.sourceTag.memberId, { sessionId: task.sessionId ?? null });
+    if (turnDeliversDecisions(task)) {
+      fleetDb.markDelivered(task.sourceTag?.memberId ?? task.origin?.fleet?.memberId, { sessionId: task.sessionId ?? null });
     }
   };
   engine.addOnFinished(hook);
   const it2 = fixtureDecision(fleetDb, f2.id, m2.id);
   fleetDb.transitionDecision(it2.id, "open", { state: "approved", resolution: resolve(it2), resolvedAt: Date.now() });
-  await cron.fireTask((await import("../cron.js")).listJobs().find((j) => j.sourceTag?.fleetId === f2.id).id);
+  const job = (await import("../cron.js")).listJobs().find((j) => j.sourceTag?.fleetId === f2.id);
+  engine.setDeliveryMode(job.id, "patrol");
+  await cron.fireTask(job.id);
   await engine.idle();
   assert.equal(fleetDb.getDecision(it2.id).state, "delivered", "the done fire delivered it");
+});
+
+test("delivery gate: edge/unknown turns never swallow pending decisions", async () => {
+  // Pure predicate: only patrol / manual-delivery finished turns mark.
+  assert.equal(turnDeliversDecisions({ state: "done", deliveryMode: "patrol" }), true);
+  assert.equal(turnDeliversDecisions({ state: "done", deliveryMode: "manual-delivery" }), true);
+  assert.equal(turnDeliversDecisions({ state: "done", deliveryMode: "edge" }), false, "edge turn did not inject");
+  assert.equal(turnDeliversDecisions({ state: "done" }), false, "unknown mode → conservative");
+  assert.equal(turnDeliversDecisions({ state: "failed", deliveryMode: "patrol" }), false);
+
+  engine.addOnFinished((task) => {
+    if (turnDeliversDecisions(task)) {
+      fleetDb.markDelivered(task.sourceTag?.memberId ?? task.origin?.fleet?.memberId, { sessionId: task.sessionId ?? null });
+    }
+  });
+  const f = fixtureFleet(fleetDb);
+  const m = fixtureMember(fleetDb, f.id, { targetId: "persona-gate" });
+  await cron.addJob({
+    cron: "0 3 1 1 *",
+    prompt: "巡视 {{fleetContext}}",
+    preset: "persona-gate",
+    sourceTag: { fleetId: f.id, memberId: m.id },
+  });
+  const job = cron.listJobs().find((j) => j.sourceTag?.fleetId === f.id);
+
+  // Negative: an edge turn (dispatch/handoff/fanout/wake) that never injected
+  // the decision segment must leave the ruling pending.
+  const item = fixtureDecision(fleetDb, f.id, m.id);
+  fleetDb.transitionDecision(item.id, "open", { state: "approved", resolution: resolve(item), resolvedAt: Date.now() });
+  engine.setDeliveryMode(job.id, "edge");
+  await cron.fireTask(job.id);
+  await engine.idle();
+  assert.equal(fleetDb.getDecision(item.id).deliveredAt, null, "edge turn left it undelivered");
+  assert.ok(
+    fleetDb.listDecisions({ fleetId: f.id, pendingDeliveryFor: m.id }).some((d) => d.id === item.id),
+    "still in pendingDeliveryFor",
+  );
+
+  // Positive: the next patrol turn delivers it.
+  engine.setDeliveryMode(job.id, "patrol");
+  await cron.fireTask(job.id);
+  await engine.idle();
+  assert.equal(fleetDb.getDecision(item.id).state, "delivered", "patrol turn delivered it");
 });
 
 // ── 2.3 execute-now + routes (3.1) ──────────────────────────────────────────
