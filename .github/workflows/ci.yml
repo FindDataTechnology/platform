@@ -364,6 +364,13 @@ jobs:
       - name: Syntax gate (runtime entries must parse)
         run: node scripts/check-syntax.mjs
 
+      # 启动自愈断言（rewire-fleet-boot-reconcile 2.3）：server.js 必须 import
+      # runBootSelfHeals 并调用它，runBootSelfHeals 必须 import 并调用
+      # bootReconcileFleets / sweepInterruptedTurnEvents。阻断下一次大清理顺手
+      # 删掉 boot seam 且测试仍绿。
+      - name: Boot self-heals wired
+        run: node scripts/check-boot-selfheals-wired.mjs
+
       # 版本对齐（knowledge-product-extraction D2）：运行时装到的 fd-knowledge 必须
       # 与 package.json 钉的版本一致。错配时平台照常起、只是悄悄跑旧的 knowledge
       # 实现——没有这一步，`npm ci` 装的版本和钉的版本分叉无人发现。
