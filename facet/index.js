@@ -40,7 +40,6 @@ import { createFacetPairing, registerPairingRoutes, withAppBearer } from "./pair
 import { registerSameNamePublishGate } from "./publish-gate.js";
 import { registerStudioRoutes } from "./studio.js";
 import { registerFleetRoutes } from "./fleets-routes.js";
-import { registerWorkbenchRoute } from "./workbench-routes.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
 import { createRunBridgeClient } from "./run-bridge-client.js";
 import { machineSurfaceGuard } from "./machine-paths.js";
@@ -142,6 +141,27 @@ app.get("/api/whoami", (req, res) => {
   });
 });
 
+// Auth-state probe for the shared web frontend (web/src/hooks/useAuth.ts).
+// Facet is anonymous-browsable, but when Logto is configured the same hook
+// must read login state — without this route it 404s and blocks the whole SPA.
+app.get("/api/auth/me", (req, res) => {
+  const user = resolveUser(req);
+  const groups = user?.groups ?? [];
+  res.json({
+    mode: loginEnabled ? "logto" : "none",
+    email: user?.email ?? null,
+    groups: user ? groups : [],
+    adminGroups,
+    isAdmin: user ? adminGroups.some((g) => groups.includes(g)) : false,
+    authenticated: Boolean(user?.email),
+    loginUrl: loginEnabled ? "/auth/login" : "",
+    logoutUrl: loginEnabled ? "/api/auth/logout" : "",
+    ssoConfigured: false,
+    ssoAuthenticated: false,
+    ssoEmail: null,
+  });
+});
+
 // Cell-side install surface: subscribing records at the market (works here),
 // but materializing into a cell is a 壹座 surface by design (browser-mediated
 // install, D8). The SPA dialog surfaces this message verbatim.
@@ -171,12 +191,21 @@ registerPairingRoutes(app, {
 // 409 naming the existing pack and the upgrade path; nothing is stored.
 registerSameNamePublishGate(app, { registry, resolveUser });
 
+// Supply-domain Studio (add-supply-studio-migration W2 1.x): the creation
+// surface moves here from the 壹座 face — document store (studio-docs.db,
+// blueprint schema byte-compatible for the migration), lifecycle/validation/
+// cast routes reused verbatim, in-process publish through the pack registry's
+// gate sequence, deferred trial channel (run-domain pending, task 5.3).
+// Mounted always; the web face routes in facet/web (task 1.6, single release
+// with the 壹座-side teardown).
+registerStudioRoutes(app, { resolveUser, registry, dataRoot: DATA_ROOT });
+
 // Facet-owned fleet organization plane (facet-owns-its-fleets): the fleet
 // list, organization detail and console read/write against this process's own
 // fleets.db — no platform proxy. Organization only: nothing here dispatches a
 // turn or starts an executor. Mounted BEFORE registerPackRoutes so the more
 // specific `/api/fleets/*` paths match first.
-const fleetRoutes = registerFleetRoutes(app, {
+registerFleetRoutes(app, {
   resolveUser,
   dataRoot: DATA_ROOT,
   adminGroups,
@@ -187,17 +216,10 @@ const fleetRoutes = registerFleetRoutes(app, {
   runClient: createRunBridgeClient(),
 });
 
-// 工作台读面（agent-fleet-workbench-dashboard §3）：只读，复用同一个 fleet db。
-registerWorkbenchRoute(app, {
-  resolveUser,
-  fleetDb: fleetRoutes?.db ?? null,
-});
-
 // Solution projection API (read-only domain details + install state + evidence placeholder).
 registerSolutionRoutes(app, {
   resolveUser,
   dataRoot: DATA_ROOT,
-  webDist: WEB_DIST,
 });
 
 // In-service plaza export (unify-supply-spine-lineage D2): one run shortly
@@ -213,21 +235,6 @@ const plazaExport = startExportSchedule({
   // 门厅静态物随镜像走（D2 的另一半）：机器面由导出产出，首页是代码。
   frontHallSource: path.resolve(process.cwd(), "site-plaza"),
   intervalSecs: Number(process.env.PLAZA_EXPORT_INTERVAL_SECS || 86400),
-});
-
-// Supply-domain Studio (add-supply-studio-migration W2 1.x): the creation
-// surface moves here from the 壹座 face — document store (studio-docs.db,
-// blueprint schema byte-compatible for the migration), lifecycle/validation/
-// cast routes reused verbatim, in-process publish through the pack registry's
-// gate sequence, deferred trial channel (run-domain pending, task 5.3).
-// Mounted always; the web face routes in facet/web (task 1.6, single release
-// with the 壹座-side teardown). Registered AFTER the export schedule so a cast's
-// publish feeds the same debounced export trigger as POST /api/packs.
-registerStudioRoutes(app, {
-  resolveUser,
-  registry,
-  dataRoot: DATA_ROOT,
-  onPublished: () => plazaExport.trigger(),
 });
 
 registerPackRoutes(app, {
