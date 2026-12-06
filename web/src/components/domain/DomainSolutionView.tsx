@@ -6,7 +6,6 @@ import { useState, type ReactNode } from "react";
 import { packLabels, cardEvidenceState, packHref, type Domain, type Surface } from "@/lib/domainsRender";
 
 const DEMO = "https://demo.finddatatech.cloud";
-const MARKET = "https://facet.finddatatech.cloud/";
 const SHOT_VERSION = "20261130";
 
 type Related = { label: string; href: string };
@@ -89,7 +88,7 @@ function Block({ title, className = "", children }: { title: string; className?:
   );
 }
 
-function DemoBand({ d, zh, trialHref }: { d: Domain; zh: boolean; trialHref?: string }) {
+function DemoBand({ d, zh, trialHref, surface = "facet" }: { d: Domain; zh: boolean; trialHref?: string; surface?: Surface }) {
   const demo = d.demo!;
   const pick = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
   const screens = demo.screens ?? [];
@@ -458,7 +457,7 @@ export function DomainSolutionView({
       </div>
 
       <div id="domain-demo" className="scroll-mt-20">
-        {d.demo ? <DemoBand d={d} zh={zh} trialHref={trialHref} /> : (
+        {d.demo ? <DemoBand d={d} zh={zh} trialHref={trialHref} surface={surface} /> : (
           <section className="border-t border-border pt-6 text-[0.9rem] text-muted-foreground">
             {zh ? "这个领域暂不提供公开 demo——需要登录或属于内部能力；下面的介绍与入口仍然如实。" : "No public demo for this domain yet — it needs sign-in or is internal. The details here are still the honest entry."}
           </section>
