@@ -377,7 +377,7 @@ jobs:
 
       # 同一模块的运行时判定：四路由必须真能 import + 最小调用，而非文件存在。
       - name: Substrate kernel routes callable
-        run: node scripts/probe-substrate-kernel.mjs
+        run: node scripts/check-substrate-kernel-routes.mjs
 
       # Facet 角色靠逐文件 COPY：index.js 新 import 一个未上清单的模块，平台角色
       # 照常起、只有 facet 角色 CrashLoop（2026-12-01 sha-e96eb10 实撞：
