@@ -6981,7 +6981,10 @@
         "shouldSee": "表示されるもの",
         "source": "出典",
         "title": "3 ステップで実際の結果を見る",
-        "whoHelps": "誰が手伝うか"
+        "whoHelps": "誰が手伝うか",
+        "asOf": "時点",
+        "interfaceHint": "画面イメージ",
+        "nonMeasured": "文案による記述で、実測値ではありません"
       },
       "distinct": "違い",
       "emptyState": {

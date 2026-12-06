@@ -6981,7 +6981,10 @@
         "shouldSee": "LO QUE DEBERÍAS VER",
         "source": "Fuente",
         "title": "Sigue tres pasos y ve un resultado real",
-        "whoHelps": "Quién te ayuda"
+        "whoHelps": "Quién te ayuda",
+        "asOf": "al",
+        "interfaceHint": "Ilustración de la interfaz",
+        "nonMeasured": "Texto declarado, no un resultado medido"
       },
       "distinct": "QUÉ ES DIFERENTE",
       "emptyState": {

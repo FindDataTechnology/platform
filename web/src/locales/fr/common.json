@@ -6981,7 +6981,10 @@
         "shouldSee": "CE QUE VOUS DEVRIEZ VOIR",
         "source": "Source",
         "title": "Suivez trois étapes, voyez un vrai résultat",
-        "whoHelps": "Qui vous aide"
+        "whoHelps": "Qui vous aide",
+        "asOf": "au",
+        "interfaceHint": "Illustration de l'interface",
+        "nonMeasured": "Texte déclaré, pas un résultat mesuré"
       },
       "distinct": "CE QUI EST DIFFÉRENT",
       "emptyState": {

@@ -6981,7 +6981,10 @@
         "shouldSee": "你应该看到",
         "source": "来源",
         "title": "三步看到真实结果",
-        "whoHelps": "谁在帮你"
+        "whoHelps": "谁在帮你",
+        "asOf": "截至",
+        "interfaceHint": "界面示意",
+        "nonMeasured": "文案声明，非实测结果"
       },
       "distinct": "不同之处",
       "emptyState": {

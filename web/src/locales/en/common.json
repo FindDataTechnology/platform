@@ -6981,7 +6981,10 @@
         "shouldSee": "WHAT YOU SHOULD SEE",
         "source": "Source",
         "title": "Follow three steps, see a real result",
-        "whoHelps": "Who helps you"
+        "whoHelps": "Who helps you",
+        "asOf": "as of",
+        "interfaceHint": "Interface illustration",
+        "nonMeasured": "Declared copy, not a measured result"
       },
       "distinct": "WHAT IS DIFFERENT",
       "emptyState": {
