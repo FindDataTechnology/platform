@@ -47,7 +47,6 @@ export function DomainDetailPage() {
                 related={related}
                 surface="app"
                 trialHref={handoff.ok ? handoff.path : undefined}
-                capabilities={data.capabilities ?? []}
               />
             );
           })()}
