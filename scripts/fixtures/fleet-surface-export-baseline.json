@@ -29,6 +29,7 @@
     "dispatchTargetRunnable",
     "fleetPluginsForView",
     "memoryCharterForTest",
+    "mergeOwnerOverview",
     "resolveFleetTarget",
     "servingPathFromEntryUrl"
   ],
