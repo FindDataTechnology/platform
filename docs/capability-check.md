@@ -121,3 +121,16 @@ The governor's capability RANGE — which semantic capabilities a principal may
 use — is the capability catalog's question (`resolve_for`), wired through the
 catalog MCP. It is a separate concern from "does this MCP tool exist" and is
 not enforced by this check; see `lib/capability-catalog-client.js`.
+
+### Two authorities, never swapped
+
+- **Tool existence** = the registry server index (`checkCapabilityRefs`), per
+  server/tool. This gate.
+- **Capability visibility** = the capability catalog (`resolve_for`,
+  `resident_for`, `retrieval_for`), per semantic capability id. The runtime
+  scoped views.
+
+They are not interchangeable: the catalog refused 104/104 live pack tool refs
+(a category error — it knows capabilities, not servers), and the registry index
+knows no semantic capability ids. Do not point one gate at the other's
+authority.
