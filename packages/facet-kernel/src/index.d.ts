@@ -51,6 +51,7 @@ export interface MemoryRoute {
   available: boolean;
   read(input?: { q?: string }): Promise<unknown>;
   write(entry?: { title?: string; body?: string; type?: string; tags?: string[] }): Promise<unknown>;
+  mutate(entry?: { path?: string; op?: string; tier?: string; tags?: string[]; origin?: string }): Promise<unknown>;
   injectFor(...args: unknown[]): Promise<unknown>;
   importFrom(...args: unknown[]): Promise<unknown>;
 }
