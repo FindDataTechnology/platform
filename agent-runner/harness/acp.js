@@ -369,7 +369,7 @@ export class AcpHarnessAdapter {
       // Apply the spawn-time model once per session (the descriptor's effective
       // model; a live switch goes through request("session/set_config_option")).
       let modelFromDeclaration = null;
-      if (this.spawnSpec.provider && this.spawnSpec.model) {
+      if (!rec.model && this.spawnSpec.provider && this.spawnSpec.model) {
         try {
           await this.setModel(sessionId, this.spawnSpec.provider, this.spawnSpec.model);
           modelFromDeclaration = { model: this.spawnSpec.model, fromDeclaration: true };
