@@ -15,6 +15,9 @@ setKnowledgeConfigResolver(() => ({
 setPublicDirResolver(() => process.env.KNOWLEDGE_PUBLIC_DIR || null);
 // A fresh cell with an existing Markdown bundle and an empty index must search
 // real hits, not "no matches". Idempotent: an already-built index is kept.
-ensureIndexReady({ log: (line) => console.log(line) });
+// Diagnostics go to stderr, never stdout: this module is imported by the stdio
+// MCP server (server/library-mcp.js) whose stdout carries only JSON-RPC, and by
+// `playwright --list` whose JSON is parsed off stdout.
+ensureIndexReady({ log: (line) => console.error(line) });
 
 export * from "@finddatatechnology/fd-knowledge/core/index.js";
