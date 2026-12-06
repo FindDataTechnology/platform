@@ -33,7 +33,7 @@ export function DomainDetailPage() {
       {err ? <p className="text-sm text-muted-foreground">{zh ? "领域目录暂时不可用。" : "The domain catalog is unavailable right now."}</p>
         : !data ? <p className="text-sm text-muted-foreground">{zh ? "加载中…" : "Loading…"}</p>
         : !d ? <p className="text-sm text-muted-foreground">{zh ? "找不到这个领域。" : "Domain not found."}</p>
-        : <DomainSolutionView d={d} zh={zh} onBack={() => navigate("/domains")} related={related} />}
+        : <DomainSolutionView d={d} onBack={() => navigate("/domains")} related={related} />}
     </div>
   );
 }
