@@ -52,6 +52,13 @@ export function packLabels(backing: DomainBacking | null | undefined): string[] 
     .map((p) => (typeof p === "string" ? p : p?.displayName ?? p?.packId ?? ""))
     .filter(Boolean);
 }
+export type DomainMedia = {
+  type: "video" | "image";
+  src: string;
+  poster?: string;
+  caption_zh?: string;
+  caption_en?: string;
+};
 export type Domain = {
   id: string; label: string; label_en?: string;
   tagline: string; tagline_en?: string;
@@ -74,6 +81,7 @@ export type Domain = {
     cold_start?: { typical_sec: number; message_zh: string; message_en: string };
     sample?: { kind: string; title?: string; title_en?: string; source: string; as_of: string; body: string; body_en?: string };
     screens?: { src: string; alt: string; alt_en?: string; captured_at: string }[];
+    media?: DomainMedia;
     entry?: { kind: string; label: string; url: string };
     account?: { email: string; password: string };
   } | null;

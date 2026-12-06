@@ -199,13 +199,30 @@ function DemoBand({ d, zh, trialHref }: { d: Domain; zh: boolean; trialHref?: st
           ) : null}
           {demo.cold_start ? (
             <p className="mt-2 text-[0.8rem] leading-6 text-muted-foreground">
-              {t("domainsPage.detail.demo.ifSlow")}: {t("domainsPage.detail.demo.firstVisit")} {Math.round((demo.cold_start.typical_sec ?? 120) / 60)} {t("domainsPage.detail.demo.minute")}. {pick(demo.cold_start.message_zh, demo.cold_start.message_en)}
+              {t("domainsPage.detail.demo.ifSlow")}: {demo.cold_start.typical_sec! > 0 ? <>{t("domainsPage.detail.demo.firstVisit")} {Math.round(demo.cold_start.typical_sec / 60)} {t("domainsPage.detail.demo.minute")}.</> : null}{pick(demo.cold_start.message_zh, demo.cold_start.message_en)}
             </p>
           ) : null}
         </div>
 
         <div className="flex flex-col py-6 lg:pl-9">
           <p className="mb-2 font-mono text-[0.66rem] uppercase tracking-[0.12em] text-muted-foreground">{t("domainsPage.detail.demo.shouldSee")}</p>
+          {demo.media?.type === "video" ? (
+            <figure className="mb-4">
+              <video controls preload="metadata" poster={demo.media.poster ? `${demo.media.poster}?v=${SHOT_VERSION}` : undefined} className="w-full rounded-lg border border-border">
+                <source src={`${demo.media.src}?v=${SHOT_VERSION}`} />
+              </video>
+              {demo.media.caption_zh ? (
+                <figcaption className="mt-2 font-mono text-[0.66rem] text-muted-foreground">{pick(demo.media.caption_zh, demo.media.caption_en)}</figcaption>
+              ) : null}
+            </figure>
+          ) : demo.media?.type === "image" ? (
+            <figure className="mb-4">
+              <img src={`${demo.media.src}?v=${SHOT_VERSION}`} alt={pick(demo.media.caption_zh, demo.media.caption_en)} loading="lazy" className="w-full rounded-lg border border-border" />
+              {demo.media.caption_zh ? (
+                <figcaption className="mt-2 font-mono text-[0.66rem] text-muted-foreground">{pick(demo.media.caption_zh, demo.media.caption_en)}</figcaption>
+              ) : null}
+            </figure>
+          ) : null}
           {demo.sample ? (
             <div>
               <p className="mb-2 text-[0.9rem] font-semibold">{pick(demo.sample.title, demo.sample.title_en)}</p>
@@ -221,7 +238,12 @@ function DemoBand({ d, zh, trialHref }: { d: Domain; zh: boolean; trialHref?: st
               <figcaption className="mt-2 font-mono text-[0.66rem] text-muted-foreground">{t("domainsPage.detail.demo.captured")} {shotScreen.captured_at} · {pick(shotScreen.alt, shotScreen.alt_en)} · {t("domainsPage.detail.demo.interfaceHint")}</figcaption>
             </figure>
           ) : expected ? (
-            <p className="text-[0.86rem] leading-6 text-muted-foreground">{expected}</p>
+            <div>
+              <p className="text-[0.86rem] leading-6 text-muted-foreground">{expected}</p>
+              <p className="mt-2 font-mono text-[0.66rem] text-muted-foreground">
+                {t("domainsPage.detail.demo.source")}: {demo.expected?.source}{demo.expected?.as_of ? <> · {t("domainsPage.detail.demo.asOf")} {demo.expected.as_of}</> : null} · {t("domainsPage.detail.demo.nonMeasured")}
+              </p>
+            </div>
           ) : (
             <p data-testid="domain-empty-expected" className="text-[0.86rem] leading-6 text-muted-foreground">{zh ? "尚未采集到真实返回样例；标题下的内容不是实测结果。" : "Real return samples have not been collected yet; content below is not a verified result."}</p>
           )}
