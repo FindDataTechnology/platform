@@ -62,7 +62,7 @@ export type Domain = {
   intro?: string; intro_en?: string;
   line: string; lineLabel?: string; lineLabel_en?: string; entry: DomainEntry;
   faces?: { kind: string; url?: string; verified_at?: string }[];
-  state: string; access?: string; externalLinkAllowed: boolean;
+  state: string; visibility?: string; access?: string; externalLinkAllowed: boolean;
   dossier?: DomainDossier | null;
   evidence?: DomainEvidence | null;
   backing?: DomainBacking | null;
