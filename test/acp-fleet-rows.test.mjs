@@ -133,8 +133,14 @@ test("source-level: #spawnAcpChild gates fleet rows on public_facing !== true &&
   const { dirname, join } = await import("node:path");
   const __filename = fileURLToPath(import.meta.url);
   const src = readFileSync(join(dirname(__filename), "..", "agent-runner", "manager.js"), "utf8");
-  // Gate: public_facing !== true && inputRequestOwner
-  assert.match(src, /descriptor\.public_facing !== true && inputRequestOwner/, "ACP fleet rows guarded by public-facing + owner gate");
+  // Gate: public_facing !== true && inputRequestOwner — expressed either as a
+  // single condition or as an if/else chain that records the skip reason
+  // (give-acp-members-fleet-tools 3.1).
+  assert.match(
+    src,
+    /descriptor\.public_facing !== true && inputRequestOwner|if \(descriptor\.public_facing === true\) \{\s*recordAcpBridgeSkip\([^)]*\)/,
+    "ACP fleet rows guarded by public-facing + owner gate",
+  );
   // Calls fleetBridgeAcpRows via #fleetBridgeAcpRows
   assert.match(src, /#fleetBridgeAcpRows\(inputRequestOwner.*descriptor\.fleet_post/, "calls fleetBridgeAcpRows with owner + fleet_post identity");
   // Does NOT CALL #withFleetBridge in ACP path DEFINITION (the first #spawnAcpChild is a call site, the definition is async #spawnAcpChild)
