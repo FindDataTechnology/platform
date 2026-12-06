@@ -769,12 +769,98 @@ function repairsFor(db, fleetId, members, { windowMs = 24 * 3600_000, now = Date
   return updates.length ? { ok: true, updates } : null;
 }
 
+// Two-domain owner inventory (unified-owner-inventory / surface-facet-org-in-owner-
+// overview 2.1): the overview lists the union of this cell's fleets and the supply
+// domain's self-held teams. Same-source rows (owner + source pack) merge into one;
+// facet-only teams surface as not-deployed; an unreachable facet never shrinks the
+// row set — it is a named degraded source, not an empty one.
+export function mergeOwnerOverview({ cellFleets = [], facetFleets = [], facetStatus = "ok" }) {
+  const facetByPack = new Map(); // one facet row per packId (its newest wins via caller order)
+  for (const f of facetFleets) {
+    if (f?.sourcePackId && !facetByPack.has(f.sourcePackId)) facetByPack.set(f.sourcePackId, f);
+  }
+  const claimed = new Set();
+  const rows = cellFleets.map((fleet) => {
+    const packId = fleet.sourcePackId ?? null;
+    const facet = packId ? facetByPack.get(packId) : null;
+    if (facet) claimed.add(facet.id);
+    return {
+      ...fleet,
+      origin: facet ? "both" : "cell",
+      deployment: fleet.state === "active" ? "running" : "paused",
+      facetFleetId: facet?.id ?? null,
+      cellFleetId: fleet.id,
+    };
+  });
+  for (const f of facetFleets) {
+    if (claimed.has(f.id)) continue;
+    rows.push({
+      id: f.id,
+      name: f.name ?? null,
+      state: f.state ?? "draft",
+      origin: "facet",
+      // Only organized, not cast into this run domain: never "在跑".
+      deployment: "not-deployed",
+      sourcePackId: f.sourcePackId ?? null,
+      facetFleetId: f.id,
+      cellFleetId: null,
+      counts: { onDuty: 0, paused: 0, missing: 0, vacancy: 0, passive: 0, failing: 0, total: 0 },
+      bindings: null,
+      formation: { members: [], edges: [], truncated: false },
+      openDecisions: 0,
+      openDecisionTop: [],
+      stream: [],
+    });
+  }
+  return {
+    fleets: rows,
+    sources: { cell: "ok", facet: facetStatus },
+  };
+}
+
+// Supply-domain org read (surface-facet-org-in-owner-overview 2.1/2.2). One
+// authenticated GET onto facet's own fleet list (`x-facet-token` + `x-facet-user`,
+// the same channel the promote write uses). Fails closed to a named status — never
+// throws — so the overview degrades instead of 500ing. Caller applies the TTL cache.
+function fetchFacetOrg(ownerEmail) {
+  const base = String(process.env.FACET_BASE_URL || "").replace(/\/+$/, "");
+  if (!base) return Promise.resolve({ status: "unconfigured", fleets: [] });
+  return facetRequest({
+    base,
+    token: process.env.FACET_INTERNAL_TOKEN || "",
+    user: { email: ownerEmail, groups: [] },
+    path: "/api/fleets",
+    method: "GET",
+    timeoutMs: 8_000,
+  })
+    .then((upstream) => {
+      if (!upstream.ok) throw new Error(`facet HTTP ${upstream.status}`);
+      return upstream.json().catch(() => null);
+    })
+    .then((body) => ({ status: "ok", fleets: Array.isArray(body?.fleets) ? body.fleets : [] }))
+    .catch((e) => ({ status: "unreachable", fleets: [], reason: redactDetail(e?.message || e) }));
+}
+
 export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guard = null } = {}) {
   const resolveUser = resolveUserFactory(ctx);
   // Tests inject a fake universe through ctx; production always resolves
   // against the live catalog/clusters store.
   const targetResolver = ctx?.fleetTargetResolver ?? resolveTarget;
   const router = Router();
+
+  // Supply-domain org read cache (unified-owner-inventory 2.2): the cell reporter
+  // samples /overview on a timer. Cache successes for 30s; failures bypass the
+  // cache so recovery is immediate once the facet recovers.
+  const FACET_ORG_TTL_MS = 30_000;
+  const facetOrgCache = new Map(); // ownerEmail -> { at, value }
+  async function fetchCachedFacetOrg(ownerEmail) {
+    const hit = facetOrgCache.get(ownerEmail);
+    const now = Date.now();
+    if (hit && now - hit.at < FACET_ORG_TTL_MS) return hit.value;
+    const value = await fetchFacetOrg(ownerEmail);
+    if (value.status === "ok") facetOrgCache.set(ownerEmail, { at: now, value });
+    return value;
+  }
 
   // Fleet access log (add-fleet-row-update-audit): one line for every
   // non-read /api/fleets request — during the 2026-10-24 reset window the
@@ -1869,7 +1955,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   // instead of an unreadable hairball; the full formation lives in the cockpit.
   const FORMATION_NODE_CAP = 24;
 
-  router.get("/overview", (req, res) => {
+  router.get("/overview", async (req, res) => {
     try {
       const user = resolveUser(req);
       if (!user) return res.status(401).json({ error: "Authentication required" });
@@ -1881,6 +1967,10 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         return res.status(403).json({ error: "Admin group or cell ownership required" });
       }
       const db = getFleetDatabase();
+      // Supply domain (unified-owner-inventory): a self-held org team that was
+      // never cast into this cell still belongs to the owner's inventory. Never
+      // let this read fail the whole overview — it degrades to a named source.
+      const facetOrg = await fetchCachedFacetOrg(user.email);
       const clip = (s, n) =>
         typeof s === "string" ? (s.length > n ? s.slice(0, Math.max(0, n - 1)) + "…" : s) : (s ?? null);
       // One catalog merge + one job list for the whole projection: this route
@@ -1896,7 +1986,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // slice(0,50) made 51..N invisible to the anomaly judge while the header
       // still showed the full total.
       const totalFleets = fleets.length;
-      const returnedFleets = fleets.slice(0, 50).map((fleet) => {
+      const cellRows = fleets.slice(0, 50).map((fleet) => {
           db.expireOpenDecisions(fleet.id);
           const tasks = taskIndexFor(fleet.id, jobs);
           const members = db.listMembers(fleet.id).map((m) =>
@@ -1948,6 +2038,9 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
             id: fleet.id,
             name: clip(fleet.name, 60),
             state: fleet.state,
+            // Same-source key for the two-domain merge (unified-owner-inventory):
+            // the pack this fleet was cast from. Missing packId → never merged.
+            sourcePackId: fleet.sourceTemplate?.packId ?? fleet.sourcePackId ?? null,
             counts: { ...counts, total: members.length },
             // Binding health (D8 ③): a template pack whose MCP reference bound to
             // nothing still installs and still reads green everywhere else —
@@ -2003,7 +2096,27 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
             stream,
           };
         });
-      res.json({ v: 1, sampledAt: Date.now(), total: totalFleets, returned: returnedFleets.length, truncated: totalFleets > returnedFleets.length, fleets: returnedFleets });
+      // Two-domain merge (unified-owner-inventory): add facet-only teams,
+      // merge same-source rows, annotate sources.
+      const cellTotal = totalFleets;
+      const facetTotal = facetOrg.fleets.length;
+      const trueTotal = cellTotal + facetTotal;
+      const merged = mergeOwnerOverview({
+        cellFleets: cellRows,
+        facetFleets: facetOrg.fleets,
+        facetStatus: facetOrg.status,
+      });
+      const returnedMerged = merged.fleets.length;
+      const cellTruncated = cellTotal > cellRows.length;
+      res.json({
+        v: 1,
+        sampledAt: Date.now(),
+        total: trueTotal,
+        returned: returnedMerged,
+        truncated: cellTruncated,
+        fleets: merged.fleets,
+        sources: merged.sources,
+      });
     } catch (err) {
       console.error("[fleets] overview error:", err.message);
       res.status(500).json(publicError(err));
