@@ -176,7 +176,16 @@ test.describe("AUTH_MODE=logto", () => {
     const identity = await page.evaluate(async () => (await fetch("/api/auth/me", { credentials: "same-origin" })).json());
     expect(identity.authenticated).toBe(false);
 
-    await expect(openWs(base, cookie)).resolves.toBeDefined();
+    // finddata-92: logout revokes the session server-side, so the just-cleared
+    // cookie is dead too — only a freshly signed one still opens a socket.
+    const fresh = signSession({
+      email: "logto@example.com",
+      groups: ["users"],
+      iat: Math.floor(Date.now() / 1000),
+      exp: Math.floor(Date.now() / 1000) + 600,
+    }, secret);
+    await expect(openWs(base, fresh)).resolves.toBeDefined();
+    await expect(openWs(base, cookie)).rejects.toThrow();
     await expect(openWs(base, "invalid")).rejects.toThrow();
   });
 });
