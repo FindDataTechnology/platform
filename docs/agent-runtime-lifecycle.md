@@ -207,3 +207,20 @@ Worked example (version chain):
   edit one skill → new bundle_fp → revise candidate → trial (green, same fp)
       → promote (pointer moves, audit row) → rollback (reproduces → allowed)
 ```
+
+## Orphan home occupancy (reclaim-orphaned-agent-homes)
+
+Undeploy drains the process but never frees disk: every home the runner ever materialized
+(`<homeRoot>/<childKey>`, ACP workspaces at `<homeRoot>/ws/<agentKey>`) stays on disk forever.
+The daily storage pass lists those orphans and emits `orphan_home` events
+(one per orphan, `agent` is `home:<key>`, payload `{key, bytes, age_days}`) into fleet-observer.
+
+Read criteria (运维面):
+- **Where to read**: fleet-observer events — `GET /api/fleet/v1/agents/home:<key>/timeline`
+  shows one `orphan_home` row per undeployed home (bytes + age); `orphan_home_reclaimed` is
+  the audit fact for a reclamation (key/bytes/at).
+- **How to reclaim**: `AGENT_RUNNER_ORPHAN_HOME_RETAIN_DAYS` (default 0 = measure only).
+  `>0` makes the daily pass delete homes older than the window whose agent is not in the
+  freshly re-listed served set (double confirmation), logging + emitting the audit event.
+- **Never reclaimed**: homes of served agents (including warm zone), and anything inside the
+  retain window. Default ships dark — enabling it is an explicit ops decision.
