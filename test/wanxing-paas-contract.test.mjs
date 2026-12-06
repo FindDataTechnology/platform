@@ -2,7 +2,7 @@
 // Run: node --test test/wanxing-paas-contract.test.mjs
 
 import { describe, it, assert } from "node:test";
-import { ERROR_KINDS, classifyErrorKind } from "../server/fleet-events.js";
+import { ERROR_KINDS } from "../server/fleet-events.js";
 import { turnErrorKind } from "../agent-runner/manager.js";
 
 // 1. cold_start in ERROR_KINDS (fails before patch 1)
