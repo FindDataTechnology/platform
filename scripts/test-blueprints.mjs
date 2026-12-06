@@ -39,6 +39,7 @@ const VALID_CONTENT = {
         ref: "watch",
         title: "盯梢岗",
         target: { kind: "tool", id: "websearch::web_search" },
+        kpiSlots: [],
         cadence: { cron: "0 9 * * *", tz: "Asia/Shanghai", promptTemplate: "{\"query\":\"cross-border policy\"}" },
       },
       {
@@ -242,7 +243,7 @@ test("3.2/3.3 铸造：③未批准 409、非批准人 403、④顺利铸造带 
         name: "政策盯梢集群",
         members: [
           ...VALID_CONTENT.fleet.members,
-          { ref: "disc", title: "纪律岗", target: { kind: "pack-preset", packId: "{{PACK_ID:政策纪律包}}", presetId: "brief-agent" } },
+          { ref: "disc", title: "纪律岗", target: { kind: "pack-preset", packId: "{{PACK_ID:政策纪律包}}", presetId: "brief-agent" }, kpiSlots: [] },
         ],
       },
     };
@@ -287,7 +288,7 @@ test("依赖漂移拒：市场解析不出的占位名指名 409", async () => {
       ...VALID_CONTENT,
       fleet: {
         name: "政策盯梢集群",
-        members: [{ ref: "disc", title: "纪律岗", target: { kind: "pack-preset", packId: "{{PACK_ID:政策纪律包}}", presetId: "brief-agent" } }],
+        members: [{ ref: "disc", title: "纪律岗", target: { kind: "pack-preset", packId: "{{PACK_ID:政策纪律包}}", presetId: "brief-agent" }, kpiSlots: [] }],
       },
     };
     const created = await fetch(`${base}/api/blueprints`, as("alice@x", { method: "POST", body: JSON.stringify({ content: withDep }) })).then(j);
@@ -316,7 +317,7 @@ test("续铸谱系：publish 携既有 packId 续版，包自引用回补（D5�
         name: "政策盯梢集群",
         members: [
           ...VALID_CONTENT.fleet.members,
-          { ref: "disc", title: "纪律岗", target: { kind: "pack-preset", packId: "{{PACK_ID:政策纪律包}}", presetId: "brief-agent" } },
+          { ref: "disc", title: "纪律岗", target: { kind: "pack-preset", packId: "{{PACK_ID:政策纪律包}}", presetId: "brief-agent" }, kpiSlots: [] },
         ],
       },
     };
@@ -352,7 +353,7 @@ test("下限规则：全引用无内联件在 draft-validate 即以既有原文�
       mcpServers: [],
       fleet: {
         name: "全引用集群",
-        members: [{ ref: "ext", title: "外援岗", target: { kind: "existing-persona", id: "someone" } }],
+        members: [{ ref: "ext", title: "外援岗", target: { kind: "existing-persona", id: "someone" }, kpiSlots: [] }],
       },
     };
     const created = await fetch(`${base}/api/blueprints`, as("alice@x", { method: "POST", body: JSON.stringify({ content: noInline }) })).then(j);
@@ -467,7 +468,7 @@ test("v1 方言如实拒绝：粘入即被指名拒绝（不归一化、不落�
     sources: [{ registryName: "fd-info", purpose: "部委公告与政策流", allowTools: ["list_since", "get_item"] }],
     fleet: {
       name: "政策盯梢集群",
-      members: [{ ref: "watch", title: "盯梢岗", target: { kind: "tool", id: "websearch::web_search" },
+      members: [{ ref: "watch", title: "盯梢岗", target: { kind: "tool", id: "websearch::web_search" }, kpiSlots: [],
         cadence: { cron: "0 9 * * *", tz: "Asia/Shanghai", promptTemplate: "{\"query\":\"policy\"}" } }],
     },
     boards: [{ artifact: "doc", title: "政策日报", discipline: "draft+提案制" }],

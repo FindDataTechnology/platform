@@ -106,7 +106,7 @@ function teamDoc(overrides = {}) {
     dataSources: [],
     fleet: {
       name: "盯梢台集群",
-      members: [{ ref: "watch", title: "盯梢岗", target: { kind: "tool", id: "websearch::web_search" } }],
+      members: [{ ref: "watch", title: "盯梢岗", target: { kind: "tool", id: "websearch::web_search" }, kpiSlots: [] }],
     },
     agents: [{ id: "watch-agent", name: "盯梢岗", persona: "你是盯梢岗。" }],
     mcpServers: [],
