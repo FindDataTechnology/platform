@@ -34,8 +34,7 @@ const KERNEL_PKG = "@finddatatechnology/facet-kernel";
 function importSpecifiers(text) {
   const re = /(?:from\s+|require\s*\(\s*)["']([^"']+)["']/g;
   const out = [];
-  let m;
-  while ((m = re.exec(text))) out.push(m[1]);
+  for (let m = re.exec(text); m; m = re.exec(text)) out.push(m[1]);
   return [...new Set(out)];
 }
 
