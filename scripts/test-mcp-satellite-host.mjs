@@ -261,7 +261,7 @@ await s.connect(new StdioServerTransport());
   assert.equal(countProcs(), 0, "stop() must not orphan the child");
 });
 
-test("a hung satellite times out instead of hanging forever", async () => {
+test("a hung satellite times out instead of hanging forever", { timeout: 130000 }, async () => {
   const dir = tmp();
   // A satellite that never answers tools/list: it just sleeps.
   const file = join(dir, "hung.mjs");
