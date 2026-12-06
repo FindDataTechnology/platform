@@ -37,7 +37,7 @@
 //   node scripts/check-bench-fleet-binding.mjs --self-test
 
 import { readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 
 const DOMAIN_ENV = "BENCH_PROPOSAL_DOMAIN";
 const URL_ENV = "BENCH_URL";
@@ -208,7 +208,7 @@ async function main(argv) {
 // 别写成 `endsWith("check-bench-fleet-binding.mjs")`：测试文件叫
 // `test-check-bench-fleet-binding.mjs`，同样满足后缀 ⇒ 被 import 时它会当成脚本跑一遍
 // （第一次就是这么红的：`node --test` 里冒出一条「缺 --url/--domain」）。只认同一份文件。
-const invokedDirectly = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+const invokedDirectly = isEntrypoint(import.meta.url);
 
 if (invokedDirectly) {
   main(process.argv.slice(2))

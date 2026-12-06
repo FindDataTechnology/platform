@@ -171,7 +171,7 @@ test("unconfigured service and upstream failure degrade to their own codes", asy
       upstreamStub(async () => { throw new Error("must not be called"); });
       const res = await call({ packId: "legal-crew" });
       assert.equal(res.statusCode, 503);
-      assert.equal(res.body.code, "memory_unavailable");
+      assert.equal(res.body.code, "memory_not_configured");
     });
     await withEnv(env, async () => {
       upstreamStub(async () => ({ ok: false, status: 500, json: async () => ({}) }));

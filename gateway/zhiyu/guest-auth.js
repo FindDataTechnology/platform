@@ -69,7 +69,12 @@ export function signGuestPass(secret, { roomId, ref, expSec }) {
 export function verifyGuestPass(secret, rawToken) {
   const [body, mac] = String(rawToken ?? "").split(".");
   if (!body || !mac) return null;
-  if (!crypto.timingSafeEqual(Buffer.from(hmac(secret, body)), Buffer.from(mac))) return null;
+  // timingSafeEqual throws RangeError on unequal lengths — an attacker-supplied
+  // `?tty=a.b` must fail verification, not crash the gateway. Compare lengths
+  // first (the MAC is fixed-width, so a length mismatch is simply invalid).
+  const expected = Buffer.from(hmac(secret, body));
+  const presented = Buffer.from(mac);
+  if (presented.length !== expected.length || !crypto.timingSafeEqual(expected, presented)) return null;
   try {
     const p = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
     if (!p || p.v !== 1 || typeof p.roomId !== "string" || typeof p.ref !== "string") return null;

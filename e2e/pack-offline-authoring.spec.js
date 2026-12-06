@@ -15,6 +15,13 @@ const DRAFT_NAME = `Offline Authoring ${Date.now()}`;
 
 test.beforeEach(async ({ page }) => {
   await pinLocaleEn(page);
+  // Shared store carries installs from earlier specs (agent-serving, facet-shell,
+  // pack-marketplace...); wipe them so the "nothing was installed" assertion
+  // measures THIS loop, not prior runs.
+  const mine = await page.request.get("/api/mypacks").then((r) => r.json());
+  for (const p of mine.packs ?? []) {
+    await page.request.delete(`/api/mypacks/${p.packId}?force=1`).catch(() => {});
+  }
 });
 
 test("draft → .yizpack download → import as a new draft, nothing installed", async ({ page }) => {

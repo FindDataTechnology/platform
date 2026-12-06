@@ -60,7 +60,7 @@ const stores = prepareTempStoreDirs({ subdir: "wechat-app" });
 
 // Read the six digits the section is currently showing.
 async function shownCode(page) {
-  const text = await page.getByTestId("mp-binding-code").innerText();
+  const text = await page.getByTestId("mp-binding-code").textContent();
   expect(text.trim()).toMatch(/^\d{6}$/);
   return text.trim();
 }

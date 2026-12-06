@@ -18,10 +18,11 @@ import {
   MAX_MISSED_PER_LOAD,
 } from "./server/cron-decisions.js";
 import { resolveTurnBudgetMs, fleetTagOf } from "./server/cron-runner.js";
+import { assertPromptPlaceholders } from "./server/prompt-placeholders.js";
 
 // ── Initialization ────────────────────────────────────────────────────────────
 
-async function initCron({ broadcast, runJobTurn, isBusy, workerStats, renderFleetContext }) {
+async function initCron({ broadcast, runJobTurn, isBusy, workerStats, renderFleetContext, abortTurn }) {
   setFleetContextRenderer(renderFleetContext ?? null);
   await engine.initTaskEngine({
     broadcast,
@@ -45,6 +46,10 @@ async function initCron({ broadcast, runJobTurn, isBusy, workerStats, renderFlee
     // land here — the engine used to hand every turn a fixed 10 minutes, which
     // made all five resolver tests true and the behavior false.
     resolveTurnBudget: (task) => resolveTurnBudgetMs(task),
+    // Queue watchdog abort handle (fix-task-watchdog-double-finish): the
+    // engine aborts the wedged turn so the shared child stops streaming once
+    // the serial queue has moved on.
+    ...(typeof abortTurn === "function" ? { abortTurn } : {}),
   });
 
   // Scheduling pass over the engine's loaded records: downtime accounting
@@ -514,6 +519,8 @@ async function composeFleetPrompt(task) {
     out = out.replace(/\{\{fleetEdgeContext\}\}/g, () => segment);
   }
   engine.setPromptOverride(task.id, `${prefix}${out}`);
+  if (wantsPatrol) engine.setDeliveryMode(task.id, "patrol");
+  else if (wantsEdge) engine.setDeliveryMode(task.id, "edge");
 }
 
 // One trigger of an armed task. Prompt shaping (fleet context, catch-up prefix)
@@ -616,11 +623,20 @@ function onIntervalFinished(task) {
   if (!task) return;
   const capped = task.maxRuns != null;
   if (!task.interval && !capped) return;
+  // A round the platform chose NOT to start is not a completed run
+  // (fix-cron-maxruns-counts-skips). Counting it retired a capped task on a
+  // round that never ran: maxRuns:1 whose only fire was skipped (queue
+  // staleness / ignition stall / runtime not ready) went `completed` and
+  // cancelled its timer, so the one round it was created for never happened.
   // Seeding from `history` was rejected: a history row does not establish the
   // counter's prior value, and seeding it could retire a task that never
   // actually completed its declared rounds (see the change's 口径决定).
-  task.runs = (task.runs ?? 0) + 1;
-  if (capped && task.runs >= task.maxRuns) {
+  // Only a successful round consumes quota. A failed or interrupted round did
+  // not complete a run — counting it would retire a capped task on a round it
+  // never finished (the maxRuns:1-then-fail shape the failed branch leaked).
+  const counted = task.state === "done";
+  if (counted) task.runs = (task.runs ?? 0) + 1;
+  if (capped && counted && task.runs >= task.maxRuns) {
     task.status = "completed";
     if (task.job) {
       try {
@@ -718,6 +734,10 @@ async function addJob({
     throw new Error("a valid cron expression, interval, delay, or one-shot time is required");
   }
   if (!prompt || typeof prompt !== "string") throw new Error("prompt is required");
+  // Unknown `{{…}}` fails every fire at prompt assembly ("malformed prompt
+  // variable reference"). Reject at the write face, naming the placeholder —
+  // tool posts are JSON arguments, never interpolated, so they are exempt.
+  if (!tool) assertPromptPlaceholders(prompt);
 
   // Cluster binding (agent-cluster-platform): a task targets a persona OR a
   // cluster — the cluster ref rides `preset` so target-ref semantics stay
@@ -979,6 +999,9 @@ async function updateJob(id, changes = {}) {
       );
     }
   }
+  // Same write-face gate as addJob. Checked on the PROSPECTIVE value before any
+  // assignment (comment ② above); tool posts are exempt (never interpolated).
+  if (prompt !== undefined && prospectiveTargetType !== "tool") assertPromptPlaceholders(prompt);
   const prospectiveRecurring =
     cron !== undefined || interval !== undefined
       ? true
@@ -1121,7 +1144,7 @@ async function removeJob(id) {
   engine.deleteRecord(id);
   await engine.saveTasks();
   // Shape kept from the pre-engine module so client stores can drop the row.
-  engine.broadcastEvent({ type: "cron_removed", id });
+  engine.broadcastEvent({ type: "cron_removed", jobId: id });
   return true;
 }
 

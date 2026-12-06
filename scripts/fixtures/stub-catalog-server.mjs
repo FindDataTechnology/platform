@@ -13,9 +13,9 @@
 // createStubServer(), or run directly for a manual smoke:
 //   node scripts/fixtures/stub-catalog-server.mjs --dropped 3   # prints port
 import http from "node:http";
-import { pathToFileURL } from "node:url";
+import { isEntrypoint } from "../lib/entrypoint.mjs";
 
-export function createStubServer({ dropped = 0, coerced = 0 } = {}) {
+export function createStubServer({ dropped = 0, coerced = 0, marketplaceFail = false, facadeAbsent = false } = {}) {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, "http://127.0.0.1");
     const json = (body) => {
@@ -23,10 +23,18 @@ export function createStubServer({ dropped = 0, coerced = 0 } = {}) {
       res.end(JSON.stringify(body));
     };
     if (url.pathname === "/api/packs") return json({ total: 0, page: 1, pageSize: 100, packs: [] });
-    if (url.pathname === "/api/marketplace/marketplace.json") return json({ plugins: [] });
+    if (url.pathname === "/api/marketplace/marketplace.json") {
+      if (marketplaceFail) {
+        res.writeHead(500, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ error: "upstream down" }));
+      }
+      return json({ plugins: [] });
+    }
     if (url.pathname === "/api/skills-catalog") return json({ skills: [] });
     if (url.pathname === "/api/mcp-catalog") return json({ servers: [] });
-    if (url.pathname === "/api/facades-catalog") return json({ facades: [], dropped: 0, coerced: 0, viewer: "anonymous" });
+    if (url.pathname === "/api/facades-catalog") return json(facadeAbsent
+      ? { facades: [], source_absent: true }
+      : { facades: [], dropped: 0, coerced: 0, viewer: "anonymous" });
     if (url.pathname === "/api/data-anchors-catalog") {
       return json({ anchors: [], dropped, coerced, as_of: new Date().toISOString() });
     }
@@ -43,7 +51,7 @@ export function createStubServer({ dropped = 0, coerced = 0 } = {}) {
   };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isEntrypoint(import.meta.url)) {
   const arg = (name) => Number(process.argv[process.argv.indexOf(name) + 1]) || 0;
   const stub = createStubServer({ dropped: arg("--dropped"), coerced: arg("--coerced") });
   stub.listen().then((base) => {

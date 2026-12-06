@@ -12,6 +12,7 @@
 // boundary is what keeps two users' runtimes apart.
 
 import * as db from "../db.js";
+import { redactDetail } from "../lib/error-redaction.js";
 
 function sameModel(a, b) {
   return !!a && !!b && a.id === b.id && a.provider === b.provider;
@@ -157,7 +158,7 @@ export function attachRuntimeBindings(ctx) {
       ctx.runtimeModel = previous.model;
       ctx.runtimeMcpOverlay = previous.mcp;
       if (ctx.session) ctx.session.model = previous.model ? { id: previous.model.id, provider: previous.model.provider } : ctx.session.model;
-      return { ok: false, error: err.message };
+      return { ok: false, error: redactDetail(err.message) };
     }
   }
 
@@ -180,6 +181,28 @@ export function attachRuntimeBindings(ctx) {
     await ctx.applyUserBindings(next[0]);
   };
 
+  // A deployment-default change (Models page set, guard fallback) must reach the
+  // runtime that serves turns, not just ctx.defaultModel. A personal/cell
+  // binding IS this runtime's configuration and outranks the default, so a bound
+  // runtime is never moved. Otherwise switch now — live model/set makes a
+  // mid-turn switch land on the next step — and if a legacy runtime refuses
+  // mid-turn, park the id and apply it when the turn closes.
+  ctx.applyDefaultModelToRuntime = async (id) => {
+    if (!id || typeof ctx.switchModelTo !== "function") return { ok: false, error: "runtime switch unavailable" };
+    const owner = ctx.cellUserEmail || ctx.runtimeOwnerEmail || null;
+    if (owner && db.getUserModelBinding(owner)) return { ok: false, error: "runtime is bound to a personal model" };
+    const r = await ctx.switchModelTo(id);
+    if (r?.ok === false && ctx.isStreaming) ctx.pendingDefaultModelId = id;
+    return r;
+  };
+
+  ctx.flushPendingDefaultModel = async () => {
+    const id = ctx.pendingDefaultModelId;
+    if (!id || ctx.isStreaming) return;
+    ctx.pendingDefaultModelId = null;
+    await ctx.applyDefaultModelToRuntime(id);
+  };
+
   // Wrap, do NOT replace: the wrapper must forward the turn's own (outcome,
   // sid). Dropping them re-defaults sid to `ctx.dshSessionId` — the global
   // pointer, which a session switch or new chat moves — so a background turn's
@@ -189,7 +212,10 @@ export function attachRuntimeBindings(ctx) {
   const originalFinishTurn = ctx.finishTurn;
   ctx.finishTurn = (outcome, sid) => {
     const result = originalFinishTurn?.(outcome, sid);
-    queueMicrotask(() => ctx.applyPendingBindings().catch((err) => console.warn(`[bindings] idle apply failed: ${err.message}`)));
+    queueMicrotask(() => {
+      ctx.applyPendingBindings().catch((err) => console.warn(`[bindings] idle apply failed: ${err.message}`));
+      ctx.flushPendingDefaultModel?.().catch((err) => console.warn(`[bindings] pending default apply failed: ${err.message}`));
+    });
     return result;
   };
 

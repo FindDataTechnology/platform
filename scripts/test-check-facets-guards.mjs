@@ -37,6 +37,35 @@ test("an unguarded facets.lines read is flagged (red proof)", () => {
   }
 });
 
+test("an unguarded facets.categories / facets.tags read is flagged (the same accident, other axes)", () => {
+  const root = fixture({
+    "b.tsx": [
+      "const c = facets.categories.map((x) => x.name);",
+      "const s = facets.tags.length;",
+    ].join("\n"),
+  });
+  try {
+    const bad = findUnguardedReads(root);
+    assert.deepEqual(bad.map((b) => b.field).sort(), ["categories", "tags"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("guarded categories / vocabulary reads pass", () => {
+  const root = fixture({
+    "ok2.tsx": [
+      "const c = (facets.categories ?? []).map((x) => x.name);",
+      "const v = (facets.vocabulary || []).map((x) => x.slug);",
+    ].join("\n"),
+  });
+  try {
+    assert.deepEqual(findUnguardedReads(root), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("a guarded read (?? [] / || []) passes", () => {
   const root = fixture({
     "ok.tsx": [

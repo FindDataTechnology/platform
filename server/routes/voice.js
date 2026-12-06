@@ -21,6 +21,7 @@
 import multer from "multer";
 import { GATEWAY_SECRET_HEADER } from "../auth.js";
 import { fetchWithTimeout } from "../../lib/fetch-with-timeout.js";
+import { redactDetail } from "../../lib/error-redaction.js";
 import * as db from "../../db.js";
 import * as ciyuanAccount from "../../ciyuan-account-credentials.js";
 import {
@@ -1132,7 +1133,7 @@ export function registerVoiceRoutes(ctx) {
         });
       }
     } catch (err) {
-      return res.status(502).json({ error: `gateway unreachable: ${err.message}`, code: "gateway_unreachable" });
+      return res.status(502).json({ error: `gateway unreachable: ${redactDetail(err.message)}`, code: "gateway_unreachable" });
     }
 
     handle.prepare("UPDATE voice_captures SET room_id = ? WHERE id = ?").run(roomId, capture.id);

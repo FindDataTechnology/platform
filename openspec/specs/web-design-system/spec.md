@@ -7,12 +7,12 @@
 
 ### Requirement: 色彩三层纪律 token 供给
 
-主题层 SHALL 向全站暴露三层色彩语义名：灯（`primary`，唯一含义=正在干活/焦点/用户发言/每视图唯一主操作）、状态（`--status-running` / `--status-paused` / `--status-failed` / `--status-waiting` 四个钉扎别名，分别钉扎既有 success/muted-foreground/destructive/warning 色值）、序列（`--series-1..4`，从灯色同 hue 派生的等差色阶，唯一合法多系列计量色源）。新增或改值的色 SHALL 只经主题层单点声明；页面与组件 MUST 消费语义名，不得直接消费色值字面量。
+主题层 SHALL 向全站暴露三层色彩语义名：灯（`primary`，唯一含义=正在干活/焦点/用户发言/每视图唯一主操作）、状态（`--status-running` / `--status-paused` / `--status-failed` / `--status-waiting` / `--status-unknown` 五个钉扎别名，前四者分别钉扎既有 success/muted-foreground/destructive/warning 色值，`unknown` 从既有中性 token 派生且须配合可辨形态/label）、序列（`--series-1..4`，从灯色同 hue 派生的等差色阶，唯一合法多系列计量色源）。新增或改值的色 SHALL 只经主题层单点声明；页面与组件 MUST 消费语义名，不得直接消费色值字面量。
 
 #### Scenario: 状态钉扎唯一
 
-- WHEN 任一页面渲染 running/paused/failed/waiting 之一的状态指示
-- THEN 其颜色取自四个状态语义名之一，且与 DESIGN.md 词表逐一对应
+- WHEN 任一页面渲染 running/paused/failed/waiting/unknown 之一的状态指示
+- THEN 其颜色取自对应状态语义名之一，且与 DESIGN.md 词表逐一对应
 
 #### Scenario: 序列色阶只在多系列处启用
 
@@ -90,7 +90,7 @@ ConfirmDialog SHALL 复用既有对话框的焦点陷阱/关闭还原契约；`d
 
 ### Requirement: StatesKit 三态语义
 
-StatesKit SHALL 提供 Skeleton、EmptyState、ErrorState 三件：Skeleton 的占位块 MUST 可与消费组件同形配置（治加载隐形）；EmptyState MUST 承载「下一步」动作槽（可为空但默认给引导文案）；ErrorState MUST 携带错误说明与重试动作槽。三件均按零硬编码文案律接收 props。
+StatesKit SHALL 提供 Skeleton、EmptyState、ErrorState、**UnavailableState** 四件：Skeleton 的占位块 MUST 可与消费组件同形配置（治加载隐形）；EmptyState MUST 承载「下一步」动作槽（可为空但默认给引导文案）；ErrorState MUST 携带错误说明与重试动作槽；**UnavailableState MUST 表达「源不可得，非空非未接」，携带可选 `asOf` 与 `staleContent`（last-good）槽，并 MUST NOT 渲染为数值 0/「暂无」/「未连接」**。四件均按零硬编码文案律接收 props。
 
 #### Scenario: 加载不再隐形
 
@@ -101,6 +101,12 @@ StatesKit SHALL 提供 Skeleton、EmptyState、ErrorState 三件：Skeleton 的�
 
 - WHEN 列表数据为空
 - THEN EmptyState 呈现原因说明与可执行下一步（动作或指引），而非裸「无数据」文本
+
+#### Scenario: 不可得态不冒充空
+
+- WHEN 取数源不可读（超时/5xx/未起/快照过期）
+- THEN 渲染 UnavailableState 且明示「读不到 ≠ 空/未接」，可带 asOf 与 last-good
+- AND MUST NOT 渲染 0、暂无、未连接
 
 ### Requirement: design-lint 棘轮门
 
@@ -289,3 +295,128 @@ design-lint 棘轮 SHALL 承接该规则：在既有六类规则之外，对 `we
 - **WHEN** 缓存已渲染而后台刷新请求失败
 - **THEN** 已显示的内容不被清空或替换为错误态
 - **AND** 失败只按该面既有的静默降级方式记录
+
+### Requirement: 列表与表单型工作面 SHALL 经共享壳层渲染页头
+
+壹座的列表与表单型工作页 SHALL 经共享壳层 `PageShell` 的默认变体渲染页头与标题；页面 MUST NOT 自行书写游离的 `<h1>` 字号/间距或 `mx-auto max-w-* p-6` 式自铺外壳。壳层 SHALL 透传 `data-testid`（含 `titleTestId`），迁移 MUST NOT 改名或删除既有 e2e 锚点。
+
+画布型面（主对话、房间、工作室、舰队等）**不在本条强制范围**：它们各自持有连贯的自定义画布 chrome（可编辑标题、单菜单、状态条），强行套列表骨架会产生布局回归（见 design D7）。壳层另提供 `full-bleed` 变体供这类面在需要时共享 chrome。
+
+#### Scenario: 列表型面走默认骨架
+
+- WHEN 一个取数列表面（如模型、系统状态、追踪）渲染
+- THEN 其标题来自壳层的统一标题位，主动作位在其右侧，过滤/次级控件位于页头之下而非之上
+
+#### Scenario: 不留游离页头
+
+- WHEN 在 `web/src/pages` 检索列表/表单型面的裸标题字号类
+- THEN 这些面不存在绕过壳层手写页头的实现
+
+### Requirement: 共享壳层 SHALL 提供 full-bleed 画布变体
+
+共享壳层 SHALL 提供 `full-bleed` 变体：一行窄头（可选返回、标题、副标题/状态、右侧动作）叠加一个**不内建滚动**的 `flex-1 min-h-0` 内容槽。采用该变体的面 MAY 由其内容槽自己掌管滚动与多栏，壳层 MUST NOT 强加滚动容器或双滚动条。
+
+#### Scenario: 内容槽不抢滚动
+
+- WHEN 一个面采用 `full-bleed` 变体且其内容自带内层滚动
+- THEN 壳层内容槽不产生第二个滚动区，内层滚动行为不变
+
+### Requirement: 壳层渲染的标题刻度 SHALL 唯一
+
+经壳层渲染的页头，其标题、分区标题、micro-label SHALL 各取壳层内钉死的一档（标题 `text-xl`、分区标题 `text-sm` 弱色、micro-label `text-[11px]` 大写扩字距）。字号 MUST NOT 是页面的自由量——页面经壳层只提供内容，不提供字号档位。
+
+#### Scenario: 两页同刻度
+
+- WHEN 任意两个经壳层渲染的工作面的页头标题被并排检查
+- THEN 二者字号、字重、行高一致，取自同一档
+
+### Requirement: 经壳层渲染的取数面 SHALL 三态齐备
+
+每个经壳层渲染的取数面在加载、无数据、出错时 SHALL 经 `StatesKit` 渲染同形骨架、解释性空态（带下一步）、与可重试错误态；MUST NOT 长时间空白、裸「无数据」文案，或懒载 `fallback={null}`。
+
+#### Scenario: 加载同形
+
+- WHEN 该面正在取数
+- THEN 渲染与真实内容同形的 Skeleton，而非空白或 null
+
+#### Scenario: 空态给出路
+
+- WHEN 该面数据为空
+- THEN 呈现原因说明与可执行下一步，而非裸「无数据」
+
+#### Scenario: 错误可重试
+
+- WHEN 该面取数失败
+- THEN 呈现错误说明与重试控制，且不清空整个视图
+
+### Requirement: A shared component holds on every host it renders in
+
+A component that renders in more than one product host (the 壹座 workbench and the 谦面 standalone site, or the mini-program) SHALL satisfy the foundation contract on every host. A change made for one host MUST NOT introduce a host-conditional visual or interaction branch that only that host receives; when a surface needs a different presentation, the difference SHALL live in the host's shell, not in the shared primitive.
+
+#### Scenario: no host-only visual branch
+
+- **WHEN** a shared primitive or packs/studio/console component renders in both the 壹座 workbench and the 谦面 site
+- **THEN** no unregistered host-conditional styling changes its appearance between the two hosts
+
+#### Scenario: both hosts are accepted
+
+- **WHEN** a shared component is refined
+- **THEN** the change is verified on both product hosts before release, and a failure on either host blocks the change
+
+#### Scenario: host-specific needs stay in the shell
+
+- **WHEN** one host needs a presentation the other should not inherit
+- **THEN** the difference is implemented in that host's shell or wrapper, not by forking the shared component's visual rules
+
+### Requirement: Shared-component refinements keep the foundation gates green
+
+A refinement that touches shared primitives, packs surfaces, the studio page, or console components SHALL keep the foundation's automated gates green: locale parity across the five locales, shell-label guards where they apply, and the design lint ratchet. Clearing a gate by widening a baseline or registering an exception SHALL be treated as a behavior change, not a formatting fix.
+
+#### Scenario: gates stay green after a shared refinement
+
+- **WHEN** a shared component is refined and released
+- **THEN** locale parity, the applicable label guards, and the design lint ratchet all pass without new baseline exceptions
+
+#### Scenario: a baseline change is deliberate
+
+- **WHEN** a refinement would require widening a lint or label baseline
+- **THEN** that widening is recorded with its reason in the change, not added silently to make the gate pass
+
+### Requirement: 对话面纳入唯一原语层
+
+对话的视觉名词（消息气泡、活动组、工具块、问询卡、提案卡、composer 外壳、欢迎态）SHALL 属于共享原语/对话套件层，与 Card、StatusPill、Tabs、StatesKit 同等对待；页面或宿主 MUST NOT 手写这些名词的第二实现。
+
+#### Scenario: 手写气泡被判为债务
+- **WHEN** 某页面新增一段自写的消息气泡或问询卡标记
+- **THEN** 设计闸把该文件计入债务并阻止新增
+
+#### Scenario: 原语升级全员生效
+- **WHEN** 对话套件修正气泡或活动组的一个缺陷
+- **THEN** 所有接入宿主在升级后同时获得该修正，无需逐面修改
+
+### Requirement: 对话语义 token 与主题注入
+
+设计系统 SHALL 提供对话面的语义 token（至少含对话强调色、用户气泡填充、活动块表面、工具三态色），并 MUST 与既有状态/系列 token 一样以成对的亮暗值定义。宿主 SHALL 只能通过注入 token 值改变品牌色，MUST NOT 在对话组件内写死颜色或另开主题分支。
+
+#### Scenario: 强调色合法替换
+- **WHEN** 萬星注入其品牌强调色
+- **THEN** 对比度闸对亮暗两态均判定通过；组件内无硬编码颜色
+
+#### Scenario: 第二种暗色机制被拒绝
+- **WHEN** 某对话面以 URL 参数或局部开关切换暗色
+- **THEN** 设计闸/评审判为违例，必须回落到 `color-scheme` 机制
+
+### Requirement: 状态徽标的「未知」与「中性」MUST 可分
+
+`StatusKind` SHALL 含 `unknown` 与 `neutral` 两种且 MUST NOT 合并：`unknown` = 状态不可得（读不到/快照过期/源未答），`neutral` = 读到且无特别状态。`asStatusKind()` 对无法识别的值、`null`、`undefined` 的兜底 SHALL 为 `unknown`（非 `neutral`）。`StatusPill` MUST 以可区分于 `neutral` 的视觉（带「状态未知」label，色/形态不单表意）渲染 `unknown`；MUST NOT 把未知显式映射为 `neutral` 或自造第六色。
+
+#### Scenario: 未知不等于正常
+
+- WHEN 某条目的状态不可得（源未答/Snapshot 过期）
+- THEN 徽标渲染 `unknown`（带「状态未知」label，视觉可区分于 neutral）
+- AND 不渲染成 neutral 的普通灰
+
+#### Scenario: 读到正常仍是 neutral
+
+- WHEN 某条目状态读到且无特别状态
+- THEN 渲染 `neutral`（非 `unknown`），二者不混

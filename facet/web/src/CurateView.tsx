@@ -23,7 +23,7 @@ import * as api from "@/lib/packs-api";
 import type { PackSummary } from "@/lib/packs-api";
 import { Button } from "@/components/ui/button";
 
-type UsageRow = { packId: string | null; turns: number; activeUsers: number; lastUsedAt: number };
+type UsageRow = api.PackUsageUnionRow;
 
 /** One pack's pending edit set — the unit the board commits. */
 type Draft = { category: string; domains: string[]; featured: boolean };
@@ -68,7 +68,7 @@ export function CurateView() {
   useEffect(() => {
     void load("");
     api
-      .getPackUsageBoard()
+      .getPackUsageUnion()
       .then((r) => setUsage(r.rows))
       .catch((e: Error) => setUsageError(e.message));
     api
@@ -531,7 +531,13 @@ function PackEditor({
       )}
 
       <p className="text-xs text-muted-foreground" data-testid={`facet-curate-usage-${pack.id}`}>
-        {usage ? t("facetCurate.usage", { users: usage.activeUsers, turns: usage.turns }) : t("facetCurate.usageNone")}
+        {usage && usage.totalTurns > 0
+          ? t("facetCurate.usageUnion", {
+              chat: usage.chatTurns,
+              external: usage.wanxingTurns7d,
+              total: usage.totalTurns,
+            })
+          : t("facetCurate.usageNone")}
       </p>
 
       <div className="flex items-center gap-3 border-t border-border pt-3">

@@ -25,6 +25,7 @@
 // and noted as a follow-up rather than silently dropped mid-stream.
 
 import { createServer } from "node:http";
+import { timingSafeEqual } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -33,6 +34,12 @@ import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } fr
 import { FLEET_BRIDGE_ARG, FLEET_IDENTITY_ARG } from "./fleet-mcp-hints.js";
 
 const SERVICE_VERSION = "1.0.0";
+// A satellite request that exceeds this bound is a stuck satellite, not a slow
+// one: normal tool calls complete in seconds (measured 2-8s), and the GET SSE
+// stream a dsh opens during handshake should close within seconds too. 10
+// minutes let one hung child hold a cell's MCP lane hostage (prod: a fleet
+// GET that hung 436s and pinned the whole cell's wake path).
+const REQUEST_TIMEOUT_MS = 60000;
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
@@ -53,14 +60,32 @@ function readJsonBody(req) {
 
 // `satellites`: [{ name, command, args, env, cwd }] — the same shape the
 // composed mcp patch carries, so the host never re-derives composition.
-export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", port = 0, logger = console } = {}) {
+export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", port = 0, logger = console, authToken = null } = {}) {
   const clients = new Map(); // name -> Client
   const specs = new Map(); // name -> spec
   const startedAt = Date.now();
   let httpServer = null;
   let boundPort = null;
   let stopping = false;
+  let satellitesSettled = Promise.resolve();
   let calls = 0;
+
+  // "Loopback" is not an identity: any process in this container can POST here.
+  // Callers prove they are the cell (not a prompt-injected tool) with the
+  // shared token; without it the X-Fleet-* headers are caller-supplied claims
+  // and MUST NOT be trusted. Fail closed: a host started without a token
+  // rejects every endpoint request, so forgetting to configure one can never
+  // mean "open to all".
+  const requiredToken = authToken ? String(authToken) : null;
+  if (!requiredToken) {
+    logger.warn("[satellite-host] no authToken configured — endpoint requests are rejected (fail-closed)");
+  }
+  function authorized(req) {
+    if (!requiredToken) return false;
+    const got = req.headers["x-fleet-host-token"];
+    if (typeof got !== "string" || got.length !== requiredToken.length) return false;
+    return timingSafeEqual(Buffer.from(got), Buffer.from(requiredToken));
+  }
 
   async function startSatellite(spec) {
     // Register the spec BEFORE connecting: a satellite that fails to start must
@@ -143,7 +168,15 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
     server.setRequestHandler(ListToolsRequestSchema, async () => {
       const client = clients.get(name);
       if (!client) throw new McpError(ErrorCode.InternalError, `satellite "${name}" is not running`);
-      return client.listTools();
+      // listTools has no caller signal; race it against the same bound so a
+      // hung child cannot stall tools/list forever.
+      return await new Promise((resolve, reject) => {
+        const t = setTimeout(() => reject(new McpError(ErrorCode.InternalError, `satellite "${name}" listTools timed out`)), REQUEST_TIMEOUT_MS);
+        client.listTools().then(
+          (r) => { clearTimeout(t); resolve(r); },
+          (e) => { clearTimeout(t); reject(e); },
+        );
+      });
     });
     server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
       const client = clients.get(name);
@@ -164,7 +197,7 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
         return await client.callTool(
           { name: request.params.name, arguments: forwarded },
           undefined,
-          { signal: extra.signal, timeout: 600000, resetTimeoutOnProgress: true },
+          { signal: extra.signal, timeout: REQUEST_TIMEOUT_MS, resetTimeoutOnProgress: true },
         );
       } catch (err) {
         if (err instanceof McpError) throw err;
@@ -197,6 +230,12 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
       res.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ error: "unknown satellite endpoint" }));
       return;
     }
+    // Credential check BEFORE any identity header is read: a request without
+    // the shared token cannot impersonate a post just by setting X-Fleet-*.
+    if (!authorized(req)) {
+      res.writeHead(401, { "content-type": "application/json" }).end(JSON.stringify({ error: "unauthorized" }));
+      return;
+    }
     const name = m[1];
     if (!clients.has(name)) {
       const reason = `satellite "${name}" is not running`;
@@ -222,18 +261,53 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
     const server = buildEndpoint(name, fleetIdentityFromHeaders(req.headers), fleetBridgeFromHeaders(req.headers));
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     const reqT0 = Date.now();
+    // A hung satellite must not hold the request open forever: a GET SSE stream
+    // that the client keeps alive, or a tools/list whose child never answers,
+    // both resolve here only when the stream ends. Cap the whole exchange.
+    // A GET here is the MCP SSE notification stream: the client holds it open
+    // for the life of the session, so a total-duration cap kills a healthy
+    // stream (2026-12-05: 60s × several endpoints serialised into 272s of
+    // first-response latency while generation took 2s). POST is a request and
+    // must answer, so it keeps the hard cap. GET gets an IDLE cap: a stream
+    // that sends no bytes for the whole window is dead, one that ticks is not.
+    let timedOut = false;
+    const isStream = req.method === "GET";
+    let timer = null;
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        timedOut = true;
+        if (!res.headersSent) {
+          res.writeHead(504, { "content-type": "application/json" });
+          res.end(JSON.stringify({ error: "request timed out" }));
+        } else {
+          res.destroy();
+        }
+      }, REQUEST_TIMEOUT_MS);
+    };
+    if (!isStream) arm();
+    else if (typeof res.on === "function") {
+      // Re-arm on every chunk the transport writes, so only true silence trips it.
+      const write = res.write.bind(res);
+      res.write = (...a) => { arm(); return write(...a); };
+      arm();
+    }
     res.on("close", () => {
+      clearTimeout(timer);
       transport.close().catch(() => {});
       server.close().catch(() => {});
     });
     try {
       await server.connect(transport);
       await transport.handleRequest(req, res, body);
+      clearTimeout(timer);
       // Per-request timing: during a dsh cold boot the 13 endpoints each get
       // initialize + tools/list; these lines show how much of the ~30s handshake
       // is the MCP side vs dsh's own profile compose (reduce-cold-boot task 3).
       logger.log(`[satellite-host] req ${name} ${req.method} ${Date.now() - reqT0}ms`);
     } catch (err) {
+      clearTimeout(timer);
+      if (timedOut) return;
       logger.error(`[satellite-host] ${name} request failed after ${Date.now() - reqT0}ms: ${err?.message || err}`);
       if (!res.headersSent) {
         res.writeHead(500, { "content-type": "application/json" });
@@ -249,6 +323,15 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
     get names() {
       return [...specs.keys()];
     },
+    // Singleton guard (keep-one-satellite-host-per-cell): a retry path can
+    // reach host creation twice; callers must be able to tell a dead/stopping
+    // host from a live one before deciding to reuse vs rebuild.
+    isStopping() {
+      return stopping;
+    },
+    whenSettled() {
+      return satellitesSettled;
+    },
     health() {
       return {
         ok: specs.size > 0 && [...specs.keys()].every((n) => clients.has(n)),
@@ -256,15 +339,31 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
         calls,
       };
     },
-    async start() {
+    async start({ awaitSatellites = true } = {}) {
       stopping = false;
+      // Bind FIRST, connect second. A request that arrives while a satellite is
+      // still connecting gets the declared-set "not running" answer (the same
+      // shape as a satellite that died), so the port is usable the moment this
+      // resolves regardless of how long the children take.
+      httpServer = createServer((req, res) => void handle(req, res));
+      await new Promise((resolve, reject) => {
+        httpServer.once("error", reject);
+        httpServer.listen(port, host, () => {
+          boundPort = httpServer.address().port;
+          resolve();
+        });
+      });
+      logger.log(
+        `[satellite-host] listening on ${host}:${boundPort} (${satellites.length} satellite(s) connecting; ` +
+          `one copy per cell, dsh generations attach by url)`,
+      );
       // Start the satellites CONCURRENTLY. Each is an independent stdio MCP
       // connect (startSatellite awaits client.connect); starting them serially
       // summed their handshakes into the cell's wake/boot time. cordis mounts
       // its plugin rows the same way (Promise.all). Fail-open per satellite is
       // preserved — one broken server must not take the rest down, and the
       // caller keeps its stdio fallback.
-      await Promise.all(
+      satellitesSettled = Promise.all(
         satellites.map(async (spec) => {
           const t0 = Date.now();
           try {
@@ -277,18 +376,11 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
           }
         }),
       );
-      httpServer = createServer((req, res) => void handle(req, res));
-      await new Promise((resolve, reject) => {
-        httpServer.once("error", reject);
-        httpServer.listen(port, host, () => {
-          boundPort = httpServer.address().port;
-          resolve();
-        });
-      });
-      logger.log(
-        `[satellite-host] ${[...clients.keys()].join(",") || "(none)"} on ${host}:${boundPort} ` +
-          `(one copy per cell; dsh generations attach by url)`,
-      );
+      // awaitSatellites=false is the cell-boot path: 41 satellite children take
+      // 6-27s under a cold pod, and the dsh child needs the URL (not the tools)
+      // to start. The dsh handshake reaches these endpoints seconds later and
+      // mcp-client's reconnect covers whichever are still connecting.
+      if (awaitSatellites) await satellitesSettled;
       return this;
     },
     async stop() {

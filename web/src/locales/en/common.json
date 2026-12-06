@@ -8,6 +8,7 @@
     }
   },
   "common": {
+    "search": "Search",
     "loading": "Loading…",
     "cancel": "Cancel",
     "confirm": "Confirm",
@@ -87,12 +88,20 @@
       "plugins": "Plugins",
       "models": "Models"
     },
-    "familyActiveHint": "This group holds the current view"
+    "familyActiveHint": "This group holds the current view",
+    "hint": {
+      "knowledge": "Your sources and knowledge pages",
+      "resources": "What the agent produced, filed automatically",
+      "memory": "Preferences and facts kept across sessions"
+    },
+    "hide": "Hide navigation",
+    "recall": "Show navigation"
   },
   "trace": {
     "title": "Trace",
     "description": "Per-turn runtime trace: every LLM request, tool call, and event in order.",
     "errorsOnly": "Errors only",
+    "loadFailed": "Could not load traces: {{error}}",
     "loading": "Loading…",
     "empty": "No traces captured yet. Traces start recording with the next chat turn.",
     "back": "Back to traces",
@@ -109,7 +118,8 @@
       "events": "Events",
       "session": "Session"
     },
-    "fleetBadge": "Agent Team"
+    "fleetBadge": "Agent Team",
+    "reasonUnknown": "reason not recorded"
   },
   "agentsPage": {
     "studio": "Studio",
@@ -164,11 +174,13 @@
     "pinnedGroup": "Pinned ({{count}})",
     "recentShort": "Recent",
     "projectShort": "Project",
-    "groupBy": "Group chats by"
+    "groupBy": "Group chats by",
+    "hide": "Hide sidebar"
   },
   "modelsPage": {
     "title": "Models",
     "defaultLabel": "Default",
+    "loadFailed": "Could not load providers: {{error}}",
     "addProvider": "Add provider",
     "editProvider": "Edit provider",
     "addHint": "Add an OpenAI-compatible LLM provider.",
@@ -239,6 +251,27 @@
     "discoveryUnavailable": "unavailable",
     "discoveryStale": "possibly stale",
     "discoveryStaleHint": "Status expires: older than 7 days does not mean it still answers"
+  },
+  "state": {
+    "loading": {
+      "title": "Loading…"
+    },
+    "empty": {
+      "title": "No data",
+      "hint": "The source responded but returned no items."
+    },
+    "error": {
+      "title": "Read failed",
+      "retry": "Retry"
+    },
+    "unavailable": {
+      "title": "Temporarily unavailable",
+      "hint": "The source could not be read — this does not mean empty, zero, or disconnected.",
+      "retry": "Retry",
+      "asOf": "Last updated {{time}}",
+      "staleContent": "Showing the last successful read"
+    },
+    "unknown": "Status unknown"
   },
   "status": {
     "connected": "Connected",
@@ -411,14 +444,35 @@
           "keepRunning": "It keeps watching",
           "keepRunningBody": "Then use a team that runs on a cadence",
           "oneOff": "A one-off answer",
-          "oneOffBody": "Then use an expert inside the chat"
+          "oneOffBody": "Then use an expert inside the chat",
+          "steward": "Hand it to the steward",
+          "stewardBody": "Let the steward watch and propose on a cadence"
         },
         "missing": "{{name}} is not installed on this deployment yet.",
         "gotoMarket": "Install from the Agent Market",
         "prefill": {
           "team": "Help me build a team that handles ",
-          "expert": "Help me build an expert that handles "
+          "expert": "Help me build an expert that handles ",
+          "steward": "Help me improve my team — my business context:  "
+        },
+        "steward": {
+          "expertName": "Team Steward"
         }
+      },
+      "firstRun": {
+        "title": "A first look at where I can help",
+        "loading": "Looking…",
+        "failed": "Could not read your state.",
+        "retry": "Retry",
+        "gap": "Blocker: ",
+        "gapAction": {
+          "failingSeat": "Fix it",
+          "profileMissing": "Add business profile",
+          "profilePrompt": "Help me complete my business profile: my industry, main customers, and the one thing I care about most right now."
+        },
+        "startTeam": "Start a team",
+        "startExpert": "Build an expert",
+        "justChat": "Just chat"
       }
     },
     "preset": {
@@ -450,6 +504,9 @@
     "titleTooLong": "Title must be 200 characters or fewer",
     "connectionLost": "Connection lost — reconnecting…",
     "ariaStreaming": "Generating answer…",
+    "pendingQueued": "Workspace is starting — will send automatically",
+    "pendingFailed": "Not delivered — retry",
+    "wakingWorkspace": "Waking the workspace… ({{secs}}s)",
     "ariaDone": "Answer complete",
     "retry": "Retry",
     "outlineLabel": "Conversation outline",
@@ -481,10 +538,22 @@
       "packSection": "Agent roles",
       "mineSection": "My experts",
       "otherSection": "Other assistants",
-      "composeLocked": "This session already started, so its mode is fixed; start a new chat to switch."
+      "composeLocked": "This session already started, so its mode is fixed; start a new chat to switch.",
+      "plainName": "Platform assistant",
+      "plainHint": "Full capability, no specialisation",
+      "searchPlaceholder": "Search assistants and experts",
+      "searchEmpty": "No matching assistant",
+      "defaultSection": "Current",
+      "modeSection": "Runtime mode",
+      "newChatBadge": "New chat",
+      "newChatHint": "Starts in a new chat"
     },
     "loadingEarlier": "Loading…",
-    "backToBottom": "Back to bottom"
+    "backToBottom": "Back to bottom",
+    "trialContext": "From",
+    "trialContextLine": "Trial context",
+    "trialClearContext": "Clear",
+    "trialToBuild": "Build on this"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -534,7 +603,9 @@
       "memory": "Memory digest",
       "team": "Team context",
       "documents": "Attached documents"
-    }
+    },
+    "activityDoneWait": "Waited {{wait}}s · Thought {{seconds}}s",
+    "activityDoneWaitTimed": "Waited {{wait}}s · Thought {{seconds}}s · {{count}} steps"
   },
   "markdown": {
     "copy": "Copy",
@@ -725,7 +796,8 @@
         "headersInvalid": "Headers must be valid JSON"
       },
       "bundledWiringHint": "This tool's connection settings live in Settings → Connections → Search service.",
-      "goConnect": "Open the connect card →"
+      "goConnect": "Open the connect card →",
+      "advanced": "Advanced"
     },
     "skills": {
       "title": "Skills",
@@ -961,7 +1033,7 @@
     "concepts": {
       "title": "How it works",
       "attachments": "Attachments upload to your knowledge library first; the message references them as @doc: — answers ground in document content, not just model memory.",
-      "knowledge": "The Knowledge page manages your document collection; files attached in chat land in the same collection.",
+      "knowledge": "The Library page has two halves. Documents are the raw material you upload, paste, or attach in chat — they go into a collection and get retrieved. Knowledge pages are the organized side: one topic per page, searchable, taggable, viewable as a graph. Both feed the same citations, and answers say which one they used.",
       "sessions": "Sessions are stored in the local database; switch from the sidebar list, bookmark via URL (/chat/<id>).",
       "tools": "Tool blocks show the agent's actual calls: blue = running, green = done, red = failed; click to expand input and output."
     },
@@ -981,7 +1053,8 @@
         "library": "Library — the materials you give the agent; answers cite them.",
         "outputs": "Outputs — charts and files the agent produces for you, saved automatically.",
         "experts": "Experts — conversational roles that know a trade; pick or create them on the Agents page.",
-        "packs": "Industry Agents — one-click bundles of an expert plus tools."
+        "packs": "Industry Agents — one-click bundles of an expert plus tools.",
+        "memory": "Memory — preferences and facts the agent keeps across sessions; review, edit, or delete them on the Memory page."
       },
       "starterTitle": "Official starter teams (recommended order)",
       "starterRole": {
@@ -995,6 +1068,12 @@
     "guidesEmpty": "No scenario guides yet."
   },
   "botsPage": {
+    "handshakeHints": {
+      "unreachable": "Could not reach the platform. Check that the server has outbound network access, then try again.",
+      "bad-signature": "The callback signature settings do not match. Copy the callback Token and EncodingAESKey from the platform console again.",
+      "invalid-credentials": "The platform rejected these credentials. Check the IDs and secrets (for example CorpID/Secret or App ID/App Secret) and whether the app is still enabled.",
+      "other": "The platform handshake failed. Check the credentials and the platform console settings, then try again."
+    },
     "title": "Bots",
     "subtitle": "Connect the assistant to WeCom, Feishu, Telegram, and WeChat Official Account chats.",
     "addBot": "Add bot",
@@ -1006,6 +1085,14 @@
     "enabled": "Enabled",
     "keepStored": "Configured — leave blank to keep",
     "copy": "Copy",
+    "verify": "Check status",
+    "verifying": "Checking…",
+    "verifyOk": "The transport reports this channel is connected.",
+    "verifyFail": "The transport could not confirm this channel.",
+    "status": {
+      "online": "Live",
+      "pending": "Awaiting first message"
+    },
     "webhookCopied": "Webhook URL copied",
     "copyFailed": "Could not copy the webhook URL",
     "save": "Save",
@@ -1077,7 +1164,26 @@
         "save": "Set delivery leg"
       }
     },
-    "disabled": "disabled"
+    "disabled": "disabled",
+    "channels": {
+      "title": "My notification channels",
+      "hint": "Bind one of your IM channels (a bot + a chat); data-flow changes are pushed here.",
+      "empty": "No channel bound yet",
+      "name": "Channel name",
+      "namePlaceholder": "e.g. My WeCom",
+      "bot": "Bot",
+      "botPlaceholder": "Select a bot",
+      "chatKey": "Chat",
+      "chatKeyPlaceholder": "Chat key with this bot",
+      "bind": "Bind",
+      "delete": "Delete {{name}}"
+    },
+    "allowedSenders": "Allowed senders",
+    "allowedSendersPlaceholder": "One sender ID per line, e.g. wxid_abc123",
+    "allowedSendersHint": "Only these senders can reach this bot. Leave empty to allow everyone.",
+    "allowedSendersRequiredForTools": "Tools require at least one allowed sender, otherwise the bot would run tools for anyone.",
+    "senderBlocked_one": "{{count}} message blocked by the sender allowlist (last {{when}})",
+    "senderBlocked_other": "{{count}} messages blocked by the sender allowlist (last {{when}})"
   },
   "assistant": {
     "name": "{{brand}} Assistant",
@@ -1132,7 +1238,8 @@
       "delegation": "Decision delegation",
       "pairing": "Pairing & binding",
       "mandate": "Mandate",
-      "mandateIntake": "Matter intake"
+      "mandateIntake": "Matter intake",
+      "storage": "Storage & backups"
     },
     "groups": {
       "basics": "Basics",
@@ -1643,6 +1750,115 @@
         "levelMissing": "Not enough samples",
         "levelReady": "Ready"
       }
+    },
+    "storage": {
+      "title": "Storage & backups",
+      "intro": "How much space your conversations, transcripts and files use, and whether the latest backup can actually be restored.",
+      "loading": "Loading storage summary…",
+      "error": "Could not load the storage summary ({{error}}).",
+      "retry": "Retry",
+      "usage": {
+        "title": "Usage",
+        "chat": "Conversations",
+        "cron": "Scheduled tasks",
+        "bot": "Channel bots",
+        "transcripts": "Transcripts",
+        "resources": "Files & results",
+        "sessions": "{{count}} sessions",
+        "files": "{{count}} files"
+      },
+      "backup": {
+        "title": "Backup status",
+        "lastRun": "Last attempt: {{time}}",
+        "error": "Reason: {{error}}",
+        "states": {
+          "none": {
+            "title": "No backups yet",
+            "hint": "Nothing has been backed up. Once daily backups are on or you run one now, the latest result will appear here."
+          },
+          "unreachable": {
+            "title": "Backup target unreachable",
+            "hint": "The RustFS endpoint is not configured or could not be reached, so no backup was written. Check the endpoint, bucket and credentials."
+          },
+          "drillFailed": {
+            "title": "Restore drill failed",
+            "hint": "The latest backup was uploaded, but its restore drill did not pass — it is not usable yet. Read the reason and run the drill again."
+          },
+          "unverified": {
+            "title": "Backup awaiting restore drill",
+            "hint": "The latest backup was uploaded but has not passed a restore drill, so it is not marked usable yet."
+          },
+          "usable": {
+            "title": "Backup usable",
+            "hint": "The latest backup passed its restore drill and can be used to restore data."
+          },
+          "backupFailed": {
+            "title": "Latest backup failed",
+            "hint": "The backup run failed before the data landed in the target. See the reason below."
+          },
+          "inProgress": {
+            "title": "Backup in progress",
+            "hint": "A backup is running. The result will appear here when it finishes."
+          }
+        }
+      },
+      "actionFailed": "Could not complete the action ({{error}}).",
+      "policy": {
+        "title": "Retention policy",
+        "hint": "How long each kind of session is kept. Saving changes when the scheduled cleanup next runs.",
+        "windowDays": "Keep days",
+        "keepLast": "Keep last N runs",
+        "save": "Save",
+        "saving": "Saving…",
+        "saved": "Policy saved.",
+        "zeroNote": "0 days means keep forever; a keep-last floor protects the newest runs of each scheduled task.",
+        "invalid": {
+          "windowDays": "Keep days must be a whole number ≥ 0.",
+          "keepLast": "Keep last must be a whole number ≥ 0."
+        }
+      },
+      "preview": {
+        "title": "Preview cleanup",
+        "button": "Preview",
+        "running": "Previewing…",
+        "empty": "The current policy would delete nothing right now.",
+        "summary": "Would delete {{sessions}} sessions, {{messages}} messages ({{size}}).",
+        "transcripts": "Transcripts removed with them: {{count}}",
+        "sampleRow": "{{id}} · {{kind}} · {{time}}"
+      },
+      "export": {
+        "title": "Export",
+        "hint": "Pack conversations, transcripts and files into one downloadable archive.",
+        "button": "Start export",
+        "running": "Exporting…",
+        "ready": "Archive ready: {{entries}} files, {{size}}.",
+        "failed": "Export failed: {{error}}",
+        "download": "Download archive",
+        "expires": "Link expires: {{time}}",
+        "label": "Settings export"
+      },
+      "backupNow": {
+        "hint": "Run a backup to RustFS right now, in addition to the daily schedule.",
+        "button": "Back up now",
+        "running": "Backing up…",
+        "done": "Backup finished."
+      },
+      "restore": {
+        "title": "Restore",
+        "hint": "Restore a backup into a new space. The running space is never overwritten.",
+        "none": "No ready backup to restore yet.",
+        "notDrilled": "not verified",
+        "action": "Restore to new space",
+        "confirmTitle": "Restore this backup?",
+        "confirmBody": "Backup {{id}} from {{time}} will be unpacked into a new sibling directory. Existing data is not replaced.",
+        "confirmLabel": "Restore",
+        "cancelLabel": "Cancel",
+        "restoring": "Restoring…",
+        "done": "Restored {{sessions}} sessions and {{messages}} messages.",
+        "path": "Restored to: {{path}}",
+        "failed": "Restore failed: {{error}}"
+      },
+      "method": "How these numbers are measured: {{note}}"
     }
   },
   "preview": {
@@ -1674,6 +1890,20 @@
     "empty": "No tasks yet — create a scheduled task to run on a plan.",
     "projectFilter": "Filter by project",
     "projectAll": "All projects",
+    "facet": {
+      "mine": "My automations",
+      "fleet": "Fleet cadence",
+      "all": "All"
+    },
+    "searchPlaceholder": "Search title, prompt, or fleet",
+    "counts": "{{current}} of {{total}} shown",
+    "noMatch": "No tasks match this search.",
+    "emptyFleet": "No fleet cadence yet — fleet posts create these automatically.",
+    "emptyAll": "No tasks yet.",
+    "prevPage": "Previous",
+    "nextPage": "Next",
+    "pageInfo": "Page {{page}} / {{pages}}",
+    "openFleet": "Open fleet",
     "status": {
       "scheduled": "Scheduled",
       "running": "Running",
@@ -1713,9 +1943,13 @@
       "weekdays": "weekdays at {{time}}",
       "weeklyOn": "weekly on {{days}} at {{time}}",
       "everyNMinutes": "every {{n}} minutes",
+      "everyNHours": "every {{n}} hours",
+      "everyNDays": "every {{n}} days",
+      "everyNWeeks": "every {{n}} weeks",
       "everyMinute": "every minute",
       "custom": "cron “{{expr}}”",
-      "once": "once at {{when}}"
+      "once": "once at {{when}}",
+      "onDemand": "On demand"
     },
     "form": {
       "title": "New task",
@@ -1887,7 +2121,7 @@
     "loading": "Loading resources…",
     "loadMore": "Load more",
     "error": "Could not load the library: {{message}}",
-    "empty": "No artifacts yet",
+    "empty": "Results you produce in chat — a chart, a document, a saved answer — land here automatically.",
     "emptyFiltered": "No resources match this filter.",
     "chartUnrenderable": "This chart could not be rendered.",
     "kind": {
@@ -1965,6 +2199,17 @@
     "emptyTitle": "No artifacts yet"
   },
   "facetShell": {
+    "viewError": "This view failed to load",
+    "cast": {
+      "landed": "Cast complete. Manage the team in this domain.",
+      "enterFleets": "Open team management",
+      "landing": "Landing…",
+      "openPlatform": "Open on platform",
+      "landFailed": "Landing failed (HTTP {{status}})",
+      "rebuildFailed": "Rebuild failed (HTTP {{status}})",
+      "landFailedGeneric": "Landing failed",
+      "rebuildConfirm": "Your team was landed from source pack v{{fleet}}. The source is now at v{{latest}}.\n\nOK = rebuild structure from the new version (posts and edges replaced; name/state/share link unchanged);\nCancel = keep your changes in 谦面 and decide later."
+    },
     "entries": {
       "intro": "Intro",
       "packs": "Agent market",
@@ -1992,6 +2237,55 @@
     "loggedInAs": "Signed in as {{email}}"
   },
   "facetFleets": {
+    "rename": "Rename",
+    "editConflict": "This post was changed elsewhere. Collapse and reopen to edit (your input was not saved).",
+    "confirmDeleteMember": "Delete this post? Edges that reference it will also be removed.",
+    "answerFailed": "Answer failed (run domain rejected it)",
+    "answerUnreachable": "Answer failed (run domain unreachable)",
+    "none": "none",
+    "listSeparator": ", ",
+    "rebuildConfirm": "Rebuild structure from the source's newest version (merge, keeping your edits):\n\n· New posts: {{added}}\n· Edited by you, kept: {{kept}}\n· Removed from source (kept but flagged): {{removed}}\n\nOK = merge as shown; Cancel = leave unchanged.",
+    "runGateTitle": "Enabled (no executor attached): start/stop needs a run domain",
+    "runUnreadable": "Run state unreadable (run domain unreachable)",
+    "unaligned": "Unaligned",
+    "runGateNotice": "Enabled (no executor attached): start/stop and run-domain decision answers become available once a run domain is connected.",
+    "sourcePrefix": "Source: pack ",
+    "versionUnknown": "v?",
+    "openStudio": "Open in Studio",
+    "staleSource": "The source pack is updated to v{{latest}}; this team is still v{{current}}.",
+    "rebuildAction": "Rebuild from new version",
+    "keepEditsHint": "(keep as is to continue with current edits)",
+    "liveTitle": "Live run stream",
+    "liveUnavailable": "Live stream unavailable right now (readings above are unaffected).",
+    "liveConnected": "Connected, waiting for run events.",
+    "liveConnecting": "Connecting to the run stream…",
+    "liveUnknownMember": "Unknown post ({{id}})",
+    "liveUnknownMemberNoId": "Unknown post",
+    "liveRunStarted": "Run started",
+    "liveRunError": "Run error",
+    "liveRunFinished": "Run finished",
+    "liveRunErrorDetail": ": {{message}}",
+    "removedFromSource": "Removed from source",
+    "local": "Local",
+    "cadenceLabel": "cadence (JSON)",
+    "kpiSlotsLabel": "kpiSlots (JSON array)",
+    "harnessLabel": "execution harness declaration",
+    "undeclared": "(undeclared)",
+    "cadenceInvalid": "cadence is not valid JSON; not submitted",
+    "kpiSlotsInvalid": "kpiSlots is not valid JSON; not submitted",
+    "kpiSlotsNotArray": "kpiSlots must be an array; not submitted",
+    "deleteMember": "Delete post",
+    "newMemberPlaceholder": "New post title",
+    "addMember": "+ Add post",
+    "edgesTitle": "Edges",
+    "noEdges": "No edges yet.",
+    "edgeKind": "Edge kind",
+    "edgeFrom": "From",
+    "fromPlaceholder": "From…",
+    "edgeTo": "To",
+    "toPlaceholder": "To…",
+    "addEdge": "+ Add edge",
+    "edgesFootnote": "trigger / fanout / event edges depend on scheduling and external sources — they are run-domain configuration set on the platform.",
     "title": "My teams",
     "create": "New team",
     "empty": "No teams yet — create one.",
@@ -2000,7 +2294,9 @@
     "origin": {
       "facet": "Created here",
       "platform": "From platform"
-    }
+    },
+    "emptyNext": "Find a team template in the market",
+    "emptyNextHint": "A team template declares its roles and schedule; instantiate one to start a team."
   },
   "fleetPlane": {
     "executor": {
@@ -2364,6 +2660,7 @@
       "galleryTitle": "Official agents — spec at a glance, full three buckets in the detail",
       "searchPlaceholder": "Search agents…",
       "search": "Search",
+      "filterSummary": "Filters ({{count}} active)",
       "empty": "No agents in the market yet.",
       "staleLocale": "Couldn't refresh this view in the new language — the content below is still in the previous language. Retry or reload.",
       "domains": "Domains",
@@ -2378,6 +2675,8 @@
       "official": "Official",
       "officialBadge": "Official",
       "officialAdoptedBadge": "Official Pick · Reviewed",
+      "vendorBadge": "Verified vendor · {{name}}",
+      "communityBadge": "Community",
       "installedBadge": "Installed v{{version}}",
       "updateBadge": "Update to v{{version}}",
       "emptyHint": "Nothing is listed here yet — try another line or clear the filters.",
@@ -2385,7 +2684,19 @@
       "showingOf": "Showing {{shown}} of {{total}}",
       "loadMore": "Load more (showing {{shown}} of {{total}})",
       "unlined": "Unclassified",
-      "unclassifiedDomain": "No domain"
+      "unclassifiedDomain": "No domain",
+      "hideFilters": "Hide filters",
+      "showFilters": "Show filters",
+      "atlasTitle": "Agent atlas",
+      "atlasHint": "Roles first, resources at the role. Select a role to light up what it owns.",
+      "atlasDomain": "Capability domain",
+      "atlasRole": "Role",
+      "atlasResources": "Owned resources",
+      "atlasUnknown": "Not stated",
+      "atlasDeclared": "A2A declared",
+      "atlasDeployed": "Deployed",
+      "atlasOpen": "Open pack",
+      "atlasConnectors": "Required / total connectors"
     },
     "detail": {
       "fork": "Fork to my studio",
@@ -2438,6 +2749,9 @@
         }
       },
       "subscribe": "Subscribe & Install",
+      "subscribed": "Subscribed",
+      "subscribedBadge": "Subscribed v{{version}}",
+      "subscribedInstallBase": "Subscription recorded. Install it into your runtime in 壹座: Settings → Agents → My agents.",
       "gotoMine": "View my agents",
       "deployTitle": "Deploy as service",
       "deployBtn": "Deploy",
@@ -2525,7 +2839,14 @@
         "empty_scope": "The binding declares no grantable read/write surface",
         "connector_not_configured": "This deployment has no connector wired up",
         "other": "Unexpected failure ({{code}})"
-      }
+      },
+      "harnessOverride": "Execution harness",
+      "harnessFollow": "Follow declaration"
+    },
+    "dashboard": {
+      "loading": "Loading…",
+      "title": "Live dashboard",
+      "unavailable": "Dashboard unavailable ({{reason}})"
     },
     "report": {
       "title": "Install result for “{{name}}”",
@@ -2547,6 +2868,7 @@
       "files": "{{count}} auxiliary files",
       "filesWithScripts": "{{count}} auxiliary files (scripts: {{scripts}})",
       "nextHintCluster": "Installed. Jump into the chat with the whole group — the lead role is already selected for you.",
+      "trialContext": "From pack {{id}}",
       "openChatCluster": "Open chat & load group",
       "bot": "Bot",
       "connector": {
@@ -2565,6 +2887,7 @@
       "upgrade": "Upgrade",
       "uninstall": "Unsubscribe",
       "sourceBundle": "offline",
+      "sourceBuiltin": "built-in",
       "updateCount": "{{count}} update(s) available",
       "updateAll": "Update all",
       "updatingProgress": "Updating {{done}}/{{total}}",
@@ -2631,6 +2954,27 @@
       "toolsCollapse": "Collapse",
       "toolsClear": "Full surface",
       "toolsNoSnapshot": "No tool list from the registry yet — no tool-level checks at publish",
+      "roleTools": "Role tool narrowing",
+      "roleToolsHint": "No selection = inherit the pack-level face; once selected, this role gets only the chosen tools (none = no tools from that server). Only names from the registry list are offered.",
+      "roleToolsNarrow": "Start narrowing",
+      "roleToolsInherit": "Inherit pack face",
+      "pillars": {
+        "title": "Three-pillar declarations",
+        "hint": "Memory / toolkit / dashboard. Declarations ship with the pack; the market detail page and the team console read the same derivation.",
+        "memoryHint": "What this role remembers, how broadly it reads, whether its writes count. Empty = undeclared.",
+        "storeHome": "Store home",
+        "readScope": "Read scope",
+        "writeAuthority": "Write authority",
+        "distill": "Distill",
+        "readBudget": "Read budget",
+        "undeclared": "Undeclared",
+        "guidanceTitle": "Role memory guidance",
+        "guidancePlaceholder": "What this role should remember and how (≤600 chars)",
+        "dashboardHint": "Declare this pack's dashboard blocks; once a team is built from the pack, the console reads live data through them.",
+        "headline": "Headline field",
+        "clearConsole": "Clear dashboard declaration",
+        "previewTitle": "Preview before publish (same derivation as the market detail page)"
+      },
       "toolsMarkFull": "Mark full surface (tools chosen indirectly)",
       "toolsFullReason": "Full-surface reason",
       "toolsFullReasonPlaceholder": "e.g. tools are selected via tool_search",
@@ -2659,7 +3003,9 @@
       "recompute": "Save & recompute coverage",
       "coverageAdvisory": "English covers {{covered}}/{{total}} org-surface fields (community publishing is never blocked by this)",
       "coverageUnknown": "Coverage not computed yet — use Save & recompute",
-      "officialGateHint": "Official publish blocked by the English coverage gate — gaps below; click one to jump"
+      "officialGateHint": "Official publish blocked by the English coverage gate — gaps below; click one to jump",
+      "mcpDescription": "MCP description (zh)",
+      "mcpDescriptionEn": "MCP description (en)"
     },
     "bridge": {
       "title": "Carried over from the preset: {{skills}} skills, {{servers}} servers. Not migrated:",
@@ -2728,6 +3074,48 @@
       "stepProvision": "Provisioning team…",
       "missingTargets": "({{n}} post(s) born vacant — staff them later)",
       "conflictTargets": "({{n}} target(s) already held — born vacant)",
+      "vacantMissingTitle": "Vacant posts ({{n}})",
+      "vacantConflictTitle": "Posts demoted to vacant by conflict ({{n}})",
+      "vacantOccupiedBy": "Target already held by \"{{post}}\" in \"{{fleet}}\"",
+      "vacantOccupiedIntra": "Another post in this template holds the same target",
+      "vacantKind": {
+        "pack-preset": {
+          "cause": "Pack preset not materialized",
+          "next": "Reinstall or repair the pack, or swap this post for another persona."
+        },
+        "auditor": {
+          "cause": "Auditor missing",
+          "next": "Create or select that auditor persona first."
+        },
+        "existing-persona": {
+          "cause": "Persona missing",
+          "next": "Create or select that persona first."
+        },
+        "existing-cluster": {
+          "cause": "Cluster missing",
+          "next": "Create or enable that cluster, then re-provision."
+        },
+        "existing-a2a": {
+          "cause": "External service unreachable",
+          "next": "Check that the external service is online and reachable."
+        },
+        "tool": {
+          "cause": "Tool unresolved",
+          "next": "Check the MCP server providing this tool is registered and enabled."
+        },
+        "bot": {
+          "cause": "Channel bot missing",
+          "next": "Connect the channel, or install the pack that provides this bot."
+        },
+        "conflict": {
+          "cause": "Target already taken",
+          "next": "The target is already held; swap this post or release the existing one first."
+        },
+        "unknown": {
+          "cause": "Needs your attention",
+          "next": "This post's target is unavailable — swap the post or fill the target manually."
+        }
+      },
       "donePaused": "Team provisioned (all paused) — ignite when ready.",
       "igniteBtn": "Ignite first run",
       "lit": "Lit — team is now running.",
@@ -2749,6 +3137,12 @@
       "roleNarrowed": "narrowed to {{count}} tools",
       "roleFullSurface": "not narrowed — inherits the pack tool face",
       "roleNoTools": "no tools",
+      "toolRisk": {
+        "read": "read",
+        "write": "write",
+        "destructive": "destructive",
+        "unmarked": "unannotated"
+      },
       "memoryTitle": "Memory",
       "memoryUndeclared": "This pack declares no memory.",
       "memoryFrom": "from {{from}}",
@@ -2759,6 +3153,8 @@
       "dashboardUndeclared": "This pack declares no dashboard.",
       "dashboardHeadline": "Headline field: {{field}}",
       "dashboardNotInstantiated": "Declared, not instantiated: create a team from this pack and the live board opens here",
+      "dashboardSlots": "Declared KPI slots",
+      "dashboardOrchestration": "Handoff chain",
       "dashboardOpen": "Open the team dashboard →",
       "invalidTitle": "Malformed declaration (the publish gate should have caught this):",
       "compactMembers": "{{n}} posts",
@@ -2878,7 +3274,8 @@
         "dashboard": "dashboard",
         "form": "form",
         "record-view": "record view"
-      }
+      },
+      "installTargets": "Install target"
     },
     "checklist": {
       "title": "Publish check",
@@ -2898,7 +3295,8 @@
       "action": "Try in a workspace",
       "busy": "Installing…",
       "unpublished": "This draft has never been published — publish a version first; an install can only take a published version.",
-      "started": "Installed into your workspace (v{{version}}) — starting a conversation."
+      "started": "Installed into your workspace (v{{version}}) — starting a conversation.",
+      "tried": "Tried v{{version}}"
     },
     "relation": {
       "never": "Not published yet",
@@ -2928,7 +3326,10 @@
     },
     "agent": {
       "id": "ID (assigned by the gate's rules)",
-      "name": "Display name"
+      "name": "Display name",
+      "persona": "Persona",
+      "personaPlaceholder": "Write in the second person: who you are, for whom, and where the boundary is",
+      "personaHint": "e.g. You are a patient contract-review assistant; speak only to the clauses provided and say so when unsure."
     },
     "doc": {
       "section": "Document info (manifest envelope)",
@@ -3048,7 +3449,8 @@
           "skills": "Skills",
           "fleet": "Team structure (fleet)"
         },
-        "skillsNote": "Skills from AI drafting can't be adopted yet — edit them in the document's skills bucket."
+        "skillsNote": "Skills from AI drafting can't be adopted yet — edit them in the document's skills bucket.",
+        "history": "Earlier drafts"
       },
       "library": {
         "search": "Search documents",
@@ -3112,6 +3514,7 @@
       "deployOk": "Team provisioned (born paused)",
       "deployFailed": "Deploy failed",
       "deployNeedsParams": "This team template needs its parameters filled in first — opened the form on the pack page",
+      "draftNeedsDoc": "Create or open a document first, then adopt this draft",
       "sourceDoc": "Source doc",
       "softLock": "This document is also open in another window — saves are still guarded by the 409 conflict notice",
       "softLockDismiss": "Got it"
@@ -3168,6 +3571,46 @@
       "fleet_preset_unresolved": "A post points at an agent this pack does not declare — a member's presetId must match an agent declared in this document, or the post installs silently with no persona",
       "handoff_cycle": "Member parent relations form a cycle",
       "handoff_unknown_parent": "A member's parent names no existing member"
+    },
+    "build": {
+      "draftNamed": "Draft updated: {{name}}",
+      "draftUpdated": "Draft updated",
+      "multiTurnHint": "Describe what to change; each turn carries the current draft.",
+      "provenance": "AI draft · round {{n}}"
+    },
+    "acceptance": {
+      "add": "Add acceptance check",
+      "anyPost": "Any post",
+      "expect": "Expected count",
+      "id": "ID",
+      "overCap": "{{n}} judge checks — at most {{cap}} allowed",
+      "rubric": "Rubric",
+      "title": "Acceptance checks"
+    },
+    "post": {
+      "add": "Add post",
+      "addSlot": "Add KPI slot",
+      "cadence": "Schedule",
+      "cadenceCustom": "Custom (cron)",
+      "cadenceDaily": "Daily",
+      "cadenceHourly": "Hourly",
+      "cadenceInvalid": "Invalid schedule",
+      "cadenceNone": "No schedule",
+      "kpiSlots": "KPI slots",
+      "name": "Name",
+      "noParent": "No parent",
+      "parent": "Parent post",
+      "promptPlaceholder": "Prompt to run on each scheduled run",
+      "promptRequired": "A scheduled post needs a prompt",
+      "remove": "Remove post",
+      "save": "Save post",
+      "slotKey": "Key",
+      "slotLabel": "Label",
+      "slotUnit": "Unit",
+      "title": "Post",
+      "titleRequired": "Title is required",
+      "tzPlaceholder": "Time zone, e.g. Asia/Shanghai",
+      "untitled": "Untitled post"
     }
   },
   "overlay": {
@@ -3684,18 +4127,32 @@
     "title": "Agent Teams",
     "create": "Create team",
     "empty": "No agent teams yet — create your first one",
+    "loadFailed": "Could not load teams: {{error}}",
     "aiDraft": "Let AI draft a team",
+    "aiDraftPrompt": "Draft an agent team: start with the goal and I'll refine members and roles.",
     "archivedGroup": "Archived ({{count}})",
     "nameLabel": "Team name",
     "namePlaceholder": "e.g. Content Studio",
     "membersCount": "{{count}} posts",
+    "workspace": {
+      "shared": "Shared disk {{path}}",
+      "source": "Declared on this fleet"
+    },
     "detail": {
       "empty": "Select or create an agent team"
     },
     "state": {
       "active": "Active",
       "paused": "Paused",
-      "archived": "Archived"
+      "archived": "Archived",
+      "active_unlinked": "Enabled (no executor)"
+    },
+    "runDomain": {
+      "authority": "This change needs the run domain online — it belongs to the run domain's authority, so it was not applied here.",
+      "unreachable": "The run domain is offline — this change was not applied here.",
+      "conflict": "The run domain rejected this change (the draft drifted) — it was not applied here.",
+      "memberUnaligned": "No matching post was found in the run domain to carry this change.",
+      "edgeKindRunDomain": "That orchestration kind is run-domain configuration — set it in the platform."
     },
     "ops": {
       "pause": "Pause all",
@@ -3708,6 +4165,16 @@
       "exportOk": "Template exported",
       "exportFailed": "Export failed",
       "promote": "Promote to Studio"
+    },
+    "promote": {
+      "title": "Promote \"{{name}}\" to Studio",
+      "body": "Creates a Studio draft that forks this team's running configuration — its posts and current tuning — as the starting point for a new version.",
+      "forked": "Forked: the team's posts and their current tuning (model, cadence, KPI slots), orchestration and mounted skills.",
+      "notForked": "Not forked: memory and conversation history.",
+      "ok": "Promotion draft created",
+      "action": "Promote to Studio",
+      "notConfigured": "The Studio channel is not configured",
+      "noOrigin": "This team has no pack origin to promote"
     },
     "credentialPack": {
       "title": "Team credentials",
@@ -3787,7 +4254,10 @@
       "missing": "Overdue",
       "vacant": "Vacant",
       "passive": "On call",
-      "failing": "Needs attention"
+      "failing": "Needs attention",
+      "no_executor": "No executor attached",
+      "run_unreadable": "Run state unreadable",
+      "unknown": "Unknown"
     },
     "evidence": {
       "lastRun": "Last run",
@@ -3865,7 +4335,11 @@
     "tpl": {
       "awaitStart": "Agent team assembled from the template (all paused) — review, then start",
       "start": "Start team",
-      "newer": "Template has a newer version v{{v}} (live team untouched; align manually)"
+      "newer": "Template has a newer version v{{v}} — live team is untouched",
+      "upgrade": "Upgrade to template",
+      "confirmTitle": "Upgrade team to the newer template",
+      "confirmBody": "Posts are matched by stable ref: new posts are added, posts the template dropped are retired but keep their history, and overlapping posts keep their ids and running state. No history is deleted.",
+      "upgraded": "Team upgraded to the newer template"
     },
     "stream": {
       "title": "Latest outputs",
@@ -3894,6 +4368,8 @@
         "budget": "budget",
         "other": "other",
         "total": "{{total}} total",
+        "jump": "click to show failing posts",
+        "clear": "showing failures only · click to clear",
         "fallbackGap": "{{missing}}/{{members}} posts have no fallback model — declaring one would absorb these"
       }
     },
@@ -4071,6 +4547,8 @@
       "alreadyRunning": "A turn is already in flight — delivery rides it",
       "effort": "Thinking depth",
       "effortInherit": "Inherit (team/cell default)",
+      "harness": "Execution harness",
+      "harnessInherit": "Inherit (platform default)",
       "contextBudget": "Context budget (tokens/turn)",
       "contextBudgetUnlimited": "Unlimited",
       "contextBudgetInvalid": "Context budget must be a positive integer (tokens per turn)",
@@ -4155,7 +4633,9 @@
       "proposalEmpty": "Changes cannot be empty",
       "proposalSubmit": "Submit to queue",
       "proposalQueued": "Queued for sign-off — approved ships a new market version",
-      "retry": "Retry"
+      "retry": "Retry",
+      "digestNeverSent": "Never delivered",
+      "digestLastSent": "Last delivered {{at}}"
     },
     "sourceBlueprint": "Source blueprint",
     "generalView": {
@@ -4195,6 +4675,7 @@
       "timeout": "Turn timed out",
       "model_upstream": "Model upstream unavailable",
       "uncovered": "No diagnosis for this failure type",
+      "open": "Diagnose",
       "action": {
         "set-fallback": "Action: declare a fallback model for these posts",
         "raise-timeout": "Action: raise the turn timeout",
@@ -4214,10 +4695,15 @@
         "skill": "Skills",
         "mcp": "MCP servers",
         "bench": "Bench"
-      }
-    }
+      },
+      "filterByPost": "Filter by post",
+      "allPosts": "All posts"
+    },
+    "searchPlaceholder": "Search teams…",
+    "searchEmpty": "No matching teams"
   },
   "facetCurate": {
+    "loading": "Loading…",
     "gaps": {
       "title": "Missing display fields",
       "lead": "Optional fields the author has not written yet — this is about declaration, not translation. A pack with none of them still renders, but its card can only fall back to the description.",
@@ -4267,10 +4753,29 @@
     "featuredLabel": "Featured",
     "coverageLabel": "English coverage",
     "coverageFull": "English coverage complete",
-    "usageNone": "No usage recorded in the last 7 days",
+    "usageUnion": "Yizuo {{chat}} · Wanxing {{external}} · {{total}} total turns",
+    "usageNone": "No usage recorded in the last 7 days (Yizuo + Wanxing)",
     "dirty": "Unsaved changes",
     "save": "Save",
     "saving": "Saving…"
+  },
+  "facetDomains": {
+    "title": "Domain solutions",
+    "subtitle": "Each planned domain as one entry, grouped by product line. Access is labeled by what a browser really gets; Tool face / API cards are agent-callable — try them in one line at the demo sandbox.",
+    "access": {
+      "public": "Open",
+      "login": "Sign-in",
+      "tool": "Tool face / API",
+      "internal": "Internal",
+      "available": "Available",
+      "stale": "Needs re-check",
+      "web": "Open",
+      "none": "No public entry",
+      "unknown": "Unknown access"
+    },
+    "errorLoad": "The domain catalog is unavailable right now.",
+    "notFound": "Domain not found.",
+    "backAll": "← All domain solutions"
   },
   "facetMine": {
     "title": "My packs",
@@ -4298,7 +4803,41 @@
     "publishFailed": "Publish failed: {{message}}",
     "notJson": "not valid JSON",
     "packIdWord": "agent id",
-    "visibility": "Visibility"
+    "visibility": "Visibility",
+    "emptyNext": "Open the studio to create your first pack",
+    "channels": {
+      "title": "Notification channels",
+      "hint": "Bind your own IM channel; data-flow updates are pushed here.",
+      "unavailable": "Channel settings aren't reachable in this environment.",
+      "gotoPlatform": "Configure in 壹座",
+      "empty": "No channel bound yet",
+      "loading": "Loading…",
+      "name": "Channel name",
+      "namePlaceholder": "e.g. My WeCom",
+      "bot": "Bot",
+      "botPlaceholder": "Select a bot",
+      "chatKey": "Chat",
+      "chatKeyPlaceholder": "Chat key with this bot",
+      "bind": "Bind",
+      "delete": "Delete"
+    },
+    "subscriptions": {
+      "title": "My subscriptions",
+      "hint": "Subscriptions are recorded here; installing into a runtime happens in 壹座.",
+      "empty": "No subscriptions yet — subscribe from the market.",
+      "subscribedAt": "Subscribed {{date}}",
+      "installLink": "Install in 壹座"
+    },
+    "dashboards": {
+      "title": "My dashboards",
+      "hint": "A dashboard is a chart bound to a data source; 壹座 renders it and refreshes it on its rule. These are your charts — open one in 壹座.",
+      "unavailable": "Dashboards aren't reachable in this environment.",
+      "gotoPlatform": "Open 壹座 resources",
+      "empty": "No dashboards yet — ask the agent for a chart in 壹座 and bind it to a data source; it appears here.",
+      "loading": "Loading…",
+      "open": "Open in 壹座",
+      "stale": "stale"
+    }
   },
   "zhiyu": {
     "title": "Zhiyu · Rooms",
@@ -4308,7 +4847,9 @@
       "meta": "{{status}} · cap {{cap}} · {{at}}",
       "empty": "No rooms yet — open one and bring people, proxies and agents in.",
       "aiDraft": "Let AI draft a room",
-      "ended": "Ended ({{count}})"
+      "aiDraftPrompt": "Open a Zhiyu room with me: state the topic, and I'll draft the agenda and invitees.",
+      "ended": "Ended ({{count}})",
+      "noActive": "No active spaces. Use “Create space” (top right) to start one."
     },
     "status": {
       "active": "Active",
@@ -4344,9 +4885,13 @@
       "submit": "Create"
     },
     "room": {
+      "knowledgeRefs": "Knowledge sources",
       "menu": "Room menu",
       "deck": "Control deck",
-      "view": { "talk": "Talk", "run": "Run" },
+      "view": {
+        "talk": "Talk",
+        "run": "Run"
+      },
       "back": "Back to Zhiyu",
       "headerMeta": "Reply cap {{cap}} · {{status}}",
       "roster": "Present ({{count}})",
@@ -4378,6 +4923,9 @@
       "voiceSeatInherit": "Follow default",
       "speak": "Speak",
       "speaking": "Speaking…",
+      "toDecision": "Submit to team decisions",
+      "decisionSubmitting": "Submitting…",
+      "decisionSubmitted": "Submitted as decision {{id}}",
       "voiceOn": "Voice on",
       "voiceOff": "Voice off",
       "privateEmpty": "Your private side-channel with your proxy (only visible to you two).",
@@ -4425,7 +4973,13 @@
         "all": "Nothing here yet",
         "noAbnormal": "No problems — every report is clean"
       },
-      "runAnomalies": "{{n}} anomalies"
+      "runAnomalies": "{{n}} anomalies",
+      "spaceEmpty": {
+        "title": "This space is empty",
+        "hint": "Say something to start; @ an agent’s name to call it in."
+      },
+      "activity": "Activity · {{n}}",
+      "activityAbnormal": "has issues"
     },
     "invite": {
       "title": "Invite into room",
@@ -4475,7 +5029,9 @@
       "agent_busy": "{{name}} is answering; call it later",
       "settle_unbilled": "{{name}} answered without billing — that seat has no billing key (configuration gap)",
       "settle_unbilled_expected": "{{name}} answered without billing (showcase room — expected)",
+      "settle_failed": "{{name}}'s answer could not be settled ({{code}}) — it may be unbilled",
       "agent_failed_retryable": "{{name}} is busy (upstream limiting/jitter) — try again shortly",
+      "agent_unrouted": "{{name}} has no route in this deployment — turn it on under the agent marketplace",
       "agent_failed": "{{name}} failed to answer",
       "agent_declined_insolvent": "{{name}} declined — billing key insolvent",
       "pass": "{{name}} passed",
@@ -4630,7 +5186,10 @@
     "loading": "Reading memory…",
     "empty": "No memory yet. Say “remember this” in chat, or give it work to do.",
     "degraded": {
-      "unavailable": "This deployment has no memory service connected yet."
+      "unavailable": "This deployment has no memory service connected yet.",
+      "readFailedTitle": "Memory is temporarily unreadable",
+      "readFailedHint": "It may come back shortly. Retry without reloading the page.",
+      "retry": "Retry"
     },
     "openInLibrary": "Open in library",
     "projects": "Projects",
@@ -4655,6 +5214,15 @@
       },
       "unset": "not set",
       "notExecuted": "not executed"
+    },
+    "overview": {
+      "title": "Overview · funnel & this week"
+    },
+    "declaration": {
+      "title": "Memory the pack declares",
+      "degraded": "The pack's memory declaration could not be read.",
+      "hint": "Declared values come from the installed pack manifest; inherited and effective values come from the memory service.",
+      "unexecutedList": "Not yet executed: {{keys}}"
     }
   },
   "blueprints": {
@@ -4816,6 +5384,7 @@
       "crashLoop": "Crash guard",
       "pullFailures": "Desired pulls failing",
       "mergeRejects": "Merge rejected",
+      "workspaceClaim": "Drafting lane claim stuck",
       "other": "Unhealthy"
     },
     "summary": {
@@ -4900,6 +5469,7 @@
       "title": "Machine history",
       "loading": "Loading…",
       "empty": "No events yet. Status flips, expectation edits and convergence outcomes land here.",
+      "loadFailed": "Could not load machine history: {{error}}",
       "expand": "View all {{n}}",
       "collapse": "Collapse",
       "presenceFlip": "{{from}} → {{to}}",
@@ -4919,6 +5489,19 @@
       "confirm": "Unbind",
       "cancel": "Cancel",
       "error": "Unbind failed. Try again."
+    },
+    "workspace": {
+      "title": "Shared workspace",
+      "root": "Disk",
+      "members": "Members",
+      "none": "No shared workspace on this machine",
+      "noClaims": "No active claims",
+      "claimState": {
+        "running": "running",
+        "stalled": "stalled",
+        "dead": "dead",
+        "unknown": "unknown"
+      }
     }
   },
   "agentTeams": {
@@ -4930,10 +5513,15 @@
     },
     "overview": {
       "summaryTitle": "All agent teams",
+      "boardSampledAt": "Data as of {{time}}",
+      "slowRetry": "Taking longer than usual —",
       "total": "{{count}} teams",
       "running": "{{count}} running",
       "abnormal": "{{count}} abnormal",
+      "abnormalPartial": "{{count}} abnormal (partial)",
       "abnormalUnknown": "abnormal stats unavailable",
+      "coveragePartial": "(covers first {{returned}} of {{total}} teams)",
+      "notCovered": "not covered by overview",
       "decisions": "{{count}} awaiting you",
       "runs24h": "24h turns {{count}}",
       "members": "{{count}} posts",
@@ -5022,7 +5610,11 @@
       "candidate": "Queued for evaluation",
       "evaluated": "evaluated, awaiting you",
       "promoted": "live",
-      "rejected": "rejected"
+      "rejected": "rejected",
+      "unevaluated": "Not evaluated",
+      "unevaluable": "Not evaluable",
+      "failed": "Evaluation failed",
+      "passed": "Evaluated, awaiting you"
     },
     "unevaluatedHint": "Not evaluated: accepting is unavailable (a missing verdict is never a pass)"
   },
@@ -5127,6 +5719,11 @@
     "fromHarness": "from {{harness}}"
   },
   "market": {
+    "config": {
+      "loadingTitle": "Reading marketplace config…",
+      "loadingBody": "The config has not loaded yet (this may just be a slow start). Retrying automatically — or retry now.",
+      "retry": "Retry"
+    },
     "plugins": {
       "state": {
         "available": "Available",
@@ -5173,7 +5770,8 @@
     "fillRequired": "Please fill in: {{fields}}",
     "filePlaceholder": "Resource reference or link",
     "yes": "Yes",
-    "no": "No"
+    "no": "No",
+    "pending": "Pending"
   },
   "teamDirectory": {
     "title": "Team directory",
@@ -5480,7 +6078,8 @@
       "spend": "Spend",
       "orchestration": "Structure",
       "unknown": "Unavailable block",
-      "needsNewerClient": "This block needs a newer version of the app."
+      "needsNewerClient": "This block needs a newer version of the app.",
+      "wave": "Wave"
     },
     "absent": {
       "no_members": "No posts yet — add the first one in the cockpit.",
@@ -5488,10 +6087,14 @@
       "no_reported_kpis": "No KPI has been reported yet.",
       "no_open_decisions": "Nothing is waiting for a decision.",
       "no_run_records": "No rounds have been recorded yet.",
+      "run_domain_unconfigured": "Run-state channel not configured.",
+      "run_domain_unreachable": "Run domain unreachable — run state unavailable for now.",
+      "no_run_domain_fleet": "This team is not attached to a run domain yet.",
       "not_declared": "This team declares no structure.",
       "declaration_unreadable": "The structure declaration could not be read.",
       "unknown_block": "This block is not available here.",
-      "unknown": "Nothing to show."
+      "unknown": "Nothing to show.",
+      "not_deployed": "Not deployed to the run domain — organization-only view."
     },
     "states": {
       "forbidden": "You do not have access to this team console.",
@@ -5507,6 +6110,8 @@
     "decisions": {
       "untitled": "Untitled item",
       "expires": "due",
+      "approve": "Approve",
+      "reject": "Reject",
       "severity": {
         "high": "High",
         "normal": "Normal",
@@ -5533,6 +6138,23 @@
       "action": "Publish console",
       "unpublish": "Withdraw",
       "failed": "Could not change the publication state."
+    },
+    "wave": {
+      "summary": "Wave {wave} · capacity {capacity} · WIP limit {wip} · open escalations {open} (blocking {blocking})",
+      "changes": "{n} changes",
+      "unclaimed": "Unclaimed",
+      "shared": "Shared files",
+      "escalations": "Escalation inbox",
+      "status": {
+        "ready": "Ready",
+        "claimed": "Running",
+        "merged": "Merged"
+      },
+      "escalationMode": {
+        "block-until-human": "Block until human",
+        "record-and-continue": "Record and continue",
+        "silent": "Silent"
+      }
     }
   },
   "context": {
@@ -5599,18 +6221,29 @@
       "candidate": "Queued for evaluation",
       "evaluated": "passed gate",
       "promoted": "live",
-      "rejected": "rejected"
+      "rejected": "rejected",
+      "unevaluated": "Not evaluated",
+      "unevaluable": "Not evaluable",
+      "failed": "Evaluation failed",
+      "passed": "Evaluated, awaiting you"
     },
     "unevaluatedHint": "Not evaluated: accepting is unavailable (a missing verdict is never a pass)"
   },
   "inbox": {
+    "now": {
+      "running": "Running",
+      "waiting": "For me",
+      "blocked": "Blocked",
+      "asOf": "as of {{time}}"
+    },
     "badge": "{{count}} waiting",
     "title": "Inbox",
     "subtitle": "Everything waiting on you, in one place. Each row states what approving it does before offering the action.",
     "refresh": "Refresh",
     "segment": {
       "waiting": "Waiting",
-      "inflight": "In flight"
+      "inflight": "In flight",
+      "staleSuffix": " ({{count}} stale)"
     },
     "severity": {
       "low": "Low",
@@ -5631,7 +6264,8 @@
     "eval": {
       "passed": "Evaluated · passed",
       "failed": "Evaluated · not passed",
-      "unevaluated": "Not evaluated (never counts as passed)"
+      "unevaluated": "Not evaluated (never counts as passed)",
+      "unevaluable": "Not evaluable (missing evidence scenario) — reject or add evidence"
     },
     "rerunEval": "Re-run evaluation",
     "evidence": "Evidence (change summary / diff / card)",
@@ -5642,10 +6276,14 @@
       "inflight": "Nothing ruled-but-unclosed",
       "hint": "This is a read-only aggregation. Items are shown here; acting still goes through each lane's own endpoint."
     },
+    "stale": {
+      "fold": "Stale items ({{count}})"
+    },
     "batch": {
       "selected": "{{count}} selected",
       "approve": "Approve each",
-      "reject": "Reject each"
+      "reject": "Reject each",
+      "rejectStale": "Reject stale ({{count}})"
     },
     "receipt": {
       "ok": "{{ref}} ✓ done",
@@ -5694,12 +6332,26 @@
       "transcript": "Execution transcript",
       "empty": "No transcript yet — this card has not run.",
       "readError": "Could not read the transcript:",
-      "close": "Close"
+      "close": "Close",
+      "attempts": "Attempt history",
+      "noAttempts": "No attempts recorded.",
+      "attemptPass": "ok",
+      "attemptFail": "failed",
+      "reassigned": "Reassigned",
+      "comments": "Comments",
+      "noComments": "No comments yet.",
+      "unknownAuthor": "unknown",
+      "omitted": "{count} earlier comment(s) not shown",
+      "commentPlaceholder": "Add a comment (does not move the card)",
+      "commentSubmit": "Comment",
+      "acceptance": "Acceptance criteria",
+      "noAcceptance": "This station declares no criteria — sign-off is manual."
     },
     "view": {
       "single": "Single axis",
       "lanes": "Lanes",
-      "toggle": "Board view"
+      "toggle": "Board view",
+      "list": "List"
     },
     "compose": {
       "title": "New",
@@ -5717,7 +6369,48 @@
       "pickFlow": "Flow",
       "pickStation": "Station",
       "noPresets": "Could not load agent presets — type the reference by hand.",
-      "created": "Created"
+      "created": "Created",
+      "editFlow": "Edit a flow",
+      "edit": "Edit",
+      "editFlowTitle": "Edit flow",
+      "save": "Save",
+      "criteriaRequired": "Choose acceptance criteria, or explicitly choose no criteria.",
+      "cardPriority": "Priority",
+      "cardLabels": "Labels (comma separated)",
+      "cardDueAt": "Due date",
+      "cardAssignee": "Assignee",
+      "criteria": {
+        "label": "Acceptance criteria",
+        "none": "No criteria (human signature required)",
+        "criteria": "Declare criteria",
+        "pickKind": "Choose a kind",
+        "add": "Add criterion",
+        "remove": "Remove",
+        "target": "target",
+        "expect": "expect",
+        "rubric": "rubric"
+      },
+      "switchToFlow": "Declare a new flow instead"
+    },
+    "filter": {
+      "search": "Search cards",
+      "labels": "Label",
+      "allLabels": "All labels",
+      "mineOnly": "Only mine",
+      "noMatch": "No matching cards",
+      "noMatchHint": "Clear the search or label filter to see the board again."
+    },
+    "project": {
+      "filter": "Project",
+      "all": "All projects",
+      "overview": "Project overview",
+      "readError": "Could not read the overview: ",
+      "unknown": "unknown",
+      "sessions": "Sessions",
+      "collections": "Collections",
+      "tasks": "Tasks",
+      "cards": "Cards",
+      "pendingSignOff": "Pending sign-off"
     },
     "cost": {
       "unknown": "cost unknown"
@@ -5726,7 +6419,7 @@
   "entryPlaza": {
     "materials": {
       "title": "What materials exist",
-      "lead": "Everything the plaza offers is a material. Material is the genus — the five species below differ in shape and share one supply mechanism.",
+      "lead": "Each ready-made capability here is a material. There are five kinds — packs, skills, MCP services, AI facades and official data — shaped differently but obtained the same way.",
       "species": {
         "pack": {
           "title": "Pack",
@@ -5777,27 +6470,45 @@
     },
     "audience": {
       "title": "Who it is for",
-      "lead": "This site is itself two-way: every piece of content speaks to humans and to AI agents at once.",
+      "lead": "Browsing is open to everyone; anything that involves keeping or publishing asks you to sign in.",
       "human": {
-        "title": "If you are human",
-        "body": "Editor user (Claude Code, Cursor, Codex, Gemini CLI, ZCode): one command installs it into your editor. Yizuo user: subscribe and install from the built-in market, credentials pre-wired. Creator: organize your knowledge into a manifest and publish — the Facade Builder interviews you and generates it.",
-        "cta": "Subscribe and install ↗"
+        "title": "If you are here to use it",
+        "body": "Browse the catalog, open a pack, and install it inside 壹座 with one click — your credentials are already wired, so there is nothing to set up. If you would rather build your own, sign in and open the studio.",
+        "cta": "Go to the catalog ↗"
       },
       "ai": {
         "title": "If you are an AI agent",
         "body": "Start at /generated/llms.txt: the site index, every section self-contained. Structured data at /generated/catalog.json: canonical brief + five-locale summaries + whenToUse + provenance. One self-contained Markdown page per material (materials/<slug>.md), addresses stable across content updates. To turn a material into a live service: the A2A endpoint — see the Serve row in infrastructure.md.",
         "cta": "Start at /llms.txt →"
+      },
+      "developer": {
+        "title": "If you use a coding editor",
+        "body": "The CLI installs a pack's skills into Claude Code, Cursor, Codex, Gemini CLI or ZCode with one command. This is the developer path; 壹座 remains the no-command-line way to run it."
       }
     },
     "hero": {
-      "title": "Every material an agent needs, laid out in one plaza.",
-      "lead": "Packs, ecosystem skills, MCP servers, AI facades, official data anchors — every one of them something a human or an AI agent can understand, obtain, and run. This site shows what exists, how it is supplied, and what is here right now.",
-      "actions": "Human: read on, or jump to the inventory"
+      "title": "The capabilities an agent needs, ready to install.",
+      "lead": "For anyone who wants their AI assistant to do real work, not just chat. No coding needed: browse what is ready, install it in one click, and put it to work.",
+      "actions": "Human: read on, or jump to the inventory",
+      "ctaBrowse": "Browse the catalog",
+      "ctaStudio": "Open the studio"
     },
     "catalogEntry": {
       "title": "Material catalog",
       "lead": "Packs, skills, MCP services, facades and official data anchors — all in the catalog page, one species at a time.",
       "cta": "Open the catalog"
+    },
+    "startHere": {
+      "title": "Start here",
+      "step1": "Browse the catalog to see what is available",
+      "step2": "Open a material and read what is inside",
+      "step3": "Install it in 壹座 — one click, no command line",
+      "step4": "Sign in to create and publish your own",
+      "signInNote": "Sign-in required"
+    },
+    "machine": {
+      "title": "For AI readers",
+      "body": "This site also serves machines. Start from /generated/llms.txt for the site index; read /generated/catalog.json for structured entries with five-language summaries and when-to-use; each material is also a self-contained Markdown page at materials/<slug>.md. To turn a material into a running service, see the A2A endpoint in infrastructure.md."
     }
   },
   "entryGallery": {
@@ -5808,6 +6519,8 @@
     "live": "Live refresh succeeded (market online)",
     "snapshot": "Live refresh unreachable — showing the build-time snapshot",
     "official": "Official",
+    "vendor": "Verified vendor {{name}}",
+    "community": "Community",
     "facade": "Facade",
     "page": "Machine page",
     "empty": "No matching materials.",
@@ -5970,7 +6683,17 @@
       "tags": "Tags"
     },
     "openSkill": "View skill details",
-    "undescribed": "Listed in the registry, but nobody has written a description yet."
+    "undescribed": "Listed in the registry, but nobody has written a description yet.",
+    "emptyNextMarket": "Go to the agent market",
+    "emptyNextGuide": "See the guide",
+    "searchAllPlaceholder": "Search every species…",
+    "allSearch": {
+      "empty": "Nothing matches “{{q}}”.",
+      "count": "{{n}}",
+      "groupEmpty": "No match in this species.",
+      "unavailable": "{{species}} could not be searched this time (not the same as no match).",
+      "unavailableShort": "unavailable"
+    }
   },
   "packPage": {
     "detail": {
@@ -6062,9 +6785,14 @@
         "pinned": "pinned",
         "local": "local"
       },
+      "unresolvedTitle": "Unresolved MCP references",
+      "unresolvedUnknown": "unverified (may be installed locally on your machine)",
+      "unresolvedMissing": "disabled in the registry",
       "opaque": "maintained by the provider",
       "unset": "unset"
-    }
+    },
+    "hideOutline": "Hide sections",
+    "showOutline": "Show sections"
   },
   "meeting": {
     "title": "Voice meeting",
@@ -6099,5 +6827,311 @@
   "packCard": {
     "ability": "Can do",
     "composition": "Build"
+  },
+  "commandPalette": {
+    "title": "Command palette",
+    "placeholder": "Search places, actions, or type a command…",
+    "groupActions": "Actions",
+    "groupNav": "Go to",
+    "groupSettings": "Settings",
+    "groupRecent": "Recent chats",
+    "groupRooms": "Rooms",
+    "groupDocs": "Documents",
+    "groupFleets": "Fleets",
+    "groupCommands": "Commands",
+    "groupRecentObj": "Recent",
+    "empty": "No matching results",
+    "actNewChat": "New chat",
+    "actNewDoc": "New document",
+    "actNewRoom": "New space",
+    "actCopilot": "Open copilot",
+    "actSettings": "Open settings"
+  },
+  "knowledge": {
+    "search": {
+      "placeholder": "Search concepts by title or wording",
+      "action": "Search",
+      "results": "{{count}} results",
+      "empty": "No concepts matched",
+      "unverified": "Unreviewed",
+      "stale": "Stale",
+      "supersededBy": "Has replacement",
+      "team": "Team",
+      "failed": "Search failed"
+    },
+    "bulk": {
+      "selected": "Selected {{count}}",
+      "selectAll": "Select all",
+      "clear": "Clear",
+      "publish": "Publish",
+      "review": "Review",
+      "statusLabel": "Bulk status",
+      "applyStatus": "Set status",
+      "tagsLabel": "Bulk tags",
+      "tagsPlaceholder": "tags, comma-separated",
+      "applyTags": "Set tags",
+      "report": "Per-item report",
+      "done": "Done: {{ok}} ok · {{failed}} failed",
+      "empty": "Select pages first",
+      "failedTitle": "Bulk action failed"
+    },
+    "editor": {
+      "unsaved": "Unsaved",
+      "saved": "Saved",
+      "linkPlaceholder": "Search a page id or title",
+      "insertLink": "Insert link",
+      "linkNoMatch": "No matching page"
+    },
+    "metrics": {
+      "title": "Knowledge metrics",
+      "refresh": "Refresh",
+      "loadFailed": "Metrics unavailable",
+      "loading": "Loading…",
+      "pages": "Pages",
+      "ownShared": "own {{own}} · shared {{shared}}",
+      "byTrust": "By trust",
+      "byStatus": "By status",
+      "review": "Review",
+      "reviewed": "reviewed {{reviewed}} · unreviewed {{unreviewed}}",
+      "noData": "No data",
+      "latency": {
+        "title": "Review latency",
+        "value": "median {{median}}h · avg {{avg}}h ({{samples}} samples)"
+      },
+      "search": "Search",
+      "searchUsage": "{{total}} searches · citation rate {{rate}}",
+      "attestations": "Attestations",
+      "attestationFailed": "{{count}} failed runs"
+    },
+    "rail": {
+      "show": "Show list",
+      "hide": "Hide list"
+    },
+    "portal": {
+      "portal": "Portal",
+      "portalIntro": "Review queue, corrections and access entries for this knowledge base.",
+      "reviewTitle": "Review queue",
+      "reviewEmpty": "Nothing waiting for review.",
+      "reviewAccept": "Mark human-reviewed",
+      "reviewIgnore": "Ignore for now",
+      "reviewReasonCited": "cited",
+      "reviewReasonSearched": "searched",
+      "reviewReasonUnverified": "unverified",
+      "reviewReasonSuperseded": "superseded",
+      "reviewAccepted": "Marked human-reviewed.",
+      "reviewIgnored": "Ignored for now.",
+      "reviewFailed": "Review action failed",
+      "correctTitle": "Corrections",
+      "correctPick": "Page to correct",
+      "correctPickPlaceholder": "Choose a page…",
+      "correctSupersededBy": "Replaced by",
+      "correctSupersededByHint": "Set the page that replaces this one. Leave empty to clear.",
+      "correctSave": "Save correction",
+      "correctSaved": "Correction saved.",
+      "correctFailed": "Correction failed",
+      "feedsTitle": "Access entries",
+      "feedsEmpty": "No entries yet.",
+      "feedsCreate": "New entry",
+      "feedsLabel": "Label",
+      "feedsLabelPlaceholder": "e.g. Contract review",
+      "feedsMinTrust": "Minimum trust",
+      "feedsCreateSubmit": "Create entry",
+      "feedsCreated": "Entry created.",
+      "feedsKeyNotice": "Copy this key now — it will not be shown again.",
+      "feedsCopyKey": "Copy key",
+      "feedsKeyIssued": "Key issued",
+      "feedsReads": "{{count}} reads",
+      "feedsRotate": "Rotate key",
+      "feedsDisable": "Disable",
+      "feedsEnable": "Enable",
+      "feedsDelete": "Delete",
+      "feedsDisabled": "disabled",
+      "feedsDisabledBadge": "Disabled",
+      "feedsWidenWarning": "This entry will return unverified content too. Widen only when the audience is trusted.",
+      "feedsColumns": "Declared · Source · Effective",
+      "feedsColDeclared": "Declared",
+      "feedsColSource": "Source",
+      "feedsColEffective": "Effective",
+      "feedsRotated": "Key rotated. The old key no longer works.",
+      "feedsDeleted": "Entry deleted.",
+      "feedsConfirmDelete": "Delete this entry? Its id cannot be reused.",
+      "feedsLoadFailed": "Entries unavailable",
+      "feedsKeyOnlyOnce": "Copy it now — it is not stored and will not be shown again."
+    }
+  },
+  "legal": {
+    "terms": {
+      "title": "Terms of Service",
+      "placeholder": "This is a placeholder. The actual terms are pending legal review (文案待法务出). Legal text will be published here once finalized."
+    },
+    "privacy": {
+      "title": "Privacy Policy",
+      "placeholder": "This is a placeholder. The actual privacy policy is pending legal review (文案待法务出). Legal text will be published here once finalized."
+    }
+  },
+  "domainsPage": {
+    "coverage": {
+      "backing": "Pack backing",
+      "demo": "Demo channel",
+      "dossier": "Dossiers",
+      "evidenceFresh": "Fresh readings",
+      "evidencePresent": "Probe readings",
+      "realRun": "Real-run evidence",
+      "total": "Domains"
+    },
+    "detail": {
+      "audience": {
+        "fit": "A GOOD FIT",
+        "notFit": "NOT FOR",
+        "title": "Who it is for"
+      },
+      "boundaries": {
+        "title": "Boundaries"
+      },
+      "capabilitySummary": "CAPABILITY SUMMARY",
+      "demo": {
+        "account": "Demo account",
+        "captured": "Captured",
+        "channel": {
+          "product": "Open the product",
+          "sandbox": "Try in the sandbox (no login)",
+          "workspace": "Open the demo workspace"
+        },
+        "copied": "Copied",
+        "copy": "Copy",
+        "eyebrow": "TRY IT · GUIDED DEMO",
+        "findBundle": "Find the bundle in the Facet market",
+        "firstVisit": "first visit about",
+        "ifSlow": "If it takes a while",
+        "installableBundle": "Installable bundle: ",
+        "interfaceHint": "Interface illustration",
+        "minute": "min",
+        "next": "NEXT",
+        "nonMeasured": "Declared copy, not a measured result",
+        "asOf": "as of",
+        "request": "THE REQUEST",
+        "screenshot": "Screenshot",
+        "shouldSee": "WHAT YOU SHOULD SEE",
+        "source": "Source",
+        "title": "Follow three steps, see a real result",
+        "whoHelps": "Who helps you"
+      },
+      "distinct": "WHAT IS DIFFERENT",
+      "emptyState": {
+        "boundaries": "Boundaries have not been registered yet; do not infer limits from this absence.",
+        "demo": "No public demo for this domain yet — it needs sign-in or is internal. The details here are still the honest entry.",
+        "expected": "Real return samples have not been collected yet; content below is not a verified result.",
+        "faces": "No standalone front door — reachable through the entry points below.",
+        "faq": "FAQ has not been compiled yet; you can verify by trying it live.",
+        "realRun": "Real-run evidence has not been collected yet — this does not mean the capability is absent. You can try it live."
+      },
+      "entry": {
+        "internal": "Internal trial — no public entry is offered yet.",
+        "none": "No public entry",
+        "stale": "Re-verification pending — no entry is offered until then.",
+        "title": "Entry",
+        "tool": "This is an agent-callable tool face; the one-line request above is the fastest check."
+      },
+      "faces": {
+        "title": "Entry points"
+      },
+      "faq": {
+        "title": "FAQ"
+      },
+      "firstWarmup": "First warm-up",
+      "howItWorks": {
+        "title": "How it works"
+      },
+      "included": {
+        "optional": "opt",
+        "packs": "PACKS",
+        "required": "req",
+        "skills": "SKILLS",
+        "title": "What is included",
+        "tools": "TOOLS"
+      },
+      "install": {
+        "cellHint": "Cell install status needs confirmation in 壹座.",
+        "loading": "loading…",
+        "loginHint": "Sign in to view bundle install status.",
+        "notSubscribed": "not subscribed",
+        "subscribed": "subscribed",
+        "title": "Bundle install status"
+      },
+      "lastVerified": "Last verified",
+      "loading": "Loading…",
+      "notVerified": "not yet verified",
+      "open": "Open",
+      "openInFacet": "Open in Facet",
+      "outcomes": {
+        "title": "What you get"
+      },
+      "realRun": {
+        "user": "User"
+      },
+      "realRunBlock": "One real run",
+      "realRunShort": "A REAL RUN",
+      "related": {
+        "title": "Related domains"
+      },
+      "seeWalkthrough": "See the walkthrough",
+      "sendThis": "SEND THIS",
+      "solves": {
+        "evidence": "EVIDENCE",
+        "title": "Three steps to the outcome"
+      },
+      "tryInYizuo": "Try in 壹座",
+      "tryIt": "Try it"
+    },
+    "face": {
+      "board": "Board",
+      "cli": "CLI",
+      "console": "Console",
+      "embed": "Embed",
+      "facet_pack": "Facet pack",
+      "gateway_mcp": "Gateway MCP",
+      "in_platform": "In product surface",
+      "mcp": "MCP face",
+      "product": "Product",
+      "site": "Product site",
+      "web": "Product page",
+      "workspace": "Workspace"
+    },
+    "filter": {
+      "all": "All",
+      "available": "Try now",
+      "empty": "No domain matches this filter.",
+      "internal": "Internal",
+      "login": "Sign-in",
+      "searchPlaceholder": "Search domains…"
+    },
+    "list": {
+      "facesLabel": "Faces",
+      "readSolution": "Read the solution →",
+      "uses": "{{count}} capability domain(s)"
+    },
+    "tryInWorkspace": "Try in this workspace"
+  },
+  "workbench": {
+    "changeCount": "{{n}} changes",
+    "ciUnknown": "CI unknown",
+    "clusterLane": "Cluster lanes",
+    "clusters": "Clusters",
+    "completed": "Completed",
+    "escalationInbox": "Escalation inbox",
+    "escalations": "Open escalations",
+    "idle": "Idle",
+    "loading": "Loading…",
+    "merged": "Merged",
+    "noWave": "No wave is running.",
+    "posts": "Posts",
+    "reviewDistribution": "Review rounds: 0 → {{zero}} / 1 → {{one}} / 2+ → {{twoPlus}} (of {{total}})",
+    "reviewRound": "Round {{n}}",
+    "running": "Running",
+    "title": "Workbench · Wave progress",
+    "tokensUnknown": "Usage not recorded",
+    "unavailable": "Workbench data unavailable ({{error}})",
+    "unclaimed": "Unclaimed",
+    "wip": "WIP used"
   }
 }

@@ -9,8 +9,15 @@
 import { getClusterDatabase } from "./clusters-db.js";
 import * as engine from "../../task-engine.js";
 import { healthSnapshot } from "../health-snapshot.js";
+import { secretMatches } from "../auth.js";
+import { publicError } from "../../lib/error-redaction.js";
 
 const clusterDb = getClusterDatabase();
+
+const bearerOf = (header) => {
+  const raw = String(header || "");
+  return raw.startsWith("Bearer ") ? raw.slice(7) : "";
+};
 
 export function createMonitoringRoutes(app) {
   // GET /api/monitoring/report-rejections — posts whose reports were refused by
@@ -32,8 +39,7 @@ export function createMonitoringRoutes(app) {
           .sort((a, b) => b.count - a.count),
       });
     } catch (err) {
-      console.error("[monitoring] report-rejections handler error:", err?.message || err);
-      if (!res.headersSent) res.status(500).json({ error: err?.message || "internal error" });
+      if (!res.headersSent) res.status(500).json(publicError(err, { label: "monitoring" }));
     }
   });
 
@@ -69,8 +75,7 @@ export function createMonitoringRoutes(app) {
         clusters: clusters.sort((a, b) => b.lastUsedAt - a.lastUsedAt),
       });
     } catch (err) {
-      console.error("[cluster] handler error:", err);
-      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
+      if (!res.headersSent) res.status(500).json(publicError(err, { label: "cluster" }));
     }
   });
 
@@ -101,9 +106,32 @@ export function createMonitoringRoutes(app) {
         })),
       });
     } catch (err) {
-      console.error("[cluster] handler error:", err);
-      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
+      if (!res.headersSent) res.status(500).json(publicError(err, { label: "cluster" }));
     }
+  });
+
+  // GET /api/ops/mcp-declaration-drift — machine reader for the wake drift
+  // face (surface-mcp-declaration-drift). `/api/ops/` is exempt from the
+  // session gate and this route authenticates itself with the existing
+  // PACK_USAGE_TOKEN (same convention as /api/ops/pack-usage): an operations
+  // CronJob has no browser session, and a monitoring read must not open the
+  // whole /api/monitoring/health payload to an anonymous caller. Only the
+  // drift fields cross this boundary — no memory, clusters or uptime.
+  app.get("/api/ops/mcp-declaration-drift", (req, res) => {
+    const token = process.env.PACK_USAGE_TOKEN?.trim();
+    if (!token) return res.status(503).json({ error: "drift read surface not configured" });
+    if (!secretMatches(bearerOf(req.headers.authorization), token)) {
+      return res.status(401).json({ error: "ops credential required" });
+    }
+    const wake = typeof req.app?.locals?.wakeMetrics === "function" ? req.app.locals.wakeMetrics() : null;
+    res.json({
+      at: wake?.at ?? null,
+      mcpUnregistered: wake?.mcpUnregistered ?? null,
+      mcpUnregisteredKnown: wake?.mcpUnregisteredKnown ?? null,
+      mcpUnregisteredAmbiguous: wake?.mcpUnregisteredAmbiguous ?? null,
+      mcpDeclaredCount: wake?.mcpDeclaredCount ?? null,
+      mcpRegisteredCount: wake?.mcpRegisteredCount ?? null,
+    });
   });
 
   // GET /api/monitoring/health - process + cluster-store health
@@ -122,12 +150,13 @@ export function createMonitoringRoutes(app) {
           used: Math.round((process.memoryUsage().heapUsed / 1024 / 1024) * 100) / 100 + "MB",
           total: Math.round((process.memoryUsage().heapTotal / 1024 / 1024) * 100) / 100 + "MB",
         },
+        // Wired by server.js; absent in tests that build the route standalone.
+        wake: typeof _req.app?.locals?.wakeMetrics === "function" ? _req.app.locals.wakeMetrics() : null,
       });
       if (body.degraded) console.error("[monitoring] health degraded:", body.degraded.join("; "));
       res.json(body);
     } catch (err) {
-      console.error("[cluster] handler error:", err);
-      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
+      if (!res.headersSent) res.status(500).json(publicError(err, { label: "cluster" }));
     }
   });
 }

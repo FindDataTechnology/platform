@@ -1,0 +1,65 @@
+# Publish @finddatatechnology/chat-kit via npm OIDC trusted publishing.
+#
+# Replaces manual `npm publish` from a maintainer machine (unify-outward-
+# conversation-windows §1.2).
+#
+# Trigger
+#   * push tag `chat-kit-v<version>`  → build + publish
+#   * workflow_dispatch               → build + `npm pack --dry-run` (default);
+#                                       type `publish` in `confirm` to publish.
+#
+# Auth: OIDC trusted publishing — no npm token secret. One-time setup (only an
+# npm package owner can do this): on the package's npmjs.com page →
+# Settings → Trusted Publisher, register
+#   GitHub org FindDataTechnology · repo platform · workflow chat-kit-publish.yml
+# The private source repo cannot run Actions, so CI runs from
+# the public snapshot `FindDataTechnology/platform`, which is why the trusted
+# publisher names that repo, not the source.
+#
+# To release: bump packages/chat-kit/package.json, commit, tag
+# `chat-kit-v<version>`, push the tag to `platform`.
+name: chat-kit-publish
+
+on:
+  push:
+    tags: ["chat-kit-v*"]
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type `publish` to actually publish; leave empty for a dry run"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/chat-kit
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: "https://registry.npmjs.org"
+      - name: Install
+        run: npm install --no-audit --no-fund
+      - name: Build
+        run: npm run build
+      - name: Dry run
+        if: github.event_name == 'workflow_dispatch' && inputs.confirm != 'publish'
+        run: npm pack --dry-run
+      # Trusted publishing needs npm >= 11.5.1; the runner's bundled npm 10
+      # cannot do the OIDC exchange.
+      - name: Ensure npm supports trusted publishing
+        if: github.event_name == 'push' || inputs.confirm == 'publish'
+        run: npm install -g npm@^11
+      - name: Publish @finddatatechnology/chat-kit
+        if: github.event_name == 'push' || inputs.confirm == 'publish'
+        env:
+          PUBLISH_FLAGS: ${{ github.event.repository.visibility == 'public' && '--provenance' || '' }}
+        run: npm publish --access public ${{ env.PUBLISH_FLAGS }}

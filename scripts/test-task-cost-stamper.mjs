@@ -89,6 +89,32 @@ test("token components are itemized and priced", async () => {
   assert.equal(cost.tokensTotal, 128);
 });
 
+test("a token-bearing component with no price is partial, never a complete price_table", async () => {
+  clearUsageCacheForTests();
+  const store = db();
+  // cacheWrite has tokens but the table has no write price: the old code summed
+  // it as 0 and still stamped basis=price_table, so the short number read as
+  // complete.
+  const partialPrices = { m1: { input: 1, output: 2, cacheRead: 0.1, cacheWrite: null } };
+  const history = [{ time: "2026-01-01T00:00:00.000Z", tokens: { input: 10, output: 5, cacheWriteTokens: 100 } }];
+  await stampTaskCosts({ db: store, env: {}, modelPrices: partialPrices, tasks: [task(history, { model: "m1" })] });
+  const cost = store.getCost(CARD);
+  assert.equal(cost.basis, "partial", "a missing price must not read as a complete table figure");
+  assert.equal(cost.source, "partial", "source must not claim price_table for a partial sum");
+  assert.equal(cost.valueUsd, 10 + 10, "the known components still price");
+  assert.match(String(cost.reason), /partial: no price for cacheWrite/);
+});
+
+test("an explicit zero price is free, not partial", async () => {
+  clearUsageCacheForTests();
+  const store = db();
+  const freePrices = { m1: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
+  await stampTaskCosts({ db: store, env: {}, modelPrices: freePrices, tasks: [task([tokens()], { model: "m1" })] });
+  const cost = store.getCost(CARD);
+  assert.equal(cost.basis, "free");
+  assert.equal(cost.valueUsd, 0);
+});
+
 test("a card with no execution leaves no row", async () => {
   const store = db();
   await stampTaskCosts({ db: store, env: {}, modelPrices: prices, tasks: [task([])] });

@@ -35,7 +35,7 @@ const MACHINE_ROW_SILENT = {
   health: { silence: "silent", alerts: [{ kind: "silent", lastSeenAt: NOW - 3600_000 }], divergenceStreak: 0, lastSeenAt: NOW - 3600_000 },
 };
 
-function machineDetail({ desired = [], deployments = null, rejects = [] } = {}) {
+function machineDetail({ desired = [], deployments = null, rejects = [], workspace = null, claims = null } = {}) {
   return {
     deviceId: "dev-alpha",
     detail: {
@@ -47,6 +47,8 @@ function machineDetail({ desired = [], deployments = null, rejects = [] } = {}) 
       ],
       agents: [{ key: "packs/probe/probe-worker", state: "serving", port: 8805, version: 1 }],
       merge: { desiredVersionSeen: 3, rejects },
+      ...(workspace ? { workspace } : {}),
+      ...(claims ? { workspace_claims: claims } : {}),
     },
     desired: { version: 3, entries: desired, updatedAt: NOW - 60_000 },
     health: { silence: "online", alerts: [], divergenceStreak: 0, lastSeenAt: NOW - 30_000 },
@@ -215,4 +217,36 @@ test("fleet page: provenance badges render when paired, absent when uplink off",
   await page.reload();
   await expect(page.getByTestId("fleet-page")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId("fleet-candidate-provenance")).toHaveCount(0);
+});
+
+// ── Shared workspace section (openspec: shared-agent-workspace 2.3) ──────────
+test("detail drawer: shared workspace section shows disk root, members, and claim snapshot", async ({ page }) => {
+  mockMachines(page, {
+    detail: machineDetail({
+      workspace: { root: "/srv/team-ws", members: ["a1", "a2"] },
+      claims: [
+        { unit: "task-1", holder: "a1", state: "running", age: 5 },
+        { unit: "task-2", holder: "a2", state: "stalled", age: 200 },
+      ],
+    }),
+  });
+  await page.goto("/machines");
+  await page.getByTestId("machine-row-dev-alpha").click();
+  await expect(page.getByTestId("machine-detail-overlay")).toBeVisible();
+
+  const ws = page.getByTestId("machine-workspace");
+  await expect(ws).toBeVisible();
+  await expect(page.getByTestId("machine-workspace-root")).toContainText("/srv/team-ws");
+  await expect(page.getByTestId("machine-workspace-root")).toContainText("a1");
+  const claims = page.getByTestId("machine-workspace-claims");
+  await expect(claims).toContainText("task-1");
+  await expect(claims).toContainText("task-2");
+});
+
+test("detail drawer: no workspace → section explains none, no claim list", async ({ page }) => {
+  mockMachines(page, { detail: machineDetail() });
+  await page.goto("/machines");
+  await page.getByTestId("machine-row-dev-alpha").click();
+  await expect(page.getByTestId("machine-workspace")).toBeVisible();
+  await expect(page.getByTestId("machine-workspace-claims")).toHaveCount(0);
 });

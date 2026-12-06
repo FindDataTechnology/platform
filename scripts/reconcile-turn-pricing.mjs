@@ -21,8 +21,8 @@
 // never writes anything.
 
 import path from "node:path";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import fs from "node:fs";
-import { pathToFileURL } from "node:url";
 import Database from "better-sqlite3";
 import { createSub2apiClient } from "../lib/sub2api-admin.js";
 
@@ -180,7 +180,7 @@ async function main({ client, ownerEmail, day, laneKeyArg = null }) {
   if (over) console.warn(`[reconcile] WARN drift ${factor.toFixed(3)} beyond ±${warnLine} — residual = non-fleet usage + unpriced samples + excluded multipliers; calibration is a human call`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isEntrypoint(import.meta.url)) {
   const argv = process.argv.slice(2);
   const flagIdx = argv.indexOf("--lane-key");
   const laneKeyArg = flagIdx >= 0 ? (argv.splice(flagIdx, 2)[1] ?? "") : null;

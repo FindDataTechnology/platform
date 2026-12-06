@@ -139,9 +139,17 @@ export function ChatHeader({ send }: Props) {
   // no longer on the roster falls back to its raw id.
   const sessionPresetId = session.agentPreset || currentPreset;
   const rosterRow = presets.find((p) => p.id === sessionPresetId);
+  // A session whose named preset is no longer offered (the plain `standard`
+  // row is no longer a picker choice — first-agent-default) still has to read
+  // honestly: the roster row's localized name when it exists, the plain
+  // assistant's name for `standard`, the raw id only as the last resort.
   const presetLabel =
     sessionPresetId &&
-    (rosterRow ? presetDisplayName(rosterRow, t) : sessionPresetId);
+    (rosterRow
+      ? presetDisplayName(rosterRow, t)
+      : sessionPresetId === "standard"
+        ? t("chat.assistant.plainName")
+        : sessionPresetId);
 
   return (
     <header

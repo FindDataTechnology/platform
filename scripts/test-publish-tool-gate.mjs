@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const { declaredToolsByServer, toolGateErrors, probeMcpToolNames, namedMcpTools, toolFaceErrors, toolClosureErrors } = await import("../lib/publish-tool-gate.js");
+const { declaredToolsByServer, toolGateErrors, probeMcpToolNames, namedMcpTools, toolFaceErrors, toolClosureErrors, skillEligibilityWarnings } = await import("../lib/publish-tool-gate.js");
 const { registryServerIndex } = await import("../registry-bridge.js");
 
 const manifestWith = (mcpServers, agents = []) => ({
@@ -349,4 +349,44 @@ test("tool closure: a named tool outside the declaration fails, fullSurface is e
   assert.deepEqual(closure({ registryName: "srv-a" }), []);
   // A server the pack never references is the server-level closure's concern.
   assert.deepEqual(toolClosureErrors({ ...base, mcpServers: [] }), []);
+});
+
+test("skill eligibility: non-empty candidate list missing the skill WARNS, never errors", () => {
+  const manifest = {
+    name: "柏讯 · 证券行业观察",
+    mcpServers: [{ registryName: "wire-ops-mcp", allowTools: ["wire_datasets_list"] }],
+    skills: [{ name: "securities-market-structure-read", content: "call mcp__wire-ops-mcp__wire_datasets_list" }],
+  };
+  const { warnings, skipped } = skillEligibilityWarnings(manifest, new Map([["wire-ops-mcp", ["other-skill"]]]));
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0].warning, /securities-market-structure-read/);
+  assert.match(warnings[0].warning, /wire-ops-mcp/);
+  assert.match(warnings[0].warning, /wire_datasets_list/);
+  assert.equal(warnings[0].code, "skill_not_in_eligible_list");
+  assert.deepEqual(skipped, []);
+});
+
+test("skill eligibility: skill in the list, or an empty/absent list, is silent", () => {
+  const manifest = (skill) => ({
+    name: "p",
+    mcpServers: [{ registryName: "srv-a", allowTools: ["read"] }],
+    skills: [{ name: skill, content: "call mcp__srv-a__read" }],
+  });
+  // Present in the non-empty list → no warning.
+  assert.deepEqual(skillEligibilityWarnings(manifest("s1"), new Map([["srv-a", ["s1"]]])).warnings, []);
+  // Empty list = no constraint.
+  assert.deepEqual(skillEligibilityWarnings(manifest("s1"), new Map([["srv-a", []]])).warnings, []);
+  // Absent key inside a found source behaves the same.
+  assert.deepEqual(skillEligibilityWarnings(manifest("s1"), new Map([["srv-a", null]])).warnings, []);
+});
+
+test("skill eligibility: a server with no tool-surface source is skipped, not guessed", () => {
+  const manifest = {
+    name: "p",
+    mcpServers: [{ registryName: "unknown-srv", allowTools: ["read"] }],
+    skills: [{ name: "s1", content: "call mcp__unknown-srv__read" }],
+  };
+  const { warnings, skipped } = skillEligibilityWarnings(manifest, new Map());
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(skipped, ["unknown-srv"]);
 });

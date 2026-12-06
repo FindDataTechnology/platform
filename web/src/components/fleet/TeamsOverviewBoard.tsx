@@ -17,8 +17,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { InputRequestInbox } from "@/components/fleet/InputRequestInbox";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { UnavailableState } from "@/components/ui/states-kit";
 import { MiniFleetFormation } from "@/components/FleetGraph";
 import { fetchCrossLineSpend, type CrossLineSpend } from "@/lib/fleet-owner-api";
+import { objectUrl } from "@/lib/object-links";
+import { ObjectSummary } from "@/components/fleet/ObjectSummary";
 
 interface RosterFleet {
   id: string;
@@ -34,7 +37,10 @@ interface RosterFleet {
 interface OverviewFleet {
   id: string;
   counts: { onDuty: number; paused: number; missing: number; vacant: number; passive: number; failing: number; total: number };
-  openDecisions: { count: number; top: { question: string; severity: string; memberTitle: string | null }[] };
+  // Number everywhere (fix-fleets-overview-truncation): never the old
+  // {count, top} object, so consumers cannot read the wrong shape as 0/NaN.
+  openDecisions: number;
+  openDecisionTop?: { id: string; question: string; severity: string; state: string; suggestedDeadline: string | null; memberTitle: string | null }[];
   // Formation summary (add-teams-hub-formation-board): compact nodes + edges
   // from the same read the cockpit draws. Absent on older servers — the
   // formation view then says so instead of rendering an empty grid.
@@ -64,18 +70,6 @@ function isAbnormal(o?: OverviewFleet, b?: BoardFleet): boolean {
   if (counts && ABNORMAL_KEYS.some((k) => (counts[k] ?? 0) > 0)) return true;
   if ((b?.failing ?? 0) > 0) return true;
   return false;
-}
-
-function SourceError({ testId, onRetry }: { testId: string; onRetry: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <span className="inline-flex items-center gap-2 text-xs text-muted-foreground" data-testid={testId}>
-      {t("agentTeams.overview.sourceUnavailable")}
-      <Button variant="ghost" size="sm" className="h-5 px-2 text-xs" onClick={onRetry}>
-        {t("agentTeams.overview.retry")}
-      </Button>
-    </span>
-  );
 }
 
 // 跨线花费区 (add-owner-cross-line-view 2.2)：六格按线分组。任一线 degraded
@@ -128,13 +122,32 @@ function CrossLineSpendSection({
   onRetry: () => void;
 }) {
   const { t } = useTranslation();
+  // Slow-state honesty (cut-fleet-owner-board-cost 4.1): the cross-line read can
+  // take seconds; after 3s say so and offer a retry instead of spinning forever.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (xline.data || xline.error) {
+      setSlow(false);
+      return;
+    }
+    const id = setTimeout(() => setSlow(true), 3000);
+    return () => clearTimeout(id);
+  }, [xline.data, xline.error]);
   return (
     <div className="rounded-md border border-border bg-muted/30 p-3" data-testid="teams-xline-spend">
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm font-medium" data-testid="teams-xline-title">
           {t("agentTeams.overview.xlineTitle")}
         </span>
-        {xline.error ? <SourceError testId="teams-xline-error" onRetry={onRetry} /> : null}
+        {xline.error ? (
+          <UnavailableState
+            className="border-0 bg-transparent px-0 py-0 text-right"
+            title={t("agentTeams.overview.sourceUnavailable")}
+            onRetry={onRetry}
+            retryLabel={t("agentTeams.overview.retry")}
+            data-testid="teams-xline-error"
+          />
+        ) : null}
       </div>
       {xline.data ? (
         <div className="mt-2 grid gap-2 sm:grid-cols-3">
@@ -146,7 +159,7 @@ function CrossLineSpendSection({
               <div
                 key={l.line}
                 data-testid={`teams-xline-${l.line}`}
-                className={`rounded-md border p-2 text-xs ${l.status === "degraded" ? "border-destructive/40" : "border-border"}`}
+                className={`rounded-lg border p-2 text-xs ${l.status === "degraded" ? "border-warning/40 bg-warning/5" : "border-border/70"}`}
               >
                 <div className="flex items-center justify-between gap-1">
                   <span className="font-medium">{t(`agentTeams.overview.xline.${l.line}`)}</span>
@@ -185,7 +198,14 @@ function CrossLineSpendSection({
           })}
         </div>
       ) : !xline.error ? (
-        <p className="mt-2 text-xs text-muted-foreground">{t("agentTeams.overview.loading")}</p>
+        <p className="mt-2 flex items-center gap-2 text-xs text-muted-foreground" data-testid={slow ? "teams-xline-slow" : undefined}>
+          {slow ? t("agentTeams.overview.slowRetry") : t("agentTeams.overview.loading")}
+          {slow ? (
+            <Button variant="ghost" size="sm" className="h-5 px-2 text-xs" onClick={onRetry}>
+              {t("agentTeams.overview.retry")}
+            </Button>
+          ) : null}
+        </p>
       ) : null}
     </div>
   );
@@ -208,7 +228,14 @@ export function TeamsOverviewBoard({
 }) {
   const { t } = useTranslation();
   const [overview, setOverview] = useState<Source<OverviewFleet[]>>({ data: null, error: null });
+  // Whether this overview covered every fleet (fix-fleets-overview-truncation).
+  // The server caps its sampled projection; when it does, the anomaly count is
+  // a PARTIAL verdict and must be labelled, never passed off as the total.
+  const [coverage, setCoverage] = useState<{ total: number; returned: number; truncated: boolean } | null>(null);
   const [board, setBoard] = useState<Source<BoardFleet[]>>({ data: null, error: null });
+  // Board projection time (cut-fleet-owner-board-cost 3.1): the server may serve
+  // a short-TTL cached projection, so the UI shows how fresh the numbers are.
+  const [boardSampledAt, setBoardSampledAt] = useState<number | null>(null);
   // 跨线花费第四路 (add-owner-cross-line-view 2.2)：与既有三路并列独立降级。
   const [xline, setXline] = useState<Source<CrossLineSpend>>({ data: null, error: null });
   // View mode (add-teams-hub-formation-board 2.2): card list ↔ formation grid.
@@ -233,11 +260,18 @@ export function TeamsOverviewBoard({
 
   const loadOverview = useCallback(async () => {
     setOverview({ data: null, error: null });
+    setCoverage(null);
     try {
       const r = await fetch("/api/fleets/overview");
       if (!r.ok) throw new Error(`overview ${r.status}`);
       const body = await r.json();
-      setOverview({ data: body.fleets ?? [], error: null });
+      const rows: OverviewFleet[] = body.fleets ?? [];
+      setOverview({ data: rows, error: null });
+      setCoverage({
+        total: Number(body.total) || rows.length,
+        returned: Number(body.returned) || rows.length,
+        truncated: body.truncated === true,
+      });
     } catch (e) {
       setOverview({ data: null, error: String((e as Error).message ?? e) });
     }
@@ -250,6 +284,7 @@ export function TeamsOverviewBoard({
       if (!r.ok) throw new Error(`board ${r.status}`);
       const body = await r.json();
       setBoard({ data: body.fleets ?? [], error: null });
+      setBoardSampledAt(typeof body.sampledAt === "number" ? body.sampledAt : Date.now());
     } catch (e) {
       setBoard({ data: null, error: String((e as Error).message ?? e) });
     }
@@ -304,8 +339,9 @@ export function TeamsOverviewBoard({
     const running = roster.filter((f) => f.state === "active").length;
     const runs24h = roster.reduce((n, f) => n + (f.spend?.windows?.["24h"]?.runs ?? 0), 0);
     const overviewKnown = overview.data !== null;
-    return { decisions, abnormal, running, runs24h, overviewKnown, total: roster.length };
-  }, [roster, cards, overview.data]);
+    const overviewTruncated = overviewKnown && coverage?.truncated === true;
+    return { decisions, abnormal, running, runs24h, overviewKnown, overviewTruncated, total: roster.length };
+  }, [roster, cards, overview.data, coverage]);
 
   if (roster.length === 0 && !rosterError) {
     return (
@@ -325,25 +361,41 @@ export function TeamsOverviewBoard({
     <div className="space-y-4" data-testid="teams-overview">
       {/* 待填表的收件箱（add-input-request-cards 4.6）：与待拍板并列的一格。 */}
       <InputRequestInbox />
-      <div className="flex flex-wrap items-center gap-3 rounded-md border border-border bg-muted/30 px-4 py-3" data-testid="teams-summary-strip">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-border/70 bg-card px-4 py-3" data-testid="teams-summary-strip">
         <span className="text-sm font-medium">{t("agentTeams.overview.summaryTitle")}</span>
-        <span className="text-sm" data-testid="teams-summary-total">
+        <span className="text-sm text-muted-foreground" data-testid="teams-summary-total">
           {t("agentTeams.overview.total", { count: totals.total })}
         </span>
-        <span className="text-sm" data-testid="teams-summary-running">
+        <span className="text-sm text-muted-foreground" data-testid="teams-summary-running">
           {t("agentTeams.overview.running", { count: totals.running })}
         </span>
-        <span className="text-sm" data-testid="teams-summary-abnormal">
+        <span
+          className={`text-sm ${totals.overviewKnown && totals.abnormal > 0 ? "font-medium text-warning" : "text-muted-foreground"}`}
+          data-testid="teams-summary-abnormal"
+          data-partial={totals.overviewTruncated || undefined}
+        >
           {totals.overviewKnown
-            ? t("agentTeams.overview.abnormal", { count: totals.abnormal })
+            ? totals.overviewTruncated
+              ? t("agentTeams.overview.abnormalPartial", { count: totals.abnormal })
+              : t("agentTeams.overview.abnormal", { count: totals.abnormal })
             : t("agentTeams.overview.abnormalUnknown")}
         </span>
-        <span className="text-sm" data-testid="teams-summary-decisions">
+        {totals.overviewTruncated ? (
+          <span className="text-xs text-muted-foreground" data-testid="teams-summary-coverage">
+            {t("agentTeams.overview.coveragePartial", { returned: coverage?.returned ?? 0, total: coverage?.total ?? totals.total })}
+          </span>
+        ) : null}
+        <span className="text-sm text-muted-foreground" data-testid="teams-summary-decisions">
           {t("agentTeams.overview.decisions", { count: totals.decisions })}
         </span>
-        <span className="text-sm" data-testid="teams-summary-runs">
+        <span className="text-sm text-muted-foreground" data-testid="teams-summary-runs">
           {t("agentTeams.overview.runs24h", { count: totals.runs24h })}
         </span>
+        {boardSampledAt ? (
+          <span className="text-xs text-muted-foreground" data-testid="teams-board-sampled-at">
+            {t("agentTeams.overview.boardSampledAt", { time: new Date(boardSampledAt).toLocaleTimeString() })}
+          </span>
+        ) : null}
         <span className="ml-auto flex items-center gap-2">
           {/* View switch (2.2): cards ↔ formation; the choice persists. */}
           <span className="flex overflow-hidden rounded-md border border-border" data-testid="teams-view-mode">
@@ -390,9 +442,12 @@ export function TeamsOverviewBoard({
            card list keeps working — three-source independent degradation. */
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="teams-formation-grid">
           {overview.error ? (
-            <div className="rounded-md border border-border bg-muted/30 p-3">
-              <SourceError testId="teams-formation-error" onRetry={loadOverview} />
-            </div>
+            <UnavailableState
+              title={t("agentTeams.overview.sourceUnavailable")}
+              onRetry={loadOverview}
+              retryLabel={t("agentTeams.overview.retry")}
+              data-testid="teams-formation-error"
+            />
           ) : null}
           {cards.map(({ f, o }) => {
             const abnormal = isAbnormal(o, undefined);
@@ -453,15 +508,15 @@ export function TeamsOverviewBoard({
               type="button"
               data-testid={`teams-card-${f.id}`}
               onClick={() => onSelect(f.id)}
-              className={`rounded-md border p-3 text-left transition-colors hover:bg-muted/50 ${
-                abnormal ? "border-destructive/50" : "border-border"
+              className={`group flex h-full flex-col gap-2 rounded-lg border p-3.5 text-left transition-colors hover:bg-muted/40 ${
+                abnormal ? "border-destructive/40" : "border-border/70"
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-sm font-medium">{f.name}</span>
-                <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs">{f.state}</span>
+              <div className="flex items-start justify-between gap-2">
+                <span className="min-w-0 truncate text-sm font-semibold text-foreground">{f.name}</span>
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${f.state === "active" ? "bg-status-running/12 text-status-running" : "bg-muted text-muted-foreground"}`}>{f.state}</span>
               </div>
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                 <span>{t("agentTeams.overview.members", { count: f.memberCount ?? 0 })}</span>
                 <span data-testid={`teams-card-decisions-${f.id}`}>
                   {t("agentTeams.overview.decisions", { count: f.openDecisions ?? 0 })}
@@ -473,7 +528,7 @@ export function TeamsOverviewBoard({
                   <span>{t("agentTeams.overview.runs24h", { count: f.spend.windows["24h"].runs })}</span>
                 ) : null}
               </div>
-              <div className="mt-2">
+              <div className="mt-auto pt-1">
                 {o ? (
                   <div className="flex flex-wrap gap-1 text-xs" data-testid={`teams-card-states-${f.id}`}>
                     {ABNORMAL_KEYS.filter((k) => (o.counts[k] ?? 0) > 0).map((k) => (
@@ -486,16 +541,28 @@ export function TeamsOverviewBoard({
                     </span>
                   </div>
                 ) : overview.error ? (
-                  <SourceError testId={`teams-card-states-error-${f.id}`} onRetry={loadOverview} />
+                  <UnavailableState
+                    className="items-start gap-1 border-0 bg-transparent px-0 py-1 text-left"
+                    title={t("agentTeams.overview.sourceUnavailable")}
+                    onRetry={loadOverview}
+                    retryLabel={t("agentTeams.overview.retry")}
+                    data-testid={`teams-card-states-error-${f.id}`}
+                  />
+                ) : overview.data !== null && coverage?.truncated ? (
+                  <span className="text-xs text-muted-foreground" data-testid={`teams-card-states-notcovered-${f.id}`}>
+                    {t("agentTeams.overview.notCovered", { returned: coverage.returned, total: coverage.total })}
+                  </span>
                 ) : (
                   <span className="text-xs text-muted-foreground">{t("agentTeams.overview.loading")}</span>
                 )}
               </div>
-              {(o?.openDecisions.top?.length ?? 0) > 0 ? (
+              {(o?.openDecisionTop?.length ?? 0) > 0 ? (
                 <ul className="mt-2 space-y-1 text-xs text-muted-foreground" data-testid={`teams-card-top-decisions-${f.id}`}>
-                  {o!.openDecisions.top.slice(0, 2).map((d) => (
-                    <li key={d.question} className="truncate">
-                      • {d.question}
+                  {o!.openDecisionTop!.slice(0, 2).map((d) => (
+                    <li key={d.id} className="truncate" data-testid={`decision-link-${d.id}`}>
+                      <a href={objectUrl("decision", d.id, { fleetId: f.id }) ?? undefined} className="underline">
+                        <ObjectSummary kind="decision" raw={d} />
+                      </a>
                     </li>
                   ))}
                 </ul>

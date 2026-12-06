@@ -89,13 +89,15 @@ A deployment descriptor MAY declare its harness (`harness` field; absent = the r
 harness). A pack's serving contract SHALL be able to declare that harness as a bounded NAME
 (the runner-side allowlist resolves a name, never a command), and the manifest validator SHALL
 admit that declaration — a gate that reads a field the publish path refuses is a broken seam.
-The runner SHALL report the harnesses it can host in its heartbeat, and the deploy gate SHALL
-refuse — naming the missing harness and the target runner — a deployment whose declared harness
-is not in the target runner's reported set; unknown or absent self-report SHALL degrade open,
-exactly like the model-roster gate. The heartbeat SHALL also carry the runner's pod co-hosting
-mode (density) so fleet views can tell solo runners from pod runners; an absent density field
-SHALL degrade open (read as a solo runner). Routing a deployment to a runner SHALL use the existing
-runner assignment channel; no second placement mechanism SHALL be introduced.
+The declared name SHALL resolve to a canonical id in the harness catalog (openspec: harness-catalog),
+and only ids carrying an `execute` facet SHALL be admissible as a serving harness. The runner SHALL
+report the harnesses it can host in its heartbeat, and the deploy gate SHALL refuse — naming the
+missing harness and the target runner — a deployment whose declared harness is not in the target
+runner's reported set; unknown or absent self-report SHALL degrade open, exactly like the
+model-roster gate. The heartbeat SHALL also carry the runner's pod co-hosting mode (density) so
+fleet views can tell solo runners from pod runners; an absent density field SHALL degrade open
+(read as a solo runner). Routing a deployment to a runner SHALL use the existing runner assignment
+channel; no second placement mechanism SHALL be introduced.
 
 #### Scenario: A harness-mismatched deployment is refused at deploy time
 
@@ -105,8 +107,13 @@ runner assignment channel; no second placement mechanism SHALL be introduced.
 #### Scenario: A declared harness publishes and reaches the deploy gate
 
 - **WHEN** a pack's serving contract declares `harness: acp-claude-code` and the pack is published
-- **THEN** the manifest validates (the declaration is a legal serving key) and a deploy of the
+- **THEN** the manifest validates (the declaration resolves to a catalog id with an execute facet) and a deploy of the
   published version to a runner reporting only dsh is refused with the mismatch error
+
+#### Scenario: A GUI-only editor id is not admissible as a serving harness
+
+- **WHEN** a pack declares an install-only catalog id (no execute facet) as its serving harness
+- **THEN** the manifest validator or the deploy gate refuses it, naming the missing execute capability
 
 #### Scenario: The heartbeat reports hostable harnesses
 
@@ -142,6 +149,13 @@ key reference authenticates its harness process with the deployer's key, uniform
 dsh path's attribution semantics. A hosted harness name without a layout mapping SHALL serve
 bare — workspace, environment, model — with the unmapped content parts named in a warning.
 
+When a deployment's pack declares the pure-declaration modules — instructions, commands, rules,
+subagents — composition SHALL materialize each into the location the declared harness's catalog
+record names for that module kind, and SHALL carry them under the same fail-closed/degrade
+discipline: a module the target harness declares no location for degrades with a recorded warning
+naming the module, never a silent drop and never a guessed path. A pack that declares none of
+these modules composes byte-identically to before this capability.
+
 #### Scenario: An ACP deployment's pack content lands in the harness-native workspace
 
 - **WHEN** an ACP-harness deployment with a persona, two skills, one MCP reference, and a
@@ -150,6 +164,19 @@ bare — workspace, environment, model — with the unmapped content parts named
   file, one harness-native skill entry per skill, the MCP reference rides the
   session-creation channel as a streamable-http server bearing the caller's authorization,
   and the data workspace reaches the process as environment markers
+
+#### Scenario: Declared modules materialize where the catalog names
+
+- **WHEN** an ACP-harness deployment declares a command and a rule, and the harness's catalog
+  record names a commands location and a rules location
+- **THEN** the command and rule are written to those locations in the harness's native form
+
+#### Scenario: A module without a location degrades with a named warning
+
+- **WHEN** a deployment declares a subagent but the harness's catalog record names no subagents
+  location
+- **THEN** composition still serves, and a recorded warning names the subagent module as having
+  no location on that harness
 
 #### Scenario: The dsh composition pipeline is unchanged
 

@@ -5,6 +5,13 @@ import type { CronJob } from "@platform/core";
 
 const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
+const INTERVAL_UNIT: Record<NonNullable<CronJob["interval"]>["unit"], string> = {
+  minute: "分钟",
+  hour: "小时",
+  day: "天",
+  week: "周",
+};
+
 export function describeCron(expr: string): string {
   const parts = expr.trim().split(/\s+/);
   if (parts.length !== 5) return `cron“${expr}”`;
@@ -24,12 +31,16 @@ export function describeCron(expr: string): string {
   return `cron“${expr}”`;
 }
 
-export function describeJobSchedule(job: Pick<CronJob, "type" | "cron" | "when" | "tz">): string {
+export function describeJobSchedule(job: Pick<CronJob, "type" | "cron" | "when" | "tz" | "interval">): string {
   if (job.type === "once") {
     const when = job.when ? formatInJobTz(job.when, job.tz) : "—";
     return `${when} 一次`;
   }
-  const text = describeCron(job.cron || "");
+  // interval 形态(add-cron-automation-parity):every-N 规则是真源,cron 为 null
+  // ——直接渲染间隔,不再落到原始空表达式。
+  const text = job.interval
+    ? `每 ${job.interval.number} ${INTERVAL_UNIT[job.interval.unit]}`
+    : describeCron(job.cron || "");
   return job.tz ? `${text} · ${job.tz}` : text;
 }
 

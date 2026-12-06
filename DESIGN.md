@@ -264,6 +264,14 @@ Borders carry structure: 1px hairlines divide regions; the assistant turn hangs 
 
 For each: character line, then shape, color, states. All controls share the focus treatment — 2px Focus Blue ring, 2px offset (via `ring`/`ring-offset` tokens).
 
+### Conversation kit (signature source)
+
+Every AI conversation surface — 壹座 page chat, the in-page copilot dock, 智语 rooms and embeds, 萬星 station/embed, 谦面 smoke — renders through ONE presentation layer: `web/src/components/chat-kit/` (published as `packages/chat-kit/`). Its signature nouns are `Composer`, `AssistantTurn`, `UserTurn`, `MessageBubble`, `ActivityGroup`, `ToolBlock`, `InputRequestCard`, `Welcome`, and `Markdown`; a page or host MUST NOT hand-write a second bubble, composer, card, or Markdown renderer (`scripts/check-chat-kit-single-source.mjs`, folded into `design-lint`).
+
+**Token injection, not forks.** The kit reads semantic tokens only — `--color-chat-accent`, `--color-chat-user-bubble`, `--color-chat-user-bubble-foreground`, `--color-chat-activity-surface`, `--color-chat-tool-{running,done,error}` — defined as `light-dark()` pairs in `web/src/styles/globals.css`. A host changes its brand by overriding those token VALUES; it MUST NOT hardcode colors inside kit components or open a theme branch.
+
+**One dark mechanism.** Dark comes only from the `light-dark()` pair resolved by `color-scheme` (OS preference by default, one explicit `data-theme` on `<html>` if the host offers a switcher). No URL parameter (`?mode=dark`), per-component toggle, or second dark palette is legal — `scripts/test-palette-contrast.mjs` gates both halves at WCAG AA and `design-lint` rejects a second token source.
+
 ### Buttons
 
 Compact and certain: state changes are decisive color swaps with no travel.
@@ -299,13 +307,19 @@ Compact and certain: state changes are decisive color swaps with no travel.
 
 ### Composer (signature)
 
+Source: `chat-kit/Composer.tsx` (+ `ControlStrip.tsx`; store binding lives in the host adapter, never in the kit).
+
 The conversation's mouth and the softest object in the product: a 16px-radius shell (1px hairline, Worktop fill) that turns Workbench Blue on `focus-within`, holding a fully-round ghost paperclip (32px), a borderless autogrowing textarea (max 200px), a control strip, and a fully-round blue send button (32px). The **control strip** carries the low-frequency, long-label controls — workspace, agent, permission preset — as compact chip-like buttons with dialogs of their own, so the composer stays one quiet line. While a run streams, the send button swaps in place to a stop control — same circle, solid square glyph — which finalizes the turn locally where it stands. Attachment chips stack inside the shell; slash-command autocomplete rises as a bordered popover (Floating shadow) above it; drag-over covers the whole dock with a dashed blue overlay at 5% blue. Enter never submits during IME composition — the draft and the pinyin candidates are sacred.
 
 ### Assistant Turn (signature)
 
+Source: `chat-kit/AssistantTurn.tsx`, with `UserTurn.tsx`, `MessageBubble.tsx`, `ActivityGroup.tsx`, `ToolBlock.tsx`, and `InputRequestCard.tsx`.
+
 Full-width article under a 24px avatar dot (20% blue circle) and the assistant label. Blocks hang on a 1px left rail with 16px indent: markdown prose (14px/1.625), collapsible thinking blocks (Quiet Surface at 40%, chevron rotates open), the **activity group** — the master-collapse that swallows contiguous tool/thinking work into one quiet row (spinner while live, alert glyph on error, sparkles for skills; chevron expands; error groups auto-expand, refusing to hide a failure) — and tool blocks (2px state-colored left edge, mono tool name, italic status — *running* blue / *error* red / *done* green — expanding to mono args/result). Plan progress renders as a checklist beside the transcript (Check / spinning Loader / hollow Circle, 14px icons). The user's turn is the counterpoint: right-aligned 16px-radius Deep Workbench Blue bubble, max 85% width, with hover-revealed, keyboard-accessible icon actions (copy, edit-and-resend); assistant turns carry copy and regenerate the same way. A turn cut off by a disconnect carries an amber 「已中断」 chip — a truncation must never masquerade as a finished answer.
 
 ### Code Blocks (signature)
+
+Renderer: `chat-kit/Markdown.tsx` (the single Markdown + Shiki entry).
 
 Shiki dual-theme: `github-dark-dimmed` / `github-light` emitted as per-token custom properties (`defaultColor: false`), picked by the same `light-dark()` mechanism as every token — code follows `color-scheme`, OS preference included, with no JavaScript and no re-highlight. 6px radius, hairline top divider, 10px uppercase wide-tracked language header, copy button fading in on hover. The shell stays neutral; syntax colors do the talking.
 
@@ -330,6 +344,9 @@ Centered, `max-w-lg`, 8px radius, 1px border, Worktop fill, 24px padding, Floati
 - **ConfirmDialog** (`confirm-dialog.tsx`): wraps `ui/dialog` (focus trap / Escape / restore are reused verbatim); cancel precedes confirm in DOM order so the dialog's first-focus lands on the safe side; `danger` paints the confirm button with the destructive fill. The designated replacement for native `confirm()` (batch ③).
 - **PageShell** (`page-shell.tsx`): the fixed heading hierarchy — title is always the first reading point, actions right-anchored, filters below the header, body scrolls in-shell. It exists because audited pages let filter bars outrank titles.
 - **StatesKit** (`states-kit.tsx`): `Skeleton`/`SkeletonList` (shape-matched placeholders — loading keeps the real layout's silhouette, never a void), `EmptyState` (reason + next-step action; a bare 「暂无数据」 is the failure mode this replaces), `ErrorState` (problem named + retry offered).
+- **BuildConversation** (`components/studio/BuildConversation.tsx`): the one build grammar — a conversation over a STRUCTURED artifact. Host slots carry the target and the current draft; the transcript uses the normal bubble grammar; the composer is always the bottom bar. It never writes: the only write affordance is **AdoptPanel** (`components/studio/AdoptPanel.tsx`, pure helpers in `lib/draft-fields.ts`), where adoption is per field and a skipped field leaves the document untouched. `VITE_BUILD_CONVERSATION=0` restores the old docked panel (the rollback path).
+- **Optimistic prompt lane** (`packages/core` chat store + `chat-kit/Chat.tsx`): a submitted prompt renders as a bubble at once and the transcript fills in when the server echoes it; a failure keeps the bubble with a state. While a cold cell is starting, `wake-strip` shows 「正在唤醒工作区…（Ns）」. When the socket is down the composer queues instead of dropping, and the queue flushes on reconnect (10-minute TTL). Fire-and-forget warm (`/api/warm`) runs on page idle, dock open and composer focus so the 12–50s cell start overlaps reading time.
+- **Trial handoff** (`lib/trialHandoff.ts`): every 「试一试」 reduces to `buildTrialHandoff(target, context, firstPrompt)`. Agent/preset/pack/deployment ride `preset=`, domain rides `domain=`, team rides `cluster=`; `ctx=` shows a clearable context bar above the chat and rides every prompt until cleared. Unknown targets are refused by name — never a silent bare `/chat`. First turns are prefilled, never auto-sent unless `autosend=1` is explicit.
 
 ## Do's and Don'ts
 
@@ -354,5 +371,6 @@ Centered, `max-w-lg`, 8px radius, 1px border, Worktop fill, 24px padding, Floati
 - **Don't** let markdown or panel headings exceed 18px, or add entrance/parallax/decorative motion.
 - **Don't** hard-code hex colors in components — extend the `@theme` tokens instead. `scripts/design-lint.mjs` counts the debt per file and blocks new ones (The Ratchet Rule).
 - **Don't** put a colored side-tab (`border-l-2`+) on cards, list rows, or callouts — the one-sided accent border is the most recognizable tell of assembled-not-authored UI; state rides on the StatusPill vocabulary or a leading icon.
+- **Don't** add a second adoption path or a direct write beside the adopt gate — a build surface presents, the human adopts, and nothing else writes the document.
 - **Don't** call `window.confirm` / `confirm()` from UI code — ConfirmDialog is the themed, locale-checked, safe-side-focus replacement (batch ③ migrates the existing sites).
 - **Don't** design a second navigation pattern for mobile — the below-`md` drawer is the same rail, floating.

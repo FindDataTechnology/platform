@@ -499,3 +499,77 @@ export function rowsToCSV(rows: Record<string, unknown>[]): string {
   for (const row of rows) lines.push(keys.map((k) => esc(row?.[k])).join(","));
   return lines.join("\n");
 }
+
+// ── 跨物种统一搜索（add-cross-species-catalog-search）─────────────────────────
+//
+// 「全部」页签以前只报计数、不搜任何东西（`tab === "all"` 直接 idle）。读者
+// 只有一个框，却得逐个页签点开重输才知道哪个物种里有他要的东西。这里把一次
+// 查询扇到服务端一个端点（`/api/supply-catalog/search`），按物种分组回来。
+//
+// 分组里每个物种三态，**不能合并成两种**：
+//   · items.length > 0 —— 搜到了这些；
+//   · items.length === 0 且 !unavailable —— 搜过了，这个物种里没有；
+//   · unavailable === true —— 这个物种没能搜。
+// 第三种若混进「没有」，读者会把一次上游故障读成「这里本来就没有」。
+
+export type SearchGroup = {
+  species: Species;
+  total: number;
+  items: CatalogItem[];
+  unavailable: boolean;
+  reason?: string;
+};
+
+/** 把端点的 `{groups:[...]}` 归一成卡片模型，并只留有内容的物种。
+ *  形状不符（没有 groups 数组）返回 null —— 由调用方说「读不到」，
+ *  绝不退回空数组冒充「没有匹配」。 */
+export function mapSearchGroups(body: unknown, locale = "zh-CN"): SearchGroup[] | null {
+  const groups = (body as { groups?: unknown })?.groups;
+  if (!Array.isArray(groups)) return null;
+  const out: SearchGroup[] = [];
+  for (const raw of groups) {
+    const g = raw as Record<string, unknown>;
+    const species = g?.species as Species;
+    if (!specFor(species)) continue;
+    const unavailable = g?.unavailable === true;
+    const rows = Array.isArray(g?.items) ? (g.items as Record<string, unknown>[]) : [];
+    const items: CatalogItem[] = [];
+    for (const r of rows) {
+      const item = toCatalogItem(species, r, locale);
+      if (item) items.push(item);
+    }
+    const total = Number.isFinite(g?.total) ? (g.total as number) : items.length;
+    // 没内容且没搜成：保留一条（让「不可读」可见）；既没内容也搜过：整组丢掉。
+    if (items.length === 0 && !unavailable) continue;
+    out.push({
+      species,
+      total,
+      items,
+      unavailable,
+      ...(typeof g?.reason === "string" && g.reason ? { reason: g.reason } : {}),
+    });
+  }
+  return out;
+}
+
+/** 一次扇出取全物种分组。返回 null 表示这次没搜成（端点坏/网络），
+ *  与「搜了但零命中」区分开。 */
+export async function fetchCatalogSearch(
+  q: string,
+  { base = "", fetchImpl = fetch, locale = "zh-CN" }: { base?: string; fetchImpl?: typeof fetch; locale?: string } = {},
+): Promise<SearchGroup[] | null> {
+  const needle = q.trim();
+  if (!needle) return [];
+  try {
+    const r = await fetchImpl(`${base}/api/supply-catalog/search?q=${encodeURIComponent(needle)}&locale=${encodeURIComponent(locale)}`);
+    if (!r.ok) return null;
+    return mapSearchGroups(await r.json(), locale);
+  } catch {
+    return null;
+  }
+}
+
+/** 命中的总数（用于「共 N 条」）。 */
+export function searchHitCount(groups: SearchGroup[]): number {
+  return groups.reduce((n, g) => n + (g.unavailable ? 0 : g.items.length), 0);
+}

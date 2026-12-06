@@ -11,14 +11,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import * as api from "@/lib/packs-api";
-import type { PackSummary } from "@/lib/packs-api";
+import type { PackSummary, MySubscription } from "@/lib/packs-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PackVersionList } from "@/components/packs/PackVersionList";
+import { ChannelBindingSection } from "./ChannelBindingSection";
+import { DashboardSection } from "./DashboardSection";
 
 export function MineView() {
   const { t } = useTranslation();
   const [packs, setPacks] = useState<PackSummary[] | null>(null);
+  const [subs, setSubs] = useState<MySubscription[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -36,6 +39,15 @@ export function MineView() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // fix-facet-subscription-ui-honest 2.1: load my subscriptions list
+  useEffect(() => {
+    let live = true;
+    api.listMySubscriptions()
+      .then((r) => live && setSubs(r.subscriptions))
+      .catch(() => live && setSubs([]));
+    return () => { live = false; };
+  }, []);
 
   const act = async (label: string, fn: () => Promise<unknown>) => {
     try {
@@ -67,6 +79,50 @@ export function MineView() {
         <p className="text-xs text-muted-foreground mt-1">{t("facetMine.subtitle")}</p>
       </header>
 
+      <ChannelBindingSection />
+      <DashboardSection />
+
+      {/* 我的订阅 (fix-facet-subscription-ui-honest 2.1): 谦面只记录订阅,
+          不执行安装，所以需要独立的读面让用户看到已订阅的包。 */}
+      <section data-testid="facet-mine-subscriptions" className="space-y-2">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">{t("facetMine.subscriptions.title")}</h2>
+          <a
+            href="https://platform.finddatatech.cloud/settings/packs"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs text-primary hover:underline"
+            data-testid="facet-mine-subscriptions-install-link"
+          >
+            {t("facetMine.subscriptions.installLink")}
+          </a>
+        </div>
+        <p className="text-xs text-muted-foreground">{t("facetMine.subscriptions.hint")}</p>
+        {subs && subs.length === 0 && (
+          <p className="text-sm text-muted-foreground" data-testid="facet-mine-subscriptions-empty">
+            {t("facetMine.subscriptions.empty")}
+          </p>
+        )}
+        {subs && subs.length > 0 && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {subs.map((s) => (
+              <div key={s.packId} data-testid={`facet-mine-sub-${s.packId}`} className="border border-border rounded-lg p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <a href={`#/packs/${encodeURIComponent(s.packId)}`} className="font-medium text-foreground hover:underline" data-testid={`facet-mine-sub-name-${s.packId}`}>
+                    {s.name}
+                  </a>
+                  <span className="text-xs text-muted-foreground">v{s.latestVersion}</span>
+                </div>
+                <p className="text-xs text-muted-foreground break-all">{s.packId}</p>
+                <p className="text-xs text-muted-foreground" data-testid={`facet-mine-sub-date-${s.packId}`}>
+                  {t("facetMine.subscriptions.subscribedAt", { date: new Date(s.subscribedAt).toLocaleDateString() })}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
       {notice && (
         <p data-testid="facet-mine-notice" className="text-xs text-muted-foreground border border-border rounded-md px-3 py-2">
           {notice}
@@ -88,6 +144,15 @@ export function MineView() {
               docs/creating-packs.md
             </a>
           </p>
+          {/* The empty state names where the next action happens, not just
+              that there is nothing here (facet-platform: actionable empty). */}
+          <a
+            href="#/studio"
+            className="inline-block text-xs underline underline-offset-2 hover:text-foreground"
+            data-testid="facet-mine-empty-next"
+          >
+            {t("facetMine.emptyNext")}
+          </a>
         </div>
       )}
 

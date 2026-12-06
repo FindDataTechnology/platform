@@ -1761,11 +1761,9 @@ const MIGRATIONS = [
   },
   {
     version: 140,
-    // Inbound idempotency (self-serve-channel-onboarding): fd-bot replays a
-    // message whose delivery outcome was unknown (crash mid-delivery), carrying
-    // an Idempotency-Key. Without this table a replay starts a SECOND turn and
-    // the visitor gets two answers. Keyed by what the platform itself calls the
-    // message, so the same message re-sent by the user is a different key.
+    // Inbound idempotency: fd-bot replays a message whose delivery outcome was
+    // unknown (it crashed mid-delivery), carrying an Idempotency-Key. Without
+    // this table a replay starts a SECOND turn and the visitor gets two answers.
     statements: [
       `CREATE TABLE IF NOT EXISTS bot_event_dedupe (
         binding_id TEXT NOT NULL,
@@ -1817,24 +1815,219 @@ const MIGRATIONS = [
         title UNINDEXED,
         tokenize='trigram'
       )`,
-      `CREATE TABLE IF NOT EXISTS knowledge_vectors (
-        id TEXT NOT NULL,
-        loc INTEGER NOT NULL,
-        vector BLOB NOT NULL,
-        model TEXT,
-        dim INTEGER,
-        PRIMARY KEY (id, loc)
-      )`,
     ],
   },
-
+  {
+    version: 142,
+    // Knowledge upkeep digest ledger (openspec: knowledge-onboarding-upkeep).
+    // Additive: "new since last run" compares against the last ok=1 row, so a
+    // failed run never moves the baseline.
+    statements: [
+      `CREATE TABLE IF NOT EXISTS knowledge_digests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ran_at TEXT NOT NULL,
+        ok INTEGER NOT NULL,
+        delivered INTEGER NOT NULL DEFAULT 0,
+        summary_json TEXT
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_knowledge_digests_ok ON knowledge_digests(ok, ran_at)`,
+    ],
+  },
+  {
+    version: 143,
+    // Attested computation audit (openspec: attested-knowledge). Additive:
+    // every run appends a verdict; the latest row drives the read model.
+    statements: [
+      `CREATE TABLE IF NOT EXISTS knowledge_attestations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        concept_id TEXT NOT NULL,
+        computation TEXT,
+        digest TEXT,
+        verdict TEXT NOT NULL,
+        reason TEXT,
+        computed_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_knowledge_attestations_concept
+        ON knowledge_attestations(concept_id, computed_at DESC)`,
+    ],
+  },
+  {
+    version: 144,
+    // 营销 booking_converted（openspec: hotel-vertical-end-to-end 5.1）：预订成交
+    // 转化以垂直订单事件（内核对 hotel.booking_recorded 的 order_ref）为引用，
+    // 落 order_ref 列；无 order_ref 的 booking_converted 在路由层拒收。
+    statements: [
+      `ALTER TABLE marketing_events ADD COLUMN order_ref TEXT`,
+    ],
+  },
+  {
+    // notification-channel-binding: bot_channels gains an owner so a user's named
+    // channel (bot, chatKey) belongs to them. Additive/nullable.
+    version: 145,
+    statements: [
+      `ALTER TABLE bot_channels ADD COLUMN owner_email TEXT`,
+      `CREATE INDEX IF NOT EXISTS idx_bot_channels_owner ON bot_channels(owner_email)`,
+    ],
+  },
+  {
+    // Knowledge search telemetry (openspec: knowledge-authoring-ops). One row
+    // per real search; the metrics endpoint derives usage and citation rate.
+    // Bounded ledger: rows are pruned to the newest 10k on insert.
+    // Renumbered to 146: main took 145 for notification-channel-binding.
+    version: 146,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS knowledge_search_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        query TEXT NOT NULL,
+        concept_hits INTEGER NOT NULL DEFAULT 0,
+        at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_knowledge_search_events_at
+        ON knowledge_search_events(at)`,
+    ],
+  },
+  {
+    // notification-channel-binding 2.5: relay audit gains who it was for and
+    // who asked, so an owner-scoped delivery is reviewable per owner. Additive,
+    // nullable.
+    version: 147,
+    statements: [
+      `ALTER TABLE bot_relay_log ADD COLUMN owner_email TEXT`,
+      `ALTER TABLE bot_relay_log ADD COLUMN initiator TEXT`,
+      `CREATE INDEX IF NOT EXISTS idx_bot_relay_log_owner ON bot_relay_log(owner_email)`,
+    ],
+  },
+  {
+    // Per-concept usage citations (openspec: knowledge-usage-evidence 5.1).
+    // Records each time a concept is returned in search (via='search') or
+    // explicitly cited by a caller (via='cite'). The ref field carries the
+    // caller-provided reference (message id, turn id, external doc id).
+    version: 148,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS knowledge_citations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        concept_id TEXT NOT NULL,
+        at TEXT NOT NULL,
+        via TEXT NOT NULL CHECK (via IN ('search', 'cite')),
+        ref TEXT
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_knowledge_citations_concept ON knowledge_citations(concept_id)`,
+      `CREATE INDEX IF NOT EXISTS idx_knowledge_citations_at ON knowledge_citations(at)`,
+    ],
+  },
+  {
+    // Knowledge feed (openspec: knowledge-feed 6.1/6.2).
+    // Persistent object: bundle owner creates a read-only view (slice) with a
+    // bearer key. Slices are normalized (closed key set), keys are rotated/
+    // disabled, and the read path enforces the slice.
+    version: 149,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS knowledge_feeds (
+        id TEXT PRIMARY KEY,
+        owner_scope TEXT NOT NULL,
+        label TEXT NOT NULL,
+        slice_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        disabled_at TEXT,
+        expires_at TEXT,
+        last_used_at TEXT,
+        read_count INTEGER NOT NULL DEFAULT 0,
+        slice_hash TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_knowledge_feeds_owner ON knowledge_feeds(owner_scope)`,
+    ],
+  },
+  {
+    // flexible-surface-composition: surface candidate/override layer. AI writes
+    // CANDIDATES only (via surface_compose MCP); accept/lock/fork are owner-only
+    // REST gestures. Status is a closed set: candidate | accepted | locked |
+    // superseded | rejected | forked. Only one row per (pack_id, surface_id) is
+    // `accepted` at a time — the read face resolves the active override from it.
+    // Items are federated ids until object-lens-foundation lands; this table
+    // does NOT define a second address space.
+    version: 150,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS surface_candidates (
+        id TEXT PRIMARY KEY,
+        pack_id TEXT NOT NULL,
+        surface_id TEXT NOT NULL,
+        surface_spec TEXT NOT NULL,
+        evidence TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'candidate',
+        proposed_by TEXT,
+        created_at TEXT NOT NULL,
+        decided_at TEXT,
+        decided_by TEXT,
+        lineage TEXT
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_surface_candidates_active ON surface_candidates(pack_id, surface_id, status)`,
+    ],
+  },
+  {
+    // fix-documents-owner-isolation: a document belongs to the identity that
+    // added it. Without this every list/read/delete was global, so a shared
+    // single-process database let one user read or delete another's library.
+    version: 151,
+    statements: [
+      `ALTER TABLE documents ADD COLUMN owner TEXT`,
+    ],
+    // A legacy cell ledger predates the `documents` table, so the ADD COLUMN
+    // above is skipped by execMigrationStatement; the index must be skipped
+    // too or CREATE INDEX throws and takes the whole DB down (harden-legacy-
+    // cell-migrations: one missing optional table must never disable the cell).
+    apply(handle) {
+      if (migrationTableExists(handle, "documents")) {
+        handle.exec(`CREATE INDEX IF NOT EXISTS idx_documents_owner ON documents(owner)`);
+      }
+    },
+  },
+  {
+    // give-capability-warn-mode-a-reader: the assembly-time MCP-reference check
+    // (CAPABILITY_CHECK_MODE=warn) used to leave only a free-text log line, so
+    // "watch the pod logs and flip to enforce" was undecidable. These two tables
+    // turn the gap into facts: one row per warn hit / enforce refusal (the
+    // verdict), and one row per attempt the active check evaluated (the
+    // denominator — a zero-warn window over zero attempts is no evidence).
+    version: 152,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS pack_install_checks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at INTEGER NOT NULL,
+        pack_id TEXT,
+        version INTEGER,
+        mode TEXT NOT NULL,
+        verdict TEXT NOT NULL,
+        missing_json TEXT NOT NULL DEFAULT '[]'
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_pack_install_checks_at ON pack_install_checks(at)`,
+      `CREATE TABLE IF NOT EXISTS pack_install_check_attempts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at INTEGER NOT NULL,
+        mode TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_pack_install_attempts_at ON pack_install_check_attempts(at)`,
+    ],
+  },
+  {
+    // separate-builtin-from-offline-import-provenance 2.1: rows the old bootstrap
+    // wrote with source='bundle' are really platform-builtin. Offline import is
+    // purchase-gated against the market, and builtin packs are never published
+    // there, so pack_id ∈ these three + version=1 can only come from the image
+    // bootstrap. Idempotent: a re-run matches nothing once normalized.
+    version: 153,
+    statements: [
+      `UPDATE installed_packs SET source = 'builtin'
+         WHERE source = 'bundle' AND version = 1
+           AND pack_id IN ('knowledge', 'memory', 'zhiyu')`,
+    ],
+  },
 ];
 
 function nowIso() {
   return new Date().toISOString();
 }
 
-export { nowIso };
+export { nowIso, MIGRATIONS };
 
 // 迁移链 head（最后一条迁移的版本号）。测试断言「跑到 head」时用它，
 // 不要写字面量——新增迁移不该让一批断言假红。
@@ -1866,6 +2059,7 @@ function runMigrations() {
       ).run(m.version, nowIso());
     });
     apply();
+    applied.add(m.version);
     console.log(`[db] applied migration v${m.version}`);
   }
 }
@@ -2009,6 +2203,13 @@ export async function initDb() {
     if (legacyOwner) {
       const claimed = backfillSessionOwners(legacyOwner);
       if (claimed) console.log(`[db] assigned ${claimed} ownerless session(s) to the legacy owner`);
+    }
+    // fix-documents-owner-isolation: pre-owner documents in a hosted cell belong
+    // to that cell's owner. Idempotent; only rows still NULL are claimed.
+    const cellOwner = String(process.env.CELL_USER_EMAIL || "").trim().toLowerCase();
+    if (cellOwner && migrationTableExists(db, "documents")) {
+      const claimedDocs = db.prepare("UPDATE documents SET owner = ? WHERE owner IS NULL").run(cellOwner);
+      if (claimedDocs.changes) console.log(`[db] assigned ${claimedDocs.changes} ownerless document(s) to the cell owner`);
     }
     console.log(`[db] opened ${dbPath} (schema v${latestVersion()})`);
   } catch (err) {
@@ -2331,16 +2532,17 @@ export function countChatSessions() {
 // ── Documents ────────────────────────────────────────────────────────────────
 
 export function upsertDocument(doc) {
-  // doc: { id, name, type, status, added_at, error?, source_text? }
+  // doc: { id, name, type, status, added_at, error?, source_text?, owner? }
   if (!dbReady) return;
   stmt(
-    `INSERT INTO documents (id, name, type, status, added_at, error, source_text)
-     VALUES (@id, @name, @type, @status, @added_at, @error, @source_text)
+    `INSERT INTO documents (id, name, type, status, added_at, error, source_text, owner)
+     VALUES (@id, @name, @type, @status, @added_at, @error, @source_text, @owner)
      ON CONFLICT(id) DO UPDATE SET
        name = excluded.name,
        type = excluded.type,
        status = excluded.status,
        error = excluded.error,
+       owner = COALESCE(excluded.owner, documents.owner),
        source_text = COALESCE(excluded.source_text, documents.source_text)`
   ).run({
     id: doc.id,
@@ -2350,6 +2552,7 @@ export function upsertDocument(doc) {
     added_at: doc.added_at,
     error: doc.error ?? null,
     source_text: doc.source_text ?? null,
+    owner: doc.owner ?? null,
   });
 }
 
@@ -2367,18 +2570,19 @@ export function setDocumentSource(id, sourceText) {
   stmt("UPDATE documents SET source_text = ? WHERE id = ?").run(sourceText, id);
 }
 
-export function listDocuments() {
+export function listDocuments(owner = null) {
   if (!dbReady) return [];
-  return db
-    .prepare(
-      "SELECT id, name, type, status, added_at AS addedAt, error FROM documents"
-    )
-    .all();
+  const cols = "SELECT id, name, type, status, added_at AS addedAt, error FROM documents";
+  return owner
+    ? db.prepare(`${cols} WHERE owner = ?`).all(owner)
+    : db.prepare(cols).all();
 }
 
-export function getDocument(id) {
+export function getDocument(id, owner = null) {
   if (!dbReady) return null;
-  return stmt("SELECT * FROM documents WHERE id = ?").get(id);
+  return owner
+    ? stmt("SELECT * FROM documents WHERE id = ? AND owner = ?").get(id, owner)
+    : stmt("SELECT * FROM documents WHERE id = ?").get(id);
 }
 
 // Prefix-only fetch for @doc: prompt expansion: the caller slices to a fixed
@@ -2396,12 +2600,15 @@ export function documentExists(id) {
   return !!stmt("SELECT 1 FROM documents WHERE id = ?").get(id);
 }
 
-export function deleteDocument(id) {
-  if (!dbReady) return;
+export function deleteDocument(id, owner = null) {
+  if (!dbReady) return false;
+  const row = stmt("SELECT owner FROM documents WHERE id = ?").get(id);
+  if (!row || (owner && row.owner !== owner)) return false;
   // FTS chunks carry no FK cascade (virtual table) — purge explicitly, then
   // the row delete cascades doc_index + collection memberships.
   deleteDocumentChunks(id);
   stmt("DELETE FROM documents WHERE id = ?").run(id);
+  return true;
 }
 
 // Light select for retrieval: queryCollection only reads id/name (the tree
@@ -2577,7 +2784,20 @@ export function chunkIndexFootprint() {
 // FTS5-ranked chunk search, scoped to ready documents. `matchExpr` is a
 // pre-built MATCH expression (caller quotes terms). Filters: a collection id
 // (membership subselect) and/or a document id. Emits loc for follow-up reads.
-export function searchDocumentChunks(matchExpr, { collectionId, docId, limit = 10 } = {}) {
+// collectionIds: an explicit visibility set (the member's boundary). An EMPTY
+// array means "no visible collection", so the query returns nothing rather
+// than falling through to the whole library. null/undefined = no filter.
+function pushCollectionIds(conds, params, collectionIds, docColumn) {
+  if (!Array.isArray(collectionIds)) return true;
+  if (!collectionIds.length) return false;
+  conds.push(
+    `${docColumn} IN (SELECT document_id FROM collection_documents WHERE collection_id IN (${collectionIds.map(() => "?").join(",")}))`
+  );
+  params.push(...collectionIds);
+  return true;
+}
+
+export function searchDocumentChunks(matchExpr, { collectionId, docId, collectionIds = null, limit = 10 } = {}) {
   if (!dbReady) return [];
   const conds = [];
   const params = [matchExpr];
@@ -2591,6 +2811,7 @@ export function searchDocumentChunks(matchExpr, { collectionId, docId, limit = 1
     conds.push("c.doc_id = ?");
     params.push(docId);
   }
+  if (!pushCollectionIds(conds, params, collectionIds, "document_chunks.doc_id")) return [];
   params.push(Math.max(1, Math.min(20, limit)));
   const extra = conds.length ? ` AND ${conds.join(" AND ")}` : "";
   // Unaliased FTS references: this SQLite build resolves auxiliary functions
@@ -2611,7 +2832,7 @@ export function searchDocumentChunks(matchExpr, { collectionId, docId, limit = 1
 // Like searchDocumentChunks but over the trigram index (v2). Returns null when
 // the trigram table is absent so callers can fall back deliberately instead of
 // silently getting an empty list.
-export function searchDocumentChunksTrigram(matchExpr, { collectionId, docId, limit = 10 } = {}) {
+export function searchDocumentChunksTrigram(matchExpr, { collectionId, docId, collectionIds = null, limit = 10 } = {}) {
   if (!dbReady || !hasTrigramChunkIndex()) return null;
   const conds = [];
   const params = [matchExpr];
@@ -2625,6 +2846,7 @@ export function searchDocumentChunksTrigram(matchExpr, { collectionId, docId, li
     conds.push("c.doc_id = ?");
     params.push(docId);
   }
+  if (!pushCollectionIds(conds, params, collectionIds, "document_chunks_v2.doc_id")) return [];
   params.push(Math.max(1, Math.min(20, limit)));
   const extra = conds.length ? ` AND ${conds.join(" AND ")}` : "";
   return db
@@ -2642,7 +2864,7 @@ export function searchDocumentChunksTrigram(matchExpr, { collectionId, docId, li
 
 // LIKE-based fallback scan over chunks, for scripts (CJK etc.) the unicode61
 // tokenizer cannot MATCH. Unranked — row order is chunk insertion order.
-export function likeDocumentChunks(likeExpr, { collectionId, docId, limit = 10 } = {}) {
+export function likeDocumentChunks(likeExpr, { collectionId, docId, collectionIds = null, limit = 10 } = {}) {
   if (!dbReady) return [];
   const conds = ["c.text LIKE ? ESCAPE '\\'", "d.status = 'ready'"];
   const params = [likeExpr];
@@ -2656,6 +2878,7 @@ export function likeDocumentChunks(likeExpr, { collectionId, docId, limit = 10 }
     conds.push("c.doc_id = ?");
     params.push(docId);
   }
+  if (!pushCollectionIds(conds, params, collectionIds, "c.doc_id")) return [];
   params.push(Math.max(1, Math.min(20, limit)));
   return db
     .prepare(
@@ -2979,6 +3202,39 @@ export function setFocusOverlay(presetId, overlay) {
   setPreference(key, JSON.stringify(norm));
 }
 
+// ── Skill routing (harness-skill-router) ─────────────────────────────────────
+// Subscriber-local presentation preference, deliberately NOT a pack field:
+// authors ship skills; the subscriber decides whether their descriptions are
+// collapsed into one router skill.
+
+export function getSkillRouterEnabled() {
+  return getPreference("skillRouter.enabled") === "true";
+}
+
+export function setSkillRouterEnabled(enabled) {
+  if (!dbReady) return;
+  if (enabled) setPreference("skillRouter.enabled", "true");
+  else stmt("DELETE FROM user_preferences WHERE key = ?").run("skillRouter.enabled");
+}
+
+export function getSkillDirectOverrides() {
+  const raw = getPreference("skillRouter.direct");
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((n) => typeof n === "string" && n) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function setSkillDirectOverrides(names) {
+  if (!dbReady) return;
+  const clean = [...new Set((names ?? []).filter((n) => typeof n === "string" && n))];
+  if (clean.length === 0) stmt("DELETE FROM user_preferences WHERE key = ?").run("skillRouter.direct");
+  else setPreference("skillRouter.direct", JSON.stringify(clean));
+}
+
 // ── Deployment config (deployment-wide, key/value; branding etc.) ────────────
 
 export function setDeploymentConfig(key, value) {
@@ -2988,6 +3244,24 @@ export function setDeploymentConfig(key, value) {
      VALUES (@key, @value, @updatedAt)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
   ).run({ key, value: String(value), updatedAt: nowIso() });
+}
+
+// Conditional write: succeeds only if the stored value still equals `expected`
+// (or the row is still absent when expected is null). Returns whether it wrote.
+export function compareAndSetDeploymentConfig(key, expected, value) {
+  if (!dbReady) return false;
+  const params = { key, value: String(value), updatedAt: nowIso() };
+  if (expected == null) {
+    return stmt(
+      `INSERT INTO deployment_config (key, value, updated_at)
+       VALUES (@key, @value, @updatedAt)
+       ON CONFLICT(key) DO NOTHING`
+    ).run(params).changes > 0;
+  }
+  return stmt(
+    `UPDATE deployment_config SET value = @value, updated_at = @updatedAt
+     WHERE key = @key AND value = @expected`
+  ).run({ ...params, expected: String(expected) }).changes > 0;
 }
 
 export function clearDeploymentConfig(key) {
@@ -4362,6 +4636,18 @@ export function upsertInstalledPack({ packId, name, version, manifest, report, s
   if (!dbReady) return null;
   const existing = getInstalledPack(packId);
   const now = nowIso();
+  // Provenance is a closed set: `bundle` (shipped in the image), `builtin`
+  // (image-shipped too, the value `separate-builtin-from-offline-import-provenance`
+  // introduces), everything else is a market install. Unknown values degrade to
+  // `market` — never to a value a reader would mistake for "came from the image".
+  //
+  // Why `builtin` is writable here (refresh-builtin-pack-manifests-on-boot 3.4):
+  // the boot refresher re-upserts a row's manifest while carrying `existing.source`
+  // forward. With the old `source === "bundle" ? "bundle" : "market"` clamp, a row
+  // that already said `builtin` was rewritten to `market` on the first image
+  // upgrade — silent provenance loss, measured on a real sqlite file. Readers
+  // already accept `builtin` (server/builtin-pack-bootstrap.js: BUNDLE_SOURCES).
+  const storedSource = source === "bundle" || source === "builtin" ? source : "market";
   stmt(
     `INSERT INTO installed_packs (pack_id, name, version, manifest, report, source, installed_at, updated_at)
      VALUES (@packId, @name, @version, @manifest, @report, @source, @now, @now)
@@ -4374,10 +4660,12 @@ export function upsertInstalledPack({ packId, name, version, manifest, report, s
     version,
     manifest: JSON.stringify(manifest ?? {}),
     report: JSON.stringify(report ?? {}),
-    source: source === "bundle" ? "bundle" : "market",
+    source: storedSource,
     now,
   });
-  return { ...existing, packId, name, version, manifest, report, source, updatedAt: now };
+  // Return what was actually stored: the old code returned the caller's `source`,
+  // so a clamped `builtin` came back as `builtin` while the row said `market`.
+  return { ...existing, packId, name, version, manifest, report, source: storedSource, updatedAt: now };
 }
 
 export function deleteInstalledPack(packId) {
@@ -4486,9 +4774,15 @@ function assignUserPresetId(name) {
   return id;
 }
 
-export function createUserPreset({ name, persona, skills = [], mcpServers = [], mcpTools = {}, tags = [], icon = null, examples = null }) {
+// `id` is for BUILT-IN seeds only (first-agent-default): a persona the
+// deployment owns needs an id that survives renames, and the name-derived id
+// would change with the display text — breaking every persisted
+// `agent.preset` pointing at it. A collision is refused (no silent overwrite):
+// a user preset squatting the reserved id must stay editable, not be replaced.
+export function createUserPreset({ id: explicitId = null, name, persona, skills = [], mcpServers = [], mcpTools = {}, tags = [], icon = null, examples = null }) {
   if (!dbReady) return null;
-  const id = assignUserPresetId(name);
+  const id = explicitId ? String(explicitId) : assignUserPresetId(name);
+  if (explicitId && getUserPreset(id)) return null;
   const now = nowIso();
   stmt(
     `INSERT INTO user_presets (id, name, persona, skills, mcp_servers, mcp_tools, tags, icon, examples, created_at, updated_at)
@@ -4730,11 +5024,19 @@ export function getBotChat(botId, chatKey) {
   );
 }
 
-const CHANNEL_COLS = "name, bot_id AS botId, chat_key AS chatKey, created_at AS createdAt";
+const CHANNEL_COLS = "name, bot_id AS botId, chat_key AS chatKey, owner_email AS ownerEmail, created_at AS createdAt";
 
 export function listChannels() {
   if (!dbReady) return [];
   return db.prepare(`SELECT ${CHANNEL_COLS} FROM bot_channels ORDER BY name`).all();
+}
+
+// Owner-scoped channel list (notification-channel-binding).
+export function listChannelsByOwner(ownerEmail) {
+  if (!dbReady) return [];
+  const owner = String(ownerEmail || "").trim().toLowerCase();
+  if (!owner) return [];
+  return db.prepare(`SELECT ${CHANNEL_COLS} FROM bot_channels WHERE owner_email = ? ORDER BY name`).all(owner);
 }
 
 export function getChannel(name) {
@@ -4744,12 +5046,14 @@ export function getChannel(name) {
 
 // Throws on a duplicate name (the primary key is the authority — a check-then-
 // insert in the route would race the constraint anyway).
-export function createChannel({ name, botId, chatKey }) {
+export function createChannel({ name, botId, chatKey, ownerEmail = null }) {
   if (!dbReady) return null;
   stmt(
-    `INSERT INTO bot_channels (name, bot_id, chat_key, created_at)
-     VALUES (@name, @botId, @chatKey, @createdAt)`
-  ).run({ name, botId, chatKey: String(chatKey), createdAt: nowIso() });
+    `INSERT INTO bot_channels (name, bot_id, chat_key, owner_email, created_at)
+     VALUES (@name, @botId, @chatKey, @ownerEmail, @createdAt)`
+  ).run({ name, botId, chatKey: String(chatKey),
+          ownerEmail: ownerEmail ? String(ownerEmail).trim().toLowerCase() : null,
+          createdAt: nowIso() });
   return getChannel(name);
 }
 
@@ -4760,12 +5064,13 @@ export function deleteChannel(name) {
 
 // One row per relay attempt that got past authentication. `text_chars` is the
 // length, never the text — the log answers "to which channel, and did it land"
-// for incident review without becoming a copy of the traffic.
-export function insertRelayLog({ channel, botId, textChars, outcome, error }) {
+// for incident review without becoming a copy of the traffic. `owner_email` /
+// `initiator` make the same row answer "for whom, on whose behalf".
+export function insertRelayLog({ channel, botId, textChars, outcome, error, ownerEmail, initiator }) {
   if (!dbReady) return false;
   stmt(
-    `INSERT INTO bot_relay_log (ts, channel, bot_id, text_chars, outcome, error)
-     VALUES (@ts, @channel, @bot_id, @text_chars, @outcome, @error)`
+    `INSERT INTO bot_relay_log (ts, channel, bot_id, text_chars, outcome, error, owner_email, initiator)
+     VALUES (@ts, @channel, @bot_id, @text_chars, @outcome, @error, @owner_email, @initiator)`
   ).run({
     ts: nowIso(),
     channel: channel == null ? null : String(channel),
@@ -4773,18 +5078,38 @@ export function insertRelayLog({ channel, botId, textChars, outcome, error }) {
     text_chars: Number.isInteger(textChars) ? textChars : null,
     outcome: String(outcome),
     error: error == null ? null : String(error),
+    owner_email: ownerEmail == null ? null : String(ownerEmail),
+    initiator: initiator == null ? null : String(initiator),
   });
   return true;
 }
+
+const RELAY_LOG_COLS =
+  "ts, channel, bot_id AS botId, text_chars AS textChars, outcome, error, " +
+  "owner_email AS ownerEmail, initiator";
 
 export function listRelayLog(limit = 50) {
   if (!dbReady) return [];
   return db
     .prepare(
-      `SELECT ts, channel, bot_id AS botId, text_chars AS textChars, outcome, error
+      `SELECT ${RELAY_LOG_COLS}
        FROM bot_relay_log ORDER BY ts DESC, rowid DESC LIMIT ?`
     )
     .all(Math.max(1, Number(limit) || 50));
+}
+
+// Owner-scoped delivery history (notification-channel-binding 2.5). Each row is
+// one channel's outcome for one owner notify attempt.
+export function listRelayLogByOwner(ownerEmail, limit = 50) {
+  if (!dbReady) return [];
+  const owner = String(ownerEmail || "").trim().toLowerCase();
+  if (!owner) return [];
+  return db
+    .prepare(
+      `SELECT ${RELAY_LOG_COLS}
+       FROM bot_relay_log WHERE owner_email = ? ORDER BY ts DESC, rowid DESC LIMIT ?`
+    )
+    .all(owner, Math.max(1, Number(limit) || 50));
 }
 
 // ── Outbound speech ledger (bot-outbound-accountability-ledger) ─────────────
@@ -4924,11 +5249,24 @@ export function botActivitySummary(botId) {
 
 /** First sighting of (binding, platform message) returns true; a repeat false. */
 export function claimBotEvent(bindingId, platformMessageId) {
-  if (!dbReady || !bindingId || !platformMessageId) return true; // no id → cannot dedupe, let it through
+  if (!dbReady || !bindingId || !platformMessageId) return true; // no id → cannot dedupe, let it through;
   const { changes } = stmt(
     "INSERT OR IGNORE INTO bot_event_dedupe (binding_id, platform_message_id, at) VALUES (?, ?, ?)",
   ).run(String(bindingId), String(platformMessageId), Date.now());
   return changes > 0;
+}
+
+/** Drop a claim so a NON-2xx answer (fd-bot will retry) is not read as a duplicate. */
+export function releaseBotEvent(bindingId, platformMessageId) {
+  if (!dbReady || !bindingId || !platformMessageId) return false;
+  return stmt("DELETE FROM bot_event_dedupe WHERE binding_id = ? AND platform_message_id = ?")
+    .run(String(bindingId), String(platformMessageId)).changes > 0;
+}
+
+/** Age out claims past the replay window (fd-bot gives up in minutes, not days). */
+export function pruneBotEventDedupe(ttlMs) {
+  if (!dbReady || !Number.isFinite(ttlMs)) return 0;
+  return stmt("DELETE FROM bot_event_dedupe WHERE at < ?").run(Date.now() - ttlMs).changes;
 }
 
 // ── Resource library ────────────────────────────────────────────────────────
@@ -5953,6 +6291,15 @@ export function listKnowledgePageRows() {
   }
 }
 
+export function listKnowledgeLinks() {
+  if (!dbReady) return [];
+  try {
+    return db.prepare("SELECT from_id AS fromId, to_id AS toId, resolved FROM knowledge_links ORDER BY from_id, to_id").all();
+  } catch {
+    return [];
+  }
+}
+
 export function getKnowledgeBacklinks(id) {
   if (!dbReady || !id) return [];
   try {
@@ -6020,4 +6367,349 @@ export function likeKnowledgePages(likeExpr, { limit = 10 } = {}) {
   } catch {
     return [];
   }
+}
+
+// ── Knowledge digest ledger (openspec: knowledge-onboarding-upkeep) ─────────
+
+export function recordKnowledgeDigest({ ranAt, ok, delivered = 0, summary = null } = {}) {
+  if (!dbReady) return null;
+  try {
+    const info = db
+      .prepare("INSERT INTO knowledge_digests (ran_at, ok, delivered, summary_json) VALUES (?, ?, ?, ?)")
+      .run(String(ranAt), ok ? 1 : 0, delivered ? 1 : 0, summary ? JSON.stringify(summary) : null);
+    return info.lastInsertRowid;
+  } catch {
+    return null;
+  }
+}
+
+export function lastSuccessfulKnowledgeDigest() {
+  if (!dbReady) return null;
+  try {
+    return db
+      .prepare("SELECT ran_at AS ranAt, delivered, summary_json AS summaryJson FROM knowledge_digests WHERE ok = 1 ORDER BY ran_at DESC LIMIT 1")
+      .get() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function listKnowledgeDigests(limit = 10) {
+  if (!dbReady) return [];
+  try {
+    return db
+      .prepare("SELECT ran_at AS ranAt, ok, delivered, summary_json AS summaryJson FROM knowledge_digests ORDER BY ran_at DESC LIMIT ?")
+      .all(limit);
+  } catch {
+    return [];
+  }
+}
+
+// ── Attested computation audit (openspec: attested-knowledge) ───────────────
+
+export function recordKnowledgeAttestation({ conceptId, computation, digest, verdict, reason, computedAt } = {}) {
+  if (!dbReady || !conceptId) return null;
+  try {
+    const info = db
+      .prepare(
+        "INSERT INTO knowledge_attestations (concept_id, computation, digest, verdict, reason, computed_at) VALUES (?, ?, ?, ?, ?, ?)",
+      )
+      .run(
+        String(conceptId),
+        computation ? String(computation) : null,
+        digest ? String(digest) : null,
+        String(verdict || "unknown"),
+        reason ? String(reason) : null,
+        String(computedAt || new Date().toISOString()),
+      );
+    return info.lastInsertRowid;
+  } catch {
+    return null;
+  }
+}
+
+export function latestKnowledgeAttestation(conceptId) {
+  if (!dbReady || !conceptId) return null;
+  try {
+    return db
+      .prepare(
+        "SELECT concept_id AS conceptId, computation, digest, verdict, reason, computed_at AS computedAt FROM knowledge_attestations WHERE concept_id = ? ORDER BY computed_at DESC, id DESC LIMIT 1",
+      )
+      .get(String(conceptId)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function listKnowledgeAttestations(conceptId, limit = 20) {
+  if (!dbReady || !conceptId) return [];
+  try {
+    return db
+      .prepare(
+        "SELECT concept_id AS conceptId, computation, digest, verdict, reason, computed_at AS computedAt FROM knowledge_attestations WHERE concept_id = ? ORDER BY computed_at DESC, id DESC LIMIT ?",
+      )
+      .all(String(conceptId), limit);
+  } catch {
+    return [];
+  }
+}
+
+export function knowledgeAttestationStats() {
+  if (!dbReady) return { latestByVerdict: {}, failedRuns: 0 };
+  try {
+    const latestByVerdict = Object.fromEntries(
+      db
+        .prepare(
+          `SELECT verdict, COUNT(*) AS n FROM knowledge_attestations a
+            WHERE a.id = (SELECT MAX(b.id) FROM knowledge_attestations b WHERE b.concept_id = a.concept_id)
+            GROUP BY verdict`,
+        )
+        .all()
+        .map((r) => [r.verdict, r.n]),
+    );
+    const failedRuns =
+      db.prepare("SELECT COUNT(*) AS n FROM knowledge_attestations WHERE verdict = 'failed'").get()?.n ?? 0;
+    return { latestByVerdict, failedRuns };
+  } catch {
+    return { latestByVerdict: {}, failedRuns: 0 };
+  }
+}
+
+// ── Knowledge search telemetry (openspec: knowledge-authoring-ops) ──────────
+// Written only by the real search surface (the library MCP tool), never by the
+// evaluation harness or scripts, so the metrics describe user/agent usage.
+
+const KNOWLEDGE_SEARCH_LEDGER_CAP = 10000;
+
+export function recordKnowledgeSearch({ query, conceptHits = 0, at } = {}) {
+  if (!dbReady) return null;
+  try {
+    const info = db
+      .prepare("INSERT INTO knowledge_search_events (query, concept_hits, at) VALUES (?, ?, ?)")
+      .run(String(query || "").slice(0, 500), Math.max(0, Number(conceptHits) || 0), String(at || new Date().toISOString()));
+    db.prepare(
+      "DELETE FROM knowledge_search_events WHERE id < (SELECT id FROM knowledge_search_events ORDER BY id DESC LIMIT 1 OFFSET ?)",
+    ).run(KNOWLEDGE_SEARCH_LEDGER_CAP);
+    return info.lastInsertRowid;
+  } catch {
+    return null;
+  }
+}
+
+export function knowledgeSearchStats() {
+  if (!dbReady) return { total: 0, withConceptHits: 0, citationRate: null };
+  try {
+    const row = db
+      .prepare(
+        "SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN concept_hits > 0 THEN 1 ELSE 0 END), 0) AS withConceptHits FROM knowledge_search_events",
+      )
+      .get();
+    const total = row?.total ?? 0;
+    const withConceptHits = row?.withConceptHits ?? 0;
+    return { total, withConceptHits, citationRate: total ? round4(withConceptHits / total) : null };
+  } catch {
+    return { total: 0, withConceptHits: 0, citationRate: null };
+  }
+}
+
+// ── Knowledge citations (openspec: knowledge-usage-evidence 5.1) ──────────────
+// Each row records one concept being returned to a caller (via='search') or
+// explicitly cited in an answer (via='cite'). The ref field is caller-provided.
+
+export function recordKnowledgeCitations(citations) {
+  if (!dbReady || !Array.isArray(citations) || !citations.length) return 0;
+  const stmt = db.prepare("INSERT INTO knowledge_citations (concept_id, at, via, ref) VALUES (?, ?, ?, ?)");
+  let count = 0;
+  const now = new Date().toISOString();
+  for (const c of citations) {
+    if (!c?.concept_id) continue;
+    const via = c.via === "cite" ? "cite" : "search";
+    stmt.run(String(c.concept_id), String(c.at || now), via, c.ref ? String(c.ref).slice(0, 500) : null);
+    count++;
+  }
+  return count;
+}
+
+export function listKnowledgeCitations({ conceptId, since, until, via, limit = 100 } = {}) {
+  if (!dbReady) return [];
+  try {
+    let sql = "SELECT id, concept_id AS conceptId, at, via, ref FROM knowledge_citations WHERE 1=1";
+    const params = [];
+    if (conceptId) { sql += " AND concept_id = ?"; params.push(String(conceptId)); }
+    if (since) { sql += " AND at >= ?"; params.push(String(since)); }
+    if (until) { sql += " AND at <= ?"; params.push(String(until)); }
+    if (via) { sql += " AND via = ?"; params.push(String(via)); }
+    sql += " ORDER BY at DESC LIMIT ?";
+    params.push(limit);
+    return db.prepare(sql).all(...params);
+  } catch {
+    return [];
+  }
+}
+
+export function aggregateKnowledgeCitations({ since, until } = {}) {
+  if (!dbReady) return [];
+  try {
+    let sql = `SELECT concept_id AS conceptId,
+      COUNT(*) AS hitCount,
+      SUM(CASE WHEN via = 'cite' THEN 1 ELSE 0 END) AS citeCount,
+      MAX(at) AS lastUsedAt,
+      MAX(CASE WHEN via = 'search' THEN at END) AS lastSearchAt,
+      MAX(CASE WHEN via = 'cite' THEN at END) AS lastCiteAt
+      FROM knowledge_citations WHERE 1=1`;
+    const params = [];
+    if (since) { sql += " AND at >= ?"; params.push(String(since)); }
+    if (until) { sql += " AND at <= ?"; params.push(String(until)); }
+    sql += " GROUP BY concept_id ORDER BY hitCount DESC";
+    return db.prepare(sql).all(...params);
+  } catch {
+    return [];
+  }
+}
+
+export function citationDistributionReport({ since, until } = {}) {
+  if (!dbReady) return { rows: [], signals: {} };
+  try {
+    const agg = aggregateKnowledgeCitations({ since, until });
+    const totalConcepts = db.prepare("SELECT COUNT(*) AS n FROM knowledge_pages").get()?.n ?? 0;
+    const conceptsWithCitations = agg.length;
+    const hitCounts = agg.map((r) => r.hitCount).sort((a, b) => a - b);
+    const citeCounts = agg.map((r) => r.citeCount).sort((a, b) => a - b);
+    const pct = (arr, p) => arr.length ? arr[Math.floor((p / 100) * (arr.length - 1))] : 0;
+    const signals = {
+      totalConcepts,
+      conceptsWithCitations,
+      coveragePct: totalConcepts ? round4(conceptsWithCitations / totalConcepts) : 0,
+      hitCountP50: pct(hitCounts, 50),
+      hitCountP90: pct(hitCounts, 90),
+      citeCountP50: pct(citeCounts, 50),
+      citeCountP90: pct(citeCounts, 90),
+      zeroHitConcepts: totalConcepts - conceptsWithCitations,
+      zeroCiteConcepts: agg.filter((r) => r.citeCount === 0).length,
+    };
+    return { rows: agg, signals };
+  } catch {
+    return { rows: [], signals: {} };
+  }
+}
+
+// ── Knowledge feeds (openspec: knowledge-feed 6.1/6.2) ────────────────────────
+
+export function createKnowledgeFeed({ id, ownerScope, label, slice, expiresAt } = {}) {
+  if (!dbReady) throw new Error("db not ready");
+  if (!id || !ownerScope || !label || !slice) throw new Error("id, ownerScope, label, slice required");
+  const sliceJson = JSON.stringify(slice);
+  const sliceHash = hashSlice(slice);
+  const now = new Date().toISOString();
+  db.prepare("INSERT INTO knowledge_feeds (id, owner_scope, label, slice_json, created_at, expires_at, slice_hash) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(id, ownerScope, label, sliceJson, now, expiresAt || null, sliceHash);
+  return getKnowledgeFeed(id);
+}
+
+export function getKnowledgeFeed(id) {
+  if (!dbReady || !id) return null;
+  try {
+    const row = db.prepare("SELECT * FROM knowledge_feeds WHERE id = ?").get(String(id));
+    if (!row) return null;
+    return {
+      id: row.id,
+      ownerScope: row.owner_scope,
+      label: row.label,
+      slice: JSON.parse(row.slice_json),
+      createdAt: row.created_at,
+      disabledAt: row.disabled_at,
+      expiresAt: row.expires_at,
+      lastUsedAt: row.last_used_at,
+      readCount: row.read_count,
+      sliceHash: row.slice_hash,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function listKnowledgeFeeds({ ownerScope } = {}) {
+  if (!dbReady) return [];
+  try {
+    let sql = "SELECT * FROM knowledge_feeds ORDER BY created_at DESC";
+    const params = [];
+    if (ownerScope) { sql = "SELECT * FROM knowledge_feeds WHERE owner_scope = ? ORDER BY created_at DESC"; params.push(String(ownerScope)); }
+    return db.prepare(sql).all(...params).map((row) => ({
+      id: row.id,
+      ownerScope: row.owner_scope,
+      label: row.label,
+      slice: JSON.parse(row.slice_json),
+      createdAt: row.created_at,
+      disabledAt: row.disabled_at,
+      expiresAt: row.expires_at,
+      lastUsedAt: row.last_used_at,
+      readCount: row.read_count,
+      sliceHash: row.slice_hash,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export function updateKnowledgeFeed(id, patch) {
+  if (!dbReady || !id) throw new Error("invalid id");
+  const existing = getKnowledgeFeed(id);
+  if (!existing) throw new Error("feed not found");
+  const nextSlice = patch.slice ? { ...existing.slice, ...patch.slice } : existing.slice;
+  const sliceJson = JSON.stringify(nextSlice);
+  const sliceHash = hashSlice(nextSlice);
+  const sets = ["label = ?", "slice_json = ?", "slice_hash = ?"];
+  const params = [patch.label ?? existing.label, sliceJson, sliceHash];
+  if (patch.expiresAt !== undefined) { sets.push("expires_at = ?"); params.push(patch.expiresAt); }
+  if (patch.disabledAt !== undefined) { sets.push("disabled_at = ?"); params.push(patch.disabledAt); }
+  params.push(id);
+  db.prepare(`UPDATE knowledge_feeds SET ${sets.join(", ")} WHERE id = ?`).run(...params);
+  return getKnowledgeFeed(id);
+}
+
+export function rotateKnowledgeFeedKey(id) {
+  if (!dbReady || !id) throw new Error("invalid id");
+  const existing = getKnowledgeFeed(id);
+  if (!existing) throw new Error("feed not found");
+  const newId = `${id}-${Date.now()}`;
+  const now = new Date().toISOString();
+  // Mark old as disabled
+  db.prepare("UPDATE knowledge_feeds SET disabled_at = ? WHERE id = ?").run(now, id);
+  // Create new with same slice, owner, label (renamed to indicate rotation)
+  const newFeed = createKnowledgeFeed({
+    id: newId,
+    ownerScope: existing.ownerScope,
+    label: `${existing.label} (rotated)`,
+    slice: existing.slice,
+    expiresAt: existing.expiresAt,
+  });
+  return { oldId: id, newFeed };
+}
+
+export function deleteKnowledgeFeed(id) {
+  if (!dbReady || !id) return false;
+  const info = db.prepare("DELETE FROM knowledge_feeds WHERE id = ?").run(String(id));
+  return info.changes > 0;
+}
+
+export function recordKnowledgeFeedRead(id) {
+  if (!dbReady || !id) return null;
+  const now = new Date().toISOString();
+  db.prepare("UPDATE knowledge_feeds SET read_count = read_count + 1, last_used_at = ? WHERE id = ?").run(now, id);
+  return getKnowledgeFeed(id);
+}
+
+function hashSlice(slice) {
+  // Simple deterministic hash for slice equality checks
+  const str = JSON.stringify(slice);
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = ((hash << 5) - hash) + str.charCodeAt(i);
+    hash |= 0;
+  }
+  return `h${Math.abs(hash).toString(16)}`;
+}
+
+function round4(n) {
+  return Math.round(n * 10000) / 10000;
 }

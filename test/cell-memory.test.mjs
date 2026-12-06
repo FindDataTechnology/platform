@@ -187,3 +187,61 @@ test("merge lever (6.3): the flag rides the readDigest options and is inert on a
     assert.equal(calls[0].budget, 1200, "the budget is unchanged by the lever");
   });
 });
+
+// add-memory-feed 7.2/7.3: feed keys are resolved PER OWNER. A deployment-wide
+// single key would hand one owner's feed to every owner (cross-tenant read);
+// the map form is the contract, and a bare key is ignored.
+test("CELL_MEMORY_FEED: owner→key map only; a bare deployment-wide key is ignored", () => {
+  const base = { CELL_MEMORY_ENABLED: "1", CELL_MEMORY_URL: "http://mem", CELL_MEMORY_PLATFORM_TOKEN: "plat", CELL_MEMORY_DATA: "/d" };
+
+  // Absent → the config is shaped exactly as before (no feedKeys key at all).
+  const off = cellMemoryConfig(base);
+  assert.equal(off.feedKeys, undefined);
+  assert.equal(Object.hasOwn(off, "feedKeys"), false, "absent means the key is absent — the pre-change shape");
+
+  // Present → per-owner map rides the config.
+  const cfg = cellMemoryConfig({ ...base, CELL_MEMORY_FEED: JSON.stringify({ "a@x": "fk-a", "b@x": "fk-b" }) });
+  assert.deepEqual(cfg.feedKeys, { "a@x": "fk-a", "b@x": "fk-b" });
+
+  // A bare key has no owner: applying it to everyone is the cross-tenant bug.
+  const bare = cellMemoryConfig({ ...base, CELL_MEMORY_FEED: "fk-live" });
+  assert.equal(Object.hasOwn(bare, "feedKeys"), false, "a bare deployment-wide key is ignored");
+});
+
+test("clusterMemoryFor: each owner reads with their own feed key; writes keep the person token", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "cellmem-feed-"));
+  try {
+    const { clusterMemoryFor } = await import("@finddatatechnology/yongyi-client");
+    const env = {
+      CELL_MEMORY_ENABLED: "1",
+      CELL_MEMORY_URL: "http://mem",
+      CELL_MEMORY_PLATFORM_TOKEN: "plat",
+      CELL_MEMORY_DATA: dir,
+      CELL_MEMORY_FEED: JSON.stringify({ "a@x": "fk-a", "b@x": "fk-b" }),
+    };
+    const seen = [];
+    const fetchImpl = async (url, init = {}) => {
+      const method = init.method ?? "GET";
+      seen.push({ url: String(url), method, auth: init.headers?.authorization, body: init.body });
+      if (String(url).endsWith("/admin/mint")) {
+        const ns = JSON.parse(init.body || "{}").namespace;
+        return { ok: true, status: 200, json: async () => ({ token: `person-${ns}`, id: "t1" }) };
+      }
+      if (method === "GET") return { ok: true, status: 200, json: async () => ({ pages: [] }) };
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    };
+    const a = await clusterMemoryFor(env, "a@x", fetchImpl);
+    const b = await clusterMemoryFor(env, "b@x", fetchImpl);
+    await a.readShared("p", 5);
+    await b.readShared("p", 5);
+    await a.writeDigest("p", "t", "b");
+
+    const reads = seen.filter((s) => s.method === "GET" && s.url.includes("/pages"));
+    const writes = seen.filter((s) => s.method === "POST" && !s.url.endsWith("/admin/mint"));
+    assert.equal(reads[0].auth, "Bearer fk-a", "a reads a's feed");
+    assert.equal(reads[1].auth, "Bearer fk-b", "b reads b's feed — no cross-tenant key");
+    assert.equal(writes[0].auth, "Bearer person-u/a@x", "the write keeps a's person token");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

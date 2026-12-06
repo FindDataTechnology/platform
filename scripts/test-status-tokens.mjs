@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // ── web-design-system status token tests (harden-web-design-foundation 1.2) ──
-// Pins: the five-kind mapping exists and points at the semantic alias names
-// declared in globals.css; unknown/absent states fail-open to neutral;
-// asStatusKind maps the server's runtime words without inventing a sixth color.
+// Pins: the six-kind mapping exists and points at the semantic alias names
+// declared in globals.css; unknown/absent states resolve to `unknown`, never
+// `neutral` (distinguish-unknown-status-kind); asStatusKind maps the server's
+// runtime words without inventing a seventh color.
 //
 //   node --test scripts/test-status-tokens.mjs
 
@@ -17,12 +18,13 @@ const css = readFileSync(
   "utf8"
 );
 
-test("five kinds map to the semantic alias tokens", () => {
-  assert.deepEqual([...STATUS_KINDS].sort(), ["failed", "neutral", "paused", "running", "waiting"]);
+test("six kinds map to the semantic alias tokens", () => {
+  assert.deepEqual([...STATUS_KINDS].sort(), ["failed", "neutral", "paused", "running", "unknown", "waiting"]);
   assert.equal(STATUS_TOKENS.running, "--color-status-running");
   assert.equal(STATUS_TOKENS.paused, "--color-status-paused");
   assert.equal(STATUS_TOKENS.failed, "--color-status-failed");
   assert.equal(STATUS_TOKENS.waiting, "--color-status-waiting");
+  assert.equal(STATUS_TOKENS.unknown, "--color-status-unknown");
 });
 
 test("every mapped token is declared in the theme", () => {
@@ -35,17 +37,22 @@ test("every mapped token is declared in the theme", () => {
   }
 });
 
-test("statusToken fail-opens to neutral for unknown input", () => {
+test("statusToken resolves unknown input to unknown, not neutral", () => {
   assert.equal(statusToken("running"), "--color-status-running");
-  assert.equal(statusToken("bogus"), "--color-muted-foreground");
-  assert.equal(statusToken(null), "--color-muted-foreground");
-  assert.equal(statusToken(undefined), "--color-muted-foreground");
+  assert.equal(statusToken("bogus"), "--color-status-unknown");
+  assert.equal(statusToken(null), "--color-status-unknown");
+  assert.equal(statusToken(undefined), "--color-status-unknown");
 });
 
-test("asStatusKind normalizes runtime words, never invents", () => {
+test("asStatusKind normalizes runtime words and keeps unknown separate from neutral", () => {
   assert.equal(asStatusKind("streaming"), "running");
   assert.equal(asStatusKind("parked"), "paused");
   assert.equal(asStatusKind("failing"), "failed");
   assert.equal(asStatusKind("queued"), "waiting");
-  assert.equal(asStatusKind("made-up-thing"), "neutral");
+  assert.equal(asStatusKind("made-up-thing"), "unknown");
+  assert.equal(asStatusKind(null), "unknown");
+  assert.equal(asStatusKind(undefined), "unknown");
+  assert.equal(asStatusKind("stale"), "unknown");
+  // Neutral is a positive read ("nothing special"), never the fallback.
+  assert.equal(asStatusKind("neutral"), "unknown", "neutral is not a server word; callers pass the kind explicitly");
 });

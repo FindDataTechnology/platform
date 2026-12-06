@@ -8,6 +8,7 @@
 // cockpit card ambers against the exact number the admission gate enforces.
 
 import { headroomPct } from "../lib/proc-memory.js";
+import { publicError } from "../lib/error-redaction.js";
 
 export function defaultAdmissionThreshold(env = process.env) {
   const raw = Number(env.CELL_MEMORY_ADMISSION_FLOOR ?? 0.15);
@@ -105,7 +106,7 @@ export function registerMemoryFaceRoute(app, { sampler, registryDb = null, resol
       res.json(face);
     } catch (err) {
       console.error("[gateway] memory face error:", err);
-      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
+      if (!res.headersSent) res.status(500).json(publicError(err));
     }
   });
 }

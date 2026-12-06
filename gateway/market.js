@@ -13,6 +13,7 @@
 
 import { randomBytes } from "node:crypto";
 import { createSub2apiClient } from "../lib/sub2api-admin.js";
+import { redactDetail } from "../lib/error-redaction.js";
 
 // 平台抽成（ADR-0022 默认档 30%）：快照进成交行，改档只影响其后成交。
 const shareRateDefault = () => {
@@ -236,9 +237,12 @@ export function registerMarketRoutes(app, {
   resolveUser,
   rejectUnauthenticated,
   adminGroups = [],
+  isAdminUser,
   deps = {},
 }) {
-  const isAdmin = (user) => adminGroups.some((g) => (user.groups || []).includes(g));
+  // Same admin predicate as the rest of the gateway when supplied (group ∪
+  // stored admin flag); the adminGroups-only fallback keeps standalone mounts.
+  const isAdmin = isAdminUser || ((user) => adminGroups.some((g) => (user.groups || []).includes(g)));
   const auth = (req, res) => {
     const user = resolveUser(req);
     if (!user) {
@@ -329,7 +333,7 @@ export function registerMarketRoutes(app, {
       try {
         balance = (await sub2api().readUser(account.user_id)).balance;
       } catch (err) {
-        return res.status(502).json({ error: `Balance check unavailable (${err?.message || err}) — nothing was charged`, code: "billing-unavailable" });
+        return res.status(502).json({ error: `Balance check unavailable (${redactDetail(err?.message || err)}) — nothing was charged`, code: "billing-unavailable" });
       }
       if (balance < charge) {
         return res.status(402).json({

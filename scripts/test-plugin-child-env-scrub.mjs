@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 // Import AFTER the module graph is fixed; buildScrubbedEnv reads process.env at
 // CALL time, so per-test env mutation is safe here (unlike the path constants).
 const { buildScrubbedEnv } = await import("../dsh-profile.js");
+const { scrubbedChildEnv } = await import("../agent-runner/child.js");
 const { isPlatformCredentialKey, PLATFORM_CREDENTIAL_KEY_NAMES, PLATFORM_CREDENTIAL_KEY_PREFIXES } = await import(
   "../lib/platform-credential-keys.js"
 );
@@ -43,6 +44,15 @@ test("platform credential keys are absent from the child env", () => {
     MARKET_COOKIE: "cookie",
     LLM_API_KEY: "llm-key",
     LLM_PROVIDER_KEY_ACME: "provider-key",
+    // fix-cross-tenant-machine-credential-exposure 1.1: the machine-token family
+    // that leaked into every agent child before this change.
+    CELL_GATEWAY_SECRET: "cell-secret",
+    BOTS_EVENTS_TOKEN: "events-token",
+    BOTS_RELAY_TOKEN: "relay-token",
+    MANDATE_VERDICT_TOKEN: "mandate-token",
+    FLEET_RUNNER_BRIDGE_TOKEN: "runner-token",
+    INPUT_REQUEST_MCP_TOKEN: "input-token",
+    AGENT_SERVING_REGISTRY_TOKEN: "serving-token",
   };
   withEnv(hostile, () => {
     const env = buildScrubbedEnv();
@@ -50,6 +60,25 @@ test("platform credential keys are absent from the child env", () => {
     for (const key of Object.keys(hostile)) {
       assert.equal(env[key], undefined, `${key} must not reach the child`);
     }
+  });
+});
+
+test("the agent-runner child env uses the same machine-credential list", () => {
+  const hostile = {
+    CELL_GATEWAY_SECRET: "cell-secret",
+    BOTS_EVENTS_TOKEN: "events-token",
+    BOTS_RELAY_TOKEN: "relay-token",
+    AGENT_RUNNER_RELAY_TOKEN: "runner-relay",
+    MANDATE_VERDICT_TOKEN: "mandate-token",
+    PATH: process.env.PATH ?? "/usr/bin",
+  };
+  withEnv(hostile, () => {
+    const env = scrubbedChildEnv();
+    for (const key of Object.keys(hostile)) {
+      if (key === "PATH") continue;
+      assert.equal(env[key], undefined, `${key} must not reach an agent-runner child`);
+    }
+    assert.ok(env.PATH, "the child still needs a PATH");
   });
 });
 

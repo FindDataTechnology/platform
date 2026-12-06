@@ -16,7 +16,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import yaml from "js-yaml";
-import { satelliteHostAllowedForCell, satelliteSpecsFromPatch, startCellSatelliteHost } from "../server/mcp-satellite-wiring.js";
+import { ensureSatelliteHost, satelliteHostAllowedForCell, satelliteSpecsFromPatch, startCellSatelliteHost, stopAllSatelliteHosts } from "../server/mcp-satellite-wiring.js";
 
 const quiet = { log() {}, warn() {}, error() {} };
 
@@ -140,4 +140,36 @@ test("per-cell gray list keeps the rollout to the listed cells", async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("ensureSatelliteHost is a singleton per ctx (retry path reuses, never doubles)", async () => {
+  // The retry ladder (`!ctx.dshBridge` → full init) reaches this twice per cell.
+  // The second pass must reuse the first host — a second host means a second
+  // set of ~450Mi children alive under one cell (keep-one-satellite-host-per-cell 1.2).
+  const entries = [{ id: "mcp-fleet", name: "@deepseek-ai/dsh-mcp-client", config: stdio("fleet", "server/fleet-mcp.js") }];
+  const ctx = {};
+  const opts = { entries, poolSize: "2", logger: quiet, awaitSatellites: false };
+
+  const first = await ensureSatelliteHost({ ctx, ...opts });
+  assert.ok(first.host, "first call starts a host");
+  assert.equal(first.reason, "started");
+  assert.equal(ctx.mcpSatelliteHosts.length, 1);
+  assert.equal(ctx.mcpSatelliteHost, first.host);
+
+  const second = await ensureSatelliteHost({ ctx, ...opts });
+  assert.equal(second.host, first.host, "second call reuses the SAME host");
+  assert.equal(second.url, first.url, "patch env must keep pointing at one port");
+  assert.equal(second.authToken, first.authToken);
+  assert.equal(second.reason, "reused");
+  assert.equal(ctx.mcpSatelliteHosts.length, 1, "exactly one host registered per cell");
+
+  await stopAllSatelliteHosts(ctx);
+  assert.equal(ctx.mcpSatelliteHosts.length, 0);
+  assert.equal(ctx.mcpSatelliteHost, null);
+
+  // After teardown a fresh call starts a NEW host (not silently dead).
+  const third = await ensureSatelliteHost({ ctx, ...opts });
+  assert.ok(third.host);
+  assert.notEqual(third.host, first.host);
+  await stopAllSatelliteHosts(ctx);
 });

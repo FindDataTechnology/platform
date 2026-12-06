@@ -52,21 +52,42 @@ export function pricingFor(model) {
 }
 
 // Four-component USD estimate. `usage` is the normalized TokenUsage shape
-// (input = UNCACHED input; billed input = input + cached + write). Any
-// component without a price or without tokens contributes nothing — the
-// caller distinguishes "unpriced" (rates null) from "priced but zero".
+// (input = UNCACHED input; billed input = input + cached + write).
+//
+// A component with tokens but NO finite price used to contribute 0 while the
+// estimate still read as a complete `price_table` figure — a missing cacheWrite
+// price silently erased that whole component. Now such a component is reported
+// in `missing` and the estimate is flagged `partial`, so callers can label it
+// instead of publishing a short number as if it were whole. A genuine 0 price
+// (explicitly free) is not "missing"; when every token-bearing component is
+// free the estimate is flagged `free`.
 export function estimateTurnCost(usage, rates) {
   if (!rates || !usage) return null;
-  const comp = (tokens, price) => (Number.isFinite(tokens) && Number.isFinite(price) ? tokens * price : 0);
+  const comp = (tokens, price) => {
+    if (!(Number.isFinite(tokens) && tokens > 0)) return { usd: 0, missing: false, billed: false };
+    if (!Number.isFinite(price)) return { usd: 0, missing: true, billed: true };
+    return { usd: tokens * price, missing: false, billed: true };
+  };
   const input = Number.isFinite(usage.input) ? usage.input : 0;
   const output = Number.isFinite(usage.output) ? usage.output : 0;
   const cached = Number.isFinite(usage.cacheReadTokens) ? usage.cacheReadTokens : 0;
   const write = Number.isFinite(usage.cacheWriteTokens) ? usage.cacheWriteTokens : 0;
+  const parts = {
+    input: comp(input, rates.input),
+    output: comp(output, rates.output),
+    cacheWrite: comp(write, rates.cacheWrite),
+    cacheRead: comp(cached, rates.cacheRead),
+  };
+  const missing = Object.entries(parts).filter(([, p]) => p.missing).map(([k]) => k);
+  const billed = Object.values(parts).filter((p) => p.billed);
   return {
-    inputUsd: comp(input, rates.input),
-    outputUsd: comp(output, rates.output),
-    cacheWriteUsd: comp(write, rates.cacheWrite),
-    cacheReadUsd: comp(cached, rates.cacheRead),
+    inputUsd: parts.input.usd,
+    outputUsd: parts.output.usd,
+    cacheWriteUsd: parts.cacheWrite.usd,
+    cacheReadUsd: parts.cacheRead.usd,
+    partial: missing.length > 0,
+    missing,
+    free: missing.length === 0 && billed.length > 0 && billed.every((p) => p.usd === 0),
     pricingAt: rates.pricingAt ?? null,
   };
 }

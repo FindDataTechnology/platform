@@ -14,6 +14,7 @@
 // separately).
 
 import { compareVersions, parseLatestYml } from "../electron/updater-core.js";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 
 export const PRERELEASE = /[-+]/;
 
@@ -60,7 +61,7 @@ async function main() {
   process.exit(verdict.ok ? 0 : 1);
 }
 
-const isDirectRun = process.argv[1] && import.meta.url === new URL(`file://${process.argv[1].startsWith("/") ? process.argv[1] : `${process.cwd()}/${process.argv[1]}`}`).href;
+const isDirectRun = isEntrypoint(import.meta.url);
 if (isDirectRun) {
   main().catch((err) => {
     console.error(`[release-gate] failed: ${err?.message || err}`);

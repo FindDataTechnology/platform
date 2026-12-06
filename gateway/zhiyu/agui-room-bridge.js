@@ -20,8 +20,21 @@ export function translateAguiEvent(ev, { memberId, display = "Agent" } = {}) {
     case "TEXT_MESSAGE_CONTENT":
       return [{ type: "agent_delta", memberId, delta: ev.delta ?? "" }];
     case "TOOL_CALL_START":
-      return [{ type: "agent_delta", memberId,
-                delta: `\n（调用 ${ev.toolCallName || "工具"}…）\n` }];
+      // unify-room-decisions 2.1：不再折叠成一行文字——工具是房间里能看见的东西。
+      return [{ type: "tool", memberId, phase: "start",
+                toolCallName: ev.toolCallName || "工具", toolCallId: ev.toolCallId }];
+    case "TOOL_CALL_RESULT": {
+      // 2.2：失败的工具必须看得出来，不能伪装成功。
+      const content = ev.content;
+      let parsed = null;
+      try { parsed = typeof content === "string" ? JSON.parse(content) : content; } catch { parsed = null; }
+      const failed = ev.failed === true
+        || (parsed && typeof parsed === "object" && (parsed.ok === false || parsed.error !== undefined));
+      return [{ type: "tool", memberId, phase: "result", failed: Boolean(failed),
+                toolCallId: ev.toolCallId, result: content }];
+    }
+    case "TOOL_CALL_END":
+      return [];
     case "RUN_FINISHED": {
       const outcome = ev.outcome || {};
       if (outcome.type === "interrupt") {
@@ -153,7 +166,9 @@ export async function runAguiTurn({ url, member, opts = {}, seatCfg = null, fetc
   const { text = "", onDelta, signal } = opts;
   // 执行上下文（carry-trade-context-into-room-turns）：座位缺省 ← 消息
   const state = mergeContext(seatCfg && seatCfg.context, opts.context);
-  const missing = missingRequired(state, seatCfg);
+  // 编排用途（commander 等）不是业务回合：它不该被交易座位的必备字段挡住。
+  // 这是真 bug 的修复——commander 复用 callAgent，曾因此整间房 agent_failed。
+  const missing = opts.purpose === "orchestration" ? [] : missingRequired(state, seatCfg);
   if (missing.length) {
     const err = new Error(`MISSING_CONTEXT: ${missing.join(",")}`);
     err.code = "MISSING_CONTEXT";
@@ -236,9 +251,21 @@ export function wrapAguiCallAgent(baseCallAgent, { env = {}, fetchImpl = fetch }
 }
 
 /** 处理一次人审决定：resume + 落结果消息 + 广播 overlay（纯，依赖注入，便于测）。 */
+/** 把答案写成人能读的一行（落库的 content）。 */
+function describeAnswer(answer, approved) {
+  if (answer == null) return approved ? "已批准" : "已拒绝";
+  if (typeof answer === "string") return answer;
+  if (Array.isArray(answer)) return answer.join("、");
+  if (answer && Array.isArray(answer.values)) return answer.values.join("、");
+  if (answer && typeof answer.text === "string") return answer.text;
+  if (answer && answer.value != null) return String(answer.value);
+  return approved ? "已批准" : "已拒绝";
+}
+
 export async function handleApproval({
   roomId, interruptId, approved, memberId, display, visibility = "shared",
   agentUrl, state = {}, store, emitOverlay,
+  decisionAnswer = null, decisionShape = null,
   approveAndResumeImpl = approveAndResume, fetchImpl = fetch,
 }) {
   const prefix = "approve-accept-quote-";
@@ -260,10 +287,16 @@ export async function handleApproval({
     }
     emitOverlay({ type: "agent_done", roomId, memberId, display,
       outcome: approved ? "approved" : "rejected", visibility });
+    // unify-room-decisions 1.3：答案本身也要落库——只记一个布尔的话，重连后
+    // 人看不到「当时选了哪个 / 填了什么」，选择类决策就退化成是否题。
+    // content 与 meta.answer 必须是同一句话，否则重连后两处显示打架。
+    const summary = describeAnswer(decisionAnswer, approved);
+    const answer = decisionAnswer != null ? decisionAnswer : summary;
     store.messageAppend({ roomId, kind: "event",
-      content: approved ? "已批准" : "已拒绝", visibility,
+      content: summary, visibility,
       meta: { event: "approval_resolved", interruptId,
-              approved: Boolean(approved), memberId, display } });
+              approved: Boolean(approved), memberId, display,
+              answer, ...(decisionShape ? { shape: decisionShape.kind } : {}) } });
   } catch (err) {
     emitOverlay({ type: "agent_done", roomId, memberId, display, outcome: "failed", visibility });
     throw err;

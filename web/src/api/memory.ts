@@ -50,8 +50,8 @@ export async function listMemoryEntries(q: MemoryQuery = {}): Promise<{ items: M
   return { items: Array.isArray(doc.items) ? doc.items : [] };
 }
 
-export async function listDeployerMemoryEntries(rootKey: string, q: MemoryQuery = {}): Promise<{ items: MemoryEntry[] }> {
-  const u = new URLSearchParams({ rootKey });
+export async function listDeployerMemoryEntries(fleetId: string, q: MemoryQuery = {}): Promise<{ items: MemoryEntry[] }> {
+  const u = new URLSearchParams({ fleetId });
   const extra = toQuery(q);
   const res = await fetch(`/api/memory/deployer-entries?${u.toString()}${extra ? `&${extra.slice(1)}` : ""}`, { credentials: "same-origin" });
   if (!res.ok) throw new Error("memory_read_failed");
@@ -179,3 +179,21 @@ async function promotionGesture(kind: "accept" | "ignore", path: string): Promis
 
 export const acceptPromotion = (path: string) => promotionGesture("accept", path);
 export const ignorePromotion = (path: string) => promotionGesture("ignore", path);
+
+// Promote one memory page into a draft knowledge concept (openspec:
+// memory-to-knowledge-promotion). Returns the concept id on success.
+export async function promoteMemoryEntry(path: string): Promise<{ id: string; created: boolean }> {
+  const res = await fetch("/api/memory/promote", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path }),
+  });
+  if (!res.ok) {
+    let msg = `HTTP ${res.status}`;
+    try { const j = (await res.json()) as { error?: string; code?: string }; msg = j.error || j.code || msg; } catch { /* non-JSON */ }
+    throw new Error(msg);
+  }
+  const j = (await res.json()) as { page?: { id?: string }; created?: boolean };
+  return { id: j.page?.id ?? "", created: Boolean(j.created) };
+}

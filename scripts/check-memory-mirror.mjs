@@ -21,6 +21,7 @@
 // CELL_MEMORY_URL / CELL_MEMORY_PLATFORM_TOKEN, plus MEMORY_MIRROR_OWNER.
 
 import path from "node:path";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 
 const LANE = /(^|\/)references\/r-[A-Za-z0-9_-]+\.md$/;
 
@@ -112,6 +113,6 @@ async function main() {
   process.exit(report.drift.length ? 1 : 0);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntrypoint(import.meta.url)) {
   await main();
 }

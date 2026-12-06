@@ -1843,8 +1843,16 @@ async function contractAcpAdapterMapping() {
     if (deltas.length < 2 || deltas.join("") !== out.text) {
       throw new Error(`deltas did not stream and concatenate to the final text (${deltas.length} pieces)`);
     }
-    if (!out.usage || out.usage.sessionUpdate !== "usage_update") {
-      throw new Error(`usage_update did not ride through to the caller (got ${JSON.stringify(out.usage)})`);
+    // usage_update is the CONTEXT WINDOW (used/size), not billing tokens.
+    // meter-acp-turns-truthfully keeps them separate: the window rides in
+    // `contextWindow` and MUST NOT leak into `usage` (billing, from the
+    // session/prompt response). Stricter than the old verbatim check — it
+    // also pins that the two never conflate.
+    if (!out.contextWindow || out.contextWindow.used !== 120 || out.contextWindow.size !== 200) {
+      throw new Error(`usage_update did not ride through to contextWindow (got ${JSON.stringify(out.contextWindow)})`);
+    }
+    if (out.usage?.sessionUpdate === "usage_update") {
+      throw new Error("context window leaked into billing usage — the two must stay separate");
     }
     if (!out.text.includes("[fake-model]")) {
       throw new Error("the spawn-time model never reached the agent — session/set_config_option mapping broke");

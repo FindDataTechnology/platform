@@ -22,7 +22,8 @@
 
 import { HarnessClient, TransportClosedError } from "@deepseek-ai/dsh-sdk-client";
 import { dshClientRuntime } from "./lib/dsh-client-launch.js";
-import { existsSync } from "node:fs";
+import { parseStartupTimeoutLine, MCP_CLIENT_LINE } from "./lib/wake-metrics.js";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { guardProfileRouteExclusivity } from "./lib/profile-route-guard.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,6 +55,121 @@ if (!COMMAND && existsSync(BUNDLED_DSH_ENTRY)) {
 } else if (!COMMAND) {
   COMMAND = "dsh";
 }
+// Which dsh processes are alive that are not `newPid`. Exported for its test:
+// the container's /proc is the only evidence that two generations coexisted,
+// and a diagnostic nobody can exercise is a diagnostic nobody trusts.
+export function foreignDshProcesses(newPid, procDir = "/proc") {
+  let dirs;
+  try { dirs = readdirSync(procDir); } catch { return []; }
+  const procs = [];
+  for (const entry of dirs) {
+    if (!/^\d+$/.test(entry)) continue;
+    const pid = Number(entry);
+    let cmdline;
+    try { cmdline = readFileSync(path.join(procDir, entry, "cmdline"), "utf8"); } catch { continue; }
+    let ppid = null;
+    try { ppid = Number(readFileSync(path.join(procDir, entry, "stat"), "utf8").split(") ")[1].split(" ")[1]); } catch { /* unreadable */ }
+    procs.push({ pid, ppid, cmdline });
+  }
+  const found = [];
+  for (const p of procs) {
+    if (p.pid === newPid || !/dsh\/lib\/bin\.js/.test(p.cmdline)) continue;
+    // How many children it still holds, and whether any is a non-dsh process —
+    // those are the MCP stdio servers it spawned. That count, not the number of
+    // stray dsh, is what says whether a leaked generation still owns channels.
+    const children = procs.filter((c) => c.ppid === p.pid);
+    const stdioServers = children.filter((c) => !/dsh\/lib\/bin\.js/.test(c.cmdline)).length;
+    // ppid 1 means it was orphaned — exactly the leak that matters.
+    found.push({ pid: p.pid, ppid: p.ppid, stdioServers });
+  }
+  return found;
+}
+
+// /proc stat reader for one pid: {ppid, pgid}. Null when /proc is absent
+// (macOS/Windows) or the process vanished — callers degrade to the liveness
+// kill below, which needs no /proc.
+function procInfo(pid, procDir) {
+  try {
+    const stat = readFileSync(path.join(procDir, String(pid), "stat"), "utf8");
+    const rest = stat.slice(stat.lastIndexOf(") ") + 2).split(" ");
+    return { ppid: Number(rest[1]), pgid: Number(rest[2]) };
+  } catch {
+    return null;
+  }
+}
+
+// The pid plus every process it currently owns — for a dsh, its MCP stdio
+// servers are these children. Empty off Linux (/proc absent).
+export function descendantPids(rootPid, procDir = "/proc") {
+  const childrenOf = new Map();
+  let dirs;
+  try { dirs = readdirSync(procDir); } catch { return []; }
+  for (const entry of dirs) {
+    if (!/^\d+$/.test(entry)) continue;
+    const pid = Number(entry);
+    if (pid === rootPid) continue;
+    const info = procInfo(pid, procDir);
+    if (!info) continue;
+    if (!childrenOf.has(info.ppid)) childrenOf.set(info.ppid, []);
+    childrenOf.get(info.ppid).push(pid);
+  }
+  const out = [rootPid];
+  const queue = [rootPid];
+  while (queue.length) {
+    for (const c of childrenOf.get(queue.shift()) ?? []) { out.push(c); queue.push(c); }
+  }
+  return out;
+}
+
+// Live, not "a signal was sent". Node's `child.killed` flips true the moment
+// kill() is called — even if the process never exits — which is exactly why the
+// old shutddown path skipped SIGKILL when it was most needed.
+function alive(pid, kill) {
+  try { kill(pid, 0); return true; } catch (e) { return e?.code === "EPERM"; }
+}
+
+async function waitGone(pids, ms, pollMs, kill) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (!pids.some((p) => alive(p, kill))) return;
+    await sleep(pollMs);
+  }
+}
+
+/**
+ * Kill a dsh AND the MCP stdio servers it owns. `client.close()` can RESOLVE
+ * while the OS process is still alive, so a restart's predecessor survives and
+ * keeps holding the stdio channels — the next generation then registers none of
+ * its servers (`unregistered_mcp=N`, 2026-12-04 production). `known` is the tree
+ * captured BEFORE close: a dying dsh's children reparent to 1 and lose their
+ * ppid link, so they must be remembered to be reaped. Kills by liveness and
+ * escalates TERM→KILL; a group kill is used when the root is its own leader.
+ */
+export async function reapProcessTree(rootPid, {
+  known = [], procDir = "/proc", kill = process.kill,
+  termMs = 1500, killMs = 2500, pollMs = 50,
+} = {}) {
+  const targets = new Set(
+    [rootPid, ...known, ...descendantPids(rootPid, procDir)].filter((p) => alive(p, kill)),
+  );
+  if (!targets.size) return { survived: [] };
+  const pgid = procInfo(rootPid, procDir)?.pgid;
+  const groupKill = (sig) => {
+    if (pgid && pgid === rootPid) { try { kill(-rootPid, sig); } catch { /* not a leader */ } }
+  };
+  groupKill("SIGTERM");
+  for (const p of targets) { try { kill(p, "SIGTERM"); } catch { /* gone */ } }
+  await waitGone([...targets], termMs, pollMs, kill);
+  for (const p of descendantPids(rootPid, procDir)) if (alive(p, kill)) targets.add(p);
+  const still = [...targets].filter((p) => alive(p, kill));
+  if (still.length) {
+    groupKill("SIGKILL");
+    for (const p of still) { try { kill(p, "SIGKILL"); } catch { /* gone */ } }
+    await waitGone(still, killMs, pollMs, kill);
+  }
+  return { survived: [...targets].filter((p) => alive(p, kill)) };
+}
+
 const PROFILE = process.env.DSH_PROFILE || "platform";
 const REQUEST_TIMEOUT_MS = Number(process.env.DSH_REQUEST_TIMEOUT_MS) || 60_000;
 const SHUTDOWN_TIMEOUT_MS = 5000;
@@ -149,6 +265,8 @@ export class DshBridge {
   #client = null;
   #subscription = null;
   #ready = false;
+  // Servers whose startup budget ran out during this spawn's handshake.
+  #startupTimeoutServers = new Set();
   #shuttingDown = false;
   #restarts = 0;
   #onEvent = () => {};
@@ -160,6 +278,11 @@ export class DshBridge {
   #effort;
   #cwd;
   #mcpPatchPath;
+  // The bytes the CURRENT child read from #mcpPatchPath at spawn (null when
+  // booted without a patch). dshUpdateMcp compares these against the file on
+  // disk: path equality alone cannot tell "child loaded this patch" from
+  // "child was spawned with older bytes and never hot-swapped".
+  #mcpPatchBytes = null;
   #skillsPatchPath;
   #presetsPatchPath;
   #permissionsPatchPath;
@@ -318,6 +441,17 @@ export class DshBridge {
     return this.#client.request("tools/set", { sessionId, server, enabled });
   }
 
+  // Read-only introspection of what this child can actually call
+  // (`debug/toolRegistry`, added 2026-12-03). The registry lives in the child
+  // and is reachable from nowhere else — the bridge taps stderr only during
+  // the handshake and the SDK exposes no registry RPC — so a server that is
+  // healthy at every probeable layer yet reports "server is disconnected"
+  // could not be explained. `filter` narrows the returned names by substring.
+  async toolRegistry({ filter = "" } = {}) {
+    this.#requireReady();
+    return this.#client.request("debug/toolRegistry", { filter });
+  }
+
   // Whether this child generation accepts `preset/set` reads through the
   // existing hasLiveMethod("preset/set") probe — callers take the legacy
   // restart path when it answers false (add-cell-session-persona D2).
@@ -327,6 +461,14 @@ export class DshBridge {
   // prompting so a bound session is parked once per generation, not per turn.
   preparedPreset(sessionId) {
     return this.#preparedPresets.get(sessionId) ?? null;
+  }
+
+  // Every preset currently parked/live on this child generation, deduped. The
+  // scoped MCP composition unions their private server sets, so one session's
+  // preset switch never clobbers another live session's servers
+  // (cell-mcp-scoped-isolation D4).
+  activePresetIds() {
+    return [...new Set(this.#preparedPresets.values())];
   }
 
   // Park a per-session persona (add-cell-session-persona): parked-only
@@ -354,6 +496,7 @@ export class DshBridge {
   }
 
   async #spawn() {
+    this.#startupTimeoutServers = new Set();
     // Route exclusivity at boot (harden-plugin-supply-gates D5, fail closed):
     // the write path already refuses to COMPOSE a foreign model route, but the
     // patch file is also hand-editable, so assert on what is on disk before the
@@ -390,7 +533,51 @@ export class DshBridge {
         initializeTimeoutMs: INIT_TIMEOUT_MS,
       }),
     );
+    // Snapshot the bytes the child is about to load. HMR dedupes by content,
+    // so a patch rewritten before this spawn but never hot-swapped into the
+    // previous child leaves that child stale even though the path matches;
+    // dshUpdateMcp needs this snapshot to decide restart vs settle.
+    this.#mcpPatchBytes = null;
+    if (this.#mcpPatchPath) {
+      try { this.#mcpPatchBytes = readFileSync(this.#mcpPatchPath, "utf8"); } catch { /* no patch yet */ }
+    }
     client.start();
+    // `shutdown()` bounds its wait, but a leaked generation can still survive
+    // (SIGKILL raced, or the old child finished shutting down after we moved
+    // on). Surface it here rather than silently stacking a second dsh on the
+    // same cell: two live generations fight over the stdio children of the
+    // first, and the loser's servers report disconnected with no other symptom.
+    this.#warnOnLiveGenerations(client.child?.pid ?? null);
+    // Startup timeouts surface only on the child's stderr (`mcp-client(<name>):
+    // connection attempt failed: … timed out`); the SDK captures that stream
+    // privately. Tap it for the child's whole life: during the handshake it
+    // feeds `mcp_timeout_count`, and always it forwards those lines to the
+    // platform log — dropping them after ready is why a server could sit
+    // disconnected all day with its own explanation discarded.
+    // shortcut: reads HarnessClient's non-public `child`; replace when the SDK
+    // exposes a stderr event.
+    client.child?.stderr?.on("data", (chunk) => {
+      for (const line of String(chunk).split("\n")) {
+        // Forwarded for the child's whole life, not just the handshake. After
+        // `#ready` these lines used to be dropped, so a server could sit
+        // disconnected for hours with every cause it logged thrown away.
+        if (MCP_CLIENT_LINE.test(line)) console.log(`[dsh-bridge] mcp-client: ${line.trim()}`);
+        if (this.#ready) continue;
+        const server = parseStartupTimeoutLine(line);
+        if (server) this.#startupTimeoutServers.add(server);
+      }
+    });
+    // The client's diagnostics do not all land on stderr — some go through its
+    // logger, whose stream is the child's stdout. A lazy listener cannot steal
+    // bytes from the JSON-RPC stream, and the filter means protocol frames are
+    // scanned but never printed.
+    client.child?.stdout?.on("data", (chunk) => {
+      const text = String(chunk);
+      if (!MCP_CLIENT_LINE.test(text)) return;
+      for (const line of text.split("\n")) {
+        if (MCP_CLIENT_LINE.test(line)) console.log(`[dsh-bridge] mcp-client: ${line.trim()}`);
+      }
+    });
     const tSpawned = Date.now() - startedAt;
     console.log(`[dsh-bridge] child process spawned at +${tSpawned}ms generation=${this.#generation}`);
     // Retry the initialize handshake — it may race the async adapter
@@ -709,6 +896,16 @@ export class DshBridge {
     return this.#mcpPatchPath;
   }
 
+  // Bytes the current child loaded. A write that triggers HMR updates this via
+  // markMcpPatchDelivered; a restart re-snapshots in #spawn.
+  getMcpPatchBytes() {
+    return this.#mcpPatchBytes;
+  }
+
+  markMcpPatchDelivered(bytes) {
+    this.#mcpPatchBytes = bytes;
+  }
+
   #requireReady() {
     if (!this.#ready || !this.#client) {
       throw new TransportClosedError("dsh runtime not ready");
@@ -717,6 +914,13 @@ export class DshBridge {
 
   isReady() {
     return this.#ready;
+  }
+
+  // Servers abandoned by the per-server startup budget in the last spawn
+  // (cut-cold-wake-latency C5). The child logs these on stderr; the SDK keeps
+  // stderr private, so #spawn taps it directly.
+  startupTimeoutCount() {
+    return this.#startupTimeoutServers.size;
   }
 
   // The model/provider this runtime LANDED on (spawn params, or the values a
@@ -746,6 +950,19 @@ export class DshBridge {
   }
 
   // Terminate: best-effort protocol `shutdown` then the close ladder.
+  /**
+   * Report any dsh process already alive in this container that is NOT the one
+   * we just spawned. Runs only on a platform that exposes /proc (the image
+   * does); everywhere else it is a silent no-op, so it cannot break a dev boot.
+   */
+  #warnOnLiveGenerations(newPid) {
+    const stale = foreignDshProcesses(newPid);
+    if (!stale.length) return;
+    const holding = stale.filter((s) => s.stdioServers > 0).length;
+    const list = stale.map((s) => `pid=${s.pid} ppid=${s.ppid} stdio=${s.stdioServers}`).join(", ");
+    console.error(`[dsh-bridge] ${stale.length} other dsh process(es) alive alongside pid=${newPid}, ${holding} still holding MCP stdio children: ${list} — a generation that died still owning a channel is why the next one reports its servers disconnected`);
+  }
+
   async shutdown() {
     this.#shuttingDown = true;
     this.#ready = false;
@@ -753,8 +970,34 @@ export class DshBridge {
     try { this.#subscription?.close(); } catch { /* closing a dead sub is fine */ }
     const client = this.#client;
     this.#client = null;
-    try { await client?.close(); } catch (e) {
-      console.error("[dsh-bridge] close error:", e?.message || e);
+    if (!client) return;
+    const pid = client.child?.pid ?? null;
+    // Snapshot the dsh's tree BEFORE close: a dying dsh's MCP stdio children
+    // reparent to 1 and lose their ppid link, so they must be remembered now to
+    // be reaped after. A close that never returns used to be swallowed, so the
+    // old dsh and the stdio servers it spawned stayed alive holding their
+    // channels; measured 2026-12-03, three dsh generations under one cell and an
+    // orphaned steward-mcp whose ppid had become 0. The next generation then
+    // connected to a channel the orphan still owned and reported the server
+    // disconnected forever. Bound the wait and kill: a leaked child is worse.
+    const owned = pid ? descendantPids(pid) : [];
+    let timer;
+    const deadline = new Promise((resolve) => { timer = setTimeout(() => resolve("timeout"), SHUTDOWN_TIMEOUT_MS); });
+    try {
+      const outcome = await Promise.race([Promise.resolve(client.close()).then(() => "closed"), deadline]);
+      if (outcome === "timeout") throw new Error(`close exceeded ${SHUTDOWN_TIMEOUT_MS}ms`);
+    } catch (e) {
+      console.error(`[dsh-bridge] close error (pid=${pid ?? "?"}):`, e?.message || e);
+    } finally {
+      clearTimeout(timer);
+    }
+    // `close()` resolving does NOT mean the OS process exited, and `child.killed`
+    // is true once any signal was SENT — so reap by liveness, always. This is
+    // what stops one restart leaking a generation that blocks the next one's
+    // server registration.
+    if (pid) {
+      const { survived } = await reapProcessTree(pid, { known: owned });
+      if (survived.length) console.error(`[dsh-bridge] leaked dsh pid(s) survived SIGKILL: ${survived.join(",")}`);
     }
   }
 }

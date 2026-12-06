@@ -22,12 +22,13 @@
 // judge lane resolves through the deployment env route (LLM_BASE_URL route —
 // same posture the 壹座 cell processes already run with an empty roster).
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { AgentStudioPage } from "@/pages/AgentStudioPage";
 import { Button } from "@/components/ui/button";
 import { useAuthStoreShim } from "./studioAuthShim";
 
-const QUERY_KEYS = ["new", "doc", "fork"];
+const QUERY_KEYS = ["new", "doc", "fork", "prompt"];
 
 // The run domain (壹座) origin for the optional "open on platform" exit
 // (facet-owns-its-fleets D5). Casting no longer opens it automatically: the
@@ -35,7 +36,7 @@ const QUERY_KEYS = ["new", "doc", "fork"];
 // as a secondary action.
 const RUN_ORIGIN = import.meta.env.VITE_RUN_ORIGIN ?? "https://platform.finddatatech.cloud";
 
-/** Extract the studio deep-link query (?new=agent&doc=&fork=) from the hash
+/** Extract the studio deep-link query (?new=agent&doc=&fork=&prompt=) from the hash
  * fragment: `#/studio?doc=bp_x` → `?doc=bp_x`. Unknown keys are dropped —
  * the page's own deep-link contract (supply-studio 深链契约) is the only
  * surface this host forwards. */
@@ -58,6 +59,7 @@ export function StudioView({ onExit, onOpenFleets }: { onExit?: () => void; onOp
   // `<useAuthStoreShim />` — lowercase JSX is a DOM tag to React, so the
   // mount effect never ran; call it as the hook it is.
   useAuthStoreShim();
+  const { t } = useTranslation();
   const query = studioQueryFromHash(window.location.hash);
   // The cast handoff result (facet-owns-its-fleets D5): after "deploy team" we
   // stay in this domain and offer "进入团队管理". The platform exit below is a
@@ -80,14 +82,41 @@ export function StudioView({ onExit, onOpenFleets }: { onExit?: () => void; onOp
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ packId: cast.castPackId, version: cast.castPackVersion ?? undefined }),
       });
-      const body = (await r.json().catch(() => ({}))) as { fleet?: { id?: string }; error?: string };
+      const body = (await r.json().catch(() => ({}))) as {
+        fleet?: { id?: string; sourcePackVersion?: number | null };
+        error?: string;
+        deduped?: boolean;
+        staleSource?: { fleetPackVersion: number; latestPackVersion: number } | null;
+      };
       if (!r.ok || !body.fleet?.id) {
-        setLandErr(body.error || `落地失败（HTTP ${r.status}）`);
+        setLandErr(body.error || t("facetShell.cast.landFailed", { status: r.status }));
         return;
+      }
+      // Drift (facet-fleet-source-tracking 3.4): re-deploy hit an existing fleet
+      // whose source pack moved ahead. Do NOT silently jump — the source has a
+      // newer version; ask the owner to keep their edits (default) or rebuild
+      // structure from the new version (explicit, destructive).
+      if (body.staleSource) {
+        const { fleetPackVersion, latestPackVersion } = body.staleSource;
+        const rebuild = window.confirm(
+          t("facetShell.cast.rebuildConfirm", { fleet: fleetPackVersion, latest: latestPackVersion }),
+        );
+        if (rebuild) {
+          const rr = await fetch("/api/fleets/from-pack", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ packId: cast.castPackId, rebuild: true }),
+          });
+          const rb = await rr.json().catch(() => ({}));
+          if (!rr.ok) {
+            setLandErr(rb.error || t("facetShell.cast.rebuildFailed", { status: rr.status }));
+            return;
+          }
+        }
       }
       onOpenFleets?.(body.fleet.id);
     } catch (err) {
-      setLandErr((err as Error).message || "落地失败");
+      setLandErr((err as Error).message || t("facetShell.cast.landFailedGeneric"));
     } finally {
       setLanding(false);
     }
@@ -129,11 +158,14 @@ export function StudioView({ onExit, onOpenFleets }: { onExit?: () => void; onOp
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="facet-studio-face">
+      {/* The workspace is full-bleed by contract (one chrome layer), so the
+          page title rides as an accessible heading rather than a second bar. */}
+      <h1 className="sr-only">{t("facetShell.entries.studio")}</h1>
       {cast ? (
         <div className="flex flex-wrap items-center gap-3 border-b border-border bg-muted/40 px-4 py-2" data-testid="facet-cast-landed">
-          <span className="text-sm text-foreground">已铸造。团队在本域管理。</span>
+          <span className="text-sm text-foreground">{t("facetShell.cast.landed")}</span>
           <Button size="sm" onClick={() => void enterFleet()} disabled={landing} data-testid="facet-cast-manage">
-            {landing ? "落地中…" : "进入团队管理"}
+            {landing ? t("facetShell.cast.landing") : t("facetShell.cast.enterFleets")}
           </Button>
           {landErr ? (
             <span className="text-xs text-destructive" data-testid="facet-cast-manage-error">
@@ -150,7 +182,7 @@ export function StudioView({ onExit, onOpenFleets }: { onExit?: () => void; onOp
             }
             data-testid="facet-cast-open-platform"
           >
-            在平台打开
+            {t("facetShell.cast.openPlatform")}
           </Button>
         </div>
       ) : null}

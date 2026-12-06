@@ -147,8 +147,9 @@ test("L2 写入：只写 access token，不落 refresh token，文件 0600", asy
   const proj = await mkdtemp(path.join(tmpdir(), "facet-auth-proj-"));
   const pack = http.createServer((req, res) => {
     if (req.url === "/api/packs/pk1") {
+      const base = `http://${req.headers.host}`;
       res.writeHead(200, { "Content-Type": "application/json" })
-        .end(JSON.stringify({ id: "pk1", name: "P", version: 1, manifest: { skills: [], mcpServers: [{ registryName: "fd-daas-mcp" }] } }));
+        .end(JSON.stringify({ id: "pk1", name: "P", version: 1, manifest: { skills: [], mcpServers: [{ registryName: "fd-daas-mcp", resolvedKind: "server", resolvedEndpoint: `${base}/fd-daas-mcp/mcp`, resolvedToolFace: null }] } }));
       return;
     }
     res.writeHead(404).end("{}");

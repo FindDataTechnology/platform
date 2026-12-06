@@ -1,0 +1,24 @@
+- insert:
+    - id: mcp-golden-alpha
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: golden-alpha
+        failOnStartupError: false
+        transport: stdio
+        command: node
+        args:
+          - alpha.js
+        cwd: /golden/workspace
+        startupTimeoutMs: 3000
+    - id: mcp-golden-beta
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: golden-beta
+        failOnStartupError: false
+        transport: stdio
+        command: node
+        args:
+          - beta.js
+          - '--flag'
+        cwd: /golden/workspace
+        startupTimeoutMs: 3000

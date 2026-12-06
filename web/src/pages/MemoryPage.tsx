@@ -7,14 +7,16 @@
 // .test.mjs 直测），后端零新增面。
 
 import { PageShell } from "@/components/ui/page-shell";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { SkeletonList, EmptyState, UnavailableState } from "@/components/ui/states-kit";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import {
-  listMemoryEntries, listPromotions, acceptPromotion, ignorePromotion,
+  listMemoryEntries, listPromotions, acceptPromotion, ignorePromotion, promoteMemoryEntry,
   type MemoryEntry, type MemoryQuery, type PromotionProposal,
 } from "@/api/memory";
 import { Tabs } from "@/components/ui/tabs";
+import { showToast } from "@/components/ui/toast";
 // 语音采集入口（add-voice-capture-lane 5.1）：会议录音切片的产物是「记忆的
 // 上一步」——本页的本周节奏本就数 L0 捕获，入口放在这里与语义一致。入口自身
 // 读 /api/voice/status，车道不可用时整颗按钮不渲染（不留不可用的门）。
@@ -106,12 +108,22 @@ export function entryHarness(metadata: unknown): string {
 // 此处局部补型，不动公共 API 面）。
 type MemoryEntryRow = MemoryEntry & { metadata?: { harness?: string } | string | null };
 
+// 降级分派（memory-degraded-recoverable）：只有「真未配置」是不可恢复的终态；
+// 令牌不可用/超时/上游 5xx 都是此刻读不到，恢复后重试即可——之前二者同码，
+// 一次瞬时 503 被误报成「此部署未接入记忆服务」。未知 code 一律按可恢复处理。
+export type DegradedKind = "not-configured" | "unavailable";
+export function degradedKindForCode(code: string | null | undefined): DegradedKind {
+  return code === "memory_not_configured" ? "not-configured" : "unavailable";
+}
+
 export function MemoryPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [items, setItems] = useState<MemoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [degraded, setDegraded] = useState<string | null>(null);
+  const [degraded, setDegraded] = useState<DegradedKind | null>(null);
+  // 自动重试只发一次：失败后 4s 重试；再失败就让用户决定，避免打满上游。
+  const autoRetriedRef = useRef(false);
   const [layer, setLayer] = useState<string | null>(null);
   const [tier, setTier] = useState<string | null>(null);
   const [scope, setScope] = useState<string>("");
@@ -173,18 +185,27 @@ export function MemoryPage() {
     try {
       const out = await listMemoryEntries(q);
       setItems(out.items);
+      autoRetriedRef.current = false;
     } catch (e) {
       const code = (e as { code?: string }).code ?? "";
-      setDegraded(code === "memory_unavailable" ? t("memory.degraded.unavailable") : String((e as Error).message));
+      setDegraded(degradedKindForCode(code));
       setItems([]);
     } finally {
       setLoading(false);
     }
-  }, [layer, tier, scope, since, t]);
+  }, [layer, tier, scope, since]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // 可恢复的降级：服务恢复后自动重试一次（一次而已；再失败交给重试按钮）。
+  useEffect(() => {
+    if (degraded !== "unavailable" || autoRetriedRef.current) return;
+    autoRetriedRef.current = true;
+    const timer = setTimeout(() => void load(), 4000);
+    return () => clearTimeout(timer);
+  }, [degraded, load]);
 
   const runPromotionGesture = async (kind: "accept" | "ignore", path: string) => {
     setBusyPromotion(path);
@@ -198,6 +219,15 @@ export function MemoryPage() {
       void load(); // 接受会翻 tier——列表/徽章取最新（5.2 复用既有 tier 渲染，不另造解析）
     }
   };
+
+  const promote = useCallback(async (path: string) => {
+    try {
+      const r = await promoteMemoryEntry(path);
+      showToast({ severity: "success", title: "已晋升为知识页", description: `${r.id}${r.created ? "" : "（已存在）"}` });
+    } catch (e) {
+      showToast({ severity: "error", title: "晋升失败", description: (e as Error).message });
+    }
+  }, []);
 
   const projects = useMemo(() => [...new Set(items.map((i) => i.project))].slice(0, 8), [items]);
 
@@ -255,9 +285,7 @@ export function MemoryPage() {
           {/* Who said what, for a finished recording (openspec:
               add-speaker-attribution 7.1). Sits beside the capture entry because
               the transcript and its attribution are one artifact seen two ways. */}
-          <div className="mt-3 rounded-md border border-border p-3">
-            <AttributionSection />
-          </div>
+          <AttributionSection />
           <div className="mt-3 flex flex-wrap items-center gap-2" data-testid="memory-filters">
             <span className="text-xs text-muted-foreground">{t("memory.layerLabel")}</span>
             {([null, ...LAYERS] as const).map((l) => (
@@ -296,6 +324,17 @@ export function MemoryPage() {
         </>
       }
     >
+        {/* Overview (list-first): funnel + weekly rhythm collapse into one
+            glanceable bar so the memory list this page is FOR sits at the top.
+            Native <details> keeps it accessible and needs no state. */}
+        <details className="mb-4 rounded-lg border border-border/70 bg-card px-3 py-2" data-testid="memory-overview">
+          <summary className="cursor-pointer select-none py-1 text-xs font-medium text-muted-foreground">
+            {t("memory.overview.title")}
+            {!degraded && !loading && funnel.total > 0
+              ? ` · L0 ${funnel.counts.L0} · L1 ${funnel.counts.L1} · L2 ${funnel.counts.L2}`
+              : ""}
+          </summary>
+          <div className="space-y-3 pt-2">
         {/* Distillation funnel (add-knowledge-memory-surface 4.2) — the primary
             view: L0→L1→L2 counts + shares over the current filter result.
             Clicking a segment applies that layer filter. Degraded state shows
@@ -377,6 +416,8 @@ export function MemoryPage() {
             </div>
           </div>
         ) : null}
+          </div>
+        </details>
         {/* Promotion box sits above the list (spec: 晋升箱第一区块). */}
         {!degraded && promotions.length > 0 ? (
           <div className="mb-4 rounded-md border border-primary/30 bg-primary/5 p-3" data-testid="memory-promotions">
@@ -438,15 +479,26 @@ export function MemoryPage() {
             />
           </div>
         ) : null}
-        {degraded ? (
-          <div className="rounded-md border border-border bg-muted/40 p-4 text-sm text-muted-foreground" data-testid="memory-degraded">
-            {degraded}
+        {degraded === "not-configured" ? (
+          <div className="rounded-md border border-border bg-muted/40 p-4 text-sm text-muted-foreground" data-testid="memory-degraded" data-degraded-kind="not-configured">
+            {t("memory.degraded.unavailable")}
           </div>
+        ) : degraded === "unavailable" ? (
+          <UnavailableState
+            data-testid="memory-degraded"
+            data-degraded-kind="unavailable"
+            title={t("memory.degraded.readFailedTitle")}
+            hint={t("memory.degraded.readFailedHint")}
+            onRetry={() => void load()}
+            retryLabel={t("memory.degraded.retry")}
+          />
         ) : loading ? (
-          <div className="text-sm text-muted-foreground">{t("memory.loading")}</div>
+          <SkeletonList rows={4} />
         ) : items.length === 0 ? (
-          <div className="rounded-md border border-border bg-muted/40 p-4 text-sm text-muted-foreground" data-testid="memory-empty">
-            {t("memory.empty")}
+          <div data-testid="memory-empty">
+            {/* Uses the existing locator + explanation: memory.empty already says how a
+                memory comes to exist ("在对话里对它说「记住…」"), so no new keys. */}
+            <EmptyState title={t("memory.subtitle")} hint={t("memory.empty")} />
           </div>
         ) : view === "timeline" ? (
           /* 时间线（add-memory-visible-ux 任务 3）：同一 entries 按 ts 倒序混排
@@ -478,7 +530,17 @@ export function MemoryPage() {
                       </span>
                     ) : null}
                     <span className="min-w-0 flex-1 truncate text-sm" data-testid="memory-timeline-title">{it.title}</span>
-                    <span className="text-xs text-muted-foreground">{String(it.ts ?? "").slice(0, 10)}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{String(it.ts ?? "").slice(0, 10)}</span>
+                  {it.layer !== "L0" && (
+                    <button
+                      type="button"
+                      className="inline-flex h-7 shrink-0 items-center rounded-md border border-border px-2 text-xs hover:bg-muted"
+                      onClick={() => promote(it.path)}
+                      data-testid="memory-promote"
+                    >
+                      晋升为知识页
+                    </button>
+                  )}
                   </div>
                 </div>
               );
@@ -487,7 +549,7 @@ export function MemoryPage() {
         ) : (
           <div className="space-y-2">
             {items.map((it) => (
-              <div key={it.path} className="rounded-md border border-border px-3 py-2" data-testid="memory-entry">
+              <div key={it.path} className="rounded-md border border-border px-3 py-2 transition-colors hover:bg-muted/40" data-testid="memory-entry">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
                     {it.layer}·{it.type ?? "page"}
@@ -499,8 +561,30 @@ export function MemoryPage() {
                       {t(`resources.memory.tier.${it.tier}`)}
                     </span>
                   ) : null}
-                  <span className="min-w-0 flex-1 truncate text-sm" data-testid="memory-entry-title">{it.title}</span>
-                  <span className="text-xs text-muted-foreground">{String(it.ts ?? "").slice(0, 10)}</span>
+                  {(() => {
+                    const title = String(it.title ?? "").trim();
+                    const idLike = !title || /^[a-z][a-z0-9_]*-[0-9a-f]{6,}/i.test(title);
+                    return (
+                      <span
+                        className={`min-w-0 flex-1 truncate ${idLike ? "font-mono text-xs text-muted-foreground" : "text-sm"}`}
+                        data-testid="memory-entry-title"
+                        title={title || undefined}
+                      >
+                        {title || "—"}
+                      </span>
+                    );
+                  })()}
+                  <span className="shrink-0 text-xs text-muted-foreground">{String(it.ts ?? "").slice(0, 10)}</span>
+                  {it.layer !== "L0" && (
+                    <button
+                      type="button"
+                      className="inline-flex h-7 shrink-0 items-center rounded-md border border-border px-2 text-xs hover:bg-muted"
+                      onClick={() => promote(it.path)}
+                      data-testid="memory-promote"
+                    >
+                      晋升为知识页
+                    </button>
+                  )}
                 </div>
                 {(it.tags?.length ?? 0) > 0 || it.source_ref ? (
                   <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">

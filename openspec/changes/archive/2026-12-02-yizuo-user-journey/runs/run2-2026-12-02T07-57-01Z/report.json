@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "change": "yizuo-user-journey",
+  "prodUrl": "https://platform.finddatatech.cloud",
+  "identity": {
+    "expected": "aloadtree@gmail.com",
+    "actual": "aloadtree@gmail.com"
+  },
+  "startedAt": "2026-12-02T07:57:03.403Z",
+  "finishedAt": "2026-12-02T07:58:25.588Z",
+  "firstBlocker": null,
+  "steps": [
+    {
+      "step": "0-entry+identity",
+      "actions": 2,
+      "waitMs": 1920,
+      "errors": [],
+      "needsExplanation": null,
+      "blocker": null,
+      "evidencePath": "/private/tmp/paas-yizuo-33b/openspec/changes/yizuo-user-journey/runs/run2-2026-12-02T07-57-01Z/evidence/step-0-entry.png"
+    },
+    {
+      "step": "1-install-pack",
+      "actions": 4,
+      "waitMs": 33775,
+      "errors": [],
+      "needsExplanation": null,
+      "blocker": null,
+      "evidencePath": "/private/tmp/paas-yizuo-33b/openspec/changes/yizuo-user-journey/runs/run2-2026-12-02T07-57-01Z/evidence/step-1-install-pack.png"
+    },
+    {
+      "step": "2-first-conversation",
+      "actions": 6,
+      "waitMs": 27348,
+      "errors": [],
+      "needsExplanation": null,
+      "blocker": null,
+      "evidencePath": "/private/tmp/paas-yizuo-33b/openspec/changes/yizuo-user-journey/runs/run2-2026-12-02T07-57-01Z/evidence/step-2-first-conversation.png"
+    }
+  ]
+}

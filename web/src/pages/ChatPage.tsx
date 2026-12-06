@@ -3,9 +3,12 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Menu } from "lucide-react";
 import { useChatStore } from "@platform/core";
-import { Chat, ChatHeader, ChatWelcome, Composer, PlanPanel } from "@/components/chat-kit";
+import { Chat, ChatHeader, ChatHeaderKit, ChatWelcome, Composer, ConversationShell, PendingLane, PlanPanel, WakeStrip } from "@/components/chat-kit";
+import { chatKitComponentsEnabled, chatKitEnabled } from "@/lib/chat-kit-flag";
 import { useBranding } from "@/hooks/useAppConfig";
 import { parseDomainEntry } from "@/lib/domainEntry";
+import { studioHref } from "@/lib/studio-origin";
+import { useRuntimeReady } from "@/lib/runtime-ready";
 import { MemoryRecallCard } from "@/components/MemoryRecallCard";
 import type { ClientMessage } from "@platform/core";
 
@@ -32,7 +35,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
   const { t } = useTranslation();
   const { brand } = useBranding();
   const { sessionId: urlSessionId } = useParams();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   // Embed mode (add-line-boards-and-action-gate): the copilot dock mounts this
   // page inside a same-origin iframe. It hides the sidebar/header chrome but
   // keeps the transcript, composer and action cards.
@@ -61,6 +64,9 @@ export function ChatPage({ send, onToggleNav }: Props) {
   const domainParam = domainEntry.domain;
   const promptParam = domainEntry.prompt;
   const autoSend = domainEntry.autosend;
+  // Trial handoff context (conversational-build-and-trial 3.5): the host page
+  // declares it in the URL; it rides every prompt until the user clears it.
+  const [entryCtx, setEntryCtx] = useState<string | null>(domainEntry.context);
   const presetAgent = deeplink.preset || null;
   // Opt-in specialist offered by the dock (embed): not switched until clicked.
   const [manualAgent, setManualAgent] = useState<string | null>(null);
@@ -104,6 +110,12 @@ export function ChatPage({ send, onToggleNav }: Props) {
         setManualAgent(null);
         setFocusSent(null);
       }
+      // The host asked for a first turn (empty-state build entries). Prefill,
+      // never auto-send — the same rule as every other trial handoff.
+      if (e.data?.type === "copilot_prefill") {
+        const text = typeof e.data.text === "string" ? e.data.text : "";
+        if (text) prefillRef.current(text);
+      }
       if (e.data?.type === "copilot_context") {
         const d = e.data ?? {};
         const next = {
@@ -145,7 +157,9 @@ export function ChatPage({ send, onToggleNav }: Props) {
         viewSummary: hostCtx?.viewSummary,
         selection,
       }
-    : null;
+    : entryCtx
+      ? { line: t("chat.trialContextLine", { defaultValue: "试用来源" }), page: entryCtx }
+      : null;
   const hostContextRef = useRef(promptHostContext);
   hostContextRef.current = promptHostContext;
   // Every prompt leaving this page carries the current host context (B1). One
@@ -194,6 +208,19 @@ export function ChatPage({ send, onToggleNav }: Props) {
   // leaves (perf-session-open), and that pending view belongs to the
   // transcript's skeleton, not the welcome.
   const isEmpty = useChatStore((s) => s.turns.length === 0 && s.pendingSession === null);
+  // The welcome branch does not mount <Chat>, so the optimistic lane is rendered
+  // here as well — the FIRST message (the coldest, most common one) must show
+  // its bubble and the wake state too.
+  const pendingPrompts = useChatStore((s) => s.pendingPrompts);
+  const awaitingRuntimeSince = useChatStore((s) => s.awaitingRuntimeSince);
+  // Server-side readiness (not mere socket state) gates flushing and sending.
+  // A config switch (preset/model/agent) restarts the child AFTER /api/ready
+  // first reads true; flushing into that window reproduces the
+  // "still initializing" loop. pendingConfig is the client's own marker that a
+  // switch is in flight, so both the flush and the retry loop wait for it, and
+  // the readiness hook re-arms whenever it changes.
+  const pendingConfig = useChatStore((s) => s.pendingConfig);
+  const runtimeReady = useRuntimeReady(status, pendingConfig);
 
   // Send the focus switch once per attempt, only when the runtime is known to
   // be on another agent: switching to the current agent returns without an
@@ -272,6 +299,10 @@ export function ChatPage({ send, onToggleNav }: Props) {
     setDraft(text);
     setFocusTick((n) => n + 1);
   };
+  // The message listener above predates the composer; it reaches the setter
+  // through this ref so its effect never has to resubscribe.
+  const prefillRef = useRef(prefillComposer);
+  prefillRef.current = prefillComposer;
 
   // Domain prompt: prefill once, and auto-send once when the socket is ready
   // and the demo site asked for it. The ref prevents a reconnect from sending
@@ -288,8 +319,38 @@ export function ChatPage({ send, onToggleNav }: Props) {
     if (!autoSend || !promptParam || autoSentRef.current) return;
     if (status !== "connected") return;
     autoSentRef.current = true;
+    useChatStore.getState().submitPrompt(promptParam, true);
     sendWithContext({ type: "prompt", text: promptParam });
   }, [autoSend, promptParam, sendWithContext, status]);
+
+  // Queued prompts leave the moment the socket comes up (copilot-wake-latency
+  // D3): typing while a waking cell is still starting must not lose the text.
+  useEffect(() => {
+    // Flush only when the runtime has actually answered its connect burst —
+    // a bare socket-up is not readiness: the cell may still be starting dsh and
+    // a prompt sent then comes back as a failure (observed live on a cold pod).
+    if (status !== "connected" || !runtimeReady || pendingConfig !== null) return;
+    const texts = useChatStore.getState().flushQueuedPrompts();
+    for (const text of texts) sendWithContext({ type: "prompt", text });
+  }, [status, runtimeReady, pendingConfig, sendWithContext]);
+  // A prompt put back in the queue (the runtime answered "still initializing"
+  // mid-boot) retries as soon as the runtime is ready — the user never has to
+  // press anything twice.
+  useEffect(() => {
+    if (!runtimeReady || pendingConfig !== null) return;
+    const timer = setInterval(() => {
+      if (!useChatStore.getState().pendingPrompts.some((p) => p.state === "queued")) return;
+      const texts = useChatStore.getState().flushQueuedPrompts();
+      for (const text of texts) sendWithContext({ type: "prompt", text });
+    }, 1500);
+    return () => clearInterval(timer);
+  }, [runtimeReady, pendingConfig, sendWithContext]);
+  // A queued prompt that never gets a socket expires visibly, not silently.
+  useEffect(() => {
+    const QUERY_TTL_MS = 10 * 60_000;
+    const timer = setInterval(() => useChatStore.getState().expireQueuedPrompts(Date.now(), QUERY_TTL_MS), 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
   // A domain entry should start from the standard tool surface, not whatever
   // focused pack the browser last used: the guide's request needs the domain's
@@ -392,6 +453,133 @@ export function ChatPage({ send, onToggleNav }: Props) {
     servicedUrlRef.current = urlSessionId;
   }, [urlSessionId, currentSessionId, status, send]);
 
+  const shellEnabled = chatKitEnabled();
+  // Render-component switch (§1.2, default off): the store-bound header stays
+  // the default; turning it on routes the same slot through the published kit.
+  const kitComponents = chatKitComponentsEnabled();
+  // Dock chrome (context bar) lives in the shell when the kit is on; the old
+  // path keeps it above the two-column body (3.2 switch, default off).
+  const copilotContextBar =
+    embedMode && (boardLine || presetAgent || packCtx) ? (
+      <div
+        data-testid="copilot-context-bar"
+        className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-muted px-3 py-1.5 text-xs text-muted-foreground"
+      >
+        {boardLine && (
+          <span data-testid="copilot-context-board">
+            {t("copilot.context", { defaultValue: "正在看" })}: {boardLine}
+          </span>
+        )}
+        {packCtx && (
+          <span data-testid="copilot-context-pack">
+            {t("copilot.pack")}: {packCtx.name} v{packCtx.version}
+          </span>
+        )}
+        {focusTarget ? (
+          focused ? (
+            <span data-testid="copilot-focus" data-state="focused">
+              {t("copilot.focused", { defaultValue: "聚焦预设" })}: {focusedName}
+            </span>
+          ) : focusRejected ? (
+            <span data-testid="copilot-focus" data-state="rejected" className="inline-flex items-center gap-1">
+              {t("copilot.focusRejected", { defaultValue: "主对话正在回答，暂未聚焦" })}
+              <button
+                type="button"
+                data-testid="copilot-focus-retry"
+                onClick={() => setFocusAttempt((n) => n + 1)}
+                className="rounded border border-border px-1.5 py-0.5 hover:bg-background hover:text-foreground"
+              >
+                {t("copilot.focusRetry", { defaultValue: "重试" })}
+              </button>
+            </span>
+          ) : (
+            <span data-testid="copilot-focus" data-state="pending">
+              {t("copilot.focusPending", { defaultValue: "正在切换到聚焦预设…" })}
+            </span>
+          )
+        ) : null}
+        {boardLine && (
+          <button
+            type="button"
+            data-testid="copilot-clear-context"
+            onClick={() => {
+              // Clear BOTH sources of the board context (B1): the dock's
+              // message already landed in state, so deleting the URL alone
+              // would leave the bar and the outgoing prefix unchanged —
+              // exactly the "hides the UI but keeps sending" failure the
+              // spec forbids. The preset segment is untouched.
+              setHostCtx(null);
+              setPackCtx(null);
+              // replaceState is invisible to React Router, so `useSearchParams`
+              // keeps handing back the old `board` — the bar would stay AND
+              // every prompt would keep sending it. Route through the router.
+              const next = new URLSearchParams(searchParams);
+              next.delete("board");
+              setSearchParams(next, { replace: true });
+            }}
+            className="ml-auto rounded px-2 py-0.5 hover:bg-background hover:text-foreground"
+          >
+            {t("copilot.clearContext", { defaultValue: "清除" })}
+          </button>
+        )}
+      </div>
+    ) : null;
+
+  // The conversation pane is identical in every shell; the shell only adds
+  // the chrome around it (3.2). The old path renders it bare.
+  const conversationPane = (
+      <div className="flex min-h-0 min-w-0 flex-1">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {isEmpty ? (
+            <>
+              {recall && recall.sessionId === currentSessionId && (
+                <MemoryRecallCard key={currentSessionId} block={recall.block} />
+              )}
+              <ChatWelcome onPrefill={prefillComposer} send={sendWithContext} domainId={domainParam} />
+              <div className="mx-auto w-full max-w-3xl px-4">
+                <PendingLane pending={pendingPrompts} />
+                <WakeStrip since={awaitingRuntimeSince} />
+              </div>
+              <Composer send={sendWithContext} value={draft} onChange={setDraft} focusTick={focusTick} ready={runtimeReady} />
+            </>
+          ) : (
+            <>
+              {kitComponents ? <ChatHeaderKit send={sendWithContext} /> : <ChatHeader send={sendWithContext} />}
+              {clusterTerminatedNotice && (
+                <div
+                  data-testid="cluster-terminated-banner"
+                  className="flex items-center justify-between gap-3 border-b border-border bg-muted/50 px-4 py-1.5 text-xs text-muted-foreground"
+                >
+                  <span className="truncate">
+                    {t("chat.cluster.terminatedNotice", { name: clusterTerminatedNotice })}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => clearClusterTerminatedNotice()}
+                    aria-label={t("common.dismiss")}
+                    className="shrink-0 rounded p-1 hover:bg-muted hover:text-foreground"
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
+              {/* Opener memory card (add-memory-visible-ux D2): top of the
+                  message flow, before the first turn. Keyed by session so the
+                  collapsed toggle persists within a session and resets on a
+                  switch; a stale block can't outlive its session (gate +
+                  cleanup above). */}
+              {recall && recall.sessionId === currentSessionId && (
+                <MemoryRecallCard key={currentSessionId} block={recall.block} />
+              )}
+              <Chat send={sendWithContext} onPrefill={prefillComposer} />
+              <Composer send={sendWithContext} value={draft} onChange={setDraft} focusTick={focusTick} ready={runtimeReady} />
+            </>
+          )}
+        </div>
+        <PlanPanel />
+      </div>
+  );
+
   return (
     <main className="flex min-h-0 min-w-0 flex-1 flex-col">
       {/* Embed mode hides the nav chrome entirely: the copilot dock owns its
@@ -466,65 +654,44 @@ export function ChatPage({ send, onToggleNav }: Props) {
           </button>
         </div>
       )}
-      {embedMode && (boardLine || presetAgent || packCtx) && (
+      {!shellEnabled && copilotContextBar}
+      {/* Trial context bar (conversational-build-and-trial 3.5): what the host
+          page told us, visible and clearable; clearing stops the prefix on the
+          very next prompt (the ref above reads this state). */}
+      {!embedMode && entryCtx && (
         <div
-          data-testid="copilot-context-bar"
+          data-testid="trial-context-bar"
           className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-muted px-3 py-1.5 text-xs text-muted-foreground"
         >
-          {boardLine && (
-            <span data-testid="copilot-context-board">
-              {t("copilot.context", { defaultValue: "正在看" })}: {boardLine}
-            </span>
-          )}
-          {packCtx && (
-            <span data-testid="copilot-context-pack">
-              {t("copilot.pack")}: {packCtx.name} v{packCtx.version}
-            </span>
-          )}
-          {focusTarget ? (
-            focused ? (
-              <span data-testid="copilot-focus" data-state="focused">
-                {t("copilot.focused", { defaultValue: "聚焦预设" })}: {focusedName}
-              </span>
-            ) : focusRejected ? (
-              <span data-testid="copilot-focus" data-state="rejected" className="inline-flex items-center gap-1">
-                {t("copilot.focusRejected", { defaultValue: "主对话正在回答，暂未聚焦" })}
-                <button
-                  type="button"
-                  data-testid="copilot-focus-retry"
-                  onClick={() => setFocusAttempt((n) => n + 1)}
-                  className="rounded border border-border px-1.5 py-0.5 hover:bg-background hover:text-foreground"
-                >
-                  {t("copilot.focusRetry", { defaultValue: "重试" })}
-                </button>
-              </span>
-            ) : (
-              <span data-testid="copilot-focus" data-state="pending">
-                {t("copilot.focusPending", { defaultValue: "正在切换到聚焦预设…" })}
-              </span>
-            )
-          ) : null}
-          {boardLine && (
+          <span>{t("chat.trialContext", { defaultValue: "来自" })}: {entryCtx}</span>
+          {!isEmpty && (
             <button
               type="button"
-              data-testid="copilot-clear-context"
+              data-testid="trial-to-build"
               onClick={() => {
-                // Clear BOTH sources of the board context (B1): the dock's
-                // message already landed in state, so deleting the URL alone
-                // would leave the bar and the outgoing prefix unchanged —
-                // exactly the "hides the UI but keeps sending" failure the
-                // spec forbids. The preset segment is untouched.
-                setHostCtx(null);
-                setPackCtx(null);
-                const url = new URL(window.location.href);
-                url.searchParams.delete("board");
-                window.history.replaceState({}, "", url.toString());
+                // The creation surface lives on the supply domain (studio-origin):
+                // a 壹座-local /studio is retired. Hand the context over in the
+                // supply-studio deep link, in its own tab.
+                window.open(studioHref(`?new=agent&prompt=${encodeURIComponent(entryCtx)}`), "_blank", "noopener");
               }}
-              className="ml-auto rounded px-2 py-0.5 hover:bg-background hover:text-foreground"
+              className="rounded px-2 py-1 hover:bg-background hover:text-foreground"
             >
-              {t("copilot.clearContext", { defaultValue: "清除" })}
+              {t("chat.trialToBuild", { defaultValue: "基于这个继续构建" })}
             </button>
           )}
+          <button
+            type="button"
+            data-testid="trial-clear-context"
+            onClick={() => {
+              setEntryCtx(null);
+              const url = new URL(window.location.href);
+              url.searchParams.delete("ctx");
+              window.history.replaceState({}, "", url.toString());
+            }}
+            className="ml-auto rounded px-2 py-0.5 hover:bg-background hover:text-foreground"
+          >
+            {t("chat.trialClearContext", { defaultValue: "清除" })}
+          </button>
         </div>
       )}
       {/* A dropped socket used to be legible only in the sidebar's 6px status
@@ -542,7 +709,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
             type="button"
             data-testid="connection-retry"
             onClick={() => window.dispatchEvent(new Event("platform:reconnect"))}
-            className="ml-1 rounded-md border border-border px-2 py-0.5 text-xs text-foreground hover:bg-muted"
+            className="ml-1 rounded-md border border-border px-2 py-1 text-xs text-foreground hover:bg-muted"
           >
             {t("chat.retry")}
           </button>
@@ -552,52 +719,17 @@ export function ChatPage({ send, onToggleNav }: Props) {
           viewports with a live plan, the progress panel beside it. The panel
           unmounts when the plan is empty, so the chat column re-centers with
           no reserved gutter (add-plan-progress-panel). */}
-      <div className="flex min-h-0 min-w-0 flex-1">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {isEmpty ? (
-            <>
-              {recall && recall.sessionId === currentSessionId && (
-                <MemoryRecallCard key={currentSessionId} block={recall.block} />
-              )}
-              <ChatWelcome onPrefill={prefillComposer} send={sendWithContext} domainId={domainParam} />
-              <Composer send={sendWithContext} value={draft} onChange={setDraft} focusTick={focusTick} />
-            </>
-          ) : (
-            <>
-              <ChatHeader send={sendWithContext} />
-              {clusterTerminatedNotice && (
-                <div
-                  data-testid="cluster-terminated-banner"
-                  className="flex items-center justify-between gap-3 border-b border-border bg-muted/50 px-4 py-1.5 text-xs text-muted-foreground"
-                >
-                  <span className="truncate">
-                    {t("chat.cluster.terminatedNotice", { name: clusterTerminatedNotice })}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => clearClusterTerminatedNotice()}
-                    aria-label={t("common.dismiss")}
-                    className="shrink-0 rounded p-1 hover:bg-muted hover:text-foreground"
-                  >
-                    ×
-                  </button>
-                </div>
-              )}
-              {/* Opener memory card (add-memory-visible-ux D2): top of the
-                  message flow, before the first turn. Keyed by session so the
-                  collapsed toggle persists within a session and resets on a
-                  switch; a stale block can't outlive its session (gate +
-                  cleanup above). */}
-              {recall && recall.sessionId === currentSessionId && (
-                <MemoryRecallCard key={currentSessionId} block={recall.block} />
-              )}
-              <Chat send={sendWithContext} onPrefill={prefillComposer} />
-              <Composer send={sendWithContext} value={draft} onChange={setDraft} focusTick={focusTick} />
-            </>
-          )}
-        </div>
-        <PlanPanel />
-      </div>
+      {shellEnabled ? (
+        <ConversationShell
+          variant={embedMode ? "dock" : "page"}
+          contextBar={copilotContextBar}
+        >
+          {conversationPane}
+        </ConversationShell>
+      ) : (
+        conversationPane
+      )}
+
     </main>
   );
 }

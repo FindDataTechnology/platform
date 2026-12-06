@@ -27,6 +27,9 @@ import { getFleetDatabase, isPersonaBackedTargetKind } from "./routes/fleets-db.
 import { turnTokens } from "./model-budget.js";
 import { retryFastWindowMs, shouldRetryFastFailure, shouldRetryZeroOutput, shouldDegradeOverBudget } from "./cron-decisions.js";
 import { promotionReading } from "../lib/run-worktree.js";
+import { resolveTaskKeyBinding, loadTaskBindings, publicTaskBinding } from "../lib/task-key-bindings.js";
+import { canonicalHarnessId } from "../lib/harness-catalog.js";
+import { redactDetail } from "../lib/error-redaction.js";
 
 export function renderCompetenceDisputes(rows) {
   const list = Array.isArray(rows) ? rows.filter((r) => r && r.state === "disputed") : [];
@@ -73,6 +76,68 @@ export function resolveTaskCarrier(job, { db = null } = {}) {
   const envDefault = String(process.env.CELL_CARRIER_DEFAULT ?? "").trim();
   if (envDefault === "cell" || envDefault === "worker" || envDefault === "runner") return envDefault;
   return "auto";
+}
+
+// ── Task harness + key/model binding (unify-harness-capability-domain) ───────
+//
+// The turn's harness: the task's own declaration → its fleet member's column.
+// The harness id is canonicalized through the catalog (an alias and its id are
+// the same binding key). Null = no declaration, which leaves bindings inert.
+export function resolveTaskHarness(job, { db = null } = {}) {
+  const own = String(job?.harness ?? "").trim();
+  if (own) return canonicalHarnessId(own) ?? own;
+  const memberId = job?.sourceTag?.memberId ?? job?.origin?.fleet?.memberId ?? null;
+  if (memberId) {
+    try {
+      const member = (db ?? getFleetDatabase())?.getMember?.(memberId);
+      const declared = String(member?.harness ?? "").trim();
+      if (declared) return canonicalHarnessId(declared) ?? declared;
+    } catch { /* degrade to no harness */ }
+  }
+  return null;
+}
+
+// ── Hosted-harness set (honor-declared-execution-harness) ─────────────────────
+//
+// A RUNTIME FACT of this host, not a catalog claim: the harnesses this cell can
+// actually execute. Currently the cell spawns exactly one execution runtime —
+// the DshBridge (server.js constructs it; the worker pool shares the same
+// construction) — so the set is ["dsh"]. When a second executor lands, this
+// list and its test are the two places that must move together.
+export const HOSTED_HARNESS_IDS = ["dsh"];
+
+/** True when this host can execute the declared harness (null = undeclared). */
+export function isHarnessHostedHere(harness) {
+  return harness == null || HOSTED_HARNESS_IDS.includes(harness);
+}
+
+// The binding map the platform resolves against. Sources, in precedence order:
+// an inline `job.keyBinding` declaration (a task that names its own binding),
+// the injectable `ctx.taskKeyBindings` (tests/hosted deployments), else the
+// facet store both sides share. `ctx.taskKeyDefault` / `job.keyBindingDefault`
+// is the deployment-default layer. With none of these declared, the turn is
+// untouched (byte-identical pre-change behavior).
+function resolveTurnKeyBinding(ctx, job) {
+  const harness = resolveTaskHarness(job);
+  const task = job?.id ?? null;
+  let bindings = ctx.taskKeyBindings;
+  if (bindings == null) bindings = loadTaskBindings();
+  bindings = Array.isArray(bindings) ? [...bindings] : [];
+  if (job?.keyBinding && typeof job.keyBinding === "object") {
+    bindings.push({ ...job.keyBinding, harness: job.keyBinding.harness ?? harness, task: job.keyBinding.task ?? task });
+  }
+  const fallback = ctx.taskKeyDefault ?? job?.keyBindingDefault ?? null;
+  const required = job?.keyBindingRequired === true;
+  const declared = bindings.length > 0 || fallback != null || required;
+  if (!declared || (!harness && !fallback && !required)) return null;
+  return resolveTaskKeyBinding({ bindings, harness, task, fallback, required, resolveRef: ctx.resolveTaskKeyRef ?? null });
+}
+
+// Attach the resolved binding to an outcome's detail (public projection only —
+// the raw key never rides the turn event).
+function withTaskBinding(detail, bindingDetail) {
+  if (!bindingDetail) return detail ?? null;
+  return { ...(detail ?? {}), taskBinding: bindingDetail };
 }
 
 // ── Run concurrency and workbench (fleet-run-concurrency) ────────────────────
@@ -439,6 +504,13 @@ export function collectTurn(ctx, sessionId, timeoutMs, activeTurns, collectors =
       // (concurrent-chat-sessions D2). A collector is the ONLY trace a non-web
       // turn leaves, so this is the signal a queued web prompt drains on.
       ctx.onRuntimeIdle?.();
+      // A failed turn still spent the tokens its earlier steps reported. Hand
+      // them to the rejection so the settlement seam can bill them
+      // (fix-failed-turn-budget-accounting): the failure used to reach the
+      // budget ledger with no usage, so repeated failures never consumed.
+      if (fn === reject && arg && typeof arg === "object" && arg.usage === undefined && usage != null) {
+        arg.usage = usage;
+      }
       fn(arg);
     };
     const startedAtMs = Date.now();
@@ -1236,7 +1308,7 @@ export async function switchCwdForJob(ctx, cwd, timeoutMs) {
     const r = ctx.runExclusiveRuntimeMutation ? await ctx.runExclusiveRuntimeMutation(run) : await run();
     return { ok: true, spinMs: Date.now() - t0, result: r };
   } catch (err) {
-    return { ok: false, error: err.message || String(err) };
+    return { ok: false, error: redactDetail(err.message || String(err)) };
   }
 }
 
@@ -1279,6 +1351,30 @@ export async function parkPersonaForTurn(ctx, preset, childSessionId) {
     try {
       const dshProfile = await import("../dsh-profile.js");
       await dshProfile.writeSkillsPatch({ agentPreset: preset });
+      // Scoped MCP union (cell-mcp-scoped-isolation D4): the parked preset's
+      // private servers must join the one shared patch, alongside every other
+      // session's, or the next composition clobbers this round's servers.
+      // Off mode keeps the pre-change path (no extra write).
+      if (dshProfile.mcpScopeMode() !== "off") {
+        try {
+          await (ctx.composeMcpPatch ?? ((w) => w()))(() => dshProfile.writeMcpPatch({
+        // This runs on a live runtime (preset switch, cron, overlay, worker slot),
+      // so it is the deferred tier by definition. Without it the write puts every
+      // remote entry back at the 4s READY budget and large servers never register.
+      deferredTier: true,
+            mcpOverlay: ctx.runtimeMcpOverlay ?? null,
+            userGroups: ctx.runtimeOwnerGroups ?? null,
+            ownerEmail: ctx.runtimeOwnerEmail ?? null,
+            agentPreset: ctx.currentPreset ?? preset,
+            activePresets: bridge.activePresetIds?.() ?? [preset],
+            streamingPresets: dshProfile.streamingPresetIdsOf(ctx),
+            enrichmentEnabled: ctx.db?.getPreference?.("tool.description.enrichment") !== "false",
+            workspace: bridge.getCwd?.() ?? null,
+          }));
+        } catch (e) {
+          console.warn(`[cron] scoped mcp patch for ${preset} failed (turn continues): ${e?.message || e}`);
+        }
+      }
     } catch (e) {
       console.warn(`[cron] focused skills patch for ${preset} failed (turn continues on the current list): ${e?.message || e}`);
     }
@@ -1486,7 +1582,7 @@ async function runA2aRemoteTurn(ctx, job, timeoutMs) {
   } catch (e) {
     ctx.sessionCollectors.delete(sessionId);
     return {
-      ok: false, error: e.message,
+      ok: false, error: redactDetail(e.message),
       metering: {
         carrier: "remote", carrierInstance: null,
         queueWaitMs: _queueWaitMs(job, Date.now()),
@@ -1618,6 +1714,33 @@ export async function awaitRuntimeReadyForJob(ctx, job, {
 // and its retry ride this exact function — a seam-level test cannot see them.
 export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { startedAt = Date.now() } = {}) {
   let contextBudget = null;
+  // honor-declared-execution-harness A (minimal form): a member that DECLARES
+  // an execution harness this host does not run must fail the turn up front —
+  // a declaration that silently executes on dsh is a lie about what ran.
+  // Null (undeclared → platform default dsh) passes untouched. Runs before
+  // resolveTurnKeyBinding so no model/credential switch ever happens.
+  const harness = resolveTaskHarness(job);
+  if (harness && !isHarnessHostedHere(harness)) {
+    console.warn(`[cron-runner] harness '${harness}' is not hosted here (hosted: ${HOSTED_HARNESS_IDS.join(", ")})`);
+    return {
+      ok: false,
+      code: "harness_not_hosted_here",
+      error: `harness '${harness}' is not hosted here (hosted: ${HOSTED_HARNESS_IDS.join(", ")})`,
+      detail: { declared: harness, hosted: HOSTED_HARNESS_IDS },
+    };
+  }
+  // Task key/model binding (harness-key-bindings: resolution reaches the
+  // execution plane). Resolved BEFORE any runtime work so a DECLARED binding
+  // that cannot resolve fails the turn instead of running on another key.
+  // Nothing declared anywhere → keyBinding has no usable binding → all of this
+  // is a no-op (byte-identical pre-change turns).
+  const keyBinding = resolveTurnKeyBinding(ctx, job);
+  if (keyBinding && keyBinding.ok === false) {
+    console.warn(`[cron-runner] task binding failed: ${keyBinding.error.message}`);
+    return { ok: false, error: keyBinding.error.message, detail: { taskBinding: keyBinding.error } };
+  }
+  const binding = keyBinding?.binding ?? null;
+  const bindingDetail = binding ? publicTaskBinding({ ...binding, source: keyBinding.source }) : null;
   // Unattended fleet rounds land on cold cells: the platform boots its dsh
   // child in the background, so a 09:00 cron can fire before the runtime is
   // ready and the whole patrol is lost (2026-10-25 live: one daily patrol
@@ -1676,7 +1799,7 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
       try {
         await waitForIdle(ctx, timeoutMs);
       } catch (err) {
-        return withPresetPath({ ok: false, error: err.message }, presetPath);
+        return withPresetPath({ ok: false, error: redactDetail(err.message) }, presetPath);
       }
     }
     // Post model (add-fleet-post-model F2): normalize AFTER the preset lands —
@@ -1693,7 +1816,46 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
     if (Number.isFinite(modeled.contextBudget)) contextBudget = modeled.contextBudget;
   }
 
-  // Turn metering (add-turn-metering D3): assembled once, attached to every
+  // Apply the resolved binding (harness-key-bindings). The model override is
+  // authoritative for THIS turn (task > harness > deployment default already
+  // resolved), so it lands after the fleet post model and drops the fleet chain
+  // — a retry must not walk to another post's model. A key/keyRef is handed to
+  // the deployment's credential hook when one is mounted; a hook refusal fails
+  // the turn structurally. With no binding, this block does nothing.
+  if (binding) {
+    if (binding.model && typeof ctx.switchModelTo === "function") {
+      let applied = null;
+      try {
+        applied = await ctx.switchModelTo(binding.model);
+      } catch (e) {
+        applied = { ok: false, error: redactDetail(e?.message || String(e)) };
+      }
+      if (applied && applied.ok === false) {
+        releaseReservation?.();
+        return withPresetPath(
+          { ok: false, error: `task binding model '${binding.model}' could not be applied: ${applied.error || "unknown error"}`, detail: { taskBinding: bindingDetail } },
+          presetPath,
+        );
+      }
+      modeled = { ok: true, landed: binding.model, explicitChain: false };
+    }
+    if ((binding.key || binding.keyRef) && typeof ctx.applyTaskKey === "function") {
+      let applied = null;
+      try {
+        applied = await ctx.applyTaskKey(binding);
+      } catch (e) {
+        applied = { ok: false, error: redactDetail(e?.message || String(e)) };
+      }
+      if (applied && applied.ok === false) {
+        releaseReservation?.();
+        return withPresetPath(
+          { ok: false, error: `task binding key for harness '${binding.harness ?? ""}' task '${binding.task ?? ""}' could not be applied: ${applied.error || "unknown error"}`, detail: { taskBinding: bindingDetail } },
+          presetPath,
+        );
+      }
+    }
+  }
+
   // outcome this turn produces. carrier/carrierInstance come from the
   // execution-carrier mark (enqueue default or worker claim) — the executor
   // never invents them; queue_wait measures the enqueue→dequeue window;
@@ -1792,6 +1954,15 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
     // The collector is now the visible trace of this turn — hand the runtime
     // over to it and drop the preset-switch reservation.
     releaseReservation?.();
+    // One place to bill an attempt's real usage, success OR failure
+    // (fix-failed-turn-budget-accounting): every failure branch used to return
+    // before the push, so repeated failures spent tokens that never counted
+    // and budget_exhausted could never fire.
+    const recordSpend = (u) => {
+      const model = _attemptModel ?? ctx.session?.model?.id ?? null;
+      const tokens = turnTokens(u);
+      if (model && tokens != null) budgetLedger.push({ model, tokens });
+    };
     try {
       await ctx.dshBridge.prompt(childSessionId, [{ type: "text", text: prompt }]);
       const out = await collected;
@@ -1823,6 +1994,7 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
         // on an answer, so its earlier steps' tokens are real spend and used to
         // be thrown away with the whole row. `usagePartial` says so out loud, so
         // a cost read face can never mistake it for a whole-round figure.
+        recordSpend(out.usage);
         return { ok: false, error: out.error, interrupted: false, detail: markPartialUsage(detail, out.usage), metering, usage: out.usage ?? null };
       }
       // ttft (add-turn-metering): first assistant event − attempt start. The
@@ -1832,9 +2004,7 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
       // 预算记账草稿（add-model-surface-budget-gate）：每次 attempt 的真实
       // 用量按 attempt 当时的落地模型记一条——降级弃掉的半程也如实入账，
       // 结算缝一次性消费（不藏、不重复）。
-      const attemptModel = _attemptModel ?? ctx.session?.model?.id ?? null;
-      const tokens = turnTokens(out?.usage);
-      if (attemptModel && tokens != null) budgetLedger.push({ model: attemptModel, tokens });
+      recordSpend(out?.usage);
       return { ok: true, ...out, metering: { ...metering, ...(ttftMs != null ? { ttftMs } : {}) } };
     } catch (e) {
       ctx.sessionCollectors.delete(childSessionId);
@@ -1877,7 +2047,10 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
         // Pressure but no lane: say which of the four conditions failed.
         detail = { ...detail, salvageSkipped: salvageFacts };
       }
-      return { ok: false, error: e.message, interrupted: e.interrupted === true, detail, metering };
+      // The collector attaches the partial usage it captured to the rejection;
+      // bill it and keep it on the outcome (fix-failed-turn-budget-accounting).
+      recordSpend(e.usage);
+      return { ok: false, error: redactDetail(e.message), interrupted: e.interrupted === true, detail, metering, usage: e.usage ?? null };
     }
   };
 
@@ -2005,6 +2178,13 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
           owner: job.owner ?? job.ownerEmail ?? ctx.ownerEmail ?? null,
           fleet: job.sourceTag?.fleetId ?? job.origin?.fleet?.fleetId ?? null,
         });
+        if (r?.overTiers?.length) {
+          // Settlement is after the turn ran: the delta cannot fit, so the
+          // window was saturated to its cap and the real tokens went to the
+          // exhausted log. Surface it — ignoring this result was how the gate
+          // stayed silently open at 999k/1M.
+          console.warn(`[fleets] budget over-cap at settlement for ${job.id}: model=${a.model} tokens=${a.tokens} tiers=${r.overTiers.join(",")} (window saturated; spend audited)`);
+        }
         if (r?.singleExceeded) {
           console.warn(`[fleets] single-turn budget exceeded for ${job.id}: model=${a.model} tokens=${a.tokens} cap=${ctx.modelBudget?.config?.single}`);
         }
@@ -2034,8 +2214,8 @@ export async function runPersonaTurn(ctx, job, timeoutMs, activeTurns, { started
   // The error branch keeps `usage` too (fix-overflow-attribution D4): a round
   // that died on step 7 DID spend tokens on steps 1–6, and dropping them made
   // every overflow row look like it never ran. `detail.usagePartial` marks it.
-  if (result.error) return withPresetPath({ ok: false, error: result.error, detail: result.detail ?? null, metering: result.metering ?? metering, usage: result.usage ?? null }, presetPath);
-  return withPresetPath({ ok: true, usage: result.usage ?? null, text: result.text ?? null, contextBudget, detail: result.detail ?? null, degradedTo, metering: result.metering ?? metering }, presetPath);
+  if (result.error) return withPresetPath({ ok: false, error: result.error, detail: withTaskBinding(result.detail, bindingDetail), metering: result.metering ?? metering, usage: result.usage ?? null }, presetPath);
+  return withPresetPath({ ok: true, usage: result.usage ?? null, text: result.text ?? null, contextBudget, detail: withTaskBinding(result.detail, bindingDetail), degradedTo, metering: result.metering ?? metering }, presetPath);
 }
 
 // ── Cluster task orchestration (agent-cluster-platform) ─────────────────────
@@ -2385,6 +2565,23 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
     activeTurns.clear();
   };
 
+  // Main-chain abort by TASK id (fix-task-watchdog-double-finish). The worker
+  // pool owns its per-slot `activeTurns`; the serial chain's collector is in
+  // the map above keyed by the rotated child session, which the engine does not
+  // know. `runCronJobTurn` publishes the current round's abort here so the
+  // engine's watchdog can stop a wedged turn instead of leaking it.
+  let mainTurnAbort = null;
+  ctx.abortCronJobTurn = (taskId, reason) => {
+    const cur = mainTurnAbort;
+    if (!cur || cur.taskId !== taskId) return false;
+    try {
+      cur.abort(reason);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   // The member executors (cluster fan-out composes these). Injectable so
   // tests drive the orchestration without a live runtime. runTool is the T1
   // tool-post executor (add-tool-posts): one deterministic MCP call.
@@ -2565,7 +2762,7 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
       } catch (e) {
         // Create failure is the turn's failure, named; never run in the shared
         // dir (spec: 工作台未建立 MUST NOT continue).
-        return { ok: false, error: e?.message || String(e), detail: { workbenchUnavailable: e?.message || String(e) } };
+        return { ok: false, error: redactDetail(e?.message || String(e)), detail: { workbenchUnavailable: redactDetail(e?.message || String(e)) } };
       }
       if (workbench?.cwd) {
         const switched = await switchCwdForJob(ctx, workbench.cwd, timeoutMs);
@@ -2577,6 +2774,11 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
         }
       }
     }
+    // Publish this round's abort so the engine's watchdog can stop it by task
+    // id (fix-task-watchdog-double-finish). The collector keys its abort entry
+    // by the same rotated child id, so this is a pure lookup.
+    const abortChildSession = roundChildSessionId(job, startedAt, roundSeq);
+    mainTurnAbort = { taskId: job.id, abort: (reason) => activeTurns.get(abortChildSession)?.(reason) };
     let out;
     let workbenchChanges = null;
     try {
@@ -2642,11 +2844,12 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
       }
     }
     } finally {
+      mainTurnAbort = null;
       // What the run changed, measured BEFORE release (a released worktree is
       // gone). §3-rev: host-side git diff over the run's own workbench.
       if (workbench && ctx.runWorkbench?.changes) {
         try { workbenchChanges = await ctx.runWorkbench.changes(workbench); }
-        catch (e) { workbenchChanges = { ok: false, reason: e?.message || String(e), files: [] }; }
+        catch (e) { workbenchChanges = { ok: false, reason: redactDetail(e?.message || String(e)), files: [] }; }
       }
       // Restore the shared bridge to the deployment cwd and hand the bench back
       // (fleet-run-workbench §2.5). The restore is the SAME switch discipline
@@ -2656,7 +2859,7 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
       if (workbench) {
         const restore = ctx.workerSpawnParams?.cwd;
         if (restore && ctx.dshBridge?.getCwd?.() !== restore) {
-          const r = await switchCwdForJob(ctx, restore, timeoutMs).catch((e) => ({ ok: false, error: e?.message || String(e) }));
+          const r = await switchCwdForJob(ctx, restore, timeoutMs).catch((e) => ({ ok: false, error: redactDetail(e?.message || String(e)) }));
           if (!r?.ok) console.warn(`[workbench] cwd restore to deployment dir failed: ${r?.error}`);
         }
         Promise.resolve()
@@ -2675,6 +2878,21 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
       const promotion = workbenchChanges
         ? promotionReading({ changes: workbenchChanges, reported: out?.reported === true, toolBlocks: out?.toolBlocks ?? [] })
         : null;
+      // Best-effort model metadata: providers that stamp usage win, else the
+      // runtime's landed model (persona turns leave it where they landed —
+      // add-fleet-post-model D6), else the cluster's first member. Tool turns
+      // carry none — there is no LLM. Read once here because both the row's
+      // lane_id (below) and the recorder's `model` need the same fact.
+      const settledModel =
+        job.targetType === "tool"
+          ? null
+          : out?.usage?.model ??
+            ctx.session?.model?.id ??
+            (out?.models ? Object.values(out.models)[0] ?? null : null);
+      // lane_id (fix-lane-id-and-worker-metering): meteringOf reads
+      // outcome.detail.laneId, but nothing ever wrote it — the column was NULL
+      // on every row. The settlement seam is where the landed model is known.
+      const laneId = typeof ctx.llmLaneForModel === "function" ? ctx.llmLaneForModel(settledModel) : null;
       const settled = {
         ...(out ?? {}),
         contextWindow: Number.isFinite(out?.contextWindow) ? out.contextWindow : null,
@@ -2683,10 +2901,11 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
         // 归属到那一次运行). Stamped here because the bench is released in the
         // finally above; absent when the run declared none. `workbenchChanges`
         // is the per-run change list measured in the finally before release.
-        ...(workbench || promotion
+        ...(workbench || promotion || laneId
           ? {
             detail: {
               ...(out?.detail ?? {}),
+              ...(laneId ? { laneId } : {}),
               ...(workbench ? { workbench: { cwd: workbench.cwd, backend: workbench.backend, ref: workbench.workbenchRef } } : {}),
               ...(workbenchChanges ? { workbenchChanges } : {}),
               ...(promotion ? { workbenchPromotion: promotion } : {}),
@@ -2700,16 +2919,7 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
         // The post's context budget (add-agent-config-dims): judged at
         // settlement from the usage the runtime actually reported.
         contextBudget: Number.isFinite(out?.contextBudget) ? out.contextBudget : null,
-        // Best-effort model metadata: providers that stamp usage win, else
-        // the runtime's landed model (persona turns leave it where they
-        // landed — add-fleet-post-model D6), else the cluster's first member.
-        // Tool turns carry none — there is no LLM.
-        model:
-          job.targetType === "tool"
-            ? null
-            : out?.usage?.model ??
-              ctx.session?.model?.id ??
-              (out?.models ? Object.values(out.models)[0] ?? null : null),
+        model: settledModel,
         // The ledger handle opened above (null for non-fleet turns or when the
         // ledger is absent): the recorder then writes turnId/runId/chain/
         // trace key on the row and broadcasts fleet_turn_ended.

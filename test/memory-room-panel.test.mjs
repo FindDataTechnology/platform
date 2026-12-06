@@ -171,13 +171,24 @@ test("未登录 401：project 不改身份缝", async () => {
   });
 });
 
-test("记忆未配置 503：CELL_MEMORY_ENABLED 缺失仍降级开门", async () => {
+test("记忆未配置 503：独立 memory_not_configured 码（可恢复态不误报为「未接入」）", async () => {
   await withHarness(async ({ base }) => {
     delete process.env.CELL_MEMORY_ENABLED;
     const { status, doc } = await getEntries(base, "?project=room-abc");
     assert.equal(status, 503);
-    assert.equal(doc.code, "memory_unavailable");
+    assert.equal(doc.code, "memory_not_configured");
   });
+});
+
+test("读面不可达 503：仍是可恢复的 memory_unavailable（与未配置可区分）", async () => {
+  await withHarness(
+    async ({ base }) => {
+      const { status, doc } = await getEntries(base, "?project=room-abc");
+      assert.equal(status, 503);
+      assert.equal(doc.code, "memory_unavailable");
+    },
+    { envOverrides: { CELL_MEMORY_URL: "http://127.0.0.1:9" } },
+  );
 });
 
 // ── 3) 隐私红线：房主独占（源码级静态断言——web 无组件测试设施） ──────────

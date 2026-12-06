@@ -40,6 +40,15 @@ import {
 // Exported for the trust-boundary ledger check (scripts/test-auth-trust-boundary.mjs):
 // the spec's prefix table and this array are two sides of one contract, and the
 // check is what keeps them from drifting apart.
+// Prefixes that are public by design (anonymous, data-free or self-sovereign).
+// Every other exempt prefix MUST carry its own credential — the trust-boundary
+// gate checks both halves so a new exemption cannot land unclassified.
+export const AUTH_EXEMPT_PUBLIC = [
+  "/chart-assets/",
+  "/api/widget/visitor-identity",
+  "/shop/",
+];
+
 export const AUTH_EXEMPT_PREFIXES = [
   // Chart rendering asset for the mobile client's WebView (ChartView): a
   // <script src> fetch carries no Authorization header and no session cookie,
@@ -90,6 +99,12 @@ export const AUTH_EXEMPT_PREFIXES = [
   "/api/trade/grant",
   "/shop/",
   "/api/trial-exec",
+  // Run-readout service channel (facet-fleet-run-readout): the facet asks the
+  // run domain for a fleet's console over x-facet-token, timing-safe in the
+  // route, exactly like /api/trial-exec. Also has a gateway machine door
+  // (gateway/run-readout-door.js) because this cell-side array never runs for a
+  // request the gateway catch-all has already refused.
+  "/api/fleets/run-readout",
   // Mandate verdict channel (add-principal-disclosure-gate 1.5): the runner asks
   // the cell "may this outbound text be sent", over a deployment-injected bearer
   // compared in constant time in the route. Deliberately NOT an internal bridge:
@@ -112,9 +127,14 @@ export function normalizeAuthPath(value, fallback) {
 
 const isPublicRequest = (req) => {
   if (!["GET", "HEAD"].includes(req.method)) return false;
-  const p = req.path;
+  // Express matches routes case-insensitively by default, so the public-path
+  // test must normalize the same way: `/API/files` reaches /api/files.
+  const p = String(req.path || "").toLowerCase();
   return (
     p === "/api/auth/me" ||
+    // Public read-only knowledge publication (openspec: knowledge-publication):
+    // the anonymous snapshot under KNOWLEDGE_PUBLIC_DIR, never a live bundle.
+    p.startsWith("/api/knowledge/public/") ||
     p === "/login" ||
     p.startsWith("/assets/") ||
     // Pack skill raw-md (add-a2a-agent-serving): the registry fetches
@@ -126,7 +146,7 @@ const isPublicRequest = (req) => {
 };
 
 const isLogtoPublicRequest = (req) => {
-  const p = req.path;
+  const p = String(req.path || "").toLowerCase();
   if (p === "/api/auth/logout") return true;
   if (!["GET", "HEAD"].includes(req.method)) return false;
   // Pack skill raw-md (add-a2a-agent-serving): the registry fetches
@@ -134,10 +154,30 @@ const isLogtoPublicRequest = (req) => {
   // public md route must be reachable without a session — market skill
   // bodies are public content, machine-shaped.
   if (p.startsWith("/api/packs/") && p.endsWith(".md")) return true;
+  // Public read-only knowledge publication (knowledge-publication): GET/HEAD
+  // only, anonymous by design.
+  if (p.startsWith("/api/knowledge/public/")) return true;
   return p === "/api/auth/me" || p === "/api/config" || p === "/api/ready" || p === "/login" || p === "/auth/login" || p === "/auth/callback" || p.startsWith("/assets/");
 };
 
-const isExempt = (p) => AUTH_EXEMPT_PREFIXES.some((prefix) => p.startsWith(prefix));
+// Cross-domain service writes/stream (facet-agui-run-and-review): the facet
+// calls these over x-facet-token + x-facet-owner, so the session gate must not
+// intercept before the route. Method-precise — a PATCH to the fleet detail is
+// exempt, but a GET/PUT/DELETE to the same path is NOT (a browser still needs a
+// session; the route keeps enforcing via requireOwnedFleet/resolveUser).
+export const AUTH_EXEMPT_SERVICE = [
+  { method: "GET", re: /^\/api\/fleet-bridge\/stream$/ },
+  { method: "GET", re: /^\/api\/fleet-bridge\/run$/ },
+  { method: "POST", re: /^\/api\/fleets\/[^/]+\/decisions\/[^/]+\/(approve|reject|reopen|amend)$/ },
+  { method: "POST", re: /^\/api\/fleets\/[^/]+\/start$/ },
+  { method: "PATCH", re: /^\/api\/fleets\/[^/]+$/ },
+];
+
+const isExempt = (req) => {
+  const p = req.path;
+  if (AUTH_EXEMPT_PREFIXES.some((prefix) => p.startsWith(prefix))) return true;
+  return AUTH_EXEMPT_SERVICE.some(({ method, re }) => req.method === method && re.test(p));
+};
 
 // Loopback caller check for the in-cell internal bridge. The cron MCP child
 // (stdio, spawned by the dsh runtime inside this cell) drives the engine over
@@ -199,6 +239,17 @@ export const INTERNAL_BRIDGES = [
     note: "routes act on this cell's own jobs",
   },
   {
+    // The tool-registry introspection (debug/toolRegistry, added 2026-12-03).
+    // The registry lives in this cell's dsh child, so the cell driving it is
+    // the only caller that can mean anything by the answer. READ-ONLY: the
+    // handler is a GET and returns tool names, never schemas or arguments.
+    email: "registry-bridge@internal",
+    match: (req) =>
+      req.method === "GET"
+      && (req.path === "/api/debug/tool-registry" || req.path.startsWith("/api/debug/tool-registry/")),
+    note: "read-only introspection of this cell's own runtime",
+  },
+  {
     // `chart_bind` (add-chart-data-binding): a dsh-plugin tool declaring the data
     // call behind the chart this turn produced. Only ever acts on the CURRENT
     // turn's chart — it cannot name another session's.
@@ -219,6 +270,14 @@ export const INTERNAL_BRIDGES = [
     email: "fleet-architect@internal",
     match: (req) => req.path.startsWith("/api/fleet-architect/"),
     note: "acting owner resolved server-side from the cell context",
+  },
+  {
+    // The steward MCP child (optimize-steward-default-agent) reads/merges the
+    // user's own business memory and coarse-searches the market shelf; routes
+    // resolve the acting owner from the cell context. No team/market write.
+    email: "steward@internal",
+    match: (req) => req.path.startsWith("/api/steward/"),
+    note: "acting owner resolved server-side; business memory + market read only",
   },
   {
     // The blueprint-author and pack-author MCP children
@@ -387,6 +446,22 @@ export function secretMatches(provided, expected) {
   return given.length === want.length && timingSafeEqual(given, want);
 }
 
+// The owner email a hosted cell serves (spawner injects CELL_USER_EMAIL), or ""
+// outside hosted mode. Machine doors use it to bind a request's subject to the
+// cell that received it (fix-cross-tenant-machine-credential-exposure 3.2).
+export function cellOwnerEmail() {
+  return String(process.env.CELL_USER_EMAIL || "").trim().toLowerCase();
+}
+
+// True when the request was addressed to THIS cell by the gateway. A hosted
+// cell's CELL_GATEWAY_SECRET is its own per-cell token, so a sibling cell's
+// credential is refused. Outside hosted mode there is none to check.
+export function callFromOwnCell(headers) {
+  const own = String(process.env.CELL_GATEWAY_SECRET || "");
+  if (!own) return true;
+  return secretMatches(headers?.[GATEWAY_SECRET_HEADER], own);
+}
+
 // `trust` is ctx.headerTrust: null outside hosted mode, `{ secret, cellId? }`
 // inside it. When set, identity headers count only if the request also carries
 // the gateway secret — an unauthorised caller's headers are treated as absent
@@ -453,6 +528,10 @@ export function mpUserFromToken(ctx, req) {
   if (typeof auth !== "string" || !auth.startsWith("Bearer ")) return null;
   const payload = ctx.mpAuth?.verifyToken(auth.slice(7));
   if (!payload) return null;
+  // Steward-kind device tokens share the JWT secret but are reporting-door
+  // only (add-cell-lifecycle 4.1) — the gateway's sessionEligibleToken already
+  // refuses them, and this is the same door on the cell side.
+  if (payload.kind === "steward") return null;
   return { email: payload.email, groups: payload.groups ?? [], mp: true };
 }
 
@@ -480,6 +559,8 @@ export function withRoles(ctx, user) {
     roleAdmin: assignment.admin === true,
     roleSource: assignment.source,
   };
+  // Provenance only when true, so every pre-change identity shape is unchanged.
+  if (assignment.selfSelected === true) withRolesUser.roleSelfSelected = true;
   // Admission view (role-system D4): identity groups win when present; with
   // none, the roles' mapped groups stand in. Every existing visibility filter
   // reads `user.groups`, so substituting here is what grants role-mapped
@@ -514,7 +595,7 @@ export function registerAuth(ctx) {  ctx.app.use((req, res, next) => {
     if (ctx.authMode === "logto") {
       // A verified MP Bearer token is a second door into the same identity:
       // cookie first (parity with the gateway's resolveUser), token fallback.
-      if (isLogtoPublicRequest(req) || isExempt(req.path)) {
+      if (isLogtoPublicRequest(req) || isExempt(req)) {
         const user = ctx.logtoAuth?.authenticate(req, res) || mpUserFromToken(ctx, req);
         if (user) req.user = withRoles(ctx, user);
         return next();
@@ -535,7 +616,7 @@ export function registerAuth(ctx) {  ctx.app.use((req, res, next) => {
       // without it, a forward_auth deployment can't serve the app at all —
       // first acceptance run, 2026-10-27).
       const user = headerUser ?? mpUserFromToken(ctx, req);
-      if (isPublicRequest(req) || isExempt(req.path)) {
+      if (isPublicRequest(req) || isExempt(req)) {
         if (user) req.user = withRoles(ctx, user);
         return next();
       }

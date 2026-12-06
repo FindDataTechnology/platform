@@ -47,6 +47,10 @@ export function createRoomRouter({
   // prompt is byte-identical to before this change, which is exactly what the
   // no-attachment guard pins (tasks 3.4 / 7.4).
   attachmentBlock = null,
+  // Knowledge seam (room-knowledge-bridge): ({ room, target, sender, query,
+  // message, members }) → { block, refs } | block string | null. Absent = the
+  // turn prompt is byte-identical to before this change.
+  knowledgeBlock = null,
 }) {
   const overlay = bus ?? new EventEmitter();
   const inFlight = new Set(); // `${roomId}:${memberId}`
@@ -88,14 +92,30 @@ export function createRoomRouter({
   // The prompt the seat is asked with = room context + the asking party's
   // memory block (when the wiring offers one). Memory never fails a turn.
   async function promptWithMemory({ room, target, sender, message, mode }) {
-    const base = buildPrompt({ room, agentMember: target, sender, message, mode });
-    if (!memoryBlock) return base;
+    let prompt = buildPrompt({ room, agentMember: target, sender, message, mode });
+    if (memoryBlock) {
+      try {
+        const block = await memoryBlock({ sender, query: message?.content ?? "", room, target });
+        if (block) prompt = `${prompt}\n\n${block}`;
+      } catch (e) {
+        console.warn(`[zhiyu-memory] injection failed (degrade open): ${e?.message || e}`);
+      }
+    }
+    if (!knowledgeBlock) return { text: prompt, refs: [] };
     try {
-      const block = await memoryBlock({ sender, query: message?.content ?? "", room, target });
-      return block ? `${base}\n\n${block}` : base;
+      const result = await knowledgeBlock({
+        room, target, sender, message,
+        query: message?.content ?? "",
+        members: store.membersOf(room.id),
+      });
+      const block = typeof result === "string" ? result : result?.block;
+      const refs = typeof result === "string" ? [] : result?.refs ?? [];
+      const seen = new Set();
+      const unique = refs.map((id) => String(id)).filter((id) => id && !seen.has(id) && seen.add(id)).slice(0, 10);
+      return { text: block ? `${prompt}\n\n${block}` : prompt, refs: unique };
     } catch (e) {
-      console.warn(`[zhiyu-memory] injection failed (degrade open): ${e?.message || e}`);
-      return base;
+      console.warn(`[zhiyu-knowledge] injection failed (degrade open): ${e?.message || e}`);
+      return { text: prompt, refs: [] };
     }
   }
 
@@ -316,24 +336,38 @@ export function createRoomRouter({
     const startedAt = Date.now();
     try {
       // Cold-start compensation (2026-11-22): when the cell is still booting, the
-      // first callAgent hits ECONNREFUSED/5xx; with no retry the room appended an
+      // first callAgent hits ECONNREFUSED; with no retry the room appended an
       // agent_failed and the ingested IM message went unanswered (fd-bot already
       // got 200 and never re-sends). Retry the SAME turn a few times with short
-      // backoff — enough to cover the ~10-16s cell wake — but ONLY while no delta
-      // has streamed (a partial answer must not be doubled). The inFlight guard is
-      // held throughout, so this is still one logical turn and cannot double-answer.
-      const RETRYABLE_RE = /(^|\D)429(\D|$)|(^|\D)5\d\d(\D|$)|ECONNRESET|ECONNREFUSED|ETIMEDOUT|socket hang up|Connection error|timed? ?out|aborted/i;
+      // backoff — enough to cover the ~10-16s cell wake.
+      //
+      // Retry ONLY connection-establishment failures (fix-zhiyu-room-turn-tool-
+      // retry): an accepted request that then 5xx's or times out may already
+      // have run write tools (send/order/billing). Replaying the whole turn
+      // duplicates those side effects, and no delta is streamed for a tool-only
+      // turn, so sawOutput cannot tell us otherwise. ECONNREFUSED/ENOTFOUND/
+      // route errors prove the request never reached the agent.
+      const PRE_DISPATCH_CODES = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT"]);
+      const isPreDispatchError = (err) => {
+        for (let e = err, hops = 0; e && hops < 4; e = e.cause, hops += 1) {
+          if (PRE_DISPATCH_CODES.has(e.code)) return true;
+        }
+        return false;
+      };
       const RETRY_MAX = Number(process.env.ZHIYU_TURN_COLD_RETRIES || 4);
       const RETRY_BACKOFF_MS = Number(process.env.ZHIYU_TURN_COLD_BACKOFF_MS || 4000);
       let sawOutput = false;
       let lastErr = null;
       let text = null;
       let approval = null; // AG-UI 座位 interrupt 时的审批载荷（wire-agui-into-zhiyu-room）
+      let knowledgeRefs = []; // refs actually used in the final attempt
       for (let attempt = 0; attempt <= RETRY_MAX; attempt += 1) {
         sawOutput = false;
         try {
+          const prompt = await promptWithMemory({ room, target, sender, message, mode });
+          knowledgeRefs = prompt.refs;
           const res = await callAgent(target, {
-            text: await promptWithMemory({ room, target, sender, message, mode }),
+            text: prompt.text,
             // 消息携带的执行上下文（carry-trade-context-into-room-turns）；无则 undefined。
             context: message?.meta?.context || undefined,
             contextId: roomContextId(room.id, target, speakerFor(room, sender)),
@@ -352,9 +386,10 @@ export function createRoomRouter({
         } catch (err) {
           lastErr = err;
           const msg = String(err?.message ?? "");
-          const retryable = RETRYABLE_RE.test(msg);
+          const retryable = isPreDispatchError(err);
           // Never retry once output streamed (would double it), after the last
-          // attempt, or on a non-retryable verdict (auth/quota/validation).
+          // attempt, or on a dispatched/non-connection failure (the turn may
+          // have run write tools — see above).
           if (!retryable || sawOutput || attempt === RETRY_MAX) throw err;
           const backoff = RETRY_BACKOFF_MS * (attempt + 1);
           console.warn(`[zhiyu:room-turn] cold retry ${attempt + 1}/${RETRY_MAX} for ${target.ref} in ${room.id} after "${msg.slice(0, 80)}" (waiting ${backoff}ms)`);
@@ -397,7 +432,7 @@ export function createRoomRouter({
         visibility,
         content: trimmed,
         replyToSeq: message.seq,
-        meta: { mode },
+        meta: { mode, ...(knowledgeRefs.length ? { knowledgeRefs } : {}) },
       });
       // Settle the answer against the SEAT'S deployment billing key (spec:
       // 计费与配额挂钩 — speech is billed, passes and failures are not).
@@ -450,6 +485,23 @@ export function createRoomRouter({
               detail: { unbilled: "no_billing_key", settleCode: err.code },
             });
           } else {
+            // Every settle failure is a room fact, not just a console line
+            // (NO_BILLING_KEY has its own row above). Stable code only — raw
+            // provider errors carry upstream URLs and internal details.
+            store.messageAppend({
+              roomId: room.id,
+              kind: "event",
+              content: "",
+              visibility: "shared",
+              meta: {
+                event: "settle_failed",
+                memberId: target.id,
+                display,
+                seq: row.seq,
+                code: typeof err?.code === "string" && err.code ? err.code : "SETTLE_FAILED",
+                minutes,
+              },
+            });
             console.warn(`[zhiyu] settle failed for ${target.ref} in ${room.id} (seq ${row.seq}): ${err.message}`);
           }
         }
@@ -472,17 +524,26 @@ export function createRoomRouter({
         /(^|\D)429(\D|$)|(^|\D)5\d\d(\D|$)|ECONNRESET|ECONNREFUSED|ETIMEDOUT|socket hang up|Connection error|timed? ?out|aborted/i.test(
           message,
         );
+      // Unrouted vs broken (2026-12-01): the registry's gateway only mints an
+      // `/agent/...` route for an agent that is ENABLED and healthy, so a seat
+      // that is deployed but not enabled answers 405 Method Not Allowed — and a
+      // seat that HAS a route answers 401 without a token. Measured on the
+      // registry's own nginx (packs/<id>/<agent>/: 405 when no location block,
+      // 401 when one exists). "Retry" is the wrong advice for a disabled seat
+      // and "failed" reads as a bug, so the row says what an operator can act
+      // on: this seat is not switched on in this deployment.
+      const unrouted = /A2A HTTP 405\b/.test(message);
       store.messageAppend({
         roomId: room.id,
         kind: "event",
         content: "",
         visibility,
         meta: {
-          event: insolvent ? "agent_declined_insolvent" : "agent_failed",
+          event: insolvent ? "agent_declined_insolvent" : unrouted ? "agent_unrouted" : "agent_failed",
           memberId: target.id,
           display,
           reason: message.slice(0, 200),
-          ...(insolvent ? {} : { retryable }),
+          ...(insolvent || unrouted ? {} : { retryable }),
         },
       });
       overlay.emit(room.id, { type: "agent_done", roomId: room.id, memberId: target.id, outcome: "failed", visibility });
@@ -544,10 +605,11 @@ export function createRoomRouter({
       try {
         // Same deployment rule as the decision call: an invented ref has no
         // deployment behind it, so the lane would refuse ("agent seat has no live
-        // deployment"). The commander runs on the first present seat's deployment
-        // under its own contextId, and the row it writes is attributed to the
-        // commander — not to that seat.
-        const host = agents[0];
+        // deployment"). The commander runs on a dispatchable seat's deployment
+        // under its own contextId (the commander supplies it — a fixed-action
+        // AG-UI seat is excluded from the candidate set), and the row it writes
+        // is attributed to the commander — not to that seat.
+        const host = routeDecision.host ?? agents[0];
         if (!host) throw new Error("no seat available to host the commander");
         const { text } = await callAgent(
           { ref: host.ref, display: host.display || "指挥官", kind: host.kind ?? "agent" },
@@ -573,22 +635,54 @@ export function createRoomRouter({
           // speech. The `-commander` suffix keeps "spent on deciding" separable
           // from "spent on a seat answering" when someone later asks where the
           // money went (design D5).
+          //
+          // Settled against the HOST seat, not an invented `__commander__` ref:
+          // the answer ran on that seat's deployment, so that deployment's
+          // billing key is the one that paid. An invented ref has no deployment
+          // row, so every self-answer settled NO_BILLING_KEY — measured in
+          // production (live room, 03:08 and 03:58 on 2026-12-01: two answered
+          // greetings, two `settle_unbilled` rows, the room ran free).
           if (settleTurn) {
             const minutes = Math.max(1, Math.ceil((Date.now() - startedAt) / 60_000));
             const guestTag = member?.kind === "guest" ? "-guest" : "";
             try {
               await settleTurn(
-                { ref: "__commander__", display: "指挥官", kind: "agent" },
+                { ref: host.ref, display: host.display || "指挥官", kind: host.kind ?? "agent", onBehalfOf: host.onBehalfOf },
                 { usageId: `zyr-${room.id}-${row.seq}-commander${guestTag}`, minutes },
               );
             } catch (err) {
-              store.messageAppend({
-                roomId: room.id,
-                kind: "event",
-                content: "",
-                visibility: "shared",
-                meta: { event: "settle_unbilled", display: "指挥官", reason: String(err?.message ?? "").slice(0, 160) },
-              });
+              const unbilled = err?.code === "NO_BILLING_KEY";
+              if (unbilled) {
+                // Same distinction as the ordinary-turn path: a missing key is
+                // expected (showcase) vs a config gap; a 502 is NEITHER.
+                const expected = room.billingMode === "showcase";
+                store.messageAppend({
+                  roomId: room.id,
+                  kind: "event",
+                  content: "",
+                  visibility: "shared",
+                  meta: { event: "settle_unbilled", memberId: host.id, display: host.display || "指挥官", seq: row.seq, code: err.code, minutes, expected },
+                });
+                console.warn(
+                  `[zhiyu:commander] settle unbilled (no billing key, ${expected ? "expected: showcase room" : "CONFIG GAP"}) for ${host.ref} in ${room.id} (seq ${row.seq})`,
+                );
+              } else {
+                store.messageAppend({
+                  roomId: room.id,
+                  kind: "event",
+                  content: "",
+                  visibility: "shared",
+                  meta: {
+                    event: "settle_failed",
+                    memberId: host.id,
+                    display: host.display || "指挥官",
+                    seq: row.seq,
+                    code: typeof err?.code === "string" && err.code ? err.code : "SETTLE_FAILED",
+                    minutes,
+                  },
+                });
+                console.warn(`[zhiyu:commander] settle failed for ${host.ref} in ${room.id} (seq ${row.seq}): ${err.message}`);
+              }
             }
           }
         }

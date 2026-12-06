@@ -11,20 +11,21 @@
 // 只做静态解析，不执行任何模块——适合放进 CI 或出片前的启动门。
 //
 // 用法：`node scripts/check-import-integrity.mjs [--root <dir>]`
-//   · 默认扫描 server/ gateway/ lib/ packages/core/src 与根目录的 server.js
+//   · 扫描面 = scripts/lib/runtime-scan-roots.mjs（与 check-committed-tree 同一份定义）
 //   · 退出码 0 = 全部可解析；1 = 存在断链（逐条打印 文件 → 说明符）
 
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { RUNTIME_ROOTS, RUNTIME_FILES, CODE_EXT, importCandidates } from "./lib/runtime-scan-roots.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const argRoot = process.argv.indexOf("--root");
 const ROOT = path.resolve(argRoot > -1 ? process.argv[argRoot + 1] : path.join(here, ".."));
-const SCAN_DIRS = ["server", "gateway", "lib", "packages/core/src"];
-const SCAN_FILES = ["server.js"];
+const SCAN_DIRS = RUNTIME_ROOTS;
+const SCAN_FILES = RUNTIME_FILES;
 
-const IMPORT_RE = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)["'](\.[^"']+)["']/g;
+const IMPORT_RE = /(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)["'](\.[^"']+)["']/g;
 
 function collect(dir, out) {
   let entries;
@@ -37,13 +38,12 @@ function collect(dir, out) {
     if (e.name === "node_modules" || e.name.startsWith(".")) continue;
     const p = path.join(dir, e.name);
     if (e.isDirectory()) collect(p, out);
-    else if (/\.(js|mjs|cjs)$/.test(e.name)) out.push(p);
+    else if (CODE_EXT.test(e.name)) out.push(p);
   }
 }
 
 function resolves(base) {
-  return [base, `${base}.js`, `${base}.mjs`, `${base}.cjs`,
-    path.join(base, "index.js"), path.join(base, "index.mjs")].some((c) => fs.existsSync(c));
+  return importCandidates(base).some((c) => fs.existsSync(c));
 }
 
 const files = [];

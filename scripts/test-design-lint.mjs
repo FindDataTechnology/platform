@@ -13,7 +13,8 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
+import fs, { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { scanText, shouldScan, compareRatchet, scanTree } from "./design-lint.mjs";
@@ -52,6 +53,13 @@ test("side-tab: 1px hairline legal, >=2px side accent is debt", () => {
 test("native confirm forms all counted, identifiers not mistaken", () => {
   const c = scanText(`window.confirm("x") — if (confirm("y")) — myConfirm(z) — ConfirmDialog(...) — openConfirm()`);
   assert.equal(c["native-confirm"], 2);
+});
+
+test("native prompt forms are counted too, identifiers/notes not mistaken", () => {
+  const c = scanText(`window.prompt("x") — if (prompt("y")) — myPrompt(z) — openPrompt() — PromptDialog(...)`);
+  assert.equal(c["native-confirm"], 2);
+  // A prose mention without a call paren (ResourcesPage's note) is not debt.
+  assert.deepEqual(scanText(`// the surface's own row, not a window.prompt): the`), {});
 });
 
 test("raw rgba( is debt", () => {
@@ -139,16 +147,112 @@ test("repo scan has no violations over the shipped baseline", () => {
 });
 
 // ── tiny-control: the 28px hit-target floor (unify-workbench-ui) ─────────────
-test("tiny-control flags authored sub-28px controls", () => {
-  // The shapes that produced 379/452 undersized buttons on one page: a py-0.5
-  // pill, an explicit h-5/h-6, and a 10px label inside an interactive row.
+test("tiny-control flags authored sub-28px interactive controls", () => {
   assert.equal(scanText('<button className="py-0.5 text-xs">x</button>')["tiny-control"], 1);
   assert.equal(scanText('<button className="h-6 w-6">x</button>')["tiny-control"], 1);
-  assert.equal(scanText('<span className="text-[10px]">t</span>')["tiny-control"], 1);
+  assert.equal(scanText('<a onClick={() => go()} className="py-0.5">x</a>')["tiny-control"], 1);
+  assert.equal(
+    scanText('<div onClick={() => go()}><span className="py-0.5">x</span></div>')["tiny-control"],
+    1,
+    "a tiny node inside a clickable wrapper is still a hit target",
+  );
+});
+
+test("tiny-control ignores badges, skeletons and decoration (no longer miscounted)", () => {
+  assert.equal(scanText('<span className="rounded-full px-2 py-0.5 text-xs">徽章</span>')["tiny-control"] ?? 0, 0);
+  assert.equal(scanText('<Skeleton className="h-5 w-5" />')["tiny-control"] ?? 0, 0);
+  assert.equal(scanText('<div className="h-6 w-6" />')["tiny-control"] ?? 0, 0);
+  // text-[10px] is micro-label territory, not a hit-target signal.
+  assert.equal(scanText('<button className="text-[10px]">x</button>')["tiny-control"] ?? 0, 0);
+});
+
+test("h-5/h-6 with a min-h floor is compliant", () => {
+  assert.equal(scanText('<button className="h-5 min-h-7">x</button>')["tiny-control"] ?? 0, 0);
+});
+
+test("hex-color is red in DOM, exempt in an allow-marked SVG/canvas file", () => {
+  assert.equal(scanText('<div style={{ color: "#22c55e" }} />')["hex-color"], 1);
+  const svg = `// design-lint-allow hex-color: resolved SVG fills\n<svg><path fill="#6b7280" /></svg>`;
+  assert.equal(scanText(svg)["hex-color"], undefined);
 });
 
 test("tiny-control leaves the compliant floor alone", () => {
   // h-7 is 28px — the shared floor for `Button size=xs` and `.inline-action`.
   assert.equal(scanText('<button className="h-7 items-center">x</button>')["tiny-control"] ?? 0, 0);
   assert.equal(scanText('<div className="py-2">ok</div>')["tiny-control"] ?? 0, 0);
+});
+
+// ── second-markdown / second-component: chat-kit single source (3.3) ─────────
+// The 8.2 gate proved the invariant; here it rides the same ratchet so a new
+// hand-written bubble or second Markdown can never silently regress. The
+// baseline carries no entries for these rules → any occurrence is new debt.
+function webSrcFixture(files) {
+  const root = mkdtempSync(path.join(tmpdir(), "design-lint-kit-"));
+  const src = path.join(root, "web", "src");
+  for (const [rel, body] of Object.entries(files)) {
+    const full = path.join(src, rel);
+    mkdirSync(path.dirname(full), { recursive: true });
+    writeFileSync(full, body);
+  }
+  return { root, src };
+}
+
+test("ratchet catches a second Markdown and a hand-written bubble (red proof)", () => {
+  const { root, src } = webSrcFixture({
+    "components/rogue/Md.tsx": 'import ReactMarkdown from "react-markdown";\nexport const M = () => <ReactMarkdown />;\n',
+    "pages/Rogue.tsx": "export function MessageBubble({ children }: { children: string }) {\n  return <div>{children}</div>;\n}\n",
+  });
+  try {
+    const { newViolations } = compareRatchet(scanTree(src), {});
+    const rules = newViolations.map((v) => v.rule);
+    assert.ok(rules.includes("second-markdown"), `second-markdown missing: ${rules}`);
+    assert.ok(rules.includes("second-component"), `second-component missing: ${rules}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the real tree has no second Markdown / hand-written bubble", () => {
+  const scan = scanTree(path.join(projectRoot, "web", "src"));
+  const offenders = [...scan].filter(([, c]) => c["second-markdown"] || c["second-component"]);
+  assert.deepEqual(offenders, [], "chat-kit is the single conversation source");
+});
+
+// ── unavailable-bypass-stateskit: degraded reads must use StatesKit ─────────
+test("a hand-rolled degraded-source presenter is debt (unify-degraded-source-state)", () => {
+  assert.equal(
+    scanText(`function SourceError({ onRetry }: { onRetry: () => void }) { return <span /> }`)["unavailable-bypass-stateskit"],
+    1
+  );
+  assert.equal(
+    scanText(`const StaleNotice = () => <p>stale</p>;`)["unavailable-bypass-stateskit"],
+    1
+  );
+});
+
+test("concluding empty/zero/unconnected from an unreadable source is debt", () => {
+  assert.equal(scanText(`err ? <span>共 0 个</span> : null`)["unavailable-bypass-stateskit"], 1);
+  assert.equal(scanText(`unreachable ? t("x.未接市场") : null`)["unavailable-bypass-stateskit"], 1);
+});
+
+test("UnavailableState is the compliant path", () => {
+  assert.deepEqual(
+    scanText(`<UnavailableState title={t("state.unavailable.title")} staleContent={lastGood} asOf={stamp} />`),
+    {}
+  );
+});
+
+// ── unknown-mapped-to-neutral: unknown must not collapse into neutral ───────
+test("explicitly mapping unknown to neutral is debt (distinguish-unknown-status-kind)", () => {
+  assert.equal(scanText(`const M = { unknown: "neutral" };`)["unknown-mapped-to-neutral"], 1);
+  assert.equal(
+    scanText(`const kind = value ?? "neutral"; // read succeeded`)["unknown-mapped-to-neutral"] ?? 0,
+    0,
+    "no unknown word → not this rule",
+  );
+});
+
+test("unknown falling back to neutral on an unknown-valued line is debt", () => {
+  assert.equal(scanText(`const kind = unknownStatus ?? "neutral"`)["unknown-mapped-to-neutral"], 1);
+  assert.deepEqual(scanText(`const M = { unknown: "unknown" };`), {});
 });

@@ -5,7 +5,7 @@ import { parseDomainEntry } from '../web/src/lib/domainEntry.ts';
 
 test('parses a full domain handoff', () => {
   const e = parseDomainEntry('?domain=erp&prompt=%E4%BD%A0%E5%A5%BD&autosend=1');
-  assert.deepEqual(e, { domain: 'erp', prompt: '你好', autosend: true });
+  assert.deepEqual(e, { domain: 'erp', prompt: '你好', autosend: true, context: null });
 });
 
 test('missing/blank domain is null, not an empty string', () => {

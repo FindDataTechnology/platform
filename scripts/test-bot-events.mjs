@@ -273,3 +273,25 @@ test("the transport switch stores the pair together, and legacy clears both", ()
   assert.equal(back.transport, null);
   assert.equal(back.fdBotBindingId, null);
 });
+
+// ── Dedupe lifecycle (fix-bot-delivery-ack-honesty) ──────────────────────────
+test("a fully processed message replays as duplicate, not a second turn", async () => {
+  makeBot({ name: "dedupe", bindingId: "b_dedupe" });
+  turnCalls = [];
+  const body = { bindingId: "b_dedupe", chatKey: "c", text: "hey", platformMessageId: "m-dup" };
+  assert.equal((await post(body)).status, 200);
+  const second = await post(body);
+  assert.equal(second.status, 200);
+  assert.deepEqual(await second.json(), { ok: true, note: "duplicate" });
+  assert.equal(turnCalls.length, 1, "a real replay must not run a second turn");
+});
+
+test("dedupe rows age out past the retention window", () => {
+  const bot = makeBot({ name: "prune", bindingId: "b_prune" });
+  assert.equal(db.claimBotEvent(bot.id, "old-1"), true);
+  db.getDb()
+    .prepare("UPDATE bot_event_dedupe SET at = ? WHERE binding_id = ? AND platform_message_id = ?")
+    .run(Date.now() - 8 * 24 * 60 * 60 * 1000, bot.id, "old-1");
+  assert.ok(db.pruneBotEventDedupe(7 * 24 * 60 * 60 * 1000) >= 1);
+  assert.equal(db.claimBotEvent(bot.id, "old-1"), true, "a pruned event may be claimed again");
+});

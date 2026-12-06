@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deriveCapabilities, normalizeVisibility, projectForAudience, ORIGIN, VISIBILITY, SCOPE } from "../lib/capability-layer.js";
+import { deriveCapabilities, normalizeVisibility, projectForAudience, ORIGIN, VISIBILITY, SCOPE, MUTABILITY, defaultMutabilityFor, evaluateCapabilityWrite } from "../lib/capability-layer.js";
 import { derivePillars } from "../lib/pack-pillars.js";
 
 const M = {
@@ -62,7 +62,24 @@ test("三轴取值来自闭集", () => {
     assert.ok(ORIGIN.includes(c.origin), c.origin);
     assert.ok(VISIBILITY.includes(c.visibility), c.visibility);
     assert.ok(SCOPE.includes(c.scope), c.scope);
+    assert.ok(MUTABILITY.includes(c.mutability), c.mutability);
   }
+});
+
+test("第四轴：三作用域的每条能力都带 mutability 且形状一致", () => {
+  for (const scope of ["pack", "team", "agent"]) {
+    const r = deriveCapabilities(M, { scope, agentId: scope === "agent" ? "ag1" : null });
+    for (const c of r.capabilities) {
+      assert.ok(Object.hasOwn(c, "mutability"), `${scope}: ${c.name} 缺 mutability`);
+      assert.equal(c.mutability, "locked", "缺省必须锁住");
+    }
+  }
+  // 显式声明可越过 origin：pack 的 skill 声明 editable ⇒ 条目如实携带
+  const m = { ...M, skills: [{ name: "a", mutability: "editable" }] };
+  const c = deriveCapabilities(m, { scope: "pack" }).capabilities.find((x) => x.name === "a");
+  assert.equal(c.mutability, "editable");
+  assert.equal(defaultMutabilityFor("pack"), "locked");
+  assert.equal(defaultMutabilityFor("agent"), null, "非 pack 未声明时由 mode 决定，不偷发 editable");
 });
 
 test("可见性归一：两套词汇合成一套，默认 private", () => {
@@ -300,4 +317,142 @@ test("team scope 支持 memberRef 只取一个成员", () => {
   };
   const r = deriveCapabilities(m, { scope: "team", memberRef: "m2" });
   assert.deepEqual(r.skills.resolved.map((s) => s.name), ["s2"]);
+});
+
+// ── flexible-surface-composition 1.2：第四轴逐条判定，与 origin 正交 ────────
+test("mutability=locked 一律拒，提示 fork", () => {
+  for (const origin of ["pack", "agent", "evolved"]) {
+    const r = evaluateCapabilityWrite({ mode: "agent-decides", write: { origin, scope: "local", mutability: "locked" }, actor: "agent" });
+    assert.equal(r.accepted, false, `${origin}/locked 不该接受`);
+    assert.match(r.reason, /fork/);
+  }
+});
+
+test("mutability=forkable 接受为副本，带 fork 标记且原件不动", () => {
+  const r = evaluateCapabilityWrite({ mode: "manual", write: { origin: "pack", scope: "pinned", mutability: "forkable" }, actor: "agent" });
+  assert.equal(r.accepted, true);
+  assert.equal(r.fork, true);
+  assert.match(r.reason, /local fork/);
+});
+
+test("mutability=editable 越过 pack 来源一刀切，仍守 mode 的 scope 边界", () => {
+  const accepted = evaluateCapabilityWrite({ mode: "agent-decides", write: { origin: "pack", scope: "local", mutability: "editable" }, actor: "agent" });
+  assert.equal(accepted.accepted, true, "editable 不该因来源是 pack 被拒");
+  const rejected = evaluateCapabilityWrite({ mode: "agent-decides", write: { origin: "agent", scope: "shared", mutability: "editable" }, actor: "agent" });
+  assert.equal(rejected.accepted, false, "shared 是团队一致面，仍受 scope 边界约束");
+});
+
+test("mutability=owner-only 下 agent 写落待审，owner 直接接受", () => {
+  const agent = evaluateCapabilityWrite({ mode: "agent-decides", write: { origin: "evolved", scope: "local", mutability: "owner-only" }, actor: "agent" });
+  assert.equal(agent.accepted, false);
+  assert.equal(agent.needsApproval, true);
+  const owner = evaluateCapabilityWrite({ mode: "manual", write: { origin: "evolved", scope: "local", mutability: "owner-only" }, actor: "human" });
+  assert.equal(owner.accepted, true);
+});
+
+test("正交性：同一 origin 下不同 mutability 给出不同判定；缺省 pack 仍拒", () => {
+  const write = { origin: "pack", scope: "local" };
+  assert.equal(evaluateCapabilityWrite({ mode: "agent-decides", write }).accepted, false, "无 mutability 的 pack 条目仍拒");
+  assert.equal(evaluateCapabilityWrite({ mode: "agent-decides", write: { ...write, mutability: "locked" } }).accepted, false);
+  assert.equal(evaluateCapabilityWrite({ mode: "agent-decides", write: { ...write, mutability: "editable" } }).accepted, true);
+});
+
+// MCP 面解析（fix-capability-mcp-unresolved / fix-capability-user-local-mcp）：
+// 声明 server 按 registry 索引 + 本地绑定 roster 解析。索引缺席 = local-binding
+// 语义，但市场进程读不到用户 cell 的 extension_configs，所以缺席只能报「未知」
+// （local-unverified）；只有索引显式 enabled:false 才是「确定缺失」。
+const mcpOnly = (name) => ({
+  name: "t", visibility: "public",
+  mcpServers: [{ registryName: name, allowTools: ["x"] }],
+  agents: [{ id: "a1", resources: { mcpServers: [name] } }],
+});
+
+test("MCP: 索引中存在 ⇒ resolved（正例）", () => {
+  const index = new Map([["srv1", { toolList: ["x"] }]]);
+  const r = deriveCapabilities(M, { scope: "pack", serverIndex: index, localBindings: new Set() });
+  assert.deepEqual(r.mcp.resolved.map((e) => e.name), ["srv1"]);
+  assert.deepEqual(r.mcp.unresolved, []);
+  assert.equal(r.mcp.resolution, "ok");
+});
+
+test("MCP: 本地绑定（chatwoot/fd-memory 类）索引缺席 ⇒ resolved，不假阳", () => {
+  const index = new Map([["other", { toolList: [] }]]);
+  const r = deriveCapabilities(mcpOnly("chatwoot"), { scope: "pack", serverIndex: index, localBindings: new Set(["chatwoot"]) });
+  assert.deepEqual(r.mcp.resolved.map((e) => e.name), ["chatwoot"]);
+  assert.deepEqual(r.mcp.unresolved, []);
+});
+
+test("MCP: 索引非空且缺席 ⇒ 未知（可能是已删除，也可能是用户本地安装）", () => {
+  const index = new Map([["other", { toolList: [] }]]);
+  const r = deriveCapabilities(mcpOnly("gone"), { scope: "pack", serverIndex: index, localBindings: new Set(["chatwoot"]) });
+  assert.deepEqual(r.mcp.resolved, []);
+  assert.deepEqual(r.mcp.unresolved, [{ name: "gone", reason: "local-unverified" }]);
+});
+
+test("MCP: 索引中停用 ⇒ unresolved", () => {
+  const index = new Map([["srv1", { toolList: ["x"], enabled: false }]]);
+  const r = deriveCapabilities(M, { scope: "pack", serverIndex: index, localBindings: new Set() });
+  assert.deepEqual(r.mcp.resolved, []);
+  assert.deepEqual(r.mcp.unresolved, [{ name: "srv1", reason: "server-unavailable" }]);
+});
+
+test("MCP: 索引不可达（显式 null）⇒ 非本地项未知，不静默 resolved", () => {
+  const r = deriveCapabilities(M, { scope: "pack", serverIndex: null, localBindings: new Set() });
+  assert.equal(r.mcp.resolution, "unavailable");
+  assert.deepEqual(r.mcp.resolved, []);
+  assert.deepEqual(r.mcp.unresolved, [{ name: "srv1", reason: "local-unverified" }]);
+});
+
+test("MCP: 空 Map 只判非本地项未知，本地绑定仍 resolved（对齐 b）", () => {
+  const local = deriveCapabilities(mcpOnly("chatwoot"), { scope: "pack", serverIndex: new Map(), localBindings: new Set(["chatwoot"]) });
+  assert.deepEqual(local.mcp.resolved.map((e) => e.name), ["chatwoot"]);
+  assert.deepEqual(local.mcp.unresolved, []);
+  const registryOnly = deriveCapabilities(mcpOnly("registry-only"), { scope: "pack", serverIndex: new Map(), localBindings: new Set() });
+  assert.deepEqual(registryOnly.mcp.unresolved, [{ name: "registry-only", reason: "local-unverified" }]);
+});
+
+test("MCP: 未接线的调用方（缺省）保持既往 resolved（向后兼容）", () => {
+  const r = deriveCapabilities(M, { scope: "pack" });
+  assert.deepEqual(r.mcp.resolved.map((e) => e.name), ["srv1"]);
+  assert.deepEqual(r.mcp.unresolved, []);
+  assert.equal(r.mcp.resolution, "unknown");
+  assert.deepEqual(r.skills.resolved.map((s) => s.name), ["a", "b"]);
+});
+
+test("MCP unresolved 独立于 capabilities；形状与 skills 对齐", () => {
+  const r = deriveCapabilities(M, { scope: "pack", serverIndex: new Map(), localBindings: new Set() });
+  assert.ok(Array.isArray(r.mcp.resolved));
+  assert.ok(Array.isArray(r.mcp.unresolved));
+  assert.ok(Object.hasOwn(r.mcp, "declared"));
+  assert.ok(r.capabilities.every((c) => c.kind !== "mcp"));
+});
+
+// 市场进程（gateway/index.js）不持有任何用户数据：用户本地安装的 MCP 行落在
+// 各自 cell 的 extension_configs 表里，市场读不到。所以「索引缺席」不能断言
+// 服务已删除——它也可能是某台机器上的本地安装。只有索引**显式**说停用才是
+// 「确定缺失」。这条区分必须进推导，否则用户本地 MCP 永远显示为 unavailable。
+test("MCP: 用户本地安装（市场读不到的行）索引缺席 ⇒ 未知，不是确定缺失", () => {
+  const index = new Map([["other", { toolList: [] }]]);
+  const r = deriveCapabilities(mcpOnly("my-machine-mcp"), { scope: "pack", serverIndex: index, localBindings: new Set(["chatwoot"]) });
+  assert.deepEqual(r.mcp.resolved, []);
+  assert.deepEqual(r.mcp.unresolved, [{ name: "my-machine-mcp", reason: "local-unverified" }]);
+});
+
+test("MCP: 索引中显式停用 ⇒ 确定缺失（server-unavailable）", () => {
+  const index = new Map([["srv1", { toolList: ["x"], enabled: false }]]);
+  const r = deriveCapabilities(M, { scope: "pack", serverIndex: index, localBindings: new Set() });
+  assert.deepEqual(r.mcp.unresolved, [{ name: "srv1", reason: "server-unavailable" }]);
+});
+
+test("MCP: 索引不可达 ⇒ 未知（不是确定缺失）", () => {
+  const r = deriveCapabilities(M, { scope: "pack", serverIndex: null, localBindings: new Set() });
+  assert.deepEqual(r.mcp.unresolved, [{ name: "srv1", reason: "local-unverified" }]);
+  assert.equal(r.mcp.resolution, "unavailable");
+});
+
+test("本地绑定 roster 覆盖真实名字：chatwoot（bundle）与 fd-memory（平台内置）", async () => {
+  const { localBindingServerNames } = await import("../lib/local-binding-servers.js");
+  const names = localBindingServerNames();
+  assert.ok(names.has("chatwoot"), "bundled starter chatwoot 必须在 roster");
+  assert.ok(names.has("fd-memory"), "平台内置 fd-memory 必须在 roster");
 });

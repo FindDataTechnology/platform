@@ -19,6 +19,7 @@ import { load as loadYaml } from "js-yaml";
 import { laneKeyFor } from "./llm-lane.js";
 import { buildUserProviderEntries, credentialRefsForUserProviders } from "../llm-providers.js";
 import { targetPaths } from "../dsh-profile.js";
+import { redactDetail } from "../lib/error-redaction.js";
 
 export const JUDGE_VERDICTS = ["pass", "fail", "insufficient-evidence"];
 
@@ -280,7 +281,7 @@ function laneDiagnostics(entries) {
     try {
       return entries ?? buildUserProviderEntries();
     } catch (err) {
-      return { error: err?.message || String(err), providers: {}, models: [] };
+      return { error: redactDetail(err?.message || String(err)), providers: {}, models: [] };
     }
   })();
   return JSON.stringify({

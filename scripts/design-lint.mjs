@@ -15,12 +15,26 @@
 //                      no numeric shade, so family+shade is an unambiguous signal.
 //   side-tab-border    border-l-2..9 / border-[lr]-[Npx] (>=2px) — the
 //                      "AI UI" side-tab tell; 1px hairline allowed
-//   native-confirm     window.confirm( and bare confirm( — batch ③ migrates
-//                      these to the themed ConfirmDialog
+//   native-confirm     native confirm/prompt dialogs — window.confirm(,
+//                      bare confirm(, window.prompt( and bare prompt(; batch ③
+//                      migrates these to the themed ConfirmDialog/PromptDialog
 //   tiny-control       a button/hit target authored below the 28px floor: `py-0.5`+text-xs,
 //                      `px-2 py-0.5`, `text-[10px]` inside a button, or an explicit
 //                      `h-5`/`h-6`. The floor exists because a 22px mouse target is a
 //                      miss (unify-workbench-ui: 379/452 buttons on one page meas）
+//   second-markdown    a file outside components/chat-kit/ imports react-markdown
+//                      or defines its own renderMarkdown (host exception for
+//                      fd-wanxing/src/chat-core.js lives in the scanner)
+//   second-component   a file outside components/chat-kit/ defines one of the kit's
+//                      signature components (MessageBubble, Markdown, cards…)
+//                      — the conversation presentation has exactly ONE source
+//                      (unify-conversation-surface 8.2 gate, folded into this
+//                      ratchet at 3.3; logic lives in check-chat-kit-single-source.mjs)
+//   unavailable-bypass-stateskit  a hand-rolled SourceError/StaleNotice presenter, a
+//                      literal "共 0 个", or an error/unreachable branch concluding
+//                      "暂无/未接/未配置" instead of StatesKit.UnavailableState
+//   unknown-mapped-to-neutral  `unknown: "neutral"` (or a `?? "neutral"` fallback on
+//                      an unknown-valued line) — unknown must stay `unknown`
 //
 // Ratchet semantics (scripts/design-lint-baseline.json):
 //   baseline maps "<file>" -> { "<rule>": allowedCount }.
@@ -51,15 +65,98 @@
 // Exits 1 on new debt, 0 otherwise.
 
 import fs from "node:fs";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { scanChatKitSingleSource } from "./check-chat-kit-single-source.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
 const BASELINE_PATH = path.join(here, "design-lint-baseline.json");
 
-const TINY_CONTROL = /\b(?:h-5|h-6)\b|\bpy-0\.5\b|text-\[10px\]/g;
+// tiny-control judges HIT TARGETS, not any node that happens to carry a small
+// class. py-0.5 is always below the 28px floor; h-5/h-6 only without a
+// min-h-* floor. text-[10px] belongs to hardcoded-micro-label, not here.
+const TINY_PY = /\bpy-0\.5\b/g;
+const TINY_H = /\b(?:h-5|h-6)\b/g;
+// A file-level opt-out for colors that are resolved values, not UI tokens
+// (SVG/canvas/chart nodes cannot take Tailwind classes). Audit: grep the marker.
+const HEX_ALLOW = /\/\/\s*design-lint-allow\s+hex-color\b/;
+
+/** Minimal JSX start/close tag scan. No parser: it tracks quotes and brace
+ *  depth so `onClick={() => …}` does not end at the arrow's `>`.
+ *  shortcut: regex/JSX edge cases inside attributes may be missed. */
+function* jsxTags(text) {
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== "<") continue;
+    const prev = text[i - 1] || "";
+    if (/[A-Za-z0-9_$]/.test(prev)) continue; // a < b / Array<T>
+    if (text[i + 1] === "/") {
+      const m = /^<\/\s*([A-Za-z][\w.-]*)/.exec(text.slice(i));
+      if (m) yield { close: m[1] };
+      continue;
+    }
+    const open = /^<([A-Za-z][\w.-]*)/.exec(text.slice(i));
+    if (!open) continue;
+    const after = text.slice(i + open[0].length);
+    if (!/^[\s>/{A-Za-z_]/.test(after)) continue; // not a tag (e.g. `a < b)`)
+    let depth = 0, quote = "", end = -1;
+    for (let k = i + open[0].length; k < text.length; k++) {
+      const ch = text[k];
+      if (quote) {
+        if (ch === quote && text[k - 1] !== "\\") quote = "";
+        continue;
+      }
+      if (ch === '"' || ch === "'" || ch === "`") quote = ch;
+      else if (ch === "{" || ch === "(" || ch === "[") depth++;
+      else if (ch === "}" || ch === ")" || ch === "]") depth--;
+      else if (ch === ">" && depth === 0) { end = k; break; }
+    }
+    if (end < 0) continue;
+    const attrs = text.slice(i + open[0].length, end);
+    yield { tag: open[1], attrs, selfClosing: attrs.trimEnd().endsWith("/") };
+    i = end;
+  }
+}
+
+const INTERACTIVE_TAGS = new Set(["button", "a", "input", "select", "textarea", "summary"]);
+const INTERACTIVE_ROLE = /\brole\s*=\s*(?:"(?:button|tab|menuitem|link|switch|checkbox|radio)"|'(?:button|tab|menuitem|link|switch|checkbox|radio)'|\{\s*["'](?:button|tab|menuitem|link|switch|checkbox|radio)["']\s*\})/;
+function isInteractive(tag, attrs) {
+  if (INTERACTIVE_TAGS.has(tag.toLowerCase())) return true;
+  if (/\bonClick\b/.test(attrs)) return true;
+  if (/\b(?:tabIndex|contentEditable)\b/.test(attrs)) return true; // focusable
+  return INTERACTIVE_ROLE.test(attrs);
+}
+
+/** The className value's inner text (string literal or braced expression). */
+function classNameOf(attrs) {
+  const m = /\bclassName\s*=\s*/.exec(attrs);
+  if (!m) return "";
+  const i = m.index + m[0].length;
+  const q = attrs[i];
+  if (q === '"' || q === "'") {
+    const end = attrs.indexOf(q, i + 1);
+    return end < 0 ? "" : attrs.slice(i + 1, end);
+  }
+  if (q === "{") {
+    let depth = 0, quote = "";
+    for (let k = i; k < attrs.length; k++) {
+      const ch = attrs[k];
+      if (quote) { if (ch === quote && attrs[k - 1] !== "\\") quote = ""; continue; }
+      if (ch === '"' || ch === "'" || ch === "`") quote = ch;
+      else if (ch === "{") depth++;
+      else if (ch === "}" && --depth === 0) return attrs.slice(i + 1, k);
+    }
+  }
+  return "";
+}
+
+function tinyCount(className) {
+  let n = (className.match(TINY_PY) || []).length;
+  if (!/\bmin-h-/.test(className)) n += (className.match(TINY_H) || []).length;
+  return n;
+}
 
 export const RULES = [
   "hex-color",
@@ -74,6 +171,18 @@ export const RULES = [
   // roles) defeats the one semantic class and reads broken in Chinese: 10-11px
   // Han strokes mush together and positive tracking pulls the characters apart.
   "hardcoded-micro-label",
+  // unify-conversation-surface 3.3: the chat-kit single-source invariant, folded
+  // into the same ratchet. Whole-tree (not just pages/components) — the gate
+  // logic is reused from check-chat-kit-single-source.mjs, not duplicated.
+  "second-markdown",
+  "second-component",
+  // unify-degraded-source-state: a source that could not be READ must flow
+  // through StatesKit.UnavailableState, never a hand-rolled parallel presenter
+  // or a fake "共 0 个"/"暂无"/"未接" conclusion.
+  "unavailable-bypass-stateskit",
+  // distinguish-unknown-status-kind: unknown must stay unknown — mapping it to
+  // the ordinary `neutral` kind (or a `?? "neutral"` fallback) erases it.
+  "unknown-mapped-to-neutral",
 ];
 
 // Tailwind named palette families + a numeric shade (theme tokens never take a
@@ -110,14 +219,29 @@ export function scanText(text) {
   let stripped = text;
   for (const m of arb) stripped = stripped.replace(m, "·");
 
-  bump("hex-color", (stripped.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length);
+  if (!HEX_ALLOW.test(text)) {
+    bump("hex-color", (stripped.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length);
+  }
   bump("raw-rgba", (stripped.match(/\brgba?\(/g) || []).length);
   bump("named-color", (stripped.match(NAMED_COLOR) || []).length);
   bump("side-tab-border", (stripped.match(/\bborder-[lr]-(?:[2-9]\b|\[([2-9]\d*)px\])/g) || []).length);
-  bump("tiny-control", (stripped.match(TINY_CONTROL) || []).length);
+  // Only interactive hit targets (or a tiny-classed node inside one) count.
+  let tiny = 0;
+  const stack = [];
+  for (const el of jsxTags(text)) {
+    if (el.close) {
+      for (let k = stack.length - 1; k >= 0; k--) if (stack[k].tag === el.close) { stack.length = k; break; }
+      continue;
+    }
+    const interactive = isInteractive(el.tag, el.attrs);
+    const n = tinyCount(classNameOf(el.attrs));
+    if (n && (interactive || stack.some((s) => s.interactive))) tiny += n;
+    if (!el.selfClosing) stack.push({ tag: el.tag, interactive });
+  }
+  bump("tiny-control", tiny);
   bump(
     "native-confirm",
-    (stripped.match(/window\.confirm\(|(?<![A-Za-z0-9_$.])confirm\(/g) || []).length
+    (stripped.match(/window\.(?:confirm|prompt)\(|(?<![A-Za-z0-9_$.])(?:confirm|prompt)\(/g) || []).length
   );
   // A label role that sets its own micro size instead of using `.micro-label`.
   // Matched only when the same className also carries the old label idiom
@@ -128,6 +252,25 @@ export function scanText(text) {
     (stripped.match(/className=(?:"[^"]*\btext-\[(?:10|11)px\][^"]*"|\{"[^"]*\btext-\[(?:10|11)px\][^"]*")/g) || [])
       .filter((m) => /uppercase|tracking-wide/.test(m)).length,
   );
+  // A self-made degraded-source presenter, or an unreadable source concluded as
+  // empty/zero/unconnected (unify-degraded-source-state). Legitimate use goes
+  // through StatesKit.UnavailableState; the literal patterns below are the
+  // tells the proposal identified.
+  const parallelPresenter =
+    stripped.match(/\b(?:function|const|let|var)\s+(?:SourceError|StaleNotice|UnavailableNotice|SourceNotice)\b/g) || [];
+  const fakeZero = stripped.match(/共\s*0\s*个/g) || [];
+  const errConcludedEmpty =
+    stripped.match(/\b(?:error|err|failed|unreachable|offline)\b[^\n]{0,60}\?[^\n]{0,80}(?:暂无|未接|未配置)/g) || [];
+  bump("unavailable-bypass-stateskit", parallelPresenter.length + fakeZero.length + errConcludedEmpty.length);
+  // Explicitly mapping an unknown state to neutral, or falling back to neutral
+  // on an unknown-valued line (distinguish-unknown-status-kind).
+  let unknownToNeutral = (stripped.match(/\b(?:unknown|unrecognized|undetermined)\s*:\s*["']neutral["']/g) || []).length;
+  for (const line of stripped.split("\n")) {
+    if (/(?:unknown|unrecognized|undetermined|unreadable)/i.test(line) && /(?:\?\?|\|\|)\s*["']neutral["']/.test(line)) {
+      unknownToNeutral++;
+    }
+  }
+  bump("unknown-mapped-to-neutral", unknownToNeutral);
   return counts;
 }
 
@@ -169,6 +312,16 @@ export function scanTree(webSrcDir) {
       if (Object.keys(c).length) results.set(rel, c);
     }
   }
+  // The chat-kit single-source invariant covers the WHOLE src tree, not just
+  // pages/components. Reuse the 8.2 gate's scanner; fold its violations into
+  // the same per-file counts so one ratchet baseline governs everything.
+  const prefix = path.relative(projectRoot, srcRoot).split(path.sep).join("/");
+  for (const v of scanChatKitSingleSource(srcRoot)) {
+    const key = `${prefix}/${v.file}`;
+    const c = results.get(key) || {};
+    c[v.rule] = (c[v.rule] || 0) + 1;
+    results.set(key, c);
+  }
   return results;
 }
 
@@ -202,7 +355,7 @@ function gitChangedFiles() {
 // Exact-name entrypoint guard: `test-design-lint.mjs` IMPORTS this module from
 // node --test, and a loose endsWith() check would run (and exit) the CLI mid-import.
 import process from "node:process";
-if (path.basename(process.argv[1] || "") === "design-lint.mjs") {
+if (isEntrypoint(import.meta.url)) {
   const args = process.argv.slice(2);
   const asJson = args.includes("--json");
   const update = args.includes("--update-baseline");

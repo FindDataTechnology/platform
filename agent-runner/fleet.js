@@ -166,7 +166,7 @@ export function createFleetReporter({
 // array), and the deploy gate reads it off the observer board the same way it
 // reads `models`. Absent provider or a throw → the field is OMITTED (unknown
 // degrades the deploy gate open, exactly like the roster).
-export function createFleetSampler({ manager, reporter, runnerId, rosterProvider = null, harnessProvider = null, podMode = false, desktopMode = false }) {
+export function createFleetSampler({ manager, reporter, runnerId, rosterProvider = null, harnessProvider = null, bridgeStatusProvider = null, podMode = false, desktopMode = false }) {
   let last = new Map(); // agentKey → state
   let rosterCache = null; // string[] | null — null until the first refresh lands
   const defaultRosterProvider = async () => {
@@ -217,6 +217,17 @@ export function createFleetSampler({ manager, reporter, runnerId, rosterProvider
           if (Array.isArray(v) && v.length) harnessList = v.map(String);
         } catch { /* a broken provider omits the field (degrade open) */ }
       }
+      // Bridge self-report (surface-fleet-bridge-status-to-board): the fleet
+      // bridge's own state (ok / missing / …), so the board can attribute a
+      // job's silence to a downed bridge rather than the job. Absent provider
+      // or a throw → OMITTED (an unconfigured bridge must not read as down).
+      let fleetBridgeStatus = null;
+      if (bridgeStatusProvider) {
+        try {
+          const v = bridgeStatusProvider();
+          if (v && typeof v === "object") fleetBridgeStatus = v;
+        } catch { /* a broken provider omits the field */ }
+      }
       reporter.emit({
         kind: "runner_stats",
         agent: runnerId, // runner-level row: agent field is the runner identity
@@ -228,6 +239,7 @@ export function createFleetSampler({ manager, reporter, runnerId, rosterProvider
           agents: h.agents.length,
           ...(Array.isArray(rosterCache) ? { models: rosterCache } : {}),
           ...(harnessList ? { harness: harnessList } : {}),
+          ...(fleetBridgeStatus ? { fleetBridge: fleetBridgeStatus } : {}),
           // Density self-report (unify-wanxing-management-plane): fleet views
           // read this to tell solo runners from pod-cohosting ones; absent on
           // older runners and read as solo there (degrade open).

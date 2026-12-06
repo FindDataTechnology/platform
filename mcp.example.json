@@ -120,6 +120,13 @@
         "KF_DB"
       ],
       "comment": "微信客服读面（add-kf-agent-tools）——四个只读工具 kf_conversations / kf_messages / kf_search / kf_attachment。只读是刻意的：没有拉取、没有下载附件、没有发送；给客户发消息仍只有 CLI 的 reply --confirm。默认只给客户发言（本方回复与系统事件会污染判断），要本方发言显式传 includeSelf=true。附件正文随消息带出，未抽取时给状态与原因而不是空串；kf_attachment 只查已落库的抽取结果，不下载也不现场解析。KF_DB 走 envRefs：库路径随部署档变化，不能写死在 args 里。"
+    },
+    "flow": {
+      "command": "node",
+      "args": [
+        "server/flow-mcp.js"
+      ],
+      "comment": "流转卡 MCP 面（flow_list/card_list/card_show/card_create/card_comment/card_return，improve-flow-board-and-projects 6.2）——std 薄壳桥 /api/flows/mcp 回环；派单与签收在服务端被拒（审批门只属于人），shell 不持有判定逻辑。"
     }
   }
 }

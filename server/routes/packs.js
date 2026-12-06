@@ -13,7 +13,7 @@ import * as packStore from "../../pack-store.js";
 import { revokeDeploymentBindingsForPack } from "../../deployment-bindings.js";
 import { fetchMarketManifest, fetchMarketDetail } from "../pack-manifest-source.js";
 import { projectPackList } from "../../lib/pack-locale.js";
-import { buildBundle, bundleFileName, fromBase64, readBundle, toBase64, zipPluginPackage } from "../offline-bundle.js";
+import { buildBundle, bundleFileName, fromBase64, manifestFingerprint, readBundle, toBase64, zipPluginPackage } from "../offline-bundle.js";
 import { validatePackManifest } from "../../lib/pack-manifest.js";
 import { checkCapabilityRefs, describeRefFailures } from "../../lib/check-capability-refs.js";
 import { registryServerIndex } from "../../registry-bridge.js";
@@ -27,9 +27,10 @@ import {
 import { defaultBakedRoots, readBakedVersions } from "../../lib/pack-plugins.js";
 import { installBudgetVerdict } from "../../lib/cell-mcp-budget.js";
 import { deriveDeeds, DEED_MODE } from "../../lib/pack-deeds.js";
-import { packUsageWindow } from "../usage-telemetry.js";
+import { packUsageWindow, packInstallCheckSummary, recordPackInstallCheck, recordPackInstallCheckAttempt } from "../usage-telemetry.js";
 import { getFleetDatabase } from "./fleets-db.js";
 import express from "express";
+import { publicErrorFor } from "../../lib/error-redaction.js";
 
 // Locale track (add-pack-locale-tracks B): installed-pack cards render under
 // the SAME rules as the market — the zh base fields are the main track, a
@@ -61,6 +62,8 @@ export function registerPackRoutes(ctx) {
       verdict = installBudgetVerdict({
         existingManifests: db.listInstalledPacks().map((p) => p.manifest),
         incomingManifest: manifest,
+        // MCP_SCOPE_MODE / CELL_MCP_* 必须真的读得到，否则闸不跟开关走。
+        env: process.env,
       });
     } catch (e) {
       console.warn(`[packs] mcp budget gate degraded (${e?.message || e}); install proceeds`);
@@ -90,7 +93,7 @@ export function registerPackRoutes(ctx) {
   // references, exempt exactly as at publish. (The capability catalog is the
   // authority for the governor's RANGE, not for server existence — see
   // lib/check-capability-refs.js.)
-  const capabilityCheckRefusal = async (manifest) => {
+  const capabilityCheckRefusal = async (manifest, { packId = null, version = null } = {}) => {
     const mode = (process.env.CAPABILITY_CHECK_MODE || "off").toLowerCase();
     if (mode !== "warn" && mode !== "enforce") return null;
     let result;
@@ -112,13 +115,23 @@ export function registerPackRoutes(ctx) {
         // degrade mode: allowed but explicitly unverified — never silent
         console.warn("[packs] install proceeds WITHOUT capability verification");
       }
+      // Not a real verdict: do not count it as an attempt (a degraded window
+      // must read as undecidable, never as evidence of safety).
+      return null;
     }
+    // A real verdict was reached — this is the denominator the graduation
+    // reader needs (give-capability-warn-mode-a-reader).
+    recordPackInstallCheckAttempt({ mode });
     if (result.ok) return null;
     const detail = describeRefFailures(result);
+    const missing = (result.missing ?? []).map((m) => [m.server, m.tool]);
+    const fact = { packId: packId ?? manifest?.name ?? null, version, mode, missing };
     if (mode === "warn") {
+      recordPackInstallCheck({ ...fact, verdict: "warn_hit" });
       console.warn(`[packs] capability check (warn): ${detail}`);
       return null;
     }
+    recordPackInstallCheck({ ...fact, verdict: "enforce_refused" });
     return {
       error: `Pack references MCP tools the referenced server does not expose: ${detail}`,
       code: "capability-unavailable",
@@ -177,8 +190,9 @@ export function registerPackRoutes(ctx) {
       const result = fn();
       res.json(result ?? { ok: true });
     } catch (err) {
-      res.status(err.status || 500).json({
-        error: err.message,
+      const { status, body } = publicErrorFor(err);
+      res.status(status).json({
+        ...body,
         ...(err.details ? { details: err.details } : {}),
         ...(err.modifiedSkills ? { modifiedSkills: err.modifiedSkills } : {}),
       });
@@ -325,7 +339,8 @@ export function registerPackRoutes(ctx) {
         meta: { packId, version, target: "yizpack" },
       });
     } catch (err) {
-      return res.status(err.status || 500).json({ error: err.message });
+      const { status, body } = publicErrorFor(err);
+        return res.status(status).json(body);
     }
   });
 
@@ -363,6 +378,13 @@ export function registerPackRoutes(ctx) {
           ...(manifest.memory ? { memory: manifest.memory } : {}),
           ...(manifest.console ? { console: manifest.console } : {}),
           ...(manifest.fleet ? { fleet: manifest.fleet } : {}),
+          // Declarative harness modules (harness-library-modules 3.5): paired
+          // with compileDraftManifest — what the editor writes out, import must
+          // read back, or a round-trip silently drops a pack's commands/rules.
+          ...(manifest.instructions ? { instructions: manifest.instructions } : {}),
+          ...(manifest.commands ? { commands: manifest.commands } : {}),
+          ...(manifest.rules ? { rules: manifest.rules } : {}),
+          ...(manifest.subagents ? { subagents: manifest.subagents } : {}),
         };
         const draft = packStore.createDraft({
           name: String(manifest.name),
@@ -375,9 +397,9 @@ export function registerPackRoutes(ctx) {
           bundle: { packId: meta.packId, version: meta.version, origin: meta.origin ?? null },
         });
       } catch (err) {
-        return res.status(err.status || 500).json({
-          error: err.message,
-          ...(err.code ? { code: err.code } : {}),
+        const { status, body } = publicErrorFor(err);
+        return res.status(status).json({
+          ...body,
           ...(err.path ? { path: err.path } : {}),
         });
       }
@@ -459,6 +481,30 @@ export function registerPackRoutes(ctx) {
       return deriveDeeds({ mode, instanceId, usage, fleetReports });
     });
   });
+
+  // ── Capability-check graduation summary ────────────────────────────────────
+  //
+  // The read face for the assembly-time MCP-reference check
+  // (give-capability-warn-mode-a-reader). `attempts` is the denominator the
+  // graduation reader (`scripts/check-capability-graduation.mjs`) needs: a
+  // zero-warn window over zero attempts is *no evidence*, not safety. Aggregate
+  // counts only — no prompts, sessions or secrets — so the gate is the same as
+  // deeds: db plus identity, not MCP-manage.
+  app.get("/api/packs/check-summary", (req, res) => {
+    if (!dbGate(req, res)) return;
+    if (ctx.authEnabled && !req.user) return res.status(401).json({ error: "Authentication required" });
+    const sinceRaw = req.query.since;
+    let sinceMs = Date.now() - 30 * 86_400_000;
+    if (sinceRaw !== undefined) {
+      const t = Date.parse(String(sinceRaw));
+      if (!Number.isFinite(t)) {
+        return res.status(400).json({ error: "invalid since (expected ISO 8601)" });
+      }
+      sinceMs = t;
+    }
+    respond(res, () => packInstallCheckSummary({ sinceMs }));
+  });
+
   // (pack-install-server-side-manifest):
   //   - {packId, version} — the manifest is retrieved HERE, server-side, over
   //     the market channel (the same facet request/identity construction as
@@ -473,6 +519,11 @@ export function registerPackRoutes(ctx) {
     if (!requireGate(req, res)) return;
     const { packId, version, manifest: bodyManifest } = req.body || {};
     let manifest = bodyManifest;
+    // Shape check before the purchase gate: a request that cannot name a
+    // version is a 400 regardless of market health.
+    if (!bodyManifest && (!packId || version === undefined || version === null || !Number.isInteger(Number(version)))) {
+      return res.status(400).json({ error: "packId and version are required" });
+    }
     // 装前闸（add-market-revenue-share）：市场面证词说「付费且未成交」的
     // 条目不得物化——闸与详情/购买状态同源（fetchMarketDetail）；价格为空
     // = 免费条目不拦；市场暂不可达时如实降级为既往行为（详情/购买两道
@@ -494,7 +545,13 @@ export function registerPackRoutes(ctx) {
           // the legacy manifest-in-body path unchanged (visibility is the
           // market's call at read time, install validation owns the rest).
         } else {
-          console.warn(`[packs] install purchase gate degraded (${e?.message || e}); proceeding with legacy flow`);
+          // Fail closed (market-purchase-gate-fail-open): when the market
+          // cannot answer we cannot prove the caller bought a paid pack, so an
+          // unreachable/degraded market MUST NOT let the install through.
+          return res.status(e?.status || 502).json({
+            error: `pack marketplace unavailable — cannot verify purchase: ${e?.message || e}`,
+            code: "market-unavailable",
+          });
         }
       }
     }
@@ -517,7 +574,7 @@ export function registerPackRoutes(ctx) {
       const refusal = mcpBudgetRefusal(manifest);
       if (refusal) return res.status(409).json(refusal);
       // Assembly-time MCP-reference check (off by default; see the closure).
-      const capRefusal = await capabilityCheckRefusal(manifest);
+      const capRefusal = await capabilityCheckRefusal(manifest, { packId: packId ?? manifest?.name ?? null, version });
       if (capRefusal) return res.status(409).json(capRefusal);
       const { report, installed } = await packStore.installPack({
         packId,
@@ -528,6 +585,9 @@ export function registerPackRoutes(ctx) {
         // acknowledgment; the error carries code "script-confirm-required"
         // which the client maps to the one-time confirm dialog.
         confirm: req.body?.confirm === true,
+        // Upgrade prune: a dropped old entry the user edited is kept unless
+        // explicit force — the same gate uninstall's ?force= applies.
+        force: req.body?.force === true,
         pluginSupply: resolvePluginSupply,
         hooks: {
           onMcpChanged: () => {
@@ -548,9 +608,9 @@ export function registerPackRoutes(ctx) {
       invalidateMemberFaces();
       res.json({ report, installed });
     } catch (err) {
-      res.status(err.status || 500).json({
-        error: err.message,
-        ...(err.code ? { code: err.code } : {}),
+      const { status, body } = publicErrorFor(err);
+      res.status(status).json({
+        ...body,
         ...(err.details ? { details: err.details } : {}),
       });
     }
@@ -591,9 +651,32 @@ export function registerPackRoutes(ctx) {
           });
         }
 
-        // Purchase-gate parity with /api/mypacks/install: same query, same
-        // 402, same degrade when the market cannot answer.
+        // Trusted-source binding (bundle-manifest binding): packId/version/
+        // manifest used to be entirely self-reported — only checked against the
+        // request itself. Fetch the marketplace's published version for the
+        // same (packId, version) and require the bundle's manifest to match it
+        // byte-for-byte (order-insensitive). A bundle whose manifest was
+        // tampered with, or whose version does not exist upstream, is refused.
+        // Market unreachable ⇒ cannot verify ⇒ fail closed.
         const viewer = req.user ?? (ctx.authEnabled ? null : { email: ctx.cellUserEmail || "owner@local", groups: [] });
+        let trustedManifest;
+        try {
+          trustedManifest = await fetchMarketManifest({ packId, version, viewer, localMarket: ctx.localPackMarket ?? null });
+        } catch (e) {
+          return res.status(e?.status || 502).json({
+            error: `bundle manifest cannot be verified against the marketplace: ${e?.message || e}`,
+            code: "bundle_manifest_unverified",
+          });
+        }
+        if (manifestFingerprint(manifest) !== manifestFingerprint(trustedManifest)) {
+          return res.status(400).json({
+            error: "bundle manifest does not match the marketplace's published version",
+            code: "bundle_manifest_mismatch",
+          });
+        }
+
+        // Purchase-gate parity with /api/mypacks/install: same query, same
+        // 402, and the same fail-closed posture when the market cannot answer.
         try {
           const detail = await fetchMarketDetail({ packId, viewer, localMarket: ctx.localPackMarket ?? null });
           if (detail?.pricing && !detail.purchased) {
@@ -608,7 +691,10 @@ export function registerPackRoutes(ctx) {
             // still install (it carries its own manifest) — same rolling
             // compatibility the body-manifest shape has always had.
           } else {
-            console.warn(`[packs] import purchase gate degraded (${e?.message || e}); proceeding offline`);
+            return res.status(e?.status || 502).json({
+              error: `pack marketplace unavailable — cannot verify purchase: ${e?.message || e}`,
+              code: "market-unavailable",
+            });
           }
         }
 
@@ -620,6 +706,7 @@ export function registerPackRoutes(ctx) {
           manifest,
           user: req.user,
           confirm: req.body?.confirm === true || meta?.confirm === true,
+          force: req.body?.force === true,
           source: "bundle",
           pluginSupply: resolvePluginSupply,
           hooks: {
@@ -638,9 +725,9 @@ export function registerPackRoutes(ctx) {
         invalidateMemberFaces();
         return res.json({ report, installed, bundle: { packId: meta.packId, version: meta.version, origin: meta.origin ?? null } });
       } catch (err) {
-        return res.status(err.status || 500).json({
-          error: err.message,
-          ...(err.code ? { code: err.code } : {}),
+        const { status, body } = publicErrorFor(err);
+        return res.status(status).json({
+          ...body,
           ...(err.details ? { details: err.details } : {}),
           ...(err.path ? { path: err.path } : {}),
         });
@@ -665,6 +752,11 @@ export function registerPackRoutes(ctx) {
           },
         },
       });
+      // Tombstone the bootstrap declaration (pack-declared-builtin-surfaces): a
+      // built-in entry like `knowledge` is boot-bootstrapped so the default nav
+      // keeps it; an explicit uninstall must NOT be undone by the next boot, so
+      // record that this pack was deliberately removed.
+      try { ctx.db?.setPreference?.(`bootstrap.removed.${req.params.packId}`, "1"); } catch { /* preference is best-effort */ }
       // The pack root is gone: rewrite the skills patch so it stops listing
       // the dead root (full mode) — same rewrite/restart contract as install.
       await ctx.dshUpdateSkills?.().catch((e) => console.warn(`[packs] skills patch update failed: ${e.message}`));

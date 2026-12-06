@@ -29,7 +29,8 @@ process.chdir(cwdFixture);
 
 const db = await import("../db.js");
 await db.initDb();
-const { writeMcpPatch, writeCatalogAgentPresets } = await import("../dsh-profile.js");
+const { writeMcpPatch, writeCatalogAgentPresets, customMemberFaceFor, faceForPresetFromPacks } = await import("../dsh-profile.js");
+const { serversFromFace, trimServersToFace } = await import("../lib/mcp-post-trim.js");
 const catalog = await import("../catalog.js");
 
 const FILTER_PATH = path.join(process.env.DSH_HOME, "profiles", "platform", "tool-filter.json");
@@ -48,7 +49,7 @@ const installPack = (packId, refs) =>
   });
 
 test("flag off: composition is byte-identical to the pre-change writer", async () => {
-  delete process.env.FULL_MODE_TOOL_SCOPE;
+  process.env.FULL_MODE_TOOL_SCOPE = "off";
   installPack("pack-off", [{ registryName: "srv-a", allowTools: ["read"] }]);
   await writeMcpPatch();
   assert.equal(readFilter(), '{\n  "mcpTools": {}\n}\n');
@@ -182,6 +183,130 @@ test("per-preset: a pack persona referencing NO server contributes no section", 
   await writeMcpPatch();
   const doc = filterDoc();
   assert.equal(doc.byPreset?.["face-solo"], undefined, "no MCP reference ⇒ no section (nothing to narrow)");
+});
+
+// fix-tool-scope-deny-tools-and-full-mode: the publicFacing deny list rides
+// each public preset's section, so an internal member's rewrite of the shared
+// doc cannot erase it and internal presets never inherit it.
+test("per-preset: a publicFacing pack carries denyTools in its own section only", async () => {
+  process.env.MCP_SCOPE_MODE = "tenant";
+  db.upsertInstalledPack({
+    packId: "pack-public",
+    name: "pack-public",
+    version: 1,
+    manifest: {
+      name: "pack-public",
+      publicFacing: true,
+      mcpServers: [{ registryName: "srv-pub", allowTools: ["read"] }],
+      agents: [{ id: "intro-guide", name: "介绍岗", persona: "p", resources: { mcpServers: [] } }],
+    },
+    report: {},
+  });
+  db.upsertInstalledPack({
+    packId: "pack-internal",
+    name: "pack-internal",
+    version: 1,
+    manifest: {
+      name: "pack-internal",
+      mcpServers: [{ registryName: "srv-int", allowTools: ["secret"] }],
+      agents: [{ id: "internal-role", name: "内部岗", persona: "p" }],
+    },
+    report: {},
+  });
+  await writeMcpPatch();
+  const doc = filterDoc();
+  assert.ok(Array.isArray(doc.byPreset?.["intro-guide"]?.denyTools), "public preset section carries denyTools");
+  assert.ok(doc.byPreset["intro-guide"].denyTools.includes("bash"));
+  assert.ok(doc.byPreset["intro-guide"].denyTools.includes("read"));
+  assert.deepEqual(doc.byPreset["intro-guide"].mcpTools, {}, "explicit empty face is materialized");
+  assert.equal(doc.byPreset?.["internal-role"]?.denyTools, undefined, "internal preset is never denied");
+  db.deleteInstalledPack("pack-public");
+  db.deleteInstalledPack("pack-internal");
+  delete process.env.MCP_SCOPE_MODE;
+});
+
+// full-mode-tool-scope: the user's full-surface marker must survive the union.
+test("full-surface override is not re-added by the byPreset union", async () => {
+  db.upsertInstalledPack({
+    packId: "pack-override",
+    name: "pack-override",
+    version: 1,
+    manifest: {
+      name: "pack-override",
+      mcpServers: [{ registryName: "srv-o", allowTools: ["read"] }],
+      agents: [{ id: "override-role", name: "覆盖岗", persona: "p", resources: { mcpTools: { "srv-o": ["read"] } } }],
+    },
+    report: {},
+  });
+  db.setFullSurfaceServers(["srv-o"]);
+  await writeMcpPatch();
+  const doc = filterDoc();
+  assert.equal(doc.mcpTools?.["srv-o"], undefined, "top-level union dropped the overridden server");
+  for (const [id, sec] of Object.entries(doc.byPreset ?? {})) {
+    assert.equal(sec.mcpTools?.["srv-o"], undefined, `byPreset[${id}] dropped the overridden server`);
+  }
+  db.setFullSurfaceServers([]);
+  db.deleteInstalledPack("pack-override");
+});
+
+// fix-custom-preset-tool-scope: a custom preset is not an installed pack agent,
+// so faceForPresetFromPacks answers null and the member patch would keep every
+// server. customMemberFaceFor derives the declared face instead.
+test("custom preset: member face derives the declared servers, not the full patch", async () => {
+  db.upsertInstalledPack({
+    packId: "pack-fleet",
+    name: "pack-fleet",
+    version: 1,
+    manifest: {
+      name: "pack-fleet",
+      mcpServers: [{ registryName: "fleet", allowTools: ["decision_resolve", "decision_escalate_to_owner", "escalate"] }],
+    },
+    report: {},
+  });
+  db.upsertInstalledPack({
+    packId: "pack-memory",
+    name: "pack-memory",
+    version: 1,
+    manifest: {
+      name: "pack-memory",
+      mcpServers: [{ registryName: "fd-memory", allowTools: ["memory_query", "memory_write"] }],
+    },
+    report: {},
+  });
+  const deputy = db.createUserPreset({
+    name: "deputy",
+    persona: "p",
+    mcpServers: ["fleet", "fd-memory"],
+    mcpTools: { fleet: ["decision_resolve"], "fd-memory": ["memory_query"] },
+  });
+  await catalog.refresh();
+  writeCatalogAgentPresets(catalog.getChatAgentEntries());
+  const face = await customMemberFaceFor(deputy.id);
+  assert.deepEqual(Object.keys(face).sort(), ["fd-memory", "fleet"], "only declared servers remain");
+  assert.deepEqual(face.fleet, ["decision_resolve"], "declared tools are kept (register-shadow keeps them)");
+  // A full-surface override must KEEP the declared server: the writer's trim
+  // drops servers missing from the face, so the override only lifts the tool
+  // narrowing, never the server itself.
+  db.setFullSurfaceServers(["fd-memory"]);
+  const lifted = await customMemberFaceFor(deputy.id);
+  assert.deepEqual(Object.keys(lifted).sort(), ["fd-memory", "fleet"], "overridden server is still in the face");
+  assert.deepEqual(lifted["fd-memory"], [], "override lifts its narrowing to full surface");
+  db.setFullSurfaceServers([]);
+  // End-to-end with the writer's trim: a 39-server composition collapses to
+  // the declared two (the live deputy bug).
+  const insert = ["fd-open-data-mcp", "chatwoot", "fleet", "fd-memory", "fd-quant"]
+    .map((name) => ({ config: { serverName: name } }));
+  const trimmed = trimServersToFace(insert, {
+    allowed: serversFromFace(face),
+    keepMemory: true,
+    emptyMeansObligationsOnly: true,
+  });
+  assert.deepEqual(trimmed.map((e) => e.config.serverName).sort(), ["fd-memory", "fleet"]);
+  // The pack path cannot answer for a custom preset — this is the bug the
+  // fallback fixes.
+  assert.equal(faceForPresetFromPacks(db.listInstalledPacks(), deputy.id), null);
+  db.deleteInstalledPack("pack-fleet");
+  db.deleteInstalledPack("pack-memory");
 });
 
 test("per-preset: uninstalling the pack drops its sections with it", async () => {

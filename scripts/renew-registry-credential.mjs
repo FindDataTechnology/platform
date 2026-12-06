@@ -20,6 +20,7 @@
 // 纪律：口令与 token 一律不落日志；打印只出步骤名与状态码。
 
 import { existsSync, readFileSync } from "node:fs";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 
 const REGISTRY = (process.env.REGISTRY_BASE || "https://mcp.finddatatech.cloud").replace(/\/+$/, "");
 const PLATFORM = (process.env.PLATFORM_BASE || "https://platform.finddatatech.cloud").replace(/\/+$/, "");
@@ -303,7 +304,7 @@ async function main() {
   return 0;
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop())) {
+if (isEntrypoint(import.meta.url)) {
   const code = await main();
   process.exit(code);
 }

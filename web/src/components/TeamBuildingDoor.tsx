@@ -31,6 +31,9 @@ import { cn } from "@/lib/utils";
 // switch to something else.
 const TEAM_EXPERT_ID = "fleet-architect";
 const EXPERT_EXPERT_ID = "pack-author";
+// The resident steward (optimize-steward-default-agent 4.3): offered as a
+// clarify landing only when this deployment actually has it installed.
+const STEWARD_EXPERT_ID = "team-steward";
 
 type Choice = "team" | "expert" | "unsure";
 
@@ -52,6 +55,13 @@ export function TeamBuildingDoor({ onPrefill, send }: Props) {
   const [missing, setMissing] = useState<string | null>(null);
 
   const hasAgent = (id: string) => agents.some((a) => a.id === id);
+
+  const expertNameKey = (id: string) =>
+    id === TEAM_EXPERT_ID
+      ? "chat.welcome.door.team.expertName"
+      : id === STEWARD_EXPERT_ID
+        ? "chat.welcome.door.steward.expertName"
+        : "chat.welcome.door.expert.expertName";
 
   // Route to one of the two Builder experts. Honest on every branch: an agent
   // this deployment does not have is named, with the market entry point, and
@@ -163,6 +173,15 @@ export function TeamBuildingDoor({ onPrefill, send }: Props) {
             onClick={() => routeTo(EXPERT_EXPERT_ID, "chat.welcome.door.prefill.expert")}
             testId="chat-welcome-door-clarify-expert"
           />
+          {hasAgent(STEWARD_EXPERT_ID) && (
+            <ChoiceButton
+              icon={<Bot className="h-4 w-4" aria-hidden="true" />}
+              title={t("chat.welcome.door.clarify.steward")}
+              body={t("chat.welcome.door.clarify.stewardBody")}
+              onClick={() => routeTo(STEWARD_EXPERT_ID, "chat.welcome.door.prefill.steward")}
+              testId="chat-welcome-door-clarify-steward"
+            />
+          )}
         </div>
       )}
 
@@ -170,11 +189,7 @@ export function TeamBuildingDoor({ onPrefill, send }: Props) {
         <div className="mt-3 flex flex-wrap items-center gap-2" data-testid="chat-welcome-door-missing">
           <p className="text-xs text-muted-foreground">
             {t("chat.welcome.door.missing", {
-              name: t(
-                missing === TEAM_EXPERT_ID
-                  ? "chat.welcome.door.team.expertName"
-                  : "chat.welcome.door.expert.expertName",
-              ),
+              name: t(expertNameKey(missing)),
             })}
           </p>
           <button

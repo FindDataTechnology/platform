@@ -203,7 +203,10 @@ test("[acp] mapping: deltas stream, usage rides the wire, model selection applie
     const out = await adapter.turn("map-s1", "hello", { onDelta: (t) => deltas.push(t) });
     assert.ok(deltas.length >= 2, `text deltas streamed (got ${deltas.length})`);
     assert.equal(deltas.join(""), out.text, "the deltas concatenate to the final text");
-    assert.ok(out.usage && out.usage.sessionUpdate === "usage_update", "usage_update rides verbatim to the caller");
+    // usage_update is the context window (used/size), kept separate from the
+    // billing `usage` (meter-acp-turns-truthfully).
+    assert.ok(!(out.usage && out.usage.sessionUpdate === "usage_update"), "context window must not leak into billing usage");
+    assert.ok(out.contextWindow && out.contextWindow.used === 120 && out.contextWindow.size === 200, "usage_update rides to contextWindow");
     assert.ok(out.text.includes("[fake-model]"), "the spawn-time model reached the agent (session/set_config_option applied)");
     // Live model switch through the deep-control lane.
     await adapter.request("model/set", { sessionId: "map-s1", provider: "fake", model: "other-model" });

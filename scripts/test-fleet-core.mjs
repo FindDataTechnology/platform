@@ -1189,12 +1189,12 @@ test("overview: owner projection bounded + non-owner 403", async () => {
     assert.equal(a.counts.total, 2);
 
     // Decisions: high first regardless of expiry; snips bounded; member title.
-    assert.equal(a.openDecisions.count, 2);
-    assert.equal(a.openDecisions.top.length, 2);
-    assert.equal(a.openDecisions.top[0].severity, "high");
-    assert.ok(a.openDecisions.top[0].question.length <= 81, "question snipped to ≤80+ellipsis");
-    assert.equal(a.openDecisions.top[0].memberTitle, "电商部");
-    assert.ok(a.openDecisions.top.every((d) => Number.isFinite(d.expiresAt)));
+    assert.equal(a.openDecisions, 2);
+    assert.equal(a.openDecisionTop.length, 2);
+    assert.equal(a.openDecisionTop[0].severity, "high");
+    assert.ok(a.openDecisionTop[0].question.length <= 81, "question snipped to ≤80+ellipsis");
+    assert.equal(a.openDecisionTop[0].memberTitle, "电商部");
+    assert.ok(a.openDecisionTop.every((d) => Number.isFinite(d.expiresAt)));
 
     // Stream: one line per member; summary snipped; declared slots only (≤4).
     const shop = a.stream.find((s) => s.title === "内容部");

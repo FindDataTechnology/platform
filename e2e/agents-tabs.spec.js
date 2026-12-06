@@ -137,7 +137,10 @@ test.describe("tuning surface", () => {
     await pinLocaleEn(page);
     await page.goto("/tuning");
     await expect(page.getByTestId("tuning-page")).toBeVisible({ timeout: 15000 });
-    await expect(page.getByTestId("tuning-skill-candidates")).toBeVisible();
+    // The wrapper stays in the DOM; its child renders nothing on an empty queue
+    // (deliberate — no clutter), so a visible-box assertion can never hold here.
+    // The wired face is proven below by proposing a candidate.
+    await expect(page.getByTestId("tuning-skill-candidates")).toBeAttached();
     // Persona revision capability未上线 — the empty-state placeholder stays
     // visible rather than the 区 being hidden (hub spec carried over verbatim).
     await expect(page.getByTestId("tuning-persona-amendments")).toBeVisible();

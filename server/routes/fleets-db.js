@@ -176,6 +176,37 @@ export function createFleetDatabase({ file } = {}) {
   }
   db.exec(`CREATE INDEX IF NOT EXISTS idx_decision_items_route ON decision_items(fleet_id, route, state)`);
 
+  // 房间结论桥 (bridge-room-conclusions-to-team-decisions): a decision promoted
+  // from a zhiyu room carries its source key (`zhiyu:<roomId>/<seq>`) — the
+  // idempotency anchor. NULL for every pre-change / non-room item, and the
+  // partial unique index only bites rows that actually declare a source.
+  try {
+    db.exec(`ALTER TABLE decision_items ADD COLUMN source_ref TEXT`);
+  } catch {
+    /* column already exists */
+  }
+  db.exec(
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_decision_items_source_ref ON decision_items(fleet_id, source_ref) WHERE source_ref IS NOT NULL`,
+  );
+
+  // object-lens-foundation: the missing execution edges. Nullable on purpose —
+  // pre-change rows stay NULL ("无执行关联", never a fabricated run). Each ALTER
+  // is independent: one pre-existing column must not skip the other three.
+  for (const [table, column] of [
+    ["decision_items", "run_id"],
+    ["decision_items", "turn_id"],
+    ["member_reports", "run_id"],
+    ["member_reports", "turn_id"],
+  ]) {
+    try {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
+    } catch {
+      /* column already exists */
+    }
+  }
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_decision_items_run ON decision_items(run_id)`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_member_reports_run ON member_reports(run_id)`);
+
   // 委托审计流水：每次 escalate（新建或归并）一行——防洪上限与"这条阻塞被升级
   // 过几次"都从这里读，而不是从拍板项行数推断（归并不落新行）。
   db.exec(`CREATE TABLE IF NOT EXISTS decision_escalations (
@@ -342,6 +373,9 @@ export function createFleetDatabase({ file } = {}) {
     // pack binding for cross-pack same-key agent keys — null = the agent key
     // alone decides (unique hit) or the ambiguity fails open.
     "ALTER TABLE fleet_members ADD COLUMN pack_id TEXT",
+    // 模板 ref（merge-member-status-into-linked-console 5.2）：模板成员的稳定
+    // 身份，模板重装/再应用按它对位既有岗位；null = 从模板实例化前建的旧行。
+    "ALTER TABLE fleet_members ADD COLUMN ref TEXT",
     "ALTER TABLE fleets ADD COLUMN effort TEXT",
     "ALTER TABLE fleets ADD COLUMN context_budget INTEGER",
   ]) {
@@ -366,6 +400,10 @@ export function createFleetDatabase({ file } = {}) {
     "ALTER TABLE fleet_members ADD COLUMN workbench TEXT",
     // 临时成员（agent-as-employee-model 4.3）：绑定任务终态即失去团队访问；null = 常驻。
     "ALTER TABLE fleet_members ADD COLUMN bound_task_id TEXT",
+    // Execution harness declaration (unify-harness-capability-domain D5):
+    // nullable = no declaration; values resolve through the harness catalog's
+    // execute facet. Placement stays in `carrier`; this is which runtime runs it.
+    "ALTER TABLE fleet_members ADD COLUMN harness TEXT",
   ]) {
     try {
       db.exec(col);
@@ -401,6 +439,22 @@ export function createFleetDatabase({ file } = {}) {
     db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_fleets_console_slug ON fleets(console_slug) WHERE console_slug IS NOT NULL`);
   } catch {
     /* index exists */
+  }
+  // Meta-fleet membership (make-meta-fleet-a-real-field): the fleet record
+  // is the authority for "internal meta team", not FLEET_META_IDS config.
+  try {
+    db.exec(`ALTER TABLE fleets ADD COLUMN internal INTEGER NOT NULL DEFAULT 0`);
+  } catch {
+    /* column already exists */
+  }
+  // Fleet-level shared workspace (land-fleet-workspace-on-run-domain): the
+  // organization declaration `{root, members}` the facet already stores. The
+  // run domain must hold it too, or a fleet minted in the supply domain has no
+  // disk the runtime can converge on. JSON, nullable, validated at write face.
+  try {
+    db.exec(`ALTER TABLE fleets ADD COLUMN workspace TEXT`);
+  } catch {
+    /* column already exists */
   }
 
   // Fleet row audit (add-fleet-row-update-audit): the DB-layer half. An
@@ -771,8 +825,8 @@ export function createFleetDatabase({ file } = {}) {
   function createFleet(fleet) {
     const now = Date.now();
     db.prepare(`
-      INSERT INTO fleets (id, name, owner_email, state, decision_policy, source_template, default_model, effort, context_budget, orchestration, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO fleets (id, name, owner_email, state, decision_policy, source_template, default_model, effort, context_budget, orchestration, internal, workspace, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       fleet.id,
       fleet.name,
@@ -784,6 +838,8 @@ export function createFleetDatabase({ file } = {}) {
       fleet.effort ?? null,
       Number.isFinite(fleet.contextBudget) ? fleet.contextBudget : null,
       fleet.orchestration ? JSON.stringify(fleet.orchestration) : null,
+      fleet.internal ? 1 : 0,
+      fleet.workspace ? JSON.stringify(fleet.workspace) : null,
       now,
       now,
     );
@@ -812,6 +868,17 @@ export function createFleetDatabase({ file } = {}) {
     if (Object.hasOwn(updates, "orchestration")) {
       setParts.push("orchestration = ?");
       values.push(updates.orchestration ? JSON.stringify(updates.orchestration) : null);
+    }
+    // Fleet-level shared workspace (land-fleet-workspace-on-run-domain):
+    // null clears the declaration (back to "no shared disk").
+    if (Object.hasOwn(updates, "workspace")) {
+      setParts.push("workspace = ?");
+      values.push(updates.workspace ? JSON.stringify(updates.workspace) : null);
+    }
+    // internal is a boolean flag — convert true/false to 1/0 for SQLite
+    if (Object.hasOwn(updates, "internal")) {
+      setParts.push("internal = ?");
+      values.push(updates.internal ? 1 : 0);
     }
     if (Object.hasOwn(updates, "sourceTemplate")) {
       setParts.push("source_template = ?");
@@ -880,8 +947,8 @@ export function createFleetDatabase({ file } = {}) {
   function createMember(member) {
     const now = Date.now();
     db.prepare(`
-      INSERT INTO fleet_members (id, fleet_id, title, parent_id, target_kind, target_id, kpi_slots, cadence, model, fallback_model, effort, context_budget, carrier, input_policy, voice, concurrency, workbench, pack_id, sort_key, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO fleet_members (id, fleet_id, title, parent_id, target_kind, target_id, kpi_slots, cadence, model, fallback_model, effort, context_budget, carrier, harness, input_policy, voice, concurrency, workbench, pack_id, ref, sort_key, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       member.id,
       member.fleetId,
@@ -896,6 +963,7 @@ export function createFleetDatabase({ file } = {}) {
       member.effort ?? null,
       Number.isFinite(member.contextBudget) ? member.contextBudget : null,
       member.carrier ?? null,
+      member.harness ?? null,
       // 建岗时也要能带输入策略（enrich-fleet-template-member-config 2.1）：这一列
       // 此前只被 updateMember 认，createMember 漏了它——模板搬过来的 inputPolicy
       // 会在这里被静默丢掉，读面显示 null 而声明是有的。
@@ -908,6 +976,9 @@ export function createFleetDatabase({ file } = {}) {
       Number.isInteger(member.concurrency) ? member.concurrency : null,
       member.workbench ?? null,
       member.packId ?? null,
+      // 模板 ref（merge-member-status-into-linked-console 5.2）：模板实例化与
+      // 单独建岗共用这条 INSERT，未带 ref 的建岗写 null。
+      member.ref ?? null,
       Number.isFinite(member.sortKey) ? member.sortKey : now,
       now,
       now,
@@ -955,7 +1026,11 @@ export function createFleetDatabase({ file } = {}) {
       effort: "effort",
       contextBudget: "context_budget",
       carrier: "carrier",
+      harness: "harness",
       packId: "pack_id",
+      // 模板 ref（merge-member-status-into-linked-console 5.2）：模板再应用
+      // 可给既有行补/改 ref（旧行 null）。
+      ref: "ref",
       // 并行份数与工作台（fleet-run-concurrency）：plain column，null = 清空声明。
       concurrency: "concurrency",
       workbench: "workbench",
@@ -991,8 +1066,8 @@ export function createFleetDatabase({ file } = {}) {
   function appendReport(report) {
     const now = Date.now();
     db.prepare(`
-      INSERT INTO member_reports (id, fleet_id, member_id, session_id, metrics, resources, blockers, summary, source, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO member_reports (id, fleet_id, member_id, session_id, metrics, resources, blockers, summary, source, created_at, run_id, turn_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       report.id,
       report.fleetId,
@@ -1004,6 +1079,8 @@ export function createFleetDatabase({ file } = {}) {
       report.summary,
       report.source || "self",
       report.createdAt ?? now,
+      report.runId ?? null,
+      report.turnId ?? null,
     );
     return deserializeReport(db.prepare("SELECT * FROM member_reports WHERE id = ?").get(report.id));
   }
@@ -1060,8 +1137,8 @@ export function createFleetDatabase({ file } = {}) {
 
   function appendDecision(item) {
     db.prepare(`
-      INSERT INTO decision_items (id, fleet_id, member_id, question, options, severity, suggested_deadline, recommendation, state, resolution, source_session_id, submitted_at, item_type, detail, route, category, topic_key, domain)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', NULL, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO decision_items (id, fleet_id, member_id, question, options, severity, suggested_deadline, recommendation, state, resolution, source_session_id, submitted_at, item_type, detail, route, category, topic_key, domain, run_id, turn_id, source_ref)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       item.id,
       item.fleetId,
@@ -1082,6 +1159,11 @@ export function createFleetDatabase({ file } = {}) {
       // (widen-deputy-to-personal-domains). Null = the pre-existing fleet-
       // internal lane, which keeps its category vocabulary untouched.
       item.domain ?? null,
+      // object-lens-foundation: stamped only when the attribution seam carries
+      // a turn. Never inferred here; mergeDecisionEscalation leaves these alone.
+      item.runId ?? null,
+      item.turnId ?? null,
+      item.sourceRef ?? null,
     );
     return getDecision(item.id);
   }
@@ -1179,6 +1261,32 @@ export function createFleetDatabase({ file } = {}) {
       .prepare(`SELECT * FROM decision_items WHERE ${where.join(" AND ")} ORDER BY resolved_at DESC LIMIT ?`)
       .all(...params, Math.max(1, Math.floor(limit)));
     return rows.map(deserializeDecision);
+  }
+
+  /**
+   * 跨舰队的「可引用判例条数」一次批量取 (cut-fleet-owner-board-cost 2.1)。
+   *
+   * owner board 每支舰队都要这个数，但只用它判 `> 0`；逐支调
+   * listCitablePrecedents({limit:500}) 会把 N 支 × 最多 500 行整行反序列化。
+   * 这里一条 GROUP BY 拿全部计数，每支按同一 `limit` 截断——与原写法
+   * `listCitablePrecedents(...).length` 同值（min(limit, 实际匹配数)）。
+   */
+  function citablePrecedentCounts({ fleetIds = [], limit = 500 } = {}) {
+    const ids = [...new Set((fleetIds ?? []).filter((id) => typeof id === "string" && id))];
+    if (ids.length === 0) return {};
+    const cap = Math.max(1, Math.floor(limit));
+    const rows = db
+      .prepare(
+        `SELECT fleet_id, COUNT(*) AS n FROM decision_items
+         WHERE fleet_id IN (${ids.map(() => "?").join(",")})
+           AND state = 'delivered'
+           AND precedent_grade IN (${CITABLE_GRADES.map(() => "?").join(",")})
+         GROUP BY fleet_id`,
+      )
+      .all(...ids, ...CITABLE_GRADES);
+    const out = {};
+    for (const row of rows) out[row.fleet_id] = Math.min(Number(row.n) || 0, cap);
+    return out;
   }
 
   /**
@@ -1291,6 +1399,16 @@ export function createFleetDatabase({ file } = {}) {
     return row ? deserializeDecision(row) : null;
   }
 
+  // Room-conclusion idempotency: same (fleet, source) never yields a second
+  // item. Scoped by fleet so two rooms in different teams cannot collide.
+  function getDecisionBySourceRef(fleetId, sourceRef) {
+    if (!fleetId || !sourceRef) return null;
+    const row = db
+      .prepare("SELECT * FROM decision_items WHERE fleet_id = ? AND source_ref = ?")
+      .get(fleetId, sourceRef);
+    return row ? deserializeDecision(row) : null;
+  }
+
   function listDecisions({ fleetId, state = null, memberId = null, pendingDeliveryFor = null, route = null } = {}) {
     const where = ["fleet_id = ?"];
     const args = [fleetId];
@@ -1320,7 +1438,7 @@ export function createFleetDatabase({ file } = {}) {
     if (pendingDeliveryFor) {
       // Approved/rejected items of ONE post still awaiting their delivery
       // turn, oldest resolution first (the injection order).
-      where.push("member_id = ?", "state IN ('approved','rejected')", "delivered_at IS NULL");
+      where.push("member_id = ?", "state IN ('approved','rejected')", "delivered_at IS NULL", "revoked_at IS NULL");
       args.push(pendingDeliveryFor);
       return db
         .prepare(`SELECT * FROM decision_items WHERE ${where.join(" AND ")} ORDER BY resolved_at ASC, id ASC`)
@@ -1430,7 +1548,7 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     const ids = db
       .prepare(
         `SELECT id FROM decision_items
-         WHERE member_id = ? AND state IN ('approved','rejected') AND delivered_at IS NULL
+         WHERE member_id = ? AND state IN ('approved','rejected') AND delivered_at IS NULL AND revoked_at IS NULL
          ORDER BY resolved_at ASC, id ASC LIMIT ?`,
       )
       .all(memberId, limit)
@@ -3132,11 +3250,17 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
   }
 
   // List surface: fingerprint only (last 4), never the token. `kind` narrows
-  // to one kind; the assembler's "exactly one holder" test reads this.
-  function listFleetCredentials({ kind = null } = {}) {
-    const rows = kind
-      ? db.prepare(`SELECT c.* FROM fleet_credentials c JOIN fleets f ON f.id = c.fleet_id WHERE c.kind = ? ORDER BY c.fleet_id`).all(kind)
-      : db.prepare(`SELECT c.* FROM fleet_credentials c JOIN fleets f ON f.id = c.fleet_id ORDER BY c.fleet_id`).all();
+  // to one kind; `ownerEmail` narrows to one owner (tenant isolation). The
+  // assembler's "exactly one holder" test reads this.
+  function listFleetCredentials({ kind = null, ownerEmail = null } = {}) {
+    const owner = ownerEmail ? String(ownerEmail).toLowerCase() : null;
+    const rows = db.prepare(`
+      SELECT c.* FROM fleet_credentials c
+      JOIN fleets f ON f.id = c.fleet_id
+      ${owner ? "WHERE lower(f.owner_email) = ?" : ""}
+      ${kind ? (owner ? "AND" : "WHERE") + " c.kind = ?" : ""}
+      ORDER BY c.fleet_id
+    `).all(...[owner, kind].filter(Boolean));
     return rows.map((row) => ({
       fleetId: row.fleet_id,
       kind: row.kind,
@@ -3220,6 +3344,7 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     listOpenRuns,
     appendDecision,
     getDecision,
+    getDecisionBySourceRef,
     listDecisions,
     countOpenDecisions,
     countDecisionsByMemberSince,
@@ -3255,6 +3380,7 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     getFleetMandatePolicy,
     setFleetMandatePolicy,
     listCitablePrecedents,
+    citablePrecedentCounts,
     listOverruledDecisions,
     outboundLevelSamples,
     listPrecedentCandidates,
@@ -3371,6 +3497,10 @@ function deserializeFleet(row) {
     name: row.name,
     ownerEmail: row.owner_email,
     state: row.state,
+    internal: Boolean(row.internal),
+    // Where the meta fleet's identity comes from: the DB row when flagged
+    // internal, otherwise the config-shipped meta fleet.
+    metaSource: row.internal ? "record" : "config",
     decisionPolicy: decisionPolicyOfRow(row),
     delegationPolicy: row.delegation_policy ? JSON.parse(row.delegation_policy) : null,
     sourceTemplate: row.source_template ? JSON.parse(row.source_template) : null,
@@ -3379,6 +3509,7 @@ function deserializeFleet(row) {
     contextBudget: row.context_budget ?? null,
     inputPolicy: row.input_policy ? JSON.parse(row.input_policy) : null,
     orchestration: row.orchestration ? JSON.parse(row.orchestration) : null,
+    workspace: row.workspace ? JSON.parse(row.workspace) : null,
     // Unpublished console = both null. A share request for a fleet without a
     // slug answers 404, so this pair IS the publication switch.
     consoleSlug: row.console_slug ?? null,
@@ -3683,6 +3814,9 @@ function deserializeMember(row) {
     parentId: row.parent_id ?? null,
     targetKind: row.target_kind,
     targetId: row.target_id,
+    // 模板 ref（merge-member-status-into-linked-console 5.2）：读面透出，
+    // null = 模板实例化前的旧行。
+    ref: row.ref ?? null,
     kpiSlots: JSON.parse(row.kpi_slots || "[]"),
     cadence: row.cadence ? JSON.parse(row.cadence) : null,
     model: row.model ?? null,
@@ -3690,6 +3824,7 @@ function deserializeMember(row) {
     effort: row.effort ?? null,
     contextBudget: row.context_budget ?? null,
     carrier: row.carrier ?? null,
+    harness: row.harness ?? null,
     packId: row.pack_id ?? null,
     inputPolicy: row.input_policy ? JSON.parse(row.input_policy) : null,
     // 播报音色（add-room-voice-and-catalog）：`{model, voice}` 或 null（未声明）。
@@ -3717,6 +3852,10 @@ function deserializeReport(row) {
     summary: row.summary,
     source: row.source || "self",
     createdAt: row.created_at,
+    // object-lens-foundation: attribution stamped at the write seam; old rows
+    // read as null ("无执行关联"), never as a guessed run.
+    runId: row.run_id ?? null,
+    turnId: row.turn_id ?? null,
   };
 }
 
@@ -3868,6 +4007,13 @@ function deserializeDecision(row) {
     resolvedAt: row.resolved_at ?? null,
     deliveredAt: row.delivered_at ?? null,
     deliveredSessionId: row.delivered_session_id ?? null,
+    // object-lens-foundation: execution edge from the attribution seam. NULL
+    // on historical rows means "无执行关联", not "run was deleted".
+    runId: row.run_id ?? null,
+    turnId: row.turn_id ?? null,
+    // 房间结论桥: the zhiyu source key (`zhiyu:<roomId>/<seq>`); null on every
+    // item not promoted from a room.
+    sourceRef: row.source_ref ?? null,
     // 迭代回路扩展 (fleet-owner-iteration)：旧行无列值 ⇒ 'decision'/无附件，
     // 与既有语义零差异。
     itemType: row.item_type ?? "decision",

@@ -90,9 +90,10 @@ test.describe("deployment branding (logto mode)", () => {
 
     const port = await freePort();
     BASE = `http://127.0.0.1:${port}`;
-    const exp = Math.floor(Date.now() / 1000) + 60 * 60;
-    adminCookie = signSession({ email: "admin@example.com", groups: ["users", "admin"], exp }, SECRET);
-    userCookie = signSession({ email: "user@example.com", groups: ["users"], exp }, SECRET);
+    const iat = Math.floor(Date.now() / 1000);
+    const exp = iat + 60 * 60;
+    adminCookie = signSession({ email: "admin@example.com", groups: ["users", "admin"], iat, exp }, SECRET);
+    userCookie = signSession({ email: "user@example.com", groups: ["users"], iat, exp }, SECRET);
 
     server = spawnTestServer({
       env: {

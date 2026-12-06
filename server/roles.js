@@ -29,6 +29,31 @@ export { BUSINESS_ROLES, DEFAULT_ROLE, isBusinessRole };
 // through to the local store.
 export const ROLES_HEADER = "x-forwarded-roles";
 export const ROLE_ADMIN_HEADER = "x-forwarded-role-admin";
+// Marks an assignment the user chose for themselves (onboarding). It rides the
+// same signed channel so the cell can keep it out of admission.
+export const ROLES_SELF_HEADER = "x-forwarded-roles-self";
+
+// Keep the role audit trail bounded; the document is read wholesale per write.
+export const AUDIT_LIMIT = 1000;
+
+// Append an audit row to a bounded trail. Self-service writes are evicted
+// first so a user alternating role choices can never push admin/system history
+// out of the document (fix-role-change-audit REJECT); only if the non-self
+// rows alone exceed the limit do we drop the oldest of those.
+export function appendAuditEntry(audit, entry) {
+  const list = Array.isArray(audit) ? [...audit] : [];
+  list.push({ at: new Date().toISOString(), ...entry });
+  let excess = list.length - AUDIT_LIMIT;
+  if (excess <= 0) return list;
+  const kept = list.filter((e) => {
+    if (excess > 0 && e?.source === "self") {
+      excess -= 1;
+      return false;
+    }
+    return true;
+  });
+  return kept.length > AUDIT_LIMIT ? kept.slice(-AUDIT_LIMIT) : kept;
+}
 
 // Parse the role headers into { primary, secondary, admin } or null. Callers
 // must have already verified the gateway secret for this request (auth.js
@@ -46,11 +71,16 @@ export function parseRoleHeaders(headers) {
   if (!Array.isArray(list) || !list.length) return null;
   const [primary, ...secondary] = list;
   if (!isBusinessRole(primary)) return null;
-  return {
+  const assignment = {
     primary,
     secondary: secondary.filter(isBusinessRole).filter((s) => s !== primary),
     admin: headers[ROLE_ADMIN_HEADER] === "1",
   };
+  // Fail closed: a missing header means an older gateway that never sent it.
+  // Treat the row as self-selected (no role-mapped admission) rather than
+  // defaulting to an administrator grant during a rolling upgrade.
+  if (headers[ROLES_SELF_HEADER] !== "0") assignment.selfSelected = true;
+  return assignment;
 }
 
 // Admission-group mapping per role (design D4): identity groups stay
@@ -86,7 +116,11 @@ export function normalizeAssignment(value) {
   const secondary = Array.isArray(value.secondary)
     ? [...new Set(value.secondary.filter(isBusinessRole))].filter((s) => s !== primary)
     : [];
-  return { primary, secondary, admin: value.admin === true };
+  const assignment = { primary, secondary, admin: value.admin === true };
+  // Provenance is only meaningful when true; keeping it absent preserves every
+  // pre-change assignment shape byte-for-byte.
+  if (value.selfSelected === true) assignment.selfSelected = true;
+  return assignment;
 }
 
 function envDefaultAssignment(env) {
@@ -132,7 +166,10 @@ export function parseStoredAssignments(raw) {
         if (assignment) assignments[String(email).trim().toLowerCase()] = assignment;
       }
     }
-    return { assignments, default: normalizeAssignment(parsed.default) };
+    const audit = Array.isArray(parsed.audit)
+      ? parsed.audit.filter((e) => e && typeof e === "object" && typeof e.target === "string").slice(-AUDIT_LIMIT)
+      : [];
+    return { assignments, default: normalizeAssignment(parsed.default), audit };
   } catch {
     console.warn("[roles] stored assignments are not valid JSON; ignoring");
     return null;
@@ -206,12 +243,14 @@ export function composeAdmin({ assignment, user, adminGroups }) {
 }
 
 // Effective admission set (design D4): identity groups authoritative when
-// present; otherwise the union of the user's roles' mapped groups. `null`
-// identityGroups (auth off / no snapshot) mean "no filtering" — the existing
-// contract every visibility filter already implements.
-export function effectiveAdmissionGroups({ roles, identityGroups, env = process.env }) {
+// present; otherwise an ADMIN-GRANTED role's mapped groups. A role the user
+// picked for themselves (`selfSelected`) is a layout preference, not an
+// admission source — it never widens visibility. `null` identityGroups (auth
+// off / no snapshot) mean "no filtering".
+export function effectiveAdmissionGroups({ roles, identityGroups, selfSelected = false, env = process.env }) {
   if (Array.isArray(identityGroups)) {
     if (identityGroups.length) return identityGroups;
+    if (selfSelected) return [];
     const mapping = roleAdmissionGroups(env);
     const mapped = new Set();
     for (const slug of [roles?.primary, ...(roles?.secondary ?? [])]) {
@@ -232,6 +271,7 @@ export function admissionView(user, env = process.env) {
   const groups = effectiveAdmissionGroups({
     roles: user.roles,
     identityGroups: Array.isArray(user.groups) ? user.groups : null,
+    selfSelected: user.roleSelfSelected === true,
     env,
   });
   if (groups === null) return user;

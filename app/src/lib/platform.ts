@@ -8,6 +8,7 @@
 // tokenProvider, refreshed by the silent challenge exchange.
 
 import { configureHttp } from "@platform/core";
+import { retryOnceAfter401, type RefreshResult } from "./auth-retry";
 
 let wired = false;
 
@@ -16,10 +17,12 @@ export interface PlatformWireOptions {
   // Minted Authorization header value (or null for anonymous phases like the
   // pre-pairing capability probe).
   authProvider: () => string | null;
+  // Silent re-exchange behind a 401; omitted by anonymous transports.
+  refresh?: () => Promise<RefreshResult>;
 }
 
 // Idempotent: re-wiring on instance switch re-points http at the new base.
-export function wireCore({ baseUrl, authProvider }: PlatformWireOptions): void {
+export function wireCore({ baseUrl, authProvider, refresh }: PlatformWireOptions): void {
   configureHttp({
     baseUrl,
     headers: () => {
@@ -29,7 +32,18 @@ export function wireCore({ baseUrl, authProvider }: PlatformWireOptions): void {
       return headers;
     },
     transport: async (path, init) => {
-      const res = await fetch(path, init);
+      // Rebuild the Authorization per attempt: core froze init.headers before
+      // calling us, so replaying with init.headers would resend the expired
+      // token after the refresh.
+      const send = (auth: string | null) => {
+        const headers = { ...(init?.headers ?? {}) };
+        if (auth) headers.authorization = auth;
+        else delete headers.authorization;
+        return fetch(path, { ...init, headers });
+      };
+      const res = refresh
+        ? await retryOnceAfter401(send, refresh, authProvider)
+        : await send(authProvider());
       return {
         ok: res.ok,
         status: res.status,

@@ -267,6 +267,97 @@ test("7.2 the form stays submittable when the preset roster cannot be read", () 
   assert.equal(decl.stations[0].target.kind, "persona");
 });
 
+test("1.2 acceptance criteria reach the declaration; omission stays legal", () => {
+  const criteria = [{ id: "a1", kind: "output-contains", expect: "ok" }];
+  const decl = mod.buildFlowDeclaration({
+    name: "内容生产",
+    flowId: "content",
+    station: { label: "起草", kind: "persona", ref: "writer" },
+    acceptance: criteria,
+  });
+  assert.equal(decl.stations[0].acceptance.length, 1, "the UI no longer hardcodes []");
+  assert.deepEqual(decl.stations[0].acceptance, criteria);
+  assert.deepEqual(
+    mod.buildFlowDeclaration({
+      name: "n",
+      flowId: "n",
+      station: { label: "s", kind: "tool", ref: "" },
+    }).stations[0].acceptance,
+    [],
+  );
+});
+
+test("2.3 filters narrow without changing a card or its column", () => {
+  const cards = [
+    card({ id: "a", title: "Alpha 报告", card: { labels: ["urgent"], assignee: "me@x" } }),
+    card({ id: "b", prompt: "beta note", flow: { flowId: "f", stationId: "s", owner: "me@x" }, card: { labels: ["later"] } }),
+    card({ id: "c", prompt: "gamma", state: "done", card: { assignee: "you@x" } }),
+  ];
+  const before = cards.map((c) => (c.id + ":" + mod.columnOf(c)));
+  const got = mod.applyFilters(cards, { q: "报告" });
+  assert.deepEqual(got.map((c) => c.id), ["a"]);
+  assert.strictEqual(got[0], cards[0], "the same object, not a rewritten copy");
+  assert.deepEqual(mod.applyFilters(cards, { labels: ["urgent", "later"] }), []);
+  assert.deepEqual(mod.applyFilters(cards, { labels: ["later"] }).map((c) => c.id), ["b"]);
+  assert.deepEqual(mod.applyFilters(cards, { mineOnly: true, owner: "me@x" }).map((c) => c.id), ["a", "b"]);
+  // No viewer means "mine" cannot be claimed — it is not an alias for "all".
+  assert.deepEqual(mod.applyFilters(cards, { mineOnly: true }), []);
+  assert.deepEqual(cards.map((c) => c.id + ":" + mod.columnOf(c)), before, "filtering never moves a card");
+});
+
+test("2.3 an empty result is distinguishable from a read failure", () => {
+  assert.deepEqual(mod.applyFilters([], { q: "nothing" }), []);
+  assert.equal(mod.applyFilters([], { q: "nothing" }).length, 0);
+  // The caller still has the board's own error state to consult; the filter
+  // itself only narrows, never explains why a card is missing.
+  assert.ok(Array.isArray(mod.applyFilters([], {})));
+});
+
+test("2.3 sortCards is stable, non-mutating, and puts undated cards last", () => {
+  const cards = [
+    card({ id: "a" }),
+    card({ id: "b", card: { dueAt: "2026-12-01T00:00:00Z" } }),
+    card({ id: "c", card: { dueAt: "2026-11-01T00:00:00Z" } }),
+  ];
+  const sorted = mod.sortCards(cards);
+  assert.deepEqual(sorted.map((c) => c.id), ["c", "b", "a"]);
+  assert.deepEqual(cards.map((c) => c.id), ["a", "b", "c"], "input untouched");
+});
+
+test("2.4 Board and List render the same buildBoard column membership", () => {
+  const cards = [
+    card({ id: "1" }),
+    card({ id: "2", state: "running" }),
+    card({ id: "3", state: "done" }),
+    card({ id: "4", state: "failed" }),
+    card({ id: "5", flow: { flowId: "f", stationId: "s", verdict: { outcome: "pass" } } }),
+  ];
+  const visible = mod.applyFilters(cards, { q: "" });
+  const board = mod.buildBoard({ cards: visible });
+  const list = mod.buildBoard({ cards: mod.sortCards(visible) });
+  for (const col of ["backlog", "ready", "running", "review", "done"]) {
+    assert.deepEqual(list.columns[col].map((c) => c.id).sort(), board.columns[col].map((c) => c.id).sort(), col);
+  }
+  for (const g of ["failed", "not_executed"]) {
+    assert.deepEqual(list.bypass[g].map((c) => c.id).sort(), board.bypass[g].map((c) => c.id).sort(), g);
+  }
+  assert.equal([...Object.values(list.columns).flat(), ...Object.values(list.bypass).flat()].length, cards.length);
+});
+
+test("5.1 drag landings are two verbs, and an accepted card never returns", () => {
+  const backlog = card();
+  assert.equal(mod.dropVerb("running", backlog), "dispatch");
+  assert.equal(mod.dropVerb("backlog", backlog), "return");
+  for (const col of ["ready", "review", "done", "failed", "not_executed", "unknown"]) {
+    assert.equal(mod.dropVerb(col, backlog), null, col);
+  }
+  const accepted = card({
+    flow: { flowId: "f", stationId: "s", dispatchedAt: "t", verdict: { outcome: "pass" } },
+  });
+  assert.equal(mod.dropVerb("backlog", accepted), null, "a signed card is not sent back by a gesture");
+  assert.equal(mod.dropVerb("running", accepted), null);
+});
+
 // ── completion readout (run-card-bridge) ───────────────────────────────────
 //
 // Three values, each from the card itself. Cost is unknown until the ledger is

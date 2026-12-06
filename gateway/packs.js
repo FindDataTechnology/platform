@@ -27,21 +27,66 @@ import path from "node:path";
 import express from "express";
 import { PACK_LIMITS, packLimits, validatePackManifest as validateManifest, validateRhythm, budgetMinutesError, modelIdError, DISPLAY_FIELDS, missingDisplayFields } from "../lib/pack-manifest.js";
 import { collectPublishVerdict, CREATOR_GROUP_REQUIRED } from "./pack-publish-gates.js";
+import { registryServerIndex, resolveMcpReference } from "../registry-bridge.js";
+import { localBindingServerNames } from "../lib/local-binding-servers.js";
+
+// One MCP-resolution verdict shared by every pack read face (detail + preview).
+// Local bindings are always exempt; the registry index supplies live entries and
+// disabled markers. An unreachable index becomes null → unverified (not resolved).
+async function resolveMcpResolution(manifest) {
+  const localBindings = localBindingServerNames();
+  if (!Array.isArray(manifest?.mcpServers) || manifest.mcpServers.length === 0) {
+    return { serverIndex: new Map(), localBindings };
+  }
+  try {
+    return { serverIndex: await registryServerIndex(), localBindings };
+  } catch (e) {
+    console.warn(`[packs] registry server index unavailable (${e?.message || e}); MCP references render unverified`);
+    return { serverIndex: null, localBindings };
+  }
+}
+
+// Per-reference resolution carried on the detail response (openspec:
+// pack-face-references 3.1). The CLI consumes these instead of building
+// `${registry}/${name}/mcp` itself, so a face reference resolves to the same
+// endpoint here as at publish and install. A reference the index cannot place
+// keeps resolvedKind "unresolved" with a null endpoint — the honest signal the
+// CLI renders rather than guesses around.
+function withResolvedReferences(manifest, serverIndex) {
+  if (!(serverIndex instanceof Map) || !Array.isArray(manifest?.mcpServers)) return manifest;
+  return {
+    ...manifest,
+    mcpServers: manifest.mcpServers.map((ref) => {
+      if (!ref || typeof ref.registryName !== "string") return ref;
+      const r = resolveMcpReference({ name: ref.registryName, face: ref.face === true }, { index: serverIndex, mode: "install" });
+      return {
+        ...ref,
+        resolvedKind: r.kind,
+        resolvedEndpoint: r.endpoint ?? null,
+        resolvedToolFace: r.toolFace ?? null,
+      };
+    }),
+  };
+}
+import { getHarness, sameHarness, canonicalHarnessId } from "../lib/harness-catalog.js";
 import * as connectorBindingsModule from "../connector-bindings.js";
 import { mintDeploymentBindings, mintableBindings, pruneDeploymentBindings } from "../deployment-bindings.js";
 import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
-import { resolveLocale, projectManifestForLocale, applyLocaleToSummary } from "../lib/pack-locale.js";
+import { redactDetail , publicErrorFor} from "../lib/error-redaction.js";
+import { resolveLocale, projectManifestForLocale, applyLocaleToSummary, hasFiveLocaleDisplay } from "../lib/pack-locale.js";
 import { safePackagePath } from "../lib/skill-files.js";
 import { deriveTeam } from "../lib/team-derivation.js";
 import { derivePillars } from "../lib/pack-pillars.js";
+import { TOOL_RISK_BY_SERVER } from "../lib/wire-tool-risk.js";
 import { deriveCapabilities, projectForAudience } from "../lib/capability-layer.js";
 import { deriveDeeds, DEED_MODE } from "../lib/pack-deeds.js";
 import { deriveBadge, badgeFromFlags } from "../lib/pack-badge.js";
+import { publisherOf } from "../lib/publisher-tier.js";
 import { describeProvenance, PROVENANCE_SOURCE } from "../lib/pack-provenance.js";
 import { localeCoverage } from "../lib/pack-locale-coverage.js";
 import { categoryLines, lineOf, slugsForLine, isLineWord } from "../lib/pack-category-lines.js";
 import { lineLabelOf, lineSlugs, lineWordOf, isDomainSlug, domainLabelOf, domainVocabulary, UNCLASSIFIED_SLUG, unclassifiedFacet } from "../lib/pack-taxonomy.js";
-import { deployToRegistry, setAgentPaused, modelChoiceError, resolveServiceConfig, resolveAgentPort, NOTIFY_CHANNEL_RE, SECRET_NAME_RE, SECRET_LIMITS, maskSecretRef } from "../lib/agent-serving.js";
+import { deployToRegistry, setAgentPaused, modelChoiceError, resolveServiceConfig, resolveAgentPort, NOTIFY_CHANNEL_RE, SECRET_NAME_RE, SECRET_LIMITS, maskSecretRef, verifySkillToken } from "../lib/agent-serving.js";
 import { createFleetScheduler } from "./fleet-scheduler.js";
 import { installVendorTables, createVendorStore } from "./vendors.js";
 import { createOnboardingStore } from "./vendor-onboarding.js";
@@ -210,6 +255,16 @@ export function createPackRegistry({ file }) {
           const base = Number.isInteger(r.portBase) && r.portBase > 0 ? r.portBase : 8791;
           const span = Number.isInteger(r.portSpan) && r.portSpan > 0 ? r.portSpan : 32;
           up.run(String(r.id), String(r.baseUrl).replace(/\/+$/, ""), base, span, String(r.note || ""), Date.now());
+        }
+        // The declared list is the WHOLE truth: upsert alone never retires a
+        // row deleted from the manifest. A removed row (e.g. a retired 0/0
+        // runner) would keep its old created_at, sort first forever, and the
+        // deploy fallback would pick it.
+        const keep = rows.filter((r) => r?.id && r?.baseUrl).map((r) => String(r.id));
+        if (keep.length > 0) {
+          db.prepare(`DELETE FROM agent_runners WHERE id NOT IN (${keep.map(() => "?").join(",")})`).run(...keep);
+        } else {
+          db.prepare(`DELETE FROM agent_runners`).run();
         }
       }
     } catch (e) {
@@ -414,7 +469,11 @@ export function createPackRegistry({ file }) {
   const vendorAttribution = (version) => {
     const slug = typeof version?.vendor === "string" && version.vendor ? version.vendor : null;
     if (!slug) return null;
-    return { slug, name: vendors.attributionName(slug) ?? slug };
+    // A stamp whose slug no longer resolves to a live profile carries NO
+    // attribution (surface-publisher-type-and-vendor-tier: a dead slug must
+    // read community, never impersonate a verified vendor).
+    const name = vendors.attributionName(slug);
+    return name ? { slug, name } : null;
   };
 
   // Display format v2 passthrough (overhaul-market-catalog-presentation 4.5):
@@ -456,6 +515,19 @@ export function createPackRegistry({ file }) {
 
   function summaryOf(pack, version) {
     const display = displayFromRow(version);
+    // `featured` is the admin curation flag (add-facet-content-management:
+    // presentation-level, admin-only). The five-locale translation promise is
+    // a property of the RAIL, not of the flag: /api/packs/official filters on
+    // `translated` so a half-translated pack leaves the rail while
+    // marketplace.json and the curation API keep reporting the true flag.
+    let translated = false;
+    if (pack.featured && typeof version.manifest === "string") {
+      try {
+        translated = hasFiveLocaleDisplay(JSON.parse(version.manifest));
+      } catch {
+        translated = false;
+      }
+    }
     return {
       id: pack.id,
       authorEmail: pack.author_email,
@@ -497,6 +569,7 @@ export function createPackRegistry({ file }) {
       ...(pack.domains ? { domains: storedDomains(pack) } : {}),
       ...(display ? { display } : {}),
       featured: Boolean(pack.featured),
+      ...(pack.featured ? { translated } : {}),
       // Agent count of the latest version's manifest (agent-cluster-platform
       // marketplace views): computed in SQL by the list query via
       // json_array_length — absent when the caller's row didn't select it.
@@ -533,6 +606,27 @@ export function createPackRegistry({ file }) {
         : {}),
       ...(version.binding_required_count !== undefined && version.binding_required_count !== null
         ? { connectorRequiredCount: Number(version.binding_required_count) }
+        : {}),
+      // Role-name preview for the agent-first atlas. Absent means the caller
+      // did not project it; the UI says 未标注 instead of inventing names.
+      ...(version.agent_names != null
+        ? { agentNames: JSON.parse(version.agent_names).filter((n) => typeof n === "string" && n.trim()) }
+        : {}),
+      // Per-role resource preview for the atlas. Dimensions follow the
+      // manifest contract: absent = whole-pack set; present-but-empty = none.
+      // `declaredServing` is a declaration only — never live-service status.
+      ...(version.agent_resources != null
+        ? (() => {
+            try {
+              return {
+                agentResources: JSON.parse(version.agent_resources),
+                ...(version.manifest_skill_names != null ? { manifestSkills: JSON.parse(version.manifest_skill_names) } : {}),
+                ...(version.manifest_mcp_names != null ? { manifestMcp: JSON.parse(version.manifest_mcp_names) } : {}),
+              };
+            } catch {
+              return {};
+            }
+          })()
         : {}),
       // Facade flag (add-principal-facade): the latest version carries a
       // `facade` block — the pack is a principal's conversational front door.
@@ -646,6 +740,11 @@ export function createPackRegistry({ file }) {
 
     // Subsequent publish: author-checked append of the next version. Stored
     // versions are immutable — this is the only write path that touches one.
+    // Atomic version allocation (openspec: atomic-pack-version-publish): the
+    // version is computed and inserted inside a transaction with bounded retry
+    // on UNIQUE constraint (concurrent publish). Exhaustion returns 409
+    // publish_conflict — never 500, never half-write. Version stays immutable,
+    // incrementing, not deduped.
     publishVersion({ email, id, manifest, vendor = null, pricing = null }) {
       const pack = packRow(id);
       if (!pack) return { error: "not_found" };
@@ -656,37 +755,62 @@ export function createPackRegistry({ file }) {
       // exactly this); without it an unlisted pack can never come back —
       // found live 2026-10-28 (C8wx14 stuck unlisted through v2→v3).
       if (pack.unlisted) db.prepare(`UPDATE packs SET unlisted = 0 WHERE id = ?`).run(id);
-      const latest = latestVersionRow(id);
-      const version = (latest?.version ?? 0) + 1;
-      db.prepare(
+
+      const insertVersion = db.prepare(
         `INSERT INTO pack_versions (pack_id, version, name, description, tags, manifest, author_email, published_at, vendor, price_usd, price_kind, period_days)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        id,
-        version,
-        manifest.name,
-        manifest.description || "",
-        JSON.stringify(manifest.tags ?? []),
-        JSON.stringify(manifest),
-        email,
-        now(),
-        vendor,
-        pricing?.priceUsd ?? null,
-        pricing?.kind ?? null,
-        pricing?.kind === "period" ? pricing?.periodDays ?? null : null,
       );
-      // A redeclared category updates the pack row; absence keeps the
-      // curated value (admin retargets survive version bumps). The domain set
-      // follows the same discipline (P1 2.3): a non-empty declaration updates,
-      // absence keeps whatever curation/backfill stored.
-      if (typeof manifest.category === "string" && manifest.category) {
-        db.prepare(`UPDATE packs SET category = ? WHERE id = ?`).run(manifest.category, id);
+      const updateCategory = db.prepare(`UPDATE packs SET category = ? WHERE id = ?`);
+      const updateDomains = db.prepare(`UPDATE packs SET domains = ? WHERE id = ?`);
+
+      // Bounded retry on UNIQUE conflict (SQLITE_CONSTRAINT = 19). Max 5
+      // attempts covers the realistic contention window; exhaustion returns
+      // publish_conflict so the caller can surface a clean 409.
+      const MAX_RETRIES = 5;
+      for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+        const latest = latestVersionRow(id);
+        const version = (latest?.version ?? 0) + 1;
+        const tx = db.transaction(() => {
+          insertVersion.run(
+            id,
+            version,
+            manifest.name,
+            manifest.description || "",
+            JSON.stringify(manifest.tags ?? []),
+            JSON.stringify(manifest),
+            email,
+            now(),
+            vendor,
+            pricing?.priceUsd ?? null,
+            pricing?.kind ?? null,
+            pricing?.kind === "period" ? pricing?.periodDays ?? null : null,
+          );
+          // A redeclared category updates the pack row; absence keeps the
+          // curated value (admin retargets survive version bumps). The domain set
+          // follows the same discipline (P1 2.3): a non-empty declaration updates,
+          // absence keeps whatever curation/backfill stored.
+          if (typeof manifest.category === "string" && manifest.category) {
+            updateCategory.run(manifest.category, id);
+          }
+          const nextDomains = sanitizeDomains(manifest.domain);
+          if (nextDomains.length > 0) {
+            updateDomains.run(JSON.stringify(nextDomains), id);
+          }
+        });
+        try {
+          tx();
+          return { id, version };
+        } catch (e) {
+          const isUnique = e?.code === "SQLITE_CONSTRAINT" && /UNIQUE constraint failed/.test(e?.message ?? "");
+          if (!isUnique || attempt === MAX_RETRIES - 1) {
+            // Non-unique error or retries exhausted — surface as publish_conflict
+            return { error: "publish_conflict" };
+          }
+          // Unique conflict: retry with fresh latest version
+        }
       }
-      const nextDomains = sanitizeDomains(manifest.domain);
-      if (nextDomains.length > 0) {
-        db.prepare(`UPDATE packs SET domains = ? WHERE id = ?`).run(JSON.stringify(nextDomains), id);
-      }
-      return { id, version };
+      // Should not reach here (loop returns or throws), but satisfy type flow
+      return { error: "publish_conflict" };
     },
 
     // Curation write (add-facet-content-management): featured is admin-only;
@@ -870,8 +994,9 @@ export function createPackRegistry({ file }) {
       // Locale track (add-pack-locale-tracks D2/D3): a non-zh request overlays
       // the version's i18n block on the denormalized zh columns at READ time —
       // the columns keep the zh main track, so the search clause below is
-      // untouched. The manifest blob is only selected when a locale actually
-      // needs it (a zh request keeps the pre-change query byte-for-byte).
+      // untouched. The manifest blob is also needed on zh rows: the rail's
+      // five-locale gate reads it (summaryOf -> `translated`), and without it
+      // every list row looked untranslated.
       const displayLocale = resolveLocale({ locale });
       const wantLocale = displayLocale !== "zh";
       // The unlisted-widening is author-self only (or admin): the route
@@ -981,7 +1106,7 @@ export function createPackRegistry({ file }) {
       ).get(...params).n;
       const rows = db.prepare(
         `SELECT p.*, v.version, v.name, v.description, v.tags, v.published_at, v.vendor,
-                ${wantLocale ? "v.manifest AS manifest," : ""}
+                v.manifest AS manifest,
                 json_array_length(v.manifest, '$.agents') AS agent_count,
                 -- Team roster size (openspec: team-derivation 2.3). Same SQL
                 -- projection convention as agent_count: computed here, absent
@@ -991,6 +1116,28 @@ export function createPackRegistry({ file }) {
                 json_array_length(v.manifest, '$.fleet.members') AS member_count,
                 json_array_length(v.manifest, '$.skills') AS skill_count,
                 json_array_length(v.manifest, '$.mcpServers') AS mcp_count,
+                CASE WHEN json_array_length(v.manifest, '$.agents') IS NULL THEN NULL
+                     ELSE (SELECT json_group_array(json_extract(je.value, '$.name'))
+                           FROM json_each(v.manifest, '$.agents') je
+                           WHERE json_extract(je.value, '$.name') IS NOT NULL) END AS agent_names,
+                CASE WHEN json_array_length(v.manifest, '$.agents') IS NULL THEN NULL
+                     ELSE (
+                       SELECT json_group_array(json_object(
+                         'id', json_extract(je.value, '$.id'),
+                         'name', json_extract(je.value, '$.name'),
+                         'declaredServing', json_extract(je.value, '$.serving') IS NOT NULL,
+                         'skills', CASE WHEN json_extract(je.value, '$.resources.skills') IS NULL THEN NULL
+                                       ELSE json_extract(je.value, '$.resources.skills') END,
+                         'mcpServers', CASE WHEN json_extract(je.value, '$.resources.mcpServers') IS NULL THEN NULL
+                                       ELSE json_extract(je.value, '$.resources.mcpServers') END
+                       )) FROM json_each(v.manifest, '$.agents') je
+                     ) END AS agent_resources,
+                CASE WHEN json_array_length(v.manifest, '$.skills') IS NULL THEN NULL
+                     ELSE (SELECT json_group_array(json_extract(je.value, '$.name'))
+                           FROM json_each(v.manifest, '$.skills') je) END AS manifest_skill_names,
+                CASE WHEN json_array_length(v.manifest, '$.mcpServers') IS NULL THEN NULL
+                     ELSE (SELECT json_group_array(json_extract(je.value, '$.registryName'))
+                           FROM json_each(v.manifest, '$.mcpServers') je) END AS manifest_mcp_names,
                 json_array_length(v.manifest, '$.connector_bindings') AS binding_count,
                 -- json_each on a missing path yields ZERO rows (count 0) while
                 -- json_array_length yields NULL, so a bare subquery would make
@@ -1140,6 +1287,7 @@ export function createPackRegistry({ file }) {
             subscribedVersion: r.subscribedVersion,
             latestVersion: r.latestVersion,
             name: r.latestName,
+            subscribedAt: r.subscribedAt,
             publishedAt: r.latestPublishedAt,
             notes: typeof notes === "string" && notes.trim() ? notes : null,
           };
@@ -1462,6 +1610,10 @@ export function registerPackRoutes(app, {
   rejectUnauthenticated,
   creatorGroups,
   adminGroups = [],
+  // The gateway's ONE composed admin predicate (group ∪ stored flag). When not
+  // supplied (standalone facet mount without a role store) group-only is the
+  // same answer as before.
+  isAdminUser = null,
   rateMax = 10,
   rateWindowMs = 60 * 60_000,
   // add-packaged-skills D2: the publish body may carry inline skill packages
@@ -1509,6 +1661,10 @@ export function registerPackRoutes(app, {
       token: process.env.AGENT_SERVING_REGISTRY_TOKEN || process.env.MARKET_REGISTRY_TOKEN || "",
       runnerBaseUrl: process.env.AGENT_SERVING_RUNNER_URL || "",
       packsPublicBase: process.env.AGENT_SERVING_PACKS_URL || process.env.PAAS_BASE_URL || "",
+      // Private packs' registry fetch cannot ride anonymous skill.md (they are
+      // not-found to anonymous callers); the deploy URL carries a short-lived
+      // pack-bound token signed with this secret instead.
+      skillTokenSecret: process.env.PACK_SKILL_TOKEN_SECRET || process.env.CELL_GATEWAY_SECRET || "",
       // Platform billing (add-agent-platform-ops D1): the admin key rides the
       // platform secret; absent ⇒ the linkage degrades (no gate, no keys).
       ...(process.env.SUB2API_ADMIN_KEY
@@ -1625,7 +1781,8 @@ export function registerPackRoutes(app, {
   const waterlineMb = Number(process.env.FLEET_CAPACITY_WATERLINE_MB) > 0 ? Number(process.env.FLEET_CAPACITY_WATERLINE_MB) : 512;
   // The platform emergency stop's gate (add-agent-residency D5): admin groups
   // only — the deployer-facing pause/resume ride the author-or-creator gate.
-  const isAdmin = (user) => adminGroups.some((g) => (user.groups || []).includes(g));
+  const isAdmin = (user) =>
+    isAdminUser ? isAdminUser(user) : adminGroups.some((g) => (user.groups || []).includes(g));
   const auth = (req, res) => {
     const user = resolveUser(req);
     if (!user) {
@@ -1657,7 +1814,14 @@ export function registerPackRoutes(app, {
   const isOfficial = (email) => officialRoster.includes(String(email ?? "").trim().toLowerCase());
   // The flag rides EVERY row (pack-marketplace delta: listing/detail SHALL
   // carry it) — an empty roster means all-false, not a missing key.
-  const withOfficial = (rows) => rows.map((p) => ({ ...p, official: isOfficial(p.authorEmail) }));
+  // publisherType (surface-publisher-type-and-vendor-tier) rides the same map:
+  // the ONE derivation shared with marketplace.json / catalog.json. `official`
+  // stays a boolean for its existing consumers; the tier is additive.
+  const withOfficial = (rows) =>
+    rows.map((p) => {
+      const pub = publisherOf(p, officialRoster);
+      return { ...p, official: pub.type === "official", publisherType: pub.type };
+    });
 
   // Publish (first version or next). Body: { packId?, manifest } — packId
   // targets an existing pack (author-checked); omitting it mints a new one.
@@ -1692,7 +1856,7 @@ export function registerPackRoutes(app, {
     // byte-identical to the pre-extraction early returns — while the validate
     // route reports every item from the same collector. shortCircuit keeps
     // the pre-existing property that a rejection costs no registry round-trip.
-    const verdict = await collectPublishVerdict(manifest, { shortCircuit: true, pricing, officialAuthor: isOfficial(user.email) });
+    const verdict = await collectPublishVerdict(manifest, { shortCircuit: true, pricing, officialAuthor: isOfficial(user.email), newPack: !packId });
     if (verdict.length > 0) return res.status(verdict[0].status).json(verdict[0].body);
     // Only publishes that pass validation count against the author's budget —
     // iterating on a manifest must not exhaust it. Invalid attempts store
@@ -1705,6 +1869,7 @@ export function registerPackRoutes(app, {
       : registry.publish({ email: user.email, manifest, vendor: vendorSlug, pricing });
     if (result?.error === "not_found") return res.status(404).json({ error: "Pack not found" });
     if (result?.error === "forbidden") return res.status(403).json({ error: "Only the pack author may publish new versions" });
+    if (result?.error === "publish_conflict") return res.status(409).json({ error: "Concurrent publish — version conflict, try again", code: "publish_conflict" });
     // Publish event (unify-supply-spine-lineage D2): fire-and-forget, after the
     // write has committed and before the response — a hook that throws must not
     // turn a successful publish into an error.
@@ -1751,7 +1916,7 @@ export function registerPackRoutes(app, {
     if (!validateAllowed(user.email)) return res.status(429).json({ error: "Too many validation requests, try again later" });
     const manifest = req.body?.manifest;
     const packId = typeof req.body?.packId === "string" ? req.body.packId : null;
-    const verdict = await collectPublishVerdict(manifest, { officialAuthor: isOfficial(user.email) });
+    const verdict = await collectPublishVerdict(manifest, { officialAuthor: isOfficial(user.email), newPack: !packId });
     // Each item is exactly the reject body publishing would return at that
     // gate (wording, code, toolGate markers) — no translation layer.
     const errors = verdict.map((item) => item.body);
@@ -1884,7 +2049,7 @@ export function registerPackRoutes(app, {
       templates: flagged.filter((p) => p.official && p.badge === "blueprint"),
       assistants: flagged.filter((p) => p.official && (p.badge === "facade" || p.badge === "assistant")),
       featured: flagged
-        .filter((p) => p.featured)
+        .filter((p) => p.featured && p.translated !== false)
         .sort((a, b) => Number(b.official ?? false) - Number(a.official ?? false)),
     });
   });
@@ -1979,12 +2144,13 @@ export function registerPackRoutes(app, {
 
   // Latest-version detail. An unlisted pack stays visible to its author and
   // active subscribers; the author additionally sees the subscriber count.
-  app.get("/api/packs/:id", (req, res) => {
+  app.get("/api/packs/:id", async (req, res) => {
     const user = authRead(req);
     if (!user) return rejectUnauthenticated(req, res);
     const id = req.params.id;
     const isAuthor = registry.authorEmail(id) === user.email;
-    const isSubscriber = Boolean(registry.subscription(user.email, id));
+    const subscription = registry.subscription(user.email, id);
+    const isSubscriber = Boolean(subscription);
     const pack = registry.get(id, { includeUnlisted: isAuthor || isSubscriber });
     // Private packs answer not-found to everyone but the owner and admins —
     // indistinguishable from a nonexistent pack (openspec: pack-visibility).
@@ -2015,6 +2181,8 @@ export function registerPackRoutes(app, {
     // per-file route below serves each body on demand.
     pack.manifest = projectManifestForDetail(pack.manifest);
     pack.official = isOfficial(pack.authorEmail);
+    // Same one derivation as the listing face (cards and detail agree).
+    pack.publisherType = publisherOf(pack, officialRoster).type;
     // Team composition (openspec: team-derivation 3.1). Additive: consumers that
     // do not know `team` ignore it. Derived from the DETAIL-projected manifest on
     // purpose — the roster is contract-level facts (refs, titles, cron, slot
@@ -2035,7 +2203,7 @@ export function registerPackRoutes(app, {
     // pillars 字段保持原样（逐字段兼容）；capabilities 是新增的统一视图
     // （capability-layer）：三作用域同形状、带三轴与 skills 面。
     // 生产比对 120/120 样本：pillars 与 capabilities.pillars 逐字段一致。
-    pack.pillars = derivePillars(pack.manifest);
+    pack.pillars = derivePillars(pack.manifest, { toolRisk: TOOL_RISK_BY_SERVER });
     // 能力层按受众投影（capability-layer 5.x）。三个受众取最小必要：
     //   owner  属主（作者 / 管理员）看全部
     //   tenant 已登录的订阅者看 public + tenant
@@ -2045,10 +2213,25 @@ export function registerPackRoutes(app, {
     // 买家装上就有，registry 里的 visibility 描述的是"注册表货架"而不是"包内内容"。
     // 把它按 registry 可见性藏掉，会让一个已付费的包突然少能力。
     const audiences = isAdmin(user) || isAuthor ? "owner" : user ? "tenant" : "public";
-    const derived = deriveCapabilities(pack.manifest, { scope: "pack" });
+    // MCP capability resolution: local bindings are exempt, the registry index
+    // supplies live/disabled entries. Best-effort — an unreachable index renders
+    // references unverified rather than silently resolved or all-unresolved.
+    const { serverIndex, localBindings } = await resolveMcpResolution(pack.manifest);
+    // 端点一致性（openspec: pack-face-references 3.1）：详情响应携带每条引用的
+    // 服务端解析结果，CLI 不再本地拼端点，face 与后端在此同一判据。
+    if (serverIndex instanceof Map) pack.manifest = withResolvedReferences(pack.manifest, serverIndex);
+    const derived = deriveCapabilities(pack.manifest, { scope: "pack", toolRisk: TOOL_RISK_BY_SERVER, serverIndex, localBindings });
     const inlineSkillNames = new Set((pack.manifest?.skills ?? []).map((x) => x?.name).filter(Boolean));
     pack.capabilities = derived.capabilities.filter((c) => c.kind === "skill" && inlineSkillNames.has(c.name))
       .concat(projectForAudience(derived, { audience: audiences }).filter((c) => !(c.kind === "skill" && inlineSkillNames.has(c.name))));
+    // Disclose unresolved references the same way skills already are, so the
+    // detail/install-prep face can warn before a missing server is discovered at
+    // run time.
+    pack.unresolved = {
+      skills: derived.skills?.unresolved ?? [],
+      mcp: derived.mcp?.unresolved ?? [],
+    };
+    pack.mcpResolution = derived.mcp?.resolution ?? "unavailable";
     // Adopted provenance (add-official-adopted-agents D1): the SOURCE axis,
     // synthesized through the one projection so no surface can invent
     // "official-adopted" independently. `official` comes from the roster
@@ -2070,6 +2253,13 @@ export function registerPackRoutes(app, {
     if (displayLocale !== "zh") {
       pack.coverage = localeCoverage(pack.manifest, displayLocale);
     }
+    // fix-facet-subscription-ui-honest 2.2: expose subscription status so the
+    // detail page can show "已订阅 vN" badge and the subscribe card can start
+    // in the subscribed state.
+    if (isSubscriber) {
+      pack.subscribed = true;
+      pack.subscribedVersion = subscription?.version;
+    }
     res.json(pack);
   });
 
@@ -2083,7 +2273,8 @@ export function registerPackRoutes(app, {
     if (!user) return rejectUnauthenticated(req, res);
     const id = req.params.id;
     const isAuthor = registry.authorEmail(id) === user.email;
-    const isSubscriber = Boolean(registry.subscription(user.email, id));
+    const subscription = registry.subscription(user.email, id);
+    const isSubscriber = Boolean(subscription);
     const pack = registry.get(id, { includeUnlisted: isAuthor || isSubscriber });
     if (!pack || !registry.visibleTo({ visibility: pack.visibility, author_email: pack.authorEmail }, user, { admin: isAdmin(user) })) {
       return res.status(404).json({ error: "Pack not found" });
@@ -2153,21 +2344,34 @@ export function registerPackRoutes(app, {
     res.type("text/plain").send(skill.files[rel]);
   });
 
-  // PUBLIC raw SKILL.md per pack skill (add-a2a-agent-serving D3): the
-  // registry's skill registration fetches skill_md_url ANONYMOUSLY to
-  // validate, so this route serves the body with synthesized frontmatter
-  // (name/description from the manifest — pack skills are body-only) to any
-  // caller. Pack skill bodies are already shown in full to every market
-  // user; anonymous raw-md exposure is the same content, machine-shaped.
-  // Registered before the authenticated routes; no auth check by design.
+  // RAW SKILL.md per pack skill (add-a2a-agent-serving D3): the registry's
+  // skill registration fetches skill_md_url ANONYMOUSLY to validate, so
+  // public skill bodies stay machine-readable without a session. Visibility
+  // follows the files route above — private packs are not-found to anonymous
+  // callers (same shape as a nonexistent pack, so probing teaches nothing);
+  // the author/admin reads by identity, and a private deploy's registry fetch
+  // carries a short-lived pack+version+skill-bound token instead of opening
+  // the body to everyone. Registered before the authenticated routes.
   app.get("/api/packs/:id/versions/:version/skills/:skill", (req, res) => {
-    const version = registry.getVersion(req.params.id, req.params.version);
+    const id = req.params.id;
+    const requestedVersion = req.params.version;
     // The URL always carries .md; normalize so the lookup never sees it (the
     // auth exemption matches on the .md suffix, path-to-regexp keeps it in
     // the param on some versions).
     const wanted = String(req.params.skill).replace(/\.md$/, "");
+    const user = resolveUser(req);
+    // Same visibility judgment as the files route (one definition).
+    let version = registry.getVersionVisible(id, requestedVersion, user, { admin: user ? isAdmin(user) : false });
+    const secret = process.env.PACK_SKILL_TOKEN_SECRET || process.env.CELL_GATEWAY_SECRET || "";
+    if (!version && req.query.skillToken && secret
+        && verifySkillToken(String(req.query.skillToken), { packId: id, version: requestedVersion, skill: wanted, secret })) {
+      version = registry.getVersion(id, requestedVersion);
+    }
+    const packRow = registry.packRowPublic(id);
     const skill = version?.manifest?.skills?.find((s) => s.name === wanted);
     if (!skill) return res.status(404).type("text/plain").send("skill not found");
+    // Private responses (200) must not enter shared caches.
+    if (packRow?.visibility === "private") res.set("Cache-Control", "private, no-store");
     // Serve the body for tree skills too (serve-tree-skill-bodies): refusing
     // them (the old add-packaged-skills D6 rule) made every pack whose skill
     // ships auxiliary files undeployable, because registry skill registration
@@ -2270,7 +2474,10 @@ export function registerPackRoutes(app, {
         return res.status(400).json({ error: `unknown runnerId '${runnerIdBody}' — the fleet holds: ${fleetRows.map((r) => r.id).join(", ") || "(none)"}` });
       }
       runnerPlacement = { runnerId: row.id, runnerBaseUrl: row.baseUrl, runnerPortBase: row.portBase, runnerPortSpan: row.portSpan };
-    } else if (fleetRows.length > 1 && scheduler) {
+    } else if (runnerIdBody == null && fleetRows.length > 0 && scheduler) {
+      // Auto-placement reads the board: only a runner with a live heartbeat
+      // may be chosen. A fleet row is geometry, not liveness — its first row
+      // may be a retired 0/0 runner that is absent from the board.
       try {
         const board = await scheduler.boardNow();
         const target = scheduler.pickPlacement(board);
@@ -2278,12 +2485,11 @@ export function registerPackRoutes(app, {
           const row = fleetRows.find((r) => r.id === target.id);
           if (row) runnerPlacement = { runnerId: row.id, runnerBaseUrl: row.baseUrl, runnerPortBase: row.portBase, runnerPortSpan: row.portSpan };
         }
-      } catch { /* health blindness → legacy default below */ }
+      } catch { /* board unreachable → env default runner below, never a blind fleet row */ }
     }
-    if (runnerIdBody == null && Object.keys(runnerPlacement).length === 0 && fleetRows.length > 0) {
-      const row = fleetRows[0];
-      runnerPlacement = { runnerBaseUrl: row.baseUrl, runnerPortBase: row.portBase, runnerPortSpan: row.portSpan };
-    }
+    // No healthy target (scheduler unarmed, board down, or every row stale):
+    // leave placement empty so deployToRegistry's runnerBaseUrl env default
+    // (AGENT_SERVING_RUNNER_URL) supplies the target — never fleetRows[0].
     // Rhythm overrides (add-agent-residency D7): { "<agentId>": entries | null }
     // — deployer-set effective rhythm, validated under the same rules the
     // manifest enforces (one shape definition, two enforcement points).
@@ -2469,6 +2675,15 @@ export function registerPackRoutes(app, {
             });
           }
         }
+        // Catalog execute facet (unify-harness-capability-domain): an
+        // install-only id can never serve, even under the ops probe.
+        const harnessRec = getHarness(harnessName);
+        if (harnessRec && !harnessRec.execute) {
+          return res.status(400).json({
+            error: `harnesses.${agentId}: harness '${harnessName}' is an install-only harness (no execute facet in the catalog)`,
+            code: "HARNESS_NOT_EXECUTABLE",
+          });
+        }
       }
     }
     // ── Platform billing linkage (add-agent-platform-ops D1–D3; revised by
@@ -2495,6 +2710,7 @@ export function registerPackRoutes(app, {
     let billingKeys = {}; // agentId → pk_ reference (descriptor carries these)
     const billingKeyValues = new Map(); // keyRef → plaintext (never logged)
     const mintedKeyIds = []; // auto-minted keys to delete if this deploy fails
+    const mintedKeyIdByAgent = new Map(); // agentId → sub2api key id (reported to the caller)
     const agentKeyValues = new Map(); // agentId → plaintext deployment key (lane checks only)
     const providedKeys = req.body?.billingKeys;
     const keyInvalid = (reason, detail) =>
@@ -2518,7 +2734,7 @@ export function registerPackRoutes(app, {
         try {
           account = await sub2api.findUserByEmail(user.email);
         } catch (err) {
-          return res.status(502).json({ error: `billing account check failed: ${err.message}` });
+          return res.status(502).json({ error: `billing account check failed: ${redactDetail(err.message)}` });
         }
         if (!account) {
           return res.status(402).json({
@@ -2663,7 +2879,10 @@ export function registerPackRoutes(app, {
             billingKeys[agentId] = ref;
             billingKeyValues.set(ref, minted.key);
             agentKeyValues.set(agentId, minted.key);
-            if (minted.id != null) mintedKeyIds.push(minted.id);
+            if (minted.id != null) {
+              mintedKeyIds.push(minted.id);
+              mintedKeyIdByAgent.set(agentId, minted.id);
+            }
           } catch (e) {
             console.warn(`[packs] auto-mint failed for ${agentId}: ${e?.message || e}`);
           }
@@ -2747,6 +2966,7 @@ export function registerPackRoutes(app, {
     // its adapter set; a harness the runner cannot host would fail every
     // cold start there. Degrades open when the runner's harness set is
     // unknowable (scheduler unarmed, board unreachable, older runner image).
+    let harnessVerified = true; // verified by default; set to false in the catch
     {
       const requestedHarness = new Map();
       for (const agent of version.manifest.agents ?? []) {
@@ -2764,15 +2984,24 @@ export function registerPackRoutes(app, {
           const hosted = harnessRunnerId ? board?.runners?.[harnessRunnerId]?.harness : null;
           if (Array.isArray(hosted)) {
             for (const [agentId, harnessName] of requestedHarness) {
-              if (!hosted.includes(harnessName)) {
+              // Canonicalized comparison (canonicalize-harness-names): the
+              // deploy gate must not assume catalog id === runner-side name.
+              // Both sides are normalized through canonicalHarnessId.
+              const verdict = hosted.some((h) => sameHarness(h, harnessName).same);
+              if (!verdict) {
+                // Error message shows both spaces: runner-side name [catalog id]
+                const hostedDisplay = hosted.map((h) => {
+                  const canonical = canonicalHarnessId(h);
+                  return canonical ? `${h} [${canonical}]` : h;
+                });
                 return res.status(400).json({
-                  error: `harnesses.${agentId}: harness '${harnessName}' is not hosted by runner '${harnessRunnerId}' (hosted: ${hosted.join(", ") || "none"})`,
+                  error: `harnesses.${agentId}: harness '${harnessName}' is not hosted by runner '${harnessRunnerId}' (hosted: ${hostedDisplay.join(", ") || "none"})`,
                   code: "HARNESS_NOT_HOSTED",
                 });
               }
             }
           }
-        } catch { /* board unreachable → degrade open */ }
+        } catch { /* board unreachable → degrade open */ harnessVerified = false; }
       }
     }
 
@@ -3019,7 +3248,8 @@ export function registerPackRoutes(app, {
       // Same compensation on a failed registry push: minted keys go back.
       for (const kid of mintedKeyIds) { try { await sub2api.deleteUserApiKey(kid); } catch { /* best-effort */ } }
       const status = Number.isInteger(err?.status) && err.status >= 400 ? err.status : 502;
-      return res.status(status).json({ error: err.message });
+      const out = publicErrorFor(err, { status });
+      return res.status(out.status).json(out.body);
     }
     for (const d of out.deployed) {
       registry.recordDeployment({
@@ -3055,12 +3285,23 @@ export function registerPackRoutes(app, {
     res.json({
       deployed: out.deployed.map((d) => ({
         agentId: d.agentId, agentPath: d.agentPath, skills: d.skills, card: d.card,
+        // Effective deployed harness; null = the runner default.
+        harness: d.harness ?? null,
         ...(billingKeys[d.agentId] != null ? { billingKeyRef: billingKeys[d.agentId] } : {}),
         // Which secret names are bound rides the deploy surface; the value
         // and the plain reference never do (design D6 masks at most).
         ...(secretDisplay[d.agentId] ? { secretRefs: secretDisplay[d.agentId] } : {}),
       })),
       billing,
+      // Harness verification (fail-fast-unsupported-harness): "verified" when
+      // the runner's harness set was checked and all requested harnesses are
+      // hosted; "unverified" when the board was unreachable (degrade open).
+      harnessVerification: harnessVerified,
+      // The deployer's own sub2api key ids this deploy actually minted — the
+      // server-side truth an accounting caller records instead of guessing
+      // from a name/delta (a user can create a same-named key). Absent when
+      // no key was minted (paste flow / degraded minting).
+      ...(mintedKeyIdByAgent.size ? { mintedKeyIds: [...mintedKeyIdByAgent.values()] } : {}),
       effectiveWithinSecs: out.effectiveWithinSecs,
       // Which deployment bindings got a token, and which could not — names
       // only; the token itself never leaves the platform side. `revoked` is
@@ -3151,7 +3392,7 @@ export function registerPackRoutes(app, {
           account = registry.billingAccount(user.email);
         }
       } catch (e) {
-        return res.status(502).json({ error: e.message });
+        return res.status(502).json({ error: redactDetail(e.message) });
       }
     }
     if (!account) return res.json({ linked: true, balance: null, accountState: "none", panelUrl });
@@ -3159,7 +3400,7 @@ export function registerPackRoutes(app, {
       const u = await sub2api.readUser(account.user_id);
       res.json({ linked: true, balance: u.balance, accountState: "ok", panelUrl });
     } catch (e) {
-      res.status(502).json({ error: e.message });
+      res.status(502).json({ error: redactDetail(e.message) });
     }
   });
 
@@ -3185,7 +3426,7 @@ export function registerPackRoutes(app, {
           account = registry.billingAccount(user.email);
         }
       } catch (e) {
-        return res.status(502).json({ error: e.message });
+        return res.status(502).json({ error: redactDetail(e.message) });
       }
     }
     if (!account) return res.json({ linked: true, balance: null, accountState: "none", snapshots: [], deltas: null, panelUrl });
@@ -3193,7 +3434,7 @@ export function registerPackRoutes(app, {
     try {
       balance = (await sub2api.readUser(account.user_id)).balance;
     } catch (e) {
-      return res.status(502).json({ error: e.message });
+      return res.status(502).json({ error: redactDetail(e.message) });
     }
     const t = Date.now();
     const latest = registry.billingSnapshots(user.email, { limit: 1 })[0] ?? null;
@@ -3269,7 +3510,7 @@ export function registerPackRoutes(app, {
     const token = cfg?.token || "";
     const asAdmin = (() => {
       const user = resolveUser(req);
-      return user && adminGroups.some((g) => (user.groups || []).includes(g));
+      return Boolean(user && isAdmin(user));
     })();
     if (!asAdmin && (!token || req.headers.authorization !== `Bearer ${token}`)) {
       return res.status(401).json({ error: "admin or runner service credential required" });
@@ -3439,7 +3680,8 @@ export function registerPackRoutes(app, {
       const out = await setAgentPaused({ ...cfg, agentPath: row.agentPath, paused });
       res.json({ ...out, effectiveWithinSecs: 300 });
     } catch (err) {
-      res.status(Number.isInteger(err?.status) ? err.status : 502).json({ error: err.message });
+      const out = publicErrorFor(err, { status: Number.isInteger(err?.status) ? err.status : 502 });
+      res.status(out.status).json(out.body);
     }
   };
   app.post("/api/packs/:id/deployments/:agentId/pause", pauseAction(true));
@@ -3459,7 +3701,8 @@ export function registerPackRoutes(app, {
       const out = await setAgentPaused({ ...cfg, agentPath: row.agentPath, paused: true });
       res.json({ ...out, by: "platform", effectiveWithinSecs: 300 });
     } catch (err) {
-      res.status(Number.isInteger(err?.status) ? err.status : 502).json({ error: err.message });
+      const out = publicErrorFor(err, { status: Number.isInteger(err?.status) ? err.status : 502 });
+      res.status(out.status).json(out.body);
     }
   });
 
@@ -3477,7 +3720,7 @@ export function registerPackRoutes(app, {
   // proxies through the internal door so lane/whitelist enforcement exists
   // exactly once — the console cannot read the deployed manifest anyway.
   const configRow = (id, agentId, actor) => {
-    const admin = adminGroups.some((g) => (actor.groups || []).includes(g));
+    const admin = isAdmin(actor);
     const all = registry.deployments(id).filter((d) => d.agentId === agentId);
     // Deploy tenancy: the caller's OWN row first; admins fall back to the
     // first row (they manage all).
@@ -3550,7 +3793,8 @@ export function registerPackRoutes(app, {
         effectiveWithinSecs: 300,
       });
     } catch (err) {
-      res.status(Number.isInteger(err?.status) ? err.status : 502).json({ error: err.message });
+      const out = publicErrorFor(err, { status: Number.isInteger(err?.status) ? err.status : 502 });
+      res.status(out.status).json(out.body);
     }
   };
 
@@ -3672,7 +3916,8 @@ export function registerPackRoutes(app, {
       console.log(`[packs] service config updated: ${row.agentPath} (${Object.keys(body).join(", ") || "no-op"}) by ${actor.email}`);
       res.json({ ok: true, config: overrides, effectiveWithinSecs: 300 });
     } catch (err) {
-      res.status(Number.isInteger(err?.status) ? err.status : 502).json({ error: err.message });
+      const out = publicErrorFor(err, { status: Number.isInteger(err?.status) ? err.status : 502 });
+      res.status(out.status).json(out.body);
     }
   };
 
@@ -3729,7 +3974,7 @@ export function registerPackRoutes(app, {
   // **还没发布的草稿**——`GET /api/packs/:id` 做不到这件事（草稿没有 id）。
   //
   // 鉴权用与其它写面同一个 `auth()`：预览要消耗服务端 CPU，不该对匿名开放。
-  app.post("/api/packs/preview-pillars", express.json({ limit: "1mb" }), (req, res) => {
+  app.post("/api/packs/preview-pillars", express.json({ limit: "1mb" }), async (req, res) => {
     const user = auth(req, res);
     if (!user) return;
     const manifest = req.body?.manifest ?? req.body;
@@ -3738,9 +3983,17 @@ export function registerPackRoutes(app, {
     }
     // 形状不合法时 derivePillars 自己会给出 invalid 态与 errors，这里不预判——
     // 预判会让「编辑器看到的原因」与「市场门拒绝的原因」成为两个说法。
+    // 与 detail 同一判定：本地绑定豁免 + registry 索引；预览不再自说一套。
+    const { serverIndex, localBindings } = await resolveMcpResolution(manifest);
+    const derived = deriveCapabilities(manifest, { scope: "pack", toolRisk: TOOL_RISK_BY_SERVER, serverIndex, localBindings });
     res.json({
-      pillars: derivePillars(manifest),
-      capabilities: deriveCapabilities(manifest, { scope: "pack" }).capabilities,
+      pillars: derivePillars(manifest, { toolRisk: TOOL_RISK_BY_SERVER }),
+      capabilities: derived.capabilities,
+      unresolved: {
+        skills: derived.skills?.unresolved ?? [],
+        mcp: derived.mcp?.unresolved ?? [],
+      },
+      mcpResolution: derived.mcp?.resolution ?? "unavailable",
       team: deriveTeam(manifest),
     });
   });
@@ -3776,6 +4029,15 @@ export function registerPackRoutes(app, {
     if (!user) return;
     registry.unsubscribe({ email: user.email, id: req.params.id });
     res.json({ ok: true });
+  });
+
+  // 我的订阅读面 (fix-facet-subscription-ui-honest 2.1): 谦面只写不读,
+  // 补齐订阅列表供 MineView 与详情页判定已订阅态。返回所有有效订阅,
+  // 不只带更新的行。
+  app.get("/api/packs/subscriptions/mine", (req, res) => {
+    const user = auth(req, res);
+    if (!user) return;
+    res.json({ subscriptions: registry.subscriptionsFor(user.email) });
   });
 
   // 订阅跟新提示读面 (fleet-owner-iteration): 只交通不升级——订阅者看见的是

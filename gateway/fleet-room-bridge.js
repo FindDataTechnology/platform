@@ -37,6 +37,7 @@ import {
   ackProjection,
   idemKeyFor,
 } from "../lib/caas-envelope.js";
+import { redactDetail } from "../lib/error-redaction.js";
 
 const RATE_WINDOW_MS = 60 * 60 * 1000; // dense-window merge window (1h,防洪同款)
 const MAX_PER_WINDOW = 10; // beyond this, merge into one count+sample line
@@ -132,23 +133,27 @@ function systemRow(store, roomId, content, meta) {
 // with a sample object. Multiple facts are candidates every tick; the consume
 // callback decides which of them are still unknown to the room.
 function candidateFor(f) {
-  const newest = (f.stream ?? [])[0];
+  // /overview's `stream` is ONE ENTRY PER MEMBER, sorted by sort_key — not a
+  // newest-first event list. Index 0 is merely the first seat, so take every
+  // member's report and order them by time; ties keep stream order (stable sort).
+  const reports = (f.stream ?? [])
+    .filter((s) => s?.at)
+    .map((s) => ({
+      at: s.at,
+      memberTitle: s.title,
+      summary: s.summarySnip ?? "",
+      metrics: s.metrics ?? {},
+      // The dimension keys live in `metrics`; the "did this window go wrong"
+      // signal lives here. Both must survive to the row (see renderItem).
+      blockers: Array.isArray(s.blockers) ? s.blockers : [],
+    }))
+    .sort((a, b) => a.at - b.at);
   const dCount = f.openDecisions?.count ?? 0;
   const top = f.openDecisions?.top?.[0] ?? null;
   return {
     fleetId: f.id,
     fleetName: f.name,
-    report: newest?.at
-      ? {
-          at: newest.at,
-          memberTitle: newest.title,
-          summary: newest.summarySnip ?? "",
-          metrics: newest.metrics ?? {},
-          // The dimension keys live in `metrics`; the "did this window go wrong"
-          // signal lives here. Both must survive to the row (see renderItem).
-          blockers: Array.isArray(newest.blockers) ? newest.blockers : [],
-        }
-      : null,
+    reports,
     decisions: {
       count: dCount,
       question: top?.question ?? "",
@@ -352,7 +357,7 @@ export function registerFleetRoomBridge(app, {
         }
         results.push({ ref: member.ref, ok: true, inviteId });
       } catch (err) {
-        results.push({ ref: member.ref, ok: false, error: err.message });
+        results.push({ ref: member.ref, ok: false, error: redactDetail(err.message) });
       }
     }
     // Summon carries the subscription with it (spec: 召唤=邀请+订阅两层效果).
@@ -535,7 +540,7 @@ export function registerFleetRoomBridge(app, {
               return {
                 rows: [],
                 next: {
-                  reportAt: cand.report?.at ?? 0,
+                  reportAt: cand.reports.at(-1)?.at ?? 0,
                   decisionsCount: cand.decisions.count,
                   abnormalCount: cand.abnormal,
                   healthPending: null,
@@ -545,7 +550,11 @@ export function registerFleetRoomBridge(app, {
             }
             const committed = wm.abnormalCount ?? 0;
             const items = [];
-            if (cand.report && cand.report.at > (wm.reportAt ?? 0)) items.push({ kind: "report", ...cand.report });
+            // Every member report newer than the watermark flows; one report
+            // landing must not swallow the others' timestamps.
+            for (const report of cand.reports) {
+              if (report.at > (wm.reportAt ?? 0)) items.push({ kind: "report", ...report });
+            }
             if (cand.decisions.count > (wm.decisionsCount ?? 0)) items.push({ kind: "decision", ...cand.decisions });
 
             // Health is debounced (spec: 健康状态迁移以持续态为准). The watermark
@@ -588,7 +597,7 @@ export function registerFleetRoomBridge(app, {
             }
 
             const advanced = {
-              reportAt: Math.max(wm.reportAt ?? 0, cand.report?.at ?? 0),
+              reportAt: Math.max(wm.reportAt ?? 0, cand.reports.at(-1)?.at ?? 0),
               decisionsCount: cand.decisions.count,
               abnormalCount: committedHealth,
               healthPending,

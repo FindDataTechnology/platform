@@ -52,7 +52,7 @@ try {
 
   // 等页面把岗位渲染出来（骨架/表格都算），再到 DOM 里核对文字
   await page.waitForTimeout(6000);
-  const text = await page.evaluate(() => document.body.innerText || "");
+  const text = await page.evaluate(() => document.body.textContent || "");
   for (const t of REQUIRED) ok(`页面出现岗位「${t}」`, text.includes(t));
 
   // 编排边：读 API 拿真值，再确认页面不是"白板"（有 svg/canvas 或节点容器）
@@ -63,7 +63,7 @@ try {
   ok("渲染了编排视图（svg/canvas/节点容器其一）", canvasish.some(([, n]) => n > 0), JSON.stringify(canvasish));
 
   // 晨报可见性（本轮新增）：幕僚长有 cadence 之后，KPI 卡上应能看到 brief_digest 的值。
-  const brief = await page.evaluate(() => document.body.innerText || "");
+  const brief = await page.evaluate(() => document.body.textContent || "");
   ok("KPI 卡出现「今日要事」", brief.includes("今日要事"));
   ok("KPI 卡出现「待你拍板」", brief.includes("待你拍板"));
   ok("晨报正文可见（含『晨报』或『本轮无回执』）", /晨报|本轮无回执/.test(brief));

@@ -144,6 +144,27 @@ test.describe("fleets board", () => {
     await expect(page.getByTestId("fleets-overview-loading")).toHaveCount(0);
   });
 
+  test("list 500 shows error + retry, never the create-first empty state", async ({ page }) => {
+    let fail = true;
+    await page.route("**/api/fleets", (route) =>
+      fail
+        ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "fleets down" }) })
+        : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ fleets: [] }) }),
+    );
+    await page.goto("/fleets");
+
+    // Failure must not present "No agent teams yet" alongside the error.
+    await expect(page.getByTestId("fleets-load-error")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId("fleets-empty")).toHaveCount(0);
+    await expect(page.getByText(/No agent teams yet/)).toHaveCount(0);
+
+    // Retry succeeds with an actually-empty list: NOW the empty state is honest.
+    fail = false;
+    await page.getByTestId("fleets-load-error").getByRole("button", { name: "Retry" }).click();
+    await expect(page.getByTestId("fleets-load-error")).toHaveCount(0, { timeout: 10000 });
+    await expect(page.getByTestId("fleets-empty")).toBeVisible();
+  });
+
   test("org tree renders depth-ordered posts with derived badges", async ({ page }) => {
     // Deep link to the cockpit (bare /fleets is the overview now).
     await page.goto(`/fleets/${FLEET_ID}`);
@@ -420,8 +441,22 @@ test.describe("fleet decision queue", () => {
           fleet: { id: FLEET_ID, name: "Demo Fleet", state: "active", createdAt: 0, updatedAt: 0 },
           members: [memberFixture("shop", { title: "Shop" })],
           statusCounts: { passive: 1 },
+          // The badge renders `waitingBadge` only when `decisions[0]` exists (it
+          // needs the id for the deep link); openDecisions alone falls through to
+          // "Queue clear". The server's /cockpit derives both from one
+          // listDecisions call, so a stub carrying one without the other is not
+          // a shape the real route can produce.
+          decisions: current.filter((d) => d.state === "open"),
           openDecisions: current.filter((d) => d.state === "open").length,
         }),
+      }),
+    );
+    // The badge deep-links to ?focus=decision:d1; the host page resolves that
+    // through the object read face before opening the queue (object-lens).
+    await page.route("**/api/objects/decision/d1", (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({ kind: "decision", id: "d1", summary: "[high] Publish the video early? · Shop", edges: [] }),
       }),
     );
     await page.route(new RegExp(`/api/fleets/${FLEET_ID}/decisions`), (route) => {

@@ -4,19 +4,24 @@ import { WebSocketServer } from "ws";
 import http from "http";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import multer from "multer";
 import compression from "compression";
 import * as chatHistory from "./chat-history.js";
 import * as documents from "./documents.js";
+import * as knowledge from "./knowledge-store.js";
+import { startKnowledgeDigestScheduler } from "./knowledge-digest-scheduler.js";
 import * as resources from "./resources.js";
 import * as db from "./db.js";
 import * as trace from "./server/trace.js";
 import { resolvePersistedEffort } from "./server/effort-gate.js";
 import { startUsagePruneTimer } from "./server/usage-telemetry.js";
 import { startChatRetentionTimer } from "./server/chat-retention.js";
+import { startCustodyBackupTimer } from "./server/custody-backup.js";
 import { matchPackListing } from "./server/pack-manifest-source.js";
+import { refreshBuiltinPacks } from "./server/builtin-pack-bootstrap.js";
 import * as bots from "./server/bots.js";
 import { attachCronRunner } from "./server/cron-runner.js";
 import * as migrate from "./migrate.js";
@@ -26,28 +31,36 @@ import * as catalog from "./catalog.js";
 import { initRegistryBridge, stopRegistryBridge, getMarketEntries, refreshRegistry } from "./registry-bridge.js";
 import { resolveBundleSafe } from "./bundle-manifest.js";
 import { createAppContext } from "./server/context.js";
-import { registerAuth, normalizeAuthPath, FLEET_BRIDGE_PATHS } from "./server/auth.js";
+import { registerAuth, normalizeAuthPath, FLEET_BRIDGE_PATHS, internalBridgeEmail } from "./server/auth.js";
 import { createLogtoAuth } from "./server/logto-auth.js";
 import { resolveSessionSecret } from "./server/session.js";
 import { createMpAuth } from "./gateway/mp-auth.js";
 import { createAppAuth } from "./gateway/app-auth.js";
 import { createMpBindings } from "./gateway/mp-bindings.js";
-import { storeDir } from "./paths.js";
+import { PLATFORM_DATA_DIR, storeDir } from "./paths.js";
 import { cellMemoryConfig, memberTokenFor } from "@finddatatechnology/yongyi-client";
+import { describeFleetMemoryCoordinate, memberMountFrom } from "./lib/fleet-memory-coordinate.js";
+import { resolveReadPolicy, applyReadPolicy } from "./lib/pack-memory.js";
 import { registerDocumentRoutes } from "./server/routes/documents.js";
+import { registerKnowledgeRoutes } from "./server/routes/knowledge.js";
+import { registerOfficeDocRoutes } from "./server/routes/office-docs.js";
 import { registerMiscRoutes, registerStaticAndFallback } from "./server/routes/misc.js";
 import { registerLlmRoutes } from "./server/routes/llm.js";
 import { registerExtensionRoutes } from "./server/routes/extensions.js";
 import { registerChatHistoryRoutes } from "./server/routes/chat-history.js";
+import { registerCustodyRoutes } from "./server/routes/custody.js";
 import { registerMarketingEventRoutes } from "./server/routes/marketing-events.js";
 import { registerTraceRoutes } from "./server/routes/trace.js";
 import { registerUserBindingRoutes } from "./server/routes/user-bindings.js";
+import { registerChannelRoutes } from "./server/routes/channels.js";
 import { registerCronRoutes } from "./server/routes/cron.js";
 import { registerTaskRoutes } from "./server/routes/tasks.js";
 import { registerWanxingFleetRoutes } from "./server/routes/wanxing-fleet.js";
 import { convergeLocalCluster, createLocalAgentFeed, LOCAL_FEED_BASE } from "./server/local-agent-feed.js";
 import { registerDelegationRoutes } from "./server/routes/delegation.js";
 import { registerFleetArchitectRoutes } from "./server/fleet-architect.js";
+import { registerStewardRoutes } from "./server/routes/steward.js";
+import { registerHostedWorkspaceRoutes } from "./server/routes/hosted-workspace.js";
 import { attachDelegationAggregator } from "./server/delegation-aggregator.js";
 import { attachWorkerPool } from "./server/worker-slots.js";
 import { createRunWorkbenchHost } from "./server/run-workbench-host.js";
@@ -57,7 +70,7 @@ import { registerAppRoutes } from "./server/routes/app.js";
 import { createCellReportDoor, createDesiredFleetDoor } from "./gateway/cell-report.js";
 import { createFleetMachinesStore } from "./gateway/fleet-machines-store.js";
 import { registerFleetMachineRoutes } from "./gateway/fleet-machines-routes.js";
-import { startDesiredMergeLoop } from "./server/fleet-desired-merge.js";
+import { startDesiredMergeLoop, readDesiredBeacon } from "./server/fleet-desired-merge.js";
 import { registerRegistryRoutes } from "./server/routes/registry.js";
 import { registerConnectorRoutes } from "./server/routes/connector.js";
 import { registerConnectorBindingRoutes } from "./server/routes/connector-bindings.js";
@@ -70,6 +83,7 @@ import { registerPaperTradingRoutes } from "./server/routes/paper-trading.js";
 import { registerCiyuanAccountRoutes } from "./server/routes/ciyuan-account.js";
 import { registerVoiceRoutes } from "./server/routes/voice.js";
 import { registerPackUsageRoutes } from "./server/routes/pack-usage.js";
+import { registerEnvironmentRoutes } from "./server/routes/environments.js";
 import { registerFileRoutes } from "./server/routes/files.js";
 import { registerResourceRoutes } from "./server/routes/resources.js";
 import { registerMemoryRoutes } from "./server/routes/memory.js";
@@ -78,6 +92,7 @@ import { registerBotRelayRoutes, RELAY_PREFIX } from "./server/routes/bot-relay.
 import { registerBotEventRoutes, EVENTS_PREFIX } from "./server/routes/bot-events.js";
 import { createClusterRoutes, startAutoTerminationJob } from "./server/routes/clusters.js";
 import { createFleetRoutes, resolveFleetTarget } from "./server/routes/fleets.js";
+import { createObjectRoutes } from "./server/routes/objects.js";
 import { createRoleGuidanceRoutes } from "./server/routes/role-guidance.js";
 import { membershipActive } from "./lib/membership.js";
 import {
@@ -100,13 +115,14 @@ import { registerPackAuthorRoutes } from "./server/pack-author.js";
 import { createSkillEvolutionRoutes } from "./server/skill-evolution-routes.js";
 import { createTuningVerdictRoutes } from "./server/tuning-verdict-routes.js";
 import { createPersonaEvolutionRoutes } from "./server/persona-evolution-routes.js";
+import { createSurfaceRoutes } from "./server/surface-routes.js";
 import { registerOwnerInboxRoutes } from "./server/routes/owner-inbox.js";
 import { registerNotificationRoutes } from "./server/routes/notifications.js";
 import { registerNotifyBridgeRoutes } from "./server/routes/notify-bridge.js";
 import { createBroadcastPuller } from "./lib/broadcast-pull.js";
 import { cellSourceFor } from "./lib/turn-claim.js";
 import { sendMail, smtpConfigFromEnv } from "./lib/mailer.js";
-import { getFleetDatabase } from "./server/routes/fleets-db.js";
+import { getFleetDatabase, isPersonaBackedTargetKind } from "./server/routes/fleets-db.js";
 import { reconcileAllFleets, deriveMemberStatus } from "./server/fleet-reconcile.js";
 import { buildFleetContext } from "./server/fleet-context.js";
 import { derivedReportFromTask, fleetIdentityFor, fleetModelFor } from "./server/fleet-reports.js";
@@ -128,11 +144,12 @@ import { runDueDigests } from "./server/fleet-digest.js";
 import { memoryRefClientFor } from "./server/memory-refs.js";
 import { rosterPresetId, auditorFacesByPreset, targetPaths, catalogPresetDefinitions } from "./dsh-profile.js";
 import { fingerprintForCell } from "./lib/cell-fingerprint.js";
-import { registerRevisionRoutes } from "./server/routes/revisions.js";
+import { registerRevisionRoutes, resolveRevisionOwner } from "./server/routes/revisions.js";
 import { auditorMcpFace } from "./lib/auditor-tool-face.js";
+import { formatWakeLine } from "./lib/wake-metrics.js";
 import * as lineTokenRenewal from "./server/line-token-renewal.js";
 import * as lineCredentialsLib from "./line-credentials.js";
-import { createCredentialDelivery } from "./server/dsh-mcp-delivery.js";
+import { createCredentialDelivery, createStalePatchReloader, mcpPatchDeliveryDecision } from "./server/dsh-mcp-delivery.js";
 import { buildLaneLookup } from "./server/llm-lane.js";
 import * as turnPricing from "./server/turn-pricing.js";
 import { createMonitoringRoutes } from "./server/routes/monitoring.js";
@@ -142,6 +159,7 @@ import { registerPackRoutes as registerCellPackRoutes } from "./server/routes/pa
 import { registerBindingMintRoutes } from "./server/routes/binding-mint.js";
 import { registerGatewayTurnRoutes } from "./server/routes/gateway-turn.js";
 import { createTrialExecRoutes } from "./server/routes/trial-exec.js";
+import { createFleetBridgeRoutes } from "./server/routes/fleet-bridge.js";
 import { registerOverlayRoutes } from "./server/routes/overlay.js";
 import { registerAgentRosterRoutes } from "./server/routes/agent-roster.js";
 import { registerCustomPresetRoutes } from "./server/routes/custom-presets.js";
@@ -340,6 +358,8 @@ registerAuth(ctx);
 // Route registration. Order is semantic: app /api routes first, then the
 // static SPA + deep-link fallback and /external/:appId.
 registerDocumentRoutes(ctx);
+registerKnowledgeRoutes(ctx);
+registerOfficeDocRoutes(ctx);
 // ERP 代理必须早于静态 SPA 兜底（registerMiscRoutes 里挂 express.static +
 // 深链 fallback）：否则 GET /erp/... 会被前端 fallback 抢走返回 index.html。
 // 它自带会话闸（无会话 401），不依赖全局闸对 /erp 的判断。
@@ -358,10 +378,12 @@ registerGatewayTurnRoutes(app, ctx);
 registerLlmRoutes(ctx);
 registerExtensionRoutes(ctx);
 registerChatHistoryRoutes(ctx);
+registerCustodyRoutes(ctx);
 // 营销转化埋点（close-marketing-funnel）：两个事件 + 一个内部读数面。
 registerMarketingEventRoutes(ctx);
 registerTraceRoutes(ctx);
 registerUserBindingRoutes(ctx);
+registerChannelRoutes(ctx);
 // Cron REST bridge (loopback MCP child; clients use the WS cron_* messages).
 registerCronRoutes(ctx);
 // Action gate routes (add-line-boards-and-action-gate): propose/approve/reject/query.
@@ -402,6 +424,9 @@ ctx.app.use(
   createLocalAgentFeed({
     env: ctx.env ?? process.env,
     runnerId: process.env.WANXING_PLUGIN_RUNNER_ID ?? null,
+    // Shared disk declared for this machine (land-fleet-workspace-on-run-domain):
+    // composed into every deployed member's descriptor, not just echoed.
+    workspace: readDesiredBeacon(ctx.env ?? process.env)?.workspace ?? null,
     // 这个 cell 的主人 —— 裁决通道的路由键（fix-disclosure-gate-reachability D2 修订）。
     // 本 cell 自己的事实，由读面报出，runner 不再靠 env 猜。
     ownerEmail: ctx.cellUserEmail ?? null,
@@ -420,6 +445,16 @@ startDesiredMergeLoop({ env: ctx.env ?? process.env });
 registerDelegationRoutes(ctx);
 registerFleetArchitectRoutes(ctx);
 registerFleetArchitectRoutes(ctx, { mount: "/api/runner-fleet/architect", readOnly: true });
+// Steward loopback bridge (optimize-steward-default-agent 2.2/2.3): business
+// memory read/merge + coarse market search for the steward MCP child. Writes
+// only the user's own business-memory doc — never team structure or installs.
+registerStewardRoutes(ctx);
+// Hosted workspace volumes + claim forwarding (hosted-workspace-on-platform):
+// POST /api/workspaces/hosted creates a per-owner volume under WORKSPACE_ROOT;
+// claim/renew/release/status forward to the fd-workspace-mcp host. Both faces
+// return 501 when their env is unset, so an unconfigured deployment is
+// byte-identical to before this change.
+registerHostedWorkspaceRoutes(ctx);
 // Team directory, cell side (add-agent-team-directory): the owner's publish /
 // patch / withdraw face plus `GET /api/teams/cards`, the payload the platform
 // gateway samples. Truth stays here in `team_cards`; the gateway holds no copy.
@@ -458,6 +493,9 @@ registerAppRoutes(ctx);
 }
 registerRegistryRoutes(ctx);
 registerPackUsageRoutes(ctx);
+// Environment pool read face (virtualized-agent-environments). Read-only,
+// fail-closed: no `environmentPool` in ctx ⇒ the route answers 503.
+registerEnvironmentRoutes(ctx);
 // 萬星 connector PAT (connector-credentials) — same route family as the
 // registry credential endpoints.
 registerConnectorRoutes(ctx);
@@ -470,6 +508,10 @@ createClusterRoutes(app, ctx);
 // Agent fleets (agent-fleet-core): fleet/post CRUD + materialization
 // reconcile over the task engine. Same auth semantics as clusters.
 createFleetRoutes(app, ctx);
+// Unified object address (object-lens-foundation): mounted AFTER the fleet
+// routes so /api/fleets/... keeps its own answer and nothing is shadowed.
+// GET only; readers project existing lane reads and never write.
+createObjectRoutes(app, ctx);
 // Role versions + guidance patches (agent-as-employee-model 2.x).
 createRoleGuidanceRoutes(app, ctx);
 // Runner lane (add-fleet-bridge-endpoint-for-agent-runner 2.1): the SAME router
@@ -505,6 +547,9 @@ createTuningVerdictRoutes(app, ctx);
 // persona_amend lands candidates; promotion SPLITS (preset materializes, pack
 // persona forks); sessions never hot-touch (D4).
 createPersonaEvolutionRoutes(app, ctx);
+// Surface composition (flexible-surface-composition): propose is reachable by
+// the in-cell MCP child; accept/lock/fork are owner-only REST gestures.
+createSurfaceRoutes(app, ctx);
 // Owner inbox (openspec: owner-inbox): one read-only aggregation over every
 // lane that parks work for a human. Actions ride back as data pointing at each
 // lane's own endpoint — this route adds no write path.
@@ -528,6 +573,49 @@ createMonitoringRoutes(app);
 // monitoring route reads it through app.locals so the route module needs no
 // import cycle back into server.js.
 app.locals.reportRejectionStats = () => ctx.reportRejectionStats();
+// Wake segments for the health face (cut-cold-wake-latency C5): last wake's
+// values plus p50/p95 over the recent ring. A missing value stays null — the
+// health surface must not report a fabricated 0 for "never measured".
+app.locals.wakeMetrics = () => {
+  const percentile = (values, p) => {
+    if (!values.length) return null;
+    const sorted = [...values].sort((a, b) => a - b);
+    return sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)];
+  };
+  const history = ctx.wakeHistory || [];
+  const totals = history.map((h) => h.totalMs).filter((v) => Number.isFinite(v));
+  const profiles = history.map((h) => h.profileMs).filter((v) => Number.isFinite(v));
+  const w = ctx.wakeMcp || {};
+  return {
+    at: ctx.wakeAt ?? null,
+    totalMs: ctx.wakeTotalMs ?? null,
+    profileMs: ctx.wakeProfileMs ?? null,
+    spawnHandshakeMs: ctx.wakeSpawnHandshakeMs ?? null,
+    mcpReadyMs: ctx.wakeSpawnHandshakeMs ?? null,
+    mcpDeclared: w.declared ?? null,
+    mcpUnreachable: w.unreachable ?? null,
+    mcpTimeoutCount: w.timeoutCount ?? null,
+    mcpBudgetMs: w.budget ?? null,
+    // surface-mcp-declaration-drift: name-level declared-vs-registered gap.
+    // `null` (never measured / read failed) stays null — the probe turns that
+    // into "cannot judge", never into a hollow "0 drift".
+    mcpUnregistered: w.declarationDrift?.mcpUnregistered ?? null,
+    mcpUnregisteredKnown: w.declarationDrift?.mcpUnregisteredKnown ?? null,
+    mcpUnregisteredAmbiguous: w.declarationDrift?.mcpUnregisteredAmbiguous ?? null,
+    mcpDeclaredCount: w.declarationDrift?.mcpDeclaredCount ?? null,
+    mcpRegisteredCount: w.declarationDrift?.mcpRegisteredCount ?? null,
+    tiered: w.tiered ?? null,
+    deferred: w.deferred ?? null,
+    firstTokenMs: ctx.wakeFirstTokenMs ?? null,
+    recent: {
+      samples: history.length,
+      totalP50Ms: percentile(totals, 0.5),
+      totalP95Ms: percentile(totals, 0.95),
+      profileP50Ms: percentile(profiles, 0.5),
+      profileP95Ms: percentile(profiles, 0.95),
+    },
+  };
+};
 // Admin dashboard (agent-cluster-platform Phase 8)
 createAdminRoutes(app);
 // 谦面市场设备凭据 (facet-market-credentials, C1.1-B) — same family again:
@@ -564,6 +652,35 @@ registerPaperTradingRoutes(ctx);
 registerBotRelayRoutes(ctx);
 registerBotEventRoutes(ctx);
 registerBotRoutes(ctx);
+// Read-only introspection of the running dsh child's tool registry
+// (`debug/toolRegistry`). Admin-only and GET-only: it exists so a server that
+// is healthy at every probeable layer yet reports "server is disconnected"
+// can be answered from the registry itself, which nothing else can reach.
+app.get("/api/debug/tool-registry", async (req, res) => {
+  // INTERNAL_BRIDGES registers registry-bridge@internal for this read-only GET;
+  // that identity carries no admin role, so requireAdmin alone would 403 it in
+  // every auth-enabled deployment. Admit exactly that bridge here, and keep the
+  // admin gate for everyone else.
+  if (internalBridgeEmail(req) !== "registry-bridge@internal" && !ctx.requireAdmin(req, res)) return;
+  if (!ctx.dshBridge) return res.status(503).json({ error: "dsh runtime not started" });
+  try {
+    const filter = typeof req.query.filter === "string" ? req.query.filter : "";
+    res.json(await ctx.dshBridge.toolRegistry({ filter }));
+  } catch (err) {
+    res.status(502).json({ error: err?.message || String(err) });
+  }
+});
+// Read-only: the resolved memory coordinates for one fleet member, so "the
+// digest cannot see what the member wrote" is answered by comparing the two
+// roots instead of reading code (align-fleet-member-memory-coordinate 2.1).
+app.get("/api/debug/fleet-memory-coordinate", (req, res) => {
+  if (!ctx.requireAdmin(req, res)) return;
+  const fleetId = typeof req.query.fleetId === "string" ? req.query.fleetId : "";
+  const memberId = typeof req.query.memberId === "string" ? req.query.memberId : "";
+  if (!fleetId || !memberId) return res.status(400).json({ error: "fleetId and memberId are required" });
+  if (typeof ctx.fleetMemoryCoordinate !== "function") return res.status(503).json({ error: "fleet memory not initialized" });
+  res.json(ctx.fleetMemoryCoordinate(fleetId, memberId));
+});
 // Preview drawer file serving — mounted with the other /api routes, BEFORE the
 // static SPA fallback, so the catch-all cannot shadow /api/files.
 registerFileRoutes(ctx);
@@ -579,6 +696,10 @@ registerCellPackRoutes(ctx);
 // here over the shared internal credential (x-facet-token); the report returns
 // in one body and the doc of record stays on the facet side (D1).
 createTrialExecRoutes(app);
+// Fleet bridge (facet-agui-run-and-review): 谦面's AG-UI-typed run lifecycle
+// SSE, resolved by (owner, packId). Same service credential as trial-exec.
+// Read-only — never a write, never a dispatch.
+createFleetBridgeRoutes(app, ctx);
 // Revision governance (harden-agent-runtime-spine, runtime-revision 5.3–5.5):
 // promote/rollback a deployment's running CONFIGURATION. The owner gate is the
 // same one the fleet surface uses; the fingerprint is never minted here — the
@@ -588,7 +709,16 @@ createTrialExecRoutes(app);
 registerRevisionRoutes({
   app,
   getDb: () => getFleetDatabase(),
-  requireOwner: () => (ctx.runtimeOwnerEmail ? { email: ctx.runtimeOwnerEmail } : { email: null, id: "local-owner" }),
+  // Auth off: the requester IS the machine owner. Auth on: identity must come
+  // from the request — a constant runtime owner made the gate always pass.
+  requireOwner: (req) => resolveRevisionOwner(req, {
+    authEnabled: ctx.authEnabled,
+    runtimeOwnerEmail: ctx.runtimeOwnerEmail,
+  }),
+  // A deployment is bound to its creator; admin crosses, legacy owner-less
+  // deployments are reachable only by the cell owner (fail closed otherwise).
+  isAdmin: (req) => (ctx.authEnabled ? ctx.isAdminUser?.(req.user ?? {}) === true : false),
+  cellOwnerEmail: ctx.runtimeOwnerEmail ?? null,
   fingerprintOf: async (_deployment) => {
     try {
       const paths = targetPaths();
@@ -903,8 +1033,21 @@ function computeAuditorFaces() {
 }
 
 async function initDshAgent() {
+  // Wake accounting (openspec: copilot-wake-latency 4.3): everything from the
+  // first profile read to a ready child is one "wake"; splitting it tells a
+  // slow DISK/config apart from a slow spawn/handshake.
+  const wakeStart = Date.now();
+  ctx.wakeStart = wakeStart;
+  // Sub-phase timing (copilot-cold-boot): the whole profile window was one
+  // number; 41 servers measured 78s in it, so each writer names its own cost.
+  const timed = async (label, fn) => {
+    const startedAt = Date.now();
+    const out = await fn();
+    console.log(`[wake-sub] ${label} ${Date.now() - startedAt}ms`);
+    return out;
+  };
   const { DshBridge } = await import("./dsh-bridge.js");
-  const { writeLlmProfile, writeMcpPatch, writeSkillsPatch, writePresetsPatch, writePermissionsPatch, writeToolSearchPatch, writeChartBindPatch, writeUserQuestionsPatch, writePluginSupplyPatch, writeSaveLibraryPatch, writeCostAttributionPatch, ensureCredentialsStore, ensureDshHome, buildScrubbedEnv, knownPresetIds, DEFAULT_AGENT_PRESET, readPatchAuthorizations, authorizationHeadersChanged, personaScopedSkillsEnabled, personaSkillDirs } = await import("./dsh-profile.js");
+  const { writeLlmProfile, writeMcpPatch, writeSkillsPatch, mcpStartupCore: mcpStartupCoreNames, writePresetsPatch, writePermissionsPatch, writeToolSearchPatch, writeChartBindPatch, writeUserQuestionsPatch, writePluginSupplyPatch, writeSaveLibraryPatch, writeCostAttributionPatch, ensureCredentialsStore, ensureDshHome, buildScrubbedEnv, knownPresetIds, DEFAULT_AGENT_PRESET, readPatchAuthorizations, authorizationHeadersChanged, personaScopedSkillsEnabled, personaSkillDirs } = await import("./dsh-profile.js");
 
   // Scaffold $DSH_HOME if it is fresh — a hosted cell's per-user home always
   // is, and dsh refuses to boot a profile that was never materialized.
@@ -920,7 +1063,7 @@ async function initDshAgent() {
   // loads the Volces routes at initialize. The generator's declared
   // list IS the dsh model list (no stock listModels RPC); server.js sources
   // the selector from it (Task 3.3). Empty list = dormant (Task 3.6).
-  const { providers, models } = await writeLlmProfile();
+  const { providers, models } = await timed("llm-profile", () => writeLlmProfile());
   ctx.dshModels = models;
   // Lane lookup for the model-lane breaker (fix-fleet-turn-attribution D2):
   // model id → the provider route that serves it → the lane fingerprint. The
@@ -934,9 +1077,99 @@ async function initDshAgent() {
     Object.fromEntries(models.filter((m) => m.reasoningEfforts?.length).map((m) => [m.id, m.reasoningEfforts])),
   );
 
+  // Cold-boot overlap (2026-12-01): resolving the default route and probing
+  // its lane is a bounded 10s NETWORK call. It used to run after every profile
+  // write; started here it overlaps mcp-compose (~10s) and the skills/presets
+  // writes, so the guard's 2-7s no longer sits on the wake critical path.
+  const modelRoutePromise = (async () => {
+    // Default model: in a cell the user's saved binding wins (it IS this
+    // runtime's configuration); otherwise the persisted Models-page pointer,
+    // else DEFAULT_MODEL env if declared, else the first declared model.
+    let provider = "deepseek-official";
+    let model = "deepseek-v4-flash";
+    if (ctx.dshModels.length) {
+      const llmProviders = await import("./llm-providers.js");
+      const saved = llmProviders.getDefault();
+      const bound = cellUser ? db.getUserModelBinding(cellUser) : null;
+      // bound.provider may carry the legacy id (`volces`) on cells bound before
+      // the rename; compare through the alias so the binding still resolves
+      // (retire-volces-naming D2).
+      const boundModel = bound && ctx.dshModels.find(
+        (m) => m.id === bound.id && m.provider === llmProviders.canonicalProviderId(bound.provider),
+      );
+      let pick =
+        boundModel ||
+        (saved.modelId && ctx.dshModels.find((m) => m.id === saved.modelId)) ||
+        (ctx.DEFAULT_MODEL && ctx.dshModels.find((m) => m.id === ctx.DEFAULT_MODEL)) ||
+        ctx.dshModels[0];
+      // Default-lane guard (add-editable-llm-route, design D5): probe the
+      // resolved default before the bridge bakes it into initialize — a dark
+      // lane here is the 2026-10-01 outage class (every new session fails its
+      // first turn after the re-anchor). Cell bindings are personal choices and
+      // stay unguarded in v1 (the open question in the design); every other
+      // resolution source passes through. Bounded by the guard's TOTAL budget
+      // (LLM_GUARD_TOTAL_BUDGET_MS, default 6s — not per-probe 10s × 4);
+      // inconclusive probes keep the configured default.
+      if (!boundModel) {
+        try {
+          const { guardDefaultLane } = await import("./server/llm-guard.js");
+          const guardOutcome = await timed("llm-guard", () => guardDefaultLane(
+            {
+              dshModels: ctx.dshModels,
+              defaultModel: { id: pick.id, provider: pick.provider, name: pick.name },
+              broadcast: () => {},
+            },
+            { reason: "boot" }
+          ));
+          if (guardOutcome.action === "fell_back") {
+            pick = ctx.dshModels.find((m) => m.id === guardOutcome.to) || pick;
+          }
+        } catch (err) {
+          console.warn(`[llm-guard] boot probe skipped: ${err.message}`);
+        }
+      }
+      // Self-heal a stored default the roster no longer carries (2026-12-01:
+      // the global default pointed at a model the gateway stopped serving, so
+      // every boot "kept the configured default" and the lane stayed dark).
+      // Persisting the resolved pick keeps the Models page honest.
+      if (saved.modelId && !ctx.dshModels.some((m) => m.id === saved.modelId)) {
+        try {
+          llmProviders.setDefault({ providerId: pick.provider, modelId: pick.id });
+          console.log(`[dsh] stored default ${saved.modelId} is not in the roster; default is now ${pick.provider}/${pick.id}`);
+        } catch (err) {
+          console.warn(`[dsh] could not repair the stored default: ${err?.message || err}`);
+        }
+      }
+      provider = pick.provider;
+      model = pick.id;
+      if (boundModel) console.log(`[dsh] cell binding: starting on ${provider}/${model}`);
+      // Restore the persisted thinking level THROUGH THE GATE, never by reading a
+      // key directly (fix-effort-is-per-model-not-per-provider): the level is a
+      // property of one model, so the key is `llm.effort.<provider>.<model>`; the
+      // legacy provider-wide key is a one-shot migration source that this call
+      // also clears. Reading the route-wide key here is what used to restore
+      // model A's level onto model B — the live "does not support reasoning
+      // effort" failure. `declaredLevels` accepts both catalogue shapes.
+      const restored = resolvePersistedEffort({
+        provider,
+        model,
+        declaredEfforts: pick.reasoningEfforts,
+        get: (k) => ctx.db.getPreference(k),
+        set: (k, v) => ctx.db.setPreference(k, v),
+      });
+      ctx.currentEffort = restored.level;
+      if (restored.migrated) {
+        console.log(`[dsh] thinking level migrated to ${provider}/${model} addressing`);
+      }
+    } else {
+      console.warn("[dsh] no LLM keys configured; chat non-functional (static + REST still served)");
+    }
+    return { provider, model };
+  })();
+
   // Seed the dsh-credentials-local store from process.env (design D3) and build
   // a scrubbed child env so the file is the winning key-resolution layer.
-  try { await ensureCredentialsStore({ cellOwnerEmail: cellEmail || null }); } catch (e) { console.warn(`[dsh] credentials store init failed: ${e?.message || e}`); }
+  try { await timed("credentials-store", () => ensureCredentialsStore({ cellOwnerEmail: cellEmail || null })); } catch (e) { console.warn(`[dsh] credentials store init failed: ${e?.message || e}`); }
   const dshChildEnv = buildScrubbedEnv();
 
   // Seed startup MCP configs into the extensions DB so the UI "Installed" tab
@@ -955,38 +1188,122 @@ async function initDshAgent() {
   // preset (add-pack-agent-scoping): a pack persona composes focused with no
   // user action, so a crash-stale full patch cannot survive a restart. A
   // correction is persisted so the picker agrees with the runtime.
-  // Seed the built-in family manager (a custom preset, so no market install).
-  // Making it the DEFAULT only when the current roster already knows it keeps
-  // the boot honest: on the first boot after seeding, the catalog snapshot does
-  // not list it yet, so we fall back to the shipped default and adopt the
-  // manager on the next boot (still opt-out via FAMILY_MANAGER_DEFAULT=0).
-  let managerPreset = null;
-  if (process.env.FAMILY_MANAGER !== "0") {
+  // ── First agent (first-agent-default) ──────────────────────────────────────
+  // The account's default persona is the built-in STEWARD, not the generic
+  // `standard` composition. It is seeded here (a custom preset, so no market
+  // install) and resolved BEFORE any patch is written, because the writers
+  // derive the tool/skill scope from this id.
+  //
+  // Resolution order is owned by resolveFirstAgent (server/family-manager.js):
+  //   explicit pick → installed team-steward pack → built-in steward → standard
+  // The `standard` row stays the composition ROOT (knownPresetIds seeds it) and
+  // the last-resort fallback; it is no longer what a new account starts on.
+  //
+  // Two honesty rules from the old boot survive:
+  //   - an unknown persisted id is still corrected (a departed pack must not
+  //     fail every new session);
+  //   - a deployment can opt out entirely (FIRST_AGENT=standard / off).
+  const FIRST_AGENT_MODE = String(process.env.FIRST_AGENT || "steward").trim().toLowerCase();
+  let stewardPreset = null;
+  if (FIRST_AGENT_MODE !== "off" && process.env.FAMILY_MANAGER !== "0") {
     try {
-      const { ensureFamilyManager } = await import("./server/family-manager.js");
-      managerPreset = ensureFamilyManager(ctx.db);
+      const { ensureHostSteward } = await import("./server/family-manager.js");
+      stewardPreset = ensureHostSteward(ctx.db);
     } catch (e) {
-      console.warn(`[dsh] family manager seed failed: ${e?.message || e}`);
+      console.warn(`[dsh] steward seed failed: ${e?.message || e}`);
     }
   }
-  const managerDefault =
-    process.env.FAMILY_MANAGER_DEFAULT === "1" && managerPreset && knownPresetIds().has(managerPreset.id)
-      ? managerPreset.id
-      : null;
-  const persistedPreset = ctx.db.getPreference("agent.preset") || managerDefault || DEFAULT_AGENT_PRESET;
   const knownPresets = knownPresetIds();
+  // First boot after seeding: the roster is built from the PERSISTED defs file,
+  // so the freshly-seeded steward is not in it yet. APPEND its definition only
+  // (ensurePresetDefinition) — the catalog is not initialized at this point, so
+  // the replacing writer would prune every cloud-sourced preset for this boot.
+  if (stewardPreset?.id && !knownPresets.has(stewardPreset.id)) {
+    try {
+      const { ensurePresetDefinition } = await import("./dsh-profile.js");
+      const { changed } = ensurePresetDefinition({
+        id: stewardPreset.id,
+        name: stewardPreset.name,
+        // The persona TEXT, not a summary: the definition is what the spawn-time
+        // overlay composes, and the first child boots before the catalog refreshes
+        // it. `customPreset` gets the custom-preset focus note appended.
+        persona: stewardPreset.persona,
+        customPreset: true,
+      });
+      knownPresets.add(stewardPreset.id);
+      console.log(
+        `[dsh] first agent definition ${changed ? "added to" : "already in"} the preset roster (${stewardPreset.id})`,
+      );
+    } catch (e) {
+      console.warn(`[dsh] first agent roster sync failed (it may need one restart): ${e?.message || e}`);
+    }
+  }
+  // An installed `team-steward` pack wins over the built-in row: it carries
+  // skills the built-in row has no root for. Roster form of the id, because
+  // that is the alphabet the preset registry accepts.
+  const installedStewardId = ["team-steward"].find((id) => knownPresets.has(id)) ?? null;
+  // What counts as an EXPLICIT pick (first-agent-default):
+  //   - the `agent.preset.explicit` marker, written by a user switch;
+  //   - a persisted preset other than `standard` that the BOOT did not write
+  //     itself (`agent.preset.autoselected` records the boot's own choice, so a
+  //     later `team-steward` install can still upgrade the default).
+  // A persisted `standard` with no marker is the OLD automatic default, so it
+  // migrates once to the steward instead of pinning the account to the plain
+  // assistant forever. (Before this change every boot wrote `standard` here.)
+  const markedExplicit = ctx.db.getPreference("agent.preset.explicit");
+  const autoSelected = ctx.db.getPreference("agent.preset.autoselected");
+  const legacyPreset = ctx.db.getPreference("agent.preset");
+  const explicitPreset =
+    markedExplicit && knownPresets.has(markedExplicit)
+      ? markedExplicit
+      : legacyPreset && legacyPreset !== DEFAULT_AGENT_PRESET && legacyPreset !== autoSelected
+        ? legacyPreset
+        : null;
+  const { id: firstAgentId, source: firstAgentSource } = (
+    await import("./server/family-manager.js")
+  ).resolveFirstAgent({
+    explicitPreset: FIRST_AGENT_MODE === "standard" ? legacyPreset : explicitPreset,
+    builtinId: stewardPreset?.id ?? null,
+    installedStewardId,
+    standardId: DEFAULT_AGENT_PRESET,
+    known: knownPresets,
+  });
+  const persistedPreset = firstAgentId;
   ctx.currentPreset = knownPresets.has(persistedPreset)
     ? persistedPreset
     : knownPresets.has(DEFAULT_AGENT_PRESET)
       ? DEFAULT_AGENT_PRESET
       : [...knownPresets][0] || DEFAULT_AGENT_PRESET;
-  if (ctx.currentPreset !== persistedPreset) {
+  if (ctx.currentPreset !== legacyPreset) {
     ctx.db.setPreference("agent.preset", ctx.currentPreset);
-    console.warn(`[dsh] persisted agent preset '${persistedPreset}' is not available; using '${ctx.currentPreset}'`);
+    console.warn(
+      `[dsh] first agent: ${ctx.currentPreset} (source=${firstAgentSource}` +
+        `${legacyPreset && legacyPreset !== ctx.currentPreset ? `, replaced '${legacyPreset}'` : ""})`,
+    );
+  } else {
+    console.log(`[dsh] first agent: ${ctx.currentPreset} (source=${firstAgentSource})`);
   }
+  // Record the BOOT's own pick so the next boot can tell it from a user pick:
+  // without this, the auto-selected steward reads back as an explicit choice
+  // and a later `team-steward` install could never replace it. Only the
+  // non-explicit sources are stamped; a user pick clears the stamp.
+  try {
+    if (firstAgentSource === "explicit") ctx.db.setPreference("agent.preset.autoselected", null);
+    else ctx.db.setPreference("agent.preset.autoselected", ctx.currentPreset);
+  } catch { /* a preference write failure must not block boot */ }
   // A pack agent selection is a preset choice, so the switcher's agent label
   // follows the preset across restarts instead of resetting to `local`.
   ctx.currentAgentId = ctx.catalogAgentForPreset?.(ctx.currentPreset) ?? "local";
+  // `agent.preset.own` is the landing preset for the plain-assistant row
+  // (`local`): the last NON-persona preset the account used. It is cleared, not
+  // recomputed, when the first agent IS a persona (the steward) — `ownPreset()`
+  // then falls back to the composition root, which is exactly what `local`
+  // means. A stale value from a previous boot must not outlive its validity.
+  if (ctx.currentPreset !== DEFAULT_AGENT_PRESET && firstAgentSource !== "explicit") {
+    try {
+      ctx.db.setPreference("agent.preset.own", null);
+    } catch { /* a preference write failure must not block boot */ }
+  }
 
   // Write the dsh-mcp-client patch overlay (one loader entry per MCP server
   // from mcp.json + DB). The bridge passes it via --patch;
@@ -1004,6 +1321,14 @@ async function initDshAgent() {
   // back to the machine owner key.
   ctx.runtimeOwnerEmail = cellUser || null;
   ctx.runtimeOwnerGroups = cellOwnerGroups;
+  // Shared-knowledge audience ACL (fix-knowledge-search-audience-acl 1.1): the
+  // library MCP child reads the caller's groups so restricted shared pages are
+  // scoped like the REST face. Absent env (auth off / machine owner / first
+  // boot before any group snapshot) = trusted internal caller, v1 whole-account.
+  if (Array.isArray(cellOwnerGroups)) {
+    process.env.LIBRARY_GROUPS = cellOwnerGroups.join(",");
+    if (dshChildEnv) dshChildEnv.LIBRARY_GROUPS = process.env.LIBRARY_GROUPS;
+  }
   // The effective availability the runtime composes with (truthful for the
   // preset-switch patch rewrite, which reproduces the boot profile).
   ctx.runtimeMcpOverlay = cellMcpOverlay || {};
@@ -1012,10 +1337,10 @@ async function initDshAgent() {
   // without a pin or a persisted switch every boot lands there and produced
   // files become unservable (/api/files and the resource save both key off
   // the runtime cwd). Rejections log loudly with the fallback actually used.
-  const bootWorkspace = await resolveBootWorkspace({
+  const bootWorkspace = await timed("boot-workspace", () => resolveBootWorkspace({
     env: process.env,
     getPreference: db.isDbReady() ? (k) => db.getPreference(k) : null,
-  });
+  }));
   for (const r of bootWorkspace.rejected) console.warn(`[workspace] ${r}; falling back`);
   console.log(`[workspace] boot workspace: ${bootWorkspace.path} (source=${bootWorkspace.source})`);
 
@@ -1030,7 +1355,45 @@ async function initDshAgent() {
   // endpoint follow-up once it lands, in the background — boot never waits.
   ctx.firstMarketSync?.then(() => db.isDbReady() && extensionStore.syncMarketRowUrls(getMarketEntries()?.mcpServers ?? [])).catch(() => {});
 
-  let mcpPatchPath = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false" });
+  // Wake metrics (copilot-cold-boot D5): declared server count and, after the
+  // runtime is up, how many HTTP servers were unreachable within the same
+  // startup budget the runtime enforced. Child-side timeouts stay visible in the
+  // cell log; this is the part the parent can observe honestly.
+  // Stored on ctx: the log line lives in startDshRuntime (a different scope),
+  // and a bare local here made that line throw ReferenceError at ready —
+  // "agent init failed" for every cold cell (live 2026-12-01).
+  ctx.wakeMcp = { declared: 0, unreachable: null };
+  // Tiered startup (copilot-cold-boot D2): activation is serial (~1.5s/server),
+  // so boot writes only the core set and the rest join by the existing MCP HMR
+  // hot-swap once the runtime is ready. Requires hot-swap; with
+  // PLATFORM_MCP_HOTSWAP=0 this stays off and the full patch is written at boot.
+  // Tiering and hot-swap are DIFFERENT concerns and used to share one flag:
+  // a boot that writes only the core set and defers the rest, versus whether a
+  // later DB-driven add/remove hot-swaps or restarts the child.
+  //
+  // Production runs PLATFORM_MCP_HOTSWAP=0 (dsh 0.2.2 does not hot-apply
+  // server-set changes, so mutations restart), and tying tiering to it meant
+  // tiering NEVER ran in prod: all 39 servers were composed into the boot patch
+  // and paid for in the handshake (`[wake] total=42377ms spawn+handshake=17652ms
+  // mcp_declared=39 tiered=0`, measured 2026-12-03). The deferred write below
+  // has a 3-attempt retry precisely because a swallowed failure there leaves the
+  // non-core servers — it names fd-open-data-mcp — absent; that repair never ran.
+  //
+  // With hot-swap off the deferred servers cannot join by HMR, so the deferred
+  // write is followed by a child restart: the human already has the workspace by
+  // then, and the restart is the same path a mutation takes.
+  const hotswapDisabled = process.env.PLATFORM_MCP_HOTSWAP === "0";
+  const tieredStartup = process.env.MCP_STARTUP_TIERING !== "0";
+  // One cache for this boot's two compositions (dry-run + final write): they
+  // share installed packs, briefs and bench scope, so the second pass must not
+  // re-read them under contention (cut-cold-wake-latency B3).
+  const composeCache = {};
+  const dryMcp = await timed("mcp-compose", () => writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", dryRun: true, composeCache }));
+  // Stored on ctx: startDshRuntime is a different scope (same class of bug as
+  // wakeMcp below — both were caught by `biome lint server.js`).
+  let mcpEntries = dryMcp.entries;
+  ctx.mcpEntries = mcpEntries;
+  let mcpPatchPath = null;
 
   // Shared MCP satellites (share-mcp-satellites-per-cell 2.1): with a worker
   // pool this cell runs MORE than one dsh runtime, and every runtime used to
@@ -1039,16 +1402,16 @@ async function initDshAgent() {
   // each dsh generation attaches by url. TASK_WORKER_MAX=0 skips this entirely —
   // that is both the byte-identical path and the rollback face.
   try {
-    const { startCellSatelliteHost } = await import("./server/mcp-satellite-wiring.js");
-    const started = await startCellSatelliteHost({
-      patchPath: mcpPatchPath,
+    const { ensureSatelliteHost } = await import("./server/mcp-satellite-wiring.js");
+    const started = await timed("satellite-host", () => ensureSatelliteHost({ ctx, awaitSatellites: false,
+      entries: mcpEntries,
+      sharedNames: dryMcp.shared,
       poolSize: process.env.TASK_WORKER_MAX,
       cellEmail: process.env.CELL_USER_EMAIL || ctx.runtimeOwnerEmail || null,
-    });
+    }));
     if (started.host && started.url) {
       process.env.MCP_SATELLITE_HOST_URL = started.url;
-      ctx.mcpSatelliteHost = started.host;
-      mcpPatchPath = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false" });
+      process.env.MCP_SATELLITE_HOST_TOKEN = started.authToken;
     } else {
       console.log(`[satellite-host] not sharing satellite processes (${started.reason})`);
     }
@@ -1056,6 +1419,19 @@ async function initDshAgent() {
     // Fail-open: the patch keeps its stdio entries, exactly the pre-change shape.
     console.error(`[satellite-host] wiring failed, keeping per-dsh satellites: ${err?.message || err}`);
   }
+
+  // ONE write per wake (copilot-cold-boot D3): the satellite host URL (if any)
+  // is already in env, so this patch is the final shape. The old flow wrote a
+  // pre-host version first and a post-host version second; their bytes differ
+  // by construction, which is why profile reuse could never hit.
+  const finalMcp = await timed("mcp-write", () => writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", returnEntries: true, coreOnly: tieredStartup, composeCache }));
+  mcpPatchPath = finalMcp.patchPath;
+  mcpEntries = finalMcp.entries;
+  ctx.mcpEntries = mcpEntries;
+  ctx.wakeMcp.tiered = tieredStartup;
+  ctx.wakeMcp.deferred = tieredStartup
+    ? mcpEntries.filter((e) => !mcpStartupCoreNames().includes(e?.config?.serverName)).length
+    : 0;
 
   // Write the skill-filesystem config override (customSkillDirs). The dir
   // list is the resource scope (add-pack-agent-scoping): the writer derives
@@ -1067,6 +1443,7 @@ async function initDshAgent() {
   // per-pack root, which also migrates pre-scoping flat installs on this
   // boot (the DB is the durable store — no user action).
   try {
+    const rebuildSkills = async () => {
     const { rebuildFromDb, writeSkill } = await import("./skill-materialize.js");
     if (db.isDbReady()) {
       const { failures } = rebuildFromDb(extensionStore.listCustomSkills);
@@ -1083,10 +1460,12 @@ async function initDshAgent() {
         if (stillDirty.length) console.warn(`[skills] materialization still dirty after retry: ${stillDirty.join(", ")}`);
       }
     }
+    };
+    await timed("skills-materialize", rebuildSkills);
   } catch (e) {
     console.warn(`[skills] materialization dir unavailable: ${e?.message || e}`);
   }
-  const skillsPatchPath = await writeSkillsPatch({ agentPreset: ctx.currentPreset });
+  const skillsPatchPath = await timed("skills-patch", () => writeSkillsPatch({ agentPreset: ctx.currentPreset }));
 
   // Write the preset-roster patch overlay (agent-presets roster + preset
   // bridge plugin). Null = unresolvable shipped preset root; the bridge then
@@ -1099,17 +1478,32 @@ async function initDshAgent() {
   let skillDirsByPreset = null;
   if (personaScopedSkillsEnabled()) {
     skillDirsByPreset = {};
-    for (const pid of knownPresetIds()) {
-      try { skillDirsByPreset[pid] = await personaSkillDirs(pid); }
-      catch (e) { console.warn(`[dsh] scoped skills for ${pid} unavailable: ${e?.message || e}`); skillDirsByPreset[pid] = []; }
-    }
+    // One merged catalog for the whole roster: resolvePersona re-merges the
+    // registry + installed packs + user presets on every call, so deriving
+    // every known preset individually was O(n²) and dominated boot (139
+    // presets, 6.5–6.9s profile). The snapshot is identical to each per-call
+    // read at this point of boot.
+    //
+    // Measured 2026-12-03: this loop was the largest UNATTRIBUTED block of the
+    // wake — `profile=24725ms` against 13.7s of named segments, with the loop
+    // itself behind no `timed()`. It is now its own segment, and it reports the
+    // counts that explain the number rather than just a duration.
+    await timed("persona-skills", async () => {
+      const catalogView = (await import("./catalog.js")).mergedView();
+      const ids = knownPresetIds();
+      for (const pid of ids) {
+        try { skillDirsByPreset[pid] = await personaSkillDirs(pid, { catalogView }); }
+        catch (e) { console.warn(`[dsh] scoped skills for ${pid} unavailable: ${e?.message || e}`); skillDirsByPreset[pid] = []; }
+      }
+      console.log(`[wake-sub] persona-skills detail: ${ids.length} preset(s), ${Object.values(skillDirsByPreset).filter((d) => d && d.length).length} with extra roots`);
+    });
   }
-  const presetsPatchPath = await writePresetsPatch({ skillDirsByPreset });
+  const presetsPatchPath = await timed("presets-patch", () => writePresetsPatch({ skillDirsByPreset }));
   // The permission-mode overlay swaps the bridge row to the subclass that
   // also serves permissions/list + permissions/set (add-permission-mode-
   // selector). Static; always written — an absent permission service inside
   // the child degrades to an empty roster (picker hidden, chat unaffected).
-  const permissionsPatchPath = await writePermissionsPatch();
+  const permissionsPatchPath = await timed("permissions-patch", () => writePermissionsPatch());
   // The tool-search overlay adds one read-only `tool_search` row
   // (add-tool-discovery-layer). Static; always written — its absence merely
   // removes the search tool, never breaks the runtime.
@@ -1136,75 +1530,9 @@ async function initDshAgent() {
   // "no bundles supplied", chat unaffected).
   const pluginSupplyPatchPath = writePluginSupplyPatch();
 
-  // Default model: in a cell the user's saved binding wins (it IS this
-  // runtime's configuration); otherwise the persisted Models-page pointer,
-  // else DEFAULT_MODEL env if declared, else the first declared model.
-  let provider = "deepseek-official";
-  let model = "deepseek-v4-flash";
-  if (ctx.dshModels.length) {
-    const llmProviders = await import("./llm-providers.js");
-    const saved = llmProviders.getDefault();
-    const bound = cellUser ? db.getUserModelBinding(cellUser) : null;
-    // bound.provider may carry the legacy id (`volces`) on cells bound before
-    // the rename; compare through the alias so the binding still resolves
-    // (retire-volces-naming D2).
-    const boundModel = bound && ctx.dshModels.find(
-      (m) => m.id === bound.id && m.provider === llmProviders.canonicalProviderId(bound.provider),
-    );
-    let pick =
-      boundModel ||
-      (saved.modelId && ctx.dshModels.find((m) => m.id === saved.modelId)) ||
-      (ctx.DEFAULT_MODEL && ctx.dshModels.find((m) => m.id === ctx.DEFAULT_MODEL)) ||
-      ctx.dshModels[0];
-    // Default-lane guard (add-editable-llm-route, design D5): probe the
-    // resolved default before the bridge bakes it into initialize — a dark
-    // lane here is the 2026-10-01 outage class (every new session fails its
-    // first turn after the re-anchor). Cell bindings are personal choices and
-    // stay unguarded in v1 (the open question in the design); every other
-    // resolution source passes through. Bounded 10s; inconclusive probes keep
-    // the configured default.
-    if (!boundModel) {
-      try {
-        const { guardDefaultLane } = await import("./server/llm-guard.js");
-        const guardOutcome = await guardDefaultLane(
-          {
-            dshModels: ctx.dshModels,
-            defaultModel: { id: pick.id, provider: pick.provider, name: pick.name },
-            broadcast: () => {},
-          },
-          { reason: "boot" }
-        );
-        if (guardOutcome.action === "fell_back") {
-          pick = ctx.dshModels.find((m) => m.id === guardOutcome.to) || pick;
-        }
-      } catch (err) {
-        console.warn(`[llm-guard] boot probe skipped: ${err.message}`);
-      }
-    }
-    provider = pick.provider;
-    model = pick.id;
-    if (boundModel) console.log(`[dsh] cell binding: starting on ${provider}/${model}`);
-    // Restore the persisted thinking level THROUGH THE GATE, never by reading a
-    // key directly (fix-effort-is-per-model-not-per-provider): the level is a
-    // property of one model, so the key is `llm.effort.<provider>.<model>`; the
-    // legacy provider-wide key is a one-shot migration source that this call
-    // also clears. Reading the route-wide key here is what used to restore
-    // model A's level onto model B — the live "does not support reasoning
-    // effort" failure. `declaredLevels` accepts both catalogue shapes.
-    const restored = resolvePersistedEffort({
-      provider,
-      model,
-      declaredEfforts: pick.reasoningEfforts,
-      get: (k) => ctx.db.getPreference(k),
-      set: (k, v) => ctx.db.setPreference(k, v),
-    });
-    ctx.currentEffort = restored.level;
-    if (restored.migrated) {
-      console.log(`[dsh] thinking level migrated to ${provider}/${model} addressing`);
-    }
-  } else {
-    console.warn("[dsh] no LLM keys configured; chat non-functional (static + REST still served)");
-  }
+  const routedModel = await modelRoutePromise;
+  let provider = routedModel.provider;
+  let model = routedModel.model;
 
   ctx.dshSessionId = "platform-" + randomUUID();
   ctx.dshBridge = new DshBridge({
@@ -1247,13 +1575,54 @@ async function initDshAgent() {
     env: dshChildEnv,
   };
   await startDshRuntime();
+  if (tieredStartup) {
+    // Deferred servers join via the same HMR hot-swap the connector REST lanes
+    // use (mcp.patch.yml is watched). Off the critical path: the human already
+    // has a workspace. Retry: this write is what puts the non-core servers
+    // (fd-open-data-mcp, the data plane) BACK into the shared file after the
+    // core-only boot write; a single swallowed failure would leave them absent
+    // until the next unrelated mutation — exactly the observed flapping.
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const full = await writeMcpPatch({ mcpOverlay: cellMcpOverlay, userGroups: cellOwnerGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: bootWorkspace.path, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", returnEntries: true, deferredTier: true });
+        if (hotswapDisabled) {
+          // No HMR to pick the new bytes up, so the child must be rebuilt to
+          // load the deferred servers. This is the same restart a mutation
+          // takes; the human is already talking to a ready workspace.
+          await timed("mcp-tier-restart", () => ctx.dshBridge.restart({ mcpPatchPath: full.patchPath }));
+          console.log(`[mcp-tier] deferred ${ctx.wakeMcp.deferred} server(s) written and child restarted (${full.entries.length} total, hot-swap off)`);
+          // The `unregistered_mcp` line above is measured on the CORE-ONLY
+          // generation, before this deferred tier exists — it is not evidence
+          // the deferred servers failed. This re-read, AFTER the restart, is the
+          // real answer: did the deferred servers reach the model's roster?
+          // (2026-12-04: the pre-deferred line listed 36 servers and was
+          // mistaken for a registration failure.)
+          try {
+            const { byServer } = await ctx.dshBridge.toolRegistry();
+            const { unregisteredServers } = await import("./lib/wake-metrics.js");
+            const declaredNames = full.entries.map((e) => e?.config?.serverName).filter(Boolean);
+            const missing = [...new Set(unregisteredServers(declaredNames, Object.keys(byServer ?? {})))];
+            console.warn(`[wake] unregistered_after_tier=${missing.length}${missing.length ? ` :: ${missing.join(", ")}` : ""}`);
+          } catch (err) {
+            console.warn(`[wake] post-tier registry read failed: ${err?.message || err}`);
+          }
+        } else {
+          console.log(`[mcp-tier] deferred ${ctx.wakeMcp.deferred} server(s) written for hot-swap (${full.entries.length} total)`);
+        }
+        break;
+      } catch (err) {
+        if (attempt === 3) console.error(`[mcp-tier] deferred full write failed after 3 attempts; non-core MCP servers stay absent: ${err?.message || err}`);
+        else await new Promise((r) => setTimeout(r, 250 * attempt));
+      }
+    }
+  }
   // MCP live-reload (design D1): the REST routes mutate the DB then call this to
   // rewrite mcp.patch.yml in place — cordis-plugin-include/hmr watches that file
   // (confirmed by source inspection; see design Open Question 1) and hot-swaps
   // dsh-mcp-client (disconnect/reconnect the affected server, no process restart).
   // Single-flight mutex + debounce serialize overlapping mutations; restart() is
   // the documented fallback (PLATFORM_MCP_HOTSWAP=0, or hot-swap never settles).
-  const hotswapEnabled = process.env.PLATFORM_MCP_HOTSWAP !== "0";
+  const hotswapEnabled = !hotswapDisabled;
   const HOTSWAP_SETTLE_MS = Number(process.env.PLATFORM_MCP_HOTSWAP_SETTLE_MS || 800);
   // Deterministic credential delivery (add-line-credential-renewal D5, hardened
   // after the fleet-cell incident 2026-10-24 13:46): a renewed credential
@@ -1288,6 +1657,19 @@ async function initDshAgent() {
     maxDeferredMs: 15 * 60 * 1000,
   });
   ctx.drainDeferredCredentialRestart = () => credentialDelivery.drainIfIdle();
+  // Every direct writeMcpPatch caller (cron park, worker slots, chat/session
+  // restore, focus routes) composes through here so a stale child is reloaded
+  // even when the file itself was reused unchanged. dshUpdateMcp keeps its
+  // richer decision (credential diff, settle) and does not use this wrapper.
+  ctx.composeMcpPatch = createStalePatchReloader({
+    getPatchPath: () => ctx.dshBridge?.getMcpPatch?.() ?? null,
+    getChildBytes: () => ctx.dshBridge?.getMcpPatchBytes?.() ?? null,
+    readBytes: (p) => readFileSync(p, "utf8"),
+    markDelivered: (bytes) => ctx.dshBridge?.markMcpPatchDelivered?.(bytes),
+    hotswapEnabled: () => hotswapEnabled,
+    deliver: (patchPath, opts) => credentialDelivery.onCredentialChange(patchPath, opts),
+    isPending: () => credentialDelivery.pending,
+  });
   ctx.dshUpdateMcp = (mcpOverlay, userGroups = null, ownerEmail = undefined) => {
     const update = async () => {
       // ownerEmail undefined = "keep whoever the runtime last served" (global
@@ -1301,19 +1683,52 @@ async function initDshAgent() {
       // 2026-10-24) from "server SET changed" (HMR keeps working as before).
       const prevPatchPath = ctx.dshBridge?.getMcpPatch?.() ?? null;
       const prevAuth = prevPatchPath ? readPatchAuthorizations(prevPatchPath) : null;
+      // Did THIS call change the file? HMR dedupes by content, so a write is
+      // the only thing that makes cordis' watcher fire. An "unchanged" result
+      // with a stale child (bytes below differ) is the silent-stall case: the
+      // child was spawned with older bytes and no write ever refreshed them.
+      let prevBytes = null;
+      if (prevPatchPath) {
+        try { prevBytes = readFileSync(prevPatchPath, "utf8"); } catch { /* no patch yet */ }
+      }
       // The scope filter rides inside the writer keyed off the live preset,
       // so CRUD while focused (add/disable a server, a pack upgrade adding an
       // MCP ref) rewrites the patch focused — the focus survives every
       // mutation without extra bookkeeping (add-pack-agent-scoping D1).
-      const patchPath = await writeMcpPatch({ mcpOverlay, userGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: ctx.dshBridge?.getCwd?.() ?? null, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false" });
+      // `deferredTier: true` — dshUpdateMcp only ever runs on a live runtime
+      // (credential renewal, CRUD, focus switches), so it is the deferred tier
+      // by definition. Without it this rewrite put every remote entry back at
+      // the 4s readiness budget, undoing the tier the deferred write had just
+      // set: with 40 servers that left 21 permanently unable to register
+      // (2026-12-03, fd-open-data-mcp among them).
+      const patchPath = await writeMcpPatch({ mcpOverlay, userGroups, ownerEmail: ctx.runtimeOwnerEmail, agentPreset: ctx.currentPreset, workspace: ctx.dshBridge?.getCwd?.() ?? null, auditorFaces: computeAuditorFaces(), enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false", deferredTier: true });
+      let currentBytes = null;
+      if (patchPath) {
+        try { currentBytes = readFileSync(patchPath, "utf8"); } catch { /* no patch */ }
+      }
+      const patchChanged = prevBytes !== currentBytes;
+      const loadedBytes = ctx.dshBridge?.getMcpPatchBytes?.() ?? null;
+      const childStale = Boolean(patchPath && loadedBytes !== currentBytes);
       const credentialChanged = Boolean(
         prevAuth && patchPath && authorizationHeadersChanged(prevAuth, readPatchAuthorizations(patchPath)),
       );
+      const decision = mcpPatchDeliveryDecision({
+        hotswapEnabled,
+        patchPath,
+        childPatchPath: ctx.dshBridge.getMcpPatch(),
+        patchChanged,
+        childStale,
+        credentialChanged,
+      });
       // HMR only reaches the child if it was spawned WITH this --patch (cordis
-      // watches the file it loaded). A child booted before the first MCP server
-      // existed has no mcp patch on its command line — rewriting the file does
-      // nothing it can see, so that case must fall through to the restart path.
-      if (hotswapEnabled && patchPath && !credentialChanged && ctx.dshBridge.getMcpPatch() === patchPath) {
+      // watches the file it loaded) AND that child has the current bytes. Path
+      // equality alone is not enough: a child booted with older bytes whose
+      // patch was later rewritten (and the watcher missed) stays stale forever
+      // when every subsequent composition reuses the unchanged file.
+      if (decision === "hotswap") {
+        // A changed patch triggers the watcher; record the bytes the child will
+        // hot-swap to so the NEXT unchanged composition does not look stale.
+        if (patchChanged) ctx.dshBridge.markMcpPatchDelivered?.(currentBytes);
         // The patch file was rewritten atomically (temp+rename inside
         // writeMcpPatch); cordis' Chokidar watcher fires refresh() → dsh-mcp-client
         // hot-swaps. No RPC confirms the swap, so settle on a fixed delay — dsh's
@@ -1324,12 +1739,13 @@ async function initDshAgent() {
         return;
       }
       if (patchPath !== undefined) {
-        if (credentialChanged) {
-          // Credential VALUE changed: the delivery controller decides — restart
-          // now when idle, defer to the turn boundary when a round is streaming
-          // (with a hard cap so a wedged stream cannot hold the credential
-          // hostage). Never a bare fire-and-forget restart.
-          await credentialDelivery.onCredentialChange(patchPath);
+        if (credentialChanged || childStale) {
+          // Credential VALUE changed OR the child is behind the file: the
+          // delivery controller decides — restart now when idle, defer to the
+          // turn boundary when a round is streaming (with a hard cap so a
+          // wedged stream cannot hold the patch hostage). Never a bare
+          // fire-and-forget restart.
+          await credentialDelivery.onCredentialChange(patchPath, childStale && !credentialChanged ? { label: "stale patch reload" } : {});
           return;
         }
         // Snapshot-incomparable fallback (fix-wire-install-gate D2): no
@@ -1401,9 +1817,11 @@ async function initDshAgent() {
       if (personaScopedSkillsEnabled()) {
         try {
           const map = {};
+          // Same single-snapshot discipline as boot: one merge for the roster.
+          const catalogView = (await import("./catalog.js")).mergedView();
           for (const pid of knownPresetIds()) {
             try {
-              map[pid] = await personaSkillDirs(pid);
+              map[pid] = await personaSkillDirs(pid, { catalogView });
             } catch (e) {
               console.warn(`[dsh] scoped skills for ${pid} unavailable: ${e?.message || e}`);
               map[pid] = [];
@@ -1487,7 +1905,88 @@ chatHistory.setActivityProbe((id) => ({
 }
 
 async function startDshRuntime() {
+  const spawnStart = Date.now();
+  ctx.wakeProfileMs = spawnStart - (ctx.wakeStart ?? spawnStart);
   await ctx.dshBridge.start();
+  const total = Date.now() - (ctx.wakeStart ?? spawnStart);
+  ctx.wakeTotalMs = total;
+  ctx.wakeSpawnHandshakeMs = Date.now() - spawnStart;
+  ctx.wakeAt = Date.now();
+  // Recent wakes for the health face (last 20 totals/profile). A quantile over
+  // a bounded ring is honest about "recent", unlike an all-time average.
+  if (!ctx.wakeHistory) ctx.wakeHistory = [];
+  ctx.wakeHistory.push({ at: ctx.wakeAt, totalMs: total, profileMs: ctx.wakeProfileMs ?? null });
+  if (ctx.wakeHistory.length > 20) ctx.wakeHistory.shift();
+  if (!ctx.wakeMcp) ctx.wakeMcp = { declared: 0, unreachable: null };
+  const wakeMcp = ctx.wakeMcp;
+  const mcpEntries = ctx.mcpEntries ?? [];
+  wakeMcp.declared = Array.isArray(mcpEntries) ? mcpEntries.length : 0;
+  let budget = 1500;
+  let httpProbeOkNames = [];
+  try {
+    const { mcpStartupBudget } = await import("./dsh-profile.js");
+    budget = mcpStartupBudget();
+    const { probeHttpServersOnce } = await import("./mcp-preflight.js");
+    // Reuse the probe fired by the boot write instead of opening a second
+    // initialize session per server after the child is already up.
+    const probed = await probeHttpServersOnce(mcpEntries, { timeoutMs: budget, concurrency: 4 });
+    wakeMcp.unreachable = probed.filter((r) => r && r.state && r.state !== "ok").length;
+    // Evidence that a server answered initialize: needed below to tell a
+    // connected-but-zero-tool server from one that never connected at all.
+    httpProbeOkNames = probed.filter((r) => r?.state === "ok" && r?.name).map((r) => r.name);
+  } catch (err) {
+    console.warn(`[wake] mcp metrics failed: ${err?.message || err}`);
+  }
+  const hosts = ctx.mcpSatelliteHosts ?? [];
+  const liveCount = hosts.filter((h) => h && h.isStopping?.() !== true).length;
+  ctx.wakeMcp = { ...wakeMcp, budget, timeoutCount: ctx.dshBridge?.startupTimeoutCount?.() ?? null, satelliteHosts: liveCount };
+  console.log(
+    formatWakeLine({
+      totalMs: total,
+      profileMs: ctx.wakeProfileMs,
+      spawnHandshakeMs: ctx.wakeSpawnHandshakeMs,
+      mcpReadyMs: ctx.wakeSpawnHandshakeMs,
+      declared: wakeMcp.declared,
+      unreachable: wakeMcp.unreachable,
+      timeoutCount: ctx.wakeMcp.timeoutCount,
+      budgetMs: budget,
+      tiered: wakeMcp.tiered,
+      deferred: wakeMcp.deferred,
+    }),
+  );
+  // What the model actually got. `declared` is what the patch says; only the
+  // child's roster says whether a server is USABLE, and on 2026-12-03 those two
+  // disagreed for a day (a live-runtime rewrite put every budget back at 4s, so
+  // fd-open-data-mcp was configured 40/40 and registered 0). A warning here is
+  // the difference between "looks configured" and "the user cannot call it".
+  // surface-mcp-declaration-drift: the same comparison now reaches the health
+  // face. A failed registry read is surfaced as known=false, NEVER as an empty
+  // diff — an empty diff read as "no drift" is exactly the false green this
+  // change removes.
+  const declaredNames = mcpEntries.map((e) => e?.config?.serverName).filter(Boolean);
+  try {
+    const { byServer } = await ctx.dshBridge.toolRegistry();
+    // `byServer` keys are the servers that registered; `matches` is capped at
+    // 200 tool names and cannot answer "which servers".
+    const { unregisteredServers, formatUnregisteredLine, declarationDriftFace } = await import("./lib/wake-metrics.js");
+    const missing = unregisteredServers(declaredNames, Object.keys(byServer ?? {}));
+    if (missing.length) console.warn(formatUnregisteredLine(missing));
+    // A declared-but-unregistered http entry whose preflight initialize said
+    // `ok` is CONNECTED with zero tools (transport up, tool sync rolled back),
+    // not absent. Keep those names out of the violation set; the probe exits 2
+    // on them instead of crying wolf about a permanently-red drift.
+    const connectedZeroToolNames = httpProbeOkNames.filter((n) => missing.includes(n));
+    ctx.wakeMcp.declarationDrift = declarationDriftFace({
+      declaredNames,
+      registeredNames: Object.keys(byServer ?? {}),
+      connectedZeroToolNames,
+      known: true,
+    });
+  } catch (err) {
+    console.warn(`[wake] registry read failed: ${err?.message || err}`);
+    const { declarationDriftFace } = await import("./lib/wake-metrics.js");
+    ctx.wakeMcp.declarationDrift = declarationDriftFace({ declaredNames, known: false });
+  }
   // Warm the preset roster cache so the ready sync can answer list_presets
   // without a second bridge round-trip (best-effort: empty roster on failure).
   await ctx.getAgentPresets();
@@ -1597,6 +2096,14 @@ function scheduleDshRuntimeRetry(err) {
 //      the dsh agent is ready (none can be prompted before then).
 server.listen(PORT, HOST, () => {
   console.log(`Platform listening at http://${HOST}:${PORT} (agent init in background)`);
+  // First-paint assets into the page cache before the first human arrives
+  // (copilot-cold-boot D4). Idle-scheduled; failure only logs.
+  const warm = () =>
+    import("./lib/static-warm.js").then(({ warmStaticAssets }) =>
+      warmStaticAssets(new URL("./web/dist", import.meta.url).pathname),
+    ).catch(() => {});
+  if (typeof setImmediate === "function") setImmediate(warm);
+  else void warm();
 });
 
 await chatHistory.initChatHistory();
@@ -1605,11 +2112,35 @@ await chatHistory.initChatHistory();
 // the server continues (chat in-memory, documents disabled).
 await db.initDb();
 
+// Bootstrap built-in entry packs (pack-declared-builtin-surfaces): `knowledge`
+// is now pack-declared, so the default deployment must have its declaration
+// installed or the nav would lose it. Installed when absent, and refreshed when the
+// image's manifest differs from the stored row — the nav reads the stored manifest,
+// so "installed once" left new surfaces invisible until a factory reset
+// (refresh-builtin-pack-manifests-on-boot). An explicit uninstall writes
+// `bootstrap.removed.<packId>` and this skips it forever after — an uninstall must
+// not be undone by the next boot. Display-only: no service, no
+// data (the fd-knowledge backend wires on its own below). `memory` and `zhiyu`
+// graduated onto the same seam (graduate-memory-and-zhiyu-surfaces): their
+// backends (the memory read face, gateway/zhiyu) also wire independently.
+if (db.isDbReady()) {
+  const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
+  // Install when absent, refresh when the image's manifest differs from the stored
+  // one (see server/builtin-pack-bootstrap.js for the tombstone/provenance rules).
+  refreshBuiltinPacks({ db, appDir: APP_DIR });
+}
+
 // Documents (local-extraction library) and the dsh agent both depend only on
 // the db being open — run them concurrently.
 const documentsInit = (async () => {
   if (!db.isDbReady()) return;
   await documents.initStore({ broadcast: ctx.broadcast });
+  try {
+    knowledge.rebuildIndex();
+  } catch (err) {
+    console.warn(`[knowledge] index rebuild skipped: ${err?.message || err}`);
+  }
+  startKnowledgeDigestScheduler();
 })();
 // Degrade, don't die: a failed agent init (e.g. the dsh binary missing in a
 // packaged install) must not take down the listen-first server — static,
@@ -1643,6 +2174,13 @@ startUsagePruneTimer();
 // retain-chat-history 3.6: the session index is the one table that used to grow
 // without bound; its sweep runs on the same daily rhythm as usage telemetry.
 startChatRetentionTimer();
+// Custody backup: daily, only after the customer enables it. dataDir is the cell
+// root (PLATFORM_DATA_DIR is <root>/data).
+startCustodyBackupTimer({
+  db: ctx.db?.getDb?.() ?? ctx.db,
+  cellId: process.env.CELL_ID || "local",
+  dataDir: PLATFORM_DATA_DIR ? path.dirname(PLATFORM_DATA_DIR) : process.cwd(),
+});
 
 // Agent is live: flip readiness and sync any client that connected mid-boot.
 // Only flipped when initDshAgent resolved — a degraded agent stays 503 and
@@ -1676,6 +2214,16 @@ if (process.env.FD_BOT_URL) {
   const { createFdBotHeartbeat } = await import("./server/fd-bot-heartbeat.js");
   ctx.fdBotHeartbeat = createFdBotHeartbeat();
   ctx.fdBotHeartbeat.start();
+}
+
+// Per-tenant IM channel metering (self-serve-channel-onboarding 6.3). Samples
+// fd-bot's cumulative counters and emits one `channel_usage` event per tenant
+// per period to the Wanxing fleet ingest. Ships dark: no fd-bot or no
+// FLEET_INGEST_URL/TOKEN (the common unconfigured deployment) starts nothing.
+if (process.env.FD_BOT_URL && process.env.FLEET_INGEST_URL) {
+  const { createChannelBilling } = await import("./server/channel-billing.js");
+  ctx.channelBilling = createChannelBilling();
+  ctx.channelBilling?.start();
 }
 
 // Cron turn executor: mounted before cron.initCron loads jobs, so a restored
@@ -1967,10 +2515,11 @@ ctx.fleetTurnLedger = createFleetTurnLedger({
     return memoryClient;
   };
   ctx.fleetMemoryCapture = createFleetMemoryCapture({ memory: { async writeFact(f) { const m = await memoryFor(); if (!m) throw new Error("fleet memory off"); await m.writeFact(f); }, async writeSharedPage(f) { const m = await memoryFor(); if (!m) throw new Error("fleet memory off"); await m.writeSharedPage(f); } } });
-  // Fire-and-forget: the seam caller never awaits memory.
-  ctx.captureFleetFact = (fleetId, memberId, kind, title, body) => {
-    void ctx.fleetMemoryCapture?.capture(fleetId, memberId, kind, title, body)?.catch?.(() => {});
-  };
+  // Fire-and-forget by default (most seam callers ignore the promise); the
+  // boolean lets producers that care see a rejected kind (false) vs. a dedup
+  // replay (null).
+  ctx.captureFleetFact = (fleetId, memberId, kind, title, body) =>
+    ctx.fleetMemoryCapture?.capture(fleetId, memberId, kind, title, body)?.catch?.(() => false);
   // Turn settle capture (the seam every member turn passes through): turn
   // outcome + health flips. Wrapped around recordFleetTurnEvent below.
   ctx.captureFleetTurnFact = (job, outcome, meta) => {
@@ -2021,6 +2570,45 @@ ctx.fleetTurnLedger = createFleetTurnLedger({
   // installed. Keeping the lever off is also the rollback: the three-segment
   // path stays the default and stays tested.
   const mergeOwnShared = String(process.env.FD_MEMORY_DIGEST_MERGE_OWN_SHARED ?? "") === "1";
+  // The member's memory-mount coordinate (align-fleet-member-memory-coordinate).
+  // A fleet member's MCP mount writes under `d/<entry.packId>/<agentId>` (the
+  // runner's memoryNamespaceFor), while the digest's own segment reads
+  // `d/<fleetId>/<memberId>`. For an a2a member the mount is the remote
+  // deployment's pack root; for a pack-declared persona the member row carries
+  // pack_id + target_id. Resolve the mount side so the digest can read it too.
+  // Changing the mount to the fleet root would require pushing fleet identity
+  // into the remote agent and would break its deployment-scoped token, so the
+  // invariant is closed on the read side instead (design's explicit fallback).
+  ctx.memberMemoryMount = (memberId) => {
+    if (!memberId) return null;
+    try {
+      const member = getFleetDatabase().getMember(memberId);
+      return memberMountFrom({ member, agents: catalog.listAgents?.() ?? [] });
+    } catch { /* coordinate is best-effort; the digest still renders */ }
+    return null;
+  };
+  // Debug/health face: both sides named, no secrets (change 2.1).
+  ctx.fleetMemoryCoordinate = (fleetId, memberId) =>
+    describeFleetMemoryCoordinate({ fleetId, memberId, mount: ctx.memberMemoryMount(memberId) });
+  // Read the member's mount root as a read-only extra segment. The mount token
+  // is scoped to that member's own agent project — this never widens what one
+  // member can see.
+  const readMemberMountDigest = async (mount, query) => {
+    const cfg = cellMemoryConfig(process.env);
+    const owner = ctx.runtimeOwnerEmail ?? null;
+    if (!cfg || !owner) return null;
+    const tok = await memberTokenFor(cfg, { packId: mount.packId, memberId: mount.agentId, ownerEmail: owner });
+    const u = new URL(`${cfg.url}/digest`);
+    u.searchParams.set("project", mount.agentId);
+    if (query) u.searchParams.set("q", query);
+    u.searchParams.set("k", "5");
+    u.searchParams.set("budget", "800");
+    const res = await fetch(u, { headers: { authorization: `Bearer ${tok}` }, signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return null;
+    const json = await res.json().catch(() => null);
+    const block = typeof json?.digest === "string" ? json.digest : (json?.block ?? "");
+    return typeof block === "string" && block.trim() ? block : null;
+  };
   ctx.fleetMemoryDigest = async (fleetId, memberTitle, memberId = null, scope = "own+shared") => {
     const m = await memoryFor();
     if (!m) return null;
@@ -2030,7 +2618,18 @@ ctx.fleetTurnLedger = createFleetTurnLedger({
       scope,
       ...(mergeOwnShared ? { mergeOwnShared: true } : {}),
     });
-    return typeof out?.block === "string" && out.block.trim() ? out.block : null;
+    const base = typeof out?.block === "string" && out.block.trim() ? out.block : null;
+    let mountBlock = null;
+    if (scope === "own+shared" && memberId) {
+      const mount = ctx.memberMemoryMount(memberId);
+      if (mount && !(mount.packId === fleetId && mount.agentId === memberId)) {
+        try {
+          mountBlock = await readMemberMountDigest(mount, memberTitle ?? "");
+        } catch { /* a missing mount read degrades the section, never the turn */ }
+      }
+    }
+    if (!base && !mountBlock) return null;
+    return [base, mountBlock && `【岗位记忆】\n${mountBlock}`].filter(Boolean).join("\n\n");
   };
 }
 // Settle backstop (agent-fleet-runs): the seam settles after each TURN, but a
@@ -2356,6 +2955,10 @@ await Promise.all([
     // The runner (server/cron-runner.js) executes one bound-session turn:
     // wait-for-idle, preset switch, collector-prompted exchange, persistence.
     runJobTurn: (job, opts) => ctx.runCronJobTurn(job, opts),
+    // The engine's queue watchdog aborts the wedged turn before it settles the
+    // record (fix-task-watchdog-double-finish) — the main-chain counterpart of
+    // the worker pool's per-slot abort.
+    abortTurn: (id, reason) => ctx.abortCronJobTurn?.(id, reason),
     isBusy: () => ctx.isStreaming,
     // Worker-pool occupancy for the fleet stats snapshot; a closure because the
     // pool attaches after this init (unify-wanxing-management-plane).
@@ -2413,6 +3016,9 @@ await Promise.all([
         // bound library collections, searched server-side — rendered AFTER
         // memory in the same ladder; absent provider = no document segment.
         docDigest: ctx.fleetDocDigest ?? null,
+        // Team knowledge PAGES (inject-team-knowledge-into-fleet-context):
+        // boundary-filtered searchConcepts hits, a segment beside memory/doc.
+        knowledgeDigest: ctx.fleetKnowledgeDigest ?? null,
         // Knowledge profile (same change): the member's effective profile —
         // memory off/scope/budget and the collection binding in one lookup;
         // absent = platform defaults.
@@ -2422,6 +3028,19 @@ await Promise.all([
       }),
   }),
 ]);
+// ── Boot self-heals (rewire-fleet-boot-reconcile) ─────────────────────────────
+// Run fleet cadence convergence + interrupted turn event sweep once per boot.
+// Fire-and-forget: failures are logged but never block the server from becoming ready.
+{
+  const { runBootSelfHeals } = await import("./server/boot-selfheals.js");
+  void runBootSelfHeals({
+    db: getFleetDatabase(),
+    cronApi: cron,
+    resolveTarget: (member) => resolveFleetTarget(member, catalog.mergedView()),
+    rosterPresetId,
+    log: console,
+  });
+}
 // Delegation aggregator: hooks the engine AFTER initCron (init clears hook
 // subscribers) — finished manual fan-outs inject the summary turn back into
 // the initiating session; rearm covers groups a restart left pending.
@@ -2438,13 +3057,26 @@ attachDelegationAggregator(ctx).rearm();
 {
   const { effectiveProfile, normalizeKnowledgeProfile } = await import("./server/knowledge-profile.js");
   const { searchLibrary } = await import("./documents-search.js");
+  const { searchConcepts, getConcept } = await import("./knowledge-store.js");
+  const { resolveBoundary } = await import("./server/library-boundary.js");
+  const { buildKnowledgeDigest } = await import("./server/fleet-knowledge.js");
   ctx.fleetKnowledgeProfile = (fleetId, _memberId) => {
     try {
       const fdb = getFleetDatabase();
-      const cellDefault = normalizeKnowledgeProfile(fdb.getCellKnowledgeProfile?.() ?? null);
-      const override = normalizeKnowledgeProfile(fdb.getFleetKnowledgeProfileRaw?.(fleetId) ?? null);
+      const cellRaw = fdb.getCellKnowledgeProfile?.() ?? null;
+      const overrideRaw = fdb.getFleetKnowledgeProfileRaw?.(fleetId) ?? null;
+      const cellDefault = normalizeKnowledgeProfile(cellRaw);
+      const override = normalizeKnowledgeProfile(overrideRaw);
       if (!cellDefault.ok || !override.ok) return null;
-      return effectiveProfile(cellDefault.profile, override.profile);
+      const merged = effectiveProfile(cellDefault.profile, override.profile);
+      if (!merged.ok) return null;
+      // Read policy inheritance (honor-pack-memory-read-policy): fleet override
+      // > pack manifest memory.read > cell default, per sub-key. The pack is the
+      // fleet's installed source template, not the fleet id itself.
+      const packId = fdb.getFleet?.(fleetId)?.sourceTemplate?.packId ?? null;
+      const packManifest = packId ? (db.getInstalledPack(packId)?.manifest ?? null) : null;
+      const read = resolveReadPolicy({ fleetOverride: overrideRaw, packManifest, cellDefault: cellRaw });
+      return applyReadPolicy(merged.profile, read);
     } catch {
       return null;
     }
@@ -2465,6 +3097,27 @@ attachDelegationAggregator(ctx).rearm();
     } catch {
       return null;
     }
+  };
+  // Team knowledge PAGES (inject-team-knowledge-into-fleet-context): the
+  // provider reuses searchConcepts (not searchLibrary — that returns DOCUMENT
+  // chunks). Boundary is the member's team space (project) via the same pure
+  // rule the library MCP uses; a member with no space stays deny-by-default
+  // (conceptInBoundary keeps only the explicit shared bucket) — never the
+  // whole account. groups is the owner identity so a page's audience ACL is
+  // honoured; [] (unknown owner) is fail-closed, not "trusted internal".
+  // Throw propagates to fleet-context, which degrades the segment to absent.
+  ctx.fleetKnowledgeDigest = (fleetId, memberId, memberTitle) => {
+    const q = String(memberTitle ?? "").trim();
+    if (!q) return null;
+    const kp = ctx.fleetKnowledgeProfile(fleetId, memberId);
+    const boundary = resolveBoundary({
+      projectId: kp?.project ?? null,
+      collectionIds: (kp?.collections ?? []).map((r) => r.slice("library:".length)),
+      bound: true,
+    });
+    const groups = ctx.runtimeOwnerEmail ? [ctx.runtimeOwnerEmail] : [];
+    const hits = searchConcepts(q, { limit: 8, groups });
+    return buildKnowledgeDigest(hits, { boundary, getConcept: (id) => getConcept(id, { groups }) });
   };
   // Per-member MCP patch composition (add-member-knowledge-profile): a fleet
   // member persona running on a WORKER SLOT (pinned to that persona for its
@@ -2507,6 +3160,9 @@ attachDelegationAggregator(ctx).rearm();
           const memOn = (kp?.memory?.enabled ?? true) && tenure.active;
           const token = memOn ? await memberTokenFor(cfg, { packId: identity.fleetId, memberId: identity.memberId, ownerEmail: owner }) : null;
           const collections = (kp?.collections ?? []).map((r) => r.slice("library:".length));
+          // The team knowledge space rides the same profile (D1); a member
+          // without one is still stamped LIBRARY_BOUND by the patch writer.
+          const libraryProject = kp?.project ?? null;
           const { writeMemberMcpPatch } = await import("./dsh-profile.js");
           // Per-post server trimming (trim-mcp-injection-per-post 2.2): resolve
           // the preset's declared MCP face from the installed packs and hand it
@@ -2520,7 +3176,7 @@ attachDelegationAggregator(ctx).rearm();
           const isAuditorPost = member?.targetKind === "auditor";
           const auditorFace = isAuditorPost ? auditorMcpFace() : null;
           try {
-            const { memberFaceFor } = await import("./dsh-profile.js");
+            const { memberFaceFor, customMemberFaceFor } = await import("./dsh-profile.js");
             // Auditor override (harden-auditor-runtime-face 2.1): an auditor
             // post's face is the server-derived MAP, not the additive custom-
             // preset derivation. Without it every auditor ran with the full
@@ -2538,6 +3194,23 @@ attachDelegationAggregator(ctx).rearm();
               if (db.isDbReady()) installedPacks = db.listInstalledPacks();
             }
             faceForPreset = memberFaceFor({ targetKind: member?.targetKind, auditorFace, installedPacks });
+            if (!isAuditorPost) {
+              // A custom preset is not an installed pack agent, so
+              // faceForPresetFromPacks answers null and the writer's safety
+              // valve keeps all ~39 servers (live 2026-12-04: deputy declared
+              // fleet + fd-memory, patch carried 39). AND the declared tools
+              // (fleet decision_resolve) fall outside the top-level union, so
+              // register-shadow drops them at registration. Fall back to the
+              // preset's own derived face: mcpTools with FULL_MODE on, else its
+              // declared server list so the declaration still narrows servers.
+              const probe = faceForPreset ? faceForPreset(personaPreset) : null;
+              if (probe === null) {
+                try {
+                  const face = await customMemberFaceFor(personaPreset);
+                  if (face !== null) faceForPreset = () => face;
+                } catch { /* keep the safety valve */ }
+              }
+            }
             if (isAuditorPost) {
               console.log(
                 `[member-patch] ${personaPreset}: auditor post — composing with the derived face ` +
@@ -2553,6 +3226,7 @@ attachDelegationAggregator(ctx).rearm();
             personaPreset,
             memoryToken: token,
             libraryCollections: collections,
+            libraryProject,
             ownerEmail: owner,
             userGroups: null,
             agentPreset: personaPreset,
@@ -2607,7 +3281,7 @@ attachDelegationAggregator(ctx).rearm();
     try {
       if (task?.state === "done") {
         const memberId = task.sourceTag?.memberId ?? task.origin?.fleet?.memberId ?? null;
-        if (memberId) {
+        if (memberId && task.deliveryMode && task.deliveryMode !== "edge") {
           fleetLanesDb.markDelivered(memberId, { sessionId: task.sessionId ?? null });
         }
       }
@@ -2713,13 +3387,13 @@ engine.setMetaFleetResolver((fleetId) => {
     .split(",")
     .map((x) => x.trim())
     .filter(Boolean);
-  if (configured.includes(fleetId)) return true;
+  // Record-first: the fleet record is the authority. Config is fallback only.
   try {
     const fleet = getFleetDatabase().getFleet(fleetId);
-    return fleet?.internal === true || fleet?.meta === true;
-  } catch {
-    return false;
-  }
+    if (fleet?.internal === true) return true;
+  } catch {}
+  // Config fallback: FLEET_META_IDS for migration-period fleets.
+  return configured.includes(fleetId);
 });
 
 // Inbound disposition seam for bots.js guard drops (size/rate) — fire-and-
@@ -2769,13 +3443,80 @@ try {
   const { attachFleetCostDigest } = await import("./server/fleet-cost-digest.js");
   attachFleetCostDigest({
     fleetsDb: getFleetDatabase(),
-    captureFact: (fleetId, memberId, kind, title, body) => {
-      try { ctx.captureFleetFact?.(fleetId, memberId === "fleet" ? null : memberId, kind, title, body); } catch { /* degrade */ }
-    },
+    // Return the capture promise so the sweep can see a rejected kind (false).
+    captureFact: (fleetId, memberId, kind, title, body) =>
+      ctx.captureFleetFact?.(fleetId, memberId === "fleet" ? null : memberId, kind, title, body),
     listActiveFleets: () => getFleetDatabase().listFleets().filter((f) => f.state === "active"),
   });
 } catch (e) {
   console.warn(`[fleet-cost-digest] attach failed (degrade open): ${e?.message || e}`);
+}
+// Team steward weekly sweep (optimize-steward-default-agent P1): per active
+// fleet per ISO week, turn run evidence + the owner's business profile into a
+// SMALL number of evidence-backed proposals (axis-1 evolve team, axis-2 pick a
+// market product) and land them in the existing decision lane. The human still
+// approves; nothing here writes structure or installs. Degrade open; off-switch
+// STEWARD_SWEEP=off (default on).
+try {
+  if (String(process.env.STEWARD_SWEEP || "").toLowerCase() !== "off") {
+    const { attachStewardSweep } = await import("./server/team-steward-sweep.js");
+    const { loadLocalMarketItems } = await import("./server/team-steward-market.js");
+    const { effectiveIntent } = await import("./server/onboarding.js");
+    const { readStewardMemory } = await import("./server/routes/steward.js");
+    const { mergeProfileForMatching } = await import("./server/steward-profile.js");
+    const fleetsDb = getFleetDatabase();
+    // 周扫的业务画像 = 问卷 intent ⊕ 主理人对话中记住的业务（steward_remember）——
+    // 否则「越用越熟」只进了记忆，没进每周的选货/进化建议。degrade-open。
+    const readProfileForSweep = () => {
+      const email = ctx.cellUserEmail ?? null;
+      let intent = {};
+      try { intent = effectiveIntent({ db, email }); } catch { intent = {}; }
+      let memory = {};
+      try { memory = readStewardMemory(email); } catch { memory = {}; }
+      return mergeProfileForMatching({ intent, memory });
+    };
+    attachStewardSweep({
+      fleetsDb,
+      readProfile: readProfileForSweep,
+      listMarket: () => loadLocalMarketItems(),
+      chooseMember: (members) => {
+        const persona = members.find((m) => isPersonaBackedTargetKind(m.target_kind));
+        return (persona ?? members[0])?.id ?? null;
+      },
+      // Land a proposal as an owner-routed decision item. memberId is a REAL
+      // member (the lane UI joins it); provenance lives in detail.proposedBy.
+      propose: async ({ fleetId, memberId, proposal, weekKey }) => {
+        const now = Date.now();
+        fleetsDb.appendDecision({
+          id: `p_${now}_${Math.random().toString(36).slice(2, 8)}`,
+          fleetId,
+          memberId,
+          question: proposal.summary,
+          options: [
+            { value: "approve", label: "采纳" },
+            { value: "reject", label: "驳回" },
+          ],
+          severity: "normal",
+          itemType: "steward-proposal",
+          route: "owner",
+          category: "steward",
+          topicKey: proposal.topicKey,
+          detail: {
+            proposedBy: "platform:steward",
+            kind: proposal.kind,
+            week: weekKey,
+            evidence: proposal.evidence ?? null,
+            why: proposal.why ?? null,
+            coarse: proposal.coarse ?? false,
+            steward: true,
+          },
+          submittedAt: now,
+        });
+      },
+    });
+  }
+} catch (e) {
+  console.warn(`[steward-sweep] attach failed (degrade open): ${e?.message || e}`);
 }
 // Model-surface budget gate (add-model-surface-budget-gate 4.1)：引擎挂 ctx
 // （walk 注记 probe + 结算缝消费都读它），reset 定时器管 UTC 日/月界翻页与
@@ -2787,9 +3528,10 @@ try {
   ctx.modelBudget = createBudgetEngine({ db: getFleetDatabase(), config: budgetConfigFromEnv(process.env) });
   attachModelBudgetReset({
     engine: ctx.modelBudget,
-    captureFact: (report, hot) => {
+    captureFact: async (report, hot) => {
       try {
-        ctx.captureFleetFact?.("fleet", null, "budget", `模型预算日报`, `exhausted=${JSON.stringify(report.exhaustedEvents)} hot=[${hot.map((x) => `${x.model}/${x.tier}/${((x.utilization ?? 0) * 100).toFixed(0)}%`).join(", ")}]`);
+        const ok = await ctx.captureFleetFact?.("fleet", null, "budget", `模型预算日报`, `exhausted=${JSON.stringify(report.exhaustedEvents)} hot=[${hot.map((x) => `${x.model}/${x.tier}/${((x.utilization ?? 0) * 100).toFixed(0)}%`).join(", ")}]`);
+        if (ok === false) console.warn("[model-budget] budget fact rejected by fleet memory (kind=budget fleet=fleet)");
       } catch { /* degrade */ }
     },
   });
@@ -2817,9 +3559,20 @@ async function shutdown() {
   } catch (err) {
     console.error("[shutdown] dsh bridge failed:", err.message);
   }
+  try {
+    const { stopAllSatelliteHosts } = await import("./server/mcp-satellite-wiring.js");
+    await stopAllSatelliteHosts(ctx);
+  } catch (err) {
+    console.error("[shutdown] satellite hosts stop failed:", err.message);
+  }
   process.exit(0);
 }
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 // The satellite host owns child processes; they must not outlive the cell.
-process.on("exit", () => { try { void ctx.mcpSatelliteHost?.stop?.(); } catch { /* best-effort */ } });
+process.on("exit", () => {
+  try {
+    const { stopAllSatelliteHosts } = require("./server/mcp-satellite-wiring.js");
+    void stopAllSatelliteHosts(ctx);
+  } catch { /* best-effort */ }
+});

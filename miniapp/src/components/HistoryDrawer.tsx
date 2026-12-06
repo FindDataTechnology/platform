@@ -20,7 +20,9 @@ import {
   type SessionMeta,
   type ShareInfo,
 } from "@platform/core";
-import { baseUrl, setBaseUrl } from "@/lib/config";
+import { baseUrl, clearToken, setBaseUrl } from "@/lib/config";
+import { recordEmail } from "@/lib/auth";
+import { applyServerChange } from "@/lib/server-switch";
 import { loadResources, subscribeResources } from "@/lib/resources";
 import { runtime } from "@/lib/runtime";
 import { getLastSeen, markSessionSeen, isSessionUnseen } from "@/lib/unread";
@@ -165,10 +167,12 @@ export default function HistoryDrawer({
   const saveServer = () => {
     const next = serverDraft.trim().replace(/\/+$/, "");
     if (!next) return;
-    setBaseUrl(next);
+    const action = applyServerChange(next, baseUrl(), { setBaseUrl, clearToken, recordEmail });
+    if (!action) return;
     setServerDraft(next);
     Taro.showToast({ title: "已保存，重连中…", icon: "none" });
-    runtime.reconnectNow();
+    if (action.kind === "switch") void runtime.switchBase();
+    else runtime.reconnectNow();
   };
 
   const unseenCount = sessions.filter(

@@ -83,6 +83,17 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+// Playwright's `--list` writes diagnostic lines (e.g. "[knowledge] ...") onto
+// stdout ahead of the JSON body, so `> lane-list.json` captures noise before the
+// object and a plain JSON.parse fails. Drop any leading lines until the first
+// line that opens a JSON object.
+// shortcut: only leading noise is stripped; trailing noise would still fail.
+function readJsonReport(path) {
+  const text = readFileSync(path, "utf8");
+  const start = text.search(/^\s*\{/m);
+  return JSON.parse(start > 0 ? text.slice(start) : text);
+}
+
 // Measured over five full runs on 2026-11-13: 4, 5, 6, 6, 8 reds. The band is
 // wide because it tracks runner load, not the code. 10 keeps a little headroom
 // above the observed maximum while staying far below what one shared cause
@@ -144,6 +155,7 @@ const KNOWN_FLAKY = new Set([
   "plugins-supply.spec.js", // 2 reds of 6 (43599124908, 43624475405: "the three supply states render")
   "session-navigation-streaming.spec.js", // 3 reds of 6 (43599124908, 43607929997, 43611482706: "new chat leaves the live turn running")
   "session-open.spec.js", // 3 reds of 6 (43602008389, 43607929997, 43624475405: "switch to an unknown session")
+  "session-ownership.spec.js", // 2026-12-01 run 46653388386 @ dc0e8b3: "a user's turn events never reach the other user's transcript" red attempt 1, passed retry #1 (flaky:2, same commit) — samples bob's turn count then asserts unchanged after a fixed 1500ms; bob's own view ticks under load, count grows with no real leak (REST disjointness still holds)
   // 2026-11-23, measured both ways on the same commit: red on snapshot
   // 463668c22 ("publish: preview never writes…") and green on the next one
   // (881adfe05) with no code change in between — plus 9/9 green standalone
@@ -156,6 +168,15 @@ const KNOWN_FLAKY = new Set([
   // never starts and isStreaming stays false however long the wait is — 30s
   // still timed out while the retry passed in 1s.
   "pack-usage.spec.js", // failed/passed on d0d9c20; ×5 green standalone (5.4/5.1/4.4/4.9/4.9s)
+  // 1023d34, measured on CI twice at the same commit: attempt 1 red on
+  // "selecting a pack role focuses both patches and badges the picker", retry
+  // passed and attempt 2 clean — the red is the preset switch racing a runtime
+  // restart (config-apply logged preset → restart mid-test), not code.
+  "pack-agent-scoping.spec.js", // red attempt 1 / clean attempt 2 on 1023d34, same commit
+  // 1023d34, same shape the other way: attempt 1 clean, attempt 2 red on
+  // "subscribe report ends with the next-steps wizard" (+ a same-second
+  // preset-restart log), retry passed. Same commit, different outcome = flake.
+  "packs.spec.js", // clean attempt 1 / red attempt 2 on 1023d34, same commit
 ]);
 
 // Dropped on the same measurement, because a listed file that never reddens is
@@ -205,7 +226,7 @@ const reports = [];
 for (const p of reportPaths) {
   let parsed;
   try {
-    parsed = JSON.parse(readFileSync(p, "utf8"));
+    parsed = readJsonReport(p);
   } catch (err) {
     // No report = the shard never reached the reporter (server boot failure,
     // timeout, or the artifact upload dying on storage quota — measured
@@ -255,7 +276,7 @@ const unexpected = Array.isArray(failed) && failed.length ? failed.length : (rep
 if (lanePath) {
   let laneReport;
   try {
-    laneReport = JSON.parse(readFileSync(lanePath, "utf8"));
+    laneReport = readJsonReport(lanePath);
   } catch (err) {
     console.error(`✗ cannot read the lane enumeration at ${lanePath}: ${err.message}`);
     console.error("  (the expected file list could not be produced — the verdict is");

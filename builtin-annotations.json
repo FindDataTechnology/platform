@@ -1,5 +1,64 @@
 {
  "entries": {
+    "steward": {
+      "annotation": {
+        "human": {
+          "zh": {
+            "name": "业务管家",
+            "summary": "读/记用户的业务画像（目标/约束/痛点/已有），并按画像粗配市场货架，只推荐不安装。",
+            "whenToUse": "用户描述自己的生意、需要建议或找可用的市场货时。"
+          },
+          "en": {
+            "name": "Business steward",
+            "summary": "Read/write the user's business profile (goals/constraints/pains/assets) and coarsely match the market shelf; recommend, never install."
+          }
+        },
+        "provenance": {
+          "source": "platform-builtin",
+          "updatedAt": "2026-12-01"
+        },
+        "tools": {
+          "steward_profile_read": {
+            "human": {
+              "zh": {
+                "name": "读取业务画像",
+                "summary": "读管家记住的用户业务（目标/约束/痛点/资产）与未采集字段；未采集如实说未采集，不臆填。",
+                "whenToUse": "用户来了先了解背景时。"
+              },
+              "en": {
+                "name": "Read the business profile",
+                "summary": "What the steward remembers (goals/constraints/pains/assets) + fields never captured — state those as 未采集, never fill in."
+              }
+            }
+          },
+          "steward_remember": {
+            "human": {
+              "zh": {
+                "name": "记住业务事实",
+                "summary": "把用户陈述的业务事实并入记忆（列表去重、封顶）。",
+                "whenToUse": "用户说清目标/约束/痛点/资产时。"
+              },
+              "en": {
+                "name": "Merge stated business facts into memory",
+                "summary": "Facts the user stated, merged into memory (deduped, capped)."
+              }
+            }
+          },
+          "steward_market_search": {
+            "human": {
+              "zh": {
+                "name": "粗配市场货架",
+                "summary": "按业务画像与可选自由查询，对市场（公开、排除已装）做粗略匹配；结果只是粗略重叠，去说明，只推荐不安装。"
+              },
+              "en": {
+                "name": "Coarsely match the market shelf",
+                "summary": "Coarse token-overlap match of the public market (installed excluded). Say it is coarse. Recommend, never install."
+              }
+            }
+          }
+        }
+      }
+    },
   "actions": {
    "annotation": {
     "human": {
@@ -702,7 +761,7 @@
     },
     "provenance": {
      "source": "platform-builtin",
-     "updatedAt": "2026-11-24"
+     "updatedAt": "2026-12-01"
     },
     "tools": {
      "fetch_document_file": {
@@ -750,6 +809,204 @@
        "zh": {
         "name": "在资料库里全文检索",
         "summary": "按关键词找内容片段时用；返回带排序的命中片段。"
+       }
+      }
+     },
+     "read_page": {
+      "human": {
+       "en": {
+        "name": "Read a knowledge page",
+        "summary": "One OKF concept: frontmatter, trust tier, lifecycle, backlinks and body."
+       },
+       "zh": {
+        "name": "读一个知识页",
+        "summary": "需要知识页的元数据（信任档/生命周期）与正文、反向链接时用。"
+       }
+      }
+     },
+     "write_page": {
+      "human": {
+       "en": {
+        "name": "Write (or draft) a knowledge page",
+        "summary": "Create or update an OKF concept; new pages land as draft with generated.by."
+       },
+       "zh": {
+        "name": "写知识页（默认草稿）",
+        "summary": "新增或改写知识页时用；新页默认 draft，并记录生成者。"
+       }
+      }
+     },
+     "verify_page": {
+      "human": {
+       "en": {
+        "name": "Human-verify a knowledge page",
+        "summary": "Append a human verification event; agent identities are refused."
+       },
+       "zh": {
+        "name": "人工审核知识页",
+        "summary": "只有人能调用；给页面追加 human:<id> 审核事件。"
+       }
+      }
+     },
+     "link_pages": {
+      "human": {
+       "en": {
+        "name": "Link two knowledge pages",
+        "summary": "Add or remove a concept link; backlinks follow the change."
+       },
+       "zh": {
+        "name": "在知识页之间加/去链接",
+        "summary": "建立或移除概念链接时用；反向链接随之更新。"
+       }
+      }
+     },
+     "search_feed": {
+      "human": {
+       "en": {
+        "name": "Search concepts through a feed",
+        "summary": "Slice-enforced, read-only search restricted to one feed's concepts."
+       },
+       "zh": {
+        "name": "经订阅源检索概念",
+        "summary": "在某个 feed 的切片范围内只读检索，返回带 feed id 与切片哈希的命中。"
+       }
+      }
+     },
+     "read_feed_page": {
+      "human": {
+       "en": {
+        "name": "Read one concept through a feed",
+        "summary": "Slice-enforced read; a deprecated concept resolves to its in-slice replacement."
+       },
+       "zh": {
+        "name": "经订阅源读一个概念",
+        "summary": "在 feed 切片内只读一篇；已弃用的概念在切片内有替代者时解析为替代者。"
+       }
+      }
+     }
+    }
+   }
+  },
+  "flow": {
+   "annotation": {
+    "human": {
+     "en": {
+      "name": "Flow board",
+      "summary": "Flows, their stations and acceptance criteria; cards wait for a human to dispatch and sign off."
+     },
+     "zh": {
+      "name": "流程看板",
+      "summary": "流程与站点判据；卡片由人派单、由人签收。",
+      "whenToUse": "作为 agent 查看流程、建卡、评论或退回自己的卡时。"
+     }
+    },
+    "provenance": {
+     "source": "platform-builtin",
+     "updatedAt": "2026-12-03"
+    },
+    "tools": {
+     "flow_list": {
+      "human": {
+       "en": {
+        "name": "List flows",
+        "summary": "Flow declarations with each station's acceptance criteria."
+       },
+       "zh": {
+        "name": "列出流程",
+        "summary": "查看流程声明与各站点的判据。"
+       }
+      }
+     },
+     "card_list": {
+      "human": {
+       "en": {
+        "name": "List cards",
+        "summary": "Cards on the board, filtered by flow, station, state, or your own."
+       },
+       "zh": {
+        "name": "列出卡片",
+        "summary": "按流程、站点、状态或「只看我的」筛选看板卡片。"
+       }
+      }
+     },
+     "card_show": {
+      "human": {
+       "en": {
+        "name": "Show one card",
+        "summary": "Record, attempt history, reassignment trail and comments."
+       },
+       "zh": {
+        "name": "查看一张卡片",
+        "summary": "读取记录、尝试史、转派轨迹与评论。"
+       }
+      }
+     },
+     "card_create": {
+      "human": {
+       "en": {
+        "name": "Create a card",
+        "summary": "Creates it not started: a human dispatches it; agents cannot."
+       },
+       "zh": {
+        "name": "建一张卡",
+        "summary": "建卡即待安排，由人派单；agent 不能派单。"
+       }
+      }
+     },
+     "card_comment": {
+      "human": {
+       "en": {
+        "name": "Comment on a card",
+        "summary": "Records a comment; never moves the card between stations."
+       },
+       "zh": {
+        "name": "给卡片加评论",
+        "summary": "只追加记录，不改变卡片所在站点或判定。"
+       }
+      }
+     },
+     "card_return": {
+      "human": {
+       "en": {
+        "name": "Return your card",
+        "summary": "Returns your own card to the previous station, with a reason. Dispatch and accept are human-only."
+       },
+       "zh": {
+        "name": "退回自己的卡",
+        "summary": "把自己名下的卡退回上一站点，须写理由；派单与签收只属于人。"
+       }
+      }
+     }
+    }
+   }
+  },
+  "surface": {
+   "annotation": {
+    "human": {
+     "en": {
+      "name": "Surface composition",
+      "summary": "Propose a surface view as a candidate with evidence; the owner accepts, locks or forks."
+     },
+     "zh": {
+      "name": "视图编排",
+      "summary": "以带证据的候选形式提出视图；接受、锁定或分叉由主人经 REST 面决定。",
+      "whenToUse": "真实运行暴露了布局缺口、需要提议一块视图时。"
+     }
+    },
+    "provenance": {
+     "source": "platform-builtin",
+     "updatedAt": "2026-12-03"
+    },
+    "tools": {
+     "surface_compose": {
+      "human": {
+       "en": {
+        "name": "Propose a surface candidate",
+        "summary": "Lands one versioned candidate with evidence. Cannot accept, lock or fork."
+       },
+       "zh": {
+        "name": "提出一个视图候选",
+        "summary": "提交一份带证据的版本化候选；本工具不能接受、锁定或分叉。"
        }
       }
      }

@@ -277,6 +277,18 @@ check("an unreadable lane enumeration is undetermined (exit 2), never green", ()
   assert.match(r.out, /UNDETERMINED/);
 });
 
+// Playwright's `--list` writes log lines onto stdout ahead of the JSON body
+// (CI: `[knowledge] ...` broke a plain JSON.parse). The reader must skip them.
+check("a lane enumeration with a log-prefix line still parses", () => {
+  const shard1 = report({ specs: passingLane(2, 0) });
+  const lane = path.join(tmp, `lane-noisy-${++seq}.json`);
+  const body = JSON.stringify({ suites: passingLane(2).map((s) => ({ file: s.file, specs: [{ file: s.file, title: "case" }] })) });
+  writeFileSync(lane, `[knowledge] loading packs...\n${body}\n`);
+  const r = run([shard1, "--lane", lane]);
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /shard union matches the lane enumeration \(2 files\)/);
+});
+
 // An enumeration that parses but lists NOTHING is the same failure wearing a
 // valid JSON shape. Without this rule, an empty lane compared against an empty
 // report prints "✓ union matches (0 files)" — a vacuous pass, the same family

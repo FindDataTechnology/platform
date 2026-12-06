@@ -50,7 +50,7 @@ let bootLog = "";
 
 async function api(pathname, { method = "GET", user, body } = {}) {
   const headers = {};
-  if (user) headers.cookie = `paas_session=${signSession({ ...user, exp: Math.floor(Date.now() / 1000) + 3600 }, SECRET)}`;
+  if (user) headers.cookie = `paas_session=${signSession({ ...user, iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 3600 }, SECRET)}`;
   if (body !== undefined) headers["content-type"] = "application/json";
   const res = await fetch(`${BASE}${pathname}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   let json = null;
@@ -180,7 +180,7 @@ test.describe("session ownership (two users, auth on)", () => {
       await context.addCookies([
         {
           name: "paas_session",
-          value: signSession({ ...user, exp: Math.floor(Date.now() / 1000) + 3600 }, SECRET),
+          value: signSession({ ...user, iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 3600 }, SECRET),
           url: BASE,
           httpOnly: true,
           sameSite: "Lax",

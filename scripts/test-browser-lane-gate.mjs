@@ -184,6 +184,9 @@ test("no shared endpoint: the stdio lane is byte-identical to the pre-change sha
     args: ["server/browser-mcp.js"],
     env: { BROWSER_OUTPUT_DIR: workspace },
     cwd: REPO_ROOT,
+    // cold-boot tiered MCP startup bounds every server's startup; the browser
+    // lane is no exception (dsh-profile.js applyMcpStartupBudget).
+    startupTimeoutMs: 1500,
   });
 });
 

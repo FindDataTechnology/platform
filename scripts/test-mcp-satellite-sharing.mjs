@@ -30,10 +30,10 @@ const ENTRIES = {
   actions: { command: "node", args: ["server/actions-mcp.js"] },
 };
 
-function makeHome() {
+function makeHome(entries = ENTRIES) {
   const home = mkdtempSync(join(tmpdir(), "satellite-sharing-"));
   mkdirSync(join(home, "profiles", "platform"), { recursive: true });
-  writeFileSync(join(home, "mcp.json"), JSON.stringify({ mcpServers: ENTRIES }, null, 2));
+  writeFileSync(join(home, "mcp.json"), JSON.stringify({ mcpServers: entries }, null, 2));
   return home;
 }
 
@@ -50,7 +50,7 @@ async function patchRows(home) {
 }
 
 async function withEnv(home, env, fn) {
-  const keys = ["DSH_HOME", "MCP_CONFIG_PATH", "DB_PATH", "MCP_SATELLITE_HOST_URL", "BROWSER_LANE", "BROWSER_SHARED_MCP_URL"];
+  const keys = ["DSH_HOME", "MCP_CONFIG_PATH", "DB_PATH", "MCP_SATELLITE_HOST_URL", "BROWSER_LANE", "BROWSER_SHARED_MCP_URL", "MCP_SCOPE_MODE", "CELL_ID"];
   const saved = {};
   for (const k of keys) {
     saved[k] = process.env[k];
@@ -72,7 +72,7 @@ async function withEnv(home, env, fn) {
 
 test("with a host url, shareable servers become url entries and the rest stay stdio", async () => {
   const home = makeHome();
-  const rows = await withEnv(home, { MCP_SATELLITE_HOST_URL: "http://127.0.0.1:19801" }, () => patchRows(home));
+  const rows = await withEnv(home, { MCP_SATELLITE_HOST_URL: "http://127.0.0.1:19801", MCP_SATELLITE_HOST_TOKEN: "host-secret" }, () => patchRows(home));
   const byId = Object.fromEntries(rows.map((r) => [r.id, r.config]));
 
   for (const name of ["fleet", "cron"]) {
@@ -89,6 +89,7 @@ test("with a host url, shareable servers become url entries and the rest stay st
     // path rather than a new one.
     assert.equal(c.failOnStartupError, false, `${name} must degrade, not block startup`);
     assert.equal(c.serverName, name, "dsh keys the roster by serverName");
+    assert.equal(c.headers?.["x-fleet-host-token"], "host-secret", `${name} carries the endpoint credential`);
   }
   // Member-scoped and session-scoped servers are untouched.
   for (const name of ["library", "websearch", "actions"]) {
@@ -105,6 +106,43 @@ test("without a host url the composition is byte-identical stdio", async () => {
   for (const row of rows) {
     assert.equal(row.config.transport, "stdio", `${row.id} stays stdio`);
     assert.equal(row.config.command, "node");
+  }
+});
+
+// A cell can host multiple fleets/tenants, so a cell- or tenant-scoped server
+// must not be hoisted into the one per-cell satellite host. Mode off keeps the
+// pre-change behavior byte-identical.
+const SCOPED_ENTRIES = {
+  fleet: { command: "node", args: ["server/fleet-mcp.js"], mcpScope: "cell" },
+  cron: { command: "node", args: ["server/cron-mcp.js"], mcpScope: "tenant" },
+  delegation: { command: "node", args: ["server/delegation-mcp.js"] },
+};
+
+test("cell/tenant-scoped servers stay per-runtime when MCP_SCOPE_MODE is on", async () => {
+  const home = makeHome(SCOPED_ENTRIES);
+  const rows = await withEnv(
+    home,
+    { MCP_SATELLITE_HOST_URL: "http://127.0.0.1:19802", MCP_SCOPE_MODE: "cell" },
+    () => patchRows(home),
+  );
+  const byId = Object.fromEntries(rows.map((r) => [r.id, r.config]));
+  for (const name of ["fleet", "cron"]) {
+    assert.equal(byId[`mcp-${name}`].transport, "stdio", `${name} is scoped and must not ride the shared host`);
+    assert.equal(byId[`mcp-${name}`].command, "node");
+  }
+  assert.equal(byId["mcp-delegation"].transport, "streamable-http", "shared (absent scope) still rides the host");
+});
+
+test("scope mode off keeps cell/tenant servers shareable (byte-identical)", async () => {
+  const home = makeHome(SCOPED_ENTRIES);
+  const rows = await withEnv(
+    home,
+    { MCP_SATELLITE_HOST_URL: "http://127.0.0.1:19803" },
+    () => patchRows(home),
+  );
+  const byId = Object.fromEntries(rows.map((r) => [r.id, r.config]));
+  for (const name of ["fleet", "cron", "delegation"]) {
+    assert.equal(byId[`mcp-${name}`].transport, "streamable-http", `${name} keeps pre-change sharing with mode off`);
   }
 });
 

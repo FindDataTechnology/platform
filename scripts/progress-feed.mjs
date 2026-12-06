@@ -26,9 +26,9 @@
 //   FEED_AS_OF          覆盖 as_of（测试用，ISO 字符串）
 
 import { execFileSync } from "node:child_process";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 
 const SCRIPT = "progress-feed";
 
@@ -301,6 +301,5 @@ async function main() {
 // Only run when invoked directly: a test suite imports the pure functions
 // above, and an unguarded top-level await would execute main() (and try to POST
 // to a memory service) the moment it is imported.
-const invokedDirectly =
-  process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
+const invokedDirectly = isEntrypoint(import.meta.url);
 if (invokedDirectly) await main();

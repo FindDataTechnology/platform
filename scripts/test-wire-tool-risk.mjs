@@ -144,6 +144,7 @@ test("B: source tool-surface.json tool_risk equals the vendored snapshot (skips 
     t.skip("wire MCP checkouts not present");
     return;
   }
+  const annotations = refresh.readSourceAnnotations();
   const drift = [];
   const sourceNames = Object.keys(tools).sort();
   for (const name of new Set([...sourceNames, ...snapshot.WIRE_WRITE_TOOLS])) {
@@ -157,5 +158,17 @@ test("B: source tool-surface.json tool_risk equals the vendored snapshot (skips 
   }
   assert.deepEqual(drift, [], `snapshot drift — run scripts/refresh-wire-tool-surface.mjs:\n  ${drift.join("\n  ")}`);
   // And the rendered module is what the script would write today.
-  assert.equal(`${refresh.renderSnapshot(tools)}\n`, refresh.currentSnapshot());
+  assert.equal(`${refresh.renderSnapshot(tools, annotations.byServer)}\n`, refresh.currentSnapshot());
+});
+
+test("B: ERP tool_annotations map to the vendored TOOL_RISK_BY_SERVER (skips without checkout)", (t) => {
+  const { byServer, missing } = refresh.readSourceAnnotations();
+  if (missing.length) {
+    t.diagnostic(`SKIP: no ERP checkout (set FD_ERP_LEDGER_MCP_DIR to run)`);
+    t.skip("fd-erp-ledger-mcp checkout not present");
+    return;
+  }
+  assert.deepEqual(byServer["fd-erp-ledger-mcp"], snapshot.TOOL_RISK_BY_SERVER["fd-erp-ledger-mcp"]);
+  const risks = new Set(Object.values(snapshot.TOOL_RISK_BY_SERVER["fd-erp-ledger-mcp"]));
+  assert.deepEqual([...risks].sort(), ["destructive", "read", "write"], "all three classes must be present");
 });

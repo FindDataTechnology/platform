@@ -47,7 +47,7 @@ assert.ok(EMAIL, "RESOURCES_PROBE_EMAIL is required (the cell owner's email)");
 
 const cookie = sessionCookie(
   "paas_session",
-  { email: EMAIL, groups: ["admin"], exp: Math.floor(Date.now() / 1000) + 1800 },
+  { email: EMAIL, groups: ["admin"], iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 1800 },
   SECRET,
   1_800_000,
 ).split(";")[0];

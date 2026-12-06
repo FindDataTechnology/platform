@@ -17,12 +17,15 @@
 // 不会假绿（漏兜底 = 片段里没有 `??`/`||`）。
 
 import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-// 命中即要求兜底的数组字段（`facets.lines` / `facets.domains`）。
-export const GUARDED_FIELDS = ["lines", "domains"];
+// 命中即要求兜底的数组字段。按仓内 facet schema 枚举（web/src/lib/packs-api.ts
+// 的 `PackFacets` 数组轴 + facet 契约 facets.categories + 事故里出现过的
+// categories/tags mock 轴）。漏一个 = 事故换个字段名再来一次。
+export const GUARDED_FIELDS = ["lines", "domains", "vocabulary", "categories", "tags"];
 export const SCAN_ROOT = path.join(REPO, "web", "src");
 
 function* walk(dir) {
@@ -83,4 +86,4 @@ function main() {
   process.exit(1);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (isEntrypoint(import.meta.url)) main();

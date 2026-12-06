@@ -30,9 +30,12 @@ export function createTaskFlowDatabase({ file } = {}) {
     flow_id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     stations TEXT NOT NULL DEFAULT '[]',
+    owner TEXT,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   )`);
+  // Existing databases: add the owner column without a migration chain.
+  try { db.exec("ALTER TABLE task_flows ADD COLUMN owner TEXT"); } catch { /* already present */ }
 
   // Card dependencies (task-flow-board: blockedBy). The dependant is a TASK id,
   // because a card IS a task (design D1) — a separate card table would be a
@@ -44,6 +47,24 @@ export function createTaskFlowDatabase({ file } = {}) {
     PRIMARY KEY (task_id, blocked_by)
   )`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_task_card_deps_blocked_by ON task_card_deps(blocked_by)`);
+
+  // Card comments (improve-flow-board-and-projects D6): append-only, and NOT in
+  // the task record. saveTasks() rewrites the whole tasks Map on every save, so
+  // a comment stored inside a record would be re-serialized on every unrelated
+  // tick and could be lost to a concurrent append; it must also outlive the
+  // execution history it annotates.
+  //
+  // No UPDATE and no DELETE by design: a comment is a record, and deleting a
+  // record is tampering with the ledger. Cleanup, if ever needed, is an
+  // operator script, not a UI action.
+  db.exec(`CREATE TABLE IF NOT EXISTS flow_card_comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id TEXT NOT NULL,
+    author TEXT,
+    body TEXT NOT NULL,
+    at INTEGER NOT NULL
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_flow_card_comments_task ON flow_card_comments(task_id, at)`);
 
   // Reassignment trail. NOT in the task's history[] on purpose: that array is
   // EXECUTION history, and history-kinds.js records the day a well-meant note
@@ -115,6 +136,7 @@ export function createTaskFlowDatabase({ file } = {}) {
     flowId: row.flow_id,
     name: row.name,
     stations: safeParse(row.stations, []),
+    owner: row.owner ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   });
@@ -136,9 +158,10 @@ export function createTaskFlowDatabase({ file } = {}) {
       const now = Date.now();
       const existing = db.prepare("SELECT created_at FROM task_flows WHERE flow_id = ?").get(flow.flowId);
       db.prepare(
-        `INSERT INTO task_flows (flow_id, name, stations, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(flow_id) DO UPDATE SET name = excluded.name, stations = excluded.stations, updated_at = excluded.updated_at`,
-      ).run(flow.flowId, flow.name, JSON.stringify(flow.stations ?? []), existing?.created_at ?? now, now);
+        `INSERT INTO task_flows (flow_id, name, stations, owner, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(flow_id) DO UPDATE SET name = excluded.name, stations = excluded.stations,
+           owner = COALESCE(excluded.owner, task_flows.owner), updated_at = excluded.updated_at`,
+      ).run(flow.flowId, flow.name, JSON.stringify(flow.stations ?? []), flow.owner ?? null, existing?.created_at ?? now, now);
       return this.getFlow(flow.flowId);
     },
 
@@ -193,6 +216,43 @@ export function createTaskFlowDatabase({ file } = {}) {
         actor: r.actor,
         reason: r.reason,
       }));
+    },
+
+    // ── Card comments (append-only) ─────────────────────────────────────────
+
+    /** Append one comment. Returns the stored row. */
+    addComment({ taskId, author = null, body }) {
+      const at = Date.now();
+      const info = db
+        .prepare(`INSERT INTO flow_card_comments (task_id, author, body, at) VALUES (?, ?, ?, ?)`)
+        .run(taskId, author, String(body), at);
+      return { id: info.lastInsertRowid, taskId, author, body: String(body), at };
+    },
+
+    /**
+     * Newest `limit` comments for a card, in chronological order.
+     *
+     * `omitted` reports how many older rows were cut, because a silently
+     * truncated list reads as "that is all there was" — the same reason the
+     * board read reports `unscoped`. A read failure THROWS: an empty array
+     * would be indistinguishable from "no comments", which is the defect the
+     * platform spec keeps writing rules against.
+     */
+    commentsOf(taskId, { limit = 200 } = {}) {
+      // Keep the newest `limit` but return them oldest-first, so the reader
+      // renders a conversation rather than a reversed one. `omitted` is the
+      // count of older rows the caller did not get to see.
+      const rows = db
+        .prepare(`SELECT * FROM flow_card_comments WHERE task_id = ? ORDER BY at DESC, id DESC LIMIT ?`)
+        .all(taskId, limit + 1)
+        .reverse();
+      const omitted = Math.max(0, rows.length - limit);
+      const kept = omitted ? rows.slice(omitted) : rows;
+      const sum = db.prepare(`SELECT COUNT(*) AS n FROM flow_card_comments WHERE task_id = ?`).get(taskId).n;
+      return {
+        items: kept.map((r) => ({ id: r.id, taskId: r.task_id, author: r.author, body: r.body, at: r.at })),
+        omitted: sum - kept.length,
+      };
     },
 
     /** Stamped completion cost for a set of cards (board read path: no IO beyond this). */

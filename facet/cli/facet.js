@@ -15,7 +15,7 @@
 //   npx @finddatatechnology/facet install <packRef> [--target …] [--project <dir>]
 //   npx @finddatatechnology/facet connect [--key wgk-…] [--clear] [--show]
 
-import { realpathSync, readFileSync } from "node:fs";
+import { realpathSync, readFileSync, readdirSync } from "node:fs";
 import { chmod, mkdir, readFile, rm, writeFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import crypto from "node:crypto";
@@ -23,7 +23,19 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { LANE, LANE_LABEL, findCapability, selectLane } from "./mcp-auth-capability.js";
+import { loadBindings, upsertBinding, removeBinding, resolveBinding } from "./key-bindings.mjs";
+import { startWireBridge } from "./wire-bridge.mjs";
 import { validateListing } from "@finddatatechnology/run-card";
+import {
+  FACET_MODULE_KINDS,
+  moduleEntries,
+  moduleFilePath,
+  renderModuleEntry,
+  upsertModuleBlock,
+} from "../../lib/harness-modules.js";
+import { moduleTarget, skillRouterCapability } from "../../lib/harness-catalog.js";
+import * as appliedLedger from "../../lib/applied-ledger.js";
+import * as skillRouter from "../../skill-materialize.js";
 
 // Version lives in package.json only — a hardcoded copy shipped 0.1.0 for
 // three releases (caught by `npx @finddatatechnology/facet@0.1.2 --version`).
@@ -55,10 +67,11 @@ const DEFAULT_OAUTH_SCOPE = "openid gateway:access offline_access";
 const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者偏好
 
 用法：
-  facet install <packRef> [--target CC|cursor|zcode|codex|gemini-cli|qwen|opencode|qoder|pi|openclaw|hermes|trae|workbuddy]
+  facet install <packRef> [--target claude-code|cursor|zcode|codex|gemini-cli|qwen|opencode|qoder|pi|openclaw|hermes|trae|workbuddy]
                           [--project <dir>] [--base <url>] [--registry <url>]
                           [--write-mcp|--no-write-mcp] [--oauth [--oauth-client <id>]]
   facet update [packRef] [--target <t>] [--base <url>]   # 重取最新版快照（无订阅副作用）
+  facet uninstall <packRef> [--target <t>] [--force]   # 只撤台账登记过的字节（MCP 配置不动）
   facet list [--base <url>] [--line <l>] [--limit <n>] [--json]     # 列目录（不知 id 时用）
   facet search <关键词> [--base <url>] [--line <l>] [--limit <n>] [--json]
   facet auth [packRef] [--target <t>] [--project <dir>] [--write-mcp]
@@ -67,6 +80,8 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
   facet prefs <agent-slug> [--key sk-…] [--wanxing <url>]
                           [--set-callback <url> <secret>] [--set-reap <minutes>]
                           [--clear callback|reap|all] [--show]
+  facet router on|off [--direct <skill>[,<skill>…]] [--status]
+                          # 本地技能路由开关（harness-skill-router）；--direct 列保持直连的技能
   facet key provision [--target <t>] [--key sk-…] [--router <url>]
                           [--email <e> --password <p>] [--group <id>] [--name <n>]
   facet key status [--key sk-…] [--router <url>]
@@ -76,7 +91,7 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
   facet help | --version
 
   <packRef>  智能体 id（市场详情页可见）或含 id 的 URL
-  --target   安装目标（默认 CC）：写技能到目标编辑器的技能目录
+  --target   安装目标（默认 claude-code；CC 是别名）：写技能到目标编辑器的技能目录
   --project  项目级安装：写进 <dir>/<dotdir>/skills/ 而非用户级目录
   --base     谦面地址（默认 ${DEFAULT_BASE}）
   --registry 注册处地址——打印 MCP 端点；connect 用它验活与铸造
@@ -108,7 +123,7 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
   注：sk-（模型调用）与 facet connect 铸的 wgk-（工具面调用）是不同域，不能互换。
 
 目标布局（技能同为 <dotdir>/skills/<skill>/SKILL.md）：
-  CC ~/.claude/skills/…   cursor  ~/.cursor/skills/…
+  claude-code ~/.claude/skills/…   cursor  ~/.cursor/skills/…
   zcode       ~/.zcode/skills/…    codex   ~/.codex/skills/…
   gemini-cli  ~/.gemini/skills/…   workbuddy  ~/.workbuddy/skills/…
   （项目级均为 <dir>/<dotdir>/skills/…；workbuddy 的 MCP 配置同为 .workbuddy 下：
@@ -159,6 +174,11 @@ function parseArgs(argv) {
     else if (a === "--limit") out.limit = rest.shift();
     else if (a === "--line") out.line = rest.shift();
     else if (a === "--species") out.species = rest.shift();
+    else if (a === "--direct") out.direct = String(rest.shift() ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    else if (a === "--status") {
+      out.showStatus = true;
+      out.status = true;
+    }
     else if (a === "--json") out.json = true;
     else if (a === "--new") out.fresh = true;
     else if (a === "--set-callback") {
@@ -173,13 +193,18 @@ function parseArgs(argv) {
     else if (a === "--write-mcp") out.writeMcp = true;
     else if (a === "--no-write-mcp") out.noWriteMcp = true;
     else if (a === "--oauth") out.oauth = true;
+    else if (a === "--force") out.force = true;
     else if (a === "--oauth-client") out.oauthClient = rest.shift();
     else if (a === "--refresh") out.refresh = true;
-    else if (a === "--status") out.status = true;
     else if (a === "--self-test") out.selfTest = true;
     else if (a === "--server") out.server = rest.shift();
     else if (a === "--auth-url") out.authUrl = rest.shift();
     else if (a === "--router") out.router = rest.shift();
+    else if (a === "--task") out.task = rest.shift();
+    else if (a === "--model") out.model = rest.shift();
+    else if (a === "--port") out.port = Number(rest.shift());
+    else if (a === "--unbind") out.unbind = true;
+    else if (a === "--bind-list") out.bindList = true;
     else if (a === "--email") out.email = rest.shift();
     else if (a === "--password") out.password = rest.shift();
     else if (a === "--group") out.group = rest.shift();
@@ -196,6 +221,7 @@ function parseArgs(argv) {
     out.subcommand = out.packRef;
     out.packRef = null;
   }
+  out.target = normalizeTarget(out.target);
   return out;
 }
 
@@ -218,6 +244,15 @@ function extractPackId(ref) {
 // directories and native MCP config paths from its own facts table, and
 // scripts/test-facet-docs-facts.mjs asserts the two tables are equal — the
 // docs cannot drift from the shipped CLI.
+// Accepted spellings for --target. The shipped table keys are the canonical
+// ids; anything else is matched case-insensitively so `--target CC` (the form
+// the help used to advertise) lands on claude-code instead of erroring.
+const TARGET_ALIASES = { cc: "claude-code" };
+function normalizeTarget(target) {
+  const key = String(target ?? "").trim().toLowerCase();
+  return TARGET_ALIASES[key] ?? key;
+}
+
 const SKILLS_SUBDIR = {
   "claude-code": ".claude",
   cursor: ".cursor",
@@ -316,7 +351,9 @@ const MCP_TARGETS = {
   // own store rather than a file we can safely hand-edit. The CLI path is
   // recorded so writeMcpConfig can delegate instead of writing JSON here.
   qoder: {
-    cli: (url, headers) => ["mcp", "add-json", "facet", JSON.stringify({ type: "http", url, headers }), "--scope", "user"],
+    // The executable is `qodercli`, not the target id — spawn uses this.
+    command: "qodercli",
+    cli: (url, headers, name) => ["mcp", "add-json", name, JSON.stringify({ type: "http", url, headers }), "--scope", process.env.FACET_QODER_SCOPE || "user"],
   },
   // pi: mcp.json maps name -> {url, headers}; no wrapper object.
   pi: {
@@ -460,19 +497,44 @@ async function upsertTomlMcp(file, name, url, headers) {
   return file;
 }
 
-// Write the pack's MCP references into the target's native config. Returns
-// the list of files written (for the CLI's report). Project-level writes go
-// to whichever targets declare a projectFile (CC: <dir>/.mcp.json,
-// WorkBuddy: <dir>/.workbuddy/mcp.json); the rest are user-level only.
-async function writeMcpConfig(target, { registry, servers, key, project, oauth }) {
+// One resolution per reference, taken from the pack detail the server resolved
+// (openspec: pack-face-references). The CLI never builds `${registry}/<name>/mcp`
+// itself — for a face that would land on the backend's full tool surface.
+function referenceEndpoint(ref) {
+  const url = ref?.resolvedEndpoint;
+  return typeof url === "string" && url ? url : null;
+}
+
+function isBuiltinLocal(ref) {
+  return ref?.resolvedKind === "builtin-local";
+}
+
+// Write the pack's MCP references into the target's native config. Returns the
+// files written plus the references the server gave no resolution for (those
+// are reported honestly, never guessed). Project-level writes go to whichever
+// targets declare a projectFile (CC: <dir>/.mcp.json, WorkBuddy:
+// <dir>/.workbuddy/mcp.json); the rest are user-level only.
+async function writeMcpConfig(target, { servers, key, project, oauth }) {
   const t = MCP_TARGETS[target];
   if (!t) throw new Error(`目标「${target}」没有 MCP 配置约定`);
   if (oauth && !t.entryOauth) {
     throw new Error(`目标「${target}」未证实免键(OAuth)连接面——免键车道目前仅 workbuddy；其余目标用 wgk- 调用键（facet connect 铸键）。`);
   }
   const files = [];
+  const unresolved = [];
   for (const s of servers) {
-    const url = `${registry}/${s.registryName}/mcp`;
+    if (isBuiltinLocal(s)) {
+      // 内置能力：只在该平台宿主内可用，不写入第三方 harness 配置。
+      unresolved.push(`「${s.registryName}」内置能力仅在该平台宿主内可用`);
+      continue;
+    }
+    const url = referenceEndpoint(s);
+    if (!url) {
+      // 服务端未给出解析端点：如实报告，不本地拼 `${registry}/${name}/mcp`
+      // （那对 face 会静默接到后端全集，正是本能力要拦的形态）。
+      unresolved.push(`「${s.registryName}」服务端未给出解析端点——不本地猜测，未写入`);
+      continue;
+    }
     if (oauth) {
       if (!t.json) throw new Error(`目标「${target}」的免键(OAuth)写入面只有 JSON 形态；YAML 目标请用 wgk- 调用键`);
       const clientId = typeof oauth === "string" ? oauth : DEFAULT_OAUTH_CLIENT_ID;
@@ -487,9 +549,16 @@ async function writeMcpConfig(target, { registry, servers, key, project, oauth }
     // registry is account-scoped, so a file we write may never be read.
     if (t.cli) {
       const { spawnSync } = await import("node:child_process");
-      const r = spawnSync(target, t.cli(url, headers), { encoding: "utf8", shell: process.platform === "win32" });
-      if (r.status !== 0) throw new Error(`${target} 拒绝写入 MCP 配置：${String(r.stderr || r.stdout || "").trim().slice(0, 200)}`);
-      files.push(`${target} mcp add-json ${s.registryName}`);
+      const cmd = t.command ?? target;
+      const r = spawnSync(cmd, t.cli(url, headers, s.registryName), { encoding: "utf8", shell: process.platform === "win32" });
+      const cliOut = String(r.stderr || r.stdout || "");
+      // qodercli upserts the entry and then exits non-zero with "already
+      // exists" when the key pre-existed (idempotency bug, verified 2026-12-02).
+      // The entry IS written, so this is success, not a refusal.
+      if (r.status !== 0 && !/already exists/i.test(cliOut)) {
+        throw new Error(`${cmd} 拒绝写入 MCP 配置：${cliOut.trim().slice(0, 200)}`);
+      }
+      files.push(`${cmd} mcp add-json ${s.registryName}`);
       continue;
     }
     if (t.yaml) files.push(await upsertYamlMcp(t.userFile(), t.yaml, s.registryName, t.entry(url, headers)));
@@ -499,7 +568,7 @@ async function writeMcpConfig(target, { registry, servers, key, project, oauth }
       files.push(await upsertJsonMcp(file, t.json.container, t.json.key, s.registryName, t.entry(url, headers)));
     }
   }
-  return files;
+  return { files, unresolved };
 }
 
 function targetDir({ target, project }) {
@@ -552,6 +621,32 @@ async function saveInstalled(installs) {
 
 const installKey = (r) => `${r.packId}\u0000${r.target}\u0000${r.scope}\u0000${r.project ?? ""}`;
 
+// Skill-routing state is subscriber-local, like the cell preference: a pack
+// cannot force routing. The server may hand down the same state in a future
+// payload; until then this file is the CLI's own source of truth.
+export function skillRouterStatePath() {
+  return process.env.FACET_SKILL_ROUTER_STATE || path.join(HOME(), ".facet", "skill-router.json");
+}
+
+export async function readSkillRouterState() {
+  try {
+    const doc = JSON.parse(await readFile(skillRouterStatePath(), "utf8"));
+    return {
+      enabled: doc?.enabled === true,
+      direct: Array.isArray(doc?.direct) ? doc.direct.filter((n) => typeof n === "string" && n) : [],
+    };
+  } catch {
+    return { enabled: false, direct: [] };
+  }
+}
+
+export async function writeSkillRouterState(state) {
+  const next = { enabled: state.enabled === true, direct: Array.isArray(state.direct) ? state.direct.filter((n) => typeof n === "string" && n) : [] };
+  await mkdir(path.dirname(skillRouterStatePath()), { recursive: true });
+  await writeFile(skillRouterStatePath(), JSON.stringify(next, null, 2) + "\n", "utf8");
+  return next;
+}
+
 async function recordInstall(rec) {
   const installs = await loadInstalled();
   const key = installKey(rec);
@@ -562,7 +657,7 @@ async function recordInstall(rec) {
 
 // The snapshot write path shared by install and update — an update's bytes
 // are a fresh install's bytes by construction.
-async function writeSkillSnapshot(base, detail, dir, { quiet = false } = {}) {
+async function writeSkillSnapshot(base, detail, dir, { quiet = false, harness = null } = {}) {
   const version = detail.version;
   const skills = detail.manifest?.skills ?? [];
   let ok = 0;
@@ -577,10 +672,120 @@ async function writeSkillSnapshot(base, detail, dir, { quiet = false } = {}) {
     const skillDir = path.join(dir, skill.name);
     await mkdir(skillDir, { recursive: true });
     await writeFile(path.join(skillDir, "SKILL.md"), body, "utf8");
+    // Ledger entry: skills are a directory, so the hash is the tree digest.
+    // Without this an uninstall has no way to tell the pack's skill dirs from
+    // directories the user made themselves.
+    if (harness) {
+      appliedLedger.record({
+        harness, kind: "skills", path: skillDir, hash: appliedLedger.hashTree(skillDir),
+        packId: detail.id, version: String(version),
+      });
+    }
     if (!quiet) console.log(`  ✓ ${path.join(skillDir, "SKILL.md")}`);
     ok += 1;
   }
   return ok;
+}
+
+/**
+ * Skill-routing stubs for one editor target. The target's catalog capability
+ * decides whether to write at all: an undeclared target keeps every skill
+ * direct and is told so, rather than having a guessed path written for it.
+ */
+export async function installRouterStubs(target, { dir, skills, directOverrides = [], routerState = null } = {}) {
+  const capability = skillRouterCapability(target);
+  if (!capability) {
+    console.log("  · 技能路由：该目标不支持技能路由（catalog 未声明 skillRouter），保留全直连，未写入猜测路径");
+    return { written: 0, reason: "unsupported" };
+  }
+  const state = routerState ?? await readSkillRouterState();
+  if (!state.enabled) return { written: 0, reason: "routing off" };
+  const installedNames = new Set((skills ?? []).map((s) => s.name));
+  let existing = [];
+  try {
+    existing = readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && e.name !== ".skill-router-stubs" && !installedNames.has(e.name))
+      .map((e) => e.name);
+  } catch { /* fresh target */ }
+  const rows = (skills ?? []).map((s) => ({
+    name: s.name,
+    description: s.description || "",
+    dir: path.join(dir, s.name),
+  }));
+  const routed = skillRouter.routedSkills({ skills: rows, directOverrides, targetExistingNames: existing });
+  if (routed.length === 0) return { written: 0, reason: "no routed skills" };
+  const routerRoot = path.join(dir, "skill-router");
+  skillRouter.buildRouterRoot({ name: "skill-router", skills: routed, root: routerRoot, harness: target });
+  if (capability.stub === "commands-dir") {
+    const commandsDir = resolveHomePath(capability.dir, null);
+    const out = skillRouter.writeRouterCommandStubs({ dir: commandsDir, skills: routed, harness: target });
+    if (out.written) console.log(`  ✓ 技能路由：${out.written} 个命令 stub 写入 ${commandsDir}`);
+    return out;
+  }
+  const stubRoot = path.join(dir, ".skill-router-stubs");
+  const out = skillRouter.writeRoutingStubs({
+    root: stubRoot,
+    skills: routed,
+    readers: [target],
+    understands: () => capability.stub === "skill-frontmatter",
+  });
+  if (out.written) console.log(`  ✓ 技能路由：${out.written} 个用户可调用 stub 写入 ${stubRoot}`);
+  else console.log(`  · 技能路由：未写 stub — ${out.reason || "unknown reason"}`);
+  return out;
+}
+
+// ── Declarative modules (§4.1/§4.2/§4.3) ────────────────────────────────────
+// Write the four module kinds into the landing spots the harness catalog
+// declares, one managed block per (kind, pack) so two packs in one file do not
+// overwrite each other. Returns {written, skipped}.
+async function writeModuleSnapshot(detail, { harness, project, quiet = false }) {
+  const manifest = detail.manifest ?? {};
+  const version = String(detail.version);
+  const written = [];
+  const skipped = [];
+  for (const kind of FACET_MODULE_KINDS) {
+    const entries = moduleEntries(manifest, kind);
+    if (entries.length === 0) continue;
+    const declared = moduleTarget(harness, kind);
+    if (!declared) {
+      // Honesty-degrade: the harness's catalog record names no location, so
+      // there is nowhere to put it. Guessing a path is how a pack lands in a
+      // directory nobody reads and looks installed.
+      skipped.push(kind);
+      if (!quiet) console.log(`  · ${kind}：该 harness 不支持（catalog 未声明落点），已跳过`);
+      continue;
+    }
+    const target = resolveHomePath(declared, project);
+    if (kind === "instructions") {
+      await mkdir(path.dirname(target), { recursive: true });
+    } else {
+      await mkdir(target, { recursive: true });
+    }
+    for (const entry of entries) {
+      const file = moduleFilePath(kind, entry, target, harness);
+      const { marker, text, ledgerText } = renderModuleEntry(kind, entry, { packId: detail.id, harness });
+      let current = "";
+      try { current = await readFile(file, "utf8"); } catch (err) { if (err?.code !== "ENOENT") throw err; }
+      await writeFile(file, upsertModuleBlock(current, marker, text), "utf8");
+      const block = (ledgerText ?? text).trimEnd();
+      appliedLedger.record({
+        harness, kind, path: file, hash: appliedLedger.hashOf(block), marker,
+        packId: detail.id, version,
+      });
+      written.push(file);
+      if (!quiet) console.log(`  ✓ ${kind}: ${file}`);
+    }
+  }
+  return { written, skipped };
+}
+
+// `~` in a catalog landing spot is the user's home; a project-level install
+// re-roots it under the project. Both forms are declared paths, never guesses.
+function resolveHomePath(declared, project) {
+  const p = String(declared);
+  const rel = p.startsWith("~/") ? p.slice(2) : p;
+  if (!p.startsWith("~/")) return p;
+  return project ? path.join(path.resolve(project), rel) : path.join(HOME(), rel);
 }
 
 export async function loadCredentials() {
@@ -717,12 +922,22 @@ export async function discoverDeviceAuth(registry) {
 }
 
 export async function deviceFlow(_registry, meta, { noOpen = false, onCode = () => {} } = {}) {
+  // The registry's device endpoint only accepts clients it has registered; ops
+  // can point this at one without a code change.
+  const clientId = process.env.FACET_DEVICE_CLIENT_ID || "facet-cli";
   const da = await fetch(meta.device_authorization_endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-    body: new URLSearchParams({ client_id: "facet-cli" }),
-  });
-  if (!da.ok) throw new Error(`设备授权起点失败（HTTP ${da.status}）`);
+    body: new URLSearchParams({ client_id: clientId }),
+  }).catch(() => null);
+  // A device endpoint we cannot use (unregistered client, 5xx, unreachable) is
+  // not fatal: return null and let connectRun fall back to the paste lane.
+  if (!da?.ok) {
+    const detail = da ? await da.json().catch(() => ({})) : {};
+    const why = da ? `HTTP ${da.status}${detail?.error ? `，${detail.error}` : ""}` : "不可达";
+    console.log(`设备授权起点失败（${why}）——回落到粘贴调用键。`);
+    return null;
+  }
   const d = await da.json();
   onCode(d);
   console.log(`打开并输入代码完成授权：${d.verification_uri}`);
@@ -742,7 +957,7 @@ export async function deviceFlow(_registry, meta, { noOpen = false, onCode = () 
       body: new URLSearchParams({
         grant_type: "urn:ietf:params:oauth:grant-type:device_code",
         device_code: d.device_code,
-        client_id: "facet-cli",
+        client_id: clientId,
       }),
     });
     const t = await tr.json().catch(() => ({}));
@@ -1088,11 +1303,12 @@ export async function authRun(opts) {
     });
     const servers = detail.manifest?.mcpServers ?? [];
     if (!servers.length) { console.log("\n该智能体没有 MCP 引用，无需连接。"); return; }
-    const files = await writeMcpConfig(opts.target, {
-      registry: opts.registry, servers, project: opts.project, oauth: clientId,
+    const { files, unresolved } = await writeMcpConfig(opts.target, {
+      servers, project: opts.project, oauth: clientId,
     });
     console.log("\nMCP 免键配置已写入（零凭据落盘）：");
     for (const f of [...new Set(files)]) console.log(`  ✓ ${f}`);
+    for (const u of unresolved) console.log(`  ⚠ ${u}`);
     return;
   }
 
@@ -1134,15 +1350,19 @@ export async function authRun(opts) {
     : false);
   if (!shouldWrite) {
     console.log("\n未写入。加 --write-mcp 启用写入。");
-    for (const sv of servers) console.log(`  · ${sv.registryName} — ${opts.registry}/${sv.registryName}/mcp`);
+    for (const sv of servers) {
+      const ep = referenceEndpoint(sv);
+      console.log(ep ? `  · ${sv.registryName} — ${ep}` : `  · ${sv.registryName} — 服务端未给出解析端点`);
+    }
     return;
   }
 
-  const files = await writeMcpConfig(opts.target, {
-    registry: opts.registry, servers, project: opts.project, key: doc.access_token,
+  const { files, unresolved } = await writeMcpConfig(opts.target, {
+    servers, project: opts.project, key: doc.access_token,
   });
   console.log(`\nMCP 连接配置已写入（L2 代持令牌，剩 ${s.minutesLeft} 分钟）：`);
   for (const f of [...new Set(files)]) console.log(`  ✓ ${f}`);
+  for (const u of unresolved) console.log(`  ⚠ ${u}`);
   console.log("  续期：facet auth --refresh（有 refresh_token 时静默，否则一步重授权）");
   for (const sv of servers) {
     if (sv.requiredGroup) console.log(`  注：${sv.registryName} 需要组 ${sv.requiredGroup}——授权账号不持该角色时调用会被拒。`);
@@ -1169,9 +1389,8 @@ export async function connectRun(opts) {
   let key = opts.key;
   if (!key) {
     const meta = await discoverDeviceAuth(registry).catch(() => null);
-    if (meta) {
-      key = await deviceFlow(registry, meta, { noOpen: opts.noOpen });
-    } else {
+    if (meta) key = await deviceFlow(registry, meta, { noOpen: opts.noOpen });
+    if (!key) {
       console.log(`铸造页：${registry}（登录后 → API Keys / Patch Keys → 生成个人 wgk- 键）`);
       if (!opts.noOpen && process.platform !== "win32") {
         const { execFile } = await import("node:child_process");
@@ -1195,7 +1414,6 @@ export async function connectRun(opts) {
 
 async function install(opts) {
   const base = String(opts.base).replace(/\/+$/, "");
-  const registry = String(opts.registry).replace(/\/+$/, "");
   const packId = extractPackId(opts.packRef);
   if (!packId) throw new Error("缺少智能体引用——用法见 facet help");
 
@@ -1205,10 +1423,22 @@ async function install(opts) {
   const { dir, scope } = targetDir(opts);
   const version = detail.version;
   const skills = detail.manifest?.skills ?? [];
+  const hasModules = FACET_MODULE_KINDS.some((k) => moduleEntries(detail.manifest, k).length > 0);
 
   console.log(`谦面 Facet · 安装 ${detail.name}（${detail.id}）v${version} → ${opts.target}（${scope}）`);
-  if (skills.length === 0) console.log("  （该智能体没有技能条目）");
-  await writeSkillSnapshot(base, detail, dir);
+  if (skills.length === 0 && !hasModules) console.log("  （该智能体没有技能或声明式模块条目）");
+  await writeSkillSnapshot(base, detail, dir, { harness: opts.target });
+  const modules = await writeModuleSnapshot(detail, { harness: opts.target, project: opts.project });
+  if (modules.skipped.length > 0) {
+    console.log(`  （本 target 不支持的模块：${modules.skipped.join("、")}——已如实跳过，未写入任何猜测路径）`);
+  }
+  const routerState = await readSkillRouterState();
+  await installRouterStubs(opts.target, {
+    dir,
+    skills,
+    directOverrides: routerState.direct,
+    routerState,
+  });
   // 记下装自哪个市场（fix-supply-machine-faces 6.1）：update 之前一律回落到
   // 官方基址，自部署者装完再更新会静默从别人的市场拉同一 id——装成不是自己
   // 发布的那份。base 随记录走，update 才能按记录解析。
@@ -1232,14 +1462,16 @@ async function install(opts) {
       if (!shouldWrite) {
         console.log("\nMCP 引用（--oauth 但未写入；--write-mcp 启用写入）：");
         for (const s of mcp) {
-          console.log(`  · ${s.registryName} — 端点 ${registry}/${s.registryName}/mcp`);
+          const ep = referenceEndpoint(s);
+          console.log(ep ? `  · ${s.registryName} — 端点 ${ep}` : `  · ${s.registryName} — 服务端未给出解析端点`);
         }
       } else {
-        const files = await writeMcpConfig(opts.target, {
-          registry, servers: mcp, project: opts.project, oauth: opts.oauthClient || true,
+        const { files, unresolved } = await writeMcpConfig(opts.target, {
+          servers: mcp, project: opts.project, oauth: opts.oauthClient || true,
         });
         console.log("\nMCP 免键连接配置已写入（无凭据落盘）：");
         for (const f of [...new Set(files)]) console.log(`  ✓ ${f}`);
+        for (const u of unresolved) console.log(`  ⚠ ${u}`);
         if (opts.target === "workbuddy") {
           console.log("  注：服务端免键车道已端到端实证（静态 client_id 绕开动态注册）。");
           console.log("      WorkBuddy 5.9.3 的用户级 mcp.json 加载器暂不消费 oauth 块（客户端连接器/市场模板路径才消费）——");
@@ -1254,10 +1486,10 @@ async function install(opts) {
     if (!stored) {
       console.log("\nMCP 引用（未写入任何编辑器配置——本地未存调用键）：");
       for (const s of mcp) {
-        const endpoint = `${registry}/${s.registryName}/mcp`;
+        const endpoint = referenceEndpoint(s);
         const group = s.requiredGroup ? `（需要组：${s.requiredGroup}）` : "";
         console.log(`  · ${s.registryName}${group}`);
-        console.log(`    端点 ${endpoint} — 连接需 wgk- 调用键`);
+        console.log(endpoint ? `    端点 ${endpoint} — 连接需 wgk- 调用键` : "    服务端未给出解析端点 — 连接需 wgk- 调用键");
       }
       console.log("  运行 facet connect 铸取并验活调用键；之后 install 可代写连接配置。");
       if (opts.target === "workbuddy") {
@@ -1276,16 +1508,17 @@ async function install(opts) {
       if (!shouldWrite) {
         console.log("\nMCP 引用（持键但未写入；--write-mcp 启用写入）：");
         for (const s of mcp) {
-          const endpoint = `${registry}/${s.registryName}/mcp`;
+          const endpoint = referenceEndpoint(s);
           const group = s.requiredGroup ? `（需要组：${s.requiredGroup}）` : "";
-          console.log(`  · ${s.registryName}${group} — 端点 ${endpoint}`);
+          console.log(endpoint ? `  · ${s.registryName}${group} — 端点 ${endpoint}` : `  · ${s.registryName}${group} — 服务端未给出解析端点`);
         }
       } else {
-        const files = await writeMcpConfig(opts.target, {
-          registry, servers: mcp, key: stored.key, project: opts.project,
+        const { files, unresolved } = await writeMcpConfig(opts.target, {
+          servers: mcp, key: stored.key, project: opts.project,
         });
         console.log("\nMCP 连接配置已写入：");
         for (const f of [...new Set(files)]) console.log(`  ✓ ${f}`);
+        for (const u of unresolved) console.log(`  ⚠ ${u}`);
         for (const s of mcp) {
           if (s.requiredGroup) console.log(`  注：${s.registryName} 需要组 ${s.requiredGroup}——键的组不含它时调用会被拒。`);
         }
@@ -1325,6 +1558,55 @@ async function install(opts) {
   const creds = await detectCredentials(opts.target);
   printCredentialGuidance(creds, opts.target, base);
   console.log(`把智能体装进运行时（对话/Agent 服务）请到壹座：设置 → 智能体 → 我的（订阅后一键安装）。`);
+}
+
+// ── uninstall (§4.4) ────────────────────────────────────────────────────────
+// Removes only what the applied ledger proves this pack wrote and that is
+// still byte-identical. MCP configuration is deliberately left alone: it is a
+// shared utility another installed pack may be pointing at, and the
+// pack-installation spec has always drawn that line.
+async function uninstall(opts) {
+  const packId = opts.packRef ? extractPackId(opts.packRef) : null;
+  if (!packId) throw new Error("缺少智能体引用——用法见 facet help");
+  const harness = opts.target;
+  const filters = { harness, packId };
+  if (opts.project) filters.project = path.resolve(opts.project);
+  let records = appliedLedger.list(filters);
+  if (records.length === 0) {
+    // A pack may have been installed into several targets; say so rather than
+    // reporting "nothing to do" for a pack that is plainly installed.
+    const elsewhere = appliedLedger.list({ packId }).map((r) => r.harness);
+    if (elsewhere.length > 0) {
+      console.log(`台账里没有 ${packId} 在 ${harness} 的写入；它装在：${[...new Set(elsewhere)].join("、")}。`);
+      return;
+    }
+    console.log(`台账里没有 ${packId} 的任何写入——不删任何字节（无记录的片段不是我们的）。`);
+    return;
+  }
+
+  let removed = 0;
+  let warned = 0;
+  for (const rec of records) {
+    const out = appliedLedger.retract(rec);
+    if (out.outcome === appliedLedger.retractOutcome.REMOVED) {
+      removed += 1;
+      console.log(`  ✓ ${rec.kind} ${rec.path}`);
+    } else if (out.outcome === appliedLedger.retractOutcome.MODIFIED) {
+      warned += 1;
+      console.log(`  ! ${rec.kind} ${rec.path} — ${out.reason}`);
+      if (opts.force) {
+        const again = appliedLedger.retract(rec, { confirmModified: true });
+        if (again.outcome === appliedLedger.retractOutcome.REMOVED) { removed += 1; warned -= 1; }
+      }
+    } else if (out.outcome === appliedLedger.retractOutcome.MISSING) {
+      console.log(`  · ${rec.kind} ${rec.path} — ${out.reason}（台账条目已清）`);
+    } else {
+      console.log(`  · ${rec.kind} ${rec.path} — ${out.reason}`);
+    }
+  }
+  const installs = (await loadInstalled()).filter((r) => !(r.packId === packId && r.target === harness));
+  await saveInstalled(installs);
+  console.log(`\n完成：移除 ${removed} 处写入${warned > 0 ? `；${warned} 处被手工改过、未动（加 --force 才删）` : ""}。MCP 配置未动。`);
 }
 
 // ── prefs: 萬星调用者偏好（add-caller-preferences） ─────────────────────────
@@ -1498,7 +1780,7 @@ async function keyProvision(opts) {
 // on exit code (spec 4.2 / harness-delivery-matrix "配置存在≠能力成立"). A
 // harness whose binary is absent is honestly "未验证" (not a pass), matching the
 // consumption-probe ladder.
-async function verifyHarnessRound(target, key, router, files) {
+async function verifyHarnessRound(target, key, router, _files) {
   const { spawn } = await import("node:child_process");
   const os = await import("node:os");
   const { mkdtemp, rm } = await import("node:fs/promises");
@@ -1586,10 +1868,13 @@ async function verifyHarnessRound(target, key, router, files) {
     // proves the file is what pi reads, with a pinned provider/model.
     cmd = "pi"; args = ["--print", "--model", `facet/${model}`, probe];
   } else if (target === "openclaw") {
-    // --cwd must sit inside OPENCLAW_HOME or its workspace skills fall out of
-    // scope; facet install wrote them under the same HOME() root.
-    cmd = "openclaw"; args = ["agent", "exec", "--cwd", HOME(), "--model", `facet/${model}`, probe];
-    env.OPENCLAW_HOME = HOME();
+    // Embedded turn (--local, no Gateway); prompt goes through --message.
+    cmd = "openclaw"; args = ["agent", "--local", "--message", probe, "--model", `facet/${model}`];
+    env.OPENCLAW_CONFIG_PATH = path.join(HOME(), ".openclaw", "openclaw.json");
+    env.OPENCLAW_STATE_DIR = path.join(HOME(), ".openclaw");
+  } else if (target === "qoder") {
+    cmd = "qodercli"; args = ["-p", probe, "--permission-mode", "bypass_permissions"];
+    env.QODER_CONFIG_DIR = path.join(HOME(), ".qoder");
   } else if (target === "hermes") {
     cmd = "hermes"; args = ["-z", probe];
     env.HERMES_HOME = HOME();
@@ -1712,7 +1997,8 @@ async function update(opts) {
     const root = rec.scope === "项目级" && rec.project ? rec.project : HOME();
     const dir = path.join(root, SKILLS_SUBDIR[rec.target], "skills");
     console.log(`↻ ${label} v${rec.version} → v${detail.version}（重取快照）；${fromNote}`);
-    await writeSkillSnapshot(base, detail, dir);
+    await writeSkillSnapshot(base, detail, dir, { harness: rec.target });
+    await writeModuleSnapshot(detail, { harness: rec.target, project: rec.project, quiet: true });
     await recordInstall({ ...rec, base, version: detail.version, installedAt: new Date().toISOString() });
     upgraded += 1;
   }
@@ -1858,9 +2144,13 @@ async function writeLlmConfig(target, key, router) {
   } else if (target === "gemini-cli") {
     const file = path.join(home, ".gemini", "settings.json");
     const doc = await readJsonFile(file);
+    const modelId = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
     doc.apiKey = key;
     doc.baseUrl = router;
-    doc.model ||= "deepseek-v4-pro";
+    // gemini-cli 0.41 validates `model` as an object ({ name }) and needs an
+    // explicit auth method in settings for a clean (login-free) profile.
+    doc.model = { ...(doc.model && typeof doc.model === "object" ? doc.model : {}), name: modelId };
+    doc.security = { ...(doc.security ?? {}), auth: { ...(doc.security?.auth ?? {}), selectedType: "gemini-api-key" } };
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify(doc, null, 2) + "\n", "utf8");
     await chmod(file, 0o600);
@@ -1942,8 +2232,15 @@ async function writeLlmConfig(target, key, router) {
     // secret in the file — the key goes to ~/.codex/auth.json which codex reads).
     const cfg = path.join(home, ".codex", "config.toml");
     const existed = await stat(cfg).then(() => true).catch(() => false);
+    const modelId = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
     let text = existed ? await readFile(cfg, "utf8") : "";
-    const block = `\n[model_providers.facet]\nname = "谦面·萬星词元"\nbase_url = "${router}/v1"\nenv_key = "OPENAI_API_KEY"\nwire_api = "chat"\n`;
+    // Top-level keys must precede the first [table]. Without model_provider,
+    // codex falls back to the built-in "openai" provider and ignores
+    // [model_providers.facet] entirely (the provision self-check masked this by
+    // setting OPENAI_BASE_URL in the env, which the built-in provider honors).
+    if (!/^\s*model_provider\s*=/m.test(text)) text = `model_provider = "facet"\n` + text;
+    if (!/^\s*model\s*=/m.test(text)) text = `model = "${modelId}"\n` + text;
+    const block = `\n[model_providers.facet]\nname = "谦面·萬星词元"\nbase_url = "${router}/v1"\nenv_key = "OPENAI_API_KEY"\nwire_api = "responses"\n`;
     if (!/\[model_providers\.facet\]/.test(text)) text = text.replace(/\s*$/, "\n") + block;
     await mkdir(path.dirname(cfg), { recursive: true });
     await writeFile(cfg, text, "utf8");
@@ -1960,6 +2257,58 @@ async function writeLlmConfig(target, key, router) {
     doc.model = { ...(doc.model ?? {}), default: modelId, provider: "custom", base_url: `${router}/v1`, api_key: key };
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, YAML.dump(doc, { lineWidth: -1 }), "utf8");
+    await chmod(file, 0o600);
+    files.push(file);
+  } else if (target === "pi") {
+    const modelId = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
+    const file = path.join(home, ".pi", "agent", "models.json");
+    const doc = await readJsonFile(file);
+    doc.providers ??= {};
+    doc.providers.facet = {
+      baseUrl: `${router}/v1`,
+      api: "openai-completions",
+      apiKey: key,
+      models: [{ id: modelId, name: modelId, reasoning: true, input: ["text"], contextWindow: 128000, maxTokens: 16384, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }],
+    };
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify(doc, null, 2) + "\n", "utf8");
+    await chmod(file, 0o600);
+    files.push(file);
+  } else if (target === "openclaw") {
+    const modelId = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
+    const file = path.join(home, ".openclaw", "openclaw.json");
+    const doc = await readJsonFile(file);
+    doc.models ??= {};
+    doc.models.providers ??= {};
+    doc.models.providers.facet = {
+      baseUrl: `${router}/v1`,
+      api: "openai-completions",
+      apiKey: key,
+      models: [{ id: modelId, name: modelId, reasoning: true, input: ["text"], contextWindow: 128000, maxTokens: 16384 }],
+    };
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify(doc, null, 2) + "\n", "utf8");
+    await chmod(file, 0o600);
+    files.push(file);
+  } else if (target === "qoder") {
+    const modelId = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
+    const file = path.join(home, ".qoder", "settings.json");
+    const doc = await readJsonFile(file);
+    doc.providers ??= {};
+    doc.providers.facet = {
+      type: "openai-compatible",
+      protocol: "openai",
+      authType: "bearer",
+      baseUrl: `${router}/v1`,
+      apiKey: key,
+      displayName: "谦面·萬星词元",
+      models: [{ model: modelId, displayName: modelId, contextWindow: 128000, maxOutputTokens: 16384, capabilities: { tools: true } }],
+    };
+    doc.security ??= {};
+    doc.security.auth = { selectedType: "openai" };
+    doc.model = { name: `facet/${modelId}` };
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify(doc, null, 2) + "\n", "utf8");
     await chmod(file, 0o600);
     files.push(file);
   }
@@ -2064,6 +2413,25 @@ async function selfTestRun(opts) {
   }
   if (!allOk) { console.error("自检失败"); process.exit(1); }
   console.log(`\n自检通过（${results.length} 项，target=${target}）。`);
+}
+
+// Local skill-routing switch (harness-skill-router). Without a door the pref
+// could never be turned on, so the whole capability ships dark. Shares the
+// same state file the CLI reads at install time (`skillRouterStatePath`).
+async function routerRun(opts) {
+  const state = await readSkillRouterState();
+  const arg = String(opts.packRef ?? "").trim();
+  if (opts.showStatus || (!arg && !opts.direct)) {
+    console.log(`技能路由：${state.enabled ? "开" : "关"}${state.direct.length ? `（直连：${state.direct.join(", ")}）` : ""}`);
+    return;
+  }
+  if (arg !== "on" && arg !== "off") throw new Error("用法：facet router on|off [--direct <skill,…>] [--status]");
+  const next = await writeSkillRouterState({
+    enabled: arg === "on",
+    direct: opts.direct ?? state.direct,
+  });
+  console.log(`技能路由已${next.enabled ? "打开" : "关闭"}${next.direct.length ? `（直连：${next.direct.join(", ")}）` : ""}。`);
+  if (next.enabled) console.log("下次 install 时按各目标的 catalog 能力写 router 与 stub；已装目标用 facet update --target <t> 重写。");
 }
 
 async function listRun(opts) {
@@ -2337,6 +2705,52 @@ async function publishRun(opts) {
   }
 }
 
+// ── Key bindings + wire bridge (facet enhancement) ──────────────────────────
+// A customer can bind different sk- keys/models to different harnesses, and
+// override for a task. The default binding is written into the harness's native
+// LLM config; task bindings are injected at turn time (bridge/runner).
+
+async function bindRun(opts) {
+  if (opts.bindList) {
+    const all = loadBindings();
+    if (!all.length) { console.log("(无绑定)"); return; }
+    for (const b of all) {
+      console.log(`${b.harness}${b.task ? ` / ${b.task}` : ""}  ·  ${maskKey(b.key)}  ·  model ${b.model || "(默认)"}  ·  ${b.router || DEFAULT_ROUTER}`);
+    }
+    return;
+  }
+  const harness = opts.target;
+  if (!harness) throw new Error("bind 需要 --target <harness>");
+  if (opts.unbind) {
+    removeBinding({ harness, task: opts.task || null });
+    console.log(`已解除 ${harness}${opts.task ? ` / ${opts.task}` : ""}`);
+    return;
+  }
+  const key = opts.key || process.env.FACET_MODEL_KEY;
+  if (!key) throw new Error("需要 --key sk-… 或 FACET_MODEL_KEY");
+  const router = String(opts.router || DEFAULT_ROUTER).replace(/\/+$/, "");
+  const entry = upsertBinding({ harness, task: opts.task || null, key, model: opts.model || null, router });
+  console.log(`已绑定 ${harness}${entry.task ? ` / ${entry.task}` : ""}  ·  ${maskKey(key)}  ·  model ${entry.model || "(默认)"}`);
+  if (!entry.task) {
+    const files = await writeLlmConfig(harness, key, router);
+    console.log(`  已写入 ${harness} 的默认 LLM 配置：${files.join("、")}`);
+  } else {
+    console.log(`  任务级绑定在回合时由 bridge/runner 注入；未改 ${harness} 的默认配置。`);
+  }
+}
+
+async function bridgeRun(opts) {
+  const harness = opts.target;
+  if (!harness) throw new Error("bridge 需要 --target <harness>");
+  const b = resolveBinding({ harness, task: opts.task || null });
+  if (!b) throw new Error(`没有 ${harness}${opts.task ? ` / ${opts.task}` : ""} 的绑定——先 facet bind --target ${harness} --key sk-…`);
+  const model = b.model || process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
+  const bridge = await startWireBridge({ apiKey: b.key, router: b.router || DEFAULT_ROUTER, model, port: Number(opts.port) || 0 });
+  console.log(`bridge ${harness}${b.task ? ` / ${b.task}` : ""} → ${bridge.url}  (Ctrl-C 结束)`);
+  process.on("SIGINT", async () => { await bridge.close(); process.exit(0); });
+  await new Promise(() => {});
+}
+
 const isMain =
   process.argv[1] &&
   realOrSelf(fileURLToPath(import.meta.url)) === realOrSelf(path.resolve(process.argv[1]));
@@ -2349,8 +2763,12 @@ if (isMain) {
     else if (opts.command === "connect") await connectRun(opts);
     else if (opts.command === "auth") await authRun(opts);
     else if (opts.command === "prefs") await prefs(opts);
+    else if (opts.command === "router") await routerRun(opts);
     else if (opts.command === "key") await keyRun(opts);
+    else if (opts.command === "bind") await bindRun(opts);
+    else if (opts.command === "bridge") await bridgeRun(opts);
     else if (opts.command === "update") await update(opts);
+    else if (opts.command === "uninstall") await uninstall(opts);
     else if (opts.command === "list") await listRun(opts);
     else if (opts.command === "search") await searchRun(opts);
     else if (opts.command === "publish") await publishRun(opts);

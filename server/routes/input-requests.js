@@ -160,7 +160,7 @@ function sendError(res, err) {
  * bot 会话不在这里投递：它有自己的一条文本车道（bots.js），重复注入会让
  * 同一个答案在聊天里出现两次。
  */
-function deliverAnswerToSession(ctx, request) {
+export function deliverAnswerToSession(ctx, request) {
   const sessionId = request.sessionId;
   if (!sessionId || request.state !== "answered") return;
   if (String(sessionId).startsWith("bot-")) return;
@@ -207,7 +207,10 @@ function deliverAnswerToSession(ctx, request) {
   turn.promptStopped = false;
   turn.isStreaming = true;
   turn.startedAt = Date.now();
-  turn.origin = { sessionId, user: null };
+  // Delivery turn: no live web user. The request (or the session meta) names
+  // the owner, so attribute to them instead of NULL
+  // (fix-pack-usage-delegated-attribution).
+  turn.origin = { sessionId, user: request.ownerEmail ?? meta?.owner ?? null };
   ctx.webTurnSessions?.add?.(sessionId);
   ctx.sendToViewers?.(sessionId, { type: "user", text: prompt, taskSummary: true });
   try {

@@ -170,3 +170,146 @@ test("3.1 an admin sees every card and reports none withheld", async () => {
   assert.equal(cardsOf(board.body, flow).length, 2, "an admin sees both cards");
   assert.equal(board.body.unscoped, 0, "nothing is withheld from an admin");
 });
+
+// ── fix-project-and-trace-ownership 4.1: the project filter is not ownership ──
+// A single user with two projects, selecting one, must NOT be told the other
+// project's cards "belong to other users".
+const seedInProject = async (h, flow, projectId) => {
+  const put = await h.call("alice@example.com", "PUT", `/api/flows/${flow.flowId}`, flow);
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  const a = await h.call("alice@example.com", "POST", `/api/flows/${flow.flowId}/cards`, { prompt: "A_P1", projectId });
+  const b = await h.call("alice@example.com", "POST", `/api/flows/${flow.flowId}/cards`, { prompt: "A_P2", projectId: `${projectId}-other` });
+  assert.equal(a.status, 200, JSON.stringify(a.body));
+  assert.equal(b.status, 200, JSON.stringify(b.body));
+  return { a: a.body.card, b: b.body.card };
+};
+
+test("4.1 selecting one project does not report own cards as other users'", async () => {
+  const h = await harness({ authEnabled: true });
+  const flow = freshFlow();
+  const { a } = await seedInProject(h, flow, "p-one");
+
+  const board = await h.call("alice@example.com", "GET", `/api/flows/board?projectId=p-one`);
+  assert.equal(board.status, 200);
+  assert.equal(cardsOf(board.body, flow).length, 1, "only the selected project's card");
+  assert.equal(cardsOf(board.body, flow)[0].id, a.id);
+  assert.equal(board.body.unscoped, 0, "her own card in the other project is NOT 'other users'");
+});
+
+test("4.1 unscoped still counts a genuinely foreign card", async () => {
+  const h = await harness({ authEnabled: true });
+  const flow = freshFlow();
+  await seed(h, flow); // alice + bob card, no project filter
+
+  const board = await h.call("alice@example.com", "GET", "/api/flows/board");
+  assert.equal(board.body.unscoped, 1, "bob's card is the one actually withheld");
+});
+
+// ── fix-project-and-trace-ownership 3.1: write verbs are owner-gated ─────────
+// A non-owner who knows the card id must not be able to operate it. Each of the
+// five write verbs answers like a missing card (404), never a 403 that confirms
+// existence.
+test("3.1 a non-owner cannot dispatch/accept/return/deps/reassign a card", async () => {
+  const h = await harness({ authEnabled: true });
+  const flow = freshFlow();
+  const { mine } = await seed(h, flow);
+
+  const verbs = [
+    ["POST", `/api/flows/cards/${mine.id}/dispatch`, {}],
+    ["POST", `/api/flows/cards/${mine.id}/accept`, { override: { reason: "x" } }],
+    ["POST", `/api/flows/cards/${mine.id}/return`, { reason: "x" }],
+    ["POST", `/api/flows/cards/${mine.id}/deps`, { blockedBy: [] }],
+    ["DELETE", `/api/flows/cards/${mine.id}/deps`, undefined],
+    ["POST", `/api/flows/cards/${mine.id}/reassign`, { flowId: flow.flowId, stationId: "draft" }],
+  ];
+  for (const [method, url, body] of verbs) {
+    const res = await h.call("bob@example.com", method, url, body);
+    assert.equal(res.status, 404, `${method} ${url} must refuse a foreign card`);
+    assert.equal(res.body.error, "card_not_found");
+  }
+});
+
+test("3.1 the owner can still operate their own card (positive case)", async () => {
+  const h = await harness({ authEnabled: true });
+  const flow = freshFlow();
+  const { mine } = await seed(h, flow);
+
+  const deps = await h.call("alice@example.com", "POST", `/api/flows/cards/${mine.id}/deps`, { blockedBy: [] });
+  assert.equal(deps.status, 200, JSON.stringify(deps.body));
+  const ret = await h.call("alice@example.com", "POST", `/api/flows/cards/${mine.id}/return`, { reason: "redo" });
+  assert.equal(ret.status, 200, JSON.stringify(ret.body));
+});
+
+// ── reject round: overview counts and flow-declaration writes are owner-gated ─
+const db = await import("../db.js");
+await db.initDb();
+
+const makeProject = (owner) => {
+  const dir = path.join(tmpRoot, `proj-${Math.random().toString(36).slice(2)}`);
+  return db.upsertProjectByName(`p-${Math.random().toString(36).slice(2)}`, dir, owner);
+};
+
+test("overview counts exclude another user's cards in the same project bucket", async () => {
+  const h = await harness({ authEnabled: true });
+  const project = makeProject("alice@example.com");
+  const flow = freshFlow();
+  const put = await h.call("alice@example.com", "PUT", `/api/flows/${flow.flowId}`, flow);
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  const a = await h.call("alice@example.com", "POST", `/api/flows/${flow.flowId}/cards`, { prompt: "A", projectId: project.id });
+  const b = await h.call("bob@example.com", "POST", `/api/flows/${flow.flowId}/cards`, { prompt: "B", projectId: project.id });
+  assert.equal(a.status, 200, JSON.stringify(a.body));
+  assert.equal(b.status, 200, JSON.stringify(b.body));
+
+  const alice = await h.call("alice@example.com", "GET", `/api/projects/${project.id}/overview`);
+  assert.equal(alice.status, 200, JSON.stringify(alice.body));
+  assert.equal(alice.body.cards.value, 1, "only alice's card is counted, not bob's");
+  assert.equal(alice.body.pendingSignOff.value, 0, "bob's card must not leak into pending sign-off either");
+
+  const admin = await h.call("ops@example.com", "GET", `/api/projects/${project.id}/overview`, undefined, "admin");
+  assert.equal(admin.body.cards.value, 2, "admin sees both");
+});
+
+test("overview of a named project is owner-gated at the door", async () => {
+  const h = await harness({ authEnabled: true });
+  const project = makeProject("alice@example.com");
+  const flow = freshFlow();
+  const put = await h.call("alice@example.com", "PUT", `/api/flows/${flow.flowId}`, flow);
+  assert.equal(put.status, 200);
+  const card = await h.call("alice@example.com", "POST", `/api/flows/${flow.flowId}/cards`, { prompt: "P", projectId: project.id });
+  assert.equal(card.status, 200);
+
+  const alice = await h.call("alice@example.com", "GET", `/api/projects/${project.id}/overview`);
+  assert.equal(alice.status, 200);
+  assert.equal(alice.body.cards.value, 1);
+
+  const bob = await h.call("bob@example.com", "GET", `/api/projects/${project.id}/overview`);
+  assert.equal(bob.status, 404, "a foreign project's overview must not be summarized");
+});
+
+test("flow declaration PUT/DELETE are owner-gated", async () => {
+  const h = await harness({ authEnabled: true });
+  const flow = freshFlow();
+
+  const created = await h.call("alice@example.com", "PUT", `/api/flows/${flow.flowId}`, flow);
+  assert.equal(created.status, 200, JSON.stringify(created.body));
+  assert.equal(created.body.flow.owner, "alice@example.com", "the creator is stamped");
+
+  const bobPut = await h.call("bob@example.com", "PUT", `/api/flows/${flow.flowId}`, { ...flow, name: "hijacked" });
+  assert.equal(bobPut.status, 404, "a non-owner cannot rewrite the declaration");
+  const bobDel = await h.call("bob@example.com", "DELETE", `/api/flows/${flow.flowId}`);
+  assert.equal(bobDel.status, 404, "a non-owner cannot delete the declaration");
+
+  const alicePut = await h.call("alice@example.com", "PUT", `/api/flows/${flow.flowId}`, { ...flow, name: "renamed" });
+  assert.equal(alicePut.status, 200, "the owner can rewrite it");
+  const aliceDel = await h.call("alice@example.com", "DELETE", `/api/flows/${flow.flowId}`);
+  assert.equal(aliceDel.status, 200, "the owner can delete it");
+});
+
+test("auth off: flow declarations stay writable and overview counts everything", async () => {
+  const h = await harness({ authEnabled: false });
+  const flow = freshFlow();
+  const put = await h.call(null, "PUT", `/api/flows/${flow.flowId}`, flow);
+  assert.equal(put.status, 200);
+  const del = await h.call(null, "DELETE", `/api/flows/${flow.flowId}`);
+  assert.equal(del.status, 200);
+});

@@ -597,7 +597,10 @@ test("market refetches when the locale switches, list and open dialog alike", as
   await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
 
   await page.goto(`${base}/#/packs`);
-  const card = page.locator('[data-testid^="pack-card-"]').first();
+  // Explicit id, not .first(): another test in this file publishes a pack into
+  // the shared registry, and a newer publishedAt sorts ahead of the smoke seed.
+  // The card's own testid is stable across the locale switch too.
+  const card = page.getByTestId("pack-card-facet-shell-smoke");
   await expect(card).toBeVisible();
   await expect(card).toContainText("谦面壳冒烟包");
 
@@ -1025,9 +1028,9 @@ test("switching views lands at the top of the new view", async ({ page }) => {
 test("every public view carries exactly one page heading", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
   const EXPECTED = [
-    // 入口页的 h1 在 2026-11-21 随 hero 迁移改成主标语（entryPlaza.hero.title）；
-    // 「千人千面」是旧站点标题，已不在 facet 入口上。
-    ["#/", "智能体要用的每一种素材"],
+    // 入口页的 h1 = entryPlaza.hero.title。2026-12-01 首屏文案随「面向新人」重写为
+    // 「智能体能用的能力，这里有人打包好了。」（web/src/locales/<l>/common.json）；测试跟文案走。
+    ["#/", "智能体能用的能力"],
     ["#/packs", "智能体市场"],
     // #/mcp 已并入素材目录（unify-material-catalog-page）：旧地址仍解析，
     // 落到目录页并带上它自己的标题与 h1。
@@ -1357,7 +1360,7 @@ test("技能卡片在目录内打开自己的详情（polish-facet-mcp-surface 4
 
   // Read the title BEFORE clicking: opening the panel replaces the grid, so a
   // locator captured now would be detached and innerText() would hang.
-  const title = await card.locator("h3").innerText();
+  const title = await card.locator("h3").textContent();
 
   // The button that used to send the reader to another tab now opens the
   // skill's own panel in place.
@@ -1371,7 +1374,7 @@ test("技能卡片在目录内打开自己的详情（polish-facet-mcp-surface 4
   await expect(panel).toContainText(title);
 
   // Absent fields say so explicitly — the stub skill declares no author/license.
-  const body = await panel.innerText();
+  const body = await panel.textContent();
   expect(body).toMatch(/未标注|not declared|未申告|non déclaré|no declarado/i);
 
   // Back returns to the same species tab, not to a blank first visit.
@@ -1401,7 +1404,7 @@ test("入口页显示 3 张真实缩略卡，取数失败退回灰底 chip", asy
   await page.goto(`${base}/#/`);
   await expect(page.getByTestId("entry-catalog-species-chips")).toBeVisible({ timeout: 20000 });
   await expect(page.getByTestId("entry-catalog-preview")).toHaveCount(0);
-  const body = await page.locator("body").innerText();
+  const body = await page.locator("body").textContent();
   expect(body).not.toMatch(/boom|error|失败/i);
 });
 
@@ -1419,4 +1422,49 @@ test("入口页预览高度与库存规模无关（固定 3 条）", async ({ pa
   await expect(page.getByTestId("entry-catalog-preview")).toBeVisible({ timeout: 20000 });
   const same = await page.getByTestId("entry-catalog-preview").boundingBox();
   expect(Math.abs((tall?.height ?? 0) - (same?.height ?? 0)), "库存变大不得改变入口段高度").toBeLessThanOrEqual(2);
+});
+
+test("我的看板列出同一份 chart resources，环境不可达时诚实跳转", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
+  await page.route("**/api/whoami", (route) =>
+    route.fulfill({
+      json: { email: "ops@e2e.local", groups: ["creators"], creator: true, admin: false },
+    }),
+  );
+  await page.route(/\/api\/packs\?author=me/, (route) =>
+    route.fulfill({ json: { total: 0, page: 1, pageSize: 100, packs: [] } }),
+  );
+
+  // Positive: the section lists the same type=chart resources 壹座 renders,
+  // links each into 壹座, and flags a stale binding.
+  await page.route(/\/api\/resources\?type=chart/, (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          { id: "dash-1", type: "chart", title: "沪深300 走势", bindings: [{ id: "b1", stale: false }] },
+          { id: "dash-2", type: "chart", title: "成交量看板", bindings: [{ id: "b2", stale: true }] },
+        ],
+        total: 2,
+        limit: 50,
+        offset: 0,
+        facets: {},
+      },
+    }),
+  );
+  await page.goto(`${base}/#/mine`);
+  await expect(page.getByTestId("facet-dashboard-list")).toBeVisible();
+  await expect(page.getByTestId("facet-dashboard-row-dash-1")).toContainText("沪深300 走势");
+  await expect(page.getByTestId("facet-dashboard-row-dash-2")).toContainText("数据已过期");
+  await expect(page.getByTestId("facet-dashboard-open-dash-1")).toHaveAttribute(
+    "href",
+    "https://platform.finddatatech.cloud/resources",
+  );
+
+  // Negative: an unreachable resources API degrades to an explicit 壹座 link,
+  // never a silently empty list.
+  await page.unroute(/\/api\/resources\?type=chart/);
+  await page.route(/\/api\/resources\?type=chart/, (route) => route.fulfill({ status: 500, body: "boom" }));
+  await page.reload();
+  await expect(page.getByTestId("facet-dashboards-unavailable")).toBeVisible();
+  await expect(page.getByTestId("facet-dashboard-list")).toHaveCount(0);
 });

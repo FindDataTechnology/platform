@@ -297,6 +297,32 @@ test("15. 同端点不同凭据不合并（两个租户是两个服务）", () =
   assert.deepEqual(merged, []);
 });
 
+test("15b. 同端点不同 X-API-Key 不合并（凭据不在 Authorization 也会被合并丢弃）", () => {
+  const entries = [
+    { config: { serverName: "bench-a", transport: "streamable-http", url: "http://x/mcp", headers: { "X-API-Key": "tenant-a" } } },
+    { config: { serverName: "bench-b", transport: "streamable-http", url: "http://x/mcp", headers: { "X-API-Key": "tenant-b" } } },
+  ];
+  const { entries: out, merged } = dedupeServerEntries(entries);
+  assert.deepEqual(out.map((e) => e.config.serverName), ["bench-a", "bench-b"]);
+  assert.deepEqual(merged, []);
+});
+
+test("15c. X-Consumer-Token 同样参与 key；大小写归一后相同仍合并", () => {
+  const differing = [
+    { config: { serverName: "c-a", transport: "streamable-http", url: "http://x/mcp", headers: { "X-Consumer-Token": "one" } } },
+    { config: { serverName: "c-b", transport: "streamable-http", url: "http://x/mcp", headers: { "X-Consumer-Token": "two" } } },
+  ];
+  assert.equal(dedupeServerEntries(differing).entries.length, 2);
+
+  const same = [
+    { config: { serverName: "k-a", transport: "streamable-http", url: "http://x/mcp", headers: { "X-API-Key": "k" } } },
+    { config: { serverName: "k-b", transport: "streamable-http", url: "http://x/mcp", headers: { "x-api-key": "k" } } },
+  ];
+  const { entries: out, merged } = dedupeServerEntries(same);
+  assert.deepEqual(out.map((e) => e.config.serverName), ["k-a"]);
+  assert.equal(merged.length, 1);
+});
+
 test("16. 无 url 的条目按名字去重，不误合并", () => {
   const entries = [
     { config: { serverName: "stdio-a" } },

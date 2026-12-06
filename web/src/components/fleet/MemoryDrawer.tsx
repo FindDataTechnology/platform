@@ -12,10 +12,12 @@ const LAYERS = ["L0", "L1", "L2"] as const;
 export function MemoryDrawer({
   agentId,
   packId,
+  fleetId,
   onClose,
 }: {
   agentId: string | null;
   packId: string | null;
+  fleetId: string | null;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -36,15 +38,18 @@ export function MemoryDrawer({
   const [declaration, setDeclaration] = useState<PackDeclaration | null>(null);
   const [declarationDegraded, setDeclarationDegraded] = useState(false);
 
+  // Policy is keyed by PACK; entries are keyed by FLEET (two users deploying the
+  // same pack are two fleets, and member tokens mint under d/<fleetId>/<member>).
   const rootKey = packId ? `d-${packId}` : null;
+  const fleetRootKey = fleetId ? `d-${fleetId}` : null;
   const scope = agentId || undefined;
 
   const load = useCallback(async () => {
-    if (!rootKey) return;
+    if (!fleetId) return;
     setLoading(true);
     setDegraded(null);
     try {
-      const out = await listDeployerMemoryEntries(rootKey, { scope, layer: layer ?? undefined, limit: 100 });
+      const out = await listDeployerMemoryEntries(fleetId, { scope, layer: layer ?? undefined, limit: 100 });
       setItems(out.items);
     } catch {
       setDegraded(t("memory.degraded.unavailable"));
@@ -52,7 +57,7 @@ export function MemoryDrawer({
     } finally {
       setLoading(false);
     }
-  }, [rootKey, scope, layer, t]);
+  }, [fleetId, scope, layer, t]);
 
   useEffect(() => {
     void load();
@@ -94,7 +99,7 @@ export function MemoryDrawer({
             {l ?? t("memory.all")}
           </button>
         ))}
-        <span className="ml-auto text-xs text-muted-foreground">{rootKey ?? "—"}{scope ? ` / ${scope}` : ""}</span>
+        <span className="ml-auto text-xs text-muted-foreground">{fleetRootKey ?? "—"}{scope ? ` / ${scope}` : ""}</span>
       </div>
       {/* Pack memory policy (add-pack-memory-declaration 3.4): the four columns
           an operator needs to catch "declared but not in force". Collapsed by

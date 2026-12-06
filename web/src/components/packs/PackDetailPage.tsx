@@ -14,6 +14,7 @@
 // 出处/结果/引导/示例、动作栏与脚本确认门）全部迁到这里——删弹窗不是删能力。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { buildTrialHandoff, recordTrial, readTrial } from "@/lib/trialHandoff";
 
 import * as api from "@/lib/packs-api";
 import { sectionsFor } from "./pack-sections";
@@ -23,6 +24,8 @@ import { DeedsSection } from "./DeedsSection";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/packs/Badge";
 import { AgentSpecSheet, type SpecPillars, type SpecTeam } from "@/components/packs/AgentSpecSheet";
+import { installTargetsFor } from "@/lib/harness-catalog";
+import { useCollapsibleRail } from "@/hooks/useCollapsibleRail";
 import { PackVersionSection } from "./PackVersionSection";
 import { CapabilitySection } from "./CapabilitySection";
 import type { PackCapability, PackDeeds } from "@/lib/packs-api";
@@ -31,8 +34,10 @@ import { PackInstallReport } from "./PackInstallReport";
 import { FacadeMattersPanel } from "./FacadeMattersPanel";
 import { FleetTemplateWizard } from "./FleetTemplateWizard";
 import { promptsFor, type PackGuide } from "@/lib/packGuides";
+import { publishPackInspection } from "@/lib/copilot-pack-context";
 import { useExtensionsStore } from "@/hooks/useExtensionsStore";
 import { fetchConsoleHandle, type ConsoleHandle } from "@/lib/fleet-owner-api";
+import { PackDashboard } from "./PackDashboard";
 
 export { sectionsFor } from "./pack-sections";
 export type { DetailSection } from "./pack-sections";
@@ -110,6 +115,7 @@ export function PackDetailPage({
   onOpenChat,
   onGotoConsole,
   onGotoBoard,
+  trialRequest,
 }: {
   packId: string | null;
   /** 观众是否有身份，**或**这个部署本就不认证（AUTH_MODE=none 的 demo/e2e/自托管：
@@ -137,6 +143,9 @@ export function PackDetailPage({
   onGotoConsole?: (fleetId: string) => void;
   /** Reach a published board's public share copy by slug. */
   onGotoBoard?: (slug: string) => void;
+  /** Cross-domain trial handoff: install (this version, or latest when null)
+   *  then open the conversation. `null` = ordinary detail visit. */
+  trialRequest?: { version: number | null } | null;
 }) {
   const { t, i18n } = useTranslation();
   // 语言变化触发**静默重取**（overhaul-market-catalog-presentation P0 1.3）：
@@ -201,6 +210,46 @@ export function PackDetailPage({
   // Report lives here now (D-report): subscribe happens on this page, so the
   // result must land on this page.
   const [report, setReport] = useState<PackReport | null>(null);
+  // Cross-domain trial (fix-cross-domain-trial-handoff): the URL asked to
+  // install and open a chat. Same subscribe → install(version) → chat path the
+  // in-domain draft surface uses; a failure is shown, never silently swallowed.
+  const [trialNote, setTrialNote] = useState<string | null>(null);
+  const [triedVersion, setTriedVersion] = useState<number | null>(null);
+  useEffect(() => {
+    setTriedVersion(packId ? readTrial(packId) : null);
+  }, [packId]);
+  const trialStarted = useRef(false);
+  useEffect(() => {
+    const req = trialRequest;
+    if (!req || !pack || trialStarted.current) return;
+    trialStarted.current = true;
+    if (!canTrade) {
+      setTrialNote(t("packs.detail.authRequired"));
+      return;
+    }
+    let live = true;
+    void (async () => {
+      try {
+        const sub = await api.subscribePack(pack.id);
+        const version = req.version ?? sub.version;
+        await api.installPack(sub.packId, version);
+        if (!live) return;
+        recordTrial(pack.id, version);
+        setTriedVersion(version);
+        setTrialNote(t("packs.trial.started", { version }));
+        const handoff = buildTrialHandoff(
+          { kind: "pack", id: pack.id },
+          t("packs.report.trialContext", { defaultValue: "功能包 {{id}}", id: pack.id }),
+        );
+        if (onOpenChat && handoff.ok) onOpenChat(handoff.path);
+      } catch (err) {
+        if (live) setTrialNote(authErrorMessage(t, err as Error));
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [trialRequest, pack, canTrade, onOpenChat, t]);
   // Deeds (surface-abilities-and-deeds): read separately so a slow/absent deeds
   // endpoint never blocks the pack itself. `null` = not loaded; [] = honest empty.
   const [deeds, setDeeds] = useState<PackDeeds | null>(null);
@@ -256,6 +305,18 @@ export function PackDetailPage({
 
   const sections = useMemo(() => sectionsFor(pack, { installSurface }), [pack, installSurface]);
 
+  // Copilot dock pack context (add-facet-copilot D2): the detail DIALOG used to
+  // publish the inspected pack while it was open; the page migration dropped
+  // that publisher, so the market tab's context bar silently lost the pack.
+  // Publish while this page is mounted, clear on leave (or when the pack
+  // changes) — the bus is one-way by contract.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: deps 即意图——只随三个字段变化重发；pack 每次响应都是新对象，按身份重发会无故刷屏
+  useEffect(() => {
+    if (!pack) return;
+    publishPackInspection({ id: pack.id, name: pack.name, version: pack.version });
+    return () => publishPackInspection(null);
+  }, [pack?.id, pack?.name, pack?.version]);
+
   // 当前章节高亮：IntersectionObserver 而不是自己算 scrollTop —— sticky 左栏、
   // 长短不一的段落让手工计算很容易漂。
   useEffect(() => {
@@ -279,6 +340,10 @@ export function PackDetailPage({
     for (const el of els) io.observe(el);
     return () => io.disconnect();
   }, [state, sections, specOpen]);
+
+  // Unconditional (a rail's open/closed state), so it must sit above the early
+  // returns like every other hook here.
+  const outline = useCollapsibleRail("pack-detail");
 
   const jump = useCallback((id: string) => {
     const scroll = () => {
@@ -351,12 +416,28 @@ export function PackDetailPage({
   const lineChipLabel =
     (pack.line ? facets?.lines?.find((l) => l.word === pack.line)?.label : null) ?? pack.lineLabel ?? null;
   const fork = onFork ?? ((id: string) => window.open(`${studioOrigin ?? ""}/studio?fork=${encodeURIComponent(id)}`, "_self"));
+  // pack-native-dashboard 3.3: same derivation as SubscribeCard's — the inline
+  // dashboard section lives in the main column, outside that card's scope.
+  const declaresConsole = Boolean((pack.manifest as { console?: unknown } | null | undefined)?.console);
+  // The outline column is an auxiliary rail, not part of the reading measure:
+  // closing it hands its width to the prose column, which keeps its own 64ch
+  // cap (shell-space-ownership 2.2 / 3.3).
 
   return (
     <div className="flex gap-6 p-6" data-testid="pack-page">
-      {/* 左：章节导航（sticky） */}
-      <nav className="hidden w-44 shrink-0 lg:block" aria-label={t("packPage.outline")}>
+      {/* 左：章节导航（sticky，可关闭） */}
+      <nav className={`${outline.collapsed ? "hidden" : "hidden w-44 shrink-0 lg:block"}`} aria-label={t("packPage.outline")}>
         <div className="sticky top-4 space-y-1" data-testid="pack-page-outline">
+          <button
+            type="button"
+            onClick={outline.toggle}
+            aria-expanded={true}
+            aria-label={t("packPage.hideOutline")}
+            data-testid="pack-outline-toggle"
+            className="mb-1 inline-flex h-7 items-center rounded-md border border-border px-2 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            {t("packPage.hideOutline")}
+          </button>
           {sections.map((s) => (
             <button
               key={s.id}
@@ -375,6 +456,19 @@ export function PackDetailPage({
           ))}
         </div>
       </nav>
+      {/* Closed outline: one small way back, sitting where the column was. */}
+      {outline.collapsed && (
+        <button
+          type="button"
+          onClick={outline.toggle}
+          aria-expanded={false}
+          aria-label={t("packPage.showOutline")}
+          data-testid="pack-outline-recall"
+          className="hidden h-7 shrink-0 items-center self-start rounded-md border border-border px-2 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground lg:inline-flex"
+        >
+          {t("packPage.showOutline")}
+        </button>
+      )}
 
       {/* 中：内容 */}
       {/* 正文列限宽（polish-facet-read-surfaces 6.1）：实测 1440 下正文 768px、
@@ -398,6 +492,11 @@ export function PackDetailPage({
                 {t("packs.detail.private")}
               </span>
             )}
+            {pack.subscribed === true && (
+              <span data-testid="pack-subscribed-badge" className="rounded-sm border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-xs text-primary">
+                {t("packs.detail.subscribedBadge", { version: pack.subscribedVersion ?? pack.version })}
+              </span>
+            )}
             {pack.adopted === true && (
               <span data-testid="pack-adopted-badge" className="rounded-sm border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-xs text-primary">
                 {t("packs.market.officialAdoptedBadge")}
@@ -416,6 +515,16 @@ export function PackDetailPage({
             {pack.authorEmail} · v{pack.version}
             {pack.publishedAt ? ` · ${new Date(pack.publishedAt).toLocaleDateString()}` : ""}
           </p>
+          {triedVersion !== null && (
+            <p data-testid="pack-trialed-note" className="text-xs text-muted-foreground">
+              {t("packs.trial.tried", { version: triedVersion })}
+            </p>
+          )}
+          {trialNote && (
+            <p role="status" data-testid="pack-trial-note" className="text-xs text-muted-foreground">
+              {trialNote}
+            </p>
+          )}
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 space-y-1">
               {/* 首屏目标（pack-marketplace「详情按七段式信息架构呈现」1）：承诺位
@@ -502,6 +611,7 @@ export function PackDetailPage({
         {/* 能力（首屏顺序 3）：人话分组在上，技术三轴折叠。 */}
         <CapabilitySection
           capabilities={(pack as { capabilities?: PackCapability[] | null }).capabilities ?? null}
+          unresolvedMcp={pack.unresolved?.mcp ?? null}
           anchor="capabilities"
         />
 
@@ -536,6 +646,8 @@ export function PackDetailPage({
             badge={pack.badge ?? null}
             facade={pack.facade === true}
             official={pack.official === true}
+            publisherType={pack.publisherType}
+            vendorName={pack.vendor?.name}
             adopted={pack.adopted === true}
             roles={(m.agents ?? []).map((a) => ({
               id: a.id,
@@ -557,6 +669,7 @@ export function PackDetailPage({
             monitoring={m.monitoring ?? null}
             pillars={(pack as { pillars?: SpecPillars | null }).pillars ?? null}
             team={(pack as { team?: SpecTeam | null }).team ?? null}
+            installTargets={installTargetsFor(m as PackManifest)}
             skillHref={(name) => `/api/packs/${pack.id}/versions/${pack.version}/skills/${encodeURIComponent(name)}.md`}
             lineage={(pack.manifest?.provenance as { forkOf?: { packId: string; version: number } } | undefined)?.forkOf ?? null}
           />
@@ -631,6 +744,14 @@ export function PackDetailPage({
           </section>
         )}
 
+        {/* pack 自带 dashboard（pack-native-dashboard 3.3）：声明了 console
+            就在详情页就地渲染；BoardEntry（跳转入口）并存，不替换。 */}
+        {declaresConsole && (
+          <section data-section="dashboard" className="mt-8" data-testid="pack-page-dashboard">
+            <PackDashboard packId={pack.id} />
+          </section>
+        )}
+
         <section data-section="versions" className="mt-8" data-testid="pack-page-versions">
           <h2 className="mb-3 text-lg font-semibold">{t("packPage.sections.versions")}</h2>
           <PackVersionSection
@@ -692,28 +813,34 @@ function AgentRoster({ pack }: { pack: PackDetail }) {
   const { t } = useTranslation();
   const agents = pack.manifest?.agents ?? [];
   if (agents.length === 0) return null;
+  const sharedSkills = pack.manifest?.skills ?? [];
+  const sharedMcp = pack.manifest?.mcpServers ?? [];
   return (
     <section data-section="roles" className="mt-8" data-testid="pack-agents">
       <h2 className="mb-2 text-lg font-semibold">{t("packPage.sections.roles")}</h2>
-      <div className="space-y-2">
+      <div className="grid gap-2 lg:grid-cols-2">
         {agents.map((a) => {
           const blurb = (a.description ?? "").trim() || firstSentence(a.persona);
-          // 未知 ≠ 零：只有声明了 resources.skills 才报数。
-          const skillCount = Array.isArray(a.resources?.skills) ? a.resources.skills.length : null;
+          const skillNames = a.resources?.skills ?? sharedSkills.map((s) => s.name);
+          const mcpNames = a.resources?.mcpServers ?? sharedMcp.map((m) => m.registryName);
+          const serving = a.serving != null;
           return (
             <div key={a.id} className="rounded-md border border-border p-3" data-testid={`pack-agent-${a.id}`}>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium text-foreground">{a.name}</span>
-                {a.serving && (
+                {serving && (
                   <span className="rounded-md border border-primary/40 bg-primary/10 px-1.5 py-1 font-mono text-xs font-medium text-primary" data-testid={`pack-roster-serving-${a.id}`}>
-                    A2A
+                    {t("packs.market.atlasDeclared")}
                   </span>
                 )}
-                {skillCount !== null && skillCount > 0 && (
-                  <span className="text-xs text-muted-foreground">{t("packPage.detail.agentSkillCount", { n: skillCount })}</span>
-                )}
+                <span className="font-mono text-xs text-muted-foreground" data-testid={`pack-agent-resource-count-${a.id}`}>
+                  {t("packPage.detail.agentSkillCount", { n: skillNames.length })} · {t("packs.detail.mcp")} {mcpNames.length}
+                </span>
               </div>
               {blurb && <p className="mt-1 text-sm leading-6 text-muted-foreground">{blurb}</p>}
+              <p className="mt-2 line-clamp-2 text-xs text-muted-foreground" data-testid={`pack-agent-resources-${a.id}`}>
+                {t("packs.market.atlasResources")}: {skillNames.join(" · ") || "—"} / {mcpNames.join(" · ") || "—"}
+              </p>
             </div>
           );
         })}
@@ -854,6 +981,8 @@ function SubscribeCard({
   const { t } = useTranslation();
   const [subscribing, setSubscribing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [subscribedHere, setSubscribedHere] = useState(pack.subscribed === true);
   const [showWizard, setShowWizard] = useState(false);
   // Cast team id, set the moment the wizard finishes (reach-pack-console 1.1).
   // Holding it here — not discarding it — is what lets the card offer the
@@ -872,14 +1001,23 @@ function SubscribeCard({
     async (confirmScripts = false) => {
       setSubscribing(true);
       setError(null);
+      setNotice(null);
       try {
         // 装前闸镜像（add-market-revenue-share）：付费条目先成交再订阅。
         if (pack.pricing && pack.purchased !== true) {
           await api.purchasePack(pack.id, true);
         }
         const sub = await api.subscribePack(pack.id);
-        const { report } = await api.installPack(sub.packId, sub.version, confirmScripts);
-        onReport(report);
+        const res = await api.installPack(sub.packId, sub.version, confirmScripts);
+        if ("installNotHere" in res) {
+          // fix-facet-subscription-ui-honest 1.2: facet records subscription
+          // but refuses cell install (501 INSTALL_IS_A_BASE_SURFACE) — show
+          // neutral notice + "已订阅" state instead of red error.
+          setNotice(res.message || t("packs.detail.subscribedInstallBase"));
+          setSubscribedHere(true);
+          return;
+        }
+        if (res.report) onReport(res.report);
       } catch (err) {
         const e = err as Error & { body?: { code?: string; details?: { name: string; scriptFiles: string[] }[] } };
         // 购买/装闸的失败如实分类（add-market-revenue-share）。
@@ -921,12 +1059,22 @@ function SubscribeCard({
         {pack.pricing && pack.purchased !== true ? t("packPage.price", { price: pack.pricing.priceUsd.toFixed(2) }) : t("packPage.free")}
       </p>
       {error && <p className="text-xs text-destructive" data-testid="pack-subscribe-error">{error}</p>}
-      <Button className="w-full" onClick={() => void subscribe()} disabled={subscribing} data-testid="pack-subscribe">
+      {notice && (
+        <p className="text-xs text-muted-foreground" data-testid="pack-subscribe-notice">{notice}</p>
+      )}
+      <Button
+        className="w-full"
+        onClick={() => void subscribe()}
+        disabled={subscribing || subscribedHere}
+        data-testid="pack-subscribe"
+      >
         {subscribing
           ? t("common.loading")
-          : pack.pricing && pack.purchased !== true
-            ? t("packs.detail.buyPack", { price: pack.pricing.priceUsd.toFixed(2) })
-            : t("packs.detail.subscribe")}
+          : subscribedHere
+            ? t("packs.detail.subscribed")
+            : pack.pricing && pack.purchased !== true
+              ? t("packs.detail.buyPack", { price: pack.pricing.priceUsd.toFixed(2) })
+              : t("packs.detail.subscribe")}
       </Button>
       <Button variant="outline" className="w-full" onClick={onFork} data-testid="pack-fork" title={t("packs.detail.forkHint")}>
         {t("packs.detail.fork")}
@@ -1013,12 +1161,15 @@ function NextStepsFooter({
     (a) => a.status === "installed" || a.status === "reused" || a.status === "replaced",
   );
   const clusterMode = installed.length >= 2;
-  const target =
-    installed.length === 0
-      ? "/chat"
-      : clusterMode
-        ? `/chat?preset=${encodeURIComponent(installed[0]!.id)}&cluster=${encodeURIComponent(packId)}`
-        : `/chat?preset=${encodeURIComponent(installed[0]!.id)}`;
+  // One handoff model (conversational-build-and-trial 3.3): the next step is a
+  // trial conversation that knows which pack it was opened for.
+  const handoff = installed.length
+    ? buildTrialHandoff(
+        clusterMode ? { kind: "team", id: packId } : { kind: "pack", id: installed[0]!.id },
+        t("packs.report.trialContext", { defaultValue: "功能包 {{id}}", id: packId }),
+      )
+    : null;
+  const target = handoff?.ok ? handoff.path : "/chat";
   return (
     <div
       className="mt-3 flex items-center justify-between gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2"

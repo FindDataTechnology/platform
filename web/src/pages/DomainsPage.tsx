@@ -4,44 +4,89 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { PageShell } from "@/components/ui/page-shell";
-import { groupDomains, type DomainPayload } from "@/lib/domainsRender";
+import { SkeletonList } from "@/components/ui/states-kit";
+import { Input } from "@/components/ui/input";
+import { groupDomains, cardEvidenceState, filterDomains, coverageStats, type DomainPayload } from "@/lib/domainsRender";
+import { CARD_FIELDS } from "@/lib/cardFields";
 
-const ACCESS: Record<string, { zh: string; en: string }> = {
-  public: { zh: "可直接打开", en: "Open" },
-  login: { zh: "需登录", en: "Sign-in" },
-  auth: { zh: "需登录", en: "Sign-in" },
-  tool: { zh: "工具面 / API", en: "Tool face / API" },
-  internal: { zh: "内部", en: "Internal" },
-};
+// domain-card-field-parity: 字段面声明已搬到纯常量 `@/lib/cardFields`，让闸能用
+// Node 直接 import 三份 `.ts`（不必解析 `.tsx`）。这里 re-export 保持既有引用
+// 路径与类型不变；JSX 仍用同一份声明。
+export { CARD_FIELDS };
 
 export function DomainsPage() {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
   const [data, setData] = useState<DomainPayload | null>(null);
   const [err, setErr] = useState(false);
+  // 筛选状态写进地址（domain-solution-filters）：刷新/分享链接保留筛选态。
+  // 壹座用 query 直写（与 PackMarketView 同模式），非法值由 filterDomains 回落。
+  const [status, setStatus] = useState(() => new URLSearchParams(window.location.search).get("status") ?? "");
+  const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
   useEffect(() => {
     fetch("/domains.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((d) => setData(d)).catch(() => setErr(true));
   }, []);
+  const writeFilter = (nextStatus: string, nextQuery: string) => {
+    const url = new URL(window.location.href);
+    const set = (k: string, v: string) => (v ? url.searchParams.set(k, v) : url.searchParams.delete(k));
+    set("status", nextStatus === "all" ? "" : nextStatus);
+    set("q", nextQuery);
+    window.history.replaceState({}, "", url.toString());
+  };
   const pick = (z: string, e?: string) => (zh ? z : e || z);
-  const groups = data ? groupDomains(data) : [];
+  const filtered = data ? filterDomains(data, { status, q: query }) : [];
+  const groups = data ? groupDomains({ lines: data.lines, domains: filtered }) : [];
+  const cov = data ? coverageStats(data) : null;
+  const active = (key: string) => (status === key || (!status && key === "all") ? true : false);
+  const chipCls = (on: boolean) =>
+    `rounded-full border px-3 py-1 text-xs ${on ? "border-primary/50 text-foreground" : "border-border text-muted-foreground"}`;
+  const choose = (next: string) => { setStatus(next); writeFilter(next, query); };
 
   return (
     <PageShell
       data-testid="domains-page"
-      title={zh ? "领域方案" : "Domain solutions"}
-      subtitle={
-        zh
-          ? "每个规划中的领域一条入口，按产品线分组。「能否直接用」按浏览器真实访问方式标注；工具面/API 是给 agent 调用的接口，最快用一句话在 demo 沙箱试。"
-          : "Each planned domain as one entry, grouped by product line. Access is labeled by what a browser really gets; Tool face / API cards are agent-callable — try them in one line at the demo sandbox."
-      }
+      title={t("facetDomains.title")}
+      subtitle={t("facetDomains.subtitle")}
     >
       {err ? (
-        <p className="text-sm text-muted-foreground">{zh ? "领域目录暂时不可用。" : "The domain catalog is unavailable right now."}</p>
+        <p className="text-sm text-muted-foreground">{t("facetDomains.errorLoad")}</p>
       ) : !data ? (
-        <p className="text-sm text-muted-foreground">{zh ? "加载中…" : "Loading…"}</p>
+        <SkeletonList rows={3} />
       ) : (
         <div className="space-y-10">
+          {cov ? (
+            <section
+              className="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-y border-border py-2 text-xs text-muted-foreground"
+              data-testid="domain-coverage"
+            >
+              <span>{t("domainsPage.coverage.total")} <span className="font-mono text-foreground">{cov.total}</span></span>
+              <span>{t("domainsPage.coverage.dossier")} <span className="font-mono text-foreground">{cov.dossier.covered}/{cov.dossier.total}</span></span>
+              {/* Mint is reserved for the one actionable number: real-run evidence. */}
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-primary" />
+                {t("domainsPage.coverage.realRun")} <span className="font-mono text-foreground">{cov.realRun.covered}/{cov.realRun.total}</span>
+              </span>
+              <span>{t("domainsPage.coverage.demo")} <span className="font-mono text-foreground">{cov.demo.covered}/{cov.demo.total}</span></span>
+              <span>{t("domainsPage.coverage.evidencePresent")} <span className="font-mono text-foreground">{cov.evidencePresent.covered}/{cov.evidencePresent.total}</span></span>
+              <span>{t("domainsPage.coverage.evidenceFresh")} <span className="font-mono text-foreground">{cov.evidenceFresh.covered}/{cov.evidenceFresh.total}</span></span>
+              <span>{t("domainsPage.coverage.backing")} <span className="font-mono text-foreground">{cov.backing.covered}/{cov.backing.total}</span></span>
+            </section>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-2" data-testid="domain-filter">
+            <button type="button" onClick={() => choose("all")} aria-pressed={active("all")} className={chipCls(active("all"))}>{t("domainsPage.filter.all")}</button>
+            <button type="button" onClick={() => choose("available")} aria-pressed={active("available")} className={chipCls(active("available"))}>{t("domainsPage.filter.available")}</button>
+            <button type="button" onClick={() => choose("login")} aria-pressed={active("login")} className={chipCls(active("login"))}>{t("domainsPage.filter.login")}</button>
+            <button type="button" onClick={() => choose("internal")} aria-pressed={active("internal")} className={chipCls(active("internal"))}>{t("domainsPage.filter.internal")}</button>
+            <Input
+              value={query}
+              onChange={(e) => { setQuery(e.target.value); writeFilter(status, e.target.value); }}
+              placeholder={t("domainsPage.filter.searchPlaceholder")}
+              className="h-8 w-56"
+              aria-label={t("domainsPage.filter.searchPlaceholder")}
+            />
+          </div>
+          {groups.length === 0 ? <p className="text-sm text-muted-foreground">{t("domainsPage.filter.empty")}</p> : null}
           {groups.map((g) => (
             <section key={g.line.id} className="space-y-3">
               <div>
@@ -50,24 +95,60 @@ export function DomainsPage() {
               </div>
               <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {g.items.map((d) => {
-                  const access = d.access ?? "login";
-                  const clickable = access === "public" || access === "login";
-                  const badge = ACCESS[access] ?? ACCESS.login!;
+                  const cls = cardEvidenceState(d);
+                  const clickable = cls === "available" || cls === "login" || cls === "stale" || cls === "web";
+                  const isGreen = cls === "available";
                   const body = (
                     <>
                       <span className="text-sm font-semibold">{pick(d.label, d.label_en)}</span>
                       {d.demo?.agent ? <span className="font-mono text-[0.7rem] text-primary">{pick(d.demo.agent.name, d.demo.agent.name_en)}</span> : null}
+                      {/* tagline is its own line above the outcome line: the outcome answers
+                          "what do I get", the tagline answers "what is this". Falls back to
+                          nothing rather than repeating the label. */}
+                      {CARD_FIELDS.tagline && d.tagline ? (
+                        <span className="text-sm text-muted-foreground" data-testid="domain-card-tagline">{pick(d.tagline, d.tagline_en)}</span>
+                      ) : null}
+                      {/* First real screen only. `loading="lazy"` keeps a 15-card grid from
+                          fetching every screenshot up front; a domain with no screens keeps
+                          an equal-height dashed box so one grid row stays aligned. */}
+                      {CARD_FIELDS.screenshot ? (
+                        d.demo?.screens?.[0]?.src ? (
+                          <img
+                            src={d.demo.screens[0].src}
+                            alt={pick(d.demo.screens[0].alt, d.demo.screens[0].alt_en)}
+                            loading="lazy"
+                            decoding="async"
+                            data-testid="domain-card-shot"
+                            className="mt-1 h-28 w-full rounded border border-border object-cover"
+                          />
+                        ) : (
+                          <div aria-hidden data-testid="domain-card-shot-placeholder" className="mt-1 h-28 w-full rounded border border-dashed border-border bg-muted/30" />
+                        )
+                      ) : null}
                       <span className="text-sm text-muted-foreground">{pick(d.dossier?.outcomes?.[0]?.zh ?? d.intro ?? d.tagline, d.dossier?.outcomes?.[0]?.en ?? d.intro_en ?? d.tagline_en)}</span>
+                      {/* The same two axes the other surfaces show, from the same
+                          payload: a card's door comes from `faces`, and `uses`
+                          is the reverse of a capability's `used_by`. */}
+                      {d.faces?.length ? (
+                        <span className="font-mono text-[0.68rem] text-muted-foreground">
+                          {t("domainsPage.list.facesLabel")}: {d.faces.map((f) => f.kind).join(" · ")}
+                        </span>
+                      ) : null}
+                      {d.uses?.length ? (
+                        <span className="font-mono text-[0.68rem] text-muted-foreground">
+                          {t("domainsPage.list.uses", { count: d.uses.length })}
+                        </span>
+                      ) : null}
                       <span className="mt-1 flex flex-wrap items-center gap-2 text-xs">
                         {/* py-1 rather than the tighter pill: this badge sits inside the
                             card's <a>, so it is not itself a hit target — but the
                             design-lint floor scans text and cannot tell a badge from a
                             button. 28px is a cheap bar to clear. */}
-                        <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 ${access === "public" ? "border-primary/50 text-foreground" : "border-border text-muted-foreground"}`}>
-                          <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${access === "public" ? "bg-primary" : "bg-muted-foreground"}`} />
-                          {badge[zh ? "zh" : "en"]}
+                        <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 ${isGreen ? "border-primary/50 text-foreground" : "border-border text-muted-foreground"}`}>
+                          <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${isGreen ? "bg-primary" : "bg-muted-foreground"}`} />
+                          {t(`facetDomains.access.${cls}`)}
                         </span>
-                        <span className="font-mono text-[0.75rem] text-primary">{zh ? "看完整方案 →" : "Read the solution →"}</span>
+                        <span className="font-mono text-[0.75rem] text-primary">{t("domainsPage.list.readSolution")}</span>
                       </span>
                     </>
                   );

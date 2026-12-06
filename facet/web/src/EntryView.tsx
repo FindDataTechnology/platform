@@ -20,29 +20,10 @@ import { useTranslation } from "react-i18next";
 import { Container } from "./Container";
 import { ProductIntroSection } from "./EntrySections";
 import { resolvePreviewRow, type PreviewRow } from "./catalog-model";
+import { CapabilityDomainsSection } from "./CapabilityDomainsSection";
+import { ENTRY_PREVIEW_COUNT, ENTRY_PREVIEW_SPECIES as SPECIES, mixPreview } from "./catalog-preview";
 
-const SPECIES = ["pack", "skill", "mcp", "facade", "data-anchor"] as const;
-
-/** counts.json 里每物种 ≤3 条预览（导出器 buildPreview 产出）。 */
-/** 入口段混编后固定 3 条——与库存规模无关。 */
-const ENTRY_PREVIEW_COUNT = 3;
-
-/** 跨物种各取第一条，轮转凑满 n 条；某一物种没有就跳过，绝不补占位。 */
-function mixPreview(preview: Record<string, PreviewRow[]> | null, n: number): { species: string; row: PreviewRow }[] {
-  if (!preview) return [];
-  const queues = SPECIES.map((s) => ({ species: s, rows: [...(preview[s] ?? [])] })).filter((q) => q.rows.length > 0);
-  const out: { species: string; row: PreviewRow }[] = [];
-  let round = 0;
-  while (out.length < n && queues.some((q) => q.rows.length > round)) {
-    for (const q of queues) {
-      if (out.length >= n) break;
-      const row = q.rows[round];
-      if (row) out.push({ species: q.species, row });
-    }
-    round += 1;
-  }
-  return out;
-}
+const PREVIEW_OFFSET_KEY = "facet.entry.previewOffset";
 
 export function EntryView({ signedIn = false }: { signedIn?: boolean } = {}) {
   const { t, i18n } = useTranslation();
@@ -50,6 +31,23 @@ export function EntryView({ signedIn = false }: { signedIn?: boolean } = {}) {
   // null = 还没拿到（渲染灰底 chip，与取数失败同形——两者都不该出现的
   // 「加载中」态在入口页没有价值，读者看到的总是确定的东西）。
   const [preview, setPreview] = useState<Record<string, PreviewRow[]> | null>(null);
+  // Rotating start point so the fixed 3-slot strip does not always show the
+  // same leading species. sessionStorage keeps it moving across visits; a
+  // fresh session starts at 0.
+  const [previewOffset] = useState(() => {
+    try {
+      return Number(window.sessionStorage.getItem(PREVIEW_OFFSET_KEY) ?? 0) || 0;
+    } catch {
+      return 0;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(PREVIEW_OFFSET_KEY, String((previewOffset + 1) % SPECIES.length));
+    } catch {
+      /* sessionStorage unavailable */
+    }
+  }, [previewOffset]);
   useEffect(() => {
     let alive = true;
     fetch("/generated/counts.json")
@@ -64,7 +62,7 @@ export function EntryView({ signedIn = false }: { signedIn?: boolean } = {}) {
       alive = false;
     };
   }, []);
-  const mixed = mixPreview(preview, ENTRY_PREVIEW_COUNT).map(({ species, row }) => ({
+  const mixed = mixPreview(preview, ENTRY_PREVIEW_COUNT, previewOffset).map(({ species, row }) => ({
     species,
     row: resolvePreviewRow(row, locale),
   }));
@@ -80,8 +78,56 @@ export function EntryView({ signedIn = false }: { signedIn?: boolean } = {}) {
           <p className="mt-3 max-w-3xl text-sm leading-relaxed text-muted-foreground">
             {t("entryPlaza.hero.lead")}
           </p>
-          <p className="mt-2 text-xs text-muted-foreground">{t("entryPlaza.hero.actions")}</p>
+          {/* The hero's first action is step 1 of "从这里开始" for EVERY visitor:
+              browse the catalog. The studio stays one click away as a clearly
+              secondary creation action (polish-facet-public-first-screen). */}
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <a
+              href="#/catalog"
+              data-testid="entry-primary-cta"
+              className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground transition-opacity hover:opacity-90"
+            >
+              {t("entryPlaza.hero.ctaBrowse")}
+            </a>
+            <a
+              href={signedIn ? "#/studio" : "/auth/login?rd=%2F%23%2Fstudio"}
+              data-testid="entry-secondary-cta"
+              className="rounded-md border border-border px-4 py-2 text-sm transition-colors hover:bg-muted"
+            >
+              {t("entryPlaza.hero.ctaStudio")}
+            </a>
+          </div>
         </section>
+
+        {/* Start here — an ordered, fully static sequence, at most four steps.
+            No fetch and no first-run state: the entry page's narrative must
+            render identically with every API down (facet-platform). */}
+        <section className="rounded-lg border border-border p-6" data-testid="entry-start-here">
+          <h2 className="text-lg font-semibold">{t("entryPlaza.startHere.title")}</h2>
+          <ol className="mt-3 space-y-2">
+            {(["step1", "step2", "step3", "step4"] as const).map((s, i) => {
+              const hrefs = ["#/catalog", "#/catalog", "#/docs", signedIn ? "#/studio" : "/auth/login?rd=%2F%23%2Fstudio"];
+              const needsSignIn = s === "step4" && !signedIn;
+              return (
+                <li key={s} className="flex gap-3 text-sm">
+                  <span className="shrink-0 font-mono text-xs text-muted-foreground">{i + 1}</span>
+                  <span className="min-w-0">
+                    <a href={hrefs[i]} className="underline underline-offset-2 hover:text-primary">
+                      {t(`entryPlaza.startHere.${s}`)}
+                    </a>
+                    {needsSignIn && (
+                      <span className="ml-2 text-xs text-muted-foreground">{t("entryPlaza.startHere.signInNote")}</span>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+
+        {/* 0.5 能力域 · 整体解决方案（add-capability-domain-overview）—— 平台能做什么
+            的首章，先给全貌再拆素材。静态、无取数。 */}
+        <CapabilityDomainsSection />
 
         {/* 1. 素材有什么 */}
         <section className="rounded-lg border border-border p-6" data-testid="entry-materials">
@@ -124,7 +170,7 @@ export function EntryView({ signedIn = false }: { signedIn?: boolean } = {}) {
                   >
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="truncate text-sm font-medium text-foreground">{row.name}</span>
-                      <span className="shrink-0 text-[10px] font-mono text-muted-foreground">
+                      <span className="shrink-0 text-xs text-muted-foreground">
                         {t(`entryPlaza.materials.species.${species}.title`, species)}
                       </span>
                     </div>
@@ -183,7 +229,12 @@ export function EntryView({ signedIn = false }: { signedIn?: boolean } = {}) {
             （浏览器实测 intro-team-templates / intro-creation-path 等 testid 重复）。
             入口页的职责只是排序，不复制内容。 */}
 
-        {/* 6. 给谁用 */}
+        {/* 6. 给谁用 —— human track first. The old pair had a "if you are AI"
+            card sitting beside the human one, so the machine aids competed with
+            the human story on the same row. They now live in their own labeled
+            region below (entryPlaza.machine), and the developer/CLI route is a
+            secondary card, not the human path: 壹座 one-click stays primary and
+            agrees with the docs view's first citizen. */}
         <section className="rounded-lg border border-border p-6" data-testid="entry-audience">
           <h2 className="text-lg font-semibold">{t("entryPlaza.audience.title")}</h2>
           <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">
@@ -195,14 +246,30 @@ export function EntryView({ signedIn = false }: { signedIn?: boolean } = {}) {
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                 {t("entryPlaza.audience.human.body")}
               </p>
+              <a
+                href="#/catalog"
+                className="mt-2 inline-block text-xs underline underline-offset-2 hover:text-primary"
+              >
+                {t("entryPlaza.audience.human.cta")}
+              </a>
             </div>
             <div className="rounded-md border border-border/60 bg-muted/30 px-3 py-2">
-              <p className="text-sm font-medium">{t("entryPlaza.audience.ai.title")}</p>
+              <p className="text-sm font-medium">{t("entryPlaza.audience.developer.title")}</p>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                {t("entryPlaza.audience.ai.body")}
+                {t("entryPlaza.audience.developer.body")}
               </p>
             </div>
           </div>
+        </section>
+
+        {/* 7. 面向机器 —— a separate, explicitly labeled region for AI readers.
+            It must not share the row with the human cards or reach the first
+            screen; the machine aids are for models, not the human front door. */}
+        <section className="rounded-lg border border-border p-6" data-testid="entry-machine">
+          <h2 className="text-lg font-semibold">{t("entryPlaza.machine.title")}</h2>
+          <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">
+            {t("entryPlaza.machine.body")}
+          </p>
         </section>
       </div>
     </Container>

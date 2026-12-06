@@ -10,15 +10,15 @@ export default function LaborPage() {
   const identity = useSurfaceIdentity("restaurant.ops");
   const ready = identity.value !== null;
   const [store, setStore] = useState("S1");
-  const [shift, setShift] = useState<any>(null);
-  const [roster, setRoster] = useState<any[]>([]);
-  const [hours, setHours] = useState<any>(null);
+  const [shift, setShift] = useState<{ ref: string } | null>(null);
+  const [roster, setRoster] = useState<{ ref: string; payload?: { staff?: string; date?: string } }[]>([]);
+  const [hours, setHours] = useState<{ total_hours?: number } | null>(null);
   const [f, setF] = useState({ name: "早班", start: "09:00", end: "17:00", staff: "E1", date: "" });
   const set = (k: keyof typeof f) => (e: { detail: { value: string } }) => setF((v) => ({ ...v, [k]: e.detail.value }));
 
   async function refresh() {
     try {
-      setRoster(await restApi.roster(store));
+      setRoster((await restApi.roster(store)) as { ref: string; payload?: { staff?: string; date?: string } }[]);
       setHours(await restApi.hours(store, "2026-01-01", "2026-12-31"));
     } catch (e) {
       Taro.showToast({ title: (e as Error).message, icon: "none" });
@@ -29,7 +29,7 @@ export default function LaborPage() {
   async function createShift() {
     if (!ready) return;
     try {
-      setShift(await restApi.createShift({ store, name: f.name, start: f.start, end: f.end }));
+      setShift((await restApi.createShift({ store, name: f.name, start: f.start, end: f.end })) as { ref: string } | null);
       Taro.showToast({ title: "班次已建", icon: "success" });
     } catch (e) { Taro.showToast({ title: (e as Error).message, icon: "none" }); }
   }

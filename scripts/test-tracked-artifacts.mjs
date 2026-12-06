@@ -53,18 +53,23 @@ test("red proof: the gate is red when a forbidden path is in the index", () => {
   // `HEAD^`). Measured 2026-11-24. The gate's judge is `git ls-files`, which
   // does not care whether the blob exists in any commit — so the hash can be
   // any well-formed object id.
-  const sample = "graphify-out/red-proof-probe.json";
+  //
+  // Every FORBIDDEN entry is probed, not just graphify-out: an entry whose
+  // `ls-files -- <path>` matches nothing is a rule that can never fire.
   // Not all-zero: git refuses a "null sha1" cache entry outright.
   const fakeBlob = "1".repeat(40);
 
-  git("update-index", "--add", "--cacheinfo", `100644,${fakeBlob},${sample}`);
-  try {
-    const { forbidden } = checkTracked();
-    assert.equal(forbidden.length, 1, "the gate must go red when the path is back in the index");
-    assert.equal(forbidden[0].path, "graphify-out/");
-    assert.ok(forbidden[0].count >= 1);
-  } finally {
-    git("update-index", "--force-remove", sample);
+  for (const f of FORBIDDEN) {
+    const sample = `${f.path}red-proof-probe.json`;
+    git("update-index", "--add", "--cacheinfo", `100644,${fakeBlob},${sample}`);
+    try {
+      const { forbidden } = checkTracked();
+      assert.equal(forbidden.length, 1, `the gate must go red when ${f.path} is back in the index`);
+      assert.equal(forbidden[0].path, f.path);
+      assert.ok(forbidden[0].count >= 1);
+    } finally {
+      git("update-index", "--force-remove", sample);
+    }
   }
   const after = checkTracked();
   assert.deepEqual(after.forbidden, [], "cleanup: the index must return to clean");

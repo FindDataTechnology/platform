@@ -30,16 +30,19 @@ import { showToast } from "@/components/ui/toast";
 import { useChatStore } from "@platform/core";
 import { BotPlatformIcon } from "@/components/bots/BotPlatformIcons";
 import { BotQrPanel } from "@/components/bots/BotQrPanel";
+import { ChannelBindingPanel } from "@/components/bots/ChannelBindingPanel";
 import { Textarea } from "@/components/ui/textarea";
 import {
   listBots,
   createBot,
+  verifyBot,
   updateBot,
   deleteBot,
   getBotDispositions,
   type Bot,
   type BotType,
   type BotDispositionSummary,
+  type BotApiError,
 } from "@platform/core";
 
 type FormState =
@@ -67,6 +70,7 @@ export function BotsPage() {
   const [loaded, setLoaded] = useState(false);
   const [types, setTypes] = useState<BotType[]>([]);
   const [form, setForm] = useState<FormState>({ mode: "closed" });
+  const [verifying, setVerifying] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<Bot | null>(null);
 
   const refresh = useCallback(async () => {
@@ -113,6 +117,23 @@ export function BotsPage() {
     }
   };
 
+  // Ask the transport about one channel. It answers "is this binding live in
+  // fd-bot", not "did the customer paste the URL correctly" — only a real
+  // message proves the latter, which is why the row stays `pending` until one
+  // arrives.
+  const verifyChannel = async (bot: Bot) => {
+    setVerifying(bot.id);
+    try {
+      const r = await verifyBot(bot.id);
+      if (r.ok) showToast({ severity: "success", title: t("botsPage.verifyOk") });
+      else showToast({ severity: "error", title: t("botsPage.verifyFail"), description: r.detail ?? r.reason });
+    } catch (e) {
+      showToast({ severity: "error", title: (e as Error).message });
+    } finally {
+      setVerifying(null);
+    }
+  };
+
   return (
     <PageShell
       data-testid="bots-page"
@@ -127,7 +148,7 @@ export function BotsPage() {
       }
     >
         <section className="flex flex-col gap-2" data-testid="bot-platform-grid">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
             {types.map((x) => (
               <button
                 key={x.type}
@@ -135,15 +156,17 @@ export function BotsPage() {
                 onClick={() => setForm({ mode: "add", fixedType: x.type })}
                 data-testid="bot-platform-tile"
                 data-platform={x.type}
-                className="flex flex-col items-center gap-2 rounded-lg border border-border bg-card p-5 text-foreground transition-colors hover:border-primary/50 hover:bg-accent/50"
+                className="flex items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2.5 text-left text-foreground transition-colors hover:border-primary/50 hover:bg-accent/50"
               >
-                <BotPlatformIcon type={x.type} className="h-9 w-9" />
-                <span className="text-sm font-medium">{t(`botsPage.types.${x.type}`, x.type)}</span>
+                <BotPlatformIcon type={x.type} className="size-5 shrink-0" />
+                <span className="min-w-0 truncate text-sm font-medium">{t(`botsPage.types.${x.type}`, x.type)}</span>
               </button>
             ))}
           </div>
           <p className="text-xs text-muted-foreground">{t("botsPage.gridHint")}</p>
         </section>
+
+        <ChannelBindingPanel bots={bots} />
 
         <section className="flex flex-col gap-3">
           <h2 className="text-sm font-medium text-foreground">{t("botsPage.configuredTitle")}</h2>
@@ -169,12 +192,25 @@ export function BotsPage() {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span data-testid="bot-card-icon" className="shrink-0">
-                        <BotPlatformIcon type={bot.type} className="h-6 w-6" />
+                        <BotPlatformIcon type={bot.type} className="h-7 w-7" />
                       </span>
                       <div className="min-w-0">
                         <div className="truncate font-medium text-foreground">{bot.name}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {t(`botsPage.types.${bot.type}`, bot.type)}
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <span>{t(`botsPage.types.${bot.type}`, bot.type)}</span>
+                          {bot.status && bot.status !== "legacy" && (
+                            <span
+                              data-testid="bot-status"
+                              title={bot.activity?.lastInboundAt ?? undefined}
+                              className={`rounded-full px-1.5 py-1 text-xs font-medium ${
+                                bot.status === "online"
+                                  ? "bg-success/10 text-success"
+                                  : "bg-warning/10 text-warning"
+                              }`}
+                            >
+                              {t(`botsPage.status.${bot.status}`)}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -196,6 +232,15 @@ export function BotsPage() {
                       </Button>
                       <Button variant="outline" size="sm" onClick={() => setForm({ mode: "edit", bot })}>
                         <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => verifyChannel(bot)}
+                        disabled={verifying === bot.id}
+                        data-testid="bot-verify"
+                      >
+                        {verifying === bot.id ? t("botsPage.verifying") : t("botsPage.verify")}
                       </Button>
                       <Button variant="outline" size="sm" onClick={() => setToDelete(bot)} data-testid="bot-delete">
                         <Trash2 className="h-4 w-4" />
@@ -329,7 +374,14 @@ function BotForm({
       showToast({ severity: "error", title: t("botsPage.saved") });
       onSaved();
     } catch (e) {
-      setError((e as Error).message);
+      // A refused platform handshake arrives classified (4.3): say what to fix
+      // instead of echoing an HTTP string the customer cannot act on.
+      const failure = (e as BotApiError).failure;
+      setError(
+        failure
+          ? t(`botsPage.handshakeHints.${failure}`, { defaultValue: t("botsPage.handshakeHints.other") })
+          : (e as Error).message,
+      );
     } finally {
       setSaving(false);
     }

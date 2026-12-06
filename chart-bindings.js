@@ -479,6 +479,39 @@ function safeParse(text) {
   }
 }
 
+// ── Refresh rule shape ──────────────────────────────────────────────────────
+//
+// The one validator for a binding's refresh rule: the user-facing PATCH route
+// and the declared channel both write it, and an unparseable rule must be a
+// 400 with a reason rather than a timer that silently never fires.
+const CRON_SHAPE = /^\s*\S+(\s+\S+){4,5}\s*$/;
+
+export function normalizeRefreshRule(rule) {
+  if (rule == null) return null;
+  if (typeof rule !== "object" || Array.isArray(rule)) {
+    throw new BindingError(400, "invalid_rule", "刷新规则无效");
+  }
+  const out = {};
+  if (rule.cron != null) {
+    const cron = String(rule.cron).trim();
+    if (!CRON_SHAPE.test(cron)) throw new BindingError(400, "invalid_rule", "cron 表达式需要 5–6 个字段");
+    out.cron = cron;
+    if (rule.tz != null) {
+      const tz = String(rule.tz).trim();
+      if (!tz) throw new BindingError(400, "invalid_rule", "时区无效");
+      out.tz = tz;
+    }
+    return out;
+  }
+  if (rule.ttlSec != null) {
+    const ttl = Number(rule.ttlSec);
+    if (!Number.isFinite(ttl) || ttl <= 0) throw new BindingError(400, "invalid_rule", "TTL 需要为正秒数");
+    out.ttlSec = Math.floor(ttl);
+    return out;
+  }
+  throw new BindingError(400, "invalid_rule", "刷新规则需要 cron 或 ttlSec");
+}
+
 // ── The declared channel ────────────────────────────────────────────────────
 
 // Record a declaration from the agent's `chart_bind` tool. The call is
@@ -488,7 +521,12 @@ function safeParse(text) {
 // captured chart says how its periods are shaped, and the first read confirms
 // both. Nothing is executed here — the first fetch happens on the first
 // refresh.
-export function attachDeclared({ resourceId, tool, args = {}, map = null, note = null }) {
+//
+// `refreshRule` lets a data-flow agent hand the flow's cadence to the platform
+// at declaration time: the binding is then scheduled by chart-refresh, so the
+// flow's dashboard uses the SAME refresh loop as every other bound chart
+// instead of a second reconciler. The rule is stored, not fired, here.
+export function attachDeclared({ resourceId, tool, args = {}, map = null, note = null, refreshRule = null }) {
   const row = db.getResource(resourceId);
   if (!row) throw new BindingError(404, "resource_not_found", "本轮没有可绑定的图表");
   const parsed = parseMcpToolName(tool);
@@ -522,6 +560,9 @@ export function attachDeclared({ resourceId, tool, args = {}, map = null, note =
     const evaluated = value == null ? null : evaluateMap(value, map ?? defaultMap, frequency);
     if (evaluated?.ok && evaluated.units.size === 1) unit = [...evaluated.units][0];
   }
+  // Validate before attaching: a bad rule must not land a half-applied
+  // declaration (the binding attached, the schedule refused).
+  const rule = normalizeRefreshRule(refreshRule);
   const result = attachBinding({
     resourceId,
     seriesIndex: 0,
@@ -534,5 +575,10 @@ export function attachDeclared({ resourceId, tool, args = {}, map = null, note =
     frequency,
     unit,
   });
-  return { ...result, note: note ?? null };
+  if (rule) {
+    const binding = db.updateChartBinding(result.binding.id, { refreshRule: rule }, new Date().toISOString());
+    notifyScheduleDirty();
+    return { ...result, binding, note: note ?? null, refreshRule: binding.refreshRule };
+  }
+  return { ...result, note: note ?? null, refreshRule: null };
 }

@@ -39,13 +39,23 @@ import { registerMarketplaceJson } from "./marketplace-json.js";
 import { createFacetPairing, registerPairingRoutes, withAppBearer } from "./pairing.js";
 import { registerSameNamePublishGate } from "./publish-gate.js";
 import { registerStudioRoutes } from "./studio.js";
+import { registerWorkbenchRoute } from "./workbench-routes.js";
+import { configureWaveLedgerDb } from "../lib/wave-ledger.js";
+import { createFleetDatabase } from "./fleets-db.js";
 import { registerFleetRoutes } from "./fleets-routes.js";
+import { registerSolutionRoutes } from "./solution-routes.js";
+import { createRunBridgeClient } from "./run-bridge-client.js";
 import { machineSurfaceGuard } from "./machine-paths.js";
 import { startExportSchedule, plazaExportState } from "./plaza-export-schedule.js";
 import { getAgentEntries as getBridgeAgentEntries } from "../registry-bridge.js";
 
 const PORT = Number(process.env.PORT || 8080);
 const DATA_ROOT = process.env.FACET_DATA_ROOT || process.env.DATA_ROOT || path.resolve("data");
+// The wave tables live in the fleet db file. Configure this BEFORE any route
+// module can lazily open the storeDir default, or the first reader creates
+// <cwd>/data/fleets.db and every later read hits the empty file.
+configureWaveLedgerDb(path.join(DATA_ROOT, "fleets.db"));
+const FLEET_DB_FILE = path.join(DATA_ROOT, "fleets.db");
 const WEB_DIST = process.env.FACET_WEB_DIST || path.resolve("web", "dist");
 const PUBLIC_BASE = (process.env.PAAS_BASE_URL || `http://127.0.0.1:${PORT}`).replace(/\/+$/, "");
 
@@ -139,6 +149,27 @@ app.get("/api/whoami", (req, res) => {
   });
 });
 
+// Auth-state probe for the shared web frontend (web/src/hooks/useAuth.ts).
+// Facet is anonymous-browsable, but when Logto is configured the same hook
+// must read login state — without this route it 404s and blocks the whole SPA.
+app.get("/api/auth/me", (req, res) => {
+  const user = resolveUser(req);
+  const groups = user?.groups ?? [];
+  res.json({
+    mode: loginEnabled ? "logto" : "none",
+    email: user?.email ?? null,
+    groups: user ? groups : [],
+    adminGroups,
+    isAdmin: user ? adminGroups.some((g) => groups.includes(g)) : false,
+    authenticated: Boolean(user?.email),
+    loginUrl: loginEnabled ? "/auth/login" : "",
+    logoutUrl: loginEnabled ? "/api/auth/logout" : "",
+    ssoConfigured: false,
+    ssoAuthenticated: false,
+    ssoEmail: null,
+  });
+});
+
 // Cell-side install surface: subscribing records at the market (works here),
 // but materializing into a cell is a 壹座 surface by design (browser-mediated
 // install, D8). The SPA dialog surfaces this message verbatim.
@@ -168,21 +199,35 @@ registerPairingRoutes(app, {
 // 409 naming the existing pack and the upgrade path; nothing is stored.
 registerSameNamePublishGate(app, { registry, resolveUser });
 
-// Supply-domain Studio (add-supply-studio-migration W2 1.x): the creation
-// surface moves here from the 壹座 face — document store (studio-docs.db,
-// blueprint schema byte-compatible for the migration), lifecycle/validation/
-// cast routes reused verbatim, in-process publish through the pack registry's
-// gate sequence, deferred trial channel (run-domain pending, task 5.3).
-// Mounted always; the web face routes in facet/web (task 1.6, single release
-// with the 壹座-side teardown).
-registerStudioRoutes(app, { resolveUser, registry, dataRoot: DATA_ROOT });
-
 // Facet-owned fleet organization plane (facet-owns-its-fleets): the fleet
 // list, organization detail and console read/write against this process's own
 // fleets.db — no platform proxy. Organization only: nothing here dispatches a
 // turn or starts an executor. Mounted BEFORE registerPackRoutes so the more
 // specific `/api/fleets/*` paths match first.
-registerFleetRoutes(app, { resolveUser, dataRoot: DATA_ROOT, adminGroups, registry });
+const fleetDb = createFleetDatabase({ file: FLEET_DB_FILE });
+registerFleetRoutes(app, {
+  resolveUser,
+  dataRoot: DATA_ROOT,
+  fleetDb,
+  adminGroups,
+  registry,
+  // Read-only run-domain client: pulls run blocks for a linked fleet. Unset
+  // env leaves it a no-op (status "unconfigured"), so the console degrades
+  // honestly to organization-only — the facet stays readable with 壹座 down.
+  runClient: createRunBridgeClient(),
+});
+
+// Workbench read face (fleet-work-visibility): one aggregation over wave
+// reviews, escalations and run bookkeeping. Read-only by spec — it writes no
+// table. Mounted next to the fleet routes because it reads the same fleets.db.
+registerWorkbenchRoute(app, { resolveUser, fleetDb });
+
+// Solution projection API (read-only domain details + install state + evidence placeholder).
+registerSolutionRoutes(app, {
+  resolveUser,
+  dataRoot: DATA_ROOT,
+});
+
 // In-service plaza export (unify-supply-spine-lineage D2): one run shortly
 // after boot, a bounded periodic run, and a debounced publish trigger. The
 // exporter is the same scripts/plaza-export.mjs the retired cron used; this
@@ -196,6 +241,21 @@ const plazaExport = startExportSchedule({
   // 门厅静态物随镜像走（D2 的另一半）：机器面由导出产出，首页是代码。
   frontHallSource: path.resolve(process.cwd(), "site-plaza"),
   intervalSecs: Number(process.env.PLAZA_EXPORT_INTERVAL_SECS || 86400),
+});
+
+// Supply-domain Studio (add-supply-studio-migration W2 1.x): the creation
+// surface moves here from the 壹座 face — document store (studio-docs.db,
+// blueprint schema byte-compatible for the migration), lifecycle/validation/
+// cast routes reused verbatim, in-process publish through the pack registry's
+// gate sequence, deferred trial channel (run-domain pending, task 5.3).
+// Mounted always; the web face routes in facet/web (task 1.6, single release
+// with the 壹座-side teardown). Registered AFTER the export schedule so a
+// cast's publish feeds the same debounced export trigger as POST /api/packs.
+registerStudioRoutes(app, {
+  resolveUser,
+  registry,
+  dataRoot: DATA_ROOT,
+  onPublished: () => plazaExport.trigger(),
 });
 
 registerPackRoutes(app, {

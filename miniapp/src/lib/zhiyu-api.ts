@@ -14,8 +14,8 @@
 import { http } from "@platform/core";
 import type { ZhiyuAttachment } from "@platform/core";
 import Taro from "@tarojs/taro";
-import { authHeaders } from "./auth";
 import { baseUrl } from "./config";
+import { uploadWithRetry } from "./upload";
 
 export interface ZhiyuRoomSummary {
   id: string;
@@ -184,11 +184,10 @@ export async function mintHandoff(roomId: string, purpose: string): Promise<Hand
  * which is exactly the contract the shared module promises.
  */
 export async function uploadRoomAttachment(opts: { roomId: string; filePath: string; name: string }): Promise<{ attachment: ZhiyuAttachment }> {
-  const res = await Taro.uploadFile({
+  const res = await uploadWithRetry({
     url: `${baseUrl()}/api/zhiyu/rooms/${encodeURIComponent(opts.roomId)}/attachments`,
     filePath: opts.filePath,
     name: "file",
-    header: authHeaders(),
   });
   let body: { attachment?: ZhiyuAttachment; error?: string } = {};
   try {

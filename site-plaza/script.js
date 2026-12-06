@@ -12,6 +12,7 @@
     locale: null,
     dict: null,
     catalog: null, // snapshot (same-origin generated/catalog.json)
+    domains: null, // curated capability-domain map (same-origin capability-domains.json)
     live: null, // live-refreshed listing (or null)
     liveState: "pending", // pending | live | snapshot
     speciesTab: "all", // all | agents | skills | mcp
@@ -52,6 +53,7 @@
     });
     document.documentElement.lang = store.locale;
     // dynamic lists
+    renderCapabilityDomains(d);
     renderCategories(d);
     renderMechanism(d);
     renderAudience(d);
@@ -69,6 +71,54 @@
         <p>${esc(it.desc)}</p>
         <p class="example">${esc(it.example)}</p>
       </article>`,
+      )
+      .join("");
+  }
+
+  function renderCapabilityDomains(d) {
+    const grid = $("#capDomains");
+    if (!grid) return;
+    const src = store.domains;
+    if (!src || !Array.isArray(src.domains) || src.domains.length === 0) {
+      // Static and catalog-independent, but if the curated file is missing we
+      // render nothing rather than a broken section.
+      grid.innerHTML = "";
+      return;
+    }
+    const pick = (m) => (m && (m[store.locale] ?? m["zh-CN"] ?? m.en)) || "";
+    const c = d.capabilities;
+    const clusters = (src.clusters ?? []).map((cl) => ({
+      id: cl.id,
+      label: pick(cl.labels),
+      domains: src.domains.filter((x) => x.cluster === cl.id),
+    })).filter((cl) => cl.domains.length > 0);
+    grid.innerHTML = clusters
+      .map(
+        (cl) => `
+      <div class="cap-cluster">
+        <h3 class="cap-cluster-title">${esc(cl.label)}</h3>
+        <div class="cap-grid">
+          ${cl.domains
+            .map((x) => {
+              const name = pick(x.labels);
+              const summary = pick(x.summary);
+              const boundary = pick(x.boundary);
+              const url = x.entry && x.entry.kind !== "internal" ? x.entry.url : "";
+              const entry = url
+                ? `<a class="cap-entry" href="${esc(url)}" target="_blank" rel="noopener">${esc(c.entry)} ↗</a>`
+                : `<span class="cap-entry internal">${esc(c.internal)}</span>`;
+              return `
+          <article class="cap-card${url ? "" : " internal"}">
+            <h4>${esc(name)}</h4>
+            <p class="cap-summary">${esc(summary)}</p>
+            <p class="cap-boundary"><b>${esc(c.boundary)}：</b>${esc(boundary)}</p>
+            ${entry}
+            <a class="cap-pointer mono" href="#inventory">${esc(c.pointer)} →</a>
+          </article>`;
+            })
+            .join("")}
+        </div>
+      </div>`,
       )
       .join("");
   }
@@ -241,8 +291,8 @@
     });
 
     store.dict = await loadDict(store.locale).catch(() => loadDict(DEFAULT_LOCALE));
-    const catRes = await fetch("generated/catalog.json").catch(() => null);
-    if (catRes && catRes.ok) store.catalog = await catRes.json();
+    store.catalog = await fetch("generated/catalog.json").catch(() => null).then((r) => (r && r.ok ? r.json() : null)).catch(() => null);
+    store.domains = await fetch("capability-domains.json").catch(() => null).then((r) => (r && r.ok ? r.json() : null)).catch(() => null);
     if (store.catalog) {
       const c = store.catalog.counts ?? {};
       $("#countPacks").textContent = c.packs ?? "—";

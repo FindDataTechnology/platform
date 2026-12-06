@@ -18,11 +18,25 @@ export const INPUT_POLICY_KEYS = Object.freeze([
   "timeoutSec",
   "onUnattended",
   "answerableBy",
+  // tide（add-tide-coding-domain 4.3）：升级类别与波次级处置
+  "escalationPolicy",
 ]);
 
 const CARD_TYPES = new Set(["form", "confirm", "choice"]);
 const UNATTENDED = new Set(["wait", "default", "abort", "escalate"]);
 const ANSWERABLE = new Set(["owner", "any"]);
+
+// 潮汐五类升级（与 lib/wave-ledger.js 的 ESCALATION_CATEGORIES 同源词汇）
+export const ESCALATION_CATEGORY_VOCAB = Object.freeze([
+  "spec-ambiguity",
+  "cluster-conflict",
+  "approach-fork",
+  "acceptance-fail",
+  "ci-red",
+]);
+
+// 每类的处置三档（与 wave-ledger ON_ESCALATION_MODES 同源）
+const ESCALATION_MODES = new Set(["block-until-human", "record-and-continue", "silent"]);
 
 /**
  * Normalize one declared layer. Unknown keys are dropped; invalid values are
@@ -50,6 +64,14 @@ export function parseInputPolicy(raw) {
   if (Number.isFinite(timeout) && timeout > 0) out.timeoutSec = Math.round(timeout);
   if (UNATTENDED.has(doc.onUnattended)) out.onUnattended = doc.onUnattended;
   if (ANSWERABLE.has(doc.answerableBy)) out.answerableBy = doc.answerableBy;
+  // 升级策略（tide）：{ category: mode }，未知类别/模式丢弃而非修复
+  if (doc.escalationPolicy && typeof doc.escalationPolicy === "object" && !Array.isArray(doc.escalationPolicy)) {
+    const esc = {};
+    for (const [cat, mode] of Object.entries(doc.escalationPolicy)) {
+      if (ESCALATION_CATEGORY_VOCAB.includes(cat) && ESCALATION_MODES.has(mode)) esc[cat] = mode;
+    }
+    if (Object.keys(esc).length > 0) out.escalationPolicy = esc;
+  }
   return Object.keys(out).length > 0 ? out : null;
 }
 
@@ -58,7 +80,13 @@ export function resolveInputPolicy({ member = null, fleet = null } = {}) {
   const m = parseInputPolicy(member);
   const f = parseInputPolicy(fleet);
   if (!m && !f) return null;
-  return { ...(f ?? {}), ...(m ?? {}) };
+  const merged = { ...(f ?? {}), ...(m ?? {}) };
+  // escalationPolicy 是 map，必须逐类别合并——岗位只声明 ci-red 时不得
+  // 把舰队声明的 spec-ambiguity 静默清掉（与「逐字段合并」同一纪律）。
+  if (f?.escalationPolicy || m?.escalationPolicy) {
+    merged.escalationPolicy = { ...(f?.escalationPolicy ?? {}), ...(m?.escalationPolicy ?? {}) };
+  }
+  return merged;
 }
 
 /**

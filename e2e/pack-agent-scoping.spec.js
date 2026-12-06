@@ -490,10 +490,16 @@ test("a tool allowlist materializes the filter config; role narrowing clips; ful
     .toEqual({ "e2e-registry-mcp": ["read", "search"] });
   expect(fs.existsSync(patchPath("platform-tool-scope.js"))).toBe(true);
 
-  // Full mode composes with NO filtering — the empty mapping is what the
-  // bridge no-ops on, byte-identical to the pre-change surface.
+  // Full mode narrows nobody: the top level is the UNION of every preset face
+  // (a8cc749da). An earlier version of this assertion expected `{}` here — that
+  // predated `byPreset`, when "full mode" meant the focused map was empty. With
+  // per-preset faces the union is non-empty by construction, and `{}` would
+  // mean a union that SHRANK a member — the exact defect the union exists to
+  // prevent. So: the role's own face is still what the focused picker reaches.
   await switchPreset(page, "standard");
-  await expect.poll(() => toolFilterOf()?.mcpTools, { timeout: 20_000 }).toEqual({});
+  await expect
+    .poll(() => toolFilterOf()?.mcpTools, { timeout: 20_000 })
+    .toEqual({ "e2e-registry-mcp": ["read", "search"] });
   // Full mode narrows nobody at the top level. The per-preset section STAYS:
   // `byPreset` says what each role keeps when IT is the one running, which is a
   // property of the role, not of the current selection — it clears when the pack

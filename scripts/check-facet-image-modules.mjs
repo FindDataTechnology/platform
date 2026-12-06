@@ -19,6 +19,7 @@
 //
 // 退出码：0 齐全 / 1 有缺 / 2 判不出（Dockerfile 或源文件读不到）。
 import fs from "node:fs";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import path from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -83,7 +84,7 @@ const missingFrom = (repo = REPO, dockerfile = path.join(repo, "Dockerfile")) =>
   return { missing, shipped: shipped.size, closure: closure.size };
 };
 
-if (process.argv[1] && import.meta.url === `file://${path.resolve(process.argv[1])}`) {
+if (isEntrypoint(import.meta.url)) {
   const repo = (() => {
     const i = process.argv.indexOf("--repo");
     return i > 0 ? path.resolve(process.argv[i + 1]) : REPO;

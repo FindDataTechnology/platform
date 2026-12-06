@@ -60,6 +60,17 @@ export interface Bot {
   allowedSenders: string[];
   /** Server-computed effective posture + reason. */
   toolPosture: BotToolPosture;
+  /**
+   * Channel lifecycle, decided by the server (self-serve-channel-onboarding 4.2):
+   * "online" only after a REAL inbound message, never because saving succeeded.
+   * Absent on older servers → treat as unknown.
+   */
+  status?: "legacy" | "pending" | "online";
+  activity?: {
+    lastInboundAt?: string | null;
+    lastOutboundAt?: string | null;
+    lastError?: string | null;
+  };
 }
 
 // GET /api/bots/:id/qr — exactly one of the panel states, derived in the UI:
@@ -74,11 +85,30 @@ export interface BotQr {
   error?: string;
 }
 
+// Handshake failure classes returned by POST/PATCH /api/bots
+// (self-serve-channel-onboarding 4.3). The page turns each into a concrete fix.
+export type BotHandshakeFailure = "unreachable" | "bad-signature" | "invalid-credentials";
+
+export interface BotApiError extends Error {
+  failure?: BotHandshakeFailure;
+  detail?: string;
+}
+
 async function jsonOrThrow<T>(res: HttpResponse): Promise<T> {
   if (!res.ok) {
     let msg = `HTTP ${res.status}`;
-    try { const j = await res.json(); if (j?.error) msg = j.error; } catch { /* ignore */ }
-    throw new Error(msg);
+    let failure: BotHandshakeFailure | undefined;
+    let detail: string | undefined;
+    try {
+      const j = await res.json();
+      if (j?.error) msg = j.error;
+      if (j?.failure) failure = j.failure;
+      if (j?.detail) {
+        detail = String(j.detail);
+        msg = `${msg}: ${detail}`;
+      }
+    } catch { /* non-JSON body */ }
+    throw Object.assign(new Error(msg), { failure, detail });
   }
   return res.json() as Promise<T>;
 }
@@ -92,6 +122,22 @@ const send = (url: string, method: string, body?: unknown) =>
 
 export async function listBots(): Promise<{ bots: Bot[]; types: BotType[] }> {
   return jsonOrThrow(await http("/api/bots"));
+}
+
+/**
+ * Ask the transport what it knows about this channel (binding present? transport
+ * connected?). This is NOT proof that the customer pasted the right URL into
+ * their IM console — only a real message proves that.
+ */
+export async function verifyBot(id: string): Promise<{
+  ok: boolean;
+  callbackUrl?: string;
+  available?: boolean;
+  reason?: string;
+  detail?: string;
+  health?: unknown;
+}> {
+  return jsonOrThrow(await send(`/api/bots/${encodeURIComponent(id)}/verify`, "POST", {}));
 }
 
 export async function createBot(input: {

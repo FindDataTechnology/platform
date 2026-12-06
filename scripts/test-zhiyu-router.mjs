@@ -242,6 +242,35 @@ test("5.7 lane failures settle honest: insolvency phrased separately", async () 
   close();
 });
 
+test("a disabled seat reads as unrouted, not as a failure to retry", async () => {
+  // The registry's gateway mints an /agent/... route only for an agent that is
+  // ENABLED and healthy; a deployed-but-disabled seat answers 405 and a routed
+  // seat answers 401. Measured on the registry's own nginx, 2026-12-01.
+  // Telling the room "failed" hides that an operator can fix it in one click,
+  // and offering "retry" is wrong advice for a seat that is simply off.
+  const { cli, zhiyu, close } = await boot({
+    agentScript: {
+      off: { throw: "A2A HTTP 405: {\"detail\":\"Method Not Allowed\"}" },
+      broken: { throw: "A2A HTTP 401: Authentication required" },
+    },
+  });
+  const a = cli("a@x");
+  const roomId = await seedRoom(cli, zhiyu, "a@x", [{ ref: "off", display: "未启用的席位" }, { ref: "broken", display: "坏掉的席位" }]);
+  await a.post(`/api/zhiyu/rooms/${roomId}/messages`, { content: "都说话" });
+  const rows = await waitFor(() => {
+    const r = zhiyu.store.messagesAfter(roomId, 0, {});
+    return r.filter((m) => m.meta?.event?.startsWith("agent_")).length >= 2 ? r : null;
+  });
+  const offRow = rows.find((m) => m.meta?.memberId && m.meta.event === "agent_unrouted");
+  assert.ok(offRow, "a 405 seat is reported as unrouted");
+  assert.equal(offRow.meta.retryable, undefined, "retrying a disabled seat is not the advice");
+  const brokenRow = rows.find((m) => m.meta?.event === "agent_failed");
+  assert.ok(brokenRow, "a 401 seat is still an ordinary failure");
+  assert.equal(brokenRow.meta.retryable, false, "and is not offered a pointless retry");
+  assert.ok(!rows.some((m) => m.meta?.event === "agent_unrouted" && m.meta.memberId !== offRow.meta.memberId), "only the 405 seat is unrouted");
+  close();
+});
+
 test("5.8 a listening facade skips broadcast but answers a direct mention", async () => {
   const { cli, zhiyu, calls, close } = await boot();
   const a = cli("a@x");

@@ -83,10 +83,13 @@ test("hidden entries do not consume a glyph", () => {
 test("collapsed rail keeps the four families separated", () => {
   const web = resolveLayout({ deployment: { preset: FACTORY_PRESETS[FACTORY_PRESET_SLUG] } }, { isDesktop: false });
   const seps = collapsedRailSeparators(web.nav, NAV_FAMILIES);
+  // Pack-less resolution (no bootstrap declaration in this fixture): the
+  // knowledge family keeps only `resources`, so it no longer reaches two
+  // members and opens no separator. Separators begin at the first surviving
+  // member of each multi-member family.
   assert.deepEqual(
     [...seps.entries()],
     [
-      ["knowledge", "knowledge"],
       ["agents", "build"],
       ["fleets", "run"],
       ["apps", "access"],

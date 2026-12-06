@@ -17,6 +17,7 @@ import { randomUUID } from "node:crypto";
 import * as db from "./db.js";
 import * as readers from "./readers.js";
 import * as search from "./documents-search.js";
+import * as knowledge from "./knowledge-store.js";
 import { fetchUrlAsText } from "./server/web-fetch.js";
 import { PDFParse } from "pdf-parse";
 
@@ -39,6 +40,8 @@ export const EXT_TYPE_MAP = {
   ".json": "json",
 };
 export const SUPPORTED_EXTS = Object.keys(EXT_TYPE_MAP);
+// Types the ingest path accepts: every extension-mapped type plus a direct URL.
+const SUPPORTED_TYPES = new Set([...Object.values(EXT_TYPE_MAP), "url"]);
 
 // Map an uploaded filename to its document type, or null if unsupported.
 export function typeForFilename(filename) {
@@ -50,6 +53,24 @@ export function typeForFilename(filename) {
 // URL fetch caps live in server/web-fetch.js (shared with the websearch MCP).
 
 let broadcast = () => {}; // injected WS broadcast (no-op until initStore)
+let backfillTimer = null;
+
+// One backfill pass: converge chunk rows for pre-upgrade/straggler documents,
+// then fill vectors for ready docs that lack them. `backfillVectors` returns
+// "disabled" when the rung is off, so calling it unconditionally is safe.
+export async function runBackfillPass({ embedder = null } = {}) {
+  try {
+    search.backfillChunks();
+  } catch (err) {
+    console.warn(`[documents] chunk backfill failed: ${err?.message || err}`);
+  }
+  try {
+    return await search.backfillVectors({ embedder });
+  } catch (err) {
+    console.warn(`[documents] vector backfill failed: ${err?.message || err}`);
+    return null;
+  }
+}
 
 // ── Store init ────────────────────────────────────────────────────────────────
 
@@ -74,6 +95,22 @@ export async function initStore({ broadcast: broadcastFn }) {
     }
     // Idempotent chunk backfill for pre-upgrade rows (local CPU, no LLM).
     search.backfillChunks();
+    // Vector backfill must repeat: a transient embedding failure leaves a ready
+    // doc without vectors, and the one-shot pass at semantic-rung opt-in time
+    // would never retry it. Run once now and on a timer thereafter.
+    void runBackfillPass();
+    if (!backfillTimer) {
+      const everyMs = Number(process.env.LIBRARY_BACKFILL_INTERVAL_MS) || 5 * 60 * 1000;
+      backfillTimer = setInterval(() => void runBackfillPass(), Math.max(1000, everyMs));
+      if (backfillTimer.unref) backfillTimer.unref();
+    }
+    // Knowledge Source projections follow the document lifecycle. Best-effort:
+    // a read-only bundle must not disable the library.
+    try {
+      knowledge.reconcileSourceProjections(db.listDocuments());
+    } catch (err) {
+      console.warn(`[documents] source projection reconcile skipped: ${err?.message || err}`);
+    }
   }
 }
 
@@ -87,11 +124,18 @@ export async function initStore({ broadcast: broadcastFn }) {
 //   - markdown/text: { content } or { buffer }
 //   - url: { url }
 //   - reader types (docx/csv/html/json/xlsx/pptx): { buffer }
-export async function addDocument({ type, name, buffer, content, url }) {
+export async function addDocument({ type, name, buffer, content, url, owner = null }) {
+  // Reject unsupported types here too: a JSON body can pass any `type`
+  // straight through, and an unknown one must be a 415, not a NOT NULL crash.
+  if (!SUPPORTED_TYPES.has(type)) {
+    const err = new Error(`Unsupported document type: ${type}`);
+    err.status = 415;
+    throw err;
+  }
   const id = randomUUID();
   const docName = name || defaultName(type, url, content);
   const now = new Date().toISOString();
-  db.upsertDocument({ id, name: docName, type, status: "queued", added_at: now });
+  db.upsertDocument({ id, name: docName, type, status: "queued", added_at: now, owner });
   try {
     const sourceText = await extractSourceText({ type, name: docName, buffer, content, url });
     if (!sourceText.trim()) throw new Error("Extraction produced empty text");
@@ -99,6 +143,11 @@ export async function addDocument({ type, name, buffer, content, url }) {
     search.indexDocumentChunks(id, docName, sourceText);
     db.updateDocumentStatus(id, "ready");
     emitStatus({ id, name: docName }, "ready");
+    try {
+      knowledge.projectDocument({ id, name: docName, addedAt: now });
+    } catch (err) {
+      console.warn(`[documents] source projection failed for ${id}: ${err?.message || err}`);
+    }
     // Semantic rung is a post-ready enhancement: it never gates the ingest, and
     // a lane failure only costs this document its vector (it stays missing, so
     // the next pass retries it). Deliberately not awaited.
@@ -117,20 +166,27 @@ export async function addDocument({ type, name, buffer, content, url }) {
   }
 }
 
-export function listDocuments() {
-  return db.listDocuments(); // [{ id, name, type, status, addedAt, error }]
+export function listDocuments(owner = null) {
+  return db.listDocuments(owner); // [{ id, name, type, status, addedAt, error }]
 }
 
 // Return the extracted source text for a document (for the "view content" UI).
-export async function getDocumentContent(id) {
-  const doc = db.getDocument(id);
+export async function getDocumentContent(id, owner = null) {
+  const doc = db.getDocument(id, owner);
   return doc?.source_text ?? null;
 }
 
 // Delete a document (record + source text + index rows, via ON DELETE CASCADE).
-// Idempotent: a missing id succeeds.
-export async function removeDocument(id) {
-  db.deleteDocument(id);
+// Idempotent: a missing id succeeds. With an owner, a document owned by someone
+// else is reported as not removed and is left untouched.
+export async function removeDocument(id, owner = null) {
+  const removed = db.deleteDocument(id, owner);
+  if (!removed) return false;
+  try {
+    knowledge.removeDocumentProjection(id);
+  } catch (err) {
+    console.warn(`[documents] source projection removal skipped for ${id}: ${err?.message || err}`);
+  }
   return true;
 }
 

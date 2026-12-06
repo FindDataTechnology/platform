@@ -4,8 +4,8 @@
 //
 // 钉住的契约（fix-supply-machine-faces / agent-materials-plaza "Machine
 // surfaces are generated from the registries' own public faces"）：
-//   · 落位后站点根有四个机器面：llms.txt / llms-full.txt / catalog.json /
-//     robots.txt，且前三份与 generated/ 逐字节相同；
+//   · 落位后站点根有五个机器面：llms.txt / llms-full.txt / catalog.json /
+//     marketplace.json / robots.txt，且前四份与 generated/ 逐字节相同；
 //   · catalog.json 可解析且带 schema + generatedAt（机器面自带生成时间）；
 //   · 导出物缺一份时落位失败，且站点根**保持上一版**（不成半套）——
 //     这是「原子落位」的判据本体，不是脚本自报成功。
@@ -56,17 +56,17 @@ function stage(tar) {
   return { work, dir };
 }
 
-test("the four root machine faces land, byte-identical to the export", { skip: !HAVE_EXPORT }, () => {
+test("the five root machine faces land, byte-identical to the export", { skip: !HAVE_EXPORT }, () => {
   const { tar } = makeBundle();
   const { dir } = stage(tar);
 
-  for (const f of ["llms.txt", "llms-full.txt", "catalog.json", "robots.txt"]) {
+  for (const f of ["llms.txt", "llms-full.txt", "catalog.json", "marketplace.json", "robots.txt"]) {
     const p = path.join(dir, f);
     assert.ok(fs.existsSync(p), `${f} must land at the site root`);
     assert.ok(fs.statSync(p).size > 0, `${f} must not be empty`);
   }
 
-  for (const f of ["llms.txt", "llms-full.txt", "catalog.json"]) {
+  for (const f of ["llms.txt", "llms-full.txt", "catalog.json", "marketplace.json"]) {
     assert.ok(
       fs.readFileSync(path.join(dir, f)).equals(fs.readFileSync(path.join(GENERATED, f))),
       `${f} at root must be the generated file, byte for byte`,

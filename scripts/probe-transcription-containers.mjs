@@ -22,6 +22,7 @@
 // m4a 200; webm 400, ogg 400, fragmented mp4 400. `model` changed nothing.
 
 import { readFileSync } from "node:fs";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { sniffAudioContainer, isRejectedContainer, describeContainer } from "../server/voice-containers.js";
 
 // ── fixtures (synthetic, minimal, enough to be classified) ──────────────────
@@ -208,7 +209,7 @@ function parseArgs(argv) {
   return opts;
 }
 
-const isMain = process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop());
+const isMain = isEntrypoint(import.meta.url);
 
 if (isMain) {
   const opts = parseArgs(process.argv.slice(2));

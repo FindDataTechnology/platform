@@ -65,8 +65,13 @@ test("zhiyu first frame is a skeleton, then the (empty) answer, and the empty st
   const draft = page.getByTestId("zhiyu-empty-ai-draft");
   await expect(draft).toBeVisible();
 
+  await expect(page.getByTestId("zhiyu-empty-manual")).toBeVisible();
   await draft.click();
   await expect(page.getByTestId("copilot-frame")).toHaveAttribute("src", /board=zhiyu/, { timeout: 15_000 });
+  // Prefill only — the entry never sends the first turn by itself.
+  const embed = page.frameLocator("[data-testid=copilot-frame]");
+  await expect(embed.getByTestId("composer-input")).toHaveValue(/智语房间|Zhiyu room/i, { timeout: 15_000 });
+  await expect(embed.getByTestId("turn-user")).toHaveCount(0);
 });
 
 test("a lazy route paints the same-shape RouteSkeleton, never a bare text line", async ({ page }) => {

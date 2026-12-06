@@ -8918,3 +8918,18 @@ registry 回源市场单文档路由得到 400（「不能当单文档」），�
 现网验收（2026-11-30，platform/facet `sha-4b38661`）：canvas-design raw `200` + 头 `28`，
 ops 部署 `acp-claude-code` 200/26s，A2A 真回合 200/35s。
 备份：受影响 85 条的原文档在 `fd-wanxing/.scratchpad/skill-docs-backup-2026-11-30.json`（gitignored）。
+
+## 2026-12-01 registry-spine 差集复核
+
+`openspec/changes/registry-spine-skill-backfill` 的前提（Mongo 269 / spine 241，缺 28）已不成立：
+
+- registry `/api/skills?limit=500` → `total_count=244`；spine projection → 245 条；按 `path` 求交 244，**registry-only = 0**。
+- 反向差集仅 1 条：`/skills/legal-text-format`（`visibility=unlisted`，tags `legal`/`chinese-law`）。
+  该行的枚举校验问题已不在数据层，剩下的是「是否应公开」的内容决定。
+- change 中点名的 `factor-library`、`event-detection`、`format-conversion-elementized` 均已不在 registry 的 244 条里。
+
+**遗留已知**：`scripts/supply-store-migrate.mjs` 的字段映射落后 registry —— 复跑 dry-run 时每一行都带 22 个映射外字段
+（`id`/`skill_md_url`/`skill_md_raw_url`/`compatibility`/`target_agents`/`allowed_groups`/`registry_name`/`owner`/
+`auth_scheme`/`auth_header_name`/`num_stars`/`rating_details`/`security_scan`/`health_status`/`last_checked_time`/
+`status`/`source_created_at`/`source_updated_at`/`external_tags`/`is_proxied`/`proxy_target_url`/`proxy_client_url`），
+会被写闸以 `SUPPLY_UNKNOWN_FIELD` 拒收。差集为空时无需修复；**若将来再次出现缺口，先用一次 dry-run 收敛映射再用 `--confirm`。**

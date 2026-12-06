@@ -28,7 +28,8 @@ process.env.BOTS_EVENTS_TOKEN = "events-token";
 
 const { proxyBufferedBody, readBodyBounded } = await import("../gateway/proxy.js");
 const db = await import("../db.js");
-const { ensureFdBotBinding } = await import("../lib/fd-bot-binding.js");
+const { ensureFdBotBinding, checkFdBotHandshake } = await import("../lib/fd-bot-binding.js");
+const { capabilityFromFdBot, getBinding, sendThrough } = await import("../server/fd-bot-client.js");
 await db.initDb();
 
 const newBot = () =>
@@ -46,7 +47,7 @@ test("ensureFdBotBinding posts the binding and stores the returned id", async ()
   const bot = newBot();
   let seen = null;
   const fetchImpl = async (url, init) => {
-    seen = { url, body: JSON.parse(init.body), auth: init.headers.authorization };
+    seen = { url, body: JSON.parse(init.body), internal: init.headers["x-fd-bot-internal-token"], auth: init.headers.authorization };
     return new Response(JSON.stringify({ id: "b_created_1" }), { status: 200 });
   };
   const updated = await ensureFdBotBinding({
@@ -55,7 +56,8 @@ test("ensureFdBotBinding posts the binding and stores the returned id", async ()
     fetchImpl,
   });
   assert.equal(seen.url, "http://fd-bot.test/v1/bindings");
-  assert.equal(seen.auth, "Bearer mgmt-secret");
+  assert.equal(seen.internal, "mgmt-secret", "the deployment key rides the internal header");
+  assert.equal(seen.auth, "Bearer mgmt-secret", "the deployment key also rides Bearer for pre-2.2 fd-bot");
   assert.equal(seen.body.platform, "slack");
   assert.equal(seen.body.subscriberUrl, "https://platform.example.com/api/bots/events", "id-free subscriber path, trailing slash normalized");
   assert.equal(seen.body.deliveryToken, "events-token");
@@ -66,10 +68,26 @@ test("ensureFdBotBinding posts the binding and stores the returned id", async ()
   assert.equal(updated.fdBotBindingId, "b_created_1");
 });
 
+test("every internal fd-bot call carries the deployment key on BOTH headers", async () => {
+  const seen = [];
+  const fetchImpl = async (url, init) => {
+    seen.push({ url, headers: init.headers });
+    return new Response(JSON.stringify({ outbound: {} }), { status: 200 });
+  };
+  await capabilityFromFdBot({ fdBotBindingId: "b_x" }, { fetchImpl });
+  await getBinding("b_x", { fetchImpl });
+  await sendThrough({ bindingId: "b_x", chatKey: "c", text: "hi", fetchImpl });
+  assert.equal(seen.length, 3);
+  for (const call of seen) {
+    assert.equal(call.headers["x-fd-bot-internal-token"], "mgmt-secret", call.url);
+    assert.equal(call.headers.authorization, "Bearer mgmt-secret", `${call.url}: Bearer for pre-2.2 fd-bot`);
+  }
+});
+
 test("inside a hosted cell the binding carries that cell as its tenant", async () => {
   const bot = newBot();
   let seen = null;
-  const fetchImpl = async (url, init) => {
+  const fetchImpl = async (_url, init) => {
     seen = { body: JSON.parse(init.body) };
     return new Response(JSON.stringify({ id: "b_created_2" }), { status: 200 });
   };
@@ -105,8 +123,43 @@ test("no PUBLIC_BASE_URL → nothing is created, the row stays legacy", async ()
   assert.equal(updated, null);
 });
 
-// ── 2. the body-peek forward: exact bytes + authorization preserved ──────────
+test("onboarding preflight (4.3) surfaces every handshake failure class", async () => {
+  const bot = { type: "slack", credentials: { botToken: "xoxb-live", signingSecret: "ss" } };
+  for (const failure of ["unreachable", "bad-signature", "invalid-credentials"]) {
+    let seen = null;
+    const fetchImpl = async (url, init) => {
+      seen = { url, body: JSON.parse(init.body), auth: init.headers };
+      return new Response(JSON.stringify({ error: "handshake failed", failure, detail: `why ${failure}` }), { status: 400 });
+    };
+    const out = await checkFdBotHandshake({ bot, fetchImpl });
+    assert.equal(seen.url, "http://fd-bot.test/v1/handshake");
+    assert.equal(seen.body.platform, "slack");
+    assert.deepEqual(seen.body.credentials, bot.credentials);
+    assert.equal(seen.auth["x-fd-bot-internal-token"], "mgmt-secret");
+    assert.deepEqual(out, { ok: false, failure, detail: `why ${failure}` });
+  }
+});
 
+test("onboarding preflight (4.3) never blocks on things the customer cannot fix", async () => {
+  const bot = { type: "slack", credentials: { botToken: "xoxb-live", signingSecret: "ss" } };
+  const passing = await checkFdBotHandshake({
+    bot,
+    fetchImpl: async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
+  });
+  assert.deepEqual(passing, { ok: true });
+  const oldFdBot = await checkFdBotHandshake({
+    bot,
+    fetchImpl: async () => new Response("not found", { status: 404 }),
+  });
+  assert.deepEqual(oldFdBot, { ok: true, skipped: "unsupported" });
+  const down = await checkFdBotHandshake({
+    bot,
+    fetchImpl: async () => { throw new Error("ECONNREFUSED"); },
+  });
+  assert.deepEqual(down, { ok: true, skipped: "fd-bot-unreachable" });
+});
+
+// ── 2. the body-peek forward: exact bytes + authorization preserved ──────────
 function withCell(handler) {
   return new Promise((resolve) => {
     const server = http.createServer(handler);

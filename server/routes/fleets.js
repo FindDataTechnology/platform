@@ -9,6 +9,7 @@
 
 import { Router } from "express";
 import { readdir, stat } from "node:fs/promises";
+import { timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import { fetchLexUsageFor, fetchWireUsageFor } from "../../lib/board-adapters.js";
 // Authorization policy is configuration, not constants (add-personal-staff-fleet
@@ -36,9 +37,13 @@ import {
 } from "./fleets-db.js";
 import { reconcileFleet, deriveMemberStatus, cronPeriodMs, staleWindowMs } from "../fleet-reconcile.js";
 import { validateOrchestration, expandedEdges, dispatchAllowed, constraintsOf, CARRIERS } from "../fleet-orchestration.js";
+import { getHarness } from "../../lib/harness-catalog.js";
+import { publicError, redactDetail } from "../../lib/error-redaction.js";
 import { validateFleetDraft, applyFleetDraft } from "../fleet-architect.js";
 import { buildConsoleViewModel } from "../console-blocks/index.js";
+import { surfaceCandidateStore } from "../surface-candidates.js";
 import { splitToolTarget } from "../tool-turn.js";
+import { assertPromptPlaceholders } from "../prompt-placeholders.js";
 import { resolveServerEndpoint, resolveStdioServerConfig } from "../../lib/action-executor.js";
 import { classifyProvenance, classifyRuling, deriveOwnerGrade, isAgentRuling, agentCoord } from "../../lib/precedent-grade.js";
 import { auditorAllowedFor, validateAuditorToolFace, AUDITOR_VERDICTS, isVerdict } from "../../lib/auditor-tool-face.js";
@@ -108,11 +113,13 @@ import {
   SEVERITY_RANK,
 } from "./fleets-db.js";
 import { normalizeKnowledgeProfile, effectiveProfile } from "../knowledge-profile.js";
+import { compareVersions } from "../pack-projection.js";
+import { resolveReadPolicy, applyReadPolicy } from "../../lib/pack-memory.js";
 import { memoryRefClientFor, memoryRefSlug } from "../memory-refs.js";
 import * as engine from "../../task-engine.js";
-import { exportFleetToTemplate } from "../fleet-template.js";
+import { exportFleetToTemplate, buildPromotionContent, normalizeFleetWorkspace } from "../fleet-template.js";
 import { createConfigChangeProposal, runIterationCast, retryIterationCast } from "../fleet-iteration.js";
-import { provisionFleetFromTemplate } from "../fleet-provisioner.js";
+import { provisionFleetFromTemplate, upgradeFleetFromTemplate } from "../fleet-provisioner.js";
 import { fleetBindingHealth } from "../../lib/fleet-binding-health.js";
 import * as dbModule from "../../db.js";
 import { familyManagerCopilot } from "../family-manager.js";
@@ -122,6 +129,23 @@ import { facetRequest } from "../../gateway/facet-proxy.js";
 
 const DENSE_CADENCE_MS = 10 * 60 * 1000; // design D7: <10min cadence needs confirmation
 const KPI_SLOT_LIMIT = 8;
+
+// Effective knowledge profile with the read axis resolved through the runtime
+// chain (honor-pack-memory-read-policy): fleet override > pack manifest
+// memory.read > cell default. The pack is the fleet's installed source
+// template. Returns the profile shape the injector consumes (memory + read).
+function effectiveKnowledgeProfileFor(db, { cellRaw, overrideRaw, fleetId }) {
+  const cEff = normalizeKnowledgeProfile(cellRaw ?? null);
+  const oEff = normalizeKnowledgeProfile(overrideRaw ?? null);
+  const effective = fleetId
+    ? effectiveProfile(cEff.ok ? cEff.profile : null, oEff.ok ? oEff.profile : null)
+    : cEff;
+  if (!effective.ok) return null;
+  const packId = fleetId ? (db.getFleet?.(fleetId)?.sourceTemplate?.packId ?? null) : null;
+  const packManifest = packId ? (dbModule.getInstalledPack(packId)?.manifest ?? null) : null;
+  return applyReadPolicy(effective.profile, resolveReadPolicy({ fleetOverride: overrideRaw, packManifest, cellDefault: cellRaw }));
+}
+
 function resolveUserFactory(ctx) {
   return (req) =>
     req.user ?? (ctx?.authEnabled ? null : { email: ctx?.cellUserEmail || "owner@local", groups: [] });
@@ -305,7 +329,7 @@ function invalidTargetMessage(kind, id) {
 
 // ── Cadence & KPI validation ────────────────────────────────────────────────
 
-function normalizeCadence(cadence, { confirmed } = {}) {
+function normalizeCadence(cadence, { confirmed, targetKind } = {}) {
   if (cadence === undefined || cadence === null) return { ok: true, cadence: null };
   if (typeof cadence !== "object" || Array.isArray(cadence)) {
     return { ok: false, error: "cadence must be an object or null" };
@@ -318,6 +342,15 @@ function normalizeCadence(cadence, { confirmed } = {}) {
   if (invalid) return { ok: false, error: invalid };
   if (!promptTemplate || typeof promptTemplate !== "string") {
     return { ok: false, error: "cadence.promptTemplate is required when a cadence is set" };
+  }
+  // Unknown `{{…}}` dies every fire at prompt assembly; refuse it at the write
+  // face (tool posts' prompt IS JSON arguments — never interpolated, exempt).
+  if (targetKind !== "tool") {
+    try {
+      assertPromptPlaceholders(promptTemplate);
+    } catch (err) {
+      return { ok: false, error: `cadence.promptTemplate: ${err.message}` };
+    }
   }
   if (tz !== undefined && tz !== null && typeof tz !== "string") {
     return { ok: false, error: "cadence.tz must be an IANA timezone string or null" };
@@ -405,7 +438,7 @@ function taskIndexFor(fleetId, jobs = cron.listJobs()) {
   return map;
 }
 
-function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = resolveTarget, model = null } = {}) {
+function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = resolveTarget, model = null, budgets = null } = {}) {
   const target = resolver(member);
   const task = tasks.get(member.id) ?? null;
   // Report lane: latest with system trends (dual-window missing reads its
@@ -451,6 +484,10 @@ function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = res
     cellDefault: model?.cellDefault ?? null,
     roster: model?.roster ?? null,
   });
+  // Failure diagnosis (fleet-failure-actionable): compute it from the SAME
+  // last turn the inspector's timeline uses, so the card's inline reason and
+  // the drawer's diagnosis cannot disagree. Null when the last turn did not fail.
+  const diagnosis = lastTurn && lastTurn.status === "failed" ? diagnoseFailure(lastTurn, { budgets, member }) : null;
   return {
     id: member.id,
     fleetId: member.fleetId,
@@ -469,6 +506,9 @@ function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = res
     // Turn carrier (add-fleet-carrier): the CONFIGURED placement (null = auto)
     // — the actual body lands on the turn events' carrier column.
     carrier: member.carrier ?? null,
+    // Execution harness declaration (unify-harness-capability-domain): which
+    // runtime runs the post; null = not declared. Placement stays carrier.
+    harness: member.harness ?? null,
     // 并行份数与工作台（fleet-run-concurrency 3.1）：声明值、来源、天花板、生效值
     // 与压顶原因并列。四数缺一不可——只给 effective，读者分不出「上限就是 2」与
     // 「上限 4 但此刻只剩 2」，而两者的处置正好相反。
@@ -551,21 +591,37 @@ function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = res
         }
       : null,
     consecutiveFailures: lastTurn ? db.consecutiveFailures(member.id) : 0,
+    diagnosis,
   };
 }
 
+// Pack versions in this repo are either semver ("1.0.0") or the market's
+// monotonic integer counter ("3"; installed_packs.version is an INTEGER
+// column). Compare numerically when both sides are integers, otherwise defer
+// to the house semver comparator. A mixed/unparsable pair returns null, which
+// every caller treats as "not newer" — never offer or perform a downgrade.
+function comparePackVersions(a, b) {
+  const asInt = (v) => (typeof v === "number" ? v : /^\d+$/.test(String(v ?? "").trim()) ? Number(v) : null);
+  const ia = asInt(a);
+  const ib = asInt(b);
+  if (ia !== null && ib !== null) return ia === ib ? 0 : ia < ib ? -1 : 1;
+  return compareVersions(a, b);
+}
+
 // The template-newer notice (D7): notice only — never a migration, never a
-// mutation of the live fleet.
+// mutation of the live fleet. "Newer" is strictly `installed > live`, not
+// `!==`: a downgrade install must not be presented as an update (that would
+// offer a rollback of the live fleet).
 function templateNotice(fleet) {
   if (!fleet.sourceTemplate?.packId) return null;
   const installed = dbModule.getInstalledPack(fleet.sourceTemplate.packId);
   if (!installed?.version) return null;
-  const newer = installed.version !== fleet.sourceTemplate.version;
+  const cmp = comparePackVersions(installed.version, fleet.sourceTemplate.version);
   return {
     packId: fleet.sourceTemplate.packId,
     instantiatedVersion: fleet.sourceTemplate.version ?? null,
     latestVersion: installed.version,
-    updateAvailable: newer,
+    updateAvailable: cmp !== null && cmp > 0,
   };
 }
 
@@ -729,8 +785,61 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   });
 
   // Audit attribution (add-fleet-row-update-audit): every fleet-row write
-  // from this router stamps who and through which route.
-  const auditMeta = (req, via) => ({ actor: resolveUser(req)?.email ?? null, via });
+  // Cross-domain service writes (facet-agui-run-and-review): 谦面 acts for the
+  // logged-in owner over the shared FACET_INTERNAL_TOKEN. The token alone can
+  // name any owner, so it is narrowed to an explicit verb allowlist AND the
+  // caller must state the owner (x-facet-owner); requireOwnedFleet then still
+  // enforces fleet.ownerEmail === that owner. Nothing wider than answer /
+  // start / pause — no execute-now, no dispatch, no member edits.
+  const SERVICE_WRITE_MATCHERS = [
+    (req) => req.method === "POST" && /^\/[^/]+\/decisions\/[^/]+\/(approve|reject|reopen|amend)$/.test(req.path),
+    (req) => req.method === "POST" && /^\/[^/]+\/start$/.test(req.path),
+    (req) =>
+      req.method === "PATCH" &&
+      /^\/[^/]+$/.test(req.path) &&
+      ["active", "paused"].includes(req.body?.state) &&
+      Object.keys(req.body ?? {}).every((k) => k === "state"),
+  ];
+  const serviceOwnerFor = (req) => {
+    if (req.__facetServiceOwner !== undefined) return req.__facetServiceOwner;
+    let owner = null;
+    const expected = String(process.env.FACET_INTERNAL_TOKEN || "");
+    const got = String(req.headers["x-facet-token"] || "");
+    if (expected && got && got.length === expected.length && timingSafeEqual(Buffer.from(got), Buffer.from(expected))) {
+      const named = String(req.headers["x-facet-owner"] || "").trim();
+      if (named && SERVICE_WRITE_MATCHERS.some((m) => m(req))) owner = named;
+    }
+    req.__facetServiceOwner = owner;
+    return owner;
+  };
+
+  // from this router stamps who and through which route. A cross-domain service
+  // write is attributed to the owner it names (`facet-owner:<email>`).
+  const auditMeta = (req, via) => {
+    const svc = serviceOwnerFor(req);
+    return { actor: svc ? `facet-owner:${svc}` : (resolveUser(req)?.email ?? null), via };
+  };
+
+  // Idempotent service writes (3.3): a repeated request with the same
+  // x-facet-idempotency-key replays the first response instead of applying the
+  // transition twice. Bounded FIFO. Only the service path is cached.
+  const serviceWriteIdem = new Map();
+  router.use((req, res, next) => {
+    if (!serviceOwnerFor(req)) return next();
+    const key = String(req.headers["x-facet-idempotency-key"] || "").trim();
+    if (!key) return next();
+    const hit = serviceWriteIdem.get(key);
+    if (hit) return res.status(hit.status).json(hit.body);
+    const origJson = res.json.bind(res);
+    res.json = (body) => {
+      if (res.statusCode < 500) {
+        serviceWriteIdem.set(key, { status: res.statusCode, body });
+        if (serviceWriteIdem.size > 1000) serviceWriteIdem.delete(serviceWriteIdem.keys().next().value);
+      }
+      return origJson(body);
+    };
+    next();
+  });
 
   // ── Post-model helpers (add-fleet-post-model) ─────────────────────────────
   //
@@ -840,7 +949,8 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   };
 
   const requireOwnedFleet = (req, res) => {
-    const user = resolveUser(req);
+    const svc = serviceOwnerFor(req);
+    const user = svc ? { email: svc, groups: [] } : resolveUser(req);
     if (!user) {
       res.status(401).json({ error: "Authentication required" });
       return null;
@@ -857,6 +967,49 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
     return { user, fleet };
   };
 
+  // Same owner rule as requireOwnedFleet, for routes that carry the fleet id in
+  // the query/body instead of the path (delegation/knowledge/readiness).
+  const requireOwnedFleetId = (req, res, fleetId) => {
+    const svc = serviceOwnerFor(req);
+    const user = svc ? { email: svc, groups: [] } : resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required" });
+      return null;
+    }
+    const fleet = fleetId ? getFleetDatabase().getFleet(fleetId) : null;
+    if (!fleet) {
+      res.status(404).json({ error: "Fleet not found" });
+      return null;
+    }
+    if (fleet.ownerEmail !== user.email) {
+      res.status(403).json({ error: "Not your fleet" });
+      return null;
+    }
+    return { user, fleet };
+  };
+
+  // Cell-scoped delegation/knowledge are deployment-level policy: they bind
+  // every fleet in the cell, so an ordinary logged-in user must not rewrite
+  // them. Auth off the requester is the machine owner; auth on only the
+  // administrator group or the cell owner may write.
+  const requireCellOperator = (req, res) => {
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required" });
+      return null;
+    }
+    if (!ctx?.authEnabled) return user;
+    if (ctx?.isAdminUser?.(user)) return user;
+    const claimant = String(user.email ?? "").trim().toLowerCase();
+    const cellOwner = String(ctx?.cellUserEmail || ctx?.runtimeOwnerEmail || "").trim().toLowerCase();
+    if (cellOwner && claimant === cellOwner) return user;
+    res.status(403).json({
+      error: "cell policy is deployment-level — only an administrator or the cell owner may change it",
+      code: "NOT_CELL_OWNER",
+    });
+    return null;
+  };
+
   const runReconcile = async (fleetId) => {
     try {
       return await reconcileFleet({
@@ -868,7 +1021,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error(`[fleets] reconcile failed for ${fleetId}:`, err.message);
-      return { error: err.message };
+      return { error: redactDetail(err.message) };
     }
   };
 
@@ -1043,6 +1196,10 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         summary: payload.report.summary,
         source: "self",
         createdAt: now,
+        // object-lens-foundation: report_status carries the run identity only;
+        // an a2a-derived/no-turn source honestly leaves this NULL.
+        runId: attribution.turn?.runId ?? null,
+        turnId: null,
       });
       res.status(201).json({
         ok: true,
@@ -1059,7 +1216,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] report error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1086,7 +1243,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] reports timeline error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1147,7 +1304,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] turn timeline error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1179,7 +1336,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] fleet turns error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1202,7 +1359,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ fleetId: owned.fleet.id, ...face });
     } catch (err) {
       console.error("[fleets] context pressure error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1287,7 +1444,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ total, runs: runs.map((r) => runListEntry(r, memberTitles, costs.get(r.runId) ?? null)) });
     } catch (err) {
       console.error("[fleets] runs list error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1329,7 +1486,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] run detail error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1401,7 +1558,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ workbench: wb, changes, promotion, files: entries });
     } catch (err) {
       console.error("[fleets] run workbench error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1445,7 +1602,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] run cancel error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1490,7 +1647,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json(validateFleetDraft(getFleetDatabase(), toCockpitDraft(req.body, owned.fleet.id), { resolver: rosterResolver() }));
     } catch (err) {
       console.error("[fleets] orchestration draft error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1509,7 +1666,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json(out);
     } catch (err) {
       console.error("[fleets] orchestration apply error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1693,7 +1850,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] dispatch error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1730,9 +1887,13 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const jobs = cron.listJobs();
       const model = modelCtx();
       const fleets = db
-        .listFleets({ ownerEmail: user.email })
-        .slice(0, 50)
-        .map((fleet) => {
+        .listFleets({ ownerEmail: user.email });
+      // The projection walks every member of every fleet; keep the sampled
+      // ceiling but say so out loud (fix-fleets-overview-truncation). A silent
+      // slice(0,50) made 51..N invisible to the anomaly judge while the header
+      // still showed the full total.
+      const totalFleets = fleets.length;
+      const returnedFleets = fleets.slice(0, 50).map((fleet) => {
           db.expireOpenDecisions(fleet.id);
           const tasks = taskIndexFor(fleet.id, jobs);
           const members = db.listMembers(fleet.id).map((m) =>
@@ -1820,22 +1981,29 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
               ).map((e) => ({ kind: e.kind, from: e.from ?? null, to: e.to ?? null, implicit: e.implicit === true })),
               truncated: members.length > FORMATION_NODE_CAP,
             },
-            openDecisions: {
-              count: decisions.length,
-              top: decisions.slice(0, 3).map((d) => ({
+            // Same shape as /api/fleets and owner/board (fix-fleets-overview-
+            // truncation): a plain number, never an object. The top rows move
+            // to their own field so one field no longer has two shapes.
+            openDecisions: decisions.length,
+            openDecisionTop: decisions.slice(0, 3).map((d) => ({
+                // object-lens-foundation: the stable address + the fields the
+                // shared summary needs. Same decision, same projection in the
+                // hub, the badge, the cockpit and the inbox.
+                id: d.id,
                 question: clip(d.question, 80),
                 severity: d.severity,
+                state: d.state,
+                suggestedDeadline: d.suggestedDeadline,
                 expiresAt: d.expiresAt,
                 memberTitle: d.memberTitle,
               })),
-            },
             stream,
           };
         });
-      res.json({ v: 1, sampledAt: Date.now(), fleets });
+      res.json({ v: 1, sampledAt: Date.now(), total: totalFleets, returned: returnedFleets.length, truncated: totalFleets > returnedFleets.length, fleets: returnedFleets });
     } catch (err) {
       console.error("[fleets] overview error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1864,17 +2032,37 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   // ── 主人经营坞总览 (fleet-owner-surface A/B/C) ────────────────────────────
   // 一屏读面: 集群清单+聚合状态+异常告警计数+花销(a)投影, 与 overview/cockpit
   // 契约同源重算 (不另造状态机)。仅自有组织的集群 (与 list 面同一 scope)。
+  // Owner board short-TTL cache (cut-fleet-owner-board-cost 3.1/3.2): the board
+  // is a dashboard read, not a strongly-consistent one. Repeated entries within
+  // the window return the same projection instead of re-running every fleet's
+  // spend/readiness query. `sampledAt` is the projection's compute time, so the
+  // UI can say how fresh the data is. Keyed by owner email.
+  const BOARD_TTL_MS = 30_000;
+  const ownerBoardCache = new Map();
   router.get("/owner/board", (req, res) => {
     try {
       const user = resolveUser(req);
       if (!user) return res.status(401).json({ error: "Authentication required" });
+      const now = Date.now();
+      const cached = ownerBoardCache.get(user.email);
+      if (cached && now - cached.sampledAt < BOARD_TTL_MS) {
+        return res.json({ v: 1, sampledAt: cached.sampledAt, cached: true, fleets: cached.fleets });
+      }
       const db = getFleetDatabase();
       // One catalog merge + one job list for the whole board (same roster
       // shape as the list route — this face walks every member too).
       const resolveMember = rosterResolver();
       const jobs = cron.listJobs();
       const model = modelCtx();
-      const fleets = db.listFleets({ ownerEmail: user.email }).map((fleet) => {
+      const fleetRows = db.listFleets({ ownerEmail: user.email });
+      // No N+1 (cut-fleet-owner-board-cost 2.1/2.2): the citable-precedent
+      // count and the outbound level samples are fetched ONCE for all fleets.
+      // levelSamples is global (main-db action_audit), so it never belonged in
+      // the per-fleet loop; the precedent counts are one GROUP BY, capped per
+      // fleet at the same 500 as before (same value as the old per-fleet read).
+      const precedentCounts = db.citablePrecedentCounts({ fleetIds: fleetRows.map((f) => f.id), limit: 500 });
+      const levelSamples = db.outboundLevelSamples();
+      const fleets = fleetRows.map((fleet) => {
         db.expireOpenDecisions(fleet.id);
         const tasks = taskIndexFor(fleet.id, jobs);
         const members = db.listMembers(fleet.id).map((m) =>
@@ -1885,7 +2073,10 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           const k = v.status === "on_duty" ? "onDuty" : v.status;
           if (k in counts) counts[k] += 1;
         }
-        const openDecisions = db.listDecisions({ fleetId: fleet.id, state: "open" }).length;
+        const openDecisionRows = db.listDecisions({ fleetId: fleet.id, state: "open" });
+        const openDecisions = openDecisionRows.length;
+        // Representative decision for the count badge's deep link (read-only).
+        const topDecisionId = openDecisionRows.find((d) => d.route === "owner")?.id ?? openDecisionRows[0]?.id ?? null;
         const policy = fleet.decisionPolicy ?? { expiryHours: 72 };
         const lastActivity = Math.max(
           0,
@@ -1899,6 +2090,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           counts: { ...counts, total: members.length },
           // 告警入口的两个聚合 — 坞面行直达对应面 (decisions / failing)。
           openDecisions,
+          topDecisionId,
           failing: counts.failing,
           decisionPolicy: policy,
           lastActivityAt: lastActivity || null,
@@ -1913,8 +2105,8 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
                 domainMap: db.getPersonalDomainMap(),
                 hasAuditor: members.some((m) => m.targetKind === "auditor"),
                 verdictTokenConfigured: Boolean(String(process.env.MANDATE_VERDICT_TOKEN ?? "").trim()),
-                citablePrecedents: (db.listCitablePrecedents({ fleetId: fleet.id, limit: 500 }) ?? []).length,
-                levelSamples: db.outboundLevelSamples(),
+                citablePrecedents: precedentCounts[fleet.id] ?? 0,
+                levelSamples,
                 consistency: {},
               });
               return { ready: r.ready, blocked: r.blocked, verdict: r.verdict };
@@ -1925,10 +2117,11 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           })(),
         };
       });
-      res.json({ v: 1, sampledAt: Date.now(), fleets });
+      ownerBoardCache.set(user.email, { sampledAt: now, fleets });
+      res.json({ v: 1, sampledAt: now, fleets });
     } catch (err) {
       console.error("[fleets] owner-board error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1941,7 +2134,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ fleetId: owned.fleet.id, ...db.spendProjection(owned.fleet.id) });
     } catch (err) {
       console.error("[fleets] spend error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -1969,7 +2162,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           line: id,
           status: "degraded",
           calibre,
-          error: String(err?.message || err).slice(0, 200),
+          error: redactDetail(err?.message || err).slice(0, 200),
         }));
 
     // fleet — fleet_runs 事实投影（复用既有聚合，零新查询）。
@@ -2099,7 +2292,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.status(201).json(out);
     } catch (err) {
       console.error("[fleets] propose error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2109,7 +2302,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       if (!owned) return;
       res.json({ iterations: getFleetDatabase().listIterations(owned.fleet.id) });
     } catch (err) {
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2131,7 +2324,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json(out);
     } catch (err) {
       console.error("[fleets] iteration retry error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2146,7 +2339,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const row = getFleetDatabase().upsertDigestSub({ id: `dg_${Math.random().toString(36).slice(2, 10)}`, fleetId: owned.fleet.id, ownerEmail: owned.user.email, cadence });
       res.status(201).json({ subscription: row });
     } catch (err) {
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2157,7 +2350,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       getFleetDatabase().removeDigestSub(owned.fleet.id, owned.user.email, req.params.cadence);
       res.json({ ok: true });
     } catch (err) {
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2171,7 +2364,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         subscriptions: db.listDigestSubscriptions({ ownerEmail: user.email }).map((s) => ({ ...s, fleetName: names[s.fleetId] ?? null })),
       });
     } catch (err) {
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2188,12 +2381,13 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const resolveMember = rosterResolver();
       const tasks = taskIndexFor(owned.fleet.id);
       const model = modelCtx();
+      const budgets = budgetRowsFor(ctx);
       // 角色行挂到每个岗位视图上（9.1）。**这个路由才是驾驶舱读的那个**
       // （前端 `loadDetail` 打的是 /cockpit，不是 /:id）——我第一次只挂在了
       // /:id 上，于是 API 有数据、界面永远显示「未声明」，浏览器验收才抓到。
       const roleByMember = new Map(db.listRoleStates(owned.fleet.id).map((r) => [r.memberId, r]));
       const members = db.listMembers(owned.fleet.id).map((m) => ({
-        ...memberView(db, owned.fleet, m, tasks, { resolver: resolveMember, model }),
+        ...memberView(db, owned.fleet, m, tasks, { resolver: resolveMember, model, budgets }),
         role: roleByMember.get(m.id) ?? null,
       }));
       const statusCounts = {};
@@ -2290,7 +2484,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] cockpit error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2330,7 +2524,10 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // with no template lineage has no console: an honest empty block list.
       const templatePackId = fleet.sourceTemplate?.packId ?? null;
       const installed = templatePackId ? dbModule.getInstalledPack(templatePackId) : null;
-      const section = installed?.manifest?.console ?? null;
+      // console 是默认 surface spec；owner 接受覆盖后读面呈现覆盖面并标注已覆盖，
+      // 无覆盖时 section 与变更前逐字节一致（flexible-surface-composition）。
+      const override = templatePackId ? surfaceCandidateStore().activeConsoleSection(templatePackId) : null;
+      const section = override ?? installed?.manifest?.console ?? null;
       // The declared contract (acceptance/monitoring) rides the SAME installed
       // manifest reading as `console`. Passed even when `section` is null: a
       // pack can declare acceptance without declaring console blocks, and the
@@ -2361,14 +2558,70 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // publish/unpublish control without a second round-trip.
       view.fleet.published = Boolean(fleet.consoleSlug);
       view.fleet.slug = fleet.consoleSlug ?? null;
+      if (override) view.surfaceState = "overridden"; // 「已覆盖」；默认面不新增键
       res.json(view);
     } catch (err) {
       console.error("[fleets] console error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   };
 
   router.get("/:id/console", (req, res) => serveConsole(req, res, getFleetDatabase().getFleet(req.params.id)));
+
+  // Read-only run-fact readout for the supply domain (facet-fleet-run-readout).
+  // A service channel (x-facet-token, timing-safe — same credential and shape as
+  // /api/trial-exec): the facet asks "for this owner's fleet landed from pack X,
+  // what does its console say", and gets the SAME ConsoleViewModel its own
+  // /console returns. STRICTLY read-only: resolves by (owner, packId), builds a
+  // console view, never writes/dispatches. No surface=share path, no mutation.
+  router.get("/run-readout", (req, res) => {
+    const expected = String(process.env.FACET_INTERNAL_TOKEN || "");
+    const got = String(req.headers["x-facet-token"] || "");
+    if (!expected || !got || got.length !== expected.length || !timingSafeEqual(Buffer.from(got), Buffer.from(expected))) {
+      return res.status(401).json({ error: "run-readout is a service channel (x-facet-token required)", code: "run_readout_unauthorized" });
+    }
+    const packId = typeof req.query?.packId === "string" ? req.query.packId.trim() : "";
+    const ownerEmail = typeof req.query?.owner === "string" ? req.query.owner.trim() : "";
+    if (!packId || !ownerEmail) return res.status(400).json({ error: "packId and owner are required", code: "run_readout_params" });
+    try {
+      const db = getFleetDatabase();
+      const fleet = db.findFleetByTemplate(packId, ownerEmail);
+      if (!fleet) return res.status(404).json({ error: "no fleet for this owner+pack", code: "run_readout_no_fleet" });
+      const templatePackId = fleet.sourceTemplate?.packId ?? null;
+      const installed = templatePackId ? dbModule.getInstalledPack(templatePackId) : null;
+      const override = templatePackId ? surfaceCandidateStore().activeConsoleSection(templatePackId) : null;
+      const section = override ?? installed?.manifest?.console ?? null;
+      const installedManifest = installed?.manifest ?? null;
+      if (!section && !installedManifest) {
+        return res.json({
+          v: 1,
+          fleet: { id: fleet.id, name: fleet.name, state: fleet.state, published: Boolean(fleet.consoleSlug) },
+          surface: "platform",
+          headline: null,
+          blocks: [],
+          sampledAt: Date.now(),
+        });
+      }
+      const view = buildConsoleViewModel({
+        section,
+        surface: "platform",
+        db,
+        fleet,
+        tasks: taskIndexFor(fleet.id),
+        model: modelCtx(),
+        memberView,
+        installedManifest,
+      });
+      view.fleet.published = Boolean(fleet.consoleSlug);
+      view.fleet.slug = fleet.consoleSlug ?? null;
+      if (override) view.surfaceState = "overridden";
+      res.json(view);
+    } catch (err) {
+      console.error("[fleets] run-readout error:", err.message);
+      res.status(500).json(publicError(err));
+    }
+  });
+
   // Publish / unpublish (owner or admin). Publishing requires the fleet to
   // actually carry a console declaration — a slug for a team with no declared
   // blocks would be a link to an empty page.
@@ -2387,7 +2640,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ slug, publishedAt: owned.fleet.consolePublishedAt ?? Date.now() });
     } catch (err) {
       console.error("[fleets] console publish error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2399,7 +2652,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ slug: null });
     } catch (err) {
       console.error("[fleets] console unpublish error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2436,12 +2689,36 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] console-handle error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
   // Instantiate a fleet from an installed pack's template section. Install
   // never auto-runs: the fleet is born all-paused with a 待启动 banner.
+  const templateDeps = (db) => ({
+    db,
+    // Harness availability gate (carry-member-harness 3.1): provisioned/upgraded
+    // posts only take a declared harness this host actually executes.
+    getHarness,
+    catalogAgentIds: () => new Set(catalog.getChatAgentEntries().map((e) => e.id)),
+    resolveExisting: ({ kind, id }) => {
+      if (kind === "persona") return !!catalog.getChatAgentEntries().some((e) => e.id === id); // persona-only: 蓝图目标类型不含 auditor
+      if (kind === "a2a") {
+        const entry = catalog.getAgentEntry(id);
+        return !!entry && entry.mode === "a2a";
+      }
+      // tool/bot resolve through resolveTarget semantics — the same
+      // authority the member read face uses (mixed-fleet D4).
+      if (kind === "tool" || kind === "bot") {
+        return resolveTarget({ targetKind: kind, targetId: id }).alive;
+      }
+      const cluster = getClusterDatabase().get(id);
+      return !!cluster && cluster.status !== "terminated";
+    },
+    reconcile: (fleetId) =>
+      reconcileFleet({ fleetId, db, cronApi: cron, resolveTarget: targetResolver, rosterPresetId }),
+  });
+
   router.post("/from-template", async (req, res) => {
     try {
       const user = resolveUser(req);
@@ -2465,26 +2742,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         // 参数槽（agent-fleet-templates delta）：向导提供的值；必填缺失/
         // 类型不符 → params-invalid 422 指名缺失槽，零实化痕迹。
         params: req.body?.params && typeof req.body.params === "object" && !Array.isArray(req.body.params) ? req.body.params : null,
-        deps: {
-          db,
-          catalogAgentIds: () => new Set(catalog.getChatAgentEntries().map((e) => e.id)),
-          resolveExisting: ({ kind, id }) => {
-            if (kind === "persona") return !!catalog.getChatAgentEntries().some((e) => e.id === id); // persona-only: 蓝图目标类型不含 auditor
-            if (kind === "a2a") {
-              const entry = catalog.getAgentEntry(id);
-              return !!entry && entry.mode === "a2a";
-            }
-            // tool/bot resolve through resolveTarget semantics — the same
-            // authority the member read face uses (mixed-fleet D4).
-            if (kind === "tool" || kind === "bot") {
-              return resolveTarget({ targetKind: kind, targetId: id }).alive;
-            }
-            const cluster = getClusterDatabase().get(id);
-            return !!cluster && cluster.status !== "terminated";
-          },
-          reconcile: (fleetId) =>
-            reconcileFleet({ fleetId, db, cronApi: cron, resolveTarget: targetResolver, rosterPresetId }),
-        },
+        deps: templateDeps(db),
       });
       if (!out.ok) {
         // params-invalid 是 422 口径（参数不合 ≠ 请求畸形），其余与既往一致。
@@ -2529,7 +2787,54 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.status(out.deduped ? 200 : 201).json(out);
     } catch (err) {
       console.error("[fleets] from-template error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
+    }
+  });
+
+  // Explicit owner-initiated template upgrade (upgrade-fleet-template). A
+  // newer installed version is MERGED into the live fleet; merely showing the
+  // cockpit's "new version" notice never writes. Owner-scoped.
+  router.post("/:id/upgrade-template", async (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const { fleet } = owned;
+      const packId = fleet.sourceTemplate?.packId;
+      if (!packId) return res.status(409).json({ error: "fleet has no template origin to upgrade from" });
+      const installed = dbModule.getInstalledPack(packId);
+      if (!installed) return res.status(400).json({ error: `pack '${packId}' is not installed here` });
+      if (!installed.manifest?.fleet) {
+        return res.status(400).json({ error: `pack '${packId}' carries no fleet template` });
+      }
+      // Strict update-only guard. The cockpit offers the action only when the
+      // installed version is strictly newer; the route must enforce the same
+      // rule, or a downgrade install would let Upgrade roll the live fleet
+      // back. Unparsable versions are refused (cannot prove forward motion).
+      const cmp = comparePackVersions(installed.version, fleet.sourceTemplate?.version);
+      if (cmp === null || cmp <= 0) {
+        return res.status(409).json({
+          error: `installed template version ${installed.version ?? "(none)"} is not newer than the live fleet's ${fleet.sourceTemplate?.version ?? "(none)"}`,
+          code: "template-not-newer",
+        });
+      }
+      const out = await upgradeFleetFromTemplate({
+        existingFleet: fleet,
+        version: installed.version ?? null,
+        manifest: installed.manifest,
+        params: req.body?.params && typeof req.body.params === "object" && !Array.isArray(req.body.params) ? req.body.params : null,
+        deps: templateDeps(getFleetDatabase()),
+      });
+      if (!out.ok) {
+        if (out.code === "params-invalid") {
+          return res.status(422).json({ error: out.error, code: "params-invalid", errors: out.errors ?? [] });
+        }
+        return res.status(400).json({ error: out.error });
+      }
+      syncFleetPlugins(getFleetDatabase());
+      res.status(200).json(out);
+    } catch (err) {
+      console.error("[fleets] upgrade-template error:", err.message);
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2555,7 +2860,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ fleet: db.getFleet(owned.fleet.id), reconcile });
     } catch (err) {
       console.error("[fleets] start error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2573,7 +2878,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json(manifest);
     } catch (err) {
       console.error("[fleets] export error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2707,6 +3012,10 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         sourceSessionId: sessionId,
         submittedAt: now,
         route,
+        // object-lens-foundation: the attribution seam already knows the run
+        // and turn (turn-token / turn paths); a non-turn path stays NULL.
+        runId: attribution.turn?.runId ?? null,
+        turnId: attribution.turn?.turnId ?? null,
         category: payload.item.category,
         topicKey: payload.item.topicKey,
         domain,
@@ -2740,7 +3049,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] escalate error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2882,7 +3191,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ ok: true, item: updated });
     } catch (err) {
       console.error("[fleets] auditor verdict (bridge) error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -2994,7 +3303,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] deputy queue error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3183,7 +3492,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ ok: true, decision: updated });
     } catch (err) {
       console.error("[fleets] deputy resolve error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3237,7 +3546,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ ok: true, decision: routed ?? updated });
     } catch (err) {
       console.error("[fleets] deputy escalate-to-owner error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3287,7 +3596,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ scanned: open.length, rerouted, merged, policy });
     } catch (err) {
       console.error("[fleets] decision triage error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3302,9 +3611,10 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       if (!user) return res.status(401).json({ error: "Authentication required" });
       const db = getFleetDatabase();
       const fleetId = req.query.fleetId ? String(req.query.fleetId) : null;
+      if (fleetId && !requireOwnedFleetId(req, res, fleetId)) return;
       const mandate = fleetId ? db.getFleetMandatePolicy(fleetId) : db.getCellMandatePolicy();
 
-      const fleets = fleetId ? [{ id: fleetId }] : db.listFleets().filter((f) => f.state !== "archived");
+      const fleets = fleetId ? [{ id: fleetId }] : db.listFleets({ ownerEmail: user.email }).filter((f) => f.state !== "archived");
       const hasAuditor = fleets.some((f) =>
         (db.listMembers?.(f.id) ?? []).some((m) => m.targetKind === "auditor"),
       );
@@ -3339,7 +3649,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json(result);
     } catch (err) {
       console.error("[fleets] personal agent readiness error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3359,7 +3669,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] precedent candidates read error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3389,7 +3699,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ ok: true, candidate: result.candidate });
     } catch (err) {
       console.error("[fleets] precedent propose error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3419,7 +3729,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ ok: true, candidate: result.candidate });
     } catch (err) {
       console.error("[fleets] precedent decide error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3456,7 +3766,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ ok: true, item: updated });
     } catch (err) {
       console.error("[fleets] auditor verdict error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3474,7 +3784,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ decision: updated });
     } catch (err) {
       console.error("[fleets] decision recall error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3523,7 +3833,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ decision: updated });
     } catch (err) {
       console.error("[fleets] decision revoke error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3537,6 +3847,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const db = getFleetDatabase();
       const cellDefault = db.getCellSetting("delegationPolicy");
       const fleetId = req.query.fleetId ? String(req.query.fleetId) : null;
+      if (fleetId && !requireOwnedFleetId(req, res, fleetId)) return;
       const override = fleetId ? db.getFleetDelegationPolicyRaw(fleetId) : null;
       const effective = fleetId ? db.getFleetDelegationPolicy(fleetId) : normalizeDelegationPolicy(cellDefault, null);
       // Mandate view of the same blob (add-personal-mandate 2.4): the legacy
@@ -3563,7 +3874,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] delegation policy read error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3587,6 +3898,12 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // 归一化即硬闸：routes 里的 config-change/hr/spend 会被强制归一为 owner
       // （normalizeRoutes），无需在此逐项拒绝。
       const scope = body.scope === "fleet" && body.fleetId ? "fleet" : "cell";
+      // Only a fleet-scoped write may name a fleet; a cell-scoped body that
+      // happens to carry fleetId must not read/write that fleet (a response
+      // built from an unvalidated body.fleetId was an unauthorized read).
+      const scopeFleetId = scope === "fleet" ? String(body.fleetId) : null;
+      if (scopeFleetId && !requireOwnedFleetId(req, res, scopeFleetId)) return;
+      if (!scopeFleetId && !requireCellOperator(req, res)) return;
       if (body.domainMap !== undefined) {
         // 事项接入开关（widen-deputy-to-personal-domains 6.1）。未知名/未知域由
         // 归一化整条拒绝——半截配置看起来像「开了但没生效」。
@@ -3601,14 +3918,14 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         // declaration. Unknown domain names are rejected here rather than
         // stored-and-ignored, and a null is a 400 rather than a silent reset.
         if (body.mandate === null) return res.status(400).json({ error: "mandate must be an object (omit it to leave unchanged)" });
-        const written = scope === "cell"
-          ? db.setCellMandatePolicy(body.mandate)
-          : db.setFleetMandatePolicy(body.fleetId, body.mandate);
+        const written = scopeFleetId
+          ? db.setFleetMandatePolicy(scopeFleetId, body.mandate)
+          : db.setCellMandatePolicy(body.mandate);
         if (written === null) {
           return res.status(400).json({ error: "invalid mandate: unknown domain or malformed policy" });
         }
-        if (scope === "fleet") applyDeputyModel(db, body.fleetId, db.getFleetDelegationPolicy(body.fleetId));
-        const effectiveMandate = scope === "cell" ? db.getCellMandatePolicy() : db.getFleetMandatePolicy(body.fleetId);
+        if (scopeFleetId) applyDeputyModel(db, scopeFleetId, db.getFleetDelegationPolicy(scopeFleetId));
+        const effectiveMandate = scopeFleetId ? db.getFleetMandatePolicy(scopeFleetId) : db.getCellMandatePolicy();
         return res.json({ ok: true, scope, mandate: effectiveMandate });
       }
       // 解锁必须带撤销窗 (5.4)：规格是 SHALL，所以在这里拒绝而不是靠归一化
@@ -3623,21 +3940,21 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           });
         }
       }
-      if (scope === "cell") {
-        db.setCellSetting("delegationPolicy", body.policy ?? null);
-      } else {
-        db.setFleetDelegationPolicy(body.fleetId, body.policy ?? null);
+      if (scopeFleetId) {
+        db.setFleetDelegationPolicy(scopeFleetId, body.policy ?? null);
         // 裁决所用模型是声明，真正的生效点是常务岗岗位的 model——
         // 策略写入即同步（写空 = 回到继承链）。
-        applyDeputyModel(db, body.fleetId, db.getFleetDelegationPolicy(body.fleetId));
+        applyDeputyModel(db, scopeFleetId, db.getFleetDelegationPolicy(scopeFleetId));
+      } else {
+        db.setCellSetting("delegationPolicy", body.policy ?? null);
       }
-      const effective = body.fleetId
-        ? db.getFleetDelegationPolicy(body.fleetId)
-        : normalizeDelegationPolicy(scope === "cell" ? db.getCellSetting("delegationPolicy") : null, null);
+      const effective = scopeFleetId
+        ? db.getFleetDelegationPolicy(scopeFleetId)
+        : normalizeDelegationPolicy(db.getCellSetting("delegationPolicy"), null);
       res.json({ ok: true, scope, effective });
     } catch (err) {
       console.error("[fleets] delegation policy write error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3662,18 +3979,13 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const db = getFleetDatabase();
       const cellDefault = db.getCellKnowledgeProfile();
       const fleetId = req.query.fleetId ? String(req.query.fleetId) : null;
+      if (fleetId && !requireOwnedFleetId(req, res, fleetId)) return;
       const override = fleetId ? db.getFleetKnowledgeProfileRaw(fleetId) : null;
-      const cEff = normalizeKnowledgeProfile(cellDefault ?? null);
-      const oEff = normalizeKnowledgeProfile(override ?? null);
-      const effective = fleetId
-        ? effectiveProfile(cEff.ok ? cEff.profile : null, oEff.ok ? oEff.profile : null)
-        : cEff.ok
-          ? cEff.profile
-          : null;
-      res.json({ cellDefault: cellDefault ?? null, override, effective: effective && effective.ok ? effective.profile : null });
+      const effective = effectiveKnowledgeProfileFor(db, { cellRaw: cellDefault, overrideRaw: override, fleetId });
+      res.json({ cellDefault: cellDefault ?? null, override, effective });
     } catch (err) {
       console.error("[fleets] knowledge profile read error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3684,28 +3996,29 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const db = getFleetDatabase();
       const body = req.body ?? {};
       const scope = body.scope === "fleet" && body.fleetId ? "fleet" : "cell";
+      const scopeFleetId = scope === "fleet" ? String(body.fleetId) : null;
+      if (scopeFleetId && !requireOwnedFleetId(req, res, scopeFleetId)) return;
+      if (!scopeFleetId && !requireCellOperator(req, res)) return;
       const verdict = normalizeKnowledgeProfile(body.profile ?? null, {
         resolveCollection: (id) => (dbCollectionVisible(id) ? true : "collection not visible in this deployment"),
       });
       if (!verdict.ok) return res.status(400).json({ error: "invalid_profile", errors: verdict.errors });
-      if (scope === "cell") {
-        db.setCellKnowledgeProfile(body.profile ?? null);
+      if (scopeFleetId) {
+        db.setFleetKnowledgeProfile(scopeFleetId, body.profile ?? null);
       } else {
-        db.setFleetKnowledgeProfile(body.fleetId, body.profile ?? null);
+        db.setCellKnowledgeProfile(body.profile ?? null);
       }
       // 即时生效的另一半：per-member patch 缓存失效，下一回合重 compose。
       invalidateMemberPatchCache?.();
-      const cEff2 = normalizeKnowledgeProfile(db.getCellKnowledgeProfile() ?? null);
-      const oEff2 = normalizeKnowledgeProfile(db.getFleetKnowledgeProfileRaw(body.fleetId ?? "") ?? null);
-      const effective2 = body.fleetId
-        ? effectiveProfile(cEff2.ok ? cEff2.profile : null, oEff2.ok ? oEff2.profile : null)
-        : cEff2.ok
-          ? cEff2.profile
-          : null;
-      res.json({ ok: true, scope, effective: effective2 && effective2.ok ? effective2.profile : null });
+      const effective2 = effectiveKnowledgeProfileFor(db, {
+        cellRaw: db.getCellKnowledgeProfile(),
+        overrideRaw: scopeFleetId ? db.getFleetKnowledgeProfileRaw(scopeFleetId) ?? null : null,
+        fleetId: scopeFleetId,
+      });
+      res.json({ ok: true, scope, effective: effective2 });
     } catch (err) {
       console.error("[fleets] knowledge profile write error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3804,7 +4117,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] designate deputy error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3820,13 +4133,17 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const members = new Map(db.listMembers(owned.fleet.id).map((m) => [m.id, m]));
       const items = db.listDecisions({ fleetId: owned.fleet.id, state }).map((item) => {
         const member = members.get(item.memberId) ?? null;
+        // A room-promoted item has no post behind it (memberId is a `room:`
+        // provenance key), so name its source instead of "member gone".
+        const roomSourced = item.detail?.source === "zhiyu";
         return {
           ...item,
-          memberTitle: member?.title ?? null,
+          memberTitle: member?.title ?? (roomSourced ? "房间结论" : null),
           memberDeleted: !member,
           pendingDelivery:
             (item.state === "approved" || item.state === "rejected") &&
             item.deliveredAt == null &&
+            item.revokedAt == null &&
             !!member,
         };
       });
@@ -3844,7 +4161,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] decisions list error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3869,7 +4186,74 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ fleetId: owned.fleet.id, fleetName: owned.fleet.name, posts });
     } catch (err) {
       console.error("[fleets] cadence read error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
+    }
+  });
+
+  // Room conclusion → pending decision item (bridge-room-conclusions-to-team-
+  // decisions). The zhiyu gateway has already checked the room binding and the
+  // caller's authority; this is the fleet lane's ONE write face, so the item
+  // lands in the same queue the owner approves from. Idempotent by source_ref:
+  // a repeat of `zhiyu:<roomId>/<seq>` returns the existing item, never a
+  // second one. The item is OPEN (pending the owner) — nothing executes here.
+  router.post("/:id/decisions/from-room", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const { fleet } = owned;
+      const body = req.body ?? {};
+      const sourceRef = String(body.sourceRef ?? "").trim();
+      const match = /^zhiyu:([^/]+)\/(\d+)$/.exec(sourceRef);
+      if (!match) return res.status(400).json({ error: "sourceRef must be zhiyu:<roomId>/<seq>" });
+      const detail = body.detail && typeof body.detail === "object" ? body.detail : {};
+      if (detail.source !== "zhiyu") {
+        return res.status(400).json({ error: "detail.source must be 'zhiyu'" });
+      }
+      // Reuse the escalation validator rather than inventing a second one.
+      const payload = validateEscalatePayload({
+        question: body.question,
+        options: body.options,
+        severity: body.severity,
+      });
+      if (!payload.ok) return res.status(400).json({ error: payload.error });
+
+      const existing = db.getDecisionBySourceRef(fleet.id, sourceRef);
+      if (existing) return res.status(200).json({ ok: true, created: false, decision: existing });
+
+      const now = Date.now();
+      let item;
+      try {
+        item = db.appendDecision({
+          id: `d_${now}_${Math.random().toString(36).slice(2, 8)}`,
+          fleetId: fleet.id,
+          // No post raised this; the room is the provenance, kept in detail.
+          memberId: `room:${match[1]}`,
+          ...payload.item,
+          sourceRef,
+          submittedAt: now,
+          route: "owner",
+          detail: {
+            source: "zhiyu",
+            roomId: String(detail.roomId ?? match[1]),
+            seq: Number(detail.seq ?? match[2]),
+            participants: Array.isArray(detail.participants) ? detail.participants : [],
+            by: detail.by ?? null,
+          },
+        });
+      } catch (err) {
+        // A concurrent duplicate lost the source_ref unique index — return the
+        // winner instead of failing the caller's retry.
+        if (/UNIQUE/i.test(String(err?.message || ""))) {
+          const winner = db.getDecisionBySourceRef(fleet.id, sourceRef);
+          if (winner) return res.status(200).json({ ok: true, created: false, decision: winner });
+        }
+        throw err;
+      }
+      res.status(201).json({ ok: true, created: true, decision: item });
+    } catch (err) {
+      console.error("[fleets] from-room decision error:", err.message);
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -3976,16 +4360,13 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         // persona-only: 拍板送达的手动回合；审计官落到下面那条 409（无手动车道），响的失败
         if (member && member.targetKind === "persona") {
           const manual = engine.createManualTask({
-            // add-fleet-edge-context's rule, applied to the delivery lane: a
-            // persona turn that carries a fleet tag gets the fleet view. The
-            // placeholder is only expanded when a renderer is mounted, and the
-            // instruction leads either way.
             prompt: `${buildExecuteNowPrompt(deliverable)}\n\n{{fleetContext}}`,
             persona: rosterPresetId(member.targetId),
             sessionTitle: `拍板送达 · ${member.title}`,
             origin: { fleet: { fleetId: fleet.id, memberId: member.id } },
-            humanPriority: true, // the owner's execute-now IS the human wake (worker pool's extra slot)
+            humanPriority: true,
           });
+          engine.setDeliveryMode(manual.id, "manual-delivery");
           return res.json({ executing: true, taskId: manual.id, manual: true });
         }
         if (member && member.targetKind === "a2a") {
@@ -3994,8 +4375,9 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
             agent: member.targetId,
             sessionTitle: `拍板送达 · ${member.title}`,
             origin: { fleet: { fleetId: fleet.id, memberId: member.id } },
-            humanPriority: true, // the owner's execute-now IS the human wake (worker pool's extra slot)
+            humanPriority: true,
           });
+          engine.setDeliveryMode(manual.id, "manual-delivery");
           return res.json({ executing: true, taskId: manual.id, manual: true });
         }
         if (member && member.targetKind === "tool") {
@@ -4011,8 +4393,9 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
             tool: member.targetId,
             sessionTitle: `拍板送达 · ${member.title}`,
             origin: { fleet: { fleetId: fleet.id, memberId: member.id } },
-            humanPriority: true, // the owner's execute-now IS the human wake (worker pool's extra slot)
+            humanPriority: true,
           });
+          engine.setDeliveryMode(manual.id, "manual-delivery");
           return res.json({ executing: true, taskId: manual.id, manual: true });
         }
         return res.status(409).json({
@@ -4028,6 +4411,13 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       }
       if (item.state !== "open") {
         return res.status(409).json({ error: `already ${item.state === "delivered" ? "delivered" : `resolved (${item.state})`}` });
+      }
+      // A type with no approval callback must never silently "approve": the
+      // state would move and the queue would drop the item while nothing
+      // happens (fix-steward-proposal-consequence-and-action). Recognised
+      // approvable types keep their callbacks below; everything else refuses.
+      if (op === "approve" && item.itemType && !["decision", "config-change", "carrier-change"].includes(item.itemType)) {
+        return res.status(400).json({ error: "此条目不可直接批准（没有对应的落地动作），请前往对应页面处理或选择「忽略」。" });
       }
       const resolution = validateResolution(op, req.body ?? {}, item);
       if (!resolution.ok) return res.status(400).json({ error: resolution.error });
@@ -4125,7 +4515,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json(iteration ? { decision: updated, iteration } : { decision: updated });
     } catch (err) {
       console.error("[fleets] decision op error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4176,6 +4566,8 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
             // 角标口径 (add-deputy-decision-delegate)：「等你 N 件」只计
             // route=owner——委托给常务岗的不再算主人头上。
             openDecisions: db.countOwnerOpenDecisions(fleet.id),
+            topDecisionId:
+              db.listDecisions({ fleetId: fleet.id, state: "open" }).find((d) => d.route === "owner")?.id ?? null,
             deputyOpen: db.countDeputyOpenDecisions(fleet.id),
             createdAt: fleet.createdAt,
             updatedAt: fleet.updatedAt,
@@ -4184,7 +4576,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ fleets });
     } catch (err) {
       console.error("[fleets] list error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4235,7 +4627,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           await runReconcile(fleet.id);
           results.push({ id, ok: true, state: targetState });
         } catch (err) {
-          results.push({ id, ok: false, error: err.message || "internal error" });
+          results.push({ id, ok: false, error: redactDetail(err.message || "internal error") });
         }
       }
       // One recompute after the whole batch: a bulk archive must not recompute
@@ -4248,7 +4640,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ action, results, summary });
     } catch (err) {
       console.error("[fleets] batch error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4268,7 +4660,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.status(201).json({ fleet });
     } catch (err) {
       console.error("[fleets] create error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4291,41 +4683,34 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         code: "promote_no_origin",
       });
     }
-    let manifest = null;
+    // The draft forks the RUNNING instance, not the pack template (fix-fleet-
+    // promotion-forks-running-state): the tuned member rows + fleet orchestration
+    // are the only param-free truth. An uninstalled pack no longer blocks the
+    // fork — skills/mcpServers simply come up empty while the team still forks.
+    const db = getFleetDatabase();
+    const members = db.listMembers(fleet.id);
+    if (members.length === 0) {
+      return res.status(409).json({
+        error: "this fleet has no members to fork — nothing running to promote",
+        code: "promote_no_running_state",
+      });
+    }
+    let installedManifest = null;
     let installedVersion = null;
     try {
       const installed = dbModule.getInstalledPack(packId);
-      manifest = installed?.manifest ?? null;
+      installedManifest = installed?.manifest ?? null;
       installedVersion = installed?.version ?? null;
     } catch {
-      manifest = null;
+      installedManifest = null;
     }
-    if (!manifest) {
-      return res.status(409).json({ error: "installed pack manifest unreadable — nothing to fork", code: "promote_no_manifest" });
-    }
-    const content = {
-      kind: "team",
-      boundary: { name: `${fleet.name}（晋升稿）`, oneLine: manifest?.description ?? "", outOfScope: "" },
-      dataSources: [],
-      fleet: manifest?.fleet ?? { name: `${fleet.name}（晋升稿）`, members: [] },
-      agents: Array.isArray(manifest?.agents) ? manifest.agents : [],
-      mcpServers: Array.isArray(manifest?.mcpServers) ? manifest.mcpServers : [],
-      skills: Array.isArray(manifest?.skills) ? manifest.skills : [],
-      monitoring: {},
-      acceptance: [],
-      board: {},
-      // Provenance rides the document (spec: provenance 如实记录来源实例与时间).
-      _promotion: {
-        sourceFleetId: fleet.id,
-        sourceFleetName: fleet.name,
-        sourcePackId: packId,
-        sourcePackVersion: installedVersion,
-        promotedBy: user.email,
-        promotedAt: new Date().toISOString(),
-        forkScope: "preset/config/skills",
-        excluded: ["记忆", "会话历史"],
-      },
-    };
+    const content = buildPromotionContent({
+      fleet,
+      members,
+      installedManifest,
+      installedVersion,
+      promotedBy: user.email,
+    });
     const base = (process.env.FACET_BASE_URL || "").replace(/\/+$/, "");
     if (!base) {
       return res.status(503).json({ error: "supply-domain channel is not configured (FACET_BASE_URL)", code: "promote_channel_unconfigured" });
@@ -4342,7 +4727,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         body: JSON.stringify({ name: content.boundary.name, content }),
       });
     } catch (e) {
-      return res.status(502).json({ error: `supply-domain unreachable: ${e?.message || e}`, code: "promote_channel_failed" });
+      return res.status(502).json({ error: `supply-domain unreachable: ${redactDetail(e?.message || e)}`, code: "promote_channel_failed" });
     }
     const body = await upstream.json().catch(() => null);
     if (!upstream.ok) {
@@ -4373,16 +4758,20 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const owned = requireOwnedFleetForCredentials(req, res);
       if (!owned) return;
       const db = getFleetDatabase();
+      const isAdmin = ctx?.isAdminUser?.(owned.user) ?? false;
       res.json({
-        credentials: db.listFleetCredentials({}),
+        // Tenant isolation: only this owner fleet's credentials.
+        credentials: db.listFleetCredentials({ ownerEmail: owned.user.email }),
         // Orphan rows are reported, not hidden: a credential whose fleet is
         // gone is the ghost shape, and the operator surface is where it should
         // become visible (the gate points at the same rows).
-        orphaned: db.listOrphanFleetCredentials(),
+        ...(isAdmin
+          ? { orphaned: db.listOrphanFleetCredentials() }
+          : { orphanedOmitted: "requires-admin" }),
       });
     } catch (err) {
       console.error("[fleets] credential list failed:", err.message);
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4424,7 +4813,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] credential write failed:", err.message);
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4444,7 +4833,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ deleted: result.deleted });
     } catch (err) {
       console.error("[fleets] credential delete failed:", err.message);
-      res.status(500).json({ error: err.message });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4457,11 +4846,12 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const tasks = taskIndexFor(owned.fleet.id);
       const resolveMember = rosterResolver();
       const model = modelCtx();
+      const budgets = budgetRowsFor(ctx);
       // 角色行按 memberId 索引后挂到每个岗的视图上（9.1）：前端不必自己做 join，
       // 也避免「列表里有 roleStates、面板上却读不到」这种两处不一致。
       const roleByMember = new Map(db.listRoleStates(owned.fleet.id).map((r) => [r.memberId, r]));
       const views = members.map((m) => ({
-        ...memberView(db, owned.fleet, m, tasks, { resolver: resolveMember, model }),
+        ...memberView(db, owned.fleet, m, tasks, { resolver: resolveMember, model, budgets }),
         role: roleByMember.get(m.id) ?? null,
       }));
       const statusCounts = {};
@@ -4489,7 +4879,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] detail error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4522,6 +4912,14 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           return res.status(409).json({ error: "This fleet is archived — archived is terminal" });
         }
         updates.state = state;
+      }
+      // internal (meta-fleet flag): admin-only — a meta-team reservation lane
+      // is a cell-level control, not an owner-level one.
+      if (req.body?.internal !== undefined) {
+        if (!ctx?.isAdminUser?.(owned.user)) {
+          return res.status(403).json({ error: "Only an administrator may mark a fleet as internal" });
+        }
+        updates.internal = Boolean(req.body.internal);
       }
       if (req.body?.orchestration !== undefined) {
         const orch = req.body.orchestration;
@@ -4566,13 +4964,21 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         updates.inputPolicy = req.body.inputPolicy;
       }
 
+      // Fleet-level shared workspace (land-fleet-workspace-on-run-domain):
+      // same shape as the facet's {root, members?}; null clears.
+      if (req.body?.workspace !== undefined) {
+        const ws = normalizeFleetWorkspace(req.body.workspace);
+        if (ws === undefined) return res.status(400).json({ error: "workspace must be {root: string, members?: string[]} or null" });
+        updates.workspace = ws;
+      }
+
       const updated = getFleetDatabase().updateFleet(fleet.id, updates, auditMeta(req, `PATCH /api/fleets/${fleet.id}`));
       if (updates.state !== undefined) syncFleetPlugins(getFleetDatabase());
       const reconcile = await runReconcile(fleet.id);
       res.json({ fleet: updated, reconcile });
     } catch (err) {
       console.error("[fleets] patch error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4608,7 +5014,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ fleet: updated, dissolved: true, reconcile });
     } catch (err) {
       console.error("[fleets] delete error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4651,7 +5057,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           });
         }
       }
-      const cad = normalizeCadence(req.body?.cadence, { confirmed: req.body?.confirmed });
+      const cad = normalizeCadence(req.body?.cadence, { confirmed: req.body?.confirmed, targetKind });
       const cadToolErr = toolCadenceError(targetKind, cad.cadence);
       if (cadToolErr) return res.status(400).json({ error: cadToolErr });
       if (!cad.ok) {
@@ -4733,7 +5139,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.status(201).json({ member: memberView(db, fleet, member, tasks, { resolver: targetResolver, model: modelCtx() }), reconcile });
     } catch (err) {
       console.error("[fleets] member create error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4781,7 +5187,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         if (fleet.state === "archived") {
           return res.status(409).json({ error: "This fleet is archived — cadence edits are closed" });
         }
-        const cad = normalizeCadence(cadence, { confirmed: req.body?.confirmed });
+        const cad = normalizeCadence(cadence, { confirmed: req.body?.confirmed, targetKind: member.targetKind });
         if (!cad.ok) {
           return res.status(400).json({ error: cad.error, ...(cad.code ? { code: cad.code } : {}) });
         }
@@ -4868,13 +5274,30 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         }
       }
 
+      // Execution harness (unify-harness-capability-domain D5): null clears;
+      // an id must resolve to a catalog execute facet. Placement stays carrier.
+      if (req.body?.harness !== undefined) {
+        const harness = req.body.harness;
+        if (harness === null) {
+          updates.harness = null;
+        } else if (typeof harness !== "string" || !harness.trim() || harness.length > 64) {
+          return res.status(400).json({ error: "harness must be a harness id (non-empty string, ≤64 chars) or null", code: "harness_invalid" });
+        } else {
+          const rec = getHarness(harness);
+          if (!rec || !rec.execute) {
+            return res.status(400).json({ error: `harness '${harness}' is not an execute-capable harness in the catalog`, code: "harness_not_executable" });
+          }
+          updates.harness = rec.id;
+        }
+      }
+
       const updated = db.updateMember(member.id, updates);
       const reconcile = await runReconcile(fleet.id);
       const tasks = taskIndexFor(fleet.id);
       res.json({ member: memberView(db, fleet, updated, tasks, { resolver: targetResolver, model: modelCtx() }), reconcile });
     } catch (err) {
       console.error("[fleets] member patch error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -4972,7 +5395,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ member: view, reconcile });
     } catch (err) {
       console.error("[fleets] swap error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -5010,7 +5433,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ removed: member.id, reparented: children.map((c) => c.id), reconcile });
     } catch (err) {
       console.error("[fleets] member delete error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -5035,7 +5458,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ member: { id: updated.id, cadence: updated.cadence }, reconcile });
     } catch (err) {
       console.error("[fleets] member pause error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 
@@ -5060,7 +5483,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       res.json({ member: { id: updated.id, cadence: updated.cadence }, reconcile });
     } catch (err) {
       console.error("[fleets] member resume error:", err.message);
-      res.status(500).json({ error: err.message || "internal error" });
+      res.status(500).json(publicError(err));
     }
   });
 

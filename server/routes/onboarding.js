@@ -27,7 +27,9 @@ import {
   roleDrift,
   writeSelfAssignment,
 } from "../onboarding.js";
-import { parseStoredAssignments, resolveAssignment } from "../roles.js";
+import { appendAuditEntry, resolveAssignment } from "../roles.js";
+import { updateAssignmentDoc } from "../role-doc.js";
+import { redactDetail } from "../../lib/error-redaction.js";
 
 export function registerOnboardingRoutes(ctx) {
   const { app, db, broadcast } = ctx;
@@ -44,14 +46,19 @@ export function registerOnboardingRoutes(ctx) {
 
   // The assignment document writer (single-process deployments only; hosted
   // cells write through the gateway — see writeSelfAssignment).
-  const readDoc = () => (db.isDbReady() ? parseStoredAssignments(db.getDeploymentConfig("roles.assignments")) : null);
   const writeAssignment = (email, assignment) => {
-    const doc = readDoc() ?? { assignments: {}, default: null };
     const normalized = String(email || "").trim().toLowerCase();
     const neutral = assignment.primary === "standard" && !assignment.secondary.length && !assignment.admin;
-    if (neutral) delete doc.assignments[normalized];
-    else doc.assignments[normalized] = assignment;
-    db.setDeploymentConfig("roles.assignments", JSON.stringify(doc));
+    const after = neutral ? null : assignment;
+    // Re-read + CAS retry: a second writer's row must survive ours.
+    updateAssignmentDoc(db, (doc) => {
+      const before = doc.assignments[normalized] ?? null;
+      if (neutral) delete doc.assignments[normalized];
+      else doc.assignments[normalized] = assignment;
+      if (JSON.stringify(before) === JSON.stringify(after)) return false;
+      doc.audit = appendAuditEntry(doc.audit, { actor: normalized, target: normalized, before, after, source: "self" });
+      return true;
+    });
   };
 
   // Advance the first-run stage (forward-only) and record the transition.
@@ -210,7 +217,7 @@ export function registerOnboardingRoutes(ctx) {
       // load-bearing half and comes FIRST. A failure is surfaced rather than
       // stored behind, because a cell-local answer the browser never sees is
       // exactly the silent breakage this path exists to prevent.
-      hosted = await writeSelfAssignment({ email, roles: profile.roles }).catch((e) => ({ error: e?.message || String(e) }));
+      hosted = await writeSelfAssignment({ email, roles: profile.roles }).catch((e) => ({ error: redactDetail(e?.message || String(e)) }));
       if (hosted?.error) {
         // Keep the answer, fail the write (2026-11-16). The previous shape
         // threw the whole answer away on a gateway hiccup, so a user who
@@ -320,7 +327,7 @@ export function registerOnboardingRoutes(ctx) {
           packId: item.packId,
           name: item.name,
           status: "failed",
-          error: err?.message || String(err),
+          error: redactDetail(err?.message || String(err)),
           ...(err?.code ? { code: err.code } : {}),
         });
       }
@@ -360,7 +367,7 @@ export function registerOnboardingRoutes(ctx) {
             expert = { status: "failed", requested: plan.defaultExpert, ...(reason ? { error: reason } : {}) };
           }
         } catch (err) {
-          expert = { status: "failed", requested: plan.defaultExpert, error: err?.message || String(err) };
+          expert = { status: "failed", requested: plan.defaultExpert, error: redactDetail(err?.message || String(err)) };
         }
       } else {
         try {
@@ -380,7 +387,7 @@ export function registerOnboardingRoutes(ctx) {
               ? { status: "failed", ...(reason ? { error: reason } : {}) }
               : { status: "selected", id: plan.defaultExpert };
         } catch (err) {
-          expert = { status: "failed", error: err?.message || String(err) };
+          expert = { status: "failed", error: redactDetail(err?.message || String(err)) };
         }
       }
     }

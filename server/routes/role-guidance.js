@@ -10,6 +10,8 @@ import { project, AUDIENCES } from "../../lib/audience-projection.js";
 import { deriveCapabilities } from "../../lib/capability-layer.js";
 import * as dbModule from "../../db.js";
 
+const isObj = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+
 export function createRoleGuidanceRoutes(app, ctx = null, { mount = "/api/fleets" } = {}) {
   const resolveUser = (req) =>
     req.user ?? (ctx?.authEnabled ? null : { email: ctx?.cellUserEmail || "owner@local", groups: [] });
@@ -147,15 +149,33 @@ export function createRoleGuidanceRoutes(app, ctx = null, { mount = "/api/fleets
       return res.json({ fleetId: o.fleet.id, ok: false, packId, reason: `pack '${packId}' manifest is not readable on this cell` });
     }
     const memberRef = typeof req.query.memberRef === "string" ? req.query.memberRef : null;
-    const derived = deriveCapabilities(manifest, { scope: "team", memberRef });
+    const agentId = typeof req.query.agentId === "string" ? req.query.agentId : null;
+    if (!memberRef && !agentId) {
+      // Neither filter: return union with memberRefs per capability
+    } else if (memberRef && agentId) {
+      // Both provided: they must match the same member, else error
+    }
+    const derived = deriveCapabilities(manifest, { scope: "team", memberRef, agentId });
     if (derived?.error) return res.status(400).json(derived);
     // 只回能力表与 skills 的未解析项：团队视角不需要把 pillars 整块搬过来
     // （那是 pack 详情面的活），多带一份会让两个面各说一套。
+    // 也返回编制成员列表（agentId + member ref + title），供前端下拉筛选。
+    const agents = (manifest.fleet?.members ?? []).map((m) => {
+      const t = m?.target;
+      const targetId = isObj(t)
+        ? (typeof t.id === "string" ? t.id
+          : typeof t.presetId === "string" ? t.presetId
+          : null)
+        : (m?.agentRef ?? m?.preset ?? m?.agentId ?? null);
+      return { agentId: targetId, memberRef: m?.id ?? null, title: m?.title ?? null };
+    }).filter((a) => a.agentId);
     return res.json({
       fleetId: o.fleet.id,
       ok: true,
       packId,
       memberRef,
+      agentId,
+      agents,
       capabilities: derived.capabilities,
       unresolvedSkills: derived.skills?.unresolved ?? [],
     });

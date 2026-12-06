@@ -9,7 +9,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { parseDecision, createCommander, buildCommanderPrompt, COMMANDER_INTENTS } from "../gateway/zhiyu/commander.js";
+import { parseDecision, createCommander, buildCommanderPrompt, COMMANDER_INTENTS, dispatchableSeats, shouldRunCommander } from "../gateway/zhiyu/commander.js";
 
 const SEATS = [
   { id: "mem_a", display: "产品顾问", ref: "pack:advisor", kind: "agent", state: "active" },
@@ -140,6 +140,60 @@ test("switch off = the seam is not supplied, byte-identical to before", async ()
   assert.equal(out, null);
 });
 
+// ── Applicability (commander-skips-non-dispatchable-seats) ───────────────────
+// An AG-UI seat answers one fixed protocol turn; it cannot be given someone
+// else's job. With it as the only candidate the commander was one wasted model
+// call plus a commander_degraded row per turn, in production.
+
+const AGUI = { "agui-trade": { url: "http://fd-erp-agui/agui/agent" } };
+const ORDINARY = [
+  { id: "mem_a", display: "产品顾问", ref: "pack:advisor", kind: "agent", state: "active" },
+];
+const AGUI_SEAT = [
+  { id: "mem_z", display: "交易助手", ref: "agui-trade", kind: "agent", state: "active" },
+];
+
+test("an all-AG-UI seat set has no commander candidate", () => {
+  assert.deepEqual(dispatchableSeats(AGUI_SEAT, AGUI), []);
+  assert.equal(shouldRunCommander(dispatchableSeats(AGUI_SEAT, AGUI), true), false);
+});
+
+test("ordinary seats survive filtering unchanged, in the same order", () => {
+  const mixed = [...ORDINARY, ...AGUI_SEAT];
+  const kept = dispatchableSeats(mixed, AGUI);
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].ref, "pack:advisor");
+});
+
+test("an unregistered seat is ordinary — a wrong name registry narrows, never starves", () => {
+  const unknown = [{ id: "mem_q", ref: "pack:who", kind: "agent", state: "active" }];
+  assert.deepEqual(dispatchableSeats(unknown, AGUI), unknown);
+});
+
+test("bad registration input degrades to 'everyone is ordinary'", () => {
+  for (const bad of [null, undefined, "", "not json", "{oops", [], 42]) {
+    assert.deepEqual(dispatchableSeats(ORDINARY, bad), ORDINARY);
+  }
+});
+
+test("an empty seat list never needs a commander, whatever the switch says", () => {
+  assert.equal(shouldRunCommander([], true), false);
+  assert.equal(shouldRunCommander(null, true), false);
+  assert.equal(shouldRunCommander(ORDINARY, false), false);
+  assert.equal(shouldRunCommander(ORDINARY, true), true);
+});
+
+test("a self-answer names its host from the candidate set, never a fixed-action seat", async () => {
+  const route = createCommander({
+    enabled: () => true,
+    callCommander: async () => JSON.stringify({ intent: "greeting", selfAnswer: true }),
+  });
+  // Same seats the wiring hands over: the AG-UI seat has already been filtered out.
+  const out = await route({ room: { id: "zy_1" }, member: { ref: "g@x" }, message: { content: "你好" }, agents: ORDINARY });
+  assert.equal(out.selfAnswer, true);
+  assert.deepEqual(out.host, { ref: "pack:advisor", display: "产品顾问", kind: "agent" });
+});
+
 // ── End-to-end through the real router ───────────────────────────────────────
 import { registerZhiyuRoutes } from "../gateway/zhiyu/index.js";
 import express from "express";
@@ -147,17 +201,23 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-async function boot({ commanderOn }) {
+async function boot({ commanderOn, aguiAgents = {}, settleTurn = undefined }) {
   const app = express();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "zhiyu-cmd-"));
   const calls = []; // { ref, text }
+  // AG-UI seats are served by the bridge, not by this fake lane — an unreachable
+  // url would fail the turn, which is NOT what these tests are about. Booking the
+  // call and answering plainly keeps the seat's own behaviour out of the way.
+  const asAgui = (member) => Object.hasOwn(aguiAgents, member?.ref ?? "");
   const zhiyu = registerZhiyuRoutes(app, {
     dataRoot: tmp,
-    env: { ...process.env, ZHIYU_ROOM_COMMANDER: commanderOn ? "1" : "" },
+    env: { ...process.env, ZHIYU_ROOM_COMMANDER: commanderOn ? "1" : "", ZHIYU_AGUI_AGENTS: JSON.stringify(aguiAgents) },
+    ...(settleTurn ? { settleTurn } : {}),
     resolveUser: (req) => (req.headers["x-user"] ? { email: req.headers["x-user"], groups: [] } : null),
     rejectUnauthenticated: (_q, res) => res.status(401).json({ error: "auth" }),
     callAgent: async (member, { text, contextId }) => {
       calls.push({ ref: member.ref, text, contextId });
+      if (asAgui(member)) return { text: `${member.display}的 AG-UI 回复` };
       // The commander borrows a real seat's deployment (an invented ref has no
       // deployment behind it — production taught us that on the first live turn),
       // so it is recognised by its contextId, not by its ref.
@@ -201,6 +261,20 @@ async function seedRoom(j, zhiyu, refs) {
   return roomId;
 }
 
+// The commander turn borrows a real seat's deployment and settles asynchronously;
+// a fixed sleep is a race under parallel CI load (shard 5 red'd here while the
+// same code passed locally). Poll the condition up to a generous ceiling instead:
+// the assertion is about WHICH seat settled, never about how fast.
+async function waitFor(predicate, { timeoutMs = 5000, stepMs = 50 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    if (predicate()) return true;
+    if (Date.now() >= deadline) return false;
+    await new Promise((r) => setTimeout(r, stepMs));
+  }
+}
+
+
 test("with the commander on, a task message reaches exactly the seat it chose", async () => {
   const { zhiyu, calls, j, close } = await boot({ commanderOn: true });
   const roomId = await seedRoom(j, zhiyu, ["advisor", "assessor"]);
@@ -239,6 +313,77 @@ test("with the commander on, a greeting is answered by the commander, not by wak
   close();
 });
 
+test("a self-answer settles against the host seat that actually ran it", async () => {
+  // Live evidence (2026-12-01 03:08/03:58 in the production 幕僚团 room): both
+  // answered greetings wrote `settle_unbilled — agent seat has no live
+  // deployment (__commander__)`. The answer ran on a real seat's deployment, so
+  // that seat's key is the one that paid; an invented ref can never resolve.
+  const settled = [];
+  const { zhiyu, j, close } = await boot({
+    commanderOn: true,
+    settleTurn: async (member, opts) => { settled.push({ member, opts }); },
+  });
+  const roomId = await seedRoom(j, zhiyu, ["advisor", "assessor"]);
+  await j("POST", `/api/zhiyu/rooms/${roomId}/messages`, { content: "你好" });
+  // Wait for the self-answer's settle rather than a fixed 900ms — the borrow-a-
+  // seat turn can exceed that under CI load (the assertion is about the seat,
+  // not the latency). Then a short grace so any (wrong) settle_unbilled row
+  // would have landed before the negative check below.
+  const settledInTime = await waitFor(() => settled.length >= 1);
+  assert.ok(settledInTime, "the answer settled within the ceiling");
+  await new Promise((r) => setTimeout(r, 150));
+
+  const rows = zhiyu.store.messagesAfter(roomId, 0, {});
+  assert.ok(rows.some((r) => r.kind === "agent" && r.meta?.mode === "commander"), "the commander answered");
+  assert.ok(!rows.some((r) => r.meta?.event === "settle_unbilled"), "and did not settle unbilled");
+  assert.equal(settled.length, 1, "exactly one settle for the answer");
+  assert.equal(settled[0].member.ref, "advisor", "settled against the seat that hosted the answer");
+  assert.notEqual(settled[0].member.ref, "__commander__", "never the invented commander ref");
+  assert.match(settled[0].opts.usageId, /-commander$/, "the 'spent deciding' suffix survives");
+  close();
+});
+
+test("a commander settle failure (upstream 502) is settle_failed, not expected unbilled", async () => {
+  const { zhiyu, j, close } = await boot({
+    commanderOn: true,
+    settleTurn: async () => {
+      const err = new Error("upstream 502");
+      err.code = "SETTLE_UPSTREAM_502";
+      throw err;
+    },
+  });
+  const roomId = await seedRoom(j, zhiyu, ["advisor", "assessor"]);
+  await j("POST", `/api/zhiyu/rooms/${roomId}/messages`, { content: "你好" });
+
+  const arrived = await waitFor(() => zhiyu.store.messagesAfter(roomId, 0, {}).some((r) => r.meta?.event === "settle_failed"));
+  assert.ok(arrived, "a real settlement failure is recorded in the room");
+  const rows = zhiyu.store.messagesAfter(roomId, 0, {});
+  const failed = rows.find((r) => r.meta?.event === "settle_failed");
+  assert.equal(failed.meta.code, "SETTLE_UPSTREAM_502", "stable code lands on the row");
+  assert.equal(failed.visibility, "shared", "and it is visible to the room");
+  assert.equal(rows.filter((r) => r.meta?.event === "settle_unbilled").length, 0, "a 502 is not disguised as a missing billing key");
+  close();
+});
+
+test("a commander NO_BILLING_KEY stays the expected settle_unbilled", async () => {
+  const { zhiyu, j, close } = await boot({
+    commanderOn: true,
+    settleTurn: async () => {
+      const err = new Error("no key");
+      err.code = "NO_BILLING_KEY";
+      throw err;
+    },
+  });
+  const roomId = await seedRoom(j, zhiyu, ["advisor", "assessor"]);
+  await j("POST", `/api/zhiyu/rooms/${roomId}/messages`, { content: "你好" });
+
+  const arrived = await waitFor(() => zhiyu.store.messagesAfter(roomId, 0, {}).some((r) => r.meta?.event === "settle_unbilled"));
+  assert.ok(arrived, "a missing key is the expected unbilled row");
+  const rows = zhiyu.store.messagesAfter(roomId, 0, {});
+  assert.equal(rows.filter((r) => r.meta?.event === "settle_failed").length, 0, "no false settlement-failure alarm");
+  close();
+});
+
 test("with the commander OFF, behaviour is the legacy broadcast (no receipt, no decision)", async () => {
   const { zhiyu, j, close } = await boot({ commanderOn: false });
   const roomId = await seedRoom(j, zhiyu, ["advisor", "assessor"]);
@@ -247,6 +392,64 @@ test("with the commander OFF, behaviour is the legacy broadcast (no receipt, no 
   const rows = zhiyu.store.messagesAfter(roomId, 0, {});
   assert.ok(!rows.some((r) => r.meta?.event === "commander_receipt"), "no receipt without the switch");
   assert.ok(!rows.some((r) => r.meta?.event === "commander_decision"), "no decision without the switch");
+  close();
+});
+
+test("an all-AG-UI room makes no commander call and writes no degradation row", async () => {
+  const { zhiyu, calls, j, close } = await boot({
+    commanderOn: true,
+    aguiAgents: { "agui-trade": { url: "http://127.0.0.1:1/agui/agent" } },
+  });
+  const roomId = await seedRoom(j, zhiyu, ["agui-trade"]);
+  await j("POST", `/api/zhiyu/rooms/${roomId}/messages`, { content: "我要下单" });
+  await new Promise((r) => setTimeout(r, 400));
+
+  assert.equal(
+    calls.filter((c) => String(c.contextId ?? "").startsWith("room-commander:")).length,
+    0,
+    "no fixed-action seat is ever asked who should take the work",
+  );
+  const rows = zhiyu.store.messagesAfter(roomId, 0, {});
+  assert.ok(!rows.some((r) => r.meta?.event === "commander_degraded"), "skipping is not a failure");
+  assert.ok(!rows.some((r) => r.meta?.event === "commander_receipt"), "and no receipt either");
+  close();
+});
+
+test("mixing one ordinary seat back in restores the commander", async () => {
+  const { zhiyu, calls, j, close } = await boot({
+    commanderOn: true,
+    aguiAgents: { "agui-trade": { url: "http://127.0.0.1:1/agui/agent" } },
+  });
+  const roomId = await seedRoom(j, zhiyu, ["agui-trade", "advisor"]);
+  await j("POST", `/api/zhiyu/rooms/${roomId}/messages`, { content: "本周产品线进展" });
+  await new Promise((r) => setTimeout(r, 600));
+
+  const commanderCalls = calls.filter((c) => String(c.contextId ?? "").startsWith("room-commander:"));
+  assert.equal(commanderCalls.length, 1, "the ordinary seat still drives the commander");
+  assert.equal(commanderCalls[0].ref, "advisor", "and the AG-UI seat is never borrowed as host");
+  const rows = zhiyu.store.messagesAfter(roomId, 0, {});
+  assert.ok(!rows.some((r) => r.meta?.event === "commander_degraded"));
+  close();
+});
+
+test("a greeting in a mixed room is hosted by the ordinary seat, not the AG-UI one", async () => {
+  // The AG-UI seat is FIRST in the room. Borrowing agents[0] here would run the
+  // commander's answer on the trade agent's deployment and fail the round.
+  const { zhiyu, calls, j, close } = await boot({
+    commanderOn: true,
+    aguiAgents: { "agui-trade": { url: "http://127.0.0.1:1/agui/agent" } },
+  });
+  const roomId = await seedRoom(j, zhiyu, ["agui-trade", "advisor"]);
+  await j("POST", `/api/zhiyu/rooms/${roomId}/messages`, { content: "你好" });
+  await new Promise((r) => setTimeout(r, 600));
+
+  const commanderCalls = calls.filter((c) => String(c.contextId ?? "").startsWith("room-commander:"));
+  assert.equal(commanderCalls.length, 2, "one decision call, then one self-answer");
+  assert.deepEqual(commanderCalls.map((c) => c.ref), ["advisor", "advisor"], "both on the dispatchable seat");
+  const rows = zhiyu.store.messagesAfter(roomId, 0, {});
+  const answered = rows.find((r) => r.kind === "agent");
+  assert.equal(answered?.meta?.mode, "commander", "the greeting is still answered");
+  assert.ok(!rows.some((r) => r.meta?.event === "commander_degraded"));
   close();
 });
 

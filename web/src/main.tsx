@@ -6,6 +6,7 @@ import "./lib/core-wiring"; // side-effect: wires the shared core's error sink +
 import App from "./App";
 import { ShellErrorBoundary } from "@/components/ShellErrorBoundary";
 import { loadAppConfig } from "./hooks/useAppConfig";
+import { warmWorkspace } from "@/lib/warm";
 import "./styles/globals.css";
 
 const rootEl = document.getElementById("root");
@@ -53,4 +54,9 @@ Promise.all([i18nReady, loadAppConfig()]).then(([, config]) => {
       </ShellErrorBoundary>
     </StrictMode>,
   );
+  // The human is here: start their workspace waking while they read
+  // (copilot-wake-latency 3.2). Idle-scheduled so it never competes with the
+  // first paint; the call is fire-and-forget and deduped.
+  if (typeof requestIdleCallback === "function") requestIdleCallback(() => warmWorkspace(), { timeout: 2_000 });
+  else setTimeout(() => warmWorkspace(), 1_200);
 });

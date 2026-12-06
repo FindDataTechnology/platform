@@ -14,6 +14,18 @@ export interface SilentLoginResult {
   rebind?: boolean;
 }
 
+// Reconnect policy (task 1.1): mint a fresh token BEFORE the socket redials,
+// so an over-night/foreground return never redials with a 12h-expired token.
+// Only a winning refresh reconnects; a failed non-rebind refresh is a blip
+// (no token write, no routing) and the next trigger retries.
+export async function refreshThenReconnect(
+  refreshOnce: () => Promise<RefreshOutcome>,
+  reconnect: () => void,
+): Promise<void> {
+  const r = await refreshOnce();
+  if (r.ok) reconnect();
+}
+
 export function createTokenRefresher(deps: {
   silentLogin: () => Promise<SilentLoginResult>;
   setToken: (token: string) => void;

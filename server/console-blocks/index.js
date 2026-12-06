@@ -24,6 +24,14 @@ import { expandedEdges } from "../fleet-orchestration.js";
 // The SAME acceptance projection the detail page reads — one function, so an
 // assertion's kind is named identically on the market page and on a console.
 import { deriveAcceptance } from "../../lib/team-derivation.js";
+// 潮汐波次台账（wave 泳道读面）。台账自持 DB 连接，只读投影不写。
+import {
+  listWaves,
+  getWaveLedger,
+  listWaveClusters,
+  listWaveClaims,
+  listOpenEscalations,
+} from "../../lib/wave-ledger.js";
 
 /**
  * The declared contract, or null when the pack declares neither half.
@@ -111,6 +119,9 @@ function buildTeam({ fleet, members, now, surface }) {
       latestReportAt: m.latestReport?.at ?? null,
       missedRounds: m.missedRounds ?? 0,
       skippedRounds: m.skippedRounds ?? 0,
+      // Runtime role state (genome/organs), same read the cockpit uses. The
+      // share surface never carries it — genome pack ids are internal config.
+      roleState: surface === "share" ? null : m.roleState ?? null,
     };
     if (surface === "share") {
       for (const field of SHARE_STRIPPED_MEMBER_FIELDS) delete post[field];
@@ -192,6 +203,9 @@ function buildDecisions({ db, fleet, members, params, now }) {
       // Decision rows carry `question` (the db column); `summary` is kept as
       // a fallback for rows written by other lanes.
       summary: item.question ?? item.summary ?? item.title ?? null,
+      // The answerable choices, so a client can send `choice` (the run domain's
+      // validateResolution requires it for approve). Absent/empty = binary.
+      options: Array.isArray(item.options) ? item.options : [],
       submittedAt: item.submittedAt,
       expiresAt: expiryMs ? item.submittedAt + expiryMs : null,
     }));
@@ -241,6 +255,82 @@ function buildOrchestration({ fleet, members, now }) {
   return ready({ declared, expanded, sampledAt: now });
 }
 
+// Wave (潮汐波次泳道, add-tide-coding-domain 4.5): the latest open wave for this
+// fleet, projected read-only — cluster lanes, lock holder, escalation inbox.
+// Absent when the fleet has never opened a wave: "no wave yet" is a legitimate
+// state and must never render as an empty green dashboard.
+function buildWave({ fleet, now }) {
+  let waveId = null;
+  let ledger = null;
+  try {
+    const waves = listWaves({ fleetId: fleet.id });
+    for (const wid of waves) {
+      const l = getWaveLedger(wid);
+      if (l && l.status === "open") {
+        waveId = wid;
+        ledger = l;
+        break;
+      }
+    }
+  } catch {
+    // A wave store that cannot be read is not "no wave" — say which it is.
+    return absent("declaration_unreadable");
+  }
+  if (!waveId || !ledger) return absent("not_declared");
+
+  let clusters = [];
+  let escalations = [];
+  try {
+    const clustersRaw = listWaveClusters(waveId);
+    const claims = listWaveClaims(waveId);
+    clusters = clustersRaw.map((c) => {
+      const active = claims.find((cl) => cl.cluster_id === c.cluster_id && cl.status === "active");
+      return {
+        clusterId: c.cluster_id,
+        changeIds: safeJson(c.change_ids, []),
+        sharedFiles: safeJson(c.shared_files, []),
+        width: c.width,
+        status: c.status,
+        holder: active?.agent ?? null,
+        holderRole: active?.role ?? null,
+      };
+    });
+    const escRaw = listOpenEscalations(waveId);
+    escalations = escRaw.map((e) => ({
+      id: e.id,
+      category: e.category,
+      severity: e.severity,
+      clusterId: e.cluster_id ?? null,
+      onEscalation: e.on_escalation,
+      createdAt: e.created_at,
+    }));
+  } catch {
+    return absent("declaration_unreadable");
+  }
+
+  const blocking = escalations.filter((e) => e.onEscalation === "block-until-human").length;
+  return ready({
+    waveId,
+    fleetId: ledger.fleetId,
+    capacity: ledger.capacity,
+    wipLimit: ledger.wipLimit,
+    status: ledger.status,
+    openEscalations: escalations.length,
+    blockingEscalations: blocking,
+    clusters,
+    escalations,
+    sampledAt: now,
+  });
+}
+
+function safeJson(raw, fallback) {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
 export const CONSOLE_BLOCK_BUILDERS = {
   team: buildTeam,
   stream: buildStream,
@@ -248,6 +338,7 @@ export const CONSOLE_BLOCK_BUILDERS = {
   decisions: buildDecisions,
   spend: buildSpend,
   orchestration: buildOrchestration,
+  wave: buildWave,
 };
 
 /**
@@ -283,6 +374,10 @@ export function buildConsoleViewModel({
   const members = db
     .listMembers(fleet.id)
     .map((m) => memberView(db, fleet, m, tasks, { now, model }));
+  // Role states ride alongside the roster (add-pack-console: role-state on the
+  // team block) — one read per request, same snapshot discipline.
+  const roleByMember = new Map(db.listRoleStates(fleet.id).map((r) => [r.memberId, r]));
+  for (const m of members) m.roleState = roleByMember.get(m.id) ?? null;
 
   const out = [];
   for (const entry of blocks) {

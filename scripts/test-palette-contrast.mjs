@@ -100,6 +100,16 @@ const PAIRS = [
   ["destructive-foreground", "destructive-deep", 4.5],
   ["success", "card", 3.0],
   ["warning", "card", 3.0],
+  // Conversation surface semantics (unify-conversation-surface 3.1). The host
+  // accent is rendered as text/icons on base surfaces; the user bubble's own
+  // foreground sits on its fill; tool-state labels sit on the activity surface
+  // (the /40 tint over card, so full muted is the conservative floor).
+  ["chat-accent", "background", 4.5],
+  ["chat-accent", "card", 4.5],
+  ["chat-user-bubble-foreground", "chat-user-bubble", 4.5],
+  ["chat-tool-running", "chat-activity-surface", 3.0],
+  ["chat-tool-done", "chat-activity-surface", 3.0],
+  ["chat-tool-error", "chat-activity-surface", 3.0],
   // Status aliases (web-design-system color discipline): var-resolved from their
   // pinned sources above; StatusPill renders the label on card / a 12% tint of
   // the same color, so the card floor is the real one (3.0 mirrors the signal

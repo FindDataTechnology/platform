@@ -153,3 +153,78 @@ test("a replayed platform message is acknowledged without running a second turn"
   assert.deepEqual(await second.json(), { ok: true, note: "duplicate" });
   assert.equal(turns.length, 1, "the replay must not start a second turn");
 });
+
+// ── fix-bot-delivery-ack-honesty ─────────────────────────────────────────────
+// A claim is written before the work so a true replay cannot run twice. But
+// any answer that makes fd-bot RETRY must drop that claim first — otherwise the
+// retry lands on its own dedupe row, is acknowledged as a duplicate, and the
+// message is lost forever.
+
+test("a retryable bridge failure releases its claim so the redelivery is reprocessed", async () => {
+  const claimed = new Set();
+  const bound = { ...BOT, zhiRoomId: "room-1" };
+  let calls = 0;
+  const url = await start({
+    db: {
+      listBots: () => [bound],
+      claimBotEvent: (_b, id) => {
+        if (claimed.has(id)) return false;
+        claimed.add(id);
+        return true;
+      },
+      releaseBotEvent: (_b, id) => claimed.delete(id),
+    },
+    ctx: {
+      zhiyuImBridge: {
+        async handleInbound() {
+          calls += 1;
+          if (calls === 1) {
+            const e = new Error("gateway unreachable");
+            e.retryable = true;
+            throw e;
+          }
+          return true;
+        },
+      },
+    },
+  });
+  const first = await post(url, { platformMessageId: "m-retry", text: "hi" });
+  assert.equal(first.status, 503);
+  assert.equal(claimed.has("m-retry"), false, "the claim must be released before asking fd-bot to retry");
+  const second = await post(url, { platformMessageId: "m-retry", text: "hi" });
+  assert.equal(second.status, 200);
+  assert.deepEqual(await second.json(), { ok: true, via: "bridge" });
+  assert.equal(calls, 2, "the redelivery must reach the bridge, not be swallowed as a duplicate");
+});
+
+test("a human reply whose sendTo fails answers 503 so fd-bot retries", async () => {
+  const claimed = new Set();
+  const url = await start({
+    db: {
+      prepare: () => ({ get: () => ({ platform: "wecom", chat_key: "chat-9", bot_id: "wecom-bot" }) }),
+      claimBotEvent: (_b, id) => {
+        if (claimed.has(id)) return false;
+        claimed.add(id);
+        return true;
+      },
+      releaseBotEvent: (_b, id) => claimed.delete(id),
+    },
+    ctx: { botSendTo: () => Promise.reject(new Error("channel down")) },
+  });
+  const res = await post(url, {
+    platformMessageId: "m-human",
+    platform: "chatwoot",
+    chatKey: "3:12",
+    direction: "outgoing",
+    text: "已退款",
+  });
+  assert.equal(res.status, 503, "a 200 here tells fd-bot the human's reply was delivered");
+  assert.equal(claimed.has("m-human"), false, "the claim must be released for the retry");
+});
+
+test("a media-only inbound is not acknowledged as delivered", async () => {
+  const url = await start();
+  const res = await post(url, { media: [{ url: "https://x/img.png", kind: "image" }], text: "" });
+  assert.equal(res.status, 415);
+  assert.equal(turns.length, 0, "no text turn runs for a media-only message");
+});

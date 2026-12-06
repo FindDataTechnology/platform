@@ -148,10 +148,20 @@ function resolutionLine(item) {
 // at INJECTED_PER_TURN; items beyond the cap roll to a later turn. Null when
 // there is nothing to deliver (the injector then omits the segment entirely —
 // no empty placeholder).
-export function renderDecisionSegment(items, { limit = INJECTED_PER_TURN } = {}) {
-  const deliverable = items.filter(
-    (i) => (i.state === "approved" || i.state === "rejected") && i.deliveredAt == null,
+// Single predicate for 'can this decision be delivered / injected / counted
+// as pending-delivery?'. Applies to SQL (listDecisions, markDelivered) and
+// JS (renderDecisionSegment, pendingDelivery annotation) alike — the four
+// places MUST agree or revoked items leak through.
+export function isDeliverableDecision(item) {
+  return (
+    (item.state === "approved" || item.state === "rejected") &&
+    item.deliveredAt == null &&
+    item.revokedAt == null
   );
+}
+
+export function renderDecisionSegment(items, { limit = INJECTED_PER_TURN } = {}) {
+  const deliverable = items.filter(isDeliverableDecision);
   if (deliverable.length === 0) return null;
   const page = deliverable
     .slice()

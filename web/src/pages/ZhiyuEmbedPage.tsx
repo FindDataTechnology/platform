@@ -141,7 +141,6 @@ export function ZhiyuEmbedPage() {
     const transport = createEventSourceTransport({
       roomId: `widget:${token}`,
       request: (p) => fetch(p) as never,
-      eventSource: (url) => new EventSource(url) as never,
       endpoints: {
         messages: (query) => withTty(`/api/zhiyu/widget/${encodeURIComponent(token)}/messages?${query}`),
         events: (after) =>
@@ -242,14 +241,20 @@ export function ZhiyuEmbedPage() {
       });
       if (r.status === 429) {
         setError("你说得有点快，请慢一点再来");
-        return;
+        throw new Error("rate limited");
       }
       if (!r.ok) {
         setError(r.status === 409 ? "本次会话已结束" : `发送失败（${r.status}）`);
-        return;
+        throw new Error(`send failed (${r.status})`);
       }
-      setComposer("");
       setError(null);
+    } catch (err) {
+      // Network rejection included: the composer keeps the draft, so the
+      // visitor can retry without retyping or re-uploading.
+      if (!(err instanceof Error) || !/^(rate limited|send failed)/.test(err.message)) {
+        setError("发送失败，请检查网络后重试");
+      }
+      throw err;
     } finally {
       setBusy(false);
     }
@@ -347,7 +352,7 @@ export function ZhiyuEmbedPage() {
                 ? "接待"
                 : "访客";
           return (
-            <div key={row.seq} className={`mb-3 flex ${mine ? "flex-row-reverse" : ""}`}>
+            <div key={row.seq} className={`mb-3 flex ${mine ? "flex-row-reverse" : ""}`} data-testid={`zy-msg-${row.seq}`}>
               <MessageBubble role={mine ? "user" : "assistant"} className="max-w-[85%] px-3.5 py-2">
                 <div className={`mb-0.5 text-xs ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}>{senderLabel}</div>
                 <RoomMessageBody text={row.content} />
@@ -399,6 +404,7 @@ export function ZhiyuEmbedPage() {
           )}
           <RoomComposer
             roomId={visit?.roomId ?? ""}
+            attachmentContext={{ widgetToken: token, tty }}
             value={composer}
             onChange={setComposer}
             placeholder="输入消息…可直接 @接待分身，或上传文件"

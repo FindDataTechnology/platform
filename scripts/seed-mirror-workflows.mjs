@@ -22,6 +22,7 @@
 // Exit: 0 every listed workflow present and identical; 1 anything else (paths named).
 
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -95,7 +96,7 @@ export function seedMirrorWorkflows({ repoRoot = REPO_ROOT, distDir, files = MIR
   return receipt;
 }
 
-const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const invokedDirectly = isEntrypoint(import.meta.url);
 if (invokedDirectly) {
   const args = process.argv.slice(2);
   if (args.includes("--list")) {

@@ -8,15 +8,17 @@
 //
 // Scope discipline (spec: pack-marketplace delta):
 //   - public non-unlisted packs only — private AND unlisted never appear;
-//   - listing admission = curated (category or featured), the same signals
-//     the browse face consumes (D5; wire-marketplace-json-curation) — an
+//   - listing admission = visibility (public and not unlisted), the same rule
+//     the browse face and the repository export apply — curation (`category`,
+//     `featured`) is presentation metadata and never decides admission; an
 //     operator whitelist (FACET_MARKETPLACE_PACK_IDS, comma-separated ids)
-//     overrides curation entirely, pinning an explicit set;
+//     overrides visibility admission entirely, pinning an explicit set;
 //   - MCP references appear as guidance text in the plugin README, never as
 //     server configuration (the plugin body must install without a key);
 //   - cache headers ≤ 1h so the listing reflects publish/unpublish within it.
 
 import { lineOf } from "../lib/pack-category-lines.js";
+import { publisherOf } from "../lib/publisher-tier.js";
 
 const CACHE = "public, max-age=3600";
 
@@ -32,9 +34,10 @@ export function curatedPackIds(env = process.env) {
 // The ONE listing rule. Every marketplace-shaped surface (the Claude-format
 // endpoint and the repository export) calls this — a second copy would drift,
 // and a listing that disagrees with the browse face has already happened once
-// (wire-marketplace-json-curation). Admission = public, non-unlisted, and
-// curated (category ∨ featured); a configured operator whitelist REPLACES the
-// curation filter outright rather than intersecting it.
+// (wire-marketplace-json-curation). Admission = public and not unlisted;
+// curation (`category`, `featured`) is presentation-level only and never gates
+// the listing. A configured operator whitelist REPLACES admission outright
+// rather than intersecting it.
 export function loadListedPacks(registry, { viewer = null, env = process.env } = {}) {
   const whitelist = curatedPackIds(env);
 // Admission is VISIBILITY, not curation — the ONE rule, mirrored verbatim by
@@ -98,6 +101,11 @@ export function registerMarketplaceJson(app, { registry, resolveUser, officialAu
       // the curation WRITE keeps taking the original slug (zero migration).
       category: lineOf(p.category) || "",
       featured: Boolean(p.featured),
+      // Publisher identity (surface-publisher-type-and-vendor-tier): the tier
+      // external AI/CLI consumers read to tell who published this pack. The
+      // derivation is the shared one — this face cannot drift from the browse
+      // listing. vendor details ride only the vendor tier.
+      publisher: publisherOf(p, roster),
       ...(isOfficial(p.authorEmail) && p.adopted === true ? { provenance: { source: "official-adopted" } } : {}),
     }));
     res.set("Cache-Control", CACHE);

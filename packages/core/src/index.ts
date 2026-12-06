@@ -13,7 +13,7 @@ export type { WsStatus, SocketFactory, SocketHandle, WsClientOptions } from "./w
 
 // Chat state machine + wiring seams (platform UI injects the sink).
 export { useChatStore, setChatErrorSink, setStoreExposer } from "./store/chat-store";
-export type { ConnStatus, Block, Turn } from "./store/chat-store";
+export type { ConnStatus, Block, Turn, TurnWithSendAt, AssistantTurnWithSendAt } from "./store/chat-store";
 // Conversation contract (openspec: unify-conversation-surface): the shared
 // block/turn model, host context, transport adapters and controller seam.
 export { semanticKindOf, renderHostContext, HOST_CONTEXT_PREFIX } from "./conversation/model";
@@ -46,6 +46,7 @@ export {
 export type { ActivityGroup, AssistantTurn } from "./store/activity-groups";
 // Chart-fence contract (capture ⇄ badge correlation, add-artifact-delivery).
 export { extractChartFences, canonicalChartHash, chartHashesInText } from "./lib/chart-fence";
+export { parseChartOption, safeHref } from "./lib/chat-markdown-safety";
 // Tool-call path extraction (preview affordance + turn artifact strip).
 export {
   resolveCopilotCard,
@@ -178,10 +179,12 @@ export type { NoticeLike } from "./notification-deeplink";
 // REST clients.
 export * from "./api/bindings-api";
 export * from "./api/bots-api";
+export * from "./api/channels-api";
 export * from "./api/chat-history";
 export * from "./api/share-api";
 export { httpPublic } from "./api/http";
 export * from "./api/documents-api";
+export * from "./api/knowledge-api";
 export * from "./api/extensions-api";
 export * from "./api/llm-api";
 export * from "./api/resources-api";
@@ -194,6 +197,10 @@ export * from "./lib/file-ref";
 // and a plain http() dispatcher — shared by web, the Expo app and the mini
 // program so the three clients cannot invent three inboxes.
 export * from "./inbox";
+
+// Candidate evaluation status, one derivation shared by the inbox and the
+// tuning page (openspec: honest-skill-eval-status).
+export * from "./lib/skill-eval-status";
 
 // Surface registry + layout presets (openspec: layout-configuration).
 export * from "./lib/surfaces";

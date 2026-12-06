@@ -28,6 +28,9 @@ process.env.DB_PATH = path.join(tmpRoot, "app.db");
 process.env.PLATFORM_DATA_DIR = tmpRoot;
 process.env.DSH_HOME = path.join(tmpRoot, "dsh");
 fs.mkdirSync(process.env.DSH_HOME, { recursive: true });
+// Retry backoff for the deferred-summary test (fix-delegation-summary-
+// injection-loss): read at module load, so it must be set before the import.
+process.env.DELEGATION_SUMMARY_RETRY_MS = "40";
 
 const engine = await import("../task-engine.js");
 await engine.initTaskEngine({
@@ -35,7 +38,7 @@ await engine.initTaskEngine({
   runTurn: async () => ({ ok: true, text: "ok" }),
   isBusy: () => false,
 });
-const { aggregationKey, readyGroups } = await import("../server/delegation-aggregator.js");
+const { aggregationKey, readyGroups, runInjection, attachDelegationAggregator } = await import("../server/delegation-aggregator.js");
 const { igniteFleetEdges } = await import("../server/fleet-handoffs.js");
 const { createFleetDatabase, setFleetDatabase } = await import("../server/routes/fleets-db.js");
 
@@ -139,3 +142,112 @@ test.after(async () => {
   try { fleetDb.close(); } catch { /* shared handle */ }
   try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch { /* best effort */ }
 });
+
+// fix-delegation-summary-injection-loss: the aggregator used to mark every
+// member `aggregated` BEFORE the summary prompt, and to return silently when the
+// bridge was not ready / the live turn stayed busy. Members are already
+// terminal, so no finish event would re-arm them — the summary was lost
+// forever. Now the marker follows a delivered prompt, and a transient failure
+// re-arms the summary.
+function aggCtx({ isReady, prompt }) {
+  const collectors = new Map();
+  return {
+    collectors,
+    ctx: {
+      sessionCollectors: collectors,
+      taskTurnRegistry: new Map(),
+      isStreaming: false,
+      onRuntimeIdle: () => {},
+      broadcastSessions: () => {},
+      workerPool: { drain: async () => {} },
+      dshBridge: {
+        isReady,
+        deleteSession: async () => {},
+        prompt: async (sessionId) => {
+          await prompt(sessionId, collectors);
+        },
+      },
+    },
+  };
+}
+
+function seedGroup(key, ids) {
+  for (const id of ids) {
+    engine.insertTask({
+      id,
+      trigger: "manual",
+      type: "manual",
+      targetType: "persona",
+      preset: "p-agg-test",
+      prompt: `member ${id}`,
+      initiator: `sess-${key}`,
+      initiatorGroup: key,
+      state: "done",
+    });
+  }
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function waitFor(predicate, timeoutMs = 800) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return true;
+    await sleep(20);
+  }
+  return false;
+}
+
+test("a not-ready bridge does not mark the group and re-arms the summary", async () => {
+  const key = "fanout:retry:ready";
+  seedGroup(key, ["agg_r1", "agg_r2"]);
+  let ready = false;
+  let prompts = 0;
+  const { ctx } = aggCtx({
+    isReady: () => ready,
+    prompt: async (_sid, collectors) => {
+      prompts += 1;
+      const collect = collectors.get(_sid);
+      collect?.({ method: "session.event", params: { event: { type: "assistant/message", data: { message: { content: [{ type: "text", text: "summary" }] } } } } });
+      collect?.({ method: "session.status", params: { status: "idle" } });
+    },
+  });
+  attachDelegationAggregator(ctx);
+
+  await runInjection(key);
+  assert.equal(groupForTest(key).every((t) => t.aggregated !== true), true, "not-ready must not consume the group");
+  assert.equal(prompts, 0, "no prompt was attempted");
+
+  // The runtime comes up: the deferred summary must arrive on its own.
+  ready = true;
+  const delivered = await waitFor(() => groupForTest(key).every((t) => t.aggregated === true));
+  assert.equal(delivered, true, "the deferred summary was re-armed and delivered");
+  assert.equal(prompts, 1, "exactly one summary prompt");
+});
+
+test("the marker follows a DELIVERED prompt: a failed prompt re-arms instead of losing", async () => {
+  const key = "fanout:retry:prompt";
+  seedGroup(key, ["agg_p1", "agg_p2"]);
+  let attempts = 0;
+  const { ctx } = aggCtx({
+    isReady: () => true,
+    prompt: async (sid, collectors) => {
+      attempts += 1;
+      if (attempts === 1) throw new Error("upstream boom");
+      const collect = collectors.get(sid);
+      collect?.({ method: "session.event", params: { event: { type: "assistant/message", data: { message: { content: [{ type: "text", text: "summary" }] } } } } });
+      collect?.({ method: "session.status", params: { status: "idle" } });
+    },
+  });
+  attachDelegationAggregator(ctx);
+
+  await runInjection(key);
+  assert.equal(groupForTest(key).every((t) => t.aggregated !== true), true, "a failed prompt must not mark the group");
+
+  const delivered = await waitFor(() => groupForTest(key).every((t) => t.aggregated === true));
+  assert.equal(delivered, true, "the retry delivered the summary");
+  assert.equal(attempts, 2, "one failed attempt, one successful retry");
+});
+
+function groupForTest(key) {
+  return engine.allRecords().filter((t) => t.initiatorGroup === key);
+}

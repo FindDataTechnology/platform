@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { groupDomains, domainById, evidenceState, backingKind, type DomainPayload } from "./domainsRender.ts";
+import { groupDomains, domainById, evidenceState, backingKind, packLabels, cardEvidenceState, packHref, filterDomains, filterBuckets, coverageStats, type DomainPayload } from "./domainsRender.ts";
 
 const payload: DomainPayload = {
   lines: [
@@ -56,4 +56,196 @@ test("backingKind never invents a bundle", () => {
   assert.equal(backingKind({ kind: "recipe", packs: [], recipe: "stock" }), "recipe");
   assert.equal(backingKind({ kind: "none", packs: [], recipe: null }), "none");
   assert.equal(backingKind(null), "none");
+});
+
+test("packLabels never renders [object Object] for structured packs", () => {
+  // 线上形态（2026-12-06 实测）：backing.packs 已是对象数组，且带 packBindings。
+  const live = {
+    kind: "pack" as const,
+    packs: [{ packId: "zxuH617", displayName: "识律 · 法律检索套件" }],
+    packBindings: [{ packId: "zxuH617", displayName: "识律 · 法律检索套件", role: "primary", requirement: "required" }],
+    recipe: null,
+  };
+  assert.deepEqual(packLabels(live), ["识律 · 法律检索套件"]);
+
+  // 迁移前的字符串数组仍必须工作（老归档页/旧 payload）。
+  assert.deepEqual(packLabels({ kind: "pack", packs: ["a", "b"], recipe: null }), ["a", "b"]);
+
+  // 只有对象数组、没有 bindings 时，也不能把对象丢进 JSX。
+  assert.deepEqual(
+    packLabels({ kind: "pack", packs: [{ packId: "p1", displayName: "包一" }, { packId: "p2" }], recipe: null }),
+    ["包一", "p2"],
+  );
+
+  // 空/缺省。
+  assert.deepEqual(packLabels(null), []);
+  assert.deepEqual(packLabels({ kind: "none", packs: [], recipe: null }), []);
+});
+
+test("cardEvidenceState: internal badge precedence over access", () => {
+  const now = Date.parse("2026-11-29T12:00:00Z");
+  // internal + access=login → internal (not login)
+  assert.equal(cardEvidenceState({
+    status: { kind: "internal", last_verified: null, time_to_try_sec: null },
+    access: "login", visibility: "internal",
+    evidence: { present: true, checked_at: "2026-11-29T00:00:00Z", public_ok: true, click_ok: true, reset_ok: true, fresh: true },
+  }, now), "internal");
+  // status.kind=internal but visibility=public → still internal (status authoritative)
+  assert.equal(cardEvidenceState({
+    status: { kind: "internal", last_verified: null, time_to_try_sec: null },
+    access: "login", visibility: "public",
+    evidence: { present: false, checked_at: null, public_ok: null, click_ok: null, reset_ok: null, fresh: false },
+  }, now), "internal");
+  // visibility=internal but status=available → still internal (visibility is authoritative)
+  assert.equal(cardEvidenceState({
+    status: { kind: "available", last_verified: "2026-11-29", time_to_try_sec: 60 },
+    access: "public", visibility: "internal",
+    evidence: { present: true, checked_at: "2026-11-29T00:00:00Z", public_ok: true, click_ok: true, reset_ok: true, fresh: true },
+  }, now), "internal");
+});
+
+test("cardEvidenceState: available ∧ fresh → access-based", () => {
+  const now = Date.parse("2026-11-29T12:00:00Z");
+  const fresh = { present: true, checked_at: "2026-11-29T00:00:00Z", public_ok: true, click_ok: true, reset_ok: true, fresh: true };
+  assert.equal(cardEvidenceState({
+    status: { kind: "available", last_verified: "2026-11-29", time_to_try_sec: 60 },
+    access: "public", visibility: "public", evidence: fresh,
+  }, now), "available");
+  assert.equal(cardEvidenceState({
+    status: { kind: "available", last_verified: "2026-11-29", time_to_try_sec: 60 },
+    access: "login", visibility: "public", evidence: fresh,
+  }, now), "login");
+  assert.equal(cardEvidenceState({
+    status: { kind: "available", last_verified: "2026-11-29", time_to_try_sec: 60 },
+    access: "tool", visibility: "public", evidence: fresh,
+  }, now), "tool");
+});
+
+test("cardEvidenceState: available ∧ stale → stale", () => {
+  const now = Date.parse("2026-11-29T12:00:00Z");
+  const stale = { present: true, checked_at: "2026-11-20T00:00:00Z", public_ok: true, click_ok: true, reset_ok: true, fresh: false };
+  assert.equal(cardEvidenceState({
+    status: { kind: "available", last_verified: "2026-11-20", time_to_try_sec: 60 },
+    access: "public", visibility: "public", evidence: stale,
+  }, now), "stale");
+  // Page opened a day after snapshot → still stale, not green
+  const late = Date.parse("2026-11-30T12:00:00Z");
+  assert.equal(cardEvidenceState({
+    status: { kind: "available", last_verified: "2026-11-30", time_to_try_sec: 60 },
+    access: "public", visibility: "public", evidence: stale,
+  }, late), "stale");
+});
+
+test("cardEvidenceState: evidence missing/present=false → fallback to access", () => {
+  const now = Date.parse("2026-11-29T12:00:00Z");
+  assert.equal(cardEvidenceState({
+    status: { kind: "available", last_verified: null, time_to_try_sec: null },
+    access: "public", visibility: "public", evidence: null,
+  }, now), "available");
+  assert.equal(cardEvidenceState({
+    status: { kind: "available", last_verified: null, time_to_try_sec: null },
+    access: "login", visibility: "public", evidence: { present: false, checked_at: null, public_ok: null, click_ok: null, reset_ok: null, fresh: false },
+  }, now), "login");
+});
+
+test("cardEvidenceState: stale status stays stale even with fresh evidence", () => {
+  const now = Date.parse("2026-11-29T12:00:00Z");
+  const fresh = { present: true, checked_at: "2026-11-29T00:00:00Z", public_ok: true, click_ok: true, reset_ok: true, fresh: true };
+  assert.equal(cardEvidenceState({
+    status: { kind: "stale", last_verified: "2026-11-29", time_to_try_sec: 60 },
+    access: "public", visibility: "public", evidence: fresh,
+  }, now), "stale");
+});
+
+test("cardEvidenceState: unparseable checked_at → fallback to access", () => {
+  const now = Date.parse("2026-11-29T12:00:00Z");
+  const broken = { present: true, checked_at: "not-a-date", public_ok: true, click_ok: true, reset_ok: true, fresh: true };
+  assert.equal(cardEvidenceState({
+    status: { kind: "available", last_verified: "2026-11-29", time_to_try_sec: 60 },
+    access: "public", visibility: "public", evidence: broken,
+  }, now), "available");
+});
+
+test("packHref: surface-specific routes", () => {
+  assert.equal(packHref("zxuH617", "facet"), "#/packs/zxuH617");
+  assert.equal(packHref("zxuH617", "app"), "/agents/zxuH617");
+  assert.equal(packHref("zxuH617", "official"), "https://facet.finddatatech.cloud/#/packs/zxuH617");
+  // empty packId → market homepage
+  assert.equal(packHref("", "facet"), "https://facet.finddatatech.cloud/#/packs");
+  assert.equal(packHref("", "app"), "/agents");
+  // encodeURIComponent
+  assert.equal(packHref("a/b c", "facet"), "#/packs/a%2Fb%20c");
+});
+
+// ── domain-solution-filters ──────────────────────────────────────────────
+const NOW = Date.parse("2026-11-29T12:00:00Z");
+const freshEv = { present: true, checked_at: "2026-11-29T00:00:00Z", public_ok: true, click_ok: true, reset_ok: true, fresh: true };
+const staleEv = { present: true, checked_at: "2026-11-20T00:00:00Z", public_ok: true, click_ok: true, reset_ok: true, fresh: true };
+const mk = (id: string, over: Record<string, unknown> = {}) => ({
+  id, label: id, tagline: `tag ${id}`, line: "wire",
+  entry: { kind: "web", name: id, url: `https://${id}` }, state: "clickable", externalLinkAllowed: true,
+  ...over,
+});
+const filterPayload = {
+  lines: [{ id: "wire", label: "Wire" }],
+  domains: [
+    mk("serious-text", { label: "识律", status: { kind: "available", last_verified: null, time_to_try_sec: null }, access: "public", visibility: "public", evidence: freshEv }),
+    mk("overdue", { status: { kind: "available", last_verified: null, time_to_try_sec: null }, access: "public", visibility: "public", evidence: staleEv }),
+    mk("login-one", { status: { kind: "available", last_verified: null, time_to_try_sec: null }, access: "login", visibility: "public", evidence: freshEv }),
+    mk("tool-one", { status: { kind: "available", last_verified: null, time_to_try_sec: null }, access: "tool", visibility: "public", evidence: freshEv }),
+    mk("internal-one", { status: { kind: "internal", last_verified: null, time_to_try_sec: null }, access: "public", visibility: "public" }),
+  ],
+} as unknown as DomainPayload;
+
+test("filterBuckets reuses cardEvidenceState; a stale domain lands in stale, not available", () => {
+  const b = filterBuckets(filterPayload, NOW);
+  assert.deepEqual(b, { available: 1, stale: 1, login: 1, tool: 1, internal: 1 });
+  // negative: the overdue domain is NOT in the available bucket
+  const avail = filterDomains(filterPayload, { status: "available" }, NOW).map((d) => d.id);
+  assert.deepEqual(avail, ["serious-text"]);
+  // and the stale one is reachable only via the internal chip (un-tryable side)
+  const internal = filterDomains(filterPayload, { status: "internal" }, NOW).map((d) => d.id).sort();
+  assert.deepEqual(internal, ["internal-one", "overdue", "tool-one"]);
+});
+
+test("filterDomains text search is case-insensitive across label and tagline", () => {
+  assert.deepEqual(filterDomains(filterPayload, { q: "SERIOUS" }, NOW).map((d) => d.id), ["serious-text"]);
+  assert.deepEqual(filterDomains(filterPayload, { q: "识律" }, NOW).map((d) => d.id), ["serious-text"]);
+  assert.deepEqual(filterDomains(filterPayload, { q: "tag login" }, NOW).map((d) => d.id), ["login-one"]);
+});
+
+test("filterDomains falls back to all on empty or unknown status", () => {
+  assert.equal(filterDomains(filterPayload, {}, NOW).length, 5);
+  assert.equal(filterDomains(filterPayload, { status: "unknown-value" }, NOW).length, 5);
+  assert.equal(filterDomains({ lines: [], domains: [] } as DomainPayload, { status: "available" }, NOW).length, 0);
+});
+
+// ── domain-solution-coverage-stats ───────────────────────────────────────
+test("coverageStats counts from the payload; dossier and realRun stay side by side", () => {
+  const stats = coverageStats(filterPayload, NOW);
+  assert.equal(stats.total, 5);
+  assert.deepEqual(stats.dossier, { covered: 0, total: 5 }); // fixture has no dossiers
+  assert.deepEqual(stats.demo, { covered: 0, total: 5 });
+  assert.deepEqual(stats.evidencePresent, { covered: 4, total: 5 });
+  // staleEv is present but overdue -> present counts, fresh does not
+  assert.deepEqual(stats.evidenceFresh, { covered: 3, total: 5 });
+  assert.deepEqual(stats.backing, { covered: 0, total: 5 });
+  // anti-mask: a full dossier count must never be substituted for the evidence count
+  const rich = structuredClone(filterPayload) as unknown as { domains: Record<string, unknown>[] };
+  for (const d of rich.domains) d.dossier = { outcomes: [{ zh: "x", en: "y" }], problem: "p", quickstart: "q" };
+  (rich.domains[0] as Record<string, unknown>).dossier = { outcomes: [], problem: "p", quickstart: "q", example_exchange: { source: "s", as_of: "2026-11-29", turns: [] } };
+  (rich.domains[1] as Record<string, unknown>).dossier = { outcomes: [], problem: "p", quickstart: "q", example_exchange: { source: "", as_of: "2026-11-29", turns: [] } };
+  const s2 = coverageStats(rich as unknown as DomainPayload, NOW);
+  assert.equal(s2.dossier.covered, 5);
+  assert.equal(s2.realRun.covered, 1); // missing source is not a real run
+  assert.notEqual(s2.dossier.covered, s2.realRun.covered); // the two must be distinct, not masked
+});
+
+test("coverageStats is read-only and tolerates an empty payload", () => {
+  const before = JSON.stringify(filterPayload);
+  coverageStats(filterPayload, NOW);
+  assert.equal(JSON.stringify(filterPayload), before);
+  const empty = coverageStats({ lines: [], domains: [] } as DomainPayload, NOW);
+  assert.deepEqual(empty.dossier, { covered: 0, total: 0 });
+  assert.equal(empty.total, 0);
 });

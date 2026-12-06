@@ -124,9 +124,10 @@ test.describe("workbench layout (logto mode)", () => {
 
     const port = await freePort();
     BASE = `http://127.0.0.1:${port}`;
-    const exp = Math.floor(Date.now() / 1000) + 60 * 60;
-    adminCookie = signSession({ email: "layoutadmin@example.com", groups: ["users", "admin"], exp }, SECRET);
-    userCookie = signSession({ email: "layoutuser@example.com", groups: [], exp }, SECRET);
+    const iat = Math.floor(Date.now() / 1000);
+    const exp = iat + 60 * 60;
+    adminCookie = signSession({ email: "layoutadmin@example.com", groups: ["users", "admin"], iat, exp }, SECRET);
+    userCookie = signSession({ email: "layoutuser@example.com", groups: [], iat, exp }, SECRET);
 
     server = spawnTestServer({
       env: {

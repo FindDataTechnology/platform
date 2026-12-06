@@ -18,6 +18,7 @@
 // Run from an operator machine holding gh + ssh — never CI.
 
 import { execFileSync, spawnSync } from "node:child_process";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -165,7 +166,7 @@ async function main() {
   console.log(`      all ${next.releases.length} manifest url(s) answer 200`);
 }
 
-const isDirectRun = process.argv[1] && import.meta.url === new URL(`file://${path.resolve(process.argv[1])}`).href;
+const isDirectRun = isEntrypoint(import.meta.url);
 if (isDirectRun) {
   main().catch((err) => {
     console.error(`mobile-release-sync failed: ${err.message}`);

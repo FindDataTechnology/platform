@@ -224,7 +224,7 @@ async function main() {
   try {
     await waitReady(base3, gwErr, "gateway", "/healthz");
     // The owner, as the gateway would see them after a real Logto sign-in.
-    const owner = { email: "owner@rehearsal.test", groups: ["users", "creators"], exp: Math.floor(Date.now() / 1000) + 600 };
+    const owner = { email: "owner@rehearsal.test", groups: ["users", "creators"], iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 600 };
     const cookie = `paas_session=${signSession(owner, "rehearsal-gateway-session-secret")}`;
 
     const docs = await fetch(`${base3}/api/documents`, { headers: { cookie } }).then((r) => r.json());

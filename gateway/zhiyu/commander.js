@@ -25,6 +25,27 @@ const DECISION_TIMEOUT_MS = 12_000;
 export const COMMANDER_INTENTS = ["greeting", "meta", "task", "chitchat", "unclear"];
 
 /**
+ * The commander's candidate set: seats that could actually be given work.
+ *
+ * A fixed-action agent (an AG-UI seat registered in `ZHIYU_AGUI_AGENTS`) answers
+ * one specific protocol turn; it cannot be told to take someone else's job.
+ * Asking it to decide who takes the work is one wasted model call plus a
+ * `commander_degraded` row per turn (observed live once an AG-UI seat became a
+ * room's only agent). Eligibility comes from that registration alone — never
+ * from names or from a failed turn, so a misconfiguration narrows the commander
+ * rather than silently starving it.
+ */
+export function dispatchableSeats(seats, aguiAgents) {
+  const fixed = aguiAgents && typeof aguiAgents === "object" && !Array.isArray(aguiAgents) ? aguiAgents : {};
+  return (Array.isArray(seats) ? seats : []).filter((m) => !(m?.ref && Object.hasOwn(fixed, m.ref)));
+}
+
+/** No dispatch target ⇒ no commander: not a failure, nothing to record. */
+export function shouldRunCommander(dispatchable, enabled) {
+  return Boolean(enabled) && Array.isArray(dispatchable) && dispatchable.length > 0;
+}
+
+/**
  * Parse the model's answer into a decision, or null.
  *
  * Null is a first-class result: the caller degrades to today's broadcast path and
@@ -165,7 +186,19 @@ export function createCommander({
     // REASON, which the router renders — that is how "nobody suitable" stops
     // being indistinguishable from "the bot is down".
     if (decision.selfAnswer) {
-      return { basis: "commander", reason: decision.noOneReason ?? null, recipients: [], selfAnswer: true, intent: decision.intent };
+      // The router has to run the commander's own answer on SOME seat's
+      // deployment. Hand it the host from the candidate set — a fixed-action
+      // (AG-UI) seat is not a candidate, so the router cannot borrow one by
+      // accident just because it happens to be first in the room.
+      const host = seats[0];
+      return {
+        basis: "commander",
+        reason: decision.noOneReason ?? null,
+        recipients: [],
+        selfAnswer: true,
+        intent: decision.intent,
+        host: host ? { ref: host.ref, display: host.display || "指挥官", kind: host.kind ?? "agent" } : null,
+      };
     }
     if (!decision.dispatch.length) {
       return { basis: "commander_none", reason: decision.noOneReason, recipients: [], selfAnswer: false, intent: decision.intent };

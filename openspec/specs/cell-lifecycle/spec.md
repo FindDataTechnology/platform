@@ -317,3 +317,47 @@ SHALL 各自在 cell 台账上累计计数并保存最近一次现场；现场 S
 
 - **WHEN** 有 cell 处于错误态
 - **THEN** `/healthz` 的返回里能看到该数量，且不影响健康面本身的 200
+
+### Requirement: 「可对话就绪」不依赖可选 MCP 全部就绪
+
+cell 从唤醒到「可对话就绪」的判定 SHALL 只要求运行时本体与核心能力就绪；可选 MCP server 是否全部连上 MUST NOT 决定这一判定。就绪后仍未连上的 server SHALL 被如实呈现为未就绪/晚到，并在恢复后自动可用。
+
+#### Scenario: 可选 server 未就绪时仍可对话
+- **WHEN** 一个 cell 已就绪但若干可选 MCP server 尚在连接或已超时
+- **THEN** 用户发送的提示被正常处理，回答不因这些 server 缺失而失败
+
+#### Scenario: 就绪状态不来回翻转
+- **WHEN** 可选 server 启动期超时后又恢复
+- **THEN** 该 cell 的就绪状态保持稳定（不因工具补挂而上下抖动）
+
+### Requirement: 唤醒分段必须覆盖 MCP 就绪
+
+唤醒的观测 SHALL 至少包含：profile 准备、子进程启动、运行时握手、最后一批 MCP server 就绪、首个可见回合信号；每段 SHALL 记录耗时，并 SHALL 记录启动期声明数与「父进程可观测的不可达数」（HTTP 预检）；子进程内的单 server 超时 SHALL 在 cell 日志可得。系统 MUST NOT 只报告总耗时。
+
+#### Scenario: 冷唤醒可归因
+- **WHEN** 一次冷唤醒发生
+- **THEN** 日志/观测面能读出各段耗时与 `mcp_unreachable`，可直接判断慢在运行时握手还是某个 server
+
+#### Scenario: 不可达数量可观测
+- **WHEN** 启动期有 server 超时
+- **THEN** 该次唤醒的不可达 server 数量出现在分段记录中，而不是只散落在各自的告警日志里
+
+### Requirement: 唤醒「可对话」不依赖可选 MCP 全部就绪
+
+一个 cell 的唤醒「可对话」判定 SHALL NOT 要求可选的 MCP server 全部完成连接；MCP 就绪是唤醒分段的观测项，不是就绪门。可选 server 超时或晚到时，cell 仍 SHALL 进入可对话状态。
+
+#### Scenario: 可选 server 慢不挡对话
+- **WHEN** 一个 cell 从 `suspended` 冷启，部分可选 MCP server 仍在后台连接
+- **THEN** 该 cell 已可接受并回应对话，不因这些 server 未就绪而保持 `suspended`
+
+#### Scenario: 无任何可选 server 时照常
+- **WHEN** 某 cell 本次唤醒没有任何可选 MCP server 或全部在预算内就绪
+- **THEN** 就绪判定与可对话时机不受影响
+
+### Requirement: 唤醒分段覆盖 MCP 就绪
+
+唤醒的分段观测 SHALL 包含 MCP 就绪信息（最后就绪时间点与超时计数），使「唤醒慢在哪一段」可判。
+
+#### Scenario: 慢在 MCP 可定位
+- **WHEN** 一次唤醒的总时长主要消耗在 MCP 连接
+- **THEN** 唤醒分段把该部分单列，运维无需逐 server 翻日志即可判定

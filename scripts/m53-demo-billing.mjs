@@ -19,7 +19,7 @@ try {
   for (let i = 0; i < 12; i++) { await page.waitForTimeout(2_000); if (/auth\/oidc\/callback/.test(page.url())) break; }
   await page.waitForTimeout(6_000);
   console.log("landed:", page.url().slice(0, 80));
-  console.log("body:", (await page.locator("body").innerText()).slice(0, 200).replace(/\n+/g, " | "));
+  console.log("body:", (await page.locator("body").textContent()).slice(0, 200).replace(/\n+/g, " | "));
   const out = await page.evaluate(async () => {
     const token = localStorage.getItem("auth_token");
     const H = { "Content-Type": "application/json", Authorization: `Bearer ${token}` };

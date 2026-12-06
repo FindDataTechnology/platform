@@ -9,14 +9,14 @@ import {
   isGroupOpen,
   useChatStore,
   type ActivityGroup as ActivityGroupModel,
-  type AssistantTurn,
+  type AssistantTurnWithSendAt,
   type Block,
 } from "@platform/core";
 import type { ReactNode } from "react";
 import { memo, useId } from "react";
 
 interface Props {
-  turn: AssistantTurn;
+  turn: AssistantTurnWithSendAt;
   group: ActivityGroupModel;
   // Renders one inner block by its ABSOLUTE block index — the per-block
   // toggle path (`toggleBlock`) stays indexed over the turn's flat list.
@@ -27,7 +27,7 @@ interface Props {
 // the step counter; a finished group summarizes duration + step count; a
 // failure names the outcome, not the tool. Steps count executions
 // (tool/skill/command) — thinking is reported as duration, not a step.
-function headerInfo(turn: AssistantTurn, group: ActivityGroupModel) {
+function headerInfo(turn: AssistantTurnWithSendAt, group: ActivityGroupModel) {
   const executions = group.blocks.filter((b) => b.kind !== "thinking").length;
   const runningIndex = group.blocks.findIndex((b) => b.kind === "tool" && b.state === "running");
   if (turn.streaming) {
@@ -41,6 +41,21 @@ function headerInfo(turn: AssistantTurn, group: ActivityGroupModel) {
       : null;
   if (groupHasError(group)) {
     return { live: false, key: "turn.activityErrored", count: executions } as const;
+  }
+  // honest-wait-timing: the user's real wait is send → first content, not
+  // the activity window alone. Two segments only when the non-activity
+  // wait is material (>= 1s); otherwise the single line stays quiet.
+  const firstContent = turn.activityStartedAt ?? turn.activityEndedAt;
+  const waitSecs =
+    turn.sentAt && firstContent
+      ? Math.max(1, Math.round((firstContent - turn.sentAt) / 1000))
+      : null;
+  const gap = waitSecs != null && seconds != null ? waitSecs - seconds : waitSecs != null ? waitSecs : 0;
+  if (gap >= 1) {
+    if (executions > 0) {
+      return { live: false, key: "turn.activityDoneWaitTimed", wait: waitSecs, seconds, count: executions } as const;
+    }
+    return { live: false, key: "turn.activityDoneWait", wait: waitSecs, seconds } as const;
   }
   if (seconds && executions > 0) {
     return { live: false, key: "turn.activityDoneTimed", seconds, count: executions } as const;
@@ -71,12 +86,13 @@ function ActivityGroupBase({ turn, group, renderBlock }: Props) {
     ...("step" in info ? { step: info.step } : {}),
     ...("count" in info ? { count: info.count } : {}),
     ...("seconds" in info ? { seconds: info.seconds } : {}),
+    ...("wait" in info ? { wait: info.wait } : {}),
   };
 
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-md border bg-muted/40",
+        "overflow-hidden rounded-md border bg-chat-activity-surface/40",
         errored ? "border-destructive/40" : "border-border",
       )}
       data-testid="activity-group"
@@ -91,7 +107,7 @@ function ActivityGroupBase({ turn, group, renderBlock }: Props) {
       >
         <ChevronRight className={cn("h-3 w-3 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")} aria-hidden="true" />
         {info.live ? (
-          <Loader2 className="h-3 w-3 shrink-0 animate-spin text-primary" aria-hidden="true" />
+          <Loader2 className="h-3 w-3 shrink-0 animate-spin text-chat-accent" aria-hidden="true" />
         ) : errored ? (
           <TriangleAlert className="h-3 w-3 shrink-0 text-destructive" aria-hidden="true" />
         ) : (
@@ -100,7 +116,7 @@ function ActivityGroupBase({ turn, group, renderBlock }: Props) {
         <span
           className={cn(
             "min-w-0 truncate font-medium",
-            info.live && "text-primary",
+            info.live && "text-chat-accent",
             errored && "text-destructive",
             !info.live && !errored && "text-muted-foreground",
           )}

@@ -23,10 +23,14 @@ import { cellDoorAuthorized } from "../cell-credential.js";
 import { createRoomRouter } from "./room-router.js";
 import { wrapAguiCallAgent, handleApproval, parseAguiAgents } from "./agui-room-bridge.js";
 import { validateContext } from "./agui-room-context.js";
-import { createCommander } from "./commander.js";
+import { schemaFromInterrupt, validateAnswer, answerToResume } from "../../lib/room-decision.js";
+import { createCommander, dispatchableSeats, shouldRunCommander } from "./commander.js";
 import { createAttachmentStore, buildAttachmentBlock, isAudio, canExtract } from "./attachments.js";
 import { createVoiceForwarder } from "./voice-forward.js";
-import { chatMemoryBlockFor } from "@finddatatechnology/yongyi-client";
+import { chatMemoryBlockFor, fleetMemoryFor, chatMemoryClientFor } from "@finddatatechnology/yongyi-client";
+import { boundCollections, boundProject, roomKnowledgeGroups, roomKnowledgeHits } from "./room-knowledge.js";
+import { promoteRoomConclusion } from "../../zhiyu-promote.js";
+import { promoteRoomConclusionToDecision, RoomDecisionError } from "../../room-team-decision.js";
 import { newWidgetToken, newSiteSecret, verifyWidgetToken, hostAllowed, signGuestPass, verifyGuestPass, verifyIdentify, guestRefFor } from "./guest-auth.js";
 import { mintDeeplink, redeemDeeplink, verifyDeeplink, isDeeplinkPurpose, DEEPLINK_PURPOSES } from "./deeplink.js";
 import { registerZhiyuImBridge } from "./im-bridge.js";
@@ -37,6 +41,16 @@ import { meetingMinutes } from "./meeting-agent.js";
 import { meetingCapability, recordingStore } from "../../server/meeting-capability.js";
 import { s3GetObject } from "../../lib/s3.js";
 import { createRoomSpeech, registerZhiyuRoomSpeech } from "./room-speech.js";
+import { redactDetail } from "../../lib/error-redaction.js";
+
+// Request-level idempotency key (fix-zhiyu-room-message-idempotency): a client
+// retry reuses its clientMsgId, so at most one row exists per key. Empty/absent
+// means "no key" — the pre-change behavior, which older clients still get.
+const CLIENT_MSG_ID_MAX = 128;
+function normalizeClientMsgId(raw) {
+  const s = String(raw ?? "").trim();
+  return s ? s.slice(0, CLIENT_MSG_ID_MAX) : null;
+}
 
 export function registerZhiyuRoutes(app, {
   dataRoot,
@@ -56,9 +70,14 @@ export function registerZhiyuRoutes(app, {
   settleTurn = null, // (member, { usageId, minutes }) → void — per-deployment billing (group 7)
   onHumanMessage = null, // round-router override hook (whole-sale test seam)
   memoryBlock = null, // room-turn memory seam override (see the wired default below)
+  knowledgeBlock = null, // room-turn knowledge seam override (see the wired default below)
   voiceRoute = null, // voice-routing seam (add-voice-routing 3.1): null = legacy broadcast
   notify = null, // notification lanes hook (task group 8)
   onRoomEnded = null, // minutes generation hook (task group 8)
+  // Memory-client seam for room-end minutes capture
+  // (capture-meeting-outcomes-into-memory): { fleetMemoryFor, chatMemoryClientFor }.
+  // Absent → the real yongyi-client functions (degrades open when memory is off).
+  memoryClients = null,
   // Fleet sample seam (add-zhiyu-team-account): (ownerEmail) => { fleets } | null
   // — the same cell-sourced overview the summon plan uses. Absent (tests,
   // degraded wiring) → account creation answers 404 instead of trusting the
@@ -67,6 +86,19 @@ export function registerZhiyuRoutes(app, {
   // Seats a team account's serving members into the room it opens. One module
   // for the widget lane and the IM bridge — two copies would drift silently.
   accountRoomSeeder = null,
+  // Cell credential → owner email resolver (fix-cross-tenant-machine-
+  // credential-exposure 2.1). The IM bridge binds every machine caller to the
+  // owner of the cell whose token it presented. Absent → tests keep the old
+  // claimed-actor shape.
+  cellOwnerOf = null,
+  // Room→knowledge promotion seam. Defaults to the shared knowledge store;
+  // tests inject a fake so the route can be exercised without a bundle.
+  promoteRoom = null,
+  // Room→fleet-decision write seam (bridge-room-conclusions-to-team-decisions):
+  // posts a promoted conclusion to the owning cell's fleet lane and resolves
+  // `{ decision, created }`. Absent (tests, degraded wiring) → promotion answers
+  // 503 instead of silently writing nothing.
+  promoteToDecision = null,
   ssePollMs = 1000,
   sweepMs = 30_000,
   startTimers = true,
@@ -163,6 +195,39 @@ export function registerZhiyuRoutes(app, {
       ]);
       return block;
     });
+  // Room-turn knowledge (room-knowledge-bridge): same searchConcepts face the
+  // library MCP calls, with the caller's room-derived groups and the member's
+  // library: collections. Env-off (default) keeps every prompt byte-identical.
+  // A failed lookup degrades to no block — knowledge is an aid, never a gate.
+  const roomKnowledgeOn = () => ["1", "true", "yes"].includes(String(env.ZHIYU_ROOM_KNOWLEDGE || "").toLowerCase());
+  let roomKnowledgeReady = false;
+  const wiredKnowledgeBlock =
+    knowledgeBlock ??
+    (async ({ room, sender, query, members }) => {
+      if (!roomKnowledgeOn()) return { block: "", refs: [] };
+      try {
+        const db = await import("../../db.js");
+        const knowledge = await import("../../knowledge-store.js");
+        if (!roomKnowledgeReady) {
+          await db.initDb();
+          knowledge.rebuildIndex(); // gateway has no cell boot to build this index
+          roomKnowledgeReady = true;
+        }
+        const target = members.find((m) => (m.kind === "user" || m.kind === "facade") && m.ref === sender?.ref);
+        const groups = roomKnowledgeGroups({ room, sender, members });
+        const collections = boundCollections({ knowledge: target?.knowledge });
+        const project = boundProject({ knowledge: target?.knowledge });
+        return await roomKnowledgeHits({
+          query, groups, collections, project, scopeRequired: true,
+          searchConcepts: knowledge.searchConcepts,
+          getConcept: knowledge.getConcept,
+        });
+      } catch (err) {
+        console.warn(`[zhiyu-knowledge] search unavailable (degrade open): ${err?.message || err}`);
+        return { block: "", refs: [] };
+      }
+    });
+
   // ── The room commander (add-room-commander) ────────────────────────────────
   //
   // Supplied through the SAME `voiceRoute` seam the router has carried since
@@ -173,6 +238,9 @@ export function registerZhiyuRoutes(app, {
   // Off by default: without the switch, `voiceRoute` stays exactly as injected
   // and the router behaves byte-for-byte as before.
   const commanderOn = () => ["1", "true", "yes"].includes(String(env.ZHIYU_ROOM_COMMANDER || "").toLowerCase());
+  // 固定动作座位（AG-UI）不在 commander 候选里：它是某个协议的固定动作，没有被派活的能力。
+  // 判据只取 ZHIYU_AGUI_AGENTS 这一处登记，因为桥接也是从它读的——两处各自猜会漂移。
+  const aguiAgents = parseAguiAgents(env.ZHIYU_AGUI_AGENTS);
   // 12s was measured against the WRONG baseline: a full seat turn takes 16-32s on
   // this deployment, and the commander shares the same ACP lane — connection setup
   // plus first token alone eats most of 12s. Every live turn hit `commander
@@ -205,14 +273,19 @@ export function registerZhiyuRoutes(app, {
       if (!host) throw new Error("no seat available to host the commander");
       const { text } = await effectiveCallAgent(
         { ref: host.ref, display: host.display || "指挥官", kind: host.kind ?? "agent" },
-        { text: prompt, contextId: `room-commander:${host.ref}` },
+        // purpose: 编排用途——不是业务回合，不要求 quoteRef 等业务上下文
+        { text: prompt, contextId: `room-commander:${host.ref}`, purpose: "orchestration" },
       );
       return text;
     },
   });
   const wiredVoiceRoute = async (ctx) => {
     if (!commanderOn()) return typeof voiceRoute === "function" ? voiceRoute(ctx) : null;
-    const decided = await commander(ctx);
+    // 只有固定动作座位可派发时，这一轮没有「挑谁接活」的问题——跳过就是正确答案，
+    // 不是降级：不调 agent、不写 commander_degraded（那会污染房间流并误导运维）。
+    const candidates = dispatchableSeats(ctx.agents, aguiAgents);
+    if (!shouldRunCommander(candidates, true)) return typeof voiceRoute === "function" ? voiceRoute(ctx) : null;
+    const decided = await commander({ ...ctx, agents: candidates });
     if (decided) return decided;
     // Commander failed → today's behaviour, with the degradation recorded so an
     // operator can tell "no commander" from "commander said nobody".
@@ -234,6 +307,7 @@ export function registerZhiyuRoutes(app, {
     callAgent: effectiveCallAgent,
     settleTurn,
     memoryBlock: wiredMemoryBlock,
+    knowledgeBlock: wiredKnowledgeBlock,
     voiceRoute: wiredVoiceRoute,
     onBudgetWarning: (room, dayTurns, budget) =>
       notifyUser("budget_warning", {
@@ -373,6 +447,9 @@ export function registerZhiyuRoutes(app, {
       idleMinutes: account.idleMinutes ?? 15,
       replyCap: account.replyCap ?? null,
       accountId: account.id,
+      // A team account's room serves exactly that team — the binding entry
+      // (bridge-room-conclusions-to-team-decisions). Plain rooms stay unbound.
+      fleetId: account.fleetId ?? null,
     });
     // The room must arrive with the team's seats in it: an address nobody
     // answers at is worse than no address (the visitor cannot tell it apart
@@ -503,28 +580,40 @@ export function registerZhiyuRoutes(app, {
   // each facade's principal. An LLM-authored summary lane is an apply-time
   // open question and can upgrade this payload without touching delivery.
   const endedHook = (room, reason) => {
+    // Generate minutes data first (capture-meeting-outcomes-into-memory)
+    let minutesData = null;
     try {
       const members = store.membersOf(room.id).filter((m) => m.state !== "removed");
       const shared = store
         .messagesAfter(room.id, 0, { viewerMemberId: null, limit: 10_000 })
         .filter((m) => m.visibility === "shared" && (m.kind === "human" || m.kind === "agent"));
+      const participants = members.map((m) => m.display || m.ref);
+      const messageCount = shared.length;
+      const tail = shared.slice(-6).map((m) => ({ kind: m.kind, content: String(m.content).slice(0, 280) }));
+      minutesData = { participants, messageCount, tail, reason, roomId: room.id, roomTitle: room.title };
       const recipients = new Set(
         members.flatMap((m) => (m.kind === "user" ? [m.ref] : m.onBehalfOf ? [m.onBehalfOf] : [])),
       );
-      const tail = shared.slice(-6).map((m) => ({ kind: m.kind, content: String(m.content).slice(0, 280) }));
       for (const email of recipients) {
         notifyUser("minutes", {
           to: email,
           roomId: room.id,
           roomTitle: room.title,
           reason,
-          participants: members.map((m) => m.display || m.ref),
-          messageCount: shared.length,
+          participants,
+          messageCount,
           tail,
         });
       }
     } catch (err) {
       console.warn(`[zhiyu] minutes digest failed for ${room?.id}: ${err.message}`);
+    }
+    // Capture minutes to memory (capture-meeting-outcomes-into-memory);
+    // fire-and-forget so a memory failure never blocks end or notification.
+    if (minutesData && minutesData.messageCount > 0) {
+      captureRoomMinutesToMemory(minutesData).catch((err) => {
+        console.warn(`[zhiyu] memory capture failed for ${room?.id}: ${err.message}`);
+      });
     }
     try {
       onRoomEnded?.(room, reason);
@@ -532,6 +621,101 @@ export function registerZhiyuRoutes(app, {
       console.warn(`[zhiyu] onRoomEnded hook failed for ${room?.id}: ${err.message}`);
     }
   };
+
+  // Capture room minutes to fd-memory (capture-meeting-outcomes-into-memory):
+  // one page per ended conversation, to the team's shared partition when the
+  // room is fleet-bound, else the room owner's personal root. Idempotent by
+  // room + ended episode; degrades open (a failure is a log, never a failed end).
+  const memoryFor = memoryClients?.fleetMemoryFor ?? fleetMemoryFor;
+  const personMemoryFor = memoryClients?.chatMemoryClientFor ?? chatMemoryClientFor;
+  // Bounded in-process dedupe window (same discipline as createFleetMemoryCapture):
+  // a room may be ended by several paths; the second call must not add a page.
+  const capturedMinuteKeys = new Set();
+  const CAPTURED_KEYS_MAX = 512;
+
+  async function captureRoomMinutesToMemory(minutesData) {
+    const { roomId, roomTitle, participants, messageCount, tail, reason } = minutesData;
+    let fleetId = null;
+    let ownerEmail = null;
+    let endedAt = null;
+    try {
+      const room = store.roomGet(roomId);
+      if (!room) return;
+      ownerEmail = room.ownerEmail;
+      endedAt = room.endedAt;
+      // Team-account binding (accountId → team account → fleetId).
+      if (room.accountId) {
+        const account = store.teamAccountGet(room.accountId);
+        if (account?.fleetId) fleetId = account.fleetId;
+      }
+      // Fallback: the room's fleet subscription (H bridge).
+      if (!fleetId) {
+        const subs = store.fleetSubsOf(roomId);
+        if (subs.length > 0) fleetId = subs[0].fleetId;
+      }
+    } catch {
+      // Fall through to the owner-personal path.
+    }
+
+    const at = new Date().toISOString();
+    const idempotencyKey = `room:${roomId}:ended:${endedAt || at.slice(0, 10)}`;
+    if (capturedMinuteKeys.has(idempotencyKey)) return;
+    const title = `会议纪要 · ${roomTitle || roomId}`;
+    const body = [
+      `房间：${roomTitle || roomId} (${roomId})`,
+      `结束原因：${reason}`,
+      `参与人数：${participants.length}`,
+      `消息条数：${messageCount}`,
+      `参与者：${participants.join("、")}`,
+      `---`,
+      `最近发言：`,
+      ...tail.map((t) => `${t.kind === "human" ? "人" : "智"} ${t.content}`),
+    ].join("\n");
+    const metadata = {
+      roomId,
+      meetingId: null, // room end, not meeting end
+      participants,
+      messageCount,
+      endedReason: reason,
+      at,
+      idempotencyKey,
+    };
+
+    if (fleetId) {
+      const memory = await memoryFor(env, ownerEmail);
+      if (!memory) {
+        console.warn(`[zhiyu] fleet memory client unavailable for fleet:${fleetId}`);
+        return;
+      }
+      await memory.writeSharedPage({ fleetId, memberId: "meeting-minutes", title, body, metadata });
+      console.log(`[zhiyu] captured minutes for room ${roomId} to fleet:${fleetId}/shared`);
+    } else if (ownerEmail) {
+      const memory = await personMemoryFor(ownerEmail, env);
+      if (!memory) {
+        console.warn(`[zhiyu] personal memory client unavailable for owner:${ownerEmail}`);
+        return;
+      }
+      // Personal root dedupe across restarts: the page records its key.
+      try {
+        const existing = await memory.readPages({ metadata: { idempotencyKey } });
+        if (existing && existing.length > 0) {
+          console.log(`[zhiyu] minutes already captured for room ${roomId} (idempotent)`);
+          return;
+        }
+      } catch {
+        // readPages may fail; proceed with the write.
+      }
+      await memory.writeDigest("default", title, body, { metadata });
+      console.log(`[zhiyu] captured minutes for room ${roomId} to owner:${ownerEmail}/personal`);
+    } else {
+      console.warn(`[zhiyu] no target partition for room ${roomId} (no fleet, no owner)`);
+      return;
+    }
+    capturedMinuteKeys.add(idempotencyKey);
+    if (capturedMinuteKeys.size > CAPTURED_KEYS_MAX) {
+      capturedMinuteKeys.delete(capturedMinuteKeys.values().next().value);
+    }
+  }
 
   // Hand-back: the principal steps away and their facade resumes duty.
   function applyHandBack(auth) {
@@ -682,6 +866,9 @@ export function registerZhiyuRoutes(app, {
       room: { ...auth.room, effectiveReplyCap: effectiveCap(auth.room) },
       members: auth.members,
       myMemberId: auth.myUser?.id ?? null,
+      // Reverse trace of the room→decision bridge: which conclusions already
+      // went to the team, so the UI can show "submitted" after a reload.
+      promotions: store.roomDecisionPromotions(auth.room.id),
     });
   });
 
@@ -947,9 +1134,12 @@ export function registerZhiyuRoutes(app, {
     const auth = authorize(req, res, req.params.id);
     if (!auth) return;
     if (!auth.isOwner) return res.status(403).json({ error: "room owner required" });
+    // Only the active→ended transition fires the minutes (and its memory
+    // capture): a repeated end must not produce a second page.
+    const wasActive = auth.room.status === "active";
     const room = store.roomSetStatus(auth.room.id, "ended");
     emit(auth.room.id, "system", "", { event: "room_ended", reason: "owner_ended", by: auth.user.email });
-    void endedHook(room, "owner_ended");
+    if (wasActive) void endedHook(room, "owner_ended");
     res.json({ room });
   });
 
@@ -1086,6 +1276,51 @@ export function registerZhiyuRoutes(app, {
 
   // 人审决定（wire-agui-into-zhiyu-room 3.2）：批准/拒绝一条 approval_pending →
   // 调 /agui/approve 起 resume run，落结果消息 + 广播 overlay。审批在房间内，不走 Inbox。
+  // 统一决策路由（unify-room-decisions 3.x）：answer 可以是 approve / choice / text。
+  // 与 /approvals 并存——前者通用，后者保留给已有调用方（approve 语义等价）。
+  app.post("/api/zhiyu/rooms/:id/decisions/:interruptId", express.json({ limit: "8kb" }), async (req, res) => {
+    const auth = authorize(req, res, req.params.id);
+    if (!auth) return;
+    if (auth.room.status !== "active") return res.status(409).json({ error: "room ended" });
+    const interruptId = String(req.params.interruptId || "");
+    const rows = store.messagesAfter(auth.room.id, 0, { limit: 2000 });
+    const row = rows.find((r) => r?.meta && r.meta.event === "approval_pending" && r.meta.interruptId === interruptId);
+    if (!row) return res.status(404).json({ error: "decision not found" });
+    const agents = parseAguiAgents(env.ZHIYU_AGUI_AGENTS);
+    const cfg = agents[row.meta.ref] || agents[row.meta.display] || agents[row.meta.memberId];
+    if (!cfg || !cfg.url) return res.status(400).json({ error: "no agui endpoint for this seat" });
+
+    // 形状：优先用提议时声明的；没声明则退化为 approve（与既有行为一致）。
+    let schema;
+    try {
+      schema = schemaFromInterrupt({ id: interruptId, responseSchema: row.meta.decision?.schema });
+    } catch (e) {
+      return res.status(400).json({ error: String(e.message || e) });
+    }
+    let answer, resume;
+    try {
+      answer = validateAnswer(schema, req.body?.answer ?? req.body?.value);
+      resume = answerToResume(interruptId, schema, answer);
+    } catch (e) {
+      // 答案不合形状：明确拒绝，且**不关闭决策**（人还能重选）
+      return res.status(400).json({ error: String(e.message || e), code: e.code });
+    }
+    try {
+      const out = await handleApproval({
+        roomId: auth.room.id, interruptId,
+        approved: resume.status === "approved",
+        memberId: row.meta.memberId, display: row.meta.display,
+        visibility: row.visibility || "shared", agentUrl: cfg.url,
+        state: row.meta.payload || {}, store,
+        emitOverlay: (ev) => bus.emit(auth.room.id, ev),
+        decisionAnswer: answer, decisionShape: schema,
+      });
+      res.json({ ok: true, text: out.text, answer });
+    } catch (err) {
+      res.status(502).json({ error: "decision failed", detail: String(err?.message || err) });
+    }
+  });
+
   app.post("/api/zhiyu/rooms/:id/approvals/:interruptId", express.json({ limit: "4kb" }), async (req, res) => {
     const auth = authorize(req, res, req.params.id);
     if (!auth) return;
@@ -1135,18 +1370,22 @@ export function registerZhiyuRoutes(app, {
     if (!facade) {
       return res.status(409).json({ error: "值守分身未在场——先入场或呼叫分身后再用私窗" });
     }
-    const { row } = store.messageAppend({
+    const { row, duplicate } = store.messageAppend({
       roomId: auth.room.id,
       kind: "human",
       senderMemberId: auth.myUser.id,
       visibility: `private:${auth.myUser.id}`,
       content,
+      clientMsgId: normalizeClientMsgId(req.body?.clientMsgId),
     });
-    applyTakeOver(auth);
-    void Promise.resolve(
-      router.dispatchPrivateTurn({ room: auth.room, sender: auth.myUser, message: row }),
-    ).catch((err) => console.error(`[zhiyu] private turn failed for ${auth.room.id}:`, err));
-    res.json({ message: row });
+    // A replay is the same message: take-over and the private turn already ran.
+    if (!duplicate) {
+      applyTakeOver(auth);
+      void Promise.resolve(
+        router.dispatchPrivateTurn({ room: auth.room, sender: auth.myUser, message: row }),
+      ).catch((err) => console.error(`[zhiyu] private turn failed for ${auth.room.id}:`, err));
+    }
+    res.json({ message: row, ...(duplicate ? { duplicate: true } : {}) });
   });
 
   // ── routing trail: undo / reassign (add-voice-routing 4.3/4.4 entry points) ─
@@ -1366,23 +1605,28 @@ export function registerZhiyuRoutes(app, {
     if (!ctxCheck.ok) return res.status(400).json({ error: ctxCheck.error });
     if (content.length > 16_000) return res.status(400).json({ error: "content too long" });
     const replyToSeq = Number.isInteger(req.body?.replyToSeq) ? req.body.replyToSeq : null;
-    // Speaking is implicit take-over; the explicit button below rides the
-    // same flip without a message.
-    applyTakeOver(auth);
-    const { row } = store.messageAppend({
+    const { row, duplicate } = store.messageAppend({
       roomId: auth.room.id,
       kind: "human",
       senderMemberId: auth.myUser.id,
       content,
       replyToSeq,
       meta: ctxCheck.value ? { context: ctxCheck.value } : null,
+      clientMsgId: normalizeClientMsgId(req.body?.clientMsgId),
     });
-    // The round router rides this seam; fire-and-forget with a loud failure
-    // so a router bug never eats the human's message silently.
-    void Promise.resolve(humanMessageHook({ room: auth.room, member: auth.myUser, message: row })).catch((err) => {
-      console.error(`[zhiyu] round router failed for ${auth.room.id}:`, err);
-    });
-    res.json({ message: row });
+    // A replay is the same message: take-over and the round already ran. Do not
+    // start a second dispatch (which would answer and bill the turn twice).
+    if (!duplicate) {
+      // Speaking is implicit take-over; the explicit button below rides the
+      // same flip without a message.
+      applyTakeOver(auth);
+      // The round router rides this seam; fire-and-forget with a loud failure
+      // so a router bug never eats the human's message silently.
+      void Promise.resolve(humanMessageHook({ room: auth.room, member: auth.myUser, message: row })).catch((err) => {
+        console.error(`[zhiyu] round router failed for ${auth.room.id}:`, err);
+      });
+    }
+    res.json({ message: row, ...(duplicate ? { duplicate: true } : {}) });
   });
 
   // Message history (spec: 消息流与发送者归因 — bidirectional windows).
@@ -2333,6 +2577,91 @@ export function registerZhiyuRoutes(app, {
     });
 
 
+  // Explicit room conclusion → draft knowledge (room-knowledge-bridge). The
+  // actor must be able to READ the row in THIS room; everyone else gets the
+  // same 404 as a nonexistent room, so neither the room nor the row leaks.
+  app.post("/api/zhiyu/rooms/:id/messages/:seq/promote", (req, res) => {
+    const auth = authorize(req, res, req.params.id);
+    if (!auth) return;
+    const seq = Number(req.params.seq);
+    const row = store.messageAt(req.params.id, seq);
+    if (!row || !rowVisibleTo({ roomId: req.params.id, rowSeq: seq, viewerMemberId: auth.myUser?.id ?? auth.myFacade?.id ?? null })) {
+      return res.status(404).json({ error: "not found" });
+    }
+    const kinds = new Set(["agent", "human", "system", "event"]);
+    if (!kinds.has(row.kind) || !String(row.content || "").trim()) return res.status(404).json({ error: "not found" });
+    try {
+      const participants = store.membersOf(req.params.id)
+        .filter((m) => (m.kind === "user" || m.kind === "facade") && m.state === "active")
+        .map((m) => m.onBehalfOf || m.ref);
+      const result = promoteRoomConclusion({
+        roomId: req.params.id,
+        seq,
+        content: row.content,
+        participants,
+        by: `human:${auth.user.email}`,
+        ...(promoteRoom ? { bySource: promoteRoom.bySource, write: promoteRoom.write } : {}),
+      });
+      res.json({ page: result.page, created: result.created });
+    } catch (err) {
+      res.status(503).json({ error: String(err?.message ?? err), code: "promotion_failed" });
+    }
+  });
+
+  // Explicit room conclusion → team decision item (bridge-room-conclusions-to-
+  // team-decisions). Same shape as the knowledge promote above: one human
+  // action, idempotent by `zhiyu:<roomId>/<seq>`, never automatic. Only a bound
+  // room may write; only its owner may act; a mismatched target team is refused.
+  app.post("/api/zhiyu/rooms/:id/messages/:seq/to-decision", express.json({ limit: "8kb" }), async (req, res) => {
+    const auth = authorize(req, res, req.params.id);
+    if (!auth) return;
+    if (!auth.room.fleetId) {
+      return res.status(409).json({ error: "room is not bound to a team", code: "room_unbound" });
+    }
+    // The bound team's owner is the room owner (account-created rooms), so this
+    // is the "room owner or team owner" gate for every real binding.
+    if (!auth.isOwner) {
+      return res.status(403).json({ error: "room owner required", code: "not_authorized" });
+    }
+    if (!promoteToDecision) {
+      return res.status(503).json({ error: "decision lane not configured", code: "promotion_unavailable" });
+    }
+    const seq = Number(req.params.seq);
+    const row = store.messageAt(req.params.id, seq);
+    if (!row || !rowVisibleTo({ roomId: req.params.id, rowSeq: seq, viewerMemberId: auth.myUser?.id ?? auth.myFacade?.id ?? null })) {
+      return res.status(404).json({ error: "not found" });
+    }
+    const kinds = new Set(["agent", "human", "system", "event"]);
+    if (!kinds.has(row.kind) || !String(row.content || "").trim()) return res.status(404).json({ error: "not found" });
+    try {
+      const participants = store.membersOf(req.params.id)
+        .filter((m) => (m.kind === "user" || m.kind === "facade") && m.state === "active")
+        .map((m) => m.onBehalfOf || m.ref);
+      const result = await promoteRoomConclusionToDecision({
+        room: auth.room,
+        targetFleetId: req.body?.fleetId ?? null,
+        seq,
+        content: row.content,
+        participants,
+        by: `human:${auth.user.email}`,
+        write: (input) => promoteToDecision({ ownerEmail: auth.room.ownerEmail, ...input }),
+      });
+      store.roomDecisionPromotionRecord({ roomId: auth.room.id, seq, decisionId: result.decision.id });
+      emit(auth.room.id, "event", "", {
+        event: "conclusion_promoted_to_decision",
+        seq,
+        decisionId: result.decision.id,
+        by: auth.user.email,
+      });
+      res.json({ decision: result.decision, created: result.created });
+    } catch (err) {
+      if (err instanceof RoomDecisionError) {
+        return res.status(err.status).json({ error: redactDetail(err.message), code: err.code });
+      }
+      res.status(503).json({ error: String(err?.message ?? err), code: "promotion_failed" });
+    }
+  });
+
   const rowVisibleTo = ({ roomId, rowSeq, viewerMemberId }) => {
     const row = store.messageAt(roomId, rowSeq);
     if (!row) return null;
@@ -2438,6 +2767,31 @@ export function registerZhiyuRoutes(app, {
     });
   });
 
+  // Guest content door: a guest uploaded through the widget lane, so it must
+  // read its own file through the same lane. The member route above authorizes
+  // a user seat, which a guest pass does not have (fix-zhiyu-guest-attachment-read).
+  app.get("/api/zhiyu/widget/:token/attachments/:aid/content", async (req, res) => {
+    const ctx = await authorizeWidget(req, res, { requireHost: false, openRoom: false });
+    if (!ctx) return;
+    const { room } = ctx;
+    const seat = guestSeat(req, room.id);
+    if (!seat) return res.status(401).json({ error: "guest pass required" });
+    const att = store.attachmentGet(req.params.aid);
+    if (!att || att.roomId !== room.id) return res.status(404).json({ error: "not found" });
+    // Same row-visibility rule as the member door, with the guest's seat as the
+    // viewer: shared ⇒ readable, a private window ⇒ only its own seat.
+    const row = rowVisibleTo({ roomId: room.id, rowSeq: att.rowSeq, viewerMemberId: seat.member.id });
+    if (!row) return res.status(404).json({ error: "not found" });
+    if (att.purged) return res.status(410).json({ error: "附件已过期", code: "attachment_expired" });
+    const bytes = await attachments.readBytes(att);
+    if (!bytes) return res.status(404).json({ error: "not found" });
+    const { type, disposition } = contentDisposition(att);
+    res.setHeader("Content-Type", type);
+    res.setHeader("Content-Disposition", disposition);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.end(bytes);
+  });
+
   // Guest upload door (zhiyu-widget): same bytes, own quota, own rate bucket.
   app.post("/api/zhiyu/widget/:token/attachments", uploadSizeGate(attachmentUpload.single("file")), async (req, res) => {
     const ctx = await authorizeWidget(req, res);
@@ -2503,6 +2857,9 @@ export function registerZhiyuRoutes(app, {
     // A team account opens a room on demand; that room must arrive with the
     // team's seats in it or it is an address nobody answers at.
     seeder: accountRoomSeeder,
+    // Bind every machine caller to the cell owner the token proves, so a room
+    // can only be read/written by the tenant that owns it.
+    cellOwnerOf,
   });
 
   // ── Room speech (add-room-voice-and-catalog) ──────────────────────────────

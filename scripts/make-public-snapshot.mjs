@@ -273,15 +273,15 @@ const EXCLUDE_PATHS = new Set([
   "docs/spider-heal-fleet-egress-handoff.md", // spider-heal runner egress handoff: tailnet IPs, cluster names, PAT plumbing
   "docs/pack-source-lineage.md", // pack source-ownership matrix: private repo names (fd-craw-private), gitee wiring, packIds, ops accounts
   "docs/handoff-last-four-steps.md", // cross-session handoff: cites the private repo name (fd-craw-private) and branch/PR plumbing; same class as the three handoffs above
-  "docs/ux/main-flow-design-2026-12-04.md", // internal main-flow UX design: cites fd-infra-deploy manifest paths and cluster node names (cheap-6); same class as the handoffs above
+  "docs/ux/main-flow-design-2026-12-04.md",
+  "docs/runbooks/shard-cutover.md", // ops runbook: names the private manifests repo (fd-infra-deploy) and the platform Router/shard internals a public reader has no business operating; same class as the ops docs above
+ // internal main-flow UX design (2026-12-04): cites fd-infra-deploy manifest paths and cluster node names (cheap-6); same class as the internal handoff/ops docs above, not for the public drop
   // 谱系闸（unify-supply-spine-lineage D1，2026-11-21）：判据本身就是「部署清单里的
   // image tag ↔ 台账 ↔ 出片仓」三方的路径，注释里必须写出 fd-infra-deploy 的清单位置。
   // 它是**私有仓内部的运维闸**，公开快照里既没有 fd-infra-deploy 也没有那份清单，
   // 带过去只会是一段跑不起来的死代码——同 docs/registry-maintenance.md 一类。
-  "docs/runbooks/shard-cutover.md", // internal shard ops runbook: cluster node names, tailnet IPs
   "scripts/check_registry_image_lineage.py",
   "docs/registry-lineage.json", // 同一台账：tag↔commit↔出片仓，本仓路径与集群事实
-  "test/error-redaction.test.mjs", // tailnet IP in test fixture (ECONNREFUSED 100.64.0.3:30432)
   // internal deploy plumbing
   "Makefile", // k8s/argocd deploy wrapper + prod live-service URL
   "Jenkinsfile",
@@ -381,6 +381,9 @@ const EXCLUDE_PATHS = new Set([
   // internal ops test: fleet-scheduler fixtures carry tailnet IPs and cluster
   // node names (add-fleet-scheduler); same class as the board test above.
   "scripts/test-fleet-scheduler.mjs",
+  // internal ops test: placement-fallback fixtures carry tailnet IPs (dead/live
+  // runner rows) — same class as the fleet-scheduler test above.
+  "scripts/test-fleet-placement-fallback.mjs",
   // internal IM ops script (2026-11-21 a9ad1e548): creates the owner's own
   // bot binding and flips the bot transport — its header quotes a tailnet
   // FD_BOT_URL example. Internal plumbing with no product surface, same class
@@ -474,7 +477,7 @@ const EXCLUDE_PATHS = new Set([
 // 它本该永不进仓（已写进 .git/info/exclude），但本仓是多会话共用工作树——
 // 别人一次 `git add -A` 就足以把它们提交，而下一次快照会把它们推到公开仓。
 // 所以在这里再堵一道：进仓也不出仓。
-const EXCLUDE_PREFIXES_EXTRA = [".githooks/", "servers/fd-health-mcp/", "docs/sub2api-fork-patches/", "evidence/"];
+const EXCLUDE_PREFIXES_EXTRA = ["servers/fd-health-mcp/", "docs/sub2api-fork-patches/", "evidence/"];
 
 const EXCLUDE_PREFIXES = [
   // 广场站点生成产物与部署跑本（2026-11-03 禁品扫描拦下：雷池 IP、真实市场邮箱）：
@@ -490,13 +493,13 @@ const EXCLUDE_PREFIXES = [
   "argocd/",
   "openspec/changes/", // change archives carry live-ops notes (IPs, builds)
   "openspec/specs/ops-console/", // internal operator console capability
-  "openspec/specs/error-surface/", // tailnet IP in scenario example
   "openspec/specs/live-service-testing/", // probing our live deployment
   "openspec/specs/registry-market-deployment/", // internal market deployment
   "openspec/specs/memory-distiller/", // internal examples carry live cluster node names
   "services/ops-console/", // internal operator dashboard
   "docs/vertical-packs/", // sample pack registration data (Logto org ids)
   ".claude/",
+  ".githooks/", // repo-local hooks reference private deploy paths (public repo dropped them)
   ".pi/",
   ".impeccable/",
   "docs/adr/", // internal decision records: cluster names, registries, ops
@@ -685,6 +688,11 @@ const ALLOWED = [
     paths: ["scripts/test-product-intro-seed.mjs"],
     why: "the file's own FORBIDDEN table spells out the very words it scans for (fd-craw-private / registry_token / corpSecret / session-secret), so the regex literals match themselves. The scanned *text* is clean; exempting the table keeps the gate honest instead of teaching people to bypass it.",
   },
+  {
+    label: "tailnet IP",
+    paths: ["server/web-fetch.test.js"],
+    why: "SSRF guard test fixture enumerates reserved IP literals (loopback, link-local, and the 100.64.0.1 mesh address) to assert the fetch layer refuses them. These are deny-list test inputs, not a host this code reaches; the module under test ships publicly.",
+  },
 ];
 
 // Any match in any snapshot text file fails the build. Patterns are
@@ -744,6 +752,11 @@ const GLOB_RES = EXCLUDE_GLOBS.map(globToRegExp);
 
 function isExcluded(relPath) {
   if (EXCLUDE_PATHS.has(relPath)) return true;
+  // `probe-substrate-kernel.mjs` is NOT a live probe (it runs the four kernel
+  // routes on a local fixture) but matches the live-probe glob above. Excluding
+  // it made CI die at import — the same failure class as
+  // `diagnose-platform-state.mjs`, which cost weeks of red. Keep it in the drop.
+  if (relPath === "scripts/probe-substrate-kernel.mjs") return false;
   if (EXCLUDE_PREFIXES.some((p) => relPath === p.slice(0, -1) || relPath.startsWith(p))) return true;
   if (EXCLUDE_PREFIXES_EXTRA.some((p) => relPath.startsWith(p))) return true;
   if (GLOB_RES.some((re) => re.test(relPath))) return true;

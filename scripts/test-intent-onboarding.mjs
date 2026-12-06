@@ -169,7 +169,7 @@ test("needsQuestionnaire: empty asks; answered, skipped and preset do not", () =
 // ── Self assignment ─────────────────────────────────────────────────────────
 
 test("selfAssignment: first role is primary, rest secondary, admin preserved", () => {
-  assert.deepEqual(selfAssignment(["legal", "stock"], null), { primary: "legal", secondary: ["stock"], admin: false });
+  assert.deepEqual(selfAssignment(["legal", "stock"], null), { primary: "legal", secondary: ["stock"], admin: false, selfSelected: true });
   // The admin flag is neither granted nor revoked by onboarding.
   assert.deepEqual(selfAssignment(["legal"], { admin: true }).admin, true);
   assert.deepEqual(selfAssignment(["legal"], { admin: false }).admin, false);

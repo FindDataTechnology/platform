@@ -70,7 +70,7 @@ jobs:
           EOF
           chmod 600 ~/.ssh/config
 
-      - name: Export, publish, and verify the four machine faces
+      - name: Export, publish, and verify the machine faces
         env:
           PLAZA_DEPLOY_HOST: ${{ secrets.PLAZA_DEPLOY_HOST }}
           PLAZA_DIR: ${{ secrets.PLAZA_DIR }}
@@ -92,6 +92,7 @@ jobs:
             site-plaza/generated/llms.txt
             site-plaza/generated/llms-full.txt
             site-plaza/generated/catalog.json
+            site-plaza/generated/marketplace.json
             site-plaza/generated/counts.json
           retention-days: 14
           if-no-files-found: warn

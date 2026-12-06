@@ -170,7 +170,7 @@ Whether the detail page offers trading actions SHALL be decided by **the viewer'
 
 ### Requirement: Manifest validation and limits
 
-The publish endpoint SHALL validate the manifest shape and reject invalid publishes with a machine-readable reason: skill entries SHALL have well-formed unique names and bounded content; a skill entry MAY carry an auxiliary file set (relative path to text content) and a stored frontmatter object, admitted under the platform's package contract — paths that escape the skill directory, non-text file kinds, file names colliding with the rendered skill document under case-insensitive filesystems, an auxiliary file beyond the per-file bound, or an aggregate beyond the per-skill bound (file count or total size) are each rejected naming the offending entry; MCP entries SHALL be registry-name references only (any endpoint URL or command config SHALL be rejected); agent entries SHALL be persona-only (any endpoint, model, or credential reference SHALL be rejected) and their ids SHALL NOT fall under the `user.` prefix (reserved for the cell's custom presets — openspec: custom-presets); an agent entry's resource declaration SHALL name only skills and MCP references that the same manifest declares, with no duplicated names within one declaration (violations SHALL be rejected naming the role and entry); the manifest as a whole SHALL stay within per-pack size and count limits. A manifest MAY carry an optional top-level `notes` field — a string of at most 500 characters serving as the human-readable version note; a `notes` value that is not a string or exceeds the limit SHALL be rejected with a reason naming the field. Once published, the note is part of the immutable version (openspec: pack-marketplace, Published versions are immutable). The cell's install path SHALL enforce the same rules on the manifest it receives.
+The publish endpoint SHALL validate the manifest shape and reject invalid publishes with a machine-readable reason: skill entries SHALL have well-formed unique names and bounded content; a skill entry MAY carry an auxiliary file set (relative path to text content) and a stored frontmatter object, admitted under the platform's package contract — paths that escape the skill directory, non-text file kinds, file names colliding with the rendered skill document under case-insensitive filesystems, an auxiliary file beyond the per-file bound, or an aggregate beyond the per-skill bound (file count or total size) are each rejected naming the offending entry; a pack's total skill content — every declared skill's body, auxiliary files, and frontmatter combined — SHALL stay within a fixed pack-wide aggregate bound, and a publish exceeding it SHALL be rejected with a reason naming the aggregate bound (this bound is an abuse guard, independent of the skill-count policy ceiling); MCP entries SHALL be registry-name references only (any endpoint URL or command config SHALL be rejected); agent entries SHALL be persona-only (any endpoint, model, or credential reference SHALL be rejected) and their ids SHALL NOT fall under the `user.` prefix (reserved for the cell's custom presets — openspec: custom-presets); an agent entry's resource declaration SHALL name only skills and MCP references that the same manifest declares, with no duplicated names within one declaration (violations SHALL be rejected naming the role and entry); the manifest as a whole SHALL stay within per-pack size and count limits. A manifest MAY carry an optional top-level `notes` field — a string of at most 500 characters serving as the human-readable version note; a `notes` value that is not a string or exceeds the limit SHALL be rejected with a reason naming the field. Once published, the note is part of the immutable version (openspec: pack-marketplace, Published versions are immutable). The cell's install path SHALL enforce the same per-entry shape rules on the manifest it receives; the pack-wide skill-content aggregate is a publish-side gate and SHALL NOT retroactively refuse an install of an already-published version.
 
 Every rejection SHALL identify the offending location in a form the creating surface can turn into a jump target (a field path or entry name), and the creating surface SHALL render the refusals as locatable rows rather than one summary sentence. The rejection conditions themselves SHALL NOT change: the checklist presentation is the same gate, not a second one, and a refusal added by a new gate SHALL appear in the list without any other change.
 
@@ -203,6 +203,13 @@ Every rejection SHALL identify the offending location in a form the creating sur
 
 - **WHEN** a publish contains a skill entry whose auxiliary file set exceeds the per-skill file-count or total-size bound
 - **THEN** the publish is rejected with a reason naming the offending skill and the exceeded bound
+
+#### Scenario: Pack-wide skill content aggregate is enforced
+
+- **WHEN** a publish's declared skills are each within their per-skill bounds but their combined body, auxiliary files, and frontmatter exceed the pack-wide aggregate bound
+- **THEN** the publish is rejected with a reason naming the aggregate bound
+- **WHEN** the same manifest is already published and a cell installs it
+- **THEN** the install is not refused by the aggregate gate
 
 #### Scenario: Skill-document name collision is rejected
 
@@ -328,12 +335,12 @@ Subscribing and unsubscribing SHALL be recorded at the facet service keyed by th
 
 ### Requirement: Claude marketplace manifest endpoint
 
-The facet service SHALL serve a public, unauthenticated endpoint in the Claude Code plugin-marketplace format (`.claude-plugin/marketplace.json` semantics) that lists public curated packs as installable plugin entries. **Curated SHALL mean the pack carries a non-empty `category` or a true `featured` flag — the same curation signals the browse face consumes** — unless the operator whitelist (`FACET_MARKETPLACE_PACK_IDS`) is set, in which case the whitelist alone defines the listing (override semantics, applied instead of — not intersected with — the curation filter). Each entry SHALL expose the pack's skills as plugin skill content fetchable without an account; MCP references SHALL appear as connection guidance (endpoint and credential notice) only, and SHALL NOT be embedded as server configuration in the plugin body. Private and unlisted packs SHALL be absent. Uncurated public packs SHALL be absent from the listing while their plugin tree files remain fetchable by direct version URL (listing governs discovery, not access). The endpoint SHALL reflect the current listing state on refresh, with cache headers no longer than one hour.
+The facet service SHALL serve a public, unauthenticated endpoint in the Claude Code plugin-marketplace format (`.claude-plugin/marketplace.json` semantics) that lists public, non-unlisted packs as installable plugin entries. Admission SHALL be visibility, not curation: a pack is listed when it is neither private nor unlisted, whether or not it carries a `category` or a true `featured` flag — the same rule the browse face applies. Curation (`category`, `featured`) SHALL ride each entry as presentation metadata only and SHALL NOT decide admission (pack-marketplace: curation state is presentation-level only; the pre-2026-11-20 `category ∨ featured` admission silently dropped 16 public installable packs, 13 of them facade packs). When the operator whitelist (`FACET_MARKETPLACE_PACK_IDS`) is set, the whitelist alone defines the listing (override semantics, applied instead of — not intersected with — the visibility admission rule); private and unlisted packs on the whitelist remain absent. Each entry SHALL expose the pack's skills as plugin skill content fetchable without an account; MCP references SHALL appear as connection guidance (endpoint and credential notice) only, and SHALL NOT be embedded as server configuration in the plugin body. Private and unlisted packs SHALL be absent from the listing and their plugin tree files SHALL return not-found. The endpoint SHALL reflect the current listing state on refresh, with cache headers no longer than one hour.
 
 #### Scenario: One command adds the marketplace
 
 - **WHEN** a Claude Code user runs the plugin-marketplace add command against the facet endpoint
-- **THEN** the marketplace is added and its curated packs are browsable and installable as plugins
+- **THEN** the marketplace is added and its public, non-unlisted packs are browsable and installable as plugins
 
 #### Scenario: MCP stays guidance, never embedded server config
 
@@ -346,18 +353,18 @@ The facet service SHALL serve a public, unauthenticated endpoint in the Claude C
 - **WHEN** a pack is private or unlisted
 - **THEN** it SHALL be absent from the listing and its plugin tree files SHALL return not-found
 
-#### Scenario: Uncurated public packs stay off the listing
+#### Scenario: Uncurated public packs stay listed
 
 - **WHEN** a public non-unlisted pack has an empty `category` and a false `featured` flag and no operator whitelist is set
-- **THEN** the marketplace listing SHALL omit the pack
-- **AND** its plugin tree files SHALL remain fetchable by direct version URL
+- **THEN** the marketplace listing SHALL include the pack
+- **AND** its entry SHALL carry `category` `""` and `featured` `false` (presentation passthrough, not an admission gate)
 
-#### Scenario: Operator whitelist overrides curation
+#### Scenario: Operator whitelist overrides admission
 
 - **WHEN** `FACET_MARKETPLACE_PACK_IDS` is set to a comma-separated list of pack ids
 - **THEN** the listing SHALL contain exactly those packs that are public and non-unlisted
 - **AND** packs on the whitelist SHALL be listed even without a category or featured flag
-- **AND** the curation filter SHALL NOT further narrow the whitelist
+- **AND** the visibility admission rule SHALL NOT further narrow the whitelist
 
 ### Requirement: The detail view renders the pack's guide with a manifest-first chain
 
@@ -1265,3 +1272,67 @@ The facet's public single-document skill endpoint (the anonymous per-skill raw m
 
 - **WHEN** pack deploy registers a skill that carries auxiliary files with its single-document `skill_md_url`
 - **THEN** the registry's anonymous fetch succeeds and the skill is registered with its body
+
+### Requirement: 安装后的下一步统一为试用交接
+
+市场详情页在安装成功后 SHALL 提供「进入试用对话」动作，并按目标带上 preset/context/firstPrompt；宿主没有运行面时 SHALL 如实说明去向。任何宿主 MUST NOT 静默隐藏该下一步。
+
+#### Scenario: 有运行面时进入试用
+- **WHEN** 用户在壹座安装一个可运行 pack
+- **THEN** 出现进入试用对话的主动作，落到带该 pack 预设的对话
+
+#### Scenario: 无运行面时说明去向
+- **WHEN** 用户在无运行面的宿主安装 pack
+- **THEN** 系统说明可在哪个运行域试用，MUST NOT 整块不渲染且不留解释
+
+### Requirement: Featured entries carry complete locale display fields
+
+The `featured` flag SHALL be honored only for entries whose name and description have display-field overlay values in all five supported locales (en, zh-CN, es, fr, ja). An entry missing any overlay SHALL be excluded from the featured set and SHALL remain visible in the ordinary listing under the existing locale fallback contract. Completing the missing overlay SHALL restore the entry to the featured set without changing its pack id, version, or listing identity.
+
+#### Scenario: no Chinese display fields in a translated first screen
+
+- **WHEN** a visitor views the market with locale=en
+- **THEN** every featured entry renders a name and description sourced from the en overlay, and no featured entry falls back to the zh main track
+
+#### Scenario: an incomplete entry is demoted but not hidden
+
+- **WHEN** a featured entry loses one of its five locale overlays
+- **THEN** it is no longer presented in the featured set, is still reachable in the ordinary list, and its pack id and version are unchanged
+
+#### Scenario: completing an overlay restores the feature
+
+- **WHEN** the missing overlay is added to an entry that was demoted from featured
+- **THEN** the entry returns to the featured set at its prior position and keeps its existing display fields in the other four locales
+
+### Requirement: Narrow viewports collapse the market filter rail
+
+At a viewport of 390px the market SHALL collapse its filter controls into a single summary affordance stating the number of active filters. The first pack entry SHALL be visible within the initial viewport without scrolling past the filter rail. Activating the summary SHALL reveal the line, domain, and unclassified filters; collapsing SHALL NOT clear any selected filter. Wide viewports keep the filters visible, and the collapse SHALL apply to every host of the shared market view.
+
+#### Scenario: first card is reachable on a phone
+
+- **WHEN** the market renders at 390px with no active filters in any of the five locales
+- **THEN** the first pack entry is visible within the initial viewport and the document does not scroll horizontally
+
+#### Scenario: wide viewports keep the current layout
+
+- **WHEN** the market renders at 1280px or wider
+- **THEN** the line, domain, and unclassified filters are visible without activating the summary
+
+#### Scenario: both hosts collapse the same way
+
+- **WHEN** the shared market view renders on the facet shell and on the 壹座 Store tab at 390px
+- **THEN** both hosts collapse the filter rail behind the same summary affordance
+
+### Requirement: Market filter state survives a reload
+
+Filter values and the market filter rail's expanded/collapsed state SHALL survive a page reload, in every host that renders the shared market view.
+
+#### Scenario: active filters survive the round trip
+
+- **WHEN** a viewer selects a line filter, expands or collapses the summary, and reloads the page
+- **THEN** the same line filter remains applied, the summary reports the active count, and the expanded/collapsed state is restored
+
+#### Scenario: an old link without the collapse parameter stays usable
+
+- **WHEN** a viewer opens a market deep link that carries filter values but no collapse parameter
+- **THEN** the filter values are still applied and the rail starts collapsed

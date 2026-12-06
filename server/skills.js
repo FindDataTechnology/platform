@@ -51,7 +51,7 @@ export async function expandSkillContent(skill, args) {
 // /skill: tokens are expanded before session.prompt(). Unknown/missing ids
 // become a short note so the prompt stays coherent.
 export async function expandDocRefs(ctx, text) {
-  if (!text.includes("@doc:") && !text.includes("@collection:")) return text;
+  if (!text.includes("@doc:") && !text.includes("@collection:") && !text.includes("@concept:")) return text;
   let out = text;
 
   for (const m of [...text.matchAll(/@doc:([A-Za-z0-9_-]+)/g)]) {
@@ -94,6 +94,29 @@ export async function expandDocRefs(ctx, text) {
       console.warn(`[doc] @collection:${id} lookup failed: ${e.message}`);
     }
     out = out.replaceAll(m[0], `\n\n${body ?? `[collection ${id} is unavailable]`}\n`);
+  }
+
+  // @concept:<id> — the knowledge-wiki handoff (both document and concept entry
+  // points must reach chat; knowledge-authoring spec "Concept handoff"). Same
+  // discipline as documents: bounded snippet + a tool pointer, never the whole
+  // page. Concept ids are paths ("notes/foo"), so the token stops at whitespace.
+  for (const m of [...text.matchAll(/@concept:([^\s]+)/g)]) {
+    const id = m[1];
+    let body = `[concept ${id} is unavailable]`;
+    try {
+      const knowledge = await import("../knowledge-store.js");
+      const page = knowledge.getConcept(id);
+      if (page) {
+        const title = page.frontmatter?.title || page.id;
+        const snippet = String(page.body || "").trim().replace(/\s+/g, " ").slice(0, 400);
+        body =
+          `[knowledge concept "${title}" (id: ${id}) — ${snippet || "(empty body)"}\n` +
+          `Full page: call the mcp__library__read_page tool with id "${id}".]`;
+      }
+    } catch (e) {
+      console.warn(`[concept] @concept:${id} lookup failed: ${e.message}`);
+    }
+    out = out.replaceAll(m[0], `\n\n${body}\n`);
   }
 
   return out;

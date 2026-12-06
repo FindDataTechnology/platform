@@ -16,7 +16,7 @@ export default function RecipesPage() {
     try {
       const components = JSON.parse(f.components);
       const out = await restApi.createRecipe({ product: f.product, output_qty: f.output_qty, yield_rate: f.yield_rate, components });
-      Taro.showToast({ title: `配方 v${(out as any).version ?? "?"}`, icon: "success" });
+      Taro.showToast({ title: `配方 v${(out as { version?: number }).version ?? "?"}`, icon: "success" });
     } catch (e) {
       Taro.showToast({ title: (e as Error).message, icon: "none" });
     }

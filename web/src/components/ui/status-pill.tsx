@@ -13,6 +13,9 @@ const PILL: Record<StatusKind, string> = {
   paused: "bg-status-paused/12 text-status-paused",
   failed: "bg-status-failed/12 text-status-failed",
   waiting: "bg-status-waiting/12 text-status-waiting",
+  // Unknown is not neutral: dashed outline + hollow dot so "could not read"
+  // never reads as the ordinary "nothing special" grey (distinguish-unknown-status-kind).
+  unknown: "border border-dashed border-status-unknown/70 bg-transparent text-muted-foreground",
   neutral: "bg-muted text-muted-foreground",
 }
 
@@ -34,7 +37,15 @@ export function StatusPill({ status, label, dot = true, className, ...props }: S
       )}
       {...props}
     >
-      {dot && <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />}
+      {dot && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "h-1.5 w-1.5 shrink-0 rounded-full",
+            status === "unknown" ? "border border-dashed border-current bg-transparent" : "bg-current",
+          )}
+        />
+      )}
       {label}
     </span>
   )

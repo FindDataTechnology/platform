@@ -6,7 +6,7 @@ import { bundledJson } from "./paths.js";
 import { readJsonOr } from "./lib/persistence.js";
 import * as db from "./db.js";
 import fs from "node:fs";
-import { getMarketEntries, getCatalogSource } from "./registry-bridge.js";
+import { getMarketEntries, getCatalogSource, getFaceList } from "./registry-bridge.js";
 import { projectAnnotation, mergeAnnotations, validateAnnotation } from "./lib/supply-annotations.js";
 import { getRepoSkillAnnotation, getRepoAnnotation } from "./lib/market-annotations.js";
 import { getFileSkills } from "./server/skills.js";
@@ -90,6 +90,11 @@ export function listMcpServers() {
 }
 
 export function getMcpServer(name) {
+  // "no such row" and "the DB was never opened" must not both be null: a caller
+  // that reads before initDb used to report an installed server as missing
+  // (2026-12-03: every chart-refresh tick said `fd-open-data-mcp is not
+  // installed` while the row sat in the same file).
+  if (!db.isDbReady()) throw new Error(`extension store is not open: db.initDb() has not run (reading MCP server "${name}")`);
   const config = db.getExtensionConfig(name);
   if (!config || config.type !== "mcp") return null;
   return config;
@@ -441,7 +446,24 @@ export async function getSupplyAnnotationIndex(locale) {
 // Resolve a market MCP entry by name for the install admission check.
 // Returns null when no catalog entry carries that name (a hand-entered
 // config, not a market install — ungated by definition).
-export async function findMarketMcpEntry(name) {
+export async function findMarketMcpEntry(name, { face = false } = {}) {
+  // A face reference resolves from the bridge's face list, not the mcp market
+  // snapshot: the market lists registry servers, and a face is a registry
+  // construct (openspec: pack-face-references). Both give the same shape the
+  // install path consumes (origin, configTemplate.url, groups).
+  if (face) {
+    const f = getFaceList().find((x) => x.name === name);
+    if (!f) return null;
+    return {
+      name: f.name,
+      description: "",
+      origin: "registry",
+      groups: [],
+      kind: "face",
+      members: f.members,
+      configTemplate: { url: f.endpoint },
+    };
+  }
   const { mcpServers } = await mergedMarketCatalog();
   return mcpServers.find((s) => s.name === name) || null;
 }

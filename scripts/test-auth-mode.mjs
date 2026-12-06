@@ -154,3 +154,27 @@ test("the relay path is exempt in both auth modes while /api stays identity-gate
   assert.equal(JSON.parse(loRelay.body).reached, true);
   assert.equal((await request(loApp, "/api/private")).status, 401);
 });
+
+// fix-auth-path-case-bypass: Express routes match case-insensitively, so the
+// public-path test MUST normalize case too. `/API/private` reaches /api/private;
+// the old prefix test saw "/API/" != "/api/" and called it public.
+test("case variants of /api paths never become public", async () => {
+  const app = expressApp(forwardAuthCtx(null));
+  for (const path of ["/API/private", "/Api/private", "/api/PRIVATE"]) {
+    const res = await request(app, path);
+    assert.equal(res.status, 401, `${path} must require identity`);
+    assert.equal(res.body.includes("user"), false);
+  }
+  // The one public /api route stays public under a case variant (the route it
+  // matches is also case-insensitive, so this is the same response).
+  const me = await request(app, "/API/auth/me");
+  assert.equal(me.status, 200);
+  assert.equal(JSON.parse(me.body).user, null);
+});
+
+test("public page paths keep working regardless of case", async () => {
+  const app = expressApp(forwardAuthCtx(null));
+  // /login is public and has no route in this test app -> 404, never 401.
+  assert.equal((await request(app, "/LOGIN")).status, 404);
+  assert.equal((await request(app, "/ASSETS/app.js")).status, 404);
+});

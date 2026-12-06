@@ -90,7 +90,10 @@ test("resolveForUser composes deployment + role + user layers", () => {
     },
   });
   const { layout } = resolveForUser({ db, env: {}, roles: { primary: "legal", secondary: [] } });
-  assert.deepEqual(layout.nav, ["chat", "knowledge", "resources", "memory", "agents", "apps"]);
+  // fakeDb installs no packs, so the pack-declared built-ins (knowledge,
+  // memory, zhiyu) have no declaration here and are dropped from the simple
+  // skeleton — the pack-less reality of this fixture.
+  assert.deepEqual(layout.nav, ["chat", "resources", "agents", "apps"]);
   // `connections` is part of the simple skeleton — business-role users need
   // it to make tools/search work (2026-10-18).
   assert.deepEqual(layout.settings, ["general", "account", "pairing", "connections"]);

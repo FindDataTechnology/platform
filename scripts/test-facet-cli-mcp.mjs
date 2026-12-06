@@ -3,7 +3,7 @@
 // 运行：node --test scripts/test-facet-cli-mcp.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, mkdir, writeFile, readFile, stat } from "node:fs/promises";
+import { mkdtemp, rm, mkdir, writeFile, readFile, stat, chmod } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import http from "node:http";
@@ -13,21 +13,26 @@ import { promisify } from "node:util";
 const run = promisify(execFile);
 const CLI = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "facet", "cli", "facet.js");
 const PACK_ID = "stub-pack";
-const DETAIL = {
+
+// The detail response carries the server's own per-reference resolution
+// (openspec: pack-face-references 3.1) — the CLI consumes it instead of
+// building `${registry}/<name>/mcp` itself. base is the request's origin.
+const detailFor = (base) => ({
   id: PACK_ID, name: "Stub Pack", version: 3,
   manifest: {
     skills: [],
     mcpServers: [
-      { registryName: "law-bench", requiredGroup: "legal" },
-      { registryName: "fd-open-data-mcp" },
+      { registryName: "law-bench", requiredGroup: "legal", resolvedKind: "server", resolvedEndpoint: `${base}/law-bench/mcp`, resolvedToolFace: null },
+      { registryName: "fd-open-data-mcp", resolvedKind: "server", resolvedEndpoint: `${base}/fd-open-data-mcp/mcp`, resolvedToolFace: null },
     ],
   },
-};
+});
 
 async function stubFacet() {
   const server = http.createServer((req, res) => {
     if (req.url === `/api/packs/${PACK_ID}`) {
-      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(DETAIL));
+      const base = `http://${req.headers.host}`;
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(detailFor(base)));
     } else {
       res.writeHead(404).end("{}");
     }
@@ -273,6 +278,48 @@ test("install 无键 workbuddy：提示里给出 --oauth 免键出路", async ()
       const { stdout } = await install(home, ["--target", "workbuddy", "--registry", base, "--base", base]);
       assert.match(stdout, /workbuddy 亦可免键/);
       assert.match(stdout, /--oauth/);
+    });
+  } finally { server.close(); }
+});
+
+// qoder 的 MCP 写入由其自己的 CLI 承担，可执行名是 qodercli（不是 target id）。
+// 假二进制同时放 qoder 与 qodercli：只有 qodercli 被调用，才算真修好。
+test("install --target qoder --write-mcp：spawn qodercli 而非 qoder", async () => {
+  const server = await stubFacet();
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    await withFakeHome((home) => seedKey(home, base), async (home) => {
+      const bin = await mkdtemp(path.join(tmpdir(), "facet-bin-"));
+      const marker = path.join(bin, "called.txt");
+      for (const name of ["qoder", "qodercli"]) {
+        const f = path.join(bin, name);
+        await writeFile(f, `#!/bin/sh\necho "${name} $@" >> "${marker}"\n`);
+        await chmod(f, 0o755);
+      }
+      try {
+        const { stdout } = await run(process.execPath, [CLI, "install", PACK_ID, "--target", "qoder", "--registry", base, "--base", base, "--write-mcp"], {
+          env: { ...process.env, FACET_HOME: home, PATH: `${bin}:${process.env.PATH}` },
+        });
+        assert.match(stdout, /qodercli mcp add-json/);
+        const calls = await readFile(marker, "utf8");
+        assert.match(calls, /^qodercli /m);
+        assert.doesNotMatch(calls, /^qoder /m);
+      } finally {
+        await rm(bin, { recursive: true, force: true });
+      }
+    });
+  } finally { server.close(); }
+});
+
+// 帮助曾宣传 `--target CC`，旧解析直接抛「不支持的目标」；CC 必须等价 claude-code。
+test("install --target CC 等价 claude-code（真进程）", async () => {
+  const server = await stubFacet();
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    await withFakeHome(null, async (home, proj) => {
+      const { stdout } = await install(home, ["--target", "CC", "--project", proj, "--registry", base, "--base", base]);
+      assert.match(stdout, /→ claude-code（项目级）/);
+      await assert.rejects(() => stat(path.join(proj, ".CC")));
     });
   } finally { server.close(); }
 });

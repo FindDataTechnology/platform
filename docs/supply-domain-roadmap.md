@@ -43,12 +43,14 @@
                 谦面 · 智能体供给域（一个产品 · 一条数据脊柱 · 五张面孔）
  ┌─────────────────────────────────────────────────────────────────────┐
  │  F0 素材脊柱（Supply Core）                                           │
- │   · 唯一登记处：五物种 —— 智能体(pack)/技能(skill)/MCP/分身(facade)/   │
- │     官方数据锚(data-anchor)                                          │
+ │   · 唯一登记处：七物种 v3 —— pack/skill/MCP/facade/data-anchor/        │
+ │     bench-asset/plugin（枚举已版本化：plugin 为第六、bench-asset 为    │
+ │     第七，新物种扩展并 bump 版本，不再固定「五/六物种」）              │
  │   · 注释层契约：canonical.brief + human×5语 + whenToUse + provenance  │
  │     （全物种强制，zh 可兜底、五语位必须在）                            │
- │   · 生命周期状态机：draft → gated → listed → deprecated → retired      │
- │     （版本不可变快照，订阅者跟新）                                     │
+ │   · 生命周期（现状）：list/unlist + visibility（公开/非公开）           │
+ │     （原五态机 draft→gated→listed→deprecated→retired 未实现，暂缓；    │
+ │      行为实现另立 change，见 reconcile-supply-lifecycle-and-roadmap）  │
  │   · 计费/分成/用量面                                                  │
  ├─────────────────────────────────────────────────────────────────────┤
  │  F1 服务面（四个 API 族）                                             │
@@ -81,7 +83,8 @@
 
 ### D1 一个素材脊柱
 
-五物种一个登记处、一个注释层、一个生命周期、一个可见性模型。现 registry
+多物种（枚举已版本化 v3：pack/skill/mcp/facade/data-anchor/bench-asset/plugin）
+一个登记处、一个注释层、一个生命周期、一个可见性模型。现 registry
 （MCP/skills 真源）与谦面 store（pack 真源）合并为供给脊柱的内部组件，谦面是
 它唯一产品面。**杀死三目录**：壹座技能柜/MCP 柜的 bundled `market-catalog*.json`
 策展副本废弃；一切目录呈现（橱窗/门厅/壹座内嵌/机器面）都读脊柱投影。
@@ -97,16 +100,26 @@ DAAS 真源。
 
 ### D3 读路径全静态，写路径唯一动态
 
+> **已被取代（2026-12-04）**：`2026-11-21-unify-supply-spine-lineage` 改为
+> **机器面由 facet 进程直供**——`/api/{facades,data-anchors}-catalog` 由同一进程的
+> TTL 源供数，导出调度（`facet/plaza-export-schedule.js`）也在进程内跑，不再依赖
+> 另一宿主的静态 cron / CDN。下文为该裁定前的历史设计意图，勿按此重建旁路 cron。
+
 目录 API、marketplace.json、llms.txt、catalog.json、每素材自足页全部由发布事件
-触发再生成、CDN 直出（plaza 已证明）。动态服务只承载：发布、策展、studio、计费。
+触发再生成（plaza 已证明）。动态服务只承载：发布、策展、studio、计费。
 公开的供给域读路径永不下线。
 
 ### D4 门厅制 + 域名归一
 
-`agent.finddatatech.cloud` 升格为整个供给域的公网正门：静态门厅在根，橱窗/工作台/
-控制台/文档挂在同一域下。`facet.finddatatech.cloud` 退役为重定向（CLI 兼容期保留
-机器面 301）。对外只有一个品牌家族：**智能体市场**（门厅=智能体广场，工作台=
-智能体构建器，命名沿 2026-10-30/11-01 词表裁定）。
+> **已被取代（2026-12-04）**：本条的域名方向被 `2026-11-21-front-door-on-facet`
+> 取代并**反向**——`facet.finddatatech.cloud` 是**唯一正门**，`agent.finddatatech.cloud`
+> 转为**兼容门**（HTML 301→facet.，机器面与素材页原样直出；`skills.` 301、`mcp.` 收窄为纯执行面）。
+> 现行 spec `agent-materials-plaza` 与线上（agent.301→facet.）一致。**不要把正门改回 agent.**。
+
+`facet.finddatatech.cloud` 是供给域公网正门：门厅在根，橱窗/工作台/控制台/文档
+挂在同一域下。`agent.finddatatech.cloud` 是兼容门（301→正门，机器面兼容期保留）。
+对外只有一个品牌家族：**智能体市场**（门厅=智能体广场，工作台=智能体构建器，
+命名沿 2026-10-30/11-01 词表裁定）。
 
 ### D5 发布一条路，注释即门禁
 
@@ -131,13 +144,13 @@ fork 实例状态 → studio 草稿 → 走发布闸。创作与运行之间双�
 ## 4. 信息架构与域名
 
 ```
-agent.finddatatech.cloud（供给域正门）
+facet.finddatatech.cloud（供给域正门；agent. 为兼容门 301→正门）
 ├── /               门厅 plaza（静态五语 + AI 机器面）
 ├── /market         橱窗（浏览/搜索/详情/版本/评价）
 ├── /studio         智能体构建器（文档库/画布/检查器；草稿→试跑→发布）
 ├── /console        作者面 + 策展 + 运营（原 #/mine 并入）
 ├── /docs           文档面（安装/接入/创作，五语）
-└── /marketplace.json /llms.txt /catalog.json /api/*   机器面（静态生成）
+└── /marketplace.json /llms.txt /catalog.json /api/*   机器面（facet 进程导出/直供）
 ```
 
 - 壹座 sidebar 的「智能体构建器」一级入口改为「智能体市场」深链 + 装机动作面板；
@@ -174,7 +187,7 @@ agent.finddatatech.cloud（供给域正门）
 |---|---|---|
 | **W1 目录唯一化** | 废壹座 bundled `market-catalog*.json`；技能/MCP 柜读脊柱投影；facade/数据锚真源入脊柱 | 全平台只存在一个目录真源；壹座三柜与橱窗/门厅逐条对账零漂移 |
 | **W2 创作面迁入** | /studio+/agents 创作半边迁入谦面；预览沙箱上线；壹座入口改深链；晋升通道立项 | 创作者无壹座账号可完成「注册→创作→试跑→发布」全程；壹座回归纯运行域叙事 |
-| **W3 门厅升格** | agent. 域为正门，facet. 退役重定向；机器面全静态化；品牌家族归一 | 旧域名 301；六客户端装包链路回归全绿；对外只剩一个供给域品牌 |
+| **W3 门厅升格** | facet. 域为正门，agent. 转兼容门 301；机器面由 facet 进程直供；品牌家族归一 | 旧域名 301；六客户端装包链路回归全绿；对外只剩一个供给域品牌 |
 
 依赖：W1 无前置可即刻启动；W2 依赖 W1（studio 读脊柱）；W3 收尾。
 W2 是最大工程，但 agent-builder-workspace 刚建成（11-01），在其生命周期最早期
@@ -190,8 +203,8 @@ W2 是最大工程，但 agent-builder-workspace 刚建成（11-01），在其�
 
 ## 8. 风险与挂账
 
-- **facet. 域退役兼容**：已分发客户端可能内嵌 marketplace.json 旧 URL——保留
-  机器面 301 兼容期，回归六客户端后再撤。
+- **agent. 兼容门**：已分发客户端可能内嵌 `agent.` 下 marketplace.json 旧 URL——
+  `agent.` 的 HTML 301→facet. 正门、机器面兼容期原样直出；回归六客户端后再撤。
 - **预览沙箱边界**：限额（token/时长/无持久化）要立 spec，防沙箱变成免费算力口。
 - **晋升通道语义**：实例状态哪些可 fork 进草稿（记忆？preset？）需单独探索定案。
 - **调优面的独立门面**：壹座侧调优目前寄生在 /agents 四区里，四区解体后需要

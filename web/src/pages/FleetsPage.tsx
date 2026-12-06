@@ -11,7 +11,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Blocks, ChevronDown, ChevronRight } from "lucide-react";
-import { Skeleton, SkeletonList } from "@/components/ui/states-kit";
+import { ErrorState, Skeleton, SkeletonList } from "@/components/ui/states-kit";
 import { useNavigate, useParams, useSearchParams, Link } from "react-router-dom";
 // Supply-domain Studio origin (add-supply-studio-migration 2.3): the source-
 // blueprint chip links to the facet-hosted document. Shape lives in
@@ -25,6 +25,8 @@ import { useListCache } from "@/hooks/useListCache";
 import { TeamsOverviewBoard } from "@/components/fleet/TeamsOverviewBoard";
 import { TeamsManagementView } from "@/components/fleet/TeamsManagementView";
 import { STATE_STYLES } from "@/components/fleet/stateStyles";
+import { objectUrl, parseFocus } from "@/lib/object-links";
+import { ObjectSummary } from "@/components/fleet/ObjectSummary";
 import { PublishTeamCardDialog } from "@/components/fleet/PublishTeamCardDialog";
 import { TeamApprovalsDialog } from "@/components/fleet/TeamApprovalsDialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -112,7 +114,7 @@ interface MemberView {
   bot?: { type: string; enabled: boolean; lastInboundAt: string | null; lastOutboundAt: string | null; lastError: string | null } | null;
   effectiveModel: string | null;
   modelNotice: string | null;
-  status: "on_duty" | "paused" | "missing" | "vacant" | "passive";
+  status: "on_duty" | "paused" | "missing" | "vacant" | "passive" | "failing";
   statusReason: string;
   evidence: {
     lastRunAt: string | null;
@@ -133,6 +135,17 @@ interface MemberView {
     sessionId: string | null;
   } | null;
   consecutiveFailures: number;
+  // Failure diagnosis (fleet-failure-actionable): the same server-read object
+  // the inspector's turn timeline consumes. null when the last turn did not fail.
+  diagnosis?: {
+    covered: boolean;
+    kind: string | null;
+    verdict: string | null;
+    evidence: Record<string, unknown>;
+    action: { op: string; hint: string } | null;
+  } | null;
+  /** Newest failure kind in the streak (server-derived; present on `failing`). */
+  lastErrorKind?: string | null;
   // In-window skipped rounds (fix-fleet-turn-veracity): the post card badge's
   // 「本轮未执行 ×k」 count; sustained skips show up in `status`, not here.
   skippedRounds: number;
@@ -149,6 +162,9 @@ interface FleetRow {
   defaultModel?: string | null;
   effort?: string | null;
   contextBudget?: number | null;
+  // Fleet-level shared disk (land-fleet-workspace-on-run-domain): the declared
+  // root; null/absent = this fleet declares no shared disk.
+  workspace?: { root: string; members?: string[] } | null;
   spend?: { windows: Record<string, { runs: number; turns: number }> } | null;
 }
 
@@ -274,9 +290,14 @@ const STATUS_STYLES: Record<MemberView["status"], string> = {
   missing: "bg-warning/15 text-warning",
   vacant: "bg-destructive/15 text-destructive",
   passive: "bg-muted text-muted-foreground",
+  failing: "bg-destructive/15 text-destructive",
 };
 
 const LAST_FLEET_KEY = "fleets.lastSelectedId";
+
+// Same "last turn failed" reading the canvas uses — the failure filter and the
+// node highlight must select the same posts, not two definitions of failing.
+const memberFailing = (m: MemberView): boolean => m.status === "failing" || (m.lastTurn ? m.lastTurn.status !== "ok" : false);
 
 function rememberFleet(id: string | null): void {
   try {
@@ -305,6 +326,7 @@ export function FleetsPage() {
   // Archived teams are history, not workload: they collapse under their own
   // header in the list rail so they never crowd the teams still running.
   const [archivedOpen, setArchivedOpen] = useState(false);
+  const [fleetQuery, setFleetQuery] = useState("");
   const [detail, setDetail] = useState<FleetDetail | null>(null);
   // No remembered init (agent-teams-first-class D1): with no deep link the
   // overview board IS the face; the remembered localStorage value stays
@@ -316,7 +338,7 @@ export function FleetsPage() {
   // Themed destructive confirmation (web-design-system): dissolving a fleet is
   // a DELETE and archiving freezes writes — both go through ConfirmDialog with
   // focus on the safe side, replacing the two native window.confirm calls.
-  const [confirmOps, setConfirmOps] = useState<{ kind: "archive" | "dissolve"; id: string; label: string } | null>(null);
+  const [confirmOps, setConfirmOps] = useState<{ kind: "archive" | "dissolve" | "upgrade"; id: string; label: string } | null>(null);
   const [composerFor, setComposerFor] = useState<string | null>(null); // fleet id
   // 目录卡片 (add-agent-team-directory): publishing is a cockpit action on the
   // selected team, and the dialog is the only write door.
@@ -386,9 +408,18 @@ export function FleetsPage() {
   const [promoteError, setPromoteError] = useState<string | null>(null);
   const [swapFor, setSwapFor] = useState<MemberView | null>(null);
   const [drawerFor, setDrawerFor] = useState<MemberView | null>(null);
+  // Failure filter (fleet-failure-actionable): clicking the failure aggregate
+  // narrows the structure tree to failing posts and rings them on the canvas.
+  const [failuresOnly, setFailuresOnly] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset the filter when the selected fleet changes (selectedId is the trigger, not a read)
+  useEffect(() => {
+    setFailuresOnly(false);
+  }, [selectedId]);
   // 萬星 console 部署者记忆浏览（add-unified-memory-and-outputs 4.1）
   const [memoryFor, setMemoryFor] = useState<MemberView | null>(null);
   const [decisionsOpen, setDecisionsOpen] = useState(false);
+  // object-lens-foundation: ?focus=<kind>:<id> resolves to one object address.
+  const [focusMissing, setFocusMissing] = useState(false);
   // Inspector drawer (v2 face 3): the one place for a post's detail + actions.
   const [inspectorFor, setInspectorFor] = useState<MemberView | null>(null);
   const [inspectorTab, setInspectorTab] = useState<"overview" | "config" | "turns" | "reports" | "decisions">("overview");
@@ -501,6 +532,35 @@ export function FleetsPage() {
     else setSearchParams({});
   };
 
+  const focus = useMemo(() => parseFocus(searchParams.get("focus")), [searchParams]);
+  // One resolver for every deep link: the object read face decides whether the
+  // object still exists; the host page then opens its EXISTING surface. No
+  // second detail fetch, no default list pretending the object is there.
+  useEffect(() => {
+    if (!focus || !selectedId) {
+      setFocusMissing(false);
+      return;
+    }
+    if (!focus.addressable) {
+      setFocusMissing(true);
+      return;
+    }
+    let alive = true;
+    setFocusMissing(false);
+    fetch(`/api/objects/${encodeURIComponent(focus.kind)}/${encodeURIComponent(focus.id)}`)
+      .then((r) => {
+        if (!alive) return;
+        if (!r.ok) {
+          setFocusMissing(true);
+          return;
+        }
+        if (focus.kind === "decision") setDecisionsOpen(true);
+        else if (focus.kind === "run") setCockpitFooterOpen(true);
+      })
+      .catch(() => { if (alive) setFocusMissing(true); });
+    return () => { alive = false; };
+  }, [focus, selectedId]);
+
   // Where the current cockpit was entered from — the team-state switch
   // highlight. undefined = no source (bare deep link) → nothing highlighted.
   const HUB_SOURCE_KEY = "fleets.hubSourceView";
@@ -587,6 +647,17 @@ export function FleetsPage() {
     }, wait);
     return () => clearTimeout(timer);
   }, [fleetEventsVersion, selectedId, loadDetail]);
+
+  // A revoked decision changes the open-decision counts on the cockpit and the
+  // fleet rows; re-read both in-session instead of waiting for the next poll.
+  useEffect(() => {
+    const onRevoked = () => {
+      void listCache.refresh();
+      if (selectedRef.current) void loadDetail(selectedRef.current);
+    };
+    window.addEventListener("decision_revoked", onRevoked);
+    return () => window.removeEventListener("decision_revoked", onRevoked);
+  }, [listCache.refresh, loadDetail]);
 
   // In-flight turns of THIS fleet, for the canvas pulse/edge animation.
   // While a replay cursor is held, the timeline's synthesized replayTurns
@@ -758,13 +829,25 @@ export function FleetsPage() {
 
   // ── fleet-level ops ───────────────────────────────────────────────────────
 
+  // Run-domain write refusals (sync-fleet-organization 3.3): the server sends
+  // a stable code; show the localized copy instead of the raw server sentence.
+  const fleetRunDomainError = useCallback((body: { error?: string; code?: string }, fallback: string) => {
+    const code = typeof body?.code === "string" ? body.code : "";
+    if (code === "ORG_AUTHORITY_RUN_DOMAIN") return t("fleets.runDomain.authority");
+    if (code === "run_domain_unreachable") return t("fleets.runDomain.unreachable");
+    if (code === "run_domain_conflict") return t("fleets.runDomain.conflict");
+    if (code === "run_member_unaligned") return t("fleets.runDomain.memberUnaligned");
+    if (code === "EDGE_KIND_RUN_DOMAIN") return t("fleets.runDomain.edgeKindRunDomain");
+    return body?.error ?? fallback;
+  }, [t]);
+
   const patchFleet = async (id: string, body: Record<string, unknown>) => {
     const r = await fetch(`/api/fleets/${encodeURIComponent(id)}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     });
-    if (!r.ok) setError((await r.json().catch(() => ({}))).error ?? `patch ${r.status}`);
+    if (!r.ok) setError(fleetRunDomainError((await r.json().catch(() => ({}))), `patch ${r.status}`));
     await refresh();
   };
 
@@ -780,12 +863,12 @@ export function FleetsPage() {
         body: JSON.stringify(body),
       });
       if (!r.ok) {
-        return { ok: false, error: (await r.json().catch(() => ({}))).error ?? `patch ${r.status}` };
+        return { ok: false, error: fleetRunDomainError((await r.json().catch(() => ({}))), `patch ${r.status}`) };
       }
       await listCache.refresh();
       return { ok: true };
     },
-    [listCache.refresh],
+    [listCache.refresh, fleetRunDomainError],
   );
 
   const manageBatch = useCallback(
@@ -817,9 +900,26 @@ export function FleetsPage() {
       headers: { "content-type": "application/json" },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
-    if (!r.ok) setError((await r.json().catch(() => ({}))).error ?? `${method} ${r.status}`);
+    if (!r.ok) setError(fleetRunDomainError((await r.json().catch(() => ({}))), `${method} ${r.status}`));
     await refresh();
     return r.ok;
+  };
+
+  // Explicit owner-confirmed template upgrade (upgrade-fleet-from-newer-
+  // template 3.3). The server merges the newer template into the live fleet;
+  // this is never automatic, so it is reached only through the confirm dialog.
+  const upgradeTemplate = async (id: string) => {
+    const r = await fetch(`/api/fleets/${encodeURIComponent(id)}/upgrade-template`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      setError(body.error ?? `upgrade ${r.status}`);
+      return;
+    }
+    showToast({ severity: "success", title: t("fleets.tpl.upgraded") });
+    await refresh();
   };
 
   // Org tree: members as a forest, children under parents, stable order.
@@ -832,13 +932,17 @@ export function FleetsPage() {
       byParent.set(m.parentId, list);
     }
     const out: { member: MemberView; depth: number }[] = [];
-    const walk = (parent: string | null, depth: number) => {
+    const walk = (parent: string | null, depth: number, seen: Set<string>) => {
       for (const m of byParent.get(parent) ?? []) {
+        // facet-fleet-integrity D3: a parent cycle (legacy corrupt data) must not
+        // recurse forever — skip a node already placed in this walk.
+        if (seen.has(m.id)) continue;
+        seen.add(m.id);
         out.push({ member: m, depth });
-        walk(m.id, depth + 1);
+        walk(m.id, depth + 1, seen);
       }
     };
-    walk(null, 0);
+    walk(null, 0, new Set());
     return out;
   }, [detail]);
 
@@ -846,6 +950,10 @@ export function FleetsPage() {
 
   const liveFleets = fleets.filter((f) => f.state !== "archived");
   const archivedFleets = fleets.filter((f) => f.state === "archived");
+  const fleetQ = fleetQuery.trim().toLowerCase();
+  const matchFleet = (f: FleetRow) => !fleetQ || f.name.toLowerCase().includes(fleetQ);
+  const visibleLive = liveFleets.filter(matchFleet);
+  const visibleArchived = archivedFleets.filter(matchFleet);
   // A deep link into an archived team opens the group, so the selected card is
   // never hidden by the default fold.
   const archivedShown = archivedOpen || selected?.state === "archived";
@@ -861,8 +969,8 @@ export function FleetsPage() {
       }`}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-sm font-medium">{f.name}</span>
-        <span className={`rounded-full px-2 py-0.5 text-xs ${STATE_STYLES[f.state] ?? ""}`}>
+        <span className="min-w-0 flex-1 truncate text-sm font-medium">{f.name}</span>
+        <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs ${STATE_STYLES[f.state] ?? ""}`}>
           {t(`fleets.state.${f.state}`)}
         </span>
       </div>
@@ -941,7 +1049,7 @@ export function FleetsPage() {
           </Button>
         </div>
       </div>
-      {listError ? (
+      {listError && fleets.length > 0 ? (
         <p className="px-4 py-2 text-sm text-destructive" data-testid="fleets-error">
           {listError}
         </p>
@@ -954,8 +1062,19 @@ export function FleetsPage() {
         >
           {fleets.length > 0 ? (
             <>
-              {liveFleets.map((f) => fleetCard(f))}
-              {archivedFleets.length > 0 ? (
+              <input
+                value={fleetQuery}
+                onChange={(e) => setFleetQuery(e.target.value)}
+                placeholder={t("fleets.searchPlaceholder")}
+                aria-label={t("fleets.searchPlaceholder")}
+                data-testid="fleet-search"
+                className="mb-2 w-full rounded-md border border-border bg-background px-2 py-1 text-xs outline-none focus:border-primary"
+              />
+              {visibleLive.map((f) => fleetCard(f))}
+              {fleetQ && visibleLive.length === 0 && visibleArchived.length === 0 ? (
+                <p className="px-1 py-4 text-xs text-muted-foreground" data-testid="fleet-search-empty">{t("fleets.searchEmpty")}</p>
+              ) : null}
+              {visibleArchived.length > 0 ? (
                 <div className="mt-2 border-t border-border pt-2" data-testid="fleets-archived-group">
                   <button
                     type="button"
@@ -969,9 +1088,9 @@ export function FleetsPage() {
                     ) : (
                       <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
                     )}
-                    <span className="truncate">{t("fleets.archivedGroup", { count: archivedFleets.length })}</span>
+                    <span className="truncate">{t("fleets.archivedGroup", { count: visibleArchived.length })}</span>
                   </button>
-                  {archivedShown ? <div className="mt-2">{archivedFleets.map((f) => fleetCard(f))}</div> : null}
+                  {archivedShown ? <div className="mt-2">{visibleArchived.map((f) => fleetCard(f))}</div> : null}
                 </div>
               ) : null}
             </>
@@ -983,6 +1102,15 @@ export function FleetsPage() {
                 <div key={i} className="h-16 animate-pulse rounded-md border border-border bg-muted/40" />
               ))}
             </div>
+          ) : listError ? (
+            // The read failed — we may not claim "no teams". Offer the retry
+            // here instead of the creation empty state.
+            <ErrorState
+              message={t("fleets.loadFailed", { error: listError })}
+              onRetry={() => void listCache.refresh()}
+              retryLabel={t("common.retry")}
+              data-testid="fleets-load-error"
+            />
           ) : (
             <div className="px-1 py-4" data-testid="fleets-empty">
               <p className="text-sm text-muted-foreground">{t("fleets.empty")}</p>
@@ -990,9 +1118,22 @@ export function FleetsPage() {
                 size="sm"
                 className="mt-2"
                 data-testid="fleets-empty-ai-draft"
-                onClick={() => window.dispatchEvent(new CustomEvent("copilot-dock:open"))}
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent("copilot-dock:open", {
+                      detail: {
+                        prompt: t("fleets.aiDraftPrompt", {
+                          defaultValue: "帮我起草一个智能体团队：先说目标，我来细化成员与分工。",
+                        }),
+                      },
+                    }),
+                  )
+                }
               >
                 {t("fleets.aiDraft")}
+              </Button>
+              <Button variant="outline" size="sm" className="ml-2 mt-2" data-testid="fleets-empty-manual" onClick={() => setCreateOpen(true)}>
+                {t("fleets.create")}
               </Button>
             </div>
           )}
@@ -1058,15 +1199,54 @@ export function FleetsPage() {
                     {detail.fleet.defaultModel ? (
                       <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{detail.fleet.defaultModel}</span>
                     ) : null}
+                    {/* Shared disk (land-fleet-workspace-on-run-domain 4.1): the
+                        fleet-declared root plus its source, so the cockpit shows
+                        a disk only when the fleet actually declares one. */}
+                    {detail.fleet.workspace?.root ? (
+                      <span
+                        className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs text-primary"
+                        data-testid="cockpit-workspace"
+                        title={t("fleets.workspace.source")}
+                      >
+                        {t("fleets.workspace.shared", { path: detail.fleet.workspace.root })}
+                      </span>
+                    ) : null}
                     <span className="text-xs text-muted-foreground">{t("fleets.membersCount", { count: detail.members.length })}</span>
-                    <button
-                      type="button"
-                      data-testid="decisions-open"
-                      className={`rounded-md border px-2 py-1 text-xs ${detail.openDecisions ? "border-destructive/40 bg-destructive/5 text-destructive" : "border-border text-muted-foreground hover:bg-muted"}`}
-                      onClick={() => setDecisionsOpen(true)}
-                    >
-                      {detail.openDecisions ? t("fleets.decisions.waitingBadge", { count: detail.openDecisions }) : t("fleets.decisions.cleared")}
-                    </button>
+                    {/* The count is `openDecisions` — the same number the fleet
+                        row carries. Keying the badge off `decisions?.[0]` made a
+                        payload that reports N open but ships no rows read
+                        "Queue clear" while claiming N open (object-lens changed
+                        this condition; the count and the badge must not disagree).
+                        The first row is only the deep-link target when present. */}
+                    {(detail.openDecisions ?? detail.decisions?.length ?? 0) > 0 ? (
+                      detail.decisions?.[0] ? (
+                        <a
+                          data-testid="decisions-open"
+                          className="rounded-md border border-destructive/40 bg-destructive/5 px-2 py-1 text-xs text-destructive"
+                          href={objectUrl("decision", detail.decisions[0].id, { fleetId: selected.id }) ?? undefined}
+                        >
+                          {t("fleets.decisions.waitingBadge", { count: detail.openDecisions ?? detail.decisions.length })}
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid="decisions-open"
+                          className="rounded-md border border-destructive/40 bg-destructive/5 px-2 py-1 text-xs text-destructive"
+                          onClick={() => setDecisionsOpen(true)}
+                        >
+                          {t("fleets.decisions.waitingBadge", { count: detail.openDecisions })}
+                        </button>
+                      )
+                    ) : (
+                      <button
+                        type="button"
+                        data-testid="decisions-open"
+                        className="rounded-md border border-border px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
+                        onClick={() => setDecisionsOpen(true)}
+                      >
+                        {t("fleets.decisions.cleared")}
+                      </button>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {detail.fleet.state === "active" ? (
@@ -1138,34 +1318,44 @@ export function FleetsPage() {
                   </Link>
                 ) : null}
                 {detail.template?.updateAvailable ? (
-                  <p className="text-xs text-warning" data-testid="fleet-template-newer">
-                    {t("fleets.tpl.newer", { v: detail.template.latestVersion })}
+                  <div className="flex flex-wrap items-center gap-2" data-testid="fleet-template-newer">
+                    <span className="text-xs text-warning">
+                      {t("fleets.tpl.newer", { v: detail.template.latestVersion })}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      data-testid="fleet-template-upgrade"
+                      onClick={() => setConfirmOps({ kind: "upgrade", id: selected.id, label: selected.name ?? selected.id })}
+                    >
+                      {t("fleets.tpl.upgrade")}
+                    </Button>
+                  </div>
+                ) : null}
+
+                {focusMissing ? (
+                  <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive" data-testid="object-focus-missing">
+                    该对象已不存在
                   </p>
                 ) : null}
 
                 {/* Decision banner: the queue's top items inline (severity first),
                     one click from 刀3's operations in the drawer. */}
                 {detail.decisions && detail.decisions.length > 0 ? (
-                  <button
-                    type="button"
+                  <a
                     className="flex w-full flex-wrap items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-left"
                     data-testid="fleet-decision-banner"
-                    onClick={() => {
-                      const top = detail.decisions?.[0];
-                      const member = top ? detail.members.find((m) => m.id === top.memberId) : null;
-                      if (member) openInspector(member, "decisions");
-                      else setDecisionsOpen(true);
-                    }}
+                    href={objectUrl("decision", detail.decisions[0]!.id, { fleetId: detail.fleet.id }) ?? undefined}
                   >
                     <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-xs text-destructive">
                       {t("fleets.decisions.waitingBadge", { count: detail.openDecisions ?? detail.decisions.length })}
                     </span>
                     {detail.decisions.slice(0, 2).map((d) => (
                       <span key={d.id} className="truncate text-xs text-muted-foreground">
-                        [{d.severity}] {d.question}
+                        <ObjectSummary kind="decision" raw={d as unknown as Record<string, unknown>} />
                       </span>
                     ))}
-                  </button>
+                  </a>
                 ) : null}
 
                 {/* Health chips. */}
@@ -1177,9 +1367,15 @@ export function FleetsPage() {
                     <span title={t("fleets.hints.vacant")} className="rounded-full bg-destructive/15 px-2 py-0.5 text-destructive">{t("fleets.health.vacant")}: {detail.health.vacant}</span>
                     <span title={t("fleets.hints.passive")} className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">{t("fleets.health.passive")}: {detail.health.passive}</span>
                     {detail.health.failing ? (
-                      <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-destructive" data-testid="fleet-health-failing">
+                      <button
+                        type="button"
+                        onClick={() => setFailuresOnly((v) => !v)}
+                        title={t("fleets.health.failureGroups.jump")}
+                        className={`rounded-full bg-destructive/15 px-2 py-0.5 text-destructive hover:bg-destructive/25 ${failuresOnly ? "ring-1 ring-destructive" : ""}`}
+                        data-testid="fleet-health-failing"
+                      >
                         {t("fleets.health.failing")}: {detail.health.failing}
-                      </span>
+                      </button>
                     ) : null}
                   </div>
                 ) : null}
@@ -1200,29 +1396,46 @@ export function FleetsPage() {
                 ) : null}
 
                 {detail.health?.failureGroups ? (
-                  <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs" data-testid="fleet-failure-groups">
-                    <span className="font-medium">{t("fleets.health.failureGroups.title")}</span>
-                    {(["model_upstream", "timeout", "budget", "other"] as const).map((k) =>
-                      detail.health!.failureGroups![k] > 0 ? (
-                        <span key={k} data-testid={`failure-group-${k}`} className="rounded-full bg-muted px-2 py-0.5">
-                          {t(`fleets.health.failureGroups.${k}`)} {detail.health!.failureGroups![k]}
-                        </span>
-                      ) : null,
-                    )}
-                    {detail.health.failureGroups.total > 0 ? (
-                      <span className="text-muted-foreground">
-                        {t("fleets.health.failureGroups.total", { total: detail.health.failureGroups.total })}
-                      </span>
-                    ) : null}
-                    {detail.health.failureGroups.fallbackGap && detail.health.failureGroups.fallbackGap.missingFallback > 0 ? (
-                      <span className="text-warning" data-testid="failure-group-fallback-gap">
-                        {t("fleets.health.failureGroups.fallbackGap", {
-                          missing: detail.health.failureGroups.fallbackGap.missingFallback,
-                          members: detail.health.failureGroups.fallbackGap.members,
-                        })}
-                      </span>
-                    ) : null}
-                  </div>
+                  (() => {
+                    const canJump = (detail.health?.failing ?? 0) > 0;
+                    return (
+                      <div
+                        className={`flex flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs ${canJump ? "cursor-pointer hover:border-destructive/50" : ""}`}
+                        data-testid="fleet-failure-groups"
+                        role={canJump ? "button" : undefined}
+                        tabIndex={canJump ? 0 : undefined}
+                        onClick={canJump ? () => setFailuresOnly((v) => !v) : undefined}
+                        onKeyDown={canJump ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setFailuresOnly((v) => !v); } } : undefined}
+                      >
+                        <span className="font-medium">{t("fleets.health.failureGroups.title")}</span>
+                        {(["model_upstream", "timeout", "budget", "other"] as const).map((k) =>
+                          detail.health!.failureGroups![k] > 0 ? (
+                            <span key={k} data-testid={`failure-group-${k}`} className="rounded-full bg-muted px-2 py-0.5">
+                              {t(`fleets.health.failureGroups.${k}`)} {detail.health!.failureGroups![k]}
+                            </span>
+                          ) : null,
+                        )}
+                        {detail.health.failureGroups.total > 0 ? (
+                          <span className="text-muted-foreground">
+                            {t("fleets.health.failureGroups.total", { total: detail.health.failureGroups.total })}
+                          </span>
+                        ) : null}
+                        {detail.health.failureGroups.fallbackGap && detail.health.failureGroups.fallbackGap.missingFallback > 0 ? (
+                          <span className="text-warning" data-testid="failure-group-fallback-gap">
+                            {t("fleets.health.failureGroups.fallbackGap", {
+                              missing: detail.health.failureGroups.fallbackGap.missingFallback,
+                              members: detail.health.failureGroups.fallbackGap.members,
+                            })}
+                          </span>
+                        ) : null}
+                        {canJump ? (
+                          <span className="ml-auto text-muted-foreground">
+                            {failuresOnly ? t("fleets.health.failureGroups.clear") : t("fleets.health.failureGroups.jump")}
+                          </span>
+                        ) : null}
+                      </div>
+                    );
+                  })()
                 ) : null}
 
                 {/* ── ② 运行主位 + 团队档案 ─────────────────────────────── */}
@@ -1318,6 +1531,8 @@ export function FleetsPage() {
                             modelNotice: m.modelNotice,
                             lastTurnFailed: m.lastTurn ? m.lastTurn.status !== "ok" : false,
                             consecutiveFailures: m.consecutiveFailures,
+                            diagnosis: m.diagnosis ?? null,
+                            lastErrorKind: m.lastErrorKind ?? m.lastTurn?.errorKind ?? null,
                             lastTurnSkipped: m.lastTurn ? m.lastTurn.status === "skipped" : false,
                             skippedRounds: m.skippedRounds ?? 0,
                             botType: m.target.kind === "bot" ? (m.bot?.type ?? null) : null,
@@ -1327,6 +1542,7 @@ export function FleetsPage() {
                           liveTurns={liveTurns}
                           recentResults={recentResults}
                           designMode={design}
+                          highlightFailures={failuresOnly}
                           draftEdges={draftEdges}
                           removedEdgeKeys={removedEdgeKeys}
                           onConnectEdge={addDraftEdge}
@@ -1361,9 +1577,10 @@ export function FleetsPage() {
                       structure: (
                         <>
                           <FleetStructureTree
-                            tree={tree}
+                            tree={failuresOnly ? tree.filter(({ member }) => memberFailing(member)) : tree}
                             fleetState={detail.fleet.state}
                             onInspect={(m) => openInspector(m as MemberView)}
+                            onDiagnose={(m) => openInspector(m as MemberView, "turns")}
                             onMemory={(m) => setMemoryFor(m as MemberView)}
                             onReport={(m) => setDrawerFor(m as MemberView)}
                             onOpenSession={(sid) => navigate(`/chat/${encodeURIComponent(sid)}`)}
@@ -1379,7 +1596,7 @@ export function FleetsPage() {
                             canDesign={detail.fleet.state !== "archived"}
                             onEnterDesign={() => setDesign(true)}
                           />
-                          <Suspense fallback={null}>
+                          <Suspense fallback={<div className="p-4"><SkeletonList rows={3} /></div>}>
                             <FleetConfigBar
                               members={detail.members.map((m) => ({
                                 id: m.id,
@@ -1423,7 +1640,7 @@ export function FleetsPage() {
                               {publishedCard.description ? (
                                 <p className="line-clamp-2 text-xs text-muted-foreground">{publishedCard.description}</p>
                               ) : null}
-                              <Suspense fallback={null}>
+                              <Suspense fallback={<div className="p-4"><SkeletonList rows={3} /></div>}>
                                 <AgentSpecSheet
                                   variant="compact"
                                   testIdPrefix="cockpit-team-card-sheet"
@@ -1534,14 +1751,33 @@ export function FleetsPage() {
         onOpenChange={(open) => {
           if (!open) setConfirmOps(null);
         }}
-        title={confirmOps?.kind === "dissolve" ? t("fleets.ops.dissolve") : t("fleets.ops.archive")}
-        description={confirmOps ? t(confirmOps.kind === "dissolve" ? "fleets.ops.confirmDissolve" : "fleets.ops.confirmArchive") : ""}
-        confirmLabel={confirmOps?.kind === "dissolve" ? t("fleets.ops.dissolve") : t("fleets.ops.archive")}
+        title={
+          confirmOps?.kind === "upgrade"
+            ? t("fleets.tpl.confirmTitle")
+            : confirmOps?.kind === "dissolve"
+              ? t("fleets.ops.dissolve")
+              : t("fleets.ops.archive")
+        }
+        description={
+          confirmOps
+            ? confirmOps.kind === "upgrade"
+              ? t("fleets.tpl.confirmBody")
+              : t(confirmOps.kind === "dissolve" ? "fleets.ops.confirmDissolve" : "fleets.ops.confirmArchive")
+            : ""
+        }
+        confirmLabel={
+          confirmOps?.kind === "upgrade"
+            ? t("fleets.tpl.upgrade")
+            : confirmOps?.kind === "dissolve"
+              ? t("fleets.ops.dissolve")
+              : t("fleets.ops.archive")
+        }
         cancelLabel={t("common.cancel")}
-        variant="danger"
+        variant={confirmOps?.kind === "upgrade" ? "default" : "danger"}
         onConfirm={() => {
           if (!confirmOps) return;
-          if (confirmOps.kind === "dissolve") void dissolveFleet(confirmOps.id);
+          if (confirmOps.kind === "upgrade") void upgradeTemplate(confirmOps.id);
+          else if (confirmOps.kind === "dissolve") void dissolveFleet(confirmOps.id);
           else void patchFleet(confirmOps.id, { state: "archived" });
           setConfirmOps(null);
         }}
@@ -1620,6 +1856,7 @@ export function FleetsPage() {
             <FleetMemoryDrawer
               agentId={null}
               packId={((detail?.fleet as unknown as { sourceTemplate?: { packId?: string } | null } | null)?.sourceTemplate?.packId) ?? null}
+              fleetId={detail?.fleet.id ?? null}
               onClose={() => setTeamMemoryOpen(false)}
             />
           </div>
@@ -1631,6 +1868,7 @@ export function FleetsPage() {
             <FleetMemoryDrawer
               agentId={memoryFor.target?.id ?? null}
               packId={((detail?.fleet as unknown as { sourceTemplate?: { packId?: string } | null } | null)?.sourceTemplate?.packId) ?? null}
+              fleetId={detail?.fleet.id ?? null}
               onClose={() => setMemoryFor(null)}
             />
           </div>
@@ -1905,7 +2143,11 @@ function DecisionsDrawer({
                       ) : null}
                     </div>
                   ) : null}
-                  <p className="mt-2 text-sm font-medium" data-testid={`decision-question-${item.id}`}>{item.question}</p>
+                  <p className="mt-2 text-sm font-medium" data-testid={`decision-question-${item.id}`}>
+                    <a href={objectUrl("decision", item.id, { fleetId: fleetId }) ?? undefined} className="underline" data-testid={`decision-link-${item.id}`}>
+                      <ObjectSummary kind="decision" raw={item as unknown as Record<string, unknown>} />
+                    </a>
+                  </p>
                   {/* 改动证据 (openspec: owner-inbox 3.2)：配置改动与承载变更的
                       detail 一直跟着响应回来，此前没有任何界面渲染它——等于让主人
                       盲批。有证据才渲染，无证据不留空块。 */}

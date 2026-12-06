@@ -10,7 +10,7 @@
 // (thinking, tools, skill, text) — this is what removes the "sibling blocks"
 // visual problem the vanilla app has.
 
-import { create } from "zustand";
+import { create, type StoreApi, type UseBoundStore } from "zustand";
 import { groupTurnBlocks, isGroupOpen } from "./activity-groups";
 import type {
   AgentInfo,
@@ -35,6 +35,22 @@ import type {
 // (openspec: unify-conversation-surface).
 import type { Turn } from "../conversation/model";
 import { applyTurnEvent } from "../conversation/turn-stream";
+
+// UI-only send clock (honest-wait-timing): the client timestamp when the user
+// hit send. Rides the optimistic user turn and is stamped onto the assistant
+// turn it answers at agent_start, so the activity header can show the user's
+// real wait (queue + first byte) instead of activity-only duration. Optional
+// everywhere: history reloads and other consumers never carry it.
+export type TurnWithSendAt = Turn & { sentAt?: number };
+export type AssistantTurnWithSendAt = Extract<TurnWithSendAt, { role: "assistant" }>;
+
+export interface PendingPrompt {
+  id: string;
+  text: string;
+  at: number;
+  /** queued = waiting for a connection; sent = dispatched, awaiting the echo. */
+  state: "queued" | "sent" | "failed";
+}
 export type { Block, Turn } from "../conversation/model";
 
 const NO_TODOS: TodoCounts = { pending: 0, inProgress: 0, completed: 0 };
@@ -114,6 +130,26 @@ interface State {
   // turn end) — Enter-repeat and double-click duplicates die here.
   promptInFlight: boolean;
   beginPromptSubmit: () => void;
+  // ── Optimistic prompt lane (copilot-wake-latency D1/D2/D3) ──────────────
+  // A submitted prompt renders BEFORE the server echoes it back: a wake that
+  // takes 12-50s must not look like a dead UI. These entries are UI-only —
+  // the `user` echo is still what creates the transcript turn; the echo
+  // retires its matching entry here.
+  pendingPrompts: PendingPrompt[];
+  // Set when a prompt has left and the runtime has not produced any signal
+  // yet; the chat surface renders "waking the workspace… (Ns)" off it.
+  awaitingRuntimeSince: number | null;
+  submitPrompt: (text: string, connected: boolean) => string;
+  /** Queued entries become dispatched; returns their texts for the caller to send. */
+  flushQueuedPrompts: () => string[];
+  /** The `user` echo for `text` landed: retire the oldest matching entry. */
+  settlePendingEcho: (text: string) => void;
+  /** The oldest dispatched prompt failed (error event). */
+  failOldestPending: () => void;
+  /** The runtime was not up yet: put the oldest dispatched prompt back in the queue. */
+  requeueOldestPending: () => void;
+  /** Queued entries older than ttlMs are marked failed (never silently dropped). */
+  expireQueuedPrompts: (now: number, ttlMs: number) => void;
   sessions: SessionMeta[];
   currentSessionId: string | null;
   // ── Cluster session binding (agent-cluster-platform) ─────────────────────
@@ -128,7 +164,7 @@ interface State {
   // and clears it.
   clusterTerminatedNotice: string | null;
   clearClusterTerminatedNotice: () => void;
-  turns: Turn[];
+  turns: TurnWithSendAt[];
   // ── Optimistic session open (perf-session-open) ──────────────────────────
   // Non-null between an optimistic switch and the `session_loaded` that
   // resolves it (or the error/disconnect restore). The view renders the
@@ -146,7 +182,7 @@ interface State {
   optimisticSessions: boolean;
   // View snapshot for restoring when a pending switch fails (server `error`,
   // or the socket dropping mid-switch): what the user saw before the flip.
-  sessionSwitchBackup: { id: string | null; turns: Turn[] } | null;
+  sessionSwitchBackup: { id: string | null; turns: TurnWithSendAt[] } | null;
   // LRU of visited sessions' turns (cap SESSION_CACHE_CAP). Never rendered
   // from directly — activateSession copies an entry into `turns`; entries
   // refresh on applied loads and on `done` while viewing, and drop when the
@@ -252,7 +288,7 @@ const nextId = () => `t${++uid}`;
 // prop reference) while every earlier turn keeps its reference and bails —
 // O(1) per streamed delta. Mutating the tail in place would leave the memo
 // comparing identical references and the streaming turn would never update.
-function currentAssistant(turns: Turn[]): Turn & { role: "assistant" } {
+function currentAssistant(turns: TurnWithSendAt[]): AssistantTurnWithSendAt {
   const tail = turns[turns.length - 1];
   if (tail && tail.role === "assistant" && tail.streaming) {
     // A live event on the tail means the view is receiving the run again —
@@ -265,6 +301,21 @@ function currentAssistant(turns: Turn[]): Turn & { role: "assistant" } {
   const fresh: Turn = { id: nextId(), role: "assistant", blocks: [], streaming: true };
   turns.push(fresh);
   return fresh;
+}
+
+// Stamp the send time of the user turn this assistant turn answers
+// (honest-wait-timing) — read by the activity header, no store lookup.
+function stampSendAt(turns: TurnWithSendAt[]) {
+  const a = turns[turns.length - 1];
+  if (!a || a.role !== "assistant" || a.sentAt != null) return;
+  for (let i = turns.length - 2; i >= 0; i--) {
+    const t = turns[i];
+    if (!t) return;
+    if (t.role === "user" && t.sentAt != null) {
+      turns[turns.length - 1] = { ...a, sentAt: t.sentAt };
+      return;
+    }
+  }
 }
 
 // The activity clock: opens when the first non-text block lands on the turn,
@@ -333,7 +384,7 @@ function queueDelta(kind: "text" | "thinking", delta: string) {
 
 // Returns the turns patch for the buffered deltas (and clears the buffer),
 // or null when nothing is pending. Called inside a set()/setState() updater.
-function flushIntoTurns(state: State): { turns: Turn[] } | null {
+function flushIntoTurns(state: State): { turns: TurnWithSendAt[] } | null {
   if (pending.length === 0) return null;
   const p = pending;
   pending = [];
@@ -421,7 +472,7 @@ function keepSettledInput(
   return state.currentSessionId === loadedId ? state.settledInputRequests : {};
 }
 
-const SESSION_SCOPED_TYPES = new Set([...RUN_EVENT_TYPES, "done", "queued", "dequeued"]);
+const SESSION_SCOPED_TYPES = new Set([...RUN_EVENT_TYPES, "done", "queued", "dequeued", "session_changed"]);
 
 // ── Session turn cache (perf-session-open) ───────────────────────────────────
 // Small LRU of visited sessions' rendered turns. Map order IS the recency
@@ -550,7 +601,11 @@ function firstSeq(messages: ChatMessage[] | undefined): number | null {
   return first?.seq ?? null;
 }
 
-export const useChatStore = create<State>((set) => ({
+// Explicit annotation breaks the self-reference cycle: queueDelta (above) calls
+// useChatStore.setState, so inferring the store's type from this initializer
+// makes the initializer depend on itself (TS7022, which turns every consumer's
+// selector parameter into implicit any).
+export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) => ({
   status: "connecting",
   models: [],
   currentModel: null,
@@ -583,6 +638,84 @@ export const useChatStore = create<State>((set) => ({
       useChatStore.setState({ promptInFlight: false });
     }, 8000);
     set({ promptInFlight: true });
+  },
+
+  pendingPrompts: [],
+  awaitingRuntimeSince: null,
+
+  submitPrompt: (text, connected) => {
+    const id = nextId();
+    const entry: PendingPrompt = { id, text, at: Date.now(), state: connected ? "sent" : "queued" };
+    set((state) => ({
+      pendingPrompts: [...state.pendingPrompts, entry],
+      // Armed for BOTH lanes: a queued submit is also "waiting for the
+      // workspace", so the strip's seconds start at the click, not at flush.
+      awaitingRuntimeSince: state.awaitingRuntimeSince ?? entry.at,
+    }));
+    // Same latch as before: a duplicate Enter cannot produce two turns.
+    useChatStore.getState().beginPromptSubmit();
+    return id;
+  },
+
+  flushQueuedPrompts: () => {
+    const now = Date.now();
+    const queued = useChatStore.getState().pendingPrompts.filter((p) => p.state === "queued");
+    if (queued.length === 0) return [];
+    const ids = new Set(queued.map((p) => p.id));
+    set((state) => ({
+      pendingPrompts: state.pendingPrompts.map((p) => (ids.has(p.id) ? { ...p, state: "sent" } : p)),
+      awaitingRuntimeSince: state.awaitingRuntimeSince ?? now,
+    }));
+    return queued.map((p) => p.text);
+  },
+
+  settlePendingEcho: (text) => {
+    set((state) => {
+      const idx = state.pendingPrompts.findIndex((p) => p.text === text && p.state !== "failed");
+      if (idx < 0) return {};
+      const next = state.pendingPrompts.slice();
+      next.splice(idx, 1);
+      return { pendingPrompts: next };
+    });
+  },
+
+  failOldestPending: () => {
+    set((state) => {
+      const idx = state.pendingPrompts.findIndex((p) => p.state === "sent");
+      if (idx < 0) return { awaitingRuntimeSince: null };
+      const next = state.pendingPrompts.slice();
+      const cur = next[idx];
+      if (!cur) return { awaitingRuntimeSince: null };
+      next[idx] = { ...cur, state: "failed" };
+      return { pendingPrompts: next, awaitingRuntimeSince: null };
+    });
+  },
+
+  requeueOldestPending: () => {
+    set((state) => {
+      const idx = state.pendingPrompts.findIndex((p) => p.state === "sent");
+      if (idx < 0) return {};
+      const next = state.pendingPrompts.slice();
+      const cur = next[idx];
+      if (!cur) return {};
+      // `at` moves to now: the retry window restarts, the TTL still bounds it.
+      next[idx] = { ...cur, state: "queued", at: Date.now() };
+      return { pendingPrompts: next };
+    });
+  },
+
+  expireQueuedPrompts: (now, ttlMs) => {
+    set((state) => {
+      let changed = false;
+      const next = state.pendingPrompts.map((p) => {
+        if (p.state === "queued" && now - p.at > ttlMs) {
+          changed = true;
+          return { ...p, state: "failed" as const };
+        }
+        return p;
+      });
+      return changed ? { pendingPrompts: next } : {};
+    });
   },
   sessions: [],
   currentSessionId: null,
@@ -767,6 +900,11 @@ export const useChatStore = create<State>((set) => ({
     // Streamed deltas are buffered (see DELTA_FLUSH_MS above) — no commit
     // per token.
     if (m.type === "text" || m.type === "thinking") {
+      // First streamed signal proves the runtime woke: the waiting strip folds
+      // into the normal turn state.
+      if (useChatStore.getState().awaitingRuntimeSince !== null) {
+        useChatStore.setState({ awaitingRuntimeSince: null });
+      }
       queueDelta(m.type, m.delta);
       return;
     }
@@ -776,6 +914,35 @@ export const useChatStore = create<State>((set) => ({
     if (m.type === "user" || m.type === "done" || m.type === "error" || m.type === "session_loaded") {
       clearPromptInFlightTimer();
       if (useChatStore.getState().promptInFlight) useChatStore.setState({ promptInFlight: false });
+    }
+    // Optimistic-lane reconciliation (copilot-wake-latency D1): the echo retires
+    // its pending bubble; a failure marks it failed instead of dropping it.
+    if (m.type === "user") useChatStore.getState().settlePendingEcho(m.text);
+    if (m.type === "error") {
+      // "still initializing"/"runtime not ready" are CONFIG-lane retries the
+      // server emits while the child boots (a preset switch retries behind the
+      // scenes) — they say nothing about a prompt. Marking the prompt failed on
+      // them flipped a perfectly good cold-start message to 未送达 (live
+      // 2026-12-01). Such an error means "retry when ready", so the prompt goes
+      // back to the queue and the page re-flushes; anything else is a real
+      // failure of the oldest dispatched prompt.
+      const msg = String((m as { message?: string }).message ?? "");
+      // Fail ONLY on an error that names a terminal condition for this prompt.
+      // Everything else (runtime still booting, a config-lane retry, a transient
+      // server state) requeues it: a cold-start message must not be declared
+      // undeliverable because the CELL was not up yet. The 10-minute TTL still
+      // bounds a genuinely doomed prompt (it expires visibly).
+      const terminal =
+        /quota|额度|credit|balance|insufficient|unauthor|forbidden|invalid|paused|suspend|refus|reject|not allowed|too long|budget/i.test(
+          msg,
+        );
+      if (terminal) useChatStore.getState().failOldestPending();
+      else useChatStore.getState().requeueOldestPending();
+    }
+    if (m.type === "done" || m.type === "session_loaded" || m.type === "user") {
+      if (useChatStore.getState().awaitingRuntimeSince !== null) {
+        useChatStore.setState({ awaitingRuntimeSince: null });
+      }
     }
     // A session swap discards buffered deltas (previous conversation); every
     // other message folds them in first, preserving event order exactly.
@@ -793,7 +960,13 @@ export const useChatStore = create<State>((set) => ({
       // fragment to the same hole, which is why it never surfaced there).
       const out = ((): Partial<State> | undefined => {
       switch (m.type) {
-        case "user":
+        case "user": {
+          // Every server echo is server truth: push a turn for it. Do NOT
+          // dedupe against a same-text tail — an optimistic bubble never lives
+          // in `turns` (it is the `pendingPrompts` lane, retired separately via
+          // `settlePendingEcho`), so a same-text tail can only be a prior echo,
+          // and two identical consecutive prompts are two real turns whose
+          // collapse would lose one.
           turns.push({
             id: nextId(),
             role: "user",
@@ -801,6 +974,7 @@ export const useChatStore = create<State>((set) => ({
             // The delegation aggregator's summary turn arrives as a user echo
             // with the taskSummary flag — clients style it task-authored.
             ...(m.taskSummary ? { taskSummary: true } : {}),
+            sentAt: Date.now(),
           });
           // A new prompt's echo ends any suppression from a prior stop, and
           // an accepted prompt proves the quota has recovered (fresh
@@ -812,10 +986,16 @@ export const useChatStore = create<State>((set) => ({
             demoExhausted: null,
             ...(typeof m.budgetLeft === "number" ? { demoBudgetLeft: m.budgetLeft } : {}),
           };
+          }
 
         case "agent_start":
           // Fresh assistant turn only when there isn't already an open one.
           currentAssistant(turns);
+          // honest-wait-timing: the activity header reads the send time off
+          // the turn object, so stamp the prompt this turn answers.
+          stampSendAt(turns);
+          // The runtime is awake and the turn owns the floor now.
+          useChatStore.setState({ awaitingRuntimeSince: null });
           // The dispatch handoff (concurrent-chat-sessions): a queued prompt
           // that starts running is a normal turn from here on, so the pending
           // bubble yields to the stream. `dequeued` normally cleared it first —
@@ -979,6 +1159,25 @@ export const useChatStore = create<State>((set) => ({
               pendingConfig: null,
             };
           }
+          // A failed session switch (unknown id, dsh busy, ownership
+          // refusal) reports as an error while the optimistic flip is still
+          // unresolved. Restore the displaced view BEFORE the streaming-tail
+          // path can attach the error to the rejected session's turn
+          // (perf-session-open) — the toast carries the failure. Checked
+          // first so a live tail in the displaced transcript cannot swallow
+          // the rollback.
+          if (state.pendingSession || state.pendingNewSession) {
+            chatErrorSink(m.message);
+            const b = state.sessionSwitchBackup;
+            return {
+              pendingConfig: null,
+              pendingSession: null,
+              pendingNewSession: false,
+              sessionSwitchBackup: null,
+              currentSessionId: b ? b.id : state.currentSessionId,
+              turns: b ? b.turns : turns,
+            };
+          }
           // An error with no run in flight (e.g. "Agent is still
           // initializing" broadcast during cold boot, or a rejected
           // concurrent prompt) must not fabricate an empty assistant turn —
@@ -988,21 +1187,6 @@ export const useChatStore = create<State>((set) => ({
           const tail = turns[turns.length - 1];
           if (!tail || tail.role !== "assistant" || !tail.streaming) {
             chatErrorSink(m.message);
-            // A failed session switch (unknown id, dsh busy, ownership
-            // refusal) reports as a sink-level error while its optimistic
-            // flip is still unresolved: restore the view the flip displaced
-            // (perf-session-open) — the toast carries the failure.
-            if (state.pendingSession || state.pendingNewSession) {
-              const b = state.sessionSwitchBackup;
-              return {
-                pendingConfig: null,
-                pendingSession: null,
-                pendingNewSession: false,
-                sessionSwitchBackup: null,
-                currentSessionId: b ? b.id : state.currentSessionId,
-                turns: b ? b.turns : turns,
-              };
-            }
             // A rejected config change (bad path, agent busy) never sends its
             // confirming *_changed broadcast, so the pending control would hang forever.
             return { pendingConfig: null, configErrorSeq: state.configErrorSeq + 1 };
@@ -1382,7 +1566,7 @@ export const useChatStore = create<State>((set) => ({
     set((state) => {
       const pre = flushIntoTurns(state);
       const turns = pre ? pre.turns : state.turns;
-      return { turns: [...turns, { id: nextId(), role: "user", text }] };
+      return { turns: [...turns, { id: nextId(), role: "user", text, sentAt: Date.now() }] };
     });
   },
 

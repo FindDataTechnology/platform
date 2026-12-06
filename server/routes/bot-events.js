@@ -15,7 +15,7 @@
 
 import express from "express";
 import * as bots from "../bots.js";
-import { secretMatches } from "../auth.js";
+import { secretMatches, cellOwnerEmail, callFromOwnCell } from "../auth.js";
 
 // Shared with the forward-auth exemption in auth.js.
 export const EVENTS_PREFIX = "/api/bots/events";
@@ -73,6 +73,20 @@ export function registerBotEventRoutes(ctx) {
       // honest, and the operator sees a binding that no longer has a consumer.
       return res.status(410).json({ error: "No bot owns this binding" });
     }
+    // Binding ownership must match BOTH the cell that owns it and the cell the
+    // gateway addressed (fix-cross-tenant-machine-credential-exposure 3.2). The
+    // events token is deployment-wide, so without this a leaked token could
+    // forge inbound messages for any tenant's bot.
+    const cellOwner = cellOwnerEmail();
+    if (cellOwner) {
+      const botOwner = String(bot.ownerEmail || "").trim().toLowerCase();
+      if (botOwner !== cellOwner) {
+        return res.status(403).json({ error: "binding does not belong to this cell" });
+      }
+    }
+    if (!callFromOwnCell(req.headers)) {
+      return res.status(403).json({ error: "request did not originate from this cell" });
+    }
     if (!bot.enabled) return res.status(200).json({ ok: true, note: "bot disabled" });
 
     // A cell that is still booting cannot run a turn. Acknowledging here would
@@ -88,12 +102,24 @@ export function registerBotEventRoutes(ctx) {
 
     // Replay guard: fd-bot resends a message whose delivery outcome was
     // unknown (it crashed mid-delivery). Same (binding, platform message) means
-    // the same event — acknowledge without running it twice.
+    // the same event — acknowledge without running it twice. The claim is
+    // written before the work so a true replay cannot run twice, but any answer
+    // that tells fd-bot to RETRY must drop it first: otherwise the retry lands
+    // on its own claim, is read as a duplicate, and the message is lost.
     const messageId = String(envelope.platformMessageId ?? "").trim();
-    if (messageId && typeof ctx.db?.claimBotEvent === "function" && !ctx.db.claimBotEvent(bot.id, messageId)) {
+    const canClaim = Boolean(messageId) && typeof ctx.db?.claimBotEvent === "function";
+    if (canClaim && !ctx.db.claimBotEvent(bot.id, messageId)) {
       console.log(`[bot-events] duplicate ${messageId} for "${bot.name}"; acknowledged without re-running`);
       return res.status(200).json({ ok: true, note: "duplicate" });
     }
+    const releaseClaim = () => {
+      if (!canClaim) return;
+      try {
+        ctx.db.releaseBotEvent?.(bot.id, messageId);
+      } catch (e) {
+        console.warn(`[bot-events] claim release failed for ${messageId}: ${e?.message || e}`);
+      }
+    };
 
     // The bridge takes precedence exactly as it does on the legacy path: a bot
     // bound to a room/team account hands the message to the room instead of
@@ -115,8 +141,9 @@ export function registerBotEventRoutes(ctx) {
         // is a no-op and the message is lost, while fd-bot already marked it
         // delivered. Answer 503 so fd-bot re-delivers once the cell is up.
         if (err?.retryable) {
+          releaseClaim();
           console.warn(`[bot-events] bot "${bot.name}" bridge temporarily unavailable, asking fd-bot to retry: ${err.message}`);
-          return res.status(503).json({ error: "bridge temporarily unavailable" });
+          return res.status(503).json({ error: "bridge temporarily unavailable", retry: true });
         }
         console.warn(`[bot-events] bridge failed for bot "${bot.name}": ${err.message}`);
         handled = false;
@@ -124,14 +151,16 @@ export function registerBotEventRoutes(ctx) {
       if (handled) return res.status(200).json({ ok: true, via: "bridge" });
     }
 
-    // Media rides as tickets in the envelope. The legacy path has no media face
-    // at all (it drops non-text messages), so v1 notes them rather than
-    // pretending to consume them: the operator can see a message ARRIVED with an
-    // image even before the turn understands images.
+    // Media rides as tickets in the envelope. Neither the bridge nor the turn
+    // consumes media yet, so a media-only message cannot be delivered. Saying
+    // 200 would tell fd-bot it WAS delivered and leave the sender with silence;
+    // a non-2xx keeps the failure visible (fd-bot retries, then marks it failed).
     const media = Array.isArray(envelope.media) ? envelope.media.filter((m) => m?.url) : [];
     const text = String(envelope.text ?? "");
     if (!text.trim() && media.length) {
+      releaseClaim();
       console.warn(`[bot-events] bot "${bot.name}" got a media-only message (${media.map((m) => m.kind).join(",")}); no media consumer on this path yet`);
+      return res.status(415).json({ error: "media-only message has no consumer on this path", retry: false });
     }
     if (!text.trim() && !media.length) return res.status(200).json({ ok: true, note: "empty" });
 
@@ -145,22 +174,34 @@ export function registerBotEventRoutes(ctx) {
       const account = i === -1 ? "" : key.slice(0, i);
       const conversation = i === -1 ? "" : key.slice(i + 1);
       let relayed = false;
+      let row;
       try {
-        const row = rawDb
+        row = rawDb
           .prepare("SELECT platform, chat_key, bot_id FROM thread_bridges WHERE chatwoot_account = ? AND conversation_id = ?")
           .get(account, conversation);
-        if (row?.bot_id && row?.chat_key) {
-          try {
-            const { appendMessage } = await import("../../lib/thread-history.js");
-            appendMessage(rawDb, { surface: row.platform, threadKey: row.chat_key, role: "human", text });
-          } catch (e) {
-            console.warn(`[bot-events] human history write failed: ${e?.message || e}`);
-          }
+      } catch (e) {
+        // Without the destination we cannot claim "delivered"; ask for a retry.
+        releaseClaim();
+        console.warn(`[bot-events] human reply lookup failed: ${e?.message || e}`);
+        return res.status(503).json({ error: "human reply lookup failed", retry: true });
+      }
+      if (row?.bot_id && row?.chat_key) {
+        try {
+          const { appendMessage } = await import("../../lib/thread-history.js");
+          appendMessage(rawDb, { surface: row.platform, threadKey: row.chat_key, role: "human", text });
+        } catch (e) {
+          console.warn(`[bot-events] human history write failed: ${e?.message || e}`);
+        }
+        try {
           await sendTo(row.bot_id, row.chat_key, text);
           relayed = true;
+        } catch (e) {
+          // The visitor never got the human's reply. A 200 would let fd-bot mark
+          // it delivered and the reply would vanish; drop the claim and retry.
+          releaseClaim();
+          console.warn(`[bot-events] human reply relay failed for bot "${bot.name}": ${e?.message || e}`);
+          return res.status(503).json({ error: "human reply relay failed", retry: true });
         }
-      } catch (e) {
-        console.warn(`[bot-events] human reply relay failed: ${e?.message || e}`);
       }
       return res.status(200).json({ ok: true, note: relayed ? "relayed" : "outgoing ignored" });
     }

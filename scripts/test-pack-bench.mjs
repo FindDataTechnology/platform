@@ -262,7 +262,7 @@ test("a shared envelope outside asset_classes is refused", () => {
 test("share installs its embedded envelopes into the declared store", async (t) => {
   const posts = [];
   const original = globalThis.fetch;
-  globalThis.fetch = async (url, init) => {
+  globalThis.fetch = async (url, _init) => {
     posts.push(url);
     return { ok: true, status: 200, json: async () => ({ created: true }) };
   };
@@ -352,7 +352,7 @@ test("a per-cell row wins over the env binding", () => {
 test("a law-bench API key rides X-API-Key; other tokens ride Bearer", async (t) => {
   const seen = [];
   const original = globalThis.fetch;
-  globalThis.fetch = async (url, init) => {
+  globalThis.fetch = async (_url, init) => {
     seen.push(init?.headers ?? {});
     return { ok: true, status: 200, json: async () => ({ digest: "a".repeat(64) }) };
   };

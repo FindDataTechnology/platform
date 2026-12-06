@@ -104,9 +104,10 @@ test.describe("intent onboarding", () => {
 
     const port = await freePort();
     BASE = `http://127.0.0.1:${port}`;
-    const exp = Math.floor(Date.now() / 1000) + 60 * 60;
-    newUserCookie = signSession({ email: "fresh@example.com", groups: [], exp }, SECRET);
-    skipUserCookie = signSession({ email: "skipper@example.com", groups: [], exp }, SECRET);
+    const iat = Math.floor(Date.now() / 1000);
+    const exp = iat + 60 * 60;
+    newUserCookie = signSession({ email: "fresh@example.com", groups: [], iat, exp }, SECRET);
+    skipUserCookie = signSession({ email: "skipper@example.com", groups: [], iat, exp }, SECRET);
 
     server = spawnTestServer({
       env: {
@@ -267,7 +268,7 @@ test.describe("intent onboarding", () => {
     // planPack slot never appears. That key is covered by
     // scripts/test-intent-onboarding.mjs (the plan carries `name`) plus the
     // hosted suite's live market.
-    const panelText = await page.getByTestId("intent-questionnaire").innerText();
+    const panelText = await page.getByTestId("intent-questionnaire").textContent();
     expect(panelText).not.toContain("{name}");
     expect(panelText).not.toContain("{role}");
     expect(panelText).toContain("Legal");

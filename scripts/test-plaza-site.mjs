@@ -64,3 +64,37 @@ test("index.html references resolve: every href/src/script target exists on disk
   assert.ok(html.includes("generated/catalog.json"), "machine twin linked");
   assert.ok(html.includes("壹座·智能体素材广场"), "v5 brand string present");
 });
+
+const LOC = ["zh-CN", "en", "es", "fr", "ja"];
+
+test("capability-domain map is curated, five-locale, and truthful", () => {
+  const d = JSON.parse(fs.readFileSync(path.join(dir, "capability-domains.json"), "utf8"));
+  assert.ok(Array.isArray(d.clusters) && d.clusters.length >= 1, "clusters present");
+  assert.ok(Array.isArray(d.domains) && d.domains.length >= 1, "domains present");
+  const clusterIds = new Set(d.clusters.map((c) => c.id));
+  for (const dm of d.domains) {
+    assert.ok(clusterIds.has(dm.cluster), `${dm.slug}: cluster exists`);
+    for (const field of ["labels", "summary", "boundary"]) {
+      for (const l of LOC) {
+        assert.ok(typeof dm[field][l] === "string" && dm[field][l].length > 0, `${dm.slug}.${field}.${l}`);
+      }
+    }
+    // truthful entry: internal carries no url; a linked entry carries a url
+    assert.ok(dm.entry && typeof dm.entry.kind === "string", `${dm.slug}: entry kind`);
+    if (dm.entry.kind === "internal") assert.ok(!dm.entry.url, `${dm.slug}: internal has no url`);
+    else assert.ok(typeof dm.entry.url === "string" && dm.entry.url.startsWith("http"), `${dm.slug}: linked entry has a url`);
+  }
+  for (const c of d.clusters) assert.ok(d.domains.some((x) => x.cluster === c.id), `cluster ${c.id} is non-empty`);
+});
+
+test("the capability overview is the lead chapter and reads the curated file", () => {
+  const html = fs.readFileSync(path.join(dir, "index.html"), "utf8");
+  const capI = html.indexOf('id="capabilities"');
+  const matI = html.indexOf('id="materials"');
+  assert.ok(capI >= 0, "capabilities section mounted");
+  assert.ok(matI >= 0 && capI < matI, "capabilities renders before materials");
+  assert.ok(html.includes('data-i18n="capabilities.title"'), "capabilities i18n title wired");
+  const js = fs.readFileSync(path.join(dir, "script.js"), "utf8");
+  assert.ok(js.includes("capability-domains.json"), "script reads the curated capability file");
+  assert.ok(js.includes("renderCapabilityDomains"), "render function present");
+});

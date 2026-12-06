@@ -34,19 +34,132 @@
 // export — silently exporting is how a smoke test turns into a 740-file diff.
 
 import fs from "node:fs";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const PLAZA_NAME = {
   zh: "壹座·智能体素材广场",
   en: "Yizuo Agent Materials Plaza",
 };
 const LOCALES = ["zh-CN", "en", "es", "fr", "ja"];
+const CJK = /[㐀-鿿]/;
+
+/** First whole sentence, never a mid-clause slice. Cuts at the first terminal
+ *  mark (。！？!?… or `.` followed by space/end); otherwise the whole string.
+ *  Replaces the old `.slice(0, 120)` hard cuts that left fragments like "，
+ *  长期执行交给平台定时器，". */
+export function firstSentence(value) {
+  const text = String(value ?? "").replace(/\s+/g, " ").trim();
+  if (!text) return "";
+  const m = text.match(/^.*?(?:[。！？!?…]|\.(?=\s|$))/);
+  return (m ? m[0] : text).trim();
+}
+
+/** A non-zh slot must not merely repeat the zh source. Comparing against the
+ *  zh string (not a script class) is what makes this safe for Japanese, whose
+ *  localized text legitimately contains Han characters. */
+function localizedOrEmpty(value, zhValue, locale) {
+  const text = String(value ?? "").trim();
+  if (locale === "zh-CN") return text;
+  const zh = String(zhValue ?? "").trim();
+  if (text && zh && text === zh && CJK.test(text)) return "";
+  return text;
+}
 const DEFAULT_BASE = process.env.FACET_BASE || "https://facet.finddatatech.cloud";
+// The published copy carries this base in every absolute URL (plugin source,
+// material links). A loopback/private base is unreachable from every client —
+// the in-service exporter's catalog base is literally http://127.0.0.1:3200,
+// so publishing it made every marketplace install resolve to the pod's own
+// loopback. Returns a gate message, or null when the base is public.
+export function privateSiteBaseViolation(siteBase) {
+  let host;
+  try {
+    host = new URL(siteBase).hostname.toLowerCase();
+  } catch {
+    return `G1 source: siteBase "${siteBase}" is not a parseable URL`;
+  }
+  // `localhost.` and `127.0.0.1.` are the same host with a trailing root dot.
+  host = host.replace(/\.+$/, "");
+  const privateReason = privateHostReason(host);
+  return privateReason ? `G1 source: siteBase "${siteBase}" is ${privateReason}; published source would be unreachable from clients` : null;
+}
+
+function privateHostReason(host) {
+  if (host.startsWith("[") && host.endsWith("]")) return privateIpv6Reason(host.slice(1, -1));
+  if (host.includes(":")) return privateIpv6Reason(host);
+  // A single-label name (cluster short name like `facet`) only resolves inside
+  // the pod network; from a client it is unreachable.
+  if (!host.includes(".")) return /^\d+$/.test(host) ? "not a public host" : "a single-label/private host";
+  if (host === "localhost" || host.endsWith(".localhost")) return "loopback";
+  // Service discovery suffixes (Kubernetes / mDNS / cluster local).
+  if (host.endsWith(".local") || host.endsWith(".svc") || host.endsWith(".cluster.local")) return "a private service host";
+  if (/^127\./.test(host) || host === "0.0.0.0" || /^169\.254\./.test(host)) return "loopback/link-local";
+  if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) return "a private IPv4";
+  return null;
+}
+
+function privateIpv6Reason(ip) {
+  const lower = ip.toLowerCase();
+  if (lower === "::1" || lower === "::") return "loopback";
+  // IPv4-mapped (::ffff:a.b.c.d): judge the embedded address. Node's URL
+  // normalizes the dotted form to hex (`::ffff:7f00:1`), so accept both.
+  const mapped = lower.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+  if (mapped) return privateHostReason(mapped[1]);
+  const mappedHex = lower.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (mappedHex) {
+    const hi = parseInt(mappedHex[1], 16);
+    const lo = parseInt(mappedHex[2], 16);
+    return privateHostReason(`${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`);
+  }
+  // fc00::/7 unique-local, fe80::/10 link-local (fe80–febf).
+  if (/^f[cd][0-9a-f]{2}:/.test(lower) || /^fe[89ab][0-9a-f]:/.test(lower)) return "a private IPv6";
+  return null;
+}
 const CATEGORY_ENUM_VERSION = 1;
 // The closed category enumeration (agent-materials-plaza spec: new species
 // extend this with a version bump, never overload an existing value).
 const CATEGORY_ENUM = ["pack", "skill", "mcp", "facade", "official-data"];
 const SKILLS_PAGE_SIZE = 500;
+
+// ── capability-domain map (add-capability-domain-overview) ──────────────────
+// Curated, platform-capability-axis data (整体解决方案), orthogonal to the pack
+// subject axis. Read from the site's single source so the human face and both
+// machine faces (llms.txt, infrastructure.md) carry the same set of domains.
+const CAPABILITY_DOMAINS_PATH = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "site-plaza",
+  "capability-domains.json",
+);
+let _capabilityDomains = null;
+export function loadCapabilityDomains() {
+  if (!_capabilityDomains) _capabilityDomains = JSON.parse(fs.readFileSync(CAPABILITY_DOMAINS_PATH, "utf8"));
+  return _capabilityDomains;
+}
+
+export function buildCapabilityDomainsMarkdown(domains = loadCapabilityDomains()) {
+  const pick = (o, l) => (o && (o[l] ?? o["zh-CN"] ?? o.en)) || "";
+  const lines = [
+    "## 能力域（整体解决方案）/ Capability domains",
+    "",
+    "The platform's infrastructure capability planes, each with a truthful entry and an explicit boundary. Orthogonal to the marketplace subject axis; curated data, not derived from the material catalog.",
+    "",
+  ];
+  for (const cl of domains.clusters ?? []) {
+    const ds = (domains.domains ?? []).filter((d) => d.cluster === cl.id);
+    if (ds.length === 0) continue;
+    lines.push(`### ${pick(cl.labels, "en")} / ${pick(cl.labels, "zh-CN")}`, "");
+    for (const d of ds) {
+      const url = d.entry && d.entry.kind !== "internal" ? d.entry.url : "(internal)";
+      lines.push(
+        `- **${pick(d.labels, "en")} / ${pick(d.labels, "zh-CN")}** — ${pick(d.summary, "en")} · Boundary: ${pick(d.boundary, "en")} · Entry: ${url}`,
+      );
+    }
+    lines.push("");
+  }
+  return lines.join("\n");
+}
 
 // ── admission predicate — mirror of facet/marketplace-json.js loadListedPacks ──
 // Admission is VISIBILITY, not curation (pack-marketplace spec: "Curation state
@@ -122,17 +235,32 @@ export function annotatePack(listingsByLocale, generatedAt, source) {
       if (!p) continue;
       byLocale[locale] = {
         name: p.name ?? id,
-        // surface-material-previews D2: a pack's own one-line promise is the
-        // sentence a reader picks it by, and the market listing already carries
-        // it (`display.promise`, projected from the manifest). Using `description`
-        // here would put a 200-character paragraph where a card preview needs one
-        // line — the exact fallback chain the detail page was built to replace.
-        summary: (p.display?.promise ?? "").trim() || (p.description ?? ""),
-        whenToUse: p.category ? `Browse under "${p.category}" in the market.` : undefined,
+        // Raw candidates; the summary is resolved per locale below, once the
+        // zh source is known. `display.promise` is NOT localized by the listing
+        // face — for es/fr/ja it comes back as the zh string, so it may only be
+        // used where it differs from the zh promise.
+        promise: (p.display?.promise ?? "").trim(),
+        description: p.description ?? "",
       };
       if (!anchor) anchor = p;
     }
     if (!anchor) continue;
+    const zhRaw = byLocale["zh-CN"] ?? byLocale.en ?? { promise: "", description: "" };
+    // Five-locale slots (agent-materials-plaza): a promise is used only when it
+    // is actually translated; otherwise the locale's own description supplies
+    // the first whole sentence; a locale with neither falls back to en, never
+    // to the zh string posing as a translation.
+    for (const locale of LOCALES) {
+      const slot = byLocale[locale];
+      if (!slot) continue;
+      const promise = localizedOrEmpty(slot.promise, zhRaw.promise, locale);
+      const desc = localizedOrEmpty(slot.description, zhRaw.description, locale);
+      slot.summary = promise || firstSentence(desc);
+    }
+    const enSummary = byLocale.en?.summary ?? "";
+    for (const l of ["es", "fr", "ja"]) {
+      if (byLocale[l] && !byLocale[l].summary) byLocale[l].summary = enSummary;
+    }
     // zh/en are the AI-surface canon pair; a missing es/fr/ja track falls back
     // to en (never to silence).
     if (!byLocale.en && byLocale["zh-CN"]) byLocale.en = { ...byLocale["zh-CN"] };
@@ -211,9 +339,14 @@ const contents = anchor.contents ?? (anchor.manifest
         fr: { name: byLocale.fr?.name ?? byLocale.en?.name ?? zh.name, summary: byLocale.fr?.summary ?? byLocale.en?.summary ?? "" },
         ja: { name: byLocale.ja?.name ?? byLocale.en?.name ?? zh.name, summary: byLocale.ja?.summary ?? byLocale.en?.summary ?? "" },
       },
-      whenToUse: byLocale.en?.whenToUse ?? zh.summary?.slice(0, 120) ?? "",
+      whenToUse: firstSentence(byLocale.en?.summary || zh.summary || ""),
       badges: {
         official: Boolean(anchor.official),
+        // Publisher tier (surface-publisher-type-and-vendor-tier): the third
+        // tier external readers need (官方/认证供应商/社区). Absent on
+        // pre-upgrade listings ⇒ key omitted, legacy entries byte-identical.
+        ...(anchor.publisherType ? { publisherType: anchor.publisherType } : {}),
+        ...(anchor.vendor?.name ? { vendorName: anchor.vendor.name } : {}),
         // Display-only: a pack may be facade-CAPABLE. The facade SPECIES is no
         // longer derived here — it comes from the deployments public face
         // (add-supply-catalog-unification: badge-derived species retired).
@@ -274,7 +407,7 @@ export function annotateFacade(f, generatedAt, source) {
     deployment: f.deployment ?? null,
     canonical: { brief: (f.annotation?.canonical?.brief ?? summary).slice(0, 300) },
     human: Object.fromEntries(LOCALES.map((l) => [l, slot(l)])),
-    whenToUse: f.annotation?.whenToUse ?? summary.slice(0, 120) ?? "A deployed agent service.",
+    whenToUse: f.annotation?.whenToUse ?? (firstSentence(summary) || "A deployed agent service."),
     badges: { official: false, facade: true },
     provenance: {
       source: f.annotation?.provenance?.source ?? source,
@@ -304,7 +437,7 @@ export function annotateDataAnchor(a, generatedAt, _source) {
     anchorSource: a.source ?? null,
     canonical: { brief: (a.annotation?.canonical?.brief ?? summary).slice(0, 300) },
     human: Object.fromEntries(LOCALES.map((l) => [l, slot(l)])),
-    whenToUse: a.annotation?.whenToUse ?? summary.slice(0, 120) ?? "An official data reference point.",
+    whenToUse: a.annotation?.whenToUse ?? (firstSentence(summary) || "An official data reference point."),
     badges: { official: true, facade: false },
     provenance: {
       source: a.annotation?.provenance?.source ?? "daas-catalog",
@@ -350,7 +483,7 @@ export function annotateSkill(skill, generatedAt, source, skillsByLocale = null)
         return [l, { name: a?.name ?? name, summary: a?.summary ?? summary }];
       }),
     ),
-    whenToUse: zhAnn?.whenToUse ?? enAnn?.whenToUse ?? (tags.length ? `Relevant when working on: ${tags.join(", ")}.` : summary.slice(0, 120)),
+    whenToUse: zhAnn?.whenToUse ?? enAnn?.whenToUse ?? (tags.length ? `Relevant when working on: ${tags.join(", ")}.` : firstSentence(summary)),
     badges: { official: false, facade: false },
     provenance: { source, updatedAt: generatedAt },
   };
@@ -375,7 +508,7 @@ export function annotateMcp(listByLocale, depth, generatedAt, source) {
     marketCategory: null,
     tags: Array.isArray(depth?.tags) ? depth.tags.slice(0, 8) : [],
     endpoint: listByLocale["zh-CN"]?.endpoint ?? listByLocale.en?.endpoint ?? depth?.endpoint ?? null,
-    toolCount: depth?.toolCount ?? tools.length,
+    toolCount: depth?.toolCount ?? listByLocale["zh-CN"]?.toolCount ?? listByLocale.en?.toolCount ?? tools.length,
     license: depth?.license ?? null,
     provider: depth?.providerOrganization ?? null,
     canonical: { brief: canonSrc.slice(0, 300) },
@@ -390,11 +523,22 @@ export function annotateMcp(listByLocale, depth, generatedAt, source) {
         }];
       }),
     ),
-    whenToUse: listByLocale["zh-CN"]?.annotation?.whenToUse ?? listByLocale.en?.annotation?.whenToUse ?? canonSrc.slice(0, 120),
+    whenToUse: listByLocale["zh-CN"]?.annotation?.whenToUse ?? listByLocale.en?.annotation?.whenToUse ?? firstSentence(canonSrc),
     badges: { official: false, facade: false },
     tools: tools.map((t) => ({ name: t.name, description: t.description ?? "" })),
     provenance: { source, updatedAt: generatedAt },
   };
+}
+
+// A whenToUse that ends on a clause connector, or that is exactly 120 chars
+// without a terminal mark, is the signature of the old `.slice(0, 120)` hard
+// cut (e.g. "…交给平台定时器，" / "…robots 一律"). Whole strings shorter than
+// 120 with no punctuation (a title-like phrase) are not truncations.
+function whenToUseTruncated(value) {
+  const t = String(value ?? "");
+  if (!t) return false;
+  if (/[,，、;；:：]\s*$/.test(t)) return true;
+  return t.length === 120 && !/[。．.!?！？…」』”"')\）]\s*$/.test(t);
 }
 
 // ── G2: annotation shape gate (every species, every slot) ──
@@ -403,9 +547,19 @@ export function lintAnnotationShape(materials) {
   for (const m of materials) {
     if (!m.canonical?.brief) violations.push(`${m.id}: canonical.brief missing`);
     if (!m.whenToUse) violations.push(`${m.id}: whenToUse missing`);
+    else if (whenToUseTruncated(m.whenToUse)) violations.push(`${m.id}: whenToUse is a mid-sentence truncation → "...${String(m.whenToUse).slice(-25)}"`);
     if (!m.provenance?.source || !m.provenance?.updatedAt) violations.push(`${m.id}: provenance incomplete`);
     for (const l of LOCALES) {
       if (!m.human?.[l]?.name) violations.push(`${m.id}: human.${l}.name missing`);
+    }
+    // Pack five-locale slots: a non-zh summary that is byte-identical to the zh
+    // one is the untranslated zh string wearing another locale's label.
+    if (m.category === "pack") {
+      const zhS = m.human?.["zh-CN"]?.summary ?? "";
+      for (const l of ["en", "es", "fr", "ja"]) {
+        const s = m.human?.[l]?.summary ?? "";
+        if (s && s === zhS && CJK.test(s)) violations.push(`${m.id}: human.${l}.summary repeats the zh string (not localized)`);
+      }
     }
     if (!CATEGORY_ENUM.includes(m.category)) violations.push(`${m.id}: category ${m.category} outside the closed enum`);
   }
@@ -424,6 +578,22 @@ const LINT_RULES = {
 export function lintAiReadable(pages) {
   const violations = [];
   for (const page of pages) {
+    // MCP page must embed every tool of its declared surface (name + count).
+    // A regression that drops the tool list leaves only "- Public tools: N" —
+    // exactly the false self-sufficiency this gate now pins. Match a whole
+    // bullet line, not a substring: `- read` must not be satisfied by
+    // `- read_series`.
+    if (page.material?.category === "mcp") {
+      const tools = page.material.tools ?? [];
+      const bullet = (name) => new RegExp(`^-\\s+${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=\\s+—|\\s*$)`, "m");
+      const missing = tools.filter((t) => !bullet(t.name).test(page.content));
+      if (missing.length) violations.push(`${page.name}: MCP page omits ${missing.length}/${tools.length} tool names`);
+      // When depth fetch failed, tools is empty but the list still carries the
+      // true count — comparing against it reds instead of publishing "0 tools".
+      if (typeof page.material.toolCount === "number" && tools.length < page.material.toolCount) {
+        violations.push(`${page.name}: MCP tool surface incomplete (${tools.length}/${page.material.toolCount})`);
+      }
+    }
     for (const [rule, patterns] of Object.entries(LINT_RULES)) {
       if (rule === "coldRead") {
         if (page.name.startsWith("materials/")) {
@@ -479,7 +649,10 @@ const PREVIEW_PER_SPECIES = 3;
  *  whole aside: it is parenthetical, so the sentence survives without it. */
 function blurbIn(m, locale) {
   const human = m.human?.[locale] ?? {};
-  const cands = [human.summary, m.canonical?.brief, m.whenToUse];
+  // Non-zh previews read only that locale's own summary: falling back to the
+  // canonical (en) brief would put English on a Spanish card whose siblings
+  // render Spanish — the exact mixed-language block the spec forbids.
+  const cands = locale === "zh-CN" ? [human.summary, m.canonical?.brief, m.whenToUse] : [human.summary];
   for (const c of cands) {
     if (typeof c !== "string" || !c.trim()) continue;
     let s = c;
@@ -689,6 +862,21 @@ function contentsSection(m) {
   return lines.join("\n");
 }
 
+// full public tool surface on the MCP page (agent-materials-plaza: names +
+// descriptions + count, self-contained — not split across pages).
+function toolsSection(m) {
+  if (m.category !== "mcp") return "";
+  const tools = m.tools ?? [];
+  if (tools.length === 0) return "";
+  const lines = ["", `## Tools (${tools.length})`, ""];
+  for (const t of tools) {
+    const desc = String(t.description ?? "").replace(/\s+/g, " ").trim();
+    lines.push(`- ${t.name}${desc ? ` — ${desc}` : ""}`);
+  }
+  lines.push("");
+  return lines.join("\n");
+}
+
 export function buildMaterialPages(materials, base, _generatedAt) {
   const pages = [];
   for (const m of materials) {
@@ -707,7 +895,7 @@ ${enSummary ? `\n${enSummary}\n` : ""}
 ${m.category === "mcp" ? `- Public tools: ${m.toolCount}${m.license ? ` · License: ${m.license}` : ""}${m.provider ? ` · Provider: ${m.provider}` : ""}` : ""}
 ${m.category === "facade" ? `- Live status (serving plane): ${m.status ?? "unknown"}${m.deployment?.packId ? ` · deployed from \`${m.deployment.packId}\`` : ""}` : ""}
 ${m.category === "official-data" ? `- Anchor kind: ${m.anchorKind ?? "catalog"}${m.anchorSource ? ` · native source: \`${m.anchorSource}\`` : ""}` : ""}
-${obtainSection(m, base)}${contentsSection(m)}
+${obtainSection(m, base)}${toolsSection(m)}${contentsSection(m)}
 ## As of
 
 Provenance: ${m.provenance.source} · As of: ${m.provenance.updatedAt}
@@ -718,6 +906,7 @@ Provenance: ${m.provenance.source} · As of: ${m.provenance.updatedAt}
 }
 
 export function buildInfrastructurePage(generatedAt, base) {
+  const capabilities = buildCapabilityDomainsMarkdown();
   const zh = `# 壹座·智能体素材广场 —— 基础设施说明（zh 镜像见文末）
 
 壹座·智能体素材广场（Yizuo Agent Materials Plaza）是面向人与 AI 的素材总览面。它呈现三件事：平台提供了哪些素材、这些素材如何被供给、此刻有哪些素材在场。
@@ -735,6 +924,8 @@ export function buildInfrastructurePage(generatedAt, base) {
 
 - 人：壹座 web（${base}）、谦面市场（${base}/#/packs）、五编辑器 CLI（npx @finddatatechnology/facet install <packId>）。
 - AI：本文件、catalog.json、每素材一页的 materials/*.md（稳定地址），以及 A2A 服务端点。
+
+${capabilities}
 
 ---
 zh 镜像：上表即全文；本页自足，不依赖站点其他章节。Provenance: facet market · As of: ${generatedAt}
@@ -778,7 +969,7 @@ export function buildLlmsTxt(catalog, base, generatedAt) {
   for (const m of skills) {
     lines.push(`- [${m.human["zh-CN"].name}](${base}/generated/materials/${m.slug}.md): ${m.canonical.brief.slice(0, 140)}`);
   }
-  lines.push("", `## MCP servers (${mcps.length} — ${catalog.counts.tools} public tools embedded per page)`, "");
+  lines.push("", `## MCP servers (${mcps.length} — ${catalog.counts.tools} public tools embedded across their pages)`, "");
   for (const m of mcps) {
     lines.push(`- [${m.human["zh-CN"].name}](${base}/generated/materials/${m.slug}.md): ${m.canonical.brief.slice(0, 140)}${m.endpoint ? ` · endpoint: ${m.endpoint}` : ""}`);
   }
@@ -793,6 +984,7 @@ export function buildLlmsTxt(catalog, base, generatedAt) {
   lines.push("", "## For humans", "");
   lines.push(`- [The plaza site](${base}/): five-locale narrative face — what materials exist, how they are supplied, live inventory.`);
   lines.push(`- [Market actions](${base}/#/packs): browse, subscribe, install — the action layer on the same truth.`);
+  lines.push("", buildCapabilityDomainsMarkdown());
   return `${lines.join("\n")}\n`;
 }
 
@@ -851,7 +1043,7 @@ export async function runExport({ base = DEFAULT_BASE, siteBase = process.env.PL
   // 同一天重跑不变——没有注入点就只能等一天。默认 `new Date()`，生产行为一字未改；
   // 测试传两个相差一天的 now 即可确定性验证「隔天必然前进」。
   const generatedAt = now.toISOString().slice(0, 10);
-  if (fixture) return runFixture({ fixture, siteBase, outDir, whitelist, generatedAt });
+  if (fixture) return runFixture({ fixture, siteBase, outDir, whitelist, generatedAt, base });
   try {
     return await runFresh({ base, siteBase, outDir, whitelist, generatedAt });
   } catch (err) {
@@ -869,6 +1061,8 @@ export async function runExport({ base = DEFAULT_BASE, siteBase = process.env.PL
     const prev = JSON.parse(fs.readFileSync(replaySource, "utf8"));
     const materials = prev.materials ?? [];
     const gateViolations = [];
+    const baseViolation = privateSiteBaseViolation(siteBase);
+    if (baseViolation) gateViolations.push(baseViolation);
     gateViolations.push(...lintAnnotationShape(materials).map((v) => `G2 ${v}`));
     const catalog = buildCatalog(materials);
     const materialPages = buildMaterialPages(materials, siteBase, prev.generatedAt);
@@ -881,7 +1075,30 @@ export async function runExport({ base = DEFAULT_BASE, siteBase = process.env.PL
       e.gateViolations = gateViolations;
       throw e;
     }
-    writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt: prev.generatedAt, stale: true, packsListing: null });
+    writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt: prev.generatedAt, stale: true, packsListing: null, siteBase });
+    // The stale replay cannot re-fetch the manifest, so carry the previous
+    // generation's marketplace.json forward rather than dropping the face on
+    // an upstream outage (the whole generated family is swapped atomically).
+    // But never copy it verbatim: the face on disk before this fix can itself
+    // be the loopback-polluted generation (the 2026-12-04 incident), and a
+    // blind copy would republish it on every outage day. Re-absolutize every
+    // source against siteBase, which is also the only way a contaminated
+    // `source` gets healed.
+    const prevMp = path.join(path.dirname(replaySource), "marketplace.json");
+    const destMp = path.join(outDir, "marketplace.json");
+    if (fs.existsSync(prevMp)) {
+      let parsed;
+      try {
+        parsed = JSON.parse(fs.readFileSync(prevMp, "utf8"));
+      } catch (mpErr) {
+        throw new Error(`--allow-stale: previous marketplace.json is unreadable (${mpErr.message}); refusing to publish a generation without the face`);
+      }
+      // Reading and writing the same path is fine (read fully first) and is
+      // what heals an in-place replay whose on-disk face was polluted.
+      fs.writeFileSync(destMp, `${JSON.stringify(marketplaceToStatic(parsed, siteBase), null, 2)}\n`);
+    } else {
+      throw new Error("--allow-stale: previous marketplace.json is missing; refusing to publish a generation without the face");
+    }
     return { generatedAt: prev.generatedAt, counts: catalog.counts, stale: true, materials: materials.length };
   }
 }
@@ -893,11 +1110,17 @@ async function runFresh({ base, siteBase, outDir, whitelist, generatedAt }) {
     listingsByLocale[locale] = (await fetchListedForLocale(base, locale)).filter((p) => admissionPredicate(p, whitelist));
   }
   let marketplaceCount = null;
+  let mp = null;
   try {
-    const mp = await fetchJson(`${base}/api/marketplace/marketplace.json`);
+    mp = await fetchJson(`${base}/api/marketplace/marketplace.json`);
     marketplaceCount = Array.isArray(mp?.plugins) ? mp.plugins.length : null;
-  } catch {
-    marketplaceCount = null;
+  } catch (err) {
+    // A lost manifest must not be silently absorbed by a green run: without it
+    // the atomic swap publishes a generation with no marketplace.json face
+    // (the live 2026-12-04 face was the SPA shell answering 200). Fail like the
+    // other registry faces so --allow-stale replays the previous family, which
+    // carries the old marketplace.json forward.
+    throw new Error(`marketplace.json fetch failed: ${err.message}`);
   }
 
   // skills: per-locale lists (annotation projection — the API projects one
@@ -913,7 +1136,6 @@ async function runFresh({ base, siteBase, outDir, whitelist, generatedAt }) {
     skills = skillsByLocale[LOCALES[0]] ?? [];
   } catch (err) {
     const e = new Error(`skills-catalog fetch failed: ${err.message}`);
-    e.__plazaFetch = true;
     throw e;
   }
 
@@ -925,8 +1147,7 @@ async function runFresh({ base, siteBase, outDir, whitelist, generatedAt }) {
       mcpByLocale[locale] = mc?.servers ?? [];
     } catch (err) {
       const e = new Error(`mcp-catalog fetch failed (${locale}): ${err.message}`);
-      e.__plazaFetch = true;
-      throw e;
+        throw e;
     }
   }
   const mcpNames = mcpByLocale[LOCALES[0]].map((s) => s.name);
@@ -973,6 +1194,8 @@ async function runFresh({ base, siteBase, outDir, whitelist, generatedAt }) {
   const gateViolations = [
     ...projectionLosses,
   ];
+  const baseViolation = privateSiteBaseViolation(siteBase);
+  if (baseViolation) gateViolations.push(baseViolation);
 
   // G1 packs — count authority stays the production single-rule endpoint
   if (marketplaceCount != null && marketplaceCount !== allListed.length) {
@@ -1036,11 +1259,16 @@ async function runFresh({ base, siteBase, outDir, whitelist, generatedAt }) {
     throw err;
   }
 
-  writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale: false, packsListing: allListed, skillsListing: skills, base });
-  return { generatedAt, counts: catalog.counts, materials: materials.length, packs: allListed.length, marketplaceCount };
+  // A species whose feed was absent this run means the served inventory is
+  // incomplete (e.g. the boot-race 0 facades). Never publish that as fresh: mark
+  // the generation stale so counts.json tells the truth until a source lands and
+  // the change-trigger re-exports.
+  const anySourceAbsent = facadeSourceAbsent || anchorSourceAbsent;
+  writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale: anySourceAbsent, packsListing: allListed, skillsListing: skills, base, siteBase, marketplace: mp });
+  return { generatedAt, counts: catalog.counts, materials: materials.length, packs: allListed.length, marketplaceCount, stale: anySourceAbsent };
 }
 
-function runFixture({ fixture, siteBase, outDir, whitelist, generatedAt }) {
+function runFixture({ fixture, siteBase, outDir, whitelist, generatedAt, base = "" }) {
   const fx = JSON.parse(fs.readFileSync(fixture, "utf8"));
   // The fixture simulates the raw network listing — the same admission
   // predicate applies on both paths (one rule, two transports).
@@ -1062,6 +1290,8 @@ function runFixture({ fixture, siteBase, outDir, whitelist, generatedAt }) {
     ...projectionLossViolations("facades", fx.facadeProjection, "fixture://facades-catalog"),
     ...projectionLossViolations("data-anchors", fx.anchorProjection, "fixture://data-anchors-catalog"),
   ];
+  const baseViolation = privateSiteBaseViolation(siteBase);
+  if (baseViolation) gateViolations.push(baseViolation);
 
   if (fx.marketplaceCount != null && fx.marketplaceCount !== allListed.length) {
     gateViolations.push(`G1 packs: filtered listing=${allListed.length}, marketplace.json plugins=${fx.marketplaceCount}`);
@@ -1104,15 +1334,48 @@ function runFixture({ fixture, siteBase, outDir, whitelist, generatedAt }) {
     throw err;
   }
 
-  writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale: false, packsListing: allListed, skillsListing: skills });
+  writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale: false, packsListing: allListed, skillsListing: skills, base, siteBase, marketplace: fx.marketplace ?? null });
   return { generatedAt, counts: catalog.counts, materials: materials.length };
 }
 
-function writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale, packsListing, skillsListing = null, base = "" }) {
+// The dynamic manifest's plugin `source` is `./packs/<id>/v<version>`, relative
+// to /api/marketplace/ where it is served. A static copy at the site root would
+// resolve `./packs/...` against the root (a 404), so the published copy carries
+// absolute URLs pointing at the dynamic plugin trees (compat alias still live).
+export function marketplaceToStatic(mp, siteBase) {
+  const plugins = Array.isArray(mp?.plugins) ? mp.plugins : [];
+  const manifestUrl = siteBase ? `${String(siteBase).replace(/\/+$/, "")}/api/marketplace/marketplace.json` : null;
+  const publicOrigin = manifestUrl ? new URL(manifestUrl).origin : null;
+  return {
+    ...mp,
+    plugins: plugins.map((p) => {
+      if (!manifestUrl || typeof p?.source !== "string" || !p.source) return p;
+      let source = p.source;
+      try {
+        const resolved = new URL(p.source, manifestUrl);
+        // An absolute source carrying a loopback/private host is the polluted
+        // generation this fix exists for. Rebase it onto the public origin
+        // (keeping the path) instead of leaving it unreachable.
+        const host = resolved.hostname.toLowerCase().replace(/\.+$/, "");
+        source = privateHostReason(host) ? `${publicOrigin}${resolved.pathname}${resolved.search}${resolved.hash}` : resolved.href;
+      } catch {
+        // unparseable source: keep it verbatim rather than invent one
+      }
+      return { ...p, source };
+    }),
+  };
+}
+
+function writeArtifacts(outDir, { catalog, materialPages, infra, llms, generatedAt, stale, packsListing, skillsListing = null, base = "", siteBase = "", marketplace = null }) {
+  // The snapshot's `source` and every absolute URL must be the public base.
+  // `base` is the catalog loopback the exporter FETCHES from; publishing it
+  // (live 2026-12-04: "source": "http://127.0.0.1:3200") made client installs
+  // unreachable. Keep the two roles apart.
+  const publishedBase = siteBase || base;
   fs.mkdirSync(path.join(outDir, "materials"), { recursive: true });
   fs.writeFileSync(
     path.join(outDir, "snapshot.json"),
-    JSON.stringify({ generatedAt, source: base, admission: "public+non-unlisted+curated (loadListedPacks mirror)", count: packsListing?.length ?? catalog.counts.packs, stale, packs: packsListing ?? [] }, null, 2),
+    JSON.stringify({ generatedAt, source: publishedBase, admission: "public+non-unlisted+curated (loadListedPacks mirror)", count: packsListing?.length ?? catalog.counts.packs, stale, packs: packsListing ?? [] }, null, 2),
   );
   fs.writeFileSync(path.join(outDir, "catalog.json"), `${JSON.stringify(catalog, null, 2)}\n`);
   fs.writeFileSync(path.join(outDir, "llms.txt"), llms);
@@ -1125,11 +1388,13 @@ function writeArtifacts(outDir, { catalog, materialPages, infra, llms, generated
   );
   // skills listing rides the snapshot dir for audit (fallback + audit face)
   if (skillsListing) fs.writeFileSync(path.join(outDir, "skills-snapshot.json"), JSON.stringify({ generatedAt, count: skillsListing.length, skills: skillsListing }, null, 2));
+  // The static machine face; written only when the manifest was fetched (a
+  // stale replay carries the previous file forward instead, see runExport).
+  if (marketplace) fs.writeFileSync(path.join(outDir, "marketplace.json"), `${JSON.stringify(marketplaceToStatic(marketplace, publishedBase), null, 2)}\n`);
 }
 
 // CLI entry
-import { pathToFileURL } from "node:url";
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isEntrypoint(import.meta.url)) {
   const args = process.argv.slice(2);
   const USAGE =
     "usage: node scripts/plaza-export.mjs [--base <facet-url>] [--out <dir>] [--fixture <file>] [--allow-stale]\n" +

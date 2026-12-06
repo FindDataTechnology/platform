@@ -182,7 +182,7 @@ export type ServerMessage =
   | { type: "session_renamed"; id: string; title: string }
   | { type: "cron_jobs"; jobs: CronJob[] }
   | { type: "cron_status"; job: CronJob }
-  | { type: "cron_removed"; id: string }
+  | { type: "cron_removed"; jobId: string }
   | { type: "cron_fired"; id: string; prompt: string; state?: string }
   | { type: "cron_completed"; id: string; success?: boolean; state?: string; error?: string; completedAt?: string }
   | { type: "cron_added"; job: CronJob }
@@ -708,6 +708,12 @@ export interface CronJob {
   agentCount?: number | null;
   executionPolicy?: { allowParallel?: boolean; timeoutMinutes?: number; resultAggregation?: string } | null;
   targetAgents?: string[] | null;
+  /** Owning front-end tag (agent-fleet-core): { fleetId, memberId }. Present on
+   *  cadence jobs materialized by a fleet post — the /tasks source split. */
+  sourceTag?: { fleetId?: string | null; memberId?: string | null } | null;
+  /** Legacy fleet origin: pre-2026-10-24 records carry origin.fleet.* with
+   *  sourceTag:null. The engine's fleetTagOf falls back to it. */
+  origin?: { fleet?: { fleetId?: string | null; memberId?: string | null } | null } | null;
   paused: boolean;
   createdAt: string;
   lastRun: string | null;

@@ -181,7 +181,7 @@ function botConnected(bot) {
 // attack surface). Kept credentials from a previous install of the same bot
 // id are reattached (still born disabled) so an uninstall/reinstall cycle
 // does not demand re-entering the operator's setup.
-function installPackBot(packId, botEntry, report) {
+function installPackBot(packId, botEntry, report, sideEffects = { reloads: [], consumed: [] }) {
   const owner = botOwner(botEntry.id, packId);
   if (owner) {
     report.bots.push({
@@ -207,7 +207,9 @@ function installPackBot(packId, botEntry, report) {
     // an upgrade).
     const credentials = { ...existing.credentials, [PACK_BOT_CREDENTIAL_KEY]: meta };
     const bot = db.updateBot(botEntry.id, { name: botEntry.name, credentials });
-    bots.reload(bot);
+    // Runtime reload is deferred until the install transaction commits, so a
+    // rollback cannot leave the runtime aware of a row that no longer exists.
+    sideEffects.reloads.push(bot);
     report.bots.push({
       id: botEntry.id,
       name: botEntry.name,
@@ -232,7 +234,7 @@ function installPackBot(packId, botEntry, report) {
     enabled: false,
     ownerEmail: null,
   });
-  bots.reload(bot);
+  sideEffects.reloads.push(bot);
   const connected = botConnected(bot);
   report.bots.push({
     id: botEntry.id,
@@ -243,12 +245,9 @@ function installPackBot(packId, botEntry, report) {
       ? { reason: "channel credentials restored from a previous install; enable it in the bots panel to go live" }
       : { reason: "awaiting the operator's channel credentials (configure and enable it in the bots panel)" }),
   });
-  // Restored credentials are consumed by this row now; drop the ledger entry.
-  if (kept) {
-    const ledger = readKeptBotCredentials();
-    delete ledger[botEntry.id];
-    writeKeptBotCredentials(ledger);
-  }
+  // Restored credentials are consumed by this row now; drop the ledger entry
+  // only after the install commits (a rollback must not lose operator creds).
+  if (kept) sideEffects.consumed.push(botEntry.id);
 }
 
 // Materialize one MCP reference through the market install path. Returns a
@@ -277,7 +276,7 @@ export const connectPathForRef = credentialRefs.connectPathForRef;
 async function installMcpRef(ref, { user }) {
   const name = ref.registryName;
   const item = { name, status: "unavailable" };
-  const entry = await extensionStore.findMarketMcpEntry(name);
+  const entry = await extensionStore.findMarketMcpEntry(name, { face: ref.face === true });
   // Market entries install the same way whichever channel sourced the catalog
   // (fix-facet-catalog-install-parity) — the origin label is a channel fact,
   // not an admission decision.
@@ -344,6 +343,9 @@ export async function installPack({
   manifest,
   user,
   confirm = false,
+  // Upgrade prune (prune-pack-rows-on-upgrade): a dropped old entry the user
+  // edited is kept unless `force` — the same gate uninstall applies.
+  force = false,
   hooks = {},
   source = "market",
   // Team plugin references (add-fleet-plugin-declaration D1/D4): a pack may
@@ -421,52 +423,37 @@ export async function installPack({
     );
   }
   const ver = Number(version);
+  // The previous install's snapshot, read before the new rows land: what the
+  // upgrade prune compares the new manifest against (null on a first install).
+  const previous = db.getInstalledPack(packId);
+  // Downgrade gate (pack-installation spec: downgrade SHALL NOT be offered):
+  // installing an older version would prune rows only the newer version added
+  // (skills/bots are owned by the pack and swept on replace). Refuse unless the
+  // caller explicitly forces it — the same `force` uninstall/the prune gate uses.
+  if (previous && !force && ver < Number(previous.version)) {
+    throw Object.assign(
+      new Error(`Cannot downgrade pack '${packId}' from v${previous.version} to v${ver}; pass force to override`),
+      { status: 409, code: "pack-downgrade-refused", details: { installed: Number(previous.version), requested: ver } },
+    );
+  }
   const report = { skills: [], mcpServers: [], agents: [], bots: [] };
+  const pruned = { skills: [], bots: [], keptModified: [] };
   const effects = { mcpChanged: false, catalogChanged: false, botsChanged: false };
 
-  for (const skill of manifest.skills ?? []) {
-    const existing = db.getCustomSkill(skill.name);
-    if (existing && existing.originPackId !== packId) {
-      report.skills.push({
-        name: skill.name,
-        status: "skipped",
-        reason: "a skill with this name already exists and is not owned by this pack",
-      });
-      continue;
-    }
-    // files/frontmatter ride both write paths wholesale (`?? null` — an
-    // upgrade that drops a file clears it; updateCustomSkill treats undefined
-    // as untouched). The materializer/DB columns are 刀二's, unchanged.
-    const pkg = { files: skill.files ?? null, frontmatter: skill.frontmatter ?? null };
-    let row;
-    if (existing) {
-      db.updateCustomSkill(skill.name, { description: skill.description, content: skill.content, ...pkg });
-      row = db.stampSkillPackVersion(skill.name, ver);
-    } else {
-      row = db.addCustomSkill({
-        name: skill.name,
-        description: skill.description,
-        content: skill.content,
-        originPackId: packId,
-        originPackVersion: ver,
-        ...pkg,
-      });
-    }
-    skillMaterialize.writeSkill(row);
-    // Report disclosure (D5): fileCount + scriptFiles on tree skills only —
-    // legacy single-document rows keep their byte-identical shape.
-    const item = { name: skill.name, status: existing ? "replaced" : "installed" };
-    if (skill.files) {
-      item.fileCount = Object.keys(skill.files).length;
-      item.scriptFiles = skillScriptFiles(skill);
-    }
-    report.skills.push(item);
-  }
-
+  // ── Non-transactional side effects (shared / external) ──────────────────
+  // These run BEFORE the pack-owned transaction. A shared MCP server or a
+  // bench import is not the pack's own row, so failing here can never orphan
+  // a pack skill/bot. A shared MCP row that WAS added stays on a later
+  // failure (the spec forbids deleting shared resources); the failure report
+  // names it as applied.
+  const appliedSideEffects = [];
   for (const ref of manifest.mcpServers ?? []) {
     const item = await installMcpRef(ref, { user });
     report.mcpServers.push(item);
-    if (item.status === "installed") effects.mcpChanged = true;
+    if (item.status === "installed") {
+      effects.mcpChanged = true;
+      appliedSideEffects.push(`mcp:${item.name}`);
+    }
   }
 
   for (const agent of manifest.agents ?? []) {
@@ -486,16 +473,8 @@ export async function installPack({
     effects.catalogChanged = true;
   }
 
-  // Bot units (pack-bot-units): materialize into the cell's bot storage.
-  // Never fails the pack — a conflicting id skips with a reported reason.
-  for (const botEntry of manifest.bots ?? []) {
-    installPackBot(packId, botEntry, report);
-    effects.botsChanged = true;
-  }
-
   // Bench ability (add-pack-bench-ability): report only. A bench entry that
-  // cannot land never fails the pack — skills/MCP/agents/bots already
-  // materialized, and the status names exactly what is absent.
+  // cannot land never fails the pack — the status names exactly what is absent.
   const benchItem = await installBenchEntry({
     manifest,
     db,
@@ -545,14 +524,154 @@ export async function installPack({
       report.connector = { connected: false, unresolved: [], optionalUnmet: [], pendingGrant: [], error: e?.message || String(e) };
     }
   }
-  const installed = db.upsertInstalledPack({
-    packId,
-    name: manifest.name,
-    version: ver,
-    manifest,
-    report,
-    source: provenance,
-  });
+
+  // ── Pack-owned writes: all-or-nothing, installed row last ───────────────
+  // Skill rows + materialized files, bot rows, the upgrade prune, and the
+  // installed_packs row commit together. A throw rolls the DB back; the catch
+  // re-syncs the filesystem to the restored rows, so no callable skill or bot
+  // can survive a failed install. Runtime/ledger side effects are deferred
+  // until after the commit for the same reason.
+  const touchedSkills = new Set();
+  const botSideEffects = { reloads: [], consumed: [] };
+  let droppedBots = [];
+  let installed;
+  try {
+    installed = db.runInTransaction(() => {
+      for (const skill of manifest.skills ?? []) {
+        const existing = db.getCustomSkill(skill.name);
+        if (existing && existing.originPackId !== packId) {
+          report.skills.push({
+            name: skill.name,
+            status: "skipped",
+            reason: "a skill with this name already exists and is not owned by this pack",
+          });
+          continue;
+        }
+        // files/frontmatter ride both write paths wholesale (`?? null` — an
+        // upgrade that drops a file clears it; updateCustomSkill treats
+        // undefined as untouched). The materializer/DB columns are 刀二's.
+        const pkg = { files: skill.files ?? null, frontmatter: skill.frontmatter ?? null };
+        let row;
+        if (existing) {
+          db.updateCustomSkill(skill.name, { description: skill.description, content: skill.content, ...pkg });
+          row = db.stampSkillPackVersion(skill.name, ver);
+        } else {
+          row = db.addCustomSkill({
+            name: skill.name,
+            description: skill.description,
+            content: skill.content,
+            originPackId: packId,
+            originPackVersion: ver,
+            ...pkg,
+          });
+        }
+        // Tracked before the file write: a throw here must still remove this
+        // skill's materialized dir during rollback compensation.
+        touchedSkills.add(skill.name);
+        skillMaterialize.writeSkill(row);
+        // Report disclosure (D5): fileCount + scriptFiles on tree skills only —
+        // legacy single-document rows keep their byte-identical shape.
+        const item = { name: skill.name, status: existing ? "replaced" : "installed" };
+        if (skill.files) {
+          item.fileCount = Object.keys(skill.files).length;
+          item.scriptFiles = skillScriptFiles(skill);
+        }
+        report.skills.push(item);
+      }
+
+      // Bot units (pack-bot-units): materialize into the cell's bot storage.
+      // Never fails the pack on a conflict — an id conflict skips with a
+      // reported reason; a real DB failure rolls everything back.
+      for (const botEntry of manifest.bots ?? []) {
+        installPackBot(packId, botEntry, report, botSideEffects);
+        effects.botsChanged = true;
+      }
+
+      // Upgrade prune (prune-pack-rows-on-upgrade): rows the pack owned under
+      // the PREVIOUS manifest that the new one no longer declares are removed —
+      // the pack's callable set after an upgrade equals its new declaration. A
+      // dropped entry the user edited is kept (reported in keptModified) unless
+      // `force`, exactly as uninstall refuses to destroy user edits. Pack-owned
+      // rows only: a foreign skill/bot id never carries this pack's origin.
+      if (previous) {
+        const oldManifest = previous.manifest ?? {};
+        const declaredSkills = new Set((manifest.skills ?? []).map((s) => s.name));
+        const oldSkills = new Map((oldManifest.skills ?? []).map((s) => [s.name, s]));
+        for (const { name } of db.listCustomSkillsByPack(packId)) {
+          if (declaredSkills.has(name)) continue;
+          // listCustomSkillsByPack returns raw rows (files/frontmatter as JSON
+          // text); re-read decoded so the comparison matches uninstallPreview's.
+          const row = db.getCustomSkill(name);
+          const snapshot = oldSkills.get(name);
+          // No snapshot (an orphan from a version older than the recorded
+          // manifest) has no "user edit" baseline — it is pruned as stale.
+          if (snapshot && !force && skillModified(row, snapshot)) {
+            pruned.keptModified.push(name);
+            continue;
+          }
+          touchedSkills.add(name);
+          db.deleteCustomSkill(name);
+          skillMaterialize.removeSkill(row);
+          pruned.skills.push(name);
+        }
+        const declaredBots = new Set((manifest.bots ?? []).map((b) => b.id));
+        droppedBots = packOwnedBots(packId, oldManifest).filter(({ entry }) => !declaredBots.has(entry.id));
+        pruned.bots = droppedBots.map(({ entry }) => entry.id);
+        // Row deletes are part of the transaction; stop/ledger side effects
+        // are deferred until after the commit (see below).
+        for (const { row } of droppedBots) db.deleteBot(row.id);
+      }
+      report.pruned = pruned;
+
+      // LAST: the installed row is the durable "this pack is installed" fact.
+      return db.upsertInstalledPack({
+        packId,
+        name: manifest.name,
+        version: ver,
+        manifest,
+        report,
+        source: provenance,
+      });
+    });
+  } catch (err) {
+    // The transaction rolled back. Re-sync materialized skill files to the
+    // restored rows: an added skill's file goes, a replaced or pruned one is
+    // rewritten from its old row.
+    for (const name of touchedSkills) {
+      try {
+        const row = db.getCustomSkill(name);
+        if (row) skillMaterialize.writeSkill(row);
+        else skillMaterialize.removeSkill({ name, originPackId: packId });
+      } catch (e) {
+        console.warn(`[packs] failed to restore skill "${name}" after a rolled-back install: ${e.message}`);
+      }
+    }
+    err.details = {
+      ...(err.details ?? {}),
+      // External side effects are not pack-owned; name what already happened
+      // instead of pretending a rolled-back install changed nothing.
+      applied: appliedSideEffects,
+      notApplied: ["pack-owned rows: rolled back", "installed_packs: not written"],
+      external: {
+        mcpServers: report.mcpServers,
+        bench: report.bench ?? null,
+        connector: report.connector ?? null,
+      },
+    };
+    throw err;
+  }
+
+  // Committed. Deferred runtime/ledger side effects are applied now, so a
+  // rollback can never leave the runtime or the detach ledger ahead of the DB.
+  for (const bot of botSideEffects.reloads) {
+    try { bots.reload(bot); } catch (e) { console.warn(`[packs] bot reload failed: ${e.message}`); }
+  }
+  if (botSideEffects.consumed.length) {
+    const ledger = readKeptBotCredentials();
+    for (const id of botSideEffects.consumed) delete ledger[id];
+    writeKeptBotCredentials(ledger);
+  }
+  if (droppedBots.length) detachBotRowsAfterDelete(droppedBots);
 
   // Downstream refreshes: MCP configs reach dsh through the profile patch;
   // pack agents reach the picker through the catalog's pack source, and their
@@ -563,7 +682,48 @@ export async function installPack({
   if (effects.catalogChanged) {
     hooks.onCatalogChanged?.();
   }
+  if (pruned.bots.length > 0) hooks.onBotsChanged?.();
   return { report, installed, effects };
+}
+
+// True when the row drifted from the installed snapshot — body, auxiliary
+// files, or frontmatter (add-packaged-skills D8). Shared by uninstallPreview
+// and the upgrade prune so both answer "did the user edit this?" identically.
+function skillModified(row, snapshot) {
+  return (
+    row.content !== snapshot.content ||
+    JSON.stringify(row.files ?? null) !== JSON.stringify(snapshot.files ?? null) ||
+    JSON.stringify(row.frontmatter ?? null) !== JSON.stringify(snapshot.frontmatter ?? null)
+  );
+}
+
+// Stop and delete pack-owned bot rows, stashing the operator's channel
+// credentials in the detach ledger first (a later install of the same id
+// reattaches them). Shared by uninstall and the upgrade prune.
+function detachBotRows(owned) {
+  if (owned.length === 0) return;
+  const ledger = readKeptBotCredentials();
+  for (const { entry, row } of owned) {
+    const operatorPart = operatorCredentials(row);
+    if (Object.keys(operatorPart).length > 0) ledger[entry.id] = operatorPart;
+    bots.stop(row.id);
+    db.deleteBot(row.id);
+  }
+  writeKeptBotCredentials(ledger);
+}
+
+// Side effects for rows the install transaction already deleted (the upgrade
+// prune): stop the runtime entry and stash the operator's credentials in the
+// detach ledger. Run only after the commit so a rollback stays clean.
+function detachBotRowsAfterDelete(owned) {
+  if (owned.length === 0) return;
+  const ledger = readKeptBotCredentials();
+  for (const { entry, row } of owned) {
+    const operatorPart = operatorCredentials(row);
+    if (Object.keys(operatorPart).length > 0) ledger[entry.id] = operatorPart;
+    bots.stop(row.id);
+  }
+  writeKeptBotCredentials(ledger);
 }
 
 // ── Uninstall (unsubscribe) ──────────────────────────────────────────────────
@@ -595,13 +755,7 @@ export function uninstallPreview(packId) {
   for (const s of manifest.skills ?? []) {
     const row = db.getCustomSkill(s.name);
     if (row?.originPackId !== packId) continue;
-    // add-packaged-skills D8: "modified" covers the whole stored shape — body,
-    // auxiliary files, frontmatter — any drift from the installed snapshot
-    // warns (JSON key order is stable here: both sides round-trip the stored
-    // manifest / row exactly as written).
-    const filesChanged = JSON.stringify(row.files ?? null) !== JSON.stringify(s.files ?? null);
-    const fmChanged = JSON.stringify(row.frontmatter ?? null) !== JSON.stringify(s.frontmatter ?? null);
-    if (row.content !== s.content || filesChanged || fmChanged) modifiedSkills.push(s.name);
+    if (skillModified(row, s)) modifiedSkills.push(s.name);
   }
   const ownedBots = packOwnedBots(packId, manifest);
   return {
@@ -649,16 +803,7 @@ export function uninstallPack({ packId, force = false, hooks = {} }) {
   skillMaterialize.removePackSkills(packId);
   // Pack-owned bot rows: stop the runtime entry, stash the operator's
   // channel credentials in the detach ledger, then delete the row.
-  if (preview.bots.length > 0) {
-    const ledger = readKeptBotCredentials();
-    for (const { entry, row } of packOwnedBots(packId, manifest)) {
-      const operatorPart = operatorCredentials(row);
-      if (Object.keys(operatorPart).length > 0) ledger[entry.id] = operatorPart;
-      bots.stop(row.id);
-      db.deleteBot(row.id);
-    }
-    writeKeptBotCredentials(ledger);
-  }
+  if (preview.bots.length > 0) detachBotRows(packOwnedBots(packId, manifest));
   const hadAgents = (manifest.agents ?? []).length > 0;
   db.deleteInstalledPack(packId);
   // The pack is gone, so its declared bindings are history, not requirements —

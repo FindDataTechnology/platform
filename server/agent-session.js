@@ -13,6 +13,7 @@ import * as dshProfile from "../dsh-profile.js";
 import { modelEffortKey, resolvePersistedEffort } from "./effort-gate.js";
 import { createCatalogRestartRetry } from "../lib/catalog-restart-retry.js";
 import { composeArtifactContract } from "../lib/artifact-contract.js";
+import { redactDetail } from "../lib/error-redaction.js";
 import { decide, capabilitiesFor } from "../lib/config-apply.js";
 import path from "node:path";
 import fs, { constants as fsConstants } from "node:fs/promises";
@@ -43,7 +44,7 @@ export async function validateWorkspace(input) {
   } catch (err) {
     return {
       ok: false,
-      error: err.code === "ENOENT" ? `No such directory: ${raw}` : `Cannot read ${raw}: ${err.message}`,
+      error: err.code === "ENOENT" ? `No such directory: ${raw}` : `Cannot read ${raw}: ${redactDetail(err.message)}`,
     };
   }
   try {
@@ -273,7 +274,7 @@ async function switchEffortToInner(effort) {
     return { ok: true };
   } catch (err) {
     console.error("[dsh] thinking-level switch failed:", err.message);
-    return { ok: false, error: err.message };
+    return { ok: false, error: redactDetail(err.message) };
   }
 }
 
@@ -373,7 +374,7 @@ async function switchModelToInner(id, { force = false } = {}) {
     return { ok: true };
   } catch (err) {
     console.error("[dsh] model switch failed:", err.message);
-    return { ok: false, error: err.message };
+    return { ok: false, error: redactDetail(err.message) };
   }
 }
 
@@ -450,16 +451,22 @@ function catalogAgentForPreset(presetId) {
 // applying one restarts the child (the shared path for model/workspace/preset
 // switches) and takes effect on the next session. `local` restores the
 // deployment's persisted preset, dropping a pack persona.
-// The preset a switch back to `local` restores. A selected pack agent also
-// lands in `agent.preset` (that is what a restart composes), so the pick made
-// before the pack is parked here — otherwise returning to `local` would
-// re-select the pack and the picker would name an agent the persona is not.
+// The preset a switch back to `local` restores: the account's own choice that
+// is NOT a focused persona. A pack agent (and the deployment's built-in
+// steward) lands in `agent.preset` while selected, and it already has its OWN
+// picker row — so `local` must not resolve to it, or the plain-assistant row
+// and the persona row would name the same runtime and clicking one would look
+// like a no-op (first-agent-default: measured 2026-12-02 — `local` resolved to
+// the steward, the switch short-circuited, and the header flipped to a persona
+// the preset was still not).
 const OWN_PRESET_KEY = "agent.preset.own";
 
 function ownPreset() {
   const persisted = ctx.db.getPreference("agent.preset");
   if (persisted && !dshProfile.hasCatalogAgentPreset(persisted)) return persisted;
-  return ctx.db.getPreference(OWN_PRESET_KEY) || dshProfile.DEFAULT_AGENT_PRESET;
+  const own = ctx.db.getPreference(OWN_PRESET_KEY);
+  if (own && !dshProfile.hasCatalogAgentPreset(own)) return own;
+  return dshProfile.DEFAULT_AGENT_PRESET;
 }
 
 // `ws` is optional: server-driven callers (intent-onboarding's provisioning
@@ -511,6 +518,14 @@ async function switchAgentToInner(id, ws, { user = null, onError = null } = {}) 
       // switch and the persisted preference speak the roster's language).
       const localPreset = isPack ? dshProfile.rosterPresetId(id) : ownPreset();
     if (localPreset !== ctx.currentPreset) {
+      // A persona switch needs a blank session (dsh refuses to recompose one
+      // that has produced turns). Rather than failing the pick — the measured
+      // 2026-12-02 shape: a toast naming nothing the user could do — start the
+      // new conversation the change requires and apply it there. The current
+      // conversation stays on disk and is reachable from the session list.
+      if (currentSessionHasTurns()) {
+        await startNewSession(ws).catch(() => null);
+      }
       const r = await switchPresetToInner(localPreset);
       if (!r.ok) {
         // Always name a reason: a bare false reaches socket-less callers as an
@@ -522,6 +537,9 @@ async function switchAgentToInner(id, ws, { user = null, onError = null } = {}) 
     }
   }
   if (id === ctx.currentAgentId) return true;
+  // `local` restores the account's own preset: make that explicit too, or the
+  // next boot would treat the restored value as the old automatic default.
+  if (id === "local") markPresetExplicit(ctx.currentPreset);
   ctx.currentAgentId = id;
   ctx.broadcast({ type: "agent_changed", id });
   return true;
@@ -736,9 +754,9 @@ function flushCatalogPresetRestart({ inline = false } = {}) {
 // a first message: the agent cannot follow up on anything it just said. Reads the
 // host's SQLite mirror (the store of record for chat history), which already
 // contains the prompt being answered by the time the stream starts.
-function remoteForkMessages() {
+function remoteForkMessages(sessionId) {
   try {
-    const rows = ctx.db?.getChatMessages?.(chatHistory.currentSessionId()) || [];
+    const rows = ctx.db?.getChatMessages?.(sessionId) || [];
     const turns = rows
       .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
       .slice(-REMOTE_FORK_HISTORY_MAX)
@@ -778,10 +796,10 @@ async function streamRemoteChat(entry, text, explicitSessionId = null) {
   // A fork has no system prompt of its own; give it the catalog entry's identity
   // so it answers as the named agent rather than as a bare model.
   const messages = [
-    ...(entry.description
-      ? [{ role: "system", content: composeArtifactContract({ agentName: entry.name || entry.id, agentDescription: entry.description }) }]
-      : []),
-    ...(remoteForkMessages() || [{ role: "user", content: text }]),
+    // Unconditional per agent-catalog spec: every fork ends with a system
+    // message naming the entry, with or without a description.
+    ...[{ role: "system", content: composeArtifactContract({ agentName: entry.name || entry.id, agentDescription: entry.description ?? "" }) }],
+    ...(remoteForkMessages(sessionId) || [{ role: "user", content: text }]),
   ];
   let assistantText = "";
   try {
@@ -829,7 +847,7 @@ async function streamRemoteChat(entry, text, explicitSessionId = null) {
     // with `done`; a follow-up abort error would land in the NEW transcript.
     if (!abort.aborted) {
       console.error(`Remote agent '${entry.id}' error:`, err.message);
-      ctx.sendToViewers(sessionId, { type: "error", message: err.message });
+      ctx.sendToViewers(sessionId, { type: "error", message: redactDetail(err.message) });
     }
   } finally {
     clearTimeout(timeout);
@@ -898,7 +916,7 @@ async function streamA2aChat(entry, text, explicitSessionId = null) {
   } catch (err) {
     if (!abort.aborted) {
       console.error(`A2A agent '${entry.id}' error:`, err.message);
-      ctx.sendToViewers(sessionId, { type: "error", message: err.message });
+      ctx.sendToViewers(sessionId, { type: "error", message: redactDetail(err.message) });
     }
   } finally {
     const ownsTurn = ctx.activeRemoteTurnAbort === abort;
@@ -982,7 +1000,7 @@ async function handleNewCommand(ws) {
       ws.send(JSON.stringify({ type: "command_use", name: "new", args: "", message: "Started a new chat" }));
     }
   } catch (err) {
-    ws.send(JSON.stringify({ type: "error", message: err.message }));
+    ws.send(JSON.stringify({ type: "error", message: redactDetail(err.message) }));
   }
 }
 
@@ -1054,9 +1072,97 @@ function logConfigApply(dimension, decision) {
   console.log(`[config-apply] ${dimension} → ${decision.surface} (${decision.reason})`);
 }
 
-async function switchPresetToInner(id) {
+// A preset change the USER made — as opposed to the boot's first-agent
+// resolution. `agent.preset.explicit` is what the next boot reads to tell the
+// two apart: without it, a user who deliberately picked the plain `standard`
+// assistant would be silently migrated back to the steward (first-agent-default).
+function markPresetExplicit(id) {
+  try {
+    ctx.db.setPreference("agent.preset.explicit", id);
+  } catch (e) {
+    console.warn(`[dsh] could not record the explicit preset choice: ${e?.message || e}`);
+  }
+}
+
+// Commit a successful switch: persist, report, and keep the header label in
+// sync. `currentAgentId` used to be left alone here, so switching from a pack
+// persona back to the plain assistant kept naming the departed persona until a
+// reload (measured 2026-12-02 on prod).
+function commitPresetChoice(id) {
+  if (ctx.currentPreset !== id) {
+    ctx.db.setPreference("agent.preset", id);
+    ctx.currentPreset = id;
+    // Content of the turn tokens/personas the picker shows changes with the
+    // preset; the client re-reads the roster after the switch (the pending
+    // window is what drives that), so nothing else is needed here.
+  }
+  markPresetExplicit(id);
+  commitAgentForPreset(id);
+  ctx.broadcast({ type: "current_preset", id });
+  // Roster re-push: the switch changes which rows are visible (a focused
+  // persona shares its row with the agent roster) and a client that missed the
+  // initial roster self-heals here. The host owns the payload (ws.js), so the
+  // context may not expose it (unit fakes, the runner) — absence is fine.
+  if (typeof ctx.presetsMessage === "function") {
+    void ctx
+      .presetsMessage()
+      .then((msg) => msg && ctx.broadcast(msg))
+      .catch(() => {});
+  }
+}
+
+// The agent label implied by a preset, applied when it actually differs. A
+// preset with no catalog entry implies `local`; reconciling that here also
+// makes the picker agree with the runtime after a focused→plain switch.
+function commitAgentForPreset(presetId) {
+  const implied = catalogAgentForPreset(presetId);
+  if (implied && implied !== ctx.currentAgentId) {
+    ctx.currentAgentId = implied;
+    ctx.broadcast({ type: "agent_changed", id: implied });
+  }
+}
+
+// User-facing text for the framework's blank-session-only refusal. The raw
+// string ("This session has already started") leaked into a toast with no
+// remedy; this one names the action that works (first-agent-default D3).
+function sessionStartedMessage(err) {
+  const raw = String(err?.message || err || "");
+  if (/already started|agent-preset\/locked/i.test(raw)) {
+    return "这个对话已经开始了，换个助手会另开一个新对话";
+  }
+  return raw;
+}
+
+// Does the session the runtime is pointed at already hold turns? That is the
+// framework's own condition for refusing a preset recomposition, so the host
+// asks it up front instead of sending a request it knows will be refused.
+function currentSessionHasTurns() {
+  try {
+    const rows = ctx.db?.getChatMessages?.(chatHistory.currentSessionId()) || [];
+    return rows.some((m) => (m.role === "user" || m.role === "assistant") && String(m.content ?? "").trim());
+  } catch {
+    return true; // unknown ⇒ assume locked; the caller falls back to the honest error
+  }
+}
+
+// Scoped MCP union (cell-mcp-scoped-isolation D4): the preset ids whose
+// private servers must survive this patch write — every preset parked/live on
+// the child plus whatever this call is adding. Off-mode writers ignore the
+// option entirely (byte-identical composition).
+function activePresetsOf(...extra) {
+  const parked = ctx.dshBridge?.activePresetIds?.() ?? [];
+  return [...new Set([...parked, ...extra.filter(Boolean)])];
+}
+
+async function switchPresetToInner(id, { freshSession = false } = {}) {
   if (ctx.isStreaming) {
     return { ok: false, error: "Cannot change the agent mode while the agent is responding" };
+  }
+  // The framework refuses a recomposition on a session that has turns; the
+  // caller (switchAgentToInner) has already opened a fresh one when the pick
+  // came mid-conversation. Without that the refusal below stays honest.
+  if (freshSession && currentSessionHasTurns()) {
+    await startNewSession(null).catch(() => null);
   }
   if (id === ctx.currentPreset) return { ok: true };
   const roster = await getAgentPresets();
@@ -1102,13 +1208,11 @@ async function switchPresetToInner(id) {
     try {
       await ctx.dshBridge.selectPreset({ sessionId: ctx.dshSessionId, presetId: id });
       logConfigApply("preset", decision);
-      ctx.db.setPreference("agent.preset", id);
-      ctx.currentPreset = id;
-      ctx.broadcast({ type: "current_preset", id });
+      commitPresetChoice(id);
       return { ok: true };
     } catch (err) {
       console.error("[dsh] preset select failed:", err.message);
-      return { ok: false, error: err.message };
+      return { ok: false, error: sessionStartedMessage(err) };
     }
   }
   try {
@@ -1119,27 +1223,31 @@ async function switchPresetToInner(id) {
     // spawn, so the same-path rewrite IS the delivery (design D2). The overlay/
     // groups/owner reproduce the runtime's effective profile so nothing the
     // current identity narrowed re-opens.
-    await dshProfile.writeMcpPatch({
+    await (ctx.composeMcpPatch ?? ((w) => w()))(() => dshProfile.writeMcpPatch({
+        // This runs on a live runtime (preset switch, cron, overlay, worker slot),
+      // so it is the deferred tier by definition. Without it the write puts every
+      // remote entry back at the 4s READY budget and large servers never register.
+      deferredTier: true,
       mcpOverlay: ctx.runtimeMcpOverlay ?? null,
       userGroups: ctx.runtimeOwnerGroups ?? null,
       ownerEmail: ctx.runtimeOwnerEmail,
       agentPreset: id,
+      activePresets: activePresetsOf(id),
+      streamingPresets: dshProfile.streamingPresetIdsOf(ctx),
       // Tool-description enrichment switch (add-tool-description-enrichment
       // D5): per-owner preference, default on; absent pref = enabled.
       enrichmentEnabled: ctx.db.getPreference("tool.description.enrichment") !== "false",
       // The lane's outputs must land in the workspace the runtime actually
       // serves from (it can change); the bridge's cwd IS that value.
       workspace: ctx.dshBridge?.getCwd?.() ?? null,
-    });
+    }));
     await dshProfile.writeSkillsPatch({ agentPreset: id });
     await restartWhenFree(() => ctx.dshBridge.restart({ agentPreset: id }));
     logConfigApply("preset", decision);
     // Restart succeeded — the choice is now the deployment default. Persisted
     // AFTER the restart so a failed restart leaves the previous preference
     // (still reported as current) untouched.
-    ctx.db.setPreference("agent.preset", id);
-    ctx.currentPreset = id;
-    ctx.broadcast({ type: "current_preset", id });
+    commitPresetChoice(id);
     return { ok: true };
   } catch (err) {
     console.error("[dsh] preset switch failed:", err.message);
@@ -1147,18 +1255,24 @@ async function switchPresetToInner(id) {
     // runs the old preset — restore them to the live preset so a failed
     // switch is not half-applied (the next boot re-derives regardless).
     try {
-      await dshProfile.writeMcpPatch({
+      await (ctx.composeMcpPatch ?? ((w) => w()))(() => dshProfile.writeMcpPatch({
+        // This runs on a live runtime (preset switch, cron, overlay, worker slot),
+      // so it is the deferred tier by definition. Without it the write puts every
+      // remote entry back at the 4s READY budget and large servers never register.
+      deferredTier: true,
         mcpOverlay: ctx.runtimeMcpOverlay ?? null,
         userGroups: ctx.runtimeOwnerGroups ?? null,
         ownerEmail: ctx.runtimeOwnerEmail,
         agentPreset: ctx.currentPreset,
+        activePresets: activePresetsOf(ctx.currentPreset),
+        streamingPresets: dshProfile.streamingPresetIdsOf(ctx),
         enrichmentEnabled: ctx.db.getPreference("tool.description.enrichment") !== "false",
-      });
+      }));
       await dshProfile.writeSkillsPatch({ agentPreset: ctx.currentPreset });
     } catch (restoreErr) {
       console.warn(`[dsh] preset switch patch restore failed: ${restoreErr.message}`);
     }
-    return { ok: false, error: err.message };
+    return { ok: false, error: redactDetail(err.message) };
   }
 }
 
@@ -1180,11 +1294,11 @@ async function restartWhenFree(restart, { attempts = 3 } = {}) {
   }
 }
 
-async function switchPresetTo(id) {
+async function switchPresetTo(id, options = {}) {
   if (ctx.runExclusiveRuntimeMutation) {
-    return ctx.runExclusiveRuntimeMutation(() => switchPresetToInner(id));
+    return ctx.runExclusiveRuntimeMutation(() => switchPresetToInner(id, options));
   }
-  return switchPresetToInner(id);
+  return switchPresetToInner(id, options);
 }
 
 // ── Permission preset (sandbox + approval mode) ──────────────────────────────
@@ -1251,7 +1365,7 @@ async function switchPermissionTo(name, { acknowledge = false } = {}) {
     return { ok: true };
   } catch (err) {
     console.error("[dsh] permission switch failed:", err.message);
-    return { ok: false, error: err.message };
+    return { ok: false, error: redactDetail(err.message) };
   }
 }
 
@@ -1311,7 +1425,7 @@ async function togglePluginBundle(name, enabled) {
     return { ok: true, application: r?.application ?? "applied" };
   } catch (err) {
     console.error("[dsh] plugin toggle failed:", err.message);
-    return { ok: false, error: err.message };
+    return { ok: false, error: redactDetail(err.message) };
   }
 }
 
@@ -1372,16 +1486,18 @@ async function switchWorkspaceToInner(input) {
   try {
     await restartWhenFree(() => ctx.dshBridge.restart({ cwd: v.path }));
   } catch (err) {
-    console.error("[dsh] workspace switch failed:", err.message);
+    console.error("[dsh] workspace switch failed:", redactDetail(err.message));
     // Best-effort return to the directory that was known to work; if that also
     // fails the bridge's own backoff ladder owns recovery from here.
     try {
       await restartWhenFree(() => ctx.dshBridge.restart({ cwd: previous }));
       persistCurrentWorkspace(previous);
     } catch (restoreErr) {
-      console.error("[dsh] workspace restore failed:", restoreErr.message);
+      console.error("[dsh] workspace restore failed:", redactDetail(restoreErr.message));
     }
-    return { ok: false, error: `Could not start the agent in ${v.path}: ${err.message}` };
+    // The selected path is the caller's own input; the underlying bridge error
+    // can name internal binaries/dirs, so it stays in the log.
+    return { ok: false, error: "Could not start the agent in the selected workspace", code: "workspace_start_failed" };
   }
   pushRecent(v.path);
   persistCurrentWorkspace(v.path);
@@ -1468,14 +1584,20 @@ function listWorkspaces() {
         console.warn(`[chat] focused skills patch for ${preset} failed (turn continues): ${e?.message || e}`);
       }
       try {
-        await dshProfile.writeMcpPatch({
+        await (ctx.composeMcpPatch ?? ((w) => w()))(() => dshProfile.writeMcpPatch({
+        // This runs on a live runtime (preset switch, cron, overlay, worker slot),
+      // so it is the deferred tier by definition. Without it the write puts every
+      // remote entry back at the 4s READY budget and large servers never register.
+      deferredTier: true,
           mcpOverlay: ctx.runtimeMcpOverlay ?? null,
           userGroups: ctx.runtimeOwnerGroups ?? null,
           ownerEmail: ctx.runtimeOwnerEmail,
           agentPreset: preset,
+          activePresets: activePresetsOf(preset),
+          streamingPresets: dshProfile.streamingPresetIdsOf(ctx),
           enrichmentEnabled: ctx.db?.getPreference?.("tool.description.enrichment") !== "false",
           workspace: bridge.getCwd?.() ?? null,
-        });
+        }));
       } catch (e) {
         console.warn(`[chat] focused mcp patch for ${preset} failed (turn continues): ${e?.message || e}`);
       }

@@ -5,13 +5,28 @@
 // failure). Status transitions still broadcast as documents_status WS events
 // as a consistency mechanism.
 
+import path from "node:path";
 import { removeUploadDir, saveUploadFile } from "./files.js";
+import { storeDir } from "../../paths.js";
 // The semantic-rung settings live in the search module, not in documents.js:
 // they gate retrieval and embedding, not ingestion.
 import * as librarySearch from "../../documents-search.js";
+import { publicErrorFor, redactDetail } from "../../lib/error-redaction.js";
+import { createDiskMeter, overDiskError } from "../../gateway/cell-disk.js";
+
+// This route runs inside the cell process, so the cell's own disk budget is
+// readable here: growth stops at this upload, never at spawn.
+const cellDiskMeter = createDiskMeter();
 
 export function registerDocumentRoutes(ctx) {
   const { app, db, documents, collections, upload } = ctx;
+  // Documents are per-owner. auth-off dev has no identity: keep the legacy
+  // single-user behaviour (null = no filter); every authenticated request gets
+  // an owner and sees only its own rows.
+  const ownerOf = (req) => {
+    const email = req.user?.email ? String(req.user.email).trim().toLowerCase() : "";
+    return email || null;
+  };
 
   app.post("/api/documents", upload.single("file"), async (req, res) => {
     // The accountless demo pod accepts no uploads (openspec: mp-demo-sandbox):
@@ -28,14 +43,19 @@ export function registerDocumentRoutes(ctx) {
       if (!req.file && !type) {
         return res.status(400).json({ error: "Missing file or type" });
       }
+      const resolvedType = req.file ? documents.typeForFilename(req.file.originalname) : type;
+      if (req.file && !resolvedType) {
+        return res.status(415).json({ error: `Unsupported file type: ${req.file.originalname}` });
+      }
 
       const result = await documents.addDocument({
         id,
         name: req.file ? req.file.originalname : name,
-        type: req.file ? documents.typeForFilename(req.file.originalname) : type,
+        type: resolvedType,
         buffer: req.file?.buffer,
         content: req.body.content,
         url: req.body.url,
+        owner: ownerOf(req),
       });
 
       // Persist the original alongside ingestion so the composer chip can
@@ -43,6 +63,12 @@ export function registerDocumentRoutes(ctx) {
       // stored even when extraction failed — the case where a user most wants
       // to open the source. Best-effort: a write failure must not fail the
       // attachment, whose real job (ingestion) already happened.
+      // An over cell still talks (spawn no longer refuses), but a new heavy
+      // write is refused HERE — the right place to stop growth (2026-12-05).
+      if (req.file) {
+        const reading = await cellDiskMeter.read(path.dirname(storeDir("data")));
+        if (reading.state === "over") throw overDiskError(reading, ownerOf(req) ?? "cell");
+      }
       let preview = null;
       if (req.file) {
         try {
@@ -59,35 +85,41 @@ export function registerDocumentRoutes(ctx) {
       }
       res.json({ ...result, preview });
     } catch (err) {
-      res.status(err.status || 500).json({ error: err.message });
+      const { status, body } = publicErrorFor(err);
+      res.status(status).json(body);
     }
   });
 
-  app.get("/api/documents", (_req, res) => {
-    res.json({ documents: documents.listDocuments() });
+  app.get("/api/documents", (req, res) => {
+    res.json({ documents: documents.listDocuments(ownerOf(req)) });
   });
 
   app.get("/api/documents/:id", async (req, res) => {
     try {
-      const content = await documents.getDocumentContent(req.params.id);
+      const content = await documents.getDocumentContent(req.params.id, ownerOf(req));
       if (content === null) return res.status(404).json({ error: "Not found" });
       res.json({ content });
     } catch (err) {
-      res.status(err.status || 500).json({ error: err.message });
+      const { status, body } = publicErrorFor(err);
+      res.status(status).json(body);
     }
   });
 
   app.delete("/api/documents/:id", async (req, res) => {
-    const removed = await documents.removeDocument(req.params.id);
+    const removed = await documents.removeDocument(req.params.id, ownerOf(req));
     // Removing the document removes its stored attachment original too, so a
     // delete never orphans bytes on disk (idempotent; refuses unsafe keys).
     // Best-effort AND guarded: Express 4 does not catch a rejected async
     // handler, and nothing upstream handles unhandled rejections, so an fs
     // error here (EBUSY while the preview still streams the file, EPERM) would
     // take the whole server down for a delete that already succeeded.
-    await removeUploadDir(req.params.id).catch((err) => {
-      console.error(`[documents] removing stored original failed: ${err.message}`);
-    });
+    // Only a deletion that actually removed an owned row may touch the stored
+    // original; a foreign/unknown id is a 404 with no filesystem side effect.
+    if (removed) {
+      await removeUploadDir(req.params.id).catch((err) => {
+        console.error(`[documents] removing stored original failed: ${err.message}`);
+      });
+    }
     res.status(removed ? 200 : 404).json({ removed });
   });
 
@@ -110,7 +142,8 @@ export function registerDocumentRoutes(ctx) {
       const collection = await collections.createCollection({ name, description, projectId: projectId ?? null });
       res.json(collection);
     } catch (err) {
-      res.status(err.status || 500).json({ error: err.message });
+      const { status, body } = publicErrorFor(err);
+      res.status(status).json(body);
     }
   });
 
@@ -120,7 +153,8 @@ export function registerDocumentRoutes(ctx) {
       const collection = await collections.renameCollection(req.params.id, { name, description });
       res.json(collection);
     } catch (err) {
-      res.status(err.status || 500).json({ error: err.message });
+      const { status, body } = publicErrorFor(err);
+      res.status(status).json(body);
     }
   });
 
@@ -134,7 +168,8 @@ export function registerDocumentRoutes(ctx) {
       const docs = await collections.listCollectionDocuments(req.params.id);
       res.json({ documents: docs });
     } catch (err) {
-      res.status(err.status || 500).json({ error: err.message });
+      const { status, body } = publicErrorFor(err);
+      res.status(status).json(body);
     }
   });
 
@@ -145,7 +180,8 @@ export function registerDocumentRoutes(ctx) {
       await collections.addDocument(req.params.id, documentId);
       res.json({ ok: true });
     } catch (err) {
-      res.status(err.status || 500).json({ error: err.message });
+      const { status, body } = publicErrorFor(err);
+      res.status(status).json(body);
     }
   });
 
@@ -183,7 +219,7 @@ export function registerDocumentRoutes(ctx) {
       try {
         backfill = await librarySearch.backfillVectors();
       } catch (err) {
-        backfill = { status: "failed", error: err.message };
+        backfill = { status: "failed", error: redactDetail(err.message) };
       }
     }
     res.json({ ok: true, state: out.state, backfill, usage: librarySearch.embedUsage() });

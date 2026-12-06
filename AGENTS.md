@@ -64,3 +64,20 @@ fd-build-snapshot <源码仓URL或本地路径> -R <org>/build-pool --namespace 
   spec 彼此独立（各自种 profile、各自清理），且判据必须是**分片失败集 == 整轮失败集**，而不是覆盖率。
   排查「CI 红 / 单跑绿」先单跑那个**文件**：单跑绿而整轮或分片红 = 跨文件状态依赖，不是产品缺陷。
 - 台账：`docs/registry-maintenance.md`（§1 运行表 + §9 发布记录）；每次发布后更新。
+
+## 验证真实性（openspec: harden-coding-infrastructure，组 3）
+
+判据写死在 spec `verification-authenticity`；这里是机器人照做的清单。**绿测试不是证据，「证据走的是哪条路径」才是。**
+
+- **跨边界装配必须真跑**：改了「描述符组合 / 服务启动 / 协议适配 / 数据落盘（读写真实 FS/DB/进程）」这四类之一，
+  验证 MUST 至少含一条**真跑路径**（真进程 / 真盘 / 真 IO / loopback 网络），**MUST NOT 只以「构造 payload + 断言对象」的 mock 测试为唯一证据**。
+  判据：被验证的逻辑若**消费某上游真实产出的形状**，就 MUST 走真实上游至少一次——证明"形状真的对得上"，
+  而非测试自己把形状写死。（2026-12-01 实撞：`composeDescriptor` 真丢了 `workspace.shared`，下游永远收不到，
+  而所有模拟 payload 的单测全绿，直到真 ChildManager + 真磁盘才逼出来。）
+- **按改动面判定，不全量**：纯计算（纯函数 / 解析 / 格式化）与 mock 充分的单测**不**强制真跑；只对上面四类边界改动施加真跑义务。
+  本机 8GB 跑不动全量是既定约束，别拿"要全量真跑"当借口。
+- **证据具名**：change 的 tasks / 验收为每处"必须真跑"的改动**点名**其真跑测试（哪个测试、真跑什么），
+  **不许"已测"含糊带过**——review 者要能一眼分辨"这条真跑、那条 mock"。
+- **动作前先证前提**：rebase/push 前用 `fd-infra-deploy/tools/verify_ref_fresh.py --ref <ref> --must-contain <并行 sha>`
+  确认基线含最新提交，缺则别覆盖（2026-12-01 用过期 gitee/main 覆盖过并行提交，已恢复）。
+  checkout 前同理：`git status` 的"未提交"可能是 stale 幻影，`check_worktree_hygiene.py` 已能甄别。

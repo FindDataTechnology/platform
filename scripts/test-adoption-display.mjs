@@ -90,7 +90,7 @@ test("display: legacy rows are byte-identical (no provenance key at all)", async
   // 与改动前的字段集合逐键相同（顺序无关比较键集）
   assert.deepEqual(
     Object.keys(plugins[0]).sort(),
-    ["author", "category", "description", "featured", "name", "source", "version"],
+    ["author", "category", "description", "featured", "name", "publisher", "source", "version"],
   );
 });
 

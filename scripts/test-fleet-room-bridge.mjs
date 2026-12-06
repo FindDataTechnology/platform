@@ -123,8 +123,10 @@ test("tick: first sight baselines silently; the second tick emits new facts", as
     fleetShape("fleet_ok", "客服班组", {
       openDecisions: { count: 2, top: [{ question: "退款赔付怎么走？", severity: "high", memberTitle: "客服组长" }] },
       stream: [
-        { title: "一线客服", at: 1793000900000, summarySnip: "处理 15 单", metrics: {} },
+        // /overview's shape: one entry per member, sorted by sort_key. The
+        // first seat is stale; the SECOND seat carries the new report.
         { title: "一线客服", at: 1793000000000, summarySnip: "处理 12 单", metrics: {} },
+        { title: "质检员", at: 1793000900000, summarySnip: "处理 15 单", metrics: {} },
       ],
     }),
   ]);
@@ -142,6 +144,71 @@ test("tick: first sight baselines silently; the second tick emits new facts", as
   await b.tick();
   const again = systemRows();
   assert.equal(again.filter((m) => m.meta?.bridge === "report").length, 1, "unchanged sample emits nothing");
+});
+
+test("tick: a quiet first seat does not hide a later seat's report", async () => {
+  // /overview lists members by sort_key. A silent first seat must not shadow a
+  // later seat: index 0 is not "the latest report". Old impl reads stream[0].at
+  // (null) and emits nothing, so this arm is red before the max-at fix.
+  sample = overview([fleetShape("fleet_quiet", "安静班组", {
+    stream: [{ title: "一线客服", at: null }, { title: "质检员", at: 1793002000000 }],
+  })]);
+  const sub = await call("POST", `/api/zhiyu/rooms/${room.id}/fleet-subscriptions`, { fleetId: "fleet_quiet" });
+  assert.equal(sub.status, 201, "subscribed");
+
+  const { registerFleetRoomBridge: reg } = await import("../gateway/fleet-room-bridge.js");
+  const b = reg(express(), {
+    store,
+    resolveUser: (_req) => ({ email: OWNER, groups: [] }),
+    rejectUnauthenticated: (_q, r) => r.status(401).json({}),
+    sampleFleets,
+  });
+  await b.tick(); // baseline: the quiet first seat defines no report
+
+  sample = overview([fleetShape("fleet_quiet", "安静班组", {
+    stream: [{ title: "一线客服", at: null }, { title: "质检员", at: 1793002100000 }],
+  })]);
+  await b.tick();
+  const rows = systemRows().filter((m) => m.meta?.fleetId === "fleet_quiet" && m.meta?.bridge === "report");
+  assert.equal(rows.length, 1, "the later seat's report lands");
+  assert.match(rows[0].content, /质检员/);
+});
+
+test("tick: members reporting the same round all land, none swallowed", async () => {
+  sample = overview([fleetShape("fleet_multi", "同轮班组", {
+    stream: [{ title: "一线客服", at: 1793003000000, summarySnip: "旧报", metrics: {} }],
+  })]);
+  const sub = await call("POST", `/api/zhiyu/rooms/${room.id}/fleet-subscriptions`, { fleetId: "fleet_multi" });
+  assert.equal(sub.status, 201, "subscribed");
+
+  const { registerFleetRoomBridge: reg } = await import("../gateway/fleet-room-bridge.js");
+  const b = reg(express(), {
+    store,
+    resolveUser: (_req) => ({ email: OWNER, groups: [] }),
+    rejectUnauthenticated: (_q, r) => r.status(401).json({}),
+    sampleFleets,
+  });
+  await b.tick(); // baseline at 1793003000000
+
+  // Two members report the SAME round (equal `at`), both ahead of the watermark.
+  sample = overview([fleetShape("fleet_multi", "同轮班组", {
+    stream: [
+      { title: "一线客服", at: 1793004000000, summarySnip: "甲报数", metrics: {} },
+      { title: "质检员", at: 1793004000000, summarySnip: "乙报数", metrics: {} },
+    ],
+  })]);
+  await b.tick();
+  const rows = systemRows().filter((m) => m.meta?.fleetId === "fleet_multi" && m.meta?.bridge === "report");
+  assert.equal(rows.length, 2, "both same-round reports land");
+  assert.deepEqual(rows.map((r) => r.meta.reportData?.summary).sort(), ["乙报数", "甲报数"].sort());
+
+  // Both arrived: the round must not re-emit on the next tick.
+  await b.tick();
+  assert.equal(
+    systemRows().filter((m) => m.meta?.fleetId === "fleet_multi" && m.meta?.bridge === "report").length,
+    2,
+    "watermark advanced past the whole round",
+  );
 });
 
 test("dead cell: a null sample mutes the tick without error", async () => {

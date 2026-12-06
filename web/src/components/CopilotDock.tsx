@@ -32,6 +32,7 @@ import { Bot, Maximize2, Minimize2, X } from "lucide-react";
 import { useChatStore } from "@platform/core";
 import type { ClientMessage } from "@platform/core";
 import { useAppConfig } from "@/hooks/useAppConfig";
+import { warmWorkspace } from "@/lib/warm";
 import { subscribePackInspection, type CopilotPackContext } from "@/lib/copilot-pack-context";
 import { resolveCopilotCard, type CopilotCardPatch } from "@platform/core";
 
@@ -115,6 +116,10 @@ function lineForLocation(pathname: string, search: string): string | null {
   if (pathname === "/packs" || (pathname === "/agents" && isMarketTab(new URLSearchParams(search).get("tab")))) {
     return "facet";
   }
+  // The pack DETAIL is a page under /agents/:packId — the facet line must
+  // survive the drill-in, or the dock drops the inspected pack the moment it
+  // opens (the market-tab context bar's whole contract).
+  if (pathname.startsWith("/agents/")) return "facet";
   if (pathname === "/fleets" || pathname.startsWith("/fleets/")) return "fleets";
   // 智语首页 only (openspec: copilot-per-surface). `/zhiyu/:roomId` has its own
   // conversation and MUST NOT get a second entry.
@@ -340,6 +345,12 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const contextPayloadRef = useRef({ boardLine, page: location.pathname, viewSummary: boardViewSummary });
   contextPayloadRef.current = { boardLine, page: location.pathname, viewSummary: boardViewSummary };
+  const pendingPromptRef = useRef<string | null>(null);
+  // A message posted before the embed's listener exists is dropped silently.
+  // `load` is NOT that signal — the document can finish loading before React
+  // registers the listener — so the first prompt waits for the embed's own
+  // `copilot-context-hello`, the one delivery that proves the listener exists.
+  const frameReadyRef = useRef(false);
   const sendContext = useCallback(() => {
     const frame = frameRef.current;
     const { boardLine: line, page, viewSummary } = contextPayloadRef.current;
@@ -347,6 +358,13 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
       { type: "copilot_context", board: line, page, viewSummary },
       window.location.origin,
     );
+    // An empty-state entry asked for a build turn: deliver it with the context
+    // (prefill only — the embed never sends it on its own).
+    const pending = pendingPromptRef.current;
+    if (pending && frameReadyRef.current) {
+      frame?.contentWindow?.postMessage({ type: "copilot_prefill", text: pending }, window.location.origin);
+      pendingPromptRef.current = null;
+    }
   }, []);
 
   // The embed asks for context once its listener is registered
@@ -362,6 +380,7 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
       if (e.origin !== window.location.origin) return;
       if (e.data?.type !== "copilot-context-hello") return;
       if (e.source !== frameRef.current?.contentWindow) return;
+      frameReadyRef.current = true;
       sendContext();
     };
     window.addEventListener("message", onHello);
@@ -458,8 +477,12 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
   // restore-on-close contract keeps exactly one writer.
   useEffect(() => {
     if (!copilotEnabled || embedded) return;
-    const onOpen = () => {
+    const onOpen = (e: Event) => {
+      const prompt = (e as CustomEvent<{ prompt?: string }>).detail?.prompt;
+      if (prompt) pendingPromptRef.current = prompt;
       agentBeforeOpenRef.current = useChatStore.getState().currentAgent;
+      // Opening the dock IS the intent signal: wake while the panel paints.
+      warmWorkspace();
       setMounted(true);
       setOpen(true);
     };
@@ -589,7 +612,7 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
           title={t("copilot.title", { defaultValue: "副驾" })}
           ref={frameRef}
           src={src}
-          onLoad={sendContext}
+          onLoad={() => sendContext()}
           className="min-h-0 flex-1 border-0"
         />
       ) : (
