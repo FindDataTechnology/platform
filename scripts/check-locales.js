@@ -32,8 +32,7 @@ const localeSources = {
     expected: ["en", "zh-CN", "ja", "fr", "es"],
     locales: () =>
       fs.readdirSync(localeSources.web.dir).filter((d) => fs.statSync(path.join(localeSources.web.dir, d)).isDirectory()),
-    load: (locale) =>
-      JSON.parse(fs.readFileSync(path.join(localeSources.web.dir, locale, "common.json"), "utf8")),
+    load: (locale) => loadJson(path.join(localeSources.web.dir, locale, "common.json")),
   },
   app: {
     dir: path.join(root, "app", "src", "i18n"),
@@ -42,13 +41,53 @@ const localeSources = {
       fs.readdirSync(localeSources.app.dir)
         .filter((f) => f.endsWith(".json"))
         .map((f) => f.slice(0, -5)),
-    load: (locale) => JSON.parse(fs.readFileSync(path.join(localeSources.app.dir, `${locale}.json`), "utf8")),
+    load: (locale) => loadJson(path.join(localeSources.app.dir, `${locale}.json`)),
   },
 };
 
 let errors = 0;
 const localeKeySets = {}; // source name → union of keys across its locales
 let localeCount = 0;
+
+function loadJson(file) {
+  const text = fs.readFileSync(file, "utf8");
+  assertNoDuplicateKeys(file, text);
+  return JSON.parse(text);
+}
+
+// JSON.parse silently keeps the LAST of two identical keys — duplicate keys are
+// legal JSON, so a merge that leaves `"unknown"` twice (measured 2026-12-06 in
+// ja/common.json) parses clean and every downstream gate stays green unless the
+// comma was also dropped. Scan the raw text for same-object repeats.
+// A string token is a key iff the next structural char is `:`; the object it
+// belongs to is whatever is on top of the brace stack when the string is read.
+// shortcut: keys are compared after JSON.parse of their own literal, so
+// `"a"` and `"a"` are NOT equated; upgrade if locale files ever escape keys.
+function assertNoDuplicateKeys(file, text) {
+  const stack = []; // per open object: Set of seen keys; null marks an array
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "{") { stack.push(new Set()); continue; }
+    if (c === "[") { stack.push(null); continue; }
+    if (c === "}" || c === "]") { stack.pop(); continue; }
+    if (c !== '"') continue;
+    let j = i + 1;
+    while (j < text.length && text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
+    const key = JSON.parse(text.slice(i, j + 1));
+    i = j;
+    let k = j + 1;
+    while (k < text.length && /\s/.test(text[k])) k++;
+    if (text[k] !== ":") continue; // a string value, not a key
+    const seen = stack[stack.length - 1];
+    if (!seen) continue;
+    if (seen.has(key)) {
+      errors++;
+      console.error(`[check-locales] duplicate key "${key}" in ${path.relative(root, file)}`);
+    } else {
+      seen.add(key);
+    }
+  }
+}
 
 for (const [srcName, src] of Object.entries(localeSources)) {
   if (!fs.existsSync(src.dir)) {
