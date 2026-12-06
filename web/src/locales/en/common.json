@@ -6936,5 +6936,27 @@
       "title": "Privacy Policy",
       "placeholder": "This is a placeholder. The actual privacy policy is pending legal review (文案待法务出). Legal text will be published here once finalized."
     }
+  },
+  "workbench": {
+    "title": "Workbench · Wave progress",
+    "loading": "Loading…",
+    "unavailable": "Workbench data unavailable ({{error}})",
+    "noWave": "No wave is running.",
+    "wip": "WIP used",
+    "clusters": "Clusters",
+    "merged": "Merged",
+    "escalations": "Open escalations",
+    "clusterLane": "Cluster lanes",
+    "changeCount": "{{n}} changes",
+    "unclaimed": "Unclaimed",
+    "running": "Running",
+    "idle": "Idle",
+    "posts": "Posts",
+    "escalationInbox": "Escalation inbox",
+    "completed": "Completed",
+    "reviewRound": "Round {{n}}",
+    "tokensUnknown": "Usage not recorded",
+    "ciUnknown": "CI unknown",
+    "reviewDistribution": "Review rounds: 0 → {{zero}} / 1 → {{one}} / 2+ → {{twoPlus}} (of {{total}})"
   }
 }

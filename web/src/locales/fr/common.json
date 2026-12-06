@@ -6936,5 +6936,27 @@
       "title": "Politique de confidentialité",
       "placeholder": "Espace réservé : la politique de confidentialité est en attente de validation juridique."
     }
+  },
+  "workbench": {
+    "title": "Atelier · Progression de vague",
+    "loading": "Chargement…",
+    "unavailable": "Données indisponibles ({{error}})",
+    "noWave": "Aucune vague en cours.",
+    "wip": "WIP utilisé",
+    "clusters": "Groupes",
+    "merged": "Fusionnés",
+    "escalations": "Escalades ouvertes",
+    "clusterLane": "Voies de groupe",
+    "changeCount": "{{n}} changements",
+    "unclaimed": "Non assigné",
+    "running": "En cours",
+    "idle": "Inactif",
+    "posts": "Rôles",
+    "escalationInbox": "Boîte d'escalade",
+    "completed": "Terminés",
+    "reviewRound": "Tour {{n}}",
+    "tokensUnknown": "Usage non enregistré",
+    "ciUnknown": "CI inconnu",
+    "reviewDistribution": "Tours de revue : 0 → {{zero}} / 1 → {{one}} / 2+ → {{twoPlus}} (sur {{total}})"
   }
 }

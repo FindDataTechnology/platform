@@ -6936,5 +6936,27 @@
       "title": "隐私政策",
       "placeholder": "占位页：隐私政策文案待法务出，法务定稿后将发布正式文本。"
     }
+  },
+  "workbench": {
+    "title": "工作台 · 波次进度",
+    "loading": "加载中…",
+    "unavailable": "暂时读不到工作台数据（{{error}}）",
+    "noWave": "当前没有波次在跑。",
+    "wip": "WIP 已用",
+    "clusters": "簇数",
+    "merged": "已合并",
+    "escalations": "待决升级",
+    "clusterLane": "簇泳道",
+    "changeCount": "{{n}} 条 change",
+    "unclaimed": "待领取",
+    "running": "运行中",
+    "idle": "空闲",
+    "posts": "岗位",
+    "escalationInbox": "升级收件箱",
+    "completed": "已完成",
+    "reviewRound": "第 {{n}} 轮",
+    "tokensUnknown": "用量未记录",
+    "ciUnknown": "CI 未取得",
+    "reviewDistribution": "打回分布：0 轮 {{zero}} / 1 轮 {{one}} / 2+ 轮 {{twoPlus}}（共 {{total}} 条）"
   }
 }
