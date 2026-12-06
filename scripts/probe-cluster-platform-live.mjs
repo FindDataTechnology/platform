@@ -39,7 +39,7 @@ if (!SECRET || !EMAIL) {
 }
 
 const ttlMs = 60 * 60 * 1000;
-const payload = { email: EMAIL, groups: ["admin"], exp: Math.floor(Date.now() / 1000) + ttlMs / 1000 };
+const payload = { email: EMAIL, groups: ["admin"], iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + ttlMs / 1000 };
 const cookie = sessionCookie("paas_session", payload, SECRET, ttlMs, true);
 const headers = { cookie, "content-type": "application/json" };
 

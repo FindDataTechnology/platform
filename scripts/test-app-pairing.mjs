@@ -374,7 +374,7 @@ async function waitFor(port, probe) {
 
 function webCookie(email, groups = []) {
   const ttlMs = 60 * 60 * 1000;
-  const payload = { email, groups, exp: Math.floor((Date.now() + ttlMs) / 1000) };
+  const payload = { email, groups, iat: Math.floor(Date.now() / 1000), exp: Math.floor((Date.now() + ttlMs) / 1000) };
   return sessionCookie("paas_session", payload, SESSION_SECRET, ttlMs).split(";")[0];
 }
 
