@@ -15,7 +15,7 @@ import path from "node:path";
 process.env.PLATFORM_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "facet-wave-block-test-"));
 
 const { createWave, setWaveClusters, claimCluster, recordReview } = await import("../lib/wave-ledger.js");
-const { buildFleetConsoleView } = await import("../facet/fleets-routes.js");
+const { buildFleetConsoleView, overlayRunBlocks } = await import("../facet/fleets-routes.js");
 
 const emptyDb = { listMembers: () => [], listEdges: () => [], listDecisions: () => [] };
 const fleetOf = (id) => ({
@@ -70,4 +70,17 @@ test("cross-fleet isolation — a wave on fleet-b never appears on fleet-a", () 
   assert.notEqual(b.data.waveId, waveBlock("fleet-b").data.waveId);
   // A fleet with no wave of its own still reads absent while others have waves.
   assert.equal(waveBlock("fleet-c").state, "absent");
+});
+
+test("a run-domain outage must not hide a local wave", async () => {
+  // wave lives in the local fleet db, not the run domain. An outage of the run
+  // domain (ok:false ⇒ every RUN_OWNED block marked absent) must leave it ready.
+  const waveId = createWave({ fleetId: "fleet-overlay" }).waveId;
+  const view = viewOf("fleet-overlay");
+  const fleet = { ...fleetOf("fleet-overlay"), ownerEmail: "owner@example.com" };
+  const runClient = { read: async () => ({ ok: false, reason: "unreachable" }) };
+  const overlaid = await overlayRunBlocks({ view, fleet, runClient });
+  const b = overlaid.blocks.find((x) => x.block === "wave");
+  assert.equal(b.state, "ready");
+  assert.equal(b.data.waveId, waveId);
 });

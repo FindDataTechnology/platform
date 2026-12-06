@@ -319,7 +319,10 @@ function parseJsonArray(raw) {
 // run domain's console for the SAME (owner, pack) fleet. Honest failure: if the
 // run domain is unreachable/unconfigured or has no such fleet, the run blocks
 // carry an explicit absentReason — never a 0, never "running". Read-only.
-const RUN_OWNED_BLOCKS = new Set(["decisions", "kpi", "spend", "stream", "wave"]);
+// wave rides the LOCAL fleet db (configureWaveLedgerDb points the ledger at
+// FACET_DATA_ROOT/fleets.db), so it is not a run-domain block — overlaying
+// it with the run domain's absence state hid real local waves.
+const RUN_OWNED_BLOCKS = new Set(["decisions", "kpi", "spend", "stream"]);
 // team is MERGED, not replaced (merge-member-status-into-linked-console):
 // organization fields stay local, runtime fields come from the run domain.
 const MERGED_BLOCKS = new Set(["team"]);
