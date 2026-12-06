@@ -228,12 +228,13 @@ export function createRunBridgeClient({
   // the run domain: /from-template dedupes). 200/201 = linked; a 4xx that says
   // the pack is not installed here means nothing was deployed — honest
   // "not-deployed", never an error pretending it ran.
-  async function castFromTemplate({ ownerEmail, packId, params = null, version = null } = {}) {
+  async function castFromTemplate({ ownerEmail, packId, params = null, version = null, workspace = null } = {}) {
     if (!configured) return { status: "unconfigured" };
     if (!ownerEmail || !packId) return { status: "not-deployed", code: "pack_missing" };
     const body = { packId };
     if (params && typeof params === "object") body.params = params;
     if (version != null) body.version = version;
+    if (workspace) body.workspace = workspace;
     const r = await req("/api/fleets/from-template", { method: "POST", owner: ownerEmail, body });
     if (r.httpStatus === 401) return { status: "unreachable", code: "unauthorized" };
     if (r.ok) return { status: "linked", fleetId: r.body?.fleet?.id ?? null };

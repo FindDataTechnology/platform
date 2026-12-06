@@ -102,6 +102,22 @@ test("负例：缺参 400；该 (owner, packId) 无舰队 404 no_run_domain_flee
   }
 });
 
+test("castFromTemplate 把 workspace 送进 cast 请求体；空值不带（负例）", async () => {
+  const bodies = [];
+  const client = createRunBridgeClient({
+    baseUrl: "http://run.invalid",
+    token: "t",
+    fetchImpl: async (_url, init) => {
+      bodies.push(JSON.parse(init.body));
+      return { status: 201, ok: true, json: async () => ({ fleet: { id: "flt_cast" } }) };
+    },
+  });
+  assert.deepEqual(await client.castFromTemplate({ ownerEmail: "owner@x", packId: "pack-1", workspace: "ws-1" }), { status: "linked", fleetId: "flt_cast" });
+  assert.equal(bodies[0].workspace, "ws-1");
+  await client.castFromTemplate({ ownerEmail: "owner@x", packId: "pack-1" });
+  assert.ok(!("workspace" in bodies[1]), "空 workspace 不发送字段");
+});
+
 test("放行：网关服务门与服务通道清单都含 GET /run，且不放宽 POST /run", async () => {
   assert.ok(FLEET_SERVICE_PATH_RE.test("/api/fleet-bridge/run"));
   assert.ok(FLEET_SERVICE_PATH_RE.test("/api/fleet-bridge/stream"));

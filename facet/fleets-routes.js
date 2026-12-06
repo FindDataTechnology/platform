@@ -887,7 +887,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     // response and read face so "I minted a team" never reads as "it's running".
     const deployment = await deploymentAfterCast(
       runClient,
-      { ownerEmail: user.email, packId, params: req.body?.params, version: resolvedVersion },
+      { ownerEmail: user.email, packId, params: req.body?.params, version: resolvedVersion, workspace: fleet.workspace ?? null },
       fleet,
     );
     res.status(201).json({ ...fleetDetail({ db, fleet, registry }), deployment });
