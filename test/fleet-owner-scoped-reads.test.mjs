@@ -53,3 +53,39 @@ test("listFleetCredentials: ownerEmail + kind 双重过滤", () => {
   assert.equal(db.listFleetCredentials({ ownerEmail: "a@example.com", kind: "api" }).length, 1);
   assert.equal(db.listFleetCredentials({ ownerEmail: "b@example.com", kind: "bench" }).length, 0);
 });
+
+// readiness / delegation-policy 无 fleetId 分支只查自己的 owner；以前
+// decisionConsistency({domain}) 全库扫描，A 的就绪页能看到 B 的裁决样本。
+function seedDecision(db, id, fleetId, domain, recommendation, chosen = recommendation) {
+  db.appendDecision({
+    id,
+    fleetId,
+    memberId: "m",
+    question: "q",
+    options: [],
+    recommendation,
+    domain,
+  });
+  db.transitionDecision(id, "open", {
+    state: "approved",
+    resolvedBy: "owner",
+    resolution: { choice: chosen },
+  });
+}
+
+test("decisionConsistency: 无 fleetId 时按 ownerEmail 收窄，不泄漏其他 owner 的样本", () => {
+  const db = freshDb();
+  db.createFleet({ id: "fA", name: "A的舰队", ownerEmail: "a@example.com" });
+  db.createFleet({ id: "fB", name: "B的舰队", ownerEmail: "b@example.com" });
+  seedDecision(db, "dA", "fA", "ops", "approve");
+  seedDecision(db, "dB", "fB", "ops", "approve", "reject");
+
+  const a = db.decisionConsistency({ domain: "ops", ownerEmail: "A@Example.COM" });
+  const b = db.decisionConsistency({ domain: "ops", ownerEmail: "b@example.com" });
+  assert.equal(a.samples, 1);
+  assert.equal(a.rate, 1);
+  assert.equal(b.samples, 1);
+  assert.equal(b.rate, 0);
+  // 无 ownerEmail 保留全库语义（脚本/seed 兼容）。
+  assert.equal(db.decisionConsistency({ domain: "ops" }).samples, 2);
+});
