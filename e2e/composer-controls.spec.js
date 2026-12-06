@@ -37,6 +37,13 @@ test.describe("Composer control row", () => {
     });
     await page.goto("/chat");
     await expect(page.getByTestId("composer-control-strip")).toBeVisible({ timeout: 15000 });
+    // The picker rows read the agent roster, which arrives on the socket and
+    // REPLACES the boot copy. Under full-suite socket latency the assertion
+    // below could run before that frame landed and see the plain assistant
+    // missing even though the server always offers it.
+    await expect
+      .poll(() => page.evaluate(() => window.__chatStore.getState().agents.map((a) => a.id)))
+      .toContain("local");
   });
 
   const sentPermissions = (page) =>
@@ -86,6 +93,7 @@ test.describe("Composer control row", () => {
     await expect(page.getByTestId("strip-agent")).toHaveCount(0);
     await expect(page.getByTestId("agent-preset-picker")).toBeVisible({ timeout: 15000 });
     await page.getByTestId("agent-preset-picker").click();
+    await expect(page.getByTestId("agent-preset-picker-menu")).toBeVisible();
     await expect(
       page.locator('[data-testid="agent-preset-option"][data-preset-id="standard"]'),
     ).toHaveCount(0);
