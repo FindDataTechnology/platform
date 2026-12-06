@@ -31,6 +31,7 @@ import { findRouteExclusivityViolations, throwRouteViolations } from "./lib/llm-
 import { applyRouteExceptions, loadRouteExceptions } from "./lib/route-exceptions.js";
 import { effectiveRows, ledgerFromPlan } from "./lib/fleet-plugin-rows.js";
 import { startupCoreNames, sharedSatelliteNames } from "./lib/builtin-capabilities.js";
+import { loadResidentCapabilities } from "./lib/capability-catalog-client.js";
 import { platformCredentialKeysIn } from "./lib/platform-credential-keys.js";
 import { publishReportContracts } from "./server/report-contract.js";
 import { deriveFullModeToolScope, customPresetToolScope, capByOperatorFace } from "./lib/full-mode-tool-scope.js";
@@ -2046,6 +2047,24 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
           if (!scoped && !Object.keys(tools).length) continue;
           const presetId = rosterPresetId(agent.id);
           const face = { mcpTools: { ...(byPreset[presetId]?.mcpTools ?? {}), ...tools } };
+          // Resident capability window (deliver-capability-scoped-views): the
+          // pack's declared needs ∩ this role's effective face. Only packs that
+          // declare `needs` have a window; the tool face above is unchanged
+          // either way. A failure logs the fact and keeps tool-level trim.
+          if (residentViewEnabled() && Array.isArray(installed.manifest?.needs) && installed.manifest.needs.length) {
+            const serverAccess = JSON.stringify(
+              Object.entries(tools).map(([server, granted]) => ({ server, tools: granted })),
+            );
+            const resident = await loadResidentCapabilityWindow({
+              serverAccess,
+              needs: installed.manifest.needs,
+              packUsed: installed.manifest.needs,
+              agentId: agent.id,
+              cacheKey: `${installed.packId}@${installed.version}:${agent.id}:${installed.manifest.needs.join(",")}`,
+            });
+            if (resident?.ok) face.capabilities = resident.ids;
+            else if (resident) console.warn(`[dsh-profile] capabilityResident: unavailable (${resident.reason})`);
+          }
           // Present-but-empty is a CLOSED WORLD (reader: resolvePresetFace):
           // this role declared no MCP tools, so it must not inherit the
           // whole-home union.
@@ -2664,6 +2683,60 @@ export function alignBriefsToComposedNames(briefs, composedServers) {
     }
   }
   return { ...briefs, tools: out };
+}
+
+/**
+ * Resident capability window (deliver-capability-scoped-views task 5.2).
+ *
+ * The focused assembly asks the capability catalog which capabilities a role
+ * keeps resident (pack.needs ∩ the role's effective face). This is a WINDOW
+ * over the model's capability directory, NOT a tool gate: the tool face below
+ * is unchanged. Ships dark behind CAPABILITY_RESIDENT_VIEW so a deployment with
+ * no catalog incurs no calls; when on, a catalog failure is a logged fact and
+ * the turn still composes on tool-level trim (never a refusal, never a silent
+ * widening).
+ *
+ * Cached per preset keyed by pack@version + needs + agent: those are the inputs
+ * that change the window, so an unchanged pack never re-calls. A pack upgrade
+ * bumps `version` and lands on a fresh key.
+ */
+const RESIDENT_VIEW_CACHE = new Map();
+
+export function clearResidentCapabilityCache() {
+  RESIDENT_VIEW_CACHE.clear();
+}
+
+export function residentViewEnabled(env = process.env) {
+  const v = String(env?.CAPABILITY_RESIDENT_VIEW || "").toLowerCase();
+  return v === "1" || v === "on" || v === "true";
+}
+
+export async function loadResidentCapabilityWindow({
+  serverAccess,
+  ownerServerAccess,
+  needs,
+  packUsed,
+  agentId,
+  cacheKey,
+  loader = loadResidentCapabilities,
+} = {}) {
+  if (!residentViewEnabled()) return null;
+  if (!serverAccess) return { ok: false, reason: "no_scope" };
+  if (cacheKey && RESIDENT_VIEW_CACHE.has(cacheKey)) return RESIDENT_VIEW_CACHE.get(cacheKey);
+  const pending = (async () => {
+    try {
+      const res = await loader({ serverAccess, ownerServerAccess, needs, packUsed, agentId });
+      if (res?.ok) {
+        const ids = (res.rows ?? []).map((r) => r?.id).filter((id) => typeof id === "string");
+        return { ok: true, ids };
+      }
+      return { ok: false, reason: res?.degraded?.reason || "catalog_unavailable" };
+    } catch (e) {
+      return { ok: false, reason: "catalog_unavailable", message: e?.message || String(e) };
+    }
+  })();
+  if (cacheKey) RESIDENT_VIEW_CACHE.set(cacheKey, pending);
+  return pending;
 }
 
 /**
