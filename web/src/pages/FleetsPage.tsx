@@ -828,7 +828,7 @@ export function FleetsPage() {
 
   // Run-domain write refusals (sync-fleet-organization 3.3): the server sends
   // a stable code; show the localized copy instead of the raw server sentence.
-  const fleetRunDomainError = (body: { error?: string; code?: string }, fallback: string) => {
+  const fleetRunDomainError = useCallback((body: { error?: string; code?: string }, fallback: string) => {
     const code = typeof body?.code === "string" ? body.code : "";
     if (code === "ORG_AUTHORITY_RUN_DOMAIN") return t("fleets.runDomain.authority");
     if (code === "run_domain_unreachable") return t("fleets.runDomain.unreachable");
@@ -836,7 +836,7 @@ export function FleetsPage() {
     if (code === "run_member_unaligned") return t("fleets.runDomain.memberUnaligned");
     if (code === "EDGE_KIND_RUN_DOMAIN") return t("fleets.runDomain.edgeKindRunDomain");
     return body?.error ?? fallback;
-  };
+  }, [t]);
 
   const patchFleet = async (id: string, body: Record<string, unknown>) => {
     const r = await fetch(`/api/fleets/${encodeURIComponent(id)}`, {
@@ -865,7 +865,7 @@ export function FleetsPage() {
       await listCache.refresh();
       return { ok: true };
     },
-    [listCache.refresh],
+    [listCache.refresh, fleetRunDomainError],
   );
 
   const manageBatch = useCallback(

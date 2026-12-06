@@ -39,6 +39,9 @@ import { registerMarketplaceJson } from "./marketplace-json.js";
 import { createFacetPairing, registerPairingRoutes, withAppBearer } from "./pairing.js";
 import { registerSameNamePublishGate } from "./publish-gate.js";
 import { registerStudioRoutes } from "./studio.js";
+import { registerWorkbenchRoute } from "./workbench-routes.js";
+import { configureWaveLedgerDb } from "../lib/wave-ledger.js";
+import { createFleetDatabase } from "./fleets-db.js";
 import { registerFleetRoutes } from "./fleets-routes.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
 import { createRunBridgeClient } from "./run-bridge-client.js";
@@ -48,6 +51,11 @@ import { getAgentEntries as getBridgeAgentEntries } from "../registry-bridge.js"
 
 const PORT = Number(process.env.PORT || 8080);
 const DATA_ROOT = process.env.FACET_DATA_ROOT || process.env.DATA_ROOT || path.resolve("data");
+// The wave tables live in the fleet db file. Configure this BEFORE any route
+// module can lazily open the storeDir default, or the first reader creates
+// <cwd>/data/fleets.db and every later read hits the empty file.
+configureWaveLedgerDb(path.join(DATA_ROOT, "fleets.db"));
+const FLEET_DB_FILE = path.join(DATA_ROOT, "fleets.db");
 const WEB_DIST = process.env.FACET_WEB_DIST || path.resolve("web", "dist");
 const PUBLIC_BASE = (process.env.PAAS_BASE_URL || `http://127.0.0.1:${PORT}`).replace(/\/+$/, "");
 
@@ -205,9 +213,11 @@ registerStudioRoutes(app, { resolveUser, registry, dataRoot: DATA_ROOT });
 // fleets.db — no platform proxy. Organization only: nothing here dispatches a
 // turn or starts an executor. Mounted BEFORE registerPackRoutes so the more
 // specific `/api/fleets/*` paths match first.
+const fleetDb = createFleetDatabase({ file: FLEET_DB_FILE });
 registerFleetRoutes(app, {
   resolveUser,
   dataRoot: DATA_ROOT,
+  fleetDb,
   adminGroups,
   registry,
   // Read-only run-domain client: pulls run blocks for a linked fleet. Unset
@@ -215,6 +225,11 @@ registerFleetRoutes(app, {
   // honestly to organization-only — the facet stays readable with 壹座 down.
   runClient: createRunBridgeClient(),
 });
+
+// Workbench read face (fleet-work-visibility): one aggregation over wave
+// reviews, escalations and run bookkeeping. Read-only by spec — it writes no
+// table. Mounted next to the fleet routes because it reads the same fleets.db.
+registerWorkbenchRoute(app, { resolveUser, fleetDb });
 
 // Solution projection API (read-only domain details + install state + evidence placeholder).
 registerSolutionRoutes(app, {
