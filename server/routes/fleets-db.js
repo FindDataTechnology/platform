@@ -3494,15 +3494,20 @@ function deserializeFitnessRun(row) {
 }
 
 function deserializeFleet(row) {
+  // Meta-fleet read surface: record flag wins; FLEET_META_IDS is the
+  // migration-period fallback. The source MUST be null for a normal fleet so
+  // ops can tell "meta by config" from "not meta at all" (spec three states).
+  const metaIds = String(process.env.FLEET_META_IDS || "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
   return {
     id: row.id,
     name: row.name,
     ownerEmail: row.owner_email,
     state: row.state,
     internal: Boolean(row.internal),
-    // Where the meta fleet's identity comes from: the DB row when flagged
-    // internal, otherwise the config-shipped meta fleet.
-    metaSource: row.internal ? "record" : "config",
+    metaSource: row.internal ? "record" : metaIds.includes(row.id) ? "config" : null,
     decisionPolicy: decisionPolicyOfRow(row),
     delegationPolicy: row.delegation_policy ? JSON.parse(row.delegation_policy) : null,
     sourceTemplate: row.source_template ? JSON.parse(row.source_template) : null,
