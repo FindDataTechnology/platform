@@ -201,14 +201,20 @@ export const NAV_SURFACES: RegistryEntry[] = RESERVED_SURFACES;
 
 /** The public nav slug set a pack `surfaces` declaration may name
  *  (pack-declared-builtin-surfaces 1.2). Derived FROM the registry, never a
- *  second copy — plus the graduated built-ins (`knowledge`, `memory`, `zhiyu`)
- *  that are pack-declared and no longer reserved, so validation accepts the
- *  very slugs the bootstrap packs declare. */
+ *  second copy — plus the graduated built-ins that are pack-declared and no
+ *  longer reserved, so validation accepts the very slugs the bootstrap packs
+ *  declare. */
+export const DECLARED_SLUG_OWNERS: Record<string, string> = {
+  // Values are installed_packs.packId (server/builtin-pack-bootstrap.js), not
+  // display names — the bundle installs these three ids by row key.
+  knowledge: "knowledge",
+  memory: "memory",
+  zhiyu: "zhiyu",
+};
+
 export const PUBLIC_NAV_SLUGS: string[] = [
   ...RESERVED_SURFACES.map((e) => e.slug),
-  "knowledge",
-  "memory",
-  "zhiyu",
+  ...Object.keys(DECLARED_SLUG_OWNERS),
 ];
 
 // ── Nav families (add-knowledge-memory-surface D1) ──────────────────────────
@@ -255,16 +261,27 @@ export interface DeclaredSurface {
 /** Derive nav (and other-container) surfaces from installed packs' manifests
  *  (pack-declared-builtin-surfaces 2.1). `packs` is the installed-pack list —
  *  each carrying its manifest — read straight from `installed_packs`, so there
- *  is no second source of truth. Returns one `RegistryEntry` per declaration. */
-export function declaredSurfaces(packs: readonly { manifest?: { surfaces?: unknown } | null }[]): RegistryEntry[] {
+ *  is no second source of truth. Graduated slugs are only accepted from their
+ *  owner pack; duplicate declarations collapse to one entry per container:slug. */
+export function declaredSurfaces(
+  packs: readonly { packId?: string; manifest?: { id?: string; surfaces?: unknown } | null }[],
+): RegistryEntry[] {
   const out: RegistryEntry[] = [];
   for (const p of packs ?? []) {
     const list = (p?.manifest as { surfaces?: unknown } | null | undefined)?.surfaces;
     if (!Array.isArray(list)) continue;
+    const packId = p?.packId ?? p?.manifest?.id;
     for (const s of list) {
       if (!s || typeof s !== "object") continue;
       const d = s as Partial<DeclaredSurface>;
       if (typeof d.slug !== "string" || typeof d.container !== "string") continue;
+      const owner = DECLARED_SLUG_OWNERS[d.slug];
+      if (owner && packId !== owner) {
+        // shortcut: log-only conflict fact; upgrade to a structured resolvedLayout
+        // field when a reader needs to display impersonation attempts.
+        console.warn(`[surfaces] ignored ${d.slug} declared by ${packId ?? "unknown"} — owned by ${owner}`);
+        continue;
+      }
       out.push({
         container: d.container as SurfaceContainer,
         slug: d.slug,
@@ -274,27 +291,41 @@ export function declaredSurfaces(packs: readonly { manifest?: { surfaces?: unkno
       });
     }
   }
-  return out;
+  // One entry per container:slug. First declaration wins (reserved surfaces are
+  // stripped in mergeSurfaces, so they cannot be displaced here).
+  const seen = new Set<string>();
+  return out.filter((e) => {
+    const key = `${e.container}:${e.slug}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /** Merge reserved + declared for one container. Reserved wins on a slug
- *  collision, and declares in pack order after the reserved set — a pack can
- *  never displace or reorder the kernel's own surfaces. */
+ *  collision, then the first surviving declaration wins: a pack can never
+ *  displace or reorder the kernel's own surfaces, and two decks never put two
+ *  entries with one slug in the nav. */
 export function mergeSurfaces(reserved: RegistryEntry[], declared: RegistryEntry[], container: SurfaceContainer): RegistryEntry[] {
-  const reservedSlugs = new Set(reserved.filter((e) => e.container === container).map((e) => e.slug));
-  const extra = declared.filter((e) => e.container === container && !reservedSlugs.has(e.slug));
-  return [...reserved.filter((e) => e.container === container), ...extra];
+  const out = reserved.filter((e) => e.container === container);
+  const seen = new Set(out.map((e) => e.slug));
+  for (const e of declared) {
+    if (e.container !== container || seen.has(e.slug)) continue;
+    seen.add(e.slug);
+    out.push(e);
+  }
+  return out;
 }
 
-/** True when the given installed packs declare a surface for `slug` in
- *  `container` (pack-declared-builtin-surfaces 3.1). The route-mount gate and
- *  the unit test share this one predicate. */
+/** True when the winning declared surface for `slug` is present. Uses the same
+ *  merge as the nav, so the route gate cannot be held open by an overwritten
+ *  declaration (or by a reserved surface that needs no declaring pack). */
 export function hasDeclaredSurface(
-  packs: readonly { manifest?: { surfaces?: unknown } | null }[],
+  packs: readonly { packId?: string; manifest?: { id?: string; surfaces?: unknown } | null }[],
   container: SurfaceContainer,
   slug: string,
 ): boolean {
-  return declaredSurfaces(packs).some((e) => e.container === container && e.slug === slug);
+  return mergeSurfaces([], declaredSurfaces(packs), container).some((e) => e.slug === slug);
 }
 
 /** Only these containers actually merge pack declarations in `registryFor`.

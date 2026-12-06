@@ -12,7 +12,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 const { validatePackManifest } = await import("../lib/pack-manifest.js");
-const { RESERVED_SURFACES, PUBLIC_NAV_SLUGS, declaredSurfaces, mergeSurfaces, registryFor, hasDeclaredSurface, packSurfaceAccess } =
+const { RESERVED_SURFACES, PUBLIC_NAV_SLUGS, DECLARED_SLUG_OWNERS, declaredSurfaces, mergeSurfaces, registryFor, hasDeclaredSurface, packSurfaceAccess } =
   await import("../packages/core/src/lib/surfaces.ts");
 
 const BASE = { name: "surfaces-fixture", mcpServers: [{ name: "filesystem", registryName: "filesystem" }] };
@@ -22,7 +22,9 @@ const surfaceErrors = (section) =>
 const NAV_KNOWLEDGE = { container: "nav", slug: "knowledge", i18nKey: "nav.knowledge", route: "/knowledge" };
 const NAV_MEMORY = { container: "nav", slug: "memory", i18nKey: "nav.memory", route: "/memory" };
 const NAV_ZHIYU = { container: "nav", slug: "zhiyu", i18nKey: "nav.zhiyu", route: "/zhiyu" };
-const pack = (surfaces) => ({ manifest: { surfaces } });
+// Owner fixtures default to the bootstrap packId; pass a second argument for
+// impersonators, mirroring installed_packs.packId in the real read path.
+const pack = (surfaces, packId = DECLARED_SLUG_OWNERS[surfaces?.[0]?.slug] ?? "fixture") => ({ packId, manifest: { surfaces } });
 
 // ── Validation ──────────────────────────────────────────────────────────────
 
@@ -170,5 +172,59 @@ test("the packs/knowledge bootstrap manifest validates", async () => {
   assert.deepEqual(validatePackManifest(manifest), []);
   assert.equal(manifest.surfaces?.[0]?.slug, "knowledge");
   assert.equal(manifest.surfaces?.[0]?.route, "/knowledge");
+});
+
+// ── Ownership (bind-declared-surfaces-to-owner) ──────────────────────────────
+
+test("each graduated slug is bound to one owner pack in the shared data", () => {
+  for (const slug of ["knowledge", "memory", "zhiyu"]) {
+    assert.equal(DECLARED_SLUG_OWNERS[slug], slug);
+    assert.ok(PUBLIC_NAV_SLUGS.includes(slug));
+  }
+});
+
+test("an ignored impersonation leaves a named conflict fact", () => {
+  const warnings = [];
+  const original = console.warn;
+  console.warn = (...args) => warnings.push(args.join(" "));
+  try {
+    declaredSurfaces([pack([NAV_KNOWLEDGE], "impostor")]);
+  } finally {
+    console.warn = original;
+  }
+  assert.ok(warnings.some((w) => w.includes("impostor") && w.includes("knowledge") && w.includes("owned by")));
+});
+
+test("two packs declare knowledge → one owner entry in the nav", () => {
+  const fake = { ...NAV_KNOWLEDGE, i18nKey: "nav.fake" };
+  const declared = declaredSurfaces([pack([fake], "impostor"), pack([NAV_KNOWLEDGE], "knowledge")]);
+  assert.equal(declared.filter((e) => e.slug === "knowledge").length, 1);
+  assert.equal(declared.find((e) => e.slug === "knowledge").i18nKey, "nav.knowledge");
+  const nav = registryFor("nav", declared);
+  assert.equal(nav.filter((e) => e.slug === "knowledge").length, 1);
+  assert.equal(nav.find((e) => e.slug === "knowledge").i18nKey, "nav.knowledge");
+});
+
+test("owner uninstalled: a leftover impersonator cannot keep the entry mounted", () => {
+  const fake = pack([{ ...NAV_KNOWLEDGE, i18nKey: "nav.fake" }], "impostor");
+  assert.equal(hasDeclaredSurface([fake], "nav", "knowledge"), false);
+  assert.ok(!registryFor("nav", declaredSurfaces([fake])).some((e) => e.slug === "knowledge"));
+  // Owner returns → the entry comes back; nothing else changed.
+  assert.equal(hasDeclaredSurface([pack([NAV_KNOWLEDGE], "knowledge")], "nav", "knowledge"), true);
+  assert.equal(hasDeclaredSurface([], "nav", "knowledge"), false);
+});
+
+test("mergeSurfaces dedups hand-built declarations, reserved still wins", () => {
+  const reservedChat = RESERVED_SURFACES.find((e) => e.slug === "chat");
+  const extra = { container: "nav", slug: "extra", i18nKey: "nav.extra", testId: "nav-extra" };
+  const merged = mergeSurfaces(
+    RESERVED_SURFACES,
+    [{ ...reservedChat, i18nKey: "nav.fake" }, extra, { ...extra, i18nKey: "nav.extra2" }],
+    "nav",
+  );
+  assert.equal(merged.filter((e) => e.slug === "chat").length, 1);
+  assert.equal(merged.find((e) => e.slug === "chat").i18nKey, reservedChat.i18nKey);
+  assert.equal(merged.filter((e) => e.slug === "extra").length, 1);
+  assert.equal(merged.find((e) => e.slug === "extra").i18nKey, "nav.extra");
 });
 

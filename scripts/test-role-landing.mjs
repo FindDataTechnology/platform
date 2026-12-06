@@ -26,7 +26,7 @@ const SERVED = ["facet", "wanxing", "wire", "lex"];
 // pack declares it. The real resolver is always handed the installed pack list;
 // this fixture stands in for that so a `/memory` landing is actually reachable.
 const DECLARED = declaredSurfaces([
-  { manifest: { surfaces: [{ container: "nav", slug: "memory", i18nKey: "nav.memory", route: "/memory" }] } },
+  { packId: "memory", manifest: { surfaces: [{ container: "nav", slug: "memory", i18nKey: "nav.memory", route: "/memory" }] } },
 ]);
 
 // ── The value shape ─────────────────────────────────────────────────────────
