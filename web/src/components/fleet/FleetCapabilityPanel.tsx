@@ -17,7 +17,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Card } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select } from "@/components/ui/select";
 
 type Cap = { kind: string; name: string | null; origin?: string | null; visibility?: string | null; scope?: string | null; opaque?: boolean; note?: string | null; memberRefs?: string[] };
 type Agent = { agentId: string; memberRef: string | null; title: string | null };
@@ -78,17 +78,17 @@ export function FleetCapabilityPanel({ fleetId }: { fleetId: string }) {
       {(data.agents ?? []).length > 0 && (
         <div className="flex items-center gap-2 text-sm">
           <label className="text-muted-foreground">{t("fleets.capability.filterByPost")}</label>
-          <Select value={selectedAgent} onValueChange={setSelectedAgent}>
-            <SelectTrigger className="w-[200px] text-xs">
-              <SelectValue placeholder={t("fleets.capability.allPosts")} />
-            </SelectTrigger>
-            <SelectContent>
-              {(data.agents ?? []).map((a) => (
-                <SelectItem key={a.agentId} value={a.agentId}>
-                  {a.title ?? a.agentId} ({a.memberRef})
-                </SelectItem>
-              ))}
-            </SelectContent>
+          <Select
+            value={selectedAgent}
+            onChange={(e) => setSelectedAgent(e.target.value)}
+            className="w-[200px] text-xs"
+          >
+            <option value="" disabled>{t("fleets.capability.allPosts")}</option>
+            {(data.agents ?? []).map((a) => (
+              <option key={a.agentId} value={a.agentId}>
+                {a.title ?? a.agentId} ({a.memberRef})
+              </option>
+            ))}
           </Select>
         </div>
       )}
