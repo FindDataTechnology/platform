@@ -504,7 +504,7 @@ export function PackMarketView({
   const railCollapse = useCollapsibleRail("market");
   const collapsible = rail && railCollapse.collapsed;
   const listGrid = tiled
-    ? "grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-3"
+    ? "grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3"
     : "grid gap-3";
   const atlasRows: AtlasRow[] = visiblePacks.flatMap((pack): AtlasRow[] => {
     const resources = pack.agentResources ?? [];
