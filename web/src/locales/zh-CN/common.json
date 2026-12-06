@@ -5503,6 +5503,18 @@
       "directory": "目录"
     },
     "overview": {
+
+      "origin": {
+        "cell": "运行域",
+        "facet": "组织域",
+        "both": "双域"
+      },
+      "deployment": {
+        "notDeployed": "未部署"
+      },
+      "sources": {
+        "facetUnavailable": "组织域暂不可读（仅显示运行域团队）"
+      },
       "summaryTitle": "全部智能体团队",
       "boardSampledAt": "数据截至 {{time}}",
       "slowRetry": "较慢，",

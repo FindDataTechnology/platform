@@ -5503,6 +5503,18 @@
       "directory": "Annuaire"
     },
     "overview": {
+
+      "origin": {
+        "cell": "Domaine d'exécution",
+        "facet": "Domaine d'organisation",
+        "both": "Les deux"
+      },
+      "deployment": {
+        "notDeployed": "Non déployé"
+      },
+      "sources": {
+        "facetUnavailable": "Domaine d'organisation indisponible — seuls les équipes du domaine d'exécution s'affichent"
+      },
       "summaryTitle": "Toutes les équipes d'agents",
       "boardSampledAt": "Données au {{time}}",
       "slowRetry": "Plus long que d'habitude —",

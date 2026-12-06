@@ -5503,6 +5503,18 @@
       "directory": "ディレクトリ"
     },
     "overview": {
+
+      "origin": {
+        "cell": "実行ドメイン",
+        "facet": "組織ドメイン",
+        "both": "両方"
+      },
+      "deployment": {
+        "notDeployed": "未デプロイ"
+      },
+      "sources": {
+        "facetUnavailable": "組織ドメインは読めません — 実行ドメインのチームのみ表示"
+      },
       "summaryTitle": "全エージェントチーム",
       "boardSampledAt": "{{time}} 時点のデータ",
       "slowRetry": "時間がかかっています —",

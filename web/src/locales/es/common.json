@@ -5503,6 +5503,18 @@
       "directory": "Directorio"
     },
     "overview": {
+
+      "origin": {
+        "cell": "Dominio de ejecución",
+        "facet": "Dominio de organización",
+        "both": "Ambos"
+      },
+      "deployment": {
+        "notDeployed": "No desplegado"
+      },
+      "sources": {
+        "facetUnavailable": "Dominio de organización no disponible — se muestran solo los equipos del dominio de ejecución"
+      },
       "summaryTitle": "Todos los equipos de agentes",
       "boardSampledAt": "Datos a fecha de {{time}}",
       "slowRetry": "Tardando más de lo habitual:",
