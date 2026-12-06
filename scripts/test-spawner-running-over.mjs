@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// fix-workspace-eviction-not-wired follow-up: an over-limit cell that is
-// RUNNING must be refused, never have its live workspace deleted underneath it.
-// The eviction only applies to non-running cells (which wake with a fresh
-// workspace anyway).
+// fix-workspace-eviction-not-wired + 2026-12-05 disk-over incident: an over-limit
+// cell still STARTS (refusing spawn locked the user out of their own cell with
+// every API 502) — growth is stopped at the write gate instead. The one thing
+// that must never happen is deleting a RUNNING cell's live workspace underneath
+// it; eviction only applies to non-running cells (which wake fresh anyway).
 //
 //   node --test scripts/test-spawner-running-over.mjs
 
@@ -19,7 +20,7 @@ process.env.CELL_WORKSPACE_EVICT = "on";
 
 const { createCellRegistry, userIdFor } = await import("../gateway/spawner.js");
 
-test("a running over-cap cell is refused, its workspace is NOT evicted", async (t) => {
+test("a running over-cap cell starts (not refused) and its workspace is NOT evicted", async (t) => {
   const email = "running@over.test";
   const userId = userIdFor(email);
   const dataRoot = path.join(TMP, "cells");
@@ -46,11 +47,10 @@ test("a running over-cap cell is refused, its workspace is NOT evicted", async (
     child: { exitCode: null },
   });
 
-  await assert.rejects(
-    () => registry.ensure({ email }),
-    (err) => err.code === "cell_disk_over_limit",
-    "an over-cap running cell must be refused",
-  );
+  // Over the cap admits the running cell (it is already up; growing it stops at
+  // the write gate) rather than rejecting — the 2026-12-05 lockout fix.
+  const cell = await registry.ensure({ email });
+  assert.equal(cell.state, "running", "an over-cap running cell keeps serving");
   assert.ok(fs.existsSync(path.join(workspace, "live.txt")), "live workspace must survive");
   assert.ok(fs.existsSync(workspace), "workspace dir must survive");
 
