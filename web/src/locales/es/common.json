@@ -2246,6 +2246,8 @@
     "listSeparator": ", ",
     "rebuildConfirm": "Reconstruir la estructura desde la última versión del origen (fusión, conservando tus cambios):\n\n· Puestos nuevos: {{added}}\n· Editados por ti, conservados: {{kept}}\n· Eliminados del origen (conservados pero marcados): {{removed}}\n\nAceptar = fusionar como se muestra; Cancelar = no cambiar nada.",
     "runGateTitle": "Habilitado (sin ejecutor): iniciar/detener requiere un dominio de ejecución",
+    "runUnreadable": "Estado de ejecución ilegible (dominio de ejecución inaccesible)",
+    "unaligned": "Sin emparejar",
     "runGateNotice": "Habilitado (sin ejecutor): iniciar/detener y responder decisiones del dominio de ejecución estarán disponibles al conectar un dominio de ejecución.",
     "sourcePrefix": "Origen: pack ",
     "versionUnknown": "v?",
@@ -4235,7 +4237,10 @@
       "missing": "Atrasado",
       "vacant": "Vacante",
       "passive": "En espera",
-      "failing": "Requiere atención"
+      "failing": "Requiere atención",
+      "no_executor": "Sin ejecutor",
+      "run_unreadable": "Estado de ejecución ilegible",
+      "unknown": "Desconocido"
     },
     "evidence": {
       "lastRun": "Última ejecución",

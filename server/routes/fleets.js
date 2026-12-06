@@ -117,7 +117,7 @@ import { compareVersions } from "../pack-projection.js";
 import { resolveReadPolicy, applyReadPolicy } from "../../lib/pack-memory.js";
 import { memoryRefClientFor, memoryRefSlug } from "../memory-refs.js";
 import * as engine from "../../task-engine.js";
-import { exportFleetToTemplate, buildPromotionContent } from "../fleet-template.js";
+import { exportFleetToTemplate, buildPromotionContent, normalizeFleetWorkspace } from "../fleet-template.js";
 import { createConfigChangeProposal, runIterationCast, retryIterationCast } from "../fleet-iteration.js";
 import { provisionFleetFromTemplate, upgradeFleetFromTemplate } from "../fleet-provisioner.js";
 import { fleetBindingHealth } from "../../lib/fleet-binding-health.js";
@@ -4959,6 +4959,14 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // 输入策略（add-input-request-cards D8）：null 清空 = 恢复继承。
       if (req.body?.inputPolicy !== undefined) {
         updates.inputPolicy = req.body.inputPolicy;
+      }
+
+      // Fleet-level shared workspace (land-fleet-workspace-on-run-domain):
+      // same shape as the facet's {root, members?}; null clears.
+      if (req.body?.workspace !== undefined) {
+        const ws = normalizeFleetWorkspace(req.body.workspace);
+        if (ws === undefined) return res.status(400).json({ error: "workspace must be {root: string, members?: string[]} or null" });
+        updates.workspace = ws;
       }
 
       const updated = getFleetDatabase().updateFleet(fleet.id, updates, auditMeta(req, `PATCH /api/fleets/${fleet.id}`));

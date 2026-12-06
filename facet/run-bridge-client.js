@@ -63,7 +63,15 @@ export function createRunBridgeClient({
     if (!ownerEmail || !packId) return { status: "no_run_domain_fleet" };
     const r = await req(`/api/fleet-bridge/run?owner=${enc(ownerEmail)}&packId=${enc(packId)}`);
     if (r.httpStatus === 401) return { status: "unreachable", code: "unauthorized" };
-    if (r.httpStatus === 404) return { status: "no_run_domain_fleet" };
+    if (r.httpStatus === 404) {
+      // Distinguish "the run domain looked and found no such fleet" (the route
+      // answers its own code) from "the resolution endpoint is not there" — a
+      // deployment/route mismatch. The second MUST NOT read as "no entity":
+      // deleting a linked fleet on that answer leaves the run domain running.
+      return r.body?.code === "no_run_domain_fleet"
+        ? { status: "no_run_domain_fleet" }
+        : { status: "resolution_unavailable" };
+    }
     if (!r.ok) return { status: "unreachable", code: `http_${r.httpStatus}` };
     if (!r.body || r.body.linked !== true) return { status: "no_run_domain_fleet" };
     return { status: "ok", run: r.body.run ?? null, fleetId: r.body.fleetId ?? null };
@@ -182,9 +190,12 @@ export function createRunBridgeClient({
   async function deleteFleet({ ownerEmail, packId } = {}) {
     if (!configured) return { status: "unconfigured" };
     if (!ownerEmail || !packId) return { status: "no_run_domain_fleet" };
-    const fleetId = await resolveFleetId({ ownerEmail, packId });
-    if (!fleetId) return { status: "no_run_domain_fleet" };
-    const r = await req(`/api/fleets/${fleetId}`, { method: "DELETE", owner: ownerEmail });
+    // Carry the resolver's OWN status through: no_run_domain_fleet (looked,
+    // found nothing), resolution_unavailable (endpoint missing), unreachable.
+    // Flattening them to null is how a still-running fleet would get deleted.
+    const found = await fetchRun({ ownerEmail, packId });
+    if (found.status !== "ok") return { status: found.status, code: found.code };
+    const r = await req(`/api/fleets/${enc(found.fleetId)}`, { method: "DELETE", owner: ownerEmail });
     if (r.httpStatus === 401) return { status: "unreachable", code: "unauthorized" };
     if (r.httpStatus === 404) return { status: "no_run_domain_fleet" };
     if (!r.ok) return { status: "error", code: r.httpStatus >= 500 ? "server_error" : `http_${r.httpStatus}` };

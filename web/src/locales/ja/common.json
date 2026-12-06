@@ -2246,6 +2246,8 @@
     "listSeparator": "、",
     "rebuildConfirm": "ソースの最新バージョンから構造を再構築します（マージし、あなたの編集は保持）：\n\n· 新しいポスト：{{added}}\n· あなたが編集し保持：{{kept}}\n· ソースから削除（保持しつつ印を付与）：{{removed}}\n\nOK = 表示どおりマージ；キャンセル = 変更しない。",
     "runGateTitle": "有効（実行主体未接続）：開始/停止には実行ドメインが必要",
+    "runUnreadable": "実行状態を読めません（実行ドメイン到達不可）",
+    "unaligned": "未整列",
     "runGateNotice": "有効（実行主体未接続）：開始/停止と実行ドメインの意思決定への回答は、実行ドメイン接続後に利用可能になります。",
     "sourcePrefix": "ソース：pack ",
     "versionUnknown": "v不明",
@@ -4235,7 +4237,10 @@
       "missing": "未報告",
       "vacant": "欠員",
       "passive": "待機",
-      "failing": "要注意"
+      "failing": "要注意",
+      "no_executor": "実行主体未接続",
+      "run_unreadable": "実行状態を読めません",
+      "unknown": "不明"
     },
     "evidence": {
       "lastRun": "前回実行",

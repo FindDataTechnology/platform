@@ -444,6 +444,15 @@ export function createFleetDatabase({ file } = {}) {
   } catch {
     /* column already exists */
   }
+  // Fleet-level shared workspace (land-fleet-workspace-on-run-domain): the
+  // organization declaration `{root, members}` the facet already stores. The
+  // run domain must hold it too, or a fleet minted in the supply domain has no
+  // disk the runtime can converge on. JSON, nullable, validated at write face.
+  try {
+    db.exec(`ALTER TABLE fleets ADD COLUMN workspace TEXT`);
+  } catch {
+    /* column already exists */
+  }
 
   // Fleet row audit (add-fleet-row-update-audit): the DB-layer half. An
   // AFTER UPDATE trigger catches EVERY writer — including processes outside
@@ -813,8 +822,8 @@ export function createFleetDatabase({ file } = {}) {
   function createFleet(fleet) {
     const now = Date.now();
     db.prepare(`
-      INSERT INTO fleets (id, name, owner_email, state, decision_policy, source_template, default_model, effort, context_budget, orchestration, internal, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO fleets (id, name, owner_email, state, decision_policy, source_template, default_model, effort, context_budget, orchestration, internal, workspace, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       fleet.id,
       fleet.name,
@@ -827,6 +836,7 @@ export function createFleetDatabase({ file } = {}) {
       Number.isFinite(fleet.contextBudget) ? fleet.contextBudget : null,
       fleet.orchestration ? JSON.stringify(fleet.orchestration) : null,
       fleet.internal ? 1 : 0,
+      fleet.workspace ? JSON.stringify(fleet.workspace) : null,
       now,
       now,
     );
@@ -855,6 +865,12 @@ export function createFleetDatabase({ file } = {}) {
     if (Object.hasOwn(updates, "orchestration")) {
       setParts.push("orchestration = ?");
       values.push(updates.orchestration ? JSON.stringify(updates.orchestration) : null);
+    }
+    // Fleet-level shared workspace (land-fleet-workspace-on-run-domain):
+    // null clears the declaration (back to "no shared disk").
+    if (Object.hasOwn(updates, "workspace")) {
+      setParts.push("workspace = ?");
+      values.push(updates.workspace ? JSON.stringify(updates.workspace) : null);
     }
     // internal is a boolean flag — convert true/false to 1/0 for SQLite
     if (Object.hasOwn(updates, "internal")) {
@@ -3481,6 +3497,7 @@ function deserializeFleet(row) {
     contextBudget: row.context_budget ?? null,
     inputPolicy: row.input_policy ? JSON.parse(row.input_policy) : null,
     orchestration: row.orchestration ? JSON.parse(row.orchestration) : null,
+    workspace: row.workspace ? JSON.parse(row.workspace) : null,
     // Unpublished console = both null. A share request for a fleet without a
     // slug answers 404, so this pair IS the publication switch.
     consoleSlug: row.console_slug ?? null,

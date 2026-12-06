@@ -71,7 +71,7 @@ function buildFleetConsoleView({ db, fleet, surface }) {
   const decisions = surface === "share" ? [] : db.listDecisions({ fleetId: fleet.id, state: "open" });
 
   const statusCounts = {};
-  for (const _ of members) statusCounts.vacant = (statusCounts.vacant ?? 0) + 1;
+  for (const _ of members) statusCounts.no_executor = (statusCounts.no_executor ?? 0) + 1;
 
   const blocks = [
     members.length
@@ -99,7 +99,7 @@ function buildFleetConsoleView({ db, fleet, surface }) {
                       statusReason: "a2a_health_unavailable",
                       a2a: { ref: m.targetId ?? null, health: "unknown", lastCheckedAt: null },
                     }
-                  : { status: "vacant", statusReason: "no_executor" }),
+                  : { status: "no_executor", statusReason: "no_executor_attached" }),
                 kpiSlots: m.kpiSlots ?? [],
                 cadence: m.cadence ?? null,
                 latestReportAt: null,
@@ -177,33 +177,122 @@ function buildFleetConsoleView({ db, fleet, surface }) {
 // run domain's console for the SAME (owner, pack) fleet. Honest failure: if the
 // run domain is unreachable/unconfigured or has no such fleet, the run blocks
 // carry an explicit absentReason — never a 0, never "running". Read-only.
-const RUN_BLOCK_IDS = new Set(["decisions", "kpi", "spend", "stream"]);
+const RUN_OWNED_BLOCKS = new Set(["decisions", "kpi", "spend", "stream"]);
+// team is MERGED, not replaced (merge-member-status-into-linked-console):
+// organization fields stay local, runtime fields come from the run domain.
+const MERGED_BLOCKS = new Set(["team"]);
 const RUN_ABSENT_REASON = {
   unconfigured: "run_domain_unconfigured",
   no_fleet: "no_run_domain_fleet",
   unreachable: "run_domain_unreachable",
 };
+
+const normTitle = (s) => String(s ?? "").trim().toLowerCase();
+
+// Align a local post with a run-domain member. Order (task 2.1/2.2): a unique
+// title wins; a duplicated title is disambiguated by the parent's title; a post
+// left over is honestly "unaligned" — never guessed onto the wrong person.
+export function alignMember(local, runMembers, localById) {
+  const title = normTitle(local.title);
+  const hits = runMembers.filter((m) => normTitle(m.title) === title);
+  if (hits.length === 1) return { member: hits[0], by: "title" };
+  if (hits.length > 1) {
+    const parentTitle = normTitle(localById?.get(local.parentId)?.title);
+    if (parentTitle) {
+      const scoped = hits.filter((m) => normTitle(runMembers.find((x) => x.id === m.parentId)?.title) === parentTitle);
+      if (scoped.length === 1) return { member: scoped[0], by: "title+parent" };
+    }
+  }
+  return { member: null, by: "unaligned" };
+}
+
+// Merge the run domain's team block into the local one. The run domain owns the
+// runtime fields (status and its evidence); the local host owns everything
+// organizational.
+export function mergeTeamBlock({ localTeam, runTeam }) {
+  const localMembers = localTeam?.data?.members ?? [];
+  const runMembers = runTeam?.data?.members ?? [];
+  const localById = new Map(localMembers.map((m) => [m.id, m]));
+  const used = new Set();
+  const members = localMembers.map((m) => {
+    const { member, by } = alignMember(m, runMembers, localById);
+    if (member) used.add(member.id);
+    return {
+      ...m,
+      ...(member
+        ? {
+            status: member.status,
+            statusReason: member.statusReason ?? null,
+            latestReportAt: member.latestReportAt ?? null,
+            missedRounds: member.missedRounds ?? 0,
+            skippedRounds: member.skippedRounds ?? 0,
+          }
+        : { status: "run_unreadable", statusReason: "member_unaligned" }),
+      alignment: member ? { by } : { by: "unaligned", reason: "no_title_match" },
+    };
+  });
+  // Posts the run domain has that the local host does not: report them, do not
+  // silently drop (the owner must see the roster diverged).
+  for (const rm of runMembers) {
+    if (used.has(rm.id)) continue;
+    members.push({ ...rm, alignment: { by: "run_only", reason: "not_in_local_org" } });
+  }
+  const statusCounts = {};
+  for (const m of members) statusCounts[m.status] = (statusCounts[m.status] ?? 0) + 1;
+  return {
+    block: "team",
+    state: "ready",
+    data: {
+      fleet: runTeam?.data?.fleet ?? localTeam?.data?.fleet ?? null,
+      statusCounts,
+      members,
+      executorAttached: true,
+      sampledAt: runTeam?.data?.sampledAt ?? null,
+    },
+  };
+}
 export async function overlayRunBlocks({ view, fleet, runClient }) {  // Share surface stays organization-only (a visitor sees no run facts).
   if (!runClient || view.surface === "share") return view;
   const res = await runClient.read({ ownerEmail: fleet.ownerEmail, packId: fleet.sourcePackId });
   if (res?.ok && res.view?.blocks) {
     const runById = new Map(res.view.blocks.map((b) => [b.block, b]));
-    view.blocks = view.blocks.map((b) =>
-      RUN_BLOCK_IDS.has(b.block) && runById.has(b.block) ? runById.get(b.block) : b,
-    );
+    view.blocks = view.blocks.map((b) => {
+      if (RUN_OWNED_BLOCKS.has(b.block) && runById.has(b.block)) return runById.get(b.block);
+      if (MERGED_BLOCKS.has(b.block)) {
+        const runTeam = runById.get(b.block);
+        return runTeam?.state === "ready" ? mergeTeamBlock({ localTeam: b, runTeam }) : b;
+      }
+      return b;
+    });
     // A run block the local view lacks (e.g. stream) still rides through.
     for (const b of res.view.blocks) {
-      if (RUN_BLOCK_IDS.has(b.block) && !view.blocks.some((x) => x.block === b.block)) view.blocks.push(b);
+      if (RUN_OWNED_BLOCKS.has(b.block) && !view.blocks.some((x) => x.block === b.block)) view.blocks.push(b);
     }
-    view.runDomain = { linked: true };
+    view.runDomain = { linked: true, state: runById.get("team")?.data?.fleet?.state ?? null };
     return view;
   }
-  // Honest absence: mark every local run block absent with the reason class.
+  // Honest absence: mark every run-owned block absent with the reason class.
   const reason = RUN_ABSENT_REASON[res?.reason] ?? "run_domain_unreachable";
-  view.blocks = view.blocks.map((b) =>
-    RUN_BLOCK_IDS.has(b.block) ? { block: b.block, state: "absent", absentReason: reason } : b,
-  );
-  view.runDomain = { linked: false, reason };
+  // A fleet that declares a source pack IS linked; the run domain merely could
+  // not be read. Distinguish that from a manual team with no executor — and
+  // never let the local `state` pass for a run fact.
+  const linkedCandidate = Boolean(fleet.sourcePackId);
+  view.blocks = view.blocks.map((b) => {
+    if (RUN_OWNED_BLOCKS.has(b.block)) return { block: b.block, state: "absent", absentReason: reason };
+    if (MERGED_BLOCKS.has(b.block) && b.state === "ready") {
+      const members = (b.data?.members ?? []).map((m) => ({
+        ...m,
+        status: linkedCandidate ? "run_unreadable" : m.status === "unknown" ? "unknown" : "no_executor",
+        statusReason: linkedCandidate ? reason : m.status === "unknown" ? m.statusReason : "no_executor_attached",
+        alignment: { by: "unaligned", reason: linkedCandidate ? reason : "no_executor_attached" },
+      }));
+      const statusCounts = {};
+      for (const m of members) statusCounts[m.status] = (statusCounts[m.status] ?? 0) + 1;
+      return { ...b, data: { ...b.data, members, statusCounts, executorAttached: false } };
+    }
+    return b;
+  });
+  view.runDomain = { linked: false, state: null, reason, linkedCandidate };
   return view;
 }
 
@@ -632,23 +721,18 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     // recycle. Manual fleets (no sourcePackId) remain local-only.
     if (fleet.sourcePackId && runClient?.deleteFleet) {
       const result = await runClient.deleteFleet({ ownerEmail: fleet.ownerEmail, packId: fleet.sourcePackId });
-      if (result.status !== "ok") {
-        return res.status(409).json({
-          error: "Linked fleet's run domain is unavailable",
-          code: "run_domain_unavailable",
+      // Continue only for answers that ASSERT nothing is running: ok, and the
+      // run domain positively saying it has no such fleet (or is unconfigured —
+      // the whole deployment is local-only). Everything else is "we could not
+      // confirm", including an endpoint-missing resolver, and refuses.
+      const cleared = result.status === "ok" || result.status === "no_run_domain_fleet" || result.status === "unconfigured";
+      if (!cleared) {
+        return res.status(result.status === "unreachable" ? 503 : 409).json({
+          error: "Linked fleet's run domain could not be reached — deletion not confirmed",
+          code: result.status === "resolution_unavailable" ? "run_domain_resolution_unavailable" : "run_domain_unavailable",
           detail: result.status,
         });
       }
-      // Fail-closed: if the run domain is not reachable AND the fleet is linked,
-      // we cannot confirm the deletion reached the run domain. Refuse rather
-      // than leave a "locally deleted but still running" split.
-      if (result.status === "unconfigured" || result.status === "unreachable") {
-        return res.status(503).json({
-          error: "Run domain is not reachable — cannot confirm deletion reached the run domain",
-          code: "run_domain_unreachable",
-        });
-      }
-      // no_run_domain_fleet / ok → continue local delete
     }
     res.json(db.deleteFleet(owned.fleet.id));
   });

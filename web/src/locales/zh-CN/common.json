@@ -2246,6 +2246,8 @@
     "listSeparator": "、",
     "rebuildConfirm": "按源包最新版本重建结构（合并，保留你的修改）：\n\n· 新增岗位：{{added}}\n· 你改过、将保留：{{kept}}\n· 源已移除（保留但标记）：{{removed}}\n\n确定=按此合并；取消=不改动。",
     "runGateTitle": "已启用（未接入执行方）：启停需接入运行域",
+    "runUnreadable": "运行态不可读（运行域不可达）",
+    "unaligned": "未对齐",
     "runGateNotice": "已启用（未接入执行方）：启停与运行域决策答复需接入运行域后可用。",
     "sourcePrefix": "来源：pack ",
     "versionUnknown": "v未知",
@@ -4235,7 +4237,10 @@
       "missing": "超时未报",
       "vacant": "空缺",
       "passive": "待命",
-      "failing": "需关注"
+      "failing": "需关注",
+      "no_executor": "未接入执行方",
+      "run_unreadable": "运行态不可读",
+      "unknown": "未知"
     },
     "evidence": {
       "lastRun": "上次执行",
