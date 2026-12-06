@@ -24,6 +24,14 @@ import { expandedEdges } from "../fleet-orchestration.js";
 // The SAME acceptance projection the detail page reads — one function, so an
 // assertion's kind is named identically on the market page and on a console.
 import { deriveAcceptance } from "../../lib/team-derivation.js";
+// 潮汐波次台账（wave 泳道读面）。台账自持 DB 连接，只读投影不写。
+import {
+  listWaves,
+  getWaveLedger,
+  listWaveClusters,
+  listWaveClaims,
+  listOpenEscalations,
+} from "../../lib/wave-ledger.js";
 
 /**
  * The declared contract, or null when the pack declares neither half.
@@ -244,6 +252,81 @@ function buildOrchestration({ fleet, members, now }) {
   return ready({ declared, expanded, sampledAt: now });
 }
 
+// Wave (潮汐波次泳道, add-tide-coding-domain 4.5): the latest open wave for this
+// fleet, projected read-only — cluster lanes, lock holder, escalation inbox.
+// Absent when the fleet has never opened a wave: "no wave yet" is a legitimate
+// state and must never render as an empty green dashboard.
+function buildWave({ fleet, now }) {
+  let waveId = null;
+  let ledger = null;
+  try {
+    const waves = listWaves();
+    for (const wid of waves) {
+      const l = getWaveLedger(wid);
+      if (l && l.status === "open" && (!l.fleetId || l.fleetId === fleet.id)) {
+        waveId = wid;
+        ledger = l;
+        break;
+      }
+    }
+  } catch {
+    // A wave store that cannot be read is not "no wave" — say which it is.
+    return absent("declaration_unreadable");
+  }
+  if (!waveId || !ledger) return absent("not_declared");
+
+  let clusters = [];
+  let escalations = [];
+  try {
+    const clustersRaw = listWaveClusters(waveId);
+    const claims = listWaveClaims(waveId);
+    clusters = clustersRaw.map((c) => {
+      const active = claims.find((cl) => cl.cluster_id === c.cluster_id && cl.status === "active");
+      return {
+        clusterId: c.cluster_id,
+        changeIds: safeJson(c.change_ids, []),
+        sharedFiles: safeJson(c.shared_files, []),
+        width: c.width,
+        status: c.status,
+        holder: active?.agent ?? null,
+        holderRole: active?.role ?? null,
+      };
+    });
+    const escRaw = listOpenEscalations(waveId);
+    escalations = escRaw.map((e) => ({
+      id: e.id,
+      category: e.category,
+      severity: e.severity,
+      clusterId: e.cluster_id ?? null,
+      onEscalation: e.on_escalation,
+      createdAt: e.created_at,
+    }));
+  } catch {
+    return absent("declaration_unreadable");
+  }
+
+  const blocking = escalations.filter((e) => e.onEscalation === "block-until-human").length;
+  return ready({
+    waveId,
+    capacity: ledger.capacity,
+    wipLimit: ledger.wipLimit,
+    status: ledger.status,
+    openEscalations: escalations.length,
+    blockingEscalations: blocking,
+    clusters,
+    escalations,
+    sampledAt: now,
+  });
+}
+
+function safeJson(raw, fallback) {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
 export const CONSOLE_BLOCK_BUILDERS = {
   team: buildTeam,
   stream: buildStream,
@@ -251,6 +334,7 @@ export const CONSOLE_BLOCK_BUILDERS = {
   decisions: buildDecisions,
   spend: buildSpend,
   orchestration: buildOrchestration,
+  wave: buildWave,
 };
 
 /**

@@ -28,6 +28,7 @@ import {
   type ConsoleStreamData,
   type ConsoleTeamData,
   type ConsoleViewModel,
+  type ConsoleWaveData,
 } from "@/components/console/console-types";
 // The declared contract renders through the SAME components the market detail
 // page uses — one declaration must not acquire two readings across two pages.
@@ -258,6 +259,75 @@ function OrchestrationBlock({ block }: { block: ConsoleBlockView }) {
   );
 }
 
+// ── wave (潮汐波次泳道) ──────────────────────────────────────────────────────
+function WaveBlock({ block }: { block: ConsoleBlockView }) {
+  const { t } = useTranslation();
+  const d = block.data as ConsoleWaveData;
+  const statusPill = (s: string) =>
+    s === "merged" ? "done" : s === "claimed" ? "running" : s === "blocked" ? "failed" : "waiting";
+  return (
+    <div className="space-y-3" data-testid="console-block-wave">
+      <p className="text-xs text-muted-foreground">
+        {t("console.wave.summary", {
+          wave: d.waveId ?? "—",
+          capacity: d.capacity,
+          wip: d.wipLimit,
+          open: d.openEscalations,
+          blocking: d.blockingEscalations,
+        })}
+      </p>
+      <ul className="space-y-2">
+        {d.clusters.map((c) => (
+          <li
+            key={c.clusterId}
+            className="rounded-md border border-border/70 p-2"
+            data-testid={`console-wave-cluster-${c.clusterId}`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-medium text-foreground">
+                {c.clusterId} · {t("console.wave.changes", { n: c.width })}
+              </span>
+              <StatusPill
+                status={statusPill(c.status)}
+                label={t(`console.wave.status.${c.status}`, { defaultValue: c.status })}
+              />
+            </div>
+            <div className="mt-1 truncate text-xs text-muted-foreground">
+              {c.holder
+                ? `${c.holderRole ?? ""} · ${c.holder}`
+                : t("console.wave.unclaimed")}
+            </div>
+            {c.sharedFiles.length > 0 ? (
+              <div className="mt-1 truncate text-[11px] text-muted-foreground">
+                {t("console.wave.shared")}: {c.sharedFiles.slice(0, 3).join(", ")}
+              </div>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {d.escalations.length > 0 ? (
+        <div>
+          <div className="text-xs font-medium text-muted-foreground">{t("console.wave.escalations")}</div>
+          <ul className="mt-1 space-y-1">
+            {d.escalations.map((e) => (
+              <li key={e.id} className="flex items-center justify-between gap-2 text-xs">
+                <span className="truncate text-foreground">
+                  {e.category}
+                  {e.clusterId ? ` · ${e.clusterId}` : ""}
+                </span>
+                <StatusPill
+                  status={e.onEscalation === "block-until-human" ? "failed" : "waiting"}
+                  label={t(`console.wave.escalationMode.${e.onEscalation}`, { defaultValue: e.onEscalation })}
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 const RENDERERS: Record<string, BlockRenderer> = {
   team: TeamBlock,
   stream: StreamBlock,
@@ -265,6 +335,7 @@ const RENDERERS: Record<string, BlockRenderer> = {
   decisions: DecisionsBlock,
   spend: SpendBlock,
   orchestration: OrchestrationBlock,
+  wave: WaveBlock,
 };
 
 const BLOCK_TITLE_KEY: Record<string, string> = {
@@ -274,6 +345,7 @@ const BLOCK_TITLE_KEY: Record<string, string> = {
   decisions: "console.block.decisions",
   spend: "console.block.spend",
   orchestration: "console.block.orchestration",
+  wave: "console.block.wave",
 };
 
 /** One block: title + renderer, or the honest empty state with its reason. */

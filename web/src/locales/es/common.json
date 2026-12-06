@@ -6047,7 +6047,8 @@
       "spend": "Gasto",
       "orchestration": "Estructura",
       "unknown": "Bloque no disponible",
-      "needsNewerClient": "Este bloque requiere una versión más reciente de la aplicación."
+      "needsNewerClient": "Este bloque requiere una versión más reciente de la aplicación.",
+      "wave": "Ola"
     },
     "absent": {
       "no_members": "Aún no hay puestos.",
@@ -6105,6 +6106,23 @@
       "action": "Publicar consola",
       "unpublish": "Retirar",
       "failed": "No se pudo cambiar el estado de publicación."
+    },
+    "wave": {
+      "summary": "Ola {wave} · capacidad {capacity} · límite WIP {wip} · escalados abiertos {open} (bloqueantes {blocking})",
+      "changes": "{n} cambios",
+      "unclaimed": "Sin asignar",
+      "shared": "Archivos compartidos",
+      "escalations": "Bandeja de escalados",
+      "status": {
+        "ready": "Listo",
+        "claimed": "En ejecución",
+        "merged": "Fusionado"
+      },
+      "escalationMode": {
+        "block-until-human": "Esperar a persona",
+        "record-and-continue": "Registrar y continuar",
+        "silent": "Silencioso"
+      }
     }
   },
   "context": {

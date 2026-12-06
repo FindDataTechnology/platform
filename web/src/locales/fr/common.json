@@ -6047,7 +6047,8 @@
       "spend": "Dépense",
       "orchestration": "Structure",
       "unknown": "Bloc indisponible",
-      "needsNewerClient": "Ce bloc nécessite une version plus récente de l'application."
+      "needsNewerClient": "Ce bloc nécessite une version plus récente de l'application.",
+      "wave": "Vague"
     },
     "absent": {
       "no_members": "Aucun poste pour l'instant.",
@@ -6105,6 +6106,23 @@
       "action": "Publier la console",
       "unpublish": "Retirer",
       "failed": "Impossible de modifier l'état de publication."
+    },
+    "wave": {
+      "summary": "Vague {wave} · capacité {capacity} · limite WIP {wip} · escalades ouvertes {open} (bloquantes {blocking})",
+      "changes": "{n} changements",
+      "unclaimed": "Non assigné",
+      "shared": "Fichiers partagés",
+      "escalations": "Boîte d'escalade",
+      "status": {
+        "ready": "Prêt",
+        "claimed": "En cours",
+        "merged": "Fusionné"
+      },
+      "escalationMode": {
+        "block-until-human": "Attendre un humain",
+        "record-and-continue": "Consigner et continuer",
+        "silent": "Silencieux"
+      }
     }
   },
   "context": {
