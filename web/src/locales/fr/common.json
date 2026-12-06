@@ -7111,6 +7111,7 @@
       "evidencePresent": "Lectures de sonde",
       "evidenceFresh": "Lectures récentes",
       "backing": "Soutien par pack"
-    }
+    },
+    "tryInWorkspace": "Essayer dans l'espace de travail"
   }
 }

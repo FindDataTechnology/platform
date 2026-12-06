@@ -7111,6 +7111,7 @@
       "evidencePresent": "探针读数",
       "evidenceFresh": "新鲜读数",
       "backing": "套装背书"
-    }
+    },
+    "tryInWorkspace": "在工作台试用"
   }
 }

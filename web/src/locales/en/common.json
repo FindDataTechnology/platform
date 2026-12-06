@@ -7111,6 +7111,7 @@
       "evidencePresent": "Probe readings",
       "evidenceFresh": "Fresh readings",
       "backing": "Pack backing"
-    }
+    },
+    "tryInWorkspace": "Try in workspace"
   }
 }

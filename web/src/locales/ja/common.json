@@ -7111,6 +7111,7 @@
       "evidencePresent": "プローブ読数",
       "evidenceFresh": "新鮮な読数",
       "backing": "パックの裏付け"
-    }
+    },
+    "tryInWorkspace": "ワークスペースで試す"
   }
 }
