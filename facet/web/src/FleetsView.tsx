@@ -51,6 +51,22 @@ const STATE_KIND: Record<string, "running" | "paused" | "neutral"> = {
   archived: "neutral",
 };
 
+// Run-domain post status → shared pill kind (merge-member-status-into-linked-
+// console 4.1). Unknown / unreadable get the dashed "could not read" pill, not
+// an ordinary grey, so an outage never reads as "nothing special".
+const MEMBER_STATUS_KIND: Record<string, "running" | "paused" | "failed" | "waiting" | "neutral" | "unknown"> = {
+  on_duty: "running",
+  paused: "paused",
+  missing: "waiting",
+  failing: "failed",
+  passive: "neutral",
+  vacant: "neutral",
+  no_executor: "neutral",
+  run_unreadable: "unknown",
+  unknown: "unknown",
+};
+const memberKind = (s: string) => MEMBER_STATUS_KIND[s] ?? "unknown";
+
 // An AG-UI run-lifecycle frame from the run domain (via this host's
 // `/api/fleets/:id/stream` proxy). Transient: it never enters the fleet detail
 // or any store — it is a live overlay and disappears on reload.
@@ -166,6 +182,17 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
     const members = (team?.data as { members?: Array<{ id?: string; title?: string }> } | undefined)?.members;
     const map = new Map<string, string>();
     if (Array.isArray(members)) for (const m of members) if (m?.id && m?.title) map.set(m.id, m.title);
+    return map;
+  })();
+
+  // Run-domain status per post, read from the merged team block. Lookup is by
+  // title (the alignment key); posts the run domain could not be paired with
+  // are reported, never shown with a guessed status.
+  const runMemberByTitle = (() => {
+    const team = consoleView?.blocks?.find((b) => b.block === "team");
+    const members = (team?.data as { members?: Array<{ title?: string; status?: string; alignment?: { by?: string; reason?: string } }> } | undefined)?.members;
+    const map = new Map<string, { status?: string; alignment?: { by?: string; reason?: string } }>();
+    if (Array.isArray(members)) for (const m of members) if (m?.title) map.set(m.title, m);
     return map;
   })();
 
@@ -498,12 +525,24 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                     // 未接入执行方 is its own state). Linked = the console view
                     // got run facts from a run domain; otherwise an active team
                     // is merely "enabled".
+                    // Linked → the header states the RUN domain's state; an
+                    // unreachable linked team says so instead of borrowing the
+                    // local state (merge-member-status 4.2).
                     const linked = consoleView?.runDomain?.linked === true;
-                    const activeNoExecutor = detail.fleet.state === "active" && !linked;
-                    const status = activeNoExecutor ? "neutral" : (STATE_KIND[detail.fleet.state] ?? "neutral");
-                    const label = activeNoExecutor
-                      ? t("fleets.state.active_unlinked", { defaultValue: t("fleets.state.active") })
-                      : t(`fleets.state.${detail.fleet.state}`, { defaultValue: detail.fleet.state });
+                    const unreadable = !linked && consoleView?.runDomain?.linkedCandidate === true;
+                    const runState = consoleView?.runDomain?.state ?? null;
+                    const activeNoExecutor = detail.fleet.state === "active" && !linked && !unreadable;
+                    const shownState = linked ? runState : detail.fleet.state;
+                    const status = unreadable
+                      ? "unknown"
+                      : activeNoExecutor
+                        ? "neutral"
+                        : (STATE_KIND[shownState] ?? "neutral");
+                    const label = unreadable
+                      ? t("facetFleets.runUnreadable")
+                      : activeNoExecutor
+                        ? t("fleets.state.active_unlinked", { defaultValue: t("fleets.state.active") })
+                        : t(`fleets.state.${shownState}`, { defaultValue: shownState });
                     return <StatusPill status={status} label={label} />;
                   })()}
                   {detail.fleet.origin === "platform" ? (
@@ -712,6 +751,21 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                         <div className="flex items-center justify-between gap-3">
                           <span className="flex min-w-0 items-center gap-2">
                             <span className="min-w-0 truncate text-sm text-foreground">{m.title}</span>
+                            {(() => {
+                              const rm = runMemberByTitle.get(m.title);
+                              if (!rm?.status) return null;
+                              return (
+                                <span className="flex shrink-0 items-center gap-1" data-testid={`facet-fleet-member-status-${m.id}`}>
+                                  <StatusPill
+                                    status={memberKind(rm.status)}
+                                    label={t(`fleets.status.${rm.status}`, { defaultValue: rm.status })}
+                                  />
+                                  {rm.alignment?.by === "unaligned" && rm.alignment?.reason !== "no_executor_attached" ? (
+                                    <span className="text-[10px] text-muted-foreground">{t("facetFleets.unaligned")}</span>
+                                  ) : null}
+                                </span>
+                              );
+                            })()}
                             {m.sourceRemoved ? (
                               <span className="shrink-0 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-600" data-testid={`facet-fleet-member-removed-${m.id}`}>
                                 {t("facetFleets.removedFromSource")}

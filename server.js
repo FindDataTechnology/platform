@@ -70,7 +70,7 @@ import { registerAppRoutes } from "./server/routes/app.js";
 import { createCellReportDoor, createDesiredFleetDoor } from "./gateway/cell-report.js";
 import { createFleetMachinesStore } from "./gateway/fleet-machines-store.js";
 import { registerFleetMachineRoutes } from "./gateway/fleet-machines-routes.js";
-import { startDesiredMergeLoop } from "./server/fleet-desired-merge.js";
+import { startDesiredMergeLoop, readDesiredBeacon } from "./server/fleet-desired-merge.js";
 import { registerRegistryRoutes } from "./server/routes/registry.js";
 import { registerConnectorRoutes } from "./server/routes/connector.js";
 import { registerConnectorBindingRoutes } from "./server/routes/connector-bindings.js";
@@ -424,6 +424,9 @@ ctx.app.use(
   createLocalAgentFeed({
     env: ctx.env ?? process.env,
     runnerId: process.env.WANXING_PLUGIN_RUNNER_ID ?? null,
+    // Shared disk declared for this machine (land-fleet-workspace-on-run-domain):
+    // composed into every deployed member's descriptor, not just echoed.
+    workspace: readDesiredBeacon(ctx.env ?? process.env)?.workspace ?? null,
     // 这个 cell 的主人 —— 裁决通道的路由键（fix-disclosure-gate-reachability D2 修订）。
     // 本 cell 自己的事实，由读面报出，runner 不再靠 env 猜。
     ownerEmail: ctx.cellUserEmail ?? null,

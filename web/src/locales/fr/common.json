@@ -2246,6 +2246,8 @@
     "listSeparator": ", ",
     "rebuildConfirm": "Reconstruire la structure depuis la dernière version de la source (fusion, en conservant vos modifications) :\n\n· Nouveaux postes : {{added}}\n· Modifiés par vous, conservés : {{kept}}\n· Retirés de la source (conservés mais signalés) : {{removed}}\n\nOK = fusionner comme indiqué ; Annuler = ne rien changer.",
     "runGateTitle": "Activé (sans exécuteur) : démarrer/arrêter nécessite un domaine d'exécution",
+    "runUnreadable": "État d'exécution illisible (domaine d'exécution injoignable)",
+    "unaligned": "Non apparié",
     "runGateNotice": "Activé (sans exécuteur) : démarrer/arrêter et répondre aux décisions du domaine d'exécution seront disponibles une fois un domaine d'exécution connecté.",
     "sourcePrefix": "Source : pack ",
     "versionUnknown": "v?",
@@ -4235,7 +4237,10 @@
       "missing": "En retard",
       "vacant": "Vacant",
       "passive": "En attente",
-      "failing": "À surveiller"
+      "failing": "À surveiller",
+      "no_executor": "Aucun exécuteur",
+      "run_unreadable": "État d'exécution illisible",
+      "unknown": "Inconnu"
     },
     "evidence": {
       "lastRun": "Dernier tour",

@@ -2246,6 +2246,8 @@
     "listSeparator": ", ",
     "rebuildConfirm": "Rebuild structure from the source's newest version (merge, keeping your edits):\n\n· New posts: {{added}}\n· Edited by you, kept: {{kept}}\n· Removed from source (kept but flagged): {{removed}}\n\nOK = merge as shown; Cancel = leave unchanged.",
     "runGateTitle": "Enabled (no executor attached): start/stop needs a run domain",
+    "runUnreadable": "Run state unreadable (run domain unreachable)",
+    "unaligned": "Unaligned",
     "runGateNotice": "Enabled (no executor attached): start/stop and run-domain decision answers become available once a run domain is connected.",
     "sourcePrefix": "Source: pack ",
     "versionUnknown": "v?",
@@ -4235,7 +4237,10 @@
       "missing": "Overdue",
       "vacant": "Vacant",
       "passive": "On call",
-      "failing": "Needs attention"
+      "failing": "Needs attention",
+      "no_executor": "No executor attached",
+      "run_unreadable": "Run state unreadable",
+      "unknown": "Unknown"
     },
     "evidence": {
       "lastRun": "Last run",

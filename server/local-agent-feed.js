@@ -254,7 +254,7 @@ export function pruneOrphanDeployments() {
 // One registry-shaped entry per ENABLED, still-installed, still-serving
 // deployment. Orphans (pack uninstalled, agent removed from a newer manifest)
 // are skipped — the feed never advertises what cannot be materialized.
-export function composeLocalEntries({ runnerId, seatTag = true, deployments = listDeployments() } = {}) {
+export function composeLocalEntries({ runnerId, seatTag = true, deployments = listDeployments(), workspace = null } = {}) {
   const packs = new Map(listInstalledPacks().map((p) => [p.packId, p]));
   const entries = [];
   for (const d of deployments) {
@@ -272,6 +272,9 @@ export function composeLocalEntries({ runnerId, seatTag = true, deployments = li
       ...(seatTag ? { desktopSeat: true } : {}),
       registryPath: d.agentPath,
       configOverrides: d.configOverrides ? safeJson(d.configOverrides) : undefined,
+      // Platform-declared shared disk (land-fleet-workspace-on-run-domain):
+      // every member on this machine converges on the same root.
+      ...(workspace ? { fleetWorkspace: workspace } : {}),
     });
     const card = composeAgentCard(installed.manifest, agent);
     entries.push({
@@ -378,7 +381,7 @@ function tokenMatches(expected, received) {
 // injected into the runner's env by the supervisor descriptor. Empty on a
 // deployment without a desktop bootstrap (dev/containers) → the feed stays
 // OPEN on LOOPBACK ONLY, exactly like the pre-change desktop dev posture.
-export function createLocalAgentFeed({ env = process.env, runnerId = null, seatTag = true, ownerEmail = null } = {}) {
+export function createLocalAgentFeed({ env = process.env, runnerId = null, seatTag = true, ownerEmail = null, workspace = null } = {}) {
   const router = express.Router();
   // The bearer comes from the SETTINGS the cell was given. On a packaged
   // desktop that is settings.json (electron/config/settings.js injects it
@@ -410,7 +413,7 @@ export function createLocalAgentFeed({ env = process.env, runnerId = null, seatT
   router.get("/api/agents", (req, res) => {
     try {
       pruneOrphanDeployments();
-      const agents = composeLocalEntries({ runnerId, seatTag });
+      const agents = composeLocalEntries({ runnerId, seatTag, workspace });
       // Same pagination semantics the runner's client implements: total_count
       // + has_next, page size capped at its 500.
       const limit = Math.max(1, Math.min(500, Number(req.query.limit) || 20));

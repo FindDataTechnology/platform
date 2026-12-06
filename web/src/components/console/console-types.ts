@@ -67,7 +67,14 @@ export interface ConsoleViewModel {
   // Facet-only: whether this team is linked to a run domain (its run blocks are
   // a live readout) and, if not, why. A facet team with no executor must not
   // render as "running" (facet-agui-run-and-review).
-  runDomain?: { linked?: boolean; reason?: string } | null;
+  runDomain?: {
+    linked?: boolean;
+    reason?: string;
+    /** Run-domain team state when linked (never the local state). */
+    state?: string | null;
+    /** The team declares a source pack but the run domain could not be read. */
+    linkedCandidate?: boolean;
+  } | null;
   sampledAt: number;
 }
 
@@ -89,12 +96,18 @@ export interface ConsoleMemberRow {
   // these so both hosts (facet + 壹座 cockpit) look the same.
   origin?: string;
   sourceRemoved?: boolean;
+  /** How the run-domain post was paired (merge-member-status-into-linked-
+   *  console 2.2): title / title+parent / unaligned / run_only. */
+  alignment?: { by: string; reason?: string };
 }
 
 export interface ConsoleTeamData {
   fleet: ConsoleFleetSummary;
   statusCounts: Record<string, number>;
   members: ConsoleMemberRow[];
+  /** False when no run domain is attached — posts are "no executor", never
+   *  "vacant" (merge-member-status-into-linked-console 3.1). */
+  executorAttached?: boolean;
   sampledAt: number;
 }
 

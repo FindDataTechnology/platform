@@ -215,6 +215,9 @@ export async function provisionFleetFromTemplate({
     // 待启动 banner and the owner's start flips both layers (D3).
     state: "paused",
     sourceTemplate: { packId, version: version ?? null },
+    // Fleet-level shared disk (land-fleet-workspace-on-run-domain 2.1): the
+    // template's declaration lands with the fleet, not only in the facet.
+    workspace: template.workspace ?? null,
   });
 
   const idByRef = new Map();
