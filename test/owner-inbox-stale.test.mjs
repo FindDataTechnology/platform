@@ -47,7 +47,7 @@ describe("buildInbox derives age on every item", () => {
   it("a 40-day-old waiting item comes back ancient + ageDays 40", () => {
     const table = {
       "skill-candidate": () => [
-        { laneId: "skill-candidate", itemRef: "c1", bucket: "waiting", submittedAt: NOW - 40 * DAY },
+        { laneId: "skill-candidate", itemRef: "c1", bucket: "waiting", submittedAt: Date.now() - 40 * DAY },
       ],
     };
     const out = buildInbox({ email: "a@b" }, { lanes: ["skill-candidate"], table });
@@ -58,7 +58,7 @@ describe("buildInbox derives age on every item", () => {
   it("a string created_at is aged too (notification lane)", () => {
     const table = {
       notification: () => [
-        { laneId: "notification", itemRef: "n1", bucket: "waiting", submittedAt: new Date(NOW - 9 * DAY).toISOString() },
+        { laneId: "notification", itemRef: "n1", bucket: "waiting", submittedAt: new Date(Date.now() - 9 * DAY).toISOString() },
       ],
     };
     const out = buildInbox({ email: "a@b" }, { lanes: ["notification"], table });
