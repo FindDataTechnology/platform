@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ── Persona tool coherence (scan-personas-in-tool-coherence 1.2/1.3/3.1) ────
+// ── Persona tool coherence (scan-personas-in-tool-coherence 1.2/1.3/3.1/3.4) ─
 //
 // The publish gate now scans agent personas with the same explicit-reference
 // regex as skills. A persona naming a tool the pack does not grant is a silent
@@ -67,4 +67,14 @@ test("the fleet-architect seed no longer tells its persona to apply directly", (
   const seed = JSON.parse(readFileSync(new URL("../docs/fleet-architect.seed.json", import.meta.url), "utf8"));
   assert.ok(!seed.agents[0].persona.includes("fleet_apply"));
   assert.deepEqual(personaErrors(seed), []);
+});
+
+test("the same ungranted tool named in a skill AND a persona gets both code families", () => {
+  const m = manifest("调用 mcp__srv__other 落地");
+  m.skills[0].content = "调用 mcp__srv__other 落地";
+  const errs = skillDeclarationErrors(m).errors;
+  const hit = errs.filter((e) => e.entry.endsWith("srv__other"));
+  assert.equal(hit.length, 2);
+  assert.ok(hit.some((e) => e.code === "skill_names_ungranted_tool"));
+  assert.ok(hit.some((e) => e.code === "persona_names_ungranted_tool"));
 });
