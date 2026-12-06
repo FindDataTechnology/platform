@@ -21,6 +21,7 @@ import { startUsagePruneTimer } from "./server/usage-telemetry.js";
 import { startChatRetentionTimer } from "./server/chat-retention.js";
 import { startCustodyBackupTimer } from "./server/custody-backup.js";
 import { matchPackListing } from "./server/pack-manifest-source.js";
+import { refreshBuiltinPacks } from "./server/builtin-pack-bootstrap.js";
 import * as bots from "./server/bots.js";
 import { attachCronRunner } from "./server/cron-runner.js";
 import * as migrate from "./migrate.js";
@@ -2109,24 +2110,20 @@ await db.initDb();
 
 // Bootstrap built-in entry packs (pack-declared-builtin-surfaces): `knowledge`
 // is now pack-declared, so the default deployment must have its declaration
-// installed or the nav would lose it. Installed once; an explicit uninstall
-// writes `bootstrap.removed.<packId>` and this skips it forever after — an
-// uninstall must not be undone by the next boot. Display-only: no service, no
+// installed or the nav would lose it. Installed when absent, and refreshed when the
+// image's manifest differs from the stored row — the nav reads the stored manifest,
+// so "installed once" left new surfaces invisible until a factory reset
+// (refresh-builtin-pack-manifests-on-boot). An explicit uninstall writes
+// `bootstrap.removed.<packId>` and this skips it forever after — an uninstall must
+// not be undone by the next boot. Display-only: no service, no
 // data (the fd-knowledge backend wires on its own below). `memory` and `zhiyu`
 // graduated onto the same seam (graduate-memory-and-zhiyu-surfaces): their
 // backends (the memory read face, gateway/zhiyu) also wire independently.
 if (db.isDbReady()) {
   const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
-  for (const packId of ["knowledge", "memory", "zhiyu"]) {
-    try {
-      if (db.getInstalledPack(packId)) continue;
-      if (db.getPreference(`bootstrap.removed.${packId}`)) continue;
-      const manifest = JSON.parse(readFileSync(path.join(APP_DIR, "packs", packId, "manifest.json"), "utf8"));
-      db.upsertInstalledPack({ packId, name: manifest.name, version: 1, manifest, report: {}, source: "bundle" });
-    } catch (err) {
-      console.warn(`[packs] bootstrap '${packId}' skipped: ${err?.message || err}`);
-    }
-  }
+  // Install when absent, refresh when the image's manifest differs from the stored
+  // one (see server/builtin-pack-bootstrap.js for the tombstone/provenance rules).
+  refreshBuiltinPacks({ db, appDir: APP_DIR });
 }
 
 // Documents (local-extraction library) and the dsh agent both depend only on
