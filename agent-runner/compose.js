@@ -317,9 +317,11 @@ export async function materializeAgentHome({ homeRoot, agentKey, entry, skillCon
 
   // 4. Data workspace (facet-mcp-foundation-v1 3.1): when the descriptor
   //    declares one, `<home>/data/` is CREATED here and never removed — the
-  //    upgrade path above rmSync's ONLY skillsRoot, undeploy leaves the whole
-  //    home on disk, so workspace data is durable exactly like the rest of
-  //    the DSH_HOME. Zero declaration ⇒ zero change: no dir, no env, no keys.
+  //    upgrade path above rmSync's ONLY skillsRoot. Undeploy leaves the whole
+  //    home on disk (workspace data stays durable like the rest of the
+  //    DSH_HOME); a stale home whose agent left the served set is reclaimed
+  //    by manager's orphan-home pass once AGENT_RUNNER_ORPHAN_HOME_RETAIN_DAYS
+  //    elapses (0 = measure only). Zero declaration ⇒ zero change: no dir, no env, no keys.
   let dataDir = null;
   let dataQuotaMb = null;
   // Shared-workspace shape (openspec: shared-agent-workspace): instead of a
