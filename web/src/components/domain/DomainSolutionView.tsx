@@ -323,6 +323,11 @@ export function DomainSolutionView({
   const statusLabel = isAvailable ? t("facetDomains.access.available") : cls === "stale" ? t("facetDomains.access.stale") : cls === "internal" ? t("facetDomains.access.internal") : t("facetDomains.access.login");
   const agent = d.demo?.agent;
   const sample = d.demo?.sample;
+  const declaredSource = d.demo?.expected?.source
+    ? String(d.demo.expected.source).includes(d.demo.expected.as_of ?? "")
+      ? d.demo.expected.source
+      : `${d.demo.expected.source} · ${d.demo.expected.as_of ?? ""}`
+    : "";
   const heroOutput = sample
     ? pretty(pick(sample.body, sample.body_en))
     : pick(d.demo?.expected?.zh, d.demo?.expected?.en) || pick(dossier?.outcomes?.[0]?.zh, dossier?.outcomes?.[0]?.en);
@@ -330,7 +335,9 @@ export function DomainSolutionView({
     ? String(sample.source).includes(sample.as_of)
       ? sample.source
       : `${sample.source} · ${sample.as_of}`
-    : pick(d.lineLabel, d.lineLabel_en);
+    : declaredSource
+      ? `${declaredSource} · ${t("domainsPage.detail.demo.nonMeasured")}` // 无 sample 的文案声明不得看起来像实测返回
+      : pick(d.lineLabel, d.lineLabel_en);
   const scrollDemo = () => document.getElementById("domain-demo")?.scrollIntoView({ behavior: "smooth", block: "start" });
   const included = dossier?.included;
   const faq = dossier?.faq ?? [];
