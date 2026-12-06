@@ -13,9 +13,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-process.env.PLATFORM_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "wb-view-"));
+const __wbTestDir = fs.mkdtempSync(path.join(os.tmpdir(), "wb-view-"));
 
 const w = await import("../../lib/wave-ledger.js");
+w.configureWaveLedgerDb(path.join(__wbTestDir, "fleets.db"));
 const { buildWorkbenchView } = await import("./index.js");
 
 test("无 open 波次 ⇒ 诚实空态，不渲染空表格不补零", () => {
