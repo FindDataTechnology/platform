@@ -142,3 +142,20 @@ test("坏 manifest 不炸整轮：只跳过自己，后面的包照常装（容�
   assert.deepEqual(res.installed, ["memory"]);
   assert.deepEqual(res.skipped, [["knowledge", "error"], ["zhiyu", "error"]]);
 });
+
+test("混合跳过不得压制聚合告警：合法 skip + error 仍要 warn", () => {
+  const db = fakeDb({ knowledge: { ...storedV1 } });
+  const dir = appDir({ knowledge: storedV1.manifest });
+  const logs = [];
+  const res = refreshBuiltinPacks({
+    db,
+    appDir: dir,
+    packIds: ["knowledge", "memory"],
+    log: (msg) => logs.push(msg),
+  });
+  assert.deepEqual(res.skipped, [["knowledge", "unchanged"], ["memory", "error"]]);
+  assert.ok(
+    logs.some((msg) => msg.includes("[zero-output] builtin-pack bootstrap applied: 2 in → 0 out")),
+    `expected aggregate warning, got ${JSON.stringify(logs)}`,
+  );
+});

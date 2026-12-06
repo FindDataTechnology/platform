@@ -95,15 +95,14 @@ export function refreshBuiltinPacks({ db, appDir, packIds = BUILTIN_PACK_IDS, lo
       skip("error");
     }
   }
-  // Aggregate boundary: every builtin failed the same way (e.g. all manifests
-  // unreadable) must not look like "nothing to do". A pack skipped for a
-  // non-error reason (unchanged / tombstone / foreign source) is a legitimate
-  // empty for that pack.
+  // Aggregate boundary: any error (e.g. unreadable manifest) must surface even
+  // when another pack was legitimately skipped (unchanged / tombstone / foreign
+  // source). Only an all-legitimate skip set is a legitimate zero-output.
   warnIfZero({
     inCount: packIds.length,
     outCount: out.installed.length + out.refreshed.length,
     label: "builtin-pack bootstrap applied",
-    expectedEmpty: out.skipped.some(([, reason]) => reason !== "error"),
+    expectedEmpty: out.skipped.every(([, reason]) => reason !== "error"),
     log,
   });
   return out;
