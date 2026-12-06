@@ -148,7 +148,8 @@ export async function startCellSatelliteHost({ patchPath = null, entries = null,
 // of children and tool/server identities diverge.
 
 export async function ensureSatelliteHost({ ctx, ...opts }) {
-  const hosts = (ctx.mcpSatelliteHosts ??= []);
+  if (!ctx.mcpSatelliteHosts) ctx.mcpSatelliteHosts = [];
+  const hosts = ctx.mcpSatelliteHosts;
   const live = hosts.find((h) => h && h.isStopping?.() !== true);
   if (live) {
     return { host: live, url: live.url, authToken: live.authToken, reason: "reused" };
