@@ -30,7 +30,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createMcpSatelliteHost } from "../server/mcp-satellite-host.js";
-import { FLEET_BRIDGE_SERVERS, fleetBridgeMcpRows } from "./fleet-bridge-rows.js";
+import { FLEET_BRIDGE_SERVERS, fleetBridgeMcpRows, acpBridgeSkipReason } from "./fleet-bridge-rows.js";
 
 export { fleetBridgeMcpRows };
 
@@ -62,8 +62,13 @@ export function fleetBridgeStatusPath(homeRoot) {
 // recordFleetBridgeStatus (the single write path); null until the first record.
 let lastStatus = null;
 
-/** The most recent bridge status, or null if none has been recorded yet. */
+/** The most recent bridge status, or null if none has been recorded yet.
+ *  Merges the ACP path's skip reason (give-acp-members-fleet-tools 3.1) so the
+ *  board can read "skipped: no owner" instead of a silent absence. */
 export function fleetBridgeLastStatus() {
+  const skip = acpBridgeSkipReason();
+  if (!lastStatus && skip) return { state: "skipped", reason: skip };
+  if (lastStatus && skip && !lastStatus.acpSkip) return { ...lastStatus, acpSkip: skip };
   return lastStatus;
 }
 
