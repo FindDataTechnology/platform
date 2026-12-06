@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DomainSolutionView } from "@/components/domain/DomainSolutionView";
-import { domainById, type DomainPayload } from "@/lib/domainsRender";
+import { domainById, domainTrialPrompt, type DomainPayload } from "@/lib/domainsRender";
 import { buildTrialHandoff } from "@/lib/trialHandoff";
 
 const PLATFORM_ORIGIN = "https://platform.finddatatech.cloud";
@@ -54,8 +54,9 @@ export function DomainDetailView({ id }: { id: string }) {
 
   const bindings = d.backing?.packBindings ?? [];
   const showInstall = user !== undefined && bindings.length > 0;
-  const trialHref = d.demo?.prompt
-    ? `${PLATFORM_ORIGIN}${buildTrialHandoff({ kind: "domain", id: d.id }, `来自方案页 ${d.label}`, d.demo.prompt).path || ""}`
+  const trialPrompt = domainTrialPrompt(d.demo, i18n.language);
+  const trialHref = trialPrompt
+    ? `${PLATFORM_ORIGIN}${buildTrialHandoff({ kind: "domain", id: d.id }, t("domainsPage.trialContext", { label: pick(d.label, d.label_en), defaultValue: `来自方案页 ${pick(d.label, d.label_en)}` }), trialPrompt).path || ""}`
     : undefined;
 
   return (
@@ -68,12 +69,12 @@ export function DomainDetailView({ id }: { id: string }) {
             {bindings.map((pb: { packId: string; displayName: string; requirement: string }) => {
               const subscribed = installState?.[pb.packId];
               return (
-                <div key={pb.packId} className={`rounded-lg border px-3 py-2 text-[0.86rem] ${pb.requirement === "required" ? "border-primary/40 bg-primary/5" : "border-border"}`}>
+                <a key={pb.packId} href={"#/packs/" + encodeURIComponent(pb.packId)} className={`block rounded-lg border px-3 py-2 text-[0.86rem] no-underline hover:border-primary/60 ${pb.requirement === "required" ? "border-primary/40 bg-primary/5" : "border-border"}`}>
                   <span className="font-medium">{pb.displayName}</span>
                   <span className={`ml-2 font-mono text-[0.7rem] ${subscribed ? "text-success" : "text-muted-foreground"}`}>
                     {subscribed === undefined ? (zh ? "加载中…" : "loading…") : subscribed ? (zh ? "已订阅" : "subscribed") : (zh ? "未订阅" : "not subscribed")}
                   </span>
-                </div>
+                </a>
               );
             })}
           </div>

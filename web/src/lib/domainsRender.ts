@@ -108,6 +108,16 @@ export function domainById(payload: DomainPayload, id: string): Domain | null {
   return payload.domains.find((d) => d.id === id) ?? null;
 }
 
+/** The prompt a reader carries from a solution page into chat / a trial. English
+ *  uses `prompt_en` when present, else falls back to the Chinese `prompt`; a
+ *  missing demo yields "". Keeps copy, sandbox and trial handoff on one rule so
+ *  an English reader never gets a Chinese prompt pasted in. */
+export function domainTrialPrompt(demo: Domain["demo"] | null | undefined, locale: string): string {
+  if (!demo) return "";
+  const en = String(locale || "").toLowerCase().startsWith("en");
+  return (en && demo.prompt_en) || demo.prompt || "";
+}
+
 /** Evidence freshness at render time. The payload's `fresh` is a snapshot-time
  *  hint; a page opened a day later must not keep showing green, so this
  *  recomputes from checked_at against the caller's clock. */

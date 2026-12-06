@@ -7126,6 +7126,8 @@
       "backing": "Pack backing"
     },
     "tryInWorkspace": "Try in workspace",
+    "trialContext": "Domain: {{label}}",
+    "fullSolution": "View the full solution",
     "list": {
       "facesLabel": "Entry points",
       "uses": "Capabilities used ({{count}})",

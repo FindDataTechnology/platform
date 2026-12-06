@@ -7126,6 +7126,8 @@
       "backing": "Respaldo de pack"
     },
     "tryInWorkspace": "Probar en el espacio de trabajo",
+    "trialContext": "Dominio: {{label}}",
+    "fullSolution": "Ver la solución completa",
     "list": {
       "facesLabel": "(es) Entry points",
       "uses": "(es) Capabilities used ({{count}})",

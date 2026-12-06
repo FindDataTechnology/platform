@@ -202,7 +202,7 @@ export function ChatWelcome({ onPrefill, send, domainId }: Props) {
           inside the child) or, at `provisioned`, the first-result guidance.
           The server stage is the only switch; local markers never decide.
           A help-center replay (explicit user request) takes the surface. */}
-      {domainMode ? <DomainGuide domainId={domainId as string} onPrefill={onPrefill} /> : null}
+      {domainMode ? <DomainGuide domainId={domainId as string} onPrefill={onPrefill} showSolutionLink /> : null}
       {domainMode || replay ? null : (
         <IntentOnboarding
           stage={stage}

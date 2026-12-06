@@ -7126,6 +7126,8 @@
       "backing": "パックの裏付け"
     },
     "tryInWorkspace": "ワークスペースで試す",
+    "trialContext": "領域：{{label}}",
+    "fullSolution": "完全なソリューションを見る",
     "list": {
       "facesLabel": "(ja) Entry points",
       "uses": "(ja) Capabilities used ({{count}})",

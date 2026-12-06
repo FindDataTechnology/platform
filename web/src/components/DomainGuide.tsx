@@ -3,13 +3,15 @@
 // introduces the agent, gives the three steps, the expected result, and only the
 // channels that actually work for the domain.
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Compass, Copy, Download, ExternalLink, Loader2 } from "lucide-react";
-import { packLabels, type DomainPayload } from "@/lib/domainsRender";
+import { packLabels, domainTrialPrompt, type DomainPayload } from "@/lib/domainsRender";
 import { installPack, listInstalledPacks, listPacks, subscribePack } from "@/lib/packs-api";
 
 const SANDBOX = "https://demo.finddatatech.cloud";
 
-export function DomainGuide({ domainId, onPrefill }: { domainId: string; onPrefill: (text: string) => void }) {
+export function DomainGuide({ domainId, onPrefill, showSolutionLink = false }: { domainId: string; onPrefill: (text: string) => void; showSolutionLink?: boolean }) {
+  const { t } = useTranslation();
   const [data, setData] = useState<DomainPayload | null>(null);
   const [copied, setCopied] = useState(false);
   const [zh, setZh] = useState(true);
@@ -96,7 +98,7 @@ export function DomainGuide({ domainId, onPrefill }: { domainId: string; onPrefi
   }
   const demo = d.demo;
   const pick = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
-  const prompt = demo?.prompt ?? d.dossier?.quickstart ?? "";
+  const prompt = domainTrialPrompt(demo, zh ? "zh" : "en") || d.dossier?.quickstart || "";
   const channels = demo?.channels ?? [];
   const available = d.status?.kind === "available";
   const sandboxHref = `${SANDBOX}/chat?domain=${encodeURIComponent(d.id)}&prompt=${encodeURIComponent(prompt)}`;
@@ -233,6 +235,11 @@ export function DomainGuide({ domainId, onPrefill }: { domainId: string; onPrefi
             {zh ? "可装套装：" : "Installable bundle: "}
             {packLabels(d.backing).map((p) => <strong key={p} className="mr-1">{p}</strong>)}
           </span>
+        ) : null}
+        {showSolutionLink ? (
+          <a href={`/domains/${encodeURIComponent(d.id)}`} className="text-primary no-underline">
+            {t("domainsPage.fullSolution", { defaultValue: zh ? "查看完整方案" : "View the full solution" })} →
+          </a>
         ) : null}
       </div>
     </section>
