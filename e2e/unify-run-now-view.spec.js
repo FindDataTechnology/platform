@@ -42,7 +42,10 @@ test.describe("run-now aggregate", () => {
     });
 
     await expect(page.getByTestId("inbox-now-running")).toContainText("3");
-    await expect(page.getByTestId("inbox-now-waiting")).toContainText("4"); // 2 inbox + 2 fleet decisions
+    // Inbox envelope only: fleet openDecisions are already owner-routed into
+    // the envelope, so adding /api/fleets' openDecisions would double-count
+    // (InboxPage.tsx:42-44). Product renders 2.
+    await expect(page.getByTestId("inbox-now-waiting")).toContainText("2");
     await expect(page.getByTestId("inbox-now-blocked")).toContainText("0");
     await expect(page.getByTestId("inbox-now-asof")).toContainText(/as of/i);
 

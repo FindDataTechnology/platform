@@ -4,6 +4,7 @@ import http from "node:http";
 import dns from "node:dns/promises";
 import fs from "node:fs";
 import path from "node:path";
+import { isPrivateAddress } from "../server/web-fetch.js";
 import { tempStoreDirs } from "./helpers.js";
 
 // Web search capability (spec: web-search). Two halves, same split as
@@ -134,7 +135,14 @@ test.describe("websearch MCP tools (contract)", () => {
   test.beforeAll(async () => {
     relay = await startRelay();
     pages = await startPages();
-    try { localtestOk = ["127.0.0.1", "::1"].includes((await dns.lookup("localtest.me")).address); } catch { localtestOk = false; }
+    // localtest.me is a loopback wildcard: on hosts where it resolves (127.0.0.1
+    // / ::1) the SSRF guard in server/web-fetch.js now refuses it outright, so
+    // the read happy-path below can only run where localtest.me resolves to a
+    // public address. Skip rather than assert a fetch the server rejects.
+    try {
+      const recs = await dns.lookup("localtest.me", { all: true });
+      localtestOk = recs.length > 0 && recs.every(({ address }) => !isPrivateAddress(address));
+    } catch { localtestOk = false; }
     m = await McpChild.start({
       SEARCH_RELAY_URL: `http://127.0.0.1:${relay.getPort()}`,
       SEARCH_RELAY_TOKEN: "e2e-relay-token",
@@ -190,7 +198,7 @@ test.describe("websearch MCP tools (contract)", () => {
   });
 
   test("web_read extracts readable text and truncates oversized pages", async () => {
-    test.skip(!localtestOk, "localtest.me wildcard DNS unavailable in this environment");
+    test.skip(!localtestOk, "localtest.me wildcard DNS unavailable, or resolves to a private address refused by the SSRF guard");
     const r = await tool(m, "web_read", { url: `http://localtest.me:${pages.getPort()}/` });
     expect(r.isError).toBeUndefined();
     expect(textOf(r)).toContain("Readable & stub text");
