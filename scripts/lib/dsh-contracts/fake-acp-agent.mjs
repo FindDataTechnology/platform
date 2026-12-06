@@ -138,7 +138,7 @@ async function handle(msg) {
           for (const piece of [text.slice(0, mid), text.slice(mid)]) {
             out({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: piece } } } });
           }
-          out({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update: { sessionUpdate: "usage_update", inputTokens: 120, outputTokens: 30 } } });
+          out({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update: { sessionUpdate: "usage_update", used: 120, size: 200, cost: 0.001 } } });
           resolve("end_turn");
         }, PARK_MS);
       });

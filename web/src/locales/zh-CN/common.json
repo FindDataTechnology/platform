@@ -6949,6 +6949,121 @@
       "realRun": "真实运行证据",
       "total": "可展示领域"
     },
+    "detail": {
+      "audience": {
+        "fit": "适合",
+        "notFit": "不适合",
+        "title": "适合谁"
+      },
+      "boundaries": {
+        "title": "边界与不做"
+      },
+      "capabilitySummary": "能力摘要",
+      "demo": {
+        "account": "演示账号",
+        "captured": "截图于",
+        "channel": {
+          "product": "打开产品页",
+          "sandbox": "免登录沙箱试",
+          "workspace": "进入演示工作区"
+        },
+        "copied": "已复制",
+        "copy": "复制",
+        "eyebrow": "现场试 · 跟着走",
+        "findBundle": "去谦面市场找套装",
+        "firstVisit": "首次进入约",
+        "ifSlow": "如果慢",
+        "installableBundle": "可装套装：",
+        "minute": "分钟",
+        "next": "下一步",
+        "request": "发这句话",
+        "screenshot": "现场截图",
+        "shouldSee": "你应该看到",
+        "source": "来源",
+        "title": "三步看到真实结果",
+        "whoHelps": "谁在帮你"
+      },
+      "distinct": "不同之处",
+      "emptyState": {
+        "boundaries": "尚未登记明确边界；不要据此推断没有限制。",
+        "demo": "这个领域暂不提供公开 demo——需要登录或属于内部能力；下面的介绍与入口仍然如实。",
+        "expected": "尚未采集到真实返回样例；标题下的内容不是实测结果。",
+        "faces": "没有独立门脸——通过下面的入口可达。",
+        "faq": "尚未整理常见问题；可用现场试验证。",
+        "realRun": "尚未采集到真实运行证据，不代表没有能力；可先现场试。"
+      },
+      "entry": {
+        "internal": "内部试用，暂不提供对外入口。",
+        "none": "无对外入口 / No public entry",
+        "stale": "待复测，暂不提供入口。",
+        "title": "入口",
+        "tool": "这是给 agent 调用的工具面；上面那句请求是最快的验证。"
+      },
+      "faces": {
+        "title": "入口"
+      },
+      "faq": {
+        "title": "常见问题"
+      },
+      "firstWarmup": "首次准备",
+      "howItWorks": {
+        "title": "怎么做到"
+      },
+      "included": {
+        "optional": "可选",
+        "packs": "套装",
+        "required": "必需",
+        "skills": "技能",
+        "title": "包含什么",
+        "tools": "工具"
+      },
+      "install": {
+        "cellHint": "安装态需到壹座确认。",
+        "loading": "加载中…",
+        "loginHint": "登录后可查看套装安装状态。",
+        "notSubscribed": "未订阅",
+        "subscribed": "已订阅",
+        "title": "套装安装状态"
+      },
+      "lastVerified": "上次实测",
+      "loading": "加载中…",
+      "notVerified": "尚未实测",
+      "open": "打开",
+      "openInFacet": "在谦面查看完整方案",
+      "outcomes": {
+        "title": "你会得到什么"
+      },
+      "realRun": {
+        "user": "用户"
+      },
+      "realRunBlock": "一次真实运行",
+      "realRunShort": "一次真实运行",
+      "related": {
+        "title": "相关领域"
+      },
+      "seeWalkthrough": "看完整走法",
+      "sendThis": "发这句话",
+      "solves": {
+        "evidence": "证据",
+        "title": "三步解法"
+      },
+      "tryInYizuo": "去壹座试跑",
+      "tryIt": "现场试"
+    },
+    "face": {
+      "board": "看板",
+      "cli": "命令行",
+      "console": "控制台",
+      "embed": "嵌入件",
+      "facet_pack": "谦面套装",
+      "gateway_mcp": "网关 MCP",
+      "in_platform": "在产品面内",
+      "mcp": "MCP 工具面",
+      "product": "产品",
+      "site": "独立官网",
+      "web": "产品页",
+      "workspace": "工作区"
+    },
     "filter": {
       "all": "全部",
       "available": "现在能试",
@@ -6956,7 +7071,13 @@
       "internal": "内部",
       "login": "需登录",
       "searchPlaceholder": "搜索领域…"
-    }
+    },
+    "list": {
+      "facesLabel": "对外形态",
+      "readSolution": "看完整方案 →",
+      "uses": "用到 {{count}} 个能力域"
+    },
+    "tryInWorkspace": "在本工作区试"
   },
   "workbench": {
     "changeCount": "{{n}} 条 change",

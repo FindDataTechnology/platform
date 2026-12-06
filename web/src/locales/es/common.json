@@ -6949,6 +6949,121 @@
       "realRun": "Evidencia de ejecución real",
       "total": "Dominios"
     },
+    "detail": {
+      "audience": {
+        "fit": "ENCAJA BIEN",
+        "notFit": "NO ES PARA",
+        "title": "Para quién es"
+      },
+      "boundaries": {
+        "title": "Límites"
+      },
+      "capabilitySummary": "RESUMEN DE CAPACIDADES",
+      "demo": {
+        "account": "Cuenta de demostración",
+        "captured": "Capturado",
+        "channel": {
+          "product": "Abrir el producto",
+          "sandbox": "Probar en el sandbox (sin iniciar sesión)",
+          "workspace": "Abrir el espacio de trabajo de la demo"
+        },
+        "copied": "Copiado",
+        "copy": "Copiar",
+        "eyebrow": "PRUÉBALO · DEMO GUIADA",
+        "findBundle": "Busca el paquete en el mercado Facet",
+        "firstVisit": "la primera vez tarda unos",
+        "ifSlow": "Si tarda un poco",
+        "installableBundle": "Paquete instalable: ",
+        "minute": "min",
+        "next": "SIGUIENTE",
+        "request": "LA SOLICITUD",
+        "screenshot": "Captura",
+        "shouldSee": "LO QUE DEBERÍAS VER",
+        "source": "Fuente",
+        "title": "Sigue tres pasos y ve un resultado real",
+        "whoHelps": "Quién te ayuda"
+      },
+      "distinct": "QUÉ ES DIFERENTE",
+      "emptyState": {
+        "boundaries": "Aún no se han registrado límites; no inferas límites de esta ausencia.",
+        "demo": "Aún no hay demo pública para este dominio: requiere iniciar sesión o es interno. Los detalles de aquí siguen siendo la entrada honesta.",
+        "expected": "Aún no se han recopilado muestras de retorno reales; el contenido de abajo no es un resultado verificado.",
+        "faces": "Sin puerta de entrada propia: se accede a través de los puntos de entrada de abajo.",
+        "faq": "Las preguntas frecuentes aún no se han recopilado; puedes verificarlo probándolo en vivo.",
+        "realRun": "Aún no se ha recopilado evidencia de ejecución real; esto no significa que la capacidad esté ausente. Puedes probarlo en vivo."
+      },
+      "entry": {
+        "internal": "Prueba interna: aún no se ofrece entrada pública.",
+        "none": "Sin entrada pública",
+        "stale": "Reverificación pendiente: no se ofrece entrada hasta entonces.",
+        "title": "Entrada",
+        "tool": "Esta es una interfaz de herramientas invocable por agentes; la solicitud de una línea de arriba es la comprobación más rápida."
+      },
+      "faces": {
+        "title": "Puntos de entrada"
+      },
+      "faq": {
+        "title": "Preguntas frecuentes"
+      },
+      "firstWarmup": "Primera preparación",
+      "howItWorks": {
+        "title": "Cómo funciona"
+      },
+      "included": {
+        "optional": "opt",
+        "packs": "PAQUETES",
+        "required": "req",
+        "skills": "HABILIDADES",
+        "title": "Qué incluye",
+        "tools": "HERRAMIENTAS"
+      },
+      "install": {
+        "cellHint": "El estado de instalación de la celda debe confirmarse en 壹座.",
+        "loading": "cargando…",
+        "loginHint": "Inicia sesión para ver el estado de instalación del paquete.",
+        "notSubscribed": "no suscrito",
+        "subscribed": "suscrito",
+        "title": "Estado de instalación del paquete"
+      },
+      "lastVerified": "Última verificación",
+      "loading": "Cargando…",
+      "notVerified": "aún no verificado",
+      "open": "Abrir",
+      "openInFacet": "Abrir en Facet",
+      "outcomes": {
+        "title": "Qué obtienes"
+      },
+      "realRun": {
+        "user": "Usuario"
+      },
+      "realRunBlock": "Una ejecución real",
+      "realRunShort": "UNA EJECUCIÓN REAL",
+      "related": {
+        "title": "Dominios relacionados"
+      },
+      "seeWalkthrough": "Ver el recorrido completo",
+      "sendThis": "ENVÍA ESTO",
+      "solves": {
+        "evidence": "EVIDENCIA",
+        "title": "Tres pasos al resultado"
+      },
+      "tryInYizuo": "Probar en 壹座",
+      "tryIt": "Probar"
+    },
+    "face": {
+      "board": "Panel",
+      "cli": "CLI",
+      "console": "Consola",
+      "embed": "Incrustado",
+      "facet_pack": "Paquete Facet",
+      "gateway_mcp": "MCP de pasarela",
+      "in_platform": "Dentro de la plataforma",
+      "mcp": "Interfaz MCP",
+      "product": "Producto",
+      "site": "Sitio del producto",
+      "web": "Página del producto",
+      "workspace": "Espacio de trabajo"
+    },
     "filter": {
       "all": "Todos",
       "available": "Probar ahora",
@@ -6956,7 +7071,13 @@
       "internal": "Interno",
       "login": "Iniciar sesión",
       "searchPlaceholder": "Buscar dominios…"
-    }
+    },
+    "list": {
+      "facesLabel": "Formas",
+      "readSolution": "Ver la solución →",
+      "uses": "{{count}} dominio(s) de capacidad"
+    },
+    "tryInWorkspace": "Probar en este espacio de trabajo"
   },
   "workbench": {
     "changeCount": "{{n}} cambios",

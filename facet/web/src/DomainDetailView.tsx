@@ -9,7 +9,7 @@ import { buildTrialHandoff } from "@/lib/trialHandoff";
 const PLATFORM_ORIGIN = "https://platform.finddatatech.cloud";
 
 export function DomainDetailView({ id }: { id: string }) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
   const [data, setData] = useState<DomainPayload | null>(null);
   const [err, setErr] = useState(false);
@@ -48,9 +48,9 @@ export function DomainDetailView({ id }: { id: string }) {
         .map((x) => ({ label: pick(x.label, x.label_en), href: `#/domains/${x.id}` }))
     : [];
 
-  if (err) return <p className="p-6 text-sm text-muted-foreground">{zh ? "领域目录暂时不可用。" : "The domain catalog is unavailable right now."}</p>;
-  if (!data) return <p className="p-6 text-sm text-muted-foreground">{zh ? "加载中…" : "Loading…"}</p>;
-  if (!d) return <p className="p-6 text-sm text-muted-foreground">{zh ? "找不到这个领域。" : "Domain not found."}</p>;
+  if (err) return <p className="p-6 text-sm text-muted-foreground">{t("facetDomains.errorLoad")}</p>;
+  if (!data) return <p className="p-6 text-sm text-muted-foreground">{t("domainsPage.detail.loading")}</p>;
+  if (!d) return <p className="p-6 text-sm text-muted-foreground">{t("facetDomains.notFound")}</p>;
 
   const bindings = d.backing?.packBindings ?? [];
   // 只有登录后才谈安装态：匿名时 user 是 null，早先的判断（!== undefined）
@@ -62,10 +62,10 @@ export function DomainDetailView({ id }: { id: string }) {
 
   return (
     <>
-      <DomainSolutionView d={d} zh={zh} onBack={() => { window.location.hash = "#/domains"; }} related={related} trialHref={trialHref} />
+      <DomainSolutionView d={d} zh={zh} onBack={() => { window.location.hash = "#/domains"; }} related={related} trialHref={trialHref} capabilities={data.capabilities ?? []} />
       {showInstall && (
         <section className="border-t border-border pt-5 mt-8" data-testid="domain-install-state">
-          <h2 className="mb-3 text-[1.02rem] font-semibold">{zh ? "套装安装状态" : "Bundle install status"}</h2>
+          <h2 className="mb-3 text-[1.02rem] font-semibold">{t("domainsPage.detail.install.title")}</h2>
           <div className="flex flex-wrap gap-3">
             {bindings.map((pb: { packId: string; displayName: string; requirement: string }) => {
               const subscribed = installState?.[pb.packId];
@@ -73,18 +73,18 @@ export function DomainDetailView({ id }: { id: string }) {
                 <div key={pb.packId} className={`rounded-lg border px-3 py-2 text-[0.86rem] ${pb.requirement === "required" ? "border-primary/40 bg-primary/5" : "border-border"}`}>
                   <span className="font-medium">{pb.displayName}</span>
                   <span className={`ml-2 font-mono text-[0.7rem] ${subscribed ? "text-success" : "text-muted-foreground"}`}>
-                    {subscribed === undefined ? (zh ? "加载中…" : "loading…") : subscribed ? (zh ? "已订阅" : "subscribed") : (zh ? "未订阅" : "not subscribed")}
+                    {subscribed === undefined ? t("domainsPage.detail.install.loading") : subscribed ? t("domainsPage.detail.install.subscribed") : t("domainsPage.detail.install.notSubscribed")}
                   </span>
                 </div>
               );
             })}
           </div>
-          {installState === null && user && <p className="mt-2 text-[0.8rem] text-muted-foreground">{zh ? "安装态需到壹座确认。" : "Cell install status needs confirmation in 壹座."}</p>}
+          {installState === null && user && <p className="mt-2 text-[0.8rem] text-muted-foreground">{t("domainsPage.detail.install.cellHint")}</p>}
         </section>
       )}
       {user === null && bindings.length > 0 && (
         <section className="border-t border-border pt-5 mt-8" data-testid="domain-install-anon">
-          <p className="text-[0.88rem] text-muted-foreground">{zh ? "登录后可查看套装安装状态。" : "Sign in to view bundle install status."}</p>
+          <p className="text-[0.88rem] text-muted-foreground">{t("domainsPage.detail.install.loginHint")}</p>
         </section>
       )}
     </>

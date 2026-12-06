@@ -64,7 +64,7 @@ function readClient(port) {
 
 test("upstream death after headers never hangs the client", async () => {
   await withServers(
-    (req, res) => {
+    (_req, res) => {
       // Promise a 100-byte body, deliver part, then drop the socket.
       res.writeHead(200, { "content-length": "100" });
       res.write("partial");
@@ -82,7 +82,7 @@ test("upstream death after headers never hangs the client", async () => {
 test("a normal long stream is delivered in full, not truncated", async () => {
   const payload = "x".repeat(1000);
   await withServers(
-    (req, res) => {
+    (_req, res) => {
       res.writeHead(200, { "content-length": String(payload.length) });
       res.write(payload.slice(0, 400));
       setTimeout(() => res.end(payload.slice(400)), 20);
@@ -101,7 +101,7 @@ test("idle timeout closes a silent stream when configured", async () => {
   try {
     await withServers(
       // Headers, one chunk, then silence forever (no end, no close).
-      (req, res) => {
+      (_req, res) => {
         res.writeHead(200, { "content-length": "1000" });
         res.write("start");
       },

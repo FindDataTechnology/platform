@@ -36,19 +36,25 @@ console.log("Dynamic key gate regex tests:");
 
 // ── Template literal detection ──────────────────────────────────────────
 
+// biome-ignore lint/suspicious/noTemplateCurlyInString: the fixture must keep the template literal verbatim
 test("TEMPLATE_T_RE matches t(`prefix.${var}`)", () => {
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the fixture must keep the template literal verbatim
   const text = 'const x = t(`tasks.status.${badge}`);';
   const m = [...text.matchAll(TEMPLATE_T_RE)];
   if (m.length !== 1) throw new Error(`Expected 1 match, got ${m.length}`);
   // Regex captures full template content; extractStaticPrefix strips the ${...}
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the expected value is a captured template literal
   if (m[0][1] !== "tasks.status.${badge}") throw new Error('Expected "tasks.status.${badge}", got "' + m[0][1] + '"');
   if (extractStaticPrefix(m[0][1]) !== "tasks.status.") throw new Error(`extractStaticPrefix should return "tasks.status."`);
 });
 
+// biome-ignore lint/suspicious/noTemplateCurlyInString: the fixture must keep the template literal verbatim
 test("TEMPLATE_T_RE matches t(`simple.${x}.more`)", () => {
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the fixture must keep the template literal verbatim
   const text = 't(`a.${b}.c`)';
   const m = [...text.matchAll(TEMPLATE_T_RE)];
   if (m.length !== 1) throw new Error(`Expected 1 match, got ${m.length}`);
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the expected value is a captured template literal
   if (m[0][1] !== "a.${b}.c") throw new Error('Expected "a.${b}.c", got "' + m[0][1] + '"');
   if (extractStaticPrefix(m[0][1]) !== "a.") throw new Error(`extractStaticPrefix should return "a."`);
 });
@@ -60,6 +66,7 @@ test("TEMPLATE_T_RE does not match t(\"literal.key\")", () => {
 });
 
 test("TEMPLATE_T_RE does not match fetch(`/api/...`)", () => {
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the fixture must keep the template literal verbatim
   const text = 'fetch(`/api/zhiyu/rooms/${id}/end`)';
   const m = [...text.matchAll(TEMPLATE_T_RE)];
   if (m.length !== 0) throw new Error(`Expected 0 matches (not a t() call), got ${m.length}`);
@@ -70,6 +77,7 @@ test("extractStaticPrefix returns full string when no ${", () => {
 });
 
 test("extractStaticPrefix returns text before ${", () => {
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the fixture must keep the template literal verbatim
   if (extractStaticPrefix("prefix.${var}") !== "prefix.") throw new Error("Expected 'prefix.'");
 });
 
@@ -125,7 +133,9 @@ test("PURE_VAR_T_RE does not match t(\"literal\")", () => {
   if (m.length !== 0) throw new Error(`Expected 0 matches, got ${m.length}`);
 });
 
+// biome-ignore lint/suspicious/noTemplateCurlyInString: the fixture must keep the template literal verbatim
 test("PURE_VAR_T_RE does not match t(`template.${var}`)", () => {
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the fixture must keep the template literal verbatim
   const text = 't(`template.${var}`)';
   const m = [...text.matchAll(PURE_VAR_T_RE)];
   if (m.length !== 0) throw new Error(`Expected 0 matches, got ${m.length}`);

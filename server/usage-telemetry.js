@@ -91,7 +91,10 @@ export function prunePackUsage() {
 
 export function startUsagePruneTimer() {
   if (pruneTimer) return;
-  pruneTimer = setInterval(() => prunePackUsage(), PRUNE_INTERVAL_MS);
+  pruneTimer = setInterval(() => {
+    prunePackUsage();
+    prunePackInstallChecks();
+  }, PRUNE_INTERVAL_MS);
   pruneTimer.unref?.();
 }
 
@@ -163,3 +166,111 @@ export function agentUsageAggregate({ days = 7, ownerEmail = null } = {}) {
     .all(...params);
   return { windowDays, rows };
 }
+
+// ── Assembly-time reference check facts (give-capability-warn-mode-a-reader) ──
+//
+// `CAPABILITY_CHECK_MODE=warn` used to leave only `[packs] capability check
+// (warn): …` in the pod log, so the warn→enforce decision had no machine
+// criterion. Two bounded tables answer it: a row per warn hit / enforce refusal
+// (`pack_install_checks`) and a row per check the ACTIVE mode actually evaluated
+// (`pack_install_check_attempts`). The attempt row is the denominator: a clean
+// window over zero attempts reads as `undecidable`, never as "safe".
+
+const CHECK_RETENTION_DAYS = 90;
+
+export function recordPackInstallCheckAttempt({ mode }) {
+  try {
+    if (!isDbReady()) return;
+    getDb()
+      .prepare(`INSERT INTO pack_install_check_attempts (at, mode) VALUES (?, ?)`)
+      .run(Date.now(), String(mode || "unknown"));
+  } catch (e) {
+    console.warn(`[usage-telemetry] check-attempt record failed (install unaffected): ${e?.message || e}`);
+  }
+}
+
+export function recordPackInstallCheck({ packId = null, version = null, mode, verdict, missing = [] }) {
+  try {
+    if (!isDbReady()) return;
+    getDb()
+      .prepare(
+        `INSERT INTO pack_install_checks (at, pack_id, version, mode, verdict, missing_json)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        Date.now(),
+        packId ?? null,
+        Number.isInteger(version) ? version : null,
+        String(mode || "unknown"),
+        String(verdict),
+        JSON.stringify(Array.isArray(missing) ? missing : []),
+      );
+  } catch (e) {
+    console.warn(`[usage-telemetry] check-fact record failed (install unaffected): ${e?.message || e}`);
+  }
+}
+
+// Pure aggregation over the two tables. `attempts` counts active-mode
+// evaluations; warn/enforce are counted separately (a refusal is never folded
+// into a hit). byPack carries the deduped (server, tool) pairs behind each
+// pack's warn hits so the graduation reader can compare against known history.
+export function summarizeCheckFacts({ attempts = 0, factRows = [] }) {
+  let warnHits = 0;
+  let enforceRefused = 0;
+  const byPack = new Map();
+  for (const row of factRows) {
+    const packId = row.packId ?? row.pack_id ?? "(unnamed)";
+    if (!byPack.has(packId)) byPack.set(packId, { packId, hits: 0, missing: [] });
+    const entry = byPack.get(packId);
+    if (row.verdict === "warn_hit") {
+      warnHits++;
+      entry.hits++;
+    } else if (row.verdict === "enforce_refused") {
+      enforceRefused++;
+    }
+    let missing = [];
+    try {
+      missing = JSON.parse(row.missingJson ?? row.missing_json ?? "[]");
+    } catch {
+      missing = [];
+    }
+    for (const pair of Array.isArray(missing) ? missing : []) {
+      const s = Array.isArray(pair) ? pair[0] : pair?.server;
+      const t = Array.isArray(pair) ? pair[1] : pair?.tool;
+      if (!entry.missing.some(([es, et]) => es === s && et === t)) entry.missing.push([s, t]);
+    }
+  }
+  return { attempts: Number(attempts) || 0, warnHits, enforceRefused, byPack: [...byPack.values()] };
+}
+
+// The summary read face (GET /api/packs/check-summary). `sinceMs` opens the
+// window; callers pass 0 for "all retained rows".
+export function packInstallCheckSummary({ sinceMs = 0 } = {}) {
+  if (!isDbReady()) {
+    return { attempts: 0, warnHits: 0, enforceRefused: 0, byPack: [] };
+  }
+  const attemptsRow = getDb()
+    .prepare(`SELECT COUNT(*) AS n FROM pack_install_check_attempts WHERE at >= ?`)
+    .get(sinceMs);
+  const factRows = getDb()
+    .prepare(
+      `SELECT pack_id AS packId, verdict, missing_json AS missingJson
+       FROM pack_install_checks WHERE at >= ? ORDER BY at ASC`,
+    )
+    .all(sinceMs);
+  return summarizeCheckFacts({ attempts: attemptsRow?.n ?? 0, factRows });
+}
+
+export function prunePackInstallChecks() {
+  try {
+    if (!isDbReady()) return 0;
+    const cutoff = Date.now() - CHECK_RETENTION_DAYS * 86_400_000;
+    const a = getDb().prepare(`DELETE FROM pack_install_checks WHERE at < ?`).run(cutoff);
+    const b = getDb().prepare(`DELETE FROM pack_install_check_attempts WHERE at < ?`).run(cutoff);
+    return (a.changes || 0) + (b.changes || 0);
+  } catch (e) {
+    console.warn(`[usage-telemetry] check-fact prune failed: ${e?.message || e}`);
+    return 0;
+  }
+}
+

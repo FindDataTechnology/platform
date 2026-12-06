@@ -34,7 +34,7 @@ function harness() {
     executors: [A, B],
     overrides: null,
     resolveUser: (req) => (req.headers["x-test-email"] ? { email: req.headers["x-test-email"] } : null),
-    forwardHttp: (req, res, target) => calls.push(target),
+    forwardHttp: (_req, _res, target) => calls.push(target),
     forwardUpgrade: () => {},
   });
   return { handle, calls };

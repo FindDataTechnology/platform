@@ -1042,7 +1042,7 @@ export function createFleetDatabase({ file } = {}) {
     const now = Date.now();
     db.prepare(`
       INSERT INTO member_reports (id, fleet_id, member_id, session_id, metrics, resources, blockers, summary, source, created_at, run_id, turn_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       report.id,
       report.fleetId,

@@ -27,6 +27,7 @@ import { getRepoAnnotation, getRepoSkillAnnotation, loadRepoAnnotations } from "
 // 市场来源的判据只有一处定义（packages/core）——前端与后端共用同一份。
 // 放在任何一侧，另一侧就只能手写，而手写比较正是 2026-11-22 那次漂移的机制。
 import { isMarketOrigin } from "./packages/core/src/api/market-origin.ts";
+import { builtinByAnyName } from "./lib/builtin-capabilities.js";
 
 const REGISTRY_URL = (
   process.env.MARKET_REGISTRY_URL ||
@@ -579,12 +580,26 @@ export function resolveMcpReference({ name, face = false } = {}, { index = null,
     };
   }
 
+  // Builtin capability: known to the platform but not in registry index.
+  // Returns kind "builtin-local" so consumers can distinguish from unresolved.
+  const builtin = builtinByAnyName(n);
+  if (builtin) {
+    return {
+      kind: "builtin-local",
+      endpoint: null,
+      toolFace: null,
+      entry: null,
+      hosting: builtin.hosting,
+      reason: `platform builtin capability (${builtin.hosting})`,
+    };
+  }
+
   return {
     kind: "unresolved",
     endpoint: null,
     toolFace: null,
     entry: null,
-    reason: `no registry server or aggregated face named '${n}'`,
+    reason: `no registry server, aggregated face, or platform builtin named '${n}'`,
   };
 }
 

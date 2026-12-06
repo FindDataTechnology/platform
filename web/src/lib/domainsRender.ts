@@ -21,6 +21,11 @@ export type DomainDossier = {
   /** Three steps from registration to a re-runnable result, each with the evidence that proves
    *  the step happened. Optional for the same reason as `distinct`. */
   solves?: { step: DomainOutcome; evidence: DomainOutcome }[];
+  /** Capability domain slugs this solution depends on (projections of the capability card's
+   *  used_by reverse index). Empty array requires a reason. */
+  uses?: string[];
+  /** Reason for an empty `uses` array (per spec capability-domain-usage). */
+  uses_reason?: { zh: string; en: string };
 };
 export type DomainEvidence = {
   present: boolean;

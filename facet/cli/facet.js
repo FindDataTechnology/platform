@@ -505,6 +505,10 @@ function referenceEndpoint(ref) {
   return typeof url === "string" && url ? url : null;
 }
 
+function isBuiltinLocal(ref) {
+  return ref?.resolvedKind === "builtin-local";
+}
+
 // Write the pack's MCP references into the target's native config. Returns the
 // files written plus the references the server gave no resolution for (those
 // are reported honestly, never guessed). Project-level writes go to whichever
@@ -519,6 +523,11 @@ async function writeMcpConfig(target, { servers, key, project, oauth }) {
   const files = [];
   const unresolved = [];
   for (const s of servers) {
+    if (isBuiltinLocal(s)) {
+      // 内置能力：只在该平台宿主内可用，不写入第三方 harness 配置。
+      unresolved.push(`「${s.registryName}」内置能力仅在该平台宿主内可用`);
+      continue;
+    }
     const url = referenceEndpoint(s);
     if (!url) {
       // 服务端未给出解析端点：如实报告，不本地拼 `${registry}/${name}/mcp`

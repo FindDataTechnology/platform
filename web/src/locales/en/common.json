@@ -6949,6 +6949,121 @@
       "realRun": "Real-run evidence",
       "total": "Domains"
     },
+    "detail": {
+      "audience": {
+        "fit": "A GOOD FIT",
+        "notFit": "NOT FOR",
+        "title": "Who it is for"
+      },
+      "boundaries": {
+        "title": "Boundaries"
+      },
+      "capabilitySummary": "CAPABILITY SUMMARY",
+      "demo": {
+        "account": "Demo account",
+        "captured": "Captured",
+        "channel": {
+          "product": "Open the product",
+          "sandbox": "Try in the sandbox (no login)",
+          "workspace": "Open the demo workspace"
+        },
+        "copied": "Copied",
+        "copy": "Copy",
+        "eyebrow": "TRY IT · GUIDED DEMO",
+        "findBundle": "Find the bundle in the Facet market",
+        "firstVisit": "first visit about",
+        "ifSlow": "If it takes a while",
+        "installableBundle": "Installable bundle: ",
+        "minute": "min",
+        "next": "NEXT",
+        "request": "THE REQUEST",
+        "screenshot": "Screenshot",
+        "shouldSee": "WHAT YOU SHOULD SEE",
+        "source": "Source",
+        "title": "Follow three steps, see a real result",
+        "whoHelps": "Who helps you"
+      },
+      "distinct": "WHAT IS DIFFERENT",
+      "emptyState": {
+        "boundaries": "Boundaries have not been registered yet; do not infer limits from this absence.",
+        "demo": "No public demo for this domain yet — it needs sign-in or is internal. The details here are still the honest entry.",
+        "expected": "Real return samples have not been collected yet; content below is not a verified result.",
+        "faces": "No standalone front door — reachable through the entry points below.",
+        "faq": "FAQ has not been compiled yet; you can verify by trying it live.",
+        "realRun": "Real-run evidence has not been collected yet — this does not mean the capability is absent. You can try it live."
+      },
+      "entry": {
+        "internal": "Internal trial — no public entry is offered yet.",
+        "none": "No public entry",
+        "stale": "Re-verification pending — no entry is offered until then.",
+        "title": "Entry",
+        "tool": "This is an agent-callable tool face; the one-line request above is the fastest check."
+      },
+      "faces": {
+        "title": "Entry points"
+      },
+      "faq": {
+        "title": "FAQ"
+      },
+      "firstWarmup": "First warm-up",
+      "howItWorks": {
+        "title": "How it works"
+      },
+      "included": {
+        "optional": "opt",
+        "packs": "PACKS",
+        "required": "req",
+        "skills": "SKILLS",
+        "title": "What is included",
+        "tools": "TOOLS"
+      },
+      "install": {
+        "cellHint": "Cell install status needs confirmation in 壹座.",
+        "loading": "loading…",
+        "loginHint": "Sign in to view bundle install status.",
+        "notSubscribed": "not subscribed",
+        "subscribed": "subscribed",
+        "title": "Bundle install status"
+      },
+      "lastVerified": "Last verified",
+      "loading": "Loading…",
+      "notVerified": "not yet verified",
+      "open": "Open",
+      "openInFacet": "Open in Facet",
+      "outcomes": {
+        "title": "What you get"
+      },
+      "realRun": {
+        "user": "User"
+      },
+      "realRunBlock": "One real run",
+      "realRunShort": "A REAL RUN",
+      "related": {
+        "title": "Related domains"
+      },
+      "seeWalkthrough": "See the walkthrough",
+      "sendThis": "SEND THIS",
+      "solves": {
+        "evidence": "EVIDENCE",
+        "title": "Three steps to the outcome"
+      },
+      "tryInYizuo": "Try in 壹座",
+      "tryIt": "Try it"
+    },
+    "face": {
+      "board": "Board",
+      "cli": "CLI",
+      "console": "Console",
+      "embed": "Embed",
+      "facet_pack": "Facet pack",
+      "gateway_mcp": "Gateway MCP",
+      "in_platform": "In product surface",
+      "mcp": "MCP face",
+      "product": "Product",
+      "site": "Product site",
+      "web": "Product page",
+      "workspace": "Workspace"
+    },
     "filter": {
       "all": "All",
       "available": "Try now",
@@ -6956,7 +7071,13 @@
       "internal": "Internal",
       "login": "Sign-in",
       "searchPlaceholder": "Search domains…"
-    }
+    },
+    "list": {
+      "facesLabel": "Faces",
+      "readSolution": "Read the solution →",
+      "uses": "{{count}} capability domain(s)"
+    },
+    "tryInWorkspace": "Try in this workspace"
   },
   "workbench": {
     "changeCount": "{{n}} changes",

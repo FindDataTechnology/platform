@@ -11,7 +11,7 @@ import { buildTrialHandoff } from "@/lib/trialHandoff";
 export function DomainDetailPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
   const [data, setData] = useState<DomainPayload | null>(null);
   const [err, setErr] = useState(false);
@@ -31,9 +31,9 @@ export function DomainDetailPage() {
 
   return (
     <div className="h-full overflow-y-auto px-4 pb-10 pt-6 md:px-6">
-      {err ? <p className="text-sm text-muted-foreground">{zh ? "领域目录暂时不可用。" : "The domain catalog is unavailable right now."}</p>
+      {err ? <p className="text-sm text-muted-foreground">{t("facetDomains.errorLoad")}</p>
         : !data ? <SkeletonList rows={3} />
-        : !d ? <p className="text-sm text-muted-foreground">{zh ? "找不到这个领域。" : "Domain not found."}</p>
+        : !d ? <p className="text-sm text-muted-foreground">{t("facetDomains.notFound")}</p>
         : (() => {
             const handoff = buildTrialHandoff(
               { kind: "domain", id: d.id },
@@ -43,7 +43,6 @@ export function DomainDetailPage() {
             return (
               <DomainSolutionView
                 d={d}
-                zh={zh}
                 onBack={() => navigate("/domains")}
                 related={related}
                 surface="app"

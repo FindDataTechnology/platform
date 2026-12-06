@@ -1,0 +1,30 @@
+{
+  "_comment": "Platform builtin capabilities — single source of truth. Each entry: name (stable), aliases[], impl (server script), faces (core/shared/bundled/annotated), hosting (platform-only/portable), reason (why this hosting). Derives the five lists.",
+  "entries": [
+    { "name": "actions", "aliases": ["actions-mcp"], "impl": "server/actions-mcp.js", "faces": ["core", "bundled", "annotated"], "hosting": "platform-only", "reason": "Cell-local orchestration; no third-party transport" },
+    { "name": "bench-ops", "aliases": [], "impl": "server/bench-ops-mcp.js", "faces": ["annotated"], "hosting": "platform-only", "reason": "Cell-local benchmark ops; not portable" },
+    { "name": "bench-proposal", "aliases": [], "impl": "server/bench-proposal-mcp.js", "faces": ["shared", "annotated"], "hosting": "platform-only", "reason": "Cell-local benchmark proposals; not portable" },
+    { "name": "blueprint-author", "aliases": [], "impl": "server/blueprint-author-mcp.js", "faces": ["shared", "bundled", "annotated"], "hosting": "platform-only", "reason": "Cell-local blueprint authoring; not portable" },
+    { "name": "board", "aliases": ["board-read"], "impl": "server/board-mcp.js", "faces": ["annotated"], "hosting": "platform-only", "reason": "Cell-local board read; bundled seed uses board-read alias" },
+    { "name": "browser", "aliases": ["playwright"], "impl": "server/browser-mcp.js", "faces": ["bundled"], "hosting": "platform-only", "reason": "Cell-local browser automation (Playwright); not portable" },
+    { "name": "chatwoot", "aliases": [], "impl": "server/websearch-mcp.js", "faces": ["bundled"], "hosting": "portable", "reason": "Bundled npm dist (@fazer-ai/mcp-chatwoot); portable via BYOK credentials" },
+    { "name": "cron", "aliases": [], "impl": "server/cron-mcp.js", "faces": ["core", "shared", "annotated"], "hosting": "platform-only", "reason": "Cell-local cron scheduling; not portable" },
+    { "name": "delegation", "aliases": [], "impl": "server/delegation-mcp.js", "faces": ["core", "shared", "annotated"], "hosting": "platform-only", "reason": "Cell-local delegation engine; not portable" },
+    { "name": "fleet", "aliases": [], "impl": "server/fleet-mcp.js", "faces": ["core", "shared", "annotated"], "hosting": "platform-only", "reason": "Cell-local fleet management; not portable" },
+    { "name": "fleet-architect", "aliases": [], "impl": "server/fleet-architect-mcp.js", "faces": ["shared", "bundled", "annotated"], "hosting": "platform-only", "reason": "Cell-local fleet architect; not portable" },
+    { "name": "flow", "aliases": [], "impl": "server/flow-mcp.js", "faces": ["bundled", "annotated"], "hosting": "portable", "reason": "Flow orchestration; transportable via gateway" },
+    { "name": "handoff", "aliases": [], "impl": "server/handoff-mcp.js", "faces": ["bundled", "annotated"], "hosting": "portable", "reason": "Conversation handoff; transportable via gateway" },
+    { "name": "input-request", "aliases": [], "impl": "server/input-request-mcp.js", "faces": ["core", "annotated"], "hosting": "platform-only", "reason": "Cell-local input request handler; not portable" },
+    { "name": "library", "aliases": [], "impl": "server/library-mcp.js", "faces": ["core", "annotated"], "hosting": "platform-only", "reason": "Cell-local library management; not portable" },
+    { "name": "notify", "aliases": [], "impl": "server/notify-mcp.js", "faces": ["bundled", "annotated"], "hosting": "portable", "reason": "Notification delivery; transportable via gateway" },
+    { "name": "pack-author", "aliases": [], "impl": "server/pack-author-mcp.js", "faces": ["shared", "bundled", "annotated"], "hosting": "platform-only", "reason": "Cell-local pack authoring; not portable" },
+    { "name": "persona-evolution", "aliases": [], "impl": "server/persona-evolution-mcp.js", "faces": ["shared", "bundled", "annotated"], "hosting": "platform-only", "reason": "Cell-local persona evolution; not portable" },
+    { "name": "skill-evolution", "aliases": [], "impl": "server/skill-evolution-mcp.js", "faces": ["shared", "bundled", "annotated"], "hosting": "platform-only", "reason": "Cell-local skill evolution; not portable" },
+    { "name": "steward", "aliases": [], "impl": "server/steward-mcp.js", "faces": ["bundled", "annotated"], "hosting": "portable", "reason": "Business steward; transportable via gateway" },
+    { "name": "surface", "aliases": [], "impl": "server/surface-mcp.js", "faces": ["annotated"], "hosting": "platform-only", "reason": "Cell-local surface rendering; not portable" },
+    { "name": "trade", "aliases": [], "impl": "server/trade-mcp.js", "faces": ["annotated"], "hosting": "platform-only", "reason": "Cell-local trading ops; not portable" },
+    { "name": "websearch", "aliases": [], "impl": "server/websearch-mcp.js", "faces": ["bundled", "annotated"], "hosting": "portable", "reason": "Web search via relay; portable via BYOK" },
+    { "name": "zhiyu-manager", "aliases": [], "impl": "server/zhiyu-manager-mcp.js", "faces": ["bundled", "annotated"], "hosting": "portable", "reason": "Zhiyu manager; transportable via gateway" },
+    { "name": "fd-memory", "aliases": [], "impl": "N/A", "faces": ["core"], "hosting": "platform-only", "reason": "Injected at runtime (no server script); platform-only" }
+  ]
+}

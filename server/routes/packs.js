@@ -27,7 +27,7 @@ import {
 import { defaultBakedRoots, readBakedVersions } from "../../lib/pack-plugins.js";
 import { installBudgetVerdict } from "../../lib/cell-mcp-budget.js";
 import { deriveDeeds, DEED_MODE } from "../../lib/pack-deeds.js";
-import { packUsageWindow } from "../usage-telemetry.js";
+import { packUsageWindow, packInstallCheckSummary, recordPackInstallCheck, recordPackInstallCheckAttempt } from "../usage-telemetry.js";
 import { getFleetDatabase } from "./fleets-db.js";
 import express from "express";
 import { publicErrorFor } from "../../lib/error-redaction.js";
@@ -93,7 +93,7 @@ export function registerPackRoutes(ctx) {
   // references, exempt exactly as at publish. (The capability catalog is the
   // authority for the governor's RANGE, not for server existence — see
   // lib/check-capability-refs.js.)
-  const capabilityCheckRefusal = async (manifest) => {
+  const capabilityCheckRefusal = async (manifest, { packId = null, version = null } = {}) => {
     const mode = (process.env.CAPABILITY_CHECK_MODE || "off").toLowerCase();
     if (mode !== "warn" && mode !== "enforce") return null;
     let result;
@@ -115,13 +115,23 @@ export function registerPackRoutes(ctx) {
         // degrade mode: allowed but explicitly unverified — never silent
         console.warn("[packs] install proceeds WITHOUT capability verification");
       }
+      // Not a real verdict: do not count it as an attempt (a degraded window
+      // must read as undecidable, never as evidence of safety).
+      return null;
     }
+    // A real verdict was reached — this is the denominator the graduation
+    // reader needs (give-capability-warn-mode-a-reader).
+    recordPackInstallCheckAttempt({ mode });
     if (result.ok) return null;
     const detail = describeRefFailures(result);
+    const missing = (result.missing ?? []).map((m) => [m.server, m.tool]);
+    const fact = { packId: packId ?? manifest?.name ?? null, version, mode, missing };
     if (mode === "warn") {
+      recordPackInstallCheck({ ...fact, verdict: "warn_hit" });
       console.warn(`[packs] capability check (warn): ${detail}`);
       return null;
     }
+    recordPackInstallCheck({ ...fact, verdict: "enforce_refused" });
     return {
       error: `Pack references MCP tools the referenced server does not expose: ${detail}`,
       code: "capability-unavailable",
@@ -471,6 +481,30 @@ export function registerPackRoutes(ctx) {
       return deriveDeeds({ mode, instanceId, usage, fleetReports });
     });
   });
+
+  // ── Capability-check graduation summary ────────────────────────────────────
+  //
+  // The read face for the assembly-time MCP-reference check
+  // (give-capability-warn-mode-a-reader). `attempts` is the denominator the
+  // graduation reader (`scripts/check-capability-graduation.mjs`) needs: a
+  // zero-warn window over zero attempts is *no evidence*, not safety. Aggregate
+  // counts only — no prompts, sessions or secrets — so the gate is the same as
+  // deeds: db plus identity, not MCP-manage.
+  app.get("/api/packs/check-summary", (req, res) => {
+    if (!dbGate(req, res)) return;
+    if (ctx.authEnabled && !req.user) return res.status(401).json({ error: "Authentication required" });
+    const sinceRaw = req.query.since;
+    let sinceMs = Date.now() - 30 * 86_400_000;
+    if (sinceRaw !== undefined) {
+      const t = Date.parse(String(sinceRaw));
+      if (!Number.isFinite(t)) {
+        return res.status(400).json({ error: "invalid since (expected ISO 8601)" });
+      }
+      sinceMs = t;
+    }
+    respond(res, () => packInstallCheckSummary({ sinceMs }));
+  });
+
   // (pack-install-server-side-manifest):
   //   - {packId, version} — the manifest is retrieved HERE, server-side, over
   //     the market channel (the same facet request/identity construction as
@@ -540,7 +574,7 @@ export function registerPackRoutes(ctx) {
       const refusal = mcpBudgetRefusal(manifest);
       if (refusal) return res.status(409).json(refusal);
       // Assembly-time MCP-reference check (off by default; see the closure).
-      const capRefusal = await capabilityCheckRefusal(manifest);
+      const capRefusal = await capabilityCheckRefusal(manifest, { packId: packId ?? manifest?.name ?? null, version });
       if (capRefusal) return res.status(409).json(capRefusal);
       const { report, installed } = await packStore.installPack({
         packId,

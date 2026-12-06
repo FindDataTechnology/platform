@@ -6949,6 +6949,121 @@
       "realRun": "実運用の証拠",
       "total": "領域数"
     },
+    "detail": {
+      "audience": {
+        "fit": "向いている",
+        "notFit": "向いていない",
+        "title": "対象"
+      },
+      "boundaries": {
+        "title": "境界と対象外"
+      },
+      "capabilitySummary": "機能の概要",
+      "demo": {
+        "account": "デモアカウント",
+        "captured": "撮影日",
+        "channel": {
+          "product": "製品を開く",
+          "sandbox": "サンドボックスで試す（ログイン不要）",
+          "workspace": "デモワークスペースを開く"
+        },
+        "copied": "コピーしました",
+        "copy": "コピー",
+        "eyebrow": "試す · ガイド付きデモ",
+        "findBundle": "ファセット市場でパックを探す",
+        "firstVisit": "初回は約",
+        "ifSlow": "時間がかかる場合",
+        "installableBundle": "インストール可能なパック: ",
+        "minute": "分",
+        "next": "次へ",
+        "request": "リクエスト",
+        "screenshot": "スクリーンショット",
+        "shouldSee": "表示されるもの",
+        "source": "出典",
+        "title": "3 ステップで実際の結果を見る",
+        "whoHelps": "誰が手伝うか"
+      },
+      "distinct": "違い",
+      "emptyState": {
+        "boundaries": "境界はまだ登録されていません。この不在から制限を推測しないでください。",
+        "demo": "このドメインの公開デモはまだありません。ログインが必要か内部向けです。以下の詳細は引き続き正直な入口です。",
+        "expected": "実際の戻り値のサンプルはまだ収集されていません。以下の内容は検証済みの結果ではありません。",
+        "faces": "独立した入口はありません。以下のエントリーポイントからアクセスできます。",
+        "faq": "よくある質問はまだ整理されていません。実際に試して確認できます。",
+        "realRun": "実際の実行の証拠はまだ収集されていません。これは機能がないという意味ではありません。実際に試せます。"
+      },
+      "entry": {
+        "internal": "内部試用のため、まだ公開入口は提供されていません。",
+        "none": "公開入口なし",
+        "stale": "再確認待ちのため、それまで入口は提供されません。",
+        "title": "入口",
+        "tool": "これはエージェントが呼び出せるツール面です。上の一行のリクエストが最速の確認方法です。"
+      },
+      "faces": {
+        "title": "入口"
+      },
+      "faq": {
+        "title": "よくある質問"
+      },
+      "firstWarmup": "初回準備",
+      "howItWorks": {
+        "title": "仕組み"
+      },
+      "included": {
+        "optional": "任意",
+        "packs": "パック",
+        "required": "必須",
+        "skills": "スキル",
+        "title": "含まれるもの",
+        "tools": "ツール"
+      },
+      "install": {
+        "cellHint": "セルのインストール状況は壹座で確認する必要があります。",
+        "loading": "読み込み中…",
+        "loginHint": "ログインするとパックのインストール状況を確認できます。",
+        "notSubscribed": "未登録",
+        "subscribed": "登録済み",
+        "title": "パックのインストール状況"
+      },
+      "lastVerified": "最終確認",
+      "loading": "読み込み中…",
+      "notVerified": "未確認",
+      "open": "開く",
+      "openInFacet": "Facet で開く",
+      "outcomes": {
+        "title": "得られるもの"
+      },
+      "realRun": {
+        "user": "ユーザー"
+      },
+      "realRunBlock": "実際の実行例",
+      "realRunShort": "実際の実行",
+      "related": {
+        "title": "関連ドメイン"
+      },
+      "seeWalkthrough": "手順の全体を見る",
+      "sendThis": "これを送信",
+      "solves": {
+        "evidence": "根拠",
+        "title": "結果までの3ステップ"
+      },
+      "tryInYizuo": "壹座で試す",
+      "tryIt": "試す"
+    },
+    "face": {
+      "board": "ボード",
+      "cli": "CLI",
+      "console": "コンソール",
+      "embed": "埋め込み",
+      "facet_pack": "ファセットパック",
+      "gateway_mcp": "ゲートウェイ MCP",
+      "in_platform": "プラットフォーム内",
+      "mcp": "MCP 面",
+      "product": "製品",
+      "site": "製品サイト",
+      "web": "製品ページ",
+      "workspace": "ワークスペース"
+    },
     "filter": {
       "all": "すべて",
       "available": "今すぐ試す",
@@ -6956,7 +7071,13 @@
       "internal": "内部",
       "login": "ログイン",
       "searchPlaceholder": "領域を検索…"
-    }
+    },
+    "list": {
+      "facesLabel": "対外面",
+      "readSolution": "ソリューションを見る →",
+      "uses": "{{count}} 個のケイパビリティ領域"
+    },
+    "tryInWorkspace": "このワークスペースで試す"
   },
   "workbench": {
     "changeCount": "{{n}} 件の変更",

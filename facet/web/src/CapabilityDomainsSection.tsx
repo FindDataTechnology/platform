@@ -124,18 +124,31 @@ const DOMAINS: Domain[] = [
 // solution's `uses` cannot drift apart. The inline DOMAINS list stays only as
 // a fallback for an unreachable payload.
 type Card = { slug: string; name: string; summary: string; boundary?: string; faces: { kind: string; url: string }[]; usedBy: string[] };
+type PayloadDomain = { id: string; label: string; label_en?: string };
+type PayloadCapability = {
+  id: string;
+  label: string;
+  label_en?: string;
+  description?: string;
+  description_en?: string;
+  tagline?: string;
+  tagline_en?: string;
+  faces?: { kind: string; url: string }[];
+  used_by?: string[];
+};
+type Payload = { capabilities?: PayloadCapability[]; domains?: PayloadDomain[] };
 
-function cardsFromPayload(payload: any, zh: boolean): Card[] | null {
+function cardsFromPayload(payload: Payload, zh: boolean): Card[] | null {
   const caps = payload?.capabilities;
   if (!Array.isArray(caps) || !caps.length) return null;
   const nameById = new Map<string, string>(
-    (payload?.domains ?? []).map((d: any) => [d.id, zh ? d.label : d.label_en || d.label]),
+    (payload?.domains ?? []).map((d) => [d.id, zh ? d.label : d.label_en || d.label]),
   );
-  return caps.map((c: any) => ({
+  return caps.map((c) => ({
     slug: c.id,
     name: zh ? c.label : c.label_en || c.label,
     summary: zh ? c.description || c.tagline : c.description_en || c.tagline_en || c.tagline,
-    faces: (c.faces ?? []).map((f: any) => ({ kind: f.kind, url: f.url })),
+    faces: (c.faces ?? []).map((f) => ({ kind: f.kind, url: f.url })),
     // 反向方案列表：由方案 uses 投影得到；卡上取计数 + 前三条（design Open Question）。
     usedBy: (c.used_by ?? []).map((id: string) => nameById.get(id) || id),
   }));
@@ -146,7 +159,7 @@ export function CapabilityDomainsSection() {
   const lang = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase();
   const isEn = lang.startsWith("en");
   const langKey = isEn ? "en" : lang.startsWith("es") ? "es" : lang.startsWith("fr") ? "fr" : lang.startsWith("ja") ? "ja" : "zh";
-  const c = (CHROME as any)[langKey] as typeof CHROME.zh;
+  const c = CHROME[langKey as keyof typeof CHROME];
   const [payloadCards, setPayloadCards] = useState<Card[] | null>(null);
   useEffect(() => {
     let alive = true;
