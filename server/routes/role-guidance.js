@@ -152,8 +152,25 @@ export function createRoleGuidanceRoutes(app, ctx = null, { mount = "/api/fleets
     const agentId = typeof req.query.agentId === "string" ? req.query.agentId : null;
     if (!memberRef && !agentId) {
       // Neither filter: return union with memberRefs per capability
-    } else if (memberRef && agentId) {
-      // Both provided: they must match the same member, else error
+    } else {
+      // 按岗过滤必须命中且自洽：两个键都给了要指向同一岗，一个都不匹配时
+      // 如实报错——静默回落成并集/空表会让读者以为这个岗没有能力（2.1）。
+      const matched = (manifest.fleet?.members ?? []).filter((x) => {
+        const memRef = x?.ref ?? x?.id;
+        const t = x?.target;
+        const targetId = isObj(t)
+          ? (typeof t.id === "string" ? t.id
+            : typeof t.presetId === "string" ? t.presetId
+            : null)
+          : (x?.agentRef ?? x?.preset ?? x?.agentId ?? null);
+        return (memberRef && memRef === memberRef) || (agentId && targetId === agentId);
+      });
+      if (matched.length === 0) {
+        return res.status(404).json({ fleetId: o.fleet.id, ok: false, reason: "该岗位不在本包编制内" });
+      }
+      if (matched.length > 1) {
+        return res.status(400).json({ fleetId: o.fleet.id, ok: false, reason: "memberRef 与 agentId 指向不同岗位" });
+      }
     }
     const derived = deriveCapabilities(manifest, { scope: "team", memberRef, agentId });
     if (derived?.error) return res.status(400).json(derived);
