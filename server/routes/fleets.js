@@ -3611,7 +3611,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       if (fleetId && !requireOwnedFleetId(req, res, fleetId)) return;
       const mandate = fleetId ? db.getFleetMandatePolicy(fleetId) : db.getCellMandatePolicy();
 
-      const fleets = fleetId ? [{ id: fleetId }] : db.listFleets().filter((f) => f.state !== "archived");
+      const fleets = fleetId ? [{ id: fleetId }] : db.listFleets({ ownerEmail: user.email }).filter((f) => f.state !== "archived");
       const hasAuditor = fleets.some((f) =>
         (db.listMembers?.(f.id) ?? []).some((m) => m.targetKind === "auditor"),
       );
@@ -4140,6 +4140,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           pendingDelivery:
             (item.state === "approved" || item.state === "rejected") &&
             item.deliveredAt == null &&
+            item.revokedAt == null &&
             !!member,
         };
       });
@@ -4356,16 +4357,13 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         // persona-only: 拍板送达的手动回合；审计官落到下面那条 409（无手动车道），响的失败
         if (member && member.targetKind === "persona") {
           const manual = engine.createManualTask({
-            // add-fleet-edge-context's rule, applied to the delivery lane: a
-            // persona turn that carries a fleet tag gets the fleet view. The
-            // placeholder is only expanded when a renderer is mounted, and the
-            // instruction leads either way.
             prompt: `${buildExecuteNowPrompt(deliverable)}\n\n{{fleetContext}}`,
             persona: rosterPresetId(member.targetId),
             sessionTitle: `拍板送达 · ${member.title}`,
             origin: { fleet: { fleetId: fleet.id, memberId: member.id } },
-            humanPriority: true, // the owner's execute-now IS the human wake (worker pool's extra slot)
+            humanPriority: true,
           });
+          engine.setDeliveryMode(manual.id, "manual-delivery");
           return res.json({ executing: true, taskId: manual.id, manual: true });
         }
         if (member && member.targetKind === "a2a") {
@@ -4374,8 +4372,9 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
             agent: member.targetId,
             sessionTitle: `拍板送达 · ${member.title}`,
             origin: { fleet: { fleetId: fleet.id, memberId: member.id } },
-            humanPriority: true, // the owner's execute-now IS the human wake (worker pool's extra slot)
+            humanPriority: true,
           });
+          engine.setDeliveryMode(manual.id, "manual-delivery");
           return res.json({ executing: true, taskId: manual.id, manual: true });
         }
         if (member && member.targetKind === "tool") {
@@ -4755,12 +4754,16 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const owned = requireOwnedFleetForCredentials(req, res);
       if (!owned) return;
       const db = getFleetDatabase();
+      const isAdmin = ctx?.isAdminUser?.(owned.user) ?? false;
       res.json({
-        credentials: db.listFleetCredentials({}),
+        // Tenant isolation: only this owner fleet's credentials.
+        credentials: db.listFleetCredentials({ ownerEmail: owned.user.email }),
         // Orphan rows are reported, not hidden: a credential whose fleet is
         // gone is the ghost shape, and the operator surface is where it should
         // become visible (the gate points at the same rows).
-        orphaned: db.listOrphanFleetCredentials(),
+        ...(isAdmin
+          ? { orphaned: db.listOrphanFleetCredentials() }
+          : { orphanedOmitted: "requires-admin" }),
       });
     } catch (err) {
       console.error("[fleets] credential list failed:", err.message);
@@ -4905,6 +4908,14 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           return res.status(409).json({ error: "This fleet is archived — archived is terminal" });
         }
         updates.state = state;
+      }
+      // internal (meta-fleet flag): admin-only — a meta-team reservation lane
+      // is a cell-level control, not an owner-level one.
+      if (req.body?.internal !== undefined) {
+        if (!ctx?.isAdminUser?.(owned.user)) {
+          return res.status(403).json({ error: "Only an administrator may mark a fleet as internal" });
+        }
+        updates.internal = Boolean(req.body.internal);
       }
       if (req.body?.orchestration !== undefined) {
         const orch = req.body.orchestration;

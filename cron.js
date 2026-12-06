@@ -519,6 +519,8 @@ async function composeFleetPrompt(task) {
     out = out.replace(/\{\{fleetEdgeContext\}\}/g, () => segment);
   }
   engine.setPromptOverride(task.id, `${prefix}${out}`);
+  if (wantsPatrol) engine.setDeliveryMode(task.id, "patrol");
+  else if (wantsEdge) engine.setDeliveryMode(task.id, "edge");
 }
 
 // One trigger of an armed task. Prompt shaping (fleet context, catch-up prefix)

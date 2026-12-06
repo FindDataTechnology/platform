@@ -203,6 +203,11 @@ export async function runTrial({ blueprint, deps, timeoutMs = 10 * 60_000, pollM
     return report;
   }
 
+  // 收尾 seam: after collecting evidence (or on error), dissolve the fleet.
+  // A trial that leaves a running fleet is a leak — every cron tick burns tokens.
+  const retain = blueprint.retain === true || deps.retain === true;
+  let cleanup = { state: "not-applicable" };
+
   try {
     // 装一台：市场读面 → 装作链 → 装台器（dedup 同 pack+owner）。
     const manifest = await deps.fetchManifest({ packId: blueprint.castPackId, version: blueprint.castPackVersion, viewer: blueprint.ownerEmail });
@@ -247,7 +252,22 @@ export async function runTrial({ blueprint, deps, timeoutMs = 10 * 60_000, pollM
     report.evidenceWindow = { since, until: now() };
   } catch (err) {
     report.errors.push(`trial aborted: ${err?.message || err}`);
+  } finally {
+    // 收尾：无论判绿/判红/抛错，舰队必须离开 active。
+    // 收尾失败不翻转试跑结论，但必须可见。
+    if (report.fleetId && !retain && deps.cleanup) {
+      try {
+        await deps.cleanup(report.fleetId);
+        cleanup = { state: "archived" };
+      } catch (e) {
+        cleanup = { state: "failed", reason: e?.message || String(e) };
+      }
+    } else if (report.fleetId && retain) {
+      cleanup = { state: "retained", reason: "explicit retain" };
+    }
+    report.cleanup = cleanup;
   }
+
   return report;
 }
 
@@ -408,6 +428,19 @@ export function createLiveTrialDeps() {
         fired.push(await fireJobBounded(cron, job));
       }
       return fired;
+    },
+    // Trial cleanup: dissolve the fleet (remove cron jobs, archive, reconcile).
+    // Same semantics as DELETE /api/fleets/:id — stop running, don't delete history.
+    cleanup: async (fleetId) => {
+      const db = getFleetDatabase();
+      for (const job of cron.listJobs()) {
+        if (job?.sourceTag?.fleetId === fleetId) {
+          await cron.removeJob(job.id);
+        }
+      }
+      const updated = db.updateFleet(fleetId, { state: "archived" }, { actor: "blueprint-trial", via: "trial-cleanup" });
+      await reconcileFleet({ fleetId, db, cronApi: cron, resolveTarget: resolveFleetTarget, rosterPresetId });
+      return { archived: updated?.state === "archived" };
     },
     collectAndWait: async ({ fleetId, since, assertions, timeoutMs, pollMs, fired = [] }) => {
       const db = getFleetDatabase();

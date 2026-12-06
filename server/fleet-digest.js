@@ -87,6 +87,13 @@ export async function runDueDigests({ db, chatHistory, now = Date.now(), log = c
       out.skipped += 1;
       continue;
     }
+    // Delivery requires a writable DB. A silent no-op (recordMessage/createSession
+    // return without throwing when !db.isDbReady()) must not be recorded as
+    // success — the subscriber gets nothing and the system pretends it worked.
+    if (chatHistory.canMirror && !chatHistory.canMirror()) {
+      out.failed += 1;
+      continue;
+    }
     const body = renderDigest({ db, fleet, now });
     const sessionId = `fleet-digest:${sub.id}`;
     try {
@@ -107,7 +114,7 @@ export async function runDueDigests({ db, chatHistory, now = Date.now(), log = c
       out.sent += 1;
     } catch (err) {
       log.warn?.(`[fleet-digest] deliver failed for ${sub.id}: ${err?.message || err}`);
-      db.touchDigestRun(sub.id, { at: now });
+      out.failed += 1;
     }
   }
   return out;

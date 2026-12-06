@@ -624,9 +624,19 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     res.json(fleetDetail({ db, fleet: next, registry }));
   });
 
-  router.delete("/:id", (req, res) => {
+  router.delete("/:id", async (req, res) => {
     const owned = ownFleet(req, res);
     if (!owned) return;
+    const { fleet } = owned;
+    // Linked fleet deletion must reach the run domain: stop jobs, archive,
+    // recycle. Manual fleets (no sourcePackId) remain local-only.
+    if (fleet.sourcePackId && runClient?.deleteFleet) {
+      const result = await runClient.deleteFleet({ ownerEmail: fleet.ownerEmail, packId: fleet.sourcePackId });
+      if (result.status === "error") {
+        return res.status(502).json({ error: "Run domain deletion failed", detail: result.code ?? null });
+      }
+      // unconfigured / no_run_domain_fleet / ok → continue local delete
+    }
     res.json(db.deleteFleet(owned.fleet.id));
   });
 

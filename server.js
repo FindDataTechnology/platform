@@ -3264,7 +3264,7 @@ attachDelegationAggregator(ctx).rearm();
     try {
       if (task?.state === "done") {
         const memberId = task.sourceTag?.memberId ?? task.origin?.fleet?.memberId ?? null;
-        if (memberId) {
+        if (memberId && task.deliveryMode && task.deliveryMode !== "edge") {
           fleetLanesDb.markDelivered(memberId, { sessionId: task.sessionId ?? null });
         }
       }
@@ -3370,13 +3370,13 @@ engine.setMetaFleetResolver((fleetId) => {
     .split(",")
     .map((x) => x.trim())
     .filter(Boolean);
-  if (configured.includes(fleetId)) return true;
+  // Record-first: the fleet record is the authority. Config is fallback only.
   try {
     const fleet = getFleetDatabase().getFleet(fleetId);
-    return fleet?.internal === true || fleet?.meta === true;
-  } catch {
-    return false;
-  }
+    if (fleet?.internal === true) return true;
+  } catch {}
+  // Config fallback: FLEET_META_IDS for migration-period fleets.
+  return configured.includes(fleetId);
 });
 
 // Inbound disposition seam for bots.js guard drops (size/rate) — fire-and-

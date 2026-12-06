@@ -132,6 +132,10 @@ function titleFromFirstUser(messages) {
 // before deciding whether a write would be a creation (title stamping, delivery
 // dedupe) — `getSession` would load the whole message list to answer the same
 // question.
+export function canMirror() {
+  return db.isDbReady();
+}
+
 export function sessionExists(sessionId) {
   return Boolean(sessionId) && db.isDbReady() && db.sessionExists(sessionId);
 }

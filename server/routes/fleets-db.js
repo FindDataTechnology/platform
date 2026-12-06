@@ -437,6 +437,13 @@ export function createFleetDatabase({ file } = {}) {
   } catch {
     /* index exists */
   }
+  // Meta-fleet membership (make-meta-fleet-a-real-field): the fleet record
+  // is the authority for "internal meta team", not FLEET_META_IDS config.
+  try {
+    db.exec(`ALTER TABLE fleets ADD COLUMN internal INTEGER NOT NULL DEFAULT 0`);
+  } catch {
+    /* column already exists */
+  }
 
   // Fleet row audit (add-fleet-row-update-audit): the DB-layer half. An
   // AFTER UPDATE trigger catches EVERY writer — including processes outside
@@ -806,8 +813,8 @@ export function createFleetDatabase({ file } = {}) {
   function createFleet(fleet) {
     const now = Date.now();
     db.prepare(`
-      INSERT INTO fleets (id, name, owner_email, state, decision_policy, source_template, default_model, effort, context_budget, orchestration, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO fleets (id, name, owner_email, state, decision_policy, source_template, default_model, effort, context_budget, orchestration, internal, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       fleet.id,
       fleet.name,
@@ -819,6 +826,7 @@ export function createFleetDatabase({ file } = {}) {
       fleet.effort ?? null,
       Number.isFinite(fleet.contextBudget) ? fleet.contextBudget : null,
       fleet.orchestration ? JSON.stringify(fleet.orchestration) : null,
+      fleet.internal ? 1 : 0,
       now,
       now,
     );
@@ -831,7 +839,7 @@ export function createFleetDatabase({ file } = {}) {
   }
 
   function updateFleet(id, updates, meta = null) {
-    const COLUMNS = { name: "name", state: "state", defaultModel: "default_model", effort: "effort", contextBudget: "context_budget", consoleSlug: "console_slug", consolePublishedAt: "console_published_at" };
+    const COLUMNS = { name: "name", state: "state", defaultModel: "default_model", effort: "effort", contextBudget: "context_budget", consoleSlug: "console_slug", consolePublishedAt: "console_published_at", internal: "internal" };
     const setParts = [];
     const values = [];
     for (const [key, value] of Object.entries(updates)) {
@@ -847,6 +855,11 @@ export function createFleetDatabase({ file } = {}) {
     if (Object.hasOwn(updates, "orchestration")) {
       setParts.push("orchestration = ?");
       values.push(updates.orchestration ? JSON.stringify(updates.orchestration) : null);
+    }
+    // internal is a boolean flag — convert true/false to 1/0 for SQLite
+    if (Object.hasOwn(updates, "internal")) {
+      setParts.push("internal = ?");
+      values.push(updates.internal ? 1 : 0);
     }
     if (Object.hasOwn(updates, "sourceTemplate")) {
       setParts.push("source_template = ?");
@@ -1029,7 +1042,7 @@ export function createFleetDatabase({ file } = {}) {
     const now = Date.now();
     db.prepare(`
       INSERT INTO member_reports (id, fleet_id, member_id, session_id, metrics, resources, blockers, summary, source, created_at, run_id, turn_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       report.id,
       report.fleetId,
@@ -1400,7 +1413,7 @@ export function createFleetDatabase({ file } = {}) {
     if (pendingDeliveryFor) {
       // Approved/rejected items of ONE post still awaiting their delivery
       // turn, oldest resolution first (the injection order).
-      where.push("member_id = ?", "state IN ('approved','rejected')", "delivered_at IS NULL");
+      where.push("member_id = ?", "state IN ('approved','rejected')", "delivered_at IS NULL", "revoked_at IS NULL");
       args.push(pendingDeliveryFor);
       return db
         .prepare(`SELECT * FROM decision_items WHERE ${where.join(" AND ")} ORDER BY resolved_at ASC, id ASC`)
@@ -1510,7 +1523,7 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     const ids = db
       .prepare(
         `SELECT id FROM decision_items
-         WHERE member_id = ? AND state IN ('approved','rejected') AND delivered_at IS NULL
+         WHERE member_id = ? AND state IN ('approved','rejected') AND delivered_at IS NULL AND revoked_at IS NULL
          ORDER BY resolved_at ASC, id ASC LIMIT ?`,
       )
       .all(memberId, limit)
@@ -3212,11 +3225,17 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
   }
 
   // List surface: fingerprint only (last 4), never the token. `kind` narrows
-  // to one kind; the assembler's "exactly one holder" test reads this.
-  function listFleetCredentials({ kind = null } = {}) {
-    const rows = kind
-      ? db.prepare(`SELECT c.* FROM fleet_credentials c JOIN fleets f ON f.id = c.fleet_id WHERE c.kind = ? ORDER BY c.fleet_id`).all(kind)
-      : db.prepare(`SELECT c.* FROM fleet_credentials c JOIN fleets f ON f.id = c.fleet_id ORDER BY c.fleet_id`).all();
+  // to one kind; `ownerEmail` narrows to one owner (tenant isolation). The
+  // assembler's "exactly one holder" test reads this.
+  function listFleetCredentials({ kind = null, ownerEmail = null } = {}) {
+    const owner = ownerEmail ? String(ownerEmail).toLowerCase() : null;
+    const rows = db.prepare(`
+      SELECT c.* FROM fleet_credentials c
+      JOIN fleets f ON f.id = c.fleet_id
+      ${owner ? "WHERE lower(f.owner_email) = ?" : ""}
+      ${kind ? (owner ? "AND" : "WHERE") + " c.kind = ?" : ""}
+      ORDER BY c.fleet_id
+    `).all(...[owner, kind].filter(Boolean));
     return rows.map((row) => ({
       fleetId: row.fleet_id,
       kind: row.kind,
@@ -3453,6 +3472,7 @@ function deserializeFleet(row) {
     name: row.name,
     ownerEmail: row.owner_email,
     state: row.state,
+    internal: Boolean(row.internal),
     decisionPolicy: decisionPolicyOfRow(row),
     delegationPolicy: row.delegation_policy ? JSON.parse(row.delegation_policy) : null,
     sourceTemplate: row.source_template ? JSON.parse(row.source_template) : null,
