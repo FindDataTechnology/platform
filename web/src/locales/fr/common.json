@@ -4771,6 +4771,7 @@
       "stale": "À revérifier",
       "web": "Ouvrir",
       "none": "Aucune entrée publique",
+      "none": "Pas d'entrée publique",
       "unknown": "Accès inconnu"
     },
     "errorLoad": "Le catalogue des domaines est indisponible pour le moment.",
