@@ -55,7 +55,7 @@ const withMintServer = async (fn) => {
   }
 };
 
-const spawnRows = async ({ publicFacing, harness }) => {
+const spawnRows = async ({ publicFacing, harness, fleetBridge }) => {
   const homeRoot = mkdtempSync(join(tmpdir(), "acp-pf-"));
   let captured = null;
   // ACP: the adapter spawns the harness binary, so capture the spawn spec the
@@ -100,6 +100,7 @@ const spawnRows = async ({ publicFacing, harness }) => {
     },
     log: { log: () => {}, warn: () => {}, error: () => {} },
   });
+  if (fleetBridge) manager.fleetBridge = fleetBridge; // index.js sets this at boot
   const descriptor = composeDescriptor({
     packId: "pk",
     version: 1,
@@ -153,6 +154,39 @@ await withMintServer(async (mintUrl) => {
     assert.equal(hasMemory(privAcp), true);
     assert.equal(hasMemory(pubDsh), false);
     assert.equal(hasMemory(privDsh), true);
+  });
+
+  // give-acp-members-fleet-tools 2.1: an ACP post gets the same fleet tools a
+  // dsh post does — otherwise two members of one fleet differ by harness.
+  const bridgeHandle = {
+    origin: "http://127.0.0.1:12345",
+    token: "tok",
+    base: "http://127.0.0.1:12345/api/runner-fleet",
+    hostToken: "ht",
+  };
+  const fleetRows = (rows) => rows.filter((r) => r.name === "fleet" || r.name === "fleet-architect");
+
+  await test("private ACP spawn carries both fleet bridge rows, http-shaped, with the deployer owner", async () => {
+    const rows = await spawnRows({ publicFacing: false, harness: "acp-claude-code", fleetBridge: bridgeHandle });
+    const fleet = fleetRows(rows);
+    assert.deepEqual(fleet.map((r) => r.name).sort(), ["fleet", "fleet-architect"]);
+    assert.equal(fleet.every((r) => r.type === "http"), true, "ACP rows use the SDK http shape");
+    assert.match(fleet[0].url, /\/fleet(-architect)?\/mcp$/);
+    const hdr = (n) => fleet[0].headers.find((h) => h.name === n)?.value;
+    assert.equal(hdr("x-fleet-bridge-owner"), "deployer@example.com");
+    assert.equal(hdr("x-fleet-bridge-base"), bridgeHandle.base);
+    assert.equal(hdr("x-fleet-bridge-token"), "tok");
+    assert.equal(hdr("x-fleet-host-token"), "ht");
+  });
+
+  await test("public-facing ACP spawn omits the fleet bridge rows (same rule as dsh)", async () => {
+    const rows = await spawnRows({ publicFacing: true, harness: "acp-claude-code", fleetBridge: bridgeHandle });
+    assert.equal(fleetRows(rows).length, 0);
+  });
+
+  await test("no fleet bridge configured ⇒ no fleet rows", async () => {
+    const rows = await spawnRows({ publicFacing: false, harness: "acp-claude-code" });
+    assert.equal(fleetRows(rows).length, 0);
   });
 });
 

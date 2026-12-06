@@ -134,7 +134,7 @@ import { createMatters } from "./matters.js";
 import { createConnectorActions } from "./connector-actions.js";
 import { maskSecretRef, resolveAgentPort } from "../lib/agent-serving.js";
 import { createAgentApp } from "./a2a.js";
-import { fleetBridgeMcpRows } from "./fleet-bridge-rows.js";
+import { fleetBridgeMcpRows, fleetBridgeAcpRows } from "./fleet-bridge-rows.js";
 import { decide as acpDecide, policyContext as acpPolicyContext } from "./acp-permission-policy.js";
 
 // Never print a credential, but do make two of them distinguishable in a log:
@@ -2101,6 +2101,15 @@ export class ChildManager {
         memoryDiscipline = MEMORY_DISCIPLINE; // text travels with the mount (P0 D5)
       }
     }
+    // 同舰队工具面（give-acp-members-fleet-tools 2.1）：dsh 两条路径都用
+    // #withFleetBridge 把 fleet/fleet-architect 行填进 MCP 配置，ACP 此前只有
+    // registry + input-request + memory，结构上拿不到 report_status。这里按 ACP
+    // 的 http 行形状追加同一组行，owner 复用 inputRequestOwnerOf（部署者邮箱）——
+    // 两条 lane 一个 owner，另造一份迟早会对不上。owner 空（没归属，门会回
+    // 400）或 public-facing（观众面不该有舰队内部工具，同 dsh 规则）则不追加。
+    if (descriptor.public_facing !== true && inputRequestOwner) {
+      mcpServers.push(...this.#fleetBridgeAcpRows(inputRequestOwner));
+    }
     const spec = materializeAcpWorkspace({
       homeRoot: config.homeRoot,
       agentKey: key,
@@ -2286,6 +2295,19 @@ export class ChildManager {
       // The gateway mount, NOT `origin`: the child appends `/fleets/…` to it
       // (see fleet-bridge-rows.js — an origin-shaped base answers 404 "unknown
       // satellite endpoint" from the satellite host itself).
+      bridgeBase: this.fleetBridge.base ?? "",
+      hostToken: this.fleetBridge.hostToken ?? "",
+      owner,
+    });
+  }
+
+  /** ACP's http-shaped fleet rows — same endpoint, same credentials and same
+   *  owner as #fleetBridgeRows, only the wire shape differs (headers array vs
+   *  record). Empty when no bridge has proved itself at boot. */
+  #fleetBridgeAcpRows(owner = "") {
+    if (!this.fleetBridge?.origin) return [];
+    return fleetBridgeAcpRows(this.fleetBridge.origin, {
+      token: this.fleetBridge.token ?? "",
       bridgeBase: this.fleetBridge.base ?? "",
       hostToken: this.fleetBridge.hostToken ?? "",
       owner,

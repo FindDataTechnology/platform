@@ -34,37 +34,58 @@
 
 export const FLEET_BRIDGE_SERVERS = Object.freeze(["fleet", "fleet-architect"]);
 
-export function fleetBridgeMcpRows(origin, { token = "", owner = "", bridgeBase = "", hostToken = "" } = {}) {
-  if (!origin) return [];
+// The one honest answer both row shapes build from: `{servers:[{serverName,
+// url, headers}]}` with the header RECORD (dsh shape). Null when there is no
+// host or no gateway mount — a row that looks fine and 404s on first use is
+// exactly what this module exists to prevent, so neither shape invents one.
+export function fleetBridgeEndpoint(origin, { token = "", owner = "", bridgeBase = "", hostToken = "" } = {}) {
+  if (!origin) return null;
   const base = String(bridgeBase || "").trim().replace(/\/+$/, "");
   if (!base) {
     console.warn(
       "[fleet-bridge-rows] bridgeBase missing — not composing fleet rows (the base must be the gateway mount, e.g. <url>/api/runner-fleet, never this satellite's origin)",
     );
-    return [];
+    return null;
   }
-  return FLEET_BRIDGE_SERVERS.map((serverName) => ({
+  const headers = {
+    // The endpoint's credential: proves this caller is the runner, not a
+    // same-container process forging the X-Fleet-* identity headers.
+    ...(hostToken ? { "x-fleet-host-token": hostToken } : {}),
+    // The host turns these into the reserved `__fleetBridge` argument per
+    // request; the child never reads a secret from its own environment.
+    "x-fleet-bridge-base": base,
+    ...(token ? { "x-fleet-bridge-token": token } : {}),
+    // 主人的坐标（4.4）：一行一套、按 agent 的部署者邮箱生成，所以同一
+    // pod 上别人的 home 拿着自己那一行时读到的是自己的舰队。缺它时网关
+    // 门回 400（宁可报错，也不拿某个默认 cell 顶替——那会把一个人的工
+    // 作记进另一个人的账本）。
+    ...(owner ? { "x-fleet-bridge-owner": String(owner).trim().toLowerCase() } : {}),
+  };
+  return {
+    servers: FLEET_BRIDGE_SERVERS.map((serverName) => ({ serverName, url: `${origin}/${serverName}/mcp`, headers })),
+  };
+}
+
+export function fleetBridgeMcpRows(origin, opts = {}) {
+  const endpoint = fleetBridgeEndpoint(origin, opts);
+  if (!endpoint) return [];
+  return endpoint.servers.map(({ serverName, url, headers }) => ({
     id: `mcp-${serverName}`,
     name: "@deepseek-ai/dsh-mcp-client",
-    config: {
-      serverName,
-      failOnStartupError: false,
-      transport: "streamable-http",
-      url: `${origin}/${serverName}/mcp`,
-      headers: {
-        // The endpoint's credential: proves this caller is the runner, not a
-        // same-container process forging the X-Fleet-* identity headers.
-        ...(hostToken ? { "x-fleet-host-token": hostToken } : {}),
-        // The host turns these into the reserved `__fleetBridge` argument per
-        // request; the child never reads a secret from its own environment.
-        "x-fleet-bridge-base": base,
-        ...(token ? { "x-fleet-bridge-token": token } : {}),
-        // 主人的坐标（4.4）：一行一套、按 agent 的部署者邮箱生成，所以同一
-        // pod 上别人的 home 拿着自己那一行时读到的是自己的舰队。缺它时网关
-        // 门回 400（宁可报错，也不拿某个默认 cell 顶替——那会把一个人的工
-        // 作记进另一个人的账本）。
-        ...(owner ? { "x-fleet-bridge-owner": String(owner).trim().toLowerCase() } : {}),
-      },
-    },
+    config: { serverName, failOnStartupError: false, transport: "streamable-http", url, headers },
+  }));
+}
+
+// ACP's wire shape: the installed SDK's McpServerHttp — `headers` is an ARRAY
+// of {name,value} entries, not a record (see compose-acp.js::acpMcpServers).
+// Same endpoint, same gate: an ACP post on the same fleet gets the same tools.
+export function fleetBridgeAcpRows(origin, opts = {}) {
+  const endpoint = fleetBridgeEndpoint(origin, opts);
+  if (!endpoint) return [];
+  return endpoint.servers.map(({ serverName, url, headers }) => ({
+    type: "http",
+    name: serverName,
+    url,
+    headers: Object.entries(headers).map(([name, value]) => ({ name, value })),
   }));
 }
