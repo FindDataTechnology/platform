@@ -2721,6 +2721,7 @@
       "deployTitle": "サービスとしてデプロイ",
       "deployBtn": "デプロイ",
       "deployOnline": "オンライン",
+      "deployRunnerDefault": "ランナー既定",
       "deployEffective": "デプロイを送信しました。約 {{minutes}} 分で有効になります（runner のポーリング）。",
       "gotoConfig": "設定する",
       "rhythmOverride": "リズム上書き（任意, @{{id}}）",

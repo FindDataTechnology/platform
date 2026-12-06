@@ -120,7 +120,7 @@ function withGlobalFetch(board, fn) {
   };
 }
 
-async function deployOnce({ board, declaredHarness = null, declaredHarnesses = null, harnesses = null, autoMint = false }) {
+async function deployOnce({ board, declaredHarness = null, declaredHarnesses = null, harnesses = null, autoMint = false, readList = false }) {
   const file = path.join(tmpRoot, `packs-${Math.random().toString(36).slice(2)}.db`);
   const registry = createPackRegistry({ file });
   const { id } = registry.publish({ email: "author@x", manifest: manifestFor(declaredHarness, declaredHarnesses) });
@@ -152,7 +152,11 @@ async function deployOnce({ board, declaredHarness = null, declaredHarnesses = n
         ...(harnesses ? { harnesses } : {}),
       }),
     });
-    return { status: r.status, body: await r.json().catch(() => ({})) };
+    const deployBody = await r.json().catch(() => ({}));
+    const list = readList
+      ? await (await fetch(`${base}/api/packs/${id}/deployments`, { headers: { Authorization: "Bearer t" } })).json().catch(() => ({}))
+      : {};
+    return { status: r.status, body: deployBody, deployments: list.deployments ?? [] };
   });
   try {
     return await run();
@@ -191,6 +195,18 @@ test("a hosted harness passes the gate", async () => {
   assert.notEqual(out.body.code, "HARNESS_NOT_HOSTED", JSON.stringify(out.body));
   assert.ok(out.status < 400, `deploy should pass (got ${out.status}: ${JSON.stringify(out.body).slice(0, 200)})`);
   assert.equal(out.body.mintedKeyIds, undefined, "a pasted key is never reported as a mint");
+});
+
+test("the deploy response echoes the effective harness", async () => {
+  const out = await deployOnce({ board: boardWith(["dsh", "acp-claude-code"]), declaredHarness: "acp-claude-code" });
+  assert.equal(out.body.deployed?.[0]?.harness, "acp-claude-code", JSON.stringify(out.body.deployed));
+});
+
+test("the deployed-role readout reports the harness and the runner default when unset", async () => {
+  const chosen = await deployOnce({ board: boardWith(["dsh", "acp-claude-code"]), declaredHarness: "acp-claude-code", readList: true });
+  assert.equal(chosen.deployments?.[0]?.harness, "acp-claude-code", JSON.stringify(chosen.deployments));
+  const plain = await deployOnce({ board: boardWith(["dsh"]), readList: true });
+  assert.equal(plain.deployments?.[0]?.harness, null, JSON.stringify(plain.deployments));
 });
 
 test("an override outside the pack's declared set is refused (add-harness-selection)", async () => {
