@@ -752,6 +752,11 @@ const GLOB_RES = EXCLUDE_GLOBS.map(globToRegExp);
 
 function isExcluded(relPath) {
   if (EXCLUDE_PATHS.has(relPath)) return true;
+  // `probe-substrate-kernel.mjs` is NOT a live probe (it runs the four kernel
+  // routes on a local fixture) but matches the live-probe glob above. Excluding
+  // it made CI die at import — the same failure class as
+  // `diagnose-platform-state.mjs`, which cost weeks of red. Keep it in the drop.
+  if (relPath === "scripts/probe-substrate-kernel.mjs") return false;
   if (EXCLUDE_PREFIXES.some((p) => relPath === p.slice(0, -1) || relPath.startsWith(p))) return true;
   if (EXCLUDE_PREFIXES_EXTRA.some((p) => relPath.startsWith(p))) return true;
   if (GLOB_RES.some((re) => re.test(relPath))) return true;
