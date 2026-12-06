@@ -136,6 +136,7 @@ import { maskSecretRef, resolveAgentPort } from "../lib/agent-serving.js";
 import { createAgentApp } from "./a2a.js";
 import { fleetBridgeMcpRows, fleetBridgeAcpRows } from "./fleet-bridge-rows.js";
 import { decide as acpDecide, policyContext as acpPolicyContext } from "./acp-permission-policy.js";
+import { orphanHomes } from "./orphan-homes.js";
 
 // Never print a credential, but do make two of them distinguishable in a log:
 // a fixed prefix plus the length is enough to tell "same key" from "different
@@ -258,8 +259,14 @@ export class ChildManager {
       this.residencyTimer = setInterval(() => { try { this.#emitResidencySample(); } catch { /* never breaks serving */ } }, 60_000);
       this.residencyTimer.unref?.();
       // Storage is a daily fact, not a per-turn one: measure once a day (and
-      // once after boot, delayed so a rollout never storms the disk).
-      this.storageTimer = setInterval(() => { try { this.#emitStorageSample(); } catch { /* never breaks serving */ } }, 86_400_000);
+      // once after boot, delayed so a rollout never storms the disk). The daily
+      // pass also reclaims orphan homes: undeploy never frees disk, so stale
+      // homes accumulate until this.
+      const dailyStorage = () => {
+        try { this.#emitStorageSample(); } catch { /* never breaks serving */ }
+        this.#reclaimOrphanHomes().catch(() => { /* reclaim is best-effort */ });
+      };
+      this.storageTimer = setInterval(dailyStorage, 86_400_000);
       this.storageTimer.unref?.();
       const storageBoot = setTimeout(() => { try { this.#emitStorageSample(); } catch { /* ignore */ } }, 300_000);
       storageBoot.unref?.();
@@ -1724,6 +1731,46 @@ export class ChildManager {
       if (bytes == null) continue;
       const id = path.basename(root) || root;
       this.#fleetEmitRaw({ kind: "storage_sample", agent: `workspace:${id}`, payload: { bytes, deployer } });
+    }
+
+    // Orphan homes (reclaim-orphaned-agent-homes): undeployed agents keep
+    // their materialized home on disk forever — storage_sample never sees it
+    // because it only walks served groups. Report the invisible bytes; with
+    // orphanHomeRetainDays > 0 the daily pass also deletes stale ones (below).
+    // Retention whitelist: every key the runner still knows (registry blip
+    // mid-scan would otherwise orphan a live home) plus warm-zone homes of
+    // currently served agents (their entries are in groups already).
+    const orphanServed = new Set([...this.groups.keys()]);
+    for (const route of this.groups.values()) orphanServed.add(route.childKey);
+    const retainedKeys = new Set(this.entries.keys());
+    for (const o of orphanHomes({ homeRoot: this.config.homeRoot, servedKeys: [...orphanServed], retained: [...retainedKeys] }).sort((a, b) => b.bytes - a.bytes)) {
+      this.log.log(`[agent-runner] orphan home: ${o.key} (${o.bytes} B, ${o.ageDays.toFixed(1)} d old)`);
+      this.#fleetEmitRaw({ kind: "orphan_home", agent: `home:${o.key}`, payload: { key: o.key, bytes: o.bytes, age_days: Math.round(o.ageDays) } });
+    }
+  }
+
+  // Reclaim orphan homes (reclaim-orphaned-agent-homes): default OFF
+  // (orphanHomeRetainDays = 0 means measure-only). When enabled, a home must
+  // be older than the retain window AND absent from a freshly re-listed
+  // served set (double confirmation: a re-deploy between measure and delete
+  // must not lose data). Deletion is logged + emitted as an audit event.
+  async #reclaimOrphanHomes() {
+    const days = Number(this.config.orphanHomeRetainDays) || 0;
+    if (days <= 0 || !this.config.homeRoot || !this.registryClient) return;
+    const served = await this.registryClient.listServedAgents().catch(() => null);
+    if (!served) return; // registry unreachable: never delete on a guess
+    const servedKeys = new Set(served.map(agentKeyFor));
+    for (const route of this.groups.values()) servedKeys.add(route.childKey);
+    for (const o of orphanHomes({ homeRoot: this.config.homeRoot, servedKeys: [...servedKeys] })) {
+      if (o.ageDays < days) continue; // inside the retain window: keep
+      const key = o.key.startsWith("ws/") ? o.key.slice(3) : o.key;
+      try {
+        rmSync(path.join(this.config.homeRoot, o.key), { recursive: true, force: true });
+        this.log.log(`[agent-runner] reclaimed orphan home ${o.key} (${o.bytes} B, ${o.ageDays.toFixed(1)} d old)`);
+        this.#fleetEmitRaw({ kind: "orphan_home_reclaimed", agent: `home:${o.key}`, payload: { key, bytes: o.bytes, at: new Date().toISOString() } });
+      } catch (e) {
+        this.log.warn(`[agent-runner] orphan home reclaim failed (${o.key}): ${e.message}`);
+      }
     }
   }
 

@@ -220,6 +220,12 @@ export function loadConfig(env = process.env) {
     // dated dirs, on a 10 GB containerd disk that was already 82% full.
     // Keep this many days of dated dirs; 0 disables pruning (previous behavior).
     archiveRetainDays: num(env.AGENT_RUNNER_ARCHIVE_RETAIN_DAYS, 14),
+    // Orphan home retention (reclaim-orphaned-agent-homes): undeploy leaves
+    // the whole home on disk (deliberate — workspace data is durable), so a
+    // long-serving runner accumulates one home per ever-deployed agent. This
+    // is the reclaim half: 0 (default) = measure orphans only; >0 = delete
+    // homes of agents absent from the served set for that many days.
+    orphanHomeRetainDays: num(env.AGENT_RUNNER_ORPHAN_HOME_RETAIN_DAYS, 0),
     // Platform billing (add-agent-platform-ops D2): where the runner fetches
     // per-agent LLM keys by reference — the pack gateway's internal route,
     // authenticated by the registry service credential both sides share.
