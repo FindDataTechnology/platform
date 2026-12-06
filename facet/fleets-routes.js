@@ -19,7 +19,7 @@
 
 import path from "node:path";
 import { Router } from "express";
-import { createFleetDatabase, staleSourceOf, mergeStructure, parentChainHasCycle } from "./fleets-db.js";
+import { createFleetDatabase, staleSourceOf, mergeStructure, parentChainHasCycle, FLEET_STATES } from "./fleets-db.js";
 import { parseFleetTemplate } from "../server/fleet-template.js";
 import { EDGE_KINDS } from "../server/fleet-orchestration.js";
 import { validateSelections } from "./run-bridge-client.js";
@@ -918,10 +918,10 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     const updates = {};
     if (typeof req.body?.name === "string" && req.body.name.trim()) updates.name = req.body.name.trim();
     if (typeof req.body?.state === "string") updates.state = req.body.state;
-    // State on a LINKED fleet reflects on the run domain (start/pause there),
-    // not only in the local row. Honest 502 on failure; a manual team keeps the
-    // local-only behaviour.
-    if (runClient && fleet.sourcePackId && (req.body?.state === "active" || req.body?.state === "paused")) {
+    // State on a LINKED fleet reflects on the run domain (start/pause/archive
+    // there), not only in the local row. Honest 502 on failure; a manual team
+    // keeps the local-only behaviour.
+    if (runClient && fleet.sourcePackId && FLEET_STATES.includes(req.body?.state)) {
       const r = await runClient.setState({
         ownerEmail: fleet.ownerEmail,
         packId: fleet.sourcePackId,

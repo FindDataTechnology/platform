@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { groupDomains, domainById, evidenceState, backingKind, packLabels, cardEvidenceState, packHref, filterDomains, filterBuckets, coverageStats, readVerdict, verdictView, type DomainPayload } from "./domainsRender.ts";
+import { groupDomains, domainById, domainTrialPrompt, evidenceState, backingKind, packLabels, cardEvidenceState, packHref, filterDomains, filterBuckets, coverageStats, readVerdict, verdictView, type DomainPayload } from "./domainsRender.ts";
 
 const payload: DomainPayload = {
   lines: [
@@ -294,4 +294,21 @@ test("verdictView: a stale pass is never the green tone; undecidable lists missi
   assert.notEqual(verdictView(stalePass, true).tone, "pass");
   assert.equal(verdictView({ state: "pass", stale: false, staleReasons: [], missing: [], reruns: [] }, true).tone, "pass");
   assert.equal(verdictView({ state: "undecidable", stale: false, staleReasons: [], missing: ["criterion-x"], reruns: [] }, true).tone, "undecidable");
+});
+
+test("domainTrialPrompt: en takes prompt_en when present", () => {
+  assert.equal(domainTrialPrompt({ kind: "script", prompt: "中文提示", prompt_en: "English prompt" }, "en-US"), "English prompt");
+});
+
+test("domainTrialPrompt: en without prompt_en falls back to zh", () => {
+  assert.equal(domainTrialPrompt({ kind: "script", prompt: "中文提示" }, "en"), "中文提示");
+});
+
+test("domainTrialPrompt: zh always takes prompt", () => {
+  assert.equal(domainTrialPrompt({ kind: "script", prompt: "中文提示", prompt_en: "English prompt" }, "zh-CN"), "中文提示");
+});
+
+test("domainTrialPrompt: a missing demo yields empty", () => {
+  assert.equal(domainTrialPrompt(null, "en"), "");
+  assert.equal(domainTrialPrompt(undefined, "zh"), "");
 });

@@ -7126,6 +7126,8 @@
       "backing": "套装背书"
     },
     "tryInWorkspace": "在工作台试用",
+    "trialContext": "领域：{{label}}",
+    "fullSolution": "查看完整方案",
     "list": {
       "facesLabel": "入口",
       "uses": "引用能力（{{count}}）",

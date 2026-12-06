@@ -4,7 +4,7 @@
 // Pages own data loading, routing and the back link; this file owns the shape.
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { packLabels, cardEvidenceState, packHref, readVerdict, verdictView, type Domain, type Surface } from "@/lib/domainsRender";
+import { packLabels, cardEvidenceState, packHref, domainTrialPrompt, readVerdict, verdictView, type Domain, type Surface } from "@/lib/domainsRender";
 
 const DEMO = "https://demo.finddatatech.cloud";
 const SHOT_VERSION = "20261130";
@@ -113,7 +113,8 @@ function DemoBand({ d, zh, surface = "facet", trialHref }: { d: Domain; zh: bool
   const screens = demo.screens ?? [];
   const shotScreen = screens[0];
   const shot = shotScreen?.src ? `${shotScreen.src}?v=${SHOT_VERSION}` : "";
-  const sandboxHref = `${DEMO}/chat?domain=${encodeURIComponent(d.id)}&prompt=${encodeURIComponent(demo.prompt ?? "")}`;
+  const sandboxHref = `${DEMO}/chat?domain=${encodeURIComponent(d.id)}&prompt=${encodeURIComponent(domainTrialPrompt(demo, zh ? "zh" : "en"))}`;
+  const prompt = domainTrialPrompt(demo, zh ? "zh" : "en");
   const [copied, setCopied] = useState(false);
   const expected = pick(demo.expected?.zh, demo.expected?.en);
   const sampleBody = demo.sample ? pretty(pick(demo.sample.body, demo.sample.body_en)) : "";
@@ -166,10 +167,10 @@ function DemoBand({ d, zh, surface = "facet", trialHref }: { d: Domain; zh: bool
         <div className="py-6 lg:border-r lg:border-border lg:pr-9">
           <p className="mb-2 font-mono text-[0.66rem] uppercase tracking-[0.12em] text-muted-foreground">{t("domainsPage.detail.demo.request")}</p>
           <div className="flex items-stretch overflow-hidden rounded-lg border border-border bg-background">
-            <code className="min-w-0 flex-1 p-3.5 font-mono text-[0.82rem] leading-6">{pick(demo.prompt, demo.prompt_en)}</code>
+            <code className="min-w-0 flex-1 p-3.5 font-mono text-[0.82rem] leading-6">{prompt}</code>
             <button
               type="button"
-              onClick={() => navigator.clipboard?.writeText(demo.prompt).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => {})}
+              onClick={() => navigator.clipboard?.writeText(prompt).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => {})}
               className="border-l border-border bg-muted/30 px-3.5 font-mono text-[0.72rem] hover:text-primary"
             >
               {copied ? t("domainsPage.detail.demo.copied") : t("domainsPage.detail.demo.copy")}

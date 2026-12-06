@@ -5,7 +5,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { DomainSolutionView } from "@/components/domain/DomainSolutionView";
 import { SkeletonList, ErrorState } from "@/components/ui/states-kit";
-import { domainById, type DomainPayload } from "@/lib/domainsRender";
+import { domainById, domainTrialPrompt, type DomainPayload } from "@/lib/domainsRender";
 import { buildTrialHandoff } from "@/lib/trialHandoff";
 
 export function DomainDetailPage() {
@@ -37,8 +37,8 @@ export function DomainDetailPage() {
         : (() => {
             const handoff = buildTrialHandoff(
               { kind: "domain", id: d.id },
-              zh ? `领域：${pick(d.label, d.label_en)}` : `Domain: ${pick(d.label, d.label_en)}`,
-              d.demo?.prompt ?? null,
+              t("domainsPage.trialContext", { label: pick(d.label, d.label_en), defaultValue: zh ? `领域：${pick(d.label, d.label_en)}` : `Domain: ${pick(d.label, d.label_en)}` }),
+              domainTrialPrompt(d.demo, i18n.language) || null,
             );
             return (
               <DomainSolutionView
