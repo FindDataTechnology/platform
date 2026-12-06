@@ -4740,7 +4740,9 @@
       "public": "Abrir",
       "login": "Iniciar sesión",
       "tool": "Interfaz de herramientas / API",
-      "internal": "Interno"
+      "internal": "Interno",
+      "available": "Disponible",
+      "stale": "Pendiente de reverificar"
     },
     "errorLoad": "El catálogo de dominios no está disponible ahora mismo.",
     "notFound": "Dominio no encontrado.",

@@ -4740,7 +4740,9 @@
       "public": "可直接打开",
       "login": "需登录",
       "tool": "工具面 / API",
-      "internal": "内部"
+      "internal": "内部",
+      "available": "可用",
+      "stale": "待复测"
     },
     "errorLoad": "领域目录暂时不可用。",
     "notFound": "找不到这个领域。",
