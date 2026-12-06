@@ -76,7 +76,7 @@ function deriveConsoleSlug(db, fleet) {
 // mirroring the platform's buildConsoleViewModel. Run-domain blocks (kpi,
 // spend, stream, wave) are returned absent with reason; the overlayRunBlocks
 // pass will replace them with run-domain data when linked.
-export function buildFleetConsoleView({ db, fleet, surface, registry = null }) {
+function buildFleetConsoleView({ db, fleet, surface, registry = null }) {
   const now = Date.now();
   const members = db.listMembers(fleet.id);
   const edges = db.listEdges(fleet.id);
@@ -100,6 +100,13 @@ export function buildFleetConsoleView({ db, fleet, surface, registry = null }) {
   const declaredBlocks = Array.isArray(installedManifest?.console?.blocks)
     ? installedManifest.console.blocks
     : [];
+
+  // Facet-owned block IDs (authored locally, not overlaid by run domain).
+  const FACET_OWNED_BLOCKS = new Set(["team", "orchestration"]);
+  // Decisions is MERGED: local org block, overlaid with run-domain data when linked.
+  const MERGED_BLOCKS = new Set(["decisions"]);
+  // Run-domain blocks: absent locally, overlaid by overlayRunBlocks.
+  const RUN_OWNED_BLOCKS = new Set(["kpi", "spend", "stream", "wave"]);
 
   // Build member view objects (simplified for facet — no runtime data).
   const memberViews = members.map((m) => {
@@ -126,7 +133,7 @@ export function buildFleetConsoleView({ db, fleet, surface, registry = null }) {
   for (const m of memberViews) statusCounts[m.status] = (statusCounts[m.status] ?? 0) + 1;
 
   // Build a single block by ID.
-  function buildBlock(blockId) {
+  function buildBlock(blockId, entryParams = {}) {
     switch (blockId) {
       case "team": {
         if (!members.length) return { block: "team", state: "absent", absentReason: "no_members" };
@@ -196,61 +203,9 @@ export function buildFleetConsoleView({ db, fleet, surface, registry = null }) {
       case "stream":
         return { block: "stream", state: "absent", absentReason: "no_reports" };
       case "wave":
-        return buildWaveBlock({ fleet, now });
+        return { block: "wave", state: "absent", absentReason: "not_declared" };
       default:
         return { block: blockId, state: "absent", absentReason: "unknown_block" };
-    }
-  }
-
-function parseJsonArray(raw) {
-  try {
-    const v = JSON.parse(raw);
-    return Array.isArray(v) ? v : [];
-  } catch {
-    return [];
-  }
-}
-
-  // Wave lane comes from the wave ledger scoped to THIS fleet. A global
-  // "first open wave" would cross-talk between fleets (bind-wave-ledger-to-fleet
-  // exists precisely because that bug shipped once).
-  function buildWaveBlock({ fleet: f, now: sampledAt }) {
-    try {
-      const ids = listWaves({ fleetId: f.id });
-      if (!ids.length) return { block: "wave", state: "absent", absentReason: "not_declared" };
-      const ledger = getWaveLedger(ids[0]);
-      if (!ledger || ledger.status !== "open") {
-        return { block: "wave", state: "absent", absentReason: "not_declared" };
-      }
-      const claims = listWaveClaims(ledger.waveId);
-      const activeByCluster = {};
-      for (const c of claims) {
-        if (c.status === "active") activeByCluster[c.cluster_id] = { agent: c.agent, role: c.role, branch: c.branch ?? null };
-      }
-      const blocked = listReviews(ledger.waveId).filter((r) => r.verdict === "block");
-      return {
-        block: "wave",
-        state: "ready",
-        data: {
-          waveId: ledger.waveId,
-          status: ledger.status,
-          capacity: ledger.capacity,
-          wipLimit: ledger.wipLimit,
-          lanes: listWaveClusters(ledger.waveId).map((c) => ({
-            clusterId: c.cluster_id,
-            status: c.status,
-            width: c.width,
-            changeIds: parseJsonArray(c.change_ids),
-            holder: activeByCluster[c.cluster_id] ?? null,
-          })),
-          blocked: { count: blocked.length, reasons: blocked.flatMap((r) => r.reasons).slice(0, 20) },
-          escalations: listOpenEscalations(ledger.waveId).length,
-          sampledAt,
-        },
-      };
-    } catch {
-      // Unreadable ledger is its own honest state — never a silent empty lane.
-      return { block: "wave", state: "absent", absentReason: "declaration_unreadable" };
     }
   }
 
@@ -260,7 +215,8 @@ function parseJsonArray(raw) {
     const blockId = entry.block;
     const surfaces = Array.isArray(entry.surfaces) && entry.surfaces.length ? entry.surfaces : ["platform", "share"];
     if (!surfaces.includes(surface)) continue; // server-side cut
-    blocks.push(buildBlock(blockId));
+    const params = entry.params ?? {};
+    blocks.push(buildBlock(blockId, params));
   }
 
   // If no console declared, fall back to facet-owned blocks (backward compat).
@@ -319,10 +275,7 @@ function parseJsonArray(raw) {
 // run domain's console for the SAME (owner, pack) fleet. Honest failure: if the
 // run domain is unreachable/unconfigured or has no such fleet, the run blocks
 // carry an explicit absentReason — never a 0, never "running". Read-only.
-// wave rides the LOCAL fleet db (configureWaveLedgerDb points the ledger at
-// FACET_DATA_ROOT/fleets.db), so it is not a run-domain block — overlaying
-// it with the run domain's absence state hid real local waves.
-const RUN_OWNED_BLOCKS = new Set(["decisions", "kpi", "spend", "stream"]);
+const RUN_OWNED_BLOCKS = new Set(["decisions", "kpi", "spend", "stream", "wave"]);
 // team is MERGED, not replaced (merge-member-status-into-linked-console):
 // organization fields stay local, runtime fields come from the run domain.
 const MERGED_BLOCKS = new Set(["team"]);
