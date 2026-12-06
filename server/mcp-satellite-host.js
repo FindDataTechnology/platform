@@ -323,6 +323,12 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
     get names() {
       return [...specs.keys()];
     },
+    // Singleton guard (keep-one-satellite-host-per-cell): a retry path can
+    // reach host creation twice; callers must be able to tell a dead/stopping
+    // host from a live one before deciding to reuse vs rebuild.
+    isStopping() {
+      return stopping;
+    },
     whenSettled() {
       return satellitesSettled;
     },

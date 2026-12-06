@@ -512,6 +512,10 @@ export function registerMiscRoutes(ctx) {
         fairness: safeFairnessSnapshot(),
         roles: safeRoleConcurrency(),
       },
+      // MCP satellite host observability (keep-one-satellite-host-per-cell):
+      // number of live per-cell satellite hosts. 0 = sharing off, 1 = normal,
+      // >1 = leak (retry created duplicate without stopping old).
+      satelliteHosts: ctx.mcpSatelliteHosts?.filter((h) => h && h.isStopping?.() !== true).length ?? 0,
     });
   });
 
