@@ -6,6 +6,13 @@ import { useTranslation } from "react-i18next";
 import { ErrorState, Skeleton } from "@/components/ui/states-kit";
 import { groupDomains, type DomainPayload } from "@/lib/domainsRender";
 
+/**
+ * domain-card-field-parity 1.1/1.2: the field set this card promises to render,
+ * kept identical to the 壹座 face (`web/src/pages/DomainsPage.tsx`) so the parity
+ * check can diff declarations instead of grepping JSX.
+ */
+export const CARD_FIELDS = { tagline: true, screenshot: true, agent: true, outcome: true } as const;
+
 export function DomainsView() {
   const { t, i18n } = useTranslation();
   const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
@@ -60,6 +67,26 @@ export function DomainsView() {
                 <>
                   <span className="text-base font-semibold">{pick(d.label, d.label_en)}</span>
                   {d.demo?.agent ? <span className="font-mono text-[0.7rem] text-primary">{pick(d.demo.agent.name, d.demo.agent.name_en)}</span> : null}
+                  {/* Same two additions as the 壹座 card, in the same order: tagline line
+                      above the outcome line, then the first screen (lazy) or an
+                      equal-height dashed box when the domain declares no screens. */}
+                  {CARD_FIELDS.tagline && d.tagline ? (
+                    <span className="text-sm text-muted-foreground" data-testid="domain-card-tagline">{pick(d.tagline, d.tagline_en)}</span>
+                  ) : null}
+                  {CARD_FIELDS.screenshot ? (
+                    d.demo?.screens?.[0]?.src ? (
+                      <img
+                        src={d.demo.screens[0].src}
+                        alt={pick(d.demo.screens[0].alt, d.demo.screens[0].alt_en)}
+                        loading="lazy"
+                        decoding="async"
+                        data-testid="domain-card-shot"
+                        className="mt-1 h-28 w-full rounded border border-border object-cover"
+                      />
+                    ) : (
+                      <div aria-hidden data-testid="domain-card-shot-placeholder" className="mt-1 h-28 w-full rounded border border-dashed border-border bg-muted/30" />
+                    )
+                  ) : null}
                   <span className="text-sm text-muted-foreground">{pick(d.dossier?.outcomes?.[0]?.zh ?? d.intro ?? d.tagline, d.dossier?.outcomes?.[0]?.en ?? d.intro_en ?? d.tagline_en)}</span>
                   <span className="mt-1 flex flex-wrap items-center gap-2 text-xs">
                     <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 ${access === "public" ? "border-primary/50 text-foreground" : "border-border text-muted-foreground"}`}>

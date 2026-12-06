@@ -15,6 +15,14 @@ const ACCESS: Record<string, { zh: string; en: string }> = {
   internal: { zh: "内部", en: "Internal" },
 };
 
+/**
+ * domain-card-field-parity 1.1/1.2: the field set this card promises to render,
+ * declared here so the parity check can diff it against the other faces instead
+ * of grepping JSX. Every flag must stay `true` — a face that drops a field has
+ * to say so explicitly rather than silently render less than its neighbour.
+ */
+export const CARD_FIELDS = { tagline: true, screenshot: true, agent: true, outcome: true } as const;
+
 export function DomainsPage() {
   const { i18n } = useTranslation();
   const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
@@ -58,6 +66,29 @@ export function DomainsPage() {
                     <>
                       <span className="text-sm font-semibold">{pick(d.label, d.label_en)}</span>
                       {d.demo?.agent ? <span className="font-mono text-[0.7rem] text-primary">{pick(d.demo.agent.name, d.demo.agent.name_en)}</span> : null}
+                      {/* tagline is its own line above the outcome line: the outcome answers
+                          "what do I get", the tagline answers "what is this". Falls back to
+                          nothing rather than repeating the label. */}
+                      {CARD_FIELDS.tagline && d.tagline ? (
+                        <span className="text-sm text-muted-foreground" data-testid="domain-card-tagline">{pick(d.tagline, d.tagline_en)}</span>
+                      ) : null}
+                      {/* First real screen only. `loading="lazy"` keeps a 15-card grid from
+                          fetching every screenshot up front; a domain with no screens keeps
+                          an equal-height dashed box so one grid row stays aligned. */}
+                      {CARD_FIELDS.screenshot ? (
+                        d.demo?.screens?.[0]?.src ? (
+                          <img
+                            src={d.demo.screens[0].src}
+                            alt={pick(d.demo.screens[0].alt, d.demo.screens[0].alt_en)}
+                            loading="lazy"
+                            decoding="async"
+                            data-testid="domain-card-shot"
+                            className="mt-1 h-28 w-full rounded border border-border object-cover"
+                          />
+                        ) : (
+                          <div aria-hidden data-testid="domain-card-shot-placeholder" className="mt-1 h-28 w-full rounded border border-dashed border-border bg-muted/30" />
+                        )
+                      ) : null}
                       <span className="text-sm text-muted-foreground">{pick(d.dossier?.outcomes?.[0]?.zh ?? d.intro ?? d.tagline, d.dossier?.outcomes?.[0]?.en ?? d.intro_en ?? d.tagline_en)}</span>
                       {/* The same two axes the other surfaces show, from the same
                           payload: a card's door comes from `faces`, and `uses`
