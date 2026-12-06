@@ -161,6 +161,11 @@ const manager = new ChildManager({
   mandateVerdictClient,
 });
 
+// Reads the bridge's live status for the heartbeat sampler
+// (surface-fleet-bridge-status-to-board); stays null when the bridge is off,
+// so the sampler omits the field rather than reporting a phantom state.
+let bridgeStatusProvider = null;
+
 // Runner fleet bridge (add-fleet-bridge-endpoint-for-agent-runner 2.1): one
 // satellite host per pod serving the fleet MCP children on loopback, so the
 // homes composed below can carry a `fleet` row that actually resolves. Inert
@@ -169,7 +174,8 @@ const manager = new ChildManager({
 // to the model as "this pack has no fleet tools" — the silent failure this
 // change exists to remove) and leaves a status file that can be judged.
 if (config.fleetBridgeUrl && config.fleetBridgeToken) {
-  const { startRunnerFleetBridge, scheduleRunnerFleetBridgeRecovery } = await import("./fleet-bridge.js");
+  const { startRunnerFleetBridge, scheduleRunnerFleetBridgeRecovery, fleetBridgeLastStatus } = await import("./fleet-bridge.js");
+  bridgeStatusProvider = () => fleetBridgeLastStatus();
   manager.fleetBridge = await startRunnerFleetBridge({
     url: config.fleetBridgeUrl,
     token: config.fleetBridgeToken,
@@ -207,6 +213,9 @@ if (config.fleetUrl) {
     // Harness self-report (add-harness-adapter D5): the deploy gate reads this
     // off the observer board to refuse harness-mismatched placements.
     harnessProvider: () => manager.harnessRegistry.names(),
+    // Bridge self-report (surface-fleet-bridge-status-to-board): rides
+    // runner_stats as `fleetBridge`; null provider (bridge off) omits it.
+    bridgeStatusProvider,
         // Density self-report (unify-wanxing-management-plane): pod co-hosting mode.
         podMode: config.podMode === true,
         // Desktop seat self-report (add-desktop-fleet-runner ③).

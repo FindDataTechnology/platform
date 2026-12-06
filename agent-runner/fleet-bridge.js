@@ -57,9 +57,20 @@ export function fleetBridgeStatusPath(homeRoot) {
   return path.join(homeRoot, FLEET_BRIDGE_STATUS_FILE);
 }
 
+// In-memory mirror of the last recorded status, so the heartbeat sampler can
+// report bridge state without reading the file on every tick. Updated by
+// recordFleetBridgeStatus (the single write path); null until the first record.
+let lastStatus = null;
+
+/** The most recent bridge status, or null if none has been recorded yet. */
+export function fleetBridgeLastStatus() {
+  return lastStatus;
+}
+
 /** Record the outcome where a judge can read it. Never throws: status I/O must
  * not be able to take the runner down. */
 export function recordFleetBridgeStatus(homeRoot, status, log = console) {
+  lastStatus = status;
   try {
     writeFileSync(fleetBridgeStatusPath(homeRoot), `${JSON.stringify(status, null, 2)}\n`);
   } catch (err) {
