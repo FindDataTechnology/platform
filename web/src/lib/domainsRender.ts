@@ -119,12 +119,10 @@ export function evidenceState(e: DomainEvidence | null | undefined, nowMs = Date
  * `status.kind=internal` or `visibility=internal` SHALL be internal regardless
  * of access; access only distinguishes available/login/tool when fresh.
  */
-export type CardClass = "available" | "stale" | "login" | "tool" | "internal" | "web" | "none" | "unknown";
-
 export function cardEvidenceState(
   d: Pick<Domain, "status" | "access" | "visibility" | "evidence">,
   nowMs = Date.now(),
-): CardClass {
+): "available" | "stale" | "login" | "tool" | "internal" {
   const status = d.status ?? { kind: "internal" as const, last_verified: null, time_to_try_sec: null };
   const vis = d.visibility ?? "";
   // Internal badge precedence: status.kind=internal or visibility=internal → internal.
@@ -143,14 +141,10 @@ export function cardEvidenceState(
   return _accessFallback(d.access);
 }
 
-function _accessFallback(access?: string): Exclude<CardClass, "stale"> {
+function _accessFallback(access?: string): "available" | "login" | "tool" {
   if (access === "public") return "available";
   if (access === "tool") return "tool";
-  if (access === "internal") return "internal";
-  if (access === "web") return "web";
-  if (access === "none") return "none";
-  if (access === "login" || access === "auth") return "login";
-  return "unknown";
+  return "login";
 }
 
 export type Surface = "app" | "facet" | "official";
@@ -185,11 +179,7 @@ export type FilterBucket = "available" | "stale" | "login" | "tool" | "internal"
  *  counted separately here even though the "internal" chip collapses them. */
 export function filterBuckets(payload: DomainPayload, nowMs = Date.now()): Record<FilterBucket, number> {
   const out: Record<FilterBucket, number> = { available: 0, stale: 0, login: 0, tool: 0, internal: 0 };
-  for (const d of payload.domains ?? []) {
-    const k = cardEvidenceState(d, nowMs);
-    // web 落在「可打开」侧，none/unknown 落在不可试的一侧，与 filterDomains 同口径。
-    out[k === "web" ? "available" : k === "none" || k === "unknown" ? "internal" : k]++;
-  }
+  for (const d of payload.domains ?? []) out[cardEvidenceState(d, nowMs)]++;
   return out;
 }
 
@@ -208,9 +198,9 @@ export function filterDomains(payload: DomainPayload, filter: { status?: string;
     }
     if (!status || status === "all") return true;
     const cls = cardEvidenceState(d, nowMs);
-    if (status === "available") return cls === "available" || cls === "web";
+    if (status === "available") return cls === "available";
     if (status === "login") return cls === "login";
-    if (status === "internal") return cls === "internal" || cls === "tool" || cls === "stale" || cls === "none" || cls === "unknown";
+    if (status === "internal") return cls === "internal" || cls === "tool" || cls === "stale";
     return true; // unknown value → all
   });
 }

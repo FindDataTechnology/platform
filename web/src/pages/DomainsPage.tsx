@@ -14,6 +14,15 @@ import { CARD_FIELDS } from "@/lib/cardFields";
 // 路径与类型不变；JSX 仍用同一份声明。
 export { CARD_FIELDS };
 
+const ACCESS: Record<string, { zh: string; en: string }> = {
+  available: { zh: "可直接打开", en: "Open" },
+  stale: { zh: "待复测", en: "Needs re-check" },
+  login: { zh: "需登录", en: "Sign-in" },
+  auth: { zh: "需登录", en: "Sign-in" },
+  tool: { zh: "工具面 / API", en: "Tool face / API" },
+  internal: { zh: "内部", en: "Internal" },
+};
+
 export function DomainsPage() {
   const { t, i18n } = useTranslation();
   const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
@@ -96,7 +105,8 @@ export function DomainsPage() {
               <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {g.items.map((d) => {
                   const cls = cardEvidenceState(d);
-                  const clickable = cls === "available" || cls === "login" || cls === "stale" || cls === "web";
+                  const clickable = cls === "available" || cls === "login" || cls === "stale";
+                  const badge = ACCESS[cls] ?? ACCESS.login!;
                   const isGreen = cls === "available";
                   const body = (
                     <>
@@ -146,7 +156,7 @@ export function DomainsPage() {
                             button. 28px is a cheap bar to clear. */}
                         <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 ${isGreen ? "border-primary/50 text-foreground" : "border-border text-muted-foreground"}`}>
                           <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${isGreen ? "bg-primary" : "bg-muted-foreground"}`} />
-                          {t(`facetDomains.access.${cls}`)}
+                          {badge[zh ? "zh" : "en"]}
                         </span>
                         <span className="font-mono text-[0.75rem] text-primary">{t("domainsPage.list.readSolution")}</span>
                       </span>
