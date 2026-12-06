@@ -8,7 +8,7 @@
 //   fetchRun       linked snapshot (fleet id) for (owner, packId)
 //   resolveFleetId the run-domain fleet id for (owner, packId)
 //   answerDecision approve/reject/reopen/amend, folded anchored notes
-//   setState       active/paused
+//   setState       active/paused/archived
 //   openStream     AG-UI-typed run lifecycle SSE, parsed frame by frame
 //
 // It never throws — every outcome is a status the caller can render honestly.
@@ -17,6 +17,7 @@
 
 const enc = encodeURIComponent;
 import { validateSelections } from "./run-selections.js";
+import { FLEET_STATES } from "./fleets-db.js";
 
 export { validateSelections };
 
@@ -156,14 +157,16 @@ export function createRunBridgeClient({
 
   async function setState({ ownerEmail, packId, state, idempotencyKey = null } = {}) {
     if (!configured) return { status: "unconfigured" };
-    if (!["active", "paused"].includes(state)) return { status: "error", code: "state_not_allowed", error: `state '${state}' not allowed` };
+    if (!FLEET_STATES.includes(state)) return { status: "error", code: "state_not_allowed", error: `state '${state}' not allowed` };
     const fleetId = await resolveFleetId({ ownerEmail, packId });
     if (!fleetId) return { status: "no_run_domain_fleet" };
     const r =
       state === "active"
         ? await req(`/api/fleets/${enc(fleetId)}/start`, { method: "POST", owner: ownerEmail, body: {}, idempotencyKey })
-        : await req(`/api/fleets/${enc(fleetId)}`, { method: "PATCH", owner: ownerEmail, body: { state: "paused" }, idempotencyKey });
+        : await req(`/api/fleets/${enc(fleetId)}`, { method: "PATCH", owner: ownerEmail, body: { state }, idempotencyKey });
     if (r.ok) return { status: "ok", state };
+    // Archived is terminal in the run domain; a repeat archive is already done.
+    if (r.httpStatus === 409 && /archived/i.test(String(r.body?.error ?? ""))) return { status: "ok", state, idempotent: true };
     return { status: "error", httpStatus: r.httpStatus, error: r.body?.error ?? r.error ?? "state change failed" };
   }
 
