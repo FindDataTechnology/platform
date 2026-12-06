@@ -92,11 +92,6 @@ export function buildFleetConsoleView({ db, fleet, surface, registry = null }) {
     ? installedManifest.console.blocks
     : [];
 
-  // Facet-owned block IDs (authored locally, not overlaid by run domain).
-  const FACET_OWNED_BLOCKS = new Set(["team", "orchestration"]);
-  // Decisions is MERGED: local org block, overlaid with run-domain data when linked.
-  const MERGED_BLOCKS = new Set(["decisions"]);
-  // Run-domain blocks: absent locally, overlaid by overlayRunBlocks.
   // Build member view objects (simplified for facet — no runtime data).
   const memberViews = members.map((m) => {
     const kind = m.targetKind ?? null;
@@ -122,7 +117,7 @@ export function buildFleetConsoleView({ db, fleet, surface, registry = null }) {
   for (const m of memberViews) statusCounts[m.status] = (statusCounts[m.status] ?? 0) + 1;
 
   // Build a single block by ID.
-  function buildBlock(blockId, entryParams = {}) {
+  function buildBlock(blockId) {
     switch (blockId) {
       case "team": {
         if (!members.length) return { block: "team", state: "absent", absentReason: "no_members" };
@@ -204,8 +199,7 @@ export function buildFleetConsoleView({ db, fleet, surface, registry = null }) {
     const blockId = entry.block;
     const surfaces = Array.isArray(entry.surfaces) && entry.surfaces.length ? entry.surfaces : ["platform", "share"];
     if (!surfaces.includes(surface)) continue; // server-side cut
-    const params = entry.params ?? {};
-    blocks.push(buildBlock(blockId, params));
+    blocks.push(buildBlock(blockId));
   }
 
   // If no console declared, fall back to facet-owned blocks (backward compat).
