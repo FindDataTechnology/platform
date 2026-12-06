@@ -86,12 +86,29 @@ const ERROR_KIND_PATTERNS = [
   // they land here rather than `other` (70 `积分余额不足` + 29
   // `SUBSCRIPTION_NOT_FOUND` were invisible to fallback/breaker).
   ["model_upstream", /no runnable model|model switch|invalid model|ECONNREFUSED|ECONNRESET|\b\d{3}\s*status code|429|quota|rate.?limit|provider|upstream|api.?key|api_error|service temporarily unavailable|5\d{2}\s*:|积分余额不足|insufficient balance|SUBSCRIPTION_NOT_FOUND|(?:quota|余额|balance|subscription)[^\n]{0,80}\b4\d{2}\b|\b4\d{2}\b[^\n]{0,80}(?:quota|余额|balance|subscription)|上游|模型/i],
-  // `\brefused\b` keeps `refused by policy`, drops the `refused` inside
-  // ECONNREFUSED (no word boundary between N and r).
-  ["business_refused", /\brefused\b|rejected by policy|业务拒绝|拒绝执行/i],
+  // Only an explicit policy/business refusal reads as business_refused: the
+  // bare `refused` used to steal the runtime's empty-turn text ("model
+  // unavailable or refused") and ECONNREFUSED transport errors.
+  ["business_refused", /refused by policy|rejected by policy|业务拒绝|拒绝执行/i],
 ];
 
-export function classifyErrorKind(text) {
+// Structured turn codes (agent-runner) win over any message text: the empty
+// turn text literally says "refused", which is why text alone mislabeled it
+// as a business refusal. Folded into the existing ERROR_KINDS so the read
+// face needs no vocabulary change; cold_start already has its own kind.
+const ERROR_CODE_KIND = {
+  "-32002": "other", // child exited mid-turn: interrupted, not a cause (fleet-turn-outcome)
+  "-32003": "model_upstream", // LLM request reported failure
+  "-32004": "cold_start", // runtime could not start
+  "-32005": "model_upstream", // empty turn (also unregistered harness)
+  "-32006": "tool_permission", // unsupported tool capability
+  "-32010": "runtime_not_ready", // paused agent
+  "-32013": "business_refused", // disclosure gate withheld the turn
+};
+
+export function classifyErrorKind(text, { code } = {}) {
+  const kind = code != null && ERROR_CODE_KIND[String(code)];
+  if (kind) return kind;
   const s = typeof text === "string" ? text : text == null ? "" : String(text);
   for (const [kind, re] of ERROR_KIND_PATTERNS) {
     if (re.test(s)) return kind;
@@ -268,7 +285,7 @@ export function shapeTurnOutcome(outcome, { model = null, contextBudget = null, 
     : shapedDetail;
   return {
     status: finalStatus,
-    errorKind: skipped ? null : overBudget ? "context_budget" : ok && !stub ? null : classifyErrorKind(outcome?.error),
+    errorKind: skipped ? null : overBudget ? "context_budget" : ok && !stub ? null : classifyErrorKind(outcome?.error, { code: outcome?.code }),
     error: overBudget
       ? `context budget exceeded: spent ${spent} tokens, budget ${contextBudget}`
       : hollowOk
