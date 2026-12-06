@@ -10,11 +10,17 @@
 // surfaces: a user's ~/.claude vs a runner-private workspace plus the ACP
 // session wire).
 //
-// Layout discipline mirrors compose.js's home discipline: the persona file
-// and the skills root are overwritten per materialization (an upgrade
-// replaces the pack's own content), the data workspace is never removed, and
-// the tree falls under the same uid-ownership guard — a runner-written tree
-// is owned by the child runtime's identity, whatever harness that is.
+// Path ownership (preserve-acp-workspace-agent-writes): the workspace is
+// BOTH the platform's materialization surface AND the agent's own session
+// cwd — the agent writes CLAUDE.md notes and puts skills under .claude/skills/
+// as normal workflow. Layout discipline therefore splits ownership:
+//   CLAUDE.md    — persona lives in a managed block (`facet:instructions:<packId>`);
+//                  bytes outside the block are agent-authored and untouched.
+//   .claude/skills/ — platform skills are tracked in .facet-skills.json;
+//                  only directories listed there are deleted on re-materialize.
+//                  Agent-authored skills (not in the manifest) survive restarts.
+//   data/        — never removed (same as dsh home).
+//   All other files in workspace — never touched by materialization.
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -24,7 +30,7 @@ import {
   FACET_MODULE_KINDS,
   moduleEntries,
   moduleFilePath,
-
+  moduleMarker,
   renderModuleEntry,
   upsertModuleBlock,
 } from "../lib/harness-modules.js";
@@ -84,16 +90,48 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
   // (settingSources ["user","project","local"]), so CLAUDE.md in the session
   // cwd IS the persona channel; skills land as native Agent Skills under
   // .claude/skills/<name>/SKILL.md — a near-identity copy of the pack rows.
+  //
+  // Persona writes into a managed block, not the whole file: the workspace
+  // is also the agent's own cwd, so it may write notes into CLAUDE.md.
+  // upsertModuleBlock replaces only the facet:instructions:<packId> block,
+  // preserving bytes outside it (task 1.1).
   const name = entry.name || descriptor.agentName || null;
   const persona = descriptor.persona || name;
+  const packId = descriptor.packId ?? "pack";
   if (persona) {
-    writeFileSync(path.join(workspace, "CLAUDE.md"), `${persona}${SERVING_SUFFIX}${memoryDiscipline ?? ""}`);
+    const claudeMd = path.join(workspace, "CLAUDE.md");
+    // One-time migration: old form (whole file = persona, no marker) →
+    // block form. Detect by checking if the file exists and lacks our marker.
+    let current = "";
+    try { current = readFileSync(claudeMd, "utf8"); } catch (err) { if (err?.code !== "ENOENT") throw err; }
+    const marker = moduleMarker("instructions", packId);
+    const blockText = `<!-- ${marker}:begin -->\n## Persona\n\n${persona}${SERVING_SUFFIX}${memoryDiscipline ?? ""}\n<!-- ${marker}:end -->\n`;
+    if (current && !current.includes(`<!-- ${marker}:begin -->`)) {
+      // Old shape: entire file was persona. Replace with block form.
+      writeFileSync(claudeMd, blockText);
+    } else {
+      writeFileSync(claudeMd, upsertModuleBlock(current, marker, blockText));
+    }
   } else {
     log.warn(`[agent-runner] no persona for ${agentKey}; the ACP harness runs on its bare preset`);
   }
 
+  // Skills: only delete platform-owned subdirectories, never the whole root.
+  // A manifest file (.facet-skills.json) tracks which dirs the platform wrote;
+  // on re-materialize we delete only those, preserving agent-authored skills
+  // (task 2.1).
   const skillsRoot = path.join(workspace, ".claude", "skills");
-  rmSync(skillsRoot, { recursive: true, force: true });
+  const manifestPath = path.join(skillsRoot, ".facet-skills.json");
+  const previousOwned = new Set();
+  try {
+    const raw = JSON.parse(readFileSync(manifestPath, "utf8"));
+    if (Array.isArray(raw)) for (const n of raw) previousOwned.add(String(n));
+  } catch { /* first materialize or corrupt manifest — nothing to clean */ }
+  for (const oldName of previousOwned) {
+    rmSync(path.join(skillsRoot, oldName), { recursive: true, force: true });
+  }
+  mkdirSync(skillsRoot, { recursive: true });
+  const currentOwned = [];
   for (const skillPath of descriptor.skills ?? []) {
     const skillName = String(skillPath).split("/").pop();
     const body = skillContents?.[skillPath];
@@ -103,7 +141,9 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
     const dir = path.join(skillsRoot, skillName);
     mkdirSync(dir, { recursive: true });
     writeFileSync(path.join(dir, "SKILL.md"), body);
+    currentOwned.push(skillName);
   }
+  writeFileSync(manifestPath, JSON.stringify(currentOwned));
 
   const unmappedModules = materializeDeclaredModules({
     workspace, descriptor, harnessName, log,

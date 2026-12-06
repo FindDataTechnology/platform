@@ -8,7 +8,7 @@
 //   node --test agent-runner/test/modules.test.mjs
 
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -81,10 +81,79 @@ test("a pack declaring no modules composes byte-identically to before", () => {
       homeRoot: dir, agentKey: "k3", entry: entryWith({}), skillContents: {}, harnessName: "acp-claude-code", log: quietLog,
     });
     // Only the persona file exists; nothing under commands/rules/agents.
-    assert.equal(readFileSync(path.join(spec.workspace, "CLAUDE.md"), "utf8").startsWith("You are a test agent."), true);
-    assert.equal(existsSync(path.join(spec.workspace, ".claude", "commands")), false);
+    const claudeMd = readFileSync(spec.workspace + "/CLAUDE.md", "utf8");
+    assert.match(claudeMd, /<!-- facet:instructions:p1:begin -->/, "persona lives in a managed block");
+    assert.match(claudeMd, /You are a test agent\./, "persona text present");
+    assert.equal(existsSync(spec.workspace + "/.claude/commands"), false);
     assert.equal(existsSync(path.join(spec.workspace, ".claude", "rules")), false);
     assert.deepEqual(spec.unmappedModules, []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("agent-written CLAUDE.md content outside the managed block survives re-materialize", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "fdm-preserve-"));
+  try {
+    const entry = entryWith({});
+    const spec1 = materializeAcpWorkspace({
+      homeRoot: dir, agentKey: "k1", entry, skillContents: {}, harnessName: "acp-claude-code", log: quietLog,
+    });
+    // Simulate agent writing notes into CLAUDE.md (after the managed block)
+    const claudeMd = path.join(spec1.workspace, "CLAUDE.md");
+    let content = readFileSync(claudeMd, "utf8");
+    content = content + "\n# My notes\n\nI like tea.\n";
+    writeFileSync(claudeMd, content);
+    // Re-materialize: persona should update, agent notes preserved
+    const spec2 = materializeAcpWorkspace({
+      homeRoot: dir, agentKey: "k1", entry, skillContents: {}, harnessName: "acp-claude-code", log: quietLog,
+    });
+    const after = readFileSync(path.join(spec2.workspace, "CLAUDE.md"), "utf8");
+    assert.match(after, /I like tea\./, "agent-authored notes survive re-materialize");
+    assert.match(after, /You are a test agent\./, "persona block still present");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("agent-authored skill in .claude/skills/ survives re-materialize", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "fdm-skill-preserve-"));
+  try {
+    const entry = entryWith({});
+    const spec1 = materializeAcpWorkspace({
+      homeRoot: dir, agentKey: "k1", entry, skillContents: {}, harnessName: "acp-claude-code", log: quietLog,
+    });
+    // Agent puts a skill in .claude/skills/ that platform never wrote
+    const agentSkillDir = path.join(spec1.workspace, ".claude", "skills", "my-custom-skill");
+    mkdirSync(agentSkillDir, { recursive: true });
+    writeFileSync(path.join(agentSkillDir, "SKILL.md"), "# My custom skill");
+    // Re-materialize: agent skill must survive
+    const spec2 = materializeAcpWorkspace({
+      homeRoot: dir, agentKey: "k1", entry, skillContents: {}, harnessName: "acp-claude-code", log: quietLog,
+    });
+    const agentSkillFile = path.join(spec2.workspace, ".claude", "skills", "my-custom-skill", "SKILL.md");
+    assert.ok(existsSync(agentSkillFile), "agent-authored skill survives");
+    assert.match(readFileSync(agentSkillFile, "utf8"), /My custom skill/, "content intact");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("old-shape CLAUDE.md (no marker) migrates to block form on first materialize", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "fdm-migrate-"));
+  try {
+    // Pre-create CLAUDE.md in old shape (whole file = persona, no marker)
+    const workspace = path.join(dir, "ws", "k1");
+    mkdirSync(workspace, { recursive: true });
+    writeFileSync(path.join(workspace, "CLAUDE.md"), "You are a test agent.\n\nYou are serving as a standing A2A agent service; answer in text.");
+    // Materialize: should detect old shape and convert to block form
+    const entry = entryWith({});
+    const spec = materializeAcpWorkspace({
+      homeRoot: dir, agentKey: "k1", entry, skillContents: {}, harnessName: "acp-claude-code", log: quietLog,
+    });
+    const claudeMd = readFileSync(path.join(spec.workspace, "CLAUDE.md"), "utf8");
+    assert.match(claudeMd, /<!-- facet:instructions:p1:begin -->/, "migrated to block form");
+    assert.match(claudeMd, /You are a test agent\./, "persona content preserved");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

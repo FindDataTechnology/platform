@@ -4133,6 +4133,10 @@
     "nameLabel": "Team name",
     "namePlaceholder": "e.g. Content Studio",
     "membersCount": "{{count}} posts",
+    "workspace": {
+      "shared": "Shared disk {{path}}",
+      "source": "Declared on this fleet"
+    },
     "detail": {
       "empty": "Select or create an agent team"
     },

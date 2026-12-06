@@ -4133,6 +4133,10 @@
     "nameLabel": "Nombre",
     "namePlaceholder": "p. ej. Estudio de contenido",
     "membersCount": "{{count}} puestos",
+    "workspace": {
+      "shared": "Disco compartido {{path}}",
+      "source": "Declarado en esta flota"
+    },
     "detail": {
       "empty": "Selecciona o crea un equipo de agentes"
     },
