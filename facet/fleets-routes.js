@@ -8,7 +8,7 @@
 //
 // Boundaries kept here:
 //   · organization only — no dispatch, no runner, no turn. The console view
-//     model always carries `executor: null` and its posts are `vacant`
+//     model always carries `executor: null` and its posts are `no_executor`
 //     ("no executor attached"), never a runtime status (spec: 只管不跑).
 //   · `origin` is retired: the platform-mirrored read-only copy had no writer,
 //     so the dimension is gone (sync-fleet-organization 4.1 option 1). Every

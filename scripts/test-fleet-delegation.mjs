@@ -879,7 +879,7 @@ test("判例: 主人不带 sourceKind 批准（选推荐值）→ owner-approved
     fleetDb.appendDecision({
       id: "d_grade_appr", fleetId: FLEET, memberId: WORKER,
       question: "按推荐值批准的口径问题", options: [{ value: "y", label: "批准" }, { value: "n", label: "驳回" }],
-      severity: "low", itemType: "routine-ops", route: "owner", category: "routine-ops",
+      severity: "low", itemType: "decision", route: "owner", category: "routine-ops",
       recommendation: "y",
     });
     const r = await call("POST", `/api/fleets/${FLEET}/decisions/d_grade_appr/approve`, {
@@ -900,7 +900,7 @@ test("判例: 主人不带 sourceKind 选了另一项 → owner-authored 可引�
     fleetDb.appendDecision({
       id: "d_grade_other", fleetId: FLEET, memberId: WORKER,
       question: "否决代理倾向的口径问题", options: [{ value: "y", label: "批准" }, { value: "n", label: "驳回" }],
-      severity: "low", itemType: "routine-ops", route: "owner", category: "routine-ops",
+      severity: "low", itemType: "decision", route: "owner", category: "routine-ops",
       recommendation: "y",
     });
     const r = await call("POST", `/api/fleets/${FLEET}/decisions/d_grade_other/approve`, { choice: "n" });
@@ -917,7 +917,7 @@ test("判例: 主人不带 sourceKind 驳回推荐 → owner-authored（驳回�
     fleetDb.appendDecision({
       id: "d_grade_rej", fleetId: FLEET, memberId: WORKER,
       question: "驳回带推荐值的条目", options: [{ value: "y", label: "批准" }, { value: "n", label: "驳回" }],
-      severity: "low", itemType: "routine-ops", route: "owner", category: "routine-ops",
+      severity: "low", itemType: "decision", route: "owner", category: "routine-ops",
       recommendation: "y",
     });
     const r = await call("POST", `/api/fleets/${FLEET}/decisions/d_grade_rej/reject`, { note: "不同意" });

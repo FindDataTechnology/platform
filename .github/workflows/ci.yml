@@ -663,6 +663,14 @@ jobs:
       - name: E2E fast lane ${{ matrix.shard }}/4
         id: e2e
         if: steps.dsh.outputs.usable == 'true'
+        # A hung spec/server/teardown has no bound to lean on here: Playwright's
+        # 60s per-test timeout kills a hung TEST, not a hung BUILD or a webServer
+        # teardown, so without this the shard runs until the 45-min job kill and
+        # reports an unattributed timeout (run 47639994150 shard 2/4, 2026-12-06;
+        # shards 1/3/4 finished in 9.5-14.5 min). Bound the step; continue-on-error
+        # keeps the report/upload/mirror steps running so e2e-budget names the
+        # missing shard instead of the job dying silently.
+        timeout-minutes: 30
         continue-on-error: true
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: e2e-shard-${{ matrix.shard }}.json
