@@ -27,8 +27,56 @@ function gridColumns() {
   return tracks && tracks !== "none" ? tracks.trim().split(/\s+/).length : 0;
 }
 
+/** Seed the gateway mock for the market listing, mirroring
+ *  e2e/packs.spec.js `installGatewayMock`: the facet-stub in that file only
+ *  answers pack-detail routes, so without this the listing serves an empty
+ *  list, no card renders and gridColumns() counts 0 — the test would then
+ *  measure an empty state instead of the layout it claims to measure. */
+function installPacksMock(page) {
+  const packs = [
+    {
+      id: "pack-shell-space-1",
+      authorEmail: "e2e@example.test",
+      createdAt: Date.now(),
+      version: 1,
+      name: "Shell Space Pack",
+      description: "Grid layout pack for the market shell e2e.",
+      tags: ["e2e"],
+      publishedAt: Date.now(),
+      category: "facet",
+    },
+    {
+      id: "pack-shell-space-2",
+      authorEmail: "e2e@example.test",
+      createdAt: Date.now(),
+      version: 1,
+      name: "Shell Space Pack Two",
+      description: "Second card so the grid resolves its tracks.",
+      tags: ["e2e"],
+      publishedAt: Date.now(),
+      category: "facet",
+    },
+  ];
+  return page.route("**/api/packs**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/packs/facets") {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ lines: [], domains: [], vocabulary: [] }),
+      });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ total: packs.length, page: 1, pageSize: 100, packs }),
+    });
+  });
+}
+
 async function gotoMarket(page) {
   await pinLocaleEn(page);
+  await installPacksMock(page);
   await page.goto("/agents?tab=market");
   await expect(page.getByTestId("agent-market-page")).toBeVisible({ timeout: 15000 });
   await page.getByTestId("nav-hide").click();
