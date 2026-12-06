@@ -24,8 +24,8 @@ const STUBS = {
       ctx.sessionCollectors.set(sid, () => {});
       activeTurns.set(sid, (reason) => { globalThis.__aggTest.aborts.push(reason); });
       return new Promise((resolve, reject) => {
-        if (globalThis.__aggTest.collectMode === "resolve") resolve({ ok: true });
-        else setTimeout(() => reject(new Error("turn timed out")), 5);
+        if (globalThis.__aggTest.collectMode === "timeout") setTimeout(() => reject(new Error("turn timed out")), 5);
+        else resolve({ ok: true });
       });
     };
   `),
@@ -44,9 +44,11 @@ function makeCtx() {
   return {
     dshBridge: {
       isReady: () => true,
-      prompt: () => (globalThis.__aggTest.collectMode === "resolve"
-        ? Promise.resolve({})
-        : new Promise(() => {})),
+      prompt: () => {
+        const mode = globalThis.__aggTest.collectMode;
+        if (mode === "error") return Promise.reject(new Error("bridge prompt failed"));
+        return mode === "resolve" ? Promise.resolve({}) : new Promise(() => {});
+      },
     },
     workerPool: { drain: async () => {} },
     turnStateFor: () => ({}),
@@ -75,6 +77,14 @@ test("collector timeout releases slot while bridge prompt stays pending", async 
   assert.equal(ctx.sessionCollectors.size, 0);
   assert.equal(ctx.taskTurnRegistry.size, 0);
   assert.deepEqual(globalThis.__aggTest.aborts, ["delegation turn aborted"]);
+  assert.ok(globalThis.__aggTest.idles >= 1);
+});
+
+test("bridge prompt error releases the slot", async () => {
+  const { ctx } = setup("error");
+  await runInjection("platform-x");
+  assert.equal(ctx.sessionCollectors.size, 0);
+  assert.equal(ctx.taskTurnRegistry.size, 0);
   assert.ok(globalThis.__aggTest.idles >= 1);
 });
 
