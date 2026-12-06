@@ -13,6 +13,8 @@ import {
   NAV_SURFACES,
   SETTINGS_SURFACES,
   AGENTS_TAB_SURFACES,
+  MERGED_SURFACE_CONTAINERS,
+  SURFACE_CONTAINERS,
   factoryPreset,
   parseHiddenSource,
   parsePresetSource,
@@ -23,6 +25,7 @@ import {
   validatePreset,
   declaredSurfaces,
 } from "../packages/core/src/lib/surfaces.ts";
+import { validateSurfacesSection } from "../lib/pack-manifest.js";
 
 // The default deployment installs the `knowledge`, `memory`, and `zhiyu`
 // bootstrap packs, so every resolution in this file models that: all three are
@@ -323,4 +326,33 @@ test("registryFor returns the canonical list per container", () => {
   assert.deepEqual(registryFor("nav", DECLARED).map((s) => s.slug), REGISTRY_NAV);
   assert.deepEqual(registryFor("settings").map((s) => s.slug), ALL_SETTINGS);
   assert.deepEqual(registryFor("agentsTabs").map((s) => s.slug), ALL_TABS);
+});
+
+const surfaceEntry = (container, slug) => ({ container, slug, i18nKey: `${container}.${slug}`, route: `/${slug}` });
+
+test("MERGED_SURFACE_CONTAINERS is exactly what registryFor merges", () => {
+  assert.deepEqual(MERGED_SURFACE_CONTAINERS, ["nav"]);
+  for (const container of SURFACE_CONTAINERS) {
+    const merged = registryFor(container, [surfaceEntry(container, "knowledge")]).some((e) => e.slug === "knowledge");
+    assert.equal(merged, MERGED_SURFACE_CONTAINERS.includes(container), `${container} merge must match the declared set`);
+  }
+});
+
+test("validateSurfacesSection accepts a nav declaration (positive)", () => {
+  assert.deepEqual(validateSurfacesSection([surfaceEntry("nav", "knowledge")]), []);
+});
+
+test("validateSurfacesSection rejects inert settings/agentsTabs containers (negative)", () => {
+  for (const container of ["settings", "agentsTabs"]) {
+    const errors = validateSurfacesSection([surfaceEntry(container, "knowledge")]);
+    const unsupported = errors.find((e) => e.code === "surfaces_container_unsupported");
+    assert.ok(unsupported, `${container} declaration must be rejected`);
+    assert.match(unsupported.error, /not supported for pack declarations.*ignored/);
+  }
+});
+
+test("validateSurfacesSection keeps surfaces_bad_container for unknown containers", () => {
+  const errors = validateSurfacesSection([surfaceEntry("bogus", "knowledge")]);
+  assert.ok(errors.some((e) => e.code === "surfaces_bad_container"));
+  assert.ok(!errors.some((e) => e.code === "surfaces_container_unsupported"));
 });

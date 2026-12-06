@@ -297,12 +297,20 @@ export function hasDeclaredSurface(
   return declaredSurfaces(packs).some((e) => e.container === container && e.slug === slug);
 }
 
+/** Only these containers actually merge pack declarations in `registryFor`.
+ *  A declaration for any other container would be inert, so manifest
+ *  validation rejects it with `surfaces_container_unsupported`. */
+const SURFACE_MERGERS: Partial<Record<SurfaceContainer, (declared: RegistryEntry[]) => RegistryEntry[]>> = {
+  nav: (declared) => mergeSurfaces(RESERVED_SURFACES, declared, "nav"),
+};
+
+export const MERGED_SURFACE_CONTAINERS = Object.keys(SURFACE_MERGERS) as SurfaceContainer[];
+
 /** The nav registry as consumers see it — reserved + pack-declared. `declared`
  *  defaults to empty so a caller that has no pack list (server layout resolver,
  *  old clients, tests) gets exactly the reserved set back. */
 export function registryFor(container: SurfaceContainer, declared: RegistryEntry[] = []): RegistryEntry[] {
-  if (container === "nav") return mergeSurfaces(RESERVED_SURFACES, declared, "nav");
-  return SURFACE_REGISTRY[container] ?? [];
+  return SURFACE_MERGERS[container]?.(declared) ?? SURFACE_REGISTRY[container] ?? [];
 }
 
 /** Reachability of a pack-declared built-in surface (knowledge, memory). A
