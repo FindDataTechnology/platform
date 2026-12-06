@@ -53,7 +53,7 @@ export type Domain = {
   intro?: string; intro_en?: string;
   line: string; lineLabel?: string; lineLabel_en?: string; entry: DomainEntry;
   faces?: { kind: string; url?: string; verified_at?: string }[];
-  state: string; access?: string; externalLinkAllowed: boolean;
+  state: string; visibility?: string; access?: string; externalLinkAllowed: boolean;
   dossier?: DomainDossier | null;
   evidence?: DomainEvidence | null;
   backing?: DomainBacking | null;
@@ -102,6 +102,59 @@ export function evidenceState(e: DomainEvidence | null | undefined, nowMs = Date
   const t = Date.parse(e.checked_at);
   if (Number.isNaN(t)) return "none";
   return nowMs - t <= FRESH_HOURS * 3600_000 ? "fresh" : "stale";
+}
+
+/**
+ * List-card evidence-aware classification. The payload's `status.kind` and
+ * `evidence.fresh` are snapshot-time hints; a page opened a day later must
+ * recompute against the current clock. Internal badge takes precedence:
+ * `status.kind=internal` or `visibility=internal` SHALL be internal regardless
+ * of access; access only distinguishes available/login/tool when fresh.
+ */
+export function cardEvidenceState(
+  d: Pick<Domain, "status" | "access" | "visibility" | "evidence">,
+  nowMs = Date.now(),
+): "available" | "stale" | "login" | "tool" | "internal" {
+  const status = d.status ?? { kind: "internal" as const, last_verified: null, time_to_try_sec: null };
+  const vis = d.visibility ?? "";
+  // Internal badge precedence: status.kind=internal or visibility=internal → internal.
+  if (status.kind === "internal" || vis === "internal") return "internal";
+  const ev = evidenceState(d.evidence, nowMs);
+  // status.kind is authoritative for non-available kinds (stale stays stale, etc.)
+  if (status.kind !== "available") {
+    if (status.kind === "stale") return "stale";
+    // Other non-available kinds fall back to access mapping
+    return _accessFallback(d.access);
+  }
+  // available: evidence recalculated
+  if (ev === "stale") return "stale";
+  if (ev === "none") return _accessFallback(d.access);
+  // fresh: access distinguishes available/login/tool
+  return _accessFallback(d.access);
+}
+
+function _accessFallback(access?: string): "available" | "login" | "tool" {
+  if (access === "public") return "available";
+  if (access === "tool") return "tool";
+  return "login";
+}
+
+export type Surface = "app" | "facet" | "official";
+
+/**
+ * Pack detail link by surface. app→same-domain /agents/<id> (AgentPackDetailPage
+ * reads useParams), facet→#/packs/<id>, official→facet market external link.
+ * Empty packId → facet market homepage.
+ */
+export function packHref(packId: string, surface: Surface = "facet"): string {
+  if (!packId) {
+    if (surface === "app") return "/agents";
+    return "https://facet.finddatatech.cloud/#/packs";
+  }
+  const id = encodeURIComponent(packId);
+  if (surface === "app") return `/agents/${id}`;
+  if (surface === "facet") return `#/packs/${id}`;
+  return `https://facet.finddatatech.cloud/#/packs/${id}`;
 }
 
 export function backingKind(b: DomainBacking | null | undefined): "pack" | "recipe" | "none" {
