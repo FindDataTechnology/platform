@@ -236,7 +236,7 @@ export async function createLogtoAuth(config, { fetchImpl = fetch } = {}) {
     if (!payload || !Number.isFinite(payload.iat)) return null;
     if (payload.iat * 1000 + absoluteTtlMs <= now) return null;
     const revoked = revokedAt.get(payload.email);
-    if (revoked && payload.iat * 1000 < revoked) return null;
+    if (revoked && payload.iat < revoked) return null;
     return payload;
   }
 
@@ -327,7 +327,7 @@ export async function createLogtoAuth(config, { fetchImpl = fetch } = {}) {
     // Clearing the browser cookie is not revocation: a copied cookie would
     // still verify until exp. Bump this identity's epoch first.
     const user = sessionFromCookie(req.headers.cookie);
-    if (user?.email) revokedAt.set(user.email, Date.now());
+    if (user?.email) revokedAt.set(user.email, Math.floor(Date.now() / 1000));
     res.append("Set-Cookie", clearCookie(SESSION_COOKIE, secureCookie(req)));
     if (!endSessionEnabled || !discovery.end_session_endpoint) return res.redirect("/");
     const url = new URL(discovery.end_session_endpoint);
