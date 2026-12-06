@@ -64,6 +64,10 @@ useDefault = true
     # high-entropy HMAC output trips generic-api-key, the input is a fixture.
     '''scripts/test-meeting-capture-e2e\.mjs''',
     '''scripts/test-speaker-attribution-e2e\.mjs''',
+    # Logto revocation epoch-precision test (2026-12-07 public-snapshot gate
+    # hit, commit 07b16f125): SECRET = "test-secret-123…" is a 32+ char node:test
+    # fixture the test signs its own session with — never a credential.
+    '''server/logto-auth-revocation\.test\.js''',
   ]
   # Docker rollback tag in the registry-fork patch README — tag-shaped, not a
   # credential (its entropy trips the generic-api-key rule).
