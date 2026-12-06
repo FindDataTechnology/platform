@@ -6936,5 +6936,27 @@
       "title": "Política de privacidad",
       "placeholder": "Marcador de posición: la política de privacidad está pendiente de revisión legal."
     }
+  },
+  "workbench": {
+    "title": "Banco de trabajo · Progreso de ola",
+    "loading": "Cargando…",
+    "unavailable": "Datos no disponibles ({{error}})",
+    "noWave": "No hay ola en ejecución.",
+    "wip": "WIP usado",
+    "clusters": "Grupos",
+    "merged": "Fusionados",
+    "escalations": "Escalados abiertos",
+    "clusterLane": "Carriles de grupo",
+    "changeCount": "{{n}} cambios",
+    "unclaimed": "Sin asignar",
+    "running": "En ejecución",
+    "idle": "Inactivo",
+    "posts": "Roles",
+    "escalationInbox": "Bandeja de escalados",
+    "completed": "Completados",
+    "reviewRound": "Ronda {{n}}",
+    "tokensUnknown": "Uso no registrado",
+    "ciUnknown": "CI desconocido",
+    "reviewDistribution": "Rondas de revisión: 0 → {{zero}} / 1 → {{one}} / 2+ → {{twoPlus}} (de {{total}})"
   }
 }

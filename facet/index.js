@@ -40,6 +40,7 @@ import { createFacetPairing, registerPairingRoutes, withAppBearer } from "./pair
 import { registerSameNamePublishGate } from "./publish-gate.js";
 import { registerStudioRoutes } from "./studio.js";
 import { registerFleetRoutes } from "./fleets-routes.js";
+import { registerWorkbenchRoute } from "./workbench-routes.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
 import { createRunBridgeClient } from "./run-bridge-client.js";
 import { machineSurfaceGuard } from "./machine-paths.js";
@@ -184,7 +185,7 @@ registerStudioRoutes(app, { resolveUser, registry, dataRoot: DATA_ROOT });
 // fleets.db — no platform proxy. Organization only: nothing here dispatches a
 // turn or starts an executor. Mounted BEFORE registerPackRoutes so the more
 // specific `/api/fleets/*` paths match first.
-registerFleetRoutes(app, {
+const fleetRoutes = registerFleetRoutes(app, {
   resolveUser,
   dataRoot: DATA_ROOT,
   adminGroups,
@@ -193,6 +194,12 @@ registerFleetRoutes(app, {
   // env leaves it a no-op (status "unconfigured"), so the console degrades
   // honestly to organization-only — the facet stays readable with 壹座 down.
   runClient: createRunBridgeClient(),
+});
+
+// 工作台读面（agent-fleet-workbench-dashboard §3）：只读，复用同一个 fleet db。
+registerWorkbenchRoute(app, {
+  resolveUser,
+  fleetDb: fleetRoutes?.db ?? null,
 });
 
 // Solution projection API (read-only domain details + install state + evidence placeholder).
