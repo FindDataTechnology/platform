@@ -138,7 +138,9 @@ test("an in-place edit in the target is caught before the source is deleted", ()
         'n=$(cat "$n_file" 2>/dev/null || echo 0); n=$((n+1)); echo "$n" > "$n_file"',
         '"$real" "$@"; rc=$?',
         'if [ "$n" -eq 2 ] && [ "$rc" -eq 0 ]; then',
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: these are shell-fixture strings, not JS template literals
         '  eval "dst=\\${$#}"',
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: these are shell-fixture strings, not JS template literals
         '  sqlite3 "${dst%/}/data/data/app.db" "UPDATE chat_messages SET body=\'TAMPERED\' WHERE id=\'m0\';"',
         "fi",
         "exit $rc",

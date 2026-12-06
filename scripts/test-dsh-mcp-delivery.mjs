@@ -279,7 +279,7 @@ function reloaderFixture({ childBytes = null, fileBytes = "v2" } = {}) {
     readBytes: (p) => files.get(p),
     markDelivered: (b) => state.marks.push(b),
     hotswapEnabled: () => true,
-    deliver: async (patchPath, { label } = {}) => {
+    deliver: async (patchPath) => {
       state.delivers += 1;
       state.childBytes = files.get(patchPath); // a restart re-snapshots bytes
       return "restarted";

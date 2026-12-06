@@ -719,8 +719,8 @@ async function waitForAnswerBody(page, marker, timeoutMs) {
       return {
         hasUser: true,
         streaming: assistant?.getAttribute("data-streaming") ?? null,
-        text: assistant?.innerText ?? null,
-        error: failure?.innerText?.trim() ?? null,
+        text: assistant?.textContent ?? null,
+        error: failure?.textContent?.trim() ?? null,
       };
     }, marker);
     lastState = state;
@@ -950,7 +950,7 @@ async function runReuseShareStep({ page, config, evidenceDir, ctx }) {
       await page.waitForSelector(`[data-preset-id="${ctx.planId}"]`, { state: "visible", timeout: 10_000 });
       await page.click(`[data-preset-id="${ctx.planId}"]`, { label: "choose saved plan" });
       for (let i = 0; i < 30 && !reuse; i++) {
-        const label = await page.evaluate(() => document.querySelector("[data-testid=agent-preset-picker]")?.innerText ?? "");
+        const label = await page.evaluate(() => document.querySelector("[data-testid=agent-preset-picker]")?.textContent ?? "");
         reuse = label.includes(planLabel);
         if (!reuse) await page.waitForTimeout(500);
       }

@@ -40,13 +40,24 @@ function workspaceFaceUrl(faces: { kind: string; url?: string }[] | undefined) {
 
 type LangText = { zh?: string; en?: string };
 type SolveStep = { step: LangText; evidence?: LangText };
+type SolutionDossier = {
+  distinct?: string | LangText;
+  solves?: {
+    step?: LangText;
+    evidence?: LangText;
+    problem_zh?: string;
+    problem_en?: string;
+    evidence_zh?: string;
+    evidence_en?: string;
+  }[];
+};
 
 // `dossier` 里这两轴有**两种历史形状**并存：账本用 `distinct`(字符串) +
 // `distinct_en` 与 `solves[].step/evidence`；三面统一后的载荷沿用官网扁平形
 // `distinct{zh,en}` 与 `solves[]{problem_zh,problem_en,evidence_zh,evidence_en}`。
 // 只认一种的后果分别是：`distinct?.trim is not a function` 直接抛错（详情页白屏），
 // 或 15 个域的「三步解法」被 filter 掉、静默消失。
-function readSolutionAxes(dossier: any, zh: boolean): { distinct: string; solves: SolveStep[] } {
+function readSolutionAxes(dossier: SolutionDossier | null | undefined, zh: boolean): { distinct: string; solves: SolveStep[] } {
   const pickText = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
   const raw = dossier?.distinct;
   let distinct = "";
