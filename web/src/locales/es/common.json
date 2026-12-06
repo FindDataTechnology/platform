@@ -4671,7 +4671,9 @@
         "skill": "Habilidades",
         "mcp": "Servidores MCP",
         "bench": "Banco de pruebas"
-      }
+      },
+      "filterByPost": "Filtrar por puesto",
+      "allPosts": "Todos los puestos"
     },
     "searchPlaceholder": "Buscar equipos…",
     "searchEmpty": "Ningún equipo coincide"

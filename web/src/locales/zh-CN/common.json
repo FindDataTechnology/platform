@@ -4671,7 +4671,9 @@
         "skill": "技能",
         "mcp": "MCP 连接",
         "bench": "知验台"
-      }
+      },
+      "filterByPost": "按岗位筛选",
+      "allPosts": "全部岗位"
     },
     "searchPlaceholder": "搜索团队…",
     "searchEmpty": "没有匹配的团队"

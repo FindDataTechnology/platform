@@ -4671,7 +4671,9 @@
         "skill": "スキル",
         "mcp": "MCP サーバー",
         "bench": "検証台"
-      }
+      },
+      "filterByPost": "ポストで絞り込む",
+      "allPosts": "すべてのポスト"
     },
     "searchPlaceholder": "チームを検索…",
     "searchEmpty": "一致するチームがありません"
