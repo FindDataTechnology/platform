@@ -395,7 +395,13 @@ function main() {
   }
 
   const found = classify(parseAddedCodes(diff));
+  // Always self-report what was actually scanned: an empty result must never
+  // read as "all clear" without saying how much went through the scanner.
+  const diffLines = diff ? diff.split("\n").length : 0;
+  console.log(`[scan] error-code-diff: ${diffLines} diff lines, ${found.length} added error-code candidates`);
   if (found.length === 0) {
+    // A genuinely empty diff has no added code by construction — legitimate pass,
+    // unlike a gate that scanned members and found 0 of them to check.
     console.log("[diff] no added server-side error code in this change; nothing to check");
     return 0;
   }

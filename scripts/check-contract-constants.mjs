@@ -202,10 +202,17 @@ function checkEntry(root, entry) {
 
 function run(root, entries) {
   let rc = 0;
+  let scanned = 0;
   for (const e of entries) {
     const r = checkEntry(root, e);
     if (r.rc > rc) rc = r.rc;
+    scanned++;
     console.log(`${r.rc === 0 ? "ok  " : r.rc === 1 ? "FAIL" : "ERR "} ${r.msg}`);
+  }
+  console.log(`[scan] contract-constants: ${scanned} constants across ${new Set(entries.map((e) => e.file)).size} files`);
+  if (scanned === 0 && rc === 0) {
+    console.error("contract-constants: 0 constants scanned — cannot judge (rc=2)");
+    return 2;
   }
   return rc;
 }
