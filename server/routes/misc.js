@@ -490,7 +490,7 @@ export function registerMiscRoutes(ctx) {
     return { ...(surface ?? {}), budget };
   };
 
-  app.get("/api/ready", (_req, res) => {
+  app.get("/api/ready", async (_req, res) => {
     const queue = taskEngine.queueHealth({ budgetOf: taskEngine.resolveBudgetFor });
     // The database is part of readiness (harden-cell-isolation 4.2): a cell
     // whose handle is gone must not answer 200 while every DB route fails.
@@ -504,6 +504,9 @@ export function registerMiscRoutes(ctx) {
       // from "agent runtime unavailable".
       dshInitError: ctx.dshInitError ?? null,
       injectionSurface: injectionSurfaceFace(),
+      // Substrate kernel seam health — read-only, never part of the ready/degraded
+      // verdict. Same shape as /api/config's kernel field so probes can grep one.
+      kernel: await kernelSummary(),
       // Agent authorization policy in force (add-personal-staff-fleet 3b.2 /
       // 3c.1). Same shape as `fairness` below: read-only, never part of the
       // ready/degraded verdict — an operator flips a key and needs to see what
