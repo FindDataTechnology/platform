@@ -193,6 +193,11 @@ export function createFleetDatabase({ file } = {}) {
   if (!db.prepare("PRAGMA table_info(fleets)").all().some((c) => c.name === "source_pack_id")) {
     db.exec("ALTER TABLE fleets ADD COLUMN source_pack_id TEXT");
   }
+  // Cast version landed from, so a re-cast is detectable instead of silently
+  // deduped. Nullable: legacy rows have no version and count as unknown.
+  if (!db.prepare("PRAGMA table_info(fleets)").all().some((c) => c.name === "source_pack_version")) {
+    db.exec("ALTER TABLE fleets ADD COLUMN source_pack_version INTEGER");
+  }
   // Shared workspace (openspec: shared-agent-workspace 4.1): a fleet MAY declare
   // one workspace { root, members } that its posts share. Stored as JSON text;
   // absent (null) => fleet has no shared workspace (byte-identical to legacy).
@@ -269,6 +274,7 @@ export function createFleetDatabase({ file } = {}) {
       consoleSlug: row.console_slug,
       consolePublishedAt: row.console_published_at,
       sourcePackId: row.source_pack_id ?? null,
+      sourcePackVersion: row.source_pack_version ?? null,
       workspace: json(row.workspace, null),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
@@ -318,8 +324,8 @@ export function createFleetDatabase({ file } = {}) {
     const now = Date.now();
     const origin = FLEET_ORIGINS.includes(fleet.origin) ? fleet.origin : "facet";
     db.prepare(`
-      INSERT INTO fleets (id, name, owner_email, state, origin, console_slug, source_pack_id, workspace, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO fleets (id, name, owner_email, state, origin, console_slug, source_pack_id, source_pack_version, workspace, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       fleet.id,
       String(fleet.name),
@@ -328,6 +334,7 @@ export function createFleetDatabase({ file } = {}) {
       origin,
       fleet.consoleSlug ?? null,
       fleet.sourcePackId ?? null,
+      Number.isFinite(fleet.sourcePackVersion) ? fleet.sourcePackVersion : null,
       fleet.workspace ? JSON.stringify(fleet.workspace) : null,
       now,
       now,
