@@ -587,8 +587,6 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                       >
                         {t("fleets.ops.archive")}
                       </Button>
-                    </div>
-                  )}
                 </div>
               }
             >
