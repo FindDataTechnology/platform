@@ -399,11 +399,13 @@ function main() {
   // read as "all clear" without saying how much went through the scanner.
   const diffLines = diff ? diff.split("\n").length : 0;
   console.log(`[scan] error-code-diff: ${diffLines} diff lines, ${found.length} added error-code candidates`);
-  if (found.length === 0) {
-    // A genuinely empty diff has no added code by construction — legitimate pass,
-    // unlike a gate that scanned members and found 0 of them to check.
+  if (diffLines === 0 || found.length === 0) {
+    // Nothing went through the scanner (empty diff) or no candidates were
+    // found. An empty diff is indistinguishable from a bad base ref, so rc=2:
+    // "can't judge" is not "pass". A non-empty diff with zero candidates is a
+    // normal no-op PR and still passes.
     console.log("[diff] no added server-side error code in this change; nothing to check");
-    return 0;
+    return diffLines === 0 ? 2 : 0;
   }
   const inItems = found.filter((f) => f.domain === "in");
   const outItems = found.filter((f) => f.domain === "out");
