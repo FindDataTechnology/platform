@@ -59,6 +59,9 @@ test("生产 factory 经 /run 解析出真 fleetId（改前 no_run_domain_fleet�
   const h = await setup();
   try {
     const client = createRunBridgeClient({ baseUrl: h.base, token: TOKEN });
+    // unify merged: the one production factory carries both method names, and
+    // the /run endpoint resolves through it — method name + endpoint together.
+    assert.equal(typeof client.read, "function", "unified client exposes read");
     assert.equal(await client.resolveFleetId({ ownerEmail: "owner@x", packId: "pack-1" }), "flt_real");
     const snap = await client.fetchRun({ ownerEmail: "owner@x", packId: "pack-1" });
     assert.equal(snap.status, "ok");
