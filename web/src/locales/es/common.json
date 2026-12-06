@@ -7024,11 +7024,14 @@
         "realRun": "Aún no se ha recopilado evidencia de ejecución real; esto no significa que la capacidad esté ausente. Puedes probarlo en vivo."
       },
       "entry": {
+        "auth": "Inicia sesión para usarlo — este dominio está detrás de un login.",
         "internal": "Prueba interna: aún no se ofrece entrada pública.",
         "none": "Sin entrada pública",
+        "noEntry": "Aún no hay entrada pública.",
         "stale": "Reverificación pendiente: no se ofrece entrada hasta entonces.",
         "title": "Entrada",
-        "tool": "Esta es una interfaz de herramientas invocable por agentes; la solicitud de una línea de arriba es la comprobación más rápida."
+        "tool": "Esta es una interfaz de herramientas invocable por agentes; la solicitud de una línea de arriba es la comprobación más rápida.",
+        "web": "Página pública — ábrela directamente, sin login."
       },
       "faces": {
         "title": "Puntos de entrada"

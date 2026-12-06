@@ -7024,11 +7024,14 @@
         "realRun": "Real-run evidence has not been collected yet — this does not mean the capability is absent. You can try it live."
       },
       "entry": {
+        "auth": "Sign-in to use — this domain lives behind a login.",
         "internal": "Internal trial — no public entry is offered yet.",
         "none": "No public entry",
+        "noEntry": "No public entry yet.",
         "stale": "Re-verification pending — no entry is offered until then.",
         "title": "Entry",
-        "tool": "This is an agent-callable tool face; the one-line request above is the fastest check."
+        "tool": "This is an agent-callable tool face; the one-line request above is the fastest check.",
+        "web": "Public page — open it directly, no login needed."
       },
       "faces": {
         "title": "Entry points"

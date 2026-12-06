@@ -7024,11 +7024,14 @@
         "realRun": "Aucune preuve d'exécution réelle n'a encore été collectée — cela ne signifie pas que la capacité est absente. Vous pouvez l'essayer en direct."
       },
       "entry": {
+        "auth": "Connectez-vous pour l'utiliser — ce domaine est derrière une connexion.",
         "internal": "Essai interne — aucune entrée publique n'est encore proposée.",
         "none": "Aucune entrée publique",
+        "noEntry": "Pas encore d'entrée publique.",
         "stale": "Revérification en attente — aucune entrée n'est proposée d'ici là.",
         "title": "Entrée",
-        "tool": "Ceci est une interface d'outils appelable par agent ; la demande d'une ligne ci-dessus est la vérification la plus rapide."
+        "tool": "Ceci est une interface d'outils appelable par agent ; la demande d'une ligne ci-dessus est la vérification la plus rapide.",
+        "web": "Page publique — ouvrez-la directement, sans connexion."
       },
       "faces": {
         "title": "Points d'entrée"
