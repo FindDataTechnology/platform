@@ -18,7 +18,7 @@ test("linked fleet delete: only ok proceeds, non-ok returns 409 run_domain_unava
   const deleteIdx = SOURCE.indexOf('router.delete("/:id"');
   assert.ok(deleteIdx > 0, "找不到 router.delete(\"/:id\")");
 
-  const block = SOURCE.slice(deleteIdx, deleteIdx + 600);
+  const block = SOURCE.slice(deleteIdx, deleteIdx + 800);
   // Must NOT have the old "continue local delete" comment
   assert.ok(
     !block.includes("unconfigured / no_run_domain_fleet / ok → continue local delete"),
