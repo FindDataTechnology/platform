@@ -32,9 +32,9 @@ import { validateSurfacesSection } from "../lib/pack-manifest.js";
 // pack-declared (not reserved) yet present. Thread their declared surfaces
 // through every call so the baselines below stay the historical list item-for-item.
 const DECLARED = declaredSurfaces([
-  { manifest: { surfaces: [{ container: "nav", slug: "knowledge", i18nKey: "nav.knowledge", route: "/knowledge" }] } },
-  { manifest: { surfaces: [{ container: "nav", slug: "memory", i18nKey: "nav.memory", route: "/memory" }] } },
-  { manifest: { surfaces: [{ container: "nav", slug: "zhiyu", i18nKey: "nav.zhiyu", route: "/zhiyu" }] } },
+  { packId: "knowledge", manifest: { surfaces: [{ container: "nav", slug: "knowledge", i18nKey: "nav.knowledge", route: "/knowledge" }] } },
+  { packId: "memory", manifest: { surfaces: [{ container: "nav", slug: "memory", i18nKey: "nav.memory", route: "/memory" }] } },
+  { packId: "zhiyu", manifest: { surfaces: [{ container: "nav", slug: "zhiyu", i18nKey: "nav.zhiyu", route: "/zhiyu" }] } },
 ]);
 const resolveLayout = (layers, facts = {}) => resolveLayoutBase(layers, facts, DECLARED);
 const resolveContainer = (container, layers) => resolveContainerBase(container, layers, DECLARED);
