@@ -2843,6 +2843,11 @@
       "harnessOverride": "执行 harness",
       "harnessFollow": "跟随声明"
     },
+    "dashboard": {
+      "loading": "加载中…",
+      "title": "实时看板",
+      "unavailable": "看板暂不可用（{{reason}}）"
+    },
     "report": {
       "title": "「{{name}}」安装结果",
       "hint": "逐项安装结果如下；被跳过或不可用的条目附有原因。",
@@ -4623,7 +4628,9 @@
       "proposalEmpty": "主张不能为空（白名单键集至少一项）",
       "proposalSubmit": "提交拍板",
       "proposalQueued": "已落入拍板队列 — 批准后经市场发新版",
-      "retry": "重试"
+      "retry": "重试",
+      "digestNeverSent": "尚未投递",
+      "digestLastSent": "上次投递 {{at}}"
     },
     "sourceBlueprint": "来源蓝图",
     "generalView": {

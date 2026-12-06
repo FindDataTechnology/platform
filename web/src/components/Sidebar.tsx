@@ -807,6 +807,16 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
           >
             <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
           </button>
+          <button
+            type="button"
+            onClick={onHide}
+            aria-label={t("sidebar.hide")}
+            title={t("sidebar.hide")}
+            data-testid="nav-hide"
+            className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <PanelLeftDashed className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
         <div className="flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-y-auto p-1.5" data-testid="nav-rail">
           {visibleNav.map((n) => {

@@ -2843,6 +2843,11 @@
       "harnessOverride": "実行ハーネス",
       "harnessFollow": "宣言に従う"
     },
+    "dashboard": {
+      "loading": "読み込み中…",
+      "title": "ライブダッシュボード",
+      "unavailable": "ダッシュボードを表示できません（{{reason}}）"
+    },
     "report": {
       "title": "「{{name}}」のインストール結果",
       "hint": "パーツごとの結果。スキップ・不可の項目には理由が付きます。",
@@ -4623,7 +4628,9 @@
       "proposeIteration": "イテレーションを提案",
       "retry": "再試行",
       "title": "マイエージェントチーム",
-      "turnsLine": "{{turns}} ターン·{{runs}} 実行"
+      "turnsLine": "{{turns}} ターン·{{runs}} 実行",
+      "digestNeverSent": "未配信",
+      "digestLastSent": "前回配信 {{at}}"
     },
     "sourceBlueprint": "元ブループリント",
     "generalView": {

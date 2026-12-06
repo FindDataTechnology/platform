@@ -2843,6 +2843,11 @@
       "harnessOverride": "Arnés de ejecución",
       "harnessFollow": "Seguir la declaración"
     },
+    "dashboard": {
+      "loading": "Cargando…",
+      "title": "Panel en vivo",
+      "unavailable": "Panel no disponible ({{reason}})"
+    },
     "report": {
       "title": "Resultado de instalación de «{{name}}»",
       "hint": "Resultados por elemento; los omitidos o no disponibles incluyen el motivo.",
@@ -4623,7 +4628,9 @@
       "proposeIteration": "Proponer iteración",
       "retry": "Reintentar",
       "title": "Mis equipos",
-      "turnsLine": "{{turns}} turnos·{{runs}} ejecuciones"
+      "turnsLine": "{{turns}} turnos·{{runs}} ejecuciones",
+      "digestNeverSent": "Sin entregar aún",
+      "digestLastSent": "Última entrega {{at}}"
     },
     "sourceBlueprint": "Blueprint de origen",
     "generalView": {

@@ -79,7 +79,7 @@ export function determineDueSubscriptions({ db, now = Date.now() } = {}) {
 // createSession 接口与我们登记的 owner-user 口径对齐）。
 export async function runDueDigests({ db, chatHistory, now = Date.now(), log = console }) {
   const due = determineDueSubscriptions({ db, now });
-  const out = { due: due.length, sent: 0, skipped: 0 };
+  const out = { due: due.length, sent: 0, skipped: 0, failed: 0 };
   for (const sub of due) {
     const fleet = db.getFleet(sub.fleetId);
     if (!fleet || fleet.ownerEmail !== sub.ownerEmail || fleet.state === "archived") {

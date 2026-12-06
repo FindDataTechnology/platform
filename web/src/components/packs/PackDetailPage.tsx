@@ -37,6 +37,7 @@ import { promptsFor, type PackGuide } from "@/lib/packGuides";
 import { publishPackInspection } from "@/lib/copilot-pack-context";
 import { useExtensionsStore } from "@/hooks/useExtensionsStore";
 import { fetchConsoleHandle, type ConsoleHandle } from "@/lib/fleet-owner-api";
+import { PackDashboard } from "./PackDashboard";
 
 export { sectionsFor } from "./pack-sections";
 export type { DetailSection } from "./pack-sections";
@@ -415,6 +416,9 @@ export function PackDetailPage({
   const lineChipLabel =
     (pack.line ? facets?.lines?.find((l) => l.word === pack.line)?.label : null) ?? pack.lineLabel ?? null;
   const fork = onFork ?? ((id: string) => window.open(`${studioOrigin ?? ""}/studio?fork=${encodeURIComponent(id)}`, "_self"));
+  // pack-native-dashboard 3.3: same derivation as SubscribeCard's — the inline
+  // dashboard section lives in the main column, outside that card's scope.
+  const declaresConsole = Boolean((pack.manifest as { console?: unknown } | null | undefined)?.console);
   // The outline column is an auxiliary rail, not part of the reading measure:
   // closing it hands its width to the prose column, which keeps its own 64ch
   // cap (shell-space-ownership 2.2 / 3.3).
@@ -737,6 +741,14 @@ export function PackDetailPage({
                 )}
               </div>
             )}
+          </section>
+        )}
+
+        {/* pack 自带 dashboard（pack-native-dashboard 3.3）：声明了 console
+            就在详情页就地渲染；BoardEntry（跳转入口）并存，不替换。 */}
+        {declaresConsole && (
+          <section data-section="dashboard" className="mt-8" data-testid="pack-page-dashboard">
+            <PackDashboard packId={pack.id} />
           </section>
         )}
 

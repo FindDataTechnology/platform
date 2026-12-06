@@ -309,3 +309,45 @@ test("digest: 订阅→决定性渲染(岗名/未报/拍板数/token行)→会�
   fleetDb.removeDigestSub(fleet.id, "owner@test", "daily");
   assert.equal(fleetDb.listDigestSubscriptions({}).length, 0);
 });
+
+// ── 5b. digest 投递记账（account-for-digest-delivery 3.1/3.2/3.4）────────────
+
+test("digest 负例: recordMessage 抛错 → failed=1、时点不前移、下轮仍 due", async () => {
+  const fleet = await makeFleet();
+  fleetDb.upsertDigestSub({ id: "dg_fail", fleetId: fleet.id, ownerEmail: "owner@test", cadence: "daily" });
+  const now = Date.now();
+  const boom = { canMirror: () => true, createSession: () => {}, recordMessage: () => { throw new Error("db locked"); } };
+  const out = await runDueDigests({ db: fleetDb, chatHistory: boom, now, log: { warn() {} } });
+  assert.equal(out.sent, 0);
+  assert.equal(out.failed, 1);
+  const row = fleetDb.listDigestSubscriptions({})[0];
+  assert.equal(row.lastRunAt, null);
+  assert.equal(row.lastSentAt, null);
+  assert.equal(determineDueSubscriptions({ db: fleetDb, now: now + 1000 }).length, 1);
+});
+
+test("digest 负例: canMirror false → 静默 no-op 不算成功、不推进时点", async () => {
+  const fleet = await makeFleet();
+  fleetDb.upsertDigestSub({ id: "dg_ro", fleetId: fleet.id, ownerEmail: "owner@test", cadence: "daily" });
+  const now = Date.now();
+  const readonly = { canMirror: () => false, createSession: () => {}, recordMessage: () => {} };
+  const out = await runDueDigests({ db: fleetDb, chatHistory: readonly, now, log: { warn() {} } });
+  assert.equal(out.sent, 0);
+  assert.equal(out.failed, 1);
+  const row = fleetDb.listDigestSubscriptions({})[0];
+  assert.equal(row.lastSentAt, null);
+  assert.equal(row.lastRunAt, null);
+});
+
+test("digest 不变例: 归档集群 → skipped=1、lastRunAt 前移、lastSentAt 不变", async () => {
+  const fleet = await makeFleet();
+  fleetDb.upsertDigestSub({ id: "dg_arch", fleetId: fleet.id, ownerEmail: "owner@test", cadence: "daily" });
+  fleetDb.updateFleet(fleet.id, { state: "archived" });
+  const now = Date.now();
+  const out = await runDueDigests({ db: fleetDb, chatHistory: { canMirror: () => true, recordMessage: () => {} }, now, log: { warn() {} } });
+  assert.equal(out.skipped, 1);
+  assert.equal(out.sent, 0);
+  const row = fleetDb.listDigestSubscriptions({})[0];
+  assert.equal(row.lastRunAt, now);
+  assert.equal(row.lastSentAt, null);
+});

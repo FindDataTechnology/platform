@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { startSlowServer, waitForRuntimeIdle } from "./slow-server.js";
+import { startSlowServer, waitForRuntimeIdle, readTurnStatuses } from "./slow-server.js";
 
 // Session navigation while a turn is live (concurrent-chat-sessions).
 //
@@ -85,13 +85,11 @@ async function currentSessionId(page) {
   return page.evaluate(() => window.__chatStore.getState().currentSessionId);
 }
 
-// The sidebar row's server-computed status — visible proof of a turn running in
-// a session the page is NOT viewing.
-async function turnStatusOf(page, id) {
-  return page.evaluate(
-    (sid) => window.__chatStore?.getState().sessions.find((s) => s.id === sid)?.turnStatus ?? null,
-    id,
-  );
+// The probe session's turn status, read straight from the server (its own
+// socket's list_sessions): authoritative, independent of the page store's
+// render/broadcast timing.
+async function probeTurnStatus(id) {
+  return (await readTurnStatuses(base)).find((s) => s.id === id)?.turnStatus ?? null;
 }
 
 async function deleteSessionIfPresent(page, id) {
@@ -114,7 +112,7 @@ test("new chat leaves the live turn running", async ({ page }) => {
   const probeId = await currentSessionId(page);
 
   const probe = streamingProbe(page, "keep running while I open a new chat", probeId);
-  await expect.poll(() => turnStatusOf(page, probeId), { timeout: 40_000 }).toBe("running");
+  await expect.poll(() => probeTurnStatus(probeId), { timeout: 40_000 }).toBe("running");
 
   await page.getByTestId("new-chat-btn").click();
   // The new session's id is minted server-side, so the view only changes when
@@ -124,7 +122,7 @@ test("new chat leaves the live turn running", async ({ page }) => {
     .not.toBe(probeId);
   const afterNav = await currentSessionId(page);
   // The outgoing session keeps its indicator: the hub did not stop it.
-  expect(await turnStatusOf(page, probeId)).toBe("running");
+  expect(await probeTurnStatus(probeId)).toBe("running");
 
   const outcome = await probe;
   expect(outcome.timedOut).toBe(false);
@@ -142,13 +140,13 @@ test("switching to another chat leaves the live turn running", async ({ page }) 
   const probeId = await currentSessionId(page);
 
   const probe = streamingProbe(page, "keep running while I switch away", probeId);
-  await expect.poll(() => turnStatusOf(page, probeId), { timeout: 40_000 }).toBe("running");
+  await expect.poll(() => probeTurnStatus(probeId), { timeout: 40_000 }).toBe("running");
 
   await page.locator(`[data-testid="session-row"][data-session-id="${targetId}"]`).click();
   await expect
     .poll(() => page.evaluate(() => window.__chatStore?.getState().currentSessionId), { timeout: 20_000 })
     .toBe(targetId);
-  expect(await turnStatusOf(page, probeId)).toBe("running");
+  expect(await probeTurnStatus(probeId)).toBe("running");
 
   const outcome = await probe;
   expect(outcome.timedOut).toBe(false);
@@ -165,7 +163,7 @@ test("switching back to a running session rejoins its live turn", async ({ page 
   const probeId = await currentSessionId(page);
 
   const probe = streamingProbe(page, "rejoin me after I leave", probeId);
-  await expect.poll(() => turnStatusOf(page, probeId), { timeout: 40_000 }).toBe("running");
+  await expect.poll(() => probeTurnStatus(probeId), { timeout: 40_000 }).toBe("running");
 
   await page.getByTestId("new-chat-btn").click();
   await currentSessionId(page);

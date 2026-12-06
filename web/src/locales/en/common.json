@@ -2843,6 +2843,11 @@
       "harnessOverride": "Execution harness",
       "harnessFollow": "Follow declaration"
     },
+    "dashboard": {
+      "loading": "Loading…",
+      "title": "Live dashboard",
+      "unavailable": "Dashboard unavailable ({{reason}})"
+    },
     "report": {
       "title": "Install result for “{{name}}”",
       "hint": "Per-part outcomes below; skipped or unavailable parts carry their reason.",
@@ -4623,7 +4628,9 @@
       "proposalEmpty": "Changes cannot be empty",
       "proposalSubmit": "Submit to queue",
       "proposalQueued": "Queued for sign-off — approved ships a new market version",
-      "retry": "Retry"
+      "retry": "Retry",
+      "digestNeverSent": "Never delivered",
+      "digestLastSent": "Last delivered {{at}}"
     },
     "sourceBlueprint": "Source blueprint",
     "generalView": {
