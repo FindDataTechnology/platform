@@ -52,6 +52,35 @@ import { voiceCatalog } from "../voice-catalog.js";
 import { domainFor } from "../../lib/personal-domain-map.js";
 import { validateRule } from "../../lib/precedent-candidate.js";
 import { agentMayHandle, NON_DOWNGRADABLE } from "../../lib/personal-mandate.js";
+import { setAgentFleetPost } from "../../lib/agent-serving.js";
+
+// Write fleet attribution coordinates to an agent's registry metadata
+// (give-acp-members-fleet-attribution 1.1). Fire-and-forget: a registry write
+// failure must not block fleet operations — degrade open like the plugin landing.
+async function writeMemberFleetPost(fleet, member) {
+  if (!member || !isPersonaBackedTargetKind(member.targetKind)) return;
+  const registryUrl = String(process.env.AGENT_SERVING_REGISTRY_URL || process.env.REGISTRY_URL || "").replace(/\/+$/, "");
+  const token = String(process.env.AGENT_SERVING_REGISTRY_TOKEN || "");
+  if (!registryUrl || !token) return;
+  const persona = member.targetId;
+  try {
+    await setAgentFleetPost({
+      registryUrl, token,
+      agentPath: member.targetId,
+      fleetPost: { fleetId: fleet.id, memberId: member.id, persona },
+    });
+  } catch { /* degrade open — fleet action must not fail on registry hiccup */ }
+}
+
+async function clearMemberFleetPost(member) {
+  if (!member || !isPersonaBackedTargetKind(member.targetKind)) return;
+  const registryUrl = String(process.env.AGENT_SERVING_REGISTRY_URL || process.env.REGISTRY_URL || "").replace(/\/+$/, "");
+  const token = String(process.env.AGENT_SERVING_REGISTRY_TOKEN || "");
+  if (!registryUrl || !token) return;
+  try {
+    await setAgentFleetPost({ registryUrl, token, agentPath: member.targetId, fleetPost: null });
+  } catch { /* degrade open */ }
+}
 
 // Team plugin landing (add-fleet-plugin-declaration 2.1). Called after a team is
 // born from a template and after a state change: the row set is RECOMPUTED from
@@ -2882,6 +2911,13 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // declaration, so a re-provision of an existing team is also a repair.
       syncFleetPlugins(db);
 
+      // 编队后写回岗位坐标（give-acp-members-fleet-attribution 1.1）：每个
+      // existing-persona 成员的 fleet_post 写进 agent registry metadata，runner
+      // spawn 时读它注入 x-fleet-* 头。失败不阻断编队（记日志）。
+      for (const m of db.listMembers(out.fleet.id)) {
+        writeMemberFleetPost(out.fleet, m);
+      }
+
       // 知验台自动登记（add-pack-bench-ability）: a pack that names a domain
       // gets its fleet enrolled with the deployment credential — the operator
       // approved the domains once, not each fleet. The returned one-time token
@@ -5138,6 +5174,10 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       //    fleets out itself and does NOT touch the memory policy root above.
       const reconcile = await runReconcile(fleet.id);
       syncFleetPlugins(getFleetDatabase());
+      // 解编时清除所有成员的岗位坐标（give-acp-members-fleet-attribution 1.2）。
+      for (const m of getFleetDatabase().listMembers(fleet.id)) {
+        clearMemberFleetPost(m);
+      }
       res.json({ fleet: updated, dissolved: true, reconcile });
     } catch (err) {
       console.error("[fleets] delete error:", err.message);
@@ -5262,6 +5302,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         workbench: concDims.workbench,
       });
       const reconcile = await runReconcile(fleet.id);
+      writeMemberFleetPost(fleet, member);
       const tasks = taskIndexFor(fleet.id);
       res.status(201).json({ member: memberView(db, fleet, member, tasks, { resolver: targetResolver, model: modelCtx() }), reconcile });
     } catch (err) {
@@ -5517,6 +5558,15 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
 
       const updated = db.updateMember(member.id, { targetKind, targetId });
       const reconcile = await runReconcile(fleet.id);
+      // 换防后重算坐标（give-acp-members-fleet-attribution 1.2）：旧 target 的
+      // fleet_post 清空，新 target 的写入。旧成员若不再属于任何舰队则清空。
+      {
+        const oldTargetId = member.targetId;
+        if (oldTargetId && oldTargetId !== targetId && isPersonaBackedTargetKind(member.targetKind)) {
+          clearMemberFleetPost({ ...member, targetId: oldTargetId });
+        }
+        writeMemberFleetPost(fleet, updated);
+      }
       const tasks = taskIndexFor(fleet.id);
       const view = memberView(db, fleet, updated, tasks, { resolver: targetResolver, model: modelCtx() });
       res.json({ member: view, reconcile });
@@ -5556,6 +5606,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         }
       }
       db.deleteMember(member.id);
+      clearMemberFleetPost(member);
       const reconcile = await runReconcile(fleet.id);
       res.json({ removed: member.id, reparented: children.map((c) => c.id), reconcile });
     } catch (err) {
