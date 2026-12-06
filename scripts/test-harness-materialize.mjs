@@ -32,6 +32,14 @@ test.after(() => rmSync(tmpRoot, { recursive: true, force: true }));
 
 const SERVING_SUFFIX = "\n\nYou are serving as a standing A2A agent service; answer in text.";
 
+// The persona now rides in a facet:instructions:<packId> managed block; the
+// block body is the persona + serving suffix, and bytes outside stay untouched.
+function managedBody(claude) {
+  const m = claude.match(/<!-- facet:instructions:[^>]+:begin -->([\s\S]*?)<!-- facet:instructions:[^>]+:end -->/);
+  assert.ok(m, `managed instructions block must be present; file starts with: ${claude.slice(0, 80)}`);
+  return m[1].replace(/^\s*## Persona\s*/, "").trim();
+}
+
 const skills = {
   "packs/p1/skills/alpha": "# alpha\nstep one",
   "packs/p1/skills/beta": "# beta\nstep two",
@@ -71,7 +79,7 @@ test("1.1 the claude layout lands persona + skills + data in the workspace", () 
   assert.equal(spec.layout, "claude-code");
   assert.deepEqual(spec.unmapped, []);
   const claude = readFileSync(path.join(spec.workspace, "CLAUDE.md"), "utf8");
-  assert.equal(claude, `你是探针代理。${SERVING_SUFFIX}`, "the persona file is the persona plus the shared serving suffix");
+  assert.equal(managedBody(claude), `你是探针代理。${SERVING_SUFFIX}`.trim(), "the block body is the persona plus the shared serving suffix");
   for (const name of ["alpha", "beta"]) {
     const body = readFileSync(path.join(spec.workspace, ".claude", "skills", name, "SKILL.md"), "utf8");
     assert.ok(body.startsWith(`# ${name}`), `skill ${name} landed as a native Agent Skill`);
@@ -124,7 +132,7 @@ test("1.2 re-materialization replaces pack content and never removes data", () =
     log,
   });
   assert.equal(second.workspace, first.workspace);
-  assert.equal(readFileSync(path.join(second.workspace, "CLAUDE.md"), "utf8"), `你是新版人格。${SERVING_SUFFIX}`, "the persona file was replaced");
+  assert.equal(managedBody(readFileSync(path.join(second.workspace, "CLAUDE.md"), "utf8")), `你是新版人格。${SERVING_SUFFIX}`.trim(), "the block body was replaced");
   assert.equal(readFileSync(path.join(second.workspace, ".claude", "skills", "alpha", "SKILL.md"), "utf8"), "# alpha v2", "skills were replaced");
   assert.equal(readFileSync(path.join(second.dataDir, "marker.txt"), "utf8"), "keep", "the data volume survived");
 });

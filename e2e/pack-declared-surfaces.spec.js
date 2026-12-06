@@ -54,16 +54,16 @@ test("a declared knowledge pack adds the nav entry and mounts /knowledge", async
   await expect(page.getByTestId("documents-page")).toBeVisible({ timeout: 15000 });
 });
 
-test("without the declaration the nav has no entry and /knowledge redirects away", async ({ page }) => {
+test("backend live without the declaration: nav falls back to the built-in knowledge entry", async ({ page }) => {
   await boot(page, { nav: NAV_WITHOUT, declared: [] });
   await page.goto("/chat");
   await expect(page.getByTestId("composer-input")).toBeVisible({ timeout: 15000 });
 
-  await expect(page.getByTestId("nav-knowledge")).toHaveCount(0);
+  // Backend-live fallback is design, not a bug (reach-documents-when-backend-live):
+  // documentsEnabled:true reveals the face with no pack declaring it, so
+  // nav-knowledge renders and /knowledge mounts the documents page.
+  await expect(page.getByTestId("nav-knowledge")).toBeVisible({ timeout: 15000 });
 
-  // The route unmounts with the declaration: a stale bookmark lands on chat
-  // instead of a page whose backend the deployment may not run.
-  await page.goto("/knowledge");
-  await expect(page.getByTestId("composer-input")).toBeVisible({ timeout: 15000 });
-  await expect(page.getByTestId("documents-page")).toHaveCount(0);
+  await page.getByTestId("nav-knowledge").click();
+  await expect(page.getByTestId("documents-page")).toBeVisible({ timeout: 15000 });
 });

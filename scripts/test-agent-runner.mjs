@@ -2307,7 +2307,13 @@ test("acp composition: pack content lands in the harness-native workspace, never
     const claude = readFileSync(path.join(ws, "CLAUDE.md"), "utf8");
     // Persona lives in a managed block now; it still precedes the discipline
     // text and the serving suffix inside that block.
-    assert.ok(claude.includes("你是严谨的金融分析师。"), "the persona lands in the project instructions");
+    const begin = "<!-- facet:instructions:";
+    const end = ":end -->";
+    const b = claude.indexOf(begin);
+    const e = claude.indexOf(end);
+    assert.ok(b !== -1 && e > b, "the managed instructions block must be present");
+    const block = claude.slice(b, e + end.length);
+    assert.ok(block.includes("你是严谨的金融分析师。"), "the persona lives inside the managed block");
     assert.ok(claude.indexOf("你是严谨的金融分析师。") < claude.indexOf("standing A2A agent service"), "the persona leads the block body");
     assert.ok(claude.includes("standing A2A agent service"), "the serving suffix rides along");
     assert.ok(existsSync(path.join(ws, ".claude", "skills", "fin-statement-analysis", "SKILL.md")), "the pack skill landed as a native Agent Skill");
