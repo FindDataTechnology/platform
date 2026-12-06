@@ -860,33 +860,6 @@ app.get("/api/gateway/status", async (req, res) => {
   });
 });
 
-// Operator-driven suspend for cell migration (park-platform-cells 3.2): a cell
-// directory may only be copied while nothing writes to it. Stop the process and
-// park the registry row; `down` is the idempotent park (running/suspending/... →
-// suspended), so a repeat call is a no-op rather than an error.
-app.post("/api/gateway/cells/:userId/suspend", async (req, res) => {
-  const user = logtoAuth.userFromCookie(req.headers.cookie);
-  if (!user) return rejectUnauthenticated(req, res);
-  if (!isAdminUser(user)) return res.status(403).json({ error: "Admin group required" });
-  if (!cellRegistryDb) return res.status(503).json({ error: "cell registry disabled" });
-  const userId = req.params.userId;
-  const row = cellRegistryDb.get(userId);
-  const live = registry.cells.get(userId);
-  if (!row && !live) return res.status(404).json({ error: "cell not found" });
-  if (live) {
-    // Park ONLY once the process is gone: `down` while it still writes its
-    // SQLite stores would hand the migrator a live directory.
-    const exited = await registry.stopAndWait(userId, "operator suspend (migration)");
-    if (!exited) {
-      return res.status(500).json({ error: "cell process did not exit; not parked (state unchanged)" });
-    }
-  }
-  if (!registryDbFire(cellRegistryDb, userId, { type: "down", reason: `operator-suspend:${user.email}`, now: Date.now() })) {
-    return res.status(500).json({ error: "cell registry write failed; cell state unchanged" });
-  }
-  res.json({ suspended: true, userId, state: cellRegistryDb.get(userId)?.state ?? null });
-});
-
 // Intent prewarm (cut-cold-wake-latency C3): the client fires this
 // fire-and-forget when the shell loads / the copilot opens / the composer
 // focuses, so the cell warm-up hides behind the user's reading time. It only

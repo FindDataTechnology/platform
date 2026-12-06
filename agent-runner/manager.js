@@ -85,7 +85,6 @@ function tokensOf(usage) {
   return null;
 }
 import { agentKeyFor, materializeAgentHome, materializePackHome, mcpEntry, connectorBindingEntries, packPodEligibility, podKeyFor, applyBillingKey, applyDeploymentSecrets, billingKeyFromHome, workspaceChildEnv } from "./compose.js";
-import { claimUnit, renewUnit, releaseUnit, CLAIM_HEARTBEAT_MS } from "./shared-workspace-claim.js";
 import { materializeAcpWorkspace, acpMcpServers, acpCredentialEnv, acpSecretsRefusal, inputRequestOwnerOf } from "./compose-acp.js";
 import { MemoryCapture, compactJsonText } from "./memory-capture.js";
 import { MEMORY_DISCIPLINE, dshMemoryMount, acpMemoryMount, memoryNamespaceFor, podMemoryNamespace } from "@finddatatechnology/yongyi-client";
@@ -497,7 +496,6 @@ export class ChildManager {
         if (!this.groups.get(key)?.pod && soloChild && !soloChild.draining) {
           this.log.log(`[agent-runner] ${key} paused; demoting to warm zone`);
           this.children.delete(key);
-          this.#releaseSharedClaim(soloChild);
           soloChild.stop().catch(() => {});
         }
       } else {
@@ -842,7 +840,6 @@ export class ChildManager {
     this.children.delete(victim.key);
     this.#fleetEmit("reaped", victim.key, { reason: "capacity" });
     this.log.log(`[agent-runner] capacity: demoting idle ${victim.key} to warm zone (next message re-warms it)`);
-    this.#releaseSharedClaim(victim.child);
     victim.child.stop().catch(() => {});
     return true;
   }
@@ -894,7 +891,6 @@ export class ChildManager {
       this.log.log(
         `[agent-runner] budget: demoting idle ${victim.key} to warm zone (footprint ${Math.round(footprint / 1024 / 1024)}MB > ${this.config.budgetMb}MB${hard ? ", hard" : ""})`,
       );
-      this.#releaseSharedClaim(victim.child);
       victim.child.stop().catch(() => {});
     }
   }
@@ -1010,11 +1006,7 @@ export class ChildManager {
       const ws = entry?.metadata?.workspace;
       const quotaMb = Number(ws?.quotaMb);
       if (ws?.enabled !== true || !Number.isInteger(quotaMb) || quotaMb <= 0) continue;
-      // Shared workspaces live at a common root (multiple members on one dir),
-      // so a per-key `<home>/<key>/data` path would measure the wrong thing.
-      const dataDir = ws?.shared?.root
-        ? String(ws.shared.root)
-        : path.join(this.config.homeRoot, key, "data");
+      const dataDir = path.join(this.config.homeRoot, key, "data");
       let usageMb = null;
       try {
         const out = execFileSync("du", ["-sk", dataDir], { encoding: "utf8" });
@@ -1361,7 +1353,6 @@ export class ChildManager {
   #hardStopOnBudget(key, child) {
     if (this.children.get(key) === child) this.children.delete(key);
     this.log.warn(`[agent-runner] ${key} over turn budget (${child.budgetLabel}) — hard stop; next touch re-warms`);
-    this.#releaseSharedClaim(child);
     child.stop().catch(() => {});
   }
 
@@ -1647,7 +1638,6 @@ export class ChildManager {
           this.residencyCpu.delete(childKey);
           for (const entry of members) this.#fleetEmit("reaped", entry, { reason: "mem-limit" });
           this.log.warn(`[agent-runner] ${childKey} RSS ${rssMb}MB > ${limitMb}MB — stopped (warm re-warms on next touch)`);
-          this.#releaseSharedClaim(child);
           child.stop().catch(() => {});
           continue;
         }
@@ -2028,50 +2018,7 @@ export class ChildManager {
     // Residency hooks (add-agent-residency): the rollover's deferred day roll
     // rides a warm agent's re-warm. Fire-and-forget — never blocks serving.
     this.onSpawnHook?.(key, entry);
-    // Shared workspace (openspec: shared-agent-workspace): acquire the claim on
-    // the member's behalf and keep it warm. A claim we cannot acquire means the
-    // unit is held by another member — record it on the child so gated writes
-    // refuse rather than proceed, and the stop path releases only what we own.
-    if (spec.sharedWorkspace && spec.sharedWorkspace.tenant) {
-      await this.#acquireSharedClaim(key, child, spec.sharedWorkspace);
-    }
     return child;
-  }
-
-  // Hold the shared-workspace claim for a member: acquire, then heartbeat on an
-  // interval; the child carries the state so release is keyed to it. A failed
-  // acquire is recorded (child.sharedClaim = {ok:false,...}) — the member's
-  // gated writes must check it, never assume.
-  async #acquireSharedClaim(key, child, shared) {
-    const holder = `runner@${this.config.fleetId || "runner"}:${key}`;
-    const state = { tenant: shared.tenant, unit: shared.unit, holder, ok: false, timer: null };
-    child.sharedClaim = state;
-    try {
-      const out = await claimUnit({ tenant: shared.tenant, unit: shared.unit, holder });
-      state.ok = out.ok === true;
-      if (!state.ok) {
-        this.log.warn(`[agent-runner] ${key} could not claim shared unit ${shared.unit} (${out.reason}) — gated writes refuse`);
-        return;
-      }
-      state.timer = setInterval(() => {
-        renewUnit({ tenant: shared.tenant, unit: shared.unit, holder }).then((r) => {
-          if (!r.ok) this.log.warn(`[agent-runner] ${key} shared-claim renew failed for ${shared.unit}`);
-        });
-      }, CLAIM_HEARTBEAT_MS);
-      state.timer.unref?.();
-    } catch (e) {
-      state.ok = false;
-      this.log.warn(`[agent-runner] ${key} shared-claim acquire errored: ${e?.message || e}`);
-    }
-  }
-
-  // Release a member's shared-workspace claim (idempotent; safe on any stop path).
-  #releaseSharedClaim(child) {
-    const s = child?.sharedClaim;
-    if (!s || !s.ok) return;
-    if (s.timer) clearInterval(s.timer);
-    s.ok = false;
-    releaseUnit({ tenant: s.tenant, unit: s.unit, holder: s.holder }).catch(() => {});
   }
 
   // ── ACP composition (add-harness-materializer D1/D2/D4) ────────────────────
@@ -2570,7 +2517,6 @@ export class ChildManager {
         if (!methods.includes(required)) throw new Error(`runtime does not report '${required}'`);
       }
     } catch (e) {
-      this.#releaseSharedClaim(child);
       await child.stop().catch(() => {});
       if (this.children.get(route.childKey) === child) this.children.delete(route.childKey);
       throw Object.assign(
@@ -2583,12 +2529,6 @@ export class ChildManager {
     // hosts it.
     for (const [key, entry] of members) {
       this.onSpawnHook?.(key, entry);
-    }
-    // Shared workspace (openspec: shared-agent-workspace): the pod writes to a
-    // common root; claim it on the pod's behalf and keep it warm. Release rides
-    // every stop path via #releaseSharedClaim(child).
-    if (spec.sharedWorkspace && spec.sharedWorkspace.tenant) {
-      await this.#acquireSharedClaim(route.childKey, child, spec.sharedWorkspace);
     }
     return child;
   }

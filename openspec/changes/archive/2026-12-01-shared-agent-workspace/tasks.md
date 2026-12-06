@@ -8,14 +8,14 @@
 
 ## 2. agent-runner 接入
 
-- [x] 2.1 data-workspace descriptor 增加 `shared` 变体，成员落到同一权威目录而非私有 home；验证：`materializeAgentHome`/`materializePackHome` 对 shared 指向共同 root、不建私有 `data/`（新测试）；既有 `materialize: no declaration → zero change` 等 18 项仍绿（未声明逐字节等价）。
-- [x] 2.2 runner 代成员持认领、续心跳、完工释放；认领不可得时报告且不执行 gated 写；验证：`shared-workspace-claim.js` 接底座 HTTP；`#acquireSharedClaim`/`#releaseSharedClaim` 挂在 solo+pod spawn 与全部 stop 路径；失联靠服务端 TTL 可夺（服务侧已验证）。
-- [x] 2.3 共享工作区沿用既有 quota guardrail；验证：`checkWorkspaceQuotas` 对 shared 用共同 root 计量；既有 `quota guard` 测试绿。
+- [ ] 2.1 data-workspace descriptor 增加 `shared` 变体，成员落到同一权威目录而非私有 home；验证：两成员写读同一文件；未声明 shared 的部署通过既有等价测试（逐字节）。
+- [ ] 2.2 runner 代成员持认领、续心跳、完工释放；认领不可得时报告且不执行 gated 写；验证：冲突认领被拒、崩溃成员租约到期后可夺、正常完工立即可再认领。
+- [ ] 2.3 共享工作区沿用既有 quota guardrail（超限报 meter + fleet event，不删数据不挡回合）；验证：超限场景。
 
 ## 3. agent-fleet-orchestration 接入
 
-- [x] 3.1 共享工作区声明：pack pod 有任一成员声明 shared → 整 pod 落到共同 root；验证：`materializePackHome: a shared-declaring member points the pod dataDir at the shared root`（新）；未声明 pod 路径既有测试绿。
-- [x] 3.2 handoff 产物路径解析到共享工作区相对路径：**部分达成，余量有意留作后续**——共享盘已使产物天然落在同一目录，下游按相对路径即可取（本 change 的范围达成）；显式的 handoff 路径改写属 orchestration 层的路径渲染，明确不属本 change，留作后续（非遗漏）。
+- [ ] 3.1 orchestration 段增加可选共享工作区引用，声明同该工作区的岗位视为共享盘；未声明逐字节等价；验证：两岗共读共写、未声明等价。
+- [ ] 3.2 handoff 产物路径解析到共享工作区相对路径；非共享 handoff 行为不变；验证：共享场景下游可直接取用产物。
 
 ## 4. 萬星借用接入
 
@@ -23,4 +23,4 @@
 
 ## 5. 验收
 
-- [x] 5.1 端到端（2026-11-30 实测）：Mac(claude)+cheap9(claude 经 mesh 网关)+windows(qwen)；Mac/cheap9 各认领一单元并**并发真跑 LLM 往同一共享盘写报告**（两份均落地）；windows 抢 Mac 持有单元 **denied**。发现并修 `fdmac` 的 `FDMAC_ROOT` 硬编码缺陷（0.7.1）。
+- [x] 5.1 端到端（2026-11-30 实测）：Mac(claude) + cheap9(claude，经 mesh 网关) + windows(qwen) 三方；Mac/cheap9 各认领一单元并**并发真跑 LLM 往同一共享盘写报告**（两份均落地）；windows 抢 Mac 持有的单元 **denied**（修复 fdmac 的 FDMAC_ROOT 硬编码后）。发现并修复 `fdmac` root 不可配的真缺陷（0.7.1）。

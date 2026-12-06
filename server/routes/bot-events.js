@@ -102,24 +102,12 @@ export function registerBotEventRoutes(ctx) {
 
     // Replay guard: fd-bot resends a message whose delivery outcome was
     // unknown (it crashed mid-delivery). Same (binding, platform message) means
-    // the same event — acknowledge without running it twice. The claim is
-    // written before the work so a true replay cannot run twice, but any answer
-    // that tells fd-bot to RETRY must drop it first: otherwise the retry lands
-    // on its own claim, is read as a duplicate, and the message is lost.
+    // the same event — acknowledge without running it twice.
     const messageId = String(envelope.platformMessageId ?? "").trim();
-    const canClaim = Boolean(messageId) && typeof ctx.db?.claimBotEvent === "function";
-    if (canClaim && !ctx.db.claimBotEvent(bot.id, messageId)) {
+    if (messageId && typeof ctx.db?.claimBotEvent === "function" && !ctx.db.claimBotEvent(bot.id, messageId)) {
       console.log(`[bot-events] duplicate ${messageId} for "${bot.name}"; acknowledged without re-running`);
       return res.status(200).json({ ok: true, note: "duplicate" });
     }
-    const releaseClaim = () => {
-      if (!canClaim) return;
-      try {
-        ctx.db.releaseBotEvent?.(bot.id, messageId);
-      } catch (e) {
-        console.warn(`[bot-events] claim release failed for ${messageId}: ${e?.message || e}`);
-      }
-    };
 
     // The bridge takes precedence exactly as it does on the legacy path: a bot
     // bound to a room/team account hands the message to the room instead of
@@ -176,23 +164,16 @@ export function registerBotEventRoutes(ctx) {
       let relayed = false;
       let row;
       try {
-        row = rawDb
+        const row = rawDb
           .prepare("SELECT platform, chat_key, bot_id FROM thread_bridges WHERE chatwoot_account = ? AND conversation_id = ?")
           .get(account, conversation);
-      } catch (e) {
-        // Without the destination we cannot claim "delivered"; ask for a retry.
-        releaseClaim();
-        console.warn(`[bot-events] human reply lookup failed: ${e?.message || e}`);
-        return res.status(503).json({ error: "human reply lookup failed", retry: true });
-      }
-      if (row?.bot_id && row?.chat_key) {
-        try {
-          const { appendMessage } = await import("../../lib/thread-history.js");
-          appendMessage(rawDb, { surface: row.platform, threadKey: row.chat_key, role: "human", text });
-        } catch (e) {
-          console.warn(`[bot-events] human history write failed: ${e?.message || e}`);
-        }
-        try {
+        if (row?.bot_id && row?.chat_key) {
+          try {
+            const { appendMessage } = await import("../../lib/thread-history.js");
+            appendMessage(rawDb, { surface: row.platform, threadKey: row.chat_key, role: "human", text });
+          } catch (e) {
+            console.warn(`[bot-events] human history write failed: ${e?.message || e}`);
+          }
           await sendTo(row.bot_id, row.chat_key, text);
           relayed = true;
         } catch (e) {

@@ -64,9 +64,6 @@ export function ChatPage({ send, onToggleNav }: Props) {
   const domainParam = domainEntry.domain;
   const promptParam = domainEntry.prompt;
   const autoSend = domainEntry.autosend;
-  // Trial handoff context (conversational-build-and-trial 3.5): the host page
-  // declares it in the URL; it rides every prompt until the user clears it.
-  const [entryCtx, setEntryCtx] = useState<string | null>(domainEntry.context);
   const presetAgent = deeplink.preset || null;
   // Opt-in specialist offered by the dock (embed): not switched until clicked.
   const [manualAgent, setManualAgent] = useState<string | null>(null);
@@ -157,9 +154,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
         viewSummary: hostCtx?.viewSummary,
         selection,
       }
-    : entryCtx
-      ? { line: t("chat.trialContextLine", { defaultValue: "试用来源" }), page: entryCtx }
-      : null;
+    : null;
   const hostContextRef = useRef(promptHostContext);
   hostContextRef.current = promptHostContext;
   // Every prompt leaving this page carries the current host context (B1). One
@@ -654,44 +649,65 @@ export function ChatPage({ send, onToggleNav }: Props) {
           </button>
         </div>
       )}
-      {!shellEnabled && copilotContextBar}
-      {/* Trial context bar (conversational-build-and-trial 3.5): what the host
-          page told us, visible and clearable; clearing stops the prefix on the
-          very next prompt (the ref above reads this state). */}
-      {!embedMode && entryCtx && (
+      {embedMode && (boardLine || presetAgent || packCtx) && (
         <div
-          data-testid="trial-context-bar"
+          data-testid="copilot-context-bar"
           className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-muted px-3 py-1.5 text-xs text-muted-foreground"
         >
-          <span>{t("chat.trialContext", { defaultValue: "来自" })}: {entryCtx}</span>
-          {!isEmpty && (
+          {boardLine && (
+            <span data-testid="copilot-context-board">
+              {t("copilot.context", { defaultValue: "正在看" })}: {boardLine}
+            </span>
+          )}
+          {packCtx && (
+            <span data-testid="copilot-context-pack">
+              {t("copilot.pack")}: {packCtx.name} v{packCtx.version}
+            </span>
+          )}
+          {focusTarget ? (
+            focused ? (
+              <span data-testid="copilot-focus" data-state="focused">
+                {t("copilot.focused", { defaultValue: "聚焦预设" })}: {focusedName}
+              </span>
+            ) : focusRejected ? (
+              <span data-testid="copilot-focus" data-state="rejected" className="inline-flex items-center gap-1">
+                {t("copilot.focusRejected", { defaultValue: "主对话正在回答，暂未聚焦" })}
+                <button
+                  type="button"
+                  data-testid="copilot-focus-retry"
+                  onClick={() => setFocusAttempt((n) => n + 1)}
+                  className="rounded border border-border px-1.5 py-0.5 hover:bg-background hover:text-foreground"
+                >
+                  {t("copilot.focusRetry", { defaultValue: "重试" })}
+                </button>
+              </span>
+            ) : (
+              <span data-testid="copilot-focus" data-state="pending">
+                {t("copilot.focusPending", { defaultValue: "正在切换到聚焦预设…" })}
+              </span>
+            )
+          ) : null}
+          {boardLine && (
             <button
               type="button"
-              data-testid="trial-to-build"
+              data-testid="copilot-clear-context"
               onClick={() => {
-                // The creation surface lives on the supply domain (studio-origin):
-                // a 壹座-local /studio is retired. Hand the context over in the
-                // supply-studio deep link, in its own tab.
-                window.open(studioHref(`?new=agent&prompt=${encodeURIComponent(entryCtx)}`), "_blank", "noopener");
+                // Clear BOTH sources of the board context (B1): the dock's
+                // message already landed in state, so deleting the URL alone
+                // would leave the bar and the outgoing prefix unchanged —
+                // exactly the "hides the UI but keeps sending" failure the
+                // spec forbids. The preset segment is untouched.
+                setHostCtx(null);
+                setPackCtx(null);
+                const url = new URL(window.location.href);
+                url.searchParams.delete("board");
+                window.history.replaceState({}, "", url.toString());
               }}
-              className="rounded px-2 py-1 hover:bg-background hover:text-foreground"
+              className="ml-auto rounded px-2 py-0.5 hover:bg-background hover:text-foreground"
             >
-              {t("chat.trialToBuild", { defaultValue: "基于这个继续构建" })}
+              {t("copilot.clearContext", { defaultValue: "清除" })}
             </button>
           )}
-          <button
-            type="button"
-            data-testid="trial-clear-context"
-            onClick={() => {
-              setEntryCtx(null);
-              const url = new URL(window.location.href);
-              url.searchParams.delete("ctx");
-              window.history.replaceState({}, "", url.toString());
-            }}
-            className="ml-auto rounded px-2 py-0.5 hover:bg-background hover:text-foreground"
-          >
-            {t("chat.trialClearContext", { defaultValue: "清除" })}
-          </button>
         </div>
       )}
       {/* A dropped socket used to be legible only in the sidebar's 6px status

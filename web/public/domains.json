@@ -62,6 +62,23 @@
         "name_en": "Lex",
         "url": "https://lex.finddatatech.cloud/"
       },
+      "faces": [
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/fd-legal-search-mcp/",
+          "verified_at": "2026-09-09"
+        },
+        {
+          "kind": "web",
+          "url": "https://lex.finddatatech.cloud/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "workspace",
+          "url": "https://platform.finddatatech.cloud/login?domain=serious-text&prompt=%E6%9F%A5%E3%80%8A%E4%B8%AD%E5%8D%8E%E4%BA%BA%E6%B0%91%E5%85%B1%E5%92%8C%E5%9B%BD%E8%A1%8C%E6%94%BF%E5%A4%84%E7%BD%9A%E6%B3%95%E3%80%8B%E7%AC%AC%E4%B8%89%E5%8D%81%E4%BA%8C%E6%9D%A1%E5%85%B3%E4%BA%8E%E4%BB%8E%E8%BD%BB%E3%80%81%E5%87%8F%E8%BD%BB%E5%A4%84%E7%BD%9A%E7%9A%84%E8%A7%84%E5%AE%9A%EF%BC%8C%E7%BB%99%E5%87%BA%E6%9D%A5%E6%BA%90%E4%B8%8E%E6%95%88%E5%8A%9B%E7%8A%B6%E6%80%81%E3%80%82",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "access": "public",
       "intro": "法律与政务检索常只给关键词，不给文书口径和出处。你会拿到：按文书口径检索的条文/决定书/公文、可引用的出处、直接可用的检索预设。",
       "intro_en": "Legal and government search often returns keywords without caliber or provenance. You get statutes, decisions and official documents by document caliber, citable provenance, and ready retrieval presets.",
@@ -271,7 +288,104 @@
       "backing": {
         "kind": "pack",
         "packs": [
-          "识律 · 法律检索套件"
+          {
+            "packId": "zxuH617BsFnj1QQk81QY-A",
+            "displayName": "识律 · 法律检索套件",
+            "role": "检索",
+            "requirement": "required"
+          },
+          {
+            "packId": "mfaIAXHRVFQJaXPXyiAzKQ",
+            "displayName": "识律 · 合同审查套件",
+            "role": "审查",
+            "requirement": "optional"
+          },
+          {
+            "packId": "rz-ebXHD5astVGcyqlhmqA",
+            "displayName": "识律 · 民事诉讼套件",
+            "role": "诉讼",
+            "requirement": "optional"
+          },
+          {
+            "packId": "UzMQPvaZqdmpluQsbY-eng",
+            "displayName": "识律 · 刑事辩护套件",
+            "role": "辩护",
+            "requirement": "optional"
+          },
+          {
+            "packId": "ndVkyAg2NfIVXg7oSDAWxw",
+            "displayName": "识律 · 劳动法套件",
+            "role": "劳动",
+            "requirement": "optional"
+          },
+          {
+            "packId": "3uOELnBMA6WiWSTQxrV93g",
+            "displayName": "识律 · 诉讼文书套件",
+            "role": "文书",
+            "requirement": "optional"
+          },
+          {
+            "packId": "ga7V-ooqKKzTRcnZeoqdOw",
+            "displayName": "识律 · 政心政策解读套件",
+            "role": "政策",
+            "requirement": "optional"
+          },
+          {
+            "packId": "LPHBHv2K-Su5GjlQu9W5Hg",
+            "displayName": "识律 · 法律自助套件",
+            "role": "自助",
+            "requirement": "optional"
+          }
+        ],
+        "packBindings": [
+          {
+            "packId": "zxuH617BsFnj1QQk81QY-A",
+            "displayName": "识律 · 法律检索套件",
+            "role": "检索",
+            "requirement": "required"
+          },
+          {
+            "packId": "mfaIAXHRVFQJaXPXyiAzKQ",
+            "displayName": "识律 · 合同审查套件",
+            "role": "审查",
+            "requirement": "optional"
+          },
+          {
+            "packId": "rz-ebXHD5astVGcyqlhmqA",
+            "displayName": "识律 · 民事诉讼套件",
+            "role": "诉讼",
+            "requirement": "optional"
+          },
+          {
+            "packId": "UzMQPvaZqdmpluQsbY-eng",
+            "displayName": "识律 · 刑事辩护套件",
+            "role": "辩护",
+            "requirement": "optional"
+          },
+          {
+            "packId": "ndVkyAg2NfIVXg7oSDAWxw",
+            "displayName": "识律 · 劳动法套件",
+            "role": "劳动",
+            "requirement": "optional"
+          },
+          {
+            "packId": "3uOELnBMA6WiWSTQxrV93g",
+            "displayName": "识律 · 诉讼文书套件",
+            "role": "文书",
+            "requirement": "optional"
+          },
+          {
+            "packId": "ga7V-ooqKKzTRcnZeoqdOw",
+            "displayName": "识律 · 政心政策解读套件",
+            "role": "政策",
+            "requirement": "optional"
+          },
+          {
+            "packId": "LPHBHv2K-Su5GjlQu9W5Hg",
+            "displayName": "识律 · 法律自助套件",
+            "role": "自助",
+            "requirement": "optional"
+          }
         ],
         "recipe": null,
         "packBindings": [
@@ -388,6 +502,13 @@
         "name_en": "Ontology console",
         "url": "https://lawbench.finddatatech.cloud/"
       },
+      "faces": [
+        {
+          "kind": "web",
+          "url": "https://lawbench.finddatatech.cloud/",
+          "verified_at": "2026-11-29"
+        }
+      ],
       "access": "auth",
       "intro": "数据本体与法律知识图谱：实体与关系可机读。控制台在 lawbench，登录后可用。",
       "intro_en": "Data ontology and a legal knowledge graph, entities and relations machine-readable. The console lives in lawbench; sign in to use.",
@@ -584,6 +705,7 @@
       "backing": {
         "kind": "none",
         "packs": [],
+        "packBindings": null,
         "recipe": null
       },
       "faces": [
@@ -639,6 +761,18 @@
         "name_en": "Zhiyu",
         "url": "https://zhiyu.finddatatech.cloud/"
       },
+      "faces": [
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/fd-sentiment/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "web",
+          "url": "https://zhiyu.finddatatech.cloud/",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "access": "public",
       "intro": "批量情感评分只给分数，复核时找不到依据。你会拿到：按条返回的评分、每条带来源、可按批次回看的页面。",
       "intro_en": "Batch sentiment often returns a score with no way to audit it. You get per-item scores, a source on every result, and batch review.",
@@ -847,6 +981,7 @@
         "packs": [
           "情报舆情团队"
         ],
+        "packBindings": null,
         "recipe": null
       },
       "faces": [
@@ -907,6 +1042,13 @@
         "name_en": "law-bench",
         "url": "https://lawbench.finddatatech.cloud/"
       },
+      "faces": [
+        {
+          "kind": "web",
+          "url": "https://lawbench.finddatatech.cloud/",
+          "verified_at": "2026-11-29"
+        }
+      ],
       "access": "auth",
       "intro": "law-bench 评测法律/政务/数据本体三域，可列评测批次与领域。登录后可用。",
       "intro_en": "law-bench evaluates legal, government and ontology domains, listing batches by domain. Sign in to use.",
@@ -1107,6 +1249,7 @@
         "packs": [
           "评测团队"
         ],
+        "packBindings": null,
         "recipe": null
       },
       "faces": [
@@ -1162,6 +1305,18 @@
         "name_en": "Data series · research series and alerts",
         "url": "https://mcp.finddatatech.cloud/fd-daas-mcp/"
       },
+      "faces": [
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/fd-daas-mcp/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "workspace",
+          "url": "https://platform.finddatatech.cloud/login?domain=investment-research&prompt=%E5%88%97%E5%87%BA%E6%9C%80%E8%BF%91%E7%9A%84%E6%8A%95%E7%A0%94%E6%95%B0%E6%8D%AE%E7%B3%BB%E5%88%97%EF%BC%8C%E5%B9%B6%E6%8C%87%E5%87%BA%E5%85%B6%E4%B8%AD%E4%B8%80%E4%B8%AA%E5%BD%93%E5%89%8D%E5%B8%A6%E5%91%8A%E8%AD%A6%E7%9A%84%E7%B3%BB%E5%88%97%E3%80%82",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "access": "tool",
       "intro": "要引一条数据，得自己凑工具、口径和来源。你会拿到：一句话问到的指标值与来源、按系列订阅的告警、与取数同源的看板。先用一句「列出最近的投研数据系列」试。",
       "intro_en": "Getting one citable row means assembling the tool, caliber and source yourself. You get an indicator value with its source in one line, per-series alerts, and dashboards on the same caliber. Try “list the recent research data series”.",
@@ -1380,6 +1535,7 @@
           "柏讯 · 投研三镜头",
           "数据 · 自助分析"
         ],
+        "packBindings": null,
         "recipe": null
       },
       "faces": [
@@ -1440,6 +1596,23 @@
         "name_en": "Paper trading",
         "url": "https://paper.finddatatech.cloud/"
       },
+      "faces": [
+        {
+          "kind": "facet_pack",
+          "url": "https://facet.finddatatech.cloud/#/packs/DydB2cal-M9l91IMJYHshA",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/virtual/quant/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "product",
+          "url": "https://paper.finddatatech.cloud/register",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "access": "public",
       "intro": "回测和真实交易之间缺一个能安全折腾的地方。你会拿到：注册即用的模拟账户、真实成交价与持仓、52 个带计算证据的量化工具。先用一句「买入 100 股 600519」试。",
       "intro_en": "There is no safe place between backtest and a real broker. You get a paper account on signup, real fills and positions, and 52 quant tools with computation evidence. Try “buy 100 shares of 600519”.",
@@ -1678,6 +1851,7 @@
         "packs": [
           "柏讯 · 模拟交易套件"
         ],
+        "packBindings": null,
         "recipe": null
       },
       "faces": [
@@ -1743,6 +1917,23 @@
         "name_en": "Zhengxin",
         "url": "https://zhengxin.finddatatech.cloud/"
       },
+      "faces": [
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/fd-info/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/virtual/zhengxin/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "web",
+          "url": "https://zhengxin.finddatatech.cloud/",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "access": "public",
       "intro": "政务信息源多、口径不一，某个源停更几天后才发现。你会拿到：按来源看的信息流与水位、实时来源健康、政体指标与实体档案。",
       "intro_en": "Government streams are many and uneven; a stopped source is noticed days later. You get per-source streams and volume, live source health, and regime indicators with entity profiles.",
@@ -1953,6 +2144,7 @@
           "识律政心监测团队",
           "柏讯 · 政策传导"
         ],
+        "packBindings": null,
         "recipe": null
       },
       "faces": [
@@ -2018,6 +2210,13 @@
         "name_en": "Marketing",
         "url": "https://marketing.finddatatech.cloud/"
       },
+      "faces": [
+        {
+          "kind": "web",
+          "url": "https://marketing.finddatatech.cloud/",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "access": "public",
       "intro": "信号、线索、战役各在一套系统，来了没人接、跟丢、复盘对不上。你会拿到：一条链路上的信号→线索→战役、经出口层取回的境外采购信号、能承接咨询的客服台。",
       "intro_en": "Signals, leads and campaigns sit in separate systems. You get one signal-to-lead-to-campaign path, overseas procurement signals through the egress layer, and a support desk that takes inquiries.",
@@ -2223,6 +2422,7 @@
       "backing": {
         "kind": "none",
         "packs": [],
+        "packBindings": null,
         "recipe": null
       },
       "faces": [
@@ -2278,6 +2478,13 @@
         "name_en": "Qicai · education material catalog",
         "url": "https://qicai.finddatatech.cloud/"
       },
+      "faces": [
+        {
+          "kind": "product",
+          "url": "https://qicai.finddatatech.cloud/",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "access": "none",
       "intro": "教育不缺内容，缺可信来源：每条素材带许可层、可回访来源与采集时间。人可在网页检索与订阅；智能体经匿名只读 MCP 取同一份记录。商业平台只存元数据与外链，不取正文。",
       "intro_en": "Education does not lack content; it lacks trustworthy sources. Every item carries a license tier, a re-checkable source and an ingestion time. People search and subscribe on the web; agents get the same records through the anonymous read-only MCP. Commercial platforms are catalogued as metadata plus external link only — no body text is taken.",
@@ -2484,6 +2691,7 @@
       "backing": {
         "kind": "none",
         "packs": [],
+        "packBindings": null,
         "recipe": null
       },
       "faces": [
@@ -2539,6 +2747,18 @@
         "name_en": "Facet market",
         "url": "https://facet.finddatatech.cloud/"
       },
+      "faces": [
+        {
+          "kind": "web",
+          "url": "https://facet.finddatatech.cloud/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/facet-market/",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "access": "public",
       "intro": "技能、MCP 和角色散在配置里，客户没有免登的市场先看。你会拿到：143 个可匿名浏览的 pack、按物种与分类筛选、可订阅安装的套装。",
       "intro_en": "Skills, MCP servers and personas are scattered; customers have no no-login market to browse. You get 143 anonymously browsable packs, filters by species and category, and installable bundles.",
@@ -2756,6 +2976,7 @@
         "packs": [
           "谦面市场助手"
         ],
+        "packBindings": null,
         "recipe": null
       },
       "faces": [
@@ -3059,6 +3280,28 @@
         "name_en": "Juchuang",
         "url": "https://juchuang.finddatatech.cloud/"
       },
+      "faces": [
+        {
+          "kind": "web",
+          "url": "https://juchuang.finddatatech.cloud/",
+          "verified_at": "2026-12-01"
+        },
+        {
+          "kind": "web",
+          "url": "https://juchuang.finddatatech.cloud/workbench",
+          "verified_at": "2026-12-01"
+        },
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/vaas-wanxing/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "web",
+          "url": "https://wanxing.finddatatech.cloud/",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "access": "login",
       "intro": "做一条图生视频要串多个服务、处理鉴权和轮询。你会拿到：剧本→分镜→生成提示词的结构化路径，真实渲染出片，以及可核的产物与提示词。",
       "intro_en": "Image-to-video means stitching services, auth and polling. You get a structured script-to-shot-to-prompt path, a real rendered video, and verifiable outputs and prompts.",
@@ -3268,12 +3511,6 @@
           "caption_zh": "真实图生视频成片：首帧=第 0 镜生成图，VAAS 图生视频（seedance-grok）产出 4.04s 960×960 mp4。",
           "caption_en": "Real image-to-video: first frame = shot-0 generated image; VAAS image-to-video (seedance-grok) produced a 4.04s 960×960 mp4.",
           "as_of": "2026-12-01"
-        },
-        "channel_evidence": {
-          "product": {
-            "verified_at": "2026-11-30",
-            "evidence": "product: juchuang.finddatatech.cloud 200"
-          }
         }
       },
       "status": {
@@ -3295,6 +3532,7 @@
           "萬星 · 视频制作套件",
           "萬星 · 本地内容发布套件"
         ],
+        "packBindings": null,
         "recipe": null
       },
       "faces": [
@@ -3365,6 +3603,18 @@
         "name_en": "Wanxing",
         "url": "https://wanxing.finddatatech.cloud/"
       },
+      "faces": [
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/vaas-wanxing/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "web",
+          "url": "https://wanxing.finddatatech.cloud/",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "access": "login",
       "intro": "把 agent 变成可调用服务，要自己处理部署、驻留、门面、鉴权和计费。你会拿到：服务目录与语音模型、按调用计量的部署、控制台的用量与结算。",
       "intro_en": "Turning an agent into a callable service means deployment, hosting, facade, auth and metering. You get a service catalog and voice models, metered deployment, and usage/settlement in the console.",
@@ -3573,6 +3823,7 @@
         "packs": [
           "萬星机群运营团队"
         ],
+        "packBindings": null,
         "recipe": null
       },
       "faces": [
@@ -3633,6 +3884,7 @@
         "name_en": "Platform",
         "url": "https://platform.finddatatech.cloud/"
       },
+      "faces": [],
       "access": "login",
       "intro": "壹座是 AI 执行底座：组建、管理、运行智能体团队与工作面。需登录（当前无自助注册/只读演示 workspace）。",
       "intro_en": "Base is the AI execution base: build, manage and run agent teams and work surfaces. Needs sign-in (no self-serve signup / read-only demo workspace yet).",
@@ -3784,6 +4036,7 @@
         "packs": [
           "平台指南"
         ],
+        "packBindings": null,
         "recipe": null
       },
       "distinct": {
@@ -3832,6 +4085,23 @@
         "name_en": "ERP board",
         "url": "https://erp.finddatatech.cloud/"
       },
+      "faces": [
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/fd-erp-ledger-mcp/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "web",
+          "url": "https://erp.finddatatech.cloud/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "workspace",
+          "url": "https://platform.finddatatech.cloud/login?domain=erp&prompt=%E6%9F%A5%E4%B8%80%E4%B8%8B%E6%BC%94%E7%A4%BA%E7%A7%9F%E6%88%B7%E7%9A%84%E7%A7%91%E7%9B%AE%E4%BD%99%E9%A2%9D%EF%BC%8C%E5%B9%B6%E8%A7%A3%E9%87%8A%E8%AE%A2%E5%8D%95%E3%80%81%E6%94%B6%E6%AC%BE%E3%80%81%E5%BA%93%E5%AD%98%E4%B8%89%E6%96%B9%E5%A6%82%E4%BD%95%E5%AF%B9%E4%B8%8A%E3%80%82",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "access": "public",
       "intro": "订单、收款、库存各记各的账，月底对不上；换行业又要重做科目。你会拿到：可查的科目余额、跨境/餐饮/仓配对账模板、三方同口径对账。",
       "intro_en": "Orders, payments and inventory are booked separately and fail to reconcile; a new industry means rebuilding the chart of accounts. You get queryable balances, reconciliation templates, and one caliber across the three.",
@@ -4075,6 +4345,7 @@
           "ERP 账本内核能力包",
           "ERP 订单到收款团队"
         ],
+        "packBindings": null,
         "recipe": null
       },
       "faces": [
@@ -4140,6 +4411,23 @@
         "name_en": "Demo storefront",
         "url": "https://erp.finddatatech.cloud/shop/"
       },
+      "faces": [
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/fd-erp-ledger-mcp/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "web",
+          "url": "https://erp.finddatatech.cloud/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "product",
+          "url": "https://platform.finddatatech.cloud/shop/acme/products",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "access": "web",
       "intro": "自有店面要么绑死平台，要么没有匿名可读的商品面。你会拿到：匿名可读的商品目录 API、真实在售 SKU 与价格、按精确路径隔离的租户读面。",
       "intro_en": "A self-owned storefront is either locked to a platform or has no anonymous product surface. You get an anonymous catalog API with live SKUs and prices, isolated per tenant.",
@@ -4343,6 +4631,7 @@
       "backing": {
         "kind": "none",
         "packs": [],
+        "packBindings": null,
         "recipe": null
       },
       "faces": [

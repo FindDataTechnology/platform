@@ -549,11 +549,7 @@
       "newChatHint": "Starts in a new chat"
     },
     "loadingEarlier": "Loading…",
-    "backToBottom": "Back to bottom",
-    "trialContext": "From",
-    "trialContextLine": "Trial context",
-    "trialClearContext": "Clear",
-    "trialToBuild": "Build on this"
+    "backToBottom": "Back to bottom"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -2121,7 +2117,7 @@
     "loading": "Loading resources…",
     "loadMore": "Load more",
     "error": "Could not load the library: {{message}}",
-    "empty": "Results you produce in chat — a chart, a document, a saved answer — land here automatically.",
+    "empty": "No artifacts yet",
     "emptyFiltered": "No resources match this filter.",
     "chartUnrenderable": "This chart could not be rendered.",
     "kind": {
@@ -2868,7 +2864,6 @@
       "files": "{{count}} auxiliary files",
       "filesWithScripts": "{{count}} auxiliary files (scripts: {{scripts}})",
       "nextHintCluster": "Installed. Jump into the chat with the whole group — the lead role is already selected for you.",
-      "trialContext": "From pack {{id}}",
       "openChatCluster": "Open chat & load group",
       "bot": "Bot",
       "connector": {
@@ -3449,8 +3444,7 @@
           "skills": "Skills",
           "fleet": "Team structure (fleet)"
         },
-        "skillsNote": "Skills from AI drafting can't be adopted yet — edit them in the document's skills bucket.",
-        "history": "Earlier drafts"
+        "skillsNote": "Skills from AI drafting can't be adopted yet — edit them in the document's skills bucket."
       },
       "library": {
         "search": "Search documents",

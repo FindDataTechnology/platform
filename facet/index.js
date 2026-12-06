@@ -204,11 +204,9 @@ registerSameNamePublishGate(app, { registry, resolveUser });
 // fleets.db — no platform proxy. Organization only: nothing here dispatches a
 // turn or starts an executor. Mounted BEFORE registerPackRoutes so the more
 // specific `/api/fleets/*` paths match first.
-const fleetDb = createFleetDatabase({ file: FLEET_DB_FILE });
 registerFleetRoutes(app, {
   resolveUser,
   dataRoot: DATA_ROOT,
-  fleetDb,
   adminGroups,
   registry,
   // Read-only run-domain client: pulls run blocks for a linked fleet. Unset
@@ -216,11 +214,6 @@ registerFleetRoutes(app, {
   // honestly to organization-only — the facet stays readable with 壹座 down.
   runClient: createRunBridgeClient(),
 });
-
-// Workbench read face (fleet-work-visibility): one aggregation over wave
-// reviews, escalations and run bookkeeping. Read-only by spec — it writes no
-// table. Mounted next to the fleet routes because it reads the same fleets.db.
-registerWorkbenchRoute(app, { resolveUser, fleetDb });
 
 // Solution projection API (read-only domain details + install state + evidence placeholder).
 registerSolutionRoutes(app, {

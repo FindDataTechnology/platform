@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -242,7 +242,7 @@ export function ZhiyuPage() {
   const roomRow = (room: RoomRow) => (
     <button
       type="button"
-      className="group flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       onClick={() => navigate(`/zhiyu/${room.id}`)}
     >
       <span className="min-w-0">
@@ -255,13 +255,11 @@ export function ZhiyuPage() {
           })}
         </span>
       </span>
-      <span className="flex shrink-0 items-center gap-2">
-        <StatusPill
-          status={roomStatus(room.status)}
-          label={t(`zhiyu.status.${room.status}`)}
-        />
-        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/0 transition-colors group-hover:text-muted-foreground" aria-hidden="true" />
-      </span>
+      <StatusPill
+        status={roomStatus(room.status)}
+        label={t(`zhiyu.status.${room.status}`)}
+        className="shrink-0"
+      />
     </button>
   );
 
@@ -281,7 +279,7 @@ export function ZhiyuPage() {
     >
       <div className="space-y-4 pb-4">
         {error && (
-          <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-foreground">{error}</div>
+          <div className="rounded-md border border-status-failed/40 bg-card px-3 py-2 text-sm text-status-failed">{error}</div>
         )}
 
         {invites.length > 0 && (

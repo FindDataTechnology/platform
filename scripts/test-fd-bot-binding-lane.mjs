@@ -68,26 +68,10 @@ test("ensureFdBotBinding posts the binding and stores the returned id", async ()
   assert.equal(updated.fdBotBindingId, "b_created_1");
 });
 
-test("every internal fd-bot call carries the deployment key on BOTH headers", async () => {
-  const seen = [];
-  const fetchImpl = async (url, init) => {
-    seen.push({ url, headers: init.headers });
-    return new Response(JSON.stringify({ outbound: {} }), { status: 200 });
-  };
-  await capabilityFromFdBot({ fdBotBindingId: "b_x" }, { fetchImpl });
-  await getBinding("b_x", { fetchImpl });
-  await sendThrough({ bindingId: "b_x", chatKey: "c", text: "hi", fetchImpl });
-  assert.equal(seen.length, 3);
-  for (const call of seen) {
-    assert.equal(call.headers["x-fd-bot-internal-token"], "mgmt-secret", call.url);
-    assert.equal(call.headers.authorization, "Bearer mgmt-secret", `${call.url}: Bearer for pre-2.2 fd-bot`);
-  }
-});
-
 test("inside a hosted cell the binding carries that cell as its tenant", async () => {
   const bot = newBot();
   let seen = null;
-  const fetchImpl = async (_url, init) => {
+  const fetchImpl = async (url, init) => {
     seen = { body: JSON.parse(init.body) };
     return new Response(JSON.stringify({ id: "b_created_2" }), { status: 200 });
   };

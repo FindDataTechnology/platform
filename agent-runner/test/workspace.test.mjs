@@ -15,7 +15,7 @@ import path from "node:path";
 
 import { composeDescriptor } from "../../lib/agent-serving.js";
 import { validatePackManifest } from "../../lib/pack-manifest.js";
-import { materializeAgentHome, materializePackHome, workspaceChildEnv } from "../compose.js";
+import { materializeAgentHome, workspaceChildEnv } from "../compose.js";
 import { ChildManager } from "../manager.js";
 
 const tmpRoots = [];
@@ -159,79 +159,6 @@ await test("workspaceChildEnv: enabled → AGENT_DATA_DIR (+ AGENT_DATA_QUOTA_MB
   assert.equal(noQuota.AGENT_DATA_QUOTA_MB, undefined);
   const legacy = { LLM_API_KEY: "x" };
   assert.equal(workspaceChildEnv({ dataDir: null }, legacy), legacy, "legacy env passes through untouched");
-});
-
-// ── Shared workspace (openspec: shared-agent-workspace) ─────────────────────
-await test("workspaceChildEnv: shared workspace adds FD_WORKSPACE_TENANT/UNIT only when a service is configured", () => {
-  const spec = { dataDir: "/shared/root", sharedWorkspace: { root: "/shared/root", tenant: "alice", unit: "u1" } };
-  // contract env name (WORKSPACE_SERVICE_URL) also arms the member env
-  const withContract = workspaceChildEnv(spec, { WORKSPACE_SERVICE_URL: "http://h:1" });
-  assert.equal(withContract.FD_WORKSPACE_TENANT, "alice");
-  assert.equal(withContract.FD_WORKSPACE_UNIT, "u1");
-  // legacy FD_ alias still works (BYO deployments)
-  const withSvc = workspaceChildEnv(spec, { FD_WORKSPACE_SERVICE: "http://h:1" });
-  assert.equal(withSvc.AGENT_DATA_DIR, "/shared/root");
-  assert.equal(withSvc.FD_WORKSPACE_TENANT, "alice");
-  assert.equal(withSvc.FD_WORKSPACE_UNIT, "u1");
-  // no service → no workspace keys (private-data deployments unchanged)
-  const noSvc = workspaceChildEnv(spec, { LLM_API_KEY: "x" });
-  assert.equal(noSvc.FD_WORKSPACE_TENANT, undefined);
-  assert.equal(noSvc.AGENT_DATA_DIR, "/shared/root");
-});
-
-await test("composeDescriptor: shared workspace points dataDir at the shared root, not <home>/data", async () => {
-  const root = mkdtempSync(path.join(tmpdir(), "fdws-shared-"));
-  try {
-    const home = path.join(root, "home", "alice__bot");
-    mkdirSync(home, { recursive: true });
-    const sharedRoot = path.join(root, "shared");
-    mkdirSync(sharedRoot, { recursive: true });
-    const spec = await materializeAgentHome({
-      homeRoot: path.join(root, "home"),
-      agentKey: "alice__bot",
-      entry: {
-        metadata: {
-          workspace: { enabled: true, quotaMb: 0, shared: { root: sharedRoot, tenant: "alice", unit: "u1" } },
-        },
-        persona: "x",
-      },
-      skillContents: {},
-      mcpServers: [],
-    });
-    assert.equal(spec.dataDir, sharedRoot, "shared dataDir is the common root");
-    assert.deepEqual(spec.sharedWorkspace, { root: sharedRoot, tenant: "alice", unit: "u1" });
-    assert.equal(existsSync(path.join(home, "data")), false, "no private data/ dir is created for a shared workspace");
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-await test("materializePackHome: a shared-declaring member points the pod dataDir at the shared root", async () => {
-  const root = mkdtempSync(path.join(tmpdir(), "fdws-pod-"));
-  try {
-    const homeRoot = path.join(root, "home");
-    mkdirSync(homeRoot, { recursive: true });
-    const sharedRoot = path.join(root, "shared");
-    mkdirSync(sharedRoot, { recursive: true });
-    const memberSpecs = [
-      {
-        entry: {
-          metadata: {
-            packId: "p1", agentId: "m1", persona: "x",
-            workspace: { enabled: true, shared: { root: sharedRoot, tenant: "alice", unit: "pod-unit" } },
-          },
-        },
-      },
-      { entry: { metadata: { packId: "p1", agentId: "m2", persona: "y" } } },
-    ];
-    const spec = await materializePackHome({
-      homeRoot, packId: "p1", memberSpecs, mcpServers: [], seedHome: null,
-    });
-    assert.equal(spec.dataDir, sharedRoot, "pod writes to the shared root");
-    assert.deepEqual(spec.sharedWorkspace, { root: sharedRoot, tenant: "alice", unit: "pod-unit" });
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
 });
 
 // ── Sandbox writable root (spawn cwd = data dir) ────────────────────────────

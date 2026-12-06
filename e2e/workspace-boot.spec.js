@@ -122,32 +122,12 @@ function wsRoundtrip(base, message, want) {
   });
 }
 
-// The runtime's readiness is its own handshake: /api/ready answers as soon as
-// the HTTP server is up, which is EARLIER than the dsh child. Anything that
-// exercises a runtime path (set_workspace included) must wait for a request
-// the runtime itself answers. list_presets refuses with "initializing" until
-// then, so a successful roundtrip IS the signal.
-async function waitForDsh(base) {
-  const deadline = Date.now() + 150_000;
-  let last = null;
-  while (Date.now() < deadline) {
-    try {
-      return await wsRoundtrip(base, { type: "list_presets" }, "presets");
-    } catch (e) {
-      last = e;
-      await new Promise((r) => setTimeout(r, 500));
-    }
-  }
-  throw new Error(`dsh never became ready: ${last?.message ?? "timeout"}`);
-}
-
 test.describe("workspace boot resolution + persistence", () => {
   test.describe.configure({ mode: "serial", timeout: 400_000 });
 
   test("read-only switch rejected naming writability; switch persists", async () => {
     const srv = await startServer();
     try {
-      await waitForDsh(srv.base);
       // Read-only target: rejected up front, no restart, current unchanged.
       const roErr = await wsRoundtrip(srv.base, { type: "set_workspace", path: wsRo }, "error").catch(
         (e) => e,

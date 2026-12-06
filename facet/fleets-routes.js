@@ -602,50 +602,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
   // cadence/kpiSlots/harness; edges[] with kind/from/to by ref). Used by both
   // POST / (owner-typed) and POST /from-pack (pack-derived) — one write path,
   // one idByRef discipline, no second format.
-  // Build the member row objects + edge rows (with fresh ids, refs resolved to
-  // those ids) from a template's members/orchestration. Shared by first landing
-  // (createFleet + createMember/createEdge) and rebuild (replaceStructure) so
-  // the two paths can never drift in shape.
-  function buildStructure(members, orchestration) {
-    const idByRef = new Map();
-    const memberRows = [];
-    for (const [i, m] of (Array.isArray(members) ? members : []).entries()) {
-      if (!m || typeof m.title !== "string" || !m.title.trim()) continue;
-      const id = newId("fm");
-      if (typeof m.ref === "string" && m.ref) idByRef.set(m.ref, id);
-      memberRows.push({
-        id,
-        ref: typeof m.ref === "string" && m.ref ? m.ref : null,
-        title: m.title.trim(),
-        // parentRef resolves within the same payload; a forward reference is
-        // left null rather than guessed.
-        parentId: null, // filled below once all ids are known
-        _parentRef: typeof m.parentRef === "string" ? m.parentRef : null,
-        cadence: m.cadence && typeof m.cadence === "object" ? m.cadence : null,
-        kpiSlots: Array.isArray(m.kpiSlots) ? m.kpiSlots : [],
-        harness: typeof m.harness === "string" && m.harness ? m.harness : null,
-        // Declared target (facet-agui-run-and-review 5.1): a2a/existing-persona
-        // etc. Kept so an external A2A member can be identified in the console.
-        targetKind: typeof m.target?.kind === "string" ? m.target.kind : null,
-        targetId: m.target?.presetId ?? m.target?.id ?? null,
-        sortKey: i,
-      });
-    }
-    for (const row of memberRows) { row.parentId = row._parentRef ? (idByRef.get(row._parentRef) ?? null) : null; delete row._parentRef; }
-    const memberIds = new Set(memberRows.map((m) => m.id));
-    const edgeSource = Array.isArray(orchestration?.edges) ? orchestration.edges : [];
-    const edgeRows = [];
-    for (const [i, e] of edgeSource.entries()) {
-      if (!e || typeof e.kind !== "string" || !e.kind) continue;
-      const from = idByRef.get(e.from) ?? e.from;
-      const to = idByRef.get(e.to) ?? e.to;
-      if (!memberIds.has(from) || !memberIds.has(to)) continue;
-      edgeRows.push({ id: newId("fe"), kind: e.kind, from, to, sortKey: i });
-    }
-    return { memberRows, edgeRows };
-  }
-
-  function landFleet({ ownerEmail, name, members, edges, state = "paused", sourcePackId = null, sourcePackVersion = null, orchestration = null, workspace = null }) {
+  function landFleet({ ownerEmail, name, members, edges, state = "paused", sourcePackId = null, orchestration = null, workspace = null }) {
     const fleet = db.createFleet({
       id: newId("flt"),
       name,
@@ -653,8 +610,8 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       state,
       origin: "facet",
       sourcePackId,
-      sourcePackVersion,
-      // Shared workspace (openspec: shared-agent-workspace 4.1).
+      // Shared workspace (openspec: shared-agent-workspace 4.1): a fleet MAY
+      // declare { root, members }; posts share that disk. Absent => null.
       workspace: workspace && typeof workspace === "object" && typeof workspace.root === "string" && workspace.root ? workspace : null,
     });
     // Edges may arrive as `edges[]` (owner-typed POST /) or as
@@ -854,21 +811,8 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     const updates = {};
     if (typeof req.body?.name === "string" && req.body.name.trim()) updates.name = req.body.name.trim();
     if (typeof req.body?.state === "string") updates.state = req.body.state;
-    // State on a LINKED fleet reflects on the run domain (start/pause there),
-    // not only in the local row. Honest 502 on failure; a manual team keeps the
-    // local-only behaviour.
-    if (runClient && fleet.sourcePackId && (req.body?.state === "active" || req.body?.state === "paused")) {
-      const r = await runClient.setState({
-        ownerEmail: fleet.ownerEmail,
-        packId: fleet.sourcePackId,
-        state: req.body.state,
-        idempotencyKey: req.headers["x-facet-idempotency-key"] || null,
-      });
-      if (r.status === "error") {
-        return res.status(502).json({ error: "run domain state change failed", detail: r.error ?? r.status });
-      }
-    }
-    // Shared workspace (4.1): set/replace with {root,members}, or clear with null.
+    // Shared workspace (openspec: shared-agent-workspace 4.1): set/replace with
+    // {root,members}, or clear with null.
     if (Object.hasOwn(req.body ?? {}, "workspace")) {
       const w = req.body.workspace;
       updates.workspace = w && typeof w === "object" && typeof w.root === "string" && w.root ? w : null;

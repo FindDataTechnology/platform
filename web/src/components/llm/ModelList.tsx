@@ -108,7 +108,7 @@ export function ModelList({ providerId, models, discovery, onChanged }: Props) {
             return (
               <li
                 key={m}
-                className={`flex items-center justify-between gap-2 rounded-md px-3 py-1.5 text-xs ${active ? "bg-primary/8 ring-1 ring-primary/20" : "bg-muted/40"}`}
+                className="flex items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-1.5 text-xs"
               >
                 <span className="flex min-w-0 items-center gap-2 font-mono text-foreground">
                   {active && <Check className="h-3.5 w-3.5 shrink-0 text-success" data-testid="llm-default-check" />}

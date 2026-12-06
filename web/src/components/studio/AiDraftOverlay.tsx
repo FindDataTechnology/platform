@@ -13,10 +13,12 @@ import { AdoptPanel, draftFields, type DraftField } from "./AdoptPanel";
 
 export type { DraftField };
 
-export interface DraftHistoryTurn {
-  prompt: string;
-  draft: Record<string, unknown>;
-  at: number;
+export interface DraftField {
+  key: "name" | "description" | "persona" | "mcpServers" | "skills" | "fleet";
+  labelKey: string;
+  preview: string;
+  enabled: boolean;
+  disabledReasonKey?: string;
 }
 
 export function AiDraftOverlay({
@@ -25,7 +27,6 @@ export function AiDraftOverlay({
   busy,
   error,
   draft,
-  history = [],
   onRun,
   onClose,
   onAdopt,
@@ -35,7 +36,6 @@ export function AiDraftOverlay({
   busy: boolean;
   error: string | null;
   draft: Record<string, unknown> | null;
-  history?: DraftHistoryTurn[];
   onRun: () => void;
   onClose: () => void;
   onAdopt: (picked: Set<DraftField["key"]>, draft: Record<string, unknown>) => void;
@@ -54,18 +54,6 @@ export function AiDraftOverlay({
         </button>
       </div>
       <div className="flex-1 space-y-3 overflow-y-auto p-3">
-        {history.length > 0 && (
-          <div className="space-y-1" data-testid="studio-draft-history">
-            <p className="text-xs font-medium text-muted-foreground">{t("studio.workspace.draft.history")}</p>
-            <ul className="space-y-1">
-              {history.slice(-4).map((turn) => (
-                <li key={turn.at} className="truncate rounded-md bg-muted/40 px-2 py-1 text-xs text-foreground/80">
-                  {turn.prompt}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
         <textarea
           data-testid="ws-ai-draft-prompt"
           className="w-full rounded-md border border-border bg-background p-2 text-sm"
