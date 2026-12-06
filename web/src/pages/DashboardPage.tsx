@@ -93,10 +93,13 @@ export function DashboardPage() {
       bodyClassName="pt-4"
     >
       {error && (
-        <div className="mt-4 rounded-md border border-destructive/40 p-3 text-sm text-destructive" data-testid="system-status-error">
-          {t("systemStatus.loadFailed", { error })}
-          <button onClick={refresh} className="ml-2 underline">{t("systemStatus.retry")}</button>
-        </div>
+        <ErrorState
+          message={t("systemStatus.loadFailed", { error })}
+          onRetry={refresh}
+          retryLabel={t("systemStatus.retry")}
+          data-testid="system-status-error"
+          className="mt-4"
+        />
       )}
 
       {!status && loading && !error && <SkeletonList rows={4} />}

@@ -29,7 +29,7 @@ import { Switch } from "@/components/ui/switch";
 import { Upload } from "lucide-react";
 import { PublishChecklist } from "./PublishChecklist";
 import { buildChecklist, rowsFromRefusal } from "@/lib/publishChecklist";
-import { trialTarget, trialHandoffHref } from "@/lib/trialHandoff";
+import { trialTarget, trialHandoffHref, recordTrial } from "@/lib/trialHandoff";
 import { draftRelation } from "@/lib/draftRelation";
 
 const emptyEntries = { skills: [], mcpServers: [], agents: [] };

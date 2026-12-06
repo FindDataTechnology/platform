@@ -33,6 +33,7 @@ import { PackInstallReport } from "./PackInstallReport";
 import { FacadeMattersPanel } from "./FacadeMattersPanel";
 import { FleetTemplateWizard } from "./FleetTemplateWizard";
 import { promptsFor, type PackGuide } from "@/lib/packGuides";
+import { buildTrialHandoff, recordTrial, readTrial } from "@/lib/trialHandoff";
 import { publishPackInspection } from "@/lib/copilot-pack-context";
 import { useExtensionsStore } from "@/hooks/useExtensionsStore";
 import { fetchConsoleHandle, type ConsoleHandle } from "@/lib/fleet-owner-api";

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { DomainSolutionView } from "@/components/domain/DomainSolutionView";
-import { SkeletonList } from "@/components/ui/states-kit";
+import { SkeletonList, ErrorState } from "@/components/ui/states-kit";
 import { domainById, type DomainPayload } from "@/lib/domainsRender";
 
 export function DomainDetailPage() {
@@ -30,8 +30,8 @@ export function DomainDetailPage() {
 
   return (
     <div className="h-full overflow-y-auto px-4 pb-10 pt-6 md:px-6">
-      {err ? <p className="text-sm text-muted-foreground">{zh ? "领域目录暂时不可用。" : "The domain catalog is unavailable right now."}</p>
-        : !data ? <p className="text-sm text-muted-foreground">{zh ? "加载中…" : "Loading…"}</p>
+      {err ? <ErrorState message={t("domainsPage.detail.loadFailed", { defaultValue: zh ? "领域目录暂时不可用。" : "The domain catalog is unavailable right now." })} />
+        : !data ? <SkeletonList rows={3} />
         : !d ? <p className="text-sm text-muted-foreground">{zh ? "找不到这个领域。" : "Domain not found."}</p>
         : <DomainSolutionView d={d} onBack={() => navigate("/domains")} related={related} />}
     </div>
