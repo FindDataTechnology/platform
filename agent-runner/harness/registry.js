@@ -50,6 +50,22 @@ export function createHarnessRegistry({ acpCommands = {}, acpEnv = {}, log = con
     canonicalName(name) {
       return canonicalHarnessId(name);
     },
+    // Resolve a descriptor harness name (catalog id, alias, or runner-side
+    // name) to the name this runner hosts. The deploy gate compares both
+    // spaces through the catalog, so a descriptor carrying the catalog id
+    // (claude-code) must still bind to the runner's allowlisted name
+    // (acp-claude-code). Unknown / unhosted names pass through unchanged so
+    // the caller's preflight still refuses them.
+    resolveName(name) {
+      const key = String(name ?? "");
+      if (harnesses.has(key)) return key;
+      const canonical = canonicalHarnessId(key);
+      if (!canonical) return key;
+      for (const n of harnesses.keys()) {
+        if (n !== DEFAULT_HARNESS && canonicalHarnessId(n) === canonical) return n;
+      }
+      return key;
+    },
     kindOf(name) {
       return harnesses.get(name)?.kind ?? null;
     },

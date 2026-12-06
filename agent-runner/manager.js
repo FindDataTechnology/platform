@@ -710,7 +710,7 @@ export class ChildManager {
     // I/O (skill fetch, secret fetch, MCP compose), check that this runner
     // actually hosts the requested harness. An unsupported harness is a
     // PERMANENT error, never a cold-start retry.
-    const harnessName = typeof entry.metadata?.harness === "string" && entry.metadata.harness ? entry.metadata.harness : DEFAULT_HARNESS;
+    const harnessName = this.harnessRegistry.resolveName(typeof entry.metadata?.harness === "string" && entry.metadata.harness ? entry.metadata.harness : DEFAULT_HARNESS);
     if (this.#harnessRejects.has(key) && this.#harnessRejects.get(key) === harnessName) {
       throw Object.assign(
         new Error(`runner does not host harness '${harnessName}' (cached rejection)`),
@@ -1803,7 +1803,7 @@ export class ChildManager {
     // failure. COMPOSITION is harness-aware: an ACP harness branches to its
     // own materializer and never builds a DSH_HOME; dsh keeps the exact
     // pre-existing pipeline below.
-    const harnessName = typeof entry.metadata?.harness === "string" && entry.metadata.harness ? entry.metadata.harness : DEFAULT_HARNESS;
+    const harnessName = this.harnessRegistry.resolveName(typeof entry.metadata?.harness === "string" && entry.metadata.harness ? entry.metadata.harness : DEFAULT_HARNESS);
     if (this.harnessRegistry.kindOf(harnessName) === "acp") {
       return this.#spawnAcpChild(key, entry, harnessName);
     }
