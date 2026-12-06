@@ -32,8 +32,14 @@ const DECLARED = {
 
 const SILENT = { name: "什么也没声明的包", console: { blocks: [{ block: "team" }] } };
 
-/** buildConsoleViewModel 需要的最小 db / memberView 桩：本测试只关心 contract。 */
-const db = { listMembers: () => [] };
+/** buildConsoleViewModel 需要的最小 db / memberView 桩：本测试只关心 contract。
+ *  listRoleStates / spendProjection 是团队块读取路径上调用的；本测试的 manifest
+ *  不声明 kpi/stream/team 读数块，返回空即足够，不引入伪造数字。 */
+const db = {
+  listMembers: () => [],
+  listRoleStates: () => [],
+  spendProjection: () => ({ allTime: {}, windows: {}, baseline: null, sampledAt: 0 }),
+};
 const memberView = () => ({});
 
 function build(manifest, surface = "platform") {
