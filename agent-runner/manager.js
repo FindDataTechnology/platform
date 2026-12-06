@@ -171,7 +171,6 @@ export class ChildManager {
   #listeners = new Map(); // agentKey → http server (per-agent port, upstream #1734)
   #listenerWarnAt = new Map(); // agentKey → last bind-failure warn ts (log throttle, retries unthrottled)
   #quotaAlerted = new Set(); // workspace over-quota episodes already reported
-  #spawnFailures = new Map(); // agentKey → consecutive exhausted cold-start cycles (2.2)
   #harnessRejects = new Map(); // agentKey → rejected harness name (fail-fast-unsupported-harness)
   // Per-deployment memory tokens (add-fleet-memory-v1): the runner token is
   // capture-only, so the agent-side MCP mount uses a deployment-scoped token
@@ -749,13 +748,11 @@ export class ChildManager {
           }
         }
         if (!child) {
-          this.#spawnFailures.set(key, (this.#spawnFailures.get(key) ?? 0) + 1);
           throw Object.assign(
             new Error(`cold start failed after ${RESPAWN_ATTEMPTS + 1} attempts (${lastErr?.message || lastErr})`),
             { code: -32004, cause: lastErr },
           );
         }
-        this.#spawnFailures.delete(key);
         if (!child.draining) {
           // woken is per MEMBER (fleet attribution), not per child: a pod's
           // spawn wakes every member it hosts.
@@ -1144,6 +1141,7 @@ export class ChildManager {
         this.#fleetEmit("turn_ended", entry, {
           turn_kind: kind,
           session: sessionId,
+          harness: (typeof entry.metadata?.harness === "string" && entry.metadata.harness) || DEFAULT_HARNESS,
           duration_ms: this.now() - startedAt,
           outcome: out?.cancelled ? "cancelled" : "ok",
           ...(() => { const t = tokensOf(out?.usage); return t == null ? {} : { tokens: t }; })(),
@@ -1205,6 +1203,7 @@ export class ChildManager {
         this.#fleetEmit("turn_ended", entry, {
           turn_kind: kind,
           session: sessionId,
+          harness: (typeof entry.metadata?.harness === "string" && entry.metadata.harness) || DEFAULT_HARNESS,
           duration_ms: this.now() - startedAt,
           outcome: "error",
           budget_killed: budgetKilled || undefined,
@@ -2536,6 +2535,7 @@ export const isBillingRejectionShape = ChildManager.isBillingRejectionShape;
 export function turnErrorKind(e, { budgetKilled = false } = {}) {
   if (e?.code === "UNSUPPORTED_HARNESS") return "harness_unsupported";
   if (budgetKilled) return "timeout";
+  if (e?.code === -32004) return "cold_start";
   if (e?.code === -32002) return "child_exit";
   if (e?.code === -32003) return "llm_failed";
   if (isBillingRejectionShape(e)) return "billing_unconfirmed";

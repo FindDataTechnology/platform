@@ -39,6 +39,10 @@ export const ERROR_KINDS = [
   // (add-agent-config-dims): its own kind, because the remedy is "raise the
   // budget or shorten the work", not "fix a provider or a permission".
   "context_budget",
+  // Cold-start failure (ACP -32004): the agent process could not boot after
+  // respawn attempts. Distinct from turn errors — the remedy is infra/agent
+  // fix, not model/retry.
+  "cold_start",
   "other",
 ];
 
