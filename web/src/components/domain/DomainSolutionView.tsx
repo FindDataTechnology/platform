@@ -241,7 +241,7 @@ function DemoBand({ d, zh, trialHref }: { d: Domain; zh: boolean; trialHref?: st
             <div>
               <p className="text-[0.86rem] leading-6 text-muted-foreground">{expected}</p>
               <p className="mt-2 font-mono text-[0.66rem] text-muted-foreground">
-                {t("domainsPage.detail.demo.source")}: {demo.expected?.source}{demo.expected?.as_of ? <> · {t("domainsPage.detail.demo.asOf")} {demo.expected.as_of}</> : null} · {t("domainsPage.detail.demo.nonMeasured")}
+                {t("domainsPage.detail.demo.source")}: {expectedSource} · {t("domainsPage.detail.demo.nonMeasured")}
               </p>
             </div>
           ) : (
