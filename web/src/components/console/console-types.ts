@@ -141,6 +141,38 @@ export interface ConsoleDecisionsData {
   sampledAt: number;
 }
 
+// ── wave (潮汐波次泳道, add-tide-coding-domain 4.5) ─────────────────────────
+export interface ConsoleWaveCluster {
+  clusterId: string;
+  changeIds: string[];
+  sharedFiles: string[];
+  width: number;
+  status: string;
+  holder: string | null;
+  holderRole: string | null;
+}
+
+export interface ConsoleWaveEscalation {
+  id: number;
+  category: string;
+  severity: string;
+  clusterId: string | null;
+  onEscalation: string;
+  createdAt: number;
+}
+
+export interface ConsoleWaveData {
+  waveId: string | null;
+  capacity: number;
+  wipLimit: number;
+  status: string;
+  openEscalations: number;
+  blockingEscalations: number;
+  clusters: ConsoleWaveCluster[];
+  escalations: ConsoleWaveEscalation[];
+  sampledAt: number;
+}
+
 export interface ConsoleSpendData {
   window: "24h" | "7d" | "30d";
   runs: number;

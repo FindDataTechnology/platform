@@ -6047,7 +6047,8 @@
       "spend": "Spend",
       "orchestration": "Structure",
       "unknown": "Unavailable block",
-      "needsNewerClient": "This block needs a newer version of the app."
+      "needsNewerClient": "This block needs a newer version of the app.",
+      "wave": "Wave"
     },
     "absent": {
       "no_members": "No posts yet — add the first one in the cockpit.",
@@ -6105,6 +6106,23 @@
       "action": "Publish console",
       "unpublish": "Withdraw",
       "failed": "Could not change the publication state."
+    },
+    "wave": {
+      "summary": "Wave {wave} · capacity {capacity} · WIP limit {wip} · open escalations {open} (blocking {blocking})",
+      "changes": "{n} changes",
+      "unclaimed": "Unclaimed",
+      "shared": "Shared files",
+      "escalations": "Escalation inbox",
+      "status": {
+        "ready": "Ready",
+        "claimed": "Running",
+        "merged": "Merged"
+      },
+      "escalationMode": {
+        "block-until-human": "Block until human",
+        "record-and-continue": "Record and continue",
+        "silent": "Silent"
+      }
     }
   },
   "context": {

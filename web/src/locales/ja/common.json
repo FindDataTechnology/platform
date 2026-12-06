@@ -6047,7 +6047,8 @@
       "spend": "コスト",
       "orchestration": "構造",
       "unknown": "利用不可のブロック",
-      "needsNewerClient": "このブロックには新しいバージョンが必要です。"
+      "needsNewerClient": "このブロックには新しいバージョンが必要です。",
+      "wave": "波次"
     },
     "absent": {
       "no_members": "まだポストがありません。",
@@ -6105,6 +6106,23 @@
       "action": "コンソールを公開",
       "unpublish": "公開を停止",
       "failed": "公開状態を変更できませんでした。"
+    },
+    "wave": {
+      "summary": "波次 {wave} · 容量 {capacity} · 在途上限 {wip} · 未決エスカレーション {open}（阻塞 {blocking}）",
+      "changes": "{n} 件の変更",
+      "unclaimed": "未取得",
+      "shared": "共有ファイル",
+      "escalations": "エスカレーション受信箱",
+      "status": {
+        "ready": "準備完了",
+        "claimed": "実行中",
+        "merged": "マージ済み"
+      },
+      "escalationMode": {
+        "block-until-human": "人を待つ",
+        "record-and-continue": "記録して継続",
+        "silent": "サイレント"
+      }
     }
   },
   "context": {
