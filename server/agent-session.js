@@ -796,9 +796,9 @@ async function streamRemoteChat(entry, text, explicitSessionId = null) {
   // A fork has no system prompt of its own; give it the catalog entry's identity
   // so it answers as the named agent rather than as a bare model.
   const messages = [
-    ...(entry.description
-      ? [{ role: "system", content: composeArtifactContract({ agentName: entry.name || entry.id, agentDescription: entry.description }) }]
-      : []),
+    // Unconditional per agent-catalog spec: every fork ends with a system
+    // message naming the entry, with or without a description.
+    ...[{ role: "system", content: composeArtifactContract({ agentName: entry.name || entry.id, agentDescription: entry.description ?? "" }) }],
     ...(remoteForkMessages(sessionId) || [{ role: "user", content: text }]),
   ];
   let assistantText = "";

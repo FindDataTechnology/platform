@@ -54,3 +54,48 @@ test("remote fork replays the target session, not the live one", async () => {
   assert.ok(texts.some((t) => t.includes("TARGET-HISTORY")), "fork replays target history");
   assert.ok(!texts.some((t) => t.includes("LIVE-HISTORY")), "fork never replays the live session");
 });
+
+// Regression: agent-catalog requires the system message unconditionally — a
+// descriptionless fork must still carry the artifact contract.
+test("descriptionless fork still sends the system message", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "fork-sys-"));
+  process.env.DB_PATH = path.join(root, "app.db");
+
+  const db = await import("../db.js");
+  const chatHistory = await import("../chat-history.js");
+  await db.initDb();
+  chatHistory.createSession("sess-sys");
+  chatHistory.setSessionManager({ getSessionId: () => "sess-sys" });
+
+  const { attachAgentSession } = await import("../server/agent-session.js");
+
+  let sent = null;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, init) => {
+    sent = JSON.parse(init.body);
+    return new Response('data: {"choices":[{"delta":{"content":"ok"}}]}\ndata: [DONE]\n\n', {
+      status: 200,
+      headers: { "content-type": "text/event-stream" },
+    });
+  };
+
+  const ctx = {
+    setStreaming() {},
+    sendToViewers() {},
+    finishTurn() {},
+    isStreamingFor: () => true,
+    turnStateFor: () => ({ origin: null }),
+    db,
+  };
+  attachAgentSession(ctx);
+  try {
+    await ctx.streamRemoteChat({ id: "r2", name: "R2", baseUrl: "http://x", model: "m" }, "hello", "sess-sys");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  const system = (sent?.messages || []).find((m) => m.role === "system");
+  assert.ok(system, "fork with no description still carries a system message");
+  assert.ok(system.content.includes("平台产物契约"), "system message is the artifact contract");
+  assert.ok(system.content.includes("回答用中文"), "system message is the full contract, not an empty identity");
+});
