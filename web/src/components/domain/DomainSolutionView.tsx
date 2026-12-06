@@ -114,6 +114,11 @@ function DemoBand({ d, trialHref, surface = "facet" }: { d: Domain; trialHref?: 
       ? demo.sample.source
       : `${demo.sample.source} · ${demo.sample.as_of}`
     : "";
+  const expectedSource = demo.expected?.source
+    ? String(demo.expected.source).includes(demo.expected.as_of ?? "")
+      ? demo.expected.source
+      : `${demo.expected.source} · ${demo.expected.as_of ?? ""}`
+    : "";
   const channelLabel = (c: string) =>
     t(`domainsPage.detail.demo.channel.${c === "workspace" ? "workspace" : c === "sandbox" ? "sandbox" : "product"}`);
 
@@ -216,10 +221,15 @@ function DemoBand({ d, trialHref, surface = "facet" }: { d: Domain; trialHref?: 
           ) : shot && shotScreen ? (
             <figure>
               <img src={shot} alt={pick(shotScreen.alt, shotScreen.alt_en)} loading="lazy" className="w-full rounded-lg border border-border" />
-              <figcaption className="mt-2 font-mono text-[0.66rem] text-muted-foreground">{t("domainsPage.detail.demo.captured")} {shotScreen.captured_at} · {pick(shotScreen.alt, shotScreen.alt_en)}</figcaption>
+              <figcaption className="mt-2 font-mono text-[0.66rem] text-muted-foreground">{t("domainsPage.detail.demo.captured")} {shotScreen.captured_at} · {pick(shotScreen.alt, shotScreen.alt_en)} · {t("domainsPage.detail.demo.interfaceHint")}</figcaption>
             </figure>
           ) : expected ? (
-            <p className="text-[0.86rem] leading-6 text-muted-foreground">{expected}</p>
+            <div>
+              <p className="text-[0.86rem] leading-6 text-muted-foreground">{expected}</p>
+              <p className="mt-2 font-mono text-[0.66rem] text-muted-foreground">
+                {t("domainsPage.detail.demo.source")}: {expectedSource} · {t("domainsPage.detail.demo.nonMeasured")}
+              </p>
+            </div>
           ) : (
             <p data-testid="domain-empty-expected" className="text-[0.86rem] leading-6 text-muted-foreground">{t("domainsPage.detail.emptyState.expected")}</p>
           )}
