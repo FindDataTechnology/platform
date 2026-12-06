@@ -29,7 +29,7 @@ test("deleteFleet resolves fleet id then DELETEs", async () => {
   assert.deepEqual(calls, [{ ownerEmail: "aloadtree@gmail.com", packId: "pack1" }]);
 });
 
-test("deleteFleet error → 502, no local delete", async () => {
+test("deleteFleet error → 409 run_domain_unavailable, no local delete", async () => {
   const fakeRunClient = {
     deleteFleet: async () => ({ status: "error", code: "server_error" }),
   };
@@ -38,8 +38,8 @@ test("deleteFleet error → 502, no local delete", async () => {
   let localDeleted = false;
   if (fleet.sourcePackId && fakeRunClient?.deleteFleet) {
     const result = await fakeRunClient.deleteFleet({ ownerEmail: fleet.ownerEmail, packId: fleet.sourcePackId });
-    if (result.status === "error") {
-      // Should return 502, not proceed to local delete
+    if (result.status !== "ok") {
+      // Real route returns 409 run_domain_unavailable, not proceed to local delete
       assert.equal(result.code, "server_error");
       localDeleted = false; // not deleted
     }
@@ -47,7 +47,7 @@ test("deleteFleet error → 502, no local delete", async () => {
   assert.equal(localDeleted, false);
 });
 
-test("deleteFleet no_run_domain_fleet → local delete proceeds", async () => {
+test("deleteFleet no_run_domain_fleet → fail-closed, local NOT deleted", async () => {
   const fakeRunClient = {
     deleteFleet: async () => ({ status: "no_run_domain_fleet" }),
   };
@@ -56,11 +56,12 @@ test("deleteFleet no_run_domain_fleet → local delete proceeds", async () => {
   let localDeleted = false;
   if (fleet.sourcePackId && fakeRunClient?.deleteFleet) {
     const result = await fakeRunClient.deleteFleet({ ownerEmail: fleet.ownerEmail, packId: fleet.sourcePackId });
-    if (result.status !== "error") {
+    // Real route (fleets-routes.js DELETE /:id): only status === "ok" proceeds.
+    if (result.status === "ok") {
       localDeleted = true; // proceeds to local delete
     }
   }
-  assert.equal(localDeleted, true);
+  assert.equal(localDeleted, false);
 });
 
 test("manual fleet (no sourcePackId) → no runClient call", async () => {
