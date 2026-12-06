@@ -142,6 +142,27 @@ app.get("/api/whoami", (req, res) => {
   });
 });
 
+// Auth-state probe for the shared web frontend (web/src/hooks/useAuth.ts).
+// Facet is anonymous-browsable, but when Logto is configured the same hook
+// must read login state — without this route it 404s and blocks the whole SPA.
+app.get("/api/auth/me", (req, res) => {
+  const user = resolveUser(req);
+  const groups = user?.groups ?? [];
+  res.json({
+    mode: loginEnabled ? "logto" : "none",
+    email: user?.email ?? null,
+    groups: user ? groups : [],
+    adminGroups,
+    isAdmin: user ? adminGroups.some((g) => groups.includes(g)) : false,
+    authenticated: Boolean(user?.email),
+    loginUrl: loginEnabled ? "/auth/login" : "",
+    logoutUrl: loginEnabled ? "/api/auth/logout" : "",
+    ssoConfigured: false,
+    ssoAuthenticated: false,
+    ssoEmail: null,
+  });
+});
+
 // Cell-side install surface: subscribing records at the market (works here),
 // but materializing into a cell is a 壹座 surface by design (browser-mediated
 // install, D8). The SPA dialog surfaces this message verbatim.
