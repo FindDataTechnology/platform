@@ -4,17 +4,21 @@
 // This client is the one read+controlled-write surface 谦面 uses across the
 // shared service credential (RUN_DOMAIN_BASE_URL + FACET_INTERNAL_TOKEN):
 //
-//   fetchRun        run blocks (ConsoleViewModel subset) for a linked fleet
-//   resolveFleetId  the run-domain fleet id for (owner, packId)
-//   answerDecision  approve/reject/reopen/amend, folded anchored notes
-//   setState        active/paused
-//   openStream      AG-UI-typed run lifecycle SSE, parsed frame by frame
+//   read           run blocks (full ConsoleViewModel) for a linked fleet
+//   fetchRun       linked snapshot (fleet id) for (owner, packId)
+//   resolveFleetId the run-domain fleet id for (owner, packId)
+//   answerDecision approve/reject/reopen/amend, folded anchored notes
+//   setState       active/paused
+//   openStream     AG-UI-typed run lifecycle SSE, parsed frame by frame
 //
 // It never throws — every outcome is a status the caller can render honestly.
 // `x-facet-owner` names the owner the token acts for; the run domain still
 // enforces fleet.ownerEmail === that owner.
 
 const enc = encodeURIComponent;
+import { validateSelections } from "./run-selections.js";
+
+export { validateSelections };
 
 export function createRunBridgeClient({
   baseUrl = process.env.RUN_DOMAIN_BASE_URL,
@@ -80,6 +84,33 @@ export function createRunBridgeClient({
   async function resolveFleetId({ ownerEmail, packId } = {}) {
     const r = await fetchRun({ ownerEmail, packId });
     return r.status === "ok" ? r.fleetId : null;
+  }
+
+  // Read the run domain's console view for the SAME (owner, pack) fleet
+  // (facet-fleet-run-readout). Shorter-lived cache so a briefly-down run
+  // domain cannot serve stale positives for long. Honest failure classes were
+  // carried over verbatim from the retired run-domain client.
+  const READ_TTL_MS = 30_000;
+  const readCache = new Map(); // `${owner}\u0000${packId}` → { at, result }
+
+  async function read({ ownerEmail, packId } = {}) {
+    if (!configured) return { ok: false, reason: "unconfigured" };
+    if (!ownerEmail || !packId) return { ok: false, reason: "no_fleet" };
+    const key = `${ownerEmail}\u0000${packId}`;
+    const hit = readCache.get(key);
+    if (hit && Date.now() - hit.at < READ_TTL_MS) return hit.result;
+    const r = await req(`/api/fleets/run-readout?packId=${enc(packId)}&owner=${enc(ownerEmail)}`);
+    let result;
+    if (r.httpStatus === 404) {
+      result = { ok: false, reason: "no_fleet" };
+    } else if (!r.ok) {
+      result = { ok: false, reason: "unreachable" };
+    } else {
+      const view = r.body && Array.isArray(r.body.blocks) ? r.body : null;
+      result = view ? { ok: true, view } : { ok: false, reason: "unreachable" };
+    }
+    readCache.set(key, { at: Date.now(), result });
+    return result;
   }
 
   // Fold anchored selections (plannotator model) into the note the delivery
@@ -244,10 +275,8 @@ export function createRunBridgeClient({
     return { status: "unreachable", code: `http_${r.httpStatus}` };
   }
 
-  // read alias: overlayRunBlocks calls runClient.read, but this client
-  // exposes fetchRun. Delegate so the interface matches (unify-facet-run-domain-clients).
-  const read = fetchRun;
-
+  // read is the real method above (run-readout view); overlayRunBlocks and
+  // forwardCadence call it directly — no alias between two method names.
   return {
     configured,
     fetchRun,
@@ -261,24 +290,4 @@ export function createRunBridgeClient({
     applyOrchestration,
     castFromTemplate,
   };
-}
-
-// Validate anchored selections before folding them into an answer. Bad anchors
-// are refused, never silently dropped — the owner must see "原文已变更".
-export function validateSelections(selections, { maxBytes = 2000 } = {}) {
-  if (selections === undefined || selections === null) return { ok: true, selections: [] };
-  if (!Array.isArray(selections)) return { ok: false, error: "selections must be an array" };
-  const out = [];
-  let bytes = 0;
-  for (const s of selections) {
-    if (!s || typeof s !== "object") return { ok: false, error: "each selection must be an object" };
-    const quote = typeof s.quote === "string" ? s.quote.trim() : "";
-    if (!quote) return { ok: false, error: "a selection needs the quoted text — 原文已变更" };
-    const comment = typeof s.comment === "string" ? s.comment.trim() : "";
-    const item = { quote: quote.slice(0, 200), comment: comment.slice(0, 300) };
-    bytes += item.quote.length + item.comment.length;
-    if (bytes > maxBytes) return { ok: false, error: "selections exceed the size cap — trim the batch", cap: maxBytes };
-    out.push(item);
-  }
-  return { ok: true, selections: out };
 }

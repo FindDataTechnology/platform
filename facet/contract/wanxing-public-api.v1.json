@@ -439,6 +439,25 @@
               },
               "agents": {
                 "type": "number"
+              },
+              "fleetBridge": {
+                "type": "object",
+                "description": "Runner's fleet bridge self-report from runner_stats (surface-fleet-bridge-status-to-board). Absent on older runners and read as unknown — never as ok.",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "description": "ok = bridge probed and serving; missing = probe/host failed; off = env not configured."
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "origin": {
+                    "type": "string"
+                  },
+                  "at": {
+                    "type": "string"
+                  }
+                }
               }
             }
           }

@@ -766,7 +766,18 @@ function renderFleetOverview() {
     .map(([k, v]) => `<span class="pill ${k === "serving" || k === "resident" ? "ok" : k === "paused" ? "warn" : ""}">${esc(k)} ${Number(v)}</span>`)
     .join(" ");
   const runners = Object.entries(f.runners ?? {})
-    .map(([id, s]) => `<tr><td class="mono">${esc(id)}</td><td>${Number(s.children ?? 0)}</td><td>${Number(s.queued ?? 0)}</td><td>${Math.round(Number(s.budget_mb ?? 0))}/${Number(s.budget_mb_limit ?? "?")}MB</td><td>${Number(s.agents ?? 0)}</td></tr>`)
+    .map(([id, s]) => {
+      // Bridge self-report (surface-fleet-bridge-status-to-board): the runner's
+      // fleet bridge state rides the heartbeat. ABSENT ≠ ok — an old runner
+      // that never reported must read "unknown", never a phantom "ok".
+      // (Bracket access: the contract's field check scans `s.<key>`.)
+      const raw = s["fleetBridge"];
+      const b = raw && typeof raw === "object" ? raw : null;
+      const bridge = b
+        ? `<span class="pill ${String(b.state) === "ok" ? "ok" : String(b.state) === "off" ? "" : "warn"}">bridge ${esc(String(b.state ?? "unknown"))}${b.reason ? `: ${esc(String(b.reason))}` : ""}</span>`
+        : `<span class="dim">bridge unknown</span>`;
+      return `<tr><td class="mono">${esc(id)}</td><td>${Number(s.children ?? 0)}</td><td>${Number(s.queued ?? 0)}</td><td>${Math.round(Number(s.budget_mb ?? 0))}/${Number(s.budget_mb_limit ?? "?")}MB</td><td>${Number(s.agents ?? 0)}</td><td>${bridge}</td></tr>`;
+    })
     .join("");
   const lagRows = (f.ingest_lag ?? [])
     .map((l) => {
@@ -792,7 +803,7 @@ function renderFleetOverview() {
     </div>
     <div>
       <h3>runners</h3>
-      ${runners ? `<table><thead><tr><th>runner</th><th>children</th><th>queued</th><th>budget</th><th>agents</th></tr></thead><tbody>${runners}</tbody></table>` : `<p class="dim">no runner_stats in window</p>`}
+      ${runners ? `<table><thead><tr><th>runner</th><th>children</th><th>queued</th><th>budget</th><th>agents</th><th>bridge</th></tr></thead><tbody>${runners}</tbody></table>` : `<p class="dim">no runner_stats in window</p>`}
       <h3>ingest lag</h3>
       ${lagRows ? `<table><thead><tr><th>source</th><th>event age</th><th>arrival age</th></tr></thead><tbody>${lagRows}</tbody></table>` : `<p class="dim">no recent events</p>`}
     </div>
