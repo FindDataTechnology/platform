@@ -308,21 +308,27 @@ function safeAuthorizationPolicy() {
 // `ready` / `degraded`, which stay queueHealth's verdict. A metric that cannot be
 // read is reported as `unknown` with a reason — never as a zero, because "no
 // runs" and "could not look" have opposite meanings to an operator.
+// Counts only: /api/ready is an anonymous probe (auth.js isLogtoPublicRequest),
+// so no fleetId / memberId / title may escape here (o438 ready-owner-leak).
 function safeRoleConcurrency() {
   try {
     const db = getFleetDatabase();
     const records = taskEngine.allRecords?.() ?? [];
     const fleets = new Map(db.listFleets().map((f) => [f.id, f]));
-    const rows = [];
+    let total = 0;
+    let parallel = 0;
+    let capped = 0;
     for (const fleet of fleets.values()) {
       for (const m of db.listMembers(fleet.id)) {
         const view = buildConcurrencyView(m, fleet, { records });
-        rows.push({ fleetId: m.fleetId, memberId: m.id, title: m.title, ...view });
+        total++;
+        if (view.effective !== null && view.effective > 1) parallel++;
+        if (view.limitedBy !== null) capped++;
       }
     }
-    return { ok: true, roles: rows };
+    return { ok: true, total, parallel, capped };
   } catch (e) {
-    return { ok: false, error: String(e?.message || e), roles: [] };
+    return { ok: false, error: String(e?.message || e), total: null, parallel: null, capped: null };
   }
 }
 
@@ -1086,14 +1092,11 @@ export function registerMiscRoutes(ctx) {
         // Concurrency aggregate (fleet-run-concurrency 3.3): counts only, no ids
         // or titles — this route is reachable without auth, so it answers "how
         // many posts run in parallel, how many are capped" without naming them.
-        // Per-role detail stays on /api/ready.
         ...(() => {
           try {
             const r = safeRoleConcurrency();
             if (!r.ok) return { rolesUnknown: true };
-            const pinned = r.roles.filter((x) => x.effective !== null && x.effective > 1).length;
-            const capped = r.roles.filter((x) => x.limitedBy !== null).length;
-            return { rolesParallel: pinned, rolesCapped: capped };
+            return { rolesParallel: r.parallel, rolesCapped: r.capped };
           } catch { return { rolesUnknown: true }; }
         })(),
       });
