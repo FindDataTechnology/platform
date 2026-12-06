@@ -959,15 +959,12 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     // recycle. Manual fleets (no sourcePackId) remain local-only.
     if (fleet.sourcePackId && runClient?.deleteFleet) {
       const result = await runClient.deleteFleet({ ownerEmail: fleet.ownerEmail, packId: fleet.sourcePackId });
-      // Continue only for answers that ASSERT nothing is running: ok, and the
-      // run domain positively saying it has no such fleet (or is unconfigured —
-      // the whole deployment is local-only). Everything else is "we could not
-      // confirm", including an endpoint-missing resolver, and refuses.
-      const cleared = result.status === "ok" || result.status === "no_run_domain_fleet" || result.status === "unconfigured";
-      if (!cleared) {
-        return res.status(result.status === "unreachable" ? 503 : 409).json({
+      // Fail-closed: only ok confirms the run domain cleared the fleet;
+      // any other status refuses (no silent local delete).
+      if (result.status !== "ok") {
+        return res.status(409).json({
           error: "Linked fleet's run domain could not be reached — deletion not confirmed",
-          code: result.status === "resolution_unavailable" ? "run_domain_resolution_unavailable" : "run_domain_unavailable",
+          code: "run_domain_unavailable",
           detail: result.status,
         });
       }
