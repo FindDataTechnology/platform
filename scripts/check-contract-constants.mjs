@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
 const REGISTRY = path.join(HERE, "contract-constants.json");
+const VERBOSE = process.argv.includes("--verbose");
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -95,21 +96,29 @@ function objectBody(src) {
 // Members of a `[...]` body. A body that contains `{` is an array of objects:
 // take each `slug: "x"` (the member that names the surface). Otherwise take the
 // bare string literals (dropping any that are object KEYS, i.e. followed by `:`),
-// plus spreads `...IDENT` / `...IDENT.map((e) => e.FIELD)` resolved in-file.
+// plus spreads `...IDENT` / `...IDENT.map((e) => e.FIELD)` / `...Object.keys(X)`
+// resolved in-file. An UNRECOGNISED spread is skipped with a warning (never a
+// hard rc=2) so a novel derivation form reds on the member check, not the parser.
 function membersOf(src, body, depth) {
-  if (depth > 6) return { error: "spread depth exceeded" };
   if (body.includes("{")) {
-    return { list: [...body.matchAll(/\bslug\s*:\s*"([^"]*)"/g)].map((m) => m[1]) };
+    return { list: [...body.matchAll(/\bslug\s*:\s*"([^"]*)"/g)].map((m) => m[1]), warnings: [] };
   }
   const list = [];
+  const warnings = [];
   let rest = body;
-  const spreadRe = /\.\.\.\s*([A-Za-z_$][\w$]*)(?:\.map\(\s*\(?[\w$]+\)?\s*=>\s*[\w$]+\.(\w+)\s*\))?/g;
+  // `...IDENT`, `...IDENT.map((e) => e.FIELD)`, and `...Object.keys(IDENT)`.
+  const spreadRe =
+    /\.\.\.\s*(?:Object\.keys\(\s*([A-Za-z_$][\w$]*)\s*\)|([A-Za-z_$][\w$]*)(?:\.map\(\s*\(?[\w$]+\)?\s*=>\s*[\w$]+\.(\w+)\s*\))?)/g;
   for (const m of [...body.matchAll(spreadRe)]) {
     // `.map((e) => e.slug)` on an object array resolves to that array's `slug`s;
     // membersOf already returns slugs for a `{...}` body, so plain resolve works
-    // for both `...IDENT` and `...IDENT.map((e) => e.slug)`.
-    const sub = extract(src, m[1], depth + 1);
-    if (sub.error) return sub;
+    // for both `...IDENT` and `...IDENT.map((e) => e.slug)`. `...Object.keys(X)`
+    // resolves to X's top-level keys.
+    const sub = depth > 6 ? { error: "spread depth exceeded" } : m[1] ? objectKeys(src, m[1]) : extract(src, m[2], depth + 1);
+    if (sub.error) {
+      warnings.push(`skipped spread ${m[0].trim()}: ${sub.error}`);
+      continue;
+    }
     list.push(...sub.list);
   }
   rest = rest.replace(spreadRe, " ");
@@ -118,7 +127,7 @@ function membersOf(src, body, depth) {
     if (after[0] === ":") continue; // object key, not a member
     list.push(m[0].slice(1, -1));
   }
-  return { list };
+  return { list, warnings };
 }
 
 // Object-literal keys at brace depth 1 (for `Object.keys(SURFACE_MERGERS)`).
@@ -155,6 +164,7 @@ function extract(src, name, depth = 0) {
   if (!loc.rhs) return { error: `cannot locate assignment of ${name}` };
   const keysCall = /^Object\.keys\(\s*([A-Za-z_$][\w$]*)\s*\)/.exec(loc.rhs);
   if (keysCall) return objectKeys(src, keysCall[1]);
+  if (loc.rhs[0] === "{") return objectKeys(src, name); // object-literal constant → keys
   const setLit = /^new\s+Set\(\s*(\[)/.exec(loc.rhs);
   const body = setLit
     ? arrayBody(loc.rhs.slice(setLit.index + setLit[0].length - 1))
@@ -176,6 +186,7 @@ function checkEntry(root, entry) {
   const src = stripComments(raw);
   const got = extract(src, entry.name);
   if (got.error) return { rc: 2, msg: `${entry.file} ${entry.name}: ${got.error}` };
+  if (VERBOSE) for (const w of got.warnings ?? []) console.log(`warn ${entry.file} ${entry.name}: ${w}`);
   const set = new Set(got.list);
   const problems = [];
   for (const r of entry.required ?? []) if (!set.has(r)) problems.push(`missing "${r}"`);

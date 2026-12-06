@@ -18,10 +18,10 @@
   {
     "file": "lib/error-redaction.js",
     "name": "SAFE_CODES",
-    "required": ["AbortError", "EACCES", "EAI_AGAIN", "ECONNREFUSED", "ECONNRESET", "ENOENT", "ENOSPC", "ENOTFOUND", "EPERM", "EPIPE", "ETIMEDOUT", "FETCH_TIMEOUT", "busy", "duplicate", "invalid", "invalid_request", "not_found", "only_provider", "demo_capacity", "gateway_unreachable", "file_not_found", "not_a_file", "invalid_path", "invalid_title", "resource_not_found", "binding_not_attached", "candidate_not_found", "invalid_rule", "trial_channel_pending", "market-unavailable", "market-purchase-required", "pack-downgrade-refused", "bundle_bad_input", "bundle_empty", "bundle_too_large", "bundle_unreadable", "bundle_unlisted_entry", "bundle_meta_missing", "bundle_manifest_missing", "bundle_meta_invalid", "bundle_format_unsupported", "bundle_file_missing", "bundle_manifest_invalid", "bundle_digest_mismatch", "bundle_target_mismatch", "bundle_manifest_unverified", "bundle_manifest_mismatch"],
+    "required": ["AbortError", "EACCES", "EAI_AGAIN", "ECONNREFUSED", "ECONNRESET", "ENOENT", "ENOSPC", "ENOTFOUND", "EPERM", "EPIPE", "ETIMEDOUT", "FETCH_TIMEOUT", "busy", "duplicate", "invalid", "invalid_request", "not_found", "only_provider", "demo_capacity", "gateway_unreachable", "file_not_found", "not_a_file", "invalid_path", "invalid_title", "resource_not_found", "binding_not_attached", "candidate_not_found", "invalid_rule", "trial_channel_pending", "script-confirm-required", "market-unavailable", "market-purchase-required", "pack-downgrade-refused", "bundle_bad_input", "bundle_empty", "bundle_too_large", "bundle_unreadable", "bundle_unlisted_entry", "bundle_meta_missing", "bundle_manifest_missing", "bundle_meta_invalid", "bundle_format_unsupported", "bundle_file_missing", "bundle_manifest_invalid", "bundle_digest_mismatch", "bundle_target_mismatch", "bundle_manifest_unverified", "bundle_manifest_mismatch"],
     "forbidden": [],
-    "exact": true,
-    "why": "Allow-list of codes that survive redaction to the client (publicCode). Dropping a code silently flattens a client-rendered error to internal_error. NOTE: at the f1758b0e6 baseline `script-confirm-required` is MISSING from this list (the confirm dialog's 400 code) — when that fix lands, add it here too; this gate intentionally pins the baseline, so a deliberate addition is a JSON update, not a silent pass. codes used by web/src/PackDetailPage.tsx etc."
+    "exact": false,
+    "why": "ALLOW-list of codes that survive redaction to the client (publicCode). Dropping a code silently flattens a client-rendered error to internal_error, so required pins every code the client branches on — including `script-confirm-required` (the confirm-prompt 400 code; was the incident). exact:false because ADDING a public code is safe and must not turn the gate red; only a missing pinned code (or a second definition) fails."
   },
   {
     "file": "packages/core/src/store/chat-store.ts",
@@ -36,8 +36,16 @@
     "name": "FORBIDDEN_GRANT_TOOLS",
     "required": ["fleet_apply", "fleet_apply_all", "facet_market_pack_publish", "facet_market_pack_visibility"],
     "forbidden": [],
+    "exact": false,
+    "why": "BLOCK-list of tools builder-class packs may never be granted (fleet-meta-line: no publish/instantiate from the meta line). required pins each so none is silently dropped (a dropped entry lets a pack self-deploy); exact:false because ADDING to the block-list is safe and must not turn the gate red. The fix for a false positive is prose, never an allowTools grant."
+  },
+  {
+    "file": "packages/core/src/lib/surfaces.ts",
+    "name": "DECLARED_SLUG_OWNERS",
+    "required": ["knowledge", "memory", "zhiyu"],
+    "forbidden": [],
     "exact": true,
-    "why": "Tools builder-class packs may never be granted (fleet-meta-line: no publish/instantiate from the meta line). Adding one here would let a pack self-deploy; the fix must be prose, never an allowTools grant."
+    "why": "Pack-declared built-in nav slugs that graduate out of the reserved set (slug -> installed_packs.packId). This is the O377 refactor's derivation source: PUBLIC_NAV_SLUGS = RESERVED slugs + these keys. Adding/removing one changes which slugs a pack may declare, so it is a reviewed contract change."
   },
   {
     "file": "packages/core/src/lib/surfaces.ts",
@@ -53,7 +61,7 @@
     "required": ["inbox", "chat", "resources", "agents", "tuning", "fleets", "machines", "flows", "fleet", "tasks", "apps", "channels", "blueprints", "knowledge", "memory", "zhiyu"],
     "forbidden": [],
     "exact": true,
-    "why": "Slugs a pack `surfaces` declaration may name (validation gate). Derived from RESERVED_SURFACES + the graduated pack-declared built-ins. If O377 derives this differently, refresh the parser."
+    "why": "Slugs a pack `surfaces` declaration may name (validation gate) = RESERVED_SURFACES slugs + Object.keys(DECLARED_SLUG_OWNERS). Derived, never a second copy (pack-declared-builtin-surfaces 1.2). Changing it moves the reserved/pack-declared boundary."
   },
   {
     "file": "packages/core/src/lib/surfaces.ts",
