@@ -67,6 +67,30 @@ const MEMBER_STATUS_KIND: Record<string, "running" | "paused" | "failed" | "wait
 };
 const memberKind = (s: string) => MEMBER_STATUS_KIND[s] ?? "unknown";
 
+// Role state is a run-domain fact (expose-role-state-to-facet 2.1). Only a
+// summary crosses domains — never charter/memory text. Empty organs are
+// reported as 未取得, not as an empty healthy roster.
+interface FacetRoleState {
+  genome?: { packId?: string | null; version?: number | null } | null;
+  status?: string | null;
+  statusBasis?: string | null;
+  organs?: Record<string, unknown> | null;
+}
+interface RunMemberOverlay {
+  title?: string;
+  status?: string;
+  alignment?: { by?: string; reason?: string };
+  roleState?: FacetRoleState | null;
+  roleReadable?: boolean;
+  roleUnreadableReason?: string;
+}
+const ROLE_STATUS_KIND: Record<string, "running" | "waiting" | "failed" | "unknown"> = {
+  producing: "running",
+  idle: "waiting",
+  down: "failed",
+};
+const ROLE_ORGANS = ["charter", "memory", "senses", "objective", "hands"] as const;
+
 // An AG-UI run-lifecycle frame from the run domain (via this host's
 // `/api/fleets/:id/stream` proxy). Transient: it never enters the fleet detail
 // or any store — it is a live overlay and disappears on reload.
@@ -190,8 +214,8 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
   // are reported, never shown with a guessed status.
   const runMemberByTitle = (() => {
     const team = consoleView?.blocks?.find((b) => b.block === "team");
-    const members = (team?.data as { members?: Array<{ title?: string; status?: string; alignment?: { by?: string; reason?: string } }> } | undefined)?.members;
-    const map = new Map<string, { status?: string; alignment?: { by?: string; reason?: string } }>();
+    const members = (team?.data as { members?: RunMemberOverlay[] } | undefined)?.members;
+    const map = new Map<string, RunMemberOverlay>();
     if (Array.isArray(members)) for (const m of members) if (m?.title) map.set(m.title, m);
     return map;
   })();
@@ -756,6 +780,47 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                                   />
                                   {rm.alignment?.by === "unaligned" && rm.alignment?.reason !== "no_executor_attached" ? (
                                     <span className="text-[10px] text-muted-foreground">{t("facetFleets.unaligned")}</span>
+                                  ) : null}
+                                </span>
+                              );
+                            })()}
+                            {(() => {
+                              const rm = runMemberByTitle.get(m.title);
+                              if (!rm || rm.roleReadable === undefined) return null;
+                              if (rm.roleReadable === false) {
+                                return (
+                                  <span className="shrink-0 text-[10px] text-muted-foreground" data-testid={`facet-fleet-member-role-unreadable-${m.id}`}>
+                                    {t("facetFleets.roleUnreadable", { reason: rm.roleUnreadableReason ?? "unknown" })}
+                                  </span>
+                                );
+                              }
+                              const role = rm.roleState;
+                              if (!role) {
+                                return (
+                                  <span className="shrink-0 text-[10px] text-muted-foreground" data-testid={`facet-fleet-member-role-none-${m.id}`}>
+                                    {t("facetFleets.roleNotEstablished")}
+                                  </span>
+                                );
+                              }
+                              const status = role.status ?? "unknown";
+                              const label = status === "producing"
+                                ? t("facetFleets.roleProducing")
+                                : status === "idle"
+                                  ? t("facetFleets.roleIdle")
+                                  : status === "down"
+                                    ? t("facetFleets.roleDown")
+                                    : t("facetFleets.roleUnreadable", { reason: status });
+                              const missing = ROLE_ORGANS.filter((key) => role.organs?.[key] == null);
+                              return (
+                                <span className="flex shrink-0 flex-col items-start gap-0.5" data-testid={`facet-fleet-member-role-${m.id}`}>
+                                  <StatusPill status={ROLE_STATUS_KIND[status] ?? "unknown"} label={label} />
+                                  {role.statusBasis ? (
+                                    <span className="text-[10px] text-muted-foreground" data-testid={`facet-fleet-member-role-basis-${m.id}`}>{role.statusBasis}</span>
+                                  ) : null}
+                                  {missing.length ? (
+                                    <span className="text-[10px] text-muted-foreground" data-testid={`facet-fleet-member-role-missing-${m.id}`}>
+                                      {t("facetFleets.roleMissing", { names: missing.join("、") })}
+                                    </span>
                                   ) : null}
                                 </span>
                               );

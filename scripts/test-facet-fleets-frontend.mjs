@@ -60,6 +60,20 @@ test("PLATFORM_INTERNAL_URL is absent from the whole fleet plane", () => {
   }
 });
 
+// expose-role-state-to-facet 2.1: the facet member row must show the role's
+// three states, name unavailable organs, and keep an unreadable run domain
+// distinct from "no role ever established".
+test("2.1 FleetsView renders role three-state, missing organs and unreadable", () => {
+  const src = read("facet/web/src/FleetsView.tsx");
+  for (const key of ["roleProducing", "roleIdle", "roleDown", "roleNotEstablished", "roleUnreadable", "roleMissing"]) {
+    assert.match(src, new RegExp(`t\\("facetFleets\\.${key}"`), `${key} label must be rendered`);
+  }
+  assert.match(src, /facet-fleet-member-role-\$\{m\.id\}/, "role state has its own test id");
+  assert.match(src, /facet-fleet-member-role-unreadable-\$\{m\.id\}/, "unreadable is distinct from absent");
+  assert.match(src, /facet-fleet-member-role-missing-\$\{m\.id\}/, "unavailable organs are named, not zeroed");
+  assert.match(src, /roleReadable === false/, "a failed read never renders as an empty role");
+});
+
 // unify-harness-capability-domain 3.3: the member editor offers a bounded
 // select of execute-capable catalog ids (no free-text rule-token), and a
 // platform-owned fleet stays read-only.

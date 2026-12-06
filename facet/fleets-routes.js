@@ -379,8 +379,18 @@ export function mergeTeamBlock({ localTeam, runTeam }) {
             latestReportAt: member.latestReportAt ?? null,
             missedRounds: member.missedRounds ?? 0,
             skippedRounds: member.skippedRounds ?? 0,
+            // Role state is a run-domain fact (expose-role-state-to-facet 2.1):
+            // null = never established; roleReadable=false = could not read.
+            roleState: member.roleState ?? null,
+            roleReadable: true,
           }
-        : { status: "run_unreadable", statusReason: "member_unaligned" }),
+        : {
+            status: "run_unreadable",
+            statusReason: "member_unaligned",
+            roleState: null,
+            roleReadable: false,
+            roleUnreadableReason: "member_unaligned",
+          }),
       alignment: member ? { by } : { by: "unaligned", reason: "no_title_match" },
     };
   });
@@ -388,7 +398,7 @@ export function mergeTeamBlock({ localTeam, runTeam }) {
   // silently drop (the owner must see the roster diverged).
   for (const rm of runMembers) {
     if (used.has(rm.id)) continue;
-    members.push({ ...rm, alignment: { by: "run_only", reason: "not_in_local_org" } });
+    members.push({ ...rm, roleReadable: true, alignment: { by: "run_only", reason: "not_in_local_org" } });
   }
   const statusCounts = {};
   for (const m of members) statusCounts[m.status] = (statusCounts[m.status] ?? 0) + 1;
@@ -438,6 +448,8 @@ export async function overlayRunBlocks({ view, fleet, runClient }) {  // Share s
         status: linkedCandidate ? "run_unreadable" : m.status === "unknown" ? "unknown" : "no_executor",
         statusReason: linkedCandidate ? reason : m.status === "unknown" ? m.statusReason : "no_executor_attached",
         alignment: { by: "unaligned", reason: linkedCandidate ? reason : "no_executor_attached" },
+        // Never let an unreadable run domain look like "no role was established".
+        ...(linkedCandidate ? { roleState: null, roleReadable: false, roleUnreadableReason: reason } : {}),
       }));
       const statusCounts = {};
       for (const m of members) statusCounts[m.status] = (statusCounts[m.status] ?? 0) + 1;

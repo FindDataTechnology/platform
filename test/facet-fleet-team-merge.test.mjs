@@ -127,3 +127,45 @@ test("overlay negative: genuinely unlinked (no source pack) → no_executor", as
   assert.equal(out.runDomain.linkedCandidate, false);
   assert.equal(team.data.members[0].status, "no_executor");
 });
+
+// expose-role-state-to-facet 2.1: role state is a run-domain fact. A readable
+// run member carries it; a member that cannot be read MUST be marked unreadable
+// (never an empty role that reads as "no role was ever established").
+test("merge: role summary rides with the run member; unaligned is explicitly unreadable", () => {
+  const roleState = { genome: { packId: "P", version: 2 }, status: "idle", statusBasis: "目标产出为 0", organs: { charter: "c" } };
+  const local = localTeam([post("l1", "分析"), post("l2", "复核")]);
+  const run = runTeam([
+    { id: "r1", title: "分析", status: "on_duty", roleState },
+    { id: "r9", title: "只在运行域", status: "paused", roleState: null },
+  ]);
+  const merged = mergeTeamBlock({ localTeam: local, runTeam: run });
+  const byId = new Map(merged.data.members.map((m) => [m.id, m]));
+  assert.equal(byId.get("l1").roleReadable, true);
+  assert.equal(byId.get("l1").roleState, roleState, "运行域角色摘要原样回映，不丢三态与判定依据");
+  assert.equal(byId.get("l2").roleReadable, false, "对齐失败 ⇒ 角色不可读");
+  assert.equal(byId.get("l2").roleState, null);
+  assert.equal(byId.get("l2").roleUnreadableReason, "member_unaligned");
+  assert.equal(byId.get("r9").roleReadable, true, "运行域独有的岗带出『未建角色』而不是不可读");
+  assert.equal(byId.get("r9").roleState, null);
+});
+
+test("overlay: linked but run unreadable → role unreadable; unlinked → no role claim", async () => {
+  const view = { surface: "platform", blocks: [localTeam([post("l1", "分析")])] };
+  const linked = await overlayRunBlocks({
+    view: { ...view, blocks: [...view.blocks] },
+    fleet: { ownerEmail: "o@x", sourcePackId: "p1" },
+    runClient: { read: async () => ({ ok: false, reason: "unreachable" }) },
+  });
+  const member = linked.blocks.find((b) => b.block === "team").data.members[0];
+  assert.equal(member.roleReadable, false);
+  assert.equal(member.roleState, null);
+  assert.equal(member.roleUnreadableReason, "run_domain_unreachable");
+
+  const unlinked = await overlayRunBlocks({
+    view: { ...view, blocks: [...view.blocks] },
+    fleet: { ownerEmail: "o@x", sourcePackId: null },
+    runClient: { read: async () => ({ ok: false, reason: "no_fleet" }) },
+  });
+  const own = unlinked.blocks.find((b) => b.block === "team").data.members[0];
+  assert.equal(Object.hasOwn(own, "roleReadable"), false, "未链接的团队不冒充读过角色状态");
+});
