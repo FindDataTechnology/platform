@@ -6939,26 +6939,45 @@
       "placeholder": "占位页：隐私政策文案待法务出，法务定稿后将发布正式文本。"
     }
   },
+  "domainsPage": {
+    "coverage": {
+      "backing": "套装背书",
+      "demo": "演示通道",
+      "dossier": "方案档案",
+      "evidenceFresh": "新鲜读数",
+      "evidencePresent": "探针读数",
+      "realRun": "真实运行证据",
+      "total": "可展示领域"
+    },
+    "filter": {
+      "all": "全部",
+      "available": "现在能试",
+      "empty": "没有符合筛选的领域。",
+      "internal": "内部",
+      "login": "需登录",
+      "searchPlaceholder": "搜索领域…"
+    }
+  },
   "workbench": {
-    "title": "工作台 · 波次进度",
-    "loading": "加载中…",
-    "unavailable": "暂时读不到工作台数据（{{error}}）",
-    "noWave": "当前没有波次在跑。",
-    "wip": "WIP 已用",
-    "clusters": "簇数",
-    "merged": "已合并",
-    "escalations": "待决升级",
-    "clusterLane": "簇泳道",
     "changeCount": "{{n}} 条 change",
-    "unclaimed": "待领取",
-    "running": "运行中",
-    "idle": "空闲",
-    "posts": "岗位",
-    "escalationInbox": "升级收件箱",
-    "completed": "已完成",
-    "reviewRound": "第 {{n}} 轮",
-    "tokensUnknown": "用量未记录",
     "ciUnknown": "CI 未取得",
-    "reviewDistribution": "打回分布：0 轮 {{zero}} / 1 轮 {{one}} / 2+ 轮 {{twoPlus}}（共 {{total}} 条）"
+    "clusterLane": "簇泳道",
+    "clusters": "簇数",
+    "completed": "已完成",
+    "escalationInbox": "升级收件箱",
+    "escalations": "待决升级",
+    "idle": "空闲",
+    "loading": "加载中…",
+    "merged": "已合并",
+    "noWave": "当前没有波次在跑。",
+    "posts": "岗位",
+    "reviewDistribution": "打回分布：0 轮 {{zero}} / 1 轮 {{one}} / 2+ 轮 {{twoPlus}}（共 {{total}} 条）",
+    "reviewRound": "第 {{n}} 轮",
+    "running": "运行中",
+    "title": "工作台 · 波次进度",
+    "tokensUnknown": "用量未记录",
+    "unavailable": "暂时读不到工作台数据（{{error}}）",
+    "unclaimed": "待领取",
+    "wip": "WIP 已用"
   }
 }

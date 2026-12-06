@@ -6939,26 +6939,45 @@
       "placeholder": "Espace réservé : la politique de confidentialité est en attente de validation juridique."
     }
   },
+  "domainsPage": {
+    "coverage": {
+      "backing": "Soutien par pack",
+      "demo": "Canal de démo",
+      "dossier": "Dossiers",
+      "evidenceFresh": "Lectures récentes",
+      "evidencePresent": "Lectures de sonde",
+      "realRun": "Preuve d'exécution réelle",
+      "total": "Domaines"
+    },
+    "filter": {
+      "all": "Tous",
+      "available": "Essayer",
+      "empty": "Aucun domaine ne correspond au filtre.",
+      "internal": "Interne",
+      "login": "Connexion",
+      "searchPlaceholder": "Rechercher des domaines…"
+    }
+  },
   "workbench": {
-    "title": "Atelier · Progression de vague",
-    "loading": "Chargement…",
-    "unavailable": "Données indisponibles ({{error}})",
-    "noWave": "Aucune vague en cours.",
-    "wip": "WIP utilisé",
-    "clusters": "Groupes",
-    "merged": "Fusionnés",
-    "escalations": "Escalades ouvertes",
-    "clusterLane": "Voies de groupe",
     "changeCount": "{{n}} changements",
-    "unclaimed": "Non assigné",
-    "running": "En cours",
-    "idle": "Inactif",
-    "posts": "Rôles",
-    "escalationInbox": "Boîte d'escalade",
-    "completed": "Terminés",
-    "reviewRound": "Tour {{n}}",
-    "tokensUnknown": "Usage non enregistré",
     "ciUnknown": "CI inconnu",
-    "reviewDistribution": "Tours de revue : 0 → {{zero}} / 1 → {{one}} / 2+ → {{twoPlus}} (sur {{total}})"
+    "clusterLane": "Voies de groupe",
+    "clusters": "Groupes",
+    "completed": "Terminés",
+    "escalationInbox": "Boîte d'escalade",
+    "escalations": "Escalades ouvertes",
+    "idle": "Inactif",
+    "loading": "Chargement…",
+    "merged": "Fusionnés",
+    "noWave": "Aucune vague en cours.",
+    "posts": "Rôles",
+    "reviewDistribution": "Tours de revue : 0 → {{zero}} / 1 → {{one}} / 2+ → {{twoPlus}} (sur {{total}})",
+    "reviewRound": "Tour {{n}}",
+    "running": "En cours",
+    "title": "Atelier · Progression de vague",
+    "tokensUnknown": "Usage non enregistré",
+    "unavailable": "Données indisponibles ({{error}})",
+    "unclaimed": "Non assigné",
+    "wip": "WIP utilisé"
   }
 }

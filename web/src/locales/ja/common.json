@@ -6939,26 +6939,45 @@
       "placeholder": "プレースホルダー：プライバシーポリシーは法的レビュー待ちです。"
     }
   },
+  "domainsPage": {
+    "coverage": {
+      "backing": "パックの裏付け",
+      "demo": "デモチャネル",
+      "dossier": "ソリューション資料",
+      "evidenceFresh": "新鮮な読数",
+      "evidencePresent": "プローブ読数",
+      "realRun": "実運用の証拠",
+      "total": "領域数"
+    },
+    "filter": {
+      "all": "すべて",
+      "available": "今すぐ試す",
+      "empty": "条件に合う領域はありません。",
+      "internal": "内部",
+      "login": "ログイン",
+      "searchPlaceholder": "領域を検索…"
+    }
+  },
   "workbench": {
-    "title": "ワークベンチ · 波次進捗",
-    "loading": "読み込み中…",
-    "unavailable": "ワークベンチのデータを取得できません（{{error}}）",
-    "noWave": "実行中の波次はありません。",
-    "wip": "WIP 使用",
-    "clusters": "クラスタ数",
-    "merged": "マージ済み",
-    "escalations": "未決エスカレーション",
-    "clusterLane": "クラスタレーン",
     "changeCount": "{{n}} 件の変更",
-    "unclaimed": "未取得",
-    "running": "実行中",
-    "idle": "アイドル",
-    "posts": "ポスト",
-    "escalationInbox": "エスカレーション受信箱",
-    "completed": "完了",
-    "reviewRound": "第 {{n}} ラウンド",
-    "tokensUnknown": "用量未記録",
     "ciUnknown": "CI 未取得",
-    "reviewDistribution": "差し戻し分布：0 回 {{zero}} / 1 回 {{one}} / 2+ 回 {{twoPlus}}（全 {{total}} 件）"
+    "clusterLane": "クラスタレーン",
+    "clusters": "クラスタ数",
+    "completed": "完了",
+    "escalationInbox": "エスカレーション受信箱",
+    "escalations": "未決エスカレーション",
+    "idle": "アイドル",
+    "loading": "読み込み中…",
+    "merged": "マージ済み",
+    "noWave": "実行中の波次はありません。",
+    "posts": "ポスト",
+    "reviewDistribution": "差し戻し分布：0 回 {{zero}} / 1 回 {{one}} / 2+ 回 {{twoPlus}}（全 {{total}} 件）",
+    "reviewRound": "第 {{n}} ラウンド",
+    "running": "実行中",
+    "title": "ワークベンチ · 波次進捗",
+    "tokensUnknown": "用量未記録",
+    "unavailable": "ワークベンチのデータを取得できません（{{error}}）",
+    "unclaimed": "未取得",
+    "wip": "WIP 使用"
   }
 }

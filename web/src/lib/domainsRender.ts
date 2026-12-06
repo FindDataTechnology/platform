@@ -163,3 +163,83 @@ export function backingKind(b: DomainBacking | null | undefined): "pack" | "reci
   if (b.kind === "recipe" && b.recipe) return "recipe";
   return "none";
 }
+
+export type FilterBucket = "available" | "stale" | "login" | "tool" | "internal";
+
+/** Raw status counts, reusing cardEvidenceState so the SPA filter chips and the
+ *  card badges can never disagree (domain-solution-filters). tool+stale are
+ *  counted separately here even though the "internal" chip collapses them. */
+export function filterBuckets(payload: DomainPayload, nowMs = Date.now()): Record<FilterBucket, number> {
+  const out: Record<FilterBucket, number> = { available: 0, stale: 0, login: 0, tool: 0, internal: 0 };
+  for (const d of payload.domains ?? []) out[cardEvidenceState(d, nowMs)]++;
+  return out;
+}
+
+/** Status filter + text search over a payload. status: ""|"all" → everything;
+ *  "available"/"login"/"internal" → the chip buckets (tool and stale join the
+ *  un-tryable internal side, design decision 4); any other value falls back to
+ *  everything so a malformed URL param never blanks the list. q matches
+ *  id/label/label_en/tagline/tagline_en, case-insensitive. */
+export function filterDomains(payload: DomainPayload, filter: { status?: string; q?: string } = {}, nowMs = Date.now()): Domain[] {
+  const q = (filter.q ?? "").trim().toLowerCase();
+  const status = filter.status ?? "";
+  return (payload.domains ?? []).filter((d) => {
+    if (q) {
+      const hay = [d.id, d.label, d.label_en, d.tagline, d.tagline_en].filter(Boolean).join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    if (!status || status === "all") return true;
+    const cls = cardEvidenceState(d, nowMs);
+    if (status === "available") return cls === "available";
+    if (status === "login") return cls === "login";
+    if (status === "internal") return cls === "internal" || cls === "tool" || cls === "stale";
+    return true; // unknown value → all
+  });
+}
+
+export type CoverageCount = { covered: number; total: number };
+export type CoverageStats = {
+  total: number;
+  dossier: CoverageCount;
+  realRun: CoverageCount;
+  demo: CoverageCount;
+  evidencePresent: CoverageCount;
+  evidenceFresh: CoverageCount;
+  backing: CoverageCount;
+};
+
+/** Read-only coverage tally over the derived payload (domain-solution-coverage
+ *  -stats). Denominator is the visible domain count (infra already filtered
+ *  upstream). evidenceFresh recomputes from checked_at at the caller's clock,
+ *  never the snapshot `fresh` hint; realRun needs example_exchange with both
+ *  source and as_of (same rule as check_domain_dossiers.py). Never mutates. */
+export function coverageStats(payload: DomainPayload, nowMs = Date.now()): CoverageStats {
+  const doms = payload.domains ?? [];
+  const total = doms.length;
+  let dossier = 0;
+  let realRun = 0;
+  let demo = 0;
+  let evidencePresent = 0;
+  let evidenceFresh = 0;
+  let backing = 0;
+  for (const d of doms) {
+    if (d.dossier) dossier++;
+    const ex = d.dossier?.example_exchange;
+    if (ex && ex.source && ex.as_of) realRun++;
+    if (d.demo) demo++;
+    if (d.evidence?.present) evidencePresent++;
+    if (evidenceState(d.evidence, nowMs) === "fresh") evidenceFresh++;
+    const kind = backingKind(d.backing);
+    if (kind === "pack" || kind === "recipe") backing++;
+  }
+  const c = (n: number): CoverageCount => ({ covered: n, total });
+  return {
+    total,
+    dossier: c(dossier),
+    realRun: c(realRun),
+    demo: c(demo),
+    evidencePresent: c(evidencePresent),
+    evidenceFresh: c(evidenceFresh),
+    backing: c(backing),
+  };
+}

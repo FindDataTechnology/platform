@@ -6939,26 +6939,45 @@
       "placeholder": "This is a placeholder. The actual privacy policy is pending legal review (文案待法务出). Legal text will be published here once finalized."
     }
   },
+  "domainsPage": {
+    "coverage": {
+      "backing": "Pack backing",
+      "demo": "Demo channel",
+      "dossier": "Dossiers",
+      "evidenceFresh": "Fresh readings",
+      "evidencePresent": "Probe readings",
+      "realRun": "Real-run evidence",
+      "total": "Domains"
+    },
+    "filter": {
+      "all": "All",
+      "available": "Try now",
+      "empty": "No domain matches this filter.",
+      "internal": "Internal",
+      "login": "Sign-in",
+      "searchPlaceholder": "Search domains…"
+    }
+  },
   "workbench": {
-    "title": "Workbench · Wave progress",
-    "loading": "Loading…",
-    "unavailable": "Workbench data unavailable ({{error}})",
-    "noWave": "No wave is running.",
-    "wip": "WIP used",
-    "clusters": "Clusters",
-    "merged": "Merged",
-    "escalations": "Open escalations",
-    "clusterLane": "Cluster lanes",
     "changeCount": "{{n}} changes",
-    "unclaimed": "Unclaimed",
-    "running": "Running",
-    "idle": "Idle",
-    "posts": "Posts",
-    "escalationInbox": "Escalation inbox",
-    "completed": "Completed",
-    "reviewRound": "Round {{n}}",
-    "tokensUnknown": "Usage not recorded",
     "ciUnknown": "CI unknown",
-    "reviewDistribution": "Review rounds: 0 → {{zero}} / 1 → {{one}} / 2+ → {{twoPlus}} (of {{total}})"
+    "clusterLane": "Cluster lanes",
+    "clusters": "Clusters",
+    "completed": "Completed",
+    "escalationInbox": "Escalation inbox",
+    "escalations": "Open escalations",
+    "idle": "Idle",
+    "loading": "Loading…",
+    "merged": "Merged",
+    "noWave": "No wave is running.",
+    "posts": "Posts",
+    "reviewDistribution": "Review rounds: 0 → {{zero}} / 1 → {{one}} / 2+ → {{twoPlus}} (of {{total}})",
+    "reviewRound": "Round {{n}}",
+    "running": "Running",
+    "title": "Workbench · Wave progress",
+    "tokensUnknown": "Usage not recorded",
+    "unavailable": "Workbench data unavailable ({{error}})",
+    "unclaimed": "Unclaimed",
+    "wip": "WIP used"
   }
 }
