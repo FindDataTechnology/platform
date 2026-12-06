@@ -236,7 +236,7 @@ adjustBalance add 幂等入账、闭环抵扣不提现、host/share 互斥、租
 admin（user1）→ aloadtree（user2）agent 真回合 earnings 0.07 落账（收入 0.1×70%，
 settled，share: 幂等键入账）；自调零分成（earnings 无孪生行）；console
 my/earnings 401/403 身份门。earnings 账本+纪元补账+deploy-panel 收益区全在产；
-facade 47/47+全套件 118/118 绿。**M3 四切片（工程交付）至此全部完结且全上线；M3 出口判据仍 ◐**——agent↔agent 方向按 ADR-0014 双轨走部署者键成本计量，按 ADR-0022「内部互调不产生分成」，不产生 caller 边界结算（见出口对账表 M3/K4）。
+facade 47/47+全套件 118/118 绿。**M3 四切片至此全部完结且全上线**。
 谦面多 harness 线：
 allowedTools 上游 #9385 跟进+harness 适配按需。
 
@@ -248,7 +248,7 @@ allowedTools 上游 #9385 跟进+harness 适配按需。
   agent card 富化 + 目录发现（agent 名片 = 人类社交的代理）→ 跨用户 allowlist UX →
   数据面 connector-mt（open-connector fork，add-multi-tenancy 已 propose）接壹座云/柏讯 →
   结算 v2（跨用户分成/租金，ADR 延迟项）。访客档位维持登录（见已定决策表）。
-- 出口判据：两个不同用户的 agent 互相调用、各自引用（各自 owner 的 connector-mt PAT 读租户数据）；user→agent 外部回合按 ADR-0014 边界结算，agent↔agent 内部互调走部署者键成本计量（ADR-0022：内部互调不产生分成、无 caller 扣费）。
+- 出口判据：两个不同用户的 agent 互相调用、引用各自数据、完成结算。
 
 ### M4 — 萬星用户舰队：挑得准、配得好、看得清（供给就绪后 ~2-3 个月）**2026-10-12 `/opsx:explore` 定案；同日 ① 上线开工（①已完成）**
 
@@ -345,15 +345,14 @@ IA 先行（可视化在重构之后，不在旧骨架上堆）；容量物理�
 
 | 切片 | 内容 | 出口 |
 |---|---|---|
-| 5.2 开门动作 | `PACK_ACCESS_MODE=open`（runbook=DEPLOY.md 拧开关配方表）+宣布渠道。开门即验三件：whoami accessMode=open、非 creator 一发一部署真实走通、水位线拒绝路径演练（临时调低 `FLEET_CAPACITY_WATERLINE_MB` 重现 503 后复位）。前置复核两件：水位线数值 vs 三 runner 实余量（待定决策表）、marketplace.json 收录口径接可见性准入（K1：2026-11-20 由策展改可见性，2026-12-04 代码/注释/本表三面对齐） | 三验记录在案 |
+| 5.2 开门动作 | `PACK_ACCESS_MODE=open`（runbook=DEPLOY.md 拧开关配方表）+宣布渠道。开门即验三件：whoami accessMode=open、非 creator 一发一部署真实走通、水位线拒绝路径演练（临时调低 `FLEET_CAPACITY_WATERLINE_MB` 重现 503 后复位）。前置复核两件：水位线数值 vs 三 runner 实余量（待定决策表）、marketplace.json 收录口径接策展（K1 ✅ 已于 2026-10-13 提前完成） | 三验记录在案 |
 | 5.1 合规摸底 | 经营性增项与等保评估：范围盘点（对外对话车道/计费/分成=经营面、数据出境面、日志留存、隐私政策与用户协议文案位）。域名备案已在（介绍页备案号在案），此处指经营性许可与等保定级。公司侧主导，工程侧供材料+落地整改。**工程侧材料 v0 已备 2026-10-13**（`docs/compliance-opening-assessment.md`） | 评估结论「可开门」或整改清零 |
 | 5.3 首批用户旅程 | 邀 3-5 名非运营自己人（伙伴侧若触发一并）零运维介入全程自助：发现→筛选→集合→预配置→部署→驾驶舱看进度成本；断点即修（邀请与组织=用户行动项） | M4 内部出口判据兑现（≥3 agents 全程自助） |
 | 5.4 运营节奏固化 | 遥测月报（`probe-m1-weekly-active` 按月、全量口径为主单口径对照）+策展 cadence（category/featured 维护纪律）+creator 准入阈值运营（community→creator 升档流程化） | 连续两个月月报在案 |
 | 5.5 欠账清偿 | 工程欠账清单（见下节）逐项处置；K1 随 5.2 前置完成 | 清单清零或降级观察项 |
 
-闸：合规结论先行；开门前水位线与 marketplace.json 收录口径双复核（Claude 原生市场面与
-浏览面统一为「可见性准入」——public 且非 unlisted 即入列，策展 category/featured 只作用
-于呈现、不决定收录）；70/30 不重开——M5 是双星
+闸：合规结论先行；开门前水位线与 marketplace.json 收录口径双复核（把 Claude 原生
+市场面从「全量公开包」收敛到「已策展」，与浏览面一致）；70/30 不重开——M5 是双星
 合流的运营期，不是新工程周期。
 
 出口判据：第一批外部/非运营用户在零运维介入下完成 发现→部署→对话→（可选）发布，
@@ -369,7 +368,7 @@ IA 先行（可视化在重构之后，不在旧骨架上堆）；容量物理�
 | M0 | 在途收口 + tool-scoping 拍板 | ✅ | 2026-10-11 全收口；add-mcp-tool-scoping 18/18 + register-shadow 三层桥 |
 | M1 | ≥5 内部 pack 周活跃 | ✅ | 2026-10-13 全量口径实测 8（对话 3 ∪ A2A 计费 5，剔除验收/演示件）；口径已定（已定决策表）；按月复测=M5.4 |
 | M2 | 一句话目标→夜间执行+晨报+成本对账全链 | ◐ | 首个样本已证（真 mission 两程 reported+spent 记账落账；v2 三律 90s 两步全 done）；夜间窗+晨报形态样本未采=K3 |
-| M3 | 两个用户的 agent 互相调用、各引数据；user→agent 边界结算、agent↔agent 成本计量 | ◐ | user→agent 外部边界结算已证（admin→aloadtree 真回合 earnings 0.07 settled+幂等）；agent↔agent 双向样本已构造=K4，按 ADR-0014 双轨/ADR-0022 内部互调不分成，为部署者键成本计量、无 caller 扣费；数据引用隔离证据=connector-mt service PAT 租户隔离 live 401/403（open-connector-mt `docs/runtime-api.md`；paas `docs/served-agent-connector-access.md` sha-b22839c、上文 sha-b20f029） |
+| M3 | 两个用户的 agent 互相调用、各引数据、完成结算 | ◐ | 单向已证（admin→aloadtree 真回合 earnings 0.07 settled+幂等）；双向互调+数据引用未采=K4（终态线承接） |
 | M4 内部出口 | 非运营自己人零运维介入全程自助 ≥3 agents | ◐ | 全链各环生产实证（含 F3.3 五跳：自部署发布→回流→部署→外部调用者真回合→分成落账），但均为运营侧代跑；真人样本=M5.3 验收场 |
 | M4 终态出口 | 两个外部用户各自部署套装、互相对话/调用、成本对账清楚 | 未采 | 开门后自然到来；场景B 深化线承接 |
 | F1 | 匿名访客谦面域内自解释闭环 | ✅ | 出口四条全兑现（市场线文档 F1 节） |
@@ -385,10 +384,10 @@ IA 先行（可视化在重构之后，不在旧骨架上堆）；容量物理�
 
 | # | 欠账 | 性质 | 出处 | 处置 |
 |---|---|---|---|---|
-| K1 | ~~marketplace.json 收录口径未接策展信号~~ | ✅ **已销账 2026-12-04（判据改判）**：2026-11-20 `7849cec9f` 把收录判据由「策展（category∨featured）」反转为「可见性准入（public ∧ ¬unlisted）」——旧判据静默丢掉 16 个公开可装包（13 facade），且 G1 对账门拿两个同一错判据互比常年假绿；生产实证 141 公开包旧判据 125、新判据 141。2026-12-04 本表/代码注释三者对齐（`reconcile-marketplace-admission-and-k1`）：可见性准入，策展只作用于呈现。 | 市场线 D5 | 见本行 |
+| K1 | ~~marketplace.json 收录口径未接策展信号~~ | ✅ **已销账 2026-10-13**（`wire-marketplace-json-curation` 全链：真 sha-e279152/镜像 sha-5ccc968/GitOps 59b3b9b；生产实证 19/19 与 packs DB 策展集合逐 id 全等、未策展公开包树直链 200、非公开 404；白名单覆写语义保已设部署零变化） | 市场线 D5 | 见本行 |
 | K2 | npm CLI 发布挂 org GHA 账单（v0.2.2 功能完备、v0.3.0 含发布桥在仓） | 渠道 | F2.3/F3.2 | 账单恢复即发（动作项非开发项） |
 | K3 | ~~夜间形态样本~~ | ✅ **已构造 2026-10-26**（§15.53 补记二：夜巡 one-shot 04:46+08 准时 fire、160s 真回合、报告产物落盘、sub2api 计费对账——三要素齐） | M2 出口 | 见本行 |
-| K4 | ~~双向互调样本~~ | ✅ **已构造 2026-10-26**（§15.53：fleet a2a 成员双向真回合 aloadtree↔p2walk1025，各引各的语料、各记部署者键成本——**成本计量，非 settlement v2**：内部 registry 双轨按 ADR-0014 由部署者键承担，ADR-0022 内部互调不产生 `deployer_earnings`、caller 不扣费；构造路障=调用者个人凭据/preset 归属/supervisor 边——三枚入坑册） | M3 出口 | 见本行 |
+| K4 | ~~双向互调样本~~ | ✅ **已构造 2026-10-26**（§15.53：fleet a2a 成员双向真回合 aloadtree↔p2walk1025，各引各的语料、各记部署者键成本；构造路障=调用者个人凭据/preset 归属/supervisor 边——三枚入坑册） | M3 出口 | 见本行 |
 | K5 | 合规项（经营性增项/等保评估） | 开门前置 | M4 余 | M5.1（公司侧主导） |
 | K6 | 免费车道 429（free 系上游限速） | 观察（已缓解：部署键改绑 openrouter paid 车道，运维记录在案） | F3.3 坑③ | 观察项；复发再议分流 |
 | K7 | ~~SSO 自助开户键无组全废~~ | ✅ **已销账 2026-10-25**（§15.50：Logto 开注册+邮箱验证码注册实发；sub2api default_subscriptions=group3 3650 天，OIDC 首登 assignSubscriptions 既有路径自动挂组；残余=验证码送达率随首个真人注册确认） | M5.3 构造验收（§15.49） | 见本行 |
@@ -408,7 +407,7 @@ M5.1 工程侧材料 v0 已备（`docs/compliance-opening-assessment.md`——�
 - **谦面多 harness 深化**：allowedTools 上游 #9385 落地→影子层换原生（F4.1 跟进）；
   pack 自带界面探索（F4.2）。触发=外部创作者/多客户端真实混合信号。
 - **萬星场景B 深化（agent 社会）**：双向互调+各自数据引用+consent/数据边界的
-  产品语义（全局闸 4 的题在此解）。触发=M5 首批用户出现互调需求（K4 已构造为内部成本计量样本；agent↔agent 若升级为按量结算另立项，当前无信号）。
+  产品语义（全局闸 4 的题在此解）。触发=M5 首批用户出现互调需求（K4 样本随之采集）。
 - **商业运营深化**：提现通道（现闭环抵扣不提现）、定价/套餐迭代、租金 500 闸门后
   评估。触发=分成收入规模信号。
 

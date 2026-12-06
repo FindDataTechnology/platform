@@ -157,52 +157,7 @@ test("placement: pickPlacement orders by headroom then children; the exclude set
     "runner-c": { seen_at: NOW, children: 0, budget_mb: 700, budget_mb_limit: 768 },
     "runner-b": { seen_at: NOW, children: 3, budget_mb: 100, budget_mb_limit: 768 },
   });
-  // 2026-12-05：均衡按 children 数，余量只作准入闸——不再是「余量压过 children」。
-  // 这条断言过去写反了，正是 32 个 agent 全挤 serving 的根因。
-  assert.equal(
-    sched.pickPlacement(tight).id,
-    "runner-c",
-    "fewer children wins even when the other runner has more headroom",
-  );
-  // 余量不够的 runner 必须被准入闸挡掉，哪怕它 children 更少。
-  assert.equal(
-    sched.pickPlacement(tight, { minHeadroomMb: 500 }).id,
-    "runner-b",
-    "a runner without the required headroom is not a candidate",
-  );
-  // 两台 children 相同才看余量。
-  const tie = mk({
-    "runner-c": { seen_at: NOW, children: 2, budget_mb: 100, budget_mb_limit: 768 },
-    "runner-b": { seen_at: NOW, children: 2, budget_mb: 600, budget_mb_limit: 768 },
-  });
-  assert.equal(sched.pickPlacement(tie).id, "runner-c", "tie on children ⇒ more headroom");
-});
-
-test("placement: new agents spread across runners instead of all landing on the biggest budget", async () => {
-  // 复刻生产形态：serving 预算 3328MB、runner-c 768MB，两者都空。
-  // 直接用只有两台干净 runner 的 board（mk() 还带着 cheap-1/runner-b，会干扰计数）。
-  const board = {
-    runners: {
-      "runner-c": { seen_at: NOW, children: 0, budget_mb: 0, budget_mb_limit: 768 },
-      serving: { seen_at: NOW, children: 0, budget_mb: 0, budget_mb_limit: 3328 },
-    },
-  };
-  const { sched } = harness({ board, entries: [] });
-  const picks = [];
-  for (let i = 0; i < 6; i += 1) {
-    const pick = sched.pickPlacement(board);
-    picks.push(pick.id);
-    // 模拟该 runner 接下一个 agent
-    board.runners[pick.id] = {
-      ...board.runners[pick.id],
-      children: (board.runners[pick.id].children ?? 0) + 1,
-    };
-  }
-  assert.equal(
-    picks.filter((id) => id === "runner-c").length,
-    3,
-    `six placements should split 3/3, got ${picks.join(",")}`,
-  );
+  assert.equal(sched.pickPlacement(tight).id, "runner-b", "more headroom beats fewer children");
 });
 
 test("failover: board or registry outage skips the pass (never a blind move)", async () => {

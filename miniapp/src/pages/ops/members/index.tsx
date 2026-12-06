@@ -9,10 +9,8 @@ import PageHeader from "@/components/PageHeader";
 export default function MembersPage() {
   const identity = useSurfaceIdentity("restaurant.ops");
   const ready = identity.value !== null;
-  // biome-ignore lint/suspicious/noExplicitAny: 行数据来自租户自建表单，字段由运行时定义
   const [rows, setRows] = useState<any[]>([]);
   const [f, setF] = useState({ identifier: "", name: "", amount: "100", external_ref: "" });
-  // biome-ignore lint/suspicious/noExplicitAny: 会员记录同样是租户定义的动态形状
   const [member, setMember] = useState<any>(null);
   const set = (k: keyof typeof f) => (e: { detail: { value: string } }) => setF((v) => ({ ...v, [k]: e.detail.value }));
 
@@ -31,7 +29,7 @@ export default function MembersPage() {
     if (!member) return;
     try {
       const out = await restApi.storedValue(member.ref, { kind: "topup", amount: f.amount, external_ref: f.external_ref, channel: "miniapp" });
-      Taro.showToast({ title: `余额 ${(out as { balance?: string | number }).balance}`, icon: "success" });
+      Taro.showToast({ title: `余额 ${(out as any).balance}`, icon: "success" });
     } catch (e) { Taro.showToast({ title: (e as Error).message, icon: "none" }); }
   }
   return (

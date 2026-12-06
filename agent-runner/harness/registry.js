@@ -12,7 +12,6 @@
 
 import { AcpHarnessAdapter } from "./acp.js";
 import { ownAcpConfigDir } from "./acp-config-dir.js";
-import { canonicalHarnessId } from "../../lib/harness-catalog.js";
 
 export const DEFAULT_HARNESS = "dsh";
 
@@ -43,13 +42,6 @@ export function createHarnessRegistry({ acpCommands = {}, acpEnv = {}, log = con
     names() {
       return [...harnesses.keys()];
     },
-    // The canonical catalog id behind a runner-side name (openspec:
-    // unify-harness-capability-domain). Unknown names stay hostable — the
-    // allowlist is runner configuration — but callers can tell whether the
-    // deploy gate and the materializer will agree on the same harness.
-    canonicalName(name) {
-      return canonicalHarnessId(name);
-    },
     kindOf(name) {
       return harnesses.get(name)?.kind ?? null;
     },
@@ -62,7 +54,7 @@ export function createHarnessRegistry({ acpCommands = {}, acpEnv = {}, log = con
     // registry silently drops it (live 2026-10-25: onMatter wired at both
     // spawn sites but never forwarded, every facade call declined
     // "not configured" with the executor never reached).
-    create(name, { key, spawnSpec, log: childLog = log, onNotify, onMatter, onConnectorCall, onExit, podMembers, budgetCancelGraceMs, turnTimeoutMs, budgetLabel, dshFactory, permissionPolicy = null, policyContext = null }) {
+    create(name, { key, spawnSpec, log: childLog = log, onNotify, onMatter, onConnectorCall, onExit, podMembers, budgetCancelGraceMs, turnTimeoutMs, budgetLabel, dshFactory }) {
       const entry = harnesses.get(name);
       if (!entry) {
         throw Object.assign(
@@ -111,8 +103,6 @@ export function createHarnessRegistry({ acpCommands = {}, acpEnv = {}, log = con
         },
         log: childLog,
         onExit,
-        permissionPolicy,
-        policyContext,
       });
     },
   };

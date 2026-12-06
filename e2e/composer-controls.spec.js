@@ -37,13 +37,6 @@ test.describe("Composer control row", () => {
     });
     await page.goto("/chat");
     await expect(page.getByTestId("composer-control-strip")).toBeVisible({ timeout: 15000 });
-    // The picker rows read the agent roster, which arrives on the socket and
-    // REPLACES the boot copy. Under full-suite socket latency the assertion
-    // below could run before that frame landed and see the plain assistant
-    // missing even though the server always offers it.
-    await expect
-      .poll(() => page.evaluate(() => window.__chatStore.getState().agents.map((a) => a.id)))
-      .toContain("local");
   });
 
   const sentPermissions = (page) =>
@@ -85,24 +78,15 @@ test.describe("Composer control row", () => {
     await page.getByTestId("strip-workspace-advanced-toggle").click();
     await expect(page.getByTestId("strip-workspace-input")).toBeVisible();
     // simplify-chat-and-agents-ia: the overflow's agent section is retired —
-    // persona selection has exactly one home, the「与谁对话」picker.
-    // first-agent-default D2: `standard` is not a picker row any more (it is
-    // the composition root). Every deployment seeds the built-in steward, so
-    // the picker still renders — with the plain assistant and the steward —
-    // and the hermetic server's roster carries no catalog personas.
+    // persona selection has exactly one home, the「与谁对话」picker. The
+    // hermetic server configures no catalog, so the picker carries ONLY the
+    // standard composition row (no persona rows).
     await expect(page.getByTestId("strip-agent")).toHaveCount(0);
     await expect(page.getByTestId("agent-preset-picker")).toBeVisible({ timeout: 15000 });
     await page.getByTestId("agent-preset-picker").click();
-    await expect(page.getByTestId("agent-preset-picker-menu")).toBeVisible();
     await expect(
-      page.locator('[data-testid="agent-preset-option"][data-preset-id="standard"]'),
+      page.locator('[data-testid="agent-preset-option"]:not([data-preset-id="standard"])'),
     ).toHaveCount(0);
-    // Existence, not visibility: the roster can be long enough that this row is
-    // scrolled below the fold, and the sibling assertion above already uses
-    // toHaveCount. The claim is "the plain assistant is still offered".
-    await expect(
-      page.locator('[data-testid="agent-preset-option"][data-preset-id="local"]'),
-    ).toHaveCount(1);
   });
 
   test("full access asks for acknowledgement before anything is sent", async ({ page }) => {

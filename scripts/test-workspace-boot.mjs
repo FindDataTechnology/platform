@@ -208,10 +208,7 @@ test("failed restart restores and persists the previous workspace", async () => 
   db.setPreference(WORKSPACE_CURRENT_KEY, writableDir);
   const r = await ctx.switchWorkspaceTo(otherWritable);
   assert.equal(r.ok, false);
-  // The raw bridge error (which can name internal binaries/dirs) is redacted to
-  // the operator log; the caller gets the stable friendly code instead.
-  assert.equal(r.code, "workspace_start_failed");
-  assert.match(r.error, /Could not start the agent/);
+  assert.match(r.error, /spawn failed/);
   // restore restart carried the previous cwd, and the preference follows it
   assert.deepEqual(failing.restarts.map((o) => o.cwd).slice(-1), [writableDir]);
   assert.equal(db.getPreference(WORKSPACE_CURRENT_KEY), writableDir);

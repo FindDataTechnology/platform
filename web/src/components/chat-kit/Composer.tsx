@@ -17,11 +17,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, Loader2, Mic, Paperclip, Square, TriangleAlert, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useChatStore } from "@platform/core";
-import { warmWorkspace } from "@/lib/warm";
 import { SlashCommandPicker, type SlashCommand } from "@/components/SlashCommandPicker";
 import { ControlStrip } from "./ControlStrip";
-import { ComposerShell } from "./ComposerShell";
-import { useControlStripController } from "@/hooks/useControlStripController";
 import { PlanDock } from "./PlanPanel";
 import { HelpDialog } from "@/components/HelpDialog";
 import { ConnectCta } from "@/components/ConnectCta";
@@ -59,8 +56,6 @@ interface Props {
   onChange: (v: string) => void;
   // Bumped by ChatPage to focus the composer (e.g. after a card prefill).
   focusTick?: number;
-  /** Server-confirmed runtime readiness (/api/ready): queue prompts until true. */
-  ready?: boolean;
 }
 
 // Command tokens (identifiers, not translated) paired with i18n keys for their
@@ -72,7 +67,7 @@ const CMD_META = [
   { label: "/help", descKey: "composer.cmd.help" },
 ];
 
-export function Composer({ send, value, onChange, focusTick = 0, ready: readyProp = true }: Props) {
+export function Composer({ send, value, onChange, focusTick = 0 }: Props) {
   const { t } = useTranslation();
   const { assistant } = useBranding();
   const status = useChatStore((s) => s.status);
@@ -90,14 +85,13 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
   // the send control shows an in-progress state through the blind window
   // between "prompt left" and "agent_start".
   const promptInFlight = useChatStore((s) => s.promptInFlight);
-  // 壹座's binding for the kit's store-free ControlStrip (2.7).
-  const controlStrip = useControlStripController();
 
   const [acIdx, setAcIdx] = useState(0);
   // Esc "dismisses" the picker without clearing the composer (a separate
   // state from the text-derived open check so the user keeps what they
   // typed). The flag resets as soon as the text changes.
   const [pickerDismissed, setPickerDismissed] = useState(false);
+  const [drag, setDrag] = useState(false);
   // The persistent help center — opened by the /help command (it replaces the
   // old behavior of flashing the command list in a 1.6-second toast).
   const [helpOpen, setHelpOpen] = useState(false);
@@ -214,9 +208,7 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
     })();
   };
 
-  // Connectedness no longer gates SENDING (copilot-wake-latency D3): a prompt
-  // typed while the cell is waking enters the local queue and leaves as soon as
-  // the socket is up.
+  const disabled = status !== "connected";
   const trimmed = value.trim();
   // Send is blocked while any upload is in flight — a prompt must never leave
   // with its document half-ingested (the exact "did my file reach the agent?"
@@ -226,12 +218,9 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
   // stays closed until the card is answered or cancelled, so the ask's answer
   // never competes with a parallel prompt in the same turn.
   const pendingQuestion = useChatStore((s) => s.pendingQuestion);
-  // Readiness comes from the page (it polls /api/ready). A prompt sent while
-  // the socket is up but dsh is still booting comes back as a failure, so until
-  // then submits queue and the page flushes them once ready.
-  const runtimeReady = readyProp;
   const canSend =
     !!trimmed &&
+    !disabled &&
     !isUploading &&
     pendingConfig === null &&
     pendingQuestion === null &&
@@ -307,14 +296,11 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
       .join(" ");
     const text = refs ? `${trimmed} ${refs}` : trimmed;
 
-    // The bubble renders immediately from the optimistic lane; the server's
-    // `user` echo retires that entry instead of creating a second one. When the
-    // socket is not up yet the prompt is QUEUED and the page flushes it on
-    // connect (copilot-wake-latency D1/D3) — a waking cell must never swallow
-    // what the user typed.
-    const ready = status === "connected" && runtimeReady;
-    chat.submitPrompt(text, ready);
-    if (ready) send({ type: "prompt", text });
+    // The server echoes the user turn back as a `user` event - no optimistic
+    // append here, or it renders twice. The latch arms now so the blind window
+    // between "prompt left" and "agent_start" cannot produce a re-send.
+    chat.beginPromptSubmit();
+    send({ type: "prompt", text });
     onChange("");
     setAttachments([]);
   };
@@ -478,6 +464,16 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
     return [...cmds, ...sks];
   }, [value, commands, skills]);
 
+  // Drag-drop attaches through the SAME path as the paperclip — dropping a
+  // file on the composer means "attach it to this conversation", not "upload
+  // it somewhere in the background".
+  const onDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDrag(false);
+    const files = [...(e.dataTransfer?.files ?? [])];
+    if (files.length) attachFiles(files);
+  };
+
   // Determine the active filter index across the merged list. The picker
   // exposes its own index internally; we drive its highlight from here via
   // the `highlight` + `onHighlight` contract. The composer owns the
@@ -486,217 +482,78 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
   const handlePick = (label: string) => acceptAc(label);
 
   return (
-    <>
-      <ComposerShell
-        above={
-          <SlashCommandPicker
-            text={value}
-            open={pickerOpen}
-            highlight={acIdx}
-            onHighlight={setAcIdx}
-            onPick={handlePick}
-            commands={commands}
-          />
-        }
-        className="border-t border-border bg-card px-4 py-3"
-        dragClassName="bg-primary/5"
-        layout="column"
-        cardClassName="mx-auto max-w-4xl rounded-2xl border border-border bg-background px-3 py-2 shadow-sm transition-[border-color,box-shadow] duration-150 focus-within:border-primary focus-within:shadow-md"
-        onDropFiles={(files) => void attachFiles(files)}
-        dropHint={
-          <div className="pointer-events-none absolute inset-0 grid place-items-center rounded-md border-2 border-dashed border-primary bg-primary/5 text-sm text-primary">
-            {t("composer.dropHint")}
-          </div>
-        }
-        // Narrow-viewport plan line (≥ lg it lives in the right-hand panel
-        // instead). Inside the pinned composer card, so expanding it consumes
-        // message-log height rather than moving the composer.
-        leading={<PlanDock />}
-        attachments={
-          attachments.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] text-muted-foreground" data-testid="composer-attach-count">
-                {t("composer.attachments", { count: attachments.length })}
-              </span>
-              {attachments.map((a) => (
-                <span
-                  key={a.key}
-                  data-testid="composer-attachment"
-                  data-state={a.state}
-                  title={a.state === "error" ? a.error : a.state === "uploading" ? t("composer.uploading") : a.name}
-                  className={cn(
-                    "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs",
-                    a.state === "error"
-                      ? "border border-destructive/40 bg-destructive/10 text-destructive"
-                      : "bg-muted text-foreground",
-                  )}
-                >
-                  {a.state === "uploading" ? (
-                    <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
-                  ) : a.state === "error" ? (
-                    <TriangleAlert className="h-3 w-3" />
-                  ) : (
-                    <Paperclip className="h-3 w-3 text-muted-foreground" />
-                  )}
-                  {a.preview ? (
-                    <button
-                      type="button"
-                      onClick={() => previewAttachment(a)}
-                      aria-label={t("preview.openInDrawer")}
-                      className="max-w-[12rem] truncate underline-offset-2 hover:underline focus-visible:underline"
-                    >
-                      {a.name}
-                    </button>
-                  ) : (
-                    <span className="max-w-[12rem] truncate">{a.name}</span>
-                  )}
-                  <button
-                    onClick={() => removeAttachment(a.key)}
-                    aria-label={a.state === "uploading" ? t("composer.cancelUpload") : t("composer.removeAttachment")}
-                    className="-my-1 rounded p-1 text-muted-foreground hover:text-foreground"
-                  >
-                    <X className="h-3 w-3" aria-hidden="true" />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )
-        }
-        status={
-          voiceState.kind !== "idle" && (
-            <div
-              data-testid="composer-voice-state"
-              data-state={voiceState.kind}
-              className={cn(
-                "mb-1 flex flex-wrap items-center gap-2 text-xs",
-                voiceState.kind === "error" ? "text-destructive" : "text-muted-foreground",
-              )}
-            >
-              {voiceState.kind === "recording" && (
-                <>
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-destructive" aria-hidden="true" />
-                  {t("composer.voice.recording")}
-                </>
-              )}
-              {voiceState.kind === "transcribing" && (
-                <>
-                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-                  {t("composer.voice.transcribing")}
-                </>
-              )}
-              {voiceState.kind === "error" && (
-                <>
-                  <TriangleAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span className="min-w-0 break-words">{voiceState.message}</span>
-                  {voiceState.connect?.panel && <ConnectCta panel={voiceState.connect.panel} testId="composer-voice-connect" />}
-                  <button
-                    type="button"
-                    onClick={() => recorder.dismissError()}
-                    aria-label={t("composer.voice.dismiss")}
-                    className="-my-1 rounded p-1 text-muted-foreground hover:text-foreground"
-                  >
-                    <X className="h-3 w-3" aria-hidden="true" />
-                  </button>
-                </>
-              )}
-            </div>
-          )
-        }
-        controls={
-          /* One control row, two clusters, with send/stop as its rightmost
-             element (see ControlStrip). The attachment entry inside the `+` menu
-             clicks the file input above — the upload path is unchanged. */
-          <ControlStrip
-            controller={controlStrip}
-            send={send}
-            onOpenCommands={openCommands}
-            onAttach={() => fileInputRef.current?.click()}
-            onVoiceFile={voice.available ? () => audioInputRef.current?.click() : undefined}
-            trailing={
-              <>
-                {/* Microphone (voice-lane): click to record, click again to stop
-                    and transcribe. Hidden when voice is unavailable or the
-                    browser has no MediaRecorder (the file entry still works). */}
-                {canRecord && (
-                  <button
-                    type="button"
-                    onClick={toggleRecording}
-                    disabled={voiceState.kind === "transcribing"}
-                    aria-label={voiceState.kind === "recording" ? t("composer.voice.stop") : t("composer.voice.record")}
-                    aria-pressed={voiceState.kind === "recording"}
-                    data-testid="composer-voice-mic"
-                    data-state={voiceState.kind}
-                    className={cn(
-                      "grid h-8 w-8 shrink-0 place-items-center rounded-full",
-                      voiceState.kind === "recording"
-                        ? "bg-destructive text-destructive-foreground"
-                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                      "disabled:cursor-not-allowed disabled:opacity-40",
-                    )}
-                  >
-                    {voiceState.kind === "recording" ? (
-                      <Square className="h-3 w-3 fill-current" aria-hidden="true" />
-                    ) : voiceState.kind === "transcribing" ? (
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <Mic className="h-4 w-4" aria-hidden="true" />
-                    )}
-                  </button>
+    <div
+      className={cn("relative border-t border-border bg-card px-4 py-3", drag && "bg-primary/5")}
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (!drag) setDrag(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.target === e.currentTarget) setDrag(false);
+      }}
+      onDrop={onDrop}
+    >
+      <SlashCommandPicker
+        text={value}
+        open={pickerOpen}
+        highlight={acIdx}
+        onHighlight={setAcIdx}
+        onPick={handlePick}
+        commands={commands}
+      />
+      <div className="mx-auto flex max-w-4xl flex-col gap-2 rounded-2xl border border-border bg-background px-3 py-2 shadow-sm transition-[border-color,box-shadow] duration-150 focus-within:border-primary focus-within:shadow-md">
+        {/* Narrow-viewport plan line (≥ lg it lives in the right-hand panel
+            instead). Inside the pinned composer card, so expanding it consumes
+            message-log height rather than moving the composer. */}
+        <PlanDock />
+        {attachments.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[10px] text-muted-foreground" data-testid="composer-attach-count">
+              {t("composer.attachments", { count: attachments.length })}
+            </span>
+            {attachments.map((a) => (
+              <span
+                key={a.key}
+                data-testid="composer-attachment"
+                data-state={a.state}
+                title={a.state === "error" ? a.error : a.state === "uploading" ? t("composer.uploading") : a.name}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs",
+                  a.state === "error"
+                    ? "border border-destructive/40 bg-destructive/10 text-destructive"
+                    : "bg-muted text-foreground",
                 )}
-                {
-                  /* Typing is never disabled — a local-first product must absorb the
-                     outage, not punish it: draft while disconnected, send when back.
-                     Three states: a live run owns the Stop control (real cancel via
-                     stop_turn + the local finalize for instant feedback); a latched
-                     submission shows the in-progress spinner through the blind
-                     window until agent_start takes over; otherwise Send. */
-                  isStreaming ? (
+              >
+                {a.state === "uploading" ? (
+                  <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
+                ) : a.state === "error" ? (
+                  <TriangleAlert className="h-3 w-3" />
+                ) : (
+                  <Paperclip className="h-3 w-3 text-muted-foreground" />
+                )}
+                {a.preview ? (
+                  <button
+                    type="button"
+                    onClick={() => previewAttachment(a)}
+                    aria-label={t("preview.openInDrawer")}
+                    className="max-w-[12rem] truncate underline-offset-2 hover:underline focus-visible:underline"
+                  >
+                    {a.name}
+                  </button>
+                ) : (
+                  <span className="max-w-[12rem] truncate">{a.name}</span>
+                )}
                 <button
-                  onClick={() => {
-                    // Real stop (live-runtime-control): the server cancels the
-                    // run in the child; the local finalize below stays the
-                    // instant-view fallback and the suppression clearer.
-                    send({ type: "stop_turn" });
-                    stopStreaming();
-                  }}
-                  aria-label={t("composer.stop")}
-                  data-testid="composer-stop"
-                  className={cn(
-                    "grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary-deep text-primary-foreground",
-                    "hover:opacity-90",
-                  )}
+                  onClick={() => removeAttachment(a.key)}
+                  aria-label={a.state === "uploading" ? t("composer.cancelUpload") : t("composer.removeAttachment")}
+                  className="-my-1 rounded p-1 text-muted-foreground hover:text-foreground"
                 >
-                  <Square className="h-3 w-3 fill-current" />
+                  <X className="h-3 w-3" aria-hidden="true" />
                 </button>
-              ) : promptInFlight ? (
-                <span
-                  role="status"
-                  aria-label={t("composer.sending")}
-                  data-testid="composer-sending"
-                  className="grid h-8 w-8 shrink-0 place-items-center"
-                >
-                  <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                </span>
-              ) : (
-                <button
-                  onClick={submit}
-                  disabled={!canSend}
-                  aria-label={t("composer.send")}
-                  data-testid="composer-send"
-                  className={cn(
-                    "grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary-deep text-primary-foreground",
-                    "hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40",
-                  )}
-                >
-                  <ArrowUp className="h-4 w-4" />
-                </button>
-                  )
-                }
-              </>
-            }
-          />
-        }
-      >
+              </span>
+            ))}
+          </div>
+        )}
         <input
           ref={fileInputRef}
           type="file"
@@ -721,14 +578,49 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
             e.target.value = "";
           }}
         />
+        {voiceState.kind !== "idle" && (
+          <div
+            data-testid="composer-voice-state"
+            data-state={voiceState.kind}
+            className={cn(
+              "mb-1 flex flex-wrap items-center gap-2 text-xs",
+              voiceState.kind === "error" ? "text-destructive" : "text-muted-foreground",
+            )}
+          >
+            {voiceState.kind === "recording" && (
+              <>
+                <span className="h-2 w-2 animate-pulse rounded-full bg-destructive" aria-hidden="true" />
+                {t("composer.voice.recording")}
+              </>
+            )}
+            {voiceState.kind === "transcribing" && (
+              <>
+                <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                {t("composer.voice.transcribing")}
+              </>
+            )}
+            {voiceState.kind === "error" && (
+              <>
+                <TriangleAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 break-words">{voiceState.message}</span>
+                {voiceState.connect?.panel && <ConnectCta panel={voiceState.connect.panel} testId="composer-voice-connect" />}
+                <button
+                  type="button"
+                  onClick={() => recorder.dismissError()}
+                  aria-label={t("composer.voice.dismiss")}
+                  className="-my-1 rounded p-1 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                </button>
+              </>
+            )}
+          </div>
+        )}
         <textarea
           ref={textareaRef}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={onKeyDown}
-          // Focus is the strongest "about to type" signal (copilot-wake-latency
-          // 3.2); fire-and-forget, deduped per 30s.
-          onFocus={() => warmWorkspace()}
           rows={1}
           data-testid="composer-input"
           placeholder={t("composer.placeholder", { assistant })}
@@ -738,8 +630,104 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
             "placeholder:text-muted-foreground",
           )}
         />
-      </ComposerShell>
+        {/* One control row, two clusters, with send/stop as its rightmost
+            element (see ControlStrip). The attachment entry inside the `+` menu
+            clicks the file input above — the upload path is unchanged. */}
+        <ControlStrip
+          send={send}
+          onOpenCommands={openCommands}
+          onAttach={() => fileInputRef.current?.click()}
+          onVoiceFile={voice.available ? () => audioInputRef.current?.click() : undefined}
+          trailing={
+            <>
+              {/* Microphone (voice-lane): click to record, click again to stop
+                  and transcribe. Hidden when voice is unavailable or the
+                  browser has no MediaRecorder (the file entry still works). */}
+              {canRecord && (
+                <button
+                  type="button"
+                  onClick={toggleRecording}
+                  disabled={voiceState.kind === "transcribing"}
+                  aria-label={voiceState.kind === "recording" ? t("composer.voice.stop") : t("composer.voice.record")}
+                  aria-pressed={voiceState.kind === "recording"}
+                  data-testid="composer-voice-mic"
+                  data-state={voiceState.kind}
+                  className={cn(
+                    "grid h-8 w-8 shrink-0 place-items-center rounded-full",
+                    voiceState.kind === "recording"
+                      ? "bg-destructive text-destructive-foreground"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    "disabled:cursor-not-allowed disabled:opacity-40",
+                  )}
+                >
+                  {voiceState.kind === "recording" ? (
+                    <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+                  ) : voiceState.kind === "transcribing" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Mic className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </button>
+              )}
+              {
+                /* Typing is never disabled — a local-first product must absorb the
+                   outage, not punish it: draft while disconnected, send when back.
+                   Three states: a live run owns the Stop control (real cancel via
+                   stop_turn + the local finalize for instant feedback); a latched
+                   submission shows the in-progress spinner through the blind
+                   window until agent_start takes over; otherwise Send. */
+                isStreaming ? (
+              <button
+                onClick={() => {
+                  // Real stop (live-runtime-control): the server cancels the
+                  // run in the child; the local finalize below stays the
+                  // instant-view fallback and the suppression clearer.
+                  send({ type: "stop_turn" });
+                  stopStreaming();
+                }}
+                aria-label={t("composer.stop")}
+                data-testid="composer-stop"
+                className={cn(
+                  "grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary-deep text-primary-foreground",
+                  "hover:opacity-90",
+                )}
+              >
+                <Square className="h-3 w-3 fill-current" />
+              </button>
+            ) : promptInFlight ? (
+              <span
+                role="status"
+                aria-label={t("composer.sending")}
+                data-testid="composer-sending"
+                className="grid h-8 w-8 shrink-0 place-items-center"
+              >
+                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+              </span>
+            ) : (
+              <button
+                onClick={submit}
+                disabled={!canSend}
+                aria-label={t("composer.send")}
+                data-testid="composer-send"
+                className={cn(
+                  "grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary-deep text-primary-foreground",
+                  "hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40",
+                )}
+              >
+                <ArrowUp className="h-4 w-4" />
+              </button>
+                )
+              }
+            </>
+          }
+        />
+      </div>
+      {drag && (
+        <div className="pointer-events-none absolute inset-0 grid place-items-center rounded-md border-2 border-dashed border-primary bg-primary/5 text-sm text-primary">
+          {t("composer.dropHint")}
+        </div>
+      )}
       <HelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
-    </>
+    </div>
   );
 }

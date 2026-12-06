@@ -94,13 +94,9 @@ test("a declared axis with no consumer is reported unexecuted, with its declared
   });
   assert.equal(res.statusCode, 200);
   const rows = res.body.rows;
-  for (const sub of ["store.home", "write.authority"]) {
+  for (const sub of ["store.home", "read.scope", "read.budget", "write.authority"]) {
     assert.equal(rows[sub].executed, false, `${sub} has no consumer in this version`);
   }
-  // read.scope / read.budget gained a consumer (the fleet-context injector),
-  // so they are executed now even though the other read switch stays inert.
-  assert.equal(rows["read.scope"].executed, true);
-  assert.equal(rows["read.budget"].executed, true);
   assert.equal(rows["store.home"].declared, "fleet", "the declaration is still reported faithfully");
   assert.equal(rows["store.home"].effective, "fleet");
   assert.equal(rows["read.scope"].effective, "off");
@@ -111,6 +107,8 @@ test("a declared axis with no consumer is reported unexecuted, with its declared
   assert.equal(rows["process.cold_after_days"].executed, false);
   assert.deepEqual(res.body.not_executed, [
     "store.home",
+    "read.scope",
+    "read.budget",
     "write.authority",
     "process.cold_after_days",
   ]);

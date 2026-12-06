@@ -9,7 +9,6 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Blocks } from "lucide-react";
-import { evalDisplayStatusOf } from "@platform/core";
 import { Button } from "@/components/ui/button";
 
 interface Candidate {
@@ -51,14 +50,6 @@ export function SkillCandidatesView() {
     void reload();
   }, [reload]);
 
-  // Another client's promote/reject lands as `skills_changed`; re-read so this
-  // candidate list does not sit on the old set until a manual reload.
-  useEffect(() => {
-    const onChanged = () => void reload();
-    window.addEventListener("skills_changed", onChanged);
-    return () => window.removeEventListener("skills_changed", onChanged);
-  }, [reload]);
-
   const act = async (id: string, verb: "evaluate" | "promote" | "reject") => {
     setBusy(id);
     setError(null);
@@ -89,9 +80,7 @@ export function SkillCandidatesView() {
         </p>
       )}
       <ul className="mt-3 space-y-2">
-        {items.map((c) => {
-          const evalStatus = evalDisplayStatusOf(c);
-          return (
+        {items.map((c) => (
           <li key={c.id} className="rounded-md border border-border bg-background p-3" data-testid={`skill-candidate-${c.id}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-sm font-medium">
@@ -100,11 +89,11 @@ export function SkillCandidatesView() {
               </span>
               <span
                 className={`rounded-full px-2 py-0.5 text-xs ${
-                  evalStatus === "passed" ? "bg-primary/15 text-primary" : evalStatus === "rejected" || evalStatus === "promoted" ? "bg-muted text-muted-foreground" : "bg-warning/15 text-warning"
+                  c.status === "evaluated" ? "bg-primary/15 text-primary" : c.status === "rejected" || c.status === "promoted" ? "bg-muted text-muted-foreground" : "bg-warning/15 text-warning"
                 }`}
                 data-testid={`skill-candidate-status-${c.id}`}
               >
-                {t(`skillEvo.status.${evalStatus}`)}
+                {t(`skillEvo.status.${c.status}`)}
               </span>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">{c.description}</p>
@@ -124,24 +113,24 @@ export function SkillCandidatesView() {
                 {t("skillEvo.evidence", { source: c.evidence.source, solved: c.evidence.solved ?? "" })}
               </p>
             ) : null}
-            {(c.evalReport?.reason || c.evalReport?.error) && (
+            {c.evalReport?.reason && (
               <p className="mt-1 text-xs" data-testid={`skill-candidate-verdict-${c.id}`}>
                 {c.evalReport.verdict ? `${t("skillEvo.verdict", { best: c.evalReport.verdict.best })} — ` : ""}
-                {c.evalReport.reason ?? c.evalReport.error}
+                {c.evalReport.reason}
                 {c.evalReport.lane?.model ? ` (${c.evalReport.lane.model})` : ""}
               </p>
             )}
             {/* 未评测 = 接受入口不可用 (openspec: owner-inbox 7.4)。评测现在
                 在候选落库时自动排队，人不需要为「取证」点一次；这个按钮退化为
                 「重跑」，是失败重试与证据过期的出口。 */}
-            {evalStatus === "unevaluated" ? (
+            {c.status === "candidate" ? (
               <p className="mt-1 text-xs text-status-waiting" data-testid={`skill-candidate-unevaluated-${c.id}`}>
                 {t("skillEvo.unevaluatedHint")}
               </p>
             ) : null}
             {c.status !== "promoted" && c.status !== "rejected" && (
               <div className="mt-2 flex flex-wrap gap-2">
-                {c.status === "candidate" && c.evalReport && evalStatus !== "unevaluable" ? (
+                {c.status === "candidate" && c.evalReport ? (
                   <Button size="sm" variant="outline" disabled={busy === c.id} onClick={() => void act(c.id, "evaluate")} data-testid={`skill-candidate-evaluate-${c.id}`}>
                     {t("skillEvo.evaluate")}
                   </Button>
@@ -157,8 +146,7 @@ export function SkillCandidatesView() {
               </div>
             )}
           </li>
-          );
-        })}
+        ))}
       </ul>
     </div>
   );

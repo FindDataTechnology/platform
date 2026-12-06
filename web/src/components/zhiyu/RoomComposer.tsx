@@ -11,11 +11,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePreviewStore } from "@/hooks/usePreviewStore";
 import { Button } from "@/components/ui/button";
-import { Paperclip, Mic, AudioLines } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { Markdown } from "@/components/chat-kit/Markdown";
-import { ComposerShell } from "@/components/chat-kit/ComposerShell";
 // The SAME recorder machine the 1:1 composer uses (voice-lane): cancel,
 // container gate, honest error states and the 去连接 CTA all come for free.
 // A hand-rolled MediaRecorder here would be a second voice implementation that
@@ -43,8 +41,6 @@ export interface RoomComposerProps {
   uploadOne: (file: File, signal: AbortSignal) => Promise<{ attachment: ZhiyuAttachment }>;
   /** Live room id, for the content URL used by the preview drawer. */
   roomId: string;
-  /** Guest surfaces read attachments through the widget lane, not the member route. */
-  attachmentContext?: { widgetToken?: string; tty?: string | null };
   /** Guest surfaces hide the voice entries entirely (no mic permission story). */
   allowVoice?: boolean;
   disabled?: boolean;
@@ -87,7 +83,6 @@ export function RoomComposer({
   onSend,
   uploadOne,
   roomId,
-  attachmentContext,
   allowVoice = false,
   disabled = false,
   testId = "zhiyu-composer",
@@ -103,6 +98,7 @@ export function RoomComposer({
     onChange?.(resolved);
   };
   const [rows, setRows] = useState<PendingRow[]>([]);
+  const [drag, setDrag] = useState(false);
   const [voiceState, setVoiceState] = useState<"idle" | "recording" | "transcribing" | "error">("idle");
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const abortRef = useRef(new Map<string, AbortController>());
@@ -177,25 +173,20 @@ export function RoomComposer({
   const openAttachment = (d: AttachmentDraft) => {
     const att = d.attachment;
     if (!att) return;
-    openPreview({ name: att.name, url: attachmentContentPath(roomId, att.id, attachmentContext) });
+    openPreview({ name: att.name, url: attachmentContentPath(roomId, att.id) });
   };
 
   const submit = async () => {
     if (!canSend) return;
     const body = trimmed;
     const attachedNames = drafts.map((d) => d.name);
+    setText("");
+    setRows([]);
     // Attachments already ride their own rows server-side; the sentence is the
     // human's message. Sending both keeps "files + what I said about them" in
     // the order the user meant.
     const composed = [attachedNames.length ? `（附件：${attachedNames.join("、")}）` : "", body].filter(Boolean).join(" ");
-    try {
-      await onSend(composed || body);
-    } catch {
-      // The caller surfaced the error; keep the draft so a retry costs nothing.
-      return;
-    }
-    setText("");
-    setRows([]);
+    await onSend(composed || body);
   };
 
   // ── voice (web only; the guest surface opts out) ──────────────────────────
@@ -247,102 +238,64 @@ export function RoomComposer({
   };
 
   return (
-    <ComposerShell
-      className="border-t p-3"
-      dragClassName="bg-muted/40"
-      layout="row"
-      cardClassName="rounded-2xl border border-border bg-background px-2 py-1.5 transition-colors focus-within:border-primary"
-      onDropFiles={(files) => void addFiles(files)}
-      above={
-        <>
-          {rows.length > 0 && (
-            <div className="mb-2 flex flex-wrap gap-1.5" data-testid="zhiyu-attachment-chips">
-              {rows.map(({ draft }) => {
-                const card = attachmentCardModel(draft);
-                return (
-                  <span
-                    key={draft.key}
-                    data-testid="zhiyu-attachment-chip"
-                    data-state={draft.state}
-                    data-tone={card.tone}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs",
-                      card.tone === "error" && "border-destructive/40 text-destructive",
-                      card.tone === "warn" && "border-warning/40 text-warning",
-                      card.tone === "neutral" && "text-muted-foreground",
-                    )}
-                  >
-                    {card.openable ? (
-                      <button type="button" className="max-w-[12rem] truncate underline-offset-2 hover:underline" onClick={() => openAttachment(draft)}>
-                        {draft.name}
-                      </button>
-                    ) : (
-                      <span className="max-w-[12rem] truncate">{draft.name}</span>
-                    )}
-                    <span className="text-muted-foreground/70">{card.sizeLabel}</span>
-                    {card.labelKey !== "readable" && <span>{t(`zhiyu.room.attachment.${card.labelKey}`)}</span>}
-                    <button
-                      type="button"
-                      aria-label={draft.state === "uploading" ? t("composer.cancelUpload") : t("composer.removeAttachment")}
-                      className="-my-1 rounded-md p-1 text-muted-foreground hover:text-foreground"
-                      onClick={() => removeRow(draft.key)}
-                    >
-                      ×
-                    </button>
-                  </span>
-                );
-              })}
-            </div>
-          )}
-          {voiceState !== "idle" && (
-            <div className="mb-1 text-xs text-muted-foreground" data-testid="zhiyu-voice-state" data-state={voiceState}>
-              {voiceState === "recording" ? t("composer.voice.recording") : voiceState === "transcribing" ? t("composer.voice.transcribing") : voiceError}
-            </div>
-          )}
-        </>
-      }
-      leading={
-        <div className="mb-0.5 flex shrink-0 items-center gap-0.5">
-          <button
-            type="button"
-            aria-label={t("composer.attach")}
-            data-testid="zhiyu-attach"
-            className="grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <Paperclip className="h-4 w-4" />
-          </button>
-          {voiceAvailable && micSupported && (
-            <button
-              type="button"
-              aria-label={t("composer.voice.record")}
-              data-testid="zhiyu-record"
-              data-state={voiceState}
-              className={cn("grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground", voiceState === "recording" && "text-destructive")}
-              onClick={() => void toggleRecord()}
-            >
-              <Mic className="h-4 w-4" />
-            </button>
-          )}
-          {voiceAvailable && (
-            <button
-              type="button"
-              aria-label={t("composer.voice.file")}
-              data-testid="zhiyu-audio"
-              className="grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-              onClick={() => audioInputRef.current?.click()}
-            >
-              <AudioLines className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-      }
-      controls={
-        <Button onClick={() => void submit()} disabled={!canSend} className="mb-0.5 shrink-0" data-testid={`${testId}-send`}>
-          {sendLabel}
-        </Button>
-      }
+    <div
+      className={cn("relative border-t p-3", drag && "bg-muted/40")}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDrag(true);
+      }}
+      onDragLeave={() => setDrag(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDrag(false);
+        const files = Array.from(e.dataTransfer.files ?? []);
+        if (files.length) void addFiles(files);
+      }}
     >
+      {rows.length > 0 && (
+        <div className="mb-2 flex flex-wrap gap-1.5" data-testid="zhiyu-attachment-chips">
+          {rows.map(({ draft }) => {
+            const card = attachmentCardModel(draft);
+            return (
+              <span
+                key={draft.key}
+                data-testid="zhiyu-attachment-chip"
+                data-state={draft.state}
+                data-tone={card.tone}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs",
+                  card.tone === "error" && "border-destructive/40 text-destructive",
+                  card.tone === "warn" && "border-warning/40 text-warning",
+                  card.tone === "neutral" && "text-muted-foreground",
+                )}
+              >
+                {card.openable ? (
+                  <button type="button" className="max-w-[12rem] truncate underline-offset-2 hover:underline" onClick={() => openAttachment(draft)}>
+                    {draft.name}
+                  </button>
+                ) : (
+                  <span className="max-w-[12rem] truncate">{draft.name}</span>
+                )}
+                <span className="text-muted-foreground/70">{card.sizeLabel}</span>
+                {card.labelKey !== "readable" && <span>{t(`zhiyu.room.attachment.${card.labelKey}`)}</span>}
+                <button
+                  type="button"
+                  aria-label={draft.state === "uploading" ? t("composer.cancelUpload") : t("composer.removeAttachment")}
+                  className="-my-1 rounded-md p-1 text-muted-foreground hover:text-foreground"
+                  onClick={() => removeRow(draft.key)}
+                >
+                  ×
+                </button>
+              </span>
+            );
+          })}
+        </div>
+      )}
+      {voiceState !== "idle" && (
+        <div className="mb-1 text-xs text-muted-foreground" data-testid="zhiyu-voice-state" data-state={voiceState}>
+          {voiceState === "recording" ? t("composer.voice.recording") : voiceState === "transcribing" ? t("composer.voice.transcribing") : voiceError}
+        </div>
+      )}
       <input
         ref={fileInputRef}
         type="file"
@@ -367,20 +320,57 @@ export function RoomComposer({
           }}
         />
       )}
-      <Textarea
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            void submit();
-          }
-        }}
-        placeholder={placeholder}
-        className="min-h-[40px] flex-1 resize-none border-0 bg-transparent px-1 py-1.5 text-sm shadow-none focus-visible:ring-0"
-        data-testid={testId}
-      />
-    </ComposerShell>
+      <div className="flex items-end gap-2">
+        <button
+          type="button"
+          aria-label={t("composer.attach")}
+          data-testid="zhiyu-attach"
+          className="mb-1.5 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+          onClick={() => fileInputRef.current?.click()}
+        >
+          +
+        </button>
+        {voiceAvailable && micSupported && (
+          <button
+            type="button"
+            aria-label={t("composer.voice.record")}
+            data-testid="zhiyu-record"
+            data-state={voiceState}
+            className={cn("mb-1.5 rounded-md p-1.5 text-muted-foreground hover:bg-muted", voiceState === "recording" && "text-destructive")}
+            onClick={() => void toggleRecord()}
+          >
+            ●
+          </button>
+        )}
+        {voiceAvailable && (
+          <button
+            type="button"
+            aria-label={t("composer.voice.file")}
+            data-testid="zhiyu-audio"
+            className="mb-1.5 rounded-md p-1.5 text-muted-foreground hover:bg-muted"
+            onClick={() => audioInputRef.current?.click()}
+          >
+            ♪
+          </button>
+        )}
+        <Textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              void submit();
+            }
+          }}
+          placeholder={placeholder}
+          className="min-h-[44px] flex-1"
+          data-testid={testId}
+        />
+        <Button onClick={() => void submit()} disabled={!canSend} data-testid={`${testId}-send`}>
+          {sendLabel}
+        </Button>
+      </div>
+    </div>
   );
 }
 

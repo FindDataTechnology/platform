@@ -16,10 +16,8 @@ import { dirname } from "node:path";
 import { mkdirSync } from "node:fs";
 import { atomicWriteJsonSync } from "../lib/persistence.js";
 import {
-  AUDIT_LIMIT,
   BUSINESS_ROLES,
   DEFAULT_ROLE,
-  appendAuditEntry,
   isBusinessRole,
   normalizeAssignment,
   parseStoredAssignments,
@@ -27,14 +25,13 @@ import {
 } from "../server/roles.js";
 
 export function createRoleStore({ file, env = process.env }) {
-  let doc = { assignments: {}, default: null, roster: [], audit: [] };
+  let doc = { assignments: {}, default: null, roster: [] };
   try {
     const raw = readFileSync(file, "utf8");
     const parsed = JSON.parse(raw);
     const normalized = parseStoredAssignments(raw);
     if (normalized) doc.assignments = normalized.assignments;
     if (normalized?.default) doc.default = normalized.default;
-    if (Array.isArray(normalized?.audit)) doc.audit = normalized.audit;
     if (Array.isArray(parsed?.roster)) {
       doc.roster = parsed.roster.filter((e) => typeof e === "string" && e.includes("@")).map((e) => e.trim().toLowerCase());
     }
@@ -48,16 +45,8 @@ export function createRoleStore({ file, env = process.env }) {
     } catch {
       /* dir may exist */
     }
-    atomicWriteJsonSync(file, { assignments: doc.assignments, default: doc.default, roster: doc.roster, audit: doc.audit });
+    atomicWriteJsonSync(file, { assignments: doc.assignments, default: doc.default, roster: doc.roster });
   };
-
-  // Append-only trail for every write. No-op writes append nothing; there is
-  // deliberately no delete path, so an ordinary user cannot erase history.
-  // Bounded with self-first eviction (server/roles.js appendAuditEntry).
-  const record = (entry) => {
-    doc.audit = appendAuditEntry(doc.audit, entry);
-  };
-  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
   return {
     file,
@@ -97,7 +86,7 @@ export function createRoleStore({ file, env = process.env }) {
     },
     // Whole-assignment replace for one user. Validates the payload; returns
     // { ok } or { error } — the route maps errors to 4xx.
-    set(email, value, { actor = "system" } = {}) {
+    set(email, value) {
       const normalized = String(email || "").trim().toLowerCase();
       if (!normalized || !normalized.includes("@")) return { error: "invalid user id" };
       if (value?.primary !== undefined && !isBusinessRole(value.primary)) {
@@ -112,14 +101,9 @@ export function createRoleStore({ file, env = process.env }) {
       // Clearing to the untouched state (default primary, no secondary, no
       // flag) removes the row rather than storing a redundant one.
       const isNeutral = assignment.primary === DEFAULT_ROLE && !assignment.secondary.length && !assignment.admin;
-      const before = doc.assignments[normalized] ?? null;
-      const after = isNeutral ? null : assignment;
       if (isNeutral) delete doc.assignments[normalized];
       else doc.assignments[normalized] = assignment;
       if (!doc.roster.includes(normalized)) doc.roster.push(normalized);
-      if (!same(before, after)) {
-        record({ actor: String(actor || "system").trim().toLowerCase(), target: normalized, before, after, source: "admin" });
-      }
       persist();
       return { ok: true, assignment: this.assignmentFor(normalized) };
     },
@@ -143,18 +127,12 @@ export function createRoleStore({ file, env = process.env }) {
         primary,
         secondary,
         admin: current.admin === true,
-        selfSelected: true,
       });
       if (!assignment) return { error: "invalid assignment" };
       const isNeutral = assignment.primary === DEFAULT_ROLE && !assignment.secondary.length && !assignment.admin;
-      const before = doc.assignments[normalized] ?? null;
-      const after = isNeutral ? null : assignment;
       if (isNeutral) delete doc.assignments[normalized];
       else doc.assignments[normalized] = assignment;
       if (!doc.roster.includes(normalized)) doc.roster.push(normalized);
-      if (!same(before, after)) {
-        record({ actor: normalized, target: normalized, before, after, source: "self" });
-      }
       persist();
       return { ok: true, assignment: this.assignmentFor(normalized) };
     },
@@ -172,10 +150,6 @@ export function createRoleStore({ file, env = process.env }) {
       });
       return { default: doc.default, effective: withDefault };
     },
-    // Newest-first slice of the append-only role trail.
-    audit({ limit = 200 } = {}) {
-      return doc.audit.slice(-Math.max(1, Math.min(AUDIT_LIMIT, limit))).reverse();
-    },
     // Role headers for one request's identity: resolved assignment as the
     // compact wire shape [primary, ...secondary], admin flag separate.
     headersFor(email) {
@@ -183,7 +157,6 @@ export function createRoleStore({ file, env = process.env }) {
       return {
         roles: JSON.stringify([assignment.primary, ...assignment.secondary]),
         admin: assignment.admin ? "1" : "0",
-        self: assignment.selfSelected ? "1" : "0",
       };
     },
     roles: BUSINESS_ROLES,

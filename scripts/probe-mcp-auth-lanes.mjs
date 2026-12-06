@@ -25,7 +25,6 @@
 // 退出码：0=全部判定成立；1=判定不成立（与预期不符）；2=无法判定（缺夹具/缺参数）。
 // 无法判定绝不返回 0——「没测成」和「测试通过」必须可区分。
 import { readFile } from "node:fs/promises";
-import { isEntrypoint } from "./lib/entrypoint.mjs";
 import path from "node:path";
 
 const argv = process.argv.slice(2);
@@ -294,4 +293,4 @@ async function main() {
   process.exitCode = rc;
 }
 
-if (isEntrypoint(import.meta.url)) await main();
+if (import.meta.url === `file://${process.argv[1]}`) await main();

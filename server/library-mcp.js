@@ -23,12 +23,6 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import * as db from "../db.js";
 import * as search from "../documents-search.js";
-import * as knowledge from "../knowledge-store.js";
-import {
-  conceptInBoundary as conceptAllowedByBoundary,
-  docInBoundary,
-  resolveBoundary,
-} from "./library-boundary.js";
 import { storeDir } from "../paths.js";
 import {
   OriginalNotRetainedError,
@@ -117,114 +111,18 @@ const TOOLS = [
       required: ["doc_id"],
     },
   },
-  {
-    name: "read_page",
-    description:
-      "Read one knowledge concept (a wiki page) by id: frontmatter, trust metadata, " +
-      "backlinks, and full Markdown body. Use it after search_library returns a " +
-      "concept hit (kind=\"concept\").",
-    inputSchema: {
-      type: "object",
-      properties: {
-        id: { type: "string", description: "Concept id, e.g. decisions/refund (from a search hit)." },
-      },
-      required: ["id"],
-    },
-  },
-  {
-    name: "write_page",
-    description:
-      "Create or update a knowledge concept. New pages are written as drafts with " +
-      "generated.by set to the agent actor. You cannot record human verification; " +
-      "a human must review the page. Include the full Markdown body — this replaces " +
-      "the existing body.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        id: { type: "string", description: "Concept id to update. Omit to create a new page." },
-        type: { type: "string", description: "House type: Tutorial, Howto, Reference, Explanation, Decision, Note, MOC, Source." },
-        title: { type: "string" },
-        description: { type: "string", description: "One-line summary." },
-        body: { type: "string", description: "Full Markdown body." },
-        space: { type: "string", description: "Directory for a new page, e.g. decisions." },
-        status: { type: "string", description: "draft | stable | deprecated. New pages default to draft." },
-      },
-    },
-  },
-  {
-    name: "verify_page",
-    description:
-      "Record a human review of a knowledge concept. Only callable with a human " +
-      "identity supplied by the host; agent and process identities are refused.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        id: { type: "string", description: "Concept id to verify." },
-      },
-      required: ["id"],
-    },
-  },
-  {
-    name: "link_pages",
-    description:
-      "Add or remove a Markdown link from one knowledge concept to another. " +
-      "Backlinks update automatically. Use absolute concept ids.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        from: { type: "string", description: "Source concept id." },
-        to: { type: "string", description: "Target concept id." },
-        remove: { type: "boolean", description: "Remove the link instead of adding it." },
-      },
-      required: ["from", "to"],
-    },
-  },
-  {
-    name: "search_feed",
-    description:
-      "Search knowledge concepts through a feed (read-only view with slice enforcement). " +
-      "Requires a feedId from a previously created feed. Returns only concepts matching the feed's slice. " +
-      "The response includes the feed id and slice hash for verification.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        query: { type: "string", description: "Free-text query (terms are OR'd)." },
-        feedId: { type: "string", description: "Feed id from feed creation." },
-        limit: { type: "number", description: "Max hits (1-20, default 10)." },
-      },
-      required: ["query", "feedId"],
-    },
-  },
-  {
-    name: "read_feed_page",
-    description:
-      "Read one knowledge concept through a feed (read-only view with slice enforcement). " +
-      "Requires a feedId from a previously created feed. Returns the concept only if it matches the feed's slice. " +
-      "Deprecated concepts resolve to their replacement if the replacement is in the slice.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        id: { type: "string", description: "Concept id, e.g. decisions/refund." },
-        feedId: { type: "string", description: "Feed id from feed creation." },
-      },
-      required: ["id", "feedId"],
-    },
-  },
 ];
 
 // ── Tool implementations (plain strings — the model reads text) ─────────────
 
-// Retrieval boundary (add-knowledge-memory-surface, design D2; extended by
-// scope-team-knowledge-boundary): the TOOL SERVER enforces the turn's boundary
-// — prompt text is not a boundary. The project id / collections arrive as
-// server-set env vars (the lane that spawns this child stamps them).
-//
-// LIBRARY_BOUND marks a FLEET MEMBER's child. For a member, a missing binding
-// is an empty view, never the whole account (deny-by-default, D2). Without the
-// marker (the shared chat lane), no project/collections still means the
-// pre-change whole-account view, byte-for-byte.
+// Retrieval boundary (add-knowledge-memory-surface, design D2): the TOOL SERVER
+// enforces the turn's project boundary — prompt text is not a boundary. The
+// project id arrives as a server-set env var (the lane that spawns this child
+// stamps it); absent = no project context = the pre-change whole-account view.
+// Bounded view = this project's collections ∪ unattributed (NULL) collections.
+// Reads outside answer "does not exist" — never "forbidden", which would
+// confirm existence to a caller that must not know about it.
 const PROJECT_ID = (process.env.LIBRARY_PROJECT_ID || "").trim() || null;
-const BOUND = (process.env.LIBRARY_BOUND || "").trim() === "1";
 
 // Collection whitelist (add-knowledge-memory-surface 3.2): a KB-pinned agent
 // (blueprint dataSources `library:<id>`, materialized) gets EXACTLY those
@@ -235,218 +133,35 @@ const COLLECTION_IDS = (process.env.LIBRARY_COLLECTIONS || "")
   .map((s) => s.trim())
   .filter(Boolean);
 
-// Caller groups for the shared-bundle audience ACL (fix-knowledge-search-
-// audience-acl). Absent env = trusted internal caller (v1 whole-account view);
-// present (even empty) = fail-closed for restricted shared pages.
-const GROUPS = process.env.LIBRARY_GROUPS === undefined
-  ? undefined
-  : String(process.env.LIBRARY_GROUPS).split(",").map((s) => s.trim()).filter(Boolean);
-
-function currentBoundary() {
-  const sharedCollections = db.listCollections({ projectId: null }).map((c) => c.id);
-  const collectionsInProject = PROJECT_ID ? db.listCollections({ projectId: PROJECT_ID }).map((c) => c.id) : [];
-  return resolveBoundary({ projectId: PROJECT_ID, collectionIds: COLLECTION_IDS, bound: BOUND, collectionsInProject, sharedCollections });
+function boundedCollectionIds() {
+  if (COLLECTION_IDS.length > 0) {
+    // Spec: a pinned member sees the pinned collections ∪ SHARED (unattributed)
+    // — same shared bucket the project boundary unions with.
+    const shared = db.listCollections({ projectId: null }).map((c) => c.id);
+    return new Set([...COLLECTION_IDS, ...shared]);
+  }
+  if (!PROJECT_ID) return null; // null = unbounded (whole account library)
+  const mine = db.listCollections({ projectId: PROJECT_ID }).map((c) => c.id);
+  const shared = db.listCollections({ projectId: null }).map((c) => c.id);
+  return new Set([...mine, ...shared]);
 }
 
 function isDocInBoundary(docId) {
-  const boundary = currentBoundary();
-  if (!boundary.active) return true;
+  const allowed = boundedCollectionIds();
+  if (!allowed) return true;
+  // In-boundary = belongs to an allowed collection, OR belongs to no collection
+  // at all (a loose library doc is account-level, like the shared bucket).
   const memberships = db
     .listCollections()
     .filter((c) => db.listCollectionDocuments(c.id).some((d) => d.id === docId))
     .map((c) => c.id);
-  return docInBoundary(memberships, boundary);
-}
-
-// Knowledge has no collections, so its boundary uses an explicit frontmatter
-// `project`. Under a boundary, shared concepts (no project) are visible and
-// another project's concepts answer "does not exist".
-function conceptInBoundary(concept) {
-  const project =
-    concept?.frontmatter?.project ??
-    (concept?.id ? knowledge.getConcept(concept.id)?.frontmatter?.project : undefined);
-  return conceptAllowedByBoundary(project, currentBoundary());
-}
-
-// Audience ACL at the merge point (fix-knowledge-search-audience-acl 2.1):
-// searchConcepts already scopes shared hits by groups, but the old leak lived
-// here — re-assert the rule so a future change to the search implementation
-// cannot silently reopen it. Own concepts are never audience-restricted.
-function conceptAudienceAllows(hit) {
-  if (!Array.isArray(GROUPS)) return true; // trusted internal caller (v1)
-  if (hit.scope !== "team") return true;   // own concept: audience N/A
-  const concept = knowledge.getConcept(hit.id);
-  return Boolean(concept) && knowledge.audienceAllows(knowledge.audienceOf(concept.frontmatter), GROUPS);
-}
-
-const AGENT_ACTOR = (process.env.LIBRARY_AGENT_ACTOR || "agent:library-mcp/1.0").trim();
-const HUMAN_ACTOR = (process.env.LIBRARY_HUMAN_ACTOR || "").trim();
-
-function conceptLine(h) {
-  return `- ${JSON.stringify(h.title)} [id: ${h.id}] type=${h.type} status=${h.status} ` +
-    `trust=${h.trust}${h.stale ? " stale" : ""}${h.supersededBy ? ` superseded_by=${h.supersededBy}` : ""}` +
-    `${h.expansion ? " (linked context)" : ""}: ${h.snippet}`;
-}
-
-function toolReadPage({ id } = {}) {
-  const conceptId = String(id || "").trim();
-  if (!conceptId) return errOut("id is required");
-  const concept = knowledge.getConcept(conceptId);
-  if (!concept || !conceptInBoundary(concept)) {
-    return errOut(`concept ${JSON.stringify(conceptId)} does not exist`);
-  }
-  const backlinks = (concept.backlinks || []).map((b) => `${b.title || b.fromId} (${b.fromId})`);
-  return textOut(
-    [
-      `Concept ${concept.id}`,
-      `type=${concept.type} status=${concept.status} trust=${concept.trust}` +
-        `${concept.stale ? " stale" : ""}` +
-        `${concept.generatedBy ? ` generated_by=${concept.generatedBy} at=${concept.generatedAt}` : ""}` +
-        `${concept.verifiedBy ? ` verified_by=${concept.verifiedBy} at=${concept.verifiedAt}` : ""}` +
-        `${concept.supersededBy ? ` superseded_by=${concept.supersededBy}` : ""}`,
-      `backlinks: ${backlinks.length ? backlinks.join(", ") : "none"}`,
-      "",
-      concept.body,
-    ].join("\n"),
-  );
-}
-
-function toolWritePage(args = {}) {
-  if (args.verified !== undefined) {
-    return errOut("write_page cannot record verification; a human must review the page");
-  }
-  const id = typeof args.id === "string" ? args.id.trim() : "";
-  const existing = id ? knowledge.getConcept(id) : null;
-  if (id && existing && !conceptInBoundary(existing)) {
-    return errOut(`concept ${JSON.stringify(id)} does not exist`);
-  }
-  const at = new Date().toISOString();
-  const body = typeof args.body === "string" ? args.body : existing?.body ?? "";
-  if (!existing) {
-    // A bound member has no space to write into when the profile declared
-    // none; creating a page would leave it unowned (= shared) and visible to
-    // every team, so refuse instead of leaking (D3).
-    if (BOUND && !PROJECT_ID) return errOut("no knowledge space is bound to this member; cannot create a page");
-    const created = knowledge.createConcept({
-      id: id || undefined,
-      type: args.type || "Note",
-      title: args.title || id || "Untitled",
-      description: args.description,
-      body,
-      by: AGENT_ACTOR,
-      space: args.space,
-    });
-    // createConcept's `space` only shapes the id; the boundary reads
-    // frontmatter.project, so stamp it here or the new page would be shared.
-    const written = PROJECT_ID && created.frontmatter?.project !== PROJECT_ID
-      ? knowledge.updateConceptFrontmatter(created.id, { project: PROJECT_ID })
-      : created;
-    return textOut(`Wrote ${written.id} (status=${written.status}, trust=${written.trust}).`);
-  }
-  const frontmatter = {
-    ...existing.frontmatter,
-    ...(args.type ? { type: args.type } : {}),
-    ...(args.title ? { title: args.title } : {}),
-    ...(args.description !== undefined ? { description: args.description } : {}),
-    ...(args.status ? { status: args.status } : {}),
-    ...(PROJECT_ID ? { project: existing.frontmatter.project || PROJECT_ID } : {}),
-    generated: { by: AGENT_ACTOR, at },
-  };
-  const written = knowledge.writeConcept({ id: existing.id, frontmatter, body });
-  return textOut(`Wrote ${written.id} (status=${written.status}, trust=${written.trust}).`);
-}
-
-function toolVerifyPage({ id } = {}) {
-  if (!HUMAN_ACTOR.startsWith("human:")) {
-    return errOut("verify_page requires a human identity; this session has none");
-  }
-  const conceptId = String(id || "").trim();
-  const existing = conceptId ? knowledge.getConcept(conceptId) : null;
-  if (!existing || !conceptInBoundary(existing)) {
-    return errOut(`concept ${JSON.stringify(conceptId)} does not exist`);
-  }
-  const verified = knowledge.verifyConcept(conceptId, HUMAN_ACTOR);
-  return textOut(`Verified ${verified.id} as ${HUMAN_ACTOR} (trust=${verified.trust}).`);
-}
-
-function toolLinkPages({ from, to, remove } = {}) {
-  const fromId = String(from || "").trim();
-  const toId = String(to || "").trim();
-  if (!fromId || !toId) return errOut("from and to are required");
-  const source = knowledge.getConcept(fromId);
-  if (!source || !conceptInBoundary(source)) {
-    return errOut(`concept ${JSON.stringify(fromId)} does not exist`);
-  }
-  knowledge.addLink(fromId, toId, { remove: Boolean(remove) });
-  return textOut(
-    `${remove ? "Removed" : "Added"} link ${fromId} -> ${toId}. ` +
-      `Target exists: ${knowledge.getConcept(toId) ? "yes" : "no (unresolved)"}.`,
-  );
-}
-
-function toolSearchFeed({ query, feedId, limit } = {}) {
-  const q = String(query || "").trim();
-  const fid = String(feedId || "").trim();
-  if (!q) return errOut("query is required");
-  if (!fid) return errOut("feedId is required");
-  try {
-    const result = knowledge.searchConceptsWithFeed(q, {
-      limit: Math.max(1, Math.min(20, Number(limit) || 10)),
-    });
-    if (result.rejected && result.rejected.length) {
-      return errOut(`Query exceeds feed slice: ${result.rejected.join(", ")}`);
-    }
-    const lines = [
-      `Feed: ${result.feed?.id} (slice: ${result.feed?.sliceHash})`,
-      `Hits (${result.results.length}):`,
-      ...result.results.map((h) => conceptLine(h)),
-    ];
-    return textOut(lines.join("\n"));
-  } catch (err) {
-    if (err.code === "FEED_NOT_FOUND") return errOut("Feed not found");
-    if (err.code === "FEED_DISABLED") return errOut("Feed disabled");
-    if (err.code === "FEED_EXPIRED") return errOut("Feed expired");
-    if (err.code === "SLICE_VIOLATION") return errOut(`Query exceeds feed slice: ${err.rejected?.join(", ")}`);
-    if (err.code === "FEED_VIOLATION") return errOut(`Concept not in feed slice: ${err.conceptId}`);
-    return errOut(err.message);
-  }
-}
-
-function toolReadFeedPage({ id, feedId } = {}) {
-  const conceptId = String(id || "").trim();
-  const fid = String(feedId || "").trim();
-  if (!conceptId) return errOut("id is required");
-  if (!fid) return errOut("feedId is required");
-  try {
-    const result = knowledge.getConceptWithFeed(conceptId, { feedId: fid });
-    if (!result?.concept) return errOut(`concept ${JSON.stringify(conceptId)} does not exist`);
-    const concept = result.concept;
-    const backlinks = (concept.backlinks || []).map((b) => `${b.title || b.fromId} (${b.fromId})`);
-    const lines = [
-      `Feed: ${result.feed?.id} (slice: ${result.feed?.sliceHash})${result.replaced ? " [replaced deprecated]" : ""}`,
-      `Concept ${concept.id}`,
-      `type=${concept.type} status=${concept.status} trust=${concept.trust}` +
-        `${concept.stale ? " stale" : ""}` +
-        `${concept.generatedBy ? ` generated_by=${concept.generatedBy} at=${concept.generatedAt}` : ""}` +
-        `${concept.verifiedBy ? ` verified_by=${concept.verifiedBy} at=${concept.verifiedAt}` : ""}` +
-        `${concept.supersededBy ? ` superseded_by=${concept.supersededBy}` : ""}`,
-      `backlinks: ${backlinks.length ? backlinks.join(", ") : "none"}`,
-      "",
-      concept.body,
-    ];
-    return textOut(lines.join("\n"));
-  } catch (err) {
-    if (err.code === "FEED_NOT_FOUND") return errOut("Feed not found");
-    if (err.code === "FEED_DISABLED") return errOut("Feed disabled");
-    if (err.code === "FEED_EXPIRED") return errOut("Feed expired");
-    if (err.code === "FEED_VIOLATION") return errOut(`Concept not in feed slice: ${err.conceptId}`);
-    return errOut(err.message);
-  }
+  if (memberships.length === 0) return true;
+  return memberships.some((id) => allowed.has(id));
 }
 
 function toolListLibrary({ collection } = {}) {
   if (!db.isDbReady()) return errOut("library unavailable (database not open)");
-  const allowed = currentBoundary().collections;
+  const allowed = boundedCollectionIds();
   if (collection && !db.getCollection(collection)) {
     return errOut(`collection ${collection} does not exist`);
   }
@@ -454,28 +169,22 @@ function toolListLibrary({ collection } = {}) {
   if (collection && allowed && !allowed.has(collection)) {
     return errOut(`collection ${collection} does not exist`);
   }
-  let docs;
-  let truncated = false;
-  if (collection) {
-    docs = db.listCollectionDocuments(collection);
-  } else {
-    let all = db.listDocuments();
-    if (allowed) {
-      // Whole-library listing under a boundary: only docs reachable through an
-      // allowed collection. Loose docs have no space, so they are out too — the
-      // same deny-by-default rule isDocInBoundary applies.
-      const reachable = new Set();
-      for (const id of allowed) {
-        for (const d of db.listCollectionDocuments(id)) reachable.add(d.id);
-      }
-      all = all.filter((d) => reachable.has(d.id));
+  let docs = collection
+    ? db.listCollectionDocuments(collection)
+    : db.listDocuments().slice(0, LIST_CAP);
+  if (!collection && allowed) {
+    // Whole-library listing under a boundary: keep docs reachable through an
+    // allowed collection (plus loose docs), drop the rest.
+    const reachable = new Set();
+    for (const id of allowed) {
+      for (const d of db.listCollectionDocuments(id)) reachable.add(d.id);
     }
-    // Boundary FIRST, then cap: the 200-doc ceiling and its "truncated" marker
-    // describe the VISIBLE set, not the whole account (a visible doc ranked
-    // below the account-wide cutoff is not "missing").
-    truncated = all.length > LIST_CAP;
-    docs = all.slice(0, LIST_CAP);
+    const collected = new Set(
+      db.listCollections().flatMap((c) => db.listCollectionDocuments(c.id).map((d) => d.id)),
+    );
+    docs = docs.filter((d) => reachable.has(d.id) || !collected.has(d.id));
   }
+  const truncated = !collection && db.listDocuments().length > LIST_CAP;
   const lines = [
     `Documents (${docs.length}${truncated ? ", listing truncated" : ""}):`,
     ...docs.map(
@@ -498,32 +207,18 @@ function toolListLibrary({ collection } = {}) {
 
 async function toolSearchLibrary({ query, collection, doc, limit } = {}) {
   if (!db.isDbReady()) return errOut("library unavailable (database not open)");
-  const allowed = currentBoundary().collections;
+  const allowed = boundedCollectionIds();
   if (collection && allowed && !allowed.has(collection)) {
     return errOut(`collection ${collection} does not exist`);
   }
   if (doc && !isDocInBoundary(String(doc))) {
     return errOut(`document ${JSON.stringify(String(doc))} does not exist`);
   }
-  const scoped = collection || doc;
-  // Push the boundary into the lexical query (unscoped reads only): rank within
-  // the visible set, so a visible hit ranked below the account-wide `limit`
-  // cutoff still surfaces instead of becoming a false "No matches".
-  const boundaryCollectionIds = allowed && !scoped ? [...allowed] : null;
   const lexical = search.searchLibrary(String(query ?? ""), {
     collectionId: collection || null,
     docId: doc || null,
-    collectionIds: boundaryCollectionIds,
     limit: Number(limit) || 10,
-    groups: GROUPS,
   });
-  // Concepts are account-wide; a collection/document filter stays document-only.
-  // Both the project boundary and the audience ACL must pass.
-  const conceptHits = scoped
-    ? []
-    : lexical.filter((h) => h.kind === "concept" && conceptInBoundary(h) && conceptAudienceAllows(h));
-  db.recordKnowledgeSearch({ query: String(query ?? ""), conceptHits: conceptHits.length });
-  const docLexical = lexical.filter((h) => h.kind !== "concept");
   // Semantic rung: opt-in, and it can only ever ADD candidates or be absent —
   // never replace the lexical answer. A lane failure downgrades the label, it
   // does not turn a working search into an error.
@@ -532,16 +227,12 @@ async function toolSearchLibrary({ query, collection, doc, limit } = {}) {
     docId: doc || null,
     limit: Number(limit) || 10,
   });
-  const fused = semantic.ok
-    ? search.fuseRrf(docLexical, semantic.hits, Number(limit) || 10)
-    : docLexical;
-  // Post-filter document hits that landed outside the boundary: search spans the
-  // whole index, the boundary decides what this caller may see.
-  const visibleDocs = allowed ? fused.filter((h) => isDocInBoundary(String(h.docId))) : fused;
-  const hits = conceptHits.length
-    ? search.mergeConceptHits(visibleDocs, conceptHits, Number(limit) || 10)
-    : visibleDocs;
-  const visible = hits;
+  const hits = semantic.ok
+    ? search.fuseRrf(lexical, semantic.hits, Number(limit) || 10)
+    : lexical;
+  // Post-filter hits that landed outside the boundary: search spans the whole
+  // index, the boundary decides what this caller may see.
+  const visible = allowed ? hits.filter((h) => isDocInBoundary(String(h.docId))) : hits;
   // Which rung answered, stated rather than implied. This build has no semantic
   // tier, so the rung is always `keyword`; `via` says whether that was the
   // ranked trigram/unicode61 path or the unranked LIKE escape hatch — an
@@ -558,10 +249,8 @@ async function toolSearchLibrary({ query, collection, doc, limit } = {}) {
   return textOut(
     [header]
       .concat(
-        visible.map((h) =>
-          h.kind === "concept"
-            ? conceptLine(h)
-            : `- ${JSON.stringify(h.name)} [doc_id: ${h.docId}, loc: ${h.loc}]: ${h.snippet}`,
+        visible.map(
+          (h) => `- ${JSON.stringify(h.name)} [doc_id: ${h.docId}, loc: ${h.loc}]: ${h.snippet}`,
         ),
       )
       .join("\n"),
@@ -633,18 +322,6 @@ function buildServer() {
           return toolReadDocument(args);
         case "fetch_document_file":
           return await toolFetchDocumentFile(args);
-        case "read_page":
-          return toolReadPage(args);
-        case "write_page":
-          return toolWritePage(args);
-        case "verify_page":
-          return toolVerifyPage(args);
-        case "link_pages":
-          return toolLinkPages(args);
-        case "search_feed":
-          return toolSearchFeed(args);
-        case "read_feed_page":
-          return toolReadFeedPage(args);
         default:
           return errOut(`unknown tool: ${name}`);
       }

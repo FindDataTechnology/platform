@@ -11,7 +11,6 @@ import { withCopilotContext } from "../lib/copilot-context.js";
 import { chatPromptWithMemory, chatMemoryBlockFor } from "@finddatatechnology/yongyi-client";
 import { getClusterDatabase } from "./routes/clusters-db.js";
 import { userFromHeaders, mpUserFromToken, normalizeSsoEmail, withRoles } from "./auth.js";
-import { redactDetail } from "../lib/error-redaction.js";
 
 // Identity for a WS upgrade, logto mode: the browser's session cookie first,
 // then the mini program's platform Bearer token (openspec:
@@ -76,19 +75,7 @@ export function userForConnection(ctx, req) {
       : null;
 }
 
-// Every failure early-exit of a dispatched turn must close it. `finishTurn`
-// resets streaming and emits `done`; a bare `return` after the dispatch guard
-// set streaming (ctx.setStreaming is synchronous) leaves the session wedged —
-// every later prompt is refused as "still responding" until a bridge crash.
-export function failTurn(ctx, sid, message) {
-  ctx.sendToViewers(sid, { type: "error", message });
-  ctx.finishTurn("error", sid);
-}
-
 export function attachWebSocket(ctx) {
-  // The roster payload is needed by the switch path too (a successful switch
-  // re-pushes it so a tab that missed the boot-time request self-heals).
-  ctx.presetsMessage = presetsMessage;
   // noServer + manual handleUpgrade so WS upgrades pass the same forward-auth
   // gate as HTTP requests (missing identity ⇒ handshake rejected with 401).
   const demoLimit = Number(process.env.MP_DEMO_MSG_LIMIT || 20);
@@ -309,32 +296,6 @@ const liveControl = () =>
     ? ctx.liveControlFlags()
     : { modelSet: false, cancel: false, toolGate: false };
 
-// The preset roster payload (list_presets). Hidden roles
-// (add-agent-roster-management) are filtered HERE — the picker drops every
-// preset an agent row represents, so hiding the ROLE removes that row and
-// would make its generated preset RESURFACE as a composition row.
-// getAgentPresets itself stays unfiltered: cron/fleet dispatch resolves
-// personas against the full roster (hiding a role must not break an existing
-// binding). The LIVE preset is kept whatever else happens, or the header label
-// would degrade to a raw id.
-//
-// Shared with syncReadyClient: a client that connected DURING boot asked for
-// its roster too early, got "Agent is still initializing", and — because the
-// client requests the roster once per socket — never learned it had a picker
-// at all. Prod measured 2026-12-02: the 「标准助手」 row simply did not exist
-// on such a tab while the agent roster (pushed on connect) did.
-async function presetsMessage() {
-  const presets = await ctx.getAgentPresets();
-  const hiddenIds = new Set(db.getHiddenAgents?.() ?? []);
-  let visible = presets;
-  if (hiddenIds.size > 0) {
-    const dshProfile = await import("../dsh-profile.js");
-    const hiddenRoster = new Set([...hiddenIds].map((id) => dshProfile.rosterPresetId(id)));
-    visible = presets.filter((p) => p.id === ctx.currentPreset || !hiddenRoster.has(p.id));
-  }
-  return { type: "presets", presets: visible, current: ctx.currentPreset };
-}
-
 // Sync a client that connected mid-boot with everything the normal connect
 // path sends, once the dsh agent is live (the "ready" broadcast's payload).
 const syncReadyClient = async (ws) => {
@@ -348,9 +309,6 @@ const syncReadyClient = async (ws) => {
   const models = await ctx.getAvailableModels();
   if (!sendIfOpen(ws, { type: "models", models, live: liveControl() })) return;
   if (!sendIfOpen(ws, { type: "current_preset", id: ctx.currentPreset })) return;
-  // The preset ROSTER, not just the current id: a mid-boot client's
-  // list_presets request was refused, and nothing else ever sends this.
-  if (!sendIfOpen(ws, await presetsMessage())) return;
   // Permission state: the roster arrives on the client's list_permissions
   // request (bridge round-trip), but the current value is pushed here so a
   // late-connecting client immediately agrees with any switch another client
@@ -552,7 +510,7 @@ ctx.wss.on("connection", (ws, req) => {
           }
         } catch (err) {
           console.error(`[ws] answer_question failed: ${err.message}`);
-          ws.send(JSON.stringify({ type: "error", message: `Answer failed: ${redactDetail(err.message)}` }));
+          ws.send(JSON.stringify({ type: "error", message: `Answer failed: ${err.message}` }));
         }
         break;
       }
@@ -608,7 +566,7 @@ ctx.wss.on("connection", (ws, req) => {
             target = await beginTurnFor(ws);
           } catch (err) {
             releaseSpeculativeGuard(skillHint, null);
-            ws.send(JSON.stringify({ type: "error", message: redactDetail(err.message) }));
+            ws.send(JSON.stringify({ type: "error", message: err.message }));
             break;
           }
           releaseSpeculativeGuard(skillHint, target);
@@ -646,7 +604,7 @@ ctx.wss.on("connection", (ws, req) => {
               if (T) T.promptStopped = false;
               if (!stopped) {
                 console.error("Agent error:", err.message);
-                ctx.sendToViewers(sid, { type: "error", message: redactDetail(err.message) });
+                ctx.sendToViewers(sid, { type: "error", message: err.message });
               }
               ctx.finishTurn(undefined, sid);
             }
@@ -705,7 +663,7 @@ ctx.wss.on("connection", (ws, req) => {
             target = await beginTurnFor(ws);
           } catch (err) {
             releaseSpeculativeGuard(promptHint, null);
-            ws.send(JSON.stringify({ type: "error", message: redactDetail(err.message) }));
+            ws.send(JSON.stringify({ type: "error", message: err.message }));
             break;
           }
           releaseSpeculativeGuard(promptHint, target);
@@ -756,9 +714,7 @@ ctx.wss.on("connection", (ws, req) => {
                 // surfaces honestly.
                 const ready = await waitForRuntimeReady(ctx);
                 if (!ready) {
-                  // The dispatch guard already set streaming; close the turn or
-                  // the session is wedged (see failTurn).
-                  failTurn(ctx, sid, "Agent is still initializing");
+                  ctx.sendToViewers(sid, { type: "error", message: "Agent is still initializing" });
                   return;
                 }
                 // Persona composition for the chat lane (fix-chat-persona-park).
@@ -801,7 +757,7 @@ ctx.wss.on("connection", (ws, req) => {
               if (T) T.promptStopped = false;
               if (!stopped) {
                 console.error("Agent error:", err.message);
-                ctx.sendToViewers(sid, { type: "error", message: redactDetail(err.message) });
+                ctx.sendToViewers(sid, { type: "error", message: err.message });
               }
               // Finish the turn (reset streaming, emit done, refresh sessions) so a
               // failed turn does not wedge the UI or block model-switch/new-session.
@@ -959,7 +915,23 @@ ctx.wss.on("connection", (ws, req) => {
           ws.send(JSON.stringify({ type: "error", message: "Agent is still initializing" }));
           break;
         }
-        ws.send(JSON.stringify(await presetsMessage()));
+        const presets = await ctx.getAgentPresets();
+        // Hidden roles (add-agent-roster-management): the picker drops every
+        // preset an agent row represents, so hiding the ROLE removes that row
+        // and would make its generated preset RESURFACE as a composition row.
+        // Filter here — the human-facing payload only. getAgentPresets itself
+        // stays unfiltered: cron/fleet dispatch resolves personas against the
+        // full roster (hiding a role must not break an existing binding).
+        // The LIVE preset is kept whatever else happens, or the header label
+        // would degrade to a raw id.
+        const hiddenIds = new Set(db.getHiddenAgents?.() ?? []);
+        let visible = presets;
+        if (hiddenIds.size > 0) {
+          const dshProfile = await import("../dsh-profile.js");
+          const hiddenRoster = new Set([...hiddenIds].map((id) => dshProfile.rosterPresetId(id)));
+          visible = presets.filter((p) => p.id === ctx.currentPreset || !hiddenRoster.has(p.id));
+        }
+        ws.send(JSON.stringify({ type: "presets", presets: visible, current: ctx.currentPreset }));
         break;
       }
 
@@ -1079,53 +1051,8 @@ ctx.wss.on("connection", (ws, req) => {
           .map((s) => ({
             name: s.name,
             description: s.description,
-            routed: false,
           }));
-        // Skill routing is additive: custom skills keep their own rows here so
-        // the editor can still offer them, with `routed` saying the description
-        // is now carried by the router skill instead of the prompt.
-        let customSkills = [];
-        let router = { enabled: false, routed: [] };
-        try {
-          if (db.isDbReady()) {
-            const { routedSkills: routedSkillsFn } = await import("../skill-materialize.js");
-            const rows = db.listCustomSkills().filter((s) => s.enabled !== false);
-            router.enabled = db.getSkillRouterEnabled();
-            router.routed = router.enabled
-              ? routedSkillsFn({ skills: rows, directOverrides: db.getSkillDirectOverrides() ?? [] }).map((s) => s.name)
-              : [];
-            customSkills = rows.map((s) => ({
-              name: s.name,
-              description: s.description,
-              source: "database",
-              enabled: true,
-              routed: router.routed.includes(s.name),
-            }));
-          }
-        } catch { /* router metadata is an observation, never a failure */ }
-        const routerEntry = router.enabled
-          ? [{ name: "skill-router", description: "Routes custom skills on demand", source: "database", enabled: true, routed: false, isRouter: true }]
-          : [];
-        ws.send(JSON.stringify({ type: "skills", skills: [...fileSkills, ...customSkills, ...routerEntry], router }));
-        break;
-      }
-
-      // The routing preference needs a door, or the capability ships dark:
-      // `setSkillRouterEnabled` had no caller, so `enabled` could never become
-      // true and the router never composed. Toggling restarts nothing here —
-      // the patch composes on the next dsh-profile build, exactly as the
-      // preference contract says (subscriber-local, cell-level).
-      case "set_skill_router": {
-        if (!db.isDbReady()) {
-          ws.send(JSON.stringify({ type: "error", message: "Store unavailable; skill routing was not changed" }));
-          break;
-        }
-        db.setSkillRouterEnabled(data.enabled === true);
-        if (Array.isArray(data.direct)) db.setSkillDirectOverrides(data.direct);
-        ws.send(JSON.stringify({
-          type: "skill_router",
-          router: { enabled: db.getSkillRouterEnabled(), direct: db.getSkillDirectOverrides() ?? [] },
-        }));
+        ws.send(JSON.stringify({ type: "skills", skills: fileSkills }));
         break;
       }
 
@@ -1163,7 +1090,7 @@ ctx.wss.on("connection", (ws, req) => {
           });
           ws.send(JSON.stringify({ type: "cron_added", job }));
         } catch (err) {
-          ws.send(JSON.stringify({ type: "cron_error", action: "cron_add", message: redactDetail(err.message) }));
+          ws.send(JSON.stringify({ type: "cron_error", action: "cron_add", message: err.message }));
         }
         break;
       }
@@ -1186,7 +1113,7 @@ ctx.wss.on("connection", (ws, req) => {
           if (!job) throw new Error("job not found");
           ws.send(JSON.stringify({ type: "cron_updated", job }));
         } catch (err) {
-          ws.send(JSON.stringify({ type: "cron_error", action: "cron_update", message: redactDetail(err.message) }));
+          ws.send(JSON.stringify({ type: "cron_error", action: "cron_update", message: err.message }));
         }
         break;
       }
@@ -1196,7 +1123,7 @@ ctx.wss.on("connection", (ws, req) => {
           const removed = await cron.removeJob(data.jobId);
           ws.send(JSON.stringify({ type: "cron_removed", jobId: data.jobId, success: removed }));
         } catch (err) {
-          ws.send(JSON.stringify({ type: "error", message: redactDetail(err.message) }));
+          ws.send(JSON.stringify({ type: "error", message: err.message }));
         }
         break;
       }
@@ -1206,7 +1133,7 @@ ctx.wss.on("connection", (ws, req) => {
           const paused = await cron.pauseJob(data.jobId);
           ws.send(JSON.stringify({ type: "cron_paused", jobId: data.jobId, success: paused }));
         } catch (err) {
-          ws.send(JSON.stringify({ type: "error", message: redactDetail(err.message) }));
+          ws.send(JSON.stringify({ type: "error", message: err.message }));
         }
         break;
       }
@@ -1216,7 +1143,7 @@ ctx.wss.on("connection", (ws, req) => {
           const resumed = await cron.resumeJob(data.jobId);
           ws.send(JSON.stringify({ type: "cron_resumed", jobId: data.jobId, success: resumed }));
         } catch (err) {
-          ws.send(JSON.stringify({ type: "error", message: redactDetail(err.message) }));
+          ws.send(JSON.stringify({ type: "error", message: err.message }));
         }
         break;
       }
@@ -1241,7 +1168,7 @@ ctx.wss.on("connection", (ws, req) => {
             ...(r?.error ? { message: r.error } : {}),
           }));
         } catch (err) {
-          ws.send(JSON.stringify({ type: "error", message: redactDetail(err.message) }));
+          ws.send(JSON.stringify({ type: "error", message: err.message }));
         }
         break;
       }
@@ -1277,16 +1204,19 @@ ctx.wss.on("connection", (ws, req) => {
         try {
           await ctx.startNewSession(ws);
         } catch (err) {
-          ws.send(JSON.stringify({ type: "error", message: redactDetail(err.message) }));
+          ws.send(JSON.stringify({ type: "error", message: err.message }));
         }
         break;
       }
 
       case "switch_session": {
-        // Ownership gate first (add-session-ownership): authorization must not
-        // depend on runtime readiness. A foreign client reaching a booting
-        // server has to be told it has no access, not "still initializing" —
-        // the latter hides the boundary behind a transient state.
+        if (!ctx.ready.dsh) {
+          ws.send(JSON.stringify({ type: "error", message: "Agent is still initializing" }));
+          break;
+        }
+        // Ownership gate (add-session-ownership): a session owned by another
+        // non-admin user is refused before the runtime is touched — not just
+        // hidden from the list.
         const access = chatHistory.accessSession(ws.user, data.id, {
           authEnabled: ctx.authEnabled,
           isAdmin: ctx.isAdminUser?.(ws.user),
@@ -1301,10 +1231,6 @@ ctx.wss.on("connection", (ws, req) => {
                   : `session ${data.id} not found`,
             })
           );
-          break;
-        }
-        if (!ctx.ready.dsh) {
-          ws.send(JSON.stringify({ type: "error", message: "Agent is still initializing" }));
           break;
         }
         // Reconnect resync guard (add-reconnect-resync): a machine-initiated
@@ -1354,18 +1280,13 @@ ctx.wss.on("connection", (ws, req) => {
             // the requester only, with the turn-in-flight status and replay
             // log when one exists (add-reconnect-resync). No list broadcast —
             // a resync changes no session state the roster could observe.
-            // Await the transcript BEFORE snapshotting the live turn: a
-            // snapshot taken first can say running:true for a turn that ends
-            // during the await (client re-enters streaming with no `done` to
-            // follow), and turnEvents would miss deltas delivered meanwhile.
-            // Nothing may await between this snapshot and the send.
-            const win = await windowTranscript(result);
             const running = ctx.isStreamingFor(result.id);
             const buf = ctx.turnBufferFor(result.id);
             const turnEvents =
               running && buf && !buf.overflow && buf.events.length > 0
                 ? buf.events.map((e) => ({ ...e }))
                 : undefined;
+            const win = await windowTranscript(result);
             sendIfOpen(ws, {
               type: "session_loaded",
               id: result.id,
@@ -1392,10 +1313,6 @@ ctx.wss.on("connection", (ws, req) => {
           // turn is in flight for THIS session, and when it is, the replayable
           // event log so the client rebuilds the open turn. Fields are
           // additive — older clients ignore them and keep today's behavior.
-          // Snapshot the live turn AFTER the transcript await (same reason as
-          // the resync fast path above): the send must not interleave with a
-          // turn that closes or streams during the window read.
-          const win = await windowTranscript(result);
           const running = ctx.isStreamingFor(result.id);
           const buf = ctx.turnBufferFor(result.id);
           const turnEvents =
@@ -1405,6 +1322,7 @@ ctx.wss.on("connection", (ws, req) => {
           // Per-viewer delivery: the requester (now viewing the target) plus
           // any other connection already viewing it. Foreign clients keep
           // their own view and their own transcript.
+          const win = await windowTranscript(result);
           ctx.sendToViewers(result.id, {
             type: "session_loaded",
             id: result.id,
@@ -1439,7 +1357,7 @@ ctx.wss.on("connection", (ws, req) => {
           ctx.sendToViewers(result.id, { type: "session_changed", id: result.id });
           void ctx.broadcastSessions();
         } catch (err) {
-          ws.send(JSON.stringify({ type: "error", message: redactDetail(err.message) }));
+          ws.send(JSON.stringify({ type: "error", message: err.message }));
         }
         break;
       }
@@ -1473,7 +1391,7 @@ ctx.wss.on("connection", (ws, req) => {
             hasMore: page.hasMore,
           });
         } catch (err) {
-          ws.send(JSON.stringify({ type: "error", message: redactDetail(err.message) }));
+          ws.send(JSON.stringify({ type: "error", message: err.message }));
         }
         break;
       }
@@ -1500,9 +1418,9 @@ ctx.wss.on("connection", (ws, req) => {
           ctx.sendToViewers(data.id, { type: "session_renamed", id: data.id, title });
         } catch (err) {
           if (err?.code) {
-            ws.send(JSON.stringify({ type: "rename_session_error", code: err.code, message: redactDetail(err.message) }));
+            ws.send(JSON.stringify({ type: "rename_session_error", code: err.code, message: err.message }));
           } else {
-            ws.send(JSON.stringify({ type: "error", message: redactDetail(err.message) }));
+            ws.send(JSON.stringify({ type: "error", message: err.message }));
           }
         }
         break;

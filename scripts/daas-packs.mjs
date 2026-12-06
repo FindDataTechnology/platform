@@ -30,7 +30,6 @@
 // 技能正文超限额（maxSkillBodyChars）时如实报告并列出超限项与大小，绝不静默截断。
 
 import { readFileSync } from "node:fs";
-import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { join } from "node:path";
 import { validatePackManifest, PACK_LIMITS } from "../lib/pack-manifest.js";
 
@@ -287,7 +286,7 @@ function printSummaries(packs) {
 
 // ── main（仅直接运行时执行；导入复用 build* 不触发）──────────────────────────
 
-const isMain = isEntrypoint(import.meta.url);
+const isMain = process.argv[1] && process.argv[1].endsWith("daas-packs.mjs");
 
 function argValue(flag) {
   const i = process.argv.indexOf(flag);

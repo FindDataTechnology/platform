@@ -586,7 +586,6 @@ test("wiring: a header-borne mount reaches the platform call, and reserved keys 
       },
     ],
     port: 0,
-    authToken: "wiring-token",
     logger: { log() {}, warn() {}, error() {} },
   });
 
@@ -594,7 +593,7 @@ test("wiring: a header-borne mount reaches the platform call, and reserved keys 
     const client = new Client({ name: "probe", version: "0" }, { capabilities: {} });
     await client.connect(
       new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${host.port}/fleet/mcp`), {
-        requestInit: { headers: { "x-fleet-host-token": "wiring-token", ...headers } },
+        requestInit: { headers },
       }),
     );
     return client;
@@ -713,7 +712,6 @@ test("wiring: the ROW the composer builds is what reaches the platform (no hand-
       },
     ],
     port: 0,
-    authToken: "wiring-token",
     logger: { log() {}, warn() {}, error() {} },
   });
 
@@ -725,7 +723,6 @@ test("wiring: the ROW the composer builds is what reaches the platform (no hand-
       token: "tok-row",
       owner: "owner-row@example.com",
       bridgeBase: `${gateway}${FLEET_BRIDGE_MOUNT}`,
-      hostToken: "wiring-token",
     });
     assert.ok(row, "composer produced a row");
 

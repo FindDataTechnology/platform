@@ -12,13 +12,10 @@
 // then a card per collection. Each section is a Card primitive so the page
 // reads as a stack of distinct actions rather than a flat form.
 import { PageShell } from "@/components/ui/page-shell";
-import { KnowledgeWorkspace } from "@/components/knowledge/KnowledgeWorkspace";
-import { KnowledgePortal } from "@/components/knowledge/KnowledgePortal";
-import { tabFromQuery } from "@/lib/knowledge-portal";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { showToast } from "@/components/ui/toast";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { useDocumentsStore } from "@/hooks/useDocumentsStore";
@@ -28,10 +25,8 @@ import { useChatStore } from "@platform/core";
 import * as api from "@platform/core";
 import type { DocMeta, CollectionMeta } from "@platform/core";
 import { Icon } from "@/components/ui/icon";
-import { Tabs } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { SkeletonList } from "@/components/ui/states-kit";
 import { cn } from "@/lib/utils";
 import type { ClientMessage } from "@platform/core";
 
@@ -69,32 +64,6 @@ export function DocumentsPage({ send }: { send: (m: ClientMessage) => void }) {
   // is one stray click away from an unrecoverable delete, so the row button
   // parks the pending id here and the dialog below performs the removal.
   const [deleteDocId, setDeleteDocId] = useState<string | null>(null);
-
-  // Deep link from ⌘K object search: /knowledge?doc=<id> focuses that document
-  // (selects it + scrolls it into view) once the list has loaded.
-  const [searchParams, setSearchParams] = useSearchParams();
-  const focusDocId = searchParams.get("doc");
-  // Two sibling surfaces behind one route (clarify-library-surfaces 3.1): the
-  // tab lives in the URL so refresh/deep-link reproduce it. `?doc=` and
-  // `?page=` are deep links into a specific surface, so they win over `tab`.
-  const tab = tabFromQuery({
-    doc: focusDocId,
-    page: searchParams.get("page"),
-    tab: searchParams.get("tab"),
-  });
-  const setTab = (id: string) => {
-    const next = new URLSearchParams(searchParams);
-    if (id === "docs") next.delete("tab");
-    else next.set("tab", id);
-    setSearchParams(next, { replace: true });
-  };
-  useEffect(() => {
-    if (!focusDocId || enabled === false) return;
-    if (!documents.some((d) => d.id === focusDocId)) return;
-    if (selectedDocId !== focusDocId) selectDoc(focusDocId);
-    const el = document.querySelector(`[data-doc-id="${focusDocId}"]`);
-    el?.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, [focusDocId, documents, enabled, selectedDocId, selectDoc]);
 
   useEffect(() => {
     let cancelled = false;
@@ -152,9 +121,7 @@ export function DocumentsPage({ send }: { send: (m: ClientMessage) => void }) {
         </span>
       }
       titleTestId="documents-title"
-      // Locating sentence + count (clarify-library-surfaces 3.3). Reuses the
-      // help glossary line — same promise, one wording to keep true.
-      subtitle={`${t("help.start.glossary.library")} · ${t("documents.list.count", { count: stats.total })}`}
+      subtitle={t("documents.list.count", { count: stats.total })}
       actions={
         <div className="flex flex-wrap items-center gap-2">
             {stats.ready > 0 && (
@@ -175,23 +142,6 @@ export function DocumentsPage({ send }: { send: (m: ClientMessage) => void }) {
         </div>
       }
     >
-      <div className="mt-4 border-b border-border pb-1">
-        <Tabs
-          ariaLabel={t("documents.title")}
-          items={[
-            { id: "docs", label: t("resources.group.document") },
-            { id: "pages", label: t("knowledge.metrics.pages") },
-            { id: "portal", label: t("knowledge.portal.portal") },
-          ]}
-          value={tab}
-          onChange={setTab}
-          idPrefix="knowledge"
-          itemProps={(id) => ({ "data-testid": `knowledge-tab-${id}` })}
-        />
-      </div>
-
-      {/* 文档： ingestion + list + content + retrieval + collections. */}
-      <div role="tabpanel" id="knowledge-panel-docs" aria-labelledby="knowledge-tab-docs" hidden={tab !== "docs"}>
       <div className="mt-6">
         <IngestSection onAdded={() => refreshDocs()} />
       </div>
@@ -212,7 +162,7 @@ export function DocumentsPage({ send }: { send: (m: ClientMessage) => void }) {
             </div>
           </div>
           {loading ? (
-            <SkeletonList rows={4} className="mt-2" />
+            <p className="mt-2 text-sm text-muted-foreground">{t("documents.loading")}</p>
           ) : documents.length === 0 ? (
             <div className="mt-4 flex flex-col items-center gap-2 rounded-md border border-dashed border-border p-6 text-center" data-testid="doc-list-empty">
               <Icon name="file-text" size={28} className="text-muted-foreground" />
@@ -266,20 +216,6 @@ export function DocumentsPage({ send }: { send: (m: ClientMessage) => void }) {
       <RetrievalSection />
 
       <CollectionsSection onConverse={startConversation} />
-      </div>
-
-      {/* 知识页： the concept workspace. Mounted only when selected — it owns
-          its own fetch/state and has no reason to run behind the documents tab. */}
-      <div role="tabpanel" id="knowledge-panel-pages" aria-labelledby="knowledge-tab-pages" hidden={tab !== "pages"}>
-        {tab === "pages" && (
-          <div className="mt-6">
-            <KnowledgeWorkspace onConverse={(id) => startConversation(`@concept:${id}`)} />
-          </div>
-        )}
-      </div>
-      <div role="tabpanel" id="knowledge-panel-portal" aria-labelledby="knowledge-tab-portal" hidden={tab !== "portal"}>
-        {tab === "portal" && <KnowledgePortal />}
-      </div>
     </PageShell>
   );
 }

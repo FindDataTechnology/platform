@@ -35,18 +35,9 @@ export interface FlowVerdict {
 }
 
 /** The passthrough field the engine owns and never interprets. */
-/** The passthrough block the engine owns and never interprets (D5). */
-export interface FlowCardBlock {
-  priority?: string | null;
-  labels?: string[];
-  dueAt?: string | null;
-  assignee?: string | null;
-}
-
 export interface FlowAttribution {
   flowId?: string | null;
   stationId?: string | null;
-  owner?: string | null;
   sortKey?: string | null;
   acceptance?: FlowAcceptance[];
   stakedAt?: string | null;
@@ -69,10 +60,6 @@ export interface FlowCard {
   sessionId?: string | null;
   paused?: boolean;
   flow?: FlowAttribution | null;
-  /** Card attributes: priority / labels / dueAt / assignee. Stored verbatim. */
-  card?: FlowCardBlock | null;
-  /** Project bucket; absence means the default project. */
-  projectId?: string | null;
   blockedBy?: string[];
   /** Server-attributed billing truth (sub2api actual_cost) for this card's window. */
   cost_usd?: number | null;

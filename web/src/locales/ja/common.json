@@ -8,7 +8,6 @@
     }
   },
   "common": {
-    "search": "検索",
     "loading": "読み込み中…",
     "cancel": "キャンセル",
     "confirm": "確認",
@@ -88,20 +87,12 @@
       "plugins": "プラグイン",
       "models": "モデル"
     },
-    "familyActiveHint": "現在の画面はこのグループにあります",
-    "hint": {
-      "knowledge": "資料とナレッジページ",
-      "resources": "エージェントの成果物を自動で保管",
-      "memory": "セッションをまたいで覚える好みと事実"
-    },
-    "hide": "ナビゲーションを隠す",
-    "recall": "ナビゲーションを表示"
+    "familyActiveHint": "現在の画面はこのグループにあります"
   },
   "trace": {
     "title": "トレース",
     "description": "ターンごとのトレース：LLM リクエスト、ツール呼び出し、すべてのイベントを順に表示。",
     "errorsOnly": "エラーのみ",
-    "loadFailed": "トレースを読み込めませんでした: {{error}}",
     "loading": "読み込み中…",
     "empty": "トレースはまだありません。次のチャットから記録されます。",
     "back": "トレース一覧へ戻る",
@@ -118,8 +109,7 @@
       "events": "イベント数",
       "session": "セッション"
     },
-    "fleetBadge": "エージェントチーム",
-    "reasonUnknown": "理由未記録"
+    "fleetBadge": "エージェントチーム"
   },
   "agentsPage": {
     "studio": "スタジオ",
@@ -174,13 +164,11 @@
     "pinnedGroup": "ピン留め（{{count}}）",
     "recentShort": "最近",
     "projectShort": "プロジェクト",
-    "groupBy": "チャットのグループ化",
-    "hide": "サイドバーを隠す"
+    "groupBy": "チャットのグループ化"
   },
   "modelsPage": {
     "title": "モデル",
     "defaultLabel": "デフォルト",
-    "loadFailed": "プロバイダーを読み込めませんでした: {{error}}",
     "addProvider": "プロバイダーを追加",
     "editProvider": "プロバイダーを編集",
     "addHint": "OpenAI互換のLLMプロバイダーを追加します。",
@@ -251,27 +239,6 @@
     "discoveryUnavailable": "利用不可",
     "discoveryStale": "古い可能性",
     "discoveryStaleHint": "状態は期限切れになります。7日を超えると現在も応答するとは限りません"
-  },
-  "state": {
-    "loading": {
-      "title": "読み込み中…"
-    },
-    "empty": {
-      "title": "データなし",
-      "hint": "データソースは応答しましたが、項目がありませんでした。"
-    },
-    "error": {
-      "title": "読み取りに失敗しました",
-      "retry": "再試行"
-    },
-    "unavailable": {
-      "title": "一時的に読み取れません",
-      "hint": "データソースを読み取れませんでした。これは空・ゼロ・未接続を意味しません。",
-      "retry": "再試行",
-      "asOf": "最終更新：{{time}}",
-      "staleContent": "前回正常に読み取れた内容を表示しています"
-    },
-    "unknown": "ステータス不明"
   },
   "status": {
     "connected": "接続済み",
@@ -444,35 +411,14 @@
           "keepRunning": "見張り続ける",
           "keepRunningBody": "ならば定期的に動くチームへ",
           "oneOff": "一度きりの答え",
-          "oneOffBody": "ならば会話で使うエキスパートへ",
-          "steward": "スチュワードに任せる",
-          "stewardBody": "スチュワードに見守ってもらい、定期的に提案してもらう"
+          "oneOffBody": "ならば会話で使うエキスパートへ"
         },
         "missing": "この配備には{{name}}がまだ入っていません。",
         "gotoMarket": "エージェントマーケットで入れる",
         "prefill": {
           "team": "次の仕事を担当するチームを作ってください：",
-          "expert": "次の仕事を担当するエキスパートを作ってください：",
-          "steward": "チームを改善してほしい。まずは私の業務状況："
-        },
-        "steward": {
-          "expertName": "チームスチュワード"
+          "expert": "次の仕事を担当するエキスパートを作ってください："
         }
-      },
-      "firstRun": {
-        "title": "まずできることを見てみましょう",
-        "loading": "生成中…",
-        "failed": "状態を読めませんでした。",
-        "retry": "再試行",
-        "gap": "詰まり: ",
-        "gapAction": {
-          "failingSeat": "対処する",
-          "profileMissing": "業務プロファイルを追加",
-          "profilePrompt": "業務プロファイルを完成させてください：業界、主な顧客、今いちばん気になっていること。"
-        },
-        "startTeam": "チームを作る",
-        "startExpert": "エキスパートを作る",
-        "justChat": "とりあえず話す"
       }
     },
     "preset": {
@@ -504,9 +450,6 @@
     "titleTooLong": "タイトルは 200 文字以下にしてください",
     "connectionLost": "接続が切断されました。自動的に再接続しています…",
     "ariaStreaming": "回答を生成中…",
-    "pendingQueued": "ワークスペース準備中 — 準備でき次第、自動送信します",
-    "pendingFailed": "未送信 — 再試行してください",
-    "wakingWorkspace": "ワークスペースを起動中…（{{secs}}s）",
     "ariaDone": "回答が完了しました",
     "retry": "再試行",
     "outlineLabel": "会話アウトライン",
@@ -538,22 +481,10 @@
       "packSection": "エージェントの役割",
       "mineSection": "自分のエキスパート",
       "otherSection": "その他のアシスタント",
-      "composeLocked": "このセッションは既に開始済みのためモードは固定です。新しいチャットで切り替えられます。",
-      "plainName": "プラットフォーム標準",
-      "plainHint": "全機能・専門化なし",
-      "searchPlaceholder": "アシスタントやエキスパートを検索",
-      "searchEmpty": "一致するアシスタントがありません",
-      "defaultSection": "現在",
-      "modeSection": "実行モード",
-      "newChatBadge": "新しい会話",
-      "newChatHint": "新しい会話で開始します"
+      "composeLocked": "このセッションは既に開始済みのためモードは固定です。新しいチャットで切り替えられます。"
     },
     "loadingEarlier": "読み込み中…",
-    "backToBottom": "最下部へ",
-    "trialContext": "提供元",
-    "trialContextLine": "試用の出所",
-    "trialClearContext": "クリア",
-    "trialToBuild": "これを元に構築"
+    "backToBottom": "最下部へ"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -603,9 +534,7 @@
       "memory": "記憶ダイジェスト",
       "team": "チームコンテキスト",
       "documents": "添付ドキュメント"
-    },
-    "activityDoneWait": "{{wait}}秒待機 · {{seconds}}秒思考",
-    "activityDoneWaitTimed": "{{wait}}秒待機 · {{seconds}}秒思考 · {{count}}ステップ"
+    }
   },
   "markdown": {
     "copy": "コピー",
@@ -796,8 +725,7 @@
         "headersInvalid": "ヘッダーは有効なJSONである必要があります"
       },
       "bundledWiringHint": "このツールの接続設定は 設定 → 接続 → 検索サービス で管理します。",
-      "goConnect": "接続カードを開く →",
-      "advanced": "詳細"
+      "goConnect": "接続カードを開く →"
     },
     "skills": {
       "title": "スキル",
@@ -1033,7 +961,7 @@
     "concepts": {
       "title": "仕組み",
       "attachments": "添付はまずナレッジライブラリにアップロードされ、メッセージは @doc: で参照します。回答は文書内容に基づきます。",
-      "knowledge": "「ライブラリ」ページは二つに分かれています。文書は、アップロード・貼り付け・チャット添付で入った元資料で、コレクションに入って検索対象になります。ナレッジページは整理された側で、1ページ1テーマ、検索・タグ・グラフ表示に対応します。どちらも同じ引用元になり、回答はどちらを使ったかを示します。",
+      "knowledge": "「ナレッジ」ページで文書コレクションを管理します。チャットで添付したファイルも同じコレクションに入ります。",
       "sessions": "セッションはローカル DB に保存されます。サイドバーで切り替え、URL（/chat/<id>）をブックマークできます。",
       "tools": "ツールブロックは実際の呼び出しを表示します。青=実行中、緑=完了、赤=失敗。クリックで入出力を展開。"
     },
@@ -1053,8 +981,7 @@
         "library": "ライブラリ — あなたが渡す資料。回答はこれらを引用します。",
         "outputs": "成果 — エージェントが作ったグラフやファイル。自動で保存されます。",
         "experts": "エキスパート — 業種に詳しい対話ロール。エージェントページで選択・作成します。",
-        "packs": "業界エージェント — エキスパートとツールのセットをワンクリックで導入。",
-        "memory": "記憶 — セッションをまたいでエージェントが覚える好みと事実。記憶ページで確認・編集・削除できます。"
+        "packs": "業界エージェント — エキスパートとツールのセットをワンクリックで導入。"
       },
       "starterTitle": "公式スターターチーム（推奨順）",
       "starterRole": {
@@ -1068,12 +995,6 @@
     "guidesEmpty": "シナリオガイドはまだありません。"
   },
   "botsPage": {
-    "handshakeHints": {
-      "unreachable": "プラットフォームに接続できません。サーバーが外部ネットワークにアクセスできるか確認して、再試行してください。",
-      "bad-signature": "コールバック署名の設定が一致しません。プラットフォーム管理画面の Token と EncodingAESKey をコピーし直してください。",
-      "invalid-credentials": "プラットフォームが認証情報を拒否しました。ID とシークレット（CorpID/Secret、App ID/App Secret など）とアプリが有効か確認してください。",
-      "other": "プラットフォームのハンドシェイクに失敗しました。認証情報と管理画面の設定を確認して再試行してください。"
-    },
     "title": "ボット",
     "subtitle": "アシスタントを WeCom・Feishu・Telegram・WeChat 公式アカウントのチャットに接続します。",
     "addBot": "ボットを追加",
@@ -1085,14 +1006,6 @@
     "enabled": "有効",
     "keepStored": "設定済み — 空欄のままで維持",
     "copy": "コピー",
-    "verify": "状態を確認",
-    "verifying": "確認中…",
-    "verifyOk": "転送サービスがこのチャンネルを確認しました。",
-    "verifyFail": "転送サービスがこのチャンネルを確認できませんでした。",
-    "status": {
-      "online": "稼働中",
-      "pending": "最初のメッセージ待ち"
-    },
     "webhookCopied": "Webhook URL をコピーしました",
     "copyFailed": "Webhook URL をコピーできませんでした",
     "save": "保存",
@@ -1164,26 +1077,7 @@
         "save": "送信経路を設定"
       }
     },
-    "disabled": "無効",
-    "channels": {
-      "title": "通知チャンネル",
-      "hint": "自分のIMチャンネル（ボット＋会話）を紐付けると、データフローの変化がここに届きます。",
-      "empty": "まだチャンネル未紐付け",
-      "name": "チャンネル名",
-      "namePlaceholder": "例：自分のWeCom",
-      "bot": "ボット",
-      "botPlaceholder": "ボットを選択",
-      "chatKey": "会話",
-      "chatKeyPlaceholder": "このボットとの会話キー",
-      "bind": "紐付け",
-      "delete": "{{name}} を削除"
-    },
-    "allowedSenders": "許可された送信者",
-    "allowedSendersPlaceholder": "1行に1つの送信者ID（例: wxid_abc123）",
-    "allowedSendersHint": "これらの送信者のみがこのボットに到達できます。空欄なら全員を許可します。",
-    "allowedSendersRequiredForTools": "ツールを有効にするには許可された送信者が最低1件必要です。そうでないとボットが誰に対してもツールを実行してしまいます。",
-    "senderBlocked_one": "送信者許可リストにより {{count}} 件のメッセージをブロックしました（最終 {{when}}）",
-    "senderBlocked_other": "送信者許可リストにより {{count}} 件のメッセージをブロックしました（最終 {{when}}）"
+    "disabled": "無効"
   },
   "assistant": {
     "name": "{{brand}} アシスタント",
@@ -1225,8 +1119,7 @@
       "delegation": "決裁の委任",
       "pairing": "ペアリングと連携",
       "mandate": "委任状",
-      "mandateIntake": "案件の取り込み",
-      "storage": "ストレージとバックアップ"
+      "mandateIntake": "案件の取り込み"
     },
     "groups": {
       "basics": "基本",
@@ -1737,115 +1630,6 @@
         "levelMissing": "サンプル不足",
         "levelReady": "解放可"
       }
-    },
-    "storage": {
-      "title": "ストレージとバックアップ",
-      "intro": "会話・文字起こし・ファイルの使用容量と、最新のバックアップが実際に復元できるかを表示します。",
-      "loading": "ストレージ概要を読み込み中…",
-      "error": "ストレージ概要を読み込めませんでした（{{error}}）。",
-      "retry": "再試行",
-      "usage": {
-        "title": "使用量",
-        "chat": "会話",
-        "cron": "定期タスク",
-        "bot": "チャネルボット",
-        "transcripts": "文字起こし",
-        "resources": "ファイルと成果物",
-        "sessions": "{{count}} セッション",
-        "files": "{{count}} ファイル"
-      },
-      "backup": {
-        "title": "バックアップ状態",
-        "lastRun": "最新の試行：{{time}}",
-        "error": "理由：{{error}}",
-        "states": {
-          "none": {
-            "title": "バックアップはまだありません",
-            "hint": "バックアップはまだありません。毎日のバックアップを有効にするか今すぐ実行すると、最新の結果がここに表示されます。"
-          },
-          "unreachable": {
-            "title": "バックアップ先に到達できません",
-            "hint": "RustFS のエンドポイントが未設定か接続できないため、バックアップは書き込まれませんでした。エンドポイント・バケット・認証情報を確認してください。"
-          },
-          "drillFailed": {
-            "title": "復元ドリルに失敗しました",
-            "hint": "最新のバックアップはアップロードされましたが、復元ドリルに合格していないため「利用可能」とは言えません。理由を確認して再実行してください。"
-          },
-          "unverified": {
-            "title": "復元ドリル待ちです",
-            "hint": "最新のバックアップはアップロード済みですが、復元ドリルに合格していないため、まだ利用可能とは表示されません。"
-          },
-          "usable": {
-            "title": "バックアップは利用可能です",
-            "hint": "最新のバックアップは復元ドリルに合格しており、データの復元に使えます。"
-          },
-          "backupFailed": {
-            "title": "最新のバックアップに失敗しました",
-            "hint": "バックアップ処理が失敗し、データは保存先に書き込まれませんでした。下に理由を示します。"
-          },
-          "inProgress": {
-            "title": "バックアップ実行中",
-            "hint": "バックアップを実行しています。完了すると結果がここに表示されます。"
-          }
-        }
-      },
-      "actionFailed": "操作を完了できませんでした（{{error}}）。",
-      "policy": {
-        "title": "保存ポリシー",
-        "hint": "種類ごとにセッションを保持する期間です。保存すると、次回の定期クリーンアップから適用されます。",
-        "windowDays": "保持日数",
-        "keepLast": "直近 N 回を最低限保持",
-        "save": "保存",
-        "saving": "保存中…",
-        "saved": "ポリシーを保存しました。",
-        "zeroNote": "0 日は無期限保持を意味します。「直近 N 回」は各定期タスクの最新の実行を守ります。",
-        "invalid": {
-          "windowDays": "保持日数は 0 以上の整数で入力してください。",
-          "keepLast": "保持回数は 0 以上の整数で入力してください。"
-        }
-      },
-      "preview": {
-        "title": "クリーンアップのプレビュー",
-        "button": "プレビュー",
-        "running": "計算中…",
-        "empty": "現在のポリシーでは、いま削除されるものはありません。",
-        "summary": "{{sessions}} セッション、{{messages}} メッセージ（{{size}}）が削除されます。",
-        "transcripts": "一緒に削除される文字起こし：{{count}}",
-        "sampleRow": "{{id}} · {{kind}} · {{time}}"
-      },
-      "export": {
-        "title": "エクスポート",
-        "hint": "会話・文字起こし・ファイルを 1 つのダウンロード可能なアーカイブにまとめます。",
-        "button": "エクスポート開始",
-        "running": "エクスポート中…",
-        "ready": "アーカイブの準備ができました：{{entries}} ファイル、{{size}}。",
-        "failed": "エクスポートに失敗しました：{{error}}",
-        "download": "アーカイブをダウンロード",
-        "expires": "リンクの有効期限：{{time}}",
-        "label": "設定のエクスポート"
-      },
-      "backupNow": {
-        "hint": "毎日のスケジュールとは別に、今すぐ RustFS へバックアップします。",
-        "button": "今すぐバックアップ",
-        "running": "バックアップ中…",
-        "done": "バックアップが完了しました。"
-      },
-      "restore": {
-        "title": "復元",
-        "hint": "バックアップを新しいスペースに復元します。稼働中のスペースは上書きされません。",
-        "none": "復元できるバックアップはまだありません。",
-        "notDrilled": "未検証",
-        "action": "新しいスペースへ復元",
-        "confirmTitle": "このバックアップを復元しますか？",
-        "confirmBody": "{{time}} のバックアップ {{id}} を新しい隣接ディレクトリに展開します。既存データは置き換えられません。",
-        "confirmLabel": "復元",
-        "cancelLabel": "キャンセル",
-        "restoring": "復元中…",
-        "done": "{{sessions}} セッション、{{messages}} メッセージを復元しました。",
-        "path": "復元先：{{path}}",
-        "failed": "復元に失敗しました：{{error}}"
-      },
-      "method": "数値の測定方法：{{note}}"
     }
   },
   "bindings": {
@@ -1890,20 +1674,6 @@
     "empty": "タスクはまだありません。予定タスクを作成すると計画に従って実行されます。",
     "projectFilter": "プロジェクトで絞り込む",
     "projectAll": "すべてのプロジェクト",
-    "facet": {
-      "mine": "自分の自動化",
-      "fleet": "フリートの定期実行",
-      "all": "すべて"
-    },
-    "searchPlaceholder": "タイトル・指示・フリートを検索",
-    "counts": "{{current}} / {{total}} 件を表示",
-    "noMatch": "一致するタスクはありません。",
-    "emptyFleet": "フリートの定期実行はまだありません — フリートのポストが自動生成します。",
-    "emptyAll": "タスクはまだありません。",
-    "prevPage": "前へ",
-    "nextPage": "次へ",
-    "pageInfo": "{{page}} / {{pages}} ページ",
-    "openFleet": "フリートを開く",
     "status": {
       "scheduled": "予約済み",
       "running": "実行中",
@@ -1943,13 +1713,9 @@
       "weekdays": "平日 {{time}}",
       "weeklyOn": "毎週 {{days}} {{time}}",
       "everyNMinutes": "{{n}} 分ごと",
-      "everyNHours": "{{n}} 時間ごと",
-      "everyNDays": "{{n}} 日ごと",
-      "everyNWeeks": "{{n}} 週ごと",
       "everyMinute": "毎分",
       "custom": "cron「{{expr}}」",
-      "once": "{{when}} に 1 回",
-      "onDemand": "オンデマンド"
+      "once": "{{when}} に 1 回"
     },
     "form": {
       "title": "新規タスク",
@@ -2121,7 +1887,7 @@
     "loading": "リソースを読み込み中…",
     "loadMore": "さらに読み込む",
     "error": "ライブラリを読み込めませんでした：{{message}}",
-    "empty": "チャットで作った図やドキュメント、保存した回答はここに自動で保存されます。",
+    "empty": "成果はまだありません",
     "emptyFiltered": "この条件に一致するリソースはありません。",
     "chartUnrenderable": "このグラフを描画できませんでした。",
     "kind": {
@@ -2199,17 +1965,6 @@
     "emptyTitle": "成果はまだありません"
   },
   "facetShell": {
-    "viewError": "このビューを読み込めませんでした",
-    "cast": {
-      "landed": "作成が完了しました。チームはこのドメインで管理します。",
-      "enterFleets": "チーム管理を開く",
-      "landing": "作成中…",
-      "openPlatform": "プラットフォームで開く",
-      "landFailed": "作成に失敗しました（HTTP {{status}}）",
-      "rebuildFailed": "再構築に失敗しました（HTTP {{status}}）",
-      "landFailedGeneric": "作成に失敗しました",
-      "rebuildConfirm": "チームはソースパック v{{fleet}} から作成されました。ソースは v{{latest}} に更新されています。\n\nOK = 新しいバージョンで構造を再構築（ポストとエッジを置換、名前/状態/共有リンクは変更なし）；\nキャンセル = 謙面での変更を保持し、後で決める。"
-    },
     "entries": {
       "intro": "紹介",
       "packs": "エージェント市場",
@@ -2237,55 +1992,6 @@
     "loggedInAs": "ログイン中：{{email}}"
   },
   "facetFleets": {
-    "rename": "名前を変更",
-    "editConflict": "このポストは別の場所で変更されました。折りたたんで開き直してから編集してください（入力は保存されていません）。",
-    "confirmDeleteMember": "このポストを削除しますか？参照しているエッジも削除されます。",
-    "answerFailed": "回答に失敗しました（実行ドメインが受理しませんでした）",
-    "answerUnreachable": "回答に失敗しました（実行ドメインに到達できません）",
-    "none": "なし",
-    "listSeparator": "、",
-    "rebuildConfirm": "ソースの最新バージョンから構造を再構築します（マージし、あなたの編集は保持）：\n\n· 新しいポスト：{{added}}\n· あなたが編集し保持：{{kept}}\n· ソースから削除（保持しつつ印を付与）：{{removed}}\n\nOK = 表示どおりマージ；キャンセル = 変更しない。",
-    "runGateTitle": "有効（実行主体未接続）：開始/停止には実行ドメインが必要",
-    "runUnreadable": "実行状態を読めません（実行ドメイン到達不可）",
-    "unaligned": "未整列",
-    "runGateNotice": "有効（実行主体未接続）：開始/停止と実行ドメインの意思決定への回答は、実行ドメイン接続後に利用可能になります。",
-    "sourcePrefix": "ソース：pack ",
-    "versionUnknown": "v不明",
-    "openStudio": "スタジオで開く",
-    "staleSource": "ソースパックが v{{latest}} に更新されました。このチームは v{{current}} のままです。",
-    "rebuildAction": "新バージョンで再構築",
-    "keepEditsHint": "（そのままにすると現在の編集を継続します）",
-    "liveTitle": "ライブ実行ストリーム",
-    "liveUnavailable": "ライブストリームは現在利用できません（上の数値には影響しません）。",
-    "liveConnected": "接続済み。実行イベントを待っています。",
-    "liveConnecting": "実行ストリームに接続中…",
-    "liveUnknownMember": "不明なポスト（{{id}}）",
-    "liveUnknownMemberNoId": "不明なポスト",
-    "liveRunStarted": "実行開始",
-    "liveRunError": "実行エラー",
-    "liveRunFinished": "実行終了",
-    "liveRunErrorDetail": "：{{message}}",
-    "removedFromSource": "ソースから削除済み",
-    "local": "ローカル",
-    "cadenceLabel": "cadence（JSON）",
-    "kpiSlotsLabel": "kpiSlots（JSON 配列）",
-    "harnessLabel": "execution harness 宣言",
-    "undeclared": "（未宣言）",
-    "cadenceInvalid": "cadence が正しい JSON ではありません。送信していません",
-    "kpiSlotsInvalid": "kpiSlots が正しい JSON ではありません。送信していません",
-    "kpiSlotsNotArray": "kpiSlots は配列である必要があります。送信していません",
-    "deleteMember": "ポストを削除",
-    "newMemberPlaceholder": "新しいポスト名",
-    "addMember": "+ ポストを追加",
-    "edgesTitle": "エッジ",
-    "noEdges": "エッジはまだありません。",
-    "edgeKind": "エッジ種別",
-    "edgeFrom": "から",
-    "fromPlaceholder": "から…",
-    "edgeTo": "へ",
-    "toPlaceholder": "へ…",
-    "addEdge": "+ エッジを追加",
-    "edgesFootnote": "trigger / fanout / event 系のエッジはスケジューリングと外部ソースに依存し、実行ドメインの設定としてプラットフォーム側で行います。",
     "title": "マイチーム",
     "create": "新しいチーム",
     "empty": "チームはまだありません。作成してください。",
@@ -2294,9 +2000,7 @@
     "origin": {
       "facet": "この環境で作成",
       "platform": "プラットフォーム由来"
-    },
-    "emptyNext": "マーケットでチームテンプレートを探す",
-    "emptyNextHint": "チームテンプレートは役割とスケジュールを宣言しています。そこからチームを作れば動き出します。"
+    }
   },
   "fleetPlane": {
     "executor": {
@@ -2660,7 +2364,6 @@
       "galleryTitle": "公式エージェント — 概要表示、詳細で三 Bucket を表示",
       "searchPlaceholder": "エージェントを検索…",
       "search": "検索",
-      "filterSummary": "フィルター（{{count}} 件適用中）",
       "empty": "市場にエージェントがまだありません。",
       "staleLocale": "新しい言語での更新に失敗しました。表示は前の言語のままです。再試行するか再読み込みしてください。",
       "domains": "領域",
@@ -2675,8 +2378,6 @@
       "official": "公式",
       "officialBadge": "公式",
       "officialAdoptedBadge": "公式セレクト · 審査済み",
-      "vendorBadge": "認証ベンダー {{name}}",
-      "communityBadge": "コミュニティ",
       "installedBadge": "インストール済み v{{version}}",
       "updateBadge": "v{{version}} に更新できます",
       "emptyHint": "ここにはまだ掲載がありません。別のラインを選ぶか、絞り込みを解除してください。",
@@ -2684,19 +2385,7 @@
       "showingOf": "{{shown}} / {{total}} 件を表示",
       "loadMore": "さらに読み込む（{{shown}} / {{total}}）",
       "unlined": "未分類",
-      "unclassifiedDomain": "領域未設定",
-      "hideFilters": "フィルターを隠す",
-      "showFilters": "フィルターを表示",
-      "atlasTitle": "エージェント図譜",
-      "atlasHint": "役割を先に、その持つリソースを次に。役割を選ぶと所有リソースが光ります。",
-      "atlasDomain": "ケイパビリティ領域",
-      "atlasRole": "役割",
-      "atlasResources": "所有リソース",
-      "atlasUnknown": "未記載",
-      "atlasDeclared": "A2A 宣言済み",
-      "atlasDeployed": "デプロイ済み",
-      "atlasOpen": "パックを開く",
-      "atlasConnectors": "必須 / 全体コネクタ"
+      "unclassifiedDomain": "領域未設定"
     },
     "detail": {
       "fork": "マイスタジオへフォーク",
@@ -2718,9 +2407,6 @@
       "agents": "エージェント",
       "requiresGroup": "グループ {{group}} が必要",
       "subscribe": "購読してインストール",
-      "subscribed": "購読済み",
-      "subscribedBadge": "購読済み v{{version}}",
-      "subscribedInstallBase": "購読を記録しました。ランタイムへのインストールは壹座で行ってください：設定 → エージェント → マイエージェント。",
       "gotoMine": "マイエージェントを見る",
       "deployTitle": "サービスとしてデプロイ",
       "deployBtn": "デプロイ",
@@ -2839,14 +2525,7 @@
         "empty_scope": "このバインディングは許可できる読み取り・書き込み範囲を宣言していません",
         "connector_not_configured": "このデプロイにはコネクタが接続されていません",
         "other": "想定外の失敗（{{code}}）"
-      },
-      "harnessOverride": "実行ハーネス",
-      "harnessFollow": "宣言に従う"
-    },
-    "dashboard": {
-      "loading": "読み込み中…",
-      "title": "ライブダッシュボード",
-      "unavailable": "ダッシュボードを表示できません（{{reason}}）"
+      }
     },
     "report": {
       "title": "「{{name}}」のインストール結果",
@@ -2868,7 +2547,6 @@
       "files": "補助ファイル {{count}} 件",
       "filesWithScripts": "補助ファイル {{count}} 件（スクリプト：{{scripts}}）",
       "nextHintCluster": "インストール完了。グループ全体でチャットへ——リード役が自動選択済みです。",
-      "trialContext": "パック {{id}} から",
       "openChatCluster": "チャットを開いてグループを読み込む",
       "bot": "ボット",
       "connector": {
@@ -2887,7 +2565,6 @@
       "upgrade": "更新",
       "uninstall": "購読解除",
       "sourceBundle": "オフライン導入",
-      "sourceBuiltin": "プラットフォーム内蔵",
       "updateCount": "{{count}} 件更新可能",
       "updateAll": "すべて更新",
       "updatingProgress": "更新中 {{done}}/{{total}}",
@@ -2954,27 +2631,6 @@
       "toolsCollapse": "折りたたむ",
       "toolsClear": "全量に戻す",
       "toolsNoSnapshot": "レジストリにこのサーバーのツール一覧がまだありません — 公開時にツール単位の検証は行いません",
-      "roleTools": "ロールのツール絞り込み",
-      "roleToolsHint": "未選択 = パック全体のツール面を継承。選択するとこのロールは選んだツールだけを取得します（全解除 = そのサーバーのツールなし）。レジストリの一覧からのみ選択できます。",
-      "roleToolsNarrow": "絞り込みを開始",
-      "roleToolsInherit": "継承に戻す",
-      "pillars": {
-        "title": "三本柱の宣言",
-        "hint": "記憶 / ツール面 / ダッシュボード。宣言はパックと共に公開され、マーケット詳細ページとチームコンソールが同じ派生結果を読みます。",
-        "memoryHint": "このロールが何を覚え、どこまで読み、書き込みが有効か。空欄 = 未宣言。",
-        "storeHome": "保存先",
-        "readScope": "読み取り範囲",
-        "writeAuthority": "書き込み効力",
-        "distill": "蒸留方針",
-        "readBudget": "読み取り予算",
-        "undeclared": "宣言しない",
-        "guidanceTitle": "ロールの記憶規律",
-        "guidancePlaceholder": "このロールが覚えるべきことと書き方（600 字以内）",
-        "dashboardHint": "このパックのダッシュボードブロックを宣言します。パックからチームを作ると、コンソールがこれらのブロックで実データを読みます。",
-        "headline": "ヘッドライン項目",
-        "clearConsole": "ダッシュボード宣言を削除",
-        "previewTitle": "公開前プレビュー（マーケット詳細ページと同じ派生）"
-      },
       "toolsMarkFull": "全量としてマーク（ツールは間接的に選択）",
       "toolsFullReason": "全量の理由",
       "toolsFullReasonPlaceholder": "例: tool_search 経由でツールを選択",
@@ -3003,9 +2659,7 @@
       "recompute": "保存してカバー率を計算",
       "coverageAdvisory": "英語カバー {{covered}}/{{total}} 組織面（コミュニティ公開はブロックされません）",
       "coverageUnknown": "未計算——「保存して計算」を押してください",
-      "officialGateHint": "英語カバー門により公式公開が停止——欠项は下記、クリックで該当欄へ",
-      "mcpDescription": "MCP 説明（中国語）",
-      "mcpDescriptionEn": "MCP 説明（英語）"
+      "officialGateHint": "英語カバー門により公式公開が停止——欠项は下記、クリックで該当欄へ"
     },
     "bridge": {
       "title": "プリセットから移行：スキル {{skills}} 件、サーバー {{servers}} 件。移行されなかった項目：",
@@ -3072,48 +2726,6 @@
       "missingParam": "必須パラメータ「{{name}}」が未入力です。",
       "missingTargets": "（{{n}} ポストは目標欠如のため空席で誕生——後で補充できます）",
       "conflictTargets": "（{{n}} ポストの目標は既に在役——空席として誕生）",
-      "vacantMissingTitle": "空席の明細（{{n}} 件）",
-      "vacantConflictTitle": "競合により空席になったポスト（{{n}} 件）",
-      "vacantOccupiedBy": "目標は「{{fleet}}」の「{{post}}」が既に保持しています",
-      "vacantOccupiedIntra": "このテンプレート内の別のポストが同じ目標を保持しています",
-      "vacantKind": {
-        "pack-preset": {
-          "cause": "pack プリセットが未実体化",
-          "next": "pack を再インストール／修復するか、このポストを別のペルソナに差し替えてください。"
-        },
-        "auditor": {
-          "cause": "監査官が不在",
-          "next": "先にその監査官ペルソナを作成または選択してください。"
-        },
-        "existing-persona": {
-          "cause": "ペルソナが不在",
-          "next": "先にそのペルソナを作成または選択してください。"
-        },
-        "existing-cluster": {
-          "cause": "クラスタが不在",
-          "next": "そのクラスタを作成または有効化してから再実体化してください。"
-        },
-        "existing-a2a": {
-          "cause": "外部サービスに到達不可",
-          "next": "外部サービスがオンラインで到達可能か確認してください。"
-        },
-        "tool": {
-          "cause": "ツール未解決",
-          "next": "このツールを提供する MCP サーバーが登録・有効化されているか確認してください。"
-        },
-        "bot": {
-          "cause": "チャネル bot が不在",
-          "next": "対応するチャネルを接続するか、この bot を提供する pack をインストールしてください。"
-        },
-        "conflict": {
-          "cause": "目標が既に確保済み",
-          "next": "目標は既に保持されています。このポストを差し替えるか、既存のポストを先に解放してください。"
-        },
-        "unknown": {
-          "cause": "対応が必要",
-          "next": "このポストの目標は利用できません——ポストを差し替えるか目標を手動で補ってください。"
-        }
-      },
       "noParams": "パラメータスロットなし——そのまま実体化できます。",
       "paramInvalidServer": "パラメータ「{{name}}」が不正：{{reason}}",
       "runBtn": "エージェントチームを実体化",
@@ -3137,12 +2749,6 @@
       "roleNarrowed": "{{count}} ツールに絞り込み",
       "roleFullSurface": "絞り込みなし — パッケージのツール面を継承",
       "roleNoTools": "ツールなし",
-      "toolRisk": {
-        "read": "読み取り",
-        "write": "書き込み",
-        "destructive": "破壊的",
-        "unmarked": "未注釈"
-      },
       "memoryTitle": "メモリ",
       "memoryUndeclared": "このパッケージは記憶を宣言していません。",
       "memoryFrom": "{{from}} 由来",
@@ -3153,8 +2759,6 @@
       "dashboardUndeclared": "このパッケージはボードを宣言していません。",
       "dashboardHeadline": "見出しフィールド：{{field}}",
       "dashboardNotInstantiated": "宣言済み・未インスタンス化：このパッケージからチームを作るとライブボードが開けます",
-      "dashboardSlots": "宣言済み KPI スロット",
-      "dashboardOrchestration": "ハンドオフ経路",
       "dashboardOpen": "チームのダッシュボードを開く →",
       "invalidTitle": "宣言に誤り（公開ゲートで止まるべきもの）：",
       "compactMembers": "{{n}} ポジション",
@@ -3274,8 +2878,7 @@
         "dashboard": "ダッシュボード",
         "form": "フォーム",
         "record-view": "レコードビュー"
-      },
-      "installTargets": "インストール先"
+      }
     },
     "checklist": {
       "title": "公開前チェック",
@@ -3295,8 +2898,7 @@
       "action": "ワークスペースで試す",
       "busy": "インストール中…",
       "unpublished": "この下書きはまだ公開されていません。先にバージョンを公開してください（インストールは公開済みのバージョンのみ）。",
-      "started": "ワークスペースにインストールしました（v{{version}}）。会話を開始します。",
-      "tried": "試用済み v{{version}}"
+      "started": "ワークスペースにインストールしました（v{{version}}）。会話を開始します。"
     },
     "relation": {
       "never": "まだ公開していません",
@@ -3326,10 +2928,7 @@
     },
     "agent": {
       "id": "ID（ゲート規則により自動割当）",
-      "name": "表示名",
-      "persona": "ペルソナ",
-      "personaPlaceholder": "二人称で書く：あなたは誰か、誰のために何をするか、境界はどこか",
-      "personaHint": "例：あなたは忍耐強い契約レビュー助手です。提示された条項にのみ言及し、不明な点はその旨を述べてください。"
+      "name": "表示名"
     },
     "doc": {
       "section": "ドキュメント情報（manifest 信封）",
@@ -3449,8 +3048,7 @@
           "skills": "スキル",
           "fleet": "チーム構造（fleet）"
         },
-        "skillsNote": "AI 起草のスキルはまだ直接採用できません — 文書のスキル欄で編集してください。",
-        "history": "以前の草稿"
+        "skillsNote": "AI 起草のスキルはまだ直接採用できません — 文書のスキル欄で編集してください。"
       },
       "library": {
         "search": "ドキュメント検索",
@@ -3514,7 +3112,6 @@
       "deployOk": "チームをプロビジョニングしました（出生は一時停止）",
       "deployFailed": "展開に失敗",
       "deployNeedsParams": "このチームテンプレートはパラメータの入力が必要です — パックページで入力ウィザードを開きました",
-      "draftNeedsDoc": "先にドキュメントを新規作成または開いてから、この草稿を採用してください",
       "sourceDoc": "ソース文書",
       "softLock": "この文書は別のウィンドウでも開かれています——保存は 409 競合通知で保護されます",
       "softLockDismiss": "了解"
@@ -3571,46 +3168,6 @@
       "fleet_preset_unresolved": "ポストが指すエージェントがこのパックに存在しません——メンバーの presetId は本文書で宣言されたエージェントに一致する必要があります。一致しない場合、インストール後にそのポストは人設なしで静かに立ちます",
       "handoff_cycle": "メンバーの親子関係が循環しています",
       "handoff_unknown_parent": "メンバーの親が存在しません"
-    },
-    "build": {
-      "draftNamed": "下書きを更新：{{name}}",
-      "draftUpdated": "下書きを更新しました",
-      "multiTurnHint": "変更したい点を続けてください。毎回現在の下書きを引き継ぎます。",
-      "provenance": "AI 起草 · {{n}} 回目"
-    },
-    "acceptance": {
-      "add": "受け入れ項目を追加",
-      "anyPost": "任意のポスト",
-      "expect": "期待件数",
-      "id": "ID",
-      "overCap": "審査項目 {{n}} 件 — 上限は {{cap}} 件です",
-      "rubric": "評価基準",
-      "title": "受け入れ項目"
-    },
-    "post": {
-      "add": "ポストを追加",
-      "addSlot": "KPI スロットを追加",
-      "cadence": "スケジュール",
-      "cadenceCustom": "カスタム（cron）",
-      "cadenceDaily": "毎日",
-      "cadenceHourly": "毎時",
-      "cadenceInvalid": "スケジュールが無効です",
-      "cadenceNone": "スケジュールなし",
-      "kpiSlots": "KPI スロット",
-      "name": "名前",
-      "noParent": "親なし",
-      "parent": "親ポスト",
-      "promptPlaceholder": "定時実行ごとに実行するプロンプト",
-      "promptRequired": "スケジュールされたポストにはプロンプトが必要です",
-      "remove": "ポストを削除",
-      "save": "ポストを保存",
-      "slotKey": "キー",
-      "slotLabel": "ラベル",
-      "slotUnit": "単位",
-      "title": "ポスト",
-      "titleRequired": "タイトルは必須です",
-      "tzPlaceholder": "タイムゾーン（例: Asia/Shanghai）",
-      "untitled": "無題のポスト"
     }
   },
   "overlay": {
@@ -4127,32 +3684,18 @@
     "title": "エージェントチーム",
     "create": "エージェントチームを作成",
     "empty": "エージェントチームがありません。右上から作成してください",
-    "loadFailed": "チームを読み込めませんでした: {{error}}",
     "aiDraft": "AI にチームを起草させる",
-    "aiDraftPrompt": "エージェントチームを起草します：まず目標を。メンバーと役割は私が詰めます。",
     "archivedGroup": "アーカイブ済み（{{count}}）",
     "nameLabel": "エージェントチーム名",
     "namePlaceholder": "例：コンテンツスタジオ",
     "membersCount": "{{count}} ポスト",
-    "workspace": {
-      "shared": "共有ディスク {{path}}",
-      "source": "この艦隊で宣言"
-    },
     "detail": {
       "empty": "エージェントチームを選択または作成してください"
     },
     "state": {
       "active": "稼働中",
       "paused": "一時停止",
-      "archived": "アーカイブ済み",
-      "active_unlinked": "有効（実行体未接続）"
-    },
-    "runDomain": {
-      "authority": "この変更は実行ドメインがオンラインのときのみ反映されます。実行ドメインが権威を持つため、谦面では本域のミラーのみ更新されます。",
-      "unreachable": "実行ドメインに到達できませんでした。この変更は反映されませんでした。",
-      "conflict": "実行ドメインがこの変更を拒否しました（ドラフトがドリフト）。反映されませんでした。",
-      "memberUnaligned": "実行ドメインに対応するポストが見つからず、この変更を転送できませんでした。",
-      "edgeKindRunDomain": "この編成の種類は実行ドメインの設定です。プラットフォームで設定してください。"
+      "archived": "アーカイブ済み"
     },
     "ops": {
       "pause": "全体停止",
@@ -4165,16 +3708,6 @@
       "exportOk": "テンプレートを書き出しました",
       "exportFailed": "書き出しに失敗",
       "promote": "Studio へ昇格"
-    },
-    "promote": {
-      "title": "「{{name}}」を Studio へ昇格",
-      "body": "このチームの稼働中設定——各ポストと現在のチューニング——を fork した Studio 下書きを作成し、新バージョンの起点にします。",
-      "forked": "含む：各ポストと現在のチューニング（モデル・リズム・KPI スロット）、編成、マウント済みスキル。",
-      "notForked": "含まない：記憶と会話履歴。",
-      "ok": "昇格下書きを作成しました",
-      "action": "Studio へ昇格",
-      "notConfigured": "Studio チャネルが未設定です",
-      "noOrigin": "このチームには昇格できるパック由来がありません"
     },
     "credentialPack": {
       "title": "チーム資格情報",
@@ -4254,10 +3787,7 @@
       "missing": "未報告",
       "vacant": "欠員",
       "passive": "待機",
-      "failing": "要注意",
-      "no_executor": "実行主体未接続",
-      "run_unreadable": "実行状態を読めません",
-      "unknown": "不明"
+      "failing": "要注意"
     },
     "evidence": {
       "lastRun": "前回実行",
@@ -4335,11 +3865,7 @@
     "tpl": {
       "awaitStart": "テンプレートから編成済み（全停止）——確認して起動",
       "start": "エージェントチームを起動",
-      "newer": "テンプレートに新版 v{{v}} あり（現役は不変）",
-      "upgrade": "テンプレート新版に更新",
-      "confirmTitle": "チームをテンプレート新版に更新",
-      "confirmBody": "役職は安定した ref で突き合わせます：新規は追加、テンプレートから外れた役職は退役しますが履歴は残り、重複は元の id と稼働状態を保ちます。履歴は削除されません。",
-      "upgraded": "チームをテンプレート新版に更新しました"
+      "newer": "テンプレートに新版 v{{v}} あり（現役は不変・手動で揃えられます）"
     },
     "stream": {
       "title": "最新成果",
@@ -4368,8 +3894,6 @@
         "budget": "予算",
         "other": "その他",
         "total": "計 {{total}}",
-        "jump": "クリックで失敗ポストのみ表示",
-        "clear": "失敗のみ表示中 · クリックで解除",
         "fallbackGap": "{{missing}}/{{members}} ポストが代替モデル未宣言 — 宣言すれば吸収できる"
       }
     },
@@ -4547,8 +4071,6 @@
       "alreadyRunning": "実行中のターンがあります——今回の納品はそれに同行します",
       "effort": "思考深度",
       "effortInherit": "継承（エージェントチーム/セル既定）",
-      "harness": "実行ハーネス",
-      "harnessInherit": "継承（プラットフォーム既定）",
       "contextBudget": "コンテキスト予算（トークン/ターン）",
       "contextBudgetUnlimited": "無制限",
       "contextBudgetInvalid": "予算は正の整数で指定してください（ターンあたりトークン）",
@@ -4633,9 +4155,7 @@
       "proposeIteration": "イテレーションを提案",
       "retry": "再試行",
       "title": "マイエージェントチーム",
-      "turnsLine": "{{turns}} ターン·{{runs}} 実行",
-      "digestNeverSent": "未配信",
-      "digestLastSent": "前回配信 {{at}}"
+      "turnsLine": "{{turns}} ターン·{{runs}} 実行"
     },
     "sourceBlueprint": "元ブループリント",
     "generalView": {
@@ -4675,7 +4195,6 @@
       "timeout": "ターンがタイムアウト",
       "model_upstream": "モデル上流が利用不可",
       "uncovered": "この失敗種別に診断はありません",
-      "open": "診断",
       "action": {
         "set-fallback": "操作：代替モデルを宣言する",
         "raise-timeout": "操作：ターンのタイムアウトを延ばす",
@@ -4695,15 +4214,10 @@
         "skill": "スキル",
         "mcp": "MCP サーバー",
         "bench": "検証台"
-      },
-      "filterByPost": "ポストで絞り込む",
-      "allPosts": "すべてのポスト"
-    },
-    "searchPlaceholder": "チームを検索…",
-    "searchEmpty": "一致するチームがありません"
+      }
+    }
   },
   "facetCurate": {
-    "loading": "読み込み中…",
     "gaps": {
       "title": "表示フィールドの欠落",
       "lead": "作者がまだ書いていない任意フィールドです。ここで問うのは「宣言したか」で、翻訳は別の話です。一つも書かなくても公開はできますが、カードは説明文の冒頭に戻るしかありません。",
@@ -4753,29 +4267,10 @@
     "featuredLabel": "注目",
     "coverageLabel": "英語カバレッジ",
     "coverageFull": "英語カバレッジは完全です",
-    "usageUnion": "壹座 {{chat}} · 萬星 {{external}} · 合計 {{total}} ターン",
-    "usageNone": "直近 7 日の利用記録はありません（壹座 + 萬星）",
+    "usageNone": "直近 7 日の利用記録はありません",
     "dirty": "未保存の変更",
     "save": "保存",
     "saving": "保存中…"
-  },
-  "facetDomains": {
-    "title": "ドメイン別ソリューション",
-    "subtitle": "計画中の各ドメインを一つの入口として、製品ライン別にまとめています。「すぐ使えるか」はブラウザが実際に得られるものに従って表示し、ツール面／API のカードはエージェントから呼び出せます — デモ用サンドボックスで一行で試せます。",
-    "access": {
-      "public": "開く",
-      "login": "ログインが必要",
-      "tool": "ツール面／API",
-      "internal": "内部",
-      "available": "利用可能",
-      "stale": "再確認が必要",
-      "web": "開く",
-      "none": "公開入口なし",
-      "unknown": "不明なアクセス方法"
-    },
-    "errorLoad": "現在、ドメインカタログは利用できません。",
-    "notFound": "ドメインが見つかりません。",
-    "backAll": "← すべてのドメイン別ソリューション"
   },
   "facetMine": {
     "title": "マイ公開",
@@ -4803,41 +4298,7 @@
     "publishFailed": "公開に失敗しました：{{message}}",
     "notJson": "有効な JSON ではありません",
     "packIdWord": "エージェントid",
-    "visibility": "可視性",
-    "emptyNext": "スタジオを開いて最初のパッケージを作る",
-    "channels": {
-      "title": "通知チャンネル",
-      "hint": "自分のIMチャンネルを紐付けます。データフローの更新がここに届きます。",
-      "unavailable": "この環境ではチャンネル設定にアクセスできません。",
-      "gotoPlatform": "1座で設定",
-      "empty": "まだチャンネル未紐付け",
-      "loading": "読み込み中…",
-      "name": "チャンネル名",
-      "namePlaceholder": "例：自分のWeCom",
-      "bot": "ボット",
-      "botPlaceholder": "ボットを選択",
-      "chatKey": "会話",
-      "chatKeyPlaceholder": "このボットとの会話キー",
-      "bind": "紐付け",
-      "delete": "削除"
-    },
-    "subscriptions": {
-      "title": "マイ購読",
-      "hint": "購読はここに記録されます。ランタイムへのインストールは壹座で行います。",
-      "empty": "まだ購読はありません — 市場から購読してください。",
-      "subscribedAt": "購読日 {{date}}",
-      "installLink": "壹座でインストール"
-    },
-    "dashboards": {
-      "title": "マイダッシュボード",
-      "hint": "ダッシュボードはデータソースにバインドされたチャートです。壹座が描画し、ルールに従って更新します。ここには既存のチャートが並び、壹座で開けます。",
-      "unavailable": "この環境ではダッシュボードを読み取れません。",
-      "gotoPlatform": "壹座のリソースを開く",
-      "empty": "まだダッシュボードはありません——壹座の会話でチャートを描かせ、データソースにバインドするとここに表示されます。",
-      "loading": "読み込み中…",
-      "open": "壹座で開く",
-      "stale": "データ期限切れ"
-    }
+    "visibility": "可視性"
   },
   "zhiyu": {
     "title": "Zhiyu · ルーム",
@@ -4847,9 +4308,7 @@
       "meta": "{{status}} · 上限 {{cap}} · {{at}}",
       "empty": "まだルームがありません——作って、人・代理人・エージェントを呼びましょう。",
       "aiDraft": "AI にルームを起草させる",
-      "aiDraftPrompt": "智語ルームを一緒に開きます。テーマを教えてください。議題と招待先は私が作ります。",
-      "ended": "終了済み（{{count}}）",
-      "noActive": "進行中のスペースはありません。右上の「スペース作成」から作れます。"
+      "ended": "終了済み（{{count}}）"
     },
     "status": {
       "active": "進行中",
@@ -4885,13 +4344,9 @@
       "submit": "作成"
     },
     "room": {
-      "knowledgeRefs": "知識の出典",
       "menu": "ルームメニュー",
       "deck": "コントロール",
-      "view": {
-        "talk": "会話",
-        "run": "実行"
-      },
+      "view": { "talk": "会話", "run": "実行" },
       "back": "Zhiyu へ戻る",
       "headerMeta": "応答上限 {{cap}} · {{status}}",
       "roster": "在席（{{count}}）",
@@ -4923,9 +4378,6 @@
       "voiceSeatInherit": "既定に従う",
       "speak": "読み上げ",
       "speaking": "読み上げ中…",
-      "toDecision": "チームの決定に提出",
-      "decisionSubmitting": "提出中…",
-      "decisionSubmitted": "決定 {{id}} として提出済み",
       "voiceOn": "音声オン",
       "voiceOff": "音声オフ",
       "privateEmpty": "あなたと代理だけの非公開チャネル（二人だけに可視）。",
@@ -4973,13 +4425,7 @@
         "all": "まだ何もありません",
         "noAbnormal": "異常なし——すべて正常です"
       },
-      "runAnomalies": "異常 {{n}}",
-      "spaceEmpty": {
-        "title": "まだ何もありません",
-        "hint": "発言して始めましょう。@で智能体を指名できます。"
-      },
-      "activity": "アクティビティ · {{n}}",
-      "activityAbnormal": "要確認"
+      "runAnomalies": "異常 {{n}}"
     },
     "invite": {
       "title": "ルームへ招待",
@@ -5057,9 +4503,7 @@
       "agent_busy": "{{name}} は回答中です。あとで呼んでください",
       "settle_unbilled": "{{name}} は課金なしで応答しました — この席に課金キーがありません（設定漏れ）",
       "settle_unbilled_expected": "{{name}} は課金なしで応答しました（デモルームのため想定内）",
-      "settle_failed": "{{name}} の回答は決済できませんでした（{{code}}）— 課金されていない可能性があります",
       "agent_failed_retryable": "{{name}} は混雑中です（上流の制限・揺らぎ）。しばらくしてから再度お試しください",
-      "agent_unrouted": "{{name}} はこのデプロイにルートがありません — エージェントマーケットで有効にしてください",
       "agent_failed": "{{name}} は回答できませんでした",
       "agent_declined_insolvent": "課金キー不足のため {{name}} は辞退しました",
       "pass": "{{name}} はパスしました",
@@ -5186,10 +4630,7 @@
     "loading": "記憶を読み込み中…",
     "empty": "まだ記憶はありません。チャットで「覚えておいて」と言ってみてください。",
     "degraded": {
-      "unavailable": "この環境には記憶サービスが未接続です。",
-      "readFailedTitle": "記憶を一時的に読み取れません",
-      "readFailedHint": "しばらくすると回復する場合があります。ページを再読み込みせずに再試行できます。",
-      "retry": "再試行"
+      "unavailable": "この環境には記憶サービスが未接続です。"
     },
     "openInLibrary": "成果で開く",
     "projects": "プロジェクト",
@@ -5214,15 +4655,6 @@
       },
       "unset": "未設定",
       "notExecuted": "未実行"
-    },
-    "overview": {
-      "title": "概要 · 蒸留ファネルと今週のリズム"
-    },
-    "declaration": {
-      "title": "pack が宣言するメモリ",
-      "degraded": "pack のメモリ宣言を読み取れませんでした。",
-      "hint": "宣言値はインストール済み pack manifest から、継承値と有効値はメモリサービスから取得します。",
-      "unexecutedList": "未実行: {{keys}}"
     }
   },
   "blueprints": {
@@ -5384,7 +4816,6 @@
       "crashLoop": "クラッシュガード",
       "pullFailures": "期待状態の取得に連続失敗",
       "mergeRejects": "マージ拒否",
-      "workspaceClaim": "共有ワークスペースのクレーム停滞",
       "other": "異常"
     },
     "summary": {
@@ -5469,7 +4900,6 @@
       "title": "マシン履歴",
       "loading": "読み込み中…",
       "empty": "まだ履歴イベントはありません。オンライン/オフラインの切替、期待値の変更、収束の結果がここに記録されます。",
-      "loadFailed": "マシン履歴を読み込めませんでした: {{error}}",
       "expand": "全{{n}}件を表示",
       "collapse": "折りたたむ",
       "presenceFlip": "{{from}} → {{to}}",
@@ -5489,19 +4919,6 @@
       "confirm": "解除する",
       "cancel": "キャンセル",
       "error": "解除に失敗しました。再試行してください。"
-    },
-    "workspace": {
-      "title": "共有ワークスペース",
-      "root": "ディスク",
-      "members": "メンバー",
-      "none": "このマシンに共有ワークスペースはありません",
-      "noClaims": "有効なクレームなし",
-      "claimState": {
-        "running": "実行中",
-        "stalled": "停滞",
-        "dead": "停止",
-        "unknown": "不明"
-      }
     }
   },
   "agentTeams": {
@@ -5513,15 +4930,10 @@
     },
     "overview": {
       "summaryTitle": "全エージェントチーム",
-      "boardSampledAt": "{{time}} 時点のデータ",
-      "slowRetry": "時間がかかっています —",
       "total": "{{count}} チーム",
       "running": "稼働 {{count}}",
       "abnormal": "異常 {{count}}",
-      "abnormalPartial": "異常 {{count}}（一部のみ）",
       "abnormalUnknown": "異常統計は取得できません",
-      "coveragePartial": "（{{returned}}/{{total}} チームのみ）",
-      "notCovered": "概要の対象外",
       "decisions": "あなたの判定待ち {{count}} 件",
       "runs24h": "24h ターン {{count}}",
       "members": "{{count}} ポスト",
@@ -5610,11 +5022,7 @@
       "candidate": "評価待ち",
       "evaluated": "評価済み・確認待ち",
       "promoted": "有効",
-      "rejected": "却下",
-      "unevaluated": "未評価",
-      "unevaluable": "評価不可",
-      "failed": "評価不合格",
-      "passed": "評価済み・確認待ち"
+      "rejected": "却下"
     },
     "unevaluatedHint": "未評価：受け入れはできません（評価できていない＝合格ではありません）"
   },
@@ -5719,11 +5127,6 @@
     "fromHarness": "{{harness}} から"
   },
   "market": {
-    "config": {
-      "loadingTitle": "マーケット設定を読み込み中…",
-      "loadingBody": "設定をまだ読み込めていません（起動が遅いだけの可能性があります）。自動で再試行します。今すぐ再試行もできます。",
-      "retry": "再試行"
-    },
     "plugins": {
       "state": {
         "available": "有効化可能",
@@ -5770,8 +5173,7 @@
     "fillRequired": "次を入力してください：{{fields}}",
     "filePlaceholder": "リソース参照またはリンク",
     "yes": "はい",
-    "no": "いいえ",
-    "pending": "保留中"
+    "no": "いいえ"
   },
   "teamDirectory": {
     "title": "チームディレクトリ",
@@ -6078,8 +5480,7 @@
       "spend": "コスト",
       "orchestration": "構造",
       "unknown": "利用不可のブロック",
-      "needsNewerClient": "このブロックには新しいバージョンが必要です。",
-      "wave": "波次"
+      "needsNewerClient": "このブロックには新しいバージョンが必要です。"
     },
     "absent": {
       "no_members": "まだポストがありません。",
@@ -6087,14 +5488,10 @@
       "no_reported_kpis": "指標の報告はまだありません。",
       "no_open_decisions": "承認待ちはありません。",
       "no_run_records": "実行記録はまだありません。",
-      "run_domain_unconfigured": "実行状態チャネルが未設定です。",
-      "run_domain_unreachable": "実行ドメインに到達できません。実行状態は後ほど取得できます。",
-      "no_run_domain_fleet": "このチームはまだ実行ドメインに接続されていません。",
       "not_declared": "このチームは構造を宣言していません。",
       "declaration_unreadable": "構造の宣言を読み取れません。",
       "unknown_block": "このブロックはここでは利用できません。",
-      "unknown": "表示する内容がありません。",
-      "not_deployed": "実行ドメイン未デプロイ — 組織構造のみ表示。"
+      "unknown": "表示する内容がありません。"
     },
     "states": {
       "forbidden": "このチームコンソールへのアクセス権がありません。",
@@ -6110,8 +5507,6 @@
     "decisions": {
       "untitled": "無題の項目",
       "expires": "期限",
-      "approve": "承認",
-      "reject": "却下",
       "severity": {
         "high": "高",
         "normal": "通常",
@@ -6138,23 +5533,6 @@
       "action": "コンソールを公開",
       "unpublish": "公開を停止",
       "failed": "公開状態を変更できませんでした。"
-    },
-    "wave": {
-      "summary": "波次 {wave} · 容量 {capacity} · 在途上限 {wip} · 未決エスカレーション {open}（阻塞 {blocking}）",
-      "changes": "{n} 件の変更",
-      "unclaimed": "未取得",
-      "shared": "共有ファイル",
-      "escalations": "エスカレーション受信箱",
-      "status": {
-        "ready": "準備完了",
-        "claimed": "実行中",
-        "merged": "マージ済み"
-      },
-      "escalationMode": {
-        "block-until-human": "人を待つ",
-        "record-and-continue": "記録して継続",
-        "silent": "サイレント"
-      }
     }
   },
   "context": {
@@ -6221,29 +5599,18 @@
       "candidate": "評価待ち",
       "evaluated": "passed gate",
       "promoted": "live",
-      "rejected": "rejected",
-      "unevaluated": "未評価",
-      "unevaluable": "評価不可",
-      "failed": "評価不合格",
-      "passed": "評価済み・確認待ち"
+      "rejected": "rejected"
     },
     "unevaluatedHint": "未評価：受け入れはできません（評価できていない＝合格ではありません）"
   },
   "inbox": {
-    "now": {
-      "running": "実行中",
-      "waiting": "自分の待ち",
-      "blocked": "止まっている",
-      "asOf": "{{time}} 現在"
-    },
     "badge": "{{count}} 件待ち",
     "title": "受信箱",
     "subtitle": "あなたの判断を待つ項目を一か所に。各行は「承認すると何が起きるか」を先に示してから操作を出します。",
     "refresh": "更新",
     "segment": {
       "waiting": "待ち",
-      "inflight": "進行中",
-      "staleSuffix": "（古い {{count}} 件を含む）"
+      "inflight": "進行中"
     },
     "severity": {
       "low": "低",
@@ -6264,8 +5631,7 @@
     "eval": {
       "passed": "評価済み・合格",
       "failed": "評価済み・不合格",
-      "unevaluated": "未評価（合格扱いしません）",
-      "unevaluable": "評価不可（証拠シナリオ不足）——却下または証拠追加を推奨"
+      "unevaluated": "未評価（合格扱いしません）"
     },
     "rerunEval": "評価を再実行",
     "evidence": "根拠（変更概要 / diff / カード）",
@@ -6276,14 +5642,10 @@
       "inflight": "裁定済みで未完了の項目はありません",
       "hint": "ここは読み取り専用の集約面です。実行は各レーンの既存エンドポイント経由です。"
     },
-    "stale": {
-      "fold": "古い項目（{{count}}）"
-    },
     "batch": {
       "selected": "{{count}} 件選択",
       "approve": "個別に承認",
-      "reject": "個別に却下",
-      "rejectStale": "古い項目を一括却下（{{count}}）"
+      "reject": "個別に却下"
     },
     "receipt": {
       "ok": "{{ref}} ✓ 完了",
@@ -6332,26 +5694,12 @@
       "transcript": "実行の会話",
       "empty": "まだ会話はありません。このカードは実行されていません。",
       "readError": "会話を読み取れませんでした：",
-      "close": "閉じる",
-      "attempts": "試行履歴",
-      "noAttempts": "試行記録はありません。",
-      "attemptPass": "成功",
-      "attemptFail": "失敗",
-      "reassigned": "交代",
-      "comments": "コメント",
-      "noComments": "コメントはまだありません。",
-      "unknownAuthor": "不明",
-      "omitted": "古いコメント {count} 件は省略されました",
-      "commentPlaceholder": "コメントを追加（カードは移動しません）",
-      "commentSubmit": "コメント",
-      "acceptance": "受け入れ基準",
-      "noAcceptance": "このステーションは基準を宣言していません（手動承認）。"
+      "close": "閉じる"
     },
     "view": {
       "single": "単一軸",
       "lanes": "レーン",
-      "toggle": "ボード表示",
-      "list": "リスト"
+      "toggle": "ボード表示"
     },
     "compose": {
       "title": "新規",
@@ -6369,48 +5717,7 @@
       "pickFlow": "フロー",
       "pickStation": "ステーション",
       "noPresets": "エージェントプリセットを読み込めません。参照を手入力してください。",
-      "created": "作成しました",
-      "editFlow": "フローを編集",
-      "edit": "編集",
-      "editFlowTitle": "フローの編集",
-      "save": "保存",
-      "criteriaRequired": "受入基準を選ぶか、「基準なし」を明示してください。",
-      "cardPriority": "優先度",
-      "cardLabels": "ラベル（カンマ区切り）",
-      "cardDueAt": "期限",
-      "cardAssignee": "担当者",
-      "criteria": {
-        "label": "受入基準",
-        "none": "基準なし（人の署名が必要）",
-        "criteria": "基準を宣言",
-        "pickKind": "種類を選択",
-        "add": "基準を追加",
-        "remove": "削除",
-        "target": "対象",
-        "expect": "期待値",
-        "rubric": "評価基準"
-      },
-      "switchToFlow": "代わりに新しいフローを宣言"
-    },
-    "filter": {
-      "search": "カードを検索",
-      "labels": "ラベル",
-      "allLabels": "すべてのラベル",
-      "mineOnly": "自分のものだけ",
-      "noMatch": "一致するカードがありません",
-      "noMatchHint": "検索またはラベル絞り込みを解除するとボードが再表示されます。"
-    },
-    "project": {
-      "filter": "プロジェクト",
-      "all": "すべてのプロジェクト",
-      "overview": "プロジェクト概要",
-      "readError": "概要を読み込めませんでした: ",
-      "unknown": "不明",
-      "sessions": "セッション",
-      "collections": "ドキュメント集合",
-      "tasks": "タスク",
-      "cards": "カード",
-      "pendingSignOff": "承認待ち"
+      "created": "作成しました"
     },
     "cost": {
       "unknown": "コスト不明"
@@ -6419,7 +5726,7 @@
   "entryPlaza": {
     "materials": {
       "title": "素材の種類",
-      "lead": "ここにある出来合いの機能はすべて「素材」です。種類は五つ——パッケージ、スキル、MCP サービス、AI ペルソナ、公式データ——形は違っても手に入れ方は同じです。",
+      "lead": "広場が提供するものはすべて「素材」です。素材は類——以下の五つの種は形こそ違えど、同じ供給機構を共有します。",
       "species": {
         "pack": {
           "title": "パック",
@@ -6469,46 +5776,28 @@
       }
     },
     "audience": {
-      "title": "誰のためか",
-      "lead": "閲覧は誰でも可能です。保存や公開を伴う操作ではログインをお願いします。",
+      "title": "誰のため",
+      "lead": "このサイト自体が双方向です：すべての内容が人と AI エージェントの両方に同時に語りかけます。",
       "human": {
-        "title": "そのまま使いたい方",
-        "body": "カタログを見てパッケージを開き、壹座 の中でワンクリック導入します。認証情報は接続済みで、設定は不要です。自分で作りたい場合は、ログインしてスタジオを開いてください。",
-        "cta": "カタログへ ↗"
+        "title": "あなたが人の場合",
+        "body": "エディタ利用者（Claude Code、Cursor、Codex、Gemini CLI、ZCode）：一行のコマンドでエディタにインストール。 壹座ユーザー：内蔵マーケットからワンクリックで購読・インストール。資格情報は接続済み。 作りたい人：知識を manifest に整理して公開——ファサード工房がインタビューし、生成を助けます。",
+        "cta": "マーケットで購読・インストール ↗"
       },
       "ai": {
         "title": "あなたが AI エージェントの場合",
         "body": "/generated/llms.txt から始めてください：サイト索引。各節は自足しています。 構造化データは /generated/catalog.json：canonical ブリーフ + 五言語要約 + whenToUse + 出所（provenance）。 素材ごとに自足する Markdown ページ（materials/<slug>.md）。アドレスは内容更新でも不変です。 素材を稼働するサービスに変えるには：A2A エンドポイント。infrastructure.md のサービス化の行を参照。",
         "cta": "/llms.txt から始める →"
-      },
-      "developer": {
-        "title": "コードエディタを使う方",
-        "body": "CLI なら、パッケージのスキルを Claude Code、Cursor、Codex、Gemini CLI、ZCode にコマンド一つで導入できます。開発者向けの経路で、コマンドなしで動かすなら 壹座 のままです。"
       }
     },
     "hero": {
-      "title": "エージェントに必要な機能を、すぐ使える形で。",
-      "lead": "AI アシスタントに会話だけでなく実際の仕事をさせたい人のために。コードは不要——すぐ使えるものを探し、ワンクリックで導入して使い始められます。",
-      "actions": "人へ：このまま読み進めるか、カタログへ",
-      "ctaBrowse": "カタログを見る",
-      "ctaStudio": "スタジオを開く"
+      "title": "エージェントが必要なすべての素材が、 この広場に並んでいます。",
+      "lead": "パック、エコシステムスキル、MCP サーバー、AI ファサード、公式データアンカー——その一つひとつが、人にも AI エージェントにも理解・取得・実行できるものです。ここでは何があるか、どう供給されるか、今何が揃っているかを示します。",
+      "actions": "人へ：このまま読み進めるか、カタログへ"
     },
     "catalogEntry": {
       "title": "素材カタログ",
       "lead": "機能セット、スキル、MCP サービス、AI ファサード、公式データアンカー——すべてカタログページに、種類ごとに。",
       "cta": "カタログを開く"
-    },
-    "startHere": {
-      "title": "ここから始める",
-      "step1": "カタログを見て、何があるか確かめる",
-      "step2": "素材を開いて、中身を読む",
-      "step3": "壹座 にワンクリックで導入（コマンド不要）",
-      "step4": "ログインして、自分の素材を作って公開する",
-      "signInNote": "ログインが必要"
-    },
-    "machine": {
-      "title": "AI 読者向け",
-      "body": "このサイトは機械向けの入口も用意しています。サイト索引は /generated/llms.txt、五言語の要約と用途を含む構造化データは /generated/catalog.json、各素材は materials/<slug>.md の自己完結した Markdown ページでも読めます。素材をサービスにするには infrastructure.md の A2A エンドポイントを参照してください。"
     }
   },
   "entryGallery": {
@@ -6519,8 +5808,6 @@
     "live": "実時更新に成功（マーケット接続中）",
     "snapshot": "実時更新に届かず——ビルド時スナップショットを表示",
     "official": "公式",
-    "vendor": "認証ベンダー {{name}}",
-    "community": "コミュニティ",
     "facade": "ファサード",
     "page": "機械可読ページ",
     "empty": "該当する素材はありません。",
@@ -6683,17 +5970,7 @@
       "tags": "タグ"
     },
     "openSkill": "スキルの詳細を見る",
-    "undescribed": "登録済みですが、まだ説明が書かれていません。",
-    "emptyNextMarket": "エージェントマーケットへ",
-    "emptyNextGuide": "ガイドを見る",
-    "searchAllPlaceholder": "すべての種別を検索…",
-    "allSearch": {
-      "empty": "「{{q}}」に一致する素材はありません。",
-      "count": "{{n}} 件",
-      "groupEmpty": "この種別には一致なし。",
-      "unavailable": "{{species}}は今回検索できませんでした（一致なしとは異なります）。",
-      "unavailableShort": "取得不可"
-    }
+    "undescribed": "登録済みですが、まだ説明が書かれていません。"
   },
   "packPage": {
     "detail": {
@@ -6785,14 +6062,9 @@
         "pinned": "固定",
         "local": "ローカル"
       },
-      "unresolvedTitle": "未解決の MCP 参照",
-      "unresolvedUnknown": "未確認（お使いのマシンにローカル導入された可能性）",
-      "unresolvedMissing": "レジストリで無効",
       "opaque": "提供者が管理",
       "unset": "未設定"
-    },
-    "hideOutline": "セクションを隠す",
-    "showOutline": "セクションを表示"
+    }
   },
   "meeting": {
     "title": "音声会議",
@@ -6827,311 +6099,5 @@
   "packCard": {
     "ability": "できること",
     "composition": "構成"
-  },
-  "commandPalette": {
-    "title": "コマンドパレット",
-    "placeholder": "行き先・操作を検索、またはコマンド入力…",
-    "groupActions": "操作",
-    "groupNav": "移動",
-    "groupSettings": "設定",
-    "groupRecent": "最近の会話",
-    "groupRooms": "ルーム",
-    "groupDocs": "ドキュメント",
-    "groupFleets": "フリート",
-    "groupCommands": "コマンド",
-    "groupRecentObj": "最近",
-    "empty": "一致する結果がありません",
-    "actNewChat": "新しい会話",
-    "actNewDoc": "新しいドキュメント",
-    "actNewRoom": "新しいスペース",
-    "actCopilot": "コパイロットを開く",
-    "actSettings": "設定を開く"
-  },
-  "knowledge": {
-    "search": {
-      "placeholder": "タイトルや本文で概念を検索",
-      "action": "検索",
-      "results": "{{count}} 件",
-      "empty": "一致する概念がありません",
-      "unverified": "未審査",
-      "stale": "古い",
-      "supersededBy": "代替ページあり",
-      "team": "チーム",
-      "failed": "検索失敗"
-    },
-    "bulk": {
-      "selected": "選択 {{count}}",
-      "selectAll": "すべて選択",
-      "clear": "クリア",
-      "publish": "一括公開",
-      "review": "一括レビュー",
-      "statusLabel": "一括ステータス",
-      "applyStatus": "ステータス適用",
-      "tagsLabel": "一括タグ",
-      "tagsPlaceholder": "タグ（カンマ区切り）",
-      "applyTags": "タグ適用",
-      "report": "項目別レポート",
-      "done": "完了：成功 {{ok}} · 失敗 {{failed}}",
-      "empty": "先にページを選択してください",
-      "failedTitle": "一括操作に失敗しました"
-    },
-    "editor": {
-      "unsaved": "未保存",
-      "saved": "保存済み",
-      "linkPlaceholder": "ページ id またはタイトルを検索",
-      "insertLink": "リンクを挿入",
-      "linkNoMatch": "一致するページがありません"
-    },
-    "metrics": {
-      "title": "ナレッジ指標",
-      "refresh": "更新",
-      "loadFailed": "指標を取得できません",
-      "loading": "読み込み中…",
-      "pages": "ページ",
-      "ownShared": "自所有 {{own}} · 共有 {{shared}}",
-      "byTrust": "信頼度別",
-      "byStatus": "ステータス別",
-      "review": "レビュー",
-      "reviewed": "レビュー済 {{reviewed}} · 未レビュー {{unreviewed}}",
-      "noData": "データなし",
-      "latency": {
-        "title": "レビュー遅延",
-        "value": "中央値 {{median}}h · 平均 {{avg}}h（{{samples}} 件）"
-      },
-      "search": "検索",
-      "searchUsage": "検索 {{total}} 回 · 引用率 {{rate}}",
-      "attestations": "検証",
-      "attestationFailed": "失敗 {{count}} 回"
-    },
-    "rail": {
-      "show": "リストを表示",
-      "hide": "リストを隠す"
-    },
-    "portal": {
-      "portal": "ポータル",
-      "portalIntro": "このナレッジベースのレビュー待ち行列・訂正・アクセス入口。",
-      "reviewTitle": "レビュー待ち行列",
-      "reviewEmpty": "レビュー待ちはありません。",
-      "reviewAccept": "人による確認済みにする",
-      "reviewIgnore": "後で",
-      "reviewReasonCited": "引用あり",
-      "reviewReasonSearched": "検索あり",
-      "reviewReasonUnverified": "未確認",
-      "reviewReasonSuperseded": "置換済み",
-      "reviewAccepted": "人による確認済みにしました。",
-      "reviewIgnored": "後回しにしました。",
-      "reviewFailed": "レビュー操作に失敗",
-      "correctTitle": "訂正",
-      "correctPick": "訂正するページ",
-      "correctPickPlaceholder": "ページを選択…",
-      "correctSupersededBy": "置換先",
-      "correctSupersededByHint": "このページを置き換えるページを指定。空で解除。",
-      "correctSave": "訂正を保存",
-      "correctSaved": "訂正を保存しました。",
-      "correctFailed": "訂正に失敗",
-      "feedsTitle": "アクセス入口",
-      "feedsEmpty": "入口はまだありません。",
-      "feedsCreate": "新しい入口",
-      "feedsLabel": "名前",
-      "feedsLabelPlaceholder": "例：契約レビュー",
-      "feedsMinTrust": "最低信頼度",
-      "feedsCreateSubmit": "入口を作成",
-      "feedsCreated": "入口を作成しました。",
-      "feedsKeyNotice": "このキーを今すぐコピーしてください。再表示されません。",
-      "feedsCopyKey": "キーをコピー",
-      "feedsKeyIssued": "キー発行済み",
-      "feedsReads": "{{count}} 回読取",
-      "feedsRotate": "キーを更新",
-      "feedsDisable": "無効化",
-      "feedsEnable": "有効化",
-      "feedsDelete": "削除",
-      "feedsDisabled": "無効",
-      "feedsDisabledBadge": "無効",
-      "feedsWidenWarning": "この入口は未確認の内容も返します。閲覧者が信頼できる場合のみ緩めてください。",
-      "feedsColumns": "宣言 · 来源 · 実効",
-      "feedsColDeclared": "宣言",
-      "feedsColSource": "来源",
-      "feedsColEffective": "実効",
-      "feedsRotated": "キーを更新しました。旧キーは無効です。",
-      "feedsDeleted": "入口を削除しました。",
-      "feedsConfirmDelete": "この入口を削除しますか？id は再利用できません。",
-      "feedsLoadFailed": "入口を取得できません",
-      "feedsKeyOnlyOnce": "今すぐコピーしてください。保存されず、再表示されません。"
-    }
-  },
-  "legal": {
-    "terms": {
-      "title": "利用規約",
-      "placeholder": "プレースホルダー：利用規約は法的レビュー待ちです。"
-    },
-    "privacy": {
-      "title": "プライバシーポリシー",
-      "placeholder": "プレースホルダー：プライバシーポリシーは法的レビュー待ちです。"
-    }
-  },
-  "domainsPage": {
-    "coverage": {
-      "backing": "パックの裏付け",
-      "demo": "デモチャネル",
-      "dossier": "ソリューション資料",
-      "evidenceFresh": "新鮮な読数",
-      "evidencePresent": "プローブ読数",
-      "realRun": "実運用の証拠",
-      "total": "領域数"
-    },
-    "detail": {
-      "audience": {
-        "fit": "向いている",
-        "notFit": "向いていない",
-        "title": "対象"
-      },
-      "boundaries": {
-        "title": "境界と対象外"
-      },
-      "capabilitySummary": "機能の概要",
-      "demo": {
-        "account": "デモアカウント",
-        "captured": "撮影日",
-        "channel": {
-          "product": "製品を開く",
-          "sandbox": "サンドボックスで試す（ログイン不要）",
-          "workspace": "デモワークスペースを開く"
-        },
-        "copied": "コピーしました",
-        "copy": "コピー",
-        "eyebrow": "試す · ガイド付きデモ",
-        "findBundle": "ファセット市場でパックを探す",
-        "firstVisit": "初回は約",
-        "ifSlow": "時間がかかる場合",
-        "installableBundle": "インストール可能なパック: ",
-        "interfaceHint": "画面イメージ",
-        "minute": "分",
-        "next": "次へ",
-        "nonMeasured": "説明文であり、実測結果ではありません",
-        "asOf": "時点",
-        "request": "リクエスト",
-        "screenshot": "スクリーンショット",
-        "shouldSee": "表示されるもの",
-        "source": "出典",
-        "title": "3 ステップで実際の結果を見る",
-        "whoHelps": "誰が手伝うか"
-      },
-      "distinct": "違い",
-      "emptyState": {
-        "boundaries": "境界はまだ登録されていません。この不在から制限を推測しないでください。",
-        "demo": "このドメインの公開デモはまだありません。ログインが必要か内部向けです。以下の詳細は引き続き正直な入口です。",
-        "expected": "実際の戻り値のサンプルはまだ収集されていません。以下の内容は検証済みの結果ではありません。",
-        "faces": "独立した入口はありません。以下のエントリーポイントからアクセスできます。",
-        "faq": "よくある質問はまだ整理されていません。実際に試して確認できます。",
-        "realRun": "実際の実行の証拠はまだ収集されていません。これは機能がないという意味ではありません。実際に試せます。"
-      },
-      "entry": {
-        "internal": "内部試用のため、まだ公開入口は提供されていません。",
-        "none": "公開入口なし",
-        "stale": "再確認待ちのため、それまで入口は提供されません。",
-        "title": "入口",
-        "tool": "これはエージェントが呼び出せるツール面です。上の一行のリクエストが最速の確認方法です。"
-      },
-      "faces": {
-        "title": "入口"
-      },
-      "faq": {
-        "title": "よくある質問"
-      },
-      "firstWarmup": "初回準備",
-      "howItWorks": {
-        "title": "仕組み"
-      },
-      "included": {
-        "optional": "任意",
-        "packs": "パック",
-        "required": "必須",
-        "skills": "スキル",
-        "title": "含まれるもの",
-        "tools": "ツール"
-      },
-      "install": {
-        "cellHint": "セルのインストール状況は壹座で確認する必要があります。",
-        "loading": "読み込み中…",
-        "loginHint": "ログインするとパックのインストール状況を確認できます。",
-        "notSubscribed": "未登録",
-        "subscribed": "登録済み",
-        "title": "パックのインストール状況"
-      },
-      "lastVerified": "最終確認",
-      "loading": "読み込み中…",
-      "notVerified": "未確認",
-      "open": "開く",
-      "openInFacet": "Facet で開く",
-      "outcomes": {
-        "title": "得られるもの"
-      },
-      "realRun": {
-        "user": "ユーザー"
-      },
-      "realRunBlock": "実際の実行例",
-      "realRunShort": "実際の実行",
-      "related": {
-        "title": "関連ドメイン"
-      },
-      "seeWalkthrough": "手順の全体を見る",
-      "sendThis": "これを送信",
-      "solves": {
-        "evidence": "根拠",
-        "title": "結果までの3ステップ"
-      },
-      "tryInYizuo": "壹座で試す",
-      "tryIt": "試す"
-    },
-    "face": {
-      "board": "ボード",
-      "cli": "CLI",
-      "console": "コンソール",
-      "embed": "埋め込み",
-      "facet_pack": "ファセットパック",
-      "gateway_mcp": "ゲートウェイ MCP",
-      "in_platform": "プラットフォーム内",
-      "mcp": "MCP 面",
-      "product": "製品",
-      "site": "製品サイト",
-      "web": "製品ページ",
-      "workspace": "ワークスペース"
-    },
-    "filter": {
-      "all": "すべて",
-      "available": "今すぐ試す",
-      "empty": "条件に合う領域はありません。",
-      "internal": "内部",
-      "login": "ログイン",
-      "searchPlaceholder": "領域を検索…"
-    },
-    "list": {
-      "facesLabel": "対外面",
-      "readSolution": "ソリューションを見る →",
-      "uses": "{{count}} 個のケイパビリティ領域"
-    },
-    "tryInWorkspace": "このワークスペースで試す"
-  },
-  "workbench": {
-    "changeCount": "{{n}} 件の変更",
-    "ciUnknown": "CI 未取得",
-    "clusterLane": "クラスタレーン",
-    "clusters": "クラスタ数",
-    "completed": "完了",
-    "escalationInbox": "エスカレーション受信箱",
-    "escalations": "未決エスカレーション",
-    "idle": "アイドル",
-    "loading": "読み込み中…",
-    "merged": "マージ済み",
-    "noWave": "実行中の波次はありません。",
-    "posts": "ポスト",
-    "reviewDistribution": "差し戻し分布：0 回 {{zero}} / 1 回 {{one}} / 2+ 回 {{twoPlus}}（全 {{total}} 件）",
-    "reviewRound": "第 {{n}} ラウンド",
-    "running": "実行中",
-    "title": "ワークベンチ · 波次進捗",
-    "tokensUnknown": "用量未記録",
-    "unavailable": "ワークベンチのデータを取得できません（{{error}}）",
-    "unclaimed": "未取得",
-    "wip": "WIP 使用"
   }
 }

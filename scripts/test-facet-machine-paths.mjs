@@ -4,7 +4,7 @@
 //
 // 钉住的契约（unify-supply-spine-lineage D3，2026-11-21 反转）：
 //
-//   facet 是供给域正门，**拥有**这些机器面。所以：
+//   facet 是供给域正门，**拥有**这四个机器面。所以：
 //     · 文件在   → 200 真字节（不是壳、不是 404）
 //     · 文件缺   → 503 text/plain（**不是** 404，更不是 200 的 index.html）
 //     · 非机器路径 → 人类路由照常（壳 / API 不受影响）
@@ -38,14 +38,12 @@ const SURFACES = {
   "llms-full.txt": "# llms full\n",
   "catalog.json": '{"materials":[]}\n',
   "robots.txt": "User-agent: *\n",
-  "marketplace.json": '{"name":"facet","plugins":[]}\n',
 };
 const CONTENT_TYPES = {
   "/llms.txt": /text\/plain/,
   "/llms-full.txt": /text\/plain/,
   "/catalog.json": /application\/json/,
   "/robots.txt": /text\/plain/,
-  "/marketplace.json": /application\/json/,
 };
 
 function makeSite({ withSurfaces = true } = {}) {
@@ -78,13 +76,12 @@ async function startApp({ siteRoot, exists } = {}) {
   return { server, base, root, close: () => new Promise((r) => server.close(r)) };
 }
 
-test("the owned list is the five published machine surfaces", () => {
+test("the owned list is the four published machine surfaces", () => {
   assert.deepEqual([...MACHINE_SURFACE_PATHS], [
     "/llms.txt",
     "/llms-full.txt",
     "/catalog.json",
     "/robots.txt",
-    "/marketplace.json",
   ]);
 });
 
@@ -93,8 +90,6 @@ test("matching ignores case and a trailing slash", () => {
   assert.equal(isMachineSurfacePath("/LLMS.TXT"), true);
   assert.equal(isMachineSurfacePath("/llms.txt/"), true);
   assert.equal(isMachineSurfacePath("/catalog.json"), true);
-  assert.equal(isMachineSurfacePath("/marketplace.json"), true);
-  assert.equal(isMachineSurfacePath("/MARKETPLACE.JSON/"), true);
   assert.equal(isMachineSurfacePath("/docs"), false);
   assert.equal(isMachineSurfacePath("/"), false);
   assert.equal(isMachineSurfacePath("/llms.txt.bak"), false);
@@ -175,63 +170,6 @@ test("a host with no site root at all is not silently treated as owning nothing"
   try {
     const res = await fetch(`${app.base}/llms.txt`);
     assert.equal(res.status, 503);
-  } finally {
-    await app.close();
-  }
-});
-
-function makeSiteWithGenerated() {
-  const dir = makeSite();
-  const gen = path.join(dir, "generated");
-  fs.mkdirSync(path.join(gen, "materials"), { recursive: true });
-  fs.writeFileSync(path.join(gen, "materials", "pack-alpha.md"), "# Alpha pack\n");
-  fs.writeFileSync(path.join(gen, "infrastructure.md"), "# Infrastructure\n");
-  fs.writeFileSync(path.join(gen, "counts.json"), '{"packs":1}\n');
-  return dir;
-}
-
-test("generated material/infrastructure/counts pages are machine surfaces", async () => {
-  const app = await startApp({ siteRoot: makeSiteWithGenerated() });
-  try {
-    const cases = [
-      ["/generated/materials/pack-alpha.md", /text\/markdown/, "# Alpha pack\n"],
-      ["/generated/infrastructure.md", /text\/markdown/, "# Infrastructure\n"],
-      ["/generated/counts.json", /application\/json/, '{"packs":1}\n'],
-    ];
-    for (const [p, type, body] of cases) {
-      const res = await fetch(`${app.base}${p}`);
-      assert.equal(res.status, 200, `${p} must be 200`);
-      assert.match(res.headers.get("content-type") ?? "", type, `${p} content-type`);
-      const text = await res.text();
-      assert.equal(text, body, `${p} must be the file itself`);
-      assert.equal(text.includes("<!doctype"), false, `${p} must never be the shell`);
-    }
-  } finally {
-    await app.close();
-  }
-});
-
-test("a missing generated material page is 404, never a soft 200 shell", async () => {
-  const app = await startApp({ siteRoot: makeSiteWithGenerated() });
-  try {
-    const res = await fetch(`${app.base}/generated/materials/no-such-material.md`);
-    assert.equal(res.status, 404, "unknown material slug is 404");
-    assert.match(res.headers.get("content-type") ?? "", /text\/plain/, "must not be HTML");
-    assert.equal((await res.text()).includes("<!doctype"), false, "must not fall through to the shell");
-  } finally {
-    await app.close();
-  }
-});
-
-test("a missing generated infrastructure/counts face is 404, not the shell", async () => {
-  const root = makeSite();
-  const app = await startApp({ siteRoot: root });
-  try {
-    for (const p of ["/generated/infrastructure.md", "/generated/counts.json"]) {
-      const res = await fetch(`${app.base}${p}`);
-      assert.equal(res.status, 404, `${p} must be 404`);
-      assert.equal((await res.text()).includes("<!doctype"), false, `${p} must not be the shell`);
-    }
   } finally {
     await app.close();
   }

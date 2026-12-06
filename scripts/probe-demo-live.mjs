@@ -103,7 +103,7 @@ console.log(`[probe] demo chat OK (${textLen} chars streamed, no login page invo
 const secret = await resolveSessionSecret({ env: process.env });
 const adminCookie = sessionCookie(
   "paas_session",
-  { email: "probe-admin@localhost", groups: ["admin"], iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 600 },
+  { email: "probe-admin@localhost", groups: ["admin"], exp: Math.floor(Date.now() / 1000) + 600 },
   secret,
   600_000,
 ).split(";")[0];

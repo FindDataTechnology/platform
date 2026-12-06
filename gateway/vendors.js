@@ -243,10 +243,8 @@ export function createVendorStore(db) {
   };
 }
 
-export function registerVendorRoutes(app, { vendors, resolveUser, rejectUnauthenticated, adminGroups = [], isAdminUser }) {
-  // Same admin predicate as the rest of the gateway when supplied (group ∪
-  // stored admin flag); the adminGroups-only fallback keeps standalone mounts.
-  const isAdmin = isAdminUser || ((user) => adminGroups.some((g) => (user.groups || []).includes(g)));
+export function registerVendorRoutes(app, { vendors, resolveUser, rejectUnauthenticated, adminGroups = [] }) {
+  const isAdmin = (user) => adminGroups.some((g) => (user.groups || []).includes(g));
   const auth = (req, res) => {
     const user = resolveUser(req);
     if (!user) {

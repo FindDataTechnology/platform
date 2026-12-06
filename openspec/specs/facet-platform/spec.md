@@ -253,11 +253,11 @@ every pack carries.
 
 ### Requirement: The facet shell carries a docs view
 
-The facet web shell SHALL serve a documentation view at `#/docs`, publicly reachable without a credential, whose first screen routes the visitor by intent instead of by product jargon: four reader entries (install an agent, publish an agent, connect an MCP service, navigate this site), each leading to the section that answers it. Behind those entries the view SHALL carry: (a) an install section leading with 壹座 (the first-citizen path: subscribe in the market, then install into the runtime via 壹座's own surface with MCP credentials already wired — no command line), followed by one page per install-capable harness in the harness catalog — each carrying the install command at one-command level, that harness's skills directory, its native MCP configuration file, and the deep guide for it; (b) an MCP access section presenting both connection paths honestly — the universal caller-key path (mint a `wgk-` key in the registry console, verify and store it with the CLI's connect flow, then let install write each target's native MCP configuration) and the client-native OAuth discovery path (the registry refuses unauthenticated MCP requests with a `WWW-Authenticate` header pointing at the protected-resource metadata, and serves the RFC 9728 / RFC 8414 discovery documents) — stating that zero-paste completion depends on the client's own support, since dynamic client registration is not offered; the section SHALL also carry the free-quota / paid-tier / revocation essentials; (c) a creation quickstart: the creator-group prerequisite, the three authoring routes (in-editor draft, one-click conversion from a custom preset, and manifest publish from the creator console), the version discipline (published versions immutable; an optional per-version note), the subscribe-vs-install distinction, and the deep authoring guide; and (d) a site-navigation section stating, in the viewer's language, what each shell entry is for and which path to take for which goal.
+The facet web shell SHALL serve a documentation view at `#/docs`, publicly reachable without a credential, whose first screen routes the visitor by intent instead of by product jargon: four reader entries (install an agent, publish an agent, connect an MCP service, navigate this site), each leading to the section that answers it. Behind those entries the view SHALL carry: (a) an install section leading with 壹座 (the first-citizen path: subscribe in the market, then install into the runtime via 壹座's own surface with MCP credentials already wired — no command line), followed by one page per editor target — Claude Code, Cursor, ZCode, Codex, and Gemini CLI — each carrying the install command at one-command level, the target's skills directory, the target's native MCP configuration file, and the deep guide for that target; (b) an MCP access section presenting both connection paths honestly — the universal caller-key path (mint a `wgk-` key in the registry console, verify and store it with the CLI's connect flow, then let install write each target's native MCP configuration) and the client-native OAuth discovery path (the registry refuses unauthenticated MCP requests with a `WWW-Authenticate` header pointing at the protected-resource metadata, and serves the RFC 9728 / RFC 8414 discovery documents) — stating that zero-paste completion depends on the client's own support, since dynamic client registration is not offered; the section SHALL also carry the free-quota / paid-tier / revocation essentials; (c) a creation quickstart: the creator-group prerequisite, the three authoring routes (in-editor draft, one-click conversion from a custom preset, and manifest publish from the creator console), the version discipline (published versions immutable; an optional per-version note), the subscribe-vs-install distinction, and the deep authoring guide; and (d) a site-navigation section stating, in the viewer's language, what each shell entry is for and which path to take for which goal.
 
 Deep guides SHALL be reachable from this host without leaving the viewer's network path: the guide destination SHALL be served from a location reachable on the mainland network, and a public-repository copy MAY be offered as a secondary link, never as the only path. The view SHALL carry a persistent table of contents that reflects the section the reader is currently in, and a client-side search over the view's own copy. In-page navigation SHALL NOT introduce new hash routes.
 
-The view SHALL be fully static — no market or catalog live data, no loading or empty states — and its copy SHALL come from i18n keys authored in all five locales (en source of truth; `scripts/check-locales.js` enforces parity). Command strings, package name, target directories, and native MCP configuration file paths SHALL be single-sourced from the harness catalog, never re-typed into copy; a unit test SHALL assert the documentation facts table equals the catalog so the docs cannot drift from it. Facts SHALL be limited to what is verifiable — no counts of servers, tools, or skills (those live on the live `#/mcp` surface).
+The view SHALL be fully static — no market or catalog live data, no loading or empty states — and its copy SHALL come from i18n keys authored in all five locales (en source of truth; `scripts/check-locales.js` enforces parity). Command strings, package name, target directories, and native MCP configuration file paths SHALL be single-sourced from code constants, never re-typed into copy; a unit test SHALL assert the documentation facts table equals the CLI's own target table so the docs cannot drift from the shipped CLI. Facts SHALL be limited to what is verifiable — no counts of servers, tools, or skills (those live on the live `#/mcp` surface).
 
 #### Scenario: docs render statically and anonymously
 
@@ -272,12 +272,12 @@ The view SHALL be fully static — no market or catalog live data, no loading or
 #### Scenario: 壹座 leads the install section
 
 - **WHEN** the install section renders
-- **THEN** 壹座 is the first and default-selected path, and every install-capable harness in the catalog follows as a switchable page
+- **THEN** 壹座 is the first and default-selected path, and the five editor targets follow as switchable pages
 
 #### Scenario: each target page carries verifiable essentials
 
 - **WHEN** a visitor switches to an editor target's page
-- **THEN** the install command, that target's skills directory, and its native MCP configuration file render, all taken from the catalog record
+- **THEN** the install command, that target's skills directory, and its native MCP configuration file render, all taken from the single-sourced facts table
 
 #### Scenario: both MCP paths are stated honestly
 
@@ -296,7 +296,7 @@ The view SHALL be fully static — no market or catalog live data, no loading or
 
 #### Scenario: docs facts cannot drift from the CLI
 
-- **WHEN** the documentation facts table and the harness catalog are compared
+- **WHEN** the documentation facts table and the CLI's target table are compared
 - **THEN** the target set, every skills directory, and every native MCP configuration path are equal
 
 #### Scenario: docs carry no drifting counts
@@ -560,12 +560,12 @@ The shell header SHALL expose a locale switcher over the five supported locales 
 
 ### Requirement: Client walkthroughs are verified against real environments
 
-Every harness in the harness catalog SHALL carry a walkthrough record in its deep guide, verified against a real environment: a real console-minted caller key through `connect`, a real `install --write-mcp` landing skills in the target's directory and the native MCP config in the target's shape (byte-verified), and a real end-to-end round in which the harness calls a facet MCP tool and the returned value matches an independent direct read (双读数). Where a harness has no headless entry, the walkthrough SHALL run the real client through a logged-in browser session rather than downgrading to a config-only claim. Guides SHALL state the honest boundaries discovered by the walkthrough — a pack's MCP references reflect its manifest, connectivity further requires the server healthy and visible to the key's groups, and probes must carry both Accept types.
+The five supported client targets SHALL each carry a walkthrough record in its deep guide (docs/ecosystem/) verified against a real environment: a real console-minted caller key through `connect`, a real `install --write-mcp` landing skills in the target's directory and the native MCP config in the target's shape (byte-verified), and a wire-level `initialize` probe succeeding with that key and endpoint. Guides SHALL state the honest boundaries discovered by the walkthrough — a pack's MCP references reflect its manifest (connectivity further requires the server healthy and visible to the key's groups), the CLI device flow requires an IdP-registered client (unregistered today: paste-key is the working path), and probes must carry both Accept types.
 
 #### Scenario: A reader trusts the guide's path
 
 - **WHEN** a reader follows a client guide's install and connect steps
-- **THEN** the documented skill paths and MCP config shapes match what the CLI actually writes, and the guide records a real turn reading data back
+- **THEN** the documented skill paths and MCP config shapes match what the CLI actually writes, because each was byte-verified in a recorded walkthrough
 
 #### Scenario: Boundaries are stated, not hidden
 
@@ -605,19 +605,19 @@ A refresh SHALL read from the base recorded with that install, not from a global
 
 ### Requirement: Client capabilities are stated as a verified matrix
 
-The facet surface SHALL publish a client-capability matrix — per harness: the catalog id, the install-facet cells (user-level and project-level skill installation, user-level and project-level MCP config writing, marketplace form availability, LLM-config write path), the update path, and the verified tier for install and for execute — with each cell traced to the canonical harness catalog, never invention. The matrix SHALL render in the docs view from the same catalog record as the command tables, so drift fails tests. A smoke script SHALL verify the CLI side periodically (isolated-home installs per target with the native config shapes asserted), and the end-to-end verification rig SHALL drive every runnable harness through a real turn (openspec: harness-catalog), so the matrix's tiers are evidence-backed rather than hand-typed.
+The facet surface SHALL publish a client-capability matrix — per client: user-level and project-level skill installation, user-level and project-level MCP config writing, marketplace form availability, and the update path — with each cell traceable to either a code fact (what the CLI writes) or a recorded real-environment walkthrough (what the client honors), never invention. The matrix SHALL render in the docs view (derived from the same single-source facts as the command tables, so drift fails tests) and ship in the OSS deep docs. A smoke script SHALL verify the CLI side periodically: isolated-home installs per target with the native config shapes asserted per client, runnable in CI without real credentials.
 
 Every deep-link target the docs view emits SHALL resolve: the matrix's own deep link and every per-client guide link SHALL be addresses that exist in the public repository, and a link that cannot resolve SHALL fail a test rather than ship. The docs view SHALL state the self-hosted install form (the `--base` flag) alongside the official-market form, so a self-hoster following the page does not silently install from the official marketplace.
 
 #### Scenario: The docs view answers "can it" at a glance
 
 - **WHEN** a visitor opens the docs view's install section
-- **THEN** the capability matrix renders one row per catalog harness with its tiers and cells taken from the catalog record, and the deep guides carry the per-client evidence
+- **THEN** the capability matrix renders one row per client with its verified cells, and the deep guides carry the per-client evidence
 
 #### Scenario: The smoke catches a shape drift
 
 - **WHEN** the CLI's write path for any target changes shape (file location or entry form)
-- **THEN** the smoke script's assertion for that target fails, forcing the catalog, the matrix and the guides to move with the code
+- **THEN** the smoke script's assertion for that target fails, forcing the matrix and guides to move with the code
 
 #### Scenario: A dead deep link fails a test
 
@@ -1173,241 +1173,3 @@ The pack detail page's heading structure SHALL be continuous — a section headi
 
 - **WHEN** the detail page renders any of its sections
 - **THEN** every section heading is one level below the page's own title, with no skipped levels in the document outline
-
-### Requirement: 谦面提供试用对话面
-
-谦面 SHALL 提供试用对话面（整页或面内副驾壳），用于把市场/领域入口的试用落到真实回合；匿名或无运行条件时 SHALL 如实降级并给出下一步。MUST NOT 以 `onOpenChat={null}` 静默关闭装包后的下一步。
-
-#### Scenario: 匿名访客可得到诚实结果
-- **WHEN** 匿名访客在谦面点击某个试用入口
-- **THEN** 要么进入受限的真实试用，要么看到明确的登录/去运行域说明，MUST NOT 无反应
-
-#### Scenario: 与壹座同形
-- **WHEN** 同一 agent 的试用回合在谦面与壹座显示
-- **THEN** 气泡、活动组与问询卡同形，仅宿主栏与强调色不同
-
-### Requirement: The entry page's first screen states what it is and who it serves
-
-The entry view (`#/`) SHALL, within its first screen (the content visible at 1280x800 and at 390x844 without scrolling), state in plain language what this marketplace is and who it serves. It SHALL NOT open with an internal mechanism term as its headline, lead, or primary action.
-
-#### Scenario: first screen answers what and who
-
-- **WHEN** a first-time visitor opens the facet domain at 1280x800
-- **THEN** before scrolling they can name what the site is and who it is for
-
-#### Scenario: no bare mechanism term opens the page
-
-- **WHEN** the first screen renders in any of the five locales
-- **THEN** its headline, lead, and primary action contain no internal mechanism term used without a plain-language explanation
-
-### Requirement: The entry page's first screen carries one session-aware primary action
-
-The entry view (`#/`) SHALL present exactly one primary action on its first screen. The action SHALL follow the confirmed session state: an anonymous visitor is led into browsing (catalog or market); a signed-in visitor is offered the studio, consistent with the existing signed-in entry requirement.
-
-#### Scenario: the primary action follows the session
-
-- **WHEN** the first screen renders for an anonymous visitor and again for a signed-in visitor
-- **THEN** the anonymous primary action leads into browsing, and the signed-in primary action offers the studio
-
-#### Scenario: the action does not flash before identity is known
-
-- **WHEN** the identity probe has not yet answered
-- **THEN** no primary action that depends on the session is rendered until it resolves
-
-### Requirement: Narrative copy introduces mechanism terms in plain words
-
-Where the entry or docs narrative uses an internal mechanism term (for example species, supply mechanism, cell isolation, orchestration edge, acceptance assertion, version snapshot), the view SHALL first state that term's plain-language meaning before or where it is used. An internal mechanism term SHALL NOT be the only thing a reader meets at the top of a section.
-
-#### Scenario: a mechanism term arrives with its meaning
-
-- **WHEN** a section of the entry or docs view uses an internal mechanism term
-- **THEN** the same view states in plain words what it means before the reader must act on it
-
-#### Scenario: no unexplained term-only heading
-
-- **WHEN** the entry or docs view renders a section heading
-- **THEN** the heading is a plain-language phrase, and any mechanism term appears inside explained body copy
-
-### Requirement: The entry page separates the human track from the machine track
-
-The entry view SHALL place machine-facing reading aids (the site index, the structured catalog, the A2A service endpoint) inside a region explicitly labeled as being for machines or AI readers. That region SHALL be visually distinct from the human narrative and SHALL NOT occupy the first screen.
-
-#### Scenario: machine aids sit in a labeled region
-
-- **WHEN** a visitor scrolls the entry view
-- **THEN** the machine-facing reading aids appear together under an explicit machine-reader label, separate from the human narrative
-
-#### Scenario: the first screen stays human
-
-- **WHEN** the first screen renders
-- **THEN** no machine-facing reading aid (site index, structured catalog, A2A endpoint) appears within it
-
-### Requirement: The entry page's human install path agrees with the docs' first citizen
-
-The entry view's narrative for how a human obtains a material SHALL present 壹座 one-click subscribe-and-install (no command line) as the primary human path, and the editor CLI as the developer path. This ordering MUST agree with the install section of `#/docs`, which leads with 壹座.
-
-#### Scenario: 壹座 leads the human obtain story
-
-- **WHEN** the entry view explains how a person obtains and uses a material
-- **THEN** 壹座 one-click install (no command line) is presented as the primary human path, ahead of the editor CLI
-
-#### Scenario: entry and docs agree on the order
-
-- **WHEN** the entry view's human obtain path and the docs install section are compared
-- **THEN** both lead with 壹座, and neither presents the command line as the only human path
-
-### Requirement: The entry page carries a static start-here sequence
-
-The entry view SHALL carry an ordered start-here sequence of at most four steps, each step linking to the destination where that step is performed (for example: browse the catalog, open a material, use it in 壹座, sign in to create). The sequence SHALL be fully static — no first-run local state, no live fetch — and SHALL NOT violate the entry view's existing static-narrative and bounded-height constraints.
-
-#### Scenario: an anonymous visitor sees an ordered start
-
-- **WHEN** an anonymous visitor reads the entry view
-- **THEN** an ordered start-here sequence of at most four steps is present, and each step is an activatable link to its destination
-
-#### Scenario: the sequence stays static
-
-- **WHEN** the catalog and market APIs are unreachable
-- **THEN** the start-here sequence renders identically with no loading or error state
-
-#### Scenario: signing in is named, not silently required
-
-- **WHEN** a step's destination needs a session (such as creating a pack)
-- **THEN** the step says that signing in enables it, and the other steps remain reachable anonymously
-
-### Requirement: Empty states offer an actionable next step
-
-Every facet-shell async view's empty state (the creator console, the signed-in teams view, and each catalog species) SHALL offer an activatable link to the place where the next action happens, in addition to any explanatory sentence. An empty state MUST NOT consist solely of a passive "nothing here" message. The error-state contract (failure named plus retry) SHALL remain unchanged.
-
-#### Scenario: an empty creator console points to the studio
-
-- **WHEN** a signed-in viewer with no published packs opens the creator console
-- **THEN** the empty state offers an activatable link into the studio, not only a "no packs" sentence
-
-#### Scenario: an empty teams view points to team templates
-
-- **WHEN** a signed-in viewer with no teams opens the teams view
-- **THEN** the empty state offers an activatable link to team templates in the market or catalog
-
-#### Scenario: an empty catalog species offers a route
-
-- **WHEN** a catalog species has no visible entries for the viewer
-- **THEN** the empty state offers an activatable link to where that species is obtained or browsed further
-
-#### Scenario: errors keep their retry
-
-- **WHEN** any of these views fails to load
-- **THEN** it names the failure and offers a retry, unchanged from the existing state contract
-
-### Requirement: The catalog names what each species is for
-
-The catalog SHALL state, for the selected species, one plain-language sentence of what that species is and what the reader can do with it, visible before the entry list. This copy SHALL come from i18n keys in all five locales and SHALL NOT claim counts.
-
-#### Scenario: the species explains itself
-
-- **WHEN** a visitor selects a species tab in the catalog
-- **THEN** a plain-language sentence naming what that species is and what the reader can do with it renders before the list
-
-#### Scenario: no counts in the explanation
-
-- **WHEN** the species explanation renders
-- **THEN** it carries no server, tool, or pack counts
-
-### Requirement: The market's first screen shows content or a truthful state
-
-The packs market (`#/packs`) SHALL present, within its first screen, either real entries or an explicit loading/empty/error state that names what is happening. A shelf of skeleton cards followed by blank space MUST NOT be the resting first impression once the request has settled. When the inventory is empty for the viewer, the empty state SHALL offer an actionable next step.
-
-#### Scenario: settled data fills the first screen
-
-- **WHEN** the market request has completed with visible packs
-- **THEN** the first screen shows real entries, not only skeletons and empty space
-
-#### Scenario: loading is bounded and named
-
-- **WHEN** the market request is in flight
-- **THEN** a structural skeleton matches the loaded layout and no large unexplained blank region sits below it
-
-#### Scenario: an empty market offers a next step
-
-- **WHEN** the viewer has no visible packs
-- **THEN** the empty state offers an activatable path (for example, signing in to publish or browsing another species)
-
-#### Scenario: a failed market names the failure
-
-- **WHEN** the market request fails
-- **THEN** the view names the failure and offers a retry
-
-### Requirement: The domains view carries one clear action per card
-
-Each domain card in `#/domains` SHALL carry a single primary action with a distinct label, and the page SHALL establish a visible hierarchy between the line group, the domain name, and the action. Repeating the identical secondary label on every card without a distinct page-level primary action MUST NOT be the only wayfinding.
-
-#### Scenario: one primary action per card
-
-- **WHEN** the domains view renders a line group with several domain cards
-- **THEN** each card has exactly one primary action, and the page-level hierarchy is legible at a glance
-
-#### Scenario: labels stay distinct from the page heading
-
-- **WHEN** the page heading and the card actions render together
-- **THEN** the card actions do not compete with the page's own title scale
-
-### Requirement: Every detail surface reads as one document
-
-A facet detail surface (pack, domain, MCP server, bench asset, ontology node, gallery item) SHALL present one page title, a bounded reading measure for its prose, and a clear separation between reading and acting. Code blocks and long identifiers MAY scroll horizontally; prose MUST NOT span the full container on wide viewports.
-
-#### Scenario: prose keeps a readable measure
-
-- **WHEN** a detail surface renders at 1440px
-- **THEN** its prose column stays within a comfortable character count while code and identifiers remain scrollable
-
-#### Scenario: reading and acting are separated
-
-- **WHEN** a detail surface carries both explanatory prose and actions
-- **THEN** the actions are visually distinct from the reading column and do not interrupt it
-
-### Requirement: Every signed-in work surface offers a next step when empty
-
-Each signed-in facet work surface (`#/mine`, `#/curate`, `#/fleets`, the team console) SHALL, when empty or failed, name the state and offer an activatable next step to where the work happens, in addition to any retry. A terminal "nothing here" sentence MUST NOT be the only content.
-
-#### Scenario: an empty work surface routes to its next action
-
-- **WHEN** a signed-in surface has no items
-- **THEN** the empty state offers an activatable link to the next action
-
-#### Scenario: a failed work surface keeps recovery
-
-- **WHEN** a signed-in surface fails to load
-- **THEN** it names the failure and offers a retry without losing the viewer's place
-
-### Requirement: Facet pages share one shell rhythm
-
-Every facet page SHALL use the shell's single heading scale and one page-level `h1`, the container tier assigned to its surface type, and the shared three-state and motion contract. A page MUST NOT introduce a second page-title scale or a private loading pattern.
-
-#### Scenario: one title scale across pages
-
-- **WHEN** any two facet pages render their page headers
-- **THEN** both use the same heading scale and a single `h1` each
-
-#### Scenario: states use the shared kit
-
-- **WHEN** any facet page loads async data
-- **THEN** it uses the same skeleton/empty/error shapes as the other facet pages
-
-### Requirement: The intro hero leads with browsing
-
-The facet intro view SHALL make browsing the materials its primary first action, matching the first step of its "从这里开始" sequence. The creator studio entry SHALL remain reachable from the hero but SHALL NOT be the hero's primary call to action. Both entries SHALL be understandable to an anonymous visitor and SHALL resolve their labels from locale keys in all five locales.
-
-#### Scenario: hero action agrees with the starting sequence
-
-- **WHEN** the intro view renders in any of the five locales
-- **THEN** the hero's primary call to action leads to the browsing view named in step 1 of "从这里开始", and the creator studio is a secondary entry
-
-#### Scenario: the primary action works without an account
-
-- **WHEN** an anonymous visitor activates the hero's primary call to action
-- **THEN** the visitor lands on the browsing view without a login gate or a redirect to a signed-in-only surface
-
-#### Scenario: creation remains discoverable
-
-- **WHEN** the intro view renders
-- **THEN** the creator studio entry remains visible and its label states that it is a creation action, distinct from the browsing action

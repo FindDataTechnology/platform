@@ -21,7 +21,6 @@
 // someone reading logs instead of fixing the declaration.
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { isEntrypoint } from "./lib/entrypoint.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import yaml from "js-yaml";
@@ -186,6 +185,6 @@ function main(argv) {
   return 1;
 }
 
-if (isEntrypoint(import.meta.url)) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.exit(main(process.argv.slice(2)));
 }

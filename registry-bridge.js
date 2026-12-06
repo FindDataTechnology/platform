@@ -27,7 +27,6 @@ import { getRepoAnnotation, getRepoSkillAnnotation, loadRepoAnnotations } from "
 // 市场来源的判据只有一处定义（packages/core）——前端与后端共用同一份。
 // 放在任何一侧，另一侧就只能手写，而手写比较正是 2026-11-22 那次漂移的机制。
 import { isMarketOrigin } from "./packages/core/src/api/market-origin.ts";
-import { builtinByAnyName } from "./lib/builtin-capabilities.js";
 
 const REGISTRY_URL = (
   process.env.MARKET_REGISTRY_URL ||
@@ -237,21 +236,17 @@ function plainMetadataAnnotations(v) {
 const INTERNAL_URL_PATTERN =
   /^https?:\/\/([^/]*mesh\.finddata\.cn|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|127\.\d+\.\d+\.\d+|localhost)(:\d+)?/i;
 
-// The kind decides the fallback shape: an aggregated face lives under
-// /virtual/<name>/mcp, a backend server under /<name>/mcp. Both go through the
-// same internal-form guard (consumerEndpoint), so a face endpoint is never a
-// second hand-rolled convention.
-function gatewayEndpoint(name, { face = false } = {}) {
-  return face ? `${REGISTRY_URL}/virtual/${name}/mcp` : `${REGISTRY_URL}/${name}/mcp`;
+function gatewayEndpoint(name) {
+  return `${REGISTRY_URL}/${name}/mcp`;
 }
 
-function consumerEndpoint(name, candidate, { face = false } = {}) {
-  if (typeof candidate !== "string" || !candidate) return gatewayEndpoint(name, { face });
+function consumerEndpoint(name, candidate) {
+  if (typeof candidate !== "string" || !candidate) return gatewayEndpoint(name);
   if (INTERNAL_URL_PATTERN.test(candidate)) {
     console.warn(
       `[registry-bridge] internal-form URL blocked from consumer surface for "${name}"; deriving gateway endpoint instead`,
     );
-    return gatewayEndpoint(name, { face });
+    return gatewayEndpoint(name);
   }
   return candidate;
 }
@@ -379,7 +374,6 @@ export async function registryServerIndex({ maxAgeMs = 60_000, fetchImpl: overri
       surfaceCountsOnly = true;
     }
     map.set(name, {
-      kind: "server",
       toolList: toolListNames(s.tool_list),
       commercialTools,
       surfaceCountsOnly,
@@ -403,26 +397,19 @@ export async function registryServerIndex({ maxAgeMs = 60_000, fetchImpl: overri
   return map;
 }
 
-// Enabled aggregated faces (virtual MCP servers): one bounded read of
-// /api/virtual-servers plus a per-face detail for the alias set and member
-// backends. The ONE source for both the server-index merge (below) and the
-// supply catalog's face family — a second reader would be the drift this
-// change exists to prevent. Fail-soft per face and for the list itself: a
-// registry without the virtual-servers API (older deployment) yields [].
-// `faceCache` keeps the last-good list so synchronous catalog surfaces can
-// read it without awaiting (getFaceList).
-let faceCache = null;
-
-export async function resolveFaceList({ fetchImpl: overrideFetch = null } = {}) {
-  const impl = overrideFetch || ((endpoint) => fetchJson(endpoint));
+// Merge enabled virtual faces into the server index. Bounded and fail-soft: a
+// registry without the virtual-servers API (older deployment) or a per-face
+// detail that errors is skipped with a log, never failing the whole index (the
+// gate keeping last-good behavior matters more than enriching every face).
+async function mergeVirtualFaces(map, impl) {
   let listDoc;
   try {
     listDoc = await impl("/api/virtual-servers");
   } catch (_err) {
-    return [];
+    // No virtual-servers endpoint (older registry) → nothing to merge.
+    return;
   }
   const faces = Array.isArray(listDoc?.virtual_servers) ? listDoc.virtual_servers : [];
-  const out = [];
   for (const face of faces) {
     if (!face?.path || face.is_enabled === false) continue;
     const faceName = String(face.path).replace(/^\/virtual\//, "");
@@ -438,169 +425,19 @@ export async function resolveFaceList({ fetchImpl: overrideFetch = null } = {}) 
       .map((m) => (typeof m?.alias === "string" && m.alias ? m.alias : m?.tool_name))
       .filter((t) => typeof t === "string" && t);
     if (aliases.length === 0) continue;
-    const members = [
-      ...new Set(
-        mappings
-          .map((m) => (typeof m?.backend_server_path === "string" ? m.backend_server_path : null))
-          .filter(Boolean),
-      ),
-    ];
-    out.push({
-      name: faceName,
-      path: face.path,
-      members,
-      aliases,
-      endpoint: `${REGISTRY_URL}/virtual/${faceName}/mcp`,
-    });
-  }
-  faceCache = out;
-  return out;
-}
-
-// Last-good enabled faces for synchronous catalog projections. Empty until the
-// first resolveFaceList (bridge TTL tick or registryServerIndex) has run.
-export function getFaceList() {
-  return faceCache ?? [];
-}
-
-// Merge enabled virtual faces into the server index. Each face is indexed with
-// an explicit kind so a consumer can tell it from a same-named backend server
-// (today both are {toolList, commercialTools, endpoint} — indistinguishable).
-// Both the bare name and the `virtual-<name>` pathToName form are indexed so a
-// reference resolves either way; a real server still owns the bare key, so the
-// face stays reachable at `virtual-<name>` — which is exactly how "both exist"
-// becomes detectable (resolveMcpReference).
-async function mergeVirtualFaces(map, impl) {
-  const faces = await resolveFaceList({ fetchImpl: impl });
-  for (const face of faces) {
     const entry = {
-      kind: "face",
-      toolList: face.aliases,
-      commercialTools: face.aliases,
+      toolList: aliases,
+      commercialTools: aliases,
       surfaceCountsOnly: false,
-      endpoint: face.endpoint,
-      members: face.members,
-      aliasCount: face.aliases.length,
+      endpoint: `${REGISTRY_URL}/virtual/${faceName}/mcp`,
     };
-    if (!map.has(face.name)) map.set(face.name, entry);
+    // Both the bare face name and the pathToName form, unless a real server
+    // already owns that key (a server entry wins — it is the more specific
+    // registration).
+    if (!map.has(faceName)) map.set(faceName, entry);
     const pathName = pathToName(face.path);
     if (!map.has(pathName)) map.set(pathName, entry);
   }
-}
-
-// ── reference resolution: one meaning per name for all four consumers ───────
-//
-// (openspec: pack-face-references) A reference is {name, face?}; face:true
-// selects the aggregated registry face, absent face keeps today's meaning (a
-// backend server, or a local binding). mode "publish" refuses a name that is
-// BOTH a face and a backend (the author must choose); mode "install" degrades
-// that name to the backend server with a warn, because an already-published
-// version must not stop installing over a face that appeared later (design D3).
-function entryKind(e) {
-  return e?.kind === "face" ? "face" : "server";
-}
-
-export function resolveMcpReference({ name, face = false } = {}, { index = null, mode = "publish" } = {}) {
-  const n = typeof name === "string" ? name : "";
-  const map = index instanceof Map ? index : null;
-  if (!n || !map) {
-    return { kind: "unresolved", endpoint: null, toolFace: null, entry: null, reason: `no registry index entry for '${n}'` };
-  }
-  const bare = map.get(n) ?? null;
-  const serverPresent = bare !== null && entryKind(bare) === "server";
-  // A face lives under `virtual-<name>`, or under the bare name when no server
-  // owns that key (mergeVirtualFaces keeps both forms).
-  const virtualKey = map.get(`virtual-${n}`) ?? null;
-  const faceEntry =
-    virtualKey && entryKind(virtualKey) === "face"
-      ? virtualKey
-      : bare && entryKind(bare) === "face"
-        ? bare
-        : null;
-  const facePresent = faceEntry !== null;
-
-  if (face === true) {
-    if (facePresent) {
-      return {
-        kind: "face",
-        endpoint: consumerEndpoint(n, faceEntry.endpoint, { face: true }),
-        toolFace: Array.isArray(faceEntry.toolList) ? faceEntry.toolList : null,
-        members: Array.isArray(faceEntry.members) ? faceEntry.members : [],
-        entry: faceEntry,
-        reason: null,
-      };
-    }
-    return {
-      kind: "unresolved",
-      endpoint: null,
-      toolFace: null,
-      entry: faceEntry,
-      reason: `no enabled aggregated face named '${n}'`,
-    };
-  }
-
-  if (serverPresent && facePresent) {
-    if (mode === "install") {
-      return {
-        kind: "server",
-        endpoint: consumerEndpoint(n, bare.endpoint),
-        toolFace: Array.isArray(bare.toolList) ? bare.toolList : null,
-        entry: bare,
-        warn: true,
-        reason: `'${n}' is both a backend server and an aggregated face; an undeclared reference keeps the backend-server meaning`,
-      };
-    }
-    return {
-      kind: "ambiguous",
-      endpoint: null,
-      toolFace: null,
-      entry: null,
-      reason: `'${n}' is both a backend server and an aggregated face; declare face: true or use a distinct server name`,
-    };
-  }
-
-  if (serverPresent) {
-    return {
-      kind: "server",
-      endpoint: consumerEndpoint(n, bare.endpoint),
-      toolFace: Array.isArray(bare.toolList) ? bare.toolList : null,
-      entry: bare,
-      reason: null,
-    };
-  }
-
-  if (facePresent) {
-    return {
-      kind: "unresolved",
-      endpoint: null,
-      toolFace: null,
-      entry: faceEntry,
-      onlyFace: true,
-      reason: `'${n}' exists only as an aggregated face; declare face: true on the reference, or register a backend server of that name`,
-    };
-  }
-
-  // Builtin capability: known to the platform but not in registry index.
-  // Returns kind "builtin-local" so consumers can distinguish from unresolved.
-  const builtin = builtinByAnyName(n);
-  if (builtin) {
-    return {
-      kind: "builtin-local",
-      endpoint: null,
-      toolFace: null,
-      entry: null,
-      hosting: builtin.hosting,
-      reason: `platform builtin capability (${builtin.hosting})`,
-    };
-  }
-
-  return {
-    kind: "unresolved",
-    endpoint: null,
-    toolFace: null,
-    entry: null,
-    reason: `no registry server, aggregated face, or platform builtin named '${n}'`,
-  };
 }
 
 // Skill card → market skill entry (metadata only; content is fetched lazily at
@@ -809,9 +646,6 @@ async function doFacetRefresh() {
         `[registry-bridge] facet agents fetch failed (keeping last-good): ${err.message}`,
       );
     }
-    // Faces live in the registry even when the mcp/skills market reads the
-    // facet projection; warm the catalog's face cache from the same source.
-    await resolveFaceList();
   }
   const sig = JSON.stringify({ mcpServers, skills });
   if (sig !== marketSig) {
@@ -846,10 +680,6 @@ async function doRefresh() {
   }
   marketSnapshot = { mcpServers, skills };
   agentSnapshot = agents;
-  // Warm the face cache on the same TTL tick so the synchronous supply catalog
-  // (getFaceList) can list faces without awaiting. Best-effort: a registry
-  // without the virtual-servers API keeps the cache empty (no faces shown).
-  await resolveFaceList();
   const sig = JSON.stringify({ mcpServers, skills });
   if (sig !== marketSig) {
     marketSig = sig;
@@ -896,8 +726,8 @@ export function getRegistryUrl() {
 // standardize-mcp-public-endpoints: single normalize exit for any surface that
 // re-renders registry-sourced URLs to end customers (plaza generators, install
 // forms, deep views). Blocks internal deployment positions from consumer planes.
-export function consumerEndpointFor(name, candidate, opts) {
-  return consumerEndpoint(name, candidate, opts);
+export function consumerEndpointFor(name, candidate) {
+  return consumerEndpoint(name, candidate);
 }
 
 export function isInternalFormUrl(candidate) {

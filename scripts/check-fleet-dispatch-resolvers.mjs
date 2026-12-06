@@ -21,7 +21,6 @@
 // Run: node scripts/check-fleet-dispatch-resolvers.mjs [--json]
 
 import fs from "node:fs";
-import { isEntrypoint } from "./lib/entrypoint.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -169,4 +168,4 @@ function main() {
   process.exit(findings.length === 0 && selfFailures.length === 0 ? 0 : 1);
 }
 
-if (isEntrypoint(import.meta.url)) main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

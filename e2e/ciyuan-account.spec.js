@@ -41,7 +41,7 @@ test("zero-paste bind: form → connected with key metadata; aggregation and app
   await expect(page.getByTestId("ciyuan-account-state")).toHaveAttribute("data-state", "connected", { timeout: 15000 });
 
   // Metadata, not material: the key name renders, the minted key never does.
-  const details = await page.getByTestId("ciyuan-account-details").textContent();
+  const details = await page.getByTestId("ciyuan-account-details").innerText();
   expect(details).toMatch(/yizuo-[0-9a-f]{8}-\d{8}/);
   expect(details).not.toContain(MINTED);
   // Hermetic runs are single-process (auth off): the card says so honestly.

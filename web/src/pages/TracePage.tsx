@@ -6,9 +6,6 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import { listTraceTurns, getTraceTurn, type TraceTurnSummary, type TraceEvent } from "@platform/core";
-import { PageShell } from "@/components/ui/page-shell";
-import { SkeletonList, EmptyState, ErrorState } from "@/components/ui/states-kit";
-import { reasonOf, reasonLine } from "@/lib/trace-reason";
 
 function fmtTime(ts: number): string {
   return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -27,58 +24,48 @@ function TurnList() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [offset, setOffset] = useState(0);
-  const [total, setTotal] = useState(0);
   const PAGE = 50;
 
   const load = useCallback(async (off: number) => {
     setLoading(true);
     setError(null);
     try {
-      // errorsOnly is a SERVER filter: a single page cannot answer "any error
-      // across all turns" — filtering here would hide page 2's error.
-      const page = await listTraceTurns({ limit: PAGE, offset: off, errorsOnly });
-      setTurns(page.turns);
-      setTotal(page.total);
+      const all = await listTraceTurns({ limit: PAGE, offset: off });
+      setTurns(all);
       setOffset(off);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setLoading(false);
     }
-  }, [errorsOnly]);
+  }, []);
 
   useEffect(() => {
     load(0);
   }, [load]);
 
+  const filtered = errorsOnly ? turns.filter((t) => t.hasError) : turns;
+
   return (
-    <PageShell
-      title={t("trace.title")}
-      subtitle={t("trace.description")}
-      filters={
+    <div className="flex flex-col h-full bg-background" data-testid="trace-page">
+      <div className="border-b border-border px-6 py-4 flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold text-foreground">{t("trace.title")}</h1>
+          <p className="text-sm text-muted-foreground mt-1">{t("trace.description")}</p>
+        </div>
         <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer">
           <input type="checkbox" checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)} />
           {t("trace.errorsOnly")}
         </label>
-      }
-      data-testid="trace-page"
-      bodyClassName="py-4"
-    >
-      <div className="flex flex-col gap-3">
-        {loading && <SkeletonList rows={5} />}
-        {error && (
-          <ErrorState
-            message={t("trace.loadFailed", { error })}
-            onRetry={() => load(offset)}
-            retryLabel={t("common.retry")}
-            data-testid="trace-error"
-          />
+      </div>
+
+      <div className="flex-1 overflow-auto px-6 py-4">
+        {loading && <p className="text-sm text-muted-foreground">{t("trace.loading")}</p>}
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        {!loading && !error && filtered.length === 0 && (
+          <p className="text-sm text-muted-foreground">{t("trace.empty")}</p>
         )}
-        {!loading && !error && turns.length === 0 && (
-          <EmptyState title={t("trace.empty")} />
-        )}
-        {turns.length > 0 && (
-          <div className="overflow-x-auto">
+        {filtered.length > 0 && (
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-muted-foreground border-b border-border">
@@ -91,7 +78,7 @@ function TurnList() {
               </tr>
             </thead>
             <tbody>
-              {turns.map((turn) => (
+              {filtered.map((turn) => (
                 <tr
                   key={turn.turnId}
                   className="border-b border-border/50 cursor-pointer hover:bg-muted/40"
@@ -130,35 +117,25 @@ function TurnList() {
               ))}
             </tbody>
           </table>
-          </div>
         )}
         {offset > 0 && (
           <button className="mt-3 mr-3 text-sm underline text-muted-foreground" onClick={() => load(Math.max(offset - PAGE, 0))}>
             {t("trace.prev")}
           </button>
         )}
-        {offset + turns.length < total && (
+        {turns.length === PAGE && (
           <button className="mt-3 text-sm underline text-muted-foreground" onClick={() => load(offset + PAGE)}>
             {t("trace.next")}
           </button>
         )}
       </div>
-    </PageShell>
+    </div>
   );
 }
 
 function TraceEventRow({ ev }: { ev: TraceEvent }) {
-  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  // `Finish (error)` carries the failure in its summary, not its kind — look at
-  // both so the reason renders on the rows where it actually matters.
-  const isError = /error|retry/i.test(ev.eventType ?? "") || /\(error\)|failed/i.test(ev.summary ?? "");
-  // The reason is stored (payload.event.data.failure.message); the summary is
-  // often EMPTY on exactly these rows. Read it, never invent one.
-  const derived = isError ? reasonOf(ev.payload) : { reason: null, code: null };
-  const line = reasonLine(derived, t("trace.reasonUnknown"));
-  const reasonText = line || t("trace.reasonUnknown");
-  const shown = reasonText.length > 200 ? `${reasonText.slice(0, 200)}…` : reasonText;
+  const isError = /error|retry/i.test(ev.eventType ?? "");
   return (
     <div className="border-b border-border/50" data-testid="trace-event-row">
       <button
@@ -167,16 +144,7 @@ function TraceEventRow({ ev }: { ev: TraceEvent }) {
       >
         <span className="w-[72px] shrink-0 text-xs text-muted-foreground tabular-nums">{fmtTime(ev.ts)}</span>
         <span className="w-[170px] shrink-0 text-xs font-mono text-muted-foreground truncate">{ev.eventType ?? ev.method}</span>
-        <span className="flex-1 min-w-0">
-          <span className={`block truncate text-sm ${isError ? "text-destructive" : ""}`}>
-            {ev.summary || (isError ? shown : "")}
-          </span>
-          {isError && ev.summary ? (
-            <span className="block truncate text-xs text-destructive" title={reasonText} data-testid="trace-event-reason">
-              {shown}
-            </span>
-          ) : null}
-        </span>
+        <span className={`flex-1 text-sm truncate ${isError ? "text-destructive" : ""}`}>{ev.summary}</span>
       </button>
       {open && (
         <pre className="mx-[88px] mb-2 max-h-72 overflow-auto rounded border border-border bg-muted/40 p-2 text-xs">
@@ -220,35 +188,29 @@ function TurnDetail() {
     }, 0);
 
   return (
-    <PageShell
-      title={<span className="font-mono break-all">{decodeURIComponent(turnId)}</span>}
-      subtitle={
-        events.length > 0 ? (
-          <>
+    <div className="flex flex-col h-full bg-background" data-testid="trace-detail-page">
+      <div className="border-b border-border px-6 py-4">
+        <button className="text-sm text-muted-foreground underline" onClick={() => navigate("/trace")}>
+          ← {t("trace.back")}
+        </button>
+        <h1 className="text-lg font-semibold text-foreground mt-2 font-mono break-all">{decodeURIComponent(turnId)}</h1>
+        {events.length > 0 && (
+          <p className="text-sm text-muted-foreground mt-1">
             {events.length} {t("trace.col.events")}
             {toolCalls > 0 && ` · ${toolCalls} ${t("trace.toolCalls")}`}
             {retries > 0 && ` · ${retries} ${t("trace.retries")}`}
             {textChars > 0 && ` · ${textChars} ${t("trace.textChars")}`}
-          </>
-        ) : undefined
-      }
-      actions={
-        <button
-          className="text-sm text-muted-foreground hover:text-foreground"
-          onClick={() => navigate("/trace")}
-        >
-          ← {t("trace.back")}
-        </button>
-      }
-      data-testid="trace-detail-page"
-      bodyClassName="py-2"
-    >
-      {loading && <SkeletonList rows={6} />}
-      {error && <ErrorState message={error} />}
-      {events.map((ev) => (
-        <TraceEventRow key={ev.seq} ev={ev} />
-      ))}
-    </PageShell>
+          </p>
+        )}
+      </div>
+      <div className="flex-1 overflow-auto px-6 py-2">
+        {loading && <p className="text-sm text-muted-foreground">{t("trace.loading")}</p>}
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        {events.map((ev) => (
+          <TraceEventRow key={ev.seq} ev={ev} />
+        ))}
+      </div>
+    </div>
   );
 }
 

@@ -39,10 +39,6 @@ export const ERROR_KINDS = [
   // (add-agent-config-dims): its own kind, because the remedy is "raise the
   // budget or shorten the work", not "fix a provider or a permission".
   "context_budget",
-  // Cold-start failure (ACP -32004): the agent process could not boot after
-  // respawn attempts. Distinct from turn errors — the remedy is infra/agent
-  // fix, not model/retry.
-  "cold_start",
   "other",
 ];
 
@@ -79,16 +75,8 @@ const ERROR_KIND_PATTERNS = [
   // literally `budget_exhausted: all candidate models over daily/monthly
   // budget (model '…' skipped: budget_exhausted (daily))`).
   ["budget", /budget_exhausted|over (the )?(daily|monthly) budget|额度(已)?(用尽|打满|耗尽)|预算(已)?(用尽|超限)/i],
-  // ECONNREFUSED/ECONNRESET are the local model proxy dropping, not the
-  // business refusing the turn (fix-error-kind-classifier-domain: the bare
-  // `refused` substring used to steal 93 ECONNREFUSED turns a day). 4xx
-  // quota/subscription bodies are upstream spend walls with a repair path, so
-  // they land here rather than `other` (70 `积分余额不足` + 29
-  // `SUBSCRIPTION_NOT_FOUND` were invisible to fallback/breaker).
-  ["model_upstream", /no runnable model|model switch|invalid model|ECONNREFUSED|ECONNRESET|\b\d{3}\s*status code|429|quota|rate.?limit|provider|upstream|api.?key|api_error|service temporarily unavailable|5\d{2}\s*:|积分余额不足|insufficient balance|SUBSCRIPTION_NOT_FOUND|(?:quota|余额|balance|subscription)[^\n]{0,80}\b4\d{2}\b|\b4\d{2}\b[^\n]{0,80}(?:quota|余额|balance|subscription)|上游|模型/i],
-  // `\brefused\b` keeps `refused by policy`, drops the `refused` inside
-  // ECONNREFUSED (no word boundary between N and r).
-  ["business_refused", /\brefused\b|rejected by policy|业务拒绝|拒绝执行/i],
+  ["model_upstream", /no runnable model|model switch|invalid model|\b\d{3}\s*status code|429|quota|rate.?limit|provider|upstream|api.?key|api_error|service temporarily unavailable|5\d{2}\s*:|上游|模型/i],
+  ["business_refused", /refused|rejected by policy|业务拒绝|拒绝执行/i],
 ];
 
 export function classifyErrorKind(text) {

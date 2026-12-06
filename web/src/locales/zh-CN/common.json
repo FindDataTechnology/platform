@@ -8,7 +8,6 @@
     }
   },
   "common": {
-    "search": "搜索",
     "loading": "加载中…",
     "cancel": "取消",
     "confirm": "确认",
@@ -88,20 +87,12 @@
       "plugins": "插件",
       "models": "模型"
     },
-    "familyActiveHint": "当前所在的分组已折叠",
-    "hint": {
-      "knowledge": "你的资料与知识页",
-      "resources": "智能体产出，自动归档",
-      "memory": "跨会话记住的偏好与事实"
-    },
-    "hide": "隐藏导航栏",
-    "recall": "唤出导航"
+    "familyActiveHint": "当前所在的分组已折叠"
   },
   "trace": {
     "title": "调用追踪",
     "description": "每轮运行的完整追踪：LLM 请求、工具调用与全部事件按序展示。",
     "errorsOnly": "仅显示错误",
-    "loadFailed": "加载追踪失败：{{error}}",
     "loading": "加载中…",
     "empty": "暂无追踪记录。下一轮对话开始后将自动记录。",
     "back": "返回列表",
@@ -118,8 +109,7 @@
       "events": "事件数",
       "session": "会话"
     },
-    "fleetBadge": "智能体团队",
-    "reasonUnknown": "原因未记录"
+    "fleetBadge": "智能体团队"
   },
   "agentsPage": {
     "studio": "工作室",
@@ -174,13 +164,11 @@
     "pinnedGroup": "置顶（{{count}}）",
     "recentShort": "最近",
     "projectShort": "项目",
-    "groupBy": "会话分组",
-    "hide": "隐藏侧边栏"
+    "groupBy": "会话分组"
   },
   "modelsPage": {
     "title": "模型",
     "defaultLabel": "默认模型",
-    "loadFailed": "加载提供商失败：{{error}}",
     "addProvider": "添加供应商",
     "editProvider": "编辑供应商",
     "addHint": "添加一个兼容 OpenAI 的 LLM 供应商。",
@@ -251,27 +239,6 @@
     "discoveryUnavailable": "不可用",
     "discoveryStale": "可能已过期",
     "discoveryStaleHint": "判定会过期：超过 7 天的状态不代表现在还能调用"
-  },
-  "state": {
-    "loading": {
-      "title": "正在读取…"
-    },
-    "empty": {
-      "title": "暂无数据",
-      "hint": "数据源可读，返回了空结果。"
-    },
-    "error": {
-      "title": "读取失败",
-      "retry": "重试"
-    },
-    "unavailable": {
-      "title": "暂时读不到",
-      "hint": "数据源暂时不可读——这不代表为空、为零或未连接。",
-      "retry": "重试",
-      "asOf": "最后更新：{{time}}",
-      "staleContent": "以下为上次成功读取的内容"
-    },
-    "unknown": "状态未知"
   },
   "status": {
     "connected": "已连接",
@@ -444,35 +411,14 @@
           "keepRunning": "要一直盯着",
           "keepRunningBody": "那就用一支按节奏跑的团队",
           "oneOff": "一次性给我答案",
-          "oneOffBody": "那就用一个会话里的专家",
-          "steward": "交给主理人",
-          "stewardBody": "让主理人盯着，按节奏给你出提案"
+          "oneOffBody": "那就用一个会话里的专家"
         },
         "missing": "本部署还没装{{name}}。",
         "gotoMarket": "去智能体市场安装",
         "prefill": {
           "team": "帮我搭一支团队，负责",
-          "expert": "帮我做一个专家，专门处理",
-          "steward": "帮我看看我的团队该怎么进化，我的业务情况是："
-        },
-        "steward": {
-          "expertName": "团队主理人"
+          "expert": "帮我做一个专家，专门处理"
         }
-      },
-      "firstRun": {
-        "title": "先看一眼我能帮你的地方",
-        "loading": "生成中…",
-        "failed": "读取失败。",
-        "retry": "重试",
-        "gap": "卡点：",
-        "gapAction": {
-          "failingSeat": "去处置",
-          "profileMissing": "补业务画像",
-          "profilePrompt": "帮我补全业务画像：我所在的行业、主要客户、当前最关心的一件事。"
-        },
-        "startTeam": "起一队",
-        "startExpert": "造一个专家",
-        "justChat": "直接聊"
       }
     },
     "preset": {
@@ -504,9 +450,6 @@
     "titleTooLong": "标题不能超过 200 个字符",
     "connectionLost": "连接已断开，正在自动重连…",
     "ariaStreaming": "回答生成中…",
-    "pendingQueued": "工作区准备中，就绪后自动发送",
-    "pendingFailed": "未送达：请重试",
-    "wakingWorkspace": "正在唤醒工作区…（{{secs}}s）",
     "ariaDone": "回答完成",
     "retry": "重试",
     "outlineLabel": "会话大纲",
@@ -538,22 +481,10 @@
       "packSection": "智能体角色",
       "mineSection": "我的专家",
       "otherSection": "其他助手",
-      "composeLocked": "会话已开始，运行模式固定；新建对话可换。",
-      "plainName": "平台默认助手",
-      "plainHint": "全能力，不含任何专门化",
-      "searchPlaceholder": "搜索助手或专家",
-      "searchEmpty": "没有匹配的助手",
-      "defaultSection": "当前",
-      "modeSection": "运行模式",
-      "newChatBadge": "新对话",
-      "newChatHint": "选它会在新对话中开始"
+      "composeLocked": "会话已开始，运行模式固定；新建对话可换。"
     },
     "loadingEarlier": "载入中…",
-    "backToBottom": "回到底部",
-    "trialContext": "来自",
-    "trialContextLine": "试用来源",
-    "trialClearContext": "清除",
-    "trialToBuild": "基于这个继续构建"
+    "backToBottom": "回到底部"
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -603,9 +534,7 @@
       "memory": "记忆摘要",
       "team": "团队上下文",
       "documents": "附件文档"
-    },
-    "activityDoneWait": "已等待 {{wait}} 秒 · 思考 {{seconds}} 秒",
-    "activityDoneWaitTimed": "已等待 {{wait}} 秒 · 思考 {{seconds}} 秒 · 执行了 {{count}} 步"
+    }
   },
   "markdown": {
     "copy": "复制",
@@ -796,8 +725,7 @@
         "headersInvalid": "请求头必须是有效的 JSON"
       },
       "bundledWiringHint": "该工具的连接配置在 设置 → 连接 → 搜索服务 中管理。",
-      "goConnect": "去连接对应服务 →",
-      "advanced": "高级"
+      "goConnect": "去连接对应服务 →"
     },
     "skills": {
       "title": "技能",
@@ -1033,7 +961,7 @@
     "concepts": {
       "title": "这是什么？",
       "attachments": "附件会先上传到知识库，消息以 @doc: 引用发送——回答基于文档内容，而不只是模型记忆。",
-      "knowledge": "「资料库」分两半，都在这一页：「文档」是你上传、粘贴或从聊天附进来的原始材料，会进入集合被检索；「知识页」是整理后的条目，每个页面一个主题，可搜索、打标签、看图谱。两者共用同一套引用，回答会指名引用其中哪一条。",
+      "knowledge": "「知识库」页面管理文档集合；聊天里附加的文件也会进入同一 collection。",
       "sessions": "会话保存在本地数据库；左侧列表可切换，URL 可收藏（/chat/会话id）。",
       "tools": "工具块展示智能体实际执行的调用：蓝色=运行中，绿色=完成，红色=失败；点击展开输入与输出。"
     },
@@ -1053,8 +981,7 @@
         "library": "资料库——你给智能体的资料都放这里，回答时会被引用。",
         "outputs": "成果——智能体帮你做出来的图表和文件，自动保存在这里。",
         "experts": "专家——懂某个行当的对话角色，在「智能体」页挑选或创建。",
-        "packs": "行业方案——一键装好一套「专家 + 工具」的组合。",
-        "memory": "记忆——智能体跨会话记住的偏好与事实，你可以在记忆页查看、改写或删除。"
+        "packs": "行业方案——一键装好一套「专家 + 工具」的组合。"
       },
       "starterTitle": "官方 starter 团队（推荐顺序）",
       "starterRole": {
@@ -1068,12 +995,6 @@
     "guidesEmpty": "还没有可用的场景教程。"
   },
   "botsPage": {
-    "handshakeHints": {
-      "unreachable": "无法连接平台。请确认服务器可以访问外网后重试。",
-      "bad-signature": "回调签名配置不一致。请从平台控制台重新复制回调 Token 与 EncodingAESKey。",
-      "invalid-credentials": "平台拒绝了这组凭据。请检查 ID 与密钥（如 CorpID/Secret 或 App ID/App Secret），并确认应用仍处于启用状态。",
-      "other": "平台握手验证失败。请检查凭据与控制台配置后重试。"
-    },
     "title": "机器人",
     "subtitle": "将助手接入企业微信、飞书、Telegram 和微信公众号会话。",
     "addBot": "添加机器人",
@@ -1085,14 +1006,6 @@
     "enabled": "已启用",
     "keepStored": "已配置——留空则保持不变",
     "copy": "复制",
-    "verify": "检测状态",
-    "verifying": "检测中…",
-    "verifyOk": "传输服务已确认这条通道可用。",
-    "verifyFail": "传输服务没能确认这条通道。",
-    "status": {
-      "online": "已上线",
-      "pending": "等待第一条消息"
-    },
     "webhookCopied": "已复制 Webhook 地址",
     "copyFailed": "无法复制 Webhook 地址",
     "save": "保存",
@@ -1164,26 +1077,7 @@
         "save": "设置出流腿"
       }
     },
-    "disabled": "未启用",
-    "channels": {
-      "title": "我的通知通道",
-      "hint": "绑定一个自己的 IM 通道（机器人 + 会话），数据流的变化会推送到这里。",
-      "empty": "尚未绑定通道",
-      "name": "通道名",
-      "namePlaceholder": "如：我的企微",
-      "bot": "机器人",
-      "botPlaceholder": "选择机器人",
-      "chatKey": "会话",
-      "chatKeyPlaceholder": "与该机器人的会话标识",
-      "bind": "绑定",
-      "delete": "删除 {{name}}"
-    },
-    "allowedSenders": "允许的发送者",
-    "allowedSendersPlaceholder": "每行一个发送者 ID，例如 wxid_abc123",
-    "allowedSendersHint": "只有这些发送者能触达本机器人；留空表示允许所有人。",
-    "allowedSendersRequiredForTools": "启用工具需要至少一个允许的发送者，否则机器人会对任何人运行工具。",
-    "senderBlocked_one": "发送者白名单已拦截 {{count}} 条消息（最近 {{when}}）",
-    "senderBlocked_other": "发送者白名单已拦截 {{count}} 条消息（最近 {{when}}）"
+    "disabled": "未启用"
   },
   "assistant": {
     "name": "{{brand}} 助手",
@@ -1225,8 +1119,7 @@
       "delegation": "拍板委托",
       "pairing": "配对与绑定",
       "mandate": "委托状",
-      "mandateIntake": "事项接入",
-      "storage": "存储与备份"
+      "mandateIntake": "事项接入"
     },
     "groups": {
       "basics": "常规",
@@ -1737,115 +1630,6 @@
         "levelMissing": "样本不足",
         "levelReady": "可放量"
       }
-    },
-    "storage": {
-      "title": "存储与备份",
-      "intro": "你的对话、转录与文件占用了多少空间，以及最近一次备份是否真的能恢复。",
-      "loading": "正在读取存储概览…",
-      "error": "读取存储概览失败（{{error}}）。",
-      "retry": "重试",
-      "usage": {
-        "title": "占用",
-        "chat": "人工对话",
-        "cron": "定时任务",
-        "bot": "通道机器人",
-        "transcripts": "转录",
-        "resources": "文件与成果",
-        "sessions": "{{count}} 个会话",
-        "files": "{{count}} 个文件"
-      },
-      "backup": {
-        "title": "备份状态",
-        "lastRun": "最近一次尝试：{{time}}",
-        "error": "原因：{{error}}",
-        "states": {
-          "none": {
-            "title": "还没有备份",
-            "hint": "目前没有任何备份。开启每日备份或立即备份后，最近一次结果会显示在这里。"
-          },
-          "unreachable": {
-            "title": "备份目标不可达",
-            "hint": "RustFS 端点未配置或无法连接，本次备份没有落盘。请检查端点、存储桶与凭据。"
-          },
-          "drillFailed": {
-            "title": "恢复演练未通过",
-            "hint": "最近一次备份已上传，但恢复演练没有通过，因此还不能算「可用」。请查看原因并重试演练。"
-          },
-          "unverified": {
-            "title": "备份待恢复演练",
-            "hint": "最近一次备份已上传，但还没有通过恢复演练，暂不标记为可用。"
-          },
-          "usable": {
-            "title": "备份可用",
-            "hint": "最近一次备份已通过恢复演练，可以用它恢复数据。"
-          },
-          "backupFailed": {
-            "title": "最近一次备份失败",
-            "hint": "备份过程失败，数据没有写入备份目标。下方是失败原因。"
-          },
-          "inProgress": {
-            "title": "备份进行中",
-            "hint": "正在执行备份，完成后结果会显示在这里。"
-          }
-        }
-      },
-      "actionFailed": "操作未能完成（{{error}}）。",
-      "policy": {
-        "title": "保留策略",
-        "hint": "各类会话保留多久。保存后，下一次定时清理会按新策略执行。",
-        "windowDays": "保留天数",
-        "keepLast": "至少保留最近 N 次",
-        "save": "保存",
-        "saving": "保存中…",
-        "saved": "策略已保存。",
-        "zeroNote": "0 天表示永久保留；「至少保留最近 N 次」保证每个定时任务的最新若干次不被清掉。",
-        "invalid": {
-          "windowDays": "保留天数必须是 ≥ 0 的整数。",
-          "keepLast": "保留次数必须是 ≥ 0 的整数。"
-        }
-      },
-      "preview": {
-        "title": "预览清理",
-        "button": "预览",
-        "running": "预览中…",
-        "empty": "按当前策略，现在不会删除任何内容。",
-        "summary": "将删除 {{sessions}} 个会话、{{messages}} 条消息（{{size}}）。",
-        "transcripts": "随之删除的转录：{{count}} 个",
-        "sampleRow": "{{id}} · {{kind}} · {{time}}"
-      },
-      "export": {
-        "title": "导出",
-        "hint": "把对话、转录与文件打包成一个可下载的归档。",
-        "button": "开始导出",
-        "running": "导出中…",
-        "ready": "归档已就绪：{{entries}} 个文件，{{size}}。",
-        "failed": "导出失败：{{error}}",
-        "download": "下载归档",
-        "expires": "链接过期时间：{{time}}",
-        "label": "设置页导出"
-      },
-      "backupNow": {
-        "hint": "在每日计划之外，立即向 RustFS 备份一次。",
-        "button": "立即备份",
-        "running": "备份中…",
-        "done": "备份完成。"
-      },
-      "restore": {
-        "title": "恢复",
-        "hint": "把备份恢复到新空间，正在运行的空间绝不会被覆盖。",
-        "none": "暂无可恢复的备份。",
-        "notDrilled": "未验证",
-        "action": "恢复到新空间",
-        "confirmTitle": "确定要恢复这个备份？",
-        "confirmBody": "备份 {{id}}（{{time}}）将解包到一个新的同级目录，现有数据不会被替换。",
-        "confirmLabel": "恢复",
-        "cancelLabel": "取消",
-        "restoring": "恢复中…",
-        "done": "已恢复 {{sessions}} 个会话、{{messages}} 条消息。",
-        "path": "恢复到：{{path}}",
-        "failed": "恢复失败：{{error}}"
-      },
-      "method": "读数口径：{{note}}"
     }
   },
   "bindings": {
@@ -1890,20 +1674,6 @@
     "empty": "还没有自动化。创建一个定时任务，让智能体按计划自动干活——比如每周一早上生成周报。",
     "projectFilter": "项目筛选",
     "projectAll": "全部项目",
-    "facet": {
-      "mine": "我的自动化",
-      "fleet": "舰队节奏",
-      "all": "全部"
-    },
-    "searchPlaceholder": "搜索标题、指令或舰队",
-    "counts": "当前 {{current}} / 共 {{total}} 条",
-    "noMatch": "没有匹配的任务。",
-    "emptyFleet": "还没有舰队节奏——舰队岗位会自动生成。",
-    "emptyAll": "还没有任何任务。",
-    "prevPage": "上一页",
-    "nextPage": "下一页",
-    "pageInfo": "第 {{page}} / {{pages}} 页",
-    "openFleet": "查看舰队",
     "status": {
       "scheduled": "已排程",
       "running": "运行中",
@@ -1943,13 +1713,9 @@
       "weekdays": "工作日 {{time}}",
       "weeklyOn": "每周 {{days}} {{time}}",
       "everyNMinutes": "每 {{n}} 分钟",
-      "everyNHours": "每 {{n}} 小时",
-      "everyNDays": "每 {{n}} 天",
-      "everyNWeeks": "每 {{n}} 周",
       "everyMinute": "每分钟",
       "custom": "按表达式 {{expr}}",
-      "once": "{{when}} 一次",
-      "onDemand": "按需触发"
+      "once": "{{when}} 一次"
     },
     "form": {
       "title": "新建任务",
@@ -2199,17 +1965,6 @@
     "emptyTitle": "还没有成果"
   },
   "facetShell": {
-    "viewError": "此视图加载失败",
-    "cast": {
-      "landed": "已铸造。团队在本域管理。",
-      "enterFleets": "进入团队管理",
-      "landing": "落地中…",
-      "openPlatform": "在平台打开",
-      "landFailed": "落地失败（HTTP {{status}}）",
-      "rebuildFailed": "重建失败（HTTP {{status}}）",
-      "landFailedGeneric": "落地失败",
-      "rebuildConfirm": "你的团队由源包 v{{fleet}} 落成，源包已更新到 v{{latest}}。\n\n确定=按新版重建结构（替换岗位与编排边，名称/状态/分享链接不变）；\n取消=保留你在谦面所做的修改，稍后再定。"
-    },
     "entries": {
       "intro": "介绍",
       "packs": "智能体市场",
@@ -2237,55 +1992,6 @@
     "loggedInAs": "已登录：{{email}}"
   },
   "facetFleets": {
-    "rename": "重命名",
-    "editConflict": "这个岗位已被别处改动，请收起重开后再改（你的输入未保存）",
-    "confirmDeleteMember": "删除这个岗位？引用它的编排边也会一并移除。",
-    "answerFailed": "答复失败（运行域未接受）",
-    "answerUnreachable": "答复失败（运行域不可达）",
-    "none": "无",
-    "listSeparator": "、",
-    "rebuildConfirm": "按源包最新版本重建结构（合并，保留你的修改）：\n\n· 新增岗位：{{added}}\n· 你改过、将保留：{{kept}}\n· 源已移除（保留但标记）：{{removed}}\n\n确定=按此合并；取消=不改动。",
-    "runGateTitle": "已启用（未接入执行方）：启停需接入运行域",
-    "runUnreadable": "运行态不可读（运行域不可达）",
-    "unaligned": "未对齐",
-    "runGateNotice": "已启用（未接入执行方）：启停与运行域决策答复需接入运行域后可用。",
-    "sourcePrefix": "来源：pack ",
-    "versionUnknown": "v未知",
-    "openStudio": "在创作台打开",
-    "staleSource": "源包已更新到 v{{latest}}，本团队仍是 v{{current}}。",
-    "rebuildAction": "按新版重建结构",
-    "keepEditsHint": "（保持不动可继续用当前编辑）",
-    "liveTitle": "实时运行流",
-    "liveUnavailable": "实时流暂不可得（不影响上方读数）。",
-    "liveConnected": "已连接，等待运行事件。",
-    "liveConnecting": "正在连接运行流…",
-    "liveUnknownMember": "未知岗位（{{id}}）",
-    "liveUnknownMemberNoId": "未知岗位",
-    "liveRunStarted": "开始运行",
-    "liveRunError": "运行出错",
-    "liveRunFinished": "运行结束",
-    "liveRunErrorDetail": "：{{message}}",
-    "removedFromSource": "已从源移除",
-    "local": "本地",
-    "cadenceLabel": "cadence（JSON）",
-    "kpiSlotsLabel": "kpiSlots（JSON 数组）",
-    "harnessLabel": "execution harness 声明",
-    "undeclared": "（未声明）",
-    "cadenceInvalid": "cadence 不是合法 JSON，未提交",
-    "kpiSlotsInvalid": "kpiSlots 不是合法 JSON，未提交",
-    "kpiSlotsNotArray": "kpiSlots 必须是数组，未提交",
-    "deleteMember": "删除岗位",
-    "newMemberPlaceholder": "新增岗位名称",
-    "addMember": "+ 新增岗位",
-    "edgesTitle": "编排边",
-    "noEdges": "还没有编排边。",
-    "edgeKind": "边类型",
-    "edgeFrom": "从",
-    "fromPlaceholder": "从…",
-    "edgeTo": "到",
-    "toPlaceholder": "到…",
-    "addEdge": "+ 添加边",
-    "edgesFootnote": "trigger / fanout / event 类编排依赖调度与外部源，属运行域配置，需在平台设置。",
     "title": "我的团队",
     "create": "新建团队",
     "empty": "还没有团队——新建一个。",
@@ -2294,9 +2000,7 @@
     "origin": {
       "facet": "本域创建",
       "platform": "来自平台"
-    },
-    "emptyNext": "去市场找一个团队模板",
-    "emptyNextHint": "团队模板声明了岗位与节奏，从模板建队即可开跑。"
+    }
   },
   "fleetPlane": {
     "executor": {
@@ -2660,7 +2364,6 @@
       "galleryTitle": "官方智能体——规格书速览，详情见完整三桶",
       "searchPlaceholder": "搜索智能体名称…",
       "search": "搜索",
-      "filterSummary": "筛选（{{count}} 项生效）",
       "empty": "市场暂无智能体。",
       "staleLocale": "切换界面语言后内容更新失败，当前显示的仍是上一种语言；请重试或刷新页面。",
       "domains": "领域",
@@ -2675,8 +2378,6 @@
       "official": "官方",
       "officialBadge": "官方",
       "officialAdoptedBadge": "官方精选 · 已审校",
-      "vendorBadge": "认证供应商 {{name}}",
-      "communityBadge": "社区",
       "installedBadge": "已装 v{{version}}",
       "updateBadge": "可更新 v{{version}}",
       "emptyHint": "这个市场还没有可上架的内容；换一条线或清掉筛选看看。",
@@ -2684,19 +2385,7 @@
       "showingOf": "已显示 {{shown}} / 共 {{total}} 条",
       "loadMore": "继续加载（已显示 {{shown}} / 共 {{total}}）",
       "unlined": "未归类",
-      "unclassifiedDomain": "未归类领域",
-      "hideFilters": "收起筛选",
-      "showFilters": "展开筛选",
-      "atlasTitle": "智能体图谱",
-      "atlasHint": "先看角色，再看角色拥有的资源；点选角色会点亮它的资源架。",
-      "atlasDomain": "能力域",
-      "atlasRole": "角色",
-      "atlasResources": "所拥有资源",
-      "atlasUnknown": "未标注",
-      "atlasDeclared": "声明 A2A",
-      "atlasDeployed": "已部署",
-      "atlasOpen": "打开资源包",
-      "atlasConnectors": "必填 / 全部连接器"
+      "unclassifiedDomain": "未归类领域"
     },
     "detail": {
       "fork": "克隆到我的工作室",
@@ -2749,9 +2438,6 @@
         }
       },
       "subscribe": "订阅并安装",
-      "subscribed": "已订阅",
-      "subscribedBadge": "已订阅 v{{version}}",
-      "subscribedInstallBase": "订阅已记录。安装到运行时请在壹座内完成：设置 → 智能体 → 我的智能体。",
       "gotoMine": "查看我的智能体",
       "deployTitle": "部署为服务",
       "deployBtn": "部署为服务",
@@ -2839,14 +2525,7 @@
         "empty_scope": "该绑定没有声明任何可授权的读/写范围",
         "connector_not_configured": "本部署未接入连接器",
         "other": "未预料的失败（{{code}}）"
-      },
-      "harnessOverride": "执行 harness",
-      "harnessFollow": "跟随声明"
-    },
-    "dashboard": {
-      "loading": "加载中…",
-      "title": "实时看板",
-      "unavailable": "看板暂不可用（{{reason}}）"
+      }
     },
     "report": {
       "title": "「{{name}}」安装结果",
@@ -2868,7 +2547,6 @@
       "files": "{{count}} 个辅助文件",
       "filesWithScripts": "{{count}} 个辅助文件（含脚本：{{scripts}}）",
       "nextHintCluster": "装好了。去对话整组开工——已为你自动切换到带头角色。",
-      "trialContext": "来自功能包 {{id}}",
       "openChatCluster": "去对话并载入整组",
       "bot": "机器人",
       "connector": {
@@ -2887,7 +2565,6 @@
       "upgrade": "升级",
       "uninstall": "退订",
       "sourceBundle": "离线安装",
-      "sourceBuiltin": "平台内置",
       "updateCount": "{{count}} 个可更新",
       "updateAll": "全部更新",
       "updatingProgress": "正在更新 {{done}}/{{total}}",
@@ -2954,27 +2631,6 @@
       "toolsCollapse": "收起",
       "toolsClear": "恢复全量",
       "toolsNoSnapshot": "注册处暂无该服务的工具清单——发布时不做工具级校验",
-      "roleTools": "岗位工具收窄",
-      "roleToolsHint": "不选 = 继承包级工具面；选择后该岗位只拿到所选工具（全不选 = 该服务不提供工具）。只能从注册处清单中选。",
-      "roleToolsNarrow": "开始收窄",
-      "roleToolsInherit": "恢复继承",
-      "pillars": {
-        "title": "三支柱声明",
-        "hint": "记忆 / 工具面 / 看板。声明随包发布，市场详情页与团队控制台读取同一份。",
-        "memoryHint": "这个岗位记得什么、读多广、写算不算数。留空 = 不声明。",
-        "storeHome": "存储归属",
-        "readScope": "读取范围",
-        "writeAuthority": "写入效力",
-        "distill": "沉淀策略",
-        "readBudget": "读取预算",
-        "undeclared": "不声明",
-        "guidanceTitle": "岗位记忆纪律",
-        "guidancePlaceholder": "这个岗位该记住什么、怎么写（≤600 字）",
-        "dashboardHint": "声明这个包的看板块；用本包建团队后，控制台按这些块取活数据。",
-        "headline": "头条字段",
-        "clearConsole": "清除看板声明",
-        "previewTitle": "发布前预览（与市场详情页同一份）"
-      },
       "toolsMarkFull": "标为全量（工具经间接方式选择）",
       "toolsFullReason": "全量理由",
       "toolsFullReasonPlaceholder": "例如：工具经 tool_search 间接选择",
@@ -3003,9 +2659,7 @@
       "recompute": "保存并核算覆盖",
       "coverageAdvisory": "英文覆盖 {{covered}}/{{total}} 组织面（社区条目不因此阻断发布）",
       "coverageUnknown": "尚未核算——点「保存并核算覆盖」",
-      "officialGateHint": "官方发布被英文覆盖门阻断——逐项列在下方，点击跳转工作台",
-      "mcpDescription": "MCP 描述（中文）",
-      "mcpDescriptionEn": "MCP 描述（英文）"
+      "officialGateHint": "官方发布被英文覆盖门阻断——逐项列在下方，点击跳转工作台"
     },
     "bridge": {
       "title": "已从预设转入 {{skills}} 个技能、{{servers}} 个服务器；以下引用未迁移：",
@@ -3074,48 +2728,6 @@
       "stepProvision": "按参数实化智能体团队…",
       "missingTargets": "（{{n}} 个岗位因目标缺位降生为空岗，可后补）",
       "conflictTargets": "（{{n}} 个岗位目标已有岗在役，降为空岗）",
-      "vacantMissingTitle": "空岗明细（共 {{n}} 个）",
-      "vacantConflictTitle": "冲突降级为空岗（共 {{n}} 个）",
-      "vacantOccupiedBy": "目标已由「{{fleet}}」的「{{post}}」占用",
-      "vacantOccupiedIntra": "本模板内另有岗位占用同一目标",
-      "vacantKind": {
-        "pack-preset": {
-          "cause": "pack 预设未物化",
-          "next": "重装或修复该 pack，或替换此岗为其它 persona。"
-        },
-        "auditor": {
-          "cause": "审计官不存在",
-          "next": "先创建或选择该审计官 persona。"
-        },
-        "existing-persona": {
-          "cause": "persona 不存在",
-          "next": "先创建或选择该 persona。"
-        },
-        "existing-cluster": {
-          "cause": "集群不存在",
-          "next": "创建或启用该集群后再建队。"
-        },
-        "existing-a2a": {
-          "cause": "外部服务不可达",
-          "next": "检查该外部服务是否在线可访问。"
-        },
-        "tool": {
-          "cause": "工具未解析",
-          "next": "检查提供该工具的 MCP server 是否已注册并启用。"
-        },
-        "bot": {
-          "cause": "渠道 bot 缺失",
-          "next": "连接对应渠道，或安装提供该 bot 的 pack。"
-        },
-        "conflict": {
-          "cause": "唯一岗冲突",
-          "next": "该目标已被占用；可换岗，或先释放原岗。"
-        },
-        "unknown": {
-          "cause": "待你处理",
-          "next": "该岗位目标暂不可用，请手动换岗或补齐目标。"
-        }
-      },
       "donePaused": "智能体团队已实化（全暂停）——确认无误后点燃。",
       "igniteBtn": "点燃首跑",
       "lit": "已点燃，智能体团队进入在跑。",
@@ -3137,12 +2749,6 @@
       "roleNarrowed": "收窄至 {{count}} 个工具",
       "roleFullSurface": "未收窄：继承包级工具面",
       "roleNoTools": "无工具",
-      "toolRisk": {
-        "read": "读",
-        "write": "写",
-        "destructive": "破坏性",
-        "unmarked": "未标注"
-      },
       "memoryTitle": "记忆",
       "memoryUndeclared": "本包未声明记忆",
       "memoryFrom": "来自 {{from}}",
@@ -3153,8 +2759,6 @@
       "dashboardUndeclared": "本包未声明看板",
       "dashboardHeadline": "头条字段：{{field}}",
       "dashboardNotInstantiated": "已声明 · 尚未实例化：用本包建一支团队后，这里给出可打开的看板",
-      "dashboardSlots": "声明的 KPI 槽位",
-      "dashboardOrchestration": "交接链",
       "dashboardOpen": "打开团队看板 →",
       "invalidTitle": "声明有误（发布面应已拦下）：",
       "compactMembers": "{{n}} 岗",
@@ -3274,8 +2878,7 @@
         "dashboard": "看板",
         "form": "表单",
         "record-view": "记录视图"
-      },
-      "installTargets": "安装目标"
+      }
     },
     "checklist": {
       "title": "发布体检",
@@ -3295,8 +2898,7 @@
       "action": "装进工作台试用",
       "busy": "正在装…",
       "unpublished": "这个草稿还没发布过——发布一版之后才能装进工作台试用（安装只认已发布的版本）。",
-      "started": "已装进工作台（v{{version}}），开始对话试试。",
-      "tried": "已试用 v{{version}}"
+      "started": "已装进工作台（v{{version}}），开始对话试试。"
     },
     "relation": {
       "never": "尚未发布",
@@ -3326,10 +2928,7 @@
     },
     "agent": {
       "id": "ID（自动分配，发布门规范）",
-      "name": "显示名",
-      "persona": "角色设定",
-      "personaPlaceholder": "用第二人称写清：你是谁、为谁做什么、边界在哪",
-      "personaHint": "例：你是耐心的合同审阅助手，只就用户提供的条款发言，不确定时明说。"
+      "name": "显示名"
     },
     "doc": {
       "section": "文档信息（manifest 信封）",
@@ -3449,8 +3048,7 @@
           "skills": "技能",
           "fleet": "团队结构（fleet）"
         },
-        "skillsNote": "AI 起草的技能暂不支持直接采用——请在文档的技能桶里编辑。",
-        "history": "此前草稿"
+        "skillsNote": "AI 起草的技能暂不支持直接采用——请在文档的技能桶里编辑。"
       },
       "library": {
         "search": "搜索文档",
@@ -3514,7 +3112,6 @@
       "deployOk": "团队已建队（出生暂停）",
       "deployFailed": "部署失败",
       "deployNeedsParams": "这个团队模板需要先填参数——已在装包页打开填表向导",
-      "draftNeedsDoc": "先新建或打开一份文档，再采用这份草稿",
       "sourceDoc": "来源文档",
       "softLock": "该文档在另一个窗口中也打开了——保存会以服务端 409 冲突提示兜底",
       "softLockDismiss": "知道了"
@@ -3571,46 +3168,6 @@
       "fleet_preset_unresolved": "岗位指向的智能体不在本包内——成员指向的 presetId 必须命中本文档声明的智能体，否则装机后该岗位会静默缺岗",
       "handoff_cycle": "成员父子关系成环",
       "handoff_unknown_parent": "成员的父级引用了不存在的成员"
-    },
-    "build": {
-      "draftNamed": "草稿已更新：{{name}}",
-      "draftUpdated": "草稿已更新",
-      "multiTurnHint": "继续描述要改的地方；每次都会带着当前草稿。",
-      "provenance": "AI 起草 · 第 {{n}} 轮"
-    },
-    "acceptance": {
-      "add": "添加验收项",
-      "anyPost": "任意岗位",
-      "expect": "期望数量",
-      "id": "ID",
-      "overCap": "{{n}} 个评审项，最多允许 {{cap}} 个",
-      "rubric": "评分标准",
-      "title": "验收项"
-    },
-    "post": {
-      "add": "添加岗位",
-      "addSlot": "添加 KPI 槽位",
-      "cadence": "排期",
-      "cadenceCustom": "自定义（cron）",
-      "cadenceDaily": "每天",
-      "cadenceHourly": "每小时",
-      "cadenceInvalid": "排期无效",
-      "cadenceNone": "不排期",
-      "kpiSlots": "KPI 槽位",
-      "name": "名称",
-      "noParent": "无上级",
-      "parent": "上级岗位",
-      "promptPlaceholder": "每次定时运行时要执行的提示词",
-      "promptRequired": "定时岗位必须填写提示词",
-      "remove": "删除岗位",
-      "save": "保存岗位",
-      "slotKey": "键",
-      "slotLabel": "标签",
-      "slotUnit": "单位",
-      "title": "岗位",
-      "titleRequired": "标题不能为空",
-      "tzPlaceholder": "时区，例如 Asia/Shanghai",
-      "untitled": "未命名岗位"
     }
   },
   "overlay": {
@@ -4127,32 +3684,18 @@
     "title": "智能体团队",
     "create": "创建智能体团队",
     "empty": "还没有智能体团队，点右上角创建第一个",
-    "loadFailed": "团队列表加载失败：{{error}}",
     "aiDraft": "让 AI 起草一个团队",
-    "aiDraftPrompt": "帮我起草一个智能体团队：先说目标，我来细化成员与分工。",
     "archivedGroup": "已归档（{{count}}）",
     "nameLabel": "智能体团队名称",
     "namePlaceholder": "如：内容工作室",
     "membersCount": "{{count}} 个岗位",
-    "workspace": {
-      "shared": "共享磁盘 {{path}}",
-      "source": "由本舰队声明"
-    },
     "detail": {
       "empty": "选择或创建一个智能体团队"
     },
     "state": {
       "active": "运行中",
       "paused": "已暂停",
-      "archived": "已归档",
-      "active_unlinked": "已启用（未接入执行方）"
-    },
-    "runDomain": {
-      "authority": "该修改需要运行域在线：它归运行域权威，谦面只保存本域镜像，改了不会影响正在跑的团队。",
-      "unreachable": "运行域暂不可达：该修改未生效。",
-      "conflict": "运行域拒绝了这次修改（草案已漂移）：未生效。",
-      "memberUnaligned": "运行域里找不到对应岗位，无法转发该修改。",
-      "edgeKindRunDomain": "该类编排属运行域配置，请在平台设置。"
+      "archived": "已归档"
     },
     "ops": {
       "pause": "全队暂停",
@@ -4165,16 +3708,6 @@
       "exportOk": "模板已导出",
       "exportFailed": "导出失败",
       "promote": "升格到 Studio"
-    },
-    "promote": {
-      "title": "把「{{name}}」升格到 Studio",
-      "body": "创建一份 Studio 草稿，fork 这支团队的在跑配置——各岗位与当前调优——作为新版本的起点。",
-      "forked": "包含：团队各岗位及其当前调优（模型、节奏、KPI 槽位）、编排与已挂载技能。",
-      "notForked": "不包含：记忆与会话历史。",
-      "ok": "已创建晋升草稿",
-      "action": "升格到 Studio",
-      "notConfigured": "Studio 通道未配置",
-      "noOrigin": "该团队没有可晋升的包来源"
     },
     "credentialPack": {
       "title": "团队凭据包",
@@ -4254,10 +3787,7 @@
       "missing": "超时未报",
       "vacant": "空缺",
       "passive": "待命",
-      "failing": "需关注",
-      "no_executor": "未接入执行方",
-      "run_unreadable": "运行态不可读",
-      "unknown": "未知"
+      "failing": "需关注"
     },
     "evidence": {
       "lastRun": "上次执行",
@@ -4335,11 +3865,7 @@
     "tpl": {
       "awaitStart": "智能体团队已按模板组建（全队暂停）——确认组织与节奏后启动",
       "start": "启动智能体团队",
-      "newer": "模板有新版 v{{v}}（现役不受影响）",
-      "upgrade": "升级到模板新版",
-      "confirmTitle": "把团队升级到模板新版",
-      "confirmBody": "岗位按稳定 ref 对账：新增岗位补建，模板移除的岗位退役但保留历史，重叠岗位保留原 id 与运行状态。此操作不删除历史。",
-      "upgraded": "团队已升级到模板新版"
+      "newer": "模板有新版 v{{v}}（现役不受影响，可手动对齐）"
     },
     "stream": {
       "title": "最新产出",
@@ -4368,8 +3894,6 @@
         "budget": "额度",
         "other": "其它",
         "total": "共 {{total}}",
-        "jump": "点击只看失败岗位",
-        "clear": "仅看失败中 · 点击恢复",
         "fallbackGap": "其中 {{missing}}/{{members}} 个岗未声明备选模型——配一个就能接住这类失败"
       }
     },
@@ -4547,8 +4071,6 @@
       "alreadyRunning": "已有回合在执行——本次交付随行",
       "effort": "思考深度",
       "effortInherit": "继承（智能体团队/工位默认）",
-      "harness": "执行 harness",
-      "harnessInherit": "继承（平台默认）",
       "contextBudget": "上下文预算（token/回合）",
       "contextBudgetUnlimited": "不限",
       "contextBudgetInvalid": "上下文预算必须是正整数（每回合 token）",
@@ -4633,9 +4155,7 @@
       "proposalEmpty": "主张不能为空（白名单键集至少一项）",
       "proposalSubmit": "提交拍板",
       "proposalQueued": "已落入拍板队列 — 批准后经市场发新版",
-      "retry": "重试",
-      "digestNeverSent": "尚未投递",
-      "digestLastSent": "上次投递 {{at}}"
+      "retry": "重试"
     },
     "sourceBlueprint": "来源蓝图",
     "generalView": {
@@ -4675,7 +4195,6 @@
       "timeout": "回合超时未完成",
       "model_upstream": "模型上游不可用",
       "uncovered": "无诊断（此类失败暂无归因）",
-      "open": "诊断",
       "action": {
         "set-fallback": "动作：为这些岗位配置备选模型",
         "raise-timeout": "动作：调高回合超时上限",
@@ -4695,15 +4214,10 @@
         "skill": "技能",
         "mcp": "MCP 连接",
         "bench": "知验台"
-      },
-      "filterByPost": "按岗位筛选",
-      "allPosts": "全部岗位"
-    },
-    "searchPlaceholder": "搜索团队…",
-    "searchEmpty": "没有匹配的团队"
+      }
+    }
   },
   "facetCurate": {
-    "loading": "加载中…",
     "gaps": {
       "title": "显示字段缺失",
       "lead": "作者还没写的可选字段——这里问的是「有没有写」，不是「翻译没翻译」。一个都没写的包照样能上架，只是卡片只能退回描述首句。",
@@ -4753,29 +4267,10 @@
     "featuredLabel": "精选",
     "coverageLabel": "英文覆盖",
     "coverageFull": "英文覆盖完整",
-    "usageUnion": "壹座 {{chat}} · 萬星 {{external}} · 合计 {{total}} 回合",
-    "usageNone": "近 7 天无用量记录（壹座 + 萬星）",
+    "usageNone": "近 7 天无用量记录",
     "dirty": "有未保存的修改",
     "save": "保存",
     "saving": "保存中…"
-  },
-  "facetDomains": {
-    "title": "领域方案",
-    "subtitle": "每个规划中的领域一条入口，按产品线分组。「能否直接用」按浏览器真实访问方式标注；工具面/API 是给 agent 调用的接口，最快用一句话在 demo 沙箱试。",
-    "access": {
-      "public": "可直接打开",
-      "login": "需登录",
-      "tool": "工具面 / API",
-      "internal": "内部",
-      "available": "可用",
-      "stale": "待复测",
-      "web": "可直接打开",
-      "none": "无公开入口",
-      "unknown": "未知访问方式"
-    },
-    "errorLoad": "领域目录暂时不可用。",
-    "notFound": "找不到这个领域。",
-    "backAll": "← 全部领域方案"
   },
   "facetMine": {
     "title": "我的发布",
@@ -4803,41 +4298,7 @@
     "publishFailed": "发布失败：{{message}}",
     "notJson": "不是合法 JSON",
     "packIdWord": "智能体 id",
-    "visibility": "可见性",
-    "emptyNext": "打开创作台，创建你的第一个智能体包",
-    "channels": {
-      "title": "通知通道",
-      "hint": "绑定你自己的 IM 通道，数据流的更新会推送到这里。",
-      "unavailable": "当前环境无法访问通道设置。",
-      "gotoPlatform": "去壹座配置",
-      "empty": "尚未绑定通道",
-      "loading": "加载中…",
-      "name": "通道名",
-      "namePlaceholder": "如：我的企微",
-      "bot": "机器人",
-      "botPlaceholder": "选择机器人",
-      "chatKey": "会话",
-      "chatKeyPlaceholder": "与该机器人的会话标识",
-      "bind": "绑定",
-      "delete": "删除"
-    },
-    "subscriptions": {
-      "title": "我的订阅",
-      "hint": "订阅记录在此；安装到运行时请在壹座完成。",
-      "empty": "暂无订阅 — 从市场订阅即可。",
-      "subscribedAt": "订阅于 {{date}}",
-      "installLink": "去壹座安装"
-    },
-    "dashboards": {
-      "title": "我的看板",
-      "hint": "看板就是绑定数据源的图表，在壹座资源库渲染并按其规则刷新。这里列出你现有的图表，点开在壹座查看。",
-      "unavailable": "当前环境无法读取看板。",
-      "gotoPlatform": "去壹座资源库",
-      "empty": "还没有看板——在壹座对话里让智能体画一张图表并绑定数据源，它会出现在这里。",
-      "loading": "加载中…",
-      "open": "在壹座打开",
-      "stale": "数据已过期"
-    }
+    "visibility": "可见性"
   },
   "zhiyu": {
     "title": "智语 · 空间",
@@ -4847,9 +4308,7 @@
       "meta": "{{status}} · 上限 {{cap}} · {{at}}",
       "empty": "还没有空间 — 开一间，把人、分身和智能体拉进来。",
       "aiDraft": "让 AI 起草一个空间",
-      "aiDraftPrompt": "帮我开一个智语房间：先说主题，我来拟议题与邀请对象。",
-      "ended": "已结束（{{count}}）",
-      "noActive": "当前没有进行中的空间，可点右上角「开空间」新建。"
+      "ended": "已结束（{{count}}）"
     },
     "status": {
       "active": "进行中",
@@ -4885,13 +4344,9 @@
       "submit": "开空间"
     },
     "room": {
-      "knowledgeRefs": "知识出处",
       "menu": "房间菜单",
       "deck": "控台",
-      "view": {
-        "talk": "对话",
-        "run": "运行"
-      },
+      "view": { "talk": "对话", "run": "运行" },
       "back": "回到智语",
       "headerMeta": "应答上限 {{cap}} · {{status}}",
       "roster": "在场（{{count}}）",
@@ -4923,9 +4378,6 @@
       "voiceSeatInherit": "跟随默认",
       "speak": "朗读",
       "speaking": "朗读中…",
-      "toDecision": "提交给团队决策",
-      "decisionSubmitting": "提交中…",
-      "decisionSubmitted": "已提交为决策 {{id}}",
       "voiceOn": "语音已开",
       "voiceOff": "开语音",
       "privateEmpty": "你和你的分身在这里的私下对话（仅你们可见）。",
@@ -4973,13 +4425,7 @@
         "all": "这里还是空的",
         "noAbnormal": "没有异常——每条汇报都是干净的"
       },
-      "runAnomalies": "异常 {{n}}",
-      "spaceEmpty": {
-        "title": "空间还是空的",
-        "hint": "说点什么开始；@ 一个智能体名字可点名发言。"
-      },
-      "activity": "活动 · {{n}}",
-      "activityAbnormal": "含异常"
+      "runAnomalies": "异常 {{n}}"
     },
     "invite": {
       "title": "邀请进空间",
@@ -5029,9 +4475,7 @@
       "agent_busy": "{{name}} 正在作答，稍后再点它",
       "settle_unbilled": "{{name}} 本条回答未计费——该席位没有绑定计费键（配置缺口）",
       "settle_unbilled_expected": "{{name}} 本条回答未计费（展示模式，预期如此）",
-      "settle_failed": "{{name}} 本条回答结算失败（{{code}}），可能未扣费",
       "agent_failed_retryable": "{{name}} 正忙（上游限流/抖动），稍后可以再点它",
-      "agent_unrouted": "{{name}} 在当前部署没有启用路由——到智能体市场把它打开",
       "agent_failed": "{{name}} 作答失败",
       "agent_declined_insolvent": "{{name}} 因计费键余额不足谢绝发言",
       "pass": "{{name}} 选择「过」",
@@ -5186,10 +4630,7 @@
     "loading": "正在读取记忆…",
     "empty": "还没有记忆。在对话里对它说「记住…」，或让它多做几件事。",
     "degraded": {
-      "unavailable": "此部署尚未接入记忆服务。",
-      "readFailedTitle": "记忆暂时读不到",
-      "readFailedHint": "可能稍后恢复。可以重试，无需刷新整页。",
-      "retry": "重试"
+      "unavailable": "此部署尚未接入记忆服务。"
     },
     "openInLibrary": "在成果中打开",
     "projects": "项目",
@@ -5214,15 +4655,6 @@
       },
       "unset": "未声明",
       "notExecuted": "未执行"
-    },
-    "overview": {
-      "title": "概览 · 蒸馏漏斗与本周节奏"
-    },
-    "declaration": {
-      "title": "pack 声明的记忆",
-      "degraded": "无法读取 pack 的记忆声明。",
-      "hint": "声明值来自已安装的 pack manifest；继承值与生效值来自记忆服务。",
-      "unexecutedList": "尚未执行：{{keys}}"
     }
   },
   "blueprints": {
@@ -5384,7 +4816,6 @@
       "crashLoop": "崩溃保护",
       "pullFailures": "期望拉取连续失败",
       "mergeRejects": "合并被拒",
-      "workspaceClaim": "共享工作区认领停滞/失效",
       "other": "异常"
     },
     "summary": {
@@ -5469,7 +4900,6 @@
       "title": "机器历史",
       "loading": "加载中…",
       "empty": "暂无历史事件。上下线、期望变更与收敛结局会记录在这里。",
-      "loadFailed": "机器历史加载失败：{{error}}",
       "expand": "查看全部 {{n}} 条",
       "collapse": "收起",
       "presenceFlip": "{{from}} → {{to}}",
@@ -5489,19 +4919,6 @@
       "confirm": "确认解除",
       "cancel": "取消",
       "error": "解除失败，请重试"
-    },
-    "workspace": {
-      "title": "共享工作区",
-      "root": "盘",
-      "members": "成员",
-      "none": "此机器未配置共享工作区",
-      "noClaims": "当前无认领",
-      "claimState": {
-        "running": "进行中",
-        "stalled": "停滞",
-        "dead": "失效",
-        "unknown": "未知"
-      }
     }
   },
   "agentTeams": {
@@ -5513,15 +4930,10 @@
     },
     "overview": {
       "summaryTitle": "全部智能体团队",
-      "boardSampledAt": "数据截至 {{time}}",
-      "slowRetry": "较慢，",
       "total": "{{count}} 支",
       "running": "{{count}} 支在跑",
       "abnormal": "{{count}} 支异常",
-      "abnormalPartial": "{{count}} 支异常（部分覆盖）",
       "abnormalUnknown": "异常统计不可用",
-      "coveragePartial": "（仅覆盖前 {{returned}}/共 {{total}} 支）",
-      "notCovered": "总览未覆盖此团队",
       "decisions": "等你拍板 {{count}} 件",
       "runs24h": "24h 回合 {{count}}",
       "members": "{{count}} 岗",
@@ -5610,11 +5022,7 @@
       "candidate": "评测排队中",
       "evaluated": "评测通过待确认",
       "promoted": "已生效",
-      "rejected": "已驳回",
-      "unevaluated": "未评测",
-      "unevaluable": "无法评测",
-      "failed": "评测未通过",
-      "passed": "评测通过待确认"
+      "rejected": "已驳回"
     },
     "unevaluatedHint": "未评测：接受入口不可用（评测没跑成 ≠ 通过）"
   },
@@ -5719,11 +5127,6 @@
     "fromHarness": "来自 {{harness}}"
   },
   "market": {
-    "config": {
-      "loadingTitle": "正在读取市场配置…",
-      "loadingBody": "首屏配置还没读到（可能只是启动较慢）。稍候会自动重试，也可立即重试。",
-      "retry": "重试"
-    },
     "plugins": {
       "state": {
         "available": "可启用",
@@ -5770,8 +5173,7 @@
     "fillRequired": "请先填写：{{fields}}",
     "filePlaceholder": "资源引用或链接",
     "yes": "是",
-    "no": "否",
-    "pending": "待处理"
+    "no": "否"
   },
   "teamDirectory": {
     "title": "团队目录",
@@ -6078,8 +5480,7 @@
       "spend": "花费",
       "orchestration": "结构",
       "unknown": "不可用区块",
-      "needsNewerClient": "此区块需要更新版本的应用。",
-      "wave": "波次"
+      "needsNewerClient": "此区块需要更新版本的应用。"
     },
     "absent": {
       "no_members": "还没有岗位——去驾驶舱添加第一个。",
@@ -6087,14 +5488,10 @@
       "no_reported_kpis": "还没有上报任何指标。",
       "no_open_decisions": "没有等待拍板的事项。",
       "no_run_records": "还没有运行记录。",
-      "run_domain_unconfigured": "运行态通道未配置。",
-      "run_domain_unreachable": "运行域暂不可达，运行态稍后可得。",
-      "no_run_domain_fleet": "这支团队尚未接入运行域。",
       "not_declared": "这个团队没有声明结构。",
       "declaration_unreadable": "结构声明无法解析。",
       "unknown_block": "这个区块在这里不可用。",
-      "unknown": "暂无内容。",
-      "not_deployed": "未部署到运行域，仅显示组织结构。"
+      "unknown": "暂无内容。"
     },
     "states": {
       "forbidden": "你没有这个团队控制台的访问权限。",
@@ -6110,8 +5507,6 @@
     "decisions": {
       "untitled": "未命名事项",
       "expires": "截止",
-      "approve": "批准",
-      "reject": "驳回",
       "severity": {
         "high": "高",
         "normal": "一般",
@@ -6138,23 +5533,6 @@
       "action": "公开控制台",
       "unpublish": "撤回",
       "failed": "没能改变公开状态。"
-    },
-    "wave": {
-      "summary": "波次 {wave} · 容量 {capacity} · 在途上限 {wip} · 待决升级 {open}（阻塞 {blocking}）",
-      "changes": "{n} 条 change",
-      "unclaimed": "待领取",
-      "shared": "共享文件",
-      "escalations": "升级收件箱",
-      "status": {
-        "ready": "就绪",
-        "claimed": "执行中",
-        "merged": "已合并"
-      },
-      "escalationMode": {
-        "block-until-human": "停下等人",
-        "record-and-continue": "记录后继续",
-        "silent": "静默"
-      }
     }
   },
   "context": {
@@ -6221,29 +5599,18 @@
       "candidate": "评测排队中",
       "evaluated": "已过门",
       "promoted": "已生效",
-      "rejected": "已驳回",
-      "unevaluated": "未评测",
-      "unevaluable": "无法评测",
-      "failed": "评测未通过",
-      "passed": "评测通过待确认"
+      "rejected": "已驳回"
     },
     "unevaluatedHint": "未评测：接受入口不可用（评测没跑成 ≠ 通过）"
   },
   "inbox": {
-    "now": {
-      "running": "在跑",
-      "waiting": "等我",
-      "blocked": "卡住",
-      "asOf": "截至 {{time}}"
-    },
     "badge": "等你 {{count}} 件",
     "title": "待办",
     "subtitle": "所有等你处置的事项收在一处：每条都先说明「批准后会发生什么」，再给动作。",
     "refresh": "刷新",
     "segment": {
       "waiting": "等你",
-      "inflight": "在途",
-      "staleSuffix": "（含陈旧 {{count}}）"
+      "inflight": "在途"
     },
     "severity": {
       "low": "提示",
@@ -6264,8 +5631,7 @@
     "eval": {
       "passed": "已评测 · 通过",
       "failed": "已评测 · 未通过",
-      "unevaluated": "未评测（不视为通过）",
-      "unevaluable": "不可评测（缺证据场景）——建议驳回或补充证据"
+      "unevaluated": "未评测（不视为通过）"
     },
     "rerunEval": "重跑评测",
     "evidence": "证据（改动摘要 / diff / 卡片）",
@@ -6276,14 +5642,10 @@
       "inflight": "没有已裁定但未闭环的事项",
       "hint": "这里是各条车道的聚合读面：事项只在这里呈现，处置仍走各自车道。"
     },
-    "stale": {
-      "fold": "陈旧条目（{{count}}）"
-    },
     "batch": {
       "selected": "已选 {{count}} 条",
       "approve": "逐条批准",
-      "reject": "逐条驳回",
-      "rejectStale": "批量驳回陈旧（{{count}}）"
+      "reject": "逐条驳回"
     },
     "receipt": {
       "ok": "{{ref}} ✓ 已处置",
@@ -6332,26 +5694,12 @@
       "transcript": "执行对话",
       "empty": "尚无对话——这张卡还没有执行过。",
       "readError": "读取对话失败：",
-      "close": "关闭",
-      "attempts": "尝试史",
-      "noAttempts": "暂无尝试记录。",
-      "attemptPass": "成功",
-      "attemptFail": "失败",
-      "reassigned": "换防",
-      "comments": "评论",
-      "noComments": "暂无评论。",
-      "unknownAuthor": "未知",
-      "omitted": "另有 {count} 条较早评论未显示",
-      "commentPlaceholder": "添加评论（不改变卡片状态）",
-      "commentSubmit": "评论",
-      "acceptance": "验收判据",
-      "noAcceptance": "本站点未声明判据——签收时需人工确认。"
+      "close": "关闭"
     },
     "view": {
       "single": "单轴",
       "lanes": "泳道",
-      "toggle": "看板视图",
-      "list": "列表"
+      "toggle": "看板视图"
     },
     "compose": {
       "title": "新建",
@@ -6369,48 +5717,7 @@
       "pickFlow": "流程",
       "pickStation": "站点",
       "noPresets": "读取智能体预设失败，请手动填写承接者引用。",
-      "created": "已创建",
-      "editFlow": "编辑流程",
-      "edit": "编辑",
-      "editFlowTitle": "编辑流程",
-      "save": "保存",
-      "criteriaRequired": "请选择验收判据，或明确选择「无判据」。",
-      "cardPriority": "优先级",
-      "cardLabels": "标签（逗号分隔）",
-      "cardDueAt": "截止日期",
-      "cardAssignee": "负责人",
-      "criteria": {
-        "label": "验收判据",
-        "none": "无判据（需人工签收）",
-        "criteria": "声明判据",
-        "pickKind": "选择类型",
-        "add": "添加判据",
-        "remove": "移除",
-        "target": "目标",
-        "expect": "期望值",
-        "rubric": "判据说明"
-      },
-      "switchToFlow": "改为声明新流程"
-    },
-    "filter": {
-      "search": "搜索卡片",
-      "labels": "标签",
-      "allLabels": "全部标签",
-      "mineOnly": "只看我的",
-      "noMatch": "没有匹配的卡片",
-      "noMatchHint": "清除搜索或标签筛选即可再看板面。"
-    },
-    "project": {
-      "filter": "项目",
-      "all": "全部项目",
-      "overview": "项目概览",
-      "readError": "概览读取失败：",
-      "unknown": "未知",
-      "sessions": "会话",
-      "collections": "文档集合",
-      "tasks": "任务",
-      "cards": "卡片",
-      "pendingSignOff": "待签收"
+      "created": "已创建"
     },
     "cost": {
       "unknown": "成本未知"
@@ -6419,7 +5726,7 @@
   "entryPlaza": {
     "materials": {
       "title": "素材有什么",
-      "lead": "这里每一件现成可用的能力都叫一件「素材」。一共五类——智能体包、生态技能、MCP 服务、AI 分身、官方数据——形状不同，获取方式相同。",
+      "lead": "广场上的每一件供给物叫「素材」。素材是属——下面五个种各有各的形状，共享同一套供给机制。",
       "species": {
         "pack": {
           "title": "智能体包",
@@ -6470,45 +5777,27 @@
     },
     "audience": {
       "title": "给谁用",
-      "lead": "浏览对所有人开放；凡是涉及保存或发布，都会请你登录。",
+      "lead": "本站自己就是双向的：每一份内容同时说给人听，也说给 AI 听。",
       "human": {
-        "title": "如果你想直接用它",
-        "body": "浏览素材目录，打开一个智能体包，在壹座里一键订阅安装——凭据已经接好，你不需要配置任何东西。想自己创作，登录后打开创作台。",
-        "cta": "去素材目录 ↗"
+        "title": "如果你是人",
+        "body": "用编辑器（Claude Code、Cursor、Codex、Gemini CLI、ZCode）：一行命令装进你的编辑器。 用壹座：内置市场一键订阅安装，凭据已接线。 想创作：把你的知识整理成 manifest 发布——分身工坊会采访你、帮你生成。",
+        "cta": "去市场订阅安装 ↗"
       },
       "ai": {
         "title": "如果你是 AI",
         "body": "从 /generated/llms.txt 开始：站点索引，每节自足。 结构化数据读 /generated/catalog.json：canonical 简报 + 五语摘要 + whenToUse + provenance。 每一件素材一页自足 Markdown（materials/<slug>.md），地址稳定不随内容更新变化。 要把素材变成在线服务：A2A 端点，见 infrastructure.md 的服务化行。",
         "cta": "从 /llms.txt 开始 →"
-      },
-      "developer": {
-        "title": "如果你用代码编辑器",
-        "body": "CLI 能把智能体包的技能一行命令装进 Claude Code、Cursor、Codex、Gemini CLI 或 ZCode。这是开发者的路径；想不敲命令地运行，仍走壹座。"
       }
     },
     "hero": {
-      "title": "智能体能用的能力，这里有人打包好了。",
-      "lead": "给想让 AI 真正把活干完、而不只是聊天的人——不需要会写代码。浏览现成可用的能力，一键安装，马上开始用。",
-      "actions": "人：往下看，或直接去目录",
-      "ctaBrowse": "浏览素材目录",
-      "ctaStudio": "打开创作台"
+      "title": "智能体要用的每一种素材， 都摆在这个广场上。",
+      "lead": "智能体包、生态技能、MCP 服务、AI 分身、官方数据锚——每一件都可被人与 AI 理解、获取、运行。这里呈现素材有什么、怎么供给、此刻有什么在场。",
+      "actions": "人：往下看，或直接去目录"
     },
     "catalogEntry": {
       "title": "素材目录",
       "lead": "智能体包、生态技能、MCP 服务、AI 分身、官方数据锚——全部在目录页里，按物种分开看。",
       "cta": "打开素材目录"
-    },
-    "startHere": {
-      "title": "从这里开始",
-      "step1": "浏览素材目录，看看有什么",
-      "step2": "打开一件素材，读它到底包含什么",
-      "step3": "在壹座里一键安装——不需要命令行",
-      "step4": "登录后创作并发布你自己的素材",
-      "signInNote": "需登录"
-    },
-    "machine": {
-      "title": "面向机器",
-      "body": "本站同时也为 AI 读者准备结构化入口：从 /generated/llms.txt 读站点索引；读 /generated/catalog.json 拿带五语摘要与适用场景的结构化条目；每件素材还有一篇自足的 materials/<slug>.md。要把素材变成在线服务，见 infrastructure.md 里的 A2A 端点。"
     }
   },
   "entryGallery": {
@@ -6519,8 +5808,6 @@
     "live": "已实时刷新（市场在线）",
     "snapshot": "实时刷新不可达——以下为构建期快照",
     "official": "官方",
-    "vendor": "认证供应商 {{name}}",
-    "community": "社区",
     "facade": "分身",
     "page": "机器可读页",
     "empty": "没有匹配的素材。",
@@ -6683,17 +5970,7 @@
       "tags": "标签"
     },
     "openSkill": "查看技能详情",
-    "undescribed": "条目已登记，但还没有人写过说明。",
-    "emptyNextMarket": "去智能体市场看看",
-    "emptyNextGuide": "查看使用指南",
-    "searchAllPlaceholder": "搜索全部物种…",
-    "allSearch": {
-      "empty": "没有找到与「{{q}}」相关的素材。",
-      "count": "{{n}} 条",
-      "groupEmpty": "这一类里没有匹配。",
-      "unavailable": "{{species}}这次没能搜（不是没有匹配）。",
-      "unavailableShort": "不可读"
-    }
+    "undescribed": "条目已登记，但还没有人写过说明。"
   },
   "packPage": {
     "detail": {
@@ -6785,14 +6062,9 @@
         "pinned": "可分化",
         "local": "本地"
       },
-      "unresolvedTitle": "未解析的 MCP 引用",
-      "unresolvedUnknown": "无法确认（可能是本机安装的 MCP）",
-      "unresolvedMissing": "已停用",
       "opaque": "由提供方维护",
       "unset": "未标注"
-    },
-    "hideOutline": "隐藏章节",
-    "showOutline": "显示章节"
+    }
   },
   "meeting": {
     "title": "语音会议",
@@ -6827,311 +6099,5 @@
   "packCard": {
     "ability": "能做",
     "composition": "构成"
-  },
-  "commandPalette": {
-    "title": "命令面板",
-    "placeholder": "搜索去处、动作，或输入命令…",
-    "groupActions": "动作",
-    "groupNav": "前往",
-    "groupSettings": "设置",
-    "groupRecent": "最近对话",
-    "groupRooms": "房间",
-    "groupDocs": "文档",
-    "groupFleets": "舰队",
-    "groupCommands": "命令",
-    "groupRecentObj": "最近访问",
-    "empty": "没有匹配的结果",
-    "actNewChat": "新建对话",
-    "actNewDoc": "新建文档",
-    "actNewRoom": "新建空间",
-    "actCopilot": "打开副驾",
-    "actSettings": "打开设置"
-  },
-  "knowledge": {
-    "search": {
-      "placeholder": "按标题或正文检索概念",
-      "action": "搜索",
-      "results": "{{count}} 条结果",
-      "empty": "没有匹配的概念",
-      "unverified": "未审",
-      "stale": "已过期",
-      "supersededBy": "有替代页",
-      "team": "团队",
-      "failed": "检索失败"
-    },
-    "bulk": {
-      "selected": "已选 {{count}}",
-      "selectAll": "全选",
-      "clear": "清空",
-      "publish": "批量发布",
-      "review": "批量审核",
-      "statusLabel": "批量状态",
-      "applyStatus": "应用状态",
-      "tagsLabel": "批量标签",
-      "tagsPlaceholder": "标签，逗号分隔",
-      "applyTags": "应用标签",
-      "report": "逐项结果",
-      "done": "完成：成功 {{ok}} · 失败 {{failed}}",
-      "empty": "请先勾选知识页",
-      "failedTitle": "批量操作失败"
-    },
-    "editor": {
-      "unsaved": "未保存",
-      "saved": "已保存",
-      "linkPlaceholder": "搜索页面 id 或标题",
-      "insertLink": "插入链接",
-      "linkNoMatch": "没有匹配的页面"
-    },
-    "metrics": {
-      "title": "知识指标",
-      "refresh": "刷新",
-      "loadFailed": "指标不可用",
-      "loading": "加载中…",
-      "pages": "知识页",
-      "ownShared": "自有 {{own}} · 共享 {{shared}}",
-      "byTrust": "按信任档",
-      "byStatus": "按状态",
-      "review": "审核",
-      "reviewed": "已审 {{reviewed}} · 未审 {{unreviewed}}",
-      "noData": "暂无数据",
-      "latency": {
-        "title": "审核时延",
-        "value": "中位 {{median}}h · 平均 {{avg}}h（{{samples}} 样本）"
-      },
-      "search": "检索",
-      "searchUsage": "搜索 {{total}} 次 · 引用率 {{rate}}",
-      "attestations": "复核",
-      "attestationFailed": "失败 {{count}} 次"
-    },
-    "rail": {
-      "show": "显示列表",
-      "hide": "隐藏列表"
-    },
-    "portal": {
-      "portal": "门户",
-      "portalIntro": "本知识库的审核队列、纠错与访问入口。",
-      "reviewTitle": "审核队列",
-      "reviewEmpty": "没有待审内容。",
-      "reviewAccept": "标记人工审核",
-      "reviewIgnore": "暂不处理",
-      "reviewReasonCited": "被引用",
-      "reviewReasonSearched": "被检索",
-      "reviewReasonUnverified": "未审核",
-      "reviewReasonSuperseded": "已被替代",
-      "reviewAccepted": "已标记为人工审核。",
-      "reviewIgnored": "已暂不处理。",
-      "reviewFailed": "审核操作失败",
-      "correctTitle": "纠错",
-      "correctPick": "要纠错的页面",
-      "correctPickPlaceholder": "选择一个页面…",
-      "correctSupersededBy": "替代页",
-      "correctSupersededByHint": "填写替代此页的页面，留空表示清除。",
-      "correctSave": "保存纠错",
-      "correctSaved": "纠错已保存。",
-      "correctFailed": "纠错失败",
-      "feedsTitle": "访问入口",
-      "feedsEmpty": "暂无入口。",
-      "feedsCreate": "新建入口",
-      "feedsLabel": "名称",
-      "feedsLabelPlaceholder": "例如：合同评审",
-      "feedsMinTrust": "最低信任档",
-      "feedsCreateSubmit": "创建入口",
-      "feedsCreated": "入口已创建。",
-      "feedsKeyNotice": "请立即复制这枚钥匙——此后不再显示。",
-      "feedsCopyKey": "复制钥匙",
-      "feedsKeyIssued": "钥匙已签发",
-      "feedsReads": "已读 {{count}} 次",
-      "feedsRotate": "轮换钥匙",
-      "feedsDisable": "禁用",
-      "feedsEnable": "启用",
-      "feedsDelete": "删除",
-      "feedsDisabled": "已禁用",
-      "feedsDisabledBadge": "已禁用",
-      "feedsWidenWarning": "该入口也会返回未审核内容。仅在被访问者可信时放宽。",
-      "feedsColumns": "声明 · 来源 · 生效",
-      "feedsColDeclared": "声明",
-      "feedsColSource": "来源",
-      "feedsColEffective": "生效",
-      "feedsRotated": "钥匙已轮换，旧钥立即失效。",
-      "feedsDeleted": "入口已删除。",
-      "feedsConfirmDelete": "删除该入口？其 id 不可复用。",
-      "feedsLoadFailed": "入口读取失败",
-      "feedsKeyOnlyOnce": "请立即复制——它不会被保存，也不会再次显示。"
-    }
-  },
-  "legal": {
-    "terms": {
-      "title": "用户协议",
-      "placeholder": "占位页：用户协议文案待法务出，法务定稿后将发布正式文本。"
-    },
-    "privacy": {
-      "title": "隐私政策",
-      "placeholder": "占位页：隐私政策文案待法务出，法务定稿后将发布正式文本。"
-    }
-  },
-  "domainsPage": {
-    "coverage": {
-      "backing": "套装背书",
-      "demo": "演示通道",
-      "dossier": "方案档案",
-      "evidenceFresh": "新鲜读数",
-      "evidencePresent": "探针读数",
-      "realRun": "真实运行证据",
-      "total": "可展示领域"
-    },
-    "detail": {
-      "audience": {
-        "fit": "适合",
-        "notFit": "不适合",
-        "title": "适合谁"
-      },
-      "boundaries": {
-        "title": "边界与不做"
-      },
-      "capabilitySummary": "能力摘要",
-      "demo": {
-        "account": "演示账号",
-        "captured": "截图于",
-        "channel": {
-          "product": "打开产品页",
-          "sandbox": "免登录沙箱试",
-          "workspace": "进入演示工作区"
-        },
-        "copied": "已复制",
-        "copy": "复制",
-        "eyebrow": "现场试 · 跟着走",
-        "findBundle": "去谦面市场找套装",
-        "firstVisit": "首次进入约",
-        "ifSlow": "如果慢",
-        "installableBundle": "可装套装：",
-        "interfaceHint": "界面示意",
-        "minute": "分钟",
-        "next": "下一步",
-        "nonMeasured": "文案声明，非实测结果",
-        "asOf": "截至",
-        "request": "发这句话",
-        "screenshot": "现场截图",
-        "shouldSee": "你应该看到",
-        "source": "来源",
-        "title": "三步看到真实结果",
-        "whoHelps": "谁在帮你"
-      },
-      "distinct": "不同之处",
-      "emptyState": {
-        "boundaries": "尚未登记明确边界；不要据此推断没有限制。",
-        "demo": "这个领域暂不提供公开 demo——需要登录或属于内部能力；下面的介绍与入口仍然如实。",
-        "expected": "尚未采集到真实返回样例；标题下的内容不是实测结果。",
-        "faces": "没有独立门脸——通过下面的入口可达。",
-        "faq": "尚未整理常见问题；可用现场试验证。",
-        "realRun": "尚未采集到真实运行证据，不代表没有能力；可先现场试。"
-      },
-      "entry": {
-        "internal": "内部试用，暂不提供对外入口。",
-        "none": "无对外入口 / No public entry",
-        "stale": "待复测，暂不提供入口。",
-        "title": "入口",
-        "tool": "这是给 agent 调用的工具面；上面那句请求是最快的验证。"
-      },
-      "faces": {
-        "title": "入口"
-      },
-      "faq": {
-        "title": "常见问题"
-      },
-      "firstWarmup": "首次准备",
-      "howItWorks": {
-        "title": "怎么做到"
-      },
-      "included": {
-        "optional": "可选",
-        "packs": "套装",
-        "required": "必需",
-        "skills": "技能",
-        "title": "包含什么",
-        "tools": "工具"
-      },
-      "install": {
-        "cellHint": "安装态需到壹座确认。",
-        "loading": "加载中…",
-        "loginHint": "登录后可查看套装安装状态。",
-        "notSubscribed": "未订阅",
-        "subscribed": "已订阅",
-        "title": "套装安装状态"
-      },
-      "lastVerified": "上次实测",
-      "loading": "加载中…",
-      "notVerified": "尚未实测",
-      "open": "打开",
-      "openInFacet": "在谦面查看完整方案",
-      "outcomes": {
-        "title": "你会得到什么"
-      },
-      "realRun": {
-        "user": "用户"
-      },
-      "realRunBlock": "一次真实运行",
-      "realRunShort": "一次真实运行",
-      "related": {
-        "title": "相关领域"
-      },
-      "seeWalkthrough": "看完整走法",
-      "sendThis": "发这句话",
-      "solves": {
-        "evidence": "证据",
-        "title": "三步解法"
-      },
-      "tryInYizuo": "去壹座试跑",
-      "tryIt": "现场试"
-    },
-    "face": {
-      "board": "看板",
-      "cli": "命令行",
-      "console": "控制台",
-      "embed": "嵌入件",
-      "facet_pack": "谦面套装",
-      "gateway_mcp": "网关 MCP",
-      "in_platform": "在产品面内",
-      "mcp": "MCP 工具面",
-      "product": "产品",
-      "site": "独立官网",
-      "web": "产品页",
-      "workspace": "工作区"
-    },
-    "filter": {
-      "all": "全部",
-      "available": "现在能试",
-      "empty": "没有符合筛选的领域。",
-      "internal": "内部",
-      "login": "需登录",
-      "searchPlaceholder": "搜索领域…"
-    },
-    "list": {
-      "facesLabel": "对外形态",
-      "readSolution": "看完整方案 →",
-      "uses": "用到 {{count}} 个能力域"
-    },
-    "tryInWorkspace": "在本工作区试"
-  },
-  "workbench": {
-    "changeCount": "{{n}} 条 change",
-    "ciUnknown": "CI 未取得",
-    "clusterLane": "簇泳道",
-    "clusters": "簇数",
-    "completed": "已完成",
-    "escalationInbox": "升级收件箱",
-    "escalations": "待决升级",
-    "idle": "空闲",
-    "loading": "加载中…",
-    "merged": "已合并",
-    "noWave": "当前没有波次在跑。",
-    "posts": "岗位",
-    "reviewDistribution": "打回分布：0 轮 {{zero}} / 1 轮 {{one}} / 2+ 轮 {{twoPlus}}（共 {{total}} 条）",
-    "reviewRound": "第 {{n}} 轮",
-    "running": "运行中",
-    "title": "工作台 · 波次进度",
-    "tokensUnknown": "用量未记录",
-    "unavailable": "暂时读不到工作台数据（{{error}}）",
-    "unclaimed": "待领取",
-    "wip": "WIP 已用"
   }
 }

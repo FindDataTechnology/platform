@@ -4,7 +4,7 @@
 // channels that actually work for the domain.
 import { useEffect, useState } from "react";
 import { Compass, Copy, Download, ExternalLink, Loader2 } from "lucide-react";
-import { packLabels, type DomainPayload } from "@/lib/domainsRender";
+import type { DomainPayload } from "@/lib/domainsRender";
 import { installPack, listInstalledPacks, listPacks, subscribePack } from "@/lib/packs-api";
 
 const SANDBOX = "https://demo.finddatatech.cloud";
@@ -28,7 +28,7 @@ export function DomainGuide({ domainId, onPrefill }: { domainId: string; onPrefi
   // this cell. If it is installable, offer one explicit install; if the caller
   // lacks the group, the failure is shown rather than hidden behind a dead link.
   useEffect(() => {
-    const names = packLabels(data?.domains.find((x) => x.id === domainId)?.backing ?? null);
+    const names: string[] = data?.domains.find((x) => x.id === domainId)?.backing?.packs ?? [];
     if (!names.length) {
       setPackState("idle");
       return;
@@ -231,7 +231,7 @@ export function DomainGuide({ domainId, onPrefill }: { domainId: string; onPrefi
         {d.backing?.packs?.length ? (
           <span className="text-muted-foreground">
             {zh ? "可装套装：" : "Installable bundle: "}
-            {packLabels(d.backing).map((p) => <strong key={p} className="mr-1">{p}</strong>)}
+            {d.backing.packs.map((p) => <strong key={p} className="mr-1">{p}</strong>)}
           </span>
         ) : null}
       </div>

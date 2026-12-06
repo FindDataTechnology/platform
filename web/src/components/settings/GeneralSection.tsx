@@ -38,7 +38,7 @@ export function GeneralSection() {
               className={cn(
                 "rounded px-3 py-1.5 text-xs transition-colors",
                 theme === opt
-                  ? "bg-primary/12 font-medium text-primary"
+                  ? "bg-primary-deep text-primary-foreground"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >

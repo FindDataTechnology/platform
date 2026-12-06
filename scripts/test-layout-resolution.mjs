@@ -13,47 +13,17 @@ import {
   NAV_SURFACES,
   SETTINGS_SURFACES,
   AGENTS_TAB_SURFACES,
-  MERGED_SURFACE_CONTAINERS,
-  SURFACE_CONTAINERS,
   factoryPreset,
   parseHiddenSource,
   parsePresetSource,
   predicateAllows,
   registryFor,
-  resolveContainer as resolveContainerBase,
-  resolveLayout as resolveLayoutBase,
+  resolveContainer,
+  resolveLayout,
   validatePreset,
-  declaredSurfaces,
 } from "../packages/core/src/lib/surfaces.ts";
-import { validateSurfacesSection } from "../lib/pack-manifest.js";
 
-// The default deployment installs the `knowledge`, `memory`, and `zhiyu`
-// bootstrap packs, so every resolution in this file models that: all three are
-// pack-declared (not reserved) yet present. Thread their declared surfaces
-// through every call so the baselines below stay the historical list item-for-item.
-const DECLARED = declaredSurfaces([
-  { manifest: { surfaces: [{ container: "nav", slug: "knowledge", i18nKey: "nav.knowledge", route: "/knowledge" }] } },
-  { manifest: { surfaces: [{ container: "nav", slug: "memory", i18nKey: "nav.memory", route: "/memory" }] } },
-  { manifest: { surfaces: [{ container: "nav", slug: "zhiyu", i18nKey: "nav.zhiyu", route: "/zhiyu" }] } },
-]);
-const resolveLayout = (layers, facts = {}) => resolveLayoutBase(layers, facts, DECLARED);
-const resolveContainer = (container, layers) => resolveContainerBase(container, layers, DECLARED);
-
-// Two orders, both real: the REGISTRY (reserved + declared appended) puts a
-// pack-declared slug last; the RESOLVED default puts it where the factory
-// preset names it (knowledge after `chat`, memory after `resources`, zhiyu
-// after `channels`). Kept apart so each assertion states its truth.
-const REGISTRY_NAV = NAV_SURFACES.map((s) => s.slug).concat("knowledge", "memory", "zhiyu");
-const ALL_NAV = (() => {
-  const base = NAV_SURFACES.map((s) => s.slug);
-  const out = [];
-  for (const slug of base) {
-    if (slug === "resources") out.push("knowledge", "resources", "memory");
-    else if (slug === "channels") out.push("channels", "zhiyu");
-    else out.push(slug);
-  }
-  return out;
-})();
+const ALL_NAV = NAV_SURFACES.map((s) => s.slug);
 const ALL_SETTINGS = SETTINGS_SURFACES.map((s) => s.slug);
 const ALL_TABS = AGENTS_TAB_SURFACES.map((s) => s.slug);
 
@@ -61,7 +31,7 @@ const ALL_TABS = AGENTS_TAB_SURFACES.map((s) => s.slug);
 // workspace owns the authoring surface; /blueprints redirects). The registry
 // slug STAYS (stored presets + deep links keep validating) — so the factory
 // baseline is the registry list minus that one entry, not the raw registry.
-const FACTORY_NAV = FACTORY_PRESETS[FACTORY_PRESET_SLUG].nav.filter((s) => s !== "blueprints");
+const FACTORY_NAV = ALL_NAV.filter((slug) => slug !== "blueprints");
 
 // ── Factory baseline ────────────────────────────────────────────────────────
 
@@ -74,24 +44,6 @@ test("factory preset baseline: nav/settings full; agentsTabs are the five materi
   // resolvable via SURFACE_SLUG_ALIASES but render no tab.
   assert.deepEqual(p.agentsTabs, ["agents", "tools", "skills", "plugins", "mine"]);
   assert.equal(ALL_TABS.includes("apps"), false);
-});
-
-test("factory preset names memory and zhiyu at their historical positions", () => {
-  // graduate-memory-and-zhiyu-surfaces: both left RESERVED_SURFACES, so the
-  // preset must name them explicitly or the default nav silently loses them.
-  assert.deepEqual(FACTORY_PRESETS[FACTORY_PRESET_SLUG].nav, [
-    "inbox", "chat", "knowledge", "resources", "memory", "agents", "tuning",
-    "fleets", "machines", "flows", "fleet", "tasks", "apps", "channels", "zhiyu",
-  ]);
-});
-
-test("without bootstrap declarations memory and zhiyu vanish from the nav", () => {
-  // The new failure mode: no bootstrap install ⇒ no declaration ⇒ no entry
-  // (not a ghost entry whose route 404s). Logged behaviour change.
-  const r = resolveLayoutBase({ deployment: { preset: factoryPreset(FACTORY_PRESET_SLUG) } }, {});
-  assert.equal(r.nav.includes("memory"), false);
-  assert.equal(r.nav.includes("zhiyu"), false);
-  assert.ok(r.nav.includes("resources"), "reserved entries stay");
 });
 
 test("stored presets referencing legacy agentsTabs slugs degrade safely", () => {
@@ -112,7 +64,7 @@ test("stored presets referencing legacy agentsTabs slugs degrade safely", () => 
 
 test("no layers resolves to the registry order", () => {
   const r = resolveLayout({});
-  assert.deepEqual(r.nav, REGISTRY_NAV);
+  assert.deepEqual(r.nav, ALL_NAV);
   assert.deepEqual(r.settings, ALL_SETTINGS);
   assert.deepEqual(r.agentsTabs, ALL_TABS);
 });
@@ -267,7 +219,7 @@ test("a preset that would blank a container is ignored", () => {
   const r = resolveLayout({
     deployment: { preset: { version: 1, nav: [] } },
   });
-  assert.deepEqual(r.nav, REGISTRY_NAV);
+  assert.deepEqual(r.nav, ALL_NAV);
 });
 
 test("stale slugs in a layer are ignored, never fatal", () => {
@@ -323,36 +275,7 @@ test("parseHiddenSource accepts arrays and JSON strings, rejects the rest", () =
 });
 
 test("registryFor returns the canonical list per container", () => {
-  assert.deepEqual(registryFor("nav", DECLARED).map((s) => s.slug), REGISTRY_NAV);
+  assert.deepEqual(registryFor("nav").map((s) => s.slug), ALL_NAV);
   assert.deepEqual(registryFor("settings").map((s) => s.slug), ALL_SETTINGS);
   assert.deepEqual(registryFor("agentsTabs").map((s) => s.slug), ALL_TABS);
-});
-
-const surfaceEntry = (container, slug) => ({ container, slug, i18nKey: `${container}.${slug}`, route: `/${slug}` });
-
-test("MERGED_SURFACE_CONTAINERS is exactly what registryFor merges", () => {
-  assert.deepEqual(MERGED_SURFACE_CONTAINERS, ["nav"]);
-  for (const container of SURFACE_CONTAINERS) {
-    const merged = registryFor(container, [surfaceEntry(container, "knowledge")]).some((e) => e.slug === "knowledge");
-    assert.equal(merged, MERGED_SURFACE_CONTAINERS.includes(container), `${container} merge must match the declared set`);
-  }
-});
-
-test("validateSurfacesSection accepts a nav declaration (positive)", () => {
-  assert.deepEqual(validateSurfacesSection([surfaceEntry("nav", "knowledge")]), []);
-});
-
-test("validateSurfacesSection rejects inert settings/agentsTabs containers (negative)", () => {
-  for (const container of ["settings", "agentsTabs"]) {
-    const errors = validateSurfacesSection([surfaceEntry(container, "knowledge")]);
-    const unsupported = errors.find((e) => e.code === "surfaces_container_unsupported");
-    assert.ok(unsupported, `${container} declaration must be rejected`);
-    assert.match(unsupported.error, /not supported for pack declarations.*ignored/);
-  }
-});
-
-test("validateSurfacesSection keeps surfaces_bad_container for unknown containers", () => {
-  const errors = validateSurfacesSection([surfaceEntry("bogus", "knowledge")]);
-  assert.ok(errors.some((e) => e.code === "surfaces_bad_container"));
-  assert.ok(!errors.some((e) => e.code === "surfaces_container_unsupported"));
 });

@@ -16,9 +16,6 @@
 // pool as Settings), DELETE /api/machines/:id (unbind).
 
 import { PageShell } from "@/components/ui/page-shell";
-import { Button } from "@/components/ui/button";
-import { EmptyState, ErrorState } from "@/components/ui/states-kit";
-import { Laptop } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { QrCode } from "@/components/settings/QrCode";
@@ -70,10 +67,6 @@ interface MachineDetail {
     deployments: DeploymentRow[];
     agents: { key: string; state: string; port: number | null; version: number | null }[];
     merge: { desiredVersionSeen: number | null; rejects?: { agentPath: string; code: string }[] } | null;
-    // Shared workspace (openspec: shared-agent-workspace 2.3): the effective
-    // workspace this machine converged on, and the claim snapshot it reported.
-    workspace?: { root: string; members: string[] } | null;
-    workspace_claims?: { unit: string; holder: string | null; state: string; age: number | null }[];
   } | null;
   desired: { version: number; entries: DesiredEntry[]; updatedAt: number | null };
   health: Health;
@@ -117,7 +110,6 @@ const ALERT_KEYS: Record<string, string> = {
   crash_loop: "machines.alerts.crashLoop",
   pull_failures: "machines.alerts.pullFailures",
   merge_rejects: "machines.alerts.mergeRejects",
-  workspace_claim: "machines.alerts.workspaceClaim",
 };
 
 function clock(seconds: number): string {
@@ -192,41 +184,23 @@ function historyCopy(e: HistoryEvent, t: (k: string, o?: Record<string, unknown>
 
 function HistoryTimeline({ deviceId, t }: { deviceId: string; t: (k: string, o?: Record<string, unknown>) => string }) {
   const [events, setEvents] = useState<HistoryEvent[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const [reload, setReload] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reload is the retry trigger, not a value this effect reads.
   useEffect(() => {
     let alive = true;
     setEvents(null);
-    setError(null);
     setExpanded(false);
     fetch(`/api/machines/${encodeURIComponent(deviceId)}/history`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((doc) => {
         if (alive) setEvents(Array.isArray(doc.history) ? doc.history : []);
       })
-      .catch((e) => {
-        // A failed read is not "no events": keep the error, never the empty copy.
-        if (alive) {
-          setEvents([]);
-          setError((e as Error).message);
-        }
+      .catch(() => {
+        if (alive) setEvents([]);
       });
     return () => {
       alive = false;
     };
-  }, [deviceId, reload]);
-  if (error) {
-    return (
-      <ErrorState
-        message={t("machines.history.loadFailed", { error })}
-        onRetry={() => setReload((n) => n + 1)}
-        retryLabel={t("common.retry")}
-        data-testid="machine-history-error"
-      />
-    );
-  }
+  }, [deviceId]);
   if (events === null) {
     return <p className="text-xs text-muted-foreground">{t("machines.history.loading")}</p>;
   }
@@ -340,7 +314,7 @@ function PairingDialog({ onClose, t }: { onClose: () => void; t: (k: string, o?:
   const secondsLeft = expiresAt ? Math.max(0, Math.ceil((expiresAt - tick) / 1000)) : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim backdrop-blur-sm" onClick={onClose} data-testid="machine-pair-overlay">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose} data-testid="machine-pair-overlay">
       <div className="w-full max-w-md space-y-4 rounded-lg border border-border bg-background p-6" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-base font-semibold">{t("machines.pair.title")}</h2>
         {mintState === "signed-out" ? (
@@ -543,24 +517,33 @@ export function MachinesPage() {
       actions={
         <div className="flex items-center gap-2">
           {isAdminView && <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">{t("machines.adminView")}</span>}
-          <Button onClick={() => setPairing(true)} data-testid="machine-add">
+          <button
+            type="button"
+            className="rounded bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+            onClick={() => setPairing(true)}
+            data-testid="machine-add"
+          >
             {t("machines.pair.add")}
-          </Button>
+          </button>
         </div>
       }
     >
 
       {rosterCode ? (
-        <div className="rounded-lg border border-border bg-muted/40 p-4 text-sm text-muted-foreground" data-testid="machines-error">
+        <div className="rounded border border-border p-6 text-sm text-muted-foreground" data-testid="machines-error">
           {t("machines.rosterError")}
         </div>
       ) : !machines || machines.length === 0 ? (
-        <div data-testid="machines-empty">
-          <EmptyState
-            icon={<Laptop className="h-7 w-7" aria-hidden="true" />}
-            title={t("machines.empty")}
-            action={<Button onClick={() => setPairing(true)} data-testid="machines-empty-pair">{t("machines.pair.emptyCta")}</Button>}
-          />
+        <div className="rounded border border-border p-6 text-sm text-muted-foreground" data-testid="machines-empty">
+          <p>{t("machines.empty")}</p>
+          <button
+            type="button"
+            className="mt-3 rounded bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+            onClick={() => setPairing(true)}
+            data-testid="machines-empty-pair"
+          >
+            {t("machines.pair.emptyCta")}
+          </button>
         </div>
       ) : (
         <ul className="space-y-2" data-testid="machines-list">
@@ -671,35 +654,6 @@ export function MachinesPage() {
                             </li>
                           ))}
                         </ul>
-                      )}
-                    </section>
-
-                    <section data-testid="machine-workspace">
-                      <h3 className="mb-2 text-sm font-medium">{t("machines.workspace.title")}</h3>
-                      {detail.detail.workspace ? (
-                        <>
-                          <p className="text-xs text-muted-foreground" data-testid="machine-workspace-root">
-                            {t("machines.workspace.root")}: <span className="font-mono">{detail.detail.workspace.root}</span>
-                            {detail.detail.workspace.members.length > 0 ? ` · ${t("machines.workspace.members")}: ${detail.detail.workspace.members.join(", ")}` : ""}
-                          </p>
-                          {detail.detail.workspace_claims && detail.detail.workspace_claims.length > 0 ? (
-                            <ul className="mt-2 space-y-1" data-testid="machine-workspace-claims">
-                              {detail.detail.workspace_claims.map((c) => (
-                                <li key={c.unit} className="flex items-center justify-between rounded border border-border px-3 py-2 text-sm" data-state={c.state}>
-                                  <span className="truncate font-mono text-xs">{c.unit}</span>
-                                  <span className="text-xs text-muted-foreground">
-                                    {c.holder ?? "—"} · <span className={c.state === "running" ? "" : "text-warning"}>{t(`machines.workspace.claimState.${c.state}`)}</span>
-                                    {c.age != null ? ` · ${clock(c.age)}` : ""}
-                                  </span>
-                                </li>
-                              ))}
-                            </ul>
-                          ) : (
-                            <p className="mt-2 text-xs text-muted-foreground">{t("machines.workspace.noClaims")}</p>
-                          )}
-                        </>
-                      ) : (
-                        <p className="text-xs text-muted-foreground">{t("machines.workspace.none")}</p>
                       )}
                     </section>
 

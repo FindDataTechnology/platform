@@ -21,10 +21,6 @@
 
 import * as dbModule from "../db.js";
 import * as engine from "../task-engine.js";
-// The unevaluable predicate's ONE home: the tuning page imports the same file.
-import { unevaluableReasonOf } from "../packages/core/src/lib/skill-eval-status.ts";
-// Re-exported for existing importers (test/owner-inbox-stale.test.mjs).
-export { unevaluableReasonOf };
 import { getFleetDatabase } from "./routes/fleets-db.js";
 import { listPendingForOwner } from "./input-requests.js";
 import { skillEvolutionStore } from "./skill-evolution.js";
@@ -47,27 +43,6 @@ export const LANE_IDS = Object.freeze([
 ]);
 
 const BUCKETS = Object.freeze({ WAITING: "waiting", INFLIGHT: "inflight", CONTEXT: "context" });
-
-// ── staleness (age-and-batch-inbox-stale-items) ──────────────────────────────
-//
-// Pure read-face derivation, no storage change: an item's age is its own
-// submittedAt, nothing else. Boundaries: <7d new, 7–30d stale, >30d ancient.
-// A missing timestamp is never called ancient — it is simply unknown age.
-export const STALE_DAYS = 7;
-export const ANCIENT_DAYS = 30;
-export function stalenessOf(submittedAt, now = Date.now()) {
-  // Lanes disagree on the timestamp type: notifications store TEXT
-  // (row.created_at), decisions use epoch ms. Normalize both, or every
-  // string-stamped item silently reads "new" forever.
-  const ms = typeof submittedAt === "number" ? submittedAt : Date.parse(submittedAt);
-  if (!Number.isFinite(ms)) return { ageDays: null, staleness: "new" };
-  const ageDays = Math.floor((now - ms) / 86_400_000);
-  const staleness = ageDays > ANCIENT_DAYS ? "ancient" : ageDays >= STALE_DAYS ? "stale" : "new";
-  return { ageDays, staleness };
-}
-
-// An evaluation that cannot run has a reason saying so. `unevaluableReasonOf`
-// lives in packages/core so the tuning page reads the same rule (see import).
 
 // ── consequence text ────────────────────────────────────────────────────────
 //
@@ -110,20 +85,8 @@ export function consequenceFor({ itemType, detail, memberTitle, memberTargetKind
     case "config-change": {
       const summary = detail?.changes ? Object.keys(detail.changes).join(", ") : null;
       return {
-        approvedEffect: `批准后：为当前部署铸成新版本并写入轴迭代行；链路失败会在后台留审计，不会回滚已批准的结论。${summary ? `改动键：${summary}。` : ""}`,
+        approvedEffect: `批准后：现役集群导出为模板 → 铸成下一版 → 上架市场；订阅该模板的集群只收到「新版可用」提示，不会被自动迁移。${summary ? `改动键：${summary}。` : ""}`,
         boundFields: ["detail.changes", "detail.settlement"],
-      };
-    }
-    case "steward-proposal": {
-      // 主理人周扫的选货/进化提议没有 approval 回调（detail 里没有可执行的身份：
-      // 老条目连 entryId 都没落，市场条目本身是 MCP server 名而非 pack）。所以
-      // 它是「建议」不是「裁决」——绝不给可点的批准按钮，否则批准=迁移状态但没有任何事发生。
-      const kind = detail?.kind ?? null;
-      const label = kind === "market" ? "市场选货建议" : kind === "failing-seat" ? "岗位失败建议" : "主理人建议";
-      return {
-        approvedEffect: `此${label}仅供知悉：批准不会自动改变现状（暂无自动落地通道）。如需处理请前往对应页面；可「忽略」把它移出队列。`,
-        boundFields: ["detail.kind"],
-        advisoryOnly: true,
       };
     }
     case "carrier-change": {
@@ -214,7 +177,7 @@ export function consequenceForTeamApproval(handle) {
 // Each returns a flat list of normalized items. Anything a lane cannot read
 // throws, and the builder turns that into a per-lane error — never a zero.
 
-export function fleetItem({ fleet, item, member, bucket, memberDeleted }) {
+function fleetItem({ fleet, item, member, bucket, memberDeleted }) {
   const consequence = consequenceFor({
     itemType: item.itemType,
     detail: item.detail,
@@ -224,23 +187,13 @@ export function fleetItem({ fleet, item, member, bucket, memberDeleted }) {
     options: item.options,
     resolution: item.resolution,
   });
-  // No approval callback ⇒ no approve button. `unknownType` (unrecognised
-  // itemType) and `advisoryOnly` (recognised but no executable landing) both
-  // suppress approve/amend; advisory items keep a defined way out (reject =
-  // dismiss), unknown items get no action at all.
-  const unknown = consequence.unknownType === true;
-  const advisory = consequence.advisoryOnly === true;
   const actions = [];
   if (bucket === BUCKETS.WAITING) {
-    if (advisory) {
-      actions.push({ op: "reject", label: "忽略", endpoint: `/api/fleets/${encodeURIComponent(fleet.id)}/decisions/${encodeURIComponent(item.id)}/reject`, method: "POST", bodyShape: { note: "string?" }, safe: false });
-    } else if (!unknown) {
-      actions.push(
-        { op: "approve", label: "批准所选", endpoint: `/api/fleets/${encodeURIComponent(fleet.id)}/decisions/${encodeURIComponent(item.id)}/approve`, method: "POST", bodyShape: { choice: "string", note: "string?" }, safe: false },
-        { op: "reject", label: "驳回", endpoint: `/api/fleets/${encodeURIComponent(fleet.id)}/decisions/${encodeURIComponent(item.id)}/reject`, method: "POST", bodyShape: { note: "string?" }, safe: false },
-        { op: "amend", label: "改批", endpoint: `/api/fleets/${encodeURIComponent(fleet.id)}/decisions/${encodeURIComponent(item.id)}/amend`, method: "POST", bodyShape: { choice: "string", note: "string?" }, safe: false },
-      );
-    }
+    actions.push(
+      { op: "approve", label: "批准所选", endpoint: `/api/fleets/${encodeURIComponent(fleet.id)}/decisions/${encodeURIComponent(item.id)}/approve`, method: "POST", bodyShape: { choice: "string", note: "string?" }, safe: false },
+      { op: "reject", label: "驳回", endpoint: `/api/fleets/${encodeURIComponent(fleet.id)}/decisions/${encodeURIComponent(item.id)}/reject`, method: "POST", bodyShape: { note: "string?" }, safe: false },
+      { op: "amend", label: "改批", endpoint: `/api/fleets/${encodeURIComponent(fleet.id)}/decisions/${encodeURIComponent(item.id)}/amend`, method: "POST", bodyShape: { choice: "string", note: "string?" }, safe: false },
+    );
   } else if (bucket === BUCKETS.CONTEXT && item.state === "expired") {
     actions.push({ op: "reopen", label: "重开", endpoint: `/api/fleets/${encodeURIComponent(fleet.id)}/decisions/${encodeURIComponent(item.id)}/reopen`, method: "POST", bodyShape: {}, safe: true });
   } else if (bucket === BUCKETS.INFLIGHT && item.state === "approved" && !memberDeleted) {
@@ -267,7 +220,7 @@ export function fleetItem({ fleet, item, member, bucket, memberDeleted }) {
     chain: item.detail?.chain ?? null,
     precedentGrade: item.precedentGrade ?? null,
     precedentGradeKind: gradeKind(item.precedentGradeNormalized ?? item.precedentGrade ?? null),
-    options: unknown || advisory ? [] : (item.options ?? []),
+    options: item.options ?? [],
     recommendation: item.recommendation ?? null,
     actions,
   };
@@ -401,10 +354,6 @@ function readSkillCandidates() {
     .map((c) => {
       const verdict = c.evalReport?.passed === true;
       const unevaluated = !c.evalReport || c.evalReport?.error != null;
-      const evalReason = c.evalReport?.reason ?? c.evalReport?.error ?? null;
-      // Missing scenario/evidence means the evaluation can never run — say so
-      // instead of leaving a dead "re-run" button on a candidate that can't.
-      const unevaluableReason = unevaluableReasonOf(c.evalReport, unevaluated);
       return {
         laneId: "skill-candidate",
         itemRef: c.id,
@@ -420,9 +369,8 @@ function readSkillCandidates() {
         consequence: consequenceForCandidate("skill", c).approvedEffect,
         evaluation: {
           status: c.status === "evaluated" && verdict ? "passed" : unevaluated ? "unevaluated" : "failed",
-          reason: evalReason,
+          reason: c.evalReport?.reason ?? c.evalReport?.error ?? null,
         },
-        ...(unevaluableReason ? { unevaluableReason } : {}),
         evidence: { description: c.description, evidence: c.evidence, evalReport: c.evalReport ?? null },
         actions: [
           ...(c.status === "evaluated"
@@ -442,8 +390,6 @@ function readPersonaCandidates() {
     .map((c) => {
       const verdict = c.evalReport?.passed === true;
       const unevaluated = !c.evalReport || c.evalReport?.error != null;
-      const evalReason = c.evalReport?.reason ?? c.evalReport?.error ?? null;
-      const unevaluableReason = unevaluableReasonOf(c.evalReport, unevaluated);
       return {
         laneId: "persona-candidate",
         itemRef: c.id,
@@ -459,9 +405,8 @@ function readPersonaCandidates() {
         consequence: consequenceForCandidate("persona", c).approvedEffect,
         evaluation: {
           status: c.status === "evaluated" && verdict ? "passed" : unevaluated ? "unevaluated" : "failed",
-          reason: evalReason,
+          reason: c.evalReport?.reason ?? c.evalReport?.error ?? null,
         },
-        ...(unevaluableReason ? { unevaluableReason } : {}),
         evidence: { current: c.current_persona, amended: c.amended_persona, evidence: c.evidence, evalReport: c.evalReport ?? null },
         actions: [
           ...(c.status === "evaluated"
@@ -745,7 +690,6 @@ export function buildInbox(user, { lanes = null, table = null } = {}) {
   const readers = table ?? laneTable(user);
   const out = [];
   const counts = { waiting: 0, inflight: 0 };
-  const now = Date.now();
   for (const id of wanted) {
     const read = readers[id];
     if (!read) {
@@ -762,9 +706,6 @@ export function buildInbox(user, { lanes = null, table = null } = {}) {
       const lane = { id, label: LANE_LABELS[id] ?? id, status: "ok", items };
       if (!Array.isArray(raw) && Number.isFinite(raw.omitted) && raw.omitted > 0) lane.omitted = raw.omitted;
       for (const it of items) {
-        // Age is derived here, once, so every client reads the same buckets
-        // and the server never has to explain why "7 days" differed per view.
-        Object.assign(it, stalenessOf(it.submittedAt ?? null, now));
         if (it.bucket === BUCKETS.WAITING) counts.waiting += 1;
         else if (it.bucket === BUCKETS.INFLIGHT) counts.inflight += 1;
       }

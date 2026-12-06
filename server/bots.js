@@ -1394,15 +1394,14 @@ function redactCredentials(message, credentials) {
 
 // Returns { ok: true } or { ok: false, reason, error }, with `reason` a stable
 // token the route maps to an HTTP status. Every attempt past authentication
-// writes exactly one audit row — length, never text — plus the owner it was for
-// and the lane that asked, when known.
-export async function relaySend(channel, rawText, { ownerEmail = null, initiator = "relay-token" } = {}) {
+// writes exactly one audit row — length, never text.
+export async function relaySend(channel, rawText) {
   const db = state.ctx?.db;
   const text = String(rawText ?? "");
   const chars = text.length;
   const audit = (outcome, botId, error) => {
     try {
-      db?.insertRelayLog({ channel, botId, textChars: chars, outcome, error, ownerEmail, initiator });
+      db?.insertRelayLog({ channel, botId, textChars: chars, outcome, error });
     } catch (e) {
       console.warn(`[bots] relay audit write failed: ${e.message}`);
     }
@@ -1477,26 +1476,4 @@ export async function relaySend(channel, rawText, { ownerEmail = null, initiator
     console.warn(`[bots] relay outbound ledger write failed: ${e.message}`);
   }
   return { ok: true };
-}
-
-// Owner-scoped notify (notification-channel-binding): deliver to every channel
-// the owner bound (bot_channels.owner_email), reusing relaySend per channel.
-export async function relaySendForOwner(ownerEmail, rawText, { subject, initiator = "owner-notify" } = {}) {
-  const db = state.ctx?.db;
-  const owner = String(ownerEmail || "").trim().toLowerCase();
-  const text = subject ? `${subject}\n${rawText ?? ""}` : String(rawText ?? "");
-  if (!db?.isDbReady?.()) return { results: [], sent: 0, failed: 0, reason: "unavailable" };
-  const channels = db.listChannelsByOwner?.(owner) || [];
-  if (!channels.length) return { results: [], sent: 0, failed: 0, reason: "not-bound" };
-  const results = [];
-  for (const ch of channels) {
-    try {
-      const r = await relaySend(ch.name, text, { ownerEmail: owner, initiator });
-      results.push({ channel: ch.name, ok: !!r?.ok, reason: r?.reason ?? null });
-    } catch (e) {
-      results.push({ channel: ch.name, ok: false, reason: String(e?.message ?? e).slice(0, 200) });
-    }
-  }
-  const sent = results.filter((r) => r.ok).length;
-  return { results, sent, failed: results.length - sent };
 }

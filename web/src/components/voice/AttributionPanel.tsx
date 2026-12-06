@@ -369,17 +369,15 @@ export function AttributionSection() {
     );
   }
   if (!captures.length) {
-    // Nothing recorded → nothing to attribute. Rendering an empty box on top of
-    // the memory browse list was the "why is recording here" confusion.
-    return null;
+    return (
+      <p className="rounded-md border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground" data-testid="attribution-no-captures">
+        {t("speakerAttribution.empty")}
+      </p>
+    );
   }
 
   return (
-    <details className="mt-3 rounded-lg border border-border/70 bg-card px-3 py-2" data-testid="attribution-section">
-      <summary className="cursor-pointer select-none py-1 text-xs font-medium text-muted-foreground">
-        {t("speakerAttribution.title")}
-      </summary>
-      <div className="space-y-2 pt-2">
+    <div className="space-y-2">
       {captures.length > 1 && (
         <Select
           value={selected ?? ""}
@@ -395,7 +393,6 @@ export function AttributionSection() {
         </Select>
       )}
       <AttributionPanel captureId={selected} onChanged={() => void load()} />
-      </div>
-    </details>
+    </div>
   );
 }

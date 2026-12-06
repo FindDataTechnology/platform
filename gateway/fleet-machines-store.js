@@ -210,20 +210,12 @@ export function createFleetMachinesStore({ file, now = Date.now }) {
   // machine to "no expectation" and the next merge deletes its cloud rows —
   // so these two mutations write through. Callers that must answer only after
   // durability await `flush`.
-  function recordDesired(deviceId, entries, { ownerEmail = null, workspace = undefined } = {}) {
+  function recordDesired(deviceId, entries, { ownerEmail = null } = {}) {
     const key = String(deviceId);
     const row = machines[key] ?? freshRow();
     if (ownerEmail) row.ownerEmail = ownerEmail;
     const prev = row.desired;
     row.desired = { version: (prev?.version ?? 0) + 1, entries, at: now() };
-    // Shared workspace (openspec: shared-agent-workspace 2.1): carry an optional
-    // { root, members } onto the desired set. Omitted => field absent (legacy).
-    if (workspace && typeof workspace === "object" && typeof workspace.root === "string" && workspace.root) {
-      row.desired.workspace = {
-        root: workspace.root,
-        members: Array.isArray(workspace.members) ? workspace.members.filter((m) => typeof m === "string" && m) : [],
-      };
-    }
     machines[key] = row;
     pushEvent(row, row.desired.at, "desired_change", {
       who: ownerEmail ?? row.ownerEmail ?? null,

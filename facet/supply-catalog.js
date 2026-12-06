@@ -46,11 +46,6 @@ const FIVE_LOCALES = ["zh", "en", "ja", "es", "fr"];
 export const SUPPLY_SPECIES = ["pack", "skill", "mcp", "facade", "data-anchor", "bench-asset", "plugin"];
 export const SUPPLY_SPECIES_VERSION = 3;
 
-// Species the cross-species search fans out to. `plugin` has no catalog
-// endpoint yet (see catalog-model's SPECIES_SPECS), so it is not listed —
-// claiming a species we cannot search would be the "unavailable" lie inverted.
-export const SEARCH_SPECIES = ["pack", "skill", "mcp", "facade", "data-anchor"];
-
 // 详情短 TTL 缓存（60s）：降低上游 pressure，不跨登录态复用正文（键=域|kind，
 // 只缓存已鉴权取回的形状；匿名请求根本到不了这里）。
 const _benchDetailCache = new Map();
@@ -141,9 +136,7 @@ export function projectFacadeEntries(
     if (typeof a.name !== "string" || a.name.trim() === "") out.coerced += 1;
     if (typeof a.description !== "string") out.coerced += 1;
 
-    // slug 的大小写不承载语义（见下方去重注释），账本键按 lowercase 归一，
-    // 两个来源给的同一支 agent 才能 join 到同一条部署记录。
-    const joined = bySlug.get(slug.toLowerCase()) ?? bySlug.get(slug) ?? null; // deployment provenance join; null = no bookkeeping
+    const joined = bySlug.get(slug) ?? null; // deployment provenance join; null = no bookkeeping
     // unify-supply-spine-lineage D5: an agent that exists only as a registry
     // AgentCard (registered, never deployed) is still a material a consumer
     // must be able to find — so it appears here rather than being dropped for
@@ -174,8 +167,6 @@ export function projectFacadeEntries(
       version: a.version ?? null,
       tags: Array.isArray(a.tags) ? a.tags : [],
       status: reported ? a.status : FACADE_STATUS_UNKNOWN,
-      // 报告了就原样透传，缺失则不写——消费方靠它区分刚确认的 idle 与冻结的 unknown。
-      ...(a.status_as_of !== undefined && a.status_as_of !== null ? { status_as_of: a.status_as_of } : {}),
       chatable: a.chatable === true,
       // `installable` = obtained as a pack and run locally; `reachable` = a
       // service called at an endpoint. A facade is always the latter.
@@ -223,17 +214,6 @@ export function projectFacadeEntries(
     const slug = typeof card.slug === "string" ? card.slug.trim() : "";
     if (!slug || seen.has(slug.toLowerCase())) continue;
     seen.add(slug.toLowerCase());
-    // 兜底路径同样 join 部署账本：只有「账本也无记录」才是真的从未部署。
-    // registry 面不报活状态，账本命中时如实写 unknown（或账本态），绝不把
-    // 「账本有行」说成 undeployed。无账本行时：deploymentState==="undeployed"
-    // 才写 undeployed（同第一循环同律），否则 unknown —— 绝不臆造 undeployed。
-    const joined = bySlug.get(slug.toLowerCase()) ?? bySlug.get(slug) ?? null;
-    const state =
-      joined?.state ??
-      (card.deploymentState === UNDEPLOYED ? UNDEPLOYED : FACADE_STATUS_UNKNOWN);
-    const deployment = joined
-      ? { ...joined, state, provenance: "deployment-ledger+registry-agentcard", asOf }
-      : { state, provenance: "registry-agentcard", asOf };
     const row = {
       id: slug,
       name: typeof card.name === "string" && card.name.trim() !== "" ? card.name : slug,
@@ -243,7 +223,11 @@ export function projectFacadeEntries(
       status: FACADE_STATUS_UNKNOWN,
       chatable: false,
       runnable: "reachable",
-      deployment,
+      deployment: {
+        state: UNDEPLOYED,
+        provenance: "registry-agentcard",
+        asOf,
+      },
     };
     row.annotation =
       card.annotation ??
@@ -462,11 +446,6 @@ export function buildGraph(payload, { maxEdges = 400, maxNodes = 400 } = {}) {
   const nodeMap = new Map();
   const edgeMap = new Map();
   let truncated = false;
-  // A qualified cross-domain ref ("<domain>/<key>") is external. Such nodes and
-  // their edges are kept even past the caps — they are rare and exactly what the
-  // reader should see; the plain edge cap otherwise hid every cross-domain node
-  // in a large domain (finance carries 6000+ edges, cap is 400).
-  const isQualifiedKey = (s) => typeof s === "string" && s.indexOf("/") > 0;
   for (const r of rels) {
     const from = r && r.from_key != null ? String(r.from_key) : null;
     const to = r && r.to_key != null ? String(r.to_key) : null;
@@ -478,32 +457,22 @@ export function buildGraph(payload, { maxEdges = 400, maxNodes = 400 } = {}) {
       cur.count += 1;
       continue;
     }
-    const edgeExternal = isQualifiedKey(from) || isQualifiedKey(to);
-    if (edgeMap.size >= maxEdges && !edgeExternal) {
+    if (edgeMap.size >= maxEdges) {
       truncated = true;
-      continue;
+      break;
     }
     edgeMap.set(ek, { from, to, kind, count: 1 });
     for (const key of [from, to]) {
-      if (nodeMap.has(key)) continue;
-      const keyExternal = isQualifiedKey(key);
-      // Keep both endpoints of an external edge past the node cap so the edge renders.
-      if (nodeMap.size >= maxNodes && !(keyExternal || edgeExternal)) continue;
-      const e = idx.get(key);
-      // Qualified cross-domain refs ("<domain>/<key>", change cross-domain-links)
-      // deliberately have no local entity: mark them external, not a ghost.
-      const slash = key.indexOf("/");
-      const external = slash > 0;
-      const scope = external ? key.slice(0, slash) : null;
-      nodeMap.set(key, {
-        key,
-        external,
-        scope,
-        kind: e && e.kind != null ? e.kind : external ? "external" : null,
-        tier: e && e.tier != null ? e.tier : null,
-        body: e && e.body != null ? e.body : external ? key.slice(slash + 1) : null,
-        attrs: e && e.attrs != null ? e.attrs : null,
-      });
+      if (!nodeMap.has(key) && nodeMap.size < maxNodes) {
+        const e = idx.get(key);
+        nodeMap.set(key, {
+          key,
+          kind: e && e.kind != null ? e.kind : null,
+          tier: e && e.tier != null ? e.tier : null,
+          body: e && e.body != null ? e.body : null,
+          attrs: e && e.attrs != null ? e.attrs : null,
+        });
+      }
     }
   }
   return { nodes: [...nodeMap.values()], edges: [...edgeMap.values()], truncated };
@@ -708,20 +677,9 @@ export function createSource(opts) {
   return createSourceInner(opts);
 }
 
-// Cheap change signature: the count of the species array. Catches the
-// boot-race 0→N transition (the bug) without stringifying a large payload every
-// TTL. shortcut: same-count content edits wait for the daily export; expand to
-// a full hash if that lag ever matters.
-function defaultSignature(body) {
-  if (!body || typeof body !== "object") return String(body);
-  const arr = Array.isArray(body) ? body : (body.agents ?? body.anchors ?? body.assets ?? null);
-  return Array.isArray(arr) ? `n=${arr.length}` : JSON.stringify(body);
-}
-
-function createSourceInner({ url, token, label, fetchImpl = globalThis.fetch, timeoutMs = 10_000, onChange = null, signature = defaultSignature }) {
+function createSourceInner({ url, token, label, fetchImpl = globalThis.fetch, timeoutMs = 10_000 }) {
   let snapshot = null; // last-good parsed payload
   let fetchedAt = 0;
-  let lastSig = null;
   let inflight = null;
   let timer = null;
   let bootTimer = null;
@@ -741,18 +699,6 @@ function createSourceInner({ url, token, label, fetchImpl = globalThis.fetch, ti
       const body = await res.json();
       snapshot = body;
       fetchedAt = Date.now();
-      // 源落地/变化 → 通知订阅者（导出触发）。机器面在源就绪前导出的 0 不会
-      // 自愈：周期是 86400s，期间机器读者只看到错报的 0。首次落地与任何变化
-      // 都触发；同内容（同签名）的 TTL 刷新不触发，避免每 TTL 白跑一次导出。
-      try {
-        const sig = signature(body);
-        if (sig !== lastSig) {
-          lastSig = sig;
-          onChange?.();
-        }
-      } catch (err) {
-        console.warn(`[supply-catalog] ${label} signature/onChange failed: ${err?.message ?? err}`);
-      }
     } catch (err) {
       // Last-good posture: keep serving the previous snapshot, say why.
       console.warn(`[supply-catalog] ${label} refresh failed (${err.message}); serving last-good`);
@@ -808,52 +754,6 @@ function createSourceInner({ url, token, label, fetchImpl = globalThis.fetch, ti
 
 // ── Route registration (injection seams for tests) ──────────────────────────
 
-/**
- * Cross-species search (add-cross-species-catalog-search). One query fans out
- * to every species' own search face and comes back grouped, so the "all" tab
- * answers one request instead of N serial ones from the browser.
- *
- * Honest boundary: a species whose searcher is missing or throws is reported
- * `unavailable: true` with the reason — never folded into an empty list. An
- * empty list means "searched, found nothing"; unavailable means "could not
- * look", and the two must not read the same (supply-catalog's own posture).
- *
- * Searchers throw or return an array; anything else is treated as a contract
- * violation and reported as unavailable, not coerced to [].
- */
-export function searchAcrossSpecies({ q, locale = "zh", searchers = {}, species = SEARCH_SPECIES } = {}) {
-  const needle = String(q ?? "").trim();
-  if (!needle) return { q: "", groups: [] };
-  const groups = species.map((sp) => {
-    const fn = searchers[sp];
-    if (typeof fn !== "function") {
-      return { species: sp, total: 0, items: [], unavailable: true, reason: "not_searchable" };
-    }
-    try {
-      const out = fn(needle, locale);
-      if (!Array.isArray(out)) {
-        return { species: sp, total: 0, items: [], unavailable: true, reason: "bad_shape" };
-      }
-      return { species: sp, total: out.length, items: out, unavailable: false };
-    } catch (err) {
-      return { species: sp, total: 0, items: [], unavailable: true, reason: String(err?.message ?? err) };
-    }
-  });
-  return { q: needle, groups };
-}
-
-/** The annotation's request-locale text as one haystack (search only; the
- *  rendered card keeps using projectAnnotation's own slot pick). */
-function humanText(annotation, locale) {
-  const human = annotation?.human;
-  if (!human || typeof human !== "object") return "";
-  const tag = String(locale ?? "zh").toLowerCase();
-  const pick = (t) => (human[t] && typeof human[t] === "object" ? human[t] : null);
-  const track = pick(tag) ?? pick(tag.split("-")[0]) ?? pick("zh");
-  if (!track) return "";
-  return [track.name, track.summary, track.whenToUse].filter((v) => typeof v === "string").join("\n");
-}
-
 export function registerSupplyCatalogRoutes(app, {
   resolveUser,
   deploymentsFn = () => [], // facet's own deployment bookkeeping (join source)
@@ -867,9 +767,6 @@ export function registerSupplyCatalogRoutes(app, {
   // Curated annotation track (facade:<slug>). Absent = every row falls back to
   // zhFallbackAnnotation, i.e. the pre-annotation behaviour.
   facadeAnnotationFn = null,
-  // Cross-species search (add-cross-species-catalog-search): per-species
-  // searcher injection. Absent seam ⇒ that species reports unavailable.
-  searchSearchers = {},
 }) {
   const _requestLocale = (req) =>
     resolveLocale({ locale: req.query.locale, acceptLanguage: req.headers["accept-language"] });
@@ -879,61 +776,13 @@ export function registerSupplyCatalogRoutes(app, {
     const bySlug = new Map();
     for (const d of deploymentsFn()) {
       const slug = slugFor(d.agentPath);
-      // 键按 lowercase 归一：两个来源的 slug 大小写不同（见 projectFacadeEntries 去重注释）。
-      const key = slug ? slug.toLowerCase() : "";
-      if (key && !bySlug.has(key)) bySlug.set(key, { packId: d.packId, agentId: d.agentId, deployedAt: d.deployedAt });
+      if (slug && !bySlug.has(slug)) bySlug.set(slug, { packId: d.packId, agentId: d.agentId, deployedAt: d.deployedAt });
     }
     return bySlug;
   };
 
   app.get("/api/supply-catalog/species", (_req, res) => {
     res.json({ species: SUPPLY_SPECIES, version: SUPPLY_SPECIES_VERSION });
-  });
-
-  // One query, every species, grouped (add-cross-species-catalog-search 1.1).
-  // The searchers read the same in-process projections the per-species routes
-  // do; this endpoint fans out, it does not re-derive.
-  app.get("/api/supply-catalog/search", async (req, res) => {
-    if (typeof refreshFn === "function") await refreshFn().catch(() => {});
-    const locale = _requestLocale(req);
-    const viewer = resolveUser(req);
-    const matched = (rows, fields) => {
-      const needle = String(req.query.q ?? "").trim().toLowerCase();
-      return rows.filter((r) => fields(r).join("\n").toLowerCase().includes(needle));
-    };
-    // The facade and anchor species have no server-side search face of their
-    // own; their snapshots are already in-process, so the match runs over the
-    // same projected rows their tabs render (annotation slot by request locale).
-    const bound = {
-      ...Object.fromEntries(
-        SEARCH_SPECIES.filter((sp) => typeof searchSearchers[sp] === "function").map((sp) => [
-          sp,
-          searchSearchers[sp]({ req, viewer, locale }),
-        ]),
-      ),
-      facade: () => {
-        const payload = facadeSource?.snapshot;
-        if (!facadeSource?.configured() || !payload) return [];
-        const { facades } = projectFacadeEntries(payload.agents, {
-          bySlug: deploymentBySlug(),
-          asOf: facadeSource.asOf ?? new Date().toISOString(),
-          attach: (row, raw, opts) => attachEvidenceSummary(row, raw, opts),
-          registrations: registrationsFn(),
-          annotationFn: facadeAnnotationFn,
-        });
-        return matched(facades, (r) => [r.id, r.name, r.description, humanText(r.annotation, locale)]);
-      },
-      "data-anchor": () => {
-        const payload = anchorSource?.snapshot;
-        if (!anchorSource?.configured() || !payload) return [];
-        const { anchors } = projectAnchorEntries(payload.anchors, {
-          asOf: payload.as_of ?? anchorSource.asOf ?? null,
-          attach: (row, raw, opts) => attachEvidenceSummary(row, raw, opts),
-        });
-        return matched(anchors, (r) => [r.id, String(r.name ?? ""), String(r.kind ?? ""), r.summary, humanText(r.annotation, locale)]);
-      },
-    };
-    res.json(searchAcrossSpecies({ q: req.query.q, locale, searchers: bound }));
   });
 
   app.get("/api/facades-catalog", async (req, res) => {
@@ -1187,7 +1036,7 @@ export function registerSupplyCatalogRoutes(app, {
         return res.json({ available: false, reason: "upstream_unreachable" });
       }
     }
-    const graph = buildGraph(payload, { domain });
+    const graph = buildGraph(payload);
     return res.json({ available: true, ...graph, publication_version: payload.publication_version ?? null });
   });
 
@@ -1241,23 +1090,19 @@ export function registerSupplyCatalogRoutes(app, {
 // and hand their snapshots to the routes. Absent config degrades honestly
 // (empty + source_absent) — the facet service never fails to boot over a
 // missing feed (same posture as the registry bridge).
-export function initSupplyCatalog(app, { resolveUser, registry, facadeAnnotationFn = null, onChange = null, searchSearchers = {} }) {
+export function initSupplyCatalog(app, { resolveUser, registry, facadeAnnotationFn = null }) {
   const facadeBase = (process.env.WANXING_FACADE_URL || "").trim().replace(/\/+$/, "");
   const facadeSource = createSource({
     url: facadeBase ? `${facadeBase}/api/wanxing/v1/agents` : "",
     token: (process.env.WANXING_FACADE_TOKEN || "").trim(),
     label: "wanxing-facade",
-    onChange,
   });
   const anchorSource = createSource({
     url: (process.env.DAAS_CATALOG_URL || "").trim(),
     token: (process.env.DAAS_CATALOG_TOKEN || "").trim(),
     label: "daas-catalog",
-    onChange,
   });
   // bench 匿名概览（同一条 /api/public/overview）：assets[] 为已发布资产的身份投影。
-  // 不经导出（export 只收 pack/skill/mcp/facade/anchor），故不接 onChange——
-  // bench 变化不该触发一次无用的导出重跑。
   const benchSource = createSource({
     url: (process.env.BENCH_OVERVIEW_URL || "").trim(),
     token: (process.env.BENCH_OVERVIEW_TOKEN || "").trim(),
@@ -1277,6 +1122,5 @@ export function initSupplyCatalog(app, { resolveUser, registry, facadeAnnotation
     // the pack registry object. Mapped here to the card shape the projector
     // reads (slug/name/description); everything else it needs it derives.
     registrationsFn: () => registry?.agentEntries?.() ?? [],
-    searchSearchers,
   });
 }

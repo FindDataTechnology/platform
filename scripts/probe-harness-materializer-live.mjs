@@ -189,8 +189,7 @@ async function main() {
     const key = agentKeyFor(acpPath);
     const ws = `${homeRoot}/ws/${key}`;
     const claudeMd = readFileSync(`${ws}/CLAUDE.md`, "utf8");
-    const personaBlock = claudeMd.match(/<!-- facet:instructions:[^>]+:begin -->([\s\S]*?)<!-- facet:instructions:[^>]+:end -->/);
-    if (!personaBlock || !personaBlock[1].includes("你是「物化验证员」")) throw new Error(`CLAUDE.md managed block does not carry the persona: ${claudeMd.slice(0, 80)}`);
+    if (!claudeMd.startsWith("你是「物化验证员」")) throw new Error(`CLAUDE.md does not lead with the persona: ${claudeMd.slice(0, 80)}`);
     if (!claudeMd.includes("standing A2A agent service")) throw new Error("CLAUDE.md is missing the shared serving suffix");
     if (!existsSync(`${ws}/.claude/skills/mat-probe-skill/SKILL.md`)) throw new Error("the pack skill did not land as a native Agent Skill");
     const skillBody = readFileSync(`${ws}/.claude/skills/mat-probe-skill/SKILL.md`, "utf8");

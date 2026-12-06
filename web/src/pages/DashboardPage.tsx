@@ -13,8 +13,6 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router-dom";
 import { settingsPath } from "@/components/settings/sections";
-import { PageShell } from "@/components/ui/page-shell";
-import { SkeletonList, ErrorState } from "@/components/ui/states-kit";
 import { cn } from "@/lib/utils";
 
 interface ServerRow {
@@ -31,11 +29,10 @@ interface Status {
   provider: string | null;
   currentModel: string | null;
   currentAgent?: string | null;
-  // A count the server could not read arrives as "unknown" — never 0.
-  documentCount: number | "unknown";
-  documentByStatus?: Record<string, number> | null;
-  collectionCount: number | "unknown";
-  mcpToolCount: number | "unknown";
+  documentCount: number;
+  documentByStatus?: Record<string, number>;
+  collectionCount: number;
+  mcpToolCount: number;
   uptimeMs?: number;
 }
 
@@ -76,10 +73,11 @@ export function DashboardPage() {
   useEffect(() => { refresh(); }, [refresh]);
 
   return (
-    <PageShell
-      title={t("systemStatus.title")}
-      titleTestId="system-status-title"
-      actions={
+    <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-6" data-testid="system-status-page">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold" data-testid="system-status-title">
+          {t("systemStatus.title")}
+        </h1>
         <button
           onClick={refresh}
           disabled={loading}
@@ -88,24 +86,17 @@ export function DashboardPage() {
         >
           {loading ? t("systemStatus.refreshing") : t("systemStatus.refresh")}
         </button>
-      }
-      data-testid="system-status-page"
-      bodyClassName="pt-4"
-    >
+      </div>
+
       {error && (
-        <div data-testid="system-status-error">
-          <ErrorState
-            message={t("systemStatus.loadFailed", { error })}
-            onRetry={refresh}
-            retryLabel={t("systemStatus.retry")}
-          />
+        <div className="mt-4 rounded-md border border-destructive/40 p-3 text-sm text-destructive" data-testid="system-status-error">
+          {t("systemStatus.loadFailed", { error })}
+          <button onClick={refresh} className="ml-2 underline">{t("systemStatus.retry")}</button>
         </div>
       )}
 
-      {!status && loading && !error && <SkeletonList rows={4} />}
-
       {status && (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
           {/* Health */}
           <section className="rounded-md border border-border p-4" data-testid="health-section">
             <h2 className="text-sm font-semibold text-muted-foreground">{t("systemStatus.health")}</h2>
@@ -187,7 +178,7 @@ export function DashboardPage() {
           </section>
         </div>
       )}
-    </PageShell>
+    </main>
   );
 }
 
@@ -206,15 +197,13 @@ function ConfigRow({
   manageLabel: string;
 }) {
   return (
-    <div className="flex items-start justify-between gap-2">
-      <div className="flex min-w-0 flex-col">
-        <dt className="truncate text-xs text-muted-foreground">{label}</dt>
-        <dd className="truncate text-sm text-foreground" data-testid="config-row-value">{value}</dd>
-      </div>
+    <div className="flex items-center gap-2">
+      <dt className="min-w-0 flex-1 text-xs text-muted-foreground">{label}</dt>
+      <dd className="truncate text-sm" data-testid="config-row-value">{value}</dd>
       <Link
         to={to}
         state={state}
-        className="shrink-0 pt-0.5 text-xs text-primary hover:underline"
+        className="text-xs text-primary hover:underline"
         data-testid="config-row-manage"
       >
         {manageLabel} →

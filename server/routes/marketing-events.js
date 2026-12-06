@@ -18,10 +18,8 @@
 import express from "express";
 import { getDb } from "../../db.js";
 
-/** 事件名闭集。与 README/spec 文案同源；扩集合必须同步改 spec。
- *  booking_converted（hotel-vertical-end-to-end 5.1）：预订成交转化，必须携带
- *  order_ref 指向内核对垂直订单事件（hotel.booking_recorded）的同一条事实。 */
-export const EVENT_NAMES = Object.freeze(["page_view", "cta_click", "booking_converted"]);
+/** 事件名闭集。与 README/spec 文案同源；扩集合必须同步改 spec。 */
+export const EVENT_NAMES = Object.freeze(["page_view", "cta_click"]);
 
 /** 承接面允许的 origin（同源校验）。可用 env 追加，不硬编码单点。 */
 function allowedOrigins() {
@@ -98,24 +96,12 @@ export function registerMarketingEventRoutes(ctx) {
 
     const path = String(req.body?.path || "").slice(0, 300);
     const source = String(req.body?.source || "").slice(0, 60);
-    // booking_converted 必须引用一条订单事件（order_ref 指向内核 hotel.booking_recorded）；
-    // 无 order_ref 即「没有载体」——拒收，不入库（不静默丢弃）。
-    let orderRef = null;
-    if (name === "booking_converted") {
-      orderRef = String(req.body?.order_ref || "").trim().slice(0, 80);
-      if (!orderRef) {
-        return res.status(400).json({
-          accepted: false,
-          reason: "booking_converted requires order_ref (the kernel booking event)",
-        });
-      }
-    }
     try {
       getDb()
         .prepare(
-          "INSERT INTO marketing_events (name, path, source, order_ref, at_ms) VALUES (?, ?, ?, ?, ?)",
+          "INSERT INTO marketing_events (name, path, source, at_ms) VALUES (?, ?, ?, ?)",
         )
-        .run(name, path, source, orderRef, Date.now());
+        .run(name, path, source, Date.now());
     } catch (err) {
       return res.status(500).json({ accepted: false, reason: `write failed: ${err.message}` });
     }

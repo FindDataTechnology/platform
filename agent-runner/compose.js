@@ -322,29 +322,9 @@ export async function materializeAgentHome({ homeRoot, agentKey, entry, skillCon
   //    the DSH_HOME. Zero declaration ⇒ zero change: no dir, no env, no keys.
   let dataDir = null;
   let dataQuotaMb = null;
-  // Shared-workspace shape (openspec: shared-agent-workspace): instead of a
-  // private `<home>/data`, a descriptor MAY declare a SHARED workspace, whose
-  // root is a common directory every member of that workspace writes to. The
-  // claim that gates writes is held by the runner on the member's behalf
-  // (see manager spawn env below). No declaration ⇒ zero change.
-  let sharedWorkspace = null;
   if (descriptor.workspace?.enabled === true) {
-    if (descriptor.workspace.shared && typeof descriptor.workspace.shared === "object") {
-      const root = String(descriptor.workspace.shared.root || "");
-      const tenant = String(descriptor.workspace.shared.tenant || "");
-      if (root) {
-        // The shared root is owned by the workspace host; the runner does NOT
-        // create per-member dirs under it — members share one directory.
-        dataDir = root;
-        sharedWorkspace = { root, tenant, unit: String(descriptor.workspace.shared.unit || descriptor.agentId || agentKey) };
-      } else {
-        dataDir = path.join(home, "data");
-        mkdirSync(dataDir, { recursive: true });
-      }
-    } else {
-      dataDir = path.join(home, "data");
-      mkdirSync(dataDir, { recursive: true });
-    }
+    dataDir = path.join(home, "data");
+    mkdirSync(dataDir, { recursive: true });
     const quotaMb = Number(descriptor.workspace.quotaMb);
     if (Number.isInteger(quotaMb) && quotaMb > 0) dataQuotaMb = quotaMb;
   }
@@ -369,7 +349,7 @@ export async function materializeAgentHome({ homeRoot, agentKey, entry, skillCon
     toolAllowlist: mcpTools ?? descriptor.mcpTools ?? null,
   });
 
-  return { home, presetId, patchPaths, skillsRoot, dataDir, dataQuotaMb, sharedWorkspace, runtimeFingerprint };
+  return { home, presetId, patchPaths, skillsRoot, dataDir, dataQuotaMb, runtimeFingerprint };
 }
 
 // The child-visible workspace env (facet-mcp-foundation-v1 3.1): AGENT_DATA_DIR
@@ -378,20 +358,11 @@ export async function materializeAgentHome({ homeRoot, agentKey, entry, skillCon
 // passes through untouched — not even an empty marker key.
 export function workspaceChildEnv(spec, env = {}) {
   if (!spec?.dataDir) return env;
-  const extra = {
+  return {
+    ...env,
     AGENT_DATA_DIR: spec.dataDir,
     ...(spec.dataQuotaMb != null ? { AGENT_DATA_QUOTA_MB: String(spec.dataQuotaMb) } : {}),
   };
-  // Shared workspace: tell the child where the claim service is and which
-  // tenant/unit it writes under, so its edits are gated by the same claim
-  // the runner holds (openspec: shared-agent-workspace). The service address
-  // comes from runner config; absent ⇒ no keys (private-data deployments
-  // unchanged, not even empty markers).
-  if (spec.sharedWorkspace && (env.WORKSPACE_SERVICE_URL || env.FD_WORKSPACE_SERVICE)) {
-    extra.FD_WORKSPACE_TENANT = spec.sharedWorkspace.tenant || "";
-    extra.FD_WORKSPACE_UNIT = spec.sharedWorkspace.unit || "";
-  }
-  return { ...env, ...extra };
 }
 
 // Overwrite the private home's LLM credential refs with the agent's own
@@ -807,30 +778,12 @@ export async function materializePackHome({ homeRoot, packId: _packId, memberSpe
   //    on (one pod = one cwd/env); the quota bound is the strictest declared.
   let dataDir = null;
   let dataQuotaMb = null;
-  let sharedWorkspace = null;
   const quotas = [];
   for (const spec of memberSpecs) {
     const ws = spec.entry.metadata?.workspace;
     if (ws?.enabled === true && Number.isInteger(ws.quotaMb) && ws.quotaMb > 0) quotas.push(ws.quotaMb);
   }
-  // Shared workspace (openspec: shared-agent-workspace): if any member declares
-  // a shared workspace, the pod writes to that common root instead of its own
-  // `<home>/data` — members of the same workspace converge on one directory.
-  const sharedMember = memberSpecs.find(
-    (s) => s.entry.metadata?.workspace?.enabled === true
-      && s.entry.metadata?.workspace?.shared && typeof s.entry.metadata.workspace.shared === "object"
-      && String(s.entry.metadata.workspace.shared.root || ""),
-  );
-  if (sharedMember) {
-    const sw = sharedMember.entry.metadata.workspace.shared;
-    dataDir = String(sw.root);
-    sharedWorkspace = {
-      root: dataDir,
-      tenant: String(sw.tenant || ""),
-      unit: String(sw.unit || sharedMember.entry.metadata?.agentId || sharedMember.entry.metadata?.packId || ""),
-    };
-    if (quotas.length) dataQuotaMb = Math.max(...quotas);
-  } else if (memberSpecs.some((s) => s.entry.metadata?.workspace?.enabled === true)) {
+  if (memberSpecs.some((s) => s.entry.metadata?.workspace?.enabled === true)) {
     dataDir = path.join(home, "data");
     mkdirSync(dataDir, { recursive: true });
     if (quotas.length) dataQuotaMb = Math.max(...quotas);
@@ -852,5 +805,5 @@ export async function materializePackHome({ homeRoot, packId: _packId, memberSpe
     toolAllowlist: Object.keys(union).length || Object.keys(byPreset).length ? { mcpTools: union, byPreset } : null,
   });
 
-  return { home, presetIds, patchPaths, skillsRoot, dataDir, dataQuotaMb, sharedWorkspace, runtimeFingerprint };
+  return { home, presetIds, patchPaths, skillsRoot, dataDir, dataQuotaMb, runtimeFingerprint };
 }

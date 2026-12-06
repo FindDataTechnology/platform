@@ -1,4 +1,3 @@
-import { publicError } from "../../lib/error-redaction.js";
 // Identity-scoped runtime bindings. These routes never accept an email from the
 // browser; identity comes from the trusted proxy-derived request object.
 
@@ -149,7 +148,7 @@ export function registerUserBindingRoutes(ctx) {
       const result = await ctx.applyUserBindings(user.email, user.groups ?? null);
       res.json({ ok: result.ok, pending: result.pending, ...(result.error ? { error: result.error } : {}), binding: db.getUserModelBinding(user.email) });
     } catch (err) {
-      res.status(500).json(publicError(err));
+      res.status(500).json({ error: err.message });
     }
   });
 
@@ -179,7 +178,7 @@ export function registerUserBindingRoutes(ctx) {
       const result = await ctx.applyUserBindings(user.email, user.groups ?? null);
       res.json({ ok: result.ok, pending: result.pending, ...(result.error ? { error: result.error } : {}), binding: { name, enabled } });
     } catch (err) {
-      res.status(500).json(publicError(err));
+      res.status(500).json({ error: err.message });
     }
   });
 
@@ -193,7 +192,7 @@ export function registerUserBindingRoutes(ctx) {
       const result = await ctx.applyUserBindings(user.email, user.groups ?? null);
       res.json({ ok: result.ok, pending: result.pending, ...(result.error ? { error: result.error } : {}) });
     } catch (err) {
-      res.status(500).json(publicError(err));
+      res.status(500).json({ error: err.message });
     }
   });
 }

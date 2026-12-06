@@ -3,7 +3,7 @@ import { Maximize2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 type Dict = Record<string, unknown>;
-type GNode = { key: string; kind: string | null; tier?: string | null; body: string | null; attrs: Dict | null; external?: boolean; scope?: string | null };
+type GNode = { key: string; kind: string | null; tier?: string | null; body: string | null; attrs: Dict | null };
 type GEdge = { from: string; to: string; kind: string; count: number };
 type Graph = { available: boolean; nodes?: GNode[]; edges?: GEdge[]; truncated?: boolean; reason?: string };
 
@@ -291,7 +291,7 @@ export function OntologyGraph({ domain, highlight }: { domain: string; highlight
         }}
         onWheel={onWheel}
       >
-        {edges.map((e) => {
+        {edges.map((e, i) => {
           const fi = nodes.findIndex((n) => n.key === e.from);
           const ti = nodes.findIndex((n) => n.key === e.to);
           if (fi < 0 || ti < 0) return null;
@@ -340,9 +340,7 @@ export function OntologyGraph({ domain, highlight }: { domain: string; highlight
           const filteredOut = (nodeFocus || edgeFocus) ? !(matchesNode || incidentEdge) : false;
           const matchDim = matchSet ? !matchSet.has(n.key) : false;
           const dim = (neighbors && !neighbors.has(n.key)) || filteredOut || matchDim;
-          const label = n.external
-            ? `${n.scope}:${(n.body ?? "").slice(0, 12)}${(n.body ?? "").length > 12 ? "…" : ""}`
-            : n.key.length > 14 ? `${n.key.slice(0, 13)}…` : n.key;
+          const label = n.key.length > 14 ? `${n.key.slice(0, 13)}…` : n.key;
           const ly = p.y + (i % 2 === 0 ? r + 10 : -r - 4);
           return (
             <g
@@ -354,18 +352,16 @@ export function OntologyGraph({ domain, highlight }: { domain: string; highlight
               onPointerDown={(e) => { dragRef.current = { key: n.key }; e.stopPropagation(); }}
               onPointerUp={(e) => e.stopPropagation()}
             >
-              <title>{n.external ? `${n.key} (${n.scope})` : n.key}</title>
+              <title>{n.key}</title>
               <circle
                 cx={p.x}
                 cy={p.y}
                 r={r}
                 className={kindColor.get(colorKeyOf(n)) ?? "text-muted-foreground"}
                 fill="currentColor"
-                fillOpacity={n.external ? (dim ? 0.15 : 0.35) : dim ? 0.25 : selected === n.key ? 1 : 0.85}
-                stroke={selected === n.key ? "currentColor" : n.external ? "currentColor" : "none"}
+                fillOpacity={dim ? 0.25 : selected === n.key ? 1 : 0.85}
+                stroke={selected === n.key ? "currentColor" : "none"}
                 strokeWidth={2}
-                strokeDasharray={n.external ? "3 3" : undefined}
-                strokeOpacity={n.external ? 0.7 : 1}
                 onPointerEnter={() => setHover(n.key)}
                 onPointerLeave={() => setHover(null)}
                 onClick={() => setSelected(n.key)}

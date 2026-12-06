@@ -265,10 +265,8 @@ test("market tab: the dock carries the facet line and the pack context flows int
   await expect(page.getByTestId("pack-page")).toBeVisible();
   await expect(frame.getByTestId("copilot-context-pack")).toContainText("市场走查包 v3", { timeout: 15000 });
 
-  // Closing the detail clears the pack context again. The detail is a PAGE now
-  // (the dialog this test grew up on is retired), so it closes through its back
-  // control — Escape only dismissed the dialog.
-  await page.getByTestId("pack-page-back").click();
+  // Closing the detail clears the pack context again.
+  await page.keyboard.press("Escape");
   await expect(frame.getByTestId("copilot-context-pack")).toHaveCount(0, { timeout: 15000 });
 });
 
@@ -327,7 +325,6 @@ test("host context follows the line while the dock is open, and the clear button
   // opened — the dock's postMessage had no receiver (ChatPage only consumed
   // copilot_pack). This drives the SECOND line, so a passing result cannot be
   // the mount-time value.
-  await page.route("**/api/boards/wire/copilot", (route) => route.fulfill(json(NO_ASSISTANT)));
   await page.route("**/api/boards/wire", (route) =>
     route.fulfill(
       json({
@@ -345,36 +342,13 @@ test("host context follows the line while the dock is open, and the clear button
   // dock re-sends copilot_context on every line change.
   await page.evaluate(() => window.history.pushState({}, "", "/boards/wire"));
   await page.evaluate(() => window.dispatchEvent(new PopStateEvent("popstate")));
-  // Until the new line's preset resolves, the dock swaps the iframe for its
-  // pending placeholder — so the frame element (and the Playwright Frame bound
-  // to it) is re-created. Re-acquire it; asserting on the captured one waits
-  // forever on a detached document.
-  await expect
-    .poll(() => copilotFrame(page)?.url() ?? "", { timeout: 15_000 })
-    .toContain("board=wire");
-  const wireFrame = copilotFrame(page);
-  await expect(wireFrame.getByTestId("copilot-context-board")).toContainText("wire", { timeout: 15000 });
+  await expect(frame.getByTestId("copilot-context-board")).toContainText("wire", { timeout: 15000 });
 
   // Clearing is BOTH the bar and the outgoing context — a UI-only clear is the
   // exact failure mode the spec forbids, so the bar disappearing is asserted
   // together with the dock no longer reporting the board.
-  await wireFrame.getByTestId("copilot-clear-context").click();
-  await expect(wireFrame.getByTestId("copilot-context-board")).toHaveCount(0, { timeout: 15000 });
-  await expect(wireFrame.getByTestId("copilot-context-bar")).toHaveCount(0);
-
-  // The bar going away is only half the contract — the prompt must stop
-  // carrying the board too. `replaceState` looks identical to this test while
-  // still leaving React Router's `searchParams` stale, which is exactly how
-  // "hides the UI but keeps sending" shipped once.
-  await wireFrame.evaluate(() => (window.__sent.length = 0));
-  const cleared = wireFrame.getByTestId("composer-input");
-  await cleared.fill("现在呢");
-  await cleared.press("Enter");
-  await expect
-    .poll(async () => (await wireFrame.evaluate(() => window.__sent || [])).filter((m) => m.type === "prompt"))
-    .toHaveLength(1);
-  const afterClear = (await wireFrame.evaluate(() => window.__sent)).find((m) => m.type === "prompt");
-  expect(afterClear.context?.board).toBeUndefined();
+  await frame.getByTestId("copilot-clear-context").click();
+  await expect(frame.getByTestId("copilot-context-board")).toHaveCount(0, { timeout: 15000 });
 });
 
 test("every prompt from the embed carries the host context", async ({ page }) => {

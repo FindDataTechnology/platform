@@ -6,8 +6,7 @@
     "materials": "Qué materiales",
     "mechanism": "Cómo se suministra",
     "inventory": "Catálogo",
-    "audience": "Para quién",
-    "capabilities": "Capacidades"
+    "audience": "Para quién"
   },
   "hero": {
     "title": "Cada material que un agente necesita,<br>está en esta plaza.",
@@ -150,14 +149,6 @@
       ],
       "cta": "Empezar en /llms.txt →"
     }
-  },
-  "capabilities": {
-    "title": "Dominios de capacidad · solución integral",
-    "lead": "Lo que la plataforma puede hacer, de un vistazo: cada capacidad de infraestructura es un dominio, con su entrada y límite honestos; debajo, los materiales instalables.",
-    "boundary": "Límite",
-    "entry": "Abrir",
-    "internal": "Capacidad interna",
-    "pointer": "Ver materiales"
   },
   "footer": {
     "tagline": "La visión global de materiales que personas e IA leen juntas",

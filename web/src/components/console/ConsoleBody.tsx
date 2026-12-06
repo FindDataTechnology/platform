@@ -14,7 +14,6 @@
 
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/states-kit";
 import { StatusPill } from "@/components/ui/status-pill";
@@ -28,19 +27,13 @@ import {
   type ConsoleStreamData,
   type ConsoleTeamData,
   type ConsoleViewModel,
-  type ConsoleWaveData,
 } from "@/components/console/console-types";
 // The declared contract renders through the SAME components the market detail
 // page uses — one declaration must not acquire two readings across two pages.
 import { AcceptanceSection, MonitoringSection } from "@/components/packs/ContractSections";
 
 // A renderer receives the block and narrows `data` itself. No generics: a new
-// block adds its own narrowing. `onAnswerDecision` is present only on a host that
-// may write back to the run domain (the facet fleet page); the share surface and
-// 壹座 cockpit pass nothing, so decisions stay read-only there.
-export type ConsoleDecisionOp = "approve" | "reject";
-export type AnswerDecisionHandler = (decisionId: string, op: ConsoleDecisionOp, choice?: string) => void;
-type BlockRenderer = (props: { block: ConsoleBlockView; onAnswerDecision?: AnswerDecisionHandler }) => ReactNode;
+type BlockRenderer = (props: { block: ConsoleBlockView }) => ReactNode;
 
 function num(value: number | null | undefined, locale: string): string {
   return typeof value === "number" && Number.isFinite(value) ? new Intl.NumberFormat(locale).format(value) : "—";
@@ -70,15 +63,7 @@ function TeamBlock({ block }: { block: ConsoleBlockView }) {
         return (
           <li key={m.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="truncate text-sm font-medium text-foreground">{m.title}</span>
-                {m.sourceRemoved ? (
-                  <span className="shrink-0 rounded border border-warning/40 bg-warning/10 px-1.5 py-1 text-xs text-warning">已从源移除</span>
-                ) : null}
-                {m.origin === "owner" ? (
-                  <span className="shrink-0 rounded border border-primary/40 bg-primary/10 px-1.5 py-1 text-xs text-primary">本地</span>
-                ) : null}
-              </div>
+              <div className="truncate text-sm font-medium text-foreground">{m.title}</div>
               <div className="truncate text-xs text-muted-foreground">
                 {t("console.team.lastReport")} {time(m.latestReportAt, i18n.language)}
               </div>
@@ -150,53 +135,23 @@ function KpiBlock({ block }: { block: ConsoleBlockView }) {
 }
 
 // ── decisions ───────────────────────────────────────────────────────────────
-function DecisionsBlock({ block, onAnswerDecision }: { block: ConsoleBlockView; onAnswerDecision?: AnswerDecisionHandler }) {
+function DecisionsBlock({ block }: { block: ConsoleBlockView }) {
   const { t, i18n } = useTranslation();
   const data = block.data as ConsoleDecisionsData;
   return (
     <ul className="divide-y divide-border/60" data-testid="console-block-decisions">
       {data.items.map((item) => (
-        <li key={item.id} className="py-2 first:pt-0 last:pb-0">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="truncate text-sm text-foreground">{item.summary ?? t("console.decisions.untitled")}</div>
-              <div className="mt-0.5 truncate text-xs text-muted-foreground">
-                {item.memberTitle ?? "—"} · {t("console.decisions.expires")} {time(item.expiresAt, i18n.language)}
-              </div>
+        <li key={item.id} className="flex items-start justify-between gap-3 py-2 first:pt-0 last:pb-0">
+          <div className="min-w-0">
+            <div className="truncate text-sm text-foreground">{item.summary ?? t("console.decisions.untitled")}</div>
+            <div className="mt-0.5 truncate text-xs text-muted-foreground">
+              {item.memberTitle ?? "—"} · {t("console.decisions.expires")} {time(item.expiresAt, i18n.language)}
             </div>
-            <StatusPill
-              status={item.severity === "high" ? "failed" : item.severity === "low" ? "neutral" : "waiting"}
-              label={t(`console.decisions.severity.${item.severity}`, { defaultValue: item.severity })}
-            />
           </div>
-          {/* A run-domain decision is answered through the run domain (the facet
-              forwards to its own route); the answer is never applied locally. */}
-          {onAnswerDecision ? (
-            <div className="mt-1 flex flex-wrap gap-2" data-testid={`console-decision-answer-${item.id}`}>
-              {/* Approve carries the chosen option value: the run domain requires
-                  `choice ∈ options` for approve, so each option is its own button.
-                  A decision with no options falls back to a bare approve. */}
-              {item.options && item.options.length > 0
-                ? item.options.map((opt) => (
-                    <Button
-                      key={opt.value}
-                      size="xs"
-                      data-testid={`console-decision-option-${item.id}-${opt.value}`}
-                      onClick={() => onAnswerDecision(item.id, "approve", opt.value)}
-                    >
-                      {opt.label ?? opt.value}
-                    </Button>
-                  ))
-                : (
-                    <Button size="xs" onClick={() => onAnswerDecision(item.id, "approve")}>
-                      {t("console.decisions.approve")}
-                    </Button>
-                  )}
-              <Button size="xs" variant="outline" onClick={() => onAnswerDecision(item.id, "reject")}>
-                {t("console.decisions.reject")}
-              </Button>
-            </div>
-          ) : null}
+          <StatusPill
+            status={item.severity === "high" ? "failed" : item.severity === "low" ? "neutral" : "waiting"}
+            label={t(`console.decisions.severity.${item.severity}`, { defaultValue: item.severity })}
+          />
         </li>
       ))}
     </ul>
@@ -248,82 +203,13 @@ function OrchestrationBlock({ block }: { block: ConsoleBlockView }) {
         {chips.map(({ edge: e, key }) => (
           <li
             key={key}
-            className="rounded-full border border-border px-2 py-1 text-[11px] text-muted-foreground"
+            className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground"
           >
             {e.kind ?? "—"}
             {e.derived ? ` · ${t("console.orchestration.derived")}` : ""}
           </li>
         ))}
       </ul>
-    </div>
-  );
-}
-
-// ── wave (潮汐波次泳道) ──────────────────────────────────────────────────────
-function WaveBlock({ block }: { block: ConsoleBlockView }) {
-  const { t } = useTranslation();
-  const d = block.data as ConsoleWaveData;
-  const statusPill = (s: string) =>
-    s === "merged" ? "neutral" : s === "claimed" ? "running" : s === "blocked" ? "failed" : "waiting";
-  return (
-    <div className="space-y-3" data-testid="console-block-wave">
-      <p className="text-xs text-muted-foreground">
-        {t("console.wave.summary", {
-          wave: d.waveId ?? "—",
-          capacity: d.capacity,
-          wip: d.wipLimit,
-          open: d.openEscalations,
-          blocking: d.blockingEscalations,
-        })}
-      </p>
-      <ul className="space-y-2">
-        {d.clusters.map((c) => (
-          <li
-            key={c.clusterId}
-            className="rounded-md border border-border/70 p-2"
-            data-testid={`console-wave-cluster-${c.clusterId}`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-medium text-foreground">
-                {c.clusterId} · {t("console.wave.changes", { n: c.width })}
-              </span>
-              <StatusPill
-                status={statusPill(c.status)}
-                label={t(`console.wave.status.${c.status}`, { defaultValue: c.status })}
-              />
-            </div>
-            <div className="mt-1 truncate text-xs text-muted-foreground">
-              {c.holder
-                ? `${c.holderRole ?? ""} · ${c.holder}`
-                : t("console.wave.unclaimed")}
-            </div>
-            {c.sharedFiles.length > 0 ? (
-              <div className="mt-1 truncate text-[11px] text-muted-foreground">
-                {t("console.wave.shared")}: {c.sharedFiles.slice(0, 3).join(", ")}
-              </div>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      {d.escalations.length > 0 ? (
-        <div>
-          <div className="text-xs font-medium text-muted-foreground">{t("console.wave.escalations")}</div>
-          <ul className="mt-1 space-y-1">
-            {d.escalations.map((e) => (
-              <li key={e.id} className="flex items-center justify-between gap-2 text-xs">
-                <span className="truncate text-foreground">
-                  {e.category}
-                  {e.clusterId ? ` · ${e.clusterId}` : ""}
-                </span>
-                <StatusPill
-                  status={e.onEscalation === "block-until-human" ? "failed" : "waiting"}
-                  label={t(`console.wave.escalationMode.${e.onEscalation}`, { defaultValue: e.onEscalation })}
-                />
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -335,7 +221,6 @@ const RENDERERS: Record<string, BlockRenderer> = {
   decisions: DecisionsBlock,
   spend: SpendBlock,
   orchestration: OrchestrationBlock,
-  wave: WaveBlock,
 };
 
 const BLOCK_TITLE_KEY: Record<string, string> = {
@@ -345,11 +230,10 @@ const BLOCK_TITLE_KEY: Record<string, string> = {
   decisions: "console.block.decisions",
   spend: "console.block.spend",
   orchestration: "console.block.orchestration",
-  wave: "console.block.wave",
 };
 
 /** One block: title + renderer, or the honest empty state with its reason. */
-export function ConsoleBlock({ block, onAnswerDecision }: { block: ConsoleBlockView; onAnswerDecision?: AnswerDecisionHandler }) {
+export function ConsoleBlock({ block }: { block: ConsoleBlockView }) {
   const { t } = useTranslation();
   const titleKey = BLOCK_TITLE_KEY[block.block];
   const title = titleKey ? t(titleKey) : t("console.block.unknown");
@@ -359,9 +243,6 @@ export function ConsoleBlock({ block, onAnswerDecision }: { block: ConsoleBlockV
     return (
       <Card title={title} data-testid={`console-card-${block.block}`}>
         <EmptyState title={t(reasonKey, { defaultValue: t("console.absent.unknown") })} />
-        {block.authority === "run-domain" && block.notDeployed ? (
-          <p className="mt-1 text-xs text-muted-foreground">{t("console.absent.not_deployed")}</p>
-        ) : null}
       </Card>
     );
   }
@@ -378,25 +259,16 @@ export function ConsoleBlock({ block, onAnswerDecision }: { block: ConsoleBlockV
 
   return (
     <Card title={title} data-testid={`console-card-${block.block}`}>
-      <Renderer block={block} onAnswerDecision={onAnswerDecision} />
+      <Renderer block={block} />
     </Card>
   );
 }
 
 /** The whole console body: headline strip + the declared blocks in order, then
  *  the declared contract. */
-export function ConsoleBody({ view, onAnswerDecision }: { view: ConsoleViewModel; onAnswerDecision?: AnswerDecisionHandler }) {
-  const { t, i18n } = useTranslation();
+export function ConsoleBody({ view }: { view: ConsoleViewModel }) {
+  const { i18n } = useTranslation();
   const headline = view.headline?.value;
-  // When every declared block is absent for the same reason (typically "no run
-  // domain attached"), one notice reads better than N identical cards — the
-  // repetition was the loudest thing on a team with no executor.
-  const sharedAbsent =
-    view.blocks.length > 0 &&
-    view.blocks.every((b) => b.state === "absent") &&
-    new Set(view.blocks.map((b) => b.absentReason ?? "unknown")).size === 1
-      ? view.blocks[0]?.absentReason ?? "unknown"
-      : null;
   return (
     <div className="space-y-3" data-testid="console-body">
       {headline != null ? (
@@ -407,16 +279,10 @@ export function ConsoleBody({ view, onAnswerDecision }: { view: ConsoleViewModel
       ) : null}
       {view.blocks.length === 0 ? (
         <EmptyState title="" hint={undefined} />
-      ) : sharedAbsent ? (
-        <div data-testid="console-all-absent">
-          <EmptyState
-            title={t(`console.absent.${sharedAbsent}`, { defaultValue: t("console.absent.unknown") })}
-          />
-        </div>
       ) : (
         <div className="grid gap-3 lg:grid-cols-2">
           {view.blocks.map((block) => (
-            <ConsoleBlock key={block.block} block={block} onAnswerDecision={onAnswerDecision} />
+            <ConsoleBlock key={block.block} block={block} />
           ))}
         </div>
       )}

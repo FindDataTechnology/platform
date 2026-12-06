@@ -330,34 +330,8 @@ async function bootRunner({ entries, skills = {}, config: cfgOverrides = {}, rep
     const key = (await import("../agent-runner/compose.js")).agentKeyFor(entry);
     return manager.health().agents.find((a) => a.key === key).port;
   };
-  // Readiness probe: `manager.health()` reports an agent's planned port as soon
-  // as it is registered, but the listener may not have `listen()`ed yet — a
-  // fetch there races and dies with ECONNREFUSED (CI flake, 2026-12-01 on
-  // test 2.1's rebound). Wait until the port actually accepts, THEN make the
-  // one semantic request. This is a readiness wait, not a retry of the request,
-  // so a real 5xx still fails.
-  // Budget 15s: at capacity (maxChildren:1) a queued request only spawns its
-  // child AFTER an earlier turn frees the slot, so readiness waits on queueing,
-  // not just listen() — a 2s ceiling flaked on loaded CI runners (test 4.4
-  // "capacity queues", 2026-12-02). Readiness only gates WHEN we make the one
-  // semantic request; the queue-then-serve assertions still run unchanged.
-  const portOpen = (port, timeoutMs = 15000) =>
-    new Promise((resolve, reject) => {
-      const deadline = Date.now() + timeoutMs;
-      const tryOnce = () => {
-        const sock = net.connect(port, "127.0.0.1");
-        sock.once("connect", () => { sock.destroy(); resolve(); });
-        sock.once("error", () => {
-          sock.destroy();
-          if (Date.now() > deadline) reject(new Error(`port ${port} not listening after ${timeoutMs}ms`));
-          else setTimeout(tryOnce, 25);
-        });
-      };
-      tryOnce();
-    });
   const callAgent = async (entry, method, p, { headers = {}, body } = {}) => {
     const port = await agentPort(entry);
-    await portOpen(port);
     return fetch(`http://127.0.0.1:${port}${p}`, {
       method,
       headers: { "Content-Type": "application/json", ...headers },
@@ -2269,8 +2243,8 @@ test("harness dispatch: an unsupported harness fails the cold start structurally
     await h.manager.reconcile();
     await assert.rejects(
       h.manager.turn(entry, "srv-bad", "你好"),
-      (e) => e.code === "UNSUPPORTED_HARNESS" && /no-such-harness/.test(e.message),
-      "the preflight rejection surfaces UNSUPPORTED_HARNESS naming the harness",
+      (e) => e.code === -32004 && /no-such-harness/.test(e.message),
+      "the cold start surfaces the structured -32004 naming the harness",
     );
   } finally {
     await h.close();
@@ -2305,16 +2279,7 @@ test("acp composition: pack content lands in the harness-native workspace, never
     const key = agentKeyFor(entry);
     const ws = path.join(h.config.homeRoot, "ws", key);
     const claude = readFileSync(path.join(ws, "CLAUDE.md"), "utf8");
-    // Persona lives in a managed block now; it still precedes the discipline
-    // text and the serving suffix inside that block.
-    const begin = "<!-- facet:instructions:";
-    const end = ":end -->";
-    const b = claude.indexOf(begin);
-    const e = claude.indexOf(end);
-    assert.ok(b !== -1 && e > b, "the managed instructions block must be present");
-    const block = claude.slice(b, e + end.length);
-    assert.ok(block.includes("你是严谨的金融分析师。"), "the persona lives inside the managed block");
-    assert.ok(claude.indexOf("你是严谨的金融分析师。") < claude.indexOf("standing A2A agent service"), "the persona leads the block body");
+    assert.ok(claude.startsWith("你是严谨的金融分析师。"), "the persona leads the project instructions");
     assert.ok(claude.includes("standing A2A agent service"), "the serving suffix rides along");
     assert.ok(existsSync(path.join(ws, ".claude", "skills", "fin-statement-analysis", "SKILL.md")), "the pack skill landed as a native Agent Skill");
     assert.ok(!existsSync(path.join(h.config.homeRoot, key)), "no DSH_HOME was materialized for the ACP spawn");

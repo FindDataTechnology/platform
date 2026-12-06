@@ -22,7 +22,7 @@
 // Run: node scripts/test-pre-push-hook.mjs
 
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
@@ -30,15 +30,6 @@ import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const HOOK = path.join(HERE, "..", ".githooks", "pre-push");
-
-// The public release snapshot deliberately excludes .githooks/ (repo-local ops
-// plumbing), so this tree has no guard to drive. Failing here would keep every
-// public CI run red for a file that is not in the tree — say what was skipped
-// and why; the guard itself still runs in the private repo.
-if (!existsSync(HOOK)) {
-  console.log("SKIP: .githooks/pre-push is not in this tree (public snapshot excludes it); the guard runs in the private repo.");
-  process.exit(0);
-}
 
 // The stub answers `gh api ... --jq .visibility` from FAKE_VIS; an empty value
 // behaves like an unauthenticated/offline gh (non-zero, no output).

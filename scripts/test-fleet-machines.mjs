@@ -301,30 +301,6 @@ test("4.5 health derivation: silence, divergence streak, self-reported alerts", 
   assert.deepEqual(healthy.alerts, []);
 });
 
-test("2.4 health: stalled/dead workspace claims surface as a workspace_claim alert; running does not", () => {
-  const withClaims = (claims) => deriveMachineHealth({ lastSeenAt: now, detail: { workspace_claims: claims } });
-
-  // A stalled + a dead unit → one alert carrying both counts and their units.
-  const bad = withClaims([
-    { unit: "u1", holder: "alice", state: "running", age: 1 },
-    { unit: "u2", holder: "bob", state: "stalled", age: 200 },
-    { unit: "u3", holder: "carol", state: "dead", age: 900 },
-  ]);
-  const alert = bad.alerts.find((a) => a.kind === "workspace_claim");
-  assert.ok(alert, "a workspace_claim alert is raised");
-  assert.equal(alert.stalled, 1);
-  assert.equal(alert.dead, 1);
-  assert.deepEqual(alert.units.sort(), ["u2", "u3"]);
-
-  // All-running claims → no alert (healthy workspace).
-  const ok = withClaims([{ unit: "u1", holder: "alice", state: "running", age: 1 }]);
-  assert.equal(ok.alerts.some((a) => a.kind === "workspace_claim"), false);
-
-  // No claims at all → no alert (byte-identical to before the capability).
-  const none = withClaims(undefined);
-  assert.equal(none.alerts.some((a) => a.kind === "workspace_claim"), false);
-});
-
 test("4.6 revoked pairing drops out of the roster automatically", async () => {
   await appAuth.revoke("owner@test", "dev-dog");
   const r = await call("GET", "/api/machines", { headers: { "x-test-email": "owner@test" } });

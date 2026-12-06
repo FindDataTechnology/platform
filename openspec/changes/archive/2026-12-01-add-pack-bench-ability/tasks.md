@@ -33,7 +33,7 @@
 
 - [x] 5.1 `share` 接入发布路径：pack 版本内联 `share.envelopes` + visibility，安装时导入声明存储
 - [x] 5.2 `share.asset_classes` 逐类选择，未选中的资产类连信封都不允许内联（validator 拒绝）
-- [x] 5.3 离线信封路径复用既有 bundle 导入校验（不新造校验链）（law-bench 信封端点已上线并接线完成）
+- [x] 5.3 离线信封路径复用既有 bundle 导入校验（不新造校验链）：`lib/bench-store.js:215 importEnvelope` 走 POST `/api/v1/assets/import`，与管理员导入 `/api/admin/assets/import` 同落 `bench_transfer.import_asset`（law-bench-internal `src/web/routes/asset_api.py:86` → `src/bench/asset_transfer.py:339`），未新造校验链
 
 ## 6. 验证
 

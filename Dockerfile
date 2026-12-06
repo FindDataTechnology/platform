@@ -235,10 +235,7 @@ RUN npm run web:build
 # the platform (default CMD) and the standalone facet service
 # (`node facet/index.js`, per-deployment command override). One image keeps
 # the build/relay/GitOps pipelines single-tracked; the SPA is ~500KB.
-# Remove stale dist before build to bust Docker layer cache on domains.json.
-RUN rm -rf facet/web/dist && npm --prefix facet/web run build
-# Force-copy domains.json from source (bypasses Vite/buildx cache).
-RUN cp facet/web/public/domains.json facet/web/dist/domains.json
+RUN npm --prefix facet/web run build
 
 # ── Runtime ──────────────────────────────────────────────────────────────────
 FROM ${BASE_IMAGE} AS runtime
@@ -292,20 +289,13 @@ COPY --chown=node:node --from=builder /app/web/dist ./web/dist
 # npm-published @finddata/facet package, not part of the runtime. That last rule
 # is why credential-pattern.js exists: marketplace-repo.js (the offline exporter,
 # NOT shipped) imports facet/cli/, so the runtime needed the pattern without it.
-COPY --chown=node:node --from=builder /app/facet/index.js /app/facet/identity.js /app/facet/mcp-catalog.js /app/facet/supply-catalog.js /app/facet/marketplace-json.js /app/facet/pairing.js /app/facet/publish-gate.js /app/facet/mcp-registry-json.js /app/facet/credential-pattern.js /app/facet/studio.js /app/facet/preview-sandbox.js /app/facet/machine-paths.js /app/facet/team-console-proxy.js /app/facet/fleets-db.js /app/facet/fleet-authority.js /app/facet/fleets-routes.js /app/facet/workbench-routes.js /app/facet/run-domain-client.js /app/facet/run-bridge-client.js /app/facet/plaza-export-schedule.js /app/facet/solution-routes.js ./facet/
+COPY --chown=node:node --from=builder /app/facet/index.js /app/facet/identity.js /app/facet/mcp-catalog.js /app/facet/supply-catalog.js /app/facet/marketplace-json.js /app/facet/pairing.js /app/facet/publish-gate.js /app/facet/mcp-registry-json.js /app/facet/credential-pattern.js /app/facet/studio.js /app/facet/preview-sandbox.js /app/facet/machine-paths.js /app/facet/team-console-proxy.js /app/facet/fleets-db.js /app/facet/fleets-routes.js /app/facet/plaza-export-schedule.js ./facet/
 COPY --chown=node:node --from=builder /app/facet/web/dist ./facet/web/dist
-# Force-correct domains.json: Vite/buildx cache may serve a stale copy.
-COPY --chown=node:node --from=builder /app/facet/web/public/domains.json ./facet/web/dist/domains.json
-# Built-in packs: knowledge/memory/zhiyu manifests read at boot by
-# refresh-builtin-pack-manifests-on-boot. Without this line the image boots
-# fine (bootstrap catches ENOENT) but surfaces stays empty — same class of
-# silent regression as the facet COPY line above.
-COPY --chown=node:node --from=builder /app/packs ./packs
 # 门厅静态物（unify-supply-spine-lineage D2）：facet 进程启动时把它铺到
 # FACET_SITE_ROOT，让根路径直接是素材广场而不是 SPA 介绍页。
 # 只带页面资产——generated/（运行时导出产物）与 deploy/（部署手册，含雷池 IP）
 # 不进镜像。
-COPY --chown=node:node --from=builder /app/site-plaza/index.html /app/site-plaza/style.css /app/site-plaza/script.js /app/site-plaza/capability-domains.json /app/site-plaza/favicon.svg /app/site-plaza/og.png ./site-plaza/
+COPY --chown=node:node --from=builder /app/site-plaza/index.html /app/site-plaza/style.css /app/site-plaza/script.js /app/site-plaza/favicon.svg /app/site-plaza/og.png ./site-plaza/
 COPY --chown=node:node --from=builder /app/site-plaza/locales ./site-plaza/locales
 
 # Application source: all root .js (server.js, paths.js, local-services.js,

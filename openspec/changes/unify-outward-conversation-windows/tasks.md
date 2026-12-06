@@ -1,0 +1,26 @@
+# Tasks
+
+## 1. 发布 ChatKit
+
+- [ ] 1.1 从 `web/src/components/chat-kit` 抽出与宿主无关的组件与 controller，发布包 CI 通过
+- [ ] 1.2 发布 `@finddatatechnology/chat-kit` 并让壹座内窗改用它（行为零变化）
+- [ ] 1.3 四个 adapter 单测：WS / A2A / room-SSE / AG-UI
+
+## 2. 萬星外窗
+
+- [ ] 2.1 EmbedView/ChatView 改用 ChatKit + A2A adapter；`wx-md`/`?mode=dark` 退役
+- [ ] 2.2 loader 回归：宿主零改动、未绑定零注入、上下文/意图不变
+- [ ] 2.3 四条线站点删 `SiteCopilot` 副本，改发布包一行挂载
+
+## 3. 智语与 law-bench/ERP
+
+- [x] 3.1 智语访客接共享 `ZhiyuRoomClient`/`PollDriver`（transport 支持 token+tty endpoint override），消息改用 `RoomMessageBody`（Markdown）；新增 endpoint override 单测
+- [ ] 3.2 law-bench assistant-ui 用 ChatKit 连接 `/copilotkit`（AG-UI），保留 runtime/工具面
+- [ ] 3.3 ERP AG-UI interrupt → Ask/Proposal 卡
+
+## 4. 验收
+
+- [ ] 4.1 同一回合在五处 DOM 契约一致
+- [ ] 4.2 主题对比度、i18n 键位、无第二套 markdown 的 grep 门
+- [x] 3.4 智语访客片已上线 `sha-7c217dc`（源 paas 2e74d802b，快照 7c217dc）：四份同片滚动完成，0 重启
+- [ ] 4.3 首开/重开耗时记录

@@ -30,14 +30,9 @@ export const NON_CHAT_EVENT_KEYS = [
   "budget_exhausted",
   "agent_busy",
   "agent_failed",
-  // A deployed-but-disabled seat has no registry route at all: retrying is
-  // wrong advice and "failed" reads as a bug. Own event so the copy can say
-  // what an operator can act on (2026-12-01).
-  "agent_unrouted",
   "agent_failed_retryable",
   "settle_unbilled",
   "settle_unbilled_expected",
-  "settle_failed",
   "agent_declined_insolvent",
   "pass",
   "all_passed",
@@ -110,8 +105,5 @@ export function nonChatLabelParams(row: NonChatRow): Record<string, string> {
   return {
     name: String(m.display ?? member?.display ?? m.by ?? m.to ?? (seats.length ? seats.join("、") : "")),
     value: String(m.effective ?? m.replyCap ?? m.dailyBudgetTurns ?? ""),
-    // settle_failed carries a stable error code; the copy names it so an
-    // operator can tell an upstream 502 from a config problem.
-    code: String(m.code ?? ""),
   };
 }

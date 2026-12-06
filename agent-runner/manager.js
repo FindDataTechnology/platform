@@ -85,7 +85,6 @@ function tokensOf(usage) {
   return null;
 }
 import { agentKeyFor, materializeAgentHome, materializePackHome, mcpEntry, connectorBindingEntries, packPodEligibility, podKeyFor, applyBillingKey, applyDeploymentSecrets, billingKeyFromHome, workspaceChildEnv } from "./compose.js";
-import { claimUnit, renewUnit, releaseUnit, CLAIM_HEARTBEAT_MS } from "./shared-workspace-claim.js";
 import { materializeAcpWorkspace, acpMcpServers, acpCredentialEnv, acpSecretsRefusal, inputRequestOwnerOf } from "./compose-acp.js";
 import { MemoryCapture, compactJsonText } from "./memory-capture.js";
 import { MEMORY_DISCIPLINE, dshMemoryMount, acpMemoryMount, memoryNamespaceFor, podMemoryNamespace } from "@finddatatechnology/yongyi-client";
@@ -101,31 +100,6 @@ import { MEMORY_DISCIPLINE, dshMemoryMount, acpMemoryMount, memoryNamespaceFor, 
 const RESPAWN_ATTEMPTS = 3;
 const RESPAWN_BACKOFF_MS = [2_000, 4_000, 8_000];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-// Which hosted shared-workspace disks to bill, and to whom (openspec:
-// meter-hosted-workspace-disk). Pure — unit-tested without spawning children.
-// A disk is billable only when: a member declares a shared workspace with an
-// ABSOLUTE root (a relative/unknown root is not a hosted disk we can measure),
-// and a deployer is attributable (the member's deployer_email, else the runner's
-// feed owner). Unattributable disks are dropped — never billed to "someone".
-// Deduped by root: N members of one disk yield one entry, not N.
-export function hostedWorkspaceDisks(entries, feedOwner = "") {
-  const byRoot = new Map(); // root -> deployer (first non-empty wins, then dedup)
-  for (const entry of entries) {
-    const ws = entry?.metadata?.workspace;
-    const shared = ws?.shared;
-    if (ws?.enabled !== true || !shared || typeof shared !== "object") continue;
-    const root = typeof shared.root === "string" ? shared.root : "";
-    if (!root || !path.isAbsolute(root)) continue;
-    if (byRoot.has(root) && byRoot.get(root)) continue; // already have a deployer
-    const deployer = String(entry?.metadata?.deployer_email || feedOwner || "").toLowerCase();
-    byRoot.set(root, deployer);
-  }
-  return [...byRoot.entries()]
-    .filter(([, deployer]) => deployer)
-    .map(([root, deployer]) => ({ root, deployer }));
-}
-
 import { scrubbedChildEnv } from "./child.js";
 import { DshHarnessAdapter } from "./harness/dsh.js";
 import { createHarnessRegistry, DEFAULT_HARNESS } from "./harness/registry.js";
@@ -134,8 +108,7 @@ import { createMatters } from "./matters.js";
 import { createConnectorActions } from "./connector-actions.js";
 import { maskSecretRef, resolveAgentPort } from "../lib/agent-serving.js";
 import { createAgentApp } from "./a2a.js";
-import { fleetBridgeMcpRows, fleetBridgeAcpRows } from "./fleet-bridge-rows.js";
-import { decide as acpDecide, policyContext as acpPolicyContext } from "./acp-permission-policy.js";
+import { fleetBridgeMcpRows } from "./fleet-bridge-rows.js";
 
 // Never print a credential, but do make two of them distinguishable in a log:
 // a fixed prefix plus the length is enough to tell "same key" from "different
@@ -171,7 +144,7 @@ export class ChildManager {
   #listeners = new Map(); // agentKey → http server (per-agent port, upstream #1734)
   #listenerWarnAt = new Map(); // agentKey → last bind-failure warn ts (log throttle, retries unthrottled)
   #quotaAlerted = new Set(); // workspace over-quota episodes already reported
-  #harnessRejects = new Map(); // agentKey → rejected harness name (fail-fast-unsupported-harness)
+  #spawnFailures = new Map(); // agentKey → consecutive exhausted cold-start cycles (2.2)
   // Per-deployment memory tokens (add-fleet-memory-v1): the runner token is
   // capture-only, so the agent-side MCP mount uses a deployment-scoped token
   // minted by the service at first spawn and cached here.
@@ -466,9 +439,6 @@ export class ChildManager {
       this.#stopListener(key);
       if (child) {
         this.log.log(`[agent-runner] ${key} left the registry; draining`);
-        // Undeploy = a cell leaving existence: it MUST drop its shared-workspace
-        // claim or a dead cell would hold the unit forever (openspec D5).
-        this.#releaseSharedClaim(child);
         child.drainAndStop(this.config.drainMs).catch((e) => this.log.warn(`[agent-runner] drain failed for ${key}: ${e.message}`));
       } else {
         this.log.log(`[agent-runner] ${key} left the registry`);
@@ -490,7 +460,6 @@ export class ChildManager {
         if (!this.groups.get(key)?.pod && soloChild && !soloChild.draining) {
           this.log.log(`[agent-runner] ${key} paused; demoting to warm zone`);
           this.children.delete(key);
-          this.#releaseSharedClaim(soloChild);
           soloChild.stop().catch(() => {});
         }
       } else {
@@ -515,7 +484,6 @@ export class ChildManager {
         this.log.log(`[agent-runner] ${childKey} descriptor changed; draining old runtime for in-place upgrade`);
         this.versions.set(childKey, identity);
         this.children.delete(childKey);
-        this.#releaseSharedClaim(existing); // old runtime dies; new one re-claims (D5)
         existing.drainAndStop(this.config.drainMs).catch((e) => this.log.warn(`[agent-runner] upgrade drain failed for ${childKey}: ${e.message}`));
         // A rebuilt composition gets a fresh pod-capabilities probe (the
         // refusal marked the RUNTIME generation, not the pack forever).
@@ -568,7 +536,6 @@ export class ChildManager {
           // re-spawns on the new model, the pre-hot-swap semantics verbatim.
           this.log.log(`[agent-runner] ${childKey} model changed (${current.model} → ${desired}); draining — harness '${adapter?.name ?? "?"}' has no session-boundary surface`);
           this.children.delete(childKey);
-          this.#releaseSharedClaim(child); // model-change respawn re-claims (D5)
           child.drainAndStop(this.config.drainMs).catch((e) => this.log.warn(`[agent-runner] upgrade drain failed for ${childKey}: ${e.message}`));
           // A re-materialization clears the billing park, same as an identity
           // change (the next spawn re-pins from the new descriptor).
@@ -699,24 +666,6 @@ export class ChildManager {
   async acquire(entry) {
     const key = agentKeyFor(entry);
     const route = this.groups.get(key) ?? { childKey: key, pod: false };
-    // Harness preflight (fail-fast-unsupported-harness): before ANY network
-    // I/O (skill fetch, secret fetch, MCP compose), check that this runner
-    // actually hosts the requested harness. An unsupported harness is a
-    // PERMANENT error, never a cold-start retry.
-    const harnessName = typeof entry.metadata?.harness === "string" && entry.metadata.harness ? entry.metadata.harness : DEFAULT_HARNESS;
-    if (this.#harnessRejects.has(key) && this.#harnessRejects.get(key) === harnessName) {
-      throw Object.assign(
-        new Error(`runner does not host harness '${harnessName}' (cached rejection)`),
-        { code: "UNSUPPORTED_HARNESS", harness: harnessName, runnerId: this.config.runnerId ?? null },
-      );
-    }
-    if (!this.harnessRegistry.names().includes(harnessName)) {
-      this.#harnessRejects.set(key, harnessName);
-      throw Object.assign(
-        new Error(`runner does not host harness '${harnessName}' (available: ${this.harnessRegistry.names().join(", ")})`),
-        { code: "UNSUPPORTED_HARNESS", harness: harnessName, runnerId: this.config.runnerId ?? null },
-      );
-    }
     for (;;) {
       const live = this.children.get(route.childKey);
       if (live && !live.draining) return live;
@@ -748,11 +697,13 @@ export class ChildManager {
           }
         }
         if (!child) {
+          this.#spawnFailures.set(key, (this.#spawnFailures.get(key) ?? 0) + 1);
           throw Object.assign(
             new Error(`cold start failed after ${RESPAWN_ATTEMPTS + 1} attempts (${lastErr?.message || lastErr})`),
             { code: -32004, cause: lastErr },
           );
         }
+        this.#spawnFailures.delete(key);
         if (!child.draining) {
           // woken is per MEMBER (fleet attribution), not per child: a pod's
           // spawn wakes every member it hosts.
@@ -835,7 +786,6 @@ export class ChildManager {
     this.children.delete(victim.key);
     this.#fleetEmit("reaped", victim.key, { reason: "capacity" });
     this.log.log(`[agent-runner] capacity: demoting idle ${victim.key} to warm zone (next message re-warms it)`);
-    this.#releaseSharedClaim(victim.child);
     victim.child.stop().catch(() => {});
     return true;
   }
@@ -887,7 +837,6 @@ export class ChildManager {
       this.log.log(
         `[agent-runner] budget: demoting idle ${victim.key} to warm zone (footprint ${Math.round(footprint / 1024 / 1024)}MB > ${this.config.budgetMb}MB${hard ? ", hard" : ""})`,
       );
-      this.#releaseSharedClaim(victim.child);
       victim.child.stop().catch(() => {});
     }
   }
@@ -1003,11 +952,7 @@ export class ChildManager {
       const ws = entry?.metadata?.workspace;
       const quotaMb = Number(ws?.quotaMb);
       if (ws?.enabled !== true || !Number.isInteger(quotaMb) || quotaMb <= 0) continue;
-      // Shared workspaces live at a common root (multiple members on one dir),
-      // so a per-key `<home>/<key>/data` path would measure the wrong thing.
-      const dataDir = ws?.shared?.root
-        ? String(ws.shared.root)
-        : path.join(this.config.homeRoot, key, "data");
+      const dataDir = path.join(this.config.homeRoot, key, "data");
       let usageMb = null;
       try {
         const out = execFileSync("du", ["-sk", dataDir], { encoding: "utf8" });
@@ -1132,23 +1077,15 @@ export class ChildManager {
           ...(out?.cpuMs != null ? { cpuMs: out.cpuMs } : {}),
           ...(out?.memMbMs != null ? { memMbMs: out.memMbMs } : {}),
           depth: delegationDepth || undefined,
-          // Model attribution (record-model-on-turn-records): the actual
-          // model used this turn. ACP: adapter-reported with modelFromDeclaration.
-          // dsh: descriptor.effective_model (or config.model).
-          model: out?.model ? (typeof out.model === "string" ? out.model : out.model.model) : this.#resolvedModelOf(entry),
-          ...(out?.model?.fromDeclaration !== undefined ? { modelFromDeclaration: out.model.fromDeclaration } : {}),
         });
         this.#fleetEmit("turn_ended", entry, {
           turn_kind: kind,
           session: sessionId,
-          harness: (typeof entry.metadata?.harness === "string" && entry.metadata.harness) || DEFAULT_HARNESS,
           duration_ms: this.now() - startedAt,
           outcome: out?.cancelled ? "cancelled" : "ok",
           ...(() => { const t = tokensOf(out?.usage); return t == null ? {} : { tokens: t }; })(),
           ...(out?.cpuMs != null ? { cpu_ms: out.cpuMs } : {}),
           ...(out?.memMbMs != null ? { mem_mb_ms: out.memMbMs } : {}),
-          model: out?.model ? (typeof out.model === "string" ? out.model : out.model.model) : this.#resolvedModelOf(entry),
-          ...(out?.model?.fromDeclaration !== undefined ? { model_from_declaration: out.model.fromDeclaration } : {}),
         });
         this.#memoryObserve(entry, sessionId, kind, out?.cancelled ? "cancelled" : "ok", tokensOf(out?.usage), this.now() - startedAt);
         // 对外披露闸 (add-principal-disclosure-gate 1.6)。只在**对外车道**上生效：
@@ -1203,7 +1140,6 @@ export class ChildManager {
         this.#fleetEmit("turn_ended", entry, {
           turn_kind: kind,
           session: sessionId,
-          harness: (typeof entry.metadata?.harness === "string" && entry.metadata.harness) || DEFAULT_HARNESS,
           duration_ms: this.now() - startedAt,
           outcome: "error",
           budget_killed: budgetKilled || undefined,
@@ -1354,7 +1290,6 @@ export class ChildManager {
   #hardStopOnBudget(key, child) {
     if (this.children.get(key) === child) this.children.delete(key);
     this.log.warn(`[agent-runner] ${key} over turn budget (${child.budgetLabel}) — hard stop; next touch re-warms`);
-    this.#releaseSharedClaim(child);
     child.stop().catch(() => {});
   }
 
@@ -1640,7 +1575,6 @@ export class ChildManager {
           this.residencyCpu.delete(childKey);
           for (const entry of members) this.#fleetEmit("reaped", entry, { reason: "mem-limit" });
           this.log.warn(`[agent-runner] ${childKey} RSS ${rssMb}MB > ${limitMb}MB — stopped (warm re-warms on next touch)`);
-          this.#releaseSharedClaim(child);
           child.stop().catch(() => {});
           continue;
         }
@@ -1675,13 +1609,6 @@ export class ChildManager {
   // Storage metering (add-residency-resource-billing): one sample per agent per
   // day, measured from its materialized home. A pod's directory is shared by
   // its members and split equally. Measurement failure skips the day — never 0.
-  // Public trigger for the daily storage sample pass (openspec:
-  // meter-hosted-workspace-disk). The timer calls this on its cadence; tests and
-  // ops can invoke it directly. Emits nothing without an events sink/homeRoot.
-  sampleStorageNow() {
-    this.#emitStorageSample();
-  }
-
   #emitStorageSample() {
     if (!this.events || !this.config.homeRoot) return;
     const byChild = new Map();
@@ -1711,29 +1638,6 @@ export class ChildManager {
         });
       }
     }
-    // Hosted shared-workspace disks are billed as their own storage roots
-    // (openspec: meter-hosted-workspace-disk). The decision of WHICH disks to
-    // bill (and to whom) is a pure function, unit-tested; this loop just
-    // measures and emits.
-    for (const { root, deployer } of hostedWorkspaceDisks(this.entries.values(), this.registryClient?.feedOwner)) {
-      let bytes = null;
-      try {
-        const kb = Number(String(execSync(`du -sk ${JSON.stringify(root)}`, { encoding: "utf8" })).trim().split(/\s+/)[0]);
-        if (Number.isFinite(kb)) bytes = kb * 1024;
-      } catch { /* disk unreachable now: skip today's sample, never 0 */ }
-      if (bytes == null) continue;
-      const id = path.basename(root) || root;
-      this.#fleetEmitRaw({ kind: "storage_sample", agent: `workspace:${id}`, payload: { bytes, deployer } });
-    }
-  }
-
-  // Emit a fleet event with an explicit agent key (not an entry). Used for
-  // synthetic targets like `workspace:<id>` that have no registry entry.
-  #fleetEmitRaw(ev) {
-    if (!this.events) return;
-    try {
-      this.events(ev);
-    } catch { /* observability must never break a turn */ }
   }
 
   // Fleet event emit (add-fleet-event-backbone): the reporter slugifies the
@@ -1981,50 +1885,7 @@ export class ChildManager {
     // Residency hooks (add-agent-residency): the rollover's deferred day roll
     // rides a warm agent's re-warm. Fire-and-forget — never blocks serving.
     this.onSpawnHook?.(key, entry);
-    // Shared workspace (openspec: shared-agent-workspace): acquire the claim on
-    // the member's behalf and keep it warm. A claim we cannot acquire means the
-    // unit is held by another member — record it on the child so gated writes
-    // refuse rather than proceed, and the stop path releases only what we own.
-    if (spec.sharedWorkspace && spec.sharedWorkspace.tenant) {
-      await this.#acquireSharedClaim(key, child, spec.sharedWorkspace);
-    }
     return child;
-  }
-
-  // Hold the shared-workspace claim for a member: acquire, then heartbeat on an
-  // interval; the child carries the state so release is keyed to it. A failed
-  // acquire is recorded (child.sharedClaim = {ok:false,...}) — the member's
-  // gated writes must check it, never assume.
-  async #acquireSharedClaim(key, child, shared) {
-    const holder = `runner@${this.config.fleetId || "runner"}:${key}`;
-    const state = { tenant: shared.tenant, unit: shared.unit, holder, ok: false, timer: null };
-    child.sharedClaim = state;
-    try {
-      const out = await claimUnit({ tenant: shared.tenant, unit: shared.unit, holder });
-      state.ok = out.ok === true;
-      if (!state.ok) {
-        this.log.warn(`[agent-runner] ${key} could not claim shared unit ${shared.unit} (${out.reason}) — gated writes refuse`);
-        return;
-      }
-      state.timer = setInterval(() => {
-        renewUnit({ tenant: shared.tenant, unit: shared.unit, holder }).then((r) => {
-          if (!r.ok) this.log.warn(`[agent-runner] ${key} shared-claim renew failed for ${shared.unit}`);
-        });
-      }, CLAIM_HEARTBEAT_MS);
-      state.timer.unref?.();
-    } catch (e) {
-      state.ok = false;
-      this.log.warn(`[agent-runner] ${key} shared-claim acquire errored: ${e?.message || e}`);
-    }
-  }
-
-  // Release a member's shared-workspace claim (idempotent; safe on any stop path).
-  #releaseSharedClaim(child) {
-    const s = child?.sharedClaim;
-    if (!s || !s.ok) return;
-    if (s.timer) clearInterval(s.timer);
-    s.ok = false;
-    releaseUnit({ tenant: s.tenant, unit: s.unit, holder: s.holder }).catch(() => {});
   }
 
   // ── ACP composition (add-harness-materializer D1/D2/D4) ────────────────────
@@ -2039,30 +1900,10 @@ export class ChildManager {
   async #spawnAcpChild(key, entry, harnessName) {
     const { config } = this;
     const descriptor = entry.metadata;
-    // ACP permission policy (gate-acp-tool-permissions-by-policy): pull the
-    // PUBLIC_FACING_DENIED_TOOLS from dsh-profile.js so the ACP gate and the
-    // dsh gate share ONE deny set (not a duplicate table). Legacy mode falls
-    // back to the global env check.
-    let deniedTools = null;
-    try {
-      const { PUBLIC_FACING_DENIED_TOOLS } = await import("../dsh-profile.js");
-      deniedTools = PUBLIC_FACING_DENIED_TOOLS;
-    } catch { /* dsh-profile not available — deny set falls back to null */ }
-    const legacyMode = String(process.env.AGENT_RUNNER_ACP_POLICY ?? "").toLowerCase() === "legacy";
-    const policy = legacyMode
-      ? { decide: (req, ctx) => ({ allow: true, reason: "legacy-mode: allow all" }) }
-      : { decide: acpDecide, policyContext: acpPolicyContext };
-    const policyCtx = legacyMode
-      ? { publicFacing: descriptor.public_facing === true, mcpTools: descriptor.mcpTools ?? null, legacyMode: true, deniedTools: null }
-      : acpPolicyContext(descriptor, deniedTools, false);
     const skillContents = {};
     for (const p of descriptor.skills ?? []) {
       skillContents[p] = await this.registryClient.fetchSkillContent(p);
     }
-    // Discipline (gate-acp-memory-mount-by-public-facing 4.5): any row the
-    // runner appends BELOW this line (memory, input-request, future bridges)
-    // must gate on descriptor.public_facing — a public-facing agent is a
-    // visitor and must never see owner-private surfaces.
     const mcpServers = acpMcpServers(descriptor.mcpServers ?? [], this.registryClient, config.registryToken);
     // 结构化输入面（add-input-request-cards D2）：ACP 侧没有 stdio 挂载，也没有
     // userQuestions seam，所以平台把同一个工具暴露成 http MCP；这里在 registry
@@ -2075,10 +1916,7 @@ export class ChildManager {
     // 部署级 INPUT_REQUEST_OWNER_EMAIL 退为兜底（一个 runner 全包给同一个人的旧姿态）。
     // 两者皆空则不挂：没有归属的卡没人能答，宁可不给工具。
     const inputRequestOwner = inputRequestOwnerOf(descriptor, config);
-    // Public face (gate-acp-memory-mount-by-public-facing): the structured
-    // input bridge is a private surface (answer cards land in the deployer's
-    // mailbox) — a public-facing agent must not get it.
-    if (descriptor.public_facing !== true && config.inputRequestMcpUrl && config.inputRequestMcpToken && inputRequestOwner) {
+    if (config.inputRequestMcpUrl && config.inputRequestMcpToken && inputRequestOwner) {
       mcpServers.push({
         type: "http",
         name: "input-request",
@@ -2091,27 +1929,12 @@ export class ChildManager {
       });
     }
     let memoryDiscipline = null;
-    // Public face (gate-acp-memory-mount-by-public-facing): never mount the
-    // owner's memory on a customer-facing ACP agent — same gate as the dsh
-    // path. The mount token resolves to the platform owner's private memory.
-    if (this.memory && descriptor.public_facing !== true) {
+    if (this.memory) {
       const memoryToken = await this.#memoryMountToken(entry);
       if (memoryToken) {
         mcpServers.push(acpMemoryMount(`${config.memoryUrl}/mcp`, memoryToken));
         memoryDiscipline = MEMORY_DISCIPLINE; // text travels with the mount (P0 D5)
       }
-    }
-    // 同舰队工具面（give-acp-members-fleet-tools 2.1）：dsh 两条路径都用
-    // #withFleetBridge 把 fleet/fleet-architect 行填进 MCP 配置，ACP 此前只有
-    // registry + input-request + memory，结构上拿不到 report_status。这里按 ACP
-    // 的 http 行形状追加同一组行，owner 复用 inputRequestOwnerOf（部署者邮箱）——
-    // 两条 lane 一个 owner，另造一份迟早会对不上。owner 空（没归属，门会回
-    // 400）或 public-facing（观众面不该有舰队内部工具，同 dsh 规则）则不追加。
-    if (descriptor.public_facing !== true && inputRequestOwner) {
-      // 岗位坐标（give-acp-members-fleet-attribution 2.1）：编队写回的
-      // `fleet_post` 随行进 header，卫星 host 按请求注入 `__fleetIdentity`，
-      // 自回合也能归因到岗位。没有坐标就不写——这是唯一允许的来源。
-      mcpServers.push(...this.#fleetBridgeAcpRows(inputRequestOwner, descriptor.fleet_post ?? null));
     }
     const spec = materializeAcpWorkspace({
       homeRoot: config.homeRoot,
@@ -2123,7 +1946,7 @@ export class ChildManager {
       log: this.log,
     });
     if (descriptor.mcpTools && typeof descriptor.mcpTools === "object" && Object.keys(descriptor.mcpTools).length > 0) {
-      this.log.warn(`[agent-runner] ${key}: mcpTools allowlist is enforced via ACP permission policy (not a tool-removal gate — tools are denied at permission-request time)`);
+      this.log.warn(`[agent-runner] ${key}: mcpTools allowlist has no ACP-harness equivalent — MCP tools run unscoped (dsh-only depth)`);
     }
     const refusal = acpSecretsRefusal(descriptor.secret_refs ?? {}, harnessName);
     if (refusal) throw refusal;
@@ -2225,8 +2048,6 @@ export class ChildManager {
       turnTimeoutMs: turnBudgetMs,
       budgetLabel,
       spawnSpec,
-      permissionPolicy: policy,
-      policyContext: policyCtx,
     });
     child = new AgentChild({ key, spawnSpec, turnTimeoutMs: turnBudgetMs, budgetLabel, log: this.log, adapter });
     this.children.set(key, child);
@@ -2299,22 +2120,7 @@ export class ChildManager {
       // (see fleet-bridge-rows.js — an origin-shaped base answers 404 "unknown
       // satellite endpoint" from the satellite host itself).
       bridgeBase: this.fleetBridge.base ?? "",
-      hostToken: this.fleetBridge.hostToken ?? "",
       owner,
-    });
-  }
-
-  /** ACP's http-shaped fleet rows — same endpoint, same credentials and same
-   *  owner as #fleetBridgeRows, only the wire shape differs (headers array vs
-   *  record). Empty when no bridge has proved itself at boot. */
-  #fleetBridgeAcpRows(owner = "", identity = null) {
-    if (!this.fleetBridge?.origin) return [];
-    return fleetBridgeAcpRows(this.fleetBridge.origin, {
-      token: this.fleetBridge.token ?? "",
-      bridgeBase: this.fleetBridge.base ?? "",
-      hostToken: this.fleetBridge.hostToken ?? "",
-      owner,
-      identity,
     });
   }
 
@@ -2527,7 +2333,6 @@ export class ChildManager {
         if (!methods.includes(required)) throw new Error(`runtime does not report '${required}'`);
       }
     } catch (e) {
-      this.#releaseSharedClaim(child);
       await child.stop().catch(() => {});
       if (this.children.get(route.childKey) === child) this.children.delete(route.childKey);
       throw Object.assign(
@@ -2541,19 +2346,13 @@ export class ChildManager {
     for (const [key, entry] of members) {
       this.onSpawnHook?.(key, entry);
     }
-    // Shared workspace (openspec: shared-agent-workspace): the pod writes to a
-    // common root; claim it on the pod's behalf and keep it warm. Release rides
-    // every stop path via #releaseSharedClaim(child).
-    if (spec.sharedWorkspace && spec.sharedWorkspace.tenant) {
-      await this.#acquireSharedClaim(route.childKey, child, spec.sharedWorkspace);
-    }
     return child;
   }
 
   async stopAll() {
     for (const timer of this.#slotWaiters ?? []) clearInterval(timer);
     for (const timer of this.#podLaneWaiters ?? []) clearInterval(timer);
-    await Promise.allSettled([...this.children.values()].map((c) => { this.#releaseSharedClaim(c); return c.drainAndStop(2000); }));
+    await Promise.allSettled([...this.children.values()].map((c) => c.drainAndStop(2000)));
     this.children.clear();
     for (const key of [...this.#listeners.keys()]) this.#stopListener(key);
   }
@@ -2569,8 +2368,6 @@ export const isBillingRejectionShape = ChildManager.isBillingRejectionShape;
 // it arrives later, on the park event. `undefined` means "no form applies", and
 // the emitter omits the field rather than sending null.
 export function turnErrorKind(e, { budgetKilled = false } = {}) {
-  if (e?.code === "UNSUPPORTED_HARNESS") return "harness_unsupported";
-  if (e?.code === -32004) return "cold_start";
   if (budgetKilled) return "timeout";
   if (e?.code === -32002) return "child_exit";
   if (e?.code === -32003) return "llm_failed";

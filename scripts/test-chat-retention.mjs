@@ -21,12 +21,10 @@ import fs from "node:fs";
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "chat-retention-"));
 process.env.DB_PATH = path.join(tmpRoot, "app.db");
 process.env.SESSIONS_STORE_DIR = path.join(tmpRoot, "sessions-store");
-process.env.DSH_HOME = path.join(tmpRoot, "dsh");
 fs.mkdirSync(process.env.SESSIONS_STORE_DIR, { recursive: true });
 
 const db = await import("../db.js");
 const retention = await import("../server/chat-retention.js");
-const custody = await import("../server/custody-retention.js");
 
 await db.initDb();
 assert.ok(db.isDbReady(), "DB should be ready after initDb");
@@ -47,13 +45,13 @@ test("fresh database opens with auto_vacuum=INCREMENTAL", () => {
   assert.equal(db.getDb().pragma("auto_vacuum", { simple: true }), 2);
 });
 
-test("resolveRetentionDays: unset means policy mode (null); explicit N is legacy", () => {
-  assert.equal(retention.resolveRetentionDays({}), null);
+test("resolveRetentionDays: default 90, 0 disables, junk falls back", () => {
+  assert.equal(retention.resolveRetentionDays({}), 90);
   assert.equal(retention.resolveRetentionDays({ CHAT_RETENTION_DAYS: "0" }), 0);
   assert.equal(retention.resolveRetentionDays({ CHAT_RETENTION_DAYS: "30" }), 30);
-  assert.equal(retention.resolveRetentionDays({ CHAT_RETENTION_DAYS: "nope" }), null);
-  assert.equal(retention.resolveRetentionDays({ CHAT_RETENTION_DAYS: "-5" }), null);
-  assert.equal(retention.resolveRetentionDays({ CHAT_RETENTION_DAYS: "" }), null);
+  assert.equal(retention.resolveRetentionDays({ CHAT_RETENTION_DAYS: "nope" }), 90);
+  assert.equal(retention.resolveRetentionDays({ CHAT_RETENTION_DAYS: "-5" }), 90);
+  assert.equal(retention.resolveRetentionDays({ CHAT_RETENTION_DAYS: "" }), 90);
 });
 
 test("0 disables the sweep entirely — no SQL, reports disabled", () => {
@@ -107,13 +105,13 @@ test("a sweep never throws, even when the DB is unavailable", () => {
   assert.doesNotThrow(() => retention.pruneChatHistory({ days: -1 }));
 });
 
-test("status read reports mode, counts and the last sweep", () => {
+test("status read reports window, counts and the last sweep", () => {
   mk("status-a", 1 * DAY);
   mk("status-b", 2 * DAY);
   retention.pruneChatHistory({ days: 90 });
   const s = retention.chatRetentionStatus();
-  assert.equal(s.mode, "policy");
-  assert.equal(s.windowDays, null);
+  assert.equal(s.enabled, true);
+  assert.equal(s.windowDays, 90);
   assert.ok(s.sessionsIndexed >= 2, `sessionsIndexed=${s.sessionsIndexed}`);
   assert.ok(s.messagesIndexed >= 4, `messagesIndexed=${s.messagesIndexed}`);
   assert.ok(s.lastSweep, "last swing must be recorded after a real sweep");
@@ -131,66 +129,4 @@ test("an empty window is reported as disabled in the status read", () => {
     if (prev === undefined) delete process.env.CHAT_RETENTION_DAYS;
     else process.env.CHAT_RETENTION_DAYS = prev;
   }
-});
-
-// fix-retention-transcripts-not-deleted: the policy sweep must remove the
-// transcripts of the sessions it prunes. Otherwise the deleted rows are a
-// projection that rebuild-chat-index can resurrect, and the disk never drops.
-test("policy sweep removes the pruned cron transcripts, not the surviving ones", async () => {
-  const oldId = `cron-jobA--run-old-${seq++}`;
-  const freshId = `cron-jobA--run-fresh-${seq++}`;
-  db.upsertSession(oldId, "old cron", iso(200 * DAY), iso(200 * DAY));
-  db.upsertSession(freshId, "fresh cron", iso(1 * DAY), iso(1 * DAY));
-  const scope = "--app--";
-  const mkTranscript = (id) => {
-    const dir = path.join(process.env.DSH_HOME, "sessions", scope, id);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "session.jsonl.zstd"), "x");
-    return dir;
-  };
-  const oldDir = mkTranscript(oldId);
-  const freshDir = mkTranscript(freshId);
-  custody.writePolicy({ kind: "cron", windowDays: 90 }, db.getDb());
-  try {
-    const r = await retention.pruneByPolicy({ now: Date.now() });
-    assert.ok(r.removed >= 1, `expected the old cron session to be pruned, got ${JSON.stringify(r)}`);
-    assert.ok(!db.sessionExists(oldId), "pruned row is gone");
-    assert.ok(!fs.existsSync(oldDir), "pruned transcript directory is gone (no resurrection)");
-    assert.ok(db.sessionExists(freshId), "inside-window session survives");
-    assert.ok(fs.existsSync(freshDir), "its transcript is untouched");
-  } finally {
-    custody.writePolicy({ kind: "cron", windowDays: 0 }, db.getDb());
-  }
-});
-
-// Residual #5: transcripts are deleted BEFORE the rows, so a crash/失败 between
-// the two leaves retryable rows, never transcripts that outlive their policy.
-test("a transcript that cannot be removed keeps its rows (dirs-first order)", async () => {
-  const id = `cron-jobB--run-locked-${seq++}`;
-  db.upsertSession(id, "locked cron", iso(200 * DAY), iso(200 * DAY));
-  const scope = path.join(process.env.DSH_HOME, "sessions", "--locked--");
-  const dir = path.join(scope, id);
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, "session.jsonl.zstd"), "x");
-  custody.writePolicy({ kind: "cron", windowDays: 90 }, db.getDb());
-  fs.chmodSync(scope, 0o500); // no write: rm of the child must fail
-  try {
-    const r = await retention.pruneByPolicy({ now: Date.now() });
-    assert.equal(r.removed, 0, `rows must not be deleted when transcripts remain: ${JSON.stringify(r)}`);
-    assert.ok(r.error, "the failure is reported");
-    assert.ok(db.sessionExists(id), "row kept → retryable next sweep");
-    assert.ok(fs.existsSync(dir), "transcript still there (that is why the row was kept)");
-  } finally {
-    fs.chmodSync(scope, 0o755);
-    custody.writePolicy({ kind: "cron", windowDays: 0 }, db.getDb());
-    fs.rmSync(scope, { recursive: true, force: true });
-  }
-});
-
-test("transcript deletion refuses ids that escape the sessions root", () => {
-  const sessionsRoot = path.join(process.env.DSH_HOME, "sessions");
-  fs.mkdirSync(sessionsRoot, { recursive: true });
-  const r = custody.removeTranscriptDirs(["../../outside"], { sessionsRoot });
-  assert.equal(r.removed, 0);
-  assert.deepEqual(r.failed, ["../../outside"]);
 });

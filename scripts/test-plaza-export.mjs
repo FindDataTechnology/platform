@@ -16,16 +16,12 @@ import {
   annotateDataAnchor,
   buildCatalog,
   buildInfrastructurePage,
-  buildCapabilityDomainsMarkdown,
-  buildLlmsTxt,
-  loadCapabilityDomains,
   buildMaterialPages,
   lintAiReadable,
   lintAnnotationShape,
   materialSlug,
   speciesSlug,
   runExport,
-  privateSiteBaseViolation,
 } from "./plaza-export.mjs";
 import { createStubServer } from "./fixtures/stub-catalog-server.mjs";
 import fs from "node:fs";
@@ -79,15 +75,6 @@ const mkFixture = () => {
       "fd-daas-mcp": { name: "fd-daas-mcp", tools: [{ name: "macro_query", description: "Query macro series" }, { name: "stock_query", description: "Query stock series" }], toolCount: 2, license: null, providerOrganization: "FindData", tags: ["数据"] },
     },
     marketplaceCount: 2,
-    // The dynamic manifest face, relative sources and all — the export must
-    // rewrite each `source` to an absolute URL in the static copy.
-    marketplace: {
-      name: "facet",
-      plugins: [
-        { name: "alpha-suite", source: "./packs/alpha-suite/v1.0.0", version: "1.0.0", description: "alpha" },
-        { name: "beta-facade", source: "./packs/beta-facade/v1.0.0", version: "1.0.0", description: "beta" },
-      ],
-    },
   };
 };
 
@@ -327,164 +314,14 @@ test("网络路径同样读投影计数——供方真回 dropped 时导出必�
   }
 });
 
-test("a species source absent marks the generation stale — never false-fresh 0", async () => {
-  // Boot-race: /api/facades-catalog answers source_absent:true before the 万星
-  // feed lands. That run must not publish "0 facades, stale:false" as fresh.
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaza-absent-"));
-  const absent = createStubServer({ facadeAbsent: true });
-  const absentBase = await absent.listen();
-  try {
-    const r = await runExport({ base: absentBase, outDir: path.join(dir, "absent") });
-    assert.equal(r.stale, true, "absent source must be stale");
-    const counts = JSON.parse(fs.readFileSync(path.join(dir, "absent", "counts.json"), "utf8"));
-    assert.equal(counts.stale, true, "counts.json must carry stale:true");
-  } finally {
-    await absent.close();
-  }
-  // 对照：源在但为空 → 不是 stale（空集是诚实的，缺席才不是）。
-  const clean = createStubServer();
-  const cleanBase = await clean.listen();
-  try {
-    const r2 = await runExport({ base: cleanBase, outDir: path.join(dir, "clean") });
-    assert.equal(r2.stale, false, "empty-but-present source is fresh");
-  } finally {
-    await clean.close();
-  }
-});
-
-test("published URLs use the public site base, never the catalog loopback", async () => {
-  // The in-service exporter FETCHES from FACET_SELF_BASE_URL=http://127.0.0.1:3200.
-  // That base must never leak into the published face: on 2026-12-04 the live
-  // snapshot.json carried "source": "http://127.0.0.1:3200" and every static
-  // plugin source pointed at the pod's own loopback.
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaza-base-"));
-  const fixture = path.join(dir, "fixture.json");
-  fs.writeFileSync(fixture, JSON.stringify(mkFixture()));
-  const siteBase = "https://agent.finddatatech.cloud";
-  await runExport({ fixture, base: "http://127.0.0.1:3200", siteBase, outDir: path.join(dir, "gen") });
-  const snap = JSON.parse(fs.readFileSync(path.join(dir, "gen", "snapshot.json"), "utf8"));
-  assert.equal(snap.source, siteBase, "snapshot.source is the published base");
-  const mp = JSON.parse(fs.readFileSync(path.join(dir, "gen", "marketplace.json"), "utf8"));
-  for (const p of mp.plugins) {
-    assert.ok(p.source.startsWith(`${siteBase}/api/marketplace/packs/`), `source uses siteBase: ${p.source}`);
-    assert.doesNotMatch(p.source, /127\.0\.0\.1|localhost/, `source must not be loopback: ${p.source}`);
-  }
-});
-
-test("negative self-proof: a loopback published base turns the export red", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaza-base-red-"));
-  const fixture = path.join(dir, "fixture.json");
-  fs.writeFileSync(fixture, JSON.stringify(mkFixture()));
-  await assert.rejects(
-    () => runExport({ fixture, base: "http://127.0.0.1:3200", siteBase: "http://127.0.0.1:3200", outDir: path.join(dir, "gen") }),
-    (err) => /G1 source: siteBase .*loopback/.test(err.message),
-  );
-  assert.equal(fs.existsSync(path.join(dir, "gen", "snapshot.json")), false, "red run writes no face");
-});
-
-test("the published-base gate rejects every unreachable host shape, and passes a public one", () => {
-  const bad = [
-    "http://127.0.0.1:3200",
-    "http://127.0.0.2:3200",
-    "http://localhost:3200",
-    "http://localhost.:3200",
-    "http://facet:3200", // cluster short name — the likeliest misconfiguration
-    "http://facet.default.svc:3200",
-    "http://facet.default.svc.cluster.local",
-    "http://facet.local",
-    "http://10.1.2.3",
-    "http://192.168.1.10",
-    "http://172.20.0.1",
-    "http://169.254.1.1",
-    "http://[::1]:3200",
-    "http://[fd00::1]:3200",
-    "http://[fe80::1]:3200",
-    "http://[::ffff:127.0.0.1]:3200",
-    "not a url",
-  ];
-  for (const base of bad) assert.ok(privateSiteBaseViolation(base), `${base} must be rejected`);
-  for (const base of ["https://facet.finddatatech.cloud", "https://agent.finddatatech.cloud", "https://example.com:443"]) {
-    assert.equal(privateSiteBaseViolation(base), null, `${base} must pass`);
-  }
-});
-
-test("a lost marketplace manifest fails the run; stale replay keeps the old face", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaza-mp-"));
-  // Green run first so there is a previous generation to replay.
-  const clean = createStubServer();
-  const cleanBase = await clean.listen();
-  try {
-    await runExport({ base: cleanBase, siteBase: "https://agent.finddatatech.cloud", outDir: path.join(dir, "gen") });
-  } finally {
-    await clean.close();
-  }
-  assert.ok(fs.existsSync(path.join(dir, "gen", "marketplace.json")), "green run writes the face");
-  // Seed the on-disk face with the pre-fix pollution the incident left behind:
-  // a loopback absolute source. The stale replay must heal it, not copy it.
-  fs.writeFileSync(path.join(dir, "gen", "marketplace.json"), JSON.stringify({
-    name: "facet",
-    plugins: [
-      { name: "poisoned", source: "http://127.0.0.1:3200/api/marketplace/packs/poisoned/v1", version: "1" },
-      { name: "relative", source: "./packs/relative/v1", version: "1" },
-    ],
-  }));
-
-  const broken = createStubServer({ marketplaceFail: true });
-  const brokenBase = await broken.listen();
-  try {
-    await assert.rejects(
-      () => runExport({ base: brokenBase, outDir: path.join(dir, "hard") }),
-      (err) => /marketplace\.json fetch failed/.test(err.message),
-    );
-    assert.equal(fs.existsSync(path.join(dir, "hard", "catalog.json")), false, "hard failure publishes nothing");
-
-    const r = await runExport({
-      base: brokenBase,
-      siteBase: "https://agent.finddatatech.cloud",
-      outDir: path.join(dir, "stale"),
-      allowStale: true,
-      previousCatalog: path.join(dir, "gen", "catalog.json"),
-    });
-    assert.equal(r.stale, true);
-    const carried = JSON.parse(fs.readFileSync(path.join(dir, "stale", "marketplace.json"), "utf8"));
-    assert.equal(carried.plugins.length, 2, "stale replay carries every plugin");
-    for (const p of carried.plugins) {
-      assert.ok(p.source.startsWith("https://agent.finddatatech.cloud/api/marketplace/packs/"), `stale face healed onto siteBase: ${p.source}`);
-      assert.doesNotMatch(p.source, /127\.0\.0\.1|localhost/, `stale face must not republish loopback: ${p.source}`);
-    }
-
-    // The stale branch runs the same published-base gate: a loopback siteBase
-    // must not launder a face through the outage path.
-    await assert.rejects(
-      () => runExport({
-        base: brokenBase,
-        siteBase: "http://127.0.0.1:3200",
-        outDir: path.join(dir, "stale-red"),
-        allowStale: true,
-        previousCatalog: path.join(dir, "gen", "catalog.json"),
-      }),
-      (err) => /G1 source: siteBase .*loopback/.test(err.message),
-    );
-    assert.equal(fs.existsSync(path.join(dir, "stale-red", "marketplace.json")), false, "red stale run publishes no face");
-  } finally {
-    await broken.close();
-  }
-});
-
 test("full export on green fixture writes all artifact kinds with three species", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaza-export-"));
   const fixture = path.join(dir, "fixture.json");
   fs.writeFileSync(fixture, JSON.stringify(mkFixture()));
   const r = await runExport({ fixture, outDir: path.join(dir, "gen") });
   assert.deepEqual(r.counts, { packs: 2, skills: 2, mcpServers: 2, facades: 0, officialData: 0, tools: 3 });
-  for (const f of ["snapshot.json", "catalog.json", "marketplace.json", "llms.txt", "llms-full.txt", "infrastructure.md", "counts.json", "skills-snapshot.json"]) {
+  for (const f of ["snapshot.json", "catalog.json", "llms.txt", "llms-full.txt", "infrastructure.md", "counts.json", "skills-snapshot.json"]) {
     assert.ok(fs.existsSync(path.join(dir, "gen", f)), `${f} written`);
-  }
-  const mp = JSON.parse(fs.readFileSync(path.join(dir, "gen", "marketplace.json"), "utf8"));
-  assert.equal(mp.plugins.length, 2, "static marketplace carries every plugin");
-  for (const p of mp.plugins) {
-    assert.doesNotMatch(p.source, /^\.\//, `plugin source must not stay relative: ${p.source}`);
-    assert.match(p.source, /^https?:\/\/.+\.cloud\/api\/marketplace\/packs\//, "source resolves to an absolute plugin URL");
   }
   assert.ok(fs.existsSync(path.join(dir, "gen", "materials", "skill-contract-review.md")));
   assert.ok(fs.existsSync(path.join(dir, "gen", "materials", "mcp-eco-mcp-fetch.md")));
@@ -493,7 +330,7 @@ test("full export on green fixture writes all artifact kinds with three species"
   assert.equal(cat.count, 6);
   const llms = fs.readFileSync(path.join(dir, "gen", "llms.txt"), "utf8");
   assert.ok(llms.includes("## Skills (2)"), "skills section in the index");
-  assert.ok(llms.includes("## MCP servers (2 — 3 public tools embedded across their pages)"), "mcp section with tool total");
+  assert.ok(llms.includes("## MCP servers (2 — 3 public tools embedded per page)"), "mcp section with tool total");
 });
 
 // ── machine surfaces speak per-species counts (fix-supply-machine-faces 3.x) ─
@@ -690,192 +527,4 @@ test("G1 facade count mismatch fails the build with zero artifacts", async () =>
     (err) => err.message.includes("G1 facades"),
   );
   assert.equal(fs.existsSync(path.join(dir, "gen", "catalog.json")), false);
-});
-
-test("capability-domain map rides both machine faces from one curated source", () => {
-  const domains = loadCapabilityDomains();
-  const md = buildCapabilityDomainsMarkdown(domains);
-  const HEAD = "## 能力域（整体解决方案）/ Capability domains";
-  assert.ok(md.includes(HEAD), "section builder emits the heading");
-  for (const d of domains.domains) assert.ok(md.includes(d.labels["zh-CN"]), `markdown carries ${d.slug}`);
-  const infra = buildInfrastructurePage(genAt, "https://x").content;
-  assert.ok(infra.includes(HEAD), "infrastructure.md carries capability domains");
-  assert.ok(/\| Action \|/.test(infra), "the input–action–output table is still present");
-  const llms = buildLlmsTxt({ materials: [], counts: { tools: 0 } }, "https://x", genAt);
-  assert.ok(llms.includes(HEAD), "llms.txt carries capability domains");
-});
-
-// The curated capability-domain map is public-face data with no derivation
-// behind it, so nothing else would notice a half-translated card or a boundary
-// that merely restates the summary. Each check below can fail: five-locale fill,
-// boundary ≠ summary, a parseable entry URL, and no invented counts on the card.
-const LOCALES = ["zh-CN", "en", "es", "fr", "ja"];
-
-export function validateCapabilityDomainCards(doc) {
-  const errors = [];
-  for (const d of doc?.domains ?? []) {
-    const at = `domain ${d?.slug ?? "(no slug)"}`;
-    if (typeof d?.slug !== "string" || !d.slug.trim()) errors.push(`${at}: missing slug`);
-    if (!doc.clusters?.some((c) => c.id === d?.cluster)) {
-      errors.push(`${at}: cluster ${JSON.stringify(d?.cluster)} is not declared in clusters[]`);
-    }
-    for (const field of ["labels", "summary", "boundary"]) {
-      const missing = LOCALES.filter((l) => typeof d?.[field]?.[l] !== "string" || !d[field][l].trim());
-      if (missing.length) errors.push(`${at}: ${field} is missing ${missing.join(", ")}`);
-    }
-    const zhSummary = d?.summary?.["zh-CN"];
-    const zhBoundary = d?.boundary?.["zh-CN"];
-    if (zhSummary && zhBoundary && zhSummary.trim() === zhBoundary.trim()) {
-      errors.push(`${at}: boundary restates summary — it must say what this domain does NOT do`);
-    }
-    const enSummary = d?.summary?.en;
-    const enBoundary = d?.boundary?.en;
-    if (enSummary && enBoundary && enSummary.trim() === enBoundary.trim()) {
-      errors.push(`${at}: boundary restates summary (en)`);
-    }
-    const entry = d?.entry;
-    if (!entry || typeof entry.kind !== "string") {
-      errors.push(`${at}: entry.kind is required`);
-    } else if (entry.kind !== "internal") {
-      try {
-        const u = new URL(entry.url);
-        if (!u.protocol.startsWith("https:")) errors.push(`${at}: entry.url must be https (got ${entry.url})`);
-      } catch {
-        errors.push(`${at}: entry.url is not a parseable URL (got ${JSON.stringify(entry.url)})`);
-      }
-    }
-    // Invented counts: a curated card states what the domain is, never a metric
-    // nobody measured ("12 sources", "99.9% uptime"). Digits in prose are the tell.
-    for (const field of ["summary", "boundary"]) {
-      for (const l of LOCALES) {
-        if (/\d/.test(d?.[field]?.[l] ?? "")) {
-          errors.push(`${at}: ${field}.${l} carries a number — curated cards state no invented counts`);
-        }
-      }
-    }
-  }
-  return errors;
-}
-
-test("every capability-domain card is fully filled, bounded and free of invented counts", () => {
-  const doc = loadCapabilityDomains();
-  assert.deepEqual(validateCapabilityDomainCards(doc), []);
-});
-
-test("the card gate actually fails: a card missing one locale is rejected", () => {
-  const doc = structuredClone(loadCapabilityDomains());
-  delete doc.domains[0].labels.ja;
-  const errors = validateCapabilityDomainCards(doc);
-  assert.ok(
-    errors.some((e) => e.includes("labels is missing ja")),
-    `expected a missing-ja error, got ${JSON.stringify(errors)}`,
-  );
-});
-
-test("the card gate actually fails: a boundary that restates the summary is rejected", () => {
-  const doc = structuredClone(loadCapabilityDomains());
-  doc.domains[0].boundary["zh-CN"] = doc.domains[0].summary["zh-CN"];
-  doc.domains[0].boundary.en = doc.domains[0].summary.en;
-  const errors = validateCapabilityDomainCards(doc);
-  assert.ok(errors.some((e) => e.includes("boundary restates summary")));
-});
-
-// ── fix-mcp-material-page-tool-embed: the MCP page carries the full surface ──
-test("MCP page embeds every tool name + description; dropping the surface fails G3", () => {
-  const fx = mkFixture();
-  const materials = fx.mcpServers.map((s) => annotateMcp({ "zh-CN": s }, fx.mcpDepths[s.name], genAt, "fixture://mcp-catalog"));
-  const pages = buildMaterialPages(materials, "https://x", genAt);
-  const page = pages.find((p) => p.name.includes("mcp-fd-daas-mcp"));
-  assert.ok(page.content.includes("## Tools (2)"), "tools section with the real count");
-  assert.ok(page.content.includes("- macro_query — Query macro series"), "tool name + description on the page");
-  assert.ok(page.content.includes("- stock_query — Query stock series"), "second tool on the page");
-  assert.deepEqual(lintAiReadable(pages), [], "a complete surface passes G3");
-
-  // Negative self-proof: strip the rendered section → the lint must name the loss.
-  const bad = structuredClone(pages);
-  const bp = bad.find((p) => p.name.includes("mcp-fd-daas-mcp"));
-  bp.content = bp.content.replace(/## Tools \(2\)[\s\S]*?(?=## As of)/, "");
-  assert.ok(
-    lintAiReadable(bad).some((v) => v.includes("omits 2/2 tool names")),
-    "a page with only '- Public tools: N' is red",
-  );
-});
-
-// ── fix-plaza-annotation-locale-and-when-to-use ──────────────────────────────
-test("pack five-locale slots never carry an untranslated zh string as another locale", () => {
-  const zhP = { id: "p", name: "包", category: null, description: "中文描述。", display: { promise: "中文承诺" }, visibility: "public" };
-  const enP = { id: "p", name: "Pack", category: null, description: "English description.", display: { promise: "English promise" }, visibility: "public" };
-  // es: promise untranslated, description localized
-  const esP = { ...enP, name: "Paquete", description: "Descripción en español.", display: { promise: "中文承诺" } };
-  // fr: promise AND description untranslated → english fallback, never zh
-  const frP = { ...enP, name: "Paquet", description: "中文描述。", display: { promise: "中文承诺" } };
-  // ja: localized description contains Han (kanji) but differs from zh — must survive
-  const jaP = { ...enP, name: "パック", description: "日本語の説明です。", display: { promise: "中文承诺" } };
-  const m = annotatePack({ "zh-CN": [zhP], en: [enP], es: [esP], fr: [frP], ja: [jaP] }, genAt, "fixture://facet").find((x) => x.id === "p");
-  assert.equal(m.human.es.summary, "Descripción en español.", "es uses its localized description");
-  assert.equal(m.human.ja.summary, "日本語の説明です。", "ja-localized kanji is not mistaken for Chinese");
-  assert.notEqual(m.human.fr.summary, "中文描述。", "fr never poses as zh");
-  assert.equal(m.human.fr.summary, "English promise", "fr falls back to en when untranslated");
-  assert.deepEqual(lintAnnotationShape([m]), [], "a fully localized entry passes G2");
-
-  // Negative self-proof: a slot equal to the zh string is red.
-  const bad = structuredClone(m);
-  bad.human.es.summary = bad.human["zh-CN"].summary;
-  assert.ok(
-    lintAnnotationShape([bad]).some((v) => v.includes("human.es.summary repeats the zh string")),
-    "untranslated zh in an es slot is red",
-  );
-});
-
-test("whenToUse is a whole sentence, never a 120-char hard cut", () => {
-  const long = "想清楚权重怎么定、回测怎么读、风控参数意味着什么".repeat(12); // no terminal, >120
-  const p = { id: "p", name: "P", category: "demo", description: long, visibility: "public" };
-  const m = annotatePack({ "zh-CN": [p], en: [p] }, genAt, "fixture://facet").find((x) => x.id === "p");
-  assert.notEqual(m.whenToUse.length, 120, "the old slice-left-120 signature is gone");
-  assert.ok(m.whenToUse.length > 120, "whole text wins over a mid-clause cut");
-
-  const p2 = { ...p, description: "First sentence. Second one that is long.", display: { promise: "" } };
-  const m2 = annotatePack({ "zh-CN": [p2], en: [p2] }, genAt, "fixture://facet").find((x) => x.id === "p");
-  assert.equal(m2.whenToUse, "First sentence.", "cuts at the sentence boundary, not mid-clause");
-
-  // Negative self-proof: both truncation signatures are red.
-  const badLen = structuredClone(m); badLen.whenToUse = "x".repeat(120);
-  assert.ok(lintAnnotationShape([badLen]).some((v) => v.includes("mid-sentence truncation")));
-  const badComma = structuredClone(m); badComma.whenToUse = "前半句，";
-  assert.ok(lintAnnotationShape([badComma]).some((v) => v.includes("mid-sentence truncation")));
-});
-
-// ── batch-21 rejection: two G3 holes in the MCP tool gate ────────────────────
-test("G3 tool presence is line-anchored: a name that is a prefix of another cannot satisfy it", () => {
-  const depth = { name: "x", toolCount: 2, tools: [
-    { name: "read", description: "Read one" },
-    { name: "read_series", description: "Read many" },
-  ] };
-  const list = { "zh-CN": { name: "x", description: "d", toolCount: 2 } };
-  const m = annotateMcp(list, depth, genAt, "fixture://mcp-catalog");
-  const pages = buildMaterialPages([m], "https://x", genAt);
-  assert.deepEqual(lintAiReadable(pages), [], "complete surface is green");
-
-  // Drop the `- read` bullet but keep `- read_series`: an unanchored substring
-  // check would still see "- read" inside "- read_series" and stay green.
-  const bad = structuredClone(pages);
-  bad[0].content = bad[0].content.replace(/^- read — Read one\n/m, "");
-  assert.ok(bad[0].content.includes("- read_series — Read many"), "the longer name survives");
-  assert.ok(
-    lintAiReadable(bad).some((v) => v.includes("omits 1/2")),
-    "a prefix collision must not satisfy the missing tool",
-  );
-});
-
-test("a failed depth fetch reds instead of publishing a green '0 tools'", () => {
-  // depth fetch failed → tools=[], but the LIST still carries the true count.
-  const list = { "zh-CN": { name: "x", description: "d", toolCount: 3 } };
-  const m = annotateMcp(list, null, genAt, "fixture://mcp-catalog");
-  assert.equal(m.toolCount, 3, "list toolCount is the lower bound when depth is missing");
-  assert.equal((m.tools ?? []).length, 0);
-  const pages = buildMaterialPages([m], "https://x", genAt);
-  assert.ok(
-    lintAiReadable(pages).some((v) => v.includes("surface incomplete (0/3)")),
-    "depth failure is red, not a self-sufficient 'Public tools: 0'",
-  );
 });

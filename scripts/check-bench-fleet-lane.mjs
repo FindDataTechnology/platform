@@ -35,7 +35,6 @@
 //   node scripts/check-bench-fleet-lane.mjs --self-test
 
 import { readFileSync } from "node:fs";
-import { isEntrypoint } from "./lib/entrypoint.mjs";
 
 function parseArgs(argv) {
   const out = { storeJson: null, selfTest: false, benchHolders: null };
@@ -243,7 +242,7 @@ async function main(argv) {
   return EXIT(v);
 }
 
-if (isEntrypoint(import.meta.url)) {
+if (import.meta.url === `file://${process.argv[1]}`) {
   main(process.argv.slice(2))
     .then((code) => process.exit(code))
     .catch((e) => {

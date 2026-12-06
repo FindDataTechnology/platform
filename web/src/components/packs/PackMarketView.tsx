@@ -15,8 +15,6 @@ import { Badge } from "@/components/packs/Badge";
 import { PackCard } from "./PackCard";
 import { STARTER_TEAMS } from "@/lib/packGuides";
 import { AgentSpecSheet } from "@/components/packs/AgentSpecSheet";
-import { useCollapsibleRail } from "@/hooks/useCollapsibleRail";
-import { EMPTY_MARKET_FILTERS, filterVisiblePacks } from "@/components/packs/market-filter";
 
 // Agent-count buckets (agent-cluster-platform marketplace views): the spec's
 // "cluster size" filter, expressed over the count every pack carries — a
@@ -54,100 +52,6 @@ function MarketSkeleton({ tiled = false }: { tiled?: boolean }) {
         </div>
       ))}
     </div>
-  );
-}
-
-/** Agent Atlas: one row per role, each row's selection relights the resource
- *  rack on the right. Counts come from the server projection; a missing value
- *  is 未标注, never zero and never inferred from the pack description. */
-type AtlasRow = {
-  key: string;
-  pack: PackSummary;
-  role: string;
-  knownRole: boolean;
-  skills: string[] | null;
-  mcp: string[] | null;
-  declaredServing: boolean;
-};
-
-function AtlasRack({
-  row,
-  domainLabels,
-  onOpen,
-}: {
-  row: AtlasRow | null;
-  domainLabels: Record<string, string>;
-  onOpen?: (id: string) => void;
-}) {
-  const { t } = useTranslation();
-  if (!row) {
-    return (
-      <aside className="rounded-lg border border-border bg-card/40 p-4 text-xs text-muted-foreground" data-testid="agent-atlas-empty-rack">
-        {t("packs.market.atlasHint")}
-      </aside>
-    );
-  }
-  const { pack } = row;
-  const sharedSkills = pack.skillCount;
-  const sharedMcp = pack.mcpCount;
-  const counts = [
-    { label: t("packs.detail.skills"), value: row.skills === null ? sharedSkills : row.skills.length, names: row.skills },
-    { label: t("packs.detail.mcp"), value: row.mcp === null ? sharedMcp : row.mcp.length, names: row.mcp },
-    {
-      label: t("packs.market.atlasDomain"),
-      value: pack.domains?.map((d) => domainLabels[d] ?? d).join(" / "),
-      text: true,
-    },
-  ];
-  return (
-    <aside className="rounded-lg border border-border bg-card/40 p-4" data-testid="agent-atlas-rack">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-xs text-muted-foreground" data-testid="agent-atlas-rack-role-label">
-            {t("packs.market.atlasRole")}
-          </p>
-          <h3 className="truncate text-sm font-semibold" data-testid="agent-atlas-rack-role">{row.role}</h3>
-          <p className="mt-1 truncate text-xs text-muted-foreground">{pack.name}</p>
-        </div>
-        <div className="flex shrink-0 flex-wrap justify-end gap-1">
-          {pack.official && <Badge>{t("packs.market.officialBadge")}</Badge>}
-          {row.declaredServing && <Badge data-testid="agent-atlas-rack-declared">{t("packs.market.atlasDeclared")}</Badge>}
-        </div>
-      </div>
-      <p className="mt-3 text-xs font-medium text-foreground" data-testid="agent-atlas-rack-resources">
-        {t("packs.market.atlasResources")}
-      </p>
-      <dl className="mt-2 grid grid-cols-2 gap-2">
-        {counts.map((c) => (
-          <div key={c.label} className="rounded-md border border-border/60 bg-muted/30 px-2 py-1.5">
-            <dt className="text-xs text-muted-foreground">{c.label}</dt>
-            <dd className="mt-0.5 font-mono text-sm tabular-nums" data-testid={`agent-atlas-rack-${c.label}`}>
-              {"text" in c && c.text ? (c.value || t("packs.market.atlasUnknown")) : typeof c.value === "number" ? c.value : t("packs.market.atlasUnknown")}
-            </dd>
-            {"names" in c && c.names?.length ? (
-              <dd className="mt-1 text-xs leading-4 text-muted-foreground">{c.names.join(" · ")}</dd>
-            ) : null}
-          </div>
-        ))}
-        {pack.connectorBindingCount !== undefined && (
-          <div className="rounded-md border border-border/60 bg-muted/30 px-2 py-1.5">
-            <dt className="text-xs text-muted-foreground">{t("packs.market.atlasConnectors")}</dt>
-            <dd className="mt-0.5 font-mono text-sm tabular-nums">
-              {pack.connectorRequiredCount ?? 0} / {pack.connectorBindingCount}
-            </dd>
-          </div>
-        )}
-      </dl>
-      <Button
-        variant="outline"
-        size="sm"
-        className="mt-3 w-full"
-        data-testid="agent-atlas-rack-open"
-        onClick={() => onOpen?.(pack.id)}
-      >
-        {t("packs.market.atlasOpen")}
-      </Button>
-    </aside>
   );
 }
 
@@ -207,20 +111,13 @@ export function PackMarketView({
   // 不引入 router（facet 壳没有 Router 祖先，见下方 sizeKey 的注释）：
   // 直接改 window.location.search。
   const writeFilters = useCallback(
-    (next: { category?: string; domain?: string; unlined?: boolean; search?: string; filters?: boolean; official?: boolean; size?: string }) => {
+    (next: { category?: string; domain?: string; unlined?: boolean; search?: string }) => {
       const url = new URL(window.location.href);
       const set = (k: string, v: string) => (v ? url.searchParams.set(k, v) : url.searchParams.delete(k));
       if (next.category !== undefined) set("line", next.category);
       if (next.domain !== undefined) set("domain", next.domain);
       if (next.unlined !== undefined) set("unlined", next.unlined ? "1" : "");
       if (next.search !== undefined) set("q", next.search);
-      // Official + size are client-side filters; the empty-state reset clears
-      // them through this same channel so the URL matches the input again.
-      if (next.official !== undefined) set("official", next.official ? "1" : "");
-      if (next.size !== undefined) set("agents", next.size);
-      // The narrow-screen filter rail shares this one write channel with the
-      // filter values: one URL is the single source after a reload.
-      if (next.filters !== undefined) set("filters", next.filters ? "1" : "");
       window.history.replaceState({}, "", url.toString());
     },
     [],
@@ -252,10 +149,6 @@ export function PackMarketView({
   const [loadingMore, setLoadingMore] = useState(false);
   // 未归类筛选：不属于任何已声明线的包，今天没有任何 chip 能筛到。
   const [unlined, setUnlined] = useState(() => fromUrl("unlined") === "1");
-  // Narrow-screen rail: old links (no ?filters) start collapsed so the first
-  // card is on the first screen; the flag rides through writeFilters() with
-  // the values, so a reload restores both.
-  const [filtersExpanded, setFiltersExpanded] = useState(() => fromUrl("filters") === "1");
   // deployCastPack handoff (add-supply-studio-migration 2.2): the supply
   // Studio's cross-domain deploy link opens the dialog straight on the cast
   // pack (install surface → from-template wizard → team page).
@@ -303,7 +196,6 @@ export function PackMarketView({
   const [officialOnly, setOfficialOnly] = useState(
     () => new URLSearchParams(window.location.search).get("official") === "1",
   );
-  const activeFilterCount = [search, category, domain, sizeKey, officialOnly ? "1" : "", unlined ? "1" : ""].filter(Boolean).length;
   const setOfficialFilter = useCallback((on: boolean) => {
     const url = new URL(window.location.href);
     if (on) url.searchParams.set("official", "1");
@@ -341,11 +233,12 @@ export function PackMarketView({
   if (facets?.unclassified?.slug) domainLabels[facets.unclassified.slug] = t("packs.market.unclassifiedDomain");
   // Countless summaries (a pre-upgrade server) pass through unfiltered
   // rather than vanishing.
-  const visiblePacks = filterVisiblePacks(packs, {
-    min: sizeFilter.min,
-    max: sizeFilter.max,
-    officialOnly,
-  });
+  const visiblePacks = packs.filter(
+    (p) =>
+      (p.agentCount === undefined ||
+        (p.agentCount >= sizeFilter.min && p.agentCount <= sizeFilter.max)) &&
+      (!officialOnly || p.official === true),
+  );
 
   // 未归类 flag 走 ref：refresh 的 identity 变化会重跑首屏 effect，
   // 而筛选状态本来就已经在 URL 里 —— 与 search/category 同一套做法。
@@ -498,60 +391,12 @@ export function PackMarketView({
 
   const tiled = layout === "tile";
   const rail = filters === "rail";
-  // Closable auxiliary column (openspec: shell-space-ownership, D2/4.1): the
-  // facets/search block stops reserving width when collapsed, and the grid takes
-  // an auto-fill count so a wider container keeps buying columns past 4.
-  const railCollapse = useCollapsibleRail("market");
-  const collapsible = rail && railCollapse.collapsed;
-  const listGrid = tiled
-    ? "grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3"
-    : "grid gap-3";
-  const atlasRows: AtlasRow[] = visiblePacks.flatMap((pack): AtlasRow[] => {
-    const resources = pack.agentResources ?? [];
-    const sharedSkills = pack.manifestSkills ?? [];
-    const sharedMcp = pack.manifestMcp ?? [];
-    if (resources.length > 0) {
-      return resources.map((role, i) => ({
-        key: `${pack.id}:${role.id || role.name}:${i}`,
-        pack,
-        role: role.name,
-        knownRole: true,
-        skills: role.skills === undefined ? sharedSkills : role.skills,
-        mcp: role.mcpServers === undefined ? sharedMcp : role.mcpServers,
-        declaredServing: Boolean(role.declaredServing),
-      }));
-    }
-    const names = pack.agentNames ?? [];
-    if (names.length > 0) {
-      return names.map((role, i) => ({
-        key: `${pack.id}:${role}:${i}`,
-        pack,
-        role,
-        knownRole: true,
-        skills: null,
-        mcp: null,
-        declaredServing: false,
-      }));
-    }
-    return [{
-      key: `${pack.id}:unknown`,
-      pack,
-      role: t("packs.market.atlasUnknown"),
-      knownRole: false,
-      skills: null,
-      mcp: null,
-      declaredServing: false,
-    }];
-  });
-  const [selectedAtlasKey, setSelectedAtlasKey] = useState<string | null>(null);
-  const selectedAtlas = atlasRows.find((r) => r.key === selectedAtlasKey) ?? atlasRows[0] ?? null;
+  const listGrid = tiled ? "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" : "grid gap-3";
 
   return (
     <section
       data-testid="pack-market-section"
-      className={
-        rail && !collapsible ? "grid items-start gap-x-6 lg:grid-cols-[16rem_minmax(0,1fr)]" : undefined
-      }
+      className={rail ? "grid items-start gap-x-6 lg:grid-cols-[16rem_minmax(0,1fr)]" : undefined}
     >
       {guideUnfocused && (
         <p
@@ -563,29 +408,9 @@ export function PackMarketView({
           {t("packs.market.assistantHint")}
         </p>
       )}
-      {/* The rail's own open/closed control. Hidden below lg, where the rail
-          does not exist (below lg the facets render inline and stay put). */}
-      {rail && (
-        <button
-          type="button"
-          onClick={railCollapse.toggle}
-          aria-expanded={!collapsible}
-          aria-controls="pack-filters"
-          data-testid="pack-filter-rail-toggle"
-          className="mb-3 hidden h-8 items-center rounded-md border border-border px-3 text-xs text-foreground hover:bg-muted lg:inline-flex"
-        >
-          {collapsible ? t("packs.market.showFilters") : t("packs.market.hideFilters")}
-        </button>
-      )}
       <div
         data-testid="pack-filters"
-        className={
-          rail
-            ? collapsible
-              ? "space-y-3"
-              : "space-y-3 lg:sticky lg:top-0 lg:col-start-1 lg:row-start-2"
-            : ""
-        }
+        className={rail ? "space-y-3 lg:sticky lg:top-0 lg:col-start-1 lg:row-start-2" : ""}
       >
       <div className={rail ? "flex flex-col gap-2 mb-4" : "flex items-center gap-2 mb-4"}>
         <Input
@@ -622,22 +447,8 @@ export function PackMarketView({
         </div>
       </div>
 
-      {(facets || hasOfficialRows) && !collapsible && (
+      {(facets || hasOfficialRows) && (
         <div className={rail ? "space-y-3" : "space-y-1.5 mb-3"} data-testid="pack-facets">
-          <button
-            type="button"
-            onClick={() => {
-              const next = !filtersExpanded;
-              setFiltersExpanded(next);
-              writeFilters({ filters: next });
-            }}
-            aria-expanded={filtersExpanded}
-            data-testid="pack-filter-summary"
-            className="mb-2 inline-flex h-8 items-center rounded-md border border-border px-3 text-xs text-foreground sm:hidden"
-          >
-            {t("packs.market.filterSummary", { count: activeFilterCount })}
-          </button>
-          <div className={filtersExpanded ? "" : "hidden sm:block"}>
           {/* Axis 1 · lines — always the full declared set, declared order, with
               counts. A zero-count line stays put and greys out: the strip is
               spatial memory, not a live projection of the current rows. */}
@@ -769,12 +580,11 @@ export function PackMarketView({
               )}
             </div>
           )}
-          </div>
         </div>
       )}
       </div>
 
-      <div className={rail ? (collapsible ? "" : "min-w-0 lg:col-start-2 lg:row-start-2") : ""}>
+      <div className={rail ? "min-w-0 lg:col-start-2 lg:row-start-2" : ""}>
       {localeStale && (
         <p
           data-testid="pack-market-locale-stale"
@@ -784,12 +594,12 @@ export function PackMarketView({
         </p>
       )}
       {!category && !search &&
-        visiblePacks.filter((p) => p.featured && p.translated !== false).length > 0 && (
+        visiblePacks.filter((p) => p.featured).length > 0 && (
           <div className="mb-4" data-testid="pack-featured-rail">
             <p className="text-xs font-medium text-muted-foreground mb-1.5">{t("packs.market.featured")}</p>
             <div className={listGrid}>
               {visiblePacks
-                .filter((p) => p.featured && p.translated !== false)
+                .filter((p) => p.featured)
                 .map((p, i) => (
                   <PackCard key={p.id} pack={p} index={i} layout={layout} audienceLabels={domainLabels} tone="gallery" relation={relationFor(p)} testId={`pack-featured-card-${p.id}`} onOpen={() => openDetail(p.id)} />
                 ))}
@@ -797,52 +607,6 @@ export function PackMarketView({
           </div>
         )}
       {loading && <MarketSkeleton tiled={tiled} />}
-      {/* Agent Atlas — the agent-first projection. The existing card grid and
-          every existing test id stay below it, so the redesign cannot hide a
-          pack, an install anchor, or a filter from either host. */}
-      {!loading && !error && atlasRows.length > 0 && (
-        <section className="mb-5 grid gap-3 lg:grid-cols-[minmax(0,1fr)_18rem]" data-testid="agent-atlas">
-          <div className="min-w-0 rounded-lg border border-border">
-            <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
-              <p className="text-xs font-medium text-foreground">{t("packs.market.atlasTitle")}</p>
-              <p className="hidden text-[11px] text-muted-foreground sm:block">{t("packs.market.atlasHint")}</p>
-            </div>
-            <ul className="divide-y divide-border/60">
-              {atlasRows.slice(0, 12).map((row) => {
-                const active = selectedAtlas?.key === row.key;
-                return (
-                  <li key={row.key}>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedAtlasKey(row.key)}
-                      aria-pressed={active}
-                      data-testid="agent-atlas-row"
-                      data-pack-id={row.pack.id}
-                      className={`grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 text-left transition-colors ${
-                        active ? "bg-primary/10 text-primary" : "hover:bg-muted/50"
-                      }`}
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium" data-testid="agent-atlas-row-role">{row.role}</span>
-                        <span className="block truncate text-xs text-muted-foreground">{row.pack.name}</span>
-                      </span>
-                      <span className="flex shrink-0 items-center gap-1">
-                        {row.pack.agentCount !== undefined && (
-                          <span className="font-mono text-[10px] tabular-nums text-muted-foreground" data-testid="agent-atlas-row-count">
-                            {row.pack.agentCount}
-                          </span>
-                        )}
-                        <Badge>{row.knownRole ? t("packs.market.atlasRole") : t("packs.market.atlasUnknown")}</Badge>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-          <AtlasRack row={selectedAtlas} domainLabels={domainLabels} onOpen={openDetail} />
-        </section>
-      )}
       {error && (
         // StatesKit (polish-material-market-tabs 3.1): the failure names the
         // problem and offers the way forward, in the same shape the rest of the
@@ -860,27 +624,8 @@ export function PackMarketView({
             title={category && !search ? t("packs.market.lineEmpty") : t("packs.market.empty")}
             hint={t("packs.market.emptyHint")}
             action={
-              category || search || domain || unlined || officialOnly || sizeKey ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    // Reset every input AND the URL, not just the fetched rows:
-                    // otherwise the search box keeps the old query and a reload
-                    // lands back on the empty result set. One constant so the
-                    // reset stays in sync with what the test asserts.
-                    const cleared = EMPTY_MARKET_FILTERS;
-                    setSearch(cleared.search);
-                    setCategory(cleared.category);
-                    setDomain(cleared.domain);
-                    setUnlined(cleared.unlined);
-                    setOfficialOnly(cleared.official);
-                    setSizeKeyState(cleared.size);
-                    writeFilters({ ...cleared });
-                    void refresh("", "", "");
-                  }}
-                  data-testid="pack-market-clear-filters"
-                >
+              category || search ? (
+                <Button variant="outline" size="sm" onClick={() => void refresh("", "", "")} data-testid="pack-market-clear-filters">
                   {t("packs.market.clearFilters")}
                 </Button>
               ) : null
@@ -894,7 +639,7 @@ export function PackMarketView({
           一个继续加载的出口；两段都只在「确实还有」时出现。 */}
       {total !== null && total > 0 && (
         <p className="mb-2 text-xs text-muted-foreground" data-testid="pack-market-count">
-          {t("packs.market.showingOf", { shown: visiblePacks.length, total })}
+          {t("packs.market.showingOf", { shown: packs.length, total })}
         </p>
       )}
       <div className={listGrid}>

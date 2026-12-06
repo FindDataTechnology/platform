@@ -115,7 +115,7 @@ function AppCard({ entry, states }: { entry: AppGridEntry; states: Record<string
   const boardPath = boardPathFor(entry.id);
 
   return (
-    <Card data-testid={`app-card-${entry.id}`} className="flex flex-col gap-3 transition-colors hover:border-primary/30">
+    <Card data-testid={`app-card-${entry.id}`} className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-2">
         {/* Brand/product icon tile: a neutral identity marker, NOT an accent —
             the lamp stays on actions and live signals only (one-lamp rule). */}
@@ -283,7 +283,7 @@ export function AppCenterPage() {
 
   return (
     <PageShell data-testid="app-center-page" title={t("appCenter.title")} subtitle={t("appCenter.subtitle")}>
-      <div className="w-full">
+      <div className="mx-auto max-w-4xl">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="app-center-grid">
           {grid.map((entry) => (
             <AppCard key={entry.id} entry={entry} states={states} />

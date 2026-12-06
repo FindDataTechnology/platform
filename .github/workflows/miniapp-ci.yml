@@ -41,9 +41,6 @@ jobs:
         run: |
           mkdir -p packages/core/node_modules
           ln -sfn ../../../miniapp/node_modules/zustand packages/core/node_modules/zustand
-          # conversation-model types live in the published kit; link the scope
-          # so packages/core/src resolves it without a root install.
-          ln -sfn ../../../miniapp/node_modules/@finddatatechnology packages/core/node_modules/@finddatatechnology
 
       - name: Lint (Biome, repo-pinned version via npx)
         run: npx --yes @biomejs/biome@2.5.11 check miniapp/ packages/core/

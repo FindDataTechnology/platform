@@ -23,7 +23,6 @@ import { personaEvolutionStore, currentPersonaFor, PERSONA_MAX_CHARS } from "./p
 import { runPersonaEval } from "./persona-eval.js";
 import { resolveJudgeLane } from "./blueprint-judge.js";
 import { createEvalQueue } from "./eval-queue.js";
-import { publicError, redactDetail } from "../lib/error-redaction.js";
 
 export function createPersonaEvolutionRoutes(app, ctx = null) {
   const store = personaEvolutionStore();
@@ -129,7 +128,7 @@ export function createPersonaEvolutionRoutes(app, ctx = null) {
       res.json({ ok: true, passed: report.passed, reason: report.reason, report });
     } catch (err) {
       store.markUnevaluated(cand.id, String(err.message ?? err));
-      res.status(502).json({ ok: false, error: "evaluation failed", reason: redactDetail(err.message ?? err) });
+      res.status(502).json({ ok: false, error: "evaluation failed", reason: String(err.message ?? err) });
     }
   });
 
@@ -158,7 +157,7 @@ export function createPersonaEvolutionRoutes(app, ctx = null) {
         if (ctx?.runExclusiveRuntimeMutation) await ctx.runExclusiveRuntimeMutation(apply);
         else await apply();
       } catch (err) {
-        return res.status(500).json(publicError(err, { message: "preset materialization failed", code: "preset_materialization_failed", label: "persona" }));
+        return res.status(500).json({ error: `preset materialization failed: ${err.message ?? err}` });
       }
       const out = store.markPromoted(cand.id, {
         by: user.email,
@@ -194,7 +193,7 @@ export function createPersonaEvolutionRoutes(app, ctx = null) {
           manifest: forkedManifest,
         });
       } catch (err) {
-        return res.status(500).json(publicError(err, { message: "fork draft creation failed", code: "fork_draft_failed", label: "persona" }));
+        return res.status(500).json({ error: `fork draft creation failed: ${err.message ?? err}` });
       }
       const out = store.markPromoted(cand.id, {
         by: user.email,

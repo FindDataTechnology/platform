@@ -41,7 +41,6 @@ import {
   MessageSquare,
   MonitorCog,
   PanelLeftClose,
-  PanelLeftDashed,
   PanelLeftOpen,
   Pin,
   Plus,
@@ -57,7 +56,7 @@ import {
 } from "lucide-react";
 import { useChatStore } from "@platform/core";
 import type { ClientMessage, SessionMeta } from "@platform/core";
-import { NAV_SURFACES, NAV_FAMILIES, FACTORY_PRESETS, FACTORY_PRESET_SLUG, NAV_GLYPH_IDS, collapsedRailSeparators, packSurfaceAccess, registryFor, INBOX_LANES } from "@platform/core";
+import { NAV_SURFACES, NAV_FAMILIES, FACTORY_PRESETS, FACTORY_PRESET_SLUG, NAV_GLYPH_IDS, collapsedRailSeparators, registryFor } from "@platform/core";
 import type { NavGlyphId } from "@platform/core";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
@@ -80,10 +79,6 @@ interface Props {
   // makes the expanded rail permanent.
   collapsed?: boolean;
   onPin?: () => void;
-  // Third state (shell-space-ownership, D1): the expanded rail's header can
-  // hide the rail entirely. Hidden has no rail at all — its recall control
-  // lives in the content header, so nothing is rendered here for it.
-  onHide?: () => void;
 }
 
 // Icons are presentation and stay in the client (the registry carries slugs,
@@ -135,60 +130,18 @@ const SESSION_GROUP_KEY = "sidebar.sessionGroup";
 import { IS_DESKTOP } from "@/lib/environment";
 const CAN_PICK_NATIVE = IS_DESKTOP;
 
-export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide }: Props) {
-  const { t, i18n } = useTranslation();
-  // Per-family locating hint (clarify-library-surfaces D4): a presentation
-  // concern, so it hangs off i18n instead of the registry. Absent key ⇒ no line.
-  const navHint = (slug: string): string | null => {
-    const key = `nav.hint.${slug}`;
-    return i18n.exists(key) ? t(key) : null;
-  };
+export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin }: Props) {
+  const { t } = useTranslation();
   // The deployment's own name (ASSISTANT_NAME) wins over the localized default.
   const { brand } = useBranding();
-  const { resolvedLayout, documentsEnabled, memoryEnabled } = useAppConfig();
+  const { resolvedLayout } = useAppConfig();
   // The nav renders from the server-resolved layout (layout-configuration).
   // A server that predates the field (null) falls back to the factory snapshot
   // — byte-identical to the pre-change hardcoded list. The desktop-only
   // predicate stays client-side: only this shell knows it is the shell.
   const visibleNav = useMemo(() => {
-    const slugs = [...(resolvedLayout?.nav ?? FACTORY_PRESETS[FACTORY_PRESET_SLUG]!.nav!)];
-    // Merge pack-declared nav surfaces (pack-declared-builtin-surfaces) into the
-    // registry lookup so a slug the reserved registry does not own (e.g.
-    // `knowledge`, declared by packs/knowledge) still resolves to a renderable
-    // entry. A declared slug is already gated by resolvedLayout.nav — this only
-    // supplies its label/testId.
-    const declared = (resolvedLayout?.declared ?? []).map(
-      (d) =>
-        ({
-          container: "nav",
-          slug: d.slug,
-          i18nKey: d.i18nKey,
-          testId: d.testId,
-        }) as (typeof NAV_SURFACES)[number],
-    );
-    const byRegistry = new Map(registryFor("nav", declared).map((e) => [e.slug, e]));
-    // Backend capability over pack declaration: a live backend shows its
-    // pack-declared face even with no bootstrap pack installed. Only that
-    // fallback injects an entry; a declaring pack already merged its own. A
-    // deployment that deliberately hid a declared slug stays hidden (nav is
-    // authority) — the fallback fires only when nothing declared it.
-    const hasSlug = (slug: string) => declared.some((d) => d.slug === slug);
-    const knowledge = packSurfaceAccess(hasSlug("knowledge"), documentsEnabled);
-    if (knowledge.navEntry) {
-      byRegistry.set("knowledge", { container: "nav", slug: "knowledge", i18nKey: "nav.knowledge", testId: "nav-knowledge" });
-      if (!slugs.includes("knowledge")) {
-        const at = slugs.indexOf("chat");
-        slugs.splice(at >= 0 ? at + 1 : 0, 0, "knowledge");
-      }
-    }
-    const memory = packSurfaceAccess(hasSlug("memory"), memoryEnabled);
-    if (memory.navEntry) {
-      byRegistry.set("memory", { container: "nav", slug: "memory", i18nKey: "nav.memory", testId: "nav-memory" });
-      if (!slugs.includes("memory")) {
-        const at = slugs.indexOf("resources");
-        slugs.splice(at >= 0 ? at + 1 : slugs.length, 0, "memory");
-      }
-    }
+    const slugs = resolvedLayout?.nav ?? FACTORY_PRESETS[FACTORY_PRESET_SLUG]!.nav!;
+    const byRegistry = new Map(registryFor("nav").map((e) => [e.slug, e]));
     return slugs
       .map((slug) => byRegistry.get(slug))
       .filter((e): e is (typeof NAV_SURFACES)[number] => Boolean(e))
@@ -200,7 +153,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
         slug: e.slug,
         icon: NAV_GLYPH_IDS[e.slug as keyof typeof NAV_GLYPH_IDS],
       }));
-  }, [resolvedLayout, documentsEnabled, memoryEnabled]);
+  }, [resolvedLayout]);
   const status = useChatStore((s) => s.status);
   const sessions = useChatStore((s) => s.sessions);
   const currentSessionId = useChatStore((s) => s.currentSessionId);
@@ -683,7 +636,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
     let alive = true;
     const fetchWaiting = async () => {
       try {
-        const r = await fetch(`/api/inbox?lanes=${INBOX_LANES.join(",")}`);
+        const r = await fetch("/api/inbox?lanes=input-request,skill-candidate,persona-candidate,guidance-patch,fleet-decision");
         if (!r.ok) return;
         const body = await r.json();
         if (alive && typeof body?.counts?.waiting === "number") setInboxWaiting(body.counts.waiting);
@@ -806,16 +759,6 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
             className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={onHide}
-            aria-label={t("sidebar.hide")}
-            title={t("sidebar.hide")}
-            data-testid="nav-hide"
-            className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            <PanelLeftDashed className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
         <div className="flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-y-auto p-1.5" data-testid="nav-rail">
@@ -982,18 +925,6 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
             <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
           </button>
         )}
-        {onHide && (
-          <button
-            type="button"
-            onClick={onHide}
-            aria-label={t("sidebar.hide")}
-            title={t("sidebar.hide")}
-            data-testid="nav-hide"
-            className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            <PanelLeftDashed className="h-4 w-4" aria-hidden="true" />
-          </button>
-        )}
         </div>
       </div>
 
@@ -1028,19 +959,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                 }
               >
                 {Icon ? <Icon className="h-4 w-4 shrink-0" aria-hidden="true" /> : null}
-                {(() => {
-                  const hint = navHint(n.slug);
-                  const label = t(n.key);
-                  if (!hint) return label;
-                  return (
-                    <span className="flex min-w-0 flex-col leading-tight">
-                      <span>{label}</span>
-                      <span className="truncate text-[11px] text-muted-foreground" data-testid={`nav-hint-${n.slug}`}>
-                        {hint}
-                      </span>
-                    </span>
-                  );
-                })()}
+                {t(n.key)}
                 {n.to === "/inbox" && inboxWaiting > 0 ? (
                   <span
                     className="ml-auto rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary"
@@ -1122,7 +1041,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
           that context — group membership stays fixed at a session's first turn
           (sidebar-workspaces). */}
       <div
-        className="flex min-h-[8rem] min-w-0 flex-1 flex-col overflow-hidden border-t border-border p-2"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden border-t border-border p-2"
         data-testid="session-list-section"
       >
         <div

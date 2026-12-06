@@ -638,14 +638,7 @@ export function ResourcesPage({ send }: ResourcesPageProps) {
       data-testid="resources-page"
       title={t("resources.title")}
       titleTestId="resources-title"
-      subtitle={
-        <>
-          {/* same locator sentence the sidebar uses (nav.hint.resources) */}
-          {t("nav.hint.resources")}
-          {" · "}
-          {t("resources.count", { count: total })}
-        </>
-      }
+      subtitle={t("resources.count", { count: total })}
       actions={
         <div className="flex flex-wrap items-center gap-2">
               {FILTERS.map((filter) => (

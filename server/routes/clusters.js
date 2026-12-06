@@ -4,7 +4,6 @@
 
 import * as db from "../../db.js";
 import { getClusterDatabase } from "./clusters-db.js";
-import { publicError } from "../../lib/error-redaction.js";
 
 const CLUSTER_RATE_LIMIT = 10;
 const CLUSTER_RATE_WINDOW = 60 * 60 * 1000;
@@ -50,33 +49,6 @@ function resolveUserFactory(ctx) {
 
 export function createClusterRoutes(app, ctx = null) {
   const resolveUser = resolveUserFactory(ctx);
-
-  // Ownership gate for every /api/clusters/:id route. Unattributed rows (created
-  // before owner_email) belong to the cell owner. A foreign id answers 404, not
-  // 403, so an id probe cannot confirm someone else's cluster exists.
-  const requireOwnedCluster = (req, res) => {
-    const user = resolveUser(req);
-    if (!user) {
-      res.status(401).json({ error: "Authentication required" });
-      return null;
-    }
-    const cluster = clusterDb.get(req.params.id);
-    if (!cluster) {
-      res.status(404).json({ error: "Cluster not found" });
-      return null;
-    }
-    const owner = cluster.ownerEmail ?? ctx?.cellUserEmail ?? null;
-    // Auth off: the requester IS the machine owner. Auth on: fail closed when no
-    // owner can be established (e.g. logto without CLOUD_MODE leaves
-    // cellUserEmail empty) — a falsy owner must not skip the gate.
-    const authorized = !ctx?.authEnabled || (owner !== null && owner === user.email);
-    if (!authorized && !ctx?.isAdminUser?.(user)) {
-      res.status(404).json({ error: "Cluster not found" });
-      return null;
-    }
-    return { user, cluster };
-  };
-
   app.post("/api/clusters/dynamic", async (req, res) => {
     try {
       const user = resolveUser(req);
@@ -149,7 +121,6 @@ export function createClusterRoutes(app, ctx = null) {
         id: clusterId,
         name: name.trim(),
         description: description?.trim() || "",
-        ownerEmail: user.email,
         tags: tags?.filter(t => typeof t === "string" && t.trim()).slice(0, 5) || [],
         agents: processedAgents,
         activateAll,
@@ -189,7 +160,8 @@ export function createClusterRoutes(app, ctx = null) {
       });
     
     } catch (err) {
-      if (!res.headersSent) res.status(500).json(publicError(err, { label: "cluster" }));
+      console.error("[cluster] handler error:", err);
+      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
     }
   });
   
@@ -211,16 +183,20 @@ export function createClusterRoutes(app, ctx = null) {
       }));
       res.json({ clusters });
     } catch (err) {
-      if (!res.headersSent) res.status(500).json(publicError(err, { label: "cluster" }));
+      console.error("[cluster] handler error:", err);
+      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
     }
   });
 
   app.get("/api/clusters/:id", (req, res) => {
     try {
-      const owned = requireOwnedCluster(req, res);
-      if (!owned) return;
-      const cluster = owned.cluster;
-
+      const clusterId = req.params.id;
+      const cluster = clusterDb.get(clusterId);
+      
+      if (!cluster) {
+        return res.status(404).json({ error: "Cluster not found" });
+      }
+      
       cluster.lastUsedAt = Date.now();
       
       res.json({
@@ -237,17 +213,20 @@ export function createClusterRoutes(app, ctx = null) {
       });
     
     } catch (err) {
-      if (!res.headersSent) res.status(500).json(publicError(err, { label: "cluster" }));
+      console.error("[cluster] handler error:", err);
+      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
     }
   });
   
   app.patch("/api/clusters/:id", (req, res) => {
     try {
-      const owned = requireOwnedCluster(req, res);
-      if (!owned) return;
       const clusterId = req.params.id;
-      const cluster = owned.cluster;
-
+      const cluster = clusterDb.get(clusterId);
+      
+      if (!cluster) {
+        return res.status(404).json({ error: "Cluster not found" });
+      }
+      
       const { name, description, tags } = req.body;
       
       if (name !== undefined) {
@@ -280,17 +259,20 @@ export function createClusterRoutes(app, ctx = null) {
       });
     
     } catch (err) {
-      if (!res.headersSent) res.status(500).json(publicError(err, { label: "cluster" }));
+      console.error("[cluster] handler error:", err);
+      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
     }
   });
   
   app.delete("/api/clusters/:id", (req, res) => {
     try {
-      const owned = requireOwnedCluster(req, res);
-      if (!owned) return;
       const clusterId = req.params.id;
-      const cluster = owned.cluster;
-
+      const cluster = clusterDb.get(clusterId);
+      
+      if (!cluster) {
+        return res.status(404).json({ error: "Cluster not found" });
+      }
+      
       clusterDb.update(clusterId, { status: "terminated" });
 
       if (cluster.bindToSession && cluster.sessionId) {
@@ -312,16 +294,20 @@ export function createClusterRoutes(app, ctx = null) {
       });
     
     } catch (err) {
-      if (!res.headersSent) res.status(500).json(publicError(err, { label: "cluster" }));
+      console.error("[cluster] handler error:", err);
+      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
     }
   });
   
   app.post("/api/clusters/:id/agents", (req, res) => {
     try {
-      const owned = requireOwnedCluster(req, res);
-      if (!owned) return;
-      const cluster = owned.cluster;
-
+      const clusterId = req.params.id;
+      const cluster = clusterDb.get(clusterId);
+      
+      if (!cluster) {
+        return res.status(404).json({ error: "Cluster not found" });
+      }
+      
       const { agents } = req.body;
       
       if (!Array.isArray(agents) || agents.length === 0) {
@@ -360,17 +346,21 @@ export function createClusterRoutes(app, ctx = null) {
       });
     
     } catch (err) {
-      if (!res.headersSent) res.status(500).json(publicError(err, { label: "cluster" }));
+      console.error("[cluster] handler error:", err);
+      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
     }
   });
   
   app.delete("/api/clusters/:id/agents/:agentId", (req, res) => {
     try {
-      const owned = requireOwnedCluster(req, res);
-      if (!owned) return;
+      const clusterId = req.params.id;
       const agentId = req.params.agentId;
-      const cluster = owned.cluster;
-
+      const cluster = clusterDb.get(clusterId);
+      
+      if (!cluster) {
+        return res.status(404).json({ error: "Cluster not found" });
+      }
+      
       const index = cluster.agents.findIndex(a => a.agentId === agentId);
       
       if (index === -1) {
@@ -386,7 +376,8 @@ export function createClusterRoutes(app, ctx = null) {
       });
     
     } catch (err) {
-      if (!res.headersSent) res.status(500).json(publicError(err, { label: "cluster" }));
+      console.error("[cluster] handler error:", err);
+      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
     }
   });
   
@@ -414,7 +405,8 @@ export function createClusterRoutes(app, ctx = null) {
       res.json({ clusters: userClusters });
     
     } catch (err) {
-      if (!res.headersSent) res.status(500).json(publicError(err, { label: "cluster" }));
+      console.error("[cluster] handler error:", err);
+      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
     }
   });
 }

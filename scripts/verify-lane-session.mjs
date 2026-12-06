@@ -18,7 +18,6 @@
 // 退出码：0 三段全通 / 1 命中（点名断在哪一段）/ 2 判不出（连不上、被墙、缺参数）。
 
 import http from "node:http";
-import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { readFileSync } from "node:fs";
 
 /** 每条线「会碰上游」的工具：只有它返回真数据才算通车。 */
@@ -351,6 +350,6 @@ async function main() {
   return got.verdict.code;
 }
 
-if (isEntrypoint(import.meta.url)) {
+if (import.meta.url === `file://${process.argv[1]}`) {
   main().then((code) => process.exit(code));
 }

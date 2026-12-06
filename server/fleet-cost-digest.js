@@ -169,12 +169,7 @@ export async function runFleetCostDigests({ fleetsDb, captureFact, listActiveFle
       const thisWeek = aggregateWeek(rows, weekKey);
       const lastWeek = aggregateWeek(rows, prevKey);
       const body = buildWeeklyBody(thisWeek, lastWeek, { weekKey });
-      const ok = await captureFact(fleet.id, "fleet", "cost-weekly", `舰队成本周报 ${weekKey}`, body);
-      if (ok === false) {
-        // false = the memory gate rejected the kind (unknown/type drift); null
-        // = dedup replay. Never silent: a sixth kind must surface.
-        console.warn(`[fleet-cost-digest] cost-weekly fact rejected by fleet memory (fleet=${fleet.id})`);
-      }
+      captureFact(fleet.id, "fleet", "cost-weekly", `舰队成本周报 ${weekKey}`, body);
       book.set(fleet.id, weekKey);
       writtenCount += 1;
       // Carrier anomaly proposals (add-agent-self-iteration): evaluate AFTER

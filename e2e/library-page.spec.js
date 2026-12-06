@@ -109,31 +109,3 @@ test.describe("library page", () => {
     await request.delete(`${API}/api/documents/${realId}`);
   });
 });
-
-// Knowledge concept search is a NEW box (the document/collection query boxes
-// asserted absent above stay absent). Search hits open the existing editor.
-test("concept search finds a page and clicking the hit opens it", async ({ page, request }) => {
-  const id = "notes/e2e-concept-search-probe";
-  const created = await request.post(`${API}/api/knowledge/pages`, {
-    data: { id, type: "Note", title: "E2E Concept Search Probe", description: "probe", body: "zhiyuknowledgeprobe e2e marker" },
-  });
-  const createdBody = await created.json();
-  test.skip(!created.ok, `concept create unavailable: ${JSON.stringify(createdBody)}`);
-  try {
-    await gotoChat(page);
-    // clarify-library-surfaces 3.1: the concept workspace lives under 知识页.
-    await page.goto("/knowledge?tab=pages");
-    await page.getByTestId("knowledge-concept-query-input").fill("zhiyuknowledgeprobe");
-    await page.getByTestId("knowledge-concept-search").click();
-    const hit = page.getByTestId("knowledge-concept-hit").filter({ hasText: "E2E Concept Search Probe" });
-    await expect(hit).toBeVisible({ timeout: 15000 });
-    await hit.click();
-    await expect(page).toHaveURL(new RegExp(`/knowledge\\?page=${encodeURIComponent(id)}$`));
-    // The editor's title field (the create form's "新页标题" input is bound to
-    // a different state and is empty on open). Anchored by testid: the title
-    // must round-trip from the created concept through GET and into the editor.
-    await expect(page.getByTestId("knowledge-editor-title")).toHaveValue("E2E Concept Search Probe");
-  } finally {
-    await request.delete(`${API}/api/knowledge/pages/${id}`);
-  }
-});

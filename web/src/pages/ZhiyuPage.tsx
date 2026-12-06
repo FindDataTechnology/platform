@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -77,13 +77,6 @@ export function ZhiyuPage() {
   // Ended rooms are history: grouped under a collapsed header so they never
   // compete with the rooms that still take turns.
   const [endedOpen, setEndedOpen] = useState(false);
-  // Command palette can ask this list to open its create dialog (openspec:
-  // add-workbench-command-palette) — the same dialog, no second create path.
-  useEffect(() => {
-    const onCreate = () => setCreateOpen(true);
-    window.addEventListener("zhiyu:create-open", onCreate);
-    return () => window.removeEventListener("zhiyu:create-open", onCreate);
-  }, []);
 
   const refresh = useCallback(async () => {
     try {
@@ -208,7 +201,7 @@ export function ZhiyuPage() {
   // list already fixed. A skeleton keeps the header and page width stable.
   if (enabled === null) {
     return (
-      <PageShell data-testid="zhiyu-page" title={t("zhiyu.title")} bodyClassName="w-full">
+      <PageShell data-testid="zhiyu-page" title={t("zhiyu.title")} bodyClassName="mx-auto w-full max-w-3xl">
         <div className="flex flex-col gap-2 py-2" data-testid="zhiyu-loading" aria-busy="true">
           <SkeletonList rows={4} />
         </div>
@@ -220,7 +213,7 @@ export function ZhiyuPage() {
     // Even the unavailable state keeps the surface's title — the page must
     // always announce where you are before it explains what failed.
     return (
-      <PageShell data-testid="zhiyu-page" title={t("zhiyu.title")} bodyClassName="w-full">
+      <PageShell data-testid="zhiyu-page" title={t("zhiyu.title")} bodyClassName="mx-auto w-full max-w-3xl">
         <div className="flex items-center justify-center py-16">
           <ErrorState
             message={t("zhiyu.unavailable", { error: error ?? "" })}
@@ -242,7 +235,7 @@ export function ZhiyuPage() {
   const roomRow = (room: RoomRow) => (
     <button
       type="button"
-      className="group flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       onClick={() => navigate(`/zhiyu/${room.id}`)}
     >
       <span className="min-w-0">
@@ -255,13 +248,11 @@ export function ZhiyuPage() {
           })}
         </span>
       </span>
-      <span className="flex shrink-0 items-center gap-2">
-        <StatusPill
-          status={roomStatus(room.status)}
-          label={t(`zhiyu.status.${room.status}`)}
-        />
-        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/0 transition-colors group-hover:text-muted-foreground" aria-hidden="true" />
-      </span>
+      <StatusPill
+        status={roomStatus(room.status)}
+        label={t(`zhiyu.status.${room.status}`)}
+        className="shrink-0"
+      />
     </button>
   );
 
@@ -277,11 +268,11 @@ export function ZhiyuPage() {
           </Button>
         </div>
       }
-      bodyClassName="w-full"
+      bodyClassName="mx-auto w-full max-w-3xl"
     >
       <div className="space-y-4 pb-4">
         {error && (
-          <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-foreground">{error}</div>
+          <div className="rounded-md border border-status-failed/40 bg-card px-3 py-2 text-sm text-status-failed">{error}</div>
         )}
 
         {invites.length > 0 && (
@@ -313,24 +304,13 @@ export function ZhiyuPage() {
               className="m-4 border-0 bg-transparent"
               title={t("zhiyu.rooms.empty")}
               action={
-                <div className="flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    data-testid="zhiyu-empty-ai-draft"
-                    onClick={() =>
-                      window.dispatchEvent(
-                        new CustomEvent("copilot-dock:open", {
-                          detail: { prompt: t("zhiyu.rooms.aiDraftPrompt", { defaultValue: "帮我开一个智语房间：先说主题，我来拟议题与邀请对象。" }) },
-                        }),
-                      )
-                    }
-                  >
-                    {t("zhiyu.rooms.aiDraft")}
-                  </Button>
-                  <Button variant="outline" size="sm" data-testid="zhiyu-empty-manual" onClick={() => setCreateOpen(true)}>
-                    {t("zhiyu.createRoom")}
-                  </Button>
-                </div>
+                <Button
+                  size="sm"
+                  data-testid="zhiyu-empty-ai-draft"
+                  onClick={() => window.dispatchEvent(new CustomEvent("copilot-dock:open"))}
+                >
+                  {t("zhiyu.rooms.aiDraft")}
+                </Button>
               }
             />
           ) : (
@@ -339,11 +319,6 @@ export function ZhiyuPage() {
                 {activeRooms.map((room) => (
                   <li key={room.id}>{roomRow(room)}</li>
                 ))}
-                {activeRooms.length === 0 ? (
-                  <li className="px-4 py-3 text-xs text-muted-foreground" data-testid="zhiyu-no-active">
-                    {t("zhiyu.rooms.noActive")}
-                  </li>
-                ) : null}
               </ul>
               {endedRooms.length > 0 ? (
                 <div className="border-t border-border" data-testid="zhiyu-ended-group">
@@ -372,7 +347,7 @@ export function ZhiyuPage() {
 
         {notices.length > 0 && (
           <Card data-testid="zhiyu-notices" title={t("zhiyu.notices.title")}>
-            <ul className="divide-y divide-border/50 text-sm text-muted-foreground">
+            <ul className="space-y-1.5 text-sm text-muted-foreground">
               {notices.map((n) => {
                 // A broadcast carries a title AND a body, so it gets a block of
                 // its own rather than the one-line ambient template every other
@@ -380,12 +355,12 @@ export function ZhiyuPage() {
                 // server payload verbatim — the client never re-derives them.
                 if (n.type === "broadcast") {
                   return (
-                    <li key={n.id} className="space-y-1 py-1.5" data-testid="zhiyu-notice-broadcast">
+                    <li key={n.id} className="space-y-1 border-l border-primary/40 pl-2" data-testid="zhiyu-notice-broadcast">
                       <div className="flex items-baseline justify-between gap-3">
-                        <span className="micro-label text-primary">
+                        <span className="text-xs uppercase tracking-wide text-primary">
                           {t("zhiyu.notices.broadcastTitle")}
                         </span>
-                        <span className="shrink-0 text-[11px] tabular-nums opacity-60">{new Date(n.createdAt).toLocaleString()}</span>
+                        <span className="shrink-0 text-xs">{new Date(n.createdAt).toLocaleString()}</span>
                       </div>
                       <p className="text-sm font-medium text-foreground">
                         {String(n.payload?.title ?? "")}
@@ -397,14 +372,14 @@ export function ZhiyuPage() {
                   );
                 }
                 return (
-                  <li key={n.id} className="flex items-baseline justify-between gap-3 py-1.5">
+                  <li key={n.id} className="flex justify-between gap-3">
                     <span className="truncate">
                       {t(`zhiyu.notices.${n.type}`, {
                         room: String(n.payload?.roomTitle ?? ""),
                         from: String(n.payload?.from ?? n.payload?.invitedBy ?? ""),
                       })}
                     </span>
-                    <span className="shrink-0 text-[11px] tabular-nums opacity-60">{new Date(n.createdAt).toLocaleString()}</span>
+                    <span className="shrink-0 text-xs">{new Date(n.createdAt).toLocaleString()}</span>
                   </li>
                 );
               })}

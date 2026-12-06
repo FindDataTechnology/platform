@@ -22,8 +22,7 @@ import { wireCore } from "./platform";
 import { loadOrCreateIdentity } from "./device-identity";
 import { createPairingClient } from "./pairing";
 import { secureKeyStore, expoRandom } from "./rn-secure";
-import { createTokenRefresher, refreshThenReconnect } from "./token-refresh";
-import { fetchDeclaredNav } from "./declared-surfaces";
+import { createTokenRefresher } from "./token-refresh";
 import { useAppStore } from "@/store/app-store";
 
 const INITIAL_QUERIES = [
@@ -80,25 +79,15 @@ function send(msg: ClientMessage): boolean {
   return true;
 }
 
-async function refreshConfig(): Promise<void> {
-  const { baseUrl, token } = useAppStore.getState();
-  if (!baseUrl) return;
-  // Short timeout; failure stores null, which keeps the pre-change tab list.
-  const declaredNav = await fetchDeclaredNav(baseUrl, token);
-  useAppStore.getState().setDeclaredNav(declaredNav);
-}
-
 async function start(): Promise<void> {
   const { baseUrl, token } = useAppStore.getState();
   if (!baseUrl || !token) return;
-  // A REST 401 re-mints the token once before the client surfaces the error.
   wireCore({
     baseUrl,
     authProvider: () => {
       const t = useAppStore.getState().token;
       return t ? `Bearer ${t}` : null;
     },
-    refresh: () => refresher.refreshOnce(),
   });
 
   // Boot with a fresh token when the stored one can be re-minted silently —
@@ -138,7 +127,6 @@ export const runtime = {
         if (state === "active") this.onForeground();
       });
     }
-    void refreshConfig();
     if (!starting) {
       starting = start()
         .catch(() => {
@@ -153,31 +141,20 @@ export const runtime = {
 
   send,
   refresher,
-  refreshConfig,
 
   reconnectNow() {
     if (client) {
-      // Refresh first: redialing with an expired 12h token just bounces.
-      void refreshThenReconnect(
-        () => refresher.refreshOnce(),
-        () => client?.reconnectNow(),
-      );
+      client.reconnectNow();
       return;
     }
     void this.boot();
   },
 
-  // Foreground return: refetch the deployment config (packs may have been
-  // installed/uninstalled while away), then only the DOWN socket reconnects.
+  // Foreground return: only the DOWN socket reconnects; a live one is never
+  // touched and a second client can never appear.
   onForeground() {
-    void refreshConfig();
     if (client) {
-      if (useChatStore.getState().status === "disconnected") {
-        void refreshThenReconnect(
-          () => refresher.refreshOnce(),
-          () => client?.reconnectNow(),
-        );
-      }
+      if (useChatStore.getState().status === "disconnected") client.reconnectNow();
       return;
     }
     void this.boot();

@@ -17,11 +17,6 @@ export interface ConsoleBlockBase {
   state: "ready" | "absent";
   /** Present when state === "absent" — a machine-readable reason, not prose. */
   absentReason?: string;
-  // sync-fleet-organization 6.1: which domain authors this block, so the
-  // renderer can mark it read-only / not-deployed honestly.
-  authority?: "local" | "run-domain";
-  /** Run-domain block absent because the fleet was never deployed to it. */
-  notDeployed?: boolean;
 }
 
 export interface ConsoleBlockView extends ConsoleBlockBase {
@@ -69,17 +64,6 @@ export interface ConsoleViewModel {
   blocks: ConsoleBlockView[];
   /** Absent on older servers and on teams whose pack declares neither half. */
   contract?: ConsoleContract;
-  // Facet-only: whether this team is linked to a run domain (its run blocks are
-  // a live readout) and, if not, why. A facet team with no executor must not
-  // render as "running" (facet-agui-run-and-review).
-  runDomain?: {
-    linked?: boolean;
-    reason?: string;
-    /** Run-domain team state when linked (never the local state). */
-    state?: string | null;
-    /** The team declares a source pack but the run domain could not be read. */
-    linkedCandidate?: boolean;
-  } | null;
   sampledAt: number;
 }
 
@@ -96,23 +80,12 @@ export interface ConsoleMemberRow {
   latestReportAt?: number | null;
   missedRounds?: number;
   skippedRounds?: number;
-  // Provenance badges (facet-fleet-console-cards D2): 'source' | 'owner', and
-  // whether the current source dropped this post. The shared renderer shows
-  // these so both hosts (facet + 壹座 cockpit) look the same.
-  origin?: string;
-  sourceRemoved?: boolean;
-  /** How the run-domain post was paired (merge-member-status-into-linked-
-   *  console 2.2): title / title+parent / unaligned / run_only. */
-  alignment?: { by: string; reason?: string };
 }
 
 export interface ConsoleTeamData {
   fleet: ConsoleFleetSummary;
   statusCounts: Record<string, number>;
   members: ConsoleMemberRow[];
-  /** False when no run domain is attached — posts are "no executor", never
-   *  "vacant" (merge-member-status-into-linked-console 3.1). */
-  executorAttached?: boolean;
   sampledAt: number;
 }
 
@@ -146,9 +119,6 @@ export interface ConsoleDecisionItem {
   memberId: string;
   memberTitle: string | null;
   summary: string | null;
-  // Answerable choices (run-domain approve needs the picked value); empty/absent
-  // means a binary decision.
-  options?: Array<{ value: string; label?: string }>;
   submittedAt: number;
   expiresAt: number | null;
 }
@@ -156,38 +126,6 @@ export interface ConsoleDecisionItem {
 export interface ConsoleDecisionsData {
   open: number;
   items: ConsoleDecisionItem[];
-  sampledAt: number;
-}
-
-// ── wave (潮汐波次泳道, add-tide-coding-domain 4.5) ─────────────────────────
-export interface ConsoleWaveCluster {
-  clusterId: string;
-  changeIds: string[];
-  sharedFiles: string[];
-  width: number;
-  status: string;
-  holder: string | null;
-  holderRole: string | null;
-}
-
-export interface ConsoleWaveEscalation {
-  id: number;
-  category: string;
-  severity: string;
-  clusterId: string | null;
-  onEscalation: string;
-  createdAt: number;
-}
-
-export interface ConsoleWaveData {
-  waveId: string | null;
-  capacity: number;
-  wipLimit: number;
-  status: string;
-  openEscalations: number;
-  blockingEscalations: number;
-  clusters: ConsoleWaveCluster[];
-  escalations: ConsoleWaveEscalation[];
   sampledAt: number;
 }
 

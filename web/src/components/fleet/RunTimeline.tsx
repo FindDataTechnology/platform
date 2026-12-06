@@ -1,4 +1,3 @@
-// design-lint-allow hex-color: swimlane/SVG bar colors are resolved values.
 // Run timeline (agent-fleet-cockpit v2 face 2) — langfuse-shaped replay.
 //
 // Left: the paged run list (filter by status / root source; v1-era turns

@@ -40,7 +40,7 @@ test.fixme("@smoke agents page renders (no white screen)", async ({ page }) => {
   // (the composer's "No agents available" line was reused here by mistake).
   const empty = page.getByTestId("clusters-empty");
   if (await empty.count()) {
-    const txt = await empty.textContent();
+    const txt = await empty.innerText();
     expect(txt, "groups empty state must mention groups").toMatch(/group|小组|grupo|groupe|グループ/i);
     expect(txt, "must not reuse the composer's no-agents line").not.toMatch(/No agents available/i);
   }

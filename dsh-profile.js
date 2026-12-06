@@ -25,13 +25,11 @@ import { homedir, tmpdir } from "node:os";
 import { join, dirname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import yaml from "js-yaml";
-import { atomicWriteTextSync, atomicWriteTextIfChanged, normalizeBaseUrl } from "./lib/persistence.js";
+import { atomicWriteTextSync, normalizeBaseUrl } from "./lib/persistence.js";
 import { effectiveMcpTools } from "./lib/pack-manifest.js";
 import { findRouteExclusivityViolations, throwRouteViolations } from "./lib/llm-route-exclusivity.js";
 import { applyRouteExceptions, loadRouteExceptions } from "./lib/route-exceptions.js";
 import { effectiveRows, ledgerFromPlan } from "./lib/fleet-plugin-rows.js";
-import { startupCoreNames, sharedSatelliteNames } from "./lib/builtin-capabilities.js";
-import { loadResidentCapabilities } from "./lib/capability-catalog-client.js";
 import { platformCredentialKeysIn } from "./lib/platform-credential-keys.js";
 import { publishReportContracts } from "./server/report-contract.js";
 import { deriveFullModeToolScope, customPresetToolScope, capByOperatorFace } from "./lib/full-mode-tool-scope.js";
@@ -40,8 +38,7 @@ import { trimServersToFace, serversFromFace, describeTrim, dedupeServerEntries }
 import { describeInjectionSurface } from "./lib/injection-surface.js";
 import { deriveScopedToken, scopeIdForEmail } from "./lib/scoped-relay-token.js";
 import { applyBenchToRows, dropBenchRows, sharedBenchCredential, resolveFleetBenchCredential } from "./lib/fleet-credentials.js";
-import { prunePrivateToBudget } from "./lib/cell-mcp-budget.js";
-import { probeHttpServersOnce } from "./mcp-preflight.js";
+import { probeHttpServers } from "./mcp-preflight.js";
 import { cellMemoryMount, cellMemoryConfig, MEMORY_DISCIPLINE } from "@finddatatechnology/yongyi-client";
 import { repoRoot } from "./paths.js";
 
@@ -65,8 +62,8 @@ const MCP_CONFIG_PATH = resolve(process.env.MCP_CONFIG_PATH || "mcp.json");
 // on every flip is what the discovery change (add-llm-model-discovery) fixes.
 // Order is policy: deepseek → glm → free pool (`:free` last), deepseek first
 // because dshModels[0] is the fallback default when no DEFAULT_MODEL binding
-// applies. gemma-4-26b was rate-limited (not down) at probe time and keeps its
-// seat; laguna-xs was 404 at the 2026-12-01 re-probe and is gone.
+// applies. gemma-4-26b and laguna-xs were rate-limited (not down) at probe
+// time; they keep their seats.
 //
 // 与词元能力快照（/v1/ciyuan/capabilities）的关系，2026-11-10 起明确：
 //   这张表仍是**生成 dsh profile 的种子目录**（选型/排序/元数据都来自它），
@@ -88,16 +85,6 @@ const MCP_CONFIG_PATH = resolve(process.env.MCP_CONFIG_PATH || "mcp.json");
 const DEEPSEEK_V4_CONTEXT_WINDOW = 1_000_000;
 
 const CIYUAN_MODELS = [
-  // 2026-12-01 上游实测（pod 内直接打词元网关 /v1/chat/completions，max_tokens=1）：
-  // 以下六条全部 404「no provider serves this model anymore」，已从种子目录移除——
-  // 留在册的后果是选择题里给出死模型，且存储的全局默认就指着 cohere：守卫探针
-  // 判 inconclusive 后「保留配置」，每回合都走一条暗车道（LLM 路由线另有
-  // add-llm-model-discovery 负责自动发现，这里只做当下的删死）：
-  //   cohere/north-mini-code:free, dots-studio/dots-3-note-preview:free,
-  //   liquid/lfm-2.5-2.6b:free, nvidia/nemotron-3-super-120b-a12b:free,
-  //   poolside/laguna-s-2.1:free, poolside/laguna-xs-2.1:free
-  // 同日仍 200 的：deepseek-v4.1-flash、glm-5.3-flash、gemma-4-26b-a4b-it、
-  // nemotron-3-nano-omni-30b、nemotron-3-ultra-550b、nemotron-3.5-lightning。
   { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", contextWindow: DEEPSEEK_V4_CONTEXT_WINDOW, maxTokens: 32768 },
   // deepseek-v4-pro dropped (2026-11-11). Not a transient flap this time: a
   // 48-hour usage_logs window had ZERO successful calls, and only one of six
@@ -107,10 +94,16 @@ const CIYUAN_MODELS = [
   // cell's generated profile roster were both pruned on the same day, so this
   // line is the last shape holding it. Re-adding it belongs to the discovery
   // mechanism (add-llm-model-discovery), not to a hand edit.
+  { id: "cohere/north-mini-code:free", name: "Cohere North Mini Code (free)", contextWindow: 128000, maxTokens: 8192 },
+  { id: "dots-studio/dots-3-note-preview:free", name: "Dots 3 Note Preview (free)", contextWindow: 128000, maxTokens: 8192 },
+  { id: "liquid/lfm-2.5-2.6b:free", name: "Liquid LFM 2.5 2.6B (free)", contextWindow: 128000, maxTokens: 8192 },
   { id: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", name: "Nemotron 3 Nano Omni 30B (free)", contextWindow: 128000, maxTokens: 8192 },
+  { id: "nvidia/nemotron-3-super-120b-a12b:free", name: "Nemotron 3 Super 120B (free)", contextWindow: 128000, maxTokens: 8192 },
   { id: "nvidia/nemotron-3-ultra-550b-a55b:free", name: "Nemotron 3 Ultra 550B (free)", contextWindow: 128000, maxTokens: 8192 },
   { id: "nvidia/nemotron-3.5-lightning:free", name: "Nemotron 3.5 Lightning (free)", contextWindow: 128000, maxTokens: 8192 },
+  { id: "poolside/laguna-s-2.1:free", name: "Poolside Laguna S 2.1 (free)", contextWindow: 128000, maxTokens: 8192 },
   { id: "google/gemma-4-26b-a4b-it:free", name: "Gemma 4 26B A4B (free)", contextWindow: 128000, maxTokens: 8192 },
+  { id: "poolside/laguna-xs-2.1:free", name: "Poolside Laguna XS 2.1 (free)", contextWindow: 128000, maxTokens: 8192 },
   // glm-5.3-flash is DEMOTED to the tail (2026-11-09 measurement, 24h): **2 ok / 55 failed
   // (96%)** while deepseek-v4.1-flash ran 147/92 (38%). It used to sit third, i.e. it was the
   // first fallback — and when the deepseek budget ran out (seen at 101% tonight) traffic
@@ -1003,7 +996,17 @@ function linkProfilePinnedModules() {
 // would show one member's view to another. The unit test in
 // scripts/test-mcp-satellite-sharing.mjs asserts this list against the
 // satellites' actual env reads, so adding a member-scoped server here fails.
-export const SHARED_SATELLITE_SERVERS = Object.freeze(sharedSatelliteNames());
+export const SHARED_SATELLITE_SERVERS = Object.freeze([
+  "fleet",
+  "cron",
+  "delegation",
+  "bench-proposal",
+  "fleet-architect",
+  "blueprint-author",
+  "pack-author",
+  "skill-evolution",
+  "persona-evolution",
+]);
 
 // Can this satellite be served once per CELL? Only if nothing in its config is
 // per-tenant: an explicit credential hook, a credential ref, or any envRef
@@ -1016,12 +1019,6 @@ export function isShareableSatellite(name, config) {
   if (!SHARED_SATELLITE_SERVERS.includes(name)) return false;
   if (config?.credentialEnv || config?.credentialRef || config?.credential) return false;
   if (Array.isArray(config?.envRefs) && config.envRefs.length) return false;
-  // A cell can host several fleets/tenants, so a cell- or tenant-scoped server
-  // must never be hoisted into the ONE per-cell host. Off = unchanged.
-  if (mcpScopeMode() !== "off") {
-    const scope = config?.mcpScope;
-    if (scope === "cell" || scope === "tenant") return false;
-  }
   return true;
 }
 
@@ -1044,133 +1041,12 @@ export function sharedCellAllowed(ownerEmail, env = process.env) {
 // a dsh-mcp-client cordis loader entry. Unknown shape → null (skipped, warned).
 // `scopedEnv` (optional name→value map) overrides process.env for envRefs
 // resolution — the per-cell scoped-credential injection point (below).
-// Per-server startup budget (openspec: copilot-cold-boot D1). dsh-mcp-client
-// awaits connect+tool-sync per server during initialize and has no whole-attempt
-// deadline by default; a cold wake with 20 servers measured 38s because of it
-// (≈2s/server). A budget turns "one dead server" into "one promptly-failed
-// server": activation resolves at the budget, the cell becomes ready, and the
-// existing reconnect policy picks the server up later.
-const MCP_STARTUP_TIMEOUT_DEFAULT_MS = 1500;
-// Remote (streamable-http) servers pay the SAME resolve+connect+tools/list
-// sequence as a local child, but every step crosses the network. 1500ms only
-// ever fit local stdio children. Handshakes are concurrent (dsh 0.2.2's
-// loader), so a generous 15s budget no longer protects throughput: ONE slow
-// non-core server becomes the ready barrier. Bound non-core remote servers to
-// 4s; dsh-mcp-client's reconnect picks them up once they answer. Core servers
-// (notably the remote fd-memory) keep 15s so a conversation's tools stay there.
-// Override with MCP_REMOTE_STARTUP_TIMEOUT_MS.
-//
-// The 4s budget is only safe because reconnect is unbounded-ish (see
-// MCP_RECONNECT_DEFAULT). Measured 2026-12-02: N servers fan out through one
-// gateway hop, so 11 of 27 healthy servers exceed 4s when they start together
-// (slowest 9.5s) even though each takes 100-800ms alone. Those timeouts are
-// EXPECTED and transient; what matters is that a retry (one server, no
-// fan-out) succeeds in ~100ms. The client's own default — give up after 10
-// consecutive failures and unregister the tools until the host restarts — is
-// what made fd-open-data-mcp's 46 tools disappear from a live chat session:
-// the child had been up for an hour, well past the ~2.5min the default budget
-// covers.
-const MCP_REMOTE_STARTUP_TIMEOUT_DEFAULT_MS = 4000;
-const MCP_CORE_REMOTE_STARTUP_TIMEOUT_DEFAULT_MS = 15000;
-// Reconnect policy for every remote entry. maxAttempts 200 at a 30s ceiling is
-// ~100 minutes of coverage — long enough that a gateway hiccup or a
-// saturated startup window cannot permanently unregister a healthy server,
-// while the exponential backoff keeps it to one probe per 30s, not a hot loop.
-export const MCP_RECONNECT_DEFAULT = Object.freeze({
-  initialDelayMs: 500,
-  maxDelayMs: 30000,
-  maxAttempts: 200,
-});
-// Core startup set (copilot-cold-boot D2): the servers a conversation needs to
-// be useful. Activation is serial (~1.5s/server measured), so this list is the
-// difference between a ~10s ready and a ~30s one. Everything else is deferred to
-// the post-ready hot-swap.
-export const MCP_STARTUP_CORE_NAMES = Object.freeze(startupCoreNames());
-export function mcpStartupCore(env = process.env) {
-  const raw = String(env?.MCP_STARTUP_CORE || "").trim();
-  if (!raw) return MCP_STARTUP_CORE_NAMES;
-  return raw.split(/[,\s]+/).map((s) => s.trim()).filter(Boolean);
-}
-export function mcpStartupBudget(env = process.env, remote = false, core = false) {
-  const raw = Number(env?.[remote ? "MCP_REMOTE_STARTUP_TIMEOUT_MS" : "MCP_STARTUP_TIMEOUT_MS"]);
-  const fallback = remote
-    ? core ? MCP_CORE_REMOTE_STARTUP_TIMEOUT_DEFAULT_MS : MCP_REMOTE_STARTUP_TIMEOUT_DEFAULT_MS
-    : MCP_STARTUP_TIMEOUT_DEFAULT_MS;
-  return Number.isFinite(raw) && raw > 0 ? raw : fallback;
-}
-function isRemoteMcpEntry(e) {
-  return e?.config?.transport === "streamable-http" || typeof e?.config?.url === "string";
-}
-// Per-server reconnect jitter (0..1000ms), derived from the name so a given
-// server always lands on the same offset. Without it every server that times
-// out in one generation retries on the identical 500ms→1.5s→3.5s ladder, so
-// the next generation collides the same way and times out the same way: the
-// set of registered servers freezes (measured 2026-12-03: 19 of 40 for hours,
-// unchanged across 20 samples). The offset is stable, not random, so a boot
-// stays reproducible.
-function reconnectJitterMs(serverName) {
-  let h = 0;
-  for (const ch of String(serverName)) h = (h * 31 + ch.charCodeAt(0)) | 0;
-  return Math.abs(h) % 1000;
-}
-
-// `deferredTier` marks the write that happens AFTER the runtime is ready and
-// carries every non-core server. Those entries are not on the readiness path,
-// so billing them against the 4s ready budget is what silently dropped them:
-// initialize + tools/list share one window, and a big server under fan-out
-// takes 4.5–5s (measured 2026-12-03). The deferred tier gets the core (15s)
-// budget instead — the human already has a workspace by then.
-function applyMcpStartupBudget(entries, { deferredTier = false } = {}) {
-  const core = new Set(mcpStartupCore());
-  for (const e of entries || []) {
-    if (!e?.config || typeof e.config !== "object") continue;
-    const remote = isRemoteMcpEntry(e);
-    if (deferredTier && remote) {
-      // The deferred write is off the readiness path, so nothing here should
-      // inherit a READY deadline — not even one the site config pinned at 4s.
-      // Raising (never lowering) keeps an operator's larger explicit value.
-      const floor = mcpStartupBudget(process.env, remote, true);
-      if (e.config.startupTimeoutMs === undefined || e.config.startupTimeoutMs < floor) {
-        e.config.startupTimeoutMs = floor;
-      }
-    } else if (e.config.startupTimeoutMs === undefined) {
-      e.config.startupTimeoutMs = mcpStartupBudget(process.env, remote, remote && core.has(e.config.serverName));
-    }
-    // A remote entry's 4s budget is a READY deadline, not an availability
-    // deadline: under fan-out it is expected to time out on healthy servers.
-    // Availability is the reconnect policy's job — and the client's default
-    // gives up after 10 attempts, unregistering the tools for the child's
-    // whole lifetime. A per-entry `reconnect` still wins if one is set.
-    // The per-name offset above breaks the lockstep; it only matters on the
-    // reconnect path, which a sufficient budget should rarely reach.
-    if (remote) {
-      e.config.reconnect = {
-        ...MCP_RECONNECT_DEFAULT,
-        initialDelayMs: MCP_RECONNECT_DEFAULT.initialDelayMs + reconnectJitterMs(e.config.serverName),
-        ...(e.config.reconnect || {}),
-      };
-    }
-  }
-  return entries;
-}
-
 async function toMcpClientEntry(name, config, scopedEnv = null, ownerEmail = null) {
   if (!config || typeof config !== "object") return null;
   const entry = {
     id: `mcp-${name}`,
     name: "@deepseek-ai/dsh-mcp-client",
-    config: {
-      serverName: name,
-      failOnStartupError: false,
-      // Per-server override (mcp.json may declare its own budget); the global
-      // pass below fills the rest.
-      ...(Number.isFinite(config.startupTimeoutMs) && config.startupTimeoutMs > 0
-        ? { startupTimeoutMs: config.startupTimeoutMs }
-        : {}),
-      // Operator escape hatch, same shape as startupTimeoutMs: a server that
-      // genuinely should give up fast can say so in mcp.json.
-      ...(config.reconnect && typeof config.reconnect === "object" ? { reconnect: config.reconnect } : {}),
-    },
+    config: { serverName: name, failOnStartupError: false },
   };
   if (config.command) {
     entry.config.transport = "stdio";
@@ -1516,30 +1392,7 @@ export function authorizationHeadersChanged(prev, next) {
   return false;
 }
 
-// Shared-patch write serialization. Concurrent callers (chat boot, cron,
-// custom-preset/overlay routes) all compose from live state into ONE
-// mcp.patch.yml; overlapping runs could each compose from the same pre-write
-// snapshot and the later rename then clobbers the other's composition — the
-// observed "fd-open-data-mcp flaps in/out". Serializing the whole compose+write
-// makes the second caller observe the first's effects. A rejected run is
-// swallowed from the chain so one failure never wedges every later write.
-let sharedPatchChain = Promise.resolve();
-// One merged catalog snapshot per composition. Scope union and per-preset tool
-// faces each derive EVERY preset; without this they re-merge packs/presets per
-// derivation (282 merges for a 139-preset cell, ~14s of the cold wake).
-async function composeCatalogView() {
-  try {
-    return (await import("./catalog.js")).mergedView();
-  } catch {
-    return null; // deriveScope's own catalog fallback stays intact
-  }
-}
-export function writeMcpPatch(opts = {}) {
-  const run = sharedPatchChain.then(() => writeMcpPatchInner(opts));
-  sharedPatchChain = run.then(() => {}, () => {});
-  return run;
-}
-async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false, returnRawEntries = false, dryRun = false, coreOnly = false, deferredTier = false, composeCache = null, activePresets = null, streamingPresets = null } = {}) {
+export async function writeMcpPatch({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false } = {}) {
   // `dirs` re-aims this writer at a private home — the same contract every
   // other writer here honors through targetPaths (settings/credentials/
   // presets/tool-filter/overlay). It is not cosmetic: without it the path
@@ -1568,12 +1421,6 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
         if (row.enabled === false) { delete servers[row.name]; continue; }
         if (row.requiredGroups?.length && userGroups !== null &&
             !userGroups.some((g) => row.requiredGroups.includes(g))) {
-          delete servers[row.name];
-          continue;
-        }
-        // Sibling gate (cell-mcp-scoped-isolation): per-server mcpScope vs the
-        // caller cell/tenant. No-op while MCP_SCOPE_MODE is off.
-        if (!mcpScopeKeepsRow(row, userGroups, ownerEmail)) {
           delete servers[row.name];
           continue;
         }
@@ -1759,13 +1606,9 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
     .filter(([name, config]) => isShareableSatellite(name, config))
     .map(([name]) => name);
   const satelliteHostUrl = (process.env.MCP_SATELLITE_HOST_URL || "").trim().replace(/\/+$/, "");
-  const satelliteHostToken = (process.env.MCP_SATELLITE_HOST_TOKEN || "").trim();
   if (satelliteHostUrl) {
     for (const name of sharedSatelliteNames) {
-      servers[name] = {
-        url: `${satelliteHostUrl}/${name}/mcp`,
-        ...(satelliteHostToken ? { headers: { "x-fleet-host-token": satelliteHostToken } } : {}),
-      };
+      servers[name] = { url: `${satelliteHostUrl}/${name}/mcp` };
       console.log(`[dsh-profile] MCP "${name}": shared per-cell satellite host (${satelliteHostUrl}/${name}/mcp)`);
     }
   }
@@ -1865,18 +1708,6 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
     };
   }
 
-  // Owner identity for the flow bridge (improve-flow-board-and-projects D2):
-  // the stdio child has no session, so the per-user profile names the caller.
-  // The bridge decides authorization server-side; this env is only the CLAIMED
-  // owner it combines with the request's own identity, so a widened claim still
-  // cannot dispatch or accept.
-  if (servers.flow?.command && ownerEmail) {
-    servers.flow = {
-      ...servers.flow,
-      env: { ...(servers.flow.env || {}), FLOW_MCP_OWNER_EMAIL: String(ownerEmail).trim().toLowerCase() },
-    };
-  }
-
   // Owner identity for the notify bridge (add-broadcast-and-notification-inbox
   // 3.1): same discipline as input-request — the stdio child has no session, so
   // the per-user profile names the owner in its env. Without an owner the tool
@@ -1907,17 +1738,8 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   // here — an unresolvable ref matches nothing and drops out (a custom
   // preset's reference list resolving against the installed set IS the
   // composition-time truth).
-  const catalogView = await composeCatalogView();
-  const scope = await deriveScope(agentPreset, { noOverlay, catalogView });
-  if (mcpScopeMode() !== "off") {
-    // Scoped composition (cell-mcp-scoped-isolation D4): one child, one patch,
-    // many sessions. The connection set is the STABLE shared baseline ∪ the
-    // private servers every active preset (default + parked/live sessions)
-    // references, budgeted. Replacing the subtractive focus block here is what
-    // removes the shared-cell last-writer-wins race: a preset switch unions
-    // its private set instead of keeping only its own. Off never reaches here.
-    await composeScopedServers({ servers, mcpJsonServers, scope, defaultPreset: agentPreset, activePresets, streamingPresets, catalogView });
-  } else if (scope.packId || scope.source === "custom") {
+  const scope = await deriveScope(agentPreset, { noOverlay });
+  if (scope.packId || scope.source === "custom") {
     // The available-server map AFTER availability/group/credential filtering
     // but BEFORE the focus keep-set drops names — additions may only restore
     // from here, which makes "an addition can never resurrect a disabled,
@@ -2012,72 +1834,19 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   // `applyMcpToolRestrict(agentCtx, presetId)` falls back to the whole-home
   // map — i.e. the default persona's face. Same shape the pod adapter already
   // writes (agent-runner/compose.js), so the reader is unchanged.
-  async function packPersonaToolFaces(catalogView, overrides = new Set()) {
+  async function packPersonaToolFaces() {
     let faces = null;
     try {
       const db = await import("./db.js");
       if (!db.isDbReady()) return null;
-      // cell-mcp-scoped-isolation phase 3.1: under MCP_SCOPE_MODE a preset's
-      // face is CLOSED-WORLD. Every connected private server it is not
-      // entitled to (not shared baseline, not its own reference) is written as
-      // `[]` — normalizeMcpTools reads an empty array as deny-all. Shared
-      // baseline is never written. Off keeps the pre-change composition
-      // byte-for-byte (no injection, and empty-tool personas still get no
-      // section).
-      const scoped = mcpScopeMode() !== "off";
-      const sharedBaseline = new Set();
-      if (scoped) {
-        for (const name of Object.keys(servers)) {
-          const s = servers[name]?.mcpScope;
-          if (s !== "cell" && s !== "tenant") sharedBaseline.add(name);
-        }
-      }
       const byPreset = {};
       for (const installed of db.listInstalledPacks()) {
         for (const agent of installed.manifest?.agents ?? []) {
           if (!agent?.id) continue;
           const tools = effectiveMcpTools(installed.manifest, agent);
-          // The user's "Full tool surface" marker removes the server from
-          // EVERY face (removal = no filter). Without this the union below
-          // would re-add the narrowed face and defeat the escape hatch.
-          for (const name of overrides) delete tools[name];
-          // Off: only personas declaring a tool face get a section (unchanged).
-          // Scope on: EVERY persona gets one — even a full-surface persona must
-          // deny the private servers it does not own.
-          if (!scoped && !Object.keys(tools).length) continue;
+          if (!Object.keys(tools).length) continue;
           const presetId = rosterPresetId(agent.id);
-          const face = { mcpTools: { ...(byPreset[presetId]?.mcpTools ?? {}), ...tools } };
-          // Resident capability window (deliver-capability-scoped-views): the
-          // pack's declared needs ∩ this role's effective face. Only packs that
-          // declare `needs` have a window; the tool face above is unchanged
-          // either way. A failure logs the fact and keeps tool-level trim.
-          if (residentViewEnabled() && Array.isArray(installed.manifest?.needs) && installed.manifest.needs.length) {
-            const serverAccess = JSON.stringify(
-              Object.entries(tools).map(([server, granted]) => ({ server, tools: granted })),
-            );
-            const resident = await loadResidentCapabilityWindow({
-              serverAccess,
-              needs: installed.manifest.needs,
-              packUsed: installed.manifest.needs,
-              agentId: agent.id,
-              cacheKey: `${installed.packId}@${installed.version}:${agent.id}:${installed.manifest.needs.join(",")}`,
-            });
-            if (resident?.ok) face.capabilities = resident.ids;
-            else if (resident) console.warn(`[dsh-profile] capabilityResident: unavailable (${resident.reason})`);
-          }
-          // Present-but-empty is a CLOSED WORLD (reader: resolvePresetFace):
-          // this role declared no MCP tools, so it must not inherit the
-          // whole-home union.
-          // publicFacing denyTools ride the preset section (not one doc-level
-          // field): fleet members rewrite this shared doc every turn, so a
-          // single global field made public/internal roles overwrite each
-          // other. The section survives those rewrites.
-          if (installed.manifest?.publicFacing === true && !byPreset[presetId]?.denyTools) {
-            face.denyTools = [...PUBLIC_FACING_DENIED_TOOLS];
-          } else if (byPreset[presetId]?.denyTools) {
-            face.denyTools = byPreset[presetId].denyTools;
-          }
-          byPreset[presetId] = face;
+          byPreset[presetId] = { mcpTools: { ...(byPreset[presetId]?.mcpTools ?? {}), ...tools } };
         }
       }
       // Custom presets (persona-live-via-scoped-skills follow-up): a custom
@@ -2088,43 +1857,13 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
       for (const def of catalogPresetDefinitions()) {
         if (!def || typeof def.id !== "string") continue;
         try {
-          const s = await deriveScope(def.id, { catalogView });
-          if (s.source === "custom" && (scoped || (s.mcpTools && Object.keys(s.mcpTools).length))) {
-            const mcpTools = { ...(s.mcpTools ?? {}) };
-            for (const name of overrides) delete mcpTools[name];
-            byPreset[def.id] = { mcpTools };
+          const s = await deriveScope(def.id);
+          if (s.source === "custom" && s.mcpTools && Object.keys(s.mcpTools).length) {
+            byPreset[def.id] = { mcpTools: s.mcpTools };
           }
         } catch {
           /* degrade open: an unreadable custom preset is skipped (live select of
              it stays gated to restart by isCustomPreset) */
-        }
-      }
-      if (scoped) {
-        // A preset's entitlement is the shared baseline plus its own referenced
-        // servers (mcpKeep, already scope-gated when the connected set was
-        // built). Anything else mounted is a deny-all `[]`.
-        for (const presetId of Object.keys(byPreset)) {
-          let own = [];
-          try {
-            own = (await deriveScope(presetId, { catalogView })).mcpKeep ?? [];
-          } catch {
-            own = []; // fail closed: unknown entitlement denies every private server
-          }
-          const ownSet = new Set(own);
-          const face = byPreset[presetId].mcpTools;
-          for (const name of Object.keys(servers)) {
-            if (overrides.has(name)) continue;
-            if (sharedBaseline.has(name) || ownSet.has(name) || face[name] !== undefined) continue;
-            face[name] = [];
-          }
-          // Present-but-empty means "this role narrows nothing", NOT "deny
-          // every server": shared baseline is always callable, and the role's
-          // own entitled servers stay full-surface. Record them so the reader's
-          // closed face allows exactly those. Without this a shared-only role
-          // (`mcpServers: ["srv-00"]` everywhere shared) lost the shared set.
-          if (Object.keys(face).length === 0) {
-            byPreset[presetId].fullSurfaceServers = [...new Set([...sharedBaseline, ...own])].sort();
-          }
         }
       }
       if (Object.keys(byPreset).length) faces = { byPreset };
@@ -2157,44 +1896,13 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   // reads the deployment's own project files, the second ENUMERATES the
   // internal tool names (the walkthrough caught "wire-ops" that way). Absent
   // declaration ⇒ nothing denied (byte-for-byte pre-change composition).
-  // Boot-scoped reuse (cut-cold-wake-latency B3): the boot does a dry-run
-  // compose and then the final write milliseconds later with the SAME inputs
-  // (only the satellite host URL differs). Both used to re-read the installed
-  // packs and re-derive every custom preset's face — on a contended pod that
-  // duplicated work was seconds. The caller passes one cache object for the
-  // boot; anything with different inputs must not share it.
-  const overrides = new Set(await readFullSurfaceOverrides());
-  const personaFaces = composeCache?.personaFaces !== undefined
-    ? composeCache.personaFaces
-    : await packPersonaToolFaces(catalogView, overrides);
-  if (composeCache) composeCache.personaFaces = personaFaces;
+  const personaFaces = await packPersonaToolFaces();
   // Shape discipline: the pod-style { mcpTools, byPreset } doc ONLY when
   // per-preset sections exist; otherwise the legacy bare map byte-for-byte —
   // the reader tells them apart by the own `byPreset` key, so a bare map must
   // never accidentally gain that key (a wrapper object around an empty section
   // set would be read as `mcpTools: { mcpTools: … }`).
-  // The TOP-LEVEL `mcpTools` is the doc's process-wide face: the tool-scope
-  // bridge's register-shadow reads it for EVERY server at registration time and
-  // an own-property hit narrower than the real surface DROPS the rest of that
-  // server's tools for the whole child's lifetime (never-registered beats
-  // masked). It must therefore be at least as wide as every preset face in
-  // byPreset — the bridge's own comment calls it "the pod union (never
-  // narrower than any member's own allowlist)". Writing just the focused
-  // preset's face here (2026-12-03 live: {fd-open-data-mcp:10, chatwoot:98} out
-  // of 39 composed servers) unregistered 37 servers outright; a chat in
-  // data-flow-steward then saw `data_flow_list` as an unknown tool even though
-  // the server was connected and the per-preset face granted it.
-  //
-  // So: union the focused scope's face with every byPreset face, then let the
-  // operator ceiling cap the result exactly as before. A server absent from the
-  // union is absent from the doc, which the bridge reads as "no filter" — the
-  // pre-byPreset behaviour for it.
-  const topLevelTools = unionToolFaces(scope.mcpTools, personaFaces?.byPreset);
-  // The user's full-surface marker outranks every face: delete it again AFTER
-  // the union, because a byPreset section re-added what the focused face had
-  // removed. Absent = no filter = full surface (up to the operator face below).
-  if (topLevelTools) for (const name of overrides) delete topLevelTools[name];
-  const cappedTools = capByOperatorFace(topLevelTools, Object.keys(servers));
+  const cappedTools = capByOperatorFace(scope.mcpTools, Object.keys(servers));
   writeToolFilterPatch(
     personaFaces?.byPreset ? { mcpTools: cappedTools, byPreset: personaFaces.byPreset } : cappedTools,
     { denyTools: scope.publicFacing ? PUBLIC_FACING_DENIED_TOOLS : null },
@@ -2209,13 +1917,9 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   if (enrichmentEnabled && !scope.publicFacing) {
     try {
       const { getCanonicalBriefs } = await import("./extension-store.js");
-      const briefs = composeCache?.briefs !== undefined
-        ? composeCache.briefs
-        : await getCanonicalBriefs();
-      if (composeCache) composeCache.briefs = briefs;
       // Key the briefs by the names THIS composition registers (see
       // ANNOTATION_NAME_ALIASES): a catalog-keyed index reaches no cell.
-      writeToolDescriptionOverlay(alignBriefsToComposedNames(briefs, servers), { dirs });
+      writeToolDescriptionOverlay(alignBriefsToComposedNames(await getCanonicalBriefs(), servers), { dirs });
     } catch (e) {
       writeToolDescriptionOverlay(null, { dirs });
       console.warn(`[dsh-profile] tool-description overlay unavailable: ${e?.message || e}`);
@@ -2238,11 +1942,7 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   // it). `returnEntries` is how the member writer asks for that whole set.
   let fileEntries = entries;
   {
-    const bench = composeCache?.bench !== undefined
-      ? composeCache.bench
-      : await sharedBenchCredential();
-    if (composeCache) composeCache.bench = bench;
-    const { scope, credential } = bench;
+    const { scope, credential } = await sharedBenchCredential();
     const before = entries.length;
     if (credential) {
       fileEntries = entries.map((entry) => {
@@ -2255,51 +1955,19 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
     }
   }
 
-  // Dry-run (copilot-cold-boot D3): compute the final composition WITHOUT
-  // touching disk. The caller starts the satellite host from `entries` first,
-  // then performs the single real write with MCP_SATELLITE_HOST_URL in place —
-  // the old flow wrote twice per wake (before and after the host existed), and
-  // the second write could never reuse the first because the URLs differ.
-  // The WHOLE set (pre bench-drop, pre coreOnly): the member writer stamps its
-  // own fleet's bench token on it, and the dry-run caller starts satellites from
-  // it — dropping bench rows here starves both (test-fleet-credential-store).
-  const composedEntries = entries;
-  applyMcpStartupBudget(composedEntries, { deferredTier });
-  // The member writer needs the WHOLE composition (before the shared-bench
-  // scope above dropped/stamped rows) so it can stamp its OWN fleet's
-  // credential on the bench rows — otherwise ≥2 holders drop the rows before
-  // member stamping ever sees them (fleet member loses its bench tools). The
-  // shared FILE (fileEntries) stays scoped; dryRun/卫星 keep the scoped set.
-  // Only a `returnRawEntries` caller gets the whole set. Budget is applied to
-  // the whole set too so the returned rows match what would be written.
-  let returnedEntries = composedEntries;
-  if (returnRawEntries) {
-    applyMcpStartupBudget(entries, { deferredTier });
-    returnedEntries = entries;
-  }
-  if (coreOnly) {
-    // Only the startup patch is narrowed; the returned/entry list stays whole so
-    // the caller can write the remainder after ready.
-    const core = new Set(mcpStartupCore());
-    fileEntries = fileEntries.filter((e) => core.has(e?.config?.serverName));
-  }
-  if (dryRun) return { patchPath: null, entries: composedEntries, shared: sharedSatelliteNames };
-
   // Preflight health signal (add-mcp-credential-hygiene D5): fire-and-forget
   // probe of every http entry with the exact URL+headers the patch carries —
   // a 401'd server must be VISIBLE instead of silently tool-less. Async on
   // purpose: observation never becomes a new failure mode for the write.
   if (fileEntries.length > 0) {
-    // `credentials` lets an initialize 401 mark the backing ref stale (the
-    // token source fix): the map still carries each server's credentialRef.
-    void probeHttpServersOnce(fileEntries, { credentials: { ownerEmail, byName: servers } }).catch((e) => {
+    void probeHttpServers(fileEntries).catch((e) => {
       console.warn(`[dsh-profile] MCP preflight failed wholesale: ${e?.message || e}`);
     });
   }
 
   if (fileEntries.length === 0) {
     console.log("[dsh-profile] no MCP servers configured; skipping --patch");
-    return returnEntries ? { patchPath: null, entries: returnedEntries, shared: sharedSatelliteNames } : null;
+    return returnEntries ? { patchPath: null, entries } : null;
   }
   mkdirSync(dirname(patchPath), { recursive: true });
   // Wrap entries in an `insert` list — a bare `{id, config}` is treated by
@@ -2311,15 +1979,14 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   // Mode 0600 is the atomic-write default now — the patch carries resolved
   // credential values (Authorization headers, per-cell env) and is readable
   // by the cell owner alone (add-mcp-credential-hygiene D4).
-  applyMcpStartupBudget(fileEntries, { deferredTier });
-  const mcpPatchChanged = atomicWriteTextIfChanged(patchPath, yaml.dump([{ insert: fileEntries }]));
+  atomicWriteTextSync(patchPath, yaml.dump([{ insert: fileEntries }]));
   // The host's spawn list, written next to the patch (share-mcp-satellites
   // 2.4 / the 2026-11-09 A/B defect): this file — not a re-derivation from the
   // patch — is what the satellite host obeys. It is emitted on EVERY write,
   // including the boot write that happens before MCP_SATELLITE_HOST_URL is set,
   // because "who is shareable" does not depend on whether a host exists yet.
   try {
-    atomicWriteTextIfChanged(
+    atomicWriteTextSync(
       join(dirname(patchPath), "mcp.shared.json"),
       JSON.stringify({ sharedSatelliteNames }, null, 2),
     );
@@ -2327,7 +1994,7 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
     console.warn(`[dsh-profile] could not write mcp.shared.json: ${err?.message || err}`);
   }
   console.log(
-    `[dsh-profile] ${mcpPatchChanged ? "wrote" : "reused (unchanged)"} ${fileEntries.length} MCP server(s): ${fileEntries.map((e) => e.config.serverName).join(", ")} → ${patchPath}`,
+    `[dsh-profile] wrote ${fileEntries.length} MCP server(s): ${fileEntries.map((e) => e.config.serverName).join(", ")} → ${patchPath}`,
   );
   // Injection-surface accounting (trim-mcp-injection-per-post 1.1): the server
   // count above IS every turn's schema bill, because one patch serves all
@@ -2354,7 +2021,7 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
     // deliberately not inspected, and naming it made lint read it as an unused
     // variable — the intent was always an empty catch, not a swallowed one.)
   }
-  return returnEntries ? { patchPath, entries: returnedEntries, shared: sharedSatelliteNames } : patchPath;
+  return returnEntries ? { patchPath, entries } : patchPath;
 }
 
 let benchSuppressedWarned = false;
@@ -2380,13 +2047,12 @@ function warnBenchSuppressedOnce(scope) {
 //   1. fd-memory row → the member's deployment token in the Authorization
 //      header (memoryToken null = the row is DROPPED — profile memory off is
 //      "the tools do not appear", never a dead entry);
-//   2. library row (stdio) → env.LIBRARY_BOUND always, plus the member's
-//      knowledge space (LIBRARY_PROJECT_ID) and bound collections
-//      (LIBRARY_COLLECTIONS). A member with neither still gets LIBRARY_BOUND,
-//      which the tool server treats as an EMPTY view — never whole-account.
+//   2. library row (stdio) → env.LIBRARY_COLLECTIONS stamped with the member's
+//      bound collections (the boundary the tool server enforces; empty = the
+//      pre-change whole-account view, byte-for-byte).
 // Dirs reuse targetPaths' { dshHome, profileName } contract (the same
 // parameterization writeToolFilterPatch takes).
-export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, libraryCollections = [], libraryProject = null, faceForPreset = null, fleetIdentity = null, benchCredential, ...writeOpts } = {}) {
+export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, libraryCollections = [], faceForPreset = null, fleetIdentity = null, benchCredential, ...writeOpts } = {}) {
   // `faceForPreset` is this function's own input, never the base writer's —
   // destructured out above so it cannot leak into writeMcpPatch's options.
   // The base composition arrives as `returnEntries`: the shared patch FILE is
@@ -2394,13 +2060,7 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
   // composition must never leave a process-level token sitting in that file),
   // while the RETURNED entries stay whole so the per-member stamp below has
   // rows to scope.
-  // `deferredTier: true` — this call REWRITES the shared patch file, and a
-  // member composition only ever runs after the runtime is ready (a fleet post
-  // or a chat turn). Without the flag the rewrite re-billed every remote entry
-  // against the 4s READY budget, undoing the deferred write that had just
-  // given them 15s: measured 2026-12-03, 21 of 40 servers stayed at 4000 and
-  // fd-open-data-mcp never registered even with the deferred-tier fix shipped.
-  const composed = await writeMcpPatch({ ...writeOpts, returnEntries: true, returnRawEntries: true, deferredTier: true });
+  const composed = await writeMcpPatch({ ...writeOpts, returnEntries: true });
   if (!composed) return null;
   if (!composed.patchPath) {
     // No shared patch was written (zero servers) — there is nothing to scope.
@@ -2457,7 +2117,6 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
   const out = applyMemberOverrides(trimmed, {
     memoryToken,
     libraryCollections,
-    libraryProject,
     memoryUrl: writeOpts.mcpOverlay?.fd_memory_url ?? null,
     // 2.1：岗位身份写进该成员自己的 patch（persona 也带上，服务端要用它做一致性校验）。
     fleetIdentity: fleetIdentity ? { ...fleetIdentity, persona: fleetIdentity.persona ?? personaPreset } : null,
@@ -2481,8 +2140,7 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
     console.warn(`[dsh-profile] member dedupe skipped (${e?.message || e}); keeping every entry`);
   }
   const memberPatch = join(memberDir, "mcp.patch.yml");
-  applyMcpStartupBudget(finalEntries);
-  atomicWriteTextIfChanged(memberPatch, yaml.dump([{ insert: finalEntries }]));
+  atomicWriteTextSync(memberPatch, yaml.dump([{ insert: finalEntries }]));
   // 注入面记账（injection-surface-accounting 2.1）：一行说清这次合成让这个岗
   // 每回合为多少 server / 多少技能付费。读面失败只让这行少一段，不影响合成。
   let surface = "";
@@ -2528,9 +2186,8 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
 // is what makes the member patch self-sufficient — the base writer only adds
 // the person row when the person mount resolves, which is orthogonal to
 // whether the member's own memory face exists.
-export function applyMemberOverrides(insert, { memoryToken = null, libraryCollections = [], libraryProject = null, memoryUrl = null, fleetIdentity = null, benchCredential = undefined } = {}) {
+export function applyMemberOverrides(insert, { memoryToken = null, libraryCollections = [], memoryUrl = null, fleetIdentity = null, benchCredential = undefined } = {}) {
   const ids = libraryCollections.map((c) => String(c).replace(/^library:/, "")).filter(Boolean);
-  const project = String(libraryProject ?? "").trim() || null;
   const hasMemoryRow = insert.some((e) => e?.config?.serverName === "fd-memory");
   // 岗位身份随 patch 走（fix-report-attribution-concurrency 2.1）：报数归属需要一个
   // **服务端写入**的坐标，而不是让模型在工具参数里自报。这份 patch 是那个 worker
@@ -2567,14 +2224,8 @@ export function applyMemberOverrides(insert, { memoryToken = null, libraryCollec
       if (e?.config?.serverName === "fd-memory" && memoryToken) {
         return { ...e, config: { ...e.config, headers: { ...(e.config.headers ?? {}), Authorization: `Bearer ${memoryToken}` } } };
       }
-      if (e?.config?.serverName === "library") {
-        // A member always gets the marker: with neither a space nor
-        // collections, the tool server turns that into an EMPTY view, never
-        // the whole account (scope-team-knowledge-boundary D2).
-        const env = { ...(e.config.env ?? {}), LIBRARY_BOUND: "1" };
-        if (project) env.LIBRARY_PROJECT_ID = project;
-        if (ids.length > 0) env.LIBRARY_COLLECTIONS = ids.join(",");
-        return { ...e, config: { ...e.config, env } };
+      if (e?.config?.serverName === "library" && ids.length > 0) {
+        return { ...e, config: { ...e.config, env: { ...(e.config.env ?? {}), LIBRARY_COLLECTIONS: ids.join(",") } } };
       }
       if (e?.config?.serverName === "fleet" && fleetEnv) {
         return {
@@ -2685,83 +2336,6 @@ export function alignBriefsToComposedNames(briefs, composedServers) {
   return { ...briefs, tools: out };
 }
 
-/**
- * Resident capability window (deliver-capability-scoped-views task 5.2).
- *
- * The focused assembly asks the capability catalog which capabilities a role
- * keeps resident (pack.needs ∩ the role's effective face). This is a WINDOW
- * over the model's capability directory, NOT a tool gate: the tool face below
- * is unchanged. Ships dark behind CAPABILITY_RESIDENT_VIEW so a deployment with
- * no catalog incurs no calls; when on, a catalog failure is a logged fact and
- * the turn still composes on tool-level trim (never a refusal, never a silent
- * widening).
- *
- * Cached per preset keyed by pack@version + needs + agent: those are the inputs
- * that change the window, so an unchanged pack never re-calls. A pack upgrade
- * bumps `version` and lands on a fresh key.
- */
-const RESIDENT_VIEW_CACHE = new Map();
-
-export function clearResidentCapabilityCache() {
-  RESIDENT_VIEW_CACHE.clear();
-}
-
-export function residentViewEnabled(env = process.env) {
-  const v = String(env?.CAPABILITY_RESIDENT_VIEW || "").toLowerCase();
-  return v === "1" || v === "on" || v === "true";
-}
-
-export async function loadResidentCapabilityWindow({
-  serverAccess,
-  ownerServerAccess,
-  needs,
-  packUsed,
-  agentId,
-  cacheKey,
-  loader = loadResidentCapabilities,
-} = {}) {
-  if (!residentViewEnabled()) return null;
-  if (!serverAccess) return { ok: false, reason: "no_scope" };
-  if (cacheKey && RESIDENT_VIEW_CACHE.has(cacheKey)) return RESIDENT_VIEW_CACHE.get(cacheKey);
-  const pending = (async () => {
-    try {
-      const res = await loader({ serverAccess, ownerServerAccess, needs, packUsed, agentId });
-      if (res?.ok) {
-        const ids = (res.rows ?? []).map((r) => r?.id).filter((id) => typeof id === "string");
-        return { ok: true, ids };
-      }
-      return { ok: false, reason: res?.degraded?.reason || "catalog_unavailable" };
-    } catch (e) {
-      return { ok: false, reason: "catalog_unavailable", message: e?.message || String(e) };
-    }
-  })();
-  if (cacheKey) RESIDENT_VIEW_CACHE.set(cacheKey, pending);
-  return pending;
-}
-
-/**
- * The doc's process-wide face: the union of the focused scope's map and every
- * per-preset face. Per-server this is set-union; a server that either side
- * leaves out stays out (absent = no filter), and an EMPTY array on one side is
- * a deliberate deny-all only when the other side has no opinion — a union must
- * never shrink what a member can reach, so non-empty always wins over empty.
- */
-export function unionToolFaces(focused, byPreset) {
-  const out = {};
-  const add = (server, tools) => {
-    if (!Array.isArray(tools)) return;
-    if (!out[server]) { out[server] = new Set(tools); return; }
-    for (const t of tools) out[server].add(t);
-  };
-  for (const [server, tools] of Object.entries(focused && typeof focused === "object" ? focused : {})) add(server, tools);
-  for (const face of Object.values(byPreset && typeof byPreset === "object" ? byPreset : {})) {
-    for (const [server, tools] of Object.entries(face?.mcpTools ?? {})) add(server, tools);
-  }
-  const plain = {};
-  for (const [server, set] of Object.entries(out)) plain[server] = [...set].sort();
-  return Object.keys(plain).length ? plain : null;
-}
-
 export function writeToolFilterPatch(mcpTools, { dirs = null, denyTools = null } = {}) {
   const profileDir = dirs
     ? join(dirs.dshHome, "profiles", dirs.profileName || "platform")
@@ -2799,13 +2373,13 @@ export function writeToolFilterPatch(mcpTools, { dirs = null, denyTools = null }
   if (Array.isArray(denyTools) && denyTools.length) {
     doc.denyTools = [...new Set(denyTools.filter((n) => typeof n === "string" && n.trim()))].sort();
   }
-  atomicWriteTextIfChanged(join(profileDir, TOOL_FILTER_FILE), JSON.stringify(doc, null, 2) + "\n");
+  atomicWriteTextSync(join(profileDir, TOOL_FILTER_FILE), JSON.stringify(doc, null, 2) + "\n");
   try {
-    atomicWriteTextIfChanged(join(profileDir, "platform-tool-scope.js"), readFileSync(TOOL_SCOPE_BRIDGE_SOURCE, "utf8"));
+    atomicWriteTextSync(join(profileDir, "platform-tool-scope.js"), readFileSync(TOOL_SCOPE_BRIDGE_SOURCE, "utf8"));
     // The description module rides the same refresh (the preset bridge imports
     // it — add-tool-description-enrichment); a stale copy keeps the prior
     // briefs serving, same degraded-window posture as the scope module.
-    atomicWriteTextIfChanged(join(profileDir, "platform-tool-description.js"), readFileSync(TOOL_DESCRIPTION_BRIDGE_SOURCE, "utf8"));
+    atomicWriteTextSync(join(profileDir, "platform-tool-description.js"), readFileSync(TOOL_DESCRIPTION_BRIDGE_SOURCE, "utf8"));
   } catch (err) {
     // A stale copy from an earlier materialization keeps the guard alive; the
     // warning names the degraded window instead of failing composition.
@@ -2852,7 +2426,7 @@ export function writeToolDescriptionOverlay(briefs, { dirs = null } = {}) {
   }
   mkdirSync(profileDir, { recursive: true });
   const doc = { descriptions, meta: { enriched, source: "annotations", generatedAt: new Date().toISOString() } };
-  atomicWriteTextIfChanged(target, JSON.stringify(doc, null, 2) + "\n");
+  atomicWriteTextSync(target, JSON.stringify(doc, null, 2) + "\n");
   console.log(`[dsh-profile] tool-description overlay: ${enriched} tool(s) enriched → ${TOOL_DESCRIPTION_FILE}`);
   return target;
 }
@@ -2890,8 +2464,8 @@ export function personaScopedSkillsEnabled() {
 // writeSkillsPatch. Returns [] when the preset adds nothing over baseline
 // (e.g. a bare standard row). Shared by writeSkillsPatch (global, flag off) and
 // the boot-time per-preset skillDirs map (flag on).
-export async function personaSkillDirs(agentPreset, { noOverlay = false, catalogView = null } = {}) {
-  const scope = await deriveScope(agentPreset, { noOverlay, catalogView });
+export async function personaSkillDirs(agentPreset, { noOverlay = false } = {}) {
+  const scope = await deriveScope(agentPreset, { noOverlay });
   const dirs = [];
   if (scope.source === "custom") {
     try {
@@ -2935,93 +2509,7 @@ export async function personaSkillDirs(agentPreset, { noOverlay = false, catalog
       console.warn(`[dsh-profile] skill materialization unavailable; skills patch is baseline-only: ${e?.message || e}`);
     }
   }
-  if (await skillRouterActive()) return await routerSkillDirs(dirs);
-  // Turning routing off is also the retract path: remove only bytes the ledger
-  // proves the router wrote, then let the direct roots compose as before.
-  try {
-    const sm = await import("./skill-materialize.js");
-    sm.retractRouterWrites("dsh");
-  } catch { /* no router writes to remove */ }
   return dirs;
-}
-
-// Skill routing is a subscriber preference (harness-skill-router): when off,
-// personaSkillDirs returns exactly the roots it composed before this change.
-async function skillRouterActive() {
-  try {
-    const db = await import("./db.js");
-    return Boolean(db.isDbReady() && db.getSkillRouterEnabled());
-  } catch {
-    return false;
-  }
-}
-
-// dsh routes without a catalog install entry: it is the platform runtime, not
-// an editor target, so it carries no `install.skillRouter` declaration. Its
-// skill-filesystem provider already consumes `disable-model-invocation`
-// (openspec: skill-invocation), which is the whole capability the cell-side
-// router needs. Do not infer editor-target behavior from this constant.
-const DSH_SUPPORTS_USER_ONLY_SKILLS = true;
-
-// Collapse the composed skill roots into one router root. Direct skills keep
-// a symlink in the router root so they remain callable; routed skills are
-// listed only in the router body (and stubbed when the harness supports a
-// user-only face). Any failure falls back to the direct roots — a broken
-// router must never take the skill surface down with it.
-async function routerSkillDirs(dirs) {
-  try {
-    const sm = await import("./skill-materialize.js");
-    const db = await import("./db.js");
-    if (!db.isDbReady()) return dirs;
-    const enabledRows = db.listCustomSkills().filter((s) => s.enabled !== false);
-    const directOverrides = db.getSkillDirectOverrides() ?? [];
-    const byName = new Map(enabledRows.map((r) => [r.name, r]));
-    const toRouterSkill = (row) => ({
-      name: row.name,
-      description: row.description || "",
-      dir: dirname(sm.skillFilePathOf(row)),
-    });
-    const routedRows = [];
-    const directRows = [];
-    const directDirs = [];
-    for (const dir of dirs) {
-      let entries = [];
-      try { entries = readdirSync(dir, { withFileTypes: true }); } catch { continue; }
-      const rows = entries
-        .filter((e) => e.isDirectory())
-        .map((e) => byName.get(e.name))
-        .filter(Boolean);
-      for (const row of sm.routedSkills({ skills: rows, directOverrides })) routedRows.push(row);
-      for (const row of rows) {
-        if (routedRows.some((r) => r.name === row.name)) continue;
-        directRows.push(row);
-        directDirs.push(dirname(sm.skillFilePathOf(row)));
-      }
-    }
-    if (routedRows.length === 0) return dirs;
-    const routerRoot = sm.buildRouterRoot({
-      name: "skill-router",
-      skills: routedRows.map(toRouterSkill),
-      harness: "dsh",
-    });
-    if (DSH_SUPPORTS_USER_ONLY_SKILLS) {
-      const out = sm.writeRoutingStubs({
-        root: routerRoot,
-        skills: routedRows.map(toRouterSkill),
-        readers: ["dsh"],
-        understands: () => DSH_SUPPORTS_USER_ONLY_SKILLS,
-      });
-      if (out.written) {
-        console.log(`[dsh-profile] skill router: ${out.written} user-only stub(s) at ${out.stubRoot}`);
-        return [routerRoot, out.stubRoot, ...directDirs];
-      }
-      console.warn(`[dsh-profile] skill router stubs skipped: ${out.reason || "unknown reason"}`);
-    }
-    return [routerRoot, ...directDirs];
-  } catch (e) {
-    console.warn(`[dsh-profile] skill router unavailable; skills patch is direct roots: ${e?.message || e}`);
-    return dirs;
-  }
 }
 
 export async function writeSkillsPatch({ agentPreset = null, extraDirs = [], noOverlay = false } = {}) {
@@ -3042,7 +2530,7 @@ export async function writeSkillsPatch({ agentPreset = null, extraDirs = [], noO
     name: "@deepseek-ai/dsh-skill-filesystem",
     config: { customSkillDirs: dirs },
   };
-  atomicWriteTextIfChanged(SKILLS_PATCH_PATH, yaml.dump([entry]));
+  atomicWriteTextSync(SKILLS_PATCH_PATH, yaml.dump([entry]));
   const focusLabel = scope.source === "custom"
     ? `focused: ${scope.customPresetId}`
     : scope.packId
@@ -3089,125 +2577,6 @@ function baselineMcpNames() {
 // human reaches them. (The public-facing narrowing still drops it — an owner-
 // only card answered by nobody must not sit in front of a visitor.)
 export const PLATFORM_BASELINE_MCP = Object.freeze(["input-request"]);
-
-/**
- * Presets with an open turn, read from the runtime's existing per-session
- * turn state (`ctx.streamingSessions`) and the bridge's session→preset map.
- * No new tracking: an unparked streaming session uses the current default.
- */
-export function streamingPresetIdsOf(ctx) {
-  const sessions = typeof ctx?.streamingSessions === "function" ? ctx.streamingSessions() : [];
-  return [...new Set(sessions.map((sid) => ctx.dshBridge?.preparedPreset?.(sid) ?? ctx.currentPreset).filter(Boolean))];
-}
-
-// ── Scoped connection-set composition (cell-mcp-scoped-isolation D4) ─────────
-//
-// One cell has ONE dsh child and ONE patch file. When several sessions with
-// different presets are live, writing "only the current preset's servers"
-// makes the last switch clobber every other session's private servers. So in a
-// scoped cell the patch is:
-//
-//   baseline = mcp.json operator layer ∪ PACK_BASELINE_MCP ∪ PLATFORM_BASELINE_MCP
-//              ∪ every configured server whose mcpScope is NOT cell/tenant
-//   private  = ⋃ over active presets (deployment default + each session's
-//              parked/live preset) of the preset's mcpKeep references that are
-//              cell/tenant-scoped and survived the scope gate
-//   compose  = baseline ∪ prunePrivateToBudget(private)
-//
-// Baseline is never dropped by focus (a scope-excluded row is already gone
-// before this runs, and overlay add only restores from that filtered
-// universe). Budget prunes private only, deterministically. Off callers never
-// reach this function — their focus block stays byte-identical.
-async function composeScopedServers({ servers, mcpJsonServers, scope, defaultPreset, activePresets, streamingPresets, catalogView = null }) {
-  const streaming = new Set(Array.isArray(streamingPresets) ? streamingPresets : []);
-  const available = { ...servers };
-  // Baseline first, so a baseline name that a preset also references never
-  // enters the budget as private.
-  const baseline = new Set(Object.keys(mcpJsonServers));
-  for (const name of [...baselineMcpNames(), ...PLATFORM_BASELINE_MCP]) {
-    if (servers[name]) baseline.add(name);
-    else if (!PLATFORM_BASELINE_MCP.includes(name)) {
-      console.warn(`[dsh-profile] PACK_BASELINE_MCP entry "${name}" is not installed; skipping`);
-    }
-  }
-  const privateCandidates = new Set();
-  for (const [name, config] of Object.entries(servers)) {
-    if (baseline.has(name)) continue;
-    const s = config?.mcpScope;
-    if (s === "cell" || s === "tenant") privateCandidates.add(name);
-    else baseline.add(name);
-  }
-  // Active presets: the deployment default plus each live session's parked
-  // preset. A failed derivation must not widen the surface — skip that preset.
-  const presets = [...new Set([...(Array.isArray(activePresets) ? activePresets : []), defaultPreset].filter(Boolean))];
-  const privateKeep = new Set();
-  const priorities = {};
-  // Full mode (no default preset) is entitled to the whole private surface.
-  if (!defaultPreset) {
-    for (const name of privateCandidates) {
-      privateKeep.add(name);
-      priorities[name] = 2;
-    }
-  }
-  for (const preset of presets) {
-    let keep = null;
-    try {
-      keep = (await deriveScope(preset, { noOverlay: true, catalogView })).mcpKeep;
-    } catch (e) {
-      console.warn(`[dsh-profile] scoped union: derive "${preset}" failed, private refs skipped: ${e?.message || e}`);
-      continue;
-    }
-    // Full-mode (null mcpKeep) is entitled to the whole private surface.
-    const refs = keep == null ? [...privateCandidates] : keep.filter((n) => privateCandidates.has(n));
-    for (const name of refs) {
-      privateKeep.add(name);
-      // A session with an open turn outranks the deployment default; the
-      // rest tie and the budget's own name order breaks ties.
-      const priority = streaming.has(preset) ? 3 : preset === defaultPreset ? 2 : 1;
-      priorities[name] = Math.max(priorities[name] ?? 0, priority);
-    }
-  }
-  // The default preset's stored overlay rides LAST, but only from the
-  // scope-filtered universe — it can never resurrect a scope-excluded row.
-  if (scope?.overlay) {
-    for (const name of scope.overlay.addMcp ?? []) {
-      if (baseline.has(name) || privateKeep.has(name) || !available[name]) continue;
-      if (privateCandidates.has(name)) privateKeep.add(name);
-      else baseline.add(name);
-    }
-    for (const name of scope.overlay.removeMcp ?? []) {
-      baseline.delete(name);
-      privateKeep.delete(name);
-    }
-  }
-  // Budget AFTER scope: shared is exempt and never a pruning candidate.
-  const budget = prunePrivateToBudget({
-    privateNames: [...privateKeep],
-    priorities,
-    sharedNames: [...baseline],
-    env: process.env,
-  });
-  for (const { name, reason } of budget.pruned ?? []) {
-    privateKeep.delete(name);
-    console.warn(`[dsh-profile] scoped MCP budget: dropped private "${name}" — ${reason}`);
-  }
-  const compose = new Set([...baseline, ...privateKeep]);
-  const dropped = [];
-  for (const name of Object.keys(servers)) {
-    if (!compose.has(name)) {
-      delete servers[name];
-      dropped.push(name);
-    }
-  }
-  console.log(
-    `[dsh-profile] scoped MCP composition (mode ${mcpScopeMode()}): ` +
-      `baseline [${[...baseline].filter((n) => available[n]).sort().join(", ") || "(none)"}] ∪ ` +
-      `private [${[...privateKeep].sort().join(", ") || "(none)"}]` +
-      (dropped.length ? `, dropped [${dropped.sort().join(", ")}]` : "") +
-      (budget.level === "hard" ? `, pruned ${budget.pruned.length} over hard limit ${budget.hardLimit}` : ""),
-  );
-  return { baseline: [...baseline], private: [...privateKeep], dropped, pruned: budget.pruned };
-}
 
 // The public tool face (fix-external-team-chat-lane B3, decision 2026-10-30):
 // a public-facing pack's personas may mount the fleet bridge (its own team
@@ -3307,21 +2676,15 @@ export function isPublicFace(name) {
 // full-mode case; otherwise { source: "pack", packId, packName, manifest,
 // agent } or { source: "custom", row }. Exported for the follow-up changes
 // (overlay, custom presets) that feed the same derivation.
-export async function resolvePersona(presetId, { catalogView = null } = {}) {
+export async function resolvePersona(presetId) {
   if (!presetId || SHIPPED_PRESET_IDS.includes(presetId)) return null;
   let entry = null;
   try {
-    // Boot derives every known preset in a loop; each resolve used to call
-    // getChatAgentEntries(), which re-merges the registry + installed packs +
-    // user presets per call (O(n²) over the roster). Callers that derive many
-    // presets pass ONE mergedView() so the loop pays a single merge while the
-    // resolved entry is identical to the per-call read.
-    const entries = catalogView?.chatAgentEntries
-      ?? (await import("./catalog.js")).getChatAgentEntries();
+    const catalog = await import("./catalog.js");
     // Match the catalog id in EITHER form: callers hold the catalog id (the
     // picker, the overlay panel) or its roster/dash form (ctx.currentPreset,
     // which is what a switch persisted into the runtime).
-    entry = entries.find(
+    entry = catalog.getChatAgentEntries().find(
       (e) => (e.packId || e.customPreset) && (e.id === presetId || rosterPresetId(e.id) === presetId),
     ) || null;
   } catch (e) {
@@ -3391,67 +2754,8 @@ export async function resolvePersona(presetId, { catalogView = null } = {}) {
 // preference) removes a server from any map — removal IS the marker, because
 // the runtime bridge only narrows servers present in the map.
 
-// full-mode-tool-scope shipped behind an opt-in flag while the packs' tool
-// declarations were backfilled. They are backfilled now, and the flag had
-// drifted off in prod (so custom presets/full mode never derived a tool
-// dimension and the per-server full-surface escape hatch did nothing). Default
-// ON; an explicit "off" stays the rollback lever the e2e configs use.
 const fullModeToolScopeEnabled = () =>
-  String(process.env.FULL_MODE_TOOL_SCOPE ?? "on").trim().toLowerCase() !== "off";
-
-// cell-mcp-scoped-isolation (phase 1): the configurable MCP scope axis. Only
-// the exact literals arm it; anything else — including unset — is "off", which
-// is byte-identical to the pre-change profile (no row is dropped for scope).
-export const mcpScopeMode = () => {
-  const v = String(process.env.MCP_SCOPE_MODE || "").trim().toLowerCase();
-  return v === "cell" || v === "tenant" ? v : "off";
-};
-
-// Structured operator signal for a misconfigured mcpScope declaration (spec:
-// invalid / incomplete scope SHALL warn). JSON so a log reader can key on
-// `code`. Off never reaches here, so off emits nothing.
-function warnMcpScope(row, code, reason) {
-  console.warn(`[mcp-scope] ${JSON.stringify({
-    code,
-    server: row.name ?? null,
-    mcpScope: row.config?.mcpScope ?? null,
-    reason,
-  })}`);
-}
-
-// Sibling of the requiredGroups runtime gate (writeMcpPatchInner). While the
-// mode is off every row passes — byte-identical behavior. Otherwise a row's
-// per-server `mcpScope` (from extension_configs.config_json; absent = shared)
-// decides: shared is always kept; tenant needs a group intersection with the
-// gated column; cell belongs to one cell (cellId or owner email).
-function mcpScopeKeepsRow(row, userGroups, ownerEmail) {
-  if (mcpScopeMode() === "off") return true;
-  const scope = row.config?.mcpScope;
-  if (scope === undefined || scope === null || scope === "shared") return true;
-  if (scope !== "tenant" && scope !== "cell") {
-    // Unknown literal: fail safe as shared (never widen to cell/tenant) + warn.
-    warnMcpScope(row, "invalid_mcp_scope", "unknown mcpScope treated as shared");
-    return true;
-  }
-  if (scope === "tenant") {
-    // Incomplete declaration: never silently widen; the gate below decides.
-    if (!row.requiredGroups?.length) {
-      warnMcpScope(row, "tenant_without_groups", "tenant mcpScope has no required_groups");
-    }
-    // Parity with the base gate: auth off (no identity) = machine owner.
-    if (userGroups === null) return true;
-    return Boolean(row.requiredGroups?.length) &&
-      userGroups.some((g) => row.requiredGroups.includes(g));
-  }
-  // cell: only the owning cell sees it. cellId and owner email are distinct
-  // axes; match whichever the row declares, fail closed when neither matches.
-  const cellId = row.config?.cellId || null;
-  const owner = row.config?.ownerEmail || null;
-  const callerCell = process.env.CELL_ID || null;
-  if (cellId && callerCell && String(cellId) === String(callerCell)) return true;
-  if (owner && ownerEmail && String(owner).trim().toLowerCase() === String(ownerEmail).trim().toLowerCase()) return true;
-  return false;
-}
+  String(process.env.FULL_MODE_TOOL_SCOPE || "").trim().toLowerCase() === "on";
 
 // Fail-open: an unavailable DB yields no filter rather than hiding tools.
 async function readFullSurfaceOverrides() {
@@ -3477,9 +2781,9 @@ async function fullModeToolInputs() {
   return { union: deriveFullModeToolScope(installed, overrides), overrides };
 }
 
-export async function deriveScope(agentPreset, { noOverlay = false, catalogView = null } = {}) {
+export async function deriveScope(agentPreset, { noOverlay = false } = {}) {
   const full = { source: null, packId: null, packName: null, persona: null, mcpKeep: null, mcpTools: null, skillsDir: null, skillsDecl: undefined, overlay: null };
-  const persona = await resolvePersona(agentPreset, { catalogView });
+  const persona = await resolvePersona(agentPreset);
   if (!persona) {
     // Full mode's tool dimension (full-mode-tool-scope B1/B2): the union of
     // the installed packs' declarations, with the safety valve inside the
@@ -3695,7 +2999,7 @@ export function writePresetsPatchSync({ dirs, default: defaultPreset = DEFAULT_A
   // imports this file — skipping it here leaves a dangling import that
   // crashes dsh at boot.
   const bridgeTarget = join(dirname(presetsPatchPath), PRESET_BRIDGE_FILE);
-  atomicWriteTextIfChanged(bridgeTarget, readFileSync(BRIDGE_SOURCE, "utf8"));
+  atomicWriteTextSync(bridgeTarget, readFileSync(BRIDGE_SOURCE, "utf8"));
   // The preset bridge imports the tool-scope module (add-mcp-tool-scoping
   // D2) — same unconditional-copy discipline as the bridge itself. The
   // tool-description module rides for the same reason (add-tool-description-
@@ -3764,7 +3068,7 @@ export function writePresetsPatchSync({ dirs, default: defaultPreset = DEFAULT_A
       ],
     },
   ];
-  atomicWriteTextIfChanged(presetsPatchPath, yaml.dump(patch));
+  atomicWriteTextSync(presetsPatchPath, yaml.dump(patch));
   // Delivery contract (enforce-report-contract): the persona text is RIGHT HERE
   // (defs[].persona) at the only moment it is authoritative. Publish the verdict
   // into the process that will later settle these very turns, so settlement
@@ -3931,29 +3235,6 @@ export function memberFaceFor({ targetKind, auditorFace = null, installedPacks =
   return (preset) => faceForPresetFromPacks(installedPacks, preset);
 }
 
-// The member face for a CUSTOM preset: not an installed pack agent, so
-// faceForPresetFromPacks answers null and the caller's safety valve would keep
-// the full composition (live 2026-12-04: deputy declared ["fleet",
-// "fd-memory"], the member patch carried 39 servers, and the declared tools
-// fell outside the top union so register-shadow dropped them). Derive from the
-// preset row instead: mcpTools when full-mode scope is on, else the declared
-// server list mapped to empty allowlists (the trim only reads the keys).
-// Returns null when the id is not a custom preset.
-export async function customMemberFaceFor(presetId) {
-  const s = await deriveScope(presetId);
-  if (s.source !== "custom") return null;
-  const face = { ...(s.mcpTools ?? {}) };
-  // Every declared server must stay in the member face: the writer's trim
-  // treats "absent from the face" as "drop the server", so a server whose
-  // narrowing deriveScope lifted via the full-surface override must be added
-  // back with an empty allowlist (the override means full surface, not
-  // removal). mcpKeep is the declaration, so it always wins here.
-  for (const name of s.mcpKeep ?? []) {
-    if (!Object.hasOwn(face, name)) face[name] = [];
-  }
-  return face;
-}
-
 export function faceForPresetFromPacks(installedPacks, presetId) {
   if (!presetId || !Array.isArray(installedPacks)) return null;
   const want = rosterPresetId(presetId);
@@ -4099,39 +3380,6 @@ export function hasCatalogAgentPreset(id) {
   return catalogPresetDefinitions().some((d) => d.entryId === id || d.id === rosterPresetId(id));
 }
 
-// Ensure ONE definition exists in the persisted set without disturbing the
-// others (first-agent-default). The boot seeds the built-in steward before the
-// catalog is initialized, so `writeCatalogAgentPresets` — which REPLACES the set
-// with whatever the caller derived — would prune every cloud-sourced preset for
-// the rest of that boot. This appends instead, and is a no-op when the id is
-// already there. Returns `{ changed, def }`.
-export function ensurePresetDefinition(entry) {
-  if (!entry?.id || !isSafePresetId(entry.id) || SHIPPED_PRESET_IDS.includes(entry.id)) {
-    return { changed: false, def: null };
-  }
-  const id = rosterPresetId(entry.id);
-  const current = catalogPresetDefinitions();
-  const existing = current.find((d) => d && d.id === id);
-  if (existing) return { changed: false, def: existing };
-  const name = entry.name || entry.id;
-  // Same shape `writeCatalogAgentPresets` derives for the same entry, so the
-  // catalog's later sync sees no difference and does not rewrite (a rewrite
-  // would be harmless, but a stable file is easier to reason about).
-  const def = {
-    id,
-    entryId: entry.id,
-    name,
-    description: (entry.description || `Catalog agent ${name}`).trim(),
-    order: 50 + current.length,
-    persona: catalogEntryPersona(entry),
-  };
-  catalogPresetDefs = [...current, def];
-  atomicWriteTextIfChanged(CATALOG_PRESET_DEFS_PATH, `${JSON.stringify(catalogPresetDefs, null, 2)}\n`);
-  writePresetsPatchSync();
-  console.log(`[dsh-profile] preset definition added: ${id}`);
-  return { changed: true, def };
-}
-
 // Generate/refresh/prune the preset definitions for chat-mode catalog agents
 // (custom presets ride the same flow — they are catalog entries with
 // customPreset set). Returns { changed, ids }: `changed` drives the host's
@@ -4172,7 +3420,7 @@ export function writeCatalogAgentPresets(entries = []) {
   const changed = JSON.stringify(defs) !== JSON.stringify(catalogPresetDefinitions());
   if (changed) {
     catalogPresetDefs = defs;
-    atomicWriteTextIfChanged(CATALOG_PRESET_DEFS_PATH, `${JSON.stringify(defs, null, 2)}\n`);
+    atomicWriteTextSync(CATALOG_PRESET_DEFS_PATH, `${JSON.stringify(defs, null, 2)}\n`);
     // Stale 0.1.1 materialization dirs are inert under 0.2.0 (nothing
     // discovers directories anymore); prune the ones we generated so
     // $DSH_HOME stays honest.
@@ -4215,7 +3463,7 @@ const PERMISSION_BRIDGE_FILE = "platform-permission-bridge.js";
 export async function writePermissionsPatch() {
   mkdirSync(dirname(PERMISSIONS_PATCH_PATH), { recursive: true });
   const bridgeTarget = join(dirname(PERMISSIONS_PATCH_PATH), PERMISSION_BRIDGE_FILE);
-  atomicWriteTextIfChanged(bridgeTarget, readFileSync(PERMISSION_BRIDGE_SOURCE, "utf8"));
+  atomicWriteTextSync(bridgeTarget, readFileSync(PERMISSION_BRIDGE_SOURCE, "utf8"));
   const patch = [
     { id: "platform-sdk-server", disabled: true },
     {

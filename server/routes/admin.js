@@ -3,7 +3,6 @@
 import { getClusterDatabase } from "./clusters-db.js";
 import * as db from "../../db.js";
 import { benchStoreView } from "../../lib/bench-store.js";
-import { publicError } from "../../lib/error-redaction.js";
 
 const clusterDb = getClusterDatabase();
 
@@ -35,7 +34,7 @@ export function createAdminRoutes(app) {
     
     } catch (err) {
       console.error("[cluster] handler error:", err);
-      if (!res.headersSent) res.status(500).json(publicError(err));
+      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
     }
   });
   
@@ -63,7 +62,7 @@ export function createAdminRoutes(app) {
     
     } catch (err) {
       console.error("[cluster] handler error:", err);
-      if (!res.headersSent) res.status(500).json(publicError(err));
+      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
     }
   });
   
@@ -86,7 +85,7 @@ export function createAdminRoutes(app) {
     
     } catch (err) {
       console.error("[cluster] handler error:", err);
-      if (!res.headersSent) res.status(500).json(publicError(err));
+      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
     }
   });
   
@@ -119,7 +118,7 @@ export function createAdminRoutes(app) {
     
     } catch (err) {
       console.error("[cluster] handler error:", err);
-      if (!res.headersSent) res.status(500).json(publicError(err));
+      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
     }
   });
 
@@ -132,7 +131,7 @@ export function createAdminRoutes(app) {
       const stores = db.listBenchStores().map((row) => benchStoreView(row));
       res.json({ stores, count: stores.length });
     } catch (err) {
-      if (!res.headersSent) res.status(500).json(publicError(err));
+      if (!res.headersSent) res.status(500).json({ error: err.message || "internal error" });
     }
   });
 

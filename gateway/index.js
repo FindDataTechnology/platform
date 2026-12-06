@@ -18,37 +18,32 @@ import http from "node:http";
 import path from "node:path";
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { verifyEmbedToken } from "../server/session.js";
+import { createLogtoAuth } from "../server/logto-auth.js";
+import { resolveSessionSecret, verifyEmbedToken } from "../server/session.js";
 import { meetingCapability } from "../server/meeting-capability.js";
 import { applySpaHeaders, SHELL_CACHE_CONTROL } from "../lib/spa-static-headers.js";
-import { kernelSummary } from "../lib/substrate-kernel.js";
-import { getPublicProjection, listPublicProjections, publicationEnabled } from "../knowledge-publication.js";
 const sessionHelpers = { verifyEmbedToken };
 import { createCellRegistry, userIdFor } from "./spawner.js";
-import { createIdentity } from "./identity.js";
-import { createWarmHandler } from "./warm.js";
-import { createCellRegistryDb, registryDbFire } from "./cell-registry.js";
+import { createCellRegistryDb } from "./cell-registry.js";
 import { createDutyRing } from "./duty-ring.js";
-import { createPrewarmPass } from "./prewarm.js";
 import { unwakeableCells } from "../lib/cell-lifecycle.js";
-import { publicError , redactDetail} from "../lib/error-redaction.js";
 import { createCellReportDoor, createDesiredFleetDoor } from "./cell-report.js";
 import { createFleetMachinesStore } from "./fleet-machines-store.js";
 import { registerFleetMachineRoutes } from "./fleet-machines-routes.js";
 import { createTeamDirectory, registerTeamDirectoryRoutes, cellCardSampler } from "./team-directory.js";
 import { cellIdFor } from "../server/team-card.js";
 import { rm } from "node:fs/promises";
-import { forwardedHeaders, machineHeaders, proxyBufferedBody, proxyHttp, proxyUpgrade, readBodyBounded, respondCellStartFailure } from "./proxy.js";
+import { forwardedHeaders, machineHeaders, proxyBufferedBody, proxyHttp, proxyUpgrade, readBodyBounded } from "./proxy.js";
 import { decideMandateDoor, MANDATE_OWNER_HEADER, MANDATE_VERDICT_PATH } from "./mandate-door.js";
 import { decideInputRequestDoor, INPUT_REQUEST_MCP_PATH, INPUT_REQUEST_OWNER_HEADER } from "./input-request-door.js";
 import { decideRunnerFleetDoor, FLEET_OWNER_HEADER, RUNNER_FLEET_PATH_RE } from "./runner-fleet-door.js";
 import { decideMarketingCollectDoor, MARKETING_COLLECT_PATH as MARKETING_COLLECT_DOOR_PATH } from "./marketing-collect-door.js";
-import { decideRunReadoutDoor, RUN_READOUT_PATH, RUN_READOUT_TOKEN_HEADER } from "./run-readout-door.js";
-import { decideFleetServiceDoor, FLEET_SERVICE_PATH_RE, FLEET_SERVICE_TOKEN_HEADER, FLEET_SERVICE_OWNER_HEADER } from "./fleet-service-door.js";
+import { createMpAuth } from "./mp-auth.js";
+import { createMpBindings } from "./mp-bindings.js";
 import { renderBindCodePage } from "./mp-bind-page.js";
+import { createAppAuth } from "./app-auth.js";
 import { createShareRegistry, createRateLimiter } from "./share.js";
 import { createPackRegistry, registerPackRoutes } from "./packs.js";
-import { mergeUsageRows } from "./usage-union.js";
 import { registerVendorRoutes } from "./vendors.js";
 import { registerOnboardingRoutes } from "./vendor-onboarding.js";
 import { registerMarketRoutes } from "./market.js";
@@ -74,8 +69,6 @@ import { registerOwnerCellsRoute } from "./fleet-board.js";
 import { registerMemoryFaceRoute } from "./memory-face.js";
 import { openBroadcastCenter } from "./broadcast-center.js";
 import { registerBroadcastRoutes } from "./routes-broadcast.js";
-import { registerEnvironmentRoutes } from "../server/routes/environments.js";
-import { openLedgerDb } from "../lib/environment-snapshot-ledger.js";
 import { createBrowserLaneHealthProbe } from "../lib/browser-lane-health.js";
 import { createProcMemorySampler } from "../lib/proc-memory.js";
 import { createBotWebhookRouter } from "./bot-webhooks.js";
@@ -112,9 +105,17 @@ if (process.env.NODE_ENV === "production" && !process.env.CELL_DATA_ROOT) {
   process.exit(1);
 }
 
-// Identity path (Logto cookie + mini-program/app tokens), shared with the
-// shard router entry — one resolver, so no front door can drop a client kind.
-const { logtoAuth, mpBindings, mpAuth, appAuth, resolveUser } = await createIdentity({ dataRoot: DATA_ROOT });
+const logtoAuth = await createLogtoAuth({
+  AUTH_MODE: "logto",
+  LOGTO_ENDPOINT: process.env.LOGTO_ENDPOINT || "",
+  LOGTO_APP_ID: process.env.LOGTO_APP_ID || "",
+  LOGTO_APP_SECRET: process.env.LOGTO_APP_SECRET || "",
+  LOGTO_CLIENT_TYPE: process.env.LOGTO_CLIENT_TYPE || "confidential",
+  LOGTO_END_SESSION: process.env.LOGTO_END_SESSION || "false",
+  SESSION_TTL_HRS: process.env.SESSION_TTL_HRS || "24",
+  PAAS_BASE_URL: process.env.PAAS_BASE_URL || "",
+  resolveSessionSecret: () => resolveSessionSecret({ env: process.env }),
+});
 
 // add-cell-lifecycle 3.x: the durable store, constructed once and shared by
 // the spawner (spawn/suspend/destroy beats) and the duty ring (wake). A
@@ -158,17 +159,13 @@ const procMemorySampler = createProcMemorySampler({
 // on its socket without issuing any HTTP request, so counting traffic alone
 // reaped cells mid-turn (and, with a short window, mid-boot).
 const liveSockets = new Map();
-// In-flight HTTP/SSE requests per cell. A streaming turn lasts minutes with no
-// new ensure(), so WebSocket-only liveness let the reaper SIGTERM the cell
-// under the response (fix-idle-reap-http-inflight).
-const liveRequests = new Map();
 
 const registry = createCellRegistry({
   dataRoot: DATA_ROOT,
   secret: SECRET,
   startTimeoutMs: START_TIMEOUT_MS,
   idleReapSecs: IDLE_REAP_SECS,
-  isActive: (cellId) => (liveSockets.get(cellId) ?? 0) > 0 || (liveRequests.get(cellId) ?? 0) > 0,
+  isActive: (cellId) => (liveSockets.get(cellId) ?? 0) > 0,
   // Residency memory gate (harden-platform-memory-carrier): refuse new
   // residency below the floor; metrics failure fails open inside the spawner.
   procMemory: procMemorySampler,
@@ -218,19 +215,6 @@ const dutyRing = cellRegistryDb
   : null;
 dutyRing?.start();
 
-// Post-roll pre-warm (openspec: copilot-wake-latency 5.1): a roll parks every
-// cell as `suspended`, so the first human to type eats the cold start. Warm the
-// recently-active, on-demand, owned cells once, bounded and after boot settles.
-if (cellRegistryDb) {
-  const prewarm = createPrewarmPass({
-    list: () => cellRegistryDb.all(),
-    ensure: (user) => registry.ensure(user),
-    log: (line) => console.log(line),
-  });
-  const timer = setTimeout(() => void prewarm.run(), 5_000);
-  timer.unref?.();
-}
-
 // Cell fleet telemetry (unify-wanxing-management-plane): read-only short-term
 // execution visibility for the 萬星 board. The gateway samples each live
 // cell's task stats and relays cell_stats to the fleet ingest — inert without
@@ -241,10 +225,41 @@ if (cellFleetReporter) {
   console.log("[gateway] cell fleet telemetry armed (FLEET_INGEST_URL)");
 }
 
-// ── Mini-program / app identity ────────────────────────────────────────────
-// Built by createIdentity() above (gateway/identity.js): the binding store,
-// the wx.login exchange and app device pairing all live there, next to the
-// Logto cookie resolver they share a user shape with.
+// ── Mini-program identity (second front door) ──────────────────────────────
+// Account-binding model: a WeChat openid is bound to a platform (Logto)
+// account on first sign-in; every later launch exchanges a fresh wx.login
+// code for a platform JWT carrying the ACCOUNT identity (same email/groups
+// as the web session → same cell, shared data). Inert (login reports
+// not-configured, Bearer never verifies) until MP_APPID/MP_SECRET/
+// MP_TOKEN_SECRET are set — the Logto browser flow is unaffected either way.
+const mpBindings = createMpBindings({ file: path.join(DATA_ROOT, "mp-bindings.json") });
+await mpBindings.load();
+
+const mpAuth = createMpAuth({
+  appid: process.env.MP_APPID || "",
+  mpSecret: process.env.MP_SECRET || "",
+  tokenSecret: process.env.MP_TOKEN_SECRET || "",
+  ttlHours: Number(process.env.MP_TOKEN_TTL_HOURS || 12),
+  codeUrl: process.env.MP_JS_CODE_URL || "https://api.weixin.qq.com/sns/jscode2session",
+  bindings: mpBindings,
+  // Demo mode (openspec: mp-demo-mode): unbound openids get a bounded demo
+  // identity instead of binding_required, so a WeChat reviewer can chat with
+  // zero popups. Default off — self-hosted deployments stay strictly
+  // account-bound.
+  demoMode: ["1", "true", "yes"].includes(String(process.env.MP_DEMO_MODE || "").toLowerCase()),
+});
+
+// App device pairing (openspec: add-device-pairing-auth): the universal
+// client's identity path. Shares the binding store, the bind-code pool and
+// the token secret with the mini program above — an app token verifies
+// through mpAuth.verifyToken in resolveUser exactly like an MP token, so
+// cell routing is untouched. Inert (503s, capabilities omit the flag) until
+// MP_TOKEN_SECRET is set.
+const appAuth = createAppAuth({
+  tokenSecret: process.env.MP_TOKEN_SECRET || "",
+  ttlHours: Number(process.env.MP_TOKEN_TTL_HOURS || 12),
+  bindings: mpBindings,
+});
 
 const app = express();
 const server = http.createServer(app);
@@ -252,27 +267,6 @@ const server = http.createServer(app);
 // Login, callback, logout. The gateway is the sole Logto client in this
 // deployment; cells never talk to the identity provider.
 logtoAuth.register(app);
-
-// Money the reaper can see: any authenticated request holds its cell active
-// until the response closes, so a long SSE/HTTP turn is never reaped mid-flight
-// (fix-idle-reap-http-inflight). Anonymous and static traffic counts nothing.
-app.use((req, res, next) => {
-  let user = null;
-  try { user = resolveUser(req); } catch { /* malformed credentials are anonymous */ }
-  if (!user?.email) return next();
-  const cellId = userIdFor(user.email);
-  liveRequests.set(cellId, (liveRequests.get(cellId) ?? 0) + 1);
-  let done = false;
-  const release = () => {
-    if (done) return;
-    done = true;
-    const next = (liveRequests.get(cellId) ?? 1) - 1;
-    if (next > 0) liveRequests.set(cellId, next);
-    else liveRequests.delete(cellId);
-  };
-  res.once("close", release);
-  next();
-});
 
 // Browsers get sent to login; anything programmatic gets a 401 it can act on.
 // The path decides, not `Accept`: a fetch with `Accept: */*` still "accepts"
@@ -283,7 +277,26 @@ function rejectUnauthenticated(req, res) {
   return res.status(401).json({ error: "Authentication required" });
 }
 
-// resolveUser() (Logto cookie + MP/app Bearer) is built by createIdentity().
+// Identity resolution: a verified Logto browser session (cookie), or — for
+// mini-program clients — a platform JWT minted by /api/mp/login (silent, for
+// a bound openid) or /api/mp/login-account (first sign-in, binds the openid
+// to the Logto account). Both produce the same user shape and flow through
+// the same cell mapping; the cell never learns which door the user came
+// through beyond the email it receives.
+function resolveUser(req) {
+  const cookieUser = logtoAuth.userFromCookie(req.headers.cookie);
+  if (cookieUser) return cookieUser;
+  const auth = req.headers.authorization;
+  if (typeof auth === "string" && auth.startsWith("Bearer ")) {
+    // Credential-domain polity (add-cell-lifecycle 4.1): steward-kind device
+    // tokens authenticate on the REPORTING DOOR ONLY — never as a user
+    // session on any gateway-routed surface (found live: steward token
+    // answered 200 on /api/auth/me before this filter).
+    const session = appAuth.sessionEligibleToken(auth.slice(7));
+    if (session) return session;
+  }
+  return null;
+}
 
 // Anonymous deployment config (add-login-hero 6.2). The pre-login page reads
 // GET /api/config to render branding (company name, icon, footer, and the
@@ -310,16 +323,10 @@ function loginHeroEnv() {
     return null;
   }
 }
-app.get("/api/config", async (req, res, next) => {
+app.get("/api/config", (req, res, next) => {
   if (resolveUser(req)?.email) return next();
   res.json({
     documentsEnabled: true,
-    // Substrate kernel seam status (facet-substrate-kernel). Declared HERE as
-    // well as in the cell's /api/config for the same multi-entrypoint reason as
-    // `ownerInbox` below: the web reads /api/config once at boot from the
-    // gateway before any cell exists, so a cell-only field is invisible on a
-    // hosted deployment. Summary only — no file paths leave the server.
-    kernel: await kernelSummary(),
     packMarketplace: process.env.PACK_MARKETPLACE === "1",
     assistantName: brandingEnv("ASSISTANT_NAME"),
     companyName: brandingEnv("COMPANY_NAME"),
@@ -356,35 +363,8 @@ app.get("/api/config", async (req, res, next) => {
 // the login page renders with its SSO entry. A request that DOES carry a
 // session falls through to the cell: the first authenticated request is what
 // boots a user's cell, so short-circuiting here would leave it unstarted.
-app.get("/api/auth/me", (req, res, _next) => {
-  const user = resolveUser(req);
-  if (user?.email) {
-    // Answer from the verified headers, NOT by proxying to the cell
-    // (openspec: copilot-wake-latency 3.x). Proxying made the SPA's FIRST
-    // request wait for a 12–50s cold start before anything rendered — the
-    // page looked dead long before the user could even type. Identity here
-    // is exactly the header-derived truth the cell would echo; the cell still
-    // boots, but in the background (the same ensure the warm endpoint uses).
-    Promise.resolve()
-      .then(() => registry.ensure(user))
-      .catch((err) => console.log(`[auth/me] warm ${user.email}: ${err?.message || err}`));
-    const groups = Array.isArray(user.groups) ? user.groups : [];
-    return res.json({
-      mode: "logto",
-      email: user.email,
-      groups,
-      authenticated: true,
-      adminGroups: ADMIN_GROUPS,
-      isAdmin: isAdminUser(user),
-      roles: roleStore.assignmentFor(user.email),
-      loginUrl: "/auth/login",
-      logoutUrl: "/api/auth/logout",
-      ssoConfigured: false,
-      ssoAuthenticated: false,
-      ssoEmail: null,
-      ssoGroups: null,
-    });
-  }
+app.get("/api/auth/me", (req, res, next) => {
+  if (resolveUser(req)?.email) return next();
   res.json({
     mode: "logto",
     email: null,
@@ -399,19 +379,6 @@ app.get("/api/auth/me", (req, res, _next) => {
     ssoGroups: null,
   });
 });
-
-// Intent pre-warm (openspec: copilot-wake-latency 3.1): the page asks the
-// gateway to start this user's cell while the human is still reading, so a
-// cold start (12–50s) overlaps their reading time instead of eating the first
-// message. Best-effort by contract — 202, deduped per email, never blocking.
-app.post(
-  "/api/warm",
-  createWarmHandler({
-    resolveUser,
-    ensure: (user) => registry.ensure(user),
-    log: (line) => console.log(line),
-  }),
-);
 
 // ── ERP 纵向服务面同源入口（add-erp-supply-chain-gateway-proxy）──────────────
 // 产上 origin 端口 3100 由**本网关**持有（Deployment 里 command 是
@@ -725,26 +692,6 @@ registerBroadcastRoutes(app, {
   imInbox: (args) => broadcastImHolder.current?.(args),
 });
 
-// ── Environment pool read face (virtualized-agent-environments) ─────────────
-// Read-only projection over the durable cell registry. `hot` is derived from the
-// row's state by environment-inventory (no live probe here). The pool cap is a
-// notional per-user default until per-user caps are persisted — swap poolOf for
-// the pool-store read once caps live in the registry. No storeDb on purpose: the
-// read face must never create tables in the production registry.
-//
-// The snapshot ledger is its OWN configured DB (the file the snapshot/migration
-// job records into), not the cell registry — that DB has no env_snapshot_events
-// table, so reading it would always fabricate "unknown". Unset → null (honest
-// unknown until an operator points us at the real ledger).
-const environmentPool = cellRegistryDb
-  ? {
-      registry: cellRegistryDb,
-      ledgerDb: openLedgerDb(process.env.ENV_SNAPSHOT_LEDGER_DB),
-      poolOf: () => ({ memMB: 8192 }),
-    }
-  : null;
-registerEnvironmentRoutes({ app, environmentPool, authorize: (req) => isAdminUser(resolveUser(req)) });
-
 // ── Business roles (role-system) ────────────────────────────────────────────
 // Answered at the gateway (before the cell-proxy catch-all): assignments are
 // deployment-level, so the admin surface and the headers cells receive must
@@ -764,18 +711,11 @@ app.get("/api/roles/assignments", (req, res) => {
   res.json({ assignments: roleStore.list(), default: roleStore.getDefault().default });
 });
 
-app.get("/api/roles/audit", (req, res) => {
-  const user = resolveUser(req);
-  if (!user) return rejectUnauthenticated(req, res);
-  if (!isAdminUser(user)) return res.status(403).json({ error: "Admin group required" });
-  res.json({ audit: roleStore.audit({ limit: Number(req.query.limit) || 200 }) });
-});
-
 app.put("/api/roles/assignments/:userId", express.json(), (req, res) => {
   const user = resolveUser(req);
   if (!user) return rejectUnauthenticated(req, res);
   if (!isAdminUser(user)) return res.status(403).json({ error: "Admin group required" });
-  const result = roleStore.set(req.params.userId, req.body || {}, { actor: user.email });
+  const result = roleStore.set(req.params.userId, req.body || {});
   if (result.error) return res.status(400).json({ error: result.error });
   res.json({ email: String(req.params.userId).trim().toLowerCase(), ...result.assignment });
 });
@@ -796,22 +736,20 @@ app.post("/api/roles/self", express.json(), (req, res) => {
   // then the identity that credential belongs to (1.3) — never `req.body.email`.
   const provided = req.headers[GATEWAY_SECRET_HEADER];
   const cellId = verifyCellCredential(provided, SECRET);
-  if (!cellId) {
-    // The grey switch still opens other cell doors, but the shared master names
-    // no actor: taking the target from `body.email` would let any holder write
-    // any user's roles. Refuse explicitly (fail closed until the deployment
-    // presents per-cell credentials).
-    if (legacyMasterMatches(provided, SECRET)) {
-      return res.status(401).json({
-        error: "the legacy shared credential cannot write roles; a per-cell credential is required",
-      });
-    }
-    return res.status(401).json({ error: "Authentication required" });
+  const legacy = !cellId && legacyMasterMatches(provided, SECRET);
+  if (!cellId && !legacy) return res.status(401).json({ error: "Authentication required" });
+  let email;
+  if (cellId) {
+    email = String(cellRegistryDb?.get(cellId)?.ownerEmail || registry.cells.get(cellId)?.email || "")
+      .trim()
+      .toLowerCase();
+    if (!email) return res.status(401).json({ error: "credential does not name a known cell" });
+  } else {
+    // Grey switch (CELL_CREDENTIAL_LEGACY=1): pre-change behaviour only while
+    // the deployment still hands out one shared secret.
+    email = String(req.body?.email || "").trim().toLowerCase();
   }
-  const email = String(cellRegistryDb?.get(cellId)?.ownerEmail || registry.cells.get(cellId)?.email || "")
-    .trim()
-    .toLowerCase();
-  if (!email) return res.status(401).json({ error: "credential does not name a known cell" });
+  if (!email) return res.status(400).json({ error: "email is required" });
   const roles = Array.isArray(req.body?.roles) ? req.body.roles.filter(isBusinessRole) : [];
   if (!roles.length) return res.status(400).json({ error: "at least one business role is required" });
   const result = roleStore.setSelf(email, { primary: roles[0], secondary: roles.slice(1) });
@@ -860,33 +798,6 @@ app.get("/api/gateway/status", async (req, res) => {
   });
 });
 
-// Operator-driven suspend for cell migration (park-platform-cells 3.2): a cell
-// directory may only be copied while nothing writes to it. Stop the process and
-// park the registry row; `down` is the idempotent park (running/suspending/... →
-// suspended), so a repeat call is a no-op rather than an error.
-app.post("/api/gateway/cells/:userId/suspend", async (req, res) => {
-  const user = logtoAuth.userFromCookie(req.headers.cookie);
-  if (!user) return rejectUnauthenticated(req, res);
-  if (!isAdminUser(user)) return res.status(403).json({ error: "Admin group required" });
-  if (!cellRegistryDb) return res.status(503).json({ error: "cell registry disabled" });
-  const userId = req.params.userId;
-  const row = cellRegistryDb.get(userId);
-  const live = registry.cells.get(userId);
-  if (!row && !live) return res.status(404).json({ error: "cell not found" });
-  if (live) {
-    // Park ONLY once the process is gone: `down` while it still writes its
-    // SQLite stores would hand the migrator a live directory.
-    const exited = await registry.stopAndWait(userId, "operator suspend (migration)");
-    if (!exited) {
-      return res.status(500).json({ error: "cell process did not exit; not parked (state unchanged)" });
-    }
-  }
-  if (!registryDbFire(cellRegistryDb, userId, { type: "down", reason: `operator-suspend:${user.email}`, now: Date.now() })) {
-    return res.status(500).json({ error: "cell registry write failed; cell state unchanged" });
-  }
-  res.json({ suspended: true, userId, state: cellRegistryDb.get(userId)?.state ?? null });
-});
-
 // Intent prewarm (cut-cold-wake-latency C3): the client fires this
 // fire-and-forget when the shell loads / the copilot opens / the composer
 // focuses, so the cell warm-up hides behind the user's reading time. It only
@@ -928,10 +839,20 @@ app.delete("/api/gateway/cells/:userId", async (req, res) => {
   try {
     await rm(path.join(DATA_ROOT, userId), { recursive: true, force: true });
   } catch (e) {
-    return res.status(500).json(publicError(e, { message: "data root removal failed", code: "data_root_removal_failed", label: "destroy" }));
+    return res.status(500).json({ error: `data root removal failed: ${e.message}` });
   }
   res.json({ destroyed: true, userId, force });
 });
+
+function registryDbFire(db, cellId, event) {
+  try {
+    db.fire(cellId, event);
+    return true;
+  } catch (e) {
+    console.warn(`[gateway] registry destroy write failed for ${cellId}: ${e?.message || e}`);
+    return false;
+  }
+}
 
 // ── Session sharing (openspec: add-session-share) ───────────────────────────
 // The gateway brokers every share: it mints tokens for authenticated owners
@@ -945,7 +866,6 @@ const shareRegistry = createShareRegistry({ file: path.join(DATA_ROOT, "share-to
 const shareRateLimit = createRateLimiter({
   windowMs: 60_000,
   max: Number(process.env.SHARE_RATE_MAX || 30),
-  trustedProxies: process.env.SHARE_TRUSTED_PROXIES || "loopback,private",
 });
 // Every unredeemable token gets this exact response — unknown, revoked,
 // expired, and since-deleted sessions are indistinguishable to a prober.
@@ -968,14 +888,9 @@ async function readSessionFromCell(user, sessionId) {
     } catch (err) {
       if (err.code === "demo_capacity") return { status: 503, error: err.friendly };
       console.error(`[share] cell start failed for ${userIdFor(user.email)}: ${err.message}`);
-      return { status: 0, error: redactDetail(err.message) };
+      return { status: 0, error: err.message };
     }
     const r = await new Promise((resolve) => {
-      // A slow read is NOT a dead cell (fix-share-timeout-kills-live-cell): the
-      // owner's cell may be mid-turn, and killing it to "self-heal" lets any
-      // holder of a public share link stop the owner's work by polling slowly.
-      // Only a refused connection proves the process is gone.
-      let timedOut = false;
       const upstream = http.request(
         {
           host: "127.0.0.1",
@@ -983,7 +898,7 @@ async function readSessionFromCell(user, sessionId) {
           method: "GET",
           path: `/api/chat-history/sessions/${encodeURIComponent(sessionId)}`,
           headers: forwardedHeaders({ headers: {} }, user, credentialForEmail(user.email)),
-          timeout: Number(process.env.SHARE_CELL_READ_TIMEOUT_MS || 15_000),
+          timeout: 15_000,
         },
         (up) => {
           let raw = "";
@@ -1000,17 +915,11 @@ async function readSessionFromCell(user, sessionId) {
           });
         },
       );
-      upstream.on("timeout", () => {
-        timedOut = true;
-        upstream.destroy(new Error("cell timeout"));
-      });
-      upstream.on("error", (err) => resolve({ status: timedOut ? 504 : 0, error: redactDetail(err.message), code: err.code }));
+      upstream.on("timeout", () => upstream.destroy(new Error("cell timeout")));
+      upstream.on("error", (err) => resolve({ status: 0, error: err.message }));
       upstream.end();
     });
     if (r.status !== 0 || attempt > 0) return r;
-    // Only a refused connection means "that process is gone". Anything else
-    // (timeout/abort) is reported to the caller without touching the cell.
-    if (r.code !== "ECONNREFUSED") return r;
     attempt += 1;
     console.log(`[share] cell for ${userIdFor(user.email)} unreachable (${r.error}) — respawning`);
     // Stop the recorded process, not merely forget it: drop() alone would
@@ -1056,7 +965,7 @@ async function exportSessionFromCell(user, sessionId, window) {
       },
     );
     upstream.on("timeout", () => upstream.destroy(new Error("cell timeout")));
-    upstream.on("error", (err) => resolve({ status: 0, error: redactDetail(err.message) }));
+    upstream.on("error", (err) => resolve({ status: 0, error: err.message }));
     upstream.end();
   });
   if (r.status !== 200 || !r.body) {
@@ -1077,9 +986,6 @@ app.post("/api/share", express.json(), async (req, res) => {
   if (!sessionId || sessionId.length > 200) return res.status(400).json({ error: "sessionId required" });
   const fetched = await readSessionFromCell(user, sessionId);
   if (fetched.status === 404) return res.status(404).json({ error: "Session not found" });
-  // A slow cell is a transient upstream problem, not an unavailable workspace
-  // (fix-share-timeout-kills-live-cell): surface 504 so the caller can retry.
-  if (fetched.status === 504) return res.status(504).json({ error: "Workspace timed out" });
   if (fetched.status !== 200) return res.status(502).json({ error: "Workspace unavailable" });
   const token = shareRegistry.create({
     email: user.email,
@@ -1110,10 +1016,7 @@ app.delete("/api/share/:token", (req, res) => {
 // The public read: the gateway's first content-bearing unauthenticated route.
 // Rate-limited per source; registry lookup then owner-impersonated cell read.
 app.get("/api/share/:token", async (req, res) => {
-  if (!shareRateLimit(req)) {
-    res.set("Retry-After", "60");
-    return res.status(429).json({ error: "Too many requests" });
-  }
+  if (!shareRateLimit(req)) return res.status(429).json({ error: "Too many requests" });
   const row = shareRegistry.live(req.params.token);
   if (!row) return res.status(404).json(SHARE_UNAVAILABLE);
   const groups = String(row.groups || "").split(",").filter(Boolean);
@@ -1218,7 +1121,6 @@ if (facetBase) {
       .map((s) => s.trim())
       .filter(Boolean),
     adminGroups: ADMIN_GROUPS,
-    isAdminUser,
     rateMax: Number(process.env.PACK_PUBLISH_RATE_MAX || 10),
     vendors: packRegistry.vendors,
     market: packRegistry.market,
@@ -1235,14 +1137,13 @@ if (facetBase) {
   // Vendor supply-open (add-vendor-supply-open): identity + 供方上牌闸 ride
   // the same registry file and identity seam — the embedded (壹座 local-mount)
   // mount carries the same vendor lanes as the facet service.
-  registerVendorRoutes(app, { vendors: packRegistry.vendors, resolveUser, rejectUnauthenticated, adminGroups: ADMIN_GROUPS, isAdminUser });
+  registerVendorRoutes(app, { vendors: packRegistry.vendors, resolveUser, rejectUnauthenticated, adminGroups: ADMIN_GROUPS });
   registerOnboardingRoutes(app, {
     vendors: packRegistry.vendors,
     onboarding: packRegistry.onboarding,
     resolveUser,
     rejectUnauthenticated,
     adminGroups: ADMIN_GROUPS,
-    isAdminUser,
   });
   // Market revenue share (add-market-revenue-share): 成交/结算/收益读面 ride
   // the same registry file — sub2api 客户端内置默认（SUB2API_* env）。
@@ -1253,7 +1154,6 @@ if (facetBase) {
     resolveUser,
     rejectUnauthenticated,
     adminGroups: ADMIN_GROUPS,
-    isAdminUser,
   });
 }
 
@@ -1341,27 +1241,6 @@ const personaSeatLane = createZhiyuPersonaLane({
   };
   // One resolver, composed from the two seams above.
   const servingResolver = createServingResolver({ sampleFleets, servingDeployments });
-
-  // Room conclusion → fleet decision (bridge-room-conclusions-to-team-
-  // decisions): the fleet lane lives in the room owner's OWN cell, so post the
-  // promotion there over the forged-identity channel. The cell route owns the
-  // idempotency (source_ref) and the open-state write; this seam only carries
-  // the call. A non-2xx is surfaced, never swallowed.
-  const promoteToDecision = async ({ ownerEmail, fleetId, sourceRef, question, options, detail }) => {
-    const cell = await registry.ensure({ email: ownerEmail, groups: [] });
-    const res = await fetch(
-      `http://127.0.0.1:${cell.port}/api/fleets/${encodeURIComponent(fleetId)}/decisions/from-room`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json", [GATEWAY_SECRET_HEADER]: credentialForEmail(ownerEmail) },
-        body: JSON.stringify({ sourceRef, question, options, detail }),
-        signal: AbortSignal.timeout(15_000),
-      },
-    );
-    const body = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(body?.error || `fleet lane answered ${res.status}`);
-    return { decision: body.decision, created: Boolean(body.created) };
-  };
   // Filled immediately after registerZhiyuRoutes returns (it needs the store the
   // kernel creates). The routes hold this holder, not a snapshot, so they see
   // the seeder as soon as it exists.
@@ -1389,15 +1268,10 @@ const zhiyu = registerZhiyuRoutes(app, {
   // Team accounts need to know who can answer for a team (add-zhiyu-team-account).
   servingResolver,
   accountRoomSeeder: seederHolder,
-  // Cell token → owner (fix-cross-tenant-machine-credential-exposure 2.1): the
-  // IM bridge checks room ownership against the cell that presented the token.
-  cellOwnerOf: (cellId) => cellRegistryDb?.get(cellId)?.ownerEmail || registry.cells.get(cellId)?.email || null,
   // Same seam the summon plan and the fleet-room bridge use (one definition,
   // above) — a create request's fleet id is verified against the OWNER'S OWN
   // cell, never trusted from the body.
   sampleFleets,
-  // Room→team decision write (bridge-room-conclusions-to-team-decisions).
-  promoteToDecision,
   // Read-state sync (sync-broadcast-read-state): a broadcast notice read in the
   // zhiyu face also has a row in that user's cell inbox. This is the ONLY place
   // that knows how to reach a cell by email, so the seam is injected here rather
@@ -1516,14 +1390,6 @@ app.post("/api/bots/index", express.json(), (req, res) => {
     return res.status(400).json({ error: "kind (bot|binding|website) and non-empty keys[] are required" });
   }
   const ownerEmail = cellRegistryDb.get(cellId)?.ownerEmail || registry.cells.get(cellId)?.email || null;
-  // A key already registered to another cell is that cell's routing identity;
-  // overwriting it would silently re-point its inbound traffic (DoS / hijack).
-  // fix-cross-tenant-machine-credential-exposure 3.1.
-  const foreign = keys.filter((key) => {
-    const existing = cellRegistryDb.botIndexGet(key);
-    return existing && existing.cellId !== cellId;
-  });
-  if (foreign.length) return res.status(409).json({ error: "key already owned by another cell", keys: foreign });
   for (const key of keys) cellRegistryDb.botIndexPut({ key, kind, cellId, ownerEmail });
   res.json({ indexed: keys.length });
 });
@@ -1697,7 +1563,11 @@ function listCellDirs() {
 // topology a user exists in exactly one cell, so summing per-cell DISTINCT
 // users is exact, not an approximation. The cell-level twin route
 // (server/routes/pack-usage.js) serves single-cell dev/e2e shapes.
-async function aggregateCellPackUsage(windowDays) {
+app.get("/api/ops/pack-usage", async (req, res) => {
+  const token = process.env.PACK_USAGE_TOKEN?.trim();
+  if (!token) return res.status(503).json({ error: "pack usage surface not configured on this deployment" });
+  if (req.headers.authorization !== `Bearer ${token}`) return res.status(401).json({ error: "ops credential required" });
+  const windowDays = Math.min(Math.max(Number(req.query.days) || 7, 1), 365);
   const since = Date.now() - windowDays * 86_400_000;
   const merged = new Map(); // packId(null=packless) → {turns, activeUsers, lastUsedAt}
   let cellsSeen = 0;
@@ -1727,68 +1597,10 @@ async function aggregateCellPackUsage(windowDays) {
     }
   }
   const rows = [...merged.values()].sort((a, b) => b.turns - a.turns);
-  return { windowDays, cells: cellsSeen, rows };
-}
-
-app.get("/api/ops/pack-usage", async (req, res) => {
-  const token = process.env.PACK_USAGE_TOKEN?.trim();
-  if (!token) return res.status(503).json({ error: "pack usage surface not configured on this deployment" });
-  if (req.headers.authorization !== `Bearer ${token}`) return res.status(401).json({ error: "ops credential required" });
-  const windowDays = Math.min(Math.max(Number(req.query.days) || 7, 1), 365);
-  const { cells, rows } = await aggregateCellPackUsage(windowDays);
   res.json({
     windowDays,
-    cells,
+    cells: cellsSeen,
     weeklyActivePacks: rows.filter((r) => r.packId && r.activeUsers >= 1).length,
-    rows,
-  });
-});
-
-// External turns per agent slug, from the wanxing facade's public catalog.
-// Absent config or an unreachable facade degrades to null (the board then
-// shows the chat lane alone) — never a fabricated zero.
-// shortcut: only the public catalog is read, so a private agent's external
-// turns stay invisible here; widen to an ops-gated per-pack ledger if needed.
-async function wanxingCatalogAgents() {
-  const base = (process.env.WANXING_FACADE_URL || "").trim().replace(/\/+$/, "");
-  if (!base) return null;
-  try {
-    const r = await fetch(`${base}/api/wanxing/v1/agents`, {
-      headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!r.ok) return null;
-    const body = await r.json();
-    return Array.isArray(body?.agents) ? body.agents : null;
-  } catch {
-    return null;
-  }
-}
-
-// ── Usage union (union-facet-wanxing-usage-telemetry): the curation board's
-// usage column reads BOTH ledgers. Chat turns are the per-cell
-// pack_usage_events aggregate; external turns are the wanxing catalog's
-// `turns7d` (A2A + chat lanes), joined to pack ids through the deployment
-// bookkeeping. A pack used only externally must not render as "no usage".
-app.get("/api/ops/usage-union", async (req, res) => {
-  const token = process.env.PACK_USAGE_TOKEN?.trim();
-  if (!token) return res.status(503).json({ error: "pack usage surface not configured on this deployment" });
-  if (req.headers.authorization !== `Bearer ${token}`) return res.status(401).json({ error: "ops credential required" });
-  const windowDays = Math.min(Math.max(Number(req.query.days) || 7, 1), 365);
-  const [{ cells, rows: chatRows }, deployments, agents] = await Promise.all([
-    aggregateCellPackUsage(windowDays),
-    servingDeployments(),
-    wanxingCatalogAgents(),
-  ]);
-  const rows = mergeUsageRows({ chatRows, deployments: deployments ?? [], agents: agents ?? [] });
-  res.json({
-    windowDays,
-    wanxingWindowDays: 7,
-    cells,
-    // null = facade unavailable, so the caller can say the external lane is
-    // degraded instead of reading a zero as "no external traffic".
-    wanxingAvailable: agents !== null,
-    weeklyActivePacks: rows.filter((r) => r.packId && (r.chatTurns > 0 || r.wanxingTurns7d > 0)).length,
     rows,
   });
 });
@@ -1820,53 +1632,6 @@ app.all("/api/trial-exec", async (req, res) => {
     console.error(`[gateway] trial-exec cell start failed for ${ownerEmail}: ${err.message}`);
     res.status(503).json({ error: "trial-exec owner workspace failed to start" });
   }
-});
-
-// ── Run-readout machine door (facet-fleet-run-readout) ──────────────────────
-// The facet reads a fleet's console from the run domain over x-facet-token and
-// holds no session, so the cell-proxy catch-all below would 401 it before the
-// cell's own route (measured 2026-12-01 on the live pod: correct token → 401
-// from the gateway). Same three rules as the mandate door: token first, the
-// owner query names a RUNNING cell, never a default cell. The cell-side route
-// re-verifies the same token; this door only routes. Decision lives in
-// gateway/run-readout-door.js (pure, contract-tested).
-const RUN_READOUT_TOKEN = String(process.env.FACET_INTERNAL_TOKEN || "");
-
-app.all(RUN_READOUT_PATH, (req, res) => {
-  const verdict = decideRunReadoutDoor({
-    configuredToken: RUN_READOUT_TOKEN,
-    token: req.headers[RUN_READOUT_TOKEN_HEADER],
-    owner: req.query.owner,
-    runningCells: registry.status(),
-  });
-  if (verdict.status !== 200) return res.status(verdict.status).json({ error: verdict.error });
-  proxyHttp(req, res, {
-    host: "127.0.0.1",
-    port: verdict.cell.port,
-    headers: machineHeaders(req, credentialForEmail(verdict.owner)),
-  });
-});
-
-// Fleet service door (facet-agui-run-and-review): the facet's controlled
-// answer/start/pause writes and its AG-UI lifecycle stream, over x-facet-token
-// + x-facet-owner. next() when the token header is absent so a browser request
-// to the same paths falls through to normal auth/proxy untouched.
-const FLEET_SERVICE_TOKEN = String(process.env.FACET_INTERNAL_TOKEN || "");
-
-app.all(FLEET_SERVICE_PATH_RE, (req, res, next) => {
-  if (!req.headers[FLEET_SERVICE_TOKEN_HEADER]) return next();
-  const verdict = decideFleetServiceDoor({
-    configuredToken: FLEET_SERVICE_TOKEN,
-    token: req.headers[FLEET_SERVICE_TOKEN_HEADER],
-    owner: req.headers[FLEET_SERVICE_OWNER_HEADER] || req.query.owner,
-    runningCells: registry.status(),
-  });
-  if (verdict.status !== 200) return res.status(verdict.status).json({ error: verdict.error });
-  proxyHttp(req, res, {
-    host: "127.0.0.1",
-    port: verdict.cell.port,
-    headers: machineHeaders(req, credentialForEmail(verdict.owner)),
-  });
 });
 
 app.all(/^\/api\/bots\/relay\//, async (req, res) => {
@@ -1948,13 +1713,14 @@ async function dispatchToCell(req, res, user) {
   try {
     cell = await registry.ensure(user);
   } catch (err) {
-    // Demo capacity is a normal, expected condition (openspec: mp-demo-mode);
-    // a cold-start spawn failure is a "cell down" the browser must survive, so
-    // the shared branch renders the shell for navigations (see proxy.js).
-    if (err.code !== "demo_capacity") {
-      console.error(`[gateway] cell start failed for ${userIdFor(user.email)}: ${err.message}`);
+    // Demo capacity is a normal, expected condition (openspec: mp-demo-mode):
+    // the reply stays friendly and machine-readable instead of a raw spawn
+    // failure.
+    if (err.code === "demo_capacity") {
+      return res.status(503).json({ error: err.friendly, code: "demo_capacity" });
     }
-    return respondCellStartFailure(req, res, err);
+    console.error(`[gateway] cell start failed for ${userIdFor(user.email)}: ${err.message}`);
+    return res.status(503).json({ error: `Your workspace failed to start: ${err.message}` });
   }
   proxyHttp(req, res, {
     host: "127.0.0.1",
@@ -2135,26 +1901,6 @@ app.all(MARKETING_COLLECT_PATH, (req, res) => {
   });
 });
 
-// ── Public read-only knowledge publication (openspec: knowledge-publication) ─
-// Anonymous by construction: answered here, before the cell-proxy catch-all,
-// from the explicit public snapshot (KNOWLEDGE_PUBLIC_DIR). Never reads a
-// cell or the team shared bundle; the cell in this pod writes the snapshot.
-const PUBLIC_KNOWLEDGE_CACHE = "public, max-age=60";
-app.get("/api/knowledge/public/health", (_req, res) => {
-  res.setHeader("Cache-Control", PUBLIC_KNOWLEDGE_CACHE);
-  res.json({ ok: true, enabled: publicationEnabled(), published: listPublicProjections().length });
-});
-app.get("/api/knowledge/public/pages", (_req, res) => {
-  res.setHeader("Cache-Control", PUBLIC_KNOWLEDGE_CACHE);
-  res.json({ pages: listPublicProjections() });
-});
-app.get("/api/knowledge/public/pages/:id(*)", (req, res) => {
-  const page = getPublicProjection(req.params.id);
-  if (!page) return res.status(404).json({ error: "Not found" });
-  res.setHeader("Cache-Control", PUBLIC_KNOWLEDGE_CACHE);
-  res.json({ page });
-});
-
 app.use(async (req, res) => {
   const user = resolveUser(req);
   if (!user) return rejectUnauthenticated(req, res);
@@ -2224,14 +1970,6 @@ if (process.env.GATEWAY_ASSEMBLY_ONLY !== "1") {
   server.listen(PORT, HOST, () => {
     console.log(`[gateway] listening on http://${HOST}:${PORT} (cells under ${DATA_ROOT})`);
     console.log(`[gateway] idle reaping: ${IDLE_REAP_SECS > 0 ? `after ${IDLE_REAP_SECS}s` : "disabled (cells stay resident)"}`);
-    // Warm the shell's first-paint assets into the page cache (copilot-cold-boot
-    // D4): a just-scheduled pod otherwise pays a 12s disk-cold read on the
-    // first human's visit. Best-effort; never blocks the listener.
-    setImmediate(() => {
-      void import("../lib/static-warm.js")
-        .then(({ warmStaticAssets }) => warmStaticAssets(WEB_DIST, { log: (line) => console.log(line) }))
-        .catch(() => {});
-    });
   });
 }
 

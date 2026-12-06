@@ -23,7 +23,6 @@
 //   node scripts/probe-diarization.mjs --json     # machine-readable
 
 import fs from "node:fs";
-import { isEntrypoint } from "./lib/entrypoint.mjs";
 import path from "node:path";
 
 const SPEAKER_KEYS = ["speaker", "speaker_id", "speakerId", "speaker_label", "speakerLabel", "spk", "diarization"];
@@ -196,7 +195,7 @@ async function live({ base, key, log }) {
   return { results, verdict, reason };
 }
 
-const isMain = isEntrypoint(import.meta.url);
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
 if (isMain) {
   const env = { ...loadEnv(path.join(process.cwd(), ".env")) };
   const base = String(process.env.VOICE_API_BASE || env.VOICE_API_BASE || env.CIYUAN_API_BASE || "https://token.finddatatech.cloud").replace(/\/+$/, "");

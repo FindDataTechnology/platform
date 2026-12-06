@@ -28,7 +28,7 @@
  *            memory?: object, clusters: {total: number, active: number}|null,
  *            degraded?: string[]}}
  */
-export function healthSnapshot({ readClusters, now = Date.now(), uptime = 0, memory = null, wake = null } = {}) {
+export function healthSnapshot({ readClusters, now = Date.now(), uptime = 0, memory = null } = {}) {
   const degraded = [];
   let clusters = null;
 
@@ -53,7 +53,6 @@ export function healthSnapshot({ readClusters, now = Date.now(), uptime = 0, mem
     clusters,
   };
   if (memory) body.memory = memory;
-  if (wake) body.wake = wake;
   if (degraded.length) body.degraded = degraded;
   return body;
 }

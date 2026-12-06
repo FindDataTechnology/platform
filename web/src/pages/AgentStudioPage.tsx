@@ -23,7 +23,6 @@ import { ArrowLeft, Blocks, PanelLeft, PanelRight, Pencil, Plus, Sparkles, X } f
 import { useChatStore } from "@platform/core";
 import { useAuthStore } from "@/hooks/useAuth";
 import { useExtensionsStore } from "@/hooks/useExtensionsStore";
-import { useCollapsibleRail } from "@/hooks/useCollapsibleRail";
 import * as bp from "@/lib/blueprint-api";
 import type { Blueprint, BlueprintContent, BlueprintSummary, TrialReport, ValidationVerdict } from "@/lib/blueprint-api";
 import type { PackManifestAgent, PackManifestMcp, PackManifestSkill } from "@/lib/packs-api";
@@ -34,9 +33,6 @@ import { DocumentLibrary, DOC_STATUS_TONE } from "@/components/studio/DocumentLi
 import { LifecycleRibbon } from "@/components/studio/LifecycleRibbon";
 import { ValidationPanel } from "@/components/studio/ValidationPanel";
 import { AiDraftOverlay, type DraftField } from "@/components/studio/AiDraftOverlay";
-import { BuildConversation } from "@/components/studio/BuildConversation";
-import { buildConversationEnabled } from "@/lib/build-conversation-flag";
-import { composeDraftPrompt } from "@/lib/studio-draft-thread";
 import { PostDrawer } from "@/components/studio/PostDrawer";
 import { AcceptanceEditor, type AcceptanceRow } from "@/components/studio/AcceptanceEditor";
 import { addPost, removePost, type DocAgent, type DocMember } from "@/lib/member-agents-projection";
@@ -147,11 +143,6 @@ export function AgentStudioPage({
   const [verifying, setVerifying] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [trialRunning, setTrialRunning] = useState(false);
-  // Reverse navigation (facet-fleet-iteration-depth 3.3): teams this document's
-  // pack has been deployed into. null = not yet queried; [] = none; string =
-  // query failed (e.g. cross-domain host) — shown honestly, never as 0.
-  const [deployedFleets, setDeployedFleets] = useState<{ id: string; name: string; state: string }[] | null>(null);
-  const [deployedErr, setDeployedErr] = useState(false);
 
   // ── writable team graph (6.2, design D6) ──────────────────────────────────
   // Explicit design toggle; the draft lives in component state only — exit
@@ -166,35 +157,17 @@ export function AgentStudioPage({
   const [graphApplying, setGraphApplying] = useState(false);
 
   // ── AI drafting (overlay) ─────────────────────────────────────────────────
-  // A trial can hand its context here (`?prompt=`): the build conversation
-  // opens with that text prefilled. Nothing is drafted or adopted by arriving.
-  const seedAiPrompt = (searchParams.get("prompt") ?? "").trim();
-  const [aiOpen, setAiOpen] = useState(seedAiPrompt.length > 0);
-  const [ai, setAi] = useState<{
-    prompt: string;
-    busy: boolean;
-    draft: Record<string, unknown> | null;
-    error: string | null;
-    history: { prompt: string; draft: Record<string, unknown>; at: number }[];
-  }>(() => ({
-    prompt: seedAiPrompt, busy: false, draft: null, error: null, history: [],
-  }));
+  const [aiOpen, setAiOpen] = useState(false);
+  const [ai, setAi] = useState<{ prompt: string; busy: boolean; draft: Record<string, unknown> | null; error: string | null }>({
+    prompt: "", busy: false, draft: null, error: null,
+  });
 
   // ── canvas support data (collections for dataSources, judge default) ─────
   const [collections, setCollections] = useState<{ id: string; name: string }[]>([]);
   const [judgeDefault, setJudgeDefault] = useState<bp.JudgeDefaultProbe | null>(null);
 
   // ── pane visibility (narrow-screen collapse, spec 窄屏降级) ──────────────
-  // The library column is a page rail (openspec: shell-space-ownership, 6.1):
-  // the persisted preference IS the visibility, so the narrow-screen button and
-  // the rail toggle cannot disagree.
-  const libraryRail = useCollapsibleRail("studio-library");
-  const showLibrary = !libraryRail.collapsed;
-  const setShowLibrary = useCallback((v: boolean | ((prev: boolean) => boolean)) => {
-    const next = typeof v === "function" ? v(showLibrary) : v;
-    if (next === showLibrary) return;
-    libraryRail.toggle();
-  }, [showLibrary, libraryRail]);
+  const [showLibrary, setShowLibrary] = useState(true);
   const [showInspector, setShowInspector] = useState(true);
 
   const docRef = useRef<Blueprint | null>(null);
@@ -323,28 +296,6 @@ export function AgentStudioPage({
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
   }, [content, doc, saveNow]);
-
-  // Reverse lookup (facet-fleet-iteration-depth 3.3): when a cast document is
-  // open, ask which teams its pack has been deployed into. Same-origin facet
-  // endpoint; a failed/cross-domain query shows honestly, never "0 deployed".
-  useEffect(() => {
-    const packId = doc?.castPackId;
-    setDeployedErr(false);
-    setDeployedFleets(null);
-    if (!packId) return;
-    let cancelled = false;
-    fetch(`/api/fleets/by-source?packId=${encodeURIComponent(packId)}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((b) => {
-        if (!cancelled && Array.isArray(b?.fleets)) setDeployedFleets(b.fleets);
-      })
-      .catch(() => {
-        if (!cancelled) setDeployedErr(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [doc?.castPackId]);
 
   const patchContent = useCallback((p: Partial<BlueprintContent>) => {
     dirtyRef.current = true;
@@ -707,9 +658,7 @@ export function AgentStudioPage({
   const openTrial = () => {
     if (!doc?.castPackId) return;
     if (runOrigin) {
-      // Carry the cast version so the runtime installs THAT version, not the
-      // latest published one (fix-cross-domain-trial-handoff).
-      window.open(trialHandoffHref(runOrigin, doc.castPackId, doc.castPackVersion), "_blank", "noopener");
+      window.open(trialHandoffHref(runOrigin, doc.castPackId), "_blank", "noopener");
       return;
     }
     showToast({ severity: "info", title: t("studio.workspace.castExits.trialNoRunDomain") });
@@ -724,34 +673,18 @@ export function AgentStudioPage({
         headers: { "content-type": "application/json" },
         // 7.3: team documents ride the EXISTING blueprint drafting lane (same
         // bridge, same whitelist — the kind param was left open for this).
-        body: JSON.stringify({
-          kind: docKind === "agent" ? "agent-doc" : "blueprint",
-          // Multi-turn: the bridge is stateless, so the previous draft rides the
-          // prompt as marked machine state (never as user words).
-          prompt: composeDraftPrompt(ai.prompt, ai.history.length ? (ai.history[ai.history.length - 1] ?? null) : null),
-        }),
+        body: JSON.stringify({ kind: docKind === "agent" ? "agent-doc" : "blueprint", prompt: ai.prompt }),
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || `draft failed (${r.status})`);
-      setAi((s) => ({
-        ...s,
-        busy: false,
-        draft: d.draft,
-        history: d.draft ? [...s.history, { prompt: s.prompt, draft: d.draft, at: Date.now() }] : s.history,
-        prompt: "",
-      }));
+      setAi((s) => ({ ...s, busy: false, draft: d.draft }));
     } catch (err) {
       setAi((s) => ({ ...s, busy: false, error: (err as Error).message }));
     }
   };
 
   const adoptAi = (picked: Set<DraftField["key"]>, draft: Record<string, unknown>) => {
-    // Nothing to adopt INTO: a draft can be produced with no document open.
-    // Say what to do instead of a silent no-op (the click looked broken live).
-    if (!content || !doc) {
-      showToast({ severity: "info", title: t("studio.workspace.draftNeedsDoc") });
-      return;
-    }
+    if (!content || !doc) return;
     // 8.4 telemetry — the two `emit` points (preset vs prose), dropped by the
     // 7ed99c804 page rewrite. Time-to-first-emit counts the moment the user
     // adopts AI output; the split tells a persona adoption from a prose one.
@@ -792,7 +725,7 @@ export function AgentStudioPage({
     }
     patchContent(next);
     setAiOpen(false);
-    setAi({ prompt: "", busy: false, draft: null, error: null, history: [] });
+    setAi({ prompt: "", busy: false, draft: null, error: null });
   };
 
   // ── ribbon projection ─────────────────────────────────────────────────────
@@ -873,29 +806,6 @@ export function AgentStudioPage({
                   {t("studio.blueprint.castRef", { packId: doc.castPackId, version: doc.castPackVersion ?? "?" })}
                 </span>
               )}
-              {/* Reverse navigation (facet-fleet-iteration-depth 3.3): teams this
-                  document's pack has been deployed into. Honest states: loading,
-                  none, failed (cross-domain) — never a fabricated 0. */}
-              {doc.castPackId ? (
-                <span className="shrink-0 text-[11px]" data-testid="ws-deployed-fleets">
-                  {deployedErr ? (
-                    <span className="text-muted-foreground">部署情况无法查询</span>
-                  ) : deployedFleets === null ? (
-                    <span className="text-muted-foreground">…</span>
-                  ) : deployedFleets.length === 0 ? (
-                    <span className="text-muted-foreground">尚未部署</span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="text-primary underline-offset-4 hover:underline"
-                      onClick={() => { const f = deployedFleets[0]; if (f) go(`/fleets/${encodeURIComponent(f.id)}`); }}
-                      data-testid="ws-deployed-fleets-link"
-                    >
-                      已部署到 {deployedFleets.length} 支舰队 →
-                    </button>
-                  )}
-                </span>
-              ) : null}
             </div>
             <span className="text-[11px] text-muted-foreground" data-testid="ws-save-state">{saveStateLabel}</span>
           </>
@@ -1345,22 +1255,7 @@ export function AgentStudioPage({
       </div>
 
       {/* ── AI drafting overlay (right-docked; the canvas never squeezes) ── */}
-      {aiOpen && (buildConversationEnabled() ? (
-        <BuildConversation
-          prompt={ai.prompt}
-          onPrompt={(v) => setAi((s) => ({ ...s, prompt: v }))}
-          busy={ai.busy}
-          error={ai.error}
-          draft={ai.draft}
-          onRun={() => void runAiDraft()}
-          history={ai.history}
-          onClose={() => {
-            setAiOpen(false);
-            setAi({ prompt: "", busy: false, draft: null, error: null, history: [] });
-          }}
-          onAdopt={adoptAi}
-        />
-      ) : (
+      {aiOpen && (
         <AiDraftOverlay
           prompt={ai.prompt}
           onPrompt={(v) => setAi((s) => ({ ...s, prompt: v }))}
@@ -1368,14 +1263,13 @@ export function AgentStudioPage({
           error={ai.error}
           draft={ai.draft}
           onRun={() => void runAiDraft()}
-          history={ai.history}
           onClose={() => {
             setAiOpen(false);
-            setAi({ prompt: "", busy: false, draft: null, error: null, history: [] });
+            setAi({ prompt: "", busy: false, draft: null, error: null });
           }}
           onAdopt={adoptAi}
         />
-      ))}
+      )}
     </div>
   );
 }

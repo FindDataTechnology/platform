@@ -13,13 +13,11 @@ import { WEB_DIST } from "../context.js";
 import { applySpaHeaders, SHELL_CACHE_CONTROL } from "../../lib/spa-static-headers.js";
 import { authorizationPolicy } from "../../lib/agent-authorization.js";
 import { storeDir } from "../../paths.js";
-import { publicError, redactDetail } from "../../lib/error-redaction.js";
-import { listProjects, upsertProjectByName, renameProject, listInstalledPacks, getProjectById, getProjectByPath } from "../../db.js";
+import { listProjects, upsertProjectByName, renameProject, listInstalledPacks } from "../../db.js";
 import * as taskEngine from "../../task-engine.js";
 import { getFleetDatabase } from "./fleets-db.js";
 import { buildConcurrencyView } from "../fleet-concurrency-view.js";
 import { readInjectionSurface } from "../../dsh-profile.js";
-import { kernelSummary } from "../../lib/substrate-kernel.js";
 import { mcpBudgetCheck } from "../../lib/cell-mcp-budget.js";
 import { resolveWebsearchRelay, maskToken, getUserKey, setUserKey, clearUserKey } from "../../lib/websearch-relay.js";
 import * as registryCredentials from "../../registry-credentials.js";
@@ -34,14 +32,11 @@ import { doorOf, groupDoors } from "../lib/credential-doors.js";
 import { groupLinesByDoor, loadManifests } from "../lib/line-tracks.js";
 import { resolveVoiceConfig } from "./voice.js";
 import { chatRetentionStatus } from "../chat-retention.js";
-import { buildSupervisorStatus } from "../lib/supervisor-status.js";
 import { copilotEnabled, lineBoardsEnabled } from "../../lib/board-adapters.js";
 import { meetingCapability } from "../meeting-capability.js";
-import { cellMemoryConfig } from "@finddatatechnology/yongyi-client";
 import { parseCopilotCardsEnv, resolveCopilotCard, COPILOT_SURFACES } from "../../packages/core/src/lib/copilot-card.ts";
-import { AUDIT_LIMIT, BUSINESS_ROLES, parseStoredAssignments, resolveAssignment } from "../roles.js";
+import { BUSINESS_ROLES, parseStoredAssignments, resolveAssignment } from "../roles.js";
 import { registerOnboardingRoutes } from "./onboarding.js";
-import { updateAssignmentDoc } from "../role-doc.js";
 import {
   LAYOUT_CONFIG_KEY,
   deploymentLayer,
@@ -137,6 +132,7 @@ function registerRoleRoutes(ctx) {
   const { app, db } = ctx;
 
   const storedDoc = () => (db.isDbReady() ? parseStoredAssignments(db.getDeploymentConfig("roles.assignments")) : null);
+  const writeStored = (doc) => db.setDeploymentConfig("roles.assignments", JSON.stringify(doc));
   const readAssignments = () => storedDoc() ?? { assignments: {}, default: null };
   const localRoster = () => {
     const doc = readAssignments();
@@ -179,41 +175,12 @@ function registerRoleRoutes(ctx) {
     if (unknown.length) return res.status(400).json({ error: `unknown roles: ${unknown.join(", ")}` });
     const primary = body.primary ?? "standard";
     const assignment = { primary, secondary: [...new Set(secondary)].filter((s) => s !== primary), admin: body.admin === true };
-    const neutral = assignment.primary === "standard" && !assignment.secondary.length && !assignment.admin;
-    const after = neutral ? null : assignment;
-    // CAS retry so a concurrent self-onboarding write is merged, not clobbered.
-    const written = updateAssignmentDoc(db, (doc) => {
-      const before = doc.assignments[email] ?? null;
-      if (neutral) delete doc.assignments[email];
-      else doc.assignments[email] = assignment;
-      if (JSON.stringify(before) === JSON.stringify(after)) return false;
-      const audit = Array.isArray(doc.audit) ? doc.audit : [];
-      audit.push({
-        at: new Date().toISOString(),
-        actor: String(req.user?.email || "system").trim().toLowerCase(),
-        target: email,
-        before,
-        after,
-        source: "admin",
-      });
-      doc.audit = audit.slice(-AUDIT_LIMIT);
-      return true;
-    });
-    if (!written.ok) {
-      return res.status(written.unavailable ? 503 : 409).json({
-        error: written.unavailable ? "Database unavailable" : "Assignment changed concurrently; please retry",
-      });
-    }
-    res.json({ email, ...resolveAssignment({ user: { email }, db, env: process.env }) });
-  });
-
-  // Append-only role trail. Admin-only and read-only by design: there is no
-  // delete surface, so an ordinary user cannot erase who changed what.
-  app.get("/api/roles/audit", (req, res) => {
-    if (!ctx.requireAdmin(req, res)) return;
     const doc = readAssignments();
-    const limit = Math.max(1, Math.min(AUDIT_LIMIT, Number(req.query.limit) || 200));
-    res.json({ audit: (doc.audit ?? []).slice(-limit).reverse() });
+    const neutral = assignment.primary === "standard" && !assignment.secondary.length && !assignment.admin;
+    if (neutral) delete doc.assignments[email];
+    else doc.assignments[email] = assignment;
+    writeStored(doc);
+    res.json({ email, ...resolveAssignment({ user: { email }, db, env: process.env }) });
   });
 }
 
@@ -326,20 +293,6 @@ function safeRoleConcurrency() {
   }
 }
 
-// Project ownership (same rule as chat sessions / flow cards): auth off = one
-// user sees everything; auth on = owner-or-admin, and legacy NULL-owner rows
-// are admin-only (never guessed).
-function projectViewer(req, ctx) {
-  return {
-    includeAll: !ctx.authEnabled || Boolean(ctx.isAdminUser?.(req.user)),
-    email: req.user?.email ?? null,
-  };
-}
-function canSeeProject(req, ctx, project) {
-  const v = projectViewer(req, ctx);
-  return v.includeAll || (project?.owner ?? null) === v.email;
-}
-
 export function registerMiscRoutes(ctx) {
   const { app, catalog, db, cron } = ctx;
   registerRoleRoutes(ctx);
@@ -387,7 +340,7 @@ export function registerMiscRoutes(ctx) {
     try {
       res.json(await catalog.refresh(req.user ?? null));
     } catch (err) {
-      res.status(500).json(publicError(err));
+      res.status(500).json({ error: err.message });
     }
   });
 
@@ -423,7 +376,7 @@ export function registerMiscRoutes(ctx) {
       res.json({ url: `${ui}/?session_token=${data.token}&apiURL=${api}` });
     } catch (err) {
       console.error(`[apps] connect session for '${req.params.id}' failed:`, err.message);
-      res.status(502).json({ error: redactDetail(err.message) });
+      res.status(502).json({ error: err.message });
     }
   });
 
@@ -465,8 +418,6 @@ export function registerMiscRoutes(ctx) {
       const check = mcpBudgetCheck({
         existingManifests: listInstalledPacks().map((p) => p.manifest),
         incomingManifest: null,
-        // 与装包面同源：MCP_SCOPE_MODE / CELL_MCP_* 都要读 env（读面与闸不得各走一套）。
-        env: process.env,
       });
       budget = {
         count: check.count,
@@ -512,10 +463,6 @@ export function registerMiscRoutes(ctx) {
         fairness: safeFairnessSnapshot(),
         roles: safeRoleConcurrency(),
       },
-      // MCP satellite host observability (keep-one-satellite-host-per-cell):
-      // number of live per-cell satellite hosts. 0 = sharing off, 1 = normal,
-      // >1 = leak (retry created duplicate without stopping old).
-      satelliteHosts: ctx.mcpSatelliteHosts?.filter((h) => h && h.isStopping?.() !== true).length ?? 0,
     });
   });
 
@@ -635,7 +582,7 @@ export function registerMiscRoutes(ctx) {
     return result.normalized;
   };
 
-  app.get("/api/config", async (req, res) => {
+  app.get("/api/config", (req, res) => {
     // The resolved layout (layout-configuration): the server composes all four
     // layers (factory/deployment/role/user) plus the facts it owns, and the
     // client renders straight from the answer — no layer precedence logic in
@@ -655,13 +602,6 @@ export function registerMiscRoutes(ctx) {
     });
     res.json({
       documentsEnabled: db.isDbReady(),
-      // The memory service is configured for this deployment (env-driven, like
-      // fd-knowledge at boot). The web uses it to reveal the pack-declared
-      // memory face when no pack declares it.
-      memoryEnabled: Boolean(cellMemoryConfig(process.env)),
-      // Substrate kernel seam status (facet-substrate-kernel): which of the four
-      // host-agnostic routes resolve. Summary only — no file paths leave the server.
-      kernel: await kernelSummary(),
       // Pack marketplace surfaces (add-pack-marketplace): shown only on
       // gateway-fronted deployments — the market/publish APIs live on the
       // gateway, which a local single-process deployment does not have.
@@ -1047,8 +987,23 @@ export function registerMiscRoutes(ctx) {
   // In dev (node server.js) returns this server's own self-status. In the packaged
   // Electron app the Electron main process can override this via IPC (future); for
   // now it returns the same self-status which is sufficient for the dashboard.
-  app.get("/api/supervisor/status", async (_req, res) => {
-    res.json(await buildSupervisorStatus(ctx));
+  app.get("/api/supervisor/status", (_req, res) => {
+    res.json({
+      servers: [
+        {
+          id: "server-js",
+          name: "Platform backend",
+          kind: "node",
+          state: "healthy",
+          pid: process.pid,
+          port: ctx.PORT,
+          url: `http://localhost:${ctx.PORT}`,
+        },
+      ],
+      provider: ctx.defaultModel ? ctx.defaultModel.provider : null,
+      currentModel: ctx.defaultModel ? ctx.defaultModel.id : null,
+      uptimeMs: process.uptime() * 1000,
+    });
   });
 
   // ── Gateway-internal: enabled scheduled work ──────────────────────────────
@@ -1099,7 +1054,7 @@ export function registerMiscRoutes(ctx) {
       });
     } catch (e) {
       // A broken projection must not read as "healthy queue".
-      res.status(500).json({ error: `queue health unavailable: ${redactDetail(e?.message || e)}` });
+      res.status(500).json({ error: `queue health unavailable: ${e?.message || e}` });
     }
   });
 
@@ -1176,16 +1131,9 @@ export function registerMiscRoutes(ctx) {
         return res.status(400).json({ error: "同名文件已存在，请换一个项目名" });
       }
     } catch (err) {
-      return res.status(500).json(publicError(err, { message: "创建项目目录失败", code: "project_mkdir_failed", label: "projects" }));
+      return res.status(500).json({ error: `创建项目目录失败：${err.message}` });
     }
-    // A project name maps to a shared directory, so an existing row here may
-    // be someone else's project: attaching would expose its id/path and hand
-    // out a rename surface. Only the owner (or an admin) may attach to it.
-    const existing = getProjectByPath(dir);
-    if (existing && !canSeeProject(req, ctx, existing)) {
-      return res.status(409).json({ error: "项目名已被占用" });
-    }
-    const project = upsertProjectByName(sanitized, dir, req.user?.email ?? null);
+    const project = upsertProjectByName(sanitized, dir);
     if (!project) {
       return res.status(500).json({ error: "写入项目记录失败" });
     }
@@ -1195,8 +1143,8 @@ export function registerMiscRoutes(ctx) {
   // List the caller's projects (id + name + backing path) for the web sidebar's
   // project grouping and the collection/job pickers. Read-only over the same
   // projects store POST/PATCH write.
-  app.get("/api/projects", (req, res) => {
-    res.json({ projects: listProjects().filter((p) => canSeeProject(req, ctx, p)) });
+  app.get("/api/projects", (_req, res) => {
+    res.json({ projects: listProjects() });
   });
 
   // Rename a project's display name. Identity (id) and backing path never
@@ -1212,11 +1160,6 @@ export function registerMiscRoutes(ctx) {
       .slice(0, 64);
     if (!sanitized) {
       return res.status(400).json({ error: "项目名不能为空（仅支持中英文、数字、- 和 _）" });
-    }
-    // "Exists but not yours" answers like a missing project (no disclosure).
-    const project = getProjectById(id);
-    if (!project || !canSeeProject(req, ctx, project)) {
-      return res.status(404).json({ error: "项目不存在" });
     }
     if (!renameProject(id, sanitized)) {
       return res.status(404).json({ error: "项目不存在" });

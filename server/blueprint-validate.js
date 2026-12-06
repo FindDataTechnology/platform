@@ -19,7 +19,6 @@ import { validatePackManifest, deriveCode } from "../lib/pack-manifest.js";
 import { toolFaceErrors, toolClosureErrors } from "../lib/publish-tool-gate.js";
 import { buildUserProviderEntries, getDefault } from "../llm-providers.js";
 import { normalizeKnowledgeProfile } from "./knowledge-profile.js";
-import { redactDetail } from "../lib/error-redaction.js";
 
 // ── Shape gate: 凭据扫描（存储层与 validate 路由共用） ─────────────────────
 
@@ -138,7 +137,7 @@ export function knowledgeFindings(content, resolveCollection = null) {
   const res = normalizeKnowledgeProfile(raw, { resolveCollection });
   if (res.ok) return [];
   return res.errors.map((e) => ({
-    error: redactDetail(e.message),
+    error: e.message,
     entry: e.path ? `knowledge.${e.path}` : "knowledge",
     code: e.code,
   }));

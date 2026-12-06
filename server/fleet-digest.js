@@ -79,19 +79,12 @@ export function determineDueSubscriptions({ db, now = Date.now() } = {}) {
 // createSession 接口与我们登记的 owner-user 口径对齐）。
 export async function runDueDigests({ db, chatHistory, now = Date.now(), log = console }) {
   const due = determineDueSubscriptions({ db, now });
-  const out = { due: due.length, sent: 0, skipped: 0, failed: 0 };
+  const out = { due: due.length, sent: 0, skipped: 0 };
   for (const sub of due) {
     const fleet = db.getFleet(sub.fleetId);
     if (!fleet || fleet.ownerEmail !== sub.ownerEmail || fleet.state === "archived") {
       db.touchDigestRun(sub.id, { at: now });
       out.skipped += 1;
-      continue;
-    }
-    // Delivery requires a writable DB. A silent no-op (recordMessage/createSession
-    // return without throwing when !db.isDbReady()) must not be recorded as
-    // success — the subscriber gets nothing and the system pretends it worked.
-    if (chatHistory.canMirror && !chatHistory.canMirror()) {
-      out.failed += 1;
       continue;
     }
     const body = renderDigest({ db, fleet, now });
@@ -114,7 +107,7 @@ export async function runDueDigests({ db, chatHistory, now = Date.now(), log = c
       out.sent += 1;
     } catch (err) {
       log.warn?.(`[fleet-digest] deliver failed for ${sub.id}: ${err?.message || err}`);
-      out.failed += 1;
+      db.touchDigestRun(sub.id, { at: now });
     }
   }
   return out;

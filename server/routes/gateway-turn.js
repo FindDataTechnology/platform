@@ -18,16 +18,14 @@
 //
 // Trust boundary: the gateway secret only. A browser must never reach this —
 // it can make a runtime run a turn as any post in the owner's fleet, which is
-// strictly more than the dispatch face allows. FAIL CLOSED: an unconfigured
-// secret refuses every caller (it is not a loopback "trusted" posture), and the
-// owner is the gateway-stamped `x-forwarded-email` under that secret — never a
-// body field a caller chose.
+// strictly more than the dispatch face allows. `fromGateway` is the same guard
+// the neighbouring /api/gateway routes use (binding-mint); absence of the
+// configured secret degrades to the loopback-trusted posture those routes
+// already accept, so a single-process dev box keeps working.
 
 import express from "express";
 import { collectTurn, parkPersonaForTurn, switchPresetForJob, waitForIdle } from "../cron-runner.js";
 import { rosterPresetId } from "../../dsh-profile.js";
-import { secretMatches } from "../auth.js";
-import { redactDetail } from "../../lib/error-redaction.js";
 
 const MAX_BODY = "32kb";
 // A post's turn is a model call plus tool work; the bot lane budgets the same
@@ -35,18 +33,19 @@ const MAX_BODY = "32kb";
 // is a real deployment, not a bug.
 const DEFAULT_TIMEOUT_MS = 180_000;
 
-function gatewayIdentity(req) {
+function fromGateway(req) {
   const secret = String(process.env.CELL_GATEWAY_SECRET || "");
-  if (!secret || !secretMatches(req.headers["x-cloud-gateway-secret"], secret)) return null;
-  return String(req.headers["x-forwarded-email"] || "").trim().toLowerCase() || null;
+  return !secret || req.headers["x-cloud-gateway-secret"] === secret;
 }
 
 const bad = (res, status, code, error) => res.status(status).json({ ok: false, code, error });
 
 export function registerGatewayTurnRoutes(app, ctx) {
   app.post("/api/gateway/sync-turn", express.json({ limit: MAX_BODY }), async (req, res) => {
-    const owner = gatewayIdentity(req);
-    if (!owner) return bad(res, 401, "unauthorized", "gateway secret required");
+    if (!fromGateway(req)) return bad(res, 401, "unauthorized", "gateway secret required");
+
+    const owner = String(req.headers["x-forwarded-email"] || "").trim().toLowerCase();
+    if (!owner) return bad(res, 400, "no_owner", "x-forwarded-email identifies the cell");
 
     const { fleetId, memberId, text, timeoutMs = DEFAULT_TIMEOUT_MS } = req.body || {};
     if (typeof fleetId !== "string" || !fleetId) return bad(res, 400, "invalid_input", "fleetId is required");
@@ -98,7 +97,7 @@ export function registerGatewayTurnRoutes(app, ctx) {
     // conversation thread that outlives the call.
     const childSessionId = `room-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     try {
-      const chatHistory = await import("../../chat-history.js");
+      const chatHistory = await import("../chat-history.js");
       chatHistory.createSession?.(childSessionId, owner);
     } catch { /* the turn can run without a history row; the room keeps its own */ }
 
@@ -153,7 +152,7 @@ export function registerGatewayTurnRoutes(app, ctx) {
       return res.json({ ok: true, text: String(out?.text ?? "") });
     } catch (err) {
       abortTurn();
-      return res.json({ ok: false, code: "turn_failed", error: redactDetail(err?.message || err) });
+      return res.json({ ok: false, code: "turn_failed", error: err?.message || String(err) });
     } finally {
       ctx.setStreaming?.(childSessionId, false);
     }

@@ -32,11 +32,6 @@ export const KNOWLEDGE_SCOPE_VALUES = ["own+shared", "shared", "off"];
 export const KNOWLEDGE_DEFAULTS = {
   memory: { enabled: true, scope: "own+shared", budget: 1200 },
   collections: [],
-  // The team knowledge space (scope-team-knowledge-boundary D1): one fleet =
-  // one space, carried on the existing LIBRARY_PROJECT_ID axis. null = no
-  // space declared, which for a fleet member is NOT "whole account" (D2) —
-  // the member patch marks such a member as bound with an empty view.
-  project: null,
 };
 
 // Same shape contract as LIBRARY_REF_RE in blueprint-validate.js: a knowledge
@@ -61,18 +56,14 @@ export const KNOWLEDGE_BUDGET_MAX = 2000;
 // are present, and a disagreement is rejected rather than resolved by picking
 // one — picking one silently is how "the same word meant two things" happened in
 // the first place.
-const PROFILE_KEYS = new Set(["memory", "read", "collections", "project"]);
+const PROFILE_KEYS = new Set(["memory", "read", "collections"]);
 const MEMORY_KEYS = new Set(["enabled", "scope", "budget"]);
-
-// The knowledge space id rides the existing library project axis, so it is
-// opaque to paas: any non-empty string the deployment's collections/pages use.
-const PROJECT_RE = /^[A-Za-z0-9_.:-]{1,200}$/;
 
 // Fresh-copy the defaults: callers (and the DB layer that will persist the
 // effective profile) must never receive a reference into this module's
 // constants — one mutation there would poison every later normalize(null).
 function defaultProfile() {
-  return { memory: { ...KNOWLEDGE_DEFAULTS.memory }, collections: [], project: null };
+  return { memory: { ...KNOWLEDGE_DEFAULTS.memory }, collections: [] };
 }
 
 /**
@@ -96,7 +87,6 @@ function defaultProfile() {
  *   collections_invalid   collections present but not an array
  *   collection_ref_invalid element not matching `library:<id>` shape
  *   collection_unresolved  resolver refused the id (invisible/dangling), named
- *   project_invalid        project present but not a non-empty space id
  */
 export function normalizeKnowledgeProfile(raw, { resolveCollection } = {}) {
   // 缺省即默认：absent declaration is the common case for blueprints written
@@ -111,7 +101,7 @@ export function normalizeKnowledgeProfile(raw, { resolveCollection } = {}) {
         {
           path: "",
           code: "profile_invalid",
-          message: "knowledge must be an object of { memory?, read?, collections?, project? } (or omitted entirely for the defaults)",
+          message: "knowledge must be an object of { memory?, read?, collections? } (or omitted entirely for the defaults)",
         },
       ],
     };
@@ -124,7 +114,7 @@ export function normalizeKnowledgeProfile(raw, { resolveCollection } = {}) {
       errors.push({
         path: key,
         code: "unknown_key",
-        message: `knowledge.${key} is not a known knowledge-profile key (known: memory, read, collections, project)`,
+        message: `knowledge.${key} is not a known knowledge-profile key (known: memory, read, collections)`,
       });
     }
   }
@@ -262,24 +252,6 @@ export function normalizeKnowledgeProfile(raw, { resolveCollection } = {}) {
     }
   }
 
-  // ── project (the knowledge space id) ──────────────────────────────────────
-  // One fleet = one space (D1). An explicit null is the same as omitting:
-  // "no space declared". A present value must be a usable id, because it is
-  // written verbatim into LIBRARY_PROJECT_ID and compared against page
-  // frontmatter — a blank or whitespace id would silently unbind the member.
-  if (raw.project !== undefined && raw.project !== null) {
-    const project = typeof raw.project === "string" ? raw.project.trim() : "";
-    if (!PROJECT_RE.test(project)) {
-      errors.push({
-        path: "project",
-        code: "project_invalid",
-        message: `knowledge.project must be a non-empty knowledge-space id (letters, digits, _ . : - ; max 200)`,
-      });
-    } else {
-      profile.project = project;
-    }
-  }
-
   if (errors.length) return { ok: false, errors };
   return { ok: true, profile };
 }
@@ -324,9 +296,6 @@ export function effectiveProfile(cellDefault, deploymentOverride) {
     profile: {
       memory: mentionsRead ? override.profile.memory : base.profile.memory,
       collections: mentioned("collections") ? override.profile.collections : base.profile.collections,
-      // Same wholesale-key rule as collections: a deployment that names its
-      // space owns it; otherwise the cell default's space stands.
-      project: mentioned("project") ? override.profile.project : base.profile.project,
     },
   };
 }

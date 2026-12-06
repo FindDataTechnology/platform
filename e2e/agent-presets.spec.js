@@ -23,10 +23,9 @@ import { E2E_PORT, gotoChat, waitForIdle } from "./helpers.js";
 const _SHIPPED = ["standard"];
 
 // English pinned via pinLocaleEn; the web bundle owns the localized name.
-// `standard` is no longer a PICKER row (first-agent-default D2) — the plain
-// assistant is the `local` roster row, named by the deployment's product name
-// ("Platform assistant" in the en bundle).
-const PLAIN_EN_NAME = "Platform assistant";
+const SHIPPED_EN_NAMES = {
+  standard: "Standard mode",
+};
 
 async function openPicker(page) {
   await page.getByTestId("agent-preset-picker").click();
@@ -71,18 +70,13 @@ async function restorePreset(page, id) {
 
 test.describe("agent presets", () => {
   let switchedTo = null;
-  // Captured before any pick: whatever this deployment resolves as its first
-  // agent (the steward, an installed pack, or plain `standard`).
-  let originalPreset = null;
 
   test.afterEach(async ({ page }) => {
     // Leave the shared server on the deployment default: the persisted
     // `agent.preset` preference survives into later tests (and the smoke run).
     await waitForIdle(page, 5000).catch(() => {});
-    // Restore whatever the deployment started on — the pick may be the
-    // steward now, not `standard` (first-agent-default).
-    if (switchedTo) {
-      await restorePreset(page, originalPreset);
+    if (switchedTo && switchedTo !== "standard") {
+      await restorePreset(page, "standard");
     }
     switchedTo = null;
   });
@@ -91,29 +85,25 @@ test.describe("agent presets", () => {
     await gotoChat(page);
     await expect(page.getByTestId("chat-welcome")).toBeVisible();
     await expect(page.getByTestId("agent-preset-picker")).toBeVisible({ timeout: 10000 });
-    originalPreset = await page.evaluate(() => window.__chatStore.getState().currentPreset);
 
     await openPicker(page);
-    // The merged selector is the AGENT roster now: the plain assistant row
-    // plus personas. `standard` is deliberately ABSENT — it is the composition
-    // root, never a choice (first-agent-default D2: two names for one runtime,
-    // and its switch cost the most expensive path in the app).
+    // The merged selector: the platform preset row plus the agent roster's
+    // personas (the catalog persona joins as an agent row — one entity, one
+    // row), and NO retired composition modes (D1: standard only unless the
+    // layout opts in).
     const options = page.getByTestId("agent-preset-option");
     const ids = await options.evaluateAll((rows) => rows.map((r) => r.dataset.presetId));
-    expect(ids).not.toContain("standard");
-    expect(ids).toContain("local");
+    expect(ids).toContain("standard");
     for (const retired of ["code", "minimal", "cordis"]) {
       expect(ids).not.toContain(retired);
     }
-    // The plain assistant reads by its product name, not by the runtime id…
-    const plainRow = page.locator('[data-testid="agent-preset-option"][data-preset-id="local"]');
-    await expect(plainRow).toContainText(PLAIN_EN_NAME);
-    // …and is marked when the runtime is on it.
-    const currentAgent = await page.evaluate(() => window.__chatStore.getState().currentAgent);
-    if (currentAgent === "local") {
-      await expect(plainRow).toHaveAttribute("aria-checked", "true");
-    }
-    // The deployment's default persona is not broken.
+    const stdRow = page.locator('[data-testid="agent-preset-option"][data-preset-id="standard"]');
+    // Localized (en) display name + description from the web bundle.
+    await expect(stdRow).toContainText(SHIPPED_EN_NAMES.standard);
+    await expect(stdRow.locator("span").nth(1)).not.toBeEmpty();
+    // The deployment default (standard composition + local persona) is marked.
+    await expect(stdRow).toHaveAttribute("aria-checked", "true");
+    // The platform preset is not broken.
     await expect(page.locator('[data-testid="agent-preset-option"][data-broken="true"]')).toHaveCount(0);
 
     // D1's client-side half is testable independent of the server roster
@@ -169,11 +159,7 @@ test.describe("agent presets", () => {
     // The session named no preset (blank = deployment default): the label
     // resolves the CURRENT preset against the roster.
     const currentPreset = await page.evaluate(() => window.__chatStore.getState().currentPreset);
-    // A preset no longer in the picker roster still reads honestly: `standard`
-    // resolves to the plain assistant's localized name (first-agent-default).
-    const expected = currentPreset === "standard" ? PLAIN_EN_NAME : null;
-    if (expected) await expect(label).toHaveText(expected);
-    else await expect(label).not.toBeEmpty();
+    await expect(label).toHaveText(SHIPPED_EN_NAMES[currentPreset]);
     // Read-only chrome: a span, not a button — interacting cannot switch.
     expect(await label.evaluate((el) => el.tagName)).toBe("SPAN");
 
@@ -182,10 +168,8 @@ test.describe("agent presets", () => {
     // to recompose a session with turns).
     await page.getByTestId("agent-preset-picker").click();
     await expect(page.getByTestId("agent-preset-picker-menu")).toBeVisible();
-    // Personas stay ENABLED mid-session: a pick opens the fresh conversation
-    // dsh requires and applies there (first-agent-default D3) instead of
-    // failing with a toast that names no remedy.
-    await expect(page.locator('[data-testid="agent-preset-option"][data-preset-id="local"]')).toBeEnabled();
+    const stdRow = page.locator('[data-testid="agent-preset-option"][data-preset-id="standard"]');
+    await expect(stdRow).toBeDisabled();
   });
 
   test("selecting a mode emits set_preset, blocks the composer while pending, then applies", async ({ page }) => {
@@ -197,13 +181,8 @@ test.describe("agent presets", () => {
     // merged selector renders it as an agent row (the preset roster's
     // materialized twin dedupes away), and picking it switches persona via
     // set_agent (a local persona is a preset switch under the hood).
-    if (!originalPreset) originalPreset = await page.evaluate(() => window.__chatStore.getState().currentPreset);
     const agentRoster = await page.evaluate(() => window.__chatStore.getState().agents);
-    const currentAgent = await page.evaluate(() => window.__chatStore.getState().currentAgent);
-    // Skip the active persona: choosing it is a no-op (no pendingConfig). With
-    // the steward as the deployment default, the active agent is no longer
-    // `local`, so "first non-local row" would pick the current one.
-    const other = agentRoster.find((a) => a.id !== "local" && a.id !== currentAgent);
+    const other = agentRoster.find((a) => a.id !== "local");
     test.skip(!other, "no second persona in this deployment's agent roster");
 
     await openPicker(page);

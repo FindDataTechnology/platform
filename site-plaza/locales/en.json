@@ -6,8 +6,7 @@
     "materials": "What materials",
     "mechanism": "How it is supplied",
     "inventory": "Inventory",
-    "audience": "Who it is for",
-    "capabilities": "Capabilities"
+    "audience": "Who it is for"
   },
   "hero": {
     "title": "Every material an agent needs,<br>laid out in one plaza.",
@@ -150,14 +149,6 @@
       ],
       "cta": "Start at /llms.txt →"
     }
-  },
-  "capabilities": {
-    "title": "Capability domains · overall solution",
-    "lead": "What the platform can do, at a glance: each infrastructure capability is one domain, with its truthful entry and boundary — the installable materials follow.",
-    "boundary": "Boundary",
-    "entry": "Open",
-    "internal": "Internal capability",
-    "pointer": "See materials"
   },
   "footer": {
     "tagline": "The materials overview humans and AI read together",

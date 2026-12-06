@@ -110,17 +110,10 @@ app.post("/api/packs/internal/deployments/:packId/:agentId/host-settle", express
   if (registry.hostSettlement(usage_id)) {
     return res.json({ settled: true, duplicate: true });
   }
-  // Who is being charged is not optional: deployment keys are per (pack, agent,
-  // deployer), and an absent deployer used to fall back to the OLDEST key — a
-  // silent wrong-account charge when several people deployed the same agent.
-  const deployedBy = typeof req.body?.deployed_by === "string" ? req.body.deployed_by.trim() : "";
-  if (!deployedBy) {
-    return res.status(400).json({ error: "deployed_by is required", code: "DEPLOYER_REQUIRED" });
-  }
   const key = registry.deploymentKeyForAgent(
     decodeURIComponent(req.params.packId),
     decodeURIComponent(req.params.agentId),
-    deployedBy,
+    typeof req.body?.deployed_by === "string" && req.body.deployed_by ? req.body.deployed_by : null,
   );
   if (!key) {
     // Distinguish "no such deployment" from "deployment exists but was never
@@ -129,14 +122,15 @@ app.post("/api/packs/internal/deployments/:packId/:agentId/host-settle", express
     // went unbilled. Callers get a code they can act on and annotate.
     const packId = decodeURIComponent(req.params.packId);
     const agentId = decodeURIComponent(req.params.agentId);
+    const deployer = typeof req.body?.deployed_by === "string" && req.body.deployed_by ? req.body.deployed_by : null;
     let exists = false;
     try {
-      exists = registry.deployments(packId).some((d) => d.agentId === agentId && d.deployedBy === deployedBy);
+      exists = registry.deployments(packId).some((d) => d.agentId === agentId && (!deployer || d.deployedBy === deployer));
     } catch {
       exists = false; // an unreadable registry is not a deployment
     }
     if (exists) {
-      return res.status(409).json({ error: "no billing key for this deployment", code: "NO_BILLING_KEY", packId, agentId, deployer: deployedBy });
+      return res.status(409).json({ error: "no billing key for this deployment", code: "NO_BILLING_KEY", packId, agentId, deployer });
     }
     return res.status(404).json({ error: "no such deployment", code: "NO_SUCH_DEPLOYMENT" });
   }

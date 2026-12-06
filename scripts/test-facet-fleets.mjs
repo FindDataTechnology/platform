@@ -9,7 +9,7 @@
 //   2.1      the route module carries NO cross-domain call (grep-level check).
 //   2.2      the read face answers JSON for a signed-in caller and 401 anon;
 //            the by-slug console is anonymous but only for a published slug.
-//   2.3      each write route: success, origin retired (writable), anonymous 401.
+//   2.3      each write route: success, platform-origin 409, anonymous 401.
 //   2.4      a fresh fleet's console view model carries executor:null and no
 //            post claims a running state (只管不跑).
 //   3.3      the facet console view model's organization facts match a second
@@ -34,7 +34,7 @@ const { registerFleetRoutes } = await import("../facet/fleets-routes.js");
 
 // Test identity rides a header (mirrors scripts/test-blueprints.mjs): the real
 // facet resolves the OIDC cookie, which a unit test cannot mint.
-function mount({ dbFile = path.join(mkdtempSync(path.join(tmp, "db-")), "fleets.db"), registry = null, adminGroups = [] } = {}) {
+function mount({ dbFile = path.join(mkdtempSync(path.join(tmp, "db-")), "fleets.db") } = {}) {
   const db = createFleetDatabase({ file: dbFile });
   const app = express();
   app.use(express.json({ limit: "1mb" }));
@@ -43,7 +43,7 @@ function mount({ dbFile = path.join(mkdtempSync(path.join(tmp, "db-")), "fleets.
     req.user = typeof email === "string" && email ? { email, groups: [] } : null;
     next();
   });
-  registerFleetRoutes(app, { resolveUser: (req) => req.user, dataRoot: tmp, fleetDb: db, registry, adminGroups });
+  registerFleetRoutes(app, { resolveUser: (req) => req.user, dataRoot: tmp, fleetDb: db });
   const server = app.listen(0, "127.0.0.1");
   return { server, db, dbFile };
 }
@@ -141,7 +141,7 @@ test("2.2 read face: anon 401, owner reads own list, by-slug share gated", async
 });
 
 // ── 2.3 write face, all three paths per route ───────────────────────────────
-test("2.3 PATCH fleet: success, origin retired (writable), anonymous 401", async () => {
+test("2.3 PATCH fleet: success, platform-origin 409, anonymous 401", async () => {
   const { server, db } = mount();
   const base = await ready(server);
   try {
@@ -155,10 +155,10 @@ test("2.3 PATCH fleet: success, origin retired (writable), anonymous 401", async
     assert.equal(body.fleet.name, "改名");
     assert.equal(body.fleet.state, "active");
 
-    // origin is retired (sync-fleet-organization 4.1): every fleet is
-    // facet-authoritative, so an origin='platform' row writes like any other.
-    const platWrite = await fetch(`${base}/api/fleets/${plat.id}`, as("alice@x", { method: "PATCH", body: JSON.stringify({ name: "x" }) }));
-    assert.equal(platWrite.status, 200);
+    // platform-origin gate
+    const denied = await fetch(`${base}/api/fleets/${plat.id}`, as("alice@x", { method: "PATCH", body: JSON.stringify({ name: "x" }) }));
+    assert.equal(denied.status, 409);
+    assert.match((await denied.json()).error, /平台|platform/);
 
     // anonymous
     assert.equal((await fetch(`${base}/api/fleets/${facet.id}`, as(null, { method: "PATCH", body: "{}" }))).status, 401);
@@ -167,7 +167,7 @@ test("2.3 PATCH fleet: success, origin retired (writable), anonymous 401", async
   }
 });
 
-test("2.3 PATCH member: success, origin retired (writable), anonymous 401", async () => {
+test("2.3 PATCH member: success, platform-origin 409, anonymous 401", async () => {
   const { server, db } = mount();
   const base = await ready(server);
   try {
@@ -186,9 +186,8 @@ test("2.3 PATCH member: success, origin retired (writable), anonymous 401", asyn
     assert.deepEqual(updated.cadence, { cron: "0 10 * * *" });
     assert.deepEqual(updated.kpiSlots, [{ key: "k", label: "K" }]);
 
-    // origin is retired — the platform-origin fleet's post is writable too.
-    const platWrite = await fetch(`${base}/api/fleets/${plat.id}/members/${pm.id}`, as("alice@x", { method: "PATCH", body: JSON.stringify({ harness: "acp-claude-code" }) }));
-    assert.equal(platWrite.status, 200);
+    const denied = await fetch(`${base}/api/fleets/${plat.id}/members/${pm.id}`, as("alice@x", { method: "PATCH", body: JSON.stringify({ harness: "x" }) }));
+    assert.equal(denied.status, 409);
 
     assert.equal((await fetch(`${base}/api/fleets/${facet.id}/members/${m.id}`, as(null, { method: "PATCH", body: "{}" }))).status, 401);
   } finally {
@@ -196,7 +195,7 @@ test("2.3 PATCH member: success, origin retired (writable), anonymous 401", asyn
   }
 });
 
-test("2.3 answer a decision: success, origin retired (writable), anonymous 401", async () => {
+test("2.3 answer a decision: success, platform-origin 409, anonymous 401", async () => {
   const { server, db } = mount();
   const base = await ready(server);
   try {
@@ -213,9 +212,8 @@ test("2.3 answer a decision: success, origin retired (writable), anonymous 401",
     // A second answer is a 409 (first resolution wins).
     assert.equal((await fetch(`${base}/api/fleets/${facet.id}/decisions/${d.id}/answer`, as("alice@x", { method: "POST", body: JSON.stringify({ choice: "reject" }) }))).status, 409);
 
-    // origin is retired — a platform-origin fleet's decision answers normally.
-    const platAnswer = await fetch(`${base}/api/fleets/${plat.id}/decisions/${pd.id}/answer`, as("alice@x", { method: "POST", body: JSON.stringify({ choice: "approve" }) }));
-    assert.equal(platAnswer.status, 200);
+    const denied = await fetch(`${base}/api/fleets/${plat.id}/decisions/${pd.id}/answer`, as("alice@x", { method: "POST", body: JSON.stringify({ choice: "x" }) }));
+    assert.equal(denied.status, 409);
 
     assert.equal((await fetch(`${base}/api/fleets/${facet.id}/decisions/${d.id}/answer`, as(null, { method: "POST", body: "{}" }))).status, 401);
   } finally {
@@ -235,8 +233,8 @@ test("2.4 console view model: executor null and no running status for a fresh fl
     assert.equal(team.state, "ready");
     for (const m of team.data.members) {
       assert.notEqual(m.status, "on_duty", "a post must not read as running");
-      assert.equal(m.status, "no_executor");
-      assert.equal(m.statusReason, "no_executor_attached");
+      assert.equal(m.status, "vacant");
+      assert.equal(m.statusReason, "no_executor");
     }
   } finally {
     await close(server);
@@ -277,20 +275,29 @@ test("3.3 the console organization facts are stable across a re-read (same store
 // ── 4.1 fleet workspace declaration (openspec: shared-agent-workspace) ───────
 test("4.1 fleet workspace: create carries {root,members}, update sets/clears, read returns it; absent => null", () => {
   const db = createFleetDatabase({ file: path.join(mkdtempSync(path.join(tmp, "db-")), "fleets.db") });
+  // No workspace at create → null (byte-identical to legacy fleets).
   const plain = db.createFleet({ id: "f-plain", name: "Plain", ownerEmail: "o@t" });
   assert.equal(plain.workspace, null);
+
+  // Workspace declared at create → returned verbatim.
   const ws = { root: "/srv/team", members: ["a1", "a2"] };
   const made = db.createFleet({ id: "f-ws", name: "WS", ownerEmail: "o@t", workspace: ws });
   assert.deepEqual(made.workspace, ws);
   assert.deepEqual(db.getFleet("f-ws").workspace, ws);
-  const ws2 = { root: "host.example:15730/srv", members: ["a1"] };
+
+  // Update can add/replace the workspace.
+  const ws2 = { root: "100.64.0.2:15730/srv", members: ["a1"] };
   db.updateFleet("f-plain", { workspace: ws2 });
   assert.deepEqual(db.getFleet("f-plain").workspace, ws2);
+
+  // Update with null clears it (member fleet no longer shares a disk).
   db.updateFleet("f-ws", { workspace: null });
   assert.equal(db.getFleet("f-ws").workspace, null);
 });
 
-// 4.1 (integration): the declared disk enforces claim mutual exclusion.
+// 4.1 (integration): a fleet's workspace disk enforces claim mutual exclusion
+// across its members — the declaration is real, not cosmetic. Uses the real
+// fd-workspace-service when importable (skips otherwise).
 test("4.1 fleet workspace: members claim mutually exclusively on the declared disk", async (t) => {
   const { spawn, spawnSync } = await import("node:child_process");
   const PY = process.env.FD_WS_PYTHON || "python3";
@@ -299,51 +306,14 @@ test("4.1 fleet workspace: members claim mutually exclusively on the declared di
     return;
   }
   const disk = mkdtempSync(path.join(tmp, "ws-"));
-  const port = 15992;
+  const port = 15991;
   const svc = spawn(PY, ["-m", "fd_workspace_mcp.service", "--listen", `127.0.0.1:${port}`, "--single", disk], { stdio: "ignore" });
   try {
     for (let i = 0; i < 40; i++) { try { if ((await fetch(`http://127.0.0.1:${port}/healthz`)).ok) break; } catch { /* not up */ } await new Promise((r) => setTimeout(r, 150)); }
-    const claim = (holder) => fetch(`http://127.0.0.1:${port}/v1/claim/unit-Y`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ holder }), signal: AbortSignal.timeout(5000) }).then((r) => r.status);
-    assert.equal(await claim("member-1"), 200);
-    assert.equal(await claim("member-2"), 409);
+    const claim = (holder) => fetch(`http://127.0.0.1:${port}/v1/claim/unit-X`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ holder }), signal: AbortSignal.timeout(5000) }).then((r) => r.status);
+    assert.equal(await claim("member-1"), 200, "first fleet member claims");
+    assert.equal(await claim("member-2"), 409, "second fleet member denied — mutual exclusion on the fleet's disk");
   } finally {
     svc.kill("SIGKILL");
-  }
-});
-
-// ── from-pack visibility (fleet-from-private-pack) ──────────────────────────
-test("from-pack refuses a stranger's private pack with the market's not-found", async () => {
-  const manifest = {
-    name: "私有团队模板",
-    fleet: { name: "私有团队", members: [{ ref: "lead", title: "主编", target: { kind: "existing-persona", id: "lead-persona" } }] },
-  };
-  const packs = new Map([
-    ["pack-private", { id: "pack-private", visibility: "private", author_email: "owner@x", manifest }],
-    ["pack-public", { id: "pack-public", visibility: "public", author_email: "owner@x", manifest }],
-  ]);
-  const registry = {
-    packRowPublic: (id) => packs.get(id) ?? null,
-    versions: (id) => (packs.has(id) ? [{ version: 1 }] : []),
-    getVersion: (id) => (packs.has(id) ? { version: 1, manifest: packs.get(id).manifest } : null),
-    visibleTo: (pack, user, { admin = false } = {}) =>
-      !!pack && (pack.visibility !== "private" || (!!user && (pack.author_email === user.email || admin))),
-  };
-  const { server } = mount({ registry });
-  const base = await ready(server);
-  try {
-    // Stranger: same not-found as an absent pack, nothing written.
-    const denied = await fetch(`${base}/api/fleets/from-pack`, as("stranger@x", { method: "POST", body: JSON.stringify({ packId: "pack-private" }) }));
-    assert.equal(denied.status, 404);
-    assert.match((await denied.json()).error, /not found/i);
-
-    // Owner: allowed.
-    const owner = await fetch(`${base}/api/fleets/from-pack`, as("owner@x", { method: "POST", body: JSON.stringify({ packId: "pack-private" }) }));
-    assert.equal(owner.status, 201);
-
-    // Public packs stay open to everyone.
-    const pub = await fetch(`${base}/api/fleets/from-pack`, as("stranger@x", { method: "POST", body: JSON.stringify({ packId: "pack-public" }) }));
-    assert.equal(pub.status, 201);
-  } finally {
-    await close(server);
   }
 });

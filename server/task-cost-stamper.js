@@ -52,10 +52,7 @@ function computedValue(tokens, rates) {
   if (!tokens || !rates) return null;
   const cost = estimateTurnCost(tokens, rates);
   if (!cost) return null;
-  const valueUsd = cost.inputUsd + cost.outputUsd + cost.cacheWriteUsd + cost.cacheReadUsd;
-  // A component with tokens but no price is NOT a zero: the sum is a partial
-  // figure and must not be labelled `price_table` (that would read as complete).
-  return { valueUsd, partial: cost.partial, missing: cost.missing, free: cost.free };
+  return cost.inputUsd + cost.outputUsd + cost.cacheWriteUsd + cost.cacheReadUsd;
 }
 
 export async function stampTaskCosts({
@@ -101,23 +98,11 @@ export async function stampTaskCosts({
     // we already proved must not be downgraded to unknown just because it is
     // no longer re-derivable.
     const settledUsd = usd ?? (previous?.basis === "gateway_actual" ? previous.usd : null);
+    const basis = settledUsd !== null ? "gateway_actual" : "price_table";
 
     const model = card.model ?? card.flow?.model ?? env.DEFAULT_MODEL ?? null;
-    const computed = computedValue(tokens, ratesOf(model));
-    const valueUsd = computed === null ? null : computed.valueUsd;
-    // `partial` means at least one token-bearing component had no price, so the
-    // sum must not be presented as a complete price-table figure. `free` is an
-    // explicit all-zero price (genuinely free), not a missing one.
-    const finalBasis =
-      settledUsd !== null
-        ? "gateway_actual"
-        : computed === null
-          ? "unknown"
-          : computed.partial
-            ? "partial"
-            : computed.free
-              ? "free"
-              : "price_table";
+    const valueUsd = computedValue(tokens, ratesOf(model));
+    const finalBasis = settledUsd !== null ? "gateway_actual" : valueUsd === null ? "unknown" : "price_table";
 
     if (
       previous &&
@@ -134,12 +119,12 @@ export async function stampTaskCosts({
       usd: settledUsd,
       valueUsd,
       basis: finalBasis,
-      source: settledUsd !== null ? "sub2api" : computed === null ? null : computed.partial ? "partial" : "price_table",
+      source: settledUsd !== null ? "sub2api" : valueUsd === null ? null : "price_table",
       reason:
         settledUsd !== null
           ? null
-          : computed?.partial
-            ? `partial: no price for ${computed.missing.join(", ")}`
+          : basis === "price_table"
+            ? SETTLED_USD_REASON
             : SETTLED_USD_REASON,
       inputTokens: tokens.input,
       outputTokens: tokens.output,

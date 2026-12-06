@@ -65,14 +65,7 @@ function shapeOk(kind, draft) {
 }
 
 export function createStudioDraftRoutes(app, ctx = null, { fetchImpl = fetch } = {}) {
-  // Two hosts mount this bridge. 壹座's auth middleware fills `req.user`;
-  // the facet host has no such middleware and hands its own resolver in
-  // (`/api/whoami`'s one) — reading only `req.user` made every facet draft a
-  // 401 even for a signed-in author (found live 2026-12-01).
-  const resolveUser = (req) =>
-    req.user ??
-    (typeof ctx?.resolveUser === "function" ? ctx.resolveUser(req) : null) ??
-    (ctx?.authEnabled ? null : { email: ctx?.cellUserEmail || "owner@local", groups: [] });
+  const resolveUser = (req) => req.user ?? (ctx?.authEnabled ? null : { email: ctx?.cellUserEmail || "owner@local", groups: [] });
   const router = Router();
 
   router.post("/draft", async (req, res) => {

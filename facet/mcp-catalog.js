@@ -96,16 +96,6 @@ export function registerFacetMcpRoutes(app, {
           // tool_list 或历史字段 numTools，这里投影成总数；未知保持 null（不编 0）。
           toolCount: e.numTools ?? (Array.isArray(e.toolList) ? e.toolList.length : null),
         };
-        // Aggregated face entries (openspec: pack-face-references 4.3) are
-        // labelled as what they are — an aggregation of member backends, not a
-        // backend server. Only face entries gain these keys; server cards stay
-        // byte-identical.
-        if (e.kind === "face") {
-          row.kind = "face";
-          row.aggregated = true;
-          row.members = Array.isArray(e.members) ? e.members : [];
-          row.aliasCount = e.aliasCount ?? (Array.isArray(e.toolList) ? e.toolList.length : null);
-        }
         // converge-line-identity-and-keys 5.3/8.4: carry **which stored credential**
         // this server needs. Without it the per-line declaration chain dies here —
         // the registry already exposes `metadata.credential_ref` (registry-bridge
@@ -176,10 +166,12 @@ export function registerFacetMcpRoutes(app, {
   // answers empty rather than the whole 705-tool inventory — this endpoint
   // must not become a back door around "the card list payload carries no tool
   // surface".
-  // The tool search itself, shared by its own route and the cross-species
-  // fan-out (add-cross-species-catalog-search): one predicate, two callers —
-  // a term that finds a tool here must find it there too.
-  const searchTools = (needle, viewer, locale) => {
+  app.get("/api/mcp-catalog/tools", async (req, res) => {
+    if (typeof refreshFn === "function") await refreshFn().catch(() => {});
+    const needle = String(req.query.q ?? "").trim().toLowerCase();
+    if (!needle) return res.json({ results: [] });
+    const viewer = resolveUser(req);
+    const locale = requestLocale(req);
     const results = [];
     for (const entry of entriesFn()) {
       if (!visibleTo(entry, viewer)) continue;
@@ -198,14 +190,7 @@ export function registerFacetMcpRoutes(app, {
         results.push(row);
       }
     }
-    return results;
-  };
-
-  app.get("/api/mcp-catalog/tools", async (req, res) => {
-    if (typeof refreshFn === "function") await refreshFn().catch(() => {});
-    const needle = String(req.query.q ?? "").trim().toLowerCase();
-    if (!needle) return res.json({ results: [] });
-    res.json({ results: searchTools(needle, resolveUser(req), requestLocale(req)) });
+    res.json({ results });
   });
 
   // Per-server depth view (add-facet-infra-pages): tool surface + provenance.
@@ -241,14 +226,6 @@ export function registerFacetMcpRoutes(app, {
       deployment: entry.deployment ?? null,
       tags: Array.isArray(entry.tags) ? entry.tags : [],
     };
-    // Face depth surface is the alias set (openspec: pack-face-references 4.3);
-    // the tools above already come from the face entry's aliases.
-    if (entry.kind === "face") {
-      row.kind = "face";
-      row.aggregated = true;
-      row.members = Array.isArray(entry.members) ? entry.members : [];
-      row.aliasCount = entry.aliasCount ?? (Array.isArray(entry.toolList) ? entry.toolList.length : null);
-    }
     const ann = projected(entry.annotations, locale);
     if (ann) row.annotation = ann;
     res.json(row);
@@ -287,22 +264,7 @@ export function registerFacetMcpRoutes(app, {
     }
   });
 
-  // Skills search, the tool search's mirror: match the same fields the skills
-  // card renders (annotation name/summary, display name, description, tags).
-  const searchSkills = (needle, viewer, locale) => {
-    const out = [];
-    for (const row of listSkills(skillsFn(), viewer, locale)) {
-      const ann = row.annotation ?? {};
-      const haystack = [row.name, row.displayName, row.description, ann.name ?? "", ann.summary ?? "", (row.tags ?? []).join(" ")]
-        .join("\n")
-        .toLowerCase();
-      if (!haystack.includes(needle)) continue;
-      out.push(row);
-    }
-    return out;
-  };
-
-  return { listVisible, listSkills, visibleTo, internalRead, searchTools, searchSkills };
+  return { listVisible, listSkills, visibleTo, internalRead };
 }
 
 // Boot wiring: start the bridge's TTL refresh against the real registry and

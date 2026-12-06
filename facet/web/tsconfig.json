@@ -9,7 +9,6 @@
     "skipLibCheck": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "resolveJsonModule": true,
     "types": ["vite/client"],
     "paths": {
       "@/*": ["../../web/src/*"]

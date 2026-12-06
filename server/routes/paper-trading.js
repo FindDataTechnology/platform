@@ -17,7 +17,6 @@
 
 import * as paperTradingCredentials from "../../paper-trading-credentials.js";
 import { findMarketMcpEntry } from "../../extension-store.js";
-import { publicError } from "../../lib/error-redaction.js";
 
 function identity(req) {
   return req.ssoUser || req.user || null;
@@ -97,7 +96,7 @@ export function registerPaperTradingRoutes(ctx) {
     }
     connectionPayload(identity(req)?.email ?? null).then(
       (payload) => res.json(payload),
-      (e) => res.status(500).json(publicError(e, { message: "failed to resolve the service origin" })),
+      (e) => res.status(500).json({ error: e?.message || "failed to resolve the service origin" }),
     );
   });
 
@@ -147,7 +146,7 @@ export function registerPaperTradingRoutes(ctx) {
     paperTradingCredentials.disconnect(email);
     connectionPayload(email).then(
       (payload) => res.json({ ok: true, ...payload }),
-      (e) => res.status(500).json(publicError(e, { message: "failed to resolve the service origin" })),
+      (e) => res.status(500).json({ error: e?.message || "failed to resolve the service origin" }),
     );
     reapplyProfile(ctx, email, user?.groups ?? null);
   });

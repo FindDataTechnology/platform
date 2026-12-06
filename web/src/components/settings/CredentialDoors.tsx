@@ -52,7 +52,7 @@ const STATE_STATUS: Record<UiState, StatusKind> = {
   connected: "running",
   stale: "failed",
   missing: "waiting",
-  unknown: "unknown",
+  unknown: "neutral",
 };
 
 function uiState(connection: Connection | undefined): UiState {

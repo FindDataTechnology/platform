@@ -10,42 +10,30 @@
 // surfaces: a user's ~/.claude vs a runner-private workspace plus the ACP
 // session wire).
 //
-// Path ownership (preserve-acp-workspace-agent-writes): the workspace is
-// BOTH the platform's materialization surface AND the agent's own session
-// cwd — the agent writes CLAUDE.md notes and puts skills under .claude/skills/
-// as normal workflow. Layout discipline therefore splits ownership:
-//   CLAUDE.md    — persona lives in a managed block (`facet:instructions:<packId>`);
-//                  bytes outside the block are agent-authored and untouched.
-//   .claude/skills/ — platform skills are tracked in .facet-skills.json;
-//                  only directories listed there are deleted on re-materialize.
-//                  Agent-authored skills (not in the manifest) survive restarts.
-//   data/        — never removed (same as dsh home).
-//   All other files in workspace — never touched by materialization.
+// Layout discipline mirrors compose.js's home discipline: the persona file
+// and the skills root are overwritten per materialization (an upgrade
+// replaces the pack's own content), the data workspace is never removed, and
+// the tree falls under the same uid-ownership guard — a runner-written tree
+// is owned by the child runtime's identity, whatever harness that is.
 
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ensureHomeOwnership } from "./compose.js";
-import { canonicalHarnessId, getHarness, moduleTarget } from "../lib/harness-catalog.js";
-import {
-  FACET_MODULE_KINDS,
-  moduleEntries,
-  moduleFilePath,
-  moduleMarker,
-  renderModuleEntry,
-  upsertModuleBlock,
-} from "../lib/harness-modules.js";
 
 // The SAME suffix the dsh persona preset row carries (compose.js — one
 // composition voice across harnesses). Both literals must stay in lockstep;
 // the materializer suite trips the drift by reading compose.js's source.
 const SERVING_SUFFIX = "\n\nYou are serving as a standing A2A agent service; answer in text.";
 
-// The layout each harness name maps to (design D5). Names resolve through the
-// canonical harness catalog (openspec: unify-harness-capability-domain); a
-// harness this runner hosts but whose catalog record declares no layout serves
-// bare with the gap named, never pretending content landed.
+// The layout each harness name maps to (design D5). Names are the SAME keys
+// AGENT_RUNNER_ACP_COMMANDS allowlists — a harness this runner hosts but no
+// layout maps serves bare with the gap named, never pretending content
+// landed. v1 maps the one ACP harness in production; the table is the only
+// thing a new harness layout touches.
+const LAYOUTS = new Map([["acp-claude-code", "claude-code"]]);
+
 export function acpLayoutFor(harnessName) {
-  return getHarness(harnessName)?.execute?.layout ?? null;
+  return LAYOUTS.get(String(harnessName || "")) ?? null;
 }
 
 // Materialize `<homeRoot>/ws/<agentKey>/` for one ACP-harness deployment.
@@ -90,48 +78,16 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
   // (settingSources ["user","project","local"]), so CLAUDE.md in the session
   // cwd IS the persona channel; skills land as native Agent Skills under
   // .claude/skills/<name>/SKILL.md — a near-identity copy of the pack rows.
-  //
-  // Persona writes into a managed block, not the whole file: the workspace
-  // is also the agent's own cwd, so it may write notes into CLAUDE.md.
-  // upsertModuleBlock replaces only the facet:instructions:<packId> block,
-  // preserving bytes outside it (task 1.1).
   const name = entry.name || descriptor.agentName || null;
   const persona = descriptor.persona || name;
-  const packId = descriptor.packId ?? "pack";
   if (persona) {
-    const claudeMd = path.join(workspace, "CLAUDE.md");
-    // One-time migration: old form (whole file = persona, no marker) →
-    // block form. Detect by checking if the file exists and lacks our marker.
-    let current = "";
-    try { current = readFileSync(claudeMd, "utf8"); } catch (err) { if (err?.code !== "ENOENT") throw err; }
-    const marker = moduleMarker("instructions", packId);
-    const blockText = `<!-- ${marker}:begin -->\n## Persona\n\n${persona}${SERVING_SUFFIX}${memoryDiscipline ?? ""}\n<!-- ${marker}:end -->\n`;
-    if (current && !current.includes(`<!-- ${marker}:begin -->`)) {
-      // Old shape: entire file was persona. Replace with block form.
-      writeFileSync(claudeMd, blockText);
-    } else {
-      writeFileSync(claudeMd, upsertModuleBlock(current, marker, blockText));
-    }
+    writeFileSync(path.join(workspace, "CLAUDE.md"), `${persona}${SERVING_SUFFIX}${memoryDiscipline ?? ""}`);
   } else {
     log.warn(`[agent-runner] no persona for ${agentKey}; the ACP harness runs on its bare preset`);
   }
 
-  // Skills: only delete platform-owned subdirectories, never the whole root.
-  // A manifest file (.facet-skills.json) tracks which dirs the platform wrote;
-  // on re-materialize we delete only those, preserving agent-authored skills
-  // (task 2.1).
   const skillsRoot = path.join(workspace, ".claude", "skills");
-  const manifestPath = path.join(skillsRoot, ".facet-skills.json");
-  const previousOwned = new Set();
-  try {
-    const raw = JSON.parse(readFileSync(manifestPath, "utf8"));
-    if (Array.isArray(raw)) for (const n of raw) previousOwned.add(String(n));
-  } catch { /* first materialize or corrupt manifest — nothing to clean */ }
-  for (const oldName of previousOwned) {
-    rmSync(path.join(skillsRoot, oldName), { recursive: true, force: true });
-  }
-  mkdirSync(skillsRoot, { recursive: true });
-  const currentOwned = [];
+  rmSync(skillsRoot, { recursive: true, force: true });
   for (const skillPath of descriptor.skills ?? []) {
     const skillName = String(skillPath).split("/").pop();
     const body = skillContents?.[skillPath];
@@ -141,64 +97,9 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
     const dir = path.join(skillsRoot, skillName);
     mkdirSync(dir, { recursive: true });
     writeFileSync(path.join(dir, "SKILL.md"), body);
-    currentOwned.push(skillName);
   }
-  writeFileSync(manifestPath, JSON.stringify(currentOwned));
 
-  const unmappedModules = materializeDeclaredModules({
-    workspace, descriptor, harnessName, log,
-  });
-
-  return { workspace, dataDir, dataQuotaMb, unmapped: [], unmappedModules, layout };
-}
-
-// §6: the four declaration-only module kinds, into the landing spots the
-// harness catalog names. Modules land in the private workspace (never the
-// user's home — a hosted deployment has no user home to write to), so the
-// declared `~/…` spot is re-rooted under `workspace/` and keeps its tail. A
-// kind the harness declares no spot for is NAMED, never guessed: the same
-// honesty rule the CLI applies, because a silently dropped module is a pack
-// that reads different in the cloud than on the user's machine.
-function materializeDeclaredModules({ workspace, descriptor, harnessName, log }) {
-  // The descriptor itself carries the four sets (lib/agent-serving.js); a
-  // test fixture that only supplies them on a nested manifest still works.
-  const manifest = descriptor.packManifest ?? descriptor;
-  const harness = canonicalHarnessId(harnessName) ?? harnessName;
-  const packId = descriptor.packId ?? "pack";
-  const unmapped = [];
-  for (const kind of FACET_MODULE_KINDS) {
-    const entries = moduleEntries(manifest, kind);
-    if (entries.length === 0) continue;
-    const declared = moduleTarget(harness, kind);
-    if (!declared) {
-      unmapped.push(kind);
-      continue;
-    }
-    // `~/.claude/commands` → `<workspace>/.claude/commands`; the tail is the
-    // harness's own convention, which is what makes it native.
-    const rel = declared.startsWith("~/") ? declared.slice(2) : declared;
-    const target = path.join(workspace, rel);
-    try {
-      if (kind === "instructions") mkdirSync(path.dirname(target), { recursive: true });
-      else mkdirSync(target, { recursive: true });
-      for (const entry of entries) {
-        const file = moduleFilePath(kind, entry, target, harness);
-        const { marker, text } = renderModuleEntry(kind, entry, { packId, harness });
-        let current = "";
-        try { current = readFileSync(file, "utf8"); } catch (err) { if (err?.code !== "ENOENT") throw err; }
-        writeFileSync(file, upsertModuleBlock(current, marker, text));
-      }
-    } catch (err) {
-      // A module that cannot land must not sink the deployment: the agent is
-      // still useful without it, and the warning is the record.
-      unmapped.push(kind);
-      log.warn(`[agent-runner] ${kind} could not materialize for '${harnessName}': ${err?.message || err}`);
-    }
-  }
-  if (unmapped.length > 0) {
-    log.warn(`[agent-runner] harness '${harnessName}' declares no location for ${unmapped.join(", ")} — those modules did not land`);
-  }
-  return unmapped;
+  return { workspace, dataDir, dataQuotaMb, unmapped: [], layout };
 }
 
 // One ACP wire row per registry MCP reference — the http branch of the

@@ -161,5 +161,4 @@ const EXPECTED_ROUTES = [
   "POST /api/packs/:id/subscribe",
   "DELETE /api/packs/:id/subscribe",
   "GET /api/packs/subscriptions/updates",
-  "GET /api/packs/subscriptions/mine",
 ];

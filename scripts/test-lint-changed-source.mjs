@@ -77,22 +77,10 @@ test("the red is about the range's bytes, not about the worktree", (t) => {
 
 test("a clean range stays green", () => {
   // The negative control. Without it, "always red" would satisfy the first test.
-  //
-  // The range must be clean BY CONSTRUCTION, not by luck: the old `--skip=20`
-  // walked back twenty commits and judged whatever happened to sit there — in
-  // the public snapshot history that landed on a tree with unrelated lint debt
-  // (2026-12-01: CI red on a commit nobody had touched). Pick the most recent
-  // commit that changed no lintable file at all, so the range is empty for the
-  // gate and stays green whatever the surrounding history looks like.
-  const lintable = /\.(?:[cm]?[jt]sx?)$/;
-  let clean = "";
-  for (const sha of execFileSync("git", ["rev-list", "-n", "60", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim().split("\n")) {
-    const files = execFileSync("git", ["diff-tree", "--no-commit-id", "--name-only", "-r", sha], { cwd: ROOT, encoding: "utf8" }).trim().split("\n").filter(Boolean);
-    if (files.length && !files.some((f) => lintable.test(f))) { clean = sha; break; }
-  }
-  if (!clean) {
-    clean = execFileSync("git", ["rev-list", "-1", "--skip=20", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim();
-  }
+  const clean = execFileSync("git", ["rev-list", "-1", "--skip=20", "HEAD"], {
+    cwd: ROOT,
+    encoding: "utf8",
+  }).trim();
   const r = runGate(`${clean}~1..${clean}`);
   assert.equal(r.code, 0, `a clean range must not be red:\n${r.out.slice(-1500)}`);
 });

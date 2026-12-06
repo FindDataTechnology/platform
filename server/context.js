@@ -256,9 +256,6 @@ export function createAppContext(config) {
     // rewrite the watched mcp.patch.yml so cordis HMR hot-swaps dsh-mcp-client
     // (no process restart). Assigned by initDshAgent.
     dshUpdateMcp: null,
-    // Composition-time staleness guard (server.js): wraps a writeMcpPatch call
-    // so an unchanged patch with a child spawned on older bytes reloads.
-    composeMcpPatch: null,
     // The identity the effective profile is currently generated for (a cell's
     // user, or the last user whose bindings were applied). Resolves the
     // registry-credential lookup in writeMcpPatch; null = auth off / machine
@@ -323,23 +320,6 @@ export function createAppContext(config) {
         ws.send(msg);
       }
     }
-    // In-process subscribers (SSE streams that are not a WS client). Additive
-    // and best-effort: a throwing subscriber must not fail a broadcast.
-    for (const fn of ctx.eventSubscribers) {
-      try {
-        fn(data);
-      } catch {
-        /* a broken subscriber must not fail the fan-out */
-      }
-    }
-  };
-
-  // Subscribe to every broadcast for the cell's lifetime; returns an
-  // unsubscribe. Used by the fleet bridge's AG-UI SSE endpoint.
-  ctx.eventSubscribers = new Set();
-  ctx.subscribe = (fn) => {
-    ctx.eventSubscribers.add(fn);
-    return () => ctx.eventSubscribers.delete(fn);
   };
 
   // ── Per-viewer delivery (add-session-ownership) ───────────────────────────

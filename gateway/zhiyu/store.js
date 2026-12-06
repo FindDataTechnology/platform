@@ -76,23 +76,6 @@ export function createZhiyuStore({ file }) {
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'account_id'`).get()) {
     db.exec(`ALTER TABLE zy_rooms ADD COLUMN account_id TEXT`);
   }
-  // Room→team binding (bridge-room-conclusions-to-team-decisions): a room MAY
-  // declare the fleet it serves. NULL = unbound (every pre-change room): it has
-  // no write path to any team and offers no promotion action.
-  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'fleet_id'`).get()) {
-    db.exec(`ALTER TABLE zy_rooms ADD COLUMN fleet_id TEXT`);
-  }
-
-  // Reverse trace of the room→decision bridge: which conclusions this room has
-  // already promoted, and to which decision item. One row per (room, seq) —
-  // repeated promotion overwrites the id, never duplicates the ledger.
-  db.exec(`CREATE TABLE IF NOT EXISTS zy_room_decision_promotions (
-    room_id TEXT NOT NULL,
-    seq INTEGER NOT NULL,
-    decision_id TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    PRIMARY KEY (room_id, seq)
-  )`);
 
   // Members: the authorization carrier (D-D). kind user|facade|agent; ref is
   // the email (user), deployment ref pack:agent:deployer (facade), or
@@ -344,16 +327,6 @@ export function createZhiyuStore({ file }) {
   // rows older than N days". The primary key already covers (room_id, seq);
   // this one keeps the age filter off a full scan.
   db.exec(`CREATE INDEX IF NOT EXISTS idx_zy_room_messages_kind_created ON zy_room_messages (kind, created_at)`);
-  // Request-level idempotency (fix-zhiyu-room-message-idempotency): a client
-  // retry reuses its clientMsgId, so at most one row exists per
-  // (room, sender, key). Partial index: keyless rows (all legacy callers) are
-  // never deduped. NULLs are distinct in SQLite, but the WHERE keeps it explicit.
-  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_room_messages') WHERE name = 'client_msg_id'`).get()) {
-    db.exec(`ALTER TABLE zy_room_messages ADD COLUMN client_msg_id TEXT`);
-  }
-  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_zy_room_messages_client_msg
-    ON zy_room_messages (room_id, sender_member_id, client_msg_id)
-    WHERE client_msg_id IS NOT NULL`);
   // Per-seat read position (openspec: add-caas-delivery-contract).
   //
   // WHY A SECOND TABLE and not a column on zy_room_messages: read state is
@@ -423,14 +396,7 @@ export function createZhiyuStore({ file }) {
       `SELECT * FROM zy_room_members WHERE room_id = ? AND kind = ? AND ref = ?`,
     ),
     membersByRoom: db.prepare(
-      // ORDER BY joined_at, rowid — not `id`: members added in the same
-      // millisecond (seedRoom-style loops, batch joins) share joined_at, and
-      // `id` is a random text PK, so ordering ties by id made the roster order
-      // arbitrary. The commander's host seat is seats[0], so an arbitrary tie
-      // made a self-answer settle against a different seat run to run
-      // (test-zhiyu-commander flaked advisor↔assessor). rowid is insertion
-      // order: the first-added seat is the stable, intended host.
-      `SELECT * FROM zy_room_members WHERE room_id = ? ORDER BY joined_at, rowid`,
+      `SELECT * FROM zy_room_members WHERE room_id = ? ORDER BY joined_at, id`,
     ),
     inviteById: db.prepare(`SELECT * FROM zy_room_invites WHERE id = ?`),
     inviteByIdem: db.prepare(`SELECT * FROM zy_room_invites WHERE idem_key = ?`),
@@ -504,9 +470,6 @@ export function createZhiyuStore({ file }) {
       // every room created through the pre-existing paths). Provenance, not an
       // authority gate — authorization still runs over membership rows.
       accountId: r.account_id ?? null,
-      // bridge-room-conclusions-to-team-decisions: the team this room serves.
-      // NULL = unbound — the pre-change behaviour for every plain room.
-      fleetId: r.fleet_id ?? null,
       // zhiyu-room-session-scope: NULL and "shared" are the same thing — the
       // pre-change behaviour. Only the literal "per-sender" switches memory
       // partitioning, so an unrecognised value degrades to shared rather than
@@ -564,14 +527,14 @@ export function createZhiyuStore({ file }) {
     },
 
     // ── Rooms ────────────────────────────────────────────────────────────────
-    roomCreate({ title, ownerEmail, idleMinutes = 15, sourceSession = null, replyCap = null, accountId = null, fleetId = null }) {
+    roomCreate({ title, ownerEmail, idleMinutes = 15, sourceSession = null, replyCap = null, accountId = null }) {
       const roomId = id("zy");
       const ts = now();
       db.prepare(
         `INSERT INTO zy_rooms
-          (id, title, owner_email, status, reply_cap, idle_minutes, source_session, account_id, fleet_id, last_activity_at, created_at)
-         VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(roomId, title ?? "", ownerEmail, replyCap, idleMinutes, sourceSession, accountId, fleetId, ts, ts);
+          (id, title, owner_email, status, reply_cap, idle_minutes, source_session, account_id, last_activity_at, created_at)
+         VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)`,
+      ).run(roomId, title ?? "", ownerEmail, replyCap, idleMinutes, sourceSession, accountId, ts, ts);
       return roomPublic(q.roomById.get(roomId));
     },
     roomGet(roomId) {
@@ -631,29 +594,6 @@ export function createZhiyuStore({ file }) {
     roomSetProactiveGreeting(roomId, enabled) {
       db.prepare(`UPDATE zy_rooms SET proactive_greeting = ? WHERE id = ?`).run(enabled ? 1 : 0, roomId);
       return roomPublic(q.roomById.get(roomId));
-    },
-    // ── Room→decision bridge (bridge-room-conclusions-to-team-decisions) ────
-    // Reverse trace: the room answers "which conclusion went to which decision".
-    // Idempotent per (room, seq) — a repeated promotion keeps one row.
-    roomDecisionPromotionRecord({ roomId, seq, decisionId }) {
-      db.prepare(
-        `INSERT INTO zy_room_decision_promotions (room_id, seq, decision_id, created_at)
-         VALUES (?, ?, ?, ?)
-         ON CONFLICT(room_id, seq) DO UPDATE SET decision_id = excluded.decision_id`,
-      ).run(roomId, Number(seq), decisionId, now());
-      return this.roomDecisionPromotion(roomId, seq);
-    },
-    roomDecisionPromotion(roomId, seq) {
-      const r = db
-        .prepare(`SELECT * FROM zy_room_decision_promotions WHERE room_id = ? AND seq = ?`)
-        .get(roomId, Number(seq));
-      return r && { roomId: r.room_id, seq: r.seq, decisionId: r.decision_id, createdAt: r.created_at };
-    },
-    roomDecisionPromotions(roomId) {
-      return db
-        .prepare(`SELECT * FROM zy_room_decision_promotions WHERE room_id = ? ORDER BY seq`)
-        .all(roomId)
-        .map((r) => ({ roomId: r.room_id, seq: r.seq, decisionId: r.decision_id, createdAt: r.created_at }));
     },
     roomTransferOwner(roomId, email) {
       db.prepare(`UPDATE zy_rooms SET owner_email = ? WHERE id = ?`).run(email, roomId);
@@ -1453,25 +1393,14 @@ export function createZhiyuStore({ file }) {
     // seq allocation is max+1 inside the same write statement's transaction —
     // better-sqlite3 is synchronous single-writer, so two appends can never
     // interleave a seq.
-    messageAppend({ roomId, kind, senderMemberId = null, fromAgent = 0, visibility = "shared", content = "", meta = null, provenance = null, replyToSeq = null, createdAt = null, clientMsgId = null }) {
+    messageAppend({ roomId, kind, senderMemberId = null, fromAgent = 0, visibility = "shared", content = "", meta = null, provenance = null, replyToSeq = null, createdAt = null }) {
       const appendTx = db.transaction(() => {
-        // A client retry reuses clientMsgId: return the first row instead of
-        // appending a second one (and re-dispatching / re-billing its turn).
-        if (clientMsgId != null) {
-          const existing = db
-            .prepare(
-              `SELECT seq FROM zy_room_messages
-               WHERE room_id = ? AND sender_member_id IS ? AND client_msg_id = ?`,
-            )
-            .get(roomId, senderMemberId, clientMsgId);
-          if (existing) return { seq: existing.seq, duplicate: true };
-        }
         const seq = q.maxSeq.get(roomId).m + 1;
         const ts = createdAt ?? now();
         db.prepare(
           `INSERT INTO zy_room_messages
-            (room_id, seq, kind, sender_member_id, from_agent, visibility, content, meta, provenance, reply_to_seq, created_at, client_msg_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            (room_id, seq, kind, sender_member_id, from_agent, visibility, content, meta, provenance, reply_to_seq, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ).run(
           roomId,
           seq,
@@ -1484,13 +1413,12 @@ export function createZhiyuStore({ file }) {
           provenance,
           replyToSeq,
           ts,
-          clientMsgId,
         );
-        return { seq, duplicate: false };
+        return seq;
       });
-      const { seq, duplicate } = appendTx();
+      const seq = appendTx();
       this.roomTouch(roomId);
-      return { seq, row: this.messageAt(roomId, seq), duplicate };
+      return { seq, row: this.messageAt(roomId, seq) };
     },
     messageAt(roomId, seq) {
       const m = db.prepare(`SELECT * FROM zy_room_messages WHERE room_id = ? AND seq = ?`).get(roomId, seq);

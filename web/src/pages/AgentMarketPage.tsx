@@ -19,7 +19,7 @@
 // through SURFACE_SLUG_ALIASES; `/packs?…` is redirected by the route layer and
 // keeps `deployCastPack=` so the Studio's deploy handoff still lands.
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Blocks, ExternalLink } from "lucide-react";
@@ -27,7 +27,7 @@ import { EmptyState } from "@/components/ui/states-kit";
 import { Button } from "@/components/ui/button";
 import { PageShell } from "@/components/ui/page-shell";
 import { Tabs } from "@/components/ui/tabs";
-import { loadAppConfig, useAppConfig } from "@/hooks/useAppConfig";
+import { useAppConfig } from "@/hooks/useAppConfig";
 import { hasBridgeHandoff } from "@/lib/pack-draft-bridge";
 import { PackMarketView } from "@/components/packs/PackMarketView";
 import { CopilotDockTrigger } from "@/components/CopilotDock";
@@ -38,7 +38,6 @@ import { MyPacksView } from "@/components/packs/MyPacksView";
 import { AgentRosterView } from "@/components/agents/AgentRosterView";
 import { PackDraftsView } from "@/components/packs/PackDraftsView";
 import { studioHref } from "@/lib/studio-origin";
-import { parseCrossDomainTrial, trialDetailPath } from "@/lib/trialHandoff";
 
 type Tab = "agents" | "tools" | "skills" | "plugins" | "mine";
 
@@ -66,7 +65,7 @@ export function AgentMarketPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { packMarketplace, configLoaded, resolvedLayout } = useAppConfig();
+  const { packMarketplace, resolvedLayout } = useAppConfig();
 
   // The visible set comes from the server-resolved layout; an older server (no
   // field) falls back to the full tab set. No tab is predicate-gated any more:
@@ -107,19 +106,7 @@ export function AgentMarketPage() {
   // deployCastPack deep link (add-supply-studio-migration 2.2): the supply
   // Studio hands the cast pack off here; the market opens its detail dialog
   // straight on it (install surface → from-template wizard → team page).
-  // `trial=1`/`v` are the trial handoff (fix-cross-domain-trial-handoff): the
-  // detail page is the consumer — the landing navigation must keep them.
-  const handoff = parseCrossDomainTrial(searchParams);
-  const deployCastPack = handoff?.packId;
-  const handoffSeeded = useRef(false);
-  const openDetail = (id: string) => {
-    if (!handoffSeeded.current && handoff && id === handoff.packId && (handoff.trial || handoff.version !== null)) {
-      handoffSeeded.current = true;
-      navigate(trialDetailPath(handoff));
-      return;
-    }
-    navigate(`/agents/${encodeURIComponent(id)}`);
-  };
+  const deployCastPack = searchParams.get("deployCastPack") ?? undefined;
 
   const selectTab = (tab: Tab) => {
     const next = new URLSearchParams(searchParams);
@@ -174,20 +161,7 @@ export function AgentMarketPage() {
         </div>
       }
       bodyClassName="pt-4"
-    >        {active === "agents" && !configLoaded && (
-          <EmptyState
-            icon={<Blocks className="h-5 w-5" />}
-            title={t("market.config.loadingTitle")}
-            hint={t("market.config.loadingBody")}
-            action={
-              <Button variant="outline" size="sm" onClick={() => void loadAppConfig(0, { resetBackoff: true })} data-testid="agent-market-config-retry">
-                {t("market.config.retry")}
-              </Button>
-            }
-          />
-        )}
-
-        {active === "agents" && configLoaded && packMarketplace === false && (
+    >        {active === "agents" && packMarketplace === false && (
           <EmptyState
             icon={<Blocks className="h-5 w-5" />}
             title={t("market.agents.unavailableTitle")}
@@ -202,7 +176,7 @@ export function AgentMarketPage() {
           />
         )}
 
-        {active === "agents" && configLoaded && packMarketplace && (
+        {active === "agents" && packMarketplace !== false && (
           <div data-testid="agent-market-panel-agents">
             {/* The marketplace is INTERNAL (drop-external-market-door): its
                 catalogue is this deployment's own market plane, so a button
@@ -236,17 +210,8 @@ export function AgentMarketPage() {
             </section>
             <PackMarketView
               initialDetailId={deployCastPack}
-              // Tiles, not a single column: the catalogue is 800+ cards wide and
-              // a one-column list asked the reader to scroll dozens of screens
-              // on a wide monitor (shell-space-ownership 4.2).
-              layout="tile"
-              // Facets in a closable rail: at 800+ cards the filter block is an
-              // auxiliary column, and closing it hands its width to the grid
-              // (shell-space-ownership 2.2). Without this the hook in
-              // PackMarketView is unreachable (`rail` is false for "top").
-              filters="rail"
               // The detail is a page now: the market lists, the page trades.
-              onOpenDetail={openDetail}
+              onOpenDetail={(id) => navigate(`/agents/${encodeURIComponent(id)}`)}
             />
           </div>
         )}
@@ -287,7 +252,7 @@ export function AgentMarketPage() {
               </h2>
               <PackDraftsView
                 onPublished={() => tabs.includes("agents") && selectTab("agents")}
-                onOpenChat={(target) => navigate(target ?? "/chat")}
+                onOpenChat={() => navigate("/chat")}
               />
             </section>
           </div>

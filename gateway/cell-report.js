@@ -28,12 +28,6 @@ const LABEL_MAX_CHARS = 64;
 const DETAIL_LIMITS = { deployments: 64, agents: 64, rejects: 64, str: 200 };
 const DETAIL_SOURCES = new Set(["manual", "cloud"]);
 const DETAIL_AGENT_STATES = new Set(["stopped", "starting", "serving", "draining", "crashed", "unknown"]);
-// Shared-workspace claim snapshots (openspec: shared-agent-workspace D4): a
-// claim is PURE metadata — which unit, who holds it, its tri-state, its age.
-// There is deliberately no content field in this vocabulary: file contents,
-// prompts and tool results can never be represented here.
-const DETAIL_CLAIM_STATES = new Set(["running", "stalled", "dead"]);
-const DETAIL_CLAIM_LIMIT = 256;
 
 function shapeWhitelisted(payload, allowed) {
   const out = {};
@@ -101,28 +95,6 @@ function sanitizeDetail(payload) {
   if (payload?.steward && typeof payload.steward === "object") {
     const s = { crashRestarts: cappedInt(payload.steward.crashRestarts), pullFailures: cappedInt(payload.steward.pullFailures) };
     if (s.crashRestarts != null || s.pullFailures != null) out.steward = s;
-  }
-  // Shared-workspace claims: { unit, holder, state, age } only. Any other key
-  // (and any content-shaped value) is dropped — the four allowed fields are the
-  // entire contract (see DETAIL_CLAIM_STATES; no content vocabulary exists).
-  if (Array.isArray(payload?.workspace_claims)) {
-    out.workspace_claims = payload.workspace_claims
-      .slice(0, DETAIL_CLAIM_LIMIT)
-      .map((c) => ({
-        unit: cappedStr(c?.unit),
-        holder: cappedStr(c?.holder),
-        state: DETAIL_CLAIM_STATES.has(c?.state) ? c.state : "unknown",
-        age: cappedInt(c?.age),
-      }))
-      .filter((c) => c.unit);
-  }
-  if (payload?.workspace && typeof payload.workspace === "object" && typeof payload.workspace.root === "string") {
-    out.workspace = {
-      root: cappedStr(payload.workspace.root),
-      members: Array.isArray(payload.workspace.members)
-        ? payload.workspace.members.slice(0, DETAIL_CLAIM_LIMIT).map((m) => cappedStr(m)).filter(Boolean)
-        : [],
-    };
   }
   return out;
 }
@@ -223,20 +195,7 @@ export function createDesiredFleetDoor({ appAuth, machines }) {
     if (!who) return res.status(401).json({ error: "steward credential required" });
     const row = machines?.get(who.did) ?? null;
     if (!row?.desired) return res.json({ version: 0, entries: [] });
-    // Shared workspace (openspec: shared-agent-workspace D2/2.1): the desired
-    // set MAY carry one workspace { root, members }. Pure config the machine
-    // pulls and applies locally — the cloud never drives the machine with it.
-    const desired = row.desired;
-    const out = { version: desired.version, entries: desired.entries ?? [], updatedAt: desired.at ?? null };
-    if (desired.workspace && typeof desired.workspace === "object" && typeof desired.workspace.root === "string") {
-      out.workspace = {
-        root: String(desired.workspace.root).slice(0, 512),
-        members: Array.isArray(desired.workspace.members)
-          ? desired.workspace.members.slice(0, 256).filter((m) => typeof m === "string" && m).map((m) => m.slice(0, 200))
-          : [],
-      };
-    }
-    return res.json(out);
+    return res.json({ version: row.desired.version, entries: row.desired.entries ?? [], updatedAt: row.desired.at ?? null });
   }
   return { handle };
 }

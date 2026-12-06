@@ -6,8 +6,7 @@
     "materials": "素材有什么",
     "mechanism": "怎么供给",
     "inventory": "素材目录",
-    "audience": "给谁用",
-    "capabilities": "能力域"
+    "audience": "给谁用"
   },
   "hero": {
     "title": "智能体要用的每一种素材，<br>都摆在这个广场上。",
@@ -150,14 +149,6 @@
       ],
       "cta": "从 /llms.txt 开始 →"
     }
-  },
-  "capabilities": {
-    "title": "能力域 · 整体解决方案",
-    "lead": "平台能做什么，一屏看全：每一块基础设施能力是一域，如实标出入口与边界；再往下才是可装的素材。",
-    "boundary": "边界",
-    "entry": "进入",
-    "internal": "内部能力",
-    "pointer": "看素材目录"
   },
   "footer": {
     "tagline": "人与 AI 共读的素材总览面",

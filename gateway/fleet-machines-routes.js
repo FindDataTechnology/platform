@@ -44,21 +44,6 @@ export function deriveMachineHealth(row, { now = Date.now, silenceMs = DEFAULT_S
   }
   const rejects = row?.detail?.merge?.rejects ?? [];
   if (rejects.length > 0) alerts.push({ kind: "merge_rejects", count: rejects.length });
-  // Shared-workspace claim health (openspec: shared-agent-workspace 2.4): a
-  // unit whose claim is stalled or dead is a real problem to surface — someone
-  // stopped heartbeating (stalled) or a holder died (dead) and the unit is
-  // stuck until TTL reclaims it. Zero outbound probing: read only what the
-  // machine already reported (row.detail.workspace_claims).
-  const claims = Array.isArray(row?.detail?.workspace_claims) ? row.detail.workspace_claims : [];
-  const unhealthy = claims.filter((c) => c && (c.state === "stalled" || c.state === "dead"));
-  if (unhealthy.length > 0) {
-    alerts.push({
-      kind: "workspace_claim",
-      stalled: unhealthy.filter((c) => c.state === "stalled").length,
-      dead: unhealthy.filter((c) => c.state === "dead").length,
-      units: unhealthy.slice(0, 8).map((c) => c.unit).filter(Boolean),
-    });
-  }
   return { silence, alerts, divergenceStreak, lastSeenAt };
 }
 

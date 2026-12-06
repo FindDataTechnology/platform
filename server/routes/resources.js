@@ -19,11 +19,9 @@ import * as bindings from "../../chart-bindings.js";
 import * as chartRefresh from "../../chart-refresh.js";
 import * as db from "../../db.js";
 import * as resources from "../../resources.js";
-import { publicErrorFor } from "../../lib/error-redaction.js";
 
 function errorResponse(res, err) {
-  const { status, body } = publicErrorFor(err);
-  res.status(status).json(body);
+  res.status(err.status || 500).json({ error: err.message, code: err.code || "error" });
 }
 
 function notFound(res) {
@@ -282,20 +280,8 @@ export function registerResourceRoutes(ctx) {
         args: body.args ?? {},
         map: body.map ?? null,
         note: typeof body.note === "string" ? body.note : null,
-        // A data-flow dashboard: the flow's cadence, scheduled by chart-refresh
-        // like any other bound chart (notification-and-dashboard-mechanism 4.2).
-        refreshRule: body.refreshRule ?? null,
       });
-      // `resourceId` is the chart's id — the value a data-flow agent stores as
-      // the flow's dashboard_ref (4.1: the platform returns it, the flow row
-      // cannot be written from here).
-      res.json({
-        ok: true,
-        resourceId: chart.id,
-        binding: resources.bindingView(result.binding),
-        refreshRule: result.refreshRule ?? null,
-        note: result.note,
-      });
+      res.json({ ok: true, binding: resources.bindingView(result.binding), note: result.note });
     } catch (err) {
       errorResponse(res, err);
     }

@@ -15,17 +15,6 @@ export type DomainDossier = {
   boundaries?: DomainOutcome[];
   faq?: { q_zh: string; q_en: string; a_zh: string; a_en: string }[];
   example_exchange?: { source: string; as_of: string; turns: { role: string; zh: string; en: string }[] } | null;
-  /** What this solution does that its neighbours do not (onboard-commitment-market-solution 2.1).
-   *  Optional: dossiers written before 2026-12 omit it, and those pages must not grow an empty block. */
-  distinct?: string; distinct_en?: string;
-  /** Three steps from registration to a re-runnable result, each with the evidence that proves
-   *  the step happened. Optional for the same reason as `distinct`. */
-  solves?: { step: DomainOutcome; evidence: DomainOutcome }[];
-  /** Capability domain slugs this solution depends on (projections of the capability card's
-   *  used_by reverse index). Empty array requires a reason. */
-  uses?: string[];
-  /** Reason for an empty `uses` array (per spec capability-domain-usage). */
-  uses_reason?: { zh: string; en: string };
 };
 export type DomainEvidence = {
   present: boolean;
@@ -35,36 +24,16 @@ export type DomainEvidence = {
   reset_ok: boolean | null;
   fresh: boolean;
 };
-type PackRef = string | { displayName?: string; packId?: string };
-export type DomainBacking = { kind: "pack" | "recipe" | "none"; packs: PackRef[]; packBindings?: { packId: string; displayName: string; role: string; requirement: string }[] | null; recipe: string | null };
-
-/** Pack names for display, tolerant of both payload shapes.
- *
- *  `packs[]` used to be plain names; the structured-binding migration (2026-11)
- *  turned each entry into `{ packId, displayName, ... }` in the same field.
- *  Rendering the array directly then printed "[object Object]" in production
- *  (facet domain detail footer, 2026-12-06) while every fixture kept strings.
- *  Structured bindings win when present; otherwise accept both element shapes. */
-export function packLabels(backing: DomainBacking | null | undefined): string[] {
-  const bindings = backing?.packBindings ?? [];
-  if (bindings.length) return bindings.map((b) => b.displayName).filter(Boolean);
-  return (backing?.packs ?? [])
-    .map((p) => (typeof p === "string" ? p : p?.displayName ?? p?.packId ?? ""))
-    .filter(Boolean);
-}
+export type DomainBacking = { kind: "pack" | "recipe" | "none"; packs: string[]; recipe: string | null };
 export type Domain = {
   id: string; label: string; label_en?: string;
   tagline: string; tagline_en?: string;
   intro?: string; intro_en?: string;
   line: string; lineLabel?: string; lineLabel_en?: string; entry: DomainEntry;
-  faces?: { kind: string; url?: string; verified_at?: string }[];
-  state: string; visibility?: string; access?: string; externalLinkAllowed: boolean;
+  state: string; access?: string; externalLinkAllowed: boolean;
   dossier?: DomainDossier | null;
   evidence?: DomainEvidence | null;
   backing?: DomainBacking | null;
-  /** Capability domain slugs this solution uses (top-level mirror of the dossier field). */
-  uses?: string[];
-  uses_reason?: { zh: string; en: string };
   status?: { kind: string; last_verified: string | null; time_to_try_sec: number | null } | null;
   demo?: {
     kind: string; prompt: string; prompt_en?: string; channels?: string[];
@@ -112,152 +81,9 @@ export function evidenceState(e: DomainEvidence | null | undefined, nowMs = Date
   return nowMs - t <= FRESH_HOURS * 3600_000 ? "fresh" : "stale";
 }
 
-/**
- * List-card evidence-aware classification. The payload's `status.kind` and
- * `evidence.fresh` are snapshot-time hints; a page opened a day later must
- * recompute against the current clock. Internal badge takes precedence:
- * `status.kind=internal` or `visibility=internal` SHALL be internal regardless
- * of access; access only distinguishes available/login/tool when fresh.
- */
-export type CardClass = "available" | "stale" | "login" | "tool" | "internal" | "web" | "none" | "unknown";
-
-export function cardEvidenceState(
-  d: Pick<Domain, "status" | "access" | "visibility" | "evidence">,
-  nowMs = Date.now(),
-): CardClass {
-  const status = d.status ?? { kind: "internal" as const, last_verified: null, time_to_try_sec: null };
-  const vis = d.visibility ?? "";
-  // Internal badge precedence: status.kind=internal or visibility=internal → internal.
-  if (status.kind === "internal" || vis === "internal") return "internal";
-  const ev = evidenceState(d.evidence, nowMs);
-  // status.kind is authoritative for non-available kinds (stale stays stale, etc.)
-  if (status.kind !== "available") {
-    if (status.kind === "stale") return "stale";
-    // Other non-available kinds fall back to access mapping
-    return _accessFallback(d.access);
-  }
-  // available: evidence recalculated
-  if (ev === "stale") return "stale";
-  if (ev === "none") return _accessFallback(d.access);
-  // fresh: access distinguishes available/login/tool
-  return _accessFallback(d.access);
-}
-
-function _accessFallback(access?: string): Exclude<CardClass, "stale"> {
-  if (access === "public") return "available";
-  if (access === "tool") return "tool";
-  if (access === "internal") return "internal";
-  if (access === "web") return "web";
-  if (access === "none") return "none";
-  if (access === "login" || access === "auth") return "login";
-  return "unknown";
-}
-
-export type Surface = "app" | "facet" | "official";
-
-/**
- * Pack detail link by surface. app→same-domain /agents/<id> (AgentPackDetailPage
- * reads useParams), facet→#/packs/<id>, official→facet market external link.
- * Empty packId → facet market homepage.
- */
-export function packHref(packId: string, surface: Surface = "facet"): string {
-  if (!packId) {
-    if (surface === "app") return "/agents";
-    return "https://facet.finddatatech.cloud/#/packs";
-  }
-  const id = encodeURIComponent(packId);
-  if (surface === "app") return `/agents/${id}`;
-  if (surface === "facet") return `#/packs/${id}`;
-  return `https://facet.finddatatech.cloud/#/packs/${id}`;
-}
-
 export function backingKind(b: DomainBacking | null | undefined): "pack" | "recipe" | "none" {
   if (!b) return "none";
   if (b.kind === "pack" && b.packs.length > 0) return "pack";
   if (b.kind === "recipe" && b.recipe) return "recipe";
   return "none";
-}
-
-export type FilterBucket = "available" | "stale" | "login" | "tool" | "internal";
-
-/** Raw status counts, reusing cardEvidenceState so the SPA filter chips and the
- *  card badges can never disagree (domain-solution-filters). tool+stale are
- *  counted separately here even though the "internal" chip collapses them. */
-export function filterBuckets(payload: DomainPayload, nowMs = Date.now()): Record<FilterBucket, number> {
-  const out: Record<FilterBucket, number> = { available: 0, stale: 0, login: 0, tool: 0, internal: 0 };
-  for (const d of payload.domains ?? []) {
-    const k = cardEvidenceState(d, nowMs);
-    // web 落在「可打开」侧，none/unknown 落在不可试的一侧，与 filterDomains 同口径。
-    out[k === "web" ? "available" : k === "none" || k === "unknown" ? "internal" : k]++;
-  }
-  return out;
-}
-
-/** Status filter + text search over a payload. status: ""|"all" → everything;
- *  "available"/"login"/"internal" → the chip buckets (tool and stale join the
- *  un-tryable internal side, design decision 4); any other value falls back to
- *  everything so a malformed URL param never blanks the list. q matches
- *  id/label/label_en/tagline/tagline_en, case-insensitive. */
-export function filterDomains(payload: DomainPayload, filter: { status?: string; q?: string } = {}, nowMs = Date.now()): Domain[] {
-  const q = (filter.q ?? "").trim().toLowerCase();
-  const status = filter.status ?? "";
-  return (payload.domains ?? []).filter((d) => {
-    if (q) {
-      const hay = [d.id, d.label, d.label_en, d.tagline, d.tagline_en].filter(Boolean).join(" ").toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    if (!status || status === "all") return true;
-    const cls = cardEvidenceState(d, nowMs);
-    if (status === "available") return cls === "available" || cls === "web";
-    if (status === "login") return cls === "login";
-    if (status === "internal") return cls === "internal" || cls === "tool" || cls === "stale" || cls === "none" || cls === "unknown";
-    return true; // unknown value → all
-  });
-}
-
-export type CoverageCount = { covered: number; total: number };
-export type CoverageStats = {
-  total: number;
-  dossier: CoverageCount;
-  realRun: CoverageCount;
-  demo: CoverageCount;
-  evidencePresent: CoverageCount;
-  evidenceFresh: CoverageCount;
-  backing: CoverageCount;
-};
-
-/** Read-only coverage tally over the derived payload (domain-solution-coverage
- *  -stats). Denominator is the visible domain count (infra already filtered
- *  upstream). evidenceFresh recomputes from checked_at at the caller's clock,
- *  never the snapshot `fresh` hint; realRun needs example_exchange with both
- *  source and as_of (same rule as check_domain_dossiers.py). Never mutates. */
-export function coverageStats(payload: DomainPayload, nowMs = Date.now()): CoverageStats {
-  const doms = payload.domains ?? [];
-  const total = doms.length;
-  let dossier = 0;
-  let realRun = 0;
-  let demo = 0;
-  let evidencePresent = 0;
-  let evidenceFresh = 0;
-  let backing = 0;
-  for (const d of doms) {
-    if (d.dossier) dossier++;
-    const ex = d.dossier?.example_exchange;
-    if (ex && ex.source && ex.as_of) realRun++;
-    if (d.demo) demo++;
-    if (d.evidence?.present) evidencePresent++;
-    if (evidenceState(d.evidence, nowMs) === "fresh") evidenceFresh++;
-    const kind = backingKind(d.backing);
-    if (kind === "pack" || kind === "recipe") backing++;
-  }
-  const c = (n: number): CoverageCount => ({ covered: n, total });
-  return {
-    total,
-    dossier: c(dossier),
-    realRun: c(realRun),
-    demo: c(demo),
-    evidencePresent: c(evidencePresent),
-    evidenceFresh: c(evidenceFresh),
-    backing: c(backing),
-  };
 }

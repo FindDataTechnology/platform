@@ -15,7 +15,6 @@ import { Router } from "express";
 import * as packStore from "../pack-store.js";
 import { validatePackManifest } from "../lib/pack-manifest.js";
 import { isMarketOrigin } from "../packages/core/src/api/market-origin.ts";
-import { publicError, publicErrorFor } from "../lib/error-redaction.js";
 
 // manifest → draft entries projection: the editor's shape, field-for-field.
 // The manifest stays the compositional truth (the author wrote it); the draft
@@ -30,14 +29,6 @@ function manifestToDraftFields(manifest) {
       mcpServers: Array.isArray(manifest.mcpServers) ? manifest.mcpServers : [],
       agents: Array.isArray(manifest.agents) ? manifest.agents : [],
       ...(manifest.guide && typeof manifest.guide === "object" ? { guide: manifest.guide } : {}),
-      // Declarative harness modules (harness-library-modules 3.5): the draft is
-      // the editable projection of the manifest, so a module the author wrote
-      // must survive the save or the editor would silently drop it. Absent on
-      // ordinary packs → their drafts stay byte-identical.
-      ...(Array.isArray(manifest.instructions) && manifest.instructions.length ? { instructions: manifest.instructions } : {}),
-      ...(Array.isArray(manifest.commands) && manifest.commands.length ? { commands: manifest.commands } : {}),
-      ...(Array.isArray(manifest.rules) && manifest.rules.length ? { rules: manifest.rules } : {}),
-      ...(Array.isArray(manifest.subagents) && manifest.subagents.length ? { subagents: manifest.subagents } : {}),
     },
   };
 }
@@ -70,7 +61,7 @@ export function registerPackAuthorRoutes(app, ctx = null) {
         })),
       });
     } catch (err) {
-      res.status(500).json(publicError(err));
+      res.status(500).json({ error: err.message });
     }
   });
 
@@ -91,7 +82,7 @@ export function registerPackAuthorRoutes(app, ctx = null) {
         .map((s) => ({ name: s.name, description: s.description ?? "", origin: s.origin }));
       res.json({ servers });
     } catch (err) {
-      res.status(500).json(publicError(err));
+      res.status(500).json({ error: err.message });
     }
   });
 
@@ -101,7 +92,7 @@ export function registerPackAuthorRoutes(app, ctx = null) {
       const errors = validatePackManifest(req.body?.manifest);
       res.json({ ok: errors.length === 0, errors });
     } catch (err) {
-      res.status(500).json(publicError(err));
+      res.status(500).json({ error: err.message });
     }
   });
 
@@ -129,8 +120,7 @@ export function registerPackAuthorRoutes(app, ctx = null) {
         note: "Saving is NOT publishing — publish happens through the pack editor's publish gate, not here.",
       });
     } catch (err) {
-      const { status, body } = publicErrorFor(err);
-      res.status(status).json(body);
+      res.status(err.status || 500).json({ error: err.message });
     }
   });
 

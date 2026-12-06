@@ -1,7 +1,6 @@
 // LLM provider management (Models page) + runtime model-list refresh.
 
 import { guardDefaultLane } from "../llm-guard.js";
-import { publicError, publicErrorFor } from "../../lib/error-redaction.js";
 
 export function registerLlmRoutes(ctx) {
   const { app, broadcast } = ctx;
@@ -24,7 +23,7 @@ export function registerLlmRoutes(ctx) {
       const models = await ctx.refreshDshModels();
       res.json({ models });
     } catch (err) {
-      res.status(500).json(publicError(err));
+      res.status(500).json({ error: err.message });
     }
   });
 
@@ -64,7 +63,7 @@ export function registerLlmRoutes(ctx) {
         })),
       });
     } catch (err) {
-      res.status(500).json(publicError(err));
+      res.status(500).json({ error: err.message });
     }
   });
 
@@ -116,7 +115,7 @@ export function registerLlmRoutes(ctx) {
           providers: [...envProviders, ...personal.map((p) => llmProviders.clientRecord(p))],
         });
     } catch (err) {
-      res.status(500).json(publicError(err));
+      res.status(500).json({ error: err.message });
     }
   });
 
@@ -147,7 +146,7 @@ export function registerLlmRoutes(ctx) {
         err?.code === "busy" ? 409 :
         err?.code === "duplicate" ? 409 :
         err?.code === "invalid" ? 400 : 500;
-      res.status(status).json(publicErrorFor(err, { status }).body);
+      res.status(status).json({ error: err.message, code: err?.code });
     }
   });
 
@@ -177,7 +176,7 @@ export function registerLlmRoutes(ctx) {
         err?.code === "not_found" ? 404 :
         err?.code === "duplicate" ? 409 :
         err?.code === "invalid" ? 400 : 500;
-      res.status(status).json(publicErrorFor(err, { status }).body);
+      res.status(status).json({ error: err.message, code: err?.code });
     }
   });
 
@@ -208,7 +207,7 @@ export function registerLlmRoutes(ctx) {
         err?.code === "not_found" ? 404 :
         err?.code === "only_provider" ? 409 :
         err?.code === "invalid" ? 400 : 500;
-      res.status(status).json(publicErrorFor(err, { status }).body);
+      res.status(status).json({ error: err.message, code: err?.code });
     }
   });
 
@@ -232,7 +231,7 @@ export function registerLlmRoutes(ctx) {
         err?.code === "busy" ? 409 :
         err?.code === "not_found" ? 404 :
         err?.code === "invalid" ? 400 : 500;
-      res.status(status).json(publicErrorFor(err, { status }).body);
+      res.status(status).json({ error: err.message, code: err?.code });
     }
   });
 
@@ -246,7 +245,7 @@ export function registerLlmRoutes(ctx) {
       const status =
         err?.code === "not_found" ? 404 :
         err?.code === "invalid" ? 400 : 500;
-      res.status(status).json(publicErrorFor(err, { status }).body);
+      res.status(status).json({ error: err.message, code: err?.code });
     }
   });
 
@@ -265,17 +264,16 @@ export function registerLlmRoutes(ctx) {
       // Default-lane guard (design D5): a fresh classification may have just
       // marked the default dark — apply the boot fallback semantics and let
       // the model_fallback broadcast carry the substitution to clients.
-      guardDefaultLane(ctx, { reason: "sync" })
-        .catch((e) => console.warn(`[llm-guard] post-sync guard failed: ${e.message}`))
-        // A fallback rewrote ctx.defaultModel; make the runtime serve it too.
-        .then(() => void ctx.applyDefaultModelToRuntime?.(ctx.defaultModel?.id));
+      guardDefaultLane(ctx, { reason: "sync" }).catch((e) =>
+        console.warn(`[llm-guard] post-sync guard failed: ${e.message}`)
+      );
       res.json(result);
     } catch (err) {
       const status =
         err?.code === "busy" ? 409 :
         err?.code === "not_found" ? 404 :
         err?.code === "invalid" ? 400 : 500;
-      res.status(status).json(publicErrorFor(err, { status }).body);
+      res.status(status).json({ error: err.message, code: err?.code });
     }
   });
 
@@ -289,7 +287,7 @@ export function registerLlmRoutes(ctx) {
         activeModelId: ctx.session?.model?.id || null,
       });
     } catch (err) {
-      res.status(500).json(publicError(err));
+      res.status(500).json({ error: err.message });
     }
   });
 
@@ -302,24 +300,16 @@ export function registerLlmRoutes(ctx) {
       if (!target) return res.status(400).json({ error: `Unknown model: ${modelId}` });
       const saved = llmProviders.setDefault({ modelId, providerId: providerId || target.provider });
       ctx.defaultModel = { id: target.id, provider: target.provider, name: target.name || target.id };
-      // A default change must serve the turn, not just flip the pointer: move the
-      // runtime now (switchModelTo broadcasts model_changed only when it really
-      // moves, so a chip never reports a model the runtime is not on).
-      const appliedId = target.id;
-      void ctx.applyDefaultModelToRuntime?.(appliedId);
+      broadcast({ type: "model_changed", id: target.id });
       // Default-lane guard (design D5): verify the fresh pointer actually
       // serves; a dark choice is corrected with the same fallback semantics as
       // boot so the admin sees the substitution instead of a broken next turn.
-      // The guard rewrites ctx.defaultModel on fallback — re-apply that id.
-      guardDefaultLane(ctx, { reason: "default_set" })
-        .catch((e) => console.warn(`[llm-guard] post-set guard failed: ${e.message}`))
-        .then(() => {
-          if (ctx.defaultModel?.id !== appliedId) void ctx.applyDefaultModelToRuntime?.(ctx.defaultModel?.id);
-        });
+      guardDefaultLane(ctx, { reason: "default_set" }).catch((e) =>
+        console.warn(`[llm-guard] post-set guard failed: ${e.message}`)
+      );
       res.json({ providerId: saved.providerId, modelId: saved.modelId });
     } catch (err) {
-      const status = err?.code === "invalid" ? 400 : 500;
-      res.status(status).json(publicErrorFor(err, { status }).body);
+      res.status(err?.code === "invalid" ? 400 : 500).json({ error: err.message, code: err?.code });
     }
   });
 }

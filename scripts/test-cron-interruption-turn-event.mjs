@@ -31,15 +31,6 @@ import fs from "node:fs";
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cron-interrupt-"));
 process.env.CRON_STORAGE_PATH = tmpRoot;
 process.env.DB_PATH = path.join(tmpRoot, "app.db");
-// This file pins load-time rewrite (running → interrupted), NOT catch-up. The
-// seeded lastRun is `now − 1h` — an arbitrary wall-clock instant, so on some
-// clock/timezone a `30 9 * * 1-5` occurrence falls inside that slice and
-// countMissedOccurrences fires ONE catch-up which runs the job to `done`,
-// clobbering the interrupted state this test asserts. A real interrupted job's
-// lastRun is a firing instant (task-engine sets it at turn start), so missed=0
-// production — the interference only exists for this synthetic seed. Kill the
-// catch-up path (the designed seam) so the rewrite is deterministic everywhere.
-process.env.PLATFORM_CRON_CATCHUP = "0";
 
 const cron = await import("../cron.js");
 const engine = await import("../task-engine.js");

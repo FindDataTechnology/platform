@@ -29,7 +29,6 @@ import * as skillMaterialize from "../../skill-materialize.js";
 import * as dshProfile from "../../dsh-profile.js";
 import * as extensionStore from "../../extension-store.js";
 import { composePackDraftFromPreset } from "../../preset-pack-bridge.js";
-import { publicErrorFor } from "../../lib/error-redaction.js";
 
 const MCP_CONFIG_PATH = path.resolve(process.env.MCP_CONFIG_PATH || "mcp.json");
 
@@ -276,11 +275,7 @@ export function registerCustomPresetRoutes(ctx) {
       // mapping, and derive the patches under the roster form too (it is what
       // the runtime was switched with).
       if (dshProfile.rosterPresetId(id) === ctx.currentPreset) {
-        await (ctx.composeMcpPatch ?? ((w) => w()))(() => dshProfile.writeMcpPatch({
-        // This runs on a live runtime (preset switch, cron, overlay, worker slot),
-      // so it is the deferred tier by definition. Without it the write puts every
-      // remote entry back at the 4s READY budget and large servers never register.
-      deferredTier: true,
+        await dshProfile.writeMcpPatch({
           mcpOverlay: ctx.runtimeMcpOverlay ?? null,
           userGroups: ctx.runtimeOwnerGroups ?? null,
           ownerEmail: ctx.runtimeOwnerEmail,
@@ -290,7 +285,7 @@ export function registerCustomPresetRoutes(ctx) {
           // off (the default here is true — without this the flag bypasses
           // the switch; A/B 4.1 caught the overlay.js twin of this).
           enrichmentEnabled: db.getPreference("tool.description.enrichment") !== "false",
-        }));
+        });
         await dshProfile.writeSkillsPatch({ agentPreset: ctx.currentPreset });
         if (ctx.dshBridge?.isReady?.() && !ctx.isStreaming) {
           await ctx.dshBridge.restart({});
@@ -366,8 +361,7 @@ export function registerCustomPresetRoutes(ctx) {
       const created = db.createPackDraft(draft);
       res.status(201).json({ draft: created, report });
     } catch (err) {
-      const { status, body } = publicErrorFor(err);
-      res.status(status).json(body);
+      res.status(err.status || 500).json({ error: err.message });
     }
   });
 }

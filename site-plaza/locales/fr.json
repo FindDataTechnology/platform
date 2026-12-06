@@ -6,8 +6,7 @@
     "materials": "Quels matériaux",
     "mechanism": "Comment c'est fourni",
     "inventory": "Catalogue",
-    "audience": "Pour qui",
-    "capabilities": "Capacités"
+    "audience": "Pour qui"
   },
   "hero": {
     "title": "Chaque matériau dont un agent a besoin,<br>est posé sur cette place.",
@@ -150,14 +149,6 @@
       ],
       "cta": "Commencer à /llms.txt →"
     }
-  },
-  "capabilities": {
-    "title": "Domaines de capacité · solution globale",
-    "lead": "Ce que la plateforme sait faire, d'un coup d'œil : chaque capacité d'infrastructure est un domaine, avec son entrée et sa limite honnêtes ; les matériaux installables suivent.",
-    "boundary": "Limite",
-    "entry": "Ouvrir",
-    "internal": "Capacité interne",
-    "pointer": "Voir les matériaux"
   },
   "footer": {
     "tagline": "La vue d'ensemble des matériaux que humains et IA lisent ensemble",

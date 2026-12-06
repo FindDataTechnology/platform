@@ -64,17 +64,6 @@ function readJsonSafe(file) {
 export function readDesiredBeacon(env = process.env) {
   const doc = readJsonSafe(desiredBeaconPath(env));
   if (!doc || typeof doc.version !== "number" || !Array.isArray(doc.entries)) return null;
-  // Shared workspace (openspec: shared-agent-workspace 2.1): the desired set MAY
-  // carry { root, members }. Normalize so a malformed one degrades to "no
-  // workspace" rather than poisoning the beacon.
-  if (doc.workspace && typeof doc.workspace === "object" && typeof doc.workspace.root === "string" && doc.workspace.root) {
-    doc.workspace = {
-      root: doc.workspace.root,
-      members: Array.isArray(doc.workspace.members) ? doc.workspace.members.filter((m) => typeof m === "string" && m) : [],
-    };
-  } else {
-    delete doc.workspace;
-  }
   return doc;
 }
 
@@ -92,32 +81,7 @@ async function runnerAgents(env, doFetch) {
   }
 }
 
-// Shared-workspace claim snapshot (openspec: shared-agent-workspace D4/2.2).
-// Pure metadata only — { unit, holder, state, age } — read from the local
-// workspace service so the machine reports "who holds which unit". No file
-// contents, prompts or tool results can appear here (the service answer is
-// already that shape; we re-shape defensively). Absent service => [] (no
-// workspace on this machine), never an error that blocks the beacon.
-async function workspaceClaims(env, doFetch) {
-  const base = String(env.WORKSPACE_SERVICE_URL || env.FD_WORKSPACE_SERVICE || "").replace(/\/+$/, "");
-  if (!base) return [];
-  try {
-    const r = await doFetch(`${base}/v1/claims`, { signal: AbortSignal.timeout(1500) });
-    if (!r.ok) return [];
-    const list = await r.json();
-    if (!Array.isArray(list)) return [];
-    return list.slice(0, 256).map((c) => ({
-      unit: typeof c?.unit === "string" ? c.unit.slice(0, 200) : null,
-      holder: typeof c?.holder === "object" ? (typeof c.holder.owner === "string" ? c.holder.owner.slice(0, 200) : null) : null,
-      state: ["running", "stalled", "dead"].includes(c?.state) ? c.state : "unknown",
-      age: Number.isFinite(c?.age) ? Math.trunc(c.age) : null,
-    })).filter((c) => c.unit);
-  } catch {
-    return [];
-  }
-}
-
-export function writeDetailBeacon({ env = process.env, mergeState = null, agents = null, claims = null } = {}) {
+export function writeDetailBeacon({ env = process.env, mergeState = null, agents = null } = {}) {
   const file = detailBeaconPath(env);
   if (!file) return null;
   const prev = readJsonSafe(file);
@@ -133,16 +97,7 @@ export function writeDetailBeacon({ env = process.env, mergeState = null, agents
     })),
     agents: agents ?? prev?.agents ?? [],
     merge: mergeState ?? prev?.merge ?? { desiredVersionSeen: null, rejects: [] },
-    // Claim snapshot rides the beacon. Caller may pass fresh claims; otherwise
-    // preserve the previous snapshot (a sync caller that cannot fetch does not
-    // erase truth).
-    workspace_claims: claims ?? prev?.workspace_claims ?? [],
   };
-  // Effective shared workspace (openspec 2.1): echo the pulled desired
-  // workspace so the machine view shows what this machine converged on. Absent
-  // desired workspace => field absent (byte-identical to legacy).
-  const desired = readDesiredBeacon(env);
-  if (desired?.workspace) doc.workspace = desired.workspace;
   atomicWriteJsonSync(file, doc);
   return doc;
 }
@@ -210,8 +165,7 @@ export function startDesiredMergeLoop({ env = process.env, intervalMs = 60_000, 
       // for the 60s interval (measured).
       if (mergeState === null) return false;
       const agents = await runnerAgents(env, doFetch);
-      const claims = await workspaceClaims(env, doFetch);
-      writeDetailBeacon({ env, mergeState, agents, claims });
+      writeDetailBeacon({ env, mergeState, agents });
       return true;
     } catch {
       // degrade-open: the cell's other duties never wait on this loop

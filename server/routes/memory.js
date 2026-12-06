@@ -5,42 +5,40 @@
 // 的 visibility 读面（/memory）：scope/layer/tier/tag/time 筛选语义与
 // fd-memory 现状全同，本层只做身份解析与透传，不再多建一套查询语言。
 
-import { createHmac } from "node:crypto";
-import { cellMemoryConfig, personTokenFor, memberTokenFor } from "@finddatatechnology/yongyi-client";
+import { cellMemoryConfig, personTokenFor } from "@finddatatechnology/yongyi-client";
 import * as dbModule from "../../db.js";
-import { memoryRows, unexecutedMemory, declarationFor } from "../../lib/pack-memory.js";
+import { memoryRows, unexecutedMemory } from "../../lib/pack-memory.js";
 import { packMemoryRootKey } from "../../lib/pack-memory-policy.js";
-import { coordinateOf } from "../../lib/fleet-memory-coordinate.js";
-import { promoteMemoryPage, PromotionNotFound } from "../../memory-promote.js";
-import { getFleetDatabase } from "./fleets-db.js";
 
-// Team promotion authorization (promote-team-memory-to-team-knowledge D2):
-// owner-only by default. An explicit env allowlist is the only wider path —
-// there is no user↔member mapping to consult, so "reachable by any logged-in
-// user" would be an accidental open door, not a member check.
-function memberPromotionAllowed(email) {
-  const allowed = String(process.env.MEMORY_FLEET_PROMOTE_MEMBERS || "")
-    .split(",")
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
-  return allowed.includes(String(email || "").toLowerCase());
+/**
+ * The declaration a preview must show, with `knowledge.memory` folded in as the
+ * `read` axis when `memory.read` is absent.
+ *
+ * Both spellings name the same axis (spec: "knowledge.memory 是 read 轴的等价写法").
+ * Publish/install already refuse a manifest where both speak and disagree, so this
+ * only has to handle the "one of them spoke" case — and it must not invent values:
+ * `enabled: false` is the old spelling of `scope: "off"`, and nothing else maps.
+ */
+function declarationFor(manifest) {
+  const decl = manifest?.memory && typeof manifest.memory === "object" ? { ...manifest.memory } : {};
+  if (!decl.read) {
+    const legacy = manifest?.knowledge?.memory;
+    if (legacy && typeof legacy === "object") {
+      const read = {};
+      if (legacy.enabled === false) read.scope = "off";
+      else if (typeof legacy.scope === "string") read.scope = legacy.scope;
+      if (Number.isInteger(legacy.budget)) read.budget = legacy.budget;
+      if (Object.keys(read).length) decl.read = read;
+    }
+  }
+  return decl;
 }
+
 
 function intParam(v, def, min, max) {
   const n = Number(v);
   if (!Number.isFinite(n)) return def;
   return Math.min(max, Math.max(min, Math.trunc(n)));
-}
-
-// The paas half of team-to-team-memory-sharing: a fleet root's grant/audit
-// calls must carry a short-lived HMAC assertion the memory service verifies
-// (base64url(JSON{fleetId, owner, exp}) + "." + base64url(HMAC-SHA256)).
-// Without FD_MEMORY_GATEWAY_SECRET (the same value the memory service holds)
-// team sharing fails closed — a bare deployment token must never be enough.
-function fleetOwnerAssertion(fleetId, ownerEmail, secret, nowMs = Date.now()) {
-  const payload = Buffer.from(JSON.stringify({ fleetId, owner: ownerEmail, exp: Math.floor(nowMs / 1000) + 60 })).toString("base64url");
-  const sig = createHmac("sha256", secret).update(payload).digest("base64url");
-  return `${payload}.${sig}`;
 }
 
 export function registerMemoryRoutes(ctx) {
@@ -50,20 +48,13 @@ export function registerMemoryRoutes(ctx) {
   // be testing the fixture, not this route. Absent ⇒ the real store
   // (same pattern as `deps.syncMemoryPolicy` in fleet-provisioner).
   const getInstalledPack = typeof ctx?.getInstalledPack === "function" ? ctx.getInstalledPack : dbModule.getInstalledPack;
-  // Same test seam as getInstalledPack: the team route's guards are exercised
-  // without standing up a real fd-memory MCP endpoint.
-  const promotePage = typeof ctx?.promoteMemoryPage === "function" ? ctx.promoteMemoryPage : promoteMemoryPage;
-  // Team-sharing seams: the fleet store and the member-token minter are
-  // exercised without a real fleet DB / memory mint endpoint in tests.
-  const getFleetDb = typeof ctx?.getFleetDatabase === "function" ? ctx.getFleetDatabase : getFleetDatabase;
-  const mintMemberToken = typeof ctx?.mintMemberToken === "function" ? ctx.mintMemberToken : memberTokenFor;
 
   // GET /api/memory/entries — owner 范围（person 令牌，fd-memory 侧按 scope
   // 解析本人 root）。same 原生语义：agent 令牌不入此面。
   app.get("/api/memory/entries", async (req, res) => {
     try {
       const cfg = cellMemoryConfig(process.env);
-      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_not_configured" });
+      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_unavailable" });
       const email = req.user?.email ?? null;
       if (!email) return res.status(401).json({ error: "未登录", code: "unauthenticated" });
       const token = await personTokenFor(cfg, email);
@@ -99,92 +90,12 @@ export function registerMemoryRoutes(ctx) {
     }
   });
 
-  // POST /api/memory/promote — 把一条记忆页晋升为知识库草稿
-  // (openspec: memory-to-knowledge-promotion). 读用 person 令牌；越界/不存在
-  // 一律回 404，不确认存在性；记忆服务不可用时不写任何知识页。
-  app.post("/api/memory/promote", async (req, res) => {
-    try {
-      const cfg = cellMemoryConfig(process.env);
-      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_not_configured" });
-      const email = req.user?.email ?? null;
-      if (!email) return res.status(401).json({ error: "未登录", code: "unauthenticated" });
-      const path = typeof req.body?.path === "string" ? req.body.path.trim() : "";
-      if (!path) return res.status(400).json({ error: "path_required", code: "path_required" });
-      const token = await personTokenFor(cfg, email);
-      if (!token) return res.status(503).json({ error: "记忆令牌不可用", code: "memory_unavailable" });
-      const promoted = await promoteMemoryPage({ cfg, token, path });
-      res.json({ page: promoted, created: promoted.created });
-    } catch (err) {
-      if (err instanceof PromotionNotFound || /not_found|forbidden_project/.test(String(err?.message))) {
-        return res.status(404).json({ error: "memory page not found", code: "not_found" });
-      }
-      return res.status(503).json({ error: String(err?.message ?? err), code: "promotion_failed" });
-    }
-  });
-
-  // POST /api/memory/fleet-promote — 把一条团队共享记忆页晋升为该团队知识空间
-  // 的草稿 (openspec: promote-team-memory-to-team-knowledge).
-  //
-  // 读走舰队作用域令牌（namespace d/<fleetId>/shared），目标空间来自团队的
-  // knowledge profile；来源 `memory:fleet:<fleetId>:<path>` 与个人晋升的
-  // `memory:<path>` 分开，幂等互不串。写的是 draft，不自动提升信任档。
-  // 授权：团队主人默认；成员需经 MEMORY_FLEET_PROMOTE_MEMBERS 显式放行。
-  // 跨团队（显式目的地与团队空间不一致）与非授权一律拒绝，不写任何条目。
-  app.post("/api/memory/fleet-promote", async (req, res) => {
-    try {
-      const cfg = cellMemoryConfig(process.env);
-      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_not_configured" });
-      const email = req.user?.email ?? null;
-      if (!email) return res.status(401).json({ error: "未登录", code: "unauthenticated" });
-      const fleetId = typeof req.body?.fleetId === "string" ? req.body.fleetId.trim() : "";
-      if (!fleetId) return res.status(400).json({ error: "fleetId_required", code: "fleetId_required" });
-      const path = typeof req.body?.path === "string" ? req.body.path.trim() : "";
-      if (!path) return res.status(400).json({ error: "path_required", code: "path_required" });
-
-      const fleet = getFleetDatabase().getFleet(fleetId);
-      if (!fleet) return res.status(404).json({ error: "fleet not found", code: "fleet_not_found" });
-      if (fleet.ownerEmail !== email && !memberPromotionAllowed(email)) {
-        return res.status(403).json({ error: "团队主人或经显式授权的成员才能晋升", code: "not_authorized" });
-      }
-
-      // The team knowledge space rides the fleet's knowledge profile (D1). An
-      // explicit `project` is the D4 pre-boundary fallback — but when the
-      // fleet already has a space, a different one is a cross-team write.
-      const requestedProject = typeof req.body?.project === "string" ? req.body.project.trim() : "";
-      const fleetSpace = ctx.fleetKnowledgeProfile?.(fleetId, null)?.profile?.project ?? null;
-      if (fleetSpace && requestedProject && requestedProject !== fleetSpace) {
-        return res.status(403).json({ error: "目标空间不属于该团队", code: "cross_team" });
-      }
-      const project = requestedProject || fleetSpace;
-      if (!project) return res.status(400).json({ error: "knowledge_space_required", code: "knowledge_space_required" });
-
-      // Fleet-scoped token: the namespace bounds both the read and the reach
-      // (d/<fleetId>/shared), never the caller's person namespace.
-      const token = await memberTokenFor(cfg, { packId: fleetId, memberId: "shared", ownerEmail: fleet.ownerEmail });
-      if (!token) return res.status(503).json({ error: "记忆令牌不可用", code: "memory_unavailable" });
-      const promoted = await promotePage({
-        cfg,
-        token,
-        path,
-        project,
-        resource: `memory:fleet:${fleetId}:${path}`,
-        by: `human:${email}`,
-      });
-      res.json({ page: promoted, created: promoted.created });
-    } catch (err) {
-      if (err instanceof PromotionNotFound || /not_found|forbidden_project/.test(String(err?.message))) {
-        return res.status(404).json({ error: "memory page not found", code: "not_found" });
-      }
-      return res.status(503).json({ error: String(err?.message ?? err), code: "promotion_failed" });
-    }
-  });
-
   // GET /api/memory/promotions — 待确认晋升面（add-tier-promotion-candidates
   // 5.1）：AI 只提议，人接受/忽略。owner 身份走 person 令牌，与 /entries 同缝。
   app.get("/api/memory/promotions", async (req, res) => {
     try {
       const cfg = cellMemoryConfig(process.env);
-      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_not_configured" });
+      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_unavailable" });
       const email = req.user?.email ?? null;
       if (!email) return res.status(401).json({ error: "未登录", code: "unauthenticated" });
       const token = await personTokenFor(cfg, email);
@@ -211,7 +122,7 @@ export function registerMemoryRoutes(ctx) {
     app.post(`/api/memory/promotions/${gesture}`, async (req, res) => {
       try {
         const cfg = cellMemoryConfig(process.env);
-        if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_not_configured" });
+        if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_unavailable" });
         const email = req.user?.email ?? null;
         if (!email) return res.status(401).json({ error: "未登录", code: "unauthenticated" });
         const token = await personTokenFor(cfg, email);
@@ -239,29 +150,15 @@ export function registerMemoryRoutes(ctx) {
     });
   }
 
-  // GET /api/memory/deployer-entries?fleetId=<id> — 万星 console 部署者视角：
-  // platform lane + 由 fleetId 推导的根。
-  //
-  // 根是舰队根 `d-<fleetId>`，不是 pack 根 `d-<packId>`：两个用户部署同一个
-  // pack 是两个舰队，成员令牌也是按 `d/<fleetId>/<memberId>` 铸的，所以舰队根
-  // 才是各读各自的边界。只收 fleetId 并要求请求者就是该舰队 owner；平台令牌能
-  // 读所有根，绝不能把调用方给的 rootKey 透传。
+  // GET /api/memory/deployer-entries?rootKey=d-<packId>-<agentId> — 万星 console
+  // 部署者视角：platform lane + 显式 rootKey（与 fd-memory 的 rootKey 语义一致），
+  // 只有受信面调用（fleet/agent 详情），不暴露给普通用户会话。
   app.get("/api/memory/deployer-entries", async (req, res) => {
     try {
       const cfg = cellMemoryConfig(process.env);
-      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_not_configured" });
-      const email = req.user?.email ?? null;
-      if (!email) return res.status(401).json({ error: "未登录", code: "unauthenticated" });
-      const fleetId = typeof req.query?.fleetId === "string" ? req.query.fleetId.trim() : "";
-      const coord = coordinateOf(fleetId, "shared");
-      if (!coord) {
-        return res.status(400).json({ error: "fleetId 缺失或形状非法", code: "fleet_id_invalid" });
-      }
-      const fleet = getFleetDb().getFleet(fleetId);
-      if (!fleet || fleet.ownerEmail !== email) {
-        return res.status(404).json({ error: "Fleet not found", code: "not_your_fleet" });
-      }
-      const rootKey = coord.root;
+      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_unavailable" });
+      const rootKey = typeof req.query?.rootKey === "string" ? req.query.rootKey.trim() : "";
+      if (!rootKey) return res.status(400).json({ error: "rootKey_required", code: "rootKey_required" });
       const platformToken = process.env.CELL_MEMORY_PLATFORM_TOKEN ?? "";
       if (!platformToken) return res.status(503).json({ error: "记忆平台令牌未配置", code: "memory_unavailable" });
       const q = req.query ?? {};
@@ -301,7 +198,7 @@ export function registerMemoryRoutes(ctx) {
   app.get("/api/memory/policy", async (req, res) => {
     try {
       const cfg = cellMemoryConfig(process.env);
-      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_not_configured" });
+      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_unavailable" });
       if (!req.user?.email) return res.status(401).json({ error: "未登录", code: "unauthenticated" });
       const packId = typeof req.query?.packId === "string" ? req.query.packId.trim() : "";
       const rootKey = packMemoryRootKey(packId);
@@ -380,91 +277,4 @@ export function registerMemoryRoutes(ctx) {
       return res.status(503).json({ error: String(err?.message ?? err), code: "memory_unavailable" });
     }
   });
-
-  // ── Team-to-team shared memory (team-to-team-memory-sharing 3.1/3.3) ──────
-  //
-  // The owner of a fleet may grant its `shared` partition to another team or
-  // person, revoke it, audit who read it, and list current grantees. Every
-  // call is owner-scoped here AND carries the short-lived HMAC assertion
-  // fd-memory verifies; a deployment token alone is never enough. Read-only,
-  // shared-only, and immediately revocable are enforced by the service.
-  //
-  // `withTeamOwner` resolves config + fleet + owner + token + assertion once
-  // so the three routes cannot drift on the security checks.
-  async function withTeamOwner(req, res, run) {
-    try {
-      const cfg = cellMemoryConfig(process.env);
-      if (!cfg) return res.status(503).json({ error: "记忆服务未配置", code: "memory_not_configured" });
-      const fleetId =
-        typeof req.body?.fleetId === "string" ? req.body.fleetId.trim()
-          : typeof req.query?.fleetId === "string" ? req.query.fleetId.trim()
-            : "";
-      if (!fleetId) return res.status(400).json({ error: "fleetId_required", code: "fleetId_required" });
-      const fleet = getFleetDb().getFleet(fleetId);
-      if (!fleet) return res.status(404).json({ error: "fleet not found", code: "fleet_not_found" });
-      if (!req.user?.email) return res.status(401).json({ error: "未登录", code: "unauthenticated" });
-      if (fleet.ownerEmail !== req.user.email) {
-        return res.status(403).json({ error: "只有团队主人才能管理共享授权", code: "not_owner" });
-      }
-      const secret = String(process.env.FD_MEMORY_GATEWAY_SECRET || "");
-      if (!secret) return res.status(503).json({ error: "团队共享未配置", code: "memory_unavailable" });
-      const token = await mintMemberToken(cfg, { packId: fleet.id, memberId: "shared", ownerEmail: fleet.ownerEmail });
-      if (!token) return res.status(503).json({ error: "记忆令牌不可用", code: "memory_unavailable" });
-      const assertion = fleetOwnerAssertion(fleetId, fleet.ownerEmail, secret);
-      return await run({ cfg, fleet, token, assertion });
-    } catch (err) {
-      return res.status(503).json({ error: String(err?.message ?? err), code: "team_share_failed" });
-    }
-  }
-
-  async function teamUpstream(res, url, init) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
-    try {
-      const r = await fetch(url, { ...init, signal: controller.signal });
-      const doc = await r.json().catch(() => ({}));
-      return res.status(r.ok ? 200 : r.status).json(doc);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  app.post("/api/memory/team-grant", (req, res) =>
-    withTeamOwner(req, res, ({ cfg, token, assertion }) => {
-      const reader = typeof req.body?.reader === "string" ? req.body.reader.trim() : "";
-      // Reader roots are `d-<fleetId>` (team) or `u-<email>` (person); never a
-      // member's private partition (`d--<fleet>-<member>` is not a root key).
-      if (!/^[du]-[^\s]{1,190}$/.test(reader)) {
-        return res.status(400).json({ error: "reader_required", code: "reader_required" });
-      }
-      return teamUpstream(res, `${cfg.url}/memory/shared/grant`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({
-          reader,
-          partition: "shared",
-          assertion,
-          revoke: req.body?.revoke === true,
-          note: typeof req.body?.note === "string" ? req.body.note : "",
-        }),
-      });
-    }),
-  );
-
-  app.get("/api/memory/team-grants", (req, res) =>
-    withTeamOwner(req, res, ({ cfg, token, assertion }) => {
-      const u = new URL(`${cfg.url}/memory/shared/grants`);
-      u.searchParams.set("assertion", assertion);
-      return teamUpstream(res, u, { headers: { authorization: `Bearer ${token}` } });
-    }),
-  );
-
-  app.get("/api/memory/team-reads", (req, res) =>
-    withTeamOwner(req, res, ({ cfg, token, assertion }) => {
-      const u = new URL(`${cfg.url}/memory/shared/reads`);
-      u.searchParams.set("assertion", assertion);
-      u.searchParams.set("limit", String(intParam(req.query?.limit, 100, 1, 500)));
-      return teamUpstream(res, u, { headers: { authorization: `Bearer ${token}` } });
-    }),
-  );
 }

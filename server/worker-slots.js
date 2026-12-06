@@ -20,8 +20,7 @@ import * as engine from "../task-engine.js";
 import * as chatHistory from "../chat-history.js";
 import { resolveTaskConcurrency, resolveTaskWorkbench } from "./cron-runner.js";
 import { concurrencyCeiling } from "../lib/fleet-concurrency.js";
-import { collectTurn, resolveTurnBudgetMs, roundChildSessionId, fleetTagOf, parkPersonaForTurn, attributeFailureAndSalvage, shouldSalvageReport, salvageReportAfterStop, _queueWaitMs } from "./cron-runner.js";
-import { redactDetail } from "../lib/error-redaction.js";
+import { collectTurn, resolveTurnBudgetMs, roundChildSessionId, fleetTagOf, parkPersonaForTurn, attributeFailureAndSalvage, shouldSalvageReport, salvageReportAfterStop } from "./cron-runner.js";
 
 const REAP_SCAN_MS = 60_000;
 const IDLE_REAP_MS = 5 * 60_000;
@@ -150,37 +149,6 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
       memberPatchPath = (await ctx.composeMemberMcpPatch?.(persona)) ?? null;
     } catch (e) {
       console.warn(`[worker-pool] member patch compose failed for ${persona}; falling back to shared: ${e?.message || e}`);
-    }
-    // Scoped MCP union (cell-mcp-scoped-isolation D4): a worker without its own
-    // member patch runs on the shared patch, so that patch must carry this
-    // worker's private servers alongside every live worker's and the chat
-    // lane's parked presets — otherwise one spawn clobbers another's. Off mode
-    // performs no extra write (byte-identical).
-    if (!memberPatchPath) {
-      try {
-        const dshProfile = await import("../dsh-profile.js");
-        if (dshProfile.mcpScopeMode() !== "off") {
-          await (ctx.composeMcpPatch ?? ((w) => w()))(() => dshProfile.writeMcpPatch({
-        // This runs on a live runtime (preset switch, cron, overlay, worker slot),
-      // so it is the deferred tier by definition. Without it the write puts every
-      // remote entry back at the 4s READY budget and large servers never register.
-      deferredTier: true,
-            mcpOverlay: ctx.runtimeMcpOverlay ?? null,
-            userGroups: ctx.runtimeOwnerGroups ?? null,
-            ownerEmail: ctx.runtimeOwnerEmail ?? null,
-            agentPreset: ctx.currentPreset ?? persona,
-            activePresets: [
-              ...(ctx.dshBridge?.activePresetIds?.() ?? []),
-              ...[...workers].map((w) => w.persona).filter(Boolean),
-              persona,
-            ],
-            streamingPresets: dshProfile.streamingPresetIdsOf(ctx),
-            workspace: ctx.workerSpawnParams?.cwd ?? null,
-          }));
-        }
-      } catch (e) {
-        console.warn(`[worker-pool] scoped mcp patch for ${persona} failed (using current patch): ${e?.message || e}`);
-      }
     }
     const worker = {
       id: `worker-${++workerSeq}`,
@@ -332,19 +300,8 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
       const landedModel = task.targetType === "tool"
         ? null
         : (out?.usage?.model ?? worker.bridge.runtimeModel ?? null);
-      // Turn timing (fix-lane-id-and-worker-metering): the pool settled with
-      // only carrier/provider, so queue_wait_ms/ttft_ms stayed empty on 2,872
-      // of 2,878 worker turns. Same calibers as the chain (cron-runner:1831 /
-      // the per-attempt ttft): wait = enqueue→claim, ttft = first assistant
-      // event − turn start; absent stays NULL, never 0.
-      const queueWaitMs = _queueWaitMs(task, startedAt);
-      const ttftMs = Number.isFinite(out?.firstAssistantAt)
-        ? Math.max(0, out.firstAssistantAt - startedAt)
-        : null;
-      const laneId = typeof ctx.llmLaneForModel === "function" ? ctx.llmLaneForModel(landedModel) : null;
       const withLane = {
         ...out,
-        ...(laneId ? { detail: { ...(out?.detail ?? {}), laneId } } : {}),
         metering: {
           carrier: "worker",
           carrierInstance: worker.id,
@@ -353,8 +310,6 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
           provider: landedModel
             ? ((ctx.dshModels ?? []).find((m) => m.id === landedModel)?.provider ?? null)
             : null,
-          ...(queueWaitMs != null ? { queueWaitMs } : {}),
-          ...(ttftMs != null ? { ttftMs } : {}),
           ...(out?.metering ?? {}),
         },
       };
@@ -385,35 +340,19 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
     }
     if (wantsWorkbench && typeof ctx.runWorkbench?.acquire === "function") {
       try {
-        // Pass the turn's ledger handle, exactly like the serial chain
-        // (cron-runner: `acquire(job, ledgerTurn)`). Its `claimRef` is the one
-        // address shared with the claim row, so the bench is unique per run;
-        // passing only {fleetId,memberId} made the host fall back to `task.id`,
-        // reusing one directory across the same task's rounds once
-        // WORKBENCH_KEEP_DAYS>0 (git worktree "already exists", or a directory
-        // backend silently inheriting the previous round's files).
-        workbench = await ctx.runWorkbench.acquire(task, ledgerTurn);
+        workbench = await ctx.runWorkbench.acquire(task, {
+          fleetId: fleetTagOf(task)?.fleetId ?? null,
+          memberId: fleetTagOf(task)?.memberId ?? null,
+        });
       } catch (e) {
-        return settle({ ok: false, interrupted: true, error: redactDetail(e?.message || String(e)) });
+        return settle({ ok: false, interrupted: true, error: e?.message || String(e) });
       }
       // Point THIS child at the bench so the round runs inside it, not in the
-      // deployment directory (spec §5.2 isolation). A switch that does not land
-      // MUST NOT fall through to the shared cwd: the round would run on the
-      // deployment desk, `changes()` would measure an empty bench, and runs
-      // would overwrite each other. Verify the landed cwd, not just that
-      // restart() returned.
+      // deployment directory (spec §5.2 isolation).
       try {
         await worker.bridge.restart?.({ cwd: workbench.cwd });
       } catch (e) {
         console.warn(`[worker-pool] workbench cwd switch failed for ${task.id}: ${e?.message || e}`);
-      }
-      if (worker.bridge.getCwd?.() !== workbench.cwd) {
-        return settle({
-          ok: false,
-          interrupted: true,
-          error: `工作台 cwd 未切换（仍在 ${worker.bridge.getCwd?.() ?? "unknown"}）——本轮未在隔离目录运行`,
-          detail: { workbenchUnavailable: "cwd switch did not land" },
-        });
       }
     }
     // A turn claimed while the runtime is restarting can never run (ledger E28,
@@ -569,7 +508,7 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
       }
       return settle({
         ok: false,
-        error: redactDetail(e?.message || String(e)),
+        error: e?.message || String(e),
         interrupted: e?.interrupted === true,
         ...(detail ? { detail } : {}),
       });
@@ -643,10 +582,6 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
       reported: result.reported === true,
       contextWindow: Number.isFinite(result.contextWindow) ? result.contextWindow : null,
       inputTokens: Number.isFinite(result.lastInputTokens) ? result.lastInputTokens : null,
-      // ttft is measured at settlement (`out.firstAssistantAt - startedAt`);
-      // the collector's stamp must survive this rebuild or every worker turn
-      // reports NULL first-token latency.
-      firstAssistantAt: Number.isFinite(result.firstAssistantAt) ? result.firstAssistantAt : null,
       ...(produced ? {} : { hollow: true }),
     });
   }

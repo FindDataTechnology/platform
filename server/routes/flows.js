@@ -25,8 +25,6 @@ import {
   reassignCard,
   stampAcceptance,
   evidenceFromExecution,
-  CARD_ASSERTION_KINDS,
-  CARD_ASSERTION_PARAMS,
 } from "../task-flow.js";
 import { getTaskFlowDatabase } from "../task-flow-db.js";
 
@@ -46,15 +44,6 @@ const OWNER_OF = (req, ctx) => req.user?.email ?? ctx?.cellUserEmail ?? (ctx?.au
 const boardViewerOf = (req, ctx) => {
   const includeAll = !ctx?.authEnabled || Boolean(ctx?.isAdminUser?.(req.user));
   return { includeAll, email: OWNER_OF(req, ctx) };
-};
-
-// The same authorization the read routes already apply (transcript / attempts /
-// comments): a card belongs to its owner unless the viewer is admin or auth is
-// off. A write verb that skips this lets anyone who knows the card id operate
-// another user's card. "Exists but not yours" answers like a missing card.
-const canTouchCard = (req, ctx, record) => {
-  const viewer = boardViewerOf(req, ctx);
-  return viewer.includeAll || (record.flow?.owner ?? null) === viewer.email;
 };
 
 // The four existence checkers the flow layer asks about a station's target.
@@ -121,22 +110,6 @@ function existCheckers(ctx = {}) {
   };
 }
 
-// The card's own attributes (design D5). Values ride as written; neither the
-// engine nor the flow layer reads them for decisions. Shape-checked only so a
-// caller cannot smuggle a non-object or an array into the record.
-function normalizeCardBlock(raw) {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const out = {};
-  if (typeof raw.priority === "string" && raw.priority.trim()) out.priority = raw.priority.trim();
-  if (Array.isArray(raw.labels)) {
-    const labels = raw.labels.filter((l) => typeof l === "string" && l.trim()).map((l) => l.trim());
-    if (labels.length) out.labels = labels;
-  }
-  if (typeof raw.dueAt === "string" && raw.dueAt.trim()) out.dueAt = raw.dueAt.trim();
-  if (typeof raw.assignee === "string" && raw.assignee.trim()) out.assignee = raw.assignee.trim();
-  return Object.keys(out).length ? out : null;
-}
-
 export function registerFlowRoutes(ctx, deps = {}) {
   const { app } = ctx;
   const router = Router();
@@ -184,25 +157,8 @@ export function registerFlowRoutes(ctx, deps = {}) {
     // cards with no explanation is exactly the "self-consistent but smaller"
     // defect the agent-run-board spec keeps writing rules against. We do not
     // leak their content — only how many exist.
-    // Project scoping is a SERVER-side narrowing, like ownership (design D8):
-    // `?projectId=default` means "no project", matching /api/cron and
-    // /api/documents. Filtering on the client would happen after the response
-    // crossed the wire — the shape that gets misread as "just not displayed".
-    const projectFilter = typeof req.query?.projectId === "string" ? req.query.projectId : null;
-    const inProject = (t) => {
-      if (projectFilter === null) return true;
-      if (projectFilter === "default") return !t.projectId;
-      return t.projectId === projectFilter;
-    };
-    const ownedVisible = (t) => viewer.includeAll || (t.flow.owner ?? null) === viewer.email;
-    const visible = all.filter((t) => inProject(t) && ownedVisible(t));
-    // `unscoped` is the OWNER exclusion count only. It used to be
-    // `all.length - visible.length`, which folded the project filter into the
-    // same number — so a single user with two projects, selecting one, was told
-    // the other project's OWN cards "belong to other users". Project scoping is
-    // a deliberate narrowing the user chose; it is not an authorization fact and
-    // must not be reported as one.
-    const unscoped = all.filter((t) => !ownedVisible(t)).length;
+    const visible = all.filter((t) => viewer.includeAll || (t.flow.owner ?? null) === viewer.email);
+    const unscoped = all.length - visible.length;
 
     // Completion cost is already stamped by the background stamper: the read
     // path is a local table lookup, never a billing-plane call. A card without
@@ -255,12 +211,6 @@ export function registerFlowRoutes(ctx, deps = {}) {
     res.json({ flows: flowDb().listFlows(), cards, queueDepth, admissionRefusal, unscoped });
   });
 
-  // The criterion vocabulary, read-only. The UI form and the MCP tool
-  // description both take their list from here (design D11) so the frontend
-  // cannot drift from the evaluator.
-  const assertionKindsPayload = () => CARD_ASSERTION_KINDS.map((kind) => ({ kind, requires: CARD_ASSERTION_PARAMS[kind] ?? [] }));
-  router.get("/assertion-kinds", (_req, res) => res.json({ kinds: assertionKindsPayload() }));
-
   router.get("/:flowId", (req, res) => {
     const flow = flowDb().getFlow(req.params.flowId);
     if (!flow) return res.status(404).json({ error: "flow_not_found", message: `未找到流程 ${req.params.flowId}` });
@@ -268,14 +218,6 @@ export function registerFlowRoutes(ctx, deps = {}) {
   });
 
   router.put("/:flowId", (req, res) => {
-    // A flow declaration is writable by its owner (or an admin / auth off).
-    // "Exists but not yours" answers like a missing flow. An unowned legacy
-    // declaration is adopted by its first authenticated writer.
-    const viewer = boardViewerOf(req, ctx);
-    const existing = flowDb().getFlow(req.params.flowId);
-    if (existing && !viewer.includeAll && existing.owner && existing.owner !== viewer.email) {
-      return res.status(404).json({ error: "flow_not_found", message: `未找到流程 ${req.params.flowId}` });
-    }
     const declaration = { ...(req.body ?? {}), flowId: req.params.flowId };
     // A declaration that half-writes is a declaration nobody can trust — the
     // validator runs BEFORE the store sees anything.
@@ -284,18 +226,10 @@ export function registerFlowRoutes(ctx, deps = {}) {
       return res.status(400).json({ error: "flow_invalid", issues: check.errors });
     }
     const normalized = normalizeFlowDeclaration(declaration);
-    res.json({ flow: flowDb().putFlow({ ...normalized, owner: existing?.owner ?? viewer.email ?? null }) });
+    res.json({ flow: flowDb().putFlow(normalized) });
   });
 
   router.delete("/:flowId", (req, res) => {
-    const viewer = boardViewerOf(req, ctx);
-    const existing = flowDb().getFlow(req.params.flowId);
-    if (!existing) return res.status(404).json({ error: "flow_not_found" });
-    // NULL-owner legacy declarations are admin-only (never a guess), matching
-    // the chat-session rule.
-    if (!viewer.includeAll && (existing.owner ?? null) !== viewer.email) {
-      return res.status(404).json({ error: "flow_not_found" });
-    }
     const removed = flowDb().deleteFlow(req.params.flowId);
     if (!removed) return res.status(404).json({ error: "flow_not_found" });
     res.json({ ok: true });
@@ -348,11 +282,6 @@ export function registerFlowRoutes(ctx, deps = {}) {
           owner: OWNER_OF(req, ctx),
         },
         origin: { flow: { flowId: flow.flowId } },
-        // Project attribution (4.1): same semantics as a cron job's — absent
-        // means the 默认项目 bucket, never inferred from the flow or the user.
-        projectId: typeof req.body?.projectId === "string" && req.body.projectId.trim() ? req.body.projectId.trim() : null,
-        // Card attributes (2.2): stored, never interpreted here.
-        card: normalizeCardBlock(req.body?.card),
       });
     } catch (err) {
       return res.status(400).json({ error: "card_create_failed", message: err.message });
@@ -370,7 +299,6 @@ export function registerFlowRoutes(ctx, deps = {}) {
   router.post("/cards/:taskId/dispatch", async (req, res) => {
     const record = engine.getRecord(req.params.taskId);
     if (!record) return res.status(404).json({ error: "card_not_found" });
-    if (!canTouchCard(req, ctx, record)) return res.status(404).json({ error: "card_not_found" });
 
     // Dependencies gate DISPATCH, not execution — and they gate it at exactly
     // this moment, once, rather than through a polling scheduler (design D7).
@@ -423,7 +351,6 @@ export function registerFlowRoutes(ctx, deps = {}) {
   router.post("/cards/:taskId/accept", async (req, res) => {
     const record = engine.getRecord(req.params.taskId);
     if (!record) return res.status(404).json({ error: "card_not_found" });
-    if (!canTouchCard(req, ctx, record)) return res.status(404).json({ error: "card_not_found" });
 
     const flowField = record.flow ?? {};
     const evidence = evidenceFromExecution({
@@ -470,7 +397,6 @@ export function registerFlowRoutes(ctx, deps = {}) {
   router.post("/cards/:taskId/return", async (req, res) => {
     const record = engine.getRecord(req.params.taskId);
     if (!record) return res.status(404).json({ error: "card_not_found" });
-    if (!canTouchCard(req, ctx, record)) return res.status(404).json({ error: "card_not_found" });
 
     const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
     if (!reason) return res.status(400).json({ error: "reason_required", message: "退卡必须写明理由" });
@@ -538,315 +464,11 @@ export function registerFlowRoutes(ctx, deps = {}) {
     }
   });
 
-  // ── Attempt history and comments (3.2) ────────────────────────────────────
-
-  // Both are READ PROJECTIONS over records that already exist — no new storage
-  // for attempts (design D7). They are separate endpoints so each degrades on
-  // its own: an unreadable comment store must not take the attempts down.
-  router.get("/cards/:taskId/attempts", (req, res) => {
-    const record = engine.getRecord(req.params.taskId);
-    if (!record) return res.status(404).json({ error: "card_not_found" });
-    const viewer = boardViewerOf(req, ctx);
-    if (!viewer.includeAll && (record.flow?.owner ?? null) !== viewer.email) {
-      return res.status(404).json({ error: "card_not_found" });
-    }
-    let readError = null;
-    let attempts = [];
-    try {
-      attempts = (record.history ?? []).map((h) => ({
-        state: h.state ?? null,
-        success: h.success === true,
-        error: h.error ?? null,
-        time: h.time ?? null,
-        tokens: h.tokens ?? null,
-      }));
-    } catch (err) {
-      readError = err?.message || String(err);
-    }
-    let reassignments = [];
-    try {
-      reassignments = flowDb().reassignmentsOf(record.id);
-    } catch (err) {
-      readError = readError ?? (err?.message || String(err));
-    }
-    res.json({ attempts, reassignments, readError });
-  });
-
-  const commentTarget = (req, res) => {
-    const record = engine.getRecord(req.params.taskId);
-    if (!record) {
-      res.status(404).json({ error: "card_not_found" });
-      return null;
-    }
-    const viewer = boardViewerOf(req, ctx);
-    if (!viewer.includeAll && (record.flow?.owner ?? null) !== viewer.email) {
-      res.status(404).json({ error: "card_not_found" });
-      return null;
-    }
-    return record;
-  };
-
-  router.post("/cards/:taskId/comments", (req, res) => {
-    const record = commentTarget(req, res);
-    if (!record) return undefined;
-    const body = typeof req.body?.body === "string" ? req.body.body.trim() : "";
-    if (!body) return res.status(400).json({ error: "comment_required", message: "评论正文不能为空" });
-    // Records only: deliberately no engine.setTaskFlow, so the station and the
-    // verdict stay exactly where they were.
-    return res.json({ comment: flowDb().addComment({ taskId: record.id, author: ACTOR_OF(req), body }) });
-  });
-
-  router.get("/cards/:taskId/comments", (req, res) => {
-    const record = commentTarget(req, res);
-    if (!record) return undefined;
-    const n = Number(req.query?.limit);
-    try {
-      return res.json(flowDb().commentsOf(record.id, Number.isFinite(n) && n > 0 ? { limit: Math.floor(n) } : {}));
-    } catch (err) {
-      // An unreadable comment store is an ERROR, not "no comments": a silent
-      // empty list is the shape that hides a broken ledger.
-      return res.status(500).json({ error: "comments_unreadable", message: err?.message || String(err) });
-    }
-  });
-
-  // ── Project overview (4.3) ────────────────────────────────────────────────
-
-  // A COMPOSITE read: counts over four surfaces that already exist.
-  //
-  // Every item degrades on its own into `{ok:false, reason}` — never into 0.
-  // "not configured" and "read 0 rows" are different facts and the platform
-  // already committed to keeping them apart (`unscopedNotice`,
-  // `queueDepth === null`). Tests inject a failing reader to exercise this.
-  app.get("/api/projects/:projectId/overview", async (req, res) => {
-    const projectIdParam = req.params.projectId;
-    const target = projectIdParam === "default" ? null : projectIdParam;
-    const viewer = boardViewerOf(req, ctx);
-    // A named project is readable only by its owner (or admin / auth off);
-    // otherwise every count below would summarize someone else's project.
-    // Auth off / admin keep the previous generic read (no project row needed).
-    if (target !== null && ctx.authEnabled && !viewer.includeAll) {
-      const db = await import("../../db.js");
-      const project = db.getProjectById(target);
-      if (!project || (project.owner ?? null) !== viewer.email) {
-        return res.status(404).json({ error: "project_not_found" });
-      }
-    }
-    const inProject = (row) => (target === null ? !(row.projectId ?? null) : (row.projectId ?? null) === target);
-    // Mixed ownership under one process: a record is the viewer's when its
-    // owner matches (cards carry flow.owner, tasks carry initiator). Auth off /
-    // admin sees everything, preserving the single-user contract.
-    const owned = (row) => viewer.includeAll || (row.flow?.owner ?? row.initiator ?? null) === viewer.email;
-    const settle = async (label, fn) => {
-      try {
-        return { label, ok: true, value: await fn() };
-      } catch (err) {
-        return { label, ok: false, reason: err?.message || String(err) };
-      }
-    };
-    const readers = deps.overviewReaders ?? {};
-    const flowCards = () => engine.listTasks().filter((t) => t.flow && t.flow.flowId);
-
-    const sessions = await settle("sessions", async () => {
-      if (readers.sessions) return readers.sessions(target);
-      const db = await import("../../db.js");
-      return db.listChatSessions({ owner: OWNER_OF(req, ctx) }).filter(inProject).length;
-    });
-    const collectionsCount = await settle("collections", async () => {
-      if (readers.collections) return readers.collections(target);
-      const collections = ctx.collections ?? (await import("../../collections.js"));
-      // Collections carry no owner column; a named project is already
-      // ownership-gated above, so its collections belong to that project. The
-      // default (project-less) bucket is shared by design.
-      return (collections.listCollections({ projectId: target }) ?? []).length;
-    });
-    const tasks = await settle("tasks", async () => {
-      if (readers.tasks) return readers.tasks(target);
-      return engine.listTasks().filter((t) => !(t.flow && t.flow.flowId)).filter(inProject).filter(owned).length;
-    });
-    const cards = await settle("cards", async () => {
-      if (readers.cards) return readers.cards(target);
-      return flowCards().filter(inProject).filter(owned).length;
-    });
-    const pendingSignOff = await settle("pendingSignOff", async () => {
-      if (readers.pendingSignOff) return readers.pendingSignOff(target);
-      return flowCards().filter(inProject).filter(owned).filter((t) => t.flow?.verdict?.outcome !== "pass" && t.state === "done").length;
-    });
-
-    res.json({ projectId: projectIdParam, sessions, collections: collectionsCount, tasks, cards, pendingSignOff });
-  });
-
-  // ── Agent front door (6.1): the loopback bridge ───────────────────────────
-
-  // The MCP shell (server/flow-mcp.js) is a thin loopback client; ALL
-  // authorization is decided HERE (design D2). A split written in the shell
-  // would be one edit away from being widened, which is not a gate.
-  //
-  // The claimed owner arrives as `ownerEmail` (the shell reads it from
-  // FLOW_MCP_OWNER_EMAIL, the same per-user env injection board/input-request
-  // use). Under auth it is combined with the request's own identity; with no
-  // identity at all the call is refused rather than trusted.
-  const mcpGrant = (claimed, req) => {
-    const actual = OWNER_OF(req, ctx);
-    if (ctx?.authEnabled && !actual) return null; // no cell identity → refuse
-    return claimed || actual;
-  };
-
-  const mcpCardOf = (id, viewer) => {
-    const record = engine.getRecord(id);
-    if (!record) return null;
-    if (ctx?.authEnabled && (record.flow?.owner ?? null) !== viewer) return null;
-    return record;
-  };
-
-  const handleMcpVerb = async (verb, viewer, args, res) => {
-    switch (verb) {
-      case "flow_list":
-        return res.json({ flows: flowDb().listFlows() });
-
-      case "card_list": {
-        const { flowId, stationId, state, mineOnly } = args;
-        const rows = engine
-          .listTasks()
-          .filter((t) => t.flow && t.flow.flowId)
-          .filter((t) => (!ctx?.authEnabled ? true : (t.flow?.owner ?? null) === viewer))
-          .filter((t) => (flowId ? t.flow.flowId === flowId : true))
-          .filter((t) => (stationId ? t.flow.stationId === stationId : true))
-          .filter((t) => (state ? t.state === state : true))
-          .filter((t) => (mineOnly ? (t.card?.assignee ?? t.flow?.owner ?? null) === viewer : true));
-        return res.json({ cards: rows.map((t) => engine.getTask(t.id)) });
-      }
-
-      case "card_show": {
-        const record = mcpCardOf(args.id, viewer);
-        if (!record) return res.status(404).json({ error: "card_not_found", message: "卡片不存在或不属于你" });
-        let comments = { items: [], omitted: 0 };
-        try {
-          comments = flowDb().commentsOf(record.id);
-        } catch {
-          /* the card stays readable; the comment section degrades alone */
-        }
-        return res.json({
-          card: engine.getTask(record.id),
-          attempts: record.history ?? [],
-          reassignments: flowDb().reassignmentsOf(record.id),
-          comments,
-        });
-      }
-
-      case "card_create": {
-        const flow = getFlow(args.flowId);
-        if (!flow) return res.status(404).json({ error: "flow_not_found", message: "流程不存在" });
-        const prompt = typeof args.prompt === "string" ? args.prompt : "";
-        if (!prompt.trim()) return res.status(400).json({ error: "prompt_required", message: "卡片必须带任务描述" });
-        const stationId = args.stationId ?? flow.stations?.[0]?.stationId;
-        const station = stationOf(flow, stationId);
-        if (!station) return res.status(400).json({ error: "station_not_found", message: `流程没有站点 ${stationId}` });
-        // Same "arrange first, run when ready" rule as the human route: created
-        // paused, nothing enqueued.
-        const id = `card_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-        engine.insertTask({
-          id,
-          trigger: "manual",
-          type: "manual",
-          cron: null,
-          when: null,
-          prompt,
-          preset: null,
-          targetType: "persona",
-          sessionId: `task-${id}`,
-          sessionTitle: args.title || null,
-          status: "manual",
-          paused: true,
-          createdAt: new Date().toISOString(),
-          lastRun: null,
-          nextRun: null,
-          flow: { ...stampAcceptance({ flowId: flow.flowId }, station), owner: viewer },
-          origin: { flow: { flowId: flow.flowId } },
-          projectId: typeof args.projectId === "string" && args.projectId.trim() ? args.projectId.trim() : null,
-          card: normalizeCardBlock(args.card),
-        });
-        void engine.saveTasks();
-        return res.json({ card: engine.getTask(id) });
-      }
-
-      case "card_comment": {
-        const record = mcpCardOf(args.id, viewer);
-        if (!record) return res.status(404).json({ error: "card_not_found", message: "卡片不存在或不属于你" });
-        const body = typeof args.body === "string" ? args.body.trim() : "";
-        if (!body) return res.status(400).json({ error: "comment_required", message: "评论正文不能为空" });
-        // Records only: no setTaskFlow, so the station and verdict stay put.
-        return res.json({ comment: flowDb().addComment({ taskId: record.id, author: viewer, body }) });
-      }
-
-      case "card_return": {
-        const record = mcpCardOf(args.id, viewer);
-        if (!record) return res.status(404).json({ error: "card_not_found", message: "卡片不存在或不属于你" });
-        // Owning the card is not enough: returning someone else's work is not
-        // the agent's call.
-        const assignee = record.card?.assignee ?? record.flow?.owner ?? null;
-        if (assignee !== viewer) return res.status(403).json({ error: "not_your_card", message: "只能退回自己名下的卡片" });
-        const reason = typeof args.reason === "string" ? args.reason.trim() : "";
-        if (!reason) return res.status(400).json({ error: "reason_required", message: "退卡必须写明理由" });
-        const flowField = record.flow ?? {};
-        const flow = flowField.flowId ? getFlow(flowField.flowId) : null;
-        const index = (flow?.stations ?? []).findIndex((s2) => s2.stationId === flowField.stationId);
-        const prev = index > 0 ? flow.stations[index - 1] : null;
-        const at = new Date().toISOString();
-        const verdict = { outcome: "returned", reason, actor: viewer, at };
-        engine.setTaskFlow(
-          record.id,
-          prev
-            ? stampAcceptance({ ...flowField, verdict }, prev)
-            : { flowId: flowField.flowId ?? null, stationId: null, acceptance: [], stakedAt: flowField.stakedAt ?? null, verdict },
-        );
-        flowDb().recordReassignment({
-          taskId: record.id,
-          from: { flowId: flowField.flowId ?? null, stationId: flowField.stationId ?? null },
-          to: prev ? { flowId: flow.flowId, stationId: prev.stationId } : { flowId: flowField.flowId ?? null, stationId: null },
-          actor: viewer,
-          reason,
-        });
-        void engine.saveTasks();
-        return res.json({ card: engine.getTask(record.id) });
-      }
-
-      default:
-        return res.status(404).json({ error: "unknown_verb", message: `未知动词 ${verb}` });
-    }
-  };
-
-  // The vocabulary, identity-free: it is public vocabulary, not project data.
-  router.get("/mcp/assertion-kinds", (_req, res) => res.json({ kinds: assertionKindsPayload() }));
-
-  // GET for the read verbs; POST for everything (the shell uses POST for all
-  // six so one code path carries the claimed owner).
-  router.get("/mcp/:verb", async (req, res) => {
-    const viewer = mcpGrant(req.query?.ownerEmail, req);
-    if (!viewer) return res.status(401).json({ error: "owner_unknown", message: "无法确定调用者身份" });
-    return handleMcpVerb(req.params.verb, viewer, req.query ?? {}, res);
-  });
-
-  router.post("/mcp/:verb", async (req, res) => {
-    const verb = req.params.verb;
-    // Refused BEFORE any lookup: the refusal must not depend on the card
-    // existing, or a caller could probe for ids through it.
-    if (verb === "dispatch" || verb === "accept") {
-      return res.status(403).json({
-        error: "approval_gate_human_only",
-        message: "派单与签收只属于人：这是审批门，不是权限缺失",
-      });
-    }
-    const viewer = mcpGrant(req.body?.ownerEmail, req);
-    if (!viewer) return res.status(401).json({ error: "owner_unknown", message: "无法确定调用者身份" });
-    return handleMcpVerb(verb, viewer, req.body ?? {}, res);
-  });
-
   // ── 5.5 dependencies ──────────────────────────────────────────────────────
 
   router.post("/cards/:taskId/deps", (req, res) => {
     const record = engine.getRecord(req.params.taskId);
     if (!record) return res.status(404).json({ error: "card_not_found" });
-    if (!canTouchCard(req, ctx, record)) return res.status(404).json({ error: "card_not_found" });
     const ids = Array.isArray(req.body?.blockedBy) ? req.body.blockedBy.filter((x) => typeof x === "string") : null;
     if (!ids) return res.status(400).json({ error: "blockedBy_required" });
     flowDb().clearDeps(record.id);
@@ -856,7 +478,6 @@ export function registerFlowRoutes(ctx, deps = {}) {
   router.delete("/cards/:taskId/deps", (req, res) => {
     const record = engine.getRecord(req.params.taskId);
     if (!record) return res.status(404).json({ error: "card_not_found" });
-    if (!canTouchCard(req, ctx, record)) return res.status(404).json({ error: "card_not_found" });
     flowDb().clearDeps(record.id);
     res.json({ blockedBy: [] });
   });
@@ -867,7 +488,6 @@ export function registerFlowRoutes(ctx, deps = {}) {
   router.post("/cards/:taskId/reassign", (req, res) => {
     const record = engine.getRecord(req.params.taskId);
     if (!record) return res.status(404).json({ error: "card_not_found" });
-    if (!canTouchCard(req, ctx, record)) return res.status(404).json({ error: "card_not_found" });
     const flowId = req.body?.flowId ?? record.flow?.flowId;
     const flow = flowId ? getFlow(flowId) : null;
     if (!flow) return res.status(404).json({ error: "flow_not_found" });

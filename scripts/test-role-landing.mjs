@@ -11,7 +11,6 @@ import {
   FACTORY_LANDING,
   FACTORY_PRESETS,
   FACTORY_PRESET_SLUG,
-  declaredSurfaces,
   factoryPreset,
   resolveLanding,
   resolveLayout,
@@ -21,13 +20,6 @@ import {
 import { RECIPE_CATALOG, recipeFor } from "../packages/core/src/lib/recipes.ts";
 
 const SERVED = ["facet", "wanxing", "wire", "lex"];
-// `memory` graduated from RESERVED to pack-declared (graduate-memory-and-zhiyu-
-// surfaces), so the default deployment only has it in the nav when a bootstrap
-// pack declares it. The real resolver is always handed the installed pack list;
-// this fixture stands in for that so a `/memory` landing is actually reachable.
-const DECLARED = declaredSurfaces([
-  { manifest: { surfaces: [{ container: "nav", slug: "memory", i18nKey: "nav.memory", route: "/memory" }] } },
-]);
 
 // ── The value shape ─────────────────────────────────────────────────────────
 
@@ -108,7 +100,6 @@ test("the user layer outranks the role layer", () => {
       user: { preset: { version: 1, landing: "/memory" } },
     },
     { boardLines: SERVED },
-    DECLARED,
   );
   assert.equal(r.landing, "/memory");
 });
@@ -135,7 +126,6 @@ test("an explicit layer landing outranks the preset's own", () => {
   const r = resolveLayout(
     { deployment: { preset: { version: 1, landing: "/apps" }, landing: "/memory" } },
     {},
-    DECLARED,
   );
   assert.equal(r.landing, "/memory");
 });

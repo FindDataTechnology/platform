@@ -22,7 +22,7 @@
 // than an if-chain spread over handlers.
 
 import http from "node:http";
-import { armUpstreamTimeout, forwardedHeaders, redactAddress, TIMEOUT_RETRY_AFTER } from "./proxy.js";
+import { forwardedHeaders } from "./proxy.js";
 
 export const DIRECTORY_TTL_MS = 60_000;
 export const DIRECTORY_CARD_LIMIT = 200;
@@ -256,7 +256,6 @@ export function registerTeamDirectoryRoutes(
           headers: forwardedFor(req, user, typeof secret === "function" ? secret(user.email) : secret),
         },
         (up) => {
-          disarm();
           // An old cell has no route → express answers 404 with an HTML page.
           // The team's own 404 is JSON with `{error:{code:"not_found"}}`; the
           // content type is what tells them apart without parsing a body we
@@ -270,25 +269,9 @@ export function registerTeamDirectoryRoutes(
           up.pipe(res);
         },
       );
-      // A silent cell must not hang the a2a hop for the caller.
-      const disarm = armUpstreamTimeout(upstream, (err) => {
-        if (res.headersSent) return res.end();
-        console.error(`[team-directory] a2a forward timed out: ${redactAddress(err?.message ?? String(err))}`);
-        res.setHeader?.("Retry-After", TIMEOUT_RETRY_AFTER);
-        res.status(503).json({ error: { code: "upstream_timeout", message: "Cell did not respond" } });
-      });
-      res.once?.("close", () => {
-        disarm();
-        if (!res.writableEnded) upstream.destroy();
-      });
       upstream.on("error", (err) => {
-        disarm();
         if (res.headersSent) return res.end();
-        // Same leak class as respondCellDown: the transport error names the
-        // executor's loopback host:port. The caller gets a generic message; the
-        // address is redacted before logging.
-        console.error(`[team-directory] a2a forward failed: ${redactAddress(err?.message ?? String(err))}`);
-        res.status(502).json({ error: { code: "internal_error", message: "Cell unavailable" } });
+        res.status(502).json({ error: { code: "internal_error", message: `Cell unavailable: ${err.message}` } });
       });
       req.pipe(upstream);
     };

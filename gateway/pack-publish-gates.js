@@ -13,7 +13,7 @@
 // `projectManifestForDetail` deliberately stayed in packs.js — it is a read
 // projection, not a gate, and it shares nothing with this file.
 
-import { PACK_LIMITS, skillAggregateChars, validatePackManifest as validateManifest, missingDisplayFields } from "../lib/pack-manifest.js";
+import { validatePackManifest as validateManifest } from "../lib/pack-manifest.js";
 import {
   declaredToolsByServer,
   toolGateErrors,
@@ -21,13 +21,16 @@ import {
   toolFaceErrors,
   toolClosureErrors,
   skillDeclarationErrors,
-  mcpReferenceErrors,
 } from "../lib/publish-tool-gate.js";
-import { localeCoverage, officialEnGateBody, officialEnGateEnabled } from "../lib/pack-locale-coverage.js";
+import { officialEnGateBody, officialEnGateEnabled } from "../lib/pack-locale-coverage.js";
 import { resolveBundleSafe } from "../bundle-manifest.js";
 import { parseFleetTemplate } from "../server/fleet-template.js";
-import { registryServerIndex, resolveMcpReference } from "../registry-bridge.js";
+import { registryServerIndex } from "../registry-bridge.js";
 import { sellabilityGate } from "./pack-sellability-gate.js";
+
+// True when the manifest declares any tool leaf names (pack-level allowTools
+// or per-role mcpTools) — the publish tool gate's consultation predicate.
+const declaresTools = (manifest) => declaredToolsByServer(manifest).size > 0;
 
 // Explicit tool-face gate mode (pack-tool-declaration-gate): off skips the
 // gate, warn (the default, and the authoring repo's backfill window) logs the
@@ -38,41 +41,6 @@ const toolFaceGateMode = () => {
   const raw = String(process.env.PACK_TOOL_FACE_GATE || "").trim().toLowerCase();
   return TOOL_FACE_GATE_MODES.has(raw) ? raw : "warn";
 };
-
-// Display-face gate (enforce-pack-display-face-gate D5): an official author's
-// NEW pack must declare the display surface (promise + the six DISPLAY_FIELDS)
-// and its en counterparts — otherwise `displayGaps` only surfaced the gap
-// AFTER publish. A version-append defaults to warn so the existing official
-// packs are not cut off mid-iteration; the env switch can force either mode.
-const DISPLAY_FACE_GATE_MODES = new Set(["warn", "enforce"]);
-const displayFaceGateMode = (env = process.env, newPack = false) => {
-  const raw = String(env.PACK_DISPLAY_FACE_GATE || "").trim().toLowerCase();
-  if (DISPLAY_FACE_GATE_MODES.has(raw)) return raw;
-  return newPack ? "enforce" : "warn";
-};
-
-// The en-translatable subset of DISPLAY_FIELDS (identity/audience/domain are
-// slugs and marks, not copy) — the rest of the org surface stays the existing
-// officialEnCoverage gate's business.
-const DISPLAY_EN_FIELDS = new Set(["promise", "outcomes", "examples"]);
-
-function displayFaceErrors(manifest) {
-  const errors = missingDisplayFields(manifest).map((field) => ({
-    error: `display field '${field}' is not declared`,
-    field,
-    code: "display_field_missing",
-  }));
-  for (const path of localeCoverage(manifest, "en").missing) {
-    if (DISPLAY_EN_FIELDS.has(path.split(/\.|\[/)[0])) {
-      errors.push({
-        error: `display field '${path}' has no i18n.en counterpart`,
-        field: path,
-        code: "display_en_missing",
-      });
-    }
-  }
-  return errors;
-}
 
 // True when any skill entry carries an auxiliary file set (add-packaged-skills)
 // — the operator gate's consultation predicate (see the publish route).
@@ -103,43 +71,15 @@ function builtinServers() {
   return builtinServerNames;
 }
 
-// Names in this manifest that exist BOTH as a backend server and as an enabled
-// aggregated face (openspec: pack-face-references D3). Detecting one needs the
-// registry index but nothing else, so it can be asked on its own — a manifest
-// that declares no tools and carries no face reference still must not publish
-// an ambiguous name silently.
-function ambiguousFaceServerNames(manifest, index) {
-  const names = new Set();
-  for (const ref of Array.isArray(manifest?.mcpServers) ? manifest.mcpServers : []) {
-    if (!ref || typeof ref.registryName !== "string" || ref.face === true) continue;
-    if (resolveMcpReference({ name: ref.registryName }, { index, mode: "publish" }).kind === "ambiguous") {
-      names.add(ref.registryName);
-    }
-  }
-  return [...names];
-}
-
 async function runPublishToolGate(manifest) {
   const index = await registryServerIndex();
   const builtin = builtinServers();
-  // A face reference validates against the FACE's alias set, not a same-named
-  // backend server's surface — the index holds both, so pick by the declared
-  // face flag (openspec: pack-face-references).
-  const faceNames = new Set(
-    (Array.isArray(manifest?.mcpServers) ? manifest.mcpServers : [])
-      .filter((m) => m?.face === true && typeof m.registryName === "string")
-      .map((m) => m.registryName),
-  );
-  const serverInfo = (name) =>
-    resolveMcpReference({ name, face: faceNames.has(name) }, { index, mode: "publish" }).entry ?? null;
-  const gate = await toolGateErrors(manifest, serverInfo, {
+  return toolGateErrors(manifest, (name) => index.get(name) ?? null, {
     probe: (endpoint) => probeMcpToolNames(endpoint),
     logger: console,
     isBuiltinServer: (name) => builtin.has(name),
     builtinRefMode: builtinRefMode(),
   });
-  const referenceErrors = mcpReferenceErrors(manifest, { index, mode: "publish" });
-  return { errors: [...gate.errors, ...referenceErrors], notes: gate.notes };
 }
 
 //
@@ -208,7 +148,7 @@ export function builderFaceErrors(manifest, { officialAuthor = false } = {}) {
 // reason string, and it stayed in packs.js — one vocabulary, one definition.
 export const CREATOR_GROUP_REQUIRED = "Creator group required";
 
-export async function collectPublishVerdict(manifest, { shortCircuit = false, pricing = null, officialAuthor = false, newPack = false, env = process.env } = {}) {
+export async function collectPublishVerdict(manifest, { shortCircuit = false, pricing = null, officialAuthor = false, env = process.env } = {}) {
   const items = [];
   const push = (stage, status, body) => items.push({ stage, status, body });
   if (!manifest) {
@@ -218,39 +158,6 @@ export async function collectPublishVerdict(manifest, { shortCircuit = false, pr
   const structural = validateManifest(manifest);
   if (structural.length > 0) {
     push("structural", 400, { error: "Invalid manifest", errors: structural });
-    if (shortCircuit) return items;
-  }
-  // Display-face gate (enforce-pack-display-face-gate D5): official authors only
-  // — the community catalog has no display-field debt and must not be surprised.
-  // A new pack enforces by default; a version-append warns by default so the
-  // 16 existing official packs are not blocked mid-iteration. The missing
-  // fields are named individually, not counted.
-  if (officialAuthor) {
-    const errors = displayFaceErrors(manifest);
-    if (errors.length > 0) {
-      const mode = displayFaceGateMode(env, newPack);
-      if (mode === "enforce") {
-        push("displayFace", 400, { error: "Invalid manifest", errors, displayFace: true });
-        if (shortCircuit) return items;
-      } else {
-        console.warn(
-          `[publish-display-face-gate] warn-only pack='${manifest?.name ?? "unnamed"}' ` +
-            `fields=${errors.map((e) => e.field).join(",")}`,
-        );
-      }
-    }
-  }
-  // Pack-wide skill-content aggregate (raise-pack-skill-ceiling D2): the skill
-  // COUNT is market policy (maxSkills, PACK_MAX_SKILLS); total inline content
-  // is the structural bound. Publish-side only — already-published versions
-  // must keep installing, so this deliberately does not ride
-  // validatePackManifest (the install path's shape validator).
-  const skillChars = skillAggregateChars(manifest);
-  if (skillChars > PACK_LIMITS.maxSkillPackChars) {
-    push("structural", 400, {
-      error: `skills carry ${skillChars} characters in total, exceeding the pack-wide limit of ${PACK_LIMITS.maxSkillPackChars}`,
-      code: "skills_aggregate_too_large",
-    });
     if (shortCircuit) return items;
   }
   // Official en-coverage publish gate (overhaul-market-catalog-presentation
@@ -349,20 +256,14 @@ export async function collectPublishVerdict(manifest, { shortCircuit = false, pr
     });
     if (shortCircuit) return items;
   }
-  // Tool-declaration and reference-resolution gate (add-mcp-tool-scoping D5;
-  // openspec: pack-face-references): registry tool_list cross-check with one
-  // live-probe fallback per server, commercial closure for surface-registered
-  // entries, and same-name face/backend ambiguity refusal. Consulted when the
-  // manifest declares tool names (the original predicate) OR carries a
-  // `face: true` reference — the face's alias set is only knowable from the
-  // registry, so that reference cannot be verified offline. A legacy manifest
-  // with neither (plain URN-style registryName references and no declarations)
-  // keeps today's bypass: no registry round-trip, so an unreachable registry
-  // cannot turn an already-publishable pack into a 503.
-  const declaresTools = declaredToolsByServer(manifest).size > 0;
-  const hasFaceRefs =
-    Array.isArray(manifest?.mcpServers) && manifest.mcpServers.some((m) => m?.face === true);
-  if (declaresTools || hasFaceRefs) {
+  // Tool-declaration gate (add-mcp-tool-scoping D5): registry tool_list
+  // cross-check with one live-probe fallback per server, plus commercial
+  // closure for surface-registered entries. Consulted ONLY when the
+  // manifest declares tool names — a pack without declarations publishes
+  // exactly as before (no registry round-trip at all).
+  // (Both predicates tolerate malformed shapes — validate's collect mode
+  // reaches them with a manifest the structural gate already rejected.)
+  if (declaresTools(manifest)) {
     let gate;
     try {
       gate = await runPublishToolGate(manifest);
@@ -374,29 +275,6 @@ export async function collectPublishVerdict(manifest, { shortCircuit = false, pr
       return items;
     }
     if (gate.errors.length > 0) push("tools", 400, { error: "Invalid manifest", errors: gate.errors, toolGate: true });
-  } else if (Array.isArray(manifest?.mcpServers) && manifest.mcpServers.length > 0) {
-    // Legacy manifest: no declarations, no face refs. It keeps today's bypass
-    // of the tool gate, but a name that is now BOTH a server and an enabled
-    // face is still refused (D3). Registry unreachable here does not fail the
-    // publish — the ambiguity answer is an enhancement, not a precondition, so
-    // a stale/unreachable registry behaves exactly as before.
-    try {
-      const index = await registryServerIndex();
-      const ambiguous = ambiguousFaceServerNames(manifest, index);
-      if (ambiguous.length > 0) {
-        push("tools", 400, {
-          error: "Invalid manifest",
-          errors: ambiguous.map((name) => ({
-            error: `MCP reference '${name}' is ambiguous: a backend server and an aggregated face share this name — declare face: true or reference a distinct backend server name`,
-            entry: `mcpServers:${name}`,
-            code: "mcp_face_ambiguous",
-          })),
-          toolGate: true,
-        });
-      }
-    } catch {
-      /* registry unreachable: the legacy publish path is unchanged */
-    }
   }
   // Sellability gate (add-blueprint-studio 4.2): a PRICED cluster template must
   // carry its casting provenance and a GREEN trial report — assertion-green is

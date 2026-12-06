@@ -357,20 +357,3 @@ test("PUT /api/llm/default on a dark model triggers the fallback broadcast", asy
   assert.equal(llm.getDefault().modelId, "glm-5.3-flash");
   llm.clearCiyuanOverride();
 });
-
-// 2026-12-01: upstream retires ids without warning (OpenRouter dropped every
-// `:free` model the roster carried). The boot guard treats only "unauthorized"
-// as definitive; a retired-model 404 body must land there and not in "error",
-// or every boot keeps the dead lane and the deployment runs dark.
-test("classifyResponse: a retired-model 404 is definitively dark", () => {
-  const body = JSON.stringify({
-    error: {
-      message: "cohere/north-mini-code:free is no longer available on OpenRouter: no provider serves this model anymore.",
-      type: "no_provider_available",
-    },
-  });
-  assert.equal(llm.classifyResponse(404, body, "sk-test").status, "unauthorized");
-  assert.equal(llm.classifyResponse(404, JSON.stringify({ error: { message: "model_not_found", type: "invalid_request_error" } }), "sk-test").status, "unauthorized");
-  // A plain 500 stays a plain error — only the retirement shapes are terminal.
-  assert.equal(llm.classifyResponse(500, JSON.stringify({ error: { message: "boom" } }), "sk-test").status, "error");
-});

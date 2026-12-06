@@ -14,7 +14,6 @@ import cronParser from "cron-parser";
 // Pure leaf module (zero imports of its own) — importing it here keeps this
 // file gateway-safe (no task-engine module graph rides along).
 import { validateOrchestration, CARRIERS } from "./fleet-orchestration.js";
-import { unknownPromptPlaceholders } from "./prompt-placeholders.js";
 import { validateOrgans } from "../lib/agent-role.js";
 
 // Minimal cron check (the engine's own parser, applied standalone): this
@@ -54,22 +53,6 @@ const TARGET_KIND_TO_MEMBER_KIND = {
 const TOOL_TARGET_SHAPE_RE = /^([A-Za-z0-9][A-Za-z0-9._-]*)::([A-Za-z0-9][A-Za-z0-9._-]*)$/;
 export const TEMPLATE_MEMBER_LIMIT = 50;
 
-// Fleet-level shared workspace (land-fleet-workspace-on-run-domain): the SAME
-// `{root, members?}` shape the facet stores (`facet/fleets-db.js`), so one
-// declaration crosses both hosts without a second format. Returns null when
-// cleared/absent, undefined when malformed — callers refuse instead of
-// silently dropping a half-valid disk declaration.
-export function normalizeFleetWorkspace(value) {
-  if (value === null) return null;
-  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const root = typeof value.root === "string" ? value.root.trim() : "";
-  if (!root) return undefined;
-  const members = Array.isArray(value.members)
-    ? value.members.filter((m) => typeof m === "string" && m.trim()).map((m) => m.trim())
-    : [];
-  return { root: root.slice(0, 500), members: members.slice(0, TEMPLATE_MEMBER_LIMIT) };
-}
-
 // ── Per-member runtime config (enrich-fleet-template-member-config) ──────────
 // The six fields a template member may declare that land on the member row's
 // runtime columns. Listed here so the parser accepts them, the provisioner
@@ -87,10 +70,6 @@ export const MEMBER_RUNTIME_FIELDS = Object.freeze([
   // INSERT 列，所以按本清单的语义（「能对上 INSERT 列」）放在这里。
   "concurrency",
   "workbench",
-  // Execution harness (carry-member-harness-in-templates): the member-level
-  // harness selector travels with the template so the provisioner can gate
-  // on availability and the export round-trips it verbatim.
-  "harness",
 ]);
 
 // Every member key the parser knows: the structural fields handled inline
@@ -200,13 +179,6 @@ function validateRuntimeField(key, value, ref) {
     case "workbench":
       if (value !== null && !WORKBENCH_MODES.includes(value)) {
         return `${where} must be one of ${WORKBENCH_MODES.join(", ")} (or null)`;
-      }
-      return null;
-    // Execution harness (carry-member-harness-in-templates): non-empty string ≤64 chars,
-    // or null to inherit. The live face (validateConfigDims) owns the vocabulary gate.
-    case "harness":
-      if (value !== null && (!isNonEmptyString(value) || value.length > 64)) {
-        return `${where} must be a non-empty string of at most 64 characters, or null`;
       }
       return null;
     default:
@@ -501,18 +473,6 @@ export function parseFleetTemplate(manifest) {
         const err = collectPlaceholderError(c.promptTemplate, declaredParams);
         if (err) return { ok: false, error: `member '${ref}' cadence.promptTemplate ${err}` };
       }
-      // A residual `{{…}}` the runtime cannot expand dies every fire; refuse it
-      // at the template gate too (same family as the cron write face). Tool
-      // posts' template is JSON arguments (not interpolated) — exempt.
-      if (target.kind !== "tool") {
-        const bad = unknownPromptPlaceholders(c.promptTemplate);
-        if (bad.length) {
-          return {
-            ok: false,
-            error: `member '${ref}' cadence.promptTemplate contains unknown placeholder ${[...new Set(bad)].join(", ")} — only {{provider}}, {{model}}, {{fleetContext}}, {{fleetEdgeContext}} are expanded`,
-          };
-        }
-      }
       // Tool posts (add-tool-posts): the cadence prompt IS the tool's
       // arguments — a JSON object, deterministically (mirror of the live
       // write face's toolCadenceError; kept local for gateway purity).
@@ -662,16 +622,6 @@ export function parseFleetTemplate(manifest) {
     }
   }
 
-  // 团队级共享工作区（land-fleet-workspace-on-run-domain 2.5.1）：与舰队行同
-  // 形状 `{root, members?}`。本段是可选声明；形状不符即拒收（不静默丢弃）。
-  let workspace = null;
-  if (section.workspace !== undefined && section.workspace !== null) {
-    workspace = normalizeFleetWorkspace(section.workspace);
-    if (workspace === undefined) {
-      return { ok: false, error: "fleet.workspace must be {root: string, members?: string[]}", code: "fleet_workspace_invalid" };
-    }
-  }
-
   // 团队级 senses 校验（7.1）：裸 URL / 缺节奏 / 缺变化判据逐条拒。
   if (section.senses !== undefined) {
     const v = validateOrgans({ charter: "", hands: {}, senses: section.senses });
@@ -715,9 +665,6 @@ export function parseFleetTemplate(manifest) {
         // 逐岗章程：原样带过（未声明 = null，不填默认）。装台器把它写进该岗
         // agent 文档的 memory.guidance，读面与 persona 从那里取同一份。
         memory: m.memory ?? null,
-        // Execution harness (carry-member-harness-in-templates): conditional so
-        // absent = byte-identical to pre-change parse output.
-        ...(m.harness ? { harness: m.harness } : {}),
       })),
       requires: (requires ?? []).map((r) => ({ kind: r.kind ?? "a2a", name: String(r.name).trim(), optional: r.optional === true })),
       // 团队级感官（enrich-fleet-template-member-config 7.1）：一支团队盯哪些具名
@@ -727,7 +674,6 @@ export function parseFleetTemplate(manifest) {
       // 只取 senses 那一支——同一个口径，不重写一遍。
       ...(section.senses !== undefined ? { senses: section.senses } : {}),
       ...(section.orchestration !== undefined ? { orchestration: section.orchestration } : {}),
-      ...(workspace ? { workspace } : {}),
     },
   };
 }
@@ -762,9 +708,6 @@ export function exportFleetToTemplate(fleet, members, { plugins = [] } = {}) {
         ...(m.cadence
           ? { cadence: { cron: m.cadence.cron, tz: m.cadence.tz ?? null, promptTemplate: m.cadence.promptTemplate } }
           : {}),
-        // harness (carry-member-harness-in-templates): conditional so absent =
-        // byte-identical to pre-change export.
-        ...(m.harness ? { harness: m.harness } : {}),
       })),
       requires: [],
       // Declaration travels with the template (4.1). Absent ⇒ byte-identical to
@@ -773,63 +716,6 @@ export function exportFleetToTemplate(fleet, members, { plugins = [] } = {}) {
         ? { plugins: plugins.map((p) => (p?.version ? { id: p.id, version: p.version } : { id: p.id })) }
         : {}),
       ...(fleet.orchestration ? { orchestration: fleet.orchestration } : {}),
-      // Fleet-level shared disk round-trips (land-fleet-workspace-on-run-domain).
-      ...(fleet.workspace ? { workspace: fleet.workspace } : {}),
-    },
-  };
-}
-
-// Promotion draft (fix-fleet-promotion-forks-running-state): the Studio draft
-// forks the RUNNING instance — member rows + fleet orchestration — never the
-// installed pack's template manifest. That is what keeps the owner's tuned
-// model/cadence/kpiSlots/workbench and the instantiated param values, and why
-// no `{{param}}` placeholder can leak back into the draft. Skills/mcpServers
-// are the pack segments actually mounted (absent when the pack was uninstalled,
-// in which case the running member rows still carry the team).
-export function buildPromotionContent({
-  fleet,
-  members = [],
-  installedManifest = null,
-  installedVersion = null,
-  promotedBy = null,
-} = {}) {
-  const exported = exportFleetToTemplate(fleet, members);
-  return {
-    kind: "team",
-    boundary: { name: `${fleet.name}（晋升稿）`, oneLine: installedManifest?.description ?? "", outOfScope: "" },
-    dataSources: [],
-    fleet: exported.fleet,
-    // agents carry the per-post running config verbatim (title/kind/model/
-    // fallbackModel/effort/cadence/kpiSlots/workbench ...).
-    agents: members.map((m) => ({
-      id: m.id,
-      name: m.title,
-      kind: m.targetKind ?? null,
-      model: m.model ?? null,
-      fallbackModel: m.fallbackModel ?? null,
-      effort: m.effort ?? null,
-      contextBudget: m.contextBudget ?? null,
-      kpiSlots: m.kpiSlots ?? [],
-      cadence: m.cadence ?? null,
-      harness: m.harness ?? null,
-      workbench: m.workbench ?? null,
-      inputPolicy: m.inputPolicy ?? null,
-    })),
-    mcpServers: Array.isArray(installedManifest?.mcpServers) ? installedManifest.mcpServers : [],
-    skills: Array.isArray(installedManifest?.skills) ? installedManifest.skills : [],
-    monitoring: {},
-    acceptance: [],
-    board: {},
-    // Provenance rides the document (spec: provenance 如实记录来源实例与时间).
-    _promotion: {
-      sourceFleetId: fleet.id,
-      sourceFleetName: fleet.name,
-      sourcePackId: fleet?.sourceTemplate?.packId ?? null,
-      sourcePackVersion: installedVersion,
-      promotedBy,
-      promotedAt: new Date().toISOString(),
-      forkScope: "preset/config/skills",
-      excluded: ["记忆", "会话历史"],
     },
   };
 }

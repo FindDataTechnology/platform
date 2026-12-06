@@ -30,7 +30,6 @@
 // 十份 pack 全被判成「没声明」，闸永远绿。**两种形状都要认**，并且要有用例钉住。
 
 import { readFileSync } from "node:fs";
-import { isEntrypoint } from "./lib/entrypoint.mjs";
 
 const DEFAULT_SERVERS = ["bench-proposal", "bench-ops"];
 const DEFAULT_SNAPSHOT = "docs/fleet-templates/staging/source-snapshot.json";
@@ -355,7 +354,8 @@ async function main(argv) {
   return 0;
 }
 
-const invokedDirectly = isEntrypoint(import.meta.url);
+const invokedDirectly =
+  process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href;
 
 if (invokedDirectly) {
   main(process.argv.slice(2))

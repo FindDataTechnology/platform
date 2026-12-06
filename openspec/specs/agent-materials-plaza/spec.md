@@ -13,20 +13,16 @@ serving five locales (zh-CN, en, es, fr, ja) with locale parity enforced by the 
 It SHALL NO LONGER be a standalone static site with its own root path: the supply domain has one
 product address, and the entry view is part of that shell, not a second page competing for `/`.
 
-The entry view SHALL present, in order: the **capability-domain overview** (the platform's overall
-solution — one card per capability domain, per the `capability-domain-map` capability, rendered as the
-lead narrative chapter); the material narrative (what a material is, the five species as one card each
-with a concrete example); the supply mechanism chain in four segments (publish → obtain → run → serve),
-each explained from the material's perspective; the product's team-template and creation-path
-narrative; and the dual audience section (human paths and AI paths). No locale SHALL fall back to
-another locale's text.
+The entry view SHALL present, in order: the material narrative (what a material is, the five
+species as one card each with a concrete example); the supply mechanism chain in four segments
+(publish → obtain → run → serve), each explained from the material's perspective; the product's
+team-template and creation-path narrative; and the dual audience section (human paths and AI paths).
+No locale SHALL fall back to another locale's text.
 
 The entry view SHALL NOT embed the full inventory. It MAY carry a **bounded preview** that counts the
 species and routes into the catalog; it MUST NOT render a species' full list. The inventory itself
 lives in the shell's single catalog view (`#/catalog`), which carries the per-species tabs, the
-official/facade badges, the category filtering, the search, and the per-species counts. The
-capability-domain overview SHALL NOT embed the full inventory either: it routes into the catalog and
-states no per-domain material count.
+official/facade badges, the category filtering, the search, and the per-species counts.
 
 A preview entry's display name and its one-sentence description SHALL be carried in every locale the
 export serves, and the shell SHALL render the entry in the reader's current locale. One preview block
@@ -51,11 +47,6 @@ material fetch to render.
 
 - **WHEN** a reader follows the supply mechanism section
 - **THEN** each of the four segments states what the mechanism does for the materials (e.g. publish freezes an immutable version snapshot) rather than presenting an architecture lecture
-
-#### Scenario: The capability-domain overview leads the narrative
-
-- **WHEN** a visitor opens the entry view
-- **THEN** the capability-domain overview renders as the first narrative chapter, ahead of the material narrative, one card per capability domain with its truthful entry and boundary, and with no full-inventory list embedded
 
 #### Scenario: Hero carries the species inventory
 

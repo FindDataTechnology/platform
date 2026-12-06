@@ -157,7 +157,7 @@ test("a joined participant records from the entry and the room receives their ow
       );
     }
 
-    const text = (await page.getByTestId("capture-text").textContent()).trim();
+    const text = (await page.getByTestId("capture-text").innerText()).trim();
     expect(text.length, `转写文本不该为空（实际 ${JSON.stringify(text)}）`).toBeGreaterThan(0);
 
     // ⑥ 送到房间：房间号由会议上下文预填（任务 2.2），确认仍是显式一步（散装路径语义不变）

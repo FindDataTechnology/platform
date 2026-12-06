@@ -92,7 +92,7 @@ The packaged desktop app injects backend configuration from `app.getPath("userDa
 
 `AUTH_MODE=logto` does not support a first login while offline: Logto discovery and JWKS must be reachable during startup or the backend will not start. An existing unexpired session remains usable while the process is running, but new logins, callbacks, and end-session redirects still require the network. Unset `AUTH_MODE` to restore open access.
 
-Organization names become groups; role names from `organization_roles` are added verbatim and lowercased (the namespace is preserved), so `<org>:admin` stays `<org>:admin` and never becomes the platform's `admin` group — only a role literally named `admin` grants administration. `Creator` normalizes to `creators`. Enable `organizations` and `organization_roles` in the Logto application's ID token (or equivalent custom claims), and allow the organizations scope requested by Platform. Platform reads only those two claim names. Administrative access requires the exact role name `admin`, because catalog filtering and the admin gate match that name.
+Organization names become groups; role short names from `organization_roles` are added too, so `<org>:admin` maps to `admin`. Enable `organizations` and `organization_roles` in the Logto application's ID token (or equivalent custom claims), and allow the organizations scope requested by Platform. Platform reads only those two claim names. Administrative access requires the exact role short name `admin`, because catalog filtering and the admin gate match that name.
 
 ### Hosted deployment (the cell run contract)
 

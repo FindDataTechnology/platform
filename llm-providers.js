@@ -966,11 +966,6 @@ async function persistTestResult(id, lastTest) {
 const ERROR_MATCHERS = [
   // "Model X is not supported by any configured account in this group" (404/400)
   { status: "unauthorized", substrings: ["not supported by any configured account"] },
-  // Upstream retired the id outright (OpenRouter 2026-12-01: "… is no longer
-  // available on OpenRouter: no provider serves this model anymore"). This is
-  // terminal, not a flap — the guard must treat it like model_not_found and
-  // move the default, otherwise every boot "keeps" a dead lane.
-  { status: "unauthorized", substrings: ["no longer available on openrouter", "no provider serves this model", "model_not_found"] },
   // "Service temporarily unavailable" / "Upstream service temporarily unavailable" (503)
   { status: "upstream_down", substrings: ["service temporarily unavailable"] },
   // "Rate limit exceeded..." (429)

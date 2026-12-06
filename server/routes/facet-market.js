@@ -10,7 +10,6 @@
 // Ed25519 keypair, so the browser never touches key material.
 
 import * as facetMarketCredentials from "../../facet-market-credentials.js";
-import { publicErrorFor } from "../../lib/error-redaction.js";
 
 function identity(req) {
   return req.ssoUser || req.user || null;
@@ -70,8 +69,7 @@ export function registerFacetMarketRoutes(ctx) {
       // Facet's own 400 (malformed — shouldn't happen) / 401 (bad/expired/
       // reused code) verdicts pass through verbatim; anything else is ours.
       if (e?.status === 401 || e?.status === 400) {
-        const out = publicErrorFor(e, { status: e.status });
-        return res.status(out.status).json(out.body);
+        return res.status(e.status).json({ error: e.message });
       }
       console.warn(`[facet-market] pair failed: ${e?.message || e}`);
       return res.status(502).json({ error: "谦面市场不可达，请稍后重试" });

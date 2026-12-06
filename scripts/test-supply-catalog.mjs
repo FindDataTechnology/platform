@@ -5,7 +5,7 @@
 //     部署出处经 facet 自己的簿记按公开路由 slug 连接；状态未回报 → unknown。
 //   · data-anchor 物种由 DAAS 目录导出喂给；源缺席 → 空 + source_absent，绝不造行。
 //   · 注释形状全物种：未注释条目 zh 文本进五语位、provenance 如实，不机翻不省略。
-//   · 物种枚举 {pack,skill,mcp,facade,data-anchor,bench-asset,plugin} version 3。
+//   · 物种枚举 {pack,skill,mcp,facade,data-anchor} version 1。
 //
 //   node --test scripts/test-supply-catalog.mjs
 
@@ -550,28 +550,6 @@ test("boot pull race: failed first pull retries on 15s backoff until snapshot la
   }
 });
 
-// ── 源变化触发导出（D1 零漂移）：createSource.onChange ─────────────────────────
-
-test("source.onChange fires on first snapshot and on count change, not on identical refresh", async () => {
-  // 导出触发接线：facade/anchor 源在 boot 时未就绪，导出写 0 后 86400s 不自愈。
-  // 源一落地/变化就通知导出重导。首次落地与计数变化都通知；同签名 TTL 刷新不通知。
-  let body = { agents: [{ slug: "a" }] };
-  let calls = 0;
-  const src = mod.createSource({
-    url: "http://x/agents",
-    label: "onchange",
-    fetchImpl: async () => ({ ok: true, json: async () => body }),
-    onChange: () => { calls += 1; },
-  });
-  await src.pull();
-  assert.equal(calls, 1, "first snapshot must notify (heals boot-race 0)");
-  await src.pull();
-  assert.equal(calls, 1, "identical refresh must not re-notify");
-  body = { agents: [{ slug: "a" }, { slug: "b" }] };
-  await src.pull();
-  assert.equal(calls, 2, "count change must notify");
-});
-
 // ── 契约消费侧的形状校验（retire-wanxing-twin-face 3.2 / 3.3）─────────────────
 //
 // 门面公开面是**借来的上游**：按已发布契约消费，不按好意消费。三种病各一条：
@@ -772,34 +750,6 @@ test("buildGraph: dedups nodes, aggregates edges, honest empty", () => {
   const empty = mod.buildGraph({ entities: [], relationships: [] });
   assert.deepEqual(empty.nodes, []);
   assert.equal(empty.edges.length, 0);
-});
-
-test("buildGraph: cross-domain refs render as external nodes", () => {
-  const payload = {
-    entities: [{ external_key: "c1", kind: "company", body: "C" }],
-    relationships: [{ from_key: "c1", to_key: "finance/stock:600519", kind: "quoted_as" }],
-  };
-  const g = mod.buildGraph(payload, { domain: "erp" });
-  const local = g.nodes.find((n) => n.key === "c1");
-  const ext = g.nodes.find((n) => n.key === "finance/stock:600519");
-  assert.equal(local.external, false);
-  assert.equal(ext.external, true);
-  assert.equal(ext.scope, "finance");
-  assert.equal(ext.kind, "external");
-  assert.equal(ext.body, "stock:600519");
-});
-
-test("buildGraph: external edge survives past the edge/node cap", () => {
-  const relationships = [];
-  for (let i = 0; i < 10; i++) relationships.push({ from_key: `a${i}`, to_key: `b${i}`, kind: "x" });
-  // external edge placed last — a plain cap would have dropped it
-  relationships.push({ from_key: "c1", to_key: "finance/stock:600519", kind: "quoted_as" });
-  const entities = [{ external_key: "c1", kind: "company", body: "C" }];
-  const g = mod.buildGraph({ entities, relationships }, { maxEdges: 2, maxNodes: 2 });
-  assert.ok(g.edges.find((e) => e.to === "finance/stock:600519"), "external edge kept beyond cap");
-  const ext = g.nodes.find((n) => n.key === "finance/stock:600519");
-  assert.ok(ext && ext.external === true, "external node kept beyond node cap");
-  assert.equal(g.truncated, true, "local edges were dropped, so truncated is honest");
 });
 
 test("bench-asset-graph: login-gated and aggregates subgraph", async () => {

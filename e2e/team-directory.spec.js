@@ -297,12 +297,7 @@ test.describe("team directory", () => {
     const dialog = page.getByTestId("publish-card-dialog");
     await expect(dialog).toBeVisible();
 
-    // Typing before the dialog hydrates (forFleet → fleetName) would have the
-    // async load overwrite the name, and the preview would render the fleet's
-    // name instead of ours.
-    const nameInput = page.getByTestId("publish-name");
-    await expect(nameInput).toHaveValue("Demo Team");
-    await nameInput.fill("Demo Team Public");
+    await page.getByTestId("publish-name").fill("Demo Team Public");
     // The preview is the server's dry run — it appears without any write.
     await expect(page.getByTestId("publish-preview")).toBeVisible();
     await expect(page.getByTestId("publish-preview")).toContainText("Demo Team Public");

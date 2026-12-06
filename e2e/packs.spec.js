@@ -265,13 +265,6 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
   // The facet stand-in is shared state across specs: start every test clean.
   await resetFacetStub();
-  // The cell's install store is shared across specs too (pack-declared-surfaces
-  // and others install surface packs); wipe it so "not installed yet" measures
-  // THIS test, not a prior file's leftover install.
-  const mine = await page.request.get("/api/mypacks").then((r) => r.json());
-  for (const p of mine.packs ?? []) {
-    await page.request.delete(`/api/mypacks/${p.packId}?force=1`).catch(() => {});
-  }
 });
 
 // Install the gateway mock and return its state, so a test can seed the
@@ -413,9 +406,7 @@ test("per-role resource declarations round-trip through save/reload; cost readou
   // Mixed-dimension declaration: limit skills to A only (B unselected), keep
   // the MCP dimension on with the single own reference.
   const res = page.getByTestId("pack-agent-resources-0");
-  // The picker now nests per-role tool leaves as their own <details>, so the
-  // outer disclosure is the FIRST summary, not the only one.
-  await res.locator("summary").first().click();
+  await res.locator("summary").click();
   await page.getByTestId("pack-agent-resource-toggle-skills-0").check();
   await page.getByTestId("pack-agent-resource-chip-resource-skill-b").click(); // deselect B
   await expect(page.getByTestId("pack-agent-resource-chip-resource-skill-a")).toHaveClass(/bg-primary/);
@@ -1645,57 +1636,11 @@ test("卡片显示 outcomes 一行，且高度不随条数变化", async ({ page
   // 未声明的卡没有这一行（不是空元素）
   await expect(page.getByTestId("pack-outcomes-pack-oc-no")).toHaveCount(0);
 
-  // The intent is "that line occupies exactly one line". The card-height
-  // difference was only a proxy for it, and the tile grid stretches every card
-  // in a row to the row's height (align-items: stretch), so the proxy is false
-  // by construction now. 「有这一行」is already asserted above by the outcomes
-  // element existing on one card and not the other — measure the element.
+  // 该行恒定一行高：有这一行的卡比没有的高，但高多少不随 outcomes 条数变。
+  // 夹具里 withOutcomes 有 3 条、只显示前 2 条 —— clamp 生效则高差固定。
+  const yesBox = await page.getByTestId("pack-card-pack-oc-yes").boundingBox();
+  const noBox = await page.getByTestId("pack-card-pack-oc-no").boundingBox();
   const lineBox = await yes.boundingBox();
-  expect((lineBox?.height ?? 0), "该行必须只占一行").toBeGreaterThan(0);
+  expect((yesBox?.height ?? 0) > (noBox?.height ?? 0), "有 outcomes 行时卡片应当更高").toBe(true);
   expect((lineBox?.height ?? 99), "该行必须只占一行").toBeLessThanOrEqual(24);
-});
-
-// ── Declared surfaces appear/disappear without a reload ─────────────────────
-//
-// declared-surface-freshness: installing a pack that declares a nav surface
-// must show the entry in-session (the server derived `declared` from
-// installed_packs; the client used to keep its boot-time copy until reload).
-// `knowledge` is the surface the product ships this way, so the seeded pack
-// declares exactly that -- and asserts the route mount flips with it.
-test("a pack-declared nav surface appears without a reload, and leaves on uninstall", async ({ page }) => {
-  const gw = seedableGateway(page);
-  await seedPackBoth(
-    gw,
-    {
-      name: "知识入口包",
-      description: "声明 nav/knowledge 入口",
-      tags: ["知识"],
-      surfaces: [{ container: "nav", slug: "knowledge", i18nKey: "nav.knowledge", route: "/knowledge" }],
-      skills: [{ name: "surface-skill", description: "入口技能", content: "## 入口" }],
-      mcpServers: [],
-      agents: [],
-    },
-    "pack-surface",
-  );
-  gw.install();
-
-  await gotoPacksTab(page, "market");
-  // Not installed yet: the layout does not declare the surface, so no entry.
-  await expect(page.getByTestId("nav-knowledge")).toHaveCount(0);
-
-  await page.getByTestId("pack-card-pack-surface").click();
-  await page.getByTestId("pack-page").getByTestId("pack-subscribe").click();
-  await page.getByTestId("pack-install-report").getByRole("button").last().click();
-
-  // No page.reload() anywhere: the entry must appear off the catalog_changed
-  // refresh alone, and the route gate (App.tsx knowledgeDeclared) must flip with
-  // the same store update.
-  await expect(page.getByTestId("nav-knowledge")).toBeVisible({ timeout: 10_000 });
-  await page.getByTestId("nav-knowledge").click();
-  await expect(page).toHaveURL(/\/knowledge$/, { timeout: 10_000 });
-
-  await gotoPacksTab(page, "mine");
-  await page.getByTestId("pack-uninstall-pack-surface").click();
-  await page.getByTestId("pack-uninstall-confirm").getByRole("button", { name: /退订|Unsubscribe/ }).click();
-  await expect(page.getByTestId("nav-knowledge")).toHaveCount(0, { timeout: 10_000 });
 });

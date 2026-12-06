@@ -15,7 +15,7 @@ import path from "node:path";
 
 import { composeDescriptor } from "../../lib/agent-serving.js";
 import { validatePackManifest } from "../../lib/pack-manifest.js";
-import { materializeAgentHome, materializePackHome, workspaceChildEnv } from "../compose.js";
+import { materializeAgentHome, workspaceChildEnv } from "../compose.js";
 import { ChildManager } from "../manager.js";
 
 const tmpRoots = [];
@@ -161,79 +161,6 @@ await test("workspaceChildEnv: enabled → AGENT_DATA_DIR (+ AGENT_DATA_QUOTA_MB
   assert.equal(workspaceChildEnv({ dataDir: null }, legacy), legacy, "legacy env passes through untouched");
 });
 
-// ── Shared workspace (openspec: shared-agent-workspace) ─────────────────────
-await test("workspaceChildEnv: shared workspace adds FD_WORKSPACE_TENANT/UNIT only when a service is configured", () => {
-  const spec = { dataDir: "/shared/root", sharedWorkspace: { root: "/shared/root", tenant: "alice", unit: "u1" } };
-  // contract env name (WORKSPACE_SERVICE_URL) also arms the member env
-  const withContract = workspaceChildEnv(spec, { WORKSPACE_SERVICE_URL: "http://h:1" });
-  assert.equal(withContract.FD_WORKSPACE_TENANT, "alice");
-  assert.equal(withContract.FD_WORKSPACE_UNIT, "u1");
-  // legacy FD_ alias still works (BYO deployments)
-  const withSvc = workspaceChildEnv(spec, { FD_WORKSPACE_SERVICE: "http://h:1" });
-  assert.equal(withSvc.AGENT_DATA_DIR, "/shared/root");
-  assert.equal(withSvc.FD_WORKSPACE_TENANT, "alice");
-  assert.equal(withSvc.FD_WORKSPACE_UNIT, "u1");
-  // no service → no workspace keys (private-data deployments unchanged)
-  const noSvc = workspaceChildEnv(spec, { LLM_API_KEY: "x" });
-  assert.equal(noSvc.FD_WORKSPACE_TENANT, undefined);
-  assert.equal(noSvc.AGENT_DATA_DIR, "/shared/root");
-});
-
-await test("composeDescriptor: shared workspace points dataDir at the shared root, not <home>/data", async () => {
-  const root = mkdtempSync(path.join(tmpdir(), "fdws-shared-"));
-  try {
-    const home = path.join(root, "home", "alice__bot");
-    mkdirSync(home, { recursive: true });
-    const sharedRoot = path.join(root, "shared");
-    mkdirSync(sharedRoot, { recursive: true });
-    const spec = await materializeAgentHome({
-      homeRoot: path.join(root, "home"),
-      agentKey: "alice__bot",
-      entry: {
-        metadata: {
-          workspace: { enabled: true, quotaMb: 0, shared: { root: sharedRoot, tenant: "alice", unit: "u1" } },
-        },
-        persona: "x",
-      },
-      skillContents: {},
-      mcpServers: [],
-    });
-    assert.equal(spec.dataDir, sharedRoot, "shared dataDir is the common root");
-    assert.deepEqual(spec.sharedWorkspace, { root: sharedRoot, tenant: "alice", unit: "u1" });
-    assert.equal(existsSync(path.join(home, "data")), false, "no private data/ dir is created for a shared workspace");
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-await test("materializePackHome: a shared-declaring member points the pod dataDir at the shared root", async () => {
-  const root = mkdtempSync(path.join(tmpdir(), "fdws-pod-"));
-  try {
-    const homeRoot = path.join(root, "home");
-    mkdirSync(homeRoot, { recursive: true });
-    const sharedRoot = path.join(root, "shared");
-    mkdirSync(sharedRoot, { recursive: true });
-    const memberSpecs = [
-      {
-        entry: {
-          metadata: {
-            packId: "p1", agentId: "m1", persona: "x",
-            workspace: { enabled: true, shared: { root: sharedRoot, tenant: "alice", unit: "pod-unit" } },
-          },
-        },
-      },
-      { entry: { metadata: { packId: "p1", agentId: "m2", persona: "y" } } },
-    ];
-    const spec = await materializePackHome({
-      homeRoot, packId: "p1", memberSpecs, mcpServers: [], seedHome: null,
-    });
-    assert.equal(spec.dataDir, sharedRoot, "pod writes to the shared root");
-    assert.deepEqual(spec.sharedWorkspace, { root: sharedRoot, tenant: "alice", unit: "pod-unit" });
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
 // ── Sandbox writable root (spawn cwd = data dir) ────────────────────────────
 // fix-agent-data-workspace-writes: dsh derives the workspace-write boundary
 // from the session cwd (initialize cwd, else the spawn process cwd), so a
@@ -370,87 +297,6 @@ await test("external-context reap: stale srv-wx-* session reaped, data/ untouche
   assert.equal(n, 1);
   assert.ok(!existsSync(stale), "stale wx session reaped");
   assert.ok(existsSync(path.join(homeRoot, key, "data", "keep.db")), "data/ never touched by reaping");
-});
-
-// ── Hosted workspace disk billing decision (openspec: meter-hosted-workspace-disk)
-const { hostedWorkspaceDisks } = await import("../manager.js");
-const entryWithWs = (ws, deployer) => ({ metadata: { workspace: ws, deployer_email: deployer } });
-
-await test("hosted disks: an absolute shared root with a deployer is billable; deduped by root", () => {
-  const entries = [
-    entryWithWs({ enabled: true, shared: { root: "/srv/ws-a" } }, "a@t"),
-    entryWithWs({ enabled: true, shared: { root: "/srv/ws-a" } }, "a@t"), // same disk
-    entryWithWs({ enabled: true, shared: { root: "/srv/ws-b" } }, "b@t"),
-  ];
-  assert.deepEqual(hostedWorkspaceDisks(entries), [
-    { root: "/srv/ws-a", deployer: "a@t" },
-    { root: "/srv/ws-b", deployer: "b@t" },
-  ]);
-});
-
-await test("hosted disks: BYO relative root, none, and unattributable are NOT billed", () => {
-  // relative root = not a fixed hosted disk we can measure
-  assert.deepEqual(hostedWorkspaceDisks([entryWithWs({ enabled: true, shared: { root: "rel/ws" } }, "a@t")]), []);
-  // no declaration
-  assert.deepEqual(hostedWorkspaceDisks([{ metadata: {} }]), []);
-  // disabled
-  assert.deepEqual(hostedWorkspaceDisks([entryWithWs({ enabled: false, shared: { root: "/srv/ws" } }, "a@t")]), []);
-  // absolute + no deployer anywhere => dropped (never bill "someone")
-  assert.deepEqual(hostedWorkspaceDisks([entryWithWs({ enabled: true, shared: { root: "/srv/ws" } }, "")], ""), []);
-});
-
-await test("hosted disks: feed owner is the fallback deployer when the member has none", () => {
-  const entries = [entryWithWs({ enabled: true, shared: { root: "/srv/ws-c" } }, "")];
-  assert.deepEqual(hostedWorkspaceDisks(entries, "feed-owner@t"), [{ root: "/srv/ws-c", deployer: "feed-owner@t" }]);
-});
-
-// ── Hosted disk: REAL runner measures a REAL disk and emits workspace:<id> ────
-// The observer→resources→bill half is proven in fd-wanxing with a real observer;
-// here we prove the RUNNER side for real: a real ChildManager spawns a member on
-// a shared workspace pointing at a REAL directory with REAL bytes, and
-// sampleStorageNow() runs the real `du -sk` and emits a storage_sample carrying
-// the real size + deployer. (No simulated payload — the bytes come from disk.)
-await test("hosted disk (real): runner du-measures a real shared dir and emits workspace:<id> with deployer", async () => {
-  const { mkdtempSync, writeFileSync } = await import("node:fs");
-  const { tmpdir } = await import("node:os");
-  const sharedRoot = mkdtempSync(path.join(tmpdir(), "realdisk-"));
-  // Write ~2MB of real bytes into the shared disk.
-  writeFileSync(path.join(sharedRoot, "blob.bin"), Buffer.alloc(2 * 1024 * 1024, 7));
-  const homeRoot = tmpDir("home-real");
-  const events = [];
-  const manager = new ChildManager({
-    config: { homeRoot, cwd: "/srv/app", maxChildren: 4, turnTimeoutMs: 180_000 },
-    registryClient: { feedOwner: "" },
-    clientFactory: () => () => ({
-      start() {}, ready: true, activeTurns: 0, agentActiveTurns: () => 0,
-      initialize: async () => ({ serverInfo: { name: "stub", version: "0" } }),
-      subscribe: () => ({ next: () => new Promise(() => {}) }), stop() {}, drainAndStop: () => Promise.resolve(),
-    }),
-    log: { log: () => {}, warn: () => {}, error: () => {} },
-    events: (ev) => events.push(ev),
-  });
-  const entry = {
-    path: "/packs/p/analyst", name: "分析师",
-    metadata: {
-      ...descriptorOf({ enabled: true, shared: { root: sharedRoot, tenant: "t1", unit: "u" } }),
-      deployer_email: "Owner@Team.io",
-    },
-  };
-  await manager.acquire(entry);
-  // The reconcile/poll path is what populates `entries` in the real runner;
-  // acquire alone does not. Set it as the runner's poll would, then run the
-  // storage pass.
-  manager.entries.set(entry.metadata.agentPath ?? "/packs/p/analyst", entry);
-  events.length = 0; // drop spawn-time events; we only care about the storage pass
-  manager.sampleStorageNow();
-
-  const ws = events.find((e) => e.kind === "storage_sample" && String(e.agent).startsWith("workspace:"));
-  assert.ok(ws, "runner emitted a storage_sample for the workspace disk");
-  assert.equal(ws.agent, `workspace:${path.basename(sharedRoot)}`);
-  assert.equal(ws.payload.deployer, "owner@team.io", "deployer carried (lowercased)");
-  // The size is the REAL du of a ~2MB file (allow KB rounding slack).
-  assert.ok(ws.payload.bytes >= 2 * 1024 * 1024, `bytes reflect the real disk (${ws.payload.bytes} >= 2MB)`);
-  await manager.stopAll().catch(() => {});
 });
 
 // ── Cleanup + summary ────────────────────────────────────────────────────────

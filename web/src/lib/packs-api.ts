@@ -71,10 +71,6 @@ export interface PackSummary {
    *  behaves exactly as pre-P3. */
   display?: PackDisplayV2;
   featured?: boolean;
-  /** Whether the pack declares all five display tracks. The featured RAIL
-   *  filters on this; `featured` itself stays the admin curation flag
-   *  (2026-12-02: gating the flag on translations broke marketplace.json). */
-  translated?: boolean;
   /** Agents in the latest version's manifest (marketplace agent-size filter). */
   agentCount?: number;
   /** Team posts (fleet.members) in the latest version's manifest — how many
@@ -98,18 +94,6 @@ export interface PackSummary {
    *  its pre-change shape, and absent is never read as zero. */
   connectorBindingCount?: number;
   connectorRequiredCount?: number;
-  /** Atlas-only read projection from gateway/packs.js. Absent means the server
-   *  did not project it — the UI says 未标注 instead of inventing names. */
-  agentNames?: string[];
-  agentResources?: {
-    id: string;
-    name: string;
-    declaredServing?: boolean;
-    skills?: string[];
-    mcpServers?: string[];
-  }[];
-  manifestSkills?: string[];
-  manifestMcp?: string[];
   /** Facade flag (add-principal-facade): the latest version carries a facade
    *  block — the pack is a principal's conversational front door. */
   facade?: boolean;
@@ -117,10 +101,6 @@ export interface PackSummary {
    *  the deployment's author roster — never author-declared. Absent on
    *  pre-upgrade servers (pass-through, unfiltered). */
   official?: boolean;
-  /** Publisher tier (surface-publisher-type-and-vendor-tier): the outward
-   *  官方/认证供应商/社区 signal the card renders. official-vendor precedence
-   *  is server-derived; community is the default. */
-  publisherType?: "official" | "vendor" | "community";
   /** Adopted flag (add-official-adopted-agents): the latest version's manifest
    *  carries an adopted-provenance record. List rows project this in SQL the
    *  same way `facade` is projected; detail rows carry the full `provenance`
@@ -156,33 +136,6 @@ export interface PackSummary {
   vendor?: { slug: string; name: string };
   /** Market revenue share: 版本级价格声明(免费=无键, 与落地前逐字节). */
   pricing?: { priceUsd: number; kind: "once" | "period"; periodDays?: number };
-}
-
-// Declarative harness modules (harness-library-modules D5). Shapes mirror the
-// server validator in lib/pack-manifest.js — keep the two in step.
-export interface PackManifestInstruction {
-  title: string;
-  content: string;
-}
-
-export interface PackManifestCommand {
-  name: string;
-  description: string;
-  prompt: string;
-}
-
-export interface PackManifestRule {
-  name: string;
-  content: string;
-  paths?: string[];
-}
-
-export interface PackManifestSubagent {
-  name: string;
-  description: string;
-  prompt: string;
-  skills?: string[];
-  mcpServers?: string[];
 }
 
 export interface PackManifestSkill {
@@ -253,26 +206,13 @@ export interface PackManifestAgent {
     model?: string;
     modelWhitelist?: string[];
     budget?: { turnMinutes: number };
-    // Execution harness declaration (unify-harness-capability-domain): the
-    // role runs on this harness (default) and may be deployed onto any of
-    // `harnesses` — both bounded to catalog execute ids by the publisher.
-    harness?: string;
-    harnesses?: string[];
   };
   tags?: string[];
   icon?: string;
   // Optional per-role resource declaration (add-persona-resource-sets): a
   // subset of the draft's OWN skills / MCP references. Absent dimension =
   // whole-pack set for it; present-but-empty = none.
-  resources?: {
-    skills?: string[];
-    mcpServers?: string[];
-    /** Per-role tool leaves: server → allowed tool names. Absent = inherit the
-     *  pack-level allowlist; present-but-empty for a server = no tools there. */
-    mcpTools?: Record<string, string[]>;
-  };
-  /** Per-role memory charter (openspec: pack-memory-declaration). */
-  memory?: { guidance?: string; [axis: string]: unknown };
+  resources?: { skills?: string[]; mcpServers?: string[] };
 }
 
 // Usage guide (add-pack-tutorials-and-wizard): exactly three authored steps
@@ -332,17 +272,6 @@ export interface PackManifest {
   skills?: PackManifestSkill[];
   mcpServers?: PackManifestMcp[];
   agents?: PackManifestAgent[];
-  // Install set (unify-harness-capability-domain D4): catalog install ids this
-  // pack may be installed into. Absent = every install-capable harness.
-  harnesses?: string[];
-  // Declarative harness modules (harness-library-modules D5): lesson-style
-  // content written into each harness's native landing spot. All optional;
-  // absent keeps a manifest byte-identical. hooks/envVars are never valid
-  // here — the server rejects them (market trust boundary).
-  instructions?: PackManifestInstruction[];
-  commands?: PackManifestCommand[];
-  rules?: PackManifestRule[];
-  subagents?: PackManifestSubagent[];
   // Declared external systems (add-connector-bindings): which of the
   // customer's own systems this pack needs and at what (provider, operation)
   // grain. Machine fields (key/provider/allowOperations/allowActions/
@@ -525,13 +454,6 @@ export interface PackDeeds {
   deeds: PackDeed[];
 }
 
-/** 一条解析不到的引用。`reason` 是服务端闭集（见 PackDetail.unresolved）。 */
-export interface PackUnresolvedRef {
-  name: string;
-  reason: string;
-  memberRef?: string | null;
-}
-
 export interface PackDetail extends PackSummary {
   manifest: PackManifest;
   coverage?: PackLocaleCoverage;
@@ -552,18 +474,6 @@ export interface PackDetail extends PackSummary {
    */
   capabilities?: PackCapability[] | null;
   /**
-   * 未解析的引用（server `deriveCapabilities`）。`mcp[].reason` 区分：
-   *   · `server-unavailable` = 注册表明确停用（确定缺失）
-   *   · `local-unverified`   = 市场读不到用户 cell 的本地 MCP 行，无法确认
-   * 缺省 = 这次响应没带，不是「没有未解析项」。
-   */
-  unresolved?: {
-    skills?: PackUnresolvedRef[];
-    mcp?: PackUnresolvedRef[];
-  } | null;
-  /** MCP 解析整体状态；`ok` 表示索引可用，不代表每个引用都存在。 */
-  mcpResolution?: "ok" | "unknown" | "unavailable" | null;
-  /**
    * 判定段（establish-agent-role-and-fitness-plane 8.3）。
    *
    * **三态，且缺省与 null 不可混同**：
@@ -575,9 +485,6 @@ export interface PackDetail extends PackSummary {
    * 把 null 当成缺省会让「确实没判过」这件事从界面上消失。
    */
   fitness?: PackFitness | null;
-  /** fix-facet-subscription-ui-honest 2.2: viewer holds an active subscription. */
-  subscribed?: boolean;
-  subscribedVersion?: number;
 }
 
 /** 判定段的呈现形态（裁决闭集与 paas/lib/fitness-verdict.js 同源）。 */
@@ -683,10 +590,6 @@ export interface PackReport {
   // Bot units (pack-bot-units): optional because reports persisted before the
   // primitive carry no bots array — render `report.bots ?? []`.
   bots?: { id: string; name: string; status: PackPartStatus; reason?: string; awaitingCredential?: boolean }[];
-  /** Upgrade prune (prune-pack-rows-on-upgrade): rows a previous version
-   *  owned that the new manifest dropped. Absent on reports written before
-   *  the prune existed — render `report.pruned?.skills ?? []`. */
-  pruned?: { skills: string[]; bots: string[]; keptModified: string[] };
   /** Declared external systems, resolved per identity at install time. */
   connector?: PackConnectorReport;
 }
@@ -738,24 +641,15 @@ export interface PackDraft {
     memory?: PackManifest["memory"];
     console?: PackManifest["console"];
     fleet?: PackManifest["fleet"];
-    // Declarative harness modules (harness-library-modules 3.5): authored in
-    // the editor, frozen into the manifest at publish by compileDraftManifest.
-    instructions?: PackManifestInstruction[];
-    commands?: PackManifestCommand[];
-    rules?: PackManifestRule[];
-    subagents?: PackManifestSubagent[];
   };
   publishedPackId: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
-async function json(res: Response, allow?: { status: number; code: string }) {
+async function json(res: Response) {
   const body = await res.json().catch(() => null);
   if (!res.ok) {
-    // A named honest-degrade answer is data, not a failure (fix-facet-
-    // subscription-ui-honest 1.1): the caller asked for this exact status+code.
-    if (res.status === allow?.status && body?.code === allow?.code) return body;
     const detail = body?.details?.[0]?.error || body?.error || `${res.status}`;
     const err = new Error(detail) as Error & { status?: number; body?: unknown };
     err.status = res.status;
@@ -1008,14 +902,12 @@ export function deployPack(
   billingKeys?: Record<string, string | null>,
   models?: Record<string, string>,
   budgets?: Record<string, number>,
-  harnesses?: Record<string, string>,
 ) {
   const body: Record<string, unknown> = {};
   if (rhythms && Object.keys(rhythms).length > 0) body.rhythms = rhythms;
   if (billingKeys && Object.keys(billingKeys).length > 0) body.billingKeys = billingKeys;
   if (models && Object.keys(models).length > 0) body.models = models;
   if (budgets && Object.keys(budgets).length > 0) body.budgets = budgets;
-  if (harnesses && Object.keys(harnesses).length > 0) body.harnesses = harnesses;
   return fetch(`/api/packs/${encodeURIComponent(id)}/versions/${version}/deploy`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -1105,8 +997,7 @@ export interface SpecPillars {
     roles?: {
       agentId: string | null;
       declared: Record<string, string[]> | null;
-      /** Effective tools, name + risk. `risk` null = unannotated (unknown ≠ read). */
-      effective: Record<string, { name: string; risk: "read" | "write" | "destructive" | null }[]>;
+      effective: Record<string, string[]>;
       effectiveServers: string[];
       narrowed: boolean;
     }[];
@@ -1116,9 +1007,6 @@ export interface SpecPillars {
     state: string;
     headline?: string | null;
     blocks?: { block: string; params?: Record<string, unknown>; surfaces?: string[] }[];
-    /** Declared KPI slots from the roster, ordered by member. Absent when the
-     *  pack declares none — never an empty array standing in for "declared". */
-    slots?: { ref: string; label: string; unit: string | null }[];
     errors?: string[];
   };
   /** 知验台（本体与尺子）：三档声明与 declared/effective/executed 三列。 */
@@ -1227,28 +1115,6 @@ export function getPackUsageBoard(days = 7) {
   }>;
 }
 
-// Union of the chat lane (壹座 pack_usage_events) and the external lane (萬星
-// A2A + chat `turns7d`). A pack used only externally has chatTurns=0 but a
-// non-zero totalTurns — the curation board must not call that "no usage".
-export type PackUsageUnionRow = {
-  packId: string | null;
-  chatTurns: number;
-  wanxingTurns7d: number;
-  totalTurns: number;
-  activeUsers: number;
-  lastUsedAt: number;
-};
-
-export function getPackUsageUnion(days = 7) {
-  return fetch(`/api/ops/usage-union?days=${days}`).then(json) as Promise<{
-    windowDays: number;
-    wanxingWindowDays: number;
-    cells: number;
-    wanxingAvailable: boolean;
-    rows: PackUsageUnionRow[];
-  }>;
-}
-
 export function subscribePack(id: string) {
   return fetch(`/api/packs/${encodeURIComponent(id)}/subscribe`, { method: "POST" }).then(
     json,
@@ -1257,25 +1123,6 @@ export function subscribePack(id: string) {
 
 export function unsubscribePackRecord(id: string) {
   return fetch(`/api/packs/${encodeURIComponent(id)}/subscribe`, { method: "DELETE" }).then(json);
-}
-
-/** The viewer's active subscriptions (fix-facet-subscription-ui-honest 2.1):
- *  the market records them even when the cell refuses install, so facet needs
- *  a read face of its own. `subscribedAt`/`publishedAt` are epoch milliseconds. */
-export interface MySubscription {
-  packId: string;
-  name: string;
-  subscribedVersion: number;
-  latestVersion: number;
-  subscribedAt: number;
-  publishedAt: number;
-  notes: string | null;
-}
-
-export function listMySubscriptions() {
-  return fetch("/api/packs/subscriptions/mine").then(json) as Promise<{
-    subscriptions: MySubscription[];
-  }>;
 }
 
 // ── Cell (installed state + materialization) ─────────────────────────────────
@@ -1293,34 +1140,12 @@ export function listInstalledPacks() {
 // skills carry script files installs only with it (server-enforced 400 with
 // code "script-confirm-required" otherwise; the dialog maps that to the
 // one-time confirm and retries).
-//
-// fix-facet-subscription-ui-honest 1.1: the facet market records the
-// subscription but refuses cell install with 501 INSTALL_IS_A_BASE_SURFACE —
-// an honest "install happens in 壹座", not an error. That answer resolves to
-// `installNotHere` instead of rejecting, so the caller can render a neutral
-// notice and an 已订阅 state instead of the red error path.
-export type InstallOutcome =
-  | { report: PackReport; installed: InstalledPack }
-  | { ok: true; subscribed: true; installNotHere: true; message: string };
-
-export function installPack(packId: string, version: number, confirm = false, force = false) {
+export function installPack(packId: string, version: number, confirm = false) {
   return fetch("/api/mypacks/install", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      packId,
-      version,
-      ...(confirm ? { confirm: true } : {}),
-      // Upgrade prune: force is the only way an edited dropped entry is deleted.
-      ...(force ? { force: true } : {}),
-    }),
-  })
-    .then((res) => json(res, { status: 501, code: "INSTALL_IS_A_BASE_SURFACE" }))
-    .then((body) =>
-      body?.code === "INSTALL_IS_A_BASE_SURFACE"
-        ? { ok: true as const, subscribed: true as const, installNotHere: true as const, message: body.error ?? "INSTALL_IS_A_BASE_SURFACE" }
-        : body,
-    ) as Promise<InstallOutcome>;
+    body: JSON.stringify({ packId, version, ...(confirm ? { confirm: true } : {}) }),
+  }).then(json) as Promise<{ report: PackReport; installed: InstalledPack }>;
 }
 
 export function uninstallPreview(packId: string) {

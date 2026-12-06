@@ -12,7 +12,6 @@
 // them.
 
 import * as db from "./db.js";
-import * as knowledge from "./knowledge-store.js";
 
 // Chunk shaping: paragraphs packed toward ~1200 chars with a 150-char tail
 // overlap. Paragraphs are the natural coherence unit; the overlap keeps a
@@ -20,87 +19,28 @@ import * as knowledge from "./knowledge-store.js";
 const CHUNK_TARGET = 1200;
 const CHUNK_OVERLAP = 150;
 
-const isHighSurrogate = (c) => c >= 0xd800 && c <= 0xdbff;
-const isLowSurrogate = (c) => c >= 0xdc00 && c <= 0xdfff;
-
-// Convert non-decreasing UTF-16 offsets to code-point offsets in one pass.
-// `loc` is read back by SQLite substr/length, which count code points; keeping
-// it in UTF-16 units would shift every read after an emoji/astral character.
-function toCodePointOffsets(src, utf16Offsets) {
-  const out = [];
-  let i = 0;
-  let cp = 0;
-  let prev = 0;
-  for (const target of utf16Offsets) {
-    const t = Math.max(prev, Math.min(target, src.length));
-    while (i < t) {
-      if (isHighSurrogate(src.charCodeAt(i))) i++; // pair counts as one char
-      i++;
-      cp++;
-    }
-    prev = t;
-    out.push(cp);
-  }
-  return out;
-}
-
-// Split source text into [{ text, loc }] where loc is a code-point offset into
-// the original (the same character system SQLite substr uses).
+// Split source text into [{ text, loc }] where loc is a character offset into
+// the original (JS string index — a locator hint for reads, not a byte count).
 export function chunkText(text) {
   const src = String(text || "");
   const chunks = [];
-  // Keep each paragraph's trailing separator verbatim: loc must be a real
-  // offset into src, so a run of 3+ newlines (or CRLF) cannot be collapsed to
-  // a fixed "\n\n" without drifting every later chunk.
-  const paragraphs = [];
-  let last = 0;
-  for (const m of src.matchAll(/(?:\r?\n){2,}/g)) {
-    paragraphs.push({ para: src.slice(last, m.index), sep: m[0] });
-    last = m.index + m[0].length;
-  }
-  paragraphs.push({ para: src.slice(last), sep: "" });
+  const paragraphs = src.split(/\n{2,}/);
   let buf = "";
   let start = 0;
-  let cursor = 0; // absolute UTF-16 offset of the end of consumed input
+  let cursor = 0; // absolute offset of the end of consumed input
   for (let i = 0; i < paragraphs.length; i++) {
-    const { para, sep } = paragraphs[i];
-    // A single paragraph longer than the target would otherwise become one
-    // unbounded chunk (PDF text often has no blank lines). Hard-split it,
-    // keeping CHUNK_OVERLAP between the pieces and never cutting a surrogate
-    // pair in half.
-    if (para.length > CHUNK_TARGET) {
-      if (buf.trim()) chunks.push({ text: buf.trim(), loc: start });
-      const step = CHUNK_TARGET - CHUNK_OVERLAP;
-      let off = 0;
-      while (off < para.length) {
-        if (off > 0 && isLowSurrogate(para.charCodeAt(off))) off++;
-        let end = Math.min(off + CHUNK_TARGET, para.length);
-        if (end < para.length && isHighSurrogate(para.charCodeAt(end - 1))) end--;
-        const piece = para.slice(off, end);
-        if (end >= para.length) {
-          buf = piece + sep;
-          start = cursor + off;
-        } else {
-          chunks.push({ text: piece.trim(), loc: cursor + off });
-        }
-        off += step;
-      }
-      cursor += para.length + sep.length;
-      continue;
-    }
+    const para = paragraphs[i];
+    const sep = i < paragraphs.length - 1 ? "\n\n" : "";
     if (buf.length + para.length > CHUNK_TARGET && buf.trim()) {
       chunks.push({ text: buf.trim(), loc: start });
       const tail = buf.slice(-CHUNK_OVERLAP);
       start = cursor - tail.length;
       buf = tail;
     }
-    if (!buf) start = cursor;
     buf += para + sep;
     cursor += para.length + sep.length;
   }
   if (buf.trim()) chunks.push({ text: buf.trim(), loc: start });
-  const locs = toCodePointOffsets(src, chunks.map((c) => c.loc));
-  chunks.forEach((c, i) => { c.loc = locs[i]; });
   return chunks;
 }
 
@@ -199,13 +139,10 @@ const TRIGRAM_MIN_CHARS = 3;
 //                         then LIKE. Never the trigram table: 0 hits guaranteed.
 // `via` on each hit records which path produced it, so a degraded/unranked
 // result is distinguishable from a ranked one.
-export function searchLibrary(query, { collectionId = null, docId = null, collectionIds = null, limit = 10, groups } = {}) {
+export function searchLibrary(query, { collectionId = null, docId = null, limit = 10 } = {}) {
   const q = String(query || "").trim();
   if (!q) return [];
-  // collectionIds pushes the caller's visibility boundary into the query, so
-  // `limit` ranks WITHIN the visible set instead of cutting the whole library
-  // first and filtering after (a visible hit ranked below the cutoff vanished).
-  const filters = { collectionId, docId, collectionIds, limit };
+  const filters = { collectionId, docId, limit };
   // `via` is attached ONLY when the hit did not come from the default path.
   //
   // The contract has two clauses that pull against each other: "关闭态检索结果
@@ -227,51 +164,24 @@ export function searchLibrary(query, { collectionId = null, docId = null, collec
   const nonAscii = hasNonAscii(q);
   const useTrigram = nonAscii && [...q].length >= TRIGRAM_MIN_CHARS;
 
-  let docHits = [];
   if (expr && useTrigram) {
     const trigramHits = db.searchDocumentChunksTrigram(expr, filters);
-    if (trigramHits && trigramHits.length) docHits = shape(trigramHits, "trigram");
+    if (trigramHits && trigramHits.length) return shape(trigramHits, "trigram");
+    // Trigram index absent, or genuinely nothing matched at trigram granularity:
+    // fall through to the v1 path rather than returning a misleading empty set.
   }
-  if (!docHits.length && expr) {
-    const ftsHits = shape(db.searchDocumentChunks(expr, filters), "fts");
-    if (ftsHits.length || !nonAscii) docHits = ftsHits;
+
+  if (expr) {
+    const hits = shape(db.searchDocumentChunks(expr, filters), "fts");
+    if (hits.length || !nonAscii) return hits;
   }
-  if (!docHits.length && nonAscii) {
+  if (nonAscii) {
     const like = `%${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
     // Unranked escape hatch: row order is chunk insertion order. Tagged so a
     // caller can tell it apart from a ranked result.
-    docHits = shape(db.likeDocumentChunks(like, filters), "like");
+    return shape(db.likeDocumentChunks(like, filters), "like");
   }
-
-  // Concepts are account-wide, so a collection/document filter keeps the
-  // pre-change document-only behavior (no concept hits leak into a scope).
-  if (collectionId || docId) return docHits;
-  // `groups` scopes the shared bundle's audience ACL (fix-knowledge-search-
-  // audience-acl): undefined = trusted internal caller (v1 whole-account),
-  // an array = fail-closed for restricted shared pages.
-  const conceptHits = knowledge.searchConcepts(q, { limit, groups });
-  if (!conceptHits.length) return docHits;
-  return mergeConceptHits(docHits, conceptHits, limit);
-}
-
-// RRF over positions: a concept and a document chunk that both rank highly
-// both surface, without inventing a comparable score across two indexes.
-export function mergeConceptHits(docHits, conceptHits, limit) {
-  const K = 60;
-  const acc = new Map();
-  const add = (rows, keyOf) =>
-    rows.forEach((r, i) => {
-      const key = keyOf(r);
-      const cur = acc.get(key) || { hit: r, score: 0 };
-      cur.score += 1 / (K + i + 1);
-      acc.set(key, cur);
-    });
-  add(docHits, (r) => `doc:${r.docId}:${r.loc}`);
-  add(conceptHits, (r) => `concept:${r.id}`);
-  return [...acc.values()]
-    .sort((a, b) => b.score - a.score)
-    .slice(0, Math.max(1, Math.min(20, limit)))
-    .map((x) => x.hit);
+  return [];
 }
 
 // Page through a document's full text. `cursor` is the next page's start

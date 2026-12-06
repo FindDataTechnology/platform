@@ -11,7 +11,7 @@
 // is "no executor attached" — the view model's `executor: null` is rendered
 // explicitly, never as a running state.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConsoleBody } from "@/components/console/ConsoleBody";
 import { Button } from "@/components/ui/button";
@@ -19,30 +19,21 @@ import { Card } from "@/components/ui/card";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
 import { StatusPill } from "@/components/ui/status-pill";
 import type { ConsoleViewModel } from "@/components/console/console-types";
-import { EXECUTE_HARNESS_IDS } from "./cliFacts";
 
 interface FleetSummary {
   id: string;
   name: string;
   state: string;
-  origin: "facet";
+  origin: "facet" | "platform";
   consoleSlug?: string | null;
-  // facet-fleet-source-tracking: where the fleet came from (pack id + the cast
-  // version it was landed from; null version = unknown for old rows).
-  sourcePackId?: string | null;
-  sourcePackVersion?: number | null;
 }
 
 interface FleetDetailPayload {
   fleet: FleetSummary;
   executor: null;
-  members: Array<{ id: string; title: string; cadence: unknown; kpiSlots: unknown[]; harness: string | null; ref?: string | null; sourceRemoved?: boolean; origin?: string; parentId?: string | null; updatedAt?: number | null }>;
+  members: Array<{ id: string; title: string; cadence: unknown; kpiSlots: unknown[]; harness: string | null }>;
   edges: Array<{ id: string; kind: string; from: string; to: string }>;
   decisions: Array<{ id: string; question: string; severity: string; state: string }>;
-  // Present when a re-cast left the source ahead of this fleet.
-  staleSource?: { fleetPackVersion: number; latestPackVersion: number } | null;
-  // Back-link target: the blueprint the fleet's pack was cast from, if known.
-  sourceBlueprintId?: string | null;
 }
 
 const STATE_KIND: Record<string, "running" | "paused" | "neutral"> = {
@@ -51,37 +42,7 @@ const STATE_KIND: Record<string, "running" | "paused" | "neutral"> = {
   archived: "neutral",
 };
 
-// Run-domain post status → shared pill kind (merge-member-status-into-linked-
-// console 4.1). Unknown / unreadable get the dashed "could not read" pill, not
-// an ordinary grey, so an outage never reads as "nothing special".
-const MEMBER_STATUS_KIND: Record<string, "running" | "paused" | "failed" | "waiting" | "neutral" | "unknown"> = {
-  on_duty: "running",
-  paused: "paused",
-  missing: "waiting",
-  failing: "failed",
-  passive: "neutral",
-  vacant: "neutral",
-  no_executor: "neutral",
-  run_unreadable: "unknown",
-  unknown: "unknown",
-};
-const memberKind = (s: string) => MEMBER_STATUS_KIND[s] ?? "unknown";
-
-// An AG-UI run-lifecycle frame from the run domain (via this host's
-// `/api/fleets/:id/stream` proxy). Transient: it never enters the fleet detail
-// or any store — it is a live overlay and disappears on reload.
-interface LiveRunFrame {
-  type: "RUN_STARTED" | "RUN_FINISHED" | "RUN_ERROR";
-  memberId?: string | null;
-  message?: string | null;
-  at?: number | null;
-  // Local monotonic key: wire frames carry no stable unique id, and the list is
-  // capped/transient, so a render key must not be the array index.
-  _k?: number;
-}
-const LIVE_FRAME_TYPES = new Set(["RUN_STARTED", "RUN_FINISHED", "RUN_ERROR"]);
-
-export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFleetId?: string | null; onOpenStudio?: (blueprintId: string | null) => void } = {}) {
+export function FleetsView({ initialFleetId = null }: { initialFleetId?: string | null } = {}) {
   const { t } = useTranslation();
   const [fleets, setFleets] = useState<FleetSummary[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
@@ -100,22 +61,6 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
   const [slotsDraft, setSlotsDraft] = useState("");
   const [harnessDraft, setHarnessDraft] = useState("");
   const [editErr, setEditErr] = useState<string | null>(null);
-  // staffing (facet-fleet-staffing): title/parent drafts + add-post input.
-  const [titleDraft, setTitleDraft] = useState("");
-  const [parentDraft, setParentDraft] = useState<string>("");
-  // remember the updatedAt of the member whose editor is open, for the
-  // optimistic-lock token (facet-fleet-integrity D5).
-  const [openedUpdatedAt, setOpenedUpdatedAt] = useState<number | null>(null);
-  const [newPostTitle, setNewPostTitle] = useState("");
-  // edge add form: kind + from + to (post ids)
-  const [edgeKind, setEdgeKind] = useState("handoff");
-  const [edgeFrom, setEdgeFrom] = useState("");
-  const [edgeTo, setEdgeTo] = useState("");
-  // Live run-lifecycle overlay (facet-agui-run-and-review 2.2/7.x). Only
-  // subscribed when the team is linked to a run domain; frames are transient.
-  const [liveFrames, setLiveFrames] = useState<LiveRunFrame[]>([]);
-  const liveSeq = useRef(0);
-  const [liveStatus, setLiveStatus] = useState<"idle" | "connecting" | "live" | "unavailable">("idle");
 
   const loadList = useCallback(async () => {
     setListError(null);
@@ -169,73 +114,6 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
     if (selected) void loadDetail(selected);
   }, [selected, loadDetail]);
 
-  // A team is "linked" only when the console read actually returned run facts
-  // from a run domain. Absent/unreachable is NOT linked — write controls must
-  // stay disabled rather than guess (facet-agui-run-and-review D6).
-  const runLinked = consoleView?.runDomain?.linked === true;
-
-  // Titles for run-domain members, read from the overlaid team block. The run
-  // domain's member ids differ from this host's, so a live frame's memberId is
-  // resolved here before falling back to "unknown".
-  const runMemberTitles = (() => {
-    const team = consoleView?.blocks?.find((b) => b.block === "team");
-    const members = (team?.data as { members?: Array<{ id?: string; title?: string }> } | undefined)?.members;
-    const map = new Map<string, string>();
-    if (Array.isArray(members)) for (const m of members) if (m?.id && m?.title) map.set(m.id, m.title);
-    return map;
-  })();
-
-  // Run-domain status per post, read from the merged team block. Lookup is by
-  // title (the alignment key); posts the run domain could not be paired with
-  // are reported, never shown with a guessed status.
-  const runMemberByTitle = (() => {
-    const team = consoleView?.blocks?.find((b) => b.block === "team");
-    const members = (team?.data as { members?: Array<{ title?: string; status?: string; alignment?: { by?: string; reason?: string } }> } | undefined)?.members;
-    const map = new Map<string, { status?: string; alignment?: { by?: string; reason?: string } }>();
-    if (Array.isArray(members)) for (const m of members) if (m?.title) map.set(m.title, m);
-    return map;
-  })();
-
-  // Subscribe to the run domain's AG-UI lifecycle stream (proxied by this host).
-  // Transient by design: frames are never written back to the detail/store, and
-  // a failed stream degrades to "unavailable" without touching the snapshot.
-  useEffect(() => {
-    if (!selected || !runLinked) {
-      setLiveFrames([]);
-      setLiveStatus("idle");
-      return;
-    }
-    let es: EventSource;
-    setLiveFrames([]);
-    setLiveStatus("connecting");
-    try {
-      es = new EventSource(`/api/fleets/${encodeURIComponent(selected)}/stream`);
-    } catch {
-      setLiveStatus("unavailable");
-      return;
-    }
-    es.onopen = () => setLiveStatus("live");
-    es.onmessage = (ev: MessageEvent) => {
-      let frame: LiveRunFrame | null = null;
-      try {
-        frame = JSON.parse(ev.data) as LiveRunFrame;
-      } catch {
-        return;
-      }
-      if (!frame || !LIVE_FRAME_TYPES.has(frame.type)) return;
-      liveSeq.current += 1;
-      const frameKey = liveSeq.current;
-      setLiveFrames((cur) => [...cur, { ...frame, _k: frameKey } as LiveRunFrame].slice(-20));
-    };
-    es.onerror = () => {
-      // Close so the browser does not reconnect-hammer a down run domain; the
-      // snapshot above stays readable.
-      setLiveStatus("unavailable");
-      es.close();
-    };
-    return () => es.close();
-  }, [selected, runLinked]);
-
   const createFleet = async () => {
     setBusy(true);
     try {
@@ -254,7 +132,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
     }
   };
 
-  // PATCH a fleet row; a 409 is a run-domain authority refusal — surface it.
+  // PATCH a fleet row; a 409 is the platform-origin gate — surface its reason.
   const patchFleet = async (id: string, updates: Record<string, unknown>) => {
     setBusy(true);
     try {
@@ -279,7 +157,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
 
   // A post's declaration edits (cadence/kpiSlots/harness/title). organization
   // only — same routes the fleet PATCH uses, one member row at a time.
-  const patchMember = async (fleetId: string, memberId: string, updates: Record<string, unknown>): Promise<boolean> => {
+  const patchMember = async (fleetId: string, memberId: string, updates: Record<string, unknown>) => {
     setBusy(true);
     try {
       const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/members/${encodeURIComponent(memberId)}`, {
@@ -289,71 +167,9 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
       });
       const body = await r.json().catch(() => ({}));
       if (r.status === 409) {
-        // A lock conflict carries currentUpdatedAt; a readonly fleet does not.
-        if (body.currentUpdatedAt != null) {
-          setEditErr(t("facetFleets.editConflict"));
-        } else {
-          setDetailError(body.error ?? "readonly");
-        }
-        return false;
+        setDetailError(body.error ?? "readonly");
+        return;
       }
-      if (r.ok) { await loadDetail(fleetId); return true; }
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // Staffing (facet-fleet-staffing): add/delete posts, add/delete edges.
-  const addMember = async (fleetId: string, title: string) => {
-    if (!title.trim()) return;
-    setBusy(true);
-    try {
-      const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/members`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title: title.trim() }),
-      });
-      const body = await r.json().catch(() => ({}));
-      if (r.status === 409) { setDetailError(body.error ?? "readonly"); return; }
-      if (r.ok) await loadDetail(fleetId);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const deleteMember = async (fleetId: string, memberId: string) => {
-    if (!window.confirm(t("facetFleets.confirmDeleteMember"))) return;
-    setBusy(true);
-    try {
-      const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/members/${encodeURIComponent(memberId)}`, { method: "DELETE" });
-      const body = await r.json().catch(() => ({}));
-      if (r.status === 409) { setDetailError(body.error ?? "readonly"); return; }
-      if (r.ok) await loadDetail(fleetId);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const addEdge = async (fleetId: string, kind: string, from: string, to: string) => {
-    if (!from || !to || from === to) return;
-    setBusy(true);
-    try {
-      const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/edges`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind, from, to }),
-      });
-      const body = await r.json().catch(() => ({}));
-      if (r.status === 409) { setDetailError(body.error ?? "readonly"); return; }
-      if (!r.ok) { setDetailError(body.error ?? "add edge failed"); return; }
-      await loadDetail(fleetId);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const deleteEdge = async (fleetId: string, edgeId: string) => {
-    setBusy(true);
-    try {
-      const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/edges/${encodeURIComponent(edgeId)}`, { method: "DELETE" });
       if (r.ok) await loadDetail(fleetId);
     } finally {
       setBusy(false);
@@ -361,7 +177,8 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
   };
 
   // Answer a decision item (records the ruling; nothing dispatches).
-  const answerDecision = async (fleetId: string, decisionId: string, choice: string) => {    setBusy(true);
+  const answerDecision = async (fleetId: string, decisionId: string, choice: string) => {
+    setBusy(true);
     try {
       const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/decisions/${encodeURIComponent(decisionId)}/answer`, {
         method: "POST",
@@ -369,80 +186,6 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
         body: JSON.stringify({ choice }),
       });
       if (r.ok) await loadDetail(fleetId);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // Answer a RUN-DOMAIN decision (facet-agui-run-and-review 3.2): forward to the
-  // run domain through this host's route, then re-read — never set local state
-  // optimistically. 400/502 surface as errors.
-  const answerRunDecision = async (decisionId: string, op: "approve" | "reject", choice?: string) => {
-    if (!selected) return;
-    setBusy(true);
-    setDetailError(null);
-    try {
-      const r = await fetch(`/api/fleets/${encodeURIComponent(selected)}/decisions/${encodeURIComponent(decisionId)}/answer`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        // approve carries the picked option value; the run domain requires it.
-        body: JSON.stringify(choice != null ? { op, choice } : { op }),
-      });
-      if (!r.ok) {
-        const body = await r.json().catch(() => ({}));
-        setDetailError(body.error ?? t("facetFleets.answerFailed"));
-        return;
-      }
-      await loadDetail(selected);
-    } catch {
-      setDetailError(t("facetFleets.answerUnreachable"));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // Rebuild structure from the source pack's newest version (facet-fleet-source-
-  // tracking D2): explicit, destructive — replaces members/edges, keeps id/
-  // state/slug. Only offered when the detail carries a staleSource.
-  // Rebuild = ref-aligned merge (facet-fleet-iteration-depth): dry-run first to
-  // show what changes, then the owner confirms. Keeps their post edits, adds new
-  // posts, marks dropped posts "removed from source" (never silently deletes).
-  const rebuildFromSource = async (fleetId: string) => {
-    if (!detail?.fleet.sourcePackId) return;
-    setBusy(true);
-    try {
-      const preview = await fetch("/api/fleets/from-pack", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ packId: detail.fleet.sourcePackId, rebuild: true, dryRun: true }),
-      });
-      const pv = await preview.json().catch(() => ({}));
-      if (!preview.ok) {
-        setDetailError(pv.error ?? "preview failed");
-        return;
-      }
-      const d = pv.preview ?? { added: [], removed: [], keptEdits: [] };
-      const line = (arr: unknown[]) =>
-        arr.length ? arr.join(t("facetFleets.listSeparator")) : t("facetFleets.none");
-      const ok = window.confirm(
-        t("facetFleets.rebuildConfirm", {
-          added: line(d.added),
-          kept: line(d.keptEdits),
-          removed: line(d.removed),
-        }),
-      );
-      if (!ok) return;
-      const r = await fetch("/api/fleets/from-pack", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ packId: detail.fleet.sourcePackId, rebuild: true }),
-      });
-      const body = await r.json().catch(() => ({}));
-      if (!r.ok) {
-        setDetailError(body.error ?? "rebuild failed");
-        return;
-      }
-      await loadDetail(fleetId);
     } finally {
       setBusy(false);
     }
@@ -457,10 +200,9 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
   if (fleets === null) return <SkeletonList rows={4} />;
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-semibold tracking-tight">{t("facetFleets.title")}</h1>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[18rem_1fr]" data-testid="facet-fleets-view">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[18rem_1fr]" data-testid="facet-fleets-view">
       <Card
+        title={t("facetFleets.title")}
         actions={
           <Button size="xs" onClick={() => void createFleet()} disabled={busy} data-testid="facet-fleets-create">
             {t("facetFleets.create")}
@@ -468,19 +210,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
         }
       >
         {fleets.length === 0 ? (
-          <EmptyState
-            title={t("facetFleets.empty")}
-            hint={t("facetFleets.emptyNextHint")}
-            action={
-              <a
-                href="#/packs"
-                className="text-xs underline underline-offset-2 hover:text-foreground"
-                data-testid="facet-fleets-empty-next"
-              >
-                {t("facetFleets.emptyNext")}
-              </a>
-            }
-          />
+          <EmptyState title={t("facetFleets.empty")} />
         ) : (
           <ul className="space-y-1" data-testid="facet-fleets-list">
             {fleets.map((f) => (
@@ -520,32 +250,15 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
               title={detail.fleet.name}
               actions={
                 <div className="flex items-center gap-2">
-                  {(() => {
-                    // A team with no executor must NOT read as "running" (spec:
-                    // 未接入执行方 is its own state). Linked = the console view
-                    // got run facts from a run domain; otherwise an active team
-                    // is merely "enabled".
-                    // Linked → the header states the RUN domain's state; an
-                    // unreachable linked team says so instead of borrowing the
-                    // local state (merge-member-status 4.2).
-                    const linked = consoleView?.runDomain?.linked === true;
-                    const unreadable = !linked && consoleView?.runDomain?.linkedCandidate === true;
-                    const runState = consoleView?.runDomain?.state ?? null;
-                    const activeNoExecutor = detail.fleet.state === "active" && !linked && !unreadable;
-                    const shownState = linked ? runState : detail.fleet.state;
-                    const status = unreadable
-                      ? "unknown"
-                      : activeNoExecutor
-                        ? "neutral"
-                        : (STATE_KIND[shownState] ?? "neutral");
-                    const label = unreadable
-                      ? t("facetFleets.runUnreadable")
-                      : activeNoExecutor
-                        ? t("fleets.state.active_unlinked", { defaultValue: t("fleets.state.active") })
-                        : t(`fleets.state.${shownState}`, { defaultValue: shownState });
-                    return <StatusPill status={status} label={label} />;
-                  })()}
-                    <Button
+                  <StatusPill
+                    status={STATE_KIND[detail.fleet.state] ?? "neutral"}
+                    label={t(`fleets.state.${detail.fleet.state}`, { defaultValue: detail.fleet.state })}
+                  />
+                  {detail.fleet.origin === "platform" ? (
+                    <span className="text-[11px] text-muted-foreground">{t("facetFleets.readonlyPlatform")}</span>
+                  ) : (
+                    <>
+                      <Button
                         size="xs"
                         variant="outline"
                         disabled={busy}
@@ -555,13 +268,12 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                         }}
                         data-testid="facet-fleet-rename-toggle"
                       >
-                        {t("facetFleets.rename")}
+                        重命名
                       </Button>
                       <Button
                         size="xs"
                         variant="outline"
-                        disabled={busy || !runLinked}
-                        title={runLinked ? undefined : t("facetFleets.runGateTitle")}
+                        disabled={busy}
                         onClick={() =>
                           void patchFleet(detail.fleet.id, { state: detail.fleet.state === "active" ? "paused" : "active" })
                         }
@@ -585,8 +297,10 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                         onClick={() => void patchFleet(detail.fleet.id, { state: "archived" })}
                         data-testid="facet-fleet-archive"
                       >
-                        {t("fleets.ops.archive")}
+                        归档
                       </Button>
+                    </>
+                  )}
                 </div>
               }
             >
@@ -595,20 +309,13 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
               <p className="text-xs text-muted-foreground" data-testid="facet-fleet-executor">
                 {t("fleetPlane.executor.none")}
               </p>
-              {/* Write controls (start/pause, decision answers) are gated on a
-                  live link to a run domain; say why instead of a silent disable. */}
-              {!runLinked ? (
-                <p className="mt-1 text-xs text-muted-foreground" data-testid="facet-fleet-run-gate">
-                  {t("facetFleets.runGateNotice")}
-                </p>
-              ) : null}
-              {renaming ? (
+              {renaming && detail.fleet.origin !== "platform" ? (
                 <div className="mt-2 flex items-center gap-2" data-testid="facet-fleet-rename">
                   <input
                     className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-sm"
                     value={nameDraft}
                     onChange={(e) => setNameDraft(e.target.value)}
-                    aria-label={t("fleets.nameLabel")}
+                    aria-label="团队名称"
                   />
                   <Button
                     size="xs"
@@ -619,7 +326,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                     }}
                     data-testid="facet-fleet-rename-save"
                   >
-                    {t("common.save")}
+                    保存
                   </Button>
                 </div>
               ) : null}
@@ -631,106 +338,9 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                   {t("fleetPlane.shareLink")}: /t/{detail.fleet.consoleSlug}
                 </a>
               ) : null}
-              {/* 来源回链 (facet-fleet-source-tracking 3.1/3.2): where this fleet
-                  came from, and a path back to the source document. Unknown
-                  version / no blueprint renders honestly, never a fake link. */}
-              {detail.fleet.sourcePackId ? (
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs" data-testid="facet-fleet-source">
-                  <span className="text-muted-foreground">
-                    {t("facetFleets.sourcePrefix")}<code className="font-mono text-foreground">{detail.fleet.sourcePackId}</code>{" "}
-                    {Number.isFinite(detail.fleet.sourcePackVersion) ? `v${detail.fleet.sourcePackVersion}` : t("facetFleets.versionUnknown")}
-                  </span>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    onClick={() => onOpenStudio?.(detail.sourceBlueprintId ?? null)}
-                    data-testid="facet-fleet-open-studio"
-                  >
-                    {t("facetFleets.openStudio")}
-                  </Button>
-                </div>
-              ) : null}
-              {/* 漂移提示 (3.3): the source has a newer version; the owner chooses
-                  explicitly — keep edits (default) or rebuild. Never silent. */}
-              {detail.staleSource ? (
-                <div
-                  className="mt-2 rounded border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-foreground"
-                  data-testid="facet-fleet-stale"
-                >
-                  <p>
-                    {t("facetFleets.staleSource", { latest: detail.staleSource.latestPackVersion, current: detail.staleSource.fleetPackVersion })}
-                  </p>
-                  <div className="mt-1 flex gap-2">
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => void rebuildFromSource(detail.fleet.id)}
-                      data-testid="facet-fleet-rebuild"
-                    >
-                      {t("facetFleets.rebuildAction")}
-                    </Button>
-                    <span className="self-center text-muted-foreground">{t("facetFleets.keepEditsHint")}</span>
-                  </div>
-                </div>
-              ) : null}
             </Card>
 
-            {consoleView ? (
-              <ConsoleBody
-                // facet-fleet-console-cards: the team + orchestration blocks are
-                // rendered exactly once below by the rich (editable, badge-aware)
-                // cards. Filter them out of the shared console view so it does
-                // NOT render a second read-only copy of the same posts/edges.
-                view={{ ...consoleView, blocks: consoleView.blocks.filter((b) => b.block !== "team" && b.block !== "orchestration") }}
-                // Only a linked team may answer; an unlinked one keeps the block
-                // read-only and the gate notice above explains why.
-                onAnswerDecision={runLinked ? (id, op, choice) => void answerRunDecision(id, op, choice) : undefined}
-              />
-            ) : null}
-
-            {/* Live run-lifecycle overlay (transient). Only meaningful for a
-                linked team; a failed stream says so instead of pretending. */}
-            {runLinked ? (
-              <Card title={t("facetFleets.liveTitle")} data-testid="facet-fleet-live">
-                {liveStatus === "unavailable" ? (
-                  <p className="text-xs text-muted-foreground" data-testid="facet-fleet-live-unavailable">
-                    {t("facetFleets.liveUnavailable")}
-                  </p>
-                ) : liveFrames.length === 0 ? (
-                  <p className="text-xs text-muted-foreground" data-testid="facet-fleet-live-empty">
-                    {liveStatus === "live" ? t("facetFleets.liveConnected") : t("facetFleets.liveConnecting")}
-                  </p>
-                ) : (
-                  <ul className="space-y-1" data-testid="facet-fleet-live-frames">
-                    {liveFrames.map((f) => {
-                      const title = f.memberId
-                        ? detail.members.find((m) => m.id === f.memberId)?.title ??
-                          runMemberTitles.get(f.memberId) ??
-                          t("facetFleets.liveUnknownMember", { id: f.memberId })
-                        : t("facetFleets.liveUnknownMemberNoId");
-                      const label =
-                        f.type === "RUN_STARTED"
-                          ? t("facetFleets.liveRunStarted")
-                          : f.type === "RUN_ERROR"
-                            ? t("facetFleets.liveRunError")
-                            : t("facetFleets.liveRunFinished");
-                      return (
-                        <li key={f._k} className="flex items-baseline justify-between gap-2 text-xs">
-                          <span className="min-w-0 truncate text-foreground">
-                            {title} · {label}
-                            {f.type === "RUN_ERROR" && f.message ? t("facetFleets.liveRunErrorDetail", { message: f.message }) : ""}
-                          </span>
-                          <span className="shrink-0 text-muted-foreground">
-                            {f.at ? new Date(f.at).toLocaleTimeString() : "—"}
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </Card>
-            ) : null}
+            {consoleView ? <ConsoleBody view={consoleView} /> : null}
 
             <Card title={t("fleetPlane.members.title")}>
               {detail.members.length === 0 ? (
@@ -743,34 +353,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                     return (
                       <li key={m.id} className="py-2 first:pt-0 last:pb-0" data-testid={`facet-fleet-member-${m.id}`}>
                         <div className="flex items-center justify-between gap-3">
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span className="min-w-0 truncate text-sm text-foreground">{m.title}</span>
-                            {(() => {
-                              const rm = runMemberByTitle.get(m.title);
-                              if (!rm?.status) return null;
-                              return (
-                                <span className="flex shrink-0 items-center gap-1" data-testid={`facet-fleet-member-status-${m.id}`}>
-                                  <StatusPill
-                                    status={memberKind(rm.status)}
-                                    label={t(`fleets.status.${rm.status}`, { defaultValue: rm.status })}
-                                  />
-                                  {rm.alignment?.by === "unaligned" && rm.alignment?.reason !== "no_executor_attached" ? (
-                                    <span className="text-[10px] text-muted-foreground">{t("facetFleets.unaligned")}</span>
-                                  ) : null}
-                                </span>
-                              );
-                            })()}
-                            {m.sourceRemoved ? (
-                              <span className="shrink-0 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-600" data-testid={`facet-fleet-member-removed-${m.id}`}>
-                                {t("facetFleets.removedFromSource")}
-                              </span>
-                            ) : null}
-                            {m.origin === "owner" ? (
-                              <span className="shrink-0 rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary" data-testid={`facet-fleet-member-local-${m.id}`}>
-                                {t("facetFleets.local")}
-                              </span>
-                            ) : null}
-                          </span>
+                          <span className="min-w-0 truncate text-sm text-foreground">{m.title}</span>
                           <div className="flex shrink-0 items-center gap-2">
                             <span className="text-[11px] text-muted-foreground">
                               {m.harness ? t("fleetPlane.members.harness", { name: m.harness }) : t("fleetPlane.members.noHarness")}
@@ -790,13 +373,10 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                                   setCadenceDraft(m.cadence ? JSON.stringify(m.cadence, null, 2) : "");
                                   setSlotsDraft(JSON.stringify(m.kpiSlots ?? [], null, 2));
                                   setHarnessDraft(m.harness ?? "");
-                                  setTitleDraft(m.title ?? "");
-                                  setParentDraft(m.parentId ?? "");
-                                  setOpenedUpdatedAt(m.updatedAt ?? null);
                                 }}
                                 data-testid={`facet-fleet-member-edit-${m.id}`}
                               >
-                                {editorOpen ? t("fleets.collapse") : t("fleets.expand")}
+                                {editorOpen ? "收起" : "编辑"}
                               </Button>
                             ) : null}
                           </div>
@@ -804,28 +384,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                         {editorOpen && canEdit ? (
                           <div className="mt-2 space-y-2 rounded border border-border/60 bg-muted/20 p-2" data-testid={`facet-fleet-member-editor-${m.id}`}>
                             <label className="block text-[11px] font-medium text-muted-foreground">
-                              {t("fleets.member.titleLabel")}
-                              <input
-                                className="mt-1 block w-full rounded border border-border bg-background px-2 py-1 text-xs"
-                                value={titleDraft}
-                                onChange={(e) => setTitleDraft(e.target.value)}
-                              />
-                            </label>
-                            <label className="block text-[11px] font-medium text-muted-foreground">
-                              {t("fleets.member.parent")}
-                              <select
-                                className="mt-1 block w-full rounded border border-border bg-background px-2 py-1 text-xs"
-                                value={parentDraft}
-                                onChange={(e) => setParentDraft(e.target.value)}
-                              >
-                                <option value="">{t("fleets.member.noParent")}</option>
-                                {detail.members.filter((x) => x.id !== m.id).map((x) => (
-                                  <option key={x.id} value={x.id}>{x.title}</option>
-                                ))}
-                              </select>
-                            </label>
-                            <label className="block text-[11px] font-medium text-muted-foreground">
-                              {t("facetFleets.cadenceLabel")}
+                              cadence（JSON）
                               <textarea
                                 className="mt-1 block h-20 w-full rounded border border-border bg-background p-1 font-mono text-xs"
                                 value={cadenceDraft}
@@ -833,7 +392,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                               />
                             </label>
                             <label className="block text-[11px] font-medium text-muted-foreground">
-                              {t("facetFleets.kpiSlotsLabel")}
+                              kpiSlots（JSON 数组）
                               <textarea
                                 className="mt-1 block h-16 w-full rounded border border-border bg-background p-1 font-mono text-xs"
                                 value={slotsDraft}
@@ -841,23 +400,13 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                               />
                             </label>
                             <label className="block text-[11px] font-medium text-muted-foreground">
-                              {t("facetFleets.harnessLabel")}
-                              <select
+                              execution harness 声明
+                              <input
                                 className="mt-1 block w-full rounded border border-border bg-background px-2 py-1 text-xs"
                                 value={harnessDraft}
                                 onChange={(e) => setHarnessDraft(e.target.value)}
-                                data-testid={`facet-fleet-member-harness-${m.id}`}
-                              >
-                                <option value="">{t("facetFleets.undeclared")}</option>
-                                {/* A stored alias (e.g. acp-claude-code) stays
-                                    visible instead of being silently cleared. */}
-                                {(harnessDraft && !EXECUTE_HARNESS_IDS.includes(harnessDraft)
-                                  ? [harnessDraft, ...EXECUTE_HARNESS_IDS]
-                                  : EXECUTE_HARNESS_IDS
-                                ).map((id) => (
-                                  <option key={id} value={id}>{id}</option>
-                                ))}
-                              </select>
+                                placeholder="任意 harness 名，留空=未声明"
+                              />
                             </label>
                             {editErr ? <p className="text-xs text-destructive">{editErr}</p> : null}
                             <div className="flex items-center gap-2">
@@ -870,42 +419,29 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                                   try {
                                     updates.cadence = cadenceDraft.trim() ? JSON.parse(cadenceDraft) : null;
                                   } catch {
-                                    setEditErr(t("facetFleets.cadenceInvalid"));
+                                    setEditErr("cadence 不是合法 JSON，未提交");
                                     return;
                                   }
                                   try {
                                     updates.kpiSlots = slotsDraft.trim() ? JSON.parse(slotsDraft) : [];
                                   } catch {
-                                    setEditErr(t("facetFleets.kpiSlotsInvalid"));
+                                    setEditErr("kpiSlots 不是合法 JSON，未提交");
                                     return;
                                   }
                                   if (!Array.isArray(updates.kpiSlots)) {
-                                    setEditErr(t("facetFleets.kpiSlotsNotArray"));
+                                    setEditErr("kpiSlots 必须是数组，未提交");
                                     return;
                                   }
                                   updates.harness = harnessDraft.trim() || null;
-                                  if (titleDraft.trim()) updates.title = titleDraft.trim();
-                                  updates.parentId = parentDraft || null;
-                                  if (openedUpdatedAt != null) updates.expectUpdatedAt = openedUpdatedAt;
-                                  const ok = await patchMember(detail.fleet.id, m.id, updates);
-                                  if (ok) setEditingMember(null);
+                                  await patchMember(detail.fleet.id, m.id, updates);
+                                  setEditingMember(null);
                                 }}
                                 data-testid={`facet-fleet-member-save-${m.id}`}
                               >
-                                {t("common.save")}
+                                保存
                               </Button>
                               <Button size="xs" variant="ghost" onClick={() => setEditingMember(null)}>
-                                {t("common.cancel")}
-                              </Button>
-                              <Button
-                                size="xs"
-                                variant="ghost"
-                                className="ml-auto text-destructive"
-                                disabled={busy}
-                                onClick={() => void deleteMember(detail.fleet.id, m.id)}
-                                data-testid={`facet-fleet-member-delete-${m.id}`}
-                              >
-                                {t("facetFleets.deleteMember")}
+                                取消
                               </Button>
                             </div>
                           </div>
@@ -915,88 +451,26 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                   })}
                 </ul>
               )}
-              <div className="mt-2 flex items-center gap-2" data-testid="facet-fleet-add-member">
-                  <input
-                    className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-xs"
-                    value={newPostTitle}
-                    onChange={(e) => setNewPostTitle(e.target.value)}
-                    placeholder={t("facetFleets.newMemberPlaceholder")}
-                    aria-label={t("facetFleets.newMemberPlaceholder")}
-                  />
-                  <Button
-                    size="xs"
-                    disabled={busy || !newPostTitle.trim()}
-                    onClick={async () => {
-                      await addMember(detail.fleet.id, newPostTitle);
-                      setNewPostTitle("");
-                    }}
-                    data-testid="facet-fleet-add-member-save"
-                  >
-                    {t("facetFleets.addMember")}
-                  </Button>
-                </div>
             </Card>
 
-            {/* 编排边 (facet-fleet-staffing): editable for the kinds the facet can
-                express (handoff/dispatch). trigger/fanout/event need cron/external
-                sources — run-domain config, shown as a footnote, not editable. */}
-            <Card title={t("facetFleets.edgesTitle")}>
-              {detail.edges.length > 0 ? (
+            {detail.edges.length > 0 ? (
+              <Card title="编排边">
                 <ul className="space-y-1" data-testid="facet-fleet-edges">
                   {detail.edges.map((e) => {
                     const fromTitle = detail.members.find((m) => m.id === e.from)?.title ?? e.from;
                     const toTitle = detail.members.find((m) => m.id === e.to)?.title ?? e.to;
                     return (
-                      <li key={e.id} className="flex items-center justify-between gap-2 text-xs text-muted-foreground" data-testid={`facet-fleet-edge-${e.id}`}>
-                        <span>
-                          <code className="font-mono text-foreground">{e.kind}</code> · {fromTitle} → {toTitle}
-                        </span>
-                        <Button size="xs" variant="ghost" className="text-destructive" disabled={busy} onClick={() => void deleteEdge(detail.fleet.id, e.id)}>
-                          {t("common.delete")}
-                        </Button>
+                      <li key={e.id} className="text-xs text-muted-foreground" data-testid={`facet-fleet-edge-${e.id}`}>
+                        <code className="font-mono text-foreground">{e.kind}</code> · {fromTitle} → {toTitle}
                       </li>
                     );
                   })}
                 </ul>
-              ) : (
-                <p className="text-xs text-muted-foreground">{t("facetFleets.noEdges")}</p>
-              )}
-              {detail.members.length >= 2 ? (
-                <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="facet-fleet-add-edge">
-                  <select className="rounded border border-border bg-background px-2 py-1 text-xs" value={edgeKind} onChange={(e) => setEdgeKind(e.target.value)} aria-label={t("facetFleets.edgeKind")}>
-                    <option value="handoff">handoff</option>
-                    <option value="dispatch">dispatch</option>
-                  </select>
-                  <select className="rounded border border-border bg-background px-2 py-1 text-xs" value={edgeFrom} onChange={(e) => setEdgeFrom(e.target.value)} aria-label={t("facetFleets.edgeFrom")}>
-                    <option value="">{t("facetFleets.fromPlaceholder")}</option>
-                    {detail.members.map((m) => (<option key={m.id} value={m.id}>{m.title}</option>))}
-                  </select>
-                  <span className="text-xs text-muted-foreground">→</span>
-                  <select className="rounded border border-border bg-background px-2 py-1 text-xs" value={edgeTo} onChange={(e) => setEdgeTo(e.target.value)} aria-label={t("facetFleets.edgeTo")}>
-                    <option value="">{t("facetFleets.toPlaceholder")}</option>
-                    {detail.members.map((m) => (<option key={m.id} value={m.id}>{m.title}</option>))}
-                  </select>
-                  <Button
-                    size="xs"
-                    disabled={busy || !edgeFrom || !edgeTo || edgeFrom === edgeTo}
-                    onClick={async () => {
-                      await addEdge(detail.fleet.id, edgeKind, edgeFrom, edgeTo);
-                      setEdgeFrom("");
-                      setEdgeTo("");
-                    }}
-                    data-testid="facet-fleet-add-edge-save"
-                  >
-                    {t("facetFleets.addEdge")}
-                  </Button>
-                </div>
-              ) : null}
-              <p className="mt-2 text-[11px] text-muted-foreground">
-                {t("facetFleets.edgesFootnote")}
-              </p>
-            </Card>
+              </Card>
+            ) : null}
 
             {detail.decisions.length > 0 ? (
-              <Card title={t("fleets.decisions.drawerTitle")}>
+              <Card title="待决事项">
                 <ul className="space-y-2" data-testid="facet-fleet-decisions">
                   {detail.decisions.map((d) => (
                     <li key={d.id} className="rounded border border-border/60 p-2" data-testid={`facet-fleet-decision-${d.id}`}>
@@ -1004,13 +478,13 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                       <p className="text-[11px] text-muted-foreground">
                         {d.severity} · {d.state}
                       </p>
-                      {d.state === "open" ? (
+                      {d.state === "open" && detail.fleet.origin !== "platform" ? (
                         <div className="mt-1 flex gap-2">
                           <Button size="xs" disabled={busy} onClick={() => void answerDecision(detail.fleet.id, d.id, "approve")}>
-                            {t("fleets.decisions.approve")}
+                            批准
                           </Button>
                           <Button size="xs" variant="outline" disabled={busy} onClick={() => void answerDecision(detail.fleet.id, d.id, "reject")}>
-                            {t("fleets.decisions.reject")}
+                            驳回
                           </Button>
                         </div>
                       ) : null}
@@ -1021,7 +495,6 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
             ) : null}
           </>
         )}
-      </div>
       </div>
     </div>
   );

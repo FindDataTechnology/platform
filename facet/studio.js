@@ -40,7 +40,7 @@ import { findAuthorPackByName } from "./publish-gate.js";
 // 由同序先跑 collectPublishVerdict（shortCircuit 同款），再调 registry 原语。
 // 署名（vendor）与价格：蓝图铸出物不带 vendor/pricing（manifest 内不出现），
 // 与 platform 侧 HTTP 通道的缺省一致。
-function createInProcessPublishClient({ registry, env = process.env, onPublished = null }) {
+function createInProcessPublishClient({ registry, env = process.env }) {
   const officialAuthor = (email) =>
     String(env.OFFICIAL_AUTHOR_EMAILS || "")
       .split(",")
@@ -70,7 +70,7 @@ function createInProcessPublishClient({ registry, env = process.env, onPublished
         return { ok: false, status: 401, error: "cast needs a resolved caller identity (no email on the request user)" };
       }
       // 闸序与 facet POST /api/packs 逐字节同款（shortCircuit 同款——首失败即回）。
-      const verdict = await collectPublishVerdict(manifest, { shortCircuit: true, officialAuthor: officialAuthor(email), newPack: !packId });
+      const verdict = await collectPublishVerdict(manifest, { shortCircuit: true, officialAuthor: officialAuthor(email) });
       if (verdict.length > 0) {
         return { ok: false, status: verdict[0].status ?? 400, error: verdict[0].body?.error ?? "publish gate rejected", body: verdict[0].body };
       }
@@ -101,16 +101,6 @@ function createInProcessPublishClient({ registry, env = process.env, onPublished
       }
       if (result?.error === "forbidden") {
         return { ok: false, status: 403, error: "Only the pack author may publish new versions" };
-      }
-      // Same publish → machine-surface trigger as POST /api/packs: after the
-      // write committed, and never able to fail the publish (gateway/packs.js
-      // contract).
-      if (!result?.error) {
-        try {
-          onPublished?.({ id: result?.id ?? packId, version: result?.version ?? null });
-        } catch {
-          // the export is a follow-up, never part of the publish's success
-        }
       }
       return { ok: true, packId: result?.id ?? packId ?? null, version: result?.version ?? null, body: result };
     },
@@ -223,10 +213,9 @@ export function registerStudioRoutes(app, {
   publishClient = null, // 测试注入
   packResolver = null, // 测试注入
   trialDeps = null, // 测试注入
-  onPublished = null, // publish 成功后触发（与 POST /api/packs 同一出口）
   env = process.env,
 }) {
-  const db = studioDb ?? createStudioDocDatabase({ file: path.join(dataRoot, "studio-docs.db") });  const publisher = publishClient ?? createInProcessPublishClient({ registry, env, onPublished });
+  const db = studioDb ?? createStudioDocDatabase({ file: path.join(dataRoot, "studio-docs.db") });  const publisher = publishClient ?? createInProcessPublishClient({ registry, env });
   const resolver = packResolver ?? createInProcessPackResolver({ registry });
   const trial = trialDeps
     ?? (env.RUN_DOMAIN_BASE_URL

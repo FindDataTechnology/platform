@@ -3,81 +3,13 @@
 // hero, an asymmetric 12-column core, then the try-it walkthrough band.
 // Pages own data loading, routing and the back link; this file owns the shape.
 import { useState, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
-import { packLabels, cardEvidenceState, packHref, type Domain, type Surface } from "@/lib/domainsRender";
+import type { Domain } from "@/lib/domainsRender";
 
 const DEMO = "https://demo.finddatatech.cloud";
+const MARKET = "https://facet.finddatatech.cloud/";
 const SHOT_VERSION = "20261130";
 
 type Related = { label: string; href: string };
-
-// Face kinds resolved as dynamic keys `domainsPage.face.<kind>`; unknown kinds
-// fall back to the raw kind string, matching the previous behaviour.
-const FACE_KINDS = new Set([
-  "site",
-  "web",
-  "console",
-  "workspace",
-  "board",
-  "mcp",
-  "gateway_mcp",
-  "cli",
-  "embed",
-  "facet_pack",
-  "product",
-  "in_platform",
-]);
-
-// `faces[].kind` 有两套词表并存：旧载荷写 `workspace`，三面统一后的新载荷写
-// `console`（官网 `FACE_LABEL` 的词）。两者指的是同一个入口——「在壹座里打开
-// 这个领域去试跑」——只是名字不同。只认其中一个，会让 serious-text /
-// investment-research / erp 三个域的「去壹座试跑」按钮静默消失。
-const WORKSPACE_FACE_KINDS = new Set(["workspace", "console"]);
-
-function workspaceFaceUrl(faces: { kind: string; url?: string }[] | undefined) {
-  return (faces ?? []).find((f) => WORKSPACE_FACE_KINDS.has(f.kind) && f.url)?.url;
-}
-
-type LangText = { zh?: string; en?: string };
-type SolveStep = { step: LangText; evidence?: LangText };
-type SolutionDossier = {
-  distinct?: string | LangText;
-  solves?: {
-    step?: LangText;
-    evidence?: LangText;
-    problem_zh?: string;
-    problem_en?: string;
-    evidence_zh?: string;
-    evidence_en?: string;
-  }[];
-};
-
-// `dossier` 里这两轴有**两种历史形状**并存：账本用 `distinct`(字符串) +
-// `distinct_en` 与 `solves[].step/evidence`；三面统一后的载荷沿用官网扁平形
-// `distinct{zh,en}` 与 `solves[]{problem_zh,problem_en,evidence_zh,evidence_en}`。
-// 只认一种的后果分别是：`distinct?.trim is not a function` 直接抛错（详情页白屏），
-// 或 15 个域的「三步解法」被 filter 掉、静默消失。
-function readSolutionAxes(dossier: SolutionDossier | null | undefined, zh: boolean): { distinct: string; solves: SolveStep[] } {
-  const pickText = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
-  const raw = dossier?.distinct;
-  let distinct = "";
-  if (typeof raw === "string") distinct = raw.trim() ? raw : "";
-  else if (raw && (raw.zh || raw.en)) distinct = pickText(raw.zh, raw.en);
-
-  const solves: SolveStep[] = [];
-  for (const s of dossier?.solves ?? []) {
-    if (!s) continue;
-    if (s.step && (s.step.zh || s.step.en)) {
-      solves.push({ step: s.step, evidence: s.evidence });
-    } else if (s.problem_zh || s.problem_en) {
-      solves.push({
-        step: { zh: s.problem_zh, en: s.problem_en },
-        evidence: s.evidence_zh || s.evidence_en ? { zh: s.evidence_zh, en: s.evidence_en } : undefined,
-      });
-    }
-  }
-  return { distinct, solves };
-}
 
 const pretty = (v: unknown) => {
   const t = String(v ?? "");
@@ -97,9 +29,7 @@ function Block({ title, className = "", children }: { title: string; className?:
   );
 }
 
-function DemoBand({ d, trialHref, surface = "facet" }: { d: Domain; trialHref?: string; surface?: Surface }) {
-  const { t, i18n } = useTranslation();
-  const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
+function DemoBand({ d, zh }: { d: Domain; zh: boolean }) {
   const demo = d.demo!;
   const pick = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
   const screens = demo.screens ?? [];
@@ -114,20 +44,15 @@ function DemoBand({ d, trialHref, surface = "facet" }: { d: Domain; trialHref?: 
       ? demo.sample.source
       : `${demo.sample.source} · ${demo.sample.as_of}`
     : "";
-  const expectedSource = demo.expected?.source
-    ? String(demo.expected.source).includes(demo.expected.as_of ?? "")
-      ? demo.expected.source
-      : `${demo.expected.source} · ${demo.expected.as_of ?? ""}`
-    : "";
   const channelLabel = (c: string) =>
-    t(`domainsPage.detail.demo.channel.${c === "workspace" ? "workspace" : c === "sandbox" ? "sandbox" : "product"}`);
+    c === "workspace" ? (zh ? "进入演示工作区" : "Open the demo workspace") : c === "sandbox" ? (zh ? "免登录沙箱试" : "Try in the sandbox (no login)") : (zh ? "打开产品页" : "Open the product");
 
   return (
     <section className="border-t border-border pt-6" data-testid="domain-demo-walkthrough">
       <header className="grid gap-5 pb-5 lg:grid-cols-[1.1fr_0.9fr] lg:items-end">
         <div>
-          <p className="mb-2 font-mono text-[0.68rem] uppercase tracking-[0.14em] text-primary">{t("domainsPage.detail.demo.eyebrow")}</p>
-          <h2 className="text-[1.35rem] font-semibold leading-snug tracking-tight">{t("domainsPage.detail.demo.title")}</h2>
+          <p className="mb-2 font-mono text-[0.68rem] uppercase tracking-[0.14em] text-primary">{zh ? "现场试 · 跟着走" : "TRY IT · GUIDED DEMO"}</p>
+          <h2 className="text-[1.35rem] font-semibold leading-snug tracking-tight">{zh ? "三步看到真实结果" : "Follow three steps, see a real result"}</h2>
         </div>
         {demo.agent ? (
           <div className="flex items-start gap-3">
@@ -135,7 +60,7 @@ function DemoBand({ d, trialHref, surface = "facet" }: { d: Domain; trialHref?: 
               {pick(demo.agent.name, demo.agent.name_en).slice(0, 2)}
             </span>
             <div className="min-w-0">
-              <p className="font-mono text-[0.66rem] uppercase tracking-[0.12em] text-muted-foreground">{t("domainsPage.detail.demo.whoHelps")}</p>
+              <p className="font-mono text-[0.66rem] uppercase tracking-[0.12em] text-muted-foreground">{zh ? "谁在帮你" : "Who helps you"}</p>
               <p className="text-[0.95rem] font-semibold">{pick(demo.agent.name, demo.agent.name_en)}</p>
               <p className="mt-0.5 text-[0.86rem] leading-6 text-muted-foreground">{pick(demo.agent.blurb, demo.agent.blurb_en)}</p>
             </div>
@@ -156,7 +81,7 @@ function DemoBand({ d, trialHref, surface = "facet" }: { d: Domain; trialHref?: 
 
       <div className="grid lg:grid-cols-2">
         <div className="py-6 lg:border-r lg:border-border lg:pr-9">
-          <p className="mb-2 font-mono text-[0.66rem] uppercase tracking-[0.12em] text-muted-foreground">{t("domainsPage.detail.demo.request")}</p>
+          <p className="mb-2 font-mono text-[0.66rem] uppercase tracking-[0.12em] text-muted-foreground">{zh ? "发这句话" : "THE REQUEST"}</p>
           <div className="flex items-stretch overflow-hidden rounded-lg border border-border bg-background">
             <code className="min-w-0 flex-1 p-3.5 font-mono text-[0.82rem] leading-6">{pick(demo.prompt, demo.prompt_en)}</code>
             <button
@@ -164,21 +89,10 @@ function DemoBand({ d, trialHref, surface = "facet" }: { d: Domain; trialHref?: 
               onClick={() => navigator.clipboard?.writeText(demo.prompt).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => {})}
               className="border-l border-border bg-muted/30 px-3.5 font-mono text-[0.72rem] hover:text-primary"
             >
-              {copied ? t("domainsPage.detail.demo.copied") : t("domainsPage.detail.demo.copy")}
+              {copied ? (zh ? "已复制" : "Copied") : zh ? "复制" : "Copy"}
             </button>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
-            {trialHref && demo.prompt ? (
-              <a
-                href={trialHref}
-                data-testid="domain-trial-cta"
-                target={/^https?:/.test(trialHref) ? "_blank" : undefined}
-                rel={/^https?:/.test(trialHref) ? "noopener noreferrer" : undefined}
-                className="inline-flex rounded-lg bg-primary px-4 py-2 text-[0.88rem] font-semibold text-primary-foreground no-underline hover:brightness-105"
-              >
-                {t("domainsPage.tryInWorkspace")} ↗
-              </a>
-            ) : null}
             {(demo.channels ?? []).map((c) => (
               <a
                 key={c}
@@ -186,7 +100,7 @@ function DemoBand({ d, trialHref, surface = "facet" }: { d: Domain; trialHref?: 
                 target="_blank"
                 rel="noopener noreferrer"
                 className={
-                  c === "sandbox" || (trialHref && demo.prompt)
+                  c === "sandbox"
                     ? "inline-flex rounded-lg border border-border px-4 py-2 text-[0.86rem] no-underline hover:border-primary/60"
                     : "inline-flex rounded-lg bg-primary px-4 py-2 text-[0.88rem] font-semibold text-primary-foreground no-underline hover:brightness-105"
                 }
@@ -197,52 +111,45 @@ function DemoBand({ d, trialHref, surface = "facet" }: { d: Domain; trialHref?: 
           </div>
           {demo.account ? (
             <p className="mt-4 text-[0.8rem] text-muted-foreground">
-              {t("domainsPage.detail.demo.account")}: <code className="font-mono text-foreground">{demo.account.email}</code> · <code className="font-mono text-foreground">{demo.account.password}</code>
+              {zh ? "演示账号" : "Demo account"}: <code className="font-mono text-foreground">{demo.account.email}</code> · <code className="font-mono text-foreground">{demo.account.password}</code>
             </p>
           ) : null}
           {demo.cold_start ? (
             <p className="mt-2 text-[0.8rem] leading-6 text-muted-foreground">
-              {t("domainsPage.detail.demo.ifSlow")}: {t("domainsPage.detail.demo.firstVisit")} {Math.round((demo.cold_start.typical_sec ?? 120) / 60)} {t("domainsPage.detail.demo.minute")}. {pick(demo.cold_start.message_zh, demo.cold_start.message_en)}
+              {zh ? "如果慢" : "If it takes a while"}: {zh ? "首次进入约" : "first visit about"} {Math.round((demo.cold_start.typical_sec ?? 120) / 60)} {zh ? "分钟" : "min"}. {pick(demo.cold_start.message_zh, demo.cold_start.message_en)}
             </p>
           ) : null}
         </div>
 
         <div className="flex flex-col py-6 lg:pl-9">
-          <p className="mb-2 font-mono text-[0.66rem] uppercase tracking-[0.12em] text-muted-foreground">{t("domainsPage.detail.demo.shouldSee")}</p>
+          <p className="mb-2 font-mono text-[0.66rem] uppercase tracking-[0.12em] text-muted-foreground">{zh ? "你应该看到" : "WHAT YOU SHOULD SEE"}</p>
           {demo.sample ? (
             <div>
               <p className="mb-2 text-[0.9rem] font-semibold">{pick(demo.sample.title, demo.sample.title_en)}</p>
               <pre className="max-h-64 overflow-auto rounded-lg border border-border bg-background p-3.5 font-mono text-[0.73rem] leading-6 whitespace-pre-wrap break-words">{sampleBody}</pre>
               <p className="mt-2 font-mono text-[0.66rem] text-muted-foreground">
-                {t("domainsPage.detail.demo.source")}: {source}
-                {shot ? <> · <a href={shot} target="_blank" rel="noopener noreferrer" className="text-primary no-underline">{t("domainsPage.detail.demo.screenshot")} ↗</a></> : null}
+                {zh ? "来源" : "Source"}: {source}
+                {shot ? <> · <a href={shot} target="_blank" rel="noopener noreferrer" className="text-primary no-underline">{zh ? "现场截图" : "Screenshot"} ↗</a></> : null}
               </p>
             </div>
           ) : shot && shotScreen ? (
             <figure>
               <img src={shot} alt={pick(shotScreen.alt, shotScreen.alt_en)} loading="lazy" className="w-full rounded-lg border border-border" />
-              <figcaption className="mt-2 font-mono text-[0.66rem] text-muted-foreground">{t("domainsPage.detail.demo.captured")} {shotScreen.captured_at} · {pick(shotScreen.alt, shotScreen.alt_en)} · {t("domainsPage.detail.demo.interfaceHint")}</figcaption>
+              <figcaption className="mt-2 font-mono text-[0.66rem] text-muted-foreground">{zh ? "截图于" : "Captured"} {shotScreen.captured_at} · {pick(shotScreen.alt, shotScreen.alt_en)}</figcaption>
             </figure>
           ) : expected ? (
-            <div>
-              <p className="text-[0.86rem] leading-6 text-muted-foreground">{expected}</p>
-              <p className="mt-2 font-mono text-[0.66rem] text-muted-foreground">
-                {t("domainsPage.detail.demo.source")}: {expectedSource} · {t("domainsPage.detail.demo.nonMeasured")}
-              </p>
-            </div>
-          ) : (
-            <p data-testid="domain-empty-expected" className="text-[0.86rem] leading-6 text-muted-foreground">{t("domainsPage.detail.emptyState.expected")}</p>
-          )}
+            <p className="text-[0.86rem] leading-6 text-muted-foreground">{expected}</p>
+          ) : null}
         </div>
       </div>
 
       <footer className="flex flex-wrap items-baseline gap-x-5 gap-y-2 border-t border-border pt-4">
-        <p className="font-mono text-[0.66rem] uppercase tracking-[0.12em] text-muted-foreground">{t("domainsPage.detail.demo.next")}</p>
+        <p className="font-mono text-[0.66rem] uppercase tracking-[0.12em] text-muted-foreground">{zh ? "下一步" : "NEXT"}</p>
         <p className="text-[0.88rem]">
-          {d.backing?.packs?.length || (d.backing?.packBindings?.length ?? 0) ? (
+          {d.backing?.packs?.length ? (
             <>
-              {t("domainsPage.detail.demo.installableBundle")}
-              <strong>{packLabels(d.backing).join(" · ")}</strong> · <a href={packHref("", surface)} target="_blank" rel="noopener noreferrer" className="text-primary no-underline">{t("domainsPage.detail.demo.findBundle")} ↗</a>
+              {zh ? "可装套装：" : "Installable bundle: "}
+              <strong>{d.backing.packs.join(" · ")}</strong> · <a href={MARKET} target="_blank" rel="noopener noreferrer" className="text-primary no-underline">{zh ? "去谦面市场找套装" : "Find the bundle in the Facet market"} ↗</a>
             </>
           ) : demo.entry ? (
             <a href={demo.entry.url} target="_blank" rel="noopener noreferrer" className="text-primary no-underline">{channelLabel(demo.channels?.[0] ?? "product")} ↗</a>
@@ -255,36 +162,21 @@ function DemoBand({ d, trialHref, surface = "facet" }: { d: Domain; trialHref?: 
 
 export function DomainSolutionView({
   d,
+  zh,
   onBack,
   related = [],
-  surface = "facet",
-  trialHref,
-  capabilities = [],
 }: {
   d: Domain;
+  zh: boolean;
   onBack?: () => void;
   related?: Related[];
-  surface?: Surface;
-  trialHref?: string;
-  capabilities?: Array<{ id: string; label?: string; label_en?: string }>;
 }) {
-  const { t, i18n } = useTranslation();
-  const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
   const pick = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
-  const faceLabel = (kind: string) => (FACE_KINDS.has(kind) ? t(`domainsPage.face.${kind}`) : kind);
   const dossier = d.dossier ?? null;
   const status = d.status ?? { kind: "internal", last_verified: null, time_to_try_sec: null };
-  const cls = cardEvidenceState(d);
-  const isAvailable = cls === "available";
+  const isAvailable = status.kind === "available";
   const canLink = isAvailable && (d.access === "public" || d.access === "login");
-  const statusLabel = isAvailable ? t("facetDomains.access.available")
-    : cls === "stale" ? t("facetDomains.access.stale")
-    : cls === "internal" ? t("facetDomains.access.internal")
-    : d.access === "web" ? t("facetDomains.access.web")
-    : d.access === "none" ? t("facetDomains.access.none")
-    : d.access === "tool" ? t("facetDomains.access.tool")
-    : ["public", "login", "auth"].includes(d.access ?? "") ? t("facetDomains.access.login")
-    : t("facetDomains.access.unknown");
+  const statusLabel = isAvailable ? (zh ? "可用" : "Available") : status.kind === "stale" ? (zh ? "待复测" : "Needs re-check") : (zh ? "内部" : "Internal");
   const agent = d.demo?.agent;
   const sample = d.demo?.sample;
   const heroOutput = sample
@@ -299,16 +191,12 @@ export function DomainSolutionView({
   const included = dossier?.included;
   const faq = dossier?.faq ?? [];
   const ex = dossier?.example_exchange;
-  // 2.1 (onboard-commitment-market-solution): both blocks are optional. Older
-  // dossiers carry neither, so they must render byte-identically to before —
-  // no heading, no empty list, no placeholder.
-  const { distinct, solves } = readSolutionAxes(dossier, zh);
 
   return (
     <article className="mx-auto max-w-6xl pb-16" data-testid="domain-solution-view" data-domain={d.id}>
       <p className="mb-6 font-mono text-[0.78rem] text-muted-foreground">
         {onBack ? (
-          <button type="button" onClick={onBack} className="text-primary no-underline">{t("facetDomains.backAll")}</button>
+          <button type="button" onClick={onBack} className="text-primary no-underline">{zh ? "← 全部领域方案" : "← All domain solutions"}</button>
         ) : null}
         {" · "}{pick(d.lineLabel, d.lineLabel_en)}
       </p>
@@ -319,19 +207,12 @@ export function DomainSolutionView({
           <p className="mt-3 max-w-[46ch] text-[1.06rem] leading-7 text-muted-foreground">{pick(d.tagline, d.tagline_en)}</p>
           <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[0.74rem] text-muted-foreground">
             <span className={`rounded-full border px-2.5 py-1 ${isAvailable ? "border-primary text-primary" : "border-border"}`}>{statusLabel}</span>
-            <span>{t("domainsPage.detail.lastVerified")}: {status.last_verified || t("domainsPage.detail.notVerified")}</span>
-            {status.time_to_try_sec ? <span>{t("domainsPage.detail.firstWarmup")}: ~{Math.max(1, Math.round(status.time_to_try_sec / 60))} {t("domainsPage.detail.demo.minute")}</span> : null}
+            <span>{zh ? "上次实测" : "Last verified"}: {status.last_verified || (zh ? "尚未实测" : "not yet verified")}</span>
+            {status.time_to_try_sec ? <span>{zh ? "首次准备" : "First warm-up"}: ~{Math.max(1, Math.round(status.time_to_try_sec / 60))} {zh ? "分钟" : "min"}</span> : null}
           </div>
           <div className="mt-6 flex flex-wrap gap-2.5">
-            {canLink ? <a href={d.entry.url} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg bg-primary px-5 py-2.5 text-[0.92rem] font-semibold text-primary-foreground no-underline">{t("domainsPage.detail.open")} ↗</a> : null}
-            {d.demo ? <button type="button" onClick={scrollDemo} className="inline-flex rounded-lg border border-border px-4 py-2.5 text-[0.9rem] hover:border-primary/60">{t("domainsPage.detail.tryIt")} ↓</button> : null}
-            {workspaceFaceUrl(d.faces) ? (
-              <a href={workspaceFaceUrl(d.faces)} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg border border-border px-4 py-2.5 text-[0.9rem] hover:border-primary/60">{t("domainsPage.detail.tryInYizuo")} ↗</a>
-            ) : null}
-            {/* Facet channel entry — always rendered, not gated by canLink/demo/faces.
-                spec domain-solution-surface:124 requires it; internal domains otherwise
-                have an empty hero CTA with no next action. */}
-            <a href={`https://facet.finddatatech.cloud/#/domains/${encodeURIComponent(d.id)}`} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg border border-border px-4 py-2.5 text-[0.9rem] hover:border-primary/60">{t("domainsPage.detail.openInFacet")} ↗</a>
+            {canLink ? <a href={d.entry.url} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg bg-primary px-5 py-2.5 text-[0.92rem] font-semibold text-primary-foreground no-underline">{zh ? "打开" : "Open"} ↗</a> : null}
+            {d.demo ? <button type="button" onClick={scrollDemo} className="inline-flex rounded-lg border border-border px-4 py-2.5 text-[0.9rem] hover:border-primary/60">{zh ? "现场试" : "Try it"} ↓</button> : null}
           </div>
         </div>
 
@@ -343,38 +224,31 @@ export function DomainSolutionView({
           </div>
           {d.demo?.prompt ? (
             <div className="border-b border-border px-4 py-3.5">
-              <span className="mb-1.5 block font-mono text-[0.66rem] uppercase tracking-[0.12em] text-muted-foreground">{t("domainsPage.detail.sendThis")}</span>
+              <span className="mb-1.5 block font-mono text-[0.66rem] uppercase tracking-[0.12em] text-muted-foreground">{zh ? "发这句话" : "SEND THIS"}</span>
               <code className="block text-[0.82rem] leading-6">{pick(d.demo.prompt, d.demo.prompt_en)}</code>
             </div>
           ) : null}
           <div className="border-b border-border px-4 py-3.5">
-            <span className="mb-1.5 block font-mono text-[0.66rem] uppercase tracking-[0.12em] text-muted-foreground">{sample ? t("domainsPage.detail.realRunShort") : t("domainsPage.detail.capabilitySummary")}</span>
+            <span className="mb-1.5 block font-mono text-[0.66rem] uppercase tracking-[0.12em] text-muted-foreground">{sample ? (zh ? "一次真实运行" : "A REAL RUN") : zh ? "能力摘要" : "CAPABILITY SUMMARY"}</span>
             <p className="line-clamp-5 whitespace-pre-line text-[0.84rem] leading-6">{heroOutput}</p>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 font-mono text-[0.66rem] text-muted-foreground">
             <span className="max-w-[78%] truncate">{heroSource}</span>
-            {d.demo ? <button type="button" onClick={scrollDemo} className="text-primary">{t("domainsPage.detail.seeWalkthrough")} →</button> : null}
+            {d.demo ? <button type="button" onClick={scrollDemo} className="text-primary">{zh ? "看完整走法" : "See the walkthrough"} →</button> : null}
           </div>
         </aside>
       </section>
 
       {dossier?.problem ? <p className="mt-8 max-w-[68ch] text-[1.08rem] leading-8">{pick(dossier.problem, dossier.problem_en)}</p> : null}
 
-      {distinct ? (
-        <section className="mt-8 border-l-2 border-primary pl-5" data-testid="domain-distinct">
-          <p className="font-mono text-[0.66rem] uppercase tracking-[0.12em] text-muted-foreground">{t("domainsPage.detail.distinct")}</p>
-          <p className="mt-1.5 max-w-[68ch] text-[1.02rem] leading-8">{distinct}</p>
-        </section>
-      ) : null}
-
       <div className="mt-8 grid gap-x-12 gap-y-9 lg:grid-cols-12">
         {dossier?.audience ? (
-          <Block title={t("domainsPage.detail.audience.title")} className="lg:col-span-5">
-            <p className="mb-1.5 font-mono text-[0.68rem] uppercase tracking-[0.1em] text-muted-foreground">{t("domainsPage.detail.audience.fit")}</p>
+          <Block title={zh ? "适合谁" : "Who it is for"} className="lg:col-span-5">
+            <p className="mb-1.5 font-mono text-[0.68rem] uppercase tracking-[0.1em] text-muted-foreground">{zh ? "适合" : "A GOOD FIT"}</p>
             <ul className="list-disc pl-5 text-[0.92rem] leading-7 text-muted-foreground">
               {dossier.audience.fit.map((x) => <li key={x.zh}>{pick(x.zh, x.en)}</li>)}
             </ul>
-            <p className="mb-1.5 mt-4 font-mono text-[0.68rem] uppercase tracking-[0.1em] text-muted-foreground">{t("domainsPage.detail.audience.notFit")}</p>
+            <p className="mb-1.5 mt-4 font-mono text-[0.68rem] uppercase tracking-[0.1em] text-muted-foreground">{zh ? "不适合" : "NOT FOR"}</p>
             <ul className="list-disc pl-5 text-[0.92rem] leading-7 text-muted-foreground">
               {dossier.audience.not_fit.map((x) => <li key={x.zh}>{pick(x.zh, x.en)}</li>)}
             </ul>
@@ -382,7 +256,7 @@ export function DomainSolutionView({
         ) : null}
 
         {dossier?.outcomes?.length ? (
-          <Block title={t("domainsPage.detail.outcomes.title")} className="lg:col-span-7">
+          <Block title={zh ? "你会得到什么" : "What you get"} className="lg:col-span-7">
             <ul>
               {dossier.outcomes.map((o, i) => (
                 <li key={o.zh} className="relative border-t border-border py-3 pl-10 leading-7 first:border-t-0 first:pt-0">
@@ -394,133 +268,48 @@ export function DomainSolutionView({
           </Block>
         ) : null}
 
-        {/* 2.1: `solves` is the same three steps as `how_it_works` plus the evidence
-            that proves each one happened (see commitment-market: identical steps,
-            solves adds the ledger entries). Rendering both would print two 3-step
-            lists side by side, so solves wins when present; dossiers that never
-            carried solves have no how_it_works block to regress. */}
-        {solves.length ? (
-          <Block title={t("domainsPage.detail.solves.title")} className="lg:col-span-7">
-            <ol data-testid="domain-solves">
-              {solves.map((s, i) => (
-                <li key={s.step.zh || s.step.en} className="border-t border-border py-3 first:border-t-0 first:pt-0">
-                  <div className="flex items-baseline gap-3.5 leading-7">
-                    <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border border-primary font-mono text-[0.68rem] text-primary">{i + 1}</span>
-                    <span>{pick(s.step.zh, s.step.en)}</span>
-                  </div>
-                  {s.evidence && (s.evidence.zh || s.evidence.en) ? (
-                    <p className="mt-1.5 pl-[36px] font-mono text-[0.74rem] leading-6 text-muted-foreground">
-                      <span className="uppercase tracking-[0.1em]">{t("domainsPage.detail.solves.evidence")}</span> · {pick(s.evidence.zh, s.evidence.en)}
-                    </p>
-                  ) : null}
+        {dossier?.how_it_works?.length ? (
+          <Block title={zh ? "怎么做到" : "How it works"} className="lg:col-span-7">
+            <ol>
+              {dossier.how_it_works.map((s, i) => (
+                <li key={s.zh} className="flex items-baseline gap-3.5 border-t border-border py-3 leading-7 first:border-t-0 first:pt-0">
+                  <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border border-primary font-mono text-[0.68rem] text-primary">{i + 1}</span>
+                  <span>{pick(s.zh, s.en)}</span>
                 </li>
               ))}
             </ol>
           </Block>
         ) : null}
 
-        {/* 2.2: `uses`（能力域，反向投影与能力卡 used_by 互查）。无使用能力时
-            渲染 uses_reason 说明，不留空壳。`uses=[]` 是 truthy，外层守卫必须按
-            length 判，否则空数组会渲染出空标题空列表。 */}
-        {(dossier?.uses?.length || dossier?.uses_reason) ? (
-          <Block title={zh ? "用到哪些能力域" : "Capability domains in use"} className="lg:col-span-5">
-            {dossier.uses && dossier.uses.length ? (
-              <ul className="space-y-1 text-[0.88rem] leading-7">
-                {dossier.uses.map((capId) => {
-                  const cap = capabilities.find((c) => c.id === capId);
-                  const label = cap ? pick(cap.label, cap.label_en) : capId;
-                  return <li key={capId} className="flex items-center gap-2">
-                    <span className="font-mono text-[0.66rem] text-muted-foreground uppercase tracking-[0.1em]">{capId}</span>
-                    <span className="text-foreground">{label}</span>
-                  </li>;
-                })}
-              </ul>
-            ) : dossier.uses_reason ? (
-              <p className="text-[0.88rem] leading-7 text-muted-foreground">
-                {pick(dossier.uses_reason.zh, dossier.uses_reason.en)}
-              </p>
-            ) : null}
-          </Block>
-        ) : null}
-
         <Block title={zh ? "包含什么" : "What is included"} className="lg:col-span-5">
           <div className="space-y-2 text-[0.88rem] leading-7 text-muted-foreground">
-            {included?.packs?.length ? (
-              <div>
-                <b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">{t("domainsPage.detail.included.packs")}</b>
-                <ul className="mt-1 space-y-1">
-                  {(d.backing?.packBindings ?? []).length > 0 ? (
-                    d.backing!.packBindings!.map((pb) => (
-                      <li key={pb.packId} className="flex items-center gap-2">
-                        <a href={packHref(pb.packId, surface)} target={surface === "app" ? undefined : "_blank"} rel="noopener noreferrer" className="text-primary no-underline hover:underline">{pb.displayName}</a>
-                        <span className="font-mono text-[0.66rem] text-muted-foreground">{pb.requirement === "required" ? t("domainsPage.detail.included.required") : t("domainsPage.detail.included.optional")}</span>
-                      </li>
-                    ))
-                  ) : packLabels(d.backing).map((p) => (
-                    <li key={p}><a href={packHref("", surface)} target={surface === "app" ? undefined : "_blank"} rel="noopener noreferrer" className="text-primary no-underline hover:underline">{p}</a></li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-            {included?.skills?.length ? <p><b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">{t("domainsPage.detail.included.skills")}</b>{included.skills.join(" · ")}</p> : null}
+            {included?.packs?.length ? <p><b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">{zh ? "套装" : "PACKS"}</b>{included.packs.join(" · ")}</p> : null}
+            {included?.skills?.length ? <p><b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">{zh ? "技能" : "SKILLS"}</b>{included.skills.join(" · ")}</p> : null}
             {included?.mcp?.length ? <p><b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">MCP</b>{included.mcp.join(" · ")}</p> : null}
-            {included?.tools ? <p><b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">{t("domainsPage.detail.included.tools")}</b>{included.tools}</p> : null}
+            {included?.tools ? <p><b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">{zh ? "工具" : "TOOLS"}</b>{included.tools}</p> : null}
           </div>
         </Block>
-
-        {(d.faces && d.faces.length > 0) ? (
-          <Block title={t("domainsPage.detail.faces.title")} className="lg:col-span-7">
-            <div className="flex flex-wrap gap-2">
-              {d.faces.map((f: { kind: string; url?: string; verified_at?: string }) => (
-                f.url ? (
-                  <a
-                    key={`${f.kind}:${f.url}`}
-                    href={f.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[0.82rem] no-underline hover:border-primary/50 hover:text-primary"
-                  >
-                    <span className="font-mono text-[0.66rem] text-muted-foreground">{faceLabel(f.kind)}</span>
-                    ↗
-                  </a>
-                ) : (
-                  <span key={`${f.kind}:off`} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[0.82rem] text-muted-foreground">
-                    {faceLabel(f.kind)}
-                  </span>
-                )
-              ))}
-            </div>
-          </Block>
-        ) : (
-          <Block title={t("domainsPage.detail.faces.title")} className="lg:col-span-7">
-            <p data-testid="domain-empty-faces" className="text-[0.9rem] leading-7 text-muted-foreground">{t("domainsPage.detail.emptyState.faces")}</p>
-          </Block>
-        )}
       </div>
 
       <div id="domain-demo" className="scroll-mt-20">
-        {d.demo ? <DemoBand d={d} trialHref={trialHref} surface={surface} /> : (
+        {d.demo ? <DemoBand d={d} zh={zh} /> : (
           <section className="border-t border-border pt-6 text-[0.9rem] text-muted-foreground">
-            {t("domainsPage.detail.emptyState.demo")}
+            {zh ? "这个领域暂不提供公开 demo——需要登录或属于内部能力；下面的介绍与入口仍然如实。" : "No public demo for this domain yet — it needs sign-in or is internal. The details here are still the honest entry."}
           </section>
         )}
       </div>
 
       <div className="mt-10 grid gap-x-12 gap-y-9 lg:grid-cols-12">
         {dossier?.boundaries?.length ? (
-          <Block title={t("domainsPage.detail.boundaries.title")} className="lg:col-span-5">
+          <Block title={zh ? "边界与不做" : "Boundaries"} className="lg:col-span-5">
             <ul className="list-disc pl-5 text-[0.9rem] leading-7 text-muted-foreground">
               {dossier.boundaries.map((b) => <li key={b.zh}>{pick(b.zh, b.en)}</li>)}
             </ul>
           </Block>
-        ) : (
-          <Block title={t("domainsPage.detail.boundaries.title")} className="lg:col-span-5">
-            <p data-testid="domain-empty-boundaries" className="text-[0.9rem] leading-7 text-muted-foreground">{t("domainsPage.detail.emptyState.boundaries")}</p>
-          </Block>
-        )}
+        ) : null}
 
         {faq.length ? (
-          <Block title={t("domainsPage.detail.faq.title")} className="lg:col-span-7">
+          <Block title={zh ? "常见问题" : "FAQ"} className="lg:col-span-7">
             <div>
               {faq.map((f, i) => (
                 <details key={f.q_zh} className={`border-t border-border py-3 ${i === 0 ? "border-t-0 pt-0" : ""}`}>
@@ -530,46 +319,34 @@ export function DomainSolutionView({
               ))}
             </div>
           </Block>
-        ) : (
-          <Block title={t("domainsPage.detail.faq.title")} className="lg:col-span-7">
-            <p data-testid="domain-empty-faq" className="text-[0.9rem] leading-7 text-muted-foreground">{t("domainsPage.detail.emptyState.faq")}</p>
-          </Block>
-        )}
+        ) : null}
 
         {ex?.turns?.length ? (
-          <Block title={t("domainsPage.detail.realRunBlock")} className="lg:col-span-7">
+          <Block title={zh ? "一次真实运行" : "One real run"} className="lg:col-span-7">
             <div className="flex flex-col gap-2.5">
-              {ex.turns.map((turn) => (
-                <div key={turn.zh} className={`max-w-[92%] rounded-xl border p-3 ${turn.role === "user" ? "self-end border-border bg-muted/30" : "border-border bg-muted/20"}`}>
-                  <span className="font-mono text-[0.66rem] tracking-[0.06em] text-muted-foreground">{turn.role === "user" ? t("domainsPage.detail.realRun.user") : "Agent"}</span>
-                  <p className="mt-1 text-[0.92rem] leading-7">{pick(turn.zh, turn.en)}</p>
+              {ex.turns.map((t) => (
+                <div key={t.zh} className={`max-w-[92%] rounded-xl border p-3 ${t.role === "user" ? "self-end border-border bg-muted/30" : "border-border bg-muted/20"}`}>
+                  <span className="font-mono text-[0.66rem] tracking-[0.06em] text-muted-foreground">{t.role === "user" ? (zh ? "用户" : "User") : "Agent"}</span>
+                  <p className="mt-1 text-[0.92rem] leading-7">{pick(t.zh, t.en)}</p>
                 </div>
               ))}
             </div>
-            <p className="mt-2.5 font-mono text-[0.68rem] text-muted-foreground">{t("domainsPage.detail.demo.source")}: {ex.source} · {ex.as_of}</p>
+            <p className="mt-2.5 font-mono text-[0.68rem] text-muted-foreground">{zh ? "来源" : "Source"}: {ex.source} · {ex.as_of}</p>
           </Block>
-        ) : (
-          <Block title={t("domainsPage.detail.realRunBlock")} className="lg:col-span-7">
-            <p data-testid="domain-empty-realRun" className="text-[0.9rem] leading-7 text-muted-foreground">{t("domainsPage.detail.emptyState.realRun")}</p>
-          </Block>
-        )}
+        ) : null}
 
-        <Block title={t("domainsPage.detail.entry.title")} className="lg:col-span-5">
+        <Block title={zh ? "入口" : "Entry"} className="lg:col-span-5">
           {canLink ? (
             <a href={d.entry.url} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg border border-primary px-4 py-2.5 text-[0.9rem] text-primary no-underline hover:bg-primary/5">{pick(d.entry.name, d.entry.name_en)} ↗</a>
           ) : d.access === "tool" ? (
-            <p className="text-[0.9rem] leading-7 text-muted-foreground">{t("domainsPage.detail.entry.tool")}</p>
-          ) : d.access === "none" ? (
-            <p className="text-[0.9rem] leading-7 text-muted-foreground">{t("domainsPage.detail.entry.none")}</p>
-          ) : cls === "stale" ? (
-            <p className="text-[0.9rem] leading-7 text-muted-foreground">{t("domainsPage.detail.entry.stale")}</p>
+            <p className="text-[0.9rem] leading-7 text-muted-foreground">{zh ? "这是给 agent 调用的工具面；上面那句请求是最快的验证。" : "This is an agent-callable tool face; the one-line request above is the fastest check."}</p>
           ) : (
-            <p className="text-[0.9rem] leading-7 text-muted-foreground">{t("domainsPage.detail.entry.internal")}</p>
+            <p className="text-[0.9rem] leading-7 text-muted-foreground">{zh ? "内部试用，暂不提供对外入口。" : "Internal trial — no public entry is offered yet."}</p>
           )}
         </Block>
 
         {related.length ? (
-          <Block title={t("domainsPage.detail.related.title")} className="lg:col-span-12">
+          <Block title={zh ? "相关领域" : "Related domains"} className="lg:col-span-12">
             <p className="flex flex-wrap gap-x-5 gap-y-2 font-mono text-[0.82rem]">
               {related.map((r) => <a key={r.href} href={r.href} className="text-primary no-underline">{r.label}</a>)}
             </p>

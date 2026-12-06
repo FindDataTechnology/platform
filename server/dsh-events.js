@@ -31,15 +31,6 @@ import { parseToolResult } from "../lib/dsh-tool-result.js";
 
 export { parseToolResult };
 
-// First visible assistant token after this wake (cut-cold-wake-latency C5):
-// record once, on the first turn's first text (streamed delta or settled
-// fallback). Missing wakeStart (isolated tests) leaves it unmeasured.
-function markWakeFirstToken(ctx) {
-  if (ctx.wakeFirstTokenMs != null || !Number.isFinite(ctx.wakeStart)) return;
-  ctx.wakeFirstTokenMs = Date.now() - ctx.wakeStart;
-  console.log(`[wake] first_token=${ctx.wakeFirstTokenMs}ms`);
-}
-
 // ── Unattended-ask resolution (fix-unattended-ask-parks-turn) ────────────────
 // An ask is only answerable by a connection VIEWING its session. The web lane
 // deliberately has no wait window, so an ask raised while nobody is viewing
@@ -154,11 +145,7 @@ function normalizePlan(raw) {
 // the credential-refs table. dsh names MCP tools `mcp__<serverName>__<toolName>`
 // (dsh-profile), so the failing tool identifies the server whose config to
 // check for a credential ref.
-// A definitive auth rejection — never the bare digits: tool output is
-// arbitrary domain data, so "row 401", "$401" or "401(k)" says nothing about
-// the credential. Require an HTTP/status/error context or an auth phrase.
-const UNAUTHORIZED_RE =
-  /\b(?:http(?:\s+status)?|status(?:\s+code)?|error(?:\s+code)?)\s*[:=]?\s*401\b|\b401\s+(?:unauthorized|unauthenticated)\b|\bunauthori[sz]ed\b|\bunauthenticated\b|\bauthentication (?:failed|required)\b|\binvalid[_ -]?(?:access[_ -]?)?token\b/i;
+const UNAUTHORIZED_RE = /\b401\b|unauthoriz/i;
 
 // The MCP content of a `tool/result` event, in either shape dsh has emitted:
 //   wrapper — message.content[0] = { toolCallId, isError, content: [<mcp blocks>] }
@@ -171,18 +158,12 @@ const UNAUTHORIZED_RE =
 // so agent-runner's L0 observations read through the exact same code; the
 // re-export below keeps the historical import path (cron-runner, tests) stable.
 
-export function markCredentialStaleOn401(ctx, toolName, resultText) {
+function markCredentialStaleOn401(ctx, toolName, resultText) {
   if (!toolName || !resultText || !UNAUTHORIZED_RE.test(resultText)) return;
   const serverName = /^mcp__(.+?)__/.exec(toolName)?.[1];
   if (!serverName) return;
-  return Promise.all([
-    import("../extension-store.js"),
-    import("../credential-refs.js"),
-    import("../mcp-preflight.js"),
-    import("node:fs"),
-    import("node:path"),
-  ])
-    .then(async ([extensionStore, credentialRefs, mcpPreflight, fs, nodePath]) => {
+  Promise.all([import("../extension-store.js"), import("../credential-refs.js"), import("node:fs"), import("node:path")])
+    .then(async ([extensionStore, credentialRefs, fs, nodePath]) => {
       // The failing server may be a DB record (market installs) or a baseline
       // mcp.json row (the connector row) — resolve the config from either.
       let config = extensionStore.getMcpServer(serverName)?.config;
@@ -207,21 +188,6 @@ export function markCredentialStaleOn401(ctx, toolName, resultText) {
       if (!entry) return;
       const owner = ctx.runtimeOwnerEmail;
       const invalidate = () => {
-        // The registry ref is ONE token shared by every registry-origin server.
-        // A tool-level 401 proves the failing server rejected it, not that the
-        // token is dead: invalidating here would drop every OTHER server of the
-        // ref (the preflight bug fixed in 73c694d5a, same incident class).
-        // Invalidate only when every server recorded with the ref+slot was
-        // auth-rejected too; no recorded group ⇒ stay conservative.
-        const group = mcpPreflight.refAuthRejectedByAll(serverName);
-        if (group !== true) {
-          console.warn(
-            `[${entry.refName}] 401 from MCP server "${serverName}" — credential left alone (${
-              group === null ? "no preflight group recorded" : "other servers carrying it are not auth-rejected"
-            })`,
-          );
-          return;
-        }
         // false ⇒ already stale: the profile was re-applied then, so a run of
         // 401s costs exactly one re-apply.
         // `config` selects WHICH row of a per-row ref failed: a connector
@@ -348,12 +314,8 @@ export function attachDshEvents(ctx) {
     // failure-isolated inside. Captured BEFORE the origin resets below; the
     // outcome falls back to the turn's own error flag when the caller (the
     // idle path) doesn't name one.
-    // Delegated / input-request / fleet turns have no live web user on their
-    // origin; attributing them to NULL makes COUNT(DISTINCT user_email) skip
-    // them (fix-pack-usage-delegated-attribution). Fall back to the cell's
-    // owner — one cell is one user, so that is their real attribution.
     recordPackUsage({
-      userEmail: T.origin?.user ?? ctx.cellUserEmail ?? ctx.runtimeOwnerEmail ?? null,
+      userEmail: T.origin?.user ?? null,
       sessionId: T.origin?.sessionId ?? sid,
       agentId: ctx.currentAgentId ?? "local",
       outcome: outcome ?? (T.error ? "error" : "ok"),
@@ -559,7 +521,6 @@ export function attachDshEvents(ctx) {
           const safe = T.reasoningFilter.push(chunk.text);
           if (!safe) return;
           T.streamedText = true;
-          markWakeFirstToken(ctx);
           ctx.sendToViewers(sid, { type: "text", delta: safe });
         } else if (chunk.type === "reasoning-delta" && chunk.text) {
           T.streamedText = true;
@@ -728,7 +689,6 @@ export function attachDshEvents(ctx) {
           // bare <thinking> wall.
           const clean = stripReasoningLeak(text);
           T.streamedText = true;
-          markWakeFirstToken(ctx);
           ctx.sendToViewers(sid, {
             type: "text",
             delta: clean || "（本轮回答只含推理过程，没有可展示的正文。）",

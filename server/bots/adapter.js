@@ -210,9 +210,7 @@ export async function postJson(url, body, headers = {}) {
     body: JSON.stringify(body),
   });
   const text = await res.text();
-  // No URL in the message: WeChat/WeCom adapters put access_token in the query,
-  // and this message reaches the HTTP response through the bot routes.
-  if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 200)}`);
+  if (!res.ok) throw new Error(`${url} → HTTP ${res.status}: ${text.slice(0, 200)}`);
   try { return JSON.parse(text); } catch { return {}; }
 }
 

@@ -64,20 +64,15 @@ test.describe("conversation outline", () => {
     await injectAnsweredTurn(page, "gamma question");
 
     await page.getByTestId("chat-outline-edge").hover();
-    const entry = page.getByTestId("chat-outline-entry").first();
-    const entryText = entry.locator("span").last();
+    const entryText = page.getByTestId("chat-outline-entry").first().locator("span").last();
     const clampOf = () =>
       entryText.evaluate((el) => {
         const cs = getComputedStyle(el);
         return String(cs.webkitLineClamp !== "unset" ? cs.webkitLineClamp : cs.lineClamp);
       });
-    // Park the pointer off every entry first: Playwright leaves the mouse where
-    // the last hover put it, and the edge control can overlap the first row in
-    // a narrow layout — the row then reads as already-expanded before we ask.
-    await page.mouse.move(0, 0);
     await expect.poll(clampOf, { timeout: 3000 }).toContain("1");
 
-    await entry.hover();
+    await page.getByTestId("chat-outline-entry").first().hover();
     await expect.poll(clampOf, { timeout: 3000 }).toContain("4");
   });
 

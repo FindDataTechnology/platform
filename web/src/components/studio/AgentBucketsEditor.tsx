@@ -136,16 +136,12 @@ export function AgentBucketsEditor({
                     />
                   </Field>
                 </div>
-                <Field label={t("studio.agent.persona")}>
-                  <Textarea
-                    rows={6}
-                    value={selected.persona}
-                    onChange={(e) => setAgents(agents.map((a) => (a.id === selected.id ? { ...a, persona: e.target.value } : a)))}
-                    placeholder={t("studio.agent.personaPlaceholder")}
-                    data-testid={`${testIdPrefix}-agent-persona`}
-                  />
-                  <p className="mt-1 text-[11px] text-muted-foreground">{t("studio.agent.personaHint")}</p>
-                </Field>
+                <Textarea
+                  rows={6}
+                  value={selected.persona}
+                  onChange={(e) => setAgents(agents.map((a) => (a.id === selected.id ? { ...a, persona: e.target.value } : a)))}
+                  data-testid={`${testIdPrefix}-agent-persona`}
+                />
                 {agents.length > 1 && (
                   <Button
                     size="sm"
