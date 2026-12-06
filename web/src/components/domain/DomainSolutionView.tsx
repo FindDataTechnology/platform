@@ -31,6 +31,46 @@ function faceLabel(kind: string, zh: boolean) {
   return label ? (zh ? label.zh : label.en) : kind;
 }
 
+// `faces[].kind` 有两套词表并存：旧载荷写 `workspace`，三面统一后的新载荷写
+// `console`（官网 `FACE_LABEL` 的词）。两者指的是同一个入口——「在壹座里打开
+// 这个领域去试跑」——只是名字不同。只认其中一个，会让 serious-text /
+// investment-research / erp 三个域的「去壹座试跑」按钮静默消失。
+const WORKSPACE_FACE_KINDS = new Set(["workspace", "console"]);
+
+function workspaceFaceUrl(faces: { kind: string; url?: string }[] | undefined) {
+  return (faces ?? []).find((f) => WORKSPACE_FACE_KINDS.has(f.kind) && f.url)?.url;
+}
+
+type LangText = { zh?: string; en?: string };
+type SolveStep = { step: LangText; evidence?: LangText };
+
+// `dossier` 里这两轴有**两种历史形状**并存：账本用 `distinct`(字符串) +
+// `distinct_en` 与 `solves[].step/evidence`；三面统一后的载荷沿用官网扁平形
+// `distinct{zh,en}` 与 `solves[]{problem_zh,problem_en,evidence_zh,evidence_en}`。
+// 只认一种的后果分别是：`distinct?.trim is not a function` 直接抛错（详情页白屏），
+// 或 15 个域的「三步解法」被 filter 掉、静默消失。
+function readSolutionAxes(dossier: any, zh: boolean): { distinct: string; solves: SolveStep[] } {
+  const pickText = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
+  const raw = dossier?.distinct;
+  let distinct = "";
+  if (typeof raw === "string") distinct = raw.trim() ? raw : "";
+  else if (raw && (raw.zh || raw.en)) distinct = pickText(raw.zh, raw.en);
+
+  const solves: SolveStep[] = [];
+  for (const s of dossier?.solves ?? []) {
+    if (!s) continue;
+    if (s.step && (s.step.zh || s.step.en)) {
+      solves.push({ step: s.step, evidence: s.evidence });
+    } else if (s.problem_zh || s.problem_en) {
+      solves.push({
+        step: { zh: s.problem_zh, en: s.problem_en },
+        evidence: s.evidence_zh || s.evidence_en ? { zh: s.evidence_zh, en: s.evidence_en } : undefined,
+      });
+    }
+  }
+  return { distinct, solves };
+}
+
 const pretty = (v: unknown) => {
   const t = String(v ?? "");
   try {
@@ -214,8 +254,7 @@ export function DomainSolutionView({
   // 2.1 (onboard-commitment-market-solution): both blocks are optional. Older
   // dossiers carry neither, so they must render byte-identically to before —
   // no heading, no empty list, no placeholder.
-  const distinct = dossier?.distinct?.trim() ? pick(dossier.distinct, dossier.distinct_en) : "";
-  const solves = (dossier?.solves ?? []).filter((s) => s?.step && (s.step.zh || s.step.en));
+  const { distinct, solves } = readSolutionAxes(dossier, zh);
 
   return (
     <article className="mx-auto max-w-6xl pb-16" data-testid="domain-solution-view" data-domain={d.id}>
@@ -238,8 +277,8 @@ export function DomainSolutionView({
           <div className="mt-6 flex flex-wrap gap-2.5">
             {canLink ? <a href={d.entry.url} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg bg-primary px-5 py-2.5 text-[0.92rem] font-semibold text-primary-foreground no-underline">{zh ? "打开" : "Open"} ↗</a> : null}
             {d.demo ? <button type="button" onClick={scrollDemo} className="inline-flex rounded-lg border border-border px-4 py-2.5 text-[0.9rem] hover:border-primary/60">{zh ? "现场试" : "Try it"} ↓</button> : null}
-            {(d.faces ?? []).some((f: { kind: string; url?: string }) => f.kind === "workspace" && f.url) ? (
-              <a href={(d.faces ?? []).find((f: { kind: string; url?: string }) => f.kind === "workspace")?.url} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg border border-border px-4 py-2.5 text-[0.9rem] hover:border-primary/60">{zh ? "去壹座试跑" : "Try in 壹座"} ↗</a>
+            {workspaceFaceUrl(d.faces) ? (
+              <a href={workspaceFaceUrl(d.faces)} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg border border-border px-4 py-2.5 text-[0.9rem] hover:border-primary/60">{zh ? "去壹座试跑" : "Try in 壹座"} ↗</a>
             ) : null}
           </div>
         </div>

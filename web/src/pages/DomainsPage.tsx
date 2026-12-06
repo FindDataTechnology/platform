@@ -6,6 +6,12 @@ import { Link } from "react-router-dom";
 import { PageShell } from "@/components/ui/page-shell";
 import { SkeletonList } from "@/components/ui/states-kit";
 import { groupDomains, type DomainPayload } from "@/lib/domainsRender";
+import { CARD_FIELDS } from "@/lib/cardFields";
+
+// domain-card-field-parity: 字段面声明已搬到纯常量 `@/lib/cardFields`，让闸能用
+// Node 直接 import 三份 `.ts`（不必解析 `.tsx`）。这里 re-export 保持既有引用
+// 路径与类型不变；JSX 仍用同一份声明。
+export { CARD_FIELDS };
 
 const ACCESS: Record<string, { zh: string; en: string }> = {
   public: { zh: "可直接打开", en: "Open" },
@@ -14,14 +20,6 @@ const ACCESS: Record<string, { zh: string; en: string }> = {
   tool: { zh: "工具面 / API", en: "Tool face / API" },
   internal: { zh: "内部", en: "Internal" },
 };
-
-/**
- * domain-card-field-parity 1.1/1.2: the field set this card promises to render,
- * declared here so the parity check can diff it against the other faces instead
- * of grepping JSX. Every flag must stay `true` — a face that drops a field has
- * to say so explicitly rather than silently render less than its neighbour.
- */
-export const CARD_FIELDS = { tagline: true, screenshot: true, agent: true, outcome: true } as const;
 
 export function DomainsPage() {
   const { i18n } = useTranslation();

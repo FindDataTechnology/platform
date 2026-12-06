@@ -5,13 +5,12 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, Skeleton } from "@/components/ui/states-kit";
 import { groupDomains, type DomainPayload } from "@/lib/domainsRender";
+import { CARD_FIELDS } from "./lib/cardFields";
 
-/**
- * domain-card-field-parity 1.1/1.2: the field set this card promises to render,
- * kept identical to the 壹座 face (`web/src/pages/DomainsPage.tsx`) so the parity
- * check can diff declarations instead of grepping JSX.
- */
-export const CARD_FIELDS = { tagline: true, screenshot: true, agent: true, outcome: true } as const;
+// domain-card-field-parity: 字段面声明在纯常量 `./lib/cardFields`（与本面
+// 文件名相对，避免走 `@/*` 解析到壹座的同名文件），让闸能用 Node 直接 import
+// 三份 `.ts`。这里 re-export 保持既有引用路径不变。
+export { CARD_FIELDS };
 
 export function DomainsView() {
   const { t, i18n } = useTranslation();
