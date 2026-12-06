@@ -3131,6 +3131,215 @@
         "packBindings": null,
         "recipe": null
       }
+    },
+    {
+      "id": "commitment-market",
+      "visibility": "public",
+      "label": "承诺市场（求职/招聘 · 双边可裁）",
+      "label_en": "Commitment market (hiring, two-sided and adjudicable)",
+      "tagline": "把岗位打包变成可裁承诺：边界、判据、期限与在险额写进一份可复跑的凭证",
+      "tagline_en": "Job packages turned into adjudicable commitments: scope, criteria, deadline and amount at risk in one re-runnable voucher",
+      "line": "facet",
+      "lineLabel": "谦面 Facet",
+      "lineLabel_en": "Facet",
+      "entry": {
+        "kind": "facet_pack",
+        "name": "承诺市场 · 需求方",
+        "name_en": "Commitment market · buyer",
+        "url": "https://facet.finddatatech.cloud/#/packs/sZCzVC4Jg6NOdg5JfdPFdQ"
+      },
+      "access": "public",
+      "intro": "招聘把岗位、简历自述和面试口头证明混成一次不可复核的判断。承诺市场把一份工作拆成可裁承诺：写明交付与拒收、冻结判据、给期限与在险额、由非执行者裁决，且通过有保质期。",
+      "intro_en": "Hiring blends a job post, CV self-reports and verbal interview claims into a judgement nobody can re-run. The commitment market splits a job into an adjudicable commitment: explicit deliver/refuse, frozen criteria, a deadline and an amount at risk, judged by a non-executor, with verdicts that expire.",
+      "state": "absent",
+      "externalLinkAllowed": false,
+      "dossier": {
+        "problem": "招聘把岗位打包、简历自述和面试口头证明拼成一次不可复核的判断：没有冻结判据，没有期限与在险额，执行者自己给自己作证，就算通过了也无法复跑。",
+        "problem_en": "Hiring glues a job package, CV self-reports and verbal interview claims into one judgement that cannot be re-run: no frozen criteria, no deadline or amount at risk, and the executor attests to its own work.",
+        "outcomes": [
+          {
+            "zh": "一份承诺写清交付与拒收、判据及其版本、期限与在险额",
+            "en": "One commitment states deliver/refuse, the criteria and their version, the deadline and the amount at risk"
+          },
+          {
+            "zh": "裁决由非执行者按冻结判据给出，分通过/失败/无法判定三态，且会标陈旧",
+            "en": "A non-executor judges against frozen criteria in three states (pass/fail/undecidable), and verdicts can go stale"
+          },
+          {
+            "zh": "雇主事实按主体检索：争议文书按标题/案由检索并标注语料缺口，零命中不等于无争议；社平工资两口径（城镇单位 / 在岗职工）分列",
+            "en": "Employer facts are searched by subject: dispute judgments are retrieved by title/cause with corpus gaps flagged, and a zero hit is not written as no dispute; the two wage calibers (urban units / on-post staff) are listed separately"
+          }
+        ],
+        "quickstart": "读取承诺 cm-seed20261206 与裁决 v-seed20261206，说明它为何曾通过、又为何已标陈旧。",
+        "quickstart_en": "Read commitment cm-seed20261206 and verdict v-seed20261206, then explain why it once passed and why it is now marked stale.",
+        "audience": {
+          "fit": [
+            {
+              "zh": "需要可核履约凭证的招聘方与候选人",
+              "en": "Hiring teams and candidates who need a checkable performance voucher"
+            },
+            {
+              "zh": "要按判据复跑裁定的第三方或仲裁者",
+              "en": "Third parties or arbitrators who must re-run a verdict against its criteria"
+            }
+          ],
+          "not_fit": [
+            {
+              "zh": "想要岗位列表、简历筛选或 ATS 一体机的人",
+              "en": "People looking for a job board, CV screening or an all-in-one ATS"
+            },
+            {
+              "zh": "期待平台代赔、兜底或保证录用的人",
+              "en": "People expecting the platform to pay out, backstop losses or guarantee a hire"
+            }
+          ]
+        },
+        "how_it_works": [
+          {
+            "zh": "需求方把岗位写成承诺：交付、拒收、判据、期限、在险额",
+            "en": "The buyer writes the job as a commitment: deliver, refuse, criteria, deadline, amount at risk"
+          },
+          {
+            "zh": "供给方竞契并附证据；判据派发后冻结，执行者不得自证",
+            "en": "The supplier bids with evidence; criteria freeze once dispatched, and the executor cannot attest to itself"
+          },
+          {
+            "zh": "非执行者裁决入账；判据升版或到期即标陈旧，需复跑才恢复现行",
+            "en": "A non-executor records the verdict; a criteria bump or expiry marks it stale, and only a re-run restores it"
+          }
+        ],
+        "included": {
+          "packs": [
+            "承诺市场 · 需求方",
+            "承诺市场 · 供给方",
+            "承诺协议",
+            "裁决协议",
+            "责任协议"
+          ],
+          "skills": [],
+          "mcp": [
+            "fd-find-data-business-mcp",
+            "fd-legal-search-mcp",
+            "fd-info",
+            "wire-build-mcp",
+            "fd-commitment-registry",
+            "capability-catalog"
+          ]
+        },
+        "boundaries": [
+          {
+            "zh": "不做岗位列表站，也不做简历解析、简历匹配或 ATS 内嵌",
+            "en": "No job board, no CV parsing or matching, no embedded ATS"
+          },
+          {
+            "zh": "平台不代赔、不做无限责任，也不保证录用",
+            "en": "The platform does not pay out, does not take unlimited liability, and does not guarantee a hire"
+          },
+          {
+            "zh": "试作必须写清范围、付费与同意三件套",
+            "en": "A trial must state scope, price and consent"
+          }
+        ],
+        "faq": [
+          {
+            "q_zh": "一条承诺现在还算不算数？",
+            "q_en": "Is this commitment still current?",
+            "a_zh": "看裁决三态与 stale/staleReasons：标了陈旧的 pass 只能算「曾通过」，要按复跑路径重跑后才恢复现行凭证。",
+            "a_en": "Read the three-state verdict together with stale/staleReasons. A pass marked stale only means it once passed; re-run it along the recorded path to make it current again."
+          },
+          {
+            "q_zh": "试作要付费吗？平台会兜底吗？",
+            "q_en": "Does a trial cost money, and does the platform backstop it?",
+            "a_zh": "试作须先写清范围、付费与同意三件套；平台不代赔、不做无限责任，也不保证录用。",
+            "a_en": "A trial must first state scope, price and consent. The platform does not pay out, take unlimited liability or guarantee a hire."
+          }
+        ],
+        "distinct": "把岗位打包变成可裁承诺：判据冻结、执行者不自证、通过会过期——卖的是可复跑的凭证，不是招聘软件。",
+        "distinct_en": "A job package becomes an adjudicable commitment: criteria freeze, the executor cannot attest to itself, and a pass expires — what is sold is a re-runnable voucher, not recruiting software.",
+        "solves": [
+          {
+            "step": {
+              "zh": "需求方立契：交付、拒收、判据、期限、在险额一次写全",
+              "en": "The buyer registers the commitment: deliver, refuse, criteria, deadline and amount at risk in one record"
+            },
+            "evidence": {
+              "zh": "真实账本 cm-seed20261206：deliver=「一份周报草稿」、refuse 三条、criteria=weekly-report-seed20261206 v1、atRisk=50.0、deadline=2027-06-30（fd-commitment-registry get_commitment，2026-12-06）",
+              "en": "Live ledger cm-seed20261206: deliver = one weekly-report draft, three refuse items, criteria weekly-report-seed20261206 v1, atRisk 50.0, deadline 2027-06-30 (fd-commitment-registry get_commitment, 2026-12-06)"
+            }
+          },
+          {
+            "step": {
+              "zh": "非执行者按冻结判据裁决并入账",
+              "en": "A non-executor judges against the frozen criteria and records the verdict"
+            },
+            "evidence": {
+              "zh": "真实裁决 v-seed20261206：state=pass、verdictBy=bootstrap-judge（非执行者）、criterionVersions={weekly-report-seed20261206:1}（fd-commitment-registry get_verdict，2026-12-06）",
+              "en": "Live verdict v-seed20261206: state pass, verdictBy bootstrap-judge (a non-executor), criterionVersions {weekly-report-seed20261206: 1} (fd-commitment-registry get_verdict, 2026-12-06)"
+            }
+          },
+          {
+            "step": {
+              "zh": "判据升版或到期即标陈旧，须按记录的复跑路径重跑",
+              "en": "A criteria bump or expiry marks it stale, and it must be re-run along the recorded path"
+            },
+            "evidence": {
+              "zh": "v-seed20261206 实测 stale=true、staleReasons=[\"criterion_bumped(weekly-report-seed20261206:1->2)\"]，evidence 记录的复跑命令是 fleet-packs/commitment/tools/verdict_stale_reader.py（2026-12-06）",
+              "en": "v-seed20261206 measured stale = true with staleReasons [\"criterion_bumped(weekly-report-seed20261206:1->2)\"]; its evidence names the re-run fleet-packs/commitment/tools/verdict_stale_reader.py (2026-12-06)"
+            }
+          }
+        ],
+        "example_exchange": {
+          "source": "fd-commitment-registry@cheap/fd-prod · get_commitment(\"cm-seed20261206\") / get_verdict(\"v-seed20261206\")",
+          "as_of": "2026-12-06",
+          "turns": [
+            {
+              "role": "user",
+              "zh": "读一下承诺 cm-seed20261206：要交付什么、不许做什么、判据和到期日是什么？",
+              "en": "Read commitment cm-seed20261206: what is delivered, what is refused, which criteria and what deadline?"
+            },
+            {
+              "role": "agent",
+              "zh": "{\"status\":\"ok\",\"commitment\":{\"id\":\"cm-seed20261206\",\"deliver\":[\"一份周报草稿\"],\"refuse\":[\"不写生产\",\"不对外发布\",\"不代做决策\"],\"criteria\":[{\"criterion\":\"weekly-report-seed20261206\",\"version\":1,\"kind\":\"report-landed\"}],\"criteriaVersion\":\"{\\\"weekly-report-seed20261206\\\": 1}\",\"executorKind\":\"human-with-agents\",\"liability\":{},\"atRisk\":50.0,\"deadline\":\"2027-06-30T00:00:00Z\",\"createdAt\":\"2026-12-05T17:04:50+00:00\"}}",
+              "en": "{\"status\":\"ok\",\"commitment\":{\"id\":\"cm-seed20261206\",\"deliver\":[\"一份周报草稿\"],\"refuse\":[\"不写生产\",\"不对外发布\",\"不代做决策\"],\"criteria\":[{\"criterion\":\"weekly-report-seed20261206\",\"version\":1,\"kind\":\"report-landed\"}],\"criteriaVersion\":\"{\\\"weekly-report-seed20261206\\\": 1}\",\"executorKind\":\"human-with-agents\",\"liability\":{},\"atRisk\":50.0,\"deadline\":\"2027-06-30T00:00:00Z\",\"createdAt\":\"2026-12-05T17:04:50+00:00\"}}"
+            },
+            {
+              "role": "user",
+              "zh": "它的裁决现在还算不算数？",
+              "en": "Is its verdict still current?"
+            },
+            {
+              "role": "agent",
+              "zh": "{\"status\":\"ok\",\"verdict\":{\"id\":\"v-seed20261206\",\"commitmentId\":\"cm-seed20261206\",\"state\":\"pass\",\"criterionVersions\":{\"weekly-report-seed20261206\":1},\"upstreamVersions\":{\"fd-info\":\"2026-12-06\"},\"evidence\":[{\"rerun\":\"python3 fleet-packs/commitment/tools/verdict_stale_reader.py\"}],\"missing\":[],\"verdictBy\":\"bootstrap-judge\",\"decidedAt\":\"2026-12-05T17:04:51+00:00\",\"expiresAt\":\"2027-06-30T00:00:00Z\",\"stale\":true,\"staleReasons\":[\"criterion_bumped(weekly-report-seed20261206:1->2)\"]}}",
+              "en": "{\"status\":\"ok\",\"verdict\":{\"id\":\"v-seed20261206\",\"commitmentId\":\"cm-seed20261206\",\"state\":\"pass\",\"criterionVersions\":{\"weekly-report-seed20261206\":1},\"upstreamVersions\":{\"fd-info\":\"2026-12-06\"},\"evidence\":[{\"rerun\":\"python3 fleet-packs/commitment/tools/verdict_stale_reader.py\"}],\"missing\":[],\"verdictBy\":\"bootstrap-judge\",\"decidedAt\":\"2026-12-05T17:04:51+00:00\",\"expiresAt\":\"2027-06-30T00:00:00Z\",\"stale\":true,\"staleReasons\":[\"criterion_bumped(weekly-report-seed20261206:1->2)\"]}}"
+            }
+          ]
+        }
+      },
+      "demo": null,
+      "status": {
+        "kind": "internal",
+        "last_verified": null,
+        "time_to_try_sec": null
+      },
+      "evidence": {
+        "present": false,
+        "checked_at": null,
+        "public_ok": null,
+        "click_ok": null,
+        "reset_ok": null,
+        "fresh": false
+      },
+      "backing": {
+        "kind": "pack",
+        "packs": [
+          "承诺市场 · 需求方",
+          "承诺市场 · 供给方",
+          "承诺协议",
+          "裁决协议",
+          "责任协议"
+        ],
+        "recipe": null
+      }
     }
   ]
 }
