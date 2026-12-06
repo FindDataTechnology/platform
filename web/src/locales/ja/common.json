@@ -6936,5 +6936,27 @@
       "title": "プライバシーポリシー",
       "placeholder": "プレースホルダー：プライバシーポリシーは法的レビュー待ちです。"
     }
+  },
+  "workbench": {
+    "title": "ワークベンチ · 波次進捗",
+    "loading": "読み込み中…",
+    "unavailable": "ワークベンチのデータを取得できません（{{error}}）",
+    "noWave": "実行中の波次はありません。",
+    "wip": "WIP 使用",
+    "clusters": "クラスタ数",
+    "merged": "マージ済み",
+    "escalations": "未決エスカレーション",
+    "clusterLane": "クラスタレーン",
+    "changeCount": "{{n}} 件の変更",
+    "unclaimed": "未取得",
+    "running": "実行中",
+    "idle": "アイドル",
+    "posts": "ポスト",
+    "escalationInbox": "エスカレーション受信箱",
+    "completed": "完了",
+    "reviewRound": "第 {{n}} ラウンド",
+    "tokensUnknown": "用量未記録",
+    "ciUnknown": "CI 未取得",
+    "reviewDistribution": "差し戻し分布：0 回 {{zero}} / 1 回 {{one}} / 2+ 回 {{twoPlus}}（全 {{total}} 件）"
   }
 }

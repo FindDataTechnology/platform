@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PackMarketView } from "@/components/packs/PackMarketView";
+import { WorkbenchSection } from "./WorkbenchSection";
 import { ToastV2Host } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -544,6 +545,7 @@ export function App() {
                   only surfaces with NO heading at all, so a screen reader got a
                   page with no title and the document outline had no root. */}
               <h1 className="text-2xl font-semibold tracking-tight">{t("facetShell.entries.packs")}</h1>
+              <WorkbenchSection />
               {/* onOpenChat={null}: the next-steps wizard footer points at a
                   conversation view this shell doesn't have (installing stays a
                   壹座 surface), so the footer is suppressed — the report panel
