@@ -6939,26 +6939,45 @@
       "placeholder": "Marcador de posición: la política de privacidad está pendiente de revisión legal."
     }
   },
+  "domainsPage": {
+    "coverage": {
+      "backing": "Respaldo de pack",
+      "demo": "Canal de demo",
+      "dossier": "Dosieres",
+      "evidenceFresh": "Lecturas recientes",
+      "evidencePresent": "Lecturas de sonda",
+      "realRun": "Evidencia de ejecución real",
+      "total": "Dominios"
+    },
+    "filter": {
+      "all": "Todos",
+      "available": "Probar ahora",
+      "empty": "Ningún dominio coincide con el filtro.",
+      "internal": "Interno",
+      "login": "Iniciar sesión",
+      "searchPlaceholder": "Buscar dominios…"
+    }
+  },
   "workbench": {
-    "title": "Banco de trabajo · Progreso de ola",
-    "loading": "Cargando…",
-    "unavailable": "Datos no disponibles ({{error}})",
-    "noWave": "No hay ola en ejecución.",
-    "wip": "WIP usado",
-    "clusters": "Grupos",
-    "merged": "Fusionados",
-    "escalations": "Escalados abiertos",
-    "clusterLane": "Carriles de grupo",
     "changeCount": "{{n}} cambios",
-    "unclaimed": "Sin asignar",
-    "running": "En ejecución",
-    "idle": "Inactivo",
-    "posts": "Roles",
-    "escalationInbox": "Bandeja de escalados",
-    "completed": "Completados",
-    "reviewRound": "Ronda {{n}}",
-    "tokensUnknown": "Uso no registrado",
     "ciUnknown": "CI desconocido",
-    "reviewDistribution": "Rondas de revisión: 0 → {{zero}} / 1 → {{one}} / 2+ → {{twoPlus}} (de {{total}})"
+    "clusterLane": "Carriles de grupo",
+    "clusters": "Grupos",
+    "completed": "Completados",
+    "escalationInbox": "Bandeja de escalados",
+    "escalations": "Escalados abiertos",
+    "idle": "Inactivo",
+    "loading": "Cargando…",
+    "merged": "Fusionados",
+    "noWave": "No hay ola en ejecución.",
+    "posts": "Roles",
+    "reviewDistribution": "Rondas de revisión: 0 → {{zero}} / 1 → {{one}} / 2+ → {{twoPlus}} (de {{total}})",
+    "reviewRound": "Ronda {{n}}",
+    "running": "En ejecución",
+    "title": "Banco de trabajo · Progreso de ola",
+    "tokensUnknown": "Uso no registrado",
+    "unavailable": "Datos no disponibles ({{error}})",
+    "unclaimed": "Sin asignar",
+    "wip": "WIP usado"
   }
 }

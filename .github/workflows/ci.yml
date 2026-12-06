@@ -385,6 +385,10 @@ jobs:
       - name: Facet image modules shipped
         run: node scripts/check-facet-image-modules.mjs
 
+      # 内置 pack 目录同样必须进镜像：缺了则 bootstrap 静默 skip、surfaces 永远空。
+      - name: Built-in packs shipped into image
+        run: node scripts/test-builtin-pack-image-files.mjs
+
       # facets 的可选数组字段（lines/domains）读成必填 = 一个残缺响应白屏整个目录
       # （2026-11-25：unlinedCount 的 effect 直接 facets.lines.reduce，三条 e2e 因
       # mock 缺该字段整页崩）。规则窄、无依赖、读仓即判。

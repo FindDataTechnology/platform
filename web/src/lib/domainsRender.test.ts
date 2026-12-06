@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { groupDomains, domainById, evidenceState, backingKind, packLabels, cardEvidenceState, packHref, type DomainPayload } from "./domainsRender.ts";
+import { groupDomains, domainById, evidenceState, backingKind, packLabels, cardEvidenceState, packHref, filterDomains, filterBuckets, coverageStats, type DomainPayload } from "./domainsRender.ts";
 
 const payload: DomainPayload = {
   lines: [
@@ -175,4 +175,77 @@ test("packHref: surface-specific routes", () => {
   assert.equal(packHref("", "app"), "/agents");
   // encodeURIComponent
   assert.equal(packHref("a/b c", "facet"), "#/packs/a%2Fb%20c");
+});
+
+// ── domain-solution-filters ──────────────────────────────────────────────
+const NOW = Date.parse("2026-11-29T12:00:00Z");
+const freshEv = { present: true, checked_at: "2026-11-29T00:00:00Z", public_ok: true, click_ok: true, reset_ok: true, fresh: true };
+const staleEv = { present: true, checked_at: "2026-11-20T00:00:00Z", public_ok: true, click_ok: true, reset_ok: true, fresh: true };
+const mk = (id: string, over: Record<string, unknown> = {}) => ({
+  id, label: id, tagline: `tag ${id}`, line: "wire",
+  entry: { kind: "web", name: id, url: `https://${id}` }, state: "clickable", externalLinkAllowed: true,
+  ...over,
+});
+const filterPayload = {
+  lines: [{ id: "wire", label: "Wire" }],
+  domains: [
+    mk("serious-text", { label: "识律", status: { kind: "available", last_verified: null, time_to_try_sec: null }, access: "public", visibility: "public", evidence: freshEv }),
+    mk("overdue", { status: { kind: "available", last_verified: null, time_to_try_sec: null }, access: "public", visibility: "public", evidence: staleEv }),
+    mk("login-one", { status: { kind: "available", last_verified: null, time_to_try_sec: null }, access: "login", visibility: "public", evidence: freshEv }),
+    mk("tool-one", { status: { kind: "available", last_verified: null, time_to_try_sec: null }, access: "tool", visibility: "public", evidence: freshEv }),
+    mk("internal-one", { status: { kind: "internal", last_verified: null, time_to_try_sec: null }, access: "public", visibility: "public" }),
+  ],
+} as unknown as DomainPayload;
+
+test("filterBuckets reuses cardEvidenceState; a stale domain lands in stale, not available", () => {
+  const b = filterBuckets(filterPayload, NOW);
+  assert.deepEqual(b, { available: 1, stale: 1, login: 1, tool: 1, internal: 1 });
+  // negative: the overdue domain is NOT in the available bucket
+  const avail = filterDomains(filterPayload, { status: "available" }, NOW).map((d) => d.id);
+  assert.deepEqual(avail, ["serious-text"]);
+  // and the stale one is reachable only via the internal chip (un-tryable side)
+  const internal = filterDomains(filterPayload, { status: "internal" }, NOW).map((d) => d.id).sort();
+  assert.deepEqual(internal, ["internal-one", "overdue", "tool-one"]);
+});
+
+test("filterDomains text search is case-insensitive across label and tagline", () => {
+  assert.deepEqual(filterDomains(filterPayload, { q: "SERIOUS" }, NOW).map((d) => d.id), ["serious-text"]);
+  assert.deepEqual(filterDomains(filterPayload, { q: "识律" }, NOW).map((d) => d.id), ["serious-text"]);
+  assert.deepEqual(filterDomains(filterPayload, { q: "tag login" }, NOW).map((d) => d.id), ["login-one"]);
+});
+
+test("filterDomains falls back to all on empty or unknown status", () => {
+  assert.equal(filterDomains(filterPayload, {}, NOW).length, 5);
+  assert.equal(filterDomains(filterPayload, { status: "unknown-value" }, NOW).length, 5);
+  assert.equal(filterDomains({ lines: [], domains: [] } as DomainPayload, { status: "available" }, NOW).length, 0);
+});
+
+// ── domain-solution-coverage-stats ───────────────────────────────────────
+test("coverageStats counts from the payload; dossier and realRun stay side by side", () => {
+  const stats = coverageStats(filterPayload, NOW);
+  assert.equal(stats.total, 5);
+  assert.deepEqual(stats.dossier, { covered: 0, total: 5 }); // fixture has no dossiers
+  assert.deepEqual(stats.demo, { covered: 0, total: 5 });
+  assert.deepEqual(stats.evidencePresent, { covered: 4, total: 5 });
+  // staleEv is present but overdue -> present counts, fresh does not
+  assert.deepEqual(stats.evidenceFresh, { covered: 3, total: 5 });
+  assert.deepEqual(stats.backing, { covered: 0, total: 5 });
+  // anti-mask: a full dossier count must never be substituted for the evidence count
+  const rich = structuredClone(filterPayload) as unknown as { domains: Record<string, unknown>[] };
+  for (const d of rich.domains) d.dossier = { outcomes: [{ zh: "x", en: "y" }], problem: "p", quickstart: "q" };
+  (rich.domains[0] as Record<string, unknown>).dossier = { outcomes: [], problem: "p", quickstart: "q", example_exchange: { source: "s", as_of: "2026-11-29", turns: [] } };
+  (rich.domains[1] as Record<string, unknown>).dossier = { outcomes: [], problem: "p", quickstart: "q", example_exchange: { source: "", as_of: "2026-11-29", turns: [] } };
+  const s2 = coverageStats(rich as unknown as DomainPayload, NOW);
+  assert.equal(s2.dossier.covered, 5);
+  assert.equal(s2.realRun.covered, 1); // missing source is not a real run
+  assert.notEqual(s2.dossier.covered, s2.realRun.covered); // the two must be distinct, not masked
+});
+
+test("coverageStats is read-only and tolerates an empty payload", () => {
+  const before = JSON.stringify(filterPayload);
+  coverageStats(filterPayload, NOW);
+  assert.equal(JSON.stringify(filterPayload), before);
+  const empty = coverageStats({ lines: [], domains: [] } as DomainPayload, NOW);
+  assert.deepEqual(empty.dossier, { covered: 0, total: 0 });
+  assert.equal(empty.total, 0);
 });

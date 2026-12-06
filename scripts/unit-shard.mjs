@@ -65,6 +65,11 @@ export const UNIT_DIRS = [
   // package is consumed by web/, not app/miniapp. Wire it in so a published
   // chat-kit change is gated by its own controller/consumer tests.
   { dir: "packages/chat-kit/test", test: (f) => f.endsWith(".test.mjs") },
+  // `server/workbench/` landed with the tide wave workbench (2026-12-06) and
+  // sat outside every lane, so the coverage gate flagged index.test.mjs as a
+  // file no shard would ever run. Wire the subdirectory in rather than moving
+  // the test: the module under test lives beside it.
+  { dir: "server/workbench", test: (f) => f.endsWith(".test.mjs") },
 ];
 
 export function unitFiles(repo = REPO) {
