@@ -2887,6 +2887,7 @@
       "upgrade": "升级",
       "uninstall": "退订",
       "sourceBundle": "离线安装",
+      "sourceBuiltin": "平台内置",
       "updateCount": "{{count}} 个可更新",
       "updateAll": "全部更新",
       "updatingProgress": "正在更新 {{done}}/{{total}}",

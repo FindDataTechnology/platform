@@ -20,11 +20,9 @@
 //     skip, which was equivalent only because a removed pack has no installed row.
 //   * the row's provenance (`source`) and install `report` belong to the row, not
 //     to the bundle: a refresh carries `existing.source` / `existing.report`
-//     forward instead of stamping `bundle` over them. `separate-builtin-from-
-//     offline-import-provenance` is still unarchived and db.upsertInstalledPack
-//     clamps source to bundle|market, so `builtin` is not writable yet; passing the
-//     existing value through is what keeps that future change from having to undo
-//     a hard-coded stamp here.
+//     forward instead of stamping a fresh value over them. A first install is
+//     stamped `builtin` (separate-builtin-from-offline-import-provenance), so a
+//     platform pack is distinguishable from an offline `bundle` import.
 // Scope is deliberately fixed: the three bundle ids only, never market/offline
 // packs, and never a row another path installed (`source` outside bundle|builtin
 // means "not ours to rewrite").
@@ -33,9 +31,8 @@ import path from "node:path";
 
 export const BUILTIN_PACK_IDS = ["knowledge", "memory", "zhiyu"];
 
-// Provenance values that mean "this row came from the image". `builtin` is not
-// writable through db.upsertInstalledPack yet (it clamps to bundle|market); it is
-// accepted on read so the provenance change can land without touching this file.
+// Provenance values that mean "this row came from the image": `builtin` (image
+// bootstrap) and legacy `bundle` parents. Anything else is another path's row.
 const BUNDLE_SOURCES = new Set(["bundle", "builtin"]);
 
 /** Key-sorted JSON, recursively: same content in any key order serialises the same. */
@@ -69,7 +66,7 @@ export function refreshBuiltinPacks({ db, appDir, packIds = BUILTIN_PACK_IDS, lo
       const existing = db.getInstalledPack(packId);
       const manifest = JSON.parse(readFileSync(path.join(appDir, "packs", packId, "manifest.json"), "utf8"));
       if (!existing) {
-        db.upsertInstalledPack({ packId, name: manifest.name, version: 1, manifest, report: {}, source: "bundle" });
+        db.upsertInstalledPack({ packId, name: manifest.name, version: 1, manifest, report: {}, source: "builtin" });
         out.installed.push(packId);
         continue;
       }

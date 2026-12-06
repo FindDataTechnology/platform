@@ -2887,6 +2887,7 @@
       "upgrade": "Mettre à jour",
       "uninstall": "Se désabonner",
       "sourceBundle": "installé hors ligne",
+      "sourceBuiltin": "intégré à la plateforme",
       "updateCount": "{{count}} mise(s) à jour disponible(s)",
       "updateAll": "Tout mettre à jour",
       "updatingProgress": "Mise à jour {{done}}/{{total}}",
