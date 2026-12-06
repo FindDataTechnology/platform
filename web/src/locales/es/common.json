@@ -6973,15 +6973,6 @@
     }
   },
   "domainsPage": {
-    "coverage": {
-      "backing": "Respaldo de pack",
-      "demo": "Canal de demo",
-      "dossier": "Dosieres",
-      "evidenceFresh": "Lecturas recientes",
-      "evidencePresent": "Lecturas de sonda",
-      "realRun": "Evidencia de ejecución real",
-      "total": "Dominios"
-    },
     "detail": {
       "audience": {
         "fit": "ENCAJA BIEN",
@@ -7007,11 +6998,8 @@
         "firstVisit": "la primera vez tarda unos",
         "ifSlow": "Si tarda un poco",
         "installableBundle": "Paquete instalable: ",
-        "interfaceHint": "Ilustración de la interfaz",
         "minute": "min",
         "next": "SIGUIENTE",
-        "nonMeasured": "Texto declarado, no un resultado medido",
-        "asOf": "a fecha de",
         "request": "LA SOLICITUD",
         "screenshot": "Captura",
         "shouldSee": "LO QUE DEBERÍAS VER",

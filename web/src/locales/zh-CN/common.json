@@ -6973,15 +6973,6 @@
     }
   },
   "domainsPage": {
-    "coverage": {
-      "backing": "套装背书",
-      "demo": "演示通道",
-      "dossier": "方案档案",
-      "evidenceFresh": "新鲜读数",
-      "evidencePresent": "探针读数",
-      "realRun": "真实运行证据",
-      "total": "可展示领域"
-    },
     "detail": {
       "audience": {
         "fit": "适合",
@@ -7007,11 +6998,8 @@
         "firstVisit": "首次进入约",
         "ifSlow": "如果慢",
         "installableBundle": "可装套装：",
-        "interfaceHint": "界面示意",
         "minute": "分钟",
         "next": "下一步",
-        "nonMeasured": "文案声明，非实测结果",
-        "asOf": "截至",
         "request": "发这句话",
         "screenshot": "现场截图",
         "shouldSee": "你应该看到",
