@@ -209,6 +209,26 @@ test("two packs declare knowledge → one owner entry in the nav", () => {
   assert.equal(nav.find((e) => e.slug === "knowledge").i18nKey, "nav.knowledge");
 });
 
+test("owner-first sort wins even when the owner pack is listed last", () => {
+  const other = { container: "nav", slug: "extra", i18nKey: "nav.extra", route: "/extra" };
+  const declared = declaredSurfaces(
+    [pack([other], "alpha"), pack([{ ...other, i18nKey: "nav.owner-extra" }], "beta")],
+    (slug) => (slug === "extra" ? "beta" : DECLARED_SLUG_OWNERS[slug]),
+  );
+  assert.equal(declared.filter((e) => e.slug === "extra").length, 1);
+  assert.equal(declared.find((e) => e.slug === "extra").i18nKey, "nav.owner-extra");
+});
+
+test("negative: naming an owner in ownerOf cannot conjure a declaration it never made", () => {
+  const other = { container: "nav", slug: "extra", i18nKey: "nav.extra", route: "/extra" };
+  const declared = declaredSurfaces(
+    [pack([other], "alpha")],
+    (slug) => (slug === "extra" ? "beta" : DECLARED_SLUG_OWNERS[slug]),
+  );
+  assert.equal(declared.length, 1);
+  assert.equal(declared[0].i18nKey, "nav.extra");
+});
+
 test("owner uninstalled: a leftover impersonator cannot keep the entry mounted", () => {
   const fake = pack([{ ...NAV_KNOWLEDGE, i18nKey: "nav.fake" }], "impostor");
   assert.equal(hasDeclaredSurface([fake], "nav", "knowledge"), false);

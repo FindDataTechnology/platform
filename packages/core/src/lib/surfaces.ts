@@ -262,11 +262,14 @@ export interface DeclaredSurface {
  *  (pack-declared-builtin-surfaces 2.1). `packs` is the installed-pack list —
  *  each carrying its manifest — read straight from `installed_packs`, so there
  *  is no second source of truth. Graduated slugs are only accepted from their
- *  owner pack; duplicate declarations collapse to one entry per container:slug. */
+ *  owner pack; duplicate declarations collapse to one entry per container:slug.
+ *  `ownerOf` is optional so a caller can own a slug outside the built-in table;
+ *  owner declarations always sort ahead of non-owners before first-wins dedup. */
 export function declaredSurfaces(
   packs: readonly { packId?: string; manifest?: { id?: string; surfaces?: unknown } | null }[],
+  ownerOf: (slug: string) => string | undefined = (slug) => DECLARED_SLUG_OWNERS[slug],
 ): RegistryEntry[] {
-  const out: RegistryEntry[] = [];
+  const candidates: { entry: RegistryEntry; owned: boolean }[] = [];
   for (const p of packs ?? []) {
     const list = (p?.manifest as { surfaces?: unknown } | null | undefined)?.surfaces;
     if (!Array.isArray(list)) continue;
@@ -282,24 +285,30 @@ export function declaredSurfaces(
         console.warn(`[surfaces] ignored ${d.slug} declared by ${packId ?? "unknown"} — owned by ${owner}`);
         continue;
       }
-      out.push({
-        container: d.container as SurfaceContainer,
-        slug: d.slug,
-        i18nKey: typeof d.i18nKey === "string" ? d.i18nKey : `nav.${d.slug}`,
-        testId: `nav-${d.slug}`,
-        predicates: typeof d.requires === "string" && d.requires ? ({ [d.requires]: true } as SurfacePredicates) : undefined,
+      candidates.push({
+        entry: {
+          container: d.container as SurfaceContainer,
+          slug: d.slug,
+          i18nKey: typeof d.i18nKey === "string" ? d.i18nKey : `nav.${d.slug}`,
+          testId: `nav-${d.slug}`,
+          predicates: typeof d.requires === "string" && d.requires ? ({ [d.requires]: true } as SurfacePredicates) : undefined,
+        },
+        owned: ownerOf(d.slug) === packId,
       });
     }
   }
+  // Stable sort: owner declarations win the first-wins dedup even when their
+  // pack is listed after another declaration of the same slug.
+  candidates.sort((a, b) => Number(b.owned) - Number(a.owned));
   // One entry per container:slug. First declaration wins (reserved surfaces are
   // stripped in mergeSurfaces, so they cannot be displaced here).
   const seen = new Set<string>();
-  return out.filter((e) => {
-    const key = `${e.container}:${e.slug}`;
+  return candidates.filter(({ entry }) => {
+    const key = `${entry.container}:${entry.slug}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
-  });
+  }).map(({ entry }) => entry);
 }
 
 /** Merge reserved + declared for one container. Reserved wins on a slug
