@@ -266,6 +266,7 @@ describe("POST /api/fleets/from-pack — drift + rebuild", () => {
     packRowPublic: (id) => (id === "pack_drift" ? { id } : null),
     versions: (id) => (id === "pack_drift" ? [{ version: state.latest }] : { error: "not_found" }),
     getVersion: (id, v) => (id === "pack_drift" && state.manifests[v] ? { id, version: v, manifest: state.manifests[v] } : null),
+    visibleTo: () => true,
   };
 
   before(async () => {
@@ -413,6 +414,7 @@ describe("from-pack merge rebuild (route)", () => {
     packRowPublic: (id) => (id === "pack_m" ? { id } : null),
     versions: (id) => (id === "pack_m" ? [{ version: st.latest }] : { error: "nf" }),
     getVersion: (id, v) => (id === "pack_m" && st.m[v] ? { id, version: v, manifest: st.m[v] } : null),
+    visibleTo: () => true,
   };
   before(async () => {
     const rt = fs.mkdtempSync(path.join(os.tmpdir(), "merge-route-"));
@@ -504,7 +506,7 @@ describe("staffing routes: add/delete post, add/delete edge", () => {
     { ref: "a", title: "甲岗", target: { kind: "existing-persona", id: "p-a" } },
     { ref: "b", title: "乙岗", target: { kind: "existing-persona", id: "p-b" } },
   ], orchestration: { edges: [{ kind: "handoff", from: "a", to: "b" }] } } };
-  const reg = { packRowPublic: (id) => ({ id }), versions: () => [{ version: 1 }], getVersion: () => ({ manifest }) };
+  const reg = { packRowPublic: (id) => ({ id }), versions: () => [{ version: 1 }], getVersion: () => ({ manifest }), visibleTo: () => true };
   before(async () => {
     const rt = fs.mkdtempSync(path.join(os.tmpdir(), "staff-"));
     rdb = createFleetDatabase({ file: path.join(rt, "fleets.db") });
@@ -577,7 +579,7 @@ describe("merge keeps origin=owner (route write path)", () => {
     { ref: "a", title: "甲", target: { kind: "existing-persona", id: "p-a" } },
   ], orchestration: { edges: [] } } }; // drops b
   const st = { latest: 1, m: { 1: v1, 2: v2 } };
-  const reg = { packRowPublic: (id) => ({ id }), versions: () => [{ version: st.latest }], getVersion: (_id, v) => ({ manifest: st.m[v] }) };
+  const reg = { packRowPublic: (id) => ({ id }), versions: () => [{ version: st.latest }], getVersion: (_id, v) => ({ manifest: st.m[v] }), visibleTo: () => true };
   before(async () => {
     const rt = fs.mkdtempSync(path.join(os.tmpdir(), "om-"));
     rdb = createFleetDatabase({ file: path.join(rt, "fleets.db") });
@@ -634,7 +636,7 @@ describe("integrity routes: reparent-on-delete, cycle, dedupe, optimistic lock",
     { ref: "a", title: "甲", target: { kind: "existing-persona", id: "p-a" } },
     { ref: "b", title: "乙", target: { kind: "existing-persona", id: "p-b" }, parentRef: "a" },
   ], orchestration: { edges: [{ kind: "handoff", from: "a", to: "b" }] } } };
-  const reg = { packRowPublic: (id) => ({ id }), versions: () => [{ version: 1 }], getVersion: () => ({ manifest }) };
+  const reg = { packRowPublic: (id) => ({ id }), versions: () => [{ version: 1 }], getVersion: () => ({ manifest }), visibleTo: () => true };
   before(async () => {
     const rt = fs.mkdtempSync(path.join(os.tmpdir(), "ig-"));
     rdb = createFleetDatabase({ file: path.join(rt, "fleets.db") });

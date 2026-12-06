@@ -73,10 +73,10 @@ function ReviewQueue({ t }: { t: T }) {
     setBusy(id);
     try {
       await fn();
-      showToast(ok);
+      showToast({ severity: "success", title: ok });
       await load();
     } catch (err) {
-      showToast(`${t("knowledge.portal.reviewFailed")}: ${(err as Error).message}`);
+      showToast({ severity: "error", title: `${t("knowledge.portal.reviewFailed")}: ${(err as Error).message}` });
     } finally {
       setBusy(null);
     }
@@ -163,11 +163,11 @@ function Corrections({ t }: { t: T }) {
     setBusy(true);
     try {
       await updateKnowledgePage(current.id, { superseded_by: supersededBy.trim() });
-      showToast(t("knowledge.portal.correctSaved"));
+      showToast({ severity: "success", title: t("knowledge.portal.correctSaved") });
       const fresh = await listKnowledgePages();
       setPages(fresh);
     } catch (err) {
-      showToast(`${t("knowledge.portal.correctFailed")}: ${(err as Error).message}`);
+      showToast({ severity: "error", title: `${t("knowledge.portal.correctFailed")}: ${(err as Error).message}` });
     } finally {
       setBusy(false);
     }
@@ -250,13 +250,13 @@ function Feeds({ t }: { t: T }) {
       const id = `feed-${Date.now().toString(36)}`;
       const feed = await createKnowledgeFeed({ id, label: trimmed, slice: { min_trust: minTrust } });
       setNewKey({ id: feed.id, key: feed.key ?? "" });
-      showToast(t("knowledge.portal.feedsCreated"));
+      showToast({ severity: "success", title: t("knowledge.portal.feedsCreated") });
       setLabel("");
       setMinTrust("human-reviewed");
       setCreating(false);
       await load();
     } catch (err) {
-      showToast(`${t("knowledge.portal.feedsLoadFailed")}: ${(err as Error).message}`);
+      showToast({ severity: "error", title: `${t("knowledge.portal.feedsLoadFailed")}: ${(err as Error).message}` });
     } finally {
       setBusy(null);
     }
@@ -267,10 +267,10 @@ function Feeds({ t }: { t: T }) {
     try {
       const out = await rotateKnowledgeFeed(id);
       setNewKey({ id: out.newFeed.id, key: out.newFeed.key ?? "" });
-      showToast(t("knowledge.portal.feedsRotated"));
+      showToast({ severity: "success", title: t("knowledge.portal.feedsRotated") });
       await load();
     } catch (err) {
-      showToast((err as Error).message);
+      showToast({ severity: "error", title: (err as Error).message });
     } finally {
       setBusy(null);
     }
@@ -282,7 +282,7 @@ function Feeds({ t }: { t: T }) {
       await setKnowledgeFeedDisabled(feed.id, !feed.disabledAt);
       await load();
     } catch (err) {
-      showToast((err as Error).message);
+      showToast({ severity: "error", title: (err as Error).message });
     } finally {
       setBusy(null);
     }
@@ -294,11 +294,11 @@ function Feeds({ t }: { t: T }) {
     setBusy(id);
     try {
       await deleteKnowledgeFeed(id);
-      showToast(t("knowledge.portal.feedsDeleted"));
+      showToast({ severity: "success", title: t("knowledge.portal.feedsDeleted") });
       setPendingDelete(null);
       await load();
     } catch (err) {
-      showToast((err as Error).message);
+      showToast({ severity: "error", title: (err as Error).message });
     } finally {
       setBusy(null);
     }

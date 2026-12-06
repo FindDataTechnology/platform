@@ -2534,8 +2534,8 @@ export const isBillingRejectionShape = ChildManager.isBillingRejectionShape;
 // the emitter omits the field rather than sending null.
 export function turnErrorKind(e, { budgetKilled = false } = {}) {
   if (e?.code === "UNSUPPORTED_HARNESS") return "harness_unsupported";
-  if (budgetKilled) return "timeout";
   if (e?.code === -32004) return "cold_start";
+  if (budgetKilled) return "timeout";
   if (e?.code === -32002) return "child_exit";
   if (e?.code === -32003) return "llm_failed";
   if (isBillingRejectionShape(e)) return "billing_unconfirmed";

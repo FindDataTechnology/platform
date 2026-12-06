@@ -264,7 +264,7 @@ function WaveBlock({ block }: { block: ConsoleBlockView }) {
   const { t } = useTranslation();
   const d = block.data as ConsoleWaveData;
   const statusPill = (s: string) =>
-    s === "merged" ? "done" : s === "claimed" ? "running" : s === "blocked" ? "failed" : "waiting";
+    s === "merged" ? "neutral" : s === "claimed" ? "running" : s === "blocked" ? "failed" : "waiting";
   return (
     <div className="space-y-3" data-testid="console-block-wave">
       <p className="text-xs text-muted-foreground">

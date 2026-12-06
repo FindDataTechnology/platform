@@ -168,7 +168,7 @@ export async function loadAppConfig(
                       i18nKey: String(d.i18nKey ?? `nav.${d.slug}`),
                       testId: String(d.testId ?? `nav-${d.slug}`),
                     }))
-                    .filter((d) => d.slug)
+                    .filter((d: { slug: string }) => d.slug)
                 : [],
             }
           : null,

@@ -164,7 +164,7 @@ interface State {
   // and clears it.
   clusterTerminatedNotice: string | null;
   clearClusterTerminatedNotice: () => void;
-  turns: Turn[];
+  turns: TurnWithSendAt[];
   // ── Optimistic session open (perf-session-open) ──────────────────────────
   // Non-null between an optimistic switch and the `session_loaded` that
   // resolves it (or the error/disconnect restore). The view renders the
@@ -182,7 +182,7 @@ interface State {
   optimisticSessions: boolean;
   // View snapshot for restoring when a pending switch fails (server `error`,
   // or the socket dropping mid-switch): what the user saw before the flip.
-  sessionSwitchBackup: { id: string | null; turns: Turn[] } | null;
+  sessionSwitchBackup: { id: string | null; turns: TurnWithSendAt[] } | null;
   // LRU of visited sessions' turns (cap SESSION_CACHE_CAP). Never rendered
   // from directly — activateSession copies an entry into `turns`; entries
   // refresh on applied loads and on `done` while viewing, and drop when the
@@ -310,6 +310,7 @@ function stampSendAt(turns: TurnWithSendAt[]) {
   if (!a || a.role !== "assistant" || a.sentAt != null) return;
   for (let i = turns.length - 2; i >= 0; i--) {
     const t = turns[i];
+    if (!t) return;
     if (t.role === "user" && t.sentAt != null) {
       turns[turns.length - 1] = { ...a, sentAt: t.sentAt };
       return;
@@ -383,7 +384,7 @@ function queueDelta(kind: "text" | "thinking", delta: string) {
 
 // Returns the turns patch for the buffered deltas (and clears the buffer),
 // or null when nothing is pending. Called inside a set()/setState() updater.
-function flushIntoTurns(state: State): { turns: Turn[] } | null {
+function flushIntoTurns(state: State): { turns: TurnWithSendAt[] } | null {
   if (pending.length === 0) return null;
   const p = pending;
   pending = [];

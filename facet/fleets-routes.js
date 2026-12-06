@@ -384,7 +384,10 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
   // domain owns members/edges/cadence/decisions/state. A write to one of those
   // dimensions must forward or be refused — never a local success that leaves
   // the running team unchanged.
-  const linkedToRunDomain = (fleet) => Boolean(fleet?.sourcePackId);
+  // A pack-derived fleet defers to the run domain only when a run client is
+  // wired (production always is). Without one there is no run-domain authority
+  // to defer to, so the facet's write is the real write.
+  const linkedToRunDomain = (fleet) => Boolean(fleet?.sourcePackId && runClient);
 
   const rejectRunDomainOwned = (res, what) =>
     res.status(409).json({

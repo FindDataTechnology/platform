@@ -67,8 +67,8 @@ function fleetManifest(orchestration) {
     fleet: {
       name: "内容流水线",
       members: [
-        { ref: "a", title: "主编", parentRef: null, target: { kind: "existing-persona", id: "p-a" }, cadence: null },
-        { ref: "b", title: "撰稿", parentRef: "a", target: { kind: "existing-persona", id: "p-b" }, cadence: null },
+        { ref: "a", title: "主编", parentRef: null, target: { kind: "existing-persona", id: "p-a" }, cadence: null, kpiSlots: [] },
+        { ref: "b", title: "撰稿", parentRef: "a", target: { kind: "existing-persona", id: "p-b" }, cadence: null, kpiSlots: [] },
       ],
       ...(orchestration === undefined ? {} : { orchestration }),
     },

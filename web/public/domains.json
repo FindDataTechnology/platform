@@ -195,18 +195,6 @@
         ],
         "uses": [
           "lex"
-        ],
-        "faces": [
-          {
-            "kind": "mcp",
-            "url": "https://mcp.finddatatech.cloud/fd-legal-search-mcp/",
-            "verified_at": "2026-12-03"
-          },
-          {
-            "kind": "site",
-            "url": "https://lex.finddatatech.cloud/",
-            "verified_at": "2026-12-03"
-          }
         ]
       },
       "demo": {
@@ -236,7 +224,7 @@
         },
         "steps": [
           {
-            "zh": "打开「在壹座试用识律」，登录后进入工作区。",
+            "zh": "在壹座试用识律，登录后进入工作区。",
             "en": "Open “Try Lex in Base” and sign in to the workspace."
           },
           {
@@ -285,23 +273,73 @@
         "packs": [
           "识律 · 法律检索套件"
         ],
-        "recipe": null
+        "recipe": null,
+        "packBindings": [
+          {
+            "packId": "zxuH617BsFnj1QQk81QY-A",
+            "displayName": "识律 · 法律检索套件",
+            "role": "检索",
+            "requirement": "required"
+          },
+          {
+            "packId": "mfaIAXHRVFQJaXPXyiAzKQ",
+            "displayName": "识律 · 合同审查套件",
+            "role": "审查",
+            "requirement": "optional"
+          },
+          {
+            "packId": "rz-ebXHD5astVGcyqlhmqA",
+            "displayName": "识律 · 民事诉讼套件",
+            "role": "诉讼",
+            "requirement": "optional"
+          },
+          {
+            "packId": "UzMQPvaZqdmpluQsbY-eng",
+            "displayName": "识律 · 刑事辩护套件",
+            "role": "辩护",
+            "requirement": "optional"
+          },
+          {
+            "packId": "ndVkyAg2NfIVXg7oSDAWxw",
+            "displayName": "识律 · 劳动法套件",
+            "role": "劳动",
+            "requirement": "optional"
+          },
+          {
+            "packId": "3uOELnBMA6WiWSTQxrV93g",
+            "displayName": "识律 · 诉讼文书套件",
+            "role": "文书",
+            "requirement": "optional"
+          },
+          {
+            "packId": "ga7V-ooqKKzTRcnZeoqdOw",
+            "displayName": "识律 · 政心政策解读套件",
+            "role": "政策",
+            "requirement": "optional"
+          },
+          {
+            "packId": "LPHBHv2K-Su5GjlQu9W5Hg",
+            "displayName": "识律 · 法律自助套件",
+            "role": "自助",
+            "requirement": "optional"
+          }
+        ]
       },
       "faces": [
         {
-          "kind": "mcp",
+          "kind": "gateway_mcp",
           "url": "https://mcp.finddatatech.cloud/fd-legal-search-mcp/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-09-09"
         },
         {
-          "kind": "site",
+          "kind": "web",
           "url": "https://lex.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         },
         {
-          "kind": "console",
+          "kind": "workspace",
           "url": "https://platform.finddatatech.cloud/login?domain=serious-text&prompt=%E6%9F%A5%E3%80%8A%E4%B8%AD%E5%8D%8E%E4%BA%BA%E6%B0%91%E5%85%B1%E5%92%8C%E5%9B%BD%E8%A1%8C%E6%94%BF%E5%A4%84%E7%BD%9A%E6%B3%95%E3%80%8B%E7%AC%AC%E4%B8%89%E5%8D%81%E4%BA%8C%E6%9D%A1%E5%85%B3%E4%BA%8E%E4%BB%8E%E8%BD%BB%E3%80%81%E5%87%8F%E8%BD%BB%E5%A4%84%E7%BD%9A%E7%9A%84%E8%A7%84%E5%AE%9A%EF%BC%8C%E7%BB%99%E5%87%BA%E6%9D%A5%E6%BA%90%E4%B8%8E%E6%95%88%E5%8A%9B%E7%8A%B6%E6%80%81%E3%80%82",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         }
       ],
       "distinct": {
@@ -328,9 +366,11 @@
           "evidence_en": "fd-text-core provides retrieval presets (admin penalty articles, guiding cases etc.); agent calls directly without prompt assembly (lex MCP tool list verifiable)"
         }
       ],
-      "uses": [
-        "lex"
-      ]
+      "uses": [],
+      "uses_reason": {
+        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
+        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
+      }
     },
     {
       "id": "data-ontology",
@@ -476,13 +516,6 @@
         ],
         "uses": [
           "ontology"
-        ],
-        "faces": [
-          {
-            "kind": "site",
-            "url": "https://lawbench.finddatatech.cloud/",
-            "verified_at": "2026-12-03"
-          }
         ]
       },
       "demo": {
@@ -555,9 +588,9 @@
       },
       "faces": [
         {
-          "kind": "site",
+          "kind": "web",
           "url": "https://lawbench.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-29"
         }
       ],
       "distinct": {
@@ -584,9 +617,11 @@
           "evidence_en": "Each entity declaration carries keys (primary key tuple) and display_columns, ready for graph building (domain_units return verifiable)"
         }
       ],
-      "uses": [
-        "ontology"
-      ]
+      "uses": [],
+      "uses_reason": {
+        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
+        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
+      }
     },
     {
       "id": "serious-social",
@@ -734,18 +769,6 @@
         ],
         "uses": [
           "sentiment"
-        ],
-        "faces": [
-          {
-            "kind": "mcp",
-            "url": "https://mcp.finddatatech.cloud/fd-sentiment/",
-            "verified_at": "2026-12-03"
-          },
-          {
-            "kind": "site",
-            "url": "https://zhiyu.finddatatech.cloud/",
-            "verified_at": "2026-12-03"
-          }
         ]
       },
       "demo": {
@@ -782,8 +805,8 @@
         },
         "steps": [
           {
-            "zh": "打开「打开智语」，按页面提示浏览或登录。",
-            "en": "Open \"打开智语\" and browse or sign in as the page explains."
+            "zh": "打开智语，按页面提示浏览或登录。",
+            "en": "Open Zhiyu and browse or sign in as the page explains."
           },
           {
             "zh": "把上面的现场请求粘贴到输入框并发送。",
@@ -828,14 +851,14 @@
       },
       "faces": [
         {
-          "kind": "mcp",
+          "kind": "gateway_mcp",
           "url": "https://mcp.finddatatech.cloud/fd-sentiment/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         },
         {
-          "kind": "site",
+          "kind": "web",
           "url": "https://zhiyu.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         }
       ],
       "distinct": {
@@ -862,9 +885,11 @@
           "evidence_en": "Every result carries mandatory source field (upstream source identifier); domain-demo-readiness.json credentials.kind=self_serve proves machine-readability"
         }
       ],
-      "uses": [
-        "sentiment"
-      ]
+      "uses": [],
+      "uses_reason": {
+        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
+        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
+      }
     },
     {
       "id": "bench",
@@ -1012,13 +1037,6 @@
         ],
         "uses": [
           "ontology"
-        ],
-        "faces": [
-          {
-            "kind": "site",
-            "url": "https://lawbench.finddatatech.cloud/",
-            "verified_at": "2026-12-03"
-          }
         ]
       },
       "demo": {
@@ -1093,9 +1111,9 @@
       },
       "faces": [
         {
-          "kind": "site",
+          "kind": "web",
           "url": "https://lawbench.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-29"
         }
       ],
       "distinct": {
@@ -1122,9 +1140,11 @@
           "evidence_en": "law-bench console root returns 401 (auth required), but MCP pipeline_list via gateway M2M is unattended-queryable (gateway_m2m_probe.py live)"
         }
       ],
-      "uses": [
-        "ontology"
-      ]
+      "uses": [],
+      "uses_reason": {
+        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
+        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
+      }
     },
     {
       "id": "investment-research",
@@ -1289,13 +1309,6 @@
         ],
         "uses": [
           "daas"
-        ],
-        "faces": [
-          {
-            "kind": "mcp",
-            "url": "https://mcp.finddatatech.cloud/fd-daas-mcp/",
-            "verified_at": "2026-12-03"
-          }
         ]
       },
       "demo": {
@@ -1324,8 +1337,8 @@
         },
         "steps": [
           {
-            "zh": "用页面上的演示账号登录；首次准备工具约 1–3 分钟。",
-            "en": "Sign in with the demo account shown here; first tool warm-up takes about 1–3 minutes."
+            "zh": "用你的账号登录；首次准备工具约 1–3 分钟。",
+            "en": "Sign in with your account; first tool warm-up takes about 1–3 minutes."
           },
           {
             "zh": "把上面的现场请求粘贴到输入框并发送。",
@@ -1371,14 +1384,14 @@
       },
       "faces": [
         {
-          "kind": "mcp",
+          "kind": "gateway_mcp",
           "url": "https://mcp.finddatatech.cloud/fd-daas-mcp/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         },
         {
-          "kind": "console",
+          "kind": "workspace",
           "url": "https://platform.finddatatech.cloud/login?domain=investment-research&prompt=%E5%88%97%E5%87%BA%E6%9C%80%E8%BF%91%E7%9A%84%E6%8A%95%E7%A0%94%E6%95%B0%E6%8D%AE%E7%B3%BB%E5%88%97%EF%BC%8C%E5%B9%B6%E6%8C%87%E5%87%BA%E5%85%B6%E4%B8%AD%E4%B8%80%E4%B8%AA%E5%BD%93%E5%89%8D%E5%B8%A6%E5%91%8A%E8%AD%A6%E7%9A%84%E7%B3%BB%E5%88%97%E3%80%82",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         }
       ],
       "distinct": {
@@ -1405,9 +1418,11 @@
           "evidence_en": "Dashboard built from same fd-daas-mcp series; series latest_date matches dashboard refresh (verifiable in domain-demo-readings.snapshot.json)"
         }
       ],
-      "uses": [
-        "daas"
-      ]
+      "uses": [],
+      "uses_reason": {
+        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
+        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
+      }
     },
     {
       "id": "securities-trading",
@@ -1576,18 +1591,6 @@
         ],
         "uses": [
           "trading"
-        ],
-        "faces": [
-          {
-            "kind": "site",
-            "url": "https://facet.finddatatech.cloud/#/packs/DydB2cal-M9l91IMJYHshA",
-            "verified_at": "2026-12-03"
-          },
-          {
-            "kind": "mcp",
-            "url": "https://mcp.finddatatech.cloud/virtual/quant/",
-            "verified_at": "2026-12-03"
-          }
         ]
       },
       "demo": {
@@ -1633,8 +1636,8 @@
         },
         "steps": [
           {
-            "zh": "打开「登录进演示工作区」，按页面提示浏览或登录。",
-            "en": "Open \"登录进演示工作区\" and browse or sign in as the page explains."
+            "zh": "打开演示工作区，按页面提示浏览或登录。",
+            "en": "Open the demo workspace and browse or sign in as the page explains."
           },
           {
             "zh": "把上面的现场请求粘贴到输入框并发送。",
@@ -1679,19 +1682,19 @@
       },
       "faces": [
         {
-          "kind": "site",
+          "kind": "facet_pack",
           "url": "https://facet.finddatatech.cloud/#/packs/DydB2cal-M9l91IMJYHshA",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         },
         {
-          "kind": "mcp",
+          "kind": "gateway_mcp",
           "url": "https://mcp.finddatatech.cloud/virtual/quant/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         },
         {
-          "kind": "site",
+          "kind": "product",
           "url": "https://paper.finddatatech.cloud/register",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         }
       ],
       "distinct": {
@@ -1718,9 +1721,11 @@
           "evidence_en": "POST /api/v1/accounts/{id}/reset wipes positions and cash to initial values (verified by demo_slice_mcp.py)"
         }
       ],
-      "uses": [
-        "trading"
-      ]
+      "uses": [],
+      "uses_reason": {
+        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
+        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
+      }
     },
     {
       "id": "gov-politics",
@@ -1869,23 +1874,6 @@
         ],
         "uses": [
           "gov-info"
-        ],
-        "faces": [
-          {
-            "kind": "mcp",
-            "url": "https://mcp.finddatatech.cloud/fd-info/",
-            "verified_at": "2026-12-03"
-          },
-          {
-            "kind": "mcp",
-            "url": "https://mcp.finddatatech.cloud/virtual/zhengxin/",
-            "verified_at": "2026-12-03"
-          },
-          {
-            "kind": "site",
-            "url": "https://zhengxin.finddatatech.cloud/",
-            "verified_at": "2026-12-03"
-          }
         ]
       },
       "demo": {
@@ -1922,8 +1910,8 @@
         },
         "steps": [
           {
-            "zh": "打开「打开政心」，按页面提示浏览或登录。",
-            "en": "Open \"打开政心\" and browse or sign in as the page explains."
+            "zh": "打开政心，按页面提示浏览或登录。",
+            "en": "Open Zhengxin and browse or sign in as the page explains."
           },
           {
             "zh": "把上面的现场请求粘贴到输入框并发送。",
@@ -1969,19 +1957,19 @@
       },
       "faces": [
         {
-          "kind": "mcp",
+          "kind": "gateway_mcp",
           "url": "https://mcp.finddatatech.cloud/fd-info/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         },
         {
-          "kind": "mcp",
+          "kind": "gateway_mcp",
           "url": "https://mcp.finddatatech.cloud/virtual/zhengxin/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         },
         {
-          "kind": "site",
+          "kind": "web",
           "url": "https://zhengxin.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         }
       ],
       "distinct": {
@@ -2008,9 +1996,11 @@
           "evidence_en": "Zhengxin website shows source volume and health; fd-info stream_health is machine-readable version (domain-demo-channels.json product verified_at 2026-11-30)"
         }
       ],
-      "uses": [
-        "gov-info"
-      ]
+      "uses": [],
+      "uses_reason": {
+        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
+        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
+      }
     },
     {
       "id": "marketing",
@@ -2157,13 +2147,6 @@
         ],
         "uses": [
           "marketing-intel"
-        ],
-        "faces": [
-          {
-            "kind": "site",
-            "url": "https://marketing.finddatatech.cloud/",
-            "verified_at": "2026-12-03"
-          }
         ]
       },
       "demo": {
@@ -2200,8 +2183,8 @@
         },
         "steps": [
           {
-            "zh": "打开「打开营销落地页」，按页面提示浏览或登录。",
-            "en": "Open \"打开营销落地页\" and browse or sign in as the page explains."
+            "zh": "打开营销落地页，按页面提示浏览或登录。",
+            "en": "Open the marketing landing page and browse or sign in as the page explains."
           },
           {
             "zh": "把上面的现场请求粘贴到输入框并发送。",
@@ -2244,9 +2227,9 @@
       },
       "faces": [
         {
-          "kind": "site",
+          "kind": "web",
           "url": "https://marketing.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         }
       ],
       "distinct": {
@@ -2273,9 +2256,11 @@
           "evidence_en": "market-public list_entities returns 56 country entities; signal→entity→campaign path queryable within same service (gateway_m2m_probe.py live 0.8s)"
         }
       ],
-      "uses": [
-        "marketing-intel"
-      ]
+      "uses": [],
+      "uses_reason": {
+        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
+        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
+      }
     },
     {
       "id": "education",
@@ -2423,13 +2408,6 @@
         ],
         "uses": [
           "edu"
-        ],
-        "faces": [
-          {
-            "kind": "site",
-            "url": "https://qicai.finddatatech.cloud/",
-            "verified_at": "2026-12-03"
-          }
         ]
       },
       "demo": {
@@ -2510,9 +2488,9 @@
       },
       "faces": [
         {
-          "kind": "site",
+          "kind": "product",
           "url": "https://qicai.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         }
       ],
       "distinct": {
@@ -2539,9 +2517,11 @@
           "evidence_en": "Web search and anonymous read-only MCP share same backend table; same item's license_tier/source_url/ingested_at identical (edu_search/edu_item_detail/edu_overview MCP tool list verifiable)"
         }
       ],
-      "uses": [
-        "edu"
-      ]
+      "uses": [],
+      "uses_reason": {
+        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
+        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
+      }
     },
     {
       "id": "facet",
@@ -2689,18 +2669,6 @@
         ],
         "uses": [
           "facet-market"
-        ],
-        "faces": [
-          {
-            "kind": "site",
-            "url": "https://facet.finddatatech.cloud/",
-            "verified_at": "2026-12-03"
-          },
-          {
-            "kind": "mcp",
-            "url": "https://mcp.finddatatech.cloud/facet-market/",
-            "verified_at": "2026-12-03"
-          }
         ]
       },
       "demo": {
@@ -2746,8 +2714,8 @@
         },
         "steps": [
           {
-            "zh": "打开「打开谦面市场」，按页面提示浏览或登录。",
-            "en": "Open \"打开谦面市场\" and browse or sign in as the page explains."
+            "zh": "打开谦面市场，按页面提示浏览或登录。",
+            "en": "Open the Facet market and browse or sign in as the page explains."
           },
           {
             "zh": "把上面的现场请求粘贴到输入框并发送。",
@@ -2792,14 +2760,14 @@
       },
       "faces": [
         {
-          "kind": "site",
+          "kind": "web",
           "url": "https://facet.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         },
         {
-          "kind": "mcp",
+          "kind": "gateway_mcp",
           "url": "https://mcp.finddatatech.cloud/facet-market/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         }
       ],
       "distinct": {
@@ -2826,9 +2794,11 @@
           "evidence_en": "Pack detail page has subscribe-to-install button calling facet-market MCP install_pack; after install, available in Base workspace or CLI (facet-marketplace live flow)"
         }
       ],
-      "uses": [
-        "facet-market"
-      ]
+      "uses": [],
+      "uses_reason": {
+        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
+        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
+      }
     },
     {
       "id": "commitment-market",
@@ -3220,28 +3190,6 @@
         "uses": [
           "video-gen",
           "wanxing"
-        ],
-        "faces": [
-          {
-            "kind": "site",
-            "url": "https://juchuang.finddatatech.cloud/",
-            "verified_at": "2026-12-03"
-          },
-          {
-            "kind": "site",
-            "url": "https://juchuang.finddatatech.cloud/workbench",
-            "verified_at": "2026-12-03"
-          },
-          {
-            "kind": "mcp",
-            "url": "https://mcp.finddatatech.cloud/vaas-wanxing/",
-            "verified_at": "2026-12-03"
-          },
-          {
-            "kind": "site",
-            "url": "https://wanxing.finddatatech.cloud/",
-            "verified_at": "2026-12-03"
-          }
         ]
       },
       "demo": {
@@ -3284,7 +3232,7 @@
         },
         "steps": [
           {
-            "zh": "打开「打开剧创工作台」，新建项目与场次，录入台词（首次约 1–3 分钟）。",
+            "zh": "打开剧创工作台，新建项目与场次，录入台词（首次约 1–3 分钟）。",
             "en": "Open the workbench, create a project and scene, add lines (about 1–3 minutes on first use)."
           },
           {
@@ -3351,24 +3299,24 @@
       },
       "faces": [
         {
-          "kind": "site",
+          "kind": "web",
           "url": "https://juchuang.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-12-01"
         },
         {
-          "kind": "site",
+          "kind": "web",
           "url": "https://juchuang.finddatatech.cloud/workbench",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-12-01"
         },
         {
-          "kind": "mcp",
+          "kind": "gateway_mcp",
           "url": "https://mcp.finddatatech.cloud/vaas-wanxing/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         },
         {
-          "kind": "site",
+          "kind": "web",
           "url": "https://wanxing.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         }
       ],
       "distinct": {
@@ -3395,10 +3343,11 @@
           "evidence_en": "fd-juchuang-api /api/v1/pipeline/generate/capabilities read-only probe returns generate.available=true, no generation billing triggered (api_slice_probe.py pod live 2026-11-30)"
         }
       ],
-      "uses": [
-        "video-gen",
-        "wanxing"
-      ]
+      "uses": [],
+      "uses_reason": {
+        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
+        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
+      }
     },
     {
       "id": "wanxing",
@@ -3546,18 +3495,6 @@
         ],
         "uses": [
           "wanxing"
-        ],
-        "faces": [
-          {
-            "kind": "mcp",
-            "url": "https://mcp.finddatatech.cloud/vaas-wanxing/",
-            "verified_at": "2026-12-03"
-          },
-          {
-            "kind": "site",
-            "url": "https://wanxing.finddatatech.cloud/",
-            "verified_at": "2026-12-03"
-          }
         ]
       },
       "demo": {
@@ -3594,8 +3531,8 @@
         },
         "steps": [
           {
-            "zh": "打开「打开萬星」，按页面提示浏览或登录。",
-            "en": "Open \"打开萬星\" and browse or sign in as the page explains."
+            "zh": "打开萬星，按页面提示浏览或登录。",
+            "en": "Open Wanxing and browse or sign in as the page explains."
           },
           {
             "zh": "把上面的现场请求粘贴到输入框并发送。",
@@ -3640,14 +3577,14 @@
       },
       "faces": [
         {
-          "kind": "mcp",
+          "kind": "gateway_mcp",
           "url": "https://mcp.finddatatech.cloud/vaas-wanxing/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         },
         {
-          "kind": "site",
+          "kind": "web",
           "url": "https://wanxing.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         }
       ],
       "distinct": {
@@ -3674,9 +3611,11 @@
           "evidence_en": "wanxing.finddatatech.cloud website is service catalog face; vaas-wanxing MCP face also on unified gateway (domain-catalog.json entry.kind=web + gateway_mcp both verifiable)"
         }
       ],
-      "uses": [
-        "wanxing"
-      ]
+      "uses": [],
+      "uses_reason": {
+        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
+        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
+      }
     },
     {
       "id": "yizuo-platform",
@@ -3824,14 +3763,7 @@
           "zh": "壹座是各方案背书的执行底座本身，没有挂现有能力域",
           "en": "Base is the execution surface behind every solution; it registers no capability domain of its own"
         },
-        "uses": [],
-        "faces": [
-          {
-            "kind": "site",
-            "url": "https://platform.finddatatech.cloud/",
-            "verified_at": "2026-11-30"
-          }
-        ]
+        "uses": []
       },
       "demo": null,
       "status": {
@@ -4055,18 +3987,6 @@
         ],
         "uses": [
           "erp"
-        ],
-        "faces": [
-          {
-            "kind": "mcp",
-            "url": "https://mcp.finddatatech.cloud/fd-erp-ledger-mcp/",
-            "verified_at": "2026-12-03"
-          },
-          {
-            "kind": "site",
-            "url": "https://erp.finddatatech.cloud/",
-            "verified_at": "2026-12-03"
-          }
         ]
       },
       "demo": {
@@ -4112,8 +4032,8 @@
         },
         "steps": [
           {
-            "zh": "用页面上的演示账号登录；首次准备工具约 1–3 分钟。",
-            "en": "Sign in with the demo account shown here; first tool warm-up takes about 1–3 minutes."
+            "zh": "用你的账号登录；首次准备工具约 1–3 分钟。",
+            "en": "Sign in with your account; first tool warm-up takes about 1–3 minutes."
           },
           {
             "zh": "把上面的现场请求粘贴到输入框并发送。",
@@ -4159,19 +4079,19 @@
       },
       "faces": [
         {
-          "kind": "mcp",
+          "kind": "gateway_mcp",
           "url": "https://mcp.finddatatech.cloud/fd-erp-ledger-mcp/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         },
         {
-          "kind": "site",
+          "kind": "web",
           "url": "https://erp.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         },
         {
-          "kind": "console",
+          "kind": "workspace",
           "url": "https://platform.finddatatech.cloud/login?domain=erp&prompt=%E6%9F%A5%E4%B8%80%E4%B8%8B%E6%BC%94%E7%A4%BA%E7%A7%9F%E6%88%B7%E7%9A%84%E7%A7%91%E7%9B%AE%E4%BD%99%E9%A2%9D%EF%BC%8C%E5%B9%B6%E8%A7%A3%E9%87%8A%E8%AE%A2%E5%8D%95%E3%80%81%E6%94%B6%E6%AC%BE%E3%80%81%E5%BA%93%E5%AD%98%E4%B8%89%E6%96%B9%E5%A6%82%E4%BD%95%E5%AF%B9%E4%B8%8A%E3%80%82",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         }
       ],
       "distinct": {
@@ -4198,9 +4118,11 @@
           "evidence_en": "Order events→posting rules→double entries→balance recompute; debit/credit balance enforced by DB constraints; three parties read-only aligned on same balance sheet (fd-erp-ledger-mcp live)"
         }
       ],
-      "uses": [
-        "erp"
-      ]
+      "uses": [],
+      "uses_reason": {
+        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
+        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
+      }
     },
     {
       "id": "ecommerce",
@@ -4344,18 +4266,6 @@
         ],
         "uses": [
           "erp"
-        ],
-        "faces": [
-          {
-            "kind": "mcp",
-            "url": "https://mcp.finddatatech.cloud/fd-erp-ledger-mcp/",
-            "verified_at": "2026-12-03"
-          },
-          {
-            "kind": "site",
-            "url": "https://erp.finddatatech.cloud/",
-            "verified_at": "2026-12-03"
-          }
         ]
       },
       "demo": {
@@ -4393,8 +4303,8 @@
         },
         "steps": [
           {
-            "zh": "打开「打开商品目录 API」，按页面提示浏览或登录。",
-            "en": "Open \"打开商品目录 API\" and browse or sign in as the page explains."
+            "zh": "打开商品目录 API，按页面提示浏览或登录。",
+            "en": "Open the product catalog API and browse or sign in as the page explains."
           },
           {
             "zh": "把上面的现场请求粘贴到输入框并发送。",
@@ -4437,19 +4347,19 @@
       },
       "faces": [
         {
-          "kind": "mcp",
+          "kind": "gateway_mcp",
           "url": "https://mcp.finddatatech.cloud/fd-erp-ledger-mcp/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         },
         {
-          "kind": "site",
+          "kind": "web",
           "url": "https://erp.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         },
         {
-          "kind": "site",
+          "kind": "product",
           "url": "https://platform.finddatatech.cloud/shop/acme/products",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-11-30"
         }
       ],
       "distinct": {
@@ -4476,361 +4386,11 @@
           "evidence_en": "Single /shop/acme/products returns productId, title, category, unit_price, currency, day, channel; three fields same source (verifiable in domain-catalog.json demo.sample.body)"
         }
       ],
-      "uses": [
-        "erp"
-      ]
-    }
-  ],
-  "capabilities": [
-    {
-      "id": "daas",
-      "label": "数据访问服务",
-      "label_en": "Data Access Service",
-      "line": "wire",
-      "tagline": "统一的数据系列、告警与看板入口",
-      "tagline_en": "Unified access to data series, alerts and dashboards",
-      "description": "提供 fd-daas-mcp 网关 MCP 面，支持 alerts_list_series 等只读工具，数据源覆盖 A 股、宏观、另类数据。",
-      "description_en": "Exposes fd-daas-mcp gateway MCP face with read-only tools like alerts_list_series, covering A-share, macro and alternative data.",
-      "faces": [
-        {
-          "kind": "mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-daas-mcp/",
-          "verified_at": "2026-12-03"
-        }
-      ],
-      "used_by": [
-        "investment-research"
-      ]
-    },
-    {
-      "id": "trading",
-      "label": "模拟交易与量化",
-      "label_en": "Paper Trading & Quant",
-      "line": "wire",
-      "tagline": "可落地的模拟盘下单与 52 个确定性量化工具",
-      "tagline_en": "Runnable paper trading and 52 deterministic quant tools",
-      "description": "fd-paper-trading 提供模拟下单、成交、持仓；fd-quant 暴露 52 个确定性计算工具（compute_sma 等），结果带计算证据。",
-      "description_en": "fd-paper-trading provides paper order, fill, position; fd-quant exposes 52 deterministic compute tools with evidence.",
-      "faces": [
-        {
-          "kind": "site",
-          "url": "https://facet.finddatatech.cloud/#/packs/DydB2cal-M9l91IMJYHshA",
-          "verified_at": "2026-12-03"
-        },
-        {
-          "kind": "mcp",
-          "url": "https://mcp.finddatatech.cloud/virtual/quant/",
-          "verified_at": "2026-12-03"
-        }
-      ],
-      "used_by": [
-        "securities-trading"
-      ]
-    },
-    {
-      "id": "lex",
-      "label": "识律法律平台",
-      "label_en": "Lex Legal Platform",
-      "line": "lex",
-      "tagline": "按文书口径检索条文、决定书、指导案例，结果带 provenance",
-      "tagline_en": "Retrieve statutes, decisions, guiding cases by document caliber with provenance",
-      "description": "fd-legal-search-mcp 只读 law_search 工具；fd-text-core 与 fd-lex 提供检索预设与网页入口。",
-      "description_en": "fd-legal-search-mcp read-only law_search tool; fd-text-core and fd-lex provide retrieval presets and web entry.",
-      "faces": [
-        {
-          "kind": "mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-legal-search-mcp/",
-          "verified_at": "2026-12-03"
-        },
-        {
-          "kind": "site",
-          "url": "https://lex.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
-        }
-      ],
-      "used_by": [
-        "serious-text"
-      ]
-    },
-    {
-      "id": "gov-info",
-      "label": "政务信息与政体指标",
-      "label_en": "Government Info & Regime Indicators",
-      "line": "wire",
-      "tagline": "按来源看信息流水位、实时源健康、政体指标与实体档案",
-      "tagline_en": "Per-source stream volume, live source health, regime indicators and entity profiles",
-      "description": "fd-info 提供 stream_health；virtual/zhengxin 暴露 6 个工具（source_status、regime_timeseries 等）；政心官网为产品面。",
-      "description_en": "fd-info provides stream_health; virtual/zhengxin exposes 6 tools; Zhengxin website is the product face.",
-      "faces": [
-        {
-          "kind": "mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-info/",
-          "verified_at": "2026-12-03"
-        },
-        {
-          "kind": "mcp",
-          "url": "https://mcp.finddatatech.cloud/virtual/zhengxin/",
-          "verified_at": "2026-12-03"
-        },
-        {
-          "kind": "site",
-          "url": "https://zhengxin.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
-        }
-      ],
-      "used_by": [
-        "gov-politics"
-      ]
-    },
-    {
-      "id": "ontology",
-      "label": "数据本体与法律知识图谱",
-      "label_en": "Data Ontology & Legal KG",
-      "line": "lex",
-      "tagline": "领域、实体、关系以可机读本体声明，主键与显示列可直接建图",
-      "tagline_en": "Domains, entities, relations as machine-readable ontology; keys and display columns ready for graphing",
-      "description": "law-bench 控制台提供 domain_list、domain_units MCP 工具，实体声明含外部键、类型、层级、主键与显示列。",
-      "description_en": "law-bench console provides domain_list, domain_units MCP tools; entity declarations carry external key, kind, tier, keys and display columns.",
-      "faces": [
-        {
-          "kind": "site",
-          "url": "https://lawbench.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
-        }
-      ],
-      "used_by": [
-        "bench",
-        "data-ontology"
-      ]
-    },
-    {
-      "id": "sentiment",
-      "label": "情感评分",
-      "label_en": "Sentiment Scoring",
-      "line": "lex",
-      "tagline": "批量提交文本，按条返回情感评分，每条带来源可回查",
-      "tagline_en": "Submit text in batches, get per-item sentiment scores with traceable sources",
-      "description": "fd-sentiment 暴露 list_scores 工具，批量评分结果含来源与批次号；智语官网为产品面。",
-      "description_en": "fd-sentiment exposes list_scores; batch results carry source and batch ID; Zhiyu website is product face.",
-      "faces": [
-        {
-          "kind": "mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-sentiment/",
-          "verified_at": "2026-12-03"
-        },
-        {
-          "kind": "site",
-          "url": "https://zhiyu.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
-        }
-      ],
-      "used_by": [
-        "serious-social"
-      ]
-    },
-    {
-      "id": "marketing-intel",
-      "label": "营销情报",
-      "label_en": "Marketing Intelligence",
-      "line": "wire",
-      "tagline": "信号→线索→战役一条链路，境外采购招标经出口层真实取回",
-      "tagline_en": "Signal→lead→campaign on one path; overseas procurement signals fetched via egress layer",
-      "description": "market-public 与 marketing-signals 服务经 fd-proxy-service 出口层抓取境外信号；营销落地页含客服台入口。",
-      "description_en": "market-public and marketing-signals fetch overseas signals via fd-proxy-service egress; marketing landing page includes support desk.",
-      "faces": [
-        {
-          "kind": "site",
-          "url": "https://marketing.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
-        }
-      ],
-      "used_by": [
-        "marketing"
-      ]
-    },
-    {
-      "id": "wanxing",
-      "label": "萬星 Agent 服务目录",
-      "label_en": "Wanxing Agent Service Catalog",
-      "line": "constellation",
-      "tagline": "语音模型与生成服务目录，按调用计量部署，控制台可查用量结算",
-      "tagline_en": "Voice model and generation service catalog, metered deployment, usage/settlement in console",
-      "description": "vaas-wanxing 暴露 models_voices 工具列出可用语音模型；萬星官网为服务目录面。",
-      "description_en": "vaas-wanxing exposes models_voices listing available voice models; Wanxing website is the service catalog face.",
-      "faces": [
-        {
-          "kind": "mcp",
-          "url": "https://mcp.finddatatech.cloud/vaas-wanxing/",
-          "verified_at": "2026-12-03"
-        },
-        {
-          "kind": "site",
-          "url": "https://wanxing.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
-        }
-      ],
-      "used_by": [
-        "video-creation",
-        "wanxing"
-      ]
-    },
-    {
-      "id": "erp",
-      "label": "ERP 平台（账本与行业垂类）",
-      "label_en": "ERP Platform (Ledger & Verticals)",
-      "line": "erp",
-      "tagline": "行业无关复式账本内核 + 跨境/餐饮/仓配垂类模板，三方同口径对账",
-      "tagline_en": "Industry-agnostic double-entry ledger core + cross-border/restaurant/warehousing templates, three-way reconciliation on one caliber",
-      "description": "fd-erp-ledger-mcp 提供 query_balance 等账本工具；fd-erp-vertical-api 提供行业垂类接口；ERP 官网为板块面。",
-      "description_en": "fd-erp-ledger-mcp provides query_balance and ledger tools; fd-erp-vertical-api provides vertical APIs; ERP website is the board face.",
-      "faces": [
-        {
-          "kind": "mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-erp-ledger-mcp/",
-          "verified_at": "2026-12-03"
-        },
-        {
-          "kind": "site",
-          "url": "https://erp.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
-        }
-      ],
-      "used_by": [
-        "ecommerce",
-        "erp"
-      ]
-    },
-    {
-      "id": "facet-market",
-      "label": "谦面智能体市场",
-      "label_en": "Facet Agent Marketplace",
-      "line": "facet",
-      "tagline": "143 个 pack 匿名可浏览，按物种分类筛选，可订阅安装进壹座或 CLI",
-      "tagline_en": "143 packs anonymously browsable, filter by species/category, subscribable into Base or CLI",
-      "description": "facet-marketplace 官网匿名可浏览 143 个 pack；facet-market MCP 暴露包管理工具；/api/packs 返回完整目录。",
-      "description_en": "facet-marketplace website anonymously browses 143 packs; facet-market MCP exposes pack management tools; /api/packs returns full catalog.",
-      "faces": [
-        {
-          "kind": "site",
-          "url": "https://facet.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
-        },
-        {
-          "kind": "mcp",
-          "url": "https://mcp.finddatatech.cloud/facet-market/",
-          "verified_at": "2026-12-03"
-        }
-      ],
-      "used_by": [
-        "facet"
-      ]
-    },
-    {
-      "id": "video-gen",
-      "label": "视频生成（剧创→VAAS）",
-      "label_en": "Video Generation (Juchuang→VAAS)",
-      "line": "constellation",
-      "tagline": "剧本→分镜→生成提示词→真实出图→图生视频，产物带 asset_id 与 file_path",
-      "tagline_en": "Script→storyboard→prompts→real images→image-to-video, outputs carry asset_id and file_path",
-      "description": "fd-juchuang-api 编排剧创分镜生成，调用 VAAS（vaas-wanxing）图生视频；真实产物 asset 与 file_path 可核。",
-      "description_en": "fd-juchuang-api orchestrates Juchuang storyboard generation, calls VAAS (vaas-wanxing) image-to-video; real output assets and file_paths are verifiable.",
-      "faces": [
-        {
-          "kind": "site",
-          "url": "https://juchuang.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
-        },
-        {
-          "kind": "site",
-          "url": "https://juchuang.finddatatech.cloud/workbench",
-          "verified_at": "2026-12-03"
-        }
-      ],
-      "used_by": [
-        "video-creation"
-      ]
-    },
-    {
-      "id": "edu",
-      "label": "教育素材目录",
-      "label_en": "Education material catalog",
-      "line": "wire",
-      "tagline": "跨论文、播客、课程的许可素材检索，每条带许可层与来源",
-      "tagline_en": "Licensed material search across papers, podcasts and courses, each with license tier and source",
-      "description": "edu-catalog MCP 暴露 edu_search/edu_item_detail/edu_overview 只读工具，返回 license_tier、source_url、ingested_at；启材官网为检索与订阅面。",
-      "description_en": "edu-catalog MCP exposes read-only edu_search/edu_item_detail/edu_overview returning license_tier, source_url, ingested_at; the Qicai site is the search and subscribe face.",
-      "faces": [
-        {
-          "kind": "site",
-          "url": "https://qicai.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
-        },
-        {
-          "kind": "mcp",
-          "url": "https://mcp.finddatatech.cloud/edu-catalog/",
-          "verified_at": "2026-12-03"
-        }
-      ],
-      "used_by": [
-        "education"
-      ]
-    },
-    {
-      "id": "crawl-platform",
-      "label": "爬虫平台",
-      "label_en": "Crawler platform",
-      "line": "wire",
-      "tagline": "按源声明即可上线的抓取运行面，每源一个调度，结果流式落库",
-      "tagline_en": "A crawl runtime that goes live from a per-source manifest: one schedule per source, rows streamed into the store",
-      "description": "fd-industry-data 每源 manifest 驱动 ArgoCD 渲染独立 CronJob，industry-crawl-runner 流式写入目标存储；运行面在壹座 Base 内调度，无独立前台。",
-      "description_en": "Per-source manifests in fd-industry-data drive ArgoCD-rendered CronJobs; the runner streams rows into the target store; the runtime is scheduled inside the 壹座 Base with no standalone front door.",
-      "faces": [
-        {
-          "kind": "in_platform",
-          "surface": "壹座 Base",
-          "url": null,
-          "verified_at": "2026-12-03"
-        }
-      ],
-      "used_by": []
-    },
-    {
-      "id": "document-processing",
-      "label": "文档处理",
-      "label_en": "Document processing",
-      "line": "base",
-      "tagline": "在壹座内生成并原地修改文字、表格与幻灯片",
-      "tagline_en": "Generate and edit text, sheets and slides in place inside Base",
-      "description": "文档能力在壹座工作区内提供，无独立官网；由 workspace 的文档工具读写可编辑文件。",
-      "description_en": "Document capability is delivered inside the Base workspace with no standalone site; workspace document tools read and write editable files.",
-      "faces": [
-        {
-          "kind": "in_platform",
-          "surface": "壹座 Base",
-          "url": null,
-          "verified_at": "2026-12-03"
-        }
-      ],
-      "used_by": []
-    },
-    {
-      "id": "coding-workspace",
-      "label": "文件系统·编码工作区",
-      "label_en": "Filesystem & coding workspace",
-      "line": "base",
-      "tagline": "可读写的文件工作区，agent 在此写代码、跑任务、留产物",
-      "tagline_en": "A readable/writable file workspace where agents write code, run tasks and keep artifacts",
-      "description": "编码工作区在壹座内按 agent 提供，无独立入口；运行记录与产物留在 workspace。",
-      "description_en": "The coding workspace is provisioned per agent inside Base with no standalone entry; run records and artifacts stay in the workspace.",
-      "faces": [
-        {
-          "kind": "in_platform",
-          "surface": "壹座 Base",
-          "url": null,
-          "verified_at": "2026-12-03"
-        }
-      ],
-      "used_by": []
+      "uses": [],
+      "uses_reason": {
+        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
+        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
+      }
     }
   ]
 }

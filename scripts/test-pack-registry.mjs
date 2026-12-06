@@ -435,8 +435,14 @@ function enGapManifest() {
   m.identity = { mark: { kind: "glyph", value: "双" }, accent: "lex" };
   m.promise = "两个技能一屏可见。";
   m.audience = ["legal"];
-  m.outcomes = [{ title: "结果", detail: "细节" }];
-  m.examples = [{ title: "示例", prompt: "试试看" }];
+  m.outcomes = [
+    { title: "结果", detail: "细节" },
+    { title: "结果二", detail: "细节二" },
+  ];
+  m.examples = [
+    { title: "示例", prompt: "试试看" },
+    { title: "示例二", prompt: "再试试" },
+  ];
   m.domain = ["legal"];
   m.skills = [
     { name: "skill-a", description: "甲技能", content: "# a" },
@@ -447,8 +453,14 @@ function enGapManifest() {
       name: "Two Skill Pack",
       description: "A two-skill workflow",
       promise: "Two skills on one screen.",
-      outcomes: [{ title: "Outcome", detail: "Detail" }],
-      examples: [{ title: "Example", prompt: "Try it" }],
+      outcomes: [
+        { title: "Outcome", detail: "Detail" },
+        { title: "Outcome Two", detail: "Detail Two" },
+      ],
+      examples: [
+        { title: "Example", prompt: "Try it" },
+        { title: "Example Two", prompt: "Try again" },
+      ],
       skills: { "skill-a": { description: "Skill A" } },
       agents: { "pack-contract-reviewer": { name: "Reviewer" } },
     },
