@@ -1970,8 +1970,16 @@ const MIGRATIONS = [
     version: 151,
     statements: [
       `ALTER TABLE documents ADD COLUMN owner TEXT`,
-      `CREATE INDEX IF NOT EXISTS idx_documents_owner ON documents(owner)`,
     ],
+    // A legacy cell ledger predates the `documents` table, so the ADD COLUMN
+    // above is skipped by execMigrationStatement; the index must be skipped
+    // too or CREATE INDEX throws and takes the whole DB down (harden-legacy-
+    // cell-migrations: one missing optional table must never disable the cell).
+    apply(handle) {
+      if (migrationTableExists(handle, "documents")) {
+        handle.exec(`CREATE INDEX IF NOT EXISTS idx_documents_owner ON documents(owner)`);
+      }
+    },
   },
 
 ];
@@ -2159,7 +2167,7 @@ export async function initDb() {
     // fix-documents-owner-isolation: pre-owner documents in a hosted cell belong
     // to that cell's owner. Idempotent; only rows still NULL are claimed.
     const cellOwner = String(process.env.CELL_USER_EMAIL || "").trim().toLowerCase();
-    if (cellOwner) {
+    if (cellOwner && migrationTableExists(db, "documents")) {
       const claimedDocs = db.prepare("UPDATE documents SET owner = ? WHERE owner IS NULL").run(cellOwner);
       if (claimedDocs.changes) console.log(`[db] assigned ${claimedDocs.changes} ownerless document(s) to the cell owner`);
     }
