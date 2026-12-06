@@ -28,6 +28,7 @@
 // means "not ours to rewrite").
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { warnIfZero } from "../lib/zero-output-warn.js";
 
 export const BUILTIN_PACK_IDS = ["knowledge", "memory", "zhiyu"];
 
@@ -94,5 +95,16 @@ export function refreshBuiltinPacks({ db, appDir, packIds = BUILTIN_PACK_IDS, lo
       skip("error");
     }
   }
+  // Aggregate boundary: every builtin failed the same way (e.g. all manifests
+  // unreadable) must not look like "nothing to do". A pack skipped for a
+  // non-error reason (unchanged / tombstone / foreign source) is a legitimate
+  // empty for that pack.
+  warnIfZero({
+    inCount: packIds.length,
+    outCount: out.installed.length + out.refreshed.length,
+    label: "builtin-pack bootstrap applied",
+    expectedEmpty: out.skipped.some(([, reason]) => reason !== "error"),
+    log,
+  });
   return out;
 }

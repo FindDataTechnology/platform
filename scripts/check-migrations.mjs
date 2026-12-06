@@ -143,5 +143,6 @@ if (argv.includes("--self-test")) {
     for (const e of errors) console.error(`迁移单调性违约：${e}`);
     process.exit(1);
   }
+  console.log(`[scan] migrations: ${parsed.versions.length} versions in db.js MIGRATIONS block`);
   console.log(`迁移链健康：v1 → v${parsed.versions[parsed.versions.length - 1]}，${parsed.versions.length} 条，无洞、无倒退、>= 基线 ${baseline.minHead}`);
 }

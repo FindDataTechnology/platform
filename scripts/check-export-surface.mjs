@@ -51,6 +51,12 @@ function main() {
   }
 
   const files = baseline.files || {};
+  const scanned = Object.values(files).reduce((n, list) => n + (Array.isArray(list) ? list.length : 0), 0);
+  console.log(`[scan] export-surface: ${scanned} baseline exports across ${Object.keys(files).length} files`);
+  if (scanned === 0) {
+    console.error('[FAIL] 0 baseline exports scanned — cannot judge (rc=2)');
+    return 2;
+  }
   const missingFiles = [];
   const missingExports = [];
 

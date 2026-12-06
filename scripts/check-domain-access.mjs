@@ -26,9 +26,14 @@ export function validateData(data, file) {
 
 export function parseAndValidate(text, file) {
   try {
-    return { violations: validateData(JSON.parse(text), file), error: null };
+    const data = JSON.parse(text);
+    return {
+      violations: validateData(data, file),
+      error: null,
+      count: Array.isArray(data?.domains) ? data.domains.length : 0,
+    };
   } catch (e) {
-    return { violations: [], error: `${file}: ${e.message}` };
+    return { violations: [], error: `${file}: ${e.message}`, count: 0 };
   }
 }
 
@@ -59,6 +64,7 @@ function main() {
     process.exit(selfTest() ? 0 : 1);
   }
   let bad = 0;
+  let scanned = 0; // domain entries actually inspected — rc=0 with 0 is "can't judge"
   for (const rel of FILES) {
     const abs = join(ROOT, rel);
     let text;
@@ -69,14 +75,20 @@ function main() {
       bad = 2;
       continue;
     }
-    const { violations, error } = parseAndValidate(text, rel);
+    const { violations, error, count } = parseAndValidate(text, rel);
     if (error) {
       console.error(`ERROR ${error}`);
       bad = 2;
       continue;
     }
+    scanned += count;
     for (const v of violations) console.error(`RED ${v.file} ${v.entry}: ${v.problem}`);
     bad ||= violations.length ? 1 : 0;
+  }
+  console.log(`[scan] domain-access: ${scanned} domain entries across ${FILES.length} files`);
+  if (scanned === 0 && !bad) {
+    console.error("domain access vocabulary: 0 entries scanned — cannot judge (rc=2)");
+    bad = 2;
   }
   if (!bad) console.log(`domain access vocabulary OK (${FILES.length} files)`);
   process.exit(bad);
