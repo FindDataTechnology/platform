@@ -4392,6 +4392,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
             origin: { fleet: { fleetId: fleet.id, memberId: member.id } },
             humanPriority: true, // the owner's execute-now IS the human wake (worker pool's extra slot)
           });
+          engine.setDeliveryMode(manual.id, "manual-delivery");
           return res.json({ executing: true, taskId: manual.id, manual: true });
         }
         return res.status(409).json({
