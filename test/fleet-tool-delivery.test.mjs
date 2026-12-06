@@ -16,14 +16,21 @@ const SOURCE = readFileSync(resolve(ROOT, "server/routes/fleets.js"), "utf8");
 /** Extract the tool-branch block from the execute-now handler. */
 function toolBranchBlock() {
   const lines = SOURCE.split("\n");
-  const start = lines.findIndex((l) => l.includes('member.targetKind === "tool"'));
-  if (start < 0) return null;
-  let depth = 0;
-  for (let i = start; i < lines.length; i++) {
-    depth += (lines[i].match(/\{/g) || []).length - (lines[i].match(/\}/g) || []).length;
-    if (depth === 0) return lines.slice(start, i + 1).join("\n");
+  // Find the execute-now handler first, then the tool branch within it
+  const execIdx = lines.findIndex((l) => l.includes('op === "execute-now"'));
+  if (execIdx < 0) return null;
+  // Search for tool branch within the next 100 lines
+  for (let i = execIdx; i < Math.min(execIdx + 120, lines.length); i++) {
+    if (lines[i].includes('member.targetKind === "tool"')) {
+      let depth = 0;
+      for (let j = i; j < lines.length; j++) {
+        depth += (lines[j].match(/\{/g) || []).length - (lines[j].match(/\}/g) || []).length;
+        if (depth === 0) return lines.slice(i, j + 1).join("\n");
+      }
+      return lines.slice(i, i + 40).join("\n");
+    }
   }
-  return lines.slice(start, start + 40).join("\n");
+  return null;
 }
 
 test("tool 岗 createManualTask 后有 setDeliveryMode（防回归）", () => {
