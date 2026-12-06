@@ -820,7 +820,7 @@ export async function materializePackHome({ homeRoot, packId: _packId, memberSpe
   }
   const sharedMember = memberSpecs.find(
     (s) => s.entry.metadata?.workspace?.enabled === true
-      && s.entry.metadata.workspace.shared && typeof s.entry.metadata.workspace.shared === "object"
+      && s.entry.metadata?.workspace?.shared && typeof s.entry.metadata.workspace.shared === "object"
       && String(s.entry.metadata.workspace.shared.root || ""),
   );
   if (sharedMember) {
