@@ -18,7 +18,7 @@
 // logged but never block boot — a degraded self-heal is better than no boot.
 
 import { bootReconcileFleets } from "./fleet-boot-reconcile.js";
-import { sweepInterruptedTurnEvents } from "../cron.js";
+import { sweepInterruptedTurnEvents, persistInterruptionMarkers } from "../cron.js";
 
 /**
  * Run both startup self-heals. Returns a summary object for logging/assertion.
@@ -83,11 +83,27 @@ export async function runBootSelfHeals({
       const { recordTurnEvent } = await import("./fleet-events.js");
       const engine = await import("../task-engine.js");
       const res = sweepInterruptedTurnEvents({
-        recordEvent: (job, outcome, meta) => recordTurnEvent({ ...meta, fleetId: job.sourceTag?.fleetId, memberId: job.sourceTag?.memberId }, outcome),
+        recordEvent: (job, outcome, meta) => recordTurnEvent(db, job, outcome, meta),
         markRecorded: (id) => engine.markInterruptionRecorded(id),
+        // 与槽位认领路径（worker-slots）对账：同一轮它可能已落过一行 interrupted，
+        // 有则跳过不双记（规格：不重复记账）。查不到/报错按「没有」处理——宁可
+        // 罕见重复，不可静默缺口。
+        hasEvent: (job, startedAt) => {
+          const memberId = job?.sourceTag?.memberId;
+          if (!memberId) return false;
+          try {
+            return db.hasInterruptedTurnNear?.(memberId, startedAt) ?? false;
+          } catch (e) {
+            log.warn?.(`[cron] interrupted turn event dedupe check failed for ${job?.id}: ${e?.message || e}`);
+            return false;
+          }
+        },
       });
       log.log?.(`[cron] sweep interrupted: recorded ${res.recorded}, failed ${res.failed}, legacy ${res.legacy}, skippedExisting ${res.skippedExisting}`);
       sweepInterrupted = { skipped: false, ...res };
+      // 标记（含历史记录补盖的 interruptedAt）在「全部被对账跳过」时也要落盘，
+      // 否则每次重启都重跑一遍对账查询。
+      if (res.recorded || res.skippedExisting) void persistInterruptionMarkers();
     }
   } catch (err) {
     log.warn?.(`[cron] sweep interrupted failed: ${err?.message || err}`);
