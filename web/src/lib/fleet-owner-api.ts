@@ -186,10 +186,26 @@ export interface ConsoleHandle {
   consoleSlug: string | null;
 }
 
+/**
+ * Which fleet (if any) this pack deployed on THIS host.
+ *
+ * Uses `GET /api/fleets/by-source` — the facet-side route that actually exists.
+ * `/api/fleets/console-handle` is a platform-only route; calling it from the
+ * facet domain 404s for every pack, which made the dashboard render its
+ * "需先建队" empty state even when a fleet existed.
+ *
+ * Returns at most one handle: the dashboard is a per-pack surface and a pack
+ * may deploy several fleets — first match wins, newest first (the route sorts
+ * by created_at DESC).
+ */
 export function fetchConsoleHandle(packId: string): Promise<ConsoleHandle | null> {
-  return fetch(`/api/fleets/console-handle?packId=${encodeURIComponent(packId)}`).then((r) => {
-    if (!r.ok) throw new Error(`console-handle ${r.status}`);
-    return r.json() as Promise<ConsoleHandle | null>;
+  return fetch(`/api/fleets/by-source?packId=${encodeURIComponent(packId)}`).then(async (r) => {
+    if (!r.ok) throw new Error(`by-source ${r.status}`);
+    const body = (await r.json()) as {
+      fleets?: Array<{ id: string; name: string; state: string; sourcePackVersion: string | null; consoleSlug?: string | null }>;
+    };
+    const first = body.fleets?.[0];
+    return first ? { fleetId: first.id, state: first.state, consoleSlug: first.consoleSlug ?? null } : null;
   });
 }
 
