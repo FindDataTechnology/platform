@@ -67,6 +67,8 @@ export function createFleetDatabase({ file } = {}) {
   // per report_status call (source=self) or per finished a2a turn (source=
   // derived — the execution summary). latest/timeline are query-time
   // aggregations; nothing is ever mutated here.
+  // run_id / turn_id link a report to the cron turn that produced it
+  // (add-fleet-execution-edges). Nullable — pre-change rows stay NULL.
   db.exec(`CREATE TABLE IF NOT EXISTS member_reports (
     id TEXT PRIMARY KEY,
     fleet_id TEXT NOT NULL,
@@ -77,7 +79,9 @@ export function createFleetDatabase({ file } = {}) {
     blockers TEXT NOT NULL DEFAULT '[]',
     summary TEXT NOT NULL,
     source TEXT NOT NULL DEFAULT 'self',
-    created_at INTEGER NOT NULL
+    created_at INTEGER NOT NULL,
+    run_id TEXT,
+    turn_id TEXT
   )`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_member_reports_member ON member_reports(member_id, created_at)`);
 
@@ -195,8 +199,6 @@ export function createFleetDatabase({ file } = {}) {
   for (const [table, column] of [
     ["decision_items", "run_id"],
     ["decision_items", "turn_id"],
-    ["member_reports", "run_id"],
-    ["member_reports", "turn_id"],
   ]) {
     try {
       db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
@@ -1042,7 +1044,7 @@ export function createFleetDatabase({ file } = {}) {
     const now = Date.now();
     db.prepare(`
       INSERT INTO member_reports (id, fleet_id, member_id, session_id, metrics, resources, blockers, summary, source, created_at, run_id, turn_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       report.id,
       report.fleetId,
