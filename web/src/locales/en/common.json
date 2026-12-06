@@ -6938,5 +6938,24 @@
       "title": "Privacy Policy",
       "placeholder": "This is a placeholder. The actual privacy policy is pending legal review (文案待法务出). Legal text will be published here once finalized."
     }
+  },
+  "domainsPage": {
+    "filter": {
+      "all": "All",
+      "available": "Try now",
+      "login": "Sign-in",
+      "internal": "Internal",
+      "searchPlaceholder": "Search domains…",
+      "empty": "No domain matches this filter."
+    },
+    "coverage": {
+      "total": "Domains",
+      "dossier": "Dossiers",
+      "realRun": "Real-run evidence",
+      "demo": "Demo channel",
+      "evidencePresent": "Probe readings",
+      "evidenceFresh": "Fresh readings",
+      "backing": "Pack backing"
+    }
   }
 }

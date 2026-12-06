@@ -6938,5 +6938,24 @@
       "title": "Politique de confidentialité",
       "placeholder": "Espace réservé : la politique de confidentialité est en attente de validation juridique."
     }
+  },
+  "domainsPage": {
+    "filter": {
+      "all": "Tous",
+      "available": "Essayer",
+      "login": "Connexion",
+      "internal": "Interne",
+      "searchPlaceholder": "Rechercher des domaines…",
+      "empty": "Aucun domaine ne correspond au filtre."
+    },
+    "coverage": {
+      "total": "Domaines",
+      "dossier": "Dossiers",
+      "realRun": "Preuve d'exécution réelle",
+      "demo": "Canal de démo",
+      "evidencePresent": "Lectures de sonde",
+      "evidenceFresh": "Lectures récentes",
+      "backing": "Soutien par pack"
+    }
   }
 }

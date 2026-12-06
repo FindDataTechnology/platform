@@ -6938,5 +6938,24 @@
       "title": "Política de privacidad",
       "placeholder": "Marcador de posición: la política de privacidad está pendiente de revisión legal."
     }
+  },
+  "domainsPage": {
+    "filter": {
+      "all": "Todos",
+      "available": "Probar ahora",
+      "login": "Iniciar sesión",
+      "internal": "Interno",
+      "searchPlaceholder": "Buscar dominios…",
+      "empty": "Ningún dominio coincide con el filtro."
+    },
+    "coverage": {
+      "total": "Dominios",
+      "dossier": "Dosieres",
+      "realRun": "Evidencia de ejecución real",
+      "demo": "Canal de demo",
+      "evidencePresent": "Lecturas de sonda",
+      "evidenceFresh": "Lecturas recientes",
+      "backing": "Respaldo de pack"
+    }
   }
 }

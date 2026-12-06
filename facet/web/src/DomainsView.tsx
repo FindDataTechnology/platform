@@ -4,7 +4,8 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, Skeleton } from "@/components/ui/states-kit";
-import { groupDomains, cardEvidenceState, type DomainPayload } from "@/lib/domainsRender";
+import { Input } from "@/components/ui/input";
+import { groupDomains, cardEvidenceState, filterDomains, coverageStats, type DomainPayload } from "@/lib/domainsRender";
 import { CARD_FIELDS } from "./lib/cardFields";
 
 // domain-card-field-parity: 字段面声明在纯常量 `./lib/cardFields`（与本面
@@ -18,6 +19,10 @@ export function DomainsView() {
   const [data, setData] = useState<DomainPayload | null>(null);
   const [err, setErr] = useState(false);
   const [nonce, setNonce] = useState(0);
+  // 筛选状态写进 hash query（domain-solution-filters）：与 CatalogView 同模式
+  // （谦面壳没有 Router 祖先），`#/domains?status=&q=` 刷新/分享保态。
+  const [status, setStatus] = useState(() => new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("status") ?? "");
+  const [query, setQuery] = useState(() => new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("q") ?? "");
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: nonce is the retry trigger; the effect reads the URL, not the counter.
   useEffect(() => {
@@ -33,6 +38,14 @@ export function DomainsView() {
   const accessLabel = (cls: string) =>
     t(`facetDomains.access.${cls === "available" || cls === "tool" || cls === "internal" || cls === "stale" ? cls : "login"}`);
   const pick = (z: string, e?: string) => (zh ? z : e || z);
+  const writeFilter = (nextStatus: string, nextQuery: string) => {
+    const url = new URL(window.location.href);
+    const params = new URLSearchParams();
+    if (nextStatus && nextStatus !== "all") params.set("status", nextStatus);
+    if (nextQuery) params.set("q", nextQuery);
+    const qs = params.toString();
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${qs ? `#/domains?${qs}` : "#/domains"}`);
+  };
 
   if (err) {
     return (
@@ -43,7 +56,13 @@ export function DomainsView() {
   }
   if (!data) return <DomainsSkeleton />;
 
-  const groups = groupDomains(data);
+  const filtered = filterDomains(data, { status, q: query });
+  const groups = groupDomains({ lines: data.lines, domains: filtered });
+  const cov = coverageStats(data);
+  const active = (key: string) => (status === key || (!status && key === "all") ? true : false);
+  const chipCls = (on: boolean) =>
+    `rounded-full border px-3 py-1 text-xs ${on ? "border-primary/50 text-foreground" : "border-border text-muted-foreground"}`;
+  const choose = (next: string) => { setStatus(next); writeFilter(next, query); };
 
   return (
     <div className="space-y-10">
@@ -51,6 +70,38 @@ export function DomainsView() {
         <h1 className="text-2xl font-semibold tracking-tight">{t("facetDomains.title")}</h1>
         <p className="max-w-3xl text-sm text-muted-foreground">{t("facetDomains.subtitle")}</p>
       </header>
+
+      <section
+        className="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-y border-border py-2 text-xs text-muted-foreground"
+        data-testid="domain-coverage"
+      >
+        <span>{t("domainsPage.coverage.total")} <span className="font-mono text-foreground">{cov.total}</span></span>
+        <span>{t("domainsPage.coverage.dossier")} <span className="font-mono text-foreground">{cov.dossier.covered}/{cov.dossier.total}</span></span>
+        {/* Mint is reserved for the one actionable number: real-run evidence. */}
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-primary" />
+          {t("domainsPage.coverage.realRun")} <span className="font-mono text-foreground">{cov.realRun.covered}/{cov.realRun.total}</span>
+        </span>
+        <span>{t("domainsPage.coverage.demo")} <span className="font-mono text-foreground">{cov.demo.covered}/{cov.demo.total}</span></span>
+        <span>{t("domainsPage.coverage.evidencePresent")} <span className="font-mono text-foreground">{cov.evidencePresent.covered}/{cov.evidencePresent.total}</span></span>
+        <span>{t("domainsPage.coverage.evidenceFresh")} <span className="font-mono text-foreground">{cov.evidenceFresh.covered}/{cov.evidenceFresh.total}</span></span>
+        <span>{t("domainsPage.coverage.backing")} <span className="font-mono text-foreground">{cov.backing.covered}/{cov.backing.total}</span></span>
+      </section>
+
+      <div className="flex flex-wrap items-center gap-2" data-testid="domain-filter">
+        <button type="button" onClick={() => choose("all")} aria-pressed={active("all")} className={chipCls(active("all"))}>{t("domainsPage.filter.all")}</button>
+        <button type="button" onClick={() => choose("available")} aria-pressed={active("available")} className={chipCls(active("available"))}>{t("domainsPage.filter.available")}</button>
+        <button type="button" onClick={() => choose("login")} aria-pressed={active("login")} className={chipCls(active("login"))}>{t("domainsPage.filter.login")}</button>
+        <button type="button" onClick={() => choose("internal")} aria-pressed={active("internal")} className={chipCls(active("internal"))}>{t("domainsPage.filter.internal")}</button>
+        <Input
+          value={query}
+          onChange={(e) => { setQuery(e.target.value); writeFilter(status, e.target.value); }}
+          placeholder={t("domainsPage.filter.searchPlaceholder")}
+          className="h-8 w-56"
+          aria-label={t("domainsPage.filter.searchPlaceholder")}
+        />
+      </div>
+      {groups.length === 0 ? <p className="text-sm text-muted-foreground">{t("domainsPage.filter.empty")}</p> : null}
 
       {groups.map((g) => (
         <section key={g.line.id} className="space-y-4">

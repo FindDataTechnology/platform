@@ -6938,5 +6938,24 @@
       "title": "隐私政策",
       "placeholder": "占位页：隐私政策文案待法务出，法务定稿后将发布正式文本。"
     }
+  },
+  "domainsPage": {
+    "filter": {
+      "all": "全部",
+      "available": "现在能试",
+      "login": "需登录",
+      "internal": "内部",
+      "searchPlaceholder": "搜索领域…",
+      "empty": "没有符合筛选的领域。"
+    },
+    "coverage": {
+      "total": "可展示领域",
+      "dossier": "方案档案",
+      "realRun": "真实运行证据",
+      "demo": "演示通道",
+      "evidencePresent": "探针读数",
+      "evidenceFresh": "新鲜读数",
+      "backing": "套装背书"
+    }
   }
 }

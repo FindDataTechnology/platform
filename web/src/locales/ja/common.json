@@ -6938,5 +6938,24 @@
       "title": "プライバシーポリシー",
       "placeholder": "プレースホルダー：プライバシーポリシーは法的レビュー待ちです。"
     }
+  },
+  "domainsPage": {
+    "filter": {
+      "all": "すべて",
+      "available": "今すぐ試す",
+      "login": "ログイン",
+      "internal": "内部",
+      "searchPlaceholder": "領域を検索…",
+      "empty": "条件に合う領域はありません。"
+    },
+    "coverage": {
+      "total": "領域数",
+      "dossier": "ソリューション資料",
+      "realRun": "実運用の証拠",
+      "demo": "デモチャネル",
+      "evidencePresent": "プローブ読数",
+      "evidenceFresh": "新鮮な読数",
+      "backing": "パックの裏付け"
+    }
   }
 }
