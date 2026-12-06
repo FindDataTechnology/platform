@@ -137,7 +137,10 @@ test.describe("Delegation (fast, dead LLM)", () => {
     const task = (await created.json()).task;
     expect(task.trigger).toBe("manual");
     expect(task.state).toBe("queued");
-    expect(task.target.ref).toBe(other);
+    // The route normalizes persona targets through rosterPresetId() before
+    // persisting (spec: agent-delegation-tools "委托目标的预设 id 归一为运行期
+    // roster id"), so a dotted catalog id lands in roster (dashed) form.
+    expect(task.target.ref).toBe(other.toLowerCase().replace(/[^a-z0-9-]+/g, "-"));
 
     try {
       // /tasks lists the manual-trigger task; the dead gateway fails the
