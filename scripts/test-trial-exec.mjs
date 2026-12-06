@@ -59,7 +59,7 @@ function castTeam(id = "bp_exec_1", owner = "creator@facet.test") {
       name: "试跑通道包",
       boundary: { name: "试跑通道包", oneLine: "one line", outOfScope: "none" },
       dataSources: [],
-      fleet: { name: "试跑通道包", members: [{ ref: "agent-1", title: "Worker", target: { kind: "existing-persona", id: "agent-1" } }], orchestration: { pattern: "solo" } },
+      fleet: { name: "试跑通道包", members: [{ ref: "agent-1", title: "Worker", kpiSlots: [], target: { kind: "existing-persona", id: "agent-1" } }], orchestration: { pattern: "solo" } },
       agents: [{ id: "agent-1", name: "Worker", persona: "You get things done." }],
       mcpServers: [],
       monitoring: {},

@@ -9,7 +9,7 @@
 //   2.1      the route module carries NO cross-domain call (grep-level check).
 //   2.2      the read face answers JSON for a signed-in caller and 401 anon;
 //            the by-slug console is anonymous but only for a published slug.
-//   2.3      each write route: success, platform-origin 409, anonymous 401.
+//   2.3      each write route: success, origin retired (writable), anonymous 401.
 //   2.4      a fresh fleet's console view model carries executor:null and no
 //            post claims a running state (只管不跑).
 //   3.3      the facet console view model's organization facts match a second
@@ -141,7 +141,7 @@ test("2.2 read face: anon 401, owner reads own list, by-slug share gated", async
 });
 
 // ── 2.3 write face, all three paths per route ───────────────────────────────
-test("2.3 PATCH fleet: success, platform-origin 409, anonymous 401", async () => {
+test("2.3 PATCH fleet: success, origin retired (writable), anonymous 401", async () => {
   const { server, db } = mount();
   const base = await ready(server);
   try {
@@ -155,10 +155,10 @@ test("2.3 PATCH fleet: success, platform-origin 409, anonymous 401", async () =>
     assert.equal(body.fleet.name, "改名");
     assert.equal(body.fleet.state, "active");
 
-    // platform-origin gate
-    const denied = await fetch(`${base}/api/fleets/${plat.id}`, as("alice@x", { method: "PATCH", body: JSON.stringify({ name: "x" }) }));
-    assert.equal(denied.status, 409);
-    assert.match((await denied.json()).error, /平台|platform/);
+    // origin is retired (sync-fleet-organization 4.1): every fleet is
+    // facet-authoritative, so an origin='platform' row writes like any other.
+    const platWrite = await fetch(`${base}/api/fleets/${plat.id}`, as("alice@x", { method: "PATCH", body: JSON.stringify({ name: "x" }) }));
+    assert.equal(platWrite.status, 200);
 
     // anonymous
     assert.equal((await fetch(`${base}/api/fleets/${facet.id}`, as(null, { method: "PATCH", body: "{}" }))).status, 401);
@@ -167,7 +167,7 @@ test("2.3 PATCH fleet: success, platform-origin 409, anonymous 401", async () =>
   }
 });
 
-test("2.3 PATCH member: success, platform-origin 409, anonymous 401", async () => {
+test("2.3 PATCH member: success, origin retired (writable), anonymous 401", async () => {
   const { server, db } = mount();
   const base = await ready(server);
   try {
@@ -186,8 +186,9 @@ test("2.3 PATCH member: success, platform-origin 409, anonymous 401", async () =
     assert.deepEqual(updated.cadence, { cron: "0 10 * * *" });
     assert.deepEqual(updated.kpiSlots, [{ key: "k", label: "K" }]);
 
-    const denied = await fetch(`${base}/api/fleets/${plat.id}/members/${pm.id}`, as("alice@x", { method: "PATCH", body: JSON.stringify({ harness: "x" }) }));
-    assert.equal(denied.status, 409);
+    // origin is retired — the platform-origin fleet's post is writable too.
+    const platWrite = await fetch(`${base}/api/fleets/${plat.id}/members/${pm.id}`, as("alice@x", { method: "PATCH", body: JSON.stringify({ harness: "acp-claude-code" }) }));
+    assert.equal(platWrite.status, 200);
 
     assert.equal((await fetch(`${base}/api/fleets/${facet.id}/members/${m.id}`, as(null, { method: "PATCH", body: "{}" }))).status, 401);
   } finally {
@@ -195,7 +196,7 @@ test("2.3 PATCH member: success, platform-origin 409, anonymous 401", async () =
   }
 });
 
-test("2.3 answer a decision: success, platform-origin 409, anonymous 401", async () => {
+test("2.3 answer a decision: success, origin retired (writable), anonymous 401", async () => {
   const { server, db } = mount();
   const base = await ready(server);
   try {
@@ -212,8 +213,9 @@ test("2.3 answer a decision: success, platform-origin 409, anonymous 401", async
     // A second answer is a 409 (first resolution wins).
     assert.equal((await fetch(`${base}/api/fleets/${facet.id}/decisions/${d.id}/answer`, as("alice@x", { method: "POST", body: JSON.stringify({ choice: "reject" }) }))).status, 409);
 
-    const denied = await fetch(`${base}/api/fleets/${plat.id}/decisions/${pd.id}/answer`, as("alice@x", { method: "POST", body: JSON.stringify({ choice: "x" }) }));
-    assert.equal(denied.status, 409);
+    // origin is retired — a platform-origin fleet's decision answers normally.
+    const platAnswer = await fetch(`${base}/api/fleets/${plat.id}/decisions/${pd.id}/answer`, as("alice@x", { method: "POST", body: JSON.stringify({ choice: "approve" }) }));
+    assert.equal(platAnswer.status, 200);
 
     assert.equal((await fetch(`${base}/api/fleets/${facet.id}/decisions/${d.id}/answer`, as(null, { method: "POST", body: "{}" }))).status, 401);
   } finally {
@@ -233,8 +235,8 @@ test("2.4 console view model: executor null and no running status for a fresh fl
     assert.equal(team.state, "ready");
     for (const m of team.data.members) {
       assert.notEqual(m.status, "on_duty", "a post must not read as running");
-      assert.equal(m.status, "vacant");
-      assert.equal(m.statusReason, "no_executor");
+      assert.equal(m.status, "no_executor");
+      assert.equal(m.statusReason, "no_executor_attached");
     }
   } finally {
     await close(server);
