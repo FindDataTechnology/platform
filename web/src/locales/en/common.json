@@ -2843,6 +2843,11 @@
       "harnessOverride": "Execution harness",
       "harnessFollow": "Follow declaration"
     },
+    "dashboard": {
+      "loading": "Loading…",
+      "title": "Live dashboard",
+      "unavailable": "Dashboard unavailable ({{reason}})"
+    },
     "report": {
       "title": "Install result for “{{name}}”",
       "hint": "Per-part outcomes below; skipped or unavailable parts carry their reason.",

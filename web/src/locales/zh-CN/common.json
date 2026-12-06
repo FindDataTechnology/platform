@@ -2843,6 +2843,11 @@
       "harnessOverride": "执行 harness",
       "harnessFollow": "跟随声明"
     },
+    "dashboard": {
+      "loading": "加载中…",
+      "title": "实时看板",
+      "unavailable": "看板暂不可用（{{reason}}）"
+    },
     "report": {
       "title": "「{{name}}」安装结果",
       "hint": "逐项安装结果如下；被跳过或不可用的条目附有原因。",

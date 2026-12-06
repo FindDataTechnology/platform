@@ -2843,6 +2843,11 @@
       "harnessOverride": "Harnais d'exécution",
       "harnessFollow": "Suivre la déclaration"
     },
+    "dashboard": {
+      "loading": "Chargement…",
+      "title": "Tableau de bord en direct",
+      "unavailable": "Tableau de bord indisponible ({{reason}})"
+    },
     "report": {
       "title": "Résultat d'installation de « {{name}} »",
       "hint": "Résultats par élément ; les éléments ignorés ou indisponibles indiquent la raison.",
