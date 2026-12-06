@@ -55,6 +55,20 @@ test("align: unique title wins; duplicate title is scoped by parent title; else 
   assert.equal(alignMember({ title: "无人" }, run, locals).member, null);
 });
 
+test("align: template ref is the stable key — matches a retitled post; falls back to title without ref", () => {
+  const run = [
+    { id: "r1", title: "高级分析师", ref: "tpl.analyst", status: "on_duty" },
+    { id: "r2", title: "复核", ref: "tpl.review", status: "paused" },
+  ];
+  // Local title differs from the run title, but the shared template ref pins the same post.
+  const byRef = alignMember({ title: "分析", ref: "tpl.analyst" }, run, new Map());
+  assert.equal(byRef.by, "ref");
+  assert.equal(byRef.member.id, "r1");
+  assert.equal(byRef.member.status, "on_duty");
+  // No ref on the local post → the title path is unchanged.
+  assert.equal(alignMember({ title: "复核" }, run, new Map()).by, "title");
+});
+
 test("merge: runtime fields from run domain, org fields stay local, counts recomputed", () => {
   const local = localTeam([
     post("l1", "分析"),

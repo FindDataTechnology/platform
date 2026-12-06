@@ -492,6 +492,9 @@ function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = res
     id: member.id,
     fleetId: member.fleetId,
     title: member.title,
+    // 模板 ref（merge-member-status-into-linked-console 5.2）：运行域团队块带出该列，
+    // 供谦面按 ref 对齐；旧行（无模板来源）为 null，回落到标题对齐。
+    ref: member.ref ?? null,
     parentId: member.parentId,
     target: { kind: member.targetKind, id: member.targetId, label: target.label, servingPath: target.servingPath ?? null },
     kpiSlots: member.kpiSlots,
