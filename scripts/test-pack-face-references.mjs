@@ -76,7 +76,7 @@ test("resolveMcpReference: no index entry at all → unresolved", () => {
   const index = idx([]);
   const r = resolveMcpReference({ name: "ghost", face: false }, { index, mode: "publish" });
   assert.equal(r.kind, "unresolved");
-  assert.match(r.reason, /no registry server or aggregated face named 'ghost'/);
+  assert.match(r.reason, /no registry server, aggregated face, or platform builtin named 'ghost'/);
 });
 
 test("resolveMcpReference: entry without kind treated as server", () => {
