@@ -12,9 +12,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-process.env.PLATFORM_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "facet-wave-block-test-"));
+const __testDir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-wave-block-test-"));
 
-const { createWave, setWaveClusters, claimCluster, recordReview } = await import("../lib/wave-ledger.js");
+const { configureWaveLedgerDb, createWave, setWaveClusters, claimCluster, recordReview } = await import("../lib/wave-ledger.js");
+configureWaveLedgerDb(path.join(__testDir, "fleets.db"));
 const { buildFleetConsoleView } = await import("../facet/fleets-routes.js");
 
 const emptyDb = { listMembers: () => [], listEdges: () => [], listDecisions: () => [] };

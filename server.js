@@ -40,6 +40,7 @@ import { createMpBindings } from "./gateway/mp-bindings.js";
 import { PLATFORM_DATA_DIR, storeDir } from "./paths.js";
 import { cellMemoryConfig, memberTokenFor } from "@finddatatechnology/yongyi-client";
 import { describeFleetMemoryCoordinate, memberMountFrom } from "./lib/fleet-memory-coordinate.js";
+import { configureWaveLedgerDb } from "./lib/wave-ledger.js";
 import { resolveReadPolicy, applyReadPolicy } from "./lib/pack-memory.js";
 import { registerDocumentRoutes } from "./server/routes/documents.js";
 import { registerKnowledgeRoutes } from "./server/routes/knowledge.js";
@@ -320,6 +321,9 @@ app.use((req, res, next) => {
 app.use(compression());
 
 // Forward-auth/Logto HTTP gate + ctx.requireAdmin (WS upgrade gate below).
+// Wave ledger must be pointed at the fleets db before any wave read; without
+// this, the guard throws (platform has no PLATFORM_DATA_DIR escape hatch).
+configureWaveLedgerDb(path.join(storeDir("data"), "fleets.db"));
 // Mini-program identity (openspec: miniprogram-auth) — the same bind-code
 // path the gateway serves, shared modules imported verbatim. Inert until
 // MP_APPID/MP_SECRET/MP_TOKEN_SECRET are set: login endpoints report
