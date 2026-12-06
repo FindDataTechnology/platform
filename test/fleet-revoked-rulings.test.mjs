@@ -14,20 +14,22 @@ function freshDb() {
 
 test("listDecisions({pendingDeliveryFor}) excludes revoked items", () => {
   const db = freshDb();
-  db.appendDecision({ id: "d1", fleetId: "f1", memberId: "m1", question: "Q1", options: [{ value: "a", label: "A" }], state: "approved" });
-  db.appendDecision({ id: "d2", fleetId: "f1", memberId: "m1", question: "Q2", options: [{ value: "a", label: "A" }], state: "approved" });
+  db.appendDecision({ id: "d1", fleetId: "f1", memberId: "m1", question: "Q1", options: [{ value: "a", label: "A" }] });
+  db.appendDecision({ id: "d2", fleetId: "f1", memberId: "m1", question: "Q2", options: [{ value: "a", label: "A" }] });
+  db.transitionDecision("d1", "open", { state: "approved", resolvedAt: Date.now() });
+  db.transitionDecision("d2", "open", { state: "approved", resolvedAt: Date.now() });
   // Revoke d2
   db.transitionDecision("d2", "approved", { revokedAt: Date.now() });
 
-  const pending = db.listDecisions({ pendingDeliveryFor: "m1" });
+  const pending = db.listDecisions({ fleetId: "f1", pendingDeliveryFor: "m1" });
   assert.equal(pending.length, 1);
   assert.equal(pending[0].id, "d1");
-  assert.notEqual(pending[0].revokedAt, null, "d1 should not be revoked");
+  assert.equal(pending[0].revokedAt, null, "d1 should not be revoked");
 });
 
 test("renderDecisionSegment excludes revoked items", () => {
-  const approved = { id: "d1", state: "approved", deliveredAt: null, revokedAt: null, question: "Q1", resolvedAt: 1000 };
-  const revoked = { id: "d2", state: "approved", deliveredAt: null, revokedAt: 12345, question: "Q2", resolvedAt: 2000 };
+  const approved = { id: "d1", state: "approved", deliveredAt: null, revokedAt: null, question: "Q1", resolvedAt: 1000, options: [{ value: "a", label: "A" }], resolution: { kind: "approve", choice: "a" } };
+  const revoked = { id: "d2", state: "approved", deliveredAt: null, revokedAt: 12345, question: "Q2", resolvedAt: 2000, options: [{ value: "a", label: "A" }], resolution: { kind: "approve", choice: "a" } };
 
   const segment = renderDecisionSegment([approved, revoked]);
   assert.ok(segment);
@@ -50,8 +52,10 @@ test("isDeliverableDecision predicate", () => {
 
 test("markDelivered skips revoked items", () => {
   const db = freshDb();
-  db.appendDecision({ id: "d1", fleetId: "f1", memberId: "m1", question: "Q1", options: [{ value: "a", label: "A" }], state: "approved" });
-  db.appendDecision({ id: "d2", fleetId: "f1", memberId: "m1", question: "Q2", options: [{ value: "a", label: "A" }], state: "approved" });
+  db.appendDecision({ id: "d1", fleetId: "f1", memberId: "m1", question: "Q1", options: [{ value: "a", label: "A" }] });
+  db.appendDecision({ id: "d2", fleetId: "f1", memberId: "m1", question: "Q2", options: [{ value: "a", label: "A" }] });
+  db.transitionDecision("d1", "open", { state: "approved", resolvedAt: Date.now() });
+  db.transitionDecision("d2", "open", { state: "approved", resolvedAt: Date.now() });
   db.transitionDecision("d2", "approved", { revokedAt: Date.now() });
 
   const marked = db.markDelivered("m1", { limit: 5 });

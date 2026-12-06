@@ -36,7 +36,9 @@ const TEAM_GREEN = {
   dataSources: [],
   fleet: {
     name: "盯梢台集群",
-    members: [{ ref: "watch", title: "盯梢岗", target: { kind: "tool", id: "websearch::web_search" } }],
+    // 夹具解耦：test-blueprint-kind 只验 kind 分支，不测 KPI 槽位契约，
+    // 故显式声明空集（enforce-kpi-slot-declaration 要求成员必带 kpiSlots）。
+    members: [{ ref: "watch", title: "盯梢岗", target: { kind: "tool", id: "websearch::web_search" }, kpiSlots: [], note: "该夹具不涉及 KPI 计槽，显式空集" }],
   },
   agents: [{ id: "watch-agent", name: "盯梢岗", persona: "你是盯梢岗。" }],
   mcpServers: [],
