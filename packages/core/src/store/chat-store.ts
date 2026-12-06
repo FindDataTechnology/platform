@@ -472,7 +472,7 @@ function keepSettledInput(
   return state.currentSessionId === loadedId ? state.settledInputRequests : {};
 }
 
-const SESSION_SCOPED_TYPES = new Set([...RUN_EVENT_TYPES, "done", "queued", "dequeued"]);
+const SESSION_SCOPED_TYPES = new Set([...RUN_EVENT_TYPES, "done", "queued", "dequeued", "session_changed"]);
 
 // ── Session turn cache (perf-session-open) ───────────────────────────────────
 // Small LRU of visited sessions' rendered turns. Map order IS the recency
