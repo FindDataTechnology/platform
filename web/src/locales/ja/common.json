@@ -4623,7 +4623,9 @@
       "proposeIteration": "イテレーションを提案",
       "retry": "再試行",
       "title": "マイエージェントチーム",
-      "turnsLine": "{{turns}} ターン·{{runs}} 実行"
+      "turnsLine": "{{turns}} ターン·{{runs}} 実行",
+      "digestNeverSent": "未配信",
+      "digestLastSent": "前回配信 {{at}}"
     },
     "sourceBlueprint": "元ブループリント",
     "generalView": {
