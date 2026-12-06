@@ -288,7 +288,7 @@ test("4.1 fleet workspace: create carries {root,members}, update sets/clears, re
   assert.deepEqual(db.getFleet("f-ws").workspace, ws);
 
   // Update can add/replace the workspace.
-  const ws2 = { root: "100.64.0.2:15730/srv", members: ["a1"] };
+  const ws2 = { root: "192.0.2.2:15730/srv", members: ["a1"] };
   db.updateFleet("f-plain", { workspace: ws2 });
   assert.deepEqual(db.getFleet("f-plain").workspace, ws2);
 
