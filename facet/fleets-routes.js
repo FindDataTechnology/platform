@@ -634,7 +634,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     const packId = typeof req.query?.packId === "string" ? req.query.packId.trim() : "";
     if (!packId) return res.status(400).json({ error: "packId is required" });
     const fleets = db.listFleetsBySourcePack({ ownerEmail: user.email, packId });
-    res.json({ fleets: fleets.map((f) => ({ id: f.id, name: f.name, state: f.state, sourcePackVersion: f.sourcePackVersion ?? null })) });
+    res.json({ fleets: fleets.map((f) => ({ id: f.id, name: f.name, state: f.state, sourcePackVersion: f.sourcePackVersion ?? null, consoleSlug: f.consoleSlug ?? null })) });
   });
 
   router.get("/:id", async (req, res) => {
