@@ -1367,12 +1367,15 @@ export function createFleetDatabase({ file } = {}) {
    * 直接读 recommendation 列：deserializeDecision 的 recommendation 字段
    * 目前错误地回落到 resolution（既有缺陷，另行处理），这里不能依赖它。
    */
-  function decisionConsistency({ fleetId = null, domain = null } = {}) {
+  function decisionConsistency({ fleetId = null, domain = null, ownerEmail = null } = {}) {
     const where = ["resolved_by = 'owner'", "state IN ('approved','rejected')", "recommendation IS NOT NULL", "recommendation <> ''"];
     const params = [];
     if (fleetId) {
       where.push("fleet_id = ?");
       params.push(fleetId);
+    } else if (ownerEmail) {
+      where.push("fleet_id IN (SELECT id FROM fleets WHERE lower(owner_email) = ?)");
+      params.push(String(ownerEmail).toLowerCase());
     }
     if (domain) {
       where.push("domain = ?");

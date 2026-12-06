@@ -3748,7 +3748,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
 
       const consistency = {};
       for (const d of Object.keys(mandate?.domains ?? {})) {
-        consistency[d] = fleetId ? db.decisionConsistency({ fleetId, domain: d }) : db.decisionConsistency({ domain: d });
+        consistency[d] = fleetId ? db.decisionConsistency({ fleetId, domain: d }) : db.decisionConsistency({ domain: d, ownerEmail: user.email });
       }
       const precedents = fleets.reduce(
         (n, f) => n + (db.listCitablePrecedents?.({ fleetId: f.id, limit: 500 }) ?? []).length,
@@ -3987,7 +3987,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       for (const d of Object.keys(mandate.domains ?? {})) {
         consistencyByDomain[d] = fleetId
           ? db.decisionConsistency({ fleetId, domain: d })
-          : db.decisionConsistency({ domain: d });
+          : db.decisionConsistency({ domain: d, ownerEmail: user.email });
       }
       res.json({
         cellDefault: cellDefault ?? null,
