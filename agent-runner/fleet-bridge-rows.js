@@ -34,6 +34,23 @@
 
 export const FLEET_BRIDGE_SERVERS = Object.freeze(["fleet", "fleet-architect"]);
 
+// ACP path's reason for NOT composing bridge rows (owner empty / public-facing).
+// Written by the ACP spawn path in manager.js; read by fleet-bridge.js to fold
+// into the bridge status the board consumes. Module-level because both modules
+// share this one — no new import path needed.
+let acpSkipReason = null;
+
+/** Record why the ACP path skipped bridge rows (no owner, public-facing).
+ *  Pass null to clear (e.g. when the bridge IS attached). */
+export function recordAcpBridgeSkip(reason) {
+  acpSkipReason = reason == null ? null : String(reason);
+}
+
+/** Read the ACP skip reason (for fleet-bridge.js to merge into status). */
+export function acpBridgeSkipReason() {
+  return acpSkipReason;
+}
+
 // The one honest answer both row shapes build from: `{servers:[{serverName,
 // url, headers}]}` with the header RECORD (dsh shape). Null when there is no
 // host or no gateway mount — a row that looks fine and 404s on first use is

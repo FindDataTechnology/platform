@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { composeDescriptor } from "../../lib/agent-serving.js";
 import { createHarnessRegistry } from "../harness/registry.js";
 import { ChildManager } from "../manager.js";
+import { fleetBridgeLastStatus } from "../fleet-bridge.js";
 
 let passed = 0;
 let failed = 0;
@@ -209,6 +210,86 @@ await withMintServer(async (mintUrl) => {
     const rows = await spawnRows({ publicFacing: false, harness: "acp-claude-code", fleetBridge: bridgeHandle });
     const names = fleetRows(rows)[0].headers.map((h) => h.name);
     assert.equal(names.some((n) => n.startsWith("x-fleet-fleet-id") || n === "x-fleet-member-id" || n === "x-fleet-persona"), false);
+  });
+
+  // give-acp-members-fleet-tools 3.1: the ACP path's bridge-skip reason enters
+  // the same status field the board reads (fleetBridgeLastStatus). Without this,
+  // the board shows "bridge unknown" instead of "skipped: no owner / public-facing".
+  await test("ACP skip reason: public-facing → fleetBridgeLastStatus reads 'public-facing agent excluded'", async () => {
+    await spawnRows({ publicFacing: true, harness: "acp-claude-code", fleetBridge: bridgeHandle });
+    const status = fleetBridgeLastStatus();
+    assert.ok(status, "status must exist after a spawn");
+    assert.equal(status.state, "skipped", "state must be 'skipped' when ACP path skips bridge");
+    assert.equal(status.reason, "public-facing agent excluded", "reason must be readable");
+  });
+
+  await test("ACP skip reason: no owner (deployer email missing) → readable reason", async () => {
+    // Spawn without owner: override inputRequestMcpOwner to empty.
+    const homeRoot = mkdtempSync(join(tmpdir(), "acp-skip-"));
+    let captured = null;
+    const registry = {
+      names: () => ["dsh", "acp-claude-code"],
+      kindOf: (n) => (n === "dsh" ? "dsh" : "acp"),
+      canonicalName: (n) => n,
+      create: (_name, opts) => {
+        captured = { spec: opts.spawnSpec };
+        return { start: async () => {}, stop: async () => {}, turn: async () => ({}) };
+      },
+    };
+    const manager = new ChildManager({
+      config: {
+        homeRoot,
+        cwd: "/srv/app",
+        maxChildren: 4,
+        turnTimeoutMs: 180_000,
+        memoryEnabled: true,
+        memoryUrl: process.env.FDM_TEST_MINT_URL,
+        memoryToken: "fdm-test-token",
+        inputRequestMcpUrl: "http://127.0.0.1:9/input",
+        inputRequestMcpToken: "irt",
+        inputRequestMcpOwner: "", // ← no owner
+      },
+      registryClient: {},
+      harnessRegistry: registry,
+      clientFactory: (spec) => (_inner) => {
+        captured = { spec };
+        return {
+          start: () => {},
+          initialize: async () => ({ serverInfo: { name: "stub", version: "0" } }),
+          subscribe: () => ({ next: () => new Promise(() => {}) }),
+          stop: () => {},
+        };
+      },
+      log: { log: () => {}, warn: () => {}, error: () => {} },
+    });
+    manager.fleetBridge = bridgeHandle;
+    const descriptor = composeDescriptor({
+      packId: "pk",
+      version: 1,
+      manifest: { name: "pack", agents: [] },
+      agent: { id: "analyst", name: "分析师", persona: "p", serving: { protocol: "a2a" } },
+      skillPaths: [],
+    });
+    descriptor.harness = "acp-claude-code";
+    const entry = { path: "/packs/pk/analyst", name: "分析师", metadata: descriptor };
+    await manager.acquire(entry);
+    const rows = captured.spec.acpMcpServers;
+    assert.equal(fleetRows(rows).length, 0, "no owner → no fleet rows");
+    const status = fleetBridgeLastStatus();
+    assert.ok(status, "status must exist");
+    assert.equal(status.state, "skipped");
+    assert.equal(status.reason, "no owner (deployer email missing)");
+    rmSync(homeRoot, { recursive: true, force: true });
+  });
+
+  await test("ACP with owner present → no skip reason (bridge rows attached)", async () => {
+    await spawnRows({ publicFacing: false, harness: "acp-claude-code", fleetBridge: bridgeHandle });
+    const status = fleetBridgeLastStatus();
+    // No boot-time probe ran in this test, so lastStatus is null — that's fine.
+    // What matters: the skip reason was cleared, so the status must NOT be
+    // { state: "skipped", ... }.
+    assert.ok(status === null || status.state !== "skipped",
+      "owner present should not produce 'skipped' state");
   });
 });
 

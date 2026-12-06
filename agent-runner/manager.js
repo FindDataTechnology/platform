@@ -134,7 +134,7 @@ import { createMatters } from "./matters.js";
 import { createConnectorActions } from "./connector-actions.js";
 import { maskSecretRef, resolveAgentPort } from "../lib/agent-serving.js";
 import { createAgentApp } from "./a2a.js";
-import { fleetBridgeMcpRows, fleetBridgeAcpRows } from "./fleet-bridge-rows.js";
+import { fleetBridgeMcpRows, fleetBridgeAcpRows, recordAcpBridgeSkip } from "./fleet-bridge-rows.js";
 import { decide as acpDecide, policyContext as acpPolicyContext } from "./acp-permission-policy.js";
 import { orphanHomes } from "./orphan-homes.js";
 
@@ -2145,11 +2145,18 @@ export class ChildManager {
     // 的 http 行形状追加同一组行，owner 复用 inputRequestOwnerOf（部署者邮箱）——
     // 两条 lane 一个 owner，另造一份迟早会对不上。owner 空（没归属，门会回
     // 400）或 public-facing（观众面不该有舰队内部工具，同 dsh 规则）则不追加。
-    if (descriptor.public_facing !== true && inputRequestOwner) {
+    // 缺席原因进状态字段（give-acp-members-fleet-tools 3.1）：看板读到
+    // "skipped: …" 而不是沉默。
+    if (descriptor.public_facing === true) {
+      recordAcpBridgeSkip("public-facing agent excluded");
+    } else if (!inputRequestOwner) {
+      recordAcpBridgeSkip("no owner (deployer email missing)");
+    } else {
       // 岗位坐标（give-acp-members-fleet-attribution 2.1）：编队写回的
       // `fleet_post` 随行进 header，卫星 host 按请求注入 `__fleetIdentity`，
       // 自回合也能归因到岗位。没有坐标就不写——这是唯一允许的来源。
       mcpServers.push(...this.#fleetBridgeAcpRows(inputRequestOwner, descriptor.fleet_post ?? null));
+      recordAcpBridgeSkip(""); // bridge attached → clear stale skip reason
     }
     const spec = materializeAcpWorkspace({
       homeRoot: config.homeRoot,
