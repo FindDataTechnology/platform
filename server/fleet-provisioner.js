@@ -176,6 +176,7 @@ function resolveMemberTargets(members, deps) {
 function declaredRuntimeFields(member) {
   const out = {};
   for (const key of MEMBER_RUNTIME_FIELDS) {
+    if (key === "harness") continue; // gated separately on the host catalog (landHarness)
     if (member[key] !== undefined && member[key] !== null) out[key] = member[key];
   }
   return out;
@@ -183,6 +184,18 @@ function declaredRuntimeFields(member) {
 
 // deps: { db, resolveExisting({kind,id}) => boolean|object, rosterPresetId,
 //         reconcile(fleetId), catalogAgentIds(): Set<string> }
+// Execution harness gate (carry-member-harness-in-templates 3.1): a member's
+// declared harness only lands when the landing host's catalog has an execute
+// facet for it. A missing facet degrades to null (host default) and is REPORTED
+// per-post — never silent, never a whole-fleet failure.
+function landHarness(member, getHarness) {
+  const declared = member.harness;
+  if (!declared) return { value: null, degraded: null };
+  const rec = typeof getHarness === "function" ? getHarness(declared) : null;
+  if (rec && rec.execute) return { value: declared, degraded: null };
+  return { value: null, degraded: { ref: member.ref, harness: declared, reason: "host not execute-capable" } };
+}
+
 export async function provisionFleetFromTemplate({
   packId,
   version,
@@ -206,6 +219,11 @@ export async function provisionFleetFromTemplate({
   if (existing) return { ok: true, fleet: existing, deduped: true };
 
   const { resolved, missing, conflicts } = resolveMemberTargets(template.members, deps);
+  const getHarness = typeof deps.getHarness === "function" ? deps.getHarness : null;
+  const harnessByRef = new Map(resolved.map((r) => [r.member.ref, landHarness(r.member, getHarness)]));
+  const harnessDegraded = resolved
+    .map((r) => harnessByRef.get(r.member.ref).degraded)
+    .filter(Boolean);
 
   const fleet = deps.db.createFleet({
     id: `fleet_${now}_${Math.random().toString(36).slice(2, 8)}`,
@@ -248,7 +266,9 @@ export async function provisionFleetFromTemplate({
       // 「未声明即 null」纪律——装配期交叉闸已经判过生效值，这里只搬声明值。
       concurrency: Number.isInteger(r.member.concurrency) ? r.member.concurrency : null,
       workbench: r.member.workbench ?? null,
-      harness: r.member.harness ?? null,
+      // harness（carry-member-harness 3.1）：声明与宿主执行面相配则原样落地，
+      // 不配则置空并点名（harnessDegraded），不静默落默认。
+      harness: harnessByRef.get(r.member.ref).value,
     });
   }
 
@@ -319,6 +339,7 @@ export async function provisionFleetFromTemplate({
     memberIdByRef: Object.fromEntries(idByRef),
     missing,
     conflicts,
+    degraded: harnessDegraded,
     pausedAtBirth: true,
     // Reported, never thrown: memory is a product surface, not a landing
     // dependency. Absent key would leave callers unable to tell "no declaration"
@@ -373,6 +394,8 @@ export async function upgradeFleetFromTemplate({
   }
 
   const members = deps.db.listMembers(existingFleet.id);
+  const getHarness = typeof deps.getHarness === "function" ? deps.getHarness : null;
+  const harnessDegrades = new Map();
   const used = new Set();
   const idByRef = new Map();
   const matches = new Map();
@@ -416,12 +439,18 @@ export async function upgradeFleetFromTemplate({
     if (m.cadence) updates.cadence = { ...m.cadence, enabled: post.cadence?.enabled === true };
     if (m.parentRef) updates.parentId = idByRef.get(m.parentRef) ?? null;
     Object.assign(updates, declaredRuntimeFields(m));
+    // Matched posts take the harness only when this host executes it.
+    const dh = landHarness(m, getHarness);
+    if (dh.value) updates.harness = dh.value;
+    else if (m.harness) harnessDegrades.set(m.ref, dh.degraded);
     deps.db.updateMember(post.id, updates);
     updated.push(m.ref);
   }
 
   const added = [];
   for (const r of resolved) {
+    const d = landHarness(r.member, getHarness);
+    if (d.degraded) harnessDegrades.set(r.member.ref, d.degraded);
     deps.db.createMember({
       id: idByRef.get(r.member.ref),
       fleetId: existingFleet.id,
@@ -441,7 +470,7 @@ export async function upgradeFleetFromTemplate({
       inputPolicy: r.member.inputPolicy ?? null,
       concurrency: Number.isInteger(r.member.concurrency) ? r.member.concurrency : null,
       workbench: r.member.workbench ?? null,
-      harness: r.member.harness ?? null,
+      harness: d.value,
     });
     added.push(r.member.ref);
   }
@@ -470,5 +499,6 @@ export async function upgradeFleetFromTemplate({
     preserved,
     missing,
     conflicts,
+    degraded: [...harnessDegrades.values()],
   };
 }

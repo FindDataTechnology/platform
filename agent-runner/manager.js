@@ -2059,6 +2059,10 @@ export class ChildManager {
     for (const p of descriptor.skills ?? []) {
       skillContents[p] = await this.registryClient.fetchSkillContent(p);
     }
+    // Discipline (gate-acp-memory-mount-by-public-facing 4.5): any row the
+    // runner appends BELOW this line (memory, input-request, future bridges)
+    // must gate on descriptor.public_facing — a public-facing agent is a
+    // visitor and must never see owner-private surfaces.
     const mcpServers = acpMcpServers(descriptor.mcpServers ?? [], this.registryClient, config.registryToken);
     // 结构化输入面（add-input-request-cards D2）：ACP 侧没有 stdio 挂载，也没有
     // userQuestions seam，所以平台把同一个工具暴露成 http MCP；这里在 registry
@@ -2071,7 +2075,10 @@ export class ChildManager {
     // 部署级 INPUT_REQUEST_OWNER_EMAIL 退为兜底（一个 runner 全包给同一个人的旧姿态）。
     // 两者皆空则不挂：没有归属的卡没人能答，宁可不给工具。
     const inputRequestOwner = inputRequestOwnerOf(descriptor, config);
-    if (config.inputRequestMcpUrl && config.inputRequestMcpToken && inputRequestOwner) {
+    // Public face (gate-acp-memory-mount-by-public-facing): the structured
+    // input bridge is a private surface (answer cards land in the deployer's
+    // mailbox) — a public-facing agent must not get it.
+    if (descriptor.public_facing !== true && config.inputRequestMcpUrl && config.inputRequestMcpToken && inputRequestOwner) {
       mcpServers.push({
         type: "http",
         name: "input-request",
@@ -2084,7 +2091,10 @@ export class ChildManager {
       });
     }
     let memoryDiscipline = null;
-    if (this.memory) {
+    // Public face (gate-acp-memory-mount-by-public-facing): never mount the
+    // owner's memory on a customer-facing ACP agent — same gate as the dsh
+    // path. The mount token resolves to the platform owner's private memory.
+    if (this.memory && descriptor.public_facing !== true) {
       const memoryToken = await this.#memoryMountToken(entry);
       if (memoryToken) {
         mcpServers.push(acpMemoryMount(`${config.memoryUrl}/mcp`, memoryToken));

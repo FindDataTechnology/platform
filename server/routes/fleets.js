@@ -2697,6 +2697,9 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   // never auto-runs: the fleet is born all-paused with a 待启动 banner.
   const templateDeps = (db) => ({
     db,
+    // Harness availability gate (carry-member-harness 3.1): provisioned/upgraded
+    // posts only take a declared harness this host actually executes.
+    getHarness,
     catalogAgentIds: () => new Set(catalog.getChatAgentEntries().map((e) => e.id)),
     resolveExisting: ({ kind, id }) => {
       if (kind === "persona") return !!catalog.getChatAgentEntries().some((e) => e.id === id); // persona-only: 蓝图目标类型不含 auditor
