@@ -55,6 +55,12 @@ test("publicError maps an unknown internal code to internal_error", () => {
     assert.equal(mapped.code, "internal_error");
     const known = publicErrorFor(Object.assign(new Error("not found"), { code: "not_found", status: 404 }));
     assert.deepEqual(known.body, { error: "not found", code: "not_found" });
+    // Pack install confirmation gate must reach the client verbatim, not
+    // flattened to `invalid_request` (pack-store.js throws this with details).
+    const confirm = publicErrorFor(
+      Object.assign(new Error("script bearing pack requires confirmation"), { code: "script-confirm-required", status: 400 }),
+    );
+    assert.equal(confirm.body.code, "script-confirm-required");
   } finally {
     console.error = log;
   }
