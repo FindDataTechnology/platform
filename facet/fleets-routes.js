@@ -22,7 +22,7 @@ import { Router } from "express";
 import { createFleetDatabase, staleSourceOf, mergeStructure, parentChainHasCycle } from "./fleets-db.js";
 import { parseFleetTemplate } from "../server/fleet-template.js";
 import { EDGE_KINDS } from "../server/fleet-orchestration.js";
-import { validateSelections } from "./run-domain-client.js";
+import { validateSelections } from "./run-bridge-client.js";
 import {
   listWaves,
   getWaveLedger,
@@ -623,7 +623,16 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     if (req.query?.surface === "share" && !fleet.consoleSlug) return res.status(404).json({ error: "Not published" });
     const surface = req.query?.surface === "share" ? "share" : "platform";
     const view = buildFleetConsoleView({ db, fleet, surface, registry });
-    res.json(await overlayRunBlocks({ view, fleet, runClient }));
+    try {
+      res.json(await overlayRunBlocks({ view, fleet, runClient }));
+    } catch (err) {
+      // overlay degradation: the org view is still useful without run facts.
+      // A client-method mismatch / network failure must reach the browser as a
+      // structured absence, not as an unhandled rejection (which on Node 25
+      // would kill the whole facet process — see unify-facet-run-domain-clients).
+      console.error("[fleets] run overlay failed:", err?.message ?? err);
+      res.json({ ...view, runDomain: { linked: false, reason: "overlay_unavailable" } });
+    }
   });
 
   // Reverse lookup for the source document (facet-fleet-iteration-depth D5):

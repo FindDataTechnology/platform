@@ -48,6 +48,7 @@ import { createRunBridgeClient } from "./run-bridge-client.js";
 import { machineSurfaceGuard } from "./machine-paths.js";
 import { startExportSchedule, plazaExportState } from "./plaza-export-schedule.js";
 import { getAgentEntries as getBridgeAgentEntries } from "../registry-bridge.js";
+import { installProcessGuards } from "../gateway/process-guards.js";
 
 const PORT = Number(process.env.PORT || 8080);
 const DATA_ROOT = process.env.FACET_DATA_ROOT || process.env.DATA_ROOT || path.resolve("data");
@@ -110,6 +111,9 @@ const creatorGroups = splitGroups(process.env.PACK_CREATOR_GROUPS, "creators");
 const adminGroups = splitGroups(process.env.ADMIN_GROUPS, "");
 
 const app = express();
+// Same process-survival backstop as the gateway (unify-facet-run-domain-clients):
+// a leaked unhandled rejection must be logged, not kill the facet service.
+installProcessGuards();
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
 // add-packaged-skills D2: publishes may carry inline skill packages (~21MiB
