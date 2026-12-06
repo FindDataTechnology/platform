@@ -23,8 +23,10 @@ function fakeIo(store = {}) {
   return {
     store,
     async writePage(coord, marker) {
-      const root = (store[coord.root] ??= {});
-      (root[coord.project] ??= []).push(marker);
+      store[coord.root] ??= {};
+      const root = store[coord.root];
+      root[coord.project] ??= [];
+      root[coord.project].push(marker);
       return `${coord.project}/notes/${marker}.md`;
     },
     async readDigest(coord, _marker) {

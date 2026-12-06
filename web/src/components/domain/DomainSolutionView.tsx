@@ -364,7 +364,7 @@ export function DomainSolutionView({
           <Block title={zh ? "三步解法" : "Three steps to the outcome"} className="lg:col-span-7">
             <ol data-testid="domain-solves">
               {solves.map((s, i) => (
-                <li key={`${i}-${s.step.zh || s.step.en}`} className="border-t border-border py-3 first:border-t-0 first:pt-0">
+                <li key={s.step.zh || s.step.en} className="border-t border-border py-3 first:border-t-0 first:pt-0">
                   <div className="flex items-baseline gap-3.5 leading-7">
                     <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border border-primary font-mono text-[0.68rem] text-primary">{i + 1}</span>
                     <span>{pick(s.step.zh, s.step.en)}</span>
@@ -408,10 +408,10 @@ export function DomainSolutionView({
         {(d.faces && d.faces.length > 0) ? (
           <Block title={zh ? "入口" : "Entry points"} className="lg:col-span-7">
             <div className="flex flex-wrap gap-2">
-              {d.faces.map((f: { kind: string; url?: string; verified_at?: string }, i) => (
+              {d.faces.map((f: { kind: string; url?: string; verified_at?: string }) => (
                 f.url ? (
                   <a
-                    key={i}
+                    key={`${f.kind}:${f.url}`}
                     href={f.url}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -421,7 +421,7 @@ export function DomainSolutionView({
                     ↗
                   </a>
                 ) : (
-                  <span key={i} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[0.82rem] text-muted-foreground">
+                  <span key={`${f.kind}:off`} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[0.82rem] text-muted-foreground">
                     {faceLabel(f.kind, zh)}
                   </span>
                 )

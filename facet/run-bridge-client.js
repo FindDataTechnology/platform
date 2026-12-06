@@ -156,8 +156,9 @@ export function createRunBridgeClient({
         const { done, value } = await reader.read();
         if (done) break;
         buf += dec.decode(value, { stream: true });
-        let idx;
-        while ((idx = buf.indexOf("\n\n")) >= 0) {
+        for (;;) {
+          const idx = buf.indexOf("\n\n");
+          if (idx < 0) break;
           const chunk = buf.slice(0, idx);
           buf = buf.slice(idx + 2);
           for (const line of chunk.split("\n")) {

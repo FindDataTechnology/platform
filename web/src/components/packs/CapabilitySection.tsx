@@ -148,9 +148,9 @@ export function CapabilitySection({
         <div className="mt-4" data-testid={`${testId}-unresolved`}>
           <div className="mb-1.5 text-sm font-medium">{t("packPage.capability.unresolvedTitle")}</div>
           <ul className="space-y-1">
-            {unresolved.map((u, i) => (
+            {unresolved.map((u) => (
               <li
-                key={`${u.name}:${u.reason}:${i}`}
+                key={`${u.name}:${u.reason}`}
                 className="flex flex-wrap items-baseline gap-2 rounded-md border border-dashed border-border px-2.5 py-1.5 text-xs"
                 data-testid={`${testId}-unresolved-${u.name}`}
               >

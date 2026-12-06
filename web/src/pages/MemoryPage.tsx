@@ -193,7 +193,7 @@ export function MemoryPage() {
     } finally {
       setLoading(false);
     }
-  }, [layer, tier, scope, since, t]);
+  }, [layer, tier, scope, since]);
 
   useEffect(() => {
     void load();

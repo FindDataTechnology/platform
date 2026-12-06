@@ -175,7 +175,10 @@ function parseArgs(argv) {
     else if (a === "--line") out.line = rest.shift();
     else if (a === "--species") out.species = rest.shift();
     else if (a === "--direct") out.direct = String(rest.shift() ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-    else if (a === "--status") out.showStatus = true;
+    else if (a === "--status") {
+      out.showStatus = true;
+      out.status = true;
+    }
     else if (a === "--json") out.json = true;
     else if (a === "--new") out.fresh = true;
     else if (a === "--set-callback") {
@@ -193,7 +196,6 @@ function parseArgs(argv) {
     else if (a === "--force") out.force = true;
     else if (a === "--oauth-client") out.oauthClient = rest.shift();
     else if (a === "--refresh") out.refresh = true;
-    else if (a === "--status") out.status = true;
     else if (a === "--self-test") out.selfTest = true;
     else if (a === "--server") out.server = rest.shift();
     else if (a === "--auth-url") out.authUrl = rest.shift();

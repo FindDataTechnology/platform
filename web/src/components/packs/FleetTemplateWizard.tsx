@@ -208,8 +208,8 @@ export function FleetTemplateWizard({ pack, onCancel, onDone }: {
                 <div data-testid="fleet-wizard-vacant-missing">
                   <p className="text-xs font-medium">{t("packs.wizard.vacantMissingTitle", { n: vacantSeats.missing.length })}</p>
                   <ul className="text-xs space-y-1">
-                    {vacantSeats.missing.map((s, i) => (
-                      <li key={`m-${i}`} data-testid="fleet-wizard-vacant-missing-item">
+                    {vacantSeats.missing.map((s) => (
+                      <li key={`m-${s.title}:${s.cause}`} data-testid="fleet-wizard-vacant-missing-item">
                         <span className="font-medium">{s.title}</span>
                         <span className="text-muted-foreground"> · {s.cause} · {s.nextStep}</span>
                       </li>
@@ -221,8 +221,8 @@ export function FleetTemplateWizard({ pack, onCancel, onDone }: {
                 <div data-testid="fleet-wizard-vacant-conflicts">
                   <p className="text-xs font-medium">{t("packs.wizard.vacantConflictTitle", { n: vacantSeats.conflicts.length })}</p>
                   <ul className="text-xs space-y-1">
-                    {vacantSeats.conflicts.map((s, i) => (
-                      <li key={`c-${i}`} data-testid="fleet-wizard-vacant-conflict-item">
+                    {vacantSeats.conflicts.map((s) => (
+                      <li key={`c-${s.title}:${s.occupied}`} data-testid="fleet-wizard-vacant-conflict-item">
                         <span className="font-medium">{s.title}</span>
                         <span className="text-muted-foreground"> · {s.cause} · {s.nextStep} · {s.occupied}</span>
                       </li>
