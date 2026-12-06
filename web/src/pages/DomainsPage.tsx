@@ -14,15 +14,6 @@ import { CARD_FIELDS } from "@/lib/cardFields";
 // 路径与类型不变；JSX 仍用同一份声明。
 export { CARD_FIELDS };
 
-const ACCESS: Record<string, { zh: string; en: string }> = {
-  available: { zh: "可直接打开", en: "Open" },
-  stale: { zh: "待复测", en: "Needs re-check" },
-  login: { zh: "需登录", en: "Sign-in" },
-  auth: { zh: "需登录", en: "Sign-in" },
-  tool: { zh: "工具面 / API", en: "Tool face / API" },
-  internal: { zh: "内部", en: "Internal" },
-};
-
 export function DomainsPage() {
   const { t, i18n } = useTranslation();
   const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
@@ -55,15 +46,11 @@ export function DomainsPage() {
   return (
     <PageShell
       data-testid="domains-page"
-      title={zh ? "领域方案" : "Domain solutions"}
-      subtitle={
-        zh
-          ? "每个规划中的领域一条入口，按产品线分组。「能否直接用」按浏览器真实访问方式标注；工具面/API 是给 agent 调用的接口，最快用一句话在 demo 沙箱试。"
-          : "Each planned domain as one entry, grouped by product line. Access is labeled by what a browser really gets; Tool face / API cards are agent-callable — try them in one line at the demo sandbox."
-      }
+      title={t("facetDomains.title")}
+      subtitle={t("facetDomains.subtitle")}
     >
       {err ? (
-        <p className="text-sm text-muted-foreground">{zh ? "领域目录暂时不可用。" : "The domain catalog is unavailable right now."}</p>
+        <p className="text-sm text-muted-foreground">{t("facetDomains.errorLoad")}</p>
       ) : !data ? (
         <SkeletonList rows={3} />
       ) : (
@@ -110,7 +97,6 @@ export function DomainsPage() {
                 {g.items.map((d) => {
                   const cls = cardEvidenceState(d);
                   const clickable = cls === "available" || cls === "login" || cls === "stale";
-                  const badge = ACCESS[cls] ?? ACCESS.login!;
                   const isGreen = cls === "available";
                   const body = (
                     <>
@@ -145,12 +131,12 @@ export function DomainsPage() {
                           is the reverse of a capability's `used_by`. */}
                       {d.faces?.length ? (
                         <span className="font-mono text-[0.68rem] text-muted-foreground">
-                          {zh ? "对外形态" : "Faces"}: {d.faces.map((f) => f.kind).join(" · ")}
+                          {t("domainsPage.list.facesLabel")}: {d.faces.map((f) => f.kind).join(" · ")}
                         </span>
                       ) : null}
                       {d.uses?.length ? (
                         <span className="font-mono text-[0.68rem] text-muted-foreground">
-                          {zh ? `用到 ${d.uses.length} 个能力域` : `${d.uses.length} capability domain(s)`}
+                          {t("domainsPage.list.uses", { count: d.uses.length })}
                         </span>
                       ) : null}
                       <span className="mt-1 flex flex-wrap items-center gap-2 text-xs">
@@ -160,9 +146,9 @@ export function DomainsPage() {
                             button. 28px is a cheap bar to clear. */}
                         <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 ${isGreen ? "border-primary/50 text-foreground" : "border-border text-muted-foreground"}`}>
                           <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${isGreen ? "bg-primary" : "bg-muted-foreground"}`} />
-                          {badge[zh ? "zh" : "en"]}
+                          {t(`facetDomains.access.${cls}`)}
                         </span>
-                        <span className="font-mono text-[0.75rem] text-primary">{zh ? "看完整方案 →" : "Read the solution →"}</span>
+                        <span className="font-mono text-[0.75rem] text-primary">{t("domainsPage.list.readSolution")}</span>
                       </span>
                     </>
                   );

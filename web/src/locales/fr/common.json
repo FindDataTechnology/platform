@@ -7017,7 +7017,16 @@
         "title": "Ce qui est inclus",
         "tools": "OUTILS"
       },
+      "install": {
+        "cellHint": "L'état d'installation de la cellule doit être confirmé dans 壹座.",
+        "loading": "chargement…",
+        "loginHint": "Connectez-vous pour voir l'état d'installation du pack.",
+        "notSubscribed": "non abonné",
+        "subscribed": "abonné",
+        "title": "État d'installation du pack"
+      },
       "lastVerified": "Dernière vérification",
+      "loading": "Chargement…",
       "notVerified": "pas encore vérifié",
       "open": "Ouvrir",
       "openInFacet": "Ouvrir dans Facet",
@@ -7062,6 +7071,11 @@
       "internal": "Interne",
       "login": "Connexion",
       "searchPlaceholder": "Rechercher des domaines…"
+    },
+    "list": {
+      "facesLabel": "Formes",
+      "readSolution": "Lire la solution →",
+      "uses": "{{count}} domaine(s) de capacité"
     },
     "tryInWorkspace": "Essayer dans cet espace de travail"
   },

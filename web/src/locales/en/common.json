@@ -7017,7 +7017,16 @@
         "title": "What is included",
         "tools": "TOOLS"
       },
+      "install": {
+        "cellHint": "Cell install status needs confirmation in 壹座.",
+        "loading": "loading…",
+        "loginHint": "Sign in to view bundle install status.",
+        "notSubscribed": "not subscribed",
+        "subscribed": "subscribed",
+        "title": "Bundle install status"
+      },
       "lastVerified": "Last verified",
+      "loading": "Loading…",
       "notVerified": "not yet verified",
       "open": "Open",
       "openInFacet": "Open in Facet",
@@ -7062,6 +7071,11 @@
       "internal": "Internal",
       "login": "Sign-in",
       "searchPlaceholder": "Search domains…"
+    },
+    "list": {
+      "facesLabel": "Faces",
+      "readSolution": "Read the solution →",
+      "uses": "{{count}} capability domain(s)"
     },
     "tryInWorkspace": "Try in this workspace"
   },

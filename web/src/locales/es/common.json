@@ -7017,7 +7017,16 @@
         "title": "Qué incluye",
         "tools": "HERRAMIENTAS"
       },
+      "install": {
+        "cellHint": "El estado de instalación de la celda debe confirmarse en 壹座.",
+        "loading": "cargando…",
+        "loginHint": "Inicia sesión para ver el estado de instalación del paquete.",
+        "notSubscribed": "no suscrito",
+        "subscribed": "suscrito",
+        "title": "Estado de instalación del paquete"
+      },
       "lastVerified": "Última verificación",
+      "loading": "Cargando…",
       "notVerified": "aún no verificado",
       "open": "Abrir",
       "openInFacet": "Abrir en Facet",
@@ -7062,6 +7071,11 @@
       "internal": "Interno",
       "login": "Iniciar sesión",
       "searchPlaceholder": "Buscar dominios…"
+    },
+    "list": {
+      "facesLabel": "Formas",
+      "readSolution": "Ver la solución →",
+      "uses": "{{count}} dominio(s) de capacidad"
     },
     "tryInWorkspace": "Probar en este espacio de trabajo"
   },

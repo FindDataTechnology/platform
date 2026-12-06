@@ -7017,7 +7017,16 @@
         "title": "含まれるもの",
         "tools": "ツール"
       },
+      "install": {
+        "cellHint": "セルのインストール状況は壹座で確認する必要があります。",
+        "loading": "読み込み中…",
+        "loginHint": "ログインするとパックのインストール状況を確認できます。",
+        "notSubscribed": "未登録",
+        "subscribed": "登録済み",
+        "title": "パックのインストール状況"
+      },
       "lastVerified": "最終確認",
+      "loading": "読み込み中…",
       "notVerified": "未確認",
       "open": "開く",
       "openInFacet": "Facet で開く",
@@ -7062,6 +7071,11 @@
       "internal": "内部",
       "login": "ログイン",
       "searchPlaceholder": "領域を検索…"
+    },
+    "list": {
+      "facesLabel": "対外面",
+      "readSolution": "ソリューションを見る →",
+      "uses": "{{count}} 個のケイパビリティ領域"
     },
     "tryInWorkspace": "このワークスペースで試す"
   },

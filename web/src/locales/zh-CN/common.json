@@ -7017,7 +7017,16 @@
         "title": "包含什么",
         "tools": "工具"
       },
+      "install": {
+        "cellHint": "安装态需到壹座确认。",
+        "loading": "加载中…",
+        "loginHint": "登录后可查看套装安装状态。",
+        "notSubscribed": "未订阅",
+        "subscribed": "已订阅",
+        "title": "套装安装状态"
+      },
       "lastVerified": "上次实测",
+      "loading": "加载中…",
       "notVerified": "尚未实测",
       "open": "打开",
       "openInFacet": "在谦面查看完整方案",
@@ -7062,6 +7071,11 @@
       "internal": "内部",
       "login": "需登录",
       "searchPlaceholder": "搜索领域…"
+    },
+    "list": {
+      "facesLabel": "对外形态",
+      "readSolution": "看完整方案 →",
+      "uses": "用到 {{count}} 个能力域"
     },
     "tryInWorkspace": "在本工作区试"
   },
