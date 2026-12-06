@@ -960,23 +960,21 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
       const out = ((): Partial<State> | undefined => {
       switch (m.type) {
         case "user": {
-          // The optimistic bubble (addUserTurnOptimistic) is still the tail
-          // when the echo lands: yield to it and carry its send clock so the
-          // turn the assistant answers is stamped with the real send time.
-          const tailUser = turns[turns.length - 1];
-          if (tailUser && tailUser.role === "user" && tailUser.text === m.text && tailUser.sentAt != null) {
-            turns[turns.length - 1] = { ...tailUser, text: m.text };
-          } else {
-            turns.push({
-              id: nextId(),
-              role: "user",
-              text: m.text,
-              // The delegation aggregator's summary turn arrives as a user echo
-              // with the taskSummary flag — clients style it task-authored.
-              ...(m.taskSummary ? { taskSummary: true } : {}),
-              sentAt: Date.now(),
-            });
-          }
+          // Every server echo is server truth: push a turn for it. Do NOT
+          // dedupe against a same-text tail — an optimistic bubble never lives
+          // in `turns` (it is the `pendingPrompts` lane, retired separately via
+          // `settlePendingEcho`), so a same-text tail can only be a prior echo,
+          // and two identical consecutive prompts are two real turns whose
+          // collapse would lose one.
+          turns.push({
+            id: nextId(),
+            role: "user",
+            text: m.text,
+            // The delegation aggregator's summary turn arrives as a user echo
+            // with the taskSummary flag — clients style it task-authored.
+            ...(m.taskSummary ? { taskSummary: true } : {}),
+            sentAt: Date.now(),
+          });
           // A new prompt's echo ends any suppression from a prior stop, and
           // an accepted prompt proves the quota has recovered (fresh
           // connection or new budget) — carry the count when the server
