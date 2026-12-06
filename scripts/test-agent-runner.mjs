@@ -2269,8 +2269,8 @@ test("harness dispatch: an unsupported harness fails the cold start structurally
     await h.manager.reconcile();
     await assert.rejects(
       h.manager.turn(entry, "srv-bad", "你好"),
-      (e) => e.code === -32004 && /no-such-harness/.test(e.message),
-      "the cold start surfaces the structured -32004 naming the harness",
+      (e) => e.code === "UNSUPPORTED_HARNESS" && /no-such-harness/.test(e.message),
+      "the preflight rejection surfaces UNSUPPORTED_HARNESS naming the harness",
     );
   } finally {
     await h.close();

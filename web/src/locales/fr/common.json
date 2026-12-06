@@ -4671,7 +4671,9 @@
         "skill": "Compétences",
         "mcp": "Serveurs MCP",
         "bench": "Banc d'essai"
-      }
+      },
+      "filterByPost": "Filtrer par poste",
+      "allPosts": "Tous les postes"
     },
     "searchPlaceholder": "Rechercher des équipes…",
     "searchEmpty": "Aucune équipe correspondante"

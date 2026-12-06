@@ -165,8 +165,9 @@ const isLogtoPublicRequest = (req) => {
 // intercept before the route. Method-precise — a PATCH to the fleet detail is
 // exempt, but a GET/PUT/DELETE to the same path is NOT (a browser still needs a
 // session; the route keeps enforcing via requireOwnedFleet/resolveUser).
-const AUTH_EXEMPT_SERVICE = [
+export const AUTH_EXEMPT_SERVICE = [
   { method: "GET", re: /^\/api\/fleet-bridge\/stream$/ },
+  { method: "GET", re: /^\/api\/fleet-bridge\/run$/ },
   { method: "POST", re: /^\/api\/fleets\/[^/]+\/decisions\/[^/]+\/(approve|reject|reopen|amend)$/ },
   { method: "POST", re: /^\/api\/fleets\/[^/]+\/start$/ },
   { method: "PATCH", re: /^\/api\/fleets\/[^/]+$/ },

@@ -4671,7 +4671,9 @@
         "skill": "Skills",
         "mcp": "MCP servers",
         "bench": "Bench"
-      }
+      },
+      "filterByPost": "Filter by post",
+      "allPosts": "All posts"
     },
     "searchPlaceholder": "Search teams…",
     "searchEmpty": "No matching teams"
