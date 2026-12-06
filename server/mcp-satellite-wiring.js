@@ -147,7 +147,7 @@ export async function startCellSatelliteHost({ patchPath = null, entries = null,
 // keep pointing at one port, otherwise dsh generations split across two sets
 // of children and tool/server identities diverge.
 
-export async function ensureSatelliteHost({ ctx, ...opts }) {
+export async function ensureSatelliteHost({ ctx, logger = console, ...opts }) {
   if (!ctx.mcpSatelliteHosts) ctx.mcpSatelliteHosts = [];
   const hosts = ctx.mcpSatelliteHosts;
   const live = hosts.find((h) => h && h.isStopping?.() !== true);
@@ -155,11 +155,15 @@ export async function ensureSatelliteHost({ ctx, ...opts }) {
     return { host: live, url: live.url, authToken: live.authToken, reason: "reused" };
   }
   // A dead/stopping host's children must be reaped before a new one binds.
+  // A failed reap must be visible (satellite-host-singleton spec: 停止失败可见) —
+  // silently continuing would leave the old children alive under a new host.
   for (const h of hosts) {
-    try { await h.stop?.(); } catch { /* best-effort */ }
+    try { await h.stop?.(); } catch (err) {
+      logger.warn(`[satellite-host] reaping old host failed before rebuild: ${err?.message || err}`);
+    }
   }
   hosts.length = 0;
-  const started = await startCellSatelliteHost(opts);
+  const started = await startCellSatelliteHost({ logger, ...opts });
   if (started.host) {
     // Carry the coordinates on the host itself so a later reuse returns the
     // same port/token the patch was composed against.

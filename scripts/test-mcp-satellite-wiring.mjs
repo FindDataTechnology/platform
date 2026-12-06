@@ -173,3 +173,20 @@ test("ensureSatelliteHost is a singleton per ctx (retry path reuses, never doubl
   assert.notEqual(third.host, first.host);
   await stopAllSatelliteHosts(ctx);
 });
+
+test("ensureSatelliteHost makes a failed old-host reap visible before rebuild", async () => {
+  // Spec (satellite-host-singleton / 停止失败可见): a stop() that throws must
+  // not be silently swallowed — otherwise the old children may stay alive
+  // while a second host binds, which is the very leak this change prevents.
+  const entries = [{ id: "mcp-fleet", name: "@deepseek-ai/dsh-mcp-client", config: stdio("fleet", "server/fleet-mcp.js") }];
+  const warnings = [];
+  const logging = { log() {}, warn(m) { warnings.push(m); }, error() {} };
+  const dead = { isStopping: () => true, stop: async () => { throw new Error("reap boom"); } };
+  const ctx = { mcpSatelliteHosts: [dead] };
+
+  const started = await ensureSatelliteHost({ ctx, entries, poolSize: "2", logger: logging, awaitSatellites: false });
+  assert.ok(started.host, "rebuild still starts a host");
+  assert.ok(warnings.some((w) => w.includes("reap boom")), "stop failure is recorded and visible");
+  assert.equal(ctx.mcpSatelliteHosts.length, 1, "exactly one live host registered after rebuild");
+  await stopAllSatelliteHosts(ctx);
+});
