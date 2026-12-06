@@ -248,6 +248,7 @@ export async function provisionFleetFromTemplate({
       // 「未声明即 null」纪律——装配期交叉闸已经判过生效值，这里只搬声明值。
       concurrency: Number.isInteger(r.member.concurrency) ? r.member.concurrency : null,
       workbench: r.member.workbench ?? null,
+      harness: r.member.harness ?? null,
     });
   }
 
@@ -440,6 +441,7 @@ export async function upgradeFleetFromTemplate({
       inputPolicy: r.member.inputPolicy ?? null,
       concurrency: Number.isInteger(r.member.concurrency) ? r.member.concurrency : null,
       workbench: r.member.workbench ?? null,
+      harness: r.member.harness ?? null,
     });
     added.push(r.member.ref);
   }
