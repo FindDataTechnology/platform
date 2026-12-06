@@ -15,7 +15,7 @@ try {
   console.error("fd-knowledge is not installed in this checkout");
   process.exit(1);
 }
-if (actual !== expected) {
+if (actual !== expected.replace(/^[~^=v]/, "")) {
   console.error(`VERSION MISMATCH: installed ${actual}, pinned ${expected}`);
   process.exit(1);
 }
