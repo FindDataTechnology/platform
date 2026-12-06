@@ -67,7 +67,7 @@ function deriveConsoleSlug(db, fleet) {
 // mirroring the platform's buildConsoleViewModel. Run-domain blocks (kpi,
 // spend, stream, wave) are returned absent with reason; the overlayRunBlocks
 // pass will replace them with run-domain data when linked.
-function buildFleetConsoleView({ db, fleet, surface, registry = null }) {
+export function buildFleetConsoleView({ db, fleet, surface, registry = null }) {
   const now = Date.now();
   const members = db.listMembers(fleet.id);
   const edges = db.listEdges(fleet.id);
@@ -97,8 +97,6 @@ function buildFleetConsoleView({ db, fleet, surface, registry = null }) {
   // Decisions is MERGED: local org block, overlaid with run-domain data when linked.
   const MERGED_BLOCKS = new Set(["decisions"]);
   // Run-domain blocks: absent locally, overlaid by overlayRunBlocks.
-  const RUN_OWNED_BLOCKS = new Set(["kpi", "spend", "stream", "wave"]);
-
   // Build member view objects (simplified for facet — no runtime data).
   const memberViews = members.map((m) => {
     const kind = m.targetKind ?? null;
