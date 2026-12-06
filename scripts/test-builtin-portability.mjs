@@ -30,6 +30,11 @@ test("NEGATIVE: a portable builtin is not a hit", () => {
   assert.deepEqual(builtinPortabilityHits({ ...BASE, mcpServers: [{ registryName: "chatwoot" }] }), []);
 });
 
+test("NEGATIVE: a pack declaring only the platform host does not hit", () => {
+  const hits = builtinPortabilityHits({ ...BASE, harnesses: ["dsh"], mcpServers: [{ registryName: "fleet" }] });
+  assert.deepEqual(hits, []);
+});
+
 test("explicit third-party install targets are named", () => {
   const hits = builtinPortabilityHits({ ...BASE, harnesses: ["claude-code"], mcpServers: [{ registryName: "fleet" }] });
   assert.equal(hits.length, 1);
