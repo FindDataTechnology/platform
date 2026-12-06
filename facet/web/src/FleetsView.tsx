@@ -739,7 +739,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                 <ul className="divide-y divide-border/60" data-testid="facet-fleet-members">
                   {detail.members.map((m) => {
                     const editorOpen = editingMember === m.id;
-                    const canEdit = true;
+                    const canEdit = detail.fleet.origin !== "platform";
                     return (
                       <li key={m.id} className="py-2 first:pt-0 last:pb-0" data-testid={`facet-fleet-member-${m.id}`}>
                         <div className="flex items-center justify-between gap-3">

@@ -36,7 +36,7 @@ test("P0#1: tool delivery task has deliveryMode='manual-delivery'", () => {
 
 test("P0#1: edge task without deliveryMode is NOT marked (negative control)", () => {
   const edgeTask = { state: "done", sourceTag: { memberId: "m1" } };
-  const shouldMark = edgeTask.state === "done" && edgeTask.deliveryMode && edgeTask.deliveryMode !== "edge";
+  const shouldMark = Boolean(edgeTask.state === "done" && edgeTask.deliveryMode && edgeTask.deliveryMode !== "edge");
   assert.equal(shouldMark, false, "task without deliveryMode must not be marked (conservative)");
 });
 

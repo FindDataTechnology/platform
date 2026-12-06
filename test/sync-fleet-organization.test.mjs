@@ -38,7 +38,7 @@ test("every org dimension has an authority declaration, and run-domain dims are 
 
 test("pairKey is stable and null for empty components", () => {
   assert.equal(pairKey("alice@example.com", "packA"), "alice@example.com|packA");
-  assert.equal(pairKey("Alice@Example.com", "PACKA"), "alice@example.com|packA", "lowercases owner and pack");
+  assert.equal(pairKey("Alice@Example.com", "PACKA"), "alice@example.com|PACKA", "lowercases owner (pack ids are case-sensitive)");
   assert.equal(pairKey("", "packA"), null);
   assert.equal(pairKey("alice", ""), null);
   assert.equal(pairKey(null, "packA"), null);
