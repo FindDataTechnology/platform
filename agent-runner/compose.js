@@ -42,6 +42,8 @@ import {
   writeToolFacePatch,
   PUBLIC_FACING_DENIED_TOOLS,
   isPublicFace,
+  loadResidentCapabilityWindow,
+  residentViewEnabled,
 } from "../dsh-profile.js";
 // The deploy gate's shape definition, re-checked here before pinning
 // (add-deployment-secrets: one definition, two enforcement points — the
@@ -772,7 +774,30 @@ export async function materializePackHome({ homeRoot, packId: _packId, memberSpe
       memberMap[server] = [...leafs];
       union[server] = [...new Set([...(union[server] ?? []), ...leafs])];
     }
-    if (Object.keys(memberMap).length) byPreset[presetId] = { mcpTools: memberMap };
+    if (Object.keys(memberMap).length) {
+      const face = { mcpTools: memberMap };
+      // Resident capability window (deliver-capability-scoped-views 5.3):
+      // pack.needs ∩ this role's effective face. Same pattern as the cell
+      // (dsh-profile.js packPersonaToolFaces). Needs rides the descriptor;
+      // when absent the face is unchanged. A catalog failure logs the fact
+      // and keeps tool-level trim — never a refusal, never a silent widening.
+      const descriptor = spec.entry.metadata;
+      if (residentViewEnabled() && Array.isArray(descriptor.needs) && descriptor.needs.length) {
+        const serverAccess = JSON.stringify(
+          Object.entries(memberMap).map(([server, granted]) => ({ server, tools: granted })),
+        );
+        const resident = await loadResidentCapabilityWindow({
+          serverAccess,
+          needs: descriptor.needs,
+          packUsed: descriptor.needs,
+          agentId: descriptor.agentId,
+          cacheKey: `${descriptor.packId}@${descriptor.version ?? "?"}:${descriptor.agentId}:${descriptor.needs.join(",")}`,
+        });
+        if (resident?.ok) face.capabilities = resident.ids;
+        else if (resident) console.warn(`[agent-runner] capabilityResident: unavailable (${resident.reason})`);
+      }
+      byPreset[presetId] = face;
+    }
   }
   writeToolFilterPatch(
     Object.keys(union).length || Object.keys(byPreset).length ? { mcpTools: union, byPreset } : null,
