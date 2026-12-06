@@ -265,6 +265,13 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("platform.locale", "zh-CN"));
   // The facet stand-in is shared state across specs: start every test clean.
   await resetFacetStub();
+  // The cell's install store is shared across specs too (pack-declared-surfaces
+  // and others install surface packs); wipe it so "not installed yet" measures
+  // THIS test, not a prior file's leftover install.
+  const mine = await page.request.get("/api/mypacks").then((r) => r.json());
+  for (const p of mine.packs ?? []) {
+    await page.request.delete(`/api/mypacks/${p.packId}?force=1`).catch(() => {});
+  }
 });
 
 // Install the gateway mock and return its state, so a test can seed the
