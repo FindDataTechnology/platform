@@ -89,6 +89,9 @@ test("六个运行时字段齐全的模板通过校验，装台后逐字段相�
       db,
       catalogAgentIds: () => new Set(),
       resolveExisting: () => true,
+      // carry-member-harness 3.1: the landing host's catalog — this host executes
+      // claude-code (FULL_RUNTIME's harness), nothing else.
+      getHarness: (id) => (id === "claude-code" ? { id, execute: true } : null),
       reconcile: async () => {},
       syncMemoryPolicy: async () => ({ ok: true, action: "skipped" }),
     },
@@ -98,6 +101,63 @@ test("六个运行时字段齐全的模板通过校验，装台后逐字段相�
   for (const field of MEMBER_RUNTIME_FIELDS) {
     assert.deepEqual(landed[field], FULL_RUNTIME[field], `provision carried ${field}`);
   }
+});
+
+test("宿主不可执行 harness → 置空并在结果点名该岗", async () => {
+  const db = createFleetDatabase({ file: path.join(tmpRoot, `f-degraded-${Date.now()}.db`) });
+  const out = await provisionFleetFromTemplate({
+    packId: "pack_harness_degraded",
+    version: "1.0.0",
+    manifest: manifestWith({ harness: "acp-claude-code" }),
+    ownerEmail: "owner@test",
+    deps: {
+      db,
+      catalogAgentIds: () => new Set(),
+      resolveExisting: () => true,
+      getHarness: () => null, // this host does not execute anything
+      reconcile: async () => {},
+      syncMemoryPolicy: async () => ({ ok: true, action: "skipped" }),
+    },
+  });
+  assert.equal(out.ok, true, out.error);
+  const landed = db.listMembers(out.fleet.id).find((x) => x.title === "CEO");
+  assert.equal(landed.harness, null, "harness must not land on a non-executing host");
+  assert.equal(out.degraded?.length, 1, "one degraded post reported");
+  assert.equal(out.degraded[0].ref, "ceo");
+  assert.equal(out.degraded[0].harness, "acp-claude-code");
+  assert.match(out.degraded[0].reason, /execute/);
+});
+
+test("未声明 harness 的成员不产生降级记录", async () => {
+  const db = createFleetDatabase({ file: path.join(tmpRoot, `f-plain-${Date.now()}.db`) });
+  const out = await provisionFleetFromTemplate({
+    packId: "pack_harness_plain",
+    version: "1.0.0",
+    manifest: manifestWith({}),
+    ownerEmail: "owner@test",
+    deps: {
+      db,
+      catalogAgentIds: () => new Set(),
+      resolveExisting: () => true,
+      getHarness: () => null,
+      reconcile: async () => {},
+      syncMemoryPolicy: async () => ({ ok: true, action: "skipped" }),
+    },
+  });
+  assert.equal(out.ok, true, out.error);
+  const landed = db.listMembers(out.fleet.id).find((x) => x.title === "CEO");
+  assert.equal(landed.harness, null);
+  assert.deepEqual(out.degraded, []);
+});
+
+test("harness 形状闸：空串/超 64 字符被拒并点名，合法 id 放行", () => {
+  for (const bad of ["", " ".repeat(65), 42, {}]) {
+    const parsed = parseFleetTemplate(manifestWith({ harness: bad }));
+    assert.equal(parsed.ok, false, `harness ${JSON.stringify(bad)} must refuse`);
+    assert.match(parsed.error, /harness/);
+  }
+  assert.equal(parseFleetTemplate(manifestWith({ harness: "acp-claude-code" })).ok, true);
+  assert.equal(parseFleetTemplate(manifestWith({ harness: null })).ok, true);
 });
 
 test("拼错的键（modle）被拒，错误里含该键名", () => {
