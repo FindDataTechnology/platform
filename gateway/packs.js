@@ -68,7 +68,7 @@ function withResolvedReferences(manifest, serverIndex) {
     }),
   };
 }
-import { getHarness } from "../lib/harness-catalog.js";
+import { getHarness, sameHarness, canonicalHarnessId } from "../lib/harness-catalog.js";
 import * as connectorBindingsModule from "../connector-bindings.js";
 import { mintDeploymentBindings, mintableBindings, pruneDeploymentBindings } from "../deployment-bindings.js";
 import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
@@ -2966,6 +2966,7 @@ export function registerPackRoutes(app, {
     // its adapter set; a harness the runner cannot host would fail every
     // cold start there. Degrades open when the runner's harness set is
     // unknowable (scheduler unarmed, board unreachable, older runner image).
+    let harnessVerified = true; // verified by default; set to false in the catch
     {
       const requestedHarness = new Map();
       for (const agent of version.manifest.agents ?? []) {
@@ -2983,15 +2984,24 @@ export function registerPackRoutes(app, {
           const hosted = harnessRunnerId ? board?.runners?.[harnessRunnerId]?.harness : null;
           if (Array.isArray(hosted)) {
             for (const [agentId, harnessName] of requestedHarness) {
-              if (!hosted.includes(harnessName)) {
+              // Canonicalized comparison (canonicalize-harness-names): the
+              // deploy gate must not assume catalog id === runner-side name.
+              // Both sides are normalized through canonicalHarnessId.
+              const verdict = hosted.some((h) => sameHarness(h, harnessName).same);
+              if (!verdict) {
+                // Error message shows both spaces: runner-side name [catalog id]
+                const hostedDisplay = hosted.map((h) => {
+                  const canonical = canonicalHarnessId(h);
+                  return canonical ? `${h} [${canonical}]` : h;
+                });
                 return res.status(400).json({
-                  error: `harnesses.${agentId}: harness '${harnessName}' is not hosted by runner '${harnessRunnerId}' (hosted: ${hosted.join(", ") || "none"})`,
+                  error: `harnesses.${agentId}: harness '${harnessName}' is not hosted by runner '${harnessRunnerId}' (hosted: ${hostedDisplay.join(", ") || "none"})`,
                   code: "HARNESS_NOT_HOSTED",
                 });
               }
             }
           }
-        } catch { /* board unreachable → degrade open */ }
+        } catch { /* board unreachable → degrade open */ harnessVerified = false; }
       }
     }
 
@@ -3281,6 +3291,10 @@ export function registerPackRoutes(app, {
         ...(secretDisplay[d.agentId] ? { secretRefs: secretDisplay[d.agentId] } : {}),
       })),
       billing,
+      // Harness verification (fail-fast-unsupported-harness): "verified" when
+      // the runner's harness set was checked and all requested harnesses are
+      // hosted; "unverified" when the board was unreachable (degrade open).
+      harnessVerification: harnessVerified,
       // The deployer's own sub2api key ids this deploy actually minted — the
       // server-side truth an accounting caller records instead of guessing
       // from a name/delta (a user can create a same-named key). Absent when
