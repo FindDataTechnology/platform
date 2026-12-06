@@ -549,7 +549,11 @@
       "newChatHint": "Se inicia en un chat nuevo"
     },
     "loadingEarlier": "Cargando…",
-    "backToBottom": "Volver abajo"
+    "backToBottom": "Volver abajo",
+    "trialContext": "(es) From",
+    "trialContextLine": "(es) Trial source",
+    "trialToBuild": "(es) Keep building from this",
+    "trialClearContext": "(es) Clear"
   },
   "turn": {
     "assistantName": "{{assistant}}",

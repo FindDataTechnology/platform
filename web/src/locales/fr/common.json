@@ -549,7 +549,11 @@
       "newChatHint": "Commence dans une nouvelle discussion"
     },
     "loadingEarlier": "Chargement…",
-    "backToBottom": "Revenir en bas"
+    "backToBottom": "Revenir en bas",
+    "trialContext": "(fr) From",
+    "trialContextLine": "(fr) Trial source",
+    "trialToBuild": "(fr) Keep building from this",
+    "trialClearContext": "(fr) Clear"
   },
   "turn": {
     "assistantName": "{{assistant}}",

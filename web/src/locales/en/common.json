@@ -549,7 +549,11 @@
       "newChatHint": "Starts in a new chat"
     },
     "loadingEarlier": "Loading…",
-    "backToBottom": "Back to bottom"
+    "backToBottom": "Back to bottom",
+    "trialContext": "From",
+    "trialContextLine": "Trial source",
+    "trialToBuild": "Keep building from this",
+    "trialClearContext": "Clear"
   },
   "turn": {
     "assistantName": "{{assistant}}",
