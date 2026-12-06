@@ -320,7 +320,7 @@ export function DomainSolutionView({
   const cls = cardEvidenceState(d);
   const isAvailable = cls === "available";
   const canLink = isAvailable && (d.access === "public" || d.access === "login");
-  const statusLabel = isAvailable ? t("facetDomains.access.available") : cls === "stale" ? t("facetDomains.access.stale") : cls === "internal" ? t("facetDomains.access.internal") : t("facetDomains.access.login");
+  const statusLabel = isAvailable ? t("facetDomains.access.available") : cls === "stale" ? t("facetDomains.access.stale") : cls === "internal" ? t("facetDomains.access.internal") : cls === "web" ? t("facetDomains.access.web") : cls === "none" ? t("facetDomains.access.none") : cls === "unknown" ? t("facetDomains.access.unknown") : t("facetDomains.access.login");
   const agent = d.demo?.agent;
   const sample = d.demo?.sample;
   const declaredSource = d.demo?.expected?.source

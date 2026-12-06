@@ -34,9 +34,9 @@ export function DomainsView() {
   }, [nonce]);
 
   const retry = () => { setData(null); setNonce((n) => n + 1); };
-  // cls 里 available/login/tool/internal/stale 各自一义，auth 与 login 同义。
+  // cls 里 available/login/tool/internal/stale/web/none/unknown 各自一义，auth 与 login 同义。
   const accessLabel = (cls: string) =>
-    t(`facetDomains.access.${cls === "available" || cls === "tool" || cls === "internal" || cls === "stale" ? cls : "login"}`);
+    t(`facetDomains.access.${cls === "available" || cls === "tool" || cls === "internal" || cls === "stale" || cls === "web" || cls === "none" || cls === "unknown" ? cls : "login"}`);
   const pick = (z: string, e?: string) => (zh ? z : e || z);
   const writeFilter = (nextStatus: string, nextQuery: string) => {
     const url = new URL(window.location.href);
@@ -112,7 +112,7 @@ export function DomainsView() {
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {g.items.map((d) => {
               const cls = cardEvidenceState(d);
-              const clickable = cls === "available" || cls === "login" || cls === "stale";
+              const clickable = cls === "available" || cls === "login" || cls === "stale" || cls === "web";
               const isGreen = cls === "available";
               const body = (
                 <>

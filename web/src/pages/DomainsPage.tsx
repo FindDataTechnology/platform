@@ -21,6 +21,8 @@ const ACCESS: Record<string, { zh: string; en: string }> = {
   auth: { zh: "需登录", en: "Sign-in" },
   tool: { zh: "工具面 / API", en: "Tool face / API" },
   internal: { zh: "内部", en: "Internal" },
+  web: { zh: "可直接打开", en: "Open" },
+  none: { zh: "无公开入口", en: "No public entry" },
 };
 
 export function DomainsPage() {
@@ -105,8 +107,8 @@ export function DomainsPage() {
               <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {g.items.map((d) => {
                   const cls = cardEvidenceState(d);
-                  const clickable = cls === "available" || cls === "login" || cls === "stale";
-                  const badge = ACCESS[cls] ?? ACCESS.login!;
+                  const clickable = cls === "available" || cls === "login" || cls === "stale" || cls === "web";
+                  const badge = ACCESS[cls] ?? { zh: "未知访问方式", en: "Unknown access" };
                   const isGreen = cls === "available";
                   const body = (
                     <>

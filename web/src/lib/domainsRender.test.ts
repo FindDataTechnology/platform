@@ -121,6 +121,20 @@ test("cardEvidenceState: available ∧ fresh → access-based", () => {
   }, now), "tool");
 });
 
+test("cardEvidenceState: web/none/unknown access values keep their own badge, auth folds to login", () => {
+  const now = Date.parse("2026-11-29T12:00:00Z");
+  const fresh = { present: true, checked_at: "2026-11-29T00:00:00Z", public_ok: true, click_ok: true, reset_ok: true, fresh: true };
+  const d = (access: string | undefined) => cardEvidenceState({
+    status: { kind: "available", last_verified: "2026-11-29", time_to_try_sec: 60 },
+    access, visibility: "public", evidence: fresh,
+  }, now);
+  assert.equal(d("web"), "web");
+  assert.equal(d("none"), "none");
+  assert.equal(d("auth"), "login");
+  assert.equal(d("bogus"), "unknown");
+  assert.equal(d(undefined), "unknown");
+});
+
 test("cardEvidenceState: available ∧ stale → stale", () => {
   const now = Date.parse("2026-11-29T12:00:00Z");
   const stale = { present: true, checked_at: "2026-11-20T00:00:00Z", public_ok: true, click_ok: true, reset_ok: true, fresh: false };
