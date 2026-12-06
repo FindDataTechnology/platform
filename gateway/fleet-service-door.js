@@ -19,7 +19,7 @@
 import { secretMatches } from "../server/auth.js";
 
 export const FLEET_SERVICE_PATH_RE =
-  /^\/api\/(fleet-bridge\/(stream|run)|fleets\/[^/]+\/decisions\/[^/]+\/(approve|reject|reopen|amend)|fleets\/[^/]+\/start|fleets\/[^/]+)$/;
+  /^\/api\/(fleet-bridge\/(stream|run)|fleets\/[^/]+\/decisions\/[^/]+\/(approve|reject|reopen|amend)|fleets\/[^/]+\/orchestration\/apply|fleets\/[^/]+\/start|fleets\/[^/]+)$/;
 
 export const FLEET_SERVICE_TOKEN_HEADER = "x-facet-token";
 export const FLEET_SERVICE_OWNER_HEADER = "x-facet-owner";

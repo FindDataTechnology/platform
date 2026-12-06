@@ -267,7 +267,14 @@ export function DomainSolutionView({
   const cls = cardEvidenceState(d);
   const isAvailable = cls === "available";
   const canLink = isAvailable && (d.access === "public" || d.access === "login");
-  const statusLabel = isAvailable ? t("facetDomains.access.available") : cls === "stale" ? t("facetDomains.access.stale") : cls === "internal" ? t("facetDomains.access.internal") : t("facetDomains.access.login");
+  const statusLabel = isAvailable ? t("facetDomains.access.available")
+    : cls === "stale" ? t("facetDomains.access.stale")
+    : cls === "internal" ? t("facetDomains.access.internal")
+    : d.access === "web" ? t("facetDomains.access.web")
+    : d.access === "none" ? t("facetDomains.access.none")
+    : d.access === "tool" ? t("facetDomains.access.tool")
+    : ["public", "login", "auth"].includes(d.access ?? "") ? t("facetDomains.access.login")
+    : t("facetDomains.access.unknown");
   const agent = d.demo?.agent;
   const sample = d.demo?.sample;
   const heroOutput = sample
@@ -403,8 +410,9 @@ export function DomainSolutionView({
         ) : null}
 
         {/* 2.2: `uses`（能力域，反向投影与能力卡 used_by 互查）。无使用能力时
-            渲染 uses_reason 说明，不留空壳。 */}
-        {(dossier?.uses || dossier?.uses_reason) ? (
+            渲染 uses_reason 说明，不留空壳。`uses=[]` 是 truthy，外层守卫必须按
+            length 判，否则空数组会渲染出空标题空列表。 */}
+        {(dossier?.uses?.length || dossier?.uses_reason) ? (
           <Block title={zh ? "用到哪些能力域" : "Capability domains in use"} className="lg:col-span-5">
             {dossier.uses && dossier.uses.length ? (
               <ul className="space-y-1 text-[0.88rem] leading-7">

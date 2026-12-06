@@ -10,8 +10,10 @@
 //   · organization only — no dispatch, no runner, no turn. The console view
 //     model always carries `executor: null` and its posts are `vacant`
 //     ("no executor attached"), never a runtime status (spec: 只管不跑).
-//   · `origin` decides writability — a fleet mirrored from the platform
-//     ('platform') answers 409 for every write, with the reason in the body.
+//   · `origin` is retired: the platform-mirrored read-only copy had no writer,
+//     so the dimension is gone (sync-fleet-organization 4.1 option 1). Every
+//     fleet is a facet-authoritative organization whose run-domain-owned
+//     dimensions are FORWARDED to the run domain or refused honestly.
 //   · the shared console view model is the same wire shape the 壹座 console
 //     serves, so the same TeamConsole/ConsoleBody renderers mount unchanged.
 
@@ -21,6 +23,7 @@ import { createFleetDatabase, staleSourceOf, mergeStructure, parentChainHasCycle
 import { parseFleetTemplate } from "../server/fleet-template.js";
 import { EDGE_KINDS } from "../server/fleet-orchestration.js";
 import { validateSelections } from "./run-domain-client.js";
+import { authorityOf, deploymentOf } from "./fleet-authority.js";
 
 const CONSOLE_SLUG_MAX = 40;
 // Edge kinds the facet can actually express (facet-fleet-staffing D4): the edge
@@ -373,16 +376,70 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       res.status(404).json({ error: "Fleet not found" });
       return null;
     }
-    // D2 origin gate: a platform-mirrored fleet is a read-only copy.
-    if (fleet.origin === "platform") {
-      res.status(409).json({
-        error: "该团队来自平台（origin=platform），谦面只保留只读镜像，不能在谦面修改。请在壹座里管理它，或在本域另建一支团队。",
-        code: "FLEET_ORIGIN_READONLY",
-      });
-      return null;
-    }
     return { user, fleet };
   };
+
+  // ── cross-domain organization authority (sync-fleet-organization) ──────────
+  // A fleet carrying a source pack claims a run-domain counterpart; the run
+  // domain owns members/edges/cadence/decisions/state. A write to one of those
+  // dimensions must forward or be refused — never a local success that leaves
+  // the running team unchanged.
+  const linkedToRunDomain = (fleet) => Boolean(fleet?.sourcePackId);
+
+  const rejectRunDomainOwned = (res, what) =>
+    res.status(409).json({
+      error: `${what}归运行域权威，请在平台（运行域）修改；谦面的组织只是本域镜像，改了不会影响正在跑的团队。`,
+      code: "ORG_AUTHORITY_RUN_DOMAIN",
+      authority: "run-domain",
+    });
+
+  // "deployed?" probe for the read face: a fleet with a source pack but no run-
+  // domain counterpart must read "not-deployed", never "0 / running".
+  async function probeDeployment(fleet) {
+    if (!fleet?.sourcePackId) return { state: "standalone", reason: null };
+    if (!runClient || typeof runClient.fetchRun !== "function") {
+      return { state: "not-deployed", reason: "run_domain_unconfigured" };
+    }
+    const probe = await runClient.fetchRun({ ownerEmail: fleet.ownerEmail, packId: fleet.sourcePackId });
+    return deploymentOf(fleet, probe);
+  }
+
+  // Pair a freshly minted fleet with its run-domain counterpart by casting from
+  // the same pack. Never throws; "not-deployed" is a fact, not an error.
+  async function deploymentAfterCast(client, castArgs, _fleet) {
+    if (!client || typeof client.castFromTemplate !== "function") {
+      return { state: "not-deployed", reason: "run_domain_unconfigured" };
+    }
+    const cast = await client.castFromTemplate(castArgs);
+    return cast.status === "linked" ? { state: "linked" } : { state: "not-deployed", reason: cast.code ?? cast.status };
+  }
+
+  // Forward a cadence change to the run domain's design-mode write face. The
+  // run member is aligned by title (same template, different row ids). Anything
+  // the design door cannot carry is refused by the caller, not silently lost.
+  async function forwardCadence({ fleet, member, cadence, idempotencyKey = null }) {
+    if (!runClient || typeof runClient.applyOrchestration !== "function") {
+      return { ok: false, status: 409, body: { error: "运行域写通道不可用，节奏修改未生效", code: "ORG_AUTHORITY_RUN_DOMAIN", authority: "run-domain" } };
+    }
+    const read = await runClient.read({ ownerEmail: fleet.ownerEmail, packId: fleet.sourcePackId });
+    if (read?.status !== "ok") {
+      return { ok: false, status: read?.status === "unconfigured" ? 409 : 502, body: { error: "运行域不可达，节奏修改未生效", code: "run_domain_unreachable", detail: read?.status ?? null } };
+    }
+    const team = (read.view?.blocks ?? []).find((b) => b.block === "team");
+    const runMembers = team?.data?.members ?? [];
+    const localById = new Map(db.listMembers(fleet.id).map((m) => [m.id, m]));
+    const { member: runMember } = alignMember(member, runMembers, localById);
+    if (!runMember) {
+      return { ok: false, status: 409, body: { error: `运行域里找不到对应岗位「${member.title}」，无法转发节奏修改`, code: "run_member_unaligned" } };
+    }
+    const draft = { mode: "edit", fleet: {}, members: [{ op: "update", ref: runMember.id, cadence }] };
+    const out = await runClient.applyOrchestration({ ownerEmail: fleet.ownerEmail, packId: fleet.sourcePackId, draft, idempotencyKey });
+    if (out.status === "ok") return { ok: true };
+    if (out.status === "conflict") {
+      return { ok: false, status: 409, body: { error: "运行域拒绝了这次修改（草案已漂移），本域未改", code: out.code ?? "run_domain_conflict", detail: out.error ?? null } };
+    }
+    return { ok: false, status: 502, body: { error: "运行域不可用，节奏修改未生效，本域未改", code: "run_domain_unreachable", detail: out.code ?? out.status } };
+  }
 
   // ── read face ─────────────────────────────────────────────────────────────
   router.get("/", (req, res) => {
@@ -422,12 +479,16 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     res.json({ fleets: fleets.map((f) => ({ id: f.id, name: f.name, state: f.state, sourcePackVersion: f.sourcePackVersion ?? null })) });
   });
 
-  router.get("/:id", (req, res) => {
+  router.get("/:id", async (req, res) => {
     const user = resolveUser(req);
     if (!user) return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
     const fleet = db.getFleet(req.params.id);
     if (!canSee(user, fleet)) return res.status(404).json({ error: "Fleet not found" });
-    res.json(fleetDetail({ db, fleet, registry }));
+    res.json({
+      ...fleetDetail({ db, fleet, registry }),
+      deployment: await probeDeployment(fleet),
+      authority: { members: authorityOf("members"), edges: authorityOf("edges"), cadence: authorityOf("cadence"), state: authorityOf("state"), decisions: authorityOf("decisions"), name: authorityOf("name") },
+    });
   });
 
   // ── create ────────────────────────────────────────────────────────────────
@@ -647,6 +708,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       }
       return res.status(200).json({
         ...fleetDetail({ db, fleet: existing, registry }),
+        deployment: await probeDeployment(existing),
         deduped: true,
         ...(stale ? { staleSource: stale } : {}),
       });
@@ -668,8 +730,17 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       orchestration: template.orchestration ?? null,
       sourcePackId: packId,
       sourcePackVersion: resolvedVersion,
+      workspace: template.workspace ?? null,
     });
-    res.status(201).json(fleetDetail({ db, fleet, registry }));
+    // Cast a paired run-domain fleet from the SAME pack (idempotent by (owner,
+    // pack)). Not deploying is a fact, not a failure: report it honestly in the
+    // response and read face so "I minted a team" never reads as "it's running".
+    const deployment = await deploymentAfterCast(
+      runClient,
+      { ownerEmail: user.email, packId, params: req.body?.params, version: resolvedVersion },
+      fleet,
+    );
+    res.status(201).json({ ...fleetDetail({ db, fleet, registry }), deployment });
   });
 
   // ── write face ────────────────────────────────────────────────────────────
@@ -740,7 +811,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
   // A post's declaration edits: cadence, KPI slots, execution harness (a
   // declaration string, any value accepted — the facet never validates an
   // executor), title.
-  router.patch("/:id/members/:memberId", (req, res) => {
+  router.patch("/:id/members/:memberId", async (req, res) => {
     const owned = ownFleet(req, res);
     if (!owned) return;
     const member = db.getMember(req.params.memberId);
@@ -769,6 +840,19 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       }
     }
     if (Number.isFinite(req.body?.sortKey)) updates.sortKey = req.body.sortKey;
+    // Forward cadence to the run domain when linked; other attributes are
+    // run-domain-owned but the design door cannot carry them → honest reject.
+    if (linkedToRunDomain(owned.fleet) && Object.keys(updates).length > 0) {
+      const forwardable = Object.keys(updates).every((k) => k === "cadence");
+      if (!forwardable) return rejectRunDomainOwned(res, "岗位属性/结构");
+      const out = await forwardCadence({
+        fleet: owned.fleet,
+        member,
+        cadence: updates.cadence,
+        idempotencyKey: req.headers?.["x-facet-idempotency-key"] ?? null,
+      });
+      if (!out.ok) return res.status(out.status).json(out.body);
+    }
     // Optimistic lock (facet-fleet-integrity D5): when the caller sends the
     // updatedAt it last saw, a mismatch means someone else changed this post —
     // refuse rather than silently overwrite.
@@ -783,6 +867,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
   router.post("/:id/members", (req, res) => {
     const owned = ownFleet(req, res);
     if (!owned) return;
+    if (linkedToRunDomain(owned.fleet)) return rejectRunDomainOwned(res, "增删岗位");
     const title = typeof req.body?.title === "string" ? req.body.title.trim() : "";
     if (!title) return res.status(400).json({ error: "title is required" });
     const parentId = typeof req.body?.parentId === "string" && req.body.parentId ? req.body.parentId : null;
@@ -809,6 +894,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
   router.delete("/:id/members/:memberId", (req, res) => {
     const owned = ownFleet(req, res);
     if (!owned) return;
+    if (linkedToRunDomain(owned.fleet)) return rejectRunDomainOwned(res, "增删岗位");
     const member = db.getMember(req.params.memberId);
     if (!member || member.fleetId !== owned.fleet.id) return res.status(404).json({ error: "Member not found" });
     res.json(db.deleteMember(member.id));
@@ -819,6 +905,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
   router.post("/:id/edges", (req, res) => {
     const owned = ownFleet(req, res);
     if (!owned) return;
+    if (linkedToRunDomain(owned.fleet)) return rejectRunDomainOwned(res, "增删编排边");
     const kind = typeof req.body?.kind === "string" ? req.body.kind : "";
     if (!EDGE_KINDS.includes(kind)) return res.status(400).json({ error: `unknown edge kind '${kind}' (one of ${EDGE_KINDS.join("|")})` });
     if (!FACET_EDGE_KINDS.includes(kind)) {
@@ -854,6 +941,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
   router.delete("/:id/edges/:edgeId", (req, res) => {
     const owned = ownFleet(req, res);
     if (!owned) return;
+    if (linkedToRunDomain(owned.fleet)) return rejectRunDomainOwned(res, "增删编排边");
     const edge = db.listEdges(owned.fleet.id).find((e) => e.id === req.params.edgeId);
     if (!edge) return res.status(404).json({ error: "Edge not found" });
     res.json(db.deleteEdge(edge.id));

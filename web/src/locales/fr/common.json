@@ -4749,7 +4749,10 @@
       "tool": "Interface d'outils / API",
       "internal": "Interne",
       "available": "Disponible",
-      "stale": "À revérifier"
+      "stale": "À revérifier",
+      "web": "Ouvrir",
+      "none": "Aucune entrée publique",
+      "unknown": "Accès inconnu"
     },
     "errorLoad": "Le catalogue des domaines est indisponible pour le moment.",
     "notFound": "Domaine introuvable.",

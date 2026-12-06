@@ -1,6 +1,6 @@
 {
   "schema": "domains-site/v1",
-  "generatedAt": "2026-11-29T15:40:17+00:00",
+  "generatedAt": "2026-12-06T10:22:29+00:00",
   "lines": [
     {
       "id": "lex",
@@ -157,28 +157,40 @@
             "a_en": "Depends on the channel; the entry is hidden without credentials"
           }
         ],
-        "distinct": {
-          "zh": "唯一按文书口径（法条/决定书/指导案例）检索并把 provenance（stable_id、as_of）原样返回的法律文本面。",
-          "en": "The only legal text face that retrieves by document caliber (statutes/decisions/guiding cases) and returns provenance (stable_id, as_of) verbatim."
-        },
+        "distinct": "唯一按文书口径（法条/决定书/指导案例）检索并把 provenance（stable_id、as_of）原样返回的法律文本面。",
+        "distinct_en": "The only legal text face that retrieves by document caliber (statutes/decisions/guiding cases) and returns provenance (stable_id, as_of) verbatim.",
         "solves": [
           {
-            "problem_zh": "法律检索只给关键词命中，不给文书口径与出处",
-            "problem_en": "Legal search returns only keyword hits, not document caliber or provenance",
-            "evidence_zh": "fd-legal-search-mcp law_search 返回条目含 stable_id、authority、publish_date、content（2026-09-09 实测）",
-            "evidence_en": "fd-legal-search-mcp law_search returns entries with stable_id, authority, publish_date, content (live 2026-09-09)"
+            "step": {
+              "zh": "法律检索只给关键词命中，不给文书口径与出处",
+              "en": "Legal search returns only keyword hits, not document caliber or provenance"
+            },
+            "evidence": {
+              "zh": "fd-legal-search-mcp law_search 返回条目含 stable_id、authority、publish_date、content（2026-09-09 实测）",
+              "en": "fd-legal-search-mcp law_search returns entries with stable_id, authority, publish_date, content (live 2026-09-09)"
+            },
+            "evidence_status": "stale",
+            "evidence_stale_reason": "证据读数日期 2026-09-09,2026-09-09 距 2026-12-06 已 88 天（> 30 天），需重跑或降级为待复测"
           },
           {
-            "problem_zh": "检索结果无法直接引用，需人工回头核对",
-            "problem_en": "Search results cannot be cited directly; manual re-check required",
-            "evidence_zh": "返回字段含 provenance.source、stable_id、as_of，可直接写入引用（domain-catalog.json demo.sample 可核）",
-            "evidence_en": "Returns provenance.source, stable_id, as_of, directly citable (verifiable in domain-catalog.json demo.sample)"
+            "step": {
+              "zh": "检索结果无法直接引用，需人工回头核对",
+              "en": "Search results cannot be cited directly; manual re-check required"
+            },
+            "evidence": {
+              "zh": "返回字段含 provenance.source、stable_id、as_of，可直接写入引用（domain-catalog.json demo.sample 可核）",
+              "en": "Returns provenance.source, stable_id, as_of, directly citable (verifiable in domain-catalog.json demo.sample)"
+            }
           },
           {
-            "problem_zh": "常用检索需反复拼提示词，效率低",
-            "problem_en": "Common searches need repeated prompt assembly, inefficient",
-            "evidence_zh": "fd-text-core 提供检索预设（行政处罚法条款、指导案例等），agent 可直接调用无需拼 prompt（lex MCP 工具列表可核）",
-            "evidence_en": "fd-text-core provides retrieval presets (admin penalty articles, guiding cases etc.); agent calls directly without prompt assembly (lex MCP tool list verifiable)"
+            "step": {
+              "zh": "常用检索需反复拼提示词，效率低",
+              "en": "Common searches need repeated prompt assembly, inefficient"
+            },
+            "evidence": {
+              "zh": "fd-text-core 提供检索预设（行政处罚法条款、指导案例等），agent 可直接调用无需拼 prompt（lex MCP 工具列表可核）",
+              "en": "fd-text-core provides retrieval presets (admin penalty articles, guiding cases etc.); agent calls directly without prompt assembly (lex MCP tool list verifiable)"
+            }
           }
         ],
         "uses": [
@@ -262,9 +274,9 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-11-29T15:40:17+00:00",
+        "checked_at": "2026-12-06T10:23:14+00:00",
         "public_ok": true,
-        "click_ok": true,
+        "click_ok": false,
         "reset_ok": null,
         "fresh": true
       },
@@ -428,28 +440,38 @@
             "a_en": "Depends on the channel; the entry is hidden without credentials"
           }
         ],
-        "distinct": {
-          "zh": "唯一把领域、实体、关系声明为机读本体、且主键与显示列可直接建图的控制台（law-bench domain_units）。",
-          "en": "The only console that declares domains, entities, relations as machine-readable ontology with keys and display columns ready for graphing (law-bench domain_units)."
-        },
+        "distinct": "唯一把领域、实体、关系声明为机读本体、且主键与显示列可直接建图的控制台（law-bench domain_units）。",
+        "distinct_en": "The only console that declares domains, entities, relations as machine-readable ontology with keys and display columns ready for graphing (law-bench domain_units).",
         "solves": [
           {
-            "problem_zh": "同一实体在不同系统字段不同、主键不同，机器读不出它是什么",
-            "problem_en": "Same entity has different fields and keys across systems; machines cannot tell what it is",
-            "evidence_zh": "law-bench domain_units(data-ontology) 返回实体声明含 external_key、kind、tier、keys、display_columns（2026-11-29 实测）",
-            "evidence_en": "law-bench domain_units(data-ontology) returns entity declarations with external_key, kind, tier, keys, display_columns (live 2026-11-29)"
+            "step": {
+              "zh": "同一实体在不同系统字段不同、主键不同，机器读不出它是什么",
+              "en": "Same entity has different fields and keys across systems; machines cannot tell what it is"
+            },
+            "evidence": {
+              "zh": "law-bench domain_units(data-ontology) 返回实体声明含 external_key、kind、tier、keys、display_columns（2026-11-29 实测）",
+              "en": "law-bench domain_units(data-ontology) returns entity declarations with external_key, kind, tier, keys, display_columns (live 2026-11-29)"
+            }
           },
           {
-            "problem_zh": "法律知识图谱与数据本体分离，无共用域控制台",
-            "problem_en": "Legal KG and data ontology separated, no shared domain console",
-            "evidence_zh": "law-bench 控制台同一域列表下同时含 legal-kg 与 data-ontology 实体（domain_list 实测可核）",
-            "evidence_en": "law-bench console lists legal-kg and data-ontology entities under same domain list (domain_list verifiable live)"
+            "step": {
+              "zh": "法律知识图谱与数据本体分离，无共用域控制台",
+              "en": "Legal KG and data ontology separated, no shared domain console"
+            },
+            "evidence": {
+              "zh": "law-bench 控制台同一域列表下同时含 legal-kg 与 data-ontology 实体（domain_list 实测可核）",
+              "en": "law-bench console lists legal-kg and data-ontology entities under same domain list (domain_list verifiable live)"
+            }
           },
           {
-            "problem_zh": "实体缺主键与显示列，无法直接建图",
-            "problem_en": "Entities lack keys and display columns, cannot directly build graph",
-            "evidence_zh": "每个实体声明含 keys（主键元组）与 display_columns（展示列），可直接用于图构建（domain_units 返回可核）",
-            "evidence_en": "Each entity declaration carries keys (primary key tuple) and display_columns, ready for graph building (domain_units return verifiable)"
+            "step": {
+              "zh": "实体缺主键与显示列，无法直接建图",
+              "en": "Entities lack keys and display columns, cannot directly build graph"
+            },
+            "evidence": {
+              "zh": "每个实体声明含 keys（主键元组）与 display_columns（展示列），可直接用于图构建（domain_units 返回可核）",
+              "en": "Each entity declaration carries keys (primary key tuple) and display_columns, ready for graph building (domain_units return verifiable)"
+            }
           }
         ],
         "uses": [
@@ -520,11 +542,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-11-28T13:15:27+00:00",
+        "checked_at": "2026-12-06T10:23:30+00:00",
         "public_ok": false,
         "click_ok": true,
         "reset_ok": null,
-        "fresh": false
+        "fresh": true
       },
       "backing": {
         "kind": "none",
@@ -585,8 +607,8 @@
       "access": "public",
       "intro": "批量情感评分只给分数，复核时找不到依据。你会拿到：按条返回的评分、每条带来源、可按批次回看的页面。",
       "intro_en": "Batch sentiment often returns a score with no way to audit it. You get per-item scores, a source on every result, and batch review.",
-      "state": "surface-only",
-      "externalLinkAllowed": false,
+      "state": "clickable",
+      "externalLinkAllowed": true,
       "dossier": {
         "problem": "批量情感评分往往只给一个分数，不给来源与上下文；要复核某条判断时无从下手。",
         "problem_en": "Batch sentiment scoring often returns a score without source or context; there is no way to audit an individual judgment.",
@@ -676,28 +698,38 @@
             "a_en": "Depends on the channel; the entry is hidden without credentials"
           }
         ],
-        "distinct": {
-          "zh": "唯一批量情感评分把每条结果的来源与批次号原样透出、可在智语页面按批次回查的产品。",
-          "en": "The only batch sentiment product that passes through each result's source and batch ID verbatim, with batch review on the Zhiyu page."
-        },
+        "distinct": "唯一批量情感评分把每条结果的来源与批次号原样透出、可在智语页面按批次回查的产品。",
+        "distinct_en": "The only batch sentiment product that passes through each result's source and batch ID verbatim, with batch review on the Zhiyu page.",
         "solves": [
           {
-            "problem_zh": "批量情感评分只给分数，复核时找不到依据",
-            "problem_en": "Batch sentiment returns only scores; no way to audit individual judgment",
-            "evidence_zh": "fd-sentiment list_scores 返回每条含 text、score、source、batch_id（2026-11-30 实测）",
-            "evidence_en": "fd-sentiment list_scores returns per-item text, score, source, batch_id (live 2026-11-30)"
+            "step": {
+              "zh": "批量情感评分只给分数，复核时找不到依据",
+              "en": "Batch sentiment returns only scores; no way to audit individual judgment"
+            },
+            "evidence": {
+              "zh": "fd-sentiment list_scores 返回每条含 text、score、source、batch_id（2026-11-30 实测）",
+              "en": "fd-sentiment list_scores returns per-item text, score, source, batch_id (live 2026-11-30)"
+            }
           },
           {
-            "problem_zh": "无法按批次回查历史评分",
-            "problem_en": "Cannot review historical scores by batch",
-            "evidence_zh": "智语页面（zhiyu.finddatatech.cloud）按批次展示评分列表，可翻页回查（domain-catalog.json demo.screens 可核）",
-            "evidence_en": "Zhiyu page shows scores grouped by batch with pagination for review (verifiable in domain-catalog.json demo.screens)"
+            "step": {
+              "zh": "无法按批次回查历史评分",
+              "en": "Cannot review historical scores by batch"
+            },
+            "evidence": {
+              "zh": "智语页面（zhiyu.finddatatech.cloud）按批次展示评分列表，可翻页回查（domain-catalog.json demo.screens 可核）",
+              "en": "Zhiyu page shows scores grouped by batch with pagination for review (verifiable in domain-catalog.json demo.screens)"
+            }
           },
           {
-            "problem_zh": "评分结果不带来源，无法判断可信度",
-            "problem_en": "Scores lack source, cannot assess credibility",
-            "evidence_zh": "每条结果强制含 source 字段（上游数据源标识），domain-demo-readiness.json credentials.kind=self_serve 证明机器可读",
-            "evidence_en": "Every result carries mandatory source field (upstream source identifier); domain-demo-readiness.json credentials.kind=self_serve proves machine-readability"
+            "step": {
+              "zh": "评分结果不带来源，无法判断可信度",
+              "en": "Scores lack source, cannot assess credibility"
+            },
+            "evidence": {
+              "zh": "每条结果强制含 source 字段（上游数据源标识），domain-demo-readiness.json credentials.kind=self_serve 证明机器可读",
+              "en": "Every result carries mandatory source field (upstream source identifier); domain-demo-readiness.json credentials.kind=self_serve proves machine-readability"
+            }
           }
         ],
         "uses": [
@@ -781,11 +813,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-11-28T13:15:48+00:00",
+        "checked_at": "2026-12-06T10:23:35+00:00",
         "public_ok": true,
         "click_ok": true,
         "reset_ok": null,
-        "fresh": false
+        "fresh": true
       },
       "backing": {
         "kind": "pack",
@@ -944,28 +976,38 @@
             "a_en": "Depends on the channel; the entry is hidden without credentials"
           }
         ],
-        "distinct": {
-          "zh": "唯一把法律/政务/数据本体三域评测批次聚在一张表、且能按领域单元下钻的评测面。",
-          "en": "The only evaluation face that aggregates legal/gov/ontology batches in one table and drills down by domain unit."
-        },
+        "distinct": "唯一把法律/政务/数据本体三域评测批次聚在一张表、且能按领域单元下钻的评测面。",
+        "distinct_en": "The only evaluation face that aggregates legal/gov/ontology batches in one table and drills down by domain unit.",
         "solves": [
           {
-            "problem_zh": "法律/政务/数据本体三域评测批次散在不同应用，无法一表看全",
-            "problem_en": "Legal/gov/ontology eval batches scattered across apps; cannot see all in one table",
-            "evidence_zh": "law-bench pipeline_list 返回批次含 contract_type、rubric_name、score、n_passed、n_criteria、domain 标识（2026-11-29 实测）",
-            "evidence_en": "law-bench pipeline_list returns batches with contract_type, rubric_name, score, n_passed, n_criteria, domain tag (live 2026-11-29)"
+            "step": {
+              "zh": "法律/政务/数据本体三域评测批次散在不同应用，无法一表看全",
+              "en": "Legal/gov/ontology eval batches scattered across apps; cannot see all in one table"
+            },
+            "evidence": {
+              "zh": "law-bench pipeline_list 返回批次含 contract_type、rubric_name、score、n_passed、n_criteria、domain 标识（2026-11-29 实测）",
+              "en": "law-bench pipeline_list returns batches with contract_type, rubric_name, score, n_passed, n_criteria, domain tag (live 2026-11-29)"
+            }
           },
           {
-            "problem_zh": "无法按领域单元下钻看覆盖",
-            "problem_en": "Cannot drill down by domain unit to see coverage",
-            "evidence_zh": "domain_units 按 domain 分组返回实体与指标覆盖，bench 面可按域筛选（domain-demo-readiness.json code 含 law-bench、fd-bench-web 可核）",
-            "evidence_en": "domain_units returns entities and indicators grouped by domain; bench face filters by domain (verifiable in domain-demo-readiness.json code)"
+            "step": {
+              "zh": "无法按领域单元下钻看覆盖",
+              "en": "Cannot drill down by domain unit to see coverage"
+            },
+            "evidence": {
+              "zh": "domain_units 按 domain 分组返回实体与指标覆盖，bench 面可按域筛选（domain-demo-readiness.json code 含 law-bench、fd-bench-web 可核）",
+              "en": "domain_units returns entities and indicators grouped by domain; bench face filters by domain (verifiable in domain-demo-readiness.json code)"
+            }
           },
           {
-            "problem_zh": "评测结果与应用入口分离，登录后才能用",
-            "problem_en": "Eval results separated from app entry; need login to use",
-            "evidence_zh": "law-bench 控制台根路径 forward_auth 回 401（需鉴权），但 MCP pipeline_list 经网关 M2M 可无人值守求值（gateway_m2m_probe.py 实测）",
-            "evidence_en": "law-bench console root returns 401 (auth required), but MCP pipeline_list via gateway M2M is unattended-queryable (gateway_m2m_probe.py live)"
+            "step": {
+              "zh": "评测结果与应用入口分离，登录后才能用",
+              "en": "Eval results separated from app entry; need login to use"
+            },
+            "evidence": {
+              "zh": "law-bench 控制台根路径 forward_auth 回 401（需鉴权），但 MCP pipeline_list 经网关 M2M 可无人值守求值（gateway_m2m_probe.py 实测）",
+              "en": "law-bench console root returns 401 (auth required), but MCP pipeline_list via gateway M2M is unattended-queryable (gateway_m2m_probe.py live)"
+            }
           }
         ],
         "uses": [
@@ -1036,11 +1078,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-11-28T13:15:59+00:00",
+        "checked_at": "2026-12-06T10:23:39+00:00",
         "public_ok": false,
         "click_ok": true,
         "reset_ok": null,
-        "fresh": false
+        "fresh": true
       },
       "backing": {
         "kind": "pack",
@@ -1103,8 +1145,8 @@
       "access": "tool",
       "intro": "要引一条数据，得自己凑工具、口径和来源。你会拿到：一句话问到的指标值与来源、按系列订阅的告警、与取数同源的看板。先用一句「列出最近的投研数据系列」试。",
       "intro_en": "Getting one citable row means assembling the tool, caliber and source yourself. You get an indicator value with its source in one line, per-series alerts, and dashboards on the same caliber. Try “list the recent research data series”.",
-      "state": "clickable",
-      "externalLinkAllowed": true,
+      "state": "surface-only",
+      "externalLinkAllowed": false,
       "dossier": {
         "problem": "要拿到一条能引用的数据行，通常得自己凑工具、口径和来源三件事；告警与看板又散在别的系统里，无法一句话问到。",
         "problem_en": "Getting one citable data row usually means assembling the tool, the caliber and the source yourself; alerts and dashboards live elsewhere, so you cannot ask in one line.",
@@ -1211,28 +1253,38 @@
             }
           ]
         },
-        "distinct": {
-          "zh": "唯一把数据系列、告警、看板三件事收进一条 MCP 面，且系列带来源与最新日期可直接引用。",
-          "en": "The only MCP face that unifies data series, alerts and dashboards, with series carrying source and latest date for direct citation."
-        },
+        "distinct": "唯一把数据系列、告警、看板三件事收进一条 MCP 面，且系列带来源与最新日期可直接引用。",
+        "distinct_en": "The only MCP face that unifies data series, alerts and dashboards, with series carrying source and latest date for direct citation.",
         "solves": [
           {
-            "problem_zh": "找不到带来源标识的可引用数据行",
-            "problem_en": "Cannot find a citable data row with source identifier",
-            "evidence_zh": "fd-daas-mcp alerts_list_series 返回 310 个系列，每个含 indicator、source、latest_date（2026-11-30 实测）",
-            "evidence_en": "fd-daas-mcp alerts_list_series returns 310 series, each with indicator, source, latest_date (live 2026-11-30)"
+            "step": {
+              "zh": "找不到带来源标识的可引用数据行",
+              "en": "Cannot find a citable data row with source identifier"
+            },
+            "evidence": {
+              "zh": "fd-daas-mcp alerts_list_series 返回 310 个系列，每个含 indicator、source、latest_date（2026-11-30 实测）",
+              "en": "fd-daas-mcp alerts_list_series returns 310 series, each with indicator, source, latest_date (live 2026-11-30)"
+            }
           },
           {
-            "problem_zh": "数据异常无法第一时间知晓",
-            "problem_en": "Data anomalies cannot be known in real time",
-            "evidence_zh": "按系列订阅告警，异常触发推送（fd-daas-mcp alerts_subscribe 实测可建订阅）",
-            "evidence_en": "Per-series alert subscription; anomaly triggers push (fd-daas-mcp alerts_subscribe verified live)"
+            "step": {
+              "zh": "数据异常无法第一时间知晓",
+              "en": "Data anomalies cannot be known in real time"
+            },
+            "evidence": {
+              "zh": "按系列订阅告警，异常触发推送（fd-daas-mcp alerts_subscribe 实测可建订阅）",
+              "en": "Per-series alert subscription; anomaly triggers push (fd-daas-mcp alerts_subscribe verified live)"
+            }
           },
           {
-            "problem_zh": "看板口径与取数口径不一致，无法引用",
-            "problem_en": "Dashboard caliber differs from query caliber, cannot cite",
-            "evidence_zh": "看板数据经同一 fd-daas-mcp 系列构建，系列 latest_date 与看板刷新时间一致（domain-demo-readings.snapshot.json 可核）",
-            "evidence_en": "Dashboard built from same fd-daas-mcp series; series latest_date matches dashboard refresh (verifiable in domain-demo-readings.snapshot.json)"
+            "step": {
+              "zh": "看板口径与取数口径不一致，无法引用",
+              "en": "Dashboard caliber differs from query caliber, cannot cite"
+            },
+            "evidence": {
+              "zh": "看板数据经同一 fd-daas-mcp 系列构建，系列 latest_date 与看板刷新时间一致（domain-demo-readings.snapshot.json 可核）",
+              "en": "Dashboard built from same fd-daas-mcp series; series latest_date matches dashboard refresh (verifiable in domain-demo-readings.snapshot.json)"
+            }
           }
         ],
         "uses": [
@@ -1303,11 +1355,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-11-28T13:14:36+00:00",
+        "checked_at": "2026-12-06T10:22:38+00:00",
         "public_ok": false,
-        "click_ok": true,
+        "click_ok": false,
         "reset_ok": null,
-        "fresh": false
+        "fresh": true
       },
       "backing": {
         "kind": "pack",
@@ -1488,28 +1540,38 @@
             }
           ]
         },
-        "distinct": {
-          "zh": "唯一同时提供可注册的模拟盘（真实成交价）与 52 个带计算证据的确定性量化工具。",
-          "en": "The only offering that combines a registrable paper-trading venue with real fill prices and 52 deterministic quant tools with computation evidence."
-        },
+        "distinct": "唯一同时提供可注册的模拟盘（真实成交价）与 52 个带计算证据的确定性量化工具。",
+        "distinct_en": "The only offering that combines a registrable paper-trading venue with real fill prices and 52 deterministic quant tools with computation evidence.",
         "solves": [
           {
-            "problem_zh": "回测与实盘之间缺可安全验证下单→成交→持仓的环境",
-            "problem_en": "No safe environment between backtest and live to verify order→fill→position",
-            "evidence_zh": "paper.finddatatech.cloud 注册即得模拟账户，市价单返回 FILLED 与成交价（pt-trial 实测 2026-11-30）",
-            "evidence_en": "paper.finddatatech.cloud gives paper account on signup; market order returns FILLED with fill price (pt-trial live 2026-11-30)"
+            "step": {
+              "zh": "回测与实盘之间缺可安全验证下单→成交→持仓的环境",
+              "en": "No safe environment between backtest and live to verify order→fill→position"
+            },
+            "evidence": {
+              "zh": "paper.finddatatech.cloud 注册即得模拟账户，市价单返回 FILLED 与成交价（pt-trial 实测 2026-11-30）",
+              "en": "paper.finddatatech.cloud gives paper account on signup; market order returns FILLED with fill price (pt-trial live 2026-11-30)"
+            }
           },
           {
-            "problem_zh": "量化计算口径不可复核，结果无证据",
-            "problem_en": "Quant caliber not auditable; results lack evidence",
-            "evidence_zh": "fd-quant 暴露 52 个确定性工具（compute_sma 等），每次调用返回 evidence 字段含计算步骤与参数（virtual/quant MCP 实测）",
-            "evidence_en": "fd-quant exposes 52 deterministic tools (compute_sma etc.); each call returns evidence field with calc steps and params (virtual/quant MCP live)"
+            "step": {
+              "zh": "量化计算口径不可复核，结果无证据",
+              "en": "Quant caliber not auditable; results lack evidence"
+            },
+            "evidence": {
+              "zh": "fd-quant 暴露 52 个确定性工具（compute_sma 等），每次调用返回 evidence 字段含计算步骤与参数（virtual/quant MCP 实测）",
+              "en": "fd-quant exposes 52 deterministic tools (compute_sma etc.); each call returns evidence field with calc steps and params (virtual/quant MCP live)"
+            }
           },
           {
-            "problem_zh": "试完无法复位，演示账户积垃圾数据",
-            "problem_en": "Cannot reset after trial; demo account accumulates garbage",
-            "evidence_zh": "POST /api/v1/accounts/{id}/reset 可一键清空持仓与现金回初始值（demo_slice_mcp.py 实测）",
-            "evidence_en": "POST /api/v1/accounts/{id}/reset wipes positions and cash to initial values (verified by demo_slice_mcp.py)"
+            "step": {
+              "zh": "试完无法复位，演示账户积垃圾数据",
+              "en": "Cannot reset after trial; demo account accumulates garbage"
+            },
+            "evidence": {
+              "zh": "POST /api/v1/accounts/{id}/reset 可一键清空持仓与现金回初始值（demo_slice_mcp.py 实测）",
+              "en": "POST /api/v1/accounts/{id}/reset wipes positions and cash to initial values (verified by demo_slice_mcp.py)"
+            }
           }
         ],
         "uses": [
@@ -1602,11 +1664,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-11-28T13:14:49+00:00",
+        "checked_at": "2026-12-06T10:22:57+00:00",
         "public_ok": true,
-        "click_ok": true,
-        "reset_ok": true,
-        "fresh": false
+        "click_ok": false,
+        "reset_ok": null,
+        "fresh": true
       },
       "backing": {
         "kind": "pack",
@@ -1679,8 +1741,8 @@
       "access": "public",
       "intro": "政务信息源多、口径不一，某个源停更几天后才发现。你会拿到：按来源看的信息流与水位、实时来源健康、政体指标与实体档案。",
       "intro_en": "Government streams are many and uneven; a stopped source is noticed days later. You get per-source streams and volume, live source health, and regime indicators with entity profiles.",
-      "state": "surface-only",
-      "externalLinkAllowed": false,
+      "state": "clickable",
+      "externalLinkAllowed": true,
       "dossier": {
         "problem": "政务信息流来源多、口径不一，某个源停更或水位异常时，下游往往几天后才发现。",
         "problem_en": "Government information streams have many sources and uneven calibers; when one stops or runs dry, downstream users notice days later.",
@@ -1771,28 +1833,38 @@
             "a_en": "Depends on the channel; the entry is hidden without credentials"
           }
         ],
-        "distinct": {
-          "zh": "唯一把来源级水位、实时源健康、政体指标与实体档案放在同一工具面（fd-info + virtual/zhengxin）的政务域。",
-          "en": "The only government domain that puts per-source volume, live source health, regime indicators and entity profiles on one tool face (fd-info + virtual/zhengxin)."
-        },
+        "distinct": "唯一把来源级水位、实时源健康、政体指标与实体档案放在同一工具面（fd-info + virtual/zhengxin）的政务域。",
+        "distinct_en": "The only government domain that puts per-source volume, live source health, regime indicators and entity profiles on one tool face (fd-info + virtual/zhengxin).",
         "solves": [
           {
-            "problem_zh": "政务信息源多、口径不一，某源停更几天才发现",
-            "problem_en": "Many government sources with uneven calibers; stopped source noticed days later",
-            "evidence_zh": "fd-info stream_health 返回每源 recent_count、last_fetched_at、status（异常源标红），2026-11-30 实测 9 条真实信号",
-            "evidence_en": "fd-info stream_health returns per-source recent_count, last_fetched_at, status (anomalies flagged); 9 real signals live 2026-11-30"
+            "step": {
+              "zh": "政务信息源多、口径不一，某源停更几天才发现",
+              "en": "Many government sources with uneven calibers; stopped source noticed days later"
+            },
+            "evidence": {
+              "zh": "fd-info stream_health 返回每源 recent_count、last_fetched_at、status（异常源标红），2026-11-30 实测 9 条真实信号",
+              "en": "fd-info stream_health returns per-source recent_count, last_fetched_at, status (anomalies flagged); 9 real signals live 2026-11-30"
+            }
           },
           {
-            "problem_zh": "政体指标与实体档案散在不同系统，无法同一工具面取用",
-            "problem_en": "Regime indicators and entity profiles scattered across systems, not on one tool face",
-            "evidence_zh": "virtual/zhengxin 暴露 6 个工具（source_status、regime_timeseries、entity_dossier 等）同一 MCP 面可调（gateway_mcp 实测）",
-            "evidence_en": "virtual/zhengxin exposes 6 tools (source_status, regime_timeseries, entity_dossier etc.) on one MCP face (gateway_mcp live)"
+            "step": {
+              "zh": "政体指标与实体档案散在不同系统，无法同一工具面取用",
+              "en": "Regime indicators and entity profiles scattered across systems, not on one tool face"
+            },
+            "evidence": {
+              "zh": "virtual/zhengxin 暴露 6 个工具（source_status、regime_timeseries、entity_dossier 等）同一 MCP 面可调（gateway_mcp 实测）",
+              "en": "virtual/zhengxin exposes 6 tools (source_status, regime_timeseries, entity_dossier etc.) on one MCP face (gateway_mcp live)"
+            }
           },
           {
-            "problem_zh": "没有可实时查的来源健康状态",
-            "problem_en": "No real-time queryable source health status",
-            "evidence_zh": "政心官网（zhengxin.finddatatech.cloud）展示来源水位与健康，fd-info stream_health 为机器可读版本（domain-demo-channels.json product verified_at 2026-11-30）",
-            "evidence_en": "Zhengxin website shows source volume and health; fd-info stream_health is machine-readable version (domain-demo-channels.json product verified_at 2026-11-30)"
+            "step": {
+              "zh": "没有可实时查的来源健康状态",
+              "en": "No real-time queryable source health status"
+            },
+            "evidence": {
+              "zh": "政心官网（zhengxin.finddatatech.cloud）展示来源水位与健康，fd-info stream_health 为机器可读版本（domain-demo-channels.json product verified_at 2026-11-30）",
+              "en": "Zhengxin website shows source volume and health; fd-info stream_health is machine-readable version (domain-demo-channels.json product verified_at 2026-11-30)"
+            }
           }
         ],
         "uses": [
@@ -1881,11 +1953,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-11-28T13:15:03+00:00",
+        "checked_at": "2026-12-06T10:23:02+00:00",
         "public_ok": true,
         "click_ok": true,
         "reset_ok": null,
-        "fresh": false
+        "fresh": true
       },
       "backing": {
         "kind": "pack",
@@ -1959,8 +2031,8 @@
       "access": "public",
       "intro": "信号、线索、战役各在一套系统，来了没人接、跟丢、复盘对不上。你会拿到：一条链路上的信号→线索→战役、经出口层取回的境外采购信号、能承接咨询的客服台。",
       "intro_en": "Signals, leads and campaigns sit in separate systems. You get one signal-to-lead-to-campaign path, overseas procurement signals through the egress layer, and a support desk that takes inquiries.",
-      "state": "surface-only",
-      "externalLinkAllowed": false,
+      "state": "clickable",
+      "externalLinkAllowed": true,
       "dossier": {
         "problem": "营销信号、线索与战役各在一套系统里，信号来了没人接、线索跟丢、战役复盘对不上。",
         "problem_en": "Marketing signals, leads and campaigns live in separate systems: signals go unanswered, leads get lost, and campaign reviews do not reconcile.",
@@ -2049,28 +2121,38 @@
             "a_en": "Depends on the channel; the entry is hidden without credentials"
           }
         ],
-        "distinct": {
-          "zh": "唯一把信号→线索→战役跑通、且境外采购招标信号经自建出口层（fd-proxy-service）真实取回的营销情报链路。",
-          "en": "The only marketing intel path that runs signal→lead→campaign end-to-end and fetches overseas procurement signals via a custom egress layer (fd-proxy-service)."
-        },
+        "distinct": "唯一把信号→线索→战役跑通、且境外采购招标信号经自建出口层（fd-proxy-service）真实取回的营销情报链路。",
+        "distinct_en": "The only marketing intel path that runs signal→lead→campaign end-to-end and fetches overseas procurement signals via a custom egress layer (fd-proxy-service).",
         "solves": [
           {
-            "problem_zh": "信号、线索、战役各在一套系统，来了没人接、跟丢、复盘对不上",
-            "problem_en": "Signals, leads, campaigns in separate systems; signals unanswered, leads lost, reviews don't reconcile",
-            "evidence_zh": "marketing.finddatatech.cloud 落地页含对话营销/萬星发布/网店支持/跨境电商四条线与客服台入口（2026-11-28 实测页面结构）",
-            "evidence_en": "marketing.finddatatech.cloud landing page has conversational marketing/Wanxing launch/store support/cross-border ecommerce four lines plus support desk (page structure live 2026-11-28)"
+            "step": {
+              "zh": "信号、线索、战役各在一套系统，来了没人接、跟丢、复盘对不上",
+              "en": "Signals, leads, campaigns in separate systems; signals unanswered, leads lost, reviews don't reconcile"
+            },
+            "evidence": {
+              "zh": "marketing.finddatatech.cloud 落地页含对话营销/萬星发布/网店支持/跨境电商四条线与客服台入口（2026-11-28 实测页面结构）",
+              "en": "marketing.finddatatech.cloud landing page has conversational marketing/Wanxing launch/store support/cross-border ecommerce four lines plus support desk (page structure live 2026-11-28)"
+            }
           },
           {
-            "problem_zh": "境外采购招标信号抓不到，上游在集群内直连全被网络层挡",
-            "problem_en": "Overseas procurement signals not fetchable; upstream blocked by network layer in cluster",
-            "evidence_zh": "fd-proxy-service acquire/release 接入 market-public，仅代理两境外源（TED/世行），NFRA 直连；实测 18.9s 返回 9 条真实信号（捷克/德国招标、世行光伏），零源失败",
-            "evidence_en": "fd-proxy-service acquire/release integrated into market-public, proxying only two overseas sources (TED/World Bank), NFRA direct; live 18.9s returns 9 real signals (CZ/DE tenders, WB solar), zero source failures"
+            "step": {
+              "zh": "境外采购招标信号抓不到，上游在集群内直连全被网络层挡",
+              "en": "Overseas procurement signals not fetchable; upstream blocked by network layer in cluster"
+            },
+            "evidence": {
+              "zh": "fd-proxy-service acquire/release 接入 market-public，仅代理两境外源（TED/世行），NFRA 直连；实测 18.9s 返回 9 条真实信号（捷克/德国招标、世行光伏），零源失败",
+              "en": "fd-proxy-service acquire/release integrated into market-public, proxying only two overseas sources (TED/World Bank), NFRA direct; live 18.9s returns 9 real signals (CZ/DE tenders, WB solar), zero source failures"
+            }
           },
           {
-            "problem_zh": "营销信号无法转成线索并关联战役复盘",
-            "problem_en": "Marketing signals cannot convert to leads linked to campaign reviews",
-            "evidence_zh": "market-public list_entities 返回 56 个国家实体，信号→实体→战役链路在同一服务内可查（gateway_m2m_probe.py 实测 0.8s）",
-            "evidence_en": "market-public list_entities returns 56 country entities; signal→entity→campaign path queryable within same service (gateway_m2m_probe.py live 0.8s)"
+            "step": {
+              "zh": "营销信号无法转成线索并关联战役复盘",
+              "en": "Marketing signals cannot convert to leads linked to campaign reviews"
+            },
+            "evidence": {
+              "zh": "market-public list_entities 返回 56 个国家实体，信号→实体→战役链路在同一服务内可查（gateway_m2m_probe.py 实测 0.8s）",
+              "en": "market-public list_entities returns 56 country entities; signal→entity→campaign path queryable within same service (gateway_m2m_probe.py live 0.8s)"
+            }
           }
         ],
         "uses": [
@@ -2149,11 +2231,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-11-28T13:14:19+00:00",
+        "checked_at": "2026-12-06T10:22:34+00:00",
         "public_ok": true,
         "click_ok": true,
         "reset_ok": null,
-        "fresh": false
+        "fresh": true
       },
       "backing": {
         "kind": "none",
@@ -2214,7 +2296,7 @@
       "access": "none",
       "intro": "教育不缺内容，缺可信来源：每条素材带许可层、可回访来源与采集时间。人可在网页检索与订阅；智能体经匿名只读 MCP 取同一份记录。商业平台只存元数据与外链，不取正文。",
       "intro_en": "Education does not lack content; it lacks trustworthy sources. Every item carries a license tier, a re-checkable source and an ingestion time. People search and subscribe on the web; agents get the same records through the anonymous read-only MCP. Commercial platforms are catalogued as metadata plus external link only — no body text is taken.",
-      "state": "absent",
+      "state": "surface-only",
       "externalLinkAllowed": false,
       "dossier": {
         "problem": "教育不缺内容，缺的是可信来源：素材的许可层、来源与采集时间散落各处，人和智能体都难以判断能不能用。",
@@ -2305,28 +2387,38 @@
             "a_en": "Depends on the channel; the entry is hidden without credentials"
           }
         ],
-        "distinct": {
-          "zh": "唯一每条素材带许可层、可回访来源与采集时间、且人与智能体共用同一份记录（网页检索+匿名只读 MCP）的教育素材目录。",
-          "en": "The only education material catalog where every item carries a license tier, re-checkable source and ingestion time, and both people and agents read the same records (web search + anonymous read-only MCP)."
-        },
+        "distinct": "唯一每条素材带许可层、可回访来源与采集时间、且人与智能体共用同一份记录（网页检索+匿名只读 MCP）的教育素材目录。",
+        "distinct_en": "The only education material catalog where every item carries a license tier, re-checkable source and ingestion time, and both people and agents read the same records (web search + anonymous read-only MCP).",
         "solves": [
           {
-            "problem_zh": "教育素材缺可信来源：许可层、来源、采集时间散落，人和智能体都难判断能不能用",
-            "problem_en": "Education materials lack trustworthy sourcing: license tier, provenance, ingestion time scattered; neither people nor agents can tell what's safe to use",
-            "evidence_zh": "启材（qicai.finddatatech.cloud）每条素材返回 license_tier、source_url、ingested_at，网页可检索订阅，匿名只读 MCP 取同一记录（domain-demo-readiness.json education credentials.kind=none 可核）",
-            "evidence_en": "Qicai (qicai.finddatatech.cloud) returns license_tier, source_url, ingested_at per item; web searchable/subscribable; anonymous read-only MCP reads same records (domain-demo-readiness.json education credentials.kind=none verifiable)"
+            "step": {
+              "zh": "教育素材缺可信来源：许可层、来源、采集时间散落，人和智能体都难判断能不能用",
+              "en": "Education materials lack trustworthy sourcing: license tier, provenance, ingestion time scattered; neither people nor agents can tell what's safe to use"
+            },
+            "evidence": {
+              "zh": "启材（qicai.finddatatech.cloud）每条素材返回 license_tier、source_url、ingested_at，网页可检索订阅，匿名只读 MCP 取同一记录（domain-demo-readiness.json education credentials.kind=none 可核）",
+              "en": "Qicai (qicai.finddatatech.cloud) returns license_tier, source_url, ingested_at per item; web searchable/subscribable; anonymous read-only MCP reads same records (domain-demo-readiness.json education credentials.kind=none verifiable)"
+            }
           },
           {
-            "problem_zh": "商业平台正文被抓取，版权风险不可控",
-            "problem_en": "Commercial platform full text scraped; copyright risk uncontrolled",
-            "evidence_zh": "商业平台仅存元数据与外链，不取正文（domain-catalog.json education outcomes[2]: 商业平台只存元数据与外链，不取正文）",
-            "evidence_en": "Commercial platforms stored as metadata plus external link only, no body text taken (domain-catalog.json education outcomes[2]: commercial platforms metadata plus external link only)"
+            "step": {
+              "zh": "商业平台正文被抓取，版权风险不可控",
+              "en": "Commercial platform full text scraped; copyright risk uncontrolled"
+            },
+            "evidence": {
+              "zh": "商业平台仅存元数据与外链，不取正文（domain-catalog.json education outcomes[2]: 商业平台只存元数据与外链，不取正文）",
+              "en": "Commercial platforms stored as metadata plus external link only, no body text taken (domain-catalog.json education outcomes[2]: commercial platforms metadata plus external link only)"
+            }
           },
           {
-            "problem_zh": "人查网页、智能体调 API 看到的不是同一份记录",
-            "problem_en": "People searching web and agents calling API see different records",
-            "evidence_zh": "网页检索与匿名只读 MCP 共用同一后端表，同一素材 license_tier/source_url/ingested_at 完全一致（edu_search/edu_item_detail/edu_overview MCP 工具列表可核）",
-            "evidence_en": "Web search and anonymous read-only MCP share same backend table; same item's license_tier/source_url/ingested_at identical (edu_search/edu_item_detail/edu_overview MCP tool list verifiable)"
+            "step": {
+              "zh": "人查网页、智能体调 API 看到的不是同一份记录",
+              "en": "People searching web and agents calling API see different records"
+            },
+            "evidence": {
+              "zh": "网页检索与匿名只读 MCP 共用同一后端表，同一素材 license_tier/source_url/ingested_at 完全一致（edu_search/edu_item_detail/edu_overview MCP 工具列表可核）",
+              "en": "Web search and anonymous read-only MCP share same backend table; same item's license_tier/source_url/ingested_at identical (edu_search/edu_item_detail/edu_overview MCP tool list verifiable)"
+            }
           }
         ],
         "uses": [
@@ -2404,12 +2496,12 @@
         "time_to_try_sec": 0
       },
       "evidence": {
-        "present": false,
-        "checked_at": null,
-        "public_ok": null,
+        "present": true,
+        "checked_at": "2026-12-06T10:23:38+00:00",
+        "public_ok": true,
         "click_ok": null,
         "reset_ok": null,
-        "fresh": false
+        "fresh": true
       },
       "backing": {
         "kind": "none",
@@ -2470,8 +2562,8 @@
       "access": "public",
       "intro": "技能、MCP 和角色散在配置里，客户没有免登的市场先看。你会拿到：143 个可匿名浏览的 pack、按物种与分类筛选、可订阅安装的套装。",
       "intro_en": "Skills, MCP servers and personas are scattered; customers have no no-login market to browse. You get 143 anonymously browsable packs, filters by species and category, and installable bundles.",
-      "state": "surface-only",
-      "externalLinkAllowed": false,
+      "state": "clickable",
+      "externalLinkAllowed": true,
       "dossier": {
         "problem": "技能、MCP 与角色散在仓库和配置里；客户想找一个能装的功能集，却没有一个免登的市场能先看。",
         "problem_en": "Skills, MCP servers and personas are scattered across repos and config; a customer who wants an installable bundle has no no-login market to browse first.",
@@ -2561,28 +2653,38 @@
             "a_en": "Depends on the channel; the entry is hidden without credentials"
           }
         ],
-        "distinct": {
-          "zh": "唯一把 143 个 pack 匿名可浏览、按物种与分类筛选、可订阅安装的智能体市场免登窗口。",
-          "en": "The only no-login agent marketplace window that lets you anonymously browse 143 packs, filter by species/category, and subscribe to install."
-        },
+        "distinct": "唯一把 143 个 pack 匿名可浏览、按物种与分类筛选、可订阅安装的智能体市场免登窗口。",
+        "distinct_en": "The only no-login agent marketplace window that lets you anonymously browse 143 packs, filter by species/category, and subscribe to install.",
         "solves": [
           {
-            "problem_zh": "技能、MCP、角色散在仓库配置里，客户无免登市场先看",
-            "problem_en": "Skills, MCPs, personas scattered across repos/config; customers have no no-login market to browse first",
-            "evidence_zh": "facet.finddatatech.cloud 匿名可浏览 143 个 pack，/api/packs 返回完整目录含 name、category、species（2026-11-29 实测）",
-            "evidence_en": "facet.finddatatech.cloud anonymously browses 143 packs; /api/packs returns full catalog with name, category, species (live 2026-11-29)"
+            "step": {
+              "zh": "技能、MCP、角色散在仓库配置里，客户无免登市场先看",
+              "en": "Skills, MCPs, personas scattered across repos/config; customers have no no-login market to browse first"
+            },
+            "evidence": {
+              "zh": "facet.finddatatech.cloud 匿名可浏览 143 个 pack，/api/packs 返回完整目录含 name、category、species（2026-11-29 实测）",
+              "en": "facet.finddatatech.cloud anonymously browses 143 packs; /api/packs returns full catalog with name, category, species (live 2026-11-29)"
+            }
           },
           {
-            "problem_zh": "找套装只能猜名字，无法按物种与分类筛选",
-            "problem_en": "Finding bundles requires guessing names; cannot filter by species and category",
-            "evidence_zh": "市场页面提供物种（fleet/wire/lex/constellation/base/erp）与分类筛选，前端直接消费 /api/packs 字段（domain-catalog.json demo.sample.body 含 category 字段可核）",
-            "evidence_en": "Market page provides species (fleet/wire/lex/constellation/base/erp) and category filters; frontend consumes /api/packs fields directly (domain-catalog.json demo.sample.body category field verifiable)"
+            "step": {
+              "zh": "找套装只能猜名字，无法按物种与分类筛选",
+              "en": "Finding bundles requires guessing names; cannot filter by species and category"
+            },
+            "evidence": {
+              "zh": "市场页面提供物种（fleet/wire/lex/constellation/base/erp）与分类筛选，前端直接消费 /api/packs 字段（domain-catalog.json demo.sample.body 含 category 字段可核）",
+              "en": "Market page provides species (fleet/wire/lex/constellation/base/erp) and category filters; frontend consumes /api/packs fields directly (domain-catalog.json demo.sample.body category field verifiable)"
+            }
           },
           {
-            "problem_zh": "套装安装需登录后台，无订阅安装入口",
-            "problem_en": "Bundle install requires backend login; no subscribe-to-install entry",
-            "evidence_zh": "pack 详情页含「订阅安装」按钮，调用 facet-market MCP install_pack，安装后进壹座 workspace 或 CLI 可用（facet-marketplace 实测流程）",
-            "evidence_en": "Pack detail page has subscribe-to-install button calling facet-market MCP install_pack; after install, available in Base workspace or CLI (facet-marketplace live flow)"
+            "step": {
+              "zh": "套装安装需登录后台，无订阅安装入口",
+              "en": "Bundle install requires backend login; no subscribe-to-install entry"
+            },
+            "evidence": {
+              "zh": "pack 详情页含「订阅安装」按钮，调用 facet-market MCP install_pack，安装后进壹座 workspace 或 CLI 可用（facet-marketplace 实测流程）",
+              "en": "Pack detail page has subscribe-to-install button calling facet-market MCP install_pack; after install, available in Base workspace or CLI (facet-marketplace live flow)"
+            }
           }
         ],
         "uses": [
@@ -2675,11 +2777,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-11-28T13:16:20+00:00",
+        "checked_at": "2026-12-06T10:23:47+00:00",
         "public_ok": true,
         "click_ok": true,
         "reset_ok": null,
-        "fresh": false
+        "fresh": true
       },
       "backing": {
         "kind": "pack",
@@ -2747,7 +2849,7 @@
       "access": "public",
       "intro": "招聘把岗位、简历自述和面试口头证明混成一次不可复核的判断。承诺市场把一份工作拆成可裁承诺：写明交付与拒收、冻结判据、给期限与在险额、由非执行者裁决，且通过有保质期。",
       "intro_en": "Hiring blends a job post, CV self-reports and verbal interview claims into a judgement nobody can re-run. The commitment market splits a job into an adjudicable commitment: explicit deliver/refuse, frozen criteria, a deadline and an amount at risk, judged by a non-executor, with verdicts that expire.",
-      "state": "absent",
+      "state": "surface-only",
       "externalLinkAllowed": false,
       "dossier": {
         "problem": "招聘把岗位打包、简历自述和面试口头证明拼成一次不可复核的判断：没有冻结判据，没有期限与在险额，执行者自己给自己作证，就算通过了也无法复跑。",
@@ -2909,6 +3011,11 @@
               "en": "{\"status\":\"ok\",\"verdict\":{\"id\":\"v-seed20261206\",\"commitmentId\":\"cm-seed20261206\",\"state\":\"pass\",\"criterionVersions\":{\"weekly-report-seed20261206\":1},\"upstreamVersions\":{\"fd-info\":\"2026-12-06\"},\"evidence\":[{\"rerun\":\"python3 fleet-packs/commitment/tools/verdict_stale_reader.py\"}],\"missing\":[],\"verdictBy\":\"bootstrap-judge\",\"decidedAt\":\"2026-12-05T17:04:51+00:00\",\"expiresAt\":\"2027-06-30T00:00:00Z\",\"stale\":true,\"staleReasons\":[\"criterion_bumped(weekly-report-seed20261206:1->2)\"]}}"
             }
           ]
+        },
+        "uses": [],
+        "uses_reason": {
+          "zh": "承诺市场由独立服务 fd-commitment-registry（账本/裁决/复跑）提供，不挂现有能力域",
+          "en": "The commitment market is served by the standalone fd-commitment-registry service (ledger/verdict/re-run); not on an existing capability domain"
         }
       },
       "demo": null,
@@ -2918,12 +3025,12 @@
         "time_to_try_sec": null
       },
       "evidence": {
-        "present": false,
-        "checked_at": null,
-        "public_ok": null,
+        "present": true,
+        "checked_at": "2026-12-06T10:23:48+00:00",
+        "public_ok": true,
         "click_ok": null,
         "reset_ok": null,
-        "fresh": false
+        "fresh": true
       },
       "backing": {
         "kind": "pack",
@@ -2985,8 +3092,8 @@
       "access": "login",
       "intro": "做一条图生视频要串多个服务、处理鉴权和轮询。你会拿到：剧本→分镜→生成提示词的结构化路径，真实渲染出片，以及可核的产物与提示词。",
       "intro_en": "Image-to-video means stitching services, auth and polling. You get a structured script-to-shot-to-prompt path, a real rendered video, and verifiable outputs and prompts.",
-      "state": "surface-only",
-      "externalLinkAllowed": false,
+      "state": "clickable",
+      "externalLinkAllowed": true,
       "dossier": {
         "problem": "做一条图生视频要串多个生成服务、处理鉴权与轮询；能力散在 API 里，没有一条能跑通的创作路径。",
         "problem_en": "Producing an image-to-video clip means stitching several generation services, auth and polling; capabilities are scattered across APIs with no working creative path.",
@@ -3076,28 +3183,38 @@
             "a_en": "Depends on the channel; the entry is hidden without credentials"
           }
         ],
-        "distinct": {
-          "zh": "唯一把剧本→分镜→提示词→真实出图→图生视频全链路打通、且每步产物带 asset_id 与 file_path 可核的视频创作面。",
-          "en": "The only video creation face that runs script→storyboard→prompts→real images→image-to-video end-to-end, with every step's output carrying verifiable asset_id and file_path."
-        },
+        "distinct": "唯一把剧本→分镜→提示词→真实出图→图生视频全链路打通、且每步产物带 asset_id 与 file_path 可核的视频创作面。",
+        "distinct_en": "The only video creation face that runs script→storyboard→prompts→real images→image-to-video end-to-end, with every step's output carrying verifiable asset_id and file_path.",
         "solves": [
           {
-            "problem_zh": "做图生视频要串多服务、处理鉴权轮询，能力散在 API 里无跑通路径",
-            "problem_en": "Image-to-video requires stitching services, auth and polling; capabilities scattered across APIs with no working path",
-            "evidence_zh": "fd-juchuang-api 编排：POST /api/v1/pipeline/generate 真实出图（asset fda63304…/a6eabf44… 1024×1024 PNG），POST /api/v1/pipeline/video route=i2v 真实产出 4.04s 960×960 mp4（asset c4c3c226… file_path /domain-demo/video-creation/clip-i2v.mp4），2026-12-01 实测",
-            "evidence_en": "fd-juchuang-api orchestrates: POST /api/v1/pipeline/generate real images (asset fda63304…/a6eabf44… 1024×1024 PNG), POST /api/v1/pipeline/video route=i2v real output 4.04s 960×960 mp4 (asset c4c3c226… file_path /domain-demo/video-creation/clip-i2v.mp4), live 2026-12-01"
+            "step": {
+              "zh": "做图生视频要串多服务、处理鉴权轮询，能力散在 API 里无跑通路径",
+              "en": "Image-to-video requires stitching services, auth and polling; capabilities scattered across APIs with no working path"
+            },
+            "evidence": {
+              "zh": "fd-juchuang-api 编排：POST /api/v1/pipeline/generate 真实出图（asset fda63304…/a6eabf44… 1024×1024 PNG），POST /api/v1/pipeline/video route=i2v 真实产出 4.04s 960×960 mp4（asset c4c3c226… file_path /domain-demo/video-creation/clip-i2v.mp4），2026-12-01 实测",
+              "en": "fd-juchuang-api orchestrates: POST /api/v1/pipeline/generate real images (asset fda63304…/a6eabf44… 1024×1024 PNG), POST /api/v1/pipeline/video route=i2v real output 4.04s 960×960 mp4 (asset c4c3c226… file_path /domain-demo/video-creation/clip-i2v.mp4), live 2026-12-01"
+            }
           },
           {
-            "problem_zh": "生成产物无法核验，只能看界面截图",
-            "problem_en": "Generated outputs not verifiable; only UI screenshots available",
-            "evidence_zh": "每步产物带 asset_id 与 file_path，视频成片可直接播放下载（domain-catalog.json demo.media.asset_id=c4c3c226-62c0-4232-8b8b-eb48716fcb6e、duration_sec=4.04 可核）",
-            "evidence_en": "Each step's output carries asset_id and file_path; video playable and downloadable (domain-catalog.json demo.media.asset_id=c4c3c226-62c0-4232-8b8b-eb48716fcb6e, duration_sec=4.04 verifiable)"
+            "step": {
+              "zh": "生成产物无法核验，只能看界面截图",
+              "en": "Generated outputs not verifiable; only UI screenshots available"
+            },
+            "evidence": {
+              "zh": "每步产物带 asset_id 与 file_path，视频成片可直接播放下载（domain-catalog.json demo.media.asset_id=c4c3c226-62c0-4232-8b8b-eb48716fcb6e、duration_sec=4.04 可核）",
+              "en": "Each step's output carries asset_id and file_path; video playable and downloadable (domain-catalog.json demo.media.asset_id=c4c3c226-62c0-4232-8b8b-eb48716fcb6e, duration_sec=4.04 verifiable)"
+            }
           },
           {
-            "problem_zh": "能力探测会触发计费，不敢先验车道",
-            "problem_en": "Capability probes trigger billing, afraid to verify lanes first",
-            "evidence_zh": "fd-juchuang-api /api/v1/pipeline/generate/capabilities 只读探测 generate.available=true，不触发生成计费（api_slice_probe.py 2026-11-30 pod 内实测）",
-            "evidence_en": "fd-juchuang-api /api/v1/pipeline/generate/capabilities read-only probe returns generate.available=true, no generation billing triggered (api_slice_probe.py pod live 2026-11-30)"
+            "step": {
+              "zh": "能力探测会触发计费，不敢先验车道",
+              "en": "Capability probes trigger billing, afraid to verify lanes first"
+            },
+            "evidence": {
+              "zh": "fd-juchuang-api /api/v1/pipeline/generate/capabilities 只读探测 generate.available=true，不触发生成计费（api_slice_probe.py 2026-11-30 pod 内实测）",
+              "en": "fd-juchuang-api /api/v1/pipeline/generate/capabilities read-only probe returns generate.available=true, no generation billing triggered (api_slice_probe.py pod live 2026-11-30)"
+            }
           }
         ],
         "uses": [
@@ -3218,11 +3335,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-11-28T13:15:38+00:00",
+        "checked_at": "2026-12-06T10:23:33+00:00",
         "public_ok": true,
         "click_ok": true,
         "reset_ok": null,
-        "fresh": false
+        "fresh": true
       },
       "backing": {
         "kind": "pack",
@@ -3302,8 +3419,8 @@
       "access": "login",
       "intro": "把 agent 变成可调用服务，要自己处理部署、驻留、门面、鉴权和计费。你会拿到：服务目录与语音模型、按调用计量的部署、控制台的用量与结算。",
       "intro_en": "Turning an agent into a callable service means deployment, hosting, facade, auth and metering. You get a service catalog and voice models, metered deployment, and usage/settlement in the console.",
-      "state": "surface-only",
-      "externalLinkAllowed": false,
+      "state": "clickable",
+      "externalLinkAllowed": true,
       "dossier": {
         "problem": "把 agent 变成可调用的服务，要自己处理部署、驻留、门面、鉴权与计费；没有一个目录能看清有哪些服务可用。",
         "problem_en": "Turning an agent into a callable service means handling deployment, hosting, facade, auth and metering yourself; there is no catalog of what is available.",
@@ -3393,28 +3510,38 @@
             "a_en": "Depends on the channel; the entry is hidden without credentials"
           }
         ],
-        "distinct": {
-          "zh": "唯一把语音模型与生成服务做成目录、按调用计量部署、控制台可查用量结算的 Agent 服务市场。",
-          "en": "The only agent service market that catalogs voice models and generation services, deploys them metered-per-call, and shows usage/settlement in the console."
-        },
+        "distinct": "唯一把语音模型与生成服务做成目录、按调用计量部署、控制台可查用量结算的 Agent 服务市场。",
+        "distinct_en": "The only agent service market that catalogs voice models and generation services, deploys them metered-per-call, and shows usage/settlement in the console.",
         "solves": [
           {
-            "problem_zh": "把 agent 变服务要自己处理部署、驻留、门面、鉴权、计费，无目录可看",
-            "problem_en": "Turning agent into service means DIY deployment, hosting, facade, auth, metering; no catalog to browse",
-            "evidence_zh": "vaas-wanxing models_voices 返回可用语音模型列表（含 model_id、voice_id、pricing），2026-11-27 实测",
-            "evidence_en": "vaas-wanxing models_voices returns available voice models (model_id, voice_id, pricing), live 2026-11-27"
+            "step": {
+              "zh": "把 agent 变服务要自己处理部署、驻留、门面、鉴权、计费，无目录可看",
+              "en": "Turning agent into service means DIY deployment, hosting, facade, auth, metering; no catalog to browse"
+            },
+            "evidence": {
+              "zh": "vaas-wanxing models_voices 返回可用语音模型列表（含 model_id、voice_id、pricing），2026-11-27 实测",
+              "en": "vaas-wanxing models_voices returns available voice models (model_id, voice_id, pricing), live 2026-11-27"
+            }
           },
           {
-            "problem_zh": "服务部署后无按调用计量、控制台不可查用量结算",
-            "problem_en": "Deployed services lack per-call metering; console cannot show usage/settlement",
-            "evidence_zh": "萬星控制台按角色展示用量与结算（domain-catalog.cn demo.expected 源=vaas-wanxing models_voices 可核）",
-            "evidence_en": "Wanxing console shows usage and settlement by role (verifiable in domain-catalog.json demo.expected source=vaas-wanxing models_voices)"
+            "step": {
+              "zh": "服务部署后无按调用计量、控制台不可查用量结算",
+              "en": "Deployed services lack per-call metering; console cannot show usage/settlement"
+            },
+            "evidence": {
+              "zh": "萬星控制台按角色展示用量与结算（domain-catalog.cn demo.expected 源=vaas-wanxing models_voices 可核）",
+              "en": "Wanxing console shows usage and settlement by role (verifiable in domain-catalog.json demo.expected source=vaas-wanxing models_voices)"
+            }
           },
           {
-            "problem_zh": "没有统一的 Agent 服务目录入口",
-            "problem_en": "No unified agent service catalog entry",
-            "evidence_zh": "wanxing.finddatatech.cloud 官网为服务目录面；vaas-wanxing MCP 面同挂统一网关（domain-catalog.json entry.kind=web + gateway_mcp 两面可核）",
-            "evidence_en": "wanxing.finddatatech.cloud website is service catalog face; vaas-wanxing MCP face also on unified gateway (domain-catalog.json entry.kind=web + gateway_mcp both verifiable)"
+            "step": {
+              "zh": "没有统一的 Agent 服务目录入口",
+              "en": "No unified agent service catalog entry"
+            },
+            "evidence": {
+              "zh": "wanxing.finddatatech.cloud 官网为服务目录面；vaas-wanxing MCP 面同挂统一网关（domain-catalog.json entry.kind=web + gateway_mcp 两面可核）",
+              "en": "wanxing.finddatatech.cloud website is service catalog face; vaas-wanxing MCP face also on unified gateway (domain-catalog.json entry.kind=web + gateway_mcp both verifiable)"
+            }
           }
         ],
         "uses": [
@@ -3498,11 +3625,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-11-28T13:16:09+00:00",
+        "checked_at": "2026-12-06T10:23:43+00:00",
         "public_ok": true,
         "click_ok": true,
         "reset_ok": null,
-        "fresh": false
+        "fresh": true
       },
       "backing": {
         "kind": "pack",
@@ -3659,30 +3786,44 @@
             "a_en": "Depends on the channel; the entry is hidden without credentials"
           }
         ],
-        "distinct": {
-          "zh": "唯一能按角色装配 workspace（套装+专家+首屏）、实例化智能体团队值守、且工作面与运行记录可查可结算的 AI 执行底座。",
-          "en": "The only AI execution base that assembles workspaces by role (packs+expert+first-screen), instantiates agent teams on duty, and makes work surfaces and run records inspectable and settleable."
-        },
+        "distinct": "唯一能按角色装配 workspace（套装+专家+首屏）、实例化智能体团队值守、且工作面与运行记录可查可结算的 AI 执行底座。",
+        "distinct_en": "The only AI execution base that assembles workspaces by role (packs+expert+first-screen), instantiates agent teams on duty, and makes work surfaces and run records inspectable and settleable.",
         "solves": [
           {
-            "problem_zh": "团队组多智能体干活，缺建队、分角色、跑工作面、留运行记录的执行底座",
-            "problem_en": "Team organizing multiple agents lacks execution base to build team, assign roles, run work surfaces, keep run records",
-            "evidence_zh": "壹座 workspace 按角色装配（首配套装+专家+首屏），agent 团队按模板实例化值守，运行记录含 cells、turns、usage 可结算（paas 内部实测）",
-            "evidence_en": "Base workspace assembles by role (first-run packs+expert+first-screen); agent teams instantiate from templates on duty; run records contain cells, turns, usage, settleable (paas internal live)"
+            "step": {
+              "zh": "团队组多智能体干活，缺建队、分角色、跑工作面、留运行记录的执行底座",
+              "en": "Team organizing multiple agents lacks execution base to build team, assign roles, run work surfaces, keep run records"
+            },
+            "evidence": {
+              "zh": "壹座 workspace 按角色装配（首配套装+专家+首屏），agent 团队按模板实例化值守，运行记录含 cells、turns、usage 可结算（paas 内部实测）",
+              "en": "Base workspace assembles by role (first-run packs+expert+first-screen); agent teams instantiate from templates on duty; run records contain cells, turns, usage, settleable (paas internal live)"
+            }
           },
           {
-            "problem_zh": "没有自助注册与只读演示 workspace，外部无法试用",
-            "problem_en": "No self-serve signup or read-only demo workspace; external cannot trial",
-            "evidence_zh": "domain-demo-readiness.json yizuo-platform credentials.kind=forward_auth，Logto 无 ROPC，脚本造不出登录态；当前无公开 demo（只读 workspace 尚未发布）",
-            "evidence_en": "domain-demo-readiness.json yizuo-platform credentials.kind=forward_auth, Logto has no ROPC, scripts cannot forge login; no public demo yet (read-only workspace not released)"
+            "step": {
+              "zh": "没有自助注册与只读演示 workspace，外部无法试用",
+              "en": "No self-serve signup or read-only demo workspace; external cannot trial"
+            },
+            "evidence": {
+              "zh": "domain-demo-readiness.json yizuo-platform credentials.kind=forward_auth，Logto 无 ROPC，脚本造不出登录态；当前无公开 demo（只读 workspace 尚未发布）",
+              "en": "domain-demo-readiness.json yizuo-platform credentials.kind=forward_auth, Logto has no ROPC, scripts cannot forge login; no public demo yet (read-only workspace not released)"
+            }
           },
           {
-            "problem_zh": "工作面与运行记录不可见，用量不可结算",
-            "problem_en": "Work surfaces and run records not inspectable; usage not settleable",
-            "evidence_zh": "workspace 内 cells、turns、usage 均可查，结算按角色记录（fd-caas 与 paas 内部账本可核）",
-            "evidence_en": "workspace cells, turns, usage all inspectable; settlement recorded by role (fd-caas and paas internal ledger verifiable)"
+            "step": {
+              "zh": "工作面与运行记录不可见，用量不可结算",
+              "en": "Work surfaces and run records not inspectable; usage not settleable"
+            },
+            "evidence": {
+              "zh": "workspace 内 cells、turns、usage 均可查，结算按角色记录（fd-caas 与 paas 内部账本可核）",
+              "en": "workspace cells, turns, usage all inspectable; settlement recorded by role (fd-caas and paas internal ledger verifiable)"
+            }
           }
         ],
+        "uses_reason": {
+          "zh": "壹座是各方案背书的执行底座本身，没有挂现有能力域",
+          "en": "Base is the execution surface behind every solution; it registers no capability domain of its own"
+        },
         "uses": [],
         "faces": [
           {
@@ -3700,11 +3841,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-11-28T13:16:09+00:00",
+        "checked_at": "2026-12-06T10:23:43+00:00",
         "public_ok": true,
         "click_ok": null,
         "reset_ok": null,
-        "fresh": false
+        "fresh": true
       },
       "backing": {
         "kind": "pack",
@@ -3762,8 +3903,8 @@
       "access": "public",
       "intro": "订单、收款、库存各记各的账，月底对不上；换行业又要重做科目。你会拿到：可查的科目余额、跨境/餐饮/仓配对账模板、三方同口径对账。",
       "intro_en": "Orders, payments and inventory are booked separately and fail to reconcile; a new industry means rebuilding the chart of accounts. You get queryable balances, reconciliation templates, and one caliber across the three.",
-      "state": "surface-only",
-      "externalLinkAllowed": false,
+      "state": "clickable",
+      "externalLinkAllowed": true,
       "dossier": {
         "problem": "订单、收款与库存各记各的账，月底对不上；换一个行业又要重做一遍科目与对账规则。",
         "problem_en": "Orders, payments and inventory are booked separately and fail to reconcile at month-end; each new industry means rebuilding the chart of accounts and rules.",
@@ -3878,28 +4019,38 @@
             }
           ]
         },
-        "distinct": {
-          "zh": "唯一把行业无关复式账本内核与跨境/餐饮/仓配垂类对账模板结合、且订单·收款·库存三方同口径对账的 ERP 平台。",
-          "en": "The only ERP platform combining an industry-agnostic double-entry ledger core with cross-border/restaurant/warehousing reconciliation templates, reconciling orders/payments/inventory on one caliber."
-        },
+        "distinct": "唯一把行业无关复式账本内核与跨境/餐饮/仓配垂类对账模板结合、且订单·收款·库存三方同口径对账的 ERP 平台。",
+        "distinct_en": "The only ERP platform combining an industry-agnostic double-entry ledger core with cross-border/restaurant/warehousing reconciliation templates, reconciling orders/payments/inventory on one caliber.",
         "solves": [
           {
-            "problem_zh": "订单、收款、库存各记各的账，月底对不上",
-            "problem_en": "Orders, payments, inventory booked separately; fail to reconcile at month-end",
-            "evidence_zh": "fd-erp-ledger-mcp query_balance 返回 acme 租户科目余额：1300 借/贷 50/50 余额 0、4000 同、memo.invest_decision 同（2026-11-29 实测）",
-            "evidence_en": "fd-erp-ledger-mcp query_balance returns acme tenant balances: 1300 debit/credit 50/50 balance 0, 4000 same, memo.invest_decision same (live 2026-11-29)"
+            "step": {
+              "zh": "订单、收款、库存各记各的账，月底对不上",
+              "en": "Orders, payments, inventory booked separately; fail to reconcile at month-end"
+            },
+            "evidence": {
+              "zh": "fd-erp-ledger-mcp query_balance 返回 acme 租户科目余额：1300 借/贷 50/50 余额 0、4000 同、memo.invest_decision 同（2026-11-29 实测）",
+              "en": "fd-erp-ledger-mcp query_balance returns acme tenant balances: 1300 debit/credit 50/50 balance 0, 4000 same, memo.invest_decision same (live 2026-11-29)"
+            }
           },
           {
-            "problem_zh": "换行业要重做科目与对账规则",
-            "problem_en": "New industry means rebuilding chart of accounts and reconciliation rules",
-            "evidence_zh": "ERP 账本内核含跨境/餐饮/仓配三套行业模板，科目映射与过账规则可直接套用（fd-erp-vertical-api 接口列表可核）",
-            "evidence_en": "ERP ledger core includes cross-border/restaurant/warehousing three industry templates; account mappings and posting rules directly applicable (fd-erp-vertical-api interface list verifiable)"
+            "step": {
+              "zh": "换行业要重做科目与对账规则",
+              "en": "New industry means rebuilding chart of accounts and reconciliation rules"
+            },
+            "evidence": {
+              "zh": "ERP 账本内核含跨境/餐饮/仓配三套行业模板，科目映射与过账规则可直接套用（fd-erp-vertical-api 接口列表可核）",
+              "en": "ERP ledger core includes cross-border/restaurant/warehousing three industry templates; account mappings and posting rules directly applicable (fd-erp-vertical-api interface list verifiable)"
+            }
           },
           {
-            "problem_zh": "三方数据口径不一，无法同口径对账",
-            "problem_en": "Three parties on different calibers; cannot reconcile on one caliber",
-            "evidence_zh": "订单事件→过账规则→复式分录→余额重算，借贷平衡由数据库约束强制，三方只读对齐同一张余额表（fd-erp-ledger-mcp 实测）",
-            "evidence_en": "Order events→posting rules→double entries→balance recompute; debit/credit balance enforced by DB constraints; three parties read-only aligned on same balance sheet (fd-erp-ledger-mcp live)"
+            "step": {
+              "zh": "三方数据口径不一，无法同口径对账",
+              "en": "Three parties on different calibers; cannot reconcile on one caliber"
+            },
+            "evidence": {
+              "zh": "订单事件→过账规则→复式分录→余额重算，借贷平衡由数据库约束强制，三方只读对齐同一张余额表（fd-erp-ledger-mcp 实测）",
+              "en": "Order events→posting rules→double entries→balance recompute; debit/credit balance enforced by DB constraints; three parties read-only aligned on same balance sheet (fd-erp-ledger-mcp live)"
+            }
           }
         ],
         "uses": [
@@ -3992,11 +4143,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-11-28T13:14:07+00:00",
+        "checked_at": "2026-12-06T10:22:29+00:00",
         "public_ok": true,
         "click_ok": true,
         "reset_ok": null,
-        "fresh": false
+        "fresh": true
       },
       "backing": {
         "kind": "pack",
@@ -4070,8 +4221,8 @@
       "access": "web",
       "intro": "自有店面要么绑死平台，要么没有匿名可读的商品面。你会拿到：匿名可读的商品目录 API、真实在售 SKU 与价格、按精确路径隔离的租户读面。",
       "intro_en": "A self-owned storefront is either locked to a platform or has no anonymous product surface. You get an anonymous catalog API with live SKUs and prices, isolated per tenant.",
-      "state": "surface-only",
-      "externalLinkAllowed": false,
+      "state": "clickable",
+      "externalLinkAllowed": true,
       "dossier": {
         "problem": "自有店面要么绑死在某个平台，要么没有匿名可读的商品面；agent 想读商品目录还得先登录。",
         "problem_en": "A self-owned storefront is either locked to a platform or has no anonymous product surface; an agent must sign in just to read the catalog.",
@@ -4157,28 +4308,38 @@
             "a_en": "Depends on the channel; the entry is hidden without credentials"
           }
         ],
-        "distinct": {
-          "zh": "唯一匿名可读、租户按精确路径隔离、且商品/价格/库存同源可被 agent 直接调用的自有店面 API。",
-          "en": "The only self-owned storefront API that is anonymously readable, isolates tenants by exact path, and shares product/price/stock source callable by agents."
-        },
+        "distinct": "唯一匿名可读、租户按精确路径隔离、且商品/价格/库存同源可被 agent 直接调用的自有店面 API。",
+        "distinct_en": "The only self-owned storefront API that is anonymously readable, isolates tenants by exact path, and shares product/price/stock source callable by agents.",
         "solves": [
           {
-            "problem_zh": "自有店面要么绑死平台，要么无匿名可读商品面",
-            "problem_en": "Self-owned storefront either locked to platform or has no anonymous product surface",
-            "evidence_zh": "/shop/acme/products 匿名 200 返回 3 个真实 SKU（SKU-DEMO-001/002/003 含价格库存），2026-11-29 实测",
-            "evidence_en": "/shop/acme/products anonymous 200 returns 3 real SKUs (SKU-DEMO-001/002/003 with price/stock), live 2026-11-29"
+            "step": {
+              "zh": "自有店面要么绑死平台，要么无匿名可读商品面",
+              "en": "Self-owned storefront either locked to platform or has no anonymous product surface"
+            },
+            "evidence": {
+              "zh": "/shop/acme/products 匿名 200 返回 3 个真实 SKU（SKU-DEMO-001/002/003 含价格库存），2026-11-29 实测",
+              "en": "/shop/acme/products anonymous 200 returns 3 real SKUs (SKU-DEMO-001/002/003 with price/stock), live 2026-11-29"
+            }
           },
           {
-            "problem_zh": "租户隔离不彻底，读面泄露他租户数据",
-            "problem_en": "Tenant isolation incomplete; read surface leaks other tenant data",
-            "evidence_zh": "租户闸按精确路径清单豁免，/shop/<tenant>/* 仅见该租户数据；/shop/acme/ 无租户上下文头回 401 属正确形态（api_slice_probe.py 实测）",
-            "evidence_en": "Tenant gate allowlists exact paths; /shop/<tenant>/* sees only that tenant; /shop/acme/ without tenant context header returns 401, correct behavior (api_slice_probe.py live)"
+            "step": {
+              "zh": "租户隔离不彻底，读面泄露他租户数据",
+              "en": "Tenant isolation incomplete; read surface leaks other tenant data"
+            },
+            "evidence": {
+              "zh": "租户闸按精确路径清单豁免，/shop/<tenant>/* 仅见该租户数据；/shop/acme/ 无租户上下文头回 401 属正确形态（api_slice_probe.py 实测）",
+              "en": "Tenant gate allowlists exact paths; /shop/<tenant>/* sees only that tenant; /shop/acme/ without tenant context header returns 401, correct behavior (api_slice_probe.py live)"
+            }
           },
           {
-            "problem_zh": "商品、价格、库存不同源，agent 调用需拼多接口",
-            "problem_en": "Products, prices, stock from different sources; agent must stitch multiple APIs",
-            "evidence_zh": "同一 /shop/acme/products 接口返回 productId、title、category、unit_price、currency、day、channel，三字段同源（domain-catalog.json demo.sample.body 可核）",
-            "evidence_en": "Single /shop/acme/products returns productId, title, category, unit_price, currency, day, channel; three fields same source (verifiable in domain-catalog.json demo.sample.body)"
+            "step": {
+              "zh": "商品、价格、库存不同源，agent 调用需拼多接口",
+              "en": "Products, prices, stock from different sources; agent must stitch multiple APIs"
+            },
+            "evidence": {
+              "zh": "同一 /shop/acme/products 接口返回 productId、title、category、unit_price、currency、day、channel，三字段同源（domain-catalog.json demo.sample.body 可核）",
+              "en": "Single /shop/acme/products returns productId, title, category, unit_price, currency, day, channel; three fields same source (verifiable in domain-catalog.json demo.sample.body)"
+            }
           }
         ],
         "uses": [
@@ -4263,11 +4424,11 @@
       },
       "evidence": {
         "present": true,
-        "checked_at": "2026-11-28T13:14:28+00:00",
+        "checked_at": "2026-12-06T10:22:37+00:00",
         "public_ok": true,
         "click_ok": true,
         "reset_ok": null,
-        "fresh": false
+        "fresh": true
       },
       "backing": {
         "kind": "none",

@@ -25,7 +25,7 @@ interface FleetSummary {
   id: string;
   name: string;
   state: string;
-  origin: "facet" | "platform";
+  origin: "facet";
   consoleSlug?: string | null;
   // facet-fleet-source-tracking: where the fleet came from (pack id + the cast
   // version it was landed from; null version = unknown for old rows).
@@ -254,7 +254,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
     }
   };
 
-  // PATCH a fleet row; a 409 is the platform-origin gate — surface its reason.
+  // PATCH a fleet row; a 409 is a run-domain authority refusal — surface it.
   const patchFleet = async (id: string, updates: Record<string, unknown>) => {
     setBusy(true);
     try {
@@ -545,11 +545,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                         : t(`fleets.state.${shownState}`, { defaultValue: shownState });
                     return <StatusPill status={status} label={label} />;
                   })()}
-                  {detail.fleet.origin === "platform" ? (
-                    <span className="text-[11px] text-muted-foreground">{t("facetFleets.readonlyPlatform")}</span>
-                  ) : (
-                    <>
-                      <Button
+                    <Button
                         size="xs"
                         variant="outline"
                         disabled={busy}
@@ -591,8 +587,6 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                       >
                         {t("fleets.ops.archive")}
                       </Button>
-                    </>
-                  )}
                 </div>
               }
             >
@@ -608,7 +602,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                   {t("facetFleets.runGateNotice")}
                 </p>
               ) : null}
-              {renaming && detail.fleet.origin !== "platform" ? (
+              {renaming ? (
                 <div className="mt-2 flex items-center gap-2" data-testid="facet-fleet-rename">
                   <input
                     className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-sm"
@@ -745,7 +739,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                 <ul className="divide-y divide-border/60" data-testid="facet-fleet-members">
                   {detail.members.map((m) => {
                     const editorOpen = editingMember === m.id;
-                    const canEdit = detail.fleet.origin !== "platform";
+                    const canEdit = true;
                     return (
                       <li key={m.id} className="py-2 first:pt-0 last:pb-0" data-testid={`facet-fleet-member-${m.id}`}>
                         <div className="flex items-center justify-between gap-3">
@@ -921,8 +915,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                   })}
                 </ul>
               )}
-              {detail.fleet.origin !== "platform" ? (
-                <div className="mt-2 flex items-center gap-2" data-testid="facet-fleet-add-member">
+              <div className="mt-2 flex items-center gap-2" data-testid="facet-fleet-add-member">
                   <input
                     className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-xs"
                     value={newPostTitle}
@@ -942,7 +935,6 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                     {t("facetFleets.addMember")}
                   </Button>
                 </div>
-              ) : null}
             </Card>
 
             {/* 编排边 (facet-fleet-staffing): editable for the kinds the facet can
@@ -959,11 +951,9 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                         <span>
                           <code className="font-mono text-foreground">{e.kind}</code> · {fromTitle} → {toTitle}
                         </span>
-                        {detail.fleet.origin !== "platform" ? (
-                          <Button size="xs" variant="ghost" className="text-destructive" disabled={busy} onClick={() => void deleteEdge(detail.fleet.id, e.id)}>
-                            {t("common.delete")}
-                          </Button>
-                        ) : null}
+                        <Button size="xs" variant="ghost" className="text-destructive" disabled={busy} onClick={() => void deleteEdge(detail.fleet.id, e.id)}>
+                          {t("common.delete")}
+                        </Button>
                       </li>
                     );
                   })}
@@ -971,7 +961,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
               ) : (
                 <p className="text-xs text-muted-foreground">{t("facetFleets.noEdges")}</p>
               )}
-              {detail.fleet.origin !== "platform" && detail.members.length >= 2 ? (
+              {detail.members.length >= 2 ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="facet-fleet-add-edge">
                   <select className="rounded border border-border bg-background px-2 py-1 text-xs" value={edgeKind} onChange={(e) => setEdgeKind(e.target.value)} aria-label={t("facetFleets.edgeKind")}>
                     <option value="handoff">handoff</option>
@@ -1014,7 +1004,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                       <p className="text-[11px] text-muted-foreground">
                         {d.severity} · {d.state}
                       </p>
-                      {d.state === "open" && detail.fleet.origin !== "platform" ? (
+                      {d.state === "open" ? (
                         <div className="mt-1 flex gap-2">
                           <Button size="xs" disabled={busy} onClick={() => void answerDecision(detail.fleet.id, d.id, "approve")}>
                             {t("fleets.decisions.approve")}

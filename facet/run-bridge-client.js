@@ -202,11 +202,64 @@ export function createRunBridgeClient({
     return { status: "ok" };
   }
 
+  // Apply an organization edit to a LINKED fleet's run-domain authority. The
+  // draft is the run domain's own shape ({mode, fleet, members:[{op,ref,...}]});
+  // the route injects fleetId. Never throws; four states so the caller can tell
+  // a genuine conflict (409 = the run draft drifted) from "unreachable".
+  async function applyOrchestration({ ownerEmail, packId, draft, idempotencyKey = null } = {}) {
+    if (!configured) return { status: "unconfigured" };
+    if (!ownerEmail || !packId) return { status: "unconfigured" };
+    const found = await fetchRun({ ownerEmail, packId });
+    if (found.status !== "ok") return { status: "unreachable", code: found.code ?? found.status };
+    const r = await req(`/api/fleets/${enc(found.fleetId)}/orchestration/apply`, {
+      method: "POST",
+      owner: ownerEmail,
+      body: draft,
+      idempotencyKey,
+    });
+    if (r.httpStatus === 401) return { status: "unreachable", code: "unauthorized" };
+    if (r.httpStatus === 409) return { status: "conflict", code: r.body?.code ?? "conflict", error: r.body?.error ?? "conflict" };
+    if (r.httpStatus === 404) return { status: "unreachable", code: "no_run_domain_fleet" };
+    if (!r.ok) return { status: "unreachable", code: `http_${r.httpStatus}`, error: r.body?.error ?? null };
+    return { status: "ok", result: r.body ?? null };
+  }
+
+  // Cast a run-domain fleet from the SAME pack (idempotent by (owner, pack) on
+  // the run domain: /from-template dedupes). 200/201 = linked; a 4xx that says
+  // the pack is not installed here means nothing was deployed — honest
+  // "not-deployed", never an error pretending it ran.
+  async function castFromTemplate({ ownerEmail, packId, params = null, version = null } = {}) {
+    if (!configured) return { status: "unconfigured" };
+    if (!ownerEmail || !packId) return { status: "not-deployed", code: "pack_missing" };
+    const body = { packId };
+    if (params && typeof params === "object") body.params = params;
+    if (version != null) body.version = version;
+    const r = await req("/api/fleets/from-template", { method: "POST", owner: ownerEmail, body });
+    if (r.httpStatus === 401) return { status: "unreachable", code: "unauthorized" };
+    if (r.ok) return { status: "linked", fleetId: r.body?.fleet?.id ?? null };
+    if (r.httpStatus === 400 || r.httpStatus === 404 || r.httpStatus === 422) {
+      return { status: "not-deployed", code: r.body?.code ?? `http_${r.httpStatus}`, error: r.body?.error ?? null };
+    }
+    return { status: "unreachable", code: `http_${r.httpStatus}` };
+  }
+
   // read alias: overlayRunBlocks calls runClient.read, but this client
   // exposes fetchRun. Delegate so the interface matches (unify-facet-run-domain-clients).
   const read = fetchRun;
 
-  return { configured, fetchRun, read, resolveFleetId, answerDecision, setState, streamUrl, openStream, deleteFleet };
+  return {
+    configured,
+    fetchRun,
+    read,
+    resolveFleetId,
+    answerDecision,
+    setState,
+    streamUrl,
+    openStream,
+    deleteFleet,
+    applyOrchestration,
+    castFromTemplate,
+  };
 }
 
 // Validate anchored selections before folding them into an answer. Bad anchors

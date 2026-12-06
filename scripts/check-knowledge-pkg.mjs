@@ -15,7 +15,7 @@ try {
   console.error("fd-knowledge is not installed in this checkout");
   process.exit(1);
 }
-if (actual !== "0.1.1" || expected !== "0.1.1") {
+if (actual !== expected) {
   console.error(`VERSION MISMATCH: installed ${actual}, pinned ${expected}`);
   process.exit(1);
 }
