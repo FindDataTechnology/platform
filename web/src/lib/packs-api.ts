@@ -921,6 +921,9 @@ export interface PackDeployment {
   deployedBy: string;
   deployedAt: number;
   paused?: boolean;
+  // Effective harness (surface-deployed-harness-to-callers): registry
+  // metadata is the caller-visible surface; null = runner default.
+  harness?: string | null;
 }
 
 // Billing reads (add-agent-platform-ops D3; revised by

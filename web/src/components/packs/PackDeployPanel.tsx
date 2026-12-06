@@ -386,6 +386,7 @@ export function PackDeployPanel({ pack }: { pack: PackDetail }) {
             <li key={d.agentId} className="flex items-center gap-2 text-xs" data-testid="pack-deployment-row">
               <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono">{d.agentId}</span>
               <span className="text-muted-foreground">v{d.version}</span>
+              <span className="text-muted-foreground">{d.harness ? `harness: ${d.harness}` : t("packs.detail.deployRunnerDefault", { defaultValue: "runner 默认" })}</span>
               <span className={d.paused ? "text-status-waiting" : "text-primary"} data-testid={`pack-deployment-state-${d.agentId}`}>
                 {d.paused ? t("packs.detail.paused") : t("packs.detail.deployOnline")}
               </span>

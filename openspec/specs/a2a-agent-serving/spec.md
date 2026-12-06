@@ -7,11 +7,13 @@ Defines the serving contract on pack roles and the lifecycle of Agent Services d
 
 ### Requirement: Deploy action composes registry-native assets
 
-The platform SHALL offer a deploy action (「部署为服务」) on published pack versions whose agents carry a serving contract, gated to pack creators and admins for public packs and to the pack's owner for private packs (openspec: pack-visibility), idempotent per (pack version, agent id), and admitted only when the deployer's billing balance passes the platform-billing gate. The action SHALL: publish each of the pack's skills as a registry skill entry under a pack-scoped path with restricted visibility; register one registry agent entry per serving-contract agent with `supported_protocol: "a2a"`, the runner's backend URL as the proxy backend, and a `metadata` deployment descriptor limited to small fields (persona, MCP references, skill paths, serving contract, effective work rhythm, effective turn budget, effective model, billing key reference, **deployer identity**); compose the AgentCard from the serving contract's manual card fields, defaulting to values derived from the agent's name/description/tags when absent; and mint the per-agent billing key per platform-billing.
+The platform SHALL offer a deploy action (「部署为服务」) on published pack versions whose agents carry a serving contract, gated to pack creators and admins for public packs and to the pack's owner for private packs (openspec: pack-visibility), idempotent per (pack version, agent id), and admitted only when the deployer's billing balance passes the platform-billing gate. The action SHALL: publish each of the pack's skills as a registry skill entry under a pack-scoped path with restricted visibility; register one registry agent entry per serving-contract agent with `supported_protocol: "a2a"`, the runner's backend URL as the proxy backend, and a `metadata` deployment descriptor limited to small fields (persona, MCP references, skill paths, serving contract, effective work rhythm, effective turn budget, effective model, billing key reference, **deployer identity**, **deployer-selected harness** — the harness is a deployment choice like model and budget, never a manifest-level decoration); compose the AgentCard from the serving contract's manual card fields, defaulting to values derived from the agent's name/description/tags when absent; and mint the per-agent billing key per platform-billing.
 
 The descriptor's `metadata.deployer_email` SHALL be the email of the session that performed the deploy, taken from the action's existing authorization context — MUST NOT be read from a caller-supplied request field, and SHALL be absent (not empty-string) when that identity is unavailable, so entries written before this field existed keep their exact shape. Runner-carried harnesses read it as the agent's owner for owner-scoped tools (openspec: input-request-cards).
 
 The deployer's rhythm and budget overrides, and any deploy-time model choice, SHALL be recorded as the deployment's initial service config (openspec: agent-service-config) — rewritable afterwards on the serving config surface — not as one-shot request parameters; the descriptor records the resulting effective values. A deploy-time model choice SHALL pass the same write-time lane validation as any later config write. The action SHALL NOT embed the full manifest, skill bodies, or any key secret in the agent entry.
+
+The public AgentCard SHALL NOT expose the effective harness: the card is a caller-facing capability surface, and which harness executes a deployed agent is deployment fact, readable only through the deploy response and the registry entry's `metadata` (surface-deployed-harness-to-callers). `composeAgentCard` takes no harness parameter by design; a manifest declaring `serving.harness` never puts it on the card.
 
 A deploy request MAY carry an `agents` array naming a non-empty subset of the pack's serving-contract agent ids; the deploy then registers, configures, and records ONLY the named agents. An omitted `agents` key deploys every serving-contract agent exactly as before. Unknown, duplicate, or non-serving ids in the array SHALL be refused with a reason naming the id. When a subset is deployed, the billing-key admission rule (every deployed serving agent ends up bound) SHALL apply only to the selected agents: unselected serving agents keep their existing key and secret bindings untouched — not revalidated, not required, not dropped — because their live registry entries are not being replaced. A pasted billing key or an explicit secret-unbind aimed at a serving agent outside the selection SHALL be refused with a reason naming the agent, never silently ignored.
 
@@ -36,6 +38,11 @@ A deploy request MAY carry an `agents` array naming a non-empty subset of the pa
 
 - **WHEN** the serving contract omits manual card fields
 - **THEN** the registered AgentCard's display fields are derived from the agent's name, description, and tags
+
+#### Scenario: Card never exposes the harness
+
+- **WHEN** a pack declares `serving.harness` and the deployer selects a harness
+- **THEN** the registered AgentCard carries no harness field, while the deploy response and the entry's `metadata.harness` both report the effective harness
 
 #### Scenario: Skills are gated on the registry
 
@@ -81,6 +88,20 @@ A deploy request MAY carry an `agents` array naming a non-empty subset of the pa
 
 - **WHEN** a subset deploy provides billing keys for every selected agent and the billing plane is linked
 - **THEN** the deploy is admitted even though an unselected serving agent has no stored key binding, and that unselected agent's absence of a binding changes nothing for this deploy
+
+### Requirement: The deployed-role readout carries the effective harness
+
+The platform's deployed-role readout (pack detail deployment area: `GET /api/packs/:id/deployments`) SHALL report each deployed agent's effective harness taken from that agent's live registry `metadata.harness`, exactly as the deploy response echoes it, so the harness is one fact with one read face on the platform — never a value the caller must guess or infer from the manifest. When the entry carries no harness, the readout SHALL report the runner default (null), and it SHALL NOT fabricate a name. An unreachable registry degrades the harness read the same way the pause flag does: omitted, never an error.
+
+#### Scenario: Readout matches the deploy response
+
+- **WHEN** a caller reads a deployed agent's row on the platform and the entry's `metadata.harness` is `acp-claude-code`
+- **THEN** the row reports `acp-claude-code`, the same value the deploy response echoed
+
+#### Scenario: Runner default is honest
+
+- **WHEN** a deployed agent's entry carries no harness
+- **THEN** the readout reports null (runner default) rather than a fabricated harness name
 
 ### Requirement: Deployment propagates by polling within five minutes
 

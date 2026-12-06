@@ -3589,7 +3589,10 @@ export function registerPackRoutes(app, {
   // button's data. Online/offline health itself comes from the registry via
   // the catalog's a2a entries — this list is the "deployed" fact. The paused
   // flag (add-agent-residency) is a best-effort live read of each entry's
-  // metadata; unreachable registry ⇒ flags omitted, never an error.
+  // metadata; unreachable registry ⇒ flags omitted, never an error. The
+  // harness (surface-deployed-harness-to-callers) rides the same live read:
+  // the entry's metadata is the effective harness's caller-visible surface,
+  // null = runner default (no deploy-time choice).
   app.get("/api/packs/:id/deployments", async (req, res) => {
     const user = auth(req, res);
     if (!user) return;
@@ -3600,6 +3603,7 @@ export function registerPackRoutes(app, {
     const rows = isPackAuthor || isAdmin(user) ? all : all.filter((d) => d.deployedBy === user.email);
     const cfg = deployConfig();
     const paused = {};
+    const harness = {};
     if (cfg.registryUrl) {
       for (const r of rows) {
         try {
@@ -3613,10 +3617,14 @@ export function registerPackRoutes(app, {
               }));
           const entry = await (await doFetch(`/api/agents${r.agentPath}`)).json();
           paused[r.agentId] = entry?.metadata?.paused === true;
+          // Effective harness (surface-deployed-harness-to-callers): the
+          // registry metadata is the caller-visible harness surface — the
+          // descriptor writes it at deploy; absent = runner default.
+          harness[r.agentId] = typeof entry?.metadata?.harness === "string" ? entry.metadata.harness : null;
         } catch { /* flag omitted */ }
       }
     }
-    res.json({ deployments: rows.map((r) => ({ ...r, paused: paused[r.agentId] ?? false })) });
+    res.json({ deployments: rows.map((r) => ({ ...r, paused: paused[r.agentId] ?? false, harness: harness[r.agentId] ?? null })) });
   });
 
   // Owner-side matters (add-matter-threads D6): the principal's queue. The

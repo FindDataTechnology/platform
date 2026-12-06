@@ -2752,6 +2752,7 @@
       "deployTitle": "Deploy as service",
       "deployBtn": "Deploy",
       "deployOnline": "online",
+      "deployRunnerDefault": "runner default",
       "deployEffective": "Deployment submitted — effective within ~{{minutes}} min (runner polling).",
       "gotoConfig": "Configure",
       "rhythmOverride": "Rhythm override (optional, @{{id}})",

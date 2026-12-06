@@ -2752,6 +2752,7 @@
       "deployTitle": "部署为服务",
       "deployBtn": "部署为服务",
       "deployOnline": "已上线",
+      "deployRunnerDefault": "runner 默认",
       "deployEffective": "已提交部署，约 {{minutes}} 分钟内生效（runner 轮询）。",
       "gotoConfig": "去配置",
       "rhythmOverride": "覆盖节奏（可选，@{{id}}）",
