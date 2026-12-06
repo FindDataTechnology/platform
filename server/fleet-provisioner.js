@@ -266,7 +266,9 @@ export async function provisionFleetFromTemplate({
       // 「未声明即 null」纪律——装配期交叉闸已经判过生效值，这里只搬声明值。
       concurrency: Number.isInteger(r.member.concurrency) ? r.member.concurrency : null,
       workbench: r.member.workbench ?? null,
-      harness: r.member.harness ?? null,
+      // harness（carry-member-harness 3.1）：声明与宿主执行面相配则原样落地，
+      // 不配则置空并点名（harnessDegraded），不静默落默认。
+      harness: harnessByRef.get(r.member.ref).value,
     });
   }
 
@@ -468,7 +470,7 @@ export async function upgradeFleetFromTemplate({
       inputPolicy: r.member.inputPolicy ?? null,
       concurrency: Number.isInteger(r.member.concurrency) ? r.member.concurrency : null,
       workbench: r.member.workbench ?? null,
-      harness: r.member.harness ?? null,
+      harness: d.value,
     });
     added.push(r.member.ref);
   }
