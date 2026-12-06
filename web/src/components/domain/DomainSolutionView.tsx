@@ -539,7 +539,7 @@ export function DomainSolutionView({
           </Block>
         ) : (
           <Block title={t("domainsPage.detail.faces.title")} className="lg:col-span-7">
-            <p data-testid="domain-empty-faces" className="text-[0.9rem] leading-7 text-muted-foreground">{t("domainsPage.detail.emptyState.faces")}</p>
+            <p data-testid="domain-empty-faces" className="text-[0.9rem] leading-7 text-muted-foreground">{t("domainsPage.detail.emptyState.faces", { surface: pick(d.lineLabel, d.lineLabel_en) || d.entry.name })}</p>
           </Block>
         )}
       </div>

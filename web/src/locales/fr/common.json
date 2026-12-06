@@ -7017,9 +7017,9 @@
       "distinct": "CE QUI EST DIFFÉRENT",
       "emptyState": {
         "boundaries": "Les limites n'ont pas encore été enregistrées ; ne déduisez pas de limites de cette absence.",
-        "demo": "Pas encore de démo publique pour ce domaine — connexion requise ou interne. Les détails ci-dessous restent l'entrée honnête.",
+        "demo": "Pas encore de démo publique pour ce domaine — connexion requise ou fournie uniquement dans une surface produit. Les détails ci-dessous restent l'entrée honnête.",
         "expected": "Aucun exemple de retour réel n'a encore été collecté ; le contenu ci-dessous n'est pas un résultat vérifié.",
-        "faces": "Pas de porte d'entrée dédiée — accessible via les points d'entrée ci-dessous.",
+        "faces": "Fourni dans {{surface}} — pas de porte d'entrée dédiée.",
         "faq": "La FAQ n'a pas encore été rédigée ; vous pouvez vérifier en l'essayant en direct.",
         "realRun": "Aucune preuve d'exécution réelle n'a encore été collectée — cela ne signifie pas que la capacité est absente. Vous pouvez l'essayer en direct."
       },

@@ -7017,9 +7017,9 @@
       "distinct": "WHAT IS DIFFERENT",
       "emptyState": {
         "boundaries": "Boundaries have not been registered yet; do not infer limits from this absence.",
-        "demo": "No public demo for this domain yet — it needs sign-in or is internal. The details here are still the honest entry.",
+        "demo": "No public demo for this domain yet — it needs sign-in or is only provided within a product surface. The details here are still the honest entry.",
         "expected": "Real return samples have not been collected yet; content below is not a verified result.",
-        "faces": "No standalone front door — reachable through the entry points below.",
+        "faces": "Provided within {{surface}} — no standalone front door.",
         "faq": "FAQ has not been compiled yet; you can verify by trying it live.",
         "realRun": "Real-run evidence has not been collected yet — this does not mean the capability is absent. You can try it live."
       },
