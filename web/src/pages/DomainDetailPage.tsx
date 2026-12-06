@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { DomainSolutionView } from "@/components/domain/DomainSolutionView";
 import { SkeletonList, ErrorState } from "@/components/ui/states-kit";
 import { domainById, type DomainPayload } from "@/lib/domainsRender";
+import { buildTrialHandoff } from "@/lib/trialHandoff";
 
 export function DomainDetailPage() {
   const { id = "" } = useParams();
@@ -33,7 +34,22 @@ export function DomainDetailPage() {
       {err ? <ErrorState message={t("domainsPage.detail.loadFailed", { defaultValue: zh ? "领域目录暂时不可用。" : "The domain catalog is unavailable right now." })} />
         : !data ? <SkeletonList rows={3} />
         : !d ? <p className="text-sm text-muted-foreground">{zh ? "找不到这个领域。" : "Domain not found."}</p>
-        : <DomainSolutionView d={d} onBack={() => navigate("/domains")} related={related} />}
+        : (() => {
+            const handoff = buildTrialHandoff(
+              { kind: "domain", id: d.id },
+              zh ? `领域：${pick(d.label, d.label_en)}` : `Domain: ${pick(d.label, d.label_en)}`,
+              d.demo?.prompt ?? null,
+            );
+            return (
+              <DomainSolutionView
+                d={d}
+                onBack={() => navigate("/domains")}
+                related={related}
+                surface="app"
+                trialHref={handoff.ok ? handoff.path : undefined}
+              />
+            );
+          })()}
     </div>
   );
 }
