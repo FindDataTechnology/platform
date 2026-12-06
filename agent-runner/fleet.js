@@ -228,6 +228,11 @@ export function createFleetSampler({ manager, reporter, runnerId, rosterProvider
           if (v && typeof v === "object") fleetBridgeStatus = v;
         } catch { /* a broken provider omits the field */ }
       }
+      // Agent attribution (surface-fleet-bridge-status-to-board 3.2): the slugs
+      // this runner hosts, so the board can map a silent agent back to its
+      // runner and blame a downed bridge instead of the job. Absent on OLD
+      // runners; the board reads absence as unknown, never "ok".
+      const agentSlugs = h.agents.map((a) => slugFor(a.path ?? a.key)).filter(Boolean);
       reporter.emit({
         kind: "runner_stats",
         agent: runnerId, // runner-level row: agent field is the runner identity
@@ -237,6 +242,7 @@ export function createFleetSampler({ manager, reporter, runnerId, rosterProvider
           budget_mb: Math.round(h.budget),
           budget_mb_limit: h.budgetMb,
           agents: h.agents.length,
+          agent_slugs: agentSlugs,
           ...(Array.isArray(rosterCache) ? { models: rosterCache } : {}),
           ...(harnessList ? { harness: harnessList } : {}),
           ...(fleetBridgeStatus ? { fleetBridge: fleetBridgeStatus } : {}),
