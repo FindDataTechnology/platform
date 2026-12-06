@@ -48,7 +48,6 @@ const FULL_RUNTIME = {
   // fleet-run-concurrency: 并行必须同时声明隔离（装配期交叉闸），所以这一对要成对出现。
   concurrency: 2,
   workbench: "auto",
-  // carry-member-harness-in-templates: harness joined MEMBER_RUNTIME_FIELDS.
   harness: "claude-code",
 };
 
