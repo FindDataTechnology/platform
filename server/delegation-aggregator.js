@@ -198,6 +198,18 @@ async function markAggregated(group) {
 
 // Exported for tests: the injection needs a live bridge, its ordering (prompt
 // first, marker second; deferral not loss) does not.
+// A collector-held slot must be released on ANY terminal path: the bridge
+// prompt can stay pending forever when the model never answers, so the
+// aggregator's catch is not guaranteed to run (measured 2026-11-14).
+function releaseTurnSlot(initiator) {
+  try {
+    ctxRef?.taskTurnRegistry?.get?.(initiator)?.("delegation turn aborted");
+  } catch { /* best-effort settle */ }
+  ctxRef?.sessionCollectors?.delete?.(initiator);
+  ctxRef?.taskTurnRegistry?.delete?.(initiator);
+  ctxRef?.onRuntimeIdle?.();
+}
+
 export async function runInjection(key) {
   const ctx = ctxRef;
   if (!ctx?.dshBridge?.isReady()) return retryLater(key, "runtime bridge not ready");
@@ -304,6 +316,9 @@ export async function runInjection(key) {
     // summary streams into the initiator session for later reading.
     chatHistory.recordMessage(initiator, "user", text, blocks);
     const collected = collectTurn(ctx, initiator, TURN_TIMEOUT_MS, ctx.taskTurnRegistry ?? new Map());
+    // Timeout can reject `collected` while `dshBridge.prompt()` stays pending —
+    // release the slot from the turn's terminal state, not from the prompt.
+    void collected.catch(() => releaseTurnSlot(initiator));
     let delivered = false;
     try {
       await ctx.dshBridge.prompt(initiator, [{ type: "text", text }]);
@@ -337,13 +352,9 @@ export async function runInjection(key) {
       // window, and focus-overlay:174 spent its 90s roster wait inside it.
       // `settle()` also calls onRuntimeIdle, so the deferred restarts drain the
       // moment this runs.
-      try {
-        ctx.taskTurnRegistry?.get?.(initiator)?.("delegation turn aborted");
-      } catch { /* best-effort settle */ }
-      ctx.sessionCollectors?.delete?.(initiator);
-      ctx.taskTurnRegistry?.delete?.(initiator);
-      ctx.onRuntimeIdle?.();
       if (!delivered) retryLater(key, "summary prompt failed");
+    } finally {
+      releaseTurnSlot(initiator);
     }
     void ctx.broadcastSessions?.();
   }
