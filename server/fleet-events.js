@@ -43,6 +43,12 @@ export const ERROR_KINDS = [
   // respawn attempts. Distinct from turn errors — the remedy is infra/agent
   // fix, not model/retry.
   "cold_start",
+  // The declared harness cannot execute here — the cell-side gate's
+  // harness_not_hosted_here (honor-declared-execution-harness 2.3) and the
+  // runtime spawn's UNSUPPORTED_HARNESS (agent-runner turnErrorKind) are one
+  // concept, one kind: the remedy is fix the post's declaration or host the
+  // harness, never retry or blame a provider.
+  "harness_unsupported",
   "other",
 ];
 
@@ -104,6 +110,9 @@ const ERROR_CODE_KIND = {
   "-32006": "tool_permission", // unsupported tool capability
   "-32010": "runtime_not_ready", // paused agent
   "-32013": "business_refused", // disclosure gate withheld the turn
+  // honor-declared-execution-harness 2.3: the cell-side pre-round refusal.
+  // Its own kind, never the cold_start family — nothing tried to boot.
+  "harness_not_hosted_here": "harness_unsupported",
 };
 
 export function classifyErrorKind(text, { code } = {}) {

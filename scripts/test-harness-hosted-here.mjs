@@ -110,3 +110,25 @@ test("resolveTaskHarness: the member's declaration is read when the task carries
   assert.equal(resolveTaskHarness({ sourceTag: { memberId: "m-2" } }, { db }), null);
   assert.equal(resolveTaskHarness({ harness: "dsh" }, { db }), "dsh");
 });
+
+// 2.3 settlement semantics: the refused turn lands `failed` (never `skipped`),
+// classified as its own harness kind, and MUST NOT be swept into cold_start.
+// Fed from the REAL gate output — a literal copy here would pass even if the
+// gate changed shape.
+const { shapeTurnOutcome, classifyErrorKind, ERROR_KINDS } = await import("../server/fleet-events.js");
+
+test("settlement: harness_not_hosted_here records failed, not skipped, not cold_start", async () => {
+  const out = await runPersonaTurn(spyCtx(), job({ harness: "cursor" }), 5_000, new Map(), { startedAt: Date.now() });
+  assert.equal(out.code, "harness_not_hosted_here"); // guard: the gate really fired
+  const shaped = shapeTurnOutcome(out, { hasAttribution: true });
+  assert.equal(shaped.status, "failed");
+  assert.equal(shaped.errorKind, "harness_unsupported");
+  assert.notEqual(shaped.errorKind, "cold_start");
+  assert.ok(ERROR_KINDS.includes("harness_unsupported"), "the kind is part of the published vocabulary");
+});
+
+// Negative control for the classifier: the cold-start family stays cold-start,
+// so the new mapping did not swallow it.
+test("classifier: -32004 still classifies as cold_start", () => {
+  assert.equal(classifyErrorKind("cold start failed after 4 attempts", { code: -32004 }), "cold_start");
+});
