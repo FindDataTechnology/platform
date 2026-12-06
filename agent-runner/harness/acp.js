@@ -379,7 +379,6 @@ export class AcpHarnessAdapter {
         }
       }
       let text_acc = "";
-      let usage = null;
       let contextWindow = null;
       let cost = null;
       // Turn-local toolCallId→tool-name map for the memory onEvent lane

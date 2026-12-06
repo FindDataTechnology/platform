@@ -1138,7 +1138,7 @@ export class ChildManager {
           // Model attribution (record-model-on-turn-records): the actual
           // model used this turn. ACP: adapter-reported with modelFromDeclaration.
           // dsh: descriptor.effective_model (or config.model).
-          model: out?.model ? (typeof out.model === "string" ? out.model : out.model.model) : (entry?.metadata?.effective_model ?? config.model ?? null),
+          model: out?.model ? (typeof out.model === "string" ? out.model : out.model.model) : this.#resolvedModelOf(entry),
           ...(out?.model?.fromDeclaration !== undefined ? { modelFromDeclaration: out.model.fromDeclaration } : {}),
         });
         this.#fleetEmit("turn_ended", entry, {
@@ -1149,7 +1149,7 @@ export class ChildManager {
           ...(() => { const t = tokensOf(out?.usage); return t == null ? {} : { tokens: t }; })(),
           ...(out?.cpuMs != null ? { cpu_ms: out.cpuMs } : {}),
           ...(out?.memMbMs != null ? { mem_mb_ms: out.memMbMs } : {}),
-          model: out?.model ? (typeof out.model === "string" ? out.model : out.model.model) : (entry?.metadata?.effective_model ?? config.model ?? null),
+          model: out?.model ? (typeof out.model === "string" ? out.model : out.model.model) : this.#resolvedModelOf(entry),
           ...(out?.model?.fromDeclaration !== undefined ? { model_from_declaration: out.model.fromDeclaration } : {}),
         });
         this.#memoryObserve(entry, sessionId, kind, out?.cancelled ? "cancelled" : "ok", tokensOf(out?.usage), this.now() - startedAt);
@@ -2055,7 +2055,7 @@ export class ChildManager {
       : { decide: acpDecide, policyContext: acpPolicyContext };
     const policyCtx = legacyMode
       ? { publicFacing: descriptor.public_facing === true, mcpTools: descriptor.mcpTools ?? null, legacyMode: true, deniedTools: null }
-      : policyContext(descriptor, deniedTools, false);
+      : acpPolicyContext(descriptor, deniedTools, false);
     const skillContents = {};
     for (const p of descriptor.skills ?? []) {
       skillContents[p] = await this.registryClient.fetchSkillContent(p);
