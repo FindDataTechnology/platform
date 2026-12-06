@@ -3,31 +3,89 @@
 // hero, an asymmetric 12-column core, then the try-it walkthrough band.
 // Pages own data loading, routing and the back link; this file owns the shape.
 import { useState, type ReactNode } from "react";
-import { packLabels, cardEvidenceState, packHref, type Domain, type Surface } from "@/lib/domainsRender";
+import { useTranslation } from "react-i18next";
+import { packLabels, cardEvidenceState, packHref, readVerdict, verdictView, type Domain, type Surface } from "@/lib/domainsRender";
 
 const DEMO = "https://demo.finddatatech.cloud";
 const SHOT_VERSION = "20261130";
 
 type Related = { label: string; href: string };
 
-const FACE_LABELS: Record<string, { zh: string; en: string }> = {
-  site: { zh: "独立官网", en: "Product site" },
-  web: { zh: "产品页", en: "Product page" },
-  console: { zh: "控制台", en: "Console" },
-  workspace: { zh: "工作区", en: "Workspace" },
-  board: { zh: "看板", en: "Board" },
-  mcp: { zh: "MCP 工具面", en: "MCP face" },
-  gateway_mcp: { zh: "网关 MCP", en: "Gateway MCP" },
-  cli: { zh: "命令行", en: "CLI" },
-  embed: { zh: "嵌入件", en: "Embed" },
-  facet_pack: { zh: "谦面套装", en: "Facet pack" },
-  product: { zh: "产品", en: "Product" },
-  in_platform: { zh: "在产品面内", en: "In product surface" },
+// Face kinds resolved as dynamic keys `domainsPage.face.<kind>`; unknown kinds
+// fall back to the raw kind string, matching the previous behaviour.
+const FACE_KINDS = new Set([
+  "site",
+  "web",
+  "console",
+  "workspace",
+  "board",
+  "mcp",
+  "gateway_mcp",
+  "cli",
+  "embed",
+  "facet_pack",
+  "product",
+  "in_platform",
+]);
+
+// `faces[].kind` 有两套词表并存：旧载荷写 `workspace`，三面统一后的新载荷写
+// `console`（官网 `FACE_LABEL` 的词）。两者指的是同一个入口——「在壹座里打开
+// 这个领域去试跑」——只是名字不同。只认其中一个，会让 serious-text /
+// investment-research / erp 三个域的「去壹座试跑」按钮静默消失。
+const WORKSPACE_FACE_KINDS = new Set(["workspace", "console"]);
+
+function workspaceFaceUrl(faces: { kind: string; url?: string }[] | undefined) {
+  return (faces ?? []).find((f) => WORKSPACE_FACE_KINDS.has(f.kind) && f.url)?.url;
+}
+
+// 2.2 (onboard-commitment-market-solution): green is reserved for a *current*
+// pass. A stale pass, a fail, or an undecidable verdict must never read green.
+const VERDICT_TONE: Record<"pass" | "stale" | "fail" | "undecidable", string> = {
+  pass: "border-primary text-primary",
+  stale: "border-amber-500/60 text-amber-600",
+  fail: "border-red-500/60 text-red-600",
+  undecidable: "border-border text-muted-foreground",
 };
 
-function faceLabel(kind: string, zh: boolean) {
-  const label = FACE_LABELS[kind];
-  return label ? (zh ? label.zh : label.en) : kind;
+type LangText = { zh?: string; en?: string };
+type SolveStep = { step: LangText; evidence?: LangText };
+type SolutionDossier = {
+  distinct?: string | LangText;
+  solves?: {
+    step?: LangText;
+    evidence?: LangText;
+    problem_zh?: string;
+    problem_en?: string;
+    evidence_zh?: string;
+    evidence_en?: string;
+  }[];
+};
+
+// `dossier` 里这两轴有**两种历史形状**并存：账本用 `distinct`(字符串) +
+// `distinct_en` 与 `solves[].step/evidence`；三面统一后的载荷沿用官网扁平形
+// `distinct{zh,en}` 与 `solves[]{problem_zh,problem_en,evidence_zh,evidence_en}`。
+// 只认一种的后果分别是：`distinct?.trim is not a function` 直接抛错（详情页白屏），
+// 或 15 个域的「三步解法」被 filter 掉、静默消失。
+function readSolutionAxes(dossier: SolutionDossier | null | undefined, zh: boolean): { distinct: string; solves: SolveStep[] } {
+  const pickText = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
+  const raw = dossier?.distinct;
+  let distinct = "";
+  if (typeof raw === "string") distinct = raw.trim() ? raw : "";
+  else if (raw && (raw.zh || raw.en)) distinct = pickText(raw.zh, raw.en);
+
+  const solves: SolveStep[] = [];
+  for (const s of dossier?.solves ?? []) {
+    if (!s) continue;
+    if (s.step && (s.step.zh || s.step.en)) {
+      solves.push({ step: s.step, evidence: s.evidence });
+    } else if (s.problem_zh || s.problem_en) {
+      solves.push({
+        step: { zh: s.problem_zh, en: s.problem_en },
+        evidence: s.evidence_zh || s.evidence_en ? { zh: s.evidence_zh, en: s.evidence_en } : undefined,
+      });
+    }
+  }
+  return { distinct, solves };
 }
 
 const pretty = (v: unknown) => {
@@ -48,7 +106,8 @@ function Block({ title, className = "", children }: { title: string; className?:
   );
 }
 
-function DemoBand({ d, zh }: { d: Domain; zh: boolean }) {
+function DemoBand({ d, zh, surface = "facet", trialHref }: { d: Domain; zh: boolean; surface?: Surface; trialHref?: string }) {
+  const { t } = useTranslation();
   const demo = d.demo!;
   const pick = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
   const screens = demo.screens ?? [];
@@ -69,7 +128,7 @@ function DemoBand({ d, zh }: { d: Domain; zh: boolean }) {
       : `${demo.expected.source} · ${demo.expected.as_of ?? ""}`
     : "";
   const channelLabel = (c: string) =>
-    c === "workspace" ? (zh ? "进入演示工作区" : "Open the demo workspace") : c === "sandbox" ? (zh ? "免登录沙箱试" : "Try in the sandbox (no login)") : (zh ? "打开产品页" : "Open the product");
+    t(`domainsPage.detail.demo.channel.${c === "workspace" ? "workspace" : c === "sandbox" ? "sandbox" : "product"}`);
 
   return (
     <section className="border-t border-border pt-6" data-testid="domain-demo-walkthrough">
@@ -208,7 +267,7 @@ function DemoBand({ d, zh }: { d: Domain; zh: boolean }) {
           {d.backing?.packs?.length || (d.backing?.packBindings?.length ?? 0) ? (
             <>
               {zh ? "可装套装：" : "Installable bundle: "}
-              <strong>{d.backing.packs.join(" · ")}</strong> · <a href={`${MARKET}#/packs`} target="_blank" rel="noopener noreferrer" className="text-primary no-underline">{zh ? "去谦面市场找套装" : "Find the bundle in the Facet market"} ↗</a>
+              <strong>{packLabels(d.backing).join(" · ")}</strong> · <a href={packHref("", surface)} target="_blank" rel="noopener noreferrer" className="text-primary no-underline">{zh ? "去谦面市场找套装" : "Find the bundle in the Facet market"} ↗</a>
             </>
           ) : demo.entry ? (
             <a href={demo.entry.url} target="_blank" rel="noopener noreferrer" className="text-primary no-underline">{channelLabel(demo.channels?.[0] ?? "product")} ↗</a>
@@ -223,10 +282,21 @@ export function DomainSolutionView({
   d,
   onBack,
   related = [],
+  surface = "facet",
+  trialHref,
+  capabilities = [],
 }: {
   d: Domain;
+  // Callers (壹座 DomainDetailPage / 谦面 DomainDetailView) pass the locale flag;
+  // the value is re-derived from i18n below, so the prop is accepted for API
+  // parity only. The re-merge that dropped it left both callers passing an
+  // unknown prop (TS error) — keep it in the type.
+  zh?: boolean;
   onBack?: () => void;
   related?: Related[];
+  surface?: Surface;
+  trialHref?: string;
+  capabilities?: Array<{ id: string; label?: string; label_en?: string }>;
 }) {
   const { t, i18n } = useTranslation();
   const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
@@ -252,6 +322,10 @@ export function DomainSolutionView({
   const included = dossier?.included;
   const faq = dossier?.faq ?? [];
   const ex = dossier?.example_exchange;
+  // 2.2: three-state verdict, derived from the real get_verdict reply embedded
+  // in the dossier's example_exchange. Absent → no block (other dossiers unaffected).
+  const verdict = readVerdict(ex);
+  const vv = verdict ? verdictView(verdict, zh) : null;
   // 2.1 (onboard-commitment-market-solution): both blocks are optional. Older
   // dossiers carry neither, so they must render byte-identically to before —
   // no heading, no empty list, no placeholder.
@@ -276,11 +350,15 @@ export function DomainSolutionView({
             {status.time_to_try_sec ? <span>{t("domainsPage.detail.firstWarmup")}: ~{Math.max(1, Math.round(status.time_to_try_sec / 60))} {t("domainsPage.detail.demo.minute")}</span> : null}
           </div>
           <div className="mt-6 flex flex-wrap gap-2.5">
-            {canLink ? <a href={d.entry.url} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg bg-primary px-5 py-2.5 text-[0.92rem] font-semibold text-primary-foreground no-underline">{zh ? "打开" : "Open"} ↗</a> : null}
-            {d.demo ? <button type="button" onClick={scrollDemo} className="inline-flex rounded-lg border border-border px-4 py-2.5 text-[0.9rem] hover:border-primary/60">{zh ? "现场试" : "Try it"} ↓</button> : null}
-            {(d.faces ?? []).some((f: { kind: string; url?: string }) => f.kind === "workspace" && f.url) ? (
-              <a href={(d.faces ?? []).find((f: { kind: string; url?: string }) => f.kind === "workspace")?.url} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg border border-border px-4 py-2.5 text-[0.9rem] hover:border-primary/60">{zh ? "去壹座试跑" : "Try in 壹座"} ↗</a>
+            {canLink ? <a href={d.entry.url} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg bg-primary px-5 py-2.5 text-[0.92rem] font-semibold text-primary-foreground no-underline">{t("domainsPage.detail.open")} ↗</a> : null}
+            {d.demo ? <button type="button" onClick={scrollDemo} className="inline-flex rounded-lg border border-border px-4 py-2.5 text-[0.9rem] hover:border-primary/60">{t("domainsPage.detail.tryIt")} ↓</button> : null}
+            {workspaceFaceUrl(d.faces) ? (
+              <a href={workspaceFaceUrl(d.faces)} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg border border-border px-4 py-2.5 text-[0.9rem] hover:border-primary/60">{t("domainsPage.detail.tryInYizuo")} ↗</a>
             ) : null}
+            {/* Facet channel entry — always rendered, not gated by canLink/demo/faces.
+                spec domain-solution-surface:124 requires it; internal domains otherwise
+                have an empty hero CTA with no next action. */}
+            <a href={`https://facet.finddatatech.cloud/#/domains/${encodeURIComponent(d.id)}`} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg border border-border px-4 py-2.5 text-[0.9rem] hover:border-primary/60">{zh ? "在谦面查看完整方案" : "Open in Facet"} ↗</a>
           </div>
         </div>
 
@@ -370,7 +448,7 @@ export function DomainSolutionView({
 
         {/* 2.2: `uses`（能力域，反向投影与能力卡 used_by 互查）。无使用能力时
             渲染 uses_reason 说明，不留空壳。 */}
-        {(dossier?.uses || dossier?.uses_reason) ? (
+        {(dossier?.uses?.length || dossier?.uses_reason) ? (
           <Block title={zh ? "用到哪些能力域" : "Capability domains in use"} className="lg:col-span-5">
             {dossier.uses && dossier.uses.length ? (
               <ul className="space-y-1 text-[0.88rem] leading-7">
@@ -395,55 +473,59 @@ export function DomainSolutionView({
           <div className="space-y-2 text-[0.88rem] leading-7 text-muted-foreground">
             {included?.packs?.length ? (
               <div>
-                <b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">{zh ? "套装" : "PACKS"}</b>
+                <b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">{t("domainsPage.detail.included.packs")}</b>
                 <ul className="mt-1 space-y-1">
                   {(d.backing?.packBindings ?? []).length > 0 ? (
                     d.backing!.packBindings!.map((pb) => (
                       <li key={pb.packId} className="flex items-center gap-2">
-                        <a href={`${MARKET}#/packs/${encodeURIComponent(pb.packId)}`} target="_blank" rel="noopener noreferrer" className="text-primary no-underline hover:underline">{pb.displayName}</a>
+                        <a href={packHref(pb.packId, surface)} target={surface === "app" ? undefined : "_blank"} rel="noopener noreferrer" className="text-primary no-underline hover:underline">{pb.displayName}</a>
                         <span className="font-mono text-[0.66rem] text-muted-foreground">{pb.requirement === "required" ? (zh ? "必需" : "req") : (zh ? "可选" : "opt")}</span>
                       </li>
                     ))
-                  ) : included.packs.map((p) => (
-                    <li key={p}><a href={`${MARKET}#/packs`} target="_blank" rel="noopener noreferrer" className="text-primary no-underline hover:underline">{p}</a></li>
+                  ) : packLabels(d.backing).map((p) => (
+                    <li key={p}><a href={packHref("", surface)} target={surface === "app" ? undefined : "_blank"} rel="noopener noreferrer" className="text-primary no-underline hover:underline">{p}</a></li>
                   ))}
                 </ul>
               </div>
             ) : null}
-            {included?.skills?.length ? <p><b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">{zh ? "技能" : "SKILLS"}</b>{included.skills.join(" · ")}</p> : null}
+            {included?.skills?.length ? <p><b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">{t("domainsPage.detail.included.skills")}</b>{included.skills.join(" · ")}</p> : null}
             {included?.mcp?.length ? <p><b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">MCP</b>{included.mcp.join(" · ")}</p> : null}
             {included?.tools ? <p><b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">{t("domainsPage.detail.included.tools")}</b>{included.tools}</p> : null}
           </div>
         </Block>
 
         {(d.faces && d.faces.length > 0) ? (
-          <Block title={zh ? "入口" : "Entry points"} className="lg:col-span-7">
+          <Block title={t("domainsPage.detail.faces.title")} className="lg:col-span-7">
             <div className="flex flex-wrap gap-2">
-              {d.faces.map((f: { kind: string; url?: string; verified_at?: string }, i) => (
+              {d.faces.map((f: { kind: string; url?: string; verified_at?: string }) => (
                 f.url ? (
                   <a
-                    key={i}
+                    key={`${f.kind}:${f.url}`}
                     href={f.url}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[0.82rem] no-underline hover:border-primary/50 hover:text-primary"
                   >
-                    <span className="font-mono text-[0.66rem] text-muted-foreground">{faceLabel(f.kind, zh)}</span>
+                    <span className="font-mono text-[0.66rem] text-muted-foreground">{faceLabel(f.kind)}</span>
                     ↗
                   </a>
                 ) : (
-                  <span key={i} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[0.82rem] text-muted-foreground">
-                    {faceLabel(f.kind, zh)}
+                  <span key={`${f.kind}:off`} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[0.82rem] text-muted-foreground">
+                    {faceLabel(f.kind)}
                   </span>
                 )
               ))}
             </div>
           </Block>
-        ) : null}
+        ) : (
+          <Block title={zh ? "入口" : "Entry points"} className="lg:col-span-7">
+            <p data-testid="domain-empty-faces" className="text-[0.9rem] leading-7 text-muted-foreground">{zh ? "没有独立门脸——通过下面的入口可达。" : "No standalone front door — reachable through the entry points below."}</p>
+          </Block>
+        )}
       </div>
 
       <div id="domain-demo" className="scroll-mt-20">
-        {d.demo ? <DemoBand d={d} zh={zh} /> : (
+        {d.demo ? <DemoBand d={d} zh={zh} surface={surface} trialHref={trialHref} /> : (
           <section className="border-t border-border pt-6 text-[0.9rem] text-muted-foreground">
             {t("domainsPage.detail.emptyState.demo")}
           </section>
@@ -479,6 +561,30 @@ export function DomainSolutionView({
             <p data-testid="domain-empty-faq" className="text-[0.9rem] leading-7 text-muted-foreground">{zh ? "尚未整理常见问题；可用现场试验证。" : "FAQ has not been compiled yet; you can verify by trying it live."}</p>
           </Block>
         )}
+
+        {verdict && vv ? (
+          <Block title={zh ? "裁决状态" : "Verdict"} className="lg:col-span-7">
+            <div data-testid="domain-verdict" data-tone={vv.tone} className="flex flex-col gap-2.5">
+              <span className={`inline-flex w-fit items-center rounded-full border px-2.5 py-1 font-mono text-[0.72rem] ${VERDICT_TONE[vv.tone]}`}>{vv.label}</span>
+              {verdict.stale && verdict.staleReasons.length ? (
+                <p className="text-[0.88rem] leading-7 text-muted-foreground">
+                  <span className="font-mono text-[0.66rem] uppercase tracking-[0.1em]">{zh ? "陈旧原因" : "Stale reasons"}</span> · {verdict.staleReasons.join(" · ")}
+                </p>
+              ) : null}
+              {verdict.missing.length ? (
+                <p className="text-[0.88rem] leading-7 text-muted-foreground">
+                  <span className="font-mono text-[0.66rem] uppercase tracking-[0.1em]">{zh ? "缺失" : "Missing"}</span> · {verdict.missing.join(" · ")}
+                </p>
+              ) : null}
+              {verdict.reruns.length ? (
+                <div className="font-mono text-[0.72rem] leading-6 text-muted-foreground">
+                  <span className="uppercase tracking-[0.1em]">{zh ? "复跑" : "Re-run"}</span>
+                  {verdict.reruns.map((r) => <code key={r} className="mt-1 block whitespace-pre-wrap break-words text-foreground">{r}</code>)}
+                </div>
+              ) : null}
+            </div>
+          </Block>
+        ) : null}
 
         {ex?.turns?.length ? (
           <Block title={t("domainsPage.detail.realRunBlock")} className="lg:col-span-7">
