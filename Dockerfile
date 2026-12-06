@@ -296,6 +296,11 @@ COPY --chown=node:node --from=builder /app/facet/index.js /app/facet/identity.js
 COPY --chown=node:node --from=builder /app/facet/web/dist ./facet/web/dist
 # Force-correct domains.json: Vite/buildx cache may serve a stale copy.
 COPY --chown=node:node --from=builder /app/facet/web/public/domains.json ./facet/web/dist/domains.json
+# Built-in packs: knowledge/memory/zhiyu manifests read at boot by
+# refresh-builtin-pack-manifests-on-boot. Without this line the image boots
+# fine (bootstrap catches ENOENT) but surfaces stays empty — same class of
+# silent regression as the facet COPY line above.
+COPY --chown=node:node --from=builder /app/packs ./packs
 # 门厅静态物（unify-supply-spine-lineage D2）：facet 进程启动时把它铺到
 # FACET_SITE_ROOT，让根路径直接是素材广场而不是 SPA 介绍页。
 # 只带页面资产——generated/（运行时导出产物）与 deploy/（部署手册，含雷池 IP）
