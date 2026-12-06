@@ -60,7 +60,8 @@ test("purity: agent-role.js itself carries zero imports（上面那条白名单�
 });
 
 test("purity: prompt-placeholders.js itself carries zero imports（同一条白名单前提）", () => {
-  const src = fs.readFileSync(new URL("./prompt-placeholders.js", import.meta.url), "utf8");
+  // File is at server/prompt-placeholders.js, not scripts/
+  const src = fs.readFileSync(new URL("../server/prompt-placeholders.js", import.meta.url), "utf8");
   const imports = [...src.matchAll(/^\s*import\s/gm)];
   assert.equal(imports.length, 0, "prompt-placeholders.js grew an import — the allowed-face entry above is no longer safe");
 });
