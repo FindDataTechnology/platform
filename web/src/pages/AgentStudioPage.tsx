@@ -34,6 +34,9 @@ import { DocumentLibrary, DOC_STATUS_TONE } from "@/components/studio/DocumentLi
 import { LifecycleRibbon } from "@/components/studio/LifecycleRibbon";
 import { ValidationPanel } from "@/components/studio/ValidationPanel";
 import { AiDraftOverlay, type DraftField } from "@/components/studio/AiDraftOverlay";
+import { BuildConversation } from "@/components/studio/BuildConversation";
+import { buildConversationEnabled } from "@/lib/build-conversation-flag";
+import { composeDraftPrompt } from "@/lib/studio-draft-thread";
 import { PostDrawer } from "@/components/studio/PostDrawer";
 import { AcceptanceEditor, type AcceptanceRow } from "@/components/studio/AcceptanceEditor";
 import { addPost, removePost, type DocAgent, type DocMember } from "@/lib/member-agents-projection";
@@ -163,10 +166,19 @@ export function AgentStudioPage({
   const [graphApplying, setGraphApplying] = useState(false);
 
   // ── AI drafting (overlay) ─────────────────────────────────────────────────
-  const [aiOpen, setAiOpen] = useState(false);
-  const [ai, setAi] = useState<{ prompt: string; busy: boolean; draft: Record<string, unknown> | null; error: string | null }>({
-    prompt: "", busy: false, draft: null, error: null,
-  });
+  // A trial can hand its context here (`?prompt=`): the build conversation
+  // opens with that text prefilled. Nothing is drafted or adopted by arriving.
+  const seedAiPrompt = (searchParams.get("prompt") ?? "").trim();
+  const [aiOpen, setAiOpen] = useState(seedAiPrompt.length > 0);
+  const [ai, setAi] = useState<{
+    prompt: string;
+    busy: boolean;
+    draft: Record<string, unknown> | null;
+    error: string | null;
+    history: { prompt: string; draft: Record<string, unknown>; at: number }[];
+  }>(() => ({
+    prompt: seedAiPrompt, busy: false, draft: null, error: null, history: [],
+  }));
 
   // ── canvas support data (collections for dataSources, judge default) ─────
   const [collections, setCollections] = useState<{ id: string; name: string }[]>([]);
@@ -712,11 +724,22 @@ export function AgentStudioPage({
         headers: { "content-type": "application/json" },
         // 7.3: team documents ride the EXISTING blueprint drafting lane (same
         // bridge, same whitelist — the kind param was left open for this).
-        body: JSON.stringify({ kind: docKind === "agent" ? "agent-doc" : "blueprint", prompt: ai.prompt }),
+        body: JSON.stringify({
+          kind: docKind === "agent" ? "agent-doc" : "blueprint",
+          // Multi-turn: the bridge is stateless, so the previous draft rides the
+          // prompt as marked machine state (never as user words).
+          prompt: composeDraftPrompt(ai.prompt, ai.history.length ? (ai.history[ai.history.length - 1] ?? null) : null),
+        }),
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || `draft failed (${r.status})`);
-      setAi((s) => ({ ...s, busy: false, draft: d.draft }));
+      setAi((s) => ({
+        ...s,
+        busy: false,
+        draft: d.draft,
+        history: d.draft ? [...s.history, { prompt: s.prompt, draft: d.draft, at: Date.now() }] : s.history,
+        prompt: "",
+      }));
     } catch (err) {
       setAi((s) => ({ ...s, busy: false, error: (err as Error).message }));
     }
@@ -769,7 +792,7 @@ export function AgentStudioPage({
     }
     patchContent(next);
     setAiOpen(false);
-    setAi({ prompt: "", busy: false, draft: null, error: null });
+    setAi({ prompt: "", busy: false, draft: null, error: null, history: [] });
   };
 
   // ── ribbon projection ─────────────────────────────────────────────────────
@@ -1345,9 +1368,10 @@ export function AgentStudioPage({
           error={ai.error}
           draft={ai.draft}
           onRun={() => void runAiDraft()}
+          history={ai.history}
           onClose={() => {
             setAiOpen(false);
-            setAi({ prompt: "", busy: false, draft: null, error: null });
+            setAi({ prompt: "", busy: false, draft: null, error: null, history: [] });
           }}
           onAdopt={adoptAi}
         />
