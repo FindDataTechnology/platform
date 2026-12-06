@@ -416,6 +416,18 @@ jobs:
       - name: Curation evidence (blocking)
         run: node scripts/check-curation-evidence.mjs
 
+      # Builtin capability inventory reconciliation (unify-builtin-capability-inventory
+      # 5.2): the single inventory ↔ its five derived lists ↔ the scripts it names.
+      # Drift here is how a builtin silently leaves the startup core / satellites.
+      - name: Builtin capability inventory
+        run: node scripts/check-builtin-inventory.mjs
+
+      # Writer side of the warn→enforce graduation (give-capability-warn-mode-a-reader):
+      # proves the check-summary facts feed the graduation reader AND that an
+      # unregistered miss still reads not-flippable.
+      - name: Capability-check writer facts
+        run: node scripts/check-capability-check-writer.mjs
+
       - name: Publish surface (snapshot gate)
         if: hashFiles('scripts/make-public-snapshot.mjs') != ''
         env:
