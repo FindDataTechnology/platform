@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { PageShell } from "@/components/ui/page-shell";
 import { SkeletonList } from "@/components/ui/states-kit";
-import { groupDomains, type DomainPayload } from "@/lib/domainsRender";
+import { groupDomains, cardEvidenceState, type DomainPayload } from "@/lib/domainsRender";
 import { CARD_FIELDS } from "@/lib/cardFields";
 
 // domain-card-field-parity: 字段面声明已搬到纯常量 `@/lib/cardFields`，让闸能用
@@ -14,7 +14,8 @@ import { CARD_FIELDS } from "@/lib/cardFields";
 export { CARD_FIELDS };
 
 const ACCESS: Record<string, { zh: string; en: string }> = {
-  public: { zh: "可直接打开", en: "Open" },
+  available: { zh: "可直接打开", en: "Open" },
+  stale: { zh: "待复测", en: "Needs re-check" },
   login: { zh: "需登录", en: "Sign-in" },
   auth: { zh: "需登录", en: "Sign-in" },
   tool: { zh: "工具面 / API", en: "Tool face / API" },
@@ -57,9 +58,10 @@ export function DomainsPage() {
               </div>
               <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {g.items.map((d) => {
-                  const access = d.access ?? "login";
-                  const clickable = access === "public" || access === "login";
-                  const badge = ACCESS[access] ?? ACCESS.login!;
+                  const cls = cardEvidenceState(d);
+                  const clickable = cls === "available" || cls === "login" || cls === "stale";
+                  const badge = ACCESS[cls] ?? ACCESS.login!;
+                  const isGreen = cls === "available";
                   const body = (
                     <>
                       <span className="text-sm font-semibold">{pick(d.label, d.label_en)}</span>
@@ -106,8 +108,8 @@ export function DomainsPage() {
                             card's <a>, so it is not itself a hit target — but the
                             design-lint floor scans text and cannot tell a badge from a
                             button. 28px is a cheap bar to clear. */}
-                        <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 ${access === "public" ? "border-primary/50 text-foreground" : "border-border text-muted-foreground"}`}>
-                          <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${access === "public" ? "bg-primary" : "bg-muted-foreground"}`} />
+                        <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 ${isGreen ? "border-primary/50 text-foreground" : "border-border text-muted-foreground"}`}>
+                          <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${isGreen ? "bg-primary" : "bg-muted-foreground"}`} />
                           {badge[zh ? "zh" : "en"]}
                         </span>
                         <span className="font-mono text-[0.75rem] text-primary">{zh ? "看完整方案 →" : "Read the solution →"}</span>
