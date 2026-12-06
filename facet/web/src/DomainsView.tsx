@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, Skeleton } from "@/components/ui/states-kit";
-import { groupDomains, type DomainPayload } from "@/lib/domainsRender";
+import { groupDomains, cardEvidenceState, type DomainPayload } from "@/lib/domainsRender";
 import { CARD_FIELDS } from "./lib/cardFields";
 
 // domain-card-field-parity: 字段面声明在纯常量 `./lib/cardFields`（与本面
@@ -29,9 +29,9 @@ export function DomainsView() {
   }, [nonce]);
 
   const retry = () => { setData(null); setNonce((n) => n + 1); };
-  // access 里 public/tool/internal 各自一义，auth 与 login 同义。
-  const accessLabel = (access: string) =>
-    t(`facetDomains.access.${access === "public" || access === "tool" || access === "internal" ? access : "login"}`);
+  // cls 里 available/login/tool/internal/stale 各自一义，auth 与 login 同义。
+  const accessLabel = (cls: string) =>
+    t(`facetDomains.access.${cls === "available" || cls === "tool" || cls === "internal" || cls === "stale" ? cls : "login"}`);
   const pick = (z: string, e?: string) => (zh ? z : e || z);
 
   if (err) {
@@ -60,8 +60,9 @@ export function DomainsView() {
           </div>
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {g.items.map((d) => {
-              const access = d.access ?? "login";
-              const clickable = access === "public" || access === "login";
+              const cls = cardEvidenceState(d);
+              const clickable = cls === "available" || cls === "login" || cls === "stale";
+              const isGreen = cls === "available";
               const body = (
                 <>
                   <span className="text-base font-semibold">{pick(d.label, d.label_en)}</span>
@@ -88,9 +89,9 @@ export function DomainsView() {
                   ) : null}
                   <span className="text-sm text-muted-foreground">{pick(d.dossier?.outcomes?.[0]?.zh ?? d.intro ?? d.tagline, d.dossier?.outcomes?.[0]?.en ?? d.intro_en ?? d.tagline_en)}</span>
                   <span className="mt-1 flex flex-wrap items-center gap-2 text-xs">
-                    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 ${access === "public" ? "border-primary/50 text-foreground" : "border-border text-muted-foreground"}`}>
-                      <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${access === "public" ? "bg-primary" : "bg-muted-foreground"}`} />
-                      {accessLabel(access)}
+                    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 ${isGreen ? "border-primary/50 text-foreground" : "border-border text-muted-foreground"}`}>
+                      <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${isGreen ? "bg-primary" : "bg-muted-foreground"}`} />
+                      {accessLabel(cls)}
                     </span>
                     <span className="font-mono text-[0.75rem] text-primary" aria-hidden>→</span>
                   </span>

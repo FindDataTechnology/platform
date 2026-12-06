@@ -71,6 +71,10 @@ export const MEMBER_RUNTIME_FIELDS = Object.freeze([
   // INSERT 列，所以按本清单的语义（「能对上 INSERT 列」）放在这里。
   "concurrency",
   "workbench",
+  // Execution harness (carry-member-harness-in-templates): the member-level
+  // harness selector travels with the template so the provisioner can gate
+  // on availability and the export round-trips it verbatim.
+  "harness",
 ]);
 
 // Every member key the parser knows: the structural fields handled inline
@@ -180,6 +184,13 @@ function validateRuntimeField(key, value, ref) {
     case "workbench":
       if (value !== null && !WORKBENCH_MODES.includes(value)) {
         return `${where} must be one of ${WORKBENCH_MODES.join(", ")} (or null)`;
+      }
+      return null;
+    // Execution harness (carry-member-harness-in-templates): non-empty string ≤64 chars,
+    // or null to inherit. The live face (validateConfigDims) owns the vocabulary gate.
+    case "harness":
+      if (value !== null && (!isNonEmptyString(value) || value.length > 64)) {
+        return `${where} must be a non-empty string of at most 64 characters, or null`;
       }
       return null;
     default:
@@ -678,6 +689,9 @@ export function parseFleetTemplate(manifest) {
         // 逐岗章程：原样带过（未声明 = null，不填默认）。装台器把它写进该岗
         // agent 文档的 memory.guidance，读面与 persona 从那里取同一份。
         memory: m.memory ?? null,
+        // Execution harness (carry-member-harness-in-templates): conditional so
+        // absent = byte-identical to pre-change parse output.
+        ...(m.harness ? { harness: m.harness } : {}),
       })),
       requires: (requires ?? []).map((r) => ({ kind: r.kind ?? "a2a", name: String(r.name).trim(), optional: r.optional === true })),
       // 团队级感官（enrich-fleet-template-member-config 7.1）：一支团队盯哪些具名
@@ -721,6 +735,9 @@ export function exportFleetToTemplate(fleet, members, { plugins = [] } = {}) {
         ...(m.cadence
           ? { cadence: { cron: m.cadence.cron, tz: m.cadence.tz ?? null, promptTemplate: m.cadence.promptTemplate } }
           : {}),
+        // harness (carry-member-harness-in-templates): conditional so absent =
+        // byte-identical to pre-change export.
+        ...(m.harness ? { harness: m.harness } : {}),
       })),
       requires: [],
       // Declaration travels with the template (4.1). Absent ⇒ byte-identical to

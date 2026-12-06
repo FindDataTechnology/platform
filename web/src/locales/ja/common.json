@@ -4740,7 +4740,9 @@
       "public": "開く",
       "login": "ログインが必要",
       "tool": "ツール面／API",
-      "internal": "内部"
+      "internal": "内部",
+      "available": "利用可能",
+      "stale": "再確認が必要"
     },
     "errorLoad": "現在、ドメインカタログは利用できません。",
     "notFound": "ドメインが見つかりません。",

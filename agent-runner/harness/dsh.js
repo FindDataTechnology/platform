@@ -531,9 +531,9 @@ export class DshHarnessAdapter {
           // (UNKNOWN_MODEL-class resolution failures). Settled as a failed
           // turn so the meter, the fleet events, and the A2A reply all carry
           // an error and billing waives it. Text is the only honest signal:
-          // usage never arrives on this dsh line (live finding 2026-10-14 —
-          // 700/700 ok:true meter rows carry tokens:null), so a null usage
-          // proves nothing. -32005 stays distinct from -32003 (a failure the
+          // usage arrives as camelCase input/output tokens (fix-turn-token-
+          // attribution), so a null usage is a real data gap, not a systemic
+          // absence. -32005 stays distinct from -32003 (a failure the
           // LLM request itself reported) for triage attribution.
           //
           // A caller-initiated stop is NOT that shape, even though it looks

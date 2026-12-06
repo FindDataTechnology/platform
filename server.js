@@ -1399,8 +1399,8 @@ async function initDshAgent() {
   // each dsh generation attaches by url. TASK_WORKER_MAX=0 skips this entirely —
   // that is both the byte-identical path and the rollback face.
   try {
-    const { startCellSatelliteHost } = await import("./server/mcp-satellite-wiring.js");
-    const started = await timed("satellite-host", () => startCellSatelliteHost({ awaitSatellites: false,
+    const { ensureSatelliteHost } = await import("./server/mcp-satellite-wiring.js");
+    const started = await timed("satellite-host", () => ensureSatelliteHost({ ctx, awaitSatellites: false,
       entries: mcpEntries,
       sharedNames: dryMcp.shared,
       poolSize: process.env.TASK_WORKER_MAX,
@@ -1409,7 +1409,6 @@ async function initDshAgent() {
     if (started.host && started.url) {
       process.env.MCP_SATELLITE_HOST_URL = started.url;
       process.env.MCP_SATELLITE_HOST_TOKEN = started.authToken;
-      ctx.mcpSatelliteHost = started.host;
     } else {
       console.log(`[satellite-host] not sharing satellite processes (${started.reason})`);
     }
@@ -1935,7 +1934,9 @@ async function startDshRuntime() {
   } catch (err) {
     console.warn(`[wake] mcp metrics failed: ${err?.message || err}`);
   }
-  ctx.wakeMcp = { ...wakeMcp, budget, timeoutCount: ctx.dshBridge?.startupTimeoutCount?.() ?? null };
+  const hosts = ctx.mcpSatelliteHosts ?? [];
+  const liveCount = hosts.filter((h) => h && h.isStopping?.() !== true).length;
+  ctx.wakeMcp = { ...wakeMcp, budget, timeoutCount: ctx.dshBridge?.startupTimeoutCount?.() ?? null, satelliteHosts: liveCount };
   console.log(
     formatWakeLine({
       totalMs: total,
@@ -3024,6 +3025,19 @@ await Promise.all([
       }),
   }),
 ]);
+// ── Boot self-heals (rewire-fleet-boot-reconcile) ─────────────────────────────
+// Run fleet cadence convergence + interrupted turn event sweep once per boot.
+// Fire-and-forget: failures are logged but never block the server from becoming ready.
+{
+  const { runBootSelfHeals } = await import("./server/boot-selfheals.js");
+  void runBootSelfHeals({
+    db: getFleetDatabase(),
+    cronApi: cron,
+    resolveTarget: (member) => resolveFleetTarget(member, catalog.mergedView()),
+    rosterPresetId,
+    log: console,
+  });
+}
 // Delegation aggregator: hooks the engine AFTER initCron (init clears hook
 // subscribers) — finished manual fan-outs inject the summary turn back into
 // the initiating session; rearm covers groups a restart left pending.
@@ -3542,9 +3556,20 @@ async function shutdown() {
   } catch (err) {
     console.error("[shutdown] dsh bridge failed:", err.message);
   }
+  try {
+    const { stopAllSatelliteHosts } = await import("./server/mcp-satellite-wiring.js");
+    await stopAllSatelliteHosts(ctx);
+  } catch (err) {
+    console.error("[shutdown] satellite hosts stop failed:", err.message);
+  }
   process.exit(0);
 }
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 // The satellite host owns child processes; they must not outlive the cell.
-process.on("exit", () => { try { void ctx.mcpSatelliteHost?.stop?.(); } catch { /* best-effort */ } });
+process.on("exit", () => {
+  try {
+    const { stopAllSatelliteHosts } = require("./server/mcp-satellite-wiring.js");
+    void stopAllSatelliteHosts(ctx);
+  } catch { /* best-effort */ }
+});

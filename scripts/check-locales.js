@@ -254,13 +254,16 @@ console.log(`[check-locales] code-side key references OK (${ENFORCED_PREFIXES.jo
 //
 // 负例（scripts/test-dynamic-key-gate.mjs）：造一个动态键缺失场景断言会红。
 
-const DYNAMIC_KEY_PREFIXES = ["zhiyu.kind.", "console.wave.status.", "console.wave.escalationMode."];
+const DYNAMIC_KEY_PREFIXES = ["zhiyu.kind.", "console.wave.status.", "console.wave.escalationMode.", "facetDomains.access."];
 const DYNAMIC_KEY_VALUES = {
   // 与 ZhiyuRoomPage 的 MemberRow.kind 联合类型保持一致。
   "zhiyu.kind.": ["user", "facade", "agent", "guest"],
   // tide 波次泳道（add-tide-coding-domain 4.5）：簇状态三态 + 升级处置三档
   "console.wave.status.": ["ready", "claimed", "merged"],
   "console.wave.escalationMode.": ["block-until-human", "record-and-continue", "silent"],
+  // 谦面领域卡徽章：DomainsView 的 accessLabel(cls) 拼 cardEvidenceState 分类
+  // （available/stale/login/tool/internal 各自一义）。登记以免动态键漏检。
+  "facetDomains.access.": ["available", "stale", "login", "tool", "internal"],
 };
 
 // t(\`prefix.${var}\`)  — 捕获模板字面量静态前缀（首个 ${ 之前的部分）

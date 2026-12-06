@@ -94,13 +94,22 @@ export class AcpHarnessAdapter {
   #budgetKilled = false;
   #loadSession = true; // whether the agent advertised session/resume support
   #exited = null; // { code, signal } once the process ends
+  // Permission policy injected by the manager (acp-permission-policy). When
+  // null, the adapter falls back to the legacy global env check.
+  #permissionPolicy = null;
+  // Policy context for permission decisions (publicFacing, mcpTools, etc.)
+  #policyCtx = null;
+  // Whether any session/request_permission was received this session
+  #permissionRequestSeen = false;
 
-  constructor({ key, spawnSpec, log = console, onExit = null }) {
+  constructor({ key, spawnSpec, log = console, onExit = null, permissionPolicy = null, policyContext = null }) {
     this.name = "acp";
     this.key = key;
     this.spawnSpec = spawnSpec; // { command, args, cwd, env, provider, model, acpMcpServers? }
     this.log = log;
     this.onExit = onExit;
+    this.#permissionPolicy = permissionPolicy;
+    this.#policyCtx = policyContext;
   }
 
   capabilities() {
@@ -217,18 +226,26 @@ export class AcpHarnessAdapter {
     };
     if (msg.method === "session/request_permission") {
       const options = Array.isArray(msg.params?.options) ? msg.params.options : [];
-      // Policy: the runner is the sandbox (hostNetwork container, per-agent
-      // workspace). A human is not in this loop — an ACP turn has no answerer
-      // for permission prompts, exactly as it has none for harness asks — so
-      // the default is "allow", recorded per tool. AGENT_RUNNER_ACP_PERMISSION=deny
-      // turns the lane read-only-ish for deployments that want that.
-      const allow = String(process.env.AGENT_RUNNER_ACP_PERMISSION ?? "allow").toLowerCase() !== "deny";
-      const pick = options.find((o) => String(o?.kind || "").startsWith("allow"));
-      if (allow && pick) {
-        this.log.log?.(`[agent-runner:${this.key}] ACP permission allow: ${pick.optionId} (${msg.params?.toolCall?.title ?? "tool"})`);
-        return reply({ outcome: { outcome: "selected", optionId: pick.optionId } });
+      this.#permissionRequestSeen = true;
+      const toolCall = msg.params?.toolCall ?? {};
+      const req = { name: toolCall.name, kind: toolCall.kind, title: toolCall.title };
+      // Policy-driven decision: agent's own strategy, not a global env switch.
+      // When no policy is injected, fall back to the legacy behavior.
+      let verdict;
+      if (this.#permissionPolicy) {
+        verdict = this.#permissionPolicy.decide(req, { publicFacing: this.#policyCtx?.publicFacing, mcpTools: this.#policyCtx?.mcpTools, legacyMode: this.#policyCtx?.legacyMode, deniedTools: this.#policyCtx?.deniedTools });
+      } else {
+        const allow = String(process.env.AGENT_RUNNER_ACP_PERMISSION ?? "allow").toLowerCase() !== "deny";
+        verdict = { allow, reason: allow ? null : "legacy-env:deny" };
       }
-      this.log.log?.(`[agent-runner:${this.key}] ACP permission deny: ${msg.params?.toolCall?.title ?? "tool"}`);
+      if (verdict.allow) {
+        const pick = options.find((o) => String(o?.kind || "").startsWith("allow"));
+        if (pick) {
+          this.log.log?.(`[agent-runner:${this.key}] ACP permission allow: ${pick.optionId} (${toolCall.title ?? "tool"})`);
+          return reply({ outcome: { outcome: "selected", optionId: pick.optionId } });
+        }
+      }
+      this.log.log?.(`[agent-runner:${this.key}] ACP permission deny: ${toolCall.title ?? "tool"} (${verdict.reason ?? "policy"} )`);
       return reply({ outcome: { outcome: "cancelled" } });
     }
     reply(null, { code: -32601, message: `"Method not found": ${msg.method}` });
@@ -283,14 +300,19 @@ export class AcpHarnessAdapter {
     const existing = this.#sessions.get(sessionId);
     if (existing) return existing;
     const cwd = this.spawnSpec.cwd;
+    const mcpServers = Array.isArray(this.spawnSpec.acpMcpServers) ? this.spawnSpec.acpMcpServers : [];
     // A context whose ACP session this runtime no longer holds is either new
     // (fresh session) or a post-restart continuation — resume it when the
     // agent supports resume, otherwise start fresh (never mixed histories).
     const acpSessionId = `ctx-${String(sessionId).replace(/[^A-Za-z0-9._-]+/g, "-")}`;
     if (this.#loadSession) {
       try {
-        await this.#request("session/resume", { sessionId: acpSessionId, cwd });
-        const rec = { acpSessionId, model: null };
+        // resume with mcpServers (resend-mcp-servers-on-acp-resume): the
+        // protocol allows mcpServers on resume (zResumeSessionRequest has
+        // mcpServers?), so the resumed session gets the CURRENT generation's
+        // MCP rows, not the stale ones from the previous process.
+        await this.#request("session/resume", { sessionId: acpSessionId, cwd, mcpServers });
+        const rec = { acpSessionId, model: null, mcpServersSnapshot: mcpServers };
         this.#sessions.set(sessionId, rec);
         return rec;
       } catch { /* unknown session → create below */ }
@@ -315,7 +337,7 @@ export class AcpHarnessAdapter {
       ...(this.spawnSpec.model ? { _meta: { claudeCode: { options: { model: this.spawnSpec.model } } } } : {}),
     };
     const res = await this.#request("session/new", createParams);
-    const rec = { acpSessionId: res?.sessionId ?? acpSessionId, model: null };
+    const rec = { acpSessionId: res?.sessionId ?? acpSessionId, model: null, mcpServersSnapshot: mcpServers };
     this.#sessions.set(sessionId, rec);
     return rec;
   }
@@ -346,16 +368,19 @@ export class AcpHarnessAdapter {
       const rec = await this.#ensureSession(sessionId);
       // Apply the spawn-time model once per session (the descriptor's effective
       // model; a live switch goes through request("session/set_config_option")).
-      if (!rec.model && this.spawnSpec.provider && this.spawnSpec.model) {
+      let modelFromDeclaration = null;
+      if (this.spawnSpec.provider && this.spawnSpec.model) {
         try {
           await this.setModel(sessionId, this.spawnSpec.provider, this.spawnSpec.model);
+          modelFromDeclaration = { model: this.spawnSpec.model, fromDeclaration: true };
         } catch (e) {
-          // An agent that does not implement model config is still usable.
           this.log.warn(`[agent-runner:${this.key}] ACP model selection unavailable (${e?.message || e}); running on the agent default`);
+          modelFromDeclaration = { model: null, fromDeclaration: false, reason: e?.message || String(e) };
         }
       }
       let text_acc = "";
-      let usage = null;
+      let contextWindow = null;
+      let cost = null;
       // Turn-local toolCallId→tool-name map for the memory onEvent lane
       // (P0 D2): result updates carry no tool name, so it is recalled from
       // the matching tool_call update.
@@ -368,7 +393,15 @@ export class AcpHarnessAdapter {
             onDelta?.(piece);
           }
         } else if (update?.sessionUpdate === "usage_update") {
-          usage = update;
+          // usage_update is a CONTEXT WINDOW, not billing tokens. Keep them
+          // separate (meter-acp-turns-truthfully 1.1): collect {used,size,cost?}
+          // separately, never overwrite_usage.
+          if (update.used != null || update.size != null) {
+            contextWindow = { used: update.used ?? null, size: update.size ?? null };
+          }
+          if (update.cost != null) {
+            cost = update.cost;
+          }
         } else {
           // Memory onEvent lane: tool lifecycle updates ride the same
           // collector as the text lane; observation never becomes a turn
@@ -380,19 +413,28 @@ export class AcpHarnessAdapter {
         }
       });
       let stopReason = null;
+      let resUsage = null;
       try {
         const res = await this.#request("session/prompt", {
           sessionId: rec.acpSessionId,
           prompt: [{ type: "text", text }],
         });
         stopReason = res?.stopReason ?? null;
+        // Billing tokens from the prompt response (meter-acp-turns-truthfully
+        // 1.2): ACP's session/prompt response carries optional usage with
+        // totalTokens/inputTokens/outputTokens. This is the correct source
+        // for billing token counts, NOT usage_update (context window).
+        resUsage = res?.usage ?? null;
       } finally {
         this.#turnCollectors.delete(rec.acpSessionId);
       }
+      // Attach billing usage (res.usage) and context window (usage_update)
+      // as separate fields — never conflate them.
+      const billingUsage = resUsage ?? null;
       // Cancellation maps to the dsh budget family: the manager's budget path
       // settles the structured error; the adapter only reports what happened.
       if (stopReason === "cancelled") {
-        return { text: text_acc, usage, cancelled: true };
+        return { text: text_acc, usage: billingUsage, contextWindow, cost, model: modelFromDeclaration, cancelled: true };
       }
       // Empty-turn recognition (same discipline as the dsh path): a turn that
       // produced no assistant text is the silent shape of failure — settle with
@@ -403,7 +445,16 @@ export class AcpHarnessAdapter {
           { code: -32005 },
         );
       }
-      return { text: text_acc, usage };
+      // Observability: if no permission request was received and a policy is
+      // installed, flag "toolPolicy not enforced" so the reader knows the
+      // policy didn't fire (the agent binary never asked).
+      const result = { text: text_acc, usage: billingUsage, contextWindow, cost, model: modelFromDeclaration };
+      if (this.#permissionPolicy && !this.#permissionRequestSeen) {
+        result.toolPolicy = { enforced: false, reason: "no permission request received from agent" };
+      } else if (this.#permissionPolicy) {
+        result.toolPolicy = { enforced: true };
+      }
+      return result;
     } finally {
       this.#activeTurns -= 1;
     }

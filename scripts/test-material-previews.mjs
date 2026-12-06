@@ -100,14 +100,25 @@ test("blurb 截断到 160 显示宽以内", () => {
 test("pack 的 summary 优先取 display.promise，其次 description", async () => {
   const { annotatePack } = await import("../scripts/plaza-export.mjs");
   const row = (over) => ({ id: "p1", name: "测试包", description: "很长的描述".repeat(30), visibility: "public", unlisted: false, ...over });
-  // 有 promise ⇒ 用它
-  const withP = annotatePack({ en: [row({ display: { promise: "一句话承诺" } })] }, "2026-11-24", "test");
+  const enRow = (over) => row({ name: "Test pack", description: "A very long description used only as a fallback. ".repeat(30), ...over });
+  // A non-zh summary must be the locale's OWN translation: the exporter drops a
+  // CJK string that merely repeats the zh source (localizedOrEmpty). So the
+  // fixture carries both tracks — zh with the Chinese promise, en with English.
+  const withP = annotatePack(
+    {
+      "zh-CN": [row({ display: { promise: "一句话承诺" } })],
+      en: [enRow({ display: { promise: "One-line promise" } })],
+    },
+    "2026-11-24",
+    "test",
+  );
   const m1 = withP.find((x) => x.category === "pack");
-  assert.equal(m1.human.en.summary, "一句话承诺", "有 display.promise 时必须用它");
-  // 没有 ⇒ 回落 description
-  const withoutP = annotatePack({ en: [row({})] }, "2026-11-24", "test");
+  assert.equal(m1.human["zh-CN"].summary, "一句话承诺", "zh 用 zh promise");
+  assert.equal(m1.human.en.summary, "One-line promise", "en 用 en promise");
+  // 没有 ⇒ 回落 description（各语言用本语言的描述）
+  const withoutP = annotatePack({ "zh-CN": [row({})], en: [enRow({})] }, "2026-11-24", "test");
   const m2 = withoutP.find((x) => x.category === "pack");
-  assert.ok(m2.human.en.summary.startsWith("很长的描述"), "无 promise 时回落到 description");
+  assert.ok(m2.human.en.summary.startsWith("A very long description used only as a fallback"), "无 promise 时回落到 description");
 });
 
 // ── official-data 只取「源」，指标不进预览 ───────────────────────────────────

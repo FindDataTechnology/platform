@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { groupDomains, domainById, evidenceState, backingKind, packLabels, type DomainPayload } from "./domainsRender.ts";
+import { groupDomains, domainById, evidenceState, backingKind, packLabels, cardEvidenceState, packHref, type DomainPayload } from "./domainsRender.ts";
 
 const payload: DomainPayload = {
   lines: [
@@ -80,4 +80,99 @@ test("packLabels never renders [object Object] for structured packs", () => {
   // 空/缺省。
   assert.deepEqual(packLabels(null), []);
   assert.deepEqual(packLabels({ kind: "none", packs: [], recipe: null }), []);
+});
+
+test("cardEvidenceState: internal badge precedence over access", () => {
+  const now = Date.parse("2026-11-29T12:00:00Z");
+  // internal + access=login → internal (not login)
+  assert.equal(cardEvidenceState({
+    status: { kind: "internal", last_verified: null, time_to_try_sec: null },
+    access: "login", visibility: "internal",
+    evidence: { present: true, checked_at: "2026-11-29T00:00:00Z", public_ok: true, click_ok: true, reset_ok: true, fresh: true },
+  }, now), "internal");
+  // status.kind=internal but visibility=public → still internal (status authoritative)
+  assert.equal(cardEvidenceState({
+    status: { kind: "internal", last_verified: null, time_to_try_sec: null },
+    access: "login", visibility: "public",
+    evidence: { present: false, checked_at: null, public_ok: null, click_ok: null, reset_ok: null, fresh: false },
+  }, now), "internal");
+  // visibility=internal but status=available → still internal (visibility is authoritative)
+  assert.equal(cardEvidenceState({
+    status: { kind: "available", last_verified: "2026-11-29", time_to_try_sec: 60 },
+    access: "public", visibility: "internal",
+    evidence: { present: true, checked_at: "2026-11-29T00:00:00Z", public_ok: true, click_ok: true, reset_ok: true, fresh: true },
+  }, now), "internal");
+});
+
+test("cardEvidenceState: available ∧ fresh → access-based", () => {
+  const now = Date.parse("2026-11-29T12:00:00Z");
+  const fresh = { present: true, checked_at: "2026-11-29T00:00:00Z", public_ok: true, click_ok: true, reset_ok: true, fresh: true };
+  assert.equal(cardEvidenceState({
+    status: { kind: "available", last_verified: "2026-11-29", time_to_try_sec: 60 },
+    access: "public", visibility: "public", evidence: fresh,
+  }, now), "available");
+  assert.equal(cardEvidenceState({
+    status: { kind: "available", last_verified: "2026-11-29", time_to_try_sec: 60 },
+    access: "login", visibility: "public", evidence: fresh,
+  }, now), "login");
+  assert.equal(cardEvidenceState({
+    status: { kind: "available", last_verified: "2026-11-29", time_to_try_sec: 60 },
+    access: "tool", visibility: "public", evidence: fresh,
+  }, now), "tool");
+});
+
+test("cardEvidenceState: available ∧ stale → stale", () => {
+  const now = Date.parse("2026-11-29T12:00:00Z");
+  const stale = { present: true, checked_at: "2026-11-20T00:00:00Z", public_ok: true, click_ok: true, reset_ok: true, fresh: false };
+  assert.equal(cardEvidenceState({
+    status: { kind: "available", last_verified: "2026-11-20", time_to_try_sec: 60 },
+    access: "public", visibility: "public", evidence: stale,
+  }, now), "stale");
+  // Page opened a day after snapshot → still stale, not green
+  const late = Date.parse("2026-11-30T12:00:00Z");
+  assert.equal(cardEvidenceState({
+    status: { kind: "available", last_verified: "2026-11-30", time_to_try_sec: 60 },
+    access: "public", visibility: "public", evidence: stale,
+  }, late), "stale");
+});
+
+test("cardEvidenceState: evidence missing/present=false → fallback to access", () => {
+  const now = Date.parse("2026-11-29T12:00:00Z");
+  assert.equal(cardEvidenceState({
+    status: { kind: "available", last_verified: null, time_to_try_sec: null },
+    access: "public", visibility: "public", evidence: null,
+  }, now), "available");
+  assert.equal(cardEvidenceState({
+    status: { kind: "available", last_verified: null, time_to_try_sec: null },
+    access: "login", visibility: "public", evidence: { present: false, checked_at: null, public_ok: null, click_ok: null, reset_ok: null, fresh: false },
+  }, now), "login");
+});
+
+test("cardEvidenceState: stale status stays stale even with fresh evidence", () => {
+  const now = Date.parse("2026-11-29T12:00:00Z");
+  const fresh = { present: true, checked_at: "2026-11-29T00:00:00Z", public_ok: true, click_ok: true, reset_ok: true, fresh: true };
+  assert.equal(cardEvidenceState({
+    status: { kind: "stale", last_verified: "2026-11-29", time_to_try_sec: 60 },
+    access: "public", visibility: "public", evidence: fresh,
+  }, now), "stale");
+});
+
+test("cardEvidenceState: unparseable checked_at → fallback to access", () => {
+  const now = Date.parse("2026-11-29T12:00:00Z");
+  const broken = { present: true, checked_at: "not-a-date", public_ok: true, click_ok: true, reset_ok: true, fresh: true };
+  assert.equal(cardEvidenceState({
+    status: { kind: "available", last_verified: "2026-11-29", time_to_try_sec: 60 },
+    access: "public", visibility: "public", evidence: broken,
+  }, now), "available");
+});
+
+test("packHref: surface-specific routes", () => {
+  assert.equal(packHref("zxuH617", "facet"), "#/packs/zxuH617");
+  assert.equal(packHref("zxuH617", "app"), "/agents/zxuH617");
+  assert.equal(packHref("zxuH617", "official"), "https://facet.finddatatech.cloud/#/packs/zxuH617");
+  // empty packId → market homepage
+  assert.equal(packHref("", "facet"), "https://facet.finddatatech.cloud/#/packs");
+  assert.equal(packHref("", "app"), "/agents");
+  // encodeURIComponent
+  assert.equal(packHref("a/b c", "facet"), "#/packs/a%2Fb%20c");
 });

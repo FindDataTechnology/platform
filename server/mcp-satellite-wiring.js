@@ -134,3 +134,48 @@ export async function startCellSatelliteHost({ patchPath = null, entries = null,
   );
   return { host, url, authToken, reason: "started" };
 }
+
+// ── Singleton registry (keep-one-satellite-host-per-cell) ─────────────────────
+// `initDshAgent` may be reached twice on the retry ladder (`!ctx.dshBridge`
+// branch → full init). Without a guard the second pass creates a SECOND host
+// with a different port/token while the first's 13 children stay alive — the
+// exact leak this module was built to avoid. All access goes through these two
+// helpers so "one host per cell" is a property of the code, not a convention.
+//
+// A host is live unless it is stopping (`createMcpSatelliteHost.isStopping()`).
+// Reuse returns the SAME host/url/token: the composed patch and the env must
+// keep pointing at one port, otherwise dsh generations split across two sets
+// of children and tool/server identities diverge.
+
+export async function ensureSatelliteHost({ ctx, ...opts }) {
+  if (!ctx.mcpSatelliteHosts) ctx.mcpSatelliteHosts = [];
+  const hosts = ctx.mcpSatelliteHosts;
+  const live = hosts.find((h) => h && h.isStopping?.() !== true);
+  if (live) {
+    return { host: live, url: live.url, authToken: live.authToken, reason: "reused" };
+  }
+  // A dead/stopping host's children must be reaped before a new one binds.
+  for (const h of hosts) {
+    try { await h.stop?.(); } catch { /* best-effort */ }
+  }
+  hosts.length = 0;
+  const started = await startCellSatelliteHost(opts);
+  if (started.host) {
+    // Carry the coordinates on the host itself so a later reuse returns the
+    // same port/token the patch was composed against.
+    started.host.url = started.url;
+    started.host.authToken = started.authToken;
+    hosts.push(started.host);
+  }
+  ctx.mcpSatelliteHost = started.host ?? null;
+  return started;
+}
+
+export async function stopAllSatelliteHosts(ctx) {
+  const hosts = ctx.mcpSatelliteHosts ?? [];
+  for (const h of hosts) {
+    try { await h.stop?.(); } catch { /* best-effort */ }
+  }
+  hosts.length = 0;
+  ctx.mcpSatelliteHost = null;
+}

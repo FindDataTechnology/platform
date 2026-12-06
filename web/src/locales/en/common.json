@@ -4740,7 +4740,9 @@
       "public": "Open",
       "login": "Sign-in",
       "tool": "Tool face / API",
-      "internal": "Internal"
+      "internal": "Internal",
+      "available": "Available",
+      "stale": "Needs re-check"
     },
     "errorLoad": "The domain catalog is unavailable right now.",
     "notFound": "Domain not found.",

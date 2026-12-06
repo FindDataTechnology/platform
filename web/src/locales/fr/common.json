@@ -4740,7 +4740,9 @@
       "public": "Ouvrir",
       "login": "Se connecter",
       "tool": "Interface d'outils / API",
-      "internal": "Interne"
+      "internal": "Interne",
+      "available": "Disponible",
+      "stale": "À revérifier"
     },
     "errorLoad": "Le catalogue des domaines est indisponible pour le moment.",
     "notFound": "Domaine introuvable.",

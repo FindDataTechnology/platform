@@ -135,6 +135,7 @@ import { createConnectorActions } from "./connector-actions.js";
 import { maskSecretRef, resolveAgentPort } from "../lib/agent-serving.js";
 import { createAgentApp } from "./a2a.js";
 import { fleetBridgeMcpRows } from "./fleet-bridge-rows.js";
+import { decide as acpDecide, policyContext as acpPolicyContext } from "./acp-permission-policy.js";
 
 // Never print a credential, but do make two of them distinguishable in a log:
 // a fixed prefix plus the length is enough to tell "same key" from "different
@@ -171,6 +172,7 @@ export class ChildManager {
   #listenerWarnAt = new Map(); // agentKey → last bind-failure warn ts (log throttle, retries unthrottled)
   #quotaAlerted = new Set(); // workspace over-quota episodes already reported
   #spawnFailures = new Map(); // agentKey → consecutive exhausted cold-start cycles (2.2)
+  #harnessRejects = new Map(); // agentKey → rejected harness name (fail-fast-unsupported-harness)
   // Per-deployment memory tokens (add-fleet-memory-v1): the runner token is
   // capture-only, so the agent-side MCP mount uses a deployment-scoped token
   // minted by the service at first spawn and cached here.
@@ -698,6 +700,24 @@ export class ChildManager {
   async acquire(entry) {
     const key = agentKeyFor(entry);
     const route = this.groups.get(key) ?? { childKey: key, pod: false };
+    // Harness preflight (fail-fast-unsupported-harness): before ANY network
+    // I/O (skill fetch, secret fetch, MCP compose), check that this runner
+    // actually hosts the requested harness. An unsupported harness is a
+    // PERMANENT error, never a cold-start retry.
+    const harnessName = typeof entry.metadata?.harness === "string" && entry.metadata.harness ? entry.metadata.harness : DEFAULT_HARNESS;
+    if (this.#harnessRejects.has(key) && this.#harnessRejects.get(key) === harnessName) {
+      throw Object.assign(
+        new Error(`runner does not host harness '${harnessName}' (cached rejection)`),
+        { code: "UNSUPPORTED_HARNESS", harness: harnessName, runnerId: this.config.runnerId ?? null },
+      );
+    }
+    if (!this.harnessRegistry.names().includes(harnessName)) {
+      this.#harnessRejects.set(key, harnessName);
+      throw Object.assign(
+        new Error(`runner does not host harness '${harnessName}' (available: ${this.harnessRegistry.names().join(", ")})`),
+        { code: "UNSUPPORTED_HARNESS", harness: harnessName, runnerId: this.config.runnerId ?? null },
+      );
+    }
     for (;;) {
       const live = this.children.get(route.childKey);
       if (live && !live.draining) return live;
@@ -1115,6 +1135,11 @@ export class ChildManager {
           ...(out?.cpuMs != null ? { cpuMs: out.cpuMs } : {}),
           ...(out?.memMbMs != null ? { memMbMs: out.memMbMs } : {}),
           depth: delegationDepth || undefined,
+          // Model attribution (record-model-on-turn-records): the actual
+          // model used this turn. ACP: adapter-reported with modelFromDeclaration.
+          // dsh: descriptor.effective_model (or config.model).
+          model: out?.model ? (typeof out.model === "string" ? out.model : out.model.model) : this.#resolvedModelOf(entry),
+          ...(out?.model?.fromDeclaration !== undefined ? { modelFromDeclaration: out.model.fromDeclaration } : {}),
         });
         this.#fleetEmit("turn_ended", entry, {
           turn_kind: kind,
@@ -1124,6 +1149,8 @@ export class ChildManager {
           ...(() => { const t = tokensOf(out?.usage); return t == null ? {} : { tokens: t }; })(),
           ...(out?.cpuMs != null ? { cpu_ms: out.cpuMs } : {}),
           ...(out?.memMbMs != null ? { mem_mb_ms: out.memMbMs } : {}),
+          model: out?.model ? (typeof out.model === "string" ? out.model : out.model.model) : this.#resolvedModelOf(entry),
+          ...(out?.model?.fromDeclaration !== undefined ? { model_from_declaration: out.model.fromDeclaration } : {}),
         });
         this.#memoryObserve(entry, sessionId, kind, out?.cancelled ? "cancelled" : "ok", tokensOf(out?.usage), this.now() - startedAt);
         // 对外披露闸 (add-principal-disclosure-gate 1.6)。只在**对外车道**上生效：
@@ -2013,6 +2040,22 @@ export class ChildManager {
   async #spawnAcpChild(key, entry, harnessName) {
     const { config } = this;
     const descriptor = entry.metadata;
+    // ACP permission policy (gate-acp-tool-permissions-by-policy): pull the
+    // PUBLIC_FACING_DENIED_TOOLS from dsh-profile.js so the ACP gate and the
+    // dsh gate share ONE deny set (not a duplicate table). Legacy mode falls
+    // back to the global env check.
+    let deniedTools = null;
+    try {
+      const { PUBLIC_FACING_DENIED_TOOLS } = await import("../dsh-profile.js");
+      deniedTools = PUBLIC_FACING_DENIED_TOOLS;
+    } catch { /* dsh-profile not available — deny set falls back to null */ }
+    const legacyMode = String(process.env.AGENT_RUNNER_ACP_POLICY ?? "").toLowerCase() === "legacy";
+    const policy = legacyMode
+      ? { decide: (req, ctx) => ({ allow: true, reason: "legacy-mode: allow all" }) }
+      : { decide: acpDecide, policyContext: acpPolicyContext };
+    const policyCtx = legacyMode
+      ? { publicFacing: descriptor.public_facing === true, mcpTools: descriptor.mcpTools ?? null, legacyMode: true, deniedTools: null }
+      : acpPolicyContext(descriptor, deniedTools, false);
     const skillContents = {};
     for (const p of descriptor.skills ?? []) {
       skillContents[p] = await this.registryClient.fetchSkillContent(p);
@@ -2059,7 +2102,7 @@ export class ChildManager {
       log: this.log,
     });
     if (descriptor.mcpTools && typeof descriptor.mcpTools === "object" && Object.keys(descriptor.mcpTools).length > 0) {
-      this.log.warn(`[agent-runner] ${key}: mcpTools allowlist has no ACP-harness equivalent — MCP tools run unscoped (dsh-only depth)`);
+      this.log.warn(`[agent-runner] ${key}: mcpTools allowlist is enforced via ACP permission policy (not a tool-removal gate — tools are denied at permission-request time)`);
     }
     const refusal = acpSecretsRefusal(descriptor.secret_refs ?? {}, harnessName);
     if (refusal) throw refusal;
@@ -2161,6 +2204,8 @@ export class ChildManager {
       turnTimeoutMs: turnBudgetMs,
       budgetLabel,
       spawnSpec,
+      permissionPolicy: policy,
+      policyContext: policyCtx,
     });
     child = new AgentChild({ key, spawnSpec, turnTimeoutMs: turnBudgetMs, budgetLabel, log: this.log, adapter });
     this.children.set(key, child);
@@ -2489,6 +2534,7 @@ export const isBillingRejectionShape = ChildManager.isBillingRejectionShape;
 // it arrives later, on the park event. `undefined` means "no form applies", and
 // the emitter omits the field rather than sending null.
 export function turnErrorKind(e, { budgetKilled = false } = {}) {
+  if (e?.code === "UNSUPPORTED_HARNESS") return "harness_unsupported";
   if (budgetKilled) return "timeout";
   if (e?.code === -32002) return "child_exit";
   if (e?.code === -32003) return "llm_failed";

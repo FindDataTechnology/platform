@@ -62,7 +62,7 @@ export function createHarnessRegistry({ acpCommands = {}, acpEnv = {}, log = con
     // registry silently drops it (live 2026-10-25: onMatter wired at both
     // spawn sites but never forwarded, every facade call declined
     // "not configured" with the executor never reached).
-    create(name, { key, spawnSpec, log: childLog = log, onNotify, onMatter, onConnectorCall, onExit, podMembers, budgetCancelGraceMs, turnTimeoutMs, budgetLabel, dshFactory }) {
+    create(name, { key, spawnSpec, log: childLog = log, onNotify, onMatter, onConnectorCall, onExit, podMembers, budgetCancelGraceMs, turnTimeoutMs, budgetLabel, dshFactory, permissionPolicy = null, policyContext = null }) {
       const entry = harnesses.get(name);
       if (!entry) {
         throw Object.assign(
@@ -111,6 +111,8 @@ export function createHarnessRegistry({ acpCommands = {}, acpEnv = {}, log = con
         },
         log: childLog,
         onExit,
+        permissionPolicy,
+        policyContext,
       });
     },
   };

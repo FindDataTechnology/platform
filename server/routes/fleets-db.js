@@ -839,7 +839,7 @@ export function createFleetDatabase({ file } = {}) {
   }
 
   function updateFleet(id, updates, meta = null) {
-    const COLUMNS = { name: "name", state: "state", defaultModel: "default_model", effort: "effort", contextBudget: "context_budget", consoleSlug: "console_slug", consolePublishedAt: "console_published_at", internal: "internal" };
+    const COLUMNS = { name: "name", state: "state", defaultModel: "default_model", effort: "effort", contextBudget: "context_budget", consoleSlug: "console_slug", consolePublishedAt: "console_published_at" };
     const setParts = [];
     const values = [];
     for (const [key, value] of Object.entries(updates)) {
