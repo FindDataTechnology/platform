@@ -2875,7 +2875,8 @@
         "needsGrant": "One-click authorize",
         "unknown": "Could not determine connection status",
         "hint": "Connectors are managed in Settings → Connections; the related operations stay unavailable until they are connected."
-      }
+      },
+      "trialContext": "Capability pack {{id}}"
     },
     "mine": {
       "empty": "No agents subscribed yet. Browse the market.",
@@ -3445,7 +3446,8 @@
           "skills": "Skills",
           "fleet": "Team structure (fleet)"
         },
-        "skillsNote": "Skills from AI drafting can't be adopted yet — edit them in the document's skills bucket."
+        "skillsNote": "Skills from AI drafting can't be adopted yet — edit them in the document's skills bucket.",
+        "history": "Revision history"
       },
       "library": {
         "search": "Search documents",
@@ -5504,7 +5506,6 @@
       "directory": "Directory"
     },
     "overview": {
-
       "origin": {
         "cell": "Run domain",
         "facet": "Org domain",
@@ -7116,6 +7117,33 @@
       "evidenceFresh": "Fresh readings",
       "backing": "Pack backing"
     },
-    "tryInWorkspace": "Try in workspace"
+    "tryInWorkspace": "Try in workspace",
+    "list": {
+      "facesLabel": "Entry points",
+      "uses": "Capabilities used ({{count}})",
+      "readSolution": "View solution"
+    }
+  },
+  "workbench": {
+    "changeCount": "pending changes",
+    "ciUnknown": "CI unknown",
+    "clusterLane": "cluster lane",
+    "clusters": "clusters",
+    "completed": "completed",
+    "escalationInbox": "escalation inbox",
+    "escalations": "escalations",
+    "idle": "idle",
+    "loading": "loading",
+    "merged": "merged",
+    "noWave": "no wave",
+    "posts": "posts",
+    "reviewDistribution": "review distribution",
+    "reviewRound": "review round",
+    "running": "running",
+    "title": "Wave workbench",
+    "tokensUnknown": "token usage unknown",
+    "unavailable": "unavailable",
+    "unclaimed": "unclaimed",
+    "wip": "in progress"
   }
 }

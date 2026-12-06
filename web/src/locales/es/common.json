@@ -2875,7 +2875,8 @@
         "needsGrant": "Autorizar con un clic",
         "unknown": "No se pudo determinar el estado de conexión",
         "hint": "Los conectores se gestionan en Ajustes → Conexiones; las operaciones relacionadas no están disponibles hasta conectarlos."
-      }
+      },
+      "trialContext": "(es) Capability pack {{id}}"
     },
     "mine": {
       "empty": "Aún no hay suscripciones. Explora el mercado.",
@@ -3445,7 +3446,8 @@
           "skills": "Habilidades",
           "fleet": "Estructura de equipo (fleet)"
         },
-        "skillsNote": "Las habilidades del boceto con IA aún no se pueden adoptar: edítalas en el cubo de habilidades del documento."
+        "skillsNote": "Las habilidades del boceto con IA aún no se pueden adoptar: edítalas en el cubo de habilidades del documento.",
+        "history": "(es) Revision history"
       },
       "library": {
         "search": "Buscar documentos",
@@ -5504,7 +5506,6 @@
       "directory": "Directorio"
     },
     "overview": {
-
       "origin": {
         "cell": "Dominio de ejecución",
         "facet": "Dominio de organización",
@@ -7116,6 +7117,33 @@
       "evidenceFresh": "Lecturas recientes",
       "backing": "Respaldo de pack"
     },
-    "tryInWorkspace": "Probar en el espacio de trabajo"
+    "tryInWorkspace": "Probar en el espacio de trabajo",
+    "list": {
+      "facesLabel": "(es) Entry points",
+      "uses": "(es) Capabilities used ({{count}})",
+      "readSolution": "(es) View solution"
+    }
+  },
+  "workbench": {
+    "changeCount": "(es) pending changes",
+    "ciUnknown": "(es) CI unknown",
+    "clusterLane": "(es) cluster lane",
+    "clusters": "(es) clusters",
+    "completed": "(es) completed",
+    "escalationInbox": "(es) escalation inbox",
+    "escalations": "(es) escalations",
+    "idle": "(es) idle",
+    "loading": "(es) loading",
+    "merged": "(es) merged",
+    "noWave": "(es) no wave",
+    "posts": "(es) posts",
+    "reviewDistribution": "(es) review distribution",
+    "reviewRound": "(es) review round",
+    "running": "(es) running",
+    "title": "(es) Wave workbench",
+    "tokensUnknown": "(es) token usage unknown",
+    "unavailable": "(es) unavailable",
+    "unclaimed": "(es) unclaimed",
+    "wip": "(es) in progress"
   }
 }

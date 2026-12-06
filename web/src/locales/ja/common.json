@@ -2875,7 +2875,8 @@
         "needsGrant": "ワンクリックで承認",
         "unknown": "接続状態を確認できません",
         "hint": "コネクタは「設定 → 接続」で管理します。接続するまで関連する操作は利用できません。"
-      }
+      },
+      "trialContext": "(ja) Capability pack {{id}}"
     },
     "mine": {
       "empty": "まだ購読していません。市場をのぞいてみましょう。",
@@ -3445,7 +3446,8 @@
           "skills": "スキル",
           "fleet": "チーム構造（fleet）"
         },
-        "skillsNote": "AI 起草のスキルはまだ直接採用できません — 文書のスキル欄で編集してください。"
+        "skillsNote": "AI 起草のスキルはまだ直接採用できません — 文書のスキル欄で編集してください。",
+        "history": "(ja) Revision history"
       },
       "library": {
         "search": "ドキュメント検索",
@@ -5504,7 +5506,6 @@
       "directory": "ディレクトリ"
     },
     "overview": {
-
       "origin": {
         "cell": "実行ドメイン",
         "facet": "組織ドメイン",
@@ -7116,6 +7117,33 @@
       "evidenceFresh": "新鮮な読数",
       "backing": "パックの裏付け"
     },
-    "tryInWorkspace": "ワークスペースで試す"
+    "tryInWorkspace": "ワークスペースで試す",
+    "list": {
+      "facesLabel": "(ja) Entry points",
+      "uses": "(ja) Capabilities used ({{count}})",
+      "readSolution": "(ja) View solution"
+    }
+  },
+  "workbench": {
+    "changeCount": "(ja) pending changes",
+    "ciUnknown": "(ja) CI unknown",
+    "clusterLane": "(ja) cluster lane",
+    "clusters": "(ja) clusters",
+    "completed": "(ja) completed",
+    "escalationInbox": "(ja) escalation inbox",
+    "escalations": "(ja) escalations",
+    "idle": "(ja) idle",
+    "loading": "(ja) loading",
+    "merged": "(ja) merged",
+    "noWave": "(ja) no wave",
+    "posts": "(ja) posts",
+    "reviewDistribution": "(ja) review distribution",
+    "reviewRound": "(ja) review round",
+    "running": "(ja) running",
+    "title": "(ja) Wave workbench",
+    "tokensUnknown": "(ja) token usage unknown",
+    "unavailable": "(ja) unavailable",
+    "unclaimed": "(ja) unclaimed",
+    "wip": "(ja) in progress"
   }
 }

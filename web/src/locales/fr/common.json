@@ -2875,7 +2875,8 @@
         "needsGrant": "Autoriser en un clic",
         "unknown": "Impossible de déterminer l'état de connexion",
         "hint": "Les connecteurs se gèrent dans Réglages → Connexions ; les opérations associées restent indisponibles tant qu'ils ne sont pas connectés."
-      }
+      },
+      "trialContext": "(fr) Capability pack {{id}}"
     },
     "mine": {
       "empty": "Aucun abonnement pour l'instant. Parcourez le marché.",
@@ -3445,7 +3446,8 @@
           "skills": "Compétences",
           "fleet": "Structure d'équipe (fleet)"
         },
-        "skillsNote": "Les compétences du brouillon IA ne peuvent pas encore être adoptées — éditez-les dans le compartiment compétences du document."
+        "skillsNote": "Les compétences du brouillon IA ne peuvent pas encore être adoptées — éditez-les dans le compartiment compétences du document.",
+        "history": "(fr) Revision history"
       },
       "library": {
         "search": "Rechercher des documents",
@@ -5504,7 +5506,6 @@
       "directory": "Annuaire"
     },
     "overview": {
-
       "origin": {
         "cell": "Domaine d'exécution",
         "facet": "Domaine d'organisation",
@@ -7116,6 +7117,33 @@
       "evidenceFresh": "Lectures récentes",
       "backing": "Soutien par pack"
     },
-    "tryInWorkspace": "Essayer dans l'espace de travail"
+    "tryInWorkspace": "Essayer dans l'espace de travail",
+    "list": {
+      "facesLabel": "(fr) Entry points",
+      "uses": "(fr) Capabilities used ({{count}})",
+      "readSolution": "(fr) View solution"
+    }
+  },
+  "workbench": {
+    "changeCount": "(fr) pending changes",
+    "ciUnknown": "(fr) CI unknown",
+    "clusterLane": "(fr) cluster lane",
+    "clusters": "(fr) clusters",
+    "completed": "(fr) completed",
+    "escalationInbox": "(fr) escalation inbox",
+    "escalations": "(fr) escalations",
+    "idle": "(fr) idle",
+    "loading": "(fr) loading",
+    "merged": "(fr) merged",
+    "noWave": "(fr) no wave",
+    "posts": "(fr) posts",
+    "reviewDistribution": "(fr) review distribution",
+    "reviewRound": "(fr) review round",
+    "running": "(fr) running",
+    "title": "(fr) Wave workbench",
+    "tokensUnknown": "(fr) token usage unknown",
+    "unavailable": "(fr) unavailable",
+    "unclaimed": "(fr) unclaimed",
+    "wip": "(fr) in progress"
   }
 }

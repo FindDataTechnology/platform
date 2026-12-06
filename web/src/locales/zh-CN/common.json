@@ -2875,7 +2875,8 @@
         "needsGrant": "可一键授权",
         "unknown": "无法确认连接状态",
         "hint": "连接器由设置 → 连接管理；未接通时相关操作不可用。"
-      }
+      },
+      "trialContext": "功能包 {{id}}"
     },
     "mine": {
       "empty": "还没有订阅任何智能体。去市场看看。",
@@ -3445,7 +3446,8 @@
           "skills": "技能",
           "fleet": "团队结构（fleet）"
         },
-        "skillsNote": "AI 起草的技能暂不支持直接采用——请在文档的技能桶里编辑。"
+        "skillsNote": "AI 起草的技能暂不支持直接采用——请在文档的技能桶里编辑。",
+        "history": "修改历史"
       },
       "library": {
         "search": "搜索文档",
@@ -5504,7 +5506,6 @@
       "directory": "目录"
     },
     "overview": {
-
       "origin": {
         "cell": "运行域",
         "facet": "组织域",
@@ -7116,6 +7117,33 @@
       "evidenceFresh": "新鲜读数",
       "backing": "套装背书"
     },
-    "tryInWorkspace": "在工作台试用"
+    "tryInWorkspace": "在工作台试用",
+    "list": {
+      "facesLabel": "入口",
+      "uses": "引用能力（{{count}}）",
+      "readSolution": "查看方案"
+    }
+  },
+  "workbench": {
+    "changeCount": "待审变更",
+    "ciUnknown": "CI 状态未知",
+    "clusterLane": "集群通道",
+    "clusters": "集群",
+    "completed": "已完成",
+    "escalationInbox": "升级收件箱",
+    "escalations": "升级",
+    "idle": "空闲",
+    "loading": "加载中",
+    "merged": "已合并",
+    "noWave": "无波次",
+    "posts": "岗位",
+    "reviewDistribution": "审核分布",
+    "reviewRound": "审核轮次",
+    "running": "运行中",
+    "title": "波次工作台",
+    "tokensUnknown": "用量未知",
+    "unavailable": "读不到",
+    "unclaimed": "未认领",
+    "wip": "进行中"
   }
 }
