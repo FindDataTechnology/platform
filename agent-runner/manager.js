@@ -85,6 +85,7 @@ function tokensOf(usage) {
   return null;
 }
 import { agentKeyFor, materializeAgentHome, materializePackHome, mcpEntry, connectorBindingEntries, packPodEligibility, podKeyFor, applyBillingKey, applyDeploymentSecrets, billingKeyFromHome, workspaceChildEnv } from "./compose.js";
+import { releaseUnit } from "./shared-workspace-claim.js";
 import { materializeAcpWorkspace, acpMcpServers, acpCredentialEnv, acpSecretsRefusal, inputRequestOwnerOf } from "./compose-acp.js";
 import { MemoryCapture, compactJsonText } from "./memory-capture.js";
 import { MEMORY_DISCIPLINE, dshMemoryMount, acpMemoryMount, memoryNamespaceFor, podMemoryNamespace } from "@finddatatechnology/yongyi-client";
@@ -2531,6 +2532,17 @@ export class ChildManager {
       this.onSpawnHook?.(key, entry);
     }
     return child;
+  }
+
+  // Release a member's shared-workspace claim (idempotent; safe on any stop path).
+  // Restored from 7554d3e8f: the 50-lane mechanical merge kept 4 call sites but
+  // dropped the declaration, making the whole module a SyntaxError.
+  #releaseSharedClaim(child) {
+    const s = child?.sharedClaim;
+    if (!s || !s.ok) return;
+    if (s.timer) clearInterval(s.timer);
+    s.ok = false;
+    releaseUnit({ tenant: s.tenant, unit: s.unit, holder: s.holder }).catch(() => {});
   }
 
   async stopAll() {

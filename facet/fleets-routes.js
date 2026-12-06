@@ -76,7 +76,7 @@ function deriveConsoleSlug(db, fleet) {
 // mirroring the platform's buildConsoleViewModel. Run-domain blocks (kpi,
 // spend, stream, wave) are returned absent with reason; the overlayRunBlocks
 // pass will replace them with run-domain data when linked.
-function buildFleetConsoleView({ db, fleet, surface, registry = null }) {
+export function buildFleetConsoleView({ db, fleet, surface, registry = null }) {
   const now = Date.now();
   const members = db.listMembers(fleet.id);
   const edges = db.listEdges(fleet.id);
@@ -100,13 +100,6 @@ function buildFleetConsoleView({ db, fleet, surface, registry = null }) {
   const declaredBlocks = Array.isArray(installedManifest?.console?.blocks)
     ? installedManifest.console.blocks
     : [];
-
-  // Facet-owned block IDs (authored locally, not overlaid by run domain).
-  const FACET_OWNED_BLOCKS = new Set(["team", "orchestration"]);
-  // Decisions is MERGED: local org block, overlaid with run-domain data when linked.
-  const MERGED_BLOCKS = new Set(["decisions"]);
-  // Run-domain blocks: absent locally, overlaid by overlayRunBlocks.
-  const RUN_OWNED_BLOCKS = new Set(["kpi", "spend", "stream", "wave"]);
 
   // Build member view objects (simplified for facet — no runtime data).
   const memberViews = members.map((m) => {
@@ -135,7 +128,7 @@ function buildFleetConsoleView({ db, fleet, surface, registry = null }) {
   for (const m of memberViews) statusCounts[m.status] = (statusCounts[m.status] ?? 0) + 1;
 
   // Build a single block by ID.
-  function buildBlock(blockId, entryParams = {}) {
+  function buildBlock(blockId) {
     switch (blockId) {
       case "team": {
         if (!members.length) return { block: "team", state: "absent", absentReason: "no_members" };
@@ -206,9 +199,61 @@ function buildFleetConsoleView({ db, fleet, surface, registry = null }) {
       case "stream":
         return { block: "stream", state: "absent", absentReason: "no_reports" };
       case "wave":
-        return { block: "wave", state: "absent", absentReason: "not_declared" };
+        return buildWaveBlock({ fleet, now });
       default:
         return { block: blockId, state: "absent", absentReason: "unknown_block" };
+    }
+  }
+
+function parseJsonArray(raw) {
+  try {
+    const v = JSON.parse(raw);
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+  // Wave lane comes from the wave ledger scoped to THIS fleet. A global
+  // "first open wave" would cross-talk between fleets (bind-wave-ledger-to-fleet
+  // exists precisely because that bug shipped once).
+  function buildWaveBlock({ fleet: f, now: sampledAt }) {
+    try {
+      const ids = listWaves({ fleetId: f.id });
+      if (!ids.length) return { block: "wave", state: "absent", absentReason: "not_declared" };
+      const ledger = getWaveLedger(ids[0]);
+      if (!ledger || ledger.status !== "open") {
+        return { block: "wave", state: "absent", absentReason: "not_declared" };
+      }
+      const claims = listWaveClaims(ledger.waveId);
+      const activeByCluster = {};
+      for (const c of claims) {
+        if (c.status === "active") activeByCluster[c.cluster_id] = { agent: c.agent, role: c.role, branch: c.branch ?? null };
+      }
+      const blocked = listReviews(ledger.waveId).filter((r) => r.verdict === "block");
+      return {
+        block: "wave",
+        state: "ready",
+        data: {
+          waveId: ledger.waveId,
+          status: ledger.status,
+          capacity: ledger.capacity,
+          wipLimit: ledger.wipLimit,
+          lanes: listWaveClusters(ledger.waveId).map((c) => ({
+            clusterId: c.cluster_id,
+            status: c.status,
+            width: c.width,
+            changeIds: parseJsonArray(c.change_ids),
+            holder: activeByCluster[c.cluster_id] ?? null,
+          })),
+          blocked: { count: blocked.length, reasons: blocked.flatMap((r) => r.reasons).slice(0, 20) },
+          escalations: listOpenEscalations(ledger.waveId).length,
+          sampledAt,
+        },
+      };
+    } catch {
+      // Unreadable ledger is its own honest state — never a silent empty lane.
+      return { block: "wave", state: "absent", absentReason: "declaration_unreadable" };
     }
   }
 
@@ -218,8 +263,7 @@ function buildFleetConsoleView({ db, fleet, surface, registry = null }) {
     const blockId = entry.block;
     const surfaces = Array.isArray(entry.surfaces) && entry.surfaces.length ? entry.surfaces : ["platform", "share"];
     if (!surfaces.includes(surface)) continue; // server-side cut
-    const params = entry.params ?? {};
-    blocks.push(buildBlock(blockId, params));
+    blocks.push(buildBlock(blockId));
   }
 
   // If no console declared, fall back to facet-owned blocks (backward compat).
@@ -278,7 +322,10 @@ function buildFleetConsoleView({ db, fleet, surface, registry = null }) {
 // run domain's console for the SAME (owner, pack) fleet. Honest failure: if the
 // run domain is unreachable/unconfigured or has no such fleet, the run blocks
 // carry an explicit absentReason — never a 0, never "running". Read-only.
-const RUN_OWNED_BLOCKS = new Set(["decisions", "kpi", "spend", "stream", "wave"]);
+// wave rides the LOCAL fleet db (configureWaveLedgerDb points the ledger at
+// FACET_DATA_ROOT/fleets.db), so it is not a run-domain block — overlaying
+// it with the run domain's absence state hid real local waves.
+const RUN_OWNED_BLOCKS = new Set(["decisions", "kpi", "spend", "stream"]);
 // team is MERGED, not replaced (merge-member-status-into-linked-console):
 // organization fields stay local, runtime fields come from the run domain.
 const MERGED_BLOCKS = new Set(["team"]);
@@ -610,7 +657,50 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
   // cadence/kpiSlots/harness; edges[] with kind/from/to by ref). Used by both
   // POST / (owner-typed) and POST /from-pack (pack-derived) — one write path,
   // one idByRef discipline, no second format.
-  function landFleet({ ownerEmail, name, members, edges, state = "paused", sourcePackId = null, orchestration = null, workspace = null }) {
+  // Build the member row objects + edge rows (with fresh ids, refs resolved to
+  // those ids) from a template's members/orchestration. Shared by first landing
+  // (createFleet + createMember/createEdge) and rebuild (replaceStructure) so
+  // the two paths can never drift in shape.
+  function buildStructure(members, orchestration) {
+    const idByRef = new Map();
+    const memberRows = [];
+    for (const [i, m] of (Array.isArray(members) ? members : []).entries()) {
+      if (!m || typeof m.title !== "string" || !m.title.trim()) continue;
+      const id = newId("fm");
+      if (typeof m.ref === "string" && m.ref) idByRef.set(m.ref, id);
+      memberRows.push({
+        id,
+        ref: typeof m.ref === "string" && m.ref ? m.ref : null,
+        title: m.title.trim(),
+        // parentRef resolves within the same payload; a forward reference is
+        // left null rather than guessed.
+        parentId: null, // filled below once all ids are known
+        _parentRef: typeof m.parentRef === "string" ? m.parentRef : null,
+        cadence: m.cadence && typeof m.cadence === "object" ? m.cadence : null,
+        kpiSlots: Array.isArray(m.kpiSlots) ? m.kpiSlots : [],
+        harness: typeof m.harness === "string" && m.harness ? m.harness : null,
+        // Declared target (facet-agui-run-and-review 5.1): a2a/existing-persona
+        // etc. Kept so an external A2A member can be identified in the console.
+        targetKind: typeof m.target?.kind === "string" ? m.target.kind : null,
+        targetId: m.target?.presetId ?? m.target?.id ?? null,
+        sortKey: i,
+      });
+    }
+    for (const row of memberRows) { row.parentId = row._parentRef ? (idByRef.get(row._parentRef) ?? null) : null; delete row._parentRef; }
+    const memberIds = new Set(memberRows.map((m) => m.id));
+    const edgeSource = Array.isArray(orchestration?.edges) ? orchestration.edges : [];
+    const edgeRows = [];
+    for (const [i, e] of edgeSource.entries()) {
+      if (!e || typeof e.kind !== "string" || !e.kind) continue;
+      const from = idByRef.get(e.from) ?? e.from;
+      const to = idByRef.get(e.to) ?? e.to;
+      if (!memberIds.has(from) || !memberIds.has(to)) continue;
+      edgeRows.push({ id: newId("fe"), kind: e.kind, from, to, sortKey: i });
+    }
+    return { memberRows, edgeRows };
+  }
+
+  function landFleet({ ownerEmail, name, members, edges, state = "paused", sourcePackId = null, sourcePackVersion = null, orchestration = null, workspace = null }) {
     const fleet = db.createFleet({
       id: newId("flt"),
       name,
@@ -618,8 +708,8 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       state,
       origin: "facet",
       sourcePackId,
-      // Shared workspace (openspec: shared-agent-workspace 4.1): a fleet MAY
-      // declare { root, members }; posts share that disk. Absent => null.
+      sourcePackVersion,
+      // Shared workspace (openspec: shared-agent-workspace 4.1).
       workspace: workspace && typeof workspace === "object" && typeof workspace.root === "string" && workspace.root ? workspace : null,
     });
     // Edges may arrive as `edges[]` (owner-typed POST /) or as
@@ -819,8 +909,21 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     const updates = {};
     if (typeof req.body?.name === "string" && req.body.name.trim()) updates.name = req.body.name.trim();
     if (typeof req.body?.state === "string") updates.state = req.body.state;
-    // Shared workspace (openspec: shared-agent-workspace 4.1): set/replace with
-    // {root,members}, or clear with null.
+    // State on a LINKED fleet reflects on the run domain (start/pause there),
+    // not only in the local row. Honest 502 on failure; a manual team keeps the
+    // local-only behaviour.
+    if (runClient && fleet.sourcePackId && (req.body?.state === "active" || req.body?.state === "paused")) {
+      const r = await runClient.setState({
+        ownerEmail: fleet.ownerEmail,
+        packId: fleet.sourcePackId,
+        state: req.body.state,
+        idempotencyKey: req.headers["x-facet-idempotency-key"] || null,
+      });
+      if (r.status === "error") {
+        return res.status(502).json({ error: "run domain state change failed", detail: r.error ?? r.status });
+      }
+    }
+    // Shared workspace (4.1): set/replace with {root,members}, or clear with null.
     if (Object.hasOwn(req.body ?? {}, "workspace")) {
       const w = req.body.workspace;
       updates.workspace = w && typeof w === "object" && typeof w.root === "string" && w.root ? w : null;
@@ -847,10 +950,15 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     // recycle. Manual fleets (no sourcePackId) remain local-only.
     if (fleet.sourcePackId && runClient?.deleteFleet) {
       const result = await runClient.deleteFleet({ ownerEmail: fleet.ownerEmail, packId: fleet.sourcePackId });
-      if (result.status !== "ok") {
-        return res.status(409).json({
-          error: "Linked fleet's run domain is unavailable",
-          code: "run_domain_unavailable",
+      // Continue only for answers that ASSERT nothing is running: ok, and the
+      // run domain positively saying it has no such fleet (or is unconfigured —
+      // the whole deployment is local-only). Everything else is "we could not
+      // confirm", including an endpoint-missing resolver, and refuses.
+      const cleared = result.status === "ok" || result.status === "no_run_domain_fleet" || result.status === "unconfigured";
+      if (!cleared) {
+        return res.status(result.status === "unreachable" ? 503 : 409).json({
+          error: "Linked fleet's run domain could not be reached — deletion not confirmed",
+          code: result.status === "resolution_unavailable" ? "run_domain_resolution_unavailable" : "run_domain_unavailable",
           detail: result.status,
         });
       }

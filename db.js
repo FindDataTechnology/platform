@@ -5063,6 +5063,13 @@ export function claimBotEvent(bindingId, platformMessageId) {
   return changes > 0;
 }
 
+/** Drop a claim so a NON-2xx answer (fd-bot will retry) is not read as a duplicate. */
+export function releaseBotEvent(bindingId, platformMessageId) {
+  if (!dbReady || !bindingId || !platformMessageId) return false;
+  return stmt("DELETE FROM bot_event_dedupe WHERE binding_id = ? AND platform_message_id = ?")
+    .run(String(bindingId), String(platformMessageId)).changes > 0;
+}
+
 // ── Resource library ────────────────────────────────────────────────────────
 //
 // Rows for chat-produced artifacts (openspec: add-resource-library). The
