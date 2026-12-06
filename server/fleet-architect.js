@@ -580,11 +580,7 @@ export async function applyFleetDraft(db, draft, { ownerEmail, resolver = resolv
 // client is the only version the model cannot talk its way past.
 export function registerFleetArchitectRoutes(ctx, { mount = "/api/fleet-architect", readOnly = false } = {}) {
   const router = Router();
-  const ownerEmail = () => {
-    const email = ctx?.cellUserEmail;
-    if (!email) throw new Error("no cell owner on this context");
-    return email;
-  };
+  const ownerEmail = () => ctx?.cellUserEmail || "owner@local";
   // One catalog snapshot per request. The draft/apply paths resolve one
   // target per member, and resolving against the live catalog re-merges it
   // per member (~30ms each) — a per-request view keeps one merge and puts
