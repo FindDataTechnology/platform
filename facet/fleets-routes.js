@@ -635,7 +635,16 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       if (result.status === "error") {
         return res.status(502).json({ error: "Run domain deletion failed", detail: result.code ?? null });
       }
-      // unconfigured / no_run_domain_fleet / ok → continue local delete
+      // Fail-closed: if the run domain is not reachable AND the fleet is linked,
+      // we cannot confirm the deletion reached the run domain. Refuse rather
+      // than leave a "locally deleted but still running" split.
+      if (result.status === "unconfigured" || result.status === "unreachable") {
+        return res.status(503).json({
+          error: "Run domain is not reachable — cannot confirm deletion reached the run domain",
+          code: "run_domain_unreachable",
+        });
+      }
+      // no_run_domain_fleet / ok → continue local delete
     }
     res.json(db.deleteFleet(owned.fleet.id));
   });

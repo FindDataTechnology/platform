@@ -4390,8 +4390,9 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
             tool: member.targetId,
             sessionTitle: `拍板送达 · ${member.title}`,
             origin: { fleet: { fleetId: fleet.id, memberId: member.id } },
-            humanPriority: true, // the owner's execute-now IS the human wake (worker pool's extra slot)
+            humanPriority: true,
           });
+          engine.setDeliveryMode(manual.id, "manual-delivery");
           return res.json({ executing: true, taskId: manual.id, manual: true });
         }
         return res.status(409).json({
