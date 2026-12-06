@@ -472,7 +472,7 @@ function keepSettledInput(
   return state.currentSessionId === loadedId ? state.settledInputRequests : {};
 }
 
-const SESSION_SCOPED_TYPES = new Set([...RUN_EVENT_TYPES, "done", "queued", "dequeued"]);
+const SESSION_SCOPED_TYPES = new Set([...RUN_EVENT_TYPES, "done", "queued", "dequeued", "session_changed"]);
 
 // ── Session turn cache (perf-session-open) ───────────────────────────────────
 // Small LRU of visited sessions' rendered turns. Map order IS the recency
@@ -1159,6 +1159,25 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
               pendingConfig: null,
             };
           }
+          // A failed session switch (unknown id, dsh busy, ownership
+          // refusal) reports as an error while the optimistic flip is still
+          // unresolved. Restore the displaced view BEFORE the streaming-tail
+          // path can attach the error to the rejected session's turn
+          // (perf-session-open) — the toast carries the failure. Checked
+          // first so a live tail in the displaced transcript cannot swallow
+          // the rollback.
+          if (state.pendingSession || state.pendingNewSession) {
+            chatErrorSink(m.message);
+            const b = state.sessionSwitchBackup;
+            return {
+              pendingConfig: null,
+              pendingSession: null,
+              pendingNewSession: false,
+              sessionSwitchBackup: null,
+              currentSessionId: b ? b.id : state.currentSessionId,
+              turns: b ? b.turns : turns,
+            };
+          }
           // An error with no run in flight (e.g. "Agent is still
           // initializing" broadcast during cold boot, or a rejected
           // concurrent prompt) must not fabricate an empty assistant turn —
@@ -1168,21 +1187,6 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
           const tail = turns[turns.length - 1];
           if (!tail || tail.role !== "assistant" || !tail.streaming) {
             chatErrorSink(m.message);
-            // A failed session switch (unknown id, dsh busy, ownership
-            // refusal) reports as a sink-level error while its optimistic
-            // flip is still unresolved: restore the view the flip displaced
-            // (perf-session-open) — the toast carries the failure.
-            if (state.pendingSession || state.pendingNewSession) {
-              const b = state.sessionSwitchBackup;
-              return {
-                pendingConfig: null,
-                pendingSession: null,
-                pendingNewSession: false,
-                sessionSwitchBackup: null,
-                currentSessionId: b ? b.id : state.currentSessionId,
-                turns: b ? b.turns : turns,
-              };
-            }
             // A rejected config change (bad path, agent busy) never sends its
             // confirming *_changed broadcast, so the pending control would hang forever.
             return { pendingConfig: null, configErrorSeq: state.configErrorSeq + 1 };
