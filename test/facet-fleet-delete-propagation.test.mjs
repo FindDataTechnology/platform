@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 // Minimal mock of runClient, deleteFleet behavior
-function makeFakeRunClient(result) {
+function _makeFakeRunClient(result) {
   return {
     deleteFleet: async () => result,
   };

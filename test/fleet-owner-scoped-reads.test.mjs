@@ -15,8 +15,8 @@ function freshDb() {
 
 test("listFleetCredentials: owner 窄化，owner A 看不到 owner B 的凭据", () => {
   const db = freshDb();
-  const fleetA = db.createFleet({ id: "fA", name: "A的舰队", ownerEmail: "aloadtree@gmail.com" });
-  const fleetB = db.createFleet({ id: "fB", name: "B的舰队", ownerEmail: "platform-test@findmail.com" });
+  const _fleetA = db.createFleet({ id: "fA", name: "A的舰队", ownerEmail: "aloadtree@gmail.com" });
+  const _fleetB = db.createFleet({ id: "fB", name: "B的舰队", ownerEmail: "platform-test@findmail.com" });
   db.setFleetCredential({ fleetId: "fA", kind: "bench", token: "tokenAAA" });
   db.setFleetCredential({ fleetId: "fB", kind: "bench", token: "tokenBBB" });
 

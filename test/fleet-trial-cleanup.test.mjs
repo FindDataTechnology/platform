@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 test("cleanup after green trial archives the fleet", async () => {
   const state = { archived: false };
   const deps = {
-    cleanup: async (fleetId) => {
+    cleanup: async (_fleetId) => {
       state.archived = true;
       return { archived: true };
     },
