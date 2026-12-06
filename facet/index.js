@@ -199,15 +199,6 @@ registerPairingRoutes(app, {
 // 409 naming the existing pack and the upgrade path; nothing is stored.
 registerSameNamePublishGate(app, { registry, resolveUser });
 
-// Supply-domain Studio (add-supply-studio-migration W2 1.x): the creation
-// surface moves here from the 壹座 face — document store (studio-docs.db,
-// blueprint schema byte-compatible for the migration), lifecycle/validation/
-// cast routes reused verbatim, in-process publish through the pack registry's
-// gate sequence, deferred trial channel (run-domain pending, task 5.3).
-// Mounted always; the web face routes in facet/web (task 1.6, single release
-// with the 壹座-side teardown).
-registerStudioRoutes(app, { resolveUser, registry, dataRoot: DATA_ROOT });
-
 // Facet-owned fleet organization plane (facet-owns-its-fleets): the fleet
 // list, organization detail and console read/write against this process's own
 // fleets.db — no platform proxy. Organization only: nothing here dispatches a
@@ -250,6 +241,21 @@ const plazaExport = startExportSchedule({
   // 门厅静态物随镜像走（D2 的另一半）：机器面由导出产出，首页是代码。
   frontHallSource: path.resolve(process.cwd(), "site-plaza"),
   intervalSecs: Number(process.env.PLAZA_EXPORT_INTERVAL_SECS || 86400),
+});
+
+// Supply-domain Studio (add-supply-studio-migration W2 1.x): the creation
+// surface moves here from the 壹座 face — document store (studio-docs.db,
+// blueprint schema byte-compatible for the migration), lifecycle/validation/
+// cast routes reused verbatim, in-process publish through the pack registry's
+// gate sequence, deferred trial channel (run-domain pending, task 5.3).
+// Mounted always; the web face routes in facet/web (task 1.6, single release
+// with the 壹座-side teardown). Registered AFTER the export schedule so a
+// cast's publish feeds the same debounced export trigger as POST /api/packs.
+registerStudioRoutes(app, {
+  resolveUser,
+  registry,
+  dataRoot: DATA_ROOT,
+  onPublished: () => plazaExport.trigger(),
 });
 
 registerPackRoutes(app, {
