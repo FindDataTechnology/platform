@@ -48,6 +48,7 @@ check("createKernel memory unavailable without client", kernel.memory.available 
 check("createKernel economic unavailable without provider", kernel.economic.available === false);
 check("http memory route unavailable without token", createHttpMemoryRoute({}).available === false);
 check("http memory route available with token", createHttpMemoryRoute({ baseUrl: "http://x", token: "t" }).available === true);
+check("http memory route exposes mutate", typeof createHttpMemoryRoute({ baseUrl: "http://x", token: "t" }).mutate === "function");
 
 console.log(JSON.stringify({ self_check_ok: ok, routes: SUBSTRATE_ROUTES }, null, 2));
 process.exit(ok ? 0 : 1);

@@ -14,6 +14,7 @@ export function createMemoryRoute(client = null) {
     available: has,
     read: has ? client.read.bind(client) : async () => null,
     write: has ? client.write.bind(client) : async () => null,
+    mutate: typeof client?.mutate === "function" ? client.mutate.bind(client) : async () => null,
     injectFor: typeof client?.injectFor === "function" ? client.injectFor.bind(client) : async () => ({}),
     importFrom: typeof client?.importFrom === "function" ? client.importFrom.bind(client) : async () => null,
   };
@@ -22,6 +23,7 @@ export function createMemoryRoute(client = null) {
 /**
  * Talk to a fd-memory HTTP surface directly. Endpoints (verified):
  *   POST {baseUrl}/pages/write  {project,type,title,body,tags}  -> {path,created}
+ *   POST {baseUrl}/pages/mutate {path,op,tier,tags,origin}       -> {changed}
  *   GET  {baseUrl}/pages?project=&q=                            -> {project,pages:[...]}
  * Auth: Authorization: Bearer <token> (person token = that user's root).
  */
@@ -42,6 +44,15 @@ export function createHttpMemoryRoute({ baseUrl = "", token = "", project = "def
           body: entry.body ?? "",
           ...(Array.isArray(entry.tags) ? { tags: entry.tags } : {}),
         }),
+      });
+      return res.ok ? res.json() : null;
+    },
+    async mutate({ path: pagePath, op, tier, tags, origin = "human" } = {}) {
+      if (!available) return null;
+      const res = await fetch(`${baseUrl}/pages/mutate`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ path: pagePath, op, tier, tags, origin }),
       });
       return res.ok ? res.json() : null;
     },
