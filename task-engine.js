@@ -2153,6 +2153,17 @@ function setPromptOverride(id, prompt) {
   return true;
 }
 
+// deliveryMode tags a task as how decisions should be marked delivered:
+// "patrol" (fleet patrol), "edge" (dispatch/handoff/fanout/wake), or
+// "manual-delivery" (explicit execute-now). The marking hook must NOT
+// mark delivered on edge turns — the injection side skips them.
+function setDeliveryMode(id, mode) {
+  const t = tasks.get(id);
+  if (!t) return false;
+  t.deliveryMode = mode;
+  return true;
+}
+
 // Worker entry point: a pool-owned execution claims the same guards and the
 // same lifecycle, running its turn on the pool's executor.
 async function beginExecution(id, turnFn) {
@@ -2780,6 +2791,7 @@ export {
   runTaskNow,
   scheduleReenqueue,
   setPromptOverride,
+  setDeliveryMode,
   recordFailedFire,
   idle,
   chainTurn,

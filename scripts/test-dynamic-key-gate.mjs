@@ -41,7 +41,7 @@ test("TEMPLATE_T_RE matches t(`prefix.${var}`)", () => {
   const m = [...text.matchAll(TEMPLATE_T_RE)];
   if (m.length !== 1) throw new Error(`Expected 1 match, got ${m.length}`);
   // Regex captures full template content; extractStaticPrefix strips the ${...}
-  if (m[0][1] !== "tasks.status.${badge}") throw new Error(`Expected "tasks.status.${badge}", got "${m[0][1]}"`);
+  if (m[0][1] !== "tasks.status.${badge}") throw new Error('Expected "tasks.status.${badge}", got "' + m[0][1] + '"');
   if (extractStaticPrefix(m[0][1]) !== "tasks.status.") throw new Error(`extractStaticPrefix should return "tasks.status."`);
 });
 
@@ -49,7 +49,7 @@ test("TEMPLATE_T_RE matches t(`simple.${x}.more`)", () => {
   const text = 't(`a.${b}.c`)';
   const m = [...text.matchAll(TEMPLATE_T_RE)];
   if (m.length !== 1) throw new Error(`Expected 1 match, got ${m.length}`);
-  if (m[0][1] !== "a.${b}.c") throw new Error(`Expected "a.${b}.c", got "${m[0][1]}"`);
+  if (m[0][1] !== "a.${b}.c") throw new Error('Expected "a.${b}.c", got "' + m[0][1] + '"');
   if (extractStaticPrefix(m[0][1]) !== "a.") throw new Error(`extractStaticPrefix should return "a."`);
 });
 

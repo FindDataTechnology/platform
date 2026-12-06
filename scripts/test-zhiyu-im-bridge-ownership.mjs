@@ -17,7 +17,6 @@ const MASTER = "test-master-secret";
 const CELL_A = "aaaaaaaaaaaaaaaa";
 const CELL_B = "bbbbbbbbbbbbbbbb";
 const A_TOKEN = cellCredential(MASTER, CELL_A);
-const B_TOKEN = cellCredential(MASTER, CELL_B);
 const owners = new Map([[CELL_A, "alice@example.com"], [CELL_B, "bob@example.com"]]);
 
 const rooms = new Map([

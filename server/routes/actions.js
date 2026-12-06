@@ -375,8 +375,6 @@ export async function approveAction(req, res) {
 
   // Execute immediately for all tiers including async (publish).
   // Owner approval is the final gate; no separate async completion step.
-  const tier = riskToTierMap()[row.risk];
-
   const outcome = await executeAction(proposalId, { email: row.proposer_email, ctx: req.ctx });
   if (outcome.ok) {
     return res.json({ state: "executed", resultSummary: outcome.summary });

@@ -83,6 +83,17 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+// Playwright's `--list` writes diagnostic lines (e.g. "[knowledge] ...") onto
+// stdout ahead of the JSON body, so `> lane-list.json` captures noise before the
+// object and a plain JSON.parse fails. Drop any leading lines until the first
+// line that opens a JSON object.
+// shortcut: only leading noise is stripped; trailing noise would still fail.
+function readJsonReport(path) {
+  const text = readFileSync(path, "utf8");
+  const start = text.search(/^\s*\{/m);
+  return JSON.parse(start > 0 ? text.slice(start) : text);
+}
+
 // Measured over five full runs on 2026-11-13: 4, 5, 6, 6, 8 reds. The band is
 // wide because it tracks runner load, not the code. 10 keeps a little headroom
 // above the observed maximum while staying far below what one shared cause
@@ -215,7 +226,7 @@ const reports = [];
 for (const p of reportPaths) {
   let parsed;
   try {
-    parsed = JSON.parse(readFileSync(p, "utf8"));
+    parsed = readJsonReport(p);
   } catch (err) {
     // No report = the shard never reached the reporter (server boot failure,
     // timeout, or the artifact upload dying on storage quota — measured
@@ -265,7 +276,7 @@ const unexpected = Array.isArray(failed) && failed.length ? failed.length : (rep
 if (lanePath) {
   let laneReport;
   try {
-    laneReport = JSON.parse(readFileSync(lanePath, "utf8"));
+    laneReport = readJsonReport(lanePath);
   } catch (err) {
     console.error(`✗ cannot read the lane enumeration at ${lanePath}: ${err.message}`);
     console.error("  (the expected file list could not be produced — the verdict is");

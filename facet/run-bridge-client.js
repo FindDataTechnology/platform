@@ -156,8 +156,9 @@ export function createRunBridgeClient({
         const { done, value } = await reader.read();
         if (done) break;
         buf += dec.decode(value, { stream: true });
-        let idx;
-        while ((idx = buf.indexOf("\n\n")) >= 0) {
+        for (;;) {
+          const idx = buf.indexOf("\n\n");
+          if (idx < 0) break;
           const chunk = buf.slice(0, idx);
           buf = buf.slice(idx + 2);
           for (const line of chunk.split("\n")) {
@@ -178,7 +179,23 @@ export function createRunBridgeClient({
     }
   }
 
-  return { configured, fetchRun, resolveFleetId, answerDecision, setState, streamUrl, openStream };
+  async function deleteFleet({ ownerEmail, packId } = {}) {
+    if (!configured) return { status: "unconfigured" };
+    if (!ownerEmail || !packId) return { status: "no_run_domain_fleet" };
+    const fleetId = await resolveFleetId({ ownerEmail, packId });
+    if (!fleetId) return { status: "no_run_domain_fleet" };
+    const r = await req(`/api/fleets/${fleetId}`, { method: "DELETE", owner: ownerEmail });
+    if (r.httpStatus === 401) return { status: "unreachable", code: "unauthorized" };
+    if (r.httpStatus === 404) return { status: "no_run_domain_fleet" };
+    if (!r.ok) return { status: "error", code: r.httpStatus >= 500 ? "server_error" : `http_${r.httpStatus}` };
+    return { status: "ok" };
+  }
+
+  // read alias: overlayRunBlocks calls runClient.read, but this client
+  // exposes fetchRun. Delegate so the interface matches (unify-facet-run-domain-clients).
+  const read = fetchRun;
+
+  return { configured, fetchRun, read, resolveFleetId, answerDecision, setState, streamUrl, openStream, deleteFleet };
 }
 
 // Validate anchored selections before folding them into an answer. Bad anchors

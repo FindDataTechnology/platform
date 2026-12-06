@@ -197,6 +197,9 @@ test("6.3 no guest-only endpoint exists that web does not have", () => {
       // deliberately: the web embed page uses it too (ZhiyuEmbedPage posts to
       // the same route), so it is a seat capability, not a guest-only surface.
       "POST /api/zhiyu/widget/:token/attachments",
+      // Serving an attachment's bytes (web embed renders the same uploads):
+      // a seat capability, not a guest-only surface.
+      "GET /api/zhiyu/widget/:token/attachments/:aid/content",
       // Guest voice input (add-voice-capture-lane / zhiyu-guest-voice): the
       // embed page has no mic today, but the mobile guest lane does — a visitor
       // speaks and gets text, same lane members use, no new capability. It is
