@@ -36,6 +36,15 @@ interface RosterFleet {
 
 interface OverviewFleet {
   id: string;
+  // surface-facet-org-in-owner-overview 3.1: the merged overview row carries
+  // which domain owns it and, for facet-only rows, that it is organized but
+  // never cast into this run domain.
+  origin?: "both" | "cell" | "facet";
+  deployment?: "running" | "paused" | "not-deployed";
+  name?: string | null;
+  state?: string | null;
+  cellFleetId?: string | null;
+  sourcePackId?: string | null;
   counts: { onDuty: number; paused: number; missing: number; vacant: number; passive: number; failing: number; total: number };
   // Number everywhere (fix-fleets-overview-truncation): never the old
   // {count, top} object, so consumers cannot read the wrong shape as 0/NaN.
@@ -64,6 +73,26 @@ interface Source<T> {
 }
 
 const ABNORMAL_KEYS = ["missing", "vacant", "failing"] as const;
+
+// surface-facet-org-in-owner-overview 3.1: which domain owns this team, and
+// for organized-but-not-deployed ones, that they never cast into this run
+// domain. Neutral muted colour throughout — never the running green.
+function OriginBadge({ origin, deployment }: { origin?: string; deployment?: string }) {
+  const { t } = useTranslation();
+  const originKey = origin === "both" ? "both" : origin === "facet" ? "facet" : "cell";
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+        {t(`agentTeams.overview.origin.${originKey}`)}
+      </span>
+      {deployment === "not-deployed" ? (
+        <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+          {t("agentTeams.overview.deployment.notDeployed")}
+        </span>
+      ) : null}
+    </span>
+  );
+}
 
 function isAbnormal(o?: OverviewFleet, b?: BoardFleet): boolean {
   const counts = o?.counts;
@@ -228,6 +257,9 @@ export function TeamsOverviewBoard({
 }) {
   const { t } = useTranslation();
   const [overview, setOverview] = useState<Source<OverviewFleet[]>>({ data: null, error: null });
+  // surface-facet-org-in-owner-overview 3.1: the merged overview's per-source
+  // health (cell ok / facet ok|unreachable|unconfigured), shown neutrally.
+  const [sources, setSources] = useState<{ cell: string; facet: string } | null>(null);
   // Whether this overview covered every fleet (fix-fleets-overview-truncation).
   // The server caps its sampled projection; when it does, the anomaly count is
   // a PARTIAL verdict and must be labelled, never passed off as the total.
@@ -267,6 +299,9 @@ export function TeamsOverviewBoard({
       const body = await r.json();
       const rows: OverviewFleet[] = body.fleets ?? [];
       setOverview({ data: rows, error: null });
+      if (body.sources && typeof body.sources === "object") {
+        setSources({ cell: String(body.sources.cell ?? "ok"), facet: String(body.sources.facet ?? "ok") });
+      }
       setCoverage({
         total: Number(body.total) || rows.length,
         returned: Number(body.returned) || rows.length,
@@ -274,6 +309,7 @@ export function TeamsOverviewBoard({
       });
     } catch (e) {
       setOverview({ data: null, error: String((e as Error).message ?? e) });
+      setSources(null);
     }
   }, []);
 
@@ -317,8 +353,20 @@ export function TeamsOverviewBoard({
   }, [overview.data, board.data]);
 
   const cards = useMemo(() => {
-    return roster
+    const rows = roster
       .map((f) => ({ f, o: byId.get(f.id)?.o, b: byId.get(f.id)?.b }))
+      // surface-facet-org-in-owner-overview 3.1: teams organized in facet but
+      // never cast into this run domain exist only in the merged overview row;
+      // append them so 3.3's "仅组织行" appears (never merged — distinct ids).
+      .concat(
+        (overview.data ?? [])
+          .filter((o) => o.origin === "facet" && !roster.some((f) => f.id === o.id))
+          .map((o) => ({
+            f: { id: o.id, name: o.name ?? "", state: o.state ?? "draft", openDecisions: o.openDecisions } as RosterFleet,
+            o,
+            b: undefined,
+          })),
+      )
       .sort((x, y) => {
         const ax = isAbnormal(x.o, x.b) ? 0 : 1;
         const ay = isAbnormal(y.o, y.b) ? 0 : 1;
@@ -340,10 +388,12 @@ export function TeamsOverviewBoard({
     const runs24h = roster.reduce((n, f) => n + (f.spend?.windows?.["24h"]?.runs ?? 0), 0);
     const overviewKnown = overview.data !== null;
     const overviewTruncated = overviewKnown && coverage?.truncated === true;
-    return { decisions, abnormal, running, runs24h, overviewKnown, overviewTruncated, total: roster.length };
+    return { decisions, abnormal, running, runs24h, overviewKnown, overviewTruncated, total: cards.length };
   }, [roster, cards, overview.data, coverage]);
 
-  if (roster.length === 0 && !rosterError) {
+  const hasFacetOnlyTeams = (overview.data ?? []).some((o) => o.origin === "facet" && !roster.some((f) => f.id === o.id));
+
+  if (roster.length === 0 && !hasFacetOnlyTeams && !rosterError) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-16" data-testid="teams-overview-empty">
         <p className="text-sm text-muted-foreground">{t("agentTeams.overview.empty")}</p>
@@ -383,6 +433,13 @@ export function TeamsOverviewBoard({
         {totals.overviewTruncated ? (
           <span className="text-xs text-muted-foreground" data-testid="teams-summary-coverage">
             {t("agentTeams.overview.coveragePartial", { returned: coverage?.returned ?? 0, total: coverage?.total ?? totals.total })}
+          </span>
+        ) : null}
+        {/* surface-facet-org-in-owner-overview 3.1: facet source unread — neutral
+            note, never an error; run-domain rows keep showing as usual. */}
+        {sources && sources.facet !== "ok" ? (
+          <span className="text-xs text-muted-foreground" data-testid="teams-sources-status">
+            {t("agentTeams.overview.sources.facetUnavailable")}
           </span>
         ) : null}
         <span className="text-sm text-muted-foreground" data-testid="teams-summary-decisions">
@@ -464,7 +521,10 @@ export function TeamsOverviewBoard({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate text-sm font-medium">{f.name}</span>
-                  <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs">{f.state}</span>
+                  <span className="flex shrink-0 items-center gap-1">
+                    <OriginBadge origin={o?.origin} deployment={o?.deployment} />
+                    <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{f.state}</span>
+                  </span>
                 </div>
                 <div className="mt-2 flex min-h-16 items-center justify-center rounded-md bg-muted/20 p-2">
                   {overview.data === null && !overview.error ? (
@@ -514,7 +574,10 @@ export function TeamsOverviewBoard({
             >
               <div className="flex items-start justify-between gap-2">
                 <span className="min-w-0 truncate text-sm font-semibold text-foreground">{f.name}</span>
-                <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${f.state === "active" ? "bg-status-running/12 text-status-running" : "bg-muted text-muted-foreground"}`}>{f.state}</span>
+                <span className="flex shrink-0 items-center gap-1">
+                  <OriginBadge origin={o?.origin} deployment={o?.deployment} />
+                  <span className={`rounded-full px-2 py-0.5 text-xs ${f.state === "active" ? "bg-status-running/12 text-status-running" : "bg-muted text-muted-foreground"}`}>{f.state}</span>
+                </span>
               </div>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                 <span>{t("agentTeams.overview.members", { count: f.memberCount ?? 0 })}</span>

@@ -5503,6 +5503,18 @@
       "directory": "Directory"
     },
     "overview": {
+
+      "origin": {
+        "cell": "Run domain",
+        "facet": "Org domain",
+        "both": "Both"
+      },
+      "deployment": {
+        "notDeployed": "Not deployed"
+      },
+      "sources": {
+        "facetUnavailable": "Org domain unavailable — showing run-domain teams only"
+      },
       "summaryTitle": "All agent teams",
       "boardSampledAt": "Data as of {{time}}",
       "slowRetry": "Taking longer than usual —",
