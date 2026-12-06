@@ -82,13 +82,16 @@ function hashPackId(hash: string): string | null {
 }
 
 /** 目录页的物种预选：`#/catalog?species=mcp` 或旧地址 `#/mcp`。 */
-/** 领域详情的 id：`#/domains/<id>` → `<id>`；不是详情地址则 null。 */
+/** 领域详情的 id：`#/domains/<id>` 或 `#/solutions/<id>` → `<id>`；不是详情地址则 null。 */
 function hashDomainId(hash: string): string | null {
   const path = hash.split("?")[0];
-  const prefix = "#/domains/";
-  if (!path.startsWith(prefix)) return null;
-  const id = path.slice(prefix.length);
-  return id ? decodeURIComponent(id) : null;
+  for (const prefix of ["#/domains/", "#/solutions/"]) {
+    if (path.startsWith(prefix)) {
+      const id = path.slice(prefix.length);
+      return id ? decodeURIComponent(id) : null;
+    }
+  }
+  return null;
 }
 
 function hashSpecies(hash: string): string {
@@ -108,7 +111,7 @@ function viewFromHash(hash: string, user: WhoamiUser): View {
   // #/mcp 退役（unify-material-catalog-page 2.2）：旧地址不断，落到目录页的 MCP 页签。
   if (path === "#/mcp") return "catalog";
   if (path === "#/catalog") return "catalog";
-  if (path.startsWith("#/domains/") && path.length > "#/domains/".length) return "domainDetail";
+  if ((path.startsWith("#/domains/") || path.startsWith("#/solutions/")) && path.length > ("#/domains/").length) return "domainDetail";
   if (path === "#/domains") return "domains";
   if (path === "#/docs") return "docs";
   if (path === "#/mine") return user ? "mine" : "intro";

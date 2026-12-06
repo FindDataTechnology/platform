@@ -24,12 +24,13 @@ export type DomainEvidence = {
   reset_ok: boolean | null;
   fresh: boolean;
 };
-export type DomainBacking = { kind: "pack" | "recipe" | "none"; packs: string[]; recipe: string | null };
+export type DomainBacking = { kind: "pack" | "recipe" | "none"; packs: string[]; packBindings?: { packId: string; displayName: string; role: string; requirement: string }[] | null; recipe: string | null };
 export type Domain = {
   id: string; label: string; label_en?: string;
   tagline: string; tagline_en?: string;
   intro?: string; intro_en?: string;
   line: string; lineLabel?: string; lineLabel_en?: string; entry: DomainEntry;
+  faces?: { kind: string; url?: string; verified_at?: string }[];
   state: string; access?: string; externalLinkAllowed: boolean;
   dossier?: DomainDossier | null;
   evidence?: DomainEvidence | null;

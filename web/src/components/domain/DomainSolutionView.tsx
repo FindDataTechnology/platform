@@ -11,6 +11,26 @@ const SHOT_VERSION = "20261130";
 
 type Related = { label: string; href: string };
 
+const FACE_LABELS: Record<string, { zh: string; en: string }> = {
+  site: { zh: "独立官网", en: "Product site" },
+  web: { zh: "产品页", en: "Product page" },
+  console: { zh: "控制台", en: "Console" },
+  workspace: { zh: "工作区", en: "Workspace" },
+  board: { zh: "看板", en: "Board" },
+  mcp: { zh: "MCP 工具面", en: "MCP face" },
+  gateway_mcp: { zh: "网关 MCP", en: "Gateway MCP" },
+  cli: { zh: "命令行", en: "CLI" },
+  embed: { zh: "嵌入件", en: "Embed" },
+  facet_pack: { zh: "谦面套装", en: "Facet pack" },
+  product: { zh: "产品", en: "Product" },
+  in_platform: { zh: "在产品面内", en: "In product surface" },
+};
+
+function faceLabel(kind: string, zh: boolean) {
+  const label = FACE_LABELS[kind];
+  return label ? (zh ? label.zh : label.en) : kind;
+}
+
 const pretty = (v: unknown) => {
   const t = String(v ?? "");
   try {
@@ -149,7 +169,7 @@ function DemoBand({ d, zh }: { d: Domain; zh: boolean }) {
           {d.backing?.packs?.length ? (
             <>
               {zh ? "可装套装：" : "Installable bundle: "}
-              <strong>{d.backing.packs.join(" · ")}</strong> · <a href={MARKET} target="_blank" rel="noopener noreferrer" className="text-primary no-underline">{zh ? "去谦面市场找套装" : "Find the bundle in the Facet market"} ↗</a>
+              <strong>{d.backing.packs.join(" · ")}</strong> · <a href={`${MARKET}#/packs`} target="_blank" rel="noopener noreferrer" className="text-primary no-underline">{zh ? "去谦面市场找套装" : "Find the bundle in the Facet market"} ↗</a>
             </>
           ) : demo.entry ? (
             <a href={demo.entry.url} target="_blank" rel="noopener noreferrer" className="text-primary no-underline">{channelLabel(demo.channels?.[0] ?? "product")} ↗</a>
@@ -213,6 +233,9 @@ export function DomainSolutionView({
           <div className="mt-6 flex flex-wrap gap-2.5">
             {canLink ? <a href={d.entry.url} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg bg-primary px-5 py-2.5 text-[0.92rem] font-semibold text-primary-foreground no-underline">{zh ? "打开" : "Open"} ↗</a> : null}
             {d.demo ? <button type="button" onClick={scrollDemo} className="inline-flex rounded-lg border border-border px-4 py-2.5 text-[0.9rem] hover:border-primary/60">{zh ? "现场试" : "Try it"} ↓</button> : null}
+            {(d.faces ?? []).some((f: { kind: string; url?: string }) => f.kind === "workspace" && f.url) ? (
+              <a href={(d.faces ?? []).find((f: { kind: string; url?: string }) => f.kind === "workspace")?.url} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg border border-border px-4 py-2.5 text-[0.9rem] hover:border-primary/60">{zh ? "去壹座试跑" : "Try in 壹座"} ↗</a>
+            ) : null}
           </div>
         </div>
 
@@ -283,12 +306,53 @@ export function DomainSolutionView({
 
         <Block title={zh ? "包含什么" : "What is included"} className="lg:col-span-5">
           <div className="space-y-2 text-[0.88rem] leading-7 text-muted-foreground">
-            {included?.packs?.length ? <p><b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">{zh ? "套装" : "PACKS"}</b>{included.packs.join(" · ")}</p> : null}
+            {included?.packs?.length ? (
+              <div>
+                <b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">{zh ? "套装" : "PACKS"}</b>
+                <ul className="mt-1 space-y-1">
+                  {(d.backing?.packBindings ?? []).length > 0 ? (
+                    d.backing!.packBindings!.map((pb) => (
+                      <li key={pb.packId} className="flex items-center gap-2">
+                        <a href={`${MARKET}#/packs/${encodeURIComponent(pb.packId)}`} target="_blank" rel="noopener noreferrer" className="text-primary no-underline hover:underline">{pb.displayName}</a>
+                        <span className="font-mono text-[0.66rem] text-muted-foreground">{pb.requirement === "required" ? (zh ? "必需" : "req") : (zh ? "可选" : "opt")}</span>
+                      </li>
+                    ))
+                  ) : included.packs.map((p) => (
+                    <li key={p}><a href={`${MARKET}#/packs`} target="_blank" rel="noopener noreferrer" className="text-primary no-underline hover:underline">{p}</a></li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             {included?.skills?.length ? <p><b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">{zh ? "技能" : "SKILLS"}</b>{included.skills.join(" · ")}</p> : null}
             {included?.mcp?.length ? <p><b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">MCP</b>{included.mcp.join(" · ")}</p> : null}
             {included?.tools ? <p><b className="block font-mono text-[0.66rem] font-normal uppercase tracking-[0.1em]">{zh ? "工具" : "TOOLS"}</b>{included.tools}</p> : null}
           </div>
         </Block>
+
+        {(d.faces && d.faces.length > 0) ? (
+          <Block title={zh ? "入口" : "Entry points"} className="lg:col-span-7">
+            <div className="flex flex-wrap gap-2">
+              {d.faces.map((f: { kind: string; url?: string; verified_at?: string }, i) => (
+                f.url ? (
+                  <a
+                    key={i}
+                    href={f.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[0.82rem] no-underline hover:border-primary/50 hover:text-primary"
+                  >
+                    <span className="font-mono text-[0.66rem] text-muted-foreground">{faceLabel(f.kind, zh)}</span>
+                    ↗
+                  </a>
+                ) : (
+                  <span key={i} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[0.82rem] text-muted-foreground">
+                    {faceLabel(f.kind, zh)}
+                  </span>
+                )
+              ))}
+            </div>
+          </Block>
+        ) : null}
       </div>
 
       <div id="domain-demo" className="scroll-mt-20">

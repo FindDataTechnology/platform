@@ -40,6 +40,8 @@ import { createFacetPairing, registerPairingRoutes, withAppBearer } from "./pair
 import { registerSameNamePublishGate } from "./publish-gate.js";
 import { registerStudioRoutes } from "./studio.js";
 import { registerFleetRoutes } from "./fleets-routes.js";
+import { registerSolutionRoutes } from "./solution-routes.js";
+import { createRunBridgeClient } from "./run-bridge-client.js";
 import { machineSurfaceGuard } from "./machine-paths.js";
 import { startExportSchedule, plazaExportState } from "./plaza-export-schedule.js";
 import { getAgentEntries as getBridgeAgentEntries } from "../registry-bridge.js";
@@ -139,6 +141,27 @@ app.get("/api/whoami", (req, res) => {
   });
 });
 
+// Auth-state probe for the shared web frontend (web/src/hooks/useAuth.ts).
+// Facet is anonymous-browsable, but when Logto is configured the same hook
+// must read login state — without this route it 404s and blocks the whole SPA.
+app.get("/api/auth/me", (req, res) => {
+  const user = resolveUser(req);
+  const groups = user?.groups ?? [];
+  res.json({
+    mode: loginEnabled ? "logto" : "none",
+    email: user?.email ?? null,
+    groups: user ? groups : [],
+    adminGroups,
+    isAdmin: user ? adminGroups.some((g) => groups.includes(g)) : false,
+    authenticated: Boolean(user?.email),
+    loginUrl: loginEnabled ? "/auth/login" : "",
+    logoutUrl: loginEnabled ? "/api/auth/logout" : "",
+    ssoConfigured: false,
+    ssoAuthenticated: false,
+    ssoEmail: null,
+  });
+});
+
 // Cell-side install surface: subscribing records at the market (works here),
 // but materializing into a cell is a 壹座 surface by design (browser-mediated
 // install, D8). The SPA dialog surfaces this message verbatim.
@@ -182,7 +205,23 @@ registerStudioRoutes(app, { resolveUser, registry, dataRoot: DATA_ROOT });
 // fleets.db — no platform proxy. Organization only: nothing here dispatches a
 // turn or starts an executor. Mounted BEFORE registerPackRoutes so the more
 // specific `/api/fleets/*` paths match first.
-registerFleetRoutes(app, { resolveUser, dataRoot: DATA_ROOT, adminGroups, registry });
+registerFleetRoutes(app, {
+  resolveUser,
+  dataRoot: DATA_ROOT,
+  adminGroups,
+  registry,
+  // Read-only run-domain client: pulls run blocks for a linked fleet. Unset
+  // env leaves it a no-op (status "unconfigured"), so the console degrades
+  // honestly to organization-only — the facet stays readable with 壹座 down.
+  runClient: createRunBridgeClient(),
+});
+
+// Solution projection API (read-only domain details + install state + evidence placeholder).
+registerSolutionRoutes(app, {
+  resolveUser,
+  dataRoot: DATA_ROOT,
+});
+
 // In-service plaza export (unify-supply-spine-lineage D2): one run shortly
 // after boot, a bounded periodic run, and a debounced publish trigger. The
 // exporter is the same scripts/plaza-export.mjs the retired cron used; this
