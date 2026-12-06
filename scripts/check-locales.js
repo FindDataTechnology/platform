@@ -254,10 +254,13 @@ console.log(`[check-locales] code-side key references OK (${ENFORCED_PREFIXES.jo
 //
 // 负例（scripts/test-dynamic-key-gate.mjs）：造一个动态键缺失场景断言会红。
 
-const DYNAMIC_KEY_PREFIXES = ["zhiyu.kind."];
+const DYNAMIC_KEY_PREFIXES = ["zhiyu.kind.", "console.wave.status.", "console.wave.escalationMode."];
 const DYNAMIC_KEY_VALUES = {
   // 与 ZhiyuRoomPage 的 MemberRow.kind 联合类型保持一致。
   "zhiyu.kind.": ["user", "facade", "agent", "guest"],
+  // tide 波次泳道（add-tide-coding-domain 4.5）：簇状态三态 + 升级处置三档
+  "console.wave.status.": ["ready", "claimed", "merged"],
+  "console.wave.escalationMode.": ["block-until-human", "record-and-continue", "silent"],
 };
 
 // t(\`prefix.${var}\`)  — 捕获模板字面量静态前缀（首个 ${ 之前的部分）
@@ -274,7 +277,6 @@ const TERNARY_T_RE = /\bt\([^)]*?\?\s*["'`]([A-Za-z0-9_$][A-Za-z0-9_$.\-]*)["'`]
 // 纯变量 t(key) — 真运行时，建立显式白名单
 const DYNAMIC_KEY_WHITELIST_FILE = path.join(root, "scripts", "dynamic-key-whitelist.txt");
 const dynamicWhitelist = new Set();
-let whitelistStale = 0;
 if (fs.existsSync(DYNAMIC_KEY_WHITELIST_FILE)) {
   for (const raw of fs.readFileSync(DYNAMIC_KEY_WHITELIST_FILE, "utf8").split("\n")) {
     const line = raw.trim();

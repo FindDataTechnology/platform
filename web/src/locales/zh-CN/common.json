@@ -6047,7 +6047,8 @@
       "spend": "花费",
       "orchestration": "结构",
       "unknown": "不可用区块",
-      "needsNewerClient": "此区块需要更新版本的应用。"
+      "needsNewerClient": "此区块需要更新版本的应用。",
+      "wave": "波次"
     },
     "absent": {
       "no_members": "还没有岗位——去驾驶舱添加第一个。",
@@ -6105,6 +6106,23 @@
       "action": "公开控制台",
       "unpublish": "撤回",
       "failed": "没能改变公开状态。"
+    },
+    "wave": {
+      "summary": "波次 {wave} · 容量 {capacity} · 在途上限 {wip} · 待决升级 {open}（阻塞 {blocking}）",
+      "changes": "{n} 条 change",
+      "unclaimed": "待领取",
+      "shared": "共享文件",
+      "escalations": "升级收件箱",
+      "status": {
+        "ready": "就绪",
+        "claimed": "执行中",
+        "merged": "已合并"
+      },
+      "escalationMode": {
+        "block-until-human": "停下等人",
+        "record-and-continue": "记录后继续",
+        "silent": "静默"
+      }
     }
   },
   "context": {
