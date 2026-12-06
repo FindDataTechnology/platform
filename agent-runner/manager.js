@@ -1010,7 +1010,11 @@ export class ChildManager {
       const ws = entry?.metadata?.workspace;
       const quotaMb = Number(ws?.quotaMb);
       if (ws?.enabled !== true || !Number.isInteger(quotaMb) || quotaMb <= 0) continue;
-      const dataDir = path.join(this.config.homeRoot, key, "data");
+      // Shared workspaces live at a common root (multiple members on one dir),
+      // so a per-key `<home>/<key>/data` path would measure the wrong thing.
+      const dataDir = ws?.shared?.root
+        ? String(ws.shared.root)
+        : path.join(this.config.homeRoot, key, "data");
       let usageMb = null;
       try {
         const out = execFileSync("du", ["-sk", dataDir], { encoding: "utf8" });
