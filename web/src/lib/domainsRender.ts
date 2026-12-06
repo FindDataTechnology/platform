@@ -62,6 +62,9 @@ export type Domain = {
   dossier?: DomainDossier | null;
   evidence?: DomainEvidence | null;
   backing?: DomainBacking | null;
+  /** Capability domain slugs this solution uses (top-level mirror of the dossier field). */
+  uses?: string[];
+  uses_reason?: { zh: string; en: string };
   status?: { kind: string; last_verified: string | null; time_to_try_sec: number | null } | null;
   demo?: {
     kind: string; prompt: string; prompt_en?: string; channels?: string[];

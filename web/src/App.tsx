@@ -440,7 +440,7 @@ export default function App() {
               collapsed={navCollapsed}
               onPin={navState === "icon" ? () => setNav("expanded") : undefined}
               onCollapse={navState === "expanded" ? () => setNav("icon") : undefined}
-              onHide={navState !== "hidden" ? () => setNav("hidden") : undefined}
+              onHide={() => setNav("hidden")}
             />
           </div>
         )}

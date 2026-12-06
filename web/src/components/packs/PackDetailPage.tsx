@@ -997,7 +997,7 @@ function SubscribeCard({
         }
         const sub = await api.subscribePack(pack.id);
         const res = await api.installPack(sub.packId, sub.version, confirmScripts);
-        if (res.installNotHere) {
+        if ("installNotHere" in res) {
           // fix-facet-subscription-ui-honest 1.2: facet records subscription
           // but refuses cell install (501 INSTALL_IS_A_BASE_SURFACE) — show
           // neutral notice + "已订阅" state instead of red error.
