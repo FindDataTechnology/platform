@@ -381,10 +381,7 @@ export function DomainSolutionView({
             that proves each one happened (see commitment-market: identical steps,
             solves adds the ledger entries). Rendering both would print two 3-step
             lists side by side, so solves wins when present; dossiers that never
-<<<<<<< HEAD
             carried solves have no how_it_works block to regress. */}
-        {solves.length ? (
->>>>>>> 3f2043244 (feat(domain-axes): add uses rendering + remove how_it_works fallback (A12))
         {solves.length ? (
           <Block title={t("domainsPage.detail.solves.title")} className="lg:col-span-7">
             <ol data-testid="domain-solves">
