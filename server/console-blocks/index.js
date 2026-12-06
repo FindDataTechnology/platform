@@ -119,6 +119,9 @@ function buildTeam({ fleet, members, now, surface }) {
       latestReportAt: m.latestReport?.at ?? null,
       missedRounds: m.missedRounds ?? 0,
       skippedRounds: m.skippedRounds ?? 0,
+      // Runtime role state (genome/organs), same read the cockpit uses. The
+      // share surface never carries it — genome pack ids are internal config.
+      roleState: surface === "share" ? null : m.roleState ?? null,
     };
     if (surface === "share") {
       for (const field of SHARE_STRIPPED_MEMBER_FIELDS) delete post[field];
@@ -371,6 +374,10 @@ export function buildConsoleViewModel({
   const members = db
     .listMembers(fleet.id)
     .map((m) => memberView(db, fleet, m, tasks, { now, model }));
+  // Role states ride alongside the roster (add-pack-console: role-state on the
+  // team block) — one read per request, same snapshot discipline.
+  const roleByMember = new Map(db.listRoleStates(fleet.id).map((r) => [r.memberId, r]));
+  for (const m of members) m.roleState = roleByMember.get(m.id) ?? null;
 
   const out = [];
   for (const entry of blocks) {
