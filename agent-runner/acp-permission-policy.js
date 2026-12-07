@@ -56,18 +56,28 @@ export function decide(req, ctx = {}) {
     }
   }
 
-  // Public-facing deny set: hit deny tools → reject immediately
+  // Public-facing deny set: hit deny tools → reject immediately.
+  // Case-insensitive on purpose (sh4-acp 2026-12-08): the deny list is written
+  // in lowercase (`bash`), while claude-code-acp announces the built-in tool as
+  // `Bash`. A case-sensitive compare let a public-facing ACP post run
+  // `printf hi` on the real runner (log: `ACP permission allow: allow_always
+  // (printf hi)`), i.e. the gate looked present but never fired.
   if (publicFacing && deniedTools) {
     const leaf = acpToolLeafName(name);
+    const nameLc = name.toLowerCase();
+    const leafLc = leaf ? leaf.toLowerCase() : "";
     for (const denied of deniedTools) {
-      if (name === denied || leaf === denied) {
+      const d = String(denied).toLowerCase();
+      if (nameLc === d || leafLc === d) {
         return { allow: false, reason: `public-facing agent denied tool '${name}' (matches deny list)` };
       }
     }
   }
 
-  // Public-facing + execute kind → reject (dangerous operations)
-  if (publicFacing && kind.startsWith("execute")) {
+  // Public-facing + execute kind → reject (dangerous operations).
+  // Also case-insensitive: ACP kinds are not guaranteed to be lowercase, and a
+  // built-in shell tool may announce `bash` rather than `execute`.
+  if (publicFacing && kind.toLowerCase().startsWith("execute")) {
     return { allow: false, reason: `public-facing agent denied execute kind '${kind}'` };
   }
 

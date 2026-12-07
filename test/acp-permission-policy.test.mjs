@@ -111,3 +111,31 @@ test("decide: public-facing MCP tool with denied leaf name → denied even in al
   );
   assert.equal(v.allow, false);
 });
+// ── Real-runner regression (sh4-acp 2026-12-08) ─────────────────────────────
+// A public-facing ACP post on runner-serving was allowed to run `printf hi`
+// (`ACP permission allow: allow_always (printf hi)`) because claude-code-acp
+// announces the built-in tool as `Bash` while the shared deny list is written
+// in lowercase. These two tests pin the case-insensitive compare.
+test("decide: public-facing capitalised 'Bash' → denied (real-runner regression)", () => {
+  const v = decide(
+    { name: "Bash", kind: "bash", title: "printf hi" },
+    { publicFacing: true, deniedTools: DENIED },
+  );
+  assert.equal(v.allow, false, "capitalised Bash must hit the lowercase deny entry");
+  assert.match(v.reason, /deny list/);
+});
+
+test("decide: public-facing 'Read'/'Glob' capitalised → denied", () => {
+  for (const name of ["Read", "Glob", "Grep", "BASH"]) {
+    const v = decide({ name, kind: "read" }, { publicFacing: true, deniedTools: DENIED });
+    assert.equal(v.allow, false, `${name} must be denied`);
+  }
+});
+
+test("decide: non-public-facing capitalised 'Bash' still allowed", () => {
+  const v = decide(
+    { name: "Bash", kind: "bash" },
+    { publicFacing: false, deniedTools: DENIED },
+  );
+  assert.equal(v.allow, true);
+});
