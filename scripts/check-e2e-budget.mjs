@@ -151,28 +151,10 @@ const KNOWN_FLAKY = new Set([
   "auth-catalog.spec.js", // spawns its own server; 12/12 three times standalone 2026-11-13; 0 reds in the six runs above
   "copilot-dock.spec.js", // 1 red (43599124908: market tab / facet line) — measured, not assumed
   "fleet-ops-canvas.spec.js", // canvas paint/embed frames: green 4× standalone 2026-11-13; 0 reds in the six runs above
-  "fleets.spec.js", // already named as flaky in ci.yml ("session-open, fleets pass on retry"); 0 reds in the six runs above
-  "plugins-supply.spec.js", // 2 reds of 6 (43599124908, 43624475405: "the three supply states render")
   "session-navigation-streaming.spec.js", // 3 reds of 6 (43599124908, 43607929997, 43611482706: "new chat leaves the live turn running")
   "session-open.spec.js", // 3 reds of 6 (43602008389, 43607929997, 43624475405: "switch to an unknown session")
   "session-ownership.spec.js", // 2026-12-01 run 46653388386 @ dc0e8b3: "a user's turn events never reach the other user's transcript" red attempt 1, passed retry #1 (flaky:2, same commit) — samples bob's turn count then asserts unchanged after a fixed 1500ms; bob's own view ticks under load, count grows with no real leak (REST disjointness still holds)
-  // 2026-11-23, measured both ways on the same commit: red on snapshot
-  // 463668c22 ("publish: preview never writes…") and green on the next one
-  // (881adfe05) with no code change in between — plus 9/9 green standalone
-  // locally. That is a flake's shape, not a regression's.
-  "team-directory.spec.js", // red 463668c22 / green 881adfe05, same code; 9/9 standalone 2026-11-23
   "composer-controls.spec.js", // failed/passed on 46197328520 (retry cleared it); 7/7 standalone ×3 on 42ffcaf8d (7.2s/7.0s/6.2s) — picker first paint races a restart
-  // Back on the list after the 2026-11-14 removal: that measurement held until
-  // the shared cell started restarting under it. The red is a send landing
-  // inside a child restart (dsh logged generation=151 mid-test), so the turn
-  // never starts and isStreaming stays false however long the wait is — 30s
-  // still timed out while the retry passed in 1s.
-  "pack-usage.spec.js", // failed/passed on d0d9c20; ×5 green standalone (5.4/5.1/4.4/4.9/4.9s)
-  // 1023d34, measured on CI twice at the same commit: attempt 1 red on
-  // "selecting a pack role focuses both patches and badges the picker", retry
-  // passed and attempt 2 clean — the red is the preset switch racing a runtime
-  // restart (config-apply logged preset → restart mid-test), not code.
-  "pack-agent-scoping.spec.js", // red attempt 1 / clean attempt 2 on 1023d34, same commit
   // 1023d34, same shape the other way: attempt 1 clean, attempt 2 red on
   // "subscribe report ends with the next-steps wizard" (+ a same-second
   // preset-restart log), retry passed. Same commit, different outcome = flake.
@@ -187,13 +169,14 @@ const KNOWN_FLAKY = new Set([
   "thinking-level.spec.js", // v12 shared-runtime strip re-render; see note above
 ]);
 
-// Dropped on the same measurement, because a listed file that never reddens is
+// 2026-12-07: fleets, plugins-supply, team-directory, pack-usage and
+// pack-agent-scoping also come off — 8/8 recent CI runs (0bab920f back to
+// 3d2105e) observed each clean, with the gate itself flagging them as
+// "drop after a few more runs like this". A listed file that never reddens is
 // not a tolerance any more — it is a blind spot: a real regression there would
-// be tolerated silently. `onboarding` and `pack-usage` were on this list for
-// pre-fix flakes and ran clean in all six runs, so they come off with the
-// doctrine the list already states ("a fresh round of evidence, never as a
-// default"). If either reddens, this gate fails and says so — that is the
-// intended behaviour, and the fix is to look at the file, not to re-list it.
+// be tolerated silently. If any of them reddens, this gate fails and says so —
+// that is the intended behaviour, and the fix is to look at the file, not to
+// re-list it.
 
 // 2026-11-15 (shard-the-e2e-lane): the lane is sharded across runners
 // (Playwright --shard on fullyParallel:false partitions the FILE list), so the

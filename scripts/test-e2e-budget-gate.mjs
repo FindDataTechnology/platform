@@ -111,7 +111,7 @@ check("the ledger also prints on a run that has reds inside the budget", () => {
       specs: [
         ...passingLane(2),
         { file: "auth-catalog.spec.js", results: [{ status: "passed" }] },
-        { file: "fleets.spec.js", results: [{ status: "passed" }] },
+        { file: "copilot-dock.spec.js", results: [{ status: "passed" }] },
         { file: "session-open.spec.js", results: [{ status: "failed" }] },
       ],
       unexpected: 1,
@@ -121,7 +121,7 @@ check("the ledger also prints on a run that has reds inside the budget", () => {
   assert.match(r.out, /known-flaky ledger:/, "a red run must still report the ledger");
   const counts = /known-flaky ledger: (\d+) ran clean, (\d+) went red/.exec(r.out);
   assert.ok(counts, `ledger line missing its counts:\n${r.out}`);
-  assert.equal(counts[1], "2", "auth-catalog + fleets ran clean and must be counted as such");
+  assert.equal(counts[1], "2", "auth-catalog + copilot-dock ran clean and must be counted as such");
   assert.equal(counts[2], "1");
 });
 
