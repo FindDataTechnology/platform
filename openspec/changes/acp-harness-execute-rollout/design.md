@@ -13,13 +13,14 @@ runner 已有与 harness 无关的执行链：descriptor 声明 harness 名 → 
 ## Goals / Non-Goals
 
 **Goals**
-- catalog：codex、gemini-cli、hermes 补 execute 段；新增 kimi 条目（install+execute）；能力位按各家适配器实况如实声明。
+- catalog 第一批：官方目录维护的 8 家（codex、gemini-cli、hermes、opencode、openclaw、pi、qoder、qwen）补 execute 段；新增 kimi（官方 `kimi acp`）与 doubao（`@bytedance/doubao-cli` 有 ACP agent 能力但原有 catalog 无此条目）条目；能力位按各家适配器实况如实声明。
+- catalog 第二批（社区适配器，质量待验）：zcode（`zcode-acp` ★113 活跃）、trae、workbuddy——rig 真跑通过才登记 execute，否则如实留 blocker。
 - 物化泛化：layout 实现消费 catalog `install` 落位声明（`AGENTS.md`/`GEMINI.md`/commands 目录），claude-code 行为逐字节不变（现测试锁住）。
-- 执行面 evidence：三家各出一次 rig 真跑（ACP 通道 turn 调 facet MCP + 双读数），写回 catalog `verified.execute`。
+- 执行面 evidence：逐家 rig 真跑（ACP 通道 turn 调 facet MCP + 双读数），写回 catalog `verified.execute`。
 - 托管集合判定收紧为三件套齐备（catalog + allowlist + layout 实现），不变量测试锁住。
 
 **Non-Goals**
-- 不接非 ACP 目录的 harness（qwen/opencode/trae/qoder/pi/openclaw/zcode/workbuddy）——CLI passthrough 是独立通道。
+- 不实现 CLI passthrough 通道（若某家 ACP 适配器最终不可用，转 passthrough 另立 change）。
 - 不做 persona 保真契约新条款、不改 pack manifest、不动凭据通道（`acpCredentialEnv`/`acpSecretsRefusal` 原样）。
 
 ## Decisions
