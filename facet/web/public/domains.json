@@ -822,17 +822,17 @@
           "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
           "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         },
-        "channel_evidence": {
-          "product": {
-            "verified_at": "2026-11-30",
-            "evidence": "product: zhiyu.finddatatech.cloud 200"
-          }
-        },
         "sample": {
           "body": "{\"count\":200,\"items\":[{\"id\":1138,\"doc_id\":\"62065601\",\"content_hash\":\"1226339db2a900cb235e25bfcc49f8eff6d7e28a6323c0ef078c74a6cb3bbe07\",\"prompt_version\":\"v7\",\"model\":\"deepseek-v4.1-flash\",\"score\":0.65,\"band\":\"strong_bullish\",\"confidence\":0.85,\"as_of\":\"2013-01-24\",\"scored_at\":\"2026-10-22T01:09:47+00:00\",\"chunk_index\":null,\"chunk_total\":null,\"doc_type\":null,\"evidence_spans\":[{\"quote\":\"与上年同期相比增加50%左右。\",\"char_start\":253,\"char_end\":268},{\"quote\":\"公司业绩预增的主要原因是2012年度公司产品销量与价格同比上年度增长所致。\",\"char_start\":375,\"char_end\":412},{\"quote\":\"归属于上市公司股东的净利润:8,763,145,910.23元。\",\"char_start\":308,\"char_end\":340}],\"strong_tier_check\":{\"direction_clear\":true,\"quant_anchor_hit\":true,\"anchor_text\":\"与上年同期相比增加50%左右\",\"reason_operational\":true,\"summary\":\"业绩预告明确同比预增50%左右，命中增幅≥50%的量化锚点，理由为产品销量与价格同比增长，指向经营实质，三条件全部满足，进入强正面档。\"}},{\"id\":1137,\"doc_id\":\"62006522\",\"content_hash\":\"519d4229d7af7628ca8f73302b1e4451663dc5b4f2448ba75bfc9fdda47e09bf\",\"prompt_version\":\"v7\",\"model\":\"deepseek-v4.1-flash\",\"score\":0.65,\"band\":\"strong_bulli",
           "body_en": "{\"count\":200,\"items\":[{\"id\":1138,\"doc_id\":\"62065601\",\"content_hash\":\"1226339db2a900cb235e25bfcc49f8eff6d7e28a6323c0ef078c74a6cb3bbe07\",\"prompt_version\":\"v7\",\"model\":\"deepseek-v4.1-flash\",\"score\":0.65,\"band\":\"strong_bullish\",\"confidence\":0.85,\"as_of\":\"2013-01-24\",\"scored_at\":\"2026-10-22T01:09:47+00:00\",\"chunk_index\":null,\"chunk_total\":null,\"doc_type\":null,\"evidence_spans\":[{\"quote\":\"与上年同期相比增加50%左右。\",\"char_start\":253,\"char_end\":268},{\"quote\":\"公司业绩预增的主要原因是2012年度公司产品销量与价格同比上年度增长所致。\",\"char_start\":375,\"char_end\":412},{\"quote\":\"归属于上市公司股东的净利润:8,763,145,910.23元。\",\"char_start\":308,\"char_end\":340}],\"strong_tier_check\":{\"direction_clear\":true,\"quant_anchor_hit\":true,\"anchor_text\":\"与上年同期相比增加50%左右\",\"reason_operational\":true,\"summary\":\"业绩预告明确同比预增50%左右，命中增幅≥50%的量化锚点，理由为产品销量与价格同比增长，指向经营实质，三条件全部满足，进入强正面档。\"}},{\"id\":1137,\"doc_id\":\"62006522\",\"content_hash\":\"519d4229d7af7628ca8f73302b1e4451663dc5b4f2448ba75bfc9fdda47e09bf\",\"prompt_version\":\"v7\",\"model\":\"deepseek-v4.1-flash\",\"score\":0.65,\"band\":\"strong_bulli",
           "source": "fd-sentiment/list_scores MCP",
           "as_of": "2026-12-06"
+        },
+        "channel_evidence": {
+          "product": {
+            "verified_at": "2026-11-30",
+            "evidence": "product: zhiyu.finddatatech.cloud 200"
+          }
         }
       },
       "status": {
@@ -1933,17 +1933,17 @@
           "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
           "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         },
-        "channel_evidence": {
-          "product": {
-            "verified_at": "2026-11-30",
-            "evidence": "product: zhengxin.finddatatech.cloud 200"
-          }
-        },
         "sample": {
           "body": "{\"sources\":[{\"source\":\"cn-gov\",\"status\":\"ok\",\"watermark_published\":\"2026-12-04T00:00:00Z\",\"watermark_item_id\":\"fe660be18facca16f3f5a3c688b4043ad74cba8f\",\"last_success_at\":\"2026-12-06T12:16:45Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":124219.0},{\"source\":\"cninfo\",\"status\":\"ok\",\"watermark_published\":\"2026-12-04T00:00:00Z\",\"watermark_item_id\":\"ffd4d686beba82f65991ca82a1185884d3ee3336\",\"last_success_at\":\"2026-12-06T12:15:16Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":87608.0},{\"source\":\"govcn\",\"status\":\"ok\",\"watermark_published\":null,\"watermark_item_id\":null,\"last_success_at\":\"2026-12-05T21:17:06Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":312802713.0},{\"source\":\"news-rss\",\"status\":\"ok\",\"watermark_published\":\"2026-12-06T11:55:50Z\",\"watermark_item_id\":\"e3eef00ceef2d63a82f7af09b6bb72e523c8ace9\",\"last_success_at\":\"2026-12-06T12:04:06Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":3862.0},{\"source\":\"sse-interaction\",\"st",
           "body_en": "{\"sources\":[{\"source\":\"cn-gov\",\"status\":\"ok\",\"watermark_published\":\"2026-12-04T00:00:00Z\",\"watermark_item_id\":\"fe660be18facca16f3f5a3c688b4043ad74cba8f\",\"last_success_at\":\"2026-12-06T12:16:45Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":124219.0},{\"source\":\"cninfo\",\"status\":\"ok\",\"watermark_published\":\"2026-12-04T00:00:00Z\",\"watermark_item_id\":\"ffd4d686beba82f65991ca82a1185884d3ee3336\",\"last_success_at\":\"2026-12-06T12:15:16Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":87608.0},{\"source\":\"govcn\",\"status\":\"ok\",\"watermark_published\":null,\"watermark_item_id\":null,\"last_success_at\":\"2026-12-05T21:17:06Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":312802713.0},{\"source\":\"news-rss\",\"status\":\"ok\",\"watermark_published\":\"2026-12-06T11:55:50Z\",\"watermark_item_id\":\"e3eef00ceef2d63a82f7af09b6bb72e523c8ace9\",\"last_success_at\":\"2026-12-06T12:04:06Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":3862.0},{\"source\":\"sse-interaction\",\"st",
           "source": "fd-info/stream_health MCP",
           "as_of": "2026-12-06"
+        },
+        "channel_evidence": {
+          "product": {
+            "verified_at": "2026-11-30",
+            "evidence": "product: zhengxin.finddatatech.cloud 200"
+          }
         }
       },
       "status": {
@@ -2212,17 +2212,17 @@
           "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
           "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         },
-        "channel_evidence": {
-          "product": {
-            "verified_at": "2026-11-30",
-            "evidence": "product: marketing.finddatatech.cloud 200"
-          }
-        },
         "sample": {
           "body": "{\"entity_type\":\"country\",\"count\":3,\"total_count\":56,\"offset\":0,\"rows\":[{\"id\":300930,\"entity_type\":\"country\",\"code\":\"ABW\",\"name_en\":\"Aruba\",\"name_zh\":\"阿鲁巴\",\"anchors\":[]},{\"id\":11,\"entity_type\":\"country\",\"code\":\"AU\",\"name_en\":\"Australia\",\"name_zh\":\"澳大利亚\",\"anchors\":[{\"source\":\"datacommons\",\"identifier\":\"country/AUS\"},{\"source\":\"wbgapi\",\"identifier\":\"AUS\"},{\"source\":\"worldbank\",\"identifier\":\"AU\"},{\"source\":\"wto-eping\",\"identifier\":\"Australia\"}]},{\"id\":300906,\"entity_type\":\"country\",\"code\":\"AUT\",\"name_en\":\"Austria\",\"name_zh\":\"奥地利\",\"anchors\":[]}],\"truncated\":{\"returned\":3,\"total\":56,\"how_to_get_more\":\"用 offset=3 取下一页，或显式提高 limit\"},\"notes\":[\"已按体积上限只返回 3 行（共 56 行）；翻页用 offset/limit，metadata 字段需显式传 include_metadata=True\"]}",
           "body_en": "{\"entity_type\":\"country\",\"count\":3,\"total_count\":56,\"offset\":0,\"rows\":[{\"id\":300930,\"entity_type\":\"country\",\"code\":\"ABW\",\"name_en\":\"Aruba\",\"name_zh\":\"阿鲁巴\",\"anchors\":[]},{\"id\":11,\"entity_type\":\"country\",\"code\":\"AU\",\"name_en\":\"Australia\",\"name_zh\":\"澳大利亚\",\"anchors\":[{\"source\":\"datacommons\",\"identifier\":\"country/AUS\"},{\"source\":\"wbgapi\",\"identifier\":\"AUS\"},{\"source\":\"worldbank\",\"identifier\":\"AU\"},{\"source\":\"wto-eping\",\"identifier\":\"Australia\"}]},{\"id\":300906,\"entity_type\":\"country\",\"code\":\"AUT\",\"name_en\":\"Austria\",\"name_zh\":\"奥地利\",\"anchors\":[]}],\"truncated\":{\"returned\":3,\"total\":56,\"how_to_get_more\":\"用 offset=3 取下一页，或显式提高 limit\"},\"notes\":[\"已按体积上限只返回 3 行（共 56 行）；翻页用 offset/limit，metadata 字段需显式传 include_metadata=True\"]}",
           "source": "market-public/list_entities MCP",
           "as_of": "2026-12-06"
+        },
+        "channel_evidence": {
+          "product": {
+            "verified_at": "2026-11-30",
+            "evidence": "product: marketing.finddatatech.cloud 200"
+          }
         }
       },
       "status": {
@@ -2479,12 +2479,6 @@
           "label": "打开启材",
           "url": "https://qicai.finddatatech.cloud/"
         },
-        "channel_evidence": {
-          "product": {
-            "verified_at": "2026-11-30",
-            "evidence": "product: qicai.finddatatech.cloud 200（2026-11-30）"
-          }
-        },
         "sample": {
           "kind": "web",
           "title": "启材首页真实抓取（示例条目）",
@@ -2493,6 +2487,12 @@
           "as_of": "2026-12-06",
           "body": "静态匿名素材目录（无登录/工具面）。真实抓取 2026-12-06：页面 hero 文案「启材是一本判过许可的目录，人和智能体读同一本」；首屏含编目卡示例：标题「Democracy and Education: An Introduction to the Philosophy of Education」，平台 Project Gutenberg，编号 edu.book.gutenberg.852，类型「书籍 · 公版」，许可层 cc0_pd。页面为静态素材目录，搜索与订阅在站后进行。",
           "body_en": "Static anonymous material catalog (no login/tool surface). Live capture 2026-12-06: hero copy reads \"Qicai is a catalog where every item is license-checked; people and agents read the same book\"; the first screen shows a sample catalog card: title \"Democracy and Education: An Introduction to the Philosophy of Education\", platform Project Gutenberg, id edu.book.gutenberg.852, type \"book · public domain\", license layer cc0_pd. Search and subscription happen on the site afterwards."
+        },
+        "channel_evidence": {
+          "product": {
+            "verified_at": "2026-11-30",
+            "evidence": "product: qicai.finddatatech.cloud 200（2026-11-30）"
+          }
         }
       },
       "status": {
@@ -2918,7 +2918,8 @@
             "fd-info",
             "wire-build-mcp",
             "fd-commitment-registry",
-            "capability-catalog"
+            "capability-catalog",
+            "fd-recruitment-mcp"
           ]
         },
         "boundaries": [
@@ -2949,38 +2950,52 @@
             "a_en": "A trial must first state scope, price and consent. The platform does not pay out, take unlimited liability or guarantee a hire."
           }
         ],
-        "distinct": "把岗位打包变成可裁承诺：判据冻结、执行者不自证、通过会过期——卖的是可复跑的凭证，不是招聘软件。",
-        "distinct_en": "A job package becomes an adjudicable commitment: criteria freeze, the executor cannot attest to itself, and a pass expires — what is sold is a re-runnable voucher, not recruiting software.",
+        "distinct": "把招聘平台的一个岗位变成可核承诺线索：从粘贴/导出到归一化与主体锚，再到溯源岗位与本地事件的三步可复跑路径。",
+        "distinct_en": "Turn a single job posting from a recruitment platform into a verifiable commitment lead: a three-step re-runnable path from paste/export to normalization with subject anchor, then to job traceability plus local events.",
         "solves": [
           {
             "step": {
-              "zh": "需求方立契：交付、拒收、判据、期限、在险额一次写全",
-              "en": "The buyer registers the commitment: deliver, refuse, criteria, deadline and amount at risk in one record"
+              "zh": "用户粘贴/导出：把招聘平台的一个岗位（BOSS/智联/猎聘等）原始文本或结构化导出一次性导入",
+              "en": "User paste/export: import one job posting from a recruitment platform (BOSS/Zhaopin/Liepin) as raw text or structured export in one shot"
             },
             "evidence": {
-              "zh": "真实账本 cm-seed20261206：deliver=「一份周报草稿」、refuse 三条、criteria=weekly-report-seed20261206 v1、atRisk=50.0、deadline=2027-06-30（fd-commitment-registry get_commitment，2026-12-06）",
-              "en": "Live ledger cm-seed20261206: deliver = one weekly-report draft, three refuse items, criteria weekly-report-seed20261206 v1, atRisk 50.0, deadline 2027-06-30 (fd-commitment-registry get_commitment, 2026-12-06)"
+              "zh": "fd-recruitment-mcp preview_job_posting 接受粘贴文本/导出 JSON，返回归一化 JobPosting（title/company/location/salary/JD/requirements）+ source_id + fetched_at（2026-12-07 接口契约）",
+              "en": "fd-recruitment-mcp preview_job_posting accepts pasted text/export JSON, returns normalized JobPosting (title/company/location/salary/JD/requirements) + source_id + fetched_at (2026-12-07 API contract)"
             }
           },
           {
             "step": {
-              "zh": "非执行者按冻结判据裁决并入账",
-              "en": "A non-executor judges against the frozen criteria and records the verdict"
+              "zh": "归一化与主体锚：统一字段命名、去重、以统一社会信用代码锚定招聘主体，生成可复核的 source_id",
+              "en": "Normalize and subject-anchor: unify field names, deduplicate, anchor the hiring entity by unified social credit code, produce a verifiable source_id"
             },
             "evidence": {
-              "zh": "真实裁决 v-seed20261206：state=pass、verdictBy=bootstrap-judge（非执行者）、criterionVersions={weekly-report-seed20261206:1}（fd-commitment-registry get_verdict，2026-12-06）",
-              "en": "Live verdict v-seed20261206: state pass, verdictBy bootstrap-judge (a non-executor), criterionVersions {weekly-report-seed20261206: 1} (fd-commitment-registry get_verdict, 2026-12-06)"
+              "zh": "fd-recruitment-mcp list_recruitment_sources 返回来源清单（含 BOSS/智联/猎聘等 source_id、display_name、credential_hint）；preview_job_posting 输出含 credit_code、source_id、fetched_at（2026-12-07 接口契约）",
+              "en": "fd-recruitment-mcp list_recruitment_sources returns source catalog (source_id, display_name, credential_hint for BOSS/Zhaopin/Liepin); preview_job_posting output includes credit_code, source_id, fetched_at (2026-12-07 API contract)"
             }
           },
           {
             "step": {
-              "zh": "判据升版或到期即标陈旧，须按记录的复跑路径重跑",
-              "en": "A criteria bump or expiry marks it stale, and it must be re-run along the recorded path"
+              "zh": "溯源岗位 + 本地事件：把归一化岗位写入账本为可裁承诺线索，关联本地事件（投递/面试/录用/离职）形成证据链",
+              "en": "Trace job + local events: write normalized job to ledger as adjudicable commitment lead, link local events (apply/interview/hire/leave) to form evidence chain"
             },
             "evidence": {
-              "zh": "v-seed20261206 实测 stale=true、staleReasons=[\"criterion_bumped(weekly-report-seed20261206:1->2)\"]，evidence 记录的复跑命令是 fleet-packs/commitment/tools/verdict_stale_reader.py（2026-12-06）",
-              "en": "v-seed20261206 measured stale = true with staleReasons [\"criterion_bumped(weekly-report-seed20261206:1->2)\"]; its evidence names the re-run fleet-packs/commitment/tools/verdict_stale_reader.py (2026-12-06)"
+              "zh": "fd-commitment-registry create_commitment 接入 source_id + JobPosting，commitment.deliver 引用岗位字段；本地事件通过 fd-recruitment-mcp log_event 记录，verdict 由非执行者按冻结判据裁决（2026-12-07 契约）",
+              "en": "fd-commitment-registry create_commitment accepts source_id + JobPosting, commitment.deliver references job fields; local events via fd-recruitment-mcp log_event, verdict by non-executor against frozen criteria (2026-12-07 contract)"
             }
+          }
+        ],
+        "faces": [
+          {
+            "zh": "BOSS 直聘：粘贴岗位详情页 / 导出 JSON → preview_job_posting",
+            "en": "BOSS Zhipin: paste job detail page / export JSON → preview_job_posting"
+          },
+          {
+            "zh": "智联招聘：粘贴岗位详情页 / 导出 JSON → preview_job_posting",
+            "en": "Zhaopin: paste job detail page / export JSON → preview_job_posting"
+          },
+          {
+            "zh": "猎聘：粘贴岗位详情页 / 导出 JSON → preview_job_posting",
+            "en": "Liepin: paste job detail page / export JSON → preview_job_posting"
           }
         ],
         "example_exchange": {
@@ -3575,17 +3590,17 @@
           "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
           "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         },
-        "channel_evidence": {
-          "product": {
-            "verified_at": "2026-11-30",
-            "evidence": "product: wanxing.finddatatech.cloud 200"
-          }
-        },
         "sample": {
           "body": "{\"kind\":\"tts\",\"updated\":\"2026-10-27\",\"note\":\"由 models_voices 工具对外暴露；消费端以此为准，不要猜模型/音色名。voice 为跨车道路由键（语音车道按计划只认 voice，不以 body.model 为准）。\",\"providers\":{\"ciyuan\":{\"lane\":{\"health\":\"active\",\"reason_class\":\"none\",\"reason\":\"tencent-tts (101001) 全链通（11-05/06 实调）；doubao-speech 子模型仍 upstream-broken 不影响车道主体\",\"last_verified\":\"2026-11-06\",\"age_days\":30,\"stale\":true},\"captions_supported\":false,\"speed_supported\":false,\"speed_note\":\"上游按 voice 路由，body model 仅文档名；speed 经上游参数透传但被忽略的概率大，请勿依赖变速。\",\"models\":[{\"public_model\":\"tencent-tts\",\"status\":\"active\",\"price_note\":\"腾讯云精品音色 后付费 ¥0.3/万字符（通用档）\",\"voices\":[{\"id\":\"101001\",\"name\":\"智瑜\",\"style\":\"情感女声\",\"default\":true},{\"id\":\"101013\",\"name\":\"智辉\",\"style\":\"新闻男声\"},{\"id\":\"101015\",\"name\":\"智萌\",\"style\":\"男童\"},{\"id\":\"101016\",\"name\":\"智甜\",\"style\":\"女童\"}]},{\"public_model\":\"doubao-speech\",\"status\":\"upstream-broken（上游待修）\",\"price_note\":\"豆包语音合成模型 2.0 ¥3/万字符\",\"voices\":[]}]},\"volcengine\":{\"lane\":{\"health\":\"down\",\"reason_class\":\"unconfigured\",\"reason\":\"ARK 凭据未入 vault（manifest lane 注记：",
           "body_en": "{\"kind\":\"tts\",\"updated\":\"2026-10-27\",\"note\":\"由 models_voices 工具对外暴露；消费端以此为准，不要猜模型/音色名。voice 为跨车道路由键（语音车道按计划只认 voice，不以 body.model 为准）。\",\"providers\":{\"ciyuan\":{\"lane\":{\"health\":\"active\",\"reason_class\":\"none\",\"reason\":\"tencent-tts (101001) 全链通（11-05/06 实调）；doubao-speech 子模型仍 upstream-broken 不影响车道主体\",\"last_verified\":\"2026-11-06\",\"age_days\":30,\"stale\":true},\"captions_supported\":false,\"speed_supported\":false,\"speed_note\":\"上游按 voice 路由，body model 仅文档名；speed 经上游参数透传但被忽略的概率大，请勿依赖变速。\",\"models\":[{\"public_model\":\"tencent-tts\",\"status\":\"active\",\"price_note\":\"腾讯云精品音色 后付费 ¥0.3/万字符（通用档）\",\"voices\":[{\"id\":\"101001\",\"name\":\"智瑜\",\"style\":\"情感女声\",\"default\":true},{\"id\":\"101013\",\"name\":\"智辉\",\"style\":\"新闻男声\"},{\"id\":\"101015\",\"name\":\"智萌\",\"style\":\"男童\"},{\"id\":\"101016\",\"name\":\"智甜\",\"style\":\"女童\"}]},{\"public_model\":\"doubao-speech\",\"status\":\"upstream-broken（上游待修）\",\"price_note\":\"豆包语音合成模型 2.0 ¥3/万字符\",\"voices\":[]}]},\"volcengine\":{\"lane\":{\"health\":\"down\",\"reason_class\":\"unconfigured\",\"reason\":\"ARK 凭据未入 vault（manifest lane 注记：",
           "source": "vaas-wanxing/models_voices MCP",
           "as_of": "2026-12-06"
+        },
+        "channel_evidence": {
+          "product": {
+            "verified_at": "2026-11-30",
+            "evidence": "product: wanxing.finddatatech.cloud 200"
+          }
         }
       },
       "status": {
@@ -4263,6 +4278,22 @@
             "a_en": "Depends on the channel; the entry is hidden without credentials"
           }
         ],
+        "example_exchange": {
+          "source": "fd-infra-deploy/tools/api_slice_probe.py · domain-example-exchange-candidates/v1 · 2026-12-06",
+          "as_of": "2026-12-06",
+          "turns": [
+            {
+              "role": "user",
+              "zh": "读一下演示店面的公开商品目录接口，返回的条数和 HTTP 状态是什么？",
+              "en": "Read the demo storefront public catalog API: how many rows came back and what was the HTTP status?"
+            },
+            {
+              "role": "agent",
+              "zh": "{\"domain\": \"ecommerce\", \"detail\": \"data 3 条\", \"status\": 200}",
+              "en": "{\"domain\": \"ecommerce\", \"detail\": \"data 3 rows\", \"status\": 200}"
+            }
+          ]
+        },
         "distinct": "唯一匿名可读、租户按精确路径隔离、且商品/价格/库存同源可被 agent 直接调用的自有店面 API。",
         "distinct_en": "The only self-owned storefront API that is anonymously readable, isolates tenants by exact path, and shares product/price/stock source callable by agents.",
         "solves": [
@@ -4419,9 +4450,11 @@
           "evidence_en": "Single /shop/acme/products returns productId, title, category, unit_price, currency, day, channel; three fields same source (verifiable in domain-catalog.json demo.sample.body)"
         }
       ],
-      "uses": [
-        "erp"
-      ]
+      "uses": [],
+      "uses_reason": {
+        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
+        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
+      }
     }
   ],
   "capabilities": [

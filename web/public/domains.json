@@ -62,23 +62,6 @@
         "name_en": "Lex",
         "url": "https://lex.finddatatech.cloud/"
       },
-      "faces": [
-        {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-legal-search-mcp/",
-          "verified_at": "2026-09-09"
-        },
-        {
-          "kind": "web",
-          "url": "https://lex.finddatatech.cloud/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "workspace",
-          "url": "https://platform.finddatatech.cloud/login?domain=serious-text&prompt=%E6%9F%A5%E3%80%8A%E4%B8%AD%E5%8D%8E%E4%BA%BA%E6%B0%91%E5%85%B1%E5%92%8C%E5%9B%BD%E8%A1%8C%E6%94%BF%E5%A4%84%E7%BD%9A%E6%B3%95%E3%80%8B%E7%AC%AC%E4%B8%89%E5%8D%81%E4%BA%8C%E6%9D%A1%E5%85%B3%E4%BA%8E%E4%BB%8E%E8%BD%BB%E3%80%81%E5%87%8F%E8%BD%BB%E5%A4%84%E7%BD%9A%E7%9A%84%E8%A7%84%E5%AE%9A%EF%BC%8C%E7%BB%99%E5%87%BA%E6%9D%A5%E6%BA%90%E4%B8%8E%E6%95%88%E5%8A%9B%E7%8A%B6%E6%80%81%E3%80%82",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "access": "public",
       "intro": "法律与政务检索常只给关键词，不给文书口径和出处。你会拿到：按文书口径检索的条文/决定书/公文、可引用的出处、直接可用的检索预设。",
       "intro_en": "Legal and government search often returns keywords without caliber or provenance. You get statutes, decisions and official documents by document caliber, citable provenance, and ready retrieval presets.",
@@ -288,55 +271,9 @@
       "backing": {
         "kind": "pack",
         "packs": [
-          {
-            "packId": "zxuH617BsFnj1QQk81QY-A",
-            "displayName": "识律 · 法律检索套件",
-            "role": "检索",
-            "requirement": "required"
-          },
-          {
-            "packId": "mfaIAXHRVFQJaXPXyiAzKQ",
-            "displayName": "识律 · 合同审查套件",
-            "role": "审查",
-            "requirement": "optional"
-          },
-          {
-            "packId": "rz-ebXHD5astVGcyqlhmqA",
-            "displayName": "识律 · 民事诉讼套件",
-            "role": "诉讼",
-            "requirement": "optional"
-          },
-          {
-            "packId": "UzMQPvaZqdmpluQsbY-eng",
-            "displayName": "识律 · 刑事辩护套件",
-            "role": "辩护",
-            "requirement": "optional"
-          },
-          {
-            "packId": "ndVkyAg2NfIVXg7oSDAWxw",
-            "displayName": "识律 · 劳动法套件",
-            "role": "劳动",
-            "requirement": "optional"
-          },
-          {
-            "packId": "3uOELnBMA6WiWSTQxrV93g",
-            "displayName": "识律 · 诉讼文书套件",
-            "role": "文书",
-            "requirement": "optional"
-          },
-          {
-            "packId": "ga7V-ooqKKzTRcnZeoqdOw",
-            "displayName": "识律 · 政心政策解读套件",
-            "role": "政策",
-            "requirement": "optional"
-          },
-          {
-            "packId": "LPHBHv2K-Su5GjlQu9W5Hg",
-            "displayName": "识律 · 法律自助套件",
-            "role": "自助",
-            "requirement": "optional"
-          }
+          "识律 · 法律检索套件"
         ],
+        "recipe": null,
         "packBindings": [
           {
             "packId": "zxuH617BsFnj1QQk81QY-A",
@@ -386,9 +323,25 @@
             "role": "自助",
             "requirement": "optional"
           }
-        ],
-        "recipe": null
+        ]
       },
+      "faces": [
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/fd-legal-search-mcp/",
+          "verified_at": "2026-09-09"
+        },
+        {
+          "kind": "web",
+          "url": "https://lex.finddatatech.cloud/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "workspace",
+          "url": "https://platform.finddatatech.cloud/login?domain=serious-text&prompt=%E6%9F%A5%E3%80%8A%E4%B8%AD%E5%8D%8E%E4%BA%BA%E6%B0%91%E5%85%B1%E5%92%8C%E5%9B%BD%E8%A1%8C%E6%94%BF%E5%A4%84%E7%BD%9A%E6%B3%95%E3%80%8B%E7%AC%AC%E4%B8%89%E5%8D%81%E4%BA%8C%E6%9D%A1%E5%85%B3%E4%BA%8E%E4%BB%8E%E8%BD%BB%E3%80%81%E5%87%8F%E8%BD%BB%E5%A4%84%E7%BD%9A%E7%9A%84%E8%A7%84%E5%AE%9A%EF%BC%8C%E7%BB%99%E5%87%BA%E6%9D%A5%E6%BA%90%E4%B8%8E%E6%95%88%E5%8A%9B%E7%8A%B6%E6%80%81%E3%80%82",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "distinct": {
         "zh": "唯一按文书口径（法条/决定书/指导案例）检索并把 provenance（stable_id、as_of）原样返回的法律文本面。",
         "en": "The only legal text face that retrieves by document caliber (statutes/decisions/guiding cases) and returns provenance (stable_id, as_of) verbatim."
@@ -435,13 +388,6 @@
         "name_en": "Ontology console",
         "url": "https://lawbench.finddatatech.cloud/"
       },
-      "faces": [
-        {
-          "kind": "web",
-          "url": "https://lawbench.finddatatech.cloud/",
-          "verified_at": "2026-11-29"
-        }
-      ],
       "access": "auth",
       "intro": "数据本体与法律知识图谱：实体与关系可机读。控制台在 lawbench，登录后可用。",
       "intro_en": "Data ontology and a legal knowledge graph, entities and relations machine-readable. The console lives in lawbench; sign in to use.",
@@ -638,9 +584,15 @@
       "backing": {
         "kind": "none",
         "packs": [],
-        "packBindings": null,
         "recipe": null
       },
+      "faces": [
+        {
+          "kind": "web",
+          "url": "https://lawbench.finddatatech.cloud/",
+          "verified_at": "2026-11-29"
+        }
+      ],
       "distinct": {
         "zh": "唯一把领域、实体、关系声明为机读本体、且主键与显示列可直接建图的控制台（law-bench domain_units）。",
         "en": "The only console that declares domains, entities, relations as machine-readable ontology with keys and display columns ready for graphing (law-bench domain_units)."
@@ -687,18 +639,6 @@
         "name_en": "Zhiyu",
         "url": "https://zhiyu.finddatatech.cloud/"
       },
-      "faces": [
-        {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-sentiment/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "web",
-          "url": "https://zhiyu.finddatatech.cloud/",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "access": "public",
       "intro": "批量情感评分只给分数，复核时找不到依据。你会拿到：按条返回的评分、每条带来源、可按批次回看的页面。",
       "intro_en": "Batch sentiment often returns a score with no way to audit it. You get per-item scores, a source on every result, and batch review.",
@@ -882,17 +822,17 @@
           "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
           "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         },
-        "channel_evidence": {
-          "product": {
-            "verified_at": "2026-11-30",
-            "evidence": "product: zhiyu.finddatatech.cloud 200"
-          }
-        },
         "sample": {
           "body": "{\"count\":200,\"items\":[{\"id\":1138,\"doc_id\":\"62065601\",\"content_hash\":\"1226339db2a900cb235e25bfcc49f8eff6d7e28a6323c0ef078c74a6cb3bbe07\",\"prompt_version\":\"v7\",\"model\":\"deepseek-v4.1-flash\",\"score\":0.65,\"band\":\"strong_bullish\",\"confidence\":0.85,\"as_of\":\"2013-01-24\",\"scored_at\":\"2026-10-22T01:09:47+00:00\",\"chunk_index\":null,\"chunk_total\":null,\"doc_type\":null,\"evidence_spans\":[{\"quote\":\"与上年同期相比增加50%左右。\",\"char_start\":253,\"char_end\":268},{\"quote\":\"公司业绩预增的主要原因是2012年度公司产品销量与价格同比上年度增长所致。\",\"char_start\":375,\"char_end\":412},{\"quote\":\"归属于上市公司股东的净利润:8,763,145,910.23元。\",\"char_start\":308,\"char_end\":340}],\"strong_tier_check\":{\"direction_clear\":true,\"quant_anchor_hit\":true,\"anchor_text\":\"与上年同期相比增加50%左右\",\"reason_operational\":true,\"summary\":\"业绩预告明确同比预增50%左右，命中增幅≥50%的量化锚点，理由为产品销量与价格同比增长，指向经营实质，三条件全部满足，进入强正面档。\"}},{\"id\":1137,\"doc_id\":\"62006522\",\"content_hash\":\"519d4229d7af7628ca8f73302b1e4451663dc5b4f2448ba75bfc9fdda47e09bf\",\"prompt_version\":\"v7\",\"model\":\"deepseek-v4.1-flash\",\"score\":0.65,\"band\":\"strong_bulli",
           "body_en": "{\"count\":200,\"items\":[{\"id\":1138,\"doc_id\":\"62065601\",\"content_hash\":\"1226339db2a900cb235e25bfcc49f8eff6d7e28a6323c0ef078c74a6cb3bbe07\",\"prompt_version\":\"v7\",\"model\":\"deepseek-v4.1-flash\",\"score\":0.65,\"band\":\"strong_bullish\",\"confidence\":0.85,\"as_of\":\"2013-01-24\",\"scored_at\":\"2026-10-22T01:09:47+00:00\",\"chunk_index\":null,\"chunk_total\":null,\"doc_type\":null,\"evidence_spans\":[{\"quote\":\"与上年同期相比增加50%左右。\",\"char_start\":253,\"char_end\":268},{\"quote\":\"公司业绩预增的主要原因是2012年度公司产品销量与价格同比上年度增长所致。\",\"char_start\":375,\"char_end\":412},{\"quote\":\"归属于上市公司股东的净利润:8,763,145,910.23元。\",\"char_start\":308,\"char_end\":340}],\"strong_tier_check\":{\"direction_clear\":true,\"quant_anchor_hit\":true,\"anchor_text\":\"与上年同期相比增加50%左右\",\"reason_operational\":true,\"summary\":\"业绩预告明确同比预增50%左右，命中增幅≥50%的量化锚点，理由为产品销量与价格同比增长，指向经营实质，三条件全部满足，进入强正面档。\"}},{\"id\":1137,\"doc_id\":\"62006522\",\"content_hash\":\"519d4229d7af7628ca8f73302b1e4451663dc5b4f2448ba75bfc9fdda47e09bf\",\"prompt_version\":\"v7\",\"model\":\"deepseek-v4.1-flash\",\"score\":0.65,\"band\":\"strong_bulli",
           "source": "fd-sentiment/list_scores MCP",
           "as_of": "2026-12-06"
+        },
+        "channel_evidence": {
+          "product": {
+            "verified_at": "2026-11-30",
+            "evidence": "product: zhiyu.finddatatech.cloud 200"
+          }
         }
       },
       "status": {
@@ -913,9 +853,20 @@
         "packs": [
           "情报舆情团队"
         ],
-        "packBindings": null,
         "recipe": null
       },
+      "faces": [
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/fd-sentiment/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "web",
+          "url": "https://zhiyu.finddatatech.cloud/",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "distinct": {
         "zh": "唯一批量情感评分把每条结果的来源与批次号原样透出、可在智语页面按批次回查的产品。",
         "en": "The only batch sentiment product that passes through each result's source and batch ID verbatim, with batch review on the Zhiyu page."
@@ -962,13 +913,6 @@
         "name_en": "law-bench",
         "url": "https://lawbench.finddatatech.cloud/"
       },
-      "faces": [
-        {
-          "kind": "web",
-          "url": "https://lawbench.finddatatech.cloud/",
-          "verified_at": "2026-11-29"
-        }
-      ],
       "access": "auth",
       "intro": "law-bench 评测法律/政务/数据本体三域，可列评测批次与领域。登录后可用。",
       "intro_en": "law-bench evaluates legal, government and ontology domains, listing batches by domain. Sign in to use.",
@@ -1169,9 +1113,15 @@
         "packs": [
           "评测团队"
         ],
-        "packBindings": null,
         "recipe": null
       },
+      "faces": [
+        {
+          "kind": "web",
+          "url": "https://lawbench.finddatatech.cloud/",
+          "verified_at": "2026-11-29"
+        }
+      ],
       "distinct": {
         "zh": "唯一把法律/政务/数据本体三域评测批次聚在一张表、且能按领域单元下钻的评测面。",
         "en": "The only evaluation face that aggregates legal/gov/ontology batches in one table and drills down by domain unit."
@@ -1218,18 +1168,6 @@
         "name_en": "Data series · research series and alerts",
         "url": "https://mcp.finddatatech.cloud/fd-daas-mcp/"
       },
-      "faces": [
-        {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-daas-mcp/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "workspace",
-          "url": "https://platform.finddatatech.cloud/login?domain=investment-research&prompt=%E5%88%97%E5%87%BA%E6%9C%80%E8%BF%91%E7%9A%84%E6%8A%95%E7%A0%94%E6%95%B0%E6%8D%AE%E7%B3%BB%E5%88%97%EF%BC%8C%E5%B9%B6%E6%8C%87%E5%87%BA%E5%85%B6%E4%B8%AD%E4%B8%80%E4%B8%AA%E5%BD%93%E5%89%8D%E5%B8%A6%E5%91%8A%E8%AD%A6%E7%9A%84%E7%B3%BB%E5%88%97%E3%80%82",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "access": "tool",
       "intro": "要引一条数据，得自己凑工具、口径和来源。你会拿到：一句话问到的指标值与来源、按系列订阅的告警、与取数同源的看板。先用一句「列出最近的投研数据系列」试。",
       "intro_en": "Getting one citable row means assembling the tool, caliber and source yourself. You get an indicator value with its source in one line, per-series alerts, and dashboards on the same caliber. Try “list the recent research data series”.",
@@ -1448,9 +1386,20 @@
           "柏讯 · 投研三镜头",
           "数据 · 自助分析"
         ],
-        "packBindings": null,
         "recipe": null
       },
+      "faces": [
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/fd-daas-mcp/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "workspace",
+          "url": "https://platform.finddatatech.cloud/login?domain=investment-research&prompt=%E5%88%97%E5%87%BA%E6%9C%80%E8%BF%91%E7%9A%84%E6%8A%95%E7%A0%94%E6%95%B0%E6%8D%AE%E7%B3%BB%E5%88%97%EF%BC%8C%E5%B9%B6%E6%8C%87%E5%87%BA%E5%85%B6%E4%B8%AD%E4%B8%80%E4%B8%AA%E5%BD%93%E5%89%8D%E5%B8%A6%E5%91%8A%E8%AD%A6%E7%9A%84%E7%B3%BB%E5%88%97%E3%80%82",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "distinct": {
         "zh": "唯一把数据系列、告警、看板三件事收进一条 MCP 面，且系列带来源与最新日期可直接引用。",
         "en": "The only MCP face that unifies data series, alerts and dashboards, with series carrying source and latest date for direct citation."
@@ -1497,23 +1446,6 @@
         "name_en": "Paper trading",
         "url": "https://paper.finddatatech.cloud/"
       },
-      "faces": [
-        {
-          "kind": "facet_pack",
-          "url": "https://facet.finddatatech.cloud/#/packs/DydB2cal-M9l91IMJYHshA",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/virtual/quant/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "product",
-          "url": "https://paper.finddatatech.cloud/register",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "access": "public",
       "intro": "回测和真实交易之间缺一个能安全折腾的地方。你会拿到：注册即用的模拟账户、真实成交价与持仓、52 个带计算证据的量化工具。先用一句「买入 100 股 600519」试。",
       "intro_en": "There is no safe place between backtest and a real broker. You get a paper account on signup, real fills and positions, and 52 quant tools with computation evidence. Try “buy 100 shares of 600519”.",
@@ -1752,9 +1684,25 @@
         "packs": [
           "柏讯 · 模拟交易套件"
         ],
-        "packBindings": null,
         "recipe": null
       },
+      "faces": [
+        {
+          "kind": "facet_pack",
+          "url": "https://facet.finddatatech.cloud/#/packs/DydB2cal-M9l91IMJYHshA",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/virtual/quant/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "product",
+          "url": "https://paper.finddatatech.cloud/register",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "distinct": {
         "zh": "唯一同时提供可注册的模拟盘（真实成交价）与 52 个带计算证据的确定性量化工具。",
         "en": "The only offering that combines a registrable paper-trading venue with real fill prices and 52 deterministic quant tools with computation evidence."
@@ -1801,23 +1749,6 @@
         "name_en": "Zhengxin",
         "url": "https://zhengxin.finddatatech.cloud/"
       },
-      "faces": [
-        {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-info/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/virtual/zhengxin/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "web",
-          "url": "https://zhengxin.finddatatech.cloud/",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "access": "public",
       "intro": "政务信息源多、口径不一，某个源停更几天后才发现。你会拿到：按来源看的信息流与水位、实时来源健康、政体指标与实体档案。",
       "intro_en": "Government streams are many and uneven; a stopped source is noticed days later. You get per-source streams and volume, live source health, and regime indicators with entity profiles.",
@@ -2002,17 +1933,17 @@
           "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
           "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         },
-        "channel_evidence": {
-          "product": {
-            "verified_at": "2026-11-30",
-            "evidence": "product: zhengxin.finddatatech.cloud 200"
-          }
-        },
         "sample": {
           "body": "{\"sources\":[{\"source\":\"cn-gov\",\"status\":\"ok\",\"watermark_published\":\"2026-12-04T00:00:00Z\",\"watermark_item_id\":\"fe660be18facca16f3f5a3c688b4043ad74cba8f\",\"last_success_at\":\"2026-12-06T12:16:45Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":124219.0},{\"source\":\"cninfo\",\"status\":\"ok\",\"watermark_published\":\"2026-12-04T00:00:00Z\",\"watermark_item_id\":\"ffd4d686beba82f65991ca82a1185884d3ee3336\",\"last_success_at\":\"2026-12-06T12:15:16Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":87608.0},{\"source\":\"govcn\",\"status\":\"ok\",\"watermark_published\":null,\"watermark_item_id\":null,\"last_success_at\":\"2026-12-05T21:17:06Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":312802713.0},{\"source\":\"news-rss\",\"status\":\"ok\",\"watermark_published\":\"2026-12-06T11:55:50Z\",\"watermark_item_id\":\"e3eef00ceef2d63a82f7af09b6bb72e523c8ace9\",\"last_success_at\":\"2026-12-06T12:04:06Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":3862.0},{\"source\":\"sse-interaction\",\"st",
           "body_en": "{\"sources\":[{\"source\":\"cn-gov\",\"status\":\"ok\",\"watermark_published\":\"2026-12-04T00:00:00Z\",\"watermark_item_id\":\"fe660be18facca16f3f5a3c688b4043ad74cba8f\",\"last_success_at\":\"2026-12-06T12:16:45Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":124219.0},{\"source\":\"cninfo\",\"status\":\"ok\",\"watermark_published\":\"2026-12-04T00:00:00Z\",\"watermark_item_id\":\"ffd4d686beba82f65991ca82a1185884d3ee3336\",\"last_success_at\":\"2026-12-06T12:15:16Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":87608.0},{\"source\":\"govcn\",\"status\":\"ok\",\"watermark_published\":null,\"watermark_item_id\":null,\"last_success_at\":\"2026-12-05T21:17:06Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":312802713.0},{\"source\":\"news-rss\",\"status\":\"ok\",\"watermark_published\":\"2026-12-06T11:55:50Z\",\"watermark_item_id\":\"e3eef00ceef2d63a82f7af09b6bb72e523c8ace9\",\"last_success_at\":\"2026-12-06T12:04:06Z\",\"last_error\":null,\"consecutive_failures\":0,\"lag_p95_seconds\":3862.0},{\"source\":\"sse-interaction\",\"st",
           "source": "fd-info/stream_health MCP",
           "as_of": "2026-12-06"
+        },
+        "channel_evidence": {
+          "product": {
+            "verified_at": "2026-11-30",
+            "evidence": "product: zhengxin.finddatatech.cloud 200"
+          }
         }
       },
       "status": {
@@ -2034,9 +1965,25 @@
           "识律政心监测团队",
           "柏讯 · 政策传导"
         ],
-        "packBindings": null,
         "recipe": null
       },
+      "faces": [
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/fd-info/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/virtual/zhengxin/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "web",
+          "url": "https://zhengxin.finddatatech.cloud/",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "distinct": {
         "zh": "唯一把来源级水位、实时源健康、政体指标与实体档案放在同一工具面（fd-info + virtual/zhengxin）的政务域。",
         "en": "The only government domain that puts per-source volume, live source health, regime indicators and entity profiles on one tool face (fd-info + virtual/zhengxin)."
@@ -2083,13 +2030,6 @@
         "name_en": "Marketing",
         "url": "https://marketing.finddatatech.cloud/"
       },
-      "faces": [
-        {
-          "kind": "web",
-          "url": "https://marketing.finddatatech.cloud/",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "access": "public",
       "intro": "信号、线索、战役各在一套系统，来了没人接、跟丢、复盘对不上。你会拿到：一条链路上的信号→线索→战役、经出口层取回的境外采购信号、能承接咨询的客服台。",
       "intro_en": "Signals, leads and campaigns sit in separate systems. You get one signal-to-lead-to-campaign path, overseas procurement signals through the egress layer, and a support desk that takes inquiries.",
@@ -2272,17 +2212,17 @@
           "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
           "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         },
-        "channel_evidence": {
-          "product": {
-            "verified_at": "2026-11-30",
-            "evidence": "product: marketing.finddatatech.cloud 200"
-          }
-        },
         "sample": {
           "body": "{\"entity_type\":\"country\",\"count\":3,\"total_count\":56,\"offset\":0,\"rows\":[{\"id\":300930,\"entity_type\":\"country\",\"code\":\"ABW\",\"name_en\":\"Aruba\",\"name_zh\":\"阿鲁巴\",\"anchors\":[]},{\"id\":11,\"entity_type\":\"country\",\"code\":\"AU\",\"name_en\":\"Australia\",\"name_zh\":\"澳大利亚\",\"anchors\":[{\"source\":\"datacommons\",\"identifier\":\"country/AUS\"},{\"source\":\"wbgapi\",\"identifier\":\"AUS\"},{\"source\":\"worldbank\",\"identifier\":\"AU\"},{\"source\":\"wto-eping\",\"identifier\":\"Australia\"}]},{\"id\":300906,\"entity_type\":\"country\",\"code\":\"AUT\",\"name_en\":\"Austria\",\"name_zh\":\"奥地利\",\"anchors\":[]}],\"truncated\":{\"returned\":3,\"total\":56,\"how_to_get_more\":\"用 offset=3 取下一页，或显式提高 limit\"},\"notes\":[\"已按体积上限只返回 3 行（共 56 行）；翻页用 offset/limit，metadata 字段需显式传 include_metadata=True\"]}",
           "body_en": "{\"entity_type\":\"country\",\"count\":3,\"total_count\":56,\"offset\":0,\"rows\":[{\"id\":300930,\"entity_type\":\"country\",\"code\":\"ABW\",\"name_en\":\"Aruba\",\"name_zh\":\"阿鲁巴\",\"anchors\":[]},{\"id\":11,\"entity_type\":\"country\",\"code\":\"AU\",\"name_en\":\"Australia\",\"name_zh\":\"澳大利亚\",\"anchors\":[{\"source\":\"datacommons\",\"identifier\":\"country/AUS\"},{\"source\":\"wbgapi\",\"identifier\":\"AUS\"},{\"source\":\"worldbank\",\"identifier\":\"AU\"},{\"source\":\"wto-eping\",\"identifier\":\"Australia\"}]},{\"id\":300906,\"entity_type\":\"country\",\"code\":\"AUT\",\"name_en\":\"Austria\",\"name_zh\":\"奥地利\",\"anchors\":[]}],\"truncated\":{\"returned\":3,\"total\":56,\"how_to_get_more\":\"用 offset=3 取下一页，或显式提高 limit\"},\"notes\":[\"已按体积上限只返回 3 行（共 56 行）；翻页用 offset/limit，metadata 字段需显式传 include_metadata=True\"]}",
           "source": "market-public/list_entities MCP",
           "as_of": "2026-12-06"
+        },
+        "channel_evidence": {
+          "product": {
+            "verified_at": "2026-11-30",
+            "evidence": "product: marketing.finddatatech.cloud 200"
+          }
         }
       },
       "status": {
@@ -2301,9 +2241,15 @@
       "backing": {
         "kind": "none",
         "packs": [],
-        "packBindings": null,
         "recipe": null
       },
+      "faces": [
+        {
+          "kind": "web",
+          "url": "https://marketing.finddatatech.cloud/",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "distinct": {
         "zh": "唯一把信号→线索→战役跑通、且境外采购招标信号经自建出口层（fd-proxy-service）真实取回的营销情报链路。",
         "en": "The only marketing intel path that runs signal→lead→campaign end-to-end and fetches overseas procurement signals via a custom egress layer (fd-proxy-service)."
@@ -2350,13 +2296,6 @@
         "name_en": "Qicai · education material catalog",
         "url": "https://qicai.finddatatech.cloud/"
       },
-      "faces": [
-        {
-          "kind": "product",
-          "url": "https://qicai.finddatatech.cloud/",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "access": "none",
       "intro": "教育不缺内容，缺可信来源：每条素材带许可层、可回访来源与采集时间。人可在网页检索与订阅；智能体经匿名只读 MCP 取同一份记录。商业平台只存元数据与外链，不取正文。",
       "intro_en": "Education does not lack content; it lacks trustworthy sources. Every item carries a license tier, a re-checkable source and an ingestion time. People search and subscribe on the web; agents get the same records through the anonymous read-only MCP. Commercial platforms are catalogued as metadata plus external link only — no body text is taken.",
@@ -2540,12 +2479,6 @@
           "label": "打开启材",
           "url": "https://qicai.finddatatech.cloud/"
         },
-        "channel_evidence": {
-          "product": {
-            "verified_at": "2026-11-30",
-            "evidence": "product: qicai.finddatatech.cloud 200（2026-11-30）"
-          }
-        },
         "sample": {
           "kind": "web",
           "title": "启材首页真实抓取（示例条目）",
@@ -2554,6 +2487,12 @@
           "as_of": "2026-12-06",
           "body": "静态匿名素材目录（无登录/工具面）。真实抓取 2026-12-06：页面 hero 文案「启材是一本判过许可的目录，人和智能体读同一本」；首屏含编目卡示例：标题「Democracy and Education: An Introduction to the Philosophy of Education」，平台 Project Gutenberg，编号 edu.book.gutenberg.852，类型「书籍 · 公版」，许可层 cc0_pd。页面为静态素材目录，搜索与订阅在站后进行。",
           "body_en": "Static anonymous material catalog (no login/tool surface). Live capture 2026-12-06: hero copy reads \"Qicai is a catalog where every item is license-checked; people and agents read the same book\"; the first screen shows a sample catalog card: title \"Democracy and Education: An Introduction to the Philosophy of Education\", platform Project Gutenberg, id edu.book.gutenberg.852, type \"book · public domain\", license layer cc0_pd. Search and subscription happen on the site afterwards."
+        },
+        "channel_evidence": {
+          "product": {
+            "verified_at": "2026-11-30",
+            "evidence": "product: qicai.finddatatech.cloud 200（2026-11-30）"
+          }
         }
       },
       "status": {
@@ -2572,9 +2511,15 @@
       "backing": {
         "kind": "none",
         "packs": [],
-        "packBindings": null,
         "recipe": null
       },
+      "faces": [
+        {
+          "kind": "product",
+          "url": "https://qicai.finddatatech.cloud/",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "distinct": {
         "zh": "唯一每条素材带许可层、可回访来源与采集时间、且人与智能体共用同一份记录（网页检索+匿名只读 MCP）的教育素材目录。",
         "en": "The only education material catalog where every item carries a license tier, re-checkable source and ingestion time, and both people and agents read the same records (web search + anonymous read-only MCP)."
@@ -2621,18 +2566,6 @@
         "name_en": "Facet market",
         "url": "https://facet.finddatatech.cloud/"
       },
-      "faces": [
-        {
-          "kind": "web",
-          "url": "https://facet.finddatatech.cloud/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/facet-market/",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "access": "public",
       "intro": "技能、MCP 和角色散在配置里，客户没有免登的市场先看。你会拿到：143 个可匿名浏览的 pack、按物种与分类筛选、可订阅安装的套装。",
       "intro_en": "Skills, MCP servers and personas are scattered; customers have no no-login market to browse. You get 143 anonymously browsable packs, filters by species and category, and installable bundles.",
@@ -2850,9 +2783,20 @@
         "packs": [
           "谦面市场助手"
         ],
-        "packBindings": null,
         "recipe": null
       },
+      "faces": [
+        {
+          "kind": "web",
+          "url": "https://facet.finddatatech.cloud/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/facet-market/",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "distinct": {
         "zh": "唯一把 143 个 pack 匿名可浏览、按物种与分类筛选、可订阅安装的智能体市场免登窗口。",
         "en": "The only no-login agent marketplace window that lets you anonymously browse 143 packs, filter by species/category, and subscribe to install."
@@ -2974,7 +2918,8 @@
             "fd-info",
             "wire-build-mcp",
             "fd-commitment-registry",
-            "capability-catalog"
+            "capability-catalog",
+            "fd-recruitment-mcp"
           ]
         },
         "boundaries": [
@@ -3005,38 +2950,52 @@
             "a_en": "A trial must first state scope, price and consent. The platform does not pay out, take unlimited liability or guarantee a hire."
           }
         ],
-        "distinct": "把岗位打包变成可裁承诺：判据冻结、执行者不自证、通过会过期——卖的是可复跑的凭证，不是招聘软件。",
-        "distinct_en": "A job package becomes an adjudicable commitment: criteria freeze, the executor cannot attest to itself, and a pass expires — what is sold is a re-runnable voucher, not recruiting software.",
+        "distinct": "把招聘平台的一个岗位变成可核承诺线索：从粘贴/导出到归一化与主体锚，再到溯源岗位与本地事件的三步可复跑路径。",
+        "distinct_en": "Turn a single job posting from a recruitment platform into a verifiable commitment lead: a three-step re-runnable path from paste/export to normalization with subject anchor, then to job traceability plus local events.",
         "solves": [
           {
             "step": {
-              "zh": "需求方立契：交付、拒收、判据、期限、在险额一次写全",
-              "en": "The buyer registers the commitment: deliver, refuse, criteria, deadline and amount at risk in one record"
+              "zh": "用户粘贴/导出：把招聘平台的一个岗位（BOSS/智联/猎聘等）原始文本或结构化导出一次性导入",
+              "en": "User paste/export: import one job posting from a recruitment platform (BOSS/Zhaopin/Liepin) as raw text or structured export in one shot"
             },
             "evidence": {
-              "zh": "真实账本 cm-seed20261206：deliver=「一份周报草稿」、refuse 三条、criteria=weekly-report-seed20261206 v1、atRisk=50.0、deadline=2027-06-30（fd-commitment-registry get_commitment，2026-12-06）",
-              "en": "Live ledger cm-seed20261206: deliver = one weekly-report draft, three refuse items, criteria weekly-report-seed20261206 v1, atRisk 50.0, deadline 2027-06-30 (fd-commitment-registry get_commitment, 2026-12-06)"
+              "zh": "fd-recruitment-mcp preview_job_posting 接受粘贴文本/导出 JSON，返回归一化 JobPosting（title/company/location/salary/JD/requirements）+ source_id + fetched_at（2026-12-07 接口契约）",
+              "en": "fd-recruitment-mcp preview_job_posting accepts pasted text/export JSON, returns normalized JobPosting (title/company/location/salary/JD/requirements) + source_id + fetched_at (2026-12-07 API contract)"
             }
           },
           {
             "step": {
-              "zh": "非执行者按冻结判据裁决并入账",
-              "en": "A non-executor judges against the frozen criteria and records the verdict"
+              "zh": "归一化与主体锚：统一字段命名、去重、以统一社会信用代码锚定招聘主体，生成可复核的 source_id",
+              "en": "Normalize and subject-anchor: unify field names, deduplicate, anchor the hiring entity by unified social credit code, produce a verifiable source_id"
             },
             "evidence": {
-              "zh": "真实裁决 v-seed20261206：state=pass、verdictBy=bootstrap-judge（非执行者）、criterionVersions={weekly-report-seed20261206:1}（fd-commitment-registry get_verdict，2026-12-06）",
-              "en": "Live verdict v-seed20261206: state pass, verdictBy bootstrap-judge (a non-executor), criterionVersions {weekly-report-seed20261206: 1} (fd-commitment-registry get_verdict, 2026-12-06)"
+              "zh": "fd-recruitment-mcp list_recruitment_sources 返回来源清单（含 BOSS/智联/猎聘等 source_id、display_name、credential_hint）；preview_job_posting 输出含 credit_code、source_id、fetched_at（2026-12-07 接口契约）",
+              "en": "fd-recruitment-mcp list_recruitment_sources returns source catalog (source_id, display_name, credential_hint for BOSS/Zhaopin/Liepin); preview_job_posting output includes credit_code, source_id, fetched_at (2026-12-07 API contract)"
             }
           },
           {
             "step": {
-              "zh": "判据升版或到期即标陈旧，须按记录的复跑路径重跑",
-              "en": "A criteria bump or expiry marks it stale, and it must be re-run along the recorded path"
+              "zh": "溯源岗位 + 本地事件：把归一化岗位写入账本为可裁承诺线索，关联本地事件（投递/面试/录用/离职）形成证据链",
+              "en": "Trace job + local events: write normalized job to ledger as adjudicable commitment lead, link local events (apply/interview/hire/leave) to form evidence chain"
             },
             "evidence": {
-              "zh": "v-seed20261206 实测 stale=true、staleReasons=[\"criterion_bumped(weekly-report-seed20261206:1->2)\"]，evidence 记录的复跑命令是 fleet-packs/commitment/tools/verdict_stale_reader.py（2026-12-06）",
-              "en": "v-seed20261206 measured stale = true with staleReasons [\"criterion_bumped(weekly-report-seed20261206:1->2)\"]; its evidence names the re-run fleet-packs/commitment/tools/verdict_stale_reader.py (2026-12-06)"
+              "zh": "fd-commitment-registry create_commitment 接入 source_id + JobPosting，commitment.deliver 引用岗位字段；本地事件通过 fd-recruitment-mcp log_event 记录，verdict 由非执行者按冻结判据裁决（2026-12-07 契约）",
+              "en": "fd-commitment-registry create_commitment accepts source_id + JobPosting, commitment.deliver references job fields; local events via fd-recruitment-mcp log_event, verdict by non-executor against frozen criteria (2026-12-07 contract)"
             }
+          }
+        ],
+        "faces": [
+          {
+            "zh": "BOSS 直聘：粘贴岗位详情页 / 导出 JSON → preview_job_posting",
+            "en": "BOSS Zhipin: paste job detail page / export JSON → preview_job_posting"
+          },
+          {
+            "zh": "智联招聘：粘贴岗位详情页 / 导出 JSON → preview_job_posting",
+            "en": "Zhaopin: paste job detail page / export JSON → preview_job_posting"
+          },
+          {
+            "zh": "猎聘：粘贴岗位详情页 / 导出 JSON → preview_job_posting",
+            "en": "Liepin: paste job detail page / export JSON → preview_job_posting"
           }
         ],
         "example_exchange": {
@@ -3142,28 +3101,6 @@
         "name_en": "Juchuang",
         "url": "https://juchuang.finddatatech.cloud/"
       },
-      "faces": [
-        {
-          "kind": "web",
-          "url": "https://juchuang.finddatatech.cloud/",
-          "verified_at": "2026-12-01"
-        },
-        {
-          "kind": "web",
-          "url": "https://juchuang.finddatatech.cloud/workbench",
-          "verified_at": "2026-12-01"
-        },
-        {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/vaas-wanxing/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "web",
-          "url": "https://wanxing.finddatatech.cloud/",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "access": "login",
       "intro": "做一条图生视频要串多个服务、处理鉴权和轮询。你会拿到：剧本→分镜→生成提示词的结构化路径，真实渲染出片，以及可核的产物与提示词。",
       "intro_en": "Image-to-video means stitching services, auth and polling. You get a structured script-to-shot-to-prompt path, a real rendered video, and verifiable outputs and prompts.",
@@ -3373,6 +3310,12 @@
           "caption_zh": "真实图生视频成片：首帧=第 0 镜生成图，VAAS 图生视频（seedance-grok）产出 4.04s 960×960 mp4。",
           "caption_en": "Real image-to-video: first frame = shot-0 generated image; VAAS image-to-video (seedance-grok) produced a 4.04s 960×960 mp4.",
           "as_of": "2026-12-01"
+        },
+        "channel_evidence": {
+          "product": {
+            "verified_at": "2026-11-30",
+            "evidence": "product: juchuang.finddatatech.cloud 200"
+          }
         }
       },
       "status": {
@@ -3394,9 +3337,30 @@
           "萬星 · 视频制作套件",
           "萬星 · 本地内容发布套件"
         ],
-        "packBindings": null,
         "recipe": null
       },
+      "faces": [
+        {
+          "kind": "web",
+          "url": "https://juchuang.finddatatech.cloud/",
+          "verified_at": "2026-12-01"
+        },
+        {
+          "kind": "web",
+          "url": "https://juchuang.finddatatech.cloud/workbench",
+          "verified_at": "2026-12-01"
+        },
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/vaas-wanxing/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "web",
+          "url": "https://wanxing.finddatatech.cloud/",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "distinct": {
         "zh": "唯一把剧本→分镜→提示词→真实出图→图生视频全链路打通、且每步产物带 asset_id 与 file_path 可核的视频创作面。",
         "en": "The only video creation face that runs script→storyboard→prompts→real images→image-to-video end-to-end, with every step's output carrying verifiable asset_id and file_path."
@@ -3443,18 +3407,6 @@
         "name_en": "Wanxing",
         "url": "https://wanxing.finddatatech.cloud/"
       },
-      "faces": [
-        {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/vaas-wanxing/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "web",
-          "url": "https://wanxing.finddatatech.cloud/",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "access": "login",
       "intro": "把 agent 变成可调用服务，要自己处理部署、驻留、门面、鉴权和计费。你会拿到：服务目录与语音模型、按调用计量的部署、控制台的用量与结算。",
       "intro_en": "Turning an agent into a callable service means deployment, hosting, facade, auth and metering. You get a service catalog and voice models, metered deployment, and usage/settlement in the console.",
@@ -3638,17 +3590,17 @@
           "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
           "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
         },
-        "channel_evidence": {
-          "product": {
-            "verified_at": "2026-11-30",
-            "evidence": "product: wanxing.finddatatech.cloud 200"
-          }
-        },
         "sample": {
           "body": "{\"kind\":\"tts\",\"updated\":\"2026-10-27\",\"note\":\"由 models_voices 工具对外暴露；消费端以此为准，不要猜模型/音色名。voice 为跨车道路由键（语音车道按计划只认 voice，不以 body.model 为准）。\",\"providers\":{\"ciyuan\":{\"lane\":{\"health\":\"active\",\"reason_class\":\"none\",\"reason\":\"tencent-tts (101001) 全链通（11-05/06 实调）；doubao-speech 子模型仍 upstream-broken 不影响车道主体\",\"last_verified\":\"2026-11-06\",\"age_days\":30,\"stale\":true},\"captions_supported\":false,\"speed_supported\":false,\"speed_note\":\"上游按 voice 路由，body model 仅文档名；speed 经上游参数透传但被忽略的概率大，请勿依赖变速。\",\"models\":[{\"public_model\":\"tencent-tts\",\"status\":\"active\",\"price_note\":\"腾讯云精品音色 后付费 ¥0.3/万字符（通用档）\",\"voices\":[{\"id\":\"101001\",\"name\":\"智瑜\",\"style\":\"情感女声\",\"default\":true},{\"id\":\"101013\",\"name\":\"智辉\",\"style\":\"新闻男声\"},{\"id\":\"101015\",\"name\":\"智萌\",\"style\":\"男童\"},{\"id\":\"101016\",\"name\":\"智甜\",\"style\":\"女童\"}]},{\"public_model\":\"doubao-speech\",\"status\":\"upstream-broken（上游待修）\",\"price_note\":\"豆包语音合成模型 2.0 ¥3/万字符\",\"voices\":[]}]},\"volcengine\":{\"lane\":{\"health\":\"down\",\"reason_class\":\"unconfigured\",\"reason\":\"ARK 凭据未入 vault（manifest lane 注记：",
           "body_en": "{\"kind\":\"tts\",\"updated\":\"2026-10-27\",\"note\":\"由 models_voices 工具对外暴露；消费端以此为准，不要猜模型/音色名。voice 为跨车道路由键（语音车道按计划只认 voice，不以 body.model 为准）。\",\"providers\":{\"ciyuan\":{\"lane\":{\"health\":\"active\",\"reason_class\":\"none\",\"reason\":\"tencent-tts (101001) 全链通（11-05/06 实调）；doubao-speech 子模型仍 upstream-broken 不影响车道主体\",\"last_verified\":\"2026-11-06\",\"age_days\":30,\"stale\":true},\"captions_supported\":false,\"speed_supported\":false,\"speed_note\":\"上游按 voice 路由，body model 仅文档名；speed 经上游参数透传但被忽略的概率大，请勿依赖变速。\",\"models\":[{\"public_model\":\"tencent-tts\",\"status\":\"active\",\"price_note\":\"腾讯云精品音色 后付费 ¥0.3/万字符（通用档）\",\"voices\":[{\"id\":\"101001\",\"name\":\"智瑜\",\"style\":\"情感女声\",\"default\":true},{\"id\":\"101013\",\"name\":\"智辉\",\"style\":\"新闻男声\"},{\"id\":\"101015\",\"name\":\"智萌\",\"style\":\"男童\"},{\"id\":\"101016\",\"name\":\"智甜\",\"style\":\"女童\"}]},{\"public_model\":\"doubao-speech\",\"status\":\"upstream-broken（上游待修）\",\"price_note\":\"豆包语音合成模型 2.0 ¥3/万字符\",\"voices\":[]}]},\"volcengine\":{\"lane\":{\"health\":\"down\",\"reason_class\":\"unconfigured\",\"reason\":\"ARK 凭据未入 vault（manifest lane 注记：",
           "source": "vaas-wanxing/models_voices MCP",
           "as_of": "2026-12-06"
+        },
+        "channel_evidence": {
+          "product": {
+            "verified_at": "2026-11-30",
+            "evidence": "product: wanxing.finddatatech.cloud 200"
+          }
         }
       },
       "status": {
@@ -3669,9 +3621,20 @@
         "packs": [
           "萬星机群运营团队"
         ],
-        "packBindings": null,
         "recipe": null
       },
+      "faces": [
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/vaas-wanxing/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "web",
+          "url": "https://wanxing.finddatatech.cloud/",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "distinct": {
         "zh": "唯一把语音模型与生成服务做成目录、按调用计量部署、控制台可查用量结算的 Agent 服务市场。",
         "en": "The only agent service market that catalogs voice models and generation services, deploys them metered-per-call, and shows usage/settlement in the console."
@@ -3718,7 +3681,6 @@
         "name_en": "Platform",
         "url": "https://platform.finddatatech.cloud/"
       },
-      "faces": [],
       "access": "login",
       "intro": "壹座是 AI 执行底座：组建、管理、运行智能体团队与工作面。需登录（当前无自助注册/只读演示 workspace）。",
       "intro_en": "Base is the AI execution base: build, manage and run agent teams and work surfaces. Needs sign-in (no self-serve signup / read-only demo workspace yet).",
@@ -3870,7 +3832,6 @@
         "packs": [
           "平台指南"
         ],
-        "packBindings": null,
         "recipe": null
       },
       "distinct": {
@@ -3919,23 +3880,6 @@
         "name_en": "ERP board",
         "url": "https://erp.finddatatech.cloud/"
       },
-      "faces": [
-        {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-erp-ledger-mcp/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "web",
-          "url": "https://erp.finddatatech.cloud/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "workspace",
-          "url": "https://platform.finddatatech.cloud/login?domain=erp&prompt=%E6%9F%A5%E4%B8%80%E4%B8%8B%E6%BC%94%E7%A4%BA%E7%A7%9F%E6%88%B7%E7%9A%84%E7%A7%91%E7%9B%AE%E4%BD%99%E9%A2%9D%EF%BC%8C%E5%B9%B6%E8%A7%A3%E9%87%8A%E8%AE%A2%E5%8D%95%E3%80%81%E6%94%B6%E6%AC%BE%E3%80%81%E5%BA%93%E5%AD%98%E4%B8%89%E6%96%B9%E5%A6%82%E4%BD%95%E5%AF%B9%E4%B8%8A%E3%80%82",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "access": "public",
       "intro": "订单、收款、库存各记各的账，月底对不上；换行业又要重做科目。你会拿到：可查的科目余额、跨境/餐饮/仓配对账模板、三方同口径对账。",
       "intro_en": "Orders, payments and inventory are booked separately and fail to reconcile; a new industry means rebuilding the chart of accounts. You get queryable balances, reconciliation templates, and one caliber across the three.",
@@ -4179,9 +4123,25 @@
           "ERP 账本内核能力包",
           "ERP 订单到收款团队"
         ],
-        "packBindings": null,
         "recipe": null
       },
+      "faces": [
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/fd-erp-ledger-mcp/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "web",
+          "url": "https://erp.finddatatech.cloud/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "workspace",
+          "url": "https://platform.finddatatech.cloud/login?domain=erp&prompt=%E6%9F%A5%E4%B8%80%E4%B8%8B%E6%BC%94%E7%A4%BA%E7%A7%9F%E6%88%B7%E7%9A%84%E7%A7%91%E7%9B%AE%E4%BD%99%E9%A2%9D%EF%BC%8C%E5%B9%B6%E8%A7%A3%E9%87%8A%E8%AE%A2%E5%8D%95%E3%80%81%E6%94%B6%E6%AC%BE%E3%80%81%E5%BA%93%E5%AD%98%E4%B8%89%E6%96%B9%E5%A6%82%E4%BD%95%E5%AF%B9%E4%B8%8A%E3%80%82",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "distinct": {
         "zh": "唯一把行业无关复式账本内核与跨境/餐饮/仓配垂类对账模板结合、且订单·收款·库存三方同口径对账的 ERP 平台。",
         "en": "The only ERP platform combining an industry-agnostic double-entry ledger core with cross-border/restaurant/warehousing reconciliation templates, reconciling orders/payments/inventory on one caliber."
@@ -4228,23 +4188,6 @@
         "name_en": "Demo storefront",
         "url": "https://erp.finddatatech.cloud/shop/"
       },
-      "faces": [
-        {
-          "kind": "gateway_mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-erp-ledger-mcp/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "web",
-          "url": "https://erp.finddatatech.cloud/",
-          "verified_at": "2026-11-30"
-        },
-        {
-          "kind": "product",
-          "url": "https://platform.finddatatech.cloud/shop/acme/products",
-          "verified_at": "2026-11-30"
-        }
-      ],
       "access": "web",
       "intro": "自有店面要么绑死平台，要么没有匿名可读的商品面。你会拿到：匿名可读的商品目录 API、真实在售 SKU 与价格、按精确路径隔离的租户读面。",
       "intro_en": "A self-owned storefront is either locked to a platform or has no anonymous product surface. You get an anonymous catalog API with live SKUs and prices, isolated per tenant.",
@@ -4335,6 +4278,22 @@
             "a_en": "Depends on the channel; the entry is hidden without credentials"
           }
         ],
+        "example_exchange": {
+          "source": "fd-infra-deploy/tools/api_slice_probe.py · domain-example-exchange-candidates/v1 · 2026-12-06",
+          "as_of": "2026-12-06",
+          "turns": [
+            {
+              "role": "user",
+              "zh": "读一下演示店面的公开商品目录接口，返回的条数和 HTTP 状态是什么？",
+              "en": "Read the demo storefront public catalog API: how many rows came back and what was the HTTP status?"
+            },
+            {
+              "role": "agent",
+              "zh": "{\"domain\": \"ecommerce\", \"detail\": \"data 3 条\", \"status\": 200}",
+              "en": "{\"domain\": \"ecommerce\", \"detail\": \"data 3 rows\", \"status\": 200}"
+            }
+          ]
+        },
         "distinct": "唯一匿名可读、租户按精确路径隔离、且商品/价格/库存同源可被 agent 直接调用的自有店面 API。",
         "distinct_en": "The only self-owned storefront API that is anonymously readable, isolates tenants by exact path, and shares product/price/stock source callable by agents.",
         "solves": [
@@ -4448,9 +4407,25 @@
       "backing": {
         "kind": "none",
         "packs": [],
-        "packBindings": null,
         "recipe": null
       },
+      "faces": [
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/fd-erp-ledger-mcp/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "web",
+          "url": "https://erp.finddatatech.cloud/",
+          "verified_at": "2026-11-30"
+        },
+        {
+          "kind": "product",
+          "url": "https://platform.finddatatech.cloud/shop/acme/products",
+          "verified_at": "2026-11-30"
+        }
+      ],
       "distinct": {
         "zh": "唯一匿名可读、租户按精确路径隔离、且商品/价格/库存同源可被 agent 直接调用的自有店面 API。",
         "en": "The only self-owned storefront API that is anonymously readable, isolates tenants by exact path, and shares product/price/stock source callable by agents."
@@ -4475,9 +4450,11 @@
           "evidence_en": "Single /shop/acme/products returns productId, title, category, unit_price, currency, day, channel; three fields same source (verifiable in domain-catalog.json demo.sample.body)"
         }
       ],
-      "uses": [
-        "erp"
-      ]
+      "uses": [],
+      "uses_reason": {
+        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
+        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
+      }
     }
   ],
   "capabilities": [
