@@ -104,7 +104,7 @@ test("setAgentFleetPost writes the proxied backend, not the gateway display url"
   const entry = {
     path: PATH,
     url: "https://mcp.finddatatech.cloud/agent" + PATH + "/",
-    proxy_target_url: "http://100.64.0.9:8834",
+    proxy_target_url: "http://10.0.0.9:8834",
     is_proxied: true,
     metadata: { persona: "acp-report" },
   };
@@ -116,8 +116,8 @@ test("setAgentFleetPost writes the proxied backend, not the gateway display url"
   });
   assert.equal(out.agentPath, PATH);
   assert.equal(seen.length, 1, "exactly one PUT was attempted");
-  assert.equal(seen[0].url, "http://100.64.0.9:8834", "PUT carries the executor address");
-  assert.equal(seen[0].proxy_target_url, "http://100.64.0.9:8834");
+  assert.equal(seen[0].url, "http://10.0.0.9:8834", "PUT carries the executor address");
+  assert.equal(seen[0].proxy_target_url, "http://10.0.0.9:8834");
   assert.equal(seen[0].is_proxied, true);
   assert.deepEqual(seen[0].metadata.fleet_post, { fleetId: "fleet_1", memberId: "m_1", persona: "acp-report" });
 });
