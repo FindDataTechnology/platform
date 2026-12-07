@@ -4153,7 +4153,8 @@
       "active": "Activa",
       "paused": "En pausa",
       "archived": "Archivada",
-      "active_unlinked": "Habilitada (sin ejecutor)"
+      "active_unlinked": "Habilitada (sin ejecutor)",
+      "unknown": "Desconocido"
     },
     "runDomain": {
       "authority": "Este cambio requiere que el dominio de ejecución esté en línea: le pertenece a su autoridad, solo se guarda el espejo local y no afecta al equipo en ejecución.",
@@ -7176,8 +7177,7 @@
     "unavailable": "(es) unavailable",
     "unclaimed": "(es) unclaimed",
     "wip": "(es) in progress"
-  }
-,
+  },
   "recruitmentProvenance": {
     "manualPaste": "Pegado manual, integración no oficial",
     "localTool": "Herramienta local, integración no oficial; el usuario asume el riesgo de la cuenta",

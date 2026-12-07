@@ -4153,7 +4153,8 @@
       "active": "稼働中",
       "paused": "一時停止",
       "archived": "アーカイブ済み",
-      "active_unlinked": "有効（実行体未接続）"
+      "active_unlinked": "有効（実行体未接続）",
+      "unknown": "不明"
     },
     "runDomain": {
       "authority": "この変更は実行ドメインがオンラインのときのみ反映されます。実行ドメインが権威を持つため、谦面では本域のミラーのみ更新されます。",
@@ -7176,8 +7177,7 @@
     "unavailable": "(ja) unavailable",
     "unclaimed": "(ja) unclaimed",
     "wip": "(ja) in progress"
-  }
-,
+  },
   "recruitmentProvenance": {
     "manualPaste": "手動貼り付け、非公式連携",
     "localTool": "ローカルツール、非公式連携、アカウントリスクはユーザーが負担します",

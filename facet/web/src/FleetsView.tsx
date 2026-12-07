@@ -566,7 +566,9 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                       ? t("facetFleets.runUnreadable")
                       : activeNoExecutor
                         ? t("fleets.state.active_unlinked", { defaultValue: t("fleets.state.active") })
-                        : t(`fleets.state.${shownState}`, { defaultValue: shownState });
+                        : shownState
+                          ? t(`fleets.state.${shownState}`, { defaultValue: shownState })
+                          : t("fleets.state.unknown", { defaultValue: "—" });
                     return <StatusPill status={status} label={label} />;
                   })()}
                     <Button

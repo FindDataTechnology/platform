@@ -4153,7 +4153,8 @@
       "active": "Active",
       "paused": "En pause",
       "archived": "Archivée",
-      "active_unlinked": "Activée (sans exécuteur)"
+      "active_unlinked": "Activée (sans exécuteur)",
+      "unknown": "Inconnu"
     },
     "runDomain": {
       "authority": "Cette modification nécessite que le domaine d'exécution soit en ligne : elle relève de son autorité ; seul le miroir local est enregistré, l'équipe en cours n'est pas affectée.",
@@ -7176,8 +7177,7 @@
     "unavailable": "(fr) unavailable",
     "unclaimed": "(fr) unclaimed",
     "wip": "(fr) in progress"
-  }
-,
+  },
   "recruitmentProvenance": {
     "manualPaste": "Collage manuel, intégration non officielle",
     "localTool": "Outil local, intégration non officielle ; le risque lié au compte est assumé par l'utilisateur",
