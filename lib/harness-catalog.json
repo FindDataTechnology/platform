@@ -57,10 +57,22 @@
       "aliases": [],
       "install": null,
       "modules": {
-        "instructions": { "level": "unsupported", "reason": "dsh has no instructions/commands/rules/subagents landing spots; its equivalent is the persona segment" },
-        "commands": { "level": "unsupported", "reason": "dsh has no instructions/commands/rules/subagents landing spots; its equivalent is the persona segment" },
-        "rules": { "level": "unsupported", "reason": "dsh has no instructions/commands/rules/subagents landing spots; its equivalent is the persona segment" },
-        "subagents": { "level": "unsupported", "reason": "dsh has no instructions/commands/rules/subagents landing spots; its equivalent is the persona segment" }
+        "instructions": {
+          "level": "unsupported",
+          "reason": "dsh has no instructions/commands/rules/subagents landing spots; its equivalent is the persona segment"
+        },
+        "commands": {
+          "level": "unsupported",
+          "reason": "dsh has no instructions/commands/rules/subagents landing spots; its equivalent is the persona segment"
+        },
+        "rules": {
+          "level": "unsupported",
+          "reason": "dsh has no instructions/commands/rules/subagents landing spots; its equivalent is the persona segment"
+        },
+        "subagents": {
+          "level": "unsupported",
+          "reason": "dsh has no instructions/commands/rules/subagents landing spots; its equivalent is the persona segment"
+        }
       },
       "execute": {
         "adapter": "dsh",
@@ -176,7 +188,19 @@
           "stub": "skill-frontmatter"
         }
       },
-      "execute": null,
+      "execute": {
+        "adapter": "acp",
+        "names": [
+          "codex-acp"
+        ],
+        "layout": "instructions-file",
+        "capabilities": {
+          "liveModelSwitch": false,
+          "sessionCancel": true,
+          "streaming": true,
+          "perSessionPersona": false
+        }
+      },
       "verified": {
         "install": "full",
         "execute": null,
@@ -205,7 +229,19 @@
         "commandsDir": "~/.gemini/commands",
         "instructionsFile": "~/.gemini/GEMINI.md"
       },
-      "execute": null,
+      "execute": {
+        "adapter": "acp",
+        "names": [
+          "gemini"
+        ],
+        "layout": "instructions-file",
+        "capabilities": {
+          "liveModelSwitch": true,
+          "sessionCancel": true,
+          "streaming": true,
+          "perSessionPersona": false
+        }
+      },
       "verified": {
         "install": "full",
         "execute": null,
@@ -259,7 +295,19 @@
           "declaresType": false
         }
       },
-      "execute": null,
+      "execute": {
+        "adapter": "acp",
+        "names": [
+          "qwen"
+        ],
+        "layout": "instructions-file",
+        "capabilities": {
+          "liveModelSwitch": true,
+          "sessionCancel": true,
+          "streaming": true,
+          "perSessionPersona": false
+        }
+      },
       "verified": {
         "install": "full",
         "execute": null,
@@ -292,7 +340,19 @@
         "subagentsDir": "~/.config/opencode/agents",
         "instructionsFile": "~/.config/opencode/AGENTS.md"
       },
-      "execute": null,
+      "execute": {
+        "adapter": "acp",
+        "names": [
+          "opencode"
+        ],
+        "layout": "instructions-file",
+        "capabilities": {
+          "liveModelSwitch": true,
+          "sessionCancel": true,
+          "streaming": true,
+          "perSessionPersona": false
+        }
+      },
       "verified": {
         "install": "full",
         "execute": null,
@@ -319,7 +379,19 @@
           "declaresType": true
         }
       },
-      "execute": null,
+      "execute": {
+        "adapter": "acp",
+        "names": [
+          "qoder"
+        ],
+        "layout": "instructions-file",
+        "capabilities": {
+          "liveModelSwitch": true,
+          "sessionCancel": true,
+          "streaming": true,
+          "perSessionPersona": false
+        }
+      },
       "verified": {
         "install": "full",
         "execute": null,
@@ -347,7 +419,19 @@
           "stub": "skill-frontmatter"
         }
       },
-      "execute": null,
+      "execute": {
+        "adapter": "acp",
+        "names": [
+          "pi-acp"
+        ],
+        "layout": "instructions-file",
+        "capabilities": {
+          "liveModelSwitch": false,
+          "sessionCancel": true,
+          "streaming": true,
+          "perSessionPersona": false
+        }
+      },
       "verified": {
         "install": "full",
         "execute": null,
@@ -376,7 +460,19 @@
           "transport": "streamable-http"
         }
       },
-      "execute": null,
+      "execute": {
+        "adapter": "acp",
+        "names": [
+          "openclaw"
+        ],
+        "layout": "instructions-file",
+        "capabilities": {
+          "liveModelSwitch": false,
+          "sessionCancel": true,
+          "streaming": true,
+          "perSessionPersona": false
+        }
+      },
       "verified": {
         "install": "full",
         "execute": null,
@@ -403,7 +499,19 @@
           "declaresType": false
         }
       },
-      "execute": null,
+      "execute": {
+        "adapter": "acp",
+        "names": [
+          "hermes"
+        ],
+        "layout": "instructions-file",
+        "capabilities": {
+          "liveModelSwitch": false,
+          "sessionCancel": true,
+          "streaming": true,
+          "perSessionPersona": false
+        }
+      },
       "verified": {
         "install": "full",
         "execute": null,
@@ -438,6 +546,46 @@
         "at": "2026-12-02",
         "evidence": "official trae-agent (uv/py3.12) + allow_mcp_servers + facet MCP schema-normalizing proxy; real turn called read_series and printed 0.7%",
         "blocker": null
+      }
+    },
+    {
+      "id": "kimi",
+      "aliases": [],
+      "install": {
+        "skillsDir": "~/.kimi-code/skills",
+        "mcpFile": "~/.kimi-code/config.toml",
+        "projectMcpFile": null,
+        "marketplace": false,
+        "llmConfig": "config-only",
+        "mcpShape": {
+          "format": "toml",
+          "container": [
+            "mcp_servers"
+          ],
+          "urlKey": "url",
+          "declaresType": false
+        },
+        "instructionsFile": "~/.kimi-code/AGENTS.md"
+      },
+      "execute": {
+        "adapter": "acp",
+        "names": [
+          "kimi"
+        ],
+        "layout": "instructions-file",
+        "capabilities": {
+          "liveModelSwitch": true,
+          "sessionCancel": true,
+          "streaming": true,
+          "perSessionPersona": false
+        }
+      },
+      "verified": {
+        "install": null,
+        "execute": null,
+        "at": "2026-12-08",
+        "evidence": "",
+        "blocker": "install facet declared from public docs 2026-12-08 (kimi-code repo skills.md/agents.md); not yet rig-verified on this host"
       }
     }
   ]
