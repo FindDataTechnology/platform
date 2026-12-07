@@ -7,12 +7,15 @@
 
 import * as harness from "./harness.js";
 import * as capability from "./capability.js";
-import { createMemoryRoute } from "./memory.js";
+import { createMemoryRoute, createHttpMemoryRoute } from "./memory.js";
 import { createEconomicRoute, resolveCredential } from "./economic.js";
 export * as harness from "./harness.js";
 export * as capability from "./capability.js";
 export { createMemoryRoute, createHttpMemoryRoute } from "./memory.js";
 export { createEconomicRoute, resolveCredential, CREDENTIAL_RESOLUTION_ORDER } from "./economic.js";
+// NOTE: resolveCredential/CREDENTIAL_RESOLUTION_ORDER are [KERNEL PROVIDER INTERFACE]
+// — the kernel's provider fallback chain. They are NOT the host's economic route
+// (which is lib/credential-resolve.js, marked own-implementation in source-of-truth.json).
 
 export const SUBSTRATE_ROUTES = Object.freeze({
   harness: "adapter contract + registry (host supplies adapters)",
@@ -25,14 +28,38 @@ function _ok(fn) {
   return typeof fn === "function";
 }
 
+/** Minimal callable shape each kernel route must provide. */
+const ROUTE_MINIMA = {
+  harness: { fns: ["createHarnessRegistry"], other: ["ADAPTER_CAPABILITIES"] },
+  capability: { fns: ["validatePackManifest", "resolvePackId"], other: [] },
+  memory: { fns: ["createMemoryRoute", "createHttpMemoryRoute"], other: [] },
+  economic: { fns: ["createEconomicRoute"], other: [] },
+};
+
 /** Per-route resolution report. All four are provided by this package. */
 export function kernelCapabilities() {
-  return {
+  const caps = {
     harness: { ok: _ok(harness.createHarnessRegistry) && Array.isArray(harness.ADAPTER_CAPABILITIES) },
     capability: { ok: _ok(capability.validatePackManifest) && _ok(capability.resolvePackId) },
-    memory: { ok: _ok(createMemoryRoute) },
-    economic: { ok: _ok(createEconomicRoute) && _ok(resolveCredential) },
+    memory: { ok: _ok(createMemoryRoute) && _ok(createHttpMemoryRoute) },
+    economic: { ok: _ok(createEconomicRoute) },
   };
+  for (const [route, required] of Object.entries(ROUTE_MINIMA)) {
+    const mod = route === "harness" ? harness : route === "capability" ? capability
+      : route === "memory" ? { createMemoryRoute, createHttpMemoryRoute }
+      : { createEconomicRoute };
+    const missing = [];
+    for (const name of required.fns) {
+      if (!_ok(mod[name])) missing.push(name);
+    }
+    for (const name of required.other) {
+      if (!mod[name]) missing.push(name);
+    }
+    if (missing.length) {
+      caps[route] = { ok: false, missing };
+    }
+  }
+  return caps;
 }
 
 /** Safe summary: no file paths, suitable for a public status surface. */

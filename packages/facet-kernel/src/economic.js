@@ -5,7 +5,11 @@
 // its own provider and the local turn must not depend on the managed one.
 // Credential resolution order is fixed; the host supplies the sources.
 
-/** The credential resolution chain (request → BYOK → line pool → service default). */
+/** The credential resolution chain (request → BYOK → line pool → service default).
+ *  [KERNEL PROVIDER INTERFACE] This is the kernel's provider credential chain,
+ *  NOT the host's user credential resolution (which lives in lib/credential-resolve.js).
+ *  Hosts must not depend on this for per-user credential lookup.
+ */
 export const CREDENTIAL_RESOLUTION_ORDER = Object.freeze([
   "request", // credential named on the request itself
   "byok", // tenant's own provider key
@@ -15,6 +19,8 @@ export const CREDENTIAL_RESOLUTION_ORDER = Object.freeze([
 
 /**
  * Pick the credential per the fixed chain.
+ * [KERNEL PROVIDER INTERFACE] Part of the kernel's provider fallback chain.
+ * NOT the host's user credential resolution.
  * @param {{ credential?: unknown } | null} request
  * @param {{ byok?: unknown, linePool?: unknown, serviceDefault?: unknown }} sources
  * @returns {{ kind: string, credential: unknown }}
