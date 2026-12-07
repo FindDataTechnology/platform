@@ -41,6 +41,12 @@ node scripts/check-release-lines.mjs --strict     # exit 0 才继续；2 = 双�
 node scripts/make-public-snapshot.mjs --init
 ```
 
+- **切快照前确认脚本不是旧版**：`--ref` 导出的是 ref 的已提交树，但脚本本身是你当前检出里的那份——共享 worktree 里的旧脚本会静默缺后来的
+  `EXCLUDE_PATHS`（曾因此漏排内部文档进公开仓）。脚本启动会打印
+  `script from branch '<分支>' ... EXCLUDE_PATHS entries: N`；切快照前先
+  `git -C <paas> branch --show-current` 应为 `gitee/main`（或干净 worktree），
+  且 N 与最新版本对不上就别出片。
+
 - 想从指定线出片而不动别人的检出：`--ref gitee/release/cell-session-persona`（脚本接受任意
   ref，`git archive` 导出的是已提交树，未提交改动不会进快照）。
 - 出片 sha 是**快照仓的 commit**，注释里同时写私仓真 sha。

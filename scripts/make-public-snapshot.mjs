@@ -68,6 +68,21 @@ const SKIP_GITLEAKS = args.includes("--skip-gitleaks");
 // stripping it to `release/x` resolves to nothing on a machine that has no such
 // local branch.
 const REF_SHA = execFileSync("git", ["rev-parse", `${REF}^{commit}`], { cwd: REPO_ROOT, encoding: "utf8" }).trim();
+
+// Self-visibility guard: the script runs from whatever branch the operator
+// happened to check out. A stale shared-worktree copy silently lacks newer
+// EXCLUDE_PATHS entries (the 2026-12-05 leak) while still cutting a tree. Print
+// both so the operator sees WHICH script is executing, not just which ref.
+const scriptBranch = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
+  cwd: REPO_ROOT,
+}).trim();
+const excludeBlock = readFileSync(fileURLToPath(import.meta.url), "utf8").match(/const EXCLUDE_PATHS = new Set\(\[([\s\S]*?)\]\);/);
+const excludeCount = excludeBlock
+  ? excludeBlock[1].split("\n").filter((l) => l.trim().startsWith('"')).length
+  : -1;
+console.error(
+  `[snapshot] script from branch '${scriptBranch}' (--ref ${REF}); this script declares ${excludeCount} EXCLUDE_PATHS entries`,
+);
 const DO_INIT = args.includes("--init");
 // --stack <repo>: commit ON TOP of that repo's main instead of creating a new
 // root. A routine re-publish wants this — it pushes as a fast-forward, so no
