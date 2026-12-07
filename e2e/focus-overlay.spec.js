@@ -106,11 +106,25 @@ async function addExtraServer(page, name = EXTRA_MCP) {
 }
 
 async function putOverlay(page, preset, overlay) {
-  const r = await page.request.put("/api/agent/overlay", {
-    data: { preset, ...(overlay === null ? { overlay: null } : { overlay }) },
-    timeout: 90_000,
-  });
-  return { status: r.status(), body: await r.json() };
+  // A PUT can land while the dsh child is still settling from the preceding
+  // pack install / preset switch: the server then refuses with
+  // "Cannot adjust resources while the agent is responding" — a correct guard,
+  // not a test failure. That transient (measured 2026-12-07 on the v9 CI run,
+  // shard 2, focus-overlay:207) must be retried, never asserted away.
+  for (let i = 0; ; i++) {
+    const r = await page.request.put("/api/agent/overlay", {
+      data: { preset, ...(overlay === null ? { overlay: null } : { overlay }) },
+      timeout: 90_000,
+    });
+    const body = await r.json().catch(() => ({}));
+    if (i < 6 && /while the agent is responding/i.test(String(body?.error ?? ""))) {
+      // Let the in-flight turn drain, then retry — a guard refusal is transient.
+      await waitForIdle(page, 30_000).catch(() => {});
+      await page.waitForTimeout(1500);
+      continue;
+    }
+    return { status: r.status(), body };
+  }
 }
 
 async function waitPresetInRoster(page, id) {
