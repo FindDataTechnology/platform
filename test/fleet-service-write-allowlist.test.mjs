@@ -9,6 +9,7 @@ import path from "node:path";
 import express from "express";
 import { createFleetDatabase, setFleetDatabase } from "../server/routes/fleets-db.js";
 import { createFleetRoutes } from "../server/routes/fleets.js";
+import { AUTH_EXEMPT_SERVICE } from "../server/auth.js";
 
 const TOKEN = "facet-service-token";
 
@@ -115,4 +116,14 @@ test("service DELETE does not widen to member/credential subroutes", async () =>
   } finally {
     await h.close();
   }
+});
+
+const gateExempt = (method, path) => AUTH_EXEMPT_SERVICE.some((e) => e.method === method && e.re.test(path));
+
+test("session gate exempts only the fleet-detail DELETE, not subroutes or other methods", () => {
+  assert.equal(gateExempt("DELETE", "/api/fleets/fl_svc"), true);
+  assert.equal(gateExempt("DELETE", "/api/fleets/fl_svc/members"), false);
+  assert.equal(gateExempt("DELETE", "/api/fleets/fl_svc/credentials/bench"), false);
+  assert.equal(gateExempt("GET", "/api/fleets/fl_svc"), false);
+  assert.equal(gateExempt("PUT", "/api/fleets/fl_svc"), false);
 });
