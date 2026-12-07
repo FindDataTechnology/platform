@@ -16,7 +16,7 @@ pack manifest SHALL 接受四个可选的模块集合：`instructions`（写入 
 #### Scenario: 四类模块都可声明并校验
 
 - **WHEN** 一个 pack 声明了 instructions、commands 各一条，rules 一条，subagents 一条
-- **THEN** publish 与 install 两处校验都通过，且条目落到订阅者 cell 的对应模块集合
+- **THEN** publish 与 install 两处校验都通过，且条目落到**声明了该 kinds 落点的宿主**对应模块集合；宿主未声明该 kinds 落点时，安装报告如实标注该 kinds 不支持并给出原因，MUST NOT 静默跳过
 
 #### Scenario: 指向未声明对象的引用被拒
 
