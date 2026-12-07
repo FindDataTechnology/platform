@@ -913,14 +913,14 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   // name any owner, so it is narrowed to an explicit verb allowlist AND the
   // caller must state the owner (x-facet-owner); requireOwnedFleet then still
   // enforces fleet.ownerEmail === that owner. Nothing wider than answer /
-  // start / pause — no execute-now, no dispatch, no member edits.
+  // start / pause / archive — no execute-now, no dispatch, no member edits.
   const SERVICE_WRITE_MATCHERS = [
     (req) => req.method === "POST" && /^\/[^/]+\/decisions\/[^/]+\/(approve|reject|reopen|amend)$/.test(req.path),
     (req) => req.method === "POST" && /^\/[^/]+\/start$/.test(req.path),
     (req) =>
       req.method === "PATCH" &&
       /^\/[^/]+$/.test(req.path) &&
-      ["active", "paused"].includes(req.body?.state) &&
+      ["active", "paused", "archived"].includes(req.body?.state) &&
       Object.keys(req.body ?? {}).every((k) => k === "state"),
   ];
   const serviceOwnerFor = (req) => {
