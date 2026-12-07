@@ -64,6 +64,19 @@ function cookieFor(email, groups = []) {
   return `paas_session=${signSession({ email, groups, iat: now, exp: now + 3600 }, SESSION_SECRET)}`;
 }
 
+// /api/auth/me answers from verified headers and boots the caller's cell in the
+// BACKGROUND; a role write issued right after must not out-run that boot (the
+// gateway derives the write target from the registered cell, which is absent
+// until ensure() lands).
+async function waitCellKnown(gw) {
+  for (let i = 0; i < 200; i++) {
+    const h = await gw.call("/healthz");
+    if (h.status === 200 && h.json?.cells > 0) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error("cell never became known to the gateway");
+}
+
 // Minimal OIDC discovery: createLogtoAuth fetches it once at boot and then
 // verifies session cookies locally, so this is all the gateway needs.
 async function startStubOidc() {
@@ -205,6 +218,7 @@ test("hosted: self-service role write lands in the gateway store and rides the h
     const before = await gw.call("/api/auth/me", { cookie: dana });
     assert.equal(before.status, 200, "the cell must answer for the signed-in user; body=" + before.text.slice(0,300));
     assert.equal(before.json.roles.primary, "standard", "a fresh user starts on the default role");
+    await waitCellKnown(gw);
 
     // The write the onboarding route performs, with the cell's OWN credential.
     // No email in the body: the gateway derives the target from the token.
@@ -362,6 +376,7 @@ test("hosted: a legacy shared master cannot name an actor, and the flag spares t
     const before = await gw.call("/api/auth/me", { cookie: victim });
     assert.equal(before.status, 200, before.text.slice(0, 300));
     const baseline = before.json.roles.primary;
+    await waitCellKnown(gw);
 
     // The flaw: the shared master names no actor, so taking the target from
     // body.email lets any holder of that one secret impersonate any user.
