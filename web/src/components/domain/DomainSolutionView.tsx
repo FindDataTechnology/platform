@@ -4,7 +4,7 @@
 // Pages own data loading, routing and the back link; this file owns the shape.
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { packLabels, cardEvidenceState, packHref, domainTrialPrompt, readVerdict, verdictView, type Domain, type Surface } from "@/lib/domainsRender";
+import { packLabels, cardEvidenceState, packHref, domainTrialPrompt, readVerdict, verdictView, employerAnchorKind, type Domain, type Surface } from "@/lib/domainsRender";
 
 const DEMO = "https://demo.finddatatech.cloud";
 const SHOT_VERSION = "20261130";
@@ -103,6 +103,59 @@ function Block({ title, className = "", children }: { title: string; className?:
       <h2 className="mb-4 text-[1.02rem] font-semibold tracking-tight text-foreground">{title}</h2>
       {children}
     </section>
+  );
+}
+
+// 2.3 (onboard-commitment-market-solution): employer attestation. The live
+// read belongs to the commitment probe (3.1); until it is wired this block
+// states the reading discipline and refuses brand-name anchors. It never
+// prints a result it does not have.
+function EmployerAttestationBlock({ zh }: { zh: boolean }) {
+  const [anchor, setAnchor] = useState("");
+  const kind = anchor.trim() ? employerAnchorKind(anchor) : null;
+  const rejected = kind === "rejected";
+  const limitations = zh
+    ? ["检索基于标题匹配，不是全量语义检索", "语料是存量快照，增量爬取已暂停，覆盖窗口有已知缺口", "文书隐名导致假阴性；零命中不能反过来证明「没有争议」"]
+    : ["Search is title-matched, not semantic over the full corpus", "The corpus is a frozen snapshot; incremental crawling is paused", "Anonymised rulings cause false negatives; a miss never proves there is no dispute"];
+  const states = zh
+    ? [["命中", "列出条目与条数"], ["零命中", "检索成功、无命中"], ["通道不可用", "通道不可用：<失败分类>"]]
+    : [["Hit", "List the entries and their count"], ["No hit", "Search succeeded, no hits"], ["Channel unavailable", "Channel unavailable: <failure class>"]];
+  const wages = zh
+    ? [["urban_unit", "城镇单位就业人员平均工资"], ["urban_on_post", "在岗职工平均工资"]]
+    : [["urban_unit", "Urban unit employees"], ["urban_on_post", "On-post staff"]];
+  return (
+    <Block title={zh ? "雇主核验" : "Employer attestation"} className="lg:col-span-7">
+      <div data-testid="domain-employer" className="flex flex-col gap-3 text-[0.9rem] leading-7">
+        <div>
+          <span className="mb-1.5 block font-mono text-[0.66rem] uppercase tracking-[0.1em] text-muted-foreground">{zh ? "主体锚：统一社会信用代码或企业法律全称" : "Anchor: unified social credit code or legal entity name"}</span>
+          <div className="flex flex-wrap gap-2">
+            <input
+              data-testid="employer-anchor"
+              value={anchor}
+              onChange={(e) => setAnchor(e.target.value)}
+              placeholder={zh ? "例如 91440300708461136T 或 华为技术有限公司" : "e.g. 91440300708461136T or a full legal name"}
+              className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-[0.86rem]"
+            />
+            <button type="button" className="rounded-lg border border-border px-4 py-2 text-[0.86rem] hover:border-primary/60">{zh ? "核验" : "Verify"}</button>
+          </div>
+          {rejected ? (
+            <p data-testid="employer-anchor-rejected" className="mt-1.5 text-[0.82rem] text-red-600">{zh ? "不接受品牌名：请改用统一社会信用代码或企业法律全称" : "Brand names are not accepted: use a credit code or a full legal name"}</p>
+          ) : kind ? (
+            <p className="mt-1.5 text-[0.82rem] text-muted-foreground">{zh ? "入口已通过格式检查；工具面待复测，本块不代替核验结论。" : "Anchor accepted; the tool surface awaits a re-run. This block does not stand in for a verdict."}</p>
+          ) : null}
+        </div>
+        <ul data-testid="employer-states" className="list-disc pl-5 text-muted-foreground">
+          {states.map(([k, v]) => <li key={k}><span className="font-mono text-[0.72rem] uppercase tracking-[0.08em] text-foreground">{k}</span> · {v}</li>)}
+        </ul>
+        <ul data-testid="employer-limits" className="list-disc pl-5 text-muted-foreground">
+          {limitations.map((l) => <li key={l}>{l}</li>)}
+        </ul>
+        <div data-testid="employer-wage" className="grid gap-1">
+          <span className="font-mono text-[0.66rem] uppercase tracking-[0.1em] text-muted-foreground">{zh ? "薪资两口径分列，不合并" : "Two salary calibers, never merged"}</span>
+          {wages.map(([k, v]) => <p key={k}><code className="font-mono text-[0.76rem]">{k}</code> · {v}</p>)}
+        </div>
+      </div>
+    </Block>
   );
 }
 
@@ -606,6 +659,8 @@ export function DomainSolutionView({
             </div>
           </Block>
         ) : null}
+
+        {d.id === "commitment-market" ? <EmployerAttestationBlock zh={zh} /> : null}
 
         {ex?.turns?.length ? (
           <Block title={t("domainsPage.detail.realRunBlock")} className="lg:col-span-7">

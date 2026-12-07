@@ -325,3 +325,13 @@ export function verdictView(v: SolutionVerdict, zh: boolean): { label: string; t
   if (v.state === "fail") return { label: zh ? "未通过" : "Failed", tone: "fail" };
   return { label: zh ? "不能判定" : "Undecidable", tone: "undecidable" };
 }
+
+/** 2.3 (employer translation): an employer anchor must be a unified social
+ *  credit code or a legal entity name. A brand name ("腾讯") does not anchor a
+ *  company, so the UI rejects it instead of running a fuzzy search. */
+export function employerAnchorKind(raw: string): "credit_code" | "legal_name" | "rejected" {
+  const v = raw.trim();
+  if (/^[0-9A-HJ-NPQRTUWXY]{18}$/.test(v)) return "credit_code";
+  if (v.length >= 4 && /(公司|企业|事务所|中心|集团|合作社|研究院|大学|医院|协会|基金会)$/.test(v)) return "legal_name";
+  return "rejected";
+}

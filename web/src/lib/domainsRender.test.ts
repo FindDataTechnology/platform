@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { groupDomains, domainById, domainTrialPrompt, evidenceState, backingKind, packLabels, cardEvidenceState, packHref, filterDomains, filterBuckets, coverageStats, readVerdict, verdictView, type DomainPayload } from "./domainsRender.ts";
+import { groupDomains, domainById, domainTrialPrompt, evidenceState, backingKind, packLabels, cardEvidenceState, packHref, filterDomains, filterBuckets, coverageStats, readVerdict, verdictView, employerAnchorKind, type DomainPayload } from "./domainsRender.ts";
 
 const payload: DomainPayload = {
   lines: [
@@ -311,4 +311,12 @@ test("domainTrialPrompt: zh always takes prompt", () => {
 test("domainTrialPrompt: a missing demo yields empty", () => {
   assert.equal(domainTrialPrompt(null, "en"), "");
   assert.equal(domainTrialPrompt(undefined, "zh"), "");
+});
+
+// 2.3 (onboard-commitment-market-solution): a brand name is not an anchor.
+test("employerAnchorKind accepts credit codes and legal names, rejects brands", () => {
+  assert.equal(employerAnchorKind("91440300708461136T"), "credit_code");
+  assert.equal(employerAnchorKind(" 华为技术有限公司 "), "legal_name");
+  assert.equal(employerAnchorKind("腾讯"), "rejected");
+  assert.equal(employerAnchorKind(""), "rejected");
 });
