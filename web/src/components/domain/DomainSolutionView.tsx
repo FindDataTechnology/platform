@@ -472,7 +472,7 @@ export function DomainSolutionView({
       ) : null}
 
       {dossier?.boundary ? (
-        <section className="mt-8 border-l-2 border-border pl-5" data-testid="domain-boundary-declaration">
+        <section className="mt-8 rounded-md border border-border bg-muted/30 p-5" data-testid="domain-boundary-declaration">
           <h2 className="font-mono text-[0.66rem] uppercase tracking-[0.12em] text-muted-foreground">{t("domainsPage.detail.boundary.title")}</h2>
           <ul className="mt-2 list-disc pl-5 text-[0.92rem] leading-7 text-muted-foreground">
             {(["noJobList", "noResumeMatch", "noAts", "noLiability", "noGuaranteedHire", "trialTrio"] as const).map((key) => (
