@@ -184,7 +184,8 @@ export function createRoleGuidanceRoutes(app, ctx = null, { mount = "/api/fleets
           : typeof t.presetId === "string" ? t.presetId
           : null)
         : (m?.agentRef ?? m?.preset ?? m?.agentId ?? null);
-      return { agentId: targetId, memberRef: m?.id ?? null, title: m?.title ?? null };
+      // 岗位标识与归属面同源：真实 manifest 只有 `ref`，取 id 会一路 null。
+      return { agentId: targetId, memberRef: m?.ref ?? m?.id ?? null, title: m?.title ?? null };
     }).filter((a) => a.agentId);
     return res.json({
       fleetId: o.fleet.id,

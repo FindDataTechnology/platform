@@ -803,6 +803,19 @@ function repairsFor(db, fleetId, members, { windowMs = 24 * 3600_000, now = Date
   return updates.length ? { ok: true, updates } : null;
 }
 
+// Whose inventory does the owner overview present? (surface-facet-org-in-owner-
+// overview 4.3.) A hosted cell is single-owner: the cell is the tenant, and the
+// gateway/admin callers that sample or probe it authenticate with their own
+// mailbox. Reading the supply-domain org (and the cell DB) for that caller
+// returned THEIR personal teams — measured 2026-12-08: an operator identity read
+// facet as themselves and the board froze at their 4 teams while the tenant had
+// 88 cell fleets + 5 org teams. The tenant is the inventory owner; self-hosted
+// (no cellUserEmail) keeps the caller's identity.
+export function ownerInventoryEmail(ctx, user) {
+  const cellOwner = String(ctx?.cellUserEmail || "").trim();
+  return cellOwner || String(user?.email || "").trim();
+}
+
 // Two-domain owner inventory (unified-owner-inventory / surface-facet-org-in-owner-
 // overview 2.1): the overview lists the union of this cell's fleets and the supply
 // domain's self-held teams. Same-source rows (owner + source pack) merge into one;
@@ -2001,10 +2014,13 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         return res.status(403).json({ error: "Admin group or cell ownership required" });
       }
       const db = getFleetDatabase();
+      // Both reads below answer for ONE owner (see ownerInventoryEmail): the
+      // tenant of this cell, not whichever operator identity the gateway used.
+      const inventoryOwner = ownerInventoryEmail(ctx, user);
       // Supply domain (unified-owner-inventory): a self-held org team that was
       // never cast into this cell still belongs to the owner's inventory. Never
       // let this read fail the whole overview — it degrades to a named source.
-      const facetOrg = await fetchCachedFacetOrg(user.email);
+      const facetOrg = await fetchCachedFacetOrg(inventoryOwner);
       const clip = (s, n) =>
         typeof s === "string" ? (s.length > n ? s.slice(0, Math.max(0, n - 1)) + "…" : s) : (s ?? null);
       // One catalog merge + one job list for the whole projection: this route
@@ -2014,7 +2030,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const jobs = cron.listJobs();
       const model = modelCtx();
       const fleets = db
-        .listFleets({ ownerEmail: user.email });
+        .listFleets({ ownerEmail: inventoryOwner });
       // The projection walks every member of every fleet; keep the sampled
       // ceiling but say so out loud (fix-fleets-overview-truncation). A silent
       // slice(0,50) made 51..N invisible to the anomaly judge while the header
@@ -2150,6 +2166,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         truncated: cellTruncated,
         fleets: merged.fleets,
         sources: merged.sources,
+        owner: inventoryOwner,
       });
     } catch (err) {
       console.error("[fleets] overview error:", err.message);
