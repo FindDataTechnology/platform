@@ -139,6 +139,38 @@ test("agent-authored skill in .claude/skills/ survives re-materialize", () => {
   }
 });
 
+test("re-materialize deletes only platform-listed skill dirs; agent-owned dir survives and manifest stays platform-only", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "fdm-skill-reverse-"));
+  try {
+    const entry1 = entryWith({ skills: ["pack-shared/SKILL.md"] });
+    const spec1 = materializeAcpWorkspace({
+      homeRoot: dir, agentKey: "k1", entry: entry1,
+      skillContents: { "pack-shared/SKILL.md": "# Pack skill" },
+      harnessName: "acp-claude-code", log: quietLog,
+    });
+    // Agent-authored skill: never listed in the platform manifest.
+    const agentDir = path.join(spec1.workspace, ".claude", "skills", "my-custom-skill");
+    mkdirSync(agentDir, { recursive: true });
+    writeFileSync(path.join(agentDir, "SKILL.md"), "# Mine");
+
+    // Re-materialize with the platform skill dropped from the descriptor.
+    const entry2 = entryWith({ skills: [] });
+    const spec2 = materializeAcpWorkspace({
+      homeRoot: dir, agentKey: "k1", entry: entry2, skillContents: {},
+      harnessName: "acp-claude-code", log: quietLog,
+    });
+    const packDir = path.join(spec2.workspace, ".claude", "skills", "pack-shared");
+    assert.equal(existsSync(packDir), false, "platform-listed dir removed on re-materialize");
+    assert.ok(existsSync(path.join(agentDir, "SKILL.md")), "agent-owned non-listed dir survives");
+    const manifestPath = path.join(spec2.workspace, ".claude", "skills", ".facet-skills.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    assert.deepEqual(manifest, [], "manifest lists only platform dirs, now empty");
+    assert.ok(!manifest.includes("my-custom-skill"), "agent dir is never registered in the manifest");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("old-shape CLAUDE.md (no marker) migrates to block form on first materialize", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "fdm-migrate-"));
   try {
