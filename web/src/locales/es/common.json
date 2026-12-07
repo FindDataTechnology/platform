@@ -4783,7 +4783,8 @@
       "stale": "Pendiente de reverificar",
       "web": "Abrir",
       "none": "Sin entrada pública",
-      "unknown": "Acceso desconocido"
+      "unknown": "Acceso desconocido",
+      "auth": "Inicia sesión para usarlo"
     },
     "errorLoad": "El catálogo de dominios no está disponible ahora mismo.",
     "notFound": "Dominio no encontrado.",
