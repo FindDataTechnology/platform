@@ -35,6 +35,7 @@ import { createInterface } from "node:readline";
 import { isAbsolute, join, dirname } from "node:path";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { unsupportedCapability } from "./adapter.js";
+import { normalizePermissionRequest } from "../acp-permission-policy.js";
 
 const HANDSHAKE_TIMEOUT_MS = 30_000;
 const STOP_GRACE_MS = 3_000;
@@ -229,7 +230,17 @@ export class AcpHarnessAdapter {
       const options = Array.isArray(msg.params?.options) ? msg.params.options : [];
       this.#permissionRequestSeen = true;
       const toolCall = msg.params?.toolCall ?? {};
-      const req = { name: toolCall.name, kind: toolCall.kind, title: toolCall.title };
+      // claude-code-acp 0.16.2 sends only { toolCallId, rawInput, title } here —
+      // no `name`, no `kind` (verified on runner sha-1f90c40: a public-facing
+      // `printf hi` arrived as title "`printf hi`" and the policy, which keys on
+      // name/kind, answered allow_always). Recover the structured identity from
+      // the `session/update` tool_call we already saw for this id, then from the
+      // title format. Without this the gate is present but can never fire.
+      const remembered = toolCall.toolCallId ? this.#toolMeta.get(toolCall.toolCallId) : null;
+      const req = normalizePermissionRequest(
+        { name: toolCall.name, kind: toolCall.kind, title: toolCall.title },
+        remembered ?? null,
+      );
       // Policy-driven decision: agent's own strategy, not a global env switch.
       // When no policy is injected, fall back to the legacy behavior.
       let verdict;
@@ -259,9 +270,28 @@ export class AcpHarnessAdapter {
   #onUpdate(params) {
     const sessionId = params?.sessionId;
     const update = params?.update;
+    // Remember tool-call identity: the ACP permission request for the same
+    // toolCallId often omits name/kind, but the tool_call notification carries
+    // them (kind: execute / read / edit / search).
+    if (update && (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update")) {
+      const id = update.toolCallId;
+      if (id) {
+        this.#toolMeta.set(id, {
+          name: update.name ?? this.#toolMeta.get(id)?.name ?? null,
+          kind: update.kind ?? this.#toolMeta.get(id)?.kind ?? null,
+          title: update.title ?? this.#toolMeta.get(id)?.title ?? null,
+        });
+        if (this.#toolMeta.size > 200) {
+          const oldest = this.#toolMeta.keys().next().value;
+          if (oldest !== undefined) this.#toolMeta.delete(oldest);
+        }
+      }
+    }
     const collector = sessionId ? this.#turnCollectors?.get(sessionId) : null;
     collector?.(update);
   }
+
+  #toolMeta = new Map(); // toolCallId → { name, kind, title }
 
   #turnCollectors = new Map(); // acp session id → update collector
 
