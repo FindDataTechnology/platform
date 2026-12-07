@@ -7177,4 +7177,16 @@
     "unclaimed": "(fr) unclaimed",
     "wip": "(fr) in progress"
   }
+,
+  "recruitmentProvenance": {
+    "manualPaste": "Collage manuel, intégration non officielle",
+    "localTool": "Outil local, intégration non officielle ; le risque lié au compte est assumé par l'utilisateur",
+    "anchorRequired": "Ancrage de l'entité requis",
+    "gatedApi": "Autorisation d'entreprise requise",
+    "source": "Source",
+    "mode": "Mode",
+    "capturedAt": "Capturé le",
+    "companyAnchor": "Ancrage de l'entité",
+    "sourceTool": "Outil local"
+  }
 }

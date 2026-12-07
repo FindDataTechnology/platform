@@ -7177,4 +7177,16 @@
     "unclaimed": "unclaimed",
     "wip": "in progress"
   }
+,
+  "recruitmentProvenance": {
+    "manualPaste": "Manual paste, unofficial integration",
+    "localTool": "Local tool, unofficial integration; account risk is borne by the user",
+    "anchorRequired": "Legal entity anchor required",
+    "gatedApi": "Enterprise authorization required",
+    "source": "Source",
+    "mode": "Mode",
+    "capturedAt": "Captured at",
+    "companyAnchor": "Entity anchor",
+    "sourceTool": "Local tool"
+  }
 }

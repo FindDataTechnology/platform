@@ -7177,4 +7177,16 @@
     "unclaimed": "未认领",
     "wip": "进行中"
   }
+,
+  "recruitmentProvenance": {
+    "manualPaste": "手动粘贴，非官方接入",
+    "localTool": "本地工具，非官方接入，账号风险由用户承担",
+    "anchorRequired": "需主体锚",
+    "gatedApi": "需企业授权",
+    "source": "来源",
+    "mode": "模式",
+    "capturedAt": "采集时间",
+    "companyAnchor": "主体锚",
+    "sourceTool": "本地工具"
+  }
 }

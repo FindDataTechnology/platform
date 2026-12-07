@@ -7177,4 +7177,16 @@
     "unclaimed": "(es) unclaimed",
     "wip": "(es) in progress"
   }
+,
+  "recruitmentProvenance": {
+    "manualPaste": "Pegado manual, integración no oficial",
+    "localTool": "Herramienta local, integración no oficial; el usuario asume el riesgo de la cuenta",
+    "anchorRequired": "Se requiere anclaje de entidad jurídica",
+    "gatedApi": "Se requiere autorización empresarial",
+    "source": "Fuente",
+    "mode": "Modo",
+    "capturedAt": "Capturado el",
+    "companyAnchor": "Anclaje de entidad",
+    "sourceTool": "Herramienta local"
+  }
 }

@@ -7177,4 +7177,16 @@
     "unclaimed": "(ja) unclaimed",
     "wip": "(ja) in progress"
   }
+,
+  "recruitmentProvenance": {
+    "manualPaste": "手動貼り付け、非公式連携",
+    "localTool": "ローカルツール、非公式連携、アカウントリスクはユーザーが負担します",
+    "anchorRequired": "法人主体アンカーが必要",
+    "gatedApi": "企業認証が必要",
+    "source": "ソース",
+    "mode": "モード",
+    "capturedAt": "取得時刻",
+    "companyAnchor": "主体アンカー",
+    "sourceTool": "ローカルツール"
+  }
 }

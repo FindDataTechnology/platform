@@ -8,16 +8,20 @@ import { RecruitmentJobCard, type RecruitmentJob } from "@/components/recruitmen
 import { RecruitmentApplyModal, type RecruitmentApplyPayload } from "@/components/recruitment/RecruitmentApplyModal";
 import { RecruitmentResult, type Outcome } from "@/components/recruitment/RecruitmentResult";
 import { DeviceStatusPanel, type RecruitmentDevice } from "@/components/recruitment/DeviceStatusPanel";
+import { RecruitmentSourceMeta } from "@/components/recruitment/RecruitmentSourceMeta";
+import type { RecruitmentSourceMeta as SourceMeta } from "@/lib/recruitmentSourceCopy";
 import { deviceOnlineAt } from "@/lib/recruitmentGate";
 
 interface SourcesState {
   writeEnabled: boolean;
   sources: Record<string, boolean>;
+  meta: SourceMeta[];
 }
 
 interface RecruitmentData {
   writeEnabled: boolean;
   sources: Record<string, boolean>;
+  sourceMeta: SourceMeta[];
   jobPostings: RecruitmentJob[];
   device: RecruitmentDevice | null;
   wired: boolean;
@@ -27,8 +31,21 @@ function readSources(raw: string): SourcesState | null {
   try {
     const d = JSON.parse(raw);
     const sources: Record<string, boolean> = {};
-    for (const s of d.sources ?? []) sources[s.source] = s.enabled === true;
-    return { writeEnabled: d.writeEnabled === true, sources };
+    const rawSources: Record<string, unknown>[] = Array.isArray(d.sources) ? d.sources : [];
+    const text = (v: unknown) => (typeof v === "string" ? v : null);
+    const meta: SourceMeta[] = rawSources
+      .filter((s) => s.capture_mode || s.captured_at || s.company_anchor || s.source_tool || s.status === "gated")
+      .map((s) => ({
+        source: text(s.source),
+        captureMode: text(s.capture_mode),
+        capturedAt: text(s.captured_at),
+        companyAnchor: text(s.company_anchor),
+        sourceTool: text(s.source_tool),
+        sourceToolVersion: text(s.source_tool_version),
+        officialApiGated: s.official_api_gated === true || s.status === "gated",
+      }));
+    for (const s of rawSources) sources[text(s.source) ?? ""] = s.enabled === true;
+    return { writeEnabled: d.writeEnabled === true, sources, meta };
   } catch {
     return null;
   }
@@ -50,7 +67,7 @@ export function RecruitmentPage() {
         if (cancelled) return;
         if (sources.status === "rejected" && postings.status === "rejected" && device.status === "rejected") {
           // 后端未部署：如实显示未接线，不装数据。
-          setData({ writeEnabled: false, sources: {}, jobPostings: [], device: null, wired: false });
+          setData({ writeEnabled: false, sources: {}, sourceMeta: [], jobPostings: [], device: null, wired: false });
           return;
         }
         const s: SourcesState | null = sources.status === "fulfilled" ? readSources(JSON.stringify(sources.value)) : null;
@@ -59,13 +76,14 @@ export function RecruitmentPage() {
         setData({
           writeEnabled: s?.writeEnabled ?? false,
           sources: s?.sources ?? {},
+          sourceMeta: s?.meta ?? [],
           jobPostings: p,
           device: d ?? null,
           wired: sources.status === "fulfilled" && postings.status === "fulfilled" && device.status === "fulfilled",
         });
       })
       .catch(() => {
-        if (!cancelled) setData({ writeEnabled: false, sources: {}, jobPostings: [], device: null, wired: false });
+        if (!cancelled) setData({ writeEnabled: false, sources: {}, sourceMeta: [], jobPostings: [], device: null, wired: false });
       });
     return () => {
       cancelled = true;
@@ -108,6 +126,11 @@ export function RecruitmentPage() {
           </p>
         ) : null}
       </header>
+
+      {/* §6.1：方案页来源声明，四块仅在数据存在时渲染；此处不列岗位、不挂平台 logo。 */}
+      {data?.sourceMeta.map((m) => (
+        <RecruitmentSourceMeta key={m.source ?? "source"} {...m} />
+      ))}
 
       <DeviceStatusPanel device={data?.device ?? null} onRevoke={onRevoke} />
 

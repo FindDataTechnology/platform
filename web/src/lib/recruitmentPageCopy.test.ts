@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { recruitmentSourceNotices } from "./recruitmentSourceCopy.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (rel: string) => readFileSync(join(here, rel), "utf8");
@@ -35,4 +36,40 @@ test("result view never claims submitted for unknown (7.3)", () => {
 test("job card gates the apply button on offline startup command (7.1)", () => {
   assert.ok(CARD.includes("fd-recruitment-bridge run"));
   assert.ok(CARD.includes("本机执行器离线"));
+});
+
+const FOUR_STATES = {
+  manualPaste: "手动粘贴，非官方接入",
+  localTool: "本地工具，非官方接入，账号风险由用户承担",
+  anchorRequired: "需主体锚",
+  gatedApi: "需企业授权",
+};
+const localeKeys = (name: string) => JSON.parse(read(join("..", "locales", name, "common.json"))).recruitmentProvenance;
+
+test("6.1 four exact disclosure states exist in every locale", () => {
+  const zh = localeKeys("zh-CN");
+  for (const [key, wording] of Object.entries(FOUR_STATES)) assert.equal(zh[key], wording, `zh-CN.${key}`);
+  for (const name of ["en", "zh-CN", "ja", "fr", "es"]) {
+    const block = localeKeys(name);
+    for (const key of Object.keys(FOUR_STATES)) assert.ok(block[key]?.trim(), `${name}.${key} missing`);
+  }
+});
+
+test("6.1 notice mapping fires on real field values and never claims authorization", () => {
+  assert.deepEqual(recruitmentSourceNotices({ captureMode: "manual_paste" }), ["manualPaste"]);
+  assert.deepEqual(recruitmentSourceNotices({ captureMode: "local_mcp" }), ["localTool"]);
+  assert.deepEqual(recruitmentSourceNotices({ captureMode: "local_cli", companyAnchor: "unresolved" }), [
+    "localTool",
+    "anchorRequired",
+  ]);
+  assert.deepEqual(recruitmentSourceNotices({ officialApiGated: true }), ["gatedApi"]);
+  assert.deepEqual(recruitmentSourceNotices({ captureMode: "official_api" }), []);
+});
+
+test("6.1 card and page render the provenance blocks; no hardcoded disclosure", () => {
+  assert.ok(CARD.includes("RecruitmentSourceMeta"));
+  assert.ok(!CARD.includes("本地工具，非官方接入"));
+  const page = read("../pages/RecruitmentPage.tsx");
+  assert.ok(page.includes("<RecruitmentSourceMeta"));
+  assert.ok(page.includes("captured_at") && page.includes("company_anchor"));
 });

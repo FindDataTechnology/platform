@@ -4,8 +4,10 @@
 
 import { Button } from "@/components/ui/button";
 import { canShowApplyButton, applyButtonDisabledReason } from "@/lib/recruitmentGate";
+import { RecruitmentSourceMeta } from "@/components/recruitment/RecruitmentSourceMeta";
+import type { RecruitmentSourceMeta as SourceMeta } from "@/lib/recruitmentSourceCopy";
 
-export interface RecruitmentJob {
+export interface RecruitmentJob extends SourceMeta {
   id: string;
   title: string;
   company: string;
@@ -63,8 +65,15 @@ export function RecruitmentJobCard({ job, deviceOnline, writeEnabled, sourceEnab
           )}
         </div>
       )}
-      {/* 来源徽标下的非官方提示：本地工具、非官方接入。完整风险披露在确认弹窗。 */}
-      <p className="text-xs text-muted-foreground">本地工具，非官方接入（账号风险由用户承担）</p>
+      <RecruitmentSourceMeta
+        source={job.source}
+        captureMode={job.captureMode}
+        capturedAt={job.capturedAt}
+        companyAnchor={job.companyAnchor}
+        sourceTool={job.sourceTool}
+        sourceToolVersion={job.sourceToolVersion}
+        officialApiGated={job.officialApiGated}
+      />
     </article>
   );
 }
