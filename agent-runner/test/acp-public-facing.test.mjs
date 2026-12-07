@@ -167,6 +167,9 @@ await withMintServer(async (mintUrl) => {
     hostToken: "ht",
   };
   const fleetRows = (rows) => rows.filter((r) => r.name === "fleet" || r.name === "fleet-architect");
+  // `report_status`（报数工具）只由 `fleet` 这一路卫星桥声明（server/fleet-mcp.js TOOLS）；
+  // ACP 子进程的 tools/list 聚合所挂 MCP server，故挂不上 `fleet` 行 ⇒ tools/list 列不出 report_status。
+  const reportStatusServer = (rows) => rows.filter((r) => r.name === "fleet");
 
   await test("private ACP spawn carries both fleet bridge rows, http-shaped, with the deployer owner", async () => {
     const rows = await spawnRows({ publicFacing: false, harness: "acp-claude-code", fleetBridge: bridgeHandle });
@@ -179,11 +182,15 @@ await withMintServer(async (mintUrl) => {
     assert.equal(hdr("x-fleet-bridge-base"), bridgeHandle.base);
     assert.equal(hdr("x-fleet-bridge-token"), "tok");
     assert.equal(hdr("x-fleet-host-token"), "ht");
+    // 私有岗挂上 `fleet` 桥 ⇒ tools/list 才可能出现 report_status。
+    assert.equal(reportStatusServer(rows).length, 1, "private ACP 应挂 report_status 所在的 fleet 桥");
   });
 
   await test("public-facing ACP spawn omits the fleet bridge rows (same rule as dsh)", async () => {
     const rows = await spawnRows({ publicFacing: true, harness: "acp-claude-code", fleetBridge: bridgeHandle });
     assert.equal(fleetRows(rows).length, 0);
+    // 负例（fleet-tools §4.2）：public-facing 岗位不挂 `fleet` 桥 ⇒ tools/list 不含 report_status。
+    assert.equal(reportStatusServer(rows).length, 0, "public-facing ACP 的 tools/list 不得出现 report_status 所在的 fleet 桥");
   });
 
   await test("no fleet bridge configured ⇒ no fleet rows", async () => {
