@@ -132,3 +132,40 @@ test("setAgentFleetPost leaves a non-proxied entry's url untouched", async () =>
   assert.equal(seen[0].url, "http://10.0.0.5:9000/");
   assert.equal(seen[0].is_proxied, undefined, "no proxy flags invented");
 });
+
+test("writableEntryPayload falls back to proxy_pass_url when GET hides proxy_target_url", async () => {
+  // Live shape (registry GIT 2026-12-08): url = public gateway display url,
+  // proxy_target_url = null, proxy_pass_url = the runner's executor address.
+  const entry = {
+    path: PATH,
+    url: "https://mcp.example.test/agent" + PATH + "/",
+    proxy_target_url: null,
+    proxy_pass_url: "http://10.0.0.5:8833",
+    is_proxied: false,
+    metadata: { persona: "test-agent" },
+    supported_protocol: "a2a",
+  };
+  let putBody = null;
+  const entries = new Map([
+    ["GET /api/agents" + PATH, { ok: true, status: 200, json: async () => ({ ...entry }) }],
+    ["PUT /api/agents" + PATH, {
+      ok: true, status: 200,
+      json: async () => ({}),
+    }],
+  ]);
+  const fetchImpl = async (url, opts = {}) => {
+    if ((opts.method || "GET") === "PUT") putBody = JSON.parse(opts.body);
+    const key = `${opts.method || "GET"} ${url}`;
+    if (entries.has(key)) return entries.get(key);
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  await setAgentFleetPost({
+    registryUrl: REGISTRY, token: TOKEN, fetchImpl,
+    agentPath: PATH,
+    fleetPost: { fleetId: "fleet_1", memberId: "m_1", persona: "test-agent" },
+  });
+  assert.equal(putBody.url, "http://10.0.0.5:8833", "backend written, not the gateway display url");
+  assert.equal(putBody.proxy_target_url, "http://10.0.0.5:8833");
+  assert.equal(putBody.is_proxied, true);
+  assert.deepEqual(putBody.metadata.fleet_post, { fleetId: "fleet_1", memberId: "m_1", persona: "test-agent" });
+});
