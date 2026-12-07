@@ -234,3 +234,75 @@ test("2.4 inputRequestOwnerOf: descriptor deployer first, deployment email as th
   // Blank strings are "no value", not an owner.
   assert.equal(inputRequestOwnerOf({ deployer_email: "   " }, { inputRequestMcpOwner: "" }), "");
 });
+
+// ── acp-harness-execute-rollout 3.2: layout-driven landing for the second ────
+// harnesses (the landing spots come from the catalog install facet, so the
+// matcher has no per-harness branch — these tests prove the generalization).
+
+test("3.2 codex lands persona in AGENTS.md and skills under .codex/skills", () => {
+  const root = mkdtempSync(path.join(tmpRoot, "codex-"));
+  const spec = materializeAcpWorkspace({
+    homeRoot: root,
+    agentKey: "packs-p1-a1",
+    entry: entryFixture(),
+    skillContents: skills,
+    harnessName: "codex",
+    log: { log() {}, warn() {}, error() {} },
+  });
+  assert.equal(spec.layout, "instructions-file", "codex uses the catalog-driven instructions-file layout family");
+  assert.deepEqual(spec.unmapped, []);
+  const persona = readFileSync(path.join(spec.workspace, "AGENTS.md"), "utf8");
+  assert.match(managedBody(persona), /你是探针代理。/);
+  assert.ok(!existsSync(path.join(spec.workspace, "CLAUDE.md")), "codex must not get a claude file");
+  for (const name of ["alpha", "beta"]) {
+    assert.ok(existsSync(path.join(spec.workspace, ".codex", "skills", name, "SKILL.md")), `${name} skill under .codex`);
+  }
+});
+
+test("3.2 gemini-cli lands persona in GEMINI.md and skills under .gemini/skills", () => {
+  const root = mkdtempSync(path.join(tmpRoot, "gemini-"));
+  const spec = materializeAcpWorkspace({
+    homeRoot: root,
+    agentKey: "packs-p1-a1",
+    entry: entryFixture(),
+    skillContents: skills,
+    harnessName: "gemini-cli",
+    log: { log() {}, warn() {}, error() {} },
+  });
+  assert.deepEqual(spec.unmapped, []);
+  assert.match(managedBody(readFileSync(path.join(spec.workspace, "GEMINI.md"), "utf8")), /你是探针代理。/);
+  assert.ok(existsSync(path.join(spec.workspace, ".gemini", "skills", "alpha", "SKILL.md")));
+});
+
+test("3.2 opencode lands persona in AGENTS.md and skills in its config tail", () => {
+  const root = mkdtempSync(path.join(tmpRoot, "opencode-"));
+  const spec = materializeAcpWorkspace({
+    homeRoot: root,
+    agentKey: "packs-p1-a1",
+    entry: entryFixture(),
+    skillContents: skills,
+    harnessName: "opencode",
+    log: { log() {}, warn() {}, error() {} },
+  });
+  assert.deepEqual(spec.unmapped, []);
+  assert.match(managedBody(readFileSync(path.join(spec.workspace, "AGENTS.md"), "utf8")), /你是探针代理。/);
+  assert.ok(existsSync(path.join(spec.workspace, ".config", "opencode", "skills", "alpha", "SKILL.md")));
+});
+
+test("3.2 a layout-harness with no declared instructionsFile names persona unmapped", () => {
+  // pi has an execute layout but (today) no instructionsFile: the persona MUST
+  // be reported unmapped, never silently written to a guessed file.
+  const root = mkdtempSync(path.join(tmpRoot, "pi-"));
+  const spec = materializeAcpWorkspace({
+    homeRoot: root,
+    agentKey: "packs-p1-a1",
+    entry: entryFixture(),
+    skillContents: skills,
+    harnessName: "pi",
+    log: { log() {}, warn() {}, error() {} },
+  });
+  assert.equal(spec.layout, "instructions-file");
+  assert.ok(spec.unmapped.includes("persona"), "persona must be named unmapped when no instructionsFile is declared");
+  assert.ok(!existsSync(path.join(spec.workspace, "CLAUDE.md")), "no persona was pretended");
+  assert.ok(!existsSync(path.join(spec.workspace, "AGENTS.md")), "no persona was pretended");
+});
