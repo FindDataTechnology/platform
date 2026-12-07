@@ -1146,7 +1146,7 @@ export class ChildManager {
           // Model attribution (record-model-on-turn-records): the actual
           // model used this turn. ACP: adapter-reported with modelFromDeclaration.
           // dsh: descriptor.effective_model (or config.model).
-          model: out?.model ? (typeof out.model === "string" ? out.model : out.model.model) : this.#resolvedModelOf(entry),
+          model: attributedModel(out, this.#resolvedModelOf(entry)),
           ...(out?.model?.fromDeclaration !== undefined ? { modelFromDeclaration: out.model.fromDeclaration } : {}),
         });
         this.#fleetEmit("turn_ended", entry, {
@@ -1158,7 +1158,7 @@ export class ChildManager {
           ...(() => { const t = tokensOf(out?.usage); return t == null ? {} : { tokens: t }; })(),
           ...(out?.cpuMs != null ? { cpu_ms: out.cpuMs } : {}),
           ...(out?.memMbMs != null ? { mem_mb_ms: out.memMbMs } : {}),
-          model: out?.model ? (typeof out.model === "string" ? out.model : out.model.model) : this.#resolvedModelOf(entry),
+          model: attributedModel(out, this.#resolvedModelOf(entry)),
           ...(out?.model?.fromDeclaration !== undefined ? { model_from_declaration: out.model.fromDeclaration } : {}),
         });
         this.#memoryObserve(entry, sessionId, kind, out?.cancelled ? "cancelled" : "ok", tokensOf(out?.usage), this.now() - startedAt);
@@ -2635,6 +2635,16 @@ export const isBillingRejectionShape = ChildManager.isBillingRejectionShape;
 // table-testable; the confirmed-rejection verdict is deliberately absent —
 // it arrives later, on the park event. `undefined` means "no form applies", and
 // the emitter omits the field rather than sending null.
+// Model attribution for a recorded turn (record-model-on-turn-records): a
+// non-empty adapter-reported model wins; when the adapter reports an empty
+// model (e.g. ACP model selection unavailable and fell back to the agent
+// default), attribute the runner-resolved model instead of writing `null`.
+// `resolved` is the entry's effective_model ?? deployment default.
+export function attributedModel(out, resolved) {
+  const reported = typeof out?.model === "string" ? out.model : out?.model?.model;
+  return typeof reported === "string" && reported.trim() ? reported : resolved;
+}
+
 export function turnErrorKind(e, { budgetKilled = false } = {}) {
   if (e?.code === "UNSUPPORTED_HARNESS") return "harness_unsupported";
   if (e?.code === -32004) return "cold_start";
