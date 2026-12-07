@@ -76,3 +76,33 @@ test("res.ok and team ready → readable role state still passes through, no rea
   assert.equal(member.roleState, roleState);
   assert.equal(Object.hasOwn(member, "roleUnreadableReason"), false, "可读成员不得盖不可读原因");
 });
+
+// merge-member-status-into-linked-console 5.4: when a LINKED fleet's run team
+// block is absent, the post's runtime status cannot be read either. Passing the
+// local `no_executor_attached` through told the owner "nothing is assigned"
+// when the truth was "the run domain could not be read" (prod:
+// flt_mxd51qu9fbqroh, five posts). Manual fleets keep their local status.
+test("linked fleet, run team block missing → status downgraded to run_unreadable", async () => {
+  const view = { surface: "platform", blocks: [localTeam([post("l1", "分析"), post("l2", "复核", "l1")])] };
+  const runClient = {
+    read: async () => ({ ok: true, view: { blocks: [{ block: "decisions", state: "absent", absentReason: "no_open_decisions" }] } }),
+  };
+  const out = await overlayRunBlocks({ view, fleet: { ownerEmail: "o@x", sourcePackId: "p1" }, runClient });
+  const team = out.blocks.find((b) => b.block === "team");
+  for (const m of team.data.members) {
+    assert.equal(m.status, "run_unreadable");
+    assert.equal(m.statusReason, "run_team_unreadable");
+  }
+  assert.deepEqual(team.data.statusCounts, { run_unreadable: 2 });
+});
+
+test("manual fleet (no source pack), run team block missing → local status kept", async () => {
+  const view = { surface: "platform", blocks: [localTeam([post("l1", "分析")])] };
+  const runClient = {
+    read: async () => ({ ok: true, view: { blocks: [{ block: "decisions", state: "absent", absentReason: "no_open_decisions" }] } }),
+  };
+  const out = await overlayRunBlocks({ view, fleet: { ownerEmail: "o@x", sourcePackId: null }, runClient });
+  const team = out.blocks.find((b) => b.block === "team");
+  assert.equal(team.data.members[0].status, "no_executor");
+  assert.equal(team.data.members[0].statusReason, "no_executor_attached");
+});
