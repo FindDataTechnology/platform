@@ -24,6 +24,7 @@ import { classifyErrorKind, normalizeUsage } from "./fleet-events.js";
 import { breakerState, recordUpstreamFailure, recordUpstreamSuccess } from "./llm-lane.js";
 import { classifyPresetSetError } from "../dsh-bridge.js";
 import { getFleetDatabase, isPersonaBackedTargetKind } from "./routes/fleets-db.js";
+import { resolveTurnFleetWorkspace, claimSharedWorkspaceForTurn, startWorkspaceHeartbeat, releaseSharedWorkspace } from "./fleet-shared-workspace.js";
 import { turnTokens } from "./model-budget.js";
 import { retryFastWindowMs, shouldRetryFastFailure, shouldRetryZeroOutput, shouldDegradeOverBudget } from "./cron-decisions.js";
 import { promotionReading } from "../lib/run-worktree.js";
@@ -2795,6 +2796,69 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
       console.warn(`[cron] post-renewal readiness wait failed: ${e?.message || e}`);
     }
 
+    // Fleet shared workspace (land-fleet-workspace-on-run-domain 5.3): a
+    // persona turn belonging to a fleet that declares `workspace` holds ONE
+    // unit for the whole round and runs in that root, so co-members serialize
+    // on the same disk instead of each member writing somewhere private.
+    // Fail-closed: declared-but-unhonorable refuses the turn.
+    let sharedWorkspace = null;
+    if (isPersonaBackedTargetKind(job.targetType)) {
+      const spec = resolveTurnFleetWorkspace(job);
+      if (spec?.error) {
+        return {
+          ok: false,
+          error: `共享盘不可用: ${spec.error}`,
+          code: spec.code || "workspace_unavailable",
+          detail: { workspace: { code: spec.code || "workspace_unavailable", error: spec.error } },
+        };
+      }
+      if (spec) {
+        const claimed = await claimSharedWorkspaceForTurn(spec, { env: ctx.env ?? process.env });
+        if (!claimed.ok) {
+          return {
+            ok: false,
+            error: `共享盘认领失败: ${claimed.error}`,
+            code: claimed.code || "workspace_unavailable",
+            detail: {
+              workspace: { unit: spec.unit, tenant: spec.tenant, holder: claimed.holder ?? null, code: claimed.code || "workspace_unavailable" },
+            },
+          };
+        }
+        sharedWorkspace = {
+          ...spec,
+          holder: claimed.holder,
+          cwdApplied: false,
+          heartbeat: startWorkspaceHeartbeat({
+            tenant: spec.tenant,
+            unit: spec.unit,
+            holder: claimed.holder,
+            env: ctx.env ?? process.env,
+            onError: (message) => console.warn(`[workspace] renew failed for ${spec.unit}: ${message}`),
+          }),
+        };
+        console.log(`[workspace] ${job.id}: claimed unit ${spec.unit} tenant ${spec.tenant} as ${claimed.holder}`);
+      }
+    }
+    // Every early return between the claim and the turn's try/finally must hand
+    // the unit back itself — the finally only runs once the turn block is
+    // entered, and a leaked claim would block co-members until the lease TTL.
+    const abandonSharedWorkspace = async () => {
+      if (!sharedWorkspace) return;
+      sharedWorkspace.heartbeat?.stop?.();
+      try {
+        const r = await releaseSharedWorkspace({
+          tenant: sharedWorkspace.tenant,
+          unit: sharedWorkspace.unit,
+          holder: sharedWorkspace.holder,
+          env: ctx.env ?? process.env,
+        });
+        if (!r?.ok) console.warn(`[workspace] abandon release failed for ${sharedWorkspace.unit}: ${r?.error ?? r?.status}`);
+        else console.log(`[workspace] released unit ${sharedWorkspace.unit} (${sharedWorkspace.holder})`);
+      } catch (e) {
+        console.warn(`[workspace] abandon release failed for ${sharedWorkspace.unit}: ${e?.message || e}`);
+      }
+      sharedWorkspace = null;
+    };
     // Run workbench (fleet-run-workbench §2.5): the cell's main (non-worker)
     // lane adopts a per-run directory too, when the run declares `auto`. The
     // child cwd is baked at initialize, so switching means a bridge restart —
@@ -2811,6 +2875,7 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
       } catch (e) {
         // Create failure is the turn's failure, named; never run in the shared
         // dir (spec: 工作台未建立 MUST NOT continue).
+        await abandonSharedWorkspace();
         return { ok: false, error: redactDetail(e?.message || String(e)), code: errorCodeOf(e), detail: { workbenchUnavailable: redactDetail(e?.message || String(e)) } };
       }
       if (workbench?.cwd) {
@@ -2819,9 +2884,23 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
           // Acquired but could not switch onto it — release and fail, rather
           // than leak the bench or run on a stale directory.
           Promise.resolve().then(() => ctx.runWorkbench.release(workbench)).catch(() => {});
+          await abandonSharedWorkspace();
           return { ok: false, error: `工作台 cwd 切换失败: ${switched.error}`, detail: { workbenchUnavailable: switched.error } };
         }
       }
+    }
+    // Point the turn at the declared root. A workbench (more specific: an
+    // isolated run directory) wins the cwd when one was acquired; the claim
+    // itself still holds either way.
+    if (sharedWorkspace && !workbench?.cwd) {
+      const switched = await switchCwdForJob(ctx, sharedWorkspace.root, timeoutMs);
+      if (!switched.ok) {
+        // Claimed but could not switch onto it — release and fail, rather than
+        // run on a stale directory while holding the team's unit.
+        await abandonSharedWorkspace();
+        return { ok: false, error: `共享盘 cwd 切换失败: ${switched.error}`, detail: { workspaceUnavailable: switched.error } };
+      }
+      sharedWorkspace.cwdApplied = true;
     }
     // Publish this round's abort so the engine's watchdog can stop it by task
     // id (fix-task-watchdog-double-finish). The collector keys its abort entry
@@ -2894,6 +2973,20 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
     }
     } finally {
       mainTurnAbort = null;
+      // Hand the fleet's shared unit back for this round (land-fleet-workspace
+      // 5.3). Restore the deployment cwd first — the shared child must not
+      // linger in the team's dir — then release. Best-effort like the
+      // workbench path; a failed release expires by lease TTL.
+      if (sharedWorkspace) {
+        if (sharedWorkspace.cwdApplied) {
+          const restore = ctx.workerSpawnParams?.cwd;
+          if (restore && ctx.dshBridge?.getCwd?.() !== restore) {
+            const r = await switchCwdForJob(ctx, restore, timeoutMs).catch((e) => ({ ok: false, error: redactDetail(e?.message || String(e)), code: errorCodeOf(e) }));
+            if (!r?.ok) console.warn(`[workspace] cwd restore to deployment dir failed: ${r?.error}`);
+          }
+        }
+        await abandonSharedWorkspace();
+      }
       // What the run changed, measured BEFORE release (a released worktree is
       // gone). §3-rev: host-side git diff over the run's own workbench.
       if (workbench && ctx.runWorkbench?.changes) {
