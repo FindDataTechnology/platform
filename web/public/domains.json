@@ -366,11 +366,9 @@
           "evidence_en": "fd-text-core provides retrieval presets (admin penalty articles, guiding cases etc.); agent calls directly without prompt assembly (lex MCP tool list verifiable)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "lex"
+      ]
     },
     {
       "id": "data-ontology",
@@ -617,11 +615,9 @@
           "evidence_en": "Each entity declaration carries keys (primary key tuple) and display_columns, ready for graph building (domain_units return verifiable)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "ontology"
+      ]
     },
     {
       "id": "serious-social",
@@ -891,11 +887,9 @@
           "evidence_en": "Every result carries mandatory source field (upstream source identifier); domain-demo-readiness.json credentials.kind=self_serve proves machine-readability"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "sentiment"
+      ]
     },
     {
       "id": "bench",
@@ -1146,11 +1140,9 @@
           "evidence_en": "law-bench console root returns 401 (auth required), but MCP pipeline_list via gateway M2M is unattended-queryable (gateway_m2m_probe.py live)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "ontology"
+      ]
     },
     {
       "id": "investment-research",
@@ -1424,11 +1416,9 @@
           "evidence_en": "Dashboard built from same fd-daas-mcp series; series latest_date matches dashboard refresh (verifiable in domain-demo-readings.snapshot.json)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "daas"
+      ]
     },
     {
       "id": "securities-trading",
@@ -1727,11 +1717,9 @@
           "evidence_en": "POST /api/v1/accounts/{id}/reset wipes positions and cash to initial values (verified by demo_slice_mcp.py)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "trading"
+      ]
     },
     {
       "id": "gov-politics",
@@ -2008,11 +1996,9 @@
           "evidence_en": "Zhengxin website shows source volume and health; fd-info stream_health is machine-readable version (domain-demo-channels.json product verified_at 2026-11-30)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "gov-info"
+      ]
     },
     {
       "id": "marketing",
@@ -2274,11 +2260,9 @@
           "evidence_en": "market-public list_entities returns 56 country entities; signal→entity→campaign path queryable within same service (gateway_m2m_probe.py live 0.8s)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "marketing-intel"
+      ]
     },
     {
       "id": "education",
@@ -2544,11 +2528,9 @@
           "evidence_en": "Web search and anonymous read-only MCP share same backend table; same item's license_tier/source_url/ingested_at identical (edu_search/edu_item_detail/edu_overview MCP tool list verifiable)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "edu"
+      ]
     },
     {
       "id": "facet",
@@ -2821,11 +2803,9 @@
           "evidence_en": "Pack detail page has subscribe-to-install button calling facet-market MCP install_pack; after install, available in Base workspace or CLI (facet-marketplace live flow)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "facet-market"
+      ]
     },
     {
       "id": "commitment-market",
@@ -3029,6 +3009,24 @@
         "uses_reason": {
           "zh": "承诺市场由独立服务 fd-commitment-registry（账本/裁决/复跑）提供，不挂现有能力域",
           "en": "The commitment market is served by the standalone fd-commitment-registry service (ledger/verdict/re-run); not on an existing capability domain"
+        },
+        "employer": {
+          "as_of": "2026-12-08",
+          "source": "commitment_market_probe.py · C 雇主层（cheap/fd-prod，2026-12-08 13/13 rc=0）",
+          "anchor": {
+            "kind": "credit_code",
+            "value": "91440300708461136T"
+          },
+          "disputes": {
+            "hit": 3,
+            "zero": 0,
+            "channel": "wenshu_search"
+          },
+          "wage": {
+            "urban_unit": 224608.0,
+            "urban_on_post": null
+          },
+          "channel_state": "ok"
         }
       },
       "demo": null,
@@ -3082,8 +3080,8 @@
       ],
       "uses": [],
       "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
+        "zh": "承诺市场由独立服务 fd-commitment-registry（账本/裁决/复跑）提供，不挂现有能力域",
+        "en": "The commitment market is served by the standalone fd-commitment-registry service (ledger/verdict/re-run); not on an existing capability domain"
       }
     },
     {
@@ -3386,11 +3384,10 @@
           "evidence_en": "fd-juchuang-api /api/v1/pipeline/generate/capabilities read-only probe returns generate.available=true, no generation billing triggered (api_slice_probe.py pod live 2026-11-30)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "video-gen",
+        "wanxing"
+      ]
     },
     {
       "id": "wanxing",
@@ -3660,11 +3657,9 @@
           "evidence_en": "wanxing.finddatatech.cloud website is service catalog face; vaas-wanxing MCP face also on unified gateway (domain-catalog.json entry.kind=web + gateway_mcp both verifiable)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "wanxing"
+      ]
     },
     {
       "id": "yizuo-platform",
@@ -3861,8 +3856,8 @@
       ],
       "uses": [],
       "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
+        "zh": "壹座是各方案背书的执行底座本身，没有挂现有能力域",
+        "en": "Base is the execution surface behind every solution; it registers no capability domain of its own"
       }
     },
     {
@@ -4167,11 +4162,9 @@
           "evidence_en": "Order events→posting rules→double entries→balance recompute; debit/credit balance enforced by DB constraints; three parties read-only aligned on same balance sheet (fd-erp-ledger-mcp live)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "erp"
+      ]
     },
     {
       "id": "ecommerce",
@@ -4451,11 +4444,9 @@
           "evidence_en": "Single /shop/acme/products returns productId, title, category, unit_price, currency, day, channel; three fields same source (verifiable in domain-catalog.json demo.sample.body)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "erp"
+      ]
     }
   ],
   "capabilities": [
