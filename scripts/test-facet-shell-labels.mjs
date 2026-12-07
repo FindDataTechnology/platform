@@ -49,6 +49,8 @@ const ZH_ENTRIES = {
   // 2026-11-29: 谦面/壹座 接入领域方案页（与官网 /domains 同源）加了这一格。
   // 五语都已就位（Domains/Dominios/Domaines/領域）；这里补的是断言，不是文案。
   domains: "领域方案",
+  // 2026-12-07: CO/EJ added recruitment entry for 谦面招聘投递页; all five locales in sync.
+  recruitment: "招聘投递",
 };
 const ZH_ACCOUNT = { menuLabel: "账号", mine: "我的发布", curate: "内容运营" };
 
