@@ -926,7 +926,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   // name any owner, so it is narrowed to an explicit verb allowlist AND the
   // caller must state the owner (x-facet-owner); requireOwnedFleet then still
   // enforces fleet.ownerEmail === that owner. Nothing wider than answer /
-  // start / pause / archive — no execute-now, no dispatch, no member edits.
+  // start / pause / archive / dissolve — no execute-now, no dispatch, no member edits.
   const SERVICE_WRITE_MATCHERS = [
     (req) => req.method === "POST" && /^\/[^/]+\/decisions\/[^/]+\/(approve|reject|reopen|amend)$/.test(req.path),
     (req) => req.method === "POST" && /^\/[^/]+\/start$/.test(req.path),
@@ -935,6 +935,11 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       /^\/[^/]+$/.test(req.path) &&
       ["active", "paused", "archived"].includes(req.body?.state) &&
       Object.keys(req.body ?? {}).every((k) => k === "state"),
+    // Linked-fleet deletion reaches the run domain over the same service channel
+    // (propagate-linked-fleet-deletion 4.3): the facet's DELETE /:id must resolve
+    // the owner like the other controlled writes. Owner match is still enforced
+    // by requireOwnedFleet; member/credential subroutes are NOT admitted here.
+    (req) => req.method === "DELETE" && /^\/[^/]+$/.test(req.path),
   ];
   const serviceOwnerFor = (req) => {
     if (req.__facetServiceOwner !== undefined) return req.__facetServiceOwner;
