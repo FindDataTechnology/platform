@@ -116,6 +116,22 @@ export function isHarnessHostedHere(harness) {
   return harness == null || HOSTED_HARNESS_IDS.includes(harness);
 }
 
+/**
+ * Read face for a member's declared harness (honor-declared-execution-harness
+ * 4.1): `harness` = the declaration, `hostedHarness` = what this host can run,
+ * `actualHarness` = what this post's next turn would execute on. A declaration
+ * that is not hosted yields `actualHarness: null` — the turn is refused, so
+ * nothing runs; the UI red-flags declared !== actual.
+ */
+export function harnessReadFace(declared) {
+  const d = declared == null || declared === "" ? null : declared;
+  return {
+    harness: d,
+    hostedHarness: [...HOSTED_HARNESS_IDS],
+    actualHarness: d == null ? HOSTED_HARNESS_IDS[0] ?? null : HOSTED_HARNESS_IDS.includes(d) ? d : null,
+  };
+}
+
 // The binding map the platform resolves against. Sources, in precedence order:
 // an inline `job.keyBinding` declaration (a task that names its own binding),
 // the injectable `ctx.taskKeyBindings` (tests/hosted deployments), else the

@@ -1,6 +1,7 @@
 {
   "schema": "harness-catalog/v1",
   "note": "Single source of harness facts. Consumers: facet CLI (pinned mirror, drift test), facet docs matrix, agent-runner harness registry + materializer, gateway deploy gate, fleet plane. Do not add a duplicate table without pinning it to this file by test.",
+  "capabilitiesNote": "execute.capabilities is a RUNNER-SIDE fact. The cell's fleet post turns (server/cron-runner.js) do not dispatch by harness, so these flags change no cell behavior today; they are advisory until an executor reads them (see ADVISORY_CAPABILITIES in lib/harness-catalog.js).",
   "harnesses": [
     {
       "id": "claude-code",

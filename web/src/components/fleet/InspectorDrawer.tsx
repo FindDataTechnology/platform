@@ -44,6 +44,10 @@ export interface InspectorMember {
   /** Execution harness (unify-harness-capability-domain 3.3): a catalog
    *  execute-capable id, or null = inherit the deployment default. */
   harness?: string | null;
+  /** Read face (honor-declared-execution-harness 4.1): the executor this cell
+   *  will actually run and the set it hosts. Declared ≠ actual => refused. */
+  actualHarness?: string | null;
+  hostedHarness?: string[];
   /** Declared per-turn context budget; null = unlimited. */
   contextBudget: number | null;
   /** Run concurrency read face (fleet-run-concurrency 3.1): four numbers, plus
@@ -597,6 +601,21 @@ export function MemberInspector({
                       </option>
                     ))}
                   </select>
+                  <p
+                    data-testid="inspector-harness-actual"
+                    className={
+                      member.harness != null && member.harness !== member.actualHarness
+                        ? "text-destructive"
+                        : "text-muted-foreground"
+                    }
+                  >
+                    {t("fleets.inspector.actualHarness")}: {member.actualHarness ?? "—"}
+                    {" · "}
+                    {t("fleets.inspector.hostedHarness", { ids: (member.hostedHarness ?? []).join(", ") || "—" })}
+                    {member.harness != null && member.harness !== member.actualHarness
+                      ? ` — ${t("fleets.inspector.harnessNotHosted")}`
+                      : null}
+                  </p>
                 </div>
                 <Label htmlFor="ins-budget">{t("fleets.inspector.contextBudget")}</Label>
                 <Input

@@ -38,6 +38,9 @@ import {
 import { reconcileFleet, deriveMemberStatus, cronPeriodMs, staleWindowMs } from "../fleet-reconcile.js";
 import { validateOrchestration, expandedEdges, dispatchAllowed, constraintsOf, CARRIERS } from "../fleet-orchestration.js";
 import { getHarness } from "../../lib/harness-catalog.js";
+// Same runtime fact the turn gate uses (honor-declared-execution-harness 1.1):
+// the read face must not hand-roll a second hosted set.
+import { harnessReadFace } from "../cron-runner.js";
 import { publicError, redactDetail } from "../../lib/error-redaction.js";
 import { validateFleetDraft, applyFleetDraft } from "../fleet-architect.js";
 import { buildConsoleViewModel } from "../console-blocks/index.js";
@@ -538,9 +541,11 @@ function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = res
     // Turn carrier (add-fleet-carrier): the CONFIGURED placement (null = auto)
     // — the actual body lands on the turn events' carrier column.
     carrier: member.carrier ?? null,
-    // Execution harness declaration (unify-harness-capability-domain): which
-    // runtime runs the post; null = not declared. Placement stays carrier.
-    harness: member.harness ?? null,
+    // Execution harness (honor-declared-execution-harness 4.1): `harness` is
+    // the DECLARED value; `hostedHarness`/`actualHarness` are the runtime fact,
+    // from the same helper the turn gate reads (server/cron-runner.js). Declared
+    // ≠ actual (declared not hosted) => actual null, UI red-flags.
+    ...harnessReadFace(member.harness),
     // 并行份数与工作台（fleet-run-concurrency 3.1）：声明值、来源、天花板、生效值
     // 与压顶原因并列。四数缺一不可——只给 effective，读者分不出「上限就是 2」与
     // 「上限 4 但此刻只剩 2」，而两者的处置正好相反。

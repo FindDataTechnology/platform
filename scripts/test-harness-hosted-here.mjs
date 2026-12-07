@@ -23,6 +23,7 @@ const {
   resolveTaskHarness,
   HOSTED_HARNESS_IDS,
   isHarnessHostedHere,
+  harnessReadFace,
 } = await import("../server/cron-runner.js");
 const { createFleetDatabase, setFleetDatabase } = await import("../server/routes/fleets-db.js");
 const fleetDb = createFleetDatabase();
@@ -131,4 +132,21 @@ test("settlement: harness_not_hosted_here records failed, not skipped, not cold_
 // so the new mapping did not swallow it.
 test("classifier: -32004 still classifies as cold_start", () => {
   assert.equal(classifyErrorKind("cold start failed after 4 attempts", { code: -32004 }), "cold_start");
+});
+
+// Read face (4.1): declared vs actual. A declaration this host does not run
+// yields actualHarness = null (nothing executes) — the UI red-flags it.
+test("read face: undeclared inherits the host default", () => {
+  assert.deepEqual(harnessReadFace(null), { harness: null, hostedHarness: ["dsh"], actualHarness: "dsh" });
+});
+
+test("read face: a hosted declaration runs as declared", () => {
+  assert.deepEqual(harnessReadFace("dsh"), { harness: "dsh", hostedHarness: ["dsh"], actualHarness: "dsh" });
+});
+
+test("read face: an unhosted declaration has no actual executor", () => {
+  const face = harnessReadFace("cursor");
+  assert.equal(face.harness, "cursor");
+  assert.deepEqual(face.hostedHarness, ["dsh"]);
+  assert.equal(face.actualHarness, null); // declared !== actual => red
 });
