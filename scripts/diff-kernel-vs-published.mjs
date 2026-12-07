@@ -83,18 +83,18 @@ try {
 
   if (versionDrift && !contentDrift) {
     console.log("✗ 仅版本漂移：");
-    details.forEach((d) => console.log(`  ${d}`));
+    for (const d of details) console.log(`  ${d}`);
     process.exit(2);
   }
 
   if (contentDrift && !versionDrift) {
     console.log("✗ 文件内容漂移：");
-    details.forEach((d) => console.log(`  ${d}`));
+    for (const d of details) console.log(`  ${d}`);
     process.exit(1);
   }
 
   console.log("✗ 版本+内容双漂移：");
-  details.forEach((d) => console.log(`  ${d}`));
+  for (const d of details) console.log(`  ${d}`);
   process.exit(3);
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });

@@ -5,10 +5,10 @@
 // and supply their own adapters; the kernel never depends on a host. Import has
 // no side effects and needs no network.
 
-import * as harness from "./harness.js";
-import * as capability from "./capability.js";
+import * as harnessRoutes from "./harness.js";
+import * as capabilityRoutes from "./capability.js";
 import { createMemoryRoute, createHttpMemoryRoute } from "./memory.js";
-import { createEconomicRoute, resolveCredential } from "./economic.js";
+import { createEconomicRoute } from "./economic.js";
 export * as harness from "./harness.js";
 export * as capability from "./capability.js";
 export { createMemoryRoute, createHttpMemoryRoute } from "./memory.js";
@@ -39,13 +39,13 @@ const ROUTE_MINIMA = {
 /** Per-route resolution report. All four are provided by this package. */
 export function kernelCapabilities() {
   const caps = {
-    harness: { ok: _ok(harness.createHarnessRegistry) && Array.isArray(harness.ADAPTER_CAPABILITIES) },
-    capability: { ok: _ok(capability.validatePackManifest) && _ok(capability.resolvePackId) },
+    harness: { ok: _ok(harnessRoutes.createHarnessRegistry) && Array.isArray(harnessRoutes.ADAPTER_CAPABILITIES) },
+    capability: { ok: _ok(capabilityRoutes.validatePackManifest) && _ok(capabilityRoutes.resolvePackId) },
     memory: { ok: _ok(createMemoryRoute) && _ok(createHttpMemoryRoute) },
     economic: { ok: _ok(createEconomicRoute) },
   };
   for (const [route, required] of Object.entries(ROUTE_MINIMA)) {
-    const mod = route === "harness" ? harness : route === "capability" ? capability
+    const mod = route === "harness" ? harnessRoutes : route === "capability" ? capabilityRoutes
       : route === "memory" ? { createMemoryRoute, createHttpMemoryRoute }
       : { createEconomicRoute };
     const missing = [];
@@ -76,8 +76,8 @@ export function kernelSummary() {
 /** Assemble a kernel bound to a host's adapters / memory client / provider. */
 export function createKernel({ adapters = {}, memoryClient = null, economicProvider = null, credentialSources = {} } = {}) {
   return {
-    harness: harness.createHarnessRegistry({ adapters }),
-    capability,
+    harness: harnessRoutes.createHarnessRegistry({ adapters }),
+    capability: capabilityRoutes,
     memory: createMemoryRoute(memoryClient),
     economic: createEconomicRoute({ provider: economicProvider, sources: credentialSources }),
   };
