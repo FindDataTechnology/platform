@@ -4783,7 +4783,8 @@
       "stale": "À revérifier",
       "web": "Ouvrir",
       "none": "Pas d'entrée publique",
-      "unknown": "Accès inconnu"
+      "unknown": "Accès inconnu",
+      "auth": "Connexion requise pour l’utiliser"
     },
     "errorLoad": "Le catalogue des domaines est indisponible pour le moment.",
     "notFound": "Domaine introuvable.",

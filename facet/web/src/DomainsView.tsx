@@ -34,9 +34,10 @@ export function DomainsView() {
   }, [nonce]);
 
   const retry = () => { setData(null); setNonce((n) => n + 1); };
-  // cls 里 available/login/tool/internal/stale/web/none/unknown 各自一义，auth 与 login 同义。
+  // cls 里 available/login/auth/tool/internal/stale/web/none/unknown 各自一义：
+  // auth 是「需登录后使用」（domain-solution-surface 的事实文案），login 是通用「需登录」。
   const accessLabel = (cls: string) =>
-    t(`facetDomains.access.${cls === "available" || cls === "tool" || cls === "internal" || cls === "stale" || cls === "web" || cls === "none" || cls === "unknown" ? cls : "login"}`);
+    t(`facetDomains.access.${cls === "available" || cls === "tool" || cls === "internal" || cls === "stale" || cls === "web" || cls === "none" || cls === "unknown" || cls === "auth" ? cls : "login"}`);
   const pick = (z: string, e?: string) => (zh ? z : e || z);
   const writeFilter = (nextStatus: string, nextQuery: string) => {
     const url = new URL(window.location.href);

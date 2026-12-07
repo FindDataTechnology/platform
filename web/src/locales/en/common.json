@@ -4783,7 +4783,8 @@
       "stale": "Needs re-check",
       "web": "Open",
       "none": "No public entry",
-      "unknown": "Unknown access"
+      "unknown": "Unknown access",
+      "auth": "Sign-in to use"
     },
     "errorLoad": "The domain catalog is unavailable right now.",
     "notFound": "Domain not found.",
