@@ -62,9 +62,11 @@ test("view blocks null does not crash on .map", () => {
 });
 
 test("FleetsView consoleView.blocks undefined does not crash on .filter", () => {
-  const consoleView = { blocks: undefined } as unknown as { blocks?: unknown[] };
+  const consoleView = { blocks: undefined } as unknown as {
+    blocks?: Array<{ block: string }>;
+  };
   const filtered = (consoleView.blocks ?? []).filter(
-    (b: { block: string }) => b.block !== "team" && b.block !== "orchestration",
+    (b) => b.block !== "team" && b.block !== "orchestration",
   );
   assert.equal(filtered.length, 0);
 });
