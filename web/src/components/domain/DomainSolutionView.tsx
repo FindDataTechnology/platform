@@ -42,8 +42,8 @@ function workspaceFaceUrl(faces: { kind: string; url?: string }[] | undefined) {
 // pass. A stale pass, a fail, or an undecidable verdict must never read green.
 const VERDICT_TONE: Record<"pass" | "stale" | "fail" | "undecidable", string> = {
   pass: "border-primary text-primary",
-  stale: "border-amber-500/60 text-amber-600",
-  fail: "border-red-500/60 text-red-600",
+  stale: "border-warning/60 text-warning",
+  fail: "border-destructive/60 text-destructive",
   undecidable: "border-border text-muted-foreground",
 };
 
@@ -139,7 +139,7 @@ function EmployerAttestationBlock({ zh }: { zh: boolean }) {
             <button type="button" className="rounded-lg border border-border px-4 py-2 text-[0.86rem] hover:border-primary/60">{zh ? "核验" : "Verify"}</button>
           </div>
           {rejected ? (
-            <p data-testid="employer-anchor-rejected" className="mt-1.5 text-[0.82rem] text-red-600">{zh ? "不接受品牌名：请改用统一社会信用代码或企业法律全称" : "Brand names are not accepted: use a credit code or a full legal name"}</p>
+            <p data-testid="employer-anchor-rejected" className="mt-1.5 text-[0.82rem] text-destructive">{zh ? "不接受品牌名：请改用统一社会信用代码或企业法律全称" : "Brand names are not accepted: use a credit code or a full legal name"}</p>
           ) : kind ? (
             <p className="mt-1.5 text-[0.82rem] text-muted-foreground">{zh ? "入口已通过格式检查；工具面待复测，本块不代替核验结论。" : "Anchor accepted; the tool surface awaits a re-run. This block does not stand in for a verdict."}</p>
           ) : null}

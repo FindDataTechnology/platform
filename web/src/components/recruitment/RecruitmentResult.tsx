@@ -6,10 +6,10 @@ import { resultView } from "@/lib/recruitmentGate";
 export type Outcome = "submitted" | "already_applied" | "unknown" | "blocked" | "failed";
 
 const TONE_CLASS: Record<NonNullable<ReturnType<typeof resultView>["tone"]>, string> = {
-  success: "border-green-600/50 text-green-700 dark:text-green-400",
+  success: "border-success/50 text-success dark:text-success",
   muted: "border-border text-muted-foreground",
-  warning: "border-amber-500/50 text-amber-700 dark:text-amber-400",
-  danger: "border-red-500/50 text-red-700 dark:text-red-400",
+  warning: "border-warning/50 text-warning dark:text-warning",
+  danger: "border-destructive/50 text-destructive dark:text-destructive",
 };
 
 export function RecruitmentResult({ outcome, errorCode }: { outcome: Outcome; errorCode?: string }) {

@@ -63,7 +63,7 @@ export function RecruitmentApplyModal({ payload, onConfirm, onCancel }: Recruitm
             </dd>
           </dl>
 
-          <p className="rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400" data-testid="recruitment-risk">
+          <p className="rounded border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning dark:text-warning" data-testid="recruitment-risk">
             {RISK_DISCLOSURE}
           </p>
 

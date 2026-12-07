@@ -34,7 +34,7 @@ export function DeviceStatusPanel({
       <header className="flex items-center justify-between">
         <h3 className="text-sm font-medium">本机执行器</h3>
         <span
-          className={`rounded border px-1.5 py-0.5 text-xs ${online ? "border-green-600/50 text-green-700 dark:text-green-400" : "border-border text-muted-foreground"}`}
+          className={`rounded border px-1.5 py-0.5 text-xs ${online ? "border-success/50 text-success dark:text-success" : "border-border text-muted-foreground"}`}
           data-testid="recruitment-device-state"
         >
           {online ? "在线" : "离线"}
