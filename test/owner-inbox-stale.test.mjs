@@ -44,13 +44,18 @@ describe("unevaluableReasonOf", () => {
 });
 
 describe("buildInbox derives age on every item", () => {
+  // A fixed clock: buildInbox would otherwise read Date.now() again a few
+  // milliseconds after this fixture is built, so `40 days ago` floors to 39
+  // on a slow runner. Pinning `now` makes the boundary exact without
+  // loosening what the assertion means.
+  const NOW = 1_764_000_000_000;
   it("a 40-day-old waiting item comes back ancient + ageDays 40", () => {
     const table = {
       "skill-candidate": () => [
-        { laneId: "skill-candidate", itemRef: "c1", bucket: "waiting", submittedAt: Date.now() - 40 * DAY },
+        { laneId: "skill-candidate", itemRef: "c1", bucket: "waiting", submittedAt: NOW - 40 * DAY },
       ],
     };
-    const out = buildInbox({ email: "a@b" }, { lanes: ["skill-candidate"], table });
+    const out = buildInbox({ email: "a@b" }, { lanes: ["skill-candidate"], table, now: NOW });
     const item = out.lanes[0].items[0];
     assert.equal(item.ageDays, 40);
     assert.equal(item.staleness, "ancient");
@@ -58,10 +63,10 @@ describe("buildInbox derives age on every item", () => {
   it("a string created_at is aged too (notification lane)", () => {
     const table = {
       notification: () => [
-        { laneId: "notification", itemRef: "n1", bucket: "waiting", submittedAt: new Date(Date.now() - 9 * DAY).toISOString() },
+        { laneId: "notification", itemRef: "n1", bucket: "waiting", submittedAt: new Date(NOW - 9 * DAY).toISOString() },
       ],
     };
-    const out = buildInbox({ email: "a@b" }, { lanes: ["notification"], table });
+    const out = buildInbox({ email: "a@b" }, { lanes: ["notification"], table, now: NOW });
     assert.equal(out.lanes[0].items[0].staleness, "stale");
   });
 });

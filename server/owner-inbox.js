@@ -738,14 +738,13 @@ function safeParse(text) {
  * one; we isolate failures by try/catch instead, which is the property that
  * actually matters (one lane cannot take the surface down).
  */
-export function buildInbox(user, { lanes = null, table = null } = {}) {
+export function buildInbox(user, { lanes = null, table = null, now = Date.now() } = {}) {
   const wanted = Array.isArray(lanes) && lanes.length
     ? LANE_IDS.filter((id) => lanes.includes(id))
     : [...LANE_IDS];
   const readers = table ?? laneTable(user);
   const out = [];
   const counts = { waiting: 0, inflight: 0 };
-  const now = Date.now();
   for (const id of wanted) {
     const read = readers[id];
     if (!read) {
