@@ -443,17 +443,28 @@ export async function overlayRunBlocks({ view, fleet, runClient }) {  // Share s
         // 4.3). Mark every local member role-unreadable instead of passing the
         // local row through — the frontend gate `roleReadable === undefined`
         // would otherwise render "no role was established" rather than
-        // "role unreadable". Status/alignment stay local here; only the role
-        // readability claim is downgraded.
+        // "role unreadable".
+        //
+        // merge-member-status-into-linked-console 5.4: the same fact applies to
+        // the runtime status. A linked post's status is a run-domain fact; when
+        // the run team block is absent we cannot read it, so the local
+        // "no_executor_attached" must not pass for a run answer — it reads as
+        // "nothing is assigned" instead of "runtime unreadable"
+        // (2026-12-08 prod: flt_mxd51qu9fbqroh, linked + run team gone, five
+        // posts showed no_executor while the run domain was unreadable).
         if (b.state === "ready") {
           const reason = runTeam?.absentReason ? `run_team_${runTeam.absentReason}` : "run_team_unreadable";
+          const linked = Boolean(fleet.sourcePackId);
           const members = (b.data?.members ?? []).map((m) => ({
             ...m,
+            ...(linked ? { status: "run_unreadable", statusReason: reason } : {}),
             roleState: null,
             roleReadable: false,
             roleUnreadableReason: reason,
           }));
-          return { ...b, data: { ...b.data, members } };
+          const statusCounts = {};
+          for (const m of members) statusCounts[m.status] = (statusCounts[m.status] ?? 0) + 1;
+          return { ...b, data: { ...b.data, members, statusCounts } };
         }
         return b;
       }
