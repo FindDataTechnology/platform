@@ -75,6 +75,7 @@ const REF_SHA = execFileSync("git", ["rev-parse", `${REF}^{commit}`], { cwd: REP
 // both so the operator sees WHICH script is executing, not just which ref.
 const scriptBranch = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
   cwd: REPO_ROOT,
+  encoding: "utf8",
 }).trim();
 const excludeBlock = readFileSync(fileURLToPath(import.meta.url), "utf8").match(/const EXCLUDE_PATHS = new Set\(\[([\s\S]*?)\]\);/);
 const excludeCount = excludeBlock
