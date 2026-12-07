@@ -46,6 +46,20 @@ function resolves(base) {
   return importCandidates(base).some((c) => fs.existsSync(c));
 }
 
+// Node's ESM resolver does not append an extension. `importCandidates` above
+// tolerates an extensionless spec because that is how a bundler or a loader
+// would read it — but a plain `./routes/x` that only exists as `x.js` dies at
+// module-link with ERR_MODULE_NOT_FOUND. That is exactly how the v14 image
+// failed its publish smoke test (run 47790375156), so an extensionless relative
+// spec that resolves only to a .js/.mjs/.cjs file is now a broken link here too.
+const SERVER_EXT = /\.(?:js|mjs|cjs)$/;
+function needsExplicitExtension(file, spec) {
+  if (!SERVER_EXT.test(file)) return false; // a .ts source imports .ts without an ext
+  if (/\.(?:js|mjs|cjs|ts|tsx|json)$/.test(spec)) return false;
+  const base = path.resolve(path.dirname(file), spec);
+  return [".js", ".mjs", ".cjs"].some((e) => fs.existsSync(base + e));
+}
+
 const files = [];
 for (const d of SCAN_DIRS) collect(path.join(ROOT, d), files);
 for (const f of SCAN_FILES) {
@@ -60,6 +74,8 @@ for (const file of files) {
     const spec = m[1];
     if (!resolves(path.resolve(path.dirname(file), spec))) {
       broken.push({ file: path.relative(ROOT, file), spec });
+    } else if (needsExplicitExtension(file, spec)) {
+      broken.push({ file: path.relative(ROOT, file), spec, why: "缺扩展名（Node ESM 不补 .js）" });
     }
   }
 }
@@ -70,6 +86,6 @@ if (broken.length === 0) {
 }
 
 console.error(`[check-import-integrity] 发现 ${broken.length} 处断链（快照镜像会启动即崩）：`);
-for (const b of broken) console.error(`  ${b.file} → ${b.spec}`);
+for (const b of broken) console.error(`  ${b.file} → ${b.spec}${b.why ? `  (${b.why})` : ""}`);
 console.error("修法：把被引模块 `git add` 入库，或移除该 import（勿在未跟踪态留下 import 侧）。");
 process.exit(1);
