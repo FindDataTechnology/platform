@@ -147,7 +147,7 @@ function cardsFromPayload(payload: Payload, zh: boolean): Card[] | null {
   return caps.map((c) => ({
     slug: c.id,
     name: zh ? c.label : c.label_en || c.label,
-    summary: zh ? c.description || c.tagline : c.description_en || c.tagline_en || c.tagline,
+    summary: (zh ? c.description || c.tagline : c.description_en || c.tagline_en || c.tagline) || "",
     faces: (c.faces ?? []).map((f) => ({ kind: f.kind, url: f.url })),
     // 反向方案列表：由方案 uses 投影得到；卡上取计数 + 前三条（design Open Question）。
     // 5.2: keep the id so the card can link back to `#/domains/<id>` instead of
