@@ -56,11 +56,11 @@ test("无参数返回全部舰队", async () => {
   const h = await setup();
   try {
     const body = await (await h.get("")).json();
-    assert.deepEqual(body.fleets.map((f) => [f.id, f.state]), [
-      ["t1", "active"],
-      ["t2", "archived"],
-      ["p1", "active"],
-    ]);
+    // listFleets 按 created_at DESC 排序，测试内连续建库时间戳可能相同导致顺序不定——只比集合不比序。
+    assert.deepEqual(
+      body.fleets.map((f) => [f.id, f.state]).sort(),
+      [["p1", "active"], ["t1", "active"], ["t2", "archived"]].sort(),
+    );
   } finally {
     await h.close();
   }
