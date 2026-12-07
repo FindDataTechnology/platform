@@ -4279,7 +4279,7 @@
           }
         ],
         "example_exchange": {
-          "source": "fd-infra-deploy/tools/api_slice_probe.py · domain-example-exchange-candidates/v1 · 2026-12-06",
+          "source": "api_slice_probe.py · domain-example-exchange-candidates/v1 · 2026-12-06",
           "as_of": "2026-12-06",
           "turns": [
             {
