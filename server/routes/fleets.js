@@ -31,6 +31,7 @@ import {
   FLEET_STATES,
   MEMBER_TARGET_KINDS,
   isPersonaBackedTargetKind,
+  isAttributableTargetKind,
   LOCKED_BY_DEFAULT_CATEGORIES,
   REVOKE_WINDOW_MIN,
   REVOKE_WINDOW_MAX,
@@ -79,7 +80,7 @@ export function memberAgentPath(member) {
 // Logged, never silent: "degrade open" hides the write, so the reason must
 // survive in the platform log (a swallowed 500 is how fleet_post stayed null).
 async function writeMemberFleetPost(fleet, member) {
-  if (!member || !isPersonaBackedTargetKind(member.targetKind)) return;
+  if (!member || !isAttributableTargetKind(member.targetKind)) return;
   const registryUrl = String(process.env.AGENT_SERVING_REGISTRY_URL || process.env.REGISTRY_URL || "").replace(/\/+$/, "");
   const token = String(process.env.AGENT_SERVING_REGISTRY_TOKEN || "");
   if (!registryUrl || !token) return;
@@ -101,7 +102,7 @@ async function writeMemberFleetPost(fleet, member) {
 }
 
 async function clearMemberFleetPost(member) {
-  if (!member || !isPersonaBackedTargetKind(member.targetKind)) return;
+  if (!member || !isAttributableTargetKind(member.targetKind)) return;
   const registryUrl = String(process.env.AGENT_SERVING_REGISTRY_URL || process.env.REGISTRY_URL || "").replace(/\/+$/, "");
   const token = String(process.env.AGENT_SERVING_REGISTRY_TOKEN || "");
   if (!registryUrl || !token) return;
@@ -1250,7 +1251,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         // not collide with its live post and wedge report/escalate with 409s.
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
+          if (isAttributableTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -1876,7 +1877,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       for (const f of db.listFleets()) {
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
+          if (isAttributableTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -3116,7 +3117,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         // not collide with its live post and wedge report/escalate with 409s.
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
+          if (isAttributableTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -3353,7 +3354,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       for (const f of db.listFleets()) {
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
+          if (isAttributableTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -3434,7 +3435,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       for (const f of db.listFleets()) {
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
+          if (isAttributableTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -3531,7 +3532,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       for (const f of db.listFleets()) {
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
+          if (isAttributableTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -3718,7 +3719,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       for (const f of db.listFleets()) {
         if (f.state === "archived") continue;
         for (const m of db.listMembers(f.id)) {
-          if (isPersonaBackedTargetKind(m.targetKind)) personaMembers.push(m);
+          if (isAttributableTargetKind(m.targetKind)) personaMembers.push(m);
         }
       }
       const attribution = resolveAttribution({
@@ -5622,7 +5623,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       // fleet_post 清空，新 target 的写入。旧成员若不再属于任何舰队则清空。
       {
         const oldTargetId = member.targetId;
-        if (oldTargetId && oldTargetId !== targetId && isPersonaBackedTargetKind(member.targetKind)) {
+        if (oldTargetId && oldTargetId !== targetId && isAttributableTargetKind(member.targetKind)) {
           clearMemberFleetPost({ ...member, targetId: oldTargetId });
         }
         writeMemberFleetPost(fleet, updated);
