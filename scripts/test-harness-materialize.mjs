@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import {
   materializeAcpWorkspace,
   acpLayoutFor,
+  acpLandingFor,
   acpMcpServers,
   acpCredentialEnv,
   acpSecretsRefusal,
@@ -289,20 +290,18 @@ test("3.2 opencode lands persona in AGENTS.md and skills in its config tail", ()
   assert.ok(existsSync(path.join(spec.workspace, ".config", "opencode", "skills", "alpha", "SKILL.md")));
 });
 
-test("3.2 a layout-harness with no declared instructionsFile names persona unmapped", () => {
-  // pi has an execute layout but (today) no instructionsFile: the persona MUST
-  // be reported unmapped, never silently written to a guessed file.
-  const root = mkdtempSync(path.join(tmpRoot, "pi-"));
-  const spec = materializeAcpWorkspace({
-    homeRoot: root,
-    agentKey: "packs-p1-a1",
-    entry: entryFixture(),
-    skillContents: skills,
-    harnessName: "pi",
-    log: { log() {}, warn() {}, error() {} },
-  });
-  assert.equal(spec.layout, "instructions-file");
-  assert.ok(spec.unmapped.includes("persona"), "persona must be named unmapped when no instructionsFile is declared");
-  assert.ok(!existsSync(path.join(spec.workspace, "CLAUDE.md")), "no persona was pretended");
-  assert.ok(!existsSync(path.join(spec.workspace, "AGENTS.md")), "no persona was pretended");
+test("3.2 landing spots derive from the catalog record, not the harness name", () => {
+  // The generic landing (acp-harness-execute-rollout 3.1): persona lands at the
+  // instructionsFile basename, skills at the skillsDir tail. Partial records
+  // land what they declare and name the rest unmapped — e.g. Cursor declares a
+  // skillsDir but no instructionsFile, so skills land and the persona would be
+  // reported unmapped rather than written to a guessed file.
+  assert.deepEqual(acpLandingFor("claude-code"), { personaFile: "CLAUDE.md", skillsDir: ".claude/skills" });
+  const cursor = acpLandingFor("cursor");
+  assert.equal(cursor?.personaFile, null, "Cursor declares no instructionsFile — no persona landing spot");
+  assert.equal(cursor?.skillsDir, ".cursor/skills", "Cursor skills still land");
+  assert.equal(typeof acpLayoutFor("cursor"), "string");
+  // An unknown harness has neither layout nor landing spots.
+  assert.equal(acpLandingFor("no-such-harness"), null);
 });
+
