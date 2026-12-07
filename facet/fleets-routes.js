@@ -627,7 +627,8 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
   router.get("/", (req, res) => {
     const user = resolveUser(req);
     if (!user) return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
-    const fleets = isAdmin(user) && req.query.all === "1" ? db.listFleets() : db.listFleets({ ownerEmail: user.email });
+    const trialResidue = req.query?.trialResidue === "1";
+    const fleets = (isAdmin(user) && req.query.all === "1" ? db.listFleets() : db.listFleets({ ownerEmail: user.email })).filter(f => !trialResidue || (f.state === "active" && String(f.name||"").endsWith("·试跑")));
     res.json({ fleets, executor: null });
   });
 
