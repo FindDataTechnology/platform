@@ -155,6 +155,10 @@ const ZhiyuRoomPage = lazy(() => import("@/pages/ZhiyuRoomPage").then((m) => ({ 
 // Lazy: pulls livekit-client (~150-180 KB gzip) into its OWN chunk, never the main bundle.
 const MeetingRoomPage = lazy(() => import("@/pages/MeetingRoomPage").then((m) => ({ default: m.MeetingRoomPage })));
 const ZhiyuEmbedPage = lazy(() => import("@/pages/ZhiyuEmbedPage").then((m) => ({ default: m.ZhiyuEmbedPage })));
+// recruitment-local-executor §7: the 投递读面 route (gated job cards, confirm
+// modal, result states, device status). Reachable by URL; the nav entry is
+// only wired once the recruitment domain ships.
+const RecruitmentPage = lazy(() => import("@/pages/RecruitmentPage").then((m) => ({ default: m.RecruitmentPage })));
 const CopilotDock = lazy(() => import("@/components/CopilotDock").then((m) => ({ default: m.CopilotDock })));
 // The preview drawer is code-split for the same reason as the pages above, and
 // one more: a session that never previews a file should not download the
@@ -525,6 +529,8 @@ export default function App() {
             <Route path="/agents" element={<AgentMarketPage />} />
             <Route path="/domains" element={<DomainsPage />} />
             <Route path="/domains/:id" element={<DomainDetailPage />} />
+            {/* 招聘投递读面（recruitment-local-executor §7）：设备在线 + write_enabled + 来源开启才显示投递按钮 */}
+            <Route path="/recruitment" element={<RecruitmentPage />} />
             {/* Must come after nothing and match longer than /agents: the
                 detail is a page address, shareable and reloadable. */}
             <Route path="/agents/:packId" element={<AgentPackDetailPage />} />
