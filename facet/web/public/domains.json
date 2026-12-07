@@ -366,11 +366,9 @@
           "evidence_en": "fd-text-core provides retrieval presets (admin penalty articles, guiding cases etc.); agent calls directly without prompt assembly (lex MCP tool list verifiable)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "lex"
+      ]
     },
     {
       "id": "data-ontology",
@@ -617,11 +615,9 @@
           "evidence_en": "Each entity declaration carries keys (primary key tuple) and display_columns, ready for graph building (domain_units return verifiable)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "ontology"
+      ]
     },
     {
       "id": "serious-social",
@@ -642,8 +638,8 @@
       "access": "public",
       "intro": "批量情感评分只给分数，复核时找不到依据。你会拿到：按条返回的评分、每条带来源、可按批次回看的页面。",
       "intro_en": "Batch sentiment often returns a score with no way to audit it. You get per-item scores, a source on every result, and batch review.",
-      "state": "clickable",
-      "externalLinkAllowed": true,
+      "state": "surface-only",
+      "externalLinkAllowed": false,
       "dossier": {
         "problem": "批量情感评分往往只给一个分数，不给来源与上下文；要复核某条判断时无从下手。",
         "problem_en": "Batch sentiment scoring often returns a score without source or context; there is no way to audit an individual judgment.",
@@ -891,11 +887,9 @@
           "evidence_en": "Every result carries mandatory source field (upstream source identifier); domain-demo-readiness.json credentials.kind=self_serve proves machine-readability"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "sentiment"
+      ]
     },
     {
       "id": "bench",
@@ -1146,11 +1140,9 @@
           "evidence_en": "law-bench console root returns 401 (auth required), but MCP pipeline_list via gateway M2M is unattended-queryable (gateway_m2m_probe.py live)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "ontology"
+      ]
     },
     {
       "id": "investment-research",
@@ -1424,11 +1416,9 @@
           "evidence_en": "Dashboard built from same fd-daas-mcp series; series latest_date matches dashboard refresh (verifiable in domain-demo-readings.snapshot.json)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "daas"
+      ]
     },
     {
       "id": "securities-trading",
@@ -1727,11 +1717,9 @@
           "evidence_en": "POST /api/v1/accounts/{id}/reset wipes positions and cash to initial values (verified by demo_slice_mcp.py)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "trading"
+      ]
     },
     {
       "id": "gov-politics",
@@ -1752,8 +1740,8 @@
       "access": "public",
       "intro": "政务信息源多、口径不一，某个源停更几天后才发现。你会拿到：按来源看的信息流与水位、实时来源健康、政体指标与实体档案。",
       "intro_en": "Government streams are many and uneven; a stopped source is noticed days later. You get per-source streams and volume, live source health, and regime indicators with entity profiles.",
-      "state": "clickable",
-      "externalLinkAllowed": true,
+      "state": "surface-only",
+      "externalLinkAllowed": false,
       "dossier": {
         "problem": "政务信息流来源多、口径不一，某个源停更或水位异常时，下游往往几天后才发现。",
         "problem_en": "Government information streams have many sources and uneven calibers; when one stops or runs dry, downstream users notice days later.",
@@ -2008,11 +1996,9 @@
           "evidence_en": "Zhengxin website shows source volume and health; fd-info stream_health is machine-readable version (domain-demo-channels.json product verified_at 2026-11-30)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "gov-info"
+      ]
     },
     {
       "id": "marketing",
@@ -2033,8 +2019,8 @@
       "access": "public",
       "intro": "信号、线索、战役各在一套系统，来了没人接、跟丢、复盘对不上。你会拿到：一条链路上的信号→线索→战役、经出口层取回的境外采购信号、能承接咨询的客服台。",
       "intro_en": "Signals, leads and campaigns sit in separate systems. You get one signal-to-lead-to-campaign path, overseas procurement signals through the egress layer, and a support desk that takes inquiries.",
-      "state": "clickable",
-      "externalLinkAllowed": true,
+      "state": "surface-only",
+      "externalLinkAllowed": false,
       "dossier": {
         "problem": "营销信号、线索与战役各在一套系统里，信号来了没人接、线索跟丢、战役复盘对不上。",
         "problem_en": "Marketing signals, leads and campaigns live in separate systems: signals go unanswered, leads get lost, and campaign reviews do not reconcile.",
@@ -2274,11 +2260,9 @@
           "evidence_en": "market-public list_entities returns 56 country entities; signal→entity→campaign path queryable within same service (gateway_m2m_probe.py live 0.8s)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "marketing-intel"
+      ]
     },
     {
       "id": "education",
@@ -2544,11 +2528,9 @@
           "evidence_en": "Web search and anonymous read-only MCP share same backend table; same item's license_tier/source_url/ingested_at identical (edu_search/edu_item_detail/edu_overview MCP tool list verifiable)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "edu"
+      ]
     },
     {
       "id": "facet",
@@ -2569,8 +2551,8 @@
       "access": "public",
       "intro": "技能、MCP 和角色散在配置里，客户没有免登的市场先看。你会拿到：143 个可匿名浏览的 pack、按物种与分类筛选、可订阅安装的套装。",
       "intro_en": "Skills, MCP servers and personas are scattered; customers have no no-login market to browse. You get 143 anonymously browsable packs, filters by species and category, and installable bundles.",
-      "state": "clickable",
-      "externalLinkAllowed": true,
+      "state": "surface-only",
+      "externalLinkAllowed": false,
       "dossier": {
         "problem": "技能、MCP 与角色散在仓库和配置里；客户想找一个能装的功能集，却没有一个免登的市场能先看。",
         "problem_en": "Skills, MCP servers and personas are scattered across repos and config; a customer who wants an installable bundle has no no-login market to browse first.",
@@ -2821,11 +2803,9 @@
           "evidence_en": "Pack detail page has subscribe-to-install button calling facet-market MCP install_pack; after install, available in Base workspace or CLI (facet-marketplace live flow)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "facet-market"
+      ]
     },
     {
       "id": "commitment-market",
@@ -2849,6 +2829,7 @@
       "state": "surface-only",
       "externalLinkAllowed": false,
       "dossier": {
+        "boundary": true,
         "problem": "招聘把岗位打包、简历自述和面试口头证明拼成一次不可复核的判断：没有冻结判据，没有期限与在险额，执行者自己给自己作证，就算通过了也无法复跑。",
         "problem_en": "Hiring glues a job package, CV self-reports and verbal interview claims into one judgement that cannot be re-run: no frozen criteria, no deadline or amount at risk, and the executor attests to its own work.",
         "outcomes": [
@@ -3028,6 +3009,24 @@
         "uses_reason": {
           "zh": "承诺市场由独立服务 fd-commitment-registry（账本/裁决/复跑）提供，不挂现有能力域",
           "en": "The commitment market is served by the standalone fd-commitment-registry service (ledger/verdict/re-run); not on an existing capability domain"
+        },
+        "employer": {
+          "as_of": "2026-12-08",
+          "source": "commitment_market_probe.py · C 雇主层（cheap/fd-prod，2026-12-08 13/13 rc=0）",
+          "anchor": {
+            "kind": "credit_code",
+            "value": "91440300708461136T"
+          },
+          "disputes": {
+            "hit": 3,
+            "zero": 0,
+            "channel": "wenshu_search"
+          },
+          "wage": {
+            "urban_unit": 224608.0,
+            "urban_on_post": null
+          },
+          "channel_state": "ok"
         }
       },
       "demo": null,
@@ -3081,8 +3080,8 @@
       ],
       "uses": [],
       "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
+        "zh": "承诺市场由独立服务 fd-commitment-registry（账本/裁决/复跑）提供，不挂现有能力域",
+        "en": "The commitment market is served by the standalone fd-commitment-registry service (ledger/verdict/re-run); not on an existing capability domain"
       }
     },
     {
@@ -3104,8 +3103,8 @@
       "access": "login",
       "intro": "做一条图生视频要串多个服务、处理鉴权和轮询。你会拿到：剧本→分镜→生成提示词的结构化路径，真实渲染出片，以及可核的产物与提示词。",
       "intro_en": "Image-to-video means stitching services, auth and polling. You get a structured script-to-shot-to-prompt path, a real rendered video, and verifiable outputs and prompts.",
-      "state": "clickable",
-      "externalLinkAllowed": true,
+      "state": "surface-only",
+      "externalLinkAllowed": false,
       "dossier": {
         "problem": "做一条图生视频要串多个生成服务、处理鉴权与轮询；能力散在 API 里，没有一条能跑通的创作路径。",
         "problem_en": "Producing an image-to-video clip means stitching several generation services, auth and polling; capabilities are scattered across APIs with no working creative path.",
@@ -3385,11 +3384,10 @@
           "evidence_en": "fd-juchuang-api /api/v1/pipeline/generate/capabilities read-only probe returns generate.available=true, no generation billing triggered (api_slice_probe.py pod live 2026-11-30)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "video-gen",
+        "wanxing"
+      ]
     },
     {
       "id": "wanxing",
@@ -3410,8 +3408,8 @@
       "access": "login",
       "intro": "把 agent 变成可调用服务，要自己处理部署、驻留、门面、鉴权和计费。你会拿到：服务目录与语音模型、按调用计量的部署、控制台的用量与结算。",
       "intro_en": "Turning an agent into a callable service means deployment, hosting, facade, auth and metering. You get a service catalog and voice models, metered deployment, and usage/settlement in the console.",
-      "state": "clickable",
-      "externalLinkAllowed": true,
+      "state": "surface-only",
+      "externalLinkAllowed": false,
       "dossier": {
         "problem": "把 agent 变成可调用的服务，要自己处理部署、驻留、门面、鉴权与计费；没有一个目录能看清有哪些服务可用。",
         "problem_en": "Turning an agent into a callable service means handling deployment, hosting, facade, auth and metering yourself; there is no catalog of what is available.",
@@ -3659,11 +3657,9 @@
           "evidence_en": "wanxing.finddatatech.cloud website is service catalog face; vaas-wanxing MCP face also on unified gateway (domain-catalog.json entry.kind=web + gateway_mcp both verifiable)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "wanxing"
+      ]
     },
     {
       "id": "yizuo-platform",
@@ -3860,8 +3856,8 @@
       ],
       "uses": [],
       "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
+        "zh": "壹座是各方案背书的执行底座本身，没有挂现有能力域",
+        "en": "Base is the execution surface behind every solution; it registers no capability domain of its own"
       }
     },
     {
@@ -3883,8 +3879,8 @@
       "access": "public",
       "intro": "订单、收款、库存各记各的账，月底对不上；换行业又要重做科目。你会拿到：可查的科目余额、跨境/餐饮/仓配对账模板、三方同口径对账。",
       "intro_en": "Orders, payments and inventory are booked separately and fail to reconcile; a new industry means rebuilding the chart of accounts. You get queryable balances, reconciliation templates, and one caliber across the three.",
-      "state": "clickable",
-      "externalLinkAllowed": true,
+      "state": "surface-only",
+      "externalLinkAllowed": false,
       "dossier": {
         "problem": "订单、收款与库存各记各的账，月底对不上；换一个行业又要重做一遍科目与对账规则。",
         "problem_en": "Orders, payments and inventory are booked separately and fail to reconcile at month-end; each new industry means rebuilding the chart of accounts and rules.",
@@ -4166,11 +4162,9 @@
           "evidence_en": "Order events→posting rules→double entries→balance recompute; debit/credit balance enforced by DB constraints; three parties read-only aligned on same balance sheet (fd-erp-ledger-mcp live)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "erp"
+      ]
     },
     {
       "id": "ecommerce",
@@ -4191,8 +4185,8 @@
       "access": "web",
       "intro": "自有店面要么绑死平台，要么没有匿名可读的商品面。你会拿到：匿名可读的商品目录 API、真实在售 SKU 与价格、按精确路径隔离的租户读面。",
       "intro_en": "A self-owned storefront is either locked to a platform or has no anonymous product surface. You get an anonymous catalog API with live SKUs and prices, isolated per tenant.",
-      "state": "clickable",
-      "externalLinkAllowed": true,
+      "state": "surface-only",
+      "externalLinkAllowed": false,
       "dossier": {
         "problem": "自有店面要么绑死在某个平台，要么没有匿名可读的商品面；agent 想读商品目录还得先登录。",
         "problem_en": "A self-owned storefront is either locked to a platform or has no anonymous product surface; an agent must sign in just to read the catalog.",
@@ -4450,11 +4444,9 @@
           "evidence_en": "Single /shop/acme/products returns productId, title, category, unit_price, currency, day, channel; three fields same source (verifiable in domain-catalog.json demo.sample.body)"
         }
       ],
-      "uses": [],
-      "uses_reason": {
-        "zh": "新域，能力域用量待策展（不盲抄能力域表）",
-        "en": "New domain: capability usage not yet curated (not copied from the capability table)"
-      }
+      "uses": [
+        "erp"
+      ]
     }
   ],
   "capabilities": [
