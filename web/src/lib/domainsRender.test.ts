@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { groupDomains, domainById, domainTrialPrompt, evidenceState, backingKind, packLabels, cardEvidenceState, packHref, filterDomains, filterBuckets, coverageStats, readVerdict, verdictView, employerAnchorKind, type DomainPayload } from "./domainsRender.ts";
+import { readFileSync } from "node:fs";
+import { groupDomains, domainById, domainTrialPrompt, evidenceState, backingKind, packLabels, cardEvidenceState, packHref, filterDomains, filterBuckets, coverageStats, readVerdict, verdictView, employerAnchorKind, capabilityUsesRows, capabilityUsedByRows, employerReadingStale, type DomainPayload } from "./domainsRender.ts";
 
 const payload: DomainPayload = {
   lines: [
@@ -319,4 +320,57 @@ test("employerAnchorKind accepts credit codes and legal names, rejects brands", 
   assert.equal(employerAnchorKind(" 华为技术有限公司 "), "legal_name");
   assert.equal(employerAnchorKind("腾讯"), "rejected");
   assert.equal(employerAnchorKind(""), "rejected");
+});
+
+// 5.2 (restore-solution-distinctiveness): forward/backward capability projections.
+const caps = [
+  { id: "LEX", label: "法律文本", label_en: "Legal text", used_by: ["serious-text", "bench"] },
+  { id: "ONTOLOGY", label: "本体", label_en: "Ontology", used_by: [] },
+];
+const capDomains = [
+  { id: "serious-text", label: "严肃文本", label_en: "Serious text", tagline: "t", line: "l", entry: { kind: "web", name: "s", url: "https://s" }, state: "clickable", externalLinkAllowed: true },
+];
+
+test("capabilityUsesRows: labels come from the same payload, unknown ids stay visible", () => {
+  const zh = capabilityUsesRows(["LEX", "MISSING"], caps, true);
+  assert.deepEqual(zh.map((r) => r.label), ["法律文本", "MISSING"]);
+  assert.equal(zh[0]!.href, "https://facet.finddatatech.cloud/#/?cap=LEX");
+  const en = capabilityUsesRows(["LEX"], caps, false);
+  assert.deepEqual(en.map((r) => r.label), ["Legal text"]);
+  assert.deepEqual(capabilityUsesRows(undefined, caps, true), []);
+});
+
+test("capabilityUsedByRows: reverse projection links back to the solution page", () => {
+  const zh = capabilityUsedByRows(["serious-text", "ghost"], capDomains, true);
+  assert.deepEqual(zh.map((r) => r.label), ["严肃文本", "ghost"]);
+  assert.equal(zh[0]!.href, "#/domains/serious-text");
+  assert.deepEqual(capabilityUsedByRows([], capDomains, true), []);
+});
+
+test("payload contract: uses and used_by resolve to each other on the checked-in payload", () => {
+  const raw = readFileSync(new URL("../../public/domains.json", import.meta.url), "utf8");
+  const payload = JSON.parse(raw) as DomainPayload;
+  const capabilityIds = new Set((payload.capabilities ?? []).map((c) => c.id));
+  const domainIds = new Set(payload.domains.map((d) => d.id));
+  assert.ok((payload.capabilities ?? []).length > 0, "capabilities must be present");
+  for (const d of payload.domains) {
+    for (const use of d.dossier?.uses ?? []) {
+      assert.ok(capabilityIds.has(use), `${d.id} uses ${use} but the capability card is missing`);
+    }
+  }
+  for (const c of payload.capabilities ?? []) {
+    for (const usedBy of c.used_by ?? []) {
+      assert.ok(domainIds.has(usedBy), `capability ${c.id} points at ${usedBy} but no such domain`);
+    }
+  }
+});
+
+// 2.3: the employer reading is a snapshot; 30 days is the freshness window.
+test("employerReadingStale: within 30 days is current, older is needs-re-check", () => {
+  const now = Date.parse("2026-12-08T00:00:00Z");
+  assert.equal(employerReadingStale("2026-12-07", now), false);
+  assert.equal(employerReadingStale("2026-10-01", now), true);
+  assert.equal(employerReadingStale("", now), false);
+  assert.equal(employerReadingStale(null, now), false);
+  assert.equal(employerReadingStale("not-a-date", now), false);
 });
