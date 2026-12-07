@@ -83,6 +83,12 @@ export function resultView(outcome: string): {
   }
 }
 
+/** §6.6 unknown 核对标记文案：null=未标记，true=已投递，false=未投递。纯展示层标记，不碰 outcome。 */
+export function verifyMarkedLabel(applied: boolean | null): string | null {
+  if (applied === null) return null;
+  return applied ? "已核对：已投递" : "已核对：未投递";
+}
+
 /** 7.5 设备状态页：在线/离线判定（心跳超过 10 分钟算离线，与 spec 一致）。 */
 export function deviceOnlineAt(heartbeatAt: number | null, now = Date.now()): boolean {
   if (!heartbeatAt) return false;

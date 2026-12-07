@@ -55,6 +55,8 @@ export function RecruitmentPage() {
   const [data, setData] = useState<RecruitmentData | null>(null);
   const [pendingJob, setPendingJob] = useState<RecruitmentJob | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [verifiedApplied, setVerifiedApplied] = useState<boolean | null>(null);
+  const [markJobId, setMarkJobId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -100,7 +102,12 @@ export function RecruitmentPage() {
         body: JSON.stringify({ ack: true, answers: payload.answers }),
       })
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-        .then(() => setOutcome("submitted"))
+        .then((body) => {
+          const o: Outcome = body?.outcome === "unknown" ? "unknown" : "submitted";
+          setOutcome(o);
+          // §6.6: 未知结果时记录 job id 供后续核对标记使用
+          if (o === "unknown") setMarkJobId(payload.job.id);
+        })
         .catch(() => setOutcome("failed"));
     },
     [],
@@ -111,6 +118,23 @@ export function RecruitmentPage() {
       .then(() => setData((d) => (d ? { ...d, device: null } : d)))
       .catch(() => setOutcome("failed"));
   }, []);
+
+  // §6.6: 标记核对结果，写 verification_note，不改原始 outcome
+  const onMarkVerified = useCallback(
+    (applied: boolean) => {
+      const id = markJobId;
+      if (!id) return;
+      void fetch(`/api/recruitment/application-intents/${encodeURIComponent(id)}/verify`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ verification_note: applied ? "已核对：已投递" : "已核对：未投递" }),
+      })
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+        .then(() => setVerifiedApplied(applied))
+        .catch(() => setOutcome("failed"));
+    },
+    [markJobId],
+  );
 
   const deviceOnline = data?.device
     ? deviceOnlineAt(data.device.lastHeartbeatAt ? Date.parse(data.device.lastHeartbeatAt) : null)
@@ -173,7 +197,7 @@ export function RecruitmentPage() {
         />
       ) : null}
 
-      {outcome ? <RecruitmentResult outcome={outcome} /> : null}
+      {outcome ? <RecruitmentResult outcome={outcome} verifiedApplied={verifiedApplied} onMarkVerified={onMarkVerified} /> : null}
     </div>
   );
 }

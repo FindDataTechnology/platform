@@ -10,6 +10,7 @@ import {
   maskAnswerValue,
   resultView,
   deviceOnlineAt,
+  verifyMarkedLabel,
 } from "./recruitmentGate.ts";
 
 test("canShowApplyButton requires all three gates", () => {
@@ -74,4 +75,11 @@ test("deviceOnlineAt treats heartbeat older than 10 minutes as offline (7.5)", (
   assert.equal(deviceOnlineAt(now - 60_000, now), true);
   assert.equal(deviceOnlineAt(now - 10 * 60 * 1000 - 1, now), false);
   assert.equal(deviceOnlineAt(null, now), false);
+});
+
+// §6.6 unknown 核对标记文案
+test("verifyMarkedLabel returns null for unmarked, exact copy for both branches", () => {
+  assert.equal(verifyMarkedLabel(null), null);
+  assert.equal(verifyMarkedLabel(true), "已核对：已投递");
+  assert.equal(verifyMarkedLabel(false), "已核对：未投递");
 });

@@ -68,6 +68,7 @@ import { createRunWorkbenchHost } from "./server/run-workbench-host.js";
 import { attachMcBridge } from "./server/mc-bridge.js";
 import { registerMpRoutes } from "./server/routes/mp.js";
 import { registerAppRoutes } from "./server/routes/app.js";
+import { registerRecruitmentRoutes } from "./server/routes/recruitment";
 import { createCellReportDoor, createDesiredFleetDoor } from "./gateway/cell-report.js";
 import { createFleetMachinesStore } from "./gateway/fleet-machines-store.js";
 import { registerFleetMachineRoutes } from "./gateway/fleet-machines-routes.js";
@@ -468,6 +469,9 @@ registerTeamCardRoutes(ctx);
 registerMpRoutes(ctx);
 // App device-pairing endpoints (pair / challenge / login / devices / revoke).
 registerAppRoutes(ctx);
+// Recruitment write routes (§6.6): verify-mark endpoint. Inert until
+// ctx.recruitmentStore is wired (§2.1 migration — returns 501).
+registerRecruitmentRoutes(ctx);
 // Steward doors + machines console (add-unified-fleet-console): single-process
 // deployments mount the same shared doors the gateway serves — reporting
 // (presence/manifest/detail) and the self-scoped desired-state pull — plus the
