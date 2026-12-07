@@ -101,8 +101,12 @@ async function runnerAgents(env, doFetch) {
 async function workspaceClaims(env, doFetch) {
   const base = String(env.WORKSPACE_SERVICE_URL || env.FD_WORKSPACE_SERVICE || "").replace(/\/+$/, "");
   if (!base) return [];
+  const token = String(env.WORKSPACE_SERVICE_TOKEN || "").trim();
   try {
-    const r = await doFetch(`${base}/v1/claims`, { signal: AbortSignal.timeout(1500) });
+    const r = await doFetch(`${base}/v1/claims`, {
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+      signal: AbortSignal.timeout(1500),
+    });
     if (!r.ok) return [];
     const list = await r.json();
     if (!Array.isArray(list)) return [];
