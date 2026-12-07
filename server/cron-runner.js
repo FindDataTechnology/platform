@@ -2628,6 +2628,31 @@ export function attachCronRunner(ctx, { runPersona = null, runA2a = null, runToo
     const roundSeq = ++roundSeqCounter;
     job = { ...job, roundSeq };
 
+    // honor-declared-execution-harness A — worker-lane gate. The injected
+    // `runPersona` executor (worker pool / cluster fan-out) does not necessarily
+    // go through `runPersonaTurn`, so the same declaration gate must sit here,
+    // at the one wrapper every persona-backed turn converges on. Without this,
+    // a worker-lane round silently executed on dsh while its member declared
+    // cursor (live 2026-12-08: event 20259 status=ok, error_kind=null).
+    if (isPersonaBackedTargetKind(job.targetType) && job.sourceTag?.fleetId) {
+      const declared = resolveTaskHarness(job);
+      if (declared && !isHarnessHostedHere(declared)) {
+        const refused = {
+          ok: false,
+          code: "harness_not_hosted_here",
+          error: `harness '${declared}' is not hosted here (hosted: ${HOSTED_HARNESS_IDS.join(", ")})`,
+          detail: { declared, hosted: HOSTED_HARNESS_IDS },
+        };
+        try {
+          ctx.recordFleetTurnEvent?.(job, refused, { startedAt, endedAt: Date.now(), model: null, ledgerTurn: null });
+        } catch (e) {
+          console.warn(`[fleets] harness-refused turn record failed for ${job.id}: ${e?.message || e}`);
+        }
+        console.warn(`[cron-runner] harness '${declared}' is not hosted here (hosted: ${HOSTED_HARNESS_IDS.join(", ")})`);
+        return refused;
+      }
+    }
+
     // Not-executed short-circuit (fix-fleet-turn-veracity D1): a fleet persona
     // round whose runtime never becomes ready inside the bounded wait is
     // skipped, not failed — and the skip lands BEFORE the ledger opens, so the

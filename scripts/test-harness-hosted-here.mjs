@@ -24,6 +24,7 @@ const {
   HOSTED_HARNESS_IDS,
   isHarnessHostedHere,
   harnessReadFace,
+  attachCronRunner,
 } = await import("../server/cron-runner.js");
 const { createFleetDatabase, setFleetDatabase } = await import("../server/routes/fleets-db.js");
 const fleetDb = createFleetDatabase();
@@ -149,4 +150,22 @@ test("read face: an unhosted declaration has no actual executor", () => {
   assert.equal(face.harness, "cursor");
   assert.deepEqual(face.hostedHarness, ["dsh"]);
   assert.equal(face.actualHarness, null); // declared !== actual => red
+});
+
+test("runCronJobTurn: an injected persona executor cannot bypass the declaration gate", async () => {
+  let executorCalls = 0;
+  let recorded = 0;
+  const ctx = spyCtx();
+  ctx.recordFleetTurnEvent = () => { recorded++; };
+  attachCronRunner(ctx, {
+    runPersona: async () => { executorCalls++; return { ok: true }; },
+  });
+  const out = await ctx.runCronJobTurn(
+    job({ targetType: "persona", harness: "cursor", sourceTag: { fleetId: "f_1", memberId: "m_1" } }),
+    { turnTimeoutMs: 5_000 },
+  );
+  assert.equal(out.ok, false);
+  assert.equal(out.code, "harness_not_hosted_here");
+  assert.equal(executorCalls, 0, "the worker executor must not run on an unhosted declaration");
+  assert.equal(recorded, 1, "the refusal is recorded as the turn's honest outcome");
 });
