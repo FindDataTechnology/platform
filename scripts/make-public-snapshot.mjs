@@ -468,10 +468,11 @@ const EXCLUDE_PATHS = new Set([
   // 这是同一类第三次（前面还有 deploy-record 与生态三份）——见交接文档「这一类
   // 会反复咬人」：状态/上产记录天然会写内部路径，作者很难自觉排除。
   "docs/personal-agent-status-2026-11-10.md",
-  // 隐私门的**测试**（2026-12-07 切 v17 被 scrubber 拦下）：它故意断言 `cheap-\d+`、
-  // `100.64.x.x`、私有仓名「命中即红」，所以样例值就是真实形态——正是禁品扫描要拦的
-  // 那样东西。门本体 check-domains-no-private-paths.mjs 留在快照里照跑；这份只是它的
-  // 红绿自证，公开读者不需要，也不该看到真节点名。
+  // 隐私门（本脚本 + 测试，2026-12-07 切 v17 被 scrubber 拦下）：门的 PRIVATE_PATTERNS
+  // 就是私有仓名 / gitee 组织 URL / 节点名 / mesh IP / paas 前缀——**列出来即自指泄露**，
+  // 这份名单本身就是内部情报。它在私有源（main 仓）跑，patrol 私有 domains 数据在出片前
+  // 是否干净；公开仓的 domains.json 清洁已由本 scrubber 保证，不需要在公开面再列一遍黑名单。
+  "scripts/check-domains-no-private-paths.mjs",
   "scripts/test-domains-privacy-gate.mjs",
 ]);
 // internal health MCP: README is operator-facing (tailnet mesh IPs, SSRF
