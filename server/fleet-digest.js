@@ -91,6 +91,7 @@ export async function runDueDigests({ db, chatHistory, now = Date.now(), log = c
     // return without throwing when !db.isDbReady()) must not be recorded as
     // success — the subscriber gets nothing and the system pretends it worked.
     if (chatHistory.canMirror && !chatHistory.canMirror()) {
+      log.warn?.(`[fleet-digest] deliver failed for ${sub.id}: history not writable — cannot mirror (DB not ready); digest not recorded`);
       out.failed += 1;
       continue;
     }

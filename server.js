@@ -127,7 +127,7 @@ import { sendMail, smtpConfigFromEnv } from "./lib/mailer.js";
 import { getFleetDatabase, isPersonaBackedTargetKind } from "./server/routes/fleets-db.js";
 import { reconcileAllFleets, deriveMemberStatus } from "./server/fleet-reconcile.js";
 import { buildFleetContext } from "./server/fleet-context.js";
-import { derivedReportFromTask, fleetIdentityFor, fleetModelFor } from "./server/fleet-reports.js";
+import { fleetIdentityFor, fleetModelFor } from "./server/fleet-reports.js";
 import { renderChatFleetContext } from "./server/fleet-chat-context.js";
 import { recordTurnEvent } from "./server/fleet-events.js";
 import { setEffortDeclarations } from "./server/fleet-model.js";
@@ -140,7 +140,8 @@ import { igniteFleetEdges } from "./server/fleet-handoffs.js";
 import { triggerFleetEventWake } from "./server/fleet-event-wake.js";
 import { readSignalPolicy, revalidateMandate, recordDisposition } from "./server/fleet-turn-mandate.js";
 import * as engine from "./task-engine.js";
-import { renderDecisionSegment, turnDeliversDecisions } from "./server/fleet-decisions.js";
+import { renderDecisionSegment } from "./server/fleet-decisions.js";
+import { attachFleetOnFinished } from "./server/fleet-onfinished.js";
 import { runDueDeputyDigests } from "./server/fleet-delegation-digest.js";
 import { runDueDigests } from "./server/fleet-digest.js";
 import { memoryRefClientFor } from "./server/memory-refs.js";
@@ -3279,24 +3280,7 @@ attachDelegationAggregator(ctx).rearm();
 {
   const engine = await import("./task-engine.js");
   const fleetLanesDb = getFleetDatabase();
-  engine.addOnFinished((task) => {
-    try {
-      const derived = derivedReportFromTask(task);
-      if (derived) fleetLanesDb.appendReport(derived);
-    } catch (e) {
-      console.warn(`[fleets] derived report failed for ${task?.id}: ${e.message}`);
-    }
-    try {
-      if (task?.state === "done") {
-        const memberId = task.sourceTag?.memberId ?? task.origin?.fleet?.memberId ?? null;
-        if (memberId && turnDeliversDecisions(task)) {
-          fleetLanesDb.markDelivered(memberId, { sessionId: task.sessionId ?? null });
-        }
-      }
-    } catch (e) {
-      console.warn(`[fleets] decision delivery marking failed for ${task?.id}: ${e.message}`);
-    }
-  });
+  attachFleetOnFinished(engine, fleetLanesDb);
   // Fleet-policy expiry backstop (lazy sweeps run on every queue read; this
   // hourly pass covers fleets nobody is reading).
   // Deputy digest (add-deputy-decision-delegate D7 周期侧): the per-ruling
