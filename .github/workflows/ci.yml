@@ -453,6 +453,12 @@ jobs:
       - name: Facets array fields are guarded
         run: node scripts/check-facets-guards.mjs
 
+      # domains.json 是 dossier→sync→domains.json 流出到公开面；私有仓路径一旦混入
+      # 只在切快照 scrubber 才拦（2026-12-07 v16 切快照被拦）。判据域 = 私有仓名 /
+      # gitee 组织 URL / 节点名 / mesh IP / paas/ 前缀，读仓即判、无依赖。
+      - name: domains.json has no private paths
+        run: node scripts/check-domains-no-private-paths.mjs
+
       # Three envelopes, one source (add-pack-bundle-projection 3.3): the bakery
       # list, the .yizpack files, and the dsh bundle trees are all regenerated
       # from packs/projections.json. A manifest edited without re-projecting is
