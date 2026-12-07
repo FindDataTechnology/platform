@@ -21,6 +21,8 @@ export type DomainDossier = {
   /** Three steps from registration to a re-runnable result, each with the evidence that proves
    *  the step happened. Optional for the same reason as `distinct`. */
   solves?: { step: DomainOutcome; evidence: DomainOutcome }[];
+  /** 2.4: set true to render the six locale-backed boundary lines. */
+  boundary?: boolean;
   /** Capability domain slugs this solution depends on (projections of the capability card's
    *  used_by reverse index). Empty array requires a reason. */
   uses?: string[];

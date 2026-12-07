@@ -7001,6 +7001,17 @@
       "boundaries": {
         "title": "Límites"
       },
+      "boundary": {
+        "title": "Límites del alcance",
+        "items": {
+          "noJobList": "No se publica una lista de puestos",
+          "noResumeMatch": "No se analizan ni emparejan currículums",
+          "noAts": "No se integra un ATS",
+          "noLiability": "La plataforma no indemniza ni asume responsabilidad ilimitada",
+          "noGuaranteedHire": "No se garantiza la contratación",
+          "trialTrio": "Una prueba debe indicar alcance, pago y consentimiento"
+        }
+      },
       "capabilitySummary": "RESUMEN DE CAPACIDADES",
       "demo": {
         "account": "Cuenta de demostración",

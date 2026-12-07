@@ -7001,6 +7001,17 @@
       "boundaries": {
         "title": "境界と対象外"
       },
+      "boundary": {
+        "title": "範囲の境界",
+        "items": {
+          "noJobList": "求人一覧は提供しません",
+          "noResumeMatch": "履歴書の解析・マッチングは行いません",
+          "noAts": "ATS は組み込みません",
+          "noLiability": "プラットフォームは代わりに賠償せず、無限責任も負いません",
+          "noGuaranteedHire": "採用を保証しません",
+          "trialTrio": "試作には範囲・有料・同意の三要素を明記します"
+        }
+      },
       "capabilitySummary": "機能の概要",
       "demo": {
         "account": "デモアカウント",

@@ -7001,6 +7001,17 @@
       "boundaries": {
         "title": "边界与不做"
       },
+      "boundary": {
+        "title": "边界声明",
+        "items": {
+          "noJobList": "不做岗位列表",
+          "noResumeMatch": "不做简历解析/匹配",
+          "noAts": "不做 ATS 内嵌",
+          "noLiability": "平台不代赔、不做无限责任",
+          "noGuaranteedHire": "不保证录用",
+          "trialTrio": "试作须写清范围、付费与同意三件套"
+        }
+      },
       "capabilitySummary": "能力摘要",
       "demo": {
         "account": "演示账号",

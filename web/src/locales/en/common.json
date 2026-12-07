@@ -7001,6 +7001,17 @@
       "boundaries": {
         "title": "Boundaries"
       },
+      "boundary": {
+        "title": "Scope boundaries",
+        "items": {
+          "noJobList": "No job board or job listings",
+          "noResumeMatch": "No résumé parsing or matching",
+          "noAts": "No embedded ATS",
+          "noLiability": "No payouts or unlimited liability for the platform",
+          "noGuaranteedHire": "No guarantee of employment",
+          "trialTrio": "A trial must state scope, payment and consent up front"
+        }
+      },
       "capabilitySummary": "CAPABILITY SUMMARY",
       "demo": {
         "account": "Demo account",

@@ -59,6 +59,9 @@ type SolutionDossier = {
     evidence_zh?: string;
     evidence_en?: string;
   }[];
+  // 2.4: opt-in marker. The six boundary lines live in locale bundles, so only
+  // a dossier that declares `boundary` grows this block; all others stay as-is.
+  boundary?: boolean;
 };
 
 // `dossier` 里这两轴有**两种历史形状**并存：账本用 `distinct`(字符串) +
@@ -465,6 +468,17 @@ export function DomainSolutionView({
         <section className="mt-8 border-l-2 border-primary pl-5" data-testid="domain-distinct">
           <p className="font-mono text-[0.66rem] uppercase tracking-[0.12em] text-muted-foreground">{t("domainsPage.detail.distinct")}</p>
           <p className="mt-1.5 max-w-[68ch] text-[1.02rem] leading-8">{distinct}</p>
+        </section>
+      ) : null}
+
+      {dossier?.boundary ? (
+        <section className="mt-8 border-l-2 border-border pl-5" data-testid="domain-boundary-declaration">
+          <h2 className="font-mono text-[0.66rem] uppercase tracking-[0.12em] text-muted-foreground">{t("domainsPage.detail.boundary.title")}</h2>
+          <ul className="mt-2 list-disc pl-5 text-[0.92rem] leading-7 text-muted-foreground">
+            {(["noJobList", "noResumeMatch", "noAts", "noLiability", "noGuaranteedHire", "trialTrio"] as const).map((key) => (
+              <li key={key}>{t(`domainsPage.detail.boundary.items.${key}`)}</li>
+            ))}
+          </ul>
         </section>
       ) : null}
 

@@ -7001,6 +7001,17 @@
       "boundaries": {
         "title": "Limites"
       },
+      "boundary": {
+        "title": "Limites de périmètre",
+        "items": {
+          "noJobList": "Pas de liste d'offres d'emploi",
+          "noResumeMatch": "Pas d'analyse ni de mise en correspondance de CV",
+          "noAts": "Pas d'ATS intégré",
+          "noLiability": "La plateforme n'indemnisera pas et n'assume pas de responsabilité illimitée",
+          "noGuaranteedHire": "Aucune garantie d'embauche",
+          "trialTrio": "Un essai doit préciser le périmètre, la rémunération et le consentement"
+        }
+      },
       "capabilitySummary": "RÉSUMÉ DES CAPACITÉS",
       "demo": {
         "account": "Compte de démo",
