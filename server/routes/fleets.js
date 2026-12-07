@@ -4704,8 +4704,16 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       const resolveMember = rosterResolver();
       const jobs = cron.listJobs();
       const model = modelCtx();
+      // close-out-trial-fleets 4.1：残留读面 `?trialResidue=1` 只列仍在跑的试跑舰队
+      //（state=active 且名字以「·试跑」结尾）；干净时回空数组，不报错。
+      const trialResidue = req.query?.trialResidue === "1";
       const fleets = db
         .listFleets({ ownerEmail: user.email })
+        .filter(
+          (fleet) =>
+            !trialResidue ||
+            (fleet.state === "active" && String(fleet.name ?? "").endsWith("·试跑")),
+        )
         .map((fleet) => {
           const members = db.listMembers(fleet.id);
           const tasks = taskIndexFor(fleet.id, jobs);
