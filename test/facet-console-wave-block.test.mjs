@@ -39,19 +39,24 @@ test("no wave for this fleet ⇒ absent/not_declared", () => {
   assert.equal(b.absentReason, "not_declared");
 });
 
-test("an open wave renders with its lanes, holder and escalations", () => {
+test("an open wave renders with its clusters, holder and escalations", () => {
   const waveId = createWave({ fleetId: "fleet-a" }).waveId;
-  setWaveClusters(waveId, [{ clusterId: "c1", changeIds: ["chg-1"], width: 2 }]);
+  setWaveClusters(waveId, [{ clusterId: "c1", changeIds: ["chg-1"], sharedFiles: ["a.ts", "b.ts"], width: 2 }]);
   claimCluster(waveId, "c1", "agent-1", "implementer", "feat/x");
 
   const b = waveBlock("fleet-a");
   assert.equal(b.state, "ready");
   assert.equal(b.data.waveId, waveId);
   assert.equal(b.data.status, "open");
-  assert.deepEqual(b.data.lanes.map((l) => l.clusterId), ["c1"]);
-  assert.deepEqual(b.data.lanes[0].changeIds, ["chg-1"]);
-  assert.equal(b.data.lanes[0].holder.agent, "agent-1");
-  assert.equal(b.data.escalations, 0);
+  assert.deepEqual(b.data.clusters.map((l) => l.clusterId), ["c1"]);
+  assert.deepEqual(b.data.clusters[0].changeIds, ["chg-1"]);
+  assert.deepEqual(b.data.clusters[0].sharedFiles, ["a.ts", "b.ts"]);
+  assert.equal(b.data.clusters[0].holder, "agent-1");
+  assert.equal(b.data.clusters[0].holderRole, "implementer");
+  assert.equal(b.data.openEscalations, 0);
+  assert.equal(b.data.blockingEscalations, 0);
+  assert.ok(Array.isArray(b.data.escalations));
+  assert.equal(b.data.escalations.length, 0);
 });
 
 test("blocked reviews surface their reasons", () => {

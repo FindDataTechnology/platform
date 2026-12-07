@@ -231,6 +231,7 @@ function parseJsonArray(raw) {
         if (c.status === "active") activeByCluster[c.cluster_id] = { agent: c.agent, role: c.role, branch: c.branch ?? null };
       }
       const blocked = listReviews(ledger.waveId).filter((r) => r.verdict === "block");
+      const esRaw = listOpenEscalations(ledger.waveId);
       return {
         block: "wave",
         state: "ready",
@@ -239,15 +240,26 @@ function parseJsonArray(raw) {
           status: ledger.status,
           capacity: ledger.capacity,
           wipLimit: ledger.wipLimit,
-          lanes: listWaveClusters(ledger.waveId).map((c) => ({
+          openEscalations: esRaw.length,
+          blockingEscalations: esRaw.filter((e) => e.on_escalation === "block-until-human").length,
+          clusters: listWaveClusters(ledger.waveId).map((c) => ({
             clusterId: c.cluster_id,
-            status: c.status,
-            width: c.width,
             changeIds: parseJsonArray(c.change_ids),
-            holder: activeByCluster[c.cluster_id] ?? null,
+            sharedFiles: parseJsonArray(c.shared_files),
+            width: c.width,
+            status: c.status,
+            holder: activeByCluster[c.cluster_id]?.agent ?? null,
+            holderRole: activeByCluster[c.cluster_id]?.role ?? null,
+          })),
+          escalations: esRaw.map((e) => ({
+            id: e.id,
+            category: e.category,
+            severity: e.severity,
+            clusterId: e.cluster_id ?? null,
+            onEscalation: e.on_escalation,
+            createdAt: e.created_at,
           })),
           blocked: { count: blocked.length, reasons: blocked.flatMap((r) => r.reasons).slice(0, 20) },
-          escalations: listOpenEscalations(ledger.waveId).length,
           sampledAt,
         },
       };
