@@ -57,22 +57,47 @@ import { validateRule } from "../../lib/precedent-candidate.js";
 import { agentMayHandle, NON_DOWNGRADABLE } from "../../lib/personal-mandate.js";
 import { setAgentFleetPost } from "../../lib/agent-serving.js";
 
+// Registry path of a member's deployed agent (give-acp-members-fleet-attribution
+// 1.1, live 2026-12-08). `member.targetId` names a chat-agent entry; the
+// registry row lives at the deployment's serving face `/packs/<packId>/<agentId>`.
+// Writing coordinates onto the catalog id 404s at the registry, so the write only
+// ever appeared to run. resolveTarget already derives the serving path for the
+// summon face — reuse that one answer instead of a second parser.
+export function memberAgentPath(member) {
+  const id = String(member?.targetId ?? "");
+  if (id.startsWith("/")) return id;
+  try {
+    return resolveTarget(member)?.servingPath ?? null;
+  } catch {
+    return null;
+  }
+}
+
 // Write fleet attribution coordinates to an agent's registry metadata
 // (give-acp-members-fleet-attribution 1.1). Fire-and-forget: a registry write
 // failure must not block fleet operations — degrade open like the plugin landing.
+// Logged, never silent: "degrade open" hides the write, so the reason must
+// survive in the platform log (a swallowed 500 is how fleet_post stayed null).
 async function writeMemberFleetPost(fleet, member) {
   if (!member || !isPersonaBackedTargetKind(member.targetKind)) return;
   const registryUrl = String(process.env.AGENT_SERVING_REGISTRY_URL || process.env.REGISTRY_URL || "").replace(/\/+$/, "");
   const token = String(process.env.AGENT_SERVING_REGISTRY_TOKEN || "");
   if (!registryUrl || !token) return;
+  const agentPath = memberAgentPath(member);
+  if (!agentPath) {
+    console.warn(`[fleets] fleet_post skipped for member ${member.id}: no serving path for target '${member.targetId}'`);
+    return;
+  }
   const persona = member.targetId;
   try {
     await setAgentFleetPost({
       registryUrl, token,
-      agentPath: member.targetId,
+      agentPath,
       fleetPost: { fleetId: fleet.id, memberId: member.id, persona },
     });
-  } catch { /* degrade open — fleet action must not fail on registry hiccup */ }
+  } catch (err) {
+    console.warn(`[fleets] fleet_post write failed for ${agentPath}: ${err?.message || err}`);
+  }
 }
 
 async function clearMemberFleetPost(member) {
@@ -80,9 +105,13 @@ async function clearMemberFleetPost(member) {
   const registryUrl = String(process.env.AGENT_SERVING_REGISTRY_URL || process.env.REGISTRY_URL || "").replace(/\/+$/, "");
   const token = String(process.env.AGENT_SERVING_REGISTRY_TOKEN || "");
   if (!registryUrl || !token) return;
+  const agentPath = memberAgentPath(member);
+  if (!agentPath) return;
   try {
-    await setAgentFleetPost({ registryUrl, token, agentPath: member.targetId, fleetPost: null });
-  } catch { /* degrade open */ }
+    await setAgentFleetPost({ registryUrl, token, agentPath, fleetPost: null });
+  } catch (err) {
+    console.warn(`[fleets] fleet_post clear failed for ${agentPath}: ${err?.message || err}`);
+  }
 }
 
 // Team plugin landing (add-fleet-plugin-declaration 2.1). Called after a team is

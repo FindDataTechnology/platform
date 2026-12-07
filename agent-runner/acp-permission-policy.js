@@ -28,6 +28,51 @@ export function acpMcpServerName(name) {
 }
 
 /**
+ * Best-effort tool identity from an ACP `toolCall.title`.
+ *
+ * Real claude-code-acp (0.16.2, verified on runner sha-1f90c40) sends
+ * `session/request_permission` with `toolCall = { toolCallId, rawInput, title }`
+ * — NO `name`, NO `kind`. A public-facing `printf hi` request therefore arrived
+ * as `title: "`printf hi`"`, matched nothing in the deny set, and was answered
+ * `allow_always` (log: `ACP permission allow: allow_always (`printf hi`)`).
+ * Titles are the formatted strings claude-code-acp builds in
+ * `toolInfoFromToolUse`, so they are stable enough to recover execute-ness
+ * when the structured fields are absent.
+ *
+ * @param {string} title
+ * @returns {{ name: string|null, kind: string|null }}
+ */
+export function inferToolFromTitle(title) {
+  const t = typeof title === "string" ? title.trim() : "";
+  if (!t) return { name: null, kind: null };
+  if (t.startsWith("`")) return { name: "Bash", kind: "execute" };
+  if (/^(tail logs|kill process|terminal)\b/i.test(t)) return { name: "Bash", kind: "execute" };
+  if (/^write\b/i.test(t)) return { name: "Write", kind: "edit" };
+  if (/^edit\b/i.test(t)) return { name: "Edit", kind: "edit" };
+  if (/^read\b/i.test(t)) return { name: "Read", kind: "read" };
+  if (/^list the .*directory/i.test(t)) return { name: "LS", kind: "search" };
+  return { name: null, kind: null };
+}
+
+/**
+ * Fill in `name`/`kind` for a permission request whose structured fields are
+ * missing, using (in order) what the adapter remembered for this tool call and
+ * the title heuristic above. Keeps `decide()` a pure name/kind table lookup.
+ *
+ * @param {{name?:string,kind?:string,title?:string}} req
+ * @param {{name?:string|null,kind?:string|null,title?:string|null}|null} remembered
+ * @returns {{ name: string|null, kind: string|null, title: string|null }}
+ */
+export function normalizePermissionRequest(req = {}, remembered = null) {
+  const name = req?.name ?? req?.toolCall?.name ?? remembered?.name ?? null;
+  const kind = req?.kind ?? req?.toolCall?.kind ?? remembered?.kind ?? null;
+  const title = req?.title ?? remembered?.title ?? null;
+  if (name || kind) return { name: name ?? null, kind: kind ?? null, title };
+  const inferred = inferToolFromTitle(title);
+  return { name: inferred.name, kind: inferred.kind, title };
+}
+
+/**
  * Decide whether an ACP permission request should be allowed.
  *
  * @param {object} req  - { name, kind, title } from `session/request_permission`

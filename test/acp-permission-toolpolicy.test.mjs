@@ -64,6 +64,31 @@ process.stdin.on("data", async (d) => {
       case "session/prompt": {
         let verdict = "no-request";
         if (mode === "ask") verdict = await ask(params);
+        if (mode === "ask-real") {
+          // Real claude-code-acp 0.16.2 wire shape (runner sha-1f90c40):
+          // request_permission carries only { toolCallId, rawInput, title }.
+          // Optionally precede it with the tool_call notification that carries
+          // kind — the adapter must recover identity from either source.
+          if (process.env.FAKE_EMIT_UPDATE === "1") {
+            out({ jsonrpc: "2.0", method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "tool_call", toolCallId: "tc-real", title: "\u0060printf hi\u0060", kind: "execute", status: "pending" } } });
+          }
+          verdict = await new Promise((resolve) => {
+            const rid = 990;
+            parked.set(rid, (res) => {
+              const o = res && res.outcome ? res.outcome : {};
+              resolve(o.outcome === "selected" ? "selected:" + o.optionId : String(o.outcome || "none"));
+            });
+            out({ jsonrpc: "2.0", id: rid, method: "session/request_permission", params: {
+              sessionId: params.sessionId,
+              options: [
+                { kind: "allow_always", name: "Always Allow", optionId: "allow_always" },
+                { kind: "allow_once", name: "Allow", optionId: "allow" },
+                { kind: "reject_once", name: "Reject", optionId: "reject" },
+              ],
+              toolCall: { toolCallId: "tc-real", rawInput: { command: "printf hi" }, title: "\u0060printf hi\u0060" },
+            } });
+          });
+        }
         out({ jsonrpc: "2.0", method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "verdict:" + verdict } } } });
         out({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } });
         break;
@@ -93,7 +118,7 @@ function ask(params) {
 }
 `;
 
-async function withAdapter({ publicFacing, mode, withPolicy }, fn) {
+async function withAdapter({ publicFacing, mode, withPolicy, emitUpdate = false }, fn) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "acp-tp-"));
   const fakePath = path.join(dir, "fake-perm-agent.mjs");
   writeFileSync(fakePath, FAKE);
@@ -104,7 +129,7 @@ async function withAdapter({ publicFacing, mode, withPolicy }, fn) {
       command: process.execPath,
       args: [fakePath],
       cwd: dir,
-      env: { ...process.env, FAKE_PERM_MODE: mode },
+      env: { ...process.env, FAKE_PERM_MODE: mode, ...(emitUpdate ? { FAKE_EMIT_UPDATE: "1" } : {}) },
       provider: "p",
       model: "m",
     },
@@ -152,5 +177,21 @@ test("adapter without policy ⇒ no toolPolicy field (legacy env path untouched)
   await withAdapter({ publicFacing: true, mode: "none", withPolicy: false }, async (a) => {
     const res = await a.turn("ctx-4", "hi", {});
     assert.equal(Object.prototype.hasOwnProperty.call(res, "toolPolicy"), false, "no injected policy → legacy env path, no toolPolicy");
+  });
+});
+
+test("real-wire shape: title-only request + tool_call update ⇒ public-facing denied", async () => {
+  await withAdapter({ publicFacing: true, mode: "ask-real", withPolicy: true, emitUpdate: true }, async (a) => {
+    const res = await a.turn("ctx-real-1", "run printf hi", {});
+    assert.match(String(res.text ?? ""), /cancelled/, "title-only bash must be answered cancelled");
+    assert.equal(res.toolPolicy.enforced, true);
+  });
+});
+
+test("real-wire shape: title-only request without any update ⇒ still denied (title heuristic)", async () => {
+  await withAdapter({ publicFacing: true, mode: "ask-real", withPolicy: true, emitUpdate: false }, async (a) => {
+    const res = await a.turn("ctx-real-2", "run printf hi", {});
+    assert.match(String(res.text ?? ""), /cancelled/, "title heuristic must catch a bare `cmd` title");
+    assert.equal(res.toolPolicy.enforced, true);
   });
 });

@@ -3,7 +3,7 @@
 //   node --test test/acp-permission-policy.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decide, policyContext, acpToolLeafName, acpMcpServerName } from "../agent-runner/acp-permission-policy.js";
+import { decide, policyContext, acpToolLeafName, acpMcpServerName, inferToolFromTitle, normalizePermissionRequest } from "../agent-runner/acp-permission-policy.js";
 
 const DENIED = ["glob", "grep", "read", "bash", "terminal_open", "terminal_send", "cua", "session_search"];
 
@@ -138,4 +138,45 @@ test("decide: non-public-facing capitalised 'Bash' still allowed", () => {
     { publicFacing: false, deniedTools: DENIED },
   );
   assert.equal(v.allow, true);
+});
+
+// ── Real-wire shape regression (sh4-acp 2026-12-08, runner sha-1f90c40) ─────
+// claude-code-acp 0.16.2 sends session/request_permission with only
+// { toolCallId, rawInput, title } — no name/kind. decide() keys on name/kind,
+// so a public-facing `printf hi` was answered allow_always even after the
+// case-insensitive fix. normalizePermissionRequest() + the title heuristic are
+// what put the request back into a shape the table can read.
+test("normalizePermissionRequest: title-only bash payload → Bash/execute", () => {
+  const req = normalizePermissionRequest({ title: "`printf hi`" }, null);
+  assert.equal(req.name, "Bash");
+  assert.equal(req.kind, "execute");
+});
+
+test("normalizePermissionRequest: remembered tool_call kind wins over title", () => {
+  const req = normalizePermissionRequest(
+    { title: "`printf hi`" },
+    { name: null, kind: "execute", title: "`printf hi`" },
+  );
+  assert.equal(req.kind, "execute");
+});
+
+test("decide: public-facing real-wire payload (title only) → denied", () => {
+  const req = normalizePermissionRequest({ title: "`printf hi`" }, null);
+  const v = decide(req, { publicFacing: true, deniedTools: DENIED });
+  assert.equal(v.allow, false, "title-only bash must be denied");
+});
+
+test("decide: public-facing real-wire MCP payload still allowed (no deny entry)", () => {
+  const req = normalizePermissionRequest({ title: "memory_handoff_list" }, null);
+  assert.equal(req.name, null);
+  const v = decide(req, { publicFacing: true, deniedTools: DENIED });
+  assert.equal(v.allow, true);
+});
+
+test("inferToolFromTitle: built-in titles map to ACK kinds; unknown stays null", () => {
+  assert.deepEqual(inferToolFromTitle("Tail Logs"), { name: "Bash", kind: "execute" });
+  assert.deepEqual(inferToolFromTitle("Write /tmp/x.txt"), { name: "Write", kind: "edit" });
+  assert.deepEqual(inferToolFromTitle("Read File"), { name: "Read", kind: "read" });
+  assert.deepEqual(inferToolFromTitle("something else"), { name: null, kind: null });
+  assert.deepEqual(inferToolFromTitle(undefined), { name: null, kind: null });
 });
