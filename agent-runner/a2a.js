@@ -415,6 +415,24 @@ export function createOpsApp({ manager }) {
   const app = express();
   app.disable("x-powered-by");
   app.get("/health", (_req, res) => res.json(manager.health()));
+  // On-demand storage pass (sh6-fleetops B / reclaim-orphaned-agent-homes 5.3).
+  // The daily timer hides the reclaim behind 24h; a drill, an incident, or an
+  // operator verifying the retain window needs the identical pass now. Mounted
+  // ONLY when AGENT_RUNNER_OPS_TOKEN is set — an unset token keeps this surface
+  // byte-identical to the pre-change /health-only app (rollback = unset env).
+  const opsToken = String(process.env.AGENT_RUNNER_OPS_TOKEN || "").trim();
+  if (opsToken) {
+    app.post("/ops/storage-pass", async (req, res) => {
+      const got = String(req.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+      if (!got || got !== opsToken) return res.status(401).json({ error: "unauthorized" });
+      try {
+        const out = await manager.storagePassNow();
+        return res.json({ ok: true, ...out });
+      } catch (e) {
+        return res.status(500).json({ ok: false, error: String(e?.message || e) });
+      }
+    });
+  }
   return app;
 }
 

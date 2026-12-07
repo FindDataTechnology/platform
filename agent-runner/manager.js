@@ -1693,6 +1693,35 @@ export class ChildManager {
     this.#emitStorageSample();
   }
 
+  // Ops-triggered storage pass (sh6-fleetops B / reclaim-orphaned-agent-homes 5.3).
+  // The daily timer is 24h and boot only emits; a drill or an incident needs the
+  // SAME pass on demand: emit the orphan sample, then (only when
+  // orphanHomeRetainDays > 0) run the reclaim and report what was deleted. Never
+  // deletes without an explicit >0 retain window — measure-only is the default.
+  async storagePassNow() {
+    const at = new Date().toISOString();
+    this.#emitStorageSample();
+    const days = Number(this.config.orphanHomeRetainDays) || 0;
+    const reclaimed = days > 0 ? await this.#reclaimOrphanHomes() : [];
+    // What the same pure predicate still sees after the pass — the warm/
+    // served keep-set is visible here (a protected home never appears).
+    const servedKeys = new Set([...this.groups.keys()]);
+    for (const route of this.groups.values()) servedKeys.add(route.childKey);
+    const remaining = orphanHomes({
+      homeRoot: this.config.homeRoot,
+      servedKeys: [...servedKeys],
+      retained: [...this.entries.keys()],
+    }).map((o) => ({ key: o.key, bytes: o.bytes, ageDays: Number(o.ageDays.toFixed(2)) }));
+    return {
+      at,
+      retainDays: days,
+      reclaimed,
+      remaining,
+      entries: [...this.entries.keys()],
+      groups: [...this.groups.keys()],
+    };
+  }
+
   #emitStorageSample() {
     if (!this.events || !this.config.homeRoot) return;
     const byChild = new Map();
@@ -1760,11 +1789,12 @@ export class ChildManager {
   // must not lose data). Deletion is logged + emitted as an audit event.
   async #reclaimOrphanHomes() {
     const days = Number(this.config.orphanHomeRetainDays) || 0;
-    if (days <= 0 || !this.config.homeRoot || !this.registryClient) return;
+    if (days <= 0 || !this.config.homeRoot || !this.registryClient) return [];
     const served = await this.registryClient.listServedAgents().catch(() => null);
-    if (!served) return; // registry unreachable: never delete on a guess
+    if (!served) return []; // registry unreachable: never delete on a guess
     const servedKeys = new Set(served.map(agentKeyFor));
     for (const route of this.groups.values()) servedKeys.add(route.childKey);
+    const reclaimed = [];
     for (const o of orphanHomes({ homeRoot: this.config.homeRoot, servedKeys: [...servedKeys] })) {
       if (o.ageDays < days) continue; // inside the retain window: keep
       const key = o.key.startsWith("ws/") ? o.key.slice(3) : o.key;
@@ -1772,10 +1802,12 @@ export class ChildManager {
         rmSync(path.join(this.config.homeRoot, o.key), { recursive: true, force: true });
         this.log.log(`[agent-runner] reclaimed orphan home ${o.key} (${o.bytes} B, ${o.ageDays.toFixed(1)} d old)`);
         this.#fleetEmitRaw({ kind: "orphan_home_reclaimed", agent: `home:${o.key}`, payload: { key, bytes: o.bytes, at: new Date().toISOString() } });
+        reclaimed.push({ key: o.key, bytes: o.bytes, ageDays: Number(o.ageDays.toFixed(2)) });
       } catch (e) {
         this.log.warn(`[agent-runner] orphan home reclaim failed (${o.key}): ${e.message}`);
       }
     }
+    return reclaimed;
   }
 
   // Emit a fleet event with an explicit agent key (not an entry). Used for
