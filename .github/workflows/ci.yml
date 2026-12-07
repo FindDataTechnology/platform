@@ -359,7 +359,9 @@ jobs:
 
       # v14 (run 47790375156) 启动烟测死于无扩展名相对 import: Node ESM 不补 .js。
       - name: Relative import integrity
-        run: node scripts/check-import-integrity.mjs
+        run: |
+          node --test scripts/test-import-integrity-gate.mjs
+          node scripts/check-import-integrity.mjs
 
       # 今天上产的静态闸归一到 gates job：先在 fixture 上自证闸本身有效，再判
       # 真实树。顺序即依赖：契约常量 → 迁移链 → 导出面 → access 词表。
