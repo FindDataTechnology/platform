@@ -17,6 +17,7 @@ import * as resources from "./resources.js";
 import * as db from "./db.js";
 import * as trace from "./server/trace.js";
 import { resolvePersistedEffort } from "./server/effort-gate.js";
+import { maybeFailDshInitOnce } from "./server/init-fault-injection.js";
 import { startUsagePruneTimer } from "./server/usage-telemetry.js";
 import { startChatRetentionTimer } from "./server/chat-retention.js";
 import { startCustodyBackupTimer } from "./server/custody-backup.js";
@@ -1543,6 +1544,36 @@ async function initDshAgent() {
   let provider = routedModel.provider;
   let model = routedModel.model;
 
+  // Worker-slot spawn inputs (worker-pool): workers are this exact construction
+  // with a different agentPreset and a worker-local event pump (design D1).
+  // Stashed BEFORE the bridge exists so a pre-bridge boot failure (the retry
+  // ladder's `!ctx.dshBridge` branch) cannot leave the boot path dereferencing
+  // undefined spawn params when TASK_WORKER_MAX>0.
+  ctx.workerSpawnParams = {
+    provider,
+    model,
+    cwd: bootWorkspace.path,
+    mcpPatchPath,
+    skillsPatchPath,
+    presetsPatchPath,
+    permissionsPatchPath,
+    toolSearchPatchPath,
+    chartBindPatchPath,
+    userQuestionsPatchPath,
+    pluginSupplyPatchPath,
+    saveLibraryPatchPath,
+    costAttributionPatchPath,
+    env: dshChildEnv,
+  };
+
+  // keep-one-satellite-host-per-cell 4.3 — test-only one-shot dsh init fault.
+  // This sits AFTER ensureSatelliteHost and BEFORE the bridge assignment, so the
+  // boot retry ladder's `!ctx.dshBridge` branch re-enters initDshAgent (and the
+  // singleton guard) instead of merely restarting an existing bridge. The flag
+  // is default-off; DSH_INIT_FAIL_ONCE=1 makes the FIRST init throw once, then
+  // disarms. Used to drill a real fail→retry without killing a dsh child.
+  maybeFailDshInitOnce();
+
   ctx.dshSessionId = "platform-" + randomUUID();
   ctx.dshBridge = new DshBridge({
     provider,
@@ -1565,24 +1596,6 @@ async function initDshAgent() {
     agentPreset: ctx.currentPreset,
     env: dshChildEnv,
   });
-  // Worker-slot spawn inputs (worker-pool): workers are this exact construction
-  // with a different agentPreset and a worker-local event pump (design D1).
-  ctx.workerSpawnParams = {
-    provider,
-    model,
-    cwd: bootWorkspace.path,
-    mcpPatchPath,
-    skillsPatchPath,
-    presetsPatchPath,
-    permissionsPatchPath,
-    toolSearchPatchPath,
-    chartBindPatchPath,
-    userQuestionsPatchPath,
-    pluginSupplyPatchPath,
-    saveLibraryPatchPath,
-    costAttributionPatchPath,
-    env: dshChildEnv,
-  };
   await startDshRuntime();
   if (tieredStartup) {
     // Deferred servers join via the same HMR hot-swap the connector REST lanes
@@ -2018,9 +2031,15 @@ function scheduleDshRuntimeRetry(err) {
   // Fixed three steps (design D4): flip, clear, sync. Guarded so the ladder and
   // the pre-check below can both call it without double-syncing clients.
   const flipReady = () => {
+    // A successful start can flip ready itself before this runs (startDshRuntime
+    // calls onDshReady, and the ladder's post-attempt isReady() then sees true).
+    // In that order the old guard returned early and left dshInitError populated,
+    // so /api/ready answered 200 with a failure that no longer existed
+    // (2026-12-08 drill). Retire the last error unconditionally; the 503 body
+    // keeps it only while the runtime is actually not ready.
+    ctx.dshInitError = null;
     if (ctx.ready.dsh === true) return;
     ctx.ready.dsh = true;
-    ctx.dshInitError = null;
     ctx.onDshReady?.();
   };
   // Success is the child's own readiness OR the flipped bit (after a fallback
