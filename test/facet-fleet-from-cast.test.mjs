@@ -706,3 +706,53 @@ describe("integrity routes: reparent-on-delete, cycle, dedupe, optimistic lock",
     assert.equal(rdb.getMember(a.id).title, "改过的名");
   });
 });
+
+// ── §5.4 对照：手动舰队（sourcePackId 为空）归档只本地生效 ─────────────────────
+describe("PATCH /api/fleets/:id state — manual fleet (no sourcePackId)", () => {
+  let server, base, mdb, runCalls;
+  const runClient = {
+    setState: async () => {
+      runCalls.push("setState");
+      return { status: "ok" };
+    },
+    deleteFleet: async () => {
+      runCalls.push("deleteFleet");
+      return { status: "ok" };
+    },
+  };
+
+  before(async () => {
+    runCalls = [];
+    const mtmp = fs.mkdtempSync(path.join(os.tmpdir(), "facet-fleet-manual-"));
+    mdb = createFleetDatabase({ file: path.join(mtmp, "fleets.db") });
+    const app = express();
+    app.use(express.json());
+    registerFleetRoutes(app, {
+      resolveUser: () => ({ email: "owner@x", groups: [] }),
+      dataRoot: mtmp,
+      fleetDb: mdb,
+      registry: null,
+      runClient,
+    });
+    await new Promise((res) => { server = app.listen(0, res); });
+    base = `http://127.0.0.1:${server.address().port}`;
+  });
+  after(() => {
+    server?.close();
+    mdb.close();
+  });
+
+  it("archives locally only: no runClient call, 200, state archived", async () => {
+    const fleet = mdb.createFleet({ id: "fl_manual", name: "Manual", ownerEmail: "owner@x", state: "paused", origin: "facet" });
+    assert.equal(fleet.sourcePackId, null);
+    const r = await fetch(`${base}/api/fleets/${fleet.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ state: "archived" }),
+    });
+    assert.equal(r.status, 200);
+    assert.equal((await r.json()).fleet.state, "archived");
+    assert.equal(runCalls.length, 0, "manual fleet archive must not touch the run domain");
+    assert.equal(mdb.getFleet(fleet.id).state, "archived");
+  });
+});
