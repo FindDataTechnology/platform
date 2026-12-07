@@ -68,7 +68,7 @@ import { createRunWorkbenchHost } from "./server/run-workbench-host.js";
 import { attachMcBridge } from "./server/mc-bridge.js";
 import { registerMpRoutes } from "./server/routes/mp.js";
 import { registerAppRoutes } from "./server/routes/app.js";
-import { registerRecruitmentRoutes } from "./server/routes/recruitment";
+import { registerRecruitmentRoutes } from "./server/routes/recruitment.js";
 import { createCellReportDoor, createDesiredFleetDoor } from "./gateway/cell-report.js";
 import { createFleetMachinesStore } from "./gateway/fleet-machines-store.js";
 import { registerFleetMachineRoutes } from "./gateway/fleet-machines-routes.js";
