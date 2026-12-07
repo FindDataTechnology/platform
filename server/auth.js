@@ -171,6 +171,12 @@ export const AUTH_EXEMPT_SERVICE = [
   { method: "POST", re: /^\/api\/fleets\/[^/]+\/decisions\/[^/]+\/(approve|reject|reopen|amend)$/ },
   { method: "POST", re: /^\/api\/fleets\/[^/]+\/start$/ },
   { method: "PATCH", re: /^\/api\/fleets\/[^/]+$/ },
+  // Linked-fleet deletion propagation (propagate-linked-fleet-deletion 4.3):
+  // the facet deletes the paired run fleet over the same shared token + owner.
+  // Method-precise like the others — only DELETE on the fleet detail skips the
+  // session gate; ownership is still enforced by requireOwnedFleet in the route,
+  // and member/credential subroutes are not widened.
+  { method: "DELETE", re: /^\/api\/fleets\/[^/]+$/ },
 ];
 
 const isExempt = (req) => {
