@@ -79,3 +79,56 @@ test("setAgentFleetPost throws on registry GET failure", async () => {
     /registry GET.*failed/,
   );
 });
+// ── Live 2026-12-08: the registry refuses a PUT whose backend points at the
+// gateway itself (SelfLoopBackendError → 500). Its GET answers that display url
+// and keeps the executor in proxy_target_url, so a GET-merge-PUT must carry the
+// backend — otherwise every fleet_post write dies behind the fire-and-forget
+// catch and `metadata.fleet_post` stays null forever.
+function selfLoopRegistry(entry, seen) {
+  const gatewayHost = "mcp.finddatatech.cloud";
+  return async (url, opts = {}) => {
+    const key = `${opts.method || "GET"} ${url}`;
+    if (key.startsWith("GET ")) return { ok: true, status: 200, json: async () => entry };
+    const body = JSON.parse(opts.body || "{}");
+    seen.push(body);
+    let host = "";
+    try { host = new URL(body.url).host; } catch { /* empty = invalid */ }
+    if (!host || host === gatewayHost) {
+      return { ok: false, status: 500, json: async () => ({ detail: "backend points at the gateway itself" }) };
+    }
+    return { ok: true, status: 200, json: async () => body };
+  };
+}
+
+test("setAgentFleetPost writes the proxied backend, not the gateway display url", async () => {
+  const entry = {
+    path: PATH,
+    url: "https://mcp.finddatatech.cloud/agent" + PATH + "/",
+    proxy_target_url: "http://100.64.0.9:8834",
+    is_proxied: true,
+    metadata: { persona: "acp-report" },
+  };
+  const seen = [];
+  const out = await setAgentFleetPost({
+    registryUrl: REGISTRY, token: TOKEN, fetchImpl: selfLoopRegistry(entry, seen),
+    agentPath: PATH,
+    fleetPost: { fleetId: "fleet_1", memberId: "m_1", persona: "acp-report" },
+  });
+  assert.equal(out.agentPath, PATH);
+  assert.equal(seen.length, 1, "exactly one PUT was attempted");
+  assert.equal(seen[0].url, "http://100.64.0.9:8834", "PUT carries the executor address");
+  assert.equal(seen[0].proxy_target_url, "http://100.64.0.9:8834");
+  assert.equal(seen[0].is_proxied, true);
+  assert.deepEqual(seen[0].metadata.fleet_post, { fleetId: "fleet_1", memberId: "m_1", persona: "acp-report" });
+});
+
+test("setAgentFleetPost leaves a non-proxied entry's url untouched", async () => {
+  const entry = { path: PATH, url: "http://10.0.0.5:9000/", metadata: {} };
+  const seen = [];
+  await setAgentFleetPost({
+    registryUrl: REGISTRY, token: TOKEN, fetchImpl: selfLoopRegistry(entry, seen),
+    agentPath: PATH, fleetPost: { fleetId: "f", memberId: "m", persona: "p" },
+  });
+  assert.equal(seen[0].url, "http://10.0.0.5:9000/");
+  assert.equal(seen[0].is_proxied, undefined, "no proxy flags invented");
+});
