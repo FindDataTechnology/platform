@@ -4,13 +4,17 @@
 // The paid service (词元 / sub2api) is the managed default; a self-hoster plugs
 // its own provider and the local turn must not depend on the managed one.
 // Credential resolution order is fixed; the host supplies the sources.
+//
+// [REFERENCE ONLY] The credential resolution chain below is a REFERENCE
+// IMPLEMENTATION for the kernel's provider fallback chain. It is NOT the host's
+// economic route (which lives in lib/credential-resolve.js, marked
+// own-implementation in source-of-truth.json). Hosts must not depend on this
+// for per-user credential lookup — use the host's own resolver instead.
 
 /** The credential resolution chain (request → BYOK → line pool → service default).
- *  [KERNEL PROVIDER INTERFACE] This is the kernel's provider credential chain,
- *  NOT the host's user credential resolution (which lives in lib/credential-resolve.js).
- *  Hosts must not depend on this for per-user credential lookup.
+ *  [REFERENCE ONLY] Kernel provider fallback chain — not the host route.
  */
-export const CREDENTIAL_RESOLUTION_ORDER = Object.freeze([
+const CREDENTIAL_RESOLUTION_ORDER = Object.freeze([
   "request", // credential named on the request itself
   "byok", // tenant's own provider key
   "linePool", // a product line's shared pool key
@@ -19,13 +23,13 @@ export const CREDENTIAL_RESOLUTION_ORDER = Object.freeze([
 
 /**
  * Pick the credential per the fixed chain.
- * [KERNEL PROVIDER INTERFACE] Part of the kernel's provider fallback chain.
+ * [REFERENCE ONLY] Part of the kernel's provider fallback chain.
  * NOT the host's user credential resolution.
  * @param {{ credential?: unknown } | null} request
  * @param {{ byok?: unknown, linePool?: unknown, serviceDefault?: unknown }} sources
  * @returns {{ kind: string, credential: unknown }}
  */
-export function resolveCredential(request, sources = {}) {
+function resolveCredential(request, sources = {}) {
   const candidates = {
     request: request?.credential,
     byok: sources?.byok,
@@ -44,6 +48,7 @@ export function resolveCredential(request, sources = {}) {
  * implements resolve(request) -> {model, provider, credential} and
  * meter(usage, scope). Zero provider here: without one the route is unavailable
  * and falls back to the built-in resolution against the host's sources.
+ * This is the ONLY exported economic route from the kernel.
  */
 export function createEconomicRoute({ provider = null, sources = {} } = {}) {
   const hasProvider = Boolean(provider) && typeof provider.resolve === "function";

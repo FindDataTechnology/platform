@@ -62,11 +62,7 @@ export declare function createHttpMemoryRoute(options?: {
   project?: string;
 }): MemoryRoute;
 
-export declare const CREDENTIAL_RESOLUTION_ORDER: readonly string[];
-export declare function resolveCredential(
-  request?: { credential?: unknown } | null,
-  sources?: Record<string, unknown>,
-): { kind: string; credential: unknown };
+/** @deprecated Kernel provider fallback chain (reference only). Use host's lib/credential-resolve.js instead. */
 export declare function createEconomicRoute(options?: {
   provider?: unknown;
   sources?: Record<string, unknown>;
@@ -78,8 +74,8 @@ export declare function createEconomicRoute(options?: {
 };
 
 export declare const SUBSTRATE_ROUTES: Readonly<Record<"harness" | "capability" | "memory" | "economic", string>>;
-export declare function kernelCapabilities(): Record<string, { ok: boolean }>;
-export declare function kernelSummary(): { ok: boolean; routes: Record<string, boolean>; missing: string[] };
+export declare function kernelCapabilities(): Record<string, { ok: boolean; degraded?: boolean; reason?: string }>;
+export declare function kernelSummary(): { ok: boolean; routes: Record<string, boolean>; missing: string[]; degraded?: Record<string, string> };
 export declare function createKernel(options?: {
   adapters?: Record<string, (options?: unknown) => HarnessAdapter>;
   memoryClient?: unknown;

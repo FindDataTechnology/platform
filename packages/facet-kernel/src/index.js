@@ -12,21 +12,14 @@ import { createEconomicRoute } from "./economic.js";
 export * as harness from "./harness.js";
 export * as capability from "./capability.js";
 export { createMemoryRoute, createHttpMemoryRoute } from "./memory.js";
-export { createEconomicRoute, resolveCredential, CREDENTIAL_RESOLUTION_ORDER } from "./economic.js";
-// NOTE: resolveCredential/CREDENTIAL_RESOLUTION_ORDER are [KERNEL PROVIDER INTERFACE]
-// — the kernel's provider fallback chain. They are NOT the host's economic route
-// (which is lib/credential-resolve.js, marked own-implementation in source-of-truth.json).
+export { createEconomicRoute } from "./economic.js";
 
 export const SUBSTRATE_ROUTES = Object.freeze({
   harness: "adapter contract + registry (host supplies adapters)",
   capability: "pack format + manifest validation",
   memory: "user-root client seam (host supplies client)",
-  economic: "provider interface + credential resolution chain",
+  economic: "provider interface (host supplies provider)",
 });
-
-function _ok(fn) {
-  return typeof fn === "function";
-}
 
 /** Minimal callable shape each kernel route must provide. */
 const ROUTE_MINIMA = {
@@ -35,6 +28,11 @@ const ROUTE_MINIMA = {
   memory: { fns: ["createMemoryRoute", "createHttpMemoryRoute"], other: [] },
   economic: { fns: ["createEconomicRoute"], other: [] },
 };
+
+/** Check if a function exists and is callable. */
+function _ok(fn) {
+  return typeof fn === "function";
+}
 
 /** Per-route resolution report. All four are provided by this package. */
 export function kernelCapabilities() {
@@ -56,7 +54,16 @@ export function kernelCapabilities() {
       if (!mod[name]) missing.push(name);
     }
     if (missing.length) {
-      caps[route] = { ok: false, missing };
+      caps[route] = { ok: false, degraded: true, reason: `missing exports: ${missing.join(", ")}` };
+    }
+  }
+  // Economic route is only truly callable when a provider is supplied.
+  // Without a provider, createEconomicRoute exists but returns { available: false }.
+  // We report this explicitly so callers know the route is degraded.
+  if (caps.economic.ok) {
+    const econRoute = createEconomicRoute({});
+    if (!econRoute.available) {
+      caps.economic = { ok: false, degraded: true, reason: "no provider supplied (host must inject one)" };
     }
   }
   return caps;
@@ -66,10 +73,16 @@ export function kernelCapabilities() {
 export function kernelSummary() {
   const routes = kernelCapabilities();
   const missing = Object.entries(routes).filter(([, v]) => !v.ok).map(([k]) => k);
+  const degraded = Object.fromEntries(
+    Object.entries(routes)
+      .filter(([, v]) => v.degraded)
+      .map(([k, v]) => [k, v.reason])
+  );
   return {
     ok: missing.length === 0,
     routes: Object.fromEntries(Object.entries(routes).map(([k, v]) => [k, v.ok])),
     missing,
+    ...(Object.keys(degraded).length ? { degraded } : {}),
   };
 }
 

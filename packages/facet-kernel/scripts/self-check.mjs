@@ -11,8 +11,6 @@ import {
   SUBSTRATE_ROUTES,
   harness,
   capability,
-  resolveCredential,
-  CREDENTIAL_RESOLUTION_ORDER,
 } from "../src/index.js";
 
 let ok = true;
@@ -22,7 +20,8 @@ const check = (label, cond) => {
 };
 
 check("four routes present", Object.keys(kernelCapabilities()).length === 4);
-check("kernelSummary ok", kernelSummary().ok === true);
+// kernelSummary.ok is false for economic (no provider), so check missing routes
+check("kernelSummary has 3 ok routes (harness/capability/memory)", kernelSummary().missing.length === 1 && kernelSummary().missing[0] === "economic");
 check("capability: CJK-only name falls back to draft-pack", capability.validatePackManifest({ name: "识律 电商", skills: ["a", "b"] }).id === "draft-pack");
 check("capability: skills normalized", capability.validatePackManifest({ name: "x", skills: ["a", { name: "b" }] }).skills.length === 2);
 
@@ -38,10 +37,6 @@ const registry = harness.createHarnessRegistry({ adapters: { fake: () => fakeAda
 check("harness registry creates a valid adapter", registry.create("fake").name === "fake");
 check("harness registry rejects unknown name", (() => { try { registry.create("nope"); return false; } catch { return true; } })());
 check("assertAdapter rejects a missing method", (() => { try { harness.assertAdapter({ name: "bad" }); return false; } catch { return true; } })());
-
-check("credential order has 4 steps", CREDENTIAL_RESOLUTION_ORDER.length === 4);
-check("resolveCredential prefers request", resolveCredential({ credential: "r" }, { byok: "b" }).kind === "request");
-check("resolveCredential falls to serviceDefault", resolveCredential({}, { serviceDefault: "d" }).kind === "serviceDefault");
 
 const kernel = createKernel();
 check("createKernel memory unavailable without client", kernel.memory.available === false);
@@ -64,6 +59,11 @@ try {
   unknownOpRejected = e?.code === "INVALID_MEMORY_OP";
 }
 check("http memory mutate rejects unknown op before forwarding", unknownOpRejected);
+
+// Economic route: createEconomicRoute is the only exported function; without provider it's degraded
+check("economic route createEconomicRoute exists", typeof createKernel({}).economic.resolve === "function");
+check("economic route degraded without provider", kernelCapabilities().economic.ok === false);
+check("economic route reason mentions no provider", kernelCapabilities().economic.reason?.includes("no provider") === true);
 
 console.log(JSON.stringify({ self_check_ok: ok, routes: SUBSTRATE_ROUTES }, null, 2));
 process.exit(ok ? 0 : 1);

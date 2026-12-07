@@ -11,7 +11,22 @@ AI harness are hosts that **consume** this package; the kernel never depends on 
 | `harness` | adapter contract + registry (`ADAPTER_CAPABILITIES`, `assertAdapter`, `createHarnessRegistry`) | the adapters (dsh, ACP, …) |
 | `capability` | pack format + manifest validation (`resolvePackId`, `validatePackManifest`) | where a pack installs |
 | `memory` | user-root client seam (`createMemoryRoute`) or direct HTTP to a memory server (`createHttpMemoryRoute`) | the client, or `{baseUrl, token}` |
-| `economic` | provider interface + fixed credential chain (`resolveCredential`, `createEconomicRoute`) | the provider / credential sources |
+| `economic` | provider interface (`createEconomicRoute`) — host injects its own provider; kernel's internal credential chain is reference-only | the provider |
+
+## Install and use
+
+```js
+import { createKernel, kernelSummary } from "@finddatatechnology/facet-kernel";
+
+const kernel = createKernel({
+  adapters: { dsh: (opts) => makeDshAdapter(opts) },
+  memoryClient,          // optional; route degrades open without it
+  economicProvider,      // optional; without it the economic route is degraded
+});
+
+kernel.harness.create("dsh", { key, spawnSpec });
+kernelSummary();         // { ok, routes, missing, degraded }
+```
 
 ## Install and use
 
