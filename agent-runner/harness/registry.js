@@ -12,9 +12,26 @@
 
 import { AcpHarnessAdapter } from "./acp.js";
 import { ownAcpConfigDir } from "./acp-config-dir.js";
-import { canonicalHarnessId } from "../../lib/harness-catalog.js";
+import { canonicalHarnessId, getHarness } from "../../lib/harness-catalog.js";
 
 export const DEFAULT_HARNESS = "dsh";
+
+// Hostable = the three pieces agree (acp-harness-execute-rollout): the
+// catalog declares a complete execute facet (adapter+layout+names — its
+// invariants are enforced by lib/harness-catalog.test.js), the runner's
+// allowlist carries a command for it, and the materializer implements its
+// layout (generic today: any declared layout materializes from the catalog's
+// install lands). An allowlist entry with no catalog execute facet is a
+// command the deploy gate and materializer cannot agree on — hosting it would
+// promise a harness the deploy flow refuses. Unknown names are NOT hosted.
+function hostabilityVerdict(name) {
+  const id = canonicalHarnessId(name);
+  if (!id) return { hosted: false, reason: `runner name '${name}' is not a catalog harness` };
+  const ex = getHarness(id)?.execute;
+  if (!ex) return { hosted: false, reason: `catalog harness '${id}' declares no execute facet` };
+  if (!ex.layout) return { hosted: false, reason: `catalog harness '${id}' declares no execute.layout` };
+  return { hosted: true };
+}
 
 // The registry: name → factory(spawnSpec) → adapter. `dsh` is always present
 // (the built-in harness); every ACP entry rides the runner's allowlist (parsed
@@ -40,8 +57,18 @@ export function createHarnessRegistry({ acpCommands = {}, acpEnv = {}, log = con
     });
   }
   return {
+    // Hostable names only (acp-harness-execute-rollout 3.3): the heartbeat
+    // set IS this list (index.js harnessProvider), and the deploy gate compares
+    // against it. An allowlisted command whose harness lacks a complete catalog
+    // execute facet is NOT reported — the gate then refuses a deployment that
+    // declares it, with the existing harness-mismatch error, instead of the
+    // runner promising a harness the materializer would serve bare. Unknown
+    // names still boot (runner config is trusted; the refusal is on the deploy
+    // path), but they never claim hostability.
     names() {
-      return [...harnesses.keys()];
+      return [...harnesses.entries()]
+        .filter(([name, entry]) => entry.kind === "dsh" || hostabilityVerdict(name).hosted)
+        .map(([name]) => name);
     },
     // The canonical catalog id behind a runner-side name (openspec:
     // unify-harness-capability-domain). Unknown names stay hostable — the
