@@ -667,7 +667,12 @@ test("401 from the paper-trading server flips stale exactly once and broadcasts"
   const fire = () => ctx.handleDshEvent(toolEvent("c1", "mcp__paper-trading__list_accounts", "HTTP 401 Unauthorized"));
 
   fire();
-  await new Promise((r) => setTimeout(r, 50));
+  // The 401 handler does its credential resolution asynchronously; a fixed
+  // 50ms sleep loses that race on a loaded runner (v12/v13 shard 4). Poll
+  // instead, with the same 5s ceiling the rest of the suite uses.
+  for (let i = 0; i < 100 && !paperTradingCredentials.status(email).stale; i++) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
   assert.equal(paperTradingCredentials.status(email).stale, true, "token invalidated");
   assert.equal(paperTradingCredentials.liveToken(email), null);
   assert.equal(broadcasts.some((m) => m.type === "paper_trading_credential_stale"), true, "clients pinged");
