@@ -706,7 +706,7 @@ export function FleetsView({ initialFleetId = null, onOpenStudio }: { initialFle
                 // rendered exactly once below by the rich (editable, badge-aware)
                 // cards. Filter them out of the shared console view so it does
                 // NOT render a second read-only copy of the same posts/edges.
-                view={{ ...consoleView, blocks: consoleView.blocks.filter((b) => b.block !== "team" && b.block !== "orchestration") }}
+                view={{ ...consoleView, blocks: (consoleView.blocks ?? []).filter((b) => b.block !== "team" && b.block !== "orchestration") }}
                 // Only a linked team may answer; an unlinked one keeps the block
                 // read-only and the gate notice above explains why.
                 onAnswerDecision={runLinked ? (id, op, choice) => void answerRunDecision(id, op, choice) : undefined}

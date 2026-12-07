@@ -97,7 +97,7 @@ function StreamBlock({ block }: { block: ConsoleBlockView }) {
   const data = block.data as ConsoleStreamData;
   return (
     <ul className="space-y-3" data-testid="console-block-stream">
-      {data.entries.map((e) => (
+      {(data.entries ?? []).map((e) => (
         <li key={e.memberId} className="border-l border-border pl-3">
           <div className="flex items-baseline justify-between gap-3">
             <span className="truncate text-sm font-medium text-foreground">{e.title}</span>
@@ -118,7 +118,7 @@ function KpiBlock({ block }: { block: ConsoleBlockView }) {
   const data = block.data as ConsoleKpiData;
   return (
     <div className="grid gap-3 sm:grid-cols-2" data-testid="console-block-kpi">
-      {data.slots.map((slot) => {
+      {(data.slots ?? []).map((slot) => {
         // A slot reported by several posts shows the sum of the reported values
         // (the KPI wall's reading) plus how many posts contributed — never an
         // average, which would hide a silent post inside a plausible number.
@@ -155,7 +155,7 @@ function DecisionsBlock({ block, onAnswerDecision }: { block: ConsoleBlockView; 
   const data = block.data as ConsoleDecisionsData;
   return (
     <ul className="divide-y divide-border/60" data-testid="console-block-decisions">
-      {data.items.map((item) => (
+      {(data.items ?? []).map((item) => (
         <li key={item.id} className="py-2 first:pt-0 last:pb-0">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -277,7 +277,7 @@ function WaveBlock({ block }: { block: ConsoleBlockView }) {
         })}
       </p>
       <ul className="space-y-2">
-        {d.clusters.map((c) => (
+        {(d.clusters ?? []).map((c) => (
           <li
             key={c.clusterId}
             className="rounded-md border border-border/70 p-2"
@@ -305,7 +305,7 @@ function WaveBlock({ block }: { block: ConsoleBlockView }) {
           </li>
         ))}
       </ul>
-      {d.escalations.length > 0 ? (
+      {(d.escalations ?? []).length > 0 ? (
         <div>
           <div className="text-xs font-medium text-muted-foreground">{t("console.wave.escalations")}</div>
           <ul className="mt-1 space-y-1">
@@ -392,10 +392,10 @@ export function ConsoleBody({ view, onAnswerDecision }: { view: ConsoleViewModel
   // domain attached"), one notice reads better than N identical cards — the
   // repetition was the loudest thing on a team with no executor.
   const sharedAbsent =
-    view.blocks.length > 0 &&
-    view.blocks.every((b) => b.state === "absent") &&
-    new Set(view.blocks.map((b) => b.absentReason ?? "unknown")).size === 1
-      ? view.blocks[0]?.absentReason ?? "unknown"
+    (view.blocks ?? []).length > 0 &&
+    (view.blocks ?? []).every((b) => b.state === "absent") &&
+    new Set((view.blocks ?? []).map((b) => b.absentReason ?? "unknown")).size === 1
+      ? view.blocks?.[0]?.absentReason ?? "unknown"
       : null;
   return (
     <div className="space-y-3" data-testid="console-body">
@@ -405,7 +405,7 @@ export function ConsoleBody({ view, onAnswerDecision }: { view: ConsoleViewModel
           <span className="text-xs text-muted-foreground">{view.headline?.field}</span>
         </div>
       ) : null}
-      {view.blocks.length === 0 ? (
+      {(view.blocks ?? []).length === 0 ? (
         <EmptyState title="" hint={undefined} />
       ) : sharedAbsent ? (
         <div data-testid="console-all-absent">
@@ -415,7 +415,7 @@ export function ConsoleBody({ view, onAnswerDecision }: { view: ConsoleViewModel
         </div>
       ) : (
         <div className="grid gap-3 lg:grid-cols-2">
-          {view.blocks.map((block) => (
+          {(view.blocks ?? []).map((block) => (
             <ConsoleBlock key={block.block} block={block} onAnswerDecision={onAnswerDecision} />
           ))}
         </div>
