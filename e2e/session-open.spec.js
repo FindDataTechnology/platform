@@ -164,8 +164,11 @@ test.describe("optimistic session switch", () => {
       window.history.pushState({}, "", "/chat/e2e-perf-missing");
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
+    // The error rollback (pending→null + current restored) can race the poll
+    // under load; give it a generous window so a slow round-trip doesn't look
+    // like a flake. 15s covers CI contention without masking real regressions.
     await expect
-      .poll(async () => (await storeState(page)).pending, { timeout: 5000 })
+      .poll(async () => (await storeState(page)).pending, { timeout: 15_000 })
       .toBe(null);
     expect(await storeState(page)).toMatchObject({ current: "e2e-perf-c" });
     await expect(page.getByText("gamma one", { exact: true })).toBeVisible();

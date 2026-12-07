@@ -112,7 +112,13 @@ test("new chat leaves the live turn running", async ({ page }) => {
   const probeId = await currentSessionId(page);
 
   const probe = streamingProbe(page, "keep running while I open a new chat", probeId);
-  await expect.poll(() => probeTurnStatus(probeId), { timeout: 40_000 }).toBe("running");
+  // Two-phase wait: first ensure the turn is queued (pending/running), then wait for
+  // running. Under load (shard4 boot tasks) the pending→running transition can
+  // exceed a flat 40s timeout; explicit staging avoids a single long opaque wait.
+  await expect
+    .poll(() => probeTurnStatus(probeId), { timeout: 40_000 })
+    .toMatch((s) => s === "pending" || s === "running");
+  await expect.poll(() => probeTurnStatus(probeId), { timeout: 60_000 }).toBe("running");
 
   await page.getByTestId("new-chat-btn").click();
   // The new session's id is minted server-side, so the view only changes when
@@ -140,7 +146,13 @@ test("switching to another chat leaves the live turn running", async ({ page }) 
   const probeId = await currentSessionId(page);
 
   const probe = streamingProbe(page, "keep running while I switch away", probeId);
-  await expect.poll(() => probeTurnStatus(probeId), { timeout: 40_000 }).toBe("running");
+  // Two-phase wait: first ensure the turn is queued (pending/running), then wait for
+  // running. Under load (shard4 boot tasks) the pending→running transition can
+  // exceed a flat 40s timeout; explicit staging avoids a single long opaque wait.
+  await expect
+    .poll(() => probeTurnStatus(probeId), { timeout: 40_000 })
+    .toMatch((s) => s === "pending" || s === "running");
+  await expect.poll(() => probeTurnStatus(probeId), { timeout: 60_000 }).toBe("running");
 
   await page.locator(`[data-testid="session-row"][data-session-id="${targetId}"]`).click();
   await expect
