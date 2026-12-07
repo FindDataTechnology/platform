@@ -4,7 +4,7 @@
 // Pages own data loading, routing and the back link; this file owns the shape.
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { packLabels, cardEvidenceState, packHref, domainTrialPrompt, readVerdict, verdictView, employerAnchorKind, type Domain, type Surface } from "@/lib/domainsRender";
+import { packLabels, cardEvidenceState, packHref, domainTrialPrompt, readVerdict, verdictView, employerAnchorKind, capabilityUsesRows, employerReadingStale, type Domain, type DomainCapability, type Surface } from "@/lib/domainsRender";
 
 const DEMO = "https://demo.finddatatech.cloud";
 const SHOT_VERSION = "20261130";
@@ -113,10 +113,12 @@ function Block({ title, className = "", children }: { title: string; className?:
 // read belongs to the commitment probe (3.1); until it is wired this block
 // states the reading discipline and refuses brand-name anchors. It never
 // prints a result it does not have.
-function EmployerAttestationBlock({ zh }: { zh: boolean }) {
+function EmployerAttestationBlock({ zh, employer }: { zh: boolean; employer?: NonNullable<Domain["dossier"]>["employer"] }) {
   const [anchor, setAnchor] = useState("");
   const kind = anchor.trim() ? employerAnchorKind(anchor) : null;
   const rejected = kind === "rejected";
+  const read = employer;
+  const readStale = employerReadingStale(read?.as_of);
   const limitations = zh
     ? ["检索基于标题匹配，不是全量语义检索", "语料是存量快照，增量爬取已暂停，覆盖窗口有已知缺口", "文书隐名导致假阴性；零命中不能反过来证明「没有争议」"]
     : ["Search is title-matched, not semantic over the full corpus", "The corpus is a frozen snapshot; incremental crawling is paused", "Anonymised rulings cause false negatives; a miss never proves there is no dispute"];
@@ -147,6 +149,21 @@ function EmployerAttestationBlock({ zh }: { zh: boolean }) {
             <p className="mt-1.5 text-[0.82rem] text-muted-foreground">{zh ? "入口已通过格式检查；工具面待复测，本块不代替核验结论。" : "Anchor accepted; the tool surface awaits a re-run. This block does not stand in for a verdict."}</p>
           ) : null}
         </div>
+        {read ? (
+          <div data-testid="employer-reading" className="rounded-md border border-border bg-muted/30 px-3 py-2 text-[0.82rem] leading-6">
+            <p className="font-mono text-[0.66rem] uppercase tracking-[0.1em] text-muted-foreground">
+              {zh ? "最近读数" : "Latest reading"} · {read.as_of}
+              {readStale ? (zh ? " · 待复测（>30 天）" : " · needs re-check (>30 days)") : ""}
+            </p>
+            <p className="mt-1 text-muted-foreground">{read.source}</p>
+            <p className="mt-1">
+              {read.disputes ? <span className="mr-3">{zh ? "劳动争议" : "Labour disputes"} · <b className="text-foreground">{read.disputes.hit}</b> {zh ? "命中" : "hits"} / <b className="text-foreground">{read.disputes.zero}</b> {zh ? "零命中（空格反例）" : "zero (spaced counter-example)"}</span> : null}
+              {read.wage ? <span className="mr-3">urban_unit <b className="text-foreground">{read.wage.urban_unit ?? (zh ? "未测" : "not measured")}</b></span> : null}
+              {read.wage ? <span>urban_on_post <b className="text-foreground">{read.wage.urban_on_post ?? (zh ? "未测" : "not measured")}</b></span> : null}
+            </p>
+            {read.channel_state === "unavailable" ? <p className="mt-1 text-warning">{zh ? "通道不可用" : "Channel unavailable"}：{read.unavailable_reason || "—"}</p> : null}
+          </div>
+        ) : null}
         <ul data-testid="employer-states" className="list-disc pl-5 text-muted-foreground">
           {states.map(([k, v]) => <li key={k}><span className="font-mono text-[0.72rem] uppercase tracking-[0.08em] text-foreground">{k}</span> · {v}</li>)}
         </ul>
@@ -366,7 +383,7 @@ export function DomainSolutionView({
   related?: Related[];
   surface?: Surface;
   trialHref?: string;
-  capabilities?: Array<{ id: string; label?: string; label_en?: string }>;
+  capabilities?: DomainCapability[];
 }) {
   const { t, i18n } = useTranslation();
   const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
@@ -535,19 +552,18 @@ export function DomainSolutionView({
         ) : null}
 
         {/* 2.2: `uses`（能力域，反向投影与能力卡 used_by 互查）。无使用能力时
-            渲染 uses_reason 说明，不留空壳。 */}
+            渲染 uses_reason 说明，不留空壳。5.2: 每行链回能力域卡（同一份
+            payload 的 `capabilities`，未知 id 仍显形，不静默隐藏）。 */}
         {(dossier?.uses?.length || dossier?.uses_reason) ? (
           <Block title={zh ? "用到哪些能力域" : "Capability domains in use"} className="lg:col-span-5">
             {dossier.uses && dossier.uses.length ? (
-              <ul className="space-y-1 text-[0.88rem] leading-7">
-                {dossier.uses.map((capId) => {
-                  const cap = capabilities.find((c) => c.id === capId);
-                  const label = cap ? pick(cap.label, cap.label_en) : capId;
-                  return <li key={capId} className="flex items-center gap-2">
-                    <span className="font-mono text-[0.66rem] text-muted-foreground uppercase tracking-[0.1em]">{capId}</span>
-                    <span className="text-foreground">{label}</span>
-                  </li>;
-                })}
+              <ul className="space-y-1 text-[0.88rem] leading-7" data-testid="domain-uses">
+                {capabilityUsesRows(dossier.uses, capabilities, zh).map((row) => (
+                  <li key={row.id} className="flex items-center gap-2">
+                    <span className="font-mono text-[0.66rem] text-muted-foreground uppercase tracking-[0.1em]">{row.id}</span>
+                    <a href={row.href} target="_blank" rel="noopener noreferrer" className="text-foreground no-underline hover:text-primary hover:underline">{row.label}</a>
+                  </li>
+                ))}
               </ul>
             ) : dossier.uses_reason ? (
               <p className="text-[0.88rem] leading-7 text-muted-foreground">
@@ -674,7 +690,7 @@ export function DomainSolutionView({
           </Block>
         ) : null}
 
-        {d.id === "commitment-market" ? <EmployerAttestationBlock zh={zh} /> : null}
+        {d.id === "commitment-market" ? <EmployerAttestationBlock zh={zh} employer={dossier?.employer} /> : null}
 
         {ex?.turns?.length ? (
           <Block title={t("domainsPage.detail.realRunBlock")} className="lg:col-span-7">

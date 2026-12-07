@@ -28,6 +28,18 @@ export type DomainDossier = {
   uses?: string[];
   /** Reason for an empty `uses` array (per spec capability-domain-usage). */
   uses_reason?: { zh: string; en: string };
+  /** 2.3 (onboard-commitment-market-solution): the latest employer-attestation
+   *  reading, written by the probe. Optional — a dossier without a live read
+   *  keeps the discipline-only block and never prints a result it does not have. */
+  employer?: {
+    as_of: string;
+    source: string;
+    anchor?: { kind: "credit_code" | "legal_name"; value: string };
+    disputes?: { hit: number; zero: number; channel: string };
+    wage?: { urban_unit: number | null; urban_on_post: number | null };
+    channel_state?: "ok" | "unavailable";
+    unavailable_reason?: string;
+  };
 };
 export type DomainEvidence = {
   present: boolean;
@@ -86,7 +98,63 @@ export type Domain = {
     account?: { email: string; password: string };
   } | null;
 };
-export type DomainPayload = { lines: DomainLine[]; domains: Domain[] };
+/** Capability-domain card (restore-solution-distinctiveness 5.2): the payload's
+ *  `capabilities` is the forward/backward projection source. A solution's
+ *  `uses` and a card's `used_by` must resolve to each other, so both sides read
+ *  the same data here instead of hard-coding names in two places. */
+export type DomainCapability = {
+  id: string; label: string; label_en?: string;
+  tagline?: string; tagline_en?: string;
+  description?: string; description_en?: string;
+  faces?: { kind: string; url?: string }[];
+  used_by?: string[];
+};
+export type DomainPayload = { lines: DomainLine[]; domains: Domain[]; capabilities?: DomainCapability[] };
+
+/** Forward projection: the capability rows a solution page lists under `uses`.
+ *  Unknown ids stay visible (as the raw id) — hiding them would make a broken
+ *  projection look like "no capability", which is the failure this fix is for. */
+export function capabilityUsesRows(
+  uses: string[] | null | undefined,
+  capabilities: DomainCapability[] | null | undefined,
+  zh: boolean,
+): { id: string; label: string; href: string }[] {
+  const byId = new Map((capabilities ?? []).map((c) => [c.id, c]));
+  return (uses ?? []).map((id) => {
+    const cap = byId.get(id);
+    return {
+      id,
+      label: cap ? (zh ? cap.label : cap.label_en || cap.label) : id,
+      href: `https://facet.finddatatech.cloud/#/?cap=${encodeURIComponent(id)}`,
+    };
+  });
+}
+
+/** 2.3: the employer reading is a snapshot; older than 30 days must read
+ *  "needs re-check" rather than a current result. */
+export function employerReadingStale(asOf: string | null | undefined, nowMs: number = Date.now()): boolean {
+  if (!asOf) return false;
+  const t = Date.parse(asOf);
+  return Number.isFinite(t) && nowMs - t > 30 * 86400_000;
+}
+
+/** Reverse projection: the solution rows a capability card lists under `used_by`.
+ *  The card links back to `#/domains/<id>` on the same facet surface. */
+export function capabilityUsedByRows(
+  usedBy: string[] | null | undefined,
+  domains: Domain[] | null | undefined,
+  zh: boolean,
+): { id: string; label: string; href: string }[] {
+  const byId = new Map((domains ?? []).map((d) => [d.id, d]));
+  return (usedBy ?? []).map((id) => {
+    const d = byId.get(id);
+    return {
+      id,
+      label: d ? (zh ? d.label : d.label_en || d.label) : id,
+      href: `#/domains/${encodeURIComponent(id)}`,
+    };
+  });
+}
 
 export const FRESH_HOURS = 24;
 const OTHER_LINE: DomainLine = { id: "__other", label: "Other", label_en: "Other", note: "", note_en: "" };

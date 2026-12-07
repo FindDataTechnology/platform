@@ -123,7 +123,7 @@ const DOMAINS: Domain[] = [
 // surfaces read (`/domains.json` → `capabilities`), so a card's entry and a
 // solution's `uses` cannot drift apart. The inline DOMAINS list stays only as
 // a fallback for an unreachable payload.
-type Card = { slug: string; name: string; summary: string; boundary?: string; faces: { kind: string; url: string }[]; usedBy: string[] };
+type Card = { slug: string; name: string; summary: string; boundary?: string; faces: { kind: string; url: string }[]; usedBy: { id: string; name: string; href: string }[] };
 type PayloadDomain = { id: string; label: string; label_en?: string };
 type PayloadCapability = {
   id: string;
@@ -150,7 +150,9 @@ function cardsFromPayload(payload: Payload, zh: boolean): Card[] | null {
     summary: zh ? c.description || c.tagline : c.description_en || c.tagline_en || c.tagline,
     faces: (c.faces ?? []).map((f) => ({ kind: f.kind, url: f.url })),
     // 反向方案列表：由方案 uses 投影得到；卡上取计数 + 前三条（design Open Question）。
-    usedBy: (c.used_by ?? []).map((id: string) => nameById.get(id) || id),
+    // 5.2: keep the id so the card can link back to `#/domains/<id>` instead of
+    // printing a dead name.
+    usedBy: (c.used_by ?? []).map((id: string) => ({ id, name: nameById.get(id) || id, href: `#/domains/${encodeURIComponent(id)}` })),
   }));
 }
 
@@ -170,6 +172,14 @@ export function CapabilityDomainsSection() {
     return () => { alive = false; };
   }, [isEn]);
   const cards = payloadCards;
+  // 5.2: a solution page's `uses` row links here as `#/?cap=<id>`; scroll to
+  // the matching card once the payload-backed cards are on screen.
+  useEffect(() => {
+    if (!cards) return;
+    const cap = new URLSearchParams(window.location.hash.split("?")[1] || "").get("cap");
+    if (!cap) return;
+    document.getElementById(`capability-${cap}`)?.scrollIntoView({ block: "center" });
+  }, [cards]);
   if (cards) {
     return (
       <section className="rounded-lg border border-border p-6" data-testid="entry-capability-domains">
@@ -177,7 +187,7 @@ export function CapabilityDomainsSection() {
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">{c.lead}</p>
         <ul className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {cards.map((d) => (
-            <li key={d.slug} className="rounded-md border border-border/60 bg-muted/30 px-3 py-3" data-testid={`entry-capability-${d.slug}`}>
+            <li key={d.slug} id={`capability-${d.slug}`} className="rounded-md border border-border/60 bg-muted/30 px-3 py-3" data-testid={`entry-capability-${d.slug}`}>
               <p className="text-sm font-medium">{d.name}</p>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{d.summary}</p>
               {d.faces.length ? (
@@ -191,9 +201,15 @@ export function CapabilityDomainsSection() {
               ) : (
                 <span className="mt-2 inline-block font-mono text-[0.7rem] text-muted-foreground">{c.noFace}</span>
               )}
-              <p className="mt-2 text-[0.7rem] leading-relaxed text-muted-foreground">
-                {d.usedBy.length ? `${c.usedBy}（${d.usedBy.length}）：${d.usedBy.slice(0, 3).join(" · ")}` : c.noUsedBy}
-              </p>
+              {d.usedBy.length ? (
+                <p className="mt-2 text-[0.7rem] leading-relaxed text-muted-foreground">
+                  {c.usedBy}（{d.usedBy.length}）：{d.usedBy.slice(0, 3).map((u, i) => (
+                    <span key={u.id}>{i ? " · " : ""}<a href={u.href} className="text-primary no-underline hover:underline">{u.name}</a></span>
+                  ))}
+                </p>
+              ) : (
+                <p className="mt-2 text-[0.7rem] leading-relaxed text-muted-foreground">{c.noUsedBy}</p>
+              )}
             </li>
           ))}
         </ul>
