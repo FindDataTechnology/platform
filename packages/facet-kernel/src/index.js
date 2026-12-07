@@ -34,6 +34,17 @@ function _ok(fn) {
   return typeof fn === "function";
 }
 
+/** Minimal benign invocation per route (§5.1: typeof only proves existence, not callability). */
+const ROUTE_PROBES = {
+  harness: () => harnessRoutes.createHarnessRegistry({}),
+  capability: () => {
+    const manifest = capabilityRoutes.validatePackManifest({ name: "probe", skills: [] });
+    return [manifest.id, capabilityRoutes.resolvePackId("probe", "probe")];
+  },
+  memory: () => [createMemoryRoute(null), createHttpMemoryRoute({})],
+  economic: () => createEconomicRoute({}),
+};
+
 /** Per-route resolution report. All four are provided by this package. */
 export function kernelCapabilities() {
   const caps = {
@@ -57,14 +68,27 @@ export function kernelCapabilities() {
       caps[route] = { ok: false, degraded: true, reason: `missing exports: ${missing.join(", ")}` };
     }
   }
-  // Economic route is only truly callable when a provider is supplied.
-  // Without a provider, createEconomicRoute exists but returns { available: false }.
-  // We report this explicitly so callers know the route is degraded.
-  if (caps.economic.ok) {
-    const econRoute = createEconomicRoute({});
-    if (!econRoute.available) {
-      caps.economic = { ok: false, degraded: true, reason: "no provider supplied (host must inject one)" };
+  // §5.1: a function can exist yet throw on call — actually invoke each route
+  // factory once with benign args so a broken export degrades loudly instead of
+  // passing as a false green. Economic without a provider stays degraded (host
+  // must inject one).
+  const probed = {};
+  for (const [route, probe] of Object.entries(ROUTE_PROBES)) {
+    if (!caps[route].ok) continue; // already degraded on missing exports
+    let value;
+    try {
+      value = probe();
+    } catch (err) {
+      caps[route] = { ok: false, degraded: true, reason: `${route} factory threw on minimal call: ${err?.message || err}` };
+      continue;
     }
+    probed[route] = value;
+    if (value === null || typeof value !== "object") {
+      caps[route] = { ok: false, degraded: true, reason: `${route} factory returned non-object on minimal call` };
+    }
+  }
+  if (caps.economic.ok && !probed.economic?.available) {
+    caps.economic = { ok: false, degraded: true, reason: "no provider supplied (host must inject one)" };
   }
   return caps;
 }

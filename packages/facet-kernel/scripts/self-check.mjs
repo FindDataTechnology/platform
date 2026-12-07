@@ -65,5 +65,15 @@ check("economic route createEconomicRoute exists", typeof createKernel({}).econo
 check("economic route degraded without provider", kernelCapabilities().economic.ok === false);
 check("economic route reason mentions no provider", kernelCapabilities().economic.reason?.includes("no provider") === true);
 
+// §5.1: kernelCapabilities now minimally CALLS each factory (not just typeof),
+// so ok===true with no degraded reason proves the probe ran clean. (The throw
+// path itself can't be triggered here — the kernel imports its own modules
+// statically; breaking a factory in source flips these checks red.)
+const capsProbed = kernelCapabilities();
+check("§5.1 minimal-call probes: harness/capability/memory call clean",
+  capsProbed.harness.ok === true && capsProbed.capability.ok === true && capsProbed.memory.ok === true
+  && capsProbed.harness.degraded === undefined && capsProbed.capability.degraded === undefined
+  && capsProbed.memory.degraded === undefined);
+
 console.log(JSON.stringify({ self_check_ok: ok, routes: SUBSTRATE_ROUTES }, null, 2));
 process.exit(ok ? 0 : 1);
