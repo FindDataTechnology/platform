@@ -296,7 +296,9 @@ export function registerExtensionRoutes(ctx) {
     // Authorization verbatim. `pack-store.js` already uses this predicate.
     if (isMarketInstallableEntry(entry)) {
       const refName = credentialRefs.credentialRefForEntry(entry);
-      if (!credentialRefs.credentialConnected(refName, req.user?.email ?? null)) {
+      // Same gate as the pack path: gateway-hosted entries may install on the
+      // deployment credential (credential-refs.js `credentialInstallable`).
+      if (!credentialRefs.credentialInstallable(refName, req.user?.email ?? null, entry.configTemplate ?? submitted)) {
         return res.status(409).json({
           error: `Connect the required credential before installing this server (${credentialRefs.credentialMissingReason(refName)})`,
           code: "credential-required",

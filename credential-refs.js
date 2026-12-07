@@ -44,15 +44,58 @@ import * as chatwootCredentials from "./chatwoot-credentials.js";
 import * as federatedRef from "./federated-ref.js";
 const WIRE_LINE_SERVERS = new Set(Object.values(WIRE_TOOL_RISK).map((w) => w.server));
 
+// ── First-party gateway servers and the deployment credential ───────────────
+//
+// `mcp.finddatatech.cloud` IS this deployment's own MCP gateway: the platform
+// operates it, holds a token that speaks for the deployment, and proxies every
+// registry-origin server behind it (fd-erp-ledger-mcp, fd-commitment-registry,
+// …). The per-user `registry` credential stays the preferred source — it is
+// what carries attribution — but a user who has never connected the market
+// still has a working route to servers the deployment itself serves.
+//
+// Before this fallback, a pack declaring `fd-commitment-registry` installed
+// with EVERY MCP reference refused as `credential-required`, and rows already
+// installed against the gateway (fd-erp-ledger-mcp) were silently omitted from
+// every cell's mcp.patch.yml — so a pack's six declared tools never reached a
+// chat tool face (measured 2026-12-07/08: install report listed five
+// `credential-required`, extension_configs had no row, patch had no server).
+//
+// Scope is deliberately narrow: the fallback applies ONLY to URLs on
+// GATEWAY_HOST. A direct third-party URL never inherits a deployment token —
+// there the server's own credential is the only valid one.
+const DEPLOYMENT_GATEWAY_TOKEN_ENVS = ["MCP_GATEWAY_DEPLOY_TOKEN", "AGENT_SERVING_REGISTRY_TOKEN"];
+
+function deploymentGatewayTokenFor(config) {
+  if (!isGatewayUrl(config?.url)) return null;
+  for (const key of DEPLOYMENT_GATEWAY_TOKEN_ENVS) {
+    const value = process.env[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return null;
+}
+
+// Exposed for callers that hold a config and need the same rule (install
+// gates, probes). Null = no deployment credential or not a gateway URL.
+export function deploymentGatewayToken(config) {
+  return deploymentGatewayTokenFor(config);
+}
+
 const REFS = new Map(
   [
     {
       refName: registryCredentials.REGISTRY_CREDENTIAL_REF,
       isRef: registryCredentials.isRegistryRef,
-      liveToken: registryCredentials.liveToken,
+      // Per-user token wins (attribution); the deployment token is the
+      // gateway-only fallback. `config` is the row being resolved, so the
+      // fallback cannot leak onto a direct URL.
+      liveToken: (email, config) => registryCredentials.liveToken(email) || deploymentGatewayTokenFor(config),
       markInvalid: registryCredentials.markStale,
       staleEvent: "registry_credential_stale",
       connected: (email) => registryCredentials.status(email).connected,
+      // Install gate: a gateway-hosted entry is installable without the
+      // user-level credential when the deployment token exists.
+      installable: (email, config) =>
+        registryCredentials.status(email).connected || Boolean(deploymentGatewayTokenFor(config)),
       missingReason: "connect the MCP market first — no live registry credential",
       panel: "registry",
     },
@@ -293,6 +336,17 @@ export function credentialConnected(refName, email) {
   const entry = REFS.get(refName);
   if (typeof entry?.connected === "function") return entry.connected(email);
   return registryCredentials.status(email).connected;
+}
+
+// Install-time liveness. Verbatim `credentialConnected` for every ref that
+// does not declare its own gate; the registry ref declares one because a
+// first-party GATEWAY row is installable on the deployment credential alone
+// (see the block above). Callers MUST pass the entry's configTemplate — the
+// gate is URL-scoped.
+export function credentialInstallable(refName, email, config = null) {
+  const entry = REFS.get(refName);
+  if (typeof entry?.installable === "function") return Boolean(entry.installable(email, config));
+  return credentialConnected(refName, email);
 }
 
 // Human-readable "what to connect" for a refused install, per ref (the 409

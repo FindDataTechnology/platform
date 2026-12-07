@@ -271,8 +271,19 @@ function installPackBot(packId, botEntry, report, sideEffects = { reloads: [], c
 // import from credential-refs.js.
 export const credentialRefForEntry = credentialRefs.credentialRefForEntry;
 export const credentialConnected = credentialRefs.credentialConnected;
+export const credentialInstallable = credentialRefs.credentialInstallable;
 export const credentialMissingReason = credentialRefs.credentialMissingReason;
 export const connectPathForRef = credentialRefs.connectPathForRef;
+
+// The ONE install-time credential decision for a market entry, named so the
+// pack path and its regression test read the same function (the route path in
+// routes/extensions.js calls credentialInstallable directly with the same
+// arguments). `ok` false = refuse with credential-required.
+export function credentialGateForEntry(entry, email) {
+  const refName = credentialRefs.credentialRefForEntry(entry);
+  const ok = credentialRefs.credentialInstallable(refName, email ?? null, entry?.configTemplate ?? null);
+  return { refName, ok };
+}
 
 async function installMcpRef(ref, { user }) {
   const name = ref.registryName;
@@ -291,8 +302,11 @@ async function installMcpRef(ref, { user }) {
     // Credential dispatch (add-facet-market-credentials D4): the registering
     // line declares which 壹座-side credentialRef its entry needs
     // (metadata.credential_ref); absent = the incumbent registry credential.
-    const refName = credentialRefForEntry(entry);
-    const connected = credentialConnected(refName, user?.email ?? null);
+    // The gate is `credentialInstallable`, not `credentialConnected`: an
+    // entry served by THIS deployment's own MCP gateway is installable on the
+    // deployment credential when the user has not connected one (credential-
+    // refs.js explains why that case used to install nothing at all).
+    const { refName, ok: connected } = credentialGateForEntry(entry, user?.email ?? null);
     if (!connected) {
       return {
         ...item,
