@@ -435,7 +435,27 @@ export async function overlayRunBlocks({ view, fleet, runClient }) {  // Share s
       if (RUN_OWNED_BLOCKS.has(b.block) && runById.has(b.block)) return { ...runById.get(b.block), authority: "run-domain" };
       if (MERGED_BLOCKS.has(b.block)) {
         const runTeam = runById.get(b.block);
-        return runTeam?.state === "ready" ? { ...mergeTeamBlock({ localTeam: b, runTeam }), authority: "local" } : b;
+        if (runTeam?.state === "ready") {
+          return { ...mergeTeamBlock({ localTeam: b, runTeam }), authority: "local" };
+        }
+        // res.ok but the run team block is missing or not ready: the linked
+        // post's role state still cannot be read (expose-role-state-to-facet
+        // 4.3). Mark every local member role-unreadable instead of passing the
+        // local row through — the frontend gate `roleReadable === undefined`
+        // would otherwise render "no role was established" rather than
+        // "role unreadable". Status/alignment stay local here; only the role
+        // readability claim is downgraded.
+        if (b.state === "ready") {
+          const reason = runTeam?.absentReason ? `run_team_${runTeam.absentReason}` : "run_team_unreadable";
+          const members = (b.data?.members ?? []).map((m) => ({
+            ...m,
+            roleState: null,
+            roleReadable: false,
+            roleUnreadableReason: reason,
+          }));
+          return { ...b, data: { ...b.data, members } };
+        }
+        return b;
       }
       return b;
     });
