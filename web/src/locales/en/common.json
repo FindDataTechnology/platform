@@ -4221,7 +4221,7 @@
     "member": {
       "titleLabel": "Post title",
       "label": "Meeting",
-      "participantCount": "{n} in",
+      "participantCount": "{{n}} in",
       "status": {
         "none": "none",
         "live": "in progress",
@@ -6162,8 +6162,8 @@
       "failed": "Could not change the publication state."
     },
     "wave": {
-      "summary": "Wave {wave} · capacity {capacity} · WIP limit {wip} · open escalations {open} (blocking {blocking})",
-      "changes": "{n} changes",
+      "summary": "Wave {{wave}} · capacity {{capacity}} · WIP limit {{wip}} · open escalations {{open}} (blocking {{blocking}})",
+      "changes": "{{n}} changes",
       "unclaimed": "Unclaimed",
       "shared": "Shared files",
       "escalations": "Escalation inbox",
@@ -6329,7 +6329,7 @@
       "label": "Queue depth",
       "unknown": "unknown"
     },
-    "unscoped": "Other {count} card(s) belong to other users and are not shown.",
+    "unscoped": "Other {{count}} card(s) belong to other users and are not shown.",
     "actions": {
       "dispatch": "Dispatch",
       "accept": "Accept",
@@ -6347,7 +6347,7 @@
       "returnPrompt": "Reason for returning:",
       "blocked": "Blocked by:"
     },
-    "blockedBy": "Blocked by {names}",
+    "blockedBy": "Blocked by {{names}}",
     "noReason": "Not executed (no reason recorded)",
     "card": {
       "title": "Card detail",
@@ -6363,7 +6363,7 @@
       "comments": "Comments",
       "noComments": "No comments yet.",
       "unknownAuthor": "unknown",
-      "omitted": "{count} earlier comment(s) not shown",
+      "omitted": "{{count}} earlier comment(s) not shown",
       "commentPlaceholder": "Add a comment (does not move the card)",
       "commentSubmit": "Comment",
       "acceptance": "Acceptance criteria",

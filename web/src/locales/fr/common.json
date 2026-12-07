@@ -4221,7 +4221,7 @@
     "member": {
       "titleLabel": "Poste",
       "label": "Réunion",
-      "participantCount": "{n} présents",
+      "participantCount": "{{n}} présents",
       "status": {
         "none": "pas commencée",
         "live": "en cours",
@@ -6162,8 +6162,8 @@
       "failed": "Impossible de modifier l'état de publication."
     },
     "wave": {
-      "summary": "Vague {wave} · capacité {capacity} · limite WIP {wip} · escalades ouvertes {open} (bloquantes {blocking})",
-      "changes": "{n} changements",
+      "summary": "Vague {{wave}} · capacité {{capacity}} · limite WIP {{wip}} · escalades ouvertes {{open}} (bloquantes {{blocking}})",
+      "changes": "{{n}} changements",
       "unclaimed": "Non assigné",
       "shared": "Fichiers partagés",
       "escalations": "Boîte d'escalade",
@@ -6329,7 +6329,7 @@
       "label": "Profondeur de file",
       "unknown": "inconnue"
     },
-    "unscoped": "{count} autre(s) carte(s) appartiennent à d'autres utilisateurs et ne sont pas affichées.",
+    "unscoped": "{{count}} autre(s) carte(s) appartiennent à d'autres utilisateurs et ne sont pas affichées.",
     "actions": {
       "dispatch": "Envoyer",
       "accept": "Accepter",
@@ -6347,7 +6347,7 @@
       "returnPrompt": "Motif du renvoi :",
       "blocked": "Bloquée par :"
     },
-    "blockedBy": "Bloquée par {names}",
+    "blockedBy": "Bloquée par {{names}}",
     "noReason": "Non exécuté (aucun motif enregistré)",
     "card": {
       "title": "Détail de la carte",
@@ -6363,7 +6363,7 @@
       "comments": "Commentaires",
       "noComments": "Aucun commentaire.",
       "unknownAuthor": "inconnu",
-      "omitted": "{count} commentaire(s) antérieur(s) non affiché(s)",
+      "omitted": "{{count}} commentaire(s) antérieur(s) non affiché(s)",
       "commentPlaceholder": "Ajouter un commentaire (sans déplacer la carte)",
       "commentSubmit": "Commenter",
       "acceptance": "Critères d'acceptation",

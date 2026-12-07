@@ -4221,7 +4221,7 @@
     "member": {
       "titleLabel": "岗位名",
       "label": "会议",
-      "participantCount": "{n} 人",
+      "participantCount": "{{n}} 人",
       "status": {
         "none": "未开始",
         "live": "进行中",
@@ -6162,8 +6162,8 @@
       "failed": "没能改变公开状态。"
     },
     "wave": {
-      "summary": "波次 {wave} · 容量 {capacity} · 在途上限 {wip} · 待决升级 {open}（阻塞 {blocking}）",
-      "changes": "{n} 条 change",
+      "summary": "波次 {{wave}} · 容量 {{capacity}} · 在途上限 {{wip}} · 待决升级 {{open}}（阻塞 {{blocking}}）",
+      "changes": "{{n}} 条 change",
       "unclaimed": "待领取",
       "shared": "共享文件",
       "escalations": "升级收件箱",
@@ -6329,7 +6329,7 @@
       "label": "队列深度",
       "unknown": "未知"
     },
-    "unscoped": "另有 {count} 张卡片属于其他用户，未显示。",
+    "unscoped": "另有 {{count}} 张卡片属于其他用户，未显示。",
     "actions": {
       "dispatch": "派单",
       "accept": "签收",
@@ -6347,7 +6347,7 @@
       "returnPrompt": "退卡理由：",
       "blocked": "被以下卡片挡住："
     },
-    "blockedBy": "被 {names} 挡住",
+    "blockedBy": "被 {{names}} 挡住",
     "noReason": "未执行（未记录原因）",
     "card": {
       "title": "卡片详情",
@@ -6363,7 +6363,7 @@
       "comments": "评论",
       "noComments": "暂无评论。",
       "unknownAuthor": "未知",
-      "omitted": "另有 {count} 条较早评论未显示",
+      "omitted": "另有 {{count}} 条较早评论未显示",
       "commentPlaceholder": "添加评论（不改变卡片状态）",
       "commentSubmit": "评论",
       "acceptance": "验收判据",

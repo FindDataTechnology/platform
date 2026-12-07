@@ -4221,7 +4221,7 @@
     "member": {
       "titleLabel": "ポスト名",
       "label": "会議",
-      "participantCount": "{n} 人",
+      "participantCount": "{{n}} 人",
       "status": {
         "none": "未開始",
         "live": "進行中",
@@ -6162,8 +6162,8 @@
       "failed": "公開状態を変更できませんでした。"
     },
     "wave": {
-      "summary": "波次 {wave} · 容量 {capacity} · 在途上限 {wip} · 未決エスカレーション {open}（阻塞 {blocking}）",
-      "changes": "{n} 件の変更",
+      "summary": "波次 {{wave}} · 容量 {{capacity}} · 在途上限 {{wip}} · 未決エスカレーション {{open}}（阻塞 {{blocking}}）",
+      "changes": "{{n}} 件の変更",
       "unclaimed": "未取得",
       "shared": "共有ファイル",
       "escalations": "エスカレーション受信箱",
@@ -6329,7 +6329,7 @@
       "label": "キューの深さ",
       "unknown": "不明"
     },
-    "unscoped": "他ユーザーのカードが {count} 枚あり、表示していません。",
+    "unscoped": "他ユーザーのカードが {{count}} 枚あり、表示していません。",
     "actions": {
       "dispatch": "割り当て",
       "accept": "承認",
@@ -6347,7 +6347,7 @@
       "returnPrompt": "差し戻しの理由：",
       "blocked": "次のカードにブロックされています："
     },
-    "blockedBy": "{names} にブロックされています",
+    "blockedBy": "{{names}} にブロックされています",
     "noReason": "未実行（理由の記録なし）",
     "card": {
       "title": "カードの詳細",
@@ -6363,7 +6363,7 @@
       "comments": "コメント",
       "noComments": "コメントはまだありません。",
       "unknownAuthor": "不明",
-      "omitted": "古いコメント {count} 件は省略されました",
+      "omitted": "古いコメント {{count}} 件は省略されました",
       "commentPlaceholder": "コメントを追加（カードは移動しません）",
       "commentSubmit": "コメント",
       "acceptance": "受け入れ基準",

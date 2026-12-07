@@ -4221,7 +4221,7 @@
     "member": {
       "titleLabel": "Puesto",
       "label": "Reunión",
-      "participantCount": "{n} dentro",
+      "participantCount": "{{n}} dentro",
       "status": {
         "none": "sin empezar",
         "live": "en curso",
@@ -6162,8 +6162,8 @@
       "failed": "No se pudo cambiar el estado de publicación."
     },
     "wave": {
-      "summary": "Ola {wave} · capacidad {capacity} · límite WIP {wip} · escalados abiertos {open} (bloqueantes {blocking})",
-      "changes": "{n} cambios",
+      "summary": "Ola {{wave}} · capacidad {{capacity}} · límite WIP {{wip}} · escalados abiertos {{open}} (bloqueantes {{blocking}})",
+      "changes": "{{n}} cambios",
       "unclaimed": "Sin asignar",
       "shared": "Archivos compartidos",
       "escalations": "Bandeja de escalados",
@@ -6329,7 +6329,7 @@
       "label": "Profundidad de cola",
       "unknown": "desconocida"
     },
-    "unscoped": "Hay {count} tarjeta(s) de otros usuarios que no se muestran.",
+    "unscoped": "Hay {{count}} tarjeta(s) de otros usuarios que no se muestran.",
     "actions": {
       "dispatch": "Enviar",
       "accept": "Aceptar",
@@ -6347,7 +6347,7 @@
       "returnPrompt": "Motivo de la devolución:",
       "blocked": "Bloqueada por:"
     },
-    "blockedBy": "Bloqueada por {names}",
+    "blockedBy": "Bloqueada por {{names}}",
     "noReason": "No ejecutado (sin motivo registrado)",
     "card": {
       "title": "Detalle de la tarjeta",
@@ -6363,7 +6363,7 @@
       "comments": "Comentarios",
       "noComments": "Aún no hay comentarios.",
       "unknownAuthor": "desconocido",
-      "omitted": "{count} comentario(s) anterior(es) no mostrado(s)",
+      "omitted": "{{count}} comentario(s) anterior(es) no mostrado(s)",
       "commentPlaceholder": "Añadir un comentario (no mueve la tarjeta)",
       "commentSubmit": "Comentar",
       "acceptance": "Criterios de aceptación",
