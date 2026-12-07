@@ -61,7 +61,9 @@ const jobs = toRun.map(async ([label, cmd, cargs]) => {
   child.stdout.on("data", (d) => {
     buf += d.toString();
     let nl;
-    while ((nl = buf.indexOf("\n")) >= 0) {
+    while (true) {
+      nl = buf.indexOf("\n");
+      if (nl < 0) break;
       const line = buf.slice(0, nl).trim();
       buf = buf.slice(nl + 1);
       if (!line) continue;
