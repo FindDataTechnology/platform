@@ -164,3 +164,26 @@ export async function releaseSharedWorkspace({ tenant, unit, holder, env = proce
     return { ok: false, error: e?.message || String(e) };
   }
 }
+
+// Release all workspace claims held by a specific cell (holder prefix `cell:<cellId>:`).
+// Fire-and-forget friendly: never throws, logs errors.
+export async function releaseAllClaimsForCell(cellId, { env = process.env, doFetch = fetch } = {}) {
+  const client = createWorkspaceServiceClient({ env, doFetch });
+  if (!client) return { ok: true, skipped: true, reason: "workspace service unconfigured" };
+  try {
+    const claimsRes = await client.claims();
+    if (claimsRes.status !== 200 || !Array.isArray(claimsRes.body)) {
+      return { ok: false, error: `claims query failed: ${claimsRes.status}` };
+    }
+    const prefix = `cell:${cellId}:`;
+    const cellClaims = claimsRes.body.filter((c) => typeof c?.holder?.owner === "string" && c.holder.owner.startsWith(prefix));
+    if (cellClaims.length === 0) return { ok: true, released: 0, total: 0 };
+    const results = await Promise.allSettled(
+      cellClaims.map((c) => client.release(c.tenant, c.unit, c.holder.owner))
+    );
+    const released = results.filter((r) => r.status === "fulfilled" && r.value.status === 200 && r.value.body?.ok === true).length;
+    return { ok: true, released, total: cellClaims.length };
+  } catch (e) {
+    return { ok: false, error: e?.message || String(e) };
+  }
+}
