@@ -13,21 +13,39 @@
 // puts back; that repair never executed. These pin the split so the two
 // concerns cannot be re-tied.
 //
+// 2026-12-08 reversal (live evidence, dsh-profile.js:1105-1119): the split
+// above let production tier with hot-swap off, but the deferred write then had
+// no delivery channel — the child was restarted into the SAME boot composition,
+// so "deferred 20 server(s)" still yielded a registry of 11 servers / 101 tools
+// and no mcp-client for the deferred ones. Tiering without hot-swap is now off
+// by construction. This test pins the CURRENT rule with behavior, not source
+// grep, so a future re-tie has to argue against the evidence:
+//   - MCP_STARTUP_TIERING=0 is the rollback              → off
+//   - PLATFORM_MCP_HOTSWAP=0 means no delivery channel   → off
+//   - otherwise                                          → on
+//
 // Run: node --test scripts/test-mcp-tiering-gate.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const SRC = readFileSync(new URL("../server.js", import.meta.url), "utf8");
+const { mcpTieringEnabled } = await import("../dsh-profile.js");
 
-test("tiering is not gated on the hot-swap flag", () => {
+test("tiering: on by default, off via MCP_STARTUP_TIERING, off without a hot-swap channel", () => {
+  assert.equal(mcpTieringEnabled({}), true, "tiering is on by default");
+  assert.equal(mcpTieringEnabled({ MCP_STARTUP_TIERING: "1" }), true);
+  assert.equal(mcpTieringEnabled({ MCP_STARTUP_TIERING: "0" }), false, "MCP_STARTUP_TIERING=0 stays the rollback");
+  assert.equal(
+    mcpTieringEnabled({ PLATFORM_MCP_HOTSWAP: "0" }),
+    false,
+    "hot-swap off has no delivery channel for a deferred write (live 2026-12-08)",
+  );
+  assert.equal(mcpTieringEnabled({ PLATFORM_MCP_HOTSWAP: "1" }), true);
+  // The boot path must consume the one predicate, never re-implement the flags.
   const tiered = SRC.match(/const tieredStartup =[^;]*;/);
   assert.ok(tiered, "tieredStartup declaration must exist");
-  assert.ok(
-    !tiered[0].includes("PLATFORM_MCP_HOTSWAP"),
-    "tieredStartup must not read PLATFORM_MCP_HOTSWAP (that coupling disabled tiering in production)",
-  );
-  assert.match(tiered[0], /MCP_STARTUP_TIERING/, "MCP_STARTUP_TIERING stays the rollback");
+  assert.match(tiered[0], /mcpTieringEnabled\(/, "tieredStartup must go through mcpTieringEnabled()");
 });
 
 test("with hot-swap off the deferred write is followed by a child restart", () => {

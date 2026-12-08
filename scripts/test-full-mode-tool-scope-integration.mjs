@@ -14,6 +14,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, after } from "node:test";
 
+// This file pins the FULL_MODE_TOOL_SCOPE flag's promises on a legacy fixture.
+// `PACK_FACE_IMPLICIT` (onboard-commitment-market-solution 1.5) makes a
+// persona-less pack contribute its single pack face — a separate feature that
+// legitimately adds a byPreset section and a doc-level allowlist. Pin it OFF
+// here so "flag off = pre-change bytes" and "undeclared reference keeps the
+// whole surface" measure the flag, not the implicit face. The implicit face has
+// its own coverage in scripts/test-pack-face-roster.mjs.
+process.env.PACK_FACE_IMPLICIT = "0";
 const tmpRoot = mkdtempSync(path.join(tmpdir(), "full-mode-scope-"));
 process.env.DB_PATH = path.join(tmpRoot, "app.db");
 process.env.PLATFORM_DATA_DIR = path.join(tmpRoot, "data");
