@@ -157,3 +157,27 @@ test("on: budget overflow prunes private only, never baseline", async () => {
   assert.ok(names.includes("shared-base"), "shared baseline survives pruning");
   assert.ok(names.includes("op-base"), "operator baseline survives pruning");
 });
+
+test("on: budget tiers keep the default preset's private set over another active preset", async () => {
+  process.env.MCP_SCOPE_MODE = "cell";
+  // Full mode ("standard") is entitled to the whole private surface
+  // (priv-a, priv-b, priv-unused, bulk-00..30 = 34), beta references priv-b.
+  // The hard limit (30) must drop the tier-1 server first, then names.
+  await compose({ agentPreset: "standard", activePresets: ["beta"] });
+  let names = patchNames();
+  assert.equal(names.includes("priv-b"), false, "tier 1 (other active preset) is pruned before tier 2 (default)");
+  assert.equal(names.includes("bulk-30"), false, "name order breaks the equal-tier tie from the tail");
+  assert.equal(names.includes("bulk-29"), true, "the first 30 default-tier names survive");
+  assert.equal(names.includes("priv-a"), false, "the tail names of the default tier drop after the limit");
+  assert.ok(names.includes("bulk-00"), "the default preset's private set survives");
+
+  // An explicit streaming tier (presetPriorities beta=3) outranks the default
+  // preset: beta's server now survives and two more default-tier names drop.
+  await compose({ agentPreset: "standard", activePresets: ["beta"], presetPriorities: { beta: 3 } });
+  names = patchNames();
+  assert.ok(names.includes("priv-b"), "a streaming session's private server is pruned last");
+  assert.equal(names.includes("bulk-30"), false);
+  assert.equal(names.includes("bulk-29"), false);
+  assert.equal(names.includes("bulk-28"), true, "one default-tier name survives the extra streaming slot");
+  assert.ok(names.includes("bulk-00"));
+});

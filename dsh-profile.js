@@ -1467,7 +1467,7 @@ export function writeMcpPatch(opts = {}) {
   sharedPatchChain = run.then(() => {}, () => {});
   return run;
 }
-async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false, returnRawEntries = false, dryRun = false, coreOnly = false, composeCache = null, activePresets = null } = {}) {
+async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false, returnRawEntries = false, dryRun = false, coreOnly = false, composeCache = null, activePresets = null, presetPriorities = null } = {}) {
   // `dirs` re-aims this writer at a private home — the same contract every
   // other writer here honors through targetPaths (settings/credentials/
   // presets/tool-filter/overlay). It is not cosmetic: without it the path
@@ -1827,7 +1827,7 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
     // references, budgeted. Replacing the subtractive focus block here is what
     // removes the shared-cell last-writer-wins race: a preset switch unions
     // its private set instead of keeping only its own. Off never reaches here.
-    await composeScopedServers({ servers, mcpJsonServers, scope, defaultPreset: agentPreset, activePresets });
+    await composeScopedServers({ servers, mcpJsonServers, scope, defaultPreset: agentPreset, activePresets, presetPriorities });
   } else if (scope.packId || scope.source === "custom") {
     // The available-server map AFTER availability/group/credential filtering
     // but BEFORE the focus keep-set drops names — additions may only restore
@@ -2038,9 +2038,22 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   // never accidentally gain that key (a wrapper object around an empty section
   // set would be read as `mcpTools: { mcpTools: … }`).
   const cappedTools = capByOperatorFace(scope.mcpTools, Object.keys(servers));
+  // Degradation input for the closed-world guard (D6): the shared baseline of
+  // THIS composition — every connected server not declared cell/tenant. Only
+  // scope mode records it; off keeps the pre-change doc byte-for-byte.
+  const scopeMode = mcpScopeMode();
+  const scopeShared = scopeMode !== "off"
+    ? Object.keys(servers).filter((name) => {
+        const s = servers[name]?.mcpScope;
+        return s !== "cell" && s !== "tenant";
+      })
+    : null;
   writeToolFilterPatch(
     personaFaces?.byPreset ? { mcpTools: cappedTools, byPreset: personaFaces.byPreset } : cappedTools,
-    { denyTools: scope.publicFacing ? PUBLIC_FACING_DENIED_TOOLS : null },
+    {
+      denyTools: scope.publicFacing ? PUBLIC_FACING_DENIED_TOOLS : null,
+      ...(scopeShared ? { scope: { mode: scopeMode, shared: scopeShared } } : {}),
+    },
   );
 
   // Tool description overlay (add-tool-description-enrichment D1): curated
@@ -2513,7 +2526,7 @@ export function alignBriefsToComposedNames(briefs, composedServers) {
   return { ...briefs, tools: out };
 }
 
-export function writeToolFilterPatch(mcpTools, { dirs = null, denyTools = null } = {}) {
+export function writeToolFilterPatch(mcpTools, { dirs = null, denyTools = null, scope = null } = {}) {
   const profileDir = dirs
     ? join(dirs.dshHome, "profiles", dirs.profileName || "platform")
     : dirname(MCP_PATCH_PATH);
@@ -2549,6 +2562,16 @@ export function writeToolFilterPatch(mcpTools, { dirs = null, denyTools = null }
   // pre-change composition is byte-for-byte).
   if (Array.isArray(denyTools) && denyTools.length) {
     doc.denyTools = [...new Set(denyTools.filter((n) => typeof n === "string" && n.trim()))].sort();
+  }
+  // Closed-world shared baseline (cell-mcp-scoped-isolation D6): in scope mode
+  // the guard may have to degrade (unreadable face / failed install) and it can
+  // then still tell shared from private — shared stays callable, every other
+  // server is denied. Off never carries the section (byte-identical doc).
+  if (scope && Array.isArray(scope.shared)) {
+    doc.scope = {
+      mode: scope.mode === "tenant" ? "tenant" : "cell",
+      shared: [...new Set(scope.shared.filter((n) => typeof n === "string" && n.trim()).map((n) => n.trim()))].sort(),
+    };
   }
   atomicWriteTextIfChanged(join(profileDir, TOOL_FILTER_FILE), JSON.stringify(doc, null, 2) + "\n");
   try {
@@ -2773,7 +2796,7 @@ export const PLATFORM_BASELINE_MCP = Object.freeze(["input-request"]);
 // before this runs, and overlay add only restores from that filtered
 // universe). Budget prunes private only, deterministically. Off callers never
 // reach this function — their focus block stays byte-identical.
-async function composeScopedServers({ servers, mcpJsonServers, scope, defaultPreset, activePresets }) {
+async function composeScopedServers({ servers, mcpJsonServers, scope, defaultPreset, activePresets, presetPriorities = null }) {
   const available = { ...servers };
   // Baseline first, so a baseline name that a preset also references never
   // enters the budget as private.
@@ -2794,6 +2817,15 @@ async function composeScopedServers({ servers, mcpJsonServers, scope, defaultPre
   // Active presets: the deployment default plus each live session's parked
   // preset. A failed derivation must not widen the surface — skip that preset.
   const presets = [...new Set([...(Array.isArray(activePresets) ? activePresets : []), defaultPreset].filter(Boolean))];
+  // Budget priority tiers (D5, task 4.2): an explicit tier from the caller
+  // (running/streaming session = 3) wins; otherwise the deployment default is
+  // 2 and every other active preset is 1. Inactive presets are not in the
+  // candidate set at all. Equal tiers break by name inside the budget.
+  const presetTier = (preset) => {
+    const explicit = Number(presetPriorities?.[preset]);
+    if (Number.isFinite(explicit)) return explicit;
+    return preset === defaultPreset ? 2 : 1;
+  };
   const privateKeep = new Set();
   const priorities = {};
   // Full mode (no default preset) is entitled to the whole private surface.
@@ -2815,9 +2847,7 @@ async function composeScopedServers({ servers, mcpJsonServers, scope, defaultPre
     const refs = keep == null ? [...privateCandidates] : keep.filter((n) => privateCandidates.has(n));
     for (const name of refs) {
       privateKeep.add(name);
-      // The deployment default is the best proxy this writer has for a live
-      // turn; the rest tie, and the budget's own name order breaks ties.
-      priorities[name] = Math.max(priorities[name] ?? 0, preset === defaultPreset ? 2 : 1);
+      priorities[name] = Math.max(priorities[name] ?? 0, presetTier(preset));
     }
   }
   // The default preset's stored overlay rides LAST, but only from the

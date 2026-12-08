@@ -1153,6 +1153,25 @@ function activePresetsOf(...extra) {
   return [...new Set([...parked, ...extra.filter(Boolean)])];
 }
 
+// Budget priority tiers for the scoped compose (D5, task 4.2): a preset that
+// owns a session with an open turn (running/streaming) is tier 3 — its private
+// servers must survive pruning first. Everything else stays implicit: the
+// writer assigns tier 2 to the deployment default of that write and tier 1 to
+// every other active preset, so an explicit map must never flatten those two
+// tiers. A streaming session whose preset is unknown contributes nothing.
+function presetPrioritiesOf() {
+  const priorities = {};
+  try {
+    for (const sessionId of ctx.streamingSessions?.() ?? []) {
+      const preset = ctx.dshBridge?.preparedPreset?.(sessionId) ?? null;
+      if (preset) priorities[preset] = 3;
+    }
+  } catch {
+    /* no streaming state ⇒ default tiers only */
+  }
+  return priorities;
+}
+
 async function switchPresetToInner(id, { freshSession = false } = {}) {
   if (ctx.isStreaming) {
     return { ok: false, error: "Cannot change the agent mode while the agent is responding" };
@@ -1228,6 +1247,7 @@ async function switchPresetToInner(id, { freshSession = false } = {}) {
       ownerEmail: ctx.runtimeOwnerEmail,
       agentPreset: id,
       activePresets: activePresetsOf(id),
+      presetPriorities: presetPrioritiesOf(),
       // Tool-description enrichment switch (add-tool-description-enrichment
       // D5): per-owner preference, default on; absent pref = enabled.
       enrichmentEnabled: ctx.db.getPreference("tool.description.enrichment") !== "false",
@@ -1255,6 +1275,7 @@ async function switchPresetToInner(id, { freshSession = false } = {}) {
         ownerEmail: ctx.runtimeOwnerEmail,
         agentPreset: ctx.currentPreset,
         activePresets: activePresetsOf(ctx.currentPreset),
+        presetPriorities: presetPrioritiesOf(),
         enrichmentEnabled: ctx.db.getPreference("tool.description.enrichment") !== "false",
       });
       await dshProfile.writeSkillsPatch({ agentPreset: ctx.currentPreset });
@@ -1577,6 +1598,7 @@ function listWorkspaces() {
           ownerEmail: ctx.runtimeOwnerEmail,
           agentPreset: preset,
           activePresets: activePresetsOf(preset),
+          presetPriorities: presetPrioritiesOf(),
           enrichmentEnabled: ctx.db?.getPreference?.("tool.description.enrichment") !== "false",
           workspace: bridge.getCwd?.() ?? null,
         });
