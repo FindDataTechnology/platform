@@ -169,3 +169,6 @@ graphify-out/
 # 2026-11-23：两者从未被追踪（git ls-files = 0），一直以未跟踪形式污染 git status。
 .scratch/
 reports/
+
+# ACP adapter session persistence (written into cwd by tests/turns)
+.facet-acp-sessions.json
