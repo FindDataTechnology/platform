@@ -163,6 +163,26 @@ RUN mkdir -p /opt/harness-acp \
           @zed-industries/claude-code-acp@0.16.2 \
     && ln -s /opt/harness-acp/node_modules/.bin/claude-code-acp /usr/local/bin/claude-code-acp
 
+# Second batch of ACP harnesses (acp-harness-execute-rollout 第二批, 2026-12-08):
+# gemini-cli and qwen-code both speak ACP through their own `--acp` flag, so they
+# ride the SAME prefix as claude-code-acp (`--ignore-scripts`: their postinstall
+# only prints notices; the bins are plain JS). Versions are pinned exactly — no
+# ranges, the same discipline as the first harness.
+RUN npm install --prefix /opt/harness-acp --omit=dev --ignore-scripts --no-audit --no-fund \
+          @google/gemini-cli@0.72.1 \
+          @qwen-code/qwen-code@0.28.7 \
+    && ln -s /opt/harness-acp/node_modules/.bin/gemini /usr/local/bin/gemini \
+    && ln -s /opt/harness-acp/node_modules/.bin/qwen /usr/local/bin/qwen
+
+# opencode-ai is the exception: its postinstall unpacks a per-platform binary from
+# an optional dependency, so --ignore-scripts would ship a bin that cannot start.
+# It therefore gets its OWN prefix (scripts enabled there only) and its own COPY in
+# the runtime stage — the same "separate layer, one roll" rule as the others.
+RUN mkdir -p /opt/harness-acp-opencode \
+    && npm install --prefix /opt/harness-acp-opencode --omit=dev --no-audit --no-fund \
+          opencode-ai@1.17.3 \
+    && ln -s /opt/harness-acp-opencode/node_modules/.bin/opencode /usr/local/bin/opencode
+
 # Browser lane (add-browser-use-lane): @playwright/mcp + chromium in their own
 # prefix — the same pattern as /opt/harness-acp, never merged into /opt/dsh
 # (not part of the dsh version discipline). The pin matches the version the
@@ -277,6 +297,7 @@ COPY --chown=node:node --from=builder /opt/dsh /opt/dsh
 COPY --chown=node:node --from=builder /opt/dsh-home /opt/dsh-home
 # Second harness (add-harness-adapter D3): the ACP agent prefix + its PATH link.
 COPY --chown=node:node --from=builder /opt/harness-acp /opt/harness-acp
+COPY --chown=node:node --from=builder /opt/harness-acp-opencode /opt/harness-acp-opencode
 # Browser lane (add-browser-use-lane): the prefix AND its env vars land HERE,
 # never in the builder stage — an image whose runtime stage lacks them declares
 # no lane and the image smoke honestly skips it (the 2026-10-28 first roll
@@ -285,7 +306,7 @@ COPY --chown=node:node --from=builder /opt/harness-acp /opt/harness-acp
 COPY --chown=node:node --from=builder /opt/browser-mcp /opt/browser-mcp
 RUN /opt/browser-mcp/node_modules/.bin/playwright install-deps chromium \
     && rm -rf /var/lib/apt/lists/*
-ENV PATH="/opt/dsh/node_modules/.bin:/opt/harness-acp/node_modules/.bin:${PATH}" \
+ENV PATH="/opt/dsh/node_modules/.bin:/opt/harness-acp/node_modules/.bin:/opt/harness-acp-opencode/node_modules/.bin:${PATH}" \
     DSH_HOME="/opt/dsh-home" \
     BROWSER_MCP_CLI="/opt/browser-mcp/node_modules/@playwright/mcp/cli.js" \
     BROWSER_RUNTIME_PATH="/opt/browser-mcp/ms-playwright" \
