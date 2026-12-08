@@ -51,7 +51,8 @@ test("loop.tick：驱动一个 open 波次，任务被派发、台账转 done", 
   const out = await loop.tick();
   assert.equal(out.length, 1);
   assert.equal(out[0].dispatched, 2);
-  assert.deepEqual(listTaskLedger(w.waveId).map((t) => t.status), ["done", "done"]);
+  // A normal worker return lands 'ready' (done is gate-only, wire-tide-gate 2.1).
+  assert.deepEqual(listTaskLedger(w.waveId).map((t) => t.status), ["ready", "ready"]);
 });
 
 test("loop：in-flight 期间的第二次 tick 被跳过，不双派", async () => {
