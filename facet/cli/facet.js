@@ -89,6 +89,8 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
   facet key status [--key sk-…] [--router <url>]
   facet publish <manifest.json | packRef> [--from <自部署实例>] [--listing <挂牌.json>] [--dry-run]
                           [--market <url>] [--pack-id <官方id>] [--new] [--no-open]
+  facet init [--repo <dir>] [--goal "..."] [--out <dir>] [--factory tide|default]
+                          # 扫目标仓的远端 main 出基线报告（零写盘、零草稿）
   facet self-test [--target <t>]    # 凭据自检：三种状态各断言一次（离线，不碰真 ~/.facet）
   facet help | --version
 
@@ -131,6 +133,17 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
                  --target 顺带写入该编辑器的 LLM 配置；--key 供无浏览器/CI 粘贴已有键
   status         看本地模型键是否在、归属哪组、是否有效（打一次 /v1/models）
   注：sk-（模型调用）与 facet connect 铸的 wgk-（工具面调用）是不同域，不能互换。
+
+  init 子命令（facet-init-pack-factory 1.x）：扫目标仓的「远端 main」——先
+  fetch 再 rev-parse origin/main，缺口判定基于远端，不信本地工作树（本地
+  落后会造出假缺口）。打印基线 commit / 该基线的跟踪文件数 / 发现的 openspec
+  根（每个根的 changes·archive·specs 计数），然后 exit 0。
+  --repo 目标仓（缺省当前目录）、--goal 这次要立的缺口方向（2.x 会话的输入）、
+  --out 草稿目录、--factory tide|default 起草工厂档。
+  本命令零写盘、零草稿：蓝图草稿 + change 草案是 2.x（C1 内核会话层起
+  构造师/提案岗会话），产物过 openspec validate --strict 才交付，落地走
+  fleet-blueprint-studio 六段。给了 --factory 而构造师 pack 未装 → 明确报错，
+  不静默降级成「只扫不草」。
 
 目标布局（技能同为 <dotdir>/skills/<skill>/SKILL.md）：
   claude-code ~/.claude/skills/…   cursor  ~/.cursor/skills/…
@@ -214,6 +227,17 @@ function parseArgs(argv) {
     else if (a === "--router") out.router = rest.shift();
     else if (a === "--task") out.task = rest.shift();
     else if (a === "--model") out.model = rest.shift();
+    // init flags (facet-init-pack-factory 1.1). A missing value must throw: a
+    // `--repo` that silently becomes `undefined` resolves to cwd and scans a
+    // different repository than the caller named — a wrong answer that looks
+    // exactly like a right one.
+    else if (a === "--repo" || a === "--goal" || a === "--out" || a === "--factory") {
+      const v = rest.shift();
+      if (v === undefined || v === "" || v.startsWith("--")) {
+        throw new Error(`${a} 需要一个值${v ? `（下一项是参数「${v}」）` : ""}`);
+      }
+      out[a.slice(2)] = v;
+    }
     else if (a === "--port") out.port = Number(rest.shift());
     else if (a === "--unbind") out.unbind = true;
     else if (a === "--bind-list") out.bindList = true;
@@ -3019,6 +3043,245 @@ async function providerRun(opts) {
   console.log("之后本地会话用你自己的 baseUrl/key 直连——完全离线，不触达平台。");
 }
 
+// ── init subcommand (facet-init-pack-factory 1.x) ───────────────────────────
+// `facet init` answers one question: what would a drafting crew stand on in
+// this repository? It fetches the REMOTE main and reads the baseline tree —
+// never the local working tree (design D2: a lagging clone invents gaps that
+// do not exist upstream, and every later draft inherits them). Output is the
+// baseline commit, the tracked file count AT that commit, and every openspec
+// root in it; exit 0.
+//
+// It writes nothing. The blueprint draft + change drafts are 2.x: a
+// 构造师/proposer session on the C1 kernel session layer, whose products only
+// ship after `openspec validate --strict`. The session needs the 构造师 pack
+// installed; asking for a factory while the pack is absent is a hard error,
+// never a silent downgrade to "scan only" (tasks 2.3).
+const INIT_USAGE = `用法：facet init [--repo <dir>] [--goal "..."] [--out <dir>] [--factory tide|default]`;
+
+// A factory is a drafting crew shipped as a facet pack. Both grades compile
+// from the same 蓝图构造师 pack — the market id below is the one
+// docs/fleet-blueprint-studio-requirements.md pins as the architect; `tide`
+// additionally applies the proposer discipline (remote-main reconciliation,
+// connectivity clusters, WIP gate). Keeping one id in one table means "pack
+// missing" cannot be reported by one factory and silently tolerated by
+// another.
+export const FACTORY_PACKS = {
+  tide: {
+    packId: "O30LA92kq1D5uuNIBGKsZQ",
+    name: "蓝图构造师",
+    discipline: "tide proposer（远端 main 对账 / 连通分簇 / WIP 闸）",
+  },
+  default: {
+    packId: "O30LA92kq1D5uuNIBGKsZQ",
+    name: "蓝图构造师",
+    discipline: null,
+  },
+};
+
+const INIT_REMOTE = "origin";
+const INIT_BRANCH = "main";
+const INIT_REF = `${INIT_REMOTE}/${INIT_BRANCH}`;
+
+function firstLine(text) {
+  return String(text ?? "").split("\n").map((s) => s.trim()).filter(Boolean)[0] ?? "";
+}
+
+// `runGit(args, { cwd }) -> { code, stdout, stderr }`. The one seam tests
+// replace; every caller passes a cwd so the injected runner never needs the
+// process's own directory.
+async function runGitDefault(args, { cwd }) {
+  const { execFile } = await import("node:child_process");
+  return await new Promise((resolve) => {
+    // `-C <cwd>` (not the spawn cwd) keeps the printed command identical to
+    // what ran — the error text a user pastes back into their shell works.
+    execFile("git", ["-C", cwd, ...args], { maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+      resolve({
+        code: err ? (typeof err.code === "number" ? err.code : 1) : 0,
+        stdout: String(stdout ?? ""),
+        stderr: String(stderr ?? "") || (err ? String(err.message ?? "") : ""),
+      });
+    });
+  });
+}
+
+/**
+ * What `init` WOULD scan, computed from the remote baseline's path list.
+ * Pure: no filesystem, no git. A path list is the whole input because the
+ * verdict has to come from origin/main, not from whatever is on disk.
+ *
+ * An openspec root is a directory named `openspec` that holds `changes/` or
+ * `specs/` — the two child dirs the tool itself requires. Roots nest in
+ * monorepos (`platform/openspec`, `services/api/openspec`), so the search is
+ * over all path prefixes, not just the repo-top one.
+ */
+export function scanRemoteTree(paths) {
+  const files = (paths ?? []).map((p) => String(p ?? "")).filter(Boolean);
+  const dirs = new Set();
+  for (const p of files) {
+    let d = p;
+    while (d.includes("/")) {
+      d = d.slice(0, d.lastIndexOf("/"));
+      if (d) dirs.add(d);
+    }
+  }
+
+  const roots = [];
+  for (const d of [...dirs].sort()) {
+    const leaf = d.slice(d.lastIndexOf("/") + 1);
+    if (leaf !== "openspec") continue;
+    if (!dirs.has(`${d}/changes`) && !dirs.has(`${d}/specs`)) continue;
+    const changes = new Set();
+    const archived = new Set();
+    const specs = new Set();
+    for (const p of files) {
+      if (!p.startsWith(`${d}/`)) continue;
+      const rest = p.slice(d.length + 1).split("/");
+      if (rest[0] === "changes" && rest.length >= 3) {
+        // `changes/<name>/…` names the change at rest[1]; `changes/archive/
+        // <name>/…` buries it one level deeper. A file directly under
+        // changes/ (a README) is not a change.
+        if (rest[1] === "archive") {
+          if (rest.length >= 4) archived.add(rest[2]);
+        } else {
+          changes.add(rest[1]);
+        }
+      } else if (rest[0] === "specs" && rest.length >= 3) {
+        specs.add(rest[1]);
+      }
+    }
+    roots.push({
+      root: d,
+      changes: [...changes].sort(),
+      archived: [...archived].sort(),
+      specs: [...specs].sort(),
+    });
+  }
+  return { fileCount: files.length, roots };
+}
+
+function factoryPackState(factoryId, records) {
+  const pack = FACTORY_PACKS[factoryId];
+  const hit = (records ?? []).find((r) => String(r?.packId ?? "") === pack.packId);
+  return { pack, installed: Boolean(hit), record: hit ?? null };
+}
+
+function factoryMissingMessage(factoryId, pack) {
+  return [
+    `factory pack 未安装（requires factory pack）：${pack.name}（${pack.packId}）——--factory ${factoryId} 无法起草`,
+    "  起草（蓝图草稿 + change 草案）要已装的构造师 pack；缺失即报错，不静默降级成「只扫不草」。",
+    `  安装：facet install ${pack.packId}`,
+  ].join("\n");
+}
+
+export async function initRun(opts, deps = {}) {
+  const log = deps.log ?? ((line = "") => console.log(line));
+  if (opts.packRef) throw new Error(`init 不接受位置参数「${opts.packRef}」——${INIT_USAGE}`);
+  const runGit = deps.runGit ?? runGitDefault;
+  const repo = path.resolve(String(opts.repo || process.cwd()));
+  const goal = String(opts.goal ?? "").trim();
+  const outDir = opts.out ? path.resolve(String(opts.out)) : null;
+
+  // Factory gate first: it costs nothing and the run cannot draft without the
+  // pack, so failing here avoids a fetch that leads nowhere.
+  const factory = String(opts.factory ?? "").trim();
+  if (factory && !FACTORY_PACKS[factory]) {
+    throw new Error(`未知 --factory「${factory}」——可选 ${Object.keys(FACTORY_PACKS).join(" | ")}`);
+  }
+  let packState = null;
+  if (factory) {
+    const records = deps.loadInstalled ? await deps.loadInstalled() : await loadInstalled();
+    packState = factoryPackState(factory, records);
+    if (!packState.installed) throw new Error(factoryMissingMessage(factory, packState.pack));
+  }
+
+  // --repo must be a directory that IS a git work tree. Checking existence and
+  // directory-ness separately keeps the error about the path, not about git:
+  // a file path would otherwise surface as "not a git repository" and send
+  // the reader looking at git instead of at their argument.
+  const repoStat = await stat(repo).catch(() => null);
+  if (!repoStat) throw new Error(`目标仓不存在：${repo}（--repo 缺省当前目录）`);
+  if (!repoStat.isDirectory()) throw new Error(`--repo 不是目录：${repo}`);
+
+  const probe = await runGit(["rev-parse", "--is-inside-work-tree", "--show-toplevel"], { cwd: repo });
+  const [insideWorkTree, toplevel = ""] = String(probe.stdout ?? "").split("\n").map((s) => s.trim());
+  if (probe.code !== 0 || insideWorkTree !== "true" || !toplevel) {
+    throw new Error(`不是 git 工作树：${repo}（${firstLine(probe.stderr) || `git rev-parse exit ${probe.code}`}）`);
+  }
+  const root = path.resolve(toplevel);
+
+  // D2, the load-bearing step: refresh origin/main NOW, then judge from it.
+  // The explicit refspec (rather than a bare `fetch origin`) is what makes
+  // origin/main actually move on a single-branch clone, and it makes the
+  // baseline provably not stale — a cached origin/main from the last push
+  // would be the local tree's opinion wearing a remote's name.
+  const fetched = await runGit(["fetch", INIT_REMOTE, `+refs/heads/${INIT_BRANCH}:refs/remotes/${INIT_REF}`], { cwd: root });
+  if (fetched.code !== 0) {
+    throw new Error(
+      `取远端 main 失败：git -C ${root} fetch ${INIT_REMOTE}（${firstLine(fetched.stderr) || `exit ${fetched.code}`}）` +
+        "——缺口判定必须以远端 main 为真相，不在本地树上兜底",
+    );
+  }
+  const baseline = await runGit(["rev-parse", "--verify", INIT_REF], { cwd: root });
+  const sha = String(baseline.stdout ?? "").trim();
+  if (baseline.code !== 0 || !/^[0-9a-f]{40}$/i.test(sha)) {
+    throw new Error(`远端 main 基线不可解析（${INIT_REF}）：${firstLine(baseline.stderr) || "rev-parse 无输出"}——此仓可能以别的分支为默认分支`);
+  }
+  const described = await runGit(["log", "-1", "--format=%aI%x00%s", INIT_REF], { cwd: root });
+  const [committedAt = "", subject = ""] = String(described.stdout ?? "").split("\u0000");
+  // `-z` because `--name-only` quotes non-ASCII paths under the default
+  // core.quotePath=true ("\344\270\255"), which would break prefix matching
+  // against real directory names.
+  const tree = await runGit(["ls-tree", "-r", "-z", "--name-only", INIT_REF], { cwd: root });
+  if (tree.code !== 0) throw new Error(`扫远端树失败（${INIT_REF}）：${firstLine(tree.stderr) || `exit ${tree.code}`}`);
+  const scan = scanRemoteTree(String(tree.stdout ?? "").split("\u0000"));
+
+  const report = {
+    command: "init",
+    repo: root,
+    goal: goal || null,
+    out: outDir,
+    baseline: { ref: INIT_REF, sha, committedAt: committedAt.trim() || null, subject: subject.trim() || null },
+    scan,
+    factory: factory ? { id: factory, pack: packState.pack, installed: packState.installed } : null,
+    drafted: [],
+    notes: [
+      "1.x：只扫仓出基线报告——零写盘、零草稿",
+      factory
+        ? "2.x 会话起草（蓝图草稿 + change 草案）未接入本 change 的 1.x；本次零草稿产出"
+        : "2.x 起草需 --factory <tide|default> 且构造师 pack 已装",
+    ],
+  };
+  if (opts.json) {
+    log(JSON.stringify(report, null, 2));
+    return report;
+  }
+
+  log("facet init · 扫仓基线（对远端 main，不信本地树）");
+  log("");
+  log(`  仓        ${root}`);
+  log(`  基线      ${report.baseline.ref} @ ${sha.slice(0, 10)}${subject.trim() ? `（${committedAt.trim().slice(0, 10)} · ${subject.trim()}）` : ""}`);
+  log(`  文件      ${scan.fileCount}（该基线的跟踪文件；本地未提交/未推送的改动不计入）`);
+  log(`  目标      ${goal ? `「${goal}」` : "（未给——2.x 起草时必填）"}`);
+  log(`  输出      ${outDir ? `${outDir}（草稿将写这里；本命令不写盘）` : "（未给——2.x 起草前需 --out）"}`);
+  if (scan.roots.length === 0) {
+    log("  openspec  （基线里没有 openspec 根）");
+  } else {
+    log(`  openspec  ${scan.roots.length} 个根`);
+    for (const r of scan.roots) {
+      log(`            ${r.root}  changes ${r.changes.length}${r.archived.length ? ` · archive ${r.archived.length}` : ""} · specs ${r.specs.length}`);
+    }
+  }
+  if (factory) {
+    log(`  工厂      ${factory} → ${packState.pack.name}（${packState.pack.packId}）已装 ✓；2.x 会话起草尚未接入`);
+  } else {
+    log("  工厂      （未给——1.x 只扫不草；2.x 起草用 --factory tide|default）");
+  }
+  log("");
+  log("本次零草稿产出。起草（蓝图草稿 + change 草案）属 2.x：需 C1 内核会话层起构造师/提案岗会话，");
+  log("产物过 openspec validate --strict 才交付；本命令不批准/铸造/上架/实例化（落地走 fleet-blueprint-studio 六段）。");
+  return report;
+}
+
 const isMain =
   process.argv[1] &&
   realOrSelf(fileURLToPath(import.meta.url)) === realOrSelf(path.resolve(process.argv[1]));
@@ -3041,6 +3304,7 @@ if (isMain) {
     else if (opts.command === "list") await listRun(opts);
     else if (opts.command === "search") await searchRun(opts);
     else if (opts.command === "publish") await publishRun(opts);
+    else if (opts.command === "init") await initRun(opts);
     else if (opts.command === "self-test") await selfTestRun(opts);
     else {
       console.error(`未知命令：${opts.command}\n\n${USAGE}`);

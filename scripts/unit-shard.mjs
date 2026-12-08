@@ -76,6 +76,11 @@ export const UNIT_DIRS = [
   // line 1 (real dsh runtime + local stub), so only the pure unit test joins
   // the shards.
   { dir: "packages/facet-kernel/src", test: (f) => f.endsWith(".test.js") },
+  // `facet/cli/` gains its first unit test with facet-init-pack-factory 1.x
+  // (init.test.mjs). Without this entry the file runs nowhere: the suite is
+  // this list, so a test beside the CLI is born orphaned — the same shape the
+  // comment above describes for lib/, test/ and server/.
+  { dir: "facet/cli", test: (f) => f.endsWith(".test.mjs") },
 ];
 
 export function unitFiles(repo = REPO) {
