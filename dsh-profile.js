@@ -1086,6 +1086,25 @@ export const MCP_RECONNECT_DEFAULT = Object.freeze({
 // difference between a ~10s ready and a ~30s one. Everything else is deferred to
 // the post-ready hot-swap.
 export const MCP_STARTUP_CORE_NAMES = Object.freeze(startupCoreNames());
+
+// Tiered startup exists to cut cold-boot latency: boot a core-only patch, let
+// the human talk, then deliver the deferred servers by rewriting the watched
+// patch (HMR hot-swap). Its deferred half is therefore ONLY deliverable where
+// the hot-swap is live. With PLATFORM_MCP_HOTSWAP=0 the write-then-restart
+// sequence re-enters the same boot composition it was trying to escape, so the
+// runtime keeps publishing the core set and every non-core server stays out of
+// the child's tool registry — live 2026-12-08: mcp.patch.yml 27 inserts,
+// `deferred 20 server(s) written and child restarted`, registry 11 servers /
+// 101 tools across three generations, no mcp-client(...) log for any of them.
+// Tiering without a hot-swap is a promise with no delivery channel, so it is
+// off by construction in that mode: one full patch at boot, nothing deferred.
+export function mcpTieringEnabled(env = process.env) {
+  const tiering = env?.MCP_STARTUP_TIERING;
+  const hotswap = env?.PLATFORM_MCP_HOTSWAP;
+  if (tiering === "0") return false;
+  return hotswap !== "0";
+}
+
 export function mcpStartupCore(env = process.env) {
   const raw = String(env?.MCP_STARTUP_CORE || "").trim();
   if (!raw) return MCP_STARTUP_CORE_NAMES;

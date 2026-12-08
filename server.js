@@ -1055,7 +1055,7 @@ async function initDshAgent() {
     return out;
   };
   const { DshBridge } = await import("./dsh-bridge.js");
-  const { writeLlmProfile, writeMcpPatch, writeSkillsPatch, mcpStartupCore: mcpStartupCoreNames, writePresetsPatch, writePermissionsPatch, writeToolSearchPatch, writeChartBindPatch, writeUserQuestionsPatch, writePluginSupplyPatch, writeSaveLibraryPatch, writeCostAttributionPatch, ensureCredentialsStore, ensureDshHome, buildScrubbedEnv, knownPresetIds, DEFAULT_AGENT_PRESET, readPatchAuthorizations, authorizationHeadersChanged, personaScopedSkillsEnabled, personaSkillDirs } = await import("./dsh-profile.js");
+  const { writeLlmProfile, writeMcpPatch, writeSkillsPatch, mcpStartupCore: mcpStartupCoreNames, mcpTieringEnabled, writePresetsPatch, writePermissionsPatch, writeToolSearchPatch, writeChartBindPatch, writeUserQuestionsPatch, writePluginSupplyPatch, writeSaveLibraryPatch, writeCostAttributionPatch, ensureCredentialsStore, ensureDshHome, buildScrubbedEnv, knownPresetIds, DEFAULT_AGENT_PRESET, readPatchAuthorizations, authorizationHeadersChanged, personaScopedSkillsEnabled, personaSkillDirs } = await import("./dsh-profile.js");
 
   // Scaffold $DSH_HOME if it is fresh — a hosted cell's per-user home always
   // is, and dsh refuses to boot a profile that was never materialized.
@@ -1391,7 +1391,10 @@ async function initDshAgent() {
   // write is followed by a child restart: the human already has the workspace by
   // then, and the restart is the same path a mutation takes.
   const hotswapDisabled = process.env.PLATFORM_MCP_HOTSWAP === "0";
-  const tieredStartup = process.env.MCP_STARTUP_TIERING !== "0";
+  // Tiering's deferred half is only deliverable through the HMR hot-swap; with
+  // PLATFORM_MCP_HOTSWAP=0 a write-then-restart just re-enters the core-only
+  // boot composition (live 2026-12-08: 27-entry patch, 11 servers registered).
+  const tieredStartup = mcpTieringEnabled();
   // One cache for this boot's two compositions (dry-run + final write): they
   // share installed packs, briefs and bench scope, so the second pass must not
   // re-read them under contention (cut-cold-wake-latency B3).

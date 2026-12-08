@@ -548,6 +548,14 @@ export class DshBridge {
     // same cell: two live generations fight over the stdio children of the
     // first, and the loser's servers report disconnected with no other symptom.
     this.#warnOnLiveGenerations(client.child?.pid ?? null);
+    // Broader probe than MCP_CLIENT_LINE (which stays the narrow metrics prefix
+    // `mcp-client(`): a plugin that never reaches its connect attempt fails at
+    // cordis mount time and that line carries no `mcp-client(` prefix. Live
+    // 2026-12-08 eighteen declared servers vanished from the child registry with
+    // ZERO child output forwarded (`deferred 20 server(s) written and child
+    // restarted`, registry 11 servers / 101 tools, three generations). Every
+    // plug-in load / apply / mount failure must reach the platform log by name.
+    const CHILD_DIAG_LINE = /(mcp-client\(|plugin\s+\S+\s+(failed|error)|failed to (load|apply|mount|start)|already in use|Error:)/i;
     // Startup timeouts surface only on the child's stderr (`mcp-client(<name>):
     // connection attempt failed: … timed out`); the SDK captures that stream
     // privately. Tap it for the child's whole life: during the handshake it
@@ -562,6 +570,7 @@ export class DshBridge {
         // `#ready` these lines used to be dropped, so a server could sit
         // disconnected for hours with every cause it logged thrown away.
         if (MCP_CLIENT_LINE.test(line)) console.log(`[dsh-bridge] mcp-client: ${line.trim()}`);
+        else if (CHILD_DIAG_LINE.test(line)) console.log(`[dsh-bridge] child: ${line.trim()}`);
         if (this.#ready) continue;
         const server = parseStartupTimeoutLine(line);
         if (server) this.#startupTimeoutServers.add(server);
@@ -573,9 +582,10 @@ export class DshBridge {
     // scanned but never printed.
     client.child?.stdout?.on("data", (chunk) => {
       const text = String(chunk);
-      if (!MCP_CLIENT_LINE.test(text)) return;
+      if (!MCP_CLIENT_LINE.test(text) && !CHILD_DIAG_LINE.test(text)) return;
       for (const line of text.split("\n")) {
         if (MCP_CLIENT_LINE.test(line)) console.log(`[dsh-bridge] mcp-client: ${line.trim()}`);
+        else if (CHILD_DIAG_LINE.test(line)) console.log(`[dsh-bridge] child: ${line.trim()}`);
       }
     });
     const tSpawned = Date.now() - startedAt;
