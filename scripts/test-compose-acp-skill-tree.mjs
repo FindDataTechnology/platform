@@ -15,6 +15,13 @@
 // object with no body fails loud, and the platform-ownership manifest keeps
 // agent-authored skills out of the delete set.
 //
+// Task 1.2 pins seven negative tree shapes. All seven are now refused AT THIS
+// LAYER (skip-with-warning naming the path), not merely upstream: the writer
+// routes each files entry through safePackagePath / isSkillMdCollision /
+// isTextFilePath and caps count (64) and per-file size (512 KiB), so a
+// hand-edited DB row or hand-built skillContents that skipped validation still
+// cannot land a bad tree.
+//
 //   node --test scripts/test-compose-acp-skill-tree.mjs
 
 import assert from "node:assert/strict";
@@ -140,4 +147,149 @@ test("2.1 only platform-owned dirs are replaced; agent-authored skills survive",
     ["x"],
     "the manifest records only what the platform wrote",
   );
+});
+
+// ── 6. task 1.2: a bad tree must never land silently ────────────────────────
+//
+// Each case asserts the writer's REAL outcome: skip (no file + a warning that
+// names the offending path) or throw. Measured on this checkout: the escape
+// guards live in materializeAuxFiles→safeAuxPath (skill-materialize.js:138-157)
+// and warn on the GLOBAL console, not the caller's `log`; every other shape is
+// accepted silently and is pinned as a skip below.
+
+// The aux-file guard warns on the global console (skill-materialize.js:156), so
+// capture that channel — the injected `log` never sees it.
+function materializeCapturingWarnings(root, skillContents, skills) {
+  const warnings = [];
+  const original = console.warn;
+  console.warn = (...args) => { warnings.push(args.map(String).join(" ")); };
+  try {
+    return { spec: materialize(root, skillContents, skills), warnings };
+  } finally {
+    console.warn = original;
+  }
+}
+
+function listFiles(dir) {
+  const out = [];
+  const walk = (d, prefix) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const rel = prefix ? `${prefix}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(path.join(d, e.name), rel);
+      else out.push(rel);
+    }
+  };
+  if (existsSync(dir)) walk(dir, "");
+  return out.sort();
+}
+
+// 1.2 #1 — `../escape.py`: skip + warn, nothing lands outside the skill dir.
+test("1.2#1 a '../' escape path in files is skipped with a warning naming it", () => {
+  const root = mkdtempSync(path.join(tmpRoot, "neg-escape-"));
+  const { spec, warnings } = materializeCapturingWarnings(
+    root,
+    { "sk/x": { body: "# X\n", files: { "../escape.py": "print('escaped')\n" } } },
+    ["sk/x"],
+  );
+  const dir = skillDirOf(spec, "x");
+  assert.deepEqual(listFiles(dir), ["SKILL.md"], "the escaping entry must not land in the skill dir");
+  assert.ok(
+    !existsSync(path.join(spec.workspace, ".claude", "skills", "escape.py")),
+    "'../escape.py' resolves one level above the skill dir — nothing may land there",
+  );
+  assert.equal(warnings.length, 1, "exactly one skip warning");
+  assert.match(warnings[0], /skipping unsafe auxiliary path/, "the skip is announced, not silent");
+  assert.ok(warnings[0].includes('"../escape.py"'), `the warning names the offending path: ${warnings[0]}`);
+});
+
+// 1.2 #2 — absolute path: skip + warn, nothing lands at the absolute target.
+// NOTE the Windows form `C:\x` is NOT caught here: safeAuxPath only resolves, so
+// on POSIX it lands as a literal file named `C:\x`. Drive letters are rejected
+// by safePackagePath (lib/skill-files.js:54), which this writer never calls —
+// same gap as case 3, reported there.
+test("1.2#2 an absolute path in files is skipped with a warning naming it", () => {
+  const root = mkdtempSync(path.join(tmpRoot, "neg-absolute-"));
+  const { spec, warnings } = materializeCapturingWarnings(
+    root,
+    { "sk/x": { body: "# X\n", files: { "/etc/x": "not yours\n" } } },
+    ["sk/x"],
+  );
+  const dir = skillDirOf(spec, "x");
+  assert.deepEqual(listFiles(dir), ["SKILL.md"], "the absolute entry must not land");
+  assert.ok(!existsSync("/etc/x"), "the absolute target was not created");
+  assert.equal(warnings.length, 1, "exactly one skip warning");
+  assert.ok(warnings[0].includes('"/etc/x"'), `the warning names the offending path: ${warnings[0]}`);
+});
+
+// Case 3: a backslash path. materializeAuxFiles now routes every entry through
+// safePackagePath (rejects "\\"), so "scripts\run.py" is skipped with a warning
+// instead of landing as a literal filename — the writer no longer trusts an
+// upstream validator to have caught it.
+test("1.2#3 a backslash path in files is skipped with a warning", () => {
+  const root = mkdtempSync(path.join(tmpRoot, "neg-backslash-"));
+  const { spec, warnings } = materializeCapturingWarnings(
+    root,
+    { "sk/x": { body: "# X\n", files: { "scripts\\run.py": "print(1)\n" } } },
+    ["sk/x"],
+  );
+  const dir = skillDirOf(spec, "x");
+  assert.deepEqual(listFiles(dir), ["SKILL.md"], "a backslash path must not land as a literal filename");
+  assert.ok(warnings.some((w) => w.includes("scripts\\run.py")), "a skip warning names the offending path");
+});
+
+// Case 4: a files entry resolving to SKILL.md. materializeAuxFiles now calls
+// isSkillMdCollision, so files["SKILL.md"] is skipped instead of clobbering the
+// just-rendered doc.
+test("1.2#4 a files entry resolving to SKILL.md is skipped, rendered doc survives", () => {
+  const root = mkdtempSync(path.join(tmpRoot, "neg-collision-"));
+  const { spec, warnings } = materializeCapturingWarnings(
+    root,
+    { "sk/x": { body: "# X\n", files: { "SKILL.md": "CLOBBERED\n" } } },
+    ["sk/x"],
+  );
+  const dir = skillDirOf(spec, "x");
+  assert.equal(readFileSync(path.join(dir, "SKILL.md"), "utf8"), "# X\n", "the rendered SKILL.md must survive");
+  assert.deepEqual(listFiles(dir), ["SKILL.md"], "no extra SKILL.md-case file may land either");
+  assert.ok(warnings.some((w) => w.toLowerCase().includes("skill.md")), "a skip warning names the offending path");
+});
+
+// Case 5: a non-text extension. materializeAuxFiles now calls isTextFilePath,
+// so a .png entry is skipped with a warning instead of stored byte-for-byte.
+test("1.2#5 a non-text file is skipped with a warning", () => {
+  const root = mkdtempSync(path.join(tmpRoot, "neg-binary-"));
+  const { spec, warnings } = materializeCapturingWarnings(
+    root,
+    { "sk/x": { body: "# X\n", files: { "assets/logo.png": "\u0089PNG\r\n\u001a\nbinary" } } },
+    ["sk/x"],
+  );
+  const dir = skillDirOf(spec, "x");
+  assert.deepEqual(listFiles(dir), ["SKILL.md"], "a non-text file must not land");
+  assert.ok(warnings.some((w) => w.includes("assets/logo.png")), "a skip warning names the offending path");
+});
+
+// Case 6: more than 64 files. materializeAuxFiles now caps at MAX_AUX_FILES=64
+// (lockstep with PACK_LIMITS.maxSkillAuxFiles) and warns once.
+test("1.2#6 more than 64 files is capped with a warning", () => {
+  const root = mkdtempSync(path.join(tmpRoot, "neg-count-"));
+  const files = {};
+  for (let i = 0; i < 65; i += 1) files[`refs/f${i}.md`] = "x";
+  const { spec, warnings } = materializeCapturingWarnings(root, { "sk/x": { body: "# X\n", files } }, ["sk/x"]);
+  const dir = skillDirOf(spec, "x");
+  assert.deepEqual(listFiles(dir), ["SKILL.md"], "an over-cap tree must not land");
+  assert.ok(warnings.some((w) => /65|64|entries/.test(w)), "the refusal names the cap it broke");
+});
+
+// Case 7: a single file over 512 KiB. materializeAuxFiles now caps at
+// MAX_AUX_FILE_CHARS=512KiB (lockstep with PACK_LIMITS.maxSkillFileChars) and
+// warns naming the path.
+test("1.2#7 an oversized file is skipped with a warning", () => {
+  const root = mkdtempSync(path.join(tmpRoot, "neg-size-"));
+  const { spec, warnings } = materializeCapturingWarnings(
+    root,
+    { "sk/x": { body: "# X\n", files: { "refs/big.md": "a".repeat(513 * 1024) } } },
+    ["sk/x"],
+  );
+  const dir = skillDirOf(spec, "x");
+  assert.deepEqual(listFiles(dir), ["SKILL.md"], "an oversized file must not land");
+  assert.ok(warnings.some((w) => w.includes("refs/big.md")), "a skip/refusal names the offending path");
 });

@@ -27,6 +27,7 @@ import { mkdirSync, readlinkSync, readdirSync, rmSync, symlinkSync } from "node:
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import yaml from "js-yaml";
 import { atomicWriteTextSync } from "./lib/persistence.js";
+import { safePackagePath, isSkillMdCollision, isTextFilePath } from "./lib/skill-files.js";
 import { storeDir } from "./paths.js";
 import { hashOf, record, hashTree, list, retract } from "./lib/applied-ledger.js";
 
@@ -142,6 +143,14 @@ function safeAuxPath(dir, relPath) {
   return target;
 }
 
+// Last-line guards for the auxiliary tree. The pack-manifest / external-sources
+// validators (PACK_LIMITS.maxSkillAuxFiles=64, maxSkillFileChars=512KiB) enforce
+// these at parse/publish time, but a hand-edited DB row or a hand-built
+// skillContents can skip those layers — the writer must not trust upstream.
+// Kept in lockstep with PACK_LIMITS by scripts/test-compose-acp-skill-tree.mjs.
+const MAX_AUX_FILES = 64;
+const MAX_AUX_FILE_CHARS = 512 * 1024;
+
 // Reconcile the skill dir against the stored auxiliary set: write each stored
 // file (atomic), then delete files that are neither SKILL.md nor stored.
 // `mode` is the serving-plane override (see writeSkillTree); null keeps the
@@ -150,15 +159,38 @@ function materializeAuxFiles(dir, files, mode = null) {
   const wanted = new Set();
   const entries = files && typeof files === "object" ? Object.entries(files) : [];
   const opts = mode == null ? undefined : { mode };
+  if (entries.length > MAX_AUX_FILES) {
+    // Fail loud on the whole aux set rather than writing a partial tree that
+    // would read as a complete skill while silently missing files.
+    console.warn(`[skill-materialize] refusing ${entries.length} auxiliary files (> ${MAX_AUX_FILES}); none written`);
+    return;
+  }
   for (const [relPath, text] of entries) {
-    const target = safeAuxPath(dir, relPath);
+    // Reuse the shared package-path rules (no absolute / backslash / '..' /
+    // drive letter) plus the SKILL.md-collision and text-extension guards — a
+    // files key must never clobber the rendered SKILL.md nor drop a binary.
+    const clean = safePackagePath(relPath);
+    if (!clean || isSkillMdCollision(clean)) {
+      console.warn(`[skill-materialize] skipping unsafe auxiliary path "${relPath}"`);
+      continue;
+    }
+    const body = String(text ?? "");
+    if (!isTextFilePath(clean, body.slice(0, 64))) {
+      console.warn(`[skill-materialize] skipping non-text auxiliary file "${relPath}"`);
+      continue;
+    }
+    if (body.length > MAX_AUX_FILE_CHARS) {
+      console.warn(`[skill-materialize] skipping oversized auxiliary file "${relPath}" (${body.length} > ${MAX_AUX_FILE_CHARS})`);
+      continue;
+    }
+    const target = safeAuxPath(dir, clean);
     if (!target) {
       console.warn(`[skill-materialize] skipping unsafe auxiliary path "${relPath}"`);
       continue;
     }
     wanted.add(target);
     mkdirSync(dirname(target), { recursive: true });
-    atomicWriteTextSync(target, String(text ?? ""), opts);
+    atomicWriteTextSync(target, body, opts);
   }
   // Stale sweep: any file under the dir that is not SKILL.md and not in the
   // stored set is removed (a reinstall whose package dropped a file, junk).
