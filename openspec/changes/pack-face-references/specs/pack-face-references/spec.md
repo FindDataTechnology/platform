@@ -8,7 +8,7 @@ pack 的 MCP 引用可以指名 registry 的聚合面（face / virtual MCP serve
 
 ### Requirement: pack 的 MCP 引用可以指名 registry 的聚合面
 
-pack manifest 的每条 MCP 引用 SHALL 能显式声明它指向 registry 的聚合面（face）而不是同名后端服务器。声明形态 SHALL 是一个显式布尔字段（`face: true`），不得依赖命名约定推断——`quant` 既是 face 名又可能与后端服务器同名，约定无法区分二者。
+pack manifest 的每条 MCP 引用 SHALL 能显式声明它指向 registry 的聚合面（face）而不是同名后端服务器。声明形态 SHALL 是一个显式布尔字段（`face: true`），不得依赖命名约定推断——face 名由运营声明、服务器名由发布者注册，两者没有共用命名空间，约定无法区分二者。
 
 未携带该声明的引用 SHALL 保持今天的含义（后端服务器，或本地绑定）；本能力 MUST NOT 改变任何既有 pack 的解析结果。
 
@@ -32,8 +32,8 @@ pack manifest 的每条 MCP 引用 SHALL 能显式声明它指向 registry 的�
 
 #### Scenario: 同名时未声明即判歧义
 
-- **WHEN** registry 中同时存在名为 `quant` 的后端服务器与已启用的 `quant` face，而一个 pack 引用 `quant` 且未声明 `face`
-- **THEN** 发布校验拒绝该引用，点名该名字歧义，并给出两种显式声明写法
+- **WHEN** registry 中同时存在名为 `X` 的后端服务器与已启用的 `X` face，而一个 pack 引用 `X` 且未声明 `face`
+- **THEN** 发布校验拒绝该引用，点名该名字歧义，并给出两种显式声明写法（声明 `face: true` 选聚合面，或保持缺省选后端服务器）
 
 #### Scenario: 声明 face 但无对应 face 时拒绝
 

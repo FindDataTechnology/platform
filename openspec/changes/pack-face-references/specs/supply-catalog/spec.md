@@ -2,13 +2,13 @@
 
 ## MODIFIED Requirements
 
-### Requirement: One catalog read path for six species
+### Requirement: One catalog read path for seven species
 
-The facet catalog API family SHALL be the single catalog read path for all six material species — `pack`, `skill`, `mcp`, `facade`, `data-anchor`, `plugin` — whose enumeration is versioned: new species extend the enumeration with a version bump and never overload an existing value. This change is the first exercise of that rule: `plugin` is the sixth species, `SUPPLY_SPECIES` gains it as an appended value, and `SUPPLY_SPECIES_VERSION` moves from 1 to 2, while the five existing species values keep their meaning unchanged. Every presenting surface that lists materials (the facet storefront, the 壹座 market cabinets, the plaza export, the machine faces) SHALL read this projection rather than maintaining its own catalog source. The catalog SHALL NOT restate or reinterpret admission: each species admits through its own source of truth (packs via the market listing rule, skills and MCP servers via registry visibility, facades via the deployments public face, data anchors via the DAAS catalog face, plugins via the dsh plugin catalogue — the operator-curated list of harness plugins, reviewed under the ecosystem curation runbook and ledger).
-
-Within the `mcp` species, the projection SHALL also carry the registry's enabled aggregated faces (openspec: pack-face-references) as their own entries, distinguished by an explicit aggregated-face marker and carrying their member backends and alias count. An aggregated face entry SHALL NOT be presented as a backend server and SHALL NOT be deduplicated against a same-named backend entry — both may appear, each labelled for what it is. An aggregated face inherits the registry visibility rule (required groups, enablement): a face the viewer cannot use SHALL be absent, exactly as an ungranted server is.
+The facet catalog API family SHALL be the single catalog read path for all seven material species — `pack`, `skill`, `mcp`, `facade`, `data-anchor`, `bench-asset`, `plugin` — whose enumeration is versioned: new species extend the enumeration with a version bump and never overload an existing value. The versioned-extension rule has been exercised twice: `plugin` was appended as the sixth species (`SUPPLY_SPECIES_VERSION` 1→2), and `bench-asset` as the seventh (2→3), while the earlier species values keep their meaning unchanged. `bench-asset` is the published bench asset/ontology identity projection (the bench anonymous overview `assets[]`); it is an independent species, not a facet of another, and its addition does not reopen the "facade is never a separate `agent` species" rule below. Every presenting surface that lists materials (the facet storefront, the 壹座 market cabinets, the plaza export, the machine faces) SHALL read this projection rather than maintaining its own catalog source. The catalog SHALL NOT restate or reinterpret admission: each species admits through its own source of truth (packs via the market listing rule, skills and MCP servers via registry visibility, facades via the deployments public face, data anchors via the DAAS catalog face, bench assets via the bench anonymous overview, plugins via the dsh plugin catalogue — the operator-curated list of harness plugins, reviewed under the ecosystem curation runbook and ledger).
 
 For the `plugin` species the source of truth SHALL be that curated catalogue, NOT package-manager metadata at runtime: the catalog SHALL NOT enumerate an installed module tree, a lockfile, or any package registry reachable from a running profile, and a catalogued plugin SHALL NOT be reported as supplied or installed merely because it appears in the catalogue. A catalogued plugin's presence in the enumeration SHALL mean "the operator has reviewed and may offer this plugin", never "this deployment runs it".
+
+Within the `mcp` species, the projection SHALL also carry the registry's enabled aggregated faces (openspec: pack-face-references) as their own entries, distinguished by an explicit aggregated-face marker and carrying their member backends and alias count. An aggregated face entry SHALL NOT be presented as a backend server and SHALL NOT be deduplicated against a same-named backend entry - both may appear, each labelled for what it is. An aggregated face inherits the registry visibility rule (required groups, enablement): a face the viewer cannot use SHALL be absent, exactly as an ungranted server is.
 
 #### Scenario: Cabinet and plaza agree on the catalog
 
@@ -17,15 +17,15 @@ For the `plugin` species the source of truth SHALL be that curated catalogue, NO
 
 #### Scenario: Species enumeration extension bumps the version
 
-- **WHEN** the species enumeration is extended with `plugin` as the sixth material species
-- **THEN** the catalog species enumeration SHALL report version 2 and the `plugin` value SHALL be present alongside the five existing values
-- **AND** the values `pack`, `skill`, `mcp`, `facade`, and `data-anchor` SHALL keep their meaning unchanged
+- **WHEN** the species enumeration is extended with `bench-asset` as the seventh material species
+- **THEN** the catalog species enumeration SHALL report version 3 and the `bench-asset` value SHALL be present alongside the earlier values
+- **AND** the values `pack`, `skill`, `mcp`, `facade`, `data-anchor`, and `plugin` SHALL keep their meaning unchanged
 
-#### Scenario: v2 enumeration serves six species and a branchable version
+#### Scenario: v3 enumeration serves seven species and a branchable version
 
 - **WHEN** a client reads the species enumeration route `/api/supply-catalog/species`
-- **THEN** the response SHALL list exactly six species and report version 2
-- **AND** a client written against version 1 SHALL be able to branch on the reported version number instead of assuming a five-species enumeration
+- **THEN** the response SHALL list exactly seven species and report version 3
+- **AND** a client written against an earlier version SHALL be able to branch on the reported version number instead of assuming a fixed species count
 
 #### Scenario: Aggregated faces appear as their own MCP entries
 
