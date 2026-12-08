@@ -118,6 +118,7 @@ const ALERT_KEYS: Record<string, string> = {
   pull_failures: "machines.alerts.pullFailures",
   merge_rejects: "machines.alerts.mergeRejects",
   workspace_claim: "machines.alerts.workspaceClaim",
+  workspace_conflict: "machines.alerts.workspaceConflict",
 };
 
 function clock(seconds: number): string {
@@ -409,6 +410,9 @@ export function MachinesPage() {
   const [pairing, setPairing] = useState(false);
   // The deviceId whose unbind button is in its confirm step, if any.
   const [confirmingUnbind, setConfirmingUnbind] = useState(false);
+  // Shared-workspace create form (openspec: shared-agent-workspace 2.3).
+  const [wsRoot, setWsRoot] = useState("");
+  const [wsMembers, setWsMembers] = useState("");
 
   const loadRoster = useCallback(async () => {
     try {
@@ -496,6 +500,36 @@ export function MachinesPage() {
       }
     },
     [loadRoster],
+  );
+
+  const saveWorkspace = useCallback(
+    async (deviceId: string) => {
+      setBusy(true);
+      setSaveError(null);
+      try {
+        const r = await fetch(`/api/machines/${encodeURIComponent(deviceId)}/workspace`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            workspace: {
+              root: wsRoot.trim(),
+              members: wsMembers.trim() ? wsMembers.split(",").map((m) => m.trim()).filter(Boolean) : [],
+            },
+          }),
+        });
+        if (r.ok) {
+          await loadDetail(deviceId);
+        } else {
+          const doc = await r.json().catch(() => ({}));
+          setSaveError(doc.error || "workspace_failed");
+        }
+      } catch {
+        setSaveError("workspace_failed");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [wsRoot, wsMembers, loadDetail],
   );
 
   const desiredKey = (e: DesiredEntry) => `${e.packId}/${e.agentId}`;
@@ -699,7 +733,34 @@ export function MachinesPage() {
                           )}
                         </>
                       ) : (
-                        <p className="text-xs text-muted-foreground">{t("machines.workspace.none")}</p>
+                        <div className="space-y-2">
+                          <p className="text-xs text-muted-foreground">{t("machines.workspace.none")}</p>
+                          <div className="flex flex-col gap-2">
+                            <input
+                              type="text"
+                              placeholder={t("machines.workspace.rootPlaceholder")}
+                              className="rounded border border-border px-2 py-1 text-sm"
+                              data-testid="workspace-root-input"
+                              onChange={(e) => setWsRoot(e.target.value)}
+                            />
+                            <input
+                              type="text"
+                              placeholder={t("machines.workspace.membersPlaceholder")}
+                              className="rounded border border-border px-2 py-1 text-sm"
+                              data-testid="workspace-members-input"
+                              onChange={(e) => setWsMembers(e.target.value)}
+                            />
+                            <button
+                              type="button"
+                              className="rounded bg-primary px-3 py-1.5 text-sm text-primary-foreground"
+                              disabled={busy || !wsRoot.trim()}
+                              onClick={() => void saveWorkspace(detail.deviceId)}
+                              data-testid="workspace-create"
+                            >
+                              {t("machines.workspace.create")}
+                            </button>
+                          </div>
+                        </div>
                       )}
                     </section>
 

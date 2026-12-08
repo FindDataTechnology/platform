@@ -27,7 +27,7 @@ const STORE_FILE = path.join(TMP, "fleet-machines.json");
 
 const { createFleetMachinesStore } = await import("../gateway/fleet-machines-store.js");
 const { createCellReportDoor, createDesiredFleetDoor } = await import("../gateway/cell-report.js");
-const { registerFleetMachineRoutes, deriveMachineHealth } = await import("../gateway/fleet-machines-routes.js");
+const { registerFleetMachineRoutes, deriveMachineHealth, workspaceHealth } = await import("../gateway/fleet-machines-routes.js");
 const { createAppAuth } = await import("../gateway/app-auth.js");
 const { createMpBindings } = await import("../gateway/mp-bindings.js");
 
@@ -344,6 +344,74 @@ test("2.4 health: stalled/dead workspace claims surface as a workspace_claim ale
   // No claims at all → no alert (byte-identical to before the capability).
   const none = withClaims(undefined);
   assert.equal(none.alerts.some((a) => a.kind === "workspace_claim"), false);
+});
+
+// ── 2.4b workspaceHealth pure function + conflict signal ─────────────────────
+
+test("2.4b workspaceHealth: stalled/dead/conflict derivation", () => {
+  // Happy path: empty claims → all empty.
+  assert.deepEqual(workspaceHealth([]), { stalled: [], dead: [], conflict: false });
+  assert.deepEqual(workspaceHealth(undefined), { stalled: [], dead: [], conflict: false });
+
+  // Stalled + dead units are named.
+  const mixed = workspaceHealth([
+    { unit: "u1", holder: "alice", state: "running", age: 1 },
+    { unit: "u2", holder: "bob", state: "stalled", age: 200 },
+    { unit: "u3", holder: "carol", state: "dead", age: 900 },
+  ]);
+  assert.deepEqual(mixed.stalled, ["u2"]);
+  assert.deepEqual(mixed.dead, ["u3"]);
+  assert.equal(mixed.conflict, false);
+
+  // Conflict: same unit has claims from different holders.
+  const conflict = workspaceHealth([
+    { unit: "u1", holder: "alice", state: "running", age: 1 },
+    { unit: "u1", holder: "bob", state: "running", age: 2 },
+  ]);
+  assert.equal(conflict.conflict, true);
+
+  // Same unit, same holder → not a conflict.
+  const notConflict = workspaceHealth([
+    { unit: "u1", holder: "alice", state: "running", age: 1 },
+    { unit: "u1", holder: "alice", state: "running", age: 2 },
+  ]);
+  assert.equal(notConflict.conflict, false);
+
+  // Conflict surfaces through deriveMachineHealth as workspace_conflict alert.
+  const row = { lastSeenAt: now, detail: { workspace_claims: [{ unit: "u1", holder: "a", state: "running", age: 1 }, { unit: "u1", holder: "b", state: "running", age: 2 }] } };
+  const h = deriveMachineHealth(row);
+  assert.ok(h.alerts.some((a) => a.kind === "workspace_conflict"), "conflict alert raised");
+});
+
+// ── 2.3 workspace PUT route ──────────────────────────────────────────────────
+
+test("2.3 PUT workspace: creates workspace on own machine, preserves entries, bumps version", async () => {
+  // dev-dog already has desired entries from 4.3 PUT.
+  const before = store.get("dev-dog").desired;
+  const r = await call("PUT", "/api/machines/dev-dog/workspace", {
+    headers: { "x-test-email": "owner@test", "content-type": "application/json" },
+    body: { workspace: { root: "/tmp/shared", members: ["cell-a", "cell-b"] } },
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.workspace.root, "/tmp/shared");
+  assert.deepEqual(r.json.workspace.members, ["cell-a", "cell-b"]);
+  // Version bumped (workspace rides the desired set).
+  assert.equal(store.get("dev-dog").desired.version, before.version + 1);
+  // Entries preserved.
+  assert.equal(store.get("dev-dog").desired.entries.length, before.entries.length);
+});
+
+test("2.3 PUT workspace: rejects bad shape, foreign machine 404", async () => {
+  const bad = await call("PUT", "/api/machines/dev-dog/workspace", {
+    headers: { "x-test-email": "owner@test", "content-type": "application/json" },
+    body: { workspace: { root: "" } },
+  });
+  assert.equal(bad.status, 400);
+  const foreign = await call("PUT", "/api/machines/dev-cat/workspace", {
+    headers: { "x-test-email": "owner@test", "content-type": "application/json" },
+    body: { workspace: { root: "/tmp/x", members: [] } },
+  });
+  assert.equal(foreign.status, 404);
 });
 
 test("4.6 revoked pairing drops out of the roster automatically", async () => {

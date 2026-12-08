@@ -5398,7 +5398,8 @@
       "pullFailures": "Desired pulls failing",
       "mergeRejects": "Merge rejected",
       "workspaceClaim": "Drafting lane claim stuck",
-      "other": "Unhealthy"
+      "other": "Unhealthy",
+      "workspaceConflict": "Workspace claim conflict"
     },
     "summary": {
       "fleets": "{{n}} teams",
@@ -5514,7 +5515,10 @@
         "stalled": "stalled",
         "dead": "dead",
         "unknown": "unknown"
-      }
+      },
+      "rootPlaceholder": "Workspace root path (e.g. /data/shared)",
+      "membersPlaceholder": "Cell names, comma-separated (e.g. cell-a, cell-b)",
+      "create": "Create workspace"
     }
   },
   "agentTeams": {

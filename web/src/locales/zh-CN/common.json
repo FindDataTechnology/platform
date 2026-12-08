@@ -5398,7 +5398,8 @@
       "pullFailures": "期望拉取连续失败",
       "mergeRejects": "合并被拒",
       "workspaceClaim": "共享工作区认领停滞/失效",
-      "other": "异常"
+      "other": "异常",
+      "workspaceConflict": "工作区认领冲突"
     },
     "summary": {
       "fleets": "智能体团队 {{n}}",
@@ -5514,7 +5515,10 @@
         "stalled": "停滞",
         "dead": "失效",
         "unknown": "未知"
-      }
+      },
+      "rootPlaceholder": "工作区根路径（如 /data/shared）",
+      "membersPlaceholder": "Cell 名称，逗号分隔（如 cell-a, cell-b）",
+      "create": "创建工作区"
     }
   },
   "agentTeams": {

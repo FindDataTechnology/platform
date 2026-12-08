@@ -28,6 +28,25 @@ function cappedStr(v, max = DESIRED_LIMITS.str) {
 }
 
 // Pure derivation so tests pin the semantics, not wiring.
+// Works on the raw claim snapshot (row.detail.workspace_claims sanitized by
+// cell-report.js: { unit, holder, state, age } only).
+export function workspaceHealth(claims) {
+  const safe = Array.isArray(claims) ? claims.filter(Boolean) : [];
+  const stalled = safe.filter((c) => c.state === "stalled").map((c) => c.unit).filter(Boolean);
+  const dead = safe.filter((c) => c.state === "dead").map((c) => c.unit).filter(Boolean);
+  // Conflict: the same unit has claims from different holders (a real
+  // conflict — two cells believe they own the same unit).
+  const holders = new Map();
+  for (const c of safe) {
+    if (!c.unit) continue;
+    const key = c.unit;
+    if (!holders.has(key)) holders.set(key, new Set());
+    holders.get(key).add(c.holder ?? null);
+  }
+  const conflict = [...holders.values()].some((s) => s.size > 1);
+  return { stalled, dead, conflict };
+}
+
 export function deriveMachineHealth(row, { now = Date.now, silenceMs = DEFAULT_SILENCE_MS, alertThreshold = DEFAULT_ALERT_THRESHOLD } = {}) {
   const alerts = [];
   const lastSeenAt = row?.lastSeenAt ?? null;
@@ -44,20 +63,19 @@ export function deriveMachineHealth(row, { now = Date.now, silenceMs = DEFAULT_S
   }
   const rejects = row?.detail?.merge?.rejects ?? [];
   if (rejects.length > 0) alerts.push({ kind: "merge_rejects", count: rejects.length });
-  // Shared-workspace claim health (openspec: shared-agent-workspace 2.4): a
-  // unit whose claim is stalled or dead is a real problem to surface — someone
-  // stopped heartbeating (stalled) or a holder died (dead) and the unit is
-  // stuck until TTL reclaims it. Zero outbound probing: read only what the
-  // machine already reported (row.detail.workspace_claims).
-  const claims = Array.isArray(row?.detail?.workspace_claims) ? row.detail.workspace_claims : [];
-  const unhealthy = claims.filter((c) => c && (c.state === "stalled" || c.state === "dead"));
-  if (unhealthy.length > 0) {
+  // Shared-workspace claim health (openspec: shared-agent-workspace 2.4):
+  // stalled/dead units float up named; conflict is a separate signal.
+  const wh = workspaceHealth(row?.detail?.workspace_claims);
+  if (wh.stalled.length > 0 || wh.dead.length > 0) {
     alerts.push({
       kind: "workspace_claim",
-      stalled: unhealthy.filter((c) => c.state === "stalled").length,
-      dead: unhealthy.filter((c) => c.state === "dead").length,
-      units: unhealthy.slice(0, 8).map((c) => c.unit).filter(Boolean),
+      stalled: wh.stalled.length,
+      dead: wh.dead.length,
+      units: [...wh.stalled, ...wh.dead].slice(0, 8),
     });
+  }
+  if (wh.conflict) {
+    alerts.push({ kind: "workspace_conflict" });
   }
   return { silence, alerts, divergenceStreak, lastSeenAt };
 }
@@ -194,6 +212,34 @@ export function registerFleetMachineRoutes({
     // can erase would let a revoked machine keep pulling its old expectation.
     await machines.flush;
     return res.json({ ok: true, deviceId });
+  });
+
+  // Workspace definition (openspec: shared-agent-workspace 2.3): create or
+  // update the shared-workspace { root, members } on a machine. Reuses
+  // recordDesired — the workspace rides the desired set so the machine pulls
+  // it on its own beat, and the version bumps so the machine knows things
+  // changed. No second pairing path: same shell, same desired set.
+  app.put("/api/machines/:deviceId/workspace", express.json(), async (req, res) => {
+    const email = callerEmail(req);
+    if (!email) return res.status(401).json({ error: "Authentication required" });
+    if (!ownDeviceOr404(req, res, email)) return undefined;
+    const deviceId = String(req.params?.deviceId ?? "");
+    const workspace = req.body?.workspace;
+    if (!workspace || typeof workspace !== "object" || typeof workspace.root !== "string" || !workspace.root) {
+      return res.status(400).json({ error: "workspace requires { root: string }" });
+    }
+    const root = workspace.root.slice(0, 512);
+    const members = Array.isArray(workspace.members)
+      ? workspace.members.filter((m) => typeof m === "string" && m).slice(0, 256).map((m) => m.slice(0, 200))
+      : [];
+    const row = machines.get(deviceId);
+    const entries = row?.desired?.entries ?? [];
+    const updated = machines.recordDesired(deviceId, entries, { ownerEmail: email, workspace: { root, members } });
+    await machines.flush;
+    return res.json({
+      workspace: updated.desired.workspace ?? null,
+      desired: { version: updated.desired.version, updatedAt: updated.desired.at },
+    });
   });
 
   // Whole-set replace: the editor sends the complete desired list (add /
