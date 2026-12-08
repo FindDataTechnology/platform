@@ -70,6 +70,12 @@ export const UNIT_DIRS = [
   // file no shard would ever run. Wire the subdirectory in rather than moving
   // the test: the module under test lives beside it.
   { dir: "server/workbench", test: (f) => f.endsWith(".test.mjs") },
+  // `packages/facet-kernel/src` held session.test.js (the kernel's own unit
+  // suite) since facet-kernel-session-runtime 1.x with no lane — the same
+  // orphan shape. Its spawn-heavy dsh-contract.test.js declares lane-skip on
+  // line 1 (real dsh runtime + local stub), so only the pure unit test joins
+  // the shards.
+  { dir: "packages/facet-kernel/src", test: (f) => f.endsWith(".test.js") },
 ];
 
 export function unitFiles(repo = REPO) {

@@ -1,0 +1,4 @@
+# Profile root — an empty entry list. The tree is composed as patches: each
+# bundle named in package.json's dsh.profile.bundles, then cordis.patch.yml,
+# then any --patch overlays. This file stays empty by design.
+[]

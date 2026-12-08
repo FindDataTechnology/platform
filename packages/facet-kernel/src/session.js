@@ -19,6 +19,9 @@ import { createEconomicRoute } from "./economic.js";
 const PROVIDER_ENV = Object.freeze({
   anthropic: { baseUrl: "ANTHROPIC_BASE_URL", apiKey: "ANTHROPIC_AUTH_TOKEN" },
   openai: { baseUrl: "OPENAI_BASE_URL", apiKey: "OPENAI_API_KEY" },
+  // dsh's Messages adapter reads the endpoint and credential from these two
+  // (the profile's only provider route — see dsh-profile/README.md).
+  deepseek: { baseUrl: "DEEPSEEK_BASE_URL", apiKey: "DEEPSEEK_API_KEY" },
 });
 
 /** The two ways out of "no provider configured" — neither is a platform fallback. */
@@ -69,6 +72,11 @@ function mergeSpecEnv(spawnSpec, env, credential) {
 /**
  * Create a session bound to a harness adapter.
  *
+ * `clientFactory` (optional) is the host's transport seam for harnesses that
+ * spawn a runtime (dsh). The kernel forwards it to the adapter factory without
+ * interpreting it — spawn policy stays host-side, and no harness is special-
+ * cased here.
+ *
  * @param {{
  *   harness: ReturnType<typeof createHarnessRegistry>,
  *   key: string,
@@ -76,10 +84,21 @@ function mergeSpecEnv(spawnSpec, env, credential) {
  *   provider?: object,
  *   sources?: object,
  *   economicRoute?: object,
+ *   clientFactory?: Function,
+ *   sessionId?: string,
  * }} options
  * @returns {{ turn: Function, stop: Function, info: Function }}
  */
-export function createSession({ harness, key, spawnSpec, provider = null, sources = {}, economicRoute = null }) {
+export function createSession({
+  harness,
+  key,
+  spawnSpec,
+  provider = null,
+  sources = {},
+  economicRoute = null,
+  clientFactory = null,
+  sessionId = "main",
+}) {
   if (!harness || typeof harness.create !== "function") {
     throw new TypeError("createSession requires a valid harness registry (from createHarnessRegistry)");
   }
@@ -92,9 +111,15 @@ export function createSession({ harness, key, spawnSpec, provider = null, source
 
   const resolution = resolveProviderEnv({ provider, sources, economicRoute });
   const effectiveSpec = mergeSpecEnv(spawnSpec, resolution.env, resolution.credential);
+  const factoryOptions = (extra = {}) => ({
+    spawnSpec: effectiveSpec,
+    provider: resolution.credential,
+    ...(clientFactory === null ? {} : { clientFactory }),
+    ...extra,
+  });
 
   // Get the factory to read capabilities without starting
-  const factory = harness.create(key, { spawnSpec: effectiveSpec, provider: resolution.credential });
+  const factory = harness.create(key, factoryOptions());
   const staticCapabilities = factory?.capabilities?.() ?? {};
 
   let adapter = null;
@@ -103,21 +128,24 @@ export function createSession({ harness, key, spawnSpec, provider = null, source
   async function ensureStarted() {
     if (started) return;
     // Create fresh adapter instance for the actual lifecycle
-    adapter = harness.create(key, { spawnSpec: effectiveSpec, provider: resolution.credential });
+    adapter = harness.create(key, factoryOptions());
     assertAdapter(adapter, { name: key });
     await adapter.start();
     started = true;
   }
 
   /**
-   * Execute a single turn. Settles on the adapter's stopReason.
+   * Execute a single turn on the session's adapter. Settles on the adapter's
+   * stopReason (the adapter contract is `turn(sessionId, input, options)`).
    * @param {string} text
-   * @param {object} [opts]
+   * @param {object} [opts] — `sessionId` selects another context on the same
+   *   adapter; everything else is forwarded to the adapter.
    * @returns {Promise<{ text: string, stopReason: string, usage?: object }>}
    */
   async function turn(text, opts = {}) {
     await ensureStarted();
-    const result = await adapter.turn(text, opts);
+    const { sessionId: override = null, ...adapterOpts } = opts ?? {};
+    const result = await adapter.turn(override ?? sessionId, text, adapterOpts);
     // Adapter's turn must return an object with stopReason (per contract)
     const stopReason = result?.stopReason ?? "unknown";
     return { ...result, stopReason };
@@ -136,15 +164,23 @@ export function createSession({ harness, key, spawnSpec, provider = null, source
   }
 
   /**
-   * Report harness name and capabilities.
-   * @returns {{ name: string, capabilities: object }}
+   * Report harness name and capabilities. The provider is reported as
+   * `{kind, api, model}` — never the secret or the endpoint — so a caller can
+   * prove which tier of the chain served the session.
+   * @returns {{ name: string, capabilities: object, provider: object }}
    */
   function info() {
     // Prefer live adapter capabilities if started, else static from factory
     const liveCaps = adapter?.capabilities?.();
+    const { credential, kind } = resolution;
     return {
       name: key,
       capabilities: (started && liveCaps) ? liveCaps : staticCapabilities,
+      provider: {
+        kind,
+        api: credential.api ?? "anthropic",
+        model: effectiveSpec.model ?? credential.model ?? null,
+      },
     };
   }
 
@@ -155,7 +191,16 @@ export function createSession({ harness, key, spawnSpec, provider = null, source
  * Convenience: create a session directly from an adapter map (bypasses host registry).
  * Useful for tests and self-hosters that don't use the registry.
  */
-export function createSessionFromAdapters({ adapters, key, spawnSpec, provider = null, sources = {}, economicRoute = null }) {
+export function createSessionFromAdapters({
+  adapters,
+  key,
+  spawnSpec,
+  provider = null,
+  sources = {},
+  economicRoute = null,
+  clientFactory = null,
+  sessionId = "main",
+}) {
   const registry = createHarnessRegistry({ adapters });
-  return createSession({ harness: registry, key, spawnSpec, provider, sources, economicRoute });
+  return createSession({ harness: registry, key, spawnSpec, provider, sources, economicRoute, clientFactory, sessionId });
 }

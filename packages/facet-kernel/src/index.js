@@ -1,20 +1,32 @@
 // ── @finddatatechnology/facet-kernel ───────────────────────────────────────
 //
-// The open-core execution substrate kernel: four host-agnostic routing
+// The open-core execution substrate kernel: five host-agnostic routing
 // interfaces. Hosts (壹座 / 萬星 / any third-party harness) consume this package
 // and supply their own adapters; the kernel never depends on a host. Import has
-// no side effects and needs no network.
+// no side effects and needs no network. The dsh harness is the one built-in:
+// its minimal profile ships here, its spawn transport stays with the host.
 
 import * as harnessRoutes from "./harness.js";
 import * as capabilityRoutes from "./capability.js";
 import { createMemoryRoute, createHttpMemoryRoute } from "./memory.js";
 import { createEconomicRoute } from "./economic.js";
 import { createSession, createSessionFromAdapters } from "./session.js";
+import { createDshAdapterFactory, materializeDshProfile } from "./dsh.js";
 export * as harness from "./harness.js";
 export * as capability from "./capability.js";
+export * as dsh from "./dsh.js";
 export { createMemoryRoute, createHttpMemoryRoute } from "./memory.js";
 export { createEconomicRoute } from "./economic.js";
 export { createSession, createSessionFromAdapters, resolveProviderEnv, providerEnv } from "./session.js";
+export {
+  createDshAdapterFactory,
+  materializeDshProfile,
+  DshSessionAdapter,
+  DSH_DEFAULT_PROFILE,
+  DSH_DEFAULT_PROVIDER,
+  DSH_PROFILE_BUNDLE,
+  DSH_PROFILE_SOURCE,
+} from "./dsh.js";
 
 export const SUBSTRATE_ROUTES = Object.freeze({
   harness: "adapter contract + registry (host supplies adapters)",
@@ -30,7 +42,7 @@ const ROUTE_MINIMA = {
   capability: { fns: ["validatePackManifest", "resolvePackId"], other: [] },
   memory: { fns: ["createMemoryRoute", "createHttpMemoryRoute"], other: [] },
   economic: { fns: ["createEconomicRoute"], other: [] },
-  session: { fns: ["createSession", "createSessionFromAdapters"], other: [] },
+  session: { fns: ["createSession", "createSessionFromAdapters", "createDshAdapterFactory", "materializeDshProfile"], other: [] },
 };
 
 /** Check if a function exists and is callable. */
@@ -76,13 +88,13 @@ export function kernelCapabilities() {
     capability: { ok: _ok(capabilityRoutes.validatePackManifest) && _ok(capabilityRoutes.resolvePackId) },
     memory: { ok: _ok(createMemoryRoute) && _ok(createHttpMemoryRoute) },
     economic: { ok: _ok(createEconomicRoute) },
-    session: { ok: _ok(createSession) && _ok(createSessionFromAdapters) },
+    session: { ok: _ok(createSession) && _ok(createSessionFromAdapters), harnesses: ["dsh"] },
   };
   for (const [route, required] of Object.entries(ROUTE_MINIMA)) {
     const mod = route === "harness" ? harnessRoutes : route === "capability" ? capabilityRoutes
       : route === "memory" ? { createMemoryRoute, createHttpMemoryRoute }
       : route === "economic" ? { createEconomicRoute }
-      : { createSession, createSessionFromAdapters };
+      : { createSession, createSessionFromAdapters, createDshAdapterFactory, materializeDshProfile };
     const missing = [];
     for (const name of required.fns) {
       if (!_ok(mod[name])) missing.push(name);
@@ -143,9 +155,24 @@ export function kernelSummary() {
   };
 }
 
-/** Assemble a kernel bound to a host's adapters / memory client / provider. */
-export function createKernel({ adapters = {}, memoryClient = null, economicProvider = null, credentialSources = {} } = {}) {
-  const harnessRegistry = harnessRoutes.createHarnessRegistry({ adapters });
+/**
+ * Assemble a kernel bound to a host's adapters / memory client / provider.
+ *
+ * `dshClientFactory` (optional) registers the built-in dsh harness under the
+ * name "dsh" — the host supplies only the spawn transport; the profile and the
+ * turn adapter come from the kernel. An explicit `adapters.dsh` wins.
+ */
+export function createKernel({
+  adapters = {},
+  memoryClient = null,
+  economicProvider = null,
+  credentialSources = {},
+  dshClientFactory = null,
+} = {}) {
+  const registered = dshClientFactory && !adapters.dsh
+    ? { ...adapters, dsh: createDshAdapterFactory({ clientFactory: dshClientFactory }) }
+    : adapters;
+  const harnessRegistry = harnessRoutes.createHarnessRegistry({ adapters: registered });
   return {
     harness: harnessRegistry,
     capability: capabilityRoutes,
@@ -153,7 +180,8 @@ export function createKernel({ adapters = {}, memoryClient = null, economicProvi
     economic: createEconomicRoute({ provider: economicProvider, sources: credentialSources }),
     session: {
       createSession: (options) => createSession({ harness: harnessRegistry, ...options }),
-      createSessionFromAdapters: (options) => createSessionFromAdapters({ adapters, ...options }),
+      createSessionFromAdapters: (options) => createSessionFromAdapters({ adapters: registered, ...options }),
+      materializeDshProfile,
     },
   };
 }

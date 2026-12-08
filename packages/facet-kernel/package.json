@@ -16,10 +16,15 @@
     "./harness": "./src/harness.js",
     "./capability": "./src/capability.js",
     "./memory": "./src/memory.js",
-    "./economic": "./src/economic.js"
+    "./economic": "./src/economic.js",
+    "./session": "./src/session.js",
+    "./dsh": "./src/dsh.js",
+    "./turn-contract": "./src/turn-contract.js"
   },
   "files": [
     "src",
+    "dsh-profile",
+    "scripts/messages-stub.mjs",
     "README.md",
     "CHANGELOG.md"
   ],

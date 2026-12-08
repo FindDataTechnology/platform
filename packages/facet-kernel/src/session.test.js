@@ -2,16 +2,22 @@
 // Run: node --test packages/facet-kernel/src/session.test.js
 import test from "node:test";
 import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createHarnessRegistry, assertAdapter } from "./harness.js";
-import { createSession, createSessionFromAdapters } from "./session.js";
-import { kernelCapabilities, kernelSummary, SUBSTRATE_ROUTES, createKernel } from "./index.js";
+import { createSession, createSessionFromAdapters, resolveProviderEnv, providerEnv, NO_PROVIDER_HELP } from "./session.js";
+import { kernelCapabilities, kernelSummary, SUBSTRATE_ROUTES, createKernel, materializeDshProfile, DSH_PROFILE_BUNDLE } from "./index.js";
 
-// A minimal fake adapter that satisfies the adapter contract
+// A minimal fake adapter that satisfies the adapter contract. Its turn
+// signature is the REAL one — `turn(sessionId, text, opts)` — so the session
+// layer is exercised against the same shape the ACP and dsh adapters use.
 function makeFakeAdapter(overrides = {}) {
   const base = {
     name: "fake",
     start: async () => {},
-    turn: async (text) => ({ text: `echo: ${text}`, stopReason: "complete", usage: {} }),
+    turn: async (sessionId, text) => ({ text: `echo[${sessionId}]: ${text}`, stopReason: "complete", usage: {} }),
     stop: async () => {},
     pid: () => 12345,
     capabilities: () => ({ stream: false, cancel: false }),
@@ -31,10 +37,12 @@ test("createSession: basic lifecycle — create → turn → stop → info", asy
   const infoBefore = session.info();
   assert.equal(infoBefore.name, "fake");
   assert.deepEqual(infoBefore.capabilities, { stream: false, cancel: false });
+  assert.deepEqual(infoBefore.provider, { kind: "request", api: "anthropic", model: BYOK.model });
+  assert.equal(JSON.stringify(infoBefore).includes(BYOK.apiKey), false, "info() never leaks the secret");
 
   // turn executes
   const result = await session.turn("hello");
-  assert.equal(result.text, "echo: hello");
+  assert.equal(result.text, "echo[main]: hello");
   assert.equal(result.stopReason, "complete");
 
   // stop releases adapter
@@ -42,10 +50,54 @@ test("createSession: basic lifecycle — create → turn → stop → info", asy
 
   // turn after stop should restart (new adapter lifecycle)
   const result2 = await session.turn("world");
-  assert.equal(result2.text, "echo: world");
+  assert.equal(result2.text, "echo[main]: world");
   assert.equal(result2.stopReason, "complete");
 
   // final stop
+  await session.stop();
+});
+
+test("createSession: turn carries the adapter's (sessionId, text) signature", async () => {
+  const seen = [];
+  const adapter = makeFakeAdapter({
+    turn: async (sessionId, text, opts) => {
+      seen.push({ sessionId, text, opts });
+      return { text: `ok:${sessionId}`, stopReason: "complete" };
+    },
+  });
+  const registry = createHarnessRegistry({ adapters: { fake: () => adapter } });
+  const session = createSession({ harness: registry, key: "fake", spawnSpec: {}, provider: BYOK });
+
+  await session.turn("first");
+  await session.turn("second", { sessionId: "alt", onDelta: () => {} });
+  assert.equal(seen[0].sessionId, "main");
+  assert.equal(seen[0].text, "first");
+  assert.equal(seen[1].sessionId, "alt");
+  assert.equal(seen[1].text, "second");
+  assert.equal(typeof seen[1].opts.onDelta, "function", "adapter options are forwarded");
+  assert.equal("sessionId" in seen[1].opts, false, "sessionId is not leaked into the adapter options");
+
+  await session.stop();
+});
+
+test("createSession: forward the host's clientFactory to the adapter factory", async () => {
+  let factoryOptions = null;
+  const adapter = makeFakeAdapter();
+  const registry = createHarnessRegistry({
+    adapters: {
+      fake: (options) => {
+        factoryOptions = options;
+        return adapter;
+      },
+    },
+  });
+  const transport = () => ({ start() {}, initialize() {}, subscribe() {}, prompt() {}, stop() {} });
+  const session = createSession({ harness: registry, key: "fake", spawnSpec: { profile: "p" }, provider: BYOK, clientFactory: transport });
+
+  const result = await session.turn("hello");
+  assert.equal(result.text, "echo[main]: hello");
+  assert.equal(factoryOptions.clientFactory, transport, "the transport seam reaches the factory");
+  assert.equal(factoryOptions.spawnSpec.profile, "p");
   await session.stop();
 });
 
@@ -78,7 +130,7 @@ test("createSessionFromAdapters: convenience factory works", async () => {
   const session = createSessionFromAdapters({ adapters: { fake: () => adapter }, key: "fake", spawnSpec: {}, provider: BYOK });
 
   const result = await session.turn("direct");
-  assert.equal(result.text, "echo: direct");
+  assert.equal(result.text, "echo[main]: direct");
 
   await session.stop();
 });
@@ -114,11 +166,78 @@ test("createSession: rejects an unregistered harness name at construction", () =
   );
 });
 
+test("providerEnv: BYOK maps onto the protocol's wire env (anthropic / openai / deepseek)", () => {
+  assert.deepEqual(providerEnv({ ...BYOK, api: "anthropic" }), {
+    ANTHROPIC_BASE_URL: BYOK.baseUrl,
+    ANTHROPIC_AUTH_TOKEN: BYOK.apiKey,
+  });
+  assert.deepEqual(providerEnv({ ...BYOK, api: "openai" }), {
+    OPENAI_BASE_URL: BYOK.baseUrl,
+    OPENAI_API_KEY: BYOK.apiKey,
+  });
+  assert.deepEqual(providerEnv({ ...BYOK, api: "deepseek" }), {
+    DEEPSEEK_BASE_URL: BYOK.baseUrl,
+    DEEPSEEK_API_KEY: BYOK.apiKey,
+  });
+  assert.throws(() => providerEnv({ ...BYOK, api: "nope" }), /unknown provider api 'nope'/);
+  assert.throws(() => providerEnv({ baseUrl: BYOK.baseUrl }), (err) => err.code === "INCOMPLETE_PROVIDER");
+});
+
+test("resolveProviderEnv: the economic chain resolves BYOK and refuses with no provider", () => {
+  const resolved = resolveProviderEnv({ provider: { ...BYOK, api: "anthropic" } });
+  assert.equal(resolved.kind, "request");
+  assert.equal(resolved.env.ANTHROPIC_BASE_URL, BYOK.baseUrl);
+
+  const byByok = resolveProviderEnv({ sources: { byok: { ...BYOK, api: "openai" } } });
+  assert.equal(byByok.kind, "byok");
+  assert.equal(byByok.env.OPENAI_API_KEY, BYOK.apiKey);
+
+  assert.throws(
+    () => resolveProviderEnv({}),
+    (err) => err.code === "NO_PROVIDER" && err.paths.length === 2 && err.paths === NO_PROVIDER_HELP
+  );
+});
+
+test("createSession: injects BYOK env into the spawn spec without touching the host object", () => {
+  const hostSpec = Object.freeze({ cwd: "/w", env: Object.freeze({ KEEP: "1" }) });
+  let seenSpec = null;
+  const registry = createHarnessRegistry({
+    adapters: { fake: (options) => { seenSpec = options.spawnSpec; return makeFakeAdapter(); } },
+  });
+  createSession({ harness: registry, key: "fake", spawnSpec: hostSpec, provider: { ...BYOK, api: "anthropic" } });
+
+  assert.equal(seenSpec.env.ANTHROPIC_BASE_URL, BYOK.baseUrl);
+  assert.equal(seenSpec.env.ANTHROPIC_AUTH_TOKEN, BYOK.apiKey);
+  assert.equal(seenSpec.env.KEEP, "1");
+  assert.equal(seenSpec.model, BYOK.model);
+  assert.equal(hostSpec.env.ANTHROPIC_BASE_URL, undefined, "the host spec is not mutated");
+});
+
+test("materializeDshProfile: writes the three scaffold files and links the module tree", () => {
+  const home = mkdtempSync(join(tmpdir(), "facet-kernel-dsh-"));
+  try {
+    const modulesDir = fileURLToPath(new URL("../../../node_modules/", import.meta.url));
+    const materialized = materializeDshProfile({ home, name: "probe-profile", modulesDir });
+    assert.equal(materialized.profile, "probe-profile");
+    assert.equal(materialized.profileDir, join(home, "profiles", "probe-profile"));
+    for (const file of ["package.json", "cordis.yml", "cordis.patch.yml"]) {
+      assert.ok(existsSync(join(materialized.profileDir, file)), `${file} materialized`);
+    }
+    const manifest = JSON.parse(readFileSync(join(materialized.profileDir, "package.json"), "utf8"));
+    assert.deepEqual(manifest.dsh.profile.bundles, [DSH_PROFILE_BUNDLE]);
+    assert.ok(existsSync(join(home, "profiles", "node_modules")), "the host module tree is linked");
+    assert.throws(() => materializeDshProfile({}), /requires a string 'home'/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("kernelCapabilities: session route is reported", () => {
   const caps = kernelCapabilities();
   assert.ok(caps.session, "session route should exist in capabilities");
   assert.equal(caps.session.ok, true, "session route should be ok");
   assert.equal(typeof caps.session.degraded, "undefined", "session route should not be degraded");
+  assert.deepEqual(caps.session.harnesses, ["dsh"], "the built-in dsh harness is advertised");
 });
 
 test("kernelSummary: includes session route availability", () => {
@@ -141,11 +260,25 @@ test("createKernel: includes session factory bound to harness registry", async (
 
   assert.ok(typeof kernel.session.createSession === "function");
   assert.ok(typeof kernel.session.createSessionFromAdapters === "function");
+  assert.ok(typeof kernel.session.materializeDshProfile === "function");
 
   const session = kernel.session.createSession({ key: "fake", spawnSpec: {}, provider: BYOK });
   const result = await session.turn("kernel test");
-  assert.equal(result.text, "echo: kernel test");
+  assert.equal(result.text, "echo[main]: kernel test");
   await session.stop();
+});
+
+test("createKernel: a dshClientFactory registers the built-in dsh harness", () => {
+  const kernel = createKernel({ dshClientFactory: () => ({ start() {}, initialize() {}, subscribe() {}, prompt() {}, stop() {} }) });
+  assert.deepEqual(kernel.harness.names(), ["dsh"]);
+  const adapter = kernel.harness.create("dsh", { spawnSpec: { profile: "p", model: "m" } });
+  assert.equal(adapter.name, "dsh");
+  assert.deepEqual(adapter.capabilities(), { liveModel: false, cancel: false, stream: false, perSessionPreset: false, cohost: false, asks: false });
+
+  // An explicit adapters.dsh wins over the built-in.
+  const custom = makeFakeAdapter();
+  const withCustom = createKernel({ adapters: { dsh: () => custom }, dshClientFactory: () => null });
+  assert.equal(withCustom.harness.create("dsh", {}), custom);
 });
 
 test("session: no leftover adapter after stop", async () => {

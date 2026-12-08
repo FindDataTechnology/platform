@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { UNIT_DIRS, checkArtifacts, declaresWorkspaceOnly, runnableFiles, shardFiles, unitFiles } from "./unit-shard.mjs";
+import { UNIT_DIRS, checkArtifacts, declaresLaneSkip, declaresWorkspaceOnly, runnableFiles, shardFiles, unitFiles } from "./unit-shard.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -166,13 +166,20 @@ test("the CI wiring keeps one manifest per shard (unique filenames)", () => {
 test("only files that DECLARE workspace-only are ever dropped", () => {
   // Dropping a file is how a lane quietly stops testing it. The rule: a file may
   // leave the shard list ONLY by carrying the marker in its own header, and the
-  // difference must equal exactly the reported skip list.
+  // difference must equal exactly the reported skip list. Two markers qualify,
+  // because unit-shard.mjs honours both: `// workspace-only:` (the sibling
+  // workspace is absent) and `// lane-skip:` (the file cannot run in this lane
+  // at all — spawns a browser, needs a paid API key, …). The gate used to know
+  // only the first, so any legitimately lane-skipped file made it red.
   const all = unitFiles(REPO);
   const { files, skipped } = runnableFiles(REPO);
   const dropped = all.filter((f) => !files.includes(f)).sort();
   assert.deepEqual(dropped, [...skipped].sort(), "the drop list and the reported skips must be the same set");
   for (const f of skipped) {
-    assert.ok(declaresWorkspaceOnly(REPO, f), `${f} was dropped but does not declare // workspace-only:`);
+    assert.ok(
+      declaresWorkspaceOnly(REPO, f) || declaresLaneSkip(REPO, f),
+      `${f} was dropped but declares neither // workspace-only: nor // lane-skip:`,
+    );
   }
 });
 
