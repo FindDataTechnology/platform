@@ -134,7 +134,7 @@ import { createMatters } from "./matters.js";
 import { createConnectorActions } from "./connector-actions.js";
 import { maskSecretRef, resolveAgentPort } from "../lib/agent-serving.js";
 import { createAgentApp } from "./a2a.js";
-import { fleetBridgeMcpRows, fleetBridgeAcpRows, recordAcpBridgeSkip } from "./fleet-bridge-rows.js";
+import { fleetBridgeMcpRows, fleetBridgeAcpRows, recordAcpBridgeSkip, FLEET_BRIDGE_SERVERS } from "./fleet-bridge-rows.js";
 import { decide as acpDecide, policyContext as acpPolicyContext } from "./acp-permission-policy.js";
 import { orphanHomes } from "./orphan-homes.js";
 
@@ -2198,7 +2198,19 @@ export class ChildManager {
       // 岗位坐标（give-acp-members-fleet-attribution 2.1）：编队写回的
       // `fleet_post` 随行进 header，卫星 host 按请求注入 `__fleetIdentity`，
       // 自回合也能归因到岗位。没有坐标就不写——这是唯一允许的来源。
-      mcpServers.push(...this.#fleetBridgeAcpRows(inputRequestOwner, descriptor.fleet_post ?? null));
+      // 岗位工具面（scope-fleet-bridge-by-role 2.1）：成员若在 resources.mcpTools
+      // 里声明了 fleet / fleet-architect，其叶子数组就是该岗位可用的工具——据此
+      // 只放行对应 server（空数组=无桥行）。未声明=legacy 整组，行为不变。
+      const bridgeTools = (() => {
+        const mt = descriptor.mcpTools;
+        if (!mt || typeof mt !== "object") return undefined;
+        const leaves = [];
+        for (const s of FLEET_BRIDGE_SERVERS) {
+          if (Array.isArray(mt[s])) leaves.push(...mt[s]);
+        }
+        return leaves;
+      })();
+      mcpServers.push(...this.#fleetBridgeAcpRows(inputRequestOwner, descriptor.fleet_post ?? null, bridgeTools));
       recordAcpBridgeSkip(""); // bridge attached → clear stale skip reason
     }
     const spec = materializeAcpWorkspace({
@@ -2395,7 +2407,7 @@ export class ChildManager {
   /** ACP's http-shaped fleet rows — same endpoint, same credentials and same
    *  owner as #fleetBridgeRows, only the wire shape differs (headers array vs
    *  record). Empty when no bridge has proved itself at boot. */
-  #fleetBridgeAcpRows(owner = "", identity = null) {
+  #fleetBridgeAcpRows(owner = "", identity = null, allowedTools = undefined) {
     if (!this.fleetBridge?.origin) return [];
     return fleetBridgeAcpRows(this.fleetBridge.origin, {
       token: this.fleetBridge.token ?? "",
@@ -2403,6 +2415,7 @@ export class ChildManager {
       hostToken: this.fleetBridge.hostToken ?? "",
       owner,
       identity,
+      allowedTools,
     });
   }
 

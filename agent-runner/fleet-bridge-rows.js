@@ -34,6 +34,53 @@
 
 export const FLEET_BRIDGE_SERVERS = Object.freeze(["fleet", "fleet-architect"]);
 
+// Which bridge SERVER each tool leaf belongs to (scope-fleet-bridge-by-role 1.2).
+// The `fleet` satellite serves reporting/dispatch; `fleet-architect` is the
+// composition write face (fleet_apply/fleet_draft) plus architect reads. A role
+// that may not reach a server's tools must not even get its row — that is how
+// fleet_apply stays out of every non-conductor's hands.
+const BRIDGE_SERVER_TOOLS = Object.freeze({
+  fleet: [
+    "report_status", "escalate", "dispatch", "decision",
+    "fleet_report", "fleet_escalate",
+  ],
+  "fleet-architect": [
+    "fleet_apply", "fleet_draft",
+    "fleet_list", "fleet_spec_read", "fleet_turns_read",
+  ],
+});
+
+// Default per-role tool sets (1.2). conductor owns the composition write; every
+// other role is report + (escalate|decision) only. Deliberately NO fleet_apply /
+// fleet_draft outside conductor — a default that leaked them would hand the
+// write face to a worker with no declaration at all.
+export const DEFAULT_ROLE_TOOLS = Object.freeze({
+  conductor: Object.freeze([
+    "report_status", "escalate", "dispatch", "decision",
+    "fleet_list", "fleet_spec_read", "fleet_turns_read",
+  ]),
+  worker: Object.freeze(["report_status", "escalate"]),
+  reviewer: Object.freeze(["report_status", "escalate"]),
+  verifier: Object.freeze(["report_status", "escalate"]),
+  steward: Object.freeze(["report_status", "escalate", "decision"]),
+});
+
+/**
+ * The set of bridge server names a role may get, given its allowed tool leaves.
+ * `undefined`/`null` → `null` (legacy: keep every server, byte-identical to
+ * before this filter existed). An array → the Set of servers that hold at least
+ * one allowed tool; `[]` → empty Set → zero rows (the role gets no bridge).
+ */
+export function roleServerFilter(allowedTools) {
+  if (allowedTools === undefined || allowedTools === null) return null;
+  const allowed = new Set(allowedTools);
+  const keep = new Set();
+  for (const [server, tools] of Object.entries(BRIDGE_SERVER_TOOLS)) {
+    if (tools.some((t) => allowed.has(t))) keep.add(server);
+  }
+  return keep;
+}
+
 // ACP path's reason for NOT composing bridge rows (owner empty / public-facing).
 // Written by the ACP spawn path in manager.js; read by fleet-bridge.js to fold
 // into the bridge status the board consumes. Module-level because both modules
@@ -55,7 +102,7 @@ export function acpBridgeSkipReason() {
 // url, headers}]}` with the header RECORD (dsh shape). Null when there is no
 // host or no gateway mount — a row that looks fine and 404s on first use is
 // exactly what this module exists to prevent, so neither shape invents one.
-export function fleetBridgeEndpoint(origin, { token = "", owner = "", bridgeBase = "", hostToken = "", identity = null } = {}) {
+export function fleetBridgeEndpoint(origin, { token = "", owner = "", bridgeBase = "", hostToken = "", identity = null, allowedTools = undefined } = {}) {
   if (!origin) return null;
   const base = String(bridgeBase || "").trim().replace(/\/+$/, "");
   if (!base) {
@@ -64,6 +111,13 @@ export function fleetBridgeEndpoint(origin, { token = "", owner = "", bridgeBase
     );
     return null;
   }
+  // Per-role server trim (scope-fleet-bridge-by-role). A null filter = legacy
+  // (keep all servers). A non-null Set removes any server whose tools the role
+  // may not reach — an empty Set yields zero servers, hence zero rows.
+  const keepServers = roleServerFilter(allowedTools);
+  const servers = keepServers
+    ? FLEET_BRIDGE_SERVERS.filter((s) => keepServers.has(s))
+    : FLEET_BRIDGE_SERVERS;
   const headers = {
     // The endpoint's credential: proves this caller is the runner, not a
     // same-container process forging the X-Fleet-* identity headers.
@@ -90,7 +144,7 @@ export function fleetBridgeEndpoint(origin, { token = "", owner = "", bridgeBase
       : {}),
   };
   return {
-    servers: FLEET_BRIDGE_SERVERS.map((serverName) => ({ serverName, url: `${origin}/${serverName}/mcp`, headers })),
+    servers: servers.map((serverName) => ({ serverName, url: `${origin}/${serverName}/mcp`, headers })),
   };
 }
 
