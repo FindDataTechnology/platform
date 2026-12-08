@@ -5,6 +5,8 @@
 // the file whitelist and openspec strict. `unknown` is its own verdict — it is
 // never folded into `pass`. A conductor (merge authority) may only merge on a
 // gate `pass` that names every check.
+import { TASK_FIELDS } from "./tide-task-fields.js";
+
 const CHECK_IDS = Object.freeze(["file-whitelist", "ci", "acceptance", "openspec"]);
 
 function check(id, status, reason = null, evidence = null) {
@@ -23,9 +25,12 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
   if (!task || typeof task !== "object") throw new Error("TIDE_GATE_TASK_REQUIRED");
   const checks = [];
 
-  // 1) File whitelist — computed from the actual changed-file list.
+  // 1) File whitelist — computed from the actual changed-file list. The field
+  // name comes from tide-task-fields so the gate cannot read a spelling the
+  // card/ledger no longer writes.
   const changed = evidence.changedFiles;
-  const whitelist = Array.isArray(task.fileWhitelist) ? task.fileWhitelist : [];
+  const declared = task[TASK_FIELDS.fileWhitelist];
+  const whitelist = Array.isArray(declared) ? declared : [];
   if (!Array.isArray(changed)) {
     checks.push(check("file-whitelist", "unknown", "changedFiles not supplied — cannot judge the whitelist"));
   } else if (whitelist.length === 0) {
