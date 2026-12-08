@@ -22,6 +22,7 @@ import {
   sessionBudgetLimits,
 } from "../lib/wave-ledger.js";
 import { dispatchTask } from "../server/tide-dispatch.js";
+import { TASK_FIELDS } from "./tide-task-fields.js";
 
 const MANAGER_PLAN_INSTRUCTION = `You are the tide conductor. Below is a JSON array of READY task cards
 (the only tasks you may schedule this round). Choose which to run NOW.
@@ -88,8 +89,10 @@ export async function runConductorRound({
     priority: t.priority,
     changeId: t.changeId,
     repo: t.repo,
-    file_whitelist: t.fileWhitelist,
-    acceptance: t.acceptance,
+    // Prompt-facing key stays `file_whitelist` (the manager instruction quotes
+    // it); the value is read through the one task-field vocabulary.
+    file_whitelist: t[TASK_FIELDS.fileWhitelist],
+    acceptance: t[TASK_FIELDS.acceptance],
   }));
   const planText = await managerRunner.runTask(
     { taskId: managerSessionId },

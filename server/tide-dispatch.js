@@ -20,6 +20,7 @@ import {
 } from "../lib/wave-ledger.js";
 import { HEARTBEAT_MS } from "../lib/turn-claim.js";
 import { buildTidePrompt, readTideTaskCard } from "./tide-task-card.js";
+import { TASK_FIELDS, TASK_ID_FIELD } from "./tide-task-fields.js";
 
 const DISPATCH_FORBIDDEN = ["role", "post", "persona", "agentId", "preset"];
 const IN_FLIGHT = ["offered", "leased", "running"];
@@ -61,16 +62,18 @@ export function planOffers({ waveId, capacity = null, wipMultiplier = 2, now = D
 /** Turn one task card into a ledger row (unique per task id, no defaults). */
 export function registerTideCard(card, { waveId = null, clusterId = null, priority = 0, now = Date.now() } = {}) {
   const t = readTideTaskCard(card);
+  // The card→ledger hand-off reads through the shared field vocabulary, so a
+  // renamed field cannot be copied out here under an old spelling.
   return createTask({
-    taskId: t.id,
-    waveId: waveId ?? t.waveId,
-    clusterId: clusterId ?? t.clusterId,
-    changeId: t.changeId,
-    repo: t.repo,
-    baseSha: t.baseSha,
-    branch: t.branch,
-    fileWhitelist: t.fileWhitelist,
-    acceptance: t.acceptance,
+    [TASK_ID_FIELD]: t.id,
+    [TASK_FIELDS.waveId]: waveId ?? t[TASK_FIELDS.waveId],
+    [TASK_FIELDS.clusterId]: clusterId ?? t[TASK_FIELDS.clusterId],
+    [TASK_FIELDS.changeId]: t[TASK_FIELDS.changeId],
+    [TASK_FIELDS.repo]: t[TASK_FIELDS.repo],
+    [TASK_FIELDS.baseSha]: t[TASK_FIELDS.baseSha],
+    [TASK_FIELDS.branch]: t[TASK_FIELDS.branch],
+    [TASK_FIELDS.fileWhitelist]: t[TASK_FIELDS.fileWhitelist],
+    [TASK_FIELDS.acceptance]: t[TASK_FIELDS.acceptance],
     priority,
     card,
     now,

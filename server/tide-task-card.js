@@ -3,8 +3,16 @@
 // The task identity + repo/base/branch/whitelist ride in `source.tide`; the
 // card never carries an executor address (no session/agent/worktree path).
 import { toRunCard, fromRunCard } from "./run-card-bridge.js";
+// Field names come from the one vocabulary module; this file must not restate
+// them (a restated name can drift from the gate/ledger and still pass locally).
+import { TASK_FIELDS } from "./tide-task-fields.js";
 
-const REQUIRED_TIDE = ["waveId", "repo", "baseSha", "branch"];
+const REQUIRED_TIDE = Object.freeze([
+  TASK_FIELDS.waveId,
+  TASK_FIELDS.repo,
+  TASK_FIELDS.baseSha,
+  TASK_FIELDS.branch,
+]);
 
 function assertTideSource(source) {
   const missing = [];
@@ -12,7 +20,8 @@ function assertTideSource(source) {
   for (const key of REQUIRED_TIDE) {
     if (typeof source[key] !== "string" || !source[key].trim()) missing.push(key);
   }
-  if (!Array.isArray(source.fileWhitelist) || source.fileWhitelist.length === 0) missing.push("fileWhitelist");
+  const whitelist = source[TASK_FIELDS.fileWhitelist];
+  if (!Array.isArray(whitelist) || whitelist.length === 0) missing.push(TASK_FIELDS.fileWhitelist);
   if (missing.length) throw new Error(`TIDE_CARD_FIELD_REQUIRED: ${missing.join(", ")}`);
 }
 
@@ -44,7 +53,15 @@ export function buildTideTaskCard({
   if (!Array.isArray(fileWhitelist) || fileWhitelist.length === 0) {
     throw new Error("TIDE_CARD_FILE_WHITELIST_REQUIRED");
   }
-  const tide = { waveId, clusterId, changeId, repo, baseSha, branch, fileWhitelist };
+  const tide = {
+    [TASK_FIELDS.waveId]: waveId,
+    [TASK_FIELDS.clusterId]: clusterId,
+    [TASK_FIELDS.changeId]: changeId,
+    [TASK_FIELDS.repo]: repo,
+    [TASK_FIELDS.baseSha]: baseSha,
+    [TASK_FIELDS.branch]: branch,
+    [TASK_FIELDS.fileWhitelist]: fileWhitelist,
+  };
   assertTideSource(tide);
   const task = {
     id: taskId,
@@ -64,14 +81,14 @@ export function readTideTaskCard(card) {
   assertTideSource(tide);
   return {
     ...task,
-    waveId: tide.waveId,
-    clusterId: tide.clusterId ?? null,
-    changeId: tide.changeId ?? null,
-    repo: tide.repo,
-    baseSha: tide.baseSha,
-    branch: tide.branch,
-    fileWhitelist: tide.fileWhitelist,
-    acceptance: task.flow?.acceptance ?? task.acceptance ?? [],
+    [TASK_FIELDS.waveId]: tide[TASK_FIELDS.waveId],
+    [TASK_FIELDS.clusterId]: tide[TASK_FIELDS.clusterId] ?? null,
+    [TASK_FIELDS.changeId]: tide[TASK_FIELDS.changeId] ?? null,
+    [TASK_FIELDS.repo]: tide[TASK_FIELDS.repo],
+    [TASK_FIELDS.baseSha]: tide[TASK_FIELDS.baseSha],
+    [TASK_FIELDS.branch]: tide[TASK_FIELDS.branch],
+    [TASK_FIELDS.fileWhitelist]: tide[TASK_FIELDS.fileWhitelist],
+    [TASK_FIELDS.acceptance]: task.flow?.[TASK_FIELDS.acceptance] ?? task[TASK_FIELDS.acceptance] ?? [],
     card,
   };
 }
@@ -79,19 +96,20 @@ export function readTideTaskCard(card) {
 /** Deterministic task prompt: identity, whitelist, acceptance, evidence rules. */
 export function buildTidePrompt(card) {
   const t = readTideTaskCard(card);
+  const cluster = t[TASK_FIELDS.clusterId];
   const lines = [
     `任务: ${t.id}`,
-    `波次: ${t.waveId}${t.clusterId ? ` / 簇: ${t.clusterId}` : ""}`,
-    `仓库: ${t.repo}`,
-    `基线: ${t.baseSha}`,
-    `分支: ${t.branch}`,
+    `波次: ${t[TASK_FIELDS.waveId]}${cluster ? ` / 簇: ${cluster}` : ""}`,
+    `仓库: ${t[TASK_FIELDS.repo]}`,
+    `基线: ${t[TASK_FIELDS.baseSha]}`,
+    `分支: ${t[TASK_FIELDS.branch]}`,
     "",
     ...(t.prompt ? ["任务说明:", t.prompt, ""] : []),
     "只允许改这些文件:",
-    ...t.fileWhitelist.map((f) => `- ${f}`),
+    ...t[TASK_FIELDS.fileWhitelist].map((f) => `- ${f}`),
     "",
     "验收判据:",
-    ...t.acceptance.map((a, i) => `${i + 1}. ${a.target ?? a.rubric ?? a.kind}`),
+    ...t[TASK_FIELDS.acceptance].map((a, i) => `${i + 1}. ${a.target ?? a.rubric ?? a.kind}`),
     "",
     "交付纪律: 每项给 path:line + 复跑命令 + 真实输出；做不动写 BLOCKED + 解除条件；不要提交、不要合并、不要动生产 tag。",
   ];
