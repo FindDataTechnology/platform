@@ -19,6 +19,7 @@ import { bundledJson } from "../paths.js";
 import Database from "better-sqlite3";
 import { newRegistryRow } from "../lib/cell-registry.js";
 import { createDiskMeter, evictOverCellWorkspace, overDiskWarningMessage } from "./cell-disk.js";
+import { releaseAllClaimsForCell } from "../server/fleet-shared-workspace.js";
 
 // A stable, filesystem-safe per-user directory name. Derived by hashing rather
 // than by sanitizing the email so a hostile address can never contribute a path
@@ -1052,6 +1053,9 @@ export function createCellRegistry(config) {
     const child = cell.child;
     setTimeout(() => { if (child && child.exitCode === null) child.kill("SIGKILL"); }, 5000).unref();
     console.log(`[gateway] cell ${userId} stopping (${reason})`);
+    // Release any workspace claims held by this cell (ephemeral-cell-expiry / cell stop).
+    // Fire-and-forget: best effort, never blocks the stop path.
+    void releaseAllClaimsForCell(userId, { env: baseEnv }).catch(() => {});
     return true;
   }
 
