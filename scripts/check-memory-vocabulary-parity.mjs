@@ -62,6 +62,7 @@ print(json.dumps({
   "distill": list(m.DISTILL_VALUES),
   "executed": sorted(m.EXECUTED_SUBKEYS),
   "budget": [m.BUDGET_MIN, m.BUDGET_MAX],
+  "domain_keys": sorted(m.DOMAIN_KEY_VOCABULARY),
 }))
 `;
   try {
@@ -82,6 +83,7 @@ if (pythonProbe) {
   same("store.home vocabulary", pythonProbe.store_homes, paas.STORE_HOMES);
   same("process.distill vocabulary", pythonProbe.distill, paas.DISTILL_VALUES);
   same("write.authority vocabulary", ["private", "shared"], paas.WRITE_AUTHORITIES);
+  same("schema.key_by vocabulary", pythonProbe.domain_keys, paas.DOMAIN_KEY_VOCABULARY);
 
   const [pyMin, pyMax] = pythonProbe.budget;
   if (pyMin === paas.MEMORY_BUDGET_MIN && pyMax === paas.MEMORY_BUDGET_MAX) {
@@ -344,6 +346,14 @@ print(json.dumps(rows["process.distill"]))
     const { POLICY_KEYS, compilePackMemoryPolicy } = await import(join(PAAS, "lib", "pack-memory-policy.js"));
     const sameList = (a, b) => JSON.stringify([...a]) === JSON.stringify([...b]);
 
+    // The closed `key_by` set has three copies (python, paas, fd-memory) and no
+    // second checker: the db.ts load assertion only compares fd-memory to itself.
+    if (sameList([...fdm.DOMAIN_KEY_VOCABULARY].sort(), [...paas.DOMAIN_KEY_VOCABULARY].sort())) {
+      ok("schema.key_by vocabulary agrees with the memory service", JSON.stringify([...fdm.DOMAIN_KEY_VOCABULARY]));
+    } else {
+      bad("schema.key_by vocabulary", `memory-service=${JSON.stringify([...fdm.DOMAIN_KEY_VOCABULARY])} paas=${JSON.stringify([...paas.DOMAIN_KEY_VOCABULARY])}`);
+    }
+
     // Compare what the COMPILER can emit against what the service can accept —
     // `POLICY_KEYS` vs `PROCESS_KEYS`, not the pack face's `process` axis group.
     // Those stopped being the same list when the schema axis landed: the
@@ -382,6 +392,7 @@ print(json.dumps(rows["process.distill"]))
       { process: { distill: "off", promote_after: 3, cold_after_days: 90 } },
       // The schema axis (add-memory-schema-axis): alone, and beside process.
       { schema: { key_by: "instrument" } },
+      { schema: { key_by: "wave" } },
       { process: { distill: "off" }, schema: { key_by: "party" } },
     ];
     let landed = 0;
