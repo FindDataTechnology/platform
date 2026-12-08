@@ -15,7 +15,7 @@
 //   npx @finddatatechnology/facet install <packRef> [--target …] [--project <dir>]
 //   npx @finddatatechnology/facet connect [--key wgk-…] [--clear] [--show]
 
-import { realpathSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, realpathSync, readFileSync, readdirSync } from "node:fs";
 import { chmod, mkdir, readFile, rm, writeFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import crypto from "node:crypto";
@@ -77,6 +77,8 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
   facet auth [packRef] [--target <t>] [--project <dir>] [--write-mcp]
                           [--server <name>] [--status] [--refresh] [--no-open]
   facet connect [--key wgk-…] [--registry <url>] [--clear] [--show] [--no-open]
+  facet provider [--base-url <url> --api-key <key> [--model <name>]] [--show] [--clear]
+                          # 你自己的模型凭证（BYOK）：落 ~/.facet/provider.json（0600）
   facet prefs <agent-slug> [--key sk-…] [--wanxing <url>]
                           [--set-callback <url> <secret>] [--set-reap <minutes>]
                           [--clear callback|reap|all] [--show]
@@ -91,7 +93,8 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
   facet help | --version
 
   <packRef>  智能体 id（市场详情页可见）或含 id 的 URL
-  --target   安装目标（默认 claude-code；CC 是别名）：写技能到目标编辑器的技能目录
+  --target   安装目标（CC 是别名）：写技能到目标编辑器的技能目录。不给时自动
+             发现本机已装的 harness（唯一命中即用，多个列出让你选，零命中回落 claude-code）
   --project  项目级安装：写进 <dir>/<dotdir>/skills/ 而非用户级目录
   --base     谦面地址（默认 ${DEFAULT_BASE}）
   --registry 注册处地址——打印 MCP 端点；connect 用它验活与铸造
@@ -108,6 +111,13 @@ const USAGE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者�
   connect 子命令（ecosystem-bridge）：铸取并验活 wgk- 调用键，存本地后
   install 可写各编辑器的 MCP 连接配置。--key 免交互粘贴；缺省打开铸造页
   后从 stdin 读入。--show 看已存状态；--clear 清除。
+
+  provider 子命令（facet-cli-local-host，BYOK 一等）：配你自己的模型凭证
+  {baseUrl, apiKey, model}，写 ~/.facet/provider.json（0600，明文不回显）。
+  --show 掩码回显；--clear 清除。解析序：命令/env 显式 > provider.json >
+  平台词元键（facet key provision 铸的 sk-）> 无——无时明说「未配置 provider」
+  并列三条路径，绝不静默落到平台账。env：FACET_PROVIDER_BASE_URL /
+  FACET_PROVIDER_API_KEY / FACET_PROVIDER_MODEL。
 
   prefs 子命令（萬星调用者偏好，调用键即凭证）：
   <agent-slug>   目录页的 agent 标识（如 packs-xxxx-agent）
@@ -163,8 +173,10 @@ function parseArgs(argv) {
     }
     else if (a === "--project") out.project = rest.shift();
     else if (a === "--base") { out.base = rest.shift(); out.baseExplicit = true; }
+    else if (a === "--base-url") out.baseUrl = rest.shift();
     else if (a === "--registry") out.registry = rest.shift();
     else if (a === "--key") out.key = rest.shift();
+    else if (a === "--api-key") out.apiKey = rest.shift();
     else if (a === "--wanxing") out.wanxing = rest.shift();
     else if (a === "--from") out.from = rest.shift();
     else if (a === "--market") out.market = rest.shift();
@@ -188,7 +200,7 @@ function parseArgs(argv) {
       out.setCallback = [url, secret];
     }
     else if (a === "--set-reap") out.setReap = rest.shift();
-    else if (a === "--clear") out.clear = out.command === "connect" ? true : rest.shift();
+    else if (a === "--clear") out.clear = (out.command === "connect" || out.command === "provider") ? true : rest.shift();
     else if (a === "--no-open") out.noOpen = true;
     else if (a === "--write-mcp") out.writeMcp = true;
     else if (a === "--no-write-mcp") out.noWriteMcp = true;
@@ -301,6 +313,17 @@ const SKILLS_SUBDIR = {
 // FACET_HOME redirects every user-level path (skills targets, MCP configs,
 // credentials) — the test seam; unset means the real home.
 const HOME = () => process.env.FACET_HOME || homedir();
+
+// ── harness auto-discovery (facet-cli-local-host 2.1) ──────────────────────
+// D2: discovery is a directory scan, not a process probe. The map already
+// exists — SKILLS_SUBDIR is every target's user-level dotdir — so a harness is
+// "installed" iff its dotdir exists. No spawn, no version check, no side effect.
+// Detection is opt-in for install/chat; `--target`/`--harness` override it.
+export function detectInstalledHarnesses({ home = HOME(), exists = existsSync } = {}) {
+  return Object.entries(SKILLS_SUBDIR)
+    .map(([target, subdir]) => ({ target, subdir, dir: path.join(home, subdir) }))
+    .filter((hit) => exists(hit.dir));
+}
 
 // Each target's native MCP configuration: where the file lives and what one
 // server entry looks like carrying the wgk- key as an Authorization header.
@@ -838,6 +861,153 @@ async function saveLlmKey(doc) {
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, JSON.stringify(doc, null, 2) + "\n", { encoding: "utf8", mode: 0o600 });
   await chmod(file, 0o600);
+}
+
+// ── provider store (facet-cli-local-host 1.x): 用户自己的模型凭证 ────────────
+// BYOK is first-class: {baseUrl, apiKey, model} live in ~/.facet/provider.json
+// (0600) and a local session can run fully offline on them — no platform
+// account, no network beyond the user's own endpoint. Resolution order (D3):
+//   command/env explicit > provider.json > platform token key > none
+// The platform tier is a convenience fallback (the sk- minted by
+// `facet key provision`), and it is LABELLED as platform — never disguised as
+// BYOK. `facet connect`'s wgk- is a tool-surface key in a different domain and
+// is deliberately not read here (a wgk- cannot pay for model calls).
+export const DEFAULT_PROVIDER_MODEL = "deepseek-v4-pro";
+export const PROVIDER_ENV = {
+  baseUrl: ["FACET_PROVIDER_BASE_URL"],
+  apiKey: ["FACET_PROVIDER_API_KEY", "FACET_API_KEY"],
+  model: ["FACET_PROVIDER_MODEL", "FACET_MODEL"],
+};
+
+export function providerPath(home = HOME()) {
+  if (home === HOME() && process.env.FACET_PROVIDER_PATH) return process.env.FACET_PROVIDER_PATH;
+  return path.join(home, ".facet", "provider.json");
+}
+
+export async function loadProviderFile(home = HOME()) {
+  try {
+    const doc = JSON.parse(await readFile(providerPath(home), "utf8"));
+    const baseUrl = nonEmpty(doc?.baseUrl);
+    const apiKey = nonEmpty(doc?.apiKey);
+    if (!baseUrl || !apiKey) return null; // a half-written file is not a provider
+    return { baseUrl: stripSlash(baseUrl), apiKey, model: nonEmpty(doc?.model), path: providerPath(home) };
+  } catch {
+    return null;
+  }
+}
+
+async function saveProviderFile(doc, home = HOME()) {
+  const file = providerPath(home);
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, JSON.stringify(doc, null, 2) + "\n", { encoding: "utf8", mode: 0o600 });
+  await chmod(file, 0o600); // mode applies at creation only; enforce on rewrite
+  return file;
+}
+
+export async function clearProviderFile(home = HOME()) {
+  await rm(providerPath(home), { force: true });
+}
+
+function nonEmpty(value) {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+const stripSlash = (url) => String(url).replace(/\/+$/, "");
+
+function envValue(names, env) {
+  for (const name of names) {
+    const v = nonEmpty(env?.[name]);
+    if (v) return v;
+  }
+  return null;
+}
+
+function validateProviderBaseUrl(baseUrl) {
+  let url;
+  try {
+    url = new URL(baseUrl);
+  } catch {
+    throw new Error(`--base-url 不是合法 URL：${baseUrl}`);
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new Error(`--base-url 只支持 http(s)：${baseUrl}`);
+  }
+  return stripSlash(baseUrl);
+}
+
+// The only platform credential that can pay for model calls: the token-gateway
+// sk- from `facet key provision` (llm-key.json). Read directly so a sandboxed
+// `home` in tests resolves the file it actually wrote.
+async function platformProvider(home = HOME()) {
+  const file = home === HOME() ? llmKeyPath() : path.join(home, ".facet", "llm-key.json");
+  try {
+    const doc = JSON.parse(await readFile(file, "utf8"));
+    const apiKey = nonEmpty(doc?.key);
+    if (!apiKey) return null;
+    return {
+      baseUrl: stripSlash(doc?.router || DEFAULT_ROUTER),
+      apiKey,
+      model: nonEmpty(doc?.model),
+      origin: file,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolve the provider for a local session. Cascade is tier-level, never
+ * field-mixing across credentials: flags > env > provider.json > platform.
+ * A tier that supplies one of {baseUrl, apiKey} but not the other is an ERROR,
+ * not a silent fall-through — otherwise a half-given --api-key would quietly
+ * run on some other account's credential.
+ *
+ * Returns null when nothing is configured; callers must then print
+ * providerMissingMessage() rather than reaching for a platform account.
+ */
+export async function resolveProvider({ flags = {}, env = process.env, home = HOME() } = {}) {
+  const tiers = [];
+  for (const [name, origin, src] of [
+    ["explicit", "命令行参数", { baseUrl: nonEmpty(flags.baseUrl), apiKey: nonEmpty(flags.apiKey), model: nonEmpty(flags.model) }],
+    ["env", "环境变量", { baseUrl: envValue(PROVIDER_ENV.baseUrl, env), apiKey: envValue(PROVIDER_ENV.apiKey, env), model: envValue(PROVIDER_ENV.model, env) }],
+  ]) {
+    const hasCred = Boolean(src.apiKey);
+    const hasBase = Boolean(src.baseUrl);
+    if (hasCred !== hasBase) {
+      const missing = hasCred ? "baseUrl（--base-url / FACET_PROVIDER_BASE_URL）" : "apiKey（--api-key / FACET_PROVIDER_API_KEY）";
+      throw new Error(`${origin}只给了一半凭证——补上 ${missing}（不猜、不落到别的账）`);
+    }
+    if (hasCred && hasBase) tiers.push({ name, origin, ...src });
+  }
+  const file = await loadProviderFile(home);
+  if (file) tiers.push({ name: "provider-file", origin: file.path, baseUrl: file.baseUrl, apiKey: file.apiKey, model: file.model });
+  const platform = await platformProvider(home);
+  if (platform) tiers.push({ name: "platform", origin: platform.origin, ...platform });
+
+  if (tiers.length === 0) return null;
+  const [winner] = tiers;
+  const model = winner.model ?? tiers.find((t) => t.model)?.model ?? DEFAULT_PROVIDER_MODEL;
+  const modelSource = winner.model ? winner.name : tiers.find((t) => t.model)?.name ?? "default";
+  return {
+    baseUrl: winner.baseUrl,
+    apiKey: winner.apiKey,
+    model,
+    source: winner.name,
+    origin: winner.origin,
+    modelSource,
+    platform: winner.name === "platform",
+  };
+}
+
+export function providerMissingMessage(home = HOME()) {
+  return [
+    "未配置 provider——本地会话需要模型凭证（BYOK 优先；平台词元键只是可选便捷项）。",
+    `  1) 你自己的（完全离线）：facet provider --base-url <url> --api-key <key> --model <name>`,
+    `     → ${providerPath(home)}（0600）`,
+    `  2) 环境变量：FACET_PROVIDER_BASE_URL + FACET_PROVIDER_API_KEY（可选 FACET_PROVIDER_MODEL）`,
+    `  3) 平台词元键（会明说是平台账）：facet key provision → ${path.join(home, ".facet", "llm-key.json")}`,
+    "  注：facet connect 铸的 wgk- 是工具面调用键，不能当模型凭证。",
+  ].join("\n");
 }
 
 // Liveness check for an sk- key: the gateway answers /v1/models 200 with a key
@@ -1412,10 +1582,45 @@ export async function connectRun(opts) {
   console.log("之后 install 将在征得同意后写入各编辑器的 MCP 连接配置。");
 }
 
+// ── install target: auto-discovery (facet-cli-local-host 2.2) ───────────────
+// Without an explicit --target the discovered harness is used; one hit is
+// unambiguous, several are listed for the user to pick (never guessed), zero
+// falls back to the historical claude-code default with the reason stated.
+async function resolveInstallTarget(opts) {
+  if (opts.targetExplicit) return opts.target;
+  const hits = detectInstalledHarnesses();
+  if (hits.length === 1) {
+    console.log(`自动发现 harness：${hits[0].target}（${hits[0].dir}）——想装别处加 --target。`);
+    return hits[0].target;
+  }
+  if (hits.length === 0) {
+    console.log(`未发现已装的 harness（扫过 ${Object.values(SKILLS_SUBDIR).map((d) => `~/${d}`).join("、")}）——默认 ${opts.target}。`);
+    return opts.target;
+  }
+  const list = hits.map((h, i) => `  ${i + 1}. ${h.target} → ${h.dir}`).join("\n");
+  const choices = hits.map((h) => h.target).join("|");
+  if (!process.stdin.isTTY) {
+    throw new Error(`本机发现多个 harness——用 --target 指定其一：\n${list}`);
+  }
+  console.log(`本机发现多个 harness：\n${list}`);
+  const rl = (await import("node:readline/promises")).createInterface({ input: process.stdin });
+  try {
+    const answer = (await rl.question(`装进哪个（1-${hits.length}，回车取消）：`)).trim();
+    const index = Number(answer) - 1;
+    if (!Number.isInteger(index) || index < 0 || index >= hits.length) {
+      throw new Error(`未选择——用 --target <${choices}> 指定`);
+    }
+    return hits[index].target;
+  } finally {
+    rl.close();
+  }
+}
+
 async function install(opts) {
   const base = String(opts.base).replace(/\/+$/, "");
   const packId = extractPackId(opts.packRef);
   if (!packId) throw new Error("缺少智能体引用——用法见 facet help");
+  opts.target = await resolveInstallTarget(opts);
 
   const detail = await fetchJson(`${base}/api/packs/${encodeURIComponent(packId)}`).catch(() => null);
   if (!detail?.id) throw new Error(`智能体未找到：${packId}（检查 id，或该智能体为私有/已下架）`);
@@ -2751,6 +2956,69 @@ async function bridgeRun(opts) {
   await new Promise(() => {});
 }
 
+// ── provider subcommand (facet-cli-local-host 1.1) ─────────────────────────
+// `facet provider --base-url X --api-key Y --model Z` writes the BYOK file;
+// `--show` echoes it masked (the key never prints in full); `--clear` removes
+// it. A partial write merges with the existing file so one field can be fixed
+// without re-pasting the key.
+async function providerRun(opts) {
+  if (opts.packRef) throw new Error(`provider 不接受位置参数「${opts.packRef}」——用法见 facet help`);
+  const file = providerPath();
+  if (opts.clear === true) {
+    await clearProviderFile();
+    console.log(`已清除 ${file}。`);
+    return;
+  }
+  const writing = Boolean(opts.baseUrl || opts.apiKey || opts.model);
+  if (!writing) {
+    // Bare `facet provider` is the read face, same as `--show`.
+    const stored = await loadProviderFile();
+    console.log(`provider 文件：${file}${stored ? "（0600）" : "（未配置）"}`);
+    if (stored) {
+      console.log(`  baseUrl  ${stored.baseUrl}`);
+      console.log(`  apiKey   ${maskKey(stored.apiKey)}（掩码回显，明文不打印）`);
+      console.log(`  model    ${stored.model ?? `（未设，默认 ${DEFAULT_PROVIDER_MODEL}）`}`);
+    }
+    let resolved = null;
+    try {
+      resolved = await resolveProvider();
+    } catch (e) {
+      console.log(`当前生效：✗ ${e.message}`);
+      return;
+    }
+    if (!resolved) {
+      console.log(providerMissingMessage());
+      return;
+    }
+    console.log(`当前生效：${resolved.source}（${resolved.origin}）${resolved.platform ? " —— 平台词元键，非 BYOK" : " —— 本地直连，不触达平台"}`);
+    console.log(`  ${resolved.baseUrl} · ${maskKey(resolved.apiKey)} · ${resolved.model}`);
+    return;
+  }
+
+  const stored = await loadProviderFile();
+  const baseUrl = opts.baseUrl ?? stored?.baseUrl ?? null;
+  const apiKey = opts.apiKey ?? stored?.apiKey ?? null;
+  const model = opts.model ?? stored?.model ?? null;
+  if (!baseUrl || !apiKey) {
+    throw new Error("provider 需要 --base-url 与 --api-key——首次配置两者同给（之后可只改一项）");
+  }
+  if (String(apiKey).startsWith("wgk-")) {
+    throw new Error("wgk- 是工具面调用键（facet connect 铸的），不能当模型凭证——请用你的 provider key");
+  }
+  const doc = {
+    baseUrl: validateProviderBaseUrl(baseUrl),
+    apiKey: String(apiKey).trim(),
+    model: model ? String(model).trim() : null,
+    updatedAt: new Date().toISOString(),
+  };
+  const wrote = await saveProviderFile(doc);
+  console.log(`✓ provider 已写入 ${wrote}（0600，明文不进日志）`);
+  console.log(`  baseUrl  ${doc.baseUrl}`);
+  console.log(`  apiKey   ${maskKey(doc.apiKey)}`);
+  console.log(`  model    ${doc.model ?? `（未设，默认 ${DEFAULT_PROVIDER_MODEL}）`}`);
+  console.log("之后本地会话用你自己的 baseUrl/key 直连——完全离线，不触达平台。");
+}
+
 const isMain =
   process.argv[1] &&
   realOrSelf(fileURLToPath(import.meta.url)) === realOrSelf(path.resolve(process.argv[1]));
@@ -2761,6 +3029,7 @@ if (isMain) {
     else if (opts.command === "version") console.log(VERSION);
     else if (opts.command === "install") await install(opts);
     else if (opts.command === "connect") await connectRun(opts);
+    else if (opts.command === "provider") await providerRun(opts);
     else if (opts.command === "auth") await authRun(opts);
     else if (opts.command === "prefs") await prefs(opts);
     else if (opts.command === "router") await routerRun(opts);
