@@ -1,0 +1,175 @@
+// Tide topology contract (tide-v2-task-lease-acp-workers ③).
+//
+// The six PERMISSION roles are not six resident turns: runtime materialization
+// collapses them into conductor / worker / gate. This module is the single
+// declaration + validation of that mapping, and it pins the pack facts the
+// change requires (skills, per-role tool faces, implementer harness, supervisor
+// mode with zero handoffs). Pure: callers pass parsed manifests.
+import { getHarness } from "../lib/harness-catalog.js";
+import { validateOrchestration } from "./fleet-orchestration.js";
+
+export const TIDE_PERMISSION_ROLES = Object.freeze([
+  "tide-dispatch",
+  "tide-proposer",
+  "tide-implementer",
+  "tide-reviewer",
+  "tide-verifier",
+  "tide-steward",
+]);
+
+// Six permission labels -> three runtime presets. Every label appears exactly
+// once; proposer rides the conductor lane (it opens changes, it does not run a
+// resident loop of its own).
+export const TIDE_RUNTIME_PRESETS = Object.freeze({
+  conductor: Object.freeze(["tide-dispatch", "tide-proposer", "tide-steward"]),
+  worker: Object.freeze(["tide-implementer"]),
+  gate: Object.freeze(["tide-reviewer", "tide-verifier"]),
+});
+
+export const TIDE_SKILL = "tide-openspec-workflow";
+
+// Duty-level tool faces. The pack allowlist is the outer bound; these are the
+// inner bounds each permission label is allowed to ask for. Reviewer/verifier
+// never get write, nobody but the merge lane gets handoff tools.
+export const TIDE_ROLE_TOOLS = Object.freeze({
+  "tide-dispatch": Object.freeze(["memory_query", "memory_read_page", "memory_write_page"]),
+  "tide-proposer": Object.freeze(["memory_query", "memory_read_page", "memory_write_page"]),
+  "tide-implementer": Object.freeze(["memory_query", "memory_read_page", "memory_write_page"]),
+  "tide-reviewer": Object.freeze(["memory_query", "memory_read_page"]),
+  "tide-verifier": Object.freeze(["memory_query", "memory_read_page", "memory_write_page"]),
+  "tide-steward": Object.freeze(["memory_query", "memory_read_page", "memory_write_page"]),
+});
+
+function fail(errors, code, error) {
+  errors.push({ code, error });
+}
+
+function skillContentOk(content) {
+  if (typeof content !== "string" || !content.startsWith("---")) return false;
+  return /name:\s*tide-openspec-workflow/.test(content) && /description:\s*\S/.test(content);
+}
+
+/**
+ * Validate the two tide pack manifests. Returns { ok, errors, warnings }.
+ * Errors are structured so the publish/ship gate can name the exact field.
+ */
+export function validateTideTopology({ rolesManifest, fleetManifest, runtimePresets = TIDE_RUNTIME_PRESETS } = {}) {
+  const errors = [];
+  const warnings = [];
+
+  // ── roles pack ────────────────────────────────────────────────────────────
+  const skills = Array.isArray(rolesManifest?.skills) ? rolesManifest.skills : [];
+  const skill = skills.find((s) => s?.name === TIDE_SKILL);
+  if (!skill || !skillContentOk(skill.content)) {
+    fail(errors, "TIDE_SKILL_MISSING", `roles pack must declare '${TIDE_SKILL}' with full SKILL.md content (frontmatter name+description)`);
+  }
+  const agents = Array.isArray(rolesManifest?.agents) ? rolesManifest.agents : [];
+  const ids = agents.map((a) => a?.id);
+  if (agents.length !== 6) fail(errors, "TIDE_ROLE_COUNT", `roles pack must declare exactly 6 permission roles (got ${agents.length})`);
+  for (const role of TIDE_PERMISSION_ROLES) {
+    if (!ids.includes(role)) fail(errors, "TIDE_ROLE_MISSING", `roles pack is missing permission role '${role}'`);
+  }
+  if (new Set(ids).size !== ids.length) fail(errors, "TIDE_ROLE_DUPLICATE", "roles pack declares duplicate agent ids");
+
+  const mcpByName = new Map(
+    (Array.isArray(rolesManifest?.mcpServers) ? rolesManifest.mcpServers : []).map((m) => [m?.registryName, m]),
+  );
+  for (const agent of agents) {
+    const role = agent?.id;
+    if (!TIDE_PERMISSION_ROLES.includes(role)) continue;
+    const skillsRef = agent?.resources?.skills;
+    if (!Array.isArray(skillsRef) || !skillsRef.includes(TIDE_SKILL)) {
+      fail(errors, "TIDE_ROLE_SKILL_MISSING", `role '${role}' must narrow resources.skills to '${TIDE_SKILL}'`);
+    }
+    const tools = agent?.resources?.mcpTools;
+    if (!tools || typeof tools !== "object" || Array.isArray(tools)) {
+      fail(errors, "TIDE_ROLE_MCP_TOOLS_REQUIRED", `role '${role}' must declare resources.mcpTools by evidence duty`);
+      continue;
+    }
+    for (const [server, list] of Object.entries(tools)) {
+      const entry = mcpByName.get(server);
+      if (!entry) {
+        fail(errors, "TIDE_ROLE_MCP_UNKNOWN", `role '${role}' references undeclared MCP server '${server}'`);
+        continue;
+      }
+      const packList = Array.isArray(entry.allowTools) ? entry.allowTools : [];
+      if (!Array.isArray(list) || list.length === 0) {
+        fail(errors, "TIDE_ROLE_MCP_TOOLS_REQUIRED", `role '${role}' mcpTools['${server}'] must be a non-empty array`);
+        continue;
+      }
+      for (const tool of list) {
+        if (!packList.includes(tool)) {
+          fail(errors, "TIDE_ROLE_MCP_TOOLS_WIDEN", `role '${role}' tool '${tool}' is outside the pack allowlist for '${server}'`);
+        }
+        const policy = TIDE_ROLE_TOOLS[role] ?? [];
+        if (!policy.includes(tool)) {
+          fail(errors, "TIDE_ROLE_MCP_TOOLS_WIDEN", `role '${role}' tool '${tool}' exceeds its duty-level tool face`);
+        }
+      }
+      for (const required of ["memory_query", "memory_read_page"]) {
+        if (!list.includes(required)) {
+          fail(errors, "TIDE_ROLE_MCP_TOOLS_REQUIRED", `role '${role}' must keep '${required}'`);
+        }
+      }
+    }
+  }
+
+  const implementer = agents.find((a) => a?.id === "tide-implementer");
+  const harness = implementer?.serving?.harness;
+  if (implementer?.serving?.protocol !== "a2a") {
+    fail(errors, "TIDE_IMPLEMENTER_SERVING", "tide-implementer must declare serving.protocol 'a2a'");
+  }
+  if (harness !== "claude-code") {
+    fail(errors, "TIDE_HARNESS_NOT_DECLARED", `tide-implementer must declare serving.harness 'claude-code' (got ${JSON.stringify(harness)})`);
+  } else {
+    const rec = getHarness(harness);
+    if (!rec) fail(errors, "TIDE_HARNESS_NOT_VERIFIED", `harness '${harness}' is not in lib/harness-catalog.json`);
+    else if (rec.verified?.execute !== "full" || !rec.execute) {
+      fail(errors, "TIDE_HARNESS_NOT_VERIFIED", `harness '${harness}' is not execute-verified (execute=${rec.verified?.execute ?? "none"})`);
+    }
+  }
+
+  // ── runtime preset collapse ───────────────────────────────────────────────
+  const lanes = Object.keys(runtimePresets ?? {});
+  if (lanes.length !== 3 || !lanes.includes("conductor") || !lanes.includes("worker") || !lanes.includes("gate")) {
+    fail(errors, "TIDE_RUNTIME_PRESETS", "runtime presets must be exactly conductor / worker / gate");
+  }
+  const covered = [];
+  for (const [lane, members] of Object.entries(runtimePresets ?? {})) {
+    if (!Array.isArray(members) || members.length === 0) fail(errors, "TIDE_RUNTIME_PRESETS", `runtime preset '${lane}' has no permission roles`);
+    for (const role of members ?? []) {
+      if (!TIDE_PERMISSION_ROLES.includes(role)) fail(errors, "TIDE_RUNTIME_PRESETS", `runtime preset '${lane}' names unknown role '${role}'`);
+      if (covered.includes(role)) fail(errors, "TIDE_RUNTIME_PRESETS", `role '${role}' is mapped to more than one runtime preset`);
+      covered.push(role);
+    }
+  }
+  for (const role of TIDE_PERMISSION_ROLES) {
+    if (!covered.includes(role)) fail(errors, "TIDE_RUNTIME_PRESETS", `permission role '${role}' has no runtime preset`);
+  }
+
+  // ── fleet template ────────────────────────────────────────────────────────
+  const fleet = fleetManifest?.fleet;
+  const members = Array.isArray(fleet?.members) ? fleet.members : [];
+  if (members.length !== 6) fail(errors, "TIDE_FLEET_MEMBERS", `fleet must keep all 6 permission members (got ${members.length})`);
+  for (const role of TIDE_PERMISSION_ROLES) {
+    if (!members.some((m) => m?.ref === role)) fail(errors, "TIDE_FLEET_MEMBER_MISSING", `fleet is missing member '${role}'`);
+  }
+  const orchestration = fleet?.orchestration ?? null;
+  if (orchestration?.mode !== "supervisor") {
+    fail(errors, "TIDE_FLEET_MODE", `fleet.orchestration.mode must be 'supervisor' (got ${JSON.stringify(orchestration?.mode)})`);
+  }
+  const handoffs = (orchestration?.edges ?? []).filter((e) => e?.kind === "handoff");
+  if (handoffs.length > 0) {
+    fail(errors, "TIDE_FLEET_HANDOFF_FORBIDDEN", `fleet must declare 0 handoff edges (got ${handoffs.length}: ${handoffs.map((e) => `${e.from}->${e.to}`).join(", ")})`);
+  }
+  const projected = members.map((m) => ({
+    id: m.ref,
+    parentId: m.parentRef ?? null,
+    targetKind: m.target?.kind === "pack-preset" ? "persona" : m.target?.kind,
+  }));
+  const check = validateOrchestration({ members: projected, orchestration });
+  if (!check.ok) errors.push(...check.errors.map((e) => ({ code: e.code ?? "TIDE_ORCHESTRATION_INVALID", error: e.error })));
+  warnings.push(...check.warnings);
+
+  return { ok: errors.length === 0, errors, warnings };
+}
