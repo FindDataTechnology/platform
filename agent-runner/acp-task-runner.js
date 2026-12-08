@@ -9,6 +9,14 @@
 //
 // Why finally: a cancelled/failed turn must not leave a session pinned in the
 // adapter (or a persisted context id) across the next task of the same worker.
+//
+// Rounds vs attempts (tide-turn-convergence D3): an ATTEMPT is the ledger unit
+// (one claim, one attempt number). A ROUND is the turn unit inside that
+// attempt. When a turn ends without delivering (stopReason end_turn + no
+// worktree change), the dispatcher continues the SAME attempt with another
+// prompt; each round gets its own session key (`task:<id>:<attempt>:r<round>`)
+// so the one-session-per-turn teardown above still holds. Round 0 keeps the
+// historical key shape, so nothing that predates convergence changes.
 import { HEARTBEAT_MS } from "../lib/turn-claim.js";
 
 const DEFAULT_HEARTBEAT_MS = HEARTBEAT_MS;
@@ -16,7 +24,7 @@ const DEFAULT_HEARTBEAT_MS = HEARTBEAT_MS;
 export class AcpTaskRunner {
   #adapter;
   #log;
-  #queues = new Map(); // sessionKey -> { tail, depth, closing, taskId, attempt }
+  #queues = new Map(); // sessionKey -> { tail, depth, closing, taskId, attempt, round }
   #closedKeys = new Set(); // sessions torn down by closeTask; never reopened
 
   constructor({ adapter, log = console } = {}) {
@@ -30,27 +38,28 @@ export class AcpTaskRunner {
     this.#log = log;
   }
 
-  static sessionKey(taskId, attempt) {
-    return `task:${taskId}:${attempt}`;
+  static sessionKey(taskId, attempt, round = 0) {
+    const base = `task:${taskId}:${attempt}`;
+    return Number(round) > 0 ? `${base}:r${Number(round)}` : base;
   }
 
-  #queue(taskId, attempt) {
-    const key = AcpTaskRunner.sessionKey(taskId, attempt);
+  #queue(taskId, attempt, round = 0) {
+    const key = AcpTaskRunner.sessionKey(taskId, attempt, round);
     let q = this.#queues.get(key);
     if (!q) {
-      q = { tail: Promise.resolve(), depth: 0, closing: false, taskId, attempt };
+      q = { tail: Promise.resolve(), depth: 0, closing: false, taskId, attempt, round };
       this.#queues.set(key, q);
     }
     return { key, q };
   }
 
   /** Enqueue one op on a task session; ops run FIFO, failures do not break the chain. */
-  enqueue(taskId, attempt, op) {
-    const key = AcpTaskRunner.sessionKey(taskId, attempt);
+  enqueue(taskId, attempt, op, round = 0) {
+    const key = AcpTaskRunner.sessionKey(taskId, attempt, round);
     if (this.#closedKeys.has(key)) {
       return Promise.reject(new Error(`ACPTASK_SESSION_CLOSED: ${key}`));
     }
-    const { q } = this.#queue(taskId, attempt);
+    const { q } = this.#queue(taskId, attempt, round);
     if (q.closing) {
       return Promise.reject(new Error(`ACPTASK_SESSION_CLOSED: ${key}`));
     }
@@ -67,33 +76,58 @@ export class AcpTaskRunner {
   }
 
   /**
-   * Run one task attempt: exactly one session, one turn, and a finally that
-   * drains + releases. Returns the adapter turn result.
+   * Run one task ROUND: exactly one session, one turn, and a finally that
+   * drains + releases. Returns the per-turn envelope the dispatcher judges:
+   * text, the adapter's stopReason, and `deliverable` left null because only
+   * the dispatch side can see the worktree (tide-turn-convergence 1.1).
    */
-  async runTask(task, { attempt = task?.attempt, cwd = null, prompt, onDelta = null } = {}) {
+  async runTask(task, { attempt = task?.attempt, round = 0, cwd = null, prompt, onDelta = null } = {}) {
     const taskId = typeof task === "string" ? task : task?.taskId;
     if (!taskId) throw new Error("ACPTASK_TASK_ID_REQUIRED");
     if (!Number.isInteger(Number(attempt)) || Number(attempt) <= 0) {
       throw new Error("ACPTASK_ATTEMPT_REQUIRED");
     }
     if (!prompt || typeof prompt !== "string") throw new Error("ACPTASK_PROMPT_REQUIRED");
-    const key = AcpTaskRunner.sessionKey(taskId, Number(attempt));
+    const key = AcpTaskRunner.sessionKey(taskId, Number(attempt), round);
     try {
-      return await this.enqueue(taskId, Number(attempt), () =>
-        this.#adapter.turn(key, prompt, { cwd, onDelta }));
+      const turn = await this.enqueue(taskId, Number(attempt), () =>
+        this.#adapter.turn(key, prompt, { cwd, onDelta }), round);
+      return AcpTaskRunner.turnEnvelope(turn, { round });
     } finally {
-      await this.closeTask(taskId, Number(attempt)).catch((err) => {
+      await this.closeTask(taskId, Number(attempt), round).catch((err) => {
         this.#log.warn?.(`[acp-task-runner] close ${key} failed (non-blocking): ${err?.message || err}`);
       });
     }
   }
 
   /**
+   * The per-turn contract (1.1). Adapters may return more than this (model,
+   * toolPolicy, cost); the five fields below are what the dispatcher judges
+   * on, and `deliverable` is NEVER set here — a runner that cannot see the
+   * worktree must not claim a deliverable.
+   */
+  static turnEnvelope(turn, { round = 0 } = {}) {
+    const t = turn && typeof turn === "object" ? turn : {};
+    return {
+      text: typeof t.text === "string" ? t.text : "",
+      stopReason: typeof t.stopReason === "string" ? t.stopReason : null,
+      deliverable: null,
+      round: Number(round) || 0,
+      usage: t.usage ?? null,
+      contextWindow: t.contextWindow ?? null,
+      cost: t.cost ?? null,
+      model: t.model ?? null,
+      cancelled: t.cancelled === true,
+      toolPolicy: t.toolPolicy ?? null,
+    };
+  }
+
+  /**
    * Drain the session's op queue, then delete the adapter session. Idempotent:
    * a second close returns already closed. Enqueue is refused once closing.
    */
-  async closeTask(taskId, attempt) {
-    const key = AcpTaskRunner.sessionKey(taskId, attempt);
+  async closeTask(taskId, attempt, round = 0) {
+    const key = AcpTaskRunner.sessionKey(taskId, attempt, round);
     const q = this.#queues.get(key);
     if (!q) return { ok: false, reason: "queue_not_found", key };
     q.closing = true;
@@ -106,8 +140,8 @@ export class AcpTaskRunner {
   }
 
   /** Observability/tests: pending op count for one session. */
-  queueDepth(taskId, attempt) {
-    const key = AcpTaskRunner.sessionKey(taskId, attempt);
+  queueDepth(taskId, attempt, round = 0) {
+    const key = AcpTaskRunner.sessionKey(taskId, attempt, round);
     return this.#queues.get(key)?.depth ?? 0;
   }
 

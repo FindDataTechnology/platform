@@ -57,6 +57,50 @@ function acpToolText(content) {
   return out.join("");
 }
 
+// The session/update kinds this adapter consumes or knowingly ignores (tide-
+// turn-convergence 3.1). The wire is additive by design — a newer agent may
+// emit a kind nobody here has heard of (thinking_tokens, session_info_update,
+// …), and that is not a turn failure, not a log line, and not a reason to
+// stall: the update is counted and skipped. The set exists so "unknown" is an
+// explicit decision rather than a silent fall-through in the collector.
+const KNOWN_SESSION_UPDATES = new Set([
+  "user_message_chunk",
+  "agent_message_chunk",
+  "agent_thought_chunk",
+  "tool_call",
+  "tool_call_update",
+  "plan",
+  "available_commands_update",
+  "current_mode_update",
+  "config_option_update",
+  "session_info_update",
+  "usage_update",
+]);
+
+// agent 进程自身对「未知 stream-json 子类型」的告警一行（claude-code-acp 的
+// `unreachable()` 形状，`@zed-industries/claude-code-acp/dist/utils.js:81`）：
+//   Unexpected case: {"type":"system","subtype":"thinking_tokens",...}
+// `thinking_tokens` 是 SDK 的元数据消息，桥接器记一行后**继续跑**；把它按
+// 行转发等于让适配器把别人的缺陷放大成日志洪水。只认 system 消息这一类已知
+// 良性噪声，其余 stderr 原样转发——真实错误不静默。返回 { kind } 或 null。
+export function acpStderrNoise(line) {
+  const text = String(line ?? "");
+  const pivot = "Unexpected case: ";
+  const at = text.indexOf(pivot);
+  if (at < 0) return null;
+  const payload = text.slice(at + pivot.length).trim();
+  if (!payload.startsWith("{")) return null;
+  let msg;
+  try {
+    msg = JSON.parse(payload);
+  } catch {
+    return null;
+  }
+  if (!msg || typeof msg !== "object" || Array.isArray(msg)) return null;
+  if (msg.type === "system") return { kind: `system.${msg.subtype ?? "unknown"}` };
+  return null;
+}
+
 // One ACP session/update (tool_call | tool_call_update) → the adapter's
 // normalized memory-event shape (fix-memory-capture-p0 D2). Exported so the
 // collector tests exercise the exact mapping the turn path uses. `toolNames`
@@ -92,6 +136,7 @@ export function acpToolEvent(update, toolNames) {
 export class AcpHarnessAdapter {
   #proc = null;
   #rl = null;
+  #rlErr = null;
   #pending = new Map(); // request id → {resolve, reject}
   #nextId = 1;
   #sessions = new Map(); // our sessionId (context) → { acpSessionId, model }
@@ -159,10 +204,17 @@ export class AcpHarnessAdapter {
     if (!cwd || !isAbsolute(cwd)) {
       throw new Error(`AcpHarnessAdapter requires an absolute cwd (got ${JSON.stringify(cwd)})`);
     }
-    const proc = spawn(command, args, { cwd, env: { ...env }, stdio: ["pipe", "pipe", "inherit"] });
+    // stderr is OURS to own (tide-turn-convergence 3.1). Inheriting it forwards
+    // every agent-side log line straight into the runner log; claude-code-acp
+    // prints one `Unexpected case: {…"type":"system"…}` per `thinking_tokens` message,
+    // so a single turn can flood thousands of identical lines. Piped + filtered
+    // keeps real errors visible and counts the known-benign class instead.
+    const proc = spawn(command, args, { cwd, env: { ...env }, stdio: ["pipe", "pipe", "pipe"] });
     this.#proc = proc;
     this.#rl = createInterface({ input: proc.stdout });
     this.#rl.on("line", (line) => this.#onLine(line));
+    this.#rlErr = createInterface({ input: proc.stderr });
+    this.#rlErr.on("line", (line) => this.#onStderr(line));
     proc.once("exit", (code, signal) => {
       this.#exited = { code, signal };
       // Fail every parked request: a dead runtime must never hang a turn.
@@ -293,11 +345,48 @@ export class AcpHarnessAdapter {
         }
       }
     }
+    // Unknown kinds are a no-op (see KNOWN_SESSION_UPDATES), never an error.
+    if (update?.sessionUpdate !== undefined && !KNOWN_SESSION_UPDATES.has(update.sessionUpdate)) {
+      const kind = String(update.sessionUpdate);
+      this.#ignoredUpdates.set(kind, (this.#ignoredUpdates.get(kind) ?? 0) + 1);
+      return;
+    }
     const collector = sessionId ? this.#turnCollectors?.get(sessionId) : null;
     collector?.(update);
   }
 
+  // One stderr line from the agent. Known-benign unknown-subtype noise is
+  // counted per kind and announced at most once; everything else is forwarded.
+  #onStderr(line) {
+    const noise = acpStderrNoise(line);
+    if (noise) {
+      const n = (this.#agentNoise.get(noise.kind) ?? 0) + 1;
+      this.#agentNoise.set(noise.kind, n);
+      if (n === 1) {
+        this.log.warn?.(
+          `[agent-runner:${this.key}] agent skipped unsupported stream-json ${noise.kind}; repeats are counted, not printed`,
+        );
+      }
+      return;
+    }
+    this.log.warn?.(`[agent-runner:${this.key}] ${line}`);
+  }
+
+  /** Test/observability: unknown session/update kinds seen, with counts. */
+  ignoredUpdateKinds() {
+    return Object.fromEntries(this.#ignoredUpdates);
+  }
+
+  /** Test/observability: agent-side unknown-subtype noise, with counts. */
+  agentNoiseCounts() {
+    return Object.fromEntries(this.#agentNoise);
+  }
+
   #toolMeta = new Map(); // toolCallId → { name, kind, title }
+
+  #ignoredUpdates = new Map(); // unknown sessionUpdate kind → count (3.1)
+
+  #agentNoise = new Map(); // system.<subtype> → count (3.1)
 
   #turnCollectors = new Map(); // acp session id → update collector
 
@@ -532,7 +621,7 @@ export class AcpHarnessAdapter {
       // Cancellation maps to the dsh budget family: the manager's budget path
       // settles the structured error; the adapter only reports what happened.
       if (stopReason === "cancelled") {
-        return { text: text_acc, usage: billingUsage, contextWindow, cost, model: modelFromDeclaration, cancelled: true };
+        return { text: text_acc, stopReason, usage: billingUsage, contextWindow, cost, model: modelFromDeclaration, cancelled: true };
       }
       // Empty-turn recognition (same discipline as the dsh path): a turn that
       // produced no assistant text is the silent shape of failure — settle with
@@ -546,7 +635,10 @@ export class AcpHarnessAdapter {
       // Observability: if no permission request was received and a policy is
       // installed, flag "toolPolicy not enforced" so the reader knows the
       // policy didn't fire (the agent binary never asked).
-      const result = { text: text_acc, usage: billingUsage, contextWindow, cost, model: modelFromDeclaration };
+      // stopReason is the turn's own account of how it ended (`end_turn` is
+      // NOT a claim that work was delivered — see tide-turn-convergence 1.1):
+      // the convergence check needs it verbatim, so it rides the result.
+      const result = { text: text_acc, stopReason, usage: billingUsage, contextWindow, cost, model: modelFromDeclaration };
       if (this.#permissionPolicy && !this.#permissionRequestSeen) {
         result.toolPolicy = { enforced: false, reason: "no permission request received from agent" };
       } else if (this.#permissionPolicy) {
@@ -616,7 +708,12 @@ export class AcpHarnessAdapter {
     this.#proc = null;
     this.#rl?.close();
     this.#rl = null;
+    this.#rlErr?.close();
+    this.#rlErr = null;
     if (!proc || this.#exited) return;
+    // The stderr reader is gone; keep draining the pipe so a dying child
+    // cannot block on a full stderr buffer before its SIGTERM lands.
+    proc.stderr?.resume?.();
     try {
       proc.stdin.end();
     } catch { /* already closed */ }

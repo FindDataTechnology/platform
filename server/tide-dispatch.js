@@ -17,10 +17,20 @@ import {
   settleTask,
   reapStaleTasks,
   assignTask,
+  recordTaskEvent,
 } from "../lib/wave-ledger.js";
 import { HEARTBEAT_MS } from "../lib/turn-claim.js";
-import { buildTidePrompt, readTideTaskCard } from "./tide-task-card.js";
+import { buildTidePrompt, buildTideContinuePrompt, readTideTaskCard } from "./tide-task-card.js";
 import { TASK_FIELDS, TASK_ID_FIELD } from "./tide-task-fields.js";
+import {
+  classifyConvergence,
+  probeDeliverable,
+  convergenceRoundsFromEnv,
+  declarationOf,
+  settleReasonLabel,
+  DEFAULT_CONVERGENCE_ROUNDS,
+  MAX_CONVERGENCE_ROUNDS,
+} from "./tide-convergence.js";
 
 const DISPATCH_FORBIDDEN = ["role", "post", "persona", "agentId", "preset"];
 const IN_FLIGHT = ["offered", "leased", "running"];
@@ -74,6 +84,7 @@ export function registerTideCard(card, { waveId = null, clusterId = null, priori
     [TASK_FIELDS.branch]: t[TASK_FIELDS.branch],
     [TASK_FIELDS.fileWhitelist]: t[TASK_FIELDS.fileWhitelist],
     [TASK_FIELDS.acceptance]: t[TASK_FIELDS.acceptance],
+    [TASK_FIELDS.deliverable]: t[TASK_FIELDS.deliverable],
     priority,
     card,
     now,
@@ -88,10 +99,47 @@ function reasonOf(err) {
   return "failed";
 }
 
+/** Round cap: env default, clamped, 0 = the documented rollback switch. */
+function normalizeRounds(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) return DEFAULT_CONVERGENCE_ROUNDS;
+  return Math.min(MAX_CONVERGENCE_ROUNDS, Math.floor(n));
+}
+
+/** A probe failure is an observation we do not have — never a task failure. */
+async function observe(ctx, probe) {
+  try {
+    const obs = await probe(ctx);
+    return obs && typeof obs === "object" ? obs : { observed: null, reason: "probe_returned_nothing" };
+  } catch (err) {
+    return { observed: null, reason: "probe_error", error: String(err?.message ?? err) };
+  }
+}
+
+function deliverableEvidence(obs) {
+  if (!obs || typeof obs !== "object") return null;
+  return {
+    observed: typeof obs.observed === "boolean" ? obs.observed : null,
+    reason: obs.reason ?? null,
+    files: Array.isArray(obs.files) ? obs.files.slice(0, 20) : [],
+    commits: obs.commits ?? null,
+    anyFiles: Array.isArray(obs.anyFiles) ? obs.anyFiles.slice(0, 20) : [],
+    baseReadable: obs.baseReadable ?? null,
+  };
+}
+
 /**
  * Dispatch one offered task: one claim, one start, heartbeats until the
  * runner settles, then one terminal close. Duplicate dispatch loses at the
  * partial unique index; it never runs the body twice.
+ *
+ * Convergence (tide-turn-convergence 2.1/2.2): a turn that ends without a
+ * deliverable is NOT done. Before settling, the dispatcher classifies each
+ * round on (stopReason, worktree observation, task declaration). A
+ * `not_converged` round continues the SAME attempt with a continuation prompt
+ * (up to `convergenceRounds`, default 3); rounds exhausted still unconverged
+ * settles `incomplete`. `probe` is injectable so tests can decide the
+ * observation without touching a real worktree.
  */
 export async function dispatchTask({
   taskId,
@@ -103,6 +151,8 @@ export async function dispatchTask({
   turnRef = null,
   withSlot = null,
   heartbeatMs = HEARTBEAT_MS,
+  convergenceRounds = convergenceRoundsFromEnv(),
+  probe = probeDeliverable,
   now = Date.now(),
   ...opts
 } = {}) {
@@ -123,6 +173,13 @@ export async function dispatchTask({
 
   const task = started.task;
   const prompt = buildTidePrompt(task.card);
+  const declaration = declarationOf(task);
+  const roundsCap = normalizeRounds(convergenceRounds);
+  const rounds = [];
+  let priorText = null;
+  let lastVerdict = null;
+  let lastDeliverable = null;
+  let result = null;
   let heartbeatTimer = null;
   let heartbeatCount = 0;
   try {
@@ -133,39 +190,122 @@ export async function dispatchTask({
       }, heartbeatMs);
       heartbeatTimer.unref?.();
     }
-    const body = () => runner.runTask(task, { attempt, cwd, prompt });
-    const result = withSlot ? await withSlot(`tide:${taskId}`, body) : await body();
-    if (result?.cancelled) {
-      const settled = settleTask(taskId, {
-        agent,
-        reason: "cancelled",
-        evidenceRef: { runner: runner.name ?? "acp", attempt, cancelled: true },
+    // 0 rounds = the rollback switch: one run, no convergence judgement.
+    const maxRounds = Math.max(1, roundsCap);
+    for (let round = 1; round <= maxRounds; round += 1) {
+      const roundPrompt = round === 1
+        ? prompt
+        : buildTideContinuePrompt(task.card, { round, verdict: lastVerdict, priorText });
+      const label = `tide:${taskId}:r${round}`;
+      const body = () => runner.runTask(task, { attempt, round, cwd, prompt: roundPrompt });
+      result = withSlot ? await withSlot(label, body) : await body();
+
+      if (result?.cancelled) {
+        const settled = settleTask(taskId, {
+          agent,
+          reason: "cancelled",
+          evidenceRef: { runner: runner.name ?? "acp", attempt, rounds, cancelled: true },
+          now: Date.now(),
+        });
+        return { ok: settled.ok, status: settled.task?.status ?? "ready", attempt, reason: "cancelled", rounds, settled };
+      }
+
+      lastDeliverable = roundsCap === 0 ? null : await observe({ cwd, attempt, round, task }, probe);
+      lastVerdict = roundsCap === 0
+        ? null
+        : classifyConvergence({
+          stopReason: result?.stopReason ?? null,
+          deliverable: lastDeliverable,
+          declaration,
+        });
+
+      const roundRecord = {
+        round,
+        verdict: lastVerdict?.verdict ?? null,
+        reason: lastVerdict?.reason ?? "convergence_disabled",
+        stopReason: lastVerdict?.stopReason ?? result?.stopReason ?? null,
+        declaration: declaration.deliverable,
+        deliverable: deliverableEvidence(lastDeliverable),
+        promptKind: round === 1 ? "task" : "continue",
+      };
+      rounds.push(roundRecord);
+      recordTaskEvent(taskId, "task.convergence", {
+        attempt,
+        detail: roundRecord,
         now: Date.now(),
       });
-      return { ok: settled.ok, status: settled.task?.status ?? "ready", attempt, reason: "cancelled", settled };
+
+      if (!lastVerdict || lastVerdict.verdict !== "not_converged") break;
+      priorText = typeof result?.text === "string" ? result.text : null;
     }
+
+    const evidenceBase = {
+      runner: runner.name ?? "acp",
+      attempt,
+      rounds,
+      convergence: lastVerdict ? {
+        verdict: lastVerdict.verdict,
+        reason: lastVerdict.reason,
+        stopReason: lastVerdict.stopReason,
+        declaration: lastVerdict.declaration,
+      } : null,
+      deliverable: deliverableEvidence(lastDeliverable),
+      stopReason: result?.stopReason ?? null,
+      text: typeof result?.text === "string" ? result.text.slice(0, 1000) : null,
+      usage: result?.usage ?? null,
+      cwd,
+    };
+
+    if (lastVerdict?.verdict === "not_converged") {
+      // Rounds exhausted without a deliverable: closed, re-runnable, and
+      // explicitly NOT a quality failure — that stays the gate's call.
+      const label = settleReasonLabel("incomplete");
+      const settled = settleTask(taskId, {
+        agent,
+        reason: "incomplete",
+        evidenceRef: { ...evidenceBase, label },
+        now: Date.now(),
+      });
+      return {
+        ok: false,
+        stage: "convergence",
+        reason: "incomplete",
+        label,
+        status: settled.task?.status ?? "ready",
+        attempt,
+        result,
+        rounds,
+        convergence: lastVerdict,
+        settled,
+        heartbeats: heartbeatCount,
+      };
+    }
+
     const settled = settleTask(taskId, {
       agent,
       reason: "ok",
-      evidenceRef: {
-        runner: runner.name ?? "acp",
-        attempt,
-        text: typeof result?.text === "string" ? result.text.slice(0, 1000) : null,
-        usage: result?.usage ?? null,
-        cwd,
-      },
+      evidenceRef: evidenceBase,
       now: Date.now(),
     });
-    return { ok: settled.ok, status: settled.task?.status ?? null, attempt, result, settled, heartbeats: heartbeatCount };
+    return {
+      ok: settled.ok,
+      status: settled.task?.status ?? null,
+      attempt,
+      result,
+      settled,
+      rounds,
+      convergence: lastVerdict,
+      heartbeats: heartbeatCount,
+    };
   } catch (err) {
     const reason = reasonOf(err);
     const settled = settleTask(taskId, {
       agent,
       reason,
-      evidenceRef: { runner: runner.name ?? "acp", attempt, error: String(err?.message ?? err), code: err?.code ?? null },
+      evidenceRef: { runner: runner.name ?? "acp", attempt, error: String(err?.message ?? err), code: err?.code ?? null, rounds },
       now: Date.now(),
     });
-    return { ok: false, stage: "run", attempt, reason, error: String(err?.message ?? err), settled };
+    return { ok: false, stage: "run", attempt, reason, error: String(err?.message ?? err), rounds, settled };
   } finally {
     if (heartbeatTimer) clearInterval(heartbeatTimer);
   }
@@ -183,6 +323,8 @@ export async function dispatchOffered({
   cwdForTask = null,
   withSlot = null,
   heartbeatMs = HEARTBEAT_MS,
+  convergenceRounds = convergenceRoundsFromEnv(),
+  probe = probeDeliverable,
 } = {}) {
   const offers = listTaskOffers(waveId).slice(0, Math.max(0, limit));
   const results = [];
@@ -197,6 +339,8 @@ export async function dispatchOffered({
       workbenchHolder: agent,
       withSlot,
       heartbeatMs,
+      convergenceRounds,
+      probe,
     }));
   }
   return { ok: true, waveId, dispatched: results.length, results };
