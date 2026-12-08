@@ -24,9 +24,18 @@
 //   noresume— session/resume answers an error (an ACP agent without resume support)
 
 import { createInterface } from "node:readline";
+import { appendFileSync } from "node:fs";
 
 const mode = (process.argv.find((a) => a.startsWith("--mode=")) || "--mode=normal").slice("--mode=".length);
 const REPLY = process.env.FAKE_ACP_REPLY || "fake acp ok";
+// Test observability (tide-v2 ACPTaskRunner): when set, append one JSON line
+// per session/new and session/prompt so a parent test can count sessions and
+// verify the cwd/prompt that actually reached the wire.
+const LOG = process.env.FAKE_ACP_LOG || null;
+const logEvent = (event) => {
+  if (!LOG) return;
+  try { appendFileSync(LOG, JSON.stringify(event) + "\n"); } catch { /* test-only */ }
+};
 // How long a prompt stays parked before answering itself. The cancel test
 // widens it so the cancel always arrives while the prompt is still parked —
 // with the 10ms default a slow session/new could let the turn finish first
@@ -83,6 +92,7 @@ async function handle(msg) {
       }
       const sessionId = `fake-session-${nextSession++}`;
       sessions.set(sessionId, { cwd, model: null, mcp: Array.isArray(params?.mcpServers) ? params.mcpServers : null });
+      logEvent({ event: "session/new", sessionId, cwd });
       out({ jsonrpc: "2.0", id, result: { sessionId } });
       return;
     }
@@ -119,6 +129,7 @@ async function handle(msg) {
         return;
       }
       const sessionId = params.sessionId;
+      logEvent({ event: "session/prompt", sessionId, text: params?.prompt?.[0]?.text ?? null });
       // Park until answered (cancel) or immediately stream the reply.
       const stopReason = await new Promise((resolve) => {
         parked.set(sessionId, resolve);

@@ -1181,17 +1181,77 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
   // ——补跑一条都不让位，新鲜轮次照旧被挤到过期（正是本 change 要治的形态）。
   engine.setQueueCapacity(() => cap);
 
+  // ── External task slots (tide-v2): reuse this pool's cap + FIFO ordering +
+  // watchdog for bodies that are not DshBridge workers (the ACP task runner).
+  // One slot per body; the pool owns admission, the caller owns the session.
+  let externalRunning = 0;
+  const externalWaiters = [];
+
+  function pumpExternal() {
+    while (externalRunning < cap && externalWaiters.length > 0) {
+      const w = externalWaiters.shift();
+      externalRunning += 1;
+      w.start();
+    }
+  }
+
+  function runExternalInSlot(label, fn, { timeoutMs = null } = {}) {
+    if (typeof fn !== "function") return Promise.reject(new Error("TIDE_SLOT_BODY_REQUIRED"));
+    return new Promise((resolve, reject) => {
+      let released = false;
+      let timer = null;
+      const release = () => {
+        if (released) return;
+        released = true;
+        externalRunning -= 1;
+        pumpExternal();
+      };
+      const finish = (settle, value) => {
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        release();
+        settle(value);
+      };
+      const waiter = {
+        label,
+        reject: (e) => { released = true; reject(e); },
+        start: () => {
+          Promise.resolve().then(fn).then(
+            (v) => finish(resolve, v),
+            (e) => finish(reject, e),
+          );
+          if (Number(timeoutMs) > 0) {
+            timer = setTimeout(() => {
+              finish(reject, Object.assign(
+                new Error(`tide slot ${label} timed out after ${timeoutMs}ms`),
+                { code: "TIDE_SLOT_TIMEOUT" },
+              ));
+            }, Number(timeoutMs));
+            timer.unref?.();
+          }
+        },
+      };
+      externalWaiters.push(waiter);
+      pumpExternal();
+    });
+  }
+
   return {
     cap,
     // Read-only occupancy for the fleet stats snapshot — counts only, never
     // personas (the WS broadcast carries those for the UI; telemetry does not).
     poolStats: () => {
-      const busy = [...workers].filter((w) => w.busy).length;
-      return { cap, busy, idle: workers.size - busy };
+      const busy = [...workers].filter((w) => w.busy).length + externalRunning;
+      return { cap, busy, idle: Math.max(0, workers.size - busy) };
     },
+    runExternalInSlot,
+    // External slots are part of the pool's in-flight set: drain must wait for
+    // them too or a shutdown lands mid-task.
     drain: async () => {
       // Aggregator gate (design D4): wait out every in-flight worker turn.
-      while ([...workers].some((w) => w.busy)) {
+      while ([...workers].some((w) => w.busy) || externalRunning > 0) {
         await new Promise((r) => setTimeout(r, 250));
       }
     },
@@ -1199,6 +1259,10 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
       if (reapTimer) clearInterval(reapTimer);
       for (const w of workers) stopBridge(w.bridge);
       workers.clear();
+      while (externalWaiters.length > 0) {
+        const w = externalWaiters.shift();
+        w.reject?.(Object.assign(new Error("worker pool shut down"), { code: "TIDE_SLOT_SHUTDOWN" }));
+      }
     },
   };
 }

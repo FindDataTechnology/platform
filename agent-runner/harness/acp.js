@@ -362,17 +362,27 @@ export class AcpHarnessAdapter {
     }
   }
 
-  // Ensure (create or resume) the ACP session for one context id.
-  async #ensureSession(sessionId) {
+  // Ensure (create or resume) the ACP session for one context id. `cwd` lets
+  // one task pin its own worktree without spawning another agent process
+  // (tide-v2 ACPTaskRunner): a session created under another cwd is never
+  // silently reused (SESSION_CWD_MISMATCH), and resume is only attempted for
+  // the spawn cwd whose session store we own.
+  async #ensureSession(sessionId, cwdOverride = null) {
     const existing = this.#sessions.get(sessionId);
-    if (existing) return existing;
-    const cwd = this.spawnSpec.cwd;
+    if (existing) {
+      if (cwdOverride && existing.cwd !== cwdOverride) {
+        throw new Error(`SESSION_CWD_MISMATCH: ${sessionId} is ${existing.cwd}, asked ${cwdOverride}`);
+      }
+      return existing;
+    }
+    const cwd = cwdOverride ?? this.spawnSpec.cwd;
+    const ownedCwd = cwd === this.spawnSpec.cwd;
     const mcpServers = Array.isArray(this.spawnSpec.acpMcpServers) ? this.spawnSpec.acpMcpServers : [];
     // Resume only with a UUID the agent actually issued and we persisted.
     // Synthesizing a `ctx-<context>` id matches no agent-side session file and
     // the real agent rejects it; without a persisted id we go straight to new
     // rather than fire a doomed resume round-trip.
-    const persistedId = this.#readSessionStore()[sessionId] ?? null;
+    const persistedId = ownedCwd ? (this.#readSessionStore()[sessionId] ?? null) : null;
     if (this.#loadSession && persistedId) {
       try {
         // resume with mcpServers (resend-mcp-servers-on-acp-resume): the
@@ -380,7 +390,7 @@ export class AcpHarnessAdapter {
         // mcpServers?), so the resumed session gets the CURRENT generation's
         // MCP rows, not the stale ones from the previous process.
         await this.#request("session/resume", { sessionId: persistedId, cwd, mcpServers });
-        const rec = { acpSessionId: persistedId, model: null, mcpServersSnapshot: mcpServers };
+        const rec = { acpSessionId: persistedId, model: null, mcpServersSnapshot: mcpServers, cwd };
         this.#sessions.set(sessionId, rec);
         return rec;
       } catch (err) {
@@ -410,9 +420,9 @@ export class AcpHarnessAdapter {
     const syntheticFallback = `ctx-${String(sessionId).replace(/[^A-Za-z0-9._-]+/g, "-")}`;
     const acpSessionId = res?.sessionId ?? syntheticFallback;
     // Persist only the agent-issued UUID; never round-trip a synthetic id back
-    // through resume.
-    if (res?.sessionId) this.#persistSession(sessionId, res.sessionId);
-    const rec = { acpSessionId, model: null, mcpServersSnapshot: mcpServers };
+    // through resume. Foreign-cwd sessions are per-task and not persisted.
+    if (res?.sessionId && ownedCwd) this.#persistSession(sessionId, res.sessionId);
+    const rec = { acpSessionId, model: null, mcpServersSnapshot: mcpServers, cwd };
     this.#sessions.set(sessionId, rec);
     return rec;
   }
@@ -433,14 +443,14 @@ export class AcpHarnessAdapter {
     return rec;
   }
 
-  async turn(sessionId, text, { onDelta, onEvent } = {}) {
+  async turn(sessionId, text, { onDelta, onEvent, cwd = null } = {}) {
     if (!this.ready) throw new Error("ACP agent is not running");
     // Counted from the top: the contract says an in-flight turn (session
     // setup included) is visible on activeTurns the moment turn() is called —
     // the manager's in-flight lane discipline reads it synchronously.
     this.#activeTurns += 1;
     try {
-      const rec = await this.#ensureSession(sessionId);
+      const rec = await this.#ensureSession(sessionId, cwd);
       // Apply the spawn-time model once per session (the descriptor's effective
       // model; a live switch goes through request("session/set_config_option")).
       let modelFromDeclaration = null;
@@ -533,6 +543,39 @@ export class AcpHarnessAdapter {
     } finally {
       this.#activeTurns -= 1;
     }
+  }
+
+  // Per-task teardown (tide-v2 ACPTaskRunner): close the agent-side session
+  // best-effort, drop the in-memory record and the persisted context id. The
+  // caller must drain its own op queue first; this method only owns adapter
+  // state, never ordering.
+  async releaseSession(sessionId) {
+    const rec = this.#sessions.get(sessionId);
+    if (!rec) return { ok: false, reason: "session_not_found", sessionId };
+    this.#notify("session/cancel", { sessionId: rec.acpSessionId });
+    this.#sessions.delete(sessionId);
+    this.#turnCollectors.delete(rec.acpSessionId);
+    this.#forgetSession(sessionId);
+    return { ok: true, sessionId, acpSessionId: rec.acpSessionId };
+  }
+
+  #forgetSession(sessionId) {
+    const p = this.#sessionStorePath();
+    if (!p) return;
+    try {
+      if (!existsSync(p)) return;
+      const store = this.#readSessionStore();
+      if (store[sessionId] === undefined) return;
+      delete store[sessionId];
+      writeFileSync(p, JSON.stringify(store));
+    } catch (err) {
+      this.log.warn?.(`[acp] forget session id failed (non-blocking): ${err?.message || err}`);
+    }
+  }
+
+  /** Test/observability: context ids currently held by this adapter. */
+  listSessions() {
+    return [...this.#sessions.keys()];
   }
 
   // The deep-control lane: the ACP wire's own control surface, addressed by
