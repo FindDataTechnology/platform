@@ -1,47 +1,295 @@
 #!/usr/bin/env node
-// scope-fleet-bridge-by-role: per-role server trim + default role tool sets.
+// scope-fleet-bridge-by-role 1.1/1.2/2.1/2.2: per-role bridge rows.
 //   node --test scripts/test-fleet-bridge-by-role.mjs
+//
+// The bridge mounts two satellites: `fleet` (report/escalate/dispatch/decision)
+// and `fleet-architect` (fleet_apply/fleet_draft + architect reads). A row set
+// that mounts both hands `fleet_apply` to every role. This file pins the three
+// shapes that matter:
+//   · a face (`allowedTools`) keeps only the servers it can reach — worker
+//     loses `fleet-architect`, so fleet_apply is not even mounted;
+//   · undefined keeps every server byte-identical (legacy composition);
+//   · an empty face mounts nothing, and the trim is recorded as a readable fact.
+
 import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+
 import {
-  roleServerFilter,
   DEFAULT_ROLE_TOOLS,
   FLEET_BRIDGE_SERVERS,
-  fleetBridgeEndpoint,
+  FLEET_BRIDGE_SERVER_TOOLS,
+  effectiveFleetAllowedTools,
   fleetBridgeAcpRows,
+  fleetBridgeEndpoint,
+  fleetBridgeMcpRows,
+  roleNameFor,
+  roleServerFilter,
+  roleToolsFor,
 } from "../agent-runner/fleet-bridge-rows.js";
+import { recordBridgeTrim, bridgeTrimRecord } from "../agent-runner/fleet-bridge-rows.js";
+import { fleetBridgeLastStatus, recordFleetBridgeStatus } from "../agent-runner/fleet-bridge.js";
+import { composeDescriptor } from "../lib/agent-serving.js";
+import { ChildManager } from "../agent-runner/manager.js";
 
+const H = "http://127.0.0.1:12345";
+const BASE = "http://gw.test:3100/api/runner-fleet";
+const OPTS = { token: "tok", bridgeBase: BASE, owner: " Owner@Example.com ", hostToken: "ht", identity: { fleetId: "f1", memberId: "m1", persona: "p" } };
+
+const serverNames = (rows, shape) => rows.map((r) => (shape === "dsh" ? r.config.serverName : r.name));
+
+// ── (c) legacy: undefined keeps today's shape byte-identically ──────────────
 test("legacy: no allowedTools keeps every server (byte-identical)", () => {
   assert.equal(roleServerFilter(undefined), null);
   assert.equal(roleServerFilter(null), null);
-  const ep = fleetBridgeEndpoint("http://h", { bridgeBase: "http://g/api/runner-fleet" });
-  assert.deepEqual(ep.servers.map((s) => s.serverName), [...FLEET_BRIDGE_SERVERS]);
+
+  const explicit = fleetBridgeEndpoint(H, { ...OPTS, allowedTools: undefined });
+  const absent = fleetBridgeEndpoint(H, OPTS);
+  assert.deepEqual(explicit, absent, "allowedTools:undefined is the same object shape as absent");
+  assert.deepEqual(explicit.servers.map((s) => s.serverName), [...FLEET_BRIDGE_SERVERS]);
+
+  // The whole row data — url and header record — must equal the pre-change
+  // composition, not merely the server names.
+  const expectedMcp = FLEET_BRIDGE_SERVERS.map((serverName) => ({
+    id: `mcp-${serverName}`,
+    name: "@deepseek-ai/dsh-mcp-client",
+    config: {
+      serverName,
+      failOnStartupError: false,
+      transport: "streamable-http",
+      url: `${H}/${serverName}/mcp`,
+      headers: explicit.servers.find((s) => s.serverName === serverName).headers,
+    },
+  }));
+  assert.deepEqual(fleetBridgeMcpRows(H, OPTS), expectedMcp, "legacy dsh rows are byte-identical");
+  assert.equal(fleetBridgeAcpRows(H, OPTS).length, FLEET_BRIDGE_SERVERS.length, "legacy ACP rows keep both servers");
 });
 
-test("worker gets fleet, NOT fleet-architect (so fleet_apply is unreachable)", () => {
-  const keep = roleServerFilter(DEFAULT_ROLE_TOOLS.worker);
-  assert.ok(keep.has("fleet"));
-  assert.ok(!keep.has("fleet-architect"));
-  const ep = fleetBridgeEndpoint("http://h", { bridgeBase: "http://g/x", allowedTools: DEFAULT_ROLE_TOOLS.worker });
-  assert.deepEqual(ep.servers.map((s) => s.serverName), ["fleet"]);
-});
-
-test("conductor gets both servers (owns fleet_apply)", () => {
+// ── (a) conductor keeps both; worker keeps fleet only ───────────────────────
+test("conductor keeps fleet + fleet-architect (the write face lives there)", () => {
   const keep = roleServerFilter(DEFAULT_ROLE_TOOLS.conductor);
   assert.ok(keep.has("fleet"));
   assert.ok(keep.has("fleet-architect"));
+
+  const ep = fleetBridgeEndpoint(H, { ...OPTS, allowedTools: DEFAULT_ROLE_TOOLS.conductor });
+  assert.deepEqual(ep.servers.map((s) => s.serverName), ["fleet", "fleet-architect"]);
 });
 
-test("empty allowedTools → zero servers → zero rows", () => {
+test("worker gets fleet, NOT fleet-architect (fleet_apply is unreachable)", () => {
+  const keep = roleServerFilter(DEFAULT_ROLE_TOOLS.worker);
+  assert.ok(keep.has("fleet"));
+  assert.ok(!keep.has("fleet-architect"), "worker must not hold the composition write face");
+
+  const ep = fleetBridgeEndpoint(H, { ...OPTS, allowedTools: DEFAULT_ROLE_TOOLS.worker });
+  assert.deepEqual(ep.servers.map((s) => s.serverName), ["fleet"]);
+
+  // Both row builders agree: no fleet-architect row on either lane.
+  const dsh = fleetBridgeMcpRows(H, { ...OPTS, allowedTools: DEFAULT_ROLE_TOOLS.worker });
+  assert.deepEqual(serverNames(dsh, "dsh"), ["fleet"]);
+  const acp = fleetBridgeAcpRows(H, { ...OPTS, allowedTools: DEFAULT_ROLE_TOOLS.worker });
+  assert.deepEqual(serverNames(acp, "acp"), ["fleet"]);
+  assert.equal(dsh.some((r) => r.config.url.includes("fleet-architect")), false, "no architect URL leaks through a worker row");
+  // Nothing on the retained row names fleet_apply either: the tool list is the
+  // server's, and the server that serves it was never mounted.
+  assert.equal(FLEET_BRIDGE_SERVER_TOOLS.fleet.includes("fleet_apply"), false);
+});
+
+// ── (b) empty face → zero rows ───────────────────────────────────────────────
+test("empty allowedTools → zero servers → zero rows (both shapes)", () => {
   assert.equal(roleServerFilter([]).size, 0);
-  const rows = fleetBridgeAcpRows("http://h", { bridgeBase: "http://g/x", allowedTools: [] });
-  assert.equal(rows.length, 0);
+  const ep = fleetBridgeEndpoint(H, { ...OPTS, allowedTools: [] });
+  assert.deepEqual(ep.servers, [], "an explicit empty face mounts nothing");
+  assert.deepEqual(fleetBridgeMcpRows(H, { ...OPTS, allowedTools: [] }), []);
+  assert.deepEqual(fleetBridgeAcpRows(H, { ...OPTS, allowedTools: [] }), []);
 });
 
+// ── (d) no non-conductor default reaches fleet_apply/fleet_draft ────────────
 test("no non-conductor default set contains fleet_apply/fleet_draft", () => {
   for (const [role, tools] of Object.entries(DEFAULT_ROLE_TOOLS)) {
     if (role === "conductor") continue;
     assert.ok(!tools.includes("fleet_apply"), `${role} must not default fleet_apply`);
     assert.ok(!tools.includes("fleet_draft"), `${role} must not default fleet_draft`);
   }
+  // Even the conductor's default enumerates READS, not the write verbs: it
+  // keeps the architect row through fleet_list/spec_read/turns_read.
+  assert.ok(!DEFAULT_ROLE_TOOLS.conductor.includes("fleet_apply"));
+  assert.ok(!DEFAULT_ROLE_TOOLS.conductor.includes("fleet_draft"));
+  assert.ok(DEFAULT_ROLE_TOOLS.conductor.includes("fleet_list"));
+  // steward's extra decision lane is the decision family, not the architect.
+  assert.ok(DEFAULT_ROLE_TOOLS.steward.includes("decision_queue"));
+  assert.ok(!roleServerFilter(DEFAULT_ROLE_TOOLS.steward).has("fleet-architect"));
 });
+
+// ── families / aliases / tool faces ──────────────────────────────────────────
+test("tool families keep the server their leaves serve", () => {
+  const keepFleet = roleServerFilter(["report", "escalate", "dispatch", "decision"]);
+  assert.deepEqual([...keepFleet], ["fleet"], "family words resolve to their leaves, fleet-only");
+  const keepArchitect = roleServerFilter(["fleet_list"]);
+  assert.deepEqual([...keepArchitect], ["fleet-architect"], "a read leaf keeps the architect face alone");
+});
+
+test("toolFace resolves through its lane role (orchestrate→conductor, code→worker)", () => {
+  const orchestrate = fleetBridgeEndpoint(H, { ...OPTS, toolFace: "orchestrate" });
+  assert.deepEqual(orchestrate.servers.map((s) => s.serverName), ["fleet", "fleet-architect"]);
+  const code = fleetBridgeEndpoint(H, { ...OPTS, toolFace: "code" });
+  assert.deepEqual(code.servers.map((s) => s.serverName), ["fleet"]);
+  // Unknown face = no opinion → legacy, never a silent empty face.
+  const unknown = fleetBridgeEndpoint(H, { ...OPTS, toolFace: "no-such-face" });
+  assert.deepEqual(unknown.servers.map((s) => s.serverName), [...FLEET_BRIDGE_SERVERS]);
+});
+
+test("roleNameFor/roleToolsFor resolve presets and composed ids; unknown is null", () => {
+  assert.equal(roleNameFor("tide-dispatch"), "conductor");
+  assert.equal(roleNameFor("tide-implementer"), "worker");
+  assert.equal(roleNameFor("tide-reviewer"), "reviewer");
+  assert.equal(roleNameFor("tide-verifier"), "verifier");
+  assert.equal(roleNameFor("tide-steward"), "steward");
+  assert.equal(roleNameFor("gate"), "verifier");
+  assert.equal(roleNameFor("fleet-architect"), "conductor");
+  assert.equal(roleNameFor("srv-pk1-tide-verifier"), "verifier", "composed preset ids resolve by their role token");
+  assert.equal(roleNameFor("analyst"), null);
+  assert.equal(roleNameFor("product-architect"), null, "'architect' alone is not conduction");
+  assert.equal(roleToolsFor("analyst"), null);
+  assert.deepEqual(roleToolsFor("tide-verifier"), [...DEFAULT_ROLE_TOOLS.verifier]);
+});
+
+// ── effective face for one descriptor (task 2.1) ────────────────────────────
+test("effectiveFleetAllowedTools: declared bridge face wins, else role default, else legacy", () => {
+  // Declared bridge keys are exact — including an empty array ("none").
+  assert.deepEqual(effectiveFleetAllowedTools({ agentId: "worker", mcpTools: { fleet: [] } }), []);
+  assert.deepEqual(
+    effectiveFleetAllowedTools({ agentId: "worker", mcpTools: { "fleet-architect": ["fleet_list", "fleet_spec_read"] } }),
+    ["fleet_list", "fleet_spec_read"],
+  );
+  // A face of unrelated tools is no statement about the bridge → role default.
+  assert.deepEqual(
+    effectiveFleetAllowedTools({ agentId: "tide-dispatch", mcpTools: { memory: ["memory_query"] } }),
+    [...DEFAULT_ROLE_TOOLS.conductor],
+  );
+  // Unknown role + unrelated declared face → undefined = legacy all-servers.
+  assert.equal(effectiveFleetAllowedTools({ agentId: "analyst", mcpTools: { memory: ["memory_query"] } }), undefined);
+  assert.equal(effectiveFleetAllowedTools({ agentId: "analyst" }), undefined);
+  // The post/preset names the role too (fleet_post.persona is what the fleet
+  // route writes); an explicit descriptor.role wins over both.
+  assert.deepEqual(effectiveFleetAllowedTools({ agentId: "a1", fleet_post: { persona: "tide-implementer" } }), [...DEFAULT_ROLE_TOOLS.worker]);
+  assert.deepEqual(effectiveFleetAllowedTools({ role: "steward", agentId: "tide-implementer" }), [...DEFAULT_ROLE_TOOLS.steward]);
+});
+
+test("trim record: {trimmed, reason:'not_in_face'} is readable and clearable", () => {
+  const stored = recordBridgeTrim({ trimmed: ["fleet-architect"], reason: "not_in_face" });
+  assert.deepEqual(stored, { trimmed: ["fleet-architect"], reason: "not_in_face" });
+  assert.deepEqual(bridgeTrimRecord(), { trimmed: ["fleet-architect"], reason: "not_in_face" });
+  // Copies: a reader cannot mutate the runner's record.
+  bridgeTrimRecord().trimmed.push("fleet");
+  assert.deepEqual(bridgeTrimRecord().trimmed, ["fleet-architect"]);
+  recordBridgeTrim(null);
+  assert.equal(bridgeTrimRecord(), null);
+  // Empty trim is "nothing cut" — not a record with an empty list.
+  assert.equal(recordBridgeTrim({ trimmed: [] }), null);
+});
+
+// ── (2.1) the real spawn path: solo dsh + ACP ───────────────────────────────
+const fakeClient = () => ({
+  start: () => {},
+  initialize: async () => ({ serverInfo: { name: "stub", version: "0" } }),
+  subscribe: () => ({ next: () => new Promise(() => {}) }),
+  stop: () => {},
+});
+
+const spawnRows = async ({ agentId, harness, fleetBridge, publicFacing = false }) => {
+  const homeRoot = mkdtempSync(join(tmpdir(), "fbr-role-"));
+  let captured = null;
+  const registry = {
+    names: () => ["dsh", "acp-claude-code"],
+    kindOf: (n) => (n === "dsh" ? "dsh" : "acp"),
+    canonicalName: (n) => n,
+    create: (_name, opts) => {
+      captured = { spec: opts.spawnSpec };
+      return { start: async () => {}, stop: async () => {}, turn: async () => ({}) };
+    },
+  };
+  const manager = new ChildManager({
+    config: {
+      homeRoot,
+      cwd: "/srv/app",
+      maxChildren: 4,
+      turnTimeoutMs: 180_000,
+      inputRequestMcpUrl: "http://127.0.0.1:9/input",
+      inputRequestMcpToken: "irt",
+      inputRequestMcpOwner: "deployer@example.com",
+    },
+    registryClient: {},
+    harnessRegistry: registry,
+    clientFactory: (spec) => {
+      captured = { spec };
+      return () => fakeClient();
+    },
+    log: { log: () => {}, warn: () => {}, error: () => {} },
+  });
+  if (fleetBridge) manager.fleetBridge = fleetBridge;
+  const descriptor = composeDescriptor({
+    packId: "pk",
+    version: 1,
+    manifest: { name: "pack", agents: [] },
+    agent: { id: agentId, name: agentId, persona: "p", serving: { protocol: "a2a" } },
+    skillPaths: [],
+  });
+  if (harness) descriptor.harness = harness;
+  if (publicFacing) descriptor.public_facing = true;
+  const entry = { path: `/packs/pk/${agentId}`, name: agentId, metadata: descriptor };
+  await manager.acquire(entry);
+  let rows;
+  if (harness) {
+    rows = captured.spec.acpMcpServers;
+  } else {
+    // The dsh spawn spec carries the patch list; the MCP rows live in the
+    // materialized home's mcp.patch.yml (mcp.patch.yml is pushed into it).
+    const patch = (captured.spec.patchPaths ?? []).find((p) => p.endsWith("mcp.patch.yml"));
+    const text = patch && existsSync(patch) ? readFileSync(patch, "utf8") : "";
+    const names = [];
+    if (/serverName:\s*fleet(?!-)/.test(text)) names.push("fleet");
+    if (/serverName:\s*fleet-architect\b/.test(text)) names.push("fleet-architect");
+    rows = names.map((name) => ({ name }));
+  }
+  return { homeRoot, rows };
+};
+
+const cleanup = ({ homeRoot }) => rmSync(homeRoot, { recursive: true, force: true });
+const fleetRowNames = (rows) => rows.filter((r) => FLEET_BRIDGE_SERVERS.includes(r.name ?? r.config?.serverName)).map((r) => r.name ?? r.config.serverName);
+
+const BRIDGE = { origin: H, token: "tok", base: BASE, hostToken: "ht" };
+
+await test("spawn: a worker's dsh home mounts only the fleet row (trim recorded)", async () => {
+  const out = await spawnRows({ agentId: "worker", fleetBridge: BRIDGE });
+  assert.deepEqual(fleetRowNames(out.rows), ["fleet"], "worker must not get a fleet-architect row");
+  assert.deepEqual(bridgeTrimRecord(), { trimmed: ["fleet-architect"], reason: "not_in_face" });
+  // The read face shows the cut on top of the boot verdict.
+  recordFleetBridgeStatus(out.homeRoot, { state: "ok", origin: H }, { log() {}, warn() {} });
+  assert.deepEqual(fleetBridgeLastStatus().trim, { trimmed: ["fleet-architect"], reason: "not_in_face" });
+  cleanup(out);
+});
+
+await test("spawn: an ACP worker gets the same trimmed rows as dsh", async () => {
+  const out = await spawnRows({ agentId: "worker", harness: "acp-claude-code", fleetBridge: BRIDGE });
+  assert.deepEqual(fleetRowNames(out.rows), ["fleet"]);
+  assert.deepEqual(bridgeTrimRecord(), { trimmed: ["fleet-architect"], reason: "not_in_face" });
+  cleanup(out);
+});
+
+await test("spawn: a conductor keeps both bridge rows (no trim recorded)", async () => {
+  const out = await spawnRows({ agentId: "tide-dispatch", harness: "acp-claude-code", fleetBridge: BRIDGE });
+  assert.deepEqual(fleetRowNames(out.rows).sort(), ["fleet", "fleet-architect"]);
+  assert.equal(bridgeTrimRecord(), null, "nothing cut → no trim fact");
+  cleanup(out);
+});
+
+await test("spawn: public-facing exclusion runs first — a conductor face still mounts nothing", async () => {
+  const out = await spawnRows({ agentId: "tide-dispatch", harness: "acp-claude-code", fleetBridge: BRIDGE, publicFacing: true });
+  assert.deepEqual(fleetRowNames(out.rows), [], "public-facing wins before any face is applied");
+  assert.equal(bridgeTrimRecord(), null, "a public exclusion is not a 'trimmed' story");
+  cleanup(out);
+});
+
+console.log("# fleet-bridge-by-role: all assertions executed");

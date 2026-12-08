@@ -134,7 +134,15 @@ import { createMatters } from "./matters.js";
 import { createConnectorActions } from "./connector-actions.js";
 import { maskSecretRef, resolveAgentPort } from "../lib/agent-serving.js";
 import { createAgentApp } from "./a2a.js";
-import { fleetBridgeMcpRows, fleetBridgeAcpRows, recordAcpBridgeSkip, FLEET_BRIDGE_SERVERS } from "./fleet-bridge-rows.js";
+import {
+  FLEET_BRIDGE_SERVERS,
+  fleetBridgeMcpRows,
+  fleetBridgeAcpRows,
+  recordAcpBridgeSkip,
+  effectiveFleetAllowedTools,
+  fleetBridgeTrimmedServers,
+  recordBridgeTrim,
+} from "./fleet-bridge-rows.js";
 import { decide as acpDecide, policyContext as acpPolicyContext } from "./acp-permission-policy.js";
 import { orphanHomes } from "./orphan-homes.js";
 
@@ -1888,7 +1896,9 @@ export class ChildManager {
       // so its deployer names the cell the fleet calls must reach.
       this.#fleetOwnerOf(descriptor),
       // Public face: skip the bridge entirely (see #withFleetBridge).
-      { publicFacing: descriptor.public_facing === true },
+      // Role face (scope-fleet-bridge-by-role 2.1): declared mcpTools first,
+      // else the role's default set; undefined keeps the legacy all-server rows.
+      { publicFacing: descriptor.public_facing === true, allowedTools: effectiveFleetAllowedTools(descriptor) },
     );
     let memoryDiscipline = null;
     // Public face: never mount the owner's memory (fix-serving-public-facing D4).
@@ -2190,6 +2200,9 @@ export class ChildManager {
     // Clear any leftover reason from a previous spawn that threw before the
     // gate below (a stale "skipped" would stick to this healthy spawn).
     recordAcpBridgeSkip("");
+    // Same stale-state discipline for the role trim (scope-fleet-bridge-by-role
+    // 2.2): a previous spawn's cut must not stick to this one.
+    recordBridgeTrim(null);
     if (descriptor.public_facing === true) {
       recordAcpBridgeSkip("public-facing agent excluded");
     } else if (!inputRequestOwner) {
@@ -2198,19 +2211,23 @@ export class ChildManager {
       // 岗位坐标（give-acp-members-fleet-attribution 2.1）：编队写回的
       // `fleet_post` 随行进 header，卫星 host 按请求注入 `__fleetIdentity`，
       // 自回合也能归因到岗位。没有坐标就不写——这是唯一允许的来源。
-      // 岗位工具面（scope-fleet-bridge-by-role 2.1）：成员若在 resources.mcpTools
-      // 里声明了 fleet / fleet-architect，其叶子数组就是该岗位可用的工具——据此
-      // 只放行对应 server（空数组=无桥行）。未声明=legacy 整组，行为不变。
-      const bridgeTools = (() => {
-        const mt = descriptor.mcpTools;
-        if (!mt || typeof mt !== "object") return undefined;
-        const leaves = [];
-        for (const s of FLEET_BRIDGE_SERVERS) {
-          if (Array.isArray(mt[s])) leaves.push(...mt[s]);
+      // 岗位工具面（scope-fleet-bridge-by-role 2.1）：descriptor.mcpTools 里
+      // 真正声明了桥工具时它就是该岗位的面；否则回落到岗位默认集
+      // （conductor/worker/reviewer/verifier/steward）；两者皆无 → undefined
+      // = legacy 整组，行为与改前逐字节相同。public-facing 已在上面先排除。
+      const allowedTools = effectiveFleetAllowedTools(descriptor);
+      // Bridge rows WIN over a descriptor-declared row of the same name (same
+      // rule as #withFleetBridge) — including a row this role's face trimmed:
+      // a gateway-pointing row under that name would 405, not serve the fleet.
+      // Only once a bridge actually proved itself: with no bridge those rows
+      // are the pack's own declaration and must survive (pre-change shape).
+      if (this.fleetBridge?.origin) {
+        const owned = new Set(FLEET_BRIDGE_SERVERS);
+        for (let i = mcpServers.length - 1; i >= 0; i -= 1) {
+          if (owned.has(mcpServers[i]?.name)) mcpServers.splice(i, 1);
         }
-        return leaves;
-      })();
-      mcpServers.push(...this.#fleetBridgeAcpRows(inputRequestOwner, descriptor.fleet_post ?? null, bridgeTools));
+      }
+      mcpServers.push(...this.#fleetBridgeAcpRows(inputRequestOwner, descriptor.fleet_post ?? null, allowedTools));
       recordAcpBridgeSkip(""); // bridge attached → clear stale skip reason
     }
     const spec = materializeAcpWorkspace({
@@ -2391,7 +2408,7 @@ export class ChildManager {
    * @param {string} owner  deployer email, lowercased; "" = unknown (the door
    *   then answers 400 rather than defaulting to a cell)
    */
-  #fleetBridgeRows(owner = "") {
+  #fleetBridgeRows(owner = "", allowedTools = undefined) {
     if (!this.fleetBridge?.origin) return [];
     return fleetBridgeMcpRows(this.fleetBridge.origin, {
       token: this.fleetBridge.token ?? "",
@@ -2401,6 +2418,10 @@ export class ChildManager {
       bridgeBase: this.fleetBridge.base ?? "",
       hostToken: this.fleetBridge.hostToken ?? "",
       owner,
+      // Per-role face (scope-fleet-bridge-by-role 1.1/2.1): undefined keeps the
+      // legacy all-server rows byte-identical; a face drops servers whose tools
+      // this member may not reach.
+      allowedTools,
     });
   }
 
@@ -2408,8 +2429,11 @@ export class ChildManager {
    *  owner as #fleetBridgeRows, only the wire shape differs (headers array vs
    *  record). Empty when no bridge has proved itself at boot. */
   #fleetBridgeAcpRows(owner = "", identity = null, allowedTools = undefined) {
-    if (!this.fleetBridge?.origin) return [];
-    return fleetBridgeAcpRows(this.fleetBridge.origin, {
+    if (!this.fleetBridge?.origin) {
+      recordBridgeTrim(null);
+      return [];
+    }
+    const rows = fleetBridgeAcpRows(this.fleetBridge.origin, {
       token: this.fleetBridge.token ?? "",
       bridgeBase: this.fleetBridge.base ?? "",
       hostToken: this.fleetBridge.hostToken ?? "",
@@ -2417,6 +2441,11 @@ export class ChildManager {
       identity,
       allowedTools,
     });
+    // Trim is a fact, not a silent absence (task 2.2): the read face
+    // (fleetBridgeLastStatus) must be able to say what was cut and why.
+    const trimmed = fleetBridgeTrimmedServers(allowedTools);
+    recordBridgeTrim(trimmed.length ? { trimmed, reason: "not_in_face" } : null);
+    return rows;
   }
 
   /** The bridge owner for a spawn: same source as the input-request mount —
@@ -2460,10 +2489,58 @@ export class ChildManager {
    *  either, and leaving it on made the `publicFacing` MCP narrowing in
    *  compose.js cosmetic: that filter only sees `descriptor.mcpServers`, while
    *  these rows are appended HERE, after every descriptor-derived list. */
-  #withFleetBridge(rows, owner = "", { publicFacing = false } = {}) {
-    if (publicFacing) return rows;
-    const bridged = new Set(this.#fleetBridgeRows(owner).map((row) => row.config.serverName));
-    return [...rows.filter((row) => !bridged.has(row.config.serverName)), ...this.#fleetBridgeRows(owner)];
+  /** The union of the members' effective faces for a SHARED pack patch. One
+   *  patch serves N homes, so a row cannot be per-member: keeping the union
+   *  never removes a capability a member is allowed to have (the per-preset
+   *  tool filter is what enforces each member's exact face inside the pod).
+   *  undefined when no member has an opinion → the legacy all-server rows. */
+  #podFleetAllowedTools(members) {
+    const sets = [];
+    for (const [, entry] of members ?? []) {
+      const face = effectiveFleetAllowedTools(entry?.metadata);
+      if (face !== undefined) sets.push(face);
+    }
+    if (!sets.length) return undefined;
+    return [...new Set(sets.flat())];
+  }
+
+  /** Bridge rows WIN over a descriptor-declared row of the same name: that row
+   *  points at the MCP gateway, which serves no fleet face (the 405 the proposal
+   *  measured), so keeping it would leave one live row and one dead one under
+   *  the same name.
+   *
+   *  Public face (fix-serving-public-facing D4): a customer-facing deployment
+   *  gets NO fleet bridge. The bridge's authority is the DEPLOYER's fleet — for
+   *  a pack deployed by a customer that is their own team (fine), but the two
+   *  servers it mounts are also how an agent dispatches, reads rulings, and
+   *  rewrites a fleet's staffing. A customer advisor has no business calling
+   *  either, and leaving it on made the `publicFacing` MCP narrowing in
+   *  compose.js cosmetic: that filter only sees `descriptor.mcpServers`, while
+   *  these rows are appended HERE, after every descriptor-derived list.
+   *
+   *  Order (scope-fleet-bridge-by-role 2.1): public-facing exclusion runs FIRST,
+   *  then the per-role trim. Reversing them would let a public agent's face
+   *  decide anything at all — the exclusion is unconditional.
+   */
+  #withFleetBridge(rows, owner = "", { publicFacing = false, allowedTools = undefined } = {}) {
+    if (publicFacing) {
+      recordBridgeTrim(null);
+      return rows;
+    }
+    // No proved bridge → the pre-change shape verbatim: descriptor-declared
+    // rows (if any) stay, no trim fact exists.
+    if (!this.fleetBridge?.origin) {
+      recordBridgeTrim(null);
+      return rows;
+    }
+    const bridgeRows = this.#fleetBridgeRows(owner, allowedTools);
+    const trimmed = fleetBridgeTrimmedServers(allowedTools);
+    recordBridgeTrim(trimmed.length ? { trimmed, reason: "not_in_face" } : null);
+    // Every bridge-owned name is filtered out, not only the kept ones: a
+    // trimmed server must leave no descriptor-declared row behind either (that
+    // row would point at the gateway and 405, but "no row" is the honest shape).
+    const owned = new Set(FLEET_BRIDGE_SERVERS);
+    return [...rows.filter((row) => !owned.has(row.config?.serverName)), ...bridgeRows];
   }
 
   async #spawnPod(route) {
@@ -2552,7 +2629,11 @@ export class ChildManager {
         // One patch, N homes: only an owner every member agrees on can be named
         // here (see #podFleetOwner). Mixed packs get "" and the door refuses.
         this.#podFleetOwner(members),
-        { publicFacing: podPublicFacing },
+        // Role face (scope-fleet-bridge-by-role 2.1): a shared patch can only
+        // carry the UNION of the members' faces — never remove a row one
+        // member may use. Per-member exact faces stay the job of the pod
+        // tool-filter (byPreset), which composition already writes.
+        { publicFacing: podPublicFacing, allowedTools: this.#podFleetAllowedTools(members) },
       ),
       memoryDiscipline: podMemoryToken ? MEMORY_DISCIPLINE : null,
       seedHome: config.seedHome,
