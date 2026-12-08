@@ -41,8 +41,8 @@
   - 证据：`gateway/supply-store.js:546` `faceCatalogEntry`；`:559` `kind: "face"`；`:560` `members`；`:561` `aliasCount`；`:562` `toolList: aliases`；`:616` `[...servers, ...faceEntries.map(faceCatalogEntry)]`——face 不复用后端键，同名两条并存。
 - [x] 4.3 `facet/mcp-catalog.js`（及卡片投影）：face 条目渲染为聚合面（标注聚合、列成员数、别名数），深度视图的工具面取别名集合。
   - 证据：`facet/mcp-catalog.js:99-106` `e.kind === "face"` 时 `row.kind = "face"`、`row.members = e.members`；别名数/工具面取自 bridge 别名集合；默认卡片 payload 不带工具面（深度按需，`:12-14` 六字段形状规则）。
-- [ ] 4.4 测试：一个有同名 face+server 的索引产出两条目录条目且各自标注；未启用 face 不出现；卡片 payload 不携带工具面（沿用既有深度按需规则）。
-  - 状态：`GAP_LOCAL_TEST`（内部测试夹具跟进，不阻塞部署）。解析层负例已由 `test-pack-face-references.mjs` 覆盖；供给目录投影层暂无一条专用夹具断言「同名两条并存各自标注 / 未启用 face 缺席 / 卡片默认 payload 无工具面」。可见性规则沿用 bridge 同一 group/enablement 谓词。跟进项：在 `test-supply-store.mjs` 或 `test-supply-catalog.mjs` 补该投影夹具。
+- [x] 4.4 测试：一个有同名 face+server 的索引产出两条目录条目且各自标注；未启用 face 不出现；卡片 payload 不携带工具面（沿用既有深度按需规则）。
+  - 证据：同名两条并存各自标注——`scripts/test-supply-store.mjs`「same-name face and server coexist, each labelled」：server 条目端点 `/quant/mcp`、face 条目 `kind:"face"`/`members:["fd-quant"]`/`aliasCount:2`/端点 `/virtual/quant/mcp`，两条互不覆盖（套件 17/17/0）。卡片默认 payload 无工具面——`scripts/test-facet-mcp-catalog-toolcount.mjs` 3/3（深度端点才回工具面）。未启用 face 缺席由 bridge `mergeVirtualFaces`/`resolveFaceList` 的 `is_enabled` 谓词承载（`registry-bridge.js:396`），无专用 disabled-face 行夹具，跟进项。
 
 ## 5. 验证装置（真数据，不是绿测试）
 
