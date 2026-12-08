@@ -34,6 +34,11 @@ import {
   renderModuleEntry,
   upsertModuleBlock,
 } from "../lib/harness-modules.js";
+// The dsh tree writer (renderSkillMd + auxiliary `files` reconciliation) — one
+// implementation for both serving planes: an ACP workspace must land the same
+// bytes a dsh home would, or a skill that ships scripts/ reads differently in
+// the cloud than on the user's machine.
+import { writeSkillTree } from "../skill-materialize.js";
 
 // The SAME suffix the dsh persona preset row carries (compose.js — one
 // composition voice across harnesses). Both literals must stay in lockstep;
@@ -72,7 +77,8 @@ export function acpLandingFor(harnessName) {
 
 // Materialize `<homeRoot>/ws/<agentKey>/` for one ACP-harness deployment.
 // `entry` is the registry agent entry (descriptor = entry.metadata),
-// `skillContents` maps descriptor.skills paths → SKILL.md bodies (fetched by
+// `skillContents` maps descriptor.skills paths → either the legacy SKILL.md
+// body string or a packaged tree `{ body, files?, frontmatter? }` (fetched by
 // the caller, exactly as the dsh path fetches). Returns
 // { workspace, dataDir, dataQuotaMb, unmapped, layout } — `unmapped` names
 // the declared content parts that found no native mapping (bare layouts
@@ -163,13 +169,28 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
     mkdirSync(skillsRoot, { recursive: true });
     for (const skillPath of declaredSkills) {
       const skillName = String(skillPath).split("/").pop();
-      const body = skillContents?.[skillPath];
-      if (typeof body !== "string") {
+      // Two accepted shapes (add-external-skill-install packaging):
+      //   "body"                          — legacy, the SKILL.md body alone
+      //   { body, files?, frontmatter? }  — the whole skill package tree
+      const raw = skillContents?.[skillPath];
+      const tree = typeof raw === "string" ? { body: raw } : raw;
+      if (!tree || typeof tree.body !== "string") {
         throw new Error(`skill content unavailable for ${skillPath} (cannot compose ${agentKey})`);
       }
       const dir = path.join(skillsRoot, skillName);
       mkdirSync(dir, { recursive: true });
-      writeFileSync(path.join(dir, "SKILL.md"), body);
+      // The same writer the dsh home uses: SKILL.md (the packed frontmatter
+      // re-emitted when the package captured one) plus the auxiliary files,
+      // stale ones reconciled. A legacy string carries no frontmatter and no
+      // files, so its body lands verbatim — byte-identical to before this
+      // materializer learned trees.
+      writeSkillTree(dir, {
+        name: skillName,
+        description: tree.description,
+        content: tree.body,
+        frontmatter: tree.frontmatter,
+        files: tree.files,
+      });
       currentOwned.push(skillName);
     }
     writeFileSync(manifestPath, JSON.stringify(currentOwned));
