@@ -25,6 +25,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ensureHomeOwnership } from "./compose.js";
+import { applyToolFaceSettings } from "./harness/acp-config-dir.js";
 import { canonicalHarnessId, getHarness, moduleTarget } from "../lib/harness-catalog.js";
 import {
   FACET_MODULE_KINDS,
@@ -34,6 +35,11 @@ import {
   renderModuleEntry,
   upsertModuleBlock,
 } from "../lib/harness-modules.js";
+// The dsh tree writer (renderSkillMd + auxiliary `files` reconciliation) — one
+// implementation for both serving planes: an ACP workspace must land the same
+// bytes a dsh home would, or a skill that ships scripts/ reads differently in
+// the cloud than on the user's machine.
+import { writeSkillTree } from "../skill-materialize.js";
 
 // The SAME suffix the dsh persona preset row carries (compose.js — one
 // composition voice across harnesses). Both literals must stay in lockstep;
@@ -72,7 +78,8 @@ export function acpLandingFor(harnessName) {
 
 // Materialize `<homeRoot>/ws/<agentKey>/` for one ACP-harness deployment.
 // `entry` is the registry agent entry (descriptor = entry.metadata),
-// `skillContents` maps descriptor.skills paths → SKILL.md bodies (fetched by
+// `skillContents` maps descriptor.skills paths → either the legacy SKILL.md
+// body string or a packaged tree `{ body, files?, frontmatter? }` (fetched by
 // the caller, exactly as the dsh path fetches). Returns
 // { workspace, dataDir, dataQuotaMb, unmapped, layout } — `unmapped` names
 // the declared content parts that found no native mapping (bare layouts
@@ -83,6 +90,28 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
   ensureHomeOwnership(workspace);
   mkdirSync(workspace, { recursive: true });
   const layout = acpLayoutFor(harnessName);
+
+  // Per-role built-in tool face (acp-readonly-role-tool-face 2.1/2.2). The
+  // role declares it on `resources.toolFace`; composeDescriptor copies it to
+  // `descriptor.toolFace` (the raw agent shape stays readable here too, so a
+  // fixture/legacy entry carrying `resources` needs no second path). The face
+  // is honorable only where the harness's native layout reads
+  // `.claude/settings.json` — the catalog's `execute.toolSettings: true`. Any
+  // other harness FAILS LOUD: serving a role with a face it cannot enforce is
+  // exactly the silent divergence this declaration exists to prevent. Absent
+  // declaration = legacy: no settings file, no gate.
+  const toolFace = descriptor.toolFace ?? descriptor.resources?.toolFace ?? null;
+  if (toolFace != null) {
+    const rec = getHarness(harnessName);
+    if (rec?.execute?.toolSettings !== true) {
+      throw Object.assign(
+        new Error(
+          `[TOOL_FACE_UNSUPPORTED] descriptor declares resources.toolFace '${toolFace}' but harness '${harnessName}' does not read .claude/settings.json (execute.toolSettings is not declared)`,
+        ),
+        { code: "TOOL_FACE_UNSUPPORTED", harness: harnessName, toolFace },
+      );
+    }
+  }
 
   // Data workspace: harness-NEUTRAL (the env channel any process reads), so
   // it materializes for every layout — bare included. Same shape and same
@@ -163,13 +192,28 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
     mkdirSync(skillsRoot, { recursive: true });
     for (const skillPath of declaredSkills) {
       const skillName = String(skillPath).split("/").pop();
-      const body = skillContents?.[skillPath];
-      if (typeof body !== "string") {
+      // Two accepted shapes (add-external-skill-install packaging):
+      //   "body"                          — legacy, the SKILL.md body alone
+      //   { body, files?, frontmatter? }  — the whole skill package tree
+      const raw = skillContents?.[skillPath];
+      const tree = typeof raw === "string" ? { body: raw } : raw;
+      if (!tree || typeof tree.body !== "string") {
         throw new Error(`skill content unavailable for ${skillPath} (cannot compose ${agentKey})`);
       }
       const dir = path.join(skillsRoot, skillName);
       mkdirSync(dir, { recursive: true });
-      writeFileSync(path.join(dir, "SKILL.md"), body);
+      // The same writer the dsh home uses: SKILL.md (the packed frontmatter
+      // re-emitted when the package captured one) plus the auxiliary files,
+      // stale ones reconciled. A legacy string carries no frontmatter and no
+      // files, so its body lands verbatim — byte-identical to before this
+      // materializer learned trees.
+      writeSkillTree(dir, {
+        name: skillName,
+        description: tree.description,
+        content: tree.body,
+        frontmatter: tree.frontmatter,
+        files: tree.files,
+      });
       currentOwned.push(skillName);
     }
     writeFileSync(manifestPath, JSON.stringify(currentOwned));
@@ -178,6 +222,12 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
   const unmappedModules = materializeDeclaredModules({
     workspace, descriptor, harnessName, log,
   });
+
+  // Enforce the declared face on the harness's own settings channel, after the
+  // skills/modules landed (the `.claude` root exists by now either way; the
+  // writer creates it when it doesn't). A `code` face declares no rules and
+  // writes nothing.
+  if (toolFace != null) applyToolFaceSettings(workspace, toolFace, { log });
 
   return { workspace, dataDir, dataQuotaMb, unmapped, unmappedModules, layout };
 }

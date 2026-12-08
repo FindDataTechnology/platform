@@ -30,7 +30,7 @@
 // a dirty file is a disclosure to log, not a reason to take the agent down, and
 // an unparseable file is reported by path rather than silently rewritten.
 
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 // Values that ARE credentials. Deliberately narrow: ANTHROPIC_BASE_URL and the
@@ -211,4 +211,125 @@ export function ownAcpConfigDir(env = {}, { log = console } = {}) {
     dropped,
     declared,
   };
+}
+
+// ── Per-role built-in tool face (acp-readonly-role-tool-face) ────────────────
+//
+// `resources.toolFace` declares which slice of the harness's OWN built-in tools
+// a role may use. On an ACP harness whose layout reads `.claude/settings.json`
+// (catalog `execute.toolSettings: true`), the runner materializes the
+// declaration as `permissions.allow` / `permissions.deny` in the workspace —
+// the harness's own enforcement channel, not a second tool list the runner
+// filters itself. The face NAMES are the manifest's closed set
+// (RESOURCE_TOOL_FACES in lib/pack-manifest.js); the rules below are design D2.
+// scripts/test-tool-face.mjs pins both halves together.
+const rule = (allow, deny) => Object.freeze({ allow: Object.freeze(allow), deny: Object.freeze(deny) });
+
+export const TOOL_FACE_RULES = Object.freeze({
+  // Coordination roles: read and delegate; never write the tree, never push.
+  orchestrate: rule([], ["Edit", "Write", "NotebookEdit", "Bash(git push *)"]),
+  // Documentation roles: the only write they own is an OpenSpec change file.
+  docs: rule(["Write(openspec/changes/**)"], ["Edit", "Write(src/**)", "Write(paas/**)", "Bash(git push *)"]),
+  // Code roles: the default face — no extra deny.
+  code: rule([], []),
+  // Read-only reviewers and verifiers: no edits, no writes, no push.
+  review: rule([], ["Edit", "Write", "NotebookEdit", "Bash(git push *)"]),
+  verify: rule([], ["Edit", "Write", "NotebookEdit", "Bash(git push *)"]),
+  // Integrator: may merge and push, still never writes the tree.
+  merge: rule(["Bash(git merge *)", "Bash(git push *)"], ["Edit", "Write", "NotebookEdit"]),
+});
+
+export const TOOL_FACE_NAMES = Object.freeze(Object.keys(TOOL_FACE_RULES));
+
+// The permission face for one declared toolFace, as fresh arrays. Unknown names
+// are a descriptor-level defect (the manifest enum refuses them at publish), so
+// this throws rather than silently applying an empty face.
+export function toolFaceRules(toolFace) {
+  const key = String(toolFace ?? "");
+  if (!Object.hasOwn(TOOL_FACE_RULES, key)) {
+    throw Object.assign(
+      new Error(`unknown toolFace '${toolFace}' (known: ${TOOL_FACE_NAMES.join("|")})`),
+      { code: "TOOL_FACE_UNKNOWN", toolFace },
+    );
+  }
+  const rules = TOOL_FACE_RULES[key];
+  return { allow: [...rules.allow], deny: [...rules.deny] };
+}
+
+function invalidSettings(file, reason) {
+  return Object.assign(
+    new Error(`tool-face settings at ${file} is not a usable settings object (${reason}); refusing to rewrite it`),
+    { code: "TOOL_FACE_SETTINGS_INVALID", path: file, reason },
+  );
+}
+
+function mergePermissionList(existing, additions, file, key) {
+  if (existing !== undefined && (!Array.isArray(existing) || existing.some((v) => typeof v !== "string"))) {
+    throw invalidSettings(file, `permissions.${key} must be an array of strings`);
+  }
+  const list = existing === undefined ? [] : [...existing];
+  const set = new Set(list);
+  let added = 0;
+  for (const value of additions) {
+    if (set.has(value)) continue;
+    set.add(value);
+    list.push(value);
+    added += 1;
+  }
+  return { list, added };
+}
+
+// Materialize one tool face into `<workspace>/.claude/settings.json`.
+//
+// Every existing key is preserved and `permissions` is MERGED (an agent may
+// have added its own allow rows); only missing entries are appended. A second
+// pass therefore finds nothing to add and does not write — the same byte-level
+// idempotence ownAcpConfigDir keeps. A face with no rules (`code`) declares
+// nothing and writes nothing. An unparseable/unusable settings file is refused
+// rather than clobbered: the declared face must be honored or reported, never
+// silently dropped.
+//
+// Returns { ok, changed, path }.
+export function applyToolFaceSettings(workspace, toolFace, { log = console } = {}) {
+  const note = log.info ?? log.log ?? (() => {});
+  const rules = toolFaceRules(toolFace);
+  const file = path.join(workspace, ".claude", "settings.json");
+  let raw = null;
+  try {
+    raw = readFileSync(file, "utf8");
+  } catch (e) {
+    if (e.code !== "ENOENT") {
+      throw Object.assign(
+        new Error(`tool-face settings at ${file} is unreadable (${e.code ?? e.message})`),
+        { code: "TOOL_FACE_SETTINGS_UNREADABLE", path: file, reason: e.code ?? "read_failed" },
+      );
+    }
+  }
+  let settings = {};
+  if (raw !== null) {
+    try {
+      settings = JSON.parse(raw);
+    } catch {
+      throw invalidSettings(file, "not valid JSON");
+    }
+    if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
+      throw invalidSettings(file, "not a JSON object");
+    }
+    if (settings.permissions !== undefined && (!settings.permissions || typeof settings.permissions !== "object" || Array.isArray(settings.permissions))) {
+      throw invalidSettings(file, "permissions must be an object");
+    }
+  }
+  const permissions = settings.permissions ? { ...settings.permissions } : {};
+  const allow = mergePermissionList(permissions.allow, rules.allow, file, "allow");
+  const deny = mergePermissionList(permissions.deny, rules.deny, file, "deny");
+  if (allow.added === 0 && deny.added === 0) {
+    return { ok: true, changed: false, path: file };
+  }
+  if (allow.added > 0) permissions.allow = allow.list;
+  if (deny.added > 0) permissions.deny = deny.list;
+  const next = { ...settings, permissions };
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o644 });
+  note(`[acp] tool face '${toolFace}' materialized at ${file} (allow +${allow.added}, deny +${deny.added})`);
+  return { ok: true, changed: true, path: file };
 }

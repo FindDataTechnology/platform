@@ -37,6 +37,7 @@
           "acp-claude-code"
         ],
         "layout": "claude-code",
+        "toolSettings": true,
         "capabilities": {
           "liveModelSwitch": true,
           "sessionCancel": true,
@@ -598,6 +599,33 @@
         "at": "2026-12-08",
         "evidence": "",
         "blocker": "install 面未登记（D4 降级）：kimi-code 的 skills/MCP/AGENTS.md 目录仅来自公开文档 2026-12-08，本机未装 kimi CLI、未 rig 装起并跑真实 turn；CLI 也没有对应的 config writer，故不挂 install facet，避免 docs 面指向写不出来的落位。execute 未登记：本机握手探针 initialize 超时；解除条件：装 kimi CLI + 补 CLI install writer + rig --run 双读数通过后再补 install/execute 段。"
+      }
+    },
+    {
+      "id": "doubao",
+      "aliases": [],
+      "execute": {
+        "adapter": "acp",
+        "names": [
+          "doubao"
+        ],
+        "layout": "instructions-file",
+        "capabilities": {
+          "liveModelSwitch": true,
+          "sessionCancel": true,
+          "streaming": true,
+          "perSessionPersona": false
+        },
+        "runtimeKnobs": [
+          "mcpStartup"
+        ]
+      },
+      "verified": {
+        "install": null,
+        "execute": "full",
+        "at": "2026-12-08",
+        "evidence": "real turn on this host (@bytedance/doubao-cli 2.39.2 `doubao acp serve`): session/prompt streamed a token and stopReason end_turn; a Write tool-call wrote a file. tide conductor dispatched 2 tasks to 2 sub-sessions each a real turn, both done attempt=1; budget cap=1 refused the 3rd with max-children-per-session. (doubao requires clientInfo.name in initialize; adapter patched additively.)",
+        "blocker": "install facet not declared: doubao registers MCP via its own CLI (`doubao mcp register`), not a config file; execute face verified on host."
       }
     }
   ]

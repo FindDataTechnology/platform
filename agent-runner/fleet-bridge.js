@@ -30,7 +30,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createMcpSatelliteHost } from "../server/mcp-satellite-host.js";
-import { FLEET_BRIDGE_SERVERS, fleetBridgeMcpRows, acpBridgeSkipReason } from "./fleet-bridge-rows.js";
+import { FLEET_BRIDGE_SERVERS, fleetBridgeMcpRows, acpBridgeSkipReason, bridgeTrimRecord } from "./fleet-bridge-rows.js";
 
 export { fleetBridgeMcpRows };
 
@@ -64,16 +64,25 @@ let lastStatus = null;
 
 /** The most recent bridge status, or null if none has been recorded yet.
  *  Merges the ACP path's skip reason (give-acp-members-fleet-tools 3.1) so the
- *  board can read "skipped: no owner" instead of a silent absence. */
+ *  board can read "skipped: no owner" instead of a silent absence, and folds
+ *  the last per-role trim (scope-fleet-bridge-by-role 2.2) so a role-trimmed
+ *  row set reads as `{trimmed:[…], reason:"not_in_face"}` rather than a
+ *  silently missing tool. */
 export function fleetBridgeLastStatus() {
   const skip = acpBridgeSkipReason();
-  if (!lastStatus && skip) return { state: "skipped", reason: skip };
+  const trim = bridgeTrimRecord();
+  if (!lastStatus && skip) {
+    return { state: "skipped", reason: skip, ...(trim ? { trim } : {}) };
+  }
   if (lastStatus && skip) {
     // The ACP lane has no bridge rows; report that as the state the board
     // reads, keeping the boot-probe verdict alongside it so bridge health is
     // not lost.
-    return { ...lastStatus, state: "skipped", acpSkip: skip };
+    return { ...lastStatus, state: "skipped", acpSkip: skip, ...(trim ? { trim } : {}) };
   }
+  if (lastStatus && trim) return { ...lastStatus, trim };
+  // No recorded status yet: a trim alone is a fact worth showing, not a state.
+  if (!lastStatus && trim) return { trim };
   return lastStatus;
 }
 
