@@ -22,7 +22,15 @@ export const TASK_FIELDS = Object.freeze({
   branch: "branch",
   fileWhitelist: "fileWhitelist",
   acceptance: "acceptance",
+  // What the card promises to hand over (tide-turn-convergence D6):
+  //   "required" — a file deliverable in the whitelist (or a branch commit);
+  //   "none"     — a Q&A task: the answer IS the deliverable, no file needed.
+  // Read by the convergence classifier, not by the gate.
+  deliverable: "deliverable",
 });
+
+export const DELIVERABLE_DECLARATIONS = Object.freeze(["required", "none"]);
+export const DEFAULT_DELIVERABLE = "required";
 
 // A task's row key is its id, not a tide identity field: the card carries
 // identity as `id` and the ledger stores it as `task_id`. It lives beside the
@@ -43,4 +51,5 @@ export const CARD_TO_LEDGER = Object.freeze({
   [TASK_FIELDS.branch]: "branch",
   [TASK_FIELDS.fileWhitelist]: "file_whitelist",
   [TASK_FIELDS.acceptance]: "acceptance",
+  [TASK_FIELDS.deliverable]: "deliverable",
 });

@@ -29,6 +29,7 @@ const CANONICAL = [
   "branch",
   "fileWhitelist",
   "acceptance",
+  "deliverable",
 ];
 
 let waveSeq = 0;
@@ -63,9 +64,9 @@ const PASS_PROBES = {
   openspecValidate: async () => ({ status: "pass" }),
 };
 
-test("5.1 TASK_FIELDS pins exactly the 8 canonical names and cannot be edited", () => {
+test("5.1 TASK_FIELDS pins exactly the 9 canonical names (incl deliverable, tide-turn-convergence) and cannot be edited", () => {
   assert.deepEqual(Object.keys(TASK_FIELDS), CANONICAL);
-  assert.equal(Object.keys(TASK_FIELDS).length, 8);
+  assert.equal(Object.keys(TASK_FIELDS).length, 9);
   // Key === value on purpose: the safe reference and the string on the wire.
   assert.deepEqual(Object.values(TASK_FIELDS), CANONICAL);
   assert.equal(Object.isFrozen(TASK_FIELDS), true);
