@@ -7,6 +7,26 @@
 export interface DraftTurnSummary {
   prompt: string;
   draft: Record<string, unknown>;
+  at?: number;
+}
+
+/** Client-side draft thread state: the only thing that accumulates across turns. */
+export interface DraftThreadState {
+  turns: DraftTurnSummary[];
+}
+
+/**
+ * The stateless bridge takes `{kind, prompt}`. The previous draft rides inside
+ * the prompt as marked machine state — no server-side session (task 1.3).
+ */
+export function draftThreadBody(state: DraftThreadState, instruction: string, kind: string): { kind: string; prompt: string } {
+  const last = state.turns.length ? state.turns[state.turns.length - 1] : null;
+  return { kind, prompt: composeDraftPrompt(instruction, last) };
+}
+
+/** Fold one completed turn into the next state without mutating the input. */
+export function withDraftTurn(state: DraftThreadState, instruction: string, draft: Record<string, unknown>, at = Date.now()): DraftThreadState {
+  return { turns: [...state.turns, { prompt: instruction, draft, at }] };
 }
 
 /** Keep the carried draft small: only the fields a refinement can act on. */
