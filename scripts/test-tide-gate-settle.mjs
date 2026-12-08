@@ -19,7 +19,6 @@ import {
   getTask,
   listTaskEvents,
 } from "../lib/wave-ledger.js";
-import { runTideGate } from "../server/tide-gate.js";
 
 function freshDb() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tide-gate-settle-"));
