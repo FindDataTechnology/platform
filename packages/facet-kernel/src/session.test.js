@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHarnessRegistry, assertAdapter } from "./harness.js";
-import { createSession, createSessionFromAdapters, resolveProviderEnv, providerEnv, NO_PROVIDER_HELP } from "./session.js";
+import { createSession, createSessionFromAdapters } from "./session.js";
 import { kernelCapabilities, kernelSummary, SUBSTRATE_ROUTES, createKernel } from "./index.js";
 
 // A minimal fake adapter that satisfies the adapter contract
