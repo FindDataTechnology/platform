@@ -2722,6 +2722,18 @@
       "toolFaceUndeclared": "Todas las {{total}} herramientas (sin declarar)",
       "toolFaceUndeclaredNoTotal": "Superficie completa (sin declarar)",
       "toolFaceReason": "Motivo: {{reason}}",
+      "runtimeProfile": "Perfil de runtime",
+      "runtimeProfileSource": {
+        "deploy": "Sobrescritura de despliegue",
+        "agent": "Declarado por el agente",
+        "pack": "Predeterminado del paquete",
+        "standard": "Predeterminado"
+      },
+      "runtimeProfileTiers": {
+        "standard": "Estándar",
+        "service-minimal": "Servicio mínimo",
+        "service-reception": "Recepción de servicio"
+      },
       "agents": "Agentes",
       "requiresGroup": "requiere el grupo {{group}}",
       "subscribe": "Suscribir e instalar",

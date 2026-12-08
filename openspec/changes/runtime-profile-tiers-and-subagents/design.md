@@ -21,10 +21,14 @@
 
 **Goals:**
 
-- 档位表与减量表成为**唯一裁量真源**：`TOOL_FACE_DROPS`、`MCP_STARTUP_CORE_NAMES`、子代理槽位都从它派生，不再有第二份清单。
-- 新增一档 = 改数据 + 一次真机对照测量，零新分支。
+- 档位表与减量表成为**唯一裁量真源**：`TOOL_FACE_DROPS`、MCP 启动集、子代理槽位都从它派生，不再有第二份清单。
+- 新增一档 = 改数据；`subagents` 槽位轴本轮交付。
 - 服务面子代理可用、可限、不可逃逸、可计量。
 - 默认零变化：不声明 → 与今天逐字节一致。
+
+**Measured-not-adopted（组合缩减轴）:**
+
+- composition / toolFace / mcpStartup 缩减已实现并真机测量（夹具见 proposal「测量夹具」与 `notes/runtime-profile-measurement.md`）：同人格同模型对照降幅 23.1MB（唯一真实回包稳态；错误路径峰值差 26.4 / 稳态差 28.8MB），全部 <60MB 门；runner A2A 路径无就绪分段改善信号。该缩减**不作为本轮交付承诺**；代码与档位表保留在 `standard` 默认之后、逐字节等价不变。重启采纳需健康上游复测达标后另立。
 
 **Non-Goals:**
 
@@ -35,7 +39,7 @@
 
 ## Decisions
 
-### D1 · 档位 = 对标准组合的四轴缩减，落一份 JSON 数据 + 各 harness 的旋钮清单
+### D1 · 档位 = 四轴字段落一份 JSON 数据 + 各 harness 的旋钮清单（组合缩减轴 measured-not-adopted）
 
 ```
 lib/runtime-profiles.json            ← 档位表（version, tiers[]）
@@ -46,6 +50,8 @@ lib/runtime-profiles.json            ← 档位表（version, tiers[]）
              subagents:   0..8 }
 lib/harness-catalog.json             ← 每个 execute facet 增 runtimeKnobs
 ```
+
+四轴字段在数据层保留；本轮交付主张只落在 `subagents` 轴。`composition` / `toolFace` / `mcpStartup` 缩减已实现并真机测量，降幅未达 60MB 门、就绪无改善，标 measured-not-adopted（见 Goals 段与测量夹具），不承诺为本轮交付能力。代码不删：`standard` 档四轴取现状常量、物化产物逐字节等价。
 
 `composition` 的两档**不是新写一份 33 行 YAML**：`minimal` 是「对 `standardCompositionRows()` 的一张 disable 清单」。理由：如果 minimal 是独立文件，它会随上游 dsh 行名漂移而腐化，且没人能说出它比 standard 少了什么；用 disable 表则差异在数据里可见，且上游增行时 minimal 自动继承（要裁的话加一行到表里）。
 
@@ -104,7 +110,7 @@ runner 的 `tasks` 登记表是**内存态且按 agentKey**，不承载历史；
 
 | 风险 | 缓解 |
 |---|---|
-| **minimal 档实测省不了多少 RSS** → 一套配置语言白造 | tasks 的第一个门就是真机对照测量；不达标则档位部分降级（只保留 `subagents` 轴，组合缩减撤回），proposal 已写明这条撤回条件 |
+| **minimal 档实测省不了多少 RSS** → 一套配置语言白造 | 已按测量门真机对照：降幅 23.1MB（错误路径 26.4/28.8MB）<60MB、就绪无改善，组合缩减轴撤回、只保留 `subagents` 轴；代码与档位表保留在 standard 默认之后，默认逐字节等价不变 |
 | disable 表随上游行名漂移而静默失效（行名改了就裁不掉，且不报错） | 物化时校验 disable 的每一行在上游组合里**存在**；不存在则 warn（软）+ 合同探针（硬）。这条比"裁对了"更值得测，因为失败方向是**多开能力**，不是少开 |
 | 子代理成为工具面逃逸口（安全） | `serving-subagent-lane` 的"子集"要求 + 合同：对 chat 面 agent 派发子代理后断言其工具面仍无 bash/fs |
 | 父行与子行的 token 双算或漏算 | 双读数判据（Σ子行 + 父行 = 词元真数）；父行改为"只算父会话自身"是行为变更，需回归既有 fan-out 场景 |
@@ -114,11 +120,11 @@ runner 的 `tasks` 登记表是**内存态且按 agentKey**，不承载历史；
 
 ## Migration Plan
 
-1. 先落**测量**（tasks 门 1）：同一 agent，`standard` vs 候选 minimal，量 RSS / 就绪分段 / MCP 数。不达标 → 停，只保留子代理轴。
+1. **测量门（已完成，未达门）**：同一 agent，`standard` vs 候选 minimal，量 RSS / 就绪分段 / MCP 数。实测降幅 <60MB、就绪无改善 → 组合缩减轴撤回，只保留子代理轴；读数见 `notes/runtime-profile-measurement.md`。
 2. `runtime-profiles.json` + `runtimeKnobs` + 读面：全加、默认 `standard`，**无行为变化**即可先上。
 3. 子代理轴（`subagents`）接线：默认值保持上游 8 → 改为档位值（`standard` 档 = 8，逐字节等价）。
-4. 子会话计量（独立于档位，可先做）：这一项本身就是价值，且是验收其余部分的前提。
-5. 服务面首次用档位：挑一个接待类 pack（`finddata-facade` 一类）声明 `service-reception`，真机看工具面与内存。
+4. 子会话计量（独立于档位，可先做）：这一项本身就是价值，且是验收其余部分的前提。runner A2A 路径挂钩另立 `subagent-metering-runner-hook`。
+5. 接待档 `service-reception` 真机验收：**不在本轮交付**（依赖被撤的组合缩减轴；待组合轴复测达标或接待面单独立项后再做）。
 6. 回滚：所有档位降到 `standard` 即回到今天；`runtime-profiles.json` 可整体置空（空表 = 只有 standard）。
 
 ## 已裁定的两个岔口（原 Open Questions）
@@ -126,3 +132,5 @@ runner 的 `tasks` 登记表是**内存态且按 agentKey**，不承载历史；
 **D8 · v1 子代理只开模型面，不开人格白名单。** 子代理 = 同人格、可选更便宜的模型。`agentPreset`/`allowedAgentPresets` 的面不暴露给服务面。理由：人格白名单要多一层准入与一组 preset 引用校验，而"用便宜模型跑一次性子活"已经是 token 消耗的主要杠杆；人格另立一个 change 再说。档位数据因此写成 `subagents: { max: N, models: [...] }`，`models` 省略 = 跟随父模型。
 
 **D9 · `mcpStartup: core` 只声明"模式"，核心集仍归部署配置。** 档位数据给的是 `core | all` 这个模式，**哪几个 server 属于核心**是由该部署实际装了什么决定的（不同包核心集不同），因此核心集继续由部署配置（现 `MCP_STARTUP_CORE`）给出，档位不复制那份清单。单一是"核心集"的单一来源，档位只是选择使用它。
+
+**D9b · 就绪后补挂 deferred server 移出本 change。** core 档「就绪后把非核心 server 补挂进运行中子代理」的后挂载分段不在本 change 计分：cell 路径既有 deferred 轮（`deferredTier` 二次写 + 重启/热替换 + 重读 registry），runner/compose 路径缺同语义的就绪后交付阶段。该能力由新 proposal `deferred-mcp-mount-after-ready`（`openspec/changes/deferred-mcp-mount-after-ready/`）承接，本轮只落 proposal + specs，不实现代码。本 change 的 core 轴只保证离线启动集过滤，all 档逐字节等价。

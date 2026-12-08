@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-12-08
+goal: 让 core 档在就绪后把 deferred 的其余 MCP server 补挂进运行中的子代理，复用既有 deferred 轮，不在本 change 内造新机制

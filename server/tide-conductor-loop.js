@@ -14,6 +14,8 @@
 
 import { runConductorRound } from "./tide-conductor.js";
 import { listWaves, getWaveLedger, sessionBudgetLimits } from "../lib/wave-ledger.js";
+import { HEARTBEAT_MS, LEASE_MS } from "../lib/turn-claim.js";
+import { assertLeaseInvariant } from "./tide-lease-invariant.js";
 
 /**
  * @param {object} o
@@ -35,8 +37,11 @@ export function startConductorLoop({
   log = console,
   limits = sessionBudgetLimits(),
   cwd = null,
+  heartbeatMs = HEARTBEAT_MS,
+  leaseMs = LEASE_MS,
 } = {}) {
   if (typeof runners !== "function") throw new Error("TIDE_LOOP_RUNNERS_REQUIRED");
+  assertLeaseInvariant({ leaseMs, heartbeatMs });
   let busy = false;
   let timer = null;
 
@@ -67,7 +72,7 @@ export function startConductorLoop({
             managerRunner: pair.managerRunner,
             workerRunner: pair.workerRunner,
             cwd: pair.cwd ?? cwd,
-            heartbeatMs: 0,
+            heartbeatMs,
             limits,
           }));
         } catch (e) {

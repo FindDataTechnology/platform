@@ -401,3 +401,31 @@ test("HTTP: projection token timing-safe, write gate errors map to status+code",
     server.close();
   }
 });
+
+// pack-face-references 4.2/4.4: a same-name aggregated face coexists with its
+// backend server as two labelled entries; the face never overwrites the server.
+test("catalogMcpEntries: same-name face and server coexist, each labelled", () => {
+  const store = freshStore();
+  store.upsertMcpServer({
+    actor: "op@x",
+    source: "migration",
+    entry: { ...MCP_ENTRY, id: "/quant", display_name: "Quant", num_tools: 1, tool_list: [{ name: "t1", description: "t1" }] },
+  });
+  const face = {
+    name: "quant",
+    path: "virtual-quant",
+    members: ["fd-quant"],
+    aliases: ["a1", "a2"],
+    endpoint: "https://mcp.example.test/virtual/quant/mcp",
+  };
+  const entries = store.catalogMcpEntries({ faceEntries: [face] });
+  assert.equal(entries.length, 2);
+  const server = entries.find((e) => e.name === "quant" && e.kind === undefined);
+  const faceRow = entries.find((e) => e.kind === "face");
+  assert.ok(server, "backend server entry remains");
+  assert.ok(faceRow, "aggregated face entry present");
+  assert.deepEqual(faceRow.members, ["fd-quant"]);
+  assert.equal(faceRow.aliasCount, 2);
+  assert.equal(faceRow.configTemplate.url, "https://mcp.example.test/virtual/quant/mcp");
+  assert.equal(server.configTemplate.url, "https://mcp.example.test/quant/mcp");
+});

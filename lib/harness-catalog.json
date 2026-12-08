@@ -172,9 +172,9 @@
       "verified": {
         "install": "full",
         "execute": null,
-        "at": "2026-12-02",
+        "at": "2026-12-08",
         "evidence": "rig --gui (ego-browser Z.ai session): @wormw/zcode-cli 4.0.0 + anthropic-messages provider (router sk; the OpenAI-chat /v1/responses SSE path stalls) + features.mcp + mcp.servers in ~/.zcode/cli/config.json; real turn 双读数 0.7=0.7",
-        "blocker": null
+        "blocker": "execute 未登记（2026-12-08 GitHub/npm 核实）：主适配器 william0wang/zcode-acp（TypeScript, 113★, pushed 2026-12-08, CI 活跃；bridge `zcode app-server --stdio` 到 ACP，session/update 与 permission 通道齐备）；另有三个早期分叉 panudetjt/zcode-serve-acp（TS, 0★, 2026-12-06, 1 issue）、jpalmae/zcode-acp（Rust, 1★, 2026-11-26, 3 issues）、wayangm/zcode-acp（JS, 0★, 2026-11-07）；npm @wormw/zcode-cli 4.0.0-mirror.4 镜像无 ACP stdio 入口。本机缺 zcode app-server binary，未完成 rig 真 turn 双读数，install=full 不推定 execute；解除条件：装 zcode app-server + rig --run 双读数通过后登记 execute。"
       }
     },
     {
@@ -262,9 +262,9 @@
       },
       "verified": {
         "install": "full",
-        "execute": null,
-        "at": "2026-12-02",
-        "evidence": "rig: facet wire bridge (Gemini generateContent → OpenAI) + async turn spawn; 双读数 turn=0.7% direct=0.7",
+        "execute": "full",
+        "at": "2026-12-08",
+        "evidence": "run1: marker=0.7% direct=0.7 match=true http=- upstream=false (CPI_YOY @ 2024-02-01; model=deepseek-v4.1-flash endpoint=https://router.finddatatech.cloud)",
         "blocker": null
       }
     },
@@ -332,9 +332,9 @@
       },
       "verified": {
         "install": "full",
-        "execute": null,
+        "execute": "full",
         "at": "2026-12-08",
-        "evidence": "ACP handshake probe 2026-12-08: initialize+session/new OK protocol v1 (full turn pending credential; see evidence/acp-handshake-probe.json)",
+        "evidence": "run1: marker=0.7% direct=0.7 match=true http=- upstream=false (CPI_YOY @ 2024-02-01; model=deepseek-v4.1-flash endpoint=https://router.finddatatech.cloud)",
         "blocker": null
       }
     },
@@ -380,9 +380,9 @@
       },
       "verified": {
         "install": "full",
-        "execute": null,
+        "execute": "full",
         "at": "2026-12-08",
-        "evidence": "ACP handshake probe 2026-12-08: initialize+session/new OK protocol v1 (full turn pending credential; see evidence/acp-handshake-probe.json)",
+        "evidence": "run1: marker=0.7 direct=0.7 match=true http=- upstream=false (CPI_YOY @ 2024-02-01; model=deepseek-v4.1-flash endpoint=https://router.finddatatech.cloud)",
         "blocker": null
       }
     },
@@ -426,7 +426,7 @@
         "execute": null,
         "at": "2026-12-08",
         "evidence": "ACP handshake probe 2026-12-08: initialize+session/new OK protocol v1 (full turn pending credential; see evidence/acp-handshake-probe.json)",
-        "blocker": null
+        "blocker": "BLOCKED_TURN（2026-12-08 rig；model=deepseek-v4.1-flash endpoint=https://router.finddatatech.cloud；attempts=2）：两次 turn 均无 FACET_VERIFY_VALUE 标记，进程超时退出（无 stdout/stderr 尾部），OpenAI-chat 透传代理未回模型响应。install=full 不推定 execute；解除条件：代理链路恢复后 rig --run 双读数通过。"
       }
     },
     {
@@ -468,9 +468,9 @@
       "verified": {
         "install": "full",
         "execute": null,
-        "at": "2026-12-02",
+        "at": "2026-12-08",
         "evidence": "rig (local pi 0.80.10 + CI pi 1.7.0): real turn 双读数 turn=0.7% direct=0.7; pi >=1.x MCP config now written as {mcpServers:{...}} (flat map mirrored for older pi); proxy deep-sanitizes messages/tool results and retries on socket reset",
-        "blocker": null
+        "blocker": "BLOCKED_TURN（2026-12-08 rig；model=deepseek-v4.1-flash endpoint=https://router.finddatatech.cloud；attempts=2）：两次 turn 退出码 1，尾部 `403: {\"message\":\"terminated\"}`——OpenAI-chat 透传代理被边缘 WAF 终止。execute 不推定；解除条件：代理/WAF 放行后 rig --run 双读数通过。"
       }
     },
     {
@@ -495,11 +495,11 @@
       },
       "execute": null,
       "verified": {
-        "install": "full",
+        "install": null,
         "execute": null,
         "at": "2026-12-08",
-        "evidence": "official compat matrix 2026-12-08: ACP bridge (session routing/streaming ok) but per-session mcpServers UNSUPPORTED — MCP lives in gateway config; handshake probe on this host failed on gateway token (expected: no gateway configured)",
-        "blocker": "openclaw acp is a gateway bridge that ignores session/new mcpServers — our runner mounts pack MCP creds per session; registering execute would silently drop the pack's tools. Candidate: gateway-level MCP injection is a separate design."
+        "evidence": "official compat matrix 2026-12-08: ACP bridge (session routing/streaming ok) but per-session mcpServers UNSUPPORTED — MCP lives in gateway config; handshake probe on this host failed on gateway token (expected: no gateway configured). No local rig install/turn replay on this host, so install is not marked full.",
+        "blocker": "install 未登记：仅有官方兼容矩阵与本机握手探针（网关 token 缺失，属预期内），未在本机 rig 装起并跑真实 turn，install=full 不推定。execute 未登记：openclaw acp is a gateway bridge that ignores session/new mcpServers — our runner mounts pack MCP creds per session; registering execute would silently drop the pack's tools. Candidate: gateway-level MCP injection is a separate design."
       }
     },
     {
@@ -539,9 +539,9 @@
       },
       "verified": {
         "install": "full",
-        "execute": null,
+        "execute": "full",
         "at": "2026-12-08",
-        "evidence": "ACP handshake probe 2026-12-08: initialize+session/new OK protocol v1 (full turn pending credential; see evidence/acp-handshake-probe.json)",
+        "evidence": "run1: marker=0.7% direct=0.7 match=true http=- upstream=false (CPI_YOY @ 2024-02-01; model=deepseek-v4.1-flash endpoint=https://router.finddatatech.cloud)",
         "blocker": null
       }
     },
@@ -570,28 +570,13 @@
         "execute": null,
         "at": "2026-12-02",
         "evidence": "official trae-agent (uv/py3.12) + allow_mcp_servers + facet MCP schema-normalizing proxy; real turn called read_series and printed 0.7%",
-        "blocker": null
+        "blocker": "execute 未登记（2026-12-08 核实）：无官方 ACP 适配器——GitHub/npm 检索仅见第三方 traex provider 镜像 @dsh-enhanced/traex-acp-provider、@dsh-ray/traex-acp-provider，非 Trae 官方通道；本机未装 trae CLI，无法 rig 真 turn 双读数。install 面已真跑验证，但 install.verified=full 不推定 execute。"
       }
     },
     {
       "id": "kimi",
       "aliases": [],
-      "install": {
-        "skillsDir": "~/.kimi-code/skills",
-        "mcpFile": "~/.kimi-code/config.toml",
-        "projectMcpFile": null,
-        "marketplace": false,
-        "llmConfig": "config-only",
-        "mcpShape": {
-          "format": "toml",
-          "container": [
-            "mcp_servers"
-          ],
-          "urlKey": "url",
-          "declaresType": false
-        },
-        "instructionsFile": "~/.kimi-code/AGENTS.md"
-      },
+      "install": null,
       "execute": {
         "adapter": "acp",
         "names": [
@@ -613,7 +598,7 @@
         "execute": null,
         "at": "2026-12-08",
         "evidence": "",
-        "blocker": "install facet declared from public docs 2026-12-08 (kimi-code repo skills.md/agents.md); not yet rig-verified on this host"
+        "blocker": "install 面未登记（D4 降级）：kimi-code 的 skills/MCP/AGENTS.md 目录仅来自公开文档 2026-12-08，本机未装 kimi CLI、未 rig 装起并跑真实 turn；CLI 也没有对应的 config writer，故不挂 install facet，避免 docs 面指向写不出来的落位。execute 未登记：本机握手探针 initialize 超时；解除条件：装 kimi CLI + 补 CLI install writer + rig --run 双读数通过后再补 install/execute 段。"
       }
     },
     {

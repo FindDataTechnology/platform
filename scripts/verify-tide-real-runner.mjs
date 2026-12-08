@@ -4,6 +4,7 @@
 // the DB claim, and stale reaping re-dispatch bumps attempt.
 //
 // Requires a local `claude-code-acp` install (default /tmp/tide-acp/node_modules/.bin)
+// (real-machine acceptance, not a unit shard: see scripts/verify-*.mjs convention)
 // and a logged-in Claude Code. No repo files are modified.
 import assert from "node:assert/strict";
 import fs from "node:fs";

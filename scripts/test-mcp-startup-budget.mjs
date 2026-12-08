@@ -267,3 +267,42 @@ test("every server/ writeMcpPatch call is on the deferred tier", () => {
   }
   assert.deepEqual(offenders, [], `these run on a live runtime but do not pass deferredTier: ${offenders.join(", ")}`);
 });
+
+// 2026-12-08, cell 3fdc: fd-commitment-registry's handshake measured
+// 1.57/1.57/2.95s against the 4s non-core remote budget, and the client's
+// close-unconfirmed path then kept it disconnected for the child's whole life.
+// The pin raises THAT server only; the other 25 entries in the same patch keep
+// exactly the budget they had.
+test("budget pin: only fd-commitment-registry moves to 15s", async () => {
+  const home = mkdtempSync(join(tmpdir(), "mcp-budget-pin-"));
+  const others = Array.from({ length: 25 }, (_, i) => `svc-${String(i + 1).padStart(2, "0")}`);
+  const mcpServers = Object.fromEntries(others.map((n) => [n, { url: `http://127.0.0.1:9/${n}` }]));
+  mcpServers["fd-commitment-registry"] = { url: "http://127.0.0.1:9/fd-commitment-registry/mcp" };
+  writeFileSync(join(home, "mcp.json"), JSON.stringify({ mcpServers }), "utf8");
+  const saved = {};
+  for (const k of ["DB_PATH", "PLATFORM_DATA_DIR", "MCP_REMOTE_STARTUP_TIMEOUT_MS"]) {
+    saved[k] = process.env[k];
+    delete process.env[k];
+  }
+  process.env.DB_PATH = join(home, "app.db");
+  process.env.PLATFORM_DATA_DIR = home;
+  try {
+    const mod = await import(`${pathToFileURL(join(REPO_ROOT, "dsh-profile.js")).href}?pin=${Math.random()}`);
+    const { patchPath } = await mod.writeMcpPatch({
+      dirs: { dshHome: home, mcpConfig: join(home, "mcp.json") },
+      returnEntries: true,
+    });
+    const yaml = (await import("js-yaml")).default;
+    const entries = yaml.load(readFileSync(patchPath, "utf8"))[0].insert;
+    const byName = Object.fromEntries(entries.map((e) => [e.config.serverName, e.config]));
+    assert.equal(entries.length, 26);
+    assert.equal(byName["fd-commitment-registry"].startupTimeoutMs, 15000);
+    const moved = others.filter((n) => byName[n].startupTimeoutMs !== 4000);
+    assert.deepEqual(moved, [], `the pin leaked onto: ${moved.join(", ")}`);
+  } finally {
+    for (const k of Object.keys(saved)) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+  }
+});

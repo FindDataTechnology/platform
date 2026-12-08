@@ -2722,6 +2722,18 @@
       "toolFaceUndeclared": "全量 {{total}} 工具（未声明）",
       "toolFaceUndeclaredNoTotal": "全量工具面（未声明）",
       "toolFaceReason": "作者理由：{{reason}}",
+      "runtimeProfile": "运行时档位",
+      "runtimeProfileSource": {
+        "deploy": "部署覆盖",
+        "agent": "角色声明",
+        "pack": "包默认",
+        "standard": "默认"
+      },
+      "runtimeProfileTiers": {
+        "standard": "标准",
+        "service-minimal": "服务精简",
+        "service-reception": "接待档"
+      },
       "agents": "角色",
       "requiresGroup": "需要组 {{group}}",
       "cluster": {

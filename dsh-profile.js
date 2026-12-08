@@ -27,6 +27,8 @@ import { fileURLToPath } from "node:url";
 import yaml from "js-yaml";
 import { atomicWriteTextSync, atomicWriteTextIfChanged, normalizeBaseUrl } from "./lib/persistence.js";
 import { effectiveMcpTools } from "./lib/pack-manifest.js";
+import { subagentHostConfig } from "./lib/subagent-policy.js";
+import { packPersonas, mcpPatchPathFromEnv } from "./lib/pack-face.js";
 import { findRouteExclusivityViolations, throwRouteViolations } from "./lib/llm-route-exclusivity.js";
 import { applyRouteExceptions, loadRouteExceptions } from "./lib/route-exceptions.js";
 import { effectiveRows, ledgerFromPlan } from "./lib/fleet-plugin-rows.js";
@@ -718,7 +720,12 @@ export function buildScrubbedEnv() {
 // the plugin's default reconnect (500ms→30s backoff, 10 attempts) covers an OC
 // runtime that boots in parallel with server.js (no host-side retry needed).
 const PROFILE_NAME = process.env.DSH_PROFILE || "platform";
-const MCP_PATCH_PATH = join(DSH_HOME, "profiles", PROFILE_NAME, "mcp.patch.yml");
+const MCP_PATCH_PATH = mcpPatchPathFromEnv();
+// Read-only accessor for callers that verify what the child will actually see
+// (pack install's mcpRoster self-check needs the exact path the composer uses).
+export function mcpPatchPath() {
+  return MCP_PATCH_PATH;
+}
 
 // ── DSH home bootstrap ───────────────────────────────────────────────────────
 // A hosted cell gets a FRESH DSH_HOME per user, so nothing about the profile
@@ -1075,6 +1082,15 @@ const MCP_STARTUP_TIMEOUT_DEFAULT_MS = 1500;
 // covers.
 const MCP_REMOTE_STARTUP_TIMEOUT_DEFAULT_MS = 4000;
 const MCP_CORE_REMOTE_STARTUP_TIMEOUT_DEFAULT_MS = 15000;
+// Per-server budget pins: a server whose measured cold start does not fit the
+// 4s ready budget AND whose absence is a functional outage (a pack's face
+// calls it) gets the core budget instead. Deliberately a lookup table, not a
+// rule — every server not named here keeps the tier budget it already had.
+const MCP_STARTUP_BUDGET_PINS = Object.freeze({
+  // 2026-12-08, cell 3fdc: handshake 1.57/1.57/2.95s, 4s budget, and the
+  // client's close-unconfirmed path dropped it for the child's whole life.
+  "fd-commitment-registry": 15000,
+});
 // Reconnect policy for every remote entry. maxAttempts 200 at a 30s ceiling is
 // ~100 minutes of coverage — long enough that a gateway hiccup or a
 // saturated startup window cannot permanently unregister a healthy server,
@@ -1164,6 +1180,19 @@ function applyMcpStartupBudget(entries, { deferredTier = false } = {}) {
       }
     } else if (e.config.startupTimeoutMs === undefined) {
       e.config.startupTimeoutMs = mcpStartupBudget(process.env, remote, remote && core.has(e.config.serverName));
+    }
+    // Measured cold start, not a theory: on cell 3fdc (2026-12-08) the
+    // fd-commitment-registry endpoint answered 200 in 0.48–2.00s per call and
+    // 1.57–2.95s for the full initialize→initialized→tools/list handshake,
+    // while this entry carried the 4s READY budget. The server is what the
+    // installed pack's face calls, so "not ready in 4s" is a functional outage,
+    // not a ready-barrier trade-off — and the client's close-unconfirmed path
+    // (see patches/dsh-mcp-client-*.patch) then ended it for good. Raise only:
+    // an operator's larger explicit value still wins, and every other server
+    // keeps the budget it had.
+    const pinned = MCP_STARTUP_BUDGET_PINS[e.config.serverName];
+    if (pinned !== undefined && (e.config.startupTimeoutMs === undefined || e.config.startupTimeoutMs < pinned)) {
+      e.config.startupTimeoutMs = pinned;
     }
     // A remote entry's 4s budget is a READY deadline, not an availability
     // deadline: under fan-out it is expected to time out on healthy servers.
@@ -1568,7 +1597,7 @@ export function writeMcpPatch(opts = {}) {
   sharedPatchChain = run.then(() => {}, () => {});
   return run;
 }
-async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false, returnRawEntries = false, dryRun = false, coreOnly = false, deferredTier = false, composeCache = null, activePresets = null, streamingPresets = null } = {}) {
+async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = null, agentPreset = null, noOverlay = false, workspace = null, enrichmentEnabled = true, dirs = null, returnEntries = false, returnRawEntries = false, dryRun = false, coreOnly = false, deferredTier = false, composeCache = null, activePresets = null, streamingPresets = null, presetPriorities = null } = {}) {
   // `dirs` re-aims this writer at a private home — the same contract every
   // other writer here honors through targetPaths (settings/credentials/
   // presets/tool-filter/overlay). It is not cosmetic: without it the path
@@ -1945,7 +1974,7 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
     // references, budgeted. Replacing the subtractive focus block here is what
     // removes the shared-cell last-writer-wins race: a preset switch unions
     // its private set instead of keeping only its own. Off never reaches here.
-    await composeScopedServers({ servers, mcpJsonServers, scope, defaultPreset: agentPreset, activePresets, streamingPresets, catalogView });
+    await composeScopedServers({ servers, mcpJsonServers, scope, defaultPreset: agentPreset, activePresets, streamingPresets, presetPriorities, catalogView });
   } else if (scope.packId || scope.source === "custom") {
     // The available-server map AFTER availability/group/credential filtering
     // but BEFORE the focus keep-set drops names — additions may only restore
@@ -2063,7 +2092,11 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
       }
       const byPreset = {};
       for (const installed of db.listInstalledPacks()) {
-        for (const agent of installed.manifest?.agents ?? []) {
+        // packPersonas: a persona-less market-solution pack (MCP servers +
+        // skills, no `agents`) contributes its single pack face here — without
+        // it byPreset stays empty and every session of that pack falls back to
+        // the deployment default's face (onboard-commitment-market-solution 1.5).
+        for (const agent of packPersonas(installed)) {
           if (!agent?.id) continue;
           const tools = effectiveMcpTools(installed.manifest, agent);
           // The user's "Full tool surface" marker removes the server from
@@ -2224,9 +2257,22 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
   // removed. Absent = no filter = full surface (up to the operator face below).
   if (topLevelTools) for (const name of overrides) delete topLevelTools[name];
   const cappedTools = capByOperatorFace(topLevelTools, Object.keys(servers));
+  // Degradation input for the closed-world guard (D6): the shared baseline of
+  // THIS composition — every connected server not declared cell/tenant. Only
+  // scope mode records it; off keeps the pre-change doc byte-for-byte.
+  const scopeMode = mcpScopeMode();
+  const scopeShared = scopeMode !== "off"
+    ? Object.keys(servers).filter((name) => {
+        const s = servers[name]?.mcpScope;
+        return s !== "cell" && s !== "tenant";
+      })
+    : null;
   writeToolFilterPatch(
     personaFaces?.byPreset ? { mcpTools: cappedTools, byPreset: personaFaces.byPreset } : cappedTools,
-    { denyTools: scope.publicFacing ? PUBLIC_FACING_DENIED_TOOLS : null },
+    {
+      denyTools: scope.publicFacing ? PUBLIC_FACING_DENIED_TOOLS : null,
+      ...(scopeShared ? { scope: { mode: scopeMode, shared: scopeShared } } : {}),
+    },
   );
 
   // Tool description overlay (add-tool-description-enrichment D1): curated
@@ -2791,7 +2837,7 @@ export function unionToolFaces(focused, byPreset) {
   return Object.keys(plain).length ? plain : null;
 }
 
-export function writeToolFilterPatch(mcpTools, { dirs = null, denyTools = null } = {}) {
+export function writeToolFilterPatch(mcpTools, { dirs = null, denyTools = null, scope = null } = {}) {
   const profileDir = dirs
     ? join(dirs.dshHome, "profiles", dirs.profileName || "platform")
     : dirname(MCP_PATCH_PATH);
@@ -2827,6 +2873,16 @@ export function writeToolFilterPatch(mcpTools, { dirs = null, denyTools = null }
   // pre-change composition is byte-for-byte).
   if (Array.isArray(denyTools) && denyTools.length) {
     doc.denyTools = [...new Set(denyTools.filter((n) => typeof n === "string" && n.trim()))].sort();
+  }
+  // Closed-world shared baseline (cell-mcp-scoped-isolation D6): in scope mode
+  // the guard may have to degrade (unreadable face / failed install) and it can
+  // then still tell shared from private — shared stays callable, every other
+  // server is denied. Off never carries the section (byte-identical doc).
+  if (scope && Array.isArray(scope.shared)) {
+    doc.scope = {
+      mode: scope.mode === "tenant" ? "tenant" : "cell",
+      shared: [...new Set(scope.shared.filter((n) => typeof n === "string" && n.trim()).map((n) => n.trim()))].sort(),
+    };
   }
   atomicWriteTextIfChanged(join(profileDir, TOOL_FILTER_FILE), JSON.stringify(doc, null, 2) + "\n");
   try {
@@ -3147,7 +3203,7 @@ export function streamingPresetIdsOf(ctx) {
 // before this runs, and overlay add only restores from that filtered
 // universe). Budget prunes private only, deterministically. Off callers never
 // reach this function — their focus block stays byte-identical.
-async function composeScopedServers({ servers, mcpJsonServers, scope, defaultPreset, activePresets, streamingPresets, catalogView = null }) {
+async function composeScopedServers({ servers, mcpJsonServers, scope, defaultPreset, activePresets, streamingPresets = null, presetPriorities = null, catalogView = null }) {
   const streaming = new Set(Array.isArray(streamingPresets) ? streamingPresets : []);
   const available = { ...servers };
   // Baseline first, so a baseline name that a preset also references never
@@ -3169,6 +3225,15 @@ async function composeScopedServers({ servers, mcpJsonServers, scope, defaultPre
   // Active presets: the deployment default plus each live session's parked
   // preset. A failed derivation must not widen the surface — skip that preset.
   const presets = [...new Set([...(Array.isArray(activePresets) ? activePresets : []), defaultPreset].filter(Boolean))];
+  // Budget priority tiers (D5, task 4.2): an explicit tier from the caller
+  // (running/streaming session = 3) wins; otherwise the deployment default is
+  // 2 and every other active preset is 1. Inactive presets are not in the
+  // candidate set at all. Equal tiers break by name inside the budget.
+  const presetTier = (preset) => {
+    const explicit = Number(presetPriorities?.[preset]);
+    if (Number.isFinite(explicit)) return explicit;
+    return preset === defaultPreset ? 2 : 1;
+  };
   const privateKeep = new Set();
   const priorities = {};
   // Full mode (no default preset) is entitled to the whole private surface.
@@ -3192,7 +3257,7 @@ async function composeScopedServers({ servers, mcpJsonServers, scope, defaultPre
       privateKeep.add(name);
       // A session with an open turn outranks the deployment default; the
       // rest tie and the budget's own name order breaks ties.
-      const priority = streaming.has(preset) ? 3 : preset === defaultPreset ? 2 : 1;
+      const priority = streaming.has(preset) ? 3 : presetTier(preset);
       priorities[name] = Math.max(priorities[name] ?? 0, priority);
     }
   }
@@ -3384,7 +3449,9 @@ export async function resolvePersona(presetId, { catalogView = null } = {}) {
     console.warn(`[dsh-profile] preset '${entry.id}' names pack '${entry.packId}' which is not installed; composing full`);
     return null;
   }
-  const agent = (installed.manifest.agents ?? []).find((a) => a?.id === entry.id) ?? null;
+  // packPersonas: a persona-less pack's implicit face resolves here too, so
+  // selecting the pack preset reaches its own mcpServers (1.5).
+  const agent = packPersonas(installed).find((a) => a?.id === entry.id) ?? null;
   return { source: "pack", catalogId: entry.id, packId: entry.packId, packName: installed.name ?? entry.packId, manifest: installed.manifest, agent };
 }
 
@@ -3921,7 +3988,7 @@ export async function isPackPersonaPreset(id) {
     const db = await import("./db.js");
     if (!db.isDbReady()) return false;
     for (const installed of db.listInstalledPacks()) {
-      for (const agent of installed.manifest?.agents ?? []) {
+      for (const agent of packPersonas(installed)) {
         if (agent?.id && rosterPresetId(agent.id) === target) return true;
       }
     }
@@ -3993,7 +4060,9 @@ export function faceForPresetFromPacks(installedPacks, presetId) {
   for (const installed of installedPacks) {
     const manifest = installed?.manifest;
     if (!manifest) continue;
-    for (const agent of manifest.agents ?? []) {
+    // packPersonas so a persona-less pack's face is answerable by its own
+    // preset id (was: `manifest.agents ?? []` ⇒ null ⇒ no trim, no byPreset).
+    for (const agent of packPersonas(installed)) {
       if (!agent?.id) continue;
       if (rosterPresetId(agent.id) !== want) continue;
       matched = true;
@@ -4794,10 +4863,12 @@ export function composeRuntimeProfilePatch(tier, { upstreamRowIds = upstreamComp
     for (const id of keep) byId.set(id, { id, disabled: true });
   }
   const stdMax = standardSubagentSlots();
-  if (resolved.subagents.max !== stdMax) {
+  const hostConfig = subagentHostConfig(resolved.id);
+  const changed = resolved.subagents.max !== stdMax || hostConfig.maxDepth != null;
+  if (changed) {
     const existing = byId.get("subagent");
-    if (existing) existing.config = { maxActiveSubagents: resolved.subagents.max };
-    else byId.set("subagent", { id: "subagent", config: { maxActiveSubagents: resolved.subagents.max } });
+    if (existing) existing.config = hostConfig;
+    else byId.set("subagent", { id: "subagent", config: hostConfig });
   }
   const rows = [...byId.values()];
   return rows.length ? rows : null;

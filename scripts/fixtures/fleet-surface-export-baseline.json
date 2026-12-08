@@ -1,5 +1,6 @@
 {
   "./server/routes/fleets-db.js": [
+    "ATTRIBUTABLE_TARGET_KINDS",
     "DEFAULT_DECISION_POLICY",
     "DEFAULT_DELEGATION_POLICY",
     "DELEGATION_CATEGORIES",
@@ -14,6 +15,7 @@
     "delegationToMandate",
     "enabledForOpsMode",
     "getFleetDatabase",
+    "isAttributableTargetKind",
     "isPersonaBackedTargetKind",
     "legacyFieldsFromOps",
     "mandateToBlob",
@@ -28,8 +30,10 @@
     "createFleetRoutes",
     "dispatchTargetRunnable",
     "fleetPluginsForView",
+    "memberAgentPath",
     "memoryCharterForTest",
     "mergeOwnerOverview",
+    "ownerInventoryEmail",
     "resolveFleetTarget",
     "servingPathFromEntryUrl"
   ],

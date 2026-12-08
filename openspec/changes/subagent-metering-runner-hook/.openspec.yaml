@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-12-08
+goal: 把 runner A2A 路径的子会话回合纳入与 cell 路径同一套子会话计量：上报归属键、平台落 subagent_usage_events、父行不并子 token，并通过双读数真机对账

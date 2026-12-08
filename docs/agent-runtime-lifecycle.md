@@ -51,6 +51,7 @@ reason is named — `[config-apply] <dimension> → <surface> (<reason>)`).
 | persona / agent preset | `restart:preset` on the cell; `live:preset/set-park` only where `persona-parkable` | cell skills face is one process-level patch, so a parked persona would leak skills; the runner's per-member home can park |
 | workspace / cwd | `restart:cwd` | no per-session working directory exists |
 | skills patch | `restart:skills` | skills-patch hot-swap unverified — conservative |
+| runtime tier (runtime profile) | `restart:runtime-profile` | the tier recomposes the process-level tool face, MCP startup set and subagent pool; no hot-swap surface exists |
 | plugin bundle layer | `live:plugins/set_enabled` | plugin-manager toggle + reload |
 
 The persona row is the one remaining frequent restart; making it live needs a verified

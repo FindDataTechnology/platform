@@ -468,6 +468,17 @@ class PlatformSdkServer extends HarnessSdkJsonRpcServer {
   // direct tools/call through the gateway returning data) yet reported
   // "server is disconnected" inside the session.
   //
+  // 2026-12-08: a server that is declared in the patch, healthy at the
+  // endpoint, and still absent from `byServer` had no explainable state —
+  // every probe said "fine", the session said "disconnected". The mcp-client
+  // supervisor DOES publish why (`connecting` / `reconnecting` + attempt +
+  // lastError / `failed` + reason / `waiting-credentials` / `connected`), but
+  // only into a status cell keyed by the plugin Fiber, which nothing outside
+  // this process can read. So the same RPC now also reports `connectState`:
+  // one entry per mcp-client instance, read through the package's own
+  // `connectionStatusIn(fiber)`. Enabled-but-not-registered and
+  // registered-then-dropped stop looking identical.
+  //
   // The registry lives in this process and is reachable from nowhere else:
   // dsh-bridge taps the child's stderr only during the handshake and discards
   // it afterwards, and the SDK exposes no registry RPC. Every earlier attempt
@@ -497,7 +508,66 @@ class PlatformSdkServer extends HarnessSdkJsonRpcServer {
       byServer,
       matches: pick.slice(0, 200),
       truncated: pick.length > 200,
+      connectState: await this.#connectState(filter),
     };
+  }
+
+  // Per-server supervisor state, straight from the mcp-client package. Values
+  // are the published status objects (`state`, plus `lastError`, `attempt`,
+  // `maxAttempts`, `nextRetryAtMs`, `reason`, `toolCount`, `connectedAt` as
+  // applicable) — names and strings only, never credentials.
+  // The package symbol that answers "status cell for this fiber". It is
+  // `connectionStatusOf` — the PUBLIC export. `connectionStatusIn` exists but
+  // is module-private (`lib/index.js:1269` defines it, `connectionStatusOf`
+  // wraps it at `:1421`); importing the private name yields `undefined`, and
+  // calling it throws "identify is not a function". That was masked for months
+  // by the registry-name filter below, which made the loop body unreachable —
+  // so the first slice that removed the filter reported this error verbatim
+  // (`sha-8619014`, 2026-12-08 17:2x, all three cells). Kept as a named
+  // constant so a test pins it against the real package.
+  static CONNECT_STATE_IDENTIFY_EXPORT = "connectionStatusOf";
+
+  // Pure collector behind `#connectState`, exposed as a static so the seam is
+  // testable without a live cordis app. `identify` is that package symbol; a
+  // fiber it does not know (any non-mcp-client plugin) yields undefined and is
+  // skipped — that check alone is the filter. Do NOT filter on the registry
+  // entry name: cordis registers each plugin under its callback's function name
+  // (`name: callback.name`), never the package name, so a name filter empties
+  // the whole report.
+  static collectConnectState(registry, identify, filter = "") {
+    const out = {};
+    for (const runtime of registry?.values?.() ?? []) {
+      for (const fiber of runtime?.fibers ?? []) {
+        const serverName = fiber?.config?.serverName;
+        if (typeof serverName !== "string" || !serverName) continue;
+        if (filter && !serverName.includes(filter)) continue;
+        const handle = identify(fiber);
+        if (handle === undefined) continue;
+        const closure = handle.closure();
+        out[serverName] = {
+          ...handle.current(),
+          ...(closure?.closeConfirmed === false ? { closeConfirmed: false } : {}),
+          ...(closure?.cleanupError === undefined ? {} : { cleanupError: String(closure.cleanupError) }),
+        };
+      }
+    }
+    return out;
+  }
+
+  async #connectState(filter = "") {
+    try {
+      const mod = await import("@deepseek-ai/dsh-mcp-client");
+      const name = PlatformSdkServer.CONNECT_STATE_IDENTIFY_EXPORT;
+      const identify = mod?.[name];
+      // Loud, not silent: a renamed/removed export must read as a diagnostic
+      // string in the report, never as "this cell has no connections".
+      if (typeof identify !== "function") {
+        throw new Error(`@deepseek-ai/dsh-mcp-client exports no ${name}()`);
+      }
+      return PlatformSdkServer.collectConnectState(this.ctx.registry, identify, filter);
+    } catch (err) {
+      return { error: `connectState unreadable: ${err?.message || err}` };
+    }
   }
 
   async handleRequest(method, params) {

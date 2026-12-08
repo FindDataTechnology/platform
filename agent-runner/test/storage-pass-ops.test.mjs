@@ -29,6 +29,16 @@ function dirWithBytes(dir, bytes, mtimeMs) {
   utimesSync(f, s, s);
 }
 
+// `du -sk` reports ALLOCATED blocks, so the directory's own block joins the
+// total and the number is filesystem-specific (an APFS directory is 0 B, an
+// ext4/overlayfs directory is 4 KiB). Ask du for the expectation instead of
+// hardcoding 12_288: the hardcoded value passed on macOS and failed on the
+// Linux runner, which is a test defect, not a measurement defect.
+function measuredBytes(dir) {
+  const kb = Number(String(execSync(`du -sk ${JSON.stringify(dir)}`, { encoding: "utf8" })).trim().split(/\s+/)[0]);
+  return kb * 1024;
+}
+
 const quiet = { log: () => {}, warn: () => {}, error: () => {} };
 
 function managerFor(homeRoot, events, served = []) {
@@ -59,10 +69,16 @@ test("measure-only (retainDays=0): orphan bytes emitted, nothing deleted, warm h
     assert.deepEqual(out.reclaimed, []);
     assert.ok(existsSync(path.join(homeRoot, "sh6-orphan-home")), "measure-only must not delete");
     assert.ok(existsSync(path.join(homeRoot, "ws", "sh6-ws-orphan")), "measure-only must not delete ws/");
-    // Observation face: the real bytes ride the orphan_home event.
+    // Observation face: the real bytes ride the orphan_home event. Compare
+    // against du on the same tree (same measurement口径), and separately assert
+    // the sample covers the file bytes so a "0-byte sample" regression still reds.
     const orphanEv = events.filter((e) => e.kind === "orphan_home");
-    assert.ok(orphanEv.some((e) => e.agent === "home:sh6-orphan-home" && e.payload.bytes === 12_288));
-    assert.ok(orphanEv.some((e) => e.agent === "home:ws/sh6-ws-orphan" && e.payload.bytes === 8_192));
+    const homeBytes = measuredBytes(path.join(homeRoot, "sh6-orphan-home"));
+    const wsBytes = measuredBytes(path.join(homeRoot, "ws", "sh6-ws-orphan"));
+    assert.ok(orphanEv.some((e) => e.agent === "home:sh6-orphan-home" && e.payload.bytes === homeBytes));
+    assert.ok(orphanEv.some((e) => e.agent === "home:ws/sh6-ws-orphan" && e.payload.bytes === wsBytes));
+    assert.ok(homeBytes >= 12_288, `orphan sample must cover the 12_288 B blob, got ${homeBytes}`);
+    assert.ok(wsBytes >= 8_192, `ws orphan sample must cover the 8_192 B blob, got ${wsBytes}`);
     // The warm entry never shows up as an orphan (retention whitelist).
     assert.ok(!orphanEv.some((e) => e.agent === "home:warm-entry"));
     assert.equal(manager.health().agents.find((a) => a.key === "warm-entry").state, "warm");

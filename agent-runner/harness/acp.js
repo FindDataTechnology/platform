@@ -19,7 +19,10 @@
 //   model        → `session/set_config_option {configId:"model", value: JSON.stringify([provider,model])}`
 //   turn         → `session/prompt` → settle on the response's stopReason
 //   onDelta      → `session/update` → agent_message_chunk content deltas
-//   usage        → `session/update` → usage_update notifications (verbatim to the caller)
+//   usage        → billing tokens: `session/prompt` response `usage` when present,
+//                  else the last `agent_message_chunk._meta.usage` carried on
+//                  `session/update` (qwen bridge shape). `usage_update` stays a
+//                  context-window signal, never billing tokens.
 //   cancel       → `session/cancel` notification + the prompt's `cancelled` stopReason
 //   stop         → close stdin → SIGTERM → SIGKILL ladder
 //   resume       → `session/resume` when the agent advertises loadSession;
@@ -469,6 +472,11 @@ export class AcpHarnessAdapter {
       let text_acc = "";
       let contextWindow = null;
       let cost = null;
+      // Billing usage harvested from the update stream (F4): some ACP bridges
+      // omit `usage` from the `session/prompt` response and instead carry it on
+      // each message chunk's `_meta.usage`. Last non-null wins; res.usage, when
+      // present, still takes precedence after the turn settles.
+      let streamUsage = null;
       // Turn-local toolCallId→tool-name map for the memory onEvent lane
       // (P0 D2): result updates carry no tool name, so it is recalled from
       // the matching tool_call update.
@@ -480,6 +488,8 @@ export class AcpHarnessAdapter {
             text_acc += piece;
             onDelta?.(piece);
           }
+          const chunkUsage = update?._meta?.usage ?? update?.usage;
+          if (chunkUsage && typeof chunkUsage === "object") streamUsage = chunkUsage;
         } else if (update?.sessionUpdate === "usage_update") {
           // usage_update is a CONTEXT WINDOW, not billing tokens. Keep them
           // separate (meter-acp-turns-truthfully 1.1): collect {used,size,cost?}
@@ -508,11 +518,11 @@ export class AcpHarnessAdapter {
           prompt: [{ type: "text", text }],
         });
         stopReason = res?.stopReason ?? null;
-        // Billing tokens from the prompt response (meter-acp-turns-truthfully
-        // 1.2): ACP's session/prompt response carries optional usage with
-        // totalTokens/inputTokens/outputTokens. This is the correct source
-        // for billing token counts, NOT usage_update (context window).
-        resUsage = res?.usage ?? null;
+        // Billing tokens (meter-acp-turns-truthfully 1.2 / F4): prefer the
+        // session/prompt response `usage` (totalTokens/inputTokens/outputTokens);
+        // fall back to the last chunk `_meta.usage` harvested from the update
+        // stream. usage_update (context window) is never used here.
+        resUsage = res?.usage ?? streamUsage ?? null;
       } finally {
         this.#turnCollectors.delete(rec.acpSessionId);
       }
