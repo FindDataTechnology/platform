@@ -17,7 +17,7 @@ const __wbTestDir = fs.mkdtempSync(path.join(os.tmpdir(), "wb-view-"));
 
 const w = await import("../../lib/wave-ledger.js");
 w.configureWaveLedgerDb(path.join(__wbTestDir, "fleets.db"));
-const { buildWorkbenchView } = await import("./index.js");
+const { buildWorkbenchView, buildWaveView, computeStale } = await import("./index.js");
 
 test("无 open 波次 ⇒ 诚实空态，不渲染空表格不补零", () => {
   const vm = buildWorkbenchView({}, { now: 1_000_000 });
@@ -161,4 +161,88 @@ test("每个读数都带可追源定位", () => {
   for (const key of ["wave", "clusters", "escalations", "reviews", "posts"]) {
     assert.ok(vm.sources[key], `sources.${key} 必须声明出处`);
   }
+});
+
+// ── 1.3: stale 判据测试 ─────────────────────────────────────────────────────
+
+test("wave.stale.isStale = true 超过阈值（默认 2h）", () => {
+  const wave = w.createWave({ capacity: 1 });
+  w.setWaveClusters(wave.waveId, [{ clusterId: "S1", changeIds: ["s"], width: 1 }]);
+  // wave.startedAt 约等于创建时刻；构造 now 比 startedAt 晚 3h，模拟无活动 3h
+  const startedAtMs = Date.parse(wave.startedAt);
+  const now = startedAtMs + 3 * 60 * 60 * 1000;
+  const vm = buildWaveView({ fleetId: null, now, waveId: wave.waveId });
+  assert.ok(vm.wave, "波次必须存在");
+  assert.ok(vm.wave.stale, "stale 字段必须存在");
+  assert.equal(vm.wave.stale.isStale, true, "超过 2h 无活动应标为 stale");
+  assert.equal(vm.wave.stale.lastActivityMs, startedAtMs, "无回合时回退到 wave.startedAt");
+});
+
+test("wave.stale.isStale = false 在阈值内（有近期回合活动）", () => {
+  const wave = w.createWave({ capacity: 1 });
+  w.setWaveClusters(wave.waveId, [{ clusterId: "S2", changeIds: ["s"], width: 1 }]);
+  const startedAtMs = Date.parse(wave.startedAt);
+  const now = Date.now();
+  // 注入 wave 启动 10 分钟后的回合活动（必须晚于 wave.startedAt 才会被采纳）
+  const turnEvents = [{ startedAt: startedAtMs + 10 * 60 * 1000, status: "running" }];
+  const vm = buildWaveView({ fleetId: null, now, waveId: wave.waveId, turnEvents });
+  assert.ok(vm.wave, "波次必须存在");
+  assert.ok(vm.wave.stale, "stale 字段必须存在");
+  assert.equal(vm.wave.stale.isStale, false, "wave 启动后有活动不应 stale");
+  assert.equal(vm.wave.stale.lastActivityMs, turnEvents[0].startedAt, "lastActivityMs 取最新回合时间");
+});
+
+test("wave.stale.isStale = false 在阈值内（无回合但 wave 刚创建）", () => {
+  const wave = w.createWave({ capacity: 1 });
+  w.setWaveClusters(wave.waveId, [{ clusterId: "S3", changeIds: ["s"], width: 1 }]);
+  const startedAtMs = Date.parse(wave.startedAt);
+  // wave 刚创建，now 接近 startedAt（差 10 分钟）
+  const now = startedAtMs + 10 * 60 * 1000;
+  const vm = buildWaveView({ fleetId: null, now, waveId: wave.waveId });
+  assert.ok(vm.wave, "波次必须存在");
+  assert.ok(vm.wave.stale, "stale 字段必须存在");
+  assert.equal(vm.wave.stale.isStale, false, "创建 10 分钟内不应 stale");
+});
+
+test("STALE_MS 环境变量可覆盖阈值（通过 computeStale 直接验证）", () => {
+  // computeStale 内部每次读 process.env.TIDE_WAVE_STALE_MS，无需重新 import
+  const original = process.env.TIDE_WAVE_STALE_MS;
+  process.env.TIDE_WAVE_STALE_MS = "3600000"; // 1h
+  try {
+    const wave = { startedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString() }; // 2h 前
+    const now = Date.now();
+    // 1h 阈值下，2h 前的活动应 stale
+    const s1 = computeStale({ wave, turnEvents: null, now });
+    assert.equal(s1.isStale, true, "1h 阈值下 2h 无活动应 stale");
+    // 1h 阈值下，30min 前的活动不 stale
+    const s2 = computeStale({ wave, turnEvents: [{ startedAt: now - 30 * 60 * 1000 }], now });
+    assert.equal(s2.isStale, false, "1h 阈值下 30min 有活动不 stale");
+  } finally {
+    if (original === undefined) delete process.env.TIDE_WAVE_STALE_MS;
+    else process.env.TIDE_WAVE_STALE_MS = original;
+  }
+});
+
+// ── 1.4: 打回分布之和 = change 总数（buildWaveView 也要覆盖） ────────────────
+
+test("buildWaveView: 打回轮次分布之和等于 change 总数", () => {
+  const wave = w.createWave({ capacity: 3 });
+  w.setWaveClusters(wave.waveId, [{
+    clusterId: "R2",
+    changeIds: ["a", "b", "c", "d"],
+    width: 4,
+  }]);
+  w.recordReview(wave.waveId, { changeId: "b", verdict: "block", reasons: ["r1"] });
+  w.recordReview(wave.waveId, { changeId: "c", verdict: "block", reasons: ["r1"] });
+  w.recordReview(wave.waveId, { changeId: "c", verdict: "block", reasons: ["r2"] });
+  w.recordReview(wave.waveId, { changeId: "d", verdict: "block", reasons: ["r1"] });
+  w.recordReview(wave.waveId, { changeId: "d", verdict: "block", reasons: ["r2"] });
+  w.recordReview(wave.waveId, { changeId: "d", verdict: "block", reasons: ["r3"] });
+
+  const vm = buildWaveView({ fleetId: null, now: Date.now(), waveId: wave.waveId });
+  const d = vm.metrics.reviewRounds;
+  assert.equal(d.zero, 1, "a: 0 轮");
+  assert.equal(d.one, 1, "b: 1 轮");
+  assert.equal(d.twoPlus, 2, "c: 2 轮, d: 3 轮 → 都归入 twoPlus");
+  assert.equal(vm.metrics.reviewRoundsTotal, 4, "分布之和 = 4 个 change");
 });

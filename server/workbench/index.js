@@ -20,6 +20,10 @@ import {
 
 const HOUR_MS = 3600_000;
 
+function getStaleMs() {
+  return Number(process.env.TIDE_WAVE_STALE_MS) || 2 * HOUR_MS;
+}
+
 function safeArr(raw) {
   try {
     const v = JSON.parse(raw);
@@ -30,18 +34,55 @@ function safeArr(raw) {
 }
 
 /**
- * 聚合工作台视图。
- *
- * @param {object} db      fleet DB handle（提供 listMembers / spendProjection 等）
- * @param {object} opts    { now, waveId?, turnEvents? }
- * @returns {object}       { v, generatedAt, wave, clusters, escalations, completed, posts, sources }
+ * 计算 wave 的 stale 状态。
+ * lastActivityMs 取最新的 turn 回合活动时间；无回合则回退到 wave.startedAt。
+ * isStale = now - lastActivityMs > STALE_MS。
  */
-export function buildWorkbenchView(db, { now = Date.now(), waveId = null, turnEvents = null } = {}) {
-  // ── 选波次：显式给 id 就用它，否则取最近一个 open 的 ──
+export function computeStale({ wave, turnEvents, now }) {
+  let lastActivityMs = Date.parse(wave.startedAt);
+  if (turnEvents && turnEvents.length > 0) {
+    for (const e of turnEvents) {
+      const t = e.startedAt ?? e.started_at;
+      if (t && t > lastActivityMs) lastActivityMs = t;
+    }
+  }
+  return {
+    lastActivityMs,
+    isStale: now - lastActivityMs > getStaleMs(),
+  };
+}
+
+/**
+ * 按 fleetId（或全局）聚合单个波次的视图。
+ *
+ * @param {object} opts
+ *   - fleetId: string|null  舰队 ID；null 表示全局模式（取最近一个 open 波次）
+ *   - now: number           时间戳（默认 Date.now()）
+ *   - db: object            fleet DB handle（提供 listMembers / spendProjection / listRunningTurnEvents）
+ *   - turnEvents: array     可选，直接注入的回合事件（测试用）
+ *   - waveId: string        可选，显式指定波次 ID（优先于 fleetId/全局查找）
+ * @returns {object} 同 buildWorkbenchView 的返回结构，额外包含 wave.stale
+ */
+export function buildWaveView({
+  fleetId = null,
+  now = Date.now(),
+  db = null,
+  turnEvents = null,
+  waveId = null,
+} = {}) {
+  // ── 选波次：显式给 waveId 就用它；否则按 fleetId 找该舰队的 open 波次；再否则全局找最近 open ──
   let chosen = null;
   if (waveId) {
     const l = getWaveLedger(waveId);
     if (l) chosen = l;
+  } else if (fleetId) {
+    for (const wid of listWaves({ fleetId })) {
+      const l = getWaveLedger(wid);
+      if (l && l.status === "open") {
+        chosen = l;
+        break;
+      }
+    }
   } else {
     for (const wid of listWaves()) {
       const l = getWaveLedger(wid);
@@ -149,22 +190,30 @@ export function buildWorkbenchView(db, { now = Date.now(), waveId = null, turnEv
 
   const wipUsed = claimRows.filter((c) => c.status === "active").length;
 
+  // ── wave 对象（含 stale）──
+  const staleInfo = computeStale({ wave: chosen, turnEvents, now });
+  const wave = {
+    waveId: chosen.waveId,
+    status: chosen.status,
+    capacity: chosen.capacity,
+    wipLimit: chosen.wipLimit,
+    wipUsed,
+    clusterCount: clusters.length,
+    mergedCount: completed.length,
+    openEscalations: escalations.length,
+    blockingEscalations: escalations.filter((e) => e.needsHuman).length,
+    startedAt: chosen.startedAt,
+    runningMs: Math.max(0, now - Date.parse(chosen.startedAt)),
+    stale: {
+      lastActivityMs: staleInfo.lastActivityMs,
+      isStale: staleInfo.isStale,
+    },
+  };
+
   return {
     v: 1,
     generatedAt: now,
-    wave: {
-      waveId: chosen.waveId,
-      status: chosen.status,
-      capacity: chosen.capacity,
-      wipLimit: chosen.wipLimit,
-      wipUsed,
-      clusterCount: clusters.length,
-      mergedCount: completed.length,
-      openEscalations: escalations.length,
-      blockingEscalations: escalations.filter((e) => e.needsHuman).length,
-      startedAt: chosen.startedAt,
-      runningMs: Math.max(0, now - Date.parse(chosen.startedAt)),
-    },
+    wave,
     clusters,
     escalations,
     completed,
@@ -182,6 +231,14 @@ export function buildWorkbenchView(db, { now = Date.now(), waveId = null, turnEv
       posts: "member_turn_events + member_reports + spendProjection",
     },
   };
+}
+
+/**
+ * 兼容层：全局模式的薄别名，保持原有签名与行为完全一致。
+ * 既有测试全部走这个入口，不应有任何行为差异。
+ */
+export function buildWorkbenchView(db, { now = Date.now(), waveId = null, turnEvents = null } = {}) {
+  return buildWaveView({ fleetId: null, now, db, turnEvents, waveId });
 }
 
 /**
