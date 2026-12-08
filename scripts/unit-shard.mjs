@@ -76,6 +76,11 @@ export const UNIT_DIRS = [
   // line 1 (real dsh runtime + local stub), so only the pure unit test joins
   // the shards.
   { dir: "packages/facet-kernel/src", test: (f) => f.endsWith(".test.js") },
+  // `facet/` grew its first unit test (session-routes.test.mjs,
+  // facet-hosted-runtime 1.x) and, unlisted, it was a test no shard ran —
+  // the same orphan shape as `lib/` and `server/` above. New facet tests join
+  // automatically; only files that need a live runtime should declare lane-skip.
+  { dir: "facet", test: (f) => f.endsWith(".test.mjs") },
 ];
 
 export function unitFiles(repo = REPO) {
