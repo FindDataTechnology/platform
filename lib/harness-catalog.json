@@ -37,6 +37,7 @@
           "acp-claude-code"
         ],
         "layout": "claude-code",
+        "toolSettings": true,
         "capabilities": {
           "liveModelSwitch": true,
           "sessionCancel": true,

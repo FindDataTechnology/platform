@@ -25,6 +25,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ensureHomeOwnership } from "./compose.js";
+import { applyToolFaceSettings } from "./harness/acp-config-dir.js";
 import { canonicalHarnessId, getHarness, moduleTarget } from "../lib/harness-catalog.js";
 import {
   FACET_MODULE_KINDS,
@@ -89,6 +90,28 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
   ensureHomeOwnership(workspace);
   mkdirSync(workspace, { recursive: true });
   const layout = acpLayoutFor(harnessName);
+
+  // Per-role built-in tool face (acp-readonly-role-tool-face 2.1/2.2). The
+  // role declares it on `resources.toolFace`; composeDescriptor copies it to
+  // `descriptor.toolFace` (the raw agent shape stays readable here too, so a
+  // fixture/legacy entry carrying `resources` needs no second path). The face
+  // is honorable only where the harness's native layout reads
+  // `.claude/settings.json` — the catalog's `execute.toolSettings: true`. Any
+  // other harness FAILS LOUD: serving a role with a face it cannot enforce is
+  // exactly the silent divergence this declaration exists to prevent. Absent
+  // declaration = legacy: no settings file, no gate.
+  const toolFace = descriptor.toolFace ?? descriptor.resources?.toolFace ?? null;
+  if (toolFace != null) {
+    const rec = getHarness(harnessName);
+    if (rec?.execute?.toolSettings !== true) {
+      throw Object.assign(
+        new Error(
+          `[TOOL_FACE_UNSUPPORTED] descriptor declares resources.toolFace '${toolFace}' but harness '${harnessName}' does not read .claude/settings.json (execute.toolSettings is not declared)`,
+        ),
+        { code: "TOOL_FACE_UNSUPPORTED", harness: harnessName, toolFace },
+      );
+    }
+  }
 
   // Data workspace: harness-NEUTRAL (the env channel any process reads), so
   // it materializes for every layout — bare included. Same shape and same
@@ -199,6 +222,12 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
   const unmappedModules = materializeDeclaredModules({
     workspace, descriptor, harnessName, log,
   });
+
+  // Enforce the declared face on the harness's own settings channel, after the
+  // skills/modules landed (the `.claude` root exists by now either way; the
+  // writer creates it when it doesn't). A `code` face declares no rules and
+  // writes nothing.
+  if (toolFace != null) applyToolFaceSettings(workspace, toolFace, { log });
 
   return { workspace, dataDir, dataQuotaMb, unmapped, unmappedModules, layout };
 }
