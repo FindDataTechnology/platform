@@ -5410,7 +5410,8 @@
       "pullFailures": "Fallos al obtener lo deseado",
       "mergeRejects": "Fusión rechazada",
       "workspaceClaim": "Reclamación de espacio de trabajo atascada",
-      "other": "Anómala"
+      "other": "Anómala",
+      "workspaceConflict": "Conflicto de reclamo del espacio de trabajo"
     },
     "summary": {
       "fleets": "{{n}} equipos de agentes",
@@ -5526,7 +5527,10 @@
         "stalled": "atascada",
         "dead": "caída",
         "unknown": "desconocida"
-      }
+      },
+      "rootPlaceholder": "Ruta raíz del espacio de trabajo (p. ej. /data/shared)",
+      "membersPlaceholder": "Nombres de celda, separados por comas (p. ej. cell-a, cell-b)",
+      "create": "Crear espacio de trabajo"
     }
   },
   "agentTeams": {

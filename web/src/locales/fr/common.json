@@ -5410,7 +5410,8 @@
       "pullFailures": "Échecs répétés de récupération",
       "mergeRejects": "Fusion refusée",
       "workspaceClaim": "Revendication d'espace de travail bloquée",
-      "other": "Anormale"
+      "other": "Anormale",
+      "workspaceConflict": "Conflit de revendication de l'espace de travail"
     },
     "summary": {
       "fleets": "{{n}} équipes d'agents",
@@ -5526,7 +5527,10 @@
         "stalled": "bloquée",
         "dead": "morte",
         "unknown": "inconnue"
-      }
+      },
+      "rootPlaceholder": "Chemin racine de l'espace de travail (ex. /data/shared)",
+      "membersPlaceholder": "Noms de cellule, séparés par des virgules (ex. cell-a, cell-b)",
+      "create": "Créer l'espace de travail"
     }
   },
   "agentTeams": {

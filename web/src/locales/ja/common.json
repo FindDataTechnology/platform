@@ -5410,7 +5410,8 @@
       "pullFailures": "期待状態の取得に連続失敗",
       "mergeRejects": "マージ拒否",
       "workspaceClaim": "共有ワークスペースのクレーム停滞",
-      "other": "異常"
+      "other": "異常",
+      "workspaceConflict": "ワークスペース要求の競合"
     },
     "summary": {
       "fleets": "エージェントチーム {{n}}",
@@ -5526,7 +5527,10 @@
         "stalled": "停滞",
         "dead": "停止",
         "unknown": "不明"
-      }
+      },
+      "rootPlaceholder": "ワークスペースのルートパス（例: /data/shared）",
+      "membersPlaceholder": "セル名、カンマ区切り（例: cell-a, cell-b）",
+      "create": "ワークスペースを作成"
     }
   },
   "agentTeams": {
