@@ -2031,6 +2031,32 @@ const MIGRATIONS = [
            AND pack_id IN ('knowledge', 'memory', 'zhiyu')`,
     ],
   },
+  {
+    version: 154,
+    // runtime-profile-tiers-and-subagents D6: one metering row per subagent
+    // child turn, back-linked to its parent turn. The parent turn's own usage
+    // row never folds the child's tokens in; a child row still lands when its
+    // attribution key is empty (source = none), but that fact is warn-visible.
+    statements: [
+      `CREATE TABLE IF NOT EXISTS subagent_usage_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts INTEGER NOT NULL,
+        parent_session_id TEXT,
+        parent_turn_id TEXT,
+        child_session_id TEXT NOT NULL,
+        agent_id TEXT NOT NULL,
+        pack_id TEXT,
+        outcome TEXT NOT NULL,
+        model TEXT,
+        attribution_source TEXT NOT NULL,
+        prompt_tokens INTEGER NOT NULL DEFAULT 0,
+        completion_tokens INTEGER NOT NULL DEFAULT 0,
+        total_tokens INTEGER NOT NULL DEFAULT 0
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_subagent_usage_parent ON subagent_usage_events(parent_session_id, parent_turn_id)`,
+      `CREATE INDEX IF NOT EXISTS idx_subagent_usage_ts ON subagent_usage_events(ts)`,
+    ],
+  },
 
 ];
 

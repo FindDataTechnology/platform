@@ -38,6 +38,9 @@ import { deriveFullModeToolScope, customPresetToolScope, capByOperatorFace } fro
 import { OPERATOR_TOOL_FACES } from "./lib/operator-tool-face.js";
 import { trimServersToFace, serversFromFace, describeTrim, dedupeServerEntries } from "./lib/mcp-post-trim.js";
 import { describeInjectionSurface } from "./lib/injection-surface.js";
+// Runtime profile tier table (runtime-profile-tier): the single source for the
+// declared tiers and their four reduction knobs.
+import { getTier, resolveSubagents, standardSubagentSlots } from "./lib/runtime-profiles.js";
 import { deriveScopedToken, scopeIdForEmail } from "./lib/scoped-relay-token.js";
 import { applyBenchToRows, dropBenchRows, sharedBenchCredential, resolveFleetBenchCredential } from "./lib/fleet-credentials.js";
 import { prunePrivateToBudget } from "./lib/cell-mcp-budget.js";
@@ -1109,6 +1112,13 @@ export function mcpStartupCore(env = process.env) {
   const raw = String(env?.MCP_STARTUP_CORE || "").trim();
   if (!raw) return MCP_STARTUP_CORE_NAMES;
   return raw.split(/[,\s]+/).map((s) => s.trim()).filter(Boolean);
+}
+// mcpStartup axis (runtime-profile-tier): narrow a served MCP set to the
+// deployment-configured core startup set. The core names still come from the
+// deployment config (mcpStartupCore env) — this only filters to that set.
+export function filterCoreStartupMcp(entries, env = process.env) {
+  const core = new Set(mcpStartupCore(env));
+  return (entries ?? []).filter((s) => core.has(s?.config?.serverName ?? s?.id));
 }
 export function mcpStartupBudget(env = process.env, remote = false, core = false) {
   const raw = Number(env?.[remote ? "MCP_REMOTE_STARTUP_TIMEOUT_MS" : "MCP_STARTUP_TIMEOUT_MS"]);
@@ -4672,24 +4682,144 @@ export function writeConnectorPatch({ dirs } = {}) {
 // ctx.inject (notify/questions/matters — those never ride composition rows).
 // Infrastructure service rows (sandbox/subprocess/ptc-runtime/…) stay: an
 // unconsumed service is inert, while dropping one risks dependency breakage.
+// Subagent TOOL rows — the ONE name list both the chat face and the tier
+// subagents axis derive from (runtime-profile-tier 4.1). No second copy of these
+// names lives in the materialization path.
+const SUBAGENT_TOOL_ROWS = Object.freeze([
+  "tool-subagent", "tool-subagent-fork", "tool-subagent-list-agents", "tool-subagent-control",
+]);
+const CHAT_NON_SUBAGENT_DROPS = Object.freeze([
+  "tool-bash", "tool-pwsh", "tool-jobs",
+  "tool-fs", "tool-fs-search",
+  "tool-web", "web", "web-search-deepseek", "web-fetch-http",
+  "tool-workflow", "tool-ralph",
+]);
 const TOOL_FACE_DROPS = {
-  chat: [
-    "tool-bash", "tool-pwsh", "tool-jobs",
-    "tool-fs", "tool-fs-search",
-    "tool-web", "web", "web-search-deepseek", "web-fetch-http",
-    "tool-subagent", "tool-subagent-fork", "tool-subagent-list-agents", "tool-subagent-control",
-    "tool-workflow", "tool-ralph",
-  ],
+  chat: [...CHAT_NON_SUBAGENT_DROPS, ...SUBAGENT_TOOL_ROWS],
 };
 export const TOOL_FACE_PATCH_FILE = "tool-face.patch.yml";
+
+/** The single subagent tool-row name list (exported for the non-escape gate). */
+export function subagentToolRows() {
+  return [...SUBAGENT_TOOL_ROWS];
+}
+
+/**
+ * Derive a face's disable rows. The subagent lane closes when EITHER the face
+ * strips subagents OR the tier narrows the pool to 0; a tier opening the lane
+ * (max > 0) on a non-chat face keeps the rows visible.
+ */
+export function toolFaceDropRows(face, { subagentMax } = {}) {
+  const base = [...(TOOL_FACE_DROPS[face] ?? [])];
+  if (subagentMax === 0) {
+    for (const row of SUBAGENT_TOOL_ROWS) if (!base.includes(row)) base.push(row);
+  }
+  return base;
+}
 
 // Write tool-face.patch.yml (pure disable list) into the profile dir. Same
 // { dshHome, profileName } contract as the bridge patch writers. An unknown
 // face throws — the publish gate validates the enum, and the runner refuses
 // a half-known tier rather than silently composing the full face.
-export function writeToolFacePatch({ dirs, face }) {
-  const drop = TOOL_FACE_DROPS[face];
-  if (!drop) throw new Error(`unknown tool face '${face}' (known: ${Object.keys(TOOL_FACE_DROPS).join(", ")})`);
+// ── Runtime profile materialization (runtime-profile-tier) ────────────────────
+// The tier table (lib/runtime-profiles.json) is the single source; these helpers
+// turn a resolved tier into the row patches a dsh home materializes. The
+// `standard` tier writes NO patch file: the pre-change runtime stays
+// byte-identical (no extra file, no extra row, no extra config).
+
+export const RUNTIME_PROFILE_PATCH_FILE = "runtime-profile.patch.yml";
+
+/** Normalize a declared tier id into its four axes; unknown → null. */
+export function resolveRuntimeProfile(tierId) {
+  const tier = getTier(tierId);
+  if (!tier) return null;
+  return {
+    id: tier.id,
+    composition: tier.composition,
+    toolFace: tier.toolFace,
+    mcpStartup: tier.mcpStartup,
+    subagents: resolveSubagents(tier),
+    disabledRows: Array.isArray(tier.compositionDisabledRows) ? [...tier.compositionDisabledRows] : [],
+  };
+}
+
+// Row ids present in the upstream composition: the platform standard rows plus
+// the dsh-base bundle patch. The base file uses `!!js` tags js-yaml cannot load,
+// so the id set is a plain regex scan — existence check only, no config parse.
+function baseBundleRowIds() {
+  try {
+    const basePatch = fileURLToPath(new URL("node_modules/@deepseek-ai/dsh-base/cordis.patch.yml", import.meta.url));
+    const text = readFileSync(basePatch, "utf8");
+    const ids = new Set();
+    for (const m of text.matchAll(/^\s*-?\s*id:\s*([a-z0-9][a-z0-9-]*)\s*$/gm)) ids.add(m[1]);
+    return [...ids];
+  } catch {
+    return [];
+  }
+}
+
+/** Upstream composition row ids a minimal tier may disable. */
+export function upstreamCompositionRowIds() {
+  return [...new Set([...standardCompositionRows().map((r) => r.id), ...baseBundleRowIds()])];
+}
+
+/**
+ * Split a minimal tier's disable list against the upstream row set. Unknown
+ * rows are named and dropped: a nonexistent row is never written as a disable.
+ */
+export function splitUnknownDisabledRows(disabledRows, upstreamRowIds) {
+  const known = new Set(upstreamRowIds);
+  return {
+    keep: disabledRows.filter((id) => known.has(id)),
+    missing: disabledRows.filter((id) => !known.has(id)),
+  };
+}
+
+/**
+ * Compose the runtime-profile patch rows for one tier. `standard` → null (no
+ * file). A minimal tier disables its known rows; a narrowed subagent pool writes
+ * the host row's `maxActiveSubagents` config. The subagent tool rows themselves
+ * follow the tool-face axis (see writeToolFacePatch), not a second hardcoded
+ * row-name list here.
+ */
+export function composeRuntimeProfilePatch(tier, { upstreamRowIds = upstreamCompositionRowIds(), warn = console.warn } = {}) {
+  const resolved = resolveRuntimeProfile(tier);
+  if (!resolved || resolved.id === "standard") return null;
+  const byId = new Map();
+  if (resolved.composition === "minimal") {
+    const { keep, missing } = splitUnknownDisabledRows(resolved.disabledRows, upstreamRowIds);
+    for (const id of missing) {
+      if (warn) warn(`[dsh-profile] runtime profile '${resolved.id}': disabled row '${id}' is not in the upstream composition; skipped`);
+    }
+    for (const id of keep) byId.set(id, { id, disabled: true });
+  }
+  const stdMax = standardSubagentSlots();
+  if (resolved.subagents.max !== stdMax) {
+    const existing = byId.get("subagent");
+    if (existing) existing.config = { maxActiveSubagents: resolved.subagents.max };
+    else byId.set("subagent", { id: "subagent", config: { maxActiveSubagents: resolved.subagents.max } });
+  }
+  const rows = [...byId.values()];
+  return rows.length ? rows : null;
+}
+
+/** Write the runtime-profile patch into the private home; null when standard. */
+export function writeRuntimeProfilePatch({ dirs, tier, upstreamRowIds, warn }) {
+  const rows = composeRuntimeProfilePatch(tier, { upstreamRowIds, warn });
+  if (!rows) return null;
+  const profileDir = dirname(targetPaths(dirs).presetsPatch);
+  mkdirSync(profileDir, { recursive: true });
+  const patchPath = join(profileDir, RUNTIME_PROFILE_PATCH_FILE);
+  atomicWriteTextSync(patchPath, yaml.dump(rows));
+  console.log(`[dsh-profile] wrote runtime-profile '${tier}' patch (${rows.length} rows) → ${patchPath}`);
+  return patchPath;
+}
+
+export function writeToolFacePatch({ dirs, face, subagentMax } = {}) {
+  if (face !== "full" && !TOOL_FACE_DROPS[face]) {
+    throw new Error(`unknown tool face '${face}' (known: full, ${Object.keys(TOOL_FACE_DROPS).join(", ")})`);
+  }
+  const drop = toolFaceDropRows(face, { subagentMax });
   const profileDir = dirname(targetPaths(dirs).presetsPatch);
   mkdirSync(profileDir, { recursive: true });
   const patchPath = join(profileDir, TOOL_FACE_PATCH_FILE);

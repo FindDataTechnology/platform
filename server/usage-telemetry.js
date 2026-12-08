@@ -75,6 +75,83 @@ export function recordPackUsage({ userEmail, sessionId, agentId, outcome, durati
   }
 }
 
+// ── Subagent child-turn metering (runtime-profile-tiers-and-subagents D6) ──
+//
+// One row per completed child turn, back-linked to the parent turn. The parent
+// turn's own pack_usage_events row counts ONLY the parent session's tokens;
+// the child's spend lives here, so a fan-out sums as Σ(child rows) + parent
+// row. Failure-isolated like the pack usage lane: a write failure logs and
+// never breaks the parent turn or the subagent run.
+
+export function recordSubagentUsage({
+  childSessionId,
+  parentSessionId = null,
+  parentTurnId = null,
+  agentId,
+  outcome = "ok",
+  model = null,
+  attributionSource = "none",
+  promptTokens = 0,
+  completionTokens = 0,
+  startedAt,
+} = {}) {
+  try {
+    if (!isDbReady()) return;
+    let packId = null;
+    if (agentId && agentId !== "local") {
+      const entry = getChatAgentEntries().find((e) => e.id === agentId);
+      packId = entry?.packId ?? null;
+    }
+    const prompt = Number(promptTokens) || 0;
+    const completion = Number(completionTokens) || 0;
+    const duration = Number.isFinite(startedAt) ? Math.max(0, Date.now() - startedAt) : 0;
+    getDb()
+      .prepare(
+        `INSERT INTO subagent_usage_events
+           (ts, parent_session_id, parent_turn_id, child_session_id, agent_id, pack_id,
+            outcome, model, attribution_source, prompt_tokens, completion_tokens, total_tokens)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        Date.now(),
+        parentSessionId,
+        parentTurnId,
+        String(childSessionId ?? ""),
+        String(agentId ?? "local"),
+        packId,
+        String(outcome ?? "ok"),
+        model ?? null,
+        String(attributionSource ?? "none"),
+        prompt,
+        completion,
+        prompt + completion,
+      );
+    void duration;
+  } catch (e) {
+    console.warn(`[usage-telemetry] subagent row failed (turn unaffected): ${e?.message || e}`);
+  }
+}
+
+// Read-back for the fan-out reconciliation check (spec: Σ child + parent ==
+// model true count). Returns the child rows pointing at one parent turn.
+export function subagentUsageByParent({ parentSessionId = null, parentTurnId = null } = {}) {
+  if (!isDbReady()) return [];
+  const rows = getDb()
+    .prepare(
+      `SELECT id, ts, parent_session_id AS parentSessionId, parent_turn_id AS parentTurnId,
+              child_session_id AS childSessionId, agent_id AS agentId, pack_id AS packId,
+              outcome, model, attribution_source AS attributionSource,
+              prompt_tokens AS promptTokens, completion_tokens AS completionTokens,
+              total_tokens AS totalTokens
+         FROM subagent_usage_events
+         WHERE (? IS NULL OR parent_session_id = ?)
+           AND (? IS NULL OR parent_turn_id = ?)
+         ORDER BY ts ASC`,
+    )
+    .all(parentSessionId, parentSessionId, parentTurnId, parentTurnId);
+  return rows;
+}
+
 // Prune rows past the retention window. Exported for tests; the recurring
 // timer in startUsagePruneTimer is what keeps a long-resident cell bounded.
 export function prunePackUsage() {

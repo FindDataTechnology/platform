@@ -87,6 +87,9 @@ import { localeCoverage } from "../lib/pack-locale-coverage.js";
 import { categoryLines, lineOf, slugsForLine, isLineWord } from "../lib/pack-category-lines.js";
 import { lineLabelOf, lineSlugs, lineWordOf, isDomainSlug, domainLabelOf, domainVocabulary, UNCLASSIFIED_SLUG, unclassifiedFacet } from "../lib/pack-taxonomy.js";
 import { deployToRegistry, setAgentPaused, modelChoiceError, resolveServiceConfig, resolveAgentPort, NOTIFY_CHANNEL_RE, SECRET_NAME_RE, SECRET_LIMITS, maskSecretRef, verifySkillToken } from "../lib/agent-serving.js";
+// Runtime profile tiers (runtime-profile-tier): the deploy write face rejects
+// an unknown tier before anything is persisted; the tier table lists options.
+import { getTier, tierIds } from "../lib/runtime-profiles.js";
 import { createFleetScheduler } from "./fleet-scheduler.js";
 import { installVendorTables, createVendorStore } from "./vendors.js";
 import { createOnboardingStore } from "./vendor-onboarding.js";
@@ -3773,8 +3776,8 @@ export function registerPackRoutes(app, {
       const doFetch = registryFetchFor(cfg);
       const entry = await (await doFetch(`/api/agents${row.agentPath}`)).json();
       const overrides = entry?.metadata?.config_overrides ?? {};
-      const { serving } = deployedServing(id, row);
-      const resolved = resolveServiceConfig({ serving, overrides });
+      const { serving, manifest } = deployedServing(id, row);
+      const resolved = resolveServiceConfig({ serving, overrides, packRuntimeProfile: manifest?.serving?.runtimeProfile });
       const dimension = (pinned, declared, effective) => ({
         effective,
         source: pinned !== undefined ? "override" : declared !== undefined && declared !== null ? "declared" : "default",
@@ -3795,6 +3798,12 @@ export function registerPackRoutes(app, {
           rhythm: dimension(overrides.rhythm, serving.rhythm, resolved.rhythm),
           budgetMinutes: dimension(overrides.budgetMinutes, serving.budget?.turnMinutes, resolved.budgetMinutes),
           model: dimension(overrides.model, serving.model, resolved.model),
+          runtimeProfile: {
+            effective: resolved.runtimeProfile,
+            source: resolved.runtimeProfileSource,
+            declared: serving.runtimeProfile ?? manifest?.serving?.runtimeProfile ?? null,
+            override: overrides.runtimeProfile ?? null,
+          },
         },
         lanes,
         packVersion: row.version,
@@ -3810,9 +3819,9 @@ export function registerPackRoutes(app, {
     const found = configRow(id, agentId, actor);
     if (found.error) return res.status(found.error[0]).json({ error: found.error[1] });
     const { row, cfg } = found;
-    const unknown = Object.keys(body).filter((k) => !["rhythm", "budgetMinutes", "model"].includes(k));
+    const unknown = Object.keys(body).filter((k) => !["rhythm", "budgetMinutes", "model", "runtimeProfile"].includes(k));
     if (unknown.length > 0) {
-      return res.status(400).json({ error: `unknown config key(s): ${unknown.join(", ")} (only rhythm, budgetMinutes, model)` });
+      return res.status(400).json({ error: `unknown config key(s): ${unknown.join(", ")} (only rhythm, budgetMinutes, model, runtimeProfile)` });
     }
     // Shape layer (cheap): the same validators the manifest and the deploy
     // route enforce — one shape definition, three enforcement points.
@@ -3823,6 +3832,18 @@ export function registerPackRoutes(app, {
     if (body.budgetMinutes !== undefined && body.budgetMinutes !== null) {
       const err = budgetMinutesError(body.budgetMinutes);
       if (err) return res.status(400).json({ error: `budgetMinutes is invalid: ${err}` });
+    }
+    // Runtime profile tier: an unknown name is refused BEFORE the registry
+    // GET/PUT, so a rejected write leaves the stored config untouched (same
+    // discipline as the model gate). An explicit null clears back to the
+    // declaration/pack default.
+    if (body.runtimeProfile !== undefined && body.runtimeProfile !== null) {
+      if (typeof body.runtimeProfile !== "string" || !getTier(body.runtimeProfile)) {
+        return res.status(400).json({
+          error: `runtimeProfile '${body.runtimeProfile}' is not a registered tier (available: ${tierIds().join(", ")})`,
+          code: "RUNTIME_PROFILE_UNKNOWN",
+        });
+      }
     }
     const { serving, manifest } = deployedServing(id, row);
     let modelRequested = false;
@@ -3894,20 +3915,30 @@ export function registerPackRoutes(app, {
         entry.provider = { organization: "paas-pack", url: urlRow.baseUrl };
         entry.version = String(entry.version ?? "1");
       }
-      for (const key of ["rhythm", "budgetMinutes", "model"]) {
+      for (const key of ["rhythm", "budgetMinutes", "model", "runtimeProfile"]) {
         if (Object.hasOwn(body, key)) overrides[key] = body[key];
       }
       for (const key of Object.keys(overrides)) {
         if (overrides[key] === undefined) delete overrides[key];
       }
       entry.metadata = { ...(entry.metadata ?? {}), config_overrides: overrides };
-      const resolved = resolveServiceConfig({ serving, overrides });
+      const resolved = resolveServiceConfig({ serving, overrides, packRuntimeProfile: manifest?.serving?.runtimeProfile });
       if (resolved.rhythm) entry.metadata.effective_rhythm = resolved.rhythm;
       else delete entry.metadata.effective_rhythm;
       if (resolved.budgetMinutes != null) entry.metadata.effective_budget_minutes = resolved.budgetMinutes;
       else delete entry.metadata.effective_budget_minutes;
       if (resolved.model) entry.metadata.effective_model = resolved.model;
       else delete entry.metadata.effective_model;
+      // Effective runtime profile + source (runtime-profile-tier): mirror the
+      // effective_model discipline. The all-silent default leaves no metadata
+      // keys, so legacy entries keep their shape.
+      if (resolved.runtimeProfileSource !== "standard") {
+        entry.metadata.effective_runtime_profile = resolved.runtimeProfile;
+        entry.metadata.effective_runtime_profile_source = resolved.runtimeProfileSource;
+      } else {
+        delete entry.metadata.effective_runtime_profile;
+        delete entry.metadata.effective_runtime_profile_source;
+      }
       const put = await doFetch(`/api/agents${row.agentPath}`, { method: "PUT", body: JSON.stringify(entry) });
       if (!put.ok) {
         // The register route is the create-side twin of the upsert: the

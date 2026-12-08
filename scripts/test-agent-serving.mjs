@@ -1859,3 +1859,108 @@ test("K9: a different physical host does NOT inherit the default's occupancy", a
   assert.equal(agent.metadata?.port_override ?? null, null, "hash slot free on the other host");
   assert.ok(agent.url.endsWith(`:${hashPort}`));
 });
+
+// ── runtime-profile-tiers-and-subagents: tier resolution + manifest gate ─────
+
+const RP_BASE = {
+  name: "金融-分析",
+  description: "财务分析工作流",
+  tags: ["金融"],
+  skills: [{ name: "fin-statement-analysis", description: "财报分析", content: "# v1\n逐步分析。" }],
+  mcpServers: [],
+  agents: [{ id: "pack-fingpt", name: "FingPt 分析师", persona: "你是严谨的金融分析师。" }],
+};
+
+test("profile: resolveServiceConfig precedence deploy > agent > pack > standard", () => {
+  const serving = { protocol: "a2a", runtimeProfile: "service-minimal" };
+  // Deploy request override wins over the agent declaration.
+  let r = servingLib.resolveServiceConfig({ serving, packRuntimeProfile: "service-reception", profileOverride: "standard" });
+  assert.equal(r.runtimeProfile, "standard");
+  assert.equal(r.runtimeProfileSource, "deploy");
+  // Preserved deploy override wins over the declaration.
+  r = servingLib.resolveServiceConfig({ serving, packRuntimeProfile: "service-reception", overrides: { runtimeProfile: "service-reception" } });
+  assert.equal(r.runtimeProfile, "service-reception");
+  assert.equal(r.runtimeProfileSource, "deploy");
+  // Stored explicit null clears the override back down to the agent declaration.
+  r = servingLib.resolveServiceConfig({ serving, packRuntimeProfile: "service-reception", overrides: { runtimeProfile: null } });
+  assert.equal(r.runtimeProfile, "service-minimal");
+  assert.equal(r.runtimeProfileSource, "agent");
+  // Agent declaration beats the pack default.
+  r = servingLib.resolveServiceConfig({ serving, packRuntimeProfile: "service-reception" });
+  assert.equal(r.runtimeProfile, "service-minimal");
+  assert.equal(r.runtimeProfileSource, "agent");
+  // Pack default applies when the agent stays silent.
+  r = servingLib.resolveServiceConfig({ serving: { protocol: "a2a" }, packRuntimeProfile: "service-reception" });
+  assert.equal(r.runtimeProfile, "service-reception");
+  assert.equal(r.runtimeProfileSource, "pack");
+  // All silent → standard; source default, no layer declared anything.
+  r = servingLib.resolveServiceConfig({ serving: { protocol: "a2a" } });
+  assert.equal(r.runtimeProfile, "standard");
+  assert.equal(r.runtimeProfileSource, "standard");
+});
+
+test("profile: composeDescriptor carries tier + source; the all-silent case emits no keys", async () => {
+  const { composeDescriptor } = await import("../lib/agent-serving.js");
+  const manifest = {
+    name: "p", description: "d",
+    skills: [{ name: "corpus", description: "c", content: "# c" }],
+    mcpServers: [],
+    agents: [{ id: "reception", name: "R", persona: "x", serving: { protocol: "a2a", runtimeProfile: "service-reception" } }],
+  };
+  const d = composeDescriptor({ packId: "pk", version: 1, manifest, agent: manifest.agents[0] });
+  assert.equal(d.runtime_profile, "service-reception");
+  assert.equal(d.runtime_profile_source, "agent");
+
+  const packManifest = { ...manifest, serving: { runtimeProfile: "service-reception" }, agents: [{ id: "reception", name: "R", persona: "x", serving: { protocol: "a2a" } }] };
+  const packDefault = composeDescriptor({
+    packId: "pk", version: 1,
+    manifest: packManifest,
+    agent: packManifest.agents[0],
+  });
+  assert.equal(packDefault.runtime_profile, "service-reception");
+  assert.equal(packDefault.runtime_profile_source, "pack");
+
+  const silentManifest = { ...manifest, agents: [{ id: "reception", name: "R", persona: "x", serving: { protocol: "a2a" } }] };
+  const silent = composeDescriptor({
+    packId: "pk", version: 1,
+    manifest: silentManifest,
+    agent: silentManifest.agents[0],
+  });
+  assert.equal("runtime_profile" in silent, false, "standard default must not leak a descriptor key");
+  assert.equal("runtime_profile_source" in silent, false);
+});
+
+test("profile: manifest gate accepts a registered tier on the default dsh host", () => {
+  const errs = validatePackManifest({
+    ...RP_BASE,
+    agents: [{ ...RP_BASE.agents[0], serving: { protocol: "a2a", runtimeProfile: "service-reception" } }],
+  });
+  assert.deepEqual(errs, []);
+});
+
+test("profile: an unknown tier is refused and the available tiers are listed", () => {
+  const errs = validatePackManifest({
+    ...RP_BASE,
+    agents: [{ ...RP_BASE.agents[0], serving: { protocol: "a2a", runtimeProfile: "turbo" } }],
+  });
+  const hit = errs.find((e) => e.code === "RUNTIME_PROFILE_UNKNOWN");
+  assert.ok(hit, `expected RUNTIME_PROFILE_UNKNOWN, got ${JSON.stringify(errs)}`);
+  assert.match(hit.error, /standard, service-minimal, service-reception/);
+});
+
+test("profile: a tier whose knobs the ACP harness lacks is refused naming the missing knob", () => {
+  const errs = validatePackManifest({
+    ...RP_BASE,
+    agents: [{ ...RP_BASE.agents[0], serving: { protocol: "a2a", harness: "claude-code", runtimeProfile: "service-reception" } }],
+  });
+  const knobErr = errs.find((e) => e.code === "RUNTIME_KNOB_UNAVAILABLE");
+  assert.ok(knobErr, `expected RUNTIME_KNOB_UNAVAILABLE, got ${JSON.stringify(errs)}`);
+  assert.match(knobErr.error, /composition/);
+});
+
+test("profile: the pack-level default tier validates; an unknown pack default is refused", () => {
+  const ok = validatePackManifest({ ...RP_BASE, serving: { runtimeProfile: "service-reception" } });
+  assert.deepEqual(ok, []);
+  const bad = validatePackManifest({ ...RP_BASE, serving: { runtimeProfile: "nope" } });
+  assert.ok(bad.some((e) => e.code === "RUNTIME_PROFILE_UNKNOWN"));
+});

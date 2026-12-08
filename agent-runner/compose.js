@@ -40,11 +40,16 @@ import {
   writeMattersPatch,
   writeConnectorPatch,
   writeToolFacePatch,
+  writeRuntimeProfilePatch,
+  resolveRuntimeProfile,
+  filterCoreStartupMcp,
   PUBLIC_FACING_DENIED_TOOLS,
   isPublicFace,
   loadResidentCapabilityWindow,
   residentViewEnabled,
 } from "../dsh-profile.js";
+import { runtimeKnobsFor } from "../lib/harness-catalog.js";
+import { tierRequiredKnobs } from "../lib/pack-manifest.js";
 // The deploy gate's shape definition, re-checked here before pinning
 // (add-deployment-secrets: one definition, two enforcement points — the
 // descriptor arrives from the registry, so the runner never assumes it was
@@ -125,6 +130,11 @@ export async function materializeAgentHome({ homeRoot, agentKey, entry, skillCon
   // descriptor because BOTH the MCP narrowing below and the tool deny list
   // further down read it — one flag, two enforcement points.
   const publicFacing = descriptor.public_facing === true;
+  // Runtime profile tier (runtime-profile-tier): resolved from the descriptor
+  // (agent → pack → deploy resolution landed server-side). An absent/unknown
+  // descriptor tier falls back to the standard shape — the pre-change runtime,
+  // byte-identical. The writers below no-op for standard and write no file.
+  const runtimeTier = resolveRuntimeProfile(descriptor.runtime_profile) ?? resolveRuntimeProfile("standard");
   const home = path.join(homeRoot, agentKey);
   const profileDir = path.join(home, "profiles", "platform");
   ensureHomeOwnership(home);
@@ -228,7 +238,12 @@ export async function materializeAgentHome({ homeRoot, agentKey, entry, skillCon
   // clients. This is the same rule the cell path applies to a publicFacing pack
   // (dsh-profile.js keeps only isPublicFace names) — an unlisted server here
   // would be a client whose tools the deny list cannot un-declare.
-  const servedMcp = publicFacing ? mcpServers.filter((s) => isPublicFace(s?.config?.serverName ?? s?.id)) : mcpServers;
+  const publicMcp = publicFacing ? mcpServers.filter((s) => isPublicFace(s?.config?.serverName ?? s?.id)) : mcpServers;
+  // mcpStartup axis (runtime-profile-tier D9): a core-only tier keeps just the
+  // deployment-configured core startup set; the deferred servers never mount in
+  // this child. The core names themselves still come from the deployment
+  // config (mcpStartupCore env), this layer only narrows to that set.
+  const servedMcp = runtimeTier.mcpStartup === "core" ? filterCoreStartupMcp(publicMcp) : publicMcp;
   if (servedMcp.length > 0) {
     writeFileSync(
       path.join(profileDir, "mcp.patch.yml"),
@@ -299,10 +314,38 @@ export async function materializeAgentHome({ homeRoot, agentKey, entry, skillCon
   //     Gated on descriptor.tool_face (absent = byte-identical legacy); an
   //     unknown tier throws here, refusing the materialization loud (the
   //     publish gate should have caught it; no silent full-face fallback).
-  if (descriptor.tool_face) {
-    const toolFacePatchPath = writeToolFacePatch({ dirs: { dshHome: home, profileName: "platform" }, face: descriptor.tool_face });
+  // Harness knob coverage (runtime-profile-tier 4.5): warn per knob the tier
+  // moves but the executing harness does not declare. Advisory only — the
+  // materialization still completes; the publish gate already refused an
+  // undeclared-knob tier at pack validation time.
+  const harnessId = typeof descriptor.harness === "string" && descriptor.harness ? descriptor.harness : "dsh";
+  const harnessKnobs = runtimeKnobsFor(harnessId);
+  for (const knob of tierRequiredKnobs(runtimeTier.id)) {
+    if (!harnessKnobs.includes(knob)) {
+      console.warn(`[agent-runner] runtime profile '${runtimeTier.id}' needs the '${knob}' knob, but harness '${harnessId}' does not declare it; this axis will not apply`);
+    }
+  }
+
+  // toolFace axis: an explicit legacy declaration wins; otherwise the tier's
+  // own face applies. standard's `full` writes no patch (byte-identical legacy).
+  const effectiveFace = descriptor.tool_face ?? (runtimeTier.toolFace === "chat" ? "chat" : null);
+  if (effectiveFace) {
+    const toolFacePatchPath = writeToolFacePatch({
+      dirs: { dshHome: home, profileName: "platform" },
+      face: effectiveFace,
+      subagentMax: runtimeTier.subagents.max,
+    });
     if (toolFacePatchPath) patchPaths.push(toolFacePatchPath);
   }
+
+  // Runtime-profile overlay (composition disable list + narrowed subagent
+  // pool). Standard returns null and writes nothing; a non-standard tier
+  // lands one row patch beside the overlays above.
+  const runtimePatchPath = writeRuntimeProfilePatch({
+    dirs: { dshHome: home, profileName: "platform" },
+    tier: runtimeTier.id,
+  });
+  if (runtimePatchPath) patchPaths.push(runtimePatchPath);
 
   // LLM wiring — the deployment composer's writers into the PRIVATE home:
   // settings.yaml carries the llm-pi-ai provider routes (env route + the

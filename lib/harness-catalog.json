@@ -42,7 +42,10 @@
           "sessionCancel": true,
           "streaming": true,
           "perSessionPersona": false
-        }
+        },
+        "runtimeKnobs": [
+          "mcpStartup"
+        ]
       },
       "verified": {
         "install": "full",
@@ -85,7 +88,13 @@
           "sessionCancel": true,
           "streaming": true,
           "perSessionPersona": true
-        }
+        },
+        "runtimeKnobs": [
+          "composition",
+          "toolFace",
+          "mcpStartup",
+          "subagents"
+        ]
       },
       "verified": {
         "install": null,
@@ -126,7 +135,10 @@
           "sessionCancel": true,
           "streaming": true,
           "perSessionPersona": false
-        }
+        },
+        "runtimeKnobs": [
+          "mcpStartup"
+        ]
       },
       "verified": {
         "install": "full",
@@ -198,7 +210,10 @@
           "sessionCancel": true,
           "streaming": true,
           "perSessionPersona": false
-        }
+        },
+        "runtimeKnobs": [
+          "mcpStartup"
+        ]
       },
       "verified": {
         "install": "full",
@@ -239,7 +254,10 @@
           "sessionCancel": true,
           "streaming": true,
           "perSessionPersona": false
-        }
+        },
+        "runtimeKnobs": [
+          "mcpStartup"
+        ]
       },
       "verified": {
         "install": "full",
@@ -306,7 +324,10 @@
           "sessionCancel": true,
           "streaming": true,
           "perSessionPersona": false
-        }
+        },
+        "runtimeKnobs": [
+          "mcpStartup"
+        ]
       },
       "verified": {
         "install": "full",
@@ -351,7 +372,10 @@
           "sessionCancel": true,
           "streaming": true,
           "perSessionPersona": true
-        }
+        },
+        "runtimeKnobs": [
+          "mcpStartup"
+        ]
       },
       "verified": {
         "install": "full",
@@ -391,7 +415,10 @@
           "sessionCancel": false,
           "streaming": true,
           "perSessionPersona": false
-        }
+        },
+        "runtimeKnobs": [
+          "mcpStartup"
+        ]
       },
       "verified": {
         "install": "full",
@@ -432,7 +459,10 @@
           "sessionCancel": true,
           "streaming": true,
           "perSessionPersona": false
-        }
+        },
+        "runtimeKnobs": [
+          "mcpStartup"
+        ]
       },
       "verified": {
         "install": "full",
@@ -501,7 +531,10 @@
           "sessionCancel": true,
           "streaming": true,
           "perSessionPersona": false
-        }
+        },
+        "runtimeKnobs": [
+          "mcpStartup"
+        ]
       },
       "verified": {
         "install": "full",
@@ -569,7 +602,10 @@
           "sessionCancel": true,
           "streaming": true,
           "perSessionPersona": false
-        }
+        },
+        "runtimeKnobs": [
+          "mcpStartup"
+        ]
       },
       "verified": {
         "install": null,

@@ -20,7 +20,7 @@ import { createReasoningLeakFilter, stripReasoningLeak } from "./reasoning-leak.
 import * as chatHistory from "../chat-history.js";
 import * as bindingNames from "../connector-bindings.js";
 import * as trace from "./trace.js";
-import { recordPackUsage } from "./usage-telemetry.js";
+import { recordPackUsage, recordSubagentUsage } from "./usage-telemetry.js";
 import { observeTurnTap } from "./observe-tap.js";
 import { turnErrorHint, toolFailureHint } from "./connect-guidance.js";
 import {
@@ -28,6 +28,12 @@ import {
   candidateToolNames,
 } from "./tool-discovery.js";
 import { parseToolResult } from "../lib/dsh-tool-result.js";
+import {
+  resolveParentIdentity,
+  initChildEntry,
+  accumulateChildUsage,
+  childOutcome,
+} from "../lib/subagent-metering.js";
 
 export { parseToolResult };
 
@@ -407,6 +413,63 @@ export function attachDshEvents(ctx) {
     ctx.onRuntimeIdle?.();
   };
 
+  // ── Subagent child-turn metering (runtime-profile-tiers-and-subagents D6) ──
+  // A child session's turn lands its OWN row here, back-linked to the parent
+  // turn. The parent turn's usage row never folds the child's tokens in: child
+  // events are intercepted in the non-web-scoped drop branch before they reach
+  // the parent's turn state. Attribution priority: the upstream descriptor
+  // identity (not forgeable by the model) → the platform dispatch link → an
+  // empty key with a warn. A child turn with no attribution still records its
+  // row; losing the spend is worse than a missing link.
+  ctx.subagentParentLinks ??= new Map();
+  ctx.subagentChildren ??= new Map();
+
+  // Dispatch-side registration (group-6 runner wiring): the platform stamps
+  // the parent identity when it spawns the child, deterministically — never
+  // asked of the model or the child session.
+  ctx.linkSubagentChild = ({ childSid, parentSid = null, parentTurnId = null } = {}) => {
+    if (!childSid) return;
+    ctx.subagentParentLinks.set(childSid, { parentSessionId: parentSid, parentTurnId });
+  };
+
+  ctx.captureSubagentChildTurn = (childSid, notif) => {
+    const ev = notif?.params?.event;
+    const type = ev?.type;
+    const data = ev?.data ?? {};
+    const attribution = resolveParentIdentity({
+      data,
+      dispatchLink: ctx.subagentParentLinks.get(childSid) ?? null,
+    });
+
+    let entry = ctx.subagentChildren.get(childSid);
+    if (type === "turn/start" || (!entry && type === "assistant/message")) {
+      entry = initChildEntry({ data, attribution });
+      ctx.subagentChildren.set(childSid, entry);
+    }
+    if (!entry) return;
+
+    if (type === "assistant/message") accumulateChildUsage(entry, data);
+    if (type === "turn/end") {
+      entry.outcome = childOutcome(data);
+      if (entry.source === "none" && !entry.parentSessionId && !entry.parentTurnId) {
+        console.warn(`[dsh] subagent child turn ${childSid} closed with no parent attribution key; row written with empty key`);
+      }
+      recordSubagentUsage({
+        childSessionId: childSid,
+        parentSessionId: entry.parentSessionId,
+        parentTurnId: entry.parentTurnId,
+        agentId: ctx.currentAgentId ?? "local",
+        outcome: entry.outcome,
+        model: entry.model,
+        attributionSource: entry.source,
+        promptTokens: entry.usage.inputTokens,
+        completionTokens: entry.usage.outputTokens,
+        startedAt: entry.startedAt,
+      });
+      ctx.subagentChildren.delete(childSid);
+    }
+  };
+
   // Per-turn tool-roster projection for UNKNOWN_TOOL candidate recovery
   // (add-tool-discovery-layer). `request/header` carries the exact tool
   // schemas sent to the model this turn; we project them to the matcher's
@@ -491,6 +554,14 @@ export function attachDshEvents(ctx) {
       // Record it before the drop so the parent's tool_end can attach it as a
       // Diagnostic. Pruned by age: entries only need to outlive the seconds
       // between a child's death and its parent's tool result.
+      // Subagent child metering (D6): capture the child's own turn/usage row
+      // before the en-route error capture and drop path. Failure-isolated here
+      // as well; the capture closure already warns on its own.
+      try {
+        ctx.captureSubagentChildTurn(notifSid, notif);
+      } catch (e) {
+        console.warn(`[dsh] subagent metering capture failed (child turn unaffected): ${e?.message || e}`);
+      }
       if (
         method === "session.event" &&
         notif.params.event?.type === "turn/end" &&
