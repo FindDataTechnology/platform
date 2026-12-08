@@ -126,3 +126,5 @@ runner 的 `tasks` 登记表是**内存态且按 agentKey**，不承载历史；
 **D8 · v1 子代理只开模型面，不开人格白名单。** 子代理 = 同人格、可选更便宜的模型。`agentPreset`/`allowedAgentPresets` 的面不暴露给服务面。理由：人格白名单要多一层准入与一组 preset 引用校验，而"用便宜模型跑一次性子活"已经是 token 消耗的主要杠杆；人格另立一个 change 再说。档位数据因此写成 `subagents: { max: N, models: [...] }`，`models` 省略 = 跟随父模型。
 
 **D9 · `mcpStartup: core` 只声明"模式"，核心集仍归部署配置。** 档位数据给的是 `core | all` 这个模式，**哪几个 server 属于核心**是由该部署实际装了什么决定的（不同包核心集不同），因此核心集继续由部署配置（现 `MCP_STARTUP_CORE`）给出，档位不复制那份清单。单一是"核心集"的单一来源，档位只是选择使用它。
+
+**D9b · 就绪后补挂 deferred server 移出本 change。** core 档「就绪后把非核心 server 补挂进运行中子代理」的后挂载分段不在本 change 计分：cell 路径既有 deferred 轮（`deferredTier` 二次写 + 重启/热替换 + 重读 registry），runner/compose 路径缺同语义的就绪后交付阶段。该能力由新 proposal `deferred-mcp-mount-after-ready`（`openspec/changes/deferred-mcp-mount-after-ready/`）承接，本轮只落 proposal + specs，不实现代码。本 change 的 core 轴只保证离线启动集过滤，all 档逐字节等价。
