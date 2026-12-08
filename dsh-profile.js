@@ -28,6 +28,7 @@ import yaml from "js-yaml";
 import { atomicWriteTextSync, atomicWriteTextIfChanged, normalizeBaseUrl } from "./lib/persistence.js";
 import { effectiveMcpTools } from "./lib/pack-manifest.js";
 import { subagentHostConfig } from "./lib/subagent-policy.js";
+import { packPersonas, mcpPatchPathFromEnv } from "./lib/pack-face.js";
 import { findRouteExclusivityViolations, throwRouteViolations } from "./lib/llm-route-exclusivity.js";
 import { applyRouteExceptions, loadRouteExceptions } from "./lib/route-exceptions.js";
 import { effectiveRows, ledgerFromPlan } from "./lib/fleet-plugin-rows.js";
@@ -719,7 +720,12 @@ export function buildScrubbedEnv() {
 // the plugin's default reconnect (500ms→30s backoff, 10 attempts) covers an OC
 // runtime that boots in parallel with server.js (no host-side retry needed).
 const PROFILE_NAME = process.env.DSH_PROFILE || "platform";
-const MCP_PATCH_PATH = join(DSH_HOME, "profiles", PROFILE_NAME, "mcp.patch.yml");
+const MCP_PATCH_PATH = mcpPatchPathFromEnv();
+// Read-only accessor for callers that verify what the child will actually see
+// (pack install's mcpRoster self-check needs the exact path the composer uses).
+export function mcpPatchPath() {
+  return MCP_PATCH_PATH;
+}
 
 // ── DSH home bootstrap ───────────────────────────────────────────────────────
 // A hosted cell gets a FRESH DSH_HOME per user, so nothing about the profile
@@ -2064,7 +2070,11 @@ async function writeMcpPatchInner({ mcpOverlay, userGroups = null, ownerEmail = 
       }
       const byPreset = {};
       for (const installed of db.listInstalledPacks()) {
-        for (const agent of installed.manifest?.agents ?? []) {
+        // packPersonas: a persona-less market-solution pack (MCP servers +
+        // skills, no `agents`) contributes its single pack face here — without
+        // it byPreset stays empty and every session of that pack falls back to
+        // the deployment default's face (onboard-commitment-market-solution 1.5).
+        for (const agent of packPersonas(installed)) {
           if (!agent?.id) continue;
           const tools = effectiveMcpTools(installed.manifest, agent);
           // The user's "Full tool surface" marker removes the server from
@@ -3385,7 +3395,9 @@ export async function resolvePersona(presetId, { catalogView = null } = {}) {
     console.warn(`[dsh-profile] preset '${entry.id}' names pack '${entry.packId}' which is not installed; composing full`);
     return null;
   }
-  const agent = (installed.manifest.agents ?? []).find((a) => a?.id === entry.id) ?? null;
+  // packPersonas: a persona-less pack's implicit face resolves here too, so
+  // selecting the pack preset reaches its own mcpServers (1.5).
+  const agent = packPersonas(installed).find((a) => a?.id === entry.id) ?? null;
   return { source: "pack", catalogId: entry.id, packId: entry.packId, packName: installed.name ?? entry.packId, manifest: installed.manifest, agent };
 }
 
@@ -3922,7 +3934,7 @@ export async function isPackPersonaPreset(id) {
     const db = await import("./db.js");
     if (!db.isDbReady()) return false;
     for (const installed of db.listInstalledPacks()) {
-      for (const agent of installed.manifest?.agents ?? []) {
+      for (const agent of packPersonas(installed)) {
         if (agent?.id && rosterPresetId(agent.id) === target) return true;
       }
     }
@@ -3994,7 +4006,9 @@ export function faceForPresetFromPacks(installedPacks, presetId) {
   for (const installed of installedPacks) {
     const manifest = installed?.manifest;
     if (!manifest) continue;
-    for (const agent of manifest.agents ?? []) {
+    // packPersonas so a persona-less pack's face is answerable by its own
+    // preset id (was: `manifest.agents ?? []` ⇒ null ⇒ no trim, no byPreset).
+    for (const agent of packPersonas(installed)) {
       if (!agent?.id) continue;
       if (rosterPresetId(agent.id) !== want) continue;
       matched = true;

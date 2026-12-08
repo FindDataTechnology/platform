@@ -13,6 +13,7 @@ import fs from "node:fs";
 import { bundledJson, storeDir } from "./paths.js";
 import { readJsonOr } from "./lib/persistence.js";
 import { getAgentEntries } from "./registry-bridge.js";
+import { packPersonas } from "./lib/pack-face.js";
 import * as db from "./db.js";
 
 // Resolved at READ time: the operator override (cwd copy, if any) may appear
@@ -208,12 +209,16 @@ function packAgentDoc() {
     const reportAgents = new Map(
       (installed.report?.agents ?? []).map((r) => [r.id, r.status]),
     );
-    for (const a of installed.manifest?.agents ?? []) {
+    for (const a of packPersonas(installed)) {
       if (!a?.id || !a.name) {
         console.warn(`[catalog] pack '${installed.name}': agent entry missing id or name — dropped`);
         continue;
       }
-      if (reportAgents.get(a.id) !== "installed") continue;
+      // A pack face (persona-less pack, lib/pack-face.js) is not in
+      // manifest.agents, so it has no per-agent install row; the pack's own
+      // MCP install report is its source of truth and it is always materialized
+      // when the pack is installed. Declared agents keep the ownership gate.
+      if (!a.packFace && reportAgents.get(a.id) !== "installed") continue;
       const entry = {
         id: a.id,
         type: "agent-remote",
