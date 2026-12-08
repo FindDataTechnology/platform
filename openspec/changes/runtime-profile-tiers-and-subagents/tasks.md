@@ -6,6 +6,7 @@
   > 证据：`scripts/measure-runtime-profile.mjs` 导出离线接缝 `materializeTierSample()` / `buildReport()`；产物指纹把 home 绝对前缀归一化为 `<home>` 后逐文件 sha256；live spawn/handshake/RSS 在运行时不可达时置 `null` 并带 BLOCKED reason，不假数。测试 `scripts/test-measure-runtime-profile.mjs` 三例：同档两次报告同形且指纹一致；standard 无 tier patch、service-reception 写 `runtime-profile.patch.yml`/`tool-face.patch.yml` 且哈希集不同；live 字段保持 null + blocked。复跑：`node --test scripts/test-measure-runtime-profile.mjs` → tests 3 / pass 3 / fail 0。
 - [ ] 1.2 用 1.1 跑 `standard` vs 候选 minimal 组合的真机对照（同一 pack/agent/模型，各至少 2 轮），把 RSS / 就绪耗时 / MCP 数三段写进 `notes/runtime-profile-measurement.md`。判据：文档含两档两次以上的实际数字与复跑命令；**若 minimal 相对 standard 的 RSS 降幅小于 60MB 或就绪耗时无改善，停下并回到 proposal 重定范围（只保留子代理轴）**——这条不做完不进入第 2 组。
   > 进度：**未达门，不勾**。真机跑在 runner-c `agent-runner-c-5f5b478c77-rmzvc`（镜像 `sha-2962897`，源 main `3ea3e6f6e`，不含 `57cf174de`）；探针 `scripts/probe-runtime-profile-live.mjs`。物化产物已落盘核对：min 写 `runtime-profile.patch.yml` 25 行 / `tool-face.patch.yml` 15 行 / `mcp.patch.yml` 1 行（core fleet），std 无档位 patch、mcp 2 行。真机 RSS：唯一一轮真实回包后直连 /proc 稳态 std 239.4MB / min 216.3MB（降幅 23.1MB）；后续两轮上游 502/503/429/3m 预算超时未拿到回包，错误路径样本峰值差 26.4MB、稳态差 28.8MB——**降幅均 <60MB 判据线**。就绪分段：runner A2A 路径不经 cell bridge，platform 日志无关联 `[wake] profile=/spawn+handshake=` 行，无改善信号；live MCP roster 未观察（manifest 无声明 MCP）。按判据撤回 composition/toolFace/mcpStartup 组合缩减轴，保留子代理轴 + 计量；读数与边界见 `notes/runtime-profile-measurement.md`。复测解除条件：上游凭据/配额恢复后在空闲 runner 各跑 ≥2 轮真实回包回合复核降幅与就绪分段。
+  > 撤轴：MainAgent 裁决采纳本条测量结论——composition/toolFace/mcpStartup 组合缩减轴 measured-not-adopted，本 change 不承诺该缩减；代码与档位表保留在 standard 默认之后、逐字节等价不变。读数见 `notes/runtime-profile-measurement.md`。本条保持 `[ ]`，作为撤轴决定的证据，不勾、不删。
 
 ## 2. 档位数据与 harness 旋钮清单
 
@@ -47,7 +48,8 @@
 - [x] 5.2 归属键来源：优先取运行时的 `subagent/descriptor`（父会话身份），缺失时用平台派发时写入的键；两条路径都写不到时**落行但键为空并 warn**，不丢行。判据：单测覆盖三条路径。
   > 证据：`lib/subagent-metering.js` `resolveParentIdentity()` 优先级 upstream（`data.parentSessionId/parentTurnId` 或 `data.descriptor.*`，模型/子会话不可伪造）→ dispatch（`ctx.subagentParentLinks`，派发时由平台经 `ctx.linkSubagentChild` 确定性写入）→ none（键为空、source `none`，关闭时 `console.warn` 点名，行仍落）。测试三路径：upstream 覆盖 dispatch；无上游取 dispatch；两路皆无 → 空键 + none + 行不丢。复跑同 5.1，8/8 绿。
 - [ ] 5.3 双读数验收：真机跑一次 fan-out（3 个子代理），断言台账 Σ(子行 token) + 父行 token 与按模型真数核对一致，证据落 `notes/subagent-metering-evidence.md`。判据：文档含三行子行 + 一行父行的实际数值与核对过程。
-  > 进度：**BLOCKED_ENV/EXTERNAL，对账未成功，不勾**。真机摸底（platform pod `platform-5b447667cc-x5wbz`，探针 `scripts/probe-subagent-metering-live.mjs`）：目标 cell `3fdc7b8e8ac03b68` 库 `has_subagent_table=true`、`subagent_usage_events` 0 行；`pack_usage_events` 无 token 列，父行 `agent_id=local`。参照 cell `1da519d4…` 仅 1 行 cron 子会话（parent null、none、152889 tokens），非 fan-out。断点：落表调用全仓仅 `server/dsh-events.js:457` 一处，`agent-runner/` 无子会话落表挂钩；runner A2A 回合不写 cell `app.db`，本轮亦无 `platform-test@findmail.com` 会话凭据。落表/归因/隔离合同由 5.1/5.2 单测覆盖（8/8），不冒充真机。解除条件与硬判据（3 行非 null 父反链、真实 agent、outcome=ok、同 turn 对账 Σtoken）见 `notes/subagent-metering-evidence.md`；若 runner 路径需本子会话计量，先补上报挂钩再补真机证据。
+  > 进度：**BLOCKED_ENV/EXTERNAL，对账未成功，不勾**。真机摸底（platform pod `platform-5b447667cc-x5wbz`，探针 `scripts/probe-subagent-metering-live.mjs`）：目标 cell `3fdc7b8e8ac03b68` 库 `has_subagent_table=true`、`subagent_usage_events` 0 行；`pack_usage_events` 无 token 列，父行 `agent_id=local`。参照 cell `1da519d4…` 仅 1 行 cron 子会话（parent null、none、152889 tokens），非 fan-out。断点：落表调用全仓仅 `server/dsh-events.js:457` 一处，`agent-runner/` 无子会话落表挂钩；runner A2A 回合不写 cell `app.db`，本轮亦无 `platform-test@findmail.com` 会话凭据。落表/归因/隔离合同由 5.1/5.2 单测覆盖（8/8），不冒充真机。解除条件与硬判据（3 行非 null 父反链、真实 agent、outcome=ok、同 turn 对账 Σtoken）见 `notes/subagent-metering-evidence.md`。
+  > 另立 proposal：runner A2A 路径的子会话落表挂钩不在本 change 实现，由新 proposal `subagent-metering-runner-hook`（`openspec/changes/subagent-metering-runner-hook/`，proposal+specs+tasks，本轮不写代码）承接；本 change 的 5.3 保持 `[ ]` 并指到该 proposal。cell 路径的落账/归因/隔离合同已由 5.1/5.2 交付。
 
 ## 6. 服务面子代理：准入、模型面、不逃逸
 
@@ -62,8 +64,8 @@
 
 ## 7. 服务面首次接管与读面
 
-- [ ] 7.1 挑一个接待类 pack（如 `packs/finddata-facade`）声明 `serving.runtimeProfile: service-reception`，部署到真机 runner；核对工具面无子代理/bash/fs、MCP 启动集为核心集、内存与就绪耗时对照第 1 组基线。判据：真机证据（工具面清单、就绪分段、RSS）落 `notes/service-reception-acceptance.md`。
-  > 进度：**BLOCKED_EXTERNAL**。声明层已落：`packs/finddata-facade/manifest.json` 接待角色 `reception.serving.runtimeProfile = "service-reception"`；`validatePackManifest` 过门（0 错误，dsh 四轴齐全）。真机部署核对（工具面清单 / MCP 核心集 / RSS / 就绪分段）在新片 provisioned runner 上跑，解除条件与待核项见 `notes/service-reception-acceptance.md`。
+- [ ] 7.1 接待档真机验收（**不在本轮交付**）：挑一个接待类 pack（如 `packs/finddata-facade`）声明 `serving.runtimeProfile: service-reception`，部署到真机 runner；核对工具面无子代理/bash/fs、MCP 启动集为核心集、内存与就绪耗时对照第 1 组基线。判据：真机证据（工具面清单、就绪分段、RSS）落 `notes/service-reception-acceptance.md`。
+  > 进度：**不在本轮交付**。接待档依赖被撤的 composition/toolFace/mcpStartup 组合缩减轴（见 1.2 撤轴裁决）；1.2 未达门，接待面真机验收随组合轴一并移出本轮。声明层已落：`packs/finddata-facade/manifest.json` 接待角色 `reception.serving.runtimeProfile = "service-reception"`；`validatePackManifest` 过门（0 错误，dsh 四轴齐全）。待组合轴复测达标或接待面单独立项后，再在新片 provisioned runner 上补工具面清单 / MCP 核心集 / RSS / 就绪分段核对，待核项见 `notes/service-reception-acceptance.md`。
 - [x] 7.2 读面：服务配置面与 pack 详情可见"生效档位 + 来源（声明/部署覆盖）"，五语文案。判据：e2e 断言读面出现档位名与来源标签；i18n 键在五语文件中齐全。
   > 证据：读面 `gateway/packs.js:3801-3806` 返回 `config.runtimeProfile {effective, source, declared, override}`，来源 `deploy/agent/pack/standard`（3.3 测试 D 已断言 deploy 覆盖回填）；详情页 `AgentSpecSheet.tsx` / `PackDetailPage.tsx` 渲染档位徽标（`agent-runtime-profile-*` / `pack-roster-runtime-profile-*` 测试位）；五语 `web/src/locales/{en,es,fr,ja,zh-CN}/common.json` 齐 `runtimeProfile` / `runtimeProfileSource.{deploy,agent,pack,standard}` / `runtimeProfileTiers.{standard,service-minimal,service-reception}`。契约测试 `scripts/test-runtime-profile-i18n.mjs`：五语键非空、档位名与 `runtime-profiles.json` 表一致、来源标签覆盖全部可发出来源。复跑：`node --test scripts/test-runtime-profile-i18n.mjs` → tests 3 / pass 3 / fail 0。
   > 边界（未覆盖）：浏览器 e2e 断言（详情页实际渲染档位名 + 来源标签）本机无浏览器/runner 不可达，未跑；待新片环境补 e2e。
@@ -71,7 +73,7 @@
 ## 8. 文档与校准
 
 - [x] 8.1 `docs/harness-delivery-matrix.md` 旁（或新 `docs/runtime-profiles.md`）写档位对照表：每档四轴取值、每 harness 支持哪些旋钮、实测收益（来自第 1 组数据，没有就写"未测"）。判据：表中每个 harness 的旋钮列与 `harness-catalog.json` 的 `runtimeKnobs` 逐项一致（脚本断言）。
-  > 证据：`docs/runtime-profiles.md` 档位表（standard/service-minimal/service-reception 四轴 + 槽位/模型）、execute harness 旋钮表、解析顺序、restart 语义；收益段标"未测"并链 1.2 notes。契约测试 `scripts/test-runtime-profiles-doc.mjs`：档位四轴/槽位与 `runtime-profiles.json` 逐项相等；每个 execute harness 旋钮列与 `runtimeKnobsFor()` 集合深等；install-only（zcode/workbuddy/openclaw/trae）不挂旋钮行；收益段含"未测"。复跑：`node --test scripts/test-runtime-profiles-doc.mjs` → tests 3 / pass 3 / fail 0。
+  > 证据：`docs/runtime-profiles.md` 档位表（standard/service-minimal/service-reception 四轴 + 槽位/模型）、execute harness 旋钮表、解析顺序、restart 语义；收益段记组合缩减轴 measured-not-adopted（23.1MB <60MB 门、就绪无改善，读数链 1.2 notes），接待档与子代理计量收益仍标"未测"。契约测试 `scripts/test-runtime-profiles-doc.mjs`：档位四轴/槽位与 `runtime-profiles.json` 逐项相等；每个 execute harness 旋钮列与 `runtimeKnobsFor()` 集合深等；install-only（zcode/workbuddy/openclaw/trae）不挂旋钮行；收益段含"未测"。复跑：`node --test scripts/test-runtime-profiles-doc.mjs` → tests 3 / pass 3 / fail 0。
 - [x] 8.2 更新 `docs/agent-runtime-lifecycle.md` 的 config-apply 阶梯表：加一行"运行时档位 → restart（进程级组合）"。判据：文档含该行且与 `lib/config-apply.js` 的 decide 结果一致（单测断言该维度走 restart）。
   > 证据：`lib/config-apply.js` `RESTART_ONLY` 增 `"runtime-profile": "restart:runtime-profile"`（档位重排进程级工具面/MCP 启动集/子代理池，无热换面）；`docs/agent-runtime-lifecycle.md` 阶梯表加对应行。测试 `lib/config-apply.test.js` 新例「运行时档位：进程级组合重排 ⇒ 结构上恒重启（有 live 能力也重启）」：即使 `ALL_LIVE` 能力在册仍返回 `restart:runtime-profile` / `restartOnly` / `live:false`。复跑：`node --test lib/config-apply.test.js` → tests 13 / pass 13 / fail 0。
 
