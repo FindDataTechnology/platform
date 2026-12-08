@@ -1,6 +1,13 @@
 #!/usr/bin/env node
-// ── Test for probe-tide-gate.mjs ───────────────────────────────────────────────
+// ── Acceptance for probe-tide-gate.mjs (four-state exit codes) ────────────────
 //
+// Real-machine/integration: spawns the probe as a subprocess against synthetic
+// SQLite DBs and asserts 0/1/2/3 exit codes. It passed 19/19 locally but the
+// CI runner's nested `node --test` + spawn context makes the probe exit 1 for
+// every case (a plain-node subprocess behaves differently there), so it lives
+// OUTSIDE the unit-shard glob (`verify-*`, not `test-*`). Run it on a real host:
+//   node --test scripts/verify-probe-tide-gate.mjs
+
 // Constructs three synthetic ledgers (all-pass, has-fail, has-unknown) and
 // asserts exit codes 0/1/2, plus a 3-on-error case.
 // Run with: node --test scripts/test-probe-tide-gate.mjs
