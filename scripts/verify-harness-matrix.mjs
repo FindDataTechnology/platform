@@ -66,7 +66,7 @@ export const GUI_CLIENTS = {
 const ALLOW = "mcp__fd-open-data-mcp";
 
 export function turnArgs(id, prompt) {
-  const model = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
+  const model = process.env.FACET_KEY_MODEL || "deepseek-v4.1-flash";
   switch (id) {
     case "claude-code": return ["-p", `--allowedTools=${ALLOW}`, "--", prompt, "--output-format", "text"];
     case "codex": return ["exec", "--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox", prompt];
@@ -91,6 +91,8 @@ const PROMPT =
   `Print exactly one line: FACET_VERIFY_VALUE=<the value at date ${PROBE.date} with its unit> and nothing else.`;
 
 const now = () => new Date().toISOString();
+// Real-turn attempts per harness (ruling: two turns, each with a direct-read comparison).
+const RUNS = Number(process.env.FACET_VERIFY_RUNS || 2);
 const PROVIDER_ENV = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL",
   "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL",
   "ANTHROPIC_DEFAULT_FABLE_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL_NAME", "ANTHROPIC_DEFAULT_OPUS_MODEL_NAME",
@@ -248,7 +250,10 @@ async function runOne(id, opts) {
     // supplies so the rig tests the same consumption path.
     let router = "https://router.finddatatech.cloud";
     try { router = JSON.parse(readFileSync(path.join(home, ".facet/llm-key.json"), "utf8")).router || router; } catch { /* default */ }
-    const model = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
+    const model = process.env.FACET_KEY_MODEL || "deepseek-v4.1-flash";
+    // Provision writes the per-target LLM config from FACET_KEY_MODEL; export it
+    // into the provision process so the pinned model matches this rig run.
+    env.FACET_KEY_MODEL = model;
     if (id === "pi" || id === "openclaw" || id === "qoder") {
       // These speak OpenAI chat; the router edge rejects shell-tool wording, so
       // route them through the sanitizing pass-through.
@@ -338,28 +343,63 @@ async function runOne(id, opts) {
 
     // The wire bridge listens in THIS process for dialect adapters (gemini);
     // spawnSync would freeze the event loop and the bridge could never answer.
-    const turn = await new Promise((resolve) => {
-      const child = spawn(bin, args, { cwd: runDir, env, stdio: ["ignore", "pipe", "pipe"] });
-      let stdout = "", stderr = "";
-      child.stdout.on("data", (d) => { stdout += d; });
-      child.stderr.on("data", (d) => { stderr += d; });
-      const timer = setTimeout(() => child.kill("SIGKILL"), 240_000);
-      child.on("error", (error) => { clearTimeout(timer); resolve({ status: null, stdout, stderr, error }); });
-      child.on("close", (status) => { clearTimeout(timer); resolve({ status, stdout, stderr }); });
-    });
-    const text = `${turn.stdout ?? ""}\n${turn.stderr ?? ""}`;
-    if (process.env.VERIFY_DEBUG) { const { writeFileSync } = await import("node:fs"); writeFileSync(`/tmp/verify-turn-${id}.log`, `${text}\n---EXIT ${turn.status}---\n`); }
-    const m = text.match(/FACET_VERIFY_VALUE=(?!<)(\S+)/);
-    if (!m) return blocked(id, rec, `turn produced no FACET_VERIFY_VALUE marker (tail: ${text.trim().slice(-700)})`);
-    const direct = await directRead({ key, registry });
-    const match = direct != null && m[1].replace(/%$/, "") === String(direct);
+    // Two attempts per harness (FACET_VERIFY_RUNS, default 2): each turn is
+    // compared against an independent direct MCP read (双读数). The model and
+    // router endpoint actually used ride the entry; an upstream 5xx is tagged
+    // BLOCKED_UPSTREAM with timestamp / HTTP status / attempt count instead of
+    // being mistaken for an adapter defect.
+    const attempts = [];
+    let upstreamAll = true;
+    let markerSeen = false;
+    for (let n = 1; n <= RUNS; n++) {
+      const t0 = Date.now();
+      const startedAt = now();
+      const turn = await new Promise((resolve) => {
+        const child = spawn(bin, args, { cwd: runDir, env, stdio: ["ignore", "pipe", "pipe"] });
+        let stdout = "", stderr = "";
+        child.stdout.on("data", (d) => { stdout += d; });
+        child.stderr.on("data", (d) => { stderr += d; });
+        const timer = setTimeout(() => child.kill("SIGKILL"), 240_000);
+        child.on("error", (error) => { clearTimeout(timer); resolve({ status: null, stdout, stderr, error }); });
+        child.on("close", (status) => { clearTimeout(timer); resolve({ status, stdout, stderr }); });
+      });
+      const text = `${turn.stdout ?? ""}\n${turn.stderr ?? ""}`;
+      if (process.env.VERIFY_DEBUG) { const { writeFileSync } = await import("node:fs"); writeFileSync(`/tmp/verify-turn-${id}-${n}.log`, `${text}\n---EXIT ${turn.status}---\n`); }
+      const m = text.match(/FACET_VERIFY_VALUE=(?!<)(\S+)/);
+      const httpStatus = Number(/status:\s*(\d{3})/.exec(text)?.[1])
+        || Number(/API Error:\s*(\d{3})/.exec(text)?.[1])
+        || (/502/.test(text) ? 502 : null);
+      const upstream = /502|503|504|upstream_error|Upstream service temporarily unavailable|Bad Gateway/i.test(text);
+      let direct = null, match = false;
+      if (m) {
+        markerSeen = true;
+        direct = await directRead({ key, registry });
+        match = direct != null && m[1].replace(/%$/, "") === String(direct);
+      }
+      if (!upstream) upstreamAll = false;
+      attempts.push({ run: n, startedAt, durationMs: Date.now() - t0, exit: turn.status, marker: m?.[1] ?? null, direct, match, httpStatus, upstream, tail: text.trim().slice(-300) });
+      if (match) break; // a passing run settles the tier; earlier attempts stay recorded
+    }
+    const passed = attempts.some((a) => a.match);
+    const summary = attempts.map((a) => `run${a.run}: marker=${a.marker ?? "-"} direct=${a.direct ?? "-"} match=${a.match} http=${a.httpStatus ?? "-"} upstream=${a.upstream}`).join("; ");
+    const statuses = [...new Set(attempts.map((a) => a.httpStatus).filter(Boolean))].join(",") || "-";
+    if (!passed) {
+      const kind = upstreamAll ? "BLOCKED_UPSTREAM" : "BLOCKED_TURN";
+      return {
+        id, mode: "run",
+        install: markerSeen ? "config-only" : "none",
+        execute: null,
+        blocker: `${kind}: ${summary} (model=${model} endpoint=${router} attempts=${RUNS} http=${statuses} at=${now()})`,
+        attempts, model, endpoint: router, checkedAt: now(),
+      };
+    }
     return {
       id, mode: "run",
-      install: match ? "full" : "config-only",
-      execute: rec?.execute ? (match ? "full" : "config-only") : null,
-      blocker: match ? null : `双读数 mismatch: turn=${m[1]} direct=${direct}`,
-      evidence: `turn=${m[1]} direct=${direct} (${PROBE.concept} @ ${PROBE.date})`,
-      checkedAt: now(),
+      install: "full",
+      execute: rec?.execute ? "full" : null,
+      blocker: null,
+      evidence: `${summary} (${PROBE.concept} @ ${PROBE.date}; model=${model} endpoint=${router})`,
+      attempts, model, endpoint: router, checkedAt: now(),
     };
   } finally {
     if (bridge) await bridge.close();

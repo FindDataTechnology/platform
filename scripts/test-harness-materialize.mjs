@@ -305,3 +305,75 @@ test("3.2 landing spots derive from the catalog record, not the harness name", (
   assert.equal(acpLandingFor("no-such-harness"), null);
 });
 
+// Module entries ride the descriptor (lib/agent-serving.js declarativeModules);
+// the landing spot for each kind comes from moduleTarget() against the catalog
+// install facet — no per-harness branch in the materializer.
+const CMD_ENTRY = { name: "probe-cmd", description: "探针命令", prompt: "回答探针。" };
+const RULE_ENTRY = { name: "probe-rule", title: "探针规则", content: "规则正文。", paths: ["**/*.md"] };
+const SUBAGENT_ENTRY = { name: "probe-agent", description: "探针子代理", prompt: "子代理正文。", skills: ["alpha"] };
+
+test("3.2 gemini-cli command lands as TOML under its catalog commandsDir", () => {
+  const root = mkdtempSync(path.join(tmpRoot, "gemini-cmd-"));
+  const spec = materializeAcpWorkspace({
+    homeRoot: root,
+    agentKey: "packs-p1-a1",
+    entry: entryFixture({ commands: [CMD_ENTRY] }),
+    skillContents: skills,
+    harnessName: "gemini-cli",
+    log: { log() {}, warn() {}, error() {} },
+  });
+  assert.deepEqual(spec.unmappedModules ?? [], [], "gemini-cli declares a commandsDir, so the command must land");
+  const cmd = readFileSync(path.join(spec.workspace, ".gemini", "commands", "probe-cmd.toml"), "utf8");
+  assert.match(cmd, /description = "探针命令"/, "gemini commands render as TOML");
+  assert.match(cmd, /prompt = "回答探针。"/);
+});
+
+test("3.2 opencode command + subagent land under their catalog dirs", () => {
+  const root = mkdtempSync(path.join(tmpRoot, "opencode-mod-"));
+  const spec = materializeAcpWorkspace({
+    homeRoot: root,
+    agentKey: "packs-p1-a1",
+    entry: entryFixture({ commands: [CMD_ENTRY], subagents: [SUBAGENT_ENTRY] }),
+    skillContents: skills,
+    harnessName: "opencode",
+    log: { log() {}, warn() {}, error() {} },
+  });
+  assert.deepEqual(spec.unmappedModules ?? [], []);
+  const cmd = readFileSync(path.join(spec.workspace, ".config", "opencode", "commands", "probe-cmd.md"), "utf8");
+  assert.match(cmd, /description: "探针命令"/, "opencode commands render as markdown frontmatter");
+  const sub = readFileSync(path.join(spec.workspace, ".config", "opencode", "agents", "probe-agent.md"), "utf8");
+  assert.ok(sub.startsWith("---"), "subagent frontmatter sits first (Claude Code discovers the file)");
+  assert.match(sub, /子代理正文。/);
+});
+
+test("3.2 codex rule lands under its catalog rulesDir", () => {
+  const root = mkdtempSync(path.join(tmpRoot, "codex-rule-"));
+  const spec = materializeAcpWorkspace({
+    homeRoot: root,
+    agentKey: "packs-p1-a1",
+    entry: entryFixture({ rules: [RULE_ENTRY] }),
+    skillContents: skills,
+    harnessName: "codex",
+    log: { log() {}, warn() {}, error() {} },
+  });
+  assert.deepEqual(spec.unmappedModules ?? [], [], "codex declares a rulesDir, so the rule must land");
+  const rule = readFileSync(path.join(spec.workspace, ".codex", "rules", "probe-rule.md"), "utf8");
+  assert.match(rule, /paths:\n\s*- "\*\*\/\*\.md"/);
+  assert.match(rule, /规则正文。/);
+});
+
+test("3.2 claude-code command lands under .claude/commands (zero drift)", () => {
+  const root = mkdtempSync(path.join(tmpRoot, "claude-cmd-"));
+  const spec = materializeAcpWorkspace({
+    homeRoot: root,
+    agentKey: "packs-p1-a1",
+    entry: entryFixture({ commands: [CMD_ENTRY] }),
+    skillContents: skills,
+    harnessName: "acp-claude-code",
+    log: { log() {}, warn() {}, error() {} },
+  });
+  assert.deepEqual(spec.unmappedModules ?? [], []);
+  const cmd = readFileSync(path.join(spec.workspace, ".claude", "commands", "probe-cmd.md"), "utf8");
+  assert.match(cmd, /description: "探针命令"/);
+});
+

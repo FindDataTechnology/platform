@@ -5,7 +5,7 @@
 - [x] 1.1 逐家核实第一批 8 家的 ACP 入口与能力位：codex（`codex-acp`）、gemini-cli（`gemini --acp`）、hermes（`hermes acp`）、opencode（`opencode acp`）、openclaw（`openclaw acp gateway bridge`）、pi（`pi-acp` adapter）、qoder（`qoder --acp`）、qwen（`qwen serve` 原生 ACP）；能力位（liveModelSwitch / sessionCancel / streaming / perSessionPersona）按各家实况填，结论写入 notes
   - 勾选证据（2026-12-08 主窗口）：`notes/2026-12-08-first-batch-verification.md` 逐家能力位矩阵（落盘对象=`lib/harness-catalog.json` `execute.capabilities`）；本机握手实测 qwen/opencode/qoder/openclaw `ok:true`，claude-code/codex/gemini-cli/hermes/kimi `timeout initialize`，pi `session/new -32603`（rig 环境事实，非协议错）。
 - [x] 1.2 kimi（官方 `kimi acp`）与 doubao（`@bytedance/doubao-cli`）可入性判定：install 面能否从公开文档核实；可则加完整条目，不可则只加 execute 段并注明
-  - 勾选证据（2026-12-08 主窗口）：kimi 已加完整条目（`install`+`execute` 俱在；`lib/harness-catalog.test.js:37` pin 其 id）；doubao 无公开 ACP 入口，未加 execute 条目（结论记入 notes 同一文件）。
+  - 勾选证据（2026-12-08 主窗口，D4 降级后复核）：kimi 本机无 CLI、CLI 也无对应 config writer，install 面仅来自公开文档，故只落 **execute-only** 条目（`install=null`，`lib/harness-catalog.json` kimi 条；`lib/harness-catalog.test.js:37` pin 其**不在** install 集合）；doubao 无公开 ACP 入口，未加 execute 条目。结论见 `notes/2026-12-08-second-batch-verification.md` §4。
 - [x] 1.3 `lib/harness-catalog.json`：第一批 8 家补成套 `execute` 段，kimi/doubao 按 1.2 结论处理
   - 勾选证据（2026-12-08 主窗口）：第一批 8 家 execute 段成套（`python3` 遍历 `lib/harness-catalog.json`：adapter/names/layout/capabilities 均非空）+ kimi 条目落盘；`node --test lib/harness-catalog.test.js` 10/10 pass。
 - [x] 1.4 `lib/harness-catalog.test.js`：加「execute 段成套性」不变量（adapter⇒layout+names 齐备、names 全部登记 alias）与「verified.execute 必须携带真跑 evidence」pin；跑红→绿
@@ -13,24 +13,36 @@
 
 ## 2. catalog 执行面登记（第二批：社区适配器，质量待验）
 
-- [ ] 2.1 zcode（[william0wang/zcode-acp](https://github.com/william0wang/zcode-acp) ★113）：核适配器活跃度与协议版本，rig 真跑通过才登记 execute；不通过如实留 blocker
-- [ ] 2.2 trae / workbuddy（社区插件仅 ★0-6）：同上，质量不达标就明确留 blocker，不虚报
-- [ ] 2.3 第二批结论（含未通过项及其理由）写入本 change notes，catalog 按结论落盘
+- [x] 2.1 zcode（[william0wang/zcode-acp](https://github.com/william0wang/zcode-acp) ★113）：核适配器活跃度与协议版本，rig 真跑通过才登记 execute；不通过如实留 blocker
+  - 勾选证据（2026-12-08 GitHub/npm 核实）：主适配器 william0wang/zcode-acp（TS，113★，pushed 2026-12-08，CI 活跃）+ 三个早期分叉（0/1/0★，2026-11-07~12-06）；npm `@wormw/zcode-cli` 镜像无 ACP stdio 入口。本机缺 zcode app-server binary，未完成 rig 双读数，`verified.execute=null`，blocker 写清解除条件（`lib/harness-catalog.json` zcode 条；notes §1）。
+- [x] 2.2 trae / workbuddy（社区插件仅 ★0-6）：同上，质量不达标就明确留 blocker，不虚报
+  - 勾选证据（2026-12-08 核实）：trae 无官方 ACP 适配器，仅第三方 traex provider 镜像（非 Trae 自身 agent 入口），本机无 trae CLI；workbuddy `@tencent-ai/codebuddy-code` 2.190.0 存在但 GUI 未装、CLI 被边缘 WAF 403。两家 `execute=null`，blocker 含版本/星数/最后提交与解除条件（catalog trae/workbuddy 条；notes §1）。
+- [x] 2.3 第二批结论（含未通过项及其理由）写入本 change notes，catalog 按结论落盘
+  - 勾选证据：`notes/2026-12-08-second-batch-verification.md` §1 第二批外部核实 + §2 rig 结论；catalog 各条 `verified.execute/blocker` 与之一致，`node --test lib/harness-catalog.test.js` 11/11、`scripts/test-harness-verification-pin.mjs` 2/2 pass。
 
 ## 3. 物化层泛化
 
-- [ ] 3.1 `agent-runner/compose-acp.js`：persona 文件与 skills/commands 落位改为消费 catalog `install` 落位声明（`instructionsFile` / `skillsDir` / `commandsDir`，re-root 到 workspace），claude-code 行为保持逐字节不变（`.facet-skills.json` 台账、管理块、旧形迁移三纪律原样）
-- [ ] 3.2 `scripts/test-harness-materialize.mjs`：加 codex / gemini-cli / opencode fixture（AGENTS.md / GEMINI.md 等落位断言 + 模块落位走 `moduleTarget` 断言）；跑全量物化测试对照 claude-code 零漂移
-- [ ] 3.3 三件套齐备判定落地：托管集合 = catalog execute 段 ∧ allowlist 映射 ∧ layout 落位实现；缺任一不进 heartbeat（`scripts/test-harness-hosted-here.mjs` 加红→绿用例）
+- [x] 3.1 `agent-runner/compose-acp.js`：persona 文件与 skills/commands 落位改为消费 catalog `install` 落位声明（`instructionsFile` / `skillsDir` / `commandsDir`，re-root 到 workspace），claude-code 行为保持逐字节不变（`.facet-skills.json` 台账、管理块、旧形迁移三纪律原样）
+  - 勾选证据：`agent-runner/compose-acp.js` `acpLayoutFor:47` / `acpLandingFor:61` / `materializeDeclaredModules:192`（模块落位走 `moduleTarget:202`，无 per-harness 硬编码分支）；claude-code 逐字节不变由物化测试锁住。`node scripts/test-harness-materialize.mjs` 19/19 pass。
+- [x] 3.2 `scripts/test-harness-materialize.mjs`：加 codex / gemini-cli / opencode fixture（AGENTS.md / GEMINI.md 等落位断言 + 模块落位走 `moduleTarget` 断言）；跑全量物化测试对照 claude-code 零漂移
+  - 勾选证据：`scripts/test-harness-materialize.mjs` 4 条落位用例（gemini commands TOML、opencode commands+subagent、codex rules、claude-code commands zero drift）；`node scripts/test-harness-materialize.mjs` 19/19 pass。
+- [x] 3.3 三件套齐备判定落地：托管集合 = catalog execute 段 ∧ allowlist 映射 ∧ layout 落位实现；缺任一不进 heartbeat（`scripts/test-harness-hosted-here.mjs` 加红→绿用例）
+  - 勾选证据：`agent-runner/harness/registry.js` `IMPLEMENTED_LAYOUTS:23` / `layoutIsImplemented:26` / `hostabilityVerdict:37-48` / `names():82-86`；`node scripts/test-harness-hosted-here.mjs` 13/13 pass（含未托管声明 round 前拒绝、结算记 failed、id 外目录拒）。
 
 ## 4. 执行面验证（criterion-must-fire-on-real-data）
 
-- [ ] 4.1 `scripts/probe-harness-adapter-live.mjs`：逐家加 ACP 通道（第一批全量 + 第二批通过项）；本机 rig 真跑——真 turn 调 facet MCP 工具 + 双读数比对
-- [ ] 4.2 evidence 写回：`evidence/harness-verification.json` 与 catalog `verified.execute`（at + evidence + blocker 如实）；rig 不可跑的项留 blocker 不虚报
-- [ ] 4.3 `scripts/verify-harness-matrix.mjs` 的报告面含执行面档位，与 catalog verified 一致（pin 测试防漂移）
+- [x] 4.1 `scripts/probe-harness-adapter-live.mjs`：逐家加 ACP 通道（第一批全量 + 第二批通过项）；本机 rig 真跑——真 turn 调 facet MCP 工具 + 双读数比对
+  - 勾选证据（探针 CPI_YOY country 1 @2024-02-01，直连基线 0.7；model=deepseek-v4.1-flash endpoint=https://router.finddatatech.cloud，`FACET_VERIFY_RUNS=2` 双读数）：通过 full/full = gemini-cli、qwen、opencode、hermes；BLOCKED_TURN = qoder（两次无标记、进程超时退出、代理未回响应）、pi（两次 exit 1，尾部 `403: {"message":"terminated"}`，WAF 终止）；无本机 binary/适配器的家不跑真 turn，`execute=null`。握手探针 `scripts/probe-acp-handshake.mjs` 10 条结果见 `evidence/acp-handshake-2026-12-08.jsonl`；rig 报告 `evidence/harness-verification.json`。
+- [x] 4.2 evidence 写回：`evidence/harness-verification.json` 与 catalog `verified.execute`（at + evidence + blocker 如实）；rig 不可跑的项留 blocker 不虚报
+  - 勾选证据：`lib/harness-catalog.json` 通过项 `verified.install/execute=full` + at=2026-12-08 + 双读数 evidence；阻塞项 `execute=null`，blocker 含分类/model/endpoint/attempts/解除条件；未跑通家 `verified.execute=null`，诚实留白。`node scripts/test-harness-verification-pin.mjs` 2/2 pass。
+- [x] 4.3 `scripts/verify-harness-matrix.mjs` 的报告面含执行面档位，与 catalog verified 一致（pin 测试防漂移）
+  - 勾选证据：`scripts/verify-harness-matrix.mjs` 默认 v4.1-flash、`RUNS=2`、entry 记录 model/endpoint/attempts/httpStatus/upstream，`BLOCKED_UPSTREAM`/`BLOCKED_TURN` 分类；`node --check` 通过；pin 测试 2/2 pass。
 
 ## 5. 部署与生产实证
 
 - [ ] 5.1 部署仓 env：`AGENT_RUNNER_ACP_COMMANDS` 按第一批通过项加分批条目（生产值）；runner 重启后 heartbeat 托管集合核对（kubectl 实证，记 runbook 证据）
+  - 状态：**BLOCKED_ENV（待出片后真机）**。前置约束已实证：fd-prod 现 allowlist 仅 `{"acp-claude-code": ["claude-code-acp"]}`，镜像 `/opt/harness-acp` 仅打包 `@zed-industries/claude-code-acp@0.16.2`；rig 通过的 gemini-cli/qwen/opencode/hermes 其命令二进制/ACP 适配器尚未进镜像，冷启动会失败。按裁决：先把已通过家的适配器加进镜像安装清单 + 同步部署仓 allowlist，发 SHIP-REQUEST；MainAgent 合并出片后再做 heartbeat 托管集合真机核对。
 - [ ] 5.2 生产实证：部署一个声明已接 harness 的最小 pack，A2A 真 turn 走通 + 结算 failed/成功口径与 dsh 一致
+  - 状态：**BLOCKED_ENV（待 5.1 镜像/allowlist 落地后真机）**。
 - [ ] 5.3 收尾：本仓提交（只 add 本 change 相关文件）+ 推 gitee + CI 绿；openspec validate --strict 通过后按流程归档
+  - 状态：待 5.1/5.2 真机收口后执行。`openspec validate acp-harness-execute-rollout --strict` 当前 valid。

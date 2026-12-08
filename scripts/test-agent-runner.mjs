@@ -2240,12 +2240,18 @@ test("harness dispatch: an absent descriptor.harness keeps the dsh path byte-ide
 });
 
 test("harness dispatch: a descriptor-declared ACP harness spawns through the allowlist, not dsh", async () => {
-  const entry = { ...ENTRY, metadata: { ...ENTRY.metadata, harness: "acp-fake" } };
+  // The three-piece hosted gate (acp-harness-execute-rollout 3.3) only reports an
+  // allowlisted command whose harness also has a complete catalog execute facet
+  // and an implemented layout. The allowlist key here therefore reuses the
+  // catalog-backed ACP runner name acp-claude-code (alias of claude-code), not a
+  // synthetic name the catalog does not know — an allowlist-only name is refused
+  // by the gate and never reaches the ACP spawn path this test exercises.
+  const entry = { ...ENTRY, metadata: { ...ENTRY.metadata, harness: "acp-claude-code" } };
   const h = await bootRunner({
     entries: [entry],
     skills: POD_SKILLS,
     config: {
-      acpCommands: { "acp-fake": [process.execPath, path.join(REPO_ROOT_FOR_TESTS, "scripts", "lib", "dsh-contracts", "fake-acp-agent.mjs")] },
+      acpCommands: { "acp-claude-code": [process.execPath, path.join(REPO_ROOT_FOR_TESTS, "scripts", "lib", "dsh-contracts", "fake-acp-agent.mjs")] },
       acpEnv: { FAKE_ACP_REPLY: "acp 分析完成" },
     },
   });
@@ -2326,13 +2332,13 @@ test("acp composition: pack content lands in the harness-native workspace, never
 });
 
 test("acp composition: declared deployment secrets fail closed, not silently", async () => {
-  const entry = { ...ENTRY, metadata: { ...ENTRY.metadata, harness: "acp-fake", secret_refs: { wgk_pat: "ref-1" } } };
-  const h = await bootRunner({ entries: [entry], skills: POD_SKILLS, config: { acpCommands: { "acp-fake": FAKE_ACP_BIN }, respawnAttempts: 0 } });
+  const entry = { ...ENTRY, metadata: { ...ENTRY.metadata, harness: "acp-claude-code", secret_refs: { wgk_pat: "ref-1" } } };
+  const h = await bootRunner({ entries: [entry], skills: POD_SKILLS, config: { acpCommands: { "acp-claude-code": FAKE_ACP_BIN }, respawnAttempts: 0 } });
   try {
     await h.manager.reconcile();
     await assert.rejects(
       h.manager.turn(entry, "srv-sec", "你好"),
-      (e) => e.code === -32004 && e.cause?.code === "HARNESS_SECRETS_UNSUPPORTED" && /wgk_pat/.test(e.cause.message) && /acp-fake/.test(e.cause.message),
+      (e) => e.code === -32004 && e.cause?.code === "HARNESS_SECRETS_UNSUPPORTED" && /wgk_pat/.test(e.cause.message) && /acp-claude-code/.test(e.cause.message),
       "the refusal is structured and names the secret and the harness",
     );
     assert.equal(h.manager.children.size, 0, "no half-credentialed child was kept");
@@ -2342,12 +2348,12 @@ test("acp composition: declared deployment secrets fail closed, not silently", a
 });
 
 test("acp composition: the deployer's billing key overrides the standing credential", async () => {
-  const entry = { ...ENTRY, metadata: { ...ENTRY.metadata, harness: "acp-fake", billing_key_ref: "bkr-1" } };
+  const entry = { ...ENTRY, metadata: { ...ENTRY.metadata, harness: "acp-claude-code", billing_key_ref: "bkr-1" } };
   const h = await bootRunner({
     entries: [entry],
     skills: POD_SKILLS,
     config: {
-      acpCommands: { "acp-fake": FAKE_ACP_BIN },
+      acpCommands: { "acp-claude-code": FAKE_ACP_BIN },
       acpEnv: { FAKE_ACP_REPLY: "acp 计费完成", ANTHROPIC_API_KEY: "sk-standing", ANTHROPIC_AUTH_TOKEN: "sk-standing" },
       packsBaseUrl: "https://packs.example.test",
     },

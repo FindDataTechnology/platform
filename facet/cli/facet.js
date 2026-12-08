@@ -1800,7 +1800,7 @@ async function verifyHarnessRound(target, key, router, _files) {
   for (const k of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL",
     "GEMINI_API_KEY", "GOOGLE_GEMINI_BASE_URL", "OPENAI_API_KEY", "OPENAI_BASE_URL", "FACET_LLM_KEY"]) delete env[k];
   env.HOME = HOME();
-  const model = process.env.FACET_KEY_MODEL || "deepseek-v4-pro";
+  const model = process.env.FACET_KEY_MODEL || "deepseek-v4.1-flash";
   let cmd, args;
   if (target === "claude-code") {
     cmd = "claude"; args = ["-p", probe, "--output-format", "text"];
@@ -1852,7 +1852,7 @@ async function verifyHarnessRound(target, key, router, _files) {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ parts: [{ type: "text", text: probe }] }),
       })).text();
-      return body.includes(marker) ? { ok: true, model: "deepseek-v4-pro" } : { ok: false, reason: `模型未回标记：${body.slice(0, 200)}` };
+      return body.includes(marker) ? { ok: true, model } : { ok: false, reason: `模型未回标记：${body.slice(0, 200)}` };
     } finally {
       try {
         const { spawnSync: killS } = await import("node:child_process");
@@ -1904,7 +1904,7 @@ async function verifyHarnessRound(target, key, router, _files) {
     const tail = (run.out + run.err).trim().split("\n").slice(-3).join(" | ").slice(0, 300);
     return { ok: false, reason: `模型未回标记（可能是写错位置/端点不通）：${tail}` };
   }
-  return { ok: true, model: "deepseek-v4-pro" };
+  return { ok: true, model };
 }
 
 async function keyStatus(opts) {
