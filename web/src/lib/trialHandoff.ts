@@ -118,25 +118,67 @@ export type TryHandoff =
   | { ok: true; path: string }
   | { ok: false; reason: "unknown-target" | "missing-id" };
 
+/** The unified handoff constructor (conversational-build-and-trial 3.1). */
+export type TrialHandoffRequest = {
+  target: TryTarget;
+  context?: string | null;
+  firstPrompt?: string | null;
+  autosend?: boolean;
+};
+
+export type TrialHandoffResult =
+  | {
+      ok: true;
+      target: TryTarget;
+      context: string;
+      firstPrompt: string;
+      autosend: boolean;
+      /** ChatPage deep link built from the four fields above. */
+      path: string;
+    }
+  | { ok: false; reason: "unknown-target" | "missing-id" };
+
 const PRESET_KINDS = new Set(["agent", "preset", "pack", "deployment"]);
 
-export function buildTrialHandoff(
-  target: TryTarget,
-  context?: string | null,
-  firstPrompt?: string | null,
-  opts: { autosend?: boolean } = {},
-): TryHandoff {
+/**
+ * Build a trial handoff from a single `{target, context, firstPrompt, autosend}`
+ * request. An unknown target is rejected by name — never silently dropped onto
+ * a bare `/chat`, which used to lose the entry's context. `autosend` defaults
+ * to false and is the only way a first turn sends itself.
+ */
+export function trialHandoff(request: TrialHandoffRequest): TrialHandoffResult {
+  const { target, context, firstPrompt, autosend } = request ?? ({} as TrialHandoffRequest);
   if (!target || typeof target !== "object") return { ok: false, reason: "unknown-target" };
   const kind = target.kind as string;
   const id = typeof target.id === "string" ? target.id.trim() : "";
   const param = PRESET_KINDS.has(kind) ? "preset" : kind === "domain" ? "domain" : kind === "team" ? "cluster" : null;
   if (!param) return { ok: false, reason: "unknown-target" };
   if (!id) return { ok: false, reason: "missing-id" };
-  const qs = new URLSearchParams({ [param]: id });
+
   const ctx = String(context ?? "").trim();
-  if (ctx) qs.set("ctx", ctx);
   const prompt = String(firstPrompt ?? "").trim();
+  const auto = autosend === true;
+  const qs = new URLSearchParams({ [param]: id });
+  if (ctx) qs.set("ctx", ctx);
   if (prompt) qs.set("prompt", prompt);
-  if (opts.autosend === true) qs.set("autosend", "1");
-  return { ok: true, path: `/chat?${qs.toString()}` };
+  if (auto) qs.set("autosend", "1");
+  return {
+    ok: true,
+    target,
+    context: ctx,
+    firstPrompt: prompt,
+    autosend: auto,
+    path: `/chat?${qs.toString()}`,
+  };
+}
+
+/** Positional shim kept for existing callers; delegates to the constructor. */
+export function buildTrialHandoff(
+  target: TryTarget,
+  context?: string | null,
+  firstPrompt?: string | null,
+  opts: { autosend?: boolean } = {},
+): TryHandoff {
+  const result = trialHandoff({ target, context, firstPrompt, autosend: opts.autosend });
+  return result.ok ? { ok: true, path: result.path } : { ok: false, reason: result.reason };
 }
