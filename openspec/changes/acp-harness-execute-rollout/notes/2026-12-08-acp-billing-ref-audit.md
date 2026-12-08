@@ -26,21 +26,27 @@
 
 ## 2. 缺 billing ref 的条目（单独列出，待 MainAgent 决策：补 ref 或下架）
 
-### 2.1 【需决策 · 在服 enabled】
+### 2.1 【已处置 · 原在服 enabled，现已禁用】
 
 - `/packs/harness-adapter-probe-20261206/acp-side`（验证 ACP 侧）
-  - 状态：`is_enabled=true`，private，runner-serving，backend `http://100.64.0.9:8792`；**无 `billing_key_ref`**。
+  - 处置前：`is_enabled=true`，private，runner-serving，backend `http://100.64.0.9:8792`；**无 `billing_key_ref`**；`registered_by=wanxing-agent-runner`。
   - meter 实况：2026-12-06 12:56Z 一行 ok（tokens 6640，余额耗尽前）；2026-12-07 19:58Z、20:03Z 两行 fail，错误均为 `ACP Internal error: Failed to authenticate. API Error: 403 Insufficient account balance`。
-  - 风险：当前仍处于 enabled 可被选中状态，走 standing 凭据，再来一个 turn 即复现 403。建议二选一：① 补有效 `billing_key_ref`（走 pack 自带 billing key）；② 禁用/下架该探针条目。
+  - **处置（MainAgent 批准禁用，2026-12-08）**：该条目是探针产物不是产品供给，留在 enabled 只会给能选中它的人一个必 403 的档位，故禁用。
+    - 调用方式：`POST https://mcp.finddatatech.cloud/api/agents/packs/harness-adapter-probe-20261206/acp-side/toggle?enabled=false`，`Authorization: Bearer <registry token>`；鉴权身份经 `GET /api/auth/me` 核实为 `platformtest`，`is_admin=true`，`ui_permissions.toggle_agent=[all]`。
+    - 返回：HTTP 200，body `{"message":"Agent disabled successfully","path":"/packs/harness-adapter-probe-20261206/acp-side","is_enabled":false}`。
+    - 改后自证：重新 `GET /api/agents/packs/harness-adapter-probe-20261206/acp-side` → HTTP 200，`is_enabled=false`（原件 `evidence/probe-20261206-after-disable-2026-12-08.json`）。
+  - 若将来要重新启用，必须先补有效 `billing_key_ref`，否则复现 standing 403。
 
-### 2.2 【已禁用 · 低风险】
+### 2.2 【已禁用 · 低风险，保持不动】
 
-- `/packs/acp-perm-pub-202612061257/acp`（ACP）：`is_enabled=false`，无任何 turn 记录；若重新启用需先补 billing ref。
-- `/packs/harness-adapter-probe-20261014/acp-side`（验证 ACP 侧）：`is_enabled=false`；旧 11 ok / 7 fail 均为 2026-11-12 及以前（standing 余额耗尽前）。若重新启用需先补 billing ref。
+- `/packs/acp-perm-pub-202612061257/acp`（ACP）：`is_enabled=false`，无任何 turn 记录；重新启用前必须补 billing ref（看护项 F5）。
+- `/packs/harness-adapter-probe-20261014/acp-side`（验证 ACP 侧）：`is_enabled=false`；旧 11 ok / 7 fail 均为 2026-11-12 及以前（standing 余额耗尽前）。重新启用前必须补 billing ref（看护项 F5）。
+- 处置后复核：两条仍为 `is_enabled=false`，未改动其 harness/runner/metadata。
 
 ## 3. 结论与局限
 
-- 10 条 ACP 条目中 7 条带 billing ref，3 条无 ref；无 ref 条目中仅 `harness-adapter-probe-20261206/acp-side` 仍 enabled，是当前唯一的在服哑弹风险。
+- 10 条 ACP 条目中 7 条带 billing ref，3 条无 ref；原唯一在服无 ref 哑弹 `harness-adapter-probe-20261206/acp-side` 已于 2026-12-08 禁用；另两条无 ref 保持 disabled。
 - 带 ref 的在服条目（acp-report / acp-alpha / acp-beta）最近 turn 均 ok，未见 standing 余额 403；alpha 的唯一 fail 是 SIGTERM 退出，不计入计费/凭据失败。
-- 局限：未校验各 ref key 实际余额；meter 只覆盖两 runner 本地落盘行，早于最近一次重启的历史 turn 可能缺失；条目「公开/私有」以 registry `visibility` 为准。
-- 原始数据（本地未入库）：`evidence/registry-agents-2026-12-08.json`、`evidence/meter-serving-2026-12-08.jsonl`、`evidence/meter-c-2026-12-08.jsonl`、`evidence/acp-billing-ref-audit-2026-12-08.json`；审计脚本 `evidence/audit-acp-billing-ref.py`。
+- **系统级单点（进 BLOCKERS 清单）**：standing `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN` 余额不足是当前 ACP 面的系统级单点——所有无 `billing_key_ref` 的 ACP 条目都回退依赖它，一旦被选中即 403；带 ref 条目靠 pack 自带 billing key 隔离。解除路径：给 standing 账号充值，或为每个无 ref 条目补有效 billing ref。
+- 局限：未校验各 ref key 实际余额；meter 只覆盖两 runner 本地落盘行，早于最近一次重启的历史 turn 可能缺失；条目「公开/私有」以 registry `visibility` 为准。本审计与禁用操作未改 allowlist、未改 secret、未 bump 部署仓。
+- 原始数据（本地未入库）：`evidence/registry-agents-2026-12-08.json`、`evidence/meter-serving-2026-12-08.jsonl`、`evidence/meter-c-2026-12-08.jsonl`、`evidence/acp-billing-ref-audit-2026-12-08.json`、`evidence/probe-20261206-after-disable-2026-12-08.json`；审计脚本 `evidence/audit-acp-billing-ref.py`。

@@ -60,5 +60,6 @@
 
 - [ ] F1 gemini-cli 凭据：`GEMINI_API_KEY`（主）/`GOOGLE_API_KEY`（回退）原生 Google key；或萬星 Gemini 兼容路由 `GOOGLE_GEMINI_BASE_URL` + 映射 key。验：注入后握手探针 session/new 不再 `-32000`，再走最小 pack 真 turn。
 - [ ] F2 opencode provider 映射：镜像内固定 provider→模型映射与 auth（`ANTHROPIC_*` 或 `OPENAI_*` 按 provider）；首个 prompt 暴露鉴权成败后再评估入 allowlist。
-- [ ] F3 qwen 计费：standing runner 账号 `INSUFFICIENT_BALANCE`（探针双通道 + 网关直连对照双 403，`evidence/qwen-canary-turn-2026-12-08.json`）。解除：standing 充值，或部署带有效 `billing_key_ref` 的 runner-c qwen pack 条目；之后补 A2A 真 turn、双读数、meter 行与结算口径对照。ACP 条目 billing ref 现状审计见 `notes/2026-12-08-acp-billing-ref-audit.md`（3 条无 ref，其中 `harness-adapter-probe-20261206/acp-side` 仍 enabled，待补 ref 或下架）。
+- [ ] F3 qwen 计费：standing runner 账号 `INSUFFICIENT_BALANCE`（探针双通道 + 网关直连对照双 403，`evidence/qwen-canary-turn-2026-12-08.json`）。解除：standing 充值，或部署带有效 `billing_key_ref` 的 runner-c qwen pack 条目；之后补 A2A 真 turn、双读数、meter 行与结算口径对照。ACP 条目 billing ref 现状审计见 `notes/2026-12-08-acp-billing-ref-audit.md`；原在服无 ref 哑弹 `harness-adapter-probe-20261206/acp-side` 已于 2026-12-08 经 toggle 禁用（200，re-GET `is_enabled=false` 自证）。
 - [ ] F4 ACP token 计量：`acp.js:502,508` 计费 token 源为 `session/prompt` 响应 `res.usage`；本轮 `tokens:null` 对照 dsh `tokens:6631`。补齐 usage 上报前，ACP 计费 token 不计入 5.2 成功口径。
+- [ ] F5 无 ref 条目看护：`acp-perm-pub-202612061257/acp`、`harness-adapter-probe-20261014/acp-side` 两条保持 disabled；**重新启用前必须先补有效 `billing_key_ref`**，否则回退 standing 凭据复现 403。standing `ANTHROPIC_API_KEY` 余额不足是当前 ACP 面系统级单点，所有无 ref 条目都依赖它（见审计 notes §3 BLOCKERS 结论）。
