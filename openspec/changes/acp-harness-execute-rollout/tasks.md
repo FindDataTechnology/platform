@@ -27,7 +27,7 @@
 - [x] 3.2 `scripts/test-harness-materialize.mjs`：加 codex / gemini-cli / opencode fixture（AGENTS.md / GEMINI.md 等落位断言 + 模块落位走 `moduleTarget` 断言）；跑全量物化测试对照 claude-code 零漂移
   - 勾选证据：`scripts/test-harness-materialize.mjs` 4 条落位用例（gemini commands TOML、opencode commands+subagent、codex rules、claude-code commands zero drift）；`node scripts/test-harness-materialize.mjs` 19/19 pass。
 - [x] 3.3 三件套齐备判定落地：托管集合 = catalog execute 段 ∧ allowlist 映射 ∧ layout 落位实现；缺任一不进 heartbeat（`scripts/test-harness-hosted-here.mjs` 加红→绿用例）
-  - 勾选证据：`agent-runner/harness/registry.js` `IMPLEMENTED_LAYOUTS:23` / `layoutIsImplemented:26` / `hostabilityVerdict:37-48` / `names():82-86`；`node scripts/test-harness-hosted-here.mjs` 13/13 pass（含未托管声明 round 前拒绝、结算记 failed、id 外目录拒）。
+  - 勾选证据：`agent-runner/harness/registry.js` `IMPLEMENTED_LAYOUTS:23` / `layoutIsImplemented:26` / `hostabilityVerdict:37-48` / `names():82-86`；`node scripts/test-harness-hosted-here.mjs` 13/13 pass（含未托管声明 round 前拒绝、结算记 failed、id 外目录拒）。反向自证（2026-12-08 本机 live node 直调）：仅在 allowlist、无 catalog execute 段的 `acp-fake` 被 `names()` 排除（集合仅 `['dsh']`）；未知名 `create()` 抛 `UNSUPPORTED_HARNESS`（harness=no-such-harness），不存在「命令在表就托管」的旁路。
 
 ## 4. 执行面验证（criterion-must-fire-on-real-data）
 
@@ -45,4 +45,4 @@
 - [ ] 5.2 生产实证：部署一个声明已接 harness 的最小 pack，A2A 真 turn 走通 + 结算 failed/成功口径与 dsh 一致
   - 状态：**BLOCKED_ENV — 等第二片 sha**，待 5.1 镜像/allowlist 落地后真机；双读数与结算口径原始输出留证。
 - [ ] 5.3 收尾：本仓提交（只 add 本 change 相关文件）+ 推 gitee + CI 绿；openspec validate --strict 通过后按流程归档
-  - 状态：分支提交与推送已完成（`integrate/acp-rollout` tip `422fb6df564ce0e097048de06e0ec62f70d075c7`，基于 gitee/main `3ea3e6f6e`，ls-remote 与本地一致）；`openspec validate acp-harness-execute-rollout --strict` = valid。归档（`openspec archive` + spec delta 落 `openspec/specs/`）待 5.1/5.2 真机收口、MainAgent 合并后执行。
+  - 状态：分支提交与推送已完成（`integrate/acp-rollout`，基于 gitee/main `3ea3e6f6e`；tip sha 以 `git ls-remote gitee refs/heads/integrate/acp-rollout` 为准，与本地一致）；`openspec validate acp-harness-execute-rollout --strict` = valid。归档（`openspec archive` + spec delta 落 `openspec/specs/`）待 5.1/5.2 真机收口、MainAgent 合并后执行。
