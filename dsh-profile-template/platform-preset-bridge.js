@@ -516,13 +516,24 @@ class PlatformSdkServer extends HarnessSdkJsonRpcServer {
   // are the published status objects (`state`, plus `lastError`, `attempt`,
   // `maxAttempts`, `nextRetryAtMs`, `reason`, `toolCount`, `connectedAt` as
   // applicable) — names and strings only, never credentials.
+  // The package symbol that answers "status cell for this fiber". It is
+  // `connectionStatusOf` — the PUBLIC export. `connectionStatusIn` exists but
+  // is module-private (`lib/index.js:1269` defines it, `connectionStatusOf`
+  // wraps it at `:1421`); importing the private name yields `undefined`, and
+  // calling it throws "identify is not a function". That was masked for months
+  // by the registry-name filter below, which made the loop body unreachable —
+  // so the first slice that removed the filter reported this error verbatim
+  // (`sha-8619014`, 2026-12-08 17:2x, all three cells). Kept as a named
+  // constant so a test pins it against the real package.
+  static CONNECT_STATE_IDENTIFY_EXPORT = "connectionStatusOf";
+
   // Pure collector behind `#connectState`, exposed as a static so the seam is
-  // testable without a live cordis app. `identify` is the package's
-  // `connectionStatusIn`; a fiber it does not know (any non-mcp-client plugin)
-  // yields undefined and is skipped — that check alone is the filter. Do NOT
-  // filter on the registry entry name: cordis registers each plugin under its
-  // callback's function name (`name: callback.name`), never the package name,
-  // so a name filter empties the whole report.
+  // testable without a live cordis app. `identify` is that package symbol; a
+  // fiber it does not know (any non-mcp-client plugin) yields undefined and is
+  // skipped — that check alone is the filter. Do NOT filter on the registry
+  // entry name: cordis registers each plugin under its callback's function name
+  // (`name: callback.name`), never the package name, so a name filter empties
+  // the whole report.
   static collectConnectState(registry, identify, filter = "") {
     const out = {};
     for (const runtime of registry?.values?.() ?? []) {
@@ -545,8 +556,15 @@ class PlatformSdkServer extends HarnessSdkJsonRpcServer {
 
   async #connectState(filter = "") {
     try {
-      const { connectionStatusIn } = await import("@deepseek-ai/dsh-mcp-client");
-      return PlatformSdkServer.collectConnectState(this.ctx.registry, connectionStatusIn, filter);
+      const mod = await import("@deepseek-ai/dsh-mcp-client");
+      const name = PlatformSdkServer.CONNECT_STATE_IDENTIFY_EXPORT;
+      const identify = mod?.[name];
+      // Loud, not silent: a renamed/removed export must read as a diagnostic
+      // string in the report, never as "this cell has no connections".
+      if (typeof identify !== "function") {
+        throw new Error(`@deepseek-ai/dsh-mcp-client exports no ${name}()`);
+      }
+      return PlatformSdkServer.collectConnectState(this.ctx.registry, identify, filter);
     } catch (err) {
       return { error: `connectState unreadable: ${err?.message || err}` };
     }
