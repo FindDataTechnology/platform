@@ -4,8 +4,67 @@
 // adapter lifecycle (start → turn* → stop) and exposes a minimal surface.
 // The kernel never depends on a specific harness; the host supplies adapters
 // via the registry. No host-private concepts leak here.
+//
+// Before a turn the model provider is resolved through the economic route
+// (request → byok → linePool → serviceDefault → none) and projected onto the
+// spawn env. A user-supplied provider is first-class: when it is present the
+// platform tiers are never consulted, so a BYOK session can run fully offline.
+// With no provider at all the session refuses to start — never a silent
+// fallback onto platform credentials.
 
-import { createHarnessRegistry, assertAdapter } from "./harness.js";
+import { createHarnessRegistry, assertAdapter, unsupportedHarness } from "./harness.js";
+import { createEconomicRoute } from "./economic.js";
+
+/** Wire env vars per provider protocol. */
+const PROVIDER_ENV = Object.freeze({
+  anthropic: { baseUrl: "ANTHROPIC_BASE_URL", apiKey: "ANTHROPIC_AUTH_TOKEN" },
+  openai: { baseUrl: "OPENAI_BASE_URL", apiKey: "OPENAI_API_KEY" },
+});
+
+/** The two ways out of "no provider configured" — neither is a platform fallback. */
+export const NO_PROVIDER_HELP = Object.freeze([
+  "provide your own: baseUrl + apiKey + model (fully offline)",
+  "sign in to a platform for a convenience credential (host-implemented)",
+]);
+
+/** Project a resolved provider onto env vars. */
+export function providerEnv(provider) {
+  const wire = PROVIDER_ENV[provider?.api ?? "anthropic"];
+  if (!wire) throw Object.assign(new Error(`unknown provider api '${provider?.api}'`), { code: "UNKNOWN_PROVIDER_API" });
+  const missing = ["baseUrl", "apiKey", "model"].filter((field) => !provider?.[field]);
+  if (missing.length) {
+    throw Object.assign(new Error(`resolved provider is incomplete (missing ${missing.join(", ")})`), {
+      code: "INCOMPLETE_PROVIDER",
+      missing,
+    });
+  }
+  return { [wire.baseUrl]: provider.baseUrl, [wire.apiKey]: provider.apiKey };
+}
+
+/**
+ * Resolve the provider through the economic route and project it onto env.
+ * @returns {{ kind: string, credential: object, env: Record<string,string> }}
+ */
+export function resolveProviderEnv({ provider = null, sources = {}, economicRoute = null } = {}) {
+  const route = economicRoute ?? createEconomicRoute({ sources });
+  const resolved = route.resolve({ credential: provider });
+  const credential = resolved?.credential ?? null;
+  if (!credential || typeof credential !== "object") {
+    throw Object.assign(new Error("no provider configured"), { code: "NO_PROVIDER", paths: NO_PROVIDER_HELP });
+  }
+  return { kind: resolved.kind, credential, env: providerEnv(credential) };
+}
+
+/** Merge provider env (and model) into a spawn spec without touching the host's object. */
+function mergeSpecEnv(spawnSpec, env, credential) {
+  const spec = spawnSpec && typeof spawnSpec === "object" ? spawnSpec : {};
+  return {
+    ...spec,
+    env: { ...(spec.env ?? {}), ...env },
+    model: spec.model ?? credential.model,
+    provider: spec.provider ?? credential.provider ?? credential.name ?? "custom",
+  };
+}
 
 /**
  * Create a session bound to a harness adapter.
@@ -13,21 +72,29 @@ import { createHarnessRegistry, assertAdapter } from "./harness.js";
  * @param {{
  *   harness: ReturnType<typeof createHarnessRegistry>,
  *   key: string,
- *   spawnSpec: unknown,
- *   provider: unknown
+ *   spawnSpec: object,
+ *   provider?: object,
+ *   sources?: object,
+ *   economicRoute?: object,
  * }} options
  * @returns {{ turn: Function, stop: Function, info: Function }}
  */
-export function createSession({ harness, key, spawnSpec, provider }) {
+export function createSession({ harness, key, spawnSpec, provider = null, sources = {}, economicRoute = null }) {
   if (!harness || typeof harness.create !== "function") {
     throw new TypeError("createSession requires a valid harness registry (from createHarnessRegistry)");
   }
   if (!key || typeof key !== "string") {
     throw new TypeError("createSession requires a string 'key' (harness name)");
   }
+  // Unregistered names fail here, not mid-turn.
+  const names = typeof harness.names === "function" ? harness.names() : [];
+  if (!names.includes(key)) throw unsupportedHarness(key);
+
+  const resolution = resolveProviderEnv({ provider, sources, economicRoute });
+  const effectiveSpec = mergeSpecEnv(spawnSpec, resolution.env, resolution.credential);
 
   // Get the factory to read capabilities without starting
-  const factory = harness.names().includes(key) ? harness.create(key, { spawnSpec, provider }) : null;
+  const factory = harness.create(key, { spawnSpec: effectiveSpec, provider: resolution.credential });
   const staticCapabilities = factory?.capabilities?.() ?? {};
 
   let adapter = null;
@@ -36,7 +103,7 @@ export function createSession({ harness, key, spawnSpec, provider }) {
   async function ensureStarted() {
     if (started) return;
     // Create fresh adapter instance for the actual lifecycle
-    adapter = harness.create(key, { spawnSpec, provider });
+    adapter = harness.create(key, { spawnSpec: effectiveSpec, provider: resolution.credential });
     assertAdapter(adapter, { name: key });
     await adapter.start();
     started = true;
@@ -87,16 +154,8 @@ export function createSession({ harness, key, spawnSpec, provider }) {
 /**
  * Convenience: create a session directly from an adapter map (bypasses host registry).
  * Useful for tests and self-hosters that don't use the registry.
- *
- * @param {{
- *   adapters: Record<string, Function>,
- *   key: string,
- *   spawnSpec: unknown,
- *   provider: unknown
- * }} options
- * @returns {{ turn: Function, stop: Function, info: Function }}
  */
-export function createSessionFromAdapters({ adapters, key, spawnSpec, provider }) {
+export function createSessionFromAdapters({ adapters, key, spawnSpec, provider = null, sources = {}, economicRoute = null }) {
   const registry = createHarnessRegistry({ adapters });
-  return createSession({ harness: registry, key, spawnSpec, provider });
+  return createSession({ harness: registry, key, spawnSpec, provider, sources, economicRoute });
 }

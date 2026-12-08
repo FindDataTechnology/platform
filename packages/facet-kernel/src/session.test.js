@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHarnessRegistry, assertAdapter } from "./harness.js";
-import { createSession, createSessionFromAdapters } from "./session.js";
+import { createSession, createSessionFromAdapters, resolveProviderEnv, providerEnv, NO_PROVIDER_HELP } from "./session.js";
 import { kernelCapabilities, kernelSummary, SUBSTRATE_ROUTES, createKernel } from "./index.js";
 
 // A minimal fake adapter that satisfies the adapter contract
@@ -20,10 +20,12 @@ function makeFakeAdapter(overrides = {}) {
   return assertAdapter(base);
 }
 
+const BYOK = { baseUrl: "http://127.0.0.1:9", apiKey: "sk-byok", model: "byok-model" };
+
 test("createSession: basic lifecycle — create → turn → stop → info", async () => {
   const adapter = makeFakeAdapter();
   const registry = createHarnessRegistry({ adapters: { fake: () => adapter } });
-  const session = createSession({ harness: registry, key: "fake", spawnSpec: {}, provider: null });
+  const session = createSession({ harness: registry, key: "fake", spawnSpec: {}, provider: BYOK });
 
   // info before start
   const infoBefore = session.info();
@@ -50,7 +52,7 @@ test("createSession: basic lifecycle — create → turn → stop → info", asy
 test("createSession: stop is idempotent", async () => {
   const adapter = makeFakeAdapter();
   const registry = createHarnessRegistry({ adapters: { fake: () => adapter } });
-  const session = createSession({ harness: registry, key: "fake", spawnSpec: {}, provider: null });
+  const session = createSession({ harness: registry, key: "fake", spawnSpec: {}, provider: BYOK });
 
   await session.stop();
   await session.stop(); // should not throw
@@ -62,7 +64,7 @@ test("createSession: turn settles on adapter stopReason", async () => {
     turn: async () => ({ text: "done", stopReason: "max-turns", usage: { tokens: 10 } }),
   });
   const registry = createHarnessRegistry({ adapters: { fake: () => adapter } });
-  const session = createSession({ harness: registry, key: "fake", spawnSpec: {}, provider: null });
+  const session = createSession({ harness: registry, key: "fake", spawnSpec: {}, provider: BYOK });
 
   const result = await session.turn("test");
   assert.equal(result.stopReason, "max-turns");
@@ -73,7 +75,7 @@ test("createSession: turn settles on adapter stopReason", async () => {
 
 test("createSessionFromAdapters: convenience factory works", async () => {
   const adapter = makeFakeAdapter();
-  const session = createSessionFromAdapters({ adapters: { fake: () => adapter }, key: "fake", spawnSpec: {}, provider: null });
+  const session = createSessionFromAdapters({ adapters: { fake: () => adapter }, key: "fake", spawnSpec: {}, provider: BYOK });
 
   const result = await session.turn("direct");
   assert.equal(result.text, "echo: direct");
@@ -83,11 +85,11 @@ test("createSessionFromAdapters: convenience factory works", async () => {
 
 test("createSession: throws on invalid harness registry", () => {
   assert.throws(
-    () => createSession({ harness: null, key: "fake", spawnSpec: {}, provider: null }),
+    () => createSession({ harness: null, key: "fake", spawnSpec: {}, provider: BYOK }),
     /requires a valid harness registry/
   );
   assert.throws(
-    () => createSession({ harness: {}, key: "fake", spawnSpec: {}, provider: null }),
+    () => createSession({ harness: {}, key: "fake", spawnSpec: {}, provider: BYOK }),
     /requires a valid harness registry/
   );
 });
@@ -95,20 +97,21 @@ test("createSession: throws on invalid harness registry", () => {
 test("createSession: throws on missing or invalid key", () => {
   const registry = createHarnessRegistry({ adapters: { fake: () => makeFakeAdapter() } });
   assert.throws(
-    () => createSession({ harness: registry, key: "", spawnSpec: {}, provider: null }),
+    () => createSession({ harness: registry, key: "", spawnSpec: {}, provider: BYOK }),
     /requires a string 'key'/
   );
   assert.throws(
-    () => createSession({ harness: registry, key: 123, spawnSpec: {}, provider: null }),
+    () => createSession({ harness: registry, key: 123, spawnSpec: {}, provider: BYOK }),
     /requires a string 'key'/
   );
 });
 
-test("createSession: throws on unregistered harness name", async () => {
+test("createSession: rejects an unregistered harness name at construction", () => {
   const registry = createHarnessRegistry({ adapters: { fake: () => makeFakeAdapter() } });
-  const session = createSession({ harness: registry, key: "unknown", spawnSpec: {}, provider: null });
-
-  await assert.rejects(session.turn("test"), /harness 'unknown' is not registered/);
+  assert.throws(
+    () => createSession({ harness: registry, key: "unknown", spawnSpec: {}, provider: BYOK }),
+    /harness 'unknown' is not registered/
+  );
 });
 
 test("kernelCapabilities: session route is reported", () => {
@@ -139,7 +142,7 @@ test("createKernel: includes session factory bound to harness registry", async (
   assert.ok(typeof kernel.session.createSession === "function");
   assert.ok(typeof kernel.session.createSessionFromAdapters === "function");
 
-  const session = kernel.session.createSession({ key: "fake", spawnSpec: {}, provider: null });
+  const session = kernel.session.createSession({ key: "fake", spawnSpec: {}, provider: BYOK });
   const result = await session.turn("kernel test");
   assert.equal(result.text, "echo: kernel test");
   await session.stop();
@@ -153,7 +156,7 @@ test("session: no leftover adapter after stop", async () => {
     stop: async () => { stopCount++; },
   });
   const registry = createHarnessRegistry({ adapters: { fake: () => adapter } });
-  const session = createSession({ harness: registry, key: "fake", spawnSpec: {}, provider: null });
+  const session = createSession({ harness: registry, key: "fake", spawnSpec: {}, provider: BYOK });
 
   await session.turn("1");
   await session.turn("2");
