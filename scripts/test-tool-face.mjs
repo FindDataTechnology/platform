@@ -69,8 +69,8 @@ test("(a) the six faces match design D2 exactly and verify mirrors review", () =
     deny: ["Edit", "Write", "NotebookEdit", "Bash(git push *)"],
   });
   assert.deepEqual(toolFaceRules("docs"), {
-    allow: ["Write(openspec/changes/**)"],
-    deny: ["Edit", "Write(src/**)", "Write(paas/**)", "Bash(git push *)"],
+    allow: ["Edit(openspec/changes/**)"],
+    deny: ["Edit(src/**)", "Edit(paas/**)", "Edit(agent-runner/**)", "Edit(lib/**)", "Edit(server/**)", "Bash(git push *)"],
   });
   assert.deepEqual(toolFaceRules("code"), { allow: [], deny: [] }, "code adds no restriction");
   assert.deepEqual(toolFaceRules("verify"), toolFaceRules("review"), "verify is read-only like review");
@@ -205,10 +205,10 @@ test("(c) the writer preserves unrelated keys and merges into existing permissio
   });
   const settings = JSON.parse(readFileSync(path.join(workspace, ".claude", "settings.json"), "utf8"));
   assert.equal(settings.model, "claude-x", "non-permission keys survive");
-  assert.deepEqual(settings.permissions.allow, ["Bash(ls *)", "Write(openspec/changes/**)"],
+  assert.deepEqual(settings.permissions.allow, ["Bash(ls *)", "Edit(openspec/changes/**)"],
     "existing allow rows are kept and the docs row appended");
   assert.equal(settings.permissions.other, true, "other permission keys survive");
-  assert.deepEqual(settings.permissions.deny, ["Edit", "Write(src/**)", "Write(paas/**)", "Bash(git push *)"]);
+  assert.deepEqual(settings.permissions.deny, ["Edit(src/**)", "Edit(paas/**)", "Edit(agent-runner/**)", "Edit(lib/**)", "Edit(server/**)", "Bash(git push *)"]);
 });
 
 // ── (d) the harness capability gate ─────────────────────────────────────────

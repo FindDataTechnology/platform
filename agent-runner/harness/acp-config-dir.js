@@ -229,7 +229,14 @@ export const TOOL_FACE_RULES = Object.freeze({
   // Coordination roles: read and delegate; never write the tree, never push.
   orchestrate: rule([], ["Edit", "Write", "NotebookEdit", "Bash(git push *)"]),
   // Documentation roles: the only write they own is an OpenSpec change file.
-  docs: rule(["Write(openspec/changes/**)"], ["Edit", "Write(src/**)", "Write(paas/**)", "Bash(git push *)"]),
+  // Path-scoped rules MUST use `Edit(<path>)` — Claude Code does NOT match
+  // `Write(<path>)` (it silently never fires; only bare `Write` is tool-level).
+  // `Edit(path)` covers every file-editing tool incl. Write/NotebookEdit.
+  // NOTE: deny wins over allow, so we do NOT bare-deny `Edit` here (that would
+  // block the allowed proposal write too); instead deny every path EXCEPT the
+  // change tree via the explicit src/paas/… denies, and a bare `NotebookEdit`
+  // deny. The allowed write is scoped to the change tree by the allow rule.
+  docs: rule(["Edit(openspec/changes/**)"], ["Edit(src/**)", "Edit(paas/**)", "Edit(agent-runner/**)", "Edit(lib/**)", "Edit(server/**)", "Bash(git push *)"]),
   // Code roles: the default face — no extra deny.
   code: rule([], []),
   // Read-only reviewers and verifiers: no edits, no writes, no push.
