@@ -191,3 +191,83 @@ export function createCredentialDelivery({
     },
   };
 }
+
+// ── Roster verification (sh4-domains 1.5) ────────────────────────────────────
+//
+// A pack install can end with every DB/patch/preflight layer green and still
+// publish NO tools: mcp.patch.yml is written, the platform-side preflight says
+// `initialize 200`, and the child's own tool registry never mounts the server
+// (failOnStartupError:false swallows it). Live 2026-12-08: pack install reported
+// `fd-commitment-registry: installed`, patch 27 entries, preflight ok, child
+// registry 11 servers / 101 tools — no `mcp__fd-commitment-registry__*` at all,
+// and a chat turn could only see the server name.
+//
+// So the install must read the registry it delivered into: declared-but-absent
+// servers get ONE idle restart (the documented fallback when HMR is off), then a
+// bounded re-read. The result rides the install response so a silent partial
+// mount can never again be mistaken for a delivered tool face.
+export function missingDeclaredServers(declared = [], registered = []) {
+  const have = new Set((registered || []).map((n) => String(n)));
+  return [...new Set((declared || []).map((n) => (typeof n === "string" ? n.trim() : "")).filter(Boolean))]
+    .filter((name) => !have.has(name));
+}
+
+export function createMcpRosterVerifier({
+  toolRegistry,
+  restart,
+  isBusy = () => false,
+  log = console,
+  settleMs = 60000,
+  pollMs = 2500,
+} = {}) {
+  const readServers = async () => {
+    const res = await toolRegistry({});
+    const byServer = res?.byServer && typeof res.byServer === "object" ? res.byServer : {};
+    return Object.keys(byServer);
+  };
+  return async function verifyMcpRoster(declared, { label = "mcp roster", repair = true } = {}) {
+    const names = [...new Set((declared || []).map((n) => (typeof n === "string" ? n.trim() : "")).filter(Boolean))];
+    if (!names.length) return { declared: 0, registered: [], missing: [], repaired: false, verified: true };
+    let registered;
+    try {
+      registered = await readServers();
+    } catch (err) {
+      log.warn?.(`[${label}] registry read failed: ${err?.message || err}`);
+      return { declared: names.length, registered: [], missing: names, repaired: false, verified: false, error: String(err?.message || err) };
+    }
+    let missing = missingDeclaredServers(names, registered);
+    if (!missing.length) {
+      log.log?.(`[${label}] MCP roster verified: ${names.length}/${names.length} declared server(s) mounted`);
+      return { declared: names.length, registered, missing: [], repaired: false, verified: true };
+    }
+    log.warn?.(`[${label}] ${missing.length}/${names.length} declared MCP server(s) not mounted: ${missing.join(", ")}`);
+    if (!repair) return { declared: names.length, registered, missing, repaired: false, verified: false };
+    if (isBusy()) {
+      log.warn?.(`[${label}] child busy — roster repair deferred to the next idle restart`);
+      return { declared: names.length, registered, missing, repaired: false, verified: false, deferred: true };
+    }
+    try {
+      await restart({});
+    } catch (err) {
+      log.warn?.(`[${label}] roster repair restart failed: ${err?.message || err}`);
+      return { declared: names.length, registered, missing, repaired: false, verified: false, error: String(err?.message || err) };
+    }
+    const deadline = Date.now() + settleMs;
+    do {
+      await new Promise((r) => setTimeout(r, pollMs));
+      try {
+        registered = await readServers();
+      } catch {
+        continue;
+      }
+      missing = missingDeclaredServers(names, registered);
+      if (!missing.length) break;
+    } while (Date.now() < deadline);
+    if (!missing.length) {
+      log.log?.(`[${label}] MCP roster repaired by restart: ${names.length}/${names.length} mounted`);
+      return { declared: names.length, registered, missing: [], repaired: true, verified: true };
+    }
+    log.warn?.(`[${label}] after restart ${missing.length}/${names.length} still not mounted: ${missing.join(", ")} — the child never registered them (mcp-client mount failure, not a patch/credential gap)`);
+    return { declared: names.length, registered, missing, repaired: true, verified: false };
+  };
+}

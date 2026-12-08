@@ -605,8 +605,22 @@ export function registerPackRoutes(ctx) {
       // must list (full mode) — rewrite it; an idle runtime restarts so the
       // watched-dir set takes effect (add-pack-agent-scoping).
       await ctx.dshUpdateSkills?.().catch((e) => console.warn(`[packs] skills patch update failed: ${e.message}`));
+      // Roster proof (sh4-domains 1.5): the install is only "installed" when the
+      // child's own tool registry lists the server the patch declares. The
+      // onMcpChanged hook above is fire-and-forget, so recompose through
+      // dshUpdateMcp here and then read the registry back (restart once when
+      // idle, bounded re-read) — the result rides the response.
+      let mcpRoster = null;
+      const declaredServers = (report?.mcpServers ?? [])
+        .filter((item) => item?.status === "installed" && typeof item?.name === "string" && item.name.trim())
+        .map((item) => item.name.trim());
+      if (declaredServers.length && typeof ctx.dshVerifyMcpRoster === "function") {
+        await ctx.dshUpdateMcp?.(ctx.runtimeMcpOverlay, req.user?.groups ?? null, req.user?.email ?? undefined)
+          .catch((e) => console.warn(`[packs] dsh MCP update failed: ${e.message}`));
+        mcpRoster = await ctx.dshVerifyMcpRoster(declaredServers, { label: "pack-install" });
+      }
       invalidateMemberFaces();
-      res.json({ report, installed });
+      res.json({ report, installed, ...(mcpRoster ? { mcpRoster } : {}) });
     } catch (err) {
       const { status, body } = publicErrorFor(err);
       res.status(status).json({
