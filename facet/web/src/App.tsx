@@ -546,10 +546,9 @@ export function App() {
                   page with no title and the document outline had no root. */}
               <h1 className="text-2xl font-semibold tracking-tight">{t("facetShell.entries.packs")}</h1>
               <WorkbenchSection />
-              {/* onOpenChat={null}: the next-steps wizard footer points at a
-                  conversation view this shell doesn't have (installing stays a
-                  壹座 surface), so the footer is suppressed — the report panel
-                  itself renders unchanged (spec: pack-marketplace). */}
+              {/* The install next-step hands off to 壹座's chat (the facet shell
+                  has no conversation surface of its own), so the wizard footer
+                  lands on a real turn there (spec: pack-marketplace). */}
               {/* Fork deep link (add-agent-fork-lineage D5): cross-domain to
                   壹座 — facet renders the affordance, the write lands in the
                   user's 壹座 cell after SSO. */}
@@ -592,8 +591,9 @@ export function App() {
                 // facet 匿名壳没有安装面：部署/计费探测不在这里发。
                 installSurface={false}
                 studioOrigin="https://platform.finddatatech.cloud"
-                // facet 壳没有对话面：装的下一步在壹座（onOpenChat=null 抑制向导）。
-                onOpenChat={null}
+                // facet 壳没有对话面，但下一步不能消失（conversational-build-and-trial
+                // 4.2）：交给壹座的真实对话，与 fork 深链同法。
+                onOpenChat={(target) => window.open(`https://platform.finddatatech.cloud${target ?? "/chat"}`, "_blank", "noopener")}
                 // 返回来处（pack-detail-as-page 5.2）：从目录进来的回目录，页签与
                 // 搜索词都在记下的那条 hash 里。深链直开（没记到来处）回市场。
                 onBack={() => {
