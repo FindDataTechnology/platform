@@ -42,24 +42,24 @@
 
 - [~] 5.1 部署仓 env：`AGENT_RUNNER_ACP_COMMANDS` 按第一批通过项加分批条目（生产值）；runner 重启后 heartbeat 托管集合核对（kubectl 实证，记 runbook 证据）
   - **已勾（镜像/二进制/托管口径，第二片 `platform:sha-743d34c` 真机）**：四家 bin 均在 PATH 且版本可核（claude-code-acp 0.16.2、gemini-cli 0.72.1、qwen 0.28.7、opencode 1.17.3）；两 runner 实测托管集合 `names()=["dsh","acp-claude-code"]`，allowlist 仅 `{"acp-claude-code":["claude-code-acp"]}`。证据：`notes/2026-12-08-second-pod-real-machine.md` §1/§4.1，原件 `evidence/pod-handshake-2026-12-08.json`。
-  - **仍 BLOCKED（未放档位）**：gemini/qwen/opencode 写入 allowlist 这一步未做，不扩 `agent-runner-serving-env` secret。分项结论见 `notes/2026-12-08-qwen-canary-blocked.md`：
-    - gemini-cli `BLOCKED_EXTERNAL`：session/new `-32000 Gemini API key is missing or not configured`；需原生 `GEMINI_API_KEY`/`GOOGLE_API_KEY`，或萬星 Gemini 兼容路由 `GOOGLE_GEMINI_BASE_URL`+映射 key。
+  - **仍 BLOCKED（未放档位）**：gemini/qwen/opencode 写入 allowlist 这一步未做，不扩 `agent-runner-serving-env` secret。分项结论见 `notes/2026-12-08-qwen-canary-blocked.md` 与 `notes/2026-12-08-qwen-retry-f4-gemini-probe.md`：
+    - gemini-cli `BLOCKED_EXTERNAL`：桥接 session/new `-32000 Gemini API key is missing or not configured`；萬星 `/v1beta/models`、`generateContent`、`/v1/chat/completions` 均 **503 No available Gemini accounts**（网关池空）。解除：路线 A 池内补 group 21 gemini 账号；路线 B 注入原生 `GEMINI_API_KEY`/`GOOGLE_API_KEY`，或 `GOOGLE_GEMINI_BASE_URL`+映射 key（Vertex 需 `GOOGLE_CLOUD_PROJECT/LOCATION/ACCESS_TOKEN`）。
     - opencode `BLOCKED_EXTERNAL`：session/new 通，provider 鉴权首 prompt 才暴露；需镜像内固定 provider 映射与 auth（`ANTHROPIC_*`/`OPENAI_*`）。
-    - qwen `BLOCKED_BILLING`：握手/会话通，`session/prompt` 403 `INSUFFICIENT_BALANCE`；standing 账号余额不足（网关对照双 403），非适配器缺陷。
+    - qwen：计费阻塞已解除（standing 充值 + rig key id 437 实测 200）；双通道探针真 turn 已通（direct `end_turn`、adapter 回包 `就绪`）。**仍未入 allowlist**：runner-c 无 qwen registry 条目，需批准后补带有效 `billing_key_ref` 的 pack 条目 + `AGENT_RUNNER_ACP_COMMANDS` 映射，再走 A2A 真 turn。另记录独立适配项：`setModel` 的 `[provider,model]` 形态被 qwen `-32602` 拒绝，回退默认模型完成 turn。
   - 本分支未改 allowlist、未改 secret、未 bump 部署仓，回滚点 `sha-2962897` 未触碰。
 - [~] 5.2 生产实证：部署一个声明已接 harness 的最小 pack，A2A 真 turn 走通 + 结算 failed/成功口径与 dsh 一致
   - **已勾（claude-code 参照车道）**：最小 pack `/packs/g_zslHvsh-9LgomV6rP6PQ/acp-alpha`（`harness=acp-claude-code`）A2A `message/send` 真 turn 200，assistant 文本 `sh4-甲：就绪。`，task_id 下发；meter 行 `ok:true, durationMs:18075, cpuMs:100, memMbMs:1348140.82, model:deepseek-v4.1-flash`。结算成功/失败口径与 dsh 走同一 `manager.turn` 路径（成功 `manager.js:1138-1151`，失败 `:1200-1205`）。原件 `evidence/a2a-claude-turn-2026-12-08.json`、`evidence/settlement-rows-2026-12-08.txt`。
-  - **已知差异（不虚报，单列 F4，不计入成功勾选）**：本轮 ACP 行 `tokens:null`（`session/prompt` 响应未带 usage，`acp.js:502,508`），dsh 对照行 `tokens:6631`；成败判定与 duration/cpu/mem/model 结构两侧一致，ACP token 计量补齐单列后续项。
+  - **F4 token 计量（部分落地，详见 F4 与 notes §3）**：适配器已补「响应 `usage` 优先、回退 chunk `_meta.usage`」取值；qwen 补丁适配器真 turn usage 非 null（`totalTokens=12799`，`notes §3.2`）。claude-code-acp 0.16.2 桥接不上报 usage（响应体/流内/`usage_update` 均空），该车道 `tokens:null` 维持阻塞，待桥接版本暴露 usage；在此之前 claude ACP 行不计入 5.2 token 成功口径。成败判定与 duration/cpu/mem/model 结构两侧与 dsh 一致。
   - **仍 BLOCKED**：
-    - qwen：standing 余额 403；解除需 standing 充值，或带有效 `billing_key_ref` 的 runner-c qwen pack 条目，再补 A2A 真 turn + 双读数 direct=/marker= + meter 行。
+    - qwen：探针双通道 turn 已通；仍缺带有效 `billing_key_ref` 的 runner-c qwen pack 条目与 allowlist 映射，A2A 真 turn + 双读数 direct=/marker= + meter 行待补。
     - gemini/opencode：待凭据/ provider 映射落地后补最小 pack 真 turn。
 - [ ] 5.3 收尾：本仓提交（只 add 本 change 相关文件）+ 推 gitee + CI 绿；openspec validate --strict 通过后按流程归档
   - 状态：分支提交与推送已完成（`integrate/acp-rollout`，基于 gitee/main `3ea3e6f6e`；tip sha 以 `git ls-remote gitee refs/heads/integrate/acp-rollout` 为准，与本地一致）；`openspec validate acp-harness-execute-rollout --strict` = valid。归档（`openspec archive` + spec delta 落 `openspec/specs/`）待 qwen/gemini/opencode 真 turn 收口、MainAgent 合并后执行。
 
 ## 6. 后续 follow-up（凭据/计费/计量到位后再开，不阻塞本 change 归档判定以外的承诺）
 
-- [ ] F1 gemini-cli 凭据：`GEMINI_API_KEY`（主）/`GOOGLE_API_KEY`（回退）原生 Google key；或萬星 Gemini 兼容路由 `GOOGLE_GEMINI_BASE_URL` + 映射 key。验：注入后握手探针 session/new 不再 `-32000`，再走最小 pack 真 turn。
+- [ ] F1 gemini-cli 凭据：萬星 gemini 池当前 **503 No available Gemini accounts**（`/v1beta/models`、`generateContent`、`/v1/chat/completions` 实测）。解除二选一：A 池内补 group 21 gemini 账号/key；B 注入原生 `GEMINI_API_KEY`（主）/`GOOGLE_API_KEY`（回退），或 `GOOGLE_GEMINI_BASE_URL`+映射 key；Vertex 路线 `VERTEX_AI`/`VERTEX_BASE_URL`/`GOOGLE_CLOUD_PROJECT`/`GOOGLE_CLOUD_LOCATION`/`GOOGLE_CLOUD_ACCESS_TOKEN`。验：握手 session/new 不再 `-32000`，再走最小 pack 真 turn。
 - [ ] F2 opencode provider 映射：镜像内固定 provider→模型映射与 auth（`ANTHROPIC_*` 或 `OPENAI_*` 按 provider）；首个 prompt 暴露鉴权成败后再评估入 allowlist。
-- [ ] F3 qwen 计费：standing runner 账号 `INSUFFICIENT_BALANCE`（探针双通道 + 网关直连对照双 403，`evidence/qwen-canary-turn-2026-12-08.json`）。解除：standing 充值，或部署带有效 `billing_key_ref` 的 runner-c qwen pack 条目；之后补 A2A 真 turn、双读数、meter 行与结算口径对照。ACP 条目 billing ref 现状审计见 `notes/2026-12-08-acp-billing-ref-audit.md`；原在服无 ref 哑弹 `harness-adapter-probe-20261206/acp-side` 已于 2026-12-08 经 toggle 禁用（200，re-GET `is_enabled=false` 自证）。
-- [ ] F4 ACP token 计量：`acp.js:502,508` 计费 token 源为 `session/prompt` 响应 `res.usage`；本轮 `tokens:null` 对照 dsh `tokens:6631`。补齐 usage 上报前，ACP 计费 token 不计入 5.2 成功口径。
+- [ ] F3 qwen 计费/上架：standing 充值后探针双通道 turn 已通（`notes/2026-12-08-qwen-retry-f4-gemini-probe.md` §1）。剩余：部署带有效 `billing_key_ref` 的 runner-c qwen pack 条目 + allowlist `AGENT_RUNNER_ACP_COMMANDS` 映射（需 MainAgent 批准），再补 A2A 真 turn、双读数 direct=/marker=、meter 行与结算口径对照。独立适配项：qwen 拒绝 `setModel` 的 `[provider,model]` 形态（`-32602`），需按其 model config 形态适配。ACP 条目 billing ref 审计见 `notes/2026-12-08-acp-billing-ref-audit.md`；哑弹 `harness-adapter-probe-20261206/acp-side` 已禁用。
+- [~] F4 ACP token 计量：适配器取值已落地（`acp.js:462-466,479-480,508-512`）——`session/prompt` 响应 `usage` 优先，回退 chunk `_meta.usage`；单测 `test/acp-usage-model.test.mjs` 4/4；qwen 补丁适配器真 turn `totalTokens=12799` 非 null。**未全绿阻塞**：claude-code-acp 0.16.2 桥接不上报 usage（响应体/流内/`usage_update` 均空），该车道 `tokens:null` 待桥接版本暴露 usage 后自动生效；在此之前 claude ACP 行不计入 5.2 token 成功口径。
 - [ ] F5 无 ref 条目看护：`acp-perm-pub-202612061257/acp`、`harness-adapter-probe-20261014/acp-side` 两条保持 disabled；**重新启用前必须先补有效 `billing_key_ref`**，否则回退 standing 凭据复现 403。standing `ANTHROPIC_API_KEY` 余额不足是当前 ACP 面系统级单点，所有无 ref 条目都依赖它（见审计 notes §3 BLOCKERS 结论）。
