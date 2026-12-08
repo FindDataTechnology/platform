@@ -40,9 +40,12 @@
 
 ## 5. 部署与生产实证
 
-- [ ] 5.1 部署仓 env：`AGENT_RUNNER_ACP_COMMANDS` 按第一批通过项加分批条目（生产值）；runner 重启后 heartbeat 托管集合核对（kubectl 实证，记 runbook 证据）
-  - 状态：**BLOCKED_ENV — 等第二片 sha**。前置约束已实证：fd-prod 现 allowlist 仅 `{"acp-claude-code": ["claude-code-acp"]}`，镜像 `/opt/harness-acp` 仅打包 `@zed-industries/claude-code-acp@0.16.2`；rig 通过的 gemini-cli/qwen/opencode/hermes 其命令二进制/ACP 适配器尚未进镜像，冷启动会失败。本分支**不提前改 allowlist**；镜像安装清单与部署仓条目随第二片落地，出片后再做 heartbeat 托管集合真机核对（双读数 direct=/marker= 留原始输出）。
-- [ ] 5.2 生产实证：部署一个声明已接 harness 的最小 pack，A2A 真 turn 走通 + 结算 failed/成功口径与 dsh 一致
-  - 状态：**BLOCKED_ENV — 等第二片 sha**，待 5.1 镜像/allowlist 落地后真机；双读数与结算口径原始输出留证。
+- [~] 5.1 部署仓 env：`AGENT_RUNNER_ACP_COMMANDS` 按第一批通过项加分批条目（生产值）；runner 重启后 heartbeat 托管集合核对（kubectl 实证，记 runbook 证据）
+  - **已勾（镜像/二进制/托管口径，第二片 `platform:sha-743d34c` 真机）**：四家 bin 均在 PATH 且版本可核（claude-code-acp 0.16.2、gemini-cli 0.72.1、qwen 0.28.7、opencode 1.17.3）；两 runner 实测托管集合 `names()=["dsh","acp-claude-code"]`，allowlist 仅 `{"acp-claude-code":["claude-code-acp"]}`。证据：`notes/2026-12-08-second-pod-real-machine.md` §1/§4.1，原件 `evidence/pod-handshake-2026-12-08.json`。
+  - **仍 BLOCKED（缺凭据，未放档位）**：gemini/qwen/opencode 写入 allowlist 这一步未做。缺什么/谁给/怎么验见 notes §3 env 清单；gemini 已在 session/new 实证 `-32000 Gemini API key is missing or not configured`。本分支未改 allowlist、未改 secret、未 bump 部署仓，回滚点 `sha-2962897` 未触碰。
+- [~] 5.2 生产实证：部署一个声明已接 harness 的最小 pack，A2A 真 turn 走通 + 结算 failed/成功口径与 dsh 一致
+  - **已勾（claude-code 参照车道）**：最小 pack `/packs/g_zslHvsh-9LgomV6rP6PQ/acp-alpha`（`harness=acp-claude-code`）A2A `message/send` 真 turn 200，assistant 文本 `sh4-甲：就绪。`，task_id 下发；meter 行 `ok:true, durationMs:18075, cpuMs:100, memMbMs:1348140.82, model:deepseek-v4.1-flash`。结算成功/失败口径与 dsh 走同一 `manager.turn` 路径（成功 `manager.js:1138-1151`，失败 `:1200-1205`）。原件 `evidence/a2a-claude-turn-2026-12-08.json`、`evidence/settlement-rows-2026-12-08.txt`。
+  - **已知差异（不虚报）**：本轮 ACP 行 `tokens:null`（`session/prompt` 响应未带 usage，`acp.js:502,508`），dsh 对照行 `tokens:6631`；成败判定与 duration/cpu/mem/model 结构两侧一致，ACP token 计量补齐单列后续项。
+  - **仍 BLOCKED**：gemini/qwen/opencode 的最小 pack 真 turn 待 5.1 凭据落地后补；双读数 direct=/marker= 原始输出待补。
 - [ ] 5.3 收尾：本仓提交（只 add 本 change 相关文件）+ 推 gitee + CI 绿；openspec validate --strict 通过后按流程归档
-  - 状态：分支提交与推送已完成（`integrate/acp-rollout`，基于 gitee/main `3ea3e6f6e`；tip sha 以 `git ls-remote gitee refs/heads/integrate/acp-rollout` 为准，与本地一致）；`openspec validate acp-harness-execute-rollout --strict` = valid。归档（`openspec archive` + spec delta 落 `openspec/specs/`）待 5.1/5.2 真机收口、MainAgent 合并后执行。
+  - 状态：分支提交与推送已完成（`integrate/acp-rollout`，基于 gitee/main `3ea3e6f6e`；tip sha 以 `git ls-remote gitee refs/heads/integrate/acp-rollout` 为准，与本地一致）；`openspec validate acp-harness-execute-rollout --strict` = valid。归档（`openspec archive` + spec delta 落 `openspec/specs/`）待 5.1 凭据落地后三家真 turn 收口、MainAgent 合并后执行。
