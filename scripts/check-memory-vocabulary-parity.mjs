@@ -223,6 +223,15 @@ for (const [field, block, expectCode] of ADDRESS_PROBES) {
 // The fixture's documents are process docs (`{distill: ...}`), while this
 // function takes four-axis declarations, so each level is wrapped the same way
 // fd-agent-graph's own parity test wraps it.
+// The fixture's rows are the contract for the columns the fixture names
+// (declared / inherited_from / effective / executed). paas carries one column
+// the other two implementations do not — `enforced` (pack-memory-scope-runtime
+// 1.2) — so compare the CONTRACT columns exactly and assert the extra column
+// separately below. Projecting instead of deep-equal'ing the whole row keeps the
+// fixture strict about everything it owns without turning a paas-only column
+// into a false divergence.
+const projectRow = (row, keys) => Object.fromEntries(keys.map((k) => [k, row?.[k]]));
+
 {
   const wrap = (doc) => ({ process: doc });
   let checked = 0;
@@ -231,14 +240,22 @@ for (const [field, block, expectCode] of ADDRESS_PROBES) {
     const rows = paas.memoryRows(levels, { deploymentDefaults: wrap(c.deployment ?? {}) });
     for (const [key, expect] of Object.entries(c.expect)) {
       const got = rows[`process.${key}`];
-      if (JSON.stringify(got) === JSON.stringify(expect)) checked += 1;
+      if (JSON.stringify(projectRow(got, Object.keys(expect))) === JSON.stringify(expect)) checked += 1;
       else bad("fixture-rows", `${c.name}: process.${key}\n    expect: ${JSON.stringify(expect)}\n    got:    ${JSON.stringify(got)}`);
     }
     const notExecuted = paas.unexecutedMemory(rows).map((s) => s.slice(s.indexOf(".") + 1));
     if (JSON.stringify(notExecuted) === JSON.stringify(c.not_executed)) checked += 1;
     else bad("fixture-rows", `${c.name}: not_executed expect ${JSON.stringify(c.not_executed)} got ${JSON.stringify(notExecuted)}`);
+    // The enforcement column is part of every row in this implementation and
+    // must be present whether or not the fixture's document declared anything.
+    // A row missing it would make `declared` and `effective` look like the
+    // whole truth again — the exact reading task 1.2 removes.
+    for (const sub of paas.MEMORY_SUBKEYS) {
+      if (rows[sub] && rows[sub].enforced !== undefined) checked += 1;
+      else bad("fixture-rows", `${c.name}: ${sub} has no enforced column (${JSON.stringify(rows[sub])})`);
+    }
   }
-  ok("fixtured rows reproduced exactly", `${checked} row/column assertion(s)`);
+  ok("fixtured rows reproduced exactly (contract columns + enforced present)", `${checked} row/column assertion(s)`);
 }
 
 // The read face is four columns over all four axes, not just the process axis the
@@ -305,15 +322,19 @@ print(json.dumps(rows["process.distill"]))
   } catch (e) {
     bad("null-means-no-opinion", `python probe failed (${e.message.split("\n")[0]})`);
   }
+  // The discriminating shape is "nothing else supplies a value": if a level
+  // already named one, the deployment default is never consulted and the probe
+  // passes whether or not null is handled — measured while writing this, the
+  // first version of this probe stayed green with the bug re-injected.
+  //
+  // Compared on the python row's own columns (see projectRow above): the
+  // `enforced` column is paas-only, so a whole-row compare would report the
+  // extra column as a disagreement about `effective`.
   if (pythonRow) {
-    // The discriminating shape is "nothing else supplies a value": if a level
-    // already named one, the deployment default is never consulted and the probe
-    // passes whether or not null is handled — measured while writing this, the
-    // first version of this probe stayed green with the bug re-injected.
     const paasRow = paas.memoryRows([["pack", { process: { distill: null } }]], {
       deploymentDefaults: { process: { distill: null } },
     })["process.distill"];
-    if (JSON.stringify(paasRow) === JSON.stringify(pythonRow)) {
+    if (JSON.stringify(projectRow(paasRow, Object.keys(pythonRow))) === JSON.stringify(pythonRow)) {
       ok("null means no opinion in both implementations", `effective=${paasRow.effective} from ${paasRow.inherited_from}`);
     } else {
       bad("null means no opinion", `python=${JSON.stringify(pythonRow)} paas=${JSON.stringify(paasRow)}`);
