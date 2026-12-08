@@ -23,6 +23,7 @@ import { concurrencyCeiling } from "../lib/fleet-concurrency.js";
 import { collectTurn, resolveTurnBudgetMs, roundChildSessionId, fleetTagOf, parkPersonaForTurn, attributeFailureAndSalvage, shouldSalvageReport, salvageReportAfterStop, _queueWaitMs } from "./cron-runner.js";
 import { redactDetail } from "../lib/error-redaction.js";
 import { isPersonaBackedTargetKind } from "./routes/fleets-db.js";
+import { resolveTurnFleetWorkspace, claimSharedWorkspaceForTurn, startWorkspaceHeartbeat, releaseSharedWorkspace } from "./fleet-shared-workspace.js";
 
 const REAP_SCAN_MS = 60_000;
 const IDLE_REAP_MS = 5 * 60_000;
@@ -295,9 +296,39 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
     // Run workbench (fleet-run-workbench §2): the per-run bench acquired below.
     // Null means off / no provider — the byte-identical path.
     let workbench = null;
+    // Fleet shared workspace (land-fleet-workspace-on-run-domain 5.3): the
+    // worker pool is a PARALLEL execution path beside runCronJobTurn — it never
+    // enters that wrapper, so the turn-time claim there is invisible to it.
+    // Without this block a fleet member whose concurrency lands on a worker
+    // runs exactly like the old behavior: private cwd, no unit, no 409. The
+    // claim is held for this round and released in settle (the one exit).
+    let sharedWorkspace = null;
     const settle = async (out) => {
       if (settled) return out;
       settled = true;
+      // Capture the claim's address before release: the turn event must show
+      // WHICH unit this round held even though the lease is handed back now.
+      const workspaceDetail = sharedWorkspace
+        ? { unit: sharedWorkspace.unit, tenant: sharedWorkspace.tenant, root: sharedWorkspace.root, holder: sharedWorkspace.holder, cwdApplied: sharedWorkspace.cwdApplied }
+        : null;
+      // Release the team's unit BEFORE the workbench finalize: a failed bench
+      // cleanup must never keep co-members blocked behind the lease TTL.
+      if (sharedWorkspace) {
+        try {
+          sharedWorkspace.heartbeat?.stop?.();
+          const r = await releaseSharedWorkspace({
+            tenant: sharedWorkspace.tenant,
+            unit: sharedWorkspace.unit,
+            holder: sharedWorkspace.holder,
+            env: ctx.env ?? process.env,
+          });
+          if (!r?.ok) console.warn(`[worker-pool] workspace release failed for ${sharedWorkspace.unit}: ${r?.error ?? r?.status}`);
+          else console.log(`[workspace] ${task.id}: worker released unit ${sharedWorkspace.unit} (${sharedWorkspace.holder})`);
+        } catch (e) {
+          console.warn(`[worker-pool] workspace release failed for ${sharedWorkspace.unit}: ${e?.message || e}`);
+        }
+        sharedWorkspace = null;
+      }
       // Workbench finalize — BEFORE the ledger record so the turn detail carries
       // the run's address + change list + quota reading. Release runs in a
       // finally so a failed cleanup can never hold the slot (spec §5.10), and a
@@ -369,7 +400,7 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
       const laneId = typeof ctx.llmLaneForModel === "function" ? ctx.llmLaneForModel(landedModel) : null;
       const withLane = {
         ...out,
-        ...(laneId ? { detail: { ...(out?.detail ?? {}), laneId } } : {}),
+        ...((laneId || workspaceDetail) ? { detail: { ...(out?.detail ?? {}), ...(laneId ? { laneId } : {}), ...(workspaceDetail ? { workspace: workspaceDetail } : {}) } } : {}),
         metering: {
           carrier: "worker",
           carrierInstance: worker.id,
@@ -468,6 +499,65 @@ export function attachWorkerPool(ctx, { spawnBridge = null, idleReapMs = IDLE_RE
         interrupted: true,
         error: `the agent runtime was restarting when this slot was claimed — the round did not run (${slotBridgeSubject})`,
       });
+    }
+    // Fleet shared workspace (land-fleet-workspace-on-run-domain 5.3). The
+    // serial chain claims in runCronJobTurn; the pool must claim here or a
+    // worker-carried member turn silently runs on a private cwd. Fail-closed:
+    // declared-but-unhonorable refuses the round; cwd must LAND on the root.
+    if (isPersonaBackedTargetKind(task.targetType)) {
+      const spec = resolveTurnFleetWorkspace(task);
+      if (spec?.error) {
+        return settle({
+          ok: false,
+          error: `共享盘不可用: ${spec.error}`,
+          code: spec.code || "workspace_unavailable",
+          detail: { workspace: { code: spec.code || "workspace_unavailable", error: spec.error } },
+        });
+      }
+      if (spec) {
+        const claimed = await claimSharedWorkspaceForTurn(spec, { env: ctx.env ?? process.env });
+        if (!claimed.ok) {
+          return settle({
+            ok: false,
+            error: `共享盘认领失败: ${claimed.error}`,
+            code: claimed.code || "workspace_unavailable",
+            detail: {
+              workspace: { unit: spec.unit, tenant: spec.tenant, holder: claimed.holder ?? null, code: claimed.code || "workspace_unavailable" },
+            },
+          });
+        }
+        sharedWorkspace = {
+          ...spec,
+          holder: claimed.holder,
+          cwdApplied: false,
+          heartbeat: startWorkspaceHeartbeat({
+            tenant: spec.tenant,
+            unit: spec.unit,
+            holder: claimed.holder,
+            env: ctx.env ?? process.env,
+            onError: (message) => console.warn(`[workspace] worker renew failed for ${spec.unit}: ${message}`),
+          }),
+        };
+        console.log(`[workspace] ${task.id}: worker claimed unit ${spec.unit} tenant ${spec.tenant} as ${claimed.holder}`);
+        if (!workbench?.cwd) {
+          const bridge = worker?.bridge ?? ctx.dshBridge;
+          try {
+            await bridge?.restart?.({ cwd: spec.root });
+          } catch (e) {
+            console.warn(`[worker-pool] workspace cwd switch failed for ${task.id}: ${e?.message || e}`);
+          }
+          if (bridge?.getCwd?.() !== spec.root) {
+            return settle({
+              ok: false,
+              interrupted: true,
+              error: `共享盘 cwd 未切换（仍在 ${bridge?.getCwd?.() ?? "unknown"}）——本轮未在声明根运行`,
+              code: "workspace_cwd_not_landed",
+              detail: { workspace: { unit: spec.unit, root: spec.root, code: "workspace_cwd_not_landed" } },
+            });
+          }
+          sharedWorkspace.cwdApplied = true;
+        }
+      }
     }
     // Park the turn's persona onto THIS round's child session (ledger E31,
     // live 2026-11-10). The serial chain already does this before prompting;

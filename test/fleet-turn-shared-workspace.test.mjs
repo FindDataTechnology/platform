@@ -132,3 +132,20 @@ test("holderForMember names cell and member", () => {
   assert.equal(holderForMember("m_9", { CELL_ID: "abc" }), "cell:abc:m_9");
   assert.equal(holderForMember("m_9", {}), "cell:local:m_9");
 });
+
+test("worker-pool lane is a first-class claimant (5.3 regression guard)", () => {
+  // The live 2026-12-08 drill found this gap: runOnWorker is a PARALLEL path
+  // beside runCronJobTurn and never enters it, so the serial claim was
+  // invisible to worker-carried member turns. The pool must resolve/claim/
+  // heartbeat/release and land the child cwd on the declared root.
+  const src = fs.readFileSync(new URL("../server/worker-slots.js", import.meta.url), "utf8");
+  const start = src.indexOf("async function runOnWorker");
+  const end = src.indexOf("const exec = engine.beginExecution", start);
+  assert.ok(start > 0 && end > start, "runOnWorker section not found");
+  const lane = src.slice(start, end);
+  assert.match(lane, /resolveTurnFleetWorkspace\(task\)/);
+  assert.match(lane, /claimSharedWorkspaceForTurn/);
+  assert.match(lane, /startWorkspaceHeartbeat/);
+  assert.match(lane, /releaseSharedWorkspace/);
+  assert.match(lane, /共享盘 cwd 未切换/);
+});
