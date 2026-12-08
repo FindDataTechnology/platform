@@ -174,6 +174,9 @@ export class AcpHarnessAdapter {
       const res = await this.#request("initialize", {
         protocolVersion: 1,
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+        // doubao's ACP agent refuses initialize without a non-empty clientInfo.name
+        // (-32602); spec-native agents ignore it, so this is additive.
+        clientInfo: { name: "facet-agent-runner", version: "1.0.0" },
       }, HANDSHAKE_TIMEOUT_MS);
       this.#loadSession = res?.agentCapabilities?.loadSession !== false;
     } catch (e) {

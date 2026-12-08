@@ -614,6 +614,33 @@
         "evidence": "",
         "blocker": "install facet declared from public docs 2026-12-08 (kimi-code repo skills.md/agents.md); not yet rig-verified on this host"
       }
+    },
+    {
+      "id": "doubao",
+      "aliases": [],
+      "execute": {
+        "adapter": "acp",
+        "names": [
+          "doubao"
+        ],
+        "layout": "instructions-file",
+        "capabilities": {
+          "liveModelSwitch": true,
+          "sessionCancel": true,
+          "streaming": true,
+          "perSessionPersona": false
+        },
+        "runtimeKnobs": [
+          "mcpStartup"
+        ]
+      },
+      "verified": {
+        "install": null,
+        "execute": "full",
+        "at": "2026-12-08",
+        "evidence": "real turn on this host (@bytedance/doubao-cli 2.39.2 `doubao acp serve`): session/prompt streamed a token and stopReason end_turn; a Write tool-call wrote a file. tide conductor dispatched 2 tasks to 2 sub-sessions each a real turn, both done attempt=1; budget cap=1 refused the 3rd with max-children-per-session. (doubao requires clientInfo.name in initialize; adapter patched additively.)",
+        "blocker": "install facet not declared: doubao registers MCP via its own CLI (`doubao mcp register`), not a config file; execute face verified on host."
+      }
     }
   ]
 }
