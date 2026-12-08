@@ -1067,6 +1067,12 @@ export class ChildManager {
       onDelta,
       onAsk,
       delegationDepth = 0,
+      // Parent identity of a DISPATCHED turn (subagent-metering-runner-hook
+      // 2.1): supplied by whoever dispatched this turn, so attribution resolves
+      // even when the child runtime carries no upstream descriptor. A turn
+      // given no parent and not flagged as delegation gets no packet at all.
+      parentSessionId = null,
+      parentTurnId = null,
       visitorScope = null,
       // Outbound disclosure gate inputs (add-principal-disclosure-gate 1.6).
       // Declared on the agent ENTRY in every current deployment, so these
@@ -1103,6 +1109,15 @@ export class ChildManager {
     const route = this.groups.get(key);
     if (route?.pod) await this.#awaitPodLane(route);
     const startedAt = this.now();
+    // Subagent child-turn hooks (subagent-metering-runner-hook 1.1/1.2). The
+    // dispatch link is stamped by the PLATFORM at spawn (the caller passes the
+    // parent keys; never asked of the model or the child session). A turn with
+    // no parent keys is not a child turn and emits no packet. The in-flight
+    // entry is memory-only — the runner keeps no history ledger.
+    const dispatchLink = parentSessionId || parentTurnId ? { parentSessionId, parentTurnId } : null;
+    const subagent = dispatchLink
+      ? { childSessionId: sessionId, childTurnId: `${key}:${startedAt}`, dispatchLink, startedAt }
+      : null;
     // Session attribution (add-mission-runner-attribution D1): the session
     // name rides both turn events so the observer can attribute turns to
     // their origin (mission dispatches arrive as srv-mission-<id>).
@@ -1178,6 +1193,11 @@ export class ChildManager {
           ...(out?.model?.fromDeclaration !== undefined ? { model_from_declaration: out.model.fromDeclaration } : {}),
         });
         this.#memoryObserve(entry, sessionId, kind, out?.cancelled ? "cancelled" : "ok", tokensOf(out?.usage), this.now() - startedAt);
+        this.#emitSubagentTurn(entry, subagent, {
+          usage: out?.usage,
+          model: attributedModel(out, this.#resolvedModelOf(entry)),
+          outcome: out?.cancelled ? "cancelled" : "ok",
+        });
         // 对外披露闸 (add-principal-disclosure-gate 1.6)。只在**对外车道**上生效：
         // 调用方声明了 mandateDomain 才算「这句话要说给外部听」。舰队/自迭代回合
         // 没有这一项，行为与改造前逐字节一致。
@@ -1237,6 +1257,7 @@ export class ChildManager {
           ...(errorKind ? { error_kind: errorKind } : {}),
         });
         this.#memoryObserve(entry, sessionId, kind, "error", null, this.now() - startedAt);
+        this.#emitSubagentTurn(entry, subagent, { usage: null, model: attributedModel(null, this.#resolvedModelOf(entry)), outcome: "error" });
         if (budgetKilled) {
           this.#fleetEmit("budget_killed", entry, { turn_kind: kind, duration_ms: this.now() - startedAt });
           this.#hardStopOnBudget(key, child);
