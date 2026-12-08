@@ -169,3 +169,54 @@ test("runCronJobTurn: an injected persona executor cannot bypass the declaration
   assert.equal(executorCalls, 0, "the worker executor must not run on an unhosted declaration");
   assert.equal(recorded, 1, "the refusal is recorded as the turn's honest outcome");
 });
+
+// ── 3.3 三件套齐备判定：catalog execute ∧ allowlist 映射 ∧ layout 实现 ────────
+// The runner heartbeat set is registry.names() (agent-runner/index.js
+// harnessProvider). One leg missing ⇒ not reported ⇒ the deploy gate refuses.
+// Red→green: each leg is exercised alone against the verdict.
+
+const { createHarnessRegistry, hostabilityVerdict } = await import("../agent-runner/harness/registry.js");
+
+test("3.3 all three legs present ⇒ hosted (codex-acp: catalog execute + allowlist + layout)", () => {
+  const reg = createHarnessRegistry({ acpCommands: { "codex-acp": ["codex-acp"] } });
+  assert.ok(reg.names().includes("codex-acp"), "all three legs ⇒ in the heartbeat set");
+  assert.equal(hostabilityVerdict("codex-acp", { acpCommands: { "codex-acp": ["codex-acp"] } }).hosted, true);
+});
+
+test("3.3 catalog execute but NO allowlist command ⇒ not hosted", () => {
+  // codex declares a complete execute facet in the catalog; this runner's
+  // allowlist carries no command for it, so there is nothing to spawn.
+  const verdict = hostabilityVerdict("codex", { acpCommands: {} });
+  assert.equal(verdict.hosted, false);
+  assert.match(verdict.reason, /allowlist/);
+  // And the heartbeat set built with an empty allowlist never names it.
+  assert.deepEqual(createHarnessRegistry({ acpCommands: {} }).names(), ["dsh"]);
+});
+
+test("3.3 allowlist command but NO layout implementation ⇒ not hosted", () => {
+  // An execute facet with no layout is the "materializer cannot place this
+  // harness' content" hole; the verdict refuses it by name. (The real catalog
+  // forbids such a record — lib/harness-catalog.test.js — so the seam injects
+  // the incomplete facet.)
+  const verdict = hostabilityVerdict("codex-acp", {
+    acpCommands: { "codex-acp": ["codex-acp"] },
+    execute: { adapter: "acp", names: ["codex-acp"] },
+  });
+  assert.equal(verdict.hosted, false);
+  assert.match(verdict.reason, /execute\.layout/);
+});
+
+test("3.3 allowlist command but NO catalog execute facet ⇒ not hosted", () => {
+  // zcode is an install-only catalog harness; an allowlisted command does not
+  // invent an execute facet.
+  const reg = createHarnessRegistry({ acpCommands: { zcode: ["zcode"] } });
+  assert.ok(!reg.names().includes("zcode"));
+  assert.deepEqual(reg.names(), ["dsh"]);
+  assert.match(hostabilityVerdict("zcode", { acpCommands: { zcode: ["zcode"] } }).reason, /no execute facet/);
+});
+
+test("3.3 a name outside the catalog is never hosted, allowlisted or not", () => {
+  const verdict = hostabilityVerdict("totally-fake", { acpCommands: { "totally-fake": ["x"] } });
+  assert.equal(verdict.hosted, false);
+  assert.match(verdict.reason, /not a catalog harness/);
+});

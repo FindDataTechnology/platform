@@ -27,23 +27,27 @@ export function layoutIsImplemented(layout) {
   return IMPLEMENTED_LAYOUTS.has(layout);
 }
 
-// Hostable = the three pieces agree (acp-harness-execute-rollout): the
-// catalog declares a complete execute facet (adapter+layout+names — its
-// invariants are enforced by lib/harness-catalog.test.js), the runner's
-// allowlist carries a command for it, and the materializer implements its
-// layout. An allowlist entry with no catalog execute facet is a command the
-// deploy gate and materializer cannot agree on — hosting it would promise a
-// harness the deploy flow refuses. Unknown names are NOT hosted.
-function hostabilityVerdict(name) {
+// Hostable = the three pieces agree (acp-harness-execute-rollout 3.3), each
+// checked here by name so a missing leg has its own reason:
+//   (a) the catalog declares an execute facet with a layout (its completeness
+//       invariants are enforced by lib/harness-catalog.test.js),
+//   (b) the runner's allowlist (AGENT_RUNNER_ACP_COMMANDS) carries a command,
+//   (c) the materializer implements the layout (IMPLEMENTED_LAYOUTS).
+// An allowlist entry with no catalog execute facet is a command the deploy
+// gate and materializer cannot agree on — hosting it would promise a harness
+// the deploy flow refuses. Unknown names are NOT hosted. `execute` is a test
+// seam for leg (a)/(c); production callers leave it undefined.
+export function hostabilityVerdict(name, { acpCommands = {}, execute } = {}) {
+  if (name === DEFAULT_HARNESS) return { hosted: true };
   const id = canonicalHarnessId(name);
   if (!id) return { hosted: false, reason: `runner name '${name}' is not a catalog harness` };
-  const rec = getHarness(id);
-  const ex = rec?.execute;
+  const ex = execute === undefined ? getHarness(id)?.execute : execute;
   if (!ex) return { hosted: false, reason: `catalog harness '${id}' declares no execute facet` };
   if (!ex.layout) return { hosted: false, reason: `catalog harness '${id}' declares no execute.layout` };
-  if (!IMPLEMENTED_LAYOUTS.has(ex.layout)) {
+  if (!layoutIsImplemented(ex.layout)) {
     return { hosted: false, reason: `layout '${ex.layout}' for '${id}' has no materializer implementation` };
   }
+  if (!Object.hasOwn(acpCommands, name)) return { hosted: false, reason: `runner allowlist carries no command for '${name}'` };
   return { hosted: true };
 }
 
@@ -81,7 +85,7 @@ export function createHarnessRegistry({ acpCommands = {}, acpEnv = {}, log = con
     // path), but they never claim hostability.
     names() {
       return [...harnesses.entries()]
-        .filter(([name, entry]) => entry.kind === "dsh" || hostabilityVerdict(name).hosted)
+        .filter(([name]) => hostabilityVerdict(name, { acpCommands }).hosted)
         .map(([name]) => name);
     },
     // The canonical catalog id behind a runner-side name (openspec:
