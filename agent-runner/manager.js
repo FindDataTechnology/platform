@@ -134,6 +134,7 @@ import { createMatters } from "./matters.js";
 import { createConnectorActions } from "./connector-actions.js";
 import { maskSecretRef, resolveAgentPort } from "../lib/agent-serving.js";
 import { resolveSubagents } from "../lib/runtime-profiles.js";
+import { subagentTurnPacket, splitUsage } from "../lib/subagent-metering.js";
 import { createAgentApp } from "./a2a.js";
 import {
   FLEET_BRIDGE_SERVERS,
@@ -1863,6 +1864,29 @@ export class ChildManager {
     try {
       const entry = typeof entryOrKey === "string" ? this.entries.get(entryOrKey) : entryOrKey;
       this.events({ kind, agent: entry?.path ?? String(entryOrKey), payload });
+    } catch { /* observability must never break a turn */ }
+  }
+
+  // Child-turn metering (subagent-metering-runner-hook 1.1). A dispatched turn
+  // (`subagent` non-null, i.e. it carried parent keys) emits a child-turn packet
+  // to the same metering channel the dsh path uses: `splitUsage` reads the token
+  // counts, `subagentTurnPacket` resolves attribution (upstream→dispatch→none)
+  // and stamps prompt/completion/total. Memory-only: no ledger row is kept here.
+  // Never throws — metering must not break the turn.
+  #emitSubagentTurn(entry, subagent, { usage = null, model = null, outcome = "ok" } = {}) {
+    if (!subagent) return;
+    try {
+      const { promptTokens, completionTokens } = splitUsage(usage);
+      const packet = subagentTurnPacket({
+        childSessionId: subagent.childSessionId,
+        childTurnId: subagent.childTurnId ?? null,
+        dispatchLink: subagent.dispatchLink ?? null,
+        promptTokens,
+        completionTokens,
+        model,
+        outcome,
+      });
+      this.#fleetEmit("subagent_turn", entry, packet);
     } catch { /* observability must never break a turn */ }
   }
 
