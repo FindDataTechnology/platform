@@ -468,6 +468,17 @@ class PlatformSdkServer extends HarnessSdkJsonRpcServer {
   // direct tools/call through the gateway returning data) yet reported
   // "server is disconnected" inside the session.
   //
+  // 2026-12-08: a server that is declared in the patch, healthy at the
+  // endpoint, and still absent from `byServer` had no explainable state —
+  // every probe said "fine", the session said "disconnected". The mcp-client
+  // supervisor DOES publish why (`connecting` / `reconnecting` + attempt +
+  // lastError / `failed` + reason / `waiting-credentials` / `connected`), but
+  // only into a status cell keyed by the plugin Fiber, which nothing outside
+  // this process can read. So the same RPC now also reports `connectState`:
+  // one entry per mcp-client instance, read through the package's own
+  // `connectionStatusIn(fiber)`. Enabled-but-not-registered and
+  // registered-then-dropped stop looking identical.
+  //
   // The registry lives in this process and is reachable from nowhere else:
   // dsh-bridge taps the child's stderr only during the handshake and discards
   // it afterwards, and the SDK exposes no registry RPC. Every earlier attempt
@@ -497,7 +508,38 @@ class PlatformSdkServer extends HarnessSdkJsonRpcServer {
       byServer,
       matches: pick.slice(0, 200),
       truncated: pick.length > 200,
+      connectState: await this.#connectState(filter),
     };
+  }
+
+  // Per-server supervisor state, straight from the mcp-client package. Values
+  // are the published status objects (`state`, plus `lastError`, `attempt`,
+  // `maxAttempts`, `nextRetryAtMs`, `reason`, `toolCount`, `connectedAt` as
+  // applicable) — names and strings only, never credentials.
+  async #connectState(filter = "") {
+    try {
+      const { connectionStatusIn } = await import("@deepseek-ai/dsh-mcp-client");
+      const out = {};
+      for (const runtime of this.ctx.registry.values()) {
+        if (runtime?.name !== "@deepseek-ai/dsh-mcp-client") continue;
+        for (const fiber of runtime.fibers ?? []) {
+          const serverName = fiber?.config?.serverName;
+          if (typeof serverName !== "string" || !serverName) continue;
+          if (filter && !serverName.includes(filter)) continue;
+          const handle = connectionStatusIn(fiber);
+          if (handle === undefined) continue;
+          const closure = handle.closure();
+          out[serverName] = {
+            ...handle.current(),
+            ...(closure?.closeConfirmed === false ? { closeConfirmed: false } : {}),
+            ...(closure?.cleanupError === undefined ? {} : { cleanupError: String(closure.cleanupError) }),
+          };
+        }
+      }
+      return out;
+    } catch (err) {
+      return { error: `connectState unreadable: ${err?.message || err}` };
+    }
   }
 
   async handleRequest(method, params) {

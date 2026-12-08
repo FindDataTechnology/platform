@@ -1082,6 +1082,15 @@ const MCP_STARTUP_TIMEOUT_DEFAULT_MS = 1500;
 // covers.
 const MCP_REMOTE_STARTUP_TIMEOUT_DEFAULT_MS = 4000;
 const MCP_CORE_REMOTE_STARTUP_TIMEOUT_DEFAULT_MS = 15000;
+// Per-server budget pins: a server whose measured cold start does not fit the
+// 4s ready budget AND whose absence is a functional outage (a pack's face
+// calls it) gets the core budget instead. Deliberately a lookup table, not a
+// rule — every server not named here keeps the tier budget it already had.
+const MCP_STARTUP_BUDGET_PINS = Object.freeze({
+  // 2026-12-08, cell 3fdc: handshake 1.57/1.57/2.95s, 4s budget, and the
+  // client's close-unconfirmed path dropped it for the child's whole life.
+  "fd-commitment-registry": 15000,
+});
 // Reconnect policy for every remote entry. maxAttempts 200 at a 30s ceiling is
 // ~100 minutes of coverage — long enough that a gateway hiccup or a
 // saturated startup window cannot permanently unregister a healthy server,
@@ -1171,6 +1180,19 @@ function applyMcpStartupBudget(entries, { deferredTier = false } = {}) {
       }
     } else if (e.config.startupTimeoutMs === undefined) {
       e.config.startupTimeoutMs = mcpStartupBudget(process.env, remote, remote && core.has(e.config.serverName));
+    }
+    // Measured cold start, not a theory: on cell 3fdc (2026-12-08) the
+    // fd-commitment-registry endpoint answered 200 in 0.48–2.00s per call and
+    // 1.57–2.95s for the full initialize→initialized→tools/list handshake,
+    // while this entry carried the 4s READY budget. The server is what the
+    // installed pack's face calls, so "not ready in 4s" is a functional outage,
+    // not a ready-barrier trade-off — and the client's close-unconfirmed path
+    // (see patches/dsh-mcp-client-*.patch) then ended it for good. Raise only:
+    // an operator's larger explicit value still wins, and every other server
+    // keeps the budget it had.
+    const pinned = MCP_STARTUP_BUDGET_PINS[e.config.serverName];
+    if (pinned !== undefined && (e.config.startupTimeoutMs === undefined || e.config.startupTimeoutMs < pinned)) {
+      e.config.startupTimeoutMs = pinned;
     }
     // A remote entry's 4s budget is a READY deadline, not an availability
     // deadline: under fan-out it is expected to time out on healthy servers.

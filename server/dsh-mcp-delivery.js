@@ -220,31 +220,56 @@ export function createMcpRosterVerifier({
   settleMs = 60000,
   pollMs = 2500,
 } = {}) {
-  const readServers = async () => {
+  // Read names AND the child's own supervisor state in one round trip. The
+  // child reports `connectState[server]` ({state, lastError, attempt, …}); a
+  // declared server that is missing from `byServer` but present there with
+  // state `failed`/`reconnecting` is a connect problem, not a patch problem —
+  // without this field the two were indistinguishable from the outside.
+  const readRegistry = async () => {
     const res = await toolRegistry({});
     const byServer = res?.byServer && typeof res.byServer === "object" ? res.byServer : {};
-    return Object.keys(byServer);
+    const connectState = res?.connectState && typeof res.connectState === "object" ? res.connectState : {};
+    return { servers: Object.keys(byServer), connectState };
   };
+  // Only the declared servers' state, and only the observable fields.
+  const stateOf = (all, names) => Object.fromEntries(
+    names.filter((n) => all[n] !== undefined).map((n) => {
+      const s = all[n] || {};
+      const { state, lastError, attempt, maxAttempts, reason, nextRetryAtMs, closeConfirmed, cleanupError } = s;
+      return [n, {
+        connectState: state ?? "unknown",
+        ...(lastError === undefined ? {} : { lastError: String(lastError) }),
+        ...(attempt === undefined ? {} : { attempt }),
+        ...(maxAttempts === undefined ? {} : { maxAttempts }),
+        ...(reason === undefined ? {} : { reason }),
+        ...(nextRetryAtMs === undefined ? {} : { nextRetryAtMs }),
+        ...(closeConfirmed === false ? { closeConfirmed: false } : {}),
+        ...(cleanupError === undefined ? {} : { cleanupError: String(cleanupError) }),
+      }];
+    }),
+  );
   return async function verifyMcpRoster(declared, { label = "mcp roster", repair = true } = {}) {
     const names = [...new Set((declared || []).map((n) => (typeof n === "string" ? n.trim() : "")).filter(Boolean))];
     if (!names.length) return { declared: 0, registered: [], missing: [], repaired: false, verified: true };
     let registered;
+    let connectState = {};
     try {
-      registered = await readServers();
+      ({ servers: registered, connectState } = await readRegistry());
     } catch (err) {
       log.warn?.(`[${label}] registry read failed: ${err?.message || err}`);
       return { declared: names.length, registered: [], missing: names, repaired: false, verified: false, error: String(err?.message || err) };
     }
     let missing = missingDeclaredServers(names, registered);
+    const state = stateOf(connectState, names);
     if (!missing.length) {
       log.log?.(`[${label}] MCP roster verified: ${names.length}/${names.length} declared server(s) mounted`);
-      return { declared: names.length, registered, missing: [], repaired: false, verified: true };
+      return { declared: names.length, registered, missing: [], repaired: false, verified: true, connectState: state };
     }
     log.warn?.(`[${label}] ${missing.length}/${names.length} declared MCP server(s) not mounted: ${missing.join(", ")}`);
-    if (!repair) return { declared: names.length, registered, missing, repaired: false, verified: false };
+    if (!repair) return { declared: names.length, registered, missing, repaired: false, verified: false, connectState: state };
     if (isBusy()) {
       log.warn?.(`[${label}] child busy — roster repair deferred to the next idle restart`);
-      return { declared: names.length, registered, missing, repaired: false, verified: false, deferred: true };
+      return { declared: names.length, registered, missing, repaired: false, verified: false, deferred: true, connectState: state };
     }
     try {
       await restart({});
@@ -256,18 +281,23 @@ export function createMcpRosterVerifier({
     do {
       await new Promise((r) => setTimeout(r, pollMs));
       try {
-        registered = await readServers();
+        ({ servers: registered, connectState } = await readRegistry());
       } catch {
         continue;
       }
       missing = missingDeclaredServers(names, registered);
       if (!missing.length) break;
     } while (Date.now() < deadline);
+    const repairedState = stateOf(connectState, names);
     if (!missing.length) {
       log.log?.(`[${label}] MCP roster repaired by restart: ${names.length}/${names.length} mounted`);
-      return { declared: names.length, registered, missing: [], repaired: true, verified: true };
+      return { declared: names.length, registered, missing: [], repaired: true, verified: true, connectState: repairedState };
     }
-    log.warn?.(`[${label}] after restart ${missing.length}/${names.length} still not mounted: ${missing.join(", ")} — the child never registered them (mcp-client mount failure, not a patch/credential gap)`);
-    return { declared: names.length, registered, missing, repaired: true, verified: false };
+    // Name the actual state instead of guessing: `reconnecting`/`failed` with a
+    // lastError is a connect problem; a server with no connectState at all was
+    // never even instantiated by the child (patch/roster problem).
+    const why = missing.map((n) => `${n}=${repairedState[n]?.connectState ?? "no-client"}`).join(", ");
+    log.warn?.(`[${label}] after restart ${missing.length}/${names.length} still not mounted (${why}); connectState carries lastError`);
+    return { declared: names.length, registered, missing, repaired: true, verified: false, connectState: repairedState };
   };
 }

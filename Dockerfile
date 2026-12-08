@@ -198,6 +198,18 @@ COPY . .
 # gate rather than a reviewer's memory.
 RUN node scripts/check-bundle-credentials.mjs
 
+# dsh-mcp-client: retry after a close we could not confirm
+# (patches/dsh-mcp-client-0.2.2-rc.5-connection.patch). Upstream package, so the
+# fix lands in the installed tree, after npm ci and after prune. Live reason
+# (2026-12-08, cell 3fdc): the endpoint answered 200 in 0.48–2.00s, the patch
+# carried the server, and the child still reported "server is disconnected"
+# forever — connectGeneration's catch returned before scheduleReconnect when
+# the close was unconfirmed, and the leftover closureFailure blocked every
+# later generation. The --check line makes an unpatched tree a build failure
+# instead of a runtime surprise.
+RUN node scripts/apply-dsh-patches.mjs --tree /opt/dsh \
+    && node scripts/apply-dsh-patches.mjs --tree /opt/dsh --check
+
 # Supply declaration gate (same change, 4.1): every composed bundle must carry a
 # reviewed contribution declaration, and every declaration must compose somewhere.
 RUN node scripts/check-plugin-supply.mjs
