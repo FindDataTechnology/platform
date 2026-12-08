@@ -130,12 +130,13 @@ test("② 派发按任务：happy path 一次 claim/一次 run/一次 settle，a
   const runner = fakeRunner();
   const r = await dispatchTask({ taskId: "task-0", agent: "w1", runner, cwd: "/tmp/wt-task-0" });
   assert.equal(r.ok, true);
-  assert.equal(r.status, "done");
+  // New contract: worker normal return lands in ready, NOT done
+  assert.equal(r.status, "ready");
   assert.equal(r.attempt, 1);
   assert.equal(runner.calls.length, 1);
   assert.equal(runner.calls[0].attempt, 1);
   const t = getTask("task-0");
-  assert.equal(t.status, "done");
+  assert.equal(t.status, "ready");
   assert.equal(t.attempt, 1);
   assert.deepEqual(t.evidenceRef.text, "done:task-0#1");
   const kinds = listTaskEvents("task-0").map((e) => e.kind);
@@ -221,8 +222,9 @@ test("⑤ 中断不进失败分母：interrupted → ready → 重派 attempt+1"
   const r2 = await dispatchTask({ taskId: "task-0", agent: "w1", runner: fakeRunner() });
   assert.equal(r2.ok, true);
   assert.equal(r2.attempt, 2);
+  // New contract: normal return lands in ready, not done
   t = getTask("task-0");
-  assert.equal(t.status, "done");
+  assert.equal(t.status, "ready");
   assert.equal(t.attempt, 2);
 });
 
@@ -274,8 +276,9 @@ test("⑤ 真 ACP + 外部槽：两任务并行、各自 session、finally 后 a
     ]);
     assert.equal(r0.ok, true);
     assert.equal(r1.ok, true);
-    assert.equal(getTask("acp-0").status, "done");
-    assert.equal(getTask("acp-1").status, "done");
+    // New contract: normal return lands in ready, not done
+    assert.equal(getTask("acp-0").status, "ready");
+    assert.equal(getTask("acp-1").status, "ready");
     assert.deepEqual(adapter.listSessions(), []);
     const events = fs.readFileSync(logFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
     assert.equal(events.filter((e) => e.event === "session/new").length, 2);
