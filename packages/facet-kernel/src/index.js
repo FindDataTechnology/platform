@@ -9,16 +9,19 @@ import * as harnessRoutes from "./harness.js";
 import * as capabilityRoutes from "./capability.js";
 import { createMemoryRoute, createHttpMemoryRoute } from "./memory.js";
 import { createEconomicRoute } from "./economic.js";
+import { createSession, createSessionFromAdapters } from "./session.js";
 export * as harness from "./harness.js";
 export * as capability from "./capability.js";
 export { createMemoryRoute, createHttpMemoryRoute } from "./memory.js";
 export { createEconomicRoute } from "./economic.js";
+export { createSession, createSessionFromAdapters } from "./session.js";
 
 export const SUBSTRATE_ROUTES = Object.freeze({
   harness: "adapter contract + registry (host supplies adapters)",
   capability: "pack format + manifest validation",
   memory: "user-root client seam (host supplies client)",
   economic: "provider interface (host supplies provider)",
+  session: "turn loop + adapter lifecycle (host supplies adapters)",
 });
 
 /** Minimal callable shape each kernel route must provide. */
@@ -27,6 +30,7 @@ const ROUTE_MINIMA = {
   capability: { fns: ["validatePackManifest", "resolvePackId"], other: [] },
   memory: { fns: ["createMemoryRoute", "createHttpMemoryRoute"], other: [] },
   economic: { fns: ["createEconomicRoute"], other: [] },
+  session: { fns: ["createSession", "createSessionFromAdapters"], other: [] },
 };
 
 /** Check if a function exists and is callable. */
@@ -43,20 +47,35 @@ const ROUTE_PROBES = {
   },
   memory: () => [createMemoryRoute(null), createHttpMemoryRoute({})],
   economic: () => createEconomicRoute({}),
+  session: () => {
+    // Session needs a harness registry with at least a fake adapter
+    const fakeAdapter = {
+      name: "fake",
+      start: async () => {},
+      turn: async () => ({ text: "ok", stopReason: "complete" }),
+      stop: async () => {},
+      pid: () => 0,
+      capabilities: () => ({}),
+    };
+    const registry = harnessRoutes.createHarnessRegistry({ adapters: { fake: () => fakeAdapter } });
+    return createSession({ harness: registry, key: "fake", spawnSpec: {}, provider: null });
+  },
 };
 
-/** Per-route resolution report. All four are provided by this package. */
+/** Per-route resolution report. All five are provided by this package. */
 export function kernelCapabilities() {
   const caps = {
     harness: { ok: _ok(harnessRoutes.createHarnessRegistry) && Array.isArray(harnessRoutes.ADAPTER_CAPABILITIES) },
     capability: { ok: _ok(capabilityRoutes.validatePackManifest) && _ok(capabilityRoutes.resolvePackId) },
     memory: { ok: _ok(createMemoryRoute) && _ok(createHttpMemoryRoute) },
     economic: { ok: _ok(createEconomicRoute) },
+    session: { ok: _ok(createSession) && _ok(createSessionFromAdapters) },
   };
   for (const [route, required] of Object.entries(ROUTE_MINIMA)) {
     const mod = route === "harness" ? harnessRoutes : route === "capability" ? capabilityRoutes
       : route === "memory" ? { createMemoryRoute, createHttpMemoryRoute }
-      : { createEconomicRoute };
+      : route === "economic" ? { createEconomicRoute }
+      : { createSession, createSessionFromAdapters };
     const missing = [];
     for (const name of required.fns) {
       if (!_ok(mod[name])) missing.push(name);
@@ -90,6 +109,13 @@ export function kernelCapabilities() {
   if (caps.economic.ok && !probed.economic?.available) {
     caps.economic = { ok: false, degraded: true, reason: "no provider supplied (host must inject one)" };
   }
+  // Session probe returns a session object with turn/stop/info — verify shape
+  if (caps.session.ok && probed.session) {
+    const s = probed.session;
+    if (typeof s.turn !== "function" || typeof s.stop !== "function" || typeof s.info !== "function") {
+      caps.session = { ok: false, degraded: true, reason: "session factory returned invalid shape" };
+    }
+  }
   return caps;
 }
 
@@ -112,10 +138,15 @@ export function kernelSummary() {
 
 /** Assemble a kernel bound to a host's adapters / memory client / provider. */
 export function createKernel({ adapters = {}, memoryClient = null, economicProvider = null, credentialSources = {} } = {}) {
+  const harnessRegistry = harnessRoutes.createHarnessRegistry({ adapters });
   return {
-    harness: harnessRoutes.createHarnessRegistry({ adapters }),
+    harness: harnessRegistry,
     capability: capabilityRoutes,
     memory: createMemoryRoute(memoryClient),
     economic: createEconomicRoute({ provider: economicProvider, sources: credentialSources }),
+    session: {
+      createSession: (options) => createSession({ harness: harnessRegistry, ...options }),
+      createSessionFromAdapters: (options) => createSessionFromAdapters({ adapters, ...options }),
+    },
   };
 }

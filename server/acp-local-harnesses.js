@@ -36,7 +36,7 @@ export const LOCAL_ACP_HARNESSES = Object.freeze({
  * the harness is unknown or its binary is not installed (the caller decides
  * whether that is fatal) — never a half spec that fails at spawn time.
  */
-export function localAcpSpawnSpec(harness, { cwd, permissionMode = "bypass" } = {}) {
+export function localAcpSpawnSpec(harness, { cwd, permissionMode = "bypass", model = null, effort = null } = {}) {
   const base = LOCAL_ACP_HARNESSES[harness];
   if (!base) return null;
   if (harness === "doubao" && !existsSync(base.command)) return null;
@@ -46,6 +46,10 @@ export function localAcpSpawnSpec(harness, { cwd, permissionMode = "bypass" } = 
   if (harness === "doubao") {
     if (cwd) args.push("-C", cwd);
     if (permissionMode === "bypass") args.push("-y");
+    // Doubao quota is effectively unlimited; default it to DeepSeek at max
+    // reasoning (the strongest model it exposes) so worker turns are high quality.
+    args.push("--model", model || "person-deepseek-v4-1-flash-261017");
+    args.push("--effort", effort || "max");
   }
   return {
     harness,
