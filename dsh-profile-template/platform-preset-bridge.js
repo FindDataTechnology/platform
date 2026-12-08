@@ -516,27 +516,37 @@ class PlatformSdkServer extends HarnessSdkJsonRpcServer {
   // are the published status objects (`state`, plus `lastError`, `attempt`,
   // `maxAttempts`, `nextRetryAtMs`, `reason`, `toolCount`, `connectedAt` as
   // applicable) — names and strings only, never credentials.
+  // Pure collector behind `#connectState`, exposed as a static so the seam is
+  // testable without a live cordis app. `identify` is the package's
+  // `connectionStatusIn`; a fiber it does not know (any non-mcp-client plugin)
+  // yields undefined and is skipped — that check alone is the filter. Do NOT
+  // filter on the registry entry name: cordis registers each plugin under its
+  // callback's function name (`name: callback.name`), never the package name,
+  // so a name filter empties the whole report.
+  static collectConnectState(registry, identify, filter = "") {
+    const out = {};
+    for (const runtime of registry?.values?.() ?? []) {
+      for (const fiber of runtime?.fibers ?? []) {
+        const serverName = fiber?.config?.serverName;
+        if (typeof serverName !== "string" || !serverName) continue;
+        if (filter && !serverName.includes(filter)) continue;
+        const handle = identify(fiber);
+        if (handle === undefined) continue;
+        const closure = handle.closure();
+        out[serverName] = {
+          ...handle.current(),
+          ...(closure?.closeConfirmed === false ? { closeConfirmed: false } : {}),
+          ...(closure?.cleanupError === undefined ? {} : { cleanupError: String(closure.cleanupError) }),
+        };
+      }
+    }
+    return out;
+  }
+
   async #connectState(filter = "") {
     try {
       const { connectionStatusIn } = await import("@deepseek-ai/dsh-mcp-client");
-      const out = {};
-      for (const runtime of this.ctx.registry.values()) {
-        if (runtime?.name !== "@deepseek-ai/dsh-mcp-client") continue;
-        for (const fiber of runtime.fibers ?? []) {
-          const serverName = fiber?.config?.serverName;
-          if (typeof serverName !== "string" || !serverName) continue;
-          if (filter && !serverName.includes(filter)) continue;
-          const handle = connectionStatusIn(fiber);
-          if (handle === undefined) continue;
-          const closure = handle.closure();
-          out[serverName] = {
-            ...handle.current(),
-            ...(closure?.closeConfirmed === false ? { closeConfirmed: false } : {}),
-            ...(closure?.cleanupError === undefined ? {} : { cleanupError: String(closure.cleanupError) }),
-          };
-        }
-      }
-      return out;
+      return PlatformSdkServer.collectConnectState(this.ctx.registry, connectionStatusIn, filter);
     } catch (err) {
       return { error: `connectState unreadable: ${err?.message || err}` };
     }
