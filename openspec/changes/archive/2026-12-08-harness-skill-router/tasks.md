@@ -37,8 +37,8 @@
   - 证据：`skill-materialize.js:512-517` `writeRoutingStubs` keepsFlag 门禁（`readers.every(understands)`，否则 `{written:0, reason}`）；`:498` stub frontmatter `disable-model-invocation: true` + marker；dsh 调用 `dsh-profile.js:3027-3032`。测试 `test-skill-router.mjs:163-177` 读者不认 flag → `written:0` 且 reason 命中 `disable-model-invocation`。
 - [x] 4.3 `list_skills` / 前端技能面如实反映：router 技能出现、被路由技能仍列出（标为经路由），直连技能不变。
   - 证据：`server/ws.js:1087-1109` 自定义技能保留行并标 `routed`（`:1102`）；`:1106-1108` router 开时追加 `isRouter: true` 的 `skill-router` 条目；`:1109` 随 `skills` 消息下发 `router` 状态。
-- [ ] 4.4 测试：开→patch 只剩 router 根 + 直连根；关→patch 与开前逐字节相同；`keepsFlag` 不满足时不写 stub。
-  - 状态：`GAP_LOCAL_TEST`（内部测试夹具跟进，不阻塞部署）。`keepsFlag` 不写 stub 已由 `test-skill-router.mjs:163-177` 覆盖；撤回还原由 `:127` 覆盖。「开→patch 目录集合」「关→patch 与开前逐字节相同」暂无 db 支撑的组合单测固化（`routerSkillDirs` 未导出，依赖 `personaSkillDirs`→`deriveScope` 的完整 scope 装配）。历史真机证据：`openspec/changes/archive/2026-12-05-harness-skill-router/` 记录镜像 `sha-9a078b6` 上真实 cell `6db2b1b4b490223b` 开关 关→开→关 roots 逐字节回到基线。跟进项：在 `test-persona-skill-dirs-catalog-view.mjs` 同款临时 DB/DSH_HOME 夹具下，断言 router 开/关两次的 skills patch 目录集合。
+- [x] 4.4 测试：开→patch 只剩 router 根 + 直连根；关→patch 与开前逐字节相同；`keepsFlag` 不满足时不写 stub。
+  - 证据：新增 `scripts/test-skill-router-dirs.mjs`（临时 sqlite + 临时 `PLATFORM_DATA_DIR`/`DSH_HOME`，跑完随 `/tmp` 回收），`node --test scripts/test-skill-router-dirs.mjs` → 3/3/0。OFF：full 模式基线目录 = 用户根 + pack 根，不含 router 根；ON：patch = router 根 + stub 根 + 直连技能各自目录，被路由技能 `route-a/route-b` 进 router 正文，直连例外 `direct-one/user-plain` 不进正文；再 OFF：目录集合回到基线。`keepsFlag` 不满足不写 stub 仍由 `test-skill-router.mjs:163-177` 覆盖。
 
 ## 5. 编辑器侧（facet CLI）
 
@@ -57,15 +57,15 @@
   - 证据：`skill-materialize.js:568-579` `retractRouterWrites(harness)`；`:569` `list({harness, packId: SKILL_ROUTER_PACK_ID})`；`:573` 逐条 `retract(rec)`。台账 hash 核对：目录树 `applied-ledger.js:228`、block `:246`；`MODIFIED` `:200`/`:228`/`:246`；`NO_RECORD` `:202`/`:214`/`:218`（不在台账不删）。测试 `:127` 干净撤回 `removed:2`、router 目录 ENOENT；`:145` 手改 stub 报 `modified:1` 且文件保留。
 - [x] 6.3 迁移脚本：`applied.json` 落地后把 `router-applied.json` 并入；断言两本账路径集合互为子集。
   - 证据（按共享台账吸收口径）：harness-library-modules 台账已落地归档（`openspec/changes/archive/2026-12-03-harness-library-modules/`），router 写入直接进共享台账，不存在独立 `router-applied.json`，故无「两本账并入脚本」与子集断言——该自有台账未发版即被取代，非缺失依赖。legacy 出处回填由 `scripts/test-applied-ledger-backfill.mjs` 覆盖：4/4/0（可归因技能目录回填并标 `origin: backfilled`；不可分辨者报 unknown 不猜）。
-- [ ] 6.4 测试：开→关逐字节还原；被改 stub 撤回前警告；用户技能与记忆区块不动。
-  - 状态：`GAP_LOCAL_TEST`（内部测试夹具跟进，不阻塞部署）。开→关还原由 `test-skill-router.mjs:127` 覆盖（撤回后 router 根/stub 消失）；被改 stub 撤回前警告由 `:145` 覆盖（MODIFIED 保留、不静默删）。「用户自有技能与永忆记忆区块不动」的保证由台账 `NO_RECORD` 纪律承载（`applied-ledger.js:218`：不在台账的字节绝不删），路由测试里尚缺一个开/关前后用户技能目录与记忆块字节级 diff 的对照夹具。跟进项：补该对照样本断言。
+- [x] 6.4 测试：开→关逐字节还原；被改 stub 撤回前警告；用户技能与记忆区块不动。
+  - 证据：`scripts/test-skill-router-dirs.mjs` 第三条：开前快照整棵 `PLATFORM_DATA_DIR`（剔除 router 自写子树），关后再次快照 `deepEqual`，用户自有技能 `user-plain/SKILL.md` 原样保留；router 正文撤回、stub managed block 剥离退化为 frontmatter 外壳、台账记录回收。被改 stub 撤回前警告由 `test-skill-router.mjs:145` 覆盖（MODIFIED 保留、不静默删）；非己字节不动由台账 `NO_RECORD` 纪律承载（`applied-ledger.js:218`：不在台账的字节绝不删）。
 
 ## 7. 验证装置（真数据）
 
 - [ ] 7.1 取一个真实多技能 pack（`finddata-facade` 3 技能或 `facade-builder` 2 技能）在真实 dsh cell 上：量开关前后系统提示词中技能段的 token/字符数，记录前后对照，证明「从 N 条降到 1 条」在真实数据上成立（不是绿测试）。
-  - 状态：`BLOCKED_DEPLOY`。本地真数据探针已跑（仓内 3 个真实技能 `computer-file-system`/`computer-shell`/`platform-output-contract` → `buildRouterRoot`：router 正文 3 条、router SKILL.md 790 字符、router description 73 字符；3 条原始 description 合计 369 字符、名字合计 58 字符；`.skills` 三条符号链接齐全）。真实 dsh cell 上系统提示词技能段前后测量：本机无活 cell。缺：活 dsh cell + 可重建的提示词构建路径；解除条件：在带多技能 pack 的活 cell 上，于同一提示词构建路径量开关前后技能段 token/字符数。
+  - 状态：`BLOCKED_DEPLOY`（活模型/活会话，归 harness lane turn slot）。本地真数据探针已跑（仓内 3 个真实技能 `computer-file-system`/`computer-shell`/`platform-output-contract` → `buildRouterRoot`：router 正文 3 条、router SKILL.md 790 字符、router description 73 字符；3 条原始 description 合计 369 字符、名字合计 58 字符；`.skills` 三条符号链接齐全）。活片核对（`sha-2962897`，cell `3fdc7b8e8ac03b68` / platform-test）：`data/custom-skills/packs/<pack>` 下 5 条扁平技能（commitment-market-owner / commitment-protocol / employer-attestation / liability-protocol / verdict-protocol），无 router 子树、路由默认关；该 cell 冷态、无可重复触发的提示词构建路径。解除条件：在带多技能 pack 的活 cell 上，于同一提示词构建路径量开关前后技能段 token/字符数（7.1 真机读数归 paas-harness lane，本 lane 不重复测）。
 - [ ] 7.2 同一 cell 打开路由后跑一个真实 turn，确认真实调用了一个被路由技能（模型读其 SKILL.md 并遵循），且 `/name` 仍可打。
-  - 状态：`BLOCKED_DEPLOY`。缺：活 dsh cell + 可达模型端点；本机环境无活会话、未做真实模型 turn。解除条件：活 cell 开路由后发一个触发被路由技能的真实 turn，核验模型读取并遵循该 SKILL.md，且原名斜杠调用仍可用。
+  - 状态：`BLOCKED_DEPLOY`（活模型 turn，归 harness lane turn slot）。活片核对（`sha-2962897`，cell `3fdc7b8e8ac03b68`）：cell 冷态、无已挂活 runner 会话，trace.db 有历史记录但无可复用的在途 turn；本 lane 无该 cell 的模型调用通道/凭据，不自行向 prod cell 发真实模型 turn。解除条件：活 cell 开路由后由 harness lane 发一个触发被路由技能的真实 turn，核验模型读取并遵循该 SKILL.md，且原名斜杠调用仍可用。
 - [x] 7.3 编辑器车道：对 claude-code 目标开路由，确认命令 stub 写入且 `/name` 可调用、描述不进提示词；对一个未声明 router 支持的目标确认零写入并报原因。
   - 证据（本地）：`test-skill-router.mjs:178-203` commands-dir 目标写命令 stub、未声明目标零写入 + reason unsupported。注：真机 claude-code 上 `/name` 可调用与描述不进提示词未在本机活环境复测（`claude` 二进制在 PATH，但无本次路由写入的活会话）。
 - [x] 7.4 反例：`user-invocable: false` 技能与「保持直连」技能都不进 router 正文。

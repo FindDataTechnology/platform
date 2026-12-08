@@ -30,8 +30,8 @@
   - 证据：`facet/cli/facet.js:504` `const url = ref?.resolvedEndpoint`；`:517` `writeMcpConfig`；`:533-535` 缺字段入 `unresolved` 并提示「服务端未给出解析端点——不本地猜测，未写入」；`:1355`/`:1360`/`:1466` 端点打印同源。测试 `scripts/test-facet-cli-mcp.mjs:25-26` 详情携带 `resolvedKind`/`resolvedEndpoint`，CLI 直读该端点。
 - [x] 3.3 cell 安装路径（`server/routes/packs.js` / `gateway/packs.js` 的安装组装）同样消费服务端解析结果；face 引用不做本地绑定。
   - 证据：`gateway/packs.js:61-66` 安装组装走服务端 `resolveMcpReference` install 模式；face 引用端点由解析结果给出，无本地绑定拼接。
-- [ ] 3.4 契约测试：同一 pack 的详情响应端点 === CLI 写入端点 === 目录卡片端点（逐字节）；face 引用在安装报告中标注为聚合面。
-  - 证据（同源解析）：详情 `gateway/packs.js:65`、CLI `facet.js:504` 均消费同一 `resolvedEndpoint`；目录卡片 face 端点 `gateway/supply-store.js:555` `configTemplate.url = f.endpoint`（bridge face 端点）。状态：`GAP_LOCAL_TEST`——暂无一条显式断言「详情===CLI===卡片」三处字节全等的契约用例；三处均经同一 `resolveMcpReference`/bridge 端点派生。跟进项：在 CLI 或目录测试里补三处端点字节全等断言。
+- [x] 3.4 契约测试：同一 pack 的详情响应端点 === CLI 写入端点 === 目录卡片端点（逐字节）；face 引用在安装报告中标注为聚合面。
+  - 证据：新增 `scripts/test-face-endpoint-contract.mjs`，`node --test scripts/test-face-endpoint-contract.mjs` → 1/1/0。同一条桥接索引：详情 `resolveMcpReference(install)` 得端点 E；目录卡片 `catalogMcpEntries({faceEntries})` 的 `configTemplate.url` === E；CLI 经 stub 详情 `resolvedEndpoint` 写出 claude-code 配置，读回 url === E；三处严格相等。详情 `gateway/packs.js:65`、CLI `facet.js:504`、卡片 `gateway/supply-store.js:555` 同源派生。face 聚合面标注由卡片 `kind:"face"`/`members`/`aliasCount` 承载（`supply-store.js:559-565`）。
 
 ## 4. 供给目录的 face 条目
 
@@ -46,14 +46,14 @@
 
 ## 5. 验证装置（真数据，不是绿测试）
 
-- [ ] 5.1 对一个真实 face（`quant`，58 后端工具 / 别名子集）在真实 harness 上跑一次：装一个声明 `face: true` 的最小 pack，harness 内 `tools/list` 的工具数等于 face 别名数，且不含 face 外工具（负例自证）。
-  - 状态：`BLOCKED_DEPLOY`。本机探针：`POST https://mcp.finddatatech.cloud/virtual/quant/mcp` → 401（真实 face 端点存在，需凭据；非 405/404）。缺：可达的活 harness/cell + 鉴权 registry 索引，无法在本机跑真实 `tools/list` 比对别名数与后端全集负例。解除条件：在带凭据的活 harness 上装 `face: true` 最小 pack，`tools/list` 只见 face 别名、不见后端全集。
+- [ ] 5.1 对一个真实 face（`quant`，52 后端工具 / 别名子集）在真实 harness 上跑一次：装一个声明 `face: true` 的最小 pack，harness 内 `tools/list` 的工具数等于 face 别名数，且不含 face 外工具（负例自证）。
+  - 状态：`BLOCKED_DEPLOY`（缺持有 face 作用域的主账号/会话）。活片实测（`sha-2962897`，cell `3fdc7b8e8ac03b68` / platform-test 主账号 token）：registry 活索引 9 个 face、36 个后端 server；`/virtual/sentiment/mcp` tools/list 返回 10 工具，与 sentiment face 别名集 10 条全等（单后端正例）。多后端/负例面 `quant`：face 别名 52，后端 `/fd-quant/mcp` tools/list 63 工具（含 option/decision 类 face 外工具），但 `/virtual/quant/mcp` 对该主账号返回 `Access denied: missing required server scopes`；`erp`(后端 37)、`info`(后端 6)、`lex-legal`(后端 10) face 同因作用域被拒。解除条件：用持有 quant/erp 等 face 客户组作用域的账号会话，装 `face: true` 最小 pack，`tools/list` 只见 face 别名、不见后端全集。
 - [ ] 5.2 同一 pack 走 CLI 写编辑器配置，读回该文件确认端点为 `/virtual/quant/mcp`；再跑一次 `tools/list` 复核。
-  - 状态：`BLOCKED_DEPLOY`。本地 CLI 测试只校验消费详情 `resolvedEndpoint`（`test-facet-cli-mcp.mjs:25-26`）；真机编辑器配置读回 + 复核 `tools/list` 缺活编辑器与鉴权 registry。解除条件：活环境 CLI 写出配置，读回端点为 `/virtual/quant/mcp`，并在 harness 复核工具面。
+  - 状态：`BLOCKED_DEPLOY`（缺活编辑器会话 + face 作用域）。本地契约已闭环：`test-face-endpoint-contract.mjs` 断言详情===CLI 写回===卡片端点字节全等；`test-facet-cli-mcp.mjs:107/111/117` 读回 `config.mcpServers.quant.url === detail.resolvedEndpoint`；`facet.js:503-506` 不本地拼 `${registry}/<name>/mcp`。活片侧：cell `3fdc7b8e8ac03b68` 的 `mcp.patch.yml` 读回的后端引用端点为 `https://mcp.finddatatech.cloud/<server>/mcp`（后端形状，与后端解析一致）；face 写回 `/virtual/<face>/mcp` 需在持 face 作用域的会话里安装 face pack 后复核。解除条件：活编辑器会话安装 face 引用，读回 `/virtual/<face>/mcp` 并 `tools/list` 复核。
 - [x] 5.3 反例：一个未声明 face 的 `quant` 引用在发布时被拒（歧义），报错文本指名两种修法。
   - 证据：`test-pack-face-references.mjs:103-113` ambiguous 拒绝、code `mcp_face_ambiguous`；修法文本 `lib/publish-tool-gate.js:387-388`（`declare face: true` 连聚合面，或 `reference a distinct backend server name`）；`:145` 未声明 manifest 同名声同样被拒。
-- [ ] 5.4 已发布历史版本回归：取一个已发布、引用后端服务器的 pack 版本，安装路径解析结果与变更前一致（记录解析前后端点对照）。
-  - 状态：`BLOCKED_DEPLOY`。缺：鉴权 registry 索引 + 一个已发布后端服务器 pack 的历史版本；本机匿名取不到索引（根路径 200，索引需凭据）。解除条件：带凭据拉取历史 pack 版本，比对安装解析端点与变更前后端服务器端点一致。
+- [x] 5.4 已发布历史版本回归：取一个已发布、引用后端服务器的 pack 版本，安装路径解析结果与变更前一致（记录解析前后端点对照）。
+  - 证据：活片 `sha-2962897`（pod `platform-5b447667cc-x5wbz`，fd-prod）内跑镜像自带 `registry-bridge.js` `registryServerIndex`（带 `MARKET_REGISTRY_TOKEN` 取活索引），对 `packs.db` 已发布 manifest 的后端引用按 install 模式解析：`law-bench → server https://mcp.finddatatech.cloud/law-bench/mcp`、`fd-open-data-mcp → …/fd-open-data-mcp/mcp`、`fd-cn-report → …/fd-cn-report/mcp`、`fd-find-data-business-mcp → …/fd-find-data-business-mcp/mcp`，均 `kind: server`、无 warn、未被重定向到 `/virtual/…`。`数据-股票`/`法律-案件`/`数据-中国经济` 的 v1→v3 引用集合逐版一致，安装解析端点跨版本稳定（后端服务器端点形状与变更前相同，face 特性未改后端解析）。
 
 ## 6. 验收
 
