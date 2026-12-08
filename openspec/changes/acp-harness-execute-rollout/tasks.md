@@ -7,9 +7,9 @@
 - [x] 1.2 kimi（官方 `kimi acp`）与 doubao（`@bytedance/doubao-cli`）可入性判定：install 面能否从公开文档核实；可则加完整条目，不可则只加 execute 段并注明
   - 勾选证据（2026-12-08 主窗口，D4 降级后复核）：kimi 本机无 CLI、CLI 也无对应 config writer，install 面仅来自公开文档，故只落 **execute-only** 条目（`install=null`，`lib/harness-catalog.json` kimi 条；`lib/harness-catalog.test.js:37` pin 其**不在** install 集合）；doubao 无公开 ACP 入口，未加 execute 条目。结论见 `notes/2026-12-08-second-batch-verification.md` §4。
 - [x] 1.3 `lib/harness-catalog.json`：第一批 8 家补成套 `execute` 段，kimi/doubao 按 1.2 结论处理
-  - 勾选证据（2026-12-08 主窗口）：第一批 8 家 execute 段成套（`python3` 遍历 `lib/harness-catalog.json`：adapter/names/layout/capabilities 均非空）+ kimi 条目落盘；`node --test lib/harness-catalog.test.js` 10/10 pass。
+  - 勾选证据（2026-12-08 主窗口）：第一批 8 家 execute 段成套（`python3` 遍历 `lib/harness-catalog.json`：adapter/names/layout/capabilities 均非空）+ kimi execute-only 条目落盘；`node --test lib/harness-catalog.test.js` 13/13 pass。
 - [x] 1.4 `lib/harness-catalog.test.js`：加「execute 段成套性」不变量（adapter⇒layout+names 齐备、names 全部登记 alias）与「verified.execute 必须携带真跑 evidence」pin；跑红→绿
-  - 勾选证据（2026-12-08 主窗口）：三个不变量已在 `lib/harness-catalog.test.js`——`:84` adapter+layout+names 成套、`:94` names 回指自身 id、`:102-111` `verified.execute` 必须带真 turn evidence；`node --test lib/harness-catalog.test.js` 10/10 pass。
+  - 勾选证据（2026-12-08 主窗口）：不变量已在 `lib/harness-catalog.test.js`——`:88` adapter+layout+names 成套、`:98` names 回指自身 id、`:128-137` `verified.execute` 必须带真 turn evidence、`:141-150` layout 属已实现家族；`node --test lib/harness-catalog.test.js` 13/13 pass。
 
 ## 2. catalog 执行面登记（第二批：社区适配器，质量待验）
 
@@ -18,7 +18,7 @@
 - [x] 2.2 trae / workbuddy（社区插件仅 ★0-6）：同上，质量不达标就明确留 blocker，不虚报
   - 勾选证据（2026-12-08 核实）：trae 无官方 ACP 适配器，仅第三方 traex provider 镜像（非 Trae 自身 agent 入口），本机无 trae CLI；workbuddy `@tencent-ai/codebuddy-code` 2.190.0 存在但 GUI 未装、CLI 被边缘 WAF 403。两家 `execute=null`，blocker 含版本/星数/最后提交与解除条件（catalog trae/workbuddy 条；notes §1）。
 - [x] 2.3 第二批结论（含未通过项及其理由）写入本 change notes，catalog 按结论落盘
-  - 勾选证据：`notes/2026-12-08-second-batch-verification.md` §1 第二批外部核实 + §2 rig 结论；catalog 各条 `verified.execute/blocker` 与之一致，`node --test lib/harness-catalog.test.js` 11/11、`scripts/test-harness-verification-pin.mjs` 2/2 pass。
+  - 勾选证据：`notes/2026-12-08-second-batch-verification.md` §1 第二批外部核实 + §2 rig 结论；catalog 各条 `verified.execute/blocker` 与之一致，`node --test lib/harness-catalog.test.js` 13/13、`scripts/test-harness-verification-pin.mjs` 2/2 pass。
 
 ## 3. 物化层泛化
 
@@ -41,8 +41,8 @@
 ## 5. 部署与生产实证
 
 - [ ] 5.1 部署仓 env：`AGENT_RUNNER_ACP_COMMANDS` 按第一批通过项加分批条目（生产值）；runner 重启后 heartbeat 托管集合核对（kubectl 实证，记 runbook 证据）
-  - 状态：**BLOCKED_ENV（待出片后真机）**。前置约束已实证：fd-prod 现 allowlist 仅 `{"acp-claude-code": ["claude-code-acp"]}`，镜像 `/opt/harness-acp` 仅打包 `@zed-industries/claude-code-acp@0.16.2`；rig 通过的 gemini-cli/qwen/opencode/hermes 其命令二进制/ACP 适配器尚未进镜像，冷启动会失败。按裁决：先把已通过家的适配器加进镜像安装清单 + 同步部署仓 allowlist，发 SHIP-REQUEST；MainAgent 合并出片后再做 heartbeat 托管集合真机核对。
+  - 状态：**BLOCKED_ENV — 等第二片 sha**。前置约束已实证：fd-prod 现 allowlist 仅 `{"acp-claude-code": ["claude-code-acp"]}`，镜像 `/opt/harness-acp` 仅打包 `@zed-industries/claude-code-acp@0.16.2`；rig 通过的 gemini-cli/qwen/opencode/hermes 其命令二进制/ACP 适配器尚未进镜像，冷启动会失败。本分支**不提前改 allowlist**；镜像安装清单与部署仓条目随第二片落地，出片后再做 heartbeat 托管集合真机核对（双读数 direct=/marker= 留原始输出）。
 - [ ] 5.2 生产实证：部署一个声明已接 harness 的最小 pack，A2A 真 turn 走通 + 结算 failed/成功口径与 dsh 一致
-  - 状态：**BLOCKED_ENV（待 5.1 镜像/allowlist 落地后真机）**。
+  - 状态：**BLOCKED_ENV — 等第二片 sha**，待 5.1 镜像/allowlist 落地后真机；双读数与结算口径原始输出留证。
 - [ ] 5.3 收尾：本仓提交（只 add 本 change 相关文件）+ 推 gitee + CI 绿；openspec validate --strict 通过后按流程归档
-  - 状态：待 5.1/5.2 真机收口后执行。`openspec validate acp-harness-execute-rollout --strict` 当前 valid。
+  - 状态：分支提交与推送已完成（`integrate/acp-rollout` tip `e7fd2704d24826902e803a8375f12e9116fa4f2d`，基于 gitee/main `3ea3e6f6e`）；`openspec validate acp-harness-execute-rollout --strict` = valid。归档（`openspec archive` + spec delta 落 `openspec/specs/`）待 5.1/5.2 真机收口、MainAgent 合并后执行。
