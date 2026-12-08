@@ -32,6 +32,7 @@ import {
 import { recordBridgeTrim, bridgeTrimRecord } from "../agent-runner/fleet-bridge-rows.js";
 import { fleetBridgeLastStatus, recordFleetBridgeStatus } from "../agent-runner/fleet-bridge.js";
 import { composeDescriptor } from "../lib/agent-serving.js";
+import { agentKeyFor, podKeyFor } from "../agent-runner/compose.js";
 import { ChildManager } from "../agent-runner/manager.js";
 
 const H = "http://127.0.0.1:12345";
@@ -290,6 +291,96 @@ await test("spawn: public-facing exclusion runs first — a conductor face still
   assert.deepEqual(fleetRowNames(out.rows), [], "public-facing wins before any face is applied");
   assert.equal(bridgeTrimRecord(), null, "a public exclusion is not a 'trimmed' story");
   cleanup(out);
+});
+
+// ── (2.1) the POD branch: one shared patch, so the face is the members' UNION ─
+//
+// A pod is ONE mcp.patch.yml for N homes: rows cannot be per-member. The union
+// is the only honest face — a member's capability may never be cut because a
+// co-hosted member is narrower. The per-member exact face stays the pod
+// tool-filter's job (byPreset), which composition already writes.
+const spawnPodRows = async ({ packId, agentIds }) => {
+  const homeRoot = mkdtempSync(join(tmpdir(), `fbr-pod-${packId}-`));
+  let captured = null;
+  const registry = {
+    names: () => ["dsh", "acp-claude-code"],
+    kindOf: (n) => (n === "dsh" ? "dsh" : "acp"),
+    canonicalName: (n) => n,
+    create: (_name, opts) => {
+      captured = { spec: opts.spawnSpec };
+      return {
+        start: async () => {},
+        stop: async () => {},
+        turn: async () => ({}),
+        // The pod path probes these live methods before serving; without them
+        // #spawnRouted silently falls back to SOLO — and a solo-only test would
+        // prove nothing about the shared patch.
+        request: async (method) =>
+          method === "platform/capabilities"
+            ? { methods: ["preset/set", "model/set", "session/cancel"] }
+            : {},
+      };
+    },
+  };
+  const manager = new ChildManager({
+    // podMode + the routes #groupEntries would have built: the same two maps
+    // the real reconcile fills, so this drives the production #spawnPod path.
+    config: { podMode: true, homeRoot, cwd: "/srv/app", maxChildren: 4, turnTimeoutMs: 180_000 },
+    registryClient: {},
+    harnessRegistry: registry,
+    clientFactory: (spec) => {
+      captured = { spec };
+      return () => fakeClient();
+    },
+    log: { log: () => {}, warn: () => {}, error: () => {} },
+  });
+  manager.fleetBridge = BRIDGE;
+  const entries = agentIds.map((agentId) => {
+    const descriptor = composeDescriptor({
+      packId,
+      version: 1,
+      manifest: { name: "pack", agents: [] },
+      agent: { id: agentId, name: agentId, persona: `${agentId} persona`, serving: { protocol: "a2a" } },
+      skillPaths: [],
+    });
+    return { path: `/packs/${packId}/${agentId}`, name: agentId, metadata: descriptor };
+  });
+  const childKey = podKeyFor(packId);
+  manager.entries = new Map(entries.map((e) => [agentKeyFor(e), e]));
+  manager.groups = new Map(entries.map((e) => [agentKeyFor(e), { childKey, pod: true }]));
+  await manager.acquire(entries[0]);
+  // Anti-vacuity: a fallback to solo would write <homeRoot>/<agentKey> instead.
+  // Without this the test could pass twice over on the solo path and never
+  // touch the shared-patch branch it exists for.
+  assert.ok(existsSync(join(homeRoot, childKey)), `pod home ${childKey} must exist (the spawn must not have degraded to solo)`);
+  // The pod home's shared MCP patch is what every member boots from.
+  const patch = (captured.spec?.patchPaths ?? []).find((p) => p.endsWith("mcp.patch.yml"))
+    ?? join(homeRoot, childKey, "profiles", "platform", "mcp.patch.yml");
+  const text = existsSync(patch) ? readFileSync(patch, "utf8") : "";
+  const names = [];
+  if (/serverName:\s*fleet(?!-)/.test(text)) names.push("fleet");
+  if (/serverName:\s*fleet-architect\b/.test(text)) names.push("fleet-architect");
+  return { homeRoot, rows: names.map((name) => ({ name })) };
+};
+
+await test("spawn: a pod of workers mounts only the fleet row", async () => {
+  const out = await spawnPodRows({ packId: "pkpod1", agentIds: ["tide-implementer", "tide-verifier"] });
+  try {
+    assert.deepEqual(fleetRowNames(out.rows), ["fleet"], "no conductor in the pod → no architect row for anyone");
+    assert.deepEqual(bridgeTrimRecord(), { trimmed: ["fleet-architect"], reason: "not_in_face" });
+  } finally {
+    cleanup(out);
+  }
+});
+
+await test("spawn: a mixed pod keeps the union (conductor's architect row survives)", async () => {
+  const out = await spawnPodRows({ packId: "pkpod2", agentIds: ["tide-dispatch", "tide-implementer"] });
+  try {
+    assert.deepEqual(fleetRowNames(out.rows).sort(), ["fleet", "fleet-architect"], "the union keeps the conductor's face");
+    assert.equal(bridgeTrimRecord(), null, "nothing cut → no trim fact");
+  } finally {
+    cleanup(out);
+  }
 });
 
 console.log("# fleet-bridge-by-role: all assertions executed");
