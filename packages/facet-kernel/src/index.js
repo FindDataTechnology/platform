@@ -14,14 +14,14 @@ export * as harness from "./harness.js";
 export * as capability from "./capability.js";
 export { createMemoryRoute, createHttpMemoryRoute } from "./memory.js";
 export { createEconomicRoute } from "./economic.js";
-export { createSession, createSessionFromAdapters } from "./session.js";
+export { createSession, createSessionFromAdapters, resolveProviderEnv, providerEnv } from "./session.js";
 
 export const SUBSTRATE_ROUTES = Object.freeze({
   harness: "adapter contract + registry (host supplies adapters)",
   capability: "pack format + manifest validation",
   memory: "user-root client seam (host supplies client)",
   economic: "provider interface (host supplies provider)",
-  session: "turn loop + adapter lifecycle (host supplies adapters)",
+  session: "turn loop + adapter lifecycle + provider resolution (host supplies adapters)",
 });
 
 /** Minimal callable shape each kernel route must provide. */
@@ -48,7 +48,9 @@ const ROUTE_PROBES = {
   memory: () => [createMemoryRoute(null), createHttpMemoryRoute({})],
   economic: () => createEconomicRoute({}),
   session: () => {
-    // Session needs a harness registry with at least a fake adapter
+    // Session needs a harness registry with at least a fake adapter AND a
+    // provider — the run layer refuses to construct without one (no silent
+    // platform fallback). The probe supplies a throwaway BYOK credential.
     const fakeAdapter = {
       name: "fake",
       start: async () => {},
@@ -58,7 +60,12 @@ const ROUTE_PROBES = {
       capabilities: () => ({}),
     };
     const registry = harnessRoutes.createHarnessRegistry({ adapters: { fake: () => fakeAdapter } });
-    return createSession({ harness: registry, key: "fake", spawnSpec: {}, provider: null });
+    return createSession({
+      harness: registry,
+      key: "fake",
+      spawnSpec: {},
+      provider: { baseUrl: "http://probe.invalid", apiKey: "probe", model: "probe" },
+    });
   },
 };
 
