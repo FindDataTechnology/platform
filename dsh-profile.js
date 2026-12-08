@@ -27,6 +27,7 @@ import { fileURLToPath } from "node:url";
 import yaml from "js-yaml";
 import { atomicWriteTextSync, atomicWriteTextIfChanged, normalizeBaseUrl } from "./lib/persistence.js";
 import { effectiveMcpTools } from "./lib/pack-manifest.js";
+import { subagentHostConfig } from "./lib/subagent-policy.js";
 import { findRouteExclusivityViolations, throwRouteViolations } from "./lib/llm-route-exclusivity.js";
 import { applyRouteExceptions, loadRouteExceptions } from "./lib/route-exceptions.js";
 import { effectiveRows, ledgerFromPlan } from "./lib/fleet-plugin-rows.js";
@@ -4794,10 +4795,12 @@ export function composeRuntimeProfilePatch(tier, { upstreamRowIds = upstreamComp
     for (const id of keep) byId.set(id, { id, disabled: true });
   }
   const stdMax = standardSubagentSlots();
-  if (resolved.subagents.max !== stdMax) {
+  const hostConfig = subagentHostConfig(resolved.id);
+  const changed = resolved.subagents.max !== stdMax || hostConfig.maxDepth != null;
+  if (changed) {
     const existing = byId.get("subagent");
-    if (existing) existing.config = { maxActiveSubagents: resolved.subagents.max };
-    else byId.set("subagent", { id: "subagent", config: { maxActiveSubagents: resolved.subagents.max } });
+    if (existing) existing.config = hostConfig;
+    else byId.set("subagent", { id: "subagent", config: hostConfig });
   }
   const rows = [...byId.values()];
   return rows.length ? rows : null;

@@ -258,6 +258,9 @@ export interface PackManifestAgent {
     // `harnesses` — both bounded to catalog execute ids by the publisher.
     harness?: string;
     harnesses?: string[];
+    // Runtime tier declaration (runtime-profile-tiers-and-subagents): a
+    // registered tier id; resolved deploy → agent → pack → standard.
+    runtimeProfile?: string;
   };
   tags?: string[];
   icon?: string;

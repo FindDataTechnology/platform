@@ -2722,6 +2722,18 @@
       "toolFaceUndeclared": "All {{total}} tools (undeclared)",
       "toolFaceUndeclaredNoTotal": "Full tool surface (undeclared)",
       "toolFaceReason": "Reason: {{reason}}",
+      "runtimeProfile": "Runtime profile",
+      "runtimeProfileSource": {
+        "deploy": "Deployment override",
+        "agent": "Agent declared",
+        "pack": "Pack default",
+        "standard": "Default"
+      },
+      "runtimeProfileTiers": {
+        "standard": "Standard",
+        "service-minimal": "Service minimal",
+        "service-reception": "Service reception"
+      },
       "agents": "Agents",
       "requiresGroup": "requires group {{group}}",
       "cluster": {

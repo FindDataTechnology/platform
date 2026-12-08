@@ -86,6 +86,10 @@ export interface SpecAgentRole {
   persona?: string;
   serving?: boolean;
   rhythm?: Array<{ daily?: string; every?: string; do?: string }>;
+  /** Declared runtime tier id (runtime-profile 7.2); null/absent = no declaration. */
+  runtimeProfile?: string | null;
+  /** Where the declared tier rides: agent block or pack default. */
+  runtimeProfileSource?: "agent" | "pack" | null;
 }
 
 export interface AgentSpecSheetProps {
@@ -770,6 +774,14 @@ export function AgentSpecSheet({
                     className="rounded-md border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] font-mono font-medium text-primary"
                   >
                     A2A
+                  </span>
+                )}
+                {a.runtimeProfile && (
+                  <span
+                    data-testid={`${testIdPrefix}-agent-runtime-profile-${a.id}`}
+                    className="rounded-md border border-border bg-muted/40 px-1.5 py-0.5 text-[10px] font-mono font-medium text-muted-foreground"
+                  >
+                    {t(`packs.detail.runtimeProfileTiers.${a.runtimeProfile}`, { defaultValue: a.runtimeProfile })}
                   </span>
                 )}
               </div>

@@ -319,7 +319,7 @@ test("C4) subagent slots: standard 8 (no patch row), minimal/reception 0", () =>
     assert.equal(resolveRuntimeProfile(id).subagents.max, 0);
     const rows = composeRuntimeProfilePatch(id, { upstreamRowIds: upstreamCompositionRowIds() });
     const slotRow = rows.find((r) => r.id === "subagent");
-    assert.deepEqual(slotRow.config, { maxActiveSubagents: 0 });
+    assert.deepEqual(slotRow.config, { maxActiveSubagents: 0, maxDepth: 1 });
   }
 });
 

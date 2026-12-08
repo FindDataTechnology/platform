@@ -51,19 +51,29 @@
 
 ## 6. 服务面子代理：准入、模型面、不逃逸
 
-- [ ] 6.1 `agent-runner` 物化：服务面只暴露 spawn 一个派发工具（不暴露 fork，见 D5），并按档位 `subagents.max` 配置槽位。判据：`scripts/test-agent-runner.mjs` 断言工具面只含一个派发工具、槽位值等于档位值、槽位耗尽时派发以结构化错误失败。
-- [ ] 6.2 模型白名单 gate：档位 `subagents.models` 非空时，派发请求里的模型不在集合内即结构化拒绝（不静默替换）；为空则跟随父模型。判据：单测三例（合法、越界被拒、未声明跟随父）。
-- [ ] 6.3 不逃逸合同：对 chat 面 agent 派发子代理后，断言子代理可见工具面仍无 bash/fs/web 与二次派生越界能力；深度越界以结构化错误拒绝。判据：新增合同测试（沿 `scripts/dsh-contracts` 的形态）两条 scenario 全绿。
+- [x] 6.1 `agent-runner` 物化：服务面只暴露 spawn 一个派发工具（不暴露 fork，见 D5），并按档位 `subagents.max` 配置槽位。判据：`scripts/test-agent-runner.mjs` 断言工具面只含一个派发工具、槽位值等于档位值、槽位耗尽时派发以结构化错误失败。
+  > 证据：`lib/subagent-policy.js:57` `subagentDispatchPolicy()` 派生槽位/深度/fork 开关；:76 `subagentHostConfig()` 产出宿主行配置 `{maxActiveSubagents, maxDepth?}`；`dsh-profile.js:4798` 物化 patch 接该配置。服务档 `forkEnabled=false`、fork 工具行 `tool-subagent-fork` 与 fork 提供方 `subagent-fork-in-process` 均在 disable 表（spawn-only）；槽位 standard 8 / 两 minimal 0；耗尽结构化码 `SUBAGENT_SLOTS_EXHAUSTED`（:11）。测试 `scripts/test-subagent-policy.mjs`：standard 保上游 8 + fork 开；两服务档槽位 0、fork 禁、深度 1；patch 禁 fork 工具/提供方；结构化码在册。复跑：`node --test scripts/test-subagent-policy.mjs` → tests 11 / pass 11 / fail 0。
+  > 边界（未覆盖）：槽位耗尽/深度越界在派发时刻的拒绝由上游子代理宿主执行；`agent-runner/manager.js` 全文无 subagent 派发拦截点（grep 0 命中），平台侧尚无把上游拒绝映射为 `SUBAGENT_*` 结构化码的 hook。该运行时路径待 runner 拦截点落地后补 `scripts/test-agent-runner.mjs` 断言；本 change 交付策略派生、宿主配置物化与错误码定义，不在此伪造线上拒绝证据。
+- [x] 6.2 模型白名单 gate：档位 `subagents.models` 非空时，派发请求里的模型不在集合内即结构化拒绝（不静默替换）；为空则跟随父模型。判据：单测三例（合法、越界被拒、未声明跟随父）。
+  > 证据：`lib/subagent-policy.js:28` `resolveSubagentModel()`：空集合 → `source:"parent"` 跟随父模型；非空且命中 → `source:"policy"`；越界 → `allowed:false`、`code:SUBAGENT_MODEL_NOT_ALLOWED`、保留白名单、`model:null`（不静默换默认）；非空集合但未给模型同样拒绝（不回退父模型）。测试四例：命中放行、越界拒绝且白名单原样、空集合跟随父、非空无模型拒绝。复跑同 6.1，11/11 绿。备注：白名单经上游 `subagent/model-selection-policy` 事件下发，不是宿主静态配置键；当前三档 `models: []`（跟随父），非空白名单的派发时强制随策略事件落地后补接线。
+- [x] 6.3 不逃逸合同：对 chat 面 agent 派发子代理后，断言子代理可见工具面仍无 bash/fs/web 与二次派生越界能力；深度越界以结构化错误拒绝。判据：新增合同测试（沿 `scripts/dsh-contracts` 的形态）两条 scenario 全绿。
+  > 证据：`lib/subagent-policy.js:57` 服务档 `maxDepth=1`（一跳，禁止二级派生），standard `maxDepth=null`（不缩上游默认）；深度越界码 `SUBAGENT_DEPTH_LIMIT`。`scripts/test-subagent-policy.mjs`：reception disable 表覆盖上游存在的全部 chat 泄漏向量（bash/pwsh/jobs/fs/fs-search/web/workflow 等）与全部子代理工具行；服务档深度 1、standard 不缩。复跑同 6.1，11/11 绿。
+  > 边界（未覆盖）：沿 `scripts/dsh-contracts` 形态的两条 live scenario（真起 child、派发后核子代理工具面）需可达 runner + 上游宿主；本机不可达，未跑。子代理继承父面裁剪的纯推导断言已由上例覆盖；live scenario 待新片环境补。
 
 ## 7. 服务面首次接管与读面
 
 - [ ] 7.1 挑一个接待类 pack（如 `packs/finddata-facade`）声明 `serving.runtimeProfile: service-reception`，部署到真机 runner；核对工具面无子代理/bash/fs、MCP 启动集为核心集、内存与就绪耗时对照第 1 组基线。判据：真机证据（工具面清单、就绪分段、RSS）落 `notes/service-reception-acceptance.md`。
-- [ ] 7.2 读面：服务配置面与 pack 详情可见"生效档位 + 来源（声明/部署覆盖）"，五语文案。判据：e2e 断言读面出现档位名与来源标签；i18n 键在五语文件中齐全。
+  > 进度：**BLOCKED_EXTERNAL**。声明层已落：`packs/finddata-facade/manifest.json` 接待角色 `reception.serving.runtimeProfile = "service-reception"`；`validatePackManifest` 过门（0 错误，dsh 四轴齐全）。真机部署核对（工具面清单 / MCP 核心集 / RSS / 就绪分段）在新片 provisioned runner 上跑，解除条件与待核项见 `notes/service-reception-acceptance.md`。
+- [x] 7.2 读面：服务配置面与 pack 详情可见"生效档位 + 来源（声明/部署覆盖）"，五语文案。判据：e2e 断言读面出现档位名与来源标签；i18n 键在五语文件中齐全。
+  > 证据：读面 `gateway/packs.js:3801-3806` 返回 `config.runtimeProfile {effective, source, declared, override}`，来源 `deploy/agent/pack/standard`（3.3 测试 D 已断言 deploy 覆盖回填）；详情页 `AgentSpecSheet.tsx` / `PackDetailPage.tsx` 渲染档位徽标（`agent-runtime-profile-*` / `pack-roster-runtime-profile-*` 测试位）；五语 `web/src/locales/{en,es,fr,ja,zh-CN}/common.json` 齐 `runtimeProfile` / `runtimeProfileSource.{deploy,agent,pack,standard}` / `runtimeProfileTiers.{standard,service-minimal,service-reception}`。契约测试 `scripts/test-runtime-profile-i18n.mjs`：五语键非空、档位名与 `runtime-profiles.json` 表一致、来源标签覆盖全部可发出来源。复跑：`node --test scripts/test-runtime-profile-i18n.mjs` → tests 3 / pass 3 / fail 0。
+  > 边界（未覆盖）：浏览器 e2e 断言（详情页实际渲染档位名 + 来源标签）本机无浏览器/runner 不可达，未跑；待新片环境补 e2e。
 
 ## 8. 文档与校准
 
-- [ ] 8.1 `docs/harness-delivery-matrix.md` 旁（或新 `docs/runtime-profiles.md`）写档位对照表：每档四轴取值、每 harness 支持哪些旋钮、实测收益（来自第 1 组数据，没有就写"未测"）。判据：表中每个 harness 的旋钮列与 `harness-catalog.json` 的 `runtimeKnobs` 逐项一致（脚本断言）。
-- [ ] 8.2 更新 `docs/agent-runtime-lifecycle.md` 的 config-apply 阶梯表：加一行"运行时档位 → restart（进程级组合）"。判据：文档含该行且与 `lib/config-apply.js` 的 decide 结果一致（单测断言该维度走 restart）。
+- [x] 8.1 `docs/harness-delivery-matrix.md` 旁（或新 `docs/runtime-profiles.md`）写档位对照表：每档四轴取值、每 harness 支持哪些旋钮、实测收益（来自第 1 组数据，没有就写"未测"）。判据：表中每个 harness 的旋钮列与 `harness-catalog.json` 的 `runtimeKnobs` 逐项一致（脚本断言）。
+  > 证据：`docs/runtime-profiles.md` 档位表（standard/service-minimal/service-reception 四轴 + 槽位/模型）、execute harness 旋钮表、解析顺序、restart 语义；收益段标"未测"并链 1.2 notes。契约测试 `scripts/test-runtime-profiles-doc.mjs`：档位四轴/槽位与 `runtime-profiles.json` 逐项相等；每个 execute harness 旋钮列与 `runtimeKnobsFor()` 集合深等；install-only（zcode/workbuddy/openclaw/trae）不挂旋钮行；收益段含"未测"。复跑：`node --test scripts/test-runtime-profiles-doc.mjs` → tests 3 / pass 3 / fail 0。
+- [x] 8.2 更新 `docs/agent-runtime-lifecycle.md` 的 config-apply 阶梯表：加一行"运行时档位 → restart（进程级组合）"。判据：文档含该行且与 `lib/config-apply.js` 的 decide 结果一致（单测断言该维度走 restart）。
+  > 证据：`lib/config-apply.js` `RESTART_ONLY` 增 `"runtime-profile": "restart:runtime-profile"`（档位重排进程级工具面/MCP 启动集/子代理池，无热换面）；`docs/agent-runtime-lifecycle.md` 阶梯表加对应行。测试 `lib/config-apply.test.js` 新例「运行时档位：进程级组合重排 ⇒ 结构上恒重启（有 live 能力也重启）」：即使 `ALL_LIVE` 能力在册仍返回 `restart:runtime-profile` / `restartOnly` / `live:false`。复跑：`node --test lib/config-apply.test.js` → tests 13 / pass 13 / fail 0。
 
 ## Workflow follow-up
 

@@ -2722,6 +2722,18 @@
       "toolFaceUndeclared": "全 {{total}} ツール（未宣言）",
       "toolFaceUndeclaredNoTotal": "全ツール面（未宣言）",
       "toolFaceReason": "理由: {{reason}}",
+      "runtimeProfile": "ランタイムプロファイル",
+      "runtimeProfileSource": {
+        "deploy": "デプロイ上書き",
+        "agent": "エージェント宣言",
+        "pack": "パック既定",
+        "standard": "既定"
+      },
+      "runtimeProfileTiers": {
+        "standard": "Standard",
+        "service-minimal": "サービス最小",
+        "service-reception": "サービス受付"
+      },
       "agents": "エージェント",
       "requiresGroup": "グループ {{group}} が必要",
       "subscribe": "購読してインストール",

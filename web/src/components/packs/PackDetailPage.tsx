@@ -655,6 +655,8 @@ export function PackDetailPage({
               persona: a.persona,
               serving: a.serving != null,
               rhythm: a.serving?.rhythm,
+              runtimeProfile: a.serving?.runtimeProfile ?? null,
+              runtimeProfileSource: a.serving?.runtimeProfile ? "agent" : null,
             }))}
             skills={m.skills ?? []}
             mcp={(m.mcpServers ?? []).map((r) => ({
@@ -831,6 +833,11 @@ function AgentRoster({ pack }: { pack: PackDetail }) {
                 {serving && (
                   <span className="rounded-md border border-primary/40 bg-primary/10 px-1.5 py-1 font-mono text-xs font-medium text-primary" data-testid={`pack-roster-serving-${a.id}`}>
                     {t("packs.market.atlasDeclared")}
+                  </span>
+                )}
+                {a.serving?.runtimeProfile && (
+                  <span className="rounded-md border border-border bg-muted/40 px-1.5 py-1 font-mono text-xs text-muted-foreground" data-testid={`pack-roster-runtime-profile-${a.id}`}>
+                    {t(`packs.detail.runtimeProfileTiers.${a.serving.runtimeProfile}`, { defaultValue: a.serving.runtimeProfile })}
                   </span>
                 )}
                 <span className="font-mono text-xs text-muted-foreground" data-testid={`pack-agent-resource-count-${a.id}`}>
