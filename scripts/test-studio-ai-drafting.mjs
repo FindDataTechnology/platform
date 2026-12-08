@@ -57,8 +57,14 @@ test("3. the drafting lane is isolated from the emit mouths; per-field adoption 
   // lane, team docs ride the EXISTING blueprint drafting lane (same whitelist).
   assert.match(
     req,
-    /kind: docKind === "agent" \? "agent-doc" : "blueprint",[\s\S]*?prompt: composeDraftPrompt\(ai\.prompt,/,
+    /draftThreadBody\([\s\S]*?docKind === "agent" \? "agent-doc" : "blueprint"\)/,
     "the draft request is a prompt (instruction + previous draft as machine state), not a document",
+  );
+  // 1.3: the prompt composition lives in the pure helper, still kind-scoped.
+  assert.match(
+    read("web/src/lib/studio-draft-thread.ts"),
+    /kind,[\s\S]*?prompt: composeDraftPrompt\(instruction, last\)/,
+    "the pure helper builds {kind, prompt} with composeDraftPrompt (instruction + previous draft)",
   );
   assert.match(read("server/routes/studio-draft.js"), /DRAFT_KINDS = \["agent-doc", "blueprint"\]/, "…and both kinds sit inside the bridge's existing whitelist");
   // Adoption is a separate explicit gesture: only PICKED fields are written.
