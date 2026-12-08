@@ -144,7 +144,9 @@ export function registerFleetMachineRoutes({
     return res.json({
       deviceId,
       detail: row?.detail ?? null,
-      desired: row?.desired ? { version: row.desired.version, entries: row.desired.entries, updatedAt: row.desired.at } : { version: 0, entries: [] },
+      desired: row?.desired
+        ? { version: row.desired.version, entries: row.desired.entries, updatedAt: row.desired.at, ...(row.desired.workspace ? { workspace: row.desired.workspace } : {}) }
+        : { version: 0, entries: [] },
       health,
     });
   });
@@ -221,12 +223,31 @@ export function registerFleetMachineRoutes({
       seen.add(key);
       entries.push({ packId, agentId, enabled: e?.enabled !== false });
     }
-    const row = machines.recordDesired(deviceId, entries, { ownerEmail: email });
+    // Shared workspace (openspec: shared-agent-workspace 2.1): optional
+    // { root, members }. Malformed shapes are rejected, not silently dropped —
+    // a caller that sends one expects it applied. Omitted => field untouched.
+    const rawWs = req.body?.workspace ?? null;
+    let workspace;
+    if (rawWs != null) {
+      if (typeof rawWs !== "object" || Array.isArray(rawWs) || typeof rawWs.root !== "string" || !rawWs.root) {
+        return res.status(400).json({ error: "workspace requires a root string" });
+      }
+      if (rawWs.members !== undefined && !Array.isArray(rawWs.members)) {
+        return res.status(400).json({ error: "workspace.members must be an array" });
+      }
+      workspace = { root: rawWs.root, members: rawWs.members ?? [] };
+    }
+    const row = machines.recordDesired(deviceId, entries, { ownerEmail: email, workspace });
     // Answer only once the expectation is on disk: a 200 that a gateway
     // restart can erase is a lie the user acts on.
     await machines.flush;
     return res.json({
-      desired: { version: row.desired.version, entries: row.desired.entries, updatedAt: row.desired.at },
+      desired: {
+        version: row.desired.version,
+        entries: row.desired.entries,
+        updatedAt: row.desired.at,
+        ...(row.desired.workspace ? { workspace: row.desired.workspace } : {}),
+      },
       health: deriveMachineHealth(row, { now, silenceMs, alertThreshold }),
     });
   });

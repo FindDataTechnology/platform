@@ -262,7 +262,7 @@ test("3.1 pull writes the desired beacon on version change only", async () => {
     responses: [
       { status: 202 }, // presence
       { status: 202 }, // manifest
-      { status: 200, json: { version: 11, entries: [{ packId: "p1", agentId: "a1", enabled: true }] } }, // desired
+      { status: 200, json: { version: 11, entries: [{ packId: "p1", agentId: "a1", enabled: true }], workspace: { root: "/srv/ws", members: ["a1"] } } }, // desired
       { status: 202 }, // detail
     ],
   });
@@ -270,6 +270,9 @@ test("3.1 pull writes the desired beacon on version change only", async () => {
   const beacon = JSON.parse(fs.readFileSync(path.join(dataDir, "fleet-desired.json"), "utf8"));
   assert.equal(beacon.version, 11);
   assert.equal(beacon.entries[0].packId, "p1");
+  // The reporter must forward the pulled workspace into the beacon — its
+  // absence starves readDesiredBeacon and the member cell's cwd.
+  assert.deepEqual(beacon.workspace, { root: "/srv/ws", members: ["a1"] });
   const pullCall = calls.find((c) => c.url.includes("desired-fleet"));
   assert.ok(pullCall, "pull door was called");
   assert.equal(pullCall.method, "GET", "the pull rides GET — a POST default falls to generic auth and self-destructs the pairing (walkthrough defect)");

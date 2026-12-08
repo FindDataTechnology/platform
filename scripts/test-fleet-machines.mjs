@@ -279,6 +279,27 @@ test("4.3 PUT desired validates shape and bumps version", async () => {
   assert.equal(ok.json.desired.entries[1].enabled, false);
 });
 
+// openspec: surface-shared-workspace-across-entries 2.1 — the console PUT is
+// the cloud authoring surface for the declared workspace.
+test("4.3b PUT desired carries workspace through to GET; entries-only PUT preserves it", async () => {
+  const bad = await call("PUT", "/api/machines/dev-dog/desired", { headers: { "x-test-email": "owner@test", "content-type": "application/json" }, body: { entries: [], workspace: { root: "" } } });
+  assert.equal(bad.status, 400, "malformed workspace rejected");
+  const badMembers = await call("PUT", "/api/machines/dev-dog/desired", { headers: { "x-test-email": "owner@test", "content-type": "application/json" }, body: { entries: [], workspace: { root: "/srv/ws", members: "a1" } } });
+  assert.equal(badMembers.status, 400, "non-array members rejected");
+
+  const withWs = await call("PUT", "/api/machines/dev-dog/desired", { headers: { "x-test-email": "owner@test", "content-type": "application/json" }, body: { entries: [{ packId: "p1", agentId: "a1" }], workspace: { root: "/srv/ws", members: ["a1", "a2"] } } });
+  assert.equal(withWs.status, 200);
+  assert.deepEqual(withWs.json.desired.workspace, { root: "/srv/ws", members: ["a1", "a2"] });
+  const got = await call("GET", "/api/machines/dev-dog", { headers: { "x-test-email": "owner@test" } });
+  assert.deepEqual(got.json.desired.workspace, { root: "/srv/ws", members: ["a1", "a2"] }, "workspace round-trips PUT → GET");
+
+  // An entries-only edit must not erase the declared workspace.
+  const entriesOnly = await call("PUT", "/api/machines/dev-dog/desired", { headers: { "x-test-email": "owner@test", "content-type": "application/json" }, body: { entries: [{ packId: "p1", agentId: "a1" }, { packId: "p1", agentId: "a2" }] } });
+  assert.equal(entriesOnly.status, 200);
+  assert.deepEqual(entriesOnly.json.desired.workspace, { root: "/srv/ws", members: ["a1", "a2"] }, "entries-only PUT preserves workspace");
+  assert.deepEqual(store.get("dev-dog").desired.workspace, { root: "/srv/ws", members: ["a1", "a2"] });
+});
+
 test("4.4 admin view reads across accounts from the store", async () => {
   const r = await call("GET", "/api/machines", { headers: { "x-test-admin": "1", "x-test-email": "admin@test" } });
   assert.equal(r.status, 200);

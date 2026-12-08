@@ -170,7 +170,12 @@ export function createStewardReporter({
     if (body.version === state.lastDesiredVersion) return;
     state.lastDesiredVersion = body.version;
     try {
-      atomicWriteJson(path.join(dataDir, DESIRED_FILE), { version: body.version, entries: body.entries, pulledAt: Date.now() });
+      atomicWriteJson(path.join(dataDir, DESIRED_FILE), {
+        version: body.version,
+        entries: body.entries,
+        workspace: body.workspace ?? null,
+        pulledAt: Date.now(),
+      });
     } catch { /* unwritable data dir: nothing to merge, cell converges locally */ }
   }
 

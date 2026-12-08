@@ -223,6 +223,9 @@ export function createFleetMachinesStore({ file, now = Date.now }) {
         root: workspace.root,
         members: Array.isArray(workspace.members) ? workspace.members.filter((m) => typeof m === "string" && m) : [],
       };
+    } else if (workspace === undefined && prev?.workspace) {
+      // An entries-only edit must not erase a separately-declared workspace.
+      row.desired.workspace = prev.workspace;
     }
     machines[key] = row;
     pushEvent(row, row.desired.at, "desired_change", {
