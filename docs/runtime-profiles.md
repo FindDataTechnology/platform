@@ -1,10 +1,17 @@
 # Runtime profile tiers
 
-Declarative runtime reductions along four orthogonal knobs. A tier is a data
-change in `lib/runtime-profiles.json`; materialization, the publish gate and the
-read face all read it through the same helpers. The `standard` tier is the
-pre-change baseline and must stay byte-identical (no extra patch file, no extra
-config key, no narrowed default).
+Tiers are a data change in `lib/runtime-profiles.json`; materialization, the
+publish gate and the read face all read it through the same helpers. The
+`standard` tier is the pre-change baseline and must stay byte-identical (no
+extra patch file, no extra config key, no narrowed default).
+
+The `subagents` slot axis is the delivered runtime-shape lever this round. The
+`composition` / `toolFace` / `mcpStartup` reduction axes were implemented and
+measured on real hardware but are **measured-not-adopted**: the measured RSS
+drop was below the 60MB gate and there was no ready-phase improvement (see
+[Measured benefit](#measured-benefit)). Their tier rows remain in the data and
+code behind the `standard` default; they are not promised as a delivered
+reduction this round.
 
 ## Tier table
 
@@ -13,6 +20,11 @@ config key, no narrowed default).
 | `standard` | `standard` | `full` | `all` | 8 | `[]` (follow parent) |
 | `service-minimal` | `minimal` | `chat` | `core` | 0 | `[]` (follow parent) |
 | `service-reception` | `minimal` | `chat` | `core` | 0 | `[]` (follow parent) |
+
+> The `composition` / `toolFace` / `mcpStartup` columns on the two service
+> tiers are measured-not-adopted (see above); only the `subagents` column is a
+> delivered lever. Code and tier table are retained behind the `standard`
+> default, which stays byte-identical.
 
 Knob vocabulary:
 
@@ -64,10 +76,30 @@ the `runtime-profile` dimension to `restart:runtime-profile` (see
 
 ## Measured benefit
 
-**未测** (not measured). Real-machine RSS / ready-phase / MCP-count comparison
-against `standard` is blocked on a provisioned runner with credentials; see
+**Combination reduction axes — measured-not-adopted.** Real-machine
+`standard` vs `service-minimal` on runner-c pod `agent-runner-c-5f5b478c77-rmzvc`
+(image `sha-2962897`, source main `3ea3e6f6e`), same persona/model, no skills,
+no declared MCP; probe `scripts/probe-runtime-profile-live.mjs`. dsh child RSS
+read from `/proc/<pid>/status` `VmRSS` (PID1 supervisor recorded separately, not
+counted as the tier signal):
+
+- Only completed-reply steady state: std 239.4MB / min 216.3MB, drop **23.1MB**.
+- Two later rounds failed upstream (502/503/429/3m turn budget, no reply);
+  error-path samples peak delta 26.4MB, steady delta 28.8MB.
+
+Every observed drop is below the 60MB gate. The runner A2A path does not go
+through the cell bridge, so there is no associated `[wake] profile=/
+spawn+handshake=` ready-phase line and no ready improvement signal; the probe
+manifest declares no MCP, so the live roster delta was not observed (offline
+patch fingerprint only: std 2 rows / min 1 row). Per the gate, the
+composition/face/MCP axes are withdrawn and only the subagent axis keeps. Full
+readings, fixture and re-test conditions:
 `openspec/changes/runtime-profile-tiers-and-subagents/notes/runtime-profile-measurement.md`.
-Fill this section with two-plus rounds per tier once that environment is
-available. If a minimal tier's RSS drop vs `standard` is under 60MB or ready
-time does not improve, the composition/face/MCP axes are withdrawn and only the
-subagent axis keeps.
+
+**Subagent axis / metering:** 未测 on a real fan-out; see
+`notes/subagent-metering-evidence.md`. The runner A2A path has no subagent
+metering hook yet; that gap is tracked under the `subagent-metering-runner-hook`
+proposal.
+
+**`service-reception` tier:** 未测; its real-machine acceptance is not
+delivered this round (it depends on the withdrawn combination axes).
