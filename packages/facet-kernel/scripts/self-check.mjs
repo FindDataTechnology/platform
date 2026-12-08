@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Self-check for @finddatatechnology/facet-kernel (task 1.1 verdict).
-// Asserts the four routes resolve, the contract helpers behave, and import has
-// no side effects / no network. Plain node, not a test runner.
+// Self-check for @finddatatechnology/facet-kernel (task 1.1/3.4 verdict).
+// Asserts the FIVE routes resolve, the work engine honours the closed state
+// set and the injected clock, and import has no side effects (no timer, no
+// network). Plain node, not a test runner.
 
 import {
   kernelSummary,
@@ -11,6 +12,7 @@ import {
   SUBSTRATE_ROUTES,
   harness,
   capability,
+  work,
 } from "../src/index.js";
 
 let ok = true;
@@ -19,9 +21,10 @@ const check = (label, cond) => {
   ok = ok && cond;
 };
 
-check("four routes present", Object.keys(kernelCapabilities()).length === 4);
+check("five routes present", Object.keys(kernelCapabilities()).length === 5);
 // kernelSummary.ok is false for economic (no provider), so check missing routes
-check("kernelSummary has 3 ok routes (harness/capability/memory)", kernelSummary().missing.length === 1 && kernelSummary().missing[0] === "economic");
+check("kernelSummary has 4 ok routes (harness/capability/memory/work)", kernelSummary().missing.length === 1 && kernelSummary().missing[0] === "economic");
+check("SUBSTRATE_ROUTES lists work", Object.keys(SUBSTRATE_ROUTES).length === 5 && typeof SUBSTRATE_ROUTES.work === "string");
 check("capability: CJK-only name falls back to draft-pack", capability.validatePackManifest({ name: "识律 电商", skills: ["a", "b"] }).id === "draft-pack");
 check("capability: skills normalized", capability.validatePackManifest({ name: "x", skills: ["a", { name: "b" }] }).skills.length === 2);
 
@@ -74,6 +77,39 @@ check("§5.1 minimal-call probes: harness/capability/memory call clean",
   capsProbed.harness.ok === true && capsProbed.capability.ok === true && capsProbed.memory.ok === true
   && capsProbed.harness.degraded === undefined && capsProbed.capability.degraded === undefined
   && capsProbed.memory.degraded === undefined);
+
+// ── Work route (task 1.1/2.4/3.4) ──────────────────────────────────────────
+const TEN_MS_MINUTE = 60_000;
+const storeW = work.createWorkStore({ backend: "memory" });
+const engineW = work.createWorkEngine({ store: storeW, holder: "self-check" });
+const anchor = "2026-12-08T00:00:00.000Z";
+const declared = engineW.declare({
+  schema: "run-card/1",
+  id: "self-check-work",
+  input: { prompt: "probe" },
+  requires: { kinds: ["tool"], capabilities: [] },
+  acceptance: [{ id: "ran", kind: "command-succeeds" }],
+  budget: {},
+  deadline: { seconds_max: 60 },
+  allowed_harnesses: [],
+  cadence: { every: { number: 1, unit: "minute" }, anchor },
+}, { now: Date.parse(anchor) });
+check("work: card accepted with a closed-set pending state", declared.state === "pending" && work.WORK_STATES.includes(declared.state));
+let illegalStateRejected = false;
+try { engineW.transition("self-check-work", "done"); } catch (e) { illegalStateRejected = e?.code === "INVALID_STATE" && Array.isArray(e?.details?.legal); }
+check("work: a state outside the closed set is rejected with the legal set", illegalStateRejected);
+const badCron = (() => { try { work.parseCadence({ cron: "0 0 9 * * *", tz: "Asia/Shanghai" }); return null; } catch (e) { return e; } })();
+check("work: 6-field cron is rejected with the legal shape", badCron?.code === "INVALID_CADENCE" && /5-field/.test(badCron.message) && badCron.details?.legal?.includes("minute"));
+const tickAt = Date.parse(anchor) + TEN_MS_MINUTE;
+const t1 = await engineW.tick(tickAt);
+check("work: due task with no executor settles not_executed/no_executor", t1.triggers.length === 1 && t1.settled[0]?.state === "not_executed" && t1.settled[0]?.reason === "no_executor");
+check("work: recurring task re-arms the next future window", engineW.get("self-check-work").nextAt === new Date(tickAt + TEN_MS_MINUTE).toISOString());
+const t2 = await engineW.tick(tickAt);
+check("work: replaying the same now triggers nothing (idempotent)", t2.triggers.length === 0);
+const verdict = work.evaluateEvidence([{ id: "j", kind: "llm-judged", rubric: "looks done" }], { success: true }, { judge: null });
+check("work: llm-judged without a judge is unknown, never pass", verdict.outcome === "unknown" && verdict.items[0].outcome === "unknown");
+const timers = process.getActiveResourcesInfo().filter((r) => r === "Timeout" || r === "Immediate");
+check("work: importing the kernel leaves zero timers", timers.length === 0);
 
 console.log(JSON.stringify({ self_check_ok: ok, routes: SUBSTRATE_ROUTES }, null, 2));
 process.exit(ok ? 0 : 1);

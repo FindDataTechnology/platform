@@ -1,16 +1,20 @@
 // ── @finddatatechnology/facet-kernel ───────────────────────────────────────
 //
-// The open-core execution substrate kernel: four host-agnostic routing
+// The open-core execution substrate kernel: five host-agnostic routing
 // interfaces. Hosts (壹座 / 萬星 / any third-party harness) consume this package
 // and supply their own adapters; the kernel never depends on a host. Import has
-// no side effects and needs no network.
+// no side effects, starts no clock and needs no network.
 
 import * as harnessRoutes from "./harness.js";
 import * as capabilityRoutes from "./capability.js";
+import * as workRoutes from "./work.js";
+import { createWorkStore } from "./work-store.js";
 import { createMemoryRoute, createHttpMemoryRoute } from "./memory.js";
 import { createEconomicRoute } from "./economic.js";
 export * as harness from "./harness.js";
 export * as capability from "./capability.js";
+export * as work from "./work.js";
+export { createWorkEngine, createWorkStore, createExecutorRegistry, createToolExecutor, createHarnessExecutor, dispatch, evaluateEvidence, parseCadence, nextOccurrence, WORK_STATES, NOT_EXECUTED_REASONS, EVIDENCE_KINDS } from "./work.js";
 export { createMemoryRoute, createHttpMemoryRoute } from "./memory.js";
 export { createEconomicRoute } from "./economic.js";
 
@@ -19,6 +23,7 @@ export const SUBSTRATE_ROUTES = Object.freeze({
   capability: "pack format + manifest validation",
   memory: "user-root client seam (host supplies client)",
   economic: "provider interface (host supplies provider)",
+  work: "task/cadence engine (host supplies executors; tick(now) is injected)",
 });
 
 /** Minimal callable shape each kernel route must provide. */
@@ -27,6 +32,7 @@ const ROUTE_MINIMA = {
   capability: { fns: ["validatePackManifest", "resolvePackId"], other: [] },
   memory: { fns: ["createMemoryRoute", "createHttpMemoryRoute"], other: [] },
   economic: { fns: ["createEconomicRoute"], other: [] },
+  work: { fns: ["createWorkEngine", "createWorkStore", "parseCadence", "dispatch", "evaluateEvidence"], other: ["WORK_STATES", "NOT_EXECUTED_REASONS"] },
 };
 
 /** Check if a function exists and is callable. */
@@ -43,19 +49,28 @@ const ROUTE_PROBES = {
   },
   memory: () => [createMemoryRoute(null), createHttpMemoryRoute({})],
   economic: () => createEconomicRoute({}),
+  // Probe the work route with an EPHEMERAL memory store: proving the engine
+  // constructs must not create files under the user root at import/probe time.
+  // No tick is called; no timer can exist.
+  work: () => {
+    const engine = workRoutes.createWorkEngine({ store: createWorkStore({ backend: "memory" }), holder: "probe" });
+    return engine.summary();
+  },
 };
 
-/** Per-route resolution report. All four are provided by this package. */
+/** Per-route resolution report. All five are provided by this package. */
 export function kernelCapabilities() {
   const caps = {
     harness: { ok: _ok(harnessRoutes.createHarnessRegistry) && Array.isArray(harnessRoutes.ADAPTER_CAPABILITIES) },
     capability: { ok: _ok(capabilityRoutes.validatePackManifest) && _ok(capabilityRoutes.resolvePackId) },
     memory: { ok: _ok(createMemoryRoute) && _ok(createHttpMemoryRoute) },
     economic: { ok: _ok(createEconomicRoute) },
+    work: { ok: _ok(workRoutes.createWorkEngine) && _ok(workRoutes.parseCadence) && _ok(workRoutes.dispatch) && _ok(workRoutes.evaluateEvidence) },
   };
   for (const [route, required] of Object.entries(ROUTE_MINIMA)) {
     const mod = route === "harness" ? harnessRoutes : route === "capability" ? capabilityRoutes
       : route === "memory" ? { createMemoryRoute, createHttpMemoryRoute }
+      : route === "work" ? workRoutes
       : { createEconomicRoute };
     const missing = [];
     for (const name of required.fns) {
@@ -110,12 +125,33 @@ export function kernelSummary() {
   };
 }
 
-/** Assemble a kernel bound to a host's adapters / memory client / provider. */
-export function createKernel({ adapters = {}, memoryClient = null, economicProvider = null, credentialSources = {} } = {}) {
+/** Assemble a kernel bound to a host's adapters / memory client / provider / work store. */
+export function createKernel({
+  adapters = {},
+  memoryClient = null,
+  economicProvider = null,
+  credentialSources = {},
+  workStore = null,
+  workSpace = "default",
+  workHolder = "host",
+  workExecutors = [],
+  workLedger = null,
+  workJudge = null,
+} = {}) {
   return {
     harness: harnessRoutes.createHarnessRegistry({ adapters }),
     capability: capabilityRoutes,
     memory: createMemoryRoute(memoryClient),
     economic: createEconomicRoute({ provider: economicProvider, sources: credentialSources }),
+    work: workRoutes.createWorkEngine({
+      // Without a host store the route still constructs (memory backend) but is
+      // ephemeral: the host must pass a user-root store for durable tasks.
+      store: workStore ?? createWorkStore({ backend: "memory" }),
+      space: workSpace,
+      holder: workHolder,
+      executors: workExecutors,
+      ledger: workLedger,
+      judge: workJudge,
+    }),
   };
 }

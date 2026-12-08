@@ -1,7 +1,7 @@
 {
   "name": "@finddatatechnology/facet-kernel",
-  "version": "0.1.2",
-  "description": "Host-agnostic execution substrate kernel: four routing interfaces (harness / capability / memory / economic). Open-core; paid services sit above it.",
+  "version": "0.2.0",
+  "description": "Host-agnostic execution substrate kernel: five routing interfaces (harness / capability / memory / economic / work). Open-core; paid services sit above it; single-machine work engine is open.",
   "type": "module",
   "license": "MIT",
   "publishConfig": {
@@ -16,10 +16,13 @@
     "./harness": "./src/harness.js",
     "./capability": "./src/capability.js",
     "./memory": "./src/memory.js",
-    "./economic": "./src/economic.js"
+    "./economic": "./src/economic.js",
+    "./work": "./src/work.js",
+    "./work-store": "./src/work-store.js"
   },
   "files": [
     "src",
+    "bin",
     "README.md",
     "CHANGELOG.md"
   ],
@@ -29,5 +32,8 @@
   "engines": {
     "node": ">=22.5.0"
   },
-  "types": "./src/index.d.ts"
+  "types": "./src/index.d.ts",
+  "bin": {
+    "facet-kernel": "./bin/facet-kernel.mjs"
+  }
 }

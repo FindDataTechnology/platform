@@ -5,19 +5,27 @@
     {
       "name": "harness",
       "impl": "packages/facet-kernel/src/harness.js",
-      "consumers": ["agent-runner/harness/adapter.js"],
+      "consumers": [
+        "agent-runner/harness/adapter.js"
+      ],
       "form": "local-source"
     },
     {
       "name": "capability",
       "impl": "packages/facet-kernel/src/capability.js",
-      "consumers": ["lib/pack-identity.js", "server/pack-projection.js", "server/routes/packs.js"],
+      "consumers": [
+        "lib/pack-identity.js",
+        "server/pack-projection.js",
+        "server/routes/packs.js"
+      ],
       "form": "local-source"
     },
     {
       "name": "memory",
       "impl": "packages/facet-kernel/src/memory.js",
-      "consumers": ["server/memory-refs.js"],
+      "consumers": [
+        "server/memory-refs.js"
+      ],
       "form": "local-source"
     },
     {
@@ -25,7 +33,16 @@
       "impl": "lib/credential-resolve.js",
       "consumers": [],
       "form": "own-implementation"
+    },
+    {
+      "name": "work",
+      "impl": "packages/facet-kernel/src/work.js",
+      "consumers": [
+        "scripts/facet-work-compat.mjs",
+        "lib/substrate-kernel.js"
+      ],
+      "form": "local-source"
     }
   ],
-  "note": "The vendored packages/facet-kernel is the truth source. The host consumes it through agent-runner/harness/adapter.js (re-exports the harness route) and lib/substrate-kernel.js (health checks import the route modules). Re-publish packages/facet-kernel when its version changes; publishedVersion pins the last published release so drift is detected offline too."
+  "note": "The vendored packages/facet-kernel is the truth source. The host consumes it through agent-runner/harness/adapter.js (harness route), lib/substrate-kernel.js (health checks import the route modules) and the work adoption seam (server/facet-work-cell.js, added by change adopt-facet-work-route). Re-publish packages/facet-kernel when its version changes; publishedVersion pins the last published release so drift is detected offline too. Local 0.2.0 (work route) is not yet on the registry: the drift check is expected to report the unpublished work.js until the republish runs."
 }
