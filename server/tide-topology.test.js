@@ -1,14 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   TIDE_PERMISSION_ROLES,
   TIDE_RUNTIME_PRESETS,
   validateTideTopology,
 } from "./tide-topology.js";
 
-const ROLES = "/Users/chengsishi/finddata/fleet-packs/tide/tide-coding-roles/manifest.json";
-const FLEET = "/Users/chengsishi/finddata/fleet-packs/tide/tide-coding-fleet/manifest.json";
+// workspace-only: reads the sibling ../fleet-packs tree, which exists only in
+// the workspace checkout, not in the public CI tree — skipped there, run here.
+const REPO = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const PACKS = path.join(REPO, "..", "fleet-packs", "tide");
+const ROLES = path.join(PACKS, "tide-coding-roles", "manifest.json");
+const FLEET = path.join(PACKS, "tide-coding-fleet", "manifest.json");
 
 function load() {
   return {

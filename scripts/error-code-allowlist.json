@@ -1,1 +1,14 @@
-[]
+[
+  {
+    "code": "TIDE_SLOT_TIMEOUT",
+    "reason": "Internal worker-pool structured error (server/worker-slots.js): a tide task exceeded its slot watchdog. Never reaches an HTTP response — tide dispatch maps it to the 'interrupted' terminal reason, not a client-facing error."
+  },
+  {
+    "code": "TIDE_SLOT_SHUTDOWN",
+    "reason": "Internal worker-pool structured error (server/worker-slots.js): the pool shut down while a tide task held a slot. Never reaches an HTTP response; it rejects the in-flight dispatch promise."
+  },
+  {
+    "code": "INTERRUPTED_BY_SIGNAL",
+    "reason": "Internal signal-abort error code used only in tide dispatch tests (server/tide-dispatch.test.js) to prove a signalled run settles as 'interrupted', not 'failed'. Not emitted on any HTTP path."
+  }
+]
