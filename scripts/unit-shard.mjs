@@ -81,6 +81,11 @@ export const UNIT_DIRS = [
   // this list, so a test beside the CLI is born orphaned — the same shape the
   // comment above describes for lib/, test/ and server/.
   { dir: "facet/cli", test: (f) => f.endsWith(".test.mjs") },
+  // `facet/` grew its first unit test (session-routes.test.mjs,
+  // facet-hosted-runtime 1.x) and, unlisted, it was a test no shard ran —
+  // the same orphan shape as `lib/` and `server/` above. New facet tests join
+  // automatically; only files that need a live runtime should declare lane-skip.
+  { dir: "facet", test: (f) => f.endsWith(".test.mjs") },
 ];
 
 export function unitFiles(repo = REPO) {

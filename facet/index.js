@@ -44,6 +44,7 @@ import { configureWaveLedgerDb } from "../lib/wave-ledger.js";
 import { createFleetDatabase } from "./fleets-db.js";
 import { registerFleetRoutes } from "./fleets-routes.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
+import { registerSessionRoutes } from "./session-routes.js";
 import { createRunBridgeClient } from "./run-bridge-client.js";
 import { machineSurfaceGuard } from "./machine-paths.js";
 import { startExportSchedule, plazaExportState } from "./plaza-export-schedule.js";
@@ -232,6 +233,14 @@ registerSolutionRoutes(app, {
   dataRoot: DATA_ROOT,
   webDist: WEB_DIST,
 });
+
+// Hosted session endpoints (facet-hosted-runtime 1.x): start / streamed turn /
+// stop, executed by the SAME kernel session runtime local `facet chat` uses.
+// BYOK provider passes through per session (process memory only, never a DB);
+// no provider is a structured refusal, never a silent platform credential.
+// The handle's stopAll() runs on SIGTERM so no runtime child outlives the
+// process and every in-memory provider dies with its session record.
+const sessionRoutes = registerSessionRoutes(app, { resolveUser, dataRoot: DATA_ROOT });
 
 // In-service plaza export (unify-supply-spine-lineage D2): one run shortly
 // after boot, a bounded periodic run, and a debounced publish trigger. The
@@ -499,5 +508,11 @@ app.listen(PORT, () => {
   );
 });
 
-process.on("SIGTERM", () => plazaExport.stop());
-process.on("SIGINT", () => plazaExport.stop());
+process.on("SIGTERM", () => {
+  plazaExport.stop();
+  void sessionRoutes?.stopAll?.();
+});
+process.on("SIGINT", () => {
+  plazaExport.stop();
+  void sessionRoutes?.stopAll?.();
+});
