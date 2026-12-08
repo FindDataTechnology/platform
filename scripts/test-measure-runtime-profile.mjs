@@ -64,12 +64,13 @@ test("1.1 same tier twice: same report shape and identical artifact fingerprint"
   );
 });
 
-test("1.1 --tier changes the artifacts: standard writes no tier patch; reception does", async () => {
+test("1.1 --tier changes the artifacts: standard writes no runtime-profile patch; reception does", async () => {
   const std = await sample("standard", path.join(tmpRoot, "std-c"));
   const rec = await sample("service-reception", path.join(tmpRoot, "rec-a"));
 
   assert.equal(std.artifact.hasRuntimeProfilePatch, false);
-  assert.equal(std.artifact.hasToolFacePatch, false);
+  // 6.1/D5: even standard writes the fork-drop face overlay (one dispatch tool).
+  assert.ok(std.artifact.hasToolFacePatch, "standard writes the fork-drop face overlay");
   assert.ok(rec.artifact.hasRuntimeProfilePatch, "reception writes a runtime-profile patch");
   assert.ok(rec.artifact.hasToolFacePatch, "reception writes a chat-face patch");
 

@@ -133,6 +133,7 @@ import { createNotifier } from "./notify.js";
 import { createMatters } from "./matters.js";
 import { createConnectorActions } from "./connector-actions.js";
 import { maskSecretRef, resolveAgentPort } from "../lib/agent-serving.js";
+import { resolveSubagents } from "../lib/runtime-profiles.js";
 import { createAgentApp } from "./a2a.js";
 import {
   FLEET_BRIDGE_SERVERS,
@@ -281,18 +282,25 @@ export class ChildManager {
     }
   }
 
-  // Delegation-originated (depth ≥ 1) concurrency bound per agent
-  // (add-agent-delegation-a2a): acquire a delegation slot; resolves when one
-  // frees. Over-cap callers queue — never fail, never preempt.
-  async #acquireDelegationSlot(key) {
+  // Delegation-originated (depth ≥ 1) concurrency bound per agent. A tier
+  // declaration (`runtime_profile` on the descriptor) sets the cap to its
+  // `subagents.max` and fails fast when exhausted (serving-subagent-lane: never
+  // queue); an undeclared agent keeps the legacy config bound, which queues.
+  async #acquireDelegationSlot(key, entry) {
+    const tier = resolveSubagents(entry?.metadata?.runtime_profile);
+    const max = tier ? tier.max : this.config.delegationMax;
+    const failFast = tier != null;
     for (;;) {
       const live = this.delegationInFlight.get(key) ?? 0;
-      if (live < this.config.delegationMax) {
+      if (live < max) {
         this.delegationInFlight.set(key, live + 1);
         return () => {
           const n = this.delegationInFlight.get(key) ?? 1;
           this.delegationInFlight.set(key, Math.max(0, n - 1));
         };
+      }
+      if (failFast) {
+        throw Object.assign(new Error(`subagent slot bound (${max}) reached`), { code: -32011 });
       }
       await new Promise((r) => setTimeout(r, 250));
     }
@@ -1086,7 +1094,7 @@ export class ChildManager {
         { code: -32012 },
       );
     }
-    const release = delegationDepth >= 1 ? await this.#acquireDelegationSlot(key) : null;
+    const release = delegationDepth >= 1 ? await this.#acquireDelegationSlot(key, entry) : null;
     // Pod in-flight discipline (add-dsh-pod-adapter D7): turn CLOSE is
     // serialized process-wide on this dsh line (probe-concurrent-turn-close —
     // two sessions each with their own agent context still starve), so a
