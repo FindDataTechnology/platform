@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runTideGate, assertMergeAllowed, mergeTideTask, TIDE_GATE_CHECKS } from "./tide-gate.js";
+import { runTideGate, assertMergeAllowed, mergeTideTask, assertReviewAttempt, TIDE_GATE_CHECKS } from "./tide-gate.js";
 
 const TASK = {
   taskId: "t-1",
@@ -111,4 +111,21 @@ test("merge entry refuses a worker before calling merge, and merges once on cond
   const ok = await mergeTideTask({ task: TASK, gate, runtimePreset: "conductor", merge: async () => "sha-1" });
   assert.equal(ok.merged, true);
   assert.equal(ok.result, "sha-1");
+});
+
+test("review must be its own attempt on the gate lane", () => {
+  assert.deepEqual(assertReviewAttempt({ implementationAttempt: 1, reviewAttempt: 2 }), {
+    ok: true,
+    implementationAttempt: 1,
+    reviewAttempt: 2,
+  });
+  assert.equal(
+    assertReviewAttempt({ implementationAttempt: 1, reviewAttempt: 1 }).code,
+    "REVIEW_REQUIRES_SEPARATE_ATTEMPT",
+  );
+  assert.equal(
+    assertReviewAttempt({ implementationAttempt: 1, reviewAttempt: 2, runtimePreset: "worker" }).code,
+    "REVIEW_REQUIRES_GATE_LANE",
+  );
+  assert.equal(assertReviewAttempt({}).code, "REVIEW_ATTEMPT_REQUIRED");
 });

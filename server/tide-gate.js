@@ -120,3 +120,26 @@ export async function mergeTideTask({ task, gate, runtimePreset = "conductor", m
   const result = await merge(task);
   return { merged: true, code: "MERGED", result, gate };
 }
+
+/**
+ * Review/verify must be a separate attempt on the gate lane. An implementation
+ * session can never write its own review verdict.
+ */
+export function assertReviewAttempt({ implementationAttempt, reviewAttempt, runtimePreset = "gate" } = {}) {
+  if (runtimePreset !== "gate") {
+    return { ok: false, code: "REVIEW_REQUIRES_GATE_LANE", error: `runtime preset '${runtimePreset}' cannot write review verdicts` };
+  }
+  const impl = Number(implementationAttempt);
+  const review = Number(reviewAttempt);
+  if (!Number.isInteger(impl) || impl <= 0 || !Number.isInteger(review) || review <= 0) {
+    return { ok: false, code: "REVIEW_ATTEMPT_REQUIRED", error: "both implementationAttempt and reviewAttempt must be positive integers" };
+  }
+  if (impl === review) {
+    return {
+      ok: false,
+      code: "REVIEW_REQUIRES_SEPARATE_ATTEMPT",
+      error: `review attempt ${review} is the implementation attempt; review must be its own attempt`,
+    };
+  }
+  return { ok: true, implementationAttempt: impl, reviewAttempt: review };
+}
