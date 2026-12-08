@@ -36,7 +36,7 @@ import { ValidationPanel } from "@/components/studio/ValidationPanel";
 import { AiDraftOverlay, type DraftField } from "@/components/studio/AiDraftOverlay";
 import { BuildConversation } from "@/components/studio/BuildConversation";
 import { buildConversationEnabled } from "@/lib/build-conversation-flag";
-import { composeDraftPrompt } from "@/lib/studio-draft-thread";
+import { draftThreadBody, withDraftTurn } from "@/lib/studio-draft-thread";
 import { PostDrawer } from "@/components/studio/PostDrawer";
 import { AcceptanceEditor, type AcceptanceRow } from "@/components/studio/AcceptanceEditor";
 import { addPost, removePost, type DocAgent, type DocMember } from "@/lib/member-agents-projection";
@@ -724,12 +724,11 @@ export function AgentStudioPage({
         headers: { "content-type": "application/json" },
         // 7.3: team documents ride the EXISTING blueprint drafting lane (same
         // bridge, same whitelist — the kind param was left open for this).
-        body: JSON.stringify({
-          kind: docKind === "agent" ? "agent-doc" : "blueprint",
-          // Multi-turn: the bridge is stateless, so the previous draft rides the
-          // prompt as marked machine state (never as user words).
-          prompt: composeDraftPrompt(ai.prompt, ai.history.length ? (ai.history[ai.history.length - 1] ?? null) : null),
-        }),
+        // The bridge is stateless: the pure helper builds `{kind, prompt}` with
+        // the previous draft carried as marked machine state (task 1.3).
+        body: JSON.stringify(
+          draftThreadBody({ turns: ai.history }, ai.prompt, docKind === "agent" ? "agent-doc" : "blueprint"),
+        ),
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || `draft failed (${r.status})`);
@@ -737,7 +736,7 @@ export function AgentStudioPage({
         ...s,
         busy: false,
         draft: d.draft,
-        history: d.draft ? [...s.history, { prompt: s.prompt, draft: d.draft, at: Date.now() }] : s.history,
+        history: d.draft ? withDraftTurn({ turns: s.history }, s.prompt, d.draft).turns : s.history,
         prompt: "",
       }));
     } catch (err) {
