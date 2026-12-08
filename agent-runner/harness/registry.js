@@ -16,20 +16,34 @@ import { canonicalHarnessId, getHarness } from "../../lib/harness-catalog.js";
 
 export const DEFAULT_HARNESS = "dsh";
 
+// Layout families the serving-plane materializer implements (generic: each
+// lands from the catalog install facet; see compose-acp.js). A catalog
+// execute.layout outside this set names a layout the materializer cannot
+// serve — the third piece of the hosted gate fails.
+const IMPLEMENTED_LAYOUTS = new Set(["dsh", "claude-code", "instructions-file", "cursor"]);
+
+/** True when the materializer has an implementation for one layout family. */
+export function layoutIsImplemented(layout) {
+  return IMPLEMENTED_LAYOUTS.has(layout);
+}
+
 // Hostable = the three pieces agree (acp-harness-execute-rollout): the
 // catalog declares a complete execute facet (adapter+layout+names — its
 // invariants are enforced by lib/harness-catalog.test.js), the runner's
 // allowlist carries a command for it, and the materializer implements its
-// layout (generic today: any declared layout materializes from the catalog's
-// install lands). An allowlist entry with no catalog execute facet is a
-// command the deploy gate and materializer cannot agree on — hosting it would
-// promise a harness the deploy flow refuses. Unknown names are NOT hosted.
+// layout. An allowlist entry with no catalog execute facet is a command the
+// deploy gate and materializer cannot agree on — hosting it would promise a
+// harness the deploy flow refuses. Unknown names are NOT hosted.
 function hostabilityVerdict(name) {
   const id = canonicalHarnessId(name);
   if (!id) return { hosted: false, reason: `runner name '${name}' is not a catalog harness` };
-  const ex = getHarness(id)?.execute;
+  const rec = getHarness(id);
+  const ex = rec?.execute;
   if (!ex) return { hosted: false, reason: `catalog harness '${id}' declares no execute facet` };
   if (!ex.layout) return { hosted: false, reason: `catalog harness '${id}' declares no execute.layout` };
+  if (!IMPLEMENTED_LAYOUTS.has(ex.layout)) {
+    return { hosted: false, reason: `layout '${ex.layout}' for '${id}' has no materializer implementation` };
+  }
   return { hosted: true };
 }
 

@@ -316,6 +316,27 @@ test("registry: an allowlisted name with no catalog execute facet is not hostabl
   assert.deepEqual(reg.names(), ["dsh"], "only genuinely hostable harnesses ride the heartbeat");
 });
 
+test("registry: a catalog harness absent from the allowlist does not ride the heartbeat", async () => {
+  // Reverse half of the three-piece gate: the catalog facet alone is not
+  // enough either. qwen declares a complete execute facet, but this runner's
+  // allowlist carries no command for it, so it must not be reported hosted.
+  const { createHarnessRegistry } = await import("../agent-runner/harness/registry.js");
+  const reg = createHarnessRegistry({ acpCommands: {}, acpEnv: {} });
+  assert.deepEqual(reg.names(), ["dsh"], "an empty allowlist hosts only the built-in dsh");
+  assert.ok(!reg.names().includes("qwen"), "catalog facet without an allowlist command is not hosted");
+});
+
+test("registry: a complete allowlisted catalog entry rides the heartbeat", async () => {
+  // Green control: the three pieces agree for claude-code — catalog execute
+  // facet, allowlist command, implemented layout — so it is hosted alongside dsh.
+  const { createHarnessRegistry } = await import("../agent-runner/harness/registry.js");
+  const reg = createHarnessRegistry({
+    acpCommands: { "acp-claude-code": ["claude-code-acp"] },
+    acpEnv: {},
+  });
+  assert.deepEqual(reg.names().sort(), ["acp-claude-code", "dsh"]);
+});
+
 test("registry: an ACP entry builds the ACP adapter from the allowlisted command", async () => {
   const { createHarnessRegistry } = await import("../agent-runner/harness/registry.js");
   const reg = createHarnessRegistry({
